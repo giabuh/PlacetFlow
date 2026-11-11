@@ -33,7 +33,7 @@ test('every kind adds a shape-valid block with ids, parts and defaults', () => {
     ok(out)
     const n = out.nodes.find((x) => x.id === id)
     assert.equal(n.kind, kind)
-    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 240, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, titleOf(kind)])
+    assert.deepEqual([n.position, n.size, n.timer, n.name], [{ x: 10, y: 20 }, { w: 96, h: 96 }, kind === 'screening' ? { id: 'screen1Timer', duration: 'PT2M', edge: null } : null, titleOf(kind)])
   }
   const g = newGraph({ managers: [] })
   assert.equal(newBlockOps(g, 'end', { x: 0, y: 0 }).id, 'end1')

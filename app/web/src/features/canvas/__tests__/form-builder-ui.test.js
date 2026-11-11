@@ -87,13 +87,13 @@ test('a second attachment is not offered', async () => {
   assert.equal(page.need('fb-add-file').props.disabled, true)
 })
 
-test('the start block inspector opens the builder only when asked and shows the button; other blocks have neither', async () => {
+test('the start block inspector opens the builder only from its button and shows the button; other blocks have neither', async () => {
   const g = graphWith('string')
   const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes[0] })
-  assert.equal(region(page, 'Loại ô'), null, 'a plain selection (drag, keyboard, search) does not open it')
+  assert.equal(region(page, 'Loại ô'), null, 'a plain selection (drag, keyboard, search, a click) does not open it')
   assert.ok(page.el('i-open-builder'))
-  const clicked = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes[0], openForm: g.nodes[0].id })
-  assert.ok(region(clicked, 'Loại ô'), 'a click on the start block opens it')
+  await page.click('i-open-builder')
+  assert.ok(region(page, 'Loại ô'), 'the header button opens it')
   const other = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes[1] })
   assert.equal(region(other, 'Loại ô'), null)
   assert.equal(other.el('i-open-builder'), null)

@@ -136,3 +136,10 @@ test('the block palette restores every token the legacy scope changes, from the 
   }
   assert.match(readFileSync(new URL('../features/canvas/components/Palette.vue', import.meta.url), 'utf8'), /data-theme-current/)
 })
+
+// The mini canvas on the pack screen has no [data-theme-legacy] ancestor, so block rules must hang off .vue-flow only.
+test('block rules apply on every Vue Flow board, not only under the legacy theme', () => {
+  const css = readFileSync(join(ROOT, 'theme.css'), 'utf8')
+  assert.match(css, /^\.vue-flow \.blk-step \{/m)
+  assert.doesNotMatch(css, /\[data-theme-legacy\][^{]*\.blk-/)
+})

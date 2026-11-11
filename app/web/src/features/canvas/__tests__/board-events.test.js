@@ -3,8 +3,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newGraph, newBlockOps, PALETTE } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
-import { withoutRemovals, dropOps, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
+import { clipboardKey, withoutRemovals, dropOps, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, isPan, isStepKey, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
+import { splitGraph } from './split-graph.js'
 
 // A second end, so deleting the first is allowed.
 const withEnd = (g) => { g.nodes.push({ ...g.nodes[1], id: 'end-extra' }); return g }
@@ -103,7 +104,7 @@ test('a drop near an edge inserts on it, near a free port connects from it, else
   assert.ok(!port.some((o) => o.op === 'removeEdge'))
   const far = dropOps(g, 'approval', { x: 900, y: 900 }, { edgePaths, portPoints })
   assert.ok(!far.some((o) => o.op === 'addEdge' || o.op === 'removeEdge'))
-  assert.equal(far.find((o) => o.op === 'addNode').node.position.x, 900 - 120)
+  assert.equal(far.find((o) => o.op === 'addNode').node.position.x, 900 - 48)
   ok(g, near); ok(g, port); ok(g, far)
 })
 
@@ -147,11 +148,11 @@ test('revealShift pans only when the block is not fully in view, leaving room fo
   const size = { width: 1000, height: 600 }
   const node = (x, y) => ({ x, y, w: 240, h: 96 })
   assert.equal(revealShift({ node: node(100, 100), viewport: view, size }), null)
-  assert.deepEqual(revealShift({ node: node(600, 100), viewport: view, size }), { dx: -176, dy: 0 })
+  assert.deepEqual(revealShift({ node: node(600, 100), viewport: view, size }), { dx: -216, dy: 0 })
   assert.deepEqual(revealShift({ node: node(-100, 100), viewport: view, size }), { dx: 116, dy: 0 })
   assert.deepEqual(revealShift({ node: node(100, 560), viewport: view, size }), { dx: 0, dy: -72 })
-  // zoom is kept in the maths: at 2x the block spans 250..730, past the 664 limit
-  assert.deepEqual(revealShift({ node: node(100, 100), viewport: { x: 50, y: 0, zoom: 2 }, size }), { dx: -66, dy: 0 })
+  // zoom is kept in the maths: at 2x the block spans 250..730, past the 624 limit
+  assert.deepEqual(revealShift({ node: node(100, 100), viewport: { x: 50, y: 0, zoom: 2 }, size }), { dx: -106, dy: 0 })
 })
 
 test('a drop accepts no kind of a disabled palette group', () => {
@@ -193,9 +194,9 @@ test('startViewport centres a compact graph and clamps wide ones to a readable z
   const g = graph()
   const size = { width: 1152, height: 720 }
   assert.equal(startViewport(g, { width: 0, height: 0 }), null)
-  assert.equal(startViewport({ nodes: [], notes: [] }, size), null)
+  assert.equal(startViewport({ nodes: [], edges: [], notes: [] }, size), null)
   // 800x96 graph fits comfortably at zoom 1, centred
-  assert.deepEqual(startViewport(g, size), { x: 176, y: 312, zoom: 1 })
+  assert.deepEqual(startViewport(g, size), { x: 248, y: 312, zoom: 1 })
   // Wide process (e.g. 2400px across): stays at READABLE_ZOOM (>= 0.75) and puts Start at the left pad, vertically centred
   const wide = graph()
   wide.nodes[0].position = { x: 100, y: 50 }
@@ -217,5 +218,81 @@ test('the explicit fit (minZoom 0.2) shows a wide graph whole, where the opening
   for (const n of wide.nodes) {
     assert.ok(n.position.x * v.zoom + v.x >= 0 && (n.position.x + n.size.w) * v.zoom + v.x <= size.width)
     assert.ok(n.position.y * v.zoom + v.y >= 0 && (n.position.y + n.size.h) * v.zoom + v.y <= size.height)
+  }
+})
+
+test('outcome copies: a removal removes only its edge, a connect onto one targets its end, Delete on one removes its edge', () => {
+  const g = splitGraph()
+  const removeNo1 = [{ op: 'removeEdge', id: 'no1' }]
+  assert.deepEqual(opsFromNodeChanges(g, [{ id: 'end-rejected#no1', type: 'remove' }]), removeNo1)
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end-rejected#no1', type: 'position', dragging: false, position: { x: 1, y: 1 } }]), null)
+  const ops = opsFromConnect(g, { source: 'approval1', sourceHandle: 'duyet', target: 'end-rejected#no2' })
+  assert.deepEqual([ops.at(-1).op, ops.at(-1).edge.target], ['addEdge', 'end-rejected'])
+  ok(g, ops)
+  const del = { key: 'Delete' }
+  assert.deepEqual(opsFromKey(g, 'end-rejected', del, 'end-rejected#no1'), removeNo1)
+  ok(g, removeNo1)
+  assert.deepEqual(opsFromKey(g, 'end-rejected', del), [{ op: 'removeNode', id: 'end-rejected' }])
+  // a split end is not drawn, so the arrow keys leave it where it is
+  assert.equal(opsFromKey(g, 'end-rejected', { key: 'ArrowLeft' }, 'end-rejected#no1'), null)
+  g.notes.push({ id: 'n1', text: '', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: 'end-rejected', linkId: null })
+  assert.equal(opsFromKey(g, 'n1', { key: 'ArrowLeft' }), null)
+})
+
+test('startViewport bounds take the copies and leave a split end out', () => {
+  const g = splitGraph()
+  const size = { width: 1152, height: 720 }
+  const at = (x, y) => { const h = structuredClone(g); h.nodes.find((n) => n.id === 'end-rejected').position = { x, y }; return startViewport(h, size) }
+  assert.deepEqual(at(9000, 9000), at(-9000, -9000)) // the hidden end never stretches the bounds
+  // the second copy (500 + 96 + 72 + 48 + 36 = 752) is the right edge, past end-approved (560 + 96)
+  const plain = structuredClone(g)
+  plain.edges = plain.edges.filter((e) => e.id !== 'no2')
+  plain.nodes.find((n) => n.id === 'end-rejected').position = { x: 0, y: 0 }
+  const v = at(0, 0)
+  assert.equal(v.x, Math.round((size.width - 752) / 2))
+  assert.notDeepEqual(v, startViewport(plain, size))
+})
+
+test('step keys: → and Space from the board or its pane, never from a button, link or field', () => {
+  const root = { closest: () => null }
+  const pane = { closest: (q) => (q.includes('.vue-flow') && !q.includes('button') ? {} : null) }
+  const inside = (q) => ({ closest: (sel) => (sel.includes('button') ? {} : sel === '.vue-flow' ? {} : null) })
+  assert.equal(isStepKey({ key: 'ArrowRight', target: root }, root), true)
+  assert.equal(isStepKey({ key: ' ', target: pane }, root), true)
+  assert.equal(isStepKey({ key: 'ArrowLeft', target: root }, root), false)
+  assert.equal(isStepKey({ key: ' ', target: inside() }, root), false, 'a focused button keeps its own Space')
+  assert.equal(isStepKey({ key: ' ', target: { closest: () => null } }, root), false, 'something outside the board')
+})
+
+test('a pan is a pointer that moved more than 4px while down', () => {
+  assert.equal(isPan(null, { clientX: 9, clientY: 9 }), false)
+  assert.equal(isPan({ x: 0, y: 0 }, { clientX: 2, clientY: 2 }), false)
+  assert.equal(isPan({ x: 0, y: 0 }, { clientX: 5, clientY: 1 }), true)
+})
+
+test('a list selection: Delete removes every block, an arrow moves every block', () => {
+  const g = withEnd(graph())
+  const ids = ['end-approved', 'end-extra']
+  assert.deepEqual(opsFromKey(g, ids, { key: 'Delete' }), [{ op: 'removeNode', id: 'end-extra' }], 'the first end stays')
+  assert.deepEqual(opsFromKey(g, ids, { key: 'ArrowDown' }).map((o) => o.id), ids)
+  assert.equal(opsFromKey(g, [], { key: 'Delete' }), null)
+  assert.deepEqual(opsFromKey(g, ['end-approved'], { key: 'Delete' }), [{ op: 'removeNode', id: 'end-approved' }])
+})
+
+test('clipboard keys: Ctrl/Cmd + C, V, D; ignored in fields, with a dialog open, or with other modifiers', () => {
+  const doc = (open) => ({ querySelector: () => (open ? {} : null) })
+  const press = (key, o = {}, d = doc(false)) => clipboardKey({ key, target: { closest: () => null }, ...o }, d)
+  assert.equal(press('c', { ctrlKey: true }), 'copy')
+  assert.equal(press('V', { metaKey: true }), 'paste')
+  assert.equal(press('d', { ctrlKey: true }), 'duplicate')
+  assert.equal(press('c'), null)
+  assert.equal(press('x', { ctrlKey: true }), null)
+  assert.equal(press('c', { ctrlKey: true, shiftKey: true }), null)
+  assert.equal(press('c', { ctrlKey: true, target: { closest: (q) => (q.includes('input') ? {} : null) } }), null, 'typing in a field')
+  assert.equal(press('c', { ctrlKey: true }, doc(true)), null, 'a dialog is open')
+  assert.equal(clipboardKey({ key: 'c', ctrlKey: true, target: { closest: () => null } }, doc(false), 'some text'), null, 'a text is selected: the browser copies it')
+  assert.equal(clipboardKey({ key: 'v', ctrlKey: true, target: { closest: () => null } }, doc(false), 'some text'), 'paste')
+  for (const q of ['[contenteditable=""]', '[contenteditable="plaintext-only"]', '[contenteditable="true"]']) {
+    assert.equal(clipboardKey({ key: 'v', ctrlKey: true, target: { closest: (sel) => (sel.includes(q) ? {} : null) } }, doc(false), ''), null, q)
   }
 })

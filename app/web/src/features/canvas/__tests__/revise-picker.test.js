@@ -14,7 +14,7 @@ function setup() {
 }
 async function mount(g, id) {
   const lists = []
-  const page = await mountSfc('features/canvas/forms/RevisePanel.vue', { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), onOps: (o) => lists.push(o) })
+  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), onOps: (o) => lists.push(o) })
   return { page, lists }
 }
 

@@ -20,16 +20,21 @@ import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDr
 import { sameDraft } from './model/graph-equal.js'
 import DeployDialog from './components/DeployDialog.vue'
 import { createGraphState } from './model/graph-state.js'
-import { newGraph } from './model/blocks.js'
+import { newGraph, titleOf } from './model/blocks.js'
 import { applyOps, moveOps } from './model/ops.js'
 import { autoLayout } from './model/layout.js'
+import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.js'
+import { loadLayout, withLayout } from './model/group-actions.js'
 import { sizeOps } from './model/summary.js'
 import CanvasBoard from './components/CanvasBoard.vue'
 import Palette from './components/Palette.vue'
 import Inspector from './components/Inspector.vue'
+import GroupPanel from './components/GroupPanel.vue'
 import ProcessInfoDialog from './components/ProcessInfoDialog.vue'
 import StatusBar from './components/StatusBar.vue'
 import FindingList from './components/FindingList.vue'
+import RunLog from './components/RunLog.vue'
+import RunResultCard from './components/RunResultCard.vue'
 import StartCard from './components/StartCard.vue'
 import ReadinessCard from './components/ReadinessCard.vue'
 import CanvasAssistant from './components/CanvasAssistant.vue'
@@ -44,7 +49,7 @@ import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
 import { cleanText } from './model/text.js'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
-import { pathUpTo, pathView } from './model/try-state.js'
+import { cleanWhy, pathUpTo } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
 const props = defineProps({ processKey: String, describe: String, draft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
@@ -96,9 +101,10 @@ const assistantError = ref('')
 const goiY = shallowRef(null)
 const dataOpen = ref(false)
 const dataVariable = ref(null)
-const tryView = shallowRef(null)
-const tryCurrent = ref(null)
-const tryAt = ref(null) // index of the step being shown, so the board lights blocks one by one
+const tryRun = shallowRef(null) // the run on the board: { name, answer, view, ok } from the try panel
+const runState = ref(null) // the player's { index, phase, paused, stepMode, done, speed }, from the board
+const coverage = shallowRef(null) // { uncovered: edge ids, note } after "Chạy hết"
+const wantStep = ref(false) // "Từng bước" stays on from one run to the next
 const pathMark = shallowRef(null) // { path, selection }: cleared when the selection moves from where it was set, or on an edit
 const revealShown = shallowRef(null)
 const revealCount = ref(0)
@@ -111,6 +117,10 @@ const importAnswer = shallowRef(null)
 let answered = null
 // focusNode already centres the block it selects; a reveal pan then would cut its zoom short.
 let focusing = false
+// A pointer click may be the first half of a double-click: its reveal pan waits so the second click still lands on the block.
+let clickPanTimer = null
+let byPointer = false
+const pickBlock = (id) => { byPointer = true; store.select(id); byPointer = false }
 
 // Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
 const DRAFT = { payloadKey: 'graph', same: sameDraft }
@@ -141,8 +151,40 @@ const editable = computed(() => held.value && wide && viewOnly.value === null)
 const creating = computed(() => baseVersion.value === null)
 const errors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
 const warnings = computed(() => state.value.findings.filter((f) => f.severity === 'warning').map((f) => f.message))
-const openForm = ref(null) // the start block id while its form builder is asked for by a click
-const selected = computed(() => graph.value.nodes.find((n) => n.id === state.value.selection) ?? null)
+const inspector = ref(null)
+// A double-click on a block: select it, then open its setup dialog once the panel is there.
+async function openSetup(id) {
+  clearTimeout(clickPanTimer)
+  store.select(id)
+  await nextTick()
+  inspector.value?.openSetup()
+  board.value?.revealNode?.(id)
+}
+// Single-item behaviour (inspector, reveal, path marks) applies only when exactly one thing is selected.
+const single = computed(() => (state.value.selection.length === 1 ? state.value.selection[0] : null))
+const selected = computed(() => graph.value.nodes.find((n) => n.id === single.value) ?? null)
+// A selected collapsed group (`group:<id>`) has its own panel, in the inspector's place.
+const selectedGroup = computed(() => groupsOf(graph.value).find((g) => g.collapsed && groupNodeId(g.id) === single.value) ?? null)
+const panelOpen = computed(() => !!(selected.value || selectedGroup.value))
+// Group edits lay the graph out again in the same undo step; "open the group and pick a member" ends with the member selected.
+const groupEdit = (ops) => dispatch(withLayout(graph.value, ops))
+// The members are board nodes, which take no focus, so after the panel goes the board does.
+async function openGroup() {
+  groupEdit(toggleGroupOps(graph.value, selectedGroup.value.id))
+  await nextTick()
+  board.value?.focus?.()
+}
+async function pickMember(id) {
+  const gid = selectedGroup.value?.id
+  if (gid) groupEdit(toggleGroupOps(graph.value, gid))
+  store.select(id)
+  await nextTick()
+  board.value?.focus?.()
+}
+function closeGroup() {
+  store.select(null)
+  board.value?.focus?.()
+}
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
 const isNew = computed(() => baseVersion.value === null && !props.processKey)
@@ -158,7 +200,15 @@ const blockTotal = computed(() => graph.value.nodes.length)
 // The board takes one overlay; the reveal wins while it runs.
 const overlay = computed(() => {
   if (revealShown.value) return { mode: 'reveal', shown: revealShown.value }
-  if (side.value === 'try' && tryView.value) return { mode: 'try', ...pathUpTo(tryView.value, tryAt.value), current: tryCurrent.value }
+  if (side.value === 'try' && tryRun.value) {
+    const { index = 0, phase = 'pulse', done = false } = runState.value ?? {}
+    const up = pathUpTo(tryRun.value.view, done ? null : index)
+    // The way out of the block the dot is on is taken only once the dot is on it.
+    const out = tryRun.value.view.steps[index]?.edge
+    if (!done && phase !== 'travel' && out) { up.edges = new Set(up.edges); up.edges.delete(out) }
+    return { mode: 'try', ...up, current: done ? null : tryRun.value.view.steps[index]?.node ?? null }
+  }
+  if (side.value === 'try' && coverage.value) return { mode: 'coverage', uncovered: coverage.value.uncovered }
   if (dataOpen.value && dataVariable.value) return { mode: 'data', variable: dataVariable.value }
   if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
   return null
@@ -175,17 +225,20 @@ watch(conflict, (found) => { if (found) reveal(conflictBox) }, { flush: 'post' }
 
 // Only an edit (an op, undo or redo) writes a draft and asks the server; opening, a check's answer and a restore do neither.
 store.onChange((snap, { committed }) => {
-  const moved = snap.selection !== state.value.selection
+  const after = snap.selection.length === 1 ? snap.selection[0] : null
+  const moved = snap.selection.join() !== state.value.selection.join()
   state.value = snap
-  if (pathMark.value && (committed || snap.selection !== pathMark.value.selection)) pathMark.value = null
+  if (pathMark.value && (committed || after !== pathMark.value.selection)) pathMark.value = null
   // Spec §4: the board pans so a block just selected stays in view beside the inspector (a no-op for an edge or a note).
-  if (moved && snap.selection && !focusing) board.value?.revealNode?.(snap.selection)
+  if (moved) clearTimeout(clickPanTimer)
+  if (moved && after && !focusing) {
+    if (byPointer) clickPanTimer = setTimeout(() => board.value?.revealNode?.(after), 300)
+    else board.value?.revealNode?.(after)
+  }
   if (!committed) return
   started.value = true // an edit under the start card shows the board it changed
   // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
-  tryView.value = null
-  tryCurrent.value = null
-  tryAt.value = null
+  clearRun()
   stopReveal()
   saveDraft()
   check.schedule()
@@ -205,8 +258,10 @@ function holdProcess(answer) {
   // A package with no diagram positions is laid out once; that is no edit, so it is neither an undo step nor a draft.
   layoutOnce(answer.graph)
 }
+// Groups too: a collapsed one sits at its first member's stored place, which leaves a gap in a bundled process's row.
 function layoutOnce(g) {
-  if (g.layout === 'auto' && g.viewOnly === null) store.adopt(applyOps(g, moveOps(autoLayout(g))))
+  const laid = loadLayout(g)
+  if (laid) store.adopt(laid)
 }
 async function load() {
   catalog.value = await api('/admin/builder/catalog')
@@ -368,7 +423,7 @@ function startDescribed() {
 // The modes that colour the board: opening one closes the others.
 function setMode(mode) {
   if (mode !== 'try' && side.value === 'try') side.value = null
-  if (mode !== 'try') { tryView.value = null; tryCurrent.value = null; tryAt.value = null }
+  if (mode !== 'try') clearRun()
   if (mode !== 'data') { dataOpen.value = false; dataVariable.value = null }
   if (mode !== 'path') pathMark.value = null
 }
@@ -380,12 +435,40 @@ function toggleTry() {
   store.select(null) // the inspector covers the right-hand card
 }
 const askTry = (body) => api('/admin/canvas/try', { method: 'POST', body })
-const onTryResult = (answer) => { tryView.value = answer ? pathView(graph.value, answer) : null; tryCurrent.value = null; tryAt.value = null }
-function onTryStep(k) {
-  tryAt.value = k
-  tryCurrent.value = k === null ? null : (tryView.value?.steps[k]?.node ?? null)
-  if (tryCurrent.value) board.value?.revealNode?.(tryCurrent.value)
+const askBatch = (body) => api('/admin/canvas/try-batch', { method: 'POST', body })
+function clearRun() {
+  board.value?.run?.stop()
+  tryRun.value = null
+  runState.value = null
+  coverage.value = null
 }
+async function onPlay(info) {
+  clearRun()
+  if (!info) return
+  // The dot and the log see a collapsed group as one block: its consecutive steps are folded into one.
+  const view = { ...info.view, steps: foldSteps(graph.value, info.view.steps) }
+  tryRun.value = { ...info, view, total: info.view.steps.length }
+  await nextTick()
+  board.value?.startRun?.(view.steps, { step: wantStep.value })
+}
+const onCoverage = (c) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c) board.value?.fit?.() }
+const nameOfBlock = (id) => { const n = graph.value.nodes.find((x) => x.id === id); return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : '' }
+const lineOf = (s) => {
+  const why = cleanWhy(s.why)
+  return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port }
+}
+// A folded group is one line, "↻ Kiểm tra lại", with its member steps indented under it.
+const runLines = computed(() => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
+  if (!s.members) return lineOf(s)
+  const auto = groupsOf(graph.value).find((g) => g.id === s.group)?.auto
+  return { name: `${auto ? '↻' : '▣'} ${s.name}`, why: '', portLabel: '', port: s.port, children: s.members.map(lineOf) }
+}))
+const cardText = computed(() => {
+  const a = tryRun.value?.answer
+  if (!a) return ''
+  return a.outcome === 'stopped' ? `Dừng ở ${nameOfBlock(a.stoppedAt?.node)}: ${a.stoppedAt?.message ?? ''}` : `Kết thúc: ${nameOfBlock(tryRun.value.view.steps.at(-1)?.node)}`
+})
+function setStepMode(on) { wantStep.value = on; board.value?.run?.setStep(on) }
 function toggleData() {
   if (dataOpen.value) { setMode(null); return }
   setMode('data')
@@ -398,7 +481,7 @@ function openData(name) {
 }
 function selectPath(path) {
   setMode('path')
-  pathMark.value = { path, selection: state.value.selection }
+  pathMark.value = { path, selection: single.value }
 }
 
 // Decision 2: a fix is ops against the graph its check answered. Anything drawn since makes it stale.
@@ -708,12 +791,17 @@ const openNewer = () => run('Đang mở…', async () => {
       </div>
       </div>
       <div class="flex min-h-0 flex-1">
-        <Palette :away="side === 'try'" @pick="board.pick($event)" />
+        <Palette :away="side === 'try'" @pick="board.pick($event)" @drag="board.drag($event)" />
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
-          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog"
-          @ops="dispatch" @select="store.select($event)" @open-form="openForm = $event; store.select($event)" @undo="store.undo()" @redo="store.redo()"
-          @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink" />
+          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
+          @ops="dispatch" @select="pickBlock($event)" @toggle="store.toggle($event)" @select-many="store.selectMany($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
+          @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
+          <template #card>
+            <RunResultCard v-if="tryRun && runState?.done" :text="cardText" :steps="tryRun.total" :ok="tryRun.ok" @path="board.run.viewPath()" @all="board.fit()" />
+          </template>
+        </CanvasBoard>
         <!-- §8.1: a new, empty canvas starts here. The pill and the buttons stay above it. -->
         <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper p-4">
           <div class="flex flex-col gap-4">
@@ -747,15 +835,11 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="side || looseNotes.length || goiY?.aiNgoai" v-show="!selected" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
+        <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
           <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
             <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" @handoff="handoff" @close="side = null" />
-          </div>
-          <div v-if="side === 'try'" class="pointer-events-auto flex flex-col gap-2">
-            <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" @result="onTryResult" @step="onTryStep" />
-            <div><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
           </div>
         </div>
         <div class="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
@@ -769,10 +853,24 @@ const openNewer = () => run('Đang mở…', async () => {
           <StatusBar v-if="!showStart" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
         </div>
+        <RunLog v-if="side === 'try'" :name="tryRun?.name ?? ''" :note="coverage?.note ?? ''" :lines="runLines" :current="runState?.index ?? 0" :has-run="!!tryRun" :paused="runState?.paused ?? false"
+          :step-mode="wantStep" :done="runState?.done ?? false" :speed="runState?.speed ?? 1"
+          @pause="board.run.pause()" @resume="board.run.resume()" @step-mode="setStepMode" @next="board.run.next()" @speed="board.run.setSpeed($event)"
+          @restart="board.run.restart()" @pick="board.run.focusNode(tryRun.view.steps[$event].node)" />
+        </div>
+        <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
+        <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
+          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
+          <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
+        </aside>
+        <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+          <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="openGroup" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
+            @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="closeGroup" />
+        </aside>
         <!-- Docked on the right, only while a block, edge or note is selected. -->
-        <aside v-if="selected" aria-label="Chi tiết khối" class="w-80 shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
-          <Inspector :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
-            :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []" :open-form="openForm" @form-used="openForm = null"
+        <aside v-if="selected" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+          <Inspector ref="inspector" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
+            :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []"
             @ops="dispatch" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
         </aside>
       </div>

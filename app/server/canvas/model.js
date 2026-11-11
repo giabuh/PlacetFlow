@@ -22,7 +22,7 @@ export const PREFIX = {
   start: 'start', lookup: 'lookup', rule: 'rule', branch: 'gw', approval: 'approval', approvalTask: 'approval', staff: 'staff',
   revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', write: 'write', end: 'end', edge: 'f', note: 'note', row: 'r',
 }
-export const NODE_SIZE = { w: 240, h: 96 }
+export const NODE_SIZE = { w: 96, h: 96 }
 
 // The write block's props as the BPMN declaration holds them (bpmn.js parseWrite): a column maps from a form field or a fixed value.
 export const writeDecl = (p) => ({ view: p.view, op: p.op, key: { column: p.key.column, from: p.key.from },
@@ -175,6 +175,7 @@ export function renameNodes(graph, renames) {
   for (const n of g.nodes) n.id = to(n.id)
   for (const e of g.edges) { e.source = to(e.source); e.target = to(e.target) }
   for (const note of g.notes) if (note.attachedTo !== null) note.attachedTo = to(note.attachedTo)
+  for (const group of g.groups ?? []) group.nodes = [...new Set(group.nodes.map(to))]
   for (const u of g.imports?.unresolved ?? []) for (const use of u.uses) if (use.node !== null) use.node = to(use.node)
   return g
 }

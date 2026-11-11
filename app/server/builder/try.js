@@ -19,11 +19,10 @@ const ROLE_OF = { 'dieu-kien': 'dieuKien', 'cap-duyet': 'capDuyet' }
 
 // gw has no timeout of its own, and a Flowable that stops answering must not leave the route, or the delete behind it,
 // waiting. The call itself is not cancelled: one that succeeds later leaves a table, which startup cleanup removes.
+export const timedOut = (ms) => Object.assign(new HttpError(504, 'Nền tảng không trả lời kịp, hãy chạy thử lại'), { detail: `draft call took over ${ms} ms` })
 export function bounded(call, ms) {
   let timer
-  const late = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new HttpError(504, 'Nền tảng không trả lời kịp, hãy chạy thử lại'), { detail: `draft call took over ${ms} ms` })), ms)
-  })
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(timedOut(ms)), ms) })
   return Promise.race([call, late]).finally(() => clearTimeout(timer))
 }
 

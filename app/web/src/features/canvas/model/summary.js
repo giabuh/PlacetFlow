@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// What each block card shows (up to 4 summary lines) and the card size that follows from it.
-import { DECISION_ORDER, portsOf } from './contract.js'
+// What each block card shows (up to 4 summary lines) and the card size (the body size of the block).
+import { DECISION_ORDER } from './contract.js'
 import { sentenceOf, rulesOf } from './sentences.js'
 import { roleNamer } from './managers.js'
 import { valueOfCell } from './output-values.js'
@@ -8,6 +8,7 @@ import { ALWAYS } from '../forms/table-vars.js'
 import { labelCtx } from './label-ctx.js'
 import { MISSING_TEMPLATE, columnLabel, labelsOf, sourceLabel, valueNamer } from './labels.js'
 import { t } from '../../../core/terms.js'
+import { bodySize } from './geometry.js'
 import { byOrder } from '../forms/lookup-columns.js'
 
 const MAX = 4
@@ -16,7 +17,7 @@ const line = (text, icon = '') => ({ icon, text, muted: false })
 const prompt = (text) => ({ icon: '', text, muted: true })
 const UNIT = { D: 'ngày', H: 'giờ', M: 'phút' }
 // shortcut: only P<n>D, PT<n>H and PT<n>M read as words, anything else reads "Hạn tùy chỉnh" (never the ISO text).
-const hanOf = (d) => {
+export const hanOf = (d) => {
   const m = /^P(?:(\d+)D|T(\d+)([HM]))$/.exec(d ?? '')
   return m ? `Hạn ${m[1] ?? m[2]} ${UNIT[m[1] ? 'D' : m[3]]}` : 'Hạn tùy chỉnh'
 }
@@ -91,18 +92,16 @@ export function sizeOps(graph, catalog) {
   })
 }
 
-export function cardSize(node, graph, catalog) {
-  const { lines, more } = summaryOf(node, graph, catalog)
-  const shown = node.kind === 'branch' ? 0 : lines.length + (more ? 1 : 0) // a branch's lines are its port rows
-  const h = 56 + 22 * shown + 28 * portsOf(node).length
-  return { w: node.kind === 'start' || node.kind === 'end' ? 220 : 240, h: Math.max(node.kind === 'end' ? 64 : 96, h) }
-}
+export const cardSize = (node) => bodySize(node)
+
+// Who approves, as one phrase ('' when nobody is chosen).
+export const whoOf = ({ props }, graph, catalog) => (props.groupFrom ? `Người theo ${labelsOf(graph, labelCtx(catalog))(props.groupFrom)}`
+  : (props.groups ?? []).map(roleNamer(catalog.roles)).join(', '))
 
 // §13.5: who approves, by when, and which decisions they may take, in one sentence.
 export function approvalSentence(node, graph, catalog) {
   const { props } = node
-  const who = props.groupFrom ? `Người theo ${labelsOf(graph, labelCtx(catalog))(props.groupFrom)}`
-    : (props.groups ?? []).map(roleNamer(catalog.roles)).join(', ')
+  const who = whoOf(node, graph, catalog)
   const han = node.timer ? `, ${hanOf(node.timer.duration).replace(/^Hạn/, 'hạn')}` : ''
   const chosen = DECISION_ORDER.filter((d) => (props.decisions ?? ['duyet']).includes(d)).map((d) => DECISION[d]).join(', ')
   return `${who ? `${who} duyệt${han}` : `Chưa chọn ai duyệt${han}`}. Được chọn: ${chosen}.`

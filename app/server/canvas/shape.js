@@ -32,6 +32,10 @@ const KEYS = {
   parts: { approval: ['gateway', 'doneFlow'], issue: ['gateway', 'toFlow'] },
 }
 
+const VIEW_KEYS = ['groups', 'ungrouped']
+const GROUP_ID = /^(auto:)?[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
+const AUTO_KEY = /^auto:[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v))
 const has = (o, k) => Object.hasOwn(o, k)
 
@@ -147,7 +151,8 @@ function walk(g, findings) {
   const elements = []
   const element = (v, path) => { if (code(v, path, IMPORTED_ID)) elements.push({ id: v, path, node: nodeId }) }
 
-  if (!object(g, 'graph', KEYS.graph)) return
+  // groups and ungrouped are optional (spec 2026-11-11 nhom-khoi §1): a view only, absent from older graphs.
+  if (!object(g, 'graph', [...KEYS.graph, ...(isObj(g) ? VIEW_KEYS.filter((k) => has(g, k)) : [])])) return
   if (has(g, 'format') && g.format !== FORMAT) bad('graph.format', typeof g.format !== 'string' ? 'sai kiểu dữ liệu' : 'giá trị không được hỗ trợ')
 
   // process
@@ -407,6 +412,23 @@ function walk(g, findings) {
       element(n.linkId, `${np}.linkId`)
     }
   })
+
+  // block groups: a view only, never written to the package
+  if (has(g, 'groups')) {
+    const ids = new Set()
+    each(g.groups, 'graph.groups', 100, (x, xp) => {
+      if (!object(x, xp, ['id', 'name', 'nodes', 'collapsed', 'auto'])) return
+      if (code(x.id, `${xp}.id`, GROUP_ID, 80)) dupCheck(ids, x.id, `${xp}.id`)
+      name(x.name, `${xp}.name`)
+      bool(x.collapsed, `${xp}.collapsed`)
+      bool(x.auto, `${xp}.auto`)
+      each(x.nodes, `${xp}.nodes`, 200, (id, p) => {
+        if (typeof id !== 'string') bad(p, 'sai kiểu dữ liệu')
+        else if (nodesOk && !nodeIds.has(id)) bad(p, 'trỏ tới khối không có')
+      }, 2)
+    })
+  }
+  if (has(g, 'ungrouped')) each(g.ungrouped, 'graph.ungrouped', 100, (k, kp) => code(k, kp, AUTO_KEY, 80))
 
   // imports, dropped
   nullable(g.imports, () => {

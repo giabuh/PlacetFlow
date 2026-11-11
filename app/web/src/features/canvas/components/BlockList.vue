@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The grouped, searchable list of block kinds, shared by the docked palette and the insert picker; a block is picked by click or dragged. -->
+<!-- The grouped, searchable list of block kinds, shared by the docked palette and the insert picker; a block is picked by click or, in the palette, dragged. -->
 <script setup>
 import { computed } from 'vue'
 import { END_ITEM, PALETTE } from '../model/blocks.js'
 
-const props = defineProps({ query: { type: String, default: '' }, withEnd: Boolean })
-const emit = defineEmits(['pick'])
+const props = defineProps({ query: { type: String, default: '' }, withEnd: Boolean, drags: Boolean })
+const emit = defineEmits(['pick', 'drag'])
 const groups = computed(() => {
   const needle = props.query.trim().toLowerCase()
   const all = [...PALETTE(), ...(props.withEnd ? [{ group: END_ITEM.title, blocks: [END_ITEM] }] : [])]
@@ -13,10 +13,22 @@ const groups = computed(() => {
     .map((g) => ({ ...g, blocks: g.blocks.filter((b) => !needle || `${b.title} ${b.desc}`.toLowerCase().includes(needle)) }))
     .filter((g) => g.blocks.length)
 })
-const drag = (e, kind) => {
-  e.dataTransfer.setData('application/x-dxos-block', kind)
-  e.dataTransfer.effectAllowed = 'move'
+// A press that moves more than 4px hands the drag to the board (`drag`); the click that ends it then picks nothing.
+let press = null
+let dragged = false
+function down(e, kind) {
+  if (!props.drags || e.button !== 0) return
+  press = { kind, x: e.clientX, y: e.clientY, card: e.currentTarget }
+  dragged = false
+  try { press.card?.setPointerCapture?.(e.pointerId) } catch { /* the pointer is gone already */ }
 }
+function move(e) {
+  if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) <= 4) return
+  dragged = true
+  emit('drag', { kind: press.kind, event: e, card: press.card })
+  press = null
+}
+const click = (kind) => { if (dragged) dragged = false; else emit('pick', kind) }
 </script>
 
 <template>
@@ -28,9 +40,10 @@ const drag = (e, kind) => {
           <div class="text-small font-semibold">{{ b.title }}</div>
           <div class="text-micro text-fog">{{ b.desc }}</div>
         </div>
-        <button v-else type="button" draggable="true"
-          class="cursor-grab rounded-md border border-card-border bg-canvas px-3 py-2 text-left transition-colors hover:border-brand-500 hover:bg-row-hover"
-          @dragstart="drag($event, b.kind)" @click="emit('pick', b.kind)">
+        <button v-else type="button"
+          class="rounded-md border border-card-border bg-canvas px-3 py-2 text-left transition-colors hover:border-brand-500 hover:bg-row-hover"
+          :class="drags ? 'cursor-grab touch-none select-none' : 'cursor-pointer'"
+          @pointerdown="down($event, b.kind)" @pointermove="move" @pointerup="press = null" @pointercancel="press = null" @click="click(b.kind)">
           <div class="text-small font-semibold">{{ b.title }}</div>
           <div class="text-micro text-fog">{{ b.desc }}</div>
         </button>

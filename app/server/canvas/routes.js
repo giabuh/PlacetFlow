@@ -12,13 +12,14 @@ import { labelCtx } from './structure.js'
 import { prepareGraph, fillIds, followKey, endRenames, writeDecl, writeProps } from './model.js'
 import { withWrites } from './ghi.js'
 import { graphToPackage, packageToGraph, specToGraph } from './codec.js'
-import { canvasVariables, tryGraph } from './try.js'
+import { canvasVariables, tryGraph, tryGraphs, MAX_VISITS } from './try.js'
 import { importUnresolved, remapGraph } from './import.js'
 import { checkPackageFiles, uploadedFiles } from '../workflow/deploy.js'
 import { normalizeSpec } from '../builder/spec-normalize.js'
 import { NOTE_CODES } from '../builder/proposal-repair.js'
 import { CONTROL } from '../builder/spec.js'
 import { zipStore } from './zip.js'
+import { VIEW_FILE, viewFile, withView } from './view-file.js'
 import { listTemplates, readTemplate } from './templates.js'
 import { packageFiles } from '../builder/build.js'
 import { validatePackage, validateBpmn, approverOutputs } from '../workflow/validate.js'
@@ -46,6 +47,7 @@ const writesOf = (ghi) => {
   try { return ghi.map((w) => writeProps(parseWrite(JSON.stringify(writeDecl(w))))) } catch { return null }
 }
 const MAX_KEY = 64
+const MAX_BATCH = 12
 const PIN = /__[0-9a-f]{32}$/ // deploy.js pinDecisions suffix
 // The parts a failed assistant part leaves out (spec §8.2): part 2 holds the tables, part 3 the steps after them.
 const SKIPS = { 2: ['rules', 'routing'], 3: ['approvals', 'supplement', 'screening', 'document'] }
@@ -56,7 +58,9 @@ const refusal = (status, message, findings) => Object.assign(new HttpError(statu
 function runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord }) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const bool = (v) => v === undefined || typeof v === 'boolean'
-  return isPlain(choices) && Object.entries(choices).every(([id, d]) => ['approval', 'approvalTask'].includes(byId.get(id)?.kind) && byId.get(id).props.decisions.includes(d))
+  // A decision, or up to MAX_VISITS decisions for the node's 1st, 2nd... visit (a later one is never reached).
+  const decided = (node, d) => (Array.isArray(d) ? d.length >= 1 && d.length <= MAX_VISITS && d.every((x) => node.props.decisions.includes(x)) : node.props.decisions.includes(d))
+  return isPlain(choices) && Object.entries(choices).every(([id, d]) => ['approval', 'approvalTask'].includes(byId.get(id)?.kind) && decided(byId.get(id), d))
     && Array.isArray(timeouts) && timeouts.every((id) => byId.get(id)?.timer != null)
     && isPlain(staffValues) && Object.entries(staffValues).every(([id, v]) => byId.get(id)?.kind === 'staff' && isPlain(v))
     && bool(issueFails) && bool(useOwnRecord)
@@ -231,14 +235,15 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
   app.post('/api/admin/canvas/export', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(30) } }, guarded(async (req, reply) => {
     requireAdmin(req.user)
-    const { key, files } = await checked(req, req.body?.baseVersion ?? null)
+    const { key, files, graph } = await checked(req, req.body?.baseVersion ?? null)
     req.log.info({ by: req.user.username, key }, 'canvas export')
+    const view = viewFile(graph)
     return reply.header('content-type', 'application/zip').header('content-disposition', `attachment; filename="${key}.zip"`)
-      .send(Buffer.from(zipStore(files.map((f) => ({ name: f.name, data: f.xml })))))
+      .send(Buffer.from(zipStore([...files.map((f) => ({ name: f.name, data: f.xml })), ...(view ? [view] : [])])))
   }))
 
-  // The dry-run (§8.3). The order is the privacy rule: no row is read before every check passed and the package exists.
-  async function tryRun(req, audit) {
+  // The checks both tries share, in order: admin, graph, findings, group. Nothing is read here.
+  async function vetted(req, audit) {
     const refuse = (outcome, err) => { audit.outcome = outcome; return err }
     audit.outcome = 'not-admin'
     requireAdmin(req.user)
@@ -252,10 +257,16 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       if (e instanceof HttpError && e.status === 400) audit.outcome = 'invalid-graph'
       throw e
     }
-    const { svc, sources, templates, status, graph, findings, pkg, org, terms } = p
-    if (typeof graph.process.key === 'string') audit.key = graph.process.key.slice(0, MAX_KEY)
-    if (findings.some(isError)) throw refuse('has-errors', refusal(400, HAS_ERRORS, findings))
-    if (status === 'other') throw refuse('other-group', new HttpError(403, `${wordsFrom(terms).T('quyTrinh')} này do nhóm khác quản lý`))
+    if (typeof p.graph.process.key === 'string') audit.key = p.graph.process.key.slice(0, MAX_KEY)
+    if (p.findings.some(isError)) throw refuse('has-errors', refusal(400, HAS_ERRORS, p.findings))
+    if (p.status === 'other') throw refuse('other-group', new HttpError(403, `${wordsFrom(p.terms).T('quyTrinh')} này do nhóm khác quản lý`))
+    return { body, p, refuse }
+  }
+
+  // The dry-run (§8.3). The order is the privacy rule: no row is read before every check passed and the package exists.
+  async function tryRun(req, audit) {
+    const { body, p, refuse } = await vetted(req, audit)
+    const { svc, sources, templates, graph, pkg, org, terms } = p
     const { values, looked, useOwnRecord, readKeys, choices = {}, timeouts = [], staffValues = {}, issueFails } = body
     if (!runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord })) throw refuse('bad-input', new HttpError(400, BAD_RUN))
 
@@ -306,6 +317,47 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     }
   }))
 
+  // Several runs of one graph: one draft per table for all of them. A batch never reads a row, so it takes no own record
+  // and no typed key, and what it answers cannot reveal anyone's data.
+  async function tryBatch(req, audit) {
+    const { body, p, refuse } = await vetted(req, audit)
+    const { svc, sources, templates, graph, pkg, org, terms } = p
+    const runs = body.runs
+    if (!Array.isArray(runs) || runs.length < 1 || runs.length > MAX_BATCH) throw refuse('bad-input', new HttpError(400, BAD_RUN))
+    audit.runs = runs.length
+    const reads = (o) => isPlain(o) && (Object.hasOwn(o, 'useOwnRecord') || Object.hasOwn(o, 'readKeys'))
+    if (reads(body) || runs.some(reads)) throw refuse('reads-row', new HttpError(400, 'Chạy hàng loạt không đọc hồ sơ nào'))
+    const parts = runs.map((r) => (isPlain(r) ? { ...r, choices: r.choices === undefined ? {} : r.choices, timeouts: r.timeouts === undefined ? [] : r.timeouts, staffValues: r.staffValues === undefined ? {} : r.staffValues } : null))
+    if (parts.some((r) => !r || !runOk(graph, r))) throw refuse('bad-input', new HttpError(400, BAD_RUN))
+    const results = new Array(parts.length)
+    const todo = []
+    parts.forEach((r, i) => {
+      const { variables, defaults, errors } = canvasVariables(graph, sources, { values: r.values, looked: r.looked, username: req.user.username, rows: {} })
+      if (errors.length) {
+        results[i] = { error: { message: 'Hãy điền đủ giá trị để chạy thử', findings: errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field })) } }
+      } else {
+        todo.push({ i, defaults, variables, run: { sources, choices: r.choices, timeouts: r.timeouts, staffValues: r.staffValues, issueFails: r.issueFails, roles: org?.roles ?? null, terms } })
+      }
+    })
+    if (todo.length) {
+      const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)))
+      const done = await tryGraphs({ gw, svc, log: req.log }, { graph, pkg, context, runs: todo })
+      todo.forEach((t, k) => { results[t.i] = { path: done[k].path, reasons: done[k].reasons, outcome: done[k].outcome, stoppedAt: done[k].stoppedAt, defaults: t.defaults } })
+    }
+    audit.outcome = 'ok'
+    return { results }
+  }
+
+  app.post('/api/admin/canvas/try-batch', { bodyLimit: BODY_LIMIT, config: { rateLimit: TRY_LIMIT } }, guarded(async (req) => {
+    // One line per call: who, which process, what happened, how many runs. Never a value or a key.
+    const audit = { by: req.user.username, key: null, outcome: 'failed', runs: 0 }
+    try {
+      return await tryBatch(req, audit)
+    } finally {
+      req.log.info(audit, 'canvas try batch')
+    }
+  }))
+
   const fits = (graph, terms) => {
     const shape = checkGraphShape(graph)
     if (!shape.ok) throw refusal(400, TOO_BIG(terms), shape.findings)
@@ -334,11 +386,16 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
   app.post('/api/admin/canvas/import', { bodyLimit: 3 * 1024 * 1024, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
     requireAdmin(req.user)
-    const files = uploadedFiles(req.body).map((f) => ({ name: f.name, xml: f.content }))
+    // The board's view file (groups) is read beside the package, never as part of it.
+    const sent = Array.isArray(req.body?.files) ? req.body.files : null
+    const view = sent?.find((f) => f?.name === VIEW_FILE && typeof f.content === 'string' && Buffer.byteLength(f.content) <= 262144) // 256 KB, as a package file
+    const files = uploadedFiles(sent ? { files: sent.filter((f) => f?.name !== VIEW_FILE) } : req.body).map((f) => ({ name: f.name, xml: f.content }))
     const size = checkFiles(files)
     if (size.length) throw refusal(400, 'Tệp vượt quá 256 KB', size)
     const { bpmn, dmns } = checkPackageFiles(files)
-    const { graph, diagram } = await openPackage(req, { bpmn: bpmn.xml, dmns })
+    const opened = await openPackage(req, { bpmn: bpmn.xml, dmns })
+    const graph = view ? withView(opened.graph, view.content) : opened.graph
+    const { diagram } = opened
     req.log.info({ by: req.user.username, key: graph.process.key, files: files.map((f) => ({ name: f.name, sha256: createHash('sha256').update(f.xml).digest('hex') })),
       unresolved: graph.imports?.unresolved.length ?? 0 }, 'canvas import')
     return { graph, diagram }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas screen's store: the graph with undo and redo, the selection and the server's last answer. Plain JS, no Vue.
 import { applyOps } from './ops.js'
+import { groupNodeId, groupsOf, isGroupNode } from './groups.js'
 
 const CAP = 100
 
@@ -12,12 +13,21 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
   const listeners = new Set()
 
   const reset = (g, v, d) => {
-    s = { graph: g, selection: null, viewOnly: v, diagram: d, findings: [], dataMap: null }
+    s = { graph: g, selection: [], viewOnly: v, diagram: d, findings: [], dataMap: null }
     past = []
     future = []
   }
-  const exists = (id) => id !== null && [...s.graph.nodes, ...s.graph.edges, ...s.graph.notes].some((x) => x.id === id)
-  const keepSelection = () => { if (!exists(s.selection)) s.selection = null }
+  // A collapsed group is a node of the board (`group:<id>`), so it can be selected; an expanded one has no such node.
+  const known = (want = []) => {
+    const all = new Set([...s.graph.nodes, ...s.graph.edges, ...s.graph.notes].map((x) => x.id))
+    if (want.some(isGroupNode)) for (const g of groupsOf(s.graph)) if (g.collapsed) all.add(groupNodeId(g.id))
+    return all
+  }
+  // The selection is a list of ids; an id the graph no longer has drops out.
+  const keepSelection = () => {
+    const all = known(s.selection)
+    if (s.selection.some((id) => !all.has(id))) s.selection = s.selection.filter((id) => all.has(id))
+  }
   const build = () => {
     snap = Object.freeze({ ...s, canUndo: past.length > 0, canRedo: future.length > 0 })
   }
@@ -78,7 +88,20 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
       return emit(true)
     },
     select(id) {
-      s.selection = id ?? null
+      s.selection = id ? [id] : []
+      return emit(false)
+    },
+    toggle(id) {
+      s.selection = s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]
+      return emit(false)
+    },
+    selectMany(ids) {
+      const all = known(ids ?? [])
+      s.selection = [...new Set(ids ?? [])].filter((id) => all.has(id))
+      return emit(false)
+    },
+    clear() {
+      s.selection = []
       return emit(false)
     },
     adopt(g) {

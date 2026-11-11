@@ -32,6 +32,7 @@ async function emitted(file, { g, node }, act, extra = {}) {
   return lists
 }
 const F = 'features/canvas/forms/'
+const INSPECTOR = 'features/canvas/components/Inspector.vue'
 const setProps = (id, path, value) => ({ op: 'setProps', id, path, value })
 
 test('StartForm: add, rename, retype to a choice, require, move and remove a field', async () => {
@@ -81,7 +82,7 @@ test('FieldsEditor: a start field takes a meaning that fits its kind; a new kind
   assert.equal(retyped[0].value[1].meaning, 'unit')
   assert.equal('meaning' in cleared[0].value[1], false)
   const { g: withRevise, node: revise } = withBlock('revise', () => m)
-  const [copied] = await emitted(`${F}RevisePanel.vue`, { g: withRevise, node: revise }, async (p) => { await p.click('i-open-revise'); await p.click('rp-soTien') })
+  const [copied] = await emitted(INSPECTOR, { g: withRevise, node: revise }, async (p) => { await p.click('i-open-revise'); await p.click('rp-soTien') })
   assert.deepEqual(copied[0].value, [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }])
 })
 
@@ -172,7 +173,7 @@ test('RevisePanel copies the chosen start fields', async () => {
   let { g, node } = withBlock('revise')
   g = applyOps(g, [setProps('start', 'props.fields', [{ id: 'muc1', name: 'A', type: 'string', required: true }, { id: 'muc2', name: 'B', type: 'long', required: false }])])
   node = g.nodes.find((n) => n.id === node.id)
-  const lists = await emitted(`${F}RevisePanel.vue`, { g, node }, async (p) => { await p.click('i-open-revise'); await p.click('rp-muc2'); await p.click('rp-muc1') })
+  const lists = await emitted(INSPECTOR, { g, node }, async (p) => { await p.click('i-open-revise'); await p.click('rp-muc2'); await p.click('rp-muc1') })
   assert.deepEqual(lists[0], [setProps(node.id, 'props.fields', [{ id: 'muc2', name: 'B', type: 'long', required: false }])])
   assert.deepEqual(lists[1][0].value.map((f) => f.id), ['muc1'])
 })
@@ -194,9 +195,10 @@ test('Inspector: name and note change, tabs and counts, data marks personal vari
   assert.equal(page.need('i-name-edit').props['aria-label'], 'Sửa tên bước')
   await page.click('i-name-edit')
   await page.change('i-name', 'Xong')
+  await page.click('i-doc-add')
   await page.change('i-doc', 'Ghi')
   assert.deepEqual(lists, [[setProps(node.id, 'name', 'Xong')], [setProps(node.id, 'doc', 'Ghi')]])
-  assert.match(page.text, /Thiết lập/)
+  assert.match(page.text, /Tổng quan/)
   assert.match(page.text, /Dữ liệu/)
   assert.match(page.text, /Lỗi \(1\)/)
   assert.match(page.text, /Chưa nối/)
@@ -218,7 +220,7 @@ test('Inspector: the kind picks the form, and only some kinds have a time limit'
   assert.ok((await mount('approval')).el('i-timer-on'))
   assert.ok(!(await mount('end')).el('i-timer-on'))
   const FORM_ID = { start: 'i-f-add', approval: 'i-open-approval', approvalTask: 'i-open-approval', staff: 'i-open-approval', revise: 'i-open-revise', end: 'i-out-approved',
-    lookup: 'i-open-lookups', screening: 'i-open-screening', issue: 'i-open-issue', rule: 'i-ov', branch: 'i-open-branch' }
+    lookup: 'i-open-lookups', screening: 'i-open-screening', issue: 'i-open-issue', rule: 'i-edit-rule', branch: 'i-open-branch' }
   for (const [kind, id] of Object.entries(FORM_ID)) {
     if (['revise', 'start', 'approvalTask'].includes(kind)) continue // not made by newBlockOps, or no ids of their own
     const x = withBlock(kind, (g) => g)
@@ -231,6 +233,7 @@ test('Inspector: a newline typed in Ghi chú, a null data map and null findings 
   const { g, node } = withBlock('end')
   const lists = []
   const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node, catalog: CATALOG, findings: null, dataMap: null, onOps: (o) => lists.push(o) })
+  await page.click('i-doc-add')
   await page.change('i-doc', 'a\nb\te')
   await page.click('i-name-edit')
   await page.change('i-name', 'e\u0301')
@@ -317,7 +320,8 @@ function screeningFixture() {
 test('ScreeningPanel and BranchPanel read out the chosen items', async () => {
   const sc = screeningFixture()
   const page = await mountSfc(`${F}ScreeningPanel.vue`, { spec: null, graph: sc.g, node: sc.node, catalog: CATALOG, aiCriteria: ['Gợi ý'] })
-  for (const t of ['Giá cao', 'Hàng mới', 'Tên hàng', 'Đọc tệp đính kèm: Không']) assert.ok(page.text.includes(t), t)
+  for (const t of ['Giá cao', 'Hàng mới', 'Tên hàng', 'Đọc tệp đính kèm']) assert.ok(page.text.includes(t), t)
+  assert.equal(page.need('i-scs-att').text.trim(), 'Không')
   assert.ok(!page.text.includes('Mã khác'))
   const empty = withBlock('screening')
   const e = await mountSfc(`${F}ScreeningPanel.vue`, { spec: null, graph: empty.g, node: empty.node, catalog: CATALOG, aiCriteria: ['Gợi ý'] })
@@ -331,20 +335,79 @@ test('ScreeningPanel and BranchPanel read out the chosen items', async () => {
   assert.equal(bp.el('i-b-add'), null)
 })
 
-test('Inspector: a rule block shows its table to read with "Sửa quy tắc"; the form is only in the popup', async () => {
-  const INSPECTOR = 'features/canvas/components/Inspector.vue'
+test('Inspector: a rule block shows its first three rules as cards and "Xem cả N luật"; the form and the table are only in the popup', async () => {
   const { g, node } = withBlock('rule')
-  const page = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })
+  const rows = ['> 1', '> 2', '> 3', '> 4', '-'].map((c, i) => ({ id: `r${i}`, cells: [c], out: ['"a"'] }))
+  const table = { ...g.tables.find((x) => x.key === node.props.table), hit: 'FIRST', inputs: [{ var: 'title', kind: 'number' }], outputs: [{ name: 'muc', label: 'Mức', type: 'string' }], rows }
+  const g2 = { ...g, tables: g.tables.map((x) => (x.key === table.key ? table : x)) }
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: g2, node, catalog: CATALOG })
   const dupes = () => { const seen = []; page.find((p) => { if (p.id) seen.push(p.id); return false }); return seen.length - new Set(seen).size }
-  assert.ok(page.el('i-ov') && page.el('i-edit-rule'))
+  assert.ok(page.el('i-edit-rule') && page.el('i-rule-all'))
+  assert.ok(!page.el('i-ov'), 'no table in the panel')
+  assert.ok(page.el('i-rule-0') && page.el('i-rule-1') && page.el('i-rule-2'))
+  assert.ok(!page.el('i-rule-3'), 'only the first three')
+  assert.ok(page.need('i-rule-all').text.includes('Xem cả 5 luật'))
   for (const id of ['i-r-role', 'i-r-name', 'i-q-add', 'i-qo-add']) assert.equal(page.el(id), null, `${id} is not editable in the panel`)
-  assert.ok(page.text.includes('Sửa quy tắc'))
-  await page.click('i-edit-rule')
+  const few = await mountSfc(INSPECTOR, { spec: null, graph: { ...g2, tables: g2.tables.map((x) => (x.key === table.key ? { ...table, rows: rows.slice(0, 2) } : x)) }, node, catalog: CATALOG })
+  assert.ok(few.el('i-rule-1') && !few.el('i-rule-all'), 'no link when every rule is shown')
+  await page.click('i-rule-all')
   assert.ok(page.el('i-r-role') && page.el('i-q-add'))
   assert.equal(dupes(), 0)
-  assert.ok(page.text.includes('Đóng'))
   await page.press('Đóng')
-  assert.ok(page.el('i-edit-rule') && !page.el('i-r-role'))
+  assert.ok(!page.el('i-r-role'))
+  await page.click('i-edit-rule')
+  assert.ok(page.el('i-r-role'), 'the header button opens the same popup')
+})
+
+test('Inspector: a rule card reads a number as 5.000.000 and a true or false output as Đúng or Sai; raw values stay in the dialog table', async () => {
+  const { g, node } = withBlock('rule')
+  const table = { ...g.tables.find((x) => x.key === node.props.table), hit: 'FIRST', inputs: [{ var: 'title', kind: 'number' }],
+    outputs: [{ name: 'muc', label: 'Mức', type: 'number' }, { name: 'cho', label: 'Cho phép', type: 'boolean' }], rows: [{ id: 'r0', cells: ['> 1'], out: ['5000000', 'true'] }, { id: 'r1', cells: ['-'], out: ['0', 'false'] }] }
+  const g2 = { ...g, tables: g.tables.map((x) => (x.key === table.key ? table : x)) }
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: g2, node, catalog: CATALOG })
+  assert.ok(page.text.includes('= 5.000.000') && page.text.includes('= Đúng') && page.text.includes('= Sai'))
+  assert.ok(!page.text.includes('5000000') && !page.text.includes('= true'))
+  const overview = await mountSfc(`${F}RuleOverview.vue`, { spec: null, table })
+  assert.ok(overview.text.includes('5000000'), 'the dialog table is unchanged')
+})
+
+test('Inspector: the note is hidden until "+ Thêm ghi chú"; a note that is set shows as text and the pencil opens the box', async () => {
+  const { g, node } = withBlock('end')
+  const empty = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })
+  assert.ok(!empty.el('i-doc'))
+  await empty.click('i-doc-add')
+  assert.ok(empty.el('i-doc') && !empty.el('i-doc-add'))
+  const set = { ...node, doc: 'Xem lại' }
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: { ...g, nodes: g.nodes.map((n) => (n.id === node.id ? set : n)) }, node: set, catalog: CATALOG })
+  assert.equal(page.need('i-doc-text').text, 'Xem lại')
+  assert.ok(!page.el('i-doc'))
+  await page.click('i-doc-edit')
+  assert.ok(page.el('i-doc'))
+})
+
+test('Inspector: the Thiết lập button opens each kind\'s dialog by the id the kind keeps; the end block has none', async () => {
+  const FIRST = { rule: ['i-edit-rule', 'i-r-role'], approval: ['i-open-approval', 'i-who-fixed'], staff: ['i-open-approval', 'i-who-fixed'], branch: ['i-open-branch', 'i-b-add'],
+    lookup: ['i-open-lookups', 'i-lk-add'], screening: ['i-open-screening', 'i-sc-criteria'], issue: ['i-open-issue', 'i-doc-template'], revise: ['i-open-revise', 'rp-title'] }
+  for (const [kind, [btn, field]] of Object.entries(FIRST)) {
+    const x = withBlock(kind, kind === 'revise' ? (g) => { g.nodes[0].props.fields = [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }]; return g } : (g) => g)
+    const page = await mountSfc(INSPECTOR, { spec: null, graph: x.g, node: x.node, catalog: CATALOG })
+    assert.ok(!page.el(field), `${kind}: closed at first`)
+    assert.ok(page.need(btn) && page.text.includes('⚙ Thiết lập'), kind)
+    await page.click(btn)
+    assert.ok(page.el(field), `${kind}: ${field}`)
+  }
+  const end = withBlock('end')
+  assert.ok(!(await mountSfc(INSPECTOR, { spec: null, graph: end.g, node: end.node, catalog: CATALOG })).el('i-open-approval'))
+})
+
+test('Inspector: openSetup, called from outside, opens the dialog as the button does', async () => {
+  const x = withBlock('approval')
+  let api
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: x.g, node: x.node, catalog: CATALOG, ref: (r) => { api = r } })
+  assert.ok(!page.el('i-who-fixed'))
+  api.openSetup()
+  await page.settle()
+  assert.ok(page.el('i-who-fixed'))
 })
 
 test('CondEditor: inline keeps one line and leaves the default layout alone', async () => {

@@ -227,8 +227,8 @@ test('every node head with a BPMNShape gives the di layout and exact geometry', 
 test('a missing shape falls back to the auto layout', () => {
   const g = graphOf(NOTED, `<bpmndi:BPMNDiagram id="d"><bpmndi:BPMNPlane id="p" bpmnElement="mau-thu">${shape('start', 1, 1, 1, 1)}</bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
   assert.equal(g.layout, 'auto')
-  assert.deepEqual(g.nodes.map((n) => [n.id, n.position, n.size]), [['start', { x: 0, y: 0 }, { w: 240, h: 96 }],
-    ['end-approved', { x: 280, y: 0 }, { w: 240, h: 96 }], ['s1', { x: 560, y: 0 }, { w: 240, h: 96 }]])
+  assert.deepEqual(g.nodes.map((n) => [n.id, n.position, n.size]), [['start', { x: 0, y: 0 }, { w: 96, h: 96 }],
+    ['end-approved', { x: 280, y: 0 }, { w: 96, h: 96 }], ['s1', { x: 560, y: 0 }, { w: 96, h: 96 }]])
   assert.deepEqual(g.notes.map((n) => n.position), [{ x: 0, y: 160 }, { x: 280, y: 160 }, { x: 560, y: 160 }])
 })
 
@@ -354,5 +354,5 @@ test('a view-only package leaves a hidden table its value role', () => {
 test('a shape with a missing bound falls back to the auto layout', () => {
   const g = graphOf(NOTED, `<bpmndi:BPMNDiagram id="d"><bpmndi:BPMNPlane id="p" bpmnElement="mau-thu">${shape('start', 1, 1, 240, 96)}${shape('end-approved', 1, 1, 240, 96)}<bpmndi:BPMNShape id="s1_di" bpmnElement="s1"><dc:Bounds x="1" y="1" width="240"/></bpmndi:BPMNShape></bpmndi:BPMNPlane></bpmndi:BPMNDiagram>`)
   assert.equal(g.layout, 'auto')
-  assert.ok(g.nodes.every((n) => Number.isFinite(n.position.x) && n.size.w === 240))
+  assert.ok(g.nodes.every((n) => Number.isFinite(n.position.x) && n.size.w === 96))
 })

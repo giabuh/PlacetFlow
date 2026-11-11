@@ -116,6 +116,7 @@
   --container-toast: 320px;
   --container-chat: 384px;
 
+  --spacing-inspector: 360px; /* the canvas side panel */
   --spacing-mini-board: 520px; /* the small canvas on the pack screen: room for a whole process at a readable zoom */
 }
 
@@ -297,6 +298,9 @@ main > [data-theme-legacy] {
   stroke: var(--color-steel);
   stroke-width: 1.5;
 }
+.vue-flow .vue-flow__edge:hover .vue-flow__edge-path {
+  stroke: var(--color-charcoal);
+}
 .vue-flow .vue-flow__edge.selected .vue-flow__edge-path,
 .vue-flow .vue-flow__edge:focus .vue-flow__edge-path,
 .vue-flow .vue-flow__edge:focus-visible .vue-flow__edge-path {
@@ -313,6 +317,21 @@ main > [data-theme-legacy] {
 .vue-flow .vue-flow__edge-textbg {
   fill: var(--color-canvas);
 }
+/* Block shapes and offsets (every Vue Flow board, the pack screen's mini canvas included): body radii, the badge corner, the label halo, and the free-port stub and button
+   placed right of the body; only a port's own y is set per node. */
+.vue-flow .blk-step { border-radius: 22px; }
+.vue-flow .blk-start { border-radius: 44px 16px 16px 44px; }
+.vue-flow .blk-tile { border-radius: 15px; }
+.vue-flow .blk-badges { right: -9px; }
+.vue-flow .blk-port-label {
+  left: calc(100% + 12px);
+  text-shadow: 0 0 2px var(--color-paper-soft), 0 0 3px var(--color-paper-soft), 0 0 4px var(--color-paper-soft);
+}
+.vue-flow .blk-stub { left: calc(100% + 6px); border-top-width: 1.5px; }
+/* the handle's centre sits on the body edge, where the routes start and end */
+.vue-flow .vue-flow__handle.blk-in { left: -5px; }
+.vue-flow .vue-flow__handle.blk-out { right: -5px; }
+.vue-flow .blk-add { left: calc(100% + 30px); }
 .vue-flow .vue-flow__handle {
   width: 10px;
   height: 10px;
@@ -350,6 +369,177 @@ main > [data-theme-legacy] {
 }
 .vue-flow .vue-flow__controls-button:hover {
   background: var(--color-paper);
+}
+
+/* Drag and drop (spec 2026-11-11 §4). The ghost is teleported to the document, outside .vue-flow and any theme scope (it
+   sets data-theme-legacy itself on the canvas page), so its rules hang off .blk-ghost alone; the drop marks live in the
+   board's own overlay and the settle on the block's card, on every board. Runtime place, size and scale are inline. */
+.blk-drag-from { opacity: 0.4; }
+.blk-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: 96px;
+  pointer-events: none;
+  opacity: 0.9;
+  rotate: 2deg;
+  transform-origin: 0 0;
+}
+.blk-ghost .blk-step {
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--color-blue) 45%, var(--color-canvas));
+  box-shadow: 0 18px 30px -10px color-mix(in srgb, var(--color-ink) 35%, transparent), 0 6px 12px -6px color-mix(in srgb, var(--color-ink) 20%, transparent);
+}
+.blk-ghost .blk-tile { border-radius: 15px; }
+.blk-ghost.blk-ghost-back {
+  opacity: 0;
+  rotate: 0deg;
+  transition: translate 200ms ease, scale 200ms ease, rotate 200ms ease, opacity 200ms ease;
+}
+.vue-flow .vue-flow__edge.blk-drop-edge .vue-flow__edge-path {
+  stroke: var(--color-blue);
+  stroke-width: 3.5;
+}
+/* A group or several blocks dragged: the real blocks that follow the pointer are the ghost, so they turn see-through. */
+.vue-flow.blk-chain-drag .vue-flow__node.dragging,
+.vue-flow.blk-chain-drag .vue-flow__node.selected { opacity: 0.55; }
+/* The label beside the aimed edge: what the drop would do, or why the blocks only move. */
+.blk-drop-label {
+  position: absolute;
+  z-index: 30;
+  translate: -50% calc(-100% - 20px);
+  max-width: 320px;
+  border: 1px solid var(--color-blue);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: var(--color-blue);
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.blk-drop-label.blk-drop-label-bad {
+  border-color: var(--color-red);
+  color: var(--color-red-deep);
+}
+.blk-drop-place {
+  rx: 22px;
+  fill: color-mix(in srgb, var(--color-blue) 5%, transparent);
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.blk-drop-place.blk-drop-bad {
+  fill: color-mix(in srgb, var(--color-red) 5%, transparent);
+  stroke: var(--color-red);
+}
+.blk-drop-line {
+  fill: none;
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.blk-drop-port {
+  r: 7px;
+  fill: var(--color-blue);
+  stroke: color-mix(in srgb, var(--color-blue) 25%, transparent);
+  stroke-width: 10px;
+}
+.blk-drop-mark circle {
+  r: 11px;
+  fill: var(--color-blue);
+  stroke: var(--color-canvas);
+  stroke-width: 2;
+}
+.blk-drop-mark text {
+  fill: var(--color-canvas);
+  font-size: 16px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+/* Groups (spec 2026-11-11 nhom-khoi §1.3): the collapsed card is a block with a second sheet behind it and a chevron on its corner; the
+   frame of an expanded group is a soft rounded box whose header alone takes the pointer, so the members above it keep theirs. A
+   toggle's relayout slides the nodes for 300 ms (the board sets .blk-moving only then, so a drag is never eased). */
+.vue-flow .blk-group-sheet {
+  translate: 5px 5px;
+  border-color: color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
+  background: var(--color-canvas);
+}
+.vue-flow .blk-chevron { right: -8px; bottom: -8px; }
+.vue-flow .blk-frame {
+  border: 1.5px solid color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--color-blue) 5%, transparent);
+  pointer-events: none;
+}
+.vue-flow .blk-frame-head { height: 32px; pointer-events: auto; cursor: pointer; }
+/* A clicked block keeps the rounded selected border only; keyboard focus draws a rounded ring on the body instead of the node's square outline. */
+.vue-flow .vue-flow__node:focus:not(:focus-visible),
+.vue-flow .vue-flow__node:has(.blk-body):focus-visible { outline: none; }
+.vue-flow .vue-flow__node:focus-visible .blk-body { outline: 2px solid var(--color-blue); outline-offset: 3px; }
+.vue-flow.blk-moving .vue-flow__node { transition: transform 300ms ease-in-out; }
+/* the edges do not follow a sliding node: they fade out for the slide and back in after it */
+.vue-flow .vue-flow__edges { transition: opacity 150ms ease-in-out; }
+.vue-flow.blk-moving .vue-flow__edges { opacity: 0; }
+/* Flow highlight (spec 2026-11-11 §7.2): what is outside the hovered or selected block's flow dims; its outgoing edges carry a
+   dash that moves with the flow, drawn as an overlay so a back edge keeps its own dashes. */
+.vue-flow .blk-dim,
+.vue-flow.blk-focus .vue-flow__edge-default { transition: opacity 150ms ease-out; }
+.vue-flow .blk-dim { opacity: 0.3; }
+.vue-flow.blk-focus .vue-flow__edge-default { opacity: 0.3; }
+.vue-flow .blk-flow-dash {
+  fill: none;
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 4 10;
+  pointer-events: none;
+  animation: blk-flow 600ms linear infinite;
+}
+/* Chạy thử (spec 2026-11-11 §4): an edge no try-run walks is red dashed with a badge; the pulse on the current block. The run's dot
+   lives in the board's own overlay, outside .vue-flow, like the drop marks. */
+.vue-flow .blk-uncovered {
+  fill: none;
+  stroke: var(--color-red);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+.vue-flow .blk-uncovered-badge {
+  border: 1px solid var(--color-red);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: var(--color-red-deep);
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.blk-dot-halo { r: 14px; fill: color-mix(in srgb, var(--color-blue) 28%, transparent); }
+.blk-dot { r: 6px; fill: var(--color-canvas); stroke: var(--color-blue); stroke-width: 3; }
+.blk-dot-layer { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-blue) 70%, transparent)); }
+@keyframes blk-pulse { 50% { scale: 1.06; } }
+.vue-flow .blk-pulse { animation: blk-pulse 900ms ease-in-out infinite; }
+@keyframes blk-flow {
+  to { stroke-dashoffset: -14; }
+}
+.vue-flow .blk-settle { animation: blk-settle 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes blk-settle {
+  from { scale: 0.92; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blk-ghost.blk-ghost-back { transition: none; }
+  .vue-flow .blk-settle { animation: none; }
+  .vue-flow .blk-flow-dash { display: none; }
+  .vue-flow .blk-pulse { animation: none; }
+  .vue-flow.blk-moving .vue-flow__node { transition: none; }
+  .vue-flow .vue-flow__edges { transition: none; }
+  .vue-flow .blk-dim,
+  .vue-flow.blk-focus .vue-flow__edge-default { transition: none; }
 }
 
 @layer base {

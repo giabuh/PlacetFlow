@@ -3,20 +3,17 @@
 <script setup>
 import { computed } from 'vue'
 import { rulesOf } from '../model/sentences.js'
-import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.js'
-import { valueOfCell } from '../model/output-values.js'
+import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.js'
 
 const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, default: null }, clickable: { type: Boolean, default: false }, nameOf: { type: Function, default: null } })
 const emit = defineEmits(['pick'])
 const SYMBOL = { '==': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' }
-const reasons = computed(() => props.table.role === 'reasons')
+const reasons = computed(() => isReasons(props.table))
 const rules = computed(() => rulesOf(props.table))
 const label = (id) => (props.labelOf ? props.labelOf(id) : id)
 const vars = computed(() => props.table.inputs.map((i) => i.var))
-const outs = computed(() => (reasons.value ? [{ name: 'reason', label: 'Lý do' }] : props.table.outputs))
-const outLabel = (o) => (o.label?.trim() ? o.label : OUTPUT_WORDS[o.name] ?? UNNAMED_OUTPUT)
-// The last rule of a first-match value table with no condition reads "Còn lại".
-const restAt = computed(() => (!reasons.value && props.table.hit === 'FIRST' && rules.value.length && !rules.value.at(-1).when.length ? rules.value.length - 1 : -1))
+const outs = computed(() => outputsOf(props.table))
+const restAt = computed(() => restIndex(props.table, rules.value))
 const value = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'Đúng' : v === false ? 'Sai' : `"${v}"`)
 function cell(rule, id) {
   const c = rule.when.find((x) => x.var === id)
@@ -25,12 +22,7 @@ function cell(rule, id) {
   return `${SYMBOL[c.op]} ${'ref' in c ? label(c.ref) : value(typeof c.value === 'string' && props.nameOf ? props.nameOf(c.var, c.value) : c.value)}`
 }
 // A value-table result reads by its name (valueOf = valueNamer), never the stored code.
-const result = (rule, o) => {
-  const v = rule.then[o.name]
-  if (typeof v === 'string') return props.nameOf ? props.nameOf(o.name, v) : v
-  const d = v?.raw !== undefined ? valueOfCell(o, v.raw) : null // a data value reads by its data's label
-  return d?.from === 'data' ? label(d.var) : v?.raw ?? v ?? ''
-}
+const result = (rule, o) => resultOf(rule, o, label, props.nameOf)
 // With no condition column at all, one column still says "any" / "the rest".
 const bare = computed(() => !vars.value.length)
 </script>

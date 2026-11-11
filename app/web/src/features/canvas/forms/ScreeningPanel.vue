@@ -1,8 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The AI screening block's Thiết lập tab: a read-only summary of what the AI checks and reads, and a button that opens the editor (ScreeningForm) in a dialog. -->
+<!-- The AI screening block's Tổng quan: what the AI checks and reads as label/value rows, and the editor (ScreeningForm) dialog, opened by openSetup. -->
 <script setup>
 import { computed, ref } from 'vue'
-import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { labelsFor } from '../model/label-ctx.js'
 import { UNNAMED_FIELD } from '../model/labels.js'
@@ -11,8 +10,9 @@ import ScreeningForm from './ScreeningForm.vue'
 
 const props = defineProps({ ...formProps, aiCriteria: { type: Array, default: () => [] } })
 const emit = defineEmits(['ops'])
-// Opens only from the button, never on selecting the block.
+// Opens only through openSetup, never on selecting the block.
 const open = ref(false)
+defineExpose({ openSetup: () => { open.value = true } })
 const sc = computed(() => props.graph.screening ?? { criteria: [], normal: [], fields: [], context: [], attachment: false })
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const fieldNames = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []).filter((f) => sc.value.fields.includes(f.id)).map((f) => (f.name?.trim() ? f.name : UNNAMED_FIELD)))
@@ -29,13 +29,15 @@ const SECTIONS = computed(() => [
     <p v-if="aiCriteria.length && !sc.criteria.length" id="i-sc-offer" class="text-small text-violet">Trợ lý gợi ý {{ aiCriteria.length }} tiêu chí. Mở thiết lập AI để xem.</p>
     <template v-for="s in SECTIONS" :key="s.id">
       <section v-if="s.list.length || s.none" :id="`i-scs-${s.id}`" class="flex flex-col gap-1">
-        <h3 class="text-small font-semibold">{{ s.title }}</h3>
+        <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ s.title }}</h3>
         <ul v-if="s.list.length" class="flex list-disc flex-col gap-1 pl-5 text-body"><li v-for="(x, i) in s.list" :key="i">{{ x }}</li></ul>
         <p v-else class="text-body text-fog">{{ s.none }}</p>
       </section>
     </template>
-    <p id="i-scs-att" class="text-body">Đọc tệp đính kèm: {{ sc.attachment ? 'Có' : 'Không' }}</p>
-    <div><UiButton id="i-open-screening" variant="primary" @click="open = true">Mở thiết lập AI</UiButton></div>
+    <section class="flex flex-col gap-1">
+      <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Đọc tệp đính kèm</h3>
+      <p id="i-scs-att" class="text-body">{{ sc.attachment ? 'Có' : 'Không' }}</p>
+    </section>
     <UiDialog full info :open="open" title="Sàng lọc AI" @close="open = false">
       <ScreeningForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />
     </UiDialog>

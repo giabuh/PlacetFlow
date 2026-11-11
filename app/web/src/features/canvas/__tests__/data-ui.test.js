@@ -69,14 +69,14 @@ test('Inspector Dữ liệu tab: chips emit pick-variable, and an approval lists
   assert.deepEqual(picked, ['hs_ma', 'title'])
   assert.match(page.text, /Hồ sơ nhân viên · Mã/)
   assert.match(page.text, /Tiêu đề/)
-  assert.match(page.text, /sẽ thấy:Hồ sơ nhân viên · Họ tên/)
+  assert.match(page.text, /sẽ thấyHồ sơ nhân viên · Họ tên/)
   assert.doesNotMatch(page.text, /decision|Kết quả duyệt/)
   assert.match(page.text, /Hệ thống tự ghi \(1\)/)
   assert.match(page.text, /Người gửi/)
   await page.click('i-var-in-initiator')
   assert.deepEqual(picked, ['hs_ma', 'title', 'initiator'])
   const end = withBlock('end')
-  assert.doesNotMatch((await mountSfc(INSPECTOR, { spec: null, graph: end.g, node: end.node, catalog: CATALOG })).text, /sẽ thấy:/)
+  assert.doesNotMatch((await mountSfc(INSPECTOR, { spec: null, graph: end.g, node: end.node, catalog: CATALOG })).text, /sẽ thấy/)
 })
 
 test('DataPanel: search, pick and the producers and users of the picked variable', async () => {

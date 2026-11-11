@@ -52,8 +52,8 @@ test('lookup, branch, rule, end', () => {
 
 test('cardSize', () => {
   const a = node('approval', { groups: ['hanh-chinh', 'ban-giam-doc'], groupFrom: null, decisions: ['duyet', 'tu-choi'] })
-  assert.deepEqual(cardSize(a, G(), CATALOG), { w: 240, h: 56 + 44 + 56 })
-  assert.deepEqual(cardSize(node('end', { outcome: 'approved' }), G(), CATALOG), { w: 220, h: 64 })
+  assert.deepEqual(cardSize(a, G(), CATALOG), { w: 96, h: 96 })
+  assert.deepEqual(cardSize(node('end', { outcome: 'approved' }), G(), CATALOG), { w: 64, h: 64 })
 })
 
 test('the timer line comes before the groups, so it survives the 4-line cut', () => {
@@ -76,9 +76,9 @@ test('revise, staff, issue and groupFrom', () => {
 })
 
 test('sizeOps only touches blocks whose size differs', () => {
-  const a = { ...node('end', { outcome: 'approved' }), id: 'e1', size: { w: 220, h: 64 } }
+  const a = { ...node('end', { outcome: 'approved' }), id: 'e1', size: { w: 64, h: 64 } }
   const b = { ...node('end', { outcome: 'approved' }), id: 'e2', size: { w: 1, h: 1 } }
-  assert.deepEqual(sizeOps(G([a, b]), CATALOG), [{ op: 'setProps', id: 'e2', path: 'size', value: { w: 220, h: 64 } }])
+  assert.deepEqual(sizeOps(G([a, b]), CATALOG), [{ op: 'setProps', id: 'e2', path: 'size', value: { w: 64, h: 64 } }])
 })
 
 test('approvalSentence: groups, timer, decisions, column, no group', () => {

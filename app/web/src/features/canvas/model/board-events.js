@@ -4,6 +4,9 @@ import { PALETTE, newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { insertOnEdgeOps, insertOnPortOps, nearestEdge, nearestFreePort } from './insert.js'
 import { connectOps, moveOps, removeOps } from './ops.js'
+import { baseOf, deleteTarget, edgeOfCopy, isCopy, notePlaces, shownBoxes } from './copies.js'
+import { splitEnds } from './layout.js'
+import { expandGroups, groupNodeId, groupsOf, isGroupNode } from './groups.js'
 
 const STEP = 20
 const ARROW = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }
@@ -21,7 +24,25 @@ const noteRemoveOps = (graph, ids) => {
 export function opsFromNodeChanges(graph, changes, nodes = []) {
   const moved = {}
   const gone = []
+  const groups = changes.some((c) => isGroupNode(c.id)) ? groupsOf(graph) : []
   for (const c of changes) {
+    // A collapsed group is one board node: removing it removes its members, dragging it moves them all by the same step.
+    if (isGroupNode(c.id)) {
+      const g = groups.find((x) => groupNodeId(x.id) === c.id)
+      const first = g && graph.nodes.find((n) => n.id === g.nodes[0])
+      if (!first) continue
+      if (c.type === 'remove') gone.push(...g.nodes)
+      else if (c.type === 'position' && c.dragging === false) {
+        const at = c.position ?? nodes.find((n) => n.id === c.id)?.position
+        if (!at) continue
+        const dx = Math.round(at.x) - first.position.x
+        const dy = Math.round(at.y) - first.position.y
+        if (dx || dy) for (const id of g.nodes) { const m = graph.nodes.find((n) => n.id === id); moved[id] = { x: m.position.x + dx, y: m.position.y + dy } }
+      }
+      continue
+    }
+    // A copy never moves; removing it removes the one edge it stands for, never its end.
+    if (isCopy(c.id)) { if (c.type === 'remove') gone.push(edgeOfCopy(c.id)); continue }
     const node = graph.nodes.find((n) => n.id === c.id) ?? graph.notes.find((n) => n.id === c.id)
     if (!node) continue
     if (c.type === 'remove') gone.push(c.id)
@@ -40,20 +61,51 @@ export function opsFromEdgeChanges(graph, changes) {
 }
 
 export function opsFromConnect(graph, { source, sourceHandle, target }) {
+  // From a group's port: its last member; onto a group: its first.
+  if (isGroupNode(source) || isGroupNode(target)) {
+    const groups = groupsOf(graph)
+    const end = (id, at) => (isGroupNode(id) ? groups.find((g) => groupNodeId(g.id) === id)?.nodes.at(at) ?? null : id)
+    source = end(source, -1)
+    target = end(target, 0)
+  }
+  target = baseOf(target)
   const from = graph.nodes.find((n) => n.id === source)
   if (!from || source === target || !graph.nodes.some((n) => n.id === target)) return null
   if (!sourceHandle) return null
   return connectOps(graph, { source, port: sourceHandle, target })
 }
 
-export function opsFromKey(graph, selection, event) {
+export const asList = (selection) => (Array.isArray(selection) ? selection : selection ? [selection] : [])
+
+// `selection` is the store's list (one id also works). `copy` is the outcome copy last clicked: Delete on it removes only its edge.
+export function opsFromKey(graph, selection, event, copy = null) {
   const mod = event.ctrlKey || event.metaKey
   if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
-  if (mod || !selection) return null
-  if (event.key === 'Delete' || event.key === 'Backspace') return orNull([...noteRemoveOps(graph, [selection]), ...removeOps(graph, [selection])])
-  const node = graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
+  const ids = expandGroups(graph, asList(selection))
+  if (mod || !ids.length) return null
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    const gone = ids.length === 1 ? [deleteTarget(graph, ids[0], copy)] : ids
+    return orNull([...noteRemoveOps(graph, gone), ...removeOps(graph, gone)])
+  }
   const d = ARROW[event.key]
-  return node && d ? moveOps({ [node.id]: { x: node.position.x + d[0], y: node.position.y + d[1] } }) : null
+  if (!d) return null
+  // A split end is not drawn and a note on one is drawn at a derived place, so an arrow would move them unseen.
+  const hidden = splitEnds(graph)
+  const places = notePlaces(graph)
+  const moved = ids.filter((id) => !hidden.has(id) && !places[id]).map((id) => graph.nodes.find((n) => n.id === id) ?? graph.notes.find((n) => n.id === id)).filter(Boolean)
+  return moved.length ? moveOps(Object.fromEntries(moved.map((n) => [n.id, { x: n.position.x + d[0], y: n.position.y + d[1] }]))) : null
+}
+
+// Ctrl/Cmd+C, +V and +D (spec 2026-11-11 §3). Nothing while typing in a field or while a dialog is open.
+const FIELD = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]'
+const DIALOG = '[role="dialog"], [aria-modal="true"], dialog[open]'
+const CLIP = { c: 'copy', v: 'paste', d: 'duplicate' }
+// A text the person has selected is theirs to copy: Ctrl+C then stays the browser's.
+export function clipboardKey(event, doc = globalThis.document, picked = globalThis.getSelection?.()?.toString() ?? '') {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null
+  const action = CLIP[event.key?.toLowerCase()]
+  if (!action || (action === 'copy' && picked !== '') || event.target?.closest?.(FIELD) || doc?.querySelector?.(DIALOG)) return null
+  return action
 }
 
 // Removals are left to the ops, so the graph stays the one source of truth; the rest goes to the Vue Flow store.
@@ -65,10 +117,11 @@ export function opsFromLayout(graph, at) {
 }
 
 // Ops for a block dropped at a flow point: on an edge it splits it, near a free port it connects from it, else it is just placed.
-// edgePaths: edge id -> sampled points; portPoints: "node:port" -> point (both measured from the rendered board).
-export function dropOps(graph, kind, point, { edgePaths = {}, portPoints = {} } = {}) {
-  const edge = nearestEdge(graph, point, edgePaths)
-  const port = edge ? null : nearestFreePort(graph, point, portPoints)
+// edgePaths: edge id -> sampled points; portPoints: "node:port" -> point. `target` (from dropTarget, null for none) skips
+// those tests, so the drop makes exactly the insert its preview showed.
+export function dropOps(graph, kind, point, { edgePaths = {}, portPoints = {}, target } = {}) {
+  const edge = target === undefined ? nearestEdge(graph, point, edgePaths) : target?.edge
+  const port = target === undefined ? (edge ? null : nearestFreePort(graph, point, portPoints)) : target?.port
   try {
     if (edge) return insertOnEdgeOps(graph, edge, kind).ops
     if (port) return insertOnPortOps(graph, port, kind).ops
@@ -84,14 +137,15 @@ export const viewCentre = (v, size) => ({ x: Math.round((size.width / 2 - v.x) /
 export const READABLE_ZOOM = 0.8
 
 // Initial viewport when a process opens: fits the whole graph when it stays readable (>= minZoom), else clamps to minZoom
-// and frames from the Start block on the left so block labels stay >= 11px on screen.
+// and frames from the Start block on the left so block labels stay >= 11px on screen. Bounds are the drawn boxes: outcome
+// copies in, split ends out.
 export function startViewport(graph, size, { minZoom = READABLE_ZOOM, maxZoom = 1, pad = 64 } = {}) {
-  const items = [...(graph?.nodes ?? []), ...(graph?.notes ?? [])]
+  const items = graph ? shownBoxes(graph) : []
   if (!items.length || !size?.width || !size?.height) return null
-  const minX = Math.min(...items.map((n) => n.position.x))
-  const minY = Math.min(...items.map((n) => n.position.y))
-  const maxX = Math.max(...items.map((n) => n.position.x + n.size.w))
-  const maxY = Math.max(...items.map((n) => n.position.y + n.size.h))
+  const minX = Math.min(...items.map((n) => n.x))
+  const minY = Math.min(...items.map((n) => n.y))
+  const maxX = Math.max(...items.map((n) => n.x + n.w))
+  const maxY = Math.max(...items.map((n) => n.y + n.h))
   const boxW = Math.max(1, maxX - minX)
   const boxH = Math.max(1, maxY - minY)
   const availW = Math.max(1, size.width - 2 * pad)
@@ -106,10 +160,10 @@ export function startViewport(graph, size, { minZoom = READABLE_ZOOM, maxZoom = 
     }
   }
   const zoom = minZoom
-  const start = graph.nodes.find((n) => n.kind === 'start') ?? items[0]
-  const startCy = start.position.y + start.size.h / 2
+  const start = items.find((n) => n.kind === 'start') ?? items[0]
+  const startCy = start.y + start.h / 2
   return {
-    x: Math.round(pad - start.position.x * zoom),
+    x: Math.round(pad - start.x * zoom),
     y: Math.round(size.height / 2 - startCy * zoom),
     zoom,
   }
@@ -117,7 +171,7 @@ export function startViewport(graph, size, { minZoom = READABLE_ZOOM, maxZoom = 
 
 // How far to pan so a block is fully in view with room for the inspector on the right; null when it already is.
 // node is { x, y, w, h } in flow coordinates, viewport { x, y, zoom }, size the board's pixel size.
-export function revealShift({ node, viewport: v, size, inspector = 320, pad = 16 }) {
+export function revealShift({ node, viewport: v, size, inspector = 360, pad = 16 }) {
   const left = node.x * v.zoom + v.x
   const top = node.y * v.zoom + v.y
   const right = left + node.w * v.zoom
@@ -128,3 +182,9 @@ export function revealShift({ node, viewport: v, size, inspector = 320, pad = 16
   const dy = fit(top, bottom, size.height - pad)
   return dx || dy ? { dx: Math.round(dx), dy: Math.round(dy) } : null
 }
+
+// → and Space step a run, but only from the board itself: never from a button, a link or a field that has the focus.
+const CONTROL = 'button, a, input, textarea, select, [role="button"], [contenteditable="true"]'
+export const isStepKey = (e, root) => (e.key === 'ArrowRight' || e.key === ' ') && !e.target?.closest?.(CONTROL) && (e.target === root || !!e.target?.closest?.('.vue-flow'))
+// A pan or a zoom, not a click: the pointer moved more than 4px while down, or a press on the zoom buttons.
+export const isPan = (down, e) => !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4

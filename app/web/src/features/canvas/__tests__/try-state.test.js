@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { emptyTry, lookedOf, tryInputs, missingValues, tryBody, defaultedLabels, pathView, pathUpTo, playPath } from '../model/try-state.js'
+import { emptyTry, lookedOf, tryInputs, missingValues, tryBody, defaultedLabels, pathView, pathUpTo, matchOf, cleanWhy } from '../model/try-state.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
@@ -117,22 +117,15 @@ test('pathView stays linear: 100 path entries give 100 steps', () => {
   assert.equal(v.visited.size, 1)
 })
 
-test('playPath steps in order, all at once when reduced, and stop cancels the rest', () => {
-  const queue = []
-  const timers = { setTimeout: (fn, ms) => { timers.ms = ms; return queue.push(fn) - 1 }, clearTimeout: (i) => { queue[i] = null } }
-  const seen = []
-  const path = [{ node: 'a' }, { node: 'b' }, { node: 'c' }]
-  const stop = playPath(path, { step: (i) => seen.push(i), timers })
-  assert.deepEqual(seen, [0])
-  assert.equal(timers.ms, 600)
-  queue.shift()()
-  assert.deepEqual(seen, [0, 1])
-  stop()
-  queue.forEach((fn) => fn?.())
-  assert.deepEqual(seen, [0, 1])
-  const all = []
-  playPath(path, { step: (i) => all.push(i), reduced: true, timers })
-  assert.deepEqual(all, [0, 1, 2])
+test('matchOf: same edges and end match; a different edge names the first step that differs; an expected stop matches a stop', () => {
+  const path = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'z', edge: null }]
+  const answer = { path, outcome: 'approved', stoppedAt: null }
+  assert.deepEqual(matchOf({ edges: ['e1', 'e2'], end: 'z', stoppedAt: null }, answer), { ok: true, at: -1 })
+  assert.deepEqual(matchOf({ edges: ['e1', 'e9'], end: 'z', stoppedAt: null }, answer), { ok: false, at: 1 })
+  assert.deepEqual(matchOf({ edges: ['e1', 'e2'], end: 'y', stoppedAt: null }, answer), { ok: false, at: -1 })
+  const stop = { path: [{ node: 'a', edge: 'e1' }, { node: 'b', edge: null }], outcome: 'stopped', stoppedAt: { node: 'b', message: 'x' } }
+  assert.equal(matchOf({ edges: ['e1'], end: null, stoppedAt: 'b' }, stop).ok, true)
+  assert.equal(matchOf({ edges: ['e1'], end: null, stoppedAt: null }, stop).ok, false)
 })
 
 test('pathUpTo keeps the prefix up to a step, the whole run for null', () => {
@@ -151,4 +144,12 @@ test('pathView: a branch row reads as its sentence in the step and the chip, the
   const g = { ...graph, nodes: [...graph.nodes, gw] }
   const v = pathView(g, { path: [{ node: 'gw', port: 'r1', edge: 'e', why: 'Số tiền lớn hơn 5 (8)' }] })
   assert.deepEqual([v.steps[0].portLabel, v.steps[0].why, v.chips.gw], ['Số tiền lớn hơn 5 (8)', '', 'Số tiền lớn hơn 5 (8)'])
+})
+
+test('cleanWhy drops empty rule outputs and keeps the rest', () => {
+  assert.equal(cleanWhy('Lý do chuyển cấp = "", Số tiền = 5'), 'Số tiền = 5')
+  assert.equal(cleanWhy('Số tiền = 5, Lý do chuyển cấp = ""'), 'Số tiền = 5')
+  assert.equal(cleanWhy('A = "", B = "x", C = ""'), 'B = "x"')
+  assert.equal(cleanWhy('Lý do chuyển cấp = ""'), '')
+  assert.equal(cleanWhy(undefined), '')
 })
