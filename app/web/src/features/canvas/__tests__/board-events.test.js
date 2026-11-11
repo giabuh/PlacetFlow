@@ -5,6 +5,7 @@ import { newGraph, newBlockOps, PALETTE } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
 import { withoutRemovals, dropOps, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
+import { splitGraph } from './split-graph.js'
 
 // A second end, so deleting the first is allowed.
 const withEnd = (g) => { g.nodes.push({ ...g.nodes[1], id: 'end-extra' }); return g }
@@ -193,7 +194,7 @@ test('startViewport centres a compact graph and clamps wide ones to a readable z
   const g = graph()
   const size = { width: 1152, height: 720 }
   assert.equal(startViewport(g, { width: 0, height: 0 }), null)
-  assert.equal(startViewport({ nodes: [], notes: [] }, size), null)
+  assert.equal(startViewport({ nodes: [], edges: [], notes: [] }, size), null)
   // 800x96 graph fits comfortably at zoom 1, centred
   assert.deepEqual(startViewport(g, size), { x: 248, y: 312, zoom: 1 })
   // Wide process (e.g. 2400px across): stays at READABLE_ZOOM (>= 0.75) and puts Start at the left pad, vertically centred
@@ -218,4 +219,34 @@ test('the explicit fit (minZoom 0.2) shows a wide graph whole, where the opening
     assert.ok(n.position.x * v.zoom + v.x >= 0 && (n.position.x + n.size.w) * v.zoom + v.x <= size.width)
     assert.ok(n.position.y * v.zoom + v.y >= 0 && (n.position.y + n.size.h) * v.zoom + v.y <= size.height)
   }
+})
+
+test('outcome copies: a removal removes only its edge, a connect onto one targets its end, Delete on one removes its edge', () => {
+  const g = splitGraph()
+  const removeNo1 = [{ op: 'removeEdge', id: 'no1' }]
+  assert.deepEqual(opsFromNodeChanges(g, [{ id: 'end-rejected#no1', type: 'remove' }]), removeNo1)
+  assert.equal(opsFromNodeChanges(g, [{ id: 'end-rejected#no1', type: 'position', dragging: false, position: { x: 1, y: 1 } }]), null)
+  const ops = opsFromConnect(g, { source: 'approval1', sourceHandle: 'duyet', target: 'end-rejected#no2' })
+  assert.deepEqual([ops.at(-1).op, ops.at(-1).edge.target], ['addEdge', 'end-rejected'])
+  ok(g, ops)
+  const del = { key: 'Delete' }
+  assert.deepEqual(opsFromKey(g, 'end-rejected', del, 'end-rejected#no1'), removeNo1)
+  ok(g, removeNo1)
+  assert.deepEqual(opsFromKey(g, 'end-rejected', del), [{ op: 'removeNode', id: 'end-rejected' }])
+  // a split end is not drawn, so the arrow keys leave it where it is
+  assert.equal(opsFromKey(g, 'end-rejected', { key: 'ArrowLeft' }, 'end-rejected#no1'), null)
+})
+
+test('startViewport bounds take the copies and leave a split end out', () => {
+  const g = splitGraph()
+  const size = { width: 1152, height: 720 }
+  const at = (x, y) => { const h = structuredClone(g); h.nodes.find((n) => n.id === 'end-rejected').position = { x, y }; return startViewport(h, size) }
+  assert.deepEqual(at(9000, 9000), at(-9000, -9000)) // the hidden end never stretches the bounds
+  // the second copy (500 + 96 + 72 + 24 + 36 = 728) is the right edge, past end-approved (560 + 96)
+  const plain = structuredClone(g)
+  plain.edges = plain.edges.filter((e) => e.id !== 'no2')
+  plain.nodes.find((n) => n.id === 'end-rejected').position = { x: 0, y: 0 }
+  const v = at(0, 0)
+  assert.equal(v.x, Math.round((size.width - 728) / 2))
+  assert.notDeepEqual(v, startViewport(plain, size))
 })

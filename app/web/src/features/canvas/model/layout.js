@@ -7,7 +7,7 @@ import { portsOf } from './contract.js'
 import { PORT_LABEL, titleOf } from './blocks.js'
 import { bodySize, layoutBox, LABEL_H, CHAR_W, COPY_D, COPY_GAP } from './geometry.js'
 
-const GAP = 16 // between a block and its attached note, and between stacked notes
+export const NOTE_GAP = 16 // between a block and its attached note, and between stacked notes
 const FREE_GAP = 40 // under the lowest block
 const FREE_STEP = 24 // between free notes
 const PUSH_GAP = 30 // between rank neighbours pushed apart by the main-path snap
@@ -67,8 +67,8 @@ export function mainPath(graph, back = backEdges(graph), out = outEdges(graph)) 
   return path
 }
 
-// Port labels without a catalog: a branch reads its edge's word when set, as flow-view.js does.
-function labelsOf(node, edges) {
+// Port labels without a catalog: a branch reads its edge's word when set, as flow-view.js does. `edges` are the node's out edges.
+export function labelsOf(node, edges) {
   const labels = PORT_LABEL(node)
   if (node.kind === 'branch') for (const e of edges) if (e.label && e.port in labels) labels[e.port] = e.label
   return labels
@@ -83,7 +83,7 @@ export function autoLayout(graph) {
     if (blockIds.has(note.attachedTo)) (attached[note.attachedTo] ??= []).push(note)
     else free.push(note)
   }
-  const above = (n) => (attached[n.id] ?? []).reduce((sum, note) => sum + note.size.h + GAP, 0)
+  const above = (n) => (attached[n.id] ?? []).reduce((sum, note) => sum + note.size.h + NOTE_GAP, 0)
 
   const out = outEdges(graph)
   const back = backEdges(graph)
@@ -160,7 +160,7 @@ export function autoLayout(graph) {
     bottom = Math.max(bottom, y + q.bh + LABEL_H)
     let top = y
     for (const note of attached[n.id] ?? []) {
-      top -= GAP + note.size.h
+      top -= NOTE_GAP + note.size.h
       res[note.id] = { x, y: top }
     }
   }

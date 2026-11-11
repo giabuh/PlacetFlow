@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { toFlowNodes, toFlowEdges, revealOrder } from '../model/flow-view.js'
 import { portsOf } from '../model/contract.js'
 import { titleOf } from '../model/blocks.js'
+import { splitGraph } from './split-graph.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
@@ -18,9 +19,12 @@ const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(b
 
 test('maps every node and edge of a bundled graph', () => {
   const nodes = toFlowNodes(graph, { selection: [graph.nodes[0].id] })
-  assert.equal(nodes.length, graph.nodes.length)
-  nodes.forEach((v, i) => {
-    const n = graph.nodes[i]
+  // end-rejected is reached by two approvals, so it is drawn as two copies after the other blocks
+  const drawn = graph.nodes.filter((n) => n.id !== 'end-rejected')
+  assert.deepEqual(nodes.slice(drawn.length).map((v) => v.id), ['end-rejected#rejectedPdt', 'end-rejected#rejectedTbm'])
+  assert.equal(nodes.length, drawn.length + 2)
+  nodes.slice(0, drawn.length).forEach((v, i) => {
+    const n = drawn[i]
     assert.deepEqual([v.id, v.type, v.width, v.height], [n.id, 'block', n.size.w, n.size.h])
     assert.equal(v.data.title, titleOf(n.kind))
     assert.equal(v.data.hasInput, n.kind !== 'start')
@@ -74,7 +78,7 @@ const withNotes = () => ({ ...graph, notes: [
 const byId = (list) => Object.fromEntries(list.map((x) => [x.id, x]))
 
 test('data overlay: producer, user, dim, and the lock only on the variable blocks', () => {
-  const [a, b, c] = graph.nodes
+  const [a, b, , c] = graph.nodes // the third is a split end
   const dataMap = { v: { producers: [a.id], users: [b.id], personal: true }, w: { producers: [c.id], users: [], personal: true } }
   const n = byId(toFlowNodes(graph, { dataMap, overlay: { mode: 'data', variable: 'v' } }))
   assert.deepEqual([n[a.id].data.role, n[b.id].data.role, n[c.id].data.role], ['producer', 'user', 'dim'])
@@ -99,7 +103,7 @@ test('path overlay marks the nodes and the edges between consecutive nodes', () 
   const overlay = { mode: 'path', path: [e.source, e.target] }
   const n = toFlowNodes(graph, { overlay })
   assert.deepEqual(n.filter((x) => x.data.role === 'path').map((x) => x.id), [e.source, e.target])
-  assert.equal(n.filter((x) => x.data.role === 'dim').length, graph.nodes.length - 2)
+  assert.equal(n.filter((x) => x.data.role === 'dim').length, n.length - 2)
   const edges = byId(toFlowEdges(graph, { overlay }))
   assert.equal(edges[e.id].data.role, 'path')
   const back = byId(toFlowEdges(graph, { overlay: { mode: 'path', path: [e.target, e.source] } }))
@@ -113,7 +117,7 @@ test('reveal overlay leaves hidden nodes, their edges and notes out', () => {
   assert.deepEqual(toFlowNodes(g, { overlay: { mode: 'reveal', shown } }).map((x) => x.id), [e.source])
   assert.equal(toFlowEdges(g, { overlay: { mode: 'reveal', shown } }).length, 0)
   const all = new Set([...g.nodes.map((n) => n.id), 'note1'])
-  assert.equal(toFlowNodes(g, { overlay: { mode: 'reveal', shown: all } }).length, g.nodes.length + 1)
+  assert.equal(toFlowNodes(g, { overlay: { mode: 'reveal', shown: all } }).length, g.nodes.length - 1 + 2 + 1) // a split end drawn as 2 copies, and the note
   assert.equal(toFlowEdges(g, { overlay: { mode: 'reveal', shown: all } }).length, g.edges.length + 1)
 })
 
@@ -202,4 +206,41 @@ test('every flow edge has a Vietnamese aria label with block names, not ids', ()
   const e = graph.edges[0]
   const name = (id) => { const n = graph.nodes.find((x) => x.id === id); return n.name?.trim() ? n.name : titleOf(n.kind) }
   assert.ok(toFlowEdges(graph).find((x) => x.id === e.id).ariaLabel.endsWith(`từ ${name(e.source)} tới ${name(e.target)}`))
+})
+
+test('a split end is drawn as one copy per incoming edge: not draggable, not a connection start, selected with its end', () => {
+  const g = splitGraph()
+  const nodes = byId(toFlowNodes(g, { selection: 'end-rejected' }))
+  assert.ok(!nodes['end-rejected'])
+  const copies = ['end-rejected#no1', 'end-rejected#no2'].map((id) => nodes[id])
+  for (const c of copies) {
+    assert.deepEqual([c.type, c.draggable, c.connectable, c.selected, c.width, c.height], ['block', false, false, true, 36, 36])
+    assert.deepEqual([c.data.copyOf, c.data.milestone, c.data.outcome, c.data.name], ['end-rejected', 'end', 'rejected', 'Bị từ chối'])
+  }
+  assert.deepEqual(copies[0].position, { x: 392, y: 45 })
+  assert.equal(nodes['end-approved'].selected, false)
+  assert.equal(byId(toFlowNodes(g, { selection: 'approval1' }))['end-rejected#no1'].selected, false)
+  const edges = byId(toFlowEdges(g))
+  assert.deepEqual([edges.no1.target, edges.no2.target, edges.ok2.target], ['end-rejected#no1', 'end-rejected#no2', 'end-approved'])
+  assert.match(edges.no1.ariaLabel, /tới Bị từ chối$/)
+})
+
+test('try overlay: a copy is visited only when its end and its edge source both are', () => {
+  const g = splitGraph()
+  const overlay = { mode: 'try', visited: new Set(['start', 'approval1', 'end-rejected']), edges: new Set(['s', 'no1']), chips: { 'end-rejected': 'Từ chối' }, current: 'end-rejected' }
+  const n = byId(toFlowNodes(g, { overlay }))
+  assert.deepEqual([n['end-rejected#no1'].data.tried, n['end-rejected#no1'].data.chip, n['end-rejected#no1'].data.current], ['visited', 'Từ chối', true])
+  assert.deepEqual([n['end-rejected#no2'].data.tried, n['end-rejected#no2'].data.chip, n['end-rejected#no2'].data.current], ['dim', null, false])
+  const none = byId(toFlowNodes(g, { overlay: { ...overlay, visited: new Set(['start', 'approval1', 'approval2']) } }))
+  assert.equal(none['end-rejected#no1'].data.tried, 'dim')
+})
+
+test('a note on a split end is drawn above its first copy and links to it', () => {
+  const g = splitGraph()
+  g.notes.push({ id: 'n1', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 90 }, attachedTo: 'end-rejected', linkId: null })
+  const note = toFlowNodes(g).find((x) => x.id === 'n1')
+  assert.deepEqual([note.position, note.draggable], [{ x: 392, y: 45 - 16 - 90 }, false])
+  assert.equal(toFlowEdges(g).find((x) => x.id === 'note-link-n1').target, 'end-rejected#no1')
+  const shown = new Set(['start', 'approval1', 'end-rejected'])
+  assert.deepEqual(toFlowNodes(g, { overlay: { mode: 'reveal', shown } }).map((x) => x.id), ['start', 'approval1', 'end-rejected#no1'])
 })

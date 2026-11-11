@@ -20,6 +20,7 @@ import { NODE_SIZE } from '../model/contract.js'
 import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
 import { autoLayout } from '../model/layout.js'
 import { cannotRemove } from '../model/ops.js'
+import { baseOf, boxOf, deleteTarget, isCopy } from '../model/copies.js'
 import { toast } from '../../../ui/toast.js'
 
 const props = defineProps({
@@ -61,13 +62,18 @@ provide('canvas-board', {
   linkNote: (id) => { linking.value = id },
   linking,
 })
+// An outcome copy selects its end; the copy clicked last is kept so Delete removes only its edge (spec §2.4).
+let lastCopy = null
+watch(() => props.selection, (s) => { if (baseOf(lastCopy) !== s) lastCopy = null })
 // Link mode: the next block clicked is the note's target; Escape or a click on the board cancels.
 function onNodeClick({ node }) {
+  const id = baseOf(node.id)
+  lastCopy = isCopy(node.id) ? node.id : null
   if (linking.value && node.type === 'block') {
-    emit('note-link', { id: linking.value, target: node.id })
+    emit('note-link', { id: linking.value, target: id })
     linking.value = null
-  } else if (props.graph.nodes.find((n) => n.id === node.id)?.kind === 'start') emit('open-form', node.id)
-  else emit('select', node.id)
+  } else if (props.graph.nodes.find((n) => n.id === id)?.kind === 'start') emit('open-form', id)
+  else emit('select', id)
 }
 
 const send = (ops) => { if (ops?.length) emit('ops', ops) }
@@ -91,10 +97,10 @@ const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable=
 function onKey(e) {
   if (typing(e.target)) return
   if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection) {
-    const why = cannotRemove(props.graph, [props.selection])
+    const why = cannotRemove(props.graph, [deleteTarget(props.selection, lastCopy)])
     if (why) { e.preventDefault(); toast({ title: why, tone: 'bad' }); return }
   }
-  const r = opsFromKey(props.graph, props.selection, e)
+  const r = opsFromKey(props.graph, props.selection, e, lastCopy)
   if (e.key === 'Escape') linking.value = null
   if (r === null) return
   e.preventDefault()
@@ -174,19 +180,20 @@ defineExpose({
   // The docked palette (placed by the screen) picks through these.
   pick,
   focusNode(id) {
-    const n = props.graph.nodes.find((x) => x.id === id)
-    if (!n) return
-    setCenter(n.position.x + n.size.w / 2, n.position.y + n.size.h / 2, { zoom: 1, duration: 200 })
+    const b = boxOf(props.graph, id)
+    if (!b) return
+    lastCopy = null
+    setCenter(b.x + b.w / 2, b.y + b.h / 2, { zoom: 1, duration: 200 })
     emit('select', id)
   },
   viewCentre: () => viewCentre(getViewport(), dimensions.value),
   // Pans, never zooms, and only when the block is not fully in view (the screen calls it on a selection).
   revealNode(id) {
-    const n = props.graph.nodes.find((x) => x.id === id)
-    if (!n || !dimensions.value.width) return
-    const h = findNode(id)?.dimensions?.height || n.size.h
+    const b = boxOf(props.graph, id)
+    if (!b || !dimensions.value.width) return
+    const h = findNode(b.id)?.dimensions?.height || b.h
     const v = getViewport()
-    const shift = revealShift({ node: { x: n.position.x, y: n.position.y, w: n.size.w, h }, viewport: v, size: dimensions.value })
+    const shift = revealShift({ node: { ...b, h }, viewport: v, size: dimensions.value })
     if (!shift) return
     const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     setViewport({ x: v.x + shift.dx, y: v.y + shift.dy, zoom: v.zoom }, { duration: still ? 0 : 200 })
@@ -201,7 +208,7 @@ defineExpose({
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
     <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-drag-start="({ node }) => emit('select', node.id)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
+      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-drag-start="({ node }) => emit('select', baseOf(node.id))" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
       <template #node-note="p"><NoteNode v-bind="p" /></template>

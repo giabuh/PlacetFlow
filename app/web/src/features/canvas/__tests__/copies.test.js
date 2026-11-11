@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { baseOf, boxOf, copiesOf, copyId, deleteTarget, edgeOfCopy, isCopy, notePlaces, shownBoxes } from '../model/copies.js'
+import { bodySize, portLabelReserve, portOffset, COPY_D, COPY_GAP } from '../model/geometry.js'
+import { PORT_LABEL } from '../model/blocks.js'
+import { splitGraph } from './split-graph.js'
+
+test('copy ids carry the end and the edge', () => {
+  const id = copyId('end-rejected', 'no1')
+  assert.equal(id, 'end-rejected#no1')
+  assert.deepEqual([isCopy(id), baseOf(id), edgeOfCopy(id)], [true, 'end-rejected', 'no1'])
+  assert.deepEqual([isCopy('a1'), baseOf('a1'), edgeOfCopy('a1')], [false, 'a1', null])
+  assert.deepEqual([isCopy(null), baseOf(null), edgeOfCopy(undefined)], [false, null, null])
+})
+
+test('an end fed by two approvals gets a copy right of each source port, centred on the port y', () => {
+  const g = splitGraph()
+  const copies = copiesOf(g)
+  assert.deepEqual(copies.map((c) => [c.id, c.endId, c.edgeId, c.w, c.h]), [
+    ['end-rejected#no1', 'end-rejected', 'no1', COPY_D, COPY_D], ['end-rejected#no2', 'end-rejected', 'no2', COPY_D, COPY_D]])
+  for (const [c, id] of [[copies[0], 'approval1'], [copies[1], 'approval2']]) {
+    const src = g.nodes.find((n) => n.id === id)
+    assert.equal(c.x, src.position.x + bodySize(src).w + portLabelReserve(src, PORT_LABEL(src)) + COPY_GAP)
+    assert.equal(c.y + COPY_D / 2, src.position.y + portOffset(src, 'tu-choi').y)
+  }
+  assert.deepEqual([copies[0].x, copies[0].y], [200 + 96 + 72 + 24, 63 - 18]) // 'Từ chối' is 7 chars: 20 + 7.4 × 7 → 72
+})
+
+test('an end with one incoming edge has no copies, and 1 → 2 → 1 turns it into copies and back without writing a position', () => {
+  const g = splitGraph()
+  g.edges = g.edges.filter((e) => e.id !== 'no2')
+  assert.deepEqual(copiesOf(g), [])
+  const before = JSON.stringify(g.nodes)
+  g.edges.push({ id: 'no2', source: 'approval2', port: 'tu-choi', target: 'end-rejected', label: '' })
+  assert.equal(copiesOf(g).length, 2)
+  g.edges.pop()
+  assert.deepEqual(copiesOf(g), [])
+  assert.equal(JSON.stringify(g.nodes), before)
+})
+
+test('a note on a split end stacks above its first copy; drawn boxes swap the end for its copies', () => {
+  const g = splitGraph()
+  g.notes.push({ id: 'n1', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 90 }, attachedTo: 'end-rejected', linkId: null },
+    { id: 'n2', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 50 }, attachedTo: 'end-rejected', linkId: null },
+    { id: 'n3', text: '', position: { x: 7, y: 8 }, size: { w: 200, h: 50 }, attachedTo: null, linkId: null })
+  const [c] = copiesOf(g)
+  assert.deepEqual(notePlaces(g), { n1: { x: c.x, y: c.y - 16 - 90 }, n2: { x: c.x, y: c.y - 16 - 90 - 16 - 50 } })
+  const ids = shownBoxes(g).map((b) => b.id)
+  assert.ok(!ids.includes('end-rejected'))
+  assert.ok(ids.includes('end-rejected#no1') && ids.includes('end-rejected#no2') && ids.includes('end-approved'))
+  assert.deepEqual(shownBoxes(g).find((b) => b.id === 'n3'), { id: 'n3', kind: 'note', x: 7, y: 8, w: 200, h: 50 })
+  assert.deepEqual(boxOf(g, 'end-rejected'), { id: c.id, x: c.x, y: c.y, w: COPY_D, h: COPY_D })
+  assert.equal(boxOf(g, 'approval1').id, 'approval1')
+  assert.equal(boxOf(g, 'nope'), null)
+})
+
+test('Delete on a copy targets its edge only while its end is the selection', () => {
+  assert.equal(deleteTarget('end-rejected', 'end-rejected#no1'), 'no1')
+  assert.equal(deleteTarget('approval1', 'end-rejected#no1'), 'approval1')
+  assert.equal(deleteTarget('end-rejected', null), 'end-rejected')
+  assert.equal(deleteTarget(null, 'end-rejected#no1'), null)
+})

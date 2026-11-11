@@ -4,6 +4,8 @@ import { PALETTE, newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { insertOnEdgeOps, insertOnPortOps, nearestEdge, nearestFreePort } from './insert.js'
 import { connectOps, moveOps, removeOps } from './ops.js'
+import { baseOf, deleteTarget, edgeOfCopy, isCopy, shownBoxes } from './copies.js'
+import { splitEnds } from './layout.js'
 
 const STEP = 20
 const ARROW = { ArrowLeft: [-STEP, 0], ArrowRight: [STEP, 0], ArrowUp: [0, -STEP], ArrowDown: [0, STEP] }
@@ -22,6 +24,8 @@ export function opsFromNodeChanges(graph, changes, nodes = []) {
   const moved = {}
   const gone = []
   for (const c of changes) {
+    // A copy never moves; removing it removes the one edge it stands for, never its end.
+    if (isCopy(c.id)) { if (c.type === 'remove') gone.push(edgeOfCopy(c.id)); continue }
     const node = graph.nodes.find((n) => n.id === c.id) ?? graph.notes.find((n) => n.id === c.id)
     if (!node) continue
     if (c.type === 'remove') gone.push(c.id)
@@ -40,18 +44,21 @@ export function opsFromEdgeChanges(graph, changes) {
 }
 
 export function opsFromConnect(graph, { source, sourceHandle, target }) {
+  target = baseOf(target)
   const from = graph.nodes.find((n) => n.id === source)
   if (!from || source === target || !graph.nodes.some((n) => n.id === target)) return null
   if (!sourceHandle) return null
   return connectOps(graph, { source, port: sourceHandle, target })
 }
 
-export function opsFromKey(graph, selection, event) {
+// `copy` is the outcome copy last clicked: Delete on it removes only its edge.
+export function opsFromKey(graph, selection, event, copy = null) {
   const mod = event.ctrlKey || event.metaKey
   if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
   if (mod || !selection) return null
-  if (event.key === 'Delete' || event.key === 'Backspace') return orNull([...noteRemoveOps(graph, [selection]), ...removeOps(graph, [selection])])
-  const node = graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
+  if (event.key === 'Delete' || event.key === 'Backspace') { const id = deleteTarget(selection, copy); return orNull([...noteRemoveOps(graph, [id]), ...removeOps(graph, [id])]) }
+  // A split end is not drawn, so an arrow would move it unseen.
+  const node = splitEnds(graph).has(selection) ? null : graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
   const d = ARROW[event.key]
   return node && d ? moveOps({ [node.id]: { x: node.position.x + d[0], y: node.position.y + d[1] } }) : null
 }
@@ -84,14 +91,15 @@ export const viewCentre = (v, size) => ({ x: Math.round((size.width / 2 - v.x) /
 export const READABLE_ZOOM = 0.8
 
 // Initial viewport when a process opens: fits the whole graph when it stays readable (>= minZoom), else clamps to minZoom
-// and frames from the Start block on the left so block labels stay >= 11px on screen.
+// and frames from the Start block on the left so block labels stay >= 11px on screen. Bounds are the drawn boxes: outcome
+// copies in, split ends out.
 export function startViewport(graph, size, { minZoom = READABLE_ZOOM, maxZoom = 1, pad = 64 } = {}) {
-  const items = [...(graph?.nodes ?? []), ...(graph?.notes ?? [])]
+  const items = graph ? shownBoxes(graph) : []
   if (!items.length || !size?.width || !size?.height) return null
-  const minX = Math.min(...items.map((n) => n.position.x))
-  const minY = Math.min(...items.map((n) => n.position.y))
-  const maxX = Math.max(...items.map((n) => n.position.x + n.size.w))
-  const maxY = Math.max(...items.map((n) => n.position.y + n.size.h))
+  const minX = Math.min(...items.map((n) => n.x))
+  const minY = Math.min(...items.map((n) => n.y))
+  const maxX = Math.max(...items.map((n) => n.x + n.w))
+  const maxY = Math.max(...items.map((n) => n.y + n.h))
   const boxW = Math.max(1, maxX - minX)
   const boxH = Math.max(1, maxY - minY)
   const availW = Math.max(1, size.width - 2 * pad)
@@ -106,10 +114,10 @@ export function startViewport(graph, size, { minZoom = READABLE_ZOOM, maxZoom = 
     }
   }
   const zoom = minZoom
-  const start = graph.nodes.find((n) => n.kind === 'start') ?? items[0]
-  const startCy = start.position.y + start.size.h / 2
+  const start = items.find((n) => n.kind === 'start') ?? items[0]
+  const startCy = start.y + start.h / 2
   return {
-    x: Math.round(pad - start.position.x * zoom),
+    x: Math.round(pad - start.x * zoom),
     y: Math.round(size.height / 2 - startCy * zoom),
     zoom,
   }
