@@ -761,3 +761,29 @@ test('extensionElements and outputValues take no attribute but id, and a list mu
   rejects(() => validateDmn(valuesDmn({ values: ab, list: '"b","a"' }), vctx), /không khớp với dxos:values/)
   rejects(() => validateDmn(valuesDmn({ values: ab, list: '"a"' }), vctx), /không khớp với dxos:values/)
 })
+
+const WRITE_TASK = '<serviceTask id="write1" flowable:type="external-worker" flowable:topic="ghi-du-lieu"/>'
+const WRITE_DECL = obj('ghi_write1', JSON.stringify({ view: 'mh_ncc', op: 'them', key: { column: 'ma_ncc', from: 'note' }, fields: [{ column: 'ten', from: 'title' }] }))
+const MH = { ...SOURCES, mh_ncc: { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [], cot: { ma_ncc: { kieu: 'text', thu_tu: 1 }, ten: { kieu: 'text', thu_tu: 2 } } } }
+// where: after the approval (gw → write1 → end-approved), before it (start → write1 → lookup) or on the refusal (gw → write1 → end-rejected).
+const withWriteAt = (where, objects = WRITE_DECL) => {
+  const at = { afterApproval: ['f5', 'end-approved'], beforeApproval: ['f1', 'lookup'], onRefusal: ['f6', 'end-rejected'] }[where]
+  return bpmn(`${WRITE_TASK}<sequenceFlow id="fw" sourceRef="write1" targetRef="${at[1]}"/>`, { objects })
+    .replace(new RegExp(`(<sequenceFlow id="${at[0]}" sourceRef="[^"]+" targetRef=")${at[1]}"`), '$1write1"')
+}
+
+test('an uploaded write block needs a valid declaration and must sit after an approval, on the way to approved', () => {
+  assert.doesNotThrow(() => validatePackage(pkg(withWriteAt('afterApproval')), MH))
+  rejects(() => validatePackage(pkg(withWriteAt('beforeApproval')), MH), /Ghi vào dữ liệu phòng ban/)
+  rejects(() => validatePackage(pkg(withWriteAt('onRefusal')), MH), /Ghi vào dữ liệu phòng ban/)
+  rejects(() => validatePackage(pkg(withWriteAt('afterApproval', '')), MH), /ghi_write1/)
+  rejects(() => validatePackage(pkg(withWriteAt('afterApproval', obj('ghi_write1', '{"view":"mh_ncc"}'))), MH), /ghi_write1/)
+  rejects(() => validatePackage(pkg(withWriteAt('afterApproval', WRITE_DECL.replace('"ten"', '"khong_co"'))), MH), /khong_co/)
+  rejects(() => validatePackage(pkg(withWriteAt('afterApproval', WRITE_DECL.replace('"note"', '"khongCo"'))), MH), /khongCo/)
+  assert.deepEqual(refsOf(pkg(withWriteAt('afterApproval'))), [{ kind: 'source', value: 'mh_ncc', at: 'ghi', element: 'write1' }])
+})
+
+test('a form field may not take a canvas write block\'s declaration name; "ghi_chu" stays a field like any other', () => {
+  rejects(() => validateBpmn(bpmn('').replace('id="note" name="Ghi chú"', 'id="ghi_write2" name="Ghi chú"'), SOURCES), /ghi_write2/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('').replace('id="note" name="Ghi chú"', 'id="ghi_chu" name="Ghi chú"'), SOURCES))
+})

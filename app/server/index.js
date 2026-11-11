@@ -15,7 +15,8 @@ import { screenHandler, reviewContent as screenContent } from './requests/screen
 import { issueHandler } from './documents/issuing.js'
 import { DEMO_DATA } from './workflow/templates.js'
 import { ORG_NAME } from './org/config.js'
-import { bundledDir } from './org/demo.js'
+import { bundledDir, DEMO_ORG } from './org/demo.js'
+import { seedMuaHang } from './ekg/demo-mua-hang.js'
 import { documentLabels } from './documents/labels.js'
 import { documentRoutes } from './documents/routes.js'
 import { requestAccess } from './requests/access.js'
@@ -54,6 +55,8 @@ import { createImpactService } from './ekg/service.js'
 import { createEmbedder, indexRequests } from './ekg/embed.js'
 import { ekgRoutes } from './ekg/routes.js'
 import { createLienThong } from './ekg/lien-thong.js'
+import { createPhieu } from './ekg/phieu.js'
+import { startPhieuGui } from './ekg/phieu-gui.js'
 import { createNguonNgoai } from './ekg/nguon-ngoai.js'
 import { createMapper } from './ekg/mapping.js'
 import { lienThongRoutes } from './ekg/lien-thong-routes.js'
@@ -127,11 +130,13 @@ app.get('/healthz', async () => ({ ok: true }))
 
 // The knowledge graph: one sync per app (its timers start in the main block) and the impact service the routes share.
 // Spec 2: confirmations of the graph. The sync reconciles them after each write; their worker wakes the sync after a decision.
-const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
+// Liên thông, luồng ghi: data change tickets, made by decisions and write blocks, checked after every sync.
+const phieu = deps.phieu ?? createPhieu({ gw, bffToken, log: app.log })
+const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch(), phieu })
 const nguonNgoai = deps.nguonNgoai ?? createNguonNgoai({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
 const embedder = deps.embedder ?? createEmbedder({ log: app.log })
 const live = deps.live ?? createLive()
-const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile,
+const ekgSync = deps.ekgSync ?? createSync({ gw, bffToken, idp, log: app.log, reconcile: lienThong.reconcile, verify: (svc) => phieu.verify(svc),
   onSynced: publishSynced(live),
   index: (svc) => indexRequests({ gw, svc, embedder, log: app.log }) })
 const mapper = deps.mapper ?? createMapper({ log: app.log })
@@ -156,7 +161,7 @@ const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy,
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, nhatKy, deNghi, deXuatBaiHoc }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, nhatKy, deNghi, deXuatBaiHoc }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -185,6 +190,7 @@ banSaoRoutes(app, ctx)
 banTinRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
+app.decorate('phieu', phieu)
 app.decorate('nguonNgoai', nguonNgoai)
 app.decorate('ekg', ekg)
 app.decorate('troLy', troLy)
@@ -203,6 +209,11 @@ async function waitForPlatform(app) {
       // The platform's own processes, in every mode: the confirmation process of the knowledge graph (spec 2).
       await deploySystem(platform.gw, svc, join(ROOT, 'processes', 'he-thong'), app.log)
       // The bundled demo processes of the sample organization (DEMO_ORG); a clean deployment starts with none.
+      // The Node-RED demo's supplier source first, so the bundled supplier registration that writes into it deploys.
+      if (DEMO_DATA && DEMO_ORG === 'doanh-nghiep' && process.env.DEMO === '1') {
+        await seedMuaHang({ gw: platform.gw, bffToken: platform.bffToken, nguonNgoai: app.nguonNgoai, phieu: app.phieu, log: app.log })
+          .catch((e) => app.log.warn({ err: e.message, detail: e.detail }, 'demo: the Node-RED supplier source is not set up (is the noi profile running?)'))
+      }
       if (DEMO_DATA) await deployBundled(platform.gw, svc, bundledDir(ROOT), await loadSources(platform.gw, svc), app.log)
       await platform.ensureBucket()
       return
@@ -232,10 +243,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('ai-screen', screenHandler(app.log), app.log)
   startWorker('issue-document', issueHandler(app.log), app.log)
   startWorker('ekg-lien-thong', (job, vars) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
+  // A write block (Liên thông, luồng ghi): idempotent by the ticket's fingerprint, so its job may be retried until it succeeds.
+  startWorker('ghi-du-lieu', (job, vars) => app.phieu.fromRequest(job, vars), app.log, { retry: true, untilDone: true })
   app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
   if (process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL) {
     app.troLyChat.start({ wsUrl: `${process.env.MATTERMOST_URL.replace(/^http/, 'ws')}/api/v4/websocket`, token: process.env.MATTERMOST_BOT_TOKEN })
       .catch((err) => app.log.warn({ err }, 'tro ly chat did not start'))
   }
   startWebhook({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
+  // Mức 3: agreed tickets go to their source's receive address; a link source is read again at once, a database view at the next sync.
+  startPhieuGui({ gw: platform.gw, bffToken: platform.bffToken, log: app.log,
+    reread: (view) => (view.startsWith('ngoai_') ? app.nguonNgoai.refresh(view.slice('ngoai_'.length)).catch(() => app.ekgSync.touch()) : app.ekgSync.touch()) })
 }

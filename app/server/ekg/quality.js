@@ -76,6 +76,9 @@ export function findConflicts({ records, vendors, registry }) {
   return out
 }
 
+// A conflict no master source settles goes to the system administrator, who picks the right value (Liên thông, luồng ghi).
+export const ADMIN_UNIT = 'quan-tri-he-thong'
+
 export const qualityItems = ({ matches, conflicts }) => [
   ...matches.map((m) => ({
     loai: 'gop', khoa_van_tay: `gop:${m.subject.view}:${m.subject.id}:${m.candidates.map((c) => c.key).sort().join(',')}`,
@@ -84,7 +87,7 @@ export const qualityItems = ({ matches, conflicts }) => [
   })),
   ...conflicts.map((c) => ({
     loai: 'xung-dot', khoa_van_tay: `xung-dot:${c.entity}:${c.concept}:${c.deviating?.view ?? '-'}:${c.values.join(',')}`,
-    doi_tuong: c.entity, don_vi: c.deviating?.unit ?? '',
+    doi_tuong: c.entity, don_vi: c.deviating?.unit ?? ADMIN_UNIT,
     noi_dung: { ...c, title: `Dữ liệu lệch: ${c.conceptLabel} của ${c.entityLabel}` },
   })),
 ]

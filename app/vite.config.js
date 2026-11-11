@@ -8,7 +8,8 @@ export default defineConfig(({ mode }) => ({
   root: 'web',
   plugins: [vue(), tailwindcss()],
   // `vite --mode mock` swaps the API client for sample data (web/dev/), so the UI runs without Keycloak or the BFF.
-  resolve: mode === 'mock' ? { alias: [{ find: /^(\.{1,2}\/)+core\/api\.js$/, replacement: resolve('web/dev/api.mock.js') }] } : {},
+  resolve: mode === 'mock' ? { alias: [{ find: /^(\.{1,2}\/)+core\/api\.js$/, replacement: resolve('web/dev/api.mock.js') },
+    { find: /^node:path$/, replacement: resolve('web/dev/path-shim.js') }] } : {},
   build: {
     outDir: '../dist',
     emptyOutDir: true,

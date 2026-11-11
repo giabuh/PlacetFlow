@@ -125,3 +125,14 @@ test('every note code has a text, with its params and the organization\'s words'
   assert.deepEqual(notesByStep([{ step: 5 }, { step: 1 }, { step: 5 }]).map((g) => [g.step, g.notes.length]), [[1, 1], [5, 2]])
   assert.deepEqual([3999, 5000, 12999].map(waitedSeconds), [0, 5, 10])
 })
+
+test('the writes part 3 proposes ride beside the spec, and a rerun starts them over', async () => {
+  const W = [{ view: 'mh_ncc', op: 'them', key: { column: 'ma', from: 'muc1' }, fields: [{ column: 'ten', from: 'title', value: null }] }]
+  const { send } = scripted(ok(1), ok(2), ok(3, { ghi: W }), ok(3))
+  const r = run(send)
+  await r.start()
+  assert.deepEqual(r.state.ghi, W)
+  await r.retry()
+  assert.deepEqual(r.state.ghi, [])
+  assert.match(noteText({ code: 'write_dropped', params: {} }), /khối ghi dữ liệu/)
+})

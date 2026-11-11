@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // graphToPackage: a canvas graph written as BPMN (with DI) and DMN files. Pure and byte-stable: the same graph always
 // writes the same bytes, and each element is written with the strings builder/build.js writes for it.
-import { prepareGraph, portsOf, entryOf, exitOf, DECISION_ORDER } from './model.js'
+import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, DECISION_ORDER } from './model.js'
 import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '../builder/build.js'
 import { formatMeanings, meaningIndex, meaningObjectXml } from '../workflow/meanings.js'
 
 const codec = (reason) => { throw new Error(`codec: ${reason}`) }
-const TOPIC = { lookup: 'lookup', screening: 'ai-screen', issue: 'issue-document', issueTask: 'issue-document' }
+const TOPIC = { lookup: 'lookup', screening: 'ai-screen', issue: 'issue-document', issueTask: 'issue-document', write: 'ghi-du-lieu' }
 
 // builder/build.js keeps these private; they are copied here byte for byte.
 const nm = (name) => (name ? ` name="${esc(name)}"` : '')
@@ -41,7 +41,7 @@ function nodeXml(n, tables, edgeOn) {
   const out = []
   switch (n.kind) {
     case 'start': out.push(element('startEvent', head(n), n.doc, fields(n.props.fields))); break
-    case 'lookup': case 'screening': case 'issueTask':
+    case 'lookup': case 'screening': case 'issueTask': case 'write':
       out.push(element('serviceTask', `${head(n)} flowable:type="external-worker" flowable:topic="${TOPIC[n.kind]}"`, n.doc)); break
     case 'issue':
       out.push(element('serviceTask', `${head(n)} flowable:type="external-worker" flowable:topic="${TOPIC.issue}"`, n.doc),
@@ -153,6 +153,12 @@ export function graphToPackage(graph, { sources }) {
     const id = esc(`lookup_${l.order}_${l.name}`)
     return `    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(`${l.view}:${l.column}=${l.from}`)}</flowable:value></extensionElements>\n    </dataObject>`
   }))
+  // A write block's declaration rides as ghi_<node id>; the worker reads it from the instance (Liên thông, luồng ghi).
+  for (const n of g.nodes.filter((x) => x.kind === 'write')) {
+    const p = n.props
+    if (!p.view || !p.key.column || !p.key.from || !p.fields.length) codec(`write ${n.id} is not set up`)
+    objects.push(`    <dataObject id="ghi_${esc(n.id)}" name="ghi_${esc(n.id)}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(writeDecl(p)))}</flowable:value></extensionElements>\n    </dataObject>`)
+  }
   // Set by hand on the canvas (spec B9); after the lookups, where scripts/build-bundled.mjs puts it too.
   const meanings = formatMeanings(g.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
   if (meanings) objects.splice(meaningIndex(objects), 0, meaningObjectXml(meanings))

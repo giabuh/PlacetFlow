@@ -324,6 +324,45 @@
       ]
     },
     {
+      "username": "tp.mh",
+      "email": "tp.mh@dxos-demo.example",
+      "firstName": "Thị Hồng",
+      "lastName": "Lương",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "nhan-vien",
+        "tp-mh"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "nv.mh",
+      "email": "nv.mh@dxos-demo.example",
+      "firstName": "Quang Huy",
+      "lastName": "Tạ",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": [
+        "default-roles-dxos",
+        "nhan-vien"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USER_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
       "username": "ketoan",
       "email": "ketoan@dxos-demo.example",
       "firstName": "Thị Mai",

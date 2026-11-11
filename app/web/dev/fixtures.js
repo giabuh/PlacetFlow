@@ -18,6 +18,7 @@ import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday, addDays } from '../../server/ekg/dates.js'
 import { bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from '../../server/ekg/ban-tin.js'
 import { theOf } from '../../server/tro-ly/the-ban-tin.js'
+import { createPhieu, maPhieu } from '../../server/ekg/phieu.js'
 import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.js'
 import { highest } from '../../server/ekg/format.js'
 import { apiError } from '../src/core/api-error.js'
@@ -449,13 +450,17 @@ export const banTinGiaoTam = () => ({
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
 export function banTin(who) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
-  if (!viewer.leader && !viewer.heads.length) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
+  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
   const today = vnToday()
-  const read = bulletinRead(today)
+  // The tickets as server/ekg/ban-tin-routes.js readBulletin maps its phieu_du_lieu rows.
+  const tickets = phieuRows().map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
+    doiLuc: r.doi_luc, guiLoi: r.gui_loi, goc: r.ly_do?.goc?.donVi ?? null }))
+  const read = { ...bulletinRead(today), tickets }
   const groups = viewer.leader ? null : BULLETIN_UNITS.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
   const tasks = bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g)))
   const names = new Map(bulletinDefinitions().map((d) => [d.key, d.name]))
   const items = sortItems([...forViewer(bulletinOf({ data: read, today }), viewer), ...overdueItems(tasks, { now: Date.now(), names })])
+  if (!items.length) return { level: highest([]), items, the: [], summary: null, syncedAt: read.state.syncedAt, syncError: false }
   const level = highest(items.map((i) => i.level))
   const top = items.find((i) => i.level === level)
   const rest = items.length - 1
@@ -465,6 +470,65 @@ export function banTin(who) {
     : { text: `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`, by: 'template' }
   return { level, items, the: items.map((i) => theOf(i, viewer)), summary, syncedAt: read.state.syncedAt, syncError: false }
 }
+
+// Data change tickets (Liên thông, luồng ghi) as PostgREST holds them: Phòng Quản trị vật tư's supplier list takes changes at a
+// receive address (mức 3), Phòng Hành chính - Tổng hợp uploads its stationery file (mức 1). The bulletin reads the same rows:
+// one never sent (the administrator's card), one open nine days (the HCTH head's).
+// Fixed once, so the BFF and the mock read the same times.
+const PHIEU_NOW = Date.now()
+const phieuAt = (h) => new Date(PHIEU_NOW - h * 3600e3).toISOString()
+const NCC = { view: 'ngoai_nha_cung_cap', nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Quản trị vật tư', don_vi: 'qtvt' }
+const VPP = { view: 'ngoai_van_phong_pham', nguon_nhan: 'Văn phòng phẩm', phong_ban: 'Phòng Hành chính - Tổng hợp', don_vi: 'hcth' }
+const fromRequest = (title) => ({ loai: 'ho-so', tieuDe: title, quyTrinh: 'duyet-to-trinh', nguoiGui: 'nv.hcth', nguoiDuyet: 'tp.hcth' })
+const row = (id, source, o) => ({ id, ...source, thao_tac: 'sua', khoa_cot: 'ma_so_thue', khoa_gia_tri: '0312000777', ho_so: null, de_xuat_id: null,
+  khop_luc: null, khop_ban: null, loi_nhan: null, gui_loi: null, ...o, doi_luc: o.doi_luc ?? o.tao_luc })
+export const phieuRows = () => [
+  row(41, NCC, { thao_tac: 'them', khoa_gia_tri: '0312000888', trang_thai: 'da-khop', muc: 'ghi', tao_luc: phieuAt(30), khop_luc: phieuAt(29), khop_ban: `đọc lúc ${phieuAt(29)}`, ho_so: 'pi-4',
+    truong: [{ cot: 'ten', nhan: 'Tên nhà cung cấp', cu: null, moi: 'Công ty Giấy An Phát', khaiNiem: null }], ly_do: fromRequest('Đăng ký nhà cung cấp giấy An Phát') }),
+  row(42, NCC, { trang_thai: 'da-gui', muc: 'ghi', tao_luc: phieuAt(20), ho_so: 'pi-5',
+    truong: [{ cot: 'so_tk', nhan: 'Số tài khoản', cu: '190355550777', moi: '190355550778', khaiNiem: 'bankAccount' }], ly_do: fromRequest('Đổi tài khoản Công ty In Mẫu') }),
+  row(43, NCC, { trang_thai: 'gui-loi', muc: 'ghi', tao_luc: phieuAt(50), gui_loi: 'Máy chủ nhận trả mã 503', ho_so: 'pi-6',
+    truong: [{ cot: 'dien_thoai', nhan: 'Điện thoại', cu: '0281234777', moi: '0281234778', khaiNiem: null }], ly_do: fromRequest('Cập nhật điện thoại Công ty In Mẫu') }),
+  row(44, VPP, { trang_thai: 'cho-xac-nhan', muc: 'tep', tao_luc: phieuAt(24 * 9 + 1), khoa_cot: 'ma_ncc', khoa_gia_tri: 'NCC-07', de_xuat_id: 1,
+    truong: [{ cot: 'so_tk', nhan: 'Số tài khoản', cu: '190355550770', moi: '190355550777', khaiNiem: 'bankAccount' }],
+    ly_do: { loai: 'xung-dot', tieuDe: 'Dữ liệu lệch: Số tài khoản của Công ty In Mẫu', deXuat: 1, goc: { donVi: 'qtvt', phongBan: 'Phòng Quản trị vật tư' } } }),
+]
+// The history of each ticket (api.phieu_du_lieu_nhat_ky), oldest first.
+export const phieuHistory = () => phieuRows().flatMap((r) => [{ phieu_id: r.id, trang_thai: 'cho-xac-nhan', boi: 'he-thong', luc: r.tao_luc, ghi_chu: null },
+  ...(r.trang_thai === 'cho-xac-nhan' ? [] : [{ phieu_id: r.id, trang_thai: r.trang_thai, boi: r.trang_thai === 'da-khop' ? 'he-thong' : 'tp.qtvt', luc: r.doi_luc, ghi_chu: r.gui_loi }])])
+// What GET /api/lien-thong/phieu reads besides the tickets: the active sources, how each takes changes (never the secret), the file sources.
+export const PHIEU_SOURCES = [{ view: NCC.view, nhan: NCC.nguon_nhan, phong_ban: NCC.phong_ban, don_vi: NCC.don_vi }, { view: VPP.view, nhan: VPP.nguon_nhan, phong_ban: VPP.phong_ban, don_vi: VPP.don_vi }]
+export const PHIEU_DICH = [{ view: NCC.view, ap_ngay: false, dia_chi: 'https://qtvt.example/nhan-thay-doi' }]
+export const PHIEU_FILES = [{ slug: 'van_phong_pham' }]
+// The gateway the BFF's own createPhieu reads through, so the mock lists, filters and words tickets exactly as the route does.
+export async function phieuGateway(_svc, path) {
+  if (path.startsWith('/data/ekg_nguon?')) return PHIEU_SOURCES
+  if (path.startsWith('/data/nguon_ghi?')) return PHIEU_DICH
+  if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep')) return PHIEU_FILES
+  if (path.startsWith('/data/phieu_du_lieu_nhat_ky?')) return phieuHistory()
+  if (path.startsWith('/data/phieu_du_lieu?')) return phieuRows()
+  throw new Error(`Chưa có dữ liệu giả cho ${path}`)
+}
+// GET /api/lien-thong/quyen and the map's viewers as server/ekg/lien-thong-routes.js canViewMap counts them.
+const viewerFor = (who) => viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
+const mapViewer = (who) => { const v = viewerFor(who); return v.leader || v.admin || v.heads.length > 0 || (USERS[who]?.realm_access.roles ?? []).includes(ADMIN_ROLE) }
+export const lienThongQuyen = (who) => ({ xem: mapViewer(who), banDo: mapViewer(who), quanTri: viewerFor(who).admin })
+export async function lienThongPhieu(who) {
+  if (!mapViewer(who)) throw apiError(403, { message: 'Bạn không có quyền xem phiếu thay đổi dữ liệu' })
+  return { nguon: await createPhieu({ gw: phieuGateway, bffToken: async () => 'svc' }).list(viewerFor(who)) }
+}
+// The map with the conflict of the bulletin (id 1) and the ticket its decision made.
+export const lienThongBanDo = () => ({
+  sources: [{ key: 'DataSource:ngoai_nha_cung_cap', view: 'ngoai_nha_cung_cap', label: 'Nhà cung cấp', department: 'Phòng Quản trị vật tư', unit: 'qtvt', records: 12, linked: 9, tep: false },
+    { key: 'DataSource:ngoai_van_phong_pham', view: 'ngoai_van_phong_pham', label: 'Văn phòng phẩm', department: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', records: 40, linked: 31, tep: true }],
+  links: [{ a: 'DataSource:ngoai_nha_cung_cap', b: 'DataSource:ngoai_van_phong_pham', shared: 6 }],
+  open: [{ id: 1, loai: 'xung-dot', state: 'mo', unit: 'hcth', unitName: 'Phòng Hành chính - Tổng hợp', title: 'Dữ liệu lệch giữa các bên', view: 'ngoai_van_phong_pham',
+    phieu: { id: 44, ma: maPhieu(44), trangThai: 'cho-xac-nhan' } }],
+  state: { version: 7, syncedAt: ago(0.05), error: null, errorAt: null },
+})
+// GET /api/lien-thong/cua-toi for a viewer who uploads no file here; GET /api/admin/lien-thong/nguon with nothing left to register.
+export const lienThongCuaToi = () => ({ nguon: [], donVi: [], nhanSu: [], concepts: {} })
+export const lienThongRegistry = () => ({ sources: [], candidates: [], units: [], links: [], concepts: {} })
 
 const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
 

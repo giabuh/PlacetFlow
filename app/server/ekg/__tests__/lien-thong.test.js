@@ -20,7 +20,7 @@ const ROWS = {
 }
 
 // answers: { 'METHOD /path-without-query': value | (body, path) => value }.
-function fake(answers = {}) {
+function fake(answers = {}, phieu = null) {
   const calls = []
   let n = 0
   const gw = async (svc, path, opts = {}) => {
@@ -35,9 +35,11 @@ function fake(answers = {}) {
   }
   const touched = []
   const warned = []
-  const lt = createLienThong({ gw, bffToken: async () => 'svc', log: { warn: (_o, m) => warned.push(m), error: (_o, m) => warned.push(m), info() {} }, touch: () => touched.push(1) })
+  const lt = createLienThong({ gw, bffToken: async () => 'svc', log: { warn: (_o, m) => warned.push(m), error: (_o, m) => warned.push(m), info() {} }, touch: () => touched.push(1), phieu })
   return { lt, calls, touched, warned }
 }
+// What the worker returns for a decision that makes no ticket: the gateway after it leaves no task.
+const NO_ROUTE = [{ name: 'mucApDung', type: 'string', value: '' }, { name: 'nguoiApDung', type: 'string', value: '' }]
 const status = (s) => Object.assign(new Error('gateway'), { status: s })
 
 test('a sync hands the database the current items, removes what is gone, and starts one task per new item for its unit head', async () => {
@@ -100,7 +102,7 @@ test('completing checks what the form cannot: a reason to return or accept, a ve
   await bad(proposal({ loai: 'nguon' }), { decision: 'tra-lai', yKien: '  ' }, 400, /ý kiến/)
   await done(proposal({ loai: 'nguon' }), { decision: 'duyet' })
   await bad(proposal({ loai: 'xung-dot' }), { decision: 'chap-nhan' }, 400, /lý do/)
-  await done(proposal({ loai: 'xung-dot' }), { decision: 'da-sua' })
+  await done(proposal({ loai: 'xung-dot', noi_dung: { title: 'x', master: { view: 'mh_ncc' } } }), { decision: 'da-sua' })
   await bad(proposal(), { decision: 'duyet' }, 400, /không hợp lệ/)
   await bad(proposal({ loai: 'xung-dot' }), { decision: 'dong-y' }, 400, /không hợp lệ/)
   await bad(proposal({ trang_thai: 'da-xu-ly' }), { decision: 'khong-phai' }, 409, /đã được xử lý/)
@@ -110,7 +112,7 @@ test('the worker applies the decision with who made it, bound to its instance; a
   let applied = true
   const { lt, calls, touched } = fake({ 'POST /data/rpc/ekg_quyet_dinh': () => ({ applied }) })
   const job = { id: 'j1', processInstanceId: 'pi-9', processDefinitionId: 'xac-nhan-lien-thong:1:1' }
-  assert.deepEqual(await lt.decide(job, { deXuatId: '7', loai: 'gop', decision: 'dong-y', ungVien: 'Vendor:mst:9900100001', lastApprover: 'tp.kho' }), [])
+  assert.deepEqual(await lt.decide(job, { deXuatId: '7', loai: 'gop', decision: 'dong-y', ungVien: 'Vendor:mst:9900100001', lastApprover: 'tp.kho' }), NO_ROUTE)
   assert.deepEqual(calls.at(-1).body.p, { id: 7, pid: 'pi-9', decision: 'dong-y', by: 'tp.kho', note: '', vendor: 'Vendor:mst:9900100001' })
   applied = false
   await lt.decide(job, { deXuatId: '7', loai: 'xung-dot', decision: 'chap-nhan', lyDo: 'Tài khoản phụ đã đăng ký', lastApprover: 'ketoan' })
@@ -168,7 +170,7 @@ test('the worker ends a job the database refuses on purpose (42501, 22023); any 
   const refused = (detail) => fake({ 'POST /data/rpc/ekg_quyet_dinh': () => { throw Object.assign(new Error('Nền tảng từ chối yêu cầu'), { status: 502, detail }) } })
   for (const code of ['400 {"code":"22023"}', '403 {"code":"42501"}']) {
     const { lt, warned } = refused(`POST /data/rpc/ekg_quyet_dinh -> ${code}`)
-    assert.deepEqual(await lt.decide(job, { deXuatId: '7', decision: 'x' }), [])
+    assert.deepEqual(await lt.decide(job, { deXuatId: '7', decision: 'x' }), NO_ROUTE)
     assert.deepEqual(warned, ['ekg: decision refused'])
   }
   for (const other of ['401 Unauthorized', '404 {"code":"PGRST202","message":"Could not find the function"}']) {
@@ -177,4 +179,53 @@ test('the worker ends a job the database refuses on purpose (42501, 22023); any 
   await assert.rejects(refused('POST /data/rpc/ekg_quyet_dinh -> 503 unavailable').lt.decide(job, { deXuatId: '7', decision: 'dong-y' }), (e) => e.status === 502)
   const down = fake({ 'POST /data/rpc/ekg_quyet_dinh': () => { throw new TypeError('fetch failed') } })
   await assert.rejects(down.lt.decide(job, { deXuatId: '7', decision: 'dong-y' }), /fetch failed/)
+})
+
+test('a conflict decision hands the ticket service the decision; its route picks the applying step', async () => {
+  const seen = []
+  const phieu = { fromConflict: async (_svc, x) => { seen.push(x); return { muc: 'tep', nguoi: 'nv.kt', nhom: 'tp-ktoan' } }, decide: async () => null }
+  const calls = []
+  const gw = async (_svc, path, opts = {}) => { calls.push(path); if (path === '/data/rpc/ekg_quyet_dinh') return { applied: true }; throw new Error(path) }
+  const lt = createLienThong({ gw, bffToken: async () => 'svc', log: { warn() {}, error() {}, info() {} }, phieu })
+  const job = { id: 'j1', processInstanceId: 'pi-9', processDefinitionId: 'xac-nhan-lien-thong:2:1' }
+  assert.deepEqual(await lt.decide(job, { deXuatId: '7', loai: 'xung-dot', decision: 'da-sua', lastApprover: 'tp.ktoan', giaTriDung: '' }),
+    [{ name: 'mucApDung', type: 'string', value: 'tep' }, { name: 'nguoiApDung', type: 'string', value: 'nv.kt' }])
+  assert.deepEqual(seen, [{ deXuatId: 7, pid: 'pi-9', decision: 'da-sua', by: 'tp.ktoan', note: '', giaTri: null }])
+})
+
+test('a ticket confirmation goes to the ticket service, never to ekg_quyet_dinh', async () => {
+  const phieu = { fromConflict: async () => null, decide: async (_svc, x) => (x.decision === 'ap-dung' ? { muc: 'tu-doc', nguoi: '', nhom: 'tp-mh' } : null) }
+  const gw = async (_svc, path) => { throw new Error(`Unexpected gateway request: ${path}`) }
+  const lt = createLienThong({ gw, bffToken: async () => 'svc', log: { warn() {}, error() {}, info() {} }, phieu })
+  const job = { id: 'j2', processInstanceId: 'pi-3', processDefinitionId: 'xac-nhan-lien-thong:2:1' }
+  assert.deepEqual(await lt.decide(job, { loai: 'phieu', phieuId: '5', decision: 'ap-dung', lastApprover: 'tp.mh' }),
+    [{ name: 'mucApDung', type: 'string', value: 'tu-doc' }, { name: 'nguoiApDung', type: 'string', value: '' }])
+})
+
+test('a ticket step is checked against its ticket: open in the right state, a listed decision, a reason to refuse', async () => {
+  const ticket = { id: 5, view: 'mh_ncc', nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', thao_tac: 'sua', khoa_cot: 'ma_ncc',
+    khoa_gia_tri: 'NCC-4', truong: [], ly_do: {}, ho_so: null, trang_thai: 'cho-xac-nhan', tao_luc: '2026-11-10T01:00:00Z' }
+  const { lt } = fake({ 'GET /data/phieu_du_lieu': [ticket] })
+  const task = { id: 't1', name: 'Xác nhận thay đổi dữ liệu', taskDefinitionKey: 'confirmTicket', processInstanceId: 'pi-3' }
+  assert.equal((await lt.proposalOf('svc', task)).noi_dung.phieu.ma, 'PT-000005')
+  await assert.rejects(lt.check('svc', task, { decision: 'da-sua' }), (e) => e.status === 400)
+  await assert.rejects(lt.check('svc', task, { decision: 'tu-choi', lyDo: ' ' }), /lý do/)
+  await lt.check('svc', task, { decision: 'ap-dung' })
+  await assert.rejects(lt.check('svc', { ...task, taskDefinitionKey: 'applyOwn' }, { decision: 'da-sua' }), (e) => e.status === 409)
+})
+
+test('without a master, fixing needs one of the values in conflict', async () => {
+  const { lt } = fake({ 'GET /workflow/runtime/process-instances/pi-1/variables': [{ name: 'deXuatId', value: '9' }],
+    'GET /data/ekg_de_xuat': [{ id: 9, loai: 'xung-dot', trang_thai: 'mo', don_vi: 'quan-tri-he-thong', noi_dung: { master: null, values: ['1', '2'] } }] })
+  const task = { id: 't1', taskDefinitionKey: 'resolveConflict', processInstanceId: 'pi-1' }
+  await assert.rejects(lt.check('svc', task, { decision: 'da-sua', giaTriDung: '3' }), /giá trị đúng/)
+  await lt.check('svc', task, { decision: 'da-sua', giaTriDung: '2' })
+})
+
+test('a conflict no master settles is a task for the system administrator', async () => {
+  const { lt, calls } = fake({ 'POST /data/rpc/ekg_de_xuat_dong_bo': { start: [{ id: 9, loai: 'xung-dot', don_vi: 'quan-tri-he-thong', title: 'Dữ liệu lệch' }], close: [] },
+    'POST /data/rpc/ekg_de_xuat_gan': true })
+  await lt.reconcile('svc', ROWS, '2026-11-06T08:00:00.000Z')
+  const start = calls.find((c) => c.method === 'POST' && c.path === '/workflow/runtime/process-instances')
+  assert.equal(start.body.variables.find((v) => v.name === 'nhomXuLy').value, 'quan-tri-he-thong')
 })

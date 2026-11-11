@@ -7,13 +7,16 @@ import { computed, ref } from 'vue'
 import { t, T } from '../../core/terms.js'
 import { dateTime } from '../../core/format.js'
 import { focusSet } from '../../ui/graph-draw.js'
+import { routeOf } from '../../core/router.js'
+import { stateOf } from './phieu.js'
 import { CARD, OPEN_STATE, linkedShare, departmentLayout, openCounts, openTotal, openText, openRows } from './ban-do.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 
-const props = defineProps({ map: { type: Object, required: true } })
+// ghi: the views at mức 3, which the tickets panel knows from their receive address.
+const props = defineProps({ map: { type: Object, required: true }, ghi: { type: Array, default: () => [] } })
 const layout = computed(() => departmentLayout(props.map.sources, props.map.links))
 const counts = computed(() => openCounts(props.map.open))
 const sources = computed(() => props.map.sources.map((s) => ({ ...s, lone: s.records - s.linked, open: openText(counts.value.get(s.view)) })))
@@ -70,7 +73,7 @@ const openColumns = computed(() => [
           <g v-for="c in layout.cards" :key="c.key" :class="faded(c.key)" @pointerenter="hovered = c.key" @pointerleave="hovered = null">
             <rect :x="c.x" :y="c.y" :width="c.w" :height="c.h" rx="8" stroke-width="1.5" :class="pending(c) ? 'fill-canvas stroke-amber' : 'fill-canvas stroke-smoke'" />
             <text :x="c.x + 12" :y="c.y + 22" font-size="14" font-weight="500" class="fill-charcoal">{{ short(c.label, 20) }}</text>
-            <text :x="c.x + c.w - 12" :y="c.y + 22" text-anchor="end" font-size="11" font-weight="600" :class="c.tep ? 'fill-amber' : 'fill-blue'">{{ c.tep ? 'Tải tệp' : c.csv ? 'Tự đọc · link' : 'Tự đọc' }}</text>
+            <text :x="c.x + c.w - 12" :y="c.y + 22" text-anchor="end" font-size="11" font-weight="600" :class="c.tep ? 'fill-amber' : 'fill-blue'">{{ c.tep ? 'Tải tệp' : ghi.includes(c.view) ? 'Tự đọc và ghi' : c.csv ? 'Tự đọc · link' : 'Tự đọc' }}</text>
             <rect :x="c.x + 12" :y="c.y + 32" :width="BAR" height="6" rx="3" class="fill-ash" />
             <rect v-if="filled(c)" :x="c.x + 12" :y="c.y + 32" :width="filled(c)" height="6" rx="3" class="fill-blue" />
             <text :x="c.x + 12" :y="c.y + 60" font-size="12" class="fill-steel">{{ c.linked }}/{{ c.records }} liên kết · {{ linkedShare(c) }}%</text>
@@ -85,7 +88,7 @@ const openColumns = computed(() => [
           </g>
         </svg>
         <figcaption class="text-micro text-fog">
-          Mỗi khung là một {{ t('phongBan') }}, mỗi thẻ trong khung là một nguồn dữ liệu của nó, góc phải ghi mức kết nối (Tải tệp: {{ t('phongBan') }} tự tải lên; Tự đọc: DX-OS đọc từ phần mềm của {{ t('phongBan') }}); số bản ghi đã liên kết trên tổng số, và số việc đang chờ
+          Mỗi khung là một {{ t('phongBan') }}, mỗi thẻ trong khung là một nguồn dữ liệu của nó, góc phải ghi mức kết nối (Tải tệp: {{ t('phongBan') }} tự tải lên; Tự đọc: DX-OS đọc từ phần mềm của {{ t('phongBan') }}; Tự đọc và ghi: DX-OS còn gửi thay đổi đã duyệt sang phần mềm đó); số bản ghi đã liên kết trên tổng số, và số việc đang chờ
           xác nhận nếu có; số trên đường nối là số thực thể (nhà cung cấp, người, loại chi) hai nguồn cùng nói tới; các số này cũng có trong bảng
           "Nguồn dùng chung thực thể" bên dưới. Rê chuột vào một thẻ để làm rõ các đường nối của nó.
         </figcaption>
@@ -108,7 +111,13 @@ const openColumns = computed(() => [
         <template #cell-title="{ row }"><span :id="`xung-dot-${row.id}`" class="whitespace-normal">{{ row.title }}</span></template>
         <template #cell-owner="{ row }"><span :class="row.unit ? '' : 'text-fog'">{{ row.owner }}</span></template>
         <template #cell-state="{ row }">
-          <UiBadge :tone="OPEN_STATE[row.state]?.tone ?? 'neutral'">{{ OPEN_STATE[row.state]?.label ?? row.state }}</UiBadge>
+          <span class="flex flex-wrap gap-1.5">
+            <UiBadge :tone="OPEN_STATE[row.state]?.tone ?? 'neutral'">{{ OPEN_STATE[row.state]?.label ?? row.state }}</UiBadge>
+            <!-- The conflict's newest data change ticket, opened on the tickets panel above. -->
+            <a v-if="row.phieu" :href="routeOf('lienThong', {}, { phieu: row.phieu.id })" class="rounded-pill">
+              <UiBadge :tone="stateOf(row.phieu).tone">{{ row.phieu.ma }} · {{ stateOf(row.phieu).label }}</UiBadge>
+            </a>
+          </span>
         </template>
       </UiTable>
     </UiPanel>

@@ -8,6 +8,7 @@ import { isSystemProcess } from '../workflow/system.js'
 import { OVERDUE_HOURS } from '../insights/operations.js'
 import { highest } from './format.js'
 import { vnToday } from './dates.js'
+import { T } from './thresholds.js'
 import { LEADERS, assetWindow, bulletinOf, forViewer, overdueItems, sortItems, viewerOf } from './ban-tin.js'
 import { theOf } from '../tro-ly/the-ban-tin.js'
 import { plain } from '../integrations/chat-notify.js'
@@ -22,23 +23,27 @@ const QUERY_LIMIT = 1000
 // The items one reader may see today and the graph's sync state. The chat bot reads the same, once per channel.
 export async function readBulletin({ gw, svc, viewer, units, today, now = Date.now() }) {
   const groups = viewer.leader ? null : units.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
-  const [data, tasks, defs, checked, files, registered] = await Promise.all([
+  const [data, tasks, defs, checked, files, registered, ticketRows] = await Promise.all([
     gw(svc, '/data/rpc/ekg_ban_tin', { method: 'POST', body: { p: assetWindow(today) } }),
-    gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdBefore: new Date(now - OVERDUE_HOURS * 3_600_000).toISOString(),
+    // An administrator who heads no unit has no reviews to wait on: no group, no query (an empty filter would read them all).
+    groups?.length === 0 ? { data: [] } : gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdBefore: new Date(now - OVERDUE_HOURS * 3_600_000).toISOString(),
       size: QUERY_LIMIT, ...(groups && { candidateGroupIn: groups }) } }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100'),
     // Leaders-only items a leader marked as checked (POST /api/ban-tin/da-kiem-tra) leave the bulletin.
     gw(svc, '/data/ban_tin_da_xem?select=key'),
     gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug,ten,don_vi,doc_luc'),
     gw(svc, '/data/ekg_nguon?view=like.ngoai_*&select=view,trang_thai'),
+    gw(svc, `/data/phieu_du_lieu?or=(trang_thai.in.(cho-xac-nhan,dang-ap-dung,da-gui,gui-loi),and(trang_thai.eq.tu-choi,doi_luc.gte.${enc(new Date(now - T.phieuQuaHanDays * 86_400_000).toISOString())}))&select=id,nguon_nhan,phong_ban,don_vi,trang_thai,tao_luc,doi_luc,gui_loi,ly_do`),
   ])
   const state = new Map(registered.map((r) => [r.view, r.trang_thai]))
   const fileRows = files.map((f) => ({ slug: f.slug, ten: f.ten, donVi: f.don_vi, docLuc: f.doc_luc, dangKy: state.get(`ngoai_${f.slug}`) ?? 'chua-dang-ky' }))
+  const tickets = ticketRows.map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
+    doiLuc: r.doi_luc, guiLoi: r.gui_loi, goc: r.ly_do?.goc?.donVi ?? null }))
   const done = new Set(checked.map((r) => r.key))
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   // A review waits on a group: an assigned task is a requester's supplement step, a system process is the graph's own.
   const reviews = tasks.data.filter((t) => !t.assignee && !isSystemProcess(t.processDefinitionId))
-  const items = sortItems([...forViewer(bulletinOf({ data: { ...data, files: fileRows }, today }), viewer), ...overdueItems(reviews, { now, names })]).filter((i) => !done.has(i.key))
+  const items = sortItems([...forViewer(bulletinOf({ data: { ...data, files: fileRows, tickets }, today }), viewer), ...overdueItems(reviews, { now, names })]).filter((i) => !done.has(i.key))
   return { items, state: data.state }
 }
 
@@ -49,7 +54,7 @@ app.get('/api/ban-tin', async (req) => {
   const svc = await bffToken()
   const units = await gw(svc, UNITS)
   const viewer = viewerOf(req.user.roles, units)
-  if (!viewer.leader && !viewer.heads.length) return NOTHING
+  if (!viewer.leader && !viewer.heads.length && !viewer.admin) return NOTHING
   const { items, state } = await readBulletin({ gw, svc, viewer, units, today: today() })
   const level = highest(items.map((i) => i.level))
   return { level, items, the: items.map((i) => theOf(i, viewer)), summary: items.length ? await narrateBulletin({ level, factors: items }) : null,

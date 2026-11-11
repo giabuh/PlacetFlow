@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Browser copy of the canvas graph contract (app/server/canvas/model.js, app/server/workflow/deploy.js). contract.test.js asserts equality.
 export const FORMAT = 'dxos-canvas/1'
-export const KINDS = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'end']
+export const KINDS = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'write', 'end']
 export const HUMAN = new Set(['approval', 'approvalTask', 'staff', 'revise'])
-export const AUTOMATIC = new Set(['lookup', 'rule', 'branch', 'screening'])
+export const AUTOMATIC = new Set(['lookup', 'rule', 'branch', 'screening', 'write'])
 export const ISSUE = new Set(['issue', 'issueTask'])
 export const TIMER_KINDS = new Set(['approval', 'approvalTask', 'staff', 'revise', 'screening'])
 export const DECISION_ORDER = ['duyet', 'tu-choi', 'bo-sung']
@@ -12,7 +12,7 @@ export const ROW_ID = /^[a-z0-9][a-z0-9-]{0,39}$/
 export const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
 export const PREFIX = {
   start: 'start', lookup: 'lookup', rule: 'rule', branch: 'gw', approval: 'approval', approvalTask: 'approval', staff: 'staff',
-  revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', end: 'end', edge: 'f', note: 'note', row: 'r',
+  revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', write: 'write', end: 'end', edge: 'f', note: 'note', row: 'r',
 }
 export const NODE_SIZE = { w: 240, h: 96 }
 export const NOTE_SIZE = { w: 200, h: 90 }

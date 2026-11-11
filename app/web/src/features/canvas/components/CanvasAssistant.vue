@@ -46,7 +46,7 @@ const message = computed(() => ({
 function handOff() {
   if (!run) return
   clearTimer()
-  emit('handoff', { spec: run.state.spec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria })
+  emit('handoff', { spec: run.state.spec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria, ghi: run.state.ghi })
   view.value = null
 }
 async function go(step) {

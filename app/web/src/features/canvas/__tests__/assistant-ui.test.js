@@ -30,7 +30,7 @@ test('STEP_FREE covers the step-bound codes, none says "bước <n>", the rest f
   assert.equal(canvasNoteText({ code: 'nope' }), '')
 })
 
-test('the panel runs the three parts through send and hands off the spec, notes and criteria', async () => {
+test('the panel runs the three parts through send and hands off the spec, notes, criteria and writes', async () => {
   const seen = []
   const handoffs = []
   const page = await mountAssistant(async (b) => { seen.push(b.part); return ok(b.part) }, { hasContent: false, onHandoff: (h) => handoffs.push(h) })
@@ -43,7 +43,7 @@ test('the panel runs the three parts through send and hands off the spec, notes 
   await page.settle()
   assert.deepEqual(seen, [1, 2, 3])
   assert.equal(handoffs.length, 1)
-  assert.deepEqual(handoffs[0], { spec: { name: 'sau-3' }, notes: [1, 2, 3].map(() => ({ node: null, code: 'no_approvals', params: {} })), aiCriteria: ['Giá cao'] })
+  assert.deepEqual(handoffs[0], { spec: { name: 'sau-3' }, notes: [1, 2, 3].map(() => ({ node: null, code: 'no_approvals', params: {} })), aiCriteria: ['Giá cao'], ghi: [] })
 })
 
 test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs it', async () => {

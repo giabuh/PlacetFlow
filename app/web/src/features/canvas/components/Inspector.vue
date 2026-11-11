@@ -23,6 +23,7 @@ import RuleOverview from '../forms/RuleOverview.vue'
 import RuleForm from '../forms/RuleForm.vue'
 import ScreeningPanel from '../forms/ScreeningPanel.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
+import WritePanel from '../forms/WritePanel.vue'
 import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
 import FormBuilder from './FormBuilder.vue'
@@ -34,7 +35,7 @@ const props = defineProps({ ...formProps, assistantNotes: { type: Array, default
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable', 'form-used'])
 const FORM = {
   approval: ApprovalPanel, approvalTask: ApprovalPanel, staff: ApprovalPanel, revise: RevisePanel, end: EndForm,
-  lookup: LookupPanel, screening: ScreeningPanel, issue: IssuePanel, issueTask: IssuePanel, rule: RuleForm, branch: BranchPanel,
+  lookup: LookupPanel, screening: ScreeningPanel, issue: IssuePanel, issueTask: IssuePanel, rule: RuleForm, branch: BranchPanel, write: WritePanel,
 }
 // The rule block's popup (its table is read in the panel).
 const expanded = ref(false)

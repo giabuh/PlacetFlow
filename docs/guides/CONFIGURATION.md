@@ -147,4 +147,35 @@ Các ô trên trang **Ứng dụng** nằm trong `app/server/integrations/apps.j
 
 **Mức 2, tự đọc.** Phần mềm của phòng có cơ sở dữ liệu: tạo một view chỉ đọc trong schema `api` trỏ tới bảng của phòng (qua foreign data wrapper hoặc bản sao), cấp `SELECT` cho `app_service`, rồi thêm một dòng vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Từ đó nguồn hiện trong danh sách đăng ký như mọi view khác. Phần mềm chỉ xuất được CSV qua HTTPS thì dùng **Nguồn từ link CSV** (quản trị hệ thống), DX-OS đọc lại mỗi 30 phút.
 
-**Mức 3, tự đọc và ghi.** DX-OS không ghi vào dữ liệu của phòng. Bật webhook (mục Webhook ở trên) để mỗi kết quả đã duyệt được gửi sang phần mềm của phòng (hoặc n8n, Node-RED đứng giữa); phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó.
+**Mức 3, tự đọc và ghi.** DX-OS không ghi vào dữ liệu của phòng. Một thay đổi (từ hồ sơ đã duyệt qua khối **Ghi vào dữ liệu phòng ban**, hoặc từ dữ liệu lệch) là một phiếu thay đổi dữ liệu; nguồn có **địa chỉ nhận thay đổi** thì phiếu đã được đồng ý tự gửi tới phần mềm của phòng, phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó. Quản trị hệ thống đặt địa chỉ nhận và **khóa bí mật** (16–200 ký tự) cho từng nguồn ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu** (**Đặt địa chỉ nhận**); để trống địa chỉ là tắt mức 3 của nguồn đó. Mức 3 không dùng `WEBHOOK_URL`, và khóa không bao giờ hiện lại sau khi lưu. Nguồn tải tệp không có địa chỉ nhận.
+
+Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
+
+```json
+{
+  "id": "PT-000006",
+  "event": "phieu.thay-doi",
+  "at": "2026-11-10T17:10:30.000Z",
+  "org": "CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)",
+  "data": {
+    "nguon": "ngoai_nha_cung_cap",
+    "thaoTac": "them",
+    "khoa": { "cot": "ma_so_thue", "giaTri": "0310000003" },
+    "truong": [{ "cot": "ten_nha_cung_cap", "cu": null, "moi": "Công ty An Phát" }, { "cot": "so_tai_khoan", "cu": null, "moi": "0071000123456" }],
+    "lyDo": { "loai": "ho-so", "tieuDe": "Công ty An Phát", "link": "http://localhost:9080/#/de-nghi/7552e36c-…" }
+  }
+}
+```
+
+`thaoTac` là `them` (thêm dòng) hoặc `sua` (sửa dòng có `khoa.cot` = `khoa.giaTri`); `truong` chỉ có các cột được đổi, kèm giá trị cũ (`cu`, `null` khi thêm) và mới. Tiêu đề HTTP: `X-DXOS-Event: phieu.thay-doi`, `X-DXOS-Delivery: PT-…` (không đổi khi gửi lại) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân bằng khóa bí mật của nguồn>`, kiểm như mục Webhook ra. Bên nhận trả 2xx là đã ghi: phiếu thành **Đã gửi** và DX-OS đọc lại nguồn ngay để đóng phiếu khi thấy giá trị mới. Trả `409` kèm lời nhắn là từ chối: phiếu thành **Bị từ chối** và giữ lời nhắn. Mã khác, quá thời gian hay chuyển hướng thì gửi lại theo lịch của webhook, tối đa 8 lần, rồi phiếu thành **Gửi lỗi** và bản tin báo quản trị hệ thống. Địa chỉ phải là HTTPS; HTTP chỉ khi `WEBHOOK_ALLOW_HTTP=true` (demo nội bộ).
+
+**Demo Node-RED: phần mềm Phòng Mua hàng.** Flow mẫu có thẻ **Phần mềm Phòng Mua hàng**: `GET /mua-hang/nha-cung-cap.csv` trả danh sách nhà cung cấp (hai dòng mẫu, lưu ở `/data/du-lieu/nha-cung-cap.csv`), `POST /mua-hang/thay-doi` kiểm chữ ký bằng `WEBHOOK_SECRET` rồi thêm hoặc sửa dòng trong tệp đó (`401` sai chữ ký, `409` khi sửa một mã số thuế không có). Thêm vào `.env`:
+
+```bash
+COMPOSE_PROFILES=noi        # có Chat thì: COMPOSE_PROFILES=chat,noi
+DEMO=1                      # cho phép link http://nodered:1880 (chỉ host và cổng này, không HTTPS)
+WEBHOOK_SECRET=<chuỗi ngẫu nhiên, ít nhất 16 ký tự>
+WEBHOOK_ALLOW_HTTP=true
+```
+
+Với dữ liệu demo doanh nghiệp và `DEMO=1`, lúc khởi động app tự làm một lần các bước người quản trị và trưởng phòng sẽ làm: thêm nguồn link `http://nodered:1880/mua-hang/nha-cung-cap.csv` tên "Nhà cung cấp" của Phòng Mua hàng, đăng ký và xác nhận nó (khóa Mã số thuế), đặt địa chỉ nhận `http://nodered:1880/mua-hang/thay-doi` với khóa `WEBHOOK_SECRET`. Bước nào đã có thì bỏ qua, nên thay đổi của quản trị viên sau đó được giữ. Nhờ vậy mẫu **Đăng ký nhà cung cấp mới** được triển khai và chạy trọn vòng: hồ sơ được duyệt, trưởng Mua hàng đồng ý phiếu, Node-RED ghi dòng mới, DX-OS đọc lại và phiếu thành **Đã khớp**. Node-RED chưa chạy lúc app khởi động thì app ghi cảnh báo và thử lại ở lần khởi động sau; mẫu chờ nguồn của nó (cảnh báo, không phải lỗi). Đọc tệp của Node-RED: `curl http://localhost:1880/mua-hang/nha-cung-cap.csv`.

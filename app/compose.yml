@@ -76,6 +76,8 @@ services:
       WEBHOOK_URL: ${WEBHOOK_URL:-}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
       WEBHOOK_ALLOW_HTTP: ${WEBHOOK_ALLOW_HTTP:-false}
+      # 1 only for the Node-RED demo (profile noi): the CSV link http://nodered:1880 is allowed (docs/guides/CONFIGURATION.md).
+      DEMO: ${DEMO:-}
       SCHOOL_NAME: ${SCHOOL_NAME:-}
     depends_on:
       app-migrate: { condition: service_completed_successfully }

@@ -2,10 +2,14 @@
 // The confirmation tasks of the knowledge graph (spec 2) as the task page reads them: which tasks are one, the proposal
 // behind one (GET /api/tasks/:id/lien-thong), the values a decision sends, and a column's value shape in words.
 export const LIEN_THONG = 'xac-nhan-lien-thong'
-export const KIND_TITLE = { nguon: 'Nguồn cần xác nhận', gop: 'Nhà cung cấp có thể là', 'xung-dot': 'Dữ liệu lệch giữa các bên' }
+export const KIND_TITLE = { nguon: 'Nguồn cần xác nhận', gop: 'Nhà cung cấp có thể là', 'xung-dot': 'Dữ liệu lệch giữa các bên', phieu: 'Phiếu thay đổi dữ liệu' }
 export const isLienThong = (task) => task?.processKey === LIEN_THONG
-// The vendor picked on a confirmation task goes with "dong-y" only; any other decision sends none.
-export const decisionValues = (values, isConfirmation) => (isConfirmation && values.decision !== 'dong-y' ? { ...values, ungVien: undefined } : values)
+// A value picked or typed on a confirmation task goes only with the decisions that read it (server/ekg/lien-thong.js check):
+// the vendor with "dong-y", the right value with "da-sua", the reason with "chap-nhan" and "tu-choi".
+const GOES_WITH = { ungVien: ['dong-y'], giaTriDung: ['da-sua'], lyDo: ['chap-nhan', 'tu-choi'] }
+export const decisionValues = (values, isConfirmation) => (isConfirmation
+  ? { ...values, ...Object.fromEntries(Object.entries(GOES_WITH).filter(([k, decisions]) => k in values && !decisions.includes(values.decision)).map(([k]) => [k, undefined])) }
+  : values)
 const pct = (x) => `${Math.round((x ?? 0) * 100)}%`
 
 export async function fetchProposal(get, task) {

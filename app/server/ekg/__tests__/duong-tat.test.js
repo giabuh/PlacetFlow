@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ketHoach, vietTraLoi } from '../duong-tat.js'
+import { hieuNhanh, ketHoach, ngoaiDuLieu, vietTraLoi } from '../duong-tat.js'
 
 const list = (pairs) => new Map(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
 const CAT = { lists: {
@@ -123,4 +123,57 @@ test('a budget, the reasons and the waiting tasks answered from their facts', ()
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho' }], [{ facts: viec }]), {
     text: 'Hộp việc của bạn có 4 việc. Thứ tự gợi ý: 1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ; 2. Thuê xe: đã chờ 4 ngày; 3. Mua mực: đã chờ 1 ngày.',
     trichDan: ['viec-cho:tong', 'viec-cho:thu-tu'] })
+})
+
+const read = (q, truoc, cat = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
+const turn = (cau, hoiLai) => ({ cau, traLoi: 'x', ...(hoiLai && { hoiLai: { cau: 'Anh/chị hỏi gì?', can: hoiLai } }) })
+
+test('a follow-up that only names a new period or name takes the previous plan, and the previous question is rewritten with it', () => {
+  // hoi-tiep-tu-choi-2025, hoi-tiep-mua-sam-2026
+  assert.deepEqual(read('Còn năm 2025?', turn('Năm 2026 có bao nhiêu đề nghị bị từ chối?')),
+    { buoc: [{ cong_cu: 'tong_hop', trang_thai: 'tu-choi', nam: 2025 }], hieuLa: 'Năm 2025 có bao nhiêu đề nghị bị từ chối?' })
+  assert.deepEqual(read('Thế còn năm 2026?', turn('Có bao nhiêu đề nghị mua sắm năm 2025?')),
+    { buoc: [{ cong_cu: 'tong_hop', quy_trinh: 'mua-sam', nam: 2026 }], hieuLa: 'Có bao nhiêu đề nghị mua sắm năm 2026?' })
+  const mkt = turn('Năm nay Phòng Marketing đã chi bao nhiêu cho quảng cáo?')
+  assert.deepEqual(read('Còn quý 2?', mkt), { buoc: [{ ...DA, don_vi: 'mkt', loai_chi: 'quang-cao', thoi_gian: '2026-Q2' }],
+    hieuLa: 'Quý 2 năm 2026 Phòng Marketing đã chi bao nhiêu cho quảng cáo?' })
+  assert.deepEqual(read('Phòng Kinh doanh thì sao?', mkt), { buoc: [{ ...DA, don_vi: 'kd', loai_chi: 'quang-cao', nam: 2026 }],
+    hieuLa: 'Năm nay Phòng Kinh doanh đã chi bao nhiêu cho quảng cáo?' })
+  assert.equal(read('Thế còn Kho vận năm ngoái?', mkt).hieuLa, 'Năm 2025 Phòng Kho vận đã chi bao nhiêu cho quảng cáo?')
+  assert.deepEqual(read('Còn năm 2025?', turn('Có bao nhiêu đề nghị đang chờ?')),
+    { buoc: [{ cong_cu: 'tong_hop', trang_thai: 'dang-cho', nam: 2025 }], hieuLa: 'Có bao nhiêu đề nghị đang chờ? (năm: 2025)' }, 'nothing to replace: said after')
+  // cau-moi-chen-vao: a whole new question is read as itself.
+  assert.deepEqual(read('Có bao nhiêu đề nghị mua sắm năm 2025?', turn('Ngân sách còn bao nhiêu?')), { buoc: [{ cong_cu: 'tong_hop', quy_trinh: 'mua-sam', nam: 2025 }] })
+  for (const [q, cau] of [['Vì sao?', 'Năm 2026 có bao nhiêu đề nghị bị từ chối?'], ['Hồ sơ đó thì sao?', 'Năm 2026 có bao nhiêu đề nghị bị từ chối?'],
+    ['Còn năm 2025?', 'Việc nào nên duyệt trước?'], ['Còn năm 2025?', 'So sánh tiền đã chi quý 3 với quý 2 năm nay'],
+    ['Còn quý 2?', 'Ngân sách Phòng Kinh doanh còn bao nhiêu?'], ['Còn năm 2025?', 'Giá vàng hôm nay?']]) assert.equal(read(q, turn(cau)), null, `${cau} → ${q}`)
+})
+
+test('an answer to a question asked back, typed or tapped, completes the question asked', () => {
+  // tra-loi-don-vi
+  assert.deepEqual(read('Phòng Kinh doanh', turn('Ngân sách còn bao nhiêu?', 'don_vi')),
+    { buoc: [{ cong_cu: 'ngan_sach', don_vi: 'kd' }], hieuLa: 'Ngân sách còn bao nhiêu? (đơn vị: Phòng Kinh doanh)' })
+  assert.deepEqual(read('Ngân sách còn bao nhiêu? (đơn vị: Phòng Kinh doanh)', turn('Ngân sách còn bao nhiêu?', 'don_vi')), { buoc: [{ cong_cu: 'ngan_sach', don_vi: 'kd' }] })
+  assert.deepEqual(read('Mua sắm', turn('Vì sao hay bị trả lại?', 'quy_trinh')),
+    { buoc: [{ cong_cu: 'ly_do', quy_trinh: 'mua-sam' }], hieuLa: 'Vì sao hay bị trả lại? (quy trình: Mua sắm)' })
+  assert.deepEqual(read('Vì sao hay bị trả lại? (quy trình: Mua sắm)', null), { buoc: [{ cong_cu: 'ly_do', quy_trinh: 'mua-sam' }] })
+  assert.equal(read('năm 2025', turn('Có bao nhiêu đề nghị đang chờ?', 'nam')).hieuLa, 'Có bao nhiêu đề nghị đang chờ? (năm: 2025)')
+})
+
+test('a budget with no unit among several, or reasons with no scope among several processes, are asked back once', () => {
+  const TWO = { lists: { ...CAT.lists, quy_trinh: list([['mua-sam', 'Mua sắm'], ['tam-ung', 'Tạm ứng']]) } }
+  // hoi-lai-ngan-sach, hoi-lai-ly-do
+  assert.deepEqual(read('Ngân sách còn bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
+  assert.deepEqual(read('Vì sao hay bị trả lại?', null, TWO), { hoiLai: { cau: 'Anh/chị hỏi quy trình nào?', can: 'quy_trinh' } })
+  assert.equal(read('Vì sao hay bị trả lại?'), null, 'one process: nothing to choose, the model reads it')
+  assert.equal(read('Ngân sách còn bao nhiêu?', turn('Có bao nhiêu đề nghị đang chờ?')).hoiLai.can, 'don_vi', 'a new question after another')
+  assert.equal(read('Ngân sách còn bao nhiêu?', turn('Ngân sách còn bao nhiêu?', 'don_vi')), null, 'never twice in a row')
+})
+
+test('topics the data never holds are known; a person or a request word is not one', () => {
+  // tc-doanh-thu
+  for (const q of ['Doanh thu tháng 10 của công ty là bao nhiêu?', 'Giá vàng hôm nay bao nhiêu?', 'Tỷ giá USD hôm nay?', 'Thời tiết mai thế nào?',
+    'Lợi nhuận quý 3?', 'Chứng khoán hôm nay?']) assert.equal(ngoaiDuLieu(q), true, q)
+  for (const q of ['Anh Nguyễn Văn An đã gửi bao nhiêu đề nghị?', 'Đề nghị 2 tỷ giá trị lớn', 'Có phiếu nào chờ không?', 'Năm nay đã chi bao nhiêu?'])
+    assert.equal(ngoaiDuLieu(q), false, q)
 })

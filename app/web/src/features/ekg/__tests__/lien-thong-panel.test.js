@@ -58,6 +58,34 @@ test('values two departments disagree on: each record with its value, the master
   assert.match(html, /Lệch so với gốc/, 'not by colour alone')
 })
 
+test('a conflict with a master says what is fixed to what; without one, the values are choices for the chosen value', async () => {
+  const html = await render({ proposal: LECH })
+  assert.match(html, /Sẽ sửa: 190355550040 → 190355550004 \(Phòng Kế toán\)/)
+  assert.match(html, /Sửa theo phòng gốc/)
+  assert.doesNotMatch(html, /name="giaTriDung"/)
+  const none = { ...LECH, master: null, deviating: null, members: LECH.members.map((m) => ({ ...m, master: false })) }
+  const picked = await render({ proposal: none, pick: '190355550040' })
+  assert.match(picked, /Chưa rõ phòng gốc/)
+  assert.match(picked, /<input[^>]*type="radio"[^>]*name="giaTriDung"[^>]*value="190355550040"[^>]*checked/)
+  assert.equal(picked.match(/name="giaTriDung"/g).length, 2)
+})
+
+const TICKET = { id: 42, loai: 'phieu', state: 'cho-xac-nhan', title: 'Xác nhận thay đổi dữ liệu', buoc: 'confirmTicket',
+  phieu: { id: 42, ma: 'PT-000042', view: 'ngoai_nha_cung_cap', nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', thaoTac: 'sua', khoa: { cot: 'ma_so_thue', giaTri: '0312000999' },
+    truong: [{ cot: 'stk', nhan: 'Số tài khoản', cu: '1903', moi: '1904', khaiNiem: 'Vendor.bankAccount' }],
+    lyDo: { loai: 'ho-so', tieuDe: 'Đổi tài khoản An Phát', quyTrinh: 'doi-tai-khoan', nguoiGui: 'nv.mh', nguoiDuyet: 'tp.mh' }, hoSo: 'p1', trangThai: 'cho-xac-nhan', muc: 'ghi', quaHan: false } }
+
+test('a data change ticket: the source, the row, each change and why; what the step asks', async () => {
+  const html = await render({ proposal: TICKET })
+  assert.match(html, /Phiếu thay đổi dữ liệu/)
+  assert.match(html, /PT-000042 · Nhà cung cấp của Phòng Mua hàng: sửa dòng ma_so_thue = 0312000999/)
+  assert.match(html, /Số tài khoản: 1903 → 1904/)
+  assert.match(html, /Đổi tài khoản An Phát/)
+  assert.match(html, /“Không đồng ý”/)
+  const apply = await render({ proposal: { ...TICKET, buoc: 'applyOwn', state: 'dang-ap-dung' } })
+  assert.match(apply, /Phiếu tự đóng khi lần đọc sau thấy giá trị mới/)
+})
+
 test('loading and an error replace the content', async () => {
   assert.match(await render({ proposal: null, loading: true }), /Đang tải nội dung cần xác nhận…/)
   const failed = await render({ proposal: null, error: 'Không còn nội dung cần xác nhận cho việc này' })

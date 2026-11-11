@@ -3,12 +3,12 @@
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from '../errors.js'
 import { parseMeanings } from '../workflow/meanings.js'
-import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups, fieldHints } from '../workflow/bpmn.js'
+import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups, parseWrites, fieldHints } from '../workflow/bpmn.js'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.js'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.js'
 import { DEFAULT_LABELS } from '../builder/build.js'
 import { CODE } from './output-values.js'
-import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable } from './model.js'
+import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable, writeProps } from './model.js'
 
 const PIN = /__[0-9a-f]{32}$/
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI'
@@ -152,6 +152,7 @@ function useOf(r, lookups, owner) {
   }
   if (r.at === 'group') return [{ node: owner.get(r.element) ?? null, path: 'props.groupFrom' }]
   if (r.at === 'template') return [{ node: null, path: 'document.template' }]
+  if (r.at === 'ghi') return [{ node: owner.get(r.element) ?? r.element, path: 'props.view' }]
   if (r.at === 'ledger') return [{ node: null, path: `document.ledger.${r.element === 'ledgerAmount' ? 'amount' : 'unit'}` }]
   return [{ node: null, path: `tables[${r.decision}].${r.at === 'input' ? 'inputs' : 'rows'}` }]
 }
@@ -261,6 +262,7 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
       if (fattr(el, 'type') === 'dmn') add(el, 'rule', { table: refKey(el) })
       else if (topic === 'lookup') add(el, 'lookup', {})
       else if (topic === 'ai-screen') add(el, 'screening', {})
+      else if (topic === 'ghi-du-lieu') add(el, 'write', {})
       else if (topic === 'issue-document') {
         const [to] = out(id)
         const gw = out(id).length === 1 && to.cond === null ? byId.get(to.to) : null
@@ -380,6 +382,8 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
   const starters = fattr(proc, 'candidateStarterGroups')
   let lookups = []
   try { lookups = parseLookups(objects) } catch { /* a language failure already says why */ }
+  let writes = []
+  try { writes = parseWrites(objects) } catch { /* a language failure already says why */ }
   const has = (name) => objects[name] !== undefined
   const lines = (name) => String(objects[name] ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   const list = (name) => String(objects[name] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -388,6 +392,10 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
 
   const flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
     : readFlow(proc, tables, lookups, objects.screeningRule, dropped)
+  for (const n of flow.nodes) if (n.kind === 'write') {
+    const w = writes.find((x) => x.task === n.id)
+    n.props = w ? writeProps(w) : { view: '', op: 'them', key: { column: '', from: '' }, fields: [] }
+  }
   // Named values belong to a value table only (the shape check refuses them elsewhere); the role is known once the flow is read.
   for (const t of tables) if (t.role !== 'value') for (const o of t.outputs) delete o.values
   const hints = fieldHints(objects)

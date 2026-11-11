@@ -75,7 +75,7 @@ test('a bank account that differs from the master source is a conflict for the d
   assert.deepEqual(c.members.map((m) => [m.view, m.id, m.value, m.master]), [['kt_dt', 'DT-4', '190355550040', false], ['mh_ncc', 'NCC-4', '190355550004', true]])
 })
 
-test('without a master source the conflict is listed but assigned to nobody; a personal record never makes one', () => {
+test('without a master source the conflict is listed with no master and no deviating source; a personal record never makes one', () => {
   const noMaster = findConflicts(setup(REG.map((e) => ({ ...e, goc: [] }))))
   assert.deepEqual(noMaster.map((x) => [x.concept, x.master, x.deviating]), [['bankAccount', null, null]])
   const reg = [REG[2], { ...REG[1], view: 'ca_nhan', ca_nhan: true }]
@@ -83,7 +83,7 @@ test('without a master source the conflict is listed but assigned to nobody; a p
   assert.deepEqual(findConflicts(setup(reg, rows)), [])
 })
 
-test('two master sources that disagree leave the conflict unassigned: neither is told to fix a value it owns', () => {
+test('two master sources that disagree leave the conflict without a master: neither is told to fix a value it owns', () => {
   const reg = REG.map((e) => (e.view === 'kt_dt' ? { ...e, goc: ['Vendor.bankAccount'] } : e))
   assert.deepEqual(findConflicts(setup(reg)).map((x) => [x.concept, x.master, x.deviating, x.members.map((m) => m.master)]),
     [['bankAccount', null, null, [false, false]]])
@@ -96,7 +96,7 @@ test('an entity a personal record belongs to is restricted: its other records ne
   assert.deepEqual(findConflicts(setup(reg, rows)), [])
 })
 
-test('the items sent to the database: kind, fingerprint, owning unit and title', () => {
+test('the items sent to the database: kind, fingerprint, owning unit and title; a conflict without a master is assigned to the system administrator, who picks the right value', () => {
   const items = qualityOf({ registry: REG, records: ROWS, links: [] })
   assert.deepEqual(items.map((i) => [i.loai, i.khoa_van_tay, i.doi_tuong, i.don_vi]), [
     ['gop', 'gop:kho_ts:TS-1:Vendor:mst:9900100003', 'Record:kho_ts:TS-1', 'kho'],
@@ -106,5 +106,6 @@ test('the items sent to the database: kind, fingerprint, owning unit and title',
   ])
   assert.equal(items[2].noi_dung.title, 'Xác nhận nhà cung cấp: “Phan mem Van Khe” (Kho vận)')
   assert.equal(items[3].noi_dung.title, 'Dữ liệu lệch: Số tài khoản của Ánh Dương')
-  assert.equal(qualityOf({ registry: REG.map((e) => ({ ...e, goc: [] })), records: ROWS, links: [] }).at(-1).don_vi, '', 'unassigned: no unit')
+  assert.equal(qualityOf({ registry: REG.map((e) => ({ ...e, goc: [] })), records: ROWS, links: [] }).at(-1).don_vi, 'quan-tri-he-thong',
+    'no master: the system administrator picks the right value')
 })

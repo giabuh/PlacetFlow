@@ -5,7 +5,8 @@
 // "Làm mới"; a read that fails keeps the last good data and leaves its error on the map.
 // The link is fetched from inside the organization's network, so it may only reach the public internet: HTTPS, every
 // address the name resolves to is checked when the connection is made (a name that later points inside is refused too),
-// no redirect, 10 seconds, 2 MB, 5,000 rows, 40 columns.
+// no redirect, 10 seconds, 2 MB, 5,000 rows, 40 columns. The one exception is the Node-RED demo, http://nodered:1880, with DEMO=1.
+import http from 'node:http'
 import https from 'node:https'
 import dns from 'node:dns'
 import { BlockList, isIP } from 'node:net'
@@ -47,20 +48,23 @@ function readError(e) {
 }
 
 // The body of the link as text. request and lookup are node's, injected by the tests.
-export function fetchCsv(url, { token = null, request = https.request, lookup = dns.lookup } = {}) {
+export function fetchCsv(url, { token = null, request = null, lookup = dns.lookup, env = process.env } = {}) {
   let u
   try { u = new URL(url) } catch { return Promise.reject(new HttpError(400, 'Link không hợp lệ')) }
-  if (u.protocol !== 'https:') return Promise.reject(new HttpError(400, 'Chỉ nhận link HTTPS'))
+  // The Node-RED demo (docker compose --profile noi) serves its CSV on the internal network over HTTP; only with DEMO=1, only there.
+  const demo = env.DEMO === '1' && u.protocol === 'http:' && u.hostname === 'nodered' && u.port === '1880'
+  if (!demo && u.protocol !== 'https:') return Promise.reject(new HttpError(400, 'Chỉ nhận link HTTPS'))
   // An address written in the link is never looked up, so it is checked here.
   const host = u.hostname.replace(/^\[|\]$/g, '')
   if (isIP(host) && blockedAddress(host)) return Promise.reject(new HttpError(400, BLOCKED))
   return new Promise((resolve, reject) => {
     let done = false
     const finish = (fn, value) => { if (!done) { done = true; fn(value) } }
-    const req = request(u, {
+    const req = (request ?? (demo ? http.request : https.request))(u, {
       method: 'GET',
       headers: { Accept: 'text/csv, text/plain, */*', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      lookup: guardedLookup(lookup),
+      // The demo host is internal by design: the guard would refuse it.
+      ...(demo ? {} : { lookup: guardedLookup(lookup) }),
       signal: AbortSignal.timeout(LIMITS.timeoutMs),
     }, (res) => {
       if (res.statusCode !== 200) {
@@ -124,14 +128,14 @@ export function parseCsv(text) {
 
 const text = (v, max) => String(v ?? '').trim().slice(0, max + 1)
 
-export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}, read = fetchCsv, now = Date.now }) {
+export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}, env = process.env, read = (url, o) => fetchCsv(url, { ...o, env }), now = Date.now }) {
   const iso = () => new Date(now()).toISOString()
   const patch = (svc, slug, body) => gw(svc, `/data/nguon_ngoai?slug=eq.${enc(slug)}`, { method: 'PATCH', body })
 
-  async function load(svc, cfg) {
+  async function load(svc, cfg, extra = {}) {
     const { columns, rows } = parseCsv(await read(cfg.url, { token: cfg.token }))
     return gw(svc, '/data/rpc/nguon_ngoai_nap', { method: 'POST', body: { p: { slug: cfg.slug, ten: cfg.ten, phong_ban: cfg.phong_ban,
-      cot: columns.map((c) => c.name), nhan_cot: columns.map((c) => c.label), dong: rows } } })
+      cot: columns.map((c) => c.name), nhan_cot: columns.map((c) => c.label), dong: rows, ...extra } } })
   }
 
   // Nothing is kept when the first read fails: the administrator fixes the link and sends it again.
@@ -144,7 +148,7 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     cfg.slug = slugOf(cfg.ten)
     const svc = await bffToken()
     if ((await gw(svc, `/data/nguon_ngoai?slug=eq.${enc(cfg.slug)}&select=slug`)).length) throw new HttpError(409, `Đã có nguồn tên "${cfg.ten}"; hãy đặt tên khác`)
-    const rows = await load(svc, cfg)
+    const rows = await load(svc, cfg, body?.ca_nhan === false ? { ca_nhan: false } : {})
     await gw(svc, '/data/nguon_ngoai', { method: 'POST', prefer: 'return=minimal', body: { ...cfg, doc_luc: iso(), so_dong: rows, tao_boi: user.username } })
     return { slug: cfg.slug, view: `ngoai_${cfg.slug}`, rows }
   }

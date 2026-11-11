@@ -14,6 +14,9 @@ DO $$ BEGIN
   ASSERT api.nguon_ngoai_nap('{"slug": "doi_xe", "ten": "Danh sách xe", "phong_ban": "Đội xe", "cot": ["bien_so", "hang_xe"],
     "nhan_cot": ["Biển số", "Hãng xe"], "dong": [["51A-3", "Isuzu"]]}') = 1, 'a reload';
   ASSERT (SELECT array_agg(bien_so) FROM api.ngoai_doi_xe) = '{51A-3}', 'a reload replaces every row';
+  PERFORM api.nguon_ngoai_nap('{"slug": "doi_xe", "ten": "Danh sách xe", "phong_ban": "Đội xe", "cot": ["bien_so", "hang_xe"], "dong": [], "ca_nhan": false}');
+  PERFORM api.nguon_ngoai_nap('{"slug": "doi_xe", "ten": "Danh sách xe", "phong_ban": "Đội xe", "cot": ["bien_so", "hang_xe"], "dong": [["51A-3", "Isuzu"]]}');
+  ASSERT NOT (SELECT ca_nhan FROM api.nguon_du_lieu WHERE view = 'ngoai_doi_xe'), 'not personal when added so, and a reload keeps it';
   PERFORM api.nguon_ngoai_nap('{"slug": "doi_xe", "ten": "Danh sách xe", "phong_ban": "Đội xe", "cot": ["bien_so", "tai_xe"], "dong": [["51A-4", "An"]]}');
   ASSERT (SELECT tai_xe FROM api.ngoai_doi_xe) = 'An', 'other columns: a new table and view';
   BEGIN PERFORM api.nguon_ngoai_nap('{"slug": "x; drop table y", "cot": ["a"], "dong": []}'); ASSERT false, 'bad slug';

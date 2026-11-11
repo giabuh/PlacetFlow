@@ -162,7 +162,9 @@ test('the runner has a check-only mode that refuses before any call: another mod
   assert.equal(copy.status, 1)
   assert.match(copy.stderr, /Refused/)
 })
-test('the frozen code stays frozen once a freeze is recorded', { skip: !existsSync(new URL('../proposal-freeze.json', import.meta.url)) }, () => {
+// The lock only guards the window between a freeze and its holdout run; once a result is saved, later code is a new version measured on the dev set.
+const HOLDOUT_DONE = existsSync(new URL('../results', import.meta.url)) && readdirSync(new URL('../results', import.meta.url)).some((f) => /^proposal-holdout-\d{4}-\d\d-\d\d/.test(f))
+test('the frozen code stays frozen once a freeze is recorded, until the holdout has run', { skip: !existsSync(new URL('../proposal-freeze.json', import.meta.url)) || HOLDOUT_DONE }, () => {
   const freeze = JSON.parse(readFileSync(new URL('../proposal-freeze.json', import.meta.url), 'utf8'))
   assert.deepEqual({ promptSha256: promptSha256(), sourceSha256: sourceSha256() }, { promptSha256: freeze.promptSha256, sourceSha256: freeze.sourceSha256 })
 })

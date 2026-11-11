@@ -32,12 +32,14 @@ test('a confirmation of the knowledge graph shows its panel in place of the impa
     initiator: undefined, details: [], ai: null, rule: null, linked: [], ruleReasons: null, lastComment: null, changes: [], revisions: [], mode: 'review',
     form: [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, value: '',
       enumValues: [{ id: 'dong-y', name: 'Đúng là nhà cung cấp này' }, { id: 'khong-phai', name: 'Không phải' }] },
-    { id: 'ungVien', name: 'Nhà cung cấp được chọn', type: 'string', writable: true, value: '' }] }
+    { id: 'ungVien', name: 'Nhà cung cấp được chọn', type: 'string', writable: true, value: '' },
+    { id: 'giaTriDung', name: 'Giá trị đúng (khi chưa rõ phòng gốc)', type: 'string', writable: true, value: '' }] }
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, busy: '' })
   assert.match(html, /Đang tải nội dung cần xác nhận…/)
   assert.doesNotMatch(html, /Tác động nếu duyệt|Đang tính tác động/)
   assert.doesNotMatch(html, /undefined/)
   assert.doesNotMatch(html, /Nhà cung cấp được chọn/, 'the panel offers the candidates, not a text box')
+  assert.doesNotMatch(html, /Giá trị đúng \(khi chưa rõ phòng gốc\)/, 'nor the values of a conflict')
   const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '' })
   assert.deepEqual(await labels(page, 'f-decision'), ['Chọn…', 'Đúng là nhà cung cấp này', 'Không phải'])
 })

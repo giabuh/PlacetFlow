@@ -332,7 +332,7 @@ const download = (key) => runTask('Đang tải…', async () => {
             <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
             <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
           </div>
-          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien') : task.form" /></div>
+          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien' && f.id !== 'giaTriDung') : task.form" /></div>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
         </div>
 
@@ -346,7 +346,7 @@ const download = (key) => runTask('Đang tải…', async () => {
     </div>
 
       <aside v-if="hasAside" id="case-aside" :hidden="collapsible && !showDetails" class="min-w-0 flex-col gap-4" :class="collapsible && !showDetails ? 'hidden' : 'flex'" aria-label="Dữ liệu liên thông">
-        <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
+        <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" v-model:pick="taskValues.giaTriDung" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
         <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
         <UiPanel v-if="verdict" id="kiem-tra-luat" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
           <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>

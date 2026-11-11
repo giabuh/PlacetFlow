@@ -10,6 +10,7 @@ export const titleOf = (kind, w = words) => kindTitle({ words: w }, kind)
 export const PALETTE = (w = words) => [
   { group: 'Dữ liệu & luật', blocks: [
     { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
+    { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng` },
     { kind: 'rule', title: titleOf('rule', w), desc: 'Bảng luật cho ra giá trị hoặc lý do' },
     { kind: 'branch', title: titleOf('branch', w), desc: 'Chọn đường đi theo điều kiện' },
   ] },
@@ -29,7 +30,7 @@ export const PALETTE = (w = words) => [
 export const END_ITEM = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
 
 export const KIND_ICON = {
-  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', end: '■',
+  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', end: '■',
 }
 
 const FIXED_LABEL = {
@@ -55,6 +56,7 @@ const PROPS = {
   revise: () => ({ fields: [] }),
   screening: () => ({}),
   issue: () => ({}),
+  write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
   end: () => ({ outcome: 'approved' }),
 }
 

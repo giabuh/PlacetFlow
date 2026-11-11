@@ -64,14 +64,15 @@ BEGIN
   EXECUTE format('CREATE OR REPLACE VIEW api.%I AS SELECT * FROM nguon_ngoai.%I', 'ngoai_' || s, s);
   EXECUTE format('REVOKE ALL ON api.%I FROM PUBLIC, anon, app_user', 'ngoai_' || s);
   EXECUTE format('GRANT SELECT ON api.%I TO app_service', 'ngoai_' || s);
-  -- A source may hold people's data: restricted, like an organization's own source by default.
+  -- A source may hold people's data: restricted unless the one adding it says ca_nhan false; a reload keeps the catalog's.
   INSERT INTO api.nguon_du_lieu (view, nhan, phong_ban, cot, nhan_mau, phong_ban_mau, ca_nhan, ngoai)
   VALUES ('ngoai_' || s, p ->> 'ten', p ->> 'phong_ban',
           (SELECT jsonb_object_agg(c, jsonb_build_object('nhan', coalesce(p -> 'nhan_cot' ->> (i - 1)::int, c), 'kieu', 'text', 'thu_tu', i))
            FROM unnest(cols) WITH ORDINALITY u(c, i)),
-          p ->> 'ten', p ->> 'phong_ban', true, true)
+          p ->> 'ten', p ->> 'phong_ban', coalesce((p ->> 'ca_nhan')::boolean, true), true)
   ON CONFLICT (view) DO UPDATE SET nhan = excluded.nhan, phong_ban = excluded.phong_ban, cot = excluded.cot,
-    nhan_mau = excluded.nhan_mau, phong_ban_mau = excluded.phong_ban_mau, ngoai = true;
+    nhan_mau = excluded.nhan_mau, phong_ban_mau = excluded.phong_ban_mau, ngoai = true,
+    ca_nhan = CASE WHEN p ? 'ca_nhan' THEN excluded.ca_nhan ELSE api.nguon_du_lieu.ca_nhan END;
   -- PostgREST learns the new view when this transaction commits.
   NOTIFY pgrst, 'reload schema';
   RETURN n;

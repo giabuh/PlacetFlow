@@ -25,6 +25,7 @@ const PART_TEXT = {
     'Chỉ khi mô tả nói duyệt theo mức (ví dụ theo số tiền) mới viết routing: mỗi case có when, value là tên mức, reason; default là mức còn lại; khi đó when_level của từng cấp là mức mà cấp đó phụ trách. Case đọc cột của một nguồn cần một case chỉ hỏi <view>.found == false đứng trước.',
     'Cấp cố định chỉ dùng khi không tìm thấy dữ liệu ở cấp theo cột thì đặt only_if_not_found = true và để cuối cùng.',
     'template là mã mẫu văn bản phù hợp nhất. ai_criteria là các câu ngắn về điều cần lưu ý khi đọc nội dung; không có thì bỏ qua.',
+    'Nếu duyệt xong cần thêm hoặc sửa một dòng trong dữ liệu của một phòng (ví dụ thêm nhà cung cấp vào danh sách của Phòng Mua hàng), điền writes: view là nguồn trong danh mục, op là them hoặc sua, key là cột khóa của nguồn và mã mục giữ giá trị khóa, fields là các cột lấy từ mã một mục (from) hoặc một giá trị cố định (value). Không thì bỏ qua.',
     'Ví dụ: "Trưởng nhóm duyệt, trên 20 triệu thì lên Ban lãnh đạo" cho routing một case muc1 > 20000000 với value cap-cao, default cap-thuong, cấp đầu when_level cap-thuong, cấp sau when_level cap-cao.'].join('\n'),
 }
 const CONDITION = { type: 'object', properties: { var: { type: 'string' }, op: { type: 'string', enum: ['==', '!=', '<', '>', '<=', '>='] },
@@ -39,9 +40,12 @@ const PARAMETERS = {
     rules: { type: 'array', items: object({ when: WHEN, reason: { type: 'string' } }, ['when', 'reason']) } }, ['lookups', 'rules']),
   3: object({ routing: object({ cases: { type: 'array', items: object({ when: WHEN, value: { type: 'string' }, reason: { type: 'string' } }, ['when', 'value', 'reason']) }, default: { type: 'string' } }, ['cases', 'default']),
     approvals: { type: 'array', items: object({ name: { type: 'string' }, group: { type: 'array', items: { type: 'string' } }, from_column: { type: 'string' }, when_level: { type: 'string' }, only_if_not_found: { type: 'boolean' }, unmatched: { type: 'string' } }, ['name']) },
-    template: { type: 'string' }, step_name: { type: 'string' }, ai_criteria: { type: 'array', items: { type: 'string' } } }, ['approvals', 'template']),
+    template: { type: 'string' }, step_name: { type: 'string' }, ai_criteria: { type: 'array', items: { type: 'string' } },
+    writes: { type: 'array', maxItems: 3, items: object({ view: { type: 'string' }, op: { type: 'string', enum: ['them', 'sua'] },
+      key: object({ column: { type: 'string' }, from: { type: 'string' } }, ['column', 'from']),
+      fields: { type: 'array', items: object({ column: { type: 'string' }, from: { type: 'string' }, value: { type: 'string' } }, ['column']) } }, ['view', 'op', 'key', 'fields']) } }, ['approvals', 'template']),
 }
-const DESCRIPTION = { 1: 'Đề xuất tên và các mục cần điền', 2: 'Đề xuất nguồn dữ liệu và luật', 3: 'Đề xuất cấp duyệt, mẫu văn bản và tiêu chí AI' }
+const DESCRIPTION = { 1: 'Đề xuất tên và các mục cần điền', 2: 'Đề xuất nguồn dữ liệu và luật', 3: 'Đề xuất cấp duyệt, mẫu văn bản, tiêu chí AI và dữ liệu phòng ban cần ghi' }
 export const toolOf = (part) => ({ type: 'function', function: { name: TOOL_NAME, description: DESCRIPTION[part], parameters: PARAMETERS[part] } })
 // Ties a result to the text that produced it.
 export const promptSha256 = () => createHash('sha256').update(JSON.stringify({ FRAME, PART_TEXT, PARAMETERS, DESCRIPTION })).digest('hex')

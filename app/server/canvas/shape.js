@@ -2,13 +2,15 @@
 // The shape gate of the graph checks: the input contract every canvas route applies before it trusts a graph (spec 5.11).
 import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, portsOf } from './model.js'
 import { NAME, DECISION_KEY } from '../workflow/validate.js'
-import { HINT_MAX } from '../workflow/bpmn.js'
+import { HINT_MAX, WRITE_FIELDS_MAX } from '../workflow/bpmn.js'
 import { MEANINGS } from '../workflow/meanings.js'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.js'
 import { LIMITS } from '../builder/spec-normalize.js'
 import { CODE as CODE_RE } from './output-values.js'
 
 const MAX_FINDINGS = 20
+// A source view or column a write block names (bpmn.js WRITE_COLUMN).
+const WRITE_NAME = /^[a-z][a-z0-9_]*$/
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
@@ -25,7 +27,7 @@ const KEYS = {
   props: {
     start: ['fields'], lookup: [], rule: ['table'], branch: ['rows', 'otherwise'], approval: ['groups', 'groupFrom', 'decisions', 'exceptionNote'],
     approvalTask: ['groups', 'groupFrom', 'decisions', 'exceptionNote'], staff: ['groups', 'groupFrom', 'fields'], revise: ['fields'],
-    screening: [], issue: [], issueTask: [], end: ['outcome'],
+    screening: [], issue: [], issueTask: [], write: ['view', 'op', 'key', 'fields'], end: ['outcome'],
   },
   parts: { approval: ['gateway', 'doneFlow'], issue: ['gateway', 'toFlow'] },
 }
@@ -288,6 +290,19 @@ function walk(g, findings) {
     else if (n.kind === 'staff') { groups(); fields(v.fields, `${pp}.fields`, NO_FILE) }
     else if (n.kind === 'rule') code(v.table, `${pp}.table`, DECISION_KEY, 64)
     else if (n.kind === 'end') oneOf(v.outcome, `${pp}.outcome`, ['approved', 'rejected'])
+    else if (n.kind === 'write') {
+      // Blank while being drawn; the structure check asks for what is missing.
+      const col = (c, p) => { if (c !== '') code(c, p, WRITE_NAME, 63) }
+      col(v.view, `${pp}.view`)
+      oneOf(v.op, `${pp}.op`, ['them', 'sua'])
+      if (object(v.key, `${pp}.key`, ['column', 'from'])) { col(v.key.column, `${pp}.key.column`); if (v.key.from !== '') code(v.key.from, `${pp}.key.from`, NAME) }
+      each(v.fields, `${pp}.fields`, WRITE_FIELDS_MAX, (f, fp) => {
+        if (!object(f, fp, ['column', 'from', 'value'])) return
+        col(f.column, `${fp}.column`)
+        nullable(f.from, () => code(f.from, `${fp}.from`, NAME))
+        nullable(f.value, () => str(f.value, `${fp}.value`, { max: 200 }))
+      })
+    }
     else if (n.kind === 'approval' || n.kind === 'approvalTask') {
       groups()
       bool(v.exceptionNote, `${pp}.exceptionNote`)
