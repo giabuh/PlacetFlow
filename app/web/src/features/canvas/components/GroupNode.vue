@@ -20,7 +20,7 @@ const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-
 <template>
   <div class="group relative w-full cursor-pointer text-charcoal" :class="{ 'blk-dim': board?.flow.value && !board.flow.value.nodes.has(id) }" :style="{ height: data.h ? `${data.h}px` : undefined }">
     <div class="blk-group-sheet blk-step absolute inset-0 border" aria-hidden="true" />
-    <div class="blk-step blk-group-body absolute inset-0 grid place-items-center border bg-canvas shadow-subtle transition group-hover:-translate-y-px" :class="[edge(), ...ring(), original ? 'ring-2 ring-blue' : '']">
+    <div class="blk-body blk-step blk-group-body absolute inset-0 grid place-items-center border bg-canvas shadow-subtle transition group-hover:-translate-y-px" :class="[edge(), ...ring(), original ? 'ring-2 ring-blue' : '']">
       <Handle v-if="data.hasInput" id="in" type="target" :position="Position.Left" class="blk-in" :style="{ top: mid }" />
       <Handle id="note" type="target" :position="Position.Top" :connectable="false" class="opacity-0" />
       <span class="blk-tile grid size-13 place-items-center bg-blue-tint text-heading font-bold text-blue" aria-hidden="true">{{ data.icon }}</span>

@@ -292,7 +292,7 @@ const bar = computed(() => {
   if (!boxes.length) return null
   const left = (Math.min(...boxes.map((b) => b.x)) + Math.max(...boxes.map((b) => b.x + b.w))) / 2
   const top = Math.min(...boxes.map((b) => b.y))
-  return { count: ids.length, left: Math.round(Math.max(120, Math.min(dimensions.value.width - 120, left * vp.value.zoom + vp.value.x))), top: Math.max(8, Math.round(top * vp.value.zoom + vp.value.y) - 52) }
+  return { count: ids.length, left: Math.round(Math.max(120, Math.min(dimensions.value.width - 120, left * vp.value.zoom + vp.value.x))), top: Math.max(8, Math.round(top * vp.value.zoom + vp.value.y) - 68) }
 })
 
 function onKey(e) {

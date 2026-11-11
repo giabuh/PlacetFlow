@@ -30,7 +30,7 @@ const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
 
 <template>
   <div class="group relative w-full cursor-pointer text-charcoal" :class="{ 'blk-settle': data.settle, 'blk-dim': board?.flow.value && !board.flow.value.nodes.has(id) }" :style="{ height: data.h ? `${data.h}px` : undefined }">
-    <div class="absolute inset-0 grid place-items-center border shadow-subtle transition group-hover:-translate-y-px"
+    <div class="blk-body absolute inset-0 grid place-items-center border shadow-subtle transition group-hover:-translate-y-px"
       :class="[...shape(), edge(), ...ring()]">
       <Handle v-if="data.hasInput" id="in" type="target" :position="Position.Left" class="blk-in" :style="{ top: mid }" />
       <Handle id="note" type="target" :position="Position.Top" :connectable="false" class="opacity-0" />

@@ -453,6 +453,10 @@ main > [data-theme-legacy] {
   pointer-events: none;
 }
 .vue-flow .blk-frame-head { height: 32px; pointer-events: auto; cursor: pointer; }
+/* A clicked block keeps the rounded selected border only; keyboard focus draws a rounded ring on the body instead of the node's square outline. */
+.vue-flow .vue-flow__node:focus:not(:focus-visible),
+.vue-flow .vue-flow__node:has(.blk-body):focus-visible { outline: none; }
+.vue-flow .vue-flow__node:focus-visible .blk-body { outline: 2px solid var(--color-blue); outline-offset: 3px; }
 .vue-flow.blk-moving .vue-flow__node { transition: transform 300ms ease-in-out; }
 /* the edges do not follow a sliding node: they fade out for the slide and back in after it */
 .vue-flow .vue-flow__edges { transition: opacity 150ms ease-in-out; }

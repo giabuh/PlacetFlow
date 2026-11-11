@@ -183,6 +183,8 @@ async function chainGraph() {
 test('Gom nhóm is enabled for a chain and emits the group ops', async () => {
   const { page, events } = await mount(['staff1', 'staff2'], await chainGraph())
   assert.equal(page.need('sel-group').props.disabled, false)
+  assert.equal(page.el('sel-reason'), null)
+  assert.equal(page.need('sel-group').props['aria-describedby'], undefined)
   await page.click('sel-group')
   const op = events.find((e) => e[0] === 'ops')[1][0]
   assert.deepEqual([op.op, op.path, op.value[0].name, op.value[0].nodes], ['setProcess', 'groups', 'Nhóm 1', ['staff1', 'staff2']])
@@ -194,6 +196,8 @@ test('Gom nhóm is disabled with the reason as a tooltip when the blocks are no 
   const { page, events } = await mount(['staff1', 'end-approved'], await chainGraph())
   assert.equal(page.need('sel-group').props.disabled, true)
   assert.match(page.find((p) => p.title && /Không gom được/.test(p.title)).props.title, /khối bắt đầu hoặc kết quả/)
+  assert.match(page.need('sel-reason').text + page.text, /Không gom được khối bắt đầu hoặc kết quả/)
+  assert.equal(page.need('sel-group').props['aria-describedby'], 'sel-reason')
   assert.deepEqual(events, [])
   page.unmount()
 })
