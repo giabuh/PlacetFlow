@@ -3,10 +3,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newBlockOps } from '../model/blocks.js'
 import { applyOps, connectOps } from '../model/ops.js'
-import { NODE_SIZE } from '../model/contract.js'
 import { insertOnEdgeOps, insertOnPortOps, makeRoomOps, nearestEdge, nearestFreePort, freePorts } from '../model/insert.js'
 
-const node = (id, kind, x, y = 0, props = {}) => ({ id, kind, name: id, position: { x, y }, size: { ...NODE_SIZE }, doc: '', props, parts: {}, timer: null })
+const node = (id, kind, x, y = 0, props = {}) => ({ id, kind, name: id, position: { x, y }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null })
 const base = (nodes, edges = []) => ({
   process: { key: 'p' }, lookups: [], tables: [], screening: null, document: null, notes: [],
   nodes, edges: edges.map(([id, source, port, target]) => ({ id, source, port, target, label: '' })),
@@ -47,8 +46,8 @@ test('make room shifts the chain downstream and nothing else', () => {
   const g = base([node('A', 'lookup', 0), node('B', 'lookup', 320), node('C', 'end', 640, 0, { outcome: 'approved' }), node('D', 'lookup', 320, 400)],
     [['f1', 'A', 'out', 'B'], ['f2', 'B', 'out', 'C']])
   const next = applyOps(g, insertOnEdgeOps(g, 'f1', 'lookup').ops)
-  assert.deepEqual(posOf(next, 'B'), { x: 640, y: 0 })
-  assert.deepEqual(posOf(next, 'C'), { x: 960, y: 0 })
+  assert.deepEqual(posOf(next, 'B'), { x: 496, y: 0 })
+  assert.deepEqual(posOf(next, 'C'), { x: 816, y: 0 })
   assert.deepEqual(posOf(next, 'A'), { x: 0, y: 0 })
   assert.deepEqual(posOf(next, 'D'), { x: 320, y: 400 })
 })
@@ -64,8 +63,8 @@ test('make room also shifts an unconnected block and a note at the insertion spo
   const { id, ops } = insertOnPortOps(g, { source: 'A', port: 'out' }, 'lookup')
   const next = applyOps(g, ops)
   assert.equal(id !== 'lone', true)
-  assert.deepEqual(posOf(next, 'lone'), { x: 640, y: 0 })
-  assert.deepEqual(next.notes[0].position, { x: 650, y: 20 })
+  assert.deepEqual(posOf(next, 'lone'), { x: 496, y: 0 })
+  assert.deepEqual(next.notes[0].position, { x: 506, y: 20 })
   assert.deepEqual(posOf(next, 'far'), { x: 320, y: 600 })
 })
 

@@ -14,7 +14,7 @@ export const PREFIX = {
   start: 'start', lookup: 'lookup', rule: 'rule', branch: 'gw', approval: 'approval', approvalTask: 'approval', staff: 'staff',
   revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', end: 'end', edge: 'f', note: 'note', row: 'r',
 }
-export const NODE_SIZE = { w: 240, h: 96 }
+export const NODE_SIZE = { w: 96, h: 96 }
 export const NOTE_SIZE = { w: 200, h: 90 }
 export const LOOKUP_LIMIT = 20
 // What a start field can mean to the knowledge graph; equal to server/workflow/meanings.js (contract.test.js).

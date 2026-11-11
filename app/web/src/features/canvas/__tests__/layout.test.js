@@ -81,7 +81,7 @@ test('notes: attached ones sit above their block at its x, free ones in a row un
 
 test('a graph with no notes lays out as before', () => {
   assert.deepEqual(Object.keys(autoLayout(small())).sort(), ['end-approved', 'start'])
-  assert.deepEqual(autoLayout(small()), { start: { x: 0, y: 0 }, 'end-approved': { x: 320, y: 0 } })
+  assert.deepEqual(autoLayout(small()), { start: { x: 0, y: 0 }, 'end-approved': { x: 176, y: 0 } })
 })
 
 test('autoLayout reads each node size, so a tall card does not overlap its neighbour', () => {

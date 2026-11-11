@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each block card shows (up to 4 summary lines) and the card size that follows from it.
-import { DECISION_ORDER, portsOf } from './contract.js'
+import { DECISION_ORDER } from './contract.js'
 import { sentenceOf, rulesOf } from './sentences.js'
 import { roleNamer } from './managers.js'
 import { valueOfCell } from './output-values.js'
@@ -8,6 +8,7 @@ import { ALWAYS } from '../forms/table-vars.js'
 import { labelCtx } from './label-ctx.js'
 import { MISSING_TEMPLATE, labelsOf, sourceLabel, valueNamer } from './labels.js'
 import { t } from '../../../core/terms.js'
+import { bodySize } from './geometry.js'
 import { byOrder } from '../forms/lookup-columns.js'
 
 const MAX = 4
@@ -84,12 +85,7 @@ export function sizeOps(graph, catalog) {
   })
 }
 
-export function cardSize(node, graph, catalog) {
-  const { lines, more } = summaryOf(node, graph, catalog)
-  const shown = node.kind === 'branch' ? 0 : lines.length + (more ? 1 : 0) // a branch's lines are its port rows
-  const h = 56 + 22 * shown + 28 * portsOf(node).length
-  return { w: node.kind === 'start' || node.kind === 'end' ? 220 : 240, h: Math.max(node.kind === 'end' ? 64 : 96, h) }
-}
+export const cardSize = (node) => bodySize(node)
 
 // §13.5: who approves, by when, and which decisions they may take, in one sentence.
 export function approvalSentence(node, graph, catalog) {

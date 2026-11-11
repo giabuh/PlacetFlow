@@ -103,7 +103,7 @@ test('a drop near an edge inserts on it, near a free port connects from it, else
   assert.ok(!port.some((o) => o.op === 'removeEdge'))
   const far = dropOps(g, 'approval', { x: 900, y: 900 }, { edgePaths, portPoints })
   assert.ok(!far.some((o) => o.op === 'addEdge' || o.op === 'removeEdge'))
-  assert.equal(far.find((o) => o.op === 'addNode').node.position.x, 900 - 120)
+  assert.equal(far.find((o) => o.op === 'addNode').node.position.x, 900 - 48)
   ok(g, near); ok(g, port); ok(g, far)
 })
 
@@ -195,7 +195,7 @@ test('startViewport centres a compact graph and clamps wide ones to a readable z
   assert.equal(startViewport(g, { width: 0, height: 0 }), null)
   assert.equal(startViewport({ nodes: [], notes: [] }, size), null)
   // 800x96 graph fits comfortably at zoom 1, centred
-  assert.deepEqual(startViewport(g, size), { x: 176, y: 312, zoom: 1 })
+  assert.deepEqual(startViewport(g, size), { x: 248, y: 312, zoom: 1 })
   // Wide process (e.g. 2400px across): stays at READABLE_ZOOM (>= 0.75) and puts Start at the left pad, vertically centred
   const wide = graph()
   wide.nodes[0].position = { x: 100, y: 50 }
