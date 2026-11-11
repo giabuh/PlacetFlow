@@ -50,6 +50,7 @@ const counts = computed(() => ({ tep: mine.value?.nguon.length ?? 0,
   tuDoc: readCount([...(map.value?.sources ?? []).filter((s) => !isCsv(s.view)).map((s) => s.view),
     ...(registry.value?.links ?? []).filter((l) => l.kieu !== 'tep').map((l) => l.view)], tickets.value ?? []),
   ghi: tickets.value ? levelCount(tickets.value, 'ghi') : null }))
+const ghiViews = computed(() => (tickets.value ?? []).filter((s) => s.muc === 'ghi').map((s) => s.view))
 watch(inject(RELOAD), load)
 </script>
 
@@ -58,7 +59,7 @@ watch(inject(RELOAD), load)
     <MucKetNoi :tep="counts.tep" :tu-doc="counts.tuDoc" :ghi="counts.ghi" />
     <DuLieuPhong :busy="busy" @loaded="(m) => (mine = m)" />
     <PhieuDuLieu v-if="banDo" :busy="busy" :quan-tri="quanTri" @loaded="(n) => (tickets = n)" />
-    <BanDoMap v-if="map" :map="map" />
+    <BanDoMap v-if="map" :map="map" :ghi="ghiViews" />
     <UiPanel v-else-if="banDo"><p class="text-body text-fog">{{ busy ? 'Đang tải…' : 'Chưa tải được bản đồ liên thông.' }}</p></UiPanel>
     <UiAlert v-if="quanTri && registryError" tone="error">{{ registryError }}</UiAlert>
     <DangKyNguon v-else-if="quanTri && registry" :registry="registry" :busy="busy" @changed="load" />

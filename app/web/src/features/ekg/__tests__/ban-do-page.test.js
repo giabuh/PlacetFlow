@@ -65,6 +65,9 @@ test('the map: each source names its connection level, a file a unit uploads apa
   assert.equal((html.match(/>Tự đọc</g) ?? []).length, 3, 'the three catalog views')
   assert.match(html, />Đội xe</)
   assert.match(html, /aria-label="Bản đồ liên thông: 5 nguồn, 2 cặp nguồn có thực thể chung"/)
+  const written = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, sources: [...MAP.sources, csv] }, ghi: ['ngoai_doi_xe'] })
+  assert.match(written, />Tự đọc và ghi</, 'a link that takes the tickets is at mức 3')
+  assert.doesNotMatch(written, />Tự đọc · link</)
 })
 
 test('the map: the drawing hides below md; the pair counts are a table at every width', async () => {
