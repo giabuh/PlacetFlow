@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { generateScenarios, predictPath, literalCandidates, unitOf } from '../model/scenarios.js'
+import { emptyTry, missingValues, tryBody, tryInputs } from '../model/try-state.js'
+import { rulesOf } from '../model/sentences.js'
+import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
+import { canvasVariables, walkGraph } from '../../../../../server/canvas/try.js'
+import { build, packageFiles } from '../../../../../server/builder/build.js'
+import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
+import { availableTemplates } from '../../../../../server/workflow/templates.js'
+import { SOURCES } from '../../../../../test/support/test-sources.js'
+
+const ctx = { sources: SOURCES, templates: availableTemplates() }
+const graphOf = (file) => {
+  const built = build(normalizeSpec(JSON.parse(readFileSync(new URL(`../../../../../processes/${file}`, import.meta.url), 'utf8'))), SOURCES)
+  return canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+}
+const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nhan: s.nhan, ca_nhan: s.ca_nhan, cot: s.cot })) }
+const graph = graphOf('doanh-nghiep/specs/mua-sam.json')
+const inputs = tryInputs(graph, catalog)
+const result = generateScenarios(graph, inputs)
+
+// The oracle: the server's own walk over tryBody → canvasVariables, with each table's rows evaluated here, apart from the generator.
+const CMP = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a === b, '!=': (a, b) => a !== b }
+async function serverWalk(g, state) {
+  const body = tryBody(g, 1, tryInputs(g, catalog), state)
+  const { variables, errors } = canvasVariables(g, SOURCES, { values: body.values, looked: body.looked, username: 'u' })
+  assert.deepEqual(errors, [])
+  const runTable = async (table, vars) => {
+    const at = new Map(vars.map((v) => [v.name, v.value]))
+    const hit = rulesOf(table).filter((r) => r.when.every((c) => {
+      const a = at.get(c.var)
+      const b = c.ref ? at.get(c.ref) : c.value
+      return a !== undefined && b !== undefined && CMP[c.op](a, b)
+    }))
+    const rows = hit.map((r) => Object.fromEntries(table.outputs.map((o) => [o.name, r.then[o.name]])))
+    return table.role === 'reasons' ? rows : rows.slice(0, 1)
+  }
+  const r = await walkGraph(g, { sources: SOURCES, ...body, variables }, runTable)
+  return { edges: r.path.map((p) => p.edge).filter(Boolean), end: r.stoppedAt ? null : r.path.at(-1).node, stoppedAt: r.stoppedAt?.node ?? null }
+}
+
+test('candidates per operator include the boundary and one value under every threshold', () => {
+  const num = { type: 'number' }
+  assert.deepEqual(literalCandidates([{ var: 'x', op: '>', value: 50_000_000 }], num), [51_000_000, 50_000_000, 49_000_000])
+  assert.deepEqual(literalCandidates([{ var: 'x', op: '<', value: 1500 }], num), [1499, 1500])
+  assert.deepEqual(literalCandidates([{ var: 'x', op: '>=', value: 10 }], num), [10, 9])
+  assert.deepEqual(literalCandidates([{ var: 'x', op: '<=', value: 7000 }, { var: 'x', op: '==', value: 3000 }], num), [7000, 3000, 2000])
+  assert.deepEqual(literalCandidates([{ var: 'x', op: '==', value: true }], { type: 'boolean' }), [true, false])
+  const values = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }]
+  assert.deepEqual(literalCandidates([{ var: 'x', op: '==', value: 'b' }, { var: 'x', op: '==', value: 'zz' }], { type: 'enum', values }), ['b', 'a'])
+  assert.deepEqual(literalCandidates([{ var: 'x', op: '==', value: 'HN' }], { type: 'text' }), ['HN', 'Giá trị khác'])
+  assert.deepEqual([unitOf(50_000_000), unitOf(7000), unitOf(13), unitOf(0)], [1_000_000, 1000, 1, 1])
+})
+
+test('mua-sam: the default prediction is the Trưởng phòng path, hand-checked', () => {
+  const s = { ...emptyTry(), values: { title: 'x', loaiChi: 'thiet-bi', soTien: '30.000.000', mstNcc: '1' }, looked: { cb: { found: true, columns: {} }, dm: { found: true, columns: { con_lai: '200000000', nguong_truong_phong: '50000000' } } } }
+  const p = predictPath(graph, s, inputs)
+  assert.deepEqual(p.edges, ['toLookup', 'toRule', 'toRoute', 'toScreen', 'screenDone', 'enterTp', 'approvedTp', 'recheckRuleTp', 'recheckRouteTp', 'toAfterTp', 'issueAfterTp', 'issuedOk'])
+  assert.equal(p.end, 'end-approved')
+  // Over the threshold: Ban Giám đốc; a timed-out screening leaves by its timer edge.
+  const over = predictPath(graph, { ...s, values: { ...s.values, soTien: '60000000' }, timeouts: ['screen'], choices: { bgdReview: 'tu-choi' } }, inputs)
+  assert.deepEqual(over.edges, ['toLookup', 'toRule', 'toRoute', 'toScreen', 'screenLate', 'skipTp', 'rejectedBgd'])
+  assert.equal(over.end, 'end-rejected')
+  // No budget row found: the reasons table and the route both hit, still Ban Giám đốc.
+  const none = predictPath(graph, { ...s, looked: { ...s.looked, dm: { found: false, columns: {} } } }, inputs)
+  assert.equal(none.edges[5], 'skipTp')
+})
+
+test('per-visit choices: the list is read by visit, the last one repeating; a plain loop stops at the visit limit', () => {
+  const s = { ...emptyTry(), values: { title: 'x', loaiChi: 'thiet-bi', soTien: '1', mstNcc: '1' }, looked: { dm: { found: true, columns: { con_lai: '10', nguong_truong_phong: '10' } } } }
+  const seq = predictPath(graph, { ...s, choices: { tpReview: ['bo-sung', 'duyet'] } }, inputs)
+  assert.equal(seq.end, 'end-approved')
+  assert.equal(seq.edges.filter((e) => e === 'moreTp').length, 1)
+  const loop = predictPath(graph, { ...s, choices: { tpReview: 'bo-sung' } }, inputs)
+  assert.deepEqual([loop.end, loop.stoppedAt], [null, 'lookup'])
+  assert.equal(loop.edges.filter((e) => e === 'moreTp').length, 3)
+  // The generator makes a looping decision a sequence (at most 3 entries, the server's cap), never a looping string.
+  const looping = result.scenarios.flatMap((x) => Object.values(x.state.choices)).filter((c) => Array.isArray(c))
+  assert.ok(looping.length)
+  for (const c of looping) assert.deepEqual(c, ['bo-sung', 'duyet'])
+})
+
+test('mua-sam: every coverable edge is covered with at most 12 scenarios; the recheck escalation needs a hand', () => {
+  assert.equal(result.edgeCount, graph.edges.length)
+  assert.deepEqual(result.uncovered, [{ edge: 'escalateTp', reason: 'needs-hand' }])
+  const auto = result.scenarios.filter((s) => !s.hand)
+  assert.ok(auto.length <= 12)
+  const covered = new Set(auto.flatMap((s) => s.expected.edges))
+  assert.deepEqual(graph.edges.map((e) => e.id).filter((e) => !covered.has(e)), ['escalateTp'])
+  assert.ok(result.combos <= 2000)
+  const hand = result.scenarios.filter((s) => s.hand)
+  assert.equal(hand.length, 1)
+  assert.match(hand[0].name, /^Cần điền tay: Cần chuyển cấp\? .*→ Ban Giám đốc duyệt$/)
+})
+
+test('mua-sam: every scenario is predicted exactly as the server walks it', async () => {
+  for (const s of result.scenarios) {
+    assert.deepEqual(missingValues(inputs, s.state), [], s.name)
+    assert.equal(s.state.useOwnRecord, false)
+    assert.deepEqual(s.state.readKeys, {})
+    assert.deepEqual(await serverWalk(graph, s.state), s.expected, s.name)
+  }
+})
+
+test('names are unique and Vietnamese, chips at most 3 formatted like the rule cards', () => {
+  const names = result.scenarios.map((s) => s.name)
+  assert.equal(new Set(names).size, names.length)
+  assert.ok(names.some((n) => n.includes('sàng lọc hết giờ')))
+  assert.ok(names.some((n) => n.includes('Trưởng phòng duyệt: từ chối')))
+  assert.ok(names.some((n) => n.includes('yêu cầu bổ sung → gửi lại → duyệt')))
+  assert.ok(names.some((n) => /trên .*100 triệu/.test(n)))
+  for (const s of result.scenarios) {
+    assert.ok(s.chips.length <= 3)
+    for (const c of s.chips) assert.ok(typeof c.label === 'string' && typeof c.value === 'string')
+  }
+  assert.ok(result.scenarios.some((s) => s.chips.some((c) => c.value === '101.000.000')))
+})
+
+test('deterministic and fast', () => {
+  const t = performance.now()
+  const again = generateScenarios(graph, inputs)
+  assert.ok(performance.now() - t < 200)
+  assert.deepEqual(again, result)
+})
+
+test('the other bundled processes: predictions match the server walk', async () => {
+  for (const file of ['specs/duyet-de-cuong.json', 'specs/xac-nhan-sinh-vien.json', 'specs/duyet-to-trinh.json']) {
+    const g = graphOf(file)
+    const r = generateScenarios(g, tryInputs(g, catalog))
+    assert.ok(r.scenarios.length > 0, file)
+    for (const s of r.scenarios) assert.deepEqual(await serverWalk(g, s.state), s.expected, `${file}: ${s.name}`)
+  }
+})
+
+// A small hand graph for the reasons the generator gives and the unknown cut.
+const N = (id, kind, props = {}, name = id) => ({ id, kind, name, doc: '', props, parts: {}, timer: null })
+const E = (source, port, target) => ({ id: `${source}-${port}`, source, port, target, label: '' })
+const field = { id: 'n', name: 'Số', type: 'long', required: true }
+const small = (rows, extraNodes = [], extraEdges = []) => ({
+  lookups: [], tables: [],
+  nodes: [N('start', 'start', { fields: [field] }), N('b', 'branch', { rows, otherwise: false }), N('ok', 'end', { outcome: 'approved' }, 'Xong'), ...extraNodes],
+  edges: [E('start', 'out', 'b'), E('b', 'r1', 'ok'), ...extraEdges],
+})
+const smallInputs = (g) => tryInputs(g, { sources: [] })
+
+test('a branch row the rows themselves block is unreachable; a stop is predicted', () => {
+  // r2 (n > 5) comes after r1 (n > 1): every n > 5 already leaves by r1.
+  const g = small([{ id: 'r1', when: [{ var: 'n', op: '>', value: 1 }], reason: '' }, { id: 'r2', when: [{ var: 'n', op: '>', value: 5 }], reason: '' }],
+    [N('no', 'end', { outcome: 'rejected' })], [E('b', 'r2', 'no')])
+  const r = generateScenarios(g, smallInputs(g))
+  assert.deepEqual(r.uncovered, [{ edge: 'b-r2', reason: 'unreachable' }])
+  const stop = predictPath(g, { ...emptyTry(), values: { n: '0' } })
+  assert.deepEqual([stop.end, stop.stoppedAt], [null, 'b'])
+})
+
+test('a condition the client cannot read cuts the prediction and gives a hand scenario', () => {
+  const g = small([{ id: 'r1', when: [{ var: 'n', op: '>', value: 1 }], reason: '' }], [N('rl', 'rule', { table: 't' }), N('no', 'end', { outcome: 'rejected' })], [E('b', 'r2', 'rl'), E('rl', 'out', 'no')])
+  g.nodes[1].props.rows.push({ id: 'r2', when: [{ var: 'n', op: '<=', value: 1 }], reason: '' })
+  g.tables.push({ key: 't', role: 'value', hit: 'FIRST', inputs: [{ var: 'n', type: 'number', label: '' }], outputs: [{ name: 'k', type: 'string', label: '' }], rows: [{ id: 'x', cells: ['[1..5]'], out: ['"a"'], note: '' }] })
+  const r = generateScenarios(g, smallInputs(g))
+  // Only an n the rule cannot read reaches r2: the edge into the rule and the one after it both need a hand.
+  assert.deepEqual(r.uncovered, [{ edge: 'b-r2', reason: 'needs-hand' }, { edge: 'rl-out', reason: 'needs-hand' }])
+  assert.deepEqual(r.scenarios.filter((s) => s.hand).map((s) => s.name), ['Cần điền tay: b (nhánh 2) → rl', 'Cần điền tay: rl → no'])
+  assert.equal(predictPath(g, { ...emptyTry(), values: { n: '0' } }).unknown, 'rl')
+})
