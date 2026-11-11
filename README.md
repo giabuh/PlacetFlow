@@ -70,11 +70,15 @@ Bản cài mặc định là một công ty thương mại mẫu: bảy phòng b
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/design/anh-danh-muc.png" alt="Danh mục quy trình của công ty thương mại, nhóm theo phòng ban"/><br/><sub>Danh mục quy trình, có chuỗi bước và chứng từ sẽ nhận</sub></td>
-    <td width="50%"><img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm, bên cạnh là kết quả luật và dữ liệu tra từ các phòng ban"/><br/><sub>Người duyệt thấy kết quả luật, dữ liệu liên thông và nhận xét của AI</sub></td>
+    <td colspan="2"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan của lãnh đạo: bốn thẻ số liệu 30 ngày và bốn việc cần biết hôm nay gồm nhà cung cấp trùng liên hệ nội bộ, số tài khoản lệch giữa các nguồn và hồ sơ quá hạn"/><br/><sub>Tổng quan của lãnh đạo: số liệu 30 ngày và các việc cần xử lý ngay trong ngày</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan của giám đốc: số hồ sơ, hồ sơ theo quy trình và định mức theo phòng"/><br/><sub>Tổng quan của lãnh đạo: hồ sơ theo quy trình, định mức đã dùng của từng phòng</sub></td>
+    <td width="50%"><img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua máy in: gợi ý của trợ lý so sánh với mức chi thường lệ, chi tiết hồ sơ và bảng tác động ngân sách nếu duyệt"/><br/><sub>Duyệt đề nghị chi: đối chiếu mức chi thường lệ, dữ liệu phòng ban và tác động ngân sách nếu duyệt</sub></td>
+    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="Khung vẽ quy trình với bản nháp do AI dựng từ mô tả bằng lời, gồm các khối luật, sàng lọc, rẽ nhánh phân cấp duyệt và ghi chú kiểm lại của trợ lý"/><br/><sub>Khung vẽ quy trình: mô tả bằng lời thành bản nháp có tra dữ liệu, luật và phân cấp duyệt</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Phiếu thay đổi dữ liệu PT-000001 ở trạng thái Đã khớp đặt cạnh phần mềm Phòng Mua hàng mô phỏng vừa nhận dòng nhà cung cấp mới"/><br/><sub>Liên thông hai chiều: hồ sơ duyệt xong gửi phiếu thay đổi sang phần mềm phòng ban và đối chiếu khớp</sub></td>
+    <td width="50%"><img src="docs/design/anh-tro-ly.png" alt="Trợ lý nổi trên trang Tổng quan trả lời câu hỏi ngân sách Phòng Marketing còn bao nhiêu kèm số liệu đối chiếu và nút chỉ thẳng vào mục tương ứng trên màn hình"/><br/><sub>Trợ lý hỏi đáp trên dữ liệu được phép xem, đối chiếu số liệu và chỉ thẳng vào mục trên màn hình</sub></td>
   </tr>
 </table>
 
