@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { providerOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat } from '../llm.js'
+import { providerOf, fallbackOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat } from '../llm.js'
 import { toolArgs } from '../agent.js'
 
 const TOOL = { type: 'function', function: {
@@ -42,10 +42,18 @@ test('the local model is the default; Claude is opt-in and anything else is refu
   assert.throws(() => providerOf({ LLM_PROVIDER: 'openai' }), /LLM_PROVIDER/)
 })
 
-test('a key without LLM_PROVIDER is noted, not silently used', () => {
+test('a key without LLM_PROVIDER is noted, not silently used; LLM_FALLBACK needs ollama and a key', () => {
   assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k' }), 'ANTHROPIC_API_KEY is set but LLM_PROVIDER is not: the local model is used. Set LLM_PROVIDER=anthropic to use Claude.')
   assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k', LLM_PROVIDER: 'anthropic' }), null)
+  assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k', LLM_FALLBACK: 'anthropic' }), null)
+  assert.match(providerNote({ LLM_FALLBACK: 'anthropic' }), /LLM_FALLBACK.*ANTHROPIC_API_KEY/)
   assert.equal(providerNote({}), null)
+  assert.equal(fallbackOf({}), null)
+  assert.equal(fallbackOf({ LLM_FALLBACK: 'anthropic' }), null)
+  assert.equal(fallbackOf({ LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }), 'anthropic')
+  assert.equal(fallbackOf({ LLM_PROVIDER: 'ollama', LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }), 'anthropic')
+  assert.equal(fallbackOf({ LLM_PROVIDER: 'anthropic', LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }), null)
+  assert.throws(() => fallbackOf({ LLM_FALLBACK: 'openai' }), /LLM_FALLBACK/)
 })
 
 test('the model named for a run is the one that answers: the provider decides which setting counts', () => {

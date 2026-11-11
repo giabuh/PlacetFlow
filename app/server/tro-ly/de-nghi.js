@@ -21,13 +21,15 @@ export function theoTuKhoa(cau, processes) {
 }
 
 export function createDeNghi({ gw, bffToken, catalog, draftForm, chat = llmChat, log }) {
-  async function pick(cau, processes) {
+  async function pick(cau, processes, onFallback) {
     const keys = processes.map((p) => p.key)
     try {
       const tool = { type: 'function', function: { name: 'chon_quy_trinh', description: 'Quy trình để gửi đề nghị', parameters: {
         type: 'object', required: ['ma'], properties: { ma: { type: 'string', enum: [...keys, ''] }, chac_chan: { type: 'boolean' } } } } }
       const content = JSON.stringify({ cau, quyTrinh: processes.map((p) => ({ ma: p.key, ten: p.name, moTa: p.description ?? '' })) })
-      const a = toolArgs(await chat([{ role: 'system', content: PICK_SYSTEM }, { role: 'user', content }], [tool]), 'chon_quy_trinh')
+      const msg = await chat([{ role: 'system', content: PICK_SYSTEM }, { role: 'user', content }], [tool], { feature: 'de-nghi', log })
+      if (msg?.fallback) onFallback?.()
+      const a = toolArgs(msg, 'chon_quy_trinh')
       const found = processes.find((p) => p.key === a.ma)
       if (found && a.chac_chan !== false) return { process: found, boi: 'ai' }
     } catch (err) {
@@ -53,12 +55,14 @@ export function createDeNghi({ gw, bffToken, catalog, draftForm, chat = llmChat,
   async function soan(user, cau) {
     const processes = await catalog(user, log)
     if (!processes.length) return null
-    const chosen = await pick(cau, processes)
+    let aiNgoai = false
+    const onFallback = () => { aiNgoai = true }
+    const chosen = await pick(cau, processes, onFallback)
     if (!chosen) return null
     const p = chosen.process
     let values = {}
     try {
-      values = await draftForm(p.name, p.fields, cau)
+      values = await draftForm(p.name, p.fields, cau, { log, onFallback })
     } catch (err) {
       // The form still opens, empty: the person fills it.
       log?.warn({ err }, 'de nghi: the draft could not be filled')
@@ -68,7 +72,7 @@ export function createDeNghi({ gw, bffToken, catalog, draftForm, chat = llmChat,
       return []
     })
     return { processId: p.id, key: p.key, name: p.name, values, conThieu: validateDraft(p.fields, values).missing.map((f) => f.name),
-      buocDuyet: (p.steps ?? []).map((s) => s.name), dieu, boi: chosen.boi }
+      buocDuyet: (p.steps ?? []).map((s) => s.name), dieu, boi: chosen.boi, ...(aiNgoai && { aiNgoai: true }) }
   }
 
   return { soan }

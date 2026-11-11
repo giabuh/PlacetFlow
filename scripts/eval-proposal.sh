@@ -5,6 +5,7 @@
 # in the folder or anywhere in the history. The runner's own refusals are asked first (--check), so a stopped stack, another model
 # or code that is not the frozen code cost nothing: the result file is claimed only after they pass.
 # Usage: scripts/eval-proposal.sh [proposal-cases.json | proposal-holdout.json]
+#        LLM_PROVIDER=ollama scripts/eval-proposal.sh   (the dev set on another provider; the result name carries it)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cases=${1:-proposal-cases.json}
@@ -12,6 +13,12 @@ cases=${1:-proposal-cases.json}
 results=${PROPOSAL_RESULTS_DIR:-app/eval/results}
 refuse() { echo "Refused: $1" >&2; exit 1; }
 date=$(date +%F)
+provider=()
+if [[ -n ${LLM_PROVIDER:-} ]]; then
+  # The holdout runs once on the model the runner names; another provider is a dev measurement only.
+  [[ $cases == proposal-cases.json ]] || refuse "LLM_PROVIDER is for the dev set only: unset it for the holdout."
+  provider=(-e "LLM_PROVIDER=$LLM_PROVIDER")
+fi
 holdout=()
 if [[ $cases == proposal-holdout.json ]]; then
   [[ ${PROPOSAL_HOLDOUT:-} == once ]] || refuse "the holdout runs once, on the frozen prompts. Set PROPOSAL_HOLDOUT=once if that is what you mean."
@@ -30,14 +37,15 @@ if [[ $cases == proposal-holdout.json ]]; then
   [[ -z $dirty ]] || refuse "commit the prompts, repairs, scorer and cases first, so the result can be tied to their text."
   holdout=(-e PROPOSAL_HOLDOUT=once)
 fi
-run=(docker compose exec -T -e DEMO_DATA=true -e "RUN_DATE=$date" ${holdout[@]+"${holdout[@]}"} app node eval/proposal.js "$cases")
+run=(docker compose exec -T -e DEMO_DATA=true -e "RUN_DATE=$date" ${holdout[@]+"${holdout[@]}"} ${provider[@]+"${provider[@]}"} app node eval/proposal.js "$cases")
 if [[ $cases == proposal-holdout.json ]]; then
   # The container's own freeze must be the tree's, or its code is not the code that was committed.
   inside=$(docker compose exec -T app cat eval/proposal-freeze.json) || refuse "the app container does not answer: is the stack up?"
   [[ -f app/eval/proposal-freeze.json && $inside == "$(cat app/eval/proposal-freeze.json)" ]] || refuse "the container's proposal-freeze.json is not the tree's: rebuild the image from this tree."
 fi
 "${run[@]}" --check >/dev/null || refuse "the runner refused (see above), or the app container is not up. Nothing was claimed."
-base="$results/$(basename "${cases/-cases/}" .json)-$date"
+mkdir -p "$results"
+base="$results/$(basename "${cases/-cases/}" .json)${LLM_PROVIDER:+-$LLM_PROVIDER}-$date"
 # A result is evidence: a second run on one day gets its own file.
 out="$base.json"; n=2
 while [[ -e $out || -e $out.tmp ]]; do out="$base-$n.json"; n=$((n + 1)); done

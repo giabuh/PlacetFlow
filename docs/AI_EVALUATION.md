@@ -3,7 +3,7 @@
 
 Cách chọn model, dữ liệu nào rời máy chủ, và các lần đo sàng lọc hồ sơ cùng trợ lý gợi ý quy trình.
 
-Mặc định là model chạy trên máy chủ (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`): chữ của hồ sơ không rời máy chủ. Container model nằm sau profile `ollama` nên một lần `./scripts/up.sh` mới không nặng thêm; chạy nó bằng `docker compose --profile ollama up -d` (hoặc `COMPOSE_PROFILES=ollama` trong `.env`). Không bật profile thì các việc AI báo "không khả dụng" và luật vẫn quyết định. Claude Haiku 5.5 (`claude-haiku-5-5`) qua API của Anthropic là tùy chọn, bật bằng `LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY` trong `.env`; chỉ có khóa mà không đặt `LLM_PROVIDER` thì máy chủ vẫn dùng model tại chỗ và ghi một cảnh báo khi gọi AI lần đầu.
+Mặc định là model chạy trên máy chủ (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`): không cần khóa API, tải xong model thì chạy không cần mạng, chữ của hồ sơ không rời máy chủ. Container model nằm sau profile `ollama` nên một lần `./scripts/up.sh` mới không nặng thêm; chạy nó bằng `docker compose --profile ollama up -d` (hoặc `COMPOSE_PROFILES=ollama` trong `.env`). Không bật profile thì các việc AI báo "không khả dụng" và luật vẫn quyết định. Claude Haiku 5.5 (`claude-haiku-5-5`) qua API của Anthropic là tùy chọn, bật bằng `LLM_PROVIDER=anthropic` (dùng hẳn) hoặc `LLM_FALLBACK=anthropic` (chỉ dự phòng khi lượt gọi tại chỗ hỏng, hiện nhãn **Dùng AI ngoài**) kèm `ANTHROPIC_API_KEY` trong `.env`; chỉ có khóa mà không đặt `LLM_PROVIDER` hay `LLM_FALLBACK` thì máy chủ vẫn dùng model tại chỗ và ghi một cảnh báo khi gọi AI lần đầu.
 
 `qwen3:4b-instruct` (Apache-2.0) chạy qua Ollama (MIT) trong Docker. Trên GPU 4 GB (RTX 3050 Ti), một lượt gọi công cụ mất khoảng 1,3 giây.
 Không dùng các model có giấy phép không được OSI phê duyệt (Llama Community License; Gemma 1 đến 3 dùng điều khoản riêng của Google). Gemma 4 theo Apache-2.0 nên không bị loại vì giấy phép, nhưng `qwen3:4b-instruct` được chọn vì vừa GPU 4 GB, đủ tiếng Việt và gọi công cụ ổn định (xem [ADR 0006](adr/0006-ollama-qwen3.md)).
@@ -79,7 +79,7 @@ Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi
 Bảng **Tác động nếu duyệt** nhờ model diễn đạt 2-3 câu từ các yếu tố đã tính (`app/server/ekg/narrate.js`).
 
 - **Model nhận gì:** chỉ mức và chữ của các yếu tố. Giá trị liên hệ (số điện thoại, email, tài khoản) không bao giờ được gửi; chữ của yếu tố chỉ có 3 ký tự cuối.
-- **Bước chặn số:** mọi số, phần trăm và ngày trong câu trả lời phải có trong chữ của các yếu tố, nếu không thì hiện câu mẫu cố định. Cũng hiện câu mẫu khi model quá thời gian chờ hoặc không trả lời.
+- **Bước chặn số:** mọi số, phần trăm và ngày trong câu trả lời phải có trong chữ của các yếu tố (cách viết tiền kèm đơn vị như "12 triệu", "12 tr", "12 triệu đồng" được đối chiếu bằng đúng 12.000.000), nếu không thì hiện câu mẫu cố định. Cũng hiện câu mẫu khi model quá thời gian chờ hoặc không trả lời.
 - **Bảng cho biết đang hiện câu nào:** "AI viết từ các yếu tố bên dưới; mọi con số đã được đối chiếu." hoặc "Câu mẫu từ yếu tố cao nhất."
 - **Với `LLM_PROVIDER=ollama`** không có gì rời khỏi máy chủ; với `anthropic` thì chữ của các yếu tố tới Anthropic.
 - **Chưa có đo đạc nào** cho phần tóm tắt này. Bước chặn số bảo đảm con số, không bảo đảm câu văn đúng ý.
@@ -95,7 +95,7 @@ Trang **Hỏi đáp** và trợ lý nổi dùng model hai lần (`app/server/ekg
 - **Bước chặn:** kế hoạch bị kiểm tra lại (mã lạ bị bỏ, tối đa 3 bước); câu trả lời bị bỏ khi quá 1200 ký tự, trích dẫn không phải dữ kiện đã đưa, khẳng định đủ dữ liệu mà không trích dẫn, hoặc có số không nằm trong câu hỏi hay dữ kiện.
 - **Khi bị bỏ hoặc model lỗi:** hiện câu trả lời mẫu dựng từ một lần tìm với chính câu hỏi (theo nghĩa khi đã bật vector hóa, nếu không thì theo từ khóa), ghi "Câu trả lời mẫu", kèm tối đa 3 câu gợi ý bấm được.
 - **Vector hóa:** nội dung đề nghị được vector hóa bằng model nhúng chạy trên máy chủ (`EMBED_MODEL`), nên chữ của đề nghị không rời máy chủ vì việc này. Chỉ model chat nhận câu hỏi và dữ kiện (tới Anthropic nếu `LLM_PROVIDER=anthropic`).
-- **Câu định chi tiền** (trợ lý suy luận trước mắt, `GET /api/tro-ly/suy-luan`): kế hoạch có thêm `chi` (món cần chi, số tiền, đơn vị, loại chi). Đơn vị hay loại chi lạ bị bỏ; số tiền chỉ được nhận khi có trong câu hỏi (`moneyIn`), nếu không thì lấy số tiền duy nhất trong câu hoặc để trống. Khi có `chi`, mã bỏ các bước model lập và tự đặt ba bước cố định (ngân sách của đơn vị, các khoản cùng loại đã duyệt, lý do hay bị trả). Kết luận và các chip do luật tính (`server/tro-ly/chi.js`), không do model; model chỉ viết câu từ dữ kiện, trong đó kết luận của luật là dữ kiện đầu tiên, và câu đó qua cùng bước chặn số liệu.
+- **Câu định chi tiền** (trợ lý suy luận trước mắt, `GET /api/tro-ly/suy-luan`): kế hoạch có thêm `chi` (món cần chi, số tiền, đơn vị, loại chi; khi model bỏ trống ở câu hỏi có được chi hay phải làm gì, mã tự đọc từ câu hỏi). Đơn vị hay loại chi lạ bị bỏ; số tiền chỉ được nhận khi có trong câu hỏi (`moneyIn`), nếu không thì lấy số tiền duy nhất trong câu hoặc để trống. Khi có `chi`, mã bỏ các bước model lập và tự đặt ba bước cố định (ngân sách của đơn vị, các khoản cùng loại đã duyệt, lý do hay bị trả). Kết luận và các chip do luật tính (`server/tro-ly/chi.js`), không do model; model chỉ viết câu từ dữ kiện, trong đó kết luận của luật là dữ kiện đầu tiên, và câu đó qua cùng bước chặn số liệu.
 - **Soạn đề nghị** (`server/tro-ly/de-nghi.js`): một lời gọi thứ ba chọn quy trình trong danh sách mã người hỏi được gửi (`chon_quy_trinh`, mã ngoài danh sách bị bỏ; không chắc thì so từ trong tên), rồi `draftForm` điền biểu mẫu như nút **Điền giúp**. Model nhận câu hỏi, tên và mô tả các quy trình đó. Không gì được gửi: bản nháp chỉ mở biểu mẫu, người hỏi kiểm tra và bấm Gửi.
 - **Bước chặn bảo đảm con số và nguồn, không bảo đảm câu văn đúng ý.**
 
@@ -127,7 +127,7 @@ Model `claude-haiku-5-5`, effort `low`. Tệp kết quả: `app/eval/results/hoi
 - **Sửa sau khi đo đối chứng:** công cụ lý do đưa thêm tổng số đề nghị, và kế hoạch được dặn câu "bao nhiêu" dùng công cụ tổng hợp. Bộ đối chứng không chạy lại. Tập chỉnh chạy lại trên mã đã sửa: 23/24 (`hoi-dap-2026-11-09-4.json`).
 - **Giới hạn:** dữ liệu là dữ liệu demo; một model; câu hỏi do nhóm viết; mỗi số là một lần chạy. Cùng câu hỏi chạy lại có lúc khác kết quả: một câu theo tháng sai ở lần chạy thứ hai, đúng ở lần thứ ba. Câu hỏi về quy chế chưa có công cụ nên chưa nằm trong bộ.
 - **Mã đã đổi sau ba dòng trên.** Ngày 10/11, `hoi-dap.js` thêm lượt trước, trang đang mở, hỏi lại, `viec_cho` và đường tắt; tập chỉnh thêm 6 câu hội thoại (30 câu). Bản đóng băng (`hoi-dap-freeze.json`) không còn khớp mã, và bộ đối chứng đã chạy nên không đo lại: ba dòng trên mô tả mã ngày 09/11. Câu định chi tiền chưa được đo.
-- **Chạy không mạng, mã hiện tại** (11/11, Ollama `qwen3:4b-instruct`, tập chỉnh 30 câu, `LLM_PROVIDER=ollama scripts/eval-hoi-dap.sh`, tệp `hoi-dap-ollama-2026-11-11.json`): **29/30**, trung bình 2,59 giây mỗi câu. Đếm 4/4, tiền 4/4, thời gian 5/5, lý do 2/3, ngân sách 3/3, từ chối 3/3, quyền 2/2, hội thoại 4/4, hỏi lại 2/2. Cách trả lời: 23 câu tra thẳng (đường tắt, không model), 2 câu do model viết, 2 câu hỏi lại, 3 câu mẫu. Câu sai: `ly-do-mkt`, như ở trên.
+- **Chạy không mạng, mã hiện tại** (11/11, Ollama `qwen3:4b-instruct`, tập chỉnh 30 câu, `LLM_PROVIDER=ollama scripts/eval-hoi-dap.sh`, tệp `hoi-dap-ollama-2026-11-11-2.json`): **30/30**, trung bình 1,89 giây mỗi câu. Đếm 4/4, tiền 4/4, thời gian 5/5, lý do 3/3, ngân sách 3/3, từ chối 3/3, quyền 2/2, hội thoại 4/4, hỏi lại 2/2. Cách trả lời: 23 câu tra thẳng (đường tắt, không model), 3 câu do model viết, 2 câu hỏi lại, 2 câu mẫu (lần chạy trước khi sửa `chiTuCau`, tệp `hoi-dap-ollama-2026-11-11.json`, đạt 29/30 và 2,59 giây mỗi câu do model bỏ sót công cụ `ly_do` ở câu `ly-do-mkt`).
 - **Đọc số không mạng cho đúng:** bản không model trên cùng tập đạt 28/30, nên gần hết điểm đến từ đường tắt chứ không từ model 4B. Các câu của tập chỉnh đã được dùng khi viết đường tắt, nên đây không phải số đối chứng: câu hỏi diễn đạt khác hẳn có thể không vào đường tắt và rơi về model.
 
 ## Đề xuất sửa quy trình (Vướng mắc)
@@ -157,7 +157,7 @@ Trên khung vẽ trống (**Tạo quy trình**), ô **✦ Mô tả bằng lời,
 
 **Dữ liệu gửi đi.** Phần mô tả và nhãn trong danh mục (nguồn dữ liệu, cột, vai trò, mẫu văn bản) được gửi tới mô hình đã cấu hình; với `LLM_PROVIDER=anthropic` thì tới Anthropic. Không gửi dòng dữ liệu nào. Đừng ghi thông tin cá nhân hay bí mật vào mô tả.
 
-Chạy đo: `scripts/eval-proposal.sh` (bộ dev `proposal-cases.json`; bộ đối chứng `proposal-holdout.json`, chỉ chạy được một lần). Kết quả nằm ở `app/eval/results/proposal-*.json`. Tất cả các lần dưới đây dùng `claude-haiku-5-5`, effort `low`.
+Chạy đo: `scripts/eval-proposal.sh` (bộ dev `proposal-cases.json`, chọn nhà cung cấp bằng `LLM_PROVIDER=ollama` hoặc `LLM_PROVIDER=anthropic`; bộ đối chứng `proposal-holdout.json`, chỉ chạy được một lần trên bản đóng băng). Kết quả nằm ở `app/eval/results/proposal-*.json`. Năm lần dưới đây dùng `claude-haiku-5-5`, effort `low`.
 
 | Bộ | Ngày chạy | Mã được đo | Hợp lệ | Hợp lệ và đúng ý | Đúng cả bốn | Bản trơ (hợp lệ / đúng ý) | Giây mỗi ca |
 |---|---|---|---|---|---|---|---|
@@ -195,12 +195,21 @@ Từ `a4ca65fc…`, quy trình có thể khai báo gợi ý cho từng mục c�
 
 `bundled` đứng riêng vì chỉ có ở bộ đối chứng; bộ dev không có nhóm này. **Chỗ yếu đo được:** trên danh mục của một bản cài trống, cả hai ca đối chứng đều gắn nguồn cá nhân "Hồ sơ nhân viên" mà mô tả không đòi hỏi (một ca còn thêm một mục bắt buộc thừa và bỏ một luật). Vì vậy người quản trị phải xem lại bước 3 (nguồn dữ liệu) của mọi bản gợi ý. Con số 12/12 đúng về "hợp lệ", không nói rằng bản gợi ý đúng ý.
 
-`qwen3:4b-instruct` (model tại chỗ, mặc định) chưa được đo trên bộ đo này; sẽ đo sau trên máy khác.
+**Chạy không mạng trên model tại chỗ (`qwen3:4b-instruct`, tập chỉnh — không phải bộ đối chứng).** Ngày 11/11, sau bản đóng băng trên, `proposal-prompts.js` và `proposal-repair.js` được chỉnh cho model 4B tại chỗ: khai báo đủ kiểu JSON ở lược đồ công cụ để lần hỏi lại theo lược đồ không lỗi, ẩn danh sách mã vai trò ở cột `[nhóm duyệt]` để model dùng `from_column` thay vì chép hết các vai trò vào `group`, tự suy cột khóa duy nhất cho nguồn dùng chung, và đọc được nhóm duyệt từ tên bước/đơn vị duy nhất. Bản đóng băng (`proposal-freeze.json`) không còn khớp mã hiện tại, và bộ đối chứng đã chạy một lần nên không đo lại: năm dòng trên mô tả mã ngày 03/11. Các số dưới đây đo trên **tập chỉnh 10 ca (`proposal-cases.json`), không phải bộ đối chứng**:
+
+| Bộ (tập chỉnh `proposal-cases.json`, 10 ca) | Ngày chạy | Model | Tệp kết quả | Hợp lệ | Hợp lệ và đúng ý | Đúng cả bốn (bắt buộc / nguồn / nhóm duyệt) | Bản trơ (hợp lệ / đúng ý) | Giây mỗi ca |
+|---|---|---|---|---|---|---|---|---|
+| Tập chỉnh, **trước** khi chỉnh cho model 4B | 2026-11-11 | `qwen3:4b-instruct` | `proposal-ollama-2026-11-11.json` | 9/10 | 4/10 | 4/10 (9 / 6 / 6) | 10/10 / 1/10 | 16,71 |
+| Tập chỉnh, vòng chỉnh 1 | 2026-11-11 | `qwen3:4b-instruct` | `proposal-ollama-2026-11-11-2.json` | 6/10 | 5/10 | 5/10 (9 / 7 / 5) | 10/10 / 1/10 | 16,06 |
+| Tập chỉnh, **sau** khi chỉnh | 2026-11-11 | `qwen3:4b-instruct` | `proposal-ollama-2026-11-11-3.json` | **9/10** | **6/10** | **6/10** (9 / 7 / **9**) | 10/10 / 1/10 | **13,96** |
+| Tập chỉnh, kiểm tra lại trên Claude sau khi chỉnh | 2026-11-11 | `claude-haiku-5-5` | `proposal-anthropic-2026-11-11.json` | 10/10 | 10/10 | 9/10 (9 / 10 / 10) | 10/10 / 1/10 | 8,36 |
+
+Ở lần đo trước khi chỉnh trên Ollama, một ca (`d-dev-07`) lỗi gọi model ở phần 2 vì lược đồ công cụ thiếu kiểu JSON khi hỏi lại theo lược đồ, và model đặt hai khóa không khai báo (`column`, `key`) 5 lần mỗi khóa; sau khi chỉnh không còn ca nào lỗi gọi model hay đặt khóa thừa.
 
 **Giới hạn đã biết:**
 
-1. **`qwen3:4b-instruct` chưa được đo.** Kết quả và thời gian của model tại chỗ (mặc định) chưa được biết; một lượt có thể vượt thời gian chờ 60 giây khi chạy CPU.
-2. **Số đo là của `claude-haiku-5-5`** (model Claude mặc định khi chọn `anthropic`); model Claude khác chưa được đo (giống giới hạn của sàng lọc ở trên).
+1. **`qwen3:4b-instruct` mới đo trên tập chỉnh, chưa có số đối chứng.** Trên tập chỉnh 10 ca, model tại chỗ đạt 9/10 hợp lệ và 6/10 đúng cả bốn (nhóm duyệt 9/10, nguồn dữ liệu 7/10, trung bình 13,96 giây mỗi ca trên GPU); các ca này đã dùng để chỉnh lời nhắc và quy tắc sửa nên điểm trên mô tả chưa từng thấy có thể thấp hơn, và một lượt vẫn có thể vượt thời gian chờ 60 giây khi chạy CPU.
+2. **Số đo đối chứng là của `claude-haiku-5-5`** (model Claude mặc định khi chọn `anthropic`); model Claude khác chưa được đo (giống giới hạn của sàng lọc ở trên).
 3. **Hợp lệ không có nghĩa là đúng.** Bộ đo không chấm xem luật có khớp ý mô tả không, câu chữ của tên và lý do, hay chất lượng tiêu chí AI (tắt cho đến khi người quản trị chọn). Mười hai ca nghĩa là một ca bằng 8,3 điểm, trên một mẫu của một mô hình có biến động.
 4. **Gợi ý có thể làm sàng lọc chậm đi trên Ollama.** Các lượt gọi dùng chung một mô hình, và một lượt sàng lọc quá thời gian chờ thì ra `khong-kha-dung`. Cổng giới hạn chỉ áp cho gợi ý (sàng lọc gọi `chat` trực tiếp), nên chỉ giảm chứ không loại bỏ; thứ tự hàng đợi của Ollama chưa biết.
 5. **Không diễn đạt được:** sổ ngân sách, `missingOk`, `ai.normal`, ngữ cảnh, đọc tệp đính kèm, và nâng cấp duyệt sau phê duyệt ngoài các mẫu cố định. Những phần này do người quản trị hoặc đường tải lên đảm nhận.

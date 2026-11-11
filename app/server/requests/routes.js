@@ -67,7 +67,7 @@ app.post('/api/agent/draft', aiLimit, async (req) => {
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
-  return draftForm(processName(def), await startForm(svc, def.id), text)
+  return draftForm(processName(def), await startForm(svc, def.id), text, { log: req.log })
 })
 
 app.post('/api/agent/preflight', aiLimit, async (req) => {
@@ -98,7 +98,7 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   if (screening) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
     try {
-      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { readAttachment: (key) => readAttachment(key, { getFile }) })
+      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { log: req.log, readAttachment: (key) => readAttachment(key, { getFile }) })
     } catch (e) {
       req.log.error({ err: e }, 'preflight AI unavailable')
       ai = null
@@ -300,7 +300,7 @@ app.get('/api/tasks/:id', async (req) => {
     form: withHints(form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
     details: describe(start, vars),
     // The AI label helps whoever decides; the requester's supplement step never shows it.
-    ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, ...(v.aiNgoai && { aiNgoai: true }) } : null,
     ruleReasons: v.ruleReasons || null,
     issueError: v.issueError || null,
     escalation: escalationOf(v, task),
@@ -327,7 +327,7 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '')
+  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log })
 })
 
 app.post('/api/tasks/:id', async (req) => {

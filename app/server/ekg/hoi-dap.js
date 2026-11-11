@@ -4,7 +4,6 @@
 // whitelisted facts; citations and numbers are checked against those facts, else a deterministic answer is shown.
 import { chat as llmChat, toolArgs } from '../ai/agent.js'
 import { providerOf } from '../ai/llm.js'
-import { withToolRetry } from '../ai/tool-retry.js'
 import { HttpError } from '../errors.js'
 import { orDown } from './gateway-errors.js'
 import { foldName } from './concepts.js'
@@ -103,7 +102,8 @@ const PLAN_TOOL = { type: 'function', function: { name: 'lap_ke_hoach', descript
   type: 'object', required: ['buoc'], properties: {
     loai_tin: { type: 'string', enum: ['cau-moi', 'hoi-tiep', 'tra-loi'] }, cau_day_du: { type: 'string', maxLength: 200 },
     hoi_lai: { type: 'object', properties: { cau: { type: 'string', maxLength: 120 }, can: { type: 'string', enum: ['don_vi', 'nam', 'quy_trinh', 'viec'] } } },
-    chi: { type: 'object', properties: { mo_ta: { type: 'string', maxLength: 120 }, so_tien: { type: 'integer', minimum: 0 }, don_vi: CODE, loai_chi: CODE } },
+    chi: { type: 'object', description: 'Điền khi người dùng định chi một khoản cụ thể và hỏi có được, có nên hay phải làm gì',
+      properties: { mo_ta: { type: 'string', maxLength: 120 }, so_tien: { type: 'integer', minimum: 0 }, don_vi: CODE, loai_chi: CODE } },
     buoc: { type: 'array', maxItems: 3, items: { type: 'object', required: ['cong_cu'], properties: {
     cong_cu: { type: 'string', enum: TOOLS }, tu_khoa: { type: 'string', maxLength: 200 },
     don_vi: CODE, quy_trinh: CODE, loai_chi: CODE, nha_cung_cap: CODE,
@@ -159,7 +159,7 @@ const capped = (n) => Array.isArray(n.links) && n.links.length >= LINK_CAP
 const labelOf = (n) => (n.kind === 'Vendor' ? vendorLabel(n.label, n.key) : n.label)
 
 // duongTat: common questions skip the plan and answer calls (duong-tat.js); on by default for the small local model.
-export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = providerOf() === 'ollama' }) {
+export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = providerOf() === 'ollama' }) {
   const semantic = Boolean(embedder?.enabled)
   // Every read runs as the asking user; a platform failure is a graph failure, not a model failure.
   const rpc = (user, name, p) => orDown(GRAPH_DOWN, () => gw(user.token, `/data/rpc/${name}`, { method: 'POST', body: { p } }))
@@ -326,6 +326,29 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
     return { moTa: moTa || question.slice(0, 120), soTien, donVi, loaiChi,
       donViTen: donVi && cat.lists.don_vi.get(donVi).name, loaiChiTen: loaiChi && cat.lists.loai_chi.get(loaiChi).name }
   }
+  const DONG_TU_CHI = ['mua', 'thue', 'tam ung', 'thanh toan', 'dat', 'sua', 'in', 'to chuc', 'ung truoc']
+  const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi']
+  // Small local models often plan `buoc` and omit optional `chi` even when the user plainly asks whether/how to spend.
+  function chiTuCau(cat, question) {
+    const t = ` ${foldName(question).join(' ')} `
+    if (!DONG_TU_CHI.some((w) => t.includes(` ${w} `)) || !HOI_CHI.some((p) => t.includes(` ${p} `))) return null
+    const uniqueIn = (list, bareUnit = false) => {
+      const hits = []
+      for (const [code, e] of list) {
+        const seq = foldName(e.name)
+        if (!seq.length) continue
+        const full = t.includes(` ${seq.join(' ')} `)
+        const short = bareUnit && ['phong', 'ban'].includes(seq[0]) && seq.slice(1).join('').length >= 4 && t.includes(` ${seq.slice(1).join(' ')} `)
+        if (full || short) hits.push(code)
+      }
+      return hits.length === 1 ? hits[0] : null
+    }
+    const moTa = String(question).normalize('NFC')
+      .replace(/\b(khoảng|tầm)?\s*(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(tỷ|triệu|nghìn|ngàn|vnđ|đồng|đ)(?!\p{L})/giu, ' ')
+      .replace(/\b(có\s+được\s+không|được\s+không|có\s+nên(\s+không)?|nên\s+không|ổn\s+không|phải\s+làm\s+gì|cần\s+làm\s+gì|làm\s+thủ\s+tục\s+gì|thủ\s+tục\s+gì|xin\s+duyệt)[?.!\s]*$/iu, '')
+      .replace(/[?.!]+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
+    return chiOf({ mo_ta: moTa, don_vi: uniqueIn(cat.lists.don_vi, true), loai_chi: uniqueIn(cat.lists.loai_chi) }, cat, question)
+  }
   // What is always read before spending: the unit's budget, the same thing bought before, why such requests come back.
   function chiSteps(chi, cat) {
     const named = (step, label) => step && { ...step, label }
@@ -393,6 +416,8 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
       let chi = null
       let hieuLa = null
       let hoiLai = null
+      let aiNgoai = false
+      const markNgoai = (out) => ({ ...out, ...(aiNgoai && { aiNgoai: true }) })
       // Topics the data never holds are turned away before any model call, on every provider.
       if (!page && ngoaiDuLieu(cauHoi)) {
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi nằm ngoài dữ liệu' })
@@ -410,7 +435,7 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
         if (['hoi-tiep', 'tra-loi'].includes(args.loai_tin) && rewrite) { cauHoi = rewrite; hieuLa = rewrite }
         const h = args.hoi_lai
         if (!truoc?.hoiLai && h && typeof h.cau === 'string' && h.cau.trim() && Object.hasOwn(HOI_LAI_WORD, h.can)) hoiLai = { cau: h.cau.trim().length <= 120 ? h.cau.trim() : `Anh/chị hỏi ${HOI_LAI_WORD[h.can]} nào?`, can: h.can } // a long question is never cut mid-word
-        chi = chiOf(args.chi, cat, cauHoi)
+        chi = chiOf(args.chi, cat, cauHoi) ?? (!page && !hoiLai && !tat ? chiTuCau(cat, cauHoi) : null)
         // A spending question always reads the same three things, whatever the model planned.
         plan = chi ? chiSteps(chi, cat) : buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean)
         asked = chi ? plan.length : buoc.length
@@ -418,22 +443,33 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
       try {
         const danhMuc = Object.fromEntries(Object.entries(cat.lists).map(([field, m]) => [field, [...m].map(([ma, e]) => ({ ma, ten: e.name }))]))
         const content = JSON.stringify({ cauHoi, ...(truoc && { truoc }), ...(page && { dangXem: page.moTa }), namHienTai: yearNow(), homNay: vnToday(now()), danhMuc: { ...danhMuc, nam: cat.years } })
-        useArgs(tat ? argsOf(tat) : toolArgs(await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL]), 'lap_ke_hoach'))
+        if (tat) useArgs(argsOf(tat))
+        else {
+          const planMsg = await chat([{ role: 'system', content: PLAN_SYSTEM }, { role: 'user', content }], [PLAN_TOOL], { feature: 'hoi-dap-plan', log })
+          if (planMsg?.fallback) aiNgoai = true
+          useArgs(toolArgs(planMsg, 'lap_ke_hoach'))
+        }
       } catch (err) {
         tat = tatOf()
         if (!tat) {
-          log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
-          emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
-          return { ...(await fallback(user, cauHoi, cat, [], nguon)), ...(hieuLa && { hieuLa }) }
+          const byChi = !page ? chiTuCau(cat, cauHoi) : null
+          if (!byChi) {
+            log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
+            emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
+            return markNgoai({ ...(await fallback(user, cauHoi, cat, [], nguon)), ...(hieuLa && { hieuLa }) })
+          }
+          log?.warn({ err }, 'hoi dap: no plan from the AI, spending intent read in code')
+          chi = byChi; plan = chiSteps(chi, cat); asked = plan.length
+        } else {
+          log?.warn({ err }, 'hoi dap: no plan from the AI, the fast path answers')
+          useArgs(argsOf(tat))
         }
-        log?.warn({ err }, 'hoi dap: no plan from the AI, the fast path answers')
-        useArgs(argsOf(tat))
       }
       if (hoiLai) {
         const luaChon = await choicesOf(hoiLai.can, cat, cauHoi, nguon)
         if (luaChon.length >= 2) {
           emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Cần anh/chị nói rõ thêm' })
-          return { answer: { text: hoiLai.cau, by: 'hoi-lai' }, hoiLai, luaChon, citations: [], steps: [], search: null }
+          return markNgoai({ answer: { text: hoiLai.cau, by: 'hoi-lai' }, hoiLai, luaChon, citations: [], steps: [], search: null })
         }
       }
       emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: chi ? 'Bạn định chi tiền: kiểm tra trước khi gửi' : tat ? 'Đã hiểu câu hỏi (đường tắt)' : 'Đã hiểu câu hỏi',
@@ -441,11 +477,11 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
         nut: chi ? [chi.donVi && { key: `Unit:${chi.donVi}`, kind: 'Unit', nhan: chi.donViTen }, chi.loaiChi && { key: `Category:${chi.loaiChi}`, kind: 'Category', nhan: chi.loaiChiTen }].filter(Boolean) : [] })
       if (!asked && !page) {
         log?.info?.('hoi dap: the question is outside the data')
-        return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon), ...(hieuLa && { hieuLa }) }
+        return markNgoai({ answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon), ...(hieuLa && { hieuLa }) })
       }
       if (!plan.length && !page) {
         log?.warn('hoi dap: the plan has no valid step, fixed answer shown')
-        return { ...(await fallback(user, cauHoi, cat, [], nguon)), ...(hieuLa && { hieuLa }) }
+        return markNgoai({ ...(await fallback(user, cauHoi, cat, [], nguon)), ...(hieuLa && { hieuLa }) })
       }
       plan.forEach((step, i) => emit({ ma: `buoc-${i + 1}`, loai: step.tool, trangThai: 'dang', nhan: step.label }))
       const ran = await Promise.all(plan.map((step, i) => run(user, step, i + 1, cat, cauHoi, nguon).then((r) => {
@@ -475,7 +511,7 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
             chiTiet: goiY.chips.map((c) => `${c.nhan}${c.canCu[0]?.fact ? ` (${c.canCu[0].fact})` : ''}`) })
         }
       }
-      const done = (out) => ({ ...out, chi: chiOut, ...(hieuLa && { hieuLa }) })
+      const done = (out) => markNgoai({ ...out, chi: chiOut, ...(hieuLa && { hieuLa }) })
       const byId = new Map()
       for (const f of [...extra, ...ran.flatMap((r) => r.facts)]) if (!byId.has(f.id) && byId.size < MAX_FACTS + (page?.facts.length ?? 0)) byId.set(f.id, f)
       const facts = [...byId.values()]
@@ -489,7 +525,9 @@ export function createHoiDap({ gw, chat = withToolRetry(llmChat), embedder = { e
       emit({ ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })
       try {
         const content = JSON.stringify({ cauHoi, facts: facts.map(({ id, loai, ten, chiTiet }) => ({ id, loai, ten, chiTiet })) })
-        a = toolArgs(await chat([{ role: 'system', content: ANSWER_SYSTEM }, { role: 'user', content }], [ANSWER_TOOL]), 'tra_loi')
+        const ansMsg = await chat([{ role: 'system', content: ANSWER_SYSTEM }, { role: 'user', content }], [ANSWER_TOOL], { feature: 'hoi-dap-answer', log })
+        if (ansMsg?.fallback) aiNgoai = true
+        a = toolArgs(ansMsg, 'tra_loi')
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no answer from the AI, fixed answer shown')
         emit({ ma: 'viet', loai: 'viet', trangThai: 'loi', nhan: 'AI chưa viết được, dùng câu mẫu' })

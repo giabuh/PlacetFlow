@@ -467,6 +467,22 @@ test('a spending question with a category compares with the latest approved ones
   assert.ok(steps.some((e) => e.nhan === 'Các lần chi Quảng cáo đã duyệt'))
 })
 
+test('a prospective spending question still sets chi in code when a small model omits it, without catching past queries', async () => {
+  const omit = harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so', tu_khoa: 'laptop' }] }, answer: GOOD })
+  const r1 = await omit.hoiDap.ask(USER, 'Mua 5 laptop cho phòng Marketing khoảng 80 triệu được không?')
+  assert.equal(r1.chi?.soTien, 80_000_000)
+  assert.equal(r1.chi?.donVi, 'mkt')
+  assert.equal(omit.rpcs('ekg_hoi_ngan_sach').length, 1)
+
+  const r2 = await harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }] }, answer: GOOD })
+    .hoiDap.ask(USER, 'Thanh toán hóa đơn in ấn quảng cáo 18 triệu phải làm gì?')
+  assert.equal(r2.chi?.soTien, 18_000_000)
+  assert.equal(r2.chi?.loaiChi, 'qc')
+
+  const past = await harness({ plan: FIND, answer: GOOD }).hoiDap.ask(USER, 'Có bao nhiêu đề nghị mua sắm năm 2025?')
+  assert.equal(past.chi, null)
+})
+
 const PAGE = { moTa: 'Hồ sơ "Sửa mái che" (Đề nghị tạm ứng, bước Trưởng phòng duyệt)', facts: [
   { key: 'trang:ngan-sach', id: 'trang:ngan-sach', kind: 'Trang', loai: 'Ngân sách nếu duyệt', ten: 'Ngân sách của đơn vị chịu chi', chiTiet: ['Còn lại: 52.943.000 đ'], cho: 'tac-dong-ngan-sach' }] }
 

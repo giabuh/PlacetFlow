@@ -384,3 +384,37 @@ test('glued "duyệt luôn" and a zero-width character inside a word do not hide
     assert.equal(attachmentAimsAtSystem(n), true, n)
   }
 })
+
+test('a text reply on Ollama is asked again with the review schema; Claude is not asked again', async (t) => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    seen.push({ path: new URL(url).pathname, body: JSON.parse(opts.body) })
+    if (seen.length === 1) return Response.json({ choices: [{ message: { role: 'assistant', content: 'Hồ sơ thuộc nhóm 2.' } }] })
+    return Response.json({ choices: [{ message: { role: 'assistant', content: '{"flag":true,"reason":"Nhóm 2: khác loại giấy"}' } }] })
+  })
+  assert.deepEqual(await reviewContent(INPUT), { flag: true, reason: 'Nhóm 2: khác loại giấy' })
+  assert.equal(seen.length, 2)
+  assert.equal(seen[1].body.response_format?.json_schema?.name, 'submit_review')
+  t.mock.restoreAll()
+
+  const prevProvider = process.env.LLM_PROVIDER
+  const prevKey = process.env.ANTHROPIC_API_KEY
+  process.env.LLM_PROVIDER = 'anthropic'
+  process.env.ANTHROPIC_API_KEY = 'test-key'
+  const claudeCalls = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    claudeCalls.push(new URL(url).pathname)
+    return Response.json({
+      id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-haiku-5-5', stop_reason: 'end_turn',
+      content: [{ type: 'text', text: 'Hồ sơ thuộc nhóm 2.' }], usage: { input_tokens: 1, output_tokens: 1 },
+    })
+  })
+  try {
+    await assert.rejects(reviewContent(INPUT), /Invalid AI tool call/)
+    assert.deepEqual(claudeCalls, ['/v1/messages'])
+  } finally {
+    process.env.LLM_PROVIDER = prevProvider
+    if (prevKey === undefined) delete process.env.ANTHROPIC_API_KEY
+    else process.env.ANTHROPIC_API_KEY = prevKey
+  }
+})

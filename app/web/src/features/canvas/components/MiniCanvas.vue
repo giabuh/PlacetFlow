@@ -7,6 +7,8 @@
 import { computed, onBeforeUnmount, provide, ref, shallowRef } from 'vue'
 import { api } from '../../../core/api.js'
 import UiAlert from '../../../ui/UiAlert.vue'
+import DauAi from '../../../ui/DauAi.vue'
+import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
 import CanvasAssistant from './CanvasAssistant.vue'
 import CanvasBoard from './CanvasBoard.vue'
 import { applyOps, moveOps } from '../model/ops.js'
@@ -17,6 +19,7 @@ const props = defineProps({ description: { type: String, required: true }, drawn
 const emit = defineEmits(['drawn', 'close'])
 provide('legacyTheme', true) // the look of the canvas page
 const graph = shallowRef(props.drawn?.graph ?? null)
+const aiNgoai = ref(Boolean(props.drawn?.input?.aiNgoai))
 const catalog = shallowRef(null)
 const error = ref('')
 const shown = shallowRef(null)
@@ -53,6 +56,7 @@ async function draw(input) {
   let next = answer.graph
   if (next.layout === 'auto') next = applyOps(next, moveOps(autoLayout(next)))
   graph.value = next
+  aiNgoai.value = Boolean(input.aiNgoai)
   emit('drawn', { input, graph: next })
   reveal(next)
 }
@@ -61,11 +65,17 @@ async function draw(input) {
   <div class="flex flex-col gap-3">
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <CanvasAssistant v-if="!graph" :send="send" :start="description" @handoff="draw" @close="emit('close')" />
-    <div v-else class="relative h-mini-board overflow-hidden rounded-card border border-ash bg-paper">
-      <CanvasBoard ref="board" :graph="graph" :catalog="catalog" :overlay="overlay" />
-      <p v-if="shown" class="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-pill border border-violet bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
-        Đang vẽ {{ Math.min(count, graph.nodes.length) }} / {{ graph.nodes.length }} khối
-      </p>
-    </div>
+    <template v-else>
+      <div v-if="aiNgoai" class="flex flex-wrap items-center gap-1.5">
+        <DauAi nhan="AI vẽ giúp" />
+        <NhanAiNgoai />
+      </div>
+      <div class="relative h-mini-board overflow-hidden rounded-card border border-ash bg-paper">
+        <CanvasBoard ref="board" :graph="graph" :catalog="catalog" :overlay="overlay" />
+        <p v-if="shown" class="absolute top-3 left-1/2 z-10 -translate-x-1/2 rounded-pill border border-violet bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
+          Đang vẽ {{ Math.min(count, graph.nodes.length) }} / {{ graph.nodes.length }} khối
+        </p>
+      </div>
+    </template>
   </div>
 </template>

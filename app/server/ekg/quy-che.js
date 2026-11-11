@@ -168,7 +168,7 @@ export function createQuyCheAi({ chat = llmChat, log } = {}) {
     try {
       const content = JSON.stringify({ dieu: { ref: clause.ref, tieu_de: clause.tieu_de, noi_dung: String(clause.noi_dung ?? '').slice(0, 4000) },
         ung_vien: candidates.map((c) => ({ id: c.id, nhan: c.label, noi_dung: String(c.text ?? '').slice(0, 400) })) })
-      const raw = toolArgs(await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content }], [tool]), 'de_xuat_lien_ket').lien_ket
+      const raw = toolArgs(await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content }], [tool], { feature: 'quy-che', log }), 'de_xuat_lien_ket').lien_ket
       if (!Array.isArray(raw)) throw new Error('Invalid AI proposals')
       const ids = new Set(candidates.map((c) => c.id))
       const seen = new Set()

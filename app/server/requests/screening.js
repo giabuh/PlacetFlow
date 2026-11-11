@@ -134,12 +134,12 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
     ...c, fields: c.fields.map((f) => (attachmentAimsAtSystem(f.value) ? { ...f, value: MASKED } : f)),
   }))
   const description = String(objects.moTa ?? '').trim()
-  const msg = await ask(buildReviewMessages({ config, description, fields, context, attachment }), [REVIEW_TOOL])
+  const msg = await ask(buildReviewMessages({ config, description, fields, context, attachment }), [REVIEW_TOOL], { feature: 'screening', log: deps.log })
   const a = toolArgs(msg, 'submit_review')
   if (typeof a.flag !== 'boolean' || typeof a.reason !== 'string' || a.reason.length > 500 || (a.flag && !a.reason.trim())) {
     throw new Error('review: invalid result')
   }
-  return { flag: a.flag, reason: a.reason.trim() }
+  return { flag: a.flag, reason: a.reason.trim(), ...(msg?.fallback && { aiNgoai: true }) }
 }
 
 const formProperties = async (svc, processDefinitionId) =>
@@ -163,7 +163,7 @@ export function screenHandler(log, deps = {}) {
         // eval, and still the version this instance started on.
         const [objects, formProps, sources] = await Promise.all([definitionConfig(gw, svc, job.processDefinitionId),
           formProperties(svc, job.processDefinitionId), loadSources(gw, svc)])
-        ai = await reviewContent({ objects, vars, formProps, sources }, deps)
+        ai = await reviewContent({ objects, vars, formProps, sources }, { log, ...deps })
       } catch (e) {
         log.error({ err: e, job: job.id }, 'review failed')
         ai = null
@@ -181,6 +181,7 @@ export function screenHandler(log, deps = {}) {
       { name: 'ruleReasons', type: 'string', value: rule.reasons.join('; ') },
       { name: 'aiVerdict', type: 'string', value: verdict },
       { name: 'aiReview', type: 'string', value: review },
+      ...((ai?.aiNgoai || vars.aiNgoai) ? [{ name: 'aiNgoai', type: 'boolean', value: Boolean(ai?.aiNgoai) }] : []),
     ]
   }
 }
