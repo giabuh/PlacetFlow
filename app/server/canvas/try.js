@@ -75,7 +75,7 @@ export function sentenceOf(c, labelOf, valueOf = (v, x) => x) {
 const sides = (c, vars, labelOf, valueOf) => `${sentenceOf(c, labelOf, valueOf)} (${fmt(vars.get(c.var).value)})`
 
 // One step of the walk: the port a block leaves by and why, or a stop message. May write `set` variables.
-async function step(graph, node, run, vars, set, reasons, runTable) {
+async function step(graph, node, run, vars, set, reasons, runTable, visit) {
   if (node.timer && run.timeouts?.includes(node.id)) return { port: 'timer', why: 'Hết giờ' }
   const { kind, props } = node
   if (kind === 'lookup') {
@@ -109,7 +109,9 @@ async function step(graph, node, run, vars, set, reasons, runTable) {
     return { stop: 'Không có nhánh nào khớp với dữ liệu thử' }
   }
   if (kind === 'approval' || kind === 'approvalTask') {
-    const choice = run.choices?.[node.id] ?? 'duyet'
+    // A list is one decision per visit, the last repeating.
+    const given = run.choices?.[node.id]
+    const choice = (Array.isArray(given) ? given[Math.min(visit - 1, given.length - 1)] : given) ?? 'duyet'
     set(typed('decision', choice, 'text'))
     return { port: kind === 'approval' ? choice : 'out', why: DEFAULT_LABELS[choice] }
   }
@@ -148,7 +150,7 @@ export async function walkGraph(graph, run, runTable) {
       path.push({ node: node.id, port: null, edge: null, why: '' })
       return { path, reasons, outcome: node.props.outcome, stoppedAt: null }
     }
-    const s = await step(graph, node, run, vars, set, reasons, runTable)
+    const s = await step(graph, node, run, vars, set, reasons, runTable, seen)
     if (s.stop) return stopped(node.id, s.stop)
     const edge = s.port === 'timer'
       ? graph.edges.find((e) => e.id === node.timer.edge)
@@ -159,8 +161,9 @@ export async function walkGraph(graph, run, runTable) {
   }
 }
 
-// Each table is deployed alone the first time the walk reaches it (spec §7 #8), under one random suffix per try.
-export async function tryGraph({ gw, svc, log, timeoutMs = CALL_MS }, { graph, pkg, context, variables, run }) {
+// Each table is deployed alone the first time a walk reaches it (spec §7 #8), under one random suffix per call, and the
+// draft is shared by every run of a batch. `runs` is [{ variables, run }]; the answers come back in the same order.
+export async function tryGraphs({ gw, svc, log, timeoutMs = CALL_MS }, { graph, pkg, context, runs }) {
   const suffix = randomBytes(16).toString('hex')
   const keys = new Map()
   const deployed = []
@@ -179,7 +182,9 @@ export async function tryGraph({ gw, svc, log, timeoutMs = CALL_MS }, { graph, p
     return bounded(executeDecision(gw, svc, key, vars), timeoutMs)
   }
   try {
-    return await walkGraph(graph, { ...run, variables }, runTable)
+    const results = []
+    for (const { variables, run } of runs) results.push(await walkGraph(graph, { ...run, variables }, runTable))
+    return results
   } catch (e) {
     // A deleted draft answers 400 from Flowable, which gw reports as a platform failure.
     if (/No decision found/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Bản chạy thử vừa bị dọn, hãy chạy thử lại')
@@ -189,4 +194,8 @@ export async function tryGraph({ gw, svc, log, timeoutMs = CALL_MS }, { graph, p
     await Promise.all(deployed.map((id) => bounded(gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(id)}`, { method: 'DELETE' }), timeoutMs)
       .catch((err) => log.warn({ err, detail: err.detail, id }, 'draft table left behind, startup cleanup removes it'))))
   }
+}
+
+export async function tryGraph(ctx, { graph, pkg, context, variables, run }) {
+  return (await tryGraphs(ctx, { graph, pkg, context, runs: [{ variables, run }] }))[0]
 }

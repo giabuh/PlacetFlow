@@ -68,6 +68,7 @@ Mọi route khung vẽ cần `quan-tri-quy-trinh`; sửa quy trình đã có c�
 | `POST /api/admin/canvas/deploy` | Nhóm quản lý (hoặc người tạo quy trình mới) | `{ graph, baseVersion }` | Triển khai bản mới. `400` khi khóa dành cho quy trình hệ thống (`Khóa quy trình "<key>" dành cho quy trình hệ thống`), `409` có người vừa triển khai bản khác (kèm `version`) |
 | `POST /api/admin/canvas/export` | `quan-tri-quy-trinh` | `{ graph, baseVersion }` | Gói `.zip` BPMN và DMN |
 | `POST /api/admin/canvas/try` | `quan-tri-quy-trinh` | Sơ đồ và giá trị thử | Đường đi của một hồ sơ thử qua sơ đồ, không tạo hồ sơ thật |
+| `POST /api/admin/canvas/try-batch` | `quan-tri-quy-trinh` | Sơ đồ và 1-12 bộ giá trị thử | Đường đi của từng bộ giá trị thử, không đọc hồ sơ nào |
 | `POST /api/admin/canvas/import` | `quan-tri-quy-trinh` | Gói tệp BPMN và DMN (tối đa 3 MB) | Sơ đồ đọc từ gói và các tham chiếu chưa khớp với tổ chức |
 | `GET /api/admin/canvas/templates` | `quan-tri-quy-trinh` | Không có | Danh sách quy trình mẫu: mã, tên, mô tả |
 | `GET /api/admin/canvas/templates/:id` | `quan-tri-quy-trinh` | Không có | Sơ đồ của một quy trình mẫu, chưa có mã quy trình |

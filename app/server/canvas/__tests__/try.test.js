@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { canvasVariables, walkGraph, tryGraph, sentenceOf, OUTPUT_WORDS } from '../try.js'
+import { canvasVariables, walkGraph, tryGraph, tryGraphs, sentenceOf, OUTPUT_WORDS } from '../try.js'
 import { labelsOf, valueNamer } from '../labels.js'
 import { wordsFrom } from '../../org/terms.js'
 import { variablesOf, OUTPUT_WORDS as WEB_OUTPUT_WORDS } from '../../../web/src/features/canvas/forms/table-vars.js'
@@ -352,6 +352,37 @@ test('tryGraph logs a failed delete and still answers', async () => {
   const r = await tryGraph({ gw, svc: 's', log: { warn: (o, msg) => warned.push([o.id, o.detail, msg]) } }, { graph, pkg, context, variables: inputsOf(graph), run: { sources: SOURCES } })
   assert.equal(r.outcome, 'approved')
   assert.deepEqual(warned, [['dep1', 'd', 'draft table left behind, startup cleanup removes it']])
+})
+
+test('choices per visit: visit i takes arr[min(i, len-1)], a string is the same every visit', async () => {
+  const g = G([N('start', 'start'), approval('a'), N('v', 'revise', { fields: [] }), END],
+    [E('start', 'out', 'a'), E('a', 'duyet', 'end'), E('a', 'bo-sung', 'v'), E('v', 'out', 'a')])
+  const nodes = async (choices) => (await walk(g, { choices })).path.map((p) => p.node)
+  assert.deepEqual(await nodes({ a: ['bo-sung', 'duyet'] }), ['start', 'a', 'v', 'a', 'end'])
+  assert.deepEqual(await nodes({ a: ['bo-sung', 'bo-sung', 'duyet'] }), ['start', 'a', 'v', 'a', 'v', 'a', 'end'])
+  assert.deepEqual(await nodes({ a: ['duyet'] }), ['start', 'a', 'end'])
+  const last = await walk(g, { choices: { a: ['bo-sung'] } })
+  assert.equal(last.outcome, 'stopped', 'the last entry repeats until the visit guard')
+  assert.equal((await walk(g, { choices: { a: 'bo-sung' } })).outcome, 'stopped')
+})
+
+test('tryGraphs: one draft per table across runs, answers in run order, all deleted even when a later run fails', async () => {
+  const { graph, pkg, context } = toTrinh()
+  const run = (choices) => ({ variables: inputsOf(graph), run: { sources: SOURCES, choices } })
+  const { gw, calls } = fakeGw({ rows: capRows('truong-phong') })
+  const rs = await tryGraphs({ gw, svc: 's', log: silent }, { graph, pkg, context, runs: [run({}), run({ tpReview: 'tu-choi' }), run({})] })
+  assert.deepEqual(rs.map((r) => r.outcome), ['approved', 'rejected', 'approved'])
+  assert.equal(deployedNames(calls).length, 2, 'two tables, deployed once for three runs')
+  assert.equal(calls.filter(([m]) => m === 'DELETE').length, 2)
+  let n = 0
+  const base = fakeGw({ rows: capRows('truong-phong') })
+  const flaky = async (svc, path, opts = {}) => {
+    if (path.endsWith('/execute') && ++n > 5) throw Object.assign(new Error('boom'), { detail: 'd' })
+    return base.gw(svc, path, opts)
+  }
+  await assert.rejects(tryGraphs({ gw: flaky, svc: 's', log: silent }, { graph, pkg, context, runs: [run({}), run({}), run({})] }), (e) => e.message === 'boom')
+  assert.equal(base.calls.filter(([m]) => m === 'DELETE').length, deployedNames(base.calls).length)
+  assert.ok(deployedNames(base.calls).length > 0)
 })
 
 // Equality with trySteps (spec §12) on every bundled process.

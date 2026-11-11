@@ -48,7 +48,8 @@ const zipNames = (buf) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, bundledKeys } = {}) {
+async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, bundledKeys, executeOk = Infinity } = {}) {
+  let executed = 0
   const calls = []
   const lines = []
   const deps = []
@@ -67,7 +68,10 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDm
     const view = /^\/data\/(\w+)\?/.exec(path)?.[1]
     if (view && Object.hasOwn(SOURCES, view)) return rows[view] ?? []
     if (opts.method === 'DELETE' && path.startsWith('/workflow-dmn/dmn-repository/deployments/')) return {}
-    if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
+    if (path === '/workflow-dmn/dmn-rule/execute') {
+      if (++executed > executeOk) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /workflow-dmn/dmn-rule/execute -> 400 No decision found for key: nhap_x' })
+      return { resultVariables: [] }
+    }
     if (path.startsWith('/workflow/repository/process-definitions?')) {
       const d = deployed[q.get('key')]
       return d ? { total: 1, data: [{ id: `${q.get('key')}:${d.version}:1`, key: q.get('key'), name: d.name, version: d.version }] } : { total: 0, data: [] }
@@ -114,7 +118,7 @@ const errors = (findings) => findings.filter((f) => f.severity === 'error')
 test('every canvas route needs the administrator role', async (t) => {
   const { call } = await harness(t, { user: NOT_ADMIN })
   for (const [url, method] of [['/api/admin/canvas/process/x', 'GET'], ['/api/admin/canvas/check', 'POST'], ['/api/admin/canvas/deploy', 'POST'],
-    ['/api/admin/canvas/export', 'POST'], ['/api/admin/canvas-readiness', 'GET'], ['/api/admin/canvas/try', 'POST'], ['/api/admin/canvas/import', 'POST'],
+    ['/api/admin/canvas/export', 'POST'], ['/api/admin/canvas-readiness', 'GET'], ['/api/admin/canvas/try', 'POST'], ['/api/admin/canvas/try-batch', 'POST'], ['/api/admin/canvas/import', 'POST'],
     ['/api/admin/canvas/remap', 'POST'], ['/api/admin/canvas/from-spec', 'POST']]) {
     const res = await call(url, method === 'POST' ? { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null } : undefined, method)
     assert.equal(res.statusCode, 403, url)
@@ -530,6 +534,105 @@ test('try: bad run input is a 400 before any read', async (t) => {
     assert.equal(tryLine(lines).outcome, 'bad-input')
   }
   assert.deepEqual(reads(calls), [])
+})
+
+test('try: choices may be a list of 1-5 decisions per visit, each in the block\'s decisions', async (t) => {
+  const { call } = await harness(t)
+  const ok = await call('/api/admin/canvas/try', TRY({ choices: { ctsvReview: ['bo-sung', 'duyet'] } }))
+  assert.equal(ok.statusCode, 200, ok.body)
+  for (const bad of [[], ['duyet', 'duyet', 'duyet', 'duyet', 'duyet', 'duyet'], ['duyet', 'bat-ky'], [1]]) {
+    const res = await call('/api/admin/canvas/try', TRY({ choices: { ctsvReview: bad } }))
+    assert.equal(res.statusCode, 400, JSON.stringify(bad))
+  }
+})
+
+const BATCH = (runs, over = {}) => ({ graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null, runs, ...over })
+const RUN = (over = {}) => { const { graph, ...run } = TRY(over); return run }
+const batchLine = (lines) => lines.filter((l) => l.msg === 'canvas try batch').at(-1)
+
+test('try-batch: runs in order, one draft per table, all deleted, one audit line without values', async (t) => {
+  const { call, calls, lines } = await harness(t)
+  const res = await call('/api/admin/canvas/try-batch', BATCH([RUN(), RUN({ choices: { ctsvReview: 'tu-choi' } }), RUN({ choices: { ctsvReview: ['bo-sung', 'duyet'] } })]))
+  assert.equal(res.statusCode, 200, res.body)
+  const { results } = res.json()
+  assert.deepEqual(Object.keys(res.json()), ['results'])
+  assert.equal(results.length, 3)
+  for (const r of results) assert.deepEqual(Object.keys(r).sort(), ['defaults', 'outcome', 'path', 'reasons', 'stoppedAt'])
+  assert.equal(results[0].outcome, 'approved')
+  assert.equal(results[1].outcome, 'rejected')
+  assert.equal(res.headers['x-ratelimit-limit'], '10')
+  const posted = calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments' && c.method === 'POST')
+  const single = await harness(t)
+  await single.call('/api/admin/canvas/try', TRY())
+  assert.equal(posted.length, single.calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments' && c.method === 'POST').length, 'as many drafts as one run')
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, posted.length)
+  assert.deepEqual(reads(calls), [])
+  const batch = lines.filter((l) => l.msg === 'canvas try batch')
+  assert.equal(batch.length, 1)
+  assert.deepEqual([batch[0].by, batch[0].key, batch[0].outcome, batch[0].runs], ['quan.tri', 'xac-nhan-sinh-vien', 'ok', 3])
+  assert.ok(!JSON.stringify(batch[0]).includes('muc-dich-bi-mat'))
+})
+
+test('try-batch: an own record, a typed key, 0 or 13 runs and a bad run each refuse the whole batch before any read', async (t) => {
+  const { call, calls, lines } = await harness(t)
+  const cases = [
+    BATCH([RUN(), RUN({ useOwnRecord: false })]), BATCH([RUN({ readKeys: { sv: 'x' } })]), BATCH([RUN()], { useOwnRecord: true }), BATCH([RUN()], { readKeys: {} }),
+    BATCH([]), BATCH(Array.from({ length: 13 }, () => RUN())), BATCH([RUN(), RUN({ choices: { ctsvReview: 'bat-ky' } })]), BATCH([RUN(), null]), BATCH('x'),
+  ]
+  for (const body of cases) {
+    const res = await call('/api/admin/canvas/try-batch', body)
+    assert.equal(res.statusCode, 400, JSON.stringify(body).slice(0, 80))
+  }
+  assert.deepEqual(reads(calls), [])
+  assert.equal(calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments').length, 0)
+  assert.ok(lines.filter((l) => l.msg === 'canvas try batch').every((l) => l.outcome === 'reads-row' || l.outcome === 'bad-input'))
+  assert.equal((await call('/api/admin/canvas/try-batch', BATCH(Array.from({ length: 12 }, () => RUN())))).statusCode, 200)
+})
+
+test('try-batch: the checks run before the runs (graph error, other group)', async (t) => {
+  const { call, lines } = await harness(t, { deployed: { 'duyet-de-cuong': deployedOf('duyet-de-cuong', 2) } })
+  const bad = BATCH([RUN({ choices: { khongCo: 'x' } })])
+  bad.graph.process.managers = ['phong-dao-tao']
+  assert.equal((await call('/api/admin/canvas/try-batch', bad)).json().message, 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại')
+  assert.equal(batchLine(lines).outcome, 'has-errors')
+  const other = await call('/api/admin/canvas/try-batch', { graph: graphOf('duyet-de-cuong'), baseVersion: 2, runs: [{}] })
+  assert.equal(other.statusCode, 403)
+  assert.equal(batchLine(lines).outcome, 'other-group')
+  const shape = await call('/api/admin/canvas/try-batch', { graph: { format: 'x' }, runs: [{}] })
+  assert.equal(shape.statusCode, 400)
+  assert.equal(batchLine(lines).outcome, 'invalid-graph')
+})
+
+test('try-batch: a run missing a value answers its own error and the others still run', async (t) => {
+  const { call } = await harness(t)
+  const res = await call('/api/admin/canvas/try-batch', BATCH([RUN(), RUN({ values: { docType: 'vay-von' } }), RUN()]))
+  assert.equal(res.statusCode, 200, res.body)
+  const { results } = res.json()
+  assert.equal(results[0].outcome, 'approved')
+  assert.equal(results[2].outcome, 'approved')
+  assert.equal(results[1].error.message, 'Hãy điền đủ giá trị để chạy thử')
+  assert.ok(results[1].error.findings.length && results[1].error.findings.every((f) => f.code === 'try-input' && typeof f.field === 'string'))
+  const all = await call('/api/admin/canvas/try-batch', BATCH([RUN({ values: {} })]))
+  assert.equal(all.statusCode, 200)
+  assert.ok(all.json().results[0].error)
+})
+
+test('try-batch: a draft removed mid-batch is a 409 for the whole batch and every draft is still deleted', async (t) => {
+  const { call, calls, lines } = await harness(t, { executeOk: 1 })
+  const res = await call('/api/admin/canvas/try-batch', BATCH([RUN(), RUN()]))
+  assert.equal(res.statusCode, 409, res.body)
+  assert.equal(res.json().message, 'Bản chạy thử vừa bị dọn, hãy chạy thử lại')
+  const posted = calls.filter((c) => c.path === '/workflow-dmn/dmn-repository/deployments' && c.method === 'POST').length
+  assert.ok(posted > 0)
+  assert.equal(calls.filter((c) => c.method === 'DELETE').length, posted)
+  assert.equal(batchLine(lines).outcome, 'failed')
+})
+
+test('try-batch: the limit is counted once per call, not per run', async (t) => {
+  const { call } = await harness(t)
+  for (let i = 0; i < 9; i++) assert.equal((await call('/api/admin/canvas/try-batch', BATCH(Array.from({ length: 12 }, () => RUN())))).statusCode, 200)
+  assert.equal((await call('/api/admin/canvas/try-batch', BATCH([RUN()]))).statusCode, 200)
+  assert.equal((await call('/api/admin/canvas/try-batch', BATCH([RUN()]))).statusCode, 429)
 })
 
 test('try: a missing value is a 400 with try-input findings', async (t) => {
