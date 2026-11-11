@@ -7,9 +7,9 @@ import { camel, keyFromName } from '../builder/spec-normalize.js'
 import { outcomeOf } from '../workflow/progress.js'
 
 export const FORMAT = 'dxos-canvas/1'
-export const KINDS = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'end']
+export const KINDS = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'write', 'end']
 export const HUMAN = new Set(['approval', 'approvalTask', 'staff', 'revise'])
-export const AUTOMATIC = new Set(['lookup', 'rule', 'branch', 'screening'])
+export const AUTOMATIC = new Set(['lookup', 'rule', 'branch', 'screening', 'write'])
 export const ISSUE = new Set(['issue', 'issueTask'])
 export const TIMER_KINDS = new Set(['approval', 'approvalTask', 'staff', 'revise', 'screening'])
 export const DECISION_ORDER = ['duyet', 'tu-choi', 'bo-sung']
@@ -20,9 +20,15 @@ export const FILE_PART = /^[a-z0-9]+(-[a-z0-9]+)*$/ // max 20 chars, checked by 
 export const LICENCE_ID = /^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$/
 export const PREFIX = {
   start: 'start', lookup: 'lookup', rule: 'rule', branch: 'gw', approval: 'approval', approvalTask: 'approval', staff: 'staff',
-  revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', end: 'end', edge: 'f', note: 'note', row: 'r',
+  revise: 'revise', screening: 'screen', issue: 'issue', issueTask: 'issue', write: 'write', end: 'end', edge: 'f', note: 'note', row: 'r',
 }
 export const NODE_SIZE = { w: 96, h: 96 }
+
+// The write block's props as the BPMN declaration holds them (bpmn.js parseWrite): a column maps from a form field or a fixed value.
+export const writeDecl = (p) => ({ view: p.view, op: p.op, key: { column: p.key.column, from: p.key.from },
+  fields: p.fields.map((f) => (f.from ? { column: f.column, from: f.from } : { column: f.column, value: f.value })) })
+export const writeProps = (w) => ({ view: w.view, op: w.op, key: { ...w.key },
+  fields: w.fields.map((f) => ({ column: f.column, from: f.from ?? null, value: f.value ?? null })) })
 export const NOTE_SIZE = { w: 200, h: 90 }
 
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',

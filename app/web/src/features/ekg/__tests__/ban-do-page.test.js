@@ -52,6 +52,7 @@ test('the map: a block per source, a line labelled with the shared entities, the
   assert.match(html, /1 \(33%\)/)
   assert.match(html, /1 ghép nhà cung cấp/)
   assert.match(html, /Chưa có nguồn gốc/)
+  assert.match(html, />Kho vận · Tài sản</, 'an open item names its source beside the owning unit')
   assert.match(html, />Chờ đồng bộ kiểm tra lại</)
   assert.match(html, /Xác nhận nhà cung cấp: “An Phat” \(Kho vận\)/)
 })
@@ -65,6 +66,9 @@ test('the map: each source names its connection level, a file a unit uploads apa
   assert.equal((html.match(/>Tự đọc</g) ?? []).length, 3, 'the three catalog views')
   assert.match(html, />Đội xe</)
   assert.match(html, /aria-label="Bản đồ liên thông: 5 nguồn, 2 cặp nguồn có thực thể chung"/)
+  const written = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, sources: [...MAP.sources, csv] }, ghi: ['ngoai_doi_xe'] })
+  assert.match(written, />Tự đọc và ghi</, 'a link that takes the tickets is at mức 3')
+  assert.doesNotMatch(written, />Tự đọc · link</)
 })
 
 test('the map: the drawing hides below md; the pair counts are a table at every width', async () => {
@@ -76,6 +80,18 @@ test('the map: the drawing hides below md; the pair counts are a table at every 
   assert.match(html, />\s*3\s*</)
   const none = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, links: [] } })
   assert.doesNotMatch(none, />Nguồn dùng chung thực thể</)
+})
+
+test('a conflict with a ticket shows its code and state, linked to the ticket; the third level counts the sources it is given', async () => {
+  const open = [...MAP.open, { id: 8, loai: 'xung-dot', state: 'mo', unit: 'ktoan', unitName: 'Phòng Kế toán', title: 'Dữ liệu lệch: Số tài khoản', view: 'kt_doi_tuong',
+    phieu: { id: 42, ma: 'PT-000042', trangThai: 'dang-ap-dung' } }]
+  const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, open } })
+  assert.match(html, /href="#\/lien-thong\?phieu=42"/)
+  assert.match(html, /PT-000042 · Đang áp dụng/)
+  const levels = await renderSfc('features/ekg/MucKetNoi.vue', { tep: 1, tuDoc: 2, ghi: 3 })
+  assert.match(levels, /3 nguồn/)
+  assert.doesNotMatch(await renderSfc('features/ekg/MucKetNoi.vue', { tep: 1, tuDoc: 2 }), /Chưa có[\s\S]*Chưa có[\s\S]*Chưa có/, 'unknown is not none')
+  assert.equal((await renderSfc('features/ekg/MucKetNoi.vue', { tep: 0, tuDoc: 0, ghi: 0 })).match(/Chưa có/g).length, 3)
 })
 
 test('an empty map says so; a failed sync shows its error', async () => {

@@ -6,7 +6,7 @@ import { roleNamer } from './managers.js'
 import { valueOfCell } from './output-values.js'
 import { ALWAYS } from '../forms/table-vars.js'
 import { labelCtx } from './label-ctx.js'
-import { MISSING_TEMPLATE, labelsOf, sourceLabel, valueNamer } from './labels.js'
+import { MISSING_TEMPLATE, columnLabel, labelsOf, sourceLabel, valueNamer } from './labels.js'
 import { t } from '../../../core/terms.js'
 import { bodySize } from './geometry.js'
 import { byOrder } from '../forms/lookup-columns.js'
@@ -64,6 +64,13 @@ export function linesOf(node, graph, catalog) {
     case 'issue': case 'issueTask': {
       const code = graph.document?.template
       return [code ? line(catalog.templates.find((x) => x.code === code)?.label ?? MISSING_TEMPLATE) : prompt(`Chưa chọn mẫu ${t('vanBan')}`)]
+    }
+    case 'write': {
+      if (!props.view) return [prompt('Chưa chọn nguồn')]
+      const col = (c) => (c ? columnLabel(ctx, props.view, c) : '…')
+      return [line(`${props.op === 'sua' ? 'Sửa dòng trong' : 'Thêm dòng vào'} ${sourceLabel(ctx, props.view)}`),
+        line(`Khóa: ${col(props.key.column)} = ${props.key.from ? labelOf(props.key.from) : '…'}`),
+        ...props.fields.map((f) => line(`${col(f.column)} ← ${f.from ? labelOf(f.from) : `"${f.value ?? ''}"`}`))]
     }
     case 'end': // the outcome shows as the card's fill and header, so no line
       return []

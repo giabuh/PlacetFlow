@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
-import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints } from '../workflow/bpmn.js'
+import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
 import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
@@ -20,6 +20,7 @@ import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
 import { sealsOf } from '../ekg/hop-den-routes.js'
+import { phieuEvents } from '../ekg/phieu.js'
 
 // The hint the process gives under a field (goiYMuc), for whoever fills it in.
 const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f, hint: hints.get(f.id) } : f))
@@ -66,7 +67,7 @@ app.post('/api/agent/draft', aiLimit, async (req) => {
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
-  return draftForm(processName(def), await startForm(svc, def.id), text)
+  return draftForm(processName(def), await startForm(svc, def.id), text, { log: req.log })
 })
 
 app.post('/api/agent/preflight', aiLimit, async (req) => {
@@ -97,7 +98,7 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   if (screening) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
     try {
-      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { readAttachment: (key) => readAttachment(key, { getFile }) })
+      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { log: req.log, readAttachment: (key) => readAttachment(key, { getFile }) })
     } catch (e) {
       req.log.error({ err: e }, 'preflight AI unavailable')
       ai = null
@@ -194,9 +195,12 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
   if (v.initiator !== req.user.username) throw new HttpError(403, `Bạn không có quyền xem ${t(terms, 'hoSo')} này`)
   const done = Boolean(hist.endTime)
-  const [task, doc] = await Promise.all([
+  const [task, doc, tickets] = await Promise.all([
     done ? null : gw(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`).then((r) => r.data[0] ?? null),
     definitionXml(svc, hist.processDefinitionId),
+    // The request's own history still reads when the ticket table cannot.
+    gw(svc, `/data/phieu_du_lieu?ho_so=eq.${pid}&select=phong_ban,trang_thai,tao_luc,doi_luc,khop_luc&order=id`)
+      .catch((err) => { req.log.warn({ err, pid: req.params.pid }, 'tickets unreadable for the timeline'); return [] }),
   ])
   const trail = parseTrail(v.approvalTrail)
   const graph = flowGraph(doc)
@@ -208,6 +212,7 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     ...parseRevisions(v.revisionHistory, terms).map((r) => ({ at: r.at, text: `Bổ sung ${t(terms, 'hoSo')}` })),
     ...trail.map((r) => ({ at: r.at, text: trailLine(r) })),
     ...(documentId && hist.endTime ? [{ at: hist.endTime, text: `Đã cấp ${t(terms, 'vanBan')}` }] : []),
+    ...phieuEvents(tickets),
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
   return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
@@ -250,11 +255,14 @@ app.get('/api/tasks/:id', async (req) => {
   const review = isReview(form)
   // A staff step: candidate groups, no decision, no assignee (spec §7 #3). Its people need the department data too.
   const staff = !review && !task.assignee
-  let linked = [], rule = null, staffValues = []
+  let linked = [], rule = null, staffValues = [], ghi = []
+  let docP = null, sourcesP = null
+  const docOf = () => (docP ??= definitionXml(svc, pi.processDefinitionId))
+  const sourcesOf = () => (sourcesP ??= labelledSources(svc))
   if (review) rule = ruleOf(v)
   if (review || staff) {
     try {
-      linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await labelledSources(svc))
+      linked = linkedData(dataObjects(await docOf()), v, await sourcesOf())
     } catch (e) {
       // A bad lookup declaration or an unreachable registry must not hide the task itself.
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
@@ -263,10 +271,21 @@ app.get('/api/tasks/:id', async (req) => {
   // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
   let hints = new Map()
   if (!review) {
-    try { hints = fieldHints(await definitionConfig(gw, svc, pi.processDefinitionId)) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
+    try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   }
   if (review) {
-    try { staffValues = staffData(await definitionXml(svc, pi.processDefinitionId), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
+    try { staffValues = staffData(await docOf(), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
+    if (!isSystemProcess(pi.processDefinitionId)) {
+      try {
+        const writes = parseWrites(dataObjects(await docOf()))
+        if (writes.length) {
+          const sources = await sourcesOf()
+          ghi = writes.map((w) => ({ nguon: sources[w.view]?.nhan || w.view, phongBan: sources[w.view]?.phong_ban || '', thaoTac: w.op }))
+        }
+      } catch (e) {
+        req.log.warn({ err: e, task: task.id }, 'write blocks unavailable')
+      }
+    }
   }
   return {
     id: task.id,
@@ -281,7 +300,7 @@ app.get('/api/tasks/:id', async (req) => {
     form: withHints(form.map((p) => ({ ...p, value: review && p.writable ? '' : p.value ?? v[p.id] ?? '' })), hints),
     details: describe(start, vars),
     // The AI label helps whoever decides; the requester's supplement step never shows it.
-    ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
+    ai: (review || staff) && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview, ...(v.aiNgoai && { aiNgoai: true }) } : null,
     ruleReasons: v.ruleReasons || null,
     issueError: v.issueError || null,
     escalation: escalationOf(v, task),
@@ -292,6 +311,7 @@ app.get('/api/tasks/:id', async (req) => {
     rule,
     mode: review ? 'review' : staff ? 'staff' : 'supplement',
     staffData: staffValues,
+    ghi,
   }
 })
 
@@ -307,7 +327,7 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '')
+  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log })
 })
 
 app.post('/api/tasks/:id', async (req) => {

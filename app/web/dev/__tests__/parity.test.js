@@ -272,6 +272,7 @@ const USER = {
   sv: { username: 'sv1', name: 'Nguyễn Văn An', roles: ['sinh-vien'] }, ctsv: { username: 'canbo.ctsv', name: 'Trần Thị Bình', roles: ['ctsv'] },
   lead: { username: 'bgd.hieutruong', name: 'Nguyễn Hiệu Trưởng', roles: ['ban-giam-doc'] }, admin: { username: 'qt.quytrinh', name: 'Lê Minh Châu', roles: ['ctsv', 'quan-tri-quy-trinh'] },
   tp: { username: 'tp.hcth', name: 'Phạm Trưởng Phòng', roles: ['nhan-vien', 'tp-hcth'] }, qtdt: { username: 'qt.daotao', name: 'Quản trị Đào tạo', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'] },
+  ht: { username: 'qt.hethong', name: 'Vũ Quản Trị', roles: ['quan-tri-he-thong'] },
 }
 // urls: '/api/…' for a GET, or [url, body] for a POST.
 async function realAll(who, urls, options) {
@@ -1004,6 +1005,8 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
     if (path === '/data/rpc/ekg_ban_tin') return F.bulletinRead()
     if (path === '/data/ban_tin_da_xem?select=key') return []
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
+    if (path.startsWith('/data/phieu_du_lieu_nhat_ky?')) return F.phieuHistory().filter((h) => h.trang_thai === 'tu-choi')
+    if (path.startsWith('/data/phieu_du_lieu?')) return F.phieuRows()
     if (path === '/workflow/query/tasks') {
       const groups = opts.body.candidateGroupIn
       const data = F.bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g))).map(({ groups: _, ...t }) => t)
@@ -1013,7 +1016,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
     if (path.startsWith('/data/cau_hinh')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  for (const who of ['lead', 'tp', 'ctsv', 'admin']) {
+  for (const who of ['lead', 'tp', 'ctsv', 'admin', 'ht']) {
     const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', ekgSync: { run: async () => ({}), touch() {}, start() {} },
       verifyUser: async () => ({ ...USER[who], token: 'user' }), narrateBulletin: async (b) => ({ text: templateSummary(b), by: 'template' }) })
     try {
@@ -1029,4 +1032,25 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
   }
   assert.ok(F.banTin('lead').items.some((i) => i.code === 'sharedContact') && !F.banTin('tp').items.some((i) => i.code === 'sharedContact'))
   assert.deepEqual(F.banTin('ctsv'), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false })
+  assert.deepEqual(F.banTin('ht').items.map((i) => i.code), ['phieuGuiLoi'], 'the administrator gets the ticket never sent, nothing else')
+  assert.ok(F.banTin('tp').items.some((i) => i.code === 'phieuQuaHan'))
+  assert.ok(F.banTin('lead').items.some((i) => i.code === 'phieuKhongApDung'))
+})
+
+// Data change tickets: the BFF route over the same rows lists the same sources and tickets for the board, the administrator
+// and the head of HCTH (only HCTH's source), and refuses whoever cannot see the map.
+test('mock tickets of Liên thông are the BFF ones for each viewer', async () => {
+  const gw = async (svc, path, opts) => (path.startsWith('/data/ns_don_vi?') ? F.BULLETIN_UNITS : F.phieuGateway(svc, path, opts))
+  for (const who of ['lead', 'ht', 'tp', 'ctsv']) {
+    const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', ekgSync: { run: async () => ({}), touch() {}, start() {} },
+      verifyUser: async () => ({ ...USER[who], token: 'user' }) })
+    try {
+      const res = await app.inject({ url: '/api/lien-thong/phieu', headers: { authorization: 'Bearer x' } })
+      const mock = await F.lienThongPhieu(who).catch((e) => ({ status: e.status, message: e.message }))
+      if (res.statusCode !== 200) assert.deepEqual({ status: res.statusCode, message: res.json().message }, mock, who)
+      else assert.deepEqual(res.json(), mock, who)
+    } finally { await app.close() }
+  }
+  assert.deepEqual((await F.lienThongPhieu('tp')).nguon.map((s) => s.view), ['ngoai_van_phong_pham'])
+  assert.ok(!JSON.stringify(await F.lienThongPhieu('ht')).includes('qtvt.example'), 'the receive address never leaves')
 })

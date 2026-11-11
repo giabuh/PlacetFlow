@@ -32,12 +32,14 @@ test('a confirmation of the knowledge graph shows its panel in place of the impa
     initiator: undefined, details: [], ai: null, rule: null, linked: [], ruleReasons: null, lastComment: null, changes: [], revisions: [], mode: 'review',
     form: [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, value: '',
       enumValues: [{ id: 'dong-y', name: 'Đúng là nhà cung cấp này' }, { id: 'khong-phai', name: 'Không phải' }] },
-    { id: 'ungVien', name: 'Nhà cung cấp được chọn', type: 'string', writable: true, value: '' }] }
+    { id: 'ungVien', name: 'Nhà cung cấp được chọn', type: 'string', writable: true, value: '' },
+    { id: 'giaTriDung', name: 'Giá trị đúng (khi chưa rõ phòng gốc)', type: 'string', writable: true, value: '' }] }
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, busy: '' })
   assert.match(html, /Đang tải nội dung cần xác nhận…/)
   assert.doesNotMatch(html, /Tác động nếu duyệt|Đang tính tác động/)
   assert.doesNotMatch(html, /undefined/)
   assert.doesNotMatch(html, /Nhà cung cấp được chọn/, 'the panel offers the candidates, not a text box')
+  assert.doesNotMatch(html, /Giá trị đúng \(khi chưa rõ phòng gốc\)/, 'nor the values of a conflict')
   const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '' })
   assert.deepEqual(await labels(page, 'f-decision'), ['Chọn…', 'Đúng là nhà cung cấp này', 'Không phải'])
 })
@@ -130,4 +132,41 @@ test('the review page marks the elements the assistant can point at and offers t
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi: async () => ({}) })
   for (const id of ['case-details', 'goi-y-tro-ly', 'tac-dong']) assert.match(html, new RegExp(`id="${id}"`), id)
   assert.match(html, /Hỏi thêm về hồ sơ này/)
+  assert.doesNotMatch(html, /Duyệt xong, hồ sơ sẽ/)
+})
+
+test('a review task with write blocks warns near the decision button which department data approving will change', async () => {
+  const base = taskDetail('task-tp1')
+  const task = {
+    ...base,
+    ghi: [
+      { nguon: 'Nhà cung cấp (phần mềm Mua hàng)', phongBan: 'Phòng Mua hàng', thaoTac: 'them' },
+      { nguon: 'Đối tượng thanh toán', phongBan: 'Phòng Kế toán', thaoTac: 'sua' },
+    ],
+  }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  const text = page.text
+  assert.match(text, /Duyệt xong, hồ sơ sẽ thêm một dòng vào dữ liệu Nhà cung cấp \(phần mềm Mua hàng\) của Phòng Mua hàng\./)
+  assert.match(text, /Duyệt xong, hồ sơ sẽ sửa một dòng trong dữ liệu Đối tượng thanh toán của Phòng Kế toán\./)
+  assert.ok(text.indexOf('Duyệt xong, hồ sơ sẽ thêm một dòng vào') > text.indexOf('Quyết định'))
+  assert.ok(text.indexOf('Duyệt xong, hồ sơ sẽ thêm một dòng vào') < text.indexOf('Xác nhận'))
+  page.unmount()
+})
+
+test('external AI badge stands right after the verdict badge in TaskDetail, and stays hidden otherwise', async () => {
+  const tip = 'Lần này AI trên máy chủ không làm được nên đã dùng AI ngoài (Claude). Nội dung của lần này đã được gửi ra ngoài máy chủ.'
+  const base = taskDetail('task-1')
+  const localHtml = await renderSfc('features/requests/TaskDetail.vue', { task: base, busy: '' })
+  assert.doesNotMatch(localHtml, /Dùng AI ngoài/)
+
+  const extHtml = await renderSfc('features/requests/TaskDetail.vue', {
+    task: { ...base, ai: { verdict: 'can-luu-y', review: 'Xem lại đơn giá.', aiNgoai: true } },
+    busy: '',
+  })
+  assert.ok(extHtml.includes(`title="${tip}"`))
+  assert.ok(extHtml.includes(`aria-label="${tip}"`))
+  const aiStart = extHtml.indexOf('id="ai-tham-dinh"')
+  const verdictPos = extHtml.indexOf('Cần lưu ý', aiStart)
+  const extPos = extHtml.indexOf('Dùng AI ngoài', aiStart)
+  assert.ok(aiStart >= 0 && verdictPos > aiStart && extPos > verdictPos, '[Cần lưu ý] [Dùng AI ngoài] order')
 })

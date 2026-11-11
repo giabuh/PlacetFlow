@@ -30,7 +30,9 @@ test('the leader sees one card per item: a number, a verdict, the buttons; the s
   const data = leader()
   const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: data })
   assert.match(html, new RegExp(`Hôm nay anh/chị cần biết ${data.the.length} việc`))
-  for (const c of data.the) assert.ok(html.includes(c.ketLuan), c.ketLuan)
+  // Five cards show; the rest wait behind "Xem thêm".
+  for (const c of data.the.slice(0, 5)) assert.ok(html.includes(c.ketLuan), c.ketLuan)
+  if (data.the.length > 5) assert.match(html, new RegExp(`Xem thêm ${data.the.length - 5} việc`))
   assert.match(html, /Nhắc người duyệt/)
   assert.match(html, /Giao tạm cho…/)
   assert.match(html, /Đã kiểm tra/)

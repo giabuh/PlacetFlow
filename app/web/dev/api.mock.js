@@ -99,6 +99,17 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (get && route === '/ban-tin') return F.banTin(who)
   // The bulletin's buttons, as the BFF answers them (server/ekg/ban-tin-routes.js); the mock keeps nothing.
   if (route.startsWith('/ban-tin/')) return banTinRoute(route, method, query, body)
+  // Liên thông with the data change tickets (luồng ghi); the owner's switch and the receive address answer as the BFF and keep nothing.
+  if (get && route === '/lien-thong/quyen') return F.lienThongQuyen(who)
+  if (get && route === '/lien-thong/ban-do') {
+    if (!F.lienThongQuyen(who).banDo) throw apiError(403, { message: 'Bạn không có quyền xem bản đồ liên thông' })
+    return F.lienThongBanDo()
+  }
+  if (get && route === '/lien-thong/cua-toi') return F.lienThongCuaToi()
+  if (get && route === '/admin/lien-thong/nguon') return F.lienThongRegistry()
+  if (get && route === '/lien-thong/phieu') return F.lienThongPhieu(who)
+  if (method === 'PUT' && /^\/lien-thong\/nguon\/\w+\/ap-ngay$/.test(route)) return { view: route.split('/')[3], apNgay: body?.apNgay === true }
+  if (method === 'PUT' && /^\/admin\/lien-thong\/nguon\/\w+\/dich$/.test(route)) return { view: route.split('/')[4], coDiaChi: Boolean(String(body?.diaChi ?? '').trim()) }
   if (get && route === '/overview') {
     // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
     const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))

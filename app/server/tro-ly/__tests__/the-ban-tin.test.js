@@ -71,3 +71,20 @@ test('a stale file and an unregistered file: one number, a short verdict, and th
   const unregistered = theOf(item('fileUnregistered', 'trung-binh', { ten: 'Tài sản kho phụ' }, { link: { route: 'lienThong', query: {} } }), HEAD)
   assert.deepEqual([unregistered.ketLuan, unregistered.nut.map((n) => n.nhan)], ['Tài sản kho phụ chưa dùng làm căn cứ', ['Đăng ký nguồn']])
 })
+
+test('tickets: one never sent, one late, one refused: the number, a short verdict and the button to the ticket', () => {
+  const link = { route: 'lienThong', query: { phieu: '4' } }
+  const late = theOf(item('phieuQuaHan', 'trung-binh', { ma: 'PT-000004', nguon: 'Nhà cung cấp', days: 9 }, { link }), HEAD)
+  assert.deepEqual([late.so, late.nhanSo, late.ketLuan], [9, 'ngày chưa khớp', 'PT-000004 · Nhà cung cấp chưa cập nhật'])
+  assert.deepEqual(late.nut.map((n) => n.nhan), ['Xem phiếu'])
+  const failed = theOf(item('phieuGuiLoi', 'cao', { ma: 'PT-000003', nguon: 'Nhà cung cấp' }, { link }), LEADER)
+  assert.deepEqual([failed.so, failed.nhanSo, failed.muc], [1, 'phiếu gửi lỗi', 'chan'])
+  const refused = theOf(item('phieuTuChoi', 'trung-binh', { ma: 'PT-000006', phongBan: 'Phòng Kế toán' }, { link }), HEAD)
+  assert.equal(refused.ketLuan, 'Phòng Kế toán giữ giá trị của mình')
+  assert.ok(words(refused.ketLuan) <= 12)
+  const softwareRefused = theOf(item('phieuKhongApDung', 'trung-binh', { ma: 'PT-000008', phongBan: 'Phòng Mua hàng', nguon: 'Nhà cung cấp' }, { link }), HEAD)
+  assert.deepEqual([softwareRefused.so, softwareRefused.nhanSo, softwareRefused.muc], [1, 'phiếu không áp dụng', 'luu-y'])
+  assert.equal(softwareRefused.ketLuan, 'Phòng Mua hàng không áp dụng PT-000008')
+  assert.deepEqual(softwareRefused.nut.map((n) => n.nhan), ['Xem phiếu'])
+  assert.ok(words(softwareRefused.ketLuan) <= 12)
+})

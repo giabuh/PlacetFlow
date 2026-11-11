@@ -16,10 +16,24 @@ export function providerOf(env = process.env) {
   return name
 }
 
-// A key alone does not switch provider: say so once so a school that expects Claude is not surprised.
-export const providerNote = (env = process.env) => env.ANTHROPIC_API_KEY && !env.LLM_PROVIDER
-  ? 'ANTHROPIC_API_KEY is set but LLM_PROVIDER is not: the local model is used. Set LLM_PROVIDER=anthropic to use Claude.'
-  : null
+// Opt-in fallback when the local model fails one call: active only on ollama with a key.
+export function fallbackOf(env = process.env) {
+  const name = env.LLM_FALLBACK || ''
+  if (!name) return null
+  if (name !== 'anthropic') throw new Error(`LLM_FALLBACK must be "anthropic" or unset; got "${name}"`)
+  return providerOf(env) === 'ollama' && Boolean(env.ANTHROPIC_API_KEY) ? 'anthropic' : null
+}
+
+// A key alone does not switch provider, and LLM_FALLBACK without a key stays local: say so once at startup.
+export function providerNote(env = process.env) {
+  if (env.LLM_FALLBACK === 'anthropic' && !env.ANTHROPIC_API_KEY) {
+    return 'LLM_FALLBACK=anthropic is set without ANTHROPIC_API_KEY: external fallback is off and only the local model is used.'
+  }
+  if (env.ANTHROPIC_API_KEY && !env.LLM_PROVIDER && env.LLM_FALLBACK !== 'anthropic') {
+    return 'ANTHROPIC_API_KEY is set but LLM_PROVIDER is not: the local model is used. Set LLM_PROVIDER=anthropic to use Claude.'
+  }
+  return null
+}
 
 // The model each provider uses unless .env names one; the eval result is labelled with the same answer.
 const localModel = (env) => env.LLM_MODEL ?? 'qwen3:4b-instruct'
@@ -29,13 +43,13 @@ export const modelOf = (env = process.env) => (providerOf(env) === 'anthropic' ?
 export const effortOf = (env = process.env) => env.ANTHROPIC_EFFORT || 'low'
 
 // --- ollama: an OpenAI-compatible /chat/completions endpoint (Ollama, vLLM). ---
-async function ollamaChat(messages, tools) {
+async function ollamaChat(messages, tools, { timeoutMs = TIMEOUT_MS } = {}) {
   const url = process.env.LLM_URL ?? 'http://ollama:11434/v1'
   const res = await fetch(`${url}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: localModel(process.env), messages, tools, temperature: 0.2 }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   })
   if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
   return (await res.json()).choices[0].message
@@ -95,11 +109,11 @@ export async function claudeChat(messages, tools, {
 }
 
 let noted = false
-export function chat(messages, tools) {
+export function chat(messages, tools, opts) {
   if (!noted) {
     noted = true
     const note = providerNote()
     if (note) console.warn(note)
   }
-  return providerOf() === 'anthropic' ? claudeChat(messages, tools) : ollamaChat(messages, tools)
+  return providerOf() === 'anthropic' ? claudeChat(messages, tools) : ollamaChat(messages, tools, opts)
 }

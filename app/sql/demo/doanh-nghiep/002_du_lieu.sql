@@ -27,7 +27,9 @@ INSERT INTO nhan_su.can_bo (ma_cb, ho_ten, don_vi, chuc_vu) VALUES
   ('tp.kho', 'Ngô Thị Lan', 'mh', 'Trưởng phòng'),
   ('ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán trưởng'),
   ('NV-NS-01', 'Cao Thị Hằng', 'ns', 'Chuyên viên nhân sự'),
-  ('NV-MH-01', 'Đinh Văn Phúc', 'mh', 'Nhân viên mua hàng')
+  ('NV-MH-01', 'Đinh Văn Phúc', 'mh', 'Nhân viên mua hàng'),
+  ('tp.mh', 'Lương Thị Hồng', 'mh', 'Trưởng phòng'),
+  ('nv.mh', 'Tạ Quang Huy', 'mh', 'Nhân viên mua hàng')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO nhan_su.lien_he (ma_cb, sdt, email, stk) VALUES
@@ -36,7 +38,9 @@ INSERT INTO nhan_su.lien_he (ma_cb, sdt, email, stk) VALUES
   ('NV-KD-03', '0908 123 456', 'thu.tran@dxos-demo.example', '0711 0000 1003'),
   ('nv.kho', '0912 000 104', 'tai.bui@dxos-demo.example', '0711 0000 1004'),
   ('tp.kho', '0912 000 105', 'lan.ngo@dxos-demo.example', '0711 0000 1005'),
-  ('ketoan', '0912 000 106', 'mai.dang@dxos-demo.example', '0711 0000 1006')
+  ('ketoan', '0912 000 106', 'mai.dang@dxos-demo.example', '0711 0000 1006'),
+  ('tp.mh', '0912 000 107', 'hong.luong@dxos-demo.example', '0711 0000 1007'),
+  ('nv.mh', '0912 000 108', 'huy.ta@dxos-demo.example', '0711 0000 1008')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO mua_hang.ncc (ma_ncc, mst, ten, sdt, email, stk) VALUES

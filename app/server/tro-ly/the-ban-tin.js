@@ -18,7 +18,7 @@ const ten = (s, n = 4) => {
   return kept.length < all.length ? `${kept.join(' ')}…` : kept.join(' ')
 }
 const XEM = { overdue: 'Xem hồ sơ', budgetRunOut: 'Xem định mức', dataConflict: 'Xem đề xuất sửa', sharedContact: 'Mở nhà cung cấp', warrantySoon: 'Xem tài sản',
-  staleFile: 'Tải bản mới', fileUnregistered: 'Đăng ký nguồn' }
+  staleFile: 'Tải bản mới', fileUnregistered: 'Đăng ký nguồn', phieuGuiLoi: 'Xem phiếu', phieuQuaHan: 'Xem phiếu', phieuTuChoi: 'Xem phiếu', phieuKhongApDung: 'Xem phiếu' }
 
 function body(item, viewer) {
   const f = item.facts ?? {}
@@ -33,6 +33,10 @@ function body(item, viewer) {
       nut: [{ ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }] }
     case 'staleFile': return { so: f.days, nhanSo: 'ngày chưa cập nhật', ketLuan: `${ten(f.ten, 6)} cần tải bản mới`, nut: [] }
     case 'fileUnregistered': return { so: 1, nhanSo: 'nguồn chưa đăng ký', ketLuan: `${ten(f.ten, 6)} chưa dùng làm căn cứ`, nut: [] }
+    case 'phieuGuiLoi': return { so: 1, nhanSo: 'phiếu gửi lỗi', ketLuan: `${f.ma} chưa tới phần mềm ${ten(f.nguon, 5)}`, nut: [] }
+    case 'phieuQuaHan': return { so: f.days, nhanSo: 'ngày chưa khớp', ketLuan: `${f.ma} · ${ten(f.nguon, 5)} chưa cập nhật`, nut: [] }
+    case 'phieuTuChoi': return { so: 1, nhanSo: 'phiếu bị từ chối', ketLuan: `${ten(f.phongBan, 4)} giữ giá trị của mình`, nut: [] }
+    case 'phieuKhongApDung': return { so: 1, nhanSo: 'phiếu không áp dụng', ketLuan: `${ten(f.phongBan, 4)} không áp dụng ${f.ma}`, nut: [] }
     case 'warrantySoon': return { so: f.days, nhanSo: 'ngày nữa hết hạn', ketLuan: `${ten(f.name, 7)} sắp hết hạn`, nut: [] }
     default: return { so: null, nhanSo: '', ketLuan: ten(item.text), nut: [] }
   }

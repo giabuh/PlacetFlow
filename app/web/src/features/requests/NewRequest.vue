@@ -18,6 +18,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import DauAi from '../../ui/DauAi.vue'
+import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
 const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String })
@@ -38,6 +39,7 @@ const preflight = ref(null)
 const notice = ref('')
 // The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
 const tuTroLy = ref(false)
+const tuTroLyNgoai = ref(false)
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
@@ -62,6 +64,7 @@ function pick(p) {
   preflight.value = null
   notice.value = nhap ? 'Trợ lý đã điền sẵn từ câu bạn hỏi. Hãy kiểm tra từng ô trước khi gửi.' : ''
   tuTroLy.value = !!nhap
+  tuTroLyNgoai.value = !!nhap?.aiNgoai
 }
 
 // Every refresh brings new process objects: compare by key so the form is kept unless another process is opened.
@@ -80,6 +83,7 @@ function adopt(fresh) {
   selected.value = fresh
   values.value = kept
   tuTroLy.value = false
+  tuTroLyNgoai.value = false
   notice.value = dropped.length ? `Biểu mẫu vừa được cập nhật, các mục sau đã thay đổi nên cần điền lại: ${dropped.join(', ')}` : 'Biểu mẫu vừa được cập nhật. Những gì bạn đã điền vẫn còn.'
 }
 
@@ -156,7 +160,7 @@ const submit = () => run('Đang gửi…', async () => {
     </UiPanel>
 
     <form v-else-if="selected" @submit.prevent="submit">
-      <UiAlert v-if="notice" class="mb-4"><DauAi v-if="tuTroLy" nhan="AI điền sẵn" class="mr-2" />{{ notice }}</UiAlert>
+      <UiAlert v-if="notice" class="mb-4"><DauAi v-if="tuTroLy" nhan="AI điền sẵn" class="mr-2" /><NhanAiNgoai v-if="tuTroLy && tuTroLyNgoai" class="mr-2" />{{ notice }}</UiAlert>
       <UiPanel :title="processTitle(selected)" :description="`Mẫu ${t('deNghi')}`">
         <div class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-4">
           <label for="assist" class="text-small font-medium">Mô tả bằng lời, trợ lý AI điền giúp — bạn kiểm tra lại trước khi gửi</label>
@@ -187,6 +191,7 @@ const submit = () => run('Đang gửi…', async () => {
             <UiBadge :tone="toneOf('preflight', preflight)">
               {{ preflight.missing.length ? 'Cần bổ sung thông tin' : (VERDICT_LABEL[preflight.verdict] ?? 'Kết quả kiểm tra') }}
             </UiBadge>
+            <NhanAiNgoai v-if="preflight.ai?.aiNgoai" />
           </h4>
           <p v-if="preflight.missing.length">Bạn bổ sung <a class="text-blue underline" :href="`#f-${preflight.missing[0].id}`" @click.prevent="toField(preflight.missing[0].id)">{{ preflight.missing[0].name }}</a> trước nhé.</p>
           <ul v-if="preflight.missing.length > 1" class="list-disc pl-5">

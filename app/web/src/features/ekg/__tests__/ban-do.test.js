@@ -37,10 +37,13 @@ test('per source: the share linked and the open items by kind; a conflict no mas
   assert.equal(openTotal(undefined), 0)
 })
 
-test('the open items by owner, then by id; a conflict with no master last, as "Chưa có nguồn gốc"', () => {
+test('the open items by owner (with the source name when known), then by id; a conflict with no master last, as "Chưa có nguồn gốc"', () => {
   assert.equal(NO_OWNER, 'Chưa có nguồn gốc')
   assert.deepEqual(openRows(OPEN).map((r) => [r.id, r.owner, r.kind]), [
     [3, 'Kho vận', 'Ghép nhà cung cấp'], [4, 'Kho vận', 'Ghép nhà cung cấp'], [5, 'Phòng Kế toán', 'Dữ liệu lệch'], [6, NO_OWNER, 'Dữ liệu lệch']])
+  assert.deepEqual(openRows(OPEN, SOURCES).map((r) => [r.id, r.owner, r.kind]), [
+    [3, 'Kho vận · Tài sản', 'Ghép nhà cung cấp'], [4, 'Kho vận · Tài sản', 'Ghép nhà cung cấp'],
+    [5, 'Phòng Kế toán · Đối tượng', 'Dữ liệu lệch'], [6, NO_OWNER, 'Dữ liệu lệch']])
 })
 
 const LIVE = [

@@ -156,7 +156,9 @@ export async function deployBundled(gw, svc, dir, sources, log) {
       log.info({ key, bundle: name }, 'bundled process deployed')
     } catch (err) {
       if (!(err.status < 500)) throw err
-      log.error({ err, detail: err.detail, key }, 'bundled process not deployed')
+      // A template that writes into a source this install has not set up (the Node-RED demo's) waits for it; not an error.
+      const waiting = err.message.split('; ').every((m) => /chưa đăng ký trong api\.nguon_du_lieu$/.test(m))
+      log[waiting ? 'warn' : 'error']({ err: waiting ? err.message : err, detail: err.detail, key }, waiting ? 'bundled process waits for its data source' : 'bundled process not deployed')
     }
   }
 }

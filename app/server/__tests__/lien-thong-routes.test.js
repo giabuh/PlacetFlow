@@ -32,12 +32,19 @@ async function fixture(t, over = {}) {
       reconcile: async () => {},
       decide: async () => [],
     },
+    phieu: {
+      list: async (viewer) => { state.viewer = viewer; return [{ view: 'mh_ncc', nhan: 'Nhà cung cấp', phieu: [] }] },
+      setApNgay: async (view, on, user) => { state.apNgay = { view, on, by: user.username }; return { view, apNgay: on } },
+      setDich: async (view, body) => { state.dich = { view, body }; return { view, coDiaChi: true } },
+      verify: async () => 0, fromRequest: async () => [], fromConflict: async () => null, decide: async () => null,
+    },
     gw: async (_token, path, opts = {}) => {
       state.paths.push({ path, body: opts.body })
       const extra = state.extra?.(path, opts)
       if (extra === undefined && path.startsWith('/data/nguon_ngoai?kieu=eq.tep&')) return []
       if (extra !== undefined) return extra
       if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
+      if (path.startsWith('/data/phieu_du_lieu?de_xuat_id=')) return state.tickets ?? []
       if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=view,nhan,phong_ban,cot,ca_nhan') return [KHO]
       if (path.startsWith('/data/nguon_du_lieu?view=eq.')) return []
       if (path === '/data/nguon_du_lieu?select=view,nhan,phong_ban,cot,ca_nhan&order=view') return [KHO, { ...KHO, view: 'ekg_ngan_sach' }, { ...KHO, view: 'mh_ncc' }]
@@ -202,6 +209,29 @@ test('the proposal behind a confirmation task is for whoever may handle the task
   assert.equal((await call('/api/tasks/t1/lien-thong', undefined, 'GET')).statusCode, 404)
 })
 
+test('a ticket proposal tells whether the caller heads the source owner and whether "áp ngay" is on', async (t) => {
+  let on = false
+  let owner = 'kho'
+  const extra = (path) => {
+    if (path === '/data/ekg_nguon?view=eq.kho_tai_san&select=don_vi') return [{ don_vi: owner }]
+    if (path === '/data/nguon_ghi?view=eq.kho_tai_san&select=ap_ngay') return on ? [{ ap_ngay: true }] : []
+    if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=cot') return [{ cot: KHO.cot }]
+    return undefined
+  }
+  const proposal = { id: 42, loai: 'phieu', trang_thai: 'cho-xac-nhan',
+    noi_dung: { title: 'Xác nhận thay đổi dữ liệu', buoc: 'confirmTicket', phieu: { id: 42, view: 'kho_tai_san', khoa: { cot: 'ma_ts', giaTri: 'TS-9' } } } }
+  const { call } = await fixture(t, { extra, proposal, user: { username: 'tp.kho', roles: ['tp-kho'] } })
+  const first = (await call('/api/tasks/t1/lien-thong', undefined, 'GET')).json()
+  assert.equal(first.laChu, true)
+  assert.equal(first.apNgay, false)
+  assert.deepEqual(first.phieu.khoa, { cot: 'ma_ts', nhan: 'Mã tài sản', giaTri: 'TS-9' })
+  on = true
+  owner = 'mh'
+  const second = await call('/api/tasks/t1/lien-thong', undefined, 'GET')
+  assert.equal(second.statusCode, 200)
+  assert.deepEqual([second.json().laChu, second.json().apNgay], [false, true])
+})
+
 test('a confirmation task is checked against its proposal before it completes; a task of another process is not', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'tp.kho', name: 'Trưởng kho', roles: ['tp-kho'] } })
   state.checkError = new HttpError(400, 'Hãy chọn một nhà cung cấp trong danh sách gợi ý')
@@ -253,4 +283,31 @@ test('file routes: a person with no unit to answer for previews nothing; a bad n
   const p = await call('/api/lien-thong/tep/xem-truoc', { csv: 'Mã,Tên\nQ1,Bình\n' })
   assert.equal(p.statusCode, 200, p.body)
   assert.deepEqual([p.json().soDong, p.json().problems, p.json().parsed], [1, [], undefined])
+})
+
+test('tickets are for whoever sees the map, scoped by the viewer; "áp ngay" goes to the service with the caller; the address is the administrator\'s', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'tp.kho', roles: ['tp-kho'], token: 'user' } })
+  const list = await call('/api/lien-thong/phieu', undefined, 'GET')
+  assert.equal(list.statusCode, 200, list.body)
+  assert.deepEqual(state.viewer, { leader: false, heads: ['kho'], admin: false })
+  assert.equal((await call('/api/lien-thong/nguon/mh_ncc/ap-ngay', { apNgay: true }, 'PUT')).statusCode, 200)
+  assert.deepEqual(state.apNgay, { view: 'mh_ncc', on: true, by: 'tp.kho' })
+  assert.equal((await call('/api/lien-thong/nguon/Bad%20View/ap-ngay', { apNgay: true }, 'PUT')).statusCode, 400)
+  assert.equal((await call('/api/admin/lien-thong/nguon/mh_ncc/dich', { diaChi: 'https://x', khoaBiMat: 'k' }, 'PUT')).statusCode, 403)
+  state.user = { username: 'nv.kho', roles: ['nhan-vien'] }
+  assert.equal((await call('/api/lien-thong/phieu', undefined, 'GET')).statusCode, 403)
+})
+
+test('the administrator sets the receive address; the secret is never logged or returned', async (t) => {
+  const { state, call } = await fixture(t)
+  const res = await call('/api/admin/lien-thong/nguon/mh_ncc/dich', { diaChi: 'https://mh.example/nhan', khoaBiMat: 'khoa-bi-mat-16-ky-tu' }, 'PUT')
+  assert.deepEqual(res.json(), { view: 'mh_ncc', coDiaChi: true })
+  assert.equal(state.dich.body.khoaBiMat, 'khoa-bi-mat-16-ky-tu')
+})
+
+test('an open conflict on the map carries its ticket\'s code, state and whether it is late, as the ticket list does', async (t) => {
+  const { call } = await fixture(t, { tickets: [{ id: 4, de_xuat_id: 2, trang_thai: 'dang-ap-dung', tao_luc: '2020-01-01T00:00:00Z' }] })
+  const open = (await call('/api/lien-thong/ban-do', undefined, 'GET')).json().open
+  assert.deepEqual(open.find((o) => o.id === 2).phieu, { id: 4, ma: 'PT-000004', trangThai: 'dang-ap-dung', quaHan: true })
+  assert.equal(open.find((o) => o.id === 1).phieu, null)
 })

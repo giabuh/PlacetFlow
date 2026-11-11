@@ -30,3 +30,11 @@ test('a confirmation decision sends the chosen vendor only with dong-y; other ta
   const review = { decision: 'duyet', ungVien: 'x' }
   assert.equal(decisionValues(review, false), review)
 })
+
+test('a conflict sends the chosen value only to fix by it, a reason only with the decisions that ask for one', () => {
+  assert.deepEqual(decisionValues({ decision: 'da-sua', giaTriDung: '1903', lyDo: 'x' }, true), { decision: 'da-sua', giaTriDung: '1903', lyDo: undefined })
+  assert.deepEqual(decisionValues({ decision: 'chap-nhan', giaTriDung: '1903', lyDo: 'Đúng' }, true), { decision: 'chap-nhan', giaTriDung: undefined, lyDo: 'Đúng' })
+  assert.deepEqual(decisionValues({ decision: 'tu-choi', lyDo: 'Sai mã' }, true), { decision: 'tu-choi', lyDo: 'Sai mã' })
+  assert.deepEqual(decisionValues({ decision: 'ap-dung', lyDo: 'gõ nhầm' }, true), { decision: 'ap-dung', lyDo: undefined })
+  assert.deepEqual(decisionValues({ decision: 'da-sua' }, true), { decision: 'da-sua' })
+})

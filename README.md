@@ -95,7 +95,7 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 
 `up.sh` trên máy mới dựng **doanh nghiệp mẫu** (`DEMO_ORG` mặc định là `doanh-nghiep`); bảng dưới là tài khoản của bản cài đó. Muốn bộ mẫu trường đại học thay vào, chạy `./scripts/init-env.sh --truong` trước `./scripts/up.sh` (tài khoản ở mục [Bộ mẫu trường đại học](#bộ-mẫu-trường-đại-học)). Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`. Mở **http://localhost:9080**.
 
-AI: mô hình mặc định chạy trên máy chủ và cần profile `ollama`; không có nó, các tính năng AI báo "không khả dụng" và luật DMN vẫn chạy. Bật bằng `COMPOSE_PROFILES=ollama` trong `.env`, xem [Mô hình AI](#mô-hình-ai).
+AI: mặc định chạy ngay trên máy chủ (`qwen3:4b-instruct` qua Ollama), **không cần khóa API**; tải xong model ở lần đầu (~2,5 GB) thì chạy **không cần mạng** và không gửi dữ liệu ra ngoài. Bật bằng `COMPOSE_PROFILES=ollama` trong `.env` rồi chạy lại `./scripts/up.sh`; chưa bật thì các tính năng AI báo "không khả dụng" và luật DMN vẫn chạy bình thường. Claude là tùy chọn bật thêm, xem [Mô hình AI](#mô-hình-ai).
 
 | Tài khoản | Vai trò | Thử gì |
 |---|---|---|
@@ -104,6 +104,8 @@ AI: mô hình mặc định chạy trên máy chủ và cần profile `ollama`; 
 | `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng; mở **Hộp đen quyết định** và Tờ căn cứ; bản đồ vận hành, đồ thị tri thức |
 | `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
 | `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
+| `nv.mh` | Nhân viên Mua hàng (`nhan-vien`) | Gửi đăng ký nhà cung cấp mới |
+| `tp.mh` | Trưởng phòng Mua hàng (`nhan-vien`, `tp-mh`) | Duyệt đăng ký nhà cung cấp; xác nhận phiếu thay đổi dữ liệu và xử lý dữ liệu lệch của Phòng Mua hàng |
 | `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
 | `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Quy chế (**Quản lý quy trình › Quy chế**), khung vẽ, triển khai, chạy thử ba quy trình chi; trang **Bài học** |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
@@ -233,13 +235,33 @@ Chi tiết từng vai trò và ai thấy màn hình nào: [docs/USER_GUIDE.md](d
 
 ## Mô hình AI
 
-Mặc định là **mô hình chạy trên máy chủ** (Ollama, `qwen3:4b-instruct`): không có gì rời khỏi máy chủ. Container Ollama nằm sau profile compose `ollama` nên `./scripts/up.sh` trên máy mới không nặng thêm; bật bằng cách thêm `COMPOSE_PROFILES=ollama` vào `.env` rồi chạy lại `./scripts/up.sh` (lần đầu tải model khoảng 2,5 GB; nên có GPU NVIDIA từ 4 GB VRAM, nối bằng dấu phẩy với profile khác, ví dụ `chat,ollama`). Chưa bật profile thì các tính năng AI báo "không khả dụng", luật DMN vẫn quyết định cấp duyệt và người duyệt tự đọc hồ sơ.
+Mặc định là **mô hình chạy trên máy chủ** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`): **không cần khóa API, không cần mạng sau lần đầu tải model, và không có dữ liệu nào rời máy chủ.** Container Ollama nằm sau profile compose `ollama` nên `./scripts/up.sh` trên máy mới không nặng thêm; bật bằng cách thêm `COMPOSE_PROFILES=ollama` vào `.env` rồi chạy lại `./scripts/up.sh` (lần đầu tải model khoảng 2,5 GB; nên có GPU NVIDIA từ 4 GB VRAM, chưa đo trên máy chỉ có CPU; có thể chậm hơn nhiều; nối bằng dấu phẩy với profile khác, ví dụ `chat,ollama`). Chưa bật profile thì các tính năng AI báo "không khả dụng", luật DMN vẫn quyết định cấp duyệt và người duyệt tự đọc hồ sơ.
 
-**Claude là lựa chọn bật thêm:** đặt `LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY` trong `.env` rồi chạy `docker compose up -d`. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được, chữ trong tệp PDF và chữ của các yếu tố tác động được gửi tới Anthropic. Chỉ đặt `ANTHROPIC_API_KEY` mà không đặt `LLM_PROVIDER` thì máy chủ vẫn dùng mô hình tại chỗ và ghi một cảnh báo vào log.
+**Claude là tùy chọn bật thêm theo hai chế độ** (cần `ANTHROPIC_API_KEY` và kết nối mạng):
+
+- **Chỉ dự phòng khi AI tại chỗ hỏng (`LLM_FALLBACK=anthropic`, giữ `LLM_PROVIDER=ollama`):** mô hình trên máy chủ vẫn làm chính. Chỉ khi một lượt gọi tại chỗ lỗi, quá thời gian chờ, vẫn sai định dạng sau lần hỏi lại theo lược đồ, hoặc một phần của **AI vẽ quy trình** bị bước kiểm tra loại bỏ hoàn toàn, máy chủ mới thử lại đúng lượt đó bằng Claude và hiện nhãn **Dùng AI ngoài** cạnh kết quả. Các lượt chạy xong trên máy chủ không gửi gì ra ngoài; chỉ ở đúng lượt có nhãn **Dùng AI ngoài**, nội dung của lượt gọi đó mới gửi tới Anthropic. Mất mạng, thiếu khóa hoặc Claude cũng lỗi thì giữ kết quả tại chỗ.
+- **Dùng hẳn Claude (`LLM_PROVIDER=anthropic`):** mọi lượt gọi AI đi thẳng tới Anthropic. Chỉ đặt `ANTHROPIC_API_KEY` mà không đặt `LLM_PROVIDER` hay `LLM_FALLBACK` (hoặc đặt `LLM_FALLBACK` mà thiếu khóa) thì máy chủ vẫn chỉ dùng mô hình tại chỗ và ghi cảnh báo vào log.
+
+**Dữ liệu rời máy chủ khi một lượt gọi đi qua Claude** (mọi lượt ở chế độ `LLM_PROVIDER=anthropic`, hoặc riêng lượt có nhãn **Dùng AI ngoài** ở chế độ `LLM_FALLBACK=anthropic`):
+
+- **Đánh giá hồ sơ:** mô tả, mục đích, ghi chú của hồ sơ; dữ liệu phòng ban bước sàng lọc tra được; chữ trong tệp PDF nếu quy trình bật đọc tệp.
+- **Hỏi đáp và trợ lý:** câu hỏi và các dữ kiện trích từ đồ thị.
+- **Tóm tắt tác động:** chữ của các yếu tố tác động.
+- **AI vẽ quy trình, quy chế, đề xuất sửa quy trình:** lời mô tả quy trình, điều khoản quy chế, bài học vướng mắc, nhãn danh mục.
+- **Gợi ý liên thông:** tên cột và dạng dữ liệu, không có giá trị dòng.
+- **Gợi ý gói cài:** `mo-ta.txt`, phòng ban, chức vụ, định mức, không có họ tên.
 
 Hỏi đáp trên đồ thị tri thức có thêm tìm kiếm theo nghĩa: đặt `EMBED_MODEL` (ví dụ `embeddinggemma`) và `COMPOSE_PROFILES=embed` (nối bằng dấu phẩy với profile khác, ví dụ `chat,embed`) để model nhúng chạy trên máy chủ cùng Ollama; để trống thì chỉ tìm theo từ khóa. Việc vector hóa không đưa dữ liệu ra ngoài; chỉ model chat nhận câu hỏi và các dữ kiện được trích.
 
-**Về số đo:** các số đo công bố được đo bằng Claude Haiku 5.5 (`claude-haiku-5-5`): trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý vẽ quy trình hợp lệ 12/12 ca. Mô hình tại chỗ mặc định **chưa được đo trên mọi bộ** như vậy. Cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
+**Về số đo:**
+
+| Chức năng | AI trên máy chủ (`qwen3:4b-instruct`) | Claude Haiku 5.5 |
+|---|---|---|
+| Đánh giá hồ sơ (mẫu hồ sơ trường học) | đối chứng 20/22, tập chỉnh 32/32 (miền sinh viên) | đối chứng 54/54 (sinh viên, đề cương, tờ trình) |
+| Hỏi đáp | tập chỉnh 30/30 (phần lớn do đường tắt bằng mã) | đối chứng 10/12 (mã ngày 09/11) |
+| AI vẽ quy trình | tập chỉnh: hợp lệ 9/10, nhóm duyệt 9/10, đúng cả bốn 6/10 | đối chứng: hợp lệ 12/12, đúng cả bốn 9/12 |
+
+Tập chỉnh là bộ câu đã dùng khi sửa prompt và mã nên số thường cao hơn thực tế; đối chứng là bộ chạy một lần, chưa dùng để chỉnh. Chưa đo: AI trên máy chủ với bộ đối chứng hỏi đáp và vẽ quy trình, hai miền đề cương và tờ trình, máy chỉ có CPU. Tệp kết quả, cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 
 ## Tài liệu
 

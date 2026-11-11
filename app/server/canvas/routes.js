@@ -4,12 +4,13 @@
 import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { isSystemProcess } from '../workflow/system.js'
-import { serializeXml, byTag, NS } from '../workflow/bpmn.js'
+import { serializeXml, byTag, NS, parseWrite } from '../workflow/bpmn.js'
 import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERRORS, BUILDER_BUG, TRY_LIMIT } from '../builder/routes.js'
 import { loadOrg, readinessOf, orgFindings } from './org.js'
 import { checkGraphShape, checkGraph, checkFiles } from './check.js'
 import { labelCtx } from './structure.js'
-import { prepareGraph, fillIds, followKey, endRenames } from './model.js'
+import { prepareGraph, fillIds, followKey, endRenames, writeDecl, writeProps } from './model.js'
+import { withWrites } from './ghi.js'
 import { graphToPackage, packageToGraph, specToGraph } from './codec.js'
 import { canvasVariables, tryGraph, tryGraphs, MAX_VISITS } from './try.js'
 import { importUnresolved, remapGraph } from './import.js'
@@ -38,6 +39,13 @@ const TOO_BIG = (terms) => `${wordsFrom(terms).T('quyTrinh')} này vượt giớ
 const BAD_RUN = 'Lựa chọn không hợp lệ'
 const BAD_SPEC = 'Bản đặc tả không đọc được'
 const BAD_CRITERIA = 'Gợi ý tiêu chí không hợp lệ'
+const BAD_WRITES = 'Khối ghi đề xuất không hợp lệ'
+// The assistant's proposed writes, read as an uploaded declaration is (bpmn.js parseWrite); null when any is not one.
+const writesOf = (ghi) => {
+  if (ghi == null) return []
+  if (!Array.isArray(ghi) || ghi.length > 3) return null
+  try { return ghi.map((w) => writeProps(parseWrite(JSON.stringify(writeDecl(w))))) } catch { return null }
+}
 const MAX_KEY = 64
 const MAX_BATCH = 12
 const PIN = /__[0-9a-f]{32}$/ // deploy.js pinDecisions suffix
@@ -84,6 +92,7 @@ export function blockOf(graph, { step, code, params }) {
     return null
   }
   if (step === 5) return typeof params.name === 'string' ? first((x) => (x.kind === 'approval' || x.kind === 'approvalTask') && x.name === params.name) : null
+  if (step === 6 && code === 'write_dropped') return null
   if (step === 6) return first((x) => (code === 'no_template' ? x.kind === 'issue' || x.kind === 'issueTask' : x.kind === 'screening'))
   return null
 }
@@ -418,16 +427,18 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
   app.post('/api/admin/canvas/from-spec', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
     requireAdmin(req.user)
-    const { spec, notes, aiCriteria } = isPlain(req.body) ? req.body : {}
+    const { spec, notes, aiCriteria, ghi } = isPlain(req.body) ? req.body : {}
     if (!isPlain(spec) || (notes != null && !(Array.isArray(notes) && notes.length <= 200))) throw new HttpError(400, BAD_SPEC)
     if (aiCriteria != null && !goodCriteria(aiCriteria)) throw new HttpError(400, BAD_CRITERIA)
+    const writes = writesOf(ghi)
+    if (!writes) throw new HttpError(400, BAD_WRITES)
     const kept = (notes ?? []).filter(keptNote)
     const skip = [...new Set(kept.filter((n) => n.code === 'part_failed' && (n.params.part === 2 || n.params.part === 3)).flatMap((n) => SKIPS[n.params.part]))]
     const svc = await bffToken()
     const sources = await loadSources(gw, svc)
     const { terms } = await loadConfig(gw, svc, req.log)
     let graph
-    try { graph = specToGraph(normalizeSpec(spec), { sources, skip }) } catch (err) { throw codecBug(req, err) }
+    try { graph = withWrites(specToGraph(normalizeSpec(spec), { sources, skip }), writes) } catch (err) { throw codecBug(req, err) }
     fits(graph, terms)
     return { graph, notes: kept.map((n) => ({ node: blockOf(graph, n), code: n.code, params: n.params })), aiCriteria: aiCriteria ?? [] }
   }))

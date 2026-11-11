@@ -22,6 +22,7 @@ import GoiYTroLy from './GoiYTroLy.vue'
 import GiaDiem from './GiaDiem.vue'
 import NutDoThi from '../ekg/NutDoThi.vue'
 import UiButton from '../../ui/UiButton.vue'
+import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 defineProps({ busy: String })
 const SIZE = 56
@@ -111,7 +112,7 @@ const barOf = (m) => {
 // "Mở biểu mẫu đã điền": the draft goes to its form; the person checks it and presses Gửi there.
 function moBieuMau(m) {
   if (!m.answer?.deNghi) return
-  giuNhap(m.answer.deNghi, m.cau)
+  giuNhap(m.answer.deNghi, m.cau, m.answer.aiNgoai)
   navigate?.('start', { key: m.answer.deNghi.key })
 }
 
@@ -244,7 +245,10 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
                 <UiButton size="sm" variant="primary" @click="moBieuMau(m)">Mở biểu mẫu đã điền</UiButton>
                 <span class="text-micro text-fog">Chưa gửi đi; anh/chị kiểm tra rồi tự bấm Gửi.</span>
               </div>
-              <span v-if="BADGE[m.answer.answer.by]" class="text-micro text-fog">{{ m.answer.answer.by === 'ai' ? `✦ ${BADGE.ai}` : BADGE[m.answer.answer.by] }}</span>
+              <div v-if="BADGE[m.answer.answer.by] || m.answer.aiNgoai" class="flex flex-wrap items-center gap-1.5">
+                <span v-if="BADGE[m.answer.answer.by]" class="text-micro text-fog">{{ m.answer.answer.by === 'ai' ? `✦ ${BADGE.ai}` : BADGE[m.answer.answer.by] }}</span>
+                <NhanAiNgoai v-if="m.answer.aiNgoai" />
+              </div>
             </div>
           </div>
         </template>

@@ -5,7 +5,7 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp danh s
 
 | Tệp | Nội dung |
 |---|---|
-| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER` mặc định là `ollama` (model chạy trên máy chủ, bật bằng profile `ollama`, dữ liệu ở lại máy chủ); `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển sang Claude và gửi chữ của hồ sơ tới Anthropic. Chỉ có khóa mà không có `LLM_PROVIDER` thì vẫn dùng model tại chỗ ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
+| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER` mặc định là `ollama` (model chạy trên máy chủ, bật bằng profile `ollama`, không cần khóa API, tải xong model thì chạy không cần mạng, không có dữ liệu nào rời máy chủ); `LLM_FALLBACK=anthropic` cùng `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống) giữ model tại chỗ làm chính, các lượt chạy xong trên máy chủ không gửi gì ra ngoài, chỉ khi một lượt gọi tại chỗ lỗi/sai định dạng (hoặc một phần AI vẽ quy trình bị loại bỏ) mới gửi nội dung của đúng lượt đó sang Claude và hiện nhãn **Dùng AI ngoài**; `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển hẳn sang Claude và gửi nội dung của mọi lượt gọi AI (mô tả/ghi chú/dữ liệu sàng lọc và chữ PDF của hồ sơ, câu hỏi và dữ kiện đồ thị, chữ yếu tố tác động, mô tả quy trình/quy chế/bài học/nhãn danh mục, tên cột và dạng dữ liệu liên thông, hoặc `mo-ta.txt` cùng phòng ban/chức vụ/định mức của gói cài) tới Anthropic. Chỉ có khóa mà không đặt `LLM_PROVIDER` hay `LLM_FALLBACK` (hoặc đặt `LLM_FALLBACK` mà thiếu khóa) thì vẫn chỉ dùng model tại chỗ ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
 | `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer của token Keycloak (`${PUBLIC_URL}/auth/realms/dxos`), và địa chỉ in vào mã QR cùng dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên ban đầu của tổ chức (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Giữ biến này, ứng dụng cần nó khi khởi động; đổi tên ở màn hình **Cài đặt**, và đừng sửa `ORG_NAME` sau khi đã cấp giấy nào, vì trang kiểm chứng dùng nó cho các giấy cấp trước khi tên được niêm phong trong sổ. Đổi xong chạy `docker compose up -d --wait` |
 | `.env`: `DEMO_ORG` | `doanh-nghiep` (doanh nghiệp mẫu) là mặc định; `truong` chạy demo trường học (dữ liệu và tài khoản riêng), do `scripts/init-env.sh --truong` đặt. Chỉ được đọc khi có dữ liệu demo (xem [Nâng cấp](UPGRADING.md)) |
 | `.env`: `DEMO_DATA`, `KEYCLOAK_REALM_FILE` | Mặc định là bản demo của doanh nghiệp mẫu (dữ liệu mẫu, realm `realm-doanh-nghiep.json`); demo trường học dùng `realm-dxos.json`. Đơn vị khác dùng `scripts/init-env.sh --sach "<Tên đơn vị>"` để chạy không dữ liệu mẫu, xem [Dùng cho một tổ chức khác](../guides/DEPLOY_FOR_ORGANIZATION.md) |
@@ -147,4 +147,35 @@ Các ô trên trang **Ứng dụng** nằm trong `app/server/integrations/apps.j
 
 **Mức 2, tự đọc.** Phần mềm của phòng có cơ sở dữ liệu: tạo một view chỉ đọc trong schema `api` trỏ tới bảng của phòng (qua foreign data wrapper hoặc bản sao), cấp `SELECT` cho `app_service`, rồi thêm một dòng vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Từ đó nguồn hiện trong danh sách đăng ký như mọi view khác. Phần mềm chỉ xuất được CSV qua HTTPS thì dùng **Nguồn từ link CSV** (quản trị hệ thống), DX-OS đọc lại mỗi 30 phút.
 
-**Mức 3, tự đọc và ghi.** DX-OS không ghi vào dữ liệu của phòng. Bật webhook (mục Webhook ở trên) để mỗi kết quả đã duyệt được gửi sang phần mềm của phòng (hoặc n8n, Node-RED đứng giữa); phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó.
+**Mức 3, tự đọc và ghi.** DX-OS không ghi vào dữ liệu của phòng. Một thay đổi (từ hồ sơ đã duyệt qua khối **Ghi vào dữ liệu phòng ban**, hoặc từ dữ liệu lệch) là một phiếu thay đổi dữ liệu; nguồn có **địa chỉ nhận thay đổi** thì phiếu đã được đồng ý tự gửi tới phần mềm của phòng, phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó. Quản trị hệ thống đặt địa chỉ nhận và **khóa bí mật** (16–200 ký tự) cho từng nguồn ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu** (**Đặt địa chỉ nhận**); để trống địa chỉ là tắt mức 3 của nguồn đó. Mức 3 không dùng `WEBHOOK_URL`, và khóa không bao giờ hiện lại sau khi lưu. Nguồn tải tệp không có địa chỉ nhận.
+
+Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
+
+```json
+{
+  "id": "PT-000006",
+  "event": "phieu.thay-doi",
+  "at": "2026-11-10T17:10:30.000Z",
+  "org": "CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)",
+  "data": {
+    "nguon": "ngoai_nha_cung_cap",
+    "thaoTac": "them",
+    "khoa": { "cot": "ma_so_thue", "giaTri": "0310000003" },
+    "truong": [{ "cot": "ten_nha_cung_cap", "cu": null, "moi": "Công ty An Phát" }, { "cot": "so_tai_khoan", "cu": null, "moi": "0071000123456" }],
+    "lyDo": { "loai": "ho-so", "tieuDe": "Công ty An Phát", "link": "http://localhost:9080/#/de-nghi/7552e36c-…" }
+  }
+}
+```
+
+`thaoTac` là `them` (thêm dòng) hoặc `sua` (sửa dòng có `khoa.cot` = `khoa.giaTri`); `truong` chỉ có các cột được đổi, kèm giá trị cũ (`cu`, `null` khi thêm) và mới. Tiêu đề HTTP: `X-DXOS-Event: phieu.thay-doi`, `X-DXOS-Delivery: PT-…` (không đổi khi gửi lại) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân bằng khóa bí mật của nguồn>`, kiểm như mục Webhook ra. Bên nhận trả 2xx là đã ghi: phiếu thành **Đã gửi** và DX-OS đọc lại nguồn ngay để đóng phiếu khi thấy giá trị mới. Trả `409` kèm lời nhắn là từ chối: phiếu thành **Bị từ chối** và giữ lời nhắn. Mã khác, quá thời gian hay chuyển hướng thì gửi lại theo lịch của webhook, tối đa 8 lần, rồi phiếu thành **Gửi lỗi** và bản tin báo quản trị hệ thống. Địa chỉ phải là HTTPS; HTTP chỉ khi `WEBHOOK_ALLOW_HTTP=true` (demo nội bộ).
+
+**Demo Node-RED: phần mềm Phòng Mua hàng.** Flow mẫu có thẻ **Phần mềm Phòng Mua hàng**: `GET /mua-hang` mở trang xem danh sách nhà cung cấp trên trình duyệt (tự làm mới mỗi 5 giây, tô màu dòng vừa đổi trong 1 phút qua), `GET /mua-hang/nha-cung-cap.csv` trả danh sách nhà cung cấp ở dạng CSV (ba dòng mẫu, lưu ở `/data/du-lieu/nha-cung-cap.csv`), `POST /mua-hang/thay-doi` kiểm chữ ký bằng `WEBHOOK_SECRET` rồi thêm hoặc sửa dòng trong tệp đó (`401` sai chữ ký, `409` khi sửa một mã số thuế không có). Thêm vào `.env`:
+
+```bash
+COMPOSE_PROFILES=noi        # có Chat thì: COMPOSE_PROFILES=chat,noi
+DEMO=1                      # cho phép link http://nodered:1880 (chỉ host và cổng này, không HTTPS)
+WEBHOOK_SECRET=<chuỗi ngẫu nhiên, ít nhất 16 ký tự>
+WEBHOOK_ALLOW_HTTP=true
+```
+
+Với dữ liệu demo doanh nghiệp và `DEMO=1`, lúc khởi động app tự làm một lần các bước người quản trị và trưởng phòng sẽ làm: thêm nguồn link `http://nodered:1880/mua-hang/nha-cung-cap.csv` tên "Nhà cung cấp (phần mềm Mua hàng)" của Phòng Mua hàng, đăng ký và xác nhận nó (khóa Mã số thuế), đặt địa chỉ nhận `http://nodered:1880/mua-hang/thay-doi` với khóa `WEBHOOK_SECRET`. Bước nào đã có thì bỏ qua, nên thay đổi của quản trị viên sau đó được giữ. Nhờ vậy mẫu **Đăng ký nhà cung cấp mới** được triển khai và chạy trọn vòng: hồ sơ được duyệt, trưởng Mua hàng đồng ý phiếu, Node-RED ghi dòng mới, DX-OS đọc lại và phiếu thành **Đã khớp**. Node-RED chưa chạy lúc app khởi động thì app ghi cảnh báo và thử lại ở lần khởi động sau; mẫu chờ nguồn của nó (cảnh báo, không phải lỗi). Xem danh sách của Node-RED trên trình duyệt tại `http://localhost:1880/mua-hang` (hoặc đọc tệp CSV: `curl http://localhost:1880/mua-hang/nha-cung-cap.csv`).

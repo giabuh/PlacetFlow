@@ -23,6 +23,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 const props = defineProps({ task: { type: Object, required: true }, busy: String, initialImpact: Object, impact: Object, callApi: { type: Function, default: api } })
 const emit = defineEmits(['back', 'done'])
@@ -132,11 +133,17 @@ const isLong = (field) => String(field.value).length > 60
 // supplement step) it is a tinted block with the same heading and badge, so there is no card in a card.
 const AiOpinion = (p) => {
   const title = 'Trợ lý AI thẩm định'
-  const badge = () => h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict)
+  const badges = () => [
+    h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict),
+    ...(p.ai.aiNgoai ? [h(NhanAiNgoai)] : []),
+  ]
   const body = () => [h('p', p.ai.review), h('small', { class: 'mt-2 block text-micro text-fog' }, 'AI chỉ góp ý. Quyết định thuộc về bạn.')]
-  if (!p.inset) return h(UiPanel, { title, class: stripe(toneOf('verdict', p.ai.verdict)) }, { actions: badge, default: body })
+  if (!p.inset) return h(UiPanel, { title, class: stripe(toneOf('verdict', p.ai.verdict)) }, { actions: badges, default: body })
   return h('section', { class: 'rounded-card bg-paper-soft p-4', 'aria-labelledby': 'h-ai' }, [
-    h('div', { class: 'mb-2 flex flex-wrap items-start justify-between gap-3' }, [h('h4', { id: 'h-ai', class: 'text-title font-semibold' }, title), badge()]),
+    h('div', { class: 'mb-2 flex flex-wrap items-start justify-between gap-3' }, [
+      h('h4', { id: 'h-ai', class: 'text-title font-semibold' }, title),
+      h('div', { class: 'flex flex-wrap items-center gap-2' }, badges()),
+    ]),
     ...body(),
   ])
 }
@@ -332,8 +339,11 @@ const download = (key) => runTask('Đang tải…', async () => {
             <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
             <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
           </div>
-          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien') : task.form" /></div>
+          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien' && f.id !== 'giaTriDung') : task.form" /></div>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
+          <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
+            <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
+          </UiAlert>
         </div>
 
         <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
@@ -346,7 +356,7 @@ const download = (key) => runTask('Đang tải…', async () => {
     </div>
 
       <aside v-if="hasAside" id="case-aside" :hidden="collapsible && !showDetails" class="min-w-0 flex-col gap-4" :class="collapsible && !showDetails ? 'hidden' : 'flex'" aria-label="Dữ liệu liên thông">
-        <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" :proposal="proposal" :error="proposalError" :loading="proposalLoading" />
+        <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" v-model:pick="taskValues.giaTriDung" :proposal="proposal" :error="proposalError" :loading="proposalLoading" :call-api="props.callApi" />
         <ImpactPanel v-if="showImpact && !lienThong" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
         <UiPanel v-if="verdict" id="kiem-tra-luat" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
           <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>

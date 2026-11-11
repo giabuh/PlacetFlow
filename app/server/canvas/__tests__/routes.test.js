@@ -867,3 +867,16 @@ test('open: the refusals say the org word for a process', async (t) => {
   assert.equal(gone.statusCode, 404)
   assert.equal(gone.json().message, 'Không tìm thấy thủ tục')
 })
+
+test('from-spec: proposed writes are drawn before the approved result; a bad list is a 400', async (t) => {
+  const { call } = await harness(t)
+  const ghi = [{ view: 'hoc_phan', op: 'sua', key: { column: 'ma_hp', from: 'title' }, fields: [{ column: 'ten_hp', from: null, value: 'x' }] }]
+  const res = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), ghi })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().graph.nodes.filter((x) => x.kind === 'write').map((x) => x.props), ghi)
+  for (const bad of ['x', [1], Array(4).fill(ghi[0]), [{ ...ghi[0], op: 'xoa' }], [{ ...ghi[0], key: null }]]) {
+    const r = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), ghi: bad })
+    assert.equal(r.statusCode, 400, JSON.stringify(bad))
+    assert.deepEqual(r.json(), { message: 'Khối ghi đề xuất không hợp lệ' })
+  }
+})

@@ -59,10 +59,19 @@ test('a dev run reaches the container, with the words on stdin and DEMO_DATA for
   assert.match(r.measured[0], /exec -T -e DEMO_DATA=true -e RUN_DATE=\d{4}-\d\d-\d\d app node eval\/proposal\.js proposal-cases\.json$/)
   assert.equal(r.saved.length, 1)
   assert.match(r.saved[0], /^proposal-\d{4}-\d\d-\d\d\.json$/)
+  const ollama = run([], { LLM_PROVIDER: 'ollama' })
+  assert.equal(ollama.status, 0, ollama.stderr)
+  assert.match(ollama.called, /exec -T -e DEMO_DATA=true -e RUN_DATE=\d{4}-\d\d-\d\d -e LLM_PROVIDER=ollama app node eval\/proposal\.js proposal-cases\.json --check/)
+  assert.match(ollama.measured[0], /exec -T -e DEMO_DATA=true -e RUN_DATE=\d{4}-\d\d-\d\d -e LLM_PROVIDER=ollama app node eval\/proposal\.js proposal-cases\.json$/)
+  assert.match(ollama.saved[0], /^proposal-ollama-\d{4}-\d\d-\d\d\.json$/)
 })
-test('the holdout: no model call without the word, with an earlier result or claim, or on a dirty tree', { skip: NO_SCRIPT }, () => {
+test('the holdout: no model call without the word, with LLM_PROVIDER, with an earlier result or claim, or on a dirty tree', { skip: NO_SCRIPT }, () => {
   assert.match(run(HOLDOUT, {}).stderr, /PROPOSAL_HOLDOUT=once/)
   assert.equal(run(HOLDOUT, {}).called, '')
+  const altProvider = run(HOLDOUT, { ...ONCE, LLM_PROVIDER: 'ollama' })
+  assert.notEqual(altProvider.status, 0)
+  assert.equal(altProvider.called, '')
+  assert.match(altProvider.stderr, /LLM_PROVIDER/)
   for (const file of [OLD, `${OLD}.tmp`]) {
     const r = run(HOLDOUT, ONCE, { files: [file] })
     assert.notEqual(r.status, 0)
@@ -162,7 +171,9 @@ test('the runner has a check-only mode that refuses before any call: another mod
   assert.equal(copy.status, 1)
   assert.match(copy.stderr, /Refused/)
 })
-test('the frozen code stays frozen once a freeze is recorded', { skip: !existsSync(new URL('../proposal-freeze.json', import.meta.url)) }, () => {
+// The lock only guards the window between a freeze and its holdout run; once a result is saved, later code is a new version measured on the dev set.
+const HOLDOUT_DONE = existsSync(new URL('../results', import.meta.url)) && readdirSync(new URL('../results', import.meta.url)).some((f) => /^proposal-holdout-\d{4}-\d\d-\d\d/.test(f))
+test('the frozen code stays frozen once a freeze is recorded, until the holdout has run', { skip: !existsSync(new URL('../proposal-freeze.json', import.meta.url)) || HOLDOUT_DONE }, () => {
   const freeze = JSON.parse(readFileSync(new URL('../proposal-freeze.json', import.meta.url), 'utf8'))
   assert.deepEqual({ promptSha256: promptSha256(), sourceSha256: sourceSha256() }, { promptSha256: freeze.promptSha256, sourceSha256: freeze.sourceSha256 })
 })

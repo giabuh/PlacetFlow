@@ -24,5 +24,6 @@ export const T = {
   graphNodes: 25,           // the small graph of the panel
   conflictStaleDays: 7,     // the bulletin: a data conflict open a week or more is cao
   staleFileDays: 30,        // the bulletin: an uploaded department file not renewed for a month is likely out of date
+  phieuQuaHanDays: 7,       // the bulletin and the ticket list: a data change ticket not matched in a week is late
   overdueHighDays: 7,       // the bulletin: a review waiting a week or more is cao
 }

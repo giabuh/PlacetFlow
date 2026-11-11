@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The integration map page (spec 2, C9; App.vue opens it for whoever GET /api/lien-thong/quyen lets see it): the three
-     connection levels, the files of the viewer's unit, the map for whoever may see it, the registration for the system
+     connection levels, the files of the viewer's unit, the data change tickets and the map for whoever may see it, the registration for the system
      administrator. -->
 <script setup>
 import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
@@ -11,6 +11,8 @@ import BanDoMap from './BanDoMap.vue'
 import DangKyNguon from './DangKyNguon.vue'
 import MucKetNoi from './MucKetNoi.vue'
 import DuLieuPhong from './DuLieuPhong.vue'
+import PhieuDuLieu from './PhieuDuLieu.vue'
+import { levelCount, readCount } from './phieu.js'
 import { isCsv } from './ban-do.js'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -43,16 +45,21 @@ const conflict = linkQuery['xung-dot']
 onMounted(load)
 const mine = ref(null)
 // Files count from the files this viewer answers for (all of them for the administrator); read sources from the map.
+const tickets = ref(null)
 const counts = computed(() => ({ tep: mine.value?.nguon.length ?? 0,
-  tuDoc: (map.value?.sources.filter((s) => !isCsv(s.view)).length ?? 0) + (registry.value?.links?.length ?? 0) }))
+  tuDoc: readCount([...(map.value?.sources ?? []).filter((s) => !isCsv(s.view)).map((s) => s.view),
+    ...(registry.value?.links ?? []).filter((l) => l.kieu !== 'tep').map((l) => l.view)], tickets.value ?? []),
+  ghi: tickets.value ? levelCount(tickets.value, 'ghi') : null }))
+const ghiViews = computed(() => (tickets.value ?? []).filter((s) => s.muc === 'ghi').map((s) => s.view))
 watch(inject(RELOAD), load)
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <MucKetNoi :tep="counts.tep" :tu-doc="counts.tuDoc" />
+    <MucKetNoi :tep="counts.tep" :tu-doc="counts.tuDoc" :ghi="counts.ghi" />
     <DuLieuPhong :busy="busy" @loaded="(m) => (mine = m)" />
-    <BanDoMap v-if="map" :map="map" />
+    <PhieuDuLieu v-if="banDo" :busy="busy" :quan-tri="quanTri" @loaded="(n) => (tickets = n)" />
+    <BanDoMap v-if="map" :map="map" :ghi="ghiViews" />
     <UiPanel v-else-if="banDo"><p class="text-body text-fog">{{ busy ? 'Đang tải…' : 'Chưa tải được bản đồ liên thông.' }}</p></UiPanel>
     <UiAlert v-if="quanTri && registryError" tone="error">{{ registryError }}</UiAlert>
     <DangKyNguon v-else-if="quanTri && registry" :registry="registry" :busy="busy" @changed="load" />

@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
+import { mountSfc } from '../../../../dev/mount-sfc.mjs'
 
 const NGUON = { id: 3, loai: 'nguon', state: 'mo', title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)', view: 'kho_tai_san', nhan: 'Tài sản',
   phong_ban: 'Kho vận', unitName: 'Kho vận', thuc_the: 'Asset', kindLabel: 'Tài sản', khoa: 'ma_ts', goc: [], nguon: 'ai', ly_do: 'Theo tên cột', by: 'qt.hethong',
@@ -58,8 +59,70 @@ test('values two departments disagree on: each record with its value, the master
   assert.match(html, /Lệch so với gốc/, 'not by colour alone')
 })
 
+test('a conflict with a master says what is fixed to what; without one, the values are choices for the chosen value', async () => {
+  const html = await render({ proposal: LECH })
+  assert.match(html, /Sẽ sửa: <span class="whitespace-nowrap">190355550040<\/span> <span class="whitespace-nowrap">→ 190355550004<\/span> \(Phòng Kế toán\)/)
+  assert.match(html, /class="[^"]*whitespace-nowrap[^"]*">DT-004<\/td>/)
+  assert.match(html, /class="[^"]*whitespace-nowrap[^"]*">190355550040<\/span>/)
+  assert.doesNotMatch(html, /wrap-anywhere">19035555/)
+  assert.match(html, /Chọn “Sửa theo giá trị đúng” để sửa thành giá trị của phòng gốc \(Phòng Mua hàng\), hoặc “Phòng tôi đúng” kèm lý do\./)
+  assert.doesNotMatch(html, /Sửa theo phòng gốc/)
+  assert.doesNotMatch(html, /name="giaTriDung"/)
+  const none = { ...LECH, master: null, deviating: null, members: LECH.members.map((m) => ({ ...m, master: false })) }
+  const picked = await render({ proposal: none, pick: '190355550040' })
+  assert.match(picked, /Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; mỗi bản ghi khác giá trị đó thành một phiếu cho phòng ban chủ nguồn xác nhận\./)
+  assert.doesNotMatch(picked, /hoặc giá trị đã chọn/)
+  assert.match(picked, /<input[^>]*type="radio"[^>]*name="giaTriDung"[^>]*value="190355550040"[^>]*checked/)
+  assert.match(picked, /class="[^"]*whitespace-nowrap[^"]*">190355550040<\/span>/)
+  assert.equal(picked.match(/name="giaTriDung"/g).length, 2)
+})
+
+const TICKET = { id: 42, loai: 'phieu', state: 'cho-xac-nhan', title: 'Xác nhận thay đổi dữ liệu', buoc: 'confirmTicket',
+  phieu: { id: 42, ma: 'PT-000042', view: 'ngoai_nha_cung_cap', nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', thaoTac: 'sua',
+    ['kh' + 'oa']: { cot: 'ma_so_thue', nhan: 'Mã số thuế', giaTri: '0312000999' },
+    truong: [{ cot: 'stk', nhan: 'Số tài khoản', cu: '1903', moi: '1904', khaiNiem: 'Vendor.bankAccount' }],
+    lyDo: { loai: 'ho-so', tieuDe: 'Đổi tài khoản An Phát', quyTrinh: 'doi-tai-khoan', nguoiGui: 'nv.mh', nguoiDuyet: 'tp.mh' }, hoSo: 'p1', trangThai: 'cho-xac-nhan', muc: 'ghi', quaHan: false } }
+
+test('a data change ticket: the source, the row, each change and why; what the step asks', async () => {
+  const html = await render({ proposal: TICKET })
+  assert.match(html, /Phiếu thay đổi dữ liệu/)
+  assert.match(html, /PT-000042 · Nhà cung cấp của Phòng Mua hàng: sửa dòng Mã số thuế = 0312000999/)
+  assert.match(html, /Số tài khoản: 1903 → 1904/)
+  assert.match(html, /Đổi tài khoản An Phát/)
+  assert.match(html, /“Không đồng ý”/)
+  const apply = await render({ proposal: { ...TICKET, buoc: 'applyOwn', state: 'dang-ap-dung' } })
+  assert.match(apply, /Phiếu tự đóng khi lần đọc sau thấy giá trị mới/)
+})
+
 test('loading and an error replace the content', async () => {
   assert.match(await render({ proposal: null, loading: true }), /Đang tải nội dung cần xác nhận…/)
   const failed = await render({ proposal: null, error: 'Không còn nội dung cần xác nhận cho việc này' })
   assert.match(failed, /Không còn nội dung cần xác nhận cho việc này/)
+})
+
+test('the owner head confirming a request ticket can switch on "áp ngay" right in the panel', async () => {
+  const ownerOff = { ...TICKET, laChu: true, apNgay: false }
+  assert.doesNotMatch(await render({ proposal: { ...ownerOff, apNgay: true } }), /Áp ngay cho nguồn này/)
+  assert.doesNotMatch(await render({ proposal: { ...ownerOff, laChu: false } }), /Áp ngay cho nguồn này/)
+  assert.doesNotMatch(await render({ proposal: { ...ownerOff, buoc: 'applyOwn' } }), /Áp ngay cho nguồn này/)
+  const conflictTicket = { ...ownerOff, phieu: { ...TICKET.phieu, lyDo: { loai: 'xung-dot', tieuDe: 'Dữ liệu lệch' } } }
+  assert.doesNotMatch(await render({ proposal: conflictTicket }), /Áp ngay cho nguồn này/)
+
+  const calls = []
+  let fail = true
+  const callApi = async (path, opts = {}) => {
+    calls.push({ path, method: opts.method, body: opts.body })
+    if (fail) throw new Error('Chưa lưu được công tắc')
+    return { view: 'ngoai_nha_cung_cap', apNgay: true }
+  }
+  const page = await mountSfc('features/ekg/LienThongPanel.vue', { proposal: ownerOff, error: '', loading: false, callApi })
+  assert.match(page.text, /Lần sau phiếu từ hồ sơ đã duyệt của nguồn này không cần hỏi lại\?/)
+  await page.press('Áp ngay cho nguồn này')
+  assert.deepEqual(calls, [{ path: '/lien-thong/nguon/ngoai_nha_cung_cap/ap-ngay', method: 'PUT', body: { apNgay: true } }])
+  assert.match(page.text, /Chưa lưu được công tắc/)
+  fail = false
+  await page.press('Áp ngay cho nguồn này')
+  assert.match(page.text, /Đã bật áp ngay\. Tắt lại ở trang Liên thông\./)
+  assert.doesNotMatch(page.text, /Áp ngay cho nguồn này/)
+  assert.ok(page.find((p) => p.href === '#/lien-thong?phieu=42'))
 })

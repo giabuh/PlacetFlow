@@ -68,7 +68,7 @@ export function createDeXuat({ chat = llmChat, log } = {}) {
         loaiChi: lesson.categories.map((c) => c.label), coLuat: Boolean(lesson.proposal),
         luatSoanSan: lesson.proposal && { loaiChi: lesson.proposal.category.label, tuSoTien: lesson.proposal.amount.min, noiDung: lesson.proposal.text },
         bieuMau: fields.map((f) => ({ ma: f.id, ten: f.name, kieu: f.type, batBuoc: !!f.required, goiY: f.hint ?? '' })) })
-      const out = kiemDeXuat(toolArgs(await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content }], [TOOL]), 'de_xuat_sua'), { lesson, fields })
+      const out = kiemDeXuat(toolArgs(await chat([{ role: 'system', content: SYSTEM }, { role: 'user', content }], [TOOL], { feature: 'bai-hoc', log }), 'de_xuat_sua'), { lesson, fields })
       if (out) return { ...out, boi: 'ai' }
       log?.warn('bai hoc: the AI change did not fit the form, the rule proposal is offered')
     } catch (err) {

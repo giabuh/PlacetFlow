@@ -163,3 +163,14 @@ test('cards use the org terms, not hard-coded business words', async () => {
     applyConfig({})
   }
 })
+
+test('write: no source yet, then the operation, the key and each column with where its value comes from', () => {
+  const catalog = { ...CATALOG, sources: [...CATALOG.sources, { view: 'ncc', nhan: 'Nhà cung cấp', cot: { mst: { nhan: 'Mã số thuế' }, ten: { nhan: 'Tên nhà cung cấp' }, tt: { nhan: 'Trạng thái' } } }] }
+  const g = G([node('start', { fields: [field('title', 'Tiêu đề'), field('so_thue', 'Mã số thuế')] })])
+  const blank = { view: '', op: 'them', key: { column: '', from: '' }, fields: [] }
+  assert.deepEqual(summaryOf(node('write', blank), g, catalog).lines, [{ icon: '', text: 'Chưa chọn nguồn', muted: true }])
+  const set = { view: 'ncc', op: 'them', key: { column: 'mst', from: 'so_thue' }, fields: [{ column: 'ten', from: 'title', value: null }] }
+  assert.deepEqual(summaryOf(node('write', set), g, catalog).lines.map((l) => l.text), ['Thêm dòng vào Nhà cung cấp', 'Khóa: Mã số thuế = Mã số thuế', 'Tên nhà cung cấp ← Tiêu đề'])
+  const change = { ...set, op: 'sua', key: { column: 'mst', from: '' }, fields: [{ column: 'tt', from: null, value: 'Đang giao dịch' }] }
+  assert.deepEqual(summaryOf(node('write', change), g, catalog).lines.map((l) => l.text), ['Sửa dòng trong Nhà cung cấp', 'Khóa: Mã số thuế = …', 'Trạng thái ← "Đang giao dịch"'])
+})

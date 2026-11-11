@@ -107,5 +107,179 @@
     "x": 520,
     "y": 120,
     "wires": []
+  },
+  {
+    "id": "mua-hang-tab",
+    "type": "tab",
+    "label": "Phần mềm Phòng Mua hàng",
+    "disabled": false,
+    "info": "Đóng vai phần mềm của Phòng Mua hàng trong demo Liên thông dữ liệu.\nGET /mua-hang: trang HTML xem danh sách nhà cung cấp (tự làm mới mỗi 5 giây, tô màu dòng vừa đổi trong 60 giây).\nGET /mua-hang/nha-cung-cap.csv: danh sách nhà cung cấp (DX-OS đọc như một nguồn link CSV).\nPOST /mua-hang/thay-doi: nhận phiếu thay đổi dữ liệu mức 3 của DX-OS, kiểm chữ ký bằng WEBHOOK_SECRET rồi ghi vào /data/du-lieu/nha-cung-cap.csv; 401 sai chữ ký, 409 khi sửa một nhà cung cấp không có."
+  },
+  {
+    "id": "mua-hang-list-in",
+    "type": "http in",
+    "z": "mua-hang-tab",
+    "name": "GET danh sách",
+    "url": "/mua-hang/nha-cung-cap.csv",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "mua-hang-list"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-list",
+    "type": "function",
+    "z": "mua-hang-tab",
+    "name": "Danh sách nhà cung cấp",
+    "func": "// Phòng Mua hàng's own list (sample data); DX-OS reads it as a CSV link source and never writes it.\n// Hòa Bình is also in Mua hàng's database, the master of its bank account, with another one: the demo's conflict.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst HEAD = 'Mã số thuế,Tên nhà cung cấp,Số tài khoản,Ngân hàng'\nif (!fs.existsSync(FILE)) {\n  fs.mkdirSync('/data/du-lieu', { recursive: true })\n  fs.writeFileSync(FILE, `${HEAD}\\n0310000001,Công ty TNHH Ánh Dương (DỮ LIỆU MẪU),0071000000001,Vietcombank\\n0310000002,Công ty CP Minh Phát (DỮ LIỆU MẪU),1903000000002,Techcombank\\n9900100005,Công ty TNHH Vận tải Hòa Bình (mẫu),190355559005,BIDV\\n`)\n}\nmsg.statusCode = 200\nmsg.headers = { 'Content-Type': 'text/csv; charset=utf-8' }\nmsg.payload = fs.readFileSync(FILE, 'utf8')\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "crypto",
+        "module": "crypto"
+      },
+      {
+        "var": "fs",
+        "module": "fs"
+      }
+    ],
+    "x": 350,
+    "y": 80,
+    "wires": [
+      [
+        "mua-hang-list-out"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-list-out",
+    "type": "http response",
+    "z": "mua-hang-tab",
+    "name": "Trả CSV",
+    "statusCode": "",
+    "headers": {},
+    "x": 560,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "mua-hang-change-in",
+    "type": "http in",
+    "z": "mua-hang-tab",
+    "name": "POST thay đổi",
+    "url": "/mua-hang/thay-doi",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 160,
+    "wires": [
+      [
+        "mua-hang-change"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-change",
+    "type": "function",
+    "z": "mua-hang-tab",
+    "name": "Nhận thay đổi",
+    "func": "// Checks DX-OS's signature, then writes the change as Phòng Mua hàng's software would; 409 when a change finds no row.\n// The body was read as JSON; JSON.stringify gives back the exact string DX-OS signed.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst RECENT = '/data/du-lieu/nha-cung-cap-vua-doi.json'\nconst COLS = ['ma_so_thue', 'ten_nha_cung_cap', 'so_tai_khoan', 'ngan_hang']\nconst secret = env.get('WEBHOOK_SECRET') || ''\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(msg.payload)).digest('hex')\nconst got = String(msg.req.headers['x-dxos-signature'] || '')\nif (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {\n  node.warn('Sai chữ ký, bỏ qua: ' + (msg.req.headers['x-dxos-delivery'] || ''))\n  msg.statusCode = 401\n  msg.payload = 'Sai chữ ký'\n  return msg\n}\n// The list is made by its first read; until then DX-OS should try again later.\nif (!fs.existsSync(FILE)) { msg.statusCode = 503; msg.payload = 'Chưa có danh sách nhà cung cấp'; return msg }\nconst id = msg.payload.id\nconst d = msg.payload.data\nconst lines = fs.readFileSync(FILE, 'utf8').trim().split('\\n')\nconst rows = lines.slice(1).map((l) => l.split(','))\nconst at = rows.findIndex((r) => r[0] === d.khoa.giaTri)\nif (d.thaoTac === 'sua' && at < 0) {\n  msg.statusCode = 409\n  msg.payload = `Không thấy nhà cung cấp có ${d.khoa.cot} = ${d.khoa.giaTri}`\n  return msg\n}\nconst row = at >= 0 ? rows[at] : [String(d.khoa.giaTri).replace(/[,\\n]/g, ' '), '', '', '']\n// A comma or line break in a value would break this simple CSV.\nfor (const f of d.truong) { const i = COLS.indexOf(f.cot); if (i > 0) row[i] = String(f.moi ?? '').replace(/[,\\n]/g, ' ') }\nif (at < 0) rows.push(row)\nfs.writeFileSync(FILE, [lines[0], ...rows.map((r) => r.join(','))].join('\\n') + '\\n')\nconst now = Date.now()\nlet recent = {}\ntry { if (fs.existsSync(RECENT)) recent = JSON.parse(fs.readFileSync(RECENT, 'utf8')) || {} } catch {}\nfor (const k of Object.keys(recent)) if (now - recent[k] > 60000) delete recent[k]\nrecent[String(d.khoa.giaTri)] = now\nfs.writeFileSync(RECENT, JSON.stringify(recent))\nnode.status({ fill: 'green', shape: 'dot', text: id + ' ' + new Date().toLocaleTimeString('vi-VN') })\nmsg.statusCode = 200\nmsg.payload = { ok: true, phieu: id }\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "crypto",
+        "module": "crypto"
+      },
+      {
+        "var": "fs",
+        "module": "fs"
+      }
+    ],
+    "x": 350,
+    "y": 160,
+    "wires": [
+      [
+        "mua-hang-change-out"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-change-out",
+    "type": "http response",
+    "z": "mua-hang-tab",
+    "name": "Trả kết quả",
+    "statusCode": "",
+    "headers": {},
+    "x": 560,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "mua-hang-page-in",
+    "type": "http in",
+    "z": "mua-hang-tab",
+    "name": "GET trang xem",
+    "url": "/mua-hang",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 240,
+    "wires": [
+      [
+        "mua-hang-page"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-page",
+    "type": "function",
+    "z": "mua-hang-tab",
+    "name": "Xem danh sách nhà cung cấp",
+    "func": "// Browser view over the exact CSV file GET /mua-hang/nha-cung-cap.csv reads; highlights rows changed in the last 60s.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst RECENT = '/data/du-lieu/nha-cung-cap-vua-doi.json'\nconst esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;')\nconst pad = (n) => String(n).padStart(2, '0')\nconst now = Date.now()\n// Container clock is UTC; shift +7h so the demo screen shows Vietnam time.\nconst vn = new Date(now + 7 * 3600000)\nconst luc = `${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}:${pad(vn.getUTCSeconds())} ${pad(vn.getUTCDate())}/${pad(vn.getUTCMonth() + 1)}/${vn.getUTCFullYear()}`\nlet recent = {}\ntry { if (fs.existsSync(RECENT)) recent = JSON.parse(fs.readFileSync(RECENT, 'utf8')) || {} } catch {}\nconst raw = fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8').trim() : ''\nconst rows = raw ? raw.split('\\n').slice(1).filter(Boolean).map((l) => l.split(',')) : []\nconst body = rows.length === 0\n  ? '<p class=\"empty\">Chưa có danh sách</p>'\n  : `<table><thead><tr><th scope=\"col\">Mã số thuế</th><th scope=\"col\">Tên</th><th scope=\"col\">Số tài khoản</th><th scope=\"col\">Ngân hàng</th></tr></thead><tbody>${rows.map((r) => {\n    const hot = typeof recent[r[0]] === 'number' && now - recent[r[0]] >= 0 && now - recent[r[0]] <= 60000\n    return `<tr${hot ? ' class=\"vua-doi\"' : ''}><td class=\"num\">${esc(r[0])}</td><td class=\"name\">${esc(r[1])}</td><td class=\"num\">${esc(r[2])}</td><td class=\"bank\">${esc(r[3])}</td></tr>`\n  }).join('')}</tbody></table><p class=\"legend\"><span class=\"swatch\"></span>Dòng tô màu: vừa thay đổi trong 1 phút qua</p>`\nconst title = 'Phần mềm Phòng Mua hàng (mô phỏng) — Danh sách nhà cung cấp'\nconst css = '*{box-sizing:border-box;margin:0;padding:0}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;line-height:1.5;color:#0f172a;background:#f8fafc;padding:32px 24px}main{max-width:1040px;margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:24px 28px}h1{font-size:20px;font-weight:700;margin-bottom:4px}.updated{font-size:12.5px;color:#475569;margin-bottom:18px}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #e2e8f0;vertical-align:top}th{font-size:12px;font-weight:600;color:#475569;background:#f1f5f9;border-top:1px solid #e2e8f0;white-space:nowrap}.num{font-variant-numeric:tabular-nums;white-space:nowrap}.name{overflow-wrap:break-word}.bank{white-space:nowrap}tr.vua-doi td{background:#fef9c3}.legend{font-size:12.5px;color:#475569;margin-bottom:14px}.swatch{display:inline-block;width:12px;height:12px;background:#fef08a;border:1px solid #eab308;border-radius:3px;vertical-align:-2px;margin-right:6px}.empty{padding:20px 16px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;color:#475569;margin-bottom:18px}.note{font-size:12.5px;color:#64748b}'\nmsg.statusCode = 200\nmsg.headers = { 'Content-Type': 'text/html; charset=utf-8' }\nmsg.payload = `<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta http-equiv=\"refresh\" content=\"5\"><title>${title}</title><style>${css}</style></head><body><main><h1>${title}</h1><p class=\"updated\">Cập nhật lúc ${luc}</p>${body}<p class=\"note\">Trang này đóng vai phần mềm riêng của phòng; PlacetFlow đọc danh sách qua /mua-hang/nha-cung-cap.csv và gửi phiếu thay đổi tới /mua-hang/thay-doi</p></main></body></html>`\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "fs",
+        "module": "fs"
+      }
+    ],
+    "x": 370,
+    "y": 240,
+    "wires": [
+      [
+        "mua-hang-page-out"
+      ]
+    ]
+  },
+  {
+    "id": "mua-hang-page-out",
+    "type": "http response",
+    "z": "mua-hang-tab",
+    "name": "Trả HTML",
+    "statusCode": "",
+    "headers": {},
+    "x": 580,
+    "y": 240,
+    "wires": []
   }
 ]

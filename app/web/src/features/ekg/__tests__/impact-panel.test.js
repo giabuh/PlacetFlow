@@ -61,4 +61,10 @@ test('the budget line shows what is left, or the overrun, and the run-out date',
   const over = await render({ remaining: -2_000_000, runOut: '2026-11-07' }) // the server sets runOut to today when nothing is left
   assert.match(over, /· vượt 2\.000\.000 đ/)
   assert.doesNotMatch(over, /còn lại|hết vào khoảng/)
+  assert.doesNotMatch(over, /Dùng AI ngoài/)
+
+  const baseAi = { ...base, summary: { text: 'Ngân sách vượt 4.500.000 đ.', by: 'ai', aiNgoai: true } }
+  const aiHtml = await renderSfc('features/ekg/ImpactPanel.vue', { impact: baseAi, error: '', loading: false })
+  assert.ok(aiHtml.indexOf('AI tóm tắt') < aiHtml.indexOf('Dùng AI ngoài'))
+  assert.match(aiHtml, /aria-label="Lần này AI trên máy chủ không làm được nên đã dùng AI ngoài \(Claude\)\./)
 })

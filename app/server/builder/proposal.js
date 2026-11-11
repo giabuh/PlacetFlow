@@ -3,6 +3,7 @@
 // "Thử lại bước này". Nothing here can write: no deploy, no build, no platform call.
 import { HttpError } from '../errors.js'
 import { chat as modelChat, toolArgs } from '../ai/agent.js'
+import { claudeChat, fallbackOf } from '../ai/llm.js'
 import { validateSpec } from './spec.js'
 import { buildMessages, TOOL_NAME, toolOf } from './proposal-prompts.js'
 import { finishSpec, repairPart, sanitizePartial } from './proposal-repair.js'
@@ -14,6 +15,7 @@ const openErrors = (spec, part, catalog) => validateSpec(spec, { sources: Object
 // reached or refuses; detail holds the error's name and status only, since a provider's message is outside our control.
 export async function proposePart({ description, part, partial, catalog }, deps = {}) {
   const ask = deps.chat ?? modelChat
+  const env = deps.env ?? (deps.chat ? {} : process.env)
   const base = sanitizePartial(partial, part)
   const failed = () => {
     const spec = finishSpec(base)
@@ -23,18 +25,26 @@ export async function proposePart({ description, part, partial, catalog }, deps 
   const { messages, cut } = buildMessages(part, description, finishSpec(base), catalog)
   let message
   try {
-    message = await ask(messages, [toolOf(part)])
+    message = await ask(messages, [toolOf(part)], { feature: 'proposal', log: deps.log })
   } catch (e) {
     throw Object.assign(new HttpError(503, 'Trợ lý AI đang không khả dụng'), { detail: `${e?.name ?? 'Error'}${e?.status ? ` ${e.status}` : ''}` })
   }
-  let args
-  try {
-    args = toolArgs(message, TOOL_NAME)
-  } catch {
-    return failed()
+  let aiNgoai = Boolean(message?.fallback)
+  const parseAndRepair = (msg) => {
+    try { return repairPart(part, toolArgs(msg, TOOL_NAME), { catalog, base }) } catch { return null }
   }
-  const repaired = repairPart(part, args, { catalog, base })
+  let repaired = parseAndRepair(message)
+  // When repair drops the whole part on a local call and LLM_FALLBACK=anthropic is set, retry that part once on Claude.
+  if (!repaired && !aiNgoai && fallbackOf(env) === 'anthropic') {
+    const meta = { feature: 'proposal', part, reason: 'part_failed', provider: 'anthropic' }
+    if (deps.log?.warn) deps.log.warn(meta, 'proposal: local part failed repair, falling back to Claude')
+    else console.warn('proposal: local part failed repair, falling back to Claude', meta)
+    try {
+      repaired = parseAndRepair(await (deps.fallbackChat ?? claudeChat)(messages, [toolOf(part)]))
+      if (repaired) aiNgoai = true
+    } catch { /* keep the local failed part */ }
+  }
   if (!repaired) return failed()
   const notes = cut ? [{ step: FIRST_STEP[part], kind: 'check', code: 'catalog_cut', params: {} }, ...repaired.notes] : repaired.notes
-  return { part, status: 'ok', ...repaired, notes, openErrors: openErrors(repaired.spec, part, catalog) }
+  return { part, status: 'ok', ...repaired, notes, openErrors: openErrors(repaired.spec, part, catalog), ...(aiNgoai && { aiNgoai: true }) }
 }

@@ -79,6 +79,7 @@ const KIND_TITLES = {
   screening: () => 'Sàng lọc AI',
   issue: (c) => `Cấp ${t(c, 'vanBan')}`,
   issueTask: (c) => `Cấp ${t(c, 'vanBan')} (một cổng)`,
+  write: (c) => `Ghi vào dữ liệu ${t(c, 'phongBan')}`,
   end: () => 'Kết quả',
 }
 

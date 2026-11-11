@@ -1,0 +1,68 @@
+{
+  "format": "dxos-canvas/1",
+  "process": {
+    "key": "dang-ky-nha-cung-cap",
+    "keySource": "imported",
+    "name": "Đăng ký nhà cung cấp mới",
+    "description": "Nhân viên đề nghị thêm một nhà cung cấp. Trưởng phòng Mua hàng duyệt thì nhà cung cấp được ghi vào danh sách của Phòng Mua hàng.",
+    "department": "Phòng Mua hàng",
+    "managers": ["tp-mh"],
+    "starters": ["nhan-vien"],
+    "licence": null,
+    "doc": ""
+  },
+  "layout": "di",
+  "viewOnly": null,
+  "lookups": [],
+  "tables": [],
+  "screening": null,
+  "document": null,
+  "nodes": [
+    {
+      "id": "start", "kind": "start", "name": "Nhân viên đề nghị", "position": { "x": 0, "y": 0 }, "size": { "w": 240, "h": 96 }, "doc": "",
+      "props": {
+        "fields": [
+          { "id": "title", "name": "Tên nhà cung cấp", "type": "string", "required": true },
+          { "id": "maSoThue", "name": "Mã số thuế", "type": "string", "required": true },
+          { "id": "soTaiKhoan", "name": "Số tài khoản", "type": "string", "required": true },
+          { "id": "nganHang", "name": "Ngân hàng", "type": "string", "required": false }
+        ]
+      },
+      "parts": {}, "timer": null
+    },
+    {
+      "id": "approval1", "kind": "approval", "name": "Trưởng phòng Mua hàng duyệt", "position": { "x": 280, "y": 0 }, "size": { "w": 240, "h": 96 }, "doc": "",
+      "props": { "groups": ["tp-mh"], "groupFrom": null, "decisions": ["duyet", "tu-choi"], "exceptionNote": false },
+      "parts": { "gateway": "approval1Gw", "doneFlow": "approval1Done" }, "timer": null
+    },
+    {
+      "id": "write1", "kind": "write", "name": "Ghi vào danh sách nhà cung cấp", "position": { "x": 560, "y": 0 }, "size": { "w": 240, "h": 96 }, "doc": "",
+      "props": {
+        "view": "ngoai_nha_cung_cap", "op": "them", "key": { "column": "ma_so_thue", "from": "maSoThue" },
+        "fields": [
+          { "column": "ten_nha_cung_cap", "from": "title", "value": null },
+          { "column": "so_tai_khoan", "from": "soTaiKhoan", "value": null },
+          { "column": "ngan_hang", "from": "nganHang", "value": null }
+        ]
+      },
+      "parts": {}, "timer": null
+    },
+    {
+      "id": "end-approved", "kind": "end", "name": "Được duyệt", "position": { "x": 840, "y": 0 }, "size": { "w": 240, "h": 96 }, "doc": "",
+      "props": { "outcome": "approved" }, "parts": {}, "timer": null
+    },
+    {
+      "id": "end-rejected", "kind": "end", "name": "Bị từ chối", "position": { "x": 560, "y": 240 }, "size": { "w": 240, "h": 96 }, "doc": "",
+      "props": { "outcome": "rejected" }, "parts": {}, "timer": null
+    }
+  ],
+  "edges": [
+    { "id": "f1", "source": "start", "port": "out", "target": "approval1", "label": "" },
+    { "id": "f2", "source": "approval1", "port": "duyet", "target": "write1", "label": "" },
+    { "id": "f3", "source": "approval1", "port": "tu-choi", "target": "end-rejected", "label": "" },
+    { "id": "f4", "source": "write1", "port": "out", "target": "end-approved", "label": "" }
+  ],
+  "notes": [],
+  "imports": null,
+  "dropped": []
+}

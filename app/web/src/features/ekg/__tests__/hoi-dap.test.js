@@ -88,4 +88,18 @@ test('a spending answer: the suggestion with its chips, the budget bar, the pric
   const html = await renderSfc('features/ekg/HoiDap.vue', { initial: F.suyLuanKetQua() })
   for (const s of ['Gửi được, nhưng xem lại giá', 'Giá +13% so với 3 lần trước', 'Đã dùng 350 tr', 'trung vị 71 tr', 'Mở biểu mẫu đã điền',
     'Bản nháp: Đề nghị khác gửi Phòng Hành chính - Tổng hợp', 'Theo Điều 5:', 'Bạn kiểm tra rồi tự bấm Gửi']) assert.ok(html.includes(s), s)
+  assert.doesNotMatch(html, /Dùng AI ngoài/)
+})
+
+test('external AI badge stands right after the AI source mark with its privacy tooltip, and stays hidden on local runs', async () => {
+  const a = hoiDapAnswer()
+  const html = await renderSfc('features/ekg/HoiDap.vue', { initial: { ...a, aiNgoai: true } })
+  const tip = 'Lần này AI trên máy chủ không làm được nên đã dùng AI ngoài (Claude). Nội dung của lần này đã được gửi ra ngoài máy chủ.'
+  assert.ok(html.includes(`title="${tip}"`), 'carries hover title')
+  assert.ok(html.includes(`aria-label="${tip}"`), 'carries aria-label')
+  assert.ok(html.includes('border-dashed'), 'uses UiBadge system tone')
+  const aiPos = html.indexOf('AI trả lời, đã đối chiếu số liệu')
+  const extPos = html.indexOf('Dùng AI ngoài')
+  const searchPos = html.indexOf('Tìm theo nghĩa')
+  assert.ok(aiPos >= 0 && extPos > aiPos && searchPos > extPos, 'placed immediately after ✦ source mark and before search note')
 })

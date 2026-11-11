@@ -71,6 +71,27 @@ export function ruleFindings(graph, ctx) {
   })
   rule(() => { if (proc.keySource === 'name' && !KEY.test(deriveKey(graph))) add('process-name', 'Hãy đặt tên quy trình') })
   rule(() => { if (proc.starters?.length === 0) add('starters-empty', 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi') })
+  // A write block (Liên thông, luồng ghi): a source, a key column and the field holding its value, each other column once.
+  const formIds = new Set(nodes.filter((x) => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise').flatMap((x) => x.props.fields.map((f) => f.id)))
+  const formOrLookup = (v) => v === 'initiator' || formIds.has(v) || lookups.some((l) => v === `${l.name}_found` || v.startsWith(`${l.name}_`))
+  rule(() => {
+    for (const n of nodes.filter((x) => x.kind === 'write')) {
+      const p = n.props
+      const at = { node: n.id }
+      if (!p.view || !p.key.column || !p.key.from || !p.fields.length || p.fields.some((f) => !f.column || (!f.from && f.value === null))) {
+        add('write-setup', `Bước "${nameOf(n)}" chưa chọn đủ nguồn, cột khóa cùng mục giữ giá trị khóa, và các cột cần ghi`, at)
+        continue
+      }
+      const from = [p.key.from, ...p.fields.filter((f) => f.from).map((f) => f.from)].find((v) => !formOrLookup(v))
+      if (from) { add('write-setup', `Bước "${nameOf(n)}" chỉ lấy giá trị từ một mục biểu mẫu hoặc dữ liệu tra cứu, không từ "${label(from)}"`, at); continue }
+      const cot = sourceOf(p.view)?.cot
+      if (!cot) { if (!isUnresolved('source', p.view)) add('write-setup', `Nguồn dữ liệu của bước "${nameOf(n)}" không còn trong hệ thống: hãy chọn lại nguồn`, at); continue }
+      const columns = [p.key.column, ...p.fields.map((f) => f.column)]
+      const missing = columns.find((c) => !Object.hasOwn(cot, c))
+      if (missing) add('write-setup', `Nguồn "${sourceLabel(lc, p.view)}" không có cột "${missing}" mà bước "${nameOf(n)}" ghi vào`, at)
+      else if (new Set(columns).size !== columns.length) add('write-setup', `Bước "${nameOf(n)}" ghi một cột hai lần`, at)
+    }
+  })
   rule(() => { for (const l of lookups) if (!sourceOf(l.view) && !isUnresolved('source', l.view)) add('lookup-source', `Một nguồn dữ liệu của bước tra cứu không còn trong hệ thống: hãy chọn lại nguồn`, { var: l.name }) })
   rule(() => {
     for (const l of lookups) {

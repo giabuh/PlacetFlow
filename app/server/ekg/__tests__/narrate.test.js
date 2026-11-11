@@ -36,6 +36,26 @@ test('an answer whose numbers all come from the factors is the AI\'s', async () 
   assert.deepEqual(await narrate(impact), { text: 'Ngân sách Marketing 2026 đã dùng 92% nếu duyệt; số tiền 45.000.000 đ sát ngưỡng 50.000.000 đ.', by: 'ai' })
 })
 
+test('money written with triệu or tr matches the exact dot-grouped figure in the factors, and nothing looser', async () => {
+  const f = { level: 'trung-binh', factors: [
+    { level: 'trung-binh', text: 'Ngân sách 2026 gồm 12.000.000 đ đang chờ duyệt và 1.500.000 đ phí khác.' },
+  ] }
+  for (const s of [
+    'Ngân sách 2026 gồm 12 triệu đang chờ duyệt.',
+    'Ngân sách 2026 gồm 12 tr đang chờ duyệt.',
+    'Ngân sách 2026 gồm 12 triệu đồng đang chờ duyệt và 1,5 triệu phí khác.',
+  ]) {
+    assert.equal((await createNarrator({ chat: answering(s) })(f)).by, 'ai', s)
+  }
+  const rounded = { level: 'cao', factors: [{ level: 'cao', text: 'Số tiền 12.500.000 đ vượt ngưỡng.' }] }
+  assert.equal((await createNarrator({ chat: answering('Số tiền 12 triệu vượt ngưỡng.') })(rounded)).by, 'template')
+  const countOnly = { level: 'cao', factors: [{ level: 'cao', text: 'Có 12 đề nghị đang chờ.' }] }
+  assert.equal((await createNarrator({ chat: answering('Có 12 triệu đang chờ.') })(countOnly)).by, 'template')
+  assert.equal((await createNarrator({ chat: answering('Ngân sách 2026 đã dùng 12%.') })(f)).by, 'template')
+  const neg = { level: 'cao', factors: [{ level: 'cao', text: 'Sau khi duyệt còn -12.000.000 đ.' }] }
+  assert.equal((await createNarrator({ chat: answering('Sau khi duyệt còn 12 triệu.') })(neg)).by, 'template')
+})
+
 test('a stray number, an empty or long answer, a failure or a timeout gives the fixed sentence', async () => {
   for (const chat of [answering('Đã dùng 93%.'), answering(''), answering('x'.repeat(601)), async () => { throw new Error('no key') }, () => new Promise(() => {})]) {
     const narrate = createNarrator({ chat, timeoutMs: 20 })

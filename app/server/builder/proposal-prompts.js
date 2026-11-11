@@ -16,20 +16,21 @@ const PART_TEXT = {
     'Đánh dấu required cho mục mà mô tả nói phải có. Điều kiện hay luật chỉ đọc được mục bắt buộc.',
     'Ví dụ: "Đăng ký dùng phòng họp, ghi nội dung họp, số người và chọn tầng 1 hoặc 2" cho các mục Nội dung họp (string), Số người (long), Tầng (enum với hai giá trị).'].join('\n'),
   2: ['Việc của bạn: chọn nguồn dữ liệu cần tra và viết các luật cảnh báo. Không có nguồn hay luật nào phù hợp thì để danh sách rỗng.',
-    'Nguồn: view là mã trong danh mục; from là initiator (tra theo người gửi), mã của một mục, hoặc <view>.<cột> của nguồn đứng trước. Nguồn cá nhân chỉ tra theo người gửi.',
+    'Chỉ chọn nguồn mà mô tả nhắc tới, không tự thêm nguồn khác. Nguồn: view là mã trong danh mục; nguồn cá nhân chỉ tra theo initiator; nguồn dùng chung đặt from là mã của mục giữ [cột tra] (ví dụ title, muc1) hoặc <view>.<cột> của nguồn đứng trước.',
     'Luật: when là các điều kiện cùng đúng; var và ref là mã mục trong <da_co>, initiator, <view>.<cột> hoặc <view>.found. op là một trong == != < > <= >=. value là số, chữ, true hoặc false; viết số tiền bằng chữ số đầy đủ. Mỗi mục chỉ so sánh một lần trong một luật. reason là lý do ngắn cho người xử lý đọc.',
     'Luật chỉ thêm lý do để người xử lý đọc, không chặn gì. Luật đọc cột của một nguồn thì nên có thêm một luật <view>.found == false.',
     'Ví dụ: "Tra thông tin người gửi; số người trên 20 thì lưu ý" cho một nguồn nhân sự tra theo initiator và luật muc1 > 20 với lý do "Số người trên 20".'].join('\n'),
   3: ['Việc của bạn: viết các cấp duyệt, chọn mẫu văn bản, và gợi ý tiêu chí AI nếu mô tả có nêu điều cần lưu ý.',
-    'Mỗi cấp duyệt: name là tên bước; group là mã vai trò trong danh mục, hoặc from_column là <view>.<cột> được đánh dấu [nhóm duyệt] của một nguồn đã chọn. Mô tả nêu một vai trò cố định có trong danh mục thì dùng group của vai trò đó. Chỉ người duyệt tùy theo người gửi hay theo từng đề nghị (ví dụ quản lý trực tiếp của người gửi) mới dùng from_column, nếu có cột [nhóm duyệt] đúng người đó. Không có cả vai trò lẫn cột phù hợp thì để group rỗng và ghi lời mô tả vào unmatched.',
+    'Chỉ tạo đúng các cấp duyệt mà mô tả nêu ra. Mỗi cấp duyệt: name là tên bước; group là mã vai trò trong danh mục, hoặc from_column là <view>.<cột> được đánh dấu [nhóm duyệt] của một nguồn đã chọn. Mô tả nêu một vai trò cố định có trong danh mục thì dùng group của vai trò đó. Chỉ người duyệt tùy theo người gửi hay theo từng đề nghị (ví dụ quản lý trực tiếp của người gửi, nhóm phụ trách) mới dùng from_column, nếu có cột [nhóm duyệt] đúng người đó; khi dùng from_column thì để group rỗng. Không có cả vai trò lẫn cột phù hợp thì để group rỗng và ghi tên người duyệt vào unmatched.',
     'Chỉ khi mô tả nói duyệt theo mức (ví dụ theo số tiền) mới viết routing: mỗi case có when, value là tên mức, reason; default là mức còn lại; khi đó when_level của từng cấp là mức mà cấp đó phụ trách. Case đọc cột của một nguồn cần một case chỉ hỏi <view>.found == false đứng trước.',
     'Cấp cố định chỉ dùng khi không tìm thấy dữ liệu ở cấp theo cột thì đặt only_if_not_found = true và để cuối cùng.',
     'template là mã mẫu văn bản phù hợp nhất. ai_criteria là các câu ngắn về điều cần lưu ý khi đọc nội dung; không có thì bỏ qua.',
+    'Nếu duyệt xong cần thêm hoặc sửa một dòng trong dữ liệu của một phòng (ví dụ thêm nhà cung cấp vào danh sách của Phòng Mua hàng), điền writes: view là nguồn trong danh mục, op là them hoặc sua, key là cột khóa của nguồn và mã mục giữ giá trị khóa, fields là các cột lấy từ mã một mục (from) hoặc một giá trị cố định (value). Quy trình duyệt thông thường thì bỏ qua writes.',
     'Ví dụ: "Trưởng nhóm duyệt, trên 20 triệu thì lên Ban lãnh đạo" cho routing một case muc1 > 20000000 với value cap-cao, default cap-thuong, cấp đầu when_level cap-thuong, cấp sau when_level cap-cao.'].join('\n'),
 }
 const CONDITION = { type: 'object', properties: { var: { type: 'string' }, op: { type: 'string', enum: ['==', '!=', '<', '>', '<=', '>='] },
-  // No JSON type: a number, a text or a boolean. Whether Ollama's endpoint takes this is unverified (spec §14.2).
-  value: { description: 'Số, chữ, true hoặc false' }, ref: { type: 'string' } }, required: ['var', 'op'] }
+  // Explicit union type so Ollama's json_schema format accepts parts 2 and 3.
+  value: { type: ['string', 'number', 'boolean'], description: 'Số, chữ, true hoặc false' }, ref: { type: 'string' } }, required: ['var', 'op'] }
 const WHEN = { type: 'array', items: CONDITION }
 const object = (properties, required = []) => ({ type: 'object', properties, required })
 const PARAMETERS = {
@@ -38,10 +39,20 @@ const PARAMETERS = {
   2: object({ lookups: { type: 'array', items: object({ view: { type: 'string' }, from: { type: 'string' } }, ['view', 'from']) },
     rules: { type: 'array', items: object({ when: WHEN, reason: { type: 'string' } }, ['when', 'reason']) } }, ['lookups', 'rules']),
   3: object({ routing: object({ cases: { type: 'array', items: object({ when: WHEN, value: { type: 'string' }, reason: { type: 'string' } }, ['when', 'value', 'reason']) }, default: { type: 'string' } }, ['cases', 'default']),
-    approvals: { type: 'array', items: object({ name: { type: 'string' }, group: { type: 'array', items: { type: 'string' } }, from_column: { type: 'string' }, when_level: { type: 'string' }, only_if_not_found: { type: 'boolean' }, unmatched: { type: 'string' } }, ['name']) },
-    template: { type: 'string' }, step_name: { type: 'string' }, ai_criteria: { type: 'array', items: { type: 'string' } } }, ['approvals', 'template']),
+    approvals: { type: 'array', items: object({
+      name: { type: 'string', description: 'Tên bước duyệt' },
+      group: { type: 'array', description: 'Danh sách mã vai trò cố định trong danh mục', items: { type: 'string' } },
+      from_column: { type: 'string', description: 'Cột [nhóm duyệt] dạng <view>.<cột> khi người duyệt tùy đơn vị' },
+      when_level: { type: 'string', description: 'Tên mức trong routing, để trống nếu không có routing' },
+      only_if_not_found: { type: 'boolean', description: 'Chỉ true ở bước dự phòng khi không tìm thấy dữ liệu ở cột' },
+      unmatched: { type: 'string', description: 'Tên vai trò trong mô tả nhưng chưa có trong danh mục, để trống nếu đã chọn group hoặc from_column' },
+    }, ['name']) },
+    template: { type: 'string' }, step_name: { type: 'string' }, ai_criteria: { type: 'array', items: { type: 'string' } },
+    writes: { type: 'array', maxItems: 3, items: object({ view: { type: 'string' }, op: { type: 'string', enum: ['them', 'sua'] },
+      key: object({ column: { type: 'string' }, from: { type: 'string' } }, ['column', 'from']),
+      fields: { type: 'array', items: object({ column: { type: 'string' }, from: { type: 'string' }, value: { type: 'string' } }, ['column']) } }, ['view', 'op', 'key', 'fields']) } }, ['approvals', 'template']),
 }
-const DESCRIPTION = { 1: 'Đề xuất tên và các mục cần điền', 2: 'Đề xuất nguồn dữ liệu và luật', 3: 'Đề xuất cấp duyệt, mẫu văn bản và tiêu chí AI' }
+const DESCRIPTION = { 1: 'Đề xuất tên và các mục cần điền', 2: 'Đề xuất nguồn dữ liệu và luật', 3: 'Đề xuất cấp duyệt, mẫu văn bản, tiêu chí AI và dữ liệu phòng ban cần ghi' }
 export const toolOf = (part) => ({ type: 'function', function: { name: TOOL_NAME, description: DESCRIPTION[part], parameters: PARAMETERS[part] } })
 // Ties a result to the text that produced it.
 export const promptSha256 = () => createHash('sha256').update(JSON.stringify({ FRAME, PART_TEXT, PARAMETERS, DESCRIPTION })).digest('hex')
@@ -49,21 +60,27 @@ const KIND = { text: 'chữ', number: 'số', boolean: 'đúng/sai' }
 // Encoded, not stripped: "> 50 triệu" keeps its meaning and still cannot close the tag around it.
 const noTags = (t) => String(t ?? '').replace(/</g, '\u2039').replace(/>/g, '\u203a')
 const columnsOf = (source) => Object.entries(source.cot).sort(([, a], [, b]) => a.thu_tu - b.thu_tu)
-function sourceLine(source) {
-  const columns = columnsOf(source).map(([id, c]) => {
-    const codes = c.gia_tri ? `, giá trị: ${Object.entries(c.gia_tri).map(([k, v]) => `${k}=${v}`).join(', ')}` : ''
-    return `${id} (${c.nhan}, ${KIND[c.kieu] ?? c.kieu}${codes})${source.cot_nhom_duyet?.includes(id) ? ' [nhóm duyệt]' : ''}`
+function sourceLine(source, { part = 2 } = {}) {
+  const ordered = columnsOf(source)
+  const keyId = source.ca_nhan === false ? ordered[0]?.[0] : null
+  const columns = ordered.map(([id, c]) => {
+    const marked = source.cot_nhom_duyet?.includes(id)
+    // Hide role-code enum dumps on approver columns in part 3 so small models pick from_column instead of copying roles into group.
+    const codes = c.gia_tri && !(part === 3 && marked) ? `, giá trị: ${Object.entries(c.gia_tri).map(([k, v]) => `${k}=${v}`).join(', ')}` : ''
+    const tags = `${part === 2 && id === keyId ? ' [cột tra]' : ''}${marked ? ' [nhóm duyệt]' : ''}`
+    return `${id} (${c.nhan}, ${KIND[c.kieu] ?? c.kieu}${codes})${tags}`
   }).join('; ')
   return noTags(`- ${source.view}: ${source.nhan} (${source.ca_nhan === false ? 'dùng chung' : 'cá nhân'}). Cột: ${columns}`)
 }
 // §6.3: the two left-out roles are not offered. Lines are never cut in half: a half column would be a wrong name.
 function catalogLines(part, catalog, spec) {
   if (part === 1) return []
-  if (part === 2) return ['Nguồn dữ liệu:', ...catalog.sources.map(sourceLine)]
+  if (part === 2) return ['Nguồn dữ liệu:', ...catalog.sources.map((s) => sourceLine(s, { part: 2 }))]
   const views = new Set(spec.lookups.map((l) => l.view))
+  const chosen = catalog.sources.filter((s) => views.has(s.view))
   return ['Vai trò:', ...catalog.roles.filter((r) => !['quan-tri-quy-trinh', 'nhan-vien'].includes(r.ma)).map((r) => noTags(`- ${r.ma}: ${r.ten}`)),
     'Mẫu văn bản:', ...catalog.templates.map((t) => noTags(`- ${t.code}: ${t.label}`)),
-    ...(views.size ? ['Cột của các nguồn đã chọn:', ...catalog.sources.filter((s) => views.has(s.view)).map(sourceLine)] : [])]
+    ...(chosen.length ? ['Cột của các nguồn đã chọn:', ...chosen.map((s) => sourceLine(s, { part: 3 }))] : [])]
 }
 function fittedCatalog(lines) {
   const out = []

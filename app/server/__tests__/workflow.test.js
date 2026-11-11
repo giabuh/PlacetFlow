@@ -44,6 +44,7 @@ async function fixture(t, options = {}) {
       if (opts.raw) return state.bpmnXml ?? BPMN_XML
       if (opts.method && opts.method !== 'GET') state.writes.push({ path, ...opts })
       if (path.startsWith('/data/hop_den?')) return []
+      if (path.startsWith('/data/phieu_du_lieu?ho_so=')) return state.tickets ?? []
       if (path.includes('/identitylinks')) return [{ type: 'candidate', group: path.includes('process-definitions') ? 'sinh-vien' : 'ctsv' }]
       if (path.startsWith('/workflow/repository/process-definitions?key=')) return { total: 0, data: [] }
       if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }] }
@@ -687,6 +688,19 @@ test('a completed review records the reviewer\'s full name in the trail', async 
   const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Trần Thị Bình', roles: ['ctsv'] } })
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
   assert.equal(JSON.parse(state.vars.approvalTrail)[0].byName, 'Trần Thị Bình')
+})
+
+test('an approved request whose change reached the department\'s data says so on its timeline', async (t) => {
+  const { state, call } = await fixture(t, {
+    histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên',
+      startTime: '2026-10-30T01:00:00.000Z', endTime: '2026-10-31T02:00:00.000Z', endActivityId: 'end-approved' } },
+    tickets: [{ id: 1, phong_ban: 'Phòng Mua hàng', trang_thai: 'da-khop', tao_luc: '2026-10-31T02:00:00.000Z', khop_luc: '2026-10-31T05:00:00.000Z', doi_luc: '2026-10-31T05:00:00.000Z' }],
+  })
+  state.vars = { ...state.vars, approvalTrail: JSON.stringify([]) }
+  const res = await call('/api/requests/p1/timeline', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().events.at(-1), { at: '2026-10-31T05:00:00.000Z', text: 'Đã cập nhật vào dữ liệu Phòng Mua hàng' })
+  assert.ok(state.paths.some((p) => p.path.startsWith('/data/phieu_du_lieu?ho_so=eq.p1&')))
 })
 
 test('public verification names the document template', async (t) => {
@@ -1591,6 +1605,38 @@ test('a task names the key of its process, which the web reads to show a confirm
   const detail = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(detail.statusCode, 200, detail.body)
   assert.equal(detail.json().processKey, 'xac-nhan-sinh-vien')
+  assert.deepEqual(detail.json().ghi, [])
+})
+
+test('a review task lists the process write blocks, skips system processes, and survives unreadable BPMN', async (t) => {
+  const supplierXml = readFileSync(new URL('../../processes/doanh-nghiep/dang-ky-nha-cung-cap.bpmn20.xml', import.meta.url), 'utf8')
+  const ncc = { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [], cot: {} }
+  const logs = []
+  const { state, call } = await fixture(t, {
+    logger: { level: 'warn', stream: { write: (line) => logs.push(JSON.parse(line)) } },
+    bpmnXml: supplierXml,
+    user: { username: 'tp.mh', roles: ['ctsv'], token: 'user' },
+    route: (path) => (path === '/data/nguon_du_lieu' ? [...Object.values(SOURCES), ncc] : undefined),
+  })
+  const withWrite = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(withWrite.statusCode, 200, withWrite.body)
+  assert.deepEqual(withWrite.json().ghi, [{ nguon: 'Nhà cung cấp (phần mềm Mua hàng)', phongBan: 'Phòng Mua hàng', thaoTac: 'them' }])
+
+  state.route = (path) => {
+    if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: 'xac-nhan-lien-thong:1:5', processDefinitionName: 'Xác nhận liên thông dữ liệu' }
+    if (path === '/data/nguon_du_lieu') return [...Object.values(SOURCES), ncc]
+    return undefined
+  }
+  const sys = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(sys.statusCode, 200)
+  assert.deepEqual(sys.json().ghi, [])
+
+  state.route = undefined
+  state.bpmnXml = '<broken'
+  const broken = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(broken.statusCode, 200, broken.body)
+  assert.deepEqual(broken.json().ghi, [])
+  assert.ok(logs.some((l) => /write blocks unavailable/.test(String(l.msg))))
 })
 
 test('bulk approval never completes a confirmation of the knowledge graph', async (t) => {

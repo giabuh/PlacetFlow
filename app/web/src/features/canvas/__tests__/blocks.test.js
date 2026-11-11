@@ -20,7 +20,7 @@ test('newGraph passes the shape check and has the Decision 6 blocks', () => {
 
 test('palette order, titles and icons', () => {
   assert.deepEqual(PALETTE().map((g) => g.group), ['Dữ liệu & luật', 'Con người', 'Hệ thống', 'Sắp có'])
-  assert.deepEqual(PALETTE().flatMap((g) => g.blocks.map((b) => b.kind)), ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', null])
+  assert.deepEqual(PALETTE().flatMap((g) => g.blocks.map((b) => b.kind)), ['lookup', 'write', 'rule', 'branch', 'approval', 'staff', 'revise', 'screening', 'issue', null])
   assert.equal(PALETTE()[3].disabled, true)
   for (const k of KINDS) assert.ok(titleOf(k) && KIND_ICON[k], k)
 })
@@ -45,7 +45,7 @@ test('every kind adds a shape-valid block with ids, parts and defaults', () => {
 test('a new Screening block has a PT2M timer and other kinds have none', () => {
   const g = newGraph({ managers: [] })
   assert.deepEqual(newBlockOps(g, 'screening', { x: 0, y: 0 }).ops[0].node.timer, { id: 'screen1Timer', duration: 'PT2M', edge: null })
-  for (const kind of ['lookup', 'rule', 'branch', 'approval', 'staff', 'revise', 'issue', 'end']) assert.equal(newBlockOps(g, kind, { x: 0, y: 0 }).ops[0].node.timer, null)
+  for (const kind of ['lookup', 'write', 'rule', 'branch', 'approval', 'staff', 'revise', 'issue', 'end']) assert.equal(newBlockOps(g, kind, { x: 0, y: 0 }).ops[0].node.timer, null)
 })
 
 test('approval and issue parts, duplicate names', () => {

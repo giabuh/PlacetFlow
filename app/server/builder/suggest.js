@@ -34,7 +34,7 @@ export function suggestRoutes(app, { gw, bffToken, deps: { chat, provider } = {}
     const t0 = Date.now()
     try {
       const catalog = await loadCatalog(gw, await bffToken())
-      const { triedNeverSet, ...answer } = await proposePart({ description, part, partial, catalog }, chat ? { chat } : {})
+      const { triedNeverSet, ...answer } = await proposePart({ description, part, partial, catalog }, { ...(chat && { chat }), log: req.log })
       // Never the description, tool arguments, spec, notes or unmatched: they may hold personal data.
       req.log.info({ by: req.user.username, part, status: answer.status, ms: Date.now() - t0, descriptionLength: CHARS(description),
         kept: { fields: answer.spec.fields.length, lookups: answer.spec.lookups.length, rules: answer.spec.rules.length, approvals: answer.spec.approvals.length },

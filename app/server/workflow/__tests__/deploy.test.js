@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -180,11 +180,24 @@ const bundleDir = (files) => {
   return dir
 }
 const recorder = () => {
-  const l = { infos: [], errors: [] }
+  const l = { infos: [], errors: [], warns: [] }
   l.info = (o, m) => l.infos.push([o, m])
   l.error = (o, m) => l.errors.push([o, m])
+  l.warn = (o, m) => l.warns.push([o, m])
   return l
 }
+
+test('the supplier registration template waits for its data source with a warning, not an error, and deploys nothing', async () => {
+  const dir = fileURLToPath(new URL('../../../processes/doanh-nghiep', import.meta.url))
+  const only = bundleDir({ 'dang-ky-nha-cung-cap.bpmn20.xml': readFileSync(join(dir, 'dang-ky-nha-cung-cap.bpmn20.xml'), 'utf8') })
+  try {
+    const s = fake()
+    const log = recorder()
+    await deployBundled(s.gw, 'svc', only, SOURCES, log)
+    assert.deepEqual([s.posts, log.errors.length, log.warns.length], [[], 0, 1])
+    assert.equal(log.warns[0][1], 'bundled process waits for its data source')
+  } finally { rmSync(only, { recursive: true }) }
+})
 
 test('a bad bundled package is logged and skipped; the ones after it still deploy', async () => {
   const bad = BPMN.replace('thu-nghiem', 'a-hong').replace('<startEvent id="s"/>', '<startEvent id="s"/><scriptTask id="x"/>')

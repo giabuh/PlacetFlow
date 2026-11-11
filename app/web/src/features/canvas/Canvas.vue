@@ -528,11 +528,11 @@ function openAssistant(text = '') {
   side.value = 'assistant'
   store.select(null)
 }
-async function handoff({ spec, notes, aiCriteria }) {
+async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
   assistantError.value = ''
   let answer
   try {
-    answer = await api('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria } })
+    answer = await api('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria, ghi } })
   } catch (e) {
     assistantError.value = e?.message || 'Lỗi không rõ'
     return
@@ -543,7 +543,7 @@ async function handoff({ spec, notes, aiCriteria }) {
   if (next.layout === 'auto') next = applyOps(next, moveOps(autoLayout(next)))
   // The swap is a committed edit: it writes the draft and schedules the check.
   if (!store.swap(next)) return
-  goiY.value = { notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [] }
+  goiY.value = { notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [], ...(aiNgoai && { aiNgoai: true }) }
   saveGoiY(storage, draftStoreKey, goiY.value)
   side.value = null
   runReveal(next)
@@ -552,7 +552,8 @@ async function handoff({ spec, notes, aiCriteria }) {
   tellPack('drawn', next.process)
 }
 function readNotes() {
-  goiY.value = { ...goiY.value, notes: goiY.value.notes.filter((n) => n.node != null) }
+  const { aiNgoai: _, ...rest } = goiY.value
+  goiY.value = { ...rest, notes: goiY.value.notes.filter((n) => n.node != null) }
   saveGoiY(storage, draftStoreKey, goiY.value)
 }
 // Decision 8: display only, one block every 150 ms breadth-first from Start, notes at the end; reduced motion shows all at once.
@@ -834,8 +835,8 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="(side && side !== 'try') || looseNotes.length" v-show="!panelOpen" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
-          <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
+        <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
+          <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
             <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" @handoff="handoff" @close="side = null" />

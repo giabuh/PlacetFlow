@@ -128,6 +128,41 @@ export function parseLookups(objects) {
   return lookups
 }
 
+const WRITE_OBJECT = /^ghi_([A-Za-z_][A-Za-z0-9_-]{0,63})$/
+const WRITE_COLUMN = /^[a-z][a-z0-9_]*$/
+const WRITE_VAR = /^[a-zA-Z_][a-zA-Z0-9_]*$/
+export const WRITE_FIELDS_MAX = 20
+const exactly = (o, keys) => o !== null && typeof o === 'object' && !Array.isArray(o)
+  && Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k))
+
+// ghi_<task id> = the JSON of a write block (Liên thông, luồng ghi): which source, add or change a row, the key column and the
+// field holding its value, and each column from a field or a fixed value. The worker turns it into a data change ticket.
+export function parseWrite(text) {
+  const bad = (why) => { throw new HttpError(400, `Khai báo ghi dữ liệu không hợp lệ: ${why}`) }
+  let w = null
+  try { w = JSON.parse(String(text ?? '')) } catch { bad('không đọc được JSON') }
+  if (!exactly(w, ['view', 'op', 'key', 'fields'])) bad('cần đúng các mục view, op, key, fields')
+  if (!WRITE_COLUMN.test(String(w.view))) bad('tên nguồn')
+  if (w.op !== 'them' && w.op !== 'sua') bad('thao tác chỉ là them hoặc sua')
+  if (!exactly(w.key, ['column', 'from']) || !WRITE_COLUMN.test(String(w.key.column)) || !WRITE_VAR.test(String(w.key.from))) bad('khóa cần column và from')
+  if (!Array.isArray(w.fields) || !w.fields.length || w.fields.length > WRITE_FIELDS_MAX) bad(`từ 1 đến ${WRITE_FIELDS_MAX} cột`)
+  const seen = new Set([w.key.column])
+  for (const f of w.fields) {
+    const ok = (exactly(f, ['column', 'from']) && WRITE_VAR.test(String(f.from)))
+      || (exactly(f, ['column', 'value']) && typeof f.value === 'string' && f.value.length <= 200 && !/[$#]\{/.test(f.value))
+    if (!ok || !WRITE_COLUMN.test(String(f.column))) bad('mỗi cột cần column và from, hoặc column và value')
+    if (seen.has(f.column)) bad(`cột "${f.column}" được nối hai lần`)
+    seen.add(f.column)
+  }
+  return { view: w.view, op: w.op, key: { column: w.key.column, from: w.key.from }, fields: w.fields.map((f) => ({ ...f })) }
+}
+
+// Every ghi_<task id> of a process with the task it belongs to; the first bad one throws.
+export const parseWrites = (objects) => Object.entries(objects).flatMap(([id, value]) => {
+  const m = WRITE_OBJECT.exec(id)
+  return m ? [{ task: m[1], ...parseWrite(value) }] : []
+})
+
 export async function definitionConfig(gw, svc, definitionId) {
   const xml = await gw(svc, `/workflow/repository/process-definitions/${encodeURIComponent(definitionId)}/resourcedata`, { raw: true })
   return dataObjects(parseXml(xml))

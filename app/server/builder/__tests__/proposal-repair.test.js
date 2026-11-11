@@ -512,3 +512,71 @@ test('only_if_not_found that cannot be read stays off, so both steps run, and th
   }
   for (const flag of [true, false, 'true', 'không', null, '', undefined]) assert.equal(note(three({ approvals: steps(flag) }, withCb), 'not_found_unread'), undefined, String(flag))
 })
+
+test('part 3 keeps at most three writes to known sources and columns, from the form\'s fields or a fixed value; the rest is a note', () => {
+  const ncc = { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [],
+    cot: { ma_ncc: { nhan: 'Mã', kieu: 'text', thu_tu: 1 }, ten: { nhan: 'Tên', kieu: 'text', thu_tu: 2 }, stk: { nhan: 'STK', kieu: 'text', thu_tu: 3 } } }
+  const catalog = { ...CATALOG, sources: [...CATALOG.sources, ncc] }
+  const ask = (writes) => repairPart(3, { template: 'phieu-phe-duyet', approvals: [], writes }, { catalog, base: sanitizePartial(first, 3) })
+  const good = { view: 'mh_ncc', op: 'them', key: { column: 'ma_ncc', from: 'muc1' }, fields: [{ column: 'ten', from: 'title' }, { column: 'stk', value: 'chưa có' }] }
+  const r = ask([good, { ...good, view: 'khong_co' }, { ...good, key: { column: 'ma_ncc', from: 'khongCo' } }, { ...good, fields: [{ column: 'ma_ncc', from: 'title' }] }])
+  assert.deepEqual(r.ghi, [{ view: 'mh_ncc', op: 'them', key: { column: 'ma_ncc', from: 'muc1' },
+    fields: [{ column: 'ten', from: 'title', value: null }, { column: 'stk', from: null, value: 'chưa có' }] }])
+  assert.deepEqual(r.notes.filter((n) => n.code === 'write_dropped'), [{ step: 6, kind: 'dropped', code: 'write_dropped', params: {} }])
+  assert.deepEqual(ask([good, good, good, good]).ghi.length, 3)
+  assert.ok(ask([good, good, good, good]).notes.some((n) => n.code === 'cut' && n.params.what === 'writes'))
+  assert.equal('ghi' in ask([]), false)
+  assert.equal('ghi' in ask('x'), false)
+  assert.deepEqual(r.triedNeverSet, [], 'writes[].key and writes[].fields[].column are valid tool arguments, not never-set spec keys')
+})
+
+test('shared lookups infer a unique key from field name, bare lookup column, or key-column label, and still drop when ambiguous or absent', () => {
+  const vtSpec = one({ name: 'Xuất kho', fields: [{ name: 'Mã học phần', type: 'string', required: true }, { name: 'Số lượng', type: 'long', required: true }] }).spec
+  const byEmpty = two({ lookups: [{ view: 'hoc_phan', from: '' }] }, vtSpec)
+  assert.deepEqual(byEmpty.spec.lookups.map((l) => [l.view, l.from]), [['hoc_phan', 'title']])
+  assert.ok(codes(byEmpty).includes('source_from_fixed'))
+
+  const byFieldName = two({ lookups: [{ view: 'hoc_phan', from: 'Mã học phần' }] }, vtSpec)
+  assert.deepEqual(byFieldName.spec.lookups.map((l) => [l.view, l.from]), [['hoc_phan', 'title']])
+
+  const byLookupKey = two({ lookups: [{ view: 'can_bo', from: 'initiator' }, { view: 'dinh_muc_con_lai', from: '' }] }, first)
+  assert.deepEqual(byLookupKey.spec.lookups.map((l) => [l.view, l.from]), [['can_bo', 'initiator'], ['dinh_muc_con_lai', 'cb_don_vi']])
+  assert.ok(codes(byLookupKey).includes('source_from_fixed'))
+
+  const byBareCol = two({ lookups: [{ view: 'can_bo', from: 'initiator' }, { view: 'dinh_muc_con_lai', from: 'don_vi' }] }, first)
+  assert.deepEqual(byBareCol.spec.lookups.map((l) => [l.view, l.from]), [['can_bo', 'initiator'], ['dinh_muc_con_lai', 'cb_don_vi']])
+
+  // Ambiguous: both a required field "Đơn vị" and can_bo.don_vi match dinh_muc_con_lai's key column -> not guessed.
+  const ambigSpec = one({ name: 'A', fields: [{ name: 'Đơn vị', type: 'string', required: true }] }).spec
+  const ambig = two({ lookups: [{ view: 'can_bo', from: 'initiator' }, { view: 'dinh_muc_con_lai', from: '' }] }, ambigSpec)
+  assert.deepEqual(ambig.spec.lookups.map((l) => l.view), ['can_bo'])
+  assert.ok(codes(ambig).includes('source_no_key'))
+})
+
+test('approver repairs: alias/bare from_column, enumerated column values in group, exact role step name, and not-found pair', () => {
+  const alias = three({ approvals: [{ name: 'Trưởng đơn vị', from_column: 'cb.nhom_truong_don_vi' }, { name: 'Ban Giám đốc', group: [] }] }, withCb)
+  assert.equal(alias.spec.approvals[0].groupFrom, 'cb_nhom_truong_don_vi')
+  assert.deepEqual(alias.spec.approvals[1].group, ['ban-giam-doc'])
+
+  const bare = three({ approvals: [{ name: 'Trưởng đơn vị', from_column: 'nhom_truong_don_vi' }, { name: 'Ban Giám đốc', group: ['ban-giam-doc'] }] }, withCb)
+  assert.equal(bare.spec.approvals[0].groupFrom, 'cb_nhom_truong_don_vi')
+
+  const multiRoles = [
+    ...ROLES,
+    { ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính - Tổng hợp', phong_ban: '' },
+    { ma: 'tp-qtvt', ten: 'Trưởng phòng Quản trị - Vật tư', phong_ban: '' },
+    { ma: 'tbm-cntt', ten: 'Trưởng bộ môn Công nghệ phần mềm', phong_ban: '' },
+  ]
+  const multiCat = { ...CATALOG, roles: multiRoles }
+  const enumerated = repairPart(3, {
+    template: 'phieu-phe-duyet',
+    approvals: [{ name: 'Trưởng đơn vị', group: ['tp-hcth', 'tp-qtvt', 'tbm-cntt'] }, { name: 'Ban Giám đốc', group: ['ban-giam-doc'] }],
+  }, { catalog: multiCat, base: sanitizePartial(withCb, 3) })
+  assert.equal(enumerated.spec.approvals[0].groupFrom, 'cb_nhom_truong_don_vi')
+  assert.equal(note(enumerated, 'approver_group_unused').params.name, 'Trưởng đơn vị')
+
+  const pair = three({ approvals: [{ name: 'Trưởng đơn vị', group: [], unmatched: 'Không xác định' }, { name: 'Hành chính', group: [], only_if_not_found: true }] }, withCb)
+  assert.equal(pair.spec.approvals[0].groupFrom, 'cb_nhom_truong_don_vi')
+  assert.deepEqual(pair.spec.approvals[1].group, ['hanh-chinh'])
+  assert.deepEqual(errorsOf(pair.spec).filter((e) => e.step === 5), [])
+})

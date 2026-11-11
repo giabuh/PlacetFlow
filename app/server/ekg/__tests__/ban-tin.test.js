@@ -54,10 +54,10 @@ test('an asset whose term ends soon goes to the unit that owns its source', () =
 test('the leaders see everything; a head sees the items of their units, never a contact match', () => {
   const units = [{ ma_dv: 'doi-xe', nhom_truong: 'truong-doi-xe' }, { ma_dv: 'ke-toan', nhom_truong: 'truong-ke-toan' }, { ma_dv: 'xuong', nhom_truong: null }]
   const items = bulletinOf({ data: DATA, today: TODAY })
-  assert.deepEqual(viewerOf(['ban-giam-doc'], units), { leader: true, heads: [] })
+  assert.deepEqual(viewerOf(['ban-giam-doc'], units), { leader: true, heads: [], admin: false })
   assert.equal(forViewer(items, viewerOf(['ban-giam-doc'], units)).length, items.length)
   const head = viewerOf(['truong-doi-xe'], units)
-  assert.deepEqual(head, { leader: false, heads: ['doi-xe'] })
+  assert.deepEqual(head, { leader: false, heads: ['doi-xe'], admin: false })
   assert.deepEqual(forViewer(items, head).map((i) => i.code), ['warrantySoon'])
   assert.deepEqual(forViewer(items, viewerOf(['lai-xe'], units)), [])
 })
@@ -122,4 +122,35 @@ test('a file source left staleFileDays is an item for its unit with the date it 
   assert.match(stale[0].text, /tính đến ngày 01\/10\/2026, đã 40 ngày chưa cập nhật/)
   const [unregistered] = items.filter((i) => i.code === 'fileUnregistered')
   assert.deepEqual([unregistered.units, unregistered.level], [['kho'], 'trung-binh'])
+})
+
+test('tickets: a failed send is the administrators\', one open a week is its unit\'s, one refused against the master tells the master\'s unit', () => {
+  const items = bulletinOf({ today: '2026-11-10', data: { tickets: [
+    { id: 3, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'gui-loi', taoLuc: '2026-11-09T01:00:00Z', doiLuc: '2026-11-09T05:00:00Z', guiLoi: 'HTTP 503', goc: null },
+    { id: 4, nguon: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', trangThai: 'dang-ap-dung', taoLuc: '2026-11-01T01:00:00Z', doiLuc: '2026-11-01T01:00:00Z', guiLoi: null, goc: null },
+    { id: 5, nguon: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', trangThai: 'dang-ap-dung', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-08T01:00:00Z', guiLoi: null, goc: null },
+    { id: 6, nguon: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z', guiLoi: null, goc: 'mh' },
+    { id: 7, nguon: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z', guiLoi: null, goc: null },
+    { id: 8, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z',
+      loiNhan: 'Mã số thuế không tồn tại', loaiLyDo: 'ho-so', tuChoiBoi: 'he-thong', goc: null },
+    { id: 9, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z',
+      loiNhan: null, loaiLyDo: 'ho-so', tuChoiBoi: 'tp.mh', goc: null },
+    { id: 10, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'tu-choi', taoLuc: '2026-11-01T01:00:00Z', doiLuc: '2026-11-02T01:00:00Z',
+      loiNhan: 'Đã khóa kỳ', loaiLyDo: 'ho-so', tuChoiBoi: 'he-thong', goc: null },
+  ] } })
+  const of = (code) => items.filter((i) => i.code === code)
+  assert.deepEqual(of('phieuGuiLoi').map((i) => [i.key, i.forAdmin, i.level]), [['phieuGuiLoi:3', true, 'cao']])
+  assert.deepEqual(of('phieuQuaHan').map((i) => [i.key, i.units, i.facts.days]), [['phieuQuaHan:4', ['ktoan'], 9]])
+  assert.deepEqual(of('phieuTuChoi').map((i) => [i.key, i.units]), [['phieuTuChoi:6', ['mh']]], 'a refusal with no master tells no one')
+  assert.deepEqual(of('phieuKhongApDung').map((i) => [i.key, i.units, i.level]), [['phieuKhongApDung:8', ['mh'], 'trung-binh']])
+  assert.equal(of('phieuKhongApDung')[0].text, 'Phòng Mua hàng không áp dụng PT-000008 vào dữ liệu của mình: Mã số thuế không tồn tại.')
+  assert.deepEqual(of('phieuKhongApDung')[0].link, { route: 'lienThong', query: { phieu: '8' } })
+  assert.deepEqual(of('phieuGuiLoi')[0].link, { route: 'lienThong', query: { phieu: '3' } })
+})
+
+test('an administrator sees the administrators\' items only; a head never sees them; the board sees all', () => {
+  const items = [{ key: 'a', forAdmin: true, units: [], leadersOnly: false }, { key: 'b', units: ['mh'], leadersOnly: false }]
+  assert.deepEqual(forViewer(items, viewerOf(['quan-tri-he-thong'], [])).map((i) => i.key), ['a'])
+  assert.deepEqual(forViewer(items, viewerOf(['tp-mh'], [{ ma_dv: 'mh', nhom_truong: 'tp-mh' }])).map((i) => i.key), ['b'])
+  assert.deepEqual(forViewer(items, viewerOf(['ban-giam-doc'], [])).map((i) => i.key), ['a', 'b'])
 })

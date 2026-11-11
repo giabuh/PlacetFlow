@@ -71,6 +71,26 @@ test('fetchCsv: HTTPS only, no internal address in the link, the token as Bearer
   await rejects(fetchCsv('https://a.example/x.csv', { request: server(200, 'x'.repeat(LIMITS.bytes + 1)).request }), /2 MB/)
 })
 
+test('the Node-RED demo link is read over HTTP only with DEMO=1, and only that host and port, without the internal-address guard', async () => {
+  const ok = server(200, 'Mã số thuế,Tên nhà cung cấp\n0310000001,Ánh Dương\n')
+  const url = 'http://nodered:1880/mua-hang/nha-cung-cap.csv'
+  assert.match(await fetchCsv(url, { request: ok.request, env: { DEMO: '1' } }), /0310000001/)
+  assert.equal(ok.seen[0].opts.lookup, undefined)
+  const refused = (p) => assert.rejects(p, (e) => e instanceof HttpError && e.status === 400)
+  await refused(fetchCsv(url, { request: ok.request, env: {} }))
+  await refused(fetchCsv('http://nodered:8080/x.csv', { request: ok.request, env: { DEMO: '1' } }))
+  await refused(fetchCsv('http://evil.example/x.csv', { request: ok.request, env: { DEMO: '1' } }))
+  assert.equal(ok.seen.length, 1)
+})
+
+test('adding the Node-RED link: the service passes its env to the reader, so it works with DEMO=1 and is refused without', async () => {
+  const url = 'http://nodered:1880/mua-hang/nha-cung-cap.csv'
+  const make = (env) => createNguonNgoai({ gw: platform().gw, bffToken: async () => 'svc', env, log: { warn() {} } })
+  await assert.rejects(make({}).add({ ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url }, user), /HTTPS/)
+  // With DEMO=1 the read goes out (no Node-RED here), so the refusal is no longer about HTTPS.
+  await assert.rejects(make({ DEMO: '1' }).add({ ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url }, user), (e) => !/HTTPS/.test(e.message))
+})
+
 // A fake gateway with the config table and the load function.
 function platform() {
   const db = { configs: [], loads: [], patches: [] }
@@ -105,6 +125,16 @@ test('add reads the link once, loads it and keeps the link; a link that cannot b
   assert.equal(db.configs.length, 1)
   await assert.rejects(n.add({ ten: '', phong_ban: 'Đội xe', url: 'https://a' }, user), /Tên nguồn/)
   await assert.rejects(n.add({ ten: 'X', phong_ban: 'Y', url: 'https://a', token: 'a b' }, user), /Token/)
+})
+
+test('add tells the catalog a source is not personal only when ca_nhan is false, and keeps an explicit slug', async () => {
+  const { db, gw } = platform()
+  const n = createNguonNgoai({ gw, bffToken: async () => 'svc', read: async () => 'Mã số thuế\n0310000001\n', log: { warn() {} } })
+  const out = await n.add({ slug: 'nha_cung_cap', ten: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', url: 'https://a.example/ncc.csv', ca_nhan: false }, user)
+  assert.deepEqual(out, { slug: 'nha_cung_cap', view: 'ngoai_nha_cung_cap', rows: 1 })
+  await n.add({ ten: 'Khách', phong_ban: 'Phòng Kinh doanh', url: 'https://a.example/kh.csv', ca_nhan: 'false' }, user)
+  assert.deepEqual(db.loads.map((p) => p.ca_nhan), [false, undefined])
+  assert.equal('ca_nhan' in db.configs[0], false, 'the link row has no such column')
 })
 
 test('refresh loads again and clears the error; a failed read keeps the data and records the error', async () => {

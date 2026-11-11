@@ -35,15 +35,22 @@ cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test 
 ## Quy trình làm việc nhóm
 
 1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/CORE-DX/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn (`enhancement`, `bug`, `documentation`, `security`...) và Milestone.
-2. **Tạo nhánh từ `dev` mới nhất** (đặt `git config core.autocrlf false` trên Windows). `main` chỉ nhận bản phát hành; tài liệu độc lập (spec, plan, hướng dẫn) commit thẳng lên nhánh `doc`, không mở nhánh riêng:
+2. **Tạo nhánh từ `dev` mới nhất** (đặt `git config core.autocrlf false` trên Windows). `main` chỉ nhận bản phát hành.
    ```bash
    git switch dev && git pull origin dev
    git switch -c feat/<ten-viec>
    ```
-3. **Commit nhỏ, mỗi commit một việc** theo chuẩn Conventional Commits.
+   Tài liệu độc lập (hướng dẫn, tài liệu người dùng, chính sách) đi trên nhánh `doc`, không mở nhánh riêng: đưa `doc` lên bằng `dev` trước khi viết, rồi mở Pull Request từ `doc` vào `dev` như mọi thay đổi khác. Dòng README hay CHANGELOG mô tả một thay đổi mã thì đi cùng Pull Request của mã đó. Kế hoạch, đặc tả và ghi chú làm việc nội bộ không đưa lên repo.
+   ```bash
+   git switch doc && git pull origin doc && git merge --ff-only origin/dev
+   ```
+3. **Commit theo chuẩn Conventional Commits.** Trong lúc làm, commit tùy ý; **trước khi mở Pull Request, gộp nhánh thành một commit** (hoặc vài commit khi các phần thật sự độc lập, ví dụ mã và tài liệu), tiêu đề nêu thay đổi, phần thân liệt kê các ý chính.
+   ```bash
+   git fetch origin && git reset --soft $(git merge-base HEAD origin/dev) && git commit
+   ```
 4. **Cập nhật mục `[Unreleased]`** trong [CHANGELOG.md](CHANGELOG.md) nếu thay đổi tác động tới người dùng.
 5. **Mở Pull Request** vào `dev` theo mẫu `.github/PULL_REQUEST_TEMPLATE.md`, ghi `Closes #<số-issue>`.
-6. **Review chéo & Merge:** Đợi GitHub Actions CI (`unit`, `reuse`, `platform`) xanh hoàn toàn, ít nhất **1 thành viên khác** kiểm tra mã nguồn và **Approve**, sau đó gộp bằng **Create a merge commit** (không dùng Squash, để giữ lịch sử commit của từng thành viên). Nhánh tự xóa sau khi gộp.
+6. **Review chéo & Merge:** Đợi GitHub Actions CI (`unit`, `reuse`, `platform`) xanh hoàn toàn, ít nhất **1 thành viên khác** kiểm tra mã nguồn và **Approve**, sau đó gộp bằng **Create a merge commit** (nhánh đã được gộp gọn ở bước 3, nên lịch sử `dev` giữ một commit cho mỗi thay đổi kèm tên người làm). Xóa nhánh `feat/*`, `fix/*` sau khi gộp; nhánh `doc` thì giữ lại.
 
 ## Đặt tên nhánh và commit
 
@@ -51,7 +58,7 @@ cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test 
 |---|---|---|
 | Tính năng mới | `feat/<ten-viec>` | `feat(builder): hỗ trợ chạy thử bảng luật DMN trên trình duyệt` |
 | Sửa lỗi | `fix/<ten-loi>` | `fix(web): tránh đè nhãn vòng lặp trên sơ đồ quy trình` |
-| Tài liệu độc lập | commit thẳng lên `doc` (không mở nhánh) | `docs(guides): bổ sung hướng dẫn triển khai chế độ sạch --sach` |
+| Tài liệu độc lập | nhánh `doc` (không mở nhánh riêng), Pull Request `doc` → `dev` | `docs(guides): bổ sung hướng dẫn triển khai chế độ sạch --sach` |
 | Kiểm thử | `test/<ten-kiem-thu>` | `test(e2e): kiểm thử tạo đơn vị và vai trò qua giao diện` |
 | Cấu hình, CI | `ci/<viec>`, `chore/<viec>` | `chore(governance): chuẩn hóa bộ tệp cộng đồng và doctor.sh` |
 

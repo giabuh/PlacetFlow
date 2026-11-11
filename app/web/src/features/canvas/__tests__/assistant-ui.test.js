@@ -30,7 +30,7 @@ test('STEP_FREE covers the step-bound codes, none says "bước <n>", the rest f
   assert.equal(canvasNoteText({ code: 'nope' }), '')
 })
 
-test('the panel runs the three parts through send and hands off the spec, notes and criteria', async () => {
+test('the panel runs the three parts through send and hands off the spec, notes, criteria and writes', async () => {
   const seen = []
   const handoffs = []
   const page = await mountAssistant(async (b) => { seen.push(b.part); return ok(b.part) }, { hasContent: false, onHandoff: (h) => handoffs.push(h) })
@@ -43,7 +43,7 @@ test('the panel runs the three parts through send and hands off the spec, notes 
   await page.settle()
   assert.deepEqual(seen, [1, 2, 3])
   assert.equal(handoffs.length, 1)
-  assert.deepEqual(handoffs[0], { spec: { name: 'sau-3' }, notes: [1, 2, 3].map(() => ({ node: null, code: 'no_approvals', params: {} })), aiCriteria: ['Giá cao'] })
+  assert.deepEqual(handoffs[0], { spec: { name: 'sau-3' }, notes: [1, 2, 3].map(() => ({ node: null, code: 'no_approvals', params: {} })), aiCriteria: ['Giá cao'], ghi: [] })
 })
 
 test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs it', async () => {
@@ -105,8 +105,32 @@ test('AssistantNotes lists the step-free texts and Đã đọc emits read', asyn
   let read = 0
   const page = await mountSfc('features/canvas/components/AssistantNotes.vue', { spec: null, notes: [{ node: null, code: 'source_repeated', params: { label: 'x' } }], onRead: () => { read++ } })
   for (const text of ['Trợ lý ghi chú', 'Trợ lý đã vẽ bản nháp. Hãy xem lại từng khối, chạy thử rồi mới triển khai.', 'ở khối Tra dữ liệu']) assert.ok(page.text.includes(text), text)
+  assert.ok(!page.text.includes('Dùng AI ngoài'))
   await page.click('c-notes-read')
   assert.equal(read, 1)
+})
+
+test('CanvasAssistant and AssistantNotes surface Dùng AI ngoài when any part fell back to Claude', async () => {
+  const handoffs = []
+  let release3
+  const p3 = new Promise((r) => { release3 = r })
+  const send = async (b) => {
+    if (b.part === 2) return { ...ok(2), aiNgoai: true }
+    if (b.part === 3) return p3
+    return ok(b.part)
+  }
+  const page = await mountAssistant(send, { hasContent: false, onHandoff: (h) => handoffs.push(h) })
+  await write(page, LONG)
+  await page.click('c-assistant-go')
+  await page.settle()
+  assert.ok(page.text.includes('Dùng AI ngoài'), 'shown next to the part that used external AI while running')
+  release3(ok(3))
+  await page.settle()
+  assert.equal(handoffs.length, 1)
+  assert.equal(handoffs[0].aiNgoai, true)
+
+  const notesPage = await mountSfc('features/canvas/components/AssistantNotes.vue', { spec: null, notes: [], aiNgoai: true })
+  assert.ok(notesPage.text.includes('Dùng AI ngoài'), 'shown on AssistantNotes even when notes list is empty')
 })
 
 function screeningGraph(criteria = []) {

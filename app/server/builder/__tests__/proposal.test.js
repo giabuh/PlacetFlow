@@ -79,3 +79,48 @@ test('the prompts and tools hold no school word, and neither do the clean and co
   }
   assert.deepEqual(findSchoolWords(JSON.stringify([clean, company]), words), [])
 })
+
+test('when repair drops a part and LLM_FALLBACK=anthropic has a key, that part retries once on Claude and marks aiNgoai', async () => {
+  const env = { LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }
+  const partial = (await part(1, answer(P1))).spec
+  const logs = []
+  const log = { warn: (obj, msg) => logs.push({ obj, msg }) }
+  let claudeCalls = 0
+  const fallbackChat = async () => { claudeCalls++; return answer(P2)() }
+
+  const r = await proposePart({ description: 'Mô tả bí mật của đơn vị', part: 2, partial, catalog: company }, { chat: answer({ lookups: 'sai' }), fallbackChat, env, log })
+  assert.equal(claudeCalls, 1)
+  assert.equal(r.status, 'ok')
+  assert.equal(r.aiNgoai, true)
+  assert.equal(r.spec.lookups.length, 1)
+  assert.deepEqual(logs.map((l) => [l.obj.feature, l.obj.part, l.obj.reason]), [['proposal', 2, 'part_failed']])
+  assert.doesNotMatch(JSON.stringify(logs), /Mô tả bí mật/)
+
+  // Never calls Claude twice if the general chat layer already fell back on that call.
+  const alreadyFallback = async () => ({ ...(await answer({ lookups: 'sai' })()), provider: 'anthropic', fallback: true })
+  const r2 = await proposePart({ description: 'Mô tả bí mật', part: 2, partial, catalog: company }, { chat: alreadyFallback, fallbackChat, env, log })
+  assert.equal(claudeCalls, 1)
+  assert.equal(r2.status, 'failed')
+
+  // If Claude also fails, keeps the local failed part rather than throwing 503.
+  const r3 = await proposePart({ description: 'Mô tả bí mật', part: 2, partial, catalog: company }, {
+    chat: answer({ lookups: 'sai' }), fallbackChat: async () => { throw new Error('claude down') }, env, log,
+  })
+  assert.equal(r3.status, 'failed')
+})
+
+test('all three tool schemas declare explicit JSON types on every leaf and part 3 surfaces from_column without enum role dumps', async () => {
+  const walk = (node, path = 'root') => {
+    if (!node || typeof node !== 'object') return
+    if (node.description && !node.properties && !node.items) assert.ok(node.type, `${path} must have a JSON Schema type`)
+    for (const [k, v] of Object.entries(node.properties ?? {})) walk(v, `${path}.${k}`)
+    if (node.items) walk(node.items, `${path}[]`)
+  }
+  for (const p of [1, 2, 3]) walk(toolOf(p).function.parameters, `part${p}`)
+
+  const p1 = (await part(1, answer(P1))).spec
+  const p2 = (await part(2, answer(P2), { partial: p1 })).spec
+  const { messages } = buildMessages(3, 'Trưởng phòng của người gửi duyệt', p2, company)
+  assert.match(messages[0].content, /nhom_truong_don_vi \([^)]*\) \[nhóm duyệt\]/)
+  assert.doesNotMatch(messages[0].content, /nhom_truong_don_vi \([^)]*tp-kinh-doanh=/)
+})

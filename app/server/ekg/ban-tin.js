@@ -10,6 +10,8 @@ import { CONCEPT_LABEL } from './concepts.js'
 import { VIA } from './impact.js'
 import { OVERDUE_HOURS } from '../insights/operations.js'
 import { keyOf } from '../requests/instances.js'
+import { SYSTEM_ADMIN } from '../org/users.js'
+import { maPhieu } from './phieu.js'
 
 export const LEADERS = 'ban-giam-doc'
 export const BULLETIN_SYSTEM = 'Bạn tóm tắt cho lãnh đạo những điều cần chú ý hôm nay, bằng 2-3 câu tiếng Việt, chỉ từ các ý được cho. Giữ nguyên mọi con số, '
@@ -69,6 +71,32 @@ export function bulletinOf({ data, today }) {
     items.push({ key: `staleFile:${f.slug}:${asOf}`, code: 'staleFile', level: 'trung-binh', units: [f.donVi], leadersOnly: false, facts: { ten: f.ten, days },
       text: `${f.ten} tính đến ngày ${day(asOf)}, đã ${days} ngày chưa cập nhật.`, path: [{ fact: `${f.ten} · ${days} ngày` }], link })
   }
+  // Data change tickets (Liên thông, luồng ghi): one the receiving software never took, one open past a week, one a department
+  // refused against the master's value (the master's unit checks its own).
+  for (const p of data.tickets ?? []) {
+    const ma = maPhieu(p.id)
+    const link = { route: 'lienThong', query: { phieu: String(p.id) } }
+    if (p.trangThai === 'gui-loi') {
+      items.push({ key: `phieuGuiLoi:${p.id}`, code: 'phieuGuiLoi', level: 'cao', units: [], leadersOnly: false, forAdmin: true, facts: { ma, nguon: p.nguon },
+        text: `Phiếu ${ma} chưa gửi được tới phần mềm của ${p.phongBan} (${p.nguon}) sau nhiều lần thử: ${p.guiLoi ?? 'không rõ lỗi'}.`, path: [{ fact: `${ma} · ${p.nguon}` }], link })
+    } else if (p.trangThai === 'tu-choi') {
+      if (daysBetween(vnDate(p.doiLuc), today) >= T.phieuQuaHanDays) continue
+      if (p.goc) {
+        items.push({ key: `phieuTuChoi:${p.id}`, code: 'phieuTuChoi', level: 'trung-binh', units: [p.goc], leadersOnly: false, facts: { ma, phongBan: p.phongBan },
+          text: `${p.phongBan} cho rằng giá trị của mình đúng và không sửa theo phiếu ${ma}: hãy kiểm tra lại dữ liệu gốc.`, path: [{ fact: `${ma} · ${p.phongBan}` }], link })
+      } else if (p.loaiLyDo === 'ho-so' && p.tuChoiBoi === 'he-thong') {
+        const loiNhan = String(p.loiNhan || 'Phần mềm của phòng từ chối thay đổi').replace(/\.+$/, '')
+        items.push({ key: `phieuKhongApDung:${p.id}`, code: 'phieuKhongApDung', level: 'trung-binh', units: p.donVi ? [p.donVi] : [], leadersOnly: false,
+          facts: { ma, phongBan: p.phongBan, nguon: p.nguon }, text: `${p.phongBan} không áp dụng ${ma} vào dữ liệu của mình: ${loiNhan}.`,
+          path: [{ fact: `${ma} · ${p.phongBan}` }], link })
+      }
+    } else {
+      const days = daysBetween(vnDate(p.taoLuc), today)
+      if (days < T.phieuQuaHanDays) continue
+      items.push({ key: `phieuQuaHan:${p.id}`, code: 'phieuQuaHan', level: 'trung-binh', units: [p.donVi], leadersOnly: false, facts: { ma, nguon: p.nguon, days },
+        text: `Phiếu ${ma} thay đổi ${p.nguon} đã ${days} ngày chưa khớp với dữ liệu của ${p.phongBan}.`, path: [{ fact: `${ma} · ${days} ngày` }], link })
+    }
+  }
   return sortItems(items)
 }
 
@@ -96,6 +124,8 @@ export function overdueItems(tasks, { now, names }) {
 
 // roles: the user's; units: ns_don_vi rows ({ ma_dv, nhom_truong }).
 export const viewerOf = (roles, units) => ({ leader: roles.includes(LEADERS),
-  heads: units.filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv) })
-export const forViewer = (items, viewer) => (viewer.leader ? items : items.filter((i) => !i.leadersOnly && i.units.some((u) => viewer.heads.includes(u))))
+  heads: units.filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv), admin: roles.includes(SYSTEM_ADMIN) })
+// An administrators' item (a ticket never sent) goes to the system administrators and the board, never to a head.
+export const forViewer = (items, viewer) => (viewer.leader ? items
+  : items.filter((i) => (i.forAdmin ? viewer.admin : !i.leadersOnly && i.units.some((u) => viewer.heads.includes(u)))))
 export const sortItems = (items) => items.sort((a, b) => rank(b.level) - rank(a.level) || a.code.localeCompare(b.code) || a.key.localeCompare(b.key))

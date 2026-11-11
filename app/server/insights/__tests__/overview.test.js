@@ -386,6 +386,8 @@ test('trail line: "<step>: <name> <verb>", the name falling back to the username
   assert.equal(decisionVerb('duyet'), 'đã duyệt')
   assert.equal(decisionVerb('tu-choi'), 'đã từ chối')
   assert.equal(decisionVerb('bo-sung'), 'yêu cầu bổ sung')
+  assert.equal(decisionVerb('da-sua'), 'sửa theo giá trị đúng', 'an answer of the Liên thông process is read too')
+  assert.equal(decisionVerb('ap-dung'), 'đã đồng ý')
   assert.equal(decisionVerb('khac'), 'khac')
   assert.equal(decisionVerb('constructor'), 'constructor')
   assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', byName: 'Trần Thị Bình', decision: 'duyet' }), 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt')
