@@ -163,6 +163,15 @@ test('after a sync a ticket whose source holds the new values is matched with th
   assert.deepEqual(s.deleted, ['pi-1'])
 })
 
+test('a link source is matched with the time of its read, as a person reads it in Vietnam', async () => {
+  const { s, phieu } = db({ files: [{ slug: 'nha_cung_cap', kieu: 'link', doc_luc: '2026-11-10T02:05:09.712+00:00' }],
+    dich: [{ view: 'ngoai_nha_cung_cap', ap_ngay: true, dia_chi: null }], rows: { ngoai_nha_cung_cap: [] } })
+  await phieu.fromRequest(JOB, VARS)
+  s.rows.ngoai_nha_cung_cap = [{ ma_so_thue: '0310000003', ten_nha_cung_cap: 'Công ty An Phát' }]
+  assert.equal(await phieu.verify('svc'), 1)
+  assert.equal(s.moves.at(-1).khop_ban, 'đọc lúc 10/11/2026 09:05')
+})
+
 test('the owner\'s head switches "áp ngay"; only the administrator sets the receive address, HTTPS with a secret, never on a file source', async () => {
   const { s, phieu } = db({ reg: [{ view: 'ngoai_nha_cung_cap', don_vi: 'mh', khai_niem: {} }] })
   const head = { username: 'tp.mh', roles: ['tp-mh'] }

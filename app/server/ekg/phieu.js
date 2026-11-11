@@ -12,6 +12,7 @@ import { SYSTEM_ADMIN } from '../org/users.js'
 import { loadConfig } from '../org/config.js'
 import { normalize, parseConcept } from './concepts.js'
 import { T } from './thresholds.js'
+import { vnDateTime } from './dates.js'
 
 const clean = (v) => String(v ?? '').trim()
 const DAY = 86_400_000
@@ -216,7 +217,7 @@ export function createPhieu({ gw, bffToken, log = console, now = Date.now, publi
     const versionOf = (view) => {
       const f = files.find((x) => `ngoai_${x.slug}` === view)
       if (f?.kieu === 'tep') return `bản ${versions.find((v) => v.slug === f.slug)?.so ?? 1}`
-      return `đọc lúc ${f?.doc_luc ?? iso()}`
+      return `đọc lúc ${vnDateTime(f?.doc_luc ?? iso())}`
     }
     let matched = 0
     for (const p of open) {
