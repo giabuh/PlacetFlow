@@ -253,11 +253,13 @@ export function createPhieu({ gw, bffToken, log = console, now = Date.now, publi
     const sources = new Map(reg.map((r) => [r.view, { view: r.view, nhan: r.nhan, phongBan: r.phong_ban, donVi: r.don_vi }]))
     for (const r of rows) if (!sources.has(r.view)) sources.set(r.view, { view: r.view, nhan: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi })
     const all = viewer.leader || viewer.admin
-    return [...sources.values()].filter((s) => all || viewer.heads.includes(s.donVi)).map((s) => ({
+    // A head also sees another unit's tickets that follow their unit's master data: the phieuTuChoi card links there.
+    const seen = (s, r) => all || viewer.heads.includes(s.donVi) || viewer.heads.includes(r.ly_do?.goc?.donVi)
+    return [...sources.values()].map((s) => ({
       ...s, muc: mucOf(isFile.has(s.view), to.get(s.view)?.dia_chi), apNgay: to.get(s.view)?.ap_ngay === true, coDiaChi: Boolean(to.get(s.view)?.dia_chi),
       laChu: viewer.heads.includes(s.donVi),
-      phieu: rows.filter((r) => r.view === s.view).map((r) => viewOf(r, now(), history.filter((h) => h.phieu_id === r.id))),
-    }))
+      phieu: rows.filter((r) => r.view === s.view && seen(s, r)).map((r) => viewOf(r, now(), history.filter((h) => h.phieu_id === r.id))),
+    })).filter((s) => all || s.laChu || s.phieu.length)
   }
 
   // The owner's head decides whether tickets from approved requests need their confirmation one by one (spec §5).

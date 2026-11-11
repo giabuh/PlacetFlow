@@ -210,3 +210,13 @@ test('the list shows a head only the sources of their unit, the board every one,
     coDiaChi: true, laChu: false, phieu: [] })
   assert.doesNotMatch(JSON.stringify(board), /kt\.example|khoa-bi-mat/)
 })
+
+test('a head also sees the ticket of another unit that follows their master data, without the owner switch', async () => {
+  const { s, phieu } = db({ reg: [{ view: 'kt_dt', nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan' }] })
+  const ticket = (id, goc) => ({ id, view: 'kt_dt', nguon_nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', thao_tac: 'sua', khoa_cot: 'ma_dt',
+    khoa_gia_tri: 'DT-004', truong: [], ly_do: { loai: 'xung-dot', goc }, ho_so: null, trang_thai: 'tu-choi', muc: 'tu-doc', tao_luc: '2026-11-09T01:00:00Z' })
+  s.tickets.push(ticket(3, { donVi: 'mh', phongBan: 'Phòng Mua hàng' }), ticket(4, null))
+  const mh = await phieu.list({ leader: false, heads: ['mh'], admin: false })
+  assert.deepEqual(mh.map((n) => [n.view, n.laChu, n.phieu.map((p) => p.ma)]), [['kt_dt', false, ['PT-000003']]])
+  assert.deepEqual(await phieu.list({ leader: false, heads: ['ns'], admin: false }), [])
+})
