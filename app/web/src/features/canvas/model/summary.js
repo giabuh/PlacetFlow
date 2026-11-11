@@ -87,11 +87,14 @@ export function sizeOps(graph, catalog) {
 
 export const cardSize = (node) => bodySize(node)
 
+// Who approves, as one phrase ('' when nobody is chosen).
+export const whoOf = ({ props }, graph, catalog) => (props.groupFrom ? `Người theo ${labelsOf(graph, labelCtx(catalog))(props.groupFrom)}`
+  : (props.groups ?? []).map(roleNamer(catalog.roles)).join(', '))
+
 // §13.5: who approves, by when, and which decisions they may take, in one sentence.
 export function approvalSentence(node, graph, catalog) {
   const { props } = node
-  const who = props.groupFrom ? `Người theo ${labelsOf(graph, labelCtx(catalog))(props.groupFrom)}`
-    : (props.groups ?? []).map(roleNamer(catalog.roles)).join(', ')
+  const who = whoOf(node, graph, catalog)
   const han = node.timer ? `, ${hanOf(node.timer.duration).replace(/^Hạn/, 'hạn')}` : ''
   const chosen = DECISION_ORDER.filter((d) => (props.decisions ?? ['duyet']).includes(d)).map((d) => DECISION[d]).join(', ')
   return `${who ? `${who} duyệt${han}` : `Chưa chọn ai duyệt${han}`}. Được chọn: ${chosen}.`

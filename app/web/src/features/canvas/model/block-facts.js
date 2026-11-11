@@ -4,12 +4,11 @@
 import { KIND_FAMILY, titleOf } from './blocks.js'
 import { portsOf } from './contract.js'
 import { blockData, isSystem, labelOf } from './data-view.js'
-import { portLabels, toneOf } from './flow-view.js'
+import { portLabels, toneOf, touchesPersonal } from './flow-view.js'
 import { labelCtx } from './label-ctx.js'
 import { MISSING_TEMPLATE, sourceLabel } from './labels.js'
-import { roleNamer } from './managers.js'
 import { rulesOf } from './sentences.js'
-import { hanOf } from './summary.js'
+import { hanOf, whoOf } from './summary.js'
 import { byOrder } from '../forms/lookup-columns.js'
 import { t } from '../../../core/terms.js'
 
@@ -45,7 +44,7 @@ export function blockFacts(node, graph, { catalog, dataMap = {}, findings = [] }
     icon: node.kind === 'end' ? node.props.outcome : node.kind, tile: node.kind === 'end' ? node.props.outcome : node.kind === 'start' ? 'start' : KIND_FAMILY[node.kind],
     badges: {
       errors: bad.length, warnings: mine.length - bad.length,
-      personal: Object.values(dataMap).some((v) => v.personal && (v.producers.includes(node.id) || v.users.includes(node.id))),
+      personal: touchesPersonal(dataMap, node.id),
     },
     rows: [],
   }
@@ -99,9 +98,7 @@ export function blockFacts(node, graph, { catalog, dataMap = {}, findings = [] }
       break
     }
     case 'approval': case 'approvalTask': case 'staff': {
-      const roleOf = roleNamer(catalog.roles)
-      const who = props.groupFrom ? `Người theo ${labelOf(graph, catalog, props.groupFrom)}` : (props.groups ?? []).map(roleOf).join(', ')
-      text('AI DUYỆT', who)
+      text('AI DUYỆT', whoOf(node, graph, catalog))
       text('HẠN', timer)
       ports()
       const decisions = portsOf(node).filter((p) => ICON[p]).length

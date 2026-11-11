@@ -178,3 +178,11 @@ test('the hover card shows the name, kind, rows, finding and footer, and flips i
   assert.match(html, /-translate-y-full/)
   assert.doesNotMatch(await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: false } }), /-translate-y-full/)
 })
+
+test('the hover card keeps +N outside the clipped chip box, however long the chips', async () => {
+  const long = ['Định mức ngân sách còn lại (2 mục)', 'Hồ sơ cán bộ (3 mục)', 'Quyết định bổ nhiệm gần nhất', 'Bảng lương tháng trước']
+  const facts = { title: 'Luật', kind: 'Quy tắc tính', icon: 'rule', tile: 'data', badges: { errors: 0, warnings: 0, personal: false }, rows: [{ label: 'DÙNG', chips: long, more: 2 }], meta: '1 luật' }
+  const html = await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: true } })
+  assert.match(html, /<span class="flex-none pl-0\.5 text-fog">\+2<\/span>/)
+  assert.ok(html.indexOf('+2') > html.indexOf('overflow-hidden') && html.indexOf('</div>', html.indexOf('overflow-hidden')) < html.indexOf('+2'))
+})

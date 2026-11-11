@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The canvas surface: Vue Flow in controlled mode. Every change leaves as graph ops; the parent owns the graph. -->
 <script setup>
-import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls, ControlButton } from '@vue-flow/controls'
@@ -20,6 +20,7 @@ import { newBlockOps } from '../model/blocks.js'
 import { insertOnEdgeOps, insertOnPortOps } from '../model/insert.js'
 import { NODE_SIZE } from '../model/contract.js'
 import { LABEL_H } from '../model/geometry.js'
+import { cardPlace } from '../model/hover-place.js'
 import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
 import { autoLayout } from '../model/layout.js'
 import { cannotRemove } from '../model/ops.js'
@@ -35,7 +36,6 @@ const props = defineProps({
   overlay: { type: Object, default: null },
   assistantNotes: { type: Object, default: () => ({}) },
   catalog: { type: Object, default: null },
-  hoverDelay: { type: Number, default: 300 },
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-form'])
 const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
@@ -110,25 +110,22 @@ function showCard(node, el) {
   const box = root.value?.getBoundingClientRect?.()
   const r = el?.getBoundingClientRect?.()
   if (!base || !box || !r || !props.catalog || dragging || moving || base.id === props.selection) return
-  const W = 300
-  const cx = r.left + r.width / 2 - box.left
-  const left = Math.round(Math.min(Math.max(cx - W / 2, 8), box.width - W - 8))
-  const at = { left, top: Math.round(r.top - box.top - 14), arrow: Math.round(Math.min(Math.max(cx - left, 22), W - 22) - 6), up: true }
-  hover.value = { facts: blockFacts(base, props.graph, { catalog: props.catalog, dataMap: props.dataMap, findings: props.findings }), at }
-  // No room above: flip below the block's name (the label under the body is about LABEL_H at zoom 1).
+  // Shown hidden first so its own size can be measured, then placed.
+  hover.value = { facts: blockFacts(base, props.graph, { catalog: props.catalog, dataMap: props.dataMap, findings: props.findings }), at: { left: 0, top: 0, arrow: 0, up: true, hidden: true } }
   nextTick(() => {
-    const h = cardRef.value?.$el?.offsetHeight ?? 0
-    if (hover.value && at.top - h < 8) hover.value = { ...hover.value, at: { ...at, up: false, top: Math.round(r.bottom - box.top + LABEL_H * getViewport().zoom + 12) } }
+    const e = cardRef.value?.$el
+    if (hover.value && e) hover.value = { ...hover.value, at: cardPlace({ box, rect: r, size: { w: e.offsetWidth ?? 0, h: e.offsetHeight ?? 0 }, zoom: getViewport().zoom, nameH: LABEL_H }) }
   })
 }
 function onEnter({ event, node }) {
   hideCard()
   if (node.type !== 'block') return
   const el = event?.target?.closest?.('.vue-flow__node') ?? event?.target
-  hoverTimer = setTimeout(() => showCard(node, el), props.hoverDelay)
+  hoverTimer = setTimeout(() => showCard(node, el), 300)
 }
 const moveTo = (on) => { moving = on; if (on) hideCard() }
 watch(() => props.selection, hideCard)
+onBeforeUnmount(hideCard)
 
 const onConnect = (c) => send(opsFromConnect(props.graph, c))
 

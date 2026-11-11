@@ -24,6 +24,9 @@ export function portLabels(node, graph, catalog) {
   return labels
 }
 
+// True when the block writes or reads a variable holding personal data.
+export const touchesPersonal = (dataMap, id) => Object.values(dataMap).some((v) => v.personal && (v.producers.includes(id) || v.users.includes(id)))
+
 const set = (x) => new Set(x ?? [])
 
 // Breadth-first from Start along edges in edge order, then the unreached nodes in node order.
@@ -65,7 +68,7 @@ export function toFlowNodes(graph, { findings, dataMap, selection, overlay, assi
     const mine = findings.filter((f) => f.node === node.id)
     const bad = errors(mine)
     const mark = overlayOf(overlay, node.id, dataMap)
-    const personal = mark.personal ?? Object.values(dataMap).some((v) => v.personal && (v.producers.includes(node.id) || v.users.includes(node.id)))
+    const personal = mark.personal ?? touchesPersonal(dataMap, node.id)
     const open = (graph.imports?.unresolved ?? []).filter((u) => u.mappedTo === null && u.uses.some((use) => use.node === node.id))
     const summary = catalog ? summaryOf(node, graph, catalog) : NO_SUMMARY
     const labels = portLabels(node, graph, catalog)

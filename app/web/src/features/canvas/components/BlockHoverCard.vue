@@ -36,9 +36,12 @@ const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutr
         </div>
         <div v-else class="flex items-start gap-2">
           <span class="w-17 flex-none whitespace-nowrap pt-0.5 text-label font-semibold uppercase tracking-wider text-fog">{{ row.label }}</span>
-          <div v-if="row.chips" class="flex max-h-14 min-w-0 flex-1 flex-wrap gap-1 overflow-hidden">
-            <span v-for="c in row.chips" :key="c" class="max-w-full truncate rounded-md border border-ash bg-row-hover px-1.5 text-slate">{{ c }}</span>
-            <span v-if="row.more" class="pl-0.5 text-fog">+{{ row.more }}</span>
+          <!-- Two chip rows at most (2 x 20px + the gap); the +N sits beside the box, so clipping never hides it. -->
+          <div v-if="row.chips" class="flex min-w-0 flex-1 items-end gap-1">
+            <div class="flex max-h-11 min-w-0 flex-wrap gap-1 overflow-hidden">
+              <span v-for="c in row.chips" :key="c" class="max-w-full truncate rounded-md border border-ash bg-row-hover px-1.5 text-slate">{{ c }}</span>
+            </div>
+            <span v-if="row.more" class="flex-none pl-0.5 text-fog">+{{ row.more }}</span>
           </div>
           <span v-else class="line-clamp-2 min-w-0 flex-1 text-charcoal">{{ row.text }}</span>
         </div>
