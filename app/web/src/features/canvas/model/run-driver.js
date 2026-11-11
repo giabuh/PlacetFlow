@@ -13,6 +13,10 @@ import { cameraTarget, endView, fitView, lerpView } from './run-camera.js'
 
 const HOLD_MS = 1000
 const FOCUS_MS = 2500
+const RAMP_MS = 400 // the camera eases in: its first frames would otherwise cover most of the distance at once
+const FRAME = 1000 / 60
+const mix = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k })
+const smooth = (k) => k * k * (3 - 2 * k)
 const union = (boxes) => ({ x0: Math.min(...boxes.map((b) => b.x0)), y0: Math.min(...boxes.map((b) => b.y0)), x1: Math.max(...boxes.map((b) => b.x1)), y1: Math.max(...boxes.map((b) => b.y1)) })
 
 export function createRunDriver(env) {
@@ -31,6 +35,10 @@ export function createRunDriver(env) {
   let focus = null // { pt, until }: a log line was clicked, the camera follows that block for a moment
   let glideGen = 0
   let cur = null // the view we last set: Vue Flow's own answer lags a frame behind setViewport
+  let lastT = 0
+  let rampAt = 0
+  let pulseK = 0 // how far across its block the dot has gone; the player's own progress falls back to 0 while it waits for a step
+  let pulseAt = -1
 
   const view = () => cur ?? env.getView()
   const put = (v) => { cur = v; env.setView(v) }
@@ -38,17 +46,21 @@ export function createRunDriver(env) {
   const via = (id) => { const i = steps.findLastIndex((s) => s.node === id); return i > 0 ? steps[i - 1].edge : null }
   const centre = (id) => { const b = env.box(id, via(id)); return b && { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } }
   const full = (id) => { const b = env.box(id, via(id)); return b && { ...b, y1: b.y1 + LABEL_H } }
+  // One continuous track: along an edge, then across the next block from where the edge ended to where the next edge starts, so the
+  // camera, which follows this point, never sees it jump.
   const pointAt = (s) => {
     const st = steps[s.index]
     if (!st) return null
     const e = st.edge && env.edge(st.edge)
-    return e ? e.at(s.phase === 'travel' ? s.progress : 0) : centre(st.node)
+    if (e && s.phase === 'travel') return e.at(s.progress)
+    const depart = e ? e.at(0) : centre(st.node)
+    const into = s.index > 0 && steps[s.index - 1].edge ? env.edge(steps[s.index - 1].edge) : null
+    return into && depart ? mix(into.at(1), depart, smooth(pulseK)) : depart
   }
 
   function glide(target) {
     const g = ++glideGen
     if (env.reduced()) return put(target)
-    cur = null
     const tick = () => {
       if (g !== glideGen) return
       const n = lerpView(view(), target)
@@ -81,11 +93,19 @@ export function createRunDriver(env) {
     const key = [s.index, s.phase, s.paused, s.stepMode, s.done, speed].join()
     if (key !== seen) { seen = key; env.onState({ index: s.index, phase: s.phase, paused: s.paused, stepMode: s.stepMode, done: s.done, speed }) }
     const reduced = env.reduced()
+    const t = now()
+    const dt = Math.min(100, lastT ? t - lastT : FRAME)
+    lastT = t
+    if (s.index !== pulseAt) { pulseAt = s.index; pulseK = 0 }
+    if (s.phase === 'pulse') pulseK = Math.max(pulseK, s.progress)
     const dot = reduced || s.done ? null : pointAt(s)
     env.onDot(dot)
     if (following && !reduced && dot) {
       if (focus && now() >= focus.until) focus = null
-      put(lerpView(view(), cameraTarget({ dot: focus ? focus.pt : dot, row: env.rowBox(), canvas: env.canvas(), fitZoom: env.fitZoom() })))
+      // Frame-rate independent, and eased in at the start of a run.
+      const ease = smooth(Math.min(1, (t - rampAt) / RAMP_MS))
+      const f = (rate) => (1 - (1 - rate) ** (dt / FRAME)) * ease
+      put(lerpView(view(), cameraTarget({ dot: focus ? focus.pt : dot, row: env.rowBox(), canvas: env.canvas(), fitZoom: env.fitZoom() }), { pos: f(0.18), zoom: f(0.08) }))
     } else if (following && reduced && s.index !== lastIndex) {
       const c = centre(steps[s.index]?.node)
       if (c) put(cameraTarget({ dot: c, row: env.rowBox(), canvas: env.canvas(), fitZoom: env.fitZoom() }))
@@ -103,6 +123,9 @@ export function createRunDriver(env) {
       ended = false
       seen = ''
       cur = null
+      lastT = 0
+      pulseAt = -1
+      rampAt = now()
       player = createPlayer(steps, {
         speed, step, reduced: env.reduced(), now, raf, onChange: onPlayer,
         edgeLength: (id) => env.edge(id)?.length ?? 0,
@@ -134,6 +157,9 @@ export function createRunDriver(env) {
       lastIndex = -1
       ended = false
       cur = null
+      lastT = 0
+      pulseAt = -1
+      rampAt = now()
       player?.restart()
     },
     // The person panned or zoomed: let go of the camera until the next run.

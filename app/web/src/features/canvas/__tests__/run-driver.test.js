@@ -133,3 +133,23 @@ test('a stop with no run says nothing', () => {
   r.d.stop()
   assert.equal(r.log.states.length, 0)
 })
+
+// Three steps along a straight row: the camera may only ever move by easing, so no frame jumps against the rest.
+test('no single frame moves the camera far more than the typical frame, across three steps', () => {
+  const geo = (x0) => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
+  const three = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'c', edge: null }]
+  const boxes = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
+  const r = rig({ edge: (id) => ({ e1: geo(96), e2: geo(496) }[id] ?? null), box: (id) => boxes[id] })
+  r.d.start(three)
+  r.run(450 * 3 + 700 * 2 + 300)
+  const v = r.log.views
+  // The first second is the camera easing in from wherever it was; the claim is about the steps after it.
+  const moves = v.slice(61).map((p, i) => Math.hypot(p.x - v[i].x, p.y - v[i].y, (p.zoom - v[i].zoom) * 500))
+  const typical = [...moves].filter((m) => m > 0.01).sort((a, b) => a - b)[Math.floor(moves.length / 2)]
+  assert.ok(moves.length > 100)
+  assert.ok(Math.max(...moves) <= 3 * typical, `max ${Math.max(...moves)} vs typical ${typical}`)
+  // Whole run, easing-in included: a frame never moves the camera much more than the frame before it (a jump would).
+  const all = v.slice(1).map((p, i) => Math.hypot(p.x - v[i].x, p.y - v[i].y, (p.zoom - v[i].zoom) * 500))
+  const worst = Math.max(...all.slice(1).map((m, i) => Math.abs(m - all[i])))
+  assert.ok(worst < 3, `a frame changed the camera speed by ${worst}px`)
+})
