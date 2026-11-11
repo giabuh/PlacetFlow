@@ -7,14 +7,15 @@ const e = (o) => ({ id: 'e', sx: 100, sy: 50, tx: 400, ty: 50, back: false, sour
 const wall = { id: 'w', x: 220, y: 0, w: 60, h: 100 }
 const boxes = [{ id: 'a', x: 0, y: 0, w: 100, h: 100 }, { id: 'b', x: 400, y: 0, w: 100, h: 100 }]
 
-// points of the path's straight segments, enough to test lane clearance
+// every number pair of the path (corner control points included) as a polyline, tested segment by segment against a box
 const nums = (d) => d.match(/-?\d+(\.\d+)?/g).map(Number)
-const sampleLane = (d) => {
+const cuts = (d, b) => {
   const n = nums(d), pts = []
   for (let i = 0; i < n.length - 1; i += 2) pts.push({ x: n[i], y: n[i + 1] })
-  const out = []
-  for (let i = 1; i < pts.length; i++) for (let t = 0; t <= 1; t += 0.05) out.push({ x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t })
-  return out
+  return pts.slice(1).some((q, i) => {
+    const p = pts[i]
+    return Math.max(p.x, q.x) > b.x && Math.min(p.x, q.x) < b.x + b.w && Math.max(p.y, q.y) > b.y && Math.min(p.y, q.y) < b.y + b.h
+  })
 }
 
 test('a clear straight pair is a bezier', () => {
@@ -23,12 +24,13 @@ test('a clear straight pair is a bezier', () => {
   assert.deepEqual(r.mid, { x: 250, y: 50 })
 })
 
-test('a box on the line forces a lane that stays clear of it', () => {
-  const all = [...boxes, wall]
-  const r = routeOf(e(), all, assignLanes([e()], all))
+test('a box on the line forces a lane that misses it, and the blocks above and below the source column', () => {
+  const up = { id: 'u', x: 0, y: -200, w: 200, h: 150 }, down = { id: 'd', x: 0, y: 150, w: 200, h: 150 }
+  const all = [{ id: 'a', x: 0, y: 0, w: 160, h: 100 }, boxes[1], wall, up, down]
+  const ed = e({ sx: 96 })
+  const r = routeOf(ed, all, assignLanes([ed], all))
   assert.equal(r.kind, 'lane')
-  const hit = sampleLane(r.path).some((p) => p.x > wall.x && p.x < wall.x + wall.w && p.y > wall.y && p.y < wall.y + wall.h)
-  assert.equal(hit, false)
+  for (const b of [wall, up, down]) assert.equal(cuts(r.path, b), false, b.id)
 })
 
 test('blocked edges over the same span get lanes 16px apart', () => {
@@ -44,6 +46,32 @@ test('a back edge runs below every box', () => {
   assert.ok(l.b1.laneY > 100)
   assert.equal(routeOf(back, boxes, l).kind, 'back')
   assert.equal(routeOf({ ...back, back: false }, boxes).kind, 'back') // tx <= sx alone makes it a back edge
+})
+
+test('a back edge misses a block below its source column', () => {
+  const down = { id: 'd', x: 400, y: 150, w: 200, h: 100 }
+  const all = [{ id: 'a', x: 0, y: 0, w: 100, h: 100 }, { id: 'b', x: 400, y: 0, w: 100, h: 100 }, down, wall]
+  const back = e({ id: 'bk', sx: 500, tx: 0, sourceId: 'b', targetId: 'a', back: true })
+  const r = routeOf(back, all, assignLanes([back], all))
+  assert.equal(r.kind, 'back')
+  assert.ok(r.laneY > 250)
+  for (const b of [down, wall]) assert.equal(cuts(r.path, b), false, b.id)
+})
+
+test('lanes with different bases never coincide and do not depend on input order', () => {
+  const high = { id: 'h', x: 320, y: -60, w: 60, h: 50 }
+  const all = [...boxes, wall, high]
+  const long = e({ id: 'long' }), short = e({ id: 'short', tx: 300 })
+  const one = assignLanes([long, short], all), two = assignLanes([short, long], all)
+  assert.deepEqual(one, two)
+  assert.ok(Math.abs(one.long.laneY - one.short.laneY) >= 16)
+})
+
+test('a short gap gives a plain bezier, and a zero-length corner gives no NaN', () => {
+  const all = [...boxes, wall]
+  assert.equal(assignLanes([e({ tx: 120 })], all).e.kind, 'bezier')
+  const r = routeOf(e({ tx: 148 }), all, { e: { kind: 'lane', laneY: -24 } })
+  assert.ok(!r.path.includes('NaN'))
 })
 
 test('wider back loops sit further down', () => {

@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- A flow edge: the path with its arrowhead, the label the user set beside its source and a ⊕ just before its target (clear of the label), and a dot that travels along it once each time it becomes the current try step, unless motion is reduced. -->
+<!-- A flow edge: the path with its arrowhead, the label the user set beside its source and a ⊕ at the middle of its path (interim, until the edge runs on live routes), and a dot that travels along it once each time it becomes the current try step, unless motion is reduced. -->
 <script setup>
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import { BaseEdge, getSmoothStepPath } from '@vue-flow/core'
