@@ -115,16 +115,16 @@ export function pathUpTo(view, k) {
   }
 }
 
-// Plays the path one entry at a time: `step(i, entry)` now, then every `delay` ms; all at once when `reduced`. Returns stop().
-export function playPath(path, { step, delay = 600, reduced = false, timers = globalThis }) {
-  let id = null
-  let done = false
-  const at = (i) => {
-    if (done) return
-    step(i, path[i])
-    if (i + 1 < path.length) id = timers.setTimeout(() => at(i + 1), delay)
-  }
-  if (reduced) path.forEach((entry, i) => step(i, entry))
-  else if (path.length) at(0)
-  return () => { done = true; if (id !== null) timers.clearTimeout(id) }
+// The edges a dry-run answer walked, in order.
+export const answeredEdges = (answer) => (answer.path ?? []).map((p) => p.edge).filter(Boolean)
+
+// Does the answer match what the generator predicted (scenario.expected)? `at` is the first step whose edge differs, -1 when only the end differs.
+export function matchOf(expected, answer) {
+  const got = answeredEdges(answer)
+  const want = expected?.edges ?? []
+  const stopped = answer.outcome === 'stopped'
+  const end = stopped ? null : answer.path?.at(-1)?.node ?? null
+  const at = want.length === got.length && want.every((e, i) => e === got[i]) ? -1 : [...want, ...got].findIndex((_, i) => want[i] !== got[i])
+  const ok = at === -1 && (expected?.end ?? null) === end && (expected?.stoppedAt ?? null) === (stopped ? answer.stoppedAt?.node ?? null : null)
+  return { ok, at }
 }

@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createRunDriver } from '../model/run-driver.js'
+
+const steps = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: null }]
+const BOX = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 } }
+
+// A manual clock: run(ms) advances 10 ms frames, firing the queued raf callback and due timers.
+function rig(over = {}) {
+  let t = 0
+  let cb = null
+  const timers = []
+  const log = { views: [], dots: [], states: [] }
+  let view = { x: 0, y: 0, zoom: 1 }
+  const env = {
+    getView: () => view, setView: (v) => { view = v; log.views.push(v) },
+    canvas: () => ({ width: 1000, height: 600 }), fitZoom: () => 0.3,
+    edge: (id) => (id === 'e1' ? { length: 900, at: (p) => ({ x: 96 + p * 300, y: 48 }), box: { x0: 96, y0: 40, x1: 400, y1: 56 } } : null),
+    box: (id) => BOX[id] ?? null, rowBox: () => ({ y: 48, top: 0, bottom: 150 }), topInset: () => 60, reduced: () => false,
+    onDot: (p) => log.dots.push(p), onState: (s) => log.states.push(s),
+    now: () => t, raf: (f) => { cb = f },
+    setTimeout: (fn, ms) => timers.push({ at: t + ms, fn }) - 1, clearTimeout: (i) => { timers[i] = null },
+    ...over,
+  }
+  const run = (ms) => {
+    for (let i = 0; i < ms / 10; i++) {
+      t += 10
+      const f = cb; cb = null; f?.()
+      timers.forEach((x, k) => { if (x && x.at <= t) { timers[k] = null; x.fn() } })
+    }
+  }
+  return { d: createRunDriver(env), run, log, view: () => view }
+}
+
+test('the dot rides the edge while the player travels, and the camera follows it', () => {
+  const { d, run, log } = rig()
+  d.start(steps)
+  run(450 + 500)
+  const dot = log.dots.filter(Boolean).at(-1)
+  assert.ok(dot.x > 96 && dot.x < 396, 'between the two blocks')
+  assert.ok(log.views.length > 0, 'the camera moved')
+})
+
+test('a person panning stops the camera but not the dot', () => {
+  const { d, run, log } = rig()
+  d.start(steps)
+  run(200)
+  d.userMoved()
+  const n = log.views.length
+  run(1500)
+  assert.equal(log.views.length, n)
+  assert.ok(log.dots.length > 0)
+})
+
+test('at the end it holds one second, then glides to the visited path below the card', () => {
+  const { d, run, log } = rig()
+  d.start(steps)
+  run(450 + 1000 + 450 + 600) // pulse, travel, pulse on b
+  assert.equal(log.states.at(-1).done, true)
+  const n = log.views.length
+  run(900)
+  const following = log.views.length
+  assert.ok(following > n, 'still following the dot during the first part of the hold')
+  run(3000)
+  const v = log.views.at(-1)
+  assert.ok(v.zoom <= 1 && v.zoom >= 0.6)
+})
+
+test('reduced motion: no dot, one jump per block', () => {
+  const { d, run, log } = rig({ reduced: () => true })
+  d.start(steps)
+  run(1300)
+  assert.ok(log.dots.every((p) => p === null))
+  assert.ok(log.views.length >= 2)
+})
+
+test('focusNode follows that block for 2.5 s during a run', () => {
+  const { d, run, log, view } = rig()
+  d.start(steps)
+  run(100)
+  d.focusNode('b')
+  run(600)
+  assert.ok(view().x < 0, 'moved toward block b, which is far right')
+  assert.equal(log.states[0].done, false)
+})
+
+test('pause, step and speed reach the player', () => {
+  const { d, run, log } = rig()
+  d.start(steps, { step: true })
+  run(600)
+  assert.equal(log.states.at(-1).stepMode, true)
+  d.setSpeed(2)
+  assert.equal(log.states.at(-1).speed, 2)
+  d.pause()
+  assert.equal(log.states.at(-1).paused, true)
+})
