@@ -8,6 +8,7 @@
 # running from a git worktree).
 # Usage: scripts/eval-hoi-dap.sh [hoi-dap-cases.json | hoi-dap-holdout.json]
 #        scripts/eval-hoi-dap.sh --freeze     (writes app/eval/hoi-dap-freeze.json from the running image)
+#        LLM_PROVIDER=ollama scripts/eval-hoi-dap.sh   (the dev set on another provider; the result name carries it)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 results=${HOIDAP_RESULTS_DIR:-app/eval/results}
@@ -37,10 +38,16 @@ if [[ $cases == hoi-dap-holdout.json ]]; then
   [[ -f app/eval/hoi-dap-freeze.json && $inside == "$(cat app/eval/hoi-dap-freeze.json)" ]] || refuse "the container's hoi-dap-freeze.json is not the tree's: rebuild the image from this tree."
   holdout=(-e HOIDAP_HOLDOUT=once)
 fi
-run=(compose exec -T -e "DEMO_USER_PASSWORD=$pw" ${holdout[@]+"${holdout[@]}"} app node eval/hoi-dap.js "$cases")
+provider=()
+if [[ -n ${LLM_PROVIDER:-} ]]; then
+  # The holdout runs once on the model the runner names; another provider is a dev measurement only.
+  [[ $cases == hoi-dap-cases.json ]] || refuse "LLM_PROVIDER is for the dev set only: unset it for the holdout."
+  provider=(-e "LLM_PROVIDER=$LLM_PROVIDER")
+fi
+run=(compose exec -T -e "DEMO_USER_PASSWORD=$pw" ${holdout[@]+"${holdout[@]}"} ${provider[@]+"${provider[@]}"} app node eval/hoi-dap.js "$cases")
 "${run[@]}" --check >/dev/null || refuse "the runner refused (see above), or the app container is not up. Nothing was claimed."
 mkdir -p "$results"
-base="$results/$(basename "${cases/-cases/}" .json)-$(date +%F)"
+base="$results/$(basename "${cases/-cases/}" .json)${LLM_PROVIDER:+-$LLM_PROVIDER}-$(date +%F)"
 out="$base.json"; n=2
 while [[ -e $out || -e $out.tmp ]]; do out="$base-$n.json"; n=$((n + 1)); done
 status=0
