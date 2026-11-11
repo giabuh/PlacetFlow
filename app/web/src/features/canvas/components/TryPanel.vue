@@ -55,6 +55,7 @@ const auto = computed(() => scenarios.value.filter((s) => !s.hand))
 // A batch never reads a row, so a scenario that asks for the own record runs on its own.
 const batchable = computed(() => auto.value.filter((s) => !s.state.useOwnRecord))
 const byHand = computed(() => scenarios.value.filter((s) => s.hand))
+const unitless = (label) => label.replace(/\s*\([^)]*\)/g, '')
 const clone = (v) => JSON.parse(JSON.stringify(v))
 const nodeName = (id) => {
   const n = props.graph.nodes.find((x) => x.id === id)
@@ -301,20 +302,18 @@ async function readReal(name) {
       <template v-for="grp in [{ id: 'auto', title: 'KỊCH BẢN TỰ ĐỘNG', list: auto, run: 'Chạy', hand: false }, { id: 'hand', title: 'CẦN ĐIỀN TAY', list: byHand, run: 'Điền giá trị', hand: true }]" :key="grp.id">
         <section v-if="grp.list.length" :aria-label="grp.title" class="flex flex-col gap-2">
           <h4 class="text-micro font-semibold tracking-wide text-fog">{{ `${grp.title} (${grp.list.length})` }}</h4>
-          <article v-for="sc in grp.list" :id="`try-sc-${sc.id}`" :key="sc.id" class="flex flex-col gap-1.5 rounded-card border border-ash p-2.5">
+          <article v-for="sc in grp.list" :id="`try-sc-${sc.id}`" :key="sc.id" class="flex flex-col gap-1.5 rounded-card border border-ash px-2.5 py-2">
             <div class="flex items-start justify-between gap-2">
               <p class="min-w-0 text-body font-semibold">{{ sc.name }}</p>
               <span class="shrink-0 whitespace-nowrap" :title="statusOf(sc).tip"><UiBadge :tone="statusOf(sc).tone">{{ statusOf(sc).text }}</UiBadge></span>
             </div>
-            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-              <p v-if="sc.chips.length" class="flex min-w-0 flex-1 flex-wrap gap-1.5 text-small">
-                <span v-for="c in sc.chips" :key="c.label" class="inline-flex max-w-full gap-1.5 rounded-pill bg-paper px-2 py-0.5"><span class="min-w-0 truncate text-fog" :title="c.label">{{ c.label }}</span><strong class="shrink-0 font-semibold whitespace-nowrap">{{ c.value }}</strong></span>
-              </p>
-              <div class="ml-auto flex shrink-0 gap-2">
-                <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" size="sm" :disabled="blocked" @click="runOne(sc)">▶ Chạy</UiButton>
-                <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
-                <UiButton v-else :id="`try-edit-${sc.id}`" size="sm" variant="primary" :disabled="trying" @click="openForm(sc)">{{ grp.run }}</UiButton>
-              </div>
+            <p v-if="sc.chips.length" class="flex flex-wrap gap-1.5 text-small">
+              <span v-for="c in sc.chips" :key="c.label" class="inline-flex max-w-full gap-1.5 rounded-pill bg-paper px-2 py-0.5"><span class="min-w-0 truncate text-fog" :title="c.label">{{ unitless(c.label) }}</span><strong class="shrink-0 font-semibold whitespace-nowrap">{{ c.value }}</strong></span>
+            </p>
+            <div class="flex items-center justify-end gap-3">
+              <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" variant="link" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
+              <UiButton v-else :id="`try-edit-${sc.id}`" size="sm" variant="primary" :disabled="trying" @click="openForm(sc)">{{ grp.run }}</UiButton>
+              <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" size="sm" :disabled="blocked" @click="runOne(sc)">▶ Chạy</UiButton>
             </div>
           </article>
         </section>
