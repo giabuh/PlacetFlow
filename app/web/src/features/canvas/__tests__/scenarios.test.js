@@ -83,17 +83,29 @@ test('per-visit choices: the list is read by visit, the last one repeating; a pl
   for (const c of looping) assert.deepEqual(c, ['bo-sung', 'duyet'])
 })
 
-test('mua-sam: every coverable edge is covered with at most 12 scenarios; the recheck escalation needs a hand', () => {
+test('mua-sam: the happy path first, then its boundary; every coverable edge and every cấp duyệt row is covered', () => {
   assert.equal(result.edgeCount, graph.edges.length)
-  assert.deepEqual(result.uncovered, [{ edge: 'escalateTp', reason: 'needs-hand' }])
+  // The recheck escalation only happens when the data changes between two reads: no try value reaches it, no hand scenario.
+  assert.deepEqual(result.uncovered, [{ edge: 'escalateTp', reason: 'data-change' }])
+  assert.equal(result.scenarios[0].name, 'Duyệt hết · Đã cấp văn bản')
+  assert.equal(result.scenarios[0].expected.end, 'end-approved')
+  assert.match(result.scenarios[1].name, /^Đúng bằng /)
+  assert.deepEqual(result.scenarios[1].chips[0], { label: 'Số tiền (đồng)', value: '100.000.000' })
+  const rows = new Set()
+  for (const s of result.scenarios) {
+    for (const st of predictPath(graph, s.state, inputs).steps) {
+      const n = graph.nodes.find((x) => x.id === st.node)
+      if (n.kind === 'rule') for (const id of st.hits) rows.add(`${n.props.table}:${id}`)
+    }
+  }
+  for (const id of ['r1', 'r2', 'r3', 'r4', 'r5']) assert.ok(rows.has(`muaSam_capDuyet:${id}`), id)
+  for (const id of ['r1', 'r2']) assert.ok(rows.has(`muaSam_dieuKien:${id}`), id)
   const auto = result.scenarios.filter((s) => !s.hand)
   assert.ok(auto.length <= 12)
   const covered = new Set(auto.flatMap((s) => s.expected.edges))
   assert.deepEqual(graph.edges.map((e) => e.id).filter((e) => !covered.has(e)), ['escalateTp'])
   assert.ok(result.combos <= 2000)
-  const hand = result.scenarios.filter((s) => s.hand)
-  assert.equal(hand.length, 1)
-  assert.match(hand[0].name, /^Cần điền tay: Cần chuyển cấp\? .*→ Ban Giám đốc duyệt$/)
+  assert.equal(result.scenarios.filter((s) => s.hand).length, 0)
 })
 
 test('mua-sam: every scenario is predicted exactly as the server walks it', async () => {
@@ -109,9 +121,16 @@ test('names are unique and Vietnamese, chips at most 3 formatted like the rule c
   const names = result.scenarios.map((s) => s.name)
   assert.equal(new Set(names).size, names.length)
   assert.ok(names.some((n) => n.includes('sàng lọc hết giờ')))
-  assert.ok(names.some((n) => n.includes('Trưởng phòng duyệt: từ chối')))
+  assert.ok(names.some((n) => n.startsWith('Trưởng phòng từ chối')))
   assert.ok(names.some((n) => n.includes('yêu cầu bổ sung → gửi lại → duyệt')))
-  assert.ok(names.some((n) => /trên .*100 triệu/.test(n)))
+  assert.ok(names.includes('Trên còn lại 100 triệu'))
+  // The issue failure repeats until the visit limit: named as such, still expected to stop there.
+  const loop = result.scenarios.find((s) => s.name.includes('Cấp phiếu phê duyệt lỗi → quay lại duyệt'))
+  assert.equal(loop.expected.stoppedAt, 'issue')
+  for (const n of names) {
+    assert.ok(!n.includes('(đồng)'), n)
+    assert.ok(n.split(' · ').length <= 3, n)
+  }
   for (const s of result.scenarios) {
     assert.ok(s.chips.length <= 3)
     for (const c of s.chips) assert.ok(typeof c.label === 'string' && typeof c.value === 'string')
@@ -154,6 +173,13 @@ test('an edge left out by the caps is never called unreachable', () => {
   assert.ok(one.uncovered.some((u) => u.reason === 'capped'))
   const few = generateScenarios(graph, inputs, { maxCombos: 3 })
   assert.ok(few.uncovered.every((u) => u.reason !== 'unreachable'))
+})
+
+test('a number not about money starts small', () => {
+  const g = small([{ id: 'r1', when: [{ var: 'n', op: '==', ref: 'm' }], reason: '' }])
+  g.nodes[0].props.fields.push({ id: 'm', name: 'Số khác', type: 'long', required: true })
+  const r = generateScenarios(g, smallInputs(g))
+  assert.deepEqual([r.scenarios[0].state.values.n, r.scenarios[0].state.values.m], ['10', '10'])
 })
 
 test('a branch row the rows themselves block is unreachable; a stop is predicted', () => {
