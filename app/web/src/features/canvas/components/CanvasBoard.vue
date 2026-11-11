@@ -392,14 +392,18 @@ function visible() {
   const d = dimensions.value
   return { width: Math.max(1, d.width - (props.tryOpen ? props.rightInset() : 0)), height: d.height }
 }
+// A path that is not drawn (yet) is looked for again after a moment, and one that left the page is looked for again at once: the dot
+// must never fall back to the block's centre for the rest of a step because of one frame.
 function edgeGeo(id) {
-  if (geoCache.has(id)) return geoCache.get(id)
+  const hit = geoCache.get(id)
+  if (hit?.g && hit.el.isConnected !== false) return hit.g
+  if (hit && !hit.g && performance.now() - hit.at < 200) return null
   const el = [...(root.value?.querySelectorAll?.('.vue-flow__edge-path') ?? [])].find((p) => p.id === id)
-  if (!el?.getTotalLength) { geoCache.set(id, null); return null }
+  if (!el?.getTotalLength) { geoCache.set(id, { g: null, at: performance.now() }); return null }
   const length = el.getTotalLength()
   const b = el.getBBox()
   const g = { length, at: (t) => el.getPointAtLength(t * length), box: { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height } }
-  geoCache.set(id, g)
+  geoCache.set(id, { g, el })
   return g
 }
 // The block's body in flow coordinates; a split end is drawn as copies, so the copy of the edge that was taken answers for it.

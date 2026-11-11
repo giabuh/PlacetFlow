@@ -94,7 +94,8 @@ export function createRunDriver(env) {
     if (key !== seen) { seen = key; env.onState({ index: s.index, phase: s.phase, paused: s.paused, stepMode: s.stepMode, done: s.done, speed }) }
     const reduced = env.reduced()
     const t = now()
-    const dt = Math.min(100, lastT ? t - lastT : FRAME)
+    // A frame the page dropped (a re-render at a step) must not become one big leap: the camera lags a little instead.
+    const dt = Math.min(2 * FRAME, lastT ? t - lastT : FRAME)
     lastT = t
     if (s.index !== pulseAt) { pulseAt = s.index; pulseK = 0 }
     if (s.phase === 'pulse') pulseK = Math.max(pulseK, s.progress)
@@ -156,7 +157,6 @@ export function createRunDriver(env) {
       following = true
       lastIndex = -1
       ended = false
-      cur = null
       lastT = 0
       pulseAt = -1
       rampAt = now()

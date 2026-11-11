@@ -11,10 +11,10 @@ function rig(over = {}) {
   let t = 0
   let cb = null
   const timers = []
-  const log = { views: [], dots: [], states: [] }
+  const log = { views: [], dots: [], states: [], times: [] }
   let view = { x: 0, y: 0, zoom: 1 }
   const env = {
-    getView: () => view, setView: (v) => { view = v; log.views.push(v) },
+    getView: () => view, setView: (v) => { view = v; log.views.push(v); log.times.push(t) },
     canvas: () => ({ width: 1000, height: 600 }), fitZoom: () => 0.3,
     edge: (id) => (id === 'e1' ? { length: 900, at: (p) => ({ x: 96 + p * 300, y: 48 }), box: { x0: 96, y0: 40, x1: 400, y1: 56 } } : null),
     box: (id) => BOX[id] ?? null, rowBox: () => ({ y: 48, top: 0, bottom: 150 }), topInset: () => 60, reduced: () => false,
@@ -30,7 +30,8 @@ function rig(over = {}) {
       timers.forEach((x, k) => { if (x && x.at <= t) { timers[k] = null; x.fn() } })
     }
   }
-  return { d: createRunDriver(env), run, log, view: () => view, pending: () => cb !== null || timers.some(Boolean) }
+  const lag = (ms) => { t += ms; const f = cb; cb = null; f?.() } // one frame that arrives late
+  return { d: createRunDriver(env), run, lag, log, view: () => view, pending: () => cb !== null || timers.some(Boolean) }
 }
 
 test('the dot rides the edge while the player travels, and the camera follows it', () => {
@@ -152,4 +153,31 @@ test('no single frame moves the camera far more than the typical frame, across t
   const all = v.slice(1).map((p, i) => Math.hypot(p.x - v[i].x, p.y - v[i].y, (p.zoom - v[i].zoom) * 500))
   const worst = Math.max(...all.slice(1).map((m, i) => Math.abs(m - all[i])))
   assert.ok(worst < 3, `a frame changed the camera speed by ${worst}px`)
+})
+
+// "Chạy lại" from the end of a run: the camera glides back to the start on the same easing, and one slow frame in the middle
+// (the page re-rendering) does not turn into a leap.
+test('restart glides back smoothly, even with one dropped frame', () => {
+  const geo = (x0) => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
+  const three = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'c', edge: null }]
+  const boxes = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
+  const r = rig({ edge: (id) => ({ e1: geo(96), e2: geo(496) }[id] ?? null), box: (id) => boxes[id] })
+  r.d.start(three)
+  r.run(450 * 3 + 700 * 2 + 300 + 4000) // to the end and through the end glide
+  const before = r.log.views.length
+  r.d.restart()
+  r.run(180)
+  r.lag(90) // the page dropped about five frames here
+  const v = r.log.views.slice(before)
+  const moves = v.slice(1).map((p, i) => Math.hypot(p.x - v[i].x, p.y - v[i].y, (p.zoom - v[i].zoom) * 500))
+  r.run(600)
+  const w = r.log.views.slice(before)
+  const ts = r.log.times.slice(before)
+  // Speed in px per ms, so a frame the page dropped (which covers more time) is not mistaken for a leap.
+  const speed = w.slice(1).map((p, i) => Math.hypot(p.x - w[i].x, p.y - w[i].y, (p.zoom - w[i].zoom) * 500) / Math.max(1, ts[i + 1] - ts[i]))
+  assert.ok(moves.length > 5 && speed.length > 20)
+  speed.slice(1, -1).forEach((m, i) => {
+    const around = (speed[i] + speed[i + 2]) / 2
+    if (around > 0.3) assert.ok(m <= 3 * around, `frame ${i + 1}: ${m} px/ms between ${speed[i]} and ${speed[i + 2]}`)
+  })
 })
