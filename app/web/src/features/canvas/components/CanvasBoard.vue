@@ -69,7 +69,7 @@ function rebuild() {
   stale = false
   geoCache.clear()
   nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection, overlay: props.overlay, assistantNotes: props.assistantNotes, catalog: props.catalog })
-    .map((n) => ({ ...n, height: undefined, ...(n.id === settled && { data: { ...n.data, settle: true } }) }))
+    .map((n) => ({ ...n, height: n.type === 'groupFrame' ? n.height : undefined, ...(n.id === settled && { data: { ...n.data, settle: true } }) }))
   edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay, catalog: props.catalog }).map((e) => ({ ...e, selected: props.selection.includes(e.id), class: edgeClass(e) }))
 }
 // A graph replaced mid-drag (a check answer) would make the dragged block jump, so it waits for the drop.
