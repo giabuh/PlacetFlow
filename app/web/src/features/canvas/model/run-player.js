@@ -20,6 +20,7 @@ export function createPlayer(steps, {
   let waiting = false // step mode: pulse finished, holding until next()
   let running = false
   let last = 0
+  let gen = 0 // a stale raf callback from an earlier loop sees another generation and returns
 
   const travelMs = (i) => Math.min(TRAVEL_MAX, Math.max(TRAVEL_MIN, edgeLength(steps[i].edge) / PX_PER_MS))
   const duration = () => (phase === 'travel' ? travelMs(index) : reduced ? REDUCED_MS : PULSE_MS) / k
@@ -40,8 +41,8 @@ export function createPlayer(steps, {
     if (stepMode) waiting = true
     else leave()
   }
-  function tick() {
-    if (!running) return
+  function tick(g) {
+    if (!running || g !== gen) return
     const t = now()
     elapsed += paused || waiting ? 0 : t - last
     last = t
@@ -52,13 +53,14 @@ export function createPlayer(steps, {
     if (phase === 'done' || waiting) elapsed = 0
     emit()
     if (phase === 'done') running = false
-    else raf(tick)
+    else { const g2 = gen; raf(() => tick(g2)) }
   }
   function start() {
     if (running || phase === 'done') return
     running = true
     last = now()
-    raf(tick)
+    const g = ++gen
+    raf(() => tick(g))
   }
 
   return {
@@ -72,7 +74,7 @@ export function createPlayer(steps, {
       leave()
       emit()
     },
-    setSpeed(n) { k = n },
+    setSpeed(n) { elapsed *= k / n; k = n }, // keeps progress unchanged
     setStep(on) {
       stepMode = on
       if (!on && waiting) { elapsed = 0; leave() }
@@ -82,6 +84,6 @@ export function createPlayer(steps, {
       index = 0; phase = steps.length ? 'pulse' : 'done'; elapsed = 0; paused = false; waiting = false; running = false
       start(); emit()
     },
-    stop() { running = false },
+    stop() { running = false; gen++ },
   }
 }

@@ -8,10 +8,10 @@ const DOT_R = 14 // dot radius with its halo
 const ANCHOR = 0.42 // the followed point sits at 42% of the canvas width
 
 // Where the camera should be to follow the dot. row = { y (centre), top, bottom } with the block names included.
-export function cameraTarget({ dot, row, canvas, fitZoom, zoom = 1 }) {
+export function cameraTarget({ dot, row, canvas, fitZoom }) {
   const top = Math.min(row.top, dot.y - DOT_R)
   const bottom = Math.max(row.bottom, dot.y + DOT_R)
-  const z = Math.max(fitZoom, Math.min(zoom, 1, (canvas.height - 2 * MARGIN) / (bottom - top)))
+  const z = Math.max(fitZoom, Math.min(1, (canvas.height - 2 * MARGIN) / (bottom - top)))
   const lo = MARGIN - top * z // smallest y that keeps the top inside
   const hi = canvas.height - MARGIN - bottom * z // largest y that keeps the bottom inside
   const y = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, canvas.height / 2 - ((row.y + dot.y) / 2) * z))
@@ -36,12 +36,11 @@ const place = (cx, cy, zoom, canvas, topInset) => ({
 export function fitView(box, canvas, pad = 50, topInset = 0) {
   const w = box.x1 - box.x0
   const h = box.y1 - box.y0
-  const zoom = Math.min(1, (canvas.width - 2 * pad) / w, (canvas.height - topInset - 2 * pad) / h)
+  const zoom = Math.max(0.01, Math.min(1, (canvas.width - 2 * pad) / w, (canvas.height - topInset - 2 * pad) / h))
   return place((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, zoom, canvas, topInset)
 }
 
 // End of a run: fit the visited path; if that needs less than minZoom, keep minZoom centred on the end block.
-// A path inside the graph never fits below the fit-all zoom, so only minZoom floors it (fitZoom is accepted but unused).
 export function endView({ pathBox, endBox, canvas, topInset = 0, minZoom = 0.6 }) {
   const fit = fitView(pathBox, canvas, 50, topInset)
   if (fit.zoom >= minZoom) return fit
