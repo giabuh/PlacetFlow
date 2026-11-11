@@ -178,6 +178,10 @@ test('spec 2: a key value the departments record differently — assigned, repor
   assert.match(factor(run({ conflicts: [c({ state: 'cho-kiem-tra' })] }), 'anomaly.dataConflict').text, /; Phòng Kế toán đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại\.$/)
   assert.equal(factor(run({ conflicts: [c({ concept: 'taxCode', master: null, deviating: null })] }), 'anomaly.dataConflict').text,
     'Mã số thuế của Vân Khê (mẫu) khác nhau giữa các phòng ban và chưa có nguồn gốc để đối chiếu.')
+  assert.equal(factor(run({ conflicts: [c({ master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng', masterSource: 'Nhà cung cấp', deviatingSource: 'Nhà cung cấp (phần mềm Mua hàng)' })] }), 'anomaly.dataConflict').text,
+    'Số tài khoản của Vân Khê (mẫu) khác nhau giữa hai nguồn của Phòng Mua hàng (“Nhà cung cấp” và “Nhà cung cấp (phần mềm Mua hàng)”); Phòng Mua hàng đang được giao xử lý.')
+  assert.equal(factor(run({ conflicts: [c({ master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng' })] }), 'anomaly.dataConflict').text,
+    'Số tài khoản của Vân Khê (mẫu) khác nhau giữa hai nguồn của Phòng Mua hàng; Phòng Mua hàng đang được giao xử lý.')
   assert.equal(run({ conflicts: [c()] }).level, 'cao', 'it alone raises the level')
   assert.equal(run().factors.some((f) => f.code === 'anomaly.dataConflict' || f.code === 'anomaly.assetHeld'), false, 'a spec 1 slice has neither')
 })

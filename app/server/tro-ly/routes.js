@@ -13,7 +13,7 @@ const BAD = 'Bộ lọc không hợp lệ'
 // The AI queue limits AI questions per person; this bounds everything else per client, including the log rows each call writes.
 const ROUTE_LIMIT = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 
-export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, deps = {} }) {
+export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, gw, bffToken, deps = {} }) {
   // Mattermost's slash command call (server/tro-ly/chat.js). Outside /api: Mattermost has no Keycloak token; the command token
   // it sends is the check, and the public gateway never forwards /noi-bo.
   app.post('/noi-bo/chat/lenh', async (req, reply) => {
@@ -35,7 +35,8 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, deps =
     const r = await app.inject({ method: 'GET', url: path, headers: { authorization: req.headers.authorization } })
     return r.statusCode === 200 ? r.json() : null
   }
-  const docTrang = deps.docTrang ?? ((page, req) => readPage(page, getAs(req)))
+  const docNganSach = gw && bffToken ? async () => gw(await bffToken(), '/data/ekg_ngan_sach') : null
+  const docTrang = deps.docTrang ?? ((page, req) => readPage(page, getAs(req), { docNganSach }))
 
   app.get('/api/tro-ly/suy-luan', ROUTE_LIMIT, async (req, reply) => {
     const q = typeof req.query?.cau === 'string' ? req.query.cau.trim() : ''

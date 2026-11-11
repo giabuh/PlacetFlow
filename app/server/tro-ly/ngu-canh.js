@@ -2,7 +2,8 @@
 // The page the assistant is asked from (spec .ke-hoach/2026-11-10-tro-ly-theo-trang-thiet-ke.md): a review task or Tổng quan.
 // The browser sends only which page; the facts are read again through the app's own routes as the asker, so they are the
 // screen's figures under the asker's rights. Each fact carries `cho`, the id of its element on that page (the chat's ↗).
-import { vnd, day } from '../ekg/format.js'
+import { vnd, day, budgetRunOutLines, compareRunOut } from '../ekg/format.js'
+import { vnToday } from '../ekg/dates.js'
 import { docViecCho } from './viec-cho.js'
 
 const TASK_ID = /^[0-9a-f-]{36}$/
@@ -71,13 +72,17 @@ const sum = (values) => values.reduce((a, b) => a + (Number(b) || 0), 0)
 // Same rounding as the overview's "Tỷ lệ duyệt" column.
 const rate = (r) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
 
-export function factsTongQuan({ overview, banTin, ky }) {
+export function factsTongQuan({ overview, banTin, nganSach, ky, today = vnToday() }) {
   const how = (id) => overview.explain?.[id] && `Cách tính: ${overview.explain[id]}`
+  const byUnit = new Map((nganSach ?? []).map((b) => [b.don_vi ?? b.unit, b]))
+  const quotas = [...(overview.quotas ?? [])].sort((a, b) => compareRunOut(byUnit.get(a.code), byUnit.get(b.code)))
   const facts = (overview.cards ?? []).map((c) => fact(`trang:so-lieu:${c.id}`, 'Thẻ số liệu', c.label,
     [`Giá trị: ${c.value}`, Number.isFinite(c.trend?.prev) && `Kỳ trước: ${c.trend.prev}`, `Kỳ: ${ky} ngày`, how(c.id)], CHO.soLieu(c.id)))
-  for (const q of overview.quotas ?? []) {
+  for (const q of quotas) {
+    const ns = byUnit.get(q.code)
     facts.push(fact(`trang:dinh-muc:${q.code}`, 'Định mức theo đơn vị', q.unit, [`Đã dùng: ${vnd(q.used)}`, `Hạn mức năm: ${vnd(q.limit)}`,
-      q.left < 0 ? `Vượt: ${vnd(-q.left)}` : `Còn lại: ${vnd(q.left)}`, how('quota.used')], CHO.dinhMuc(q.code)))
+      q.left < 0 ? `Vượt: ${vnd(-q.left)}` : `Còn lại: ${vnd(q.left)}`,
+      ...(ns ? budgetRunOutLines({ ...ns, limit: q.limit, approved: q.used }, today) : []), how('quota.used')], CHO.dinhMuc(q.code)))
   }
   for (const r of overview.table ?? []) {
     facts.push(fact(`trang:quy-trinh:${r.key}`, 'Theo quy trình', r.name, [`Đang chạy: ${r.running}`, `Đã duyệt trong kỳ: ${r.approved}`,
@@ -94,7 +99,7 @@ export function factsTongQuan({ overview, banTin, ky }) {
 }
 
 // get(path) → the parsed JSON of a 200 answer, else null.
-export async function docTrang(t, get) {
+export async function docTrang(t, get, { docNganSach, today } = {}) {
   if (t.loai === 'hop-viec') {
     const r = await docViecCho(get, { cho: true })
     return r && { moTa: `Hộp việc: ${r.viec.length} việc đang chờ`, facts: r.facts }
@@ -108,7 +113,8 @@ export async function docTrang(t, get) {
   }
   const [overview, banTin] = await Promise.all([get(`/api/overview?days=${t.ky}`), get('/api/ban-tin')])
   if (!overview) return null
-  return { moTa: `Trang Tổng quan, kỳ ${t.ky} ngày`, facts: factsTongQuan({ overview, banTin, ky: t.ky }) }
+  const nganSach = overview.quotas?.length && docNganSach ? await docNganSach().catch(() => []) : []
+  return { moTa: `Trang Tổng quan, kỳ ${t.ky} ngày`, facts: factsTongQuan({ overview, banTin, nganSach, ky: t.ky, today }) }
 }
 
 const CAN = ['don_vi', 'nam', 'quy_trinh', 'viec']

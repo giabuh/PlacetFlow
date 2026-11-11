@@ -35,6 +35,15 @@ test('a data conflict: its unit, trung-binh while young, cao after a week; one w
   assert.deepEqual([young.level, young.units], ['trung-binh', ['ke-toan']])
   assert.match(young.text, /^Số tài khoản của Garage Thành Đạt khác nhau giữa Phòng Điều hành và Phòng Kế toán, đã treo 2 ngày\.$/)
   assert.deepEqual([old.level, old.units], ['cao', []])
+  const sameNamed = of(bulletinOf({ today: TODAY, data: { conflicts: [{ id: 3, vendor: VENDOR, concept: 'bankAccount',
+    master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng', masterSource: 'Nhà cung cấp', deviatingSource: 'Nhà cung cấp (phần mềm Mua hàng)',
+    unit: 'mh', openedAt: '2026-11-06T01:00:00Z', state: 'mo' }] } }), 'dataConflict')[0]
+  assert.equal(sameNamed.text, 'Số tài khoản của Garage Thành Đạt khác nhau giữa hai nguồn của Phòng Mua hàng (“Nhà cung cấp” và “Nhà cung cấp (phần mềm Mua hàng)”), mới phát hiện hôm nay.')
+  assert.equal(sameNamed.facts.sameDepartment, true)
+  assert.equal(sameNamed.path.at(-1).fact, 'Nhà cung cấp ≠ Nhà cung cấp (phần mềm Mua hàng)')
+  const samePlain = of(bulletinOf({ today: TODAY, data: { conflicts: [{ id: 4, vendor: VENDOR, concept: 'bankAccount',
+    master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng', unit: 'mh', openedAt: '2026-11-06T01:00:00Z', state: 'mo' }] } }), 'dataConflict')[0]
+  assert.equal(samePlain.text, 'Số tài khoản của Garage Thành Đạt khác nhau giữa hai nguồn của Phòng Mua hàng, mới phát hiện hôm nay.')
 })
 
 test('a budget is flagged only when it runs out more than the margin before year end', () => {
