@@ -8,8 +8,9 @@ import { register } from 'node:module'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
 import { autoLayout } from '../model/layout.js'
 import { applyOps, moveOps } from '../model/ops.js'
+import { reactive } from 'vue'
 import { groupsOf, foldSteps, renameGroupOps, toggleGroupOps } from '../model/groups.js'
-import { withLayout } from '../model/group-actions.js'
+import { loadLayout, withLayout } from '../model/group-actions.js'
 import { opsFromConnect, opsFromKey, opsFromNodeChanges } from '../model/board-events.js'
 import { createGraphState } from '../model/graph-state.js'
 import { createPlayer } from '../model/run-player.js'
@@ -49,7 +50,7 @@ test('the group node shows its icon, name, subtitle, badge, chevron, input and t
   assert.match(html, /Kiểm tra lại/)
   assert.match(html, /Tra lại dữ liệu · 2 luật/)
   assert.match(html, /dùng lại 2 bảng luật/)
-  assert.match(html, /aria-label="Mở nhóm Kiểm tra lại"/)
+  assert.match(html, /aria-label="Nhóm Kiểm tra lại"[^>]*aria-expanded="false"|aria-expanded="false"[^>]*aria-label="Nhóm Kiểm tra lại"/)
   assert.match(html, /data-handleid="in"/)
   for (const row of node.data.rows) assert.match(html, new RegExp(`data-handleid="${row.port}"`))
 })
@@ -66,7 +67,7 @@ test('the frame of an expanded group shows its header and a collapse chevron, an
   assert.equal(frame.style.pointerEvents, 'none')
   const html = await renderSfc('features/canvas/components/GroupFrame.vue', { id: frame.id, data: frame.data })
   assert.match(html, /↻ Kiểm tra lại trước khi đi tiếp/)
-  assert.match(html, /aria-label="Thu gọn nhóm Kiểm tra lại"/)
+  assert.match(html, /aria-label="Nhóm Kiểm tra lại"[^>]*aria-expanded="true"|aria-expanded="true"[^>]*aria-label="Nhóm Kiểm tra lại"/)
 })
 
 test('the chevron, a double-click and the frame chevron toggle the group; the ops carry the relayout moves, never a group id', async () => {
@@ -80,10 +81,13 @@ test('the chevron, a double-click and the frame chevron toggle the group; the op
   assert.equal(ops[0].value.find((g) => g.id === GID).collapsed, false)
   assert.ok(positions(ops).length > 0, 'the layout follows in the same step')
   assert.ok(ops.every((o) => !String(o.id ?? '').startsWith('group')))
-  // the same ops again lay out to the same places: nothing is left to move
-  const after = applyOps(laid, ops)
-  assert.equal(positions(withLayout(after, [])).length, 0)
-  assert.deepEqual(positions(withLayout(laid, toggleGroupOps(laid, GID))), positions(ops))
+  // the moves are exactly what the layout of the toggled graph changes
+  const toggled = applyOps(laid, toggleGroupOps(laid, GID))
+  const at = autoLayout(toggled)
+  const want = toggled.nodes.filter((n) => at[n.id] && (at[n.id].x !== n.position.x || at[n.id].y !== n.position.y)).map((n) => n.id)
+  assert.deepEqual(positions(ops).map((o) => o.id), want)
+  assert.ok(want.length > 0)
+  assert.deepEqual(withLayout(laid, []), [])
   page.unmount()
 })
 
@@ -208,4 +212,74 @@ test('the run log shows a group line with its member steps indented under it', a
   assert.match(html, /aria-label="Các bước trong ↻ Kiểm tra lại"/)
   assert.ok(html.indexOf('Tra giá') > html.indexOf('↻ Kiểm tra lại'))
   assert.equal(html.match(/id="run-line-/g).length, 2, 'the member steps are not lines of their own')
+})
+
+test('foldSteps: a loop from the last member back to the first starts a new pass', () => {
+  const steps = [step('recheckLookup', 'a'), step('recheckRule', 'b'), step('recheckRoute', 'c'), step('recheckLookup', 'd'), step('recheckRule', 'e')]
+  const folded = foldSteps(laid, steps)
+  assert.deepEqual(folded.map((s) => s.members.length), [3, 2])
+  assert.deepEqual(folded.map((s) => s.edge), ['c', 'e'])
+})
+
+test('the board slides for a group edit and not under reduced motion or while still', async () => {
+  const keep = [globalThis.requestAnimationFrame, globalThis.window, globalThis.matchMedia]
+  globalThis.requestAnimationFrame = () => 0
+  globalThis.window = globalThis
+  try {
+    for (const [reduce, slides] of [[false, true], [true, false]]) {
+      globalThis.matchMedia = () => ({ matches: reduce })
+      const g = reactive(structuredClone(laid))
+      const { page, flow } = await mount(g)
+      assert.ok(!/blk-moving/.test(flow.class))
+      g.groups = [{ id: GID, name: 'Kiểm tra lại', nodes: ['recheckLookup', 'recheckRule', 'recheckRoute'], collapsed: false, auto: true }]
+      await page.settle()
+      assert.equal(/blk-moving/.test(page.need('flow').props.class), slides)
+      page.unmount()
+    }
+  } finally {
+    ;[globalThis.requestAnimationFrame, globalThis.window, globalThis.matchMedia] = keep
+    if (keep[1] === undefined) delete globalThis.window
+    if (keep[0] === undefined) delete globalThis.requestAnimationFrame
+    if (keep[2] === undefined) delete globalThis.matchMedia
+  }
+})
+
+test('loading lays a process with groups out as a view change: no undo step; a manual layout keeps its places', () => {
+  const store = createGraphState({ graph: mua })
+  const next = loadLayout(mua)
+  assert.ok(next)
+  store.adopt(next)
+  assert.equal(store.get().canUndo, false)
+  assert.notDeepEqual(next.nodes.map((n) => n.position), mua.nodes.map((n) => n.position))
+  assert.equal(loadLayout({ ...mua, layout: 'manual' }), null)
+  assert.equal(loadLayout({ ...mua, viewOnly: { reasons: ['x'] } }), null)
+})
+
+test('undo and redo of a toggle leave only ids the graph still has selected', () => {
+  const store = createGraphState({ graph: laid })
+  store.select(GNODE)
+  store.dispatch(withLayout(laid, toggleGroupOps(laid, GID)))
+  assert.deepEqual(store.get().selection, [])
+  store.select('recheckRule')
+  store.undo()
+  assert.deepEqual(store.get().selection, ['recheckRule'], 'a member of a collapsed group is still a block of the graph')
+  store.select(GNODE)
+  store.redo()
+  assert.deepEqual(store.get().selection, [], 'the opened group has no node to select')
+})
+
+test('the group panel: Esc closes it, and a rename returns focus to its button', async () => {
+  const got = []
+  const manual = { id: 'nhom1', name: 'Nhóm 1', auto: false, collapsed: true, nodes: ['recheckLookup', 'recheckRule'] }
+  const m = await mountSfc('features/canvas/components/GroupPanel.vue', { group: manual, graph: laid, onClose: () => got.push('close'), onRename: (n) => got.push(`rename:${n}`) })
+  const panel = m.find((p) => p['aria-label'] === 'Nhóm Nhóm 1')
+  panel.props.onKeydown({ key: 'Escape' })
+  assert.deepEqual(got, ['close'])
+  await m.click('gp-rename')
+  const input = m.need('gp-name-input')
+  for (const fn of [input.props.onKeydown].flat()) fn({ key: 'Enter', preventDefault() {}, stopPropagation() {}, target: { value: 'Mới' } })
+  await m.settle()
+  assert.deepEqual(got.slice(1), ['rename:Mới'])
+  assert.equal(m.focused, 'gp-rename')
+  m.unmount()
 })

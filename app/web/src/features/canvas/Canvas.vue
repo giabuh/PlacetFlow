@@ -24,7 +24,7 @@ import { newGraph, titleOf } from './model/blocks.js'
 import { applyOps, moveOps } from './model/ops.js'
 import { autoLayout } from './model/layout.js'
 import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.js'
-import { withLayout } from './model/group-actions.js'
+import { loadLayout, withLayout } from './model/group-actions.js'
 import { sizeOps } from './model/summary.js'
 import CanvasBoard from './components/CanvasBoard.vue'
 import Palette from './components/Palette.vue'
@@ -168,10 +168,22 @@ const selectedGroup = computed(() => groupsOf(graph.value).find((g) => g.collaps
 const panelOpen = computed(() => !!(selected.value || selectedGroup.value))
 // Group edits lay the graph out again in the same undo step; "open the group and pick a member" ends with the member selected.
 const groupEdit = (ops) => dispatch(withLayout(graph.value, ops))
-function pickMember(id) {
+// The members are board nodes, which take no focus, so after the panel goes the board does.
+async function openGroup() {
+  groupEdit(toggleGroupOps(graph.value, selectedGroup.value.id))
+  await nextTick()
+  board.value?.focus?.()
+}
+async function pickMember(id) {
   const gid = selectedGroup.value?.id
   if (gid) groupEdit(toggleGroupOps(graph.value, gid))
   store.select(id)
+  await nextTick()
+  board.value?.focus?.()
+}
+function closeGroup() {
+  store.select(null)
+  board.value?.focus?.()
 }
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
@@ -248,7 +260,8 @@ function holdProcess(answer) {
 }
 // Groups too: a collapsed one sits at its first member's stored place, which leaves a gap in a bundled process's row.
 function layoutOnce(g) {
-  if (g.viewOnly === null && (g.layout === 'auto' || groupsOf(g).length)) store.adopt(applyOps(g, moveOps(autoLayout(g))))
+  const laid = loadLayout(g)
+  if (laid) store.adopt(laid)
 }
 async function load() {
   catalog.value = await api('/admin/builder/catalog')
@@ -850,8 +863,8 @@ const openNewer = () => run('Đang mở…', async () => {
           <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
         </aside>
         <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
-          <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="groupEdit(toggleGroupOps(graph, selectedGroup.id))" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
-            @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="store.select(null)" />
+          <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="openGroup" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
+            @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="closeGroup" />
         </aside>
         <!-- Docked on the right, only while a block, edge or note is selected. -->
         <aside v-if="selected" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">

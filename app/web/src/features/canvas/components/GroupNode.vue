@@ -19,12 +19,13 @@ const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-
 
 <template>
   <div class="group relative w-full cursor-pointer text-charcoal" :class="{ 'blk-dim': board?.flow.value && !board.flow.value.nodes.has(id) }" :style="{ height: data.h ? `${data.h}px` : undefined }">
+    <div class="blk-group-sheet blk-step absolute inset-0 border" aria-hidden="true" />
     <div class="blk-step blk-group-body absolute inset-0 grid place-items-center border bg-canvas shadow-subtle transition group-hover:-translate-y-px" :class="[edge(), ...ring(), original ? 'ring-2 ring-blue' : '']">
       <Handle v-if="data.hasInput" id="in" type="target" :position="Position.Left" class="blk-in" :style="{ top: mid }" />
       <Handle id="note" type="target" :position="Position.Top" :connectable="false" class="opacity-0" />
       <span class="blk-tile grid size-13 place-items-center bg-blue-tint text-heading font-bold text-blue" aria-hidden="true">{{ data.icon }}</span>
     </div>
-    <button :id="`group-open-${id}`" type="button" :aria-label="`Mở nhóm ${data.name}`" title="Mở nhóm" class="blk-chevron nodrag nopan absolute z-10 grid size-6 cursor-pointer place-items-center rounded-pill border border-blue bg-canvas p-0 text-blue shadow-subtle hover:bg-blue hover:text-canvas"
+    <button :id="`group-open-${id}`" type="button" :aria-label="`Nhóm ${data.name}`" aria-expanded="false" title="Mở nhóm" class="blk-chevron nodrag nopan absolute z-10 grid size-6 cursor-pointer place-items-center rounded-pill border border-blue bg-canvas p-0 text-blue shadow-subtle hover:bg-blue hover:text-canvas"
       @click.stop="board?.toggleGroup(data.group)" @dblclick.stop>
       <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>

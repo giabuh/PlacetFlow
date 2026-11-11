@@ -209,7 +209,9 @@ export function foldSteps(graph, steps) {
   for (const s of steps) {
     const gid = of[s.node]
     const prev = out.at(-1)
-    if (gid && prev?.group === gid) out[out.length - 1] = { ...s, group: gid, name: prev.name, members: [...prev.members, s] }
+    // a step back to the group's first member (a loop) starts a new pass, so it only continues a pass moving forward
+    const order = groups.find((g) => g.id === gid)?.nodes
+    if (gid && prev?.group === gid && order.indexOf(s.node) > order.indexOf(prev.node)) out[out.length - 1] = { ...s, group: gid, name: prev.name, members: [...prev.members, s] }
     else out.push(gid ? { ...s, group: gid, name: groups.find((g) => g.id === gid).name, members: [s] } : s)
   }
   return out

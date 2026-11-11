@@ -22,20 +22,26 @@ async function editName() {
   await nextTick()
   box.value?.focus?.()
 }
-function rename(value) {
+// Focus goes back to the button that opened the field.
+async function stopRenaming() {
   renaming.value = false
+  await nextTick()
+  document.getElementById('gp-rename')?.focus?.()
+}
+function rename(value) {
   if (value.trim() && value.trim() !== props.group.name) emit('rename', value.trim())
+  stopRenaming()
 }
 </script>
 
 <template>
-  <section class="flex min-w-0 flex-col gap-3" :aria-label="`Nhóm ${group.name}`">
+  <section class="flex min-w-0 flex-col gap-3" :aria-label="`Nhóm ${group.name}`" @keydown.esc="emit('close')">
     <header class="flex items-start gap-2.5">
       <span class="grid size-9 flex-none place-items-center rounded-lg bg-blue-tint text-heading font-bold text-blue" aria-hidden="true">{{ group.auto ? '↻' : '▣' }}</span>
       <div class="min-w-0 flex-1">
         <UiField v-if="renaming" id="gp-name-input" label="Tên nhóm">
-          <input id="gp-name-input" ref="box" :class="control" maxlength="200" :value="group.name" @change="rename($event.target.value)"
-            @keydown.enter="$event.target.blur()" @keydown.esc.stop="renaming = false" @blur="renaming = false" />
+          <input id="gp-name-input" ref="box" :class="control" maxlength="200" :value="group.name"  @change="rename($event.target.value)"
+            @keydown.enter.prevent="rename($event.target.value)" @keydown.esc.stop="stopRenaming" @blur="renaming = false" />
         </UiField>
         <template v-else>
           <h2 id="gp-name" class="min-w-0 text-title font-semibold text-charcoal line-clamp-2 wrap-anywhere">{{ group.name }}</h2>

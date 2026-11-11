@@ -440,14 +440,9 @@ main > [data-theme-legacy] {
 /* Groups (spec 2026-11-11 nhom-khoi §1.3): the collapsed card is a block with a second sheet behind it and a chevron on its corner; the
    frame of an expanded group is a soft rounded box whose header alone takes the pointer, so the members above it keep theirs. A
    toggle's relayout slides the nodes for 300 ms (the board sets .blk-moving only then, so a drag is never eased). */
-.vue-flow .blk-group-body::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
+.vue-flow .blk-group-sheet {
   translate: 5px 5px;
-  border: 1px solid color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
-  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
   background: var(--color-canvas);
 }
 .vue-flow .blk-chevron { right: -8px; bottom: -8px; }
@@ -459,6 +454,9 @@ main > [data-theme-legacy] {
 }
 .vue-flow .blk-frame-head { height: 32px; pointer-events: auto; cursor: pointer; }
 .vue-flow.blk-moving .vue-flow__node { transition: transform 300ms ease-in-out; }
+/* the edges do not follow a sliding node: they fade out for the slide and back in after it */
+.vue-flow .vue-flow__edges { transition: opacity 150ms ease-in-out; }
+.vue-flow.blk-moving .vue-flow__edges { opacity: 0; }
 /* Flow highlight (spec 2026-11-11 §7.2): what is outside the hovered or selected block's flow dims; its outgoing edges carry a
    dash that moves with the flow, drawn as an overlay so a back edge keeps its own dashes. */
 .vue-flow .blk-dim { opacity: 0.3; }
@@ -509,6 +507,7 @@ main > [data-theme-legacy] {
   .vue-flow .blk-flow-dash { display: none; }
   .vue-flow .blk-pulse { animation: none; }
   .vue-flow.blk-moving .vue-flow__node { transition: none; }
+  .vue-flow .vue-flow__edges { transition: none; }
 }
 
 @layer base {

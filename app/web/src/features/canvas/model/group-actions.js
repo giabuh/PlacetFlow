@@ -2,6 +2,15 @@
 // Group edits as the board sends them: the group ops and the layout that follows, one undo step.
 import { applyOps, moveOps } from './ops.js'
 import { autoLayout } from './layout.js'
+import { groupsOf } from './groups.js'
+
+// What a process is laid out as when it opens, or null to keep its positions. A bundled ('di') process keeps the diagram's
+// places, which leave a gap where a collapsed group's members stood; an 'auto' one has none. 'manual' (never stored today: the
+// graph shape allows 'di' and 'auto' only, and a drag does not change `layout`) would keep what the person arranged.
+export function loadLayout(g) {
+  if (g.viewOnly !== null || g.layout === 'manual' || !(g.layout === 'auto' || groupsOf(g).length)) return null
+  return applyOps(g, moveOps(autoLayout(g)))
+}
 
 // `ops` then the moves that lay the changed graph out again (a collapsed group takes one block's room, an expanded one its
 // cluster's), so a group, ungroup or toggle leaves no gap and no overlap. [] stays [].

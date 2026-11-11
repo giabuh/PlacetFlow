@@ -119,7 +119,7 @@ const flow = computed(() => {
 const sliding = ref(false)
 let slidingTimer = null
 watch(() => JSON.stringify([props.graph.groups, props.graph.ungrouped]), () => {
-  if (still()) return
+  if (still() || dragging.value) return
   sliding.value = true
   clearTimeout(slidingTimer)
   slidingTimer = setTimeout(() => { sliding.value = false }, 350)
@@ -612,6 +612,7 @@ defineExpose({
     }
     return openFor(id)?.then(go) ?? (isGroupNode(id) ? nextTick(go) : go()) // a new group's node is there after the next render
   },
+  focus: () => root.value?.focus?.(),
   fit: () => fit(true, true),
   // The opening view again: the start of the graph at a readable zoom.
   start: () => fit(),
