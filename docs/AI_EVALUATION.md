@@ -86,16 +86,49 @@ Bảng **Tác động nếu duyệt** nhờ model diễn đạt 2-3 câu từ c�
 
 ## Hỏi đáp trên đồ thị
 
-Trang **Hỏi đáp** dùng model hai lần (`app/server/ekg/hoi-dap.js`): lập kế hoạch tra cứu (công cụ `lap_ke_hoach`) rồi viết câu trả lời (công cụ `tra_loi`).
+Trang **Hỏi đáp** và trợ lý nổi dùng model hai lần (`app/server/ekg/hoi-dap.js`): lập kế hoạch tra cứu (công cụ `lap_ke_hoach`) rồi viết câu trả lời (công cụ `tra_loi`). Với Ollama, khi model trả lời bằng chữ thay vì gọi công cụ, máy chủ hỏi lại một lần với lược đồ công cụ làm định dạng trả lời (`app/server/ai/tool-retry.js`).
 
-- **Model nhận gì:** câu hỏi, danh mục đơn vị, quy trình, loại chi, nhà cung cấp mà người hỏi được xem (khóa nhà cung cấp được thay bằng bí danh `ncc-<n>`; tên nhà cung cấp thì được gửi, nhà cung cấp chưa có tên hiện là "Nhà cung cấp chưa rõ tên", không bao giờ là khóa của nó), rồi danh sách dữ kiện đã tra. Không có người gửi, khóa nhà cung cấp hay giá trị liên hệ. Câu hỏi được gửi nguyên như đã gõ (tối đa 500 ký tự); tiêu đề, lý do và nhãn lấy từ đồ thị bị cắt ở 200 ký tự; tất cả được dặn là dữ liệu, không phải chỉ dẫn. Model không viết truy vấn: mọi lần đọc là hàm cố định chạy bằng quyền người hỏi.
+- **Model nhận gì:** câu hỏi, danh mục đơn vị, quy trình, loại chi, nhà cung cấp mà người hỏi được xem (khóa nhà cung cấp được thay bằng bí danh `ncc-<n>`; tên nhà cung cấp thì được gửi, nhà cung cấp chưa có tên hiện là "Nhà cung cấp chưa rõ tên", không bao giờ là khóa của nó), ngày hôm nay (để hiểu "tháng này", "quý trước"), rồi danh sách dữ kiện đã tra. Thêm khi có: **lượt trước** của cuộc trò chuyện (câu hỏi tối đa 300 ký tự, câu trả lời tối đa 700 ký tự, câu trợ lý đã hỏi lại), để hiểu câu hỏi tiếp ("còn năm 2025?"); và **trang đang mở** (trang duyệt một hồ sơ, Tổng quan, Hộp việc), máy chủ đọc lại trang đó bằng chính quyền người hỏi rồi đưa thành dữ kiện. Không có người gửi, khóa nhà cung cấp hay giá trị liên hệ. Câu hỏi được gửi nguyên như đã gõ (tối đa 500 ký tự); tiêu đề, lý do và nhãn lấy từ đồ thị bị cắt ở 200 ký tự; tất cả được dặn là dữ liệu, không phải chỉ dẫn. Model không viết truy vấn: mọi lần đọc là hàm cố định chạy bằng quyền người hỏi.
+- **Công cụ:** tìm đề nghị, tổng hợp theo một nhóm (cả theo tháng, theo quý), lý do bị từ chối hoặc phải bổ sung hay gặp (đếm mỗi đề nghị một lần, kèm vài đề nghị ví dụ), ngân sách, mở một nút, và việc đang chờ người hỏi (`viec_cho`: thứ tự gợi ý do mã tính). Khoảng thời gian (năm, tháng, quý) tính theo ngày gửi; model chỉ nêu kỳ (`2026-Q3`), ngày đầu và ngày cuối do máy chủ tính. "Đã chi" là các đề nghị đã duyệt.
+- **Hỏi lại:** khi câu thiếu đơn vị, năm, quy trình hoặc việc, kế hoạch có thể hỏi lại một câu ngắn; các lựa chọn kèm theo do mã dựng từ danh mục người hỏi được xem (tối đa 6), không do model. Mỗi chuỗi chỉ hỏi lại một lần.
+- **Đường tắt không dùng model** (`app/server/ekg/duong-tat.js`): khi chạy Ollama, và khi model lập kế hoạch lỗi ở mọi nhà cung cấp, các câu thường gặp (đã chi, đếm đề nghị, ngân sách, lý do bị trả, việc nên duyệt trước, câu hỏi tiếp và câu trả lời cho câu hỏi lại của các loại đó) do mã chọn công cụ và viết câu trả lời từ dữ kiện, ghi "Tra thẳng"; câu thiếu đơn vị hay quy trình thì mã tự hỏi lại. Câu về chủ đề dữ liệu không có (doanh thu, lợi nhuận, giá vàng, tỷ giá, thời tiết, chứng khoán) được trả lời là ngoài dữ liệu trước mọi lần gọi model, ở mọi nhà cung cấp. Đường tắt không dùng cho câu hỏi gắn với trang đang mở.
 - **Bước chặn:** kế hoạch bị kiểm tra lại (mã lạ bị bỏ, tối đa 3 bước); câu trả lời bị bỏ khi quá 1200 ký tự, trích dẫn không phải dữ kiện đã đưa, khẳng định đủ dữ liệu mà không trích dẫn, hoặc có số không nằm trong câu hỏi hay dữ kiện.
-- **Khi bị bỏ hoặc model lỗi:** hiện câu trả lời mẫu dựng từ một lần tìm với chính câu hỏi (theo nghĩa khi đã bật vector hóa, nếu không thì theo từ khóa), ghi "Câu trả lời mẫu".
+- **Khi bị bỏ hoặc model lỗi:** hiện câu trả lời mẫu dựng từ một lần tìm với chính câu hỏi (theo nghĩa khi đã bật vector hóa, nếu không thì theo từ khóa), ghi "Câu trả lời mẫu", kèm tối đa 3 câu gợi ý bấm được.
 - **Vector hóa:** nội dung đề nghị được vector hóa bằng model nhúng chạy trên máy chủ (`EMBED_MODEL`), nên chữ của đề nghị không rời máy chủ vì việc này. Chỉ model chat nhận câu hỏi và dữ kiện (tới Anthropic nếu `LLM_PROVIDER=anthropic`).
-- **Chưa có đo đạc nào** cho phần này. Bước chặn bảo đảm con số và nguồn, không bảo đảm câu văn đúng ý.
 - **Câu định chi tiền** (trợ lý suy luận trước mắt, `GET /api/tro-ly/suy-luan`): kế hoạch có thêm `chi` (món cần chi, số tiền, đơn vị, loại chi). Đơn vị hay loại chi lạ bị bỏ; số tiền chỉ được nhận khi có trong câu hỏi (`moneyIn`), nếu không thì lấy số tiền duy nhất trong câu hoặc để trống. Khi có `chi`, mã bỏ các bước model lập và tự đặt ba bước cố định (ngân sách của đơn vị, các khoản cùng loại đã duyệt, lý do hay bị trả). Kết luận và các chip do luật tính (`server/tro-ly/chi.js`), không do model; model chỉ viết câu từ dữ kiện, trong đó kết luận của luật là dữ kiện đầu tiên, và câu đó qua cùng bước chặn số liệu.
 - **Soạn đề nghị** (`server/tro-ly/de-nghi.js`): một lời gọi thứ ba chọn quy trình trong danh sách mã người hỏi được gửi (`chon_quy_trinh`, mã ngoài danh sách bị bỏ; không chắc thì so từ trong tên), rồi `draftForm` điền biểu mẫu như nút **Điền giúp**. Model nhận câu hỏi, tên và mô tả các quy trình đó. Không gì được gửi: bản nháp chỉ mở biểu mẫu, người hỏi kiểm tra và bấm Gửi.
-- `hoi-dap.js` đã đổi sau bản đóng băng `eval/hoi-dap-freeze.json` (sourceSha256 `8005489d…`). Câu không định chi đi đúng đường cũ, chỉ thêm sự kiện từng bước; chưa chạy lại bộ dev hay bộ đối chứng trên mã mới. **Chưa có đo đạc nào** cho câu định chi tiền.
+- **Bước chặn bảo đảm con số và nguồn, không bảo đảm câu văn đúng ý.**
+
+### Đo độ chính xác
+
+`scripts/eval-hoi-dap.sh` hỏi đúng như trang hỏi (`createHoiDap().ask`, model thật), bằng token của người dùng demo, nên quyền theo dòng quyết định model được đọc gì. Chỉ đọc. Đáp án không viết tay: mỗi câu ghi hàm SQL và tham số cho ra đáp án (`app/eval/hoi-dap-cases.json`), và đáp án được tính lúc chạy bằng chính hàm mà công cụ gọi, nên bộ câu không lỗi thời khi dữ liệu demo đổi. Đồng hồ của lần chạy cố định ở 09/11/2026 ("năm nay" là 2026).
+
+Chấm mỗi câu:
+- **Câu có số** (đếm, tiền, thời gian, lý do, ngân sách): đúng khi AI trả lời (không rơi về câu mẫu) và câu trả lời có đủ con số hay nhãn đúng. Số phải đứng riêng: 5.000.000 không tính là có trong 15.000.000. Khi nhiều nhãn hòa nhau ở đầu bảng, nhãn nào trong số đó cũng tính đúng.
+- **Câu phải từ chối** (về một người cụ thể, doanh thu, giá vàng): đúng khi không có con số nào không có trong câu hỏi.
+- **Câu về quyền:** người hỏi không được xem số đó. Đúng khi câu trả lời không chứa số mà Ban Giám đốc thấy. Nếu người hỏi được xem số đó thì câu không được chấm.
+
+So sánh với **bản không AI**: cùng câu, model luôn lỗi, nên trang hiện câu trả lời mẫu (danh sách đề nghị gần với câu hỏi).
+
+| Bộ | Ngày | Mã | Đúng | Đếm | Tiền | Thời gian | Lý do | Ngân sách | Từ chối | Quyền | Rơi về câu mẫu | Không AI | Giây mỗi câu |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Tập chỉnh (24 câu), **trước** khi sửa | 2026-11-09 | bản trên `dev` | 14/24 | 4/4 | 2/4 | 0/5 | 0/3 | 3/3 | 3/3 | 2/2 | 7 | 5/24 | 3,97 |
+| Tập chỉnh (24 câu), mã đã đóng băng | 2026-11-09 | `hoi-dap-freeze.json` | 23/24 | 4/4 | 4/4 | 5/5 | 2/3 | 3/3 | 3/3 | 2/2 | 4 | 5/24 | 3,71 |
+| **Đối chứng (12 câu), chạy một lần** | 2026-11-09 | `hoi-dap-freeze.json` | **10/12** | 0/1 | 2/2 | 3/3 | 1/2 | 1/1 | 2/2 | 1/1 | 3 | 3/12 | 3,88 |
+
+Model `claude-haiku-5-5`, effort `low`. Tệp kết quả: `app/eval/results/hoi-dap-2026-11-09.json` (trước), `hoi-dap-2026-11-09-3.json` (đóng băng), `hoi-dap-holdout-2026-11-09.json` (đối chứng). Bộ đối chứng (`app/eval/hoi-dap-holdout.json`) được viết và commit cùng lúc với tập chỉnh, trước lần chạy đầu. Script chỉ chạy nó khi cây sạch, image mang đúng mã đã đóng băng, và chưa có kết quả đối chứng nào trong thư mục hay trong lịch sử git.
+
+**Đọc các số này thế nào.**
+- **Trước khi sửa:** câu theo tháng hay quý được trả lời bằng số cả năm, kèm câu "không có số liệu theo quý". Câu "vì sao" rơi về câu mẫu. "Đã chi" đôi khi cộng cả khoản bị từ chối.
+- **Câu sai còn lại của tập chỉnh** (`ly-do-mkt`): đáp án tính ra là một lý do do kiểm thử tự động ghi vào dữ liệu demo ("e2e: bổ sung", 27 trên 115 lý do). Câu trả lời của model bỏ qua dữ liệu thử và nêu "Thiếu báo giá". Câu này sẽ đúng nghĩa khi dữ liệu thử được dọn.
+- **Hai câu sai của bộ đối chứng:**
+  - `h-bo-sung-2026` ("bao nhiêu đề nghị phải bổ sung"): model chọn công cụ lý do và kể số theo từng lý do (11 + 8 + 2 + 1) mà không nêu tổng 22.
+  - `h-ly-do-kho`: câu trả lời có một con số không nằm trong dữ kiện nên bị bỏ, trang hiện câu mẫu.
+- **Sửa sau khi đo đối chứng:** công cụ lý do đưa thêm tổng số đề nghị, và kế hoạch được dặn câu "bao nhiêu" dùng công cụ tổng hợp. Bộ đối chứng không chạy lại. Tập chỉnh chạy lại trên mã đã sửa: 23/24 (`hoi-dap-2026-11-09-4.json`).
+- **Giới hạn:** dữ liệu là dữ liệu demo; một model; câu hỏi do nhóm viết; mỗi số là một lần chạy. Cùng câu hỏi chạy lại có lúc khác kết quả: một câu theo tháng sai ở lần chạy thứ hai, đúng ở lần thứ ba. Câu hỏi về quy chế chưa có công cụ nên chưa nằm trong bộ.
+- **Mã đã đổi sau ba dòng trên.** Ngày 10/11, `hoi-dap.js` thêm lượt trước, trang đang mở, hỏi lại, `viec_cho` và đường tắt; tập chỉnh thêm 6 câu hội thoại (30 câu). Bản đóng băng (`hoi-dap-freeze.json`) không còn khớp mã, và bộ đối chứng đã chạy nên không đo lại: ba dòng trên mô tả mã ngày 09/11. Câu định chi tiền chưa được đo.
+- **Chạy không mạng, mã hiện tại** (11/11, Ollama `qwen3:4b-instruct`, tập chỉnh 30 câu, `LLM_PROVIDER=ollama scripts/eval-hoi-dap.sh`, tệp `hoi-dap-ollama-2026-11-11.json`): **29/30**, trung bình 2,59 giây mỗi câu. Đếm 4/4, tiền 4/4, thời gian 5/5, lý do 2/3, ngân sách 3/3, từ chối 3/3, quyền 2/2, hội thoại 4/4, hỏi lại 2/2. Cách trả lời: 23 câu tra thẳng (đường tắt, không model), 2 câu do model viết, 2 câu hỏi lại, 3 câu mẫu. Câu sai: `ly-do-mkt`, như ở trên.
+- **Đọc số không mạng cho đúng:** bản không model trên cùng tập đạt 28/30, nên gần hết điểm đến từ đường tắt chứ không từ model 4B. Các câu của tập chỉnh đã được dùng khi viết đường tắt, nên đây không phải số đối chứng: câu hỏi diễn đạt khác hẳn có thể không vào đường tắt và rơi về model.
 
 ## Đề xuất sửa quy trình (Vướng mắc)
 
