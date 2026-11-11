@@ -126,14 +126,16 @@ test('an edge tags a label that differs from its port word, and only that', asyn
   assert.match(html, /<span title="Chuyển lên cấp trên duyệt" [^>]*>Chuyển lên cấp trên duyệt/)
   assert.doesNotMatch(await edge('Duyệt', 'Duyệt'), /<span title/)
   assert.doesNotMatch(await edge('', 'Duyệt'), /<span title/)
+  assert.doesNotMatch(await edge(' bổ sung ', 'Yêu cầu bổ sung'), /<span title/)
 })
 
-test('a copy is a small circle with the end name beside it and keeps its note handle', async () => {
-  const html = await render({ kind: 'end', milestone: 'end', outcome: 'rejected', copyOf: 'e1', name: 'Bị từ chối', h: 36, rows: [], unconnected: false })
+test('a copy is a small circle with the end name beside it and keeps its note handle and the end badges', async () => {
+  const html = await render({ errors: 2, warnings: 1, personal: true, assistant: 3, unresolvedIds: ['u1'], kind: 'end', milestone: 'end', outcome: 'rejected', copyOf: 'e1', name: 'Bị từ chối', h: 36, rows: [], unconnected: false })
   assert.match(html, />Bị từ chối</)
   assert.match(html, /data-handleid="note"/)
   assert.match(html, /data-handleid="in"/)
   assert.match(html, /height:36px/)
+  for (const l of ['2 lỗi', '1 cảnh báo', 'Có dữ liệu cá nhân', '3 ghi chú của trợ lý', 'Chọn giá trị thay cho tham chiếu chưa có']) assert.match(html, new RegExp(`aria-label="${l}"`))
 })
 
 test('no repeated subtitle for a default name; unconnected ends are dashed without the warning mark; the start is not a pill', async () => {
@@ -143,7 +145,7 @@ test('no repeated subtitle for a default name; unconnected ends are dashed witho
   assert.match(end, /border-dashed/)
   assert.doesNotMatch(end, /Chưa nối vào luồng/)
   const start = await render({ kind: 'start', milestone: 'start', hasInput: false, rows: [] })
-  assert.match(start, /border-radius:44px 16px 16px 44px/)
+  assert.match(start, /blk-start/)
   assert.doesNotMatch(start, /rounded-pill/)
 })
 

@@ -118,6 +118,7 @@ export function toFlowEdges(graph, { findings, overlay, catalog } = {}) {
   const labelsFn = reserveLabels(graph)
   const copies = copiesOf(graph, labelsFn)
   const copyOfEdge = Object.fromEntries(copies.map((c) => [c.edgeId, c]))
+  // shortcut: name width is CHAR_W per character capped at 160px, not measured; measure the text if long names poke past it.
   // Copies are boxes too, the end name to their right included, so edges avoid both.
   const extra = copies.map((c) => ({ id: c.id, x: c.x, y: c.y, w: c.w + 8 + Math.min(160, Math.round(CHAR_W * (graph.nodes.find((n) => n.id === c.endId)?.name ?? '').length)), h: c.h }))
   const boxes = boxesOf(graph, labelsFn, extra)

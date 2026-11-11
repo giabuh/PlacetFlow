@@ -11,22 +11,26 @@ const props = defineProps({
   markerEnd: String, style: Object, data: { type: Object, default: () => ({}) },
 })
 const board = inject('canvas-board', null)
-// The route is drawn as computed. While a block is dragged the handles move off it, so the route is recomputed from the live
-// endpoints with the lane it was given (the lane is kept until the drop). The tolerance covers the handle's own offset.
-const NEAR = 8
+// The route is drawn as computed. When the live endpoints are off the model's (a block is being dragged), the route is
+// recomputed from them with the lane it was given, so the lane stays put until the drop.
+const SAME = 0.5 // float noise only
 const route = computed(() => {
   const r = props.data?.route
   const g = props.data?.geo
   if (!r) return null
   const live = { sx: props.sourceX, sy: props.sourceY, tx: props.targetX, ty: props.targetY }
-  if (!g || Object.keys(live).every((k) => !Number.isFinite(live[k]) || Math.abs(live[k] - g[k]) <= NEAR)) return r
+  if (!g || Object.keys(live).every((k) => !Number.isFinite(live[k]) || Math.abs(live[k] - g[k]) < SAME)) return r
   return routeOf({ ...g, ...live }, props.data.boxes, { [g.id]: props.data.lane })
 })
 const bezier = computed(() => getBezierPath(props))
 const edgePath = computed(() => route.value?.path ?? bezier.value[0])
 const spot = computed(() => insertSpot(route.value ?? { mid: { x: bezier.value[1], y: bezier.value[2] } }))
 const back = computed(() => route.value?.kind === 'back')
-const tag = computed(() => (props.data?.label && props.data.label !== props.data.word ? props.data.label : ''))
+// Hidden when the port's word already says it (e.g. "Bổ sung" in "Yêu cầu bổ sung").
+const tag = computed(() => {
+  const l = props.data?.label?.trim()
+  return l && !(props.data.word ?? '').toLowerCase().includes(l.toLowerCase()) ? props.data.label : ''
+})
 const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
 const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 // Hidden until the run starts and again once it ends, so the dot never rests at the flow origin.

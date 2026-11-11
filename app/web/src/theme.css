@@ -316,6 +316,21 @@ main > [data-theme-legacy] {
 .vue-flow .vue-flow__edge-textbg {
   fill: var(--color-canvas);
 }
+/* Block shapes and offsets (canvas legacy scope): body radii, the badge corner, the label halo, and the free-port stub and button
+   placed right of the body; only a port's own y is set per node. */
+[data-theme-legacy] .blk-step { border-radius: 22px; }
+[data-theme-legacy] .blk-start { border-radius: 44px 16px 16px 44px; }
+[data-theme-legacy] .blk-tile { border-radius: 15px; }
+[data-theme-legacy] .blk-badges { right: -9px; }
+[data-theme-legacy] .blk-port-label {
+  left: calc(100% + 12px);
+  text-shadow: 0 0 2px var(--color-paper-soft), 0 0 3px var(--color-paper-soft), 0 0 4px var(--color-paper-soft);
+}
+[data-theme-legacy] .blk-stub { left: calc(100% + 6px); border-top-width: 1.5px; }
+/* the handle's centre sits on the body edge, where the routes start and end */
+.vue-flow .vue-flow__handle.blk-in { left: -5px; }
+.vue-flow .vue-flow__handle.blk-out { right: -5px; }
+[data-theme-legacy] .blk-add { left: calc(100% + 30px); }
 .vue-flow .vue-flow__handle {
   width: 10px;
   height: 10px;
