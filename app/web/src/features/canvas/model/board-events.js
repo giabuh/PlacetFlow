@@ -137,3 +137,9 @@ export function revealShift({ node, viewport: v, size, inspector = 360, pad = 16
   const dy = fit(top, bottom, size.height - pad)
   return dx || dy ? { dx: Math.round(dx), dy: Math.round(dy) } : null
 }
+
+// → and Space step a run, but only from the board itself: never from a button, a link or a field that has the focus.
+const CONTROL = 'button, a, input, textarea, select, [role="button"], [contenteditable="true"]'
+export const isStepKey = (e, root) => (e.key === 'ArrowRight' || e.key === ' ') && !e.target?.closest?.(CONTROL) && (e.target === root || !!e.target?.closest?.('.vue-flow'))
+// A pan or a zoom, not a click: the pointer moved more than 4px while down, or a press on the zoom buttons.
+export const isPan = (down, e) => !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4

@@ -128,3 +128,6 @@ export function matchOf(expected, answer) {
   const ok = at === -1 && (expected?.end ?? null) === end && (expected?.stoppedAt ?? null) === (stopped ? answer.stoppedAt?.node ?? null : null)
   return { ok, at }
 }
+
+// The server's "why" shows a rule output as `X = value`; one that came out empty says nothing to a person, so it is left out (display only).
+export const cleanWhy = (why) => (why ?? '').replace(/(?:^|,\s*)[^,]*? = ""(?=,|$)/g, '').replace(/^,\s*/, '')

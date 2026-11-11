@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newGraph, newBlockOps, PALETTE } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
-import { withoutRemovals, dropOps, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
+import { withoutRemovals, dropOps, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, isPan, isStepKey, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
 import { splitGraph } from './split-graph.js'
 
@@ -251,4 +251,21 @@ test('startViewport bounds take the copies and leave a split end out', () => {
   const v = at(0, 0)
   assert.equal(v.x, Math.round((size.width - 752) / 2))
   assert.notDeepEqual(v, startViewport(plain, size))
+})
+
+test('step keys: → and Space from the board or its pane, never from a button, link or field', () => {
+  const root = { closest: () => null }
+  const pane = { closest: (q) => (q.includes('.vue-flow') && !q.includes('button') ? {} : null) }
+  const inside = (q) => ({ closest: (sel) => (sel.includes('button') ? {} : sel === '.vue-flow' ? {} : null) })
+  assert.equal(isStepKey({ key: 'ArrowRight', target: root }, root), true)
+  assert.equal(isStepKey({ key: ' ', target: pane }, root), true)
+  assert.equal(isStepKey({ key: 'ArrowLeft', target: root }, root), false)
+  assert.equal(isStepKey({ key: ' ', target: inside() }, root), false, 'a focused button keeps its own Space')
+  assert.equal(isStepKey({ key: ' ', target: { closest: () => null } }, root), false, 'something outside the board')
+})
+
+test('a pan is a pointer that moved more than 4px while down', () => {
+  assert.equal(isPan(null, { clientX: 9, clientY: 9 }), false)
+  assert.equal(isPan({ x: 0, y: 0 }, { clientX: 2, clientY: 2 }), false)
+  assert.equal(isPan({ x: 0, y: 0 }, { clientX: 5, clientY: 1 }), true)
 })

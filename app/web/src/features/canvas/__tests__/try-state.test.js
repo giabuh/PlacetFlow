@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { emptyTry, lookedOf, tryInputs, missingValues, tryBody, defaultedLabels, pathView, pathUpTo, matchOf } from '../model/try-state.js'
+import { emptyTry, lookedOf, tryInputs, missingValues, tryBody, defaultedLabels, pathView, pathUpTo, matchOf, cleanWhy } from '../model/try-state.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
@@ -144,4 +144,12 @@ test('pathView: a branch row reads as its sentence in the step and the chip, the
   const g = { ...graph, nodes: [...graph.nodes, gw] }
   const v = pathView(g, { path: [{ node: 'gw', port: 'r1', edge: 'e', why: 'Số tiền lớn hơn 5 (8)' }] })
   assert.deepEqual([v.steps[0].portLabel, v.steps[0].why, v.chips.gw], ['Số tiền lớn hơn 5 (8)', '', 'Số tiền lớn hơn 5 (8)'])
+})
+
+test('cleanWhy drops empty rule outputs and keeps the rest', () => {
+  assert.equal(cleanWhy('Lý do chuyển cấp = "", Số tiền = 5'), 'Số tiền = 5')
+  assert.equal(cleanWhy('Số tiền = 5, Lý do chuyển cấp = ""'), 'Số tiền = 5')
+  assert.equal(cleanWhy('A = "", B = "x", C = ""'), 'B = "x"')
+  assert.equal(cleanWhy('Lý do chuyển cấp = ""'), '')
+  assert.equal(cleanWhy(undefined), '')
 })

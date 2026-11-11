@@ -23,7 +23,7 @@ register(`data:text/javascript,${encodeURIComponent(`
     if (url.endsWith('/canvas/components/CanvasBoard.vue')) return { format: 'module', shortCircuit: true, source: \`
       import { h } from 'vue'
       export default {
-        props: { graph: Object, findings: Array, dataMap: Object, selection: String, editing: Boolean, overlay: Object, assistantNotes: Object, tryOpen: Boolean },
+        props: { graph: Object, findings: Array, dataMap: Object, selection: String, editing: Boolean, overlay: Object, assistantNotes: Object, tryOpen: Boolean, rightInset: Function },
         emits: ['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'],
         setup(props, { emit, expose, slots }) {
           const board = { props, emit, focused: [], revealed: [], started: [], calls: [] }

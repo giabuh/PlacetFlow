@@ -207,3 +207,22 @@ test('Đặt lại clears the statuses, the coverage and the run', async () => {
   assert.ok(!page.text.includes('Đã đi qua') && !page.text.includes('✓ Khớp'))
   assert.deepEqual(events.at(-1), ['coverage', null])
 })
+
+test('the batch note counts hand-fill and own-record skips apart, and Chạy hết says why it is off when nothing can run in a batch', async () => {
+  const { page, events } = await mount()
+  await page.click(`try-edit-${first.id}`)
+  await page.check('try-own')
+  await page.press('Lưu và chạy')
+  await page.click('try-all')
+  const note = events.filter((e) => e[0] === 'coverage').at(-1)[1].note
+  assert.ok(note.includes(`Đã chạy ${auto.length - 1}/${gen.scenarios.length} kịch bản (1 tra`) && note.includes('thật nên chạy riêng'), note)
+  assert.ok(!note.includes('cần điền tay'))
+})
+
+test('a graph that changes while the batch is out leaves no scenario saying Đang chạy…', async () => {
+  const g = reactive(JSON.parse(JSON.stringify(graph)))
+  const { page } = await mount({ graph: g, props: { askBatch: async (b) => { g.process.name = 'Đổi tên'; return { results: b.runs.map((_, i) => answerFor(auto[i])) } } } })
+  await page.click('try-all')
+  assert.ok(page.text.includes('Bản thiết kế vừa đổi. Hãy chạy thử lại.'))
+  assert.ok(!page.text.includes('Đang chạy…'))
+})

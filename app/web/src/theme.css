@@ -469,8 +469,8 @@ main > [data-theme-legacy] {
   line-height: 18px;
   white-space: nowrap;
 }
-.blk-dot-halo { fill: color-mix(in srgb, var(--color-blue) 28%, transparent); }
-.blk-dot { fill: var(--color-canvas); stroke: var(--color-blue); stroke-width: 3; }
+.blk-dot-halo { r: 14px; fill: color-mix(in srgb, var(--color-blue) 28%, transparent); }
+.blk-dot { r: 6px; fill: var(--color-canvas); stroke: var(--color-blue); stroke-width: 3; }
 .blk-dot-layer { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-blue) 70%, transparent)); }
 @keyframes blk-pulse { 50% { scale: 1.06; } }
 .vue-flow .blk-pulse { animation: blk-pulse 900ms ease-in-out infinite; }

@@ -15,7 +15,7 @@ import FlowEdge from './FlowEdge.vue'
 import InsertPicker from './InsertPicker.vue'
 import BlockHoverCard from './BlockHoverCard.vue'
 import { blockFacts } from '../model/block-facts.js'
-import { withoutRemovals, dropOps, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
+import { withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { KIND_FAMILY, KIND_SVG, newBlockOps, titleOf } from '../model/blocks.js'
 import { TILE } from '../model/tile-tones.js'
 import { insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps } from '../model/insert.js'
@@ -40,6 +40,7 @@ const props = defineProps({
   assistantNotes: { type: Object, default: () => ({}) },
   catalog: { type: Object, default: null },
   tryOpen: { type: Boolean, default: false }, // the try panel is open: the minimap steps aside
+  rightInset: { type: Function, default: () => 0 }, // px the open try panel covers on the right: the camera works on what is left
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'])
 const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
@@ -173,7 +174,7 @@ const onConnect = (c) => send(opsFromConnect(props.graph, c))
 const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable="true"]')
 function onKey(e) {
   if (typing(e.target)) return
-  if (stepKeys && (e.key === 'ArrowRight' || e.key === ' ')) { e.preventDefault(); return driver.next() }
+  if (stepKeys && isStepKey(e, root.value)) { e.preventDefault(); return driver.next() }
   if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection) {
     const why = cannotRemove(props.graph, [deleteTarget(props.graph, props.selection, lastCopy)])
     if (why) { e.preventDefault(); toast({ title: why, tone: 'bad' }); return }
@@ -371,7 +372,7 @@ const layout = () => send(opsFromLayout(props.graph, autoLayout(props.graph)))
 
 // The opening view keeps the readable clamp; the fit button (whole = true) shows the whole graph at any zoom the board allows.
 function fit(whole = false) {
-  const v = startViewport(props.graph, dimensions.value, whole === true ? { minZoom: 0.2 } : {})
+  const v = startViewport(props.graph, visible(), whole === true ? { minZoom: 0.2 } : {})
   if (v) setViewport(v)
 }
 let fitted = false
@@ -386,10 +387,15 @@ const dot = shallowRef(null)
 const vp = ref({ x: 0, y: 0, zoom: 1 })
 const cardBox = ref(null)
 let stepKeys = false
+// The part of the board the person can see: the try panel floats over its right side.
+function visible() {
+  const d = dimensions.value
+  return { width: Math.max(1, d.width - (props.tryOpen ? props.rightInset() : 0)), height: d.height }
+}
 function edgeGeo(id) {
   if (geoCache.has(id)) return geoCache.get(id)
   const el = [...(root.value?.querySelectorAll?.('.vue-flow__edge-path') ?? [])].find((p) => p.id === id)
-  if (!el?.getTotalLength) return null
+  if (!el?.getTotalLength) { geoCache.set(id, null); return null }
   const length = el.getTotalLength()
   const b = el.getBBox()
   const g = { length, at: (t) => el.getPointAtLength(t * length), box: { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height } }
@@ -408,8 +414,8 @@ function bodyBox(id, via) {
 const driver = createRunDriver({
   getView: () => getViewport(),
   setView: (v) => { vp.value = v; setViewport(v) },
-  canvas: () => dimensions.value,
-  fitZoom: () => startViewport(props.graph, dimensions.value, { minZoom: 0.2 })?.zoom ?? 0.2,
+  canvas: visible,
+  fitZoom: () => startViewport(props.graph, visible(), { minZoom: 0.2 })?.zoom ?? 0.2,
   edge: edgeGeo,
   box: bodyBox,
   rowBox() {
@@ -421,6 +427,14 @@ const driver = createRunDriver({
   onDot: (p) => { dot.value = p },
   onState: (s) => { stepKeys = s.stepMode && !s.done; emit('run-state', s) },
 })
+// The camera lets go only for a real pan or zoom, so a click on the result card or a block keeps the follow.
+let down = null
+const onPanDown = (e) => {
+  down = { x: e.clientX, y: e.clientY }
+  if (e.target?.closest?.('.vue-flow__controls')) driver.userMoved()
+}
+const endPan = () => { down = null }
+const onPanMove = (e) => { if (isPan(down, e)) { down = null; driver.userMoved() } }
 const onViewport = (v) => { vp.value = v; if (picker.value) closePicker() }
 onBeforeUnmount(() => driver.stop())
 
@@ -461,7 +475,7 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="driver.userMoved()" @wheel.capture="driver.userMoved()">
+  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="onPanDown" @pointermove.capture="onPanMove" @pointerup.capture="endPan" @pointercancel.capture="endPan" @wheel.capture="driver.userMoved()">
     <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
       @viewport-change="onViewport" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
@@ -482,8 +496,8 @@ defineExpose({
     <!-- The run's dot: a glowing disc on the current edge's path, drawn in flow coordinates. -->
     <svg v-if="dot" class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
       <g class="blk-dot-layer" :transform="`translate(${vp.x} ${vp.y}) scale(${vp.zoom})`">
-        <circle class="blk-dot-halo" :cx="dot.x" :cy="dot.y" r="14" />
-        <circle class="blk-dot" :cx="dot.x" :cy="dot.y" r="6" />
+        <circle class="blk-dot-halo" :cx="dot.x" :cy="dot.y" />
+        <circle class="blk-dot" :cx="dot.x" :cy="dot.y" />
       </g>
     </svg>
     <div ref="cardBox" class="absolute top-3 left-3 z-20"><slot name="card" /></div>

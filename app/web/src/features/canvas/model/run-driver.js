@@ -110,6 +110,8 @@ export function createRunDriver(env) {
       player.play()
     },
     stop() {
+      // Whoever listens (the board's step keys, the log's buttons) must not keep believing the run goes on.
+      if (player) env.onState({ ...player.state(), done: true, paused: false, stepMode: false, speed })
       player?.stop()
       player = null
       glideGen++

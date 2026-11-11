@@ -46,7 +46,7 @@ import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
 import { cleanText } from './model/text.js'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
-import { pathUpTo } from './model/try-state.js'
+import { cleanWhy, pathUpTo } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
 const props = defineProps({ processKey: String, describe: String, draft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
@@ -421,9 +421,13 @@ async function onPlay(info) {
 }
 const onCoverage = (c) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c) board.value?.fit?.() }
 const nameOfBlock = (id) => { const n = graph.value.nodes.find((x) => x.id === id); return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : '' }
-const runLines = computed(() => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => ({
-  name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: s.why || s.portLabel, portLabel: s.why ? s.portLabel : '', port: s.port,
-})))
+const runLines = computed(() => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
+  const why = cleanWhy(s.why)
+  return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port }
+}))
+// The try panel floats over the right of the board: the camera works on what it leaves free.
+const sideBox = ref(null)
+const insetOf = () => (side.value === 'try' && !selected.value && sideBox.value?.offsetWidth ? sideBox.value.offsetWidth + 12 : 0)
 const cardText = computed(() => {
   const a = tryRun.value?.answer
   if (!a) return ''
@@ -755,7 +759,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
-          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
+          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" :right-inset="insetOf" @run-state="runState = $event"
           @ops="dispatch" @select="pickBlock($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
           <template #card>
@@ -795,7 +799,7 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="side || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
+        <div v-if="side || looseNotes.length" v-show="!selected" ref="sideBox" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex flex-col gap-3 overflow-auto" :class="side === 'try' ? 'w-inspector' : 'w-80'">
           <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>

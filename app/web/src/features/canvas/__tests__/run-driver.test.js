@@ -30,7 +30,7 @@ function rig(over = {}) {
       timers.forEach((x, k) => { if (x && x.at <= t) { timers[k] = null; x.fn() } })
     }
   }
-  return { d: createRunDriver(env), run, log, view: () => view }
+  return { d: createRunDriver(env), run, log, view: () => view, pending: () => cb !== null || timers.some(Boolean) }
 }
 
 test('the dot rides the edge while the player travels, and the camera follows it', () => {
@@ -94,4 +94,42 @@ test('pause, step and speed reach the player', () => {
   assert.equal(log.states.at(-1).speed, 2)
   d.pause()
   assert.equal(log.states.at(-1).paused, true)
+})
+
+// Frames that would run if anything were still queued.
+const quiet = (r, view = r.log.views.length) => { r.run(2000); assert.equal(r.log.views.length, view); assert.ok(!r.pending(), 'no timer left') }
+
+test('stop during the one-second hold: no glide, no timer afterwards, and the state says done', () => {
+  const r = rig()
+  r.d.start(steps)
+  r.run(450 + 1000 + 450 + 600)
+  assert.equal(r.log.states.at(-1).done, true)
+  r.d.stop()
+  quiet(r)
+  assert.deepEqual([r.log.states.at(-1).done, r.log.states.at(-1).stepMode], [true, false])
+})
+
+test('stop mid-run reports done and step mode off, so the step keys stand down', () => {
+  const r = rig()
+  r.d.start(steps, { step: true })
+  r.run(600)
+  assert.equal(r.log.states.at(-1).stepMode, true)
+  r.d.stop()
+  assert.deepEqual([r.log.states.at(-1).done, r.log.states.at(-1).stepMode], [true, false])
+  r.d.next()
+  quiet(r)
+})
+
+test('userMoved during the hold cancels the end glide', () => {
+  const r = rig()
+  r.d.start(steps)
+  r.run(450 + 1000 + 450 + 600)
+  r.d.userMoved()
+  quiet(r)
+})
+
+test('a stop with no run says nothing', () => {
+  const r = rig()
+  r.d.stop()
+  assert.equal(r.log.states.length, 0)
 })
