@@ -21,7 +21,7 @@ export function tryInputs(graph, catalog) {
       label: source.nhan,
       ownRecord: l.from === 'initiator',
       keyable: source.ca_nhan === false,
-      columns: columnsIn(source).map((c) => ({ id: c.id, label: c.nhan || UNNAMED_COLUMN, kind: c.kieu })),
+      columns: columnsIn(source).map((c) => ({ id: c.id, label: c.nhan || UNNAMED_COLUMN, kind: c.kieu, ...(c.gia_tri && { names: c.gia_tri }) })),
     }]
   })
   // A nameless step reads as its kind's title, never its id.
