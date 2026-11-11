@@ -110,7 +110,8 @@ export function usesOf(graph, node, ctx) {
       break
     case 'write':
       use(props.key.from)
-      for (const f of props.fields) use(f.from)
+      // A new row may leave a column empty; an edit with no value would clear the department's.
+      for (const f of props.fields) use(f.from, props.op === 'them')
       break
     case 'issue': case 'issueTask':
       use(reasons?.key)

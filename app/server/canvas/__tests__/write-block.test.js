@@ -59,6 +59,16 @@ test('a write block names its source, key and columns; a source or column the ca
   assert.ok(unknownField.some((f) => f.severity === 'error' && f.node === 'write1'), JSON.stringify(unknownField.map((f) => f.code)))
 })
 
+test('an optional field may leave a new row empty there, but not an edited one', () => {
+  const optional = (op) => {
+    const g = withWrite('afterApproval', { ...WRITE, op, fields: [{ column: 'ngan_hang', from: 'nganHang', value: null }] })
+    g.nodes[0].props.fields.push({ id: 'nganHang', name: 'Ngân hàng', type: 'string', required: false })
+    return codes(g, 'undefined-var').map((f) => [f.node, f.var])
+  }
+  assert.deepEqual(optional('them'), [])
+  assert.deepEqual(optional('sua'), [['write1', 'nganHang']])
+})
+
 test('an imported write block naming a source this install lacks is mapped like a lookup\'s source', () => {
   const pkg = graphToPackage(withWrite('afterApproval'), { sources: SOURCES })
   const { graph } = packageToGraph({ bpmn: pkg.bpmn, dmns: Object.entries(pkg.dmns).map(([name, xml]) => ({ name, xml })) }, { ...ctx, sources: BASE })
