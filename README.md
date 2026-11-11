@@ -258,7 +258,7 @@ Hỏi đáp trên đồ thị tri thức có thêm tìm kiếm theo nghĩa: đ�
 | Chức năng | AI trên máy chủ (`qwen3:4b-instruct`) | Claude Haiku 5.5 |
 |---|---|---|
 | Đánh giá hồ sơ (mẫu hồ sơ trường học) | đối chứng 20/22, tập chỉnh 32/32 (miền sinh viên) | đối chứng 54/54 (sinh viên, đề cương, tờ trình) |
-| Hỏi đáp | tập chỉnh 30/30 (phần lớn do đường tắt bằng mã) | đối chứng 10/12 (mã ngày 09/11) |
+| Hỏi đáp | tập chỉnh 32/32 (phần lớn do đường tắt bằng mã) | đối chứng 10/12 (mã ngày 09/11) |
 | AI vẽ quy trình | tập chỉnh: hợp lệ 9/10, nhóm duyệt 9/10, đúng cả bốn 6/10 | đối chứng: hợp lệ 12/12, đúng cả bốn 9/12 |
 
 Tập chỉnh là bộ câu đã dùng khi sửa prompt và mã nên số thường cao hơn thực tế; đối chứng là bộ chạy một lần, chưa dùng để chỉnh. Chưa đo: AI trên máy chủ với bộ đối chứng hỏi đáp và vẽ quy trình, hai miền đề cương và tờ trình, máy chỉ có CPU. Tệp kết quả, cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
