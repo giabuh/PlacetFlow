@@ -235,7 +235,7 @@ Cho biết thay đổi của quy trình chạm vào đâu (trong hộp xác nh�
 
 - xác nhận nguồn: duyệt, hoặc trả lại kèm ý kiến;
 - xác nhận nhà cung cấp cho một tên gõ tay: đồng ý một ứng viên, hoặc "không phải";
-- xử lý dữ liệu lệch: "Sửa theo phòng gốc" (mã `da-sua`, tạo phiếu cho phòng lệch), hoặc "Phòng tôi đúng" (mã `chap-nhan`) kèm lý do; lệch chưa rõ phòng gốc giao nhóm `quan-tri-he-thong`, người này chọn giá trị đúng (`giaTriDung`);
+- xử lý dữ liệu lệch: "Sửa theo giá trị đúng" (mã `da-sua`, tạo phiếu cho phòng lệch), hoặc "Phòng tôi đúng" (mã `chap-nhan`) kèm lý do; lệch chưa rõ phòng gốc giao nhóm `quan-tri-he-thong`, người này chọn giá trị đúng (`giaTriDung`);
 - xác nhận phiếu thay đổi dữ liệu (`confirmTicket`): "Đồng ý thay đổi" hoặc "Không đồng ý" kèm lý do;
 - áp dụng phiếu sau khi được đồng ý, theo mức của nguồn (cổng `byLevel`): mức 1 `applyFile` "Sửa trong tệp rồi tải bản mới" (người phụ trách nguồn qua `candidateUsers` và nhóm trưởng; nguồn chưa có người phụ trách thì chỉ nhóm trưởng), mức 2 `applyOwn` "Sửa trong phần mềm của phòng"; mức 3 không có việc. BFF xóa phiên chạy khi phiếu khớp.
 
@@ -248,7 +248,7 @@ Trước khi hoàn tất việc, BFF kiểm tra điều biểu mẫu không ki�
 - *Gửi mức 3* (`ekg/phieu-gui.js`): thân phiếu được ký sẵn khi phiếu chuyển sang `dang-ap-dung` (`gui_than`), hàng đợi nằm trên chính dòng phiếu (`gui_lan`, `gui_sau`, `gui_loi`), ký và thử lại như webhook; 2xx → `da-gui` và đọc lại nguồn ngay (link CSV đọc lại, nguồn khác đồng bộ lại), `409` → `tu-choi` kèm lời nhắn, hết 8 lần → `gui-loi`.
 - *Kiểm khớp.* Sau mỗi lần đồng bộ đồ thị (`sync.js` hook `verify`, vốn chạy sau mọi lần tải tệp, đọc link và đọc theo lịch), mỗi phiếu đang mở đọc dòng của nó trong nguồn; đủ giá trị mới (trường mang nghĩa so sau chuẩn hóa như đồ thị) thì phiếu `da-khop`, ghi phiên bản nguồn (`bản <số>` hoặc `đọc lúc …`) và xóa việc áp dụng còn mở.
 - *Hiển thị.* `GET /api/lien-thong/phieu` liệt kê phiếu theo nguồn; dòng lệch trên bản đồ mang phiếu mới nhất của nó; trang theo dõi hồ sơ có mốc "Đã cập nhật vào dữ liệu …" hoặc "… không áp dụng thay đổi …"; bản tin có ba thẻ `phieuGuiLoi` (quản trị hệ thống), `phieuQuaHan` (đơn vị chủ nguồn), `phieuTuChoi` (đơn vị gốc).
-- *Demo.* Với `DEMO=1`, link `http://nodered:1880` được đọc qua HTTP (chỉ host và cổng này), và `ekg/demo-mua-hang.js` lúc khởi động thêm, đăng ký, xác nhận nguồn "Nhà cung cấp" của Node-RED và đặt địa chỉ nhận của nó, để mẫu "Đăng ký nhà cung cấp mới" được triển khai.
+- *Demo.* Với `DEMO=1`, link `http://nodered:1880` được đọc qua HTTP (chỉ host và cổng này), và `ekg/demo-mua-hang.js` lúc khởi động thêm, đăng ký, xác nhận nguồn "Nhà cung cấp (phần mềm Mua hàng)" của Node-RED và đặt địa chỉ nhận của nó, để mẫu "Đăng ký nhà cung cấp mới" được triển khai.
 
 **So khớp tên và dữ liệu lệch** (`quality.js`, sau mỗi lần đồng bộ).
 

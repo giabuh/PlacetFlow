@@ -209,6 +209,29 @@ test('the proposal behind a confirmation task is for whoever may handle the task
   assert.equal((await call('/api/tasks/t1/lien-thong', undefined, 'GET')).statusCode, 404)
 })
 
+test('a ticket proposal tells whether the caller heads the source owner and whether "áp ngay" is on', async (t) => {
+  let on = false
+  let owner = 'kho'
+  const extra = (path) => {
+    if (path === '/data/ekg_nguon?view=eq.kho_tai_san&select=don_vi') return [{ don_vi: owner }]
+    if (path === '/data/nguon_ghi?view=eq.kho_tai_san&select=ap_ngay') return on ? [{ ap_ngay: true }] : []
+    if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=cot') return [{ cot: KHO.cot }]
+    return undefined
+  }
+  const proposal = { id: 42, loai: 'phieu', trang_thai: 'cho-xac-nhan',
+    noi_dung: { title: 'Xác nhận thay đổi dữ liệu', buoc: 'confirmTicket', phieu: { id: 42, view: 'kho_tai_san', khoa: { cot: 'ma_ts', giaTri: 'TS-9' } } } }
+  const { call } = await fixture(t, { extra, proposal, user: { username: 'tp.kho', roles: ['tp-kho'] } })
+  const first = (await call('/api/tasks/t1/lien-thong', undefined, 'GET')).json()
+  assert.equal(first.laChu, true)
+  assert.equal(first.apNgay, false)
+  assert.deepEqual(first.phieu.khoa, { cot: 'ma_ts', nhan: 'Mã tài sản', giaTri: 'TS-9' })
+  on = true
+  owner = 'mh'
+  const second = await call('/api/tasks/t1/lien-thong', undefined, 'GET')
+  assert.equal(second.statusCode, 200)
+  assert.deepEqual([second.json().laChu, second.json().apNgay], [false, true])
+})
+
 test('a confirmation task is checked against its proposal before it completes; a task of another process is not', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'tp.kho', name: 'Trưởng kho', roles: ['tp-kho'] } })
   state.checkError = new HttpError(400, 'Hãy chọn một nhà cung cấp trong danh sách gợi ý')

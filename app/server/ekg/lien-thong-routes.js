@@ -245,7 +245,7 @@ app.get('/api/lien-thong/tep/:slug/mau', async (req, reply) => {
 // A CSV link becomes the catalog view ngoai_<slug>, read once now: a link that cannot be read is not kept.
 app.post('/api/admin/lien-thong/csv', async (req) => {
   requireSystemAdmin(req.user)
-  const added = await nguonNgoai.add(req.body, req.user)
+  const added = await nguonNgoai.add({ ten: req.body?.ten, phong_ban: req.body?.phong_ban, url: req.body?.url, token: req.body?.token }, req.user)
   req.log.info({ view: added.view, rows: added.rows, by: req.user.username }, 'csv source added')
   return added
 })
@@ -280,6 +280,18 @@ app.get('/api/tasks/:id/lien-thong', async (req) => {
   const task = await allowedTask(svc, req.user, req.params.id)
   if (!isSystemProcess(task.processDefinitionId)) throw new HttpError(404, 'Việc này không phải xác nhận liên thông')
   const d = await lienThong.proposalOf(svc, task)
-  return { ...d.noi_dung, id: d.id, loai: d.loai, state: d.trang_thai }
+  const view = d.loai === 'phieu' ? d.noi_dung.phieu?.view : null
+  if (!VIEW.test(String(view ?? ''))) return { ...d.noi_dung, id: d.id, loai: d.loai, state: d.trang_thai }
+  // Same ownership rule as PUT .../ap-ngay, so the panel only offers the switch to the head who may flip it.
+  const [[reg], [dich], [cat], units] = await Promise.all([
+    gw(svc, `/data/ekg_nguon?view=eq.${enc(view)}&select=don_vi`),
+    gw(svc, `/data/nguon_ghi?view=eq.${enc(view)}&select=ap_ngay`),
+    gw(svc, `/data/nguon_du_lieu?view=eq.${enc(view)}&select=cot`),
+    unitsOf(svc),
+  ])
+  const head = units.find((u) => u.ma_dv === reg?.don_vi)?.nhom_truong
+  const key = d.noi_dung.phieu?.khoa
+  const phieuView = key ? { ...d.noi_dung.phieu, khoa: { ...key, nhan: cat?.cot?.[key.cot]?.nhan ?? key.nhan ?? key.cot } } : d.noi_dung.phieu
+  return { ...d.noi_dung, phieu: phieuView, laChu: Boolean(head && req.user.roles.includes(head)), apNgay: dich?.ap_ngay === true, id: d.id, loai: d.loai, state: d.trang_thai }
 })
 }

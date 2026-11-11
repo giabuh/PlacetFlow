@@ -37,10 +37,14 @@ export function openText(counts) {
   return parts.join(' · ') || 'Không có'
 }
 
-// By owner (the unit's name), those nobody owns last, then by id.
-export function openRows(open) {
-  return open.map((o) => ({ ...o, kind: OPEN_KIND[o.loai] ?? o.loai, owner: o.unit ? o.unitName ?? o.unit : NO_OWNER }))
-    .sort((a, b) => (!a.unit - !b.unit) || a.owner.localeCompare(b.owner, 'vi') || a.id - b.id)
+// By owner (the unit's name, plus the source's label when on the map), those nobody owns last, then by id.
+export function openRows(open, sources = []) {
+  const byView = new Map(sources.map((s) => [s.view, s.label]))
+  return open.map((o) => {
+    const unit = o.unitName ?? o.unit
+    const label = o.view ? byView.get(o.view) : ''
+    return { ...o, kind: OPEN_KIND[o.loai] ?? o.loai, owner: o.unit ? (label ? `${unit} · ${label}` : unit) : NO_OWNER }
+  }).sort((a, b) => (!a.unit - !b.unit) || a.owner.localeCompare(b.owner, 'vi') || a.id - b.id)
 }
 
 // The API's key-column field is also the name of a faculty, a word the school-words test bars from screen sources; built apart.

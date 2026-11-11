@@ -15,16 +15,17 @@ const FLOWS = new URL('../../platform/node-red/flows.json', import.meta.url)
 const skip = existsSync(FLOWS) ? false : 'platform/ is outside the Docker build context'
 const flows = skip ? [] : JSON.parse(readFileSync(FLOWS, 'utf8'))
 const fn = (name) => flows.find((n) => n.type === 'function' && n.name === name)
-function run(name, msg, files) {
+function run(name, msg, files, now = Date.now()) {
   const fs = { existsSync: (p) => p in files, readFileSync: (p) => files[p], writeFileSync: (p, s) => { files[p] = s }, mkdirSync() {} }
   const env = { get: (k) => ({ WEBHOOK_SECRET: 'khoa-bi-mat-16-ky-tu' })[k] }
-  return vm.runInNewContext(`(function (msg) {\n${fn(name).func}\n})(msg)`, { msg, env, node: { warn() {}, error() {}, status() {} }, crypto, fs, Buffer, JSON, String })
+  const FakeDate = Object.assign(function (...a) { return a.length ? new Date(...a) : new Date(now) }, { now: () => now, UTC: Date.UTC })
+  return vm.runInNewContext(`(function (msg) {\n${fn(name).func}\n})(msg)`, { msg, env, node: { warn() {}, error() {}, status() {} }, crypto, fs, Buffer, JSON, String, Date: FakeDate })
 }
 const CSV = '/data/du-lieu/nha-cung-cap.csv'
 const sign = (body) => 'sha256=' + crypto.createHmac('sha256', 'khoa-bi-mat-16-ky-tu').update(body).digest('hex')
 const change = (thaoTac, giaTri) => JSON.stringify({ id: 'PT-000001', event: 'phieu.thay-doi', data: { nguon: 'ngoai_nha_cung_cap', thaoTac,
   khoa: { cot: 'ma_so_thue', giaTri }, truong: [{ cot: 'ten_nha_cung_cap', cu: null, moi: 'An Phát' }, { cot: 'so_tai_khoan', cu: null, moi: '0071000123456' }] } })
-const post = (body, sig, files) => run('Nhận thay đổi', { req: { headers: { 'x-dxos-signature': sig } }, payload: JSON.parse(body) }, files)
+const post = (body, sig, files, now) => run('Nhận thay đổi', { req: { headers: { 'x-dxos-signature': sig } }, payload: JSON.parse(body) }, files, now)
 
 test('both function nodes load crypto and fs the way Node-RED gives modules to a function', { skip }, () => {
   for (const name of ['Danh sách nhà cung cấp', 'Nhận thay đổi']) assert.deepEqual(fn(name).libs.map((l) => l.var).sort(), ['crypto', 'fs'])
@@ -62,4 +63,43 @@ test('read as the demo registers it, the first list has one conflict for Phòng 
   assert.deepEqual(mine.map((c) => [c.doi_tuong, c.noi_dung.concept, c.noi_dung.master.view, c.noi_dung.deviating.view]),
     [['Vendor:mst:9900100005', 'bankAccount', 'mh_ncc', 'ngoai_nha_cung_cap']])
   assert.equal(mine[0].noi_dung.title, 'Dữ liệu lệch: Số tài khoản của Vận tải Hòa Bình (mẫu)')
+})
+
+test('GET /mua-hang serves an auto-refreshing HTML table in UTC+7, escapes every cell, shows empty state, and highlights rows changed within 60s', { skip }, () => {
+  const httpIn = flows.find((n) => n.type === 'http in' && n.z === 'mua-hang-tab' && n.method === 'get' && n.url === '/mua-hang')
+  assert.ok(httpIn, 'GET /mua-hang route exists in Phần mềm Phòng Mua hàng tab')
+  const pageNode = fn('Xem danh sách nhà cung cấp')
+  assert.ok(pageNode && httpIn.wires[0].includes(pageNode.id))
+  assert.deepEqual(pageNode.libs.map((l) => l.var), ['fs'])
+
+  const t0 = Date.UTC(2026, 10, 11, 20, 5, 9) // 03:05:09 12/11/2026 in UTC+7
+  const empty = run('Xem danh sách nhà cung cấp', { req: {} }, {}, t0)
+  assert.equal(empty.statusCode, 200)
+  assert.match(empty.headers['Content-Type'], /^text\/html;\s*charset=utf-8$/i)
+  assert.match(empty.payload, /<meta http-equiv="refresh" content="5">/)
+  assert.doesNotMatch(empty.payload, /https?:\/\//, 'no external asset loaded')
+  assert.match(empty.payload, /Phần mềm Phòng Mua hàng \(mô phỏng\) — Danh sách nhà cung cấp/)
+  assert.match(empty.payload, /Cập nhật lúc 03:05:09 12\/11\/2026/)
+  assert.match(empty.payload, /Chưa có danh sách/)
+  assert.match(empty.payload, /Trang này đóng vai phần mềm riêng của phòng; PlacetFlow đọc danh sách qua \/mua-hang\/nha-cung-cap\.csv và gửi phiếu thay đổi tới \/mua-hang\/thay-doi/)
+  assert.match(run('Xem danh sách nhà cung cấp', { req: {} }, { [CSV]: 'Mã số thuế,Tên nhà cung cấp,Số tài khoản,Ngân hàng\n' }, t0).payload, /Chưa có danh sách/)
+
+  const files = {}
+  run('Danh sách nhà cung cấp', { req: {} }, files, t0)
+  const evil = JSON.stringify({ id: 'PT-000002', event: 'phieu.thay-doi', data: { nguon: 'ngoai_nha_cung_cap', thaoTac: 'them',
+    khoa: { cot: 'ma_so_thue', giaTri: '0310000999' },
+    truong: [{ cot: 'ten_nha_cung_cap', cu: null, moi: 'CTY <script>alert(1)</script> & "Co"' }, { cot: 'so_tai_khoan', cu: null, moi: '0071999' }, { cot: 'ngan_hang', cu: null, moi: 'Ngân hàng TMCP Ngoại thương Việt Nam' }] } })
+  assert.equal(post(evil, sign(evil), files, t0).statusCode, 200)
+
+  const recent = run('Xem danh sách nhà cung cấp', { req: {} }, files, t0 + 30_000)
+  for (const col of ['Mã số thuế', 'Tên', 'Số tài khoản', 'Ngân hàng']) assert.match(recent.payload, new RegExp(`<th[^>]*>${col}</th>`))
+  assert.doesNotMatch(recent.payload, /<script>/)
+  assert.match(recent.payload, /CTY &lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;Co&quot;/)
+  assert.match(recent.payload, /Ngân hàng TMCP Ngoại thương Việt Nam/, 'full bank name without truncation')
+  assert.match(recent.payload, /Dòng tô màu: vừa thay đổi trong 1 phút qua/)
+  assert.match(recent.payload, /<tr class="vua-doi"><td[^>]*>0310000999<\/td>/)
+  assert.doesNotMatch(recent.payload, /<tr class="vua-doi"><td[^>]*>0310000001<\/td>/)
+
+  const expired = run('Xem danh sách nhà cung cấp', { req: {} }, files, t0 + 61_000)
+  assert.doesNotMatch(expired.payload, /<tr class="vua-doi">/, 'highlight clears after 60s')
 })

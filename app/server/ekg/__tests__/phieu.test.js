@@ -78,10 +78,13 @@ test('the body sent to the receive address names the ticket, the change and the 
       lyDo: { loai: 'ho-so', tieuDe: 'An Phát', link: 'https://dxos.example/#/de-nghi/pi-1' } } }))
 })
 
-test('a ticket as the page reads it: its code, late after a week while open, and its history', () => {
+test('a ticket as the page reads it: its code, key label, late after a week while open, and its history', () => {
   const now = Date.parse('2026-11-10T02:00:00Z')
-  const v = viewOf(ROW, now, [{ phieu_id: 12, trang_thai: 'cho-xac-nhan', boi: 'he-thong', luc: '2026-11-01T02:00:00Z', ghi_chu: '' }])
+  const v = viewOf(ROW, now, [{ phieu_id: 12, trang_thai: 'cho-xac-nhan', boi: 'he-thong', luc: '2026-11-01T02:00:00Z', ghi_chu: '' }],
+    { ma_so_thue: { nhan: 'Mã số thuế' } })
   assert.equal(v.ma, 'PT-000012')
+  assert.deepEqual(v.khoa, { cot: 'ma_so_thue', nhan: 'Mã số thuế', giaTri: '0310000003' })
+  assert.deepEqual(viewOf(ROW, now).khoa, { cot: 'ma_so_thue', nhan: 'ma_so_thue', giaTri: '0310000003' })
   assert.equal(v.quaHan, true)
   assert.deepEqual(v.nhatKy, [{ trangThai: 'cho-xac-nhan', boi: 'he-thong', luc: '2026-11-01T02:00:00Z', ghiChu: '' }])
   assert.equal(viewOf({ ...ROW, trang_thai: 'da-khop' }, now).quaHan, false)

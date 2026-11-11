@@ -1605,6 +1605,38 @@ test('a task names the key of its process, which the web reads to show a confirm
   const detail = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(detail.statusCode, 200, detail.body)
   assert.equal(detail.json().processKey, 'xac-nhan-sinh-vien')
+  assert.deepEqual(detail.json().ghi, [])
+})
+
+test('a review task lists the process write blocks, skips system processes, and survives unreadable BPMN', async (t) => {
+  const supplierXml = readFileSync(new URL('../../processes/doanh-nghiep/dang-ky-nha-cung-cap.bpmn20.xml', import.meta.url), 'utf8')
+  const ncc = { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [], cot: {} }
+  const logs = []
+  const { state, call } = await fixture(t, {
+    logger: { level: 'warn', stream: { write: (line) => logs.push(JSON.parse(line)) } },
+    bpmnXml: supplierXml,
+    user: { username: 'tp.mh', roles: ['ctsv'], token: 'user' },
+    route: (path) => (path === '/data/nguon_du_lieu' ? [...Object.values(SOURCES), ncc] : undefined),
+  })
+  const withWrite = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(withWrite.statusCode, 200, withWrite.body)
+  assert.deepEqual(withWrite.json().ghi, [{ nguon: 'Nhà cung cấp (phần mềm Mua hàng)', phongBan: 'Phòng Mua hàng', thaoTac: 'them' }])
+
+  state.route = (path) => {
+    if (path === '/workflow/runtime/process-instances/p1') return { processDefinitionId: 'xac-nhan-lien-thong:1:5', processDefinitionName: 'Xác nhận liên thông dữ liệu' }
+    if (path === '/data/nguon_du_lieu') return [...Object.values(SOURCES), ncc]
+    return undefined
+  }
+  const sys = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(sys.statusCode, 200)
+  assert.deepEqual(sys.json().ghi, [])
+
+  state.route = undefined
+  state.bpmnXml = '<broken'
+  const broken = await call('/api/tasks/t1', undefined, 'GET')
+  assert.equal(broken.statusCode, 200, broken.body)
+  assert.deepEqual(broken.json().ghi, [])
+  assert.ok(logs.some((l) => /write blocks unavailable/.test(String(l.msg))))
 })
 
 test('bulk approval never completes a confirmation of the knowledge graph', async (t) => {

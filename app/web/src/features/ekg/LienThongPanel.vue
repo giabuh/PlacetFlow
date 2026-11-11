@@ -4,20 +4,23 @@
      departments record differently (with no master, the right one fills giaTriDung), or a data change ticket to agree to or
      apply (Liên thông, luồng ghi). Values are shown in full only here, to the head who must fix them. -->
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { api } from '../../core/api.js'
+import { routeOf } from '../../core/router.js'
 import { t, T } from '../../core/terms.js'
 import { KIND_TITLE, shapeText } from './lien-thong.js'
 import { changeLines, rowOf } from './phieu.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
+import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import DauAi from '../../ui/DauAi.vue'
 
-const props = defineProps({ proposal: Object, error: String, loading: Boolean, choice: String, pick: String })
+const props = defineProps({ proposal: Object, error: String, loading: Boolean, choice: String, pick: String, callApi: { type: Function, default: api } })
 const emit = defineEmits(['update:choice', 'update:pick'])
 const title = computed(() => KIND_TITLE[props.proposal?.loai] ?? 'Nội dung cần xác nhận')
-const cell = 'py-2 pr-3 align-top'
-const head = 'py-2 pr-3 text-left text-micro font-semibold text-fog'
+const cell = 'py-2 pr-3 last:pr-0 align-top'
+const head = 'py-2 pr-3 last:pr-0 text-left text-micro font-semibold text-fog'
 // A conflict with a master: the deviating record's value and the master's, as the ticket will ask.
 const fix = computed(() => {
   const p = props.proposal
@@ -33,6 +36,28 @@ const ASKS = {
   confirmTicket: 'Chọn “Đồng ý thay đổi” để thay đổi đi theo mức kết nối của nguồn, hoặc “Không đồng ý” kèm lý do.',
   applyFile: 'Sửa trong tệp, tải bản mới lên trang Liên thông, rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
   applyOwn: 'Sửa trong phần mềm của phòng rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
+}
+const apNgayOn = ref(false)
+const apNgayBusy = ref(false)
+const apNgayError = ref('')
+watch(() => props.proposal, () => {
+  apNgayOn.value = false
+  apNgayError.value = ''
+})
+const canApNgay = computed(() => props.proposal?.buoc === 'confirmTicket' && ticket.value?.lyDo?.loai === 'ho-so'
+  && Boolean(props.proposal?.laChu) && !props.proposal?.apNgay)
+async function turnOnApNgay() {
+  if (!ticket.value?.view || apNgayBusy.value) return
+  apNgayBusy.value = true
+  apNgayError.value = ''
+  try {
+    await props.callApi(`/lien-thong/nguon/${encodeURIComponent(ticket.value.view)}/ap-ngay`, { method: 'PUT', body: { apNgay: true } })
+    apNgayOn.value = true
+  } catch (e) {
+    apNgayError.value = e.message || 'Chưa bật được áp ngay.'
+  } finally {
+    apNgayBusy.value = false
+  }
 }
 </script>
 
@@ -83,29 +108,31 @@ const ASKS = {
 
       <template v-else-if="proposal.loai === 'xung-dot'">
         <p class="wrap-anywhere">{{ proposal.conceptLabel }} của {{ proposal.entityLabel }} không giống nhau giữa các {{ t('phongBan') }}.
-          <template v-if="proposal.master">Chọn “Sửa theo phòng gốc” để DX-OS gửi phiếu sửa tới {{ t('phongBan') }} giữ bản ghi lệch, hoặc “Phòng tôi đúng” kèm lý do.</template>
-          <template v-else>Chưa rõ phòng gốc: chọn giá trị đúng rồi “Sửa theo phòng gốc (hoặc giá trị đã chọn)”; mỗi bản ghi khác giá trị đó thành một phiếu cho {{ t('phongBan') }} chủ nguồn xác nhận.</template>
+          <template v-if="proposal.master">Chọn “Sửa theo giá trị đúng” để sửa thành giá trị của phòng gốc ({{ proposal.master.department }}), hoặc “Phòng tôi đúng” kèm lý do.</template>
+          <template v-else>Chọn giá trị đúng bên dưới rồi “Sửa theo giá trị đúng”; mỗi bản ghi khác giá trị đó thành một phiếu cho {{ t('phongBan') }} chủ nguồn xác nhận.</template>
         </p>
-        <p v-if="fix" class="font-medium wrap-anywhere">Sẽ sửa: {{ fix.from }} → {{ fix.to }} ({{ fix.department }})</p>
-        <table class="w-full text-small">
-          <thead><tr class="border-b border-ash"><th scope="col" :class="head">{{ T('phongBan') }}</th><th scope="col" :class="head">Mã</th><th scope="col" :class="head">{{ proposal.conceptLabel }}</th></tr></thead>
-          <tbody>
-            <tr v-for="m in proposal.members" :key="`${m.view}:${m.id}`" class="border-b border-ash">
-              <td :class="cell">{{ m.department }} <UiBadge v-if="m.master" tone="good">Gốc</UiBadge></td>
-              <td :class="cell">{{ m.id }}</td>
-              <td :class="cell">
-                <span class="block font-medium wrap-anywhere">{{ m.value }}</span>
-                <span v-if="proposal.master && proposal.deviating?.view === m.view" class="block text-micro text-red">Lệch so với gốc</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <p v-if="fix" class="font-medium">Sẽ sửa: <span class="whitespace-nowrap">{{ fix.from }}</span> <span class="whitespace-nowrap">→ {{ fix.to }}</span> ({{ fix.department }})</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-small">
+            <thead><tr class="border-b border-ash"><th scope="col" :class="head">{{ T('phongBan') }}</th><th scope="col" :class="head">Mã</th><th scope="col" :class="head">{{ proposal.conceptLabel }}</th></tr></thead>
+            <tbody>
+              <tr v-for="m in proposal.members" :key="`${m.view}:${m.id}`" class="border-b border-ash">
+                <td :class="cell">{{ m.department }} <UiBadge v-if="m.master" tone="good">Gốc</UiBadge></td>
+                <td :class="cell" class="whitespace-nowrap">{{ m.id }}</td>
+                <td :class="cell">
+                  <span class="block font-medium whitespace-nowrap">{{ m.value }}</span>
+                  <span v-if="proposal.master && proposal.deviating?.view === m.view" class="block text-micro text-red">Lệch so với gốc</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <fieldset v-if="!proposal.master" class="flex flex-col gap-2">
           <legend class="mb-1 text-small font-semibold">Giá trị đúng</legend>
           <label v-for="v in proposal.values" :key="v" class="flex cursor-pointer items-center gap-3 rounded-button border-2 p-3"
             :class="pick === v ? 'border-blue bg-blue-tint' : 'border-ash'">
             <input type="radio" name="giaTriDung" :value="v" :checked="pick === v" @change="emit('update:pick', v)" />
-            <span class="font-medium wrap-anywhere">{{ v }}</span>
+            <span class="font-medium whitespace-nowrap">{{ v }}</span>
           </label>
         </fieldset>
       </template>
@@ -117,6 +144,12 @@ const ASKS = {
         </ul>
         <p class="text-small text-steel wrap-anywhere">{{ why }}</p>
         <p class="text-small text-steel">{{ ASKS[proposal.buoc] }}</p>
+        <p v-if="apNgayOn" role="status" class="text-small text-steel">Đã bật áp ngay. Tắt lại ở <a :href="routeOf('lienThong', {}, { phieu: ticket.id })" class="font-medium text-blue hover:underline">trang Liên thông</a>.</p>
+        <div v-else-if="canApNgay" class="flex flex-wrap items-center gap-2 text-small text-steel">
+          <span>Lần sau phiếu từ {{ t('hoSo') }} đã duyệt của nguồn này không cần hỏi lại?</span>
+          <UiButton size="sm" :disabled="apNgayBusy" @click="turnOnApNgay">Áp ngay cho nguồn này</UiButton>
+        </div>
+        <UiAlert v-if="apNgayError" tone="error">{{ apNgayError }}</UiAlert>
       </template>
     </div>
   </UiPanel>

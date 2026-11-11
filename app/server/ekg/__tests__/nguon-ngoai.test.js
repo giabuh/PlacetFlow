@@ -127,10 +127,11 @@ test('add reads the link once, loads it and keeps the link; a link that cannot b
   await assert.rejects(n.add({ ten: 'X', phong_ban: 'Y', url: 'https://a', token: 'a b' }, user), /Token/)
 })
 
-test('add tells the catalog a source is not personal only when ca_nhan is false', async () => {
+test('add tells the catalog a source is not personal only when ca_nhan is false, and keeps an explicit slug', async () => {
   const { db, gw } = platform()
   const n = createNguonNgoai({ gw, bffToken: async () => 'svc', read: async () => 'Mã số thuế\n0310000001\n', log: { warn() {} } })
-  await n.add({ ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url: 'https://a.example/ncc.csv', ca_nhan: false }, user)
+  const out = await n.add({ slug: 'nha_cung_cap', ten: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', url: 'https://a.example/ncc.csv', ca_nhan: false }, user)
+  assert.deepEqual(out, { slug: 'nha_cung_cap', view: 'ngoai_nha_cung_cap', rows: 1 })
   await n.add({ ten: 'Khách', phong_ban: 'Phòng Kinh doanh', url: 'https://a.example/kh.csv', ca_nhan: 'false' }, user)
   assert.deepEqual(db.loads.map((p) => p.ca_nhan), [false, undefined])
   assert.equal('ca_nhan' in db.configs[0], false, 'the link row has no such column')

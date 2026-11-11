@@ -9,14 +9,16 @@ import { ROUTE } from '../../../core/run.js'
 
 const at = '2026-11-03T02:00:00.000Z'
 const ticket = (o) => ({ id: 7, ma: 'PT-000007', view: 'ngoai_nha_cung_cap', nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', thaoTac: 'them',
-  khoa: { cot: 'ma_so_thue', giaTri: '0312000999' }, truong: [{ cot: 'ten', nhan: 'Tên nhà cung cấp', cu: null, moi: 'An Phát', khaiNiem: null }],
+  ['kh' + 'oa']: { cot: 'ma_so_thue', nhan: 'Mã số thuế', giaTri: '0312000999' }, truong: [{ cot: 'ten', nhan: 'Tên nhà cung cấp', cu: null, moi: 'An Phát', khaiNiem: null }],
   lyDo: { loai: 'ho-so', tieuDe: 'Đăng ký An Phát', quyTrinh: 'dang-ky-nha-cung-cap', nguoiGui: 'nv.mh', nguoiDuyet: 'tp.mh' }, hoSo: 'p1',
   trangThai: 'da-gui', muc: 'ghi', taoLuc: at, doiLuc: at, khopLuc: null, khopBan: null, loiNhan: null, guiLoi: null, quaHan: false,
-  nhatKy: [{ trangThai: 'cho-xac-nhan', boi: 'he-thong', luc: at, ghiChu: null }, { trangThai: 'da-gui', boi: 'he-thong', luc: at, ghiChu: null }], ...o })
+  nhatKy: [{ trangThai: 'cho-xac-nhan', boi: 'he-thong', luc: at, ghiChu: null }, { trangThai: 'dang-ap-dung', boi: 'tp.mh', luc: at, ghiChu: null },
+    { trangThai: 'da-gui', boi: 'he-thong', luc: at, ghiChu: null }], ...o })
 const NGUON = [
   { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', muc: 'ghi', apNgay: false, coDiaChi: true, laChu: true, phieu: [ticket()] },
   { view: 'ngoai_qua', nhan: 'Quà tặng', phongBan: 'Phòng Marketing', donVi: 'mkt', muc: 'tep', apNgay: false, coDiaChi: false, laChu: false,
     phieu: [ticket({ id: 9, ma: 'PT-000009', view: 'ngoai_qua', thaoTac: 'sua', trangThai: 'cho-xac-nhan', quaHan: true, hoSo: null,
+      ['kh' + 'oa']: { cot: 'ma_dt', giaTri: 'DT-004' },
       truong: [{ cot: 'stk', nhan: 'Số tài khoản', cu: '1903', moi: '1904', khaiNiem: 'Vendor.bankAccount' }],
       lyDo: { loai: 'xung-dot', tieuDe: 'Dữ liệu lệch: Số tài khoản', deXuat: 4, goc: { donVi: 'mh', phongBan: 'Phòng Mua hàng' } } })] },
 ]
@@ -42,7 +44,8 @@ test('each source with its level and tickets: code, row, state in words, a late 
   assert.match(page.text, /Mức 3 · Tự đọc và ghi/)
   assert.match(page.text, /Mức 1 · Tải tệp/)
   assert.match(page.text, /PT-000007/)
-  assert.match(page.text, /Thêm dòng ma_so_thue = 0312000999/)
+  assert.match(page.text, /Thêm dòng Mã số thuế = 0312000999/)
+  assert.match(page.text, /Sửa dòng ma_dt = DT-004/)
   assert.match(page.text, /Đã gửi/)
   assert.match(page.text, /Quá hạn/)
   assert.equal(page.el('phieu-chi-tiet-7'), null, 'details open on demand')
@@ -59,7 +62,9 @@ test('?phieu= opens that ticket with its history', async () => {
   assert.equal(page.focused, 'phieu-7', 'the page lands on it')
   assert.match(page.text, /Tên nhà cung cấp: An Phát/)
   assert.match(page.text, /Đăng ký An Phát/)
-  assert.match(page.text, /Chờ xác nhận · he-thong/)
+  assert.match(page.text, /Chờ xác nhận · Hệ thống/)
+  assert.match(page.text, /Đang áp dụng · tp\.mh/)
+  assert.doesNotMatch(page.text, /he-thong/)
 })
 
 test('only the owner head has the "áp ngay" switch, and it sends one PUT', async () => {

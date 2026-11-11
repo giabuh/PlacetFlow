@@ -131,11 +131,20 @@ test('tickets: a failed send is the administrators\', one open a week is its uni
     { id: 5, nguon: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', trangThai: 'dang-ap-dung', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-08T01:00:00Z', guiLoi: null, goc: null },
     { id: 6, nguon: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z', guiLoi: null, goc: 'mh' },
     { id: 7, nguon: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z', guiLoi: null, goc: null },
+    { id: 8, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z',
+      loiNhan: 'Mã số thuế không tồn tại', loaiLyDo: 'ho-so', tuChoiBoi: 'he-thong', goc: null },
+    { id: 9, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'tu-choi', taoLuc: '2026-11-08T01:00:00Z', doiLuc: '2026-11-09T01:00:00Z',
+      loiNhan: null, loaiLyDo: 'ho-so', tuChoiBoi: 'tp.mh', goc: null },
+    { id: 10, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'tu-choi', taoLuc: '2026-11-01T01:00:00Z', doiLuc: '2026-11-02T01:00:00Z',
+      loiNhan: 'Đã khóa kỳ', loaiLyDo: 'ho-so', tuChoiBoi: 'he-thong', goc: null },
   ] } })
   const of = (code) => items.filter((i) => i.code === code)
   assert.deepEqual(of('phieuGuiLoi').map((i) => [i.key, i.forAdmin, i.level]), [['phieuGuiLoi:3', true, 'cao']])
   assert.deepEqual(of('phieuQuaHan').map((i) => [i.key, i.units, i.facts.days]), [['phieuQuaHan:4', ['ktoan'], 9]])
   assert.deepEqual(of('phieuTuChoi').map((i) => [i.key, i.units]), [['phieuTuChoi:6', ['mh']]], 'a refusal with no master tells no one')
+  assert.deepEqual(of('phieuKhongApDung').map((i) => [i.key, i.units, i.level]), [['phieuKhongApDung:8', ['mh'], 'trung-binh']])
+  assert.equal(of('phieuKhongApDung')[0].text, 'Phòng Mua hàng không áp dụng PT-000008 vào dữ liệu của mình: Mã số thuế không tồn tại.')
+  assert.deepEqual(of('phieuKhongApDung')[0].link, { route: 'lienThong', query: { phieu: '8' } })
   assert.deepEqual(of('phieuGuiLoi')[0].link, { route: 'lienThong', query: { phieu: '3' } })
 })
 

@@ -453,8 +453,10 @@ export function banTin(who) {
   if (!viewer.leader && !viewer.heads.length && !viewer.admin) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
   const today = vnToday()
   // The tickets as server/ekg/ban-tin-routes.js readBulletin maps its phieu_du_lieu rows.
+  const refusedBy = new Map(phieuHistory().filter((h) => h.trang_thai === 'tu-choi').map((h) => [h.phieu_id, h.boi]))
   const tickets = phieuRows().map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
-    doiLuc: r.doi_luc, guiLoi: r.gui_loi, goc: r.ly_do?.goc?.donVi ?? null }))
+    doiLuc: r.doi_luc, guiLoi: r.gui_loi, loiNhan: r.loi_nhan ?? null, loaiLyDo: r.ly_do?.loai ?? null,
+    tuChoiBoi: refusedBy.get(r.id) ?? null, goc: r.ly_do?.goc?.donVi ?? null }))
   const read = { ...bulletinRead(today), tickets }
   const groups = viewer.leader ? null : BULLETIN_UNITS.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
   const tasks = bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g)))
@@ -492,17 +494,26 @@ export const phieuRows = () => [
   row(44, VPP, { trang_thai: 'cho-xac-nhan', muc: 'tep', tao_luc: phieuAt(24 * 9 + 1), khoa_cot: 'ma_ncc', khoa_gia_tri: 'NCC-07', de_xuat_id: 1,
     truong: [{ cot: 'so_tk', nhan: 'Số tài khoản', cu: '190355550770', moi: '190355550777', khaiNiem: 'bankAccount' }],
     ly_do: { loai: 'xung-dot', tieuDe: 'Dữ liệu lệch: Số tài khoản của Công ty In Mẫu', deXuat: 1, goc: { donVi: 'qtvt', phongBan: 'Phòng Quản trị vật tư' } } }),
+  row(45, NCC, { trang_thai: 'tu-choi', muc: 'ghi', tao_luc: phieuAt(12), doi_luc: phieuAt(10), loi_nhan: 'Mã số thuế không tồn tại trong danh sách', ho_so: 'pi-7',
+    truong: [{ cot: 'so_tk', nhan: 'Số tài khoản', cu: '190355550777', moi: '190355550999', khaiNiem: 'bankAccount' }], ly_do: fromRequest('Cập nhật tài khoản nhà cung cấp mới') }),
 ]
 // The history of each ticket (api.phieu_du_lieu_nhat_ky), oldest first.
 export const phieuHistory = () => phieuRows().flatMap((r) => [{ phieu_id: r.id, trang_thai: 'cho-xac-nhan', boi: 'he-thong', luc: r.tao_luc, ghi_chu: null },
-  ...(r.trang_thai === 'cho-xac-nhan' ? [] : [{ phieu_id: r.id, trang_thai: r.trang_thai, boi: r.trang_thai === 'da-khop' ? 'he-thong' : 'tp.qtvt', luc: r.doi_luc, ghi_chu: r.gui_loi }])])
+  ...(r.trang_thai === 'cho-xac-nhan' ? [] : [{ phieu_id: r.id, trang_thai: r.trang_thai,
+    boi: r.trang_thai === 'da-khop' || (r.trang_thai === 'tu-choi' && r.loi_nhan) ? 'he-thong' : 'tp.qtvt',
+    luc: r.doi_luc, ghi_chu: r.gui_loi }])])
 // What GET /api/lien-thong/phieu reads besides the tickets: the active sources, how each takes changes (never the secret), the file sources.
 export const PHIEU_SOURCES = [{ view: NCC.view, nhan: NCC.nguon_nhan, phong_ban: NCC.phong_ban, don_vi: NCC.don_vi }, { view: VPP.view, nhan: VPP.nguon_nhan, phong_ban: VPP.phong_ban, don_vi: VPP.don_vi }]
+export const PHIEU_CATALOG = [
+  { view: NCC.view, cot: { ma_so_thue: { nhan: 'Mã số thuế' }, ten: { nhan: 'Tên nhà cung cấp' }, so_tk: { nhan: 'Số tài khoản' }, dien_thoai: { nhan: 'Điện thoại' } } },
+  { view: VPP.view, cot: { ma_ncc: { nhan: 'Mã nhà cung cấp' }, so_tk: { nhan: 'Số tài khoản' } } },
+]
 export const PHIEU_DICH = [{ view: NCC.view, ap_ngay: false, dia_chi: 'https://qtvt.example/nhan-thay-doi' }]
 export const PHIEU_FILES = [{ slug: 'van_phong_pham' }]
 // The gateway the BFF's own createPhieu reads through, so the mock lists, filters and words tickets exactly as the route does.
 export async function phieuGateway(_svc, path) {
   if (path.startsWith('/data/ekg_nguon?')) return PHIEU_SOURCES
+  if (path.startsWith('/data/nguon_du_lieu?')) return PHIEU_CATALOG
   if (path.startsWith('/data/nguon_ghi?')) return PHIEU_DICH
   if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep')) return PHIEU_FILES
   if (path.startsWith('/data/phieu_du_lieu_nhat_ky?')) return phieuHistory()
@@ -659,7 +670,7 @@ export function taskDetail(id) {
     // Department data is for reviewers and staff steps: the requester's supplement step gets none.
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
-    mode: review ? 'review' : 'supplement', staffData: [],
+    mode: review ? 'review' : 'supplement', staffData: [], ghi: [],
   }
 }
 

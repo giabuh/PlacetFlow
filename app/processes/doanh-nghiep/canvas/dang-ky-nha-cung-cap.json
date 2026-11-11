@@ -52,7 +52,7 @@
       "props": { "outcome": "approved" }, "parts": {}, "timer": null
     },
     {
-      "id": "end-rejected", "kind": "end", "name": "Bị từ chối", "position": { "x": 560, "y": 160 }, "size": { "w": 240, "h": 96 }, "doc": "",
+      "id": "end-rejected", "kind": "end", "name": "Bị từ chối", "position": { "x": 560, "y": 240 }, "size": { "w": 240, "h": 96 }, "doc": "",
       "props": { "outcome": "rejected" }, "parts": {}, "timer": null
     }
   ],
