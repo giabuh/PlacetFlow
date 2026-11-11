@@ -45,14 +45,16 @@ export function chainOf(graph, ids) {
   const inner = graph.edges.filter((e) => set.has(e.source) && set.has(e.target))
   const into = graph.edges.filter((e) => !set.has(e.source) && set.has(e.target))
   const outOf = graph.edges.filter((e) => set.has(e.source) && !set.has(e.target))
-  if (into.length !== 1 || outOf.length !== 1 || inner.length !== set.size - 1) return { reason: NOT_CHAIN }
-  const order = [into[0].target]
+  // Inside: one simple chain. Outside: any number of wires (a loop back included) into the first member and out of the last.
+  const entry = [...set].filter((id) => !inner.some((e) => e.target === id))
+  if (entry.length !== 1 || inner.length !== set.size - 1 || !into.length || !outOf.length) return { reason: NOT_CHAIN }
+  const order = [entry[0]]
   while (order.length < set.size) {
     const next = inner.filter((e) => e.source === order.at(-1))
     if (next.length !== 1 || order.includes(next[0].target)) return { reason: NOT_CHAIN }
     order.push(next[0].target)
   }
-  return outOf[0].source === order.at(-1) ? { order } : { reason: NOT_CHAIN }
+  return into.every((e) => e.target === order[0]) && outOf.every((e) => e.source === order.at(-1)) ? { order } : { reason: NOT_CHAIN }
 }
 
 // Stored manual groups still in chain shape, in chain order; one that an edit broke is left out (dissolved silently).

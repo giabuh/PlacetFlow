@@ -9,12 +9,13 @@ import { renderSfc } from '../../../../dev/render-sfc.mjs'
 import { autoLayout } from '../model/layout.js'
 import { applyOps, moveOps } from '../model/ops.js'
 import { reactive } from 'vue'
-import { groupsOf, foldSteps, renameGroupOps, toggleGroupOps } from '../model/groups.js'
+import { groupOps, groupsOf, foldSteps, renameGroupOps, toggleGroupOps } from '../model/groups.js'
 import { loadLayout, withLayout } from '../model/group-actions.js'
 import { opsFromConnect, opsFromKey, opsFromNodeChanges } from '../model/board-events.js'
 import { createGraphState } from '../model/graph-state.js'
+import { portsOf } from '../model/contract.js'
 import { createPlayer } from '../model/run-player.js'
-import { toFlowNodes } from '../model/flow-view.js'
+import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
@@ -282,4 +283,34 @@ test('the group panel: Esc closes it, and a rename returns focus to its button',
   assert.deepEqual(got.slice(1), ['rename:Mới'])
   assert.equal(m.focused, 'gp-rename')
   m.unmount()
+})
+
+// A manual group may have several wires into its first member (a loop back included) and any ports out of its last.
+test('a group whose first member has several incoming edges (start and the loop back) folds, lays out and runs as one block', () => {
+  const ids = ['lookup', 'rule', 'route']
+  assert.ok(mua.edges.filter((e) => e.target === 'lookup').length >= 2)
+  const g = applyOps(mua, groupOps(mua, ids, 'Tra cứu'))
+  const group = groupsOf(g).find((x) => !x.auto)
+  assert.deepEqual(group.nodes, ids)
+  const gid = `group:${group.id}`
+  const nodes = toFlowNodes(g)
+  assert.ok(!nodes.some((n) => ids.includes(n.id)))
+  assert.ok(nodes.find((n) => n.id === gid))
+  const into = toFlowEdges(g).filter((e) => e.target === gid)
+  assert.equal(into.length, mua.edges.filter((e) => e.target === 'lookup').length, 'every incoming wire lands on the group, the loop back too')
+  const at = autoLayout(g)
+  assert.ok(ids.every((id) => at[id]) && !(gid in at))
+  const laidG = applyOps(g, moveOps(at))
+  assert.deepEqual(foldSteps(laidG, [step('start', 'a'), step('lookup', 'b'), step('rule', 'c'), step('route', 'd'), step('x')]).map((s) => s.node), ['start', 'route', 'x'])
+})
+
+test('a group whose last member has two out ports keeps both, labels included', () => {
+  const g = applyOps(mua, groupOps(mua, ['rule', 'route', 'screen'], 'Ba bước'))
+  const group = groupsOf(g).find((x) => !x.auto)
+  const node = toFlowNodes(g).find((n) => n.id === `group:${group.id}`)
+  assert.deepEqual(node.data.rows.map((r) => r.port), portsOf(mua.nodes.find((n) => n.id === 'screen')))
+  assert.ok(node.data.rows.length >= 2)
+  const outs = toFlowEdges(g).filter((e) => e.source === node.id)
+  assert.equal(outs.length, mua.edges.filter((e) => e.source === 'screen').length)
+  assert.ok(autoLayout(g).screen)
 })

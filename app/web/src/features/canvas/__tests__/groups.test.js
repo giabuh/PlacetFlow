@@ -78,8 +78,11 @@ test('toggle stores the collapsed state of an auto group, and flips it back', ()
 test('canGroup accepts a single-entry single-exit chain and refuses the rest', () => {
   assert.deepEqual(canGroup(mua, ['route', 'rule']), { ok: true })
   assert.deepEqual(canGroup(mua, ['recheckRoute', 'recheckLookup', 'recheckRule']), { ok: true })
-  assert.deepEqual(canGroup(mua, ['lookup', 'rule']), { ok: false, reason: NOT_CHAIN }) // two edges in (start, resubmit)
-  assert.deepEqual(canGroup(mua, ['rule', 'route', 'screen']), { ok: false, reason: NOT_CHAIN }) // two edges out (timer)
+  assert.deepEqual(canGroup(mua, ['lookup', 'rule']), { ok: true }) // any number of edges into the first member (start, resubmit)
+  assert.deepEqual(canGroup(mua, ['rule', 'route']), { ok: true })
+  assert.deepEqual(canGroup(mua, ['route', 'lookup']), { ok: false, reason: NOT_CHAIN }) // wired the other way round
+  assert.deepEqual(canGroup(mua, ['rule', 'route', 'screen']), { ok: true }) // the last member may leave by several ports (timer)
+  assert.deepEqual(canGroup(mua, ['lookup', 'route']), { ok: false, reason: NOT_CHAIN }) // not joined
   assert.deepEqual(canGroup(mua, ['lookup', 'screen']), { ok: false, reason: NOT_CHAIN }) // not joined
   assert.equal(canGroup(mua, ['lookup']).ok, false)
   assert.equal(canGroup(mua, ['start', 'lookup']).ok, false)
