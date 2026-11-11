@@ -94,3 +94,12 @@ test('a row with no data is absent; chips cap at 4 with a count unless full', ()
   const long = blockFacts(rl, g, { catalog: CATALOG, dataMap: many }, { full: true }).rows[0]
   assert.deepEqual([long.chips.length, long.more], [6, 0])
 })
+
+test('staff: the who row reads NGƯỜI XỬ LÝ, and says so when no one is chosen; approval keeps AI DUYỆT', () => {
+  const staff = (props) => blockFacts(node('st', 'staff', { fields: [], ...props }), G, { catalog: CATALOG, dataMap, findings: [] })
+  const chosen = staff({ groups: ['hanh-chinh'] })
+  assert.equal(row(chosen, 'NGƯỜI XỬ LÝ').text, 'Hành chính')
+  assert.equal(row(chosen, 'AI DUYỆT'), undefined)
+  assert.equal(row(staff({ groups: [] }), 'NGƯỜI XỬ LÝ').text, 'Chưa chọn ai xử lý')
+  assert.equal(row(facts('ap'), 'AI DUYỆT').text, 'Hành chính')
+})

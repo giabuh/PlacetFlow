@@ -98,7 +98,8 @@ export function blockFacts(node, graph, { catalog, dataMap = {}, findings = [] }
       break
     }
     case 'approval': case 'approvalTask': case 'staff': {
-      text('AI DUYỆT', whoOf(node, graph, catalog))
+      if (node.kind === 'staff') text('NGƯỜI XỬ LÝ', whoOf(node, graph, catalog) || 'Chưa chọn ai xử lý')
+      else text('AI DUYỆT', whoOf(node, graph, catalog))
       text('HẠN', timer)
       ports()
       const decisions = portsOf(node).filter((p) => ICON[p]).length

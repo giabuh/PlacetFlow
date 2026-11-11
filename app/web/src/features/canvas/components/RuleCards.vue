@@ -10,7 +10,13 @@ const reasons = computed(() => isReasons(props.table))
 const rules = computed(() => rulesOf(props.table))
 const outs = computed(() => outputsOf(props.table))
 const restAt = computed(() => restIndex(props.table, rules.value))
-const result = (rule, o) => resultOf(rule, o, props.labelOf, props.nameOf)
+// The dialog's table shows raw values; a card reads a number or true/false the way a person says it (a text output stays as typed).
+const NUMBER = /^-?\d+(\.\d+)?$/
+const result = (rule, o) => {
+  let v = resultOf(rule, o, props.labelOf, props.nameOf)
+  if (typeof v === 'string' && o.type !== 'string') v = NUMBER.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v
+  return typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'Đúng' : v === false ? 'Sai' : v
+}
 const when = (rule) => rule.when.map((c) => ('raw' in c ? `${props.labelOf(c.var)} ${c.raw}` : sentenceOf(c, props.labelOf, props.nameOf)))
 </script>
 

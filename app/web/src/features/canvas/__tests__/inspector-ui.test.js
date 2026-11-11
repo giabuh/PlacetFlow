@@ -359,6 +359,18 @@ test('Inspector: a rule block shows its first three rules as cards and "Xem cả
   assert.ok(page.el('i-r-role'), 'the header button opens the same popup')
 })
 
+test('Inspector: a rule card reads a number as 5.000.000 and a true or false output as Đúng or Sai; raw values stay in the dialog table', async () => {
+  const { g, node } = withBlock('rule')
+  const table = { ...g.tables.find((x) => x.key === node.props.table), hit: 'FIRST', inputs: [{ var: 'title', kind: 'number' }],
+    outputs: [{ name: 'muc', label: 'Mức', type: 'number' }, { name: 'cho', label: 'Cho phép', type: 'boolean' }], rows: [{ id: 'r0', cells: ['> 1'], out: ['5000000', 'true'] }, { id: 'r1', cells: ['-'], out: ['0', 'false'] }] }
+  const g2 = { ...g, tables: g.tables.map((x) => (x.key === table.key ? table : x)) }
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: g2, node, catalog: CATALOG })
+  assert.ok(page.text.includes('= 5.000.000') && page.text.includes('= Đúng') && page.text.includes('= Sai'))
+  assert.ok(!page.text.includes('5000000') && !page.text.includes('= true'))
+  const overview = await mountSfc(`${F}RuleOverview.vue`, { spec: null, table })
+  assert.ok(overview.text.includes('5000000'), 'the dialog table is unchanged')
+})
+
 test('Inspector: the note is hidden until "+ Thêm ghi chú"; a note that is set shows as text and the pencil opens the box', async () => {
   const { g, node } = withBlock('end')
   const empty = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG })

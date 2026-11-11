@@ -32,7 +32,7 @@ test('ApprovalPanel: staff shows who acts and its fields, with the staff wording
   const { g, node } = withBlock('staff')
   const g2 = applyOps(g, [{ op: 'setProps', id: node.id, path: 'props.groups', value: ['hanh-chinh'] }])
   const page = await mount({ g: g2, node: g2.nodes.find((n) => n.id === node.id) })
-  assert.ok(page.text.includes('AI DUYỆT') && page.text.includes('Hành chính'))
+  assert.ok(page.text.includes('NGƯỜI XỬ LÝ') && page.text.includes('Hành chính'))
   assert.ok(page.el('i-apps-fields') && page.text.includes('Mục người xử lý nhập'))
   assert.equal(page.el('i-apps-who'), null)
   assert.equal(page.el('i-apps-sentence'), null)
