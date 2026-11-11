@@ -15,7 +15,7 @@ const READ = {
 }
 const OLD = new Date(Date.now() - 4 * 24 * 3_600_000).toISOString()
 
-async function harness(t, user, { tickets = [] } = {}) {
+async function harness(t, user, { tickets = [], ticketLog = [] } = {}) {
   const asked = []
   const gw = async (_token, path, opts = {}) => {
     asked.push({ path, body: opts.body })
@@ -23,6 +23,7 @@ async function harness(t, user, { tickets = [] } = {}) {
     if (path === '/data/rpc/ekg_ban_tin') return READ
     if (path === '/data/ban_tin_da_xem?select=key') return []
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
+    if (path.startsWith('/data/phieu_du_lieu_nhat_ky?')) return ticketLog
     if (path.startsWith('/data/phieu_du_lieu?')) return tickets
     if (path === '/workflow/query/tasks') return { data: [
       { id: 't1', name: 'Đội trưởng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'sua-xe:2:x', createTime: OLD, assignee: null },
@@ -95,4 +96,26 @@ test('a system administrator gets the tickets that never reached the receiving s
   assert.deepEqual(res.json().items.map((i) => i.code), ['phieuGuiLoi'])
   assert.equal(asked.some((a) => a.path === '/workflow/query/tasks'), false)
   assert.match(asked.find((a) => a.path.startsWith('/data/phieu_du_lieu?')).path, /gui-loi/)
+})
+
+test('a request ticket refused by the receiving software tells the source owner\'s head; one refused by the head does not', async (t) => {
+  const recent = new Date(Date.now() - 2 * 3_600_000).toISOString()
+  const { get } = await harness(t, { username: 'tp.kt', roles: ['truong-ke-toan'], token: 'u' }, {
+    tickets: [
+      { id: 11, nguon_nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', don_vi: 'ke-toan', trang_thai: 'tu-choi',
+        tao_luc: recent, doi_luc: recent, gui_loi: null, loi_nhan: 'Trùng mã đối tượng', ly_do: { loai: 'ho-so' } },
+      { id: 12, nguon_nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', don_vi: 'ke-toan', trang_thai: 'tu-choi',
+        tao_luc: recent, doi_luc: recent, gui_loi: null, loi_nhan: null, ly_do: { loai: 'ho-so' } },
+    ],
+    ticketLog: [
+      { phieu_id: 11, trang_thai: 'tu-choi', boi: 'he-thong' },
+      { phieu_id: 12, trang_thai: 'tu-choi', boi: 'tp.kt' },
+    ],
+  })
+  const res = await get()
+  assert.equal(res.statusCode, 200, res.body)
+  const cards = res.json().items.filter((i) => i.code === 'phieuKhongApDung')
+  assert.deepEqual(cards.map((i) => [i.key, i.text]), [
+    ['phieuKhongApDung:11', 'Phòng Kế toán không áp dụng PT-000011 vào dữ liệu của mình: Trùng mã đối tượng.'],
+  ])
 })

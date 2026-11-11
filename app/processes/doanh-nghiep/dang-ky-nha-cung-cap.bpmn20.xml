@@ -55,12 +55,12 @@
       <bpmndi:BPMNShape id="approval1_di" bpmnElement="approval1"><dc:Bounds x="280" y="0" width="240" height="96"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="approval1Gw_di" bpmnElement="approval1Gw"><dc:Bounds x="480" y="28" width="40" height="40"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="end-approved_di" bpmnElement="end-approved"><dc:Bounds x="840" y="0" width="240" height="96"/></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="end-rejected_di" bpmnElement="end-rejected"><dc:Bounds x="560" y="160" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-rejected_di" bpmnElement="end-rejected"><dc:Bounds x="560" y="240" width="240" height="96"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="write1_di" bpmnElement="write1"><dc:Bounds x="560" y="0" width="240" height="96"/></bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="240" y="48"/><di:waypoint x="280" y="48"/></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="approval1Done_di" bpmnElement="approval1Done"><di:waypoint x="520" y="48"/><di:waypoint x="280" y="48"/></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="520" y="48"/><di:waypoint x="560" y="48"/></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="520" y="48"/><di:waypoint x="560" y="208"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="520" y="48"/><di:waypoint x="560" y="288"/></bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="800" y="48"/><di:waypoint x="840" y="48"/></bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

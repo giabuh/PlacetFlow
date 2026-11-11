@@ -145,7 +145,8 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     if (!cfg.phong_ban || cfg.phong_ban.length > 100) throw new HttpError(400, 'Phòng ban phải có, tối đa 100 ký tự')
     if (cfg.url.length > 2000) throw new HttpError(400, 'Link dài quá 2.000 ký tự')
     if (cfg.token && !/^[\x21-\x7e]{1,4000}$/.test(cfg.token)) throw new HttpError(400, 'Token chỉ gồm chữ, số và ký hiệu, không có khoảng trắng')
-    cfg.slug = slugOf(cfg.ten)
+    // Internal seeders pass a fixed slug so renaming a demo label keeps the view bundled templates point to.
+    cfg.slug = typeof body?.slug === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(body.slug) ? body.slug : slugOf(cfg.ten)
     const svc = await bffToken()
     if ((await gw(svc, `/data/nguon_ngoai?slug=eq.${enc(cfg.slug)}&select=slug`)).length) throw new HttpError(409, `Đã có nguồn tên "${cfg.ten}"; hãy đặt tên khác`)
     const rows = await load(svc, cfg, body?.ca_nhan === false ? { ca_nhan: false } : {})

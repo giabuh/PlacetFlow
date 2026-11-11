@@ -6,7 +6,7 @@
 const SLUG = 'nha_cung_cap'
 export const VIEW = `ngoai_${SLUG}`
 // Not personal, in the catalog as in the registration: a supplier list holds companies, and the conflict check reads it.
-export const SOURCE = { ten: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', url: 'http://nodered:1880/mua-hang/nha-cung-cap.csv', ca_nhan: false }
+export const SOURCE = { slug: SLUG, ten: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', url: 'http://nodered:1880/mua-hang/nha-cung-cap.csv', ca_nhan: false }
 const RECEIVE = 'http://nodered:1880/mua-hang/thay-doi'
 const UNIT = 'mh'
 const BY = { username: 'he-thong' }

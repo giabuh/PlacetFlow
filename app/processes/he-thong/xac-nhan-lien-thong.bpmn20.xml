@@ -40,7 +40,7 @@
     <userTask id="resolveConflict" name="Xử lý dữ liệu lệch" flowable:candidateGroups="${nhomXuLy}">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
-          <flowable:value id="da-sua" name="Sửa theo phòng gốc (hoặc giá trị đã chọn)"/>
+          <flowable:value id="da-sua" name="Sửa theo giá trị đúng"/>
           <flowable:value id="chap-nhan" name="Phòng tôi đúng"/>
         </flowable:formProperty>
         <flowable:formProperty id="lyDo" name="Lý do (bắt buộc khi phòng tôi đúng)" type="string"/>

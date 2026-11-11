@@ -52,6 +52,7 @@ test('the map: a block per source, a line labelled with the shared entities, the
   assert.match(html, /1 \(33%\)/)
   assert.match(html, /1 ghép nhà cung cấp/)
   assert.match(html, /Chưa có nguồn gốc/)
+  assert.match(html, />Kho vận · Tài sản</, 'an open item names its source beside the owning unit')
   assert.match(html, />Chờ đồng bộ kiểm tra lại</)
   assert.match(html, /Xác nhận nhà cung cấp: “An Phat” \(Kho vận\)/)
 })

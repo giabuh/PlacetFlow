@@ -11,7 +11,7 @@ import { remapGraph } from '../import.js'
 import { availableTemplates } from '../../workflow/templates.js'
 import { SOURCES as BASE } from '../../../test/support/test-sources.js'
 
-const NCC = { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [],
+const NCC = { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [],
   cot: { ma_so_thue: { nhan: 'Mã số thuế', kieu: 'text', thu_tu: 1 }, ten_nha_cung_cap: { nhan: 'Tên', kieu: 'text', thu_tu: 2 }, ngan_hang: { nhan: 'Ngân hàng', kieu: 'text', thu_tu: 3 } } }
 const SOURCES = { ...BASE, ngoai_nha_cung_cap: NCC }
 const ctx = { sources: SOURCES, templates: availableTemplates(), roles: null, callerGroups: [], isNewKey: false }

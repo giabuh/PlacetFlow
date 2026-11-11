@@ -29,6 +29,9 @@ test('the bundled system BPMN: one task per kind with the forms of spec 2 C6, ea
     applyFile: { group: '${nhomXuLy}', form: [['decision', ['da-sua']]] },
     applyOwn: { group: '${nhomXuLy}', form: [['decision', ['da-sua']]] },
   })
+  const conflict = byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'resolveConflict')
+  assert.deepEqual(byTag(conflict, NS.flowable, 'value').map((v) => [v.getAttribute('id'), v.getAttribute('name')]),
+    [['da-sua', 'Sửa theo giá trị đúng'], ['chap-nhan', 'Phòng tôi đúng']])
   const file = byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'applyFile')
   assert.equal(file.getAttributeNS(NS.flowable, 'candidateUsers'), '${nguoiApDung}')
   const level = byTag(doc, NS.bpmn, 'exclusiveGateway').find((g) => g.getAttribute('id') === 'byLevel')

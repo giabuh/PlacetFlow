@@ -132,4 +132,23 @@ test('the review page marks the elements the assistant can point at and offers t
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi: async () => ({}) })
   for (const id of ['case-details', 'goi-y-tro-ly', 'tac-dong']) assert.match(html, new RegExp(`id="${id}"`), id)
   assert.match(html, /Hỏi thêm về hồ sơ này/)
+  assert.doesNotMatch(html, /Duyệt xong, hồ sơ sẽ/)
+})
+
+test('a review task with write blocks warns near the decision button which department data approving will change', async () => {
+  const base = taskDetail('task-tp1')
+  const task = {
+    ...base,
+    ghi: [
+      { nguon: 'Nhà cung cấp (phần mềm Mua hàng)', phongBan: 'Phòng Mua hàng', thaoTac: 'them' },
+      { nguon: 'Đối tượng thanh toán', phongBan: 'Phòng Kế toán', thaoTac: 'sua' },
+    ],
+  }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  const text = page.text
+  assert.match(text, /Duyệt xong, hồ sơ sẽ thêm một dòng vào dữ liệu Nhà cung cấp \(phần mềm Mua hàng\) của Phòng Mua hàng\./)
+  assert.match(text, /Duyệt xong, hồ sơ sẽ sửa một dòng trong dữ liệu Đối tượng thanh toán của Phòng Kế toán\./)
+  assert.ok(text.indexOf('Duyệt xong, hồ sơ sẽ thêm một dòng vào') > text.indexOf('Quyết định'))
+  assert.ok(text.indexOf('Duyệt xong, hồ sơ sẽ thêm một dòng vào') < text.indexOf('Xác nhận'))
+  page.unmount()
 })

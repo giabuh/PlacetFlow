@@ -84,9 +84,9 @@ export const thanGui = (r, { org, url, at }) => JSON.stringify({ id: maPhieu(r.i
 // Late is derived, never stored: a ticket still open T.phieuQuaHanDays after it was made.
 export const quaHan = (r, now = Date.now()) => OPEN.has(r.trang_thai) && now - Date.parse(r.tao_luc) >= T.phieuQuaHanDays * DAY
 
-export const viewOf = (r, now = Date.now(), nhatKy = []) => ({
+export const viewOf = (r, now = Date.now(), nhatKy = [], cot = null) => ({
   id: r.id, ma: maPhieu(r.id), view: r.view, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, thaoTac: r.thao_tac,
-  khoa: { cot: r.khoa_cot, giaTri: r.khoa_gia_tri }, truong: r.truong, lyDo: r.ly_do, hoSo: r.ho_so, trangThai: r.trang_thai, muc: r.muc,
+  khoa: { cot: r.khoa_cot, nhan: cot?.[r.khoa_cot]?.nhan ?? r.khoa_cot, giaTri: r.khoa_gia_tri }, truong: r.truong, lyDo: r.ly_do, hoSo: r.ho_so, trangThai: r.trang_thai, muc: r.muc,
   taoLuc: r.tao_luc, doiLuc: r.doi_luc, khopLuc: r.khop_luc, khopBan: r.khop_ban, loiNhan: r.loi_nhan, guiLoi: r.gui_loi,
   quaHan: quaHan(r, now),
   nhatKy: nhatKy.map((h) => ({ trangThai: h.trang_thai, boi: h.boi, luc: h.luc, ghiChu: h.ghi_chu })),
@@ -240,16 +240,18 @@ export function createPhieu({ gw, bffToken, log = console, now = Date.now, publi
   // changes and its tickets. The secret never leaves; the address only as "set".
   async function list(viewer) {
     const svc = await bffToken()
-    const [reg, dich, files, rows] = await Promise.all([
+    const [reg, dich, files, catalog, rows] = await Promise.all([
       gw(svc, '/data/ekg_nguon?trang_thai=eq.hoat-dong&select=view,nhan,phong_ban,don_vi&order=view'),
       gw(svc, '/data/nguon_ghi?select=view,ap_ngay,dia_chi'),
       gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
+      gw(svc, '/data/nguon_du_lieu?select=view,cot'),
       // shortcut: the 500 newest tickets; page by source when an organization keeps more.
       gw(svc, '/data/phieu_du_lieu?select=*&order=id.desc&limit=500'),
     ])
     const history = rows.length ? await gw(svc, `/data/phieu_du_lieu_nhat_ky?phieu_id=in.(${rows.map((r) => r.id).join(',')})&select=phieu_id,trang_thai,boi,luc,ghi_chu&order=luc`) : []
     const isFile = new Set(files.map((f) => `ngoai_${f.slug}`))
     const to = new Map(dich.map((d) => [d.view, d]))
+    const columns = new Map(catalog.map((c) => [c.view, c.cot]))
     const sources = new Map(reg.map((r) => [r.view, { view: r.view, nhan: r.nhan, phongBan: r.phong_ban, donVi: r.don_vi }]))
     for (const r of rows) if (!sources.has(r.view)) sources.set(r.view, { view: r.view, nhan: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi })
     const all = viewer.leader || viewer.admin
@@ -258,7 +260,7 @@ export function createPhieu({ gw, bffToken, log = console, now = Date.now, publi
     return [...sources.values()].map((s) => ({
       ...s, muc: mucOf(isFile.has(s.view), to.get(s.view)?.dia_chi), apNgay: to.get(s.view)?.ap_ngay === true, coDiaChi: Boolean(to.get(s.view)?.dia_chi),
       laChu: viewer.heads.includes(s.donVi),
-      phieu: rows.filter((r) => r.view === s.view && seen(s, r)).map((r) => viewOf(r, now(), history.filter((h) => h.phieu_id === r.id))),
+      phieu: rows.filter((r) => r.view === s.view && seen(s, r)).map((r) => viewOf(r, now(), history.filter((h) => h.phieu_id === r.id), columns.get(r.view))),
     })).filter((s) => all || s.laChu || s.phieu.length)
   }
 

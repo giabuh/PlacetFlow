@@ -27,7 +27,7 @@ const pairColumns = [
   { key: 'b', label: 'Nguồn' },
   { key: 'shared', label: 'Thực thể chung' },
 ]
-const open = computed(() => openRows(props.map.open))
+const open = computed(() => openRows(props.map.open, props.map.sources))
 const pending = (c) => openTotal(counts.value.get(c.view))
 const synced = computed(() => (props.map.state?.syncedAt ? `Đồ thị tri thức cập nhật lúc ${dateTime(props.map.state.syncedAt)}` : 'Đồ thị tri thức chưa đồng bộ lần nào'))
 const short = (s, n) => (String(s ?? '').length > n ? `${String(s).slice(0, n - 1)}…` : String(s ?? ''))

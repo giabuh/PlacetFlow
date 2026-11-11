@@ -69,11 +69,15 @@ test('the supplier registration template writes an approved supplier into Phòng
   const { graphToPackage } = await import('../canvas/write.js')
   const { parseWrites, parseXml, dataObjects } = await import('../workflow/bpmn.js')
   const xml = read('dang-ky-nha-cung-cap.bpmn20.xml')
-  assert.equal(xml, graphToPackage(JSON.parse(read('canvas/dang-ky-nha-cung-cap.json')), { sources: SOURCES }).bpmn, 'run node scripts/build-bundled.mjs app/processes/doanh-nghiep/')
+  const canvas = JSON.parse(read('canvas/dang-ky-nha-cung-cap.json'))
+  assert.equal(xml, graphToPackage(canvas, { sources: SOURCES }).bpmn, 'run node scripts/build-bundled.mjs app/processes/doanh-nghiep/')
+  const writeNode = canvas.nodes.find((n) => n.id === 'write1')
+  const rejectedNode = canvas.nodes.find((n) => n.id === 'end-rejected')
+  assert.ok(rejectedNode.position.y >= writeNode.position.y + 220, 'rejected end clears the 5-line write block')
   const [w] = parseWrites(dataObjects(parseXml(xml)))
   assert.deepEqual([w.task, w.view, w.op, w.key], ['write1', 'ngoai_nha_cung_cap', 'them', { column: 'ma_so_thue', from: 'maSoThue' }])
   assert.deepEqual(w.fields.map((f) => [f.column, f.from]), [['ten_nha_cung_cap', 'title'], ['so_tai_khoan', 'soTaiKhoan'], ['ngan_hang', 'nganHang']])
-  const sources = { ...SOURCES, ngoai_nha_cung_cap: { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [],
+  const sources = { ...SOURCES, ngoai_nha_cung_cap: { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [],
     cot: { ma_so_thue: { kieu: 'text', thu_tu: 1 }, ten_nha_cung_cap: { kieu: 'text', thu_tu: 2 }, so_tai_khoan: { kieu: 'text', thu_tu: 3 }, ngan_hang: { kieu: 'text', thu_tu: 4 } } } }
   assert.equal(validatePackage({ bpmn: xml, dmns: [] }, sources).key, 'dang-ky-nha-cung-cap')
   assert.throws(() => validatePackage({ bpmn: xml, dmns: [] }, SOURCES), /ngoai_nha_cung_cap/, 'without its source it waits, as deployBundled logs')

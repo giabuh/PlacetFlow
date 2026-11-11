@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
-import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints } from '../workflow/bpmn.js'
+import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
 import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
@@ -255,11 +255,14 @@ app.get('/api/tasks/:id', async (req) => {
   const review = isReview(form)
   // A staff step: candidate groups, no decision, no assignee (spec §7 #3). Its people need the department data too.
   const staff = !review && !task.assignee
-  let linked = [], rule = null, staffValues = []
+  let linked = [], rule = null, staffValues = [], ghi = []
+  let docP = null, sourcesP = null
+  const docOf = () => (docP ??= definitionXml(svc, pi.processDefinitionId))
+  const sourcesOf = () => (sourcesP ??= labelledSources(svc))
   if (review) rule = ruleOf(v)
   if (review || staff) {
     try {
-      linked = linkedData(await definitionConfig(gw, svc, pi.processDefinitionId), v, await labelledSources(svc))
+      linked = linkedData(dataObjects(await docOf()), v, await sourcesOf())
     } catch (e) {
       // A bad lookup declaration or an unreachable registry must not hide the task itself.
       req.log.warn({ err: e, task: task.id }, 'linked data unavailable')
@@ -268,10 +271,21 @@ app.get('/api/tasks/:id', async (req) => {
   // A reviewer's own form is the decision and its comment: hints are for staff steps and the requester's supplement step.
   let hints = new Map()
   if (!review) {
-    try { hints = fieldHints(await definitionConfig(gw, svc, pi.processDefinitionId)) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
+    try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   }
   if (review) {
-    try { staffValues = staffData(await definitionXml(svc, pi.processDefinitionId), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
+    try { staffValues = staffData(await docOf(), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
+    if (!isSystemProcess(pi.processDefinitionId)) {
+      try {
+        const writes = parseWrites(dataObjects(await docOf()))
+        if (writes.length) {
+          const sources = await sourcesOf()
+          ghi = writes.map((w) => ({ nguon: sources[w.view]?.nhan || w.view, phongBan: sources[w.view]?.phong_ban || '', thaoTac: w.op }))
+        }
+      } catch (e) {
+        req.log.warn({ err: e, task: task.id }, 'write blocks unavailable')
+      }
+    }
   }
   return {
     id: task.id,
@@ -297,6 +311,7 @@ app.get('/api/tasks/:id', async (req) => {
     rule,
     mode: review ? 'review' : staff ? 'staff' : 'supplement',
     staffData: staffValues,
+    ghi,
   }
 })
 

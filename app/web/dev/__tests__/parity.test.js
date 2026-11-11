@@ -1005,6 +1005,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
     if (path === '/data/rpc/ekg_ban_tin') return F.bulletinRead()
     if (path === '/data/ban_tin_da_xem?select=key') return []
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
+    if (path.startsWith('/data/phieu_du_lieu_nhat_ky?')) return F.phieuHistory().filter((h) => h.trang_thai === 'tu-choi')
     if (path.startsWith('/data/phieu_du_lieu?')) return F.phieuRows()
     if (path === '/workflow/query/tasks') {
       const groups = opts.body.candidateGroupIn
@@ -1033,6 +1034,7 @@ test('mock bulletin has the BFF items and shape for the leader, a unit head and 
   assert.deepEqual(F.banTin('ctsv'), { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false })
   assert.deepEqual(F.banTin('ht').items.map((i) => i.code), ['phieuGuiLoi'], 'the administrator gets the ticket never sent, nothing else')
   assert.ok(F.banTin('tp').items.some((i) => i.code === 'phieuQuaHan'))
+  assert.ok(F.banTin('lead').items.some((i) => i.code === 'phieuKhongApDung'))
 })
 
 // Data change tickets: the BFF route over the same rows lists the same sources and tickets for the board, the administrator

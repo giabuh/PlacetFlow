@@ -17,7 +17,7 @@ const ACTIVITY_LIMIT = 8
 const AI_WARNING = new Set(['can-luu-y', 'khong-du-dieu-kien'])
 // The rest are the answers of Liên thông's own process (processes/he-thong/xac-nhan-lien-thong.bpmn20.xml).
 const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung', 'tra-lai': 'đã trả lại', 'dong-y': 'đã xác nhận',
-  'khong-phai': 'đã bác', 'da-sua': 'đã sửa', 'chap-nhan': 'đã giữ nguyên', 'ap-dung': 'đã đồng ý' }
+  'khong-phai': 'đã bác', 'da-sua': 'sửa theo giá trị đúng', 'chap-nhan': 'đã giữ nguyên', 'ap-dung': 'đã đồng ý' }
 const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 
 // One approval-trail row as people read it, shared by the timeline (index.js), the activity below and the mock

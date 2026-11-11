@@ -11,7 +11,7 @@ import { t } from '../../core/terms.js'
 import { showTarget } from '../../core/target.js'
 import { toast } from '../../ui/toast.js'
 import { input } from '../../ui/classes.js'
-import { STATE, LEVEL, stateOf, changeLines, rowOf } from './phieu.js'
+import { STATE, LEVEL, stateOf, changeLines, rowOf, actorOf } from './phieu.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -137,7 +137,7 @@ const reason = (p) => (p.lyDo?.loai === 'ho-so'
               <p v-if="p.guiLoi" class="text-red-deep wrap-anywhere">Lỗi gửi gần nhất: {{ p.guiLoi }}</p>
               <ol class="flex flex-col gap-1 border-l-2 border-ash pl-3" aria-label="Lịch sử phiếu">
                 <li v-for="(h, i) in p.nhatKy" :key="i" class="wrap-anywhere">
-                  <span class="font-medium">{{ STATE[h.trangThai]?.label ?? h.trangThai }}</span> · {{ h.boi }} · <span class="text-fog">{{ dateTime(h.luc) }}</span>
+                  <span class="font-medium">{{ STATE[h.trangThai]?.label ?? h.trangThai }}</span> · {{ actorOf(h.boi) }} · <span class="text-fog">{{ dateTime(h.luc) }}</span>
                   <template v-if="h.ghiChu"> · {{ h.ghiChu }}</template>
                 </li>
               </ol>

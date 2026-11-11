@@ -33,12 +33,18 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
     gw(svc, '/data/ban_tin_da_xem?select=key'),
     gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug,ten,don_vi,doc_luc'),
     gw(svc, '/data/ekg_nguon?view=like.ngoai_*&select=view,trang_thai'),
-    gw(svc, `/data/phieu_du_lieu?or=(trang_thai.in.(cho-xac-nhan,dang-ap-dung,da-gui,gui-loi),and(trang_thai.eq.tu-choi,doi_luc.gte.${enc(new Date(now - T.phieuQuaHanDays * 86_400_000).toISOString())}))&select=id,nguon_nhan,phong_ban,don_vi,trang_thai,tao_luc,doi_luc,gui_loi,ly_do`),
+    gw(svc, `/data/phieu_du_lieu?or=(trang_thai.in.(cho-xac-nhan,dang-ap-dung,da-gui,gui-loi),and(trang_thai.eq.tu-choi,doi_luc.gte.${enc(new Date(now - T.phieuQuaHanDays * 86_400_000).toISOString())}))&select=id,nguon_nhan,phong_ban,don_vi,trang_thai,tao_luc,doi_luc,gui_loi,loi_nhan,ly_do`),
   ])
+  const refusedIds = ticketRows.filter((r) => r.trang_thai === 'tu-choi' && r.ly_do?.loai === 'ho-so').map((r) => r.id)
+  const refusedLog = refusedIds.length
+    ? await gw(svc, `/data/phieu_du_lieu_nhat_ky?phieu_id=in.(${refusedIds.join(',')})&trang_thai=eq.tu-choi&select=phieu_id,boi&order=luc`)
+    : []
+  const refusedBy = new Map(refusedLog.map((l) => [l.phieu_id, l.boi]))
   const state = new Map(registered.map((r) => [r.view, r.trang_thai]))
   const fileRows = files.map((f) => ({ slug: f.slug, ten: f.ten, donVi: f.don_vi, docLuc: f.doc_luc, dangKy: state.get(`ngoai_${f.slug}`) ?? 'chua-dang-ky' }))
   const tickets = ticketRows.map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
-    doiLuc: r.doi_luc, guiLoi: r.gui_loi, goc: r.ly_do?.goc?.donVi ?? null }))
+    doiLuc: r.doi_luc, guiLoi: r.gui_loi, loiNhan: r.loi_nhan ?? null, loaiLyDo: r.ly_do?.loai ?? null,
+    tuChoiBoi: refusedBy.get(r.id) ?? null, goc: r.ly_do?.goc?.donVi ?? null }))
   const done = new Set(checked.map((r) => r.key))
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   // A review waits on a group: an assigned task is a requester's supplement step, a system process is the graph's own.

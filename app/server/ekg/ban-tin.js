@@ -80,9 +80,16 @@ export function bulletinOf({ data, today }) {
       items.push({ key: `phieuGuiLoi:${p.id}`, code: 'phieuGuiLoi', level: 'cao', units: [], leadersOnly: false, forAdmin: true, facts: { ma, nguon: p.nguon },
         text: `Phiếu ${ma} chưa gửi được tới phần mềm của ${p.phongBan} (${p.nguon}) sau nhiều lần thử: ${p.guiLoi ?? 'không rõ lỗi'}.`, path: [{ fact: `${ma} · ${p.nguon}` }], link })
     } else if (p.trangThai === 'tu-choi') {
-      if (!p.goc || daysBetween(vnDate(p.doiLuc), today) >= T.phieuQuaHanDays) continue
-      items.push({ key: `phieuTuChoi:${p.id}`, code: 'phieuTuChoi', level: 'trung-binh', units: [p.goc], leadersOnly: false, facts: { ma, phongBan: p.phongBan },
-        text: `${p.phongBan} cho rằng giá trị của mình đúng và không sửa theo phiếu ${ma}: hãy kiểm tra lại dữ liệu gốc.`, path: [{ fact: `${ma} · ${p.phongBan}` }], link })
+      if (daysBetween(vnDate(p.doiLuc), today) >= T.phieuQuaHanDays) continue
+      if (p.goc) {
+        items.push({ key: `phieuTuChoi:${p.id}`, code: 'phieuTuChoi', level: 'trung-binh', units: [p.goc], leadersOnly: false, facts: { ma, phongBan: p.phongBan },
+          text: `${p.phongBan} cho rằng giá trị của mình đúng và không sửa theo phiếu ${ma}: hãy kiểm tra lại dữ liệu gốc.`, path: [{ fact: `${ma} · ${p.phongBan}` }], link })
+      } else if (p.loaiLyDo === 'ho-so' && p.tuChoiBoi === 'he-thong') {
+        const loiNhan = String(p.loiNhan || 'Phần mềm của phòng từ chối thay đổi').replace(/\.+$/, '')
+        items.push({ key: `phieuKhongApDung:${p.id}`, code: 'phieuKhongApDung', level: 'trung-binh', units: p.donVi ? [p.donVi] : [], leadersOnly: false,
+          facts: { ma, phongBan: p.phongBan, nguon: p.nguon }, text: `${p.phongBan} không áp dụng ${ma} vào dữ liệu của mình: ${loiNhan}.`,
+          path: [{ fact: `${ma} · ${p.phongBan}` }], link })
+      }
     } else {
       const days = daysBetween(vnDate(p.taoLuc), today)
       if (days < T.phieuQuaHanDays) continue

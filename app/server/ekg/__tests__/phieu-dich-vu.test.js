@@ -47,6 +47,7 @@ function db(over = {}) {
       return s.tickets.filter((t) => states.includes(t.trang_thai))
     }
     if (path.startsWith('/data/nguon_du_lieu?view=eq.')) return q(path, 'view') === 'ngoai_nha_cung_cap' ? [NCC] : []
+    if (path.startsWith('/data/nguon_du_lieu?select=')) return [{ view: 'ngoai_nha_cung_cap', cot: NCC.cot }]
     if (path.startsWith('/data/nguon_ngoai?slug=eq.')) return s.files.filter((f) => f.slug === q(path, 'slug'))
     if (path.startsWith('/data/nguon_ngoai?select=')) return s.files
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep&')) return s.files.filter((f) => f.kieu === 'tep')
@@ -204,6 +205,8 @@ test('the list shows a head only the sources of their unit, the board every one,
   assert.deepEqual(head.map((n) => [n.view, n.muc, n.laChu, n.phieu.map((p) => p.ma)]), [['ngoai_nha_cung_cap', 'tep', true, ['PT-000007']], ['mh_cu', 'tu-doc', true, ['PT-000008']]],
     'a source no longer registered still shows the tickets it had')
   assert.equal(head[0].phieu[0].quaHan, true)
+  assert.deepEqual(head[0].phieu[0].khoa, { cot: 'ma_so_thue', nhan: 'Mã số thuế', giaTri: '0310000003' })
+  assert.deepEqual(head[1].phieu[0].khoa, { cot: 'ma', nhan: 'ma', giaTri: 'A' })
   assert.deepEqual(head[0].phieu[0].nhatKy, [{ trangThai: 'cho-xac-nhan', boi: 'he-thong', luc: '2026-11-01T01:00:00Z', ghiChu: null }])
   const board = await phieu.list({ leader: true, heads: [], admin: false })
   assert.deepEqual(board.find((n) => n.view === 'kt_dt'), { view: 'kt_dt', nhan: 'Đối tượng', phongBan: 'Phòng Kế toán', donVi: 'ktoan', muc: 'ghi', apNgay: true,
