@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // The demo's "Phần mềm Phòng Mua hàng" (platform/node-red/flows.json), its function nodes run outside Node-RED: the CSV it
-// serves, a signed change added, a bad signature refused, a change to a missing row answered 409.
+// serves, a signed change added, a bad signature refused, a change to a missing row answered 409; the conflict its list plants.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import * as crypto from 'node:crypto'
 import vm from 'node:vm'
+import { EKG_SOURCES, VENDORS, PAYEES } from '../data/doanh-nghiep/seed.mjs'
+import { REGISTRATION } from '../server/ekg/demo-mua-hang.js'
+import { parseCsv } from '../server/ekg/nguon-ngoai.js'
+import { qualityOf } from '../server/ekg/quality.js'
 
 const FLOWS = new URL('../../platform/node-red/flows.json', import.meta.url)
 const skip = existsSync(FLOWS) ? false : 'platform/ is outside the Docker build context'
@@ -26,7 +30,7 @@ test('both function nodes load crypto and fs the way Node-RED gives modules to a
   for (const name of ['Danh sách nhà cung cấp', 'Nhận thay đổi']) assert.deepEqual(fn(name).libs.map((l) => l.var).sort(), ['crypto', 'fs'])
 })
 
-test('the list starts with two sample suppliers and is served as CSV', { skip }, () => {
+test('the list starts with three sample suppliers and is served as CSV', { skip }, () => {
   const out = run('Danh sách nhà cung cấp', { req: {} }, {})
   assert.equal(out.statusCode, 200)
   assert.match(out.payload, /^Mã số thuế,Tên nhà cung cấp,Số tài khoản,Ngân hàng\n0310000001,/)
@@ -47,4 +51,15 @@ test('a signed change adds the row, then edits it; a bad signature is 401; chang
   const missing = change('sua', '0399999999')
   const no = post(missing, sign(missing), files)
   assert.deepEqual([no.statusCode, no.payload], [409, 'Không thấy nhà cung cấp có ma_so_thue = 0399999999'])
+})
+
+test('read as the demo registers it, the first list has one conflict for Phòng Mua hàng: Hòa Bình’s bank account, its database the master', { skip }, () => {
+  const { columns, rows } = parseCsv(run('Danh sách nhà cung cấp', { req: {} }, {}).payload)
+  const view = (r) => Object.fromEntries(columns.map((c, i) => [c.name, r[i]]))
+  const registry = [...EKG_SOURCES.filter((e) => e.thuc_the === 'Vendor'), REGISTRATION]
+  const records = { mh_ncc: VENDORS, kt_doi_tuong: PAYEES, ngoai_nha_cung_cap: rows.map(view) }
+  const mine = qualityOf({ registry, records }).filter((i) => i.loai === 'xung-dot' && i.don_vi === 'mh')
+  assert.deepEqual(mine.map((c) => [c.doi_tuong, c.noi_dung.concept, c.noi_dung.master.view, c.noi_dung.deviating.view]),
+    [['Vendor:mst:9900100005', 'bankAccount', 'mh_ncc', 'ngoai_nha_cung_cap']])
+  assert.equal(mine[0].noi_dung.title, 'Dữ liệu lệch: Số tài khoản của Vận tải Hòa Bình (mẫu)')
 })
