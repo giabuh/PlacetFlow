@@ -906,11 +906,11 @@ test('closing the dry-run clears its overlay, and the data map replaces it', asy
   assert.ok(!screen.button('Đóng chạy thử'), 'one mode at a time')
 })
 
-test('the dry-run card hides under the inspector, still mounted, and comes back with its run', async () => {
+test('the docked dry-run column hides under the inspector, still mounted, and comes back with its run', async () => {
   const screen = await open({ routes: { '/admin/canvas/try': () => TRY_ANSWER } })
   await screen.click('▶ Chạy thử')
   await screen.click('▶ Chạy')
-  const stack = () => walk(screen.root).find((n) => typeof n.props?.class === 'string' && n.props.class.includes('pointer-events-none') && n.props.class.includes('right-3'))
+  const stack = () => walk(screen.root).find((n) => typeof n.props?.class === 'string' && n.props['aria-label'] === 'Chạy thử' && n.props.class.includes('w-inspector'))
   await screen.emit('select', 'start')
   assert.equal(stack().style.display, 'none')
   assert.ok(screen.named('try-all'), 'the dry-run stays mounted')

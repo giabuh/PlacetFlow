@@ -12,7 +12,6 @@ import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import Fields from '../../requests/Fields.vue'
-import UiPanel from '../../../ui/UiPanel.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { sameGraph } from '../model/graph-equal.js'
@@ -270,55 +269,62 @@ async function readReal(name) {
 </script>
 
 <template>
-  <div>
-    <UiPanel title="Chạy thử" :description="`${scenarios.length} kịch bản tự tạo từ ${t('quyTrinh')} “${graph.process.name}”`">
-      <div class="flex flex-col gap-4">
-        <div class="flex flex-wrap items-center gap-2">
-          <UiButton id="try-all" variant="primary" :disabled="blocked || !batchable.length" @click="runAll">▶ Chạy hết</UiButton>
-          <UiButton id="try-reset" :disabled="trying" @click="reset">Đặt lại</UiButton>
+  <div class="flex min-h-0 flex-1 flex-col">
+    <header class="flex shrink-0 flex-col gap-2 border-b border-ash px-4 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 class="font-display text-title font-bold">Chạy thử</h3>
+          <p class="mt-0.5 text-small text-fog wrap-anywhere">{{ `${scenarios.length} kịch bản tự tạo từ ${t('quyTrinh')} “${graph.process.name}”` }}</p>
         </div>
-        <p v-if="errorCount > 0" class="text-small text-fog">Sửa hết lỗi rồi mới chạy thử được.</p>
-        <p v-else-if="!batchable.length && scenarios.length" class="text-small text-fog">{{ `Không có kịch bản nào chạy hàng loạt được: mỗi kịch bản cần điền tay hoặc tra ${t('hoSo')} thật.` }}</p>
-        <UiAlert v-if="failure && !editing" tone="error">
-          {{ failure }}
-          <ul v-if="findings.length" class="list-disc pl-5"><li v-for="(m, i) in findings" :key="i">{{ m }}</li></ul>
-        </UiAlert>
+        <div class="flex flex-wrap items-center gap-2">
+          <UiButton id="try-all" size="sm" variant="primary" :disabled="blocked || !batchable.length" @click="runAll">▶ Chạy hết</UiButton>
+          <UiButton id="try-reset" size="sm" :disabled="trying" @click="reset">Đặt lại</UiButton>
+        </div>
+      </div>
+      <p v-if="errorCount > 0" class="text-small text-fog">Sửa hết lỗi rồi mới chạy thử được.</p>
+      <p v-else-if="!batchable.length && scenarios.length" class="text-small text-fog">{{ `Không có kịch bản nào chạy hàng loạt được: mỗi kịch bản cần điền tay hoặc tra ${t('hoSo')} thật.` }}</p>
+      <UiAlert v-if="failure && !editing" tone="error">
+        {{ failure }}
+        <ul v-if="findings.length" class="list-disc pl-5"><li v-for="(m, i) in findings" :key="i">{{ m }}</li></ul>
+      </UiAlert>
+      <section v-if="coverage" id="try-coverage" aria-live="polite" class="flex max-h-40 flex-col gap-2 overflow-auto rounded-card border p-3 text-small" :class="coverage.gaps.length ? 'border-red-tint bg-red-tint' : 'border-green-tint bg-green-tint'">
+        <p class="font-semibold">{{ `Đã đi qua ${coverage.covered}/${coverage.total} đường nối · ${coverage.gaps.length} nhánh chưa đi qua` }}</p>
+        <ul v-if="coverage.gaps.length" class="flex flex-col gap-1">
+          <li v-for="(g, i) in coverage.gaps" :key="g.edge">
+            <button :id="`try-gap-${i}`" type="button" class="cursor-pointer text-left hover:underline" @click="emit('focus-edge', g.edge)">{{ g.text }}<template v-if="g.reason"> · {{ g.reason }}</template></button>
+          </li>
+        </ul>
+      </section>
+    </header>
 
-        <section v-if="coverage" id="try-coverage" aria-live="polite" class="flex flex-col gap-2 rounded-card border p-3 text-small" :class="coverage.gaps.length ? 'border-red-tint bg-red-tint' : 'border-green-tint bg-green-tint'">
-          <p class="font-semibold">{{ `Đã đi qua ${coverage.covered}/${coverage.total} đường nối · ${coverage.gaps.length} nhánh chưa đi qua` }}</p>
-          <ul v-if="coverage.gaps.length" class="flex flex-col gap-1">
-            <li v-for="(g, i) in coverage.gaps" :key="g.edge">
-              <button :id="`try-gap-${i}`" type="button" class="cursor-pointer text-left hover:underline" @click="emit('focus-edge', g.edge)">{{ g.text }}<template v-if="g.reason"> · {{ g.reason }}</template></button>
-            </li>
-          </ul>
-        </section>
-
-        <template v-for="grp in [{ id: 'auto', title: 'KỊCH BẢN TỰ ĐỘNG', list: auto, run: 'Chạy', hand: false }, { id: 'hand', title: 'CẦN ĐIỀN TAY', list: byHand, run: 'Điền giá trị', hand: true }]" :key="grp.id">
-          <section v-if="grp.list.length" :aria-label="grp.title" class="flex flex-col gap-2">
-            <h4 class="text-micro font-semibold tracking-wide text-fog">{{ `${grp.title} (${grp.list.length})` }}</h4>
-            <article v-for="sc in grp.list" :id="`try-sc-${sc.id}`" :key="sc.id" class="flex flex-col gap-2 rounded-card border border-ash p-3">
-              <div class="flex items-start justify-between gap-2">
-                <p class="min-w-0 text-body font-semibold">{{ sc.name }}</p>
-                <span class="shrink-0 whitespace-nowrap" :title="statusOf(sc).tip"><UiBadge :tone="statusOf(sc).tone">{{ statusOf(sc).text }}</UiBadge></span>
-              </div>
-              <p v-if="sc.chips.length" class="flex flex-wrap gap-1.5 text-small">
+    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
+      <template v-for="grp in [{ id: 'auto', title: 'KỊCH BẢN TỰ ĐỘNG', list: auto, run: 'Chạy', hand: false }, { id: 'hand', title: 'CẦN ĐIỀN TAY', list: byHand, run: 'Điền giá trị', hand: true }]" :key="grp.id">
+        <section v-if="grp.list.length" :aria-label="grp.title" class="flex flex-col gap-2">
+          <h4 class="text-micro font-semibold tracking-wide text-fog">{{ `${grp.title} (${grp.list.length})` }}</h4>
+          <article v-for="sc in grp.list" :id="`try-sc-${sc.id}`" :key="sc.id" class="flex flex-col gap-1.5 rounded-card border border-ash p-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <p class="min-w-0 text-body font-semibold">{{ sc.name }}</p>
+              <span class="shrink-0 whitespace-nowrap" :title="statusOf(sc).tip"><UiBadge :tone="statusOf(sc).tone">{{ statusOf(sc).text }}</UiBadge></span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+              <p v-if="sc.chips.length" class="flex min-w-0 flex-1 flex-wrap gap-1.5 text-small">
                 <span v-for="c in sc.chips" :key="c.label" class="inline-flex max-w-full gap-1.5 rounded-pill bg-paper px-2 py-0.5"><span class="min-w-0 truncate text-fog" :title="c.label">{{ c.label }}</span><strong class="shrink-0 font-semibold whitespace-nowrap">{{ c.value }}</strong></span>
               </p>
-              <div class="flex flex-wrap justify-end gap-2">
+              <div class="ml-auto flex shrink-0 gap-2">
                 <UiButton v-if="!grp.hand" :id="`try-run-${sc.id}`" size="sm" :disabled="blocked" @click="runOne(sc)">▶ Chạy</UiButton>
                 <UiButton v-if="!grp.hand" :id="`try-edit-${sc.id}`" size="sm" :disabled="trying" @click="openForm(sc)">Sửa giá trị</UiButton>
                 <UiButton v-else :id="`try-edit-${sc.id}`" size="sm" variant="primary" :disabled="trying" @click="openForm(sc)">{{ grp.run }}</UiButton>
               </div>
-            </article>
-          </section>
-        </template>
+            </div>
+          </article>
+        </section>
+      </template>
+    </div>
 
-        <div class="flex flex-col gap-1 text-small text-fog">
-          <p>✦ Sàng lọc AI không chạy thật khi chạy thử — kết quả là giả lập</p>
-          <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
-        </div>
-      </div>
-    </UiPanel>
+    <footer class="flex shrink-0 flex-col gap-1 border-t border-ash px-4 py-2 text-small text-fog">
+      <p>✦ Sàng lọc AI không chạy thật khi chạy thử — kết quả là giả lập</p>
+      <p>{{ `Không dùng ${t('hoSo')} thật của người khác` }}</p>
+    </footer>
 
     <UiDialog v-if="editing" open title="Sửa giá trị chạy thử" :description="editing.name" confirm-label="Lưu và chạy" :confirm-disabled="blocked" wide @close="editing = null" @confirm="saveAndRun">
       <div class="flex flex-col gap-4">

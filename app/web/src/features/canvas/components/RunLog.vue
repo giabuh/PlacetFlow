@@ -27,10 +27,11 @@ watch(() => [props.current, props.lines.length], async () => {
 </script>
 
 <template>
-  <section aria-label="Nhật ký chạy" class="flex h-44 shrink-0 flex-col border-t border-ash bg-canvas">
-    <header class="flex flex-wrap items-center gap-2 px-3 py-2">
-      <h3 class="text-body font-semibold">Nhật ký chạy</h3>
+  <section aria-label="Nhật ký chạy" class="flex shrink-0 flex-col border-t border-ash bg-canvas" :class="lines.length ? 'h-48' : ''">
+    <header class="flex min-h-11 flex-wrap items-center gap-2 px-3 py-1.5">
+      <h3 class="shrink-0 text-body font-semibold">Nhật ký chạy</h3>
       <span v-if="name" class="min-w-0 flex-1 truncate text-small text-fog">{{ name }}</span>
+      <span v-else-if="!lines.length" class="min-w-0 flex-1 truncate text-small text-fog">{{ note || 'Chọn một kịch bản rồi bấm "Chạy" để xem đường đi từng bước.' }}</span>
       <span v-else class="flex-1" />
       <UiButton v-if="paused" id="run-pause" size="sm" variant="primary" :disabled="!hasRun || done" @click="emit('resume')">Tiếp tục</UiButton>
       <UiButton v-else id="run-pause" size="sm" :disabled="!hasRun || done" @click="emit('pause')">Tạm dừng</UiButton>
@@ -42,8 +43,7 @@ watch(() => [props.current, props.lines.length], async () => {
       </span>
       <UiButton id="run-restart" size="sm" :disabled="!hasRun" @click="emit('restart')">↻ Chạy lại</UiButton>
     </header>
-    <p v-if="!lines.length" class="px-3 py-4 text-center text-small text-fog">{{ note || 'Chọn một kịch bản rồi bấm "Chạy" để xem đường đi từng bước.' }}</p>
-    <ol v-else ref="list" class="min-h-0 flex-1 overflow-auto pb-2">
+    <ol v-if="lines.length" ref="list" class="min-h-0 flex-1 overflow-auto pb-2">
       <li v-for="(l, i) in lines" :key="i" :aria-current="i === current ? 'step' : undefined">
         <button :id="`run-line-${i}`" type="button" class="flex w-full cursor-pointer items-center gap-3 border-l-2 px-3 py-1 text-left text-small hover:bg-paper"
           :class="i === current ? 'border-blue bg-blue-tint' : 'border-transparent'" @click="emit('pick', i)">

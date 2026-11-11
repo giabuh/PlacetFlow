@@ -425,9 +425,6 @@ const runLines = computed(() => (tryRun.value?.view.steps ?? []).slice(0, (runSt
   const why = cleanWhy(s.why)
   return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port }
 }))
-// The try panel floats over the right of the board: the camera works on what it leaves free.
-const sideBox = ref(null)
-const insetOf = () => (side.value === 'try' && !selected.value && sideBox.value?.offsetWidth ? sideBox.value.offsetWidth + 12 : 0)
 const cardText = computed(() => {
   const a = tryRun.value?.answer
   if (!a) return ''
@@ -759,7 +756,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
-          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" :right-inset="insetOf" @run-state="runState = $event"
+          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
           @ops="dispatch" @select="pickBlock($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
           <template #card>
@@ -799,15 +796,11 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="side || looseNotes.length" v-show="!selected" ref="sideBox" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex flex-col gap-3 overflow-auto" :class="side === 'try' ? 'w-inspector' : 'w-80'">
+        <div v-if="(side && side !== 'try') || looseNotes.length" v-show="!selected" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
           <AssistantNotes v-if="looseNotes.length" class="pointer-events-auto" :notes="looseNotes" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
             <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" @handoff="handoff" @close="side = null" />
-          </div>
-          <div v-if="side === 'try'" class="pointer-events-auto flex flex-col gap-2">
-            <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
-            <div><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
           </div>
         </div>
         <div class="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
@@ -826,6 +819,11 @@ const openNewer = () => run('Đang mở…', async () => {
           @pause="board.run.pause()" @resume="board.run.resume()" @step-mode="setStepMode" @next="board.run.next()" @speed="board.run.setSpeed($event)"
           @restart="board.run.restart()" @pick="board.run.focusNode(tryRun.view.steps[$event].node)" />
         </div>
+        <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
+        <aside v-if="side === 'try'" v-show="!selected" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
+          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
+          <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
+        </aside>
         <!-- Docked on the right, only while a block, edge or note is selected. -->
         <aside v-if="selected" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
           <Inspector ref="inspector" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
