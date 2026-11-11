@@ -17,7 +17,7 @@ const line = (text, icon = '') => ({ icon, text, muted: false })
 const prompt = (text) => ({ icon: '', text, muted: true })
 const UNIT = { D: 'ngày', H: 'giờ', M: 'phút' }
 // shortcut: only P<n>D, PT<n>H and PT<n>M read as words, anything else reads "Hạn tùy chỉnh" (never the ISO text).
-const hanOf = (d) => {
+export const hanOf = (d) => {
   const m = /^P(?:(\d+)D|T(\d+)([HM]))$/.exec(d ?? '')
   return m ? `Hạn ${m[1] ?? m[2]} ${UNIT[m[1] ? 'D' : m[3]]}` : 'Hạn tùy chỉnh'
 }

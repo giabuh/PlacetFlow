@@ -13,10 +13,13 @@ import BlockNode from './BlockNode.vue'
 import NoteNode from './NoteNode.vue'
 import FlowEdge from './FlowEdge.vue'
 import InsertPicker from './InsertPicker.vue'
+import BlockHoverCard from './BlockHoverCard.vue'
+import { blockFacts } from '../model/block-facts.js'
 import { withoutRemovals, dropOps, isBlockKind, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { newBlockOps } from '../model/blocks.js'
 import { insertOnEdgeOps, insertOnPortOps } from '../model/insert.js'
 import { NODE_SIZE } from '../model/contract.js'
+import { LABEL_H } from '../model/geometry.js'
 import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
 import { autoLayout } from '../model/layout.js'
 import { cannotRemove } from '../model/ops.js'
@@ -32,6 +35,7 @@ const props = defineProps({
   overlay: { type: Object, default: null },
   assistantNotes: { type: Object, default: () => ({}) },
   catalog: { type: Object, default: null },
+  hoverDelay: { type: Number, default: 300 },
 })
 const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-form'])
 const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode } = useVueFlow()
@@ -85,7 +89,7 @@ const onNodesChange = (changes) => {
   // The documented controlled-flow pattern: the store's own nodes follow the drag, the graph only changes through ops.
   applyNodeChanges(withoutRemovals(changes))
   const drags = changes.filter((c) => c.type === 'position')
-  if (drags.some((c) => c.dragging)) dragging = true
+  if (drags.some((c) => c.dragging)) { dragging = true; hideCard() }
   else if (drags.length) dragging = false
   send(opsFromNodeChanges(props.graph, changes, getNodes.value))
   if (!dragging && stale) nextTick(rebuild)
@@ -94,6 +98,38 @@ const onEdgesChange = (changes) => {
   applyEdgeChanges(withoutRemovals(changes))
   send(opsFromEdgeChanges(props.graph, changes))
 }
+// The hover card (spec §2.3): 300 ms after the pointer rests on a block, never while dragging, panning or zooming, nor on the
+// selected block. A copy shows its end's card. Hide is immediate.
+const hover = shallowRef(null) // { facts, at }
+const cardRef = ref(null)
+let hoverTimer = null
+let moving = false
+const hideCard = () => { clearTimeout(hoverTimer); hover.value = null }
+function showCard(node, el) {
+  const base = props.graph.nodes.find((n) => n.id === baseOf(node.id))
+  const box = root.value?.getBoundingClientRect?.()
+  const r = el?.getBoundingClientRect?.()
+  if (!base || !box || !r || !props.catalog || dragging || moving || base.id === props.selection) return
+  const W = 300
+  const cx = r.left + r.width / 2 - box.left
+  const left = Math.round(Math.min(Math.max(cx - W / 2, 8), box.width - W - 8))
+  const at = { left, top: Math.round(r.top - box.top - 14), arrow: Math.round(Math.min(Math.max(cx - left, 22), W - 22) - 6), up: true }
+  hover.value = { facts: blockFacts(base, props.graph, { catalog: props.catalog, dataMap: props.dataMap, findings: props.findings }), at }
+  // No room above: flip below the block's name (the label under the body is about LABEL_H at zoom 1).
+  nextTick(() => {
+    const h = cardRef.value?.$el?.offsetHeight ?? 0
+    if (hover.value && at.top - h < 8) hover.value = { ...hover.value, at: { ...at, up: false, top: Math.round(r.bottom - box.top + LABEL_H * getViewport().zoom + 12) } }
+  })
+}
+function onEnter({ event, node }) {
+  hideCard()
+  if (node.type !== 'block') return
+  const el = event?.target?.closest?.('.vue-flow__node') ?? event?.target
+  hoverTimer = setTimeout(() => showCard(node, el), props.hoverDelay)
+}
+const moveTo = (on) => { moving = on; if (on) hideCard() }
+watch(() => props.selection, hideCard)
+
 const onConnect = (c) => send(opsFromConnect(props.graph, c))
 
 const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable="true"]')
@@ -211,7 +247,8 @@ defineExpose({
   <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @dragover.prevent @drop="onDrop">
     <VueFlow :nodes="nodes" :edges="edges" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-drag-start="({ node }) => emit('select', baseOf(node.id))" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
+      @viewport-change="picker && closePicker()" @node-click="onNodeClick" @node-drag-start="({ node }) => { hideCard(); emit('select', baseOf(node.id)) }" @node-mouse-enter="onEnter" @node-mouse-leave="hideCard"
+      @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
       <template #node-note="p"><NoteNode v-bind="p" /></template>
@@ -225,6 +262,7 @@ defineExpose({
         <ControlButton aria-label="Tự xếp các khối" title="Tự xếp các khối" @click="layout">⤢</ControlButton>
       </Controls>
     </VueFlow>
+    <BlockHoverCard v-if="hover" ref="cardRef" :facts="hover.facts" :at="hover.at" />
     <InsertPicker v-if="picker" :at="picker.at" :with-end="!!picker.target.port" @pick="insertPicked" @close="closePicker" />
   </div>
 </template>

@@ -168,3 +168,13 @@ test('the palette hides while away without writing the remembered choice', async
     assert.match(await renderSfc('features/canvas/components/Palette.vue', { away: false }), /Tìm khối/)
   } finally { delete globalThis.localStorage }
 })
+
+test('the hover card shows the name, kind, rows, finding and footer, and flips its arrow below', async () => {
+  const facts = { title: 'Duyệt 1', kind: 'Duyệt', icon: 'approval', tile: 'people', badges: { errors: 1, warnings: 0, personal: true },
+    rows: [{ label: 'AI DUYỆT', text: 'Hành chính' }, { label: 'DÙNG', chips: ['A', 'B'], more: 3 }, { port: 'duyet', word: 'Duyệt', tone: 'ok', icon: '✓', to: 'Xong' }],
+    finding: { severity: 'error', message: 'Thiếu cổng' }, meta: '2 quyết định' }
+  const html = await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: true } })
+  for (const w of ['Duyệt 1', 'AI DUYỆT', 'Hành chính', '+3', '✓ Duyệt', 'Xong', 'Thiếu cổng', '2 quyết định', 'Bấm để xem và sửa']) assert.ok(html.includes(w), w)
+  assert.match(html, /-translate-y-full/)
+  assert.doesNotMatch(await renderSfc('features/canvas/components/BlockHoverCard.vue', { facts, at: { left: 8, top: 100, arrow: 20, up: false } }), /-translate-y-full/)
+})

@@ -69,3 +69,45 @@ test('a drag start, a connect and a removal on a copy all map to the end or its 
   assert.deepEqual(events[2], ['ops', [{ op: 'removeEdge', id: 'no1' }]])
   page.unmount()
 })
+
+// The hover card: shown 300 ms after the pointer rests on a block, hidden at once, never for the selected block.
+test('hovering a block for 300 ms shows its card; leaving, a drag or the selected block shows none', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { CATALOG } = await import('./test-catalog.js')
+  const g = splitGraph()
+  const a1 = g.nodes.find((n) => n.kind === 'approval')
+  const mountHover = async (selection) => {
+    const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph: g, catalog: CATALOG, selection })
+    page.find((p) => p['aria-label'] === 'Khung vẽ').getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700 })
+    const flow = page.need('flow').props
+    const enter = (id) => flow.onNodeMouseEnter({ event: { target: { getBoundingClientRect: () => ({ left: 100, top: 200, width: 96, height: 96, bottom: 296 }) } }, node: { id, type: 'block' } })
+    return { page, flow, enter }
+  }
+  const shown = (page) => page.text.includes('Bấm để xem và sửa')
+  let { page, flow, enter } = await mountHover(null)
+  enter(a1.id)
+  t.mock.timers.tick(299)
+  await page.settle()
+  assert.ok(!shown(page))
+  t.mock.timers.tick(1)
+  await page.settle()
+  assert.ok(page.text.includes(a1.name) && shown(page))
+  flow.onNodeMouseLeave({})
+  await page.settle()
+  assert.ok(!shown(page))
+  // a copy shows its end's card
+  enter('end-rejected#no1')
+  t.mock.timers.tick(300)
+  await page.settle()
+  assert.ok(page.text.includes('Kết quả cuối: bị từ chối'))
+  flow.onNodeDragStart({ node: { id: a1.id } })
+  await page.settle()
+  assert.ok(!shown(page))
+  page.unmount()
+  ;({ page, enter } = await mountHover(a1.id))
+  enter(a1.id)
+  t.mock.timers.tick(300)
+  await page.settle()
+  assert.ok(!shown(page))
+  page.unmount()
+})

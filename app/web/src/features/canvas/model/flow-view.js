@@ -11,11 +11,11 @@ import { boxesOf, assignLanes, routeOf } from './edge-route.js'
 const errors = (findings) => (findings ?? []).filter((f) => f.severity === 'error')
 
 const TONE = { duyet: 'ok', issued: 'ok', 'tu-choi': 'bad', failed: 'bad', 'bo-sung': 'warn', timer: 'warn' }
-const toneOf = (port) => TONE[port] ?? 'neutral'
+export const toneOf = (port) => TONE[port] ?? 'neutral'
 const NO_SUMMARY = { lines: [], more: 0 }
 
 // Port labels; a branch row reads as its sentence, on the card and on its edge alike (from every row, not the capped summary).
-function portLabels(node, graph, catalog) {
+export function portLabels(node, graph, catalog) {
   const labels = PORT_LABEL(node)
   if (node.kind === 'branch' && catalog) {
     const lines = linesOf(node, graph, catalog)
