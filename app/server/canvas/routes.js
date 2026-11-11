@@ -18,6 +18,7 @@ import { normalizeSpec } from '../builder/spec-normalize.js'
 import { NOTE_CODES } from '../builder/proposal-repair.js'
 import { CONTROL } from '../builder/spec.js'
 import { zipStore } from './zip.js'
+import { VIEW_FILE, viewFile, withView } from './view-file.js'
 import { listTemplates, readTemplate } from './templates.js'
 import { packageFiles } from '../builder/build.js'
 import { validatePackage, validateBpmn, approverOutputs } from '../workflow/validate.js'
@@ -225,10 +226,11 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
   app.post('/api/admin/canvas/export', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(30) } }, guarded(async (req, reply) => {
     requireAdmin(req.user)
-    const { key, files } = await checked(req, req.body?.baseVersion ?? null)
+    const { key, files, graph } = await checked(req, req.body?.baseVersion ?? null)
     req.log.info({ by: req.user.username, key }, 'canvas export')
+    const view = viewFile(graph)
     return reply.header('content-type', 'application/zip').header('content-disposition', `attachment; filename="${key}.zip"`)
-      .send(Buffer.from(zipStore(files.map((f) => ({ name: f.name, data: f.xml })))))
+      .send(Buffer.from(zipStore([...files.map((f) => ({ name: f.name, data: f.xml })), ...(view ? [view] : [])])))
   }))
 
   // The checks both tries share, in order: admin, graph, findings, group. Nothing is read here.
@@ -375,11 +377,16 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
 
   app.post('/api/admin/canvas/import', { bodyLimit: 3 * 1024 * 1024, config: { rateLimit: limitOf(10) } }, guarded(async (req) => {
     requireAdmin(req.user)
-    const files = uploadedFiles(req.body).map((f) => ({ name: f.name, xml: f.content }))
+    // The board's view file (groups) is read beside the package, never as part of it.
+    const sent = Array.isArray(req.body?.files) ? req.body.files : null
+    const view = sent?.find((f) => f?.name === VIEW_FILE && typeof f.content === 'string')
+    const files = uploadedFiles(sent ? { files: sent.filter((f) => f?.name !== VIEW_FILE) } : req.body).map((f) => ({ name: f.name, xml: f.content }))
     const size = checkFiles(files)
     if (size.length) throw refusal(400, 'Tệp vượt quá 256 KB', size)
     const { bpmn, dmns } = checkPackageFiles(files)
-    const { graph, diagram } = await openPackage(req, { bpmn: bpmn.xml, dmns })
+    const opened = await openPackage(req, { bpmn: bpmn.xml, dmns })
+    const graph = view ? withView(opened.graph, view.content) : opened.graph
+    const { diagram } = opened
     req.log.info({ by: req.user.username, key: graph.process.key, files: files.map((f) => ({ name: f.name, sha256: createHash('sha256').update(f.xml).digest('hex') })),
       unresolved: graph.imports?.unresolved.length ?? 0 }, 'canvas import')
     return { graph, diagram }

@@ -3,6 +3,8 @@
 import { FILE_NAME } from './contract.js'
 
 const MAX_ENTRIES = 10
+// The board's view file (block groups) an export writes beside the package; equal to server/canvas/view-file.js.
+export const VIEW_FILE = 'canvas-view.json'
 const MAX_SIZE = 262144
 const SLICE = 16384
 const EOCD_SPAN = 22 + 0xffff
@@ -67,7 +69,7 @@ export async function readZip(bytes) {
   if (v.getUint16(eocd + 4, true) !== 0 || v.getUint16(eocd + 6, true) !== 0 || v.getUint16(eocd + 8, true) !== count) fail(UNSUPPORTED)
   if (count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) fail(UNSUPPORTED)
   if (count === 0) fail('Hãy chọn tệp gói')
-  if (count > MAX_ENTRIES) fail('Gói có quá 10 tệp')
+  if (count > MAX_ENTRIES + 1) fail('Gói có quá 10 tệp')
   if (cdOff + cdSize > eocd) fail(BAD)
 
   const entries = []
@@ -96,7 +98,7 @@ export async function readZip(bytes) {
   for (const e of entries) {
     if (e.flags & 1) fail('Tệp nén có mật khẩu: hãy nén lại không mật khẩu')
     if (e.method !== 0 && e.method !== 8) fail('Tệp nén dùng cách nén chưa hỗ trợ')
-    if (/[/\\]|\.\./.test(e.name) || !FILE_NAME.test(e.name)) fail(`Tên tệp "${e.name}" không hợp lệ`)
+    if (/[/\\]|\.\./.test(e.name) || !(FILE_NAME.test(e.name) || e.name === VIEW_FILE)) fail(`Tên tệp "${e.name}" không hợp lệ`)
     if (e.usize > MAX_SIZE) fail(`Tệp "${e.name}" vượt quá 256 KB`)
   }
   if (new Set(entries.map((e) => e.name)).size !== entries.length) {
@@ -121,6 +123,7 @@ export async function readZip(bytes) {
     try { content = new TextDecoder('utf-8', { fatal: true }).decode(plain) } catch { fail(`Tệp "${e.name}" không phải văn bản UTF-8`) }
     out.push({ name: e.name, content })
   }
+  if (out.filter((f) => f.name !== VIEW_FILE).length > MAX_ENTRIES) fail('Gói có quá 10 tệp')
   return out
 }
 

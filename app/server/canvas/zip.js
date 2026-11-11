@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Store-only (no compression) zip writer used by the package export; deterministic output.
 import { FILE_NAME } from '../workflow/deploy.js'
+import { VIEW_FILE } from './view-file.js'
 
 const MAX_FILES = 10
 const MAX_SIZE = 0xffffffff
@@ -19,9 +20,10 @@ export const crc32 = (bytes) => {
 }
 
 export const zipStore = (files) => {
-  if (files.length > MAX_FILES) throw new Error('zip: too many files')
+  // the board's view file rides beside up to MAX_FILES package files
+  if (files.filter((f) => f.name !== VIEW_FILE).length > MAX_FILES || files.length > MAX_FILES + 1) throw new Error('zip: too many files')
   const entries = files.map(({ name, data }) => {
-    if (!FILE_NAME.test(name)) throw new Error(`zip: bad name ${name}`)
+    if (!FILE_NAME.test(name) && name !== VIEW_FILE) throw new Error(`zip: bad name ${name}`)
     const bytes = typeof data === 'string' ? encoder.encode(data) : data
     return { name: encoder.encode(name), bytes, crc: crc32(bytes) }
   })

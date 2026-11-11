@@ -676,6 +676,22 @@ test('try: the limit is per person, so someone else\'s refused calls on the same
   assert.notEqual((await call('/api/admin/canvas/try', { graph: { format: 'x' } })).statusCode, 429)
 })
 
+test('export / import keep block groups in a view file beside the package, which stays the deploy files', async (t) => {
+  const { call } = await harness(t)
+  const graph = { ...graphOf('xac-nhan-sinh-vien'), groups: [{ id: 'auto:recheckLookup', name: 'Kiểm tra lại', nodes: ['recheckLookup', 'recheckRule'], collapsed: false, auto: true }], ungrouped: [] }
+  const res = await call('/api/admin/canvas/export', { graph })
+  assert.equal(res.statusCode, 200, res.body)
+  const { built } = builtOf('xac-nhan-sinh-vien')
+  const pkg = packageFiles('xac-nhan-sinh-vien', built)
+  assert.deepEqual(zipNames(res.rawPayload), [...pkg.map((f) => f.name), 'canvas-view.json'])
+  const files = [...pkg.map((f) => ({ name: f.name, content: f.xml })), { name: 'canvas-view.json', content: JSON.stringify({ groups: graph.groups, ungrouped: [] }) }]
+  const back = await call('/api/admin/canvas/import', { files })
+  assert.equal(back.statusCode, 200, back.body)
+  assert.deepEqual(back.json().graph.groups, graph.groups)
+  const plain = await call('/api/admin/canvas/import', { files: files.slice(0, -1) })
+  assert.equal(plain.json().graph.groups, undefined)
+})
+
 // Import (§5.9): xac-nhan-sinh-vien with its student source renamed to one this install does not have.
 const importFiles = () => {
   const { built } = builtOf('xac-nhan-sinh-vien')
