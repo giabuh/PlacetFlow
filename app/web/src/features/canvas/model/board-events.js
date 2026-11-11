@@ -51,16 +51,36 @@ export function opsFromConnect(graph, { source, sourceHandle, target }) {
   return connectOps(graph, { source, port: sourceHandle, target })
 }
 
-// `copy` is the outcome copy last clicked: Delete on it removes only its edge.
+export const asList = (selection) => (Array.isArray(selection) ? selection : selection ? [selection] : [])
+
+// `selection` is the store's list (one id also works). `copy` is the outcome copy last clicked: Delete on it removes only its edge.
 export function opsFromKey(graph, selection, event, copy = null) {
   const mod = event.ctrlKey || event.metaKey
   if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
-  if (mod || !selection) return null
-  if (event.key === 'Delete' || event.key === 'Backspace') { const id = deleteTarget(graph, selection, copy); return orNull([...noteRemoveOps(graph, [id]), ...removeOps(graph, [id])]) }
-  // A split end is not drawn and a note on one is drawn at a derived place, so an arrow would move them unseen.
-  const node = splitEnds(graph).has(selection) || notePlaces(graph)[selection] ? null : graph.nodes.find((n) => n.id === selection) ?? graph.notes.find((n) => n.id === selection)
+  const ids = asList(selection)
+  if (mod || !ids.length) return null
+  if (event.key === 'Delete' || event.key === 'Backspace') {
+    const gone = ids.length === 1 ? [deleteTarget(graph, ids[0], copy)] : ids
+    return orNull([...noteRemoveOps(graph, gone), ...removeOps(graph, gone)])
+  }
   const d = ARROW[event.key]
-  return node && d ? moveOps({ [node.id]: { x: node.position.x + d[0], y: node.position.y + d[1] } }) : null
+  if (!d) return null
+  // A split end is not drawn and a note on one is drawn at a derived place, so an arrow would move them unseen.
+  const hidden = splitEnds(graph)
+  const places = notePlaces(graph)
+  const moved = ids.filter((id) => !hidden.has(id) && !places[id]).map((id) => graph.nodes.find((n) => n.id === id) ?? graph.notes.find((n) => n.id === id)).filter(Boolean)
+  return moved.length ? moveOps(Object.fromEntries(moved.map((n) => [n.id, { x: n.position.x + d[0], y: n.position.y + d[1] }]))) : null
+}
+
+// Ctrl/Cmd+C, +V and +D (spec 2026-11-11 §3). Nothing while typing in a field or while a dialog is open.
+const FIELD = 'input, textarea, select, [contenteditable="true"]'
+const DIALOG = '[role="dialog"], [aria-modal="true"], dialog[open]'
+const CLIP = { c: 'copy', v: 'paste', d: 'duplicate' }
+export function clipboardKey(event, doc = globalThis.document) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null
+  const action = CLIP[event.key?.toLowerCase()]
+  if (!action || event.target?.closest?.(FIELD) || doc?.querySelector?.(DIALOG)) return null
+  return action
 }
 
 // Removals are left to the ops, so the graph stays the one source of truth; the rest goes to the Vue Flow store.

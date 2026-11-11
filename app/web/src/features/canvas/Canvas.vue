@@ -157,7 +157,9 @@ async function openSetup(id) {
   inspector.value?.openSetup()
   board.value?.revealNode?.(id)
 }
-const selected = computed(() => graph.value.nodes.find((n) => n.id === state.value.selection) ?? null)
+// Single-item behaviour (inspector, reveal, path marks) applies only when exactly one thing is selected.
+const single = computed(() => (state.value.selection.length === 1 ? state.value.selection[0] : null))
+const selected = computed(() => graph.value.nodes.find((n) => n.id === single.value) ?? null)
 const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
 const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
 const isNew = computed(() => baseVersion.value === null && !props.processKey)
@@ -198,14 +200,15 @@ watch(conflict, (found) => { if (found) reveal(conflictBox) }, { flush: 'post' }
 
 // Only an edit (an op, undo or redo) writes a draft and asks the server; opening, a check's answer and a restore do neither.
 store.onChange((snap, { committed }) => {
-  const moved = snap.selection !== state.value.selection
+  const after = snap.selection.length === 1 ? snap.selection[0] : null
+  const moved = snap.selection.join() !== state.value.selection.join()
   state.value = snap
-  if (pathMark.value && (committed || snap.selection !== pathMark.value.selection)) pathMark.value = null
+  if (pathMark.value && (committed || after !== pathMark.value.selection)) pathMark.value = null
   // Spec §4: the board pans so a block just selected stays in view beside the inspector (a no-op for an edge or a note).
   if (moved) clearTimeout(clickPanTimer)
-  if (moved && snap.selection && !focusing) {
-    if (byPointer) clickPanTimer = setTimeout(() => board.value?.revealNode?.(snap.selection), 300)
-    else board.value?.revealNode?.(snap.selection)
+  if (moved && after && !focusing) {
+    if (byPointer) clickPanTimer = setTimeout(() => board.value?.revealNode?.(after), 300)
+    else board.value?.revealNode?.(after)
   }
   if (!committed) return
   started.value = true // an edit under the start card shows the board it changed
@@ -443,7 +446,7 @@ function openData(name) {
 }
 function selectPath(path) {
   setMode('path')
-  pathMark.value = { path, selection: state.value.selection }
+  pathMark.value = { path, selection: single.value }
 }
 
 // Decision 2: a fix is ops against the graph its check answered. Anything drawn since makes it stale.
@@ -757,7 +760,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
         <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
           :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
-          @ops="dispatch" @select="pickBlock($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
+          @ops="dispatch" @select="pickBlock($event)" @toggle="store.toggle($event)" @select-many="store.selectMany($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
           @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
           <template #card>
             <RunResultCard v-if="tryRun && runState?.done" :text="cardText" :steps="tryRun.view.steps.length" :ok="tryRun.ok" @path="board.run.viewPath()" @all="board.fit()" />

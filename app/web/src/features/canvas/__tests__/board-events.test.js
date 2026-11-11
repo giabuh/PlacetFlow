@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newGraph, newBlockOps, PALETTE } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
-import { withoutRemovals, dropOps, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, isPan, isStepKey, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
+import { clipboardKey, withoutRemovals, dropOps, isBlockKind, opsFromLayout, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromNodeChanges, isPan, isStepKey, READABLE_ZOOM, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
 import { splitGraph } from './split-graph.js'
 
@@ -268,4 +268,26 @@ test('a pan is a pointer that moved more than 4px while down', () => {
   assert.equal(isPan(null, { clientX: 9, clientY: 9 }), false)
   assert.equal(isPan({ x: 0, y: 0 }, { clientX: 2, clientY: 2 }), false)
   assert.equal(isPan({ x: 0, y: 0 }, { clientX: 5, clientY: 1 }), true)
+})
+
+test('a list selection: Delete removes every block, an arrow moves every block', () => {
+  const g = withEnd(graph())
+  const ids = ['end-approved', 'end-extra']
+  assert.deepEqual(opsFromKey(g, ids, { key: 'Delete' }), [{ op: 'removeNode', id: 'end-extra' }], 'the first end stays')
+  assert.deepEqual(opsFromKey(g, ids, { key: 'ArrowDown' }).map((o) => o.id), ids)
+  assert.equal(opsFromKey(g, [], { key: 'Delete' }), null)
+  assert.deepEqual(opsFromKey(g, ['end-approved'], { key: 'Delete' }), [{ op: 'removeNode', id: 'end-approved' }])
+})
+
+test('clipboard keys: Ctrl/Cmd + C, V, D; ignored in fields, with a dialog open, or with other modifiers', () => {
+  const doc = (open) => ({ querySelector: () => (open ? {} : null) })
+  const press = (key, o = {}, d = doc(false)) => clipboardKey({ key, target: { closest: () => null }, ...o }, d)
+  assert.equal(press('c', { ctrlKey: true }), 'copy')
+  assert.equal(press('V', { metaKey: true }), 'paste')
+  assert.equal(press('d', { ctrlKey: true }), 'duplicate')
+  assert.equal(press('c'), null)
+  assert.equal(press('x', { ctrlKey: true }), null)
+  assert.equal(press('c', { ctrlKey: true, shiftKey: true }), null)
+  assert.equal(press('c', { ctrlKey: true, target: { closest: (q) => (q.includes('input') ? {} : null) } }), null, 'typing in a field')
+  assert.equal(press('c', { ctrlKey: true }, doc(true)), null, 'a dialog is open')
 })

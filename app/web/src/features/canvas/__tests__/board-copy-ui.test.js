@@ -12,10 +12,11 @@ register(`data:text/javascript,${encodeURIComponent(`export async function resol
 }`)}`)
 const { mountSfc } = await import('../../../../dev/mount-sfc.mjs')
 
+const list = (selection) => (selection === null ? [] : [selection].flat())
 async function mount(selection, graph = splitGraph()) {
   const events = []
   const page = await mountSfc('features/canvas/components/CanvasBoard.vue', {
-    graph, selection, onSelect: (id) => events.push(['select', id]), onOpenSetup: (id) => events.push(['open-setup', id]), onOps: (ops) => events.push(['ops', ops]),
+    graph, selection: list(selection), onSelect: (id) => events.push(['select', id]), onOpenSetup: (id) => events.push(['open-setup', id]), onOps: (ops) => events.push(['ops', ops]),
   })
   const flow = page.need('flow').props
   const key = (k) => page.find((p) => p['aria-label'] === 'Khung vẽ').props.onKeydown({ key: k, target: {}, preventDefault() {} })
@@ -77,7 +78,7 @@ test('hovering a block for 300 ms shows its card; leaving, a drag or the selecte
   const g = splitGraph()
   const a1 = g.nodes.find((n) => n.kind === 'approval')
   const mountHover = async (selection) => {
-    const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph: g, catalog: CATALOG, selection })
+    const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph: g, catalog: CATALOG, selection: list(selection) })
     page.find((p) => p['aria-label'] === 'Khung vẽ').getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700 })
     const flow = page.need('flow').props
     const enter = (id) => flow.onNodeMouseEnter({ event: { target: { getBoundingClientRect: () => ({ left: 100, top: 200, width: 96, height: 96, bottom: 296 }) } }, node: { id, type: 'block' } })

@@ -14,8 +14,9 @@ import NoteNode from './NoteNode.vue'
 import FlowEdge from './FlowEdge.vue'
 import InsertPicker from './InsertPicker.vue'
 import BlockHoverCard from './BlockHoverCard.vue'
+import SelectionToolbar from './SelectionToolbar.vue'
 import { blockFacts } from '../model/block-facts.js'
-import { withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
+import { asList, clipboardKey, withoutRemovals, dropOps, isBlockKind, isPan, isStepKey, opsFromConnect, opsFromEdgeChanges, opsFromKey, opsFromLayout, opsFromNodeChanges, revealShift, startViewport, viewCentre } from '../model/board-events.js'
 import { KIND_FAMILY, KIND_SVG, newBlockOps, titleOf } from '../model/blocks.js'
 import { TILE } from '../model/tile-tones.js'
 import { insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps } from '../model/insert.js'
@@ -27,6 +28,8 @@ import { toFlowEdges, toFlowNodes } from '../model/flow-view.js'
 import { autoLayout, splitEnds } from '../model/layout.js'
 import { applyOps, cannotRemove } from '../model/ops.js'
 import { baseOf, boxOf, copiesOf, copyId, deleteTarget, isCopy } from '../model/copies.js'
+import { START_NOTICE, copyOf, duplicateOps, getClipboard, pasteOps, setClipboard } from '../model/clipboard.js'
+import { canGroup, groupNodeId, groupOps } from '../model/groups.js'
 import { createRunDriver } from '../model/run-driver.js'
 import { toast } from '../../../ui/toast.js'
 
@@ -34,7 +37,7 @@ const props = defineProps({
   graph: { type: Object, required: true },
   findings: { type: Array, default: () => [] },
   dataMap: { type: Object, default: () => ({}) },
-  selection: { type: String, default: null },
+  selection: { type: Array, default: () => [] }, // the store's list of selected ids
   editing: Boolean,
   overlay: { type: Object, default: null },
   assistantNotes: { type: Object, default: () => ({}) },
@@ -42,10 +45,12 @@ const props = defineProps({
   tryOpen: { type: Boolean, default: false }, // the try panel is open: the minimap steps aside
   rightInset: { type: Function, default: () => 0 }, // px the open try panel covers on the right: the camera works on what is left
 })
-const emit = defineEmits(['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'])
-const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
+const emit = defineEmits(['ops', 'select', 'toggle', 'select-many', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'])
+const { setCenter, screenToFlowCoordinate, applyNodeChanges, applyEdgeChanges, getNodes, getSelectedNodes, getViewport, setViewport, dimensions, findNode, updateNode } = useVueFlow()
 const legacy = inject('legacyTheme', false) // the drag ghost lives on the document, so it carries the canvas look itself
 const root = ref(null)
+// Single-item behaviour (hover card, flow highlight, Delete on a copy) applies when exactly one thing is selected.
+const only = computed(() => (props.selection.length === 1 ? props.selection[0] : null))
 const linking = ref(null) // read by the provide below, so declared before it
 
 // Vue Flow measures the node's height itself, so a branch with many ports grows past the default size.
@@ -62,7 +67,7 @@ function rebuild() {
   geoCache.clear()
   nodes.value = toFlowNodes(props.graph, { findings: props.findings, dataMap: props.dataMap, selection: props.selection, overlay: props.overlay, assistantNotes: props.assistantNotes, catalog: props.catalog })
     .map((n) => ({ ...n, height: undefined, ...(n.id === settled && { data: { ...n.data, settle: true } }) }))
-  edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay, catalog: props.catalog }).map((e) => ({ ...e, selected: e.id === props.selection, class: edgeClass(e) }))
+  edges.value = toFlowEdges(props.graph, { findings: props.findings, overlay: props.overlay, catalog: props.catalog }).map((e) => ({ ...e, selected: props.selection.includes(e.id), class: edgeClass(e) }))
 }
 // A graph replaced mid-drag (a check answer) would make the dragged block jump, so it waits for the drop.
 watch(() => [props.graph, props.findings, props.dataMap, props.selection, props.overlay, props.assistantNotes, props.catalog], () => (dragging.value ? (stale = true) : rebuild()), { immediate: true })
@@ -71,7 +76,7 @@ watch(() => [props.graph, props.findings, props.dataMap, props.selection, props.
 // an overlay. Blocks, copies, notes and edges read it through the provide below and only change a class, so no route is rebuilt.
 const hovered = ref(null)
 const flow = computed(() => {
-  const id = dragging.value || props.overlay ? null : hovered.value ?? props.selection
+  const id = dragging.value || props.overlay ? null : hovered.value ?? only.value
   if (!id || !props.graph.nodes.some((n) => n.id === id)) return null
   const ends = splitEnds(props.graph)
   const nodes = new Set([id]) // board ids: the block, the blocks at the other ends, and the copies of the edges into an end
@@ -101,14 +106,16 @@ provide('canvas-board', {
 })
 // An outcome copy selects its end; the copy clicked last is kept so Delete removes only its edge (spec §2.4).
 let lastCopy = null
-watch(() => props.selection, (s) => { if (baseOf(lastCopy) !== s) lastCopy = null })
+watch(only, (s) => { if (baseOf(lastCopy) !== s) lastCopy = null })
 // Link mode: the next block clicked is the note's target; Escape or a click on the board cancels.
-function onNodeClick({ node }) {
+function onNodeClick({ node, event }) {
   const id = baseOf(node.id)
   lastCopy = null
   if (linking.value && node.type === 'block') {
     emit('note-link', { id: linking.value, target: id })
     linking.value = null
+  } else if (node.type === 'block' && (event?.shiftKey || event?.ctrlKey || event?.metaKey)) {
+    emit('toggle', id) // Shift or Ctrl click adds the block to the selection or takes it out
   } else {
     lastCopy = isCopy(node.id) ? node.id : null
     emit('select', id)
@@ -149,7 +156,7 @@ function showCard(node, el) {
   const base = props.graph.nodes.find((n) => n.id === baseOf(node.id))
   const box = root.value?.getBoundingClientRect?.()
   const r = el?.getBoundingClientRect?.()
-  if (!base || !box || !r || !props.catalog || dragging.value || moving || base.id === props.selection) return
+  if (!base || !box || !r || !props.catalog || dragging.value || moving || base.id === only.value) return
   // Shown hidden first so its own size can be measured, then placed.
   hover.value = { facts: blockFacts(base, props.graph, { catalog: props.catalog, dataMap: props.dataMap, findings: props.findings }), at: { left: 0, top: 0, arrow: 0, up: true, hidden: true } }
   nextTick(() => {
@@ -166,21 +173,84 @@ function onEnter({ event, node }) {
 }
 const onLeave = () => { hideCard(); hovered.value = null }
 const moveTo = (on) => { moving = on; if (on) hideCard() }
-watch(() => props.selection, hideCard)
+watch(only, hideCard)
 onBeforeUnmount(hideCard)
 
 const onConnect = (c) => send(opsFromConnect(props.graph, c))
 
 const typing = (el) => el?.closest?.('input, textarea, select, [contenteditable="true"]')
+// What Delete removes: the clicked copy's edge for one selected block, every selected block otherwise.
+const removeTargets = () => (only.value ? [deleteTarget(props.graph, only.value, lastCopy)] : props.selection)
+function removeSelected() {
+  const why = cannotRemove(props.graph, removeTargets())
+  if (why) { toast({ title: why, tone: 'bad' }); return }
+  send(opsFromKey(props.graph, props.selection, { key: 'Delete' }, lastCopy))
+}
+
+// Copy and paste (spec 2026-11-11 §3). The selected blocks, never an edge or a note.
+const GROUP_PREFIX = groupNodeId('')
+// A selected collapsed group (group:<id>) stands for its members.
+const blockIds = () => props.selection.filter((id) => id.startsWith(GROUP_PREFIX) || props.graph.nodes.some((n) => n.id === id))
+function copySelection() {
+  const ids = blockIds()
+  const payload = copyOf(props.graph, ids)
+  if (!payload) { if (ids.length) toast({ title: START_NOTICE, tone: 'bad' }); return }
+  setClipboard(payload)
+  toast({ title: `Đã sao chép ${payload.nodes.length} khối` })
+}
+// Where a paste goes: under the pointer when it is over the board, else the middle of the view.
+let pointer = null
+const pointerOut = () => { pointer = null }
+function pasteAt() {
+  const box = root.value?.getBoundingClientRect?.()
+  const over = pointer && box && pointer.x >= box.left && pointer.x <= box.right && pointer.y >= box.top && pointer.y <= box.bottom
+  return over ? screenToFlowCoordinate(pointer) : viewCentre(getViewport(), dimensions.value)
+}
+function placed(r, word) {
+  if (r.error) return toast({ title: r.error, tone: 'bad' })
+  send(r.ops)
+  emit('select-many', r.ids)
+  toast({ title: `Đã ${word} ${r.ids.length} khối` })
+}
+function pasteClipboard() {
+  const payload = getClipboard()
+  if (payload) placed(pasteOps(props.graph, payload, pasteAt()), 'dán')
+}
+function duplicateSelection() {
+  const r = duplicateOps(props.graph, blockIds())
+  if (r) placed(r, 'nhân đôi')
+}
+const GROUP_NONE = { ok: false, reason: '' }
+const groupState = computed(() => (blockIds().length > 1 ? canGroup(props.graph, blockIds()) : GROUP_NONE))
+function groupSelection() {
+  const named = (props.graph.groups ?? []).filter((g) => !g.auto).length + 1
+  send(groupOps(props.graph, blockIds(), `Nhóm ${named}`))
+}
+// The toolbar floats above the selected blocks, in screen pixels from the view and the blocks' flow boxes.
+const bar = computed(() => {
+  const ids = blockIds()
+  if (ids.length < 2 || dragging.value || props.overlay) return null
+  const boxes = ids.map((id) => boxOf(props.graph, id)).filter(Boolean)
+  if (boxes.length < 2) return null
+  const left = (Math.min(...boxes.map((b) => b.x)) + Math.max(...boxes.map((b) => b.x + b.w))) / 2
+  const top = Math.min(...boxes.map((b) => b.y))
+  return { count: ids.length, left: Math.round(left * vp.value.zoom + vp.value.x), top: Math.max(8, Math.round(top * vp.value.zoom + vp.value.y) - 52) }
+})
+
 function onKey(e) {
   if (typing(e.target)) return
   if (stepKeys && isStepKey(e, root.value)) { e.preventDefault(); return driver.next() }
-  if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection) {
-    const why = cannotRemove(props.graph, [deleteTarget(props.graph, props.selection, lastCopy)])
+  const clip = clipboardKey(e)
+  if (clip) {
+    e.preventDefault()
+    return clip === 'copy' ? copySelection() : clip === 'paste' ? pasteClipboard() : duplicateSelection()
+  }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && props.selection.length) {
+    const why = cannotRemove(props.graph, removeTargets())
     if (why) { e.preventDefault(); toast({ title: why, tone: 'bad' }); return }
   }
   const r = opsFromKey(props.graph, props.selection, e, lastCopy)
-  if (e.key === 'Escape') linking.value = null
+  if (e.key === 'Escape') { linking.value = null; if (props.selection.length) emit('select', null) }
   if (r === null) return
   e.preventDefault()
   if (r === 'undo' || r === 'redo') emit(r)
@@ -356,7 +426,7 @@ function dragBlock({ kind, event, card }) {
 // An unconnected step on the board aims at edges while Vue Flow drags it, from its body's centre.
 function onNodeDragStart({ node, nodes: all }) {
   hideCard()
-  emit('select', baseOf(node.id))
+  if (!props.selection.includes(baseOf(node.id))) emit('select', baseOf(node.id)) // dragging a selected block keeps the whole selection
   const n = props.graph.nodes.find((x) => x.id === node.id)
   if (session || !n || (all?.length ?? 1) > 1 || n.kind === 'start' || n.kind === 'end' || props.graph.edges.some((e) => e.source === n.id || e.target === n.id)) return
   begin({ node: n.id })
@@ -438,7 +508,13 @@ const onPanDown = (e) => {
   if (e.target?.closest?.('.vue-flow__controls')) driver.userMoved()
 }
 const endPan = () => { down = null }
-const onPanMove = (e) => { if (isPan(down, e)) { down = null; driver.userMoved() } }
+const onPanMove = (e) => {
+  pointer = { x: e.clientX, y: e.clientY }
+  if (isPan(down, e)) { down = null; driver.userMoved() }
+}
+// Shift + drag on the pane is Vue Flow's own selection rectangle (selection-key-code defaults to Shift): it selects through
+// `nodes-change` (applied to its store above), and when the pointer is up the blocks it ended with become the selection.
+const onSelectionEnd = () => emit('select-many', [...new Set(getSelectedNodes.value.filter((n) => n.type === 'block').map((n) => baseOf(n.id)))])
 const onViewport = (v) => { vp.value = v; if (picker.value) closePicker() }
 onBeforeUnmount(() => driver.stop())
 
@@ -479,10 +555,10 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="onPanDown" @pointermove.capture="onPanMove" @pointerup.capture="endPan" @pointercancel.capture="endPan" @wheel.capture="driver.userMoved()">
+  <div ref="root" class="relative h-full min-h-80 w-full" tabindex="0" aria-label="Khung vẽ" @keydown="onKey" @pointerdown.capture="onPanDown" @pointermove.capture="onPanMove" @pointerup.capture="endPan" @pointercancel.capture="endPan" @pointerleave="pointerOut" @wheel.capture="driver.userMoved()">
     <VueFlow :nodes="nodes" :edges="edges" :class="{ 'blk-focus': flow }" :apply-default="false" :delete-key-code="null" :disable-keyboard-a11y="true"
       :min-zoom="0.2" :max-zoom="2" :zoom-on-double-click="false" @nodes-change="onNodesChange" @edges-change="onEdgesChange" @connect="onConnect"
-      @viewport-change="onViewport" @node-click="onNodeClick" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
+      @viewport-change="onViewport" @node-click="onNodeClick" @selection-end="onSelectionEnd" @node-double-click="onNodeDouble" @node-drag-start="onNodeDragStart" @node-drag="onNodeDrag" @node-drag-stop="finish(false)" @node-mouse-enter="onEnter" @node-mouse-leave="onLeave"
       @move-start="moveTo(true)" @move-end="moveTo(false)" @edge-click="({ edge }) => graph.edges.some((x) => x.id === edge.id) && emit('select', edge.id)"
       @pane-click="emit('select', null); linking = null">
       <template #node-block="p"><BlockNode v-bind="p" /></template>
@@ -504,6 +580,8 @@ defineExpose({
         <circle class="blk-dot" :cx="dot.x" :cy="dot.y" />
       </g>
     </svg>
+    <SelectionToolbar v-if="bar" class="absolute z-20 -translate-x-1/2" :style="{ left: `${bar.left}px`, top: `${bar.top}px` }" :count="bar.count" :group="groupState"
+      @copy="copySelection" @group="groupSelection" @remove="removeSelected" />
     <div ref="cardBox" class="absolute top-3 left-3 z-20"><slot name="card" /></div>
     <!-- The drop preview: landing spot (red where it would cover a block), ⊕ on the aimed edge, the aimed port and a line to the spot. -->
     <svg v-if="hint" class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">

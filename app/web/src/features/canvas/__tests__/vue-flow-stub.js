@@ -5,7 +5,10 @@ import { defineComponent, h, inject, ref } from 'vue'
 
 export * from '@vue-flow/core'
 export const VueFlow = defineComponent({ inheritAttrs: false, setup: (_, { attrs }) => { const board = inject('canvas-board', null); return () => h('vueflow', { ...attrs, id: 'flow', board }) } })
+// What the board's selection rectangle ended with; a test sets it before calling onSelectionEnd.
+export const selectedNodes = ref([])
 export const useVueFlow = () => ({
+  getSelectedNodes: selectedNodes,
   setCenter() {}, setViewport() {}, screenToFlowCoordinate: (p) => p, applyNodeChanges() {}, applyEdgeChanges() {}, getNodes: ref([]),
   getViewport: () => ({ x: 0, y: 0, zoom: 1 }), dimensions: ref({ width: 0, height: 0 }), findNode: () => null, updateNode() {},
 })

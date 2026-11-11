@@ -12,12 +12,16 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
   const listeners = new Set()
 
   const reset = (g, v, d) => {
-    s = { graph: g, selection: null, viewOnly: v, diagram: d, findings: [], dataMap: null }
+    s = { graph: g, selection: [], viewOnly: v, diagram: d, findings: [], dataMap: null }
     past = []
     future = []
   }
-  const exists = (id) => id !== null && [...s.graph.nodes, ...s.graph.edges, ...s.graph.notes].some((x) => x.id === id)
-  const keepSelection = () => { if (!exists(s.selection)) s.selection = null }
+  const known = () => new Set([...s.graph.nodes, ...s.graph.edges, ...s.graph.notes].map((x) => x.id))
+  // The selection is a list of ids; an id the graph no longer has drops out.
+  const keepSelection = () => {
+    const all = known()
+    if (s.selection.some((id) => !all.has(id))) s.selection = s.selection.filter((id) => all.has(id))
+  }
   const build = () => {
     snap = Object.freeze({ ...s, canUndo: past.length > 0, canRedo: future.length > 0 })
   }
@@ -78,7 +82,20 @@ export function createGraphState({ graph, viewOnly = null, diagram = null }) {
       return emit(true)
     },
     select(id) {
-      s.selection = id ?? null
+      s.selection = id ? [id] : []
+      return emit(false)
+    },
+    toggle(id) {
+      s.selection = s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]
+      return emit(false)
+    },
+    selectMany(ids) {
+      const all = known()
+      s.selection = [...new Set(ids ?? [])].filter((id) => all.has(id))
+      return emit(false)
+    },
+    clear() {
+      s.selection = []
       return emit(false)
     },
     adopt(g) {

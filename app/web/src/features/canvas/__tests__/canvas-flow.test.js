@@ -23,8 +23,8 @@ register(`data:text/javascript,${encodeURIComponent(`
     if (url.endsWith('/canvas/components/CanvasBoard.vue')) return { format: 'module', shortCircuit: true, source: \`
       import { h } from 'vue'
       export default {
-        props: { graph: Object, findings: Array, dataMap: Object, selection: String, editing: Boolean, overlay: Object, assistantNotes: Object, tryOpen: Boolean, rightInset: Function },
-        emits: ['ops', 'select', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'],
+        props: { graph: Object, findings: Array, dataMap: Object, selection: Array, editing: Boolean, overlay: Object, assistantNotes: Object, tryOpen: Boolean, rightInset: Function },
+        emits: ['ops', 'select', 'toggle', 'select-many', 'undo', 'redo', 'unresolved', 'note-text', 'note-link', 'open-setup', 'run-state'],
         setup(props, { emit, expose, slots }) {
           const board = { props, emit, focused: [], revealed: [], started: [], calls: [] }
           globalThis.canvasBoard = board
@@ -472,7 +472,7 @@ test('a deploy refused with findings closes the dialog and opens the list, whose
   screen.named('c-finding-0').props.onClick()
   await settle()
   assert.deepEqual(screen.board.focused, ['tbmReview'])
-  assert.equal(screen.board.props.selection, 'tbmReview')
+  assert.deepEqual(screen.board.props.selection, ['tbmReview'])
   screen.named('c-todo').props.onClick()
   await settle()
   screen.named('c-finding-1').props.onClick()
@@ -646,7 +646,7 @@ test('selecting a block opens the inspector beside the board', async () => {
   assert.ok(screen.named('i-name-edit'))
   screen.named('i-close').props.onClick()
   await settle()
-  assert.equal(screen.board.props.selection, null)
+  assert.deepEqual(screen.board.props.selection, [])
 })
 
 test('a double-click on a block (open-setup) selects it and opens its setup dialog', async () => {
@@ -654,7 +654,7 @@ test('a double-click on a block (open-setup) selects it and opens its setup dial
   const rule = screen.board.props.graph.nodes.find((n) => n.kind === 'rule')
   assert.ok(rule, 'the bundled process has a rule block')
   await screen.emit('open-setup', rule.id)
-  assert.equal(screen.board.props.selection, rule.id)
+  assert.deepEqual(screen.board.props.selection, [rule.id])
   assert.ok(screen.find('i-r-role'), 'the rule dialog is open')
 })
 
@@ -673,7 +673,7 @@ test('selecting an edge keeps the inspector closed and passes the selection back
   const screen = await open()
   const edge = screen.board.props.graph.edges[0].id
   await screen.emit('select', edge)
-  assert.equal(screen.board.props.selection, edge)
+  assert.deepEqual(screen.board.props.selection, [edge])
   assert.equal(screen.board.props.editing, false)
   assert.ok(!screen.named('i-name-edit'))
 })
@@ -1239,4 +1239,19 @@ test('arriving from the management page with "Vẽ tiếp bản nháp" opens the
   assert.doesNotMatch(resumed.text(), /Có bản nháp/)
   assert.equal(resumed.board.props.graph.process.name, 'Của tôi')
   assert.ok(storage.getItem(NEW))
+})
+
+test('a selection of several blocks keeps the inspector closed; one block opens it again', async () => {
+  const screen = await open()
+  const [a, b] = screen.board.props.graph.nodes.filter((n) => n.kind !== 'start').map((n) => n.id)
+  await screen.emit('select-many', [a, b])
+  assert.deepEqual(screen.board.props.selection, [a, b])
+  assert.equal(screen.board.props.editing, false)
+  assert.ok(!screen.named('i-name-edit'))
+  await screen.emit('toggle', b)
+  assert.deepEqual(screen.board.props.selection, [a])
+  assert.equal(screen.board.props.editing, true)
+  await screen.emit('toggle', b)
+  assert.deepEqual(screen.board.props.selection, [a, b])
+  assert.equal(screen.board.props.editing, false)
 })
