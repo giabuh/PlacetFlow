@@ -92,9 +92,11 @@ test('the chevron, a double-click and the frame chevron toggle the group; the op
   page.unmount()
 })
 
-test('hovering a collapsed group or its frame outlines the blocks it repeats and dims the rest', async () => {
+test('hovering a collapsed group or its frame outlines the blocks it repeats and dims the rest', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { page, flow } = await mount(laid)
   flow.onNodeMouseEnter({ event: {}, node: { id: GNODE, type: 'group', data: { group: GID } } })
+  t.mock.timers.tick(600)
   const { originals, flow: f } = flow.board
   assert.deepEqual([...originals.value].sort(), ['lookup', 'route', 'rule'])
   assert.ok(f.value.nodes.has(GNODE) && f.value.nodes.has('lookup') && !f.value.nodes.has('start'))
@@ -105,6 +107,7 @@ test('hovering a collapsed group or its frame outlines the blocks it repeats and
   page.unmount()
   const open = await mount(expanded)
   open.flow.board.hoverFrame(`group-frame:${GID}`, true)
+  t.mock.timers.tick(600)
   assert.deepEqual([...open.flow.board.originals.value].sort(), ['lookup', 'route', 'rule'])
   assert.ok(open.flow.board.flow.value.nodes.has('recheckRule'))
   open.flow.board.hoverFrame(`group-frame:${GID}`, false)

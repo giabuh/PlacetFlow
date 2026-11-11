@@ -71,9 +71,9 @@ export function dropTarget(graph, point, { routes = {}, ports = portPoints(graph
 }
 
 // How far each drawn item (block, outcome copy, note; board ids) moves under the position ops of `ops`, `skip` (the block
-// being placed) aside. Only the moves are applied, so the copies keep their ids and follow their sources.
+// being placed, or the chain: an id or a list) aside. Only the moves are applied, so the copies keep their ids and follow their sources.
 export function shiftOf(graph, ops, skip) {
-  const moves = ops.filter((o) => o.op === 'setProps' && o.path === 'position' && o.id !== skip)
+  const moves = ops.filter((o) => o.op === 'setProps' && o.path === 'position' && ![skip].flat().includes(o.id))
   if (!moves.length) return {}
   const now = Object.fromEntries(shownBoxes(graph).map((b) => [b.id, b]))
   const out = {}

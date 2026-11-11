@@ -5,7 +5,7 @@ import { register } from 'node:module'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
 import { newBlockOps, newGraph } from '../model/blocks.js'
 import { dropOps } from '../model/board-events.js'
-import { insertExistingOnEdgeOps } from '../model/insert.js'
+import { MULTI_WIRED, insertExistingOnEdgeOps, spliceChainOps } from '../model/insert.js'
 import { applyOps } from '../model/ops.js'
 
 // The pointer-drag tests mount CanvasBoard over the Vue Flow stand-in (as board-copy-ui.test.js does).
@@ -304,6 +304,96 @@ test('an unconnected block let go over an edge is inserted into it instead of mo
     await page.settle()
     assert.deepEqual(events, [['ops', insertExistingOnEdgeOps(g, add.id, 'f1')]])
   } finally { done() }
+})
+
+// start -> a -> b -> c -> end-approved, and m -> n -> end-rejected further down: a chain a b c and a second line to drop it on.
+function chainBoard(extraEdges = [], groups = []) {
+  let g = newGraph({ managers: [] })
+  const ids = {}
+  for (const [k, x, y] of [['a', 300, 0], ['b', 500, 0], ['c', 700, 0], ['m', 300, 400], ['n', 700, 400]]) {
+    const add = newBlockOps(g, 'lookup', { x, y })
+    g = applyOps(g, add.ops)
+    ids[k] = add.id
+  }
+  const e = ([id, source, target]) => ({ id, source, port: 'out', target, label: '' })
+  g = { ...g, groups, edges: [['s', 'start', ids.a], ['ab', ids.a, ids.b], ['bc', ids.b, ids.c], ['cf', ids.c, 'end-approved'], ['mn', ids.m, ids.n], ['nf', ids.n, 'end-rejected'], ...extraEdges.map(([i, f, t]) => [i, ids[f] ?? f, ids[t] ?? t])].map(e) }
+  return { g, ids }
+}
+
+test('a group dragged onto an edge is spliced in as one ops emit; the edge, a label and the landing outlines show while aimed', async () => {
+  const { ids, g: bare } = chainBoard()
+  const g = { ...bare, groups: [{ id: 'nhom1', name: 'Nhóm 1', nodes: [ids.a, ids.b, ids.c], collapsed: true, auto: false }] }
+  const { win, events, page, flow, done } = await mountBoard(g)
+  try {
+    const mid = flow().edges.find((e) => e.id === 'mn').data.route.mid
+    const node = flow().nodes.find((n) => n.id === 'group:nhom1')
+    flow().onNodeDragStart({ node, nodes: [node] })
+    assert.equal(win.captured('keydown'), true)
+    flow().onNodeDrag({ node: { ...node, position: { x: mid.x - 48, y: mid.y - 48 } }, nodes: [{ ...node, position: { x: mid.x - 48, y: mid.y - 48 } }] })
+    await page.settle()
+    assert.match(flow().edges.find((e) => e.id === 'mn').class, /blk-drop-edge/)
+    assert.match(page.text, /Chèn vào giữa .+ → .+/)
+    flow().onNodesChange([{ id: 'group:nhom1', type: 'position', dragging: false }])
+    await page.settle()
+    assert.equal(events.length, 1)
+    const ops = events[0][1]
+    assert.ok(ops.some((o) => o.op === 'removeEdge' && o.id === 'mn'))
+    assert.deepEqual(ops.filter((o) => o.op === 'addEdge').map((o) => [o.edge.source, o.edge.target]).sort(), [['start', 'end-approved'], [ids.c, ids.n], [ids.m, ids.a]].sort())
+    assert.doesNotMatch(flow().edges.find((e) => e.id === 'mn').class, /blk-drop-edge/)
+  } finally { done() }
+})
+
+test('three blocks picked together and dragged onto an edge splice as spliceChainOps says, in one emit', async () => {
+  const { g, ids } = chainBoard()
+  const { events, page, flow, done } = await mountBoard(g)
+  try {
+    const mid = flow().edges.find((e) => e.id === 'mn').data.route.mid
+    const picked = [ids.a, ids.b, ids.c].map((id) => ({ ...flow().nodes.find((n) => n.id === id) }))
+    const moved = picked.map((n, i) => ({ ...n, position: { x: mid.x - 48 + (i - 1) * 200, y: mid.y - 48 } }))
+    flow().onNodeDragStart({ node: picked[1], nodes: picked })
+    flow().onNodeDrag({ node: moved[1], nodes: moved })
+    await page.settle()
+    flow().onNodesChange(moved.map((n) => ({ id: n.id, type: 'position', dragging: false })))
+    await page.settle()
+    assert.deepEqual(events, [['ops', spliceChainOps(g, [ids.a, ids.b, ids.c], 'mn').ops]])
+  } finally { done() }
+})
+
+test('a chain wired to more than one thing shows the hint and moves instead of splicing; Esc and an own edge splice nothing', async () => {
+  const { g, ids } = chainBoard([['loop', 'm', 'a']]) // m also feeds a: two wires into the chain
+  const { win, events, page, flow, done } = await mountBoard(g)
+  try {
+    const mid = flow().edges.find((e) => e.id === 'nf').data.route.mid
+    const picked = [ids.a, ids.b, ids.c].map((id) => ({ ...flow().nodes.find((n) => n.id === id) }))
+    const over = picked.map((n, i) => ({ ...n, position: { x: mid.x - 48 + (i - 1) * 200, y: mid.y - 48 } }))
+    flow().onNodeDragStart({ node: picked[1], nodes: picked })
+    flow().onNodeDrag({ node: over[1], nodes: over })
+    await page.settle()
+    assert.ok(page.text.includes(MULTI_WIRED))
+    assert.doesNotMatch(flow().edges.find((e) => e.id === 'nf').class, /blk-drop-edge/)
+    flow().onNodesChange(over.map((n) => ({ id: n.id, type: 'position', dragging: false, position: n.position })))
+    await page.settle()
+    assert.equal(events.length, 1)
+    assert.ok(events[0][1].every((o) => o.op === 'setProps' && o.path === 'position'), 'a plain move')
+    assert.equal(win.listening(), 0)
+  } finally { done() }
+  const calm = chainBoard()
+  const b2 = await mountBoard(calm.g)
+  try {
+    const mid = b2.flow().edges.find((e) => e.id === 'mn').data.route.mid
+    const picked = [calm.ids.a, calm.ids.b, calm.ids.c].map((id) => ({ ...b2.flow().nodes.find((n) => n.id === id) }))
+    const over = picked.map((n) => ({ ...n, position: { x: mid.x - 48, y: mid.y - 48 } }))
+    b2.flow().onNodeDragStart({ node: picked[0], nodes: picked })
+    b2.flow().onNodeDrag({ node: over[0], nodes: over })
+    await b2.page.settle()
+    assert.match(b2.flow().edges.find((e) => e.id === 'mn').class, /blk-drop-edge/)
+    b2.win.fire('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} })
+    await b2.page.settle()
+    assert.doesNotMatch(b2.flow().edges.find((e) => e.id === 'mn').class, /blk-drop-edge/)
+    b2.flow().onNodesChange(over.map((n) => ({ id: n.id, type: 'position', dragging: false, position: n.position })))
+    await b2.page.settle()
+    assert.ok(b2.events.length === 1 && b2.events[0][1].every((o) => o.op === 'setProps'), 'Esc leaves a plain move')
+  } finally { b2.done() }
 })
 
 test('a palette card picks on a click and hands over its drag past 4px, then its click picks nothing', async () => {

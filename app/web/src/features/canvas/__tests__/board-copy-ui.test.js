@@ -124,7 +124,9 @@ test('a double-click on a copy asks for the setup of its end; the start block se
 })
 
 // The flow highlight (spec 2026-11-11 §7.2): the board's provided `flow` names what stays lit; blocks, notes and edges only add a class.
-test('hover or selection lights the block, its edges, their other ends and the copies; hover wins; none while dragging', async () => {
+test('hover or selection lights the block, its edges, their other ends and the copies; hover wins; none while dragging', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const rest = async (page) => { t.mock.timers.tick(600); await page.settle() } // the hover flow waits for the pointer to rest
   const g = splitGraph()
   const [a1, a2] = g.nodes.filter((n) => n.kind === 'approval').map((n) => n.id)
   const lit = (flow) => { const f = flow.board.flow.value; return f && { nodes: [...f.nodes].sort(), edges: [...f.edges].sort(), out: [...f.out].sort() } }
@@ -132,17 +134,17 @@ test('hover or selection lights the block, its edges, their other ends and the c
   const sel = { nodes: [a1, a2, 'end-rejected#no1', 'start'].sort(), edges: ['ok1', 'no1', 's'].sort(), out: ['no1', 'ok1'] }
   assert.deepEqual(lit(flow), sel)
   flow.onNodeMouseEnter({ event: {}, node: { id: a2, type: 'block' } })
-  await page.settle()
+  await rest(page)
   assert.deepEqual(lit(flow), { nodes: [a1, a2, 'end-approved', 'end-rejected#no2'].sort(), edges: ['no2', 'ok1', 'ok2'], out: ['no2', 'ok2'] })
   flow.onNodeMouseEnter({ event: {}, node: { id: 'end-rejected#no1', type: 'block' } }) // a copy answers for its end
-  await page.settle()
+  await rest(page)
   assert.deepEqual(lit(flow), { nodes: [a1, a2, 'end-rejected#no1', 'end-rejected#no2'].sort(), edges: ['no1', 'no2'], out: [] })
   flow.onNodeMouseEnter({ event: {}, node: { id: 'note-x', type: 'note' } }) // a note is no block: the selection shows
-  await page.settle()
+  await rest(page)
   assert.deepEqual(lit(flow), sel)
   flow.onNodeMouseEnter({ event: {}, node: { id: a2, type: 'block' } })
   flow.onNodesChange([{ type: 'position', id: a2, dragging: true }])
-  await page.settle()
+  await rest(page)
   assert.equal(lit(flow), null)
   flow.onNodesChange([{ type: 'position', id: a2, dragging: false }])
   flow.onNodeMouseLeave({})
@@ -152,12 +154,43 @@ test('hover or selection lights the block, its edges, their other ends and the c
   const none = await mount(null, g)
   assert.equal(lit(none.flow), null)
   none.flow.onNodeMouseEnter({ event: {}, node: { id: a1, type: 'block' } })
-  await none.page.settle()
+  await rest(none.page)
   assert.ok(lit(none.flow))
   none.flow.onNodeMouseLeave({})
   await none.page.settle()
   assert.equal(lit(none.flow), null)
   none.page.unmount()
+})
+
+test('the hover flow shows only after the pointer rests 600 ms on the same block; a click shows at once; leaving clears at once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const g = splitGraph()
+  const [a1, a2] = g.nodes.filter((n) => n.kind === 'approval').map((n) => n.id)
+  const { page, flow } = await mount(null, g)
+  const lit = () => !!flow.board.flow.value
+  flow.onNodeMouseEnter({ event: {}, node: { id: a1, type: 'block' } })
+  t.mock.timers.tick(599)
+  await page.settle()
+  assert.equal(lit(), false)
+  flow.onNodeMouseEnter({ event: {}, node: { id: a2, type: 'block' } }) // another block restarts the wait
+  t.mock.timers.tick(599)
+  await page.settle()
+  assert.equal(lit(), false)
+  t.mock.timers.tick(1)
+  await page.settle()
+  assert.equal(lit(), true)
+  flow.onNodeMouseLeave({})
+  await page.settle()
+  assert.equal(lit(), false)
+  flow.onNodeMouseEnter({ event: {}, node: { id: a1, type: 'block' } })
+  flow.onNodeMouseLeave({}) // leaving before it rests cancels it
+  t.mock.timers.tick(1000)
+  await page.settle()
+  assert.equal(lit(), false)
+  page.unmount()
+  const sel = await mount(a1, g) // a selected block lights at once
+  assert.equal(!!sel.flow.board.flow.value, true)
+  sel.page.unmount()
 })
 
 test('outside the flow a block, note and edge dim; an outgoing edge carries the moving dash', async () => {

@@ -37,7 +37,8 @@ function reachRank(graph, out = outEdges(graph)) {
 }
 
 // The members of `ids` (notes and outcome copies left out) in chain order, or the reason they are not one chain.
-export function chainOf(graph, ids) {
+// `open` also accepts a chain with no wire in or no wire out (a drag onto an edge may carry one that is not wired yet).
+export function chainOf(graph, ids, { open = false } = {}) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const set = new Set(ids.filter((id) => byId.has(id)))
   if (set.size < 2) return { reason: NEED_TWO }
@@ -47,7 +48,7 @@ export function chainOf(graph, ids) {
   const outOf = graph.edges.filter((e) => set.has(e.source) && !set.has(e.target))
   // Inside: one simple chain. Outside: any number of wires (a loop back included) into the first member and out of the last.
   const entry = [...set].filter((id) => !inner.some((e) => e.target === id))
-  if (entry.length !== 1 || inner.length !== set.size - 1 || !into.length || !outOf.length) return { reason: NOT_CHAIN }
+  if (entry.length !== 1 || inner.length !== set.size - 1 || (!open && (!into.length || !outOf.length))) return { reason: NOT_CHAIN }
   const order = [entry[0]]
   while (order.length < set.size) {
     const next = inner.filter((e) => e.source === order.at(-1))

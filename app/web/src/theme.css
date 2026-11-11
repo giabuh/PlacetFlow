@@ -399,7 +399,31 @@ main > [data-theme-legacy] {
 }
 .vue-flow .vue-flow__edge.blk-drop-edge .vue-flow__edge-path {
   stroke: var(--color-blue);
-  stroke-width: 2.5;
+  stroke-width: 3.5;
+}
+/* A group or several blocks dragged: the real blocks that follow the pointer are the ghost, so they turn see-through. */
+.vue-flow.blk-chain-drag .vue-flow__node.dragging,
+.vue-flow.blk-chain-drag .vue-flow__node.selected { opacity: 0.55; }
+/* The label beside the aimed edge: what the drop would do, or why the blocks only move. */
+.blk-drop-label {
+  position: absolute;
+  z-index: 30;
+  translate: -50% calc(-100% - 20px);
+  max-width: 320px;
+  border: 1px solid var(--color-blue);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: var(--color-blue);
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.blk-drop-label.blk-drop-label-bad {
+  border-color: var(--color-red);
+  color: var(--color-red-deep);
 }
 .blk-drop-place {
   rx: 22px;
@@ -463,6 +487,8 @@ main > [data-theme-legacy] {
 .vue-flow.blk-moving .vue-flow__edges { opacity: 0; }
 /* Flow highlight (spec 2026-11-11 §7.2): what is outside the hovered or selected block's flow dims; its outgoing edges carry a
    dash that moves with the flow, drawn as an overlay so a back edge keeps its own dashes. */
+.vue-flow .blk-dim,
+.vue-flow.blk-focus .vue-flow__edge-default { transition: opacity 150ms ease-out; }
 .vue-flow .blk-dim { opacity: 0.3; }
 .vue-flow.blk-focus .vue-flow__edge-default { opacity: 0.3; }
 .vue-flow .blk-flow-dash {
@@ -512,6 +538,8 @@ main > [data-theme-legacy] {
   .vue-flow .blk-pulse { animation: none; }
   .vue-flow.blk-moving .vue-flow__node { transition: none; }
   .vue-flow .vue-flow__edges { transition: none; }
+  .vue-flow .blk-dim,
+  .vue-flow.blk-focus .vue-flow__edge-default { transition: none; }
 }
 
 @layer base {
