@@ -10,14 +10,14 @@ cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 export COMPOSE_PATH_SEPARATOR=:
 
-PUB=${DXOS_URL:-http://localhost:9080}
+PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 PACK=app/goi/doanh-nghiep
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 present() { if [ -n "$2" ] && [ "$2" != null ]; then check "$1" true true; else check "$1" true false; fi; }
 token() {
-  curl -s "$PUB/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password -d client_id=dxos-web \
+  curl -s "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
     -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
 }
 declare -A tokens

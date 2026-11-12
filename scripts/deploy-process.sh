@@ -9,8 +9,8 @@ cd "$(dirname "$0")/.."
 for f in "$@"; do [ -f "$f" ] || { echo "No such file: $f" >&2; exit 1; }; done
 set -a; . ./.env; set +a
 
-BASE=${DXOS_URL:-http://localhost:9080}
-token=$(curl -sf "$BASE/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password -d client_id=dxos-web \
+BASE=${PLACETFLOW_URL:-http://localhost:9080}
+token=$(curl -sf "$BASE/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
   -d "username=${ADMIN_USER:-qt.quytrinh}" --data-urlencode "password=${ADMIN_PASSWORD:-$DEMO_USER_PASSWORD}" | jq -r .access_token) \
   || { echo "Could not sign in as ${ADMIN_USER:-qt.quytrinh}" >&2; exit 1; }
 # Piped, not passed as an argument: one argument is capped at 128 KB and a BPMN may be 256 KB.

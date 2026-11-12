@@ -85,7 +85,7 @@ body, .pf-v5-c-login {
   background: url(../img/logo.svg) center / contain no-repeat;
 }
 .pf-v5-c-login__main-header::before {
-  content: "DX-OS · Cổng xác thực SSO nội bộ";
+  content: "PlacetFlow · Cổng xác thực SSO nội bộ";
   display: block;
   /* The parent header is a grid (title | utilities) from desktop widths: this line takes a whole row above the title. */
   grid-column: 1 / -1;

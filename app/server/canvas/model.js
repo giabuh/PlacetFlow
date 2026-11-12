@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// The canvas graph contract (dxos-canvas/1): constants and pure helpers for ids, keys, hidden tables and canonical order.
+// The canvas graph contract (placetflow-canvas/1): constants and pure helpers for ids, keys, hidden tables and canonical order.
 // Every helper returns a new graph and leaves its input alone.
 import { withGuards, labelOf, litDmn } from '../builder/build.js'
 import { COMPARE, ENTRY } from '../workflow/validate.js'
 import { camel, keyFromName } from '../builder/spec-normalize.js'
 import { outcomeOf } from '../workflow/progress.js'
 
-export const FORMAT = 'dxos-canvas/1'
+export const FORMAT = 'placetflow-canvas/1'
 export const KINDS = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'write', 'end']
 export const HUMAN = new Set(['approval', 'approvalTask', 'staff', 'revise'])
 export const AUTOMATIC = new Set(['lookup', 'rule', 'branch', 'screening', 'write'])

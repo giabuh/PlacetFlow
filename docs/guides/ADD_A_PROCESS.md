@@ -175,7 +175,7 @@ Nhãn nhóm lấy từ `api.vai_tro`. Ví dụ: `qt.daotao` (nhóm `phong-dao-ta
 
 ## Bộ kiểm tra từ chối gì
 
-Flowable chạy được mã trong BPMN (script, lớp Java, biểu thức gọi phương thức), nên bộ kiểm tra chỉ nhận những gì DX-OS dùng. Bị từ chối:
+Flowable chạy được mã trong BPMN (script, lớp Java, biểu thức gọi phương thức), nên bộ kiểm tra chỉ nhận những gì PlacetFlow dùng. Bị từ chối:
 
 - `scriptTask`, `callActivity`, `sendTask`, `businessRuleTask` và mọi phần tử ngoài danh sách cho phép.
 - Thuộc tính `flowable:class`, `flowable:delegateExpression`, `flowable:expression`, listener (`executionListener`, `taskListener`), kể cả qua namespace khác (`activiti:`).
@@ -193,12 +193,12 @@ Thông báo lỗi bằng tiếng Việt chỉ rõ phần tử hoặc ô luật s
 
 ## Tệp sinh từ bản thiết kế
 
-Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/dxos:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình mất bản thiết kế nhưng vẫn mở được trên khung vẽ. Khi đó kết quả tải lên có `specStripped` (lý do bằng chữ) (giao diện không hiện lý do); `specStripped` là `null` khi bản thiết kế được giữ.
+Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElements/placetflow:spec`. Khi tải lên, hệ thống dựng lại từ bản thiết kế đó: nếu BPMN không trùng từng byte hoặc DMN khác, quy trình vẫn được triển khai nhưng bỏ bản thiết kế và báo lý do, nên sửa tay rồi tải lên thì quy trình mất bản thiết kế nhưng vẫn mở được trên khung vẽ. Khi đó kết quả tải lên có `specStripped` (lý do bằng chữ) (giao diện không hiện lý do); `specStripped` là `null` khi bản thiết kế được giữ.
 
 Có thể gửi thẳng một bản thiết kế, không cần XML: `from-spec` đổi bản thiết kế thành sơ đồ khối, `deploy` kiểm tra rồi triển khai sơ đồ đó.
 
 ```bash
-token=$(curl -s http://localhost:9080/auth/realms/dxos/protocol/openid-connect/token -d grant_type=password -d client_id=dxos-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
+token=$(curl -s http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token -d grant_type=password -d client_id=placetflow-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 api=http://localhost:9080/api/admin/canvas
 graph=$(jq -c '{spec: .}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/from-spec | jq -c .graph)
 jq -nc --argjson graph "$graph" '{graph: $graph, baseVersion: null}' | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/deploy | jq .
@@ -212,7 +212,7 @@ Trang Quản lý quy trình báo "bước tự động bị kẹt" khi bước t
 
 ```bash
 GW=http://localhost:9080
-svc=$(curl -s "$GW/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=client_credentials -d client_id=dxos-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+svc=$(curl -s "$GW/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=client_credentials -d client_id=placetflow-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 job=$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/management/deadletter-jobs?processInstanceId=<mã hồ sơ>" | jq -r '.data[0].id // empty')
 curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $svc" -H 'Content-Type: application/json' -d '{"action":"move"}' "$GW/workflow/management/deadletter-jobs/$job"
 ```

@@ -103,7 +103,7 @@ test('Review Focus 5: a second suggestion replaces the old notes; a damaged or m
   saveGoiY(storage, 'k', { notes: [{ code: 'a' }], aiCriteria: ['cu'] })
   saveGoiY(storage, 'k', { notes: [], aiCriteria: ['moi'] })
   assert.deepEqual(readGoiY(storage, 'k'), { notes: [], aiCriteria: ['moi'] })
-  assert.equal(goiYKey('dxos.thietKe.an.moi'), 'dxos.thietKe.an.moi.goiY')
+  assert.equal(goiYKey('placetflow.thietKe.an.moi'), 'placetflow.thietKe.an.moi.goiY')
   clearGoiY(storage, 'k')
   assert.equal(readGoiY(storage, 'k'), null)
   assert.equal(readGoiY(memory({ 'k.goiY': '{oops' }), 'k'), null)

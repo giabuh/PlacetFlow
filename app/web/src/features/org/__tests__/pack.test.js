@@ -56,12 +56,12 @@ test('the work is kept in the browser per user and shared by its tabs, never wit
   assert.doesNotMatch(screen, /const (files|preview|result|suggestion|failure|table) = ref\(/)
   assert.match(settings, /const \{ tab \} = kept/)
   const { kept, keepInBrowser, restore } = await import('../pack.js')
-  const store = new Map([['dxos-goi:an', JSON.stringify({ files: [{ name: 'don-vi.csv', content: 'x' }], tab: 'pack', table: 'people' })]])
+  const store = new Map([['placetflow-goi:an', JSON.stringify({ files: [{ name: 'don-vi.csv', content: 'x' }], tab: 'pack', table: 'people' })]])
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
   keepInBrowser(storage, 'an')
   assert.deepEqual([kept.files.value.length, kept.tab.value, kept.table.value], [1, 'pack', 'people'], 'a reload or another tab finds the work')
   kept.result.value = { ok: true, done: ['Đơn vị: 6'], accounts: [{ ma: 'lx.son', hoTen: 'Sơn', matKhau: 'bi-mat-1' }] }
-  const saved = store.get('dxos-goi:an')
+  const saved = store.get('placetflow-goi:an')
   assert.match(saved, /Đơn vị: 6/)
   assert.doesNotMatch(saved, /bi-mat-1|lx\.son/, 'the passwords are never written')
   assert.equal(kept.result.value.accounts.length, 1, 'this tab still shows them')

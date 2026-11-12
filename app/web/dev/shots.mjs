@@ -640,7 +640,7 @@ async function anchorCases(browser, w, h) {
   // The ledger anchors: the paper's in the address, the remembered one in localStorage (set before the page opens).
   const MOC = `?moc=${DAU_SO.seq}.${DAU_SO.hash}`
   const remembered = (seq, at = '2026-11-05T07:20:00Z') => ({ seq, hash: DAU_SO.hash, at })
-  const KEY = 'dxos.moc-so'
+  const KEY = 'placetflow.moc-so'
   const CASES = [
     ['hop-le-moc', verify('hop-le', { moc: true, nho: true }), MOC, remembered(120)],
     ['khong-xac-minh-moc', verify('khong-xac-minh', { khongKhop: ['moc'] }), MOC, null],

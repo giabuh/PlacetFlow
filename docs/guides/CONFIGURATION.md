@@ -6,10 +6,10 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp danh s
 | Tệp | Nội dung |
 |---|---|
 | `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER` mặc định là `ollama` (model chạy trên máy chủ, bật bằng profile `ollama`, không cần khóa API, tải xong model thì chạy không cần mạng, không có dữ liệu nào rời máy chủ); `LLM_FALLBACK=anthropic` cùng `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống) giữ model tại chỗ làm chính, các lượt chạy xong trên máy chủ không gửi gì ra ngoài, chỉ khi một lượt gọi tại chỗ lỗi/sai định dạng (hoặc một phần AI vẽ quy trình bị loại bỏ) mới gửi nội dung của đúng lượt đó sang Claude và hiện nhãn **Dùng AI ngoài**; `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển hẳn sang Claude và gửi nội dung của mọi lượt gọi AI (mô tả/ghi chú/dữ liệu sàng lọc và chữ PDF của hồ sơ, câu hỏi và dữ kiện đồ thị, chữ yếu tố tác động, mô tả quy trình/quy chế/bài học/nhãn danh mục, tên cột và dạng dữ liệu liên thông, hoặc `mo-ta.txt` cùng phòng ban/chức vụ/định mức của gói cài) tới Anthropic. Chỉ có khóa mà không đặt `LLM_PROVIDER` hay `LLM_FALLBACK` (hoặc đặt `LLM_FALLBACK` mà thiếu khóa) thì vẫn chỉ dùng model tại chỗ ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
-| `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer của token Keycloak (`${PUBLIC_URL}/auth/realms/dxos`), và địa chỉ in vào mã QR cùng dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên ban đầu của tổ chức (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Giữ biến này, ứng dụng cần nó khi khởi động; đổi tên ở màn hình **Cài đặt**, và đừng sửa `ORG_NAME` sau khi đã cấp giấy nào, vì trang kiểm chứng dùng nó cho các giấy cấp trước khi tên được niêm phong trong sổ. Đổi xong chạy `docker compose up -d --wait` |
+| `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer của token Keycloak (`${PUBLIC_URL}/auth/realms/placetflow`), và địa chỉ in vào mã QR cùng dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên ban đầu của tổ chức (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Giữ biến này, ứng dụng cần nó khi khởi động; đổi tên ở màn hình **Cài đặt**, và đừng sửa `ORG_NAME` sau khi đã cấp giấy nào, vì trang kiểm chứng dùng nó cho các giấy cấp trước khi tên được niêm phong trong sổ. Đổi xong chạy `docker compose up -d --wait` |
 | `.env`: `DEMO_ORG` | `doanh-nghiep` (doanh nghiệp mẫu) là mặc định; `truong` chạy demo trường học (dữ liệu và tài khoản riêng), do `scripts/init-env.sh --truong` đặt. Chỉ được đọc khi có dữ liệu demo (xem [Nâng cấp](UPGRADING.md)) |
-| `.env`: `DEMO_DATA`, `KEYCLOAK_REALM_FILE` | Mặc định là bản demo của doanh nghiệp mẫu (dữ liệu mẫu, realm `realm-doanh-nghiep.json`); demo trường học dùng `realm-dxos.json`. Đơn vị khác dùng `scripts/init-env.sh --sach "<Tên đơn vị>"` để chạy không dữ liệu mẫu, xem [Dùng cho một tổ chức khác](../guides/DEPLOY_FOR_ORGANIZATION.md) |
-| `platform/keycloak/realm-doanh-nghiep.json`, `realm-dxos.json` | Realm `dxos` của doanh nghiệp mẫu và của demo trường học: client, vai trò, user thử |
+| `.env`: `DEMO_DATA`, `KEYCLOAK_REALM_FILE` | Mặc định là bản demo của doanh nghiệp mẫu (dữ liệu mẫu, realm `realm-doanh-nghiep.json`); demo trường học dùng `realm-placetflow.json`. Đơn vị khác dùng `scripts/init-env.sh --sach "<Tên đơn vị>"` để chạy không dữ liệu mẫu, xem [Dùng cho một tổ chức khác](../guides/DEPLOY_FOR_ORGANIZATION.md) |
+| `platform/keycloak/realm-doanh-nghiep.json`, `realm-placetflow.json` | Realm `placetflow` của doanh nghiệp mẫu và của demo trường học: client, vai trò, user thử |
 | `app/processes/*.bpmn20.xml` | Quy trình được BFF triển khai lúc khởi động (nếu chưa có) |
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
@@ -39,7 +39,7 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 
 Một vai trò (phòng ban, nhóm duyệt, nhóm quản lý quy trình) cần có ở hai nơi:
 
-1. **Keycloak:** thêm vai trò vào `roles.realm` của `platform/keycloak/realm-dxos.json` (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm ([Nâng cấp bản cài cũ](UPGRADING.md)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
+1. **Keycloak:** thêm vai trò vào `roles.realm` của `platform/keycloak/realm-placetflow.json` (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm ([Nâng cấp bản cài cũ](UPGRADING.md)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
 2. **Bảng nhãn `api.vai_tro`:** thêm một dòng `(ma, ten, phong_ban)` vào `app/sql/005_vai_tro.sql`: `ma` là mã vai trò, `ten` chép `description` của realm, `phong_ban` là phòng ban (để trống nếu không thuộc phòng nào). Tệp chạy lại mỗi lần `docker compose up -d`, an toàn khi chạy lại.
 
 Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Trang **Vai trò** (người có `quan-tri-he-thong`) tạo vai trò và đặt nhãn mà không cần SQL; vai trò duyệt của đơn vị do trang **Đơn vị** tạo. Người duyệt đọc tên đơn vị và nhãn vai trò thay cho mã ở cột `don_vi` và các cột `cot_nhom_duyet` của nguồn dữ liệu, tự động (xem [hướng dẫn](../guides/ADD_A_PROCESS.md)).
@@ -52,7 +52,7 @@ Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu ti�
 ./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv
 ```
 
-Tệp đi vào silo của Phòng Đào tạo qua view `dt_sinh_vien`. Dòng đầu của tệp CSV là tên cột: `student_id` (bắt buộc, khóa chính), `full_name` (bắt buộc), `birth_date` (`YYYY-MM-DD`), `class_name`, `faculty`, `email`, `status` (`dang-hoc`, `bao-luu`, `thoi-hoc`, `tot-nghiep`). Kỷ luật là dữ liệu của Phòng CTSV (`ctsv.ho_so`), không nhập qua tệp này. Sinh viên đã có MSSV thì được cập nhật, chưa có thì thêm mới, nên nạp lại cùng tệp không sinh dòng trùng. Script dùng token dịch vụ của `dxos-bff`, thoát với mã khác 0 và in lỗi khi tệp không tồn tại, tên bảng không khớp `[a-z_]+` hoặc cổng API trả lỗi.
+Tệp đi vào silo của Phòng Đào tạo qua view `dt_sinh_vien`. Dòng đầu của tệp CSV là tên cột: `student_id` (bắt buộc, khóa chính), `full_name` (bắt buộc), `birth_date` (`YYYY-MM-DD`), `class_name`, `faculty`, `email`, `status` (`dang-hoc`, `bao-luu`, `thoi-hoc`, `tot-nghiep`). Kỷ luật là dữ liệu của Phòng CTSV (`ctsv.ho_so`), không nhập qua tệp này. Sinh viên đã có MSSV thì được cập nhật, chưa có thì thêm mới, nên nạp lại cùng tệp không sinh dòng trùng. Script dùng token dịch vụ của `placetflow-bff`, thoát với mã khác 0 và in lỗi khi tệp không tồn tại, tên bảng không khớp `[a-z_]+` hoặc cổng API trả lỗi.
 
 
 ## Gọi thẳng API dữ liệu
@@ -61,8 +61,8 @@ Lấy token và gọi API dữ liệu trực tiếp:
 
 ```bash
 set -a; . ./.env; set +a
-TOKEN=$(curl -s http://localhost:9080/auth/realms/dxos/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=dxos-web -d username=2280600001 \
+TOKEN=$(curl -s http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=placetflow-web -d username=2280600001 \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 ```
@@ -73,13 +73,13 @@ Chat tắt mặc định. Để bật:
 
 1. Thêm dòng `COMPOSE_PROFILES=chat` vào `.env`.
 2. Chạy `./scripts/up.sh`. Lệnh dựng Mattermost sau `/chat` rồi chạy `scripts/setup-chat.sh` (chạy lại bao nhiêu lần cũng được, không in bí mật nào):
-   - thêm client `dxos-chat` vào Keycloak;
+   - thêm client `placetflow-chat` vào Keycloak;
    - tạo `chat-admin`, quản trị Mattermost không ai đăng nhập vào, để người đăng nhập đầu không thành quản trị;
-   - tạo bot `dxos` và ghi token của bot vào `.env` (`MATTERMOST_BOT_TOKEN`).
+   - tạo bot `placetflow` và ghi token của bot vào `.env` (`MATTERMOST_BOT_TOKEN`).
 
-Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên đăng nhập DX-OS. Mattermost bản miễn phí chỉ có đăng nhập một lần kiểu "GitLab", nên DX-OS trỏ kiểu đó sang Keycloak; BFF trả thông tin người dùng (`/api/chat/user`). Tài khoản Chat được tạo ở lần mở đầu. Đăng nhập bằng mật khẩu riêng của Mattermost bị tắt.
+Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên đăng nhập PlacetFlow. Mattermost bản miễn phí chỉ có đăng nhập một lần kiểu "GitLab", nên PlacetFlow trỏ kiểu đó sang Keycloak; BFF trả thông tin người dùng (`/api/chat/user`). Tài khoản Chat được tạo ở lần mở đầu. Đăng nhập bằng mật khẩu riêng của Mattermost bị tắt.
 
-Bot `dxos`:
+Bot `placetflow`:
 
 - Mỗi vai trò có cột **Phòng ban** (trang **Vai trò**) có một kênh riêng tư, tên `<phòng ban> · <tên vai trò>` (ví dụ "Phòng Kế toán · Kế toán trưởng"). Trong vòng một phút, bot đưa người có vai trò đó vào kênh và đưa người mất vai trò ra. Kênh tạo dưới tên cũ, hoặc vai trò đổi tên, được bot đổi tên theo.
 - Việc chờ duyệt được đăng vào kênh của nhóm duyệt mà quy trình khai báo, kèm link mở việc. Mỗi hồ sơ là một luồng; kết quả cuối được trả lời vào luồng đó. Quy trình tạo bằng trình thiết kế cũng được báo, không cần cấu hình thêm.
@@ -87,16 +87,16 @@ Bot `dxos`:
 - Người có vai trò `quan-tri-he-thong` là quản trị Mattermost.
 - Tin được ghi vào bảng `api.chat_outbox` trước khi gửi; Chat tạm dừng thì bot thử lại tối đa 8 lần.
 
-Giới hạn: đăng xuất khỏi DX-OS không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
+Giới hạn: đăng xuất khỏi PlacetFlow không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
 
 ## Webhook ra
 
-DX-OS gửi sự kiện sang một hệ thống khác của tổ chức (n8n, Node-RED, Zapier, Kestra hay phần mềm tự viết) bằng một yêu cầu `POST` có chữ ký. Webhook chạy độc lập với Chat: Chat tắt thì webhook vẫn gửi.
+PlacetFlow gửi sự kiện sang một hệ thống khác của tổ chức (n8n, Node-RED, Zapier, Kestra hay phần mềm tự viết) bằng một yêu cầu `POST` có chữ ký. Webhook chạy độc lập với Chat: Chat tắt thì webhook vẫn gửi.
 
 Bật bằng hai dòng trong `.env`, rồi chạy lại `./scripts/up.sh`:
 
 ```bash
-WEBHOOK_URL=https://n8n.cong-ty.vn/webhook/dxos
+WEBHOOK_URL=https://n8n.cong-ty.vn/webhook/placetflow
 WEBHOOK_SECRET=<chuỗi ngẫu nhiên dài, ví dụ openssl rand -hex 32>
 ```
 
@@ -116,7 +116,7 @@ Gói tin, ví dụ một việc duyệt:
   "id": "ho-so.can-duyet:8f1c…",
   "event": "ho-so.can-duyet",
   "at": "2026-11-08T03:00:00.000Z",
-  "org": "CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)",
+  "org": "CÔNG TY CỔ PHẦN PlacetFlow (BẢN DEMO)",
   "data": { "processKey": "mua-sam", "process": "Đề nghị mua sắm", "title": "Mua máy in", "step": "Trưởng phòng duyệt",
             "amount": 12000000, "unit": "mkt", "link": "http://localhost:9080/#/viec/8f1c…" }
 }
@@ -124,15 +124,15 @@ Gói tin, ví dụ một việc duyệt:
 
 `amount` và `unit` chỉ có khi quy trình khai báo số tiền và đơn vị chịu chi. Mục bản tin có `data: { code, level, text, link }`. Gói tin không chứa số điện thoại, email, số tài khoản hay tên đăng nhập.
 
-Tiêu đề HTTP: `X-DXOS-Event` (tên sự kiện), `X-DXOS-Delivery` (bằng `id`, không đổi khi gửi lại: bên nhận dùng nó để bỏ tin trùng) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET, dạng hex>`. Bên nhận tính lại HMAC trên đúng các byte nhận được và so sánh trước khi tin gói tin.
+Tiêu đề HTTP: `X-PlacetFlow-Event` (tên sự kiện), `X-PlacetFlow-Delivery` (bằng `id`, không đổi khi gửi lại: bên nhận dùng nó để bỏ tin trùng) và `X-PlacetFlow-Signature: sha256=<HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET, dạng hex>`. Bên nhận tính lại HMAC trên đúng các byte nhận được và so sánh trước khi tin gói tin.
 
 Mỗi sự kiện được ghi vào `api.webhook_outbox` (SQL 020) đúng một lần trước khi gửi. Bên nhận trả mã 2xx là xong; mã khác, quá 5 giây hay chuyển hướng thì gửi lại sau 10 giây, 30 giây, 2 phút, 10 phút, rồi 30 phút một lần, tối đa 8 lần. Lần bật đầu không gửi lại việc đã có từ trước.
 
-**Thử trên máy với Node-RED.** Profile `noi` chạy Node-RED với một flow mẫu (`platform/node-red/flows.json`): nhận sự kiện tại `/dxos`, kiểm chữ ký, ghi mỗi sự kiện một dòng vào `/data/du-lieu/nhat-ky.csv`. Thêm vào `.env`:
+**Thử trên máy với Node-RED.** Profile `noi` chạy Node-RED với một flow mẫu (`platform/node-red/flows.json`): nhận sự kiện tại `/placetflow`, kiểm chữ ký, ghi mỗi sự kiện một dòng vào `/data/du-lieu/nhat-ky.csv`. Thêm vào `.env`:
 
 ```bash
 COMPOSE_PROFILES=noi        # có Chat thì: COMPOSE_PROFILES=chat,noi
-WEBHOOK_URL=http://nodered:1880/dxos
+WEBHOOK_URL=http://nodered:1880/placetflow
 WEBHOOK_SECRET=<chuỗi ngẫu nhiên>
 WEBHOOK_ALLOW_HTTP=true     # chỉ cho demo nội bộ: Node-RED chạy cùng máy, không có HTTPS
 ```
@@ -145,9 +145,9 @@ Các ô trên trang **Ứng dụng** nằm trong `app/server/integrations/apps.j
 
 ## Liên thông dữ liệu: mức 2 và mức 3
 
-**Mức 2, tự đọc.** Phần mềm của phòng có cơ sở dữ liệu: tạo một view chỉ đọc trong schema `api` trỏ tới bảng của phòng (qua foreign data wrapper hoặc bản sao), cấp `SELECT` cho `app_service`, rồi thêm một dòng vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Từ đó nguồn hiện trong danh sách đăng ký như mọi view khác. Phần mềm chỉ xuất được CSV qua HTTPS thì dùng **Nguồn từ link CSV** (quản trị hệ thống), DX-OS đọc lại mỗi 30 phút.
+**Mức 2, tự đọc.** Phần mềm của phòng có cơ sở dữ liệu: tạo một view chỉ đọc trong schema `api` trỏ tới bảng của phòng (qua foreign data wrapper hoặc bản sao), cấp `SELECT` cho `app_service`, rồi thêm một dòng vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Từ đó nguồn hiện trong danh sách đăng ký như mọi view khác. Phần mềm chỉ xuất được CSV qua HTTPS thì dùng **Nguồn từ link CSV** (quản trị hệ thống), PlacetFlow đọc lại mỗi 30 phút.
 
-**Mức 3, tự đọc và ghi.** DX-OS không ghi vào dữ liệu của phòng. Một thay đổi (từ hồ sơ đã duyệt qua khối **Ghi vào dữ liệu phòng ban**, hoặc từ dữ liệu lệch) là một phiếu thay đổi dữ liệu; nguồn có **địa chỉ nhận thay đổi** thì phiếu đã được đồng ý tự gửi tới phần mềm của phòng, phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó. Quản trị hệ thống đặt địa chỉ nhận và **khóa bí mật** (16–200 ký tự) cho từng nguồn ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu** (**Đặt địa chỉ nhận**); để trống địa chỉ là tắt mức 3 của nguồn đó. Mức 3 không dùng `WEBHOOK_URL`, và khóa không bao giờ hiện lại sau khi lưu. Nguồn tải tệp không có địa chỉ nhận.
+**Mức 3, tự đọc và ghi.** PlacetFlow không ghi vào dữ liệu của phòng. Một thay đổi (từ hồ sơ đã duyệt qua khối **Ghi vào dữ liệu phòng ban**, hoặc từ dữ liệu lệch) là một phiếu thay đổi dữ liệu; nguồn có **địa chỉ nhận thay đổi** thì phiếu đã được đồng ý tự gửi tới phần mềm của phòng, phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó. Quản trị hệ thống đặt địa chỉ nhận và **khóa bí mật** (16–200 ký tự) cho từng nguồn ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu** (**Đặt địa chỉ nhận**); để trống địa chỉ là tắt mức 3 của nguồn đó. Mức 3 không dùng `WEBHOOK_URL`, và khóa không bao giờ hiện lại sau khi lưu. Nguồn tải tệp không có địa chỉ nhận.
 
 Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
 
@@ -156,7 +156,7 @@ Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
   "id": "PT-000006",
   "event": "phieu.thay-doi",
   "at": "2026-11-10T17:10:30.000Z",
-  "org": "CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)",
+  "org": "CÔNG TY CỔ PHẦN PlacetFlow (BẢN DEMO)",
   "data": {
     "nguon": "ngoai_nha_cung_cap",
     "thaoTac": "them",
@@ -167,7 +167,7 @@ Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
 }
 ```
 
-`thaoTac` là `them` (thêm dòng) hoặc `sua` (sửa dòng có `khoa.cot` = `khoa.giaTri`); `truong` chỉ có các cột được đổi, kèm giá trị cũ (`cu`, `null` khi thêm) và mới. Tiêu đề HTTP: `X-DXOS-Event: phieu.thay-doi`, `X-DXOS-Delivery: PT-…` (không đổi khi gửi lại) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân bằng khóa bí mật của nguồn>`, kiểm như mục Webhook ra. Bên nhận trả 2xx là đã ghi: phiếu thành **Đã gửi** và DX-OS đọc lại nguồn ngay để đóng phiếu khi thấy giá trị mới. Trả `409` kèm lời nhắn là từ chối: phiếu thành **Bị từ chối** và giữ lời nhắn. Mã khác, quá thời gian hay chuyển hướng thì gửi lại theo lịch của webhook, tối đa 8 lần, rồi phiếu thành **Gửi lỗi** và bản tin báo quản trị hệ thống. Địa chỉ phải là HTTPS; HTTP chỉ khi `WEBHOOK_ALLOW_HTTP=true` (demo nội bộ).
+`thaoTac` là `them` (thêm dòng) hoặc `sua` (sửa dòng có `khoa.cot` = `khoa.giaTri`); `truong` chỉ có các cột được đổi, kèm giá trị cũ (`cu`, `null` khi thêm) và mới. Tiêu đề HTTP: `X-PlacetFlow-Event: phieu.thay-doi`, `X-PlacetFlow-Delivery: PT-…` (không đổi khi gửi lại) và `X-PlacetFlow-Signature: sha256=<HMAC-SHA256 của thân bằng khóa bí mật của nguồn>`, kiểm như mục Webhook ra. Bên nhận trả 2xx là đã ghi: phiếu thành **Đã gửi** và PlacetFlow đọc lại nguồn ngay để đóng phiếu khi thấy giá trị mới. Trả `409` kèm lời nhắn là từ chối: phiếu thành **Bị từ chối** và giữ lời nhắn. Mã khác, quá thời gian hay chuyển hướng thì gửi lại theo lịch của webhook, tối đa 8 lần, rồi phiếu thành **Gửi lỗi** và bản tin báo quản trị hệ thống. Địa chỉ phải là HTTPS; HTTP chỉ khi `WEBHOOK_ALLOW_HTTP=true` (demo nội bộ).
 
 **Demo Node-RED: phần mềm Phòng Mua hàng.** Flow mẫu có thẻ **Phần mềm Phòng Mua hàng**: `GET /mua-hang` mở trang xem danh sách nhà cung cấp trên trình duyệt (tự làm mới mỗi 5 giây, tô màu dòng vừa đổi trong 1 phút qua), `GET /mua-hang/nha-cung-cap.csv` trả danh sách nhà cung cấp ở dạng CSV (ba dòng mẫu, lưu ở `/data/du-lieu/nha-cung-cap.csv`), `POST /mua-hang/thay-doi` kiểm chữ ký bằng `WEBHOOK_SECRET` rồi thêm hoặc sửa dòng trong tệp đó (`401` sai chữ ký, `409` khi sửa một mã số thuế không có). Thêm vào `.env`:
 
@@ -178,4 +178,4 @@ WEBHOOK_SECRET=<chuỗi ngẫu nhiên, ít nhất 16 ký tự>
 WEBHOOK_ALLOW_HTTP=true
 ```
 
-Với dữ liệu demo doanh nghiệp và `DEMO=1`, lúc khởi động app tự làm một lần các bước người quản trị và trưởng phòng sẽ làm: thêm nguồn link `http://nodered:1880/mua-hang/nha-cung-cap.csv` tên "Nhà cung cấp (phần mềm Mua hàng)" của Phòng Mua hàng, đăng ký và xác nhận nó (khóa Mã số thuế), đặt địa chỉ nhận `http://nodered:1880/mua-hang/thay-doi` với khóa `WEBHOOK_SECRET`. Bước nào đã có thì bỏ qua, nên thay đổi của quản trị viên sau đó được giữ. Nhờ vậy mẫu **Đăng ký nhà cung cấp mới** được triển khai và chạy trọn vòng: hồ sơ được duyệt, trưởng Mua hàng đồng ý phiếu, Node-RED ghi dòng mới, DX-OS đọc lại và phiếu thành **Đã khớp**. Node-RED chưa chạy lúc app khởi động thì app ghi cảnh báo và thử lại ở lần khởi động sau; mẫu chờ nguồn của nó (cảnh báo, không phải lỗi). Xem danh sách của Node-RED trên trình duyệt tại `http://localhost:1880/mua-hang` (hoặc đọc tệp CSV: `curl http://localhost:1880/mua-hang/nha-cung-cap.csv`).
+Với dữ liệu demo doanh nghiệp và `DEMO=1`, lúc khởi động app tự làm một lần các bước người quản trị và trưởng phòng sẽ làm: thêm nguồn link `http://nodered:1880/mua-hang/nha-cung-cap.csv` tên "Nhà cung cấp (phần mềm Mua hàng)" của Phòng Mua hàng, đăng ký và xác nhận nó (khóa Mã số thuế), đặt địa chỉ nhận `http://nodered:1880/mua-hang/thay-doi` với khóa `WEBHOOK_SECRET`. Bước nào đã có thì bỏ qua, nên thay đổi của quản trị viên sau đó được giữ. Nhờ vậy mẫu **Đăng ký nhà cung cấp mới** được triển khai và chạy trọn vòng: hồ sơ được duyệt, trưởng Mua hàng đồng ý phiếu, Node-RED ghi dòng mới, PlacetFlow đọc lại và phiếu thành **Đã khớp**. Node-RED chưa chạy lúc app khởi động thì app ghi cảnh báo và thử lại ở lần khởi động sau; mẫu chờ nguồn của nó (cảnh báo, không phải lỗi). Xem danh sách của Node-RED trên trình duyệt tại `http://localhost:1880/mua-hang` (hoặc đọc tệp CSV: `curl http://localhost:1880/mua-hang/nha-cung-cap.csv`).

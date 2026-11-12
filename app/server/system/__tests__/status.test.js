@@ -37,7 +37,7 @@ test('runChecks cuts a hanging check at timeoutMs with ok:false and a Vietnamese
 })
 
 test('runChecks strips unexpected fields and never leaks URLs, stack traces or raw error messages', async () => {
-  const secretError = new Error('connect ECONNREFUSED http://keycloak:8080/auth/realms/dxos secret-key-123')
+  const secretError = new Error('connect ECONNREFUSED http://keycloak:8080/auth/realms/placetflow secret-key-123')
   const specs = [
     {
       id: 'identity',

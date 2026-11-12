@@ -30,7 +30,7 @@ test('a 2xx sends the ticket signed, marks it sent and reads its source again at
   assert.equal(url, 'https://mh.example/nhan')
   assert.equal(init.body, BODY)
   assert.equal(init.redirect, 'manual')
-  assert.deepEqual([init.headers['X-DXOS-Event'], init.headers['X-DXOS-Delivery'], init.headers['X-DXOS-Signature']],
+  assert.deepEqual([init.headers['X-PlacetFlow-Event'], init.headers['X-PlacetFlow-Delivery'], init.headers['X-PlacetFlow-Signature']],
     ['phieu.thay-doi', 'PT-000003', signature('khoa-bi-mat-16-ky-tu', BODY)])
   assert.deepEqual(s.moves, [{ id: 3, den: 'da-gui', boi: 'he-thong' }])
   assert.deepEqual(s.reread, ['ngoai_nha_cung_cap'])

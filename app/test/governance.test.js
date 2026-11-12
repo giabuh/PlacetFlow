@@ -92,11 +92,11 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
   assert.equal(read('app/web/src/features/canvas/model/guide.js').includes('https://github.com/giabuh/CORE-DX/blob/main/docs/guides/DEPLOY_FOR_ORGANIZATION.md'), true)
 })
 
-test('gateway config only exposes the allowlisted dxos realm and theme paths on public /auth routes to keycloak', { skip }, () => {
+test('gateway config only exposes the allowlisted placetflow realm and theme paths on public /auth routes to keycloak', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const routesSection = yaml.split(/^routes:\s*$/m)[1] ?? ''
   const blocks = routesSection.split(/^\s*-\s+id:\s*/m).slice(1)
-  const ALLOWED_AUTH_URIS = new Set(['/auth/realms/dxos', '/auth/realms/dxos/*', '/auth/resources/*'])
+  const ALLOWED_AUTH_URIS = new Set(['/auth/realms/placetflow', '/auth/realms/placetflow/*', '/auth/resources/*'])
 
   let foundPublicAuthRoute = false
   for (const raw of blocks) {
@@ -224,7 +224,7 @@ test('service-only admits only the service account of the listed client, never a
   const yaml = read('platform/apisix/apisix.yaml')
   const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
   assert.ok(block, 'plugin config service-only exists')
-  // A token from token exchange (scripts/setup-chat.sh) has azp = dxos-bff but a person's preferred_username.
+  // A token from token exchange (scripts/setup-chat.sh) has azp = placetflow-bff but a person's preferred_username.
   assert.match(block, /claims\.preferred_username\s*~=\s*"service-account-"\s*\.\.\s*rule\[1\]/)
 })
 

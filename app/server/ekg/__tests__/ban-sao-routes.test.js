@@ -153,7 +153,7 @@ test('export at exactly the cap is not limited', async (t) => {
   } })
   const res = await call('/api/ban-sao/xuat?dang=jsonld')
   assert.equal(res.statusCode, 200, res.body)
-  assert.doesNotMatch(res.body, /"dxos:limited":\s*true/)
+  assert.doesNotMatch(res.body, /"placetflow:limited":\s*true/)
 })
 
 test('export ends when the SQL has no more rows, and is rate limited to 6 a minute', async (t) => {

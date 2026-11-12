@@ -24,7 +24,7 @@ for f in goi.json don-vi.csv nhan-vien.csv; do [ -f "$pack/$f" ] || { echo "Gói
 n_nguon=$(jq '(.nguon // []) | length' "$pack/goi.json")
 [ "$n_nguon" = 0 ] || echo "Gói có $n_nguon nguồn dữ liệu phòng ban; lệnh này không nạp chúng. Hãy cài gói ở Quản trị › Cài đặt, hoặc tải từng tệp ở Liên thông dữ liệu." >&2
 
-PUB=${DXOS_URL:-http://localhost:9080}
+PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 KC_ADMIN_URL=${KC_ADMIN_URL:-http://127.0.0.1:8081/auth}
 ADMIN_USER=${ADMIN_USER:-quan.tri}
@@ -35,7 +35,7 @@ if [ "$(docker compose exec -T app printenv DEMO_DATA 2>/dev/null | tr -d '\r')"
 fi
 
 token() {
-  curl -s "$PUB/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password -d client_id=dxos-web \
+  curl -s "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
     -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
 }
 # The admin token is fetched for every call: the run is longer than a token lives.
@@ -83,9 +83,9 @@ if [ "$demo_password" = 1 ]; then
       -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty'
   }
   while IFS=, read -r ma _; do
-    id=$(curl -s -H "Authorization: Bearer $(kc_token)" "$KC_ADMIN_URL/admin/realms/dxos/users?username=$ma&exact=true" | jq -r '.[0].id // empty')
+    id=$(curl -s -H "Authorization: Bearer $(kc_token)" "$KC_ADMIN_URL/admin/realms/placetflow/users?username=$ma&exact=true" | jq -r '.[0].id // empty')
     c=$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password", value:$p, temporary:false}' | curl -s -o /dev/null -w '%{http_code}' \
-      -X PUT -H "Authorization: Bearer $(kc_token)" -H 'Content-Type: application/json' --data-binary @- "$KC_ADMIN_URL/admin/realms/dxos/users/$id/reset-password")
+      -X PUT -H "Authorization: Bearer $(kc_token)" -H 'Content-Type: application/json' --data-binary @- "$KC_ADMIN_URL/admin/realms/placetflow/users/$id/reset-password")
     [ "$c" = 204 ] || { echo "Lỗi $c khi đặt mật khẩu demo cho $ma" >&2; exit 1; }
   done < <(rows "$pack/nhan-vien.csv")
   echo "Mật khẩu demo: đã đặt (DEMO_USER_PASSWORD trong .env)"

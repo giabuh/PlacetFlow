@@ -65,7 +65,7 @@ function fakes({ users = { u2280600001: 'U1' }, failPosts = false } = {}) {
     calls.push([method, path, body])
     if (path === '/users/me') return { id: 'BOT' }
     if (path.startsWith('/users/username/')) { const id = users[decodeURIComponent(path.split('/').pop())]; return id ? { id } : null }
-    if (path === '/teams/name/dxos') return { id: 'TEAM' }
+    if (path === '/teams/name/placetflow') return { id: 'TEAM' }
     if (path.includes('/channels/name/')) return null
     if (method === 'POST' && path === '/channels') return { id: `CH-${body.name}`, display_name: body.display_name }
     if (path === '/channels/direct') return { id: `DM-${body[1]}` }
@@ -331,7 +331,7 @@ test('sync gives each unit with people a channel holding its staff, its head and
   }
   await createNotifier({ mm, gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
   const made = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels').map(([, , b]) => [b.name, b.display_name, b.purpose])
-  assert.deepEqual(made.find(([n]) => n === 'don-vi-mkt'), ['don-vi-mkt', 'Phòng Marketing', 'Kênh chung của Phòng Marketing: hỏi trợ lý bằng @dxos'])
+  assert.deepEqual(made.find(([n]) => n === 'don-vi-mkt'), ['don-vi-mkt', 'Phòng Marketing', 'Kênh chung của Phòng Marketing: hỏi trợ lý bằng @placetflow'])
   assert.ok(!made.some(([n]) => n === 'don-vi-kd'), 'a unit with no one gets no channel')
   const added = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels/CH-don-vi-mkt/members').map(([, , b]) => b.user_id)
   assert.deepEqual(added.sort(), ['A1', 'H1'])

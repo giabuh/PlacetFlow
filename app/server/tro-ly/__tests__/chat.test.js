@@ -6,7 +6,7 @@ import { HttpError } from '../../errors.js'
 import { DA_NHAN_RIENG, CHUA_LIEN_KET, DANG_TRA_CUU, LOI } from '../tra-loi-chat.js'
 
 const USER = { username: 'nv.mkt', roles: ['nhan-vien'], token: 't' }
-const posted = (post, extra = {}) => ({ channel_type: 'O', channel_name: 'tp-mkt', post: JSON.stringify({ id: 'p1', user_id: 'u1', channel_id: 'c1', message: '@dxos chi bao nhiêu?', ...post }), ...extra })
+const posted = (post, extra = {}) => ({ channel_type: 'O', channel_name: 'tp-mkt', post: JSON.stringify({ id: 'p1', user_id: 'u1', channel_id: 'c1', message: '@placetflow chi bao nhiêu?', ...post }), ...extra })
 const tick = () => new Promise((r) => setImmediate(r))
 
 function harness({ out, err, linked = true, commands = [] } = {}) {
@@ -17,7 +17,7 @@ function harness({ out, err, linked = true, commands = [] } = {}) {
     calls.push([method, path, body])
     if (path === '/users/me') return { id: 'bot' }
     if (path === '/channels/direct') return { id: 'dm1' }
-    if (path === '/teams/name/dxos') return { id: 'team1' }
+    if (path === '/teams/name/placetflow') return { id: 'team1' }
     if (path.startsWith('/commands?')) return commands
     if (method === 'POST' && path === '/commands') return { ...body, id: `cmd-${body.trigger}`, token: `tok-${body.trigger}` }
     if (method === 'PUT' && path.startsWith('/commands/')) return { ...body, token: body.token }
@@ -50,7 +50,7 @@ test('in a channel, a private answer goes by direct message and the thread gets 
 
 test('in a channel, an answer with nothing private goes in the thread of the question', async () => {
   const h = harness({ out: { answer: { text: 'Danh sách lệnh' }, citations: [], rieng: false } })
-  await h.bot.onPosted(posted({ id: 'p2', root_id: 'r0', message: '@dxos /tro-giup' }))
+  await h.bot.onPosted(posted({ id: 'p2', root_id: 'r0', message: '@placetflow /tro-giup' }))
   assert.deepEqual(h.postsTo('c1').map((p) => [p.root_id, p.message]), [['r0', 'Danh sách lệnh']])
   assert.deepEqual(h.postsTo('dm1'), [])
 })
@@ -58,7 +58,7 @@ test('in a channel, an answer with nothing private goes in the thread of the que
 test('posts that are not for the bot are left alone', async () => {
   const h = harness()
   await h.bot.onPosted(posted({ message: 'chào cả phòng' }))
-  await h.bot.onPosted(posted({ message: 'gửi @dxosx' }))
+  await h.bot.onPosted(posted({ message: 'gửi @placetflowx' }))
   await h.bot.onPosted(posted({ user_id: 'bot' }, { channel_type: 'D' }))
   await h.bot.onPosted(posted({ type: 'system_join_channel' }))
   await h.bot.onPosted({ channel_type: 'O', post: 'not json' })
@@ -153,7 +153,7 @@ test('commands the app no longer serves are removed; commands of other integrati
 
 test('a command whose writer cannot be looked up says only that it failed', async () => {
   const h = harness()
-  h.bot = createTroLyChat({ mm: async (m, p, b) => (p.startsWith('/commands?') ? [] : p === '/teams/name/dxos' ? { id: 't' } : { ...b, token: 'tk' }),
+  h.bot = createTroLyChat({ mm: async (m, p, b) => (p.startsWith('/commands?') ? [] : p === '/teams/name/placetflow' ? { id: 't' } : { ...b, token: 'tk' }),
     troLy: { hoi: async () => ({}) }, danhTinh: { nguoi: async () => { throw new Error('keycloak down') }, ten: () => '' }, nhatKy: { ghi() {} }, log: { warn() {} } })
   await h.bot.dangKyLenh()
   assert.deepEqual(await h.bot.lenh({ token: 'tk', user_id: 'u1', command: '/hoi', text: 'x y z' }), { body: { response_type: 'ephemeral', text: LOI } })

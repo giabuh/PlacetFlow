@@ -92,7 +92,7 @@ const heads = computed(() => (mine.value?.donVi ?? []).length > 0)
         @changed="done" @huy="registering = null" />
 
       <p v-if="!mine.nguon.length" class="text-body text-steel">
-        Chưa có dữ liệu nào. Bấm "Tải tệp lên" và thả tệp CSV xuất từ Excel; DX-OS vẫn chạy đủ khi chưa có nguồn nào.
+        Chưa có dữ liệu nào. Bấm "Tải tệp lên" và thả tệp CSV xuất từ Excel; PlacetFlow vẫn chạy đủ khi chưa có nguồn nào.
       </p>
       <ul class="grid gap-3 lg:grid-cols-2">
         <li v-for="n in mine.nguon" :id="`nguon-${n.slug}`" :key="n.slug" class="flex scroll-mt-4 flex-col gap-3 rounded-card border border-card-border bg-canvas p-4 shadow-subtle">

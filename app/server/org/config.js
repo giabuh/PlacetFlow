@@ -5,7 +5,7 @@ import { DEMO_DATA } from '../workflow/templates.js'
 import { configFrom } from './terms.js'
 import { DEMO_ORG, ENTERPRISE_NAME } from './demo.js'
 // The name printed on papers when api.cau_hinh holds none.
-export const ORG_NAME = process.env.ORG_NAME || process.env.SCHOOL_NAME || (DEMO_DATA ? (DEMO_ORG === 'doanh-nghiep' ? ENTERPRISE_NAME : 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)') : '')
+export const ORG_NAME = process.env.ORG_NAME || process.env.SCHOOL_NAME || (DEMO_DATA ? (DEMO_ORG === 'doanh-nghiep' ? ENTERPRISE_NAME : 'TRƯỜNG ĐẠI HỌC PlacetFlow (BẢN DEMO)') : '')
 const TTL = 30_000
 const ROW = '/data/cau_hinh?select=ten_to_chuc,thuat_ngu,in_quoc_hieu&limit=1'
 

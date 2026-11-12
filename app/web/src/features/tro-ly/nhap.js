@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The request the assistant drafted, handed to the new-request page of this tab once (sessionStorage); storage may be
 // blocked, then the form opens empty and nothing breaks.
-const KEY = 'dxos.nhap'
+const KEY = 'placetflow.nhap'
 
 export function giuNhap(deNghi, cau, aiNgoai = false) {
   const ngoai = Boolean(deNghi.aiNgoai || aiNgoai)

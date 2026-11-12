@@ -23,7 +23,7 @@ if compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
   migrate_demo() { SQL_DIR=$COPY DEMO_DATA=true DEMO_ORG=$2 PGDATABASE=$1 sh "$COPY/migrate.sh"; }
   to_chuc() { mkdir -p "$COPY/to-chuc"; cat > "$COPY/to-chuc/$1"; }
 else
-  C=dxos-sql-test-$$
+  C=placetflow-sql-test-$$
   trap 'docker rm -f "$C" >/dev/null 2>&1 || true' EXIT
   docker run -d --rm --name "$C" -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1::5432 pgvector/pgvector:pg17 >/dev/null
   # Over TCP on purpose: the image's temporary init server listens on the unix socket only, then shuts down.

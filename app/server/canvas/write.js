@@ -190,7 +190,7 @@ ${lines.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="http://www.om
              xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
              xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
              xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
-             targetNamespace="https://dxos.local/processes">
+             targetNamespace="https://placetflow.local/processes">
   <process id="${esc(key)}" name="${esc(name)}" isExecutable="true"${starters}>
 ${[...doc, ...objects].join('\n')}
 

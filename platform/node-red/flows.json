@@ -1,17 +1,17 @@
 [
   {
-    "id": "dxos-tab",
+    "id": "placetflow-tab",
     "type": "tab",
-    "label": "DX-OS webhook",
+    "label": "PlacetFlow webhook",
     "disabled": false,
-    "info": "Nhận sự kiện của DX-OS tại POST /dxos, kiểm chữ ký, ghi mỗi sự kiện một dòng vào /data/du-lieu/nhat-ky.csv.\nCột: lúc, sự kiện, tổ chức, quy trình (hoặc mức của mục bản tin), tiêu đề (hoặc nội dung), bước, kết quả, số tiền, đơn vị, link."
+    "info": "Nhận sự kiện của PlacetFlow tại POST /placetflow, kiểm chữ ký, ghi mỗi sự kiện một dòng vào /data/du-lieu/nhat-ky.csv.\nCột: lúc, sự kiện, tổ chức, quy trình (hoặc mức của mục bản tin), tiêu đề (hoặc nội dung), bước, kết quả, số tiền, đơn vị, link."
   },
   {
-    "id": "dxos-in",
+    "id": "placetflow-in",
     "type": "http in",
-    "z": "dxos-tab",
-    "name": "POST /dxos",
-    "url": "/dxos",
+    "z": "placetflow-tab",
+    "name": "POST /placetflow",
+    "url": "/placetflow",
     "method": "post",
     "upload": false,
     "swaggerDoc": "",
@@ -19,16 +19,16 @@
     "y": 100,
     "wires": [
       [
-        "dxos-check"
+        "placetflow-check"
       ]
     ]
   },
   {
-    "id": "dxos-check",
+    "id": "placetflow-check",
     "type": "function",
-    "z": "dxos-tab",
+    "z": "placetflow-tab",
     "name": "Kiểm chữ ký",
-    "func": "// Kiểm chữ ký X-DXOS-Signature: HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET.\n// Thân đã được đọc thành JSON; JSON.stringify trả lại đúng chuỗi DX-OS đã gửi.\nconst secret = env.get('WEBHOOK_SECRET') || ''\nconst got = String(msg.req.get('x-dxos-signature') || '')\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(msg.payload)).digest('hex')\nif (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {\n  node.warn('Sai chữ ký, bỏ qua: ' + (msg.req.get('x-dxos-delivery') || ''))\n  return [null, msg]\n}\n// Một ô CSV: trong ngoặc kép; ô bắt đầu bằng = + - @ được thêm ' để Excel không chạy như công thức.\nconst cell = (x) => { const s = String(x ?? ''); return '\"' + (/^[=+@-]/.test(s) ? \"'\" + s : s).replace(/\"/g, '\"\"') + '\"' }\nconst p = msg.payload\nconst d = p.data || {}\nmsg.payload = [p.at, p.event, p.org, d.process || d.level, d.title || d.text, d.step, d.outcome, d.amount, d.unit, d.link].map(cell).join(',')\nnode.status({ fill: 'green', shape: 'dot', text: p.event + ' ' + new Date().toLocaleTimeString('vi-VN') })\nreturn [msg, null]",
+    "func": "// Kiểm chữ ký X-PlacetFlow-Signature: HMAC-SHA256 của thân gói tin bằng WEBHOOK_SECRET.\n// Thân đã được đọc thành JSON; JSON.stringify trả lại đúng chuỗi PlacetFlow đã gửi.\nconst secret = env.get('WEBHOOK_SECRET') || ''\nconst got = String(msg.req.get('x-placetflow-signature') || '')\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(msg.payload)).digest('hex')\nif (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {\n  node.warn('Sai chữ ký, bỏ qua: ' + (msg.req.get('x-placetflow-delivery') || ''))\n  return [null, msg]\n}\n// Một ô CSV: trong ngoặc kép; ô bắt đầu bằng = + - @ được thêm ' để Excel không chạy như công thức.\nconst cell = (x) => { const s = String(x ?? ''); return '\"' + (/^[=+@-]/.test(s) ? \"'\" + s : s).replace(/\"/g, '\"\"') + '\"' }\nconst p = msg.payload\nconst d = p.data || {}\nmsg.payload = [p.at, p.event, p.org, d.process || d.level, d.title || d.text, d.step, d.outcome, d.amount, d.unit, d.link].map(cell).join(',')\nnode.status({ fill: 'green', shape: 'dot', text: p.event + ' ' + new Date().toLocaleTimeString('vi-VN') })\nreturn [msg, null]",
     "outputs": 2,
     "timeout": 0,
     "noerr": 0,
@@ -44,18 +44,18 @@
     "y": 100,
     "wires": [
       [
-        "dxos-csv",
-        "dxos-log"
+        "placetflow-csv",
+        "placetflow-log"
       ],
       [
-        "dxos-deny"
+        "placetflow-deny"
       ]
     ]
   },
   {
-    "id": "dxos-csv",
+    "id": "placetflow-csv",
     "type": "file",
-    "z": "dxos-tab",
+    "z": "placetflow-tab",
     "name": "Ghi nhat-ky.csv",
     "filename": "/data/du-lieu/nhat-ky.csv",
     "filenameType": "str",
@@ -67,14 +67,14 @@
     "y": 80,
     "wires": [
       [
-        "dxos-ok"
+        "placetflow-ok"
       ]
     ]
   },
   {
-    "id": "dxos-ok",
+    "id": "placetflow-ok",
     "type": "http response",
-    "z": "dxos-tab",
+    "z": "placetflow-tab",
     "name": "Đã nhận",
     "statusCode": "204",
     "headers": {},
@@ -83,9 +83,9 @@
     "wires": []
   },
   {
-    "id": "dxos-deny",
+    "id": "placetflow-deny",
     "type": "http response",
-    "z": "dxos-tab",
+    "z": "placetflow-tab",
     "name": "Sai chữ ký",
     "statusCode": "401",
     "headers": {},
@@ -94,9 +94,9 @@
     "wires": []
   },
   {
-    "id": "dxos-log",
+    "id": "placetflow-log",
     "type": "debug",
-    "z": "dxos-tab",
+    "z": "placetflow-tab",
     "name": "Dòng đã ghi",
     "active": true,
     "tosidebar": true,
@@ -113,7 +113,7 @@
     "type": "tab",
     "label": "Phần mềm Phòng Mua hàng",
     "disabled": false,
-    "info": "Đóng vai phần mềm của Phòng Mua hàng trong demo Liên thông dữ liệu.\nGET /mua-hang: trang HTML xem danh sách nhà cung cấp (tự làm mới mỗi 5 giây, tô màu dòng vừa đổi trong 60 giây).\nGET /mua-hang/nha-cung-cap.csv: danh sách nhà cung cấp (DX-OS đọc như một nguồn link CSV).\nPOST /mua-hang/thay-doi: nhận phiếu thay đổi dữ liệu mức 3 của DX-OS, kiểm chữ ký bằng WEBHOOK_SECRET rồi ghi vào /data/du-lieu/nha-cung-cap.csv; 401 sai chữ ký, 409 khi sửa một nhà cung cấp không có."
+    "info": "Đóng vai phần mềm của Phòng Mua hàng trong demo Liên thông dữ liệu.\nGET /mua-hang: trang HTML xem danh sách nhà cung cấp (tự làm mới mỗi 5 giây, tô màu dòng vừa đổi trong 60 giây).\nGET /mua-hang/nha-cung-cap.csv: danh sách nhà cung cấp (PlacetFlow đọc như một nguồn link CSV).\nPOST /mua-hang/thay-doi: nhận phiếu thay đổi dữ liệu mức 3 của PlacetFlow, kiểm chữ ký bằng WEBHOOK_SECRET rồi ghi vào /data/du-lieu/nha-cung-cap.csv; 401 sai chữ ký, 409 khi sửa một nhà cung cấp không có."
   },
   {
     "id": "mua-hang-list-in",
@@ -137,7 +137,7 @@
     "type": "function",
     "z": "mua-hang-tab",
     "name": "Danh sách nhà cung cấp",
-    "func": "// Phòng Mua hàng's own list (sample data); DX-OS reads it as a CSV link source and never writes it.\n// Hòa Bình is also in Mua hàng's database, the master of its bank account, with another one: the demo's conflict.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst HEAD = 'Mã số thuế,Tên nhà cung cấp,Số tài khoản,Ngân hàng'\nif (!fs.existsSync(FILE)) {\n  fs.mkdirSync('/data/du-lieu', { recursive: true })\n  fs.writeFileSync(FILE, `${HEAD}\\n0310000001,Công ty TNHH Ánh Dương (DỮ LIỆU MẪU),0071000000001,Vietcombank\\n0310000002,Công ty CP Minh Phát (DỮ LIỆU MẪU),1903000000002,Techcombank\\n9900100005,Công ty TNHH Vận tải Hòa Bình (mẫu),190355559005,BIDV\\n`)\n}\nmsg.statusCode = 200\nmsg.headers = { 'Content-Type': 'text/csv; charset=utf-8' }\nmsg.payload = fs.readFileSync(FILE, 'utf8')\nreturn msg",
+    "func": "// Phòng Mua hàng's own list (sample data); PlacetFlow reads it as a CSV link source and never writes it.\n// Hòa Bình is also in Mua hàng's database, the master of its bank account, with another one: the demo's conflict.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst HEAD = 'Mã số thuế,Tên nhà cung cấp,Số tài khoản,Ngân hàng'\nif (!fs.existsSync(FILE)) {\n  fs.mkdirSync('/data/du-lieu', { recursive: true })\n  fs.writeFileSync(FILE, `${HEAD}\\n0310000001,Công ty TNHH Ánh Dương (DỮ LIỆU MẪU),0071000000001,Vietcombank\\n0310000002,Công ty CP Minh Phát (DỮ LIỆU MẪU),1903000000002,Techcombank\\n9900100005,Công ty TNHH Vận tải Hòa Bình (mẫu),190355559005,BIDV\\n`)\n}\nmsg.statusCode = 200\nmsg.headers = { 'Content-Type': 'text/csv; charset=utf-8' }\nmsg.payload = fs.readFileSync(FILE, 'utf8')\nreturn msg",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -194,7 +194,7 @@
     "type": "function",
     "z": "mua-hang-tab",
     "name": "Nhận thay đổi",
-    "func": "// Checks DX-OS's signature, then writes the change as Phòng Mua hàng's software would; 409 when a change finds no row.\n// The body was read as JSON; JSON.stringify gives back the exact string DX-OS signed.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst RECENT = '/data/du-lieu/nha-cung-cap-vua-doi.json'\nconst COLS = ['ma_so_thue', 'ten_nha_cung_cap', 'so_tai_khoan', 'ngan_hang']\nconst secret = env.get('WEBHOOK_SECRET') || ''\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(msg.payload)).digest('hex')\nconst got = String(msg.req.headers['x-dxos-signature'] || '')\nif (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {\n  node.warn('Sai chữ ký, bỏ qua: ' + (msg.req.headers['x-dxos-delivery'] || ''))\n  msg.statusCode = 401\n  msg.payload = 'Sai chữ ký'\n  return msg\n}\n// The list is made by its first read; until then DX-OS should try again later.\nif (!fs.existsSync(FILE)) { msg.statusCode = 503; msg.payload = 'Chưa có danh sách nhà cung cấp'; return msg }\nconst id = msg.payload.id\nconst d = msg.payload.data\nconst lines = fs.readFileSync(FILE, 'utf8').trim().split('\\n')\nconst rows = lines.slice(1).map((l) => l.split(','))\nconst at = rows.findIndex((r) => r[0] === d.khoa.giaTri)\nif (d.thaoTac === 'sua' && at < 0) {\n  msg.statusCode = 409\n  msg.payload = `Không thấy nhà cung cấp có ${d.khoa.cot} = ${d.khoa.giaTri}`\n  return msg\n}\nconst row = at >= 0 ? rows[at] : [String(d.khoa.giaTri).replace(/[,\\n]/g, ' '), '', '', '']\n// A comma or line break in a value would break this simple CSV.\nfor (const f of d.truong) { const i = COLS.indexOf(f.cot); if (i > 0) row[i] = String(f.moi ?? '').replace(/[,\\n]/g, ' ') }\nif (at < 0) rows.push(row)\nfs.writeFileSync(FILE, [lines[0], ...rows.map((r) => r.join(','))].join('\\n') + '\\n')\nconst now = Date.now()\nlet recent = {}\ntry { if (fs.existsSync(RECENT)) recent = JSON.parse(fs.readFileSync(RECENT, 'utf8')) || {} } catch {}\nfor (const k of Object.keys(recent)) if (now - recent[k] > 60000) delete recent[k]\nrecent[String(d.khoa.giaTri)] = now\nfs.writeFileSync(RECENT, JSON.stringify(recent))\nnode.status({ fill: 'green', shape: 'dot', text: id + ' ' + new Date().toLocaleTimeString('vi-VN') })\nmsg.statusCode = 200\nmsg.payload = { ok: true, phieu: id }\nreturn msg",
+    "func": "// Checks PlacetFlow's signature, then writes the change as Phòng Mua hàng's software would; 409 when a change finds no row.\n// The body was read as JSON; JSON.stringify gives back the exact string PlacetFlow signed.\nconst FILE = '/data/du-lieu/nha-cung-cap.csv'\nconst RECENT = '/data/du-lieu/nha-cung-cap-vua-doi.json'\nconst COLS = ['ma_so_thue', 'ten_nha_cung_cap', 'so_tai_khoan', 'ngan_hang']\nconst secret = env.get('WEBHOOK_SECRET') || ''\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(JSON.stringify(msg.payload)).digest('hex')\nconst got = String(msg.req.headers['x-placetflow-signature'] || '')\nif (!secret || got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) {\n  node.warn('Sai chữ ký, bỏ qua: ' + (msg.req.headers['x-placetflow-delivery'] || ''))\n  msg.statusCode = 401\n  msg.payload = 'Sai chữ ký'\n  return msg\n}\n// The list is made by its first read; until then PlacetFlow should try again later.\nif (!fs.existsSync(FILE)) { msg.statusCode = 503; msg.payload = 'Chưa có danh sách nhà cung cấp'; return msg }\nconst id = msg.payload.id\nconst d = msg.payload.data\nconst lines = fs.readFileSync(FILE, 'utf8').trim().split('\\n')\nconst rows = lines.slice(1).map((l) => l.split(','))\nconst at = rows.findIndex((r) => r[0] === d.khoa.giaTri)\nif (d.thaoTac === 'sua' && at < 0) {\n  msg.statusCode = 409\n  msg.payload = `Không thấy nhà cung cấp có ${d.khoa.cot} = ${d.khoa.giaTri}`\n  return msg\n}\nconst row = at >= 0 ? rows[at] : [String(d.khoa.giaTri).replace(/[,\\n]/g, ' '), '', '', '']\n// A comma or line break in a value would break this simple CSV.\nfor (const f of d.truong) { const i = COLS.indexOf(f.cot); if (i > 0) row[i] = String(f.moi ?? '').replace(/[,\\n]/g, ' ') }\nif (at < 0) rows.push(row)\nfs.writeFileSync(FILE, [lines[0], ...rows.map((r) => r.join(','))].join('\\n') + '\\n')\nconst now = Date.now()\nlet recent = {}\ntry { if (fs.existsSync(RECENT)) recent = JSON.parse(fs.readFileSync(RECENT, 'utf8')) || {} } catch {}\nfor (const k of Object.keys(recent)) if (now - recent[k] > 60000) delete recent[k]\nrecent[String(d.khoa.giaTri)] = now\nfs.writeFileSync(RECENT, JSON.stringify(recent))\nnode.status({ fill: 'green', shape: 'dot', text: id + ' ' + new Date().toLocaleTimeString('vi-VN') })\nmsg.statusCode = 200\nmsg.payload = { ok: true, phieu: id }\nreturn msg",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,

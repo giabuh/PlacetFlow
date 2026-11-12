@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # Prepares the team chat (profile chat). scripts/up.sh runs it; it is safe to run again and never prints a secret.
-#  1. Keycloak client dxos-chat, through which Mattermost signs people in. Added here rather than in the realm file:
+#  1. Keycloak client placetflow-chat, through which Mattermost signs people in. Added here rather than in the realm file:
 #     the realm is imported only once, so this also reaches installations made before the chat existed.
 #  2. A Mattermost system administrator nobody signs in as (sign-in by password is off), created first so that the
 #     first person to sign in does not become administrator.
-#  1b. Keycloak lets the client dxos-bff get an access token for a person (token exchange, audience dxos-web), so the chat
-#     assistant reads data as the person who asked. Only dxos-bff gets the grant.
-#  3. The bot "dxos" (system administrator: it creates the channels and adds people to them) and its token in .env.
+#  1b. Keycloak lets the client placetflow-bff get an access token for a person (token exchange, audience placetflow-web), so the chat
+#     assistant reads data as the person who asked. Only placetflow-bff gets the grant.
+#  3. The bot "placetflow" (system administrator: it creates the channels and adds people to them) and its token in .env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/init-env.sh >/dev/null
@@ -28,23 +28,23 @@ kc=http://127.0.0.1:8081/auth
 kc_token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=admin \
   --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" "$kc/realms/master/protocol/openid-connect/token" | jq -r .access_token)
 client=$(jq -n --arg secret "$CHAT_CLIENT_SECRET" --arg url "$public" '{
-  clientId: "dxos-chat", name: "Chat (Mattermost)", enabled: true, publicClient: false, secret: $secret,
+  clientId: "placetflow-chat", name: "Chat (Mattermost)", enabled: true, publicClient: false, secret: $secret,
   standardFlowEnabled: true, directAccessGrantsEnabled: false, serviceAccountsEnabled: false,
   redirectUris: [($url + "/chat/*")], webOrigins: [$url] }')
-id=$(curl -sf -H "Authorization: Bearer $kc_token" "$kc/admin/realms/dxos/clients?clientId=dxos-chat" | jq -r '.[0].id // empty')
+id=$(curl -sf -H "Authorization: Bearer $kc_token" "$kc/admin/realms/placetflow/clients?clientId=placetflow-chat" | jq -r '.[0].id // empty')
 if [ -z "$id" ]; then
   printf '%s' "$client" | curl -sf -X POST -H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json' \
-    --data-binary @- "$kc/admin/realms/dxos/clients" >/dev/null
+    --data-binary @- "$kc/admin/realms/placetflow/clients" >/dev/null
 else
   printf '%s' "$client" | curl -sf -X PUT -H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json' \
-    --data-binary @- "$kc/admin/realms/dxos/clients/$id" >/dev/null
+    --data-binary @- "$kc/admin/realms/placetflow/clients/$id" >/dev/null
 fi
 
 # 1b. Token exchange for the chat assistant (preview feature, enabled in docker-compose.yml). Safe to run again.
 A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
-R=$kc/admin/realms/dxos
+R=$kc/admin/realms/placetflow
 cid() { curl -sf "${A[@]}" "$R/clients?clientId=$1" | jq -r '.[0].id'; }
-rm_id=$(cid realm-management); bff_id=$(cid dxos-bff); web_id=$(cid dxos-web)
+rm_id=$(cid realm-management); bff_id=$(cid placetflow-bff); web_id=$(cid placetflow-web)
 # Turning the permissions on first creates the authorization server of realm-management: on a fresh realm it does not exist
 # before, and asking it for the policy would be a 404.
 imp=$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/users-management-permissions" | jq -r '.scopePermissions.impersonate')
@@ -69,25 +69,25 @@ if ! mm user search chat-admin >/dev/null 2>&1; then
     --system-admin --disable-welcome-email >/dev/null
 fi
 field() { grep -o "\"$1\": *\"[A-Za-z0-9]*\"" | head -n1 | cut -d'"' -f4; }
-if ! mm user search dxos >/dev/null 2>&1; then
+if ! mm user search placetflow >/dev/null 2>&1; then
   # Creating a bot is not allowed in local mode: a short-lived token of chat-admin does it, then is revoked.
   out=$(mm token generate chat-admin setup-chat --json)
   admin_token=$(field token <<<"$out")
-  printf '%s' '{"username":"dxos","display_name":"DX-OS","description":"Báo việc mới và kết quả hồ sơ từ DX-OS"}' |
+  printf '%s' '{"username":"placetflow","display_name":"PlacetFlow","description":"Báo việc mới và kết quả hồ sơ từ PlacetFlow"}' |
     curl -sf -X POST -H "Authorization: Bearer $admin_token" -H 'Content-Type: application/json' \
       --data-binary @- "$public/chat/api/v4/bots" >/dev/null || created=no
   mm token revoke "$(field id <<<"$out")" >/dev/null
-  [ "${created:-}" != no ] || { echo "Không tạo được bot dxos" >&2; exit 1; }
+  [ "${created:-}" != no ] || { echo "Không tạo được bot placetflow" >&2; exit 1; }
 fi
-mm roles system-admin dxos >/dev/null
+mm roles system-admin placetflow >/dev/null
 
 me=""
 if [ -n "${MATTERMOST_BOT_TOKEN:-}" ]; then
   me=$(curl -s -H "Authorization: Bearer $MATTERMOST_BOT_TOKEN" "$public/chat/api/v4/users/me" | jq -r '.username // empty')
 fi
-if [ "$me" != dxos ]; then
-  token=$(mm token generate dxos dxos-bff --json | field token)
-  [ -n "$token" ] || { echo "Không tạo được token cho bot dxos" >&2; exit 1; }
+if [ "$me" != placetflow ]; then
+  token=$(mm token generate placetflow placetflow-bff --json | field token)
+  [ -n "$token" ] || { echo "Không tạo được token cho bot placetflow" >&2; exit 1; }
   if grep -q '^MATTERMOST_BOT_TOKEN=' .env; then
     sed -i "s|^MATTERMOST_BOT_TOKEN=.*|MATTERMOST_BOT_TOKEN=$token|" .env
   else
@@ -97,4 +97,4 @@ if [ "$me" != dxos ]; then
   MATTERMOST_BOT_TOKEN=$token docker compose up -d --wait app >/dev/null 2>&1
 fi
 
-echo "Chat sẵn sàng: $public/chat (đăng nhập bằng tài khoản DX-OS)"
+echo "Chat sẵn sàng: $public/chat (đăng nhập bằng tài khoản PlacetFlow)"

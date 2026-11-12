@@ -15,7 +15,7 @@ const clock = () => {
 const SPEC = { name: 'A' }
 
 test('a damaged draft is dropped, not fatal', () => {
-  assert.equal(X.draftKey('an.nv', undefined), 'dxos.thietKe.an.nv.+moi')
+  assert.equal(X.draftKey('an.nv', undefined), 'placetflow.thietKe.an.nv.+moi')
   assert.notEqual(X.draftKey('an', 'moi'), X.draftKey('an', undefined), 'a process named "Mới" has the key moi, and does not share the slot of a new one')
   for (const bad of ['{not json', '{"spec":null,"baseVersion":1}', '{"baseVersion":1}', '"text"']) {
     const s = memory({ k: bad })
@@ -114,7 +114,7 @@ test('what a 409 is depends on the base it answered', () => {
 })
 
 
-const GRAPH = { format: 'dxos-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [] }
+const GRAPH = { format: 'placetflow-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [] }
 const KEEP = { payloadKey: 'graph' }
 
 test('canvas drafts: payloadKey graph reads, fits and restores the graph', () => {
@@ -130,8 +130,8 @@ test('canvas drafts: payloadKey graph reads, fits and restores the graph', () =>
   const bad = { getItem: () => JSON.stringify({ graph: { ...GRAPH, format: 'x' }, baseVersion: 2 }), removeItem: () => { removed = true } }
   assert.equal(X.readDraft(bad, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, KEEP) }), null)
   assert.equal(removed, true)
-  assert.equal(X.draftKey('an', null, 'canvas'), 'dxos.canvas.an.+moi')
-  assert.equal(X.draftKey('an', 'mua'), 'dxos.thietKe.an.mua')
+  assert.equal(X.draftKey('an', null, 'canvas'), 'placetflow.canvas.an.+moi')
+  assert.equal(X.draftKey('an', 'mua'), 'placetflow.thietKe.an.mua')
 })
 
 test('canvas drafts: restoreOffer treats a moved block as the same graph', () => {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Browser copy of the canvas graph contract (app/server/canvas/model.js, app/server/workflow/deploy.js). contract.test.js asserts equality.
-export const FORMAT = 'dxos-canvas/1'
+export const FORMAT = 'placetflow-canvas/1'
 export const KINDS = ['start', 'lookup', 'rule', 'branch', 'approval', 'approvalTask', 'staff', 'revise', 'screening', 'issue', 'issueTask', 'write', 'end']
 export const HUMAN = new Set(['approval', 'approvalTask', 'staff', 'revise'])
 export const AUTOMATIC = new Set(['lookup', 'rule', 'branch', 'screening', 'write'])

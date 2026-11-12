@@ -10,7 +10,7 @@ const memory = (initial = {}) => {
   const data = new Map(Object.entries(initial))
   return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { data.set(k, v) }, removeItem: (k) => { data.delete(k) } }
 }
-const GRAPH = { format: 'dxos-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [], process: { name: 'Đã chuyển' } }
+const GRAPH = { format: 'placetflow-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [], process: { name: 'Đã chuyển' } }
 const OLD = draftKey('an', 'k', 'thietKe')
 const CANVAS = draftKey('an', 'k', 'canvas')
 const spec = (extra = {}) => ({ ...emptySpec(), name: 'Tên', key: 'k', ...extra })

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Quy ước Mã nguồn & Thiết kế (Code Style Guide)
 
-Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện, cơ sở dữ liệu và kiểm thử trong **DX-OS Open-Core (CORE-DX)** để đảm bảo tính nhất quán, dễ mở rộng và vượt qua toàn bộ các bài kiểm thử gác cổng tự động.
+Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện, cơ sở dữ liệu và kiểm thử trong **PlacetFlow Open-Core (CORE-DX)** để đảm bảo tính nhất quán, dễ mở rộng và vượt qua toàn bộ các bài kiểm thử gác cổng tự động.
 
 ## 1. Nguyên tắc Chung & Bản quyền Nguồn mở
 
@@ -26,7 +26,7 @@ Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện,
 ## 3. Phía Giao diện Web (`app/web/src/`)
 
 - **Design Tokens (`app/web/src/theme.css`):**
-  - Toàn bộ màu sắc, bo góc, đổ bóng và cỡ chữ được định nghĩa tại `@theme` trong `app/web/src/theme.css` (và đồng bộ sang `platform/keycloak/themes/dxos/login/resources/css/dxos.css`).
+  - Toàn bộ màu sắc, bo góc, đổ bóng và cỡ chữ được định nghĩa tại `@theme` trong `app/web/src/theme.css` (và đồng bộ sang `platform/keycloak/themes/placetflow/login/resources/css/placetflow.css`).
   - **Cấm** viết mã màu `#hex`, `rgb(...)`, biến CSS tắt `text-(--var)`, class tùy ý `w-[...]` hoặc cỡ số `> 80` trong các tệp `.vue` / `.js` (`app/web/src/__tests__/design.test.js` kiểm tra tự động).
 - **Từ điển Thuật ngữ Tổ chức (`app/web/src/core/terms.js`):**
   - Để cùng một phần mềm triển khai được cho cả Trường Đại học lẫn Doanh nghiệp/Cơ quan (chế độ `--sach`), **cấm viết trực tiếp** 10 từ khóa sau trong các tệp `.vue`, `layout/nav.js`, `features/requests/inbox.js`, `ui/status.js`:

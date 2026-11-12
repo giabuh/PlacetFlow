@@ -50,7 +50,7 @@ services:
     restart: on-failure:5
     mem_limit: 2g
     environment:
-      TOKEN_ISSUER: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos
+      TOKEN_ISSUER: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/placetflow
       KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}

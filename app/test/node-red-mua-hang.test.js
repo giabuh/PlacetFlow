@@ -25,7 +25,7 @@ const CSV = '/data/du-lieu/nha-cung-cap.csv'
 const sign = (body) => 'sha256=' + crypto.createHmac('sha256', 'khoa-bi-mat-16-ky-tu').update(body).digest('hex')
 const change = (thaoTac, giaTri) => JSON.stringify({ id: 'PT-000001', event: 'phieu.thay-doi', data: { nguon: 'ngoai_nha_cung_cap', thaoTac,
   khoa: { cot: 'ma_so_thue', giaTri }, truong: [{ cot: 'ten_nha_cung_cap', cu: null, moi: 'An Phát' }, { cot: 'so_tai_khoan', cu: null, moi: '0071000123456' }] } })
-const post = (body, sig, files, now) => run('Nhận thay đổi', { req: { headers: { 'x-dxos-signature': sig } }, payload: JSON.parse(body) }, files, now)
+const post = (body, sig, files, now) => run('Nhận thay đổi', { req: { headers: { 'x-placetflow-signature': sig } }, payload: JSON.parse(body) }, files, now)
 
 test('both function nodes load crypto and fs the way Node-RED gives modules to a function', { skip }, () => {
   for (const name of ['Danh sách nhà cung cấp', 'Nhận thay đổi']) assert.deepEqual(fn(name).libs.map((l) => l.var).sort(), ['crypto', 'fs'])

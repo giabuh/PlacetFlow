@@ -88,7 +88,7 @@ watch(inject(RELOAD), load)
       <div class="flex min-w-0 items-center gap-2.5">
         <img src="/logo.svg" alt="" class="size-9 shrink-0" />
         <div class="min-w-0">
-          <p class="truncate font-display text-title font-extrabold text-charcoal">DX-OS · Cổng ứng dụng</p>
+          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetFlow · Cổng ứng dụng</p>
           <p v-if="org" class="truncate text-micro text-fog">{{ org }}</p>
         </div>
       </div>
@@ -244,7 +244,7 @@ watch(inject(RELOAD), load)
     </main>
 
     <footer class="mx-auto w-full max-w-portal px-4 pb-8 text-center text-small text-fog md:px-6 wrap-anywhere">
-      Đăng xuất khỏi DX-OS không tự đóng Chat đang mở; dùng máy chung thì đóng thẻ Chat sau khi dùng.
+      Đăng xuất khỏi PlacetFlow không tự đóng Chat đang mở; dùng máy chung thì đóng thẻ Chat sau khi dùng.
     </footer>
     <UiToastStack />
   </div>

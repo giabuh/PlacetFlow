@@ -28,9 +28,9 @@ async function harness(t, { user = ADMIN, users = [], fail = () => null, logger 
     if (p === '/users' && method === 'POST') {
       const id = `new-${store.size}`
       store.set(id, { id, enabled: true, roles: [], ...body })
-      return ok(null, { Location: `http://kc/admin/realms/dxos/users/${id}` })
+      return ok(null, { Location: `http://kc/admin/realms/placetflow/users/${id}` })
     }
-    if (p === '/roles') return ok([...CATALOG, 'default-roles-dxos'].filter((n) => !unlisted.includes(n)).map((name) => ({ id: ROLE_ID(name), name, description: 'x' })))
+    if (p === '/roles') return ok([...CATALOG, 'default-roles-placetflow'].filter((n) => !unlisted.includes(n)).map((name) => ({ id: ROLE_ID(name), name, description: 'x' })))
     let m
     m = p.match(/^\/users\/([^/]+)\/role-mappings\/realm$/)
     if (m) {
@@ -91,8 +91,8 @@ test('non-admin gets 403', async (t) => {
 
 test('list hides service accounts and foreign roles', async (t) => {
   const h = await harness(t, { users: [
-    { id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a', roles: ['default-roles-dxos', 'nhan-vien'] },
-    { id: 'aaaaaaaa-0000-4000-8000-000000000002', username: 'service-account-dxos-bff', roles: [] },
+    { id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a', roles: ['default-roles-placetflow', 'nhan-vien'] },
+    { id: 'aaaaaaaa-0000-4000-8000-000000000002', username: 'service-account-placetflow-bff', roles: [] },
   ] })
   const res = await h.call('GET', '/api/users')
   assert.equal(res.statusCode, 200)
@@ -125,7 +125,7 @@ test('create maps only catalog roles', async (t) => {
 })
 
 test('roles outside the catalog are kept', async (t) => {
-  const h = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a', roles: ['default-roles-dxos', 'nhan-vien'] }] })
+  const h = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a', roles: ['default-roles-placetflow', 'nhan-vien'] }] })
   const res = await h.call('PUT', '/api/users/aaaaaaaa-0000-4000-8000-000000000001', { firstName: 'a', lastName: 'b', email: 'a@x.vn', roles: ['ban-giam-doc'] })
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.json().roles, ['ban-giam-doc'])
@@ -148,7 +148,7 @@ test('self-protection', async (t) => {
 })
 
 test('service account is 404', async (t) => {
-  const h = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-0000000000a5', username: 'service-account-dxos-bff' }] })
+  const h = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-0000000000a5', username: 'service-account-placetflow-bff' }] })
   for (const [method, url, payload] of mutations('aaaaaaaa-0000-4000-8000-0000000000a5').slice(2)) {
     assert.equal((await h.call(method, url, payload)).statusCode, 404, url)
   }

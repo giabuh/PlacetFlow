@@ -53,17 +53,17 @@ test('export never contains a Person key or username; ids are pseudonymous and c
 })
 
 test('JSON-LD: iri encoding, dangling edge dropped, membership object', () => {
-  assert.equal(iri('Clause:quy-che-chi-tieu:Điều 4'), 'urn:dxos:Clause:quy-che-chi-tieu:%C4%90i%E1%BB%81u%204')
+  assert.equal(iri('Clause:quy-che-chi-tieu:Điều 4'), 'urn:placetflow:Clause:quy-che-chi-tieu:%C4%90i%E1%BB%81u%204')
   const doc = toJsonLd(args)
   assert.equal(doc['@context'].org, CONTEXT.org)
-  assert.equal(doc['dxos:limited'], false)
+  assert.equal(doc['placetflow:limited'], false)
   const p = doc['@graph'].find((o) => o['@id'] === iri('Person:kc:nv.mkt'))
   assert.equal(p['org:memberOf'].length, 2)
   assert.ok(!JSON.stringify(doc).includes('Unit:gone'))
   const m = doc['@graph'].filter((o) => o['@type'] === 'org:Membership')
   assert.equal(m.length, 1)
-  assert.equal(m[0]['dxos:position'], 'NV')
-  assert.equal(p['dxos:sourceKind'], 'keycloak')
+  assert.equal(m[0]['placetflow:position'], 'NV')
+  assert.equal(p['placetflow:sourceKind'], 'keycloak')
   assert.ok(!JSON.stringify(doc).includes('v_nhan_su'))
 })
 
@@ -87,7 +87,7 @@ test('NGSI-LD: single relationship without datasetId, several with distinct ones
 test('null props are left out of both formats', () => {
   const req = { key: 'Request:pi:1', kind: 'Request', label: 'R', props: { amount: 5, decidedAt: null, category: undefined }, source: { kind: 'flowable' }, tu: 't' }
   const doc = JSON.stringify(toJsonLd({ nodes: [req], edges: [] }))
-  assert.ok(doc.includes('dxos:amount') && !doc.includes('decidedAt') && !doc.includes('category'))
+  assert.ok(doc.includes('placetflow:amount') && !doc.includes('decidedAt') && !doc.includes('category'))
   const [e] = toNgsiLd({ nodes: [req], edges: [] })
   assert.deepEqual(e.amount, { type: 'Property', value: 5 })
   assert.ok(!('decidedAt' in e) && !JSON.stringify(e).includes('null'))
@@ -117,7 +117,7 @@ test('expanded NGSI types are pairwise distinct', () => {
   const ents = toNgsiLd({ nodes: Object.keys(NODE_TYPES).map((kind) => ({ key: `${kind}:x`, kind, label: 'l', props: {}, source: {}, tu: 't' })), edges: [] })
   const types = ents.map((e) => e['@context'][1][e.type])
   assert.equal(new Set(types).size, types.length)
-  assert.equal(ents.find((e) => e.type === 'Process')['@context'][1].Process, 'urn:dxos:ns:Process')
+  assert.equal(ents.find((e) => e.type === 'Process')['@context'][1].Process, 'urn:placetflow:ns:Process')
 })
 
 test('a Person labelled with the key tail does not leak it', () => {
@@ -140,7 +140,7 @@ test('Record keys and the id in their label are pseudonymous', () => {
   assert.match(hex, /^[0-9a-f]{16}$/)
   const r = ld['@graph'].find((o) => o['@id'] === iri('Record:ns_ncc:0123456789'))
   assert.equal(r['rdfs:label'], `Nhà cung cấp: ${hex}`)
-  assert.ok(!('dxos:sourceKind' in r))
+  assert.ok(!('placetflow:sourceKind' in r))
   assert.equal(r['prov:ownedBy'], undefined)
   assert.ok(r['prov:wasAttributedTo'].some((x) => x['@id'] === iri('Unit:mkt')))
   assert.ok(!('validFrom' in ng.find((e) => e.type === 'Unit')))

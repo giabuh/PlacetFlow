@@ -22,7 +22,7 @@ test('the confirm screen lists the warnings before the final line, and omits the
 
 test('a process already deployed: the confirm says what the draft changes, with the detail folded; a failed impact still lets it deploy', async () => {
   const { thayDoiCompare } = await import('../../../../dev/fixtures.js')
-  const impact = thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 2, graph: { format: 'dxos-canvas/1' } } })
+  const impact = thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 2, graph: { format: 'placetflow-canvas/1' } } })
   const html = await dialog({ impact })
   assert.match(html, /Thay đổi chạm|Không có bước hay dòng luật nào thay đổi/)
   assert.match(html, /<details>.*Xem tác động chi tiết/s)

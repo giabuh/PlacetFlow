@@ -5,19 +5,19 @@ import { createHmac } from 'node:crypto'
 
 export const NODE_TYPES = {
   Organization: ['org:FormalOrganization'], Unit: ['org:OrganizationalUnit'], Person: ['foaf:Person', 'prov:Agent'],
-  Role: ['org:Role'], Process: ['prov:Plan', 'dxos:Process'], Step: ['prov:Plan', 'dxos:Step'], Rule: ['prov:Plan', 'dxos:Rule'],
-  DataSource: ['dcat:Dataset', 'prov:Entity'], Request: ['prov:Entity', 'dxos:Request'], Decision: ['prov:Activity', 'dxos:Decision'],
-  Document: ['prov:Entity', 'dxos:Document'], Budget: ['prov:Entity', 'dxos:Budget'], Vendor: ['org:Organization', 'dxos:Vendor'],
-  Category: ['skos:Concept'], Record: ['prov:Entity', 'dxos:Record'], Policy: ['prov:Plan', 'dxos:Policy'], Clause: ['prov:Plan', 'dxos:Clause'],
+  Role: ['org:Role'], Process: ['prov:Plan', 'placetflow:Process'], Step: ['prov:Plan', 'placetflow:Step'], Rule: ['prov:Plan', 'placetflow:Rule'],
+  DataSource: ['dcat:Dataset', 'prov:Entity'], Request: ['prov:Entity', 'placetflow:Request'], Decision: ['prov:Activity', 'placetflow:Decision'],
+  Document: ['prov:Entity', 'placetflow:Document'], Budget: ['prov:Entity', 'placetflow:Budget'], Vendor: ['org:Organization', 'placetflow:Vendor'],
+  Category: ['skos:Concept'], Record: ['prov:Entity', 'placetflow:Record'], Policy: ['prov:Plan', 'placetflow:Policy'], Clause: ['prov:Plan', 'placetflow:Clause'],
 }
 // null = never exported.
 export const EDGE_TERMS = {
-  memberOf: 'org:memberOf', subOrganizationOf: 'org:subOrganizationOf', hasRole: 'dxos:hasRole', hasStep: 'dct:hasPart',
-  reviewedBy: 'dxos:reviewedBy', usesRule: 'dct:requires', readsSource: 'prov:used', ofProcess: 'dct:conformsTo',
-  submittedBy: 'prov:wasAttributedTo', chargedTo: 'dxos:chargedTo', pays: 'dxos:pays', inCategory: 'dct:subject', atStep: 'dxos:atStep',
-  on: 'prov:used', by: 'prov:wasAssociatedWith', issuedFor: 'prov:wasDerivedFrom', ofUnit: 'dxos:ofUnit', fromSource: 'prov:wasDerivedFrom',
-  ownedBy: 'prov:wasAttributedTo', sameAs: 'owl:sameAs', sharesContact: null, suppliedBy: 'dxos:suppliedBy',
-  hasClause: 'dct:hasPart', enforcedBy: 'dxos:enforcedBy',
+  memberOf: 'org:memberOf', subOrganizationOf: 'org:subOrganizationOf', hasRole: 'placetflow:hasRole', hasStep: 'dct:hasPart',
+  reviewedBy: 'placetflow:reviewedBy', usesRule: 'dct:requires', readsSource: 'prov:used', ofProcess: 'dct:conformsTo',
+  submittedBy: 'prov:wasAttributedTo', chargedTo: 'placetflow:chargedTo', pays: 'placetflow:pays', inCategory: 'dct:subject', atStep: 'placetflow:atStep',
+  on: 'prov:used', by: 'prov:wasAssociatedWith', issuedFor: 'prov:wasDerivedFrom', ofUnit: 'placetflow:ofUnit', fromSource: 'prov:wasDerivedFrom',
+  ownedBy: 'prov:wasAttributedTo', sameAs: 'owl:sameAs', sharesContact: null, suppliedBy: 'placetflow:suppliedBy',
+  hasClause: 'dct:hasPart', enforcedBy: 'placetflow:enforcedBy',
 }
 export const PROPS = {
   Organization: [], Unit: ['code'], Person: ['unit', 'position'], Role: ['code'], Process: ['key', 'version', 'expense'],
@@ -32,7 +32,7 @@ export const CONTEXT = {
   org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', foaf: 'http://xmlns.com/foaf/0.1/',
   dct: 'http://purl.org/dc/terms/', dcat: 'http://www.w3.org/ns/dcat#', skos: 'http://www.w3.org/2004/02/skos/core#',
   owl: 'http://www.w3.org/2002/07/owl#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', xsd: 'http://www.w3.org/2001/XMLSchema#',
-  dxos: 'urn:dxos:ns:', 'prov:generatedAtTime': { '@type': 'xsd:dateTime' },
+  placetflow: 'urn:placetflow:ns:', 'prov:generatedAtTime': { '@type': 'xsd:dateTime' },
 }
 const NGSI_CORE = 'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld'
 
@@ -56,7 +56,7 @@ const labelOf = (n) => {
 }
 const plainLabel = (n) => (n.label === n.key || (n.kind === 'Person' && (n.label === n.props?.username || n.label === n.key.replace(/^Person:(kc|cb):/, ''))) ? exportKey(n.key) : n.label)
 const tail = (key) => exportKey(key).split(':').map(encodeURIComponent).join(':')
-export const iri = (key) => `urn:dxos:${tail(key)}`
+export const iri = (key) => `urn:placetflow:${tail(key)}`
 const expand = (term) => {
   const [p, n] = term.split(':')
   return `${CONTEXT[p]}${n}`
@@ -74,8 +74,8 @@ export function toJsonLd({ nodes, edges, ngay, at, limited }) {
   const sorted = byKey(nodes)
   const out = sorted.map((n) => ({
     '@id': iri(n.key), '@type': NODE_TYPES[n.kind] ?? [], 'rdfs:label': labelOf(n), ...(n.tu ? { 'prov:generatedAtTime': n.tu } : {}),
-    ...(n.source?.kind == null ? {} : { 'dxos:sourceKind': n.source.kind }),
-    ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).map(([k, v]) => [`dxos:${k}`, v])),
+    ...(n.source?.kind == null ? {} : { 'placetflow:sourceKind': n.source.kind }),
+    ...Object.fromEntries(Object.entries(publicProps(n.kind, n.props)).map(([k, v]) => [`placetflow:${k}`, v])),
   }))
   const at$ = new Map(out.map((o, i) => [sorted[i].key, o]))
   const members = []
@@ -87,13 +87,13 @@ export function toJsonLd({ nodes, edges, ngay, at, limited }) {
     if (e.kind === 'memberOf' && position !== undefined && position !== null && position !== '') {
       members.push({
         '@id': iri(`Membership:${exportKey(e.src)}:${exportKey(e.dst)}`), '@type': 'org:Membership',
-        'org:member': { '@id': iri(e.src) }, 'org:organization': { '@id': iri(e.dst) }, 'dxos:position': position,
+        'org:member': { '@id': iri(e.src) }, 'org:organization': { '@id': iri(e.dst) }, 'placetflow:position': position,
       })
     }
   }
   for (const o of out) for (const v of Object.values(o)) if (Array.isArray(v) && v[0]?.['@id']) v.sort((a, b) => (a['@id'] < b['@id'] ? -1 : a['@id'] > b['@id'] ? 1 : 0))
   return {
-    '@context': CONTEXT, 'dct:created': at, 'dxos:asOf': ngay ?? null, 'dxos:limited': Boolean(limited), '@graph': [...out, ...members],
+    '@context': CONTEXT, 'dct:created': at, 'placetflow:asOf': ngay ?? null, 'placetflow:limited': Boolean(limited), '@graph': [...out, ...members],
   }
 }
 
@@ -101,9 +101,9 @@ export function toJsonLd({ nodes, edges, ngay, at, limited }) {
 const RESERVED = new Set(['id', 'type', 'name', 'validFrom', 'location', '@context'])
 const NGSI_TERMS = (() => {
   const m = { name: expand('rdfs:label') }
-  for (const [k, types] of Object.entries(NODE_TYPES)) m[k] = expand(types.find((t) => t.startsWith('dxos:')) ?? types[0])
-  for (const [k, list] of Object.entries(PROPS)) for (const p of list) if (!RESERVED.has(p)) m[p] = `${CONTEXT.dxos}${p}`
-  for (const [k, p] of Object.entries(EDGE_PROPS)) for (const x of p) m[x] ??= `${CONTEXT.dxos}${x}`
+  for (const [k, types] of Object.entries(NODE_TYPES)) m[k] = expand(types.find((t) => t.startsWith('placetflow:')) ?? types[0])
+  for (const [k, list] of Object.entries(PROPS)) for (const p of list) if (!RESERVED.has(p)) m[p] = `${CONTEXT.placetflow}${p}`
+  for (const [k, p] of Object.entries(EDGE_PROPS)) for (const x of p) m[x] ??= `${CONTEXT.placetflow}${x}`
   for (const [k, t] of Object.entries(EDGE_TERMS)) if (t) m[k] = expand(t)
   return m
 })()

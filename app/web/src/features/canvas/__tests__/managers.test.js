@@ -6,7 +6,7 @@ import { CATALOG } from './test-catalog.js'
 
 test('the default manager is a held office role, never the administrator', () => {
   assert.equal(defaultManager(['quan-tri-quy-trinh', 'hanh-chinh', 'nhan-vien'], CATALOG.roles), 'hanh-chinh')
-  assert.equal(defaultManager(['quan-tri-quy-trinh', 'nhan-vien', 'ban-giam-doc', 'default-roles-dxos'], CATALOG.roles), 'ban-giam-doc')
+  assert.equal(defaultManager(['quan-tri-quy-trinh', 'nhan-vien', 'ban-giam-doc', 'default-roles-placetflow'], CATALOG.roles), 'ban-giam-doc')
   assert.equal(defaultManager(['quan-tri-quy-trinh', 'nhan-vien', 'offline_access'], CATALOG.roles), null)
 })
 

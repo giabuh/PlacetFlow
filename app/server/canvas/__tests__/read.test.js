@@ -24,7 +24,7 @@ const HEAD = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn"
              xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
-             xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://dxos.local/processes">`
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://placetflow.local/processes">`
 const bpmnOf = (body, after = '') => `${HEAD}
   <process id="mau-thu" name="Mẫu thử" isExecutable="true">
 ${body}
@@ -46,7 +46,7 @@ const approvalForm = (duyet = 'Duyệt') => `<extensionElements>
 
 test('duyet-to-trinh folds approvals, issue, branches, timer and revise', () => {
   const { graph: g, diagram } = packageToGraph(TO_TRINH, ctx)
-  assert.equal(g.format, 'dxos-canvas/1')
+  assert.equal(g.format, 'placetflow-canvas/1')
   assert.equal(g.viewOnly, null)
   assert.equal(g.imports, null)
   assert.equal(g.layout, 'auto')
@@ -256,7 +256,7 @@ test('an approval with a renamed decision folds and reports the label', () => {
 })
 
 const HIDDEN_DMN = `<?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="mauThuT1" name="Rẽ" namespace="https://dxos.local/dmn">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="mauThuT1" name="Rẽ" namespace="https://placetflow.local/dmn">
   <decision id="mauThu_nhanh1" name="Rẽ">
     <decisionTable id="mauThu_nhanh1_bang" hitPolicy="FIRST">
       <input id="i1" label="Số tiền"><inputExpression id="e1" typeRef="number"><text>soTien</text></inputExpression></input>

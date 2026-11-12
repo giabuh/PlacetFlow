@@ -140,7 +140,7 @@ for (const path of [...BUNDLED.map((key) => `../../../processes/specs/${key}.jso
   })
 }
 
-// Output values (spec 2026-11-09-output-values): written to dxos:values + outputValues, read back, and valid at deploy.
+// Output values (spec 2026-11-09-output-values): written to placetflow:values + outputValues, read back, and valid at deploy.
 const withValues = (type, cells, values) => {
   const g = fixture('fold-hidden.json')
   // A copy under its own key, used by no block, so it stays a table of its own (a table of one branch folds into it).
@@ -176,17 +176,17 @@ for (const [name, g] of Object.entries(VALUE_CASES)) {
 test('output values are written extension first, then the list, with the namespace only when needed', () => {
   const xml = (g) => Object.values(write(g).dmns).find((x) => x.includes('name="cap"'))
   const a = xml(VALUE_CASES['group and custom string list'])
-  assert.match(a, /xmlns:dxos="https:\/\/dxos\.local\/values"/)
+  assert.match(a, /xmlns:placetflow="https:\/\/placetflow\.local\/values"/)
   assert.ok(a.indexOf('<extensionElements>') < a.indexOf('<outputValues>'))
   assert.ok(a.includes('<outputValues><text>&quot;cap-cao&quot;,&quot;khac&quot;</text></outputValues>'))
   assert.ok(!xml(VALUE_CASES['data entry']).includes('<outputValues>'))
   assert.ok(!xml(VALUE_CASES['empty list']).includes('<outputValues>'))
-  assert.ok(xml(VALUE_CASES['empty list']).includes('<dxos:values></dxos:values>'))
+  assert.ok(xml(VALUE_CASES['empty list']).includes('<placetflow:values></placetflow:values>'))
   const none = xml(VALUE_CASES['no values'])
-  assert.ok(!none.includes('xmlns:dxos') && none.includes('name="cap" typeRef="string"/>'))
+  assert.ok(!none.includes('xmlns:placetflow') && none.includes('name="cap" typeRef="string"/>'))
 })
 
-test('a foreign outputValues list without dxos:values reads as custom entries', () => {
+test('a foreign outputValues list without placetflow:values reads as custom entries', () => {
   const W = write(VALUE_CASES['no values'])
   const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
   const dmn = W.dmns[file].replace('name="cap" typeRef="string"/>', 'name="cap" typeRef="string"><outputValues><text>"cap-cao","khac"</text></outputValues></output>')
@@ -210,7 +210,7 @@ test('a foreign outputValues list reads as plain text unless every entry is alre
   assert.doesNotThrow(() => validatePackage({ bpmn: again.bpmn, dmns: Object.values(again.dmns) }, SOURCES))
 })
 
-test('a dxos value without a label is not opened for editing (it would fail the shape check)', () => {
+test('a placetflow value without a label is not opened for editing (it would fail the shape check)', () => {
   const W = write(VALUE_CASES['group and custom string list'])
   const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
   const dmn = W.dmns[file].replace(/ label="Cấp cao"/, '')

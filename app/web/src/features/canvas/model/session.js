@@ -5,7 +5,7 @@ import { clearGoiY } from './assistant.js'
 export const sameWire = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 // "+" cannot be in a process key, so a process named "Mới" (key moi) never shares the slot of a new one. The canvas passes its own prefix.
-export const draftKey = (username, key, prefix = 'thietKe') => `dxos.${prefix}.${username}.${key ?? '+moi'}`
+export const draftKey = (username, key, prefix = 'thietKe') => `placetflow.${prefix}.${username}.${key ?? '+moi'}`
 
 // A draft another version of the app wrote, or a damaged one, must not stop the screen from opening. The design sits under
 // payloadKey: `spec` for the form, `graph` for the canvas.
@@ -26,7 +26,7 @@ export const draftFits = (draft, { payloadKey = 'spec' } = {}) => {
   const body = draft[payloadKey]
   if (!body || typeof body !== 'object' || Array.isArray(body)) return false
   const design = payloadKey === 'graph'
-    ? body.format === 'dxos-canvas/1' && GRAPH_LISTS.every((list) => Array.isArray(body[list]))
+    ? body.format === 'placetflow-canvas/1' && GRAPH_LISTS.every((list) => Array.isArray(body[list]))
     : ['managers', 'fields', 'lookups', 'rules', 'approvals'].every((list) => Array.isArray(body[list])) && !!body.document && typeof body.document === 'object'
   return (baseVersion === null || Number.isSafeInteger(baseVersion))
     && (overwrites === undefined || overwrites === null || Number.isSafeInteger(overwrites))

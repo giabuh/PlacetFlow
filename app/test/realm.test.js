@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 const dir = new URL('../../platform/keycloak/', import.meta.url)
 const skip = existsSync(dir) ? false : 'platform/ is outside the Docker build context'
 const load = name => JSON.parse(readFileSync(new URL(name, dir), 'utf8'))
-const demo = skip ? null : load('realm-dxos.json')
+const demo = skip ? null : load('realm-placetflow.json')
 const sach = skip ? null : load('realm-sach.json')
 const doanh = skip ? null : load('realm-doanh-nghiep.json')
 
@@ -15,10 +15,10 @@ test('clean realm has the same clients as the demo realm', { skip }, () => {
   assert.equal(sach.realm, demo.realm)
 })
 
-test('both realms set frontendUrl to PUBLIC_URL/auth and dxos-web redirects to 9080 and PUBLIC_URL', { skip }, () => {
+test('both realms set frontendUrl to PUBLIC_URL/auth and placetflow-web redirects to 9080 and PUBLIC_URL', { skip }, () => {
   for (const realm of [demo, sach, doanh]) {
     assert.equal(realm.attributes?.frontendUrl, '${PUBLIC_URL}/auth')
-    const web = realm.clients.find(c => c.clientId === 'dxos-web')
+    const web = realm.clients.find(c => c.clientId === 'placetflow-web')
     for (const u of ['${PUBLIC_URL}/*', 'http://localhost:9080/*', 'http://127.0.0.1:9080/*', 'http://localhost:5173/*']) {
       assert.ok(web.redirectUris.includes(u), `missing redirectUri ${u}`)
     }
@@ -46,15 +46,15 @@ test('every role a user holds is defined in the realm', { skip }, () => {
   for (const realm of [sach, doanh]) {
     const defined = new Set(realm.roles.realm.map(r => r.name))
     for (const u of realm.users) {
-      for (const r of u.realmRoles.filter(r => r !== 'default-roles-dxos')) assert.ok(defined.has(r), `${u.username} holds undefined role ${r}`)
+      for (const r of u.realmRoles.filter(r => r !== 'default-roles-placetflow')) assert.ok(defined.has(r), `${u.username} holds undefined role ${r}`)
     }
     for (const r of realm.roles.realm.flatMap(r => r.composites?.realm ?? [])) assert.ok(defined.has(r), `composite holds undefined role ${r}`)
   }
 })
 
 test('enterprise realm has exactly the demo accounts of the plan', { skip }, () => {
-  // default-roles-dxos is Keycloak's own baseline role, not a plan role
-  const users = doanh.users.filter(u => !u.serviceAccountClientId).map(u => [u.username, u.realmRoles.filter(r => r !== 'default-roles-dxos').sort()])
+  // default-roles-placetflow is Keycloak's own baseline role, not a plan role
+  const users = doanh.users.filter(u => !u.serviceAccountClientId).map(u => [u.username, u.realmRoles.filter(r => r !== 'default-roles-placetflow').sort()])
   assert.deepEqual(Object.fromEntries(users), {
     admin: ['admin'], 'qt.hethong': ['quan-tri-he-thong'], 'qt.quytrinh': ['nhan-vien', 'qt-tai-chinh', 'quan-tri-quy-trinh'],
     giamdoc: ['ban-giam-doc', 'nhan-vien'], 'tp.mkt': ['nhan-vien', 'tp-mkt'], 'nv.mkt': ['nhan-vien'],
@@ -71,13 +71,13 @@ test('clean realm carries no school roles', { skip }, () => {
 
 test('both realms use the Vietnamese login theme, which names no organization', { skip }, () => {
   for (const realm of [demo, sach]) {
-    assert.equal(realm.loginTheme, 'dxos')
+    assert.equal(realm.loginTheme, 'placetflow')
     assert.equal(realm.internationalizationEnabled, true)
     assert.equal(realm.defaultLocale, 'vi')
     assert.deepEqual(realm.supportedLocales, ['vi'])
   }
   // The realm is imported once: a name changed in the app could not follow it here.
-  const messages = readFileSync(new URL('themes/dxos/login/messages/messages_vi.properties', dir), 'utf8')
+  const messages = readFileSync(new URL('themes/placetflow/login/messages/messages_vi.properties', dir), 'utf8')
   for (const line of ['loginTitle=Đăng nhập', 'loginTitleHtml=Đăng nhập', 'loginAccountTitle=Đăng nhập']) assert.ok(messages.includes(line), line)
   assert.ok(!messages.includes('{0}'))
 })
@@ -99,14 +99,14 @@ test('demo realm defines composite admin role and user; clean realm has neither'
     assert.ok(superAdmin?.composites?.realm?.includes(r), `admin composite missing ${r}`)
   }
   const demoAdmin = demo.users.find(u => u.username === 'admin')
-  assert.deepEqual(demoAdmin?.realmRoles, ['default-roles-dxos', 'admin'])
+  assert.deepEqual(demoAdmin?.realmRoles, ['default-roles-placetflow', 'admin'])
 
   assert.equal(sach.roles.realm.find(r => r.name === 'admin'), undefined)
   assert.equal(sach.users.find(u => u.username === 'admin'), undefined)
 })
 
-test('dxos-users is a service client only', { skip }, () => {
-  const c = demo.clients.find(c => c.clientId === 'dxos-users')
+test('placetflow-users is a service client only', { skip }, () => {
+  const c = demo.clients.find(c => c.clientId === 'placetflow-users')
   assert.equal(c.publicClient, false)
   assert.equal(c.serviceAccountsEnabled, true)
   assert.equal(c.standardFlowEnabled, false)
@@ -114,16 +114,16 @@ test('dxos-users is a service client only', { skip }, () => {
   assert.equal(c.secret, '${USERS_CLIENT_SECRET}')
 })
 
-test('dxos-users service account has user rights and manage-realm', { skip }, () => {
+test('placetflow-users service account has user rights and manage-realm', { skip }, () => {
   for (const realm of [demo, sach]) {
-    const roles = saUser(realm, 'dxos-users').clientRoles['realm-management']
+    const roles = saUser(realm, 'placetflow-users').clientRoles['realm-management']
     assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm', 'manage-realm'].includes(r)), roles.join())
     for (const r of ['view-users', 'query-users', 'manage-users', 'manage-realm']) assert.ok(roles.includes(r), r)
   }
 })
 
-test('dxos-bff has no realm-management rights', { skip }, () => {
-  for (const realm of [demo, sach]) assert.ok(!saUser(realm, 'dxos-bff')?.clientRoles?.['realm-management'])
+test('placetflow-bff has no realm-management rights', { skip }, () => {
+  for (const realm of [demo, sach]) assert.ok(!saUser(realm, 'placetflow-bff')?.clientRoles?.['realm-management'])
 })
 
 test('admin events are on, without request details', { skip }, () => {
@@ -136,14 +136,14 @@ test('admin events are on, without request details', { skip }, () => {
 test('only the system administrators hold quan-tri-he-thong', { skip }, () => {
   const holders = realm => realm.users.filter(u => u.realmRoles?.includes('quan-tri-he-thong')).map(u => u.username)
   assert.deepEqual(holders(demo), ['qt.hethong'])
-  assert.deepEqual(demo.users.find(u => u.username === 'qt.hethong').realmRoles, ['default-roles-dxos', 'quan-tri-he-thong'])
+  assert.deepEqual(demo.users.find(u => u.username === 'qt.hethong').realmRoles, ['default-roles-placetflow', 'quan-tri-he-thong'])
   assert.ok(!holders(demo).includes('qt.quytrinh'))
   assert.deepEqual(holders(sach), ['quan.tri'])
 })
 
 test('no realm description exceeds the Keycloak varchar(255) column', { skip }, () => {
   const walk = (o, f) => { if (o && typeof o === 'object') for (const k in o) typeof o[k] === 'string' && k === 'description' ? assert.ok(Buffer.byteLength(o[k]) <= 255, `${f}: description of ${o.clientId || o.name} is too long`) : walk(o[k], f) }
-  for (const f of ['realm-dxos.json', 'realm-sach.json']) walk(load(f), f)
+  for (const f of ['realm-placetflow.json', 'realm-sach.json']) walk(load(f), f)
 })
 
 test('both realms slow down password guessing and refuse short passwords', { skip }, () => {

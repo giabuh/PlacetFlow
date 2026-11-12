@@ -91,9 +91,9 @@ for (const [name, change, reason] of [
   ['a changed DMN', (f) => { f[1].xml = f[1].xml.replace('Số tiền phải lớn hơn 0', 'Khác') }, /Tệp DMN khác/],
   ['an extra DMN', (f) => { f.push({ name: 'x.dmn', xml: f[1].xml }) }, /Tệp DMN khác/],
   ['a missing DMN', (f) => { f.pop() }, /Tệp DMN khác/],
-  ['a spec that is not JSON', (f) => { f[0].xml = f[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec>{</dxos:spec>') }, /không đọc được/],
-  ['a spec the schema refuses', (f) => { f[0].xml = f[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec>{"specVersion":1}</dxos:spec>') }, /không hợp lệ/],
-  ['a spec of another version', (f) => { f[0].xml = f[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec>{"specVersion":9}</dxos:spec>') }, /không hợp lệ/],
+  ['a spec that is not JSON', (f) => { f[0].xml = f[0].xml.replace(/<placetflow:spec>[\s\S]*<\/placetflow:spec>/, '<placetflow:spec>{</placetflow:spec>') }, /không đọc được/],
+  ['a spec the schema refuses', (f) => { f[0].xml = f[0].xml.replace(/<placetflow:spec>[\s\S]*<\/placetflow:spec>/, '<placetflow:spec>{"specVersion":1}</placetflow:spec>') }, /không hợp lệ/],
+  ['a spec of another version', (f) => { f[0].xml = f[0].xml.replace(/<placetflow:spec>[\s\S]*<\/placetflow:spec>/, '<placetflow:spec>{"specVersion":9}</placetflow:spec>') }, /không hợp lệ/],
 ]) {
   test(`upload check: ${name} deploys without the spec and says why`, () => {
     const files = filesOf(company())
@@ -108,7 +108,7 @@ for (const [name, change, reason] of [
 // Removing a misplaced spec, and the parent it empties, would deploy a process that differs from the file.
 test('upload check: a spec outside the process extensions is left for the validator to refuse, and nothing around it is removed', () => {
   const files = filesOf(company())
-  const spec = /<dxos:spec>[\s\S]*<\/dxos:spec>/.exec(files[0].xml)[0]
+  const spec = /<placetflow:spec>[\s\S]*<\/placetflow:spec>/.exec(files[0].xml)[0]
   files[0].xml = files[0].xml.replace(`<extensionElements>${spec}</extensionElements>`, '').replace(/<sequenceFlow ([^>]*)\/>/, (_, attrs) => `<sequenceFlow ${attrs}>${spec}</sequenceFlow>`)
   const out = checkUploadedSpec(files, SOURCES)
   assert.equal(out.specStripped, null)
@@ -117,7 +117,7 @@ test('upload check: a spec outside the process extensions is left for the valida
 })
 
 test('upload check: a spec as the root of the file is the validator\'s, not a failure', () => {
-  const xml = '<dxos:spec xmlns:dxos="https://dxos.local/spec">{</dxos:spec>'
+  const xml = '<placetflow:spec xmlns:placetflow="https://placetflow.local/spec">{</placetflow:spec>'
   assert.deepEqual(checkUploadedSpec([{ name: 'x.bpmn20.xml', xml }], SOURCES), { files: [{ name: 'x.bpmn20.xml', xml }], specStripped: null })
 })
 
@@ -142,8 +142,8 @@ const payloadOf = (list) => ({ files: list.map((f) => ({ name: f.name, content: 
 // The generated spec moved after the real quanLyNhom, with `inner` as its content: the data objects are read last wins.
 const managersFaked = (inner) => {
   const files = filesOf(company())
-  const process = files[0].xml.replace(/<extensionElements><dxos:spec>[\s\S]*?<\/dxos:spec><\/extensionElements>/, '')
-  files[0].xml = process.replace(/(<dataObject id="quanLyNhom"[\s\S]*?<\/dataObject>)/, (real) => `${real}<extensionElements><dxos:spec>${inner}</dxos:spec></extensionElements>`)
+  const process = files[0].xml.replace(/<extensionElements><placetflow:spec>[\s\S]*?<\/placetflow:spec><\/extensionElements>/, '')
+  files[0].xml = process.replace(/(<dataObject id="quanLyNhom"[\s\S]*?<\/dataObject>)/, (real) => `${real}<extensionElements><placetflow:spec>${inner}</placetflow:spec></extensionElements>`)
   return files
 }
 
@@ -161,12 +161,12 @@ test('upload route: a data object hidden in a spec does not give a new key to a 
 })
 
 for (const [name, open, inner, why] of [
-  ['an attribute', '<dxos:spec evil="1">', '{', /không nhận thuộc tính/],
-  ['a child element', '<dxos:spec>', '<a/>{', /không nhận phần tử con/],
+  ['an attribute', '<placetflow:spec evil="1">', '{', /không nhận thuộc tính/],
+  ['a child element', '<placetflow:spec>', '<a/>{', /không nhận phần tử con/],
 ]) {
   test(`upload check: a spec with ${name} is left for the validator to refuse`, () => {
     const files = filesOf(company())
-    files[0].xml = files[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, () => `${open}${inner}</dxos:spec>`)
+    files[0].xml = files[0].xml.replace(/<placetflow:spec>[\s\S]*<\/placetflow:spec>/, () => `${open}${inner}</placetflow:spec>`)
     const out = checkUploadedSpec(files, SOURCES)
     assert.equal(out.specStripped, null)
     assert.equal(out.files[0].xml, files[0].xml)
@@ -176,7 +176,7 @@ for (const [name, open, inner, why] of [
 
 test('upload check: a namespace declared on the spec element is not an attribute to refuse', () => {
   const files = filesOf(company())
-  files[0].xml = files[0].xml.replace(/<dxos:spec>[\s\S]*<\/dxos:spec>/, '<dxos:spec xmlns:dxos="https://dxos.local/spec">{</dxos:spec>')
+  files[0].xml = files[0].xml.replace(/<placetflow:spec>[\s\S]*<\/placetflow:spec>/, '<placetflow:spec xmlns:placetflow="https://placetflow.local/spec">{</placetflow:spec>')
   assert.match(checkUploadedSpec(files, SOURCES).specStripped, /không đọc được/)
 })
 

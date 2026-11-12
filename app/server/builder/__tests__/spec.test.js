@@ -191,7 +191,7 @@ refuses('AI context naming a lookup not chosen', withAi({ context: ['khong'] }),
 refuses('AI reading a file the form may not have', withAi({ attachment: true }), () => {}, 6, 'ai.attachment')
 
 test('openSpec: a spec that fails or cannot be read opens view-only with the reason', () => {
-  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:dxos="https://dxos.local/spec"><process id="x"><extensionElements><dxos:spec>${text}</dxos:spec></extensionElements></process></definitions>`
+  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
   const open = (doc) => openSpec(doc, { sources: SOURCES })
   assert.match(open(parseXml('<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="x"/></definitions>')).viewOnlyReason, /không có bản thiết kế/)
   assert.match(open(parseXml(xml('{'))).viewOnlyReason, /không đọc được/)
@@ -219,7 +219,7 @@ test('schema: a value that cannot become text answers errors, and every step is 
 })
 
 test('openSpec: a design that cannot become text opens view-only', () => {
-  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:dxos="https://dxos.local/spec"><process id="x"><extensionElements><dxos:spec>${text}</dxos:spec></extensionElements></process></definitions>`
+  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
   const open = (value) => openSpec(parseXml(xml(JSON.stringify(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'))), { sources: SOURCES })
   assert.equal(open({ specVersion: { toString: 1 } }).spec, null)
 })
@@ -428,7 +428,7 @@ refuses('__proto__ on the ledger', budget, (s) => { s.document.ledger = JSON.par
 for (const value of [false, 'true', 1, null]) refuses(`openToAll ${value}`, company, (s) => { s.openToAll = value }, 1, 'openToAll')
 
 test('openSpec: a version that is not a whole number is unknown, and is not printed', () => {
-  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:dxos="https://dxos.local/spec"><process id="x"><extensionElements><dxos:spec>${text}</dxos:spec></extensionElements></process></definitions>`
+  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
   for (const text of ['{"specVersion":"1"}', '{"specVersion":1e999}', '{"specVersion":1.5}', '{"specVersion":[1]}']) {
     const { spec, viewOnlyReason } = openSpec(parseXml(xml(text)), { sources: SOURCES })
     assert.equal(spec, null, text)

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="muaSamDk" name="Đề nghị mua sắm: điều kiện" namespace="https://dxos.local/dmn">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="muaSamDk" name="Đề nghị mua sắm: điều kiện" namespace="https://placetflow.local/dmn">
   <decision id="muaSam_dieuKien" name="Đề nghị mua sắm: điều kiện">
     <decisionTable id="muaSam_dieuKien_bang" hitPolicy="COLLECT">
       <input id="i1" label="Số tiền (đồng)"><inputExpression id="e1" typeRef="number"><text>soTien</text></inputExpression></input>

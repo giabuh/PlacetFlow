@@ -31,7 +31,7 @@ Qwen3-4B-Instruct: Apache-2.0. Ollama: MIT.
 
 ## Hệ quả
 
-- Lần chạy đầu phải tải khoảng 2,5 GB; volume `dxos_ollama` giữ model qua các lần xóa dữ liệu khác.
+- Lần chạy đầu phải tải khoảng 2,5 GB; volume `placetflow_ollama` giữ model qua các lần xóa dữ liệu khác.
 - Model 4B có thể bỏ sót ghi chú diễn đạt lạ (lần chạy gần nhất: 2 ca sai trên 22 ca đối chứng), nên cán bộ CTSV duyệt từng hồ sơ là chốt chặn cuối.
 - Không có GPU thì chạy CPU, chậm hơn nhiều. Hai đường lui: (a) model tắt hoặc chậm: worker vẫn chạy, mỗi lượt gọi bị hủy sau 60 giây, luật SQL quyết định và hồ sơ ghi "Trợ lý AI không khả dụng"; (b) worker không chạy: sau 2 phút bộ hẹn giờ trong BPMN đẩy hồ sơ sang cán bộ mà không có kết quả luật và nhãn AI.
 
