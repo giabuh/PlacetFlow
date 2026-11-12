@@ -70,6 +70,37 @@ test('Tổng quan: the figures with how they are computed, the quotas, the proce
   assert.equal(by['trang:the:budgetRunOut:mkt:2026'].cho, 'the-budgetRunOut:mkt:2026')
 })
 
+test('Tổng quan quotas carry used % and run-out status from ekg_ngan_sach, sorted soonest run-out first', async () => {
+  const overview = { days: 30, view: 'leader', explain: { 'quota.used': 'Tổng tiền các phiếu phê duyệt …' },
+    quotas: [
+      { code: 'kho', unit: 'Phòng Kho vận', used: 311_336_000, limit: 400e6, left: 88_664_000 },
+      { code: 'cskh', unit: 'Phòng CSKH', used: 0, limit: 150e6, left: 150e6 },
+      { code: 'mkt', unit: 'Phòng Marketing', used: 524_962_000, limit: 600e6, left: 75_038_000 },
+    ] }
+  const nganSach = [
+    { don_vi: 'kho', ti_le_da_dung: 77, so_ngay_den_khi_can: 122, can_truoc_cuoi_nam: false },
+    { don_vi: 'cskh', ti_le_da_dung: 0, so_ngay_den_khi_can: -1, can_truoc_cuoi_nam: false },
+    { don_vi: 'mkt', ti_le_da_dung: 87, so_ngay_den_khi_can: 29, can_truoc_cuoi_nam: true },
+  ]
+  const facts = factsTongQuan({ overview, banTin: null, nganSach, ky: 30, today: '2026-11-11' })
+  assert.deepEqual(facts.map((f) => f.id), ['trang:dinh-muc:mkt', 'trang:dinh-muc:kho', 'trang:dinh-muc:cskh'])
+  assert.ok(facts[0].chiTiet.includes('Tỷ lệ hạn mức: đã duyệt 87% hạn mức; còn lại 75.038.000 đ (13% hạn mức, chỉ tính khoản đã duyệt)'))
+  assert.ok(facts[0].chiTiet.includes('Dự kiến hết: tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), hết trước cuối năm'))
+  assert.ok(facts[1].chiTiet.includes('Tỷ lệ hạn mức: đã duyệt 77% hạn mức; còn lại 88.664.000 đ (23% hạn mức, chỉ tính khoản đã duyệt)'))
+  assert.ok(facts[1].chiTiet.includes('Dự kiến hết: tính theo khoản đã duyệt còn khoảng 122 ngày thì hết, không hết trước cuối năm'))
+  assert.ok(facts[2].chiTiet.includes('Tỷ lệ hạn mức: đã duyệt 0% hạn mức; còn lại 150.000.000 đ (100% hạn mức, chỉ tính khoản đã duyệt)'))
+  assert.ok(facts[2].chiTiet.includes('Dự kiến hết: chưa phát sinh chi gần đây, không hết trước cuối năm'))
+
+  let reads = 0
+  const getLeader = async (p) => (p.startsWith('/api/overview') ? overview : null)
+  const p = await docTrang({ loai: 'tong-quan', ky: 30 }, getLeader, { docNganSach: async () => { reads++; return nganSach }, today: '2026-11-11' })
+  assert.equal(reads, 1)
+  assert.equal(p.facts[0].id, 'trang:dinh-muc:mkt')
+  await docTrang({ loai: 'tong-quan', ky: 30 }, async (x) => (x.startsWith('/api/overview') ? { days: 30, quotas: null } : null),
+    { docNganSach: async () => { reads++; return nganSach } })
+  assert.equal(reads, 1, 'non-leader overview has no quotas, so ekg_ngan_sach is not read')
+})
+
 test('docTrang reads the page through the given reader and says what is being viewed; a missing page is null', async () => {
   const seen = []
   const get = async (path) => { seen.push(path); return path.endsWith('/impact') ? IMPACT : path.endsWith('/tuong-tu') ? SIMILAR : path.startsWith('/api/tasks/') ? TASK : null }

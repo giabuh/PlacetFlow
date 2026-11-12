@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { HttpError } from '../../errors.js'
 import { createHoiDap, tokensOf, phrasesOf, keywordLine, periodOf } from '../hoi-dap.js'
+import { budgetShares } from '../format.js'
 
 const USER = { username: 'tp.mkt', token: 'user-token' }
 const CATALOG = {
@@ -27,7 +28,7 @@ function harness({ plan, answer, rows = [REQ], embedder, gwFail = () => false, n
     if (name === 'ekg_hoi_danh_muc') { if (catalogFail) throw new Error('catalog down'); return catalog }
     if (name === 'ekg_hoi_ho_so') return typeof rows === 'function' ? rows(opts.body.p) : { total: rows.length, rows }
     if (name === 'ekg_hoi_tong_hop') return tongHop ?? { count: 3, amount: 30_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 3, amount: 30_000_000 }] }
-    if (name === 'ekg_hoi_ngan_sach') return [{ key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 500_000_000, pending: 20_000_000, ...budget }]
+    if (name === 'ekg_hoi_ngan_sach') return Array.isArray(budget) ? budget : [{ key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 500_000_000, pending: 20_000_000, ...budget }]
     if (name === 'ekg_hoi_nut') return nut
     if (name === 'ekg_hoi_tuong_tu') return similar
     if (name === 'ekg_hoi_ly_do') return lyDo ?? { count: 0, groups: [] }
@@ -593,7 +594,7 @@ test('when the plan model fails, a common question still takes the fast path on 
   assert.equal(h.prompts.length, 1, 'only the failed plan call')
   assert.deepEqual(h.rpcs('ekg_hoi_ngan_sach')[0].p, { unit: 'mkt', year: 2027 })
   assert.deepEqual(out.answer, { by: 'tra-thang',
-    text: 'Ngân sách Phòng Marketing 2026: hạn mức 600.000.000 đ, đã duyệt 500.000.000 đ, đang chờ 20.000.000 đ, còn lại 80.000.000 đ.' })
+    text: 'Ngân sách Phòng Marketing 2026: hạn mức 600.000.000 đ, đã duyệt 500.000.000 đ, đang chờ 20.000.000 đ, còn lại 80.000.000 đ (nếu duyệt hết các khoản đang chờ).' })
   assert.deepEqual(out.citations.map((c) => c.key), ['Budget:mkt:2026'])
 
   // Facts the fast path cannot word (no task count): the answer model words them as before.
@@ -648,4 +649,61 @@ test('a question outside the data is turned away before any model call, on any p
   assert.match(out.answer.text, /^Câu này nằm ngoài dữ liệu mình có/)
   assert.ok(out.goiY.length >= 1)
   assert.deepEqual(h.calls.map((c) => c.path), ['/data/rpc/ekg_hoi_danh_muc'])
+})
+
+test('budgetShares keeps approved% + pending% + left% === 100 for every non-overrun budget and matches ekg_ngan_sach + impact.js', () => {
+  for (const [limit, approved, pending, expected] of [
+    [600_000_000, 524_962_000, 25_932_000, { approvedPct: 87, pendingPct: 4, withPendingPct: 91, leftPct: 9 }],
+    [600_000_000, 524_962_000, 31_600_000, { approvedPct: 87, pendingPct: 5, withPendingPct: 92, leftPct: 8 }],
+    [400_000_000, 311_336_000, 521_000, { approvedPct: 77, pendingPct: 0, withPendingPct: 77, leftPct: 23 }],
+    [400_000_000, 311_336_000, 0, { approvedPct: 77, pendingPct: 0, withPendingPct: 77, leftPct: 23 }],
+    [150_000_000, 0, 0, { approvedPct: 0, pendingPct: 0, withPendingPct: 0, leftPct: 100 }],
+    [100_000_000, 60_000_000, 40_000_000, { approvedPct: 60, pendingPct: 40, withPendingPct: 100, leftPct: 0 }],
+    [100_000_000, 33_333_333, 33_333_333, { approvedPct: 33, pendingPct: 33, withPendingPct: 66, leftPct: 34 }],
+  ]) {
+    const s = budgetShares({ limit, approved, pending })
+    assert.equal(s.over, false)
+    assert.equal(s.approvedPct + s.pendingPct + s.leftPct, 100, `${approved}+${pending}/${limit}`)
+    assert.deepEqual({ approvedPct: s.approvedPct, pendingPct: s.pendingPct, withPendingPct: s.withPendingPct, leftPct: s.leftPct }, expected)
+  }
+  const over = budgetShares({ limit: 100_000_000, approved: 90_000_000, pending: 15_000_000 })
+  assert.deepEqual(over, { approvedPct: 90, pendingPct: 15, withPendingPct: 105, leftPct: 0, hasPending: true, over: true })
+  assert.equal(budgetShares({ limit: 0, approved: 0, pending: 0 }), null)
+})
+
+test('budget facts state calculation basis for every figure; "phòng nào sắp hết ngân sách" answers via tra-thang with ↗ on Tổng quan', async () => {
+  const catalog = { ...CATALOG, units: [...CATALOG.units, { code: 'kho', name: 'Phòng Kho vận' }] }
+  const now = new Date('2026-11-11T03:00:00Z')
+  const budgets = [
+    { key: 'Budget:kho:2026', label: 'Ngân sách Phòng Kho vận 2026', unit: 'kho', year: 2026, limit: 400_000_000, headThreshold: 50_000_000, approved: 311_336_000, pending: 0, ti_le_da_dung: 77, so_ngay_den_khi_can: 122, can_truoc_cuoi_nam: false },
+    { key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000, approved: 524_962_000, pending: 25_932_000, ti_le_da_dung: 87, so_ngay_den_khi_can: 29, can_truoc_cuoi_nam: true, so_ngay_sau_cho: 19, can_sau_cho: true },
+  ]
+  const aiH = harness({ catalog, now, budget: budgets, plan: { buoc: [{ cong_cu: 'ngan_sach' }] },
+    answer: { cau_tra_loi: 'Phòng Marketing đã duyệt 87% hạn mức, tính cả khoản đang chờ là 91%, còn khoảng 29 ngày (10/12/2026) là hết ngân sách.', trich_dan: ['Budget:mkt:2026'], du_du_lieu: true } })
+  const aiOut = await aiH.hoiDap.ask(USER, 'Tình hình ngân sách các phòng?')
+  assert.equal(aiOut.answer.by, 'ai')
+  const { facts } = JSON.parse(aiH.prompts[1][1].content)
+  assert.deepEqual(facts.map((f) => f.id), ['Budget:mkt:2026', 'Budget:kho:2026'])
+  assert.ok(facts[0].chiTiet.includes('Còn lại: 49.106.000 đ (nếu duyệt hết các khoản đang chờ)'))
+  assert.ok(facts[0].chiTiet.includes('Tỷ lệ hạn mức: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 49.106.000 đ (9% hạn mức) nếu duyệt hết các khoản đang chờ'))
+  assert.ok(facts[0].chiTiet.includes('Dự kiến hết: tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm'))
+
+  const tongQuan = { moTa: 'Trang Tổng quan, kỳ 30 ngày', facts: [
+    { key: 'trang:dinh-muc:mkt', id: 'trang:dinh-muc:mkt', kind: 'Trang', loai: 'Định mức theo đơn vị', ten: 'Phòng Marketing',
+      chiTiet: ['Đã dùng: 524.962.000 đ', 'Hạn mức năm: 600.000.000 đ', 'Còn lại: 75.038.000 đ',
+        'Tỷ lệ hạn mức: đã duyệt 87% hạn mức; còn lại 75.038.000 đ (13% hạn mức, chỉ tính khoản đã duyệt)',
+        'Dự kiến hết: tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), hết trước cuối năm'], cho: 'dinh-muc-mkt' },
+  ] }
+  const fast = harness({ ...NO_MODEL, catalog, now, budget: budgets })
+  const out = await fast.hoiDap.ask(USER, 'Phòng nào sắp hết ngân sách?', { nguCanh: tongQuan })
+  assert.equal(fast.prompts.length, 0)
+  assert.equal(out.answer.by, 'tra-thang')
+  assert.equal(out.answer.text,
+    'Đơn vị dự kiến hết ngân sách sớm nhất là Phòng Marketing: đã duyệt 87% hạn mức, đang chờ 4% (tính cả khoản đang chờ là 91%); còn lại 49.106.000 đ (9% hạn mức) nếu duyệt hết các khoản đang chờ. Theo tốc độ chi, tính theo khoản đã duyệt còn khoảng 29 ngày thì hết (khoảng 10/12/2026), tính cả khoản đang chờ còn khoảng 19 ngày (khoảng 30/11/2026), hết trước cuối năm.')
+  assert.deepEqual(out.citations.map((c) => [c.key, c.cho, c.open]), [['Budget:mkt:2026', 'dinh-muc-mkt', true]])
+
+  const safe = harness({ ...NO_MODEL, catalog, now, budget: [budgets[0]] })
+  const outSafe = await safe.hoiDap.ask(USER, 'Phòng nào gần hết ngân sách?', { nguCanh: tongQuan })
+  assert.equal(outSafe.answer.by, 'tra-thang')
+  assert.match(outSafe.answer.text, /^Không có đơn vị nào dự kiến hết ngân sách trước cuối năm\./)
 })

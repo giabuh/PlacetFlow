@@ -65,6 +65,15 @@ test('?phieu= opens that ticket with its history', async () => {
   assert.match(page.text, /Chờ xác nhận · Hệ thống/)
   assert.match(page.text, /Đang áp dụng · tp\.mh/)
   assert.doesNotMatch(page.text, /he-thong/)
+
+  const matchedLink = await mount({ callApi: async () => ({ nguon: [{ ...NGUON[0], phieu: [ticket({ trangThai: 'da-khop', khopLuc: at, khopBan: 'đọc lúc 03/11/2026 09:00' })] }] }) },
+    { [ROUTE]: ref({ name: 'lienThong', params: {}, query: { phieu: '7' } }) })
+  assert.match(matchedLink.text, /Đã thấy trong dữ liệu của Phòng Mua hàng \(đọc lúc 03\/11\/2026 09:00\)/)
+  assert.doesNotMatch(matchedLink.text, /\(đọc lúc [^)]+\) lúc /)
+
+  const matchedFile = await mount({ callApi: async () => ({ nguon: [{ ...NGUON[0], phieu: [ticket({ trangThai: 'da-khop', khopLuc: at, khopBan: 'bản 3' })] }] }) },
+    { [ROUTE]: ref({ name: 'lienThong', params: {}, query: { phieu: '7' } }) })
+  assert.match(matchedFile.text, /Đã thấy trong dữ liệu của Phòng Mua hàng \(bản 3\) lúc /)
 })
 
 test('only the owner head has the "áp ngay" switch, and it sends one PUT', async () => {

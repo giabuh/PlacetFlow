@@ -6,10 +6,10 @@ import { foldName } from './concepts.js'
 
 // Words such a question may hold besides catalog names, periods and the phrases below; any other word sends it to the model.
 const WORDS = new Set(('co bi la gi cac nhung cua phong minh toi gui chi tieu tien tong cho ve nao nhieu nhat it cao voi va hoac hon '
-  + 'trong con dung thuong hay khien da duoc phai hien nay mot duyet dang may so ban tat ca khoan thi roi toan vi').split(' '))
+  + 'trong con dung thuong hay khien da duoc phai hien nay mot duyet dang may so ban tat ca khoan thi roi toan vi het can khong').split(' '))
 const PHRASES = ['vi sao', 'tai sao', 'ly do', 'nguyen nhan', 'nha cung cap', 'loai chi', 'quy trinh', 'don vi', 'bo phan', 'ngan sach',
   'han muc', 'dinh muc', 'de nghi', 'ho so', 'tu choi', 'bo sung', 'tra lai', 'bao nhieu', 'so sanh', 'cong ty', 'to chuc', 'pho bien',
-  'con lai', 'tong cong'].map((p) => p.split(' '))
+  'con lai', 'tong cong', 'sap het', 'gan het', 'sap can', 'gan can', 'sap vuot', 'gan vuot', 'som nhat', 'truoc cuoi nam'].map((p) => p.split(' '))
 // Allowed only in a question about the waiting tasks.
 const VIEC = new Set(['viec', 'hop', 'nen', 'xem', 'truoc', 'nhanh', 'vuot'])
 const STATUS = { 'tu-choi': ['tu choi'], 'bo-sung': ['bo sung'], 'dang-cho': ['dang cho', 'cho duyet'], 'da-duyet': ['da duyet', 'duoc duyet'] }
@@ -145,6 +145,12 @@ function ke(question, cat, { yearNow, coViecCho = false } = {}) {
     return { buoc: [{ cong_cu: 'ly_do', ...filters, ...(trangThai && { trang_thai: trangThai }), ...periods[0] }] }
   }
   if (budget && !spent && !has('de nghi', 'ho so')) {
+    if (has('sap het', 'gan het', 'sap can', 'gan can', 'sap vuot', 'gan vuot')
+      || (has('het', 'can') && has('som nhat', 'truoc cuoi nam'))) {
+      if (mine || group !== 'don_vi' || statuses.length || Object.keys(filters).length) return null
+      if (periods.length > 1 || periods[0]?.thoi_gian || (periods[0]?.nam && periods[0].nam !== yearNow)) return null
+      return { buoc: [{ cong_cu: 'ngan_sach', sap_het: true, nam: periods[0]?.nam ?? yearNow }] }
+    }
     if (!has('con', 'bao nhieu', 'da dung') || mine || group !== undefined || statuses.length || filters.quy_trinh || filters.loai_chi) return null
     if (periods.length > 1 || periods[0]?.thoi_gian) return null
     if (!filters.don_vi && cat.lists.don_vi.size > 1) return { hoiLai: 'don_vi' }
@@ -187,7 +193,7 @@ function onlyNames(question, cat, yearNow) {
 function followUp(truoc, doi, cat, opts) {
   const r = read(truoc.cau, cat, opts.yearNow)
   const base = ketHoach(truoc.cau, cat, opts)
-  if (!r || !base || base.some((s) => s.cong_cu === 'viec_cho')) return null
+  if (!r || !base || base.some((s) => s.cong_cu === 'viec_cho' || s.sap_het)) return null
   const ky = Boolean(doi.nam || doi.thoi_gian)
   // Two periods compared, or a budget asked by quarter, or by process: not one plain swap.
   if (ky && base.length > 1) return null
@@ -271,11 +277,36 @@ const SAY = {
     return { text, ids }
   },
   ngan_sach(step, facts) {
-    const rows = facts.filter((f) => valueOf(f, 'Hạn mức') !== null).slice(0, 3)
+    const rows = facts.filter((f) => valueOf(f, 'Hạn mức') !== null)
     if (!rows.length) return null
+    if (step.sap_het) {
+      const hetTruoc = rows.filter((f) => valueOf(f, 'Dự kiến hết')?.endsWith(', hết trước cuối năm'))
+      if (!hetTruoc.length) {
+        const first = rows[0]
+        const donVi = valueOf(first, 'Đơn vị') ?? first.ten
+        const duKien = valueOf(first, 'Dự kiến hết')?.replace(/, không hết trước cuối năm$/, '')
+        const more = duKien && duKien !== 'chưa phát sinh chi gần đây' ? ` Sớm nhất hiện là ${donVi} (${duKien}).` : ''
+        return { text: `Không có đơn vị nào dự kiến hết ngân sách trước cuối năm.${more}`, ids: [first.id] }
+      }
+      const describe = (f) => ({
+        donVi: valueOf(f, 'Đơn vị') ?? f.ten,
+        tyLe: valueOf(f, 'Tỷ lệ hạn mức'),
+        duKien: valueOf(f, 'Dự kiến hết'),
+      })
+      const top = describe(hetTruoc[0])
+      const head = `Đơn vị dự kiến hết ngân sách sớm nhất là ${top.donVi}${top.tyLe ? `: ${top.tyLe}` : ''}.`
+      const rate = top.duKien ? ` Theo tốc độ chi, ${top.duKien}.` : ''
+      const others = hetTruoc.slice(1, 3).map((f) => {
+        const d = describe(f)
+        return `${d.donVi} (${[d.tyLe, d.duKien].filter(Boolean).join('; ')})`
+      })
+      const tail = others.length ? ` Ngoài ra còn hết trước cuối năm: ${others.join('; ')}.` : ''
+      return { text: `${head}${rate}${tail}`, ids: hetTruoc.slice(0, 3).map((f) => f.id) }
+    }
+    const topRows = rows.slice(0, 3)
     const parts = [['hạn mức', 'Hạn mức'], ['đã duyệt', 'Đã duyệt'], ['đang chờ', 'Đang chờ'], ['còn lại', 'Còn lại']]
-    return { text: rows.map((f) => `${f.ten}: ${parts.filter(([, k]) => valueOf(f, k) !== null).map(([w, k]) => `${w} ${valueOf(f, k)}`).join(', ')}.`).join(' '),
-      ids: rows.map((f) => f.id) }
+    return { text: topRows.map((f) => `${f.ten}: ${parts.filter(([, k]) => valueOf(f, k) !== null).map(([w, k]) => `${w} ${valueOf(f, k)}`).join(', ')}.`).join(' '),
+      ids: topRows.map((f) => f.id) }
   },
   ly_do(step, facts) {
     const all = facts.find((f) => f.kind === 'LyDo' && f.ten === 'Tất cả')

@@ -70,11 +70,15 @@ Bản cài mặc định là một công ty thương mại mẫu: bảy phòng b
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/design/anh-danh-muc.png" alt="Danh mục quy trình của công ty thương mại, nhóm theo phòng ban"/><br/><sub>Danh mục quy trình, có chuỗi bước và chứng từ sẽ nhận</sub></td>
-    <td width="50%"><img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm, bên cạnh là kết quả luật và dữ liệu tra từ các phòng ban"/><br/><sub>Người duyệt thấy kết quả luật, dữ liệu liên thông và nhận xét của AI</sub></td>
+    <td colspan="2"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan của lãnh đạo: bốn thẻ số liệu 30 ngày và bốn việc cần biết hôm nay gồm nhà cung cấp trùng liên hệ nội bộ, số tài khoản lệch giữa các nguồn và hồ sơ quá hạn"/><br/><sub>Tổng quan của lãnh đạo: số liệu 30 ngày và các việc cần xử lý ngay trong ngày</sub></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan của giám đốc: số hồ sơ, hồ sơ theo quy trình và định mức theo phòng"/><br/><sub>Tổng quan của lãnh đạo: hồ sơ theo quy trình, định mức đã dùng của từng phòng</sub></td>
+    <td width="50%"><img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua máy in: gợi ý của trợ lý so sánh với mức chi thường lệ, chi tiết hồ sơ và bảng tác động ngân sách nếu duyệt"/><br/><sub>Duyệt đề nghị chi: đối chiếu mức chi thường lệ, dữ liệu phòng ban và tác động ngân sách nếu duyệt</sub></td>
+    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="Khung vẽ quy trình với bản nháp do AI dựng từ mô tả bằng lời, gồm các khối luật, sàng lọc, rẽ nhánh phân cấp duyệt và ghi chú kiểm lại của trợ lý"/><br/><sub>Khung vẽ quy trình: mô tả bằng lời thành bản nháp có tra dữ liệu, luật và phân cấp duyệt</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Phiếu thay đổi dữ liệu PT-000001 ở trạng thái Đã khớp đặt cạnh phần mềm Phòng Mua hàng mô phỏng vừa nhận dòng nhà cung cấp mới"/><br/><sub>Liên thông hai chiều: hồ sơ duyệt xong gửi phiếu thay đổi sang phần mềm phòng ban và đối chiếu khớp</sub></td>
+    <td width="50%"><img src="docs/design/anh-tro-ly.png" alt="Trợ lý nổi trên trang Tổng quan trả lời câu hỏi ngân sách Phòng Marketing còn bao nhiêu kèm số liệu đối chiếu và nút chỉ thẳng vào mục tương ứng trên màn hình"/><br/><sub>Trợ lý hỏi đáp trên dữ liệu được phép xem, đối chiếu số liệu và chỉ thẳng vào mục trên màn hình</sub></td>
   </tr>
 </table>
 
@@ -153,22 +157,18 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 
 ## Kiến trúc
 
-<p align="center">
-  <a href="docs/design/so-do-kien-truc-dxos.png">
-    <img src="docs/design/so-do-kien-truc-dxos.png" alt="Sơ đồ kiến trúc hệ thống DX-OS: Tầng 1 Keycloak, APISIX, PostgreSQL, SeaweedFS, Flowable; Tầng 2 Vue, BFF Fastify, Đồ thị tri thức EKG, worker AI, trang kiểm chứng QR và Hộp đen quyết định" width="100%">
-  </a>
-  <br/>
-  <sub><i>Bản vẽ kiến trúc tổng thể DX-OS Open-Core (2560 × 1680 px) — Nhấn vào ảnh để xem kích thước gốc độ phân giải cao.</i></sub>
-</p>
+![Sơ đồ kiến trúc DX-OS Open-Core: ba tầng ngang Người dùng và kênh, Tầng 2 Ứng dụng, Tầng 1 Lõi không giao diện qua cổng duy nhất APISIX 9080, cùng AI trên máy chủ và Phần mềm phòng ban](docs/design/so-do-kien-truc.png)
 
-| Trụ cột kiến trúc | Cơ chế bảo chứng kỹ thuật | Quyết định thiết kế (ADR) |
+*Mọi truy cập đi qua cổng APISIX `:9080`; dữ liệu và AI mặc định ở lại trên máy chủ. [Kiến trúc chi tiết →](docs/ARCHITECTURE.md) · [Hồ sơ quyết định (ADR) →](docs/adr/)*
+
+| Trụ cột kiến trúc | Cơ chế bảo chứng | Quyết định (ADR) |
 |---|---|---|
-| **1. Biên Zero-Trust & 3 Danh tính Token (`:9080`)** | Mọi truy cập đi qua một cổng là **Apache APISIX `:9080`**; cổng nội bộ của BFF (`:8000`), Keycloak, Flowable và CSDL không mở ra ngoài. Tách biệt 3 danh tính JWT: người dùng (`app_user` ép **Row-Level Security** tại PostgREST), dịch vụ điều phối (`dxos-bff` độc quyền gọi `/workflow*`) và dịch vụ định danh (`dxos-users`). | [ADR 0001](docs/adr/0001-keycloak.md) · [ADR 0002](docs/adr/0002-apisix.md) · [ADR 0003](docs/adr/0003-postgrest.md) |
-| **2. Lõi Đa Quy trình Ghim SHA-256 & AI Chịu Quản trị** | Một gói **BPMN 2.0 + DMN 1.3** là một dịch vụ hoàn chỉnh (tự sinh biểu mẫu, danh mục, công cụ AI). Bộ kiểm duyệt tĩnh (`validate.js`) chặn mã thực thi tùy ý; mỗi bảng luật DMN được ghim theo mã băm `<key>__<sha256>` để hồ sơ đang chạy giữ nguyên luật cũ. **Luật DMN quyết định đủ điều kiện**; AI (`qwen3:4b-instruct` / Claude) chạy trong luồng cô lập 512 MB RAM chỉ nâng cảnh báo (`can-luu-y`), kèm `boundaryTimer` tự chuyển tiếp nếu AI tắt. | [ADR 0005](docs/adr/0005-flowable.md) · [ADR 0006](docs/adr/0006-ollama-qwen3.md) |
-| **3. Đồ thị Tri thức Doanh nghiệp (EKG) & Bản sao số** | Hợp nhất các silo phòng ban vào `schema ekg` có hiệu lực thời gian (`valid_from/to`), chỉ tự nối theo khóa chính xác (MST, STK, Mã NV) và bắt buộc qua quy trình `xac-nhan-lien-thong` khi dữ liệu lệch. Tính **Bảng tác động 4 chiều** tức thời cho người duyệt, đối chiếu Quy chế ↔ dòng luật DMN, và xuất chuẩn **JSON-LD / NGSI-LD** kèm luồng trực tiếp SSE. | [ADR 0009](docs/adr/0009-hop-den-quyet-dinh.md) · [ADR 0010](docs/adr/0010-ban-sao-so.md) |
-| **4. Sổ cái Bất biến SHA-256, Mốc Kép & Hộp đen Quyết định** | Bảng `api.documents`, `api.document_events` và `api.hop_den` chặn `UPDATE/DELETE/TRUNCATE`, nối chuỗi băm `SHA-256`. Ngay lúc bấm duyệt, **Hộp đen (`api.ghi_hop_den`)** niêm phong toàn bộ bối cảnh đồ thị mà người duyệt thấy. Mỗi PDF nhúng mã QR chứa **Mốc sổ ghi (`<seq>.<hash32>`)** đối chiếu kép với mốc nhớ trên trình duyệt (`api.check_anchors`), phát hiện ngay cả khi DBA tắt trigger viết lại CSDL. | [ADR 0004](docs/adr/0004-seaweedfs.md) · [ADR 0007](docs/adr/0007-so-ghi-postgresql.md) · [ADR 0008](docs/adr/0008-moc-so-ghi.md) |
-
-Chi tiết luồng token, sơ đồ tuần tự từ lúc gửi đề nghị đến lúc quét QR và cấu trúc 12 miền BFF: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Toàn bộ hồ sơ quyết định kiến trúc: [docs/adr/](docs/adr/).
+| **Một cổng zero-trust `:9080`** | APISIX kiểm JWT mọi lối vào; tách 3 danh tính. | [ADR 0001](docs/adr/0001-keycloak.md) · [ADR 0002](docs/adr/0002-apisix.md) |
+| **Phân quyền tận dòng (RLS)** | PostgreSQL lọc từng dòng dữ liệu theo người đang hỏi. | [ADR 0003](docs/adr/0003-postgrest.md) |
+| **Quy trình chuẩn, AI kiểm soát** | Luật DMN quyết định điều kiện; AI không tự duyệt. | [ADR 0005](docs/adr/0005-flowable.md) |
+| **AI chạy trên máy chủ** | Mặc định Ollama qwen3:4b không mạng; Claude chỉ dự phòng. | [ADR 0006](docs/adr/0006-ollama-qwen3.md) |
+| **Đồ thị EKG & liên thông** | Nối dữ liệu phòng ban, tính tác động, phát phiếu ký. | [ADR 0010](docs/adr/0010-ban-sao-so.md) |
+| **Sổ cái SHA-256 & Hộp đen** | Chặn sửa xóa, niêm phong căn cứ, kiểm QR công khai. | [0004](docs/adr/0004-seaweedfs.md) · [0007](docs/adr/0007-so-ghi-postgresql.md) · [0008](docs/adr/0008-moc-so-ghi.md) · [0009](docs/adr/0009-hop-den-quyet-dinh.md) |
 
 ## Cấu trúc thư mục
 
@@ -258,7 +258,7 @@ Hỏi đáp trên đồ thị tri thức có thêm tìm kiếm theo nghĩa: đ�
 | Chức năng | AI trên máy chủ (`qwen3:4b-instruct`) | Claude Haiku 5.5 |
 |---|---|---|
 | Đánh giá hồ sơ (mẫu hồ sơ trường học) | đối chứng 20/22, tập chỉnh 32/32 (miền sinh viên) | đối chứng 54/54 (sinh viên, đề cương, tờ trình) |
-| Hỏi đáp | tập chỉnh 30/30 (phần lớn do đường tắt bằng mã) | đối chứng 10/12 (mã ngày 09/11) |
+| Hỏi đáp | tập chỉnh 32/32 (phần lớn do đường tắt bằng mã) | đối chứng 10/12 (mã ngày 09/11) |
 | AI vẽ quy trình | tập chỉnh: hợp lệ 9/10, nhóm duyệt 9/10, đúng cả bốn 6/10 | đối chứng: hợp lệ 12/12, đúng cả bốn 9/12 |
 
 Tập chỉnh là bộ câu đã dùng khi sửa prompt và mã nên số thường cao hơn thực tế; đối chứng là bộ chạy một lần, chưa dùng để chỉnh. Chưa đo: AI trên máy chủ với bộ đối chứng hỏi đáp và vẽ quy trình, hai miền đề cương và tờ trình, máy chỉ có CPU. Tệp kết quả, cách đo và giới hạn: [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).

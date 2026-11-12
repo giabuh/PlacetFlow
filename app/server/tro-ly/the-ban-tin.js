@@ -28,7 +28,7 @@ function body(item, viewer) {
     case 'budgetRunOut': return { so: f.daysLeft, nhanSo: 'ngày nữa hết ngân sách', ketLuan: `${ten(f.unitName, 6)} hết ngân sách trước cuối năm`,
       nut: [{ ma: 'hoi', nhan: 'Hỏi trợ lý', cau: `Ngân sách ${f.unitName} còn bao nhiêu, đề nghị nào đang chờ?` }] }
     case 'dataConflict': return { so: f.days > 0 ? f.days : 'Mới', nhanSo: f.days > 0 ? 'ngày chưa sửa' : 'phát hiện hôm nay',
-      ketLuan: `${ten(f.concept, 3)} ${ten(f.vendor, 5)} lệch giữa hai phòng`, nut: [] }
+      ketLuan: `${ten(f.concept, 3)} ${ten(f.vendor, 5)} lệch giữa hai ${f.sameDepartment ? 'nguồn' : 'phòng'}`, nut: [] }
     case 'sharedContact': return { so: 1, nhanSo: 'nhà cung cấp cần kiểm tra', ketLuan: `${ten(f.vendor, 5)} trùng liên hệ với nội bộ`,
       nut: [{ ma: 'da-kiem-tra', nhan: 'Đã kiểm tra' }] }
     case 'staleFile': return { so: f.days, nhanSo: 'ngày chưa cập nhật', ketLuan: `${ten(f.ten, 6)} cần tải bản mới`, nut: [] }

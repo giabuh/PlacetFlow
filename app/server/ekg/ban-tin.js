@@ -7,7 +7,7 @@ import { T } from './thresholds.js'
 import { LEVELS, vnd, day } from './format.js'
 import { addDays, daysBetween, vnDate } from './dates.js'
 import { CONCEPT_LABEL } from './concepts.js'
-import { VIA } from './impact.js'
+import { VIA, conflictSides } from './impact.js'
 import { OVERDUE_HOURS } from '../insights/operations.js'
 import { keyOf } from '../requests/instances.js'
 import { SYSTEM_ADMIN } from '../org/users.js'
@@ -35,11 +35,12 @@ export function bulletinOf({ data, today }) {
   for (const c of data.conflicts ?? []) {
     const days = daysBetween(vnDate(c.openedAt), today)
     const what = `${CONCEPT_LABEL[c.concept] ?? c.concept} của ${c.vendor?.label ?? 'một nhà cung cấp'}`
+    const sides = conflictSides(c)
     items.push({ key: `dataConflict:${c.id}`, code: 'dataConflict', level: days >= T.conflictStaleDays ? 'cao' : 'trung-binh',
       units: c.unit ? [c.unit] : [], leadersOnly: false,
-      facts: { concept: CONCEPT_LABEL[c.concept] ?? c.concept, vendor: c.vendor?.label ?? 'một nhà cung cấp', days },
-      text: `${what} khác nhau giữa ${c.master} và ${c.deviating}, ${days > 0 ? `đã treo ${days} ngày` : 'mới phát hiện hôm nay'}.`,
-      path: [...(c.vendor ? [{ node: c.vendor.key, label: c.vendor.label }] : []), { fact: `${c.master} ≠ ${c.deviating}` }], link: { route: 'lienThong', query: { muc: 'xac-nhan', 'xung-dot': String(c.id) } } })
+      facts: { concept: CONCEPT_LABEL[c.concept] ?? c.concept, vendor: c.vendor?.label ?? 'một nhà cung cấp', days, ...(sides.same ? { sameDepartment: true } : {}) },
+      text: `${what} khác nhau giữa ${sides.between}, ${days > 0 ? `đã treo ${days} ngày` : 'mới phát hiện hôm nay'}.`,
+      path: [...(c.vendor ? [{ node: c.vendor.key, label: c.vendor.label }] : []), { fact: sides.fact }], link: { route: 'lienThong', query: { muc: 'xac-nhan', 'xung-dot': String(c.id) } } })
   }
   const year = today.slice(0, 4)
   const yearEnd = `${year}-12-31`
