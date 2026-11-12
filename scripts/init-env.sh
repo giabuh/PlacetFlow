@@ -7,9 +7,10 @@
 #   scripts/init-env.sh --sach "<Tên đơn vị>"  a clean deployment: no sample data, one administrator (quan.tri), and the
 #                                           organization name printed on papers. Adds DEMO_DATA=false,
 #                                           KEYCLOAK_REALM_FILE and ORG_NAME; the name may not contain " $ ` or \.
-#   scripts/init-env.sh --goi <pack>        which demo scripts/reset-demo.sh installs: "truong" (school sample data) or a
-#                                           pack in app/goi/ on a clean deployment. Sets DEMO_PACK, DEMO_DATA,
-#                                           KEYCLOAK_REALM_FILE and ORG_NAME, replacing their values (none is a secret).
+#   scripts/init-env.sh --goi <pack>        which demo scripts/reset-demo.sh installs: "mac-dinh" (the default enterprise
+#                                           demo), "truong" (school sample data) or a pack in app/goi/ on a clean
+#                                           deployment. Sets DEMO_PACK, DEMO_DATA, KEYCLOAK_REALM_FILE and ORG_NAME,
+#                                           replacing their values (none is a secret).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -18,7 +19,7 @@ pack=""
 doanh=""
 truong=""
 if [ "${1:-}" = --goi ]; then
-  [ $# -eq 2 ] && [[ $2 =~ ^[a-z0-9-]+$ ]] || { echo "usage: scripts/init-env.sh --goi <truong|pack in app/goi>" >&2; exit 1; }
+  [ $# -eq 2 ] && [[ $2 =~ ^[a-z0-9-]+$ ]] || { echo "usage: scripts/init-env.sh --goi <mac-dinh|truong|pack in app/goi>" >&2; exit 1; }
   pack=$2
 elif [ "${1:-}" = --sach ]; then
   [ $# -eq 2 ] || { echo "usage: scripts/init-env.sh --sach \"<organization name>\"" >&2; exit 1; }
@@ -85,6 +86,12 @@ if [ -n "$pack" ]; then
     set_mode DEMO_DATA true
     set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-dxos.json
     # The school demo prints its own default name, not the last pack's.
+    sed -i '/^ORG_NAME=/d' .env
+  elif [ "$pack" = mac-dinh ]; then
+    # The default enterprise demo: the way back from the school demo or a pack.
+    set_mode DEMO_ORG doanh-nghiep
+    set_mode DEMO_DATA true
+    set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-doanh-nghiep.json
     sed -i '/^ORG_NAME=/d' .env
   else
     set_mode DEMO_DATA false

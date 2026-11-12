@@ -7,6 +7,8 @@
 
 ### Added
 
+- Trang giới thiệu PlacetFlow trước khi đăng nhập, theo tổ chức đang chạy (tên, từ ngữ, bộ mẫu); `up.sh` hỏi chọn bộ mẫu ở lần chạy đầu, `reset-demo.sh` hỏi lại và có `--goi mac-dinh` để về bộ mẫu doanh nghiệp.
+
 - **AI tại chỗ làm chính và dự phòng AI ngoài tùy chọn (`LLM_FALLBACK=anthropic`).**
   - Mọi chỗ gọi một công cụ trên Ollama đều tự hỏi lại một lần kèm lược đồ JSON khi model trả lời bằng chữ thường (trước đây chỉ Hỏi đáp có bước này).
   - Tùy chọn `LLM_FALLBACK=anthropic` kèm `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống): model trên máy chủ vẫn làm chính; chỉ khi một lượt gọi lỗi, quá thời gian chờ, vẫn sai định dạng sau lần hỏi lại theo lược đồ, hoặc một phần của **AI vẽ quy trình** bị bước kiểm tra loại bỏ hoàn toàn (`failedParts`), máy chủ mới thử lại đúng lượt đó bằng Claude, ghi log chức năng và lý do (không ghi nội dung) và hiện nhãn **Dùng AI ngoài** trên màn hình (Hỏi đáp, trợ lý nổi, đánh giá hồ sơ, kiểm tra bản nháp, tóm tắt tác động, AI vẽ quy trình). Tắt biến này, thiếu khóa hoặc mất mạng thì chỉ dùng kết quả tại chỗ.

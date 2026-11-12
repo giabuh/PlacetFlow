@@ -42,6 +42,8 @@ docker compose up -d --wait
 
 Muốn mô hình AI chạy trên máy chủ, thêm `COMPOSE_PROFILES=ollama` vào `.env` trước bước 2; không có nó, tính năng AI báo "không khả dụng" và luật DMN vẫn chạy.
 
+Ở lần chạy đầu trên terminal, `./scripts/up.sh` hỏi `Chọn bộ mẫu` (Doanh nghiệp mặc định, hoặc Trường học); đổi sau bằng `./scripts/reset-demo.sh` (hỏi lại và xóa dữ liệu demo; `--goi mac-dinh` hoặc `--goi truong` bỏ qua câu hỏi). Mở địa chỉ ra sẽ thấy trang giới thiệu PlacetFlow với nút "Đăng nhập" ở góc trên bên phải.
+
 Hệ thống sẽ sẵn sàng phục vụ tại:
 - **Một điểm vào chung (Ứng dụng Web, Cổng API APISIX & Đăng nhập Keycloak `/auth`):** [http://localhost:9080](http://localhost:9080)
 - **Trang quản trị Keycloak (chỉ mở được trên máy chủ):** [http://127.0.0.1:8081/auth/admin](http://127.0.0.1:8081/auth/admin)
