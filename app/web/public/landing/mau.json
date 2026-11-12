@@ -1,0 +1,1094 @@
+{
+ "sectors": {
+  "dn": {
+   "org": "CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)",
+   "roles": [
+    [
+     "Người gửi",
+     "Mô tả bằng lời, AI điền, tự bấm Gửi. Theo dõi đang chờ ai.",
+     "nv.mkt",
+     "file-text"
+    ],
+    [
+     "Người duyệt",
+     "Gợi ý của trợ lý, dữ liệu phòng ban, định mức sau khoản này.",
+     "tp.mkt",
+     "user-check"
+    ],
+    [
+     "Lãnh đạo",
+     "Tổng quan, Hộp đen quyết định, in tờ căn cứ.",
+     "giamdoc",
+     "layout-dashboard"
+    ],
+    [
+     "Quản trị quy trình",
+     "Quy chế, khung vẽ, chạy thử, triển khai.",
+     "qt.quytrinh",
+     "workflow"
+    ]
+   ],
+   "tryLine": "nv.mkt gửi đề nghị → tp.mkt duyệt → giamdoc mở Hộp đen và in tờ căn cứ."
+  },
+  "truong": {
+   "label": "Trường học mẫu",
+   "org": "TRƯỜNG ĐẠI HỌC PLACETFLOW (BẢN DEMO)",
+   "orgShort": "Trường mẫu",
+   "runs": [
+    {
+     "q": "Em xin giấy xác nhận sinh viên để vay vốn ngân hàng",
+     "keys": [
+      "vay",
+      "ngan hang",
+      "xac nhan"
+     ],
+     "title": "Giấy xác nhận sinh viên",
+     "hash": "e8d4…92b6",
+     "insights": [
+      [
+       "scale",
+       "Đủ 4 điều kiện cấp giấy",
+       "violet"
+      ],
+      [
+       "database",
+       "Phòng Đào tạo: đang học",
+       "amber"
+      ],
+      [
+       "qr-code",
+       "Ngân hàng quét QR để kiểm",
+       "green"
+      ]
+     ],
+     "rows": [
+      "Loại giấy: <b>vay vốn ngân hàng</b>",
+      "Luật điều kiện cấp giấy: đang học, không bị kỷ luật, còn lượt trong học kỳ",
+      "<b>Phòng Công tác sinh viên</b> <span class=\"tag tag--green\">1 cấp</span>",
+      "Dữ liệu đào tạo: <b>đang học</b> · lượt cấp trong học kỳ: còn"
+     ]
+    },
+    {
+     "q": "Em xin giấy xác nhận để hoãn nghĩa vụ quân sự",
+     "keys": [
+      "nghia vu",
+      "quan su",
+      "hoan"
+     ],
+     "title": "Giấy xác nhận sinh viên",
+     "hash": "5c17…d0a3",
+     "insights": [
+      [
+       "scale",
+       "Đủ 4 điều kiện cấp giấy",
+       "violet"
+      ],
+      [
+       "database",
+       "Không có quyết định kỷ luật",
+       "amber"
+      ],
+      [
+       "qr-code",
+       "Đơn vị nhận quét QR để kiểm",
+       "green"
+      ]
+     ],
+     "rows": [
+      "Loại giấy: <b>hoãn nghĩa vụ quân sự</b>",
+      "Luật điều kiện cấp giấy: đang học, không bị kỷ luật, còn lượt trong học kỳ",
+      "<b>Phòng Công tác sinh viên</b> <span class=\"tag tag--green\">1 cấp</span>",
+      "Dữ liệu đào tạo: <b>đang học</b> · không có quyết định kỷ luật"
+     ]
+    },
+    {
+     "q": "Nộp đề cương môn Lập trình web",
+     "keys": [
+      "de cuong",
+      "mon"
+     ],
+     "title": "Đề cương môn học",
+     "hash": "0b6e…7f58",
+     "insights": [
+      [
+       "scale",
+       "Đủ 5 điều kiện của đề cương",
+       "violet"
+      ],
+      [
+       "user-check",
+       "Trưởng bộ môn, rồi Phòng Đào tạo",
+       "amber"
+      ],
+      [
+       "qr-code",
+       "Quét QR biết bản đang hiệu lực",
+       "green"
+      ]
+     ],
+     "rows": [
+      "Môn: <b>Lập trình web</b> · khoa Công nghệ thông tin",
+      "Luật điều kiện đề cương",
+      "<b>Trưởng bộ môn</b>, rồi <b>Phòng Đào tạo</b> <span class=\"tag tag--amber\">2 cấp</span>",
+      "Ban hành đề cương sau khi duyệt"
+     ]
+    }
+   ],
+   "chips": [
+    "Xin giấy xác nhận để vay vốn",
+    "Xin giấy hoãn nghĩa vụ quân sự",
+    "Nộp đề cương môn học"
+   ],
+   "stats": [
+    [
+     "3",
+     "quy trình: giấy xác nhận, đề cương, tờ trình",
+     "workflow"
+    ],
+    [
+     "4",
+     "điều kiện cấp giấy kiểm tự động",
+     "scale"
+    ],
+    [
+     "QR",
+     "bên nhận tự kiểm, không cần tài khoản",
+     "qr-code"
+    ],
+    [
+     "Chống sửa",
+     "sửa một dòng trong sổ là bị phát hiện ngay",
+     "shield-check"
+    ]
+   ],
+   "processes": [
+    "xac-nhan",
+    "de-cuong",
+    "to-trinh"
+   ],
+   "chat": [
+    {
+     "q": "Khi nào em không được cấp giấy xác nhận?",
+     "a": "Khi không tìm thấy hồ sơ sinh viên, sinh viên không ở trạng thái đang học, đang bị kỷ luật, hoặc đã dùng hết lượt cấp loại giấy đó trong học kỳ.",
+     "src": [
+      "Luật điều kiện cấp giấy · 4 dòng"
+     ],
+     "by": "Trả lời bằng luật"
+    },
+    {
+     "q": "Ai duyệt giấy xác nhận sinh viên?",
+     "a": "Phòng Công tác sinh viên. Trước khi duyệt, hệ thống tra lại dữ liệu đào tạo để chắc số liệu chưa đổi.",
+     "src": [
+      "Quy trình Giấy xác nhận sinh viên · bước Phòng CTSV duyệt"
+     ],
+     "by": "Trả lời bằng quy trình"
+    },
+    {
+     "q": "Ngân hàng kiểm giấy của em bằng cách nào?",
+     "a": "Quét mã QR trên giấy. Trang kiểm tra công khai cho biết giấy Hợp lệ, Hết hạn hay Đã thu hồi, không cần tài khoản.",
+     "src": [
+      "Trang kiểm tra văn bản"
+     ],
+     "by": "Trả lời bằng tài liệu"
+    },
+    {
+     "q": "AI có tự duyệt hồ sơ không?",
+     "a": "Không bao giờ. AI chỉ điền giúp và gợi ý; cán bộ tự bấm duyệt. Hộp đen ghi lại cán bộ có làm theo gợi ý hay không.",
+     "src": [
+      "Nguyên tắc của PlacetFlow"
+     ],
+     "by": "Trả lời bằng tài liệu"
+    },
+    {
+     "q": "Em đã xin bao nhiêu giấy trong học kỳ này?",
+     "lock": "2280600001"
+    }
+   ],
+   "roles": [
+    [
+     "Sinh viên",
+     "Xin giấy, nhờ AI điền, tải PDF có mã QR.",
+     "2280600001",
+     "file-text"
+    ],
+    [
+     "Cán bộ CTSV",
+     "Hộp việc, dữ liệu liên thông, duyệt và thu hồi giấy.",
+     "canbo.ctsv",
+     "user-check"
+    ],
+    [
+     "Lãnh đạo",
+     "Tổng quan, bản đồ vận hành, tên và từ ngữ của trường.",
+     "bgd.hieutruong",
+     "layout-dashboard"
+    ],
+    [
+     "Quản trị quy trình",
+     "Khung vẽ, AI vẽ quy trình, chạy thử, triển khai.",
+     "qt.quytrinh",
+     "workflow"
+    ]
+   ],
+   "tryLine": "2280600001 xin giấy → canbo.ctsv duyệt → quét mã QR trên giấy.",
+   "ledger": [
+    [
+     "#0871",
+     "2a7c",
+     "Giấy xác nhận",
+     "vay vốn · 09:12"
+    ],
+    [
+     "#0872",
+     "7e19",
+     "Giấy xác nhận",
+     "SV 2280600001 · 09:40",
+     "SV 2280600002 · 09:40"
+    ],
+    [
+     "#0873",
+     "c40b",
+     "Đề cương",
+     "Lập trình web · 10:05"
+    ],
+    [
+     "#0874",
+     "91d6",
+     "Giấy xác nhận",
+     "NVQS · 10:31"
+    ]
+   ],
+   "ledgerEdit": "đổi mã sinh viên",
+   "words": {
+    "label": "Trường tự đặt",
+    "org": "Trường mẫu",
+    "hopViec": "Hồ sơ chờ xử lý",
+    "deNghi": "Yêu cầu",
+    "vanBan": "Giấy tờ",
+    "donVi": "Khoa, phòng",
+    "hoSo": "Hồ sơ"
+   }
+  }
+ },
+ "processes": {
+  "xac-nhan": {
+   "name": "Giấy xác nhận sinh viên",
+   "steps": [
+    {
+     "kind": "start",
+     "icon": "file-text",
+     "title": "Gửi yêu cầu",
+     "who": "Sinh viên · 2280600001",
+     "short": "Gõ điều cần xin, AI điền đơn",
+     "does": "Sinh viên gõ \"Em xin giấy xác nhận để vay vốn ngân hàng\". Trợ lý điền loại giấy và mục đích; sinh viên tự bấm Gửi.",
+     "basis": "Biểu mẫu sinh từ quy trình.",
+     "visual": {
+      "type": "form",
+      "fields": [
+       [
+        "Loại giấy",
+        "Xác nhận vay vốn"
+       ],
+       [
+        "Mục đích",
+        "Vay vốn ngân hàng chính sách"
+       ],
+       [
+        "Học kỳ",
+        "1 / 2026–2027"
+       ]
+      ]
+     }
+    },
+    {
+     "kind": "data",
+     "icon": "database",
+     "title": "Tra dữ liệu",
+     "who": "Hệ thống",
+     "short": "Hỏi Phòng Đào tạo",
+     "does": "Tra trạng thái học tập, kỷ luật và số giấy cùng loại đã cấp trong học kỳ.",
+     "basis": "Sinh viên không thấy dữ liệu tra được; cán bộ thấy.",
+     "visual": {
+      "type": "lookup",
+      "cards": [
+       [
+        "Phòng Đào tạo",
+        [
+         [
+          "Trạng thái",
+          "Đang học"
+         ],
+         [
+          "Kỷ luật",
+          "Không"
+         ]
+        ]
+       ],
+       [
+        "Hạn mức giấy",
+        [
+         [
+          "Giấy vay vốn đã cấp",
+          "0 trong học kỳ"
+         ],
+         [
+          "Giấy NVQS đã cấp",
+          "0 trong học kỳ"
+         ]
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "kind": "rule",
+     "icon": "scale",
+     "title": "Luật điều kiện",
+     "who": "Bảng luật (DMN)",
+     "short": "Bốn điều kiện cấp giấy",
+     "does": "Kiểm bốn điều kiện; không đạt thì hồ sơ mang lý do cụ thể tới cán bộ.",
+     "basis": "Mỗi dòng luật là một lý do đọc được.",
+     "visual": {
+      "type": "table",
+      "head": [
+       "Điều kiện",
+       "Kết quả"
+      ],
+      "rows": [
+       [
+        "Không tìm thấy sinh viên",
+        "Không cấp"
+       ],
+       [
+        "Không ở trạng thái đang học",
+        "Không cấp"
+       ],
+       [
+        "Đang bị kỷ luật",
+        "Không cấp"
+       ],
+       [
+        "Hết lượt cấp loại giấy này trong học kỳ",
+        "Không cấp"
+       ],
+       [
+        "Còn lại",
+        "Đủ điều kiện"
+       ]
+      ],
+      "hit": 4
+     }
+    },
+    {
+     "kind": "ai",
+     "icon": "sparkles",
+     "title": "Sàng lọc",
+     "who": "AI trên máy chủ",
+     "short": "Gợi ý cho cán bộ",
+     "does": "AI đọc đơn và dữ liệu vừa tra, gắn nhãn và viết gợi ý cho cán bộ.",
+     "basis": "AI không bao giờ tự duyệt.",
+     "visual": {
+      "type": "ai",
+      "verdict": "Hợp lệ",
+      "note": "Sinh viên đang học, chưa xin giấy vay vốn trong học kỳ này."
+     }
+    },
+    {
+     "kind": "user",
+     "icon": "user-check",
+     "title": "Phòng CTSV duyệt",
+     "who": "Người · canbo.ctsv",
+     "short": "Duyệt, từ chối hoặc yêu cầu bổ sung",
+     "does": "Cán bộ thấy dữ liệu liên thông và gợi ý của trợ lý; hệ thống tra lại dữ liệu trước khi ghi quyết định.",
+     "basis": "Yêu cầu bổ sung đưa hồ sơ về sinh viên.",
+     "visual": {
+      "type": "review",
+      "title": "Giấy xác nhận vay vốn · 2280600001",
+      "facts": [
+       [
+        "Trạng thái",
+        "Đang học"
+       ],
+       [
+        "Kỷ luật",
+        "Không"
+       ],
+       [
+        "Giấy vay vốn đã cấp",
+        "0 trong học kỳ"
+       ]
+      ],
+      "verdict": "Hợp lệ",
+      "note": "Đủ bốn điều kiện cấp giấy."
+     }
+    },
+    {
+     "kind": "seal",
+     "icon": "stamp",
+     "title": "Cấp giấy",
+     "who": "Hệ thống",
+     "short": "Niêm phong, sinh PDF có QR",
+     "does": "Ghi quyết định vào sổ SHA-256 và sinh giấy PDF có mã QR.",
+     "basis": "Giấy thu hồi được về sau, kèm lý do.",
+     "visual": {
+      "type": "seal"
+     }
+    },
+    {
+     "kind": "end",
+     "icon": "qr-code",
+     "title": "Đã cấp văn bản",
+     "who": "Ngân hàng, đơn vị nhận",
+     "short": "Quét QR là biết thật hay không",
+     "does": "Ngân hàng quét mã QR trên giấy để biết giấy Hợp lệ, Hết hạn hay Đã thu hồi.",
+     "basis": "Trang kiểm tra công khai, không cần tài khoản.",
+     "visual": {
+      "type": "verify"
+     }
+    }
+   ]
+  },
+  "de-cuong": {
+   "name": "Đề cương",
+   "from": "xac-nhan",
+   "replace": [
+    [
+     0,
+     {
+      "title": "Nộp đề cương",
+      "who": "Giảng viên",
+      "short": "Tải đề cương, AI điền thông tin học phần",
+      "does": "Giảng viên tải đề cương; trợ lý điền mã học phần, số tín chỉ, chuẩn đầu ra. Giảng viên tự bấm Gửi.",
+      "visual": {
+       "type": "form",
+       "fields": [
+        [
+         "Học phần",
+         "Lập trình web"
+        ],
+        [
+         "Số tín chỉ",
+         "3"
+        ],
+        [
+         "Bộ môn",
+         "Kỹ thuật phần mềm"
+        ],
+        [
+         "Tệp",
+         "de-cuong.pdf"
+        ]
+       ]
+      }
+     }
+    ],
+    [
+     1,
+     {
+      "short": "Hỏi Đào tạo và Tổ chức",
+      "basis": "Giảng viên không thấy dữ liệu tra được; người duyệt thấy.",
+      "does": "Tra danh mục học phần ở Phòng Đào tạo và hồ sơ giảng viên ở Phòng Tổ chức - Nhân sự.",
+      "visual": {
+       "type": "lookup",
+       "cards": [
+        [
+         "Phòng Đào tạo",
+         [
+          [
+           "Học phần",
+           "có trong danh mục"
+          ],
+          [
+           "Số tín chỉ",
+           "3"
+          ],
+          [
+           "Chuẩn đầu ra",
+           "đã khai báo"
+          ]
+         ]
+        ],
+        [
+         "Phòng Tổ chức - Nhân sự",
+         [
+          [
+           "Giảng viên",
+           "có hồ sơ"
+          ],
+          [
+           "Bộ môn",
+           "Kỹ thuật phần mềm"
+          ]
+         ]
+        ]
+       ]
+      }
+     }
+    ],
+    [
+     2,
+     {
+      "short": "Năm điều kiện của đề cương",
+      "does": "Kiểm đề cương với danh mục học phần và hồ sơ giảng viên trước khi chuyển duyệt.",
+      "basis": "Mỗi dòng luật là một lý do đọc được.",
+      "visual": {
+       "type": "table",
+       "head": [
+        "Điều kiện",
+        "Kết quả"
+       ],
+       "rows": [
+        [
+         "Mã học phần không có trong danh mục",
+         "Trả lại"
+        ],
+        [
+         "Không tìm thấy giảng viên",
+         "Trả lại"
+        ],
+        [
+         "Giảng viên không thuộc bộ môn phụ trách",
+         "Trả lại"
+        ],
+        [
+         "Số tín chỉ khác danh mục",
+         "Trả lại"
+        ],
+        [
+         "Học phần chưa khai báo chuẩn đầu ra",
+         "Trả lại"
+        ],
+        [
+         "Còn lại",
+         "Đủ điều kiện"
+        ]
+       ],
+       "hit": 5
+      }
+     }
+    ],
+    [
+     3,
+     {
+      "does": "AI đọc đề cương và dữ liệu vừa tra, gắn nhãn và viết gợi ý cho người duyệt.",
+      "short": "Gợi ý cho người duyệt",
+      "visual": {
+       "type": "ai",
+       "verdict": "Hợp lệ",
+       "note": "Đề cương đủ chuẩn đầu ra, số tín chỉ khớp danh mục."
+      }
+     }
+    ],
+    [
+     4,
+     {
+      "kind": "gate",
+      "icon": "split",
+      "title": "Cần Trưởng bộ môn duyệt?",
+      "who": "Cổng rẽ nhánh",
+      "short": "Theo kết quả của luật",
+      "does": "Đề cương của bộ môn đi qua Trưởng bộ môn trước, rồi tới Phòng Đào tạo.",
+      "basis": "Nhánh rẽ đọc kết quả luật, không đọc ý người.",
+      "visual": {
+       "type": "gate",
+       "yes": "Trưởng bộ môn duyệt",
+       "no": "Phòng Đào tạo duyệt",
+       "pick": "yes"
+      }
+     }
+    ],
+    [
+     5,
+     {
+      "kind": "user",
+      "icon": "user-check",
+      "title": "Trưởng bộ môn duyệt",
+      "who": "Người · Trưởng bộ môn",
+      "short": "Duyệt chuyên môn",
+      "does": "Trưởng bộ môn xem đề cương, gợi ý của trợ lý và dữ liệu học phần.",
+      "basis": "Yêu cầu bổ sung đưa đề cương về giảng viên.",
+      "visual": {
+       "type": "review",
+       "title": "Đề cương Lập trình web · 3 tín chỉ",
+       "facts": [
+        [
+         "Học phần",
+         "có trong danh mục"
+        ],
+        [
+         "Giảng viên",
+         "thuộc bộ môn phụ trách"
+        ],
+        [
+         "Chuẩn đầu ra",
+         "đã khai báo"
+        ]
+       ],
+       "verdict": "Hợp lệ",
+       "note": "Đủ năm điều kiện của đề cương."
+      }
+     }
+    ],
+    [
+     6,
+     {
+      "kind": "user",
+      "icon": "user-check",
+      "title": "Phòng Đào tạo duyệt",
+      "who": "Người · Phòng Đào tạo",
+      "short": "Duyệt sau Trưởng bộ môn",
+      "does": "Phòng Đào tạo duyệt sau Trưởng bộ môn; hệ thống tra lại dữ liệu trước khi ghi quyết định.",
+      "basis": "Hai cấp, mỗi cấp một dòng trong sổ.",
+      "visual": {
+       "type": "review",
+       "title": "Đề cương Lập trình web · 3 tín chỉ",
+       "facts": [
+        [
+         "Học phần",
+         "có trong danh mục"
+        ],
+        [
+         "Giảng viên",
+         "thuộc bộ môn phụ trách"
+        ],
+        [
+         "Chuẩn đầu ra",
+         "đã khai báo"
+        ]
+       ],
+       "verdict": "Hợp lệ",
+       "note": "Đủ năm điều kiện của đề cương."
+      }
+     }
+    ],
+    [
+     7,
+     {
+      "kind": "seal",
+      "icon": "stamp",
+      "title": "Ban hành đề cương",
+      "who": "Hệ thống",
+      "short": "Niêm phong, sinh PDF có QR",
+      "does": "Ghi quyết định vào sổ SHA-256 và ban hành đề cương PDF có mã QR.",
+      "basis": "Đề cương ban hành kiểm được như mọi văn bản.",
+      "visual": {
+       "type": "seal"
+      }
+     }
+    ],
+    [
+     8,
+     {
+      "kind": "end",
+      "icon": "qr-code",
+      "title": "Đã cấp văn bản",
+      "who": "Khoa, sinh viên",
+      "short": "Quét QR là biết bản đang hiệu lực",
+      "does": "Ai cũng quét được mã QR để biết đây có phải bản đề cương đang hiệu lực.",
+      "basis": "Trang kiểm tra công khai, không cần tài khoản.",
+      "visual": {
+       "type": "verify"
+      }
+     }
+    ]
+   ]
+  },
+  "to-trinh": {
+   "name": "Tờ trình",
+   "from": "mua-sam",
+   "patch": {
+    "0": {
+     "title": "Gửi tờ trình",
+     "who": "Cán bộ phòng",
+     "short": "Mô tả việc cần trình",
+     "does": "Cán bộ mô tả việc cần trình; trợ lý điền tờ trình theo mẫu.",
+     "basis": "Biểu mẫu sinh từ quy trình.",
+     "visual": {
+      "type": "form",
+      "fields": [
+       [
+        "Trích yếu",
+        "Tổ chức hội thảo khoa học"
+       ],
+       [
+        "Kinh phí",
+        "35.000.000 đ"
+       ],
+       [
+        "Đơn vị",
+        "Phòng Khoa học công nghệ"
+       ]
+      ]
+     }
+    },
+    "1": {
+     "short": "Hỏi Tổ chức và Tài chính",
+     "does": "Tra người gửi ở Phòng Tổ chức - Nhân sự và định mức năm nay của đơn vị.",
+     "basis": "Người gửi không thấy các số này.",
+     "visual": {
+      "type": "lookup",
+      "cards": [
+       [
+        "Phòng Tổ chức - Nhân sự",
+        [
+         [
+          "Người gửi",
+          "có hồ sơ"
+         ],
+         [
+          "Đơn vị",
+          "Khoa học công nghệ"
+         ]
+        ]
+       ],
+       [
+        "Phòng Tài chính",
+        [
+         [
+          "Định mức năm",
+          "đã giao"
+         ],
+         [
+          "Ngưỡng Trưởng phòng",
+          "theo đơn vị"
+         ]
+        ]
+       ]
+      ]
+     }
+    },
+    "2": {
+     "short": "Có cán bộ, có định mức",
+     "does": "Kiểm người gửi có hồ sơ ở Phòng Tổ chức - Nhân sự và đơn vị có định mức năm nay.",
+     "basis": "Mỗi dòng luật là một lý do đọc được.",
+     "visual": {
+      "type": "table",
+      "head": [
+       "Tìm thấy cán bộ",
+       "Có định mức",
+       "Kết quả"
+      ],
+      "rows": [
+       [
+        "không",
+        "–",
+        "Không tìm thấy cán bộ trong hồ sơ Phòng Tổ chức - Nhân sự"
+       ],
+       [
+        "–",
+        "không",
+        "Đơn vị chưa có định mức ngân sách năm nay"
+       ],
+       [
+        "có",
+        "có",
+        "Đủ điều kiện"
+       ]
+      ],
+      "hit": 2
+     }
+    },
+    "3": {
+     "does": "Luật chọn người duyệt theo kinh phí: trong ngưỡng thì Trưởng phòng, vượt ngưỡng hoặc vượt định mức thì lãnh đạo trường.",
+     "basis": "Luật xác định cấp duyệt của tờ trình.",
+     "visual": {
+      "type": "table",
+      "head": [
+       "Điều kiện",
+       "Cấp duyệt"
+      ],
+      "rows": [
+       [
+        "Không xác định được đơn vị",
+        "Lãnh đạo trường"
+       ],
+       [
+        "Đơn vị chưa có định mức",
+        "Lãnh đạo trường"
+       ],
+       [
+        "Vượt định mức còn lại",
+        "Lãnh đạo trường"
+       ],
+       [
+        "Vượt ngưỡng Trưởng phòng",
+        "Lãnh đạo trường"
+       ],
+       [
+        "Còn lại",
+        "Trưởng phòng"
+       ]
+      ],
+      "hit": 4
+     }
+    },
+    "4": {
+     "visual": {
+      "type": "ai",
+      "verdict": "Hợp lệ",
+      "note": "Kinh phí trong ngưỡng của phòng, đủ thông tin trích yếu."
+     }
+    },
+    "5": {
+     "pick": "yes",
+     "does": "Kinh phí trong ngưỡng nên tờ trình đi nhánh Có.",
+     "visual": {
+      "type": "gate",
+      "yes": "Trưởng phòng duyệt",
+      "no": "Lãnh đạo trường duyệt",
+      "pick": "yes"
+     }
+    },
+    "6": {
+     "title": "Trưởng phòng duyệt",
+     "who": "Người · Trưởng phòng",
+     "visual": {
+      "type": "review",
+      "title": "Tờ trình hội thảo khoa học · 35 triệu",
+      "facts": [
+       [
+        "Đơn vị",
+        "Khoa học công nghệ"
+       ],
+       [
+        "Kinh phí",
+        "trong ngưỡng Trưởng phòng"
+       ],
+       [
+        "Định mức năm",
+        "đã giao"
+       ]
+      ],
+      "verdict": "Hợp lệ",
+      "note": "Kinh phí trong ngưỡng, đủ trích yếu."
+     }
+    },
+    "7": {
+     "does": "Hộp đen ghi ai duyệt, lúc nào, theo dòng luật nào, số liệu người duyệt đã thấy và có theo gợi ý AI không; nối vào sổ ghi SHA-256; sinh PDF có mã QR."
+    }
+   }
+  }
+ },
+ "graph": {
+  "truong": {
+   "nodes": [
+    [
+     "src",
+     "DataSource",
+     "Phần mềm Đào tạo",
+     115,
+     140
+    ],
+    [
+     "rule",
+     "Rule",
+     "Luật điều kiện cấp giấy",
+     115,
+     360
+    ],
+    [
+     "proc",
+     "Process",
+     "Quy trình Giấy xác nhận",
+     345,
+     250
+    ],
+    [
+     "step",
+     "Step",
+     "Bước Phòng CTSV duyệt",
+     580,
+     110
+    ],
+    [
+     "req",
+     "Request",
+     "Giấy xác nhận vay vốn",
+     580,
+     360
+    ],
+    [
+     "role",
+     "Role",
+     "Cán bộ CTSV",
+     810,
+     110
+    ],
+    [
+     "dec",
+     "Decision",
+     "Quyết định: Duyệt",
+     810,
+     360
+    ],
+    [
+     "cb",
+     "Person",
+     "canbo.ctsv",
+     1040,
+     235
+    ],
+    [
+     "doc",
+     "Document",
+     "Giấy xác nhận có QR",
+     1040,
+     470
+    ],
+    [
+     "nv",
+     "Person",
+     "Sinh viên 2280600001",
+     580,
+     540
+    ],
+    [
+     "unit",
+     "Unit",
+     "Khoa Công nghệ thông tin",
+     300,
+     540
+    ]
+   ],
+   "edges": [
+    [
+     "proc",
+     "src",
+     "đọc dữ liệu"
+    ],
+    [
+     "proc",
+     "rule",
+     "dùng luật"
+    ],
+    [
+     "proc",
+     "step",
+     "có bước"
+    ],
+    [
+     "step",
+     "role",
+     "người duyệt"
+    ],
+    [
+     "req",
+     "proc",
+     "theo quy trình"
+    ],
+    [
+     "req",
+     "nv",
+     "người gửi"
+    ],
+    [
+     "nv",
+     "unit",
+     "thuộc"
+    ],
+    [
+     "dec",
+     "req",
+     "về hồ sơ"
+    ],
+    [
+     "dec",
+     "cb",
+     "do"
+    ],
+    [
+     "cb",
+     "role",
+     "giữ vai trò"
+    ],
+    [
+     "doc",
+     "req",
+     "cấp cho"
+    ]
+   ],
+   "trace": [
+    "req",
+    "nv",
+    "unit",
+    "proc",
+    "src",
+    "rule",
+    "step",
+    "role",
+    "cb",
+    "dec",
+    "doc"
+   ],
+   "impact": {
+    "from": "rule",
+    "label": "Đổi luật điều kiện",
+    "nodes": [
+     "rule",
+     "proc",
+     "step",
+     "req"
+    ],
+    "text": "Đổi luật điều kiện cấp giấy chạm tới <b>quy trình Giấy xác nhận</b> và các hồ sơ đang chạy của quy trình đó. Trước khi triển khai, chạy thử trên khung vẽ với các hồ sơ mẫu."
+   }
+  }
+ },
+ "overlay": {
+  "processes": {
+   "mua-sam": {
+    "steps": {
+     "0": {
+      "who": "Nhân viên · nv.mkt"
+     },
+     "6": {
+      "who": "Người · giamdoc"
+     }
+    }
+   },
+   "tam-ung": {
+    "patch": {
+     "6": {
+      "who": "Người · tp.mkt"
+     }
+    }
+   },
+   "thanh-toan": {
+    "patch": {
+     "6": {
+      "who": "Người · tp.mkt"
+     }
+    }
+   }
+  },
+  "sectors": {
+   "dn": {
+    "chat": {
+     "4": {
+      "lock": "tp.mkt"
+     }
+    }
+   }
+  }
+ },
+ "markup": {
+  "m1": "Cấp giấy tờ kiểm được",
+  "m2": "Mỗi tờ giấy<br />đều <em>kiểm được</em>.",
+  "m3": "<b>Cho trường đang cấp giấy tờ bằng đơn giấy và con dấu</b>, mà bên nhận không có cách nào biết giấy thật hay đã thu hồi. Sinh viên gõ điều mình cần: PlacetFlow kiểm điều kiện trên dữ liệu của các phòng, chuyển đúng người duyệt, rồi cấp giấy PDF có mã QR.",
+  "m4": "<li>Sinh viên xếp hàng nộp đơn giấy</li><li>Cán bộ tra dữ liệu ở nhiều phần mềm</li><li>Ngân hàng gọi điện về trường hỏi giấy thật giả</li>",
+  "m5": "<li>Sinh viên gõ yêu cầu, AI điền đơn</li><li>Điều kiện cấp giấy tự kiểm trên dữ liệu các phòng</li><li>Bên nhận quét QR là biết giấy còn hiệu lực</li>",
+  "m6": "Theo chân một hồ sơ, <em>từng bước</em> một",
+  "m7": "hồ sơ",
+  "m8": "Lần theo hồ sơ này",
+  "m9": "Bộ mẫu trường chưa có văn bản quy chế. Tải quy chế lên ở <b>Quản lý quy trình › Quy chế</b>: hệ thống tách từng Điều và gợi ý nối với luật điều kiện cấp giấy đang chạy.",
+  "m10": "Theo dòng luật nào",
+  "m11": "Giấy xác nhận sinh viên",
+  "m12": "Trường tự đặt",
+  "m13": "<span>Giấy xác nhận vay vốn · 2280600001</span><span class=\"status status--green\">Hợp lệ</span>",
+  "m14": "<span>Đề cương Lập trình web</span><span class=\"status status--green\">Hợp lệ</span>",
+  "m15": "Bộ mẫu trường dùng từ mặc định; đây là ví dụ lãnh đạo trường tự đặt ở màn Cài đặt, không cần sửa mã.",
+  "m16": "Gói mẫu đi kèm repo là một công ty thương mại; gói cho trường làm theo đúng cấu trúc này.",
+  "tabs": "\n        <button role=\"tab\" data-sector-btn=\"dn\" aria-selected=\"true\">Doanh nghiệp<span class=\"sector__live\" data-live=\"dn\" title=\"Đang chạy trên máy này\"></span></button>\n        <button role=\"tab\" data-sector-btn=\"truong\" aria-selected=\"false\">Trường học mẫu<span class=\"sector__live\" data-live=\"truong\" title=\"Đang chạy trên máy này\"></span></button>\n      ",
+  "bat-dau-lead": "Đăng nhập đúng vai để thấy đúng màn hình của vai đó. Tài khoản thử chỉ có ở bản demo; mật khẩu là <code>DEMO_USER_PASSWORD</code> trong <code>.env</code>.",
+  "up": "<span class=\"m\">Chọn bộ mẫu:</span> 1) Doanh nghiệp  2) Trường học\n"
+ }
+}

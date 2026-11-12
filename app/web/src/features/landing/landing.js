@@ -1,28 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-// The public landing page: scripted sector demo (content.js) plus the running sample's name and words from GET /public/to-chuc.
+// The public landing page: scripted sector demo (content.mjs; the school sample and demo accounts come from /landing/mau.json only on a demo deployment) plus the running sample's name and words from GET /public/to-chuc.
 import markup from './landing.html?raw'
 import './landing.css'
-import { PF } from './content.mjs'
-import { pickRun, matchAnswer, stepsOf, curveOf, sizeOf, docIdFrom } from './logic.js'
+import { PF as BASE } from './content.mjs'
+import { pickRun, matchAnswer, stepsOf, curveOf, sizeOf, docIdFrom, withSample, enterpriseOnly } from './logic.js'
+
+const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null)
 
 export async function showLanding(root, { login }) {
-  document.body.className = ''
-  root.innerHTML = markup
-  document.title = 'PlacetFlow · Mỗi chữ ký đều có căn cứ'
-  // A failed or missing answer leaves the mockup placeholders; the page must still open.
-  const org = await fetch('/public/to-chuc').then((r) => (r.ok ? r.json() : null)).catch(() => null)
   const $ = (sel, scope = root) => scope.querySelector(sel)
   const $$ = (sel, scope = root) => [...scope.querySelectorAll(sel)]
+  document.body.className = ''
+  document.title = 'PlacetFlow · Mỗi chữ ký đều có căn cứ'
+  // Clean mode (no sample running, or any fetch failed): enterprise content only, no sample or accounts.
+  const org = await getJson('/public/to-chuc')
+  const mau = org?.mau ? await getJson('/landing/mau.json') : null
+  const PF = mau ? withSample(BASE, mau) : enterpriseOnly(BASE)
+  root.innerHTML = markup
+  if (mau) $$('[data-mau]', root).forEach((el) => { el.innerHTML = mau.markup[el.dataset.mau] ?? '' })
+  else $$('[data-demo], [data-other], [data-live], .sector', root).forEach((el) => el.remove())
   const html = document.documentElement
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-  const RUNNING = org?.mau === 'truong' ? 'truong' : 'dn'
+  const RUNNING = org?.mau === 'truong' && mau ? 'truong' : 'dn'
   html.dataset.running = RUNNING
-  // Without a sample running here (clean deployment, a pack, no answer) the "running on this machine" notes would be false.
-  if (!org?.mau) $$('[data-other], [data-live]').forEach((el) => el.remove())
   const orgOf = (k) => (k === RUNNING && org?.orgName) || PF.sectors[k].org
-  let sector = new URLSearchParams(location.search).get('nganh') === 'truong' ? 'truong' : RUNNING
+  let sector = new URLSearchParams(location.search).get('nganh') === 'truong' && PF.sectors.truong ? 'truong' : RUNNING
   const S = () => PF.sectors[sector]
 
   /* toast: the one demo action that is only described here */
@@ -450,6 +454,7 @@ export async function showLanding(root, { login }) {
 
   /* roles */
   function renderRoles() {
+    if (!S().roles || !$('[data-roles]')) return
     $('[data-roles]').innerHTML = S().roles.map(([title, text, account, ic]) => `
       <article class="card role"><span class="role__icon">${icon(ic)}</span><h3>${esc(title)}</h3><p>${esc(text)}</p>
         <button class="btn btn--soft btn--sm" data-account="${esc(account)}">${icon('log-in')}${esc(account)}</button></article>`).join('')

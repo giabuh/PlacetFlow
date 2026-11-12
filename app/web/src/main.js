@@ -12,6 +12,9 @@ if (signedIn) {
   await startupConfig(api)
   createApp(App).mount('#app')
 } else {
-  const { showLanding } = await import('./features/landing/landing.js')
-  await showLanding(document.getElementById('app'), { login: (opts) => kc.login(opts) })
+  // A broken landing must not leave a blank page: fall back to the login screen.
+  try {
+    const { showLanding } = await import('./features/landing/landing.js')
+    await showLanding(document.getElementById('app'), { login: (opts) => kc.login(opts) })
+  } catch { await kc.login() }
 }

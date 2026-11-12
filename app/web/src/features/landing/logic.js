@@ -85,3 +85,30 @@ export function curveOf(A, B, all) {
   }
   return { d: `M${A.x},${A.y} C${c1} ${c2} ${B.x},${B.y}`, label }
 }
+
+// Mutates `target` by `patch` key by key; arrays take their index as a key. Used for the sample's overlay on the bundled content.
+export function deepMerge(target, patch) {
+  for (const [k, v] of Object.entries(patch)) {
+    if (v && typeof v === 'object' && target[k] && typeof target[k] === 'object') deepMerge(target[k], v)
+    else target[k] = v
+  }
+  return target
+}
+
+// Bundled content plus what a demo deployment adds: accounts, the second sector and its processes and graph.
+export function withSample(base, mau) {
+  const all = structuredClone(base)
+  deepMerge(all, mau.overlay ?? {})
+  Object.assign(all.sectors.dn, mau.sectors.dn)
+  all.sectors.truong = mau.sectors.truong
+  Object.assign(all.processes, mau.processes)
+  Object.assign(all.graph, mau.graph)
+  return all
+}
+
+// Without demo accounts a question that needs a login has nothing to offer.
+export function enterpriseOnly(base) {
+  const all = structuredClone(base)
+  all.sectors.dn.chat = all.sectors.dn.chat.filter((c) => !c.lock)
+  return all
+}

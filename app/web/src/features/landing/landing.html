@@ -58,18 +58,15 @@
         <span class="brand__name">Placet<b>Flow</b></span>
       </a>
       <nav class="links" aria-label="Các phần của trang">
-        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau">Bắt đầu</a>
+        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau" data-demo>Bắt đầu</a>
       </nav>
-      <div class="sector" role="tablist" aria-label="Chọn ngành">
-        <button role="tab" data-sector-btn="dn" aria-selected="true">Doanh nghiệp<span class="sector__live" data-live="dn" title="Đang chạy trên máy này"></span></button>
-        <button role="tab" data-sector-btn="truong" aria-selected="false">Trường học mẫu<span class="sector__live" data-live="truong" title="Đang chạy trên máy này"></span></button>
-      </div>
+      <div class="sector" role="tablist" aria-label="Chọn ngành" data-mau="tabs"></div>
       <a class="btn btn--primary btn--sm top__login" href="#dang-nhap" data-login><svg class="i"><use href="#i-log-in"/></svg>Đăng nhập</a>
       <button class="top__menu" aria-label="Mở menu" aria-expanded="false" data-menu><svg class="i"><use href="#i-menu"/></svg></button>
     </div>
     <div class="drawer" data-drawer hidden>
       <nav class="wrap drawer__in" aria-label="Menu">
-        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau">Bắt đầu</a>
+        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau" data-demo>Bắt đầu</a>
       </nav>
     </div>
   </header>
@@ -80,15 +77,15 @@
       <div class="wrap hero__in">
         <div class="hero__copy reveal">
           <div class="hero__badges">
-            <span class="badge badge--brand"><svg class="i"><use href="#i-shield-check"/></svg><span data-s="dn">Duyệt chi có căn cứ</span><span data-s="truong">Cấp giấy tờ kiểm được</span></span>
+            <span class="badge badge--brand"><svg class="i"><use href="#i-shield-check"/></svg><span data-s="dn">Duyệt chi có căn cứ</span><span data-s="truong" data-mau="m1"></span></span>
             <span class="badge" data-bind="org"></span>
           </div>
           <h1 class="hero__title">
             <span data-s="dn">Mỗi chữ ký<br />đều có <em>căn cứ</em>.</span>
-            <span data-s="truong">Mỗi tờ giấy<br />đều <em>kiểm được</em>.</span>
+            <span data-s="truong" data-mau="m2"></span>
           </h1>
           <p class="hero__sub" data-s="dn"><b>Cho doanh nghiệp đang duyệt chi qua chat, email và chữ ký tay</b>, rồi vài tháng sau không ai nhớ đã dựa vào đâu. Gõ một đề nghị bằng lời thường: PlacetFlow chọn đúng người duyệt theo quy chế, cho họ thấy số liệu, rồi niêm phong quyết định thành một tờ có mã QR.</p>
-          <p class="hero__sub" data-s="truong"><b>Cho trường đang cấp giấy tờ bằng đơn giấy và con dấu</b>, mà bên nhận không có cách nào biết giấy thật hay đã thu hồi. Sinh viên gõ điều mình cần: PlacetFlow kiểm điều kiện trên dữ liệu của các phòng, chuyển đúng người duyệt, rồi cấp giấy PDF có mã QR.</p>
+          <p class="hero__sub" data-s="truong" data-mau="m3"></p>
           <form class="ask" data-ask>
             <label class="sr-only" for="ask-input">Gõ một đề nghị để chạy thử</label>
             <svg class="i ask__icon"><use href="#i-sparkles"/></svg>
@@ -98,10 +95,10 @@
           <div class="ask__chips" data-chips></div>
           <p class="hero__note"><svg class="i"><use href="#i-eye"/></svg>Minh họa theo quy trình mẫu · không cần tài khoản · không ghi gì vào hệ thống</p>
           <div class="hero__ctas">
-            <a class="btn btn--light" href="#bat-dau"><svg class="i"><use href="#i-user-check"/></svg>Thử với tài khoản mẫu</a>
+            <a class="btn btn--light" href="#bat-dau" data-demo><svg class="i"><use href="#i-user-check"/></svg>Thử với tài khoản mẫu</a>
             <a class="btn btn--ghost" href="#kien-truc"><svg class="i"><use href="#i-terminal"/></svg>Cách cài đặt</a>
           </div>
-          <p class="callout" data-other><svg class="i"><use href="#i-alert"/></svg><span>Máy này đang chạy <b data-bind="runningLabel"></b>. Muốn thử <span data-bind="sectorLabel"></span>: chạy <code>./scripts/reset-demo.sh</code> rồi chọn lại bộ mẫu (xóa dữ liệu demo hiện có).</span></p>
+          <p class="callout" data-other data-demo><svg class="i"><use href="#i-alert"/></svg><span>Máy này đang chạy <b data-bind="runningLabel"></b>. Muốn thử <span data-bind="sectorLabel"></span>: chạy <code>./scripts/reset-demo.sh</code> rồi chọn lại bộ mẫu (xóa dữ liệu demo hiện có).</span></p>
         </div>
 
         <div class="stage reveal" aria-live="polite">
@@ -136,13 +133,13 @@
           <div class="shift__col shift__col--before">
             <span class="shift__lbl">Hôm nay</span>
             <ul data-s="dn"><li>Duyệt qua chat, email, chữ ký tay</li><li>Quy chế nằm trong tệp Word, mỗi người hiểu một kiểu</li><li>Sửa một con số trong Excel, không ai biết</li></ul>
-            <ul data-s="truong"><li>Sinh viên xếp hàng nộp đơn giấy</li><li>Cán bộ tra dữ liệu ở nhiều phần mềm</li><li>Ngân hàng gọi điện về trường hỏi giấy thật giả</li></ul>
+            <ul data-s="truong" data-mau="m4"></ul>
           </div>
           <div class="shift__arrow" aria-hidden="true"><svg class="i"><use href="#i-arrow-right"/></svg></div>
           <div class="shift__col shift__col--after">
             <span class="shift__lbl">Với PlacetFlow</span>
             <ul data-s="dn"><li>Luật chọn người duyệt theo đúng quy chế</li><li>Người duyệt thấy số liệu ngay trong hồ sơ</li><li>Mỗi quyết định niêm phong, in được tờ căn cứ</li></ul>
-            <ul data-s="truong"><li>Sinh viên gõ yêu cầu, AI điền đơn</li><li>Điều kiện cấp giấy tự kiểm trên dữ liệu các phòng</li><li>Bên nhận quét QR là biết giấy còn hiệu lực</li></ul>
+            <ul data-s="truong" data-mau="m5"></ul>
           </div>
         </div>
       </div>
@@ -153,7 +150,7 @@
       <div class="wrap">
         <header class="sec__head reveal">
           <span class="kicker">Quy trình</span>
-          <h2><span data-s="dn">Theo chân một đề nghị, <em>từng bước</em> một</span><span data-s="truong">Theo chân một hồ sơ, <em>từng bước</em> một</span></h2>
+          <h2><span data-s="dn">Theo chân một đề nghị, <em>từng bước</em> một</span><span data-s="truong" data-mau="m6"></span></h2>
           <p class="lead">Mỗi bước là một bước có thật trong sơ đồ quy trình (BPMN) của bộ mẫu; mỗi chỗ rẽ nhánh do một bảng luật (DMN) quyết định. Xem từng bước, hoặc xem mọi thứ nối với nhau thế nào.</p>
         </header>
         <div class="views reveal">
@@ -173,11 +170,11 @@
         </div>
           </div>
           <div data-view="links" hidden>
-            <p class="views__lead">Quy chế, luật, quy trình, con người, định mức và văn bản là các nút của một đồ thị tri thức. Từ một <span data-s="dn">đề nghị</span><span data-s="truong">hồ sơ</span> lần ngược được về căn cứ; từ một căn cứ thấy ngay những gì sẽ đổi theo.</p>
+            <p class="views__lead">Quy chế, luật, quy trình, con người, định mức và văn bản là các nút của một đồ thị tri thức. Từ một <span data-s="dn">đề nghị</span><span data-s="truong" data-mau="m7"></span> lần ngược được về căn cứ; từ một căn cứ thấy ngay những gì sẽ đổi theo.</p>
         <div class="graph">
           <div class="graph__main card">
             <div class="graph__bar">
-              <button class="btn btn--soft btn--sm" data-graph="trace"><svg class="i"><use href="#i-route"/></svg><span data-s="dn">Lần theo đề nghị này</span><span data-s="truong">Lần theo hồ sơ này</span></button>
+              <button class="btn btn--soft btn--sm" data-graph="trace"><svg class="i"><use href="#i-route"/></svg><span data-s="dn">Lần theo đề nghị này</span><span data-s="truong" data-mau="m8"></span></button>
               <button class="btn btn--soft btn--sm" data-graph="impact"><svg class="i"><use href="#i-zap"/></svg><span data-bind="impactLabel"></span>?</button>
               <button class="btn btn--ghost btn--sm" data-graph="reset"><svg class="i"><use href="#i-rotate-ccw"/></svg>Xem tất cả</button>
             </div>
@@ -236,17 +233,17 @@
               <li><code>Điều 4</code><span>Thẩm quyền → dòng 4 của luật cấp duyệt ở ba quy trình, bước Trưởng phòng duyệt</span><span class="status status--green">Đã nối</span></li>
               <li><code>Điều 5</code><span>Hồ sơ chứng từ: chưa có luật thực thi, người duyệt tự kiểm</span><span class="status status--amber">Chưa nối</span></li>
             </ul>
-            <p class="tile__note" data-s="truong">Bộ mẫu trường chưa có văn bản quy chế. Tải quy chế lên ở <b>Quản lý quy trình › Quy chế</b>: hệ thống tách từng Điều và gợi ý nối với luật điều kiện cấp giấy đang chạy.</p>
+            <p class="tile__note" data-s="truong" data-mau="m9"></p>
           </article>
           <article class="tile">
             <div class="tile__head"><span class="tile__icon"><svg class="i"><use href="#i-scroll-text"/></svg></span><div><h3>Hộp đen quyết định</h3><p>Mỗi quyết định ghi lại, in được thành tờ căn cứ:</p></div></div>
-            <ul class="ticks"><li>Ai duyệt, lúc nào</li><li><span data-s="dn">Theo Điều nào của quy chế</span><span data-s="truong">Theo dòng luật nào</span></li><li>Số liệu người duyệt đã thấy</li><li>Có làm theo gợi ý của AI không</li></ul>
+            <ul class="ticks"><li>Ai duyệt, lúc nào</li><li><span data-s="dn">Theo Điều nào của quy chế</span><span data-s="truong" data-mau="m10"></span></li><li>Số liệu người duyệt đã thấy</li><li>Có làm theo gợi ý của AI không</li></ul>
           </article>
           <article class="tile">
             <div class="tile__head"><span class="tile__icon"><svg class="i"><use href="#i-qr-code"/></svg></span><div><h3>Ai cũng kiểm được</h3><p>Bên nhận quét QR hoặc thả tệp PDF vào trang kiểm tra công khai, không cần tài khoản.</p></div></div>
             <div class="vcard">
               <span class="vcard__ok"><svg class="i"><use href="#i-shield-check"/></svg></span>
-              <div><b>Hợp lệ</b><small><span data-s="dn">Phiếu phê duyệt</span><span data-s="truong">Giấy xác nhận sinh viên</span> · cấp 12/11/2026 · khớp sổ ghi</small></div>
+              <div><b>Hợp lệ</b><small><span data-s="dn">Phiếu phê duyệt</span><span data-s="truong" data-mau="m11"></span> · cấp 12/11/2026 · khớp sổ ghi</small></div>
             </div>
             <div class="verify"><span class="status status--green"><svg class="i"><use href="#i-check"/></svg>Hợp lệ</span><span class="status status--amber">Hết hạn</span><span class="status status--red">Đã thu hồi</span></div>
           </article>
@@ -294,7 +291,7 @@
               <span>Từ ngữ trên màn hình</span>
               <div class="seg seg--sm" role="tablist" aria-label="Bộ từ ngữ">
                 <button role="tab" aria-selected="true" data-words="mac-dinh">Mặc định</button>
-                <button role="tab" aria-selected="false" data-words="goi"><span data-s="dn">Gói công ty thương mại</span><span data-s="truong">Trường tự đặt</span></button>
+                <button role="tab" aria-selected="false" data-words="goi"><span data-s="dn">Gói công ty thương mại</span><span data-s="truong" data-mau="m12"></span></button>
               </div>
             </div>
             <div class="mini">
@@ -310,17 +307,17 @@
                 <p><span data-word="hoSo">Hồ sơ</span> đang chờ bạn duyệt hoặc bổ sung.</p>
                 <div class="mini__row" data-s="dn"><span>Mua 5 laptop · 80 triệu</span><span class="status status--amber">Cần lưu ý</span></div>
                 <div class="mini__row" data-s="dn"><span>Tạm ứng công tác · 3 triệu</span><span class="status status--green">Hợp lệ</span></div>
-                <div class="mini__row" data-s="truong"><span>Giấy xác nhận vay vốn · 2280600001</span><span class="status status--green">Hợp lệ</span></div>
-                <div class="mini__row" data-s="truong"><span>Đề cương Lập trình web</span><span class="status status--green">Hợp lệ</span></div>
+                <div class="mini__row" data-s="truong" data-mau="m13"></div>
+                <div class="mini__row" data-s="truong" data-mau="m14"></div>
               </div>
             </div>
             <p class="core__src" data-s="dn">Từ của gói lấy từ <code>app/goi/doanh-nghiep/goi.json</code>. Lãnh đạo cũng tự đổi tên và từ ngữ ở màn Cài đặt.</p>
-            <p class="core__src" data-s="truong">Bộ mẫu trường dùng từ mặc định; đây là ví dụ lãnh đạo trường tự đặt ở màn Cài đặt, không cần sửa mã.</p>
+            <p class="core__src" data-s="truong" data-mau="m15"></p>
           </div>
           <div class="core__pack">
             <div class="card tree">
               <div class="tree__head"><svg class="i"><use href="#i-package"/></svg><b>app/goi/doanh-nghiep/</b><span>một ngành = một thư mục</span></div>
-              <p class="tree__note" data-s="truong">Gói mẫu đi kèm repo là một công ty thương mại; gói cho trường làm theo đúng cấu trúc này.</p>
+              <p class="tree__note" data-s="truong" data-mau="m16"></p>
               <ul>
                 <li><svg class="i"><use href="#i-file-text"/></svg><code>goi.json</code><span>tên tổ chức, từ ngữ</span></li>
                 <li><svg class="i"><use href="#i-file-text"/></svg><code>don-vi.csv</code><span>phòng ban</span></li>
@@ -357,8 +354,7 @@
           <div class="term card">
             <div class="term__bar"><svg class="i"><use href="#i-terminal"/></svg>Một lệnh là chạy</div>
             <pre><span class="p">$</span> ./scripts/up.sh
-<span class="m">Chọn bộ mẫu:</span> 1) Doanh nghiệp  2) Trường học
-<span class="ok">✓</span> Sẵn sàng: http://localhost:9080
+<span data-mau="up"></span><span class="ok">✓</span> Sẵn sàng: http://localhost:9080
 <span class="m"># đổi bộ mẫu (xóa dữ liệu demo)</span>
 <span class="p">$</span> ./scripts/reset-demo.sh</pre>
             <p class="term__note">Docker 24+, 4 GB RAM trống (8 GB nếu bật AI tại chỗ). Giấy phép Apache-2.0.</p>
@@ -370,17 +366,17 @@
     <!-- START -->
     <section class="sec" id="bat-dau" data-acc="blue">
       <div class="wrap">
-        <header class="sec__head reveal">
+        <header class="sec__head reveal" data-demo>
           <span class="kicker">Bắt đầu</span>
           <h2>Mỗi người <em>một việc</em></h2>
-          <p class="lead">Đăng nhập đúng vai để thấy đúng màn hình của vai đó. Tài khoản thử chỉ có ở bản demo; mật khẩu là <code>DEMO_USER_PASSWORD</code> trong <code>.env</code>.</p>
+          <p class="lead" data-mau="bat-dau-lead"></p>
         </header>
-        <div class="roles reveal" data-roles></div>
-        <p class="callout" data-other><svg class="i"><use href="#i-alert"/></svg><span>Các tài khoản này thuộc <span data-bind="sectorLabel"></span>, máy này đang chạy <b data-bind="runningLabel"></b>. Chạy <code>./scripts/reset-demo.sh</code> để đổi bộ mẫu.</span></p>
+        <div class="roles reveal" data-roles data-demo></div>
+        <p class="callout" data-other data-demo><svg class="i"><use href="#i-alert"/></svg><span>Các tài khoản này thuộc <span data-bind="sectorLabel"></span>, máy này đang chạy <b data-bind="runningLabel"></b>. Chạy <code>./scripts/reset-demo.sh</code> để đổi bộ mẫu.</span></p>
         <div class="cta reveal">
           <div>
             <h2>Thử một vòng trong 3 phút</h2>
-            <p data-bind="tryLine"></p>
+            <p data-bind="tryLine" data-demo></p>
           </div>
           <div class="cta__btns">
             <a class="btn btn--primary btn--lg" href="#dang-nhap" data-login><svg class="i"><use href="#i-log-in"/></svg>Đăng nhập</a>

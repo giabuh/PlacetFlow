@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { publicOrg } from '../public.js'
+import { publicOrg, servesSample } from '../public.js'
 
 const config = { orgName: 'CÔNG TY A', terms: { hoSo: 'hồ sơ' }, printNationalHeader: true }
 
@@ -30,4 +30,11 @@ test('GET /public/to-chuc still answers when the settings read fails', async (t)
   const res = await app.inject({ method: 'GET', url: '/public/to-chuc' })
   assert.equal(res.statusCode, 200)
   assert.equal(typeof res.json().terms.hoSo, 'string')
+})
+
+test('servesSample hides only the landing sample file, and only without demo data', () => {
+  assert.equal(servesSample('/landing/mau.json', true), true)
+  assert.equal(servesSample('/landing/mau.json?x=1', false), false)
+  assert.equal(servesSample('/landing/anh-tong-quan.png', false), true)
+  assert.equal(servesSample('/api/config', false), true)
 })

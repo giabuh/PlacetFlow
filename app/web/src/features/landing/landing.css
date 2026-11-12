@@ -520,6 +520,20 @@ html[data-running="dn"] [data-live="dn"], html[data-running="truong"] [data-live
 .cta::after { content: ''; position: absolute; right: -60px; bottom: -90px; width: 260px; height: 260px; border-radius: 50%; z-index: -1;
   border: 2px solid rgba(11, 111, 192, .12); box-shadow: 0 0 0 26px rgba(11, 111, 192, .05), 0 0 0 54px rgba(11, 111, 192, .035); }
 
+/* the portal's ledger grid (app theme.css bg-ledger) behind the whole page; sections and the hero only tint over it */
+body { background-color: var(--paper-soft); background-image:
+  radial-gradient(900px 380px at 15% -5%, rgba(37, 99, 235, .06), transparent 65%),
+  radial-gradient(800px 360px at 88% 0%, rgba(29, 78, 216, .045), transparent 60%),
+  linear-gradient(to right, rgba(15, 23, 42, .032) 1px, transparent 1px),
+  linear-gradient(to bottom, rgba(15, 23, 42, .032) 1px, transparent 1px);
+  background-size: auto, auto, 28px 28px, 28px 28px; }
+.sec--tint { background: rgba(232, 240, 250, .45); }
+.hero { background:
+  radial-gradient(720px 420px at 92% 0%, rgba(11, 111, 192, .12), transparent 70%),
+  radial-gradient(520px 360px at 62% 96%, rgba(15, 122, 80, .06), transparent 70%),
+  radial-gradient(560px 340px at 0% 100%, rgba(251, 191, 36, .16), transparent 70%); }
+.hero::before { display: none; }
+
 /* responsive */
 @media (max-width: 1120px) {
   .links { display: none; }
