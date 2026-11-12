@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: Apache-2.0
+// The public landing page: scripted sector demo (content.js) plus the running sample's name and words from GET /public/to-chuc.
+import markup from './landing.html?raw'
+import './landing.css'
+import { PF } from './content.mjs'
+import { pickRun, matchAnswer, stepsOf, curveOf, sizeOf, docIdFrom } from './logic.js'
+
+export async function showLanding(root, { login }) {
+  document.body.className = ''
+  root.innerHTML = markup
+  document.title = 'PlacetFlow · Mỗi chữ ký đều có căn cứ'
+  // A failed or missing answer leaves the mockup placeholders; the page must still open.
+  const org = await fetch('/public/to-chuc').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  const $ = (sel, scope = root) => scope.querySelector(sel)
+  const $$ = (sel, scope = root) => [...scope.querySelectorAll(sel)]
+  const html = document.documentElement
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const RUNNING = org?.mau === 'truong' ? 'truong' : 'dn'
+  html.dataset.running = RUNNING
+  // Without a sample running here (clean deployment, a pack, no answer) the "running on this machine" notes would be false.
+  if (!org?.mau) $$('[data-other], [data-live]').forEach((el) => el.remove())
+  const orgOf = (k) => (k === RUNNING && org?.orgName) || PF.sectors[k].org
+  let sector = new URLSearchParams(location.search).get('nganh') === 'truong' ? 'truong' : RUNNING
+  const S = () => PF.sectors[sector]
+
+  /* toast: the one demo action that is only described here */
+  let toastTimer
+  function toast(text) {
+    const el = $('[data-toast]')
+    el.textContent = text
+    el.hidden = false
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => { el.hidden = true }, 3800)
+  }
+
+  /* login and verify */
+  const verifyBox = document.createElement('form')
+  verifyBox.className = 'ask'
+  verifyBox.hidden = true
+  verifyBox.innerHTML = `<input type="text" aria-label="Dán liên kết hoặc mã văn bản" placeholder="Dán liên kết hoặc mã văn bản" autocomplete="off" /><button class="btn btn--primary btn--sm" type="submit">Kiểm tra</button>`
+  const verifyMsg = document.createElement('p')
+  verifyMsg.className = 'tile__note'
+  verifyMsg.setAttribute('aria-live', 'polite')
+  $('.cta__btns').after(verifyBox, verifyMsg)
+  verifyBox.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const id = docIdFrom($('input', verifyBox).value)
+    if (id) location.href = `/v/${id}`
+    else verifyMsg.textContent = 'Chưa nhận ra mã văn bản. Dán liên kết trên mã QR hoặc mã in dưới văn bản.'
+  })
+  root.addEventListener('click', (e) => {
+    const account = e.target.closest('[data-account]')
+    if (e.target.closest('[data-login]')) { e.preventDefault(); login() }
+    else if (account) { e.preventDefault(); login({ loginHint: account.dataset.account }) }
+    else if (e.target.closest('[data-verify]')) {
+      e.preventDefault()
+      verifyBox.hidden = !verifyBox.hidden
+      verifyMsg.textContent = ''
+      if (!verifyBox.hidden) { verifyBox.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' }); $('input', verifyBox).focus() }
+    }
+  })
+
+  /* mobile menu */
+  const menuBtn = $('[data-menu]')
+  const drawer = $('[data-drawer]')
+  function setMenu(open) {
+    drawer.hidden = !open
+    menuBtn.setAttribute('aria-expanded', String(open))
+    menuBtn.setAttribute('aria-label', open ? 'Đóng menu' : 'Mở menu')
+    $('use', menuBtn).setAttribute('href', open ? '#i-x' : '#i-menu')
+  }
+  menuBtn.addEventListener('click', () => setMenu(drawer.hidden))
+  drawer.addEventListener('click', (e) => { if (e.target.closest('a')) setMenu(false) })
+
+  /* sector */
+  function setSector(next) {
+    sector = next
+    html.dataset.sector = next
+    $$('[data-sector-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sectorBtn === next)))
+    const binds = {
+      org: orgOf(sector), orgShort: orgOf(sector), sectorLabel: S().label, runningLabel: PF.sectors[RUNNING].label,
+      impactLabel: PF.graph[next].impact.label, tryLine: S().tryLine,
+    }
+    $$('[data-bind]').forEach((el) => { el.textContent = binds[el.dataset.bind] ?? '' })
+    renderChips(); renderStats(); renderRoles(); renderProcTabs(); renderGraph(); resetChat()
+    broken = false; renderLedger(); applyWords('mac-dinh', false)
+    fillHero(0)
+  }
+  $$('[data-sector-btn]').forEach((b) => b.addEventListener('click', () => setSector(b.dataset.sectorBtn)))
+
+  /* hero run */
+  const paperTitle = $('[data-paper-title]')
+  // run.rows: [content, basis, approver, figures]; each pill lights the rows it fills, the last one the seal.
+  const row = (i) => $(`[data-row="${i}"]`)
+  const rows = [0, 1, 2, 3].map(row)
+  const pills = $$('[data-pills] li')
+  const PHASES = [[0], [3], [1, 2]]
+  const seal = $('[data-seal]')
+  const input = $('#ask-input')
+  let heroTimers = []
+  const later = (fn, ms) => heroTimers.push(setTimeout(fn, reduced ? 0 : ms))
+  function clearHero() {
+    heroTimers.forEach(clearTimeout); heroTimers = []
+    rows.forEach((r) => r.classList.remove('is-on')); pills.forEach((p) => p.classList.remove('is-on'))
+    seal.classList.remove('is-on'); paperTitle.textContent = '…'
+    insightEls.forEach((el) => el.classList.remove('is-on'))
+  }
+  const insightEls = $$('[data-insight]')
+  // Three notes pinned around the paper: what the rule chose, which figure mattered, where the decision went.
+  function showInsights(run, delay) {
+    run.insights.forEach(([ic, text, tone], i) => {
+      const el = insightEls[i]
+      el.className = `insight insight--${'abc'[i]} insight--${tone}`
+      el.innerHTML = `<span class="insight__ic">${icon(ic)}</span><span>${esc(text)}</span>`
+      later(() => el.classList.add('is-on'), delay + i * 180)
+    })
+  }
+  const hashEl = $('[data-hash]')
+  // A first visit sees the example already filled in; only the stamp moves. Chạy thử plays the whole run.
+  function fillHero(k) {
+    clearHero()
+    const run = S().runs[k]
+    input.value = run.q
+    paperTitle.textContent = run.title
+    hashEl.textContent = `sha256:${run.hash}`
+    rows.forEach((r, i) => { r.querySelector('dd').innerHTML = run.rows[i]; r.classList.add('is-on') })
+    pills.forEach((p) => p.classList.add('is-on'))
+    later(() => seal.classList.add('is-on'), 600)
+    showInsights(run, 900)
+  }
+  function runHero(k, typed = true) {
+    clearHero()
+    const run = S().runs[k]
+    const show = () => {
+      paperTitle.textContent = run.title
+      hashEl.textContent = `sha256:${run.hash}`
+      PHASES.forEach((idx, p) => later(() => {
+        idx.forEach((i) => { rows[i].querySelector('dd').innerHTML = run.rows[i]; rows[i].classList.add('is-on') })
+        pills[p].classList.add('is-on')
+      }, 200 + p * 700))
+      later(() => { seal.classList.add('is-on'); pills[3].classList.add('is-on') }, 200 + PHASES.length * 700)
+      showInsights(run, 400 + PHASES.length * 700)
+    }
+    if (!typed || reduced) { input.value = run.q; show(); return }
+    input.value = ''
+    let n = 0
+    const type = () => { input.value = run.q.slice(0, ++n); if (n < run.q.length) later(type, 22); else later(show, 150) }
+    type()
+  }
+  $('[data-ask]').addEventListener('submit', (e) => {
+    e.preventDefault()
+    const text = input.value.trim()
+    if (!text) return runHero(0)
+    clearHero()
+    runHero(pickRun(text, S().runs), false)
+    input.value = text
+  })
+  function renderChips() {
+    $('[data-chips]').innerHTML = S().chips.map((c, i) => `<button type="button" data-run="${i}">${esc(c)}</button>`).join('')
+  }
+  $('[data-chips]').addEventListener('click', (e) => { const b = e.target.closest('[data-run]'); if (b) runHero(Number(b.dataset.run)) })
+  function renderStats() {
+    $('[data-stats]').innerHTML = S().stats.map(([n, t, ic]) => `<li><span class="stats__ic">${icon(ic)}</span><b>${esc(n)}</b><span>${esc(t)}</span></li>`).join('')
+  }
+
+  /* workflow */
+  let proc = null, steps = [], cur = 0, flowTimer = null
+  const track = $('[data-flow-track]')
+  const detail = $('[data-flow-detail]')
+  const runBtn = $('[data-flow-run]')
+  function renderProcTabs() {
+    const keys = S().processes
+    $('[data-proc-tabs]').innerHTML = keys.map((k, i) => `<button role="tab" aria-selected="${i === 0}" data-proc="${k}">${esc(PF.processes[k].name)}</button>`).join('')
+    setProc(keys[0])
+  }
+  $('[data-proc-tabs]').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-proc]'); if (!b) return
+    $$('[data-proc]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
+    setProc(b.dataset.proc)
+  })
+  function setProc(key) {
+    stopFlow(); proc = key; steps = stepsOf(key, PF.processes)
+    track.innerHTML = steps.map((s, i) => `
+      <button class="node node--${s.kind}" data-step="${i}" aria-label="Bước ${i + 1}: ${esc(s.title)}">
+        <span class="node__ic">${icon(s.icon)}</span>
+        <span class="node__t">${esc(s.title)}</span>
+        <span class="node__w">${esc(s.short)}</span>
+      </button>`).join('')
+    setStep(0, false)
+  }
+  track.addEventListener('click', (e) => { const n = e.target.closest('[data-step]'); if (n) { stopFlow(); setStep(Number(n.dataset.step)) } })
+  function setStep(i, scroll = true) {
+    cur = Math.max(0, Math.min(steps.length - 1, i))
+    $$('.node', track).forEach((n, j) => { n.classList.toggle('is-on', j === cur); n.classList.toggle('is-past', j < cur) })
+    const node = $$('.node', track)[cur]
+    if (scroll && node) track.scrollTo({ left: node.offsetLeft - track.clientWidth / 2 + node.clientWidth / 2, behavior: reduced ? 'auto' : 'smooth' })
+    const s = steps[cur]
+    detail.innerHTML = `
+      <div>
+        <div class="fd__step">Bước ${cur + 1}/${steps.length} · ${esc(PF.processes[proc].name)}</div>
+        <h3 class="fd__title">${esc(s.title)}</h3>
+        <span class="badge fd__who">${icon({ start: 'file-text', user: 'user-check', ai: 'sparkles', rule: 'scale', gate: 'split', end: 'qr-code' }[s.kind] ?? 'server')}${esc(s.who)}</span>
+        <div class="fd__block"><b>Làm gì</b><p>${esc(s.does)}</p></div>
+        <div class="fd__block"><b>Căn cứ</b><p>${esc(s.basis)}</p></div>
+        <div class="fd__nav">
+          <button class="btn btn--ghost btn--sm" data-nav="-1" ${cur === 0 ? 'disabled' : ''}>${icon('chevron-left')}Bước trước</button>
+          <button class="btn btn--soft btn--sm" data-nav="1" ${cur === steps.length - 1 ? 'disabled' : ''}>Bước sau${icon('chevron-right')}</button>
+        </div>
+      </div>
+      <div class="fd__vis">${visual(s.visual)}</div>`
+  }
+  detail.addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) { stopFlow(); setStep(cur + Number(b.dataset.nav)) } })
+  function visual(v) {
+    switch (v.type) {
+      case 'form': return `<div class="vis"><div class="vis__form">${v.fields.map(([k, val]) => `<div class="vis__field"><span>${esc(k)}</span><span class="ai">${esc(val)}</span></div>`).join('')}</div>
+        <p class="vis__hint">${icon('sparkles')}Trợ lý điền từ lời mô tả; người gửi kiểm tra rồi tự bấm Gửi.</p></div>`
+      case 'lookup': return `<div class="vis vis__lookup">${v.cards.map(([title, items]) => `<div class="vis__src"><h4>${icon('database')}${esc(title)}</h4><dl>${items.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl></div>`).join('')}</div>`
+      case 'table': return `<div class="vis"><table><thead><tr>${v.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${v.rows.map((r, i) => `<tr class="${i === v.hit ? 'is-hit' : ''}">${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="vis__cap">Dòng tô vàng là dòng luật khớp với ${sector === 'dn' ? 'đề nghị' : 'hồ sơ'} này.</p></div>`
+      case 'ai': return `<div class="vis vis__ai"><span class="avatar">${icon('sparkles')}</span><div><span class="status ${v.verdict === 'Hợp lệ' ? 'status--green' : 'status--amber'}">${esc(v.verdict)}</span><p>${esc(v.note)}</p><small>Gợi ý, không phải quyết định. Người duyệt tự bấm; Hộp đen ghi lại họ có làm theo gợi ý không.</small></div></div>`
+      case 'gate': return `<div class="vis vis__gate"><div class="${v.pick === 'yes' ? 'is-pick' : ''}"><em>Có</em><b>${esc(v.yes)}</b></div><div class="${v.pick === 'no' ? 'is-pick' : ''}"><em>Không</em><b>${esc(v.no)}</b></div></div>`
+      case 'review': return `<div class="vis vis__review"><div class="rv__head"><span>${esc(v.title)}</span><span class="status ${v.verdict === 'Hợp lệ' ? 'status--green' : 'status--amber'}">${esc(v.verdict)}</span></div>
+        <div class="rv__body"><dl class="rv__facts">${v.facts.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
+        <p class="rv__ai">${icon('sparkles')}<span>Gợi ý của trợ lý: ${esc(v.note)}</span></p>
+        <div class="rv__acts"><span class="rv__ok">Duyệt</span><span class="rv__more">Yêu cầu bổ sung</span><span class="rv__no">Từ chối</span></div></div></div>`
+      case 'shot': return `<figure class="vis vis__shot" style="margin:0"><img src="${esc(v.src)}" alt="${esc(v.alt)}" loading="lazy" width="1440" height="900" /></figure>`
+      case 'seal': return `<div class="vis vis__seal"><ul>${['Ai duyệt, lúc nào', 'Theo Điều nào, dòng luật nào', 'Số liệu người duyệt đã thấy', 'Có theo gợi ý của AI không', 'Băm cùng mắt xích trước trong sổ'].map((t) => `<li>${icon('check')}${t}</li>`).join('')}</ul><div class="mini-seal">ĐÃ NIÊM<br>PHONG<br>SHA-256</div></div>`
+      case 'verify': return `<div class="vis vis__verify"><span class="ok">${icon('shield-check')}</span><div><b>Hợp lệ</b><small>Cấp lúc 12/11/2026 14:02 · chưa thu hồi · khớp sổ ghi</small><small>Trang kiểm tra công khai, không cần tài khoản</small></div></div>`
+      default: return ''
+    }
+  }
+  function stopFlow() { clearInterval(flowTimer); flowTimer = null; runBtn.innerHTML = `${icon('play')}Chạy luồng` }
+  runBtn.addEventListener('click', () => {
+    if (flowTimer) return stopFlow()
+    setStep(0)
+    runBtn.innerHTML = `${icon('x')}Dừng`
+    flowTimer = setInterval(() => { if (cur >= steps.length - 1) return stopFlow(); setStep(cur + 1) }, reduced ? 400 : 1700)
+  })
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); stopFlow(); setStep(cur + (e.key === 'ArrowRight' ? 1 : -1)); $$('.node', track)[cur].focus() }
+  })
+
+  /* link graph */
+  const svg = $('[data-graph-svg]')
+  const side = $('[data-graph-side]')
+  const graphBox = $('.graph')
+  const NS = 'http://www.w3.org/2000/svg'
+  let G = null, mode = null, sel = null, traceTimers = []
+  function renderGraph() {
+    G = PF.graph[sector]
+    const pos = Object.fromEntries(G.nodes.map(([id, kind, label, x, y]) => [id, { id, kind, label, x, y, ...sizeOf(label) }]))
+    G.pos = pos
+    const all = Object.values(pos)
+    const curves = G.edges.map(([a, b]) => curveOf(pos[a], pos[b], all))
+    let out = ''
+    curves.forEach((c, i) => { out += `<path class="g-edge" data-e="${i}" d="${c.d}"/>` })
+    G.edges.forEach(([, , rel], i) => {
+      const l = curves[i].label
+      if (l) out += `<text class="g-elabel" data-el="${i}" x="${l.mx.toFixed(1)}" y="${(l.my + 4).toFixed(1)}" text-anchor="middle" paint-order="stroke" stroke="white" stroke-width="5">${esc(rel)}</text>`
+    })
+    Object.values(pos).forEach((n) => {
+      const [kindLabel, color] = PF.kinds[n.kind]
+      out += `<g class="g-node" data-n="${n.id}" tabindex="0" role="button" aria-label="${esc(kindLabel)}: ${esc(n.label)}">
+        <rect x="${n.x - n.w / 2}" y="${n.y - n.h / 2}" width="${n.w}" height="${n.h}" rx="12" stroke="${color}"/>
+        <text class="g-kind" x="${n.x}" y="${n.y - 6}" text-anchor="middle" fill="${color}">${esc(kindLabel)}</text>
+        <text x="${n.x}" y="${n.y + 14}" text-anchor="middle">${esc(n.label)}</text></g>`
+    })
+    svg.innerHTML = out
+    $('[data-graph-legend]').innerHTML = [...new Set(G.nodes.map((n) => n[1]))].map((k) => `<li><i style="background:${PF.kinds[k][1]}"></i>${PF.kinds[k][0]}</li>`).join('')
+    resetGraph()
+  }
+  function hot(nodeIds, edgeIdx) {
+    $$('.g-node', svg).forEach((g) => g.classList.toggle('is-hot', nodeIds.has(g.dataset.n)))
+    $$('.g-edge', svg).forEach((l) => l.classList.toggle('is-hot', edgeIdx.has(Number(l.dataset.e))))
+    $$('.g-elabel', svg).forEach((t) => t.classList.toggle('is-hot', edgeIdx.has(Number(t.dataset.el))))
+  }
+  function neighbours(id) {
+    const nodes = new Set([id]), edges = new Set()
+    G.edges.forEach(([a, b], i) => { if (a === id || b === id) { nodes.add(a); nodes.add(b); edges.add(i) } })
+    return { nodes, edges }
+  }
+  function clearTrace() { traceTimers.forEach(clearTimeout); traceTimers = [] }
+  function resetGraph() {
+    clearTrace(); mode = null; sel = null
+    graphBox.classList.remove('is-focus', 'is-impact')
+    $$('.g-node', svg).forEach((g) => g.classList.remove('is-sel', 'is-hot'))
+    hot(new Set(), new Set())
+    side.innerHTML = `<div class="gs__kind" style="color:var(--blue)">Cách đọc</div>
+      <h3 class="gs__title">Bấm một nút để xem nó nối với gì</h3>
+      <p class="gs__hint">Mỗi nút là một thứ có thật trong tổ chức: một Điều quy chế, một dòng luật, một bước duyệt, một người, một văn bản. Mỗi cạnh là một quan hệ hệ thống tự ghi lại khi quy trình chạy.</p>
+      <p class="gs__hint" style="margin-top:10px">Thử <b>Lần theo</b> để đi từ ${sector === 'dn' ? 'đề nghị' : 'hồ sơ'} ngược về căn cứ, hoặc <b>${esc(G.impact.label)}?</b> để xem những gì sẽ đổi theo.</p>`
+  }
+  function selectNode(id) {
+    clearTrace(); mode = 'select'; sel = id
+    graphBox.classList.remove('is-impact'); graphBox.classList.add('is-focus')
+    const { nodes, edges } = neighbours(id)
+    hot(nodes, edges)
+    $$('.g-node', svg).forEach((g) => g.classList.toggle('is-sel', g.dataset.n === id))
+    const n = G.pos[id]
+    const [kindLabel, color] = PF.kinds[n.kind]
+    const list = G.edges.map(([a, b, rel]) => a === id ? [rel, G.pos[b]] : b === id ? [`← ${rel}`, G.pos[a]] : null).filter(Boolean)
+    side.innerHTML = `<div class="gs__kind" style="color:${color}">${esc(kindLabel)}</div><h3 class="gs__title">${esc(n.label)}</h3>
+      <ul class="gs__list">${list.map(([rel, o]) => `<li><em>${esc(rel)}</em><span>${esc(o.label)}</span></li>`).join('')}</ul>`
+  }
+  function trace() {
+    resetGraph(); mode = 'trace'
+    graphBox.classList.add('is-focus')
+    const seen = new Set(), edges = new Set(), lines = []
+    G.trace.forEach((id, k) => traceTimers.push(setTimeout(() => {
+      const prevEdge = G.edges.findIndex(([a, b]) => (a === id && seen.has(b)) || (b === id && seen.has(a)))
+      seen.add(id)
+      if (prevEdge >= 0) {
+        edges.add(prevEdge)
+        const [a, b, rel] = G.edges[prevEdge]
+        lines.push(`<li><em>${esc(rel)}</em><span>${esc(G.pos[a].label)} → ${esc(G.pos[b].label)}</span></li>`)
+      }
+      hot(seen, edges)
+      const g = $(`[data-n="${id}"]`, svg); g.classList.remove('is-pulse'); void g.getBBox(); g.classList.add('is-pulse')
+      side.innerHTML = `<div class="gs__kind" style="color:var(--blue)">Lần theo</div><h3 class="gs__title">${esc(G.pos[G.trace[0]].label)}</h3>
+        <ul class="gs__list">${lines.join('')}</ul>${k === G.trace.length - 1 ? `<p class="gs__note">Từ một ${sector === 'dn' ? 'đề nghị' : 'hồ sơ'} lần về được tới Điều khoản, người duyệt và văn bản đã cấp.</p>` : ''}`
+    }, reduced ? 0 : k * 380)))
+  }
+  function impact() {
+    resetGraph(); mode = 'impact'
+    graphBox.classList.add('is-focus', 'is-impact')
+    const nodes = new Set(G.impact.nodes)
+    const edges = new Set(G.edges.map(([a, b], i) => (nodes.has(a) && nodes.has(b) ? i : -1)).filter((i) => i >= 0))
+    hot(nodes, edges)
+    $$('.g-node', svg).forEach((g) => g.classList.toggle('is-sel', g.dataset.n === G.impact.from))
+    side.innerHTML = `<div class="gs__kind" style="color:var(--amber)">Tác động thay đổi</div><h3 class="gs__title">${esc(G.impact.label)}?</h3>
+      <ul class="gs__list">${G.impact.nodes.map((id) => `<li><em>${esc(PF.kinds[G.pos[id].kind][0])}</em><span>${esc(G.pos[id].label)}</span></li>`).join('')}</ul>
+      <p class="gs__note">${G.impact.text}</p>
+      <button class="btn btn--soft btn--sm" style="margin-top:12px" data-sim>${icon('play')}Mô phỏng thay đổi</button>`
+  }
+  side.addEventListener('click', (e) => { if (e.target.closest('[data-sim]')) toast('Bản thật: chạy lại luật mới trên các đề nghị năm nay và cho xem đề nghị nào đổi người duyệt, trước khi triển khai.') })
+  svg.addEventListener('click', (e) => { const g = e.target.closest('.g-node'); if (g) selectNode(g.dataset.n) })
+  svg.addEventListener('keydown', (e) => { const g = e.target.closest('.g-node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectNode(g.dataset.n) } })
+  svg.addEventListener('pointerover', (e) => {
+    const g = e.target.closest('.g-node'); if (!g || mode) return
+    graphBox.classList.add('is-focus'); const { nodes, edges } = neighbours(g.dataset.n); hot(nodes, edges)
+  })
+  svg.addEventListener('pointerout', (e) => {
+    if (mode || !e.target.closest('.g-node') || e.relatedTarget?.closest?.('.g-node')) return
+    graphBox.classList.remove('is-focus'); hot(new Set(), new Set())
+  })
+  $$('[data-graph]').forEach((b) => b.addEventListener('click', () => ({ trace, impact, reset: resetGraph })[b.dataset.graph]()))
+
+  /* product tour */
+  const TOUR = [
+    ['/landing/anh-tong-quan.png', '/#/tong-quan', 'Tổng quan của lãnh đạo', 1440, 894],
+    ['/landing/anh-duyet-ho-so.png', '/#/viec', 'Màn duyệt đề nghị với gợi ý của trợ lý', 1440, 900],
+    ['/landing/anh-khung-ve.png', '/#/khung-ve', 'Khung vẽ quy trình', 1168, 840],
+    ['/landing/anh-tro-ly.png', '/#/hoi-dap', 'Trợ lý trên màn hình Tổng quan', 1440, 894],
+  ]
+  const tourImg = $('[data-tour-img]')
+  $('[data-tour-tabs]').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tour]'); if (!b) return
+    $$('[data-tour]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
+    const [src, url, alt, w, h] = TOUR[Number(b.dataset.tour)]
+    tourImg.style.opacity = 0
+    setTimeout(() => { tourImg.src = src; tourImg.alt = alt; tourImg.width = w; tourImg.height = h; $('[data-tour-url]').textContent = `localhost:9080${url}`; tourImg.style.opacity = 1 }, reduced ? 0 : 180)
+  })
+
+  /* ledger demo */
+  const chain = $('[data-chain]')
+  const chainBtn = $('[data-chain-btn]')
+  const chainMsg = $('[data-chain-msg]')
+  let broken = false
+  // ledger rows: [seq, hash, title, detail, detail after the edit]; the row with an edit is the one the visitor tampers with.
+  function renderLedger() {
+    const L = S().ledger
+    const edit = L.findIndex((b) => b[4])
+    chain.classList.toggle('is-broken', broken)
+    chainMsg.parentElement.classList.toggle('is-broken', broken)
+    chain.innerHTML = L.map(([seq, h, title, detail, changed], i) => {
+      const cls = i === edit ? 'blk blk--edit' : i > edit ? 'blk blk--after' : 'blk'
+      const code = broken && i > edit ? `${seq} · ✕ lệch` : `${seq} · ${h}`
+      return `<div class="${cls}"><code>${esc(code)}</code><b>${esc(title)}</b><small>${esc(broken && changed ? changed : detail)}</small></div>`
+    }).join('')
+    chainMsg.textContent = broken
+      ? `Phát hiện sửa sổ từ ${L[edit][0]}: ${L.length - edit - 1} mắt xích sau không còn khớp.`
+      : `Chuỗi nguyên vẹn: ${L.length}/${L.length} mắt xích khớp.`
+    chainBtn.textContent = broken ? 'Khôi phục' : `Thử sửa khối ${L[edit][0]} (${S().ledgerEdit})`
+  }
+  chainBtn.addEventListener('click', () => { broken = !broken; renderLedger() })
+
+  /* chat */
+  const log = $('[data-chat-log]')
+  const chatInput = $('#chat-input')
+  let chatBusy = false
+  const scrollLog = () => log.scrollTo({ top: log.scrollHeight, behavior: reduced ? 'auto' : 'smooth' })
+  function bubble(cls, inner) { const d = document.createElement('div'); d.className = `msg ${cls}`; d.innerHTML = inner; log.append(d); scrollLog(); return d }
+  function resetChat() {
+    log.innerHTML = ''
+    bubble('msg--ai', `Chào bạn. Tôi trả lời bằng ${sector === 'dn' ? 'quy chế, luật và quy trình' : 'luật điều kiện và quy trình'} của ${esc(orgOf(sector).toLowerCase())}, kèm nguồn. Thử một câu gợi ý.`)
+    $('[data-chat-sug]').innerHTML = S().chat.map((c, i) => `<button type="button" data-q="${i}" class="${c.lock ? 'is-lock' : ''}">${icon(c.lock ? 'lock' : 'message-circle')}<span>${esc(c.q)}</span></button>`).join('')
+  }
+  function answer(item) {
+    if (item.lock) {
+      return bubble('msg--lock', `Câu này cần số liệu nội bộ; chỉ người có quyền mới xem được. Đăng nhập bằng <b>${esc(item.lock)}</b> để hỏi lại, câu hỏi được giữ nguyên.<br><button class="btn btn--primary btn--sm" data-account="${esc(item.lock)}">${icon('log-in')}Đăng nhập bằng ${esc(item.lock)}</button>`)
+    }
+    if (!item.a) return bubble('msg--ai', 'Trong bản minh họa, trợ lý chỉ trả lời các câu gợi ý. Đăng nhập để hỏi trên dữ liệu thật của tổ chức.')
+    bubble('msg--ai', `${esc(item.a)}<div class="msg__src">${item.src.map((s) => `<span>${esc(s)}</span>`).join('')}</div><span class="msg__by">${esc(item.by)}</span>`)
+  }
+  function ask(text, item) {
+    if (chatBusy || !text.trim()) return
+    chatBusy = true
+    bubble('msg--me', esc(text))
+    const typing = bubble('msg--ai typing', '<i></i><i></i><i></i>')
+    setTimeout(() => { typing.remove(); answer(item ?? matchAnswer(text, S().chat)); chatBusy = false }, reduced ? 0 : 750)
+  }
+  $('[data-chat-sug]').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) { const item = S().chat[Number(b.dataset.q)]; ask(item.q, item) } })
+  $('[data-chat-form]').addEventListener('submit', (e) => { e.preventDefault(); ask(chatInput.value); chatInput.value = '' })
+
+  /* words demo */
+  const DEFAULT_WORDS = { org: 'Tổ chức của bạn', hopViec: 'Hộp việc', deNghi: 'Đề nghị', vanBan: 'Văn bản', donVi: 'Đơn vị', hoSo: 'Hồ sơ' }
+  // On the running sample the "default" side shows this deployment's own words.
+  function defaultWords() {
+    if (sector !== RUNNING || !org) return DEFAULT_WORDS
+    const own = Object.fromEntries(Object.keys(DEFAULT_WORDS).filter((k) => org.terms?.[k]).map((k) => [k, org.terms[k].charAt(0).toLocaleUpperCase('vi') + org.terms[k].slice(1)]))
+    return { ...DEFAULT_WORDS, ...own, org: org.orgName || DEFAULT_WORDS.org }
+  }
+  function applyWords(key, flash = true) {
+    $$('[data-words]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.words === key)))
+    const set = key === 'goi' ? S().words : defaultWords()
+    $('[data-word-org]').textContent = set.org
+    $$('[data-word]').forEach((el) => {
+      const next = set[el.dataset.word]
+      if (el.textContent === next) return
+      el.textContent = next
+      if (flash) { el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash'); setTimeout(() => el.classList.remove('is-flash'), 900) }
+    })
+  }
+  $$('[data-words]').forEach((b) => b.addEventListener('click', () => applyWords(b.dataset.words)))
+
+  /* two views of the workflow section */
+  $$('[data-view-btn]').forEach((b) => b.addEventListener('click', () => {
+    $$('[data-view-btn]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
+    $$('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== b.dataset.viewBtn })
+    if (b.dataset.viewBtn !== 'steps') stopFlow()
+  }))
+
+  /* phones: the sector bar under the header slides away while scrolling down */
+  let lastY = scrollY
+  addEventListener('scroll', () => {
+    const y = scrollY
+    if (Math.abs(y - lastY) > 6) { html.classList.toggle('is-down', y > lastY && y > 160); lastY = y }
+  }, { passive: true })
+
+  /* roles */
+  function renderRoles() {
+    $('[data-roles]').innerHTML = S().roles.map(([title, text, account, ic]) => `
+      <article class="card role"><span class="role__icon">${icon(ic)}</span><h3>${esc(title)}</h3><p>${esc(text)}</p>
+        <button class="btn btn--soft btn--sm" data-account="${esc(account)}">${icon('log-in')}${esc(account)}</button></article>`).join('')
+  }
+
+  /* reveal on scroll */
+  const io = 'IntersectionObserver' in window && !reduced
+    ? new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target) } }), { threshold: .12 })
+    : null
+  $$('.reveal').forEach((el) => (io ? io.observe(el) : el.classList.add('is-in')))
+
+  setSector(sector)
+}
