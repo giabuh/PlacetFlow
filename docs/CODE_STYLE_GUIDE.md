@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Quy ước Mã nguồn & Thiết kế (Code Style Guide)
 
-Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện, cơ sở dữ liệu và kiểm thử trong **PlacetFlow Open-Core (CORE-DX)** để đảm bảo tính nhất quán, dễ mở rộng và vượt qua toàn bộ các bài kiểm thử gác cổng tự động.
+Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện, cơ sở dữ liệu và kiểm thử trong **PlacetFlow (CORE-DX)** để đảm bảo tính nhất quán, dễ mở rộng và vượt qua toàn bộ các bài kiểm thử gác cổng tự động.
 
 ## 1. Nguyên tắc Chung & Bản quyền Nguồn mở
 

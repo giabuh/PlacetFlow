@@ -52,7 +52,8 @@ async function requireLatest(svc, def) {
   if (latest && latest.id !== def.id) throw new HttpError(409, `${await W('quyTrinh')} vừa được cập nhật, hãy tải lại biểu mẫu`)
 }
 
-async function completeTask(svc, user, task, values) {
+// troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
+async function completeTask(svc, user, task, values, { troLy } = {}) {
   const props = await taskForm(svc, task.id)
   const draft = validateDraft(props, values, false)
   checkAttachment(draft.values)
@@ -104,7 +105,7 @@ async function completeTask(svc, user, task, values) {
   })
   if (seal) {
     await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: { process_instance_id: task.processInstanceId, task_id: task.id,
-      quy_trinh: String(task.processDefinitionId ?? '').split(':')[0], quyet_dinh: draft.values.decision, nguoi: user.username, noi_dung: seal } } })
+      quy_trinh: String(task.processDefinitionId ?? '').split(':')[0], quyet_dinh: draft.values.decision, nguoi: user.username, noi_dung: troLy ? { ...seal, troLy } : seal } } })
       .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
   }
   // The graph learns of the decision a few seconds later; never fails the decision.

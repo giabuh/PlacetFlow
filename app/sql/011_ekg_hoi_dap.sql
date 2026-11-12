@@ -122,7 +122,8 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH pr AS (SELECT props ->> 'key' AS key, label AS name FROM ekg.node
               WHERE kind = 'Process' AND valid_to IS NULL AND coalesce((props ->> 'expense')::boolean, false))
   SELECT jsonb_build_object(
-    'units', coalesce((SELECT jsonb_agg(jsonb_build_object('code', coalesce(props ->> 'code', substr(key, 6)), 'name', label) ORDER BY label)
+    -- head: the unit head's role, so "phòng mình" can be read as the unit the asker heads.
+    'units', coalesce((SELECT jsonb_agg(jsonb_build_object('code', coalesce(props ->> 'code', substr(key, 6)), 'name', label, 'head', props ->> 'head') ORDER BY label)
                        FROM ekg.node WHERE kind = 'Unit' AND valid_to IS NULL), '[]'),
     'processes', coalesce((SELECT jsonb_agg(jsonb_build_object('key', key, 'name', name) ORDER BY name) FROM pr), '[]'),
     'categories', coalesce((SELECT jsonb_agg(jsonb_build_object('code', props ->> 'code', 'name', label) ORDER BY label)

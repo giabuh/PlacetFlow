@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Hướng dẫn Cài đặt & Môi trường Phát triển (Development Setup)
 
-Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **PlacetFlow Open-Core (CORE-DX)** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
+Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **PlacetFlow (CORE-DX)** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
 
 ## 1. Yêu cầu Hệ thống
 

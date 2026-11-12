@@ -43,6 +43,7 @@ export const LOAI = {
   ly_do: { nhan: 'Lý do bị trả', mau: 'amber' },
   viet: { nhan: 'AI viết và đối chiếu', mau: 'violet' },
   'de-nghi': { nhan: 'Soạn đề nghị', mau: 'gold' },
+  'lam-giup': { nhan: 'Chuẩn bị việc', mau: 'gold' },
   'ket-qua': { nhan: 'Câu trả lời', mau: 'gold' },
   khac: { nhan: 'Tra cứu', mau: 'blue' },
 }

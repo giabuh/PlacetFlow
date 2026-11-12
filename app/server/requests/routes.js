@@ -316,6 +316,10 @@ app.get('/api/tasks/:id', async (req) => {
 })
 
 app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
+  // The reviewer's direction for the draft ("thiếu báo giá"): optional plain text, checked before any model call.
+  const raw = req.body?.huong ?? ''
+  if (typeof raw !== 'string' || raw.trim().length > 300) throw new HttpError(400, 'Ý muốn hỏi tối đa 300 ký tự')
+  const huong = raw.trim()
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, req.params.id)
   const form = await taskForm(svc, task.id)
@@ -327,19 +331,30 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log })
+  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log, huong })
 })
 
 app.post('/api/tasks/:id', async (req) => {
+  const troLy = troLyOf(req.body)
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, req.params.id)
   // A confirmation of the knowledge graph is checked against its proposal first (spec 2, C6).
   if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, req.body?.values ?? {})
-  await completeTask(svc, req.user, task, req.body?.values)
+  await completeTask(svc, req.user, task, req.body?.values, { troLy })
   return { ok: true }
 })
 
 const MAX_BATCH = 100
+// The assistant's mark on a decision it prepared ({ viec, cau }), checked before anything completes.
+const TRO_LY_VIEC = ['duyet-nhanh', 'soan-y-kien', 'xep-viec', 'nhac', 'giao-tam']
+function troLyOf(body) {
+  const t = body?.troLy
+  if (t === undefined || t === null) return undefined
+  if (typeof t !== 'object' || Array.isArray(t) || !TRO_LY_VIEC.includes(t.viec) || typeof t.cau !== 'string' || t.cau.length > 300) {
+    throw new HttpError(400, 'Dấu của trợ lý không hợp lệ')
+  }
+  return { viec: t.viec, cau: t.cau }
+}
 
 // Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.
 app.post('/api/tasks/batch', async (req) => {
@@ -347,6 +362,7 @@ app.post('/api/tasks/batch', async (req) => {
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX_BATCH || !ids.every((i) => typeof i === 'string' && i)) {
     throw new HttpError(400, `Hãy chọn từ 1 đến ${MAX_BATCH} ${await w('hoSo')}`)
   }
+  const troLy = troLyOf(req.body)
   const svc = await bffToken()
   // All-or-nothing authorization: one id the caller may not handle rejects the whole batch (403) before anything completes.
   const tasks = await Promise.all([...new Set(ids)].map((id) => allowedTask(svc, req.user, id)))
@@ -379,7 +395,7 @@ app.post('/api/tasks/batch', async (req) => {
         skipped.push({ id: task.id, message: `Mức tác động ${LEVEL_LABEL[impact.level]}, hãy xem từng ${await w('hoSo')}` })
         continue
       }
-      await completeTask(svc, req.user, task, { ...values, decision: 'duyet' })
+      await completeTask(svc, req.user, task, { ...values, decision: 'duyet' }, { troLy })
       done.push(task.id)
     } catch (e) {
       req.log.error({ err: e, detail: e.detail }, 'batch item failed')

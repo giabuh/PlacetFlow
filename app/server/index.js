@@ -71,6 +71,8 @@ import { createDeNghi } from './tro-ly/de-nghi.js'
 import { createDeXuat } from './ekg/bai-hoc-de-xuat.js'
 import { createDanhTinh } from './tro-ly/danh-tinh.js'
 import { createTroLyChat } from './tro-ly/chat.js'
+import { createLamGiup } from './tro-ly/lam-giup.js'
+import { claudeChat, fallbackOf } from './ai/llm.js'
 import { createCanCu } from './ekg/can-cu.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
@@ -148,7 +150,10 @@ const narrateBulletin = deps.narrateBulletin ?? createNarrator({ log: app.log, s
 // One Hỏi đáp for its own routes and for the assistant, which is the only way to ask it a question.
 const hoiDap = deps.hoiDap ?? createHoiDap({ gw, embedder, log: app.log })
 const nhatKy = createNhatKy({ gw, bffToken, log: app.log })
-const troLy = createTroLy({ hoiDap, queue: createQueue(), nhatKy })
+const aiQueue = createQueue()
+const troLy = createTroLy({ hoiDap, queue: aiQueue, nhatKy })
+// The assistant's prepared actions: the local model reads an unclear sentence; Claude only when the external fallback is on.
+const lamGiup = deps.lamGiup ?? createLamGiup({ chat: agent.chat, claude: fallbackOf() === 'anthropic' ? claudeChat : null, log: app.log, queue: aiQueue })
 // The request a spending question asks for, drafted from the catalog the person may start (requests/routes.js sets processCatalog).
 // A lesson's change of the start form (K5), proposed by the model, kept to what the form allows.
 const deXuatBaiHoc = deps.deXuatBaiHoc ?? createDeXuat({ log: app.log })
@@ -162,7 +167,7 @@ const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy,
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, nhatKy, deNghi, deXuatBaiHoc }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
