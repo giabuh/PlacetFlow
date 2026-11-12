@@ -93,6 +93,8 @@ test('the administrator sets the receive address: never on a file source, the se
   assert.equal(page.el('dich-ngoai_qua'), null, 'a file source takes changes as a new file')
   assert.match(page.text, /Địa chỉ nhận thay đổi: Đã đặt/)
   await page.click('dich-ngoai_nha_cung_cap')
+  assert.match(page.text, /Địa chỉ nhận của phần mềm phòng ban/)
+  assert.equal(page.need('dia-chi-ngoai_nha_cung_cap').props.placeholder, 'https://muahang.congty.vn/api/thay-doi')
   const secret = page.need('bi-mat-ngoai_nha_cung_cap')
   assert.equal(secret.props.type, 'password')
   assert.equal(secret.props.autocomplete, 'new-password')
