@@ -84,9 +84,9 @@ watch(inject(RELOAD), load)
 
 <template>
   <div class="flex min-h-screen flex-col bg-ledger">
-    <header class="flex h-16 items-center justify-between gap-3 border-b border-ash bg-canvas px-4 md:px-6">
+    <header class="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-ash bg-canvas px-4 md:px-6">
       <div class="flex min-w-0 items-center gap-2.5">
-        <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">DX</span>
+        <img src="/logo.svg" alt="" class="size-9 shrink-0" />
         <div class="min-w-0">
           <p class="truncate font-display text-title font-extrabold text-charcoal">DX-OS · Cổng ứng dụng</p>
           <p v-if="org" class="truncate text-micro text-fog">{{ org }}</p>

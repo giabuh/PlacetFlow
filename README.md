@@ -1,4 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
+<p align="center"><img src="docs/brand/logo.svg" width="112" alt="Logo dự án"/></p>
+
 <h1 align="center">DX-OS Open-Core</h1>
 
 <p align="center">
