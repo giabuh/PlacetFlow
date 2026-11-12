@@ -4,7 +4,7 @@
 import { groupsOf } from './groups.js'
 import { KINDS, NODE_SIZE, PREFIX, baseOf, nextId, partId, usedIds } from './contract.js'
 
-export const KEY = 'dxos.canvas.clipboard'
+export const KEY = 'placetflow.canvas.clipboard'
 export const START_NOTICE = 'Không sao chép được khối bắt đầu'
 const PUSH = 40
 let held = null

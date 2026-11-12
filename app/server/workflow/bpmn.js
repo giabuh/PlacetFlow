@@ -10,8 +10,8 @@ export const NS = {
   dmn: 'https://www.omg.org/spec/DMN/20191111/MODEL/',
   xsi: 'http://www.w3.org/2001/XMLSchema-instance',
   xmlns: 'http://www.w3.org/2000/xmlns/',
-  spec: 'https://dxos.local/spec',
-  values: 'https://dxos.local/values',
+  spec: 'https://placetflow.local/spec',
+  values: 'https://placetflow.local/values',
 }
 // Diagram interchange namespaces: layout data, safe only inside a top-level bpmndi:BPMNDiagram.
 // Flowable reads extension elements by local name whatever their namespace, so a DI element elsewhere

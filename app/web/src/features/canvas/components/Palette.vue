@@ -8,7 +8,7 @@ import { input } from '../../../ui/classes.js'
 const emit = defineEmits(['pick', 'drag'])
 // The try panel needs the room: `away` hides the palette without touching the remembered choice.
 defineProps({ away: Boolean })
-const KEY = 'dxos.canvas.palette'
+const KEY = 'placetflow.canvas.palette'
 const stored = () => { try { return localStorage.getItem(KEY) } catch { return null } }
 const open = ref(stored() !== 'closed')
 const q = ref('')

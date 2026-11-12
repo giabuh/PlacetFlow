@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Dùng cho một tổ chức khác
 
-Hướng dẫn cho đơn vị muốn chạy bản riêng của DX-OS với dữ liệu và quy trình của mình, không phải bản demo của trường. Các lệnh dưới đây được kiểm bằng `scripts/e2e-sach.sh` trên một hệ thống mới dựng.
+Hướng dẫn cho đơn vị muốn chạy bản riêng của PlacetFlow với dữ liệu và quy trình của mình, không phải bản demo của trường. Các lệnh dưới đây được kiểm bằng `scripts/e2e-sach.sh` trên một hệ thống mới dựng.
 
 ## Bạn nhận được gì, không nhận được gì
 
@@ -39,7 +39,7 @@ Lần đầu mất vài phút (dựng image, Keycloak và Flowable khởi độn
 
 ## Bước 4. Đăng nhập và đổi mật khẩu quản trị
 
-Đăng nhập bằng `quan.tri` và mật khẩu `DEMO_USER_PASSWORD` trong `.env`. Đổi mật khẩu này: vào trang quản trị Keycloak (`http://127.0.0.1:8081/auth/admin`, chỉ mở được trên chính máy chủ; tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **dxos**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Mật khẩu trong `.env` vẫn là mật khẩu mà các script (`deploy-process.sh`, `e2e-sach.sh`) dùng, nên đổi cả hai nơi nếu bạn còn chạy chúng.
+Đăng nhập bằng `quan.tri` và mật khẩu `DEMO_USER_PASSWORD` trong `.env`. Đổi mật khẩu này: vào trang quản trị Keycloak (`http://127.0.0.1:8081/auth/admin`, chỉ mở được trên chính máy chủ; tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **placetflow**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Mật khẩu trong `.env` vẫn là mật khẩu mà các script (`deploy-process.sh`, `e2e-sach.sh`) dùng, nên đổi cả hai nơi nếu bạn còn chạy chúng.
 
 ## Bước 5. Thêm đơn vị, người và vai trò trên màn hình
 
@@ -55,19 +55,19 @@ Thay đổi vai trò có hiệu lực với người dùng khi mã truy cập c�
 
 Nền tảng không chặn người duyệt tự duyệt đề nghị của chính mình: người đứng đầu có vai trò `nhan-vien` gửi đề nghị thì chính họ thấy và duyệt được việc đó. Nếu tổ chức cần tách hai việc, hãy dùng tài khoản khác nhau hoặc không gán `nhan-vien` cho người duyệt.
 
-Màn hình **Đơn vị** và **Vai trò** cần tài khoản dịch vụ `dxos-users` có quyền `manage-realm` (để tạo vai trò). Bản mới có sẵn; bản cài cũ chạy một lần:
+Màn hình **Đơn vị** và **Vai trò** cần tài khoản dịch vụ `placetflow-users` có quyền `manage-realm` (để tạo vai trò). Bản mới có sẵn; bản cài cũ chạy một lần:
 
 ```bash
 docker compose up -d keycloak
 set -a; . ./.env; set +a
 KC=/opt/keycloak/bin/kcadm.sh
 docker compose exec -T keycloak $KC config credentials --server http://127.0.0.1:8080/auth --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
-docker compose exec -T keycloak $KC add-roles -r dxos --uusername service-account-dxos-users --cclientid realm-management --rolename manage-realm
+docker compose exec -T keycloak $KC add-roles -r placetflow --uusername service-account-placetflow-users --cclientid realm-management --rolename manage-realm
 docker compose up -d --build --wait app
 docker compose restart gateway
 ```
 
-Cách làm trực tiếp trong Keycloak (realm **dxos**, mục **Users** và **Realm roles**) vẫn dùng được; `scripts/e2e-sach.sh` chỉ dùng nó để đặt mật khẩu cố định cho các tài khoản kiểm thử.
+Cách làm trực tiếp trong Keycloak (realm **placetflow**, mục **Users** và **Realm roles**) vẫn dùng được; `scripts/e2e-sach.sh` chỉ dùng nó để đặt mật khẩu cố định cho các tài khoản kiểm thử.
 
 ## Bước 6. Nhập hàng loạt từ CSV (tùy chọn)
 
@@ -109,7 +109,7 @@ Trước khi vẽ quy trình, mở **Quản lý quy trình** → **Tạo quy tr�
 scripts/e2e-sach.sh
 ```
 
-Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay `ORG_NAME` bằng biến môi trường thay cho `.env`, hãy đặt cùng giá trị khi chạy script. Script từ chối chạy nếu container ứng dụng không có `DEMO_DATA=false`. Nó kiểm: không còn dữ liệu demo, dựng đơn vị và người của ví dụ qua các màn hình (API của ứng dụng) rồi nhập CSV một lần, triển khai quy trình mẫu, đổi người duyệt khi còn đề nghị chờ, tạo vai trò riêng, hàng rào của cổng cho tài khoản `dxos-users`, một đề nghị chạy tới khi cấp giấy, giấy PDF có tên đơn vị và `Mốc sổ ghi`, trang kiểm chứng công khai (`org_name`, `holder_name`, mốc sổ khớp và mốc bị đổi thì không xác minh được), và sổ nguyên vẹn, không còn từ ngữ của trường ở API, trang tĩnh, bundle, giấy và trang đăng nhập, và một lần đổi tên chỉ tới giấy mới. Nó tạo thêm người dùng `nv.minh`, `tp.hung`, `nv.lan`, `nv.hoa`, vai trò duyệt của đơn vị (`truong-hanh-chinh`, hoặc `tp-hanh-chinh` trên bản đã chạy bằng CSV) và dữ liệu mẫu ở trên: chạy trên hệ thống để thử, không chạy trên hệ thống đã có người dùng thật, và chạy lại được nhiều lần.
+Script đọc `.env`; nếu bạn đặt `DEMO_DATA`, `KEYCLOAK_REALM_FILE` hay `ORG_NAME` bằng biến môi trường thay cho `.env`, hãy đặt cùng giá trị khi chạy script. Script từ chối chạy nếu container ứng dụng không có `DEMO_DATA=false`. Nó kiểm: không còn dữ liệu demo, dựng đơn vị và người của ví dụ qua các màn hình (API của ứng dụng) rồi nhập CSV một lần, triển khai quy trình mẫu, đổi người duyệt khi còn đề nghị chờ, tạo vai trò riêng, hàng rào của cổng cho tài khoản `placetflow-users`, một đề nghị chạy tới khi cấp giấy, giấy PDF có tên đơn vị và `Mốc sổ ghi`, trang kiểm chứng công khai (`org_name`, `holder_name`, mốc sổ khớp và mốc bị đổi thì không xác minh được), và sổ nguyên vẹn, không còn từ ngữ của trường ở API, trang tĩnh, bundle, giấy và trang đăng nhập, và một lần đổi tên chỉ tới giấy mới. Nó tạo thêm người dùng `nv.minh`, `tp.hung`, `nv.lan`, `nv.hoa`, vai trò duyệt của đơn vị (`truong-hanh-chinh`, hoặc `tp-hanh-chinh` trên bản đã chạy bằng CSV) và dữ liệu mẫu ở trên: chạy trên hệ thống để thử, không chạy trên hệ thống đã có người dùng thật, và chạy lại được nhiều lần.
 
 ## Đổi tên và từ ngữ
 
@@ -161,20 +161,20 @@ docker compose up -d keycloak
 set -a; . ./.env; set +a
 KC=/opt/keycloak/bin/kcadm.sh
 docker compose exec -T keycloak $KC config credentials --server http://127.0.0.1:8080/auth --realm master --user admin --password "$KEYCLOAK_ADMIN_PASSWORD"
-docker compose exec -T keycloak $KC update realms/dxos -s loginTheme=dxos -s internationalizationEnabled=true -s defaultLocale=vi -s 'supportedLocales=["vi"]'
+docker compose exec -T keycloak $KC update realms/placetflow -s loginTheme=placetflow -s internationalizationEnabled=true -s defaultLocale=vi -s 'supportedLocales=["vi"]'
 ```
 
 Kiểm tra: lệnh dưới in ra một số từ 1 trở lên. Địa chỉ cần tham số PKCE, thiếu thì Keycloak trả trang lỗi.
 
 ```bash
-curl -s 'http://localhost:9080/auth/realms/dxos/protocol/openid-connect/auth?client_id=dxos-web&response_type=code&scope=openid&redirect_uri=http://localhost:9080/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256' | grep -c 'Đăng nhập'
+curl -s 'http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/auth?client_id=placetflow-web&response_type=code&scope=openid&redirect_uri=http://localhost:9080/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256' | grep -c 'Đăng nhập'
 ```
 
 ## Giới hạn hiện tại
 
 - **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, hoặc tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`. Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Model tại chỗ `qwen3:4b-instruct` (mặc định) chưa được đo cho trợ lý này; xem [Mô hình AI và kết quả đo](../AI_EVALUATION.md#trợ-lý-gợi-ý-quy-trình).
 - **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
-- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `dxos` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `dxos-web`. Đưa lên Internet cần HTTPS và tên miền công khai, hướng dẫn này không bao quát.
+- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `placetflow` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `placetflow-web`. Đưa lên Internet cần HTTPS và tên miền công khai, hướng dẫn này không bao quát.
 - **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](ADD_A_PROCESS.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.
 - **Hạn giá trị của giấy cố định theo mẫu** trong `api.document_expiry` (`app/sql/003_ledger.sql`): hồ sơ chung và phiếu phê duyệt có giá trị đến hết 31/12 của năm cấp. Đổi hạn nghĩa là sửa hàm SQL này.

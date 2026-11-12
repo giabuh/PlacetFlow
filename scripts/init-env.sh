@@ -3,7 +3,7 @@
 # Creates or completes .env with random secrets. Existing values are never changed, except the demo-mode keys of --goi.
 #   scripts/init-env.sh                     the demo deployment: the sample enterprise and its demo accounts (the default)
 #   scripts/init-env.sh --doanh-nghiep      the same, written into .env (DEMO_ORG=doanh-nghiep, realm-doanh-nghiep.json)
-#   scripts/init-env.sh --truong            the school demo instead (DEMO_ORG=truong, realm-dxos.json, its own accounts)
+#   scripts/init-env.sh --truong            the school demo instead (DEMO_ORG=truong, realm-placetflow.json, its own accounts)
 #   scripts/init-env.sh --sach "<Tên đơn vị>"  a clean deployment: no sample data, one administrator (quan.tri), and the
 #                                           organization name printed on papers. Adds DEMO_DATA=false,
 #                                           KEYCLOAK_REALM_FILE and ORG_NAME; the name may not contain " $ ` or \.
@@ -83,7 +83,7 @@ if [ -n "$pack" ]; then
     # The enterprise is the default demo, so the school has to be named.
     set_mode DEMO_ORG truong
     set_mode DEMO_DATA true
-    set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-dxos.json
+    set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-placetflow.json
     # The school demo prints its own default name, not the last pack's.
     sed -i '/^ORG_NAME=/d' .env
   else
@@ -108,6 +108,6 @@ demo_org() {
   fi
 }
 if [ -n "$doanh" ]; then demo_org doanh-nghiep ./platform/keycloak/realm-doanh-nghiep.json; fi
-if [ -n "$truong" ]; then demo_org truong ./platform/keycloak/realm-dxos.json; fi
+if [ -n "$truong" ]; then demo_org truong ./platform/keycloak/realm-placetflow.json; fi
 
 echo ".env ready"

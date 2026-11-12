@@ -117,7 +117,7 @@ export function createChecks({
 
   const map = {
     identity: async ({ signal }) => {
-      const res = await fetchFn(`${keycloakUrl}/realms/dxos/.well-known/openid-configuration`, { signal })
+      const res = await fetchFn(`${keycloakUrl}/realms/placetflow/.well-known/openid-configuration`, { signal })
       return res.status === 200
         ? { ok: true }
         : { ok: false, note: 'Không đọc được cấu hình định danh' }

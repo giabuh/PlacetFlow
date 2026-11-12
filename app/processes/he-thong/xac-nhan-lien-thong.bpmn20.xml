@@ -9,7 +9,7 @@
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:flowable="http://flowable.org/bpmn"
-             targetNamespace="https://dxos.local/processes">
+             targetNamespace="https://placetflow.local/processes">
   <process id="xac-nhan-lien-thong" name="Xác nhận liên thông dữ liệu" isExecutable="true">
     <startEvent id="start"/>
     <sequenceFlow id="toKind" sourceRef="start" targetRef="byKind"/>
@@ -69,14 +69,14 @@
     <userTask id="applyFile" name="Sửa trong tệp rồi tải bản mới" flowable:candidateUsers="${nguoiApDung}" flowable:candidateGroups="${nhomXuLy}">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
-          <flowable:value id="da-sua" name="Đã tải bản mới, chờ DX-OS kiểm lại"/>
+          <flowable:value id="da-sua" name="Đã tải bản mới, chờ PlacetFlow kiểm lại"/>
         </flowable:formProperty>
       </extensionElements>
     </userTask>
     <userTask id="applyOwn" name="Sửa trong phần mềm của phòng" flowable:candidateGroups="${nhomXuLy}">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
-          <flowable:value id="da-sua" name="Đã sửa, chờ DX-OS đọc lại"/>
+          <flowable:value id="da-sua" name="Đã sửa, chờ PlacetFlow đọc lại"/>
         </flowable:formProperty>
       </extensionElements>
     </userTask>

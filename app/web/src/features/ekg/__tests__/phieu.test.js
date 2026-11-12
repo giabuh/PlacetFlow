@@ -12,7 +12,7 @@ test('a ticket reads its state in words, late wins over waiting, and each column
   assert.equal(rowOf({ ['kh' + 'oa']: { cot: 'ma_so_thue', nhan: 'Mã số thuế', giaTri: '0312' } }), 'Mã số thuế = 0312')
   assert.equal(rowOf({ ['kh' + 'oa']: { cot: 'ma_so_thue', giaTri: '0312' } }), 'ma_so_thue = 0312')
   assert.equal(actorOf('he-thong'), 'Hệ thống')
-  assert.equal(actorOf('dxos-bff'), 'Hệ thống')
+  assert.equal(actorOf('placetflow-bff'), 'Hệ thống')
   assert.equal(actorOf('tp.mh'), 'tp.mh')
   assert.deepEqual(changeLines({ thaoTac: 'them', truong: [{ nhan: 'Tên', cu: null, moi: 'An Phát' }] }), ['Tên: An Phát'])
 })

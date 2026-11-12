@@ -55,4 +55,4 @@ test('stepDetail lists what differs, names not codes', () => {
 })
 
 const store = (value) => ({ getItem: (k) => (k === draftKey('qt', 'mua-sam', 'canvas') ? value : null) })
-const GRAPH = { format: 'dxos-canvas/1', nodes: [] }
+const GRAPH = { format: 'placetflow-canvas/1', nodes: [] }

@@ -7,7 +7,7 @@
              xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
              xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
              xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
-             targetNamespace="https://dxos.local/processes">
+             targetNamespace="https://placetflow.local/processes">
   <process id="dang-ky-nha-cung-cap" name="Đăng ký nhà cung cấp mới" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
     <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>Nhân viên đề nghị thêm một nhà cung cấp. Trưởng phòng Mua hàng duyệt thì nhà cung cấp được ghi vào danh sách của Phòng Mua hàng.</flowable:value></extensionElements>

@@ -28,7 +28,7 @@ const condition = (flow) => {
 // elements a node may have; a child value is the schema it is checked against, 'skip' leaves its subtree alone.
 // Ignored on purpose, because the meaning replaces them with structure or they carry no behaviour: xmlns
 // declarations, every attribute of <definitions>, DMN inner ids (id), the id of an <association>, the
-// name of a DMN <decision>, the <dxos:spec> body and the whole bpmndi diagram, XML comments.
+// name of a DMN <decision>, the <placetflow:spec> body and the whole bpmndi diagram, XML comments.
 const TEXT = { text: true, attrs: {}, kids: {} }
 const BPMN = {
   process: { attrs: { id: true, name: true, isExecutable: true, 'flowable:candidateStarterGroups': true },
@@ -38,7 +38,7 @@ const BPMN = {
     attachedToRef: true, cancelActivity: true, default: true },
   kids: { documentation: 'doc', extensionElements: 'taskExt', timerEventDefinition: 'timer' }, once: ['documentation', 'timerEventDefinition'] },
   doc: TEXT,
-  procExt: { attrs: {}, kids: { 'dxos:spec': 'skip' } },
+  procExt: { attrs: {}, kids: { 'placetflow:spec': 'skip' } },
   taskExt: { attrs: {}, kids: { 'flowable:formProperty': 'formProp', 'flowable:field': 'field' } },
   formProp: { attrs: { id: true, name: true, type: true, required: true }, kids: { 'flowable:value': 'enumValue' } },
   enumValue: { attrs: { id: true, name: true }, kids: {} },
@@ -70,7 +70,7 @@ const refuse = (where, what) => { throw new Error(`meaningOf: ${where}: ${what}`
 const attrKey = (a) => (a.namespaceURI === NS.flowable ? `flowable:${a.localName}` : a.namespaceURI === NS.xsi ? `xsi:${a.localName}`
   : a.namespaceURI ? `{${a.namespaceURI}}${a.localName}` : a.name)
 const kidKey = (n, own) => (n.namespaceURI === own ? n.localName : n.namespaceURI === NS.flowable ? `flowable:${n.localName}`
-  : n.namespaceURI === NS.spec ? `dxos:${n.localName}` : n.namespaceURI === NS.values ? `dxv:${n.localName}` : `{${n.namespaceURI}}${n.localName}`)
+  : n.namespaceURI === NS.spec ? `placetflow:${n.localName}` : n.namespaceURI === NS.values ? `dxv:${n.localName}` : `{${n.namespaceURI}}${n.localName}`)
 
 function validate(node, schemas, name, own, path) {
   const s = schemas[name]

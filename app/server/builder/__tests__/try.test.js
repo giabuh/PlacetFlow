@@ -208,7 +208,7 @@ test('cleanup later: stops after its tries and never rejects, whether the listin
 test('draftXml keeps one decision of a file under the draft key', () => {
   const two = `<?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="f" name="f" namespace="https://dxos.local/dmn">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="f" name="f" namespace="https://placetflow.local/dmn">
   <decision id="a_t1" name="A"><decisionTable id="ta" hitPolicy="FIRST"><output id="o" name="x" typeRef="string"/><rule id="r"><outputEntry id="e"><text>"1"</text></outputEntry></rule></decisionTable></decision>
   <decision id="a_t2" name="B"><decisionTable id="tb" hitPolicy="FIRST"><output id="o2" name="y" typeRef="string"/><rule id="r2"><outputEntry id="e2"><text>"2"</text></outputEntry></rule></decisionTable></decision>
 </definitions>`

@@ -24,7 +24,7 @@ test('a version comparison: steps, rules, clauses, running work and units', asyn
 })
 
 test('a stale draft and a cut-short answer show their alerts; no canvas link unless asked', async () => {
-  const html = await impact(F.thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 1, graph: { format: 'dxos-canvas/1' } }, limited: true }))
+  const html = await impact(F.thayDoiCompare('admin', 'mua-sam', { draft: { baseVersion: 1, graph: { format: 'placetflow-canvas/1' } }, limited: true }))
   assert.match(html, /Bản nháp dựa trên phiên bản 1, đã có phiên bản 2/)
   assert.match(html, /chỉ tính một phần/)
   assert.doesNotMatch(html, /Mở khung vẽ/)
@@ -48,7 +48,7 @@ test('the mock answers as the routes do', () => {
   assert.deepEqual(F.thayDoiList('qtdt').processes, [])
   assert.deepEqual(F.thayDoiList('admin').processes.map((p) => p.key), ['mua-sam', 'tam-ung', 'thanh-toan'])
   assert.throws(() => F.thayDoiList('tp'), { status: 403 })
-  assert.throws(() => F.thayDoiCompare('lead', 'mua-sam', { draft: { baseVersion: 1, graph: { format: 'dxos-canvas/1' } } }), { status: 403, body: { message: 'Chỉ quản trị quy trình được dùng chức năng này' } })
+  assert.throws(() => F.thayDoiCompare('lead', 'mua-sam', { draft: { baseVersion: 1, graph: { format: 'placetflow-canvas/1' } } }), { status: 403, body: { message: 'Chỉ quản trị quy trình được dùng chức năng này' } })
   assert.throws(() => F.thayDoiCompare('admin', 'tam-ung', {}), { status: 400, body: { message: F.ONE_VERSION } })
   assert.throws(() => F.thayDoiCompare('admin', 'khong-co', {}), { status: 404 })
   assert.throws(() => F.thayDoiCompare('admin', 'mua-sam', { tu: '2', den: '1' }), { status: 400 })

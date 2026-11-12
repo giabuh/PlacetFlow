@@ -6,7 +6,7 @@ import { mountSfc } from '../../../../dev/mount-sfc.mjs'
 import { NAVIGATE, RUN, RELOAD } from '../../../core/run.js'
 import { newGraph } from '../../canvas/model/blocks.js'
 
-const KEY = 'dxos.canvas.an.+moi'
+const KEY = 'placetflow.canvas.an.+moi'
 const stored = (name = 'Của tôi') => { const g = newGraph({ managers: [] }); return JSON.stringify({ graph: { ...g, process: { ...g.process, name } }, baseVersion: null }) }
 
 const items = new Map()

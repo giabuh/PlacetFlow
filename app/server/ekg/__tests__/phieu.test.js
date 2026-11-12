@@ -71,11 +71,11 @@ const ROW = { id: 12, view: 'ngoai_nha_cung_cap', nguon_nhan: 'Nhà cung cấp',
   tao_luc: '2026-11-01T02:00:00Z', doi_luc: '2026-11-01T03:00:00Z', khop_luc: null, khop_ban: null, loi_nhan: null, gui_loi: null }
 
 test('the body sent to the receive address names the ticket, the change and the request, never a column the block does not map', () => {
-  assert.equal(thanGui(ROW, { org: 'CÔNG TY MẪU', url: 'https://dxos.example', at: '2026-11-10T03:00:00.000Z' }), JSON.stringify({
+  assert.equal(thanGui(ROW, { org: 'CÔNG TY MẪU', url: 'https://placetflow.example', at: '2026-11-10T03:00:00.000Z' }), JSON.stringify({
     id: 'PT-000012', event: 'phieu.thay-doi', at: '2026-11-10T03:00:00.000Z', org: 'CÔNG TY MẪU',
     data: { nguon: 'ngoai_nha_cung_cap', thaoTac: 'them', khoa: { cot: 'ma_so_thue', giaTri: '0310000003' },
       truong: [{ cot: 'ten_nha_cung_cap', cu: null, moi: 'An Phát' }],
-      lyDo: { loai: 'ho-so', tieuDe: 'An Phát', link: 'https://dxos.example/#/de-nghi/pi-1' } } }))
+      lyDo: { loai: 'ho-so', tieuDe: 'An Phát', link: 'https://placetflow.example/#/de-nghi/pi-1' } } }))
 })
 
 test('a ticket as the page reads it: its code, key label, late after a week while open, and its history', () => {

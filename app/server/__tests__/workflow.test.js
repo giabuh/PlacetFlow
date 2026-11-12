@@ -1253,7 +1253,7 @@ test('the requester\'s supplement step keeps their earlier answers to edit', asy
 // A fourth process nobody wrote code for: what the catalog shows of it must all come from its BPMN.
 const LIBRARY_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-  xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="https://dxos.local/processes">
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="https://placetflow.local/processes">
   <process id="muon-phong-hoc" name="Mượn phòng học" isExecutable="true" flowable:candidateStarterGroups="sinh-vien,giang-vien">
     <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string"><extensionElements><flowable:value>Mượn phòng học cho sinh hoạt lớp hoặc hội thảo; quá 50 người thì Ban Giám đốc duyệt thêm.</flowable:value></extensionElements></dataObject>
     <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string"><extensionElements><flowable:value>Phòng Quản trị - Vật tư</flowable:value></extensionElements></dataObject>

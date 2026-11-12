@@ -29,19 +29,19 @@ try {
   console.error('Cần @axe-core/playwright (npm i -g @axe-core/playwright) để kiểm tra a11y.')
   process.exit(2)
 }
-const APP = process.env.DXOS_URL ?? process.env.APP_URL ?? 'http://localhost:9080'
+const APP = process.env.PLACETFLOW_URL ?? process.env.APP_URL ?? 'http://localhost:9080'
 const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
 const PASSWORD = env.DEMO_USER_PASSWORD
 // The name the screens show is the one saved on the settings screen, which wins over .env once someone saved it.
 async function savedOrgName() {
   try {
-    const grant = new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: '2280600001', password: PASSWORD })
-    const { access_token: token } = await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
+    const grant = new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: '2280600001', password: PASSWORD })
+    const { access_token: token } = await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
     return (await (await fetch(`${APP}/api/config`, { headers: { authorization: `Bearer ${token}` } })).json()).orgName
   } catch { return '' }
 }
-const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
+const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC PlacetFlow (BẢN DEMO)'
 const SHOTS = process.argv[2]
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 
@@ -193,7 +193,7 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
     await page.waitForTimeout(200)
     await settle(page)
-    check(`${account.user} ${width}: sidebar DX-OS brand link returns to the app portal`,
+    check(`${account.user} ${width}: sidebar PlacetFlow brand link returns to the app portal`,
       (await page.evaluate(() => location.hash)) === '#/' &&
       (await page.locator('h1').innerText()).startsWith('Chào '))
     check(`${account.user} ${width}: sidebar lists "Danh mục quy trình" only when the account may start a process`,
@@ -311,9 +311,9 @@ if (!ONLY || ONLY.includes('qt.hethong') || ONLY.includes('system')) {
 async function dropKiemThu() {
   try {
     execSync(`docker compose exec -T postgres psql -U postgres -Atc "DELETE FROM api.requests WHERE owner = 'qt.quytrinh' AND title LIKE 'Kiểm thử %'"`, { stdio: 'ignore' })
-    const r = await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, {
+    const r = await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, {
       method: 'POST',
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'dxos-bff', client_secret: env.BFF_CLIENT_SECRET }),
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'placetflow-bff', client_secret: env.BFF_CLIENT_SECRET }),
     })
     const { access_token } = await r.json()
     if (!access_token) return
@@ -386,8 +386,8 @@ async function usersFlow() {
     body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
   const dropTam = async () => {
     const h = { Authorization: `Bearer ${await adminToken()}` }
-    const [u] = await (await fetch(`${kc}/admin/realms/dxos/users?username=e2e.tam&exact=true`, { headers: h })).json()
-    if (u) await fetch(`${kc}/admin/realms/dxos/users/${u.id}`, { method: 'DELETE', headers: h })
+    const [u] = await (await fetch(`${kc}/admin/realms/placetflow/users?username=e2e.tam&exact=true`, { headers: h })).json()
+    if (u) await fetch(`${kc}/admin/realms/placetflow/users/${u.id}`, { method: 'DELETE', headers: h })
   }
   const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/users-${name}.png`, fullPage: true }) : null
   const NEW_PASSWORD = `Moi-${Date.now()}-Tam!`
@@ -469,8 +469,8 @@ async function orgFlow() {
   const form = (o) => new URLSearchParams(o)
   const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
     body: form({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
-  const userToken = async () => (await (await fetch(`${kc}/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
-    body: form({ grant_type: 'password', client_id: 'dxos-web', username: 'quan.tri', password: PASSWORD }) })).json()).access_token
+  const userToken = async () => (await (await fetch(`${kc}/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
+    body: form({ grant_type: 'password', client_id: 'placetflow-web', username: 'quan.tri', password: PASSWORD }) })).json()).access_token
   const cleanup = async () => {
     const UNIT = 'e2e-phong-thu', ROLE = 'truong-e2e-phong-thu'
     psql(`UPDATE nhan_su.can_bo SET don_vi='kinh-doanh' WHERE ma_cb='nv.lan' AND don_vi='${UNIT}'`)
@@ -479,7 +479,7 @@ async function orgFlow() {
     await fetch(`${APP}/api/units/${UNIT}`, { method: 'PUT', headers, body: JSON.stringify({ ten: 'E2E Phòng thử', approvers: [] }) })
     psql(`DELETE FROM nhan_su.don_vi WHERE ma_dv='${UNIT}'`)
     psql(`DELETE FROM api.vai_tro WHERE ma='${ROLE}'`)
-    await fetch(`${kc}/admin/realms/dxos/roles/${ROLE}`, { method: 'DELETE', headers: { Authorization: `Bearer ${await adminToken()}` } })
+    await fetch(`${kc}/admin/realms/placetflow/roles/${ROLE}`, { method: 'DELETE', headers: { Authorization: `Bearer ${await adminToken()}` } })
   }
   const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/org-${name}.png`, fullPage: true }) : null
   await cleanup()
@@ -536,8 +536,8 @@ async function orgFlow() {
 // The reviewer's impact panel on the enterprise stack (ONLY=impact, DEMO_ORG=doanh-nghiep): Marketing sends the staged request
 // through the API, the head of Marketing opens it at 1440 and 390 px, then it is rejected so no budget is used.
 async function impactFlow() {
-  const token = async (user) => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
+  const token = async (user) => (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: user, password: PASSWORD }) })).json()).access_token
   const api = async (user, path, body) => {
     const res = await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
       // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
@@ -713,8 +713,8 @@ async function hopDenFlow() {
     await ctx.close()
   }
   // The requester's tracking page says the head's approval was sealed, beside that step, without the body.
-  const grant = new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: 'giamdoc', password: PASSWORD })
-  const { access_token: token } = await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
+  const grant = new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: 'giamdoc', password: PASSWORD })
+  const { access_token: token } = await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
   const { items = [] } = await (await fetch(`${APP}/api/hop-den`, { headers: { authorization: `Bearer ${token}` } })).json()
   const sealedPid = items.find((x) => x.decision === 'duyet' && x.by?.username === 'tp.kho')?.processInstanceId
   check('hop-den: a sealed approval by the head of Kho is listed', Boolean(sealedPid))
@@ -838,8 +838,8 @@ async function baiHocFlow() {
 // match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
 // unregistered at the end, so the run leaves the graph as it found it.
 async function lienThongFlow() {
-  const token = async (user) => (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: user, password: PASSWORD }) })).json()).access_token
+  const token = async (user) => (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: user, password: PASSWORD }) })).json()).access_token
   const api = async (user, path, body, method = body ? 'POST' : 'GET') => {
     const res = await fetch(`${APP}/api${path}`, { method,
       // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
@@ -963,8 +963,8 @@ async function quyCheAdmin(page, name, width) {
         + `WHERE ma = ${lit(l.ma)} AND ref = ${lit(l.ref)} AND loai = ${lit(l.loai)} AND quy_trinh = ${lit(l.quy_trinh)} AND dich = ${lit(l.dich)}`)
     }
     // The confirm's sync drew Điều 1's enforcedBy edge; a fresh sync reads the restored rows and takes it back out of the graph.
-    const tk = (await (await fetch(`${APP}/auth/realms/dxos/protocol/openid-connect/token`, { method: 'POST',
-      body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username: 'qt.hethong', password: PASSWORD }) })).json()).access_token
+    const tk = (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
+      body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: 'qt.hethong', password: PASSWORD }) })).json()).access_token
     check(`${name}: the graph is synced after the restore`, (await fetch(`${APP}/api/admin/ekg/sync`, { method: 'POST',
       headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' }, body: '{}' })).ok)
     const after = psql(rowsQ)

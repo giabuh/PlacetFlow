@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="tamUngCd" name="Đề nghị tạm ứng: cấp duyệt" namespace="https://dxos.local/dmn" xmlns:dxos="https://dxos.local/values">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="tamUngCd" name="Đề nghị tạm ứng: cấp duyệt" namespace="https://placetflow.local/dmn" xmlns:placetflow="https://placetflow.local/values">
   <decision id="tamUng_capDuyet" name="Đề nghị tạm ứng: cấp duyệt">
     <decisionTable id="tamUng_capDuyet_bang" hitPolicy="FIRST">
       <input id="i1" label="Tìm thấy cb"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input>
@@ -8,7 +8,7 @@
       <input id="i3" label="con_lai"><inputExpression id="e3" typeRef="number"><text>dm_con_lai</text></inputExpression></input>
       <input id="i4" label="nguong_truong_phong"><inputExpression id="e4" typeRef="number"><text>dm_nguong_truong_phong</text></inputExpression></input>
       <output id="o1" name="capDuyet" typeRef="string">
-        <extensionElements><dxos:values><dxos:value from="group" code="ban-giam-doc" label=""/><dxos:value from="custom" code="truong-phong" label="Trưởng phòng duyệt"/></dxos:values></extensionElements>
+        <extensionElements><placetflow:values><placetflow:value from="group" code="ban-giam-doc" label=""/><placetflow:value from="custom" code="truong-phong" label="Trưởng phòng duyệt"/></placetflow:values></extensionElements>
         <outputValues><text>&quot;ban-giam-doc&quot;,&quot;truong-phong&quot;</text></outputValues>
       </output>
       <output id="o2" name="lyDoChuyenCap" typeRef="string"/>

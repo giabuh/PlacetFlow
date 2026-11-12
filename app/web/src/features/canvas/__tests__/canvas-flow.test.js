@@ -105,7 +105,7 @@ const file = (name) => readFileSync(new URL(`../../../../../processes/${name}`, 
 const BUNDLED = packageToGraph({ bpmn: file('duyet-de-cuong.bpmn20.xml'), dmns: [{ name: 'duyet-de-cuong.dieu-kien.dmn', xml: file('duyet-de-cuong.dieu-kien.dmn') }] },
   { sources: SOURCES, templates: availableTemplates() })
 const KEY = 'duyet-de-cuong'
-const STORE_KEY = `dxos.canvas.an.${KEY}`
+const STORE_KEY = `placetflow.canvas.an.${KEY}`
 const PROCESS_PATH = `/admin/canvas/process/${KEY}`
 const CHECK = '/admin/canvas/check'
 const DEPLOY = '/admin/canvas/deploy'
@@ -318,7 +318,7 @@ test('a draft whose only change is a moved block is offered; one equal with its 
 })
 
 test('a draft that is not a canvas graph is dropped without an offer, and the screen opens', async () => {
-  const storage = memoryStorage({ [STORE_KEY]: draftOf({ ...graphOf({ name: 'Bản cũ' }), format: 'dxos-canvas/0' }, 3) })
+  const storage = memoryStorage({ [STORE_KEY]: draftOf({ ...graphOf({ name: 'Bản cũ' }), format: 'placetflow-canvas/0' }, 3) })
   const screen = await open({ storage })
   assert.doesNotMatch(screen.text(), /Có bản nháp/)
   assert.equal(storage.getItem(STORE_KEY), null)
@@ -441,7 +441,7 @@ test('opening the dry-run closes the list and hides the palette without storing 
   assert.match(screen.text(), /Lỗi A/)
   await screen.click('▶ Chạy thử')
   assert.doesNotMatch(screen.text(), /Việc cần làm/)
-  assert.equal(screen.storage.getItem('dxos.canvas.palette'), null)
+  assert.equal(screen.storage.getItem('placetflow.canvas.palette'), null)
 })
 
 test('a deploy sends the graph and base version, deletes the draft for good and goes to the list', async () => {
@@ -607,12 +607,12 @@ test('"Mở bản mới" while creating goes to the address of the process that 
   } })
   await screen.emit('ops', named('Quy trình mới'))
   screen.pageListeners.get('pagehide')()
-  assert.ok(storage.getItem('dxos.canvas.an.+moi'))
+  assert.ok(storage.getItem('placetflow.canvas.an.+moi'))
   await screen.click('Triển khai bản mới')
   await screen.confirm()
   await screen.click('Mở bản mới')
   assert.deepEqual(screen.navigated.at(-1), ['canvasOpen', { key: 'quy-trinh-moi' }])
-  assert.equal(storage.getItem('dxos.canvas.an.+moi'), null)
+  assert.equal(storage.getItem('placetflow.canvas.an.+moi'), null)
 })
 
 test('undo and redo come from the board', async () => {
@@ -684,7 +684,7 @@ test('the canvas screen is loaded lazily', () => {
 })
 
 // ---- P5 Task 11: the features wired into the screen ----
-const NEW_KEY = 'dxos.canvas.an.+moi'
+const NEW_KEY = 'placetflow.canvas.an.+moi'
 const LONG = 'Một mô tả đủ dài để vượt qua hai mươi ký tự'
 const suggest = (b) => ({ part: b.part, status: 'ok', spec: { name: 'Mua sắm' }, notes: [], aiCriteria: b.part === 3 ? ['Giá cao'] : undefined })
 const NOTE_ON = { node: 'tbmReview', code: 'no_approvals', params: {} }
@@ -1092,7 +1092,7 @@ test('full-mode import picks survive a graph change; an entry pick is cleared by
 
 // The retired form's draft: converted before the offer, only when nothing else is in the way.
 const FROM_SPEC = '/admin/canvas/from-spec'
-const OLD_KEY = `dxos.thietKe.an.${KEY}`
+const OLD_KEY = `placetflow.thietKe.an.${KEY}`
 const oldSpecDraft = () => JSON.stringify({ spec: { specVersion: 1, name: 'Từ biểu mẫu', key: KEY, description: '', department: '', managers: [], starterGroups: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } }, baseVersion: 2 })
 const converted = () => ({ graph: graphOf({ name: 'Từ biểu mẫu' }), notes: [], aiCriteria: [] })
 
@@ -1160,7 +1160,7 @@ test('a draft saved before the process existed says it was not on the server the
 })
 
 // The pack's AI suggestions open a new canvas with the description waiting in the browser under this key.
-const WAITING = 'dxos-mo-ta:k1'
+const WAITING = 'placetflow-mo-ta:k1'
 test('opened from a pack suggestion, the AI draws at once and the description is used once', async () => {
   const storage = memoryStorage({ [WAITING]: LONG })
   const screen = await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage, describe: 'k1' })
@@ -1193,7 +1193,7 @@ test('keeping the leftover draft restores it, and the AI asks before replacing i
 
 test('a canvas opened from a pack suggestion tells the pack screen when the AI has drawn it', async () => {
   const heard = []
-  const ear = new BroadcastChannel('dxos-goi-ve')
+  const ear = new BroadcastChannel('placetflow-goi-ve')
   ear.onmessage = (e) => heard.push(e.data)
   try {
     await open({ processKey: null, routes: AI_ROUTES, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
@@ -1211,7 +1211,7 @@ test('a canvas opened from a pack suggestion tells the pack screen when the AI h
 
 test('after an AI drawing its errors open at once, the pack card hears them, and who may send is one click', async () => {
   const heard = []
-  const ear = new BroadcastChannel('dxos-goi-ve')
+  const ear = new BroadcastChannel('placetflow-goi-ve')
   ear.onmessage = (e) => heard.push(e.data)
   const STARTERS = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
   const check = (b) => ({ ...echo(b), findings: b.graph.process.starters?.length === 0 ? [STARTERS] : [] })
@@ -1230,7 +1230,7 @@ test('after an AI drawing its errors open at once, the pack card hears them, and
 })
 
 test('arriving from the management page with "Vẽ tiếp bản nháp" opens the new-process draft with no second prompt; a direct opening still asks', async () => {
-  const NEW = 'dxos.canvas.an.+moi'
+  const NEW = 'placetflow.canvas.an.+moi'
   const storage = memoryStorage({ [NEW]: draftOf(graphOf({ name: 'Của tôi' }), null) })
   const direct = await open({ processKey: null, storage })
   assert.match(direct.text(), /Có bản nháp chưa triển khai/)

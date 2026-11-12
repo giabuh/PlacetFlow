@@ -46,6 +46,6 @@ test('GET /api/apps answers the signed-in viewer', async () => {
     verifyUser: async () => ({ username: 'x', roles: ['sinh-vien'] }) })
   const res = await app.inject({ url: '/api/apps', headers: { authorization: 'Bearer x' } })
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json().apps.map((a) => a.id), ['dx-os', 'tai-khoan'])
+  assert.deepEqual(res.json().apps.map((a) => a.id), ['placetflow', 'tai-khoan'])
   await app.close()
 })

@@ -7,7 +7,7 @@ defineProps({ name: { type: String, default: 'app' } })
 <template>
   <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-7">
     <template v-if="name === 'workspace'">
-      <!-- DX-OS Isometric Ledger Cube -->
+      <!-- PlacetFlow Isometric Ledger Cube -->
       <path d="M14 3L24 8.5V19.5L14 25L4 19.5V8.5L14 3Z" fill="currentColor" class="opacity-15" />
       <path d="M14 3L24 8.5L14 14L4 8.5L14 3Z" />
       <path d="M14 14V25" />

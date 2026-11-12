@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The assistant in the team chat (docs/ARCHITECTURE.md "Trợ lý"), through Mattermost's API as two demo people: a direct
-# message, @dxos in a channel (private answer by direct message, a note in the thread), the commands /tro-giup and /hoi,
+# message, @placetflow in a channel (private answer by direct message, a note in the thread), the commands /tro-giup and /hoi,
 # another unit's figures staying hidden, the log, and the command door closed to the outside.
 # Needs: the sample enterprise (scripts/init-env.sh --doanh-nghiep), COMPOSE_PROFILES=chat, ./scripts/up.sh.
 # Leaves behind: Mattermost accounts for tp.mkt and nv.kho (as their first sign-in would make them), the private channel
@@ -39,7 +39,7 @@ api() { # token method path [json]
   curl -s -X "$2" -H "Authorization: Bearer $1" ${4:+-H "Content-Type: application/json" --data-binary @-} "$MM$3" <<<"${4:-}"
 }
 kc_user() { # Keycloak username -> its admin-API record
-  curl -sf -H "Authorization: Bearer $kc_token" "$KC/admin/realms/dxos/users?username=$1&exact=true" | jq -c '.[0]'
+  curl -sf -H "Authorization: Bearer $kc_token" "$KC/admin/realms/placetflow/users?username=$1&exact=true" | jq -c '.[0]'
 }
 start=$(date -u +%Y-%m-%dT%H:%M:%S)
 
@@ -67,17 +67,17 @@ ensure_user() { # Keycloak username
     [ -n "$id" ] || { echo "error: could not create the chat account of $1" >&2; exit 1; }
   fi
   api "$admin" PUT "/users/$id/auth" "$(printf '{"auth_service":"gitlab","auth_data":"%s"}' "$sso")" >/dev/null
-  mm team users add dxos "$1" >/dev/null 2>&1 || true
+  mm team users add placetflow "$1" >/dev/null 2>&1 || true
 }
 ensure_user tp.mkt
 ensure_user nv.kho
-bot=$(api "$admin" GET /users/username/dxos | jq -r .id)
-team=$(api "$admin" GET /teams/name/dxos | jq -r .id)
+bot=$(api "$admin" GET /users/username/placetflow | jq -r .id)
+team=$(api "$admin" GET /teams/name/placetflow | jq -r .id)
 # A channel of its own keeps the test posts out of the unit channels people read.
-if ! mm channel search --team dxos e2e-tro-ly >/dev/null 2>&1; then
-  mm channel create --team dxos --name e2e-tro-ly --display-name 'E2E tro ly' --private >/dev/null
+if ! mm channel search --team placetflow e2e-tro-ly >/dev/null 2>&1; then
+  mm channel create --team placetflow --name e2e-tro-ly --display-name 'E2E tro ly' --private >/dev/null
 fi
-mm channel users add dxos:e2e-tro-ly tp.mkt dxos >/dev/null 2>&1 || true
+mm channel users add placetflow:e2e-tro-ly tp.mkt placetflow >/dev/null 2>&1 || true
 ch=$(api "$admin" GET /teams/$team/channels/name/e2e-tro-ly | jq -r .id)
 
 mm_token tp.mkt mkt
@@ -109,7 +109,7 @@ AMOUNT='[0-9]{1,3}(\.[0-9]{3})+ đ'
 amounts=
 has_amount() { grep -qE "$AMOUNT" <<<"$1" && echo yes || echo no; }
 keep_amounts() { amounts+=$'\n'$(grep -oE "$AMOUNT" <<<"$1" || true); }
-web=$(curl -sf "$P/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password -d client_id=dxos-web \
+web=$(curl -sf "$P/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
   -d username=tp.mkt --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 a=$(curl -s -X POST -H "Authorization: Bearer $web" -H 'Content-Type: application/json' --data-binary @- "$P/api/tro-ly" \
   <<<"$(printf '{"cauHoi":"%s"}' "$Q_OWN")" | jq -r '.answer.text // empty')
@@ -122,15 +122,15 @@ a=$(wait_for bot_posts "$mkt" "$d_mkt" "$t" | head -n1 | jq -r .message)
 check "a. direct message: the answer tells tp.mkt an amount" yes "$(has_amount "$a")"; keep_amounts "$a"
 check "a. direct message: ✅ on the question" white_check_mark "$(wait_for done_mark "$mkt" "$q")"
 
-# --- b. @dxos in a channel: only the note in the thread, the answer by direct message.
-read -r q t <<<"$(post "$mkt" "$ch" "@dxos $Q_OWN")"
+# --- b. @placetflow in a channel: only the note in the thread, the answer by direct message.
+read -r q t <<<"$(post "$mkt" "$ch" "@placetflow $Q_OWN")"
 a=$(wait_for bot_posts "$mkt" "$d_mkt" "$t" | head -n1 | jq -r .message)
-check "b. @dxos: the answer comes by direct message" yes "$(has_amount "$a")"; keep_amounts "$a"
-check "b. @dxos: ✅ on the question" white_check_mark "$(wait_for done_mark "$mkt" "$q")"
+check "b. @placetflow: the answer comes by direct message" yes "$(has_amount "$a")"; keep_amounts "$a"
+check "b. @placetflow: ✅ on the question" white_check_mark "$(wait_for done_mark "$mkt" "$q")"
 # Read once the bot is done, so a second post in the thread would show.
 note=$(bot_posts "$mkt" "$ch" "$t" "$q")
-check "b. @dxos: the thread gets one post" 1 "$(grep -c . <<<"$note" || true)"
-check "b. @dxos: it is the note" "$NOTE" "$(head -n1 <<<"$note" | jq -r .message)"
+check "b. @placetflow: the thread gets one post" 1 "$(grep -c . <<<"$note" || true)"
+check "b. @placetflow: it is the note" "$NOTE" "$(head -n1 <<<"$note" | jq -r .message)"
 
 # --- c, d. Slash commands, answered only to the person who typed them.
 cmd() { api "$mkt" POST /commands/execute "$(printf '{"channel_id":"%s","team_id":"%s","command":"%s"}' "$ch" "$team" "$1")"; }
@@ -149,7 +149,7 @@ check "e. nv.kho gets an answer" yes "$([ -n "$a" ] && echo yes || echo no)"
 check "e. nv.kho is told none of the amounts tp.mkt was told" 0 "$(grep -oE "$AMOUNT" <<<"$a" | grep -cxF -f <(grep . <<<"$amounts") || true)"
 
 # --- f. The log, read as the director (the /hoi answer is written when it is ready).
-gd=$(curl -sf "$P/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password -d client_id=dxos-web \
+gd=$(curl -sf "$P/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
   -d username=giamdoc --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 logged() { # user kenh -> "yes" once a row of this run is there
   curl -s -H "Authorization: Bearer $gd" "$P/api/tro-ly/nhat-ky?kenh=$2" |

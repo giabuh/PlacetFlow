@@ -6,8 +6,8 @@ Tài liệu phục vụ Ban giám khảo Hội đồng Chấm thi Olympic Tin h�
 ---
 
 ## 1. Tổng quan Dự án
-- **Tên dự án:** DX-OS Open-Core (Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở).
-- **Chủ đề OLP 2026:** Xây dựng hệ điều hành doanh nghiệp số (DX-OS).
+- **Tên dự án:** PlacetFlow Open-Core (Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở).
+- **Chủ đề OLP 2026:** Xây dựng hệ điều hành doanh nghiệp số (PlacetFlow).
 - **Giấy phép:** Apache-2.0 (OSI-approved).
 - **Kiến trúc:**
   - **Tầng 1 (Core Platform):** Keycloak (SSO/IAM), Apache APISIX (API Gateway), PostgreSQL + PostgREST (Dữ liệu & Auto API), SeaweedFS (S3 Blob Storage), Flowable Engine (Động cơ BPMN/DMN).

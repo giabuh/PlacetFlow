@@ -3,7 +3,7 @@
 // (another Keycloak session id) starts empty. Pure, so the tests read it without a browser.
 
 export const KEEP = 30
-export const keyOf = (user) => `dxos-tro-ly:${user || 'khach'}`
+export const keyOf = (user) => `placetflow-tro-ly:${user || 'khach'}`
 
 export function readTalk(storage, user, sid) {
   try {

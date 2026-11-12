@@ -68,7 +68,7 @@ const groupsOf = (el) => {
   return v ? { groups: null, groupFrom: v[1] } : { groups: list.length ? list : null, groupFrom: null }
 }
 
-// Allowed values of one output: dxos:values when present, else a foreign file's outputValues list (strings, numbers or booleans).
+// Allowed values of one output: placetflow:values when present, else a foreign file's outputValues list (strings, numbers or booleans).
 function outputValues(o, type) {
   const ext = kids(o, NS.dmn, 'extensionElements')[0]
   const list = ext && kids(ext, NS.values, 'values')[0]

@@ -18,7 +18,7 @@ echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trê
 ```
 
 - Bản cài phải là doanh nghiệp mẫu (mặc định; `DEMO_ORG` không đặt hoặc là `doanh-nghiep`). Máy đang chạy bộ mẫu trường thì xem kịch bản phụ "Bộ mẫu trường đại học".
-- Mở cổng 9080 trên tường lửa của laptop (ví dụ `sudo ufw allow 9080/tcp`) và mở thử `http://192.168.1.20:9080/v/x` trên điện thoại: thấy "KHÔNG TỒN TẠI" là mạng thông. Muốn đăng nhập ứng dụng từ máy khác trong LAN, thêm `http://192.168.1.20:9080/*` vào `redirectUris` và `http://192.168.1.20:9080` vào `webOrigins` của client `dxos-web` (trong `platform/keycloak/realm-doanh-nghiep.json` trước khi dựng volume mới, hoặc ở trang quản trị Keycloak `http://127.0.0.1:8081/auth/admin`).
+- Mở cổng 9080 trên tường lửa của laptop (ví dụ `sudo ufw allow 9080/tcp`) và mở thử `http://192.168.1.20:9080/v/x` trên điện thoại: thấy "KHÔNG TỒN TẠI" là mạng thông. Muốn đăng nhập ứng dụng từ máy khác trong LAN, thêm `http://192.168.1.20:9080/*` vào `redirectUris` và `http://192.168.1.20:9080` vào `webOrigins` của client `placetflow-web` (trong `platform/keycloak/realm-doanh-nghiep.json` trước khi dựng volume mới, hoặc ở trang quản trị Keycloak `http://127.0.0.1:8081/auth/admin`).
 - `PUBLIC_URL` được ghi vào QR lúc cấp giấy và vào Tờ căn cứ lúc mở hồ sơ; đổi sau thì giấy đã cấp không đổi theo. Mã QR của Tờ căn cứ mở hồ sơ trong ứng dụng và yêu cầu đăng nhập: điện thoại cần đăng nhập được vào địa chỉ này nếu muốn thử.
 - Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`. Xem ở máy riêng, không mở `.env` trên màn hình chiếu.
 - Mở sẵn bốn cửa sổ trình duyệt ẩn danh (hoặc bốn profile) tại `http://localhost:9080`:

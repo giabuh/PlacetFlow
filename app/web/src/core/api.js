@@ -4,8 +4,8 @@ import { apiError } from './api-error.js'
 
 export const kc = new Keycloak({
   url: import.meta.env.VITE_KEYCLOAK_URL ?? `${location.origin}/auth`,
-  realm: 'dxos',
-  clientId: 'dxos-web',
+  realm: 'placetflow',
+  clientId: 'placetflow-web',
 })
 
 export async function api(path, { method = 'GET', body, headers = {}, raw = false } = {}) {

@@ -56,7 +56,7 @@ test('elements come in the canonical order', () => {
   assert.ok(at(bpmn, '<sequenceFlow') > bpmn.lastIndexOf('<serviceTask'))
   assert.ok(at(bpmn, '<sequenceFlow') > bpmn.lastIndexOf('<endEvent'))
   assert.match(bpmn, /<\/process>\n {2}<bpmndi:BPMNDiagram id="mau-thu_di">[\s\S]*<\/bpmndi:BPMNDiagram>\n<\/definitions>\n$/)
-  assert.doesNotMatch(bpmn, /dxos:spec|xmlns:dxos/)
+  assert.doesNotMatch(bpmn, /placetflow:spec|xmlns:placetflow/)
   // REUSE-IgnoreStart
   assert.match(bpmn, /^<\?xml version="1.0" encoding="UTF-8"\?>\n<!-- SPDX-License-Identifier: Apache-2.0 -->\n<definitions /)
   // REUSE-IgnoreEnd

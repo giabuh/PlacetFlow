@@ -70,7 +70,7 @@ function db(over = {}) {
   }
   const warned = []
   const phieu = createPhieu({ gw, bffToken: async () => 'svc', log: { warn: (_o, msg) => warned.push(msg), error: (_o, msg) => warned.push(msg) },
-    now: () => Date.parse('2026-11-10T03:00:00Z'), publicUrl: 'https://dxos.example', orgName: async () => 'CÔNG TY MẪU', env: {} })
+    now: () => Date.parse('2026-11-10T03:00:00Z'), publicUrl: 'https://placetflow.example', orgName: async () => 'CÔNG TY MẪU', env: {} })
   return { s, phieu, warned }
 }
 

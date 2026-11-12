@@ -1,8 +1,8 @@
 {
-  "realm": "dxos",
+  "realm": "placetflow",
   "enabled": true,
   "registrationAllowed": false,
-  "loginTheme": "dxos",
+  "loginTheme": "placetflow",
   "internationalizationEnabled": true,
   "defaultLocale": "vi",
   "supportedLocales": [
@@ -88,7 +88,7 @@
   },
   "clients": [
     {
-      "clientId": "dxos-web",
+      "clientId": "placetflow-web",
       "publicClient": true,
       "directAccessGrantsEnabled": true,
       "standardFlowEnabled": true,
@@ -124,7 +124,7 @@
       ]
     },
     {
-      "clientId": "dxos-gateway",
+      "clientId": "placetflow-gateway",
       "publicClient": false,
       "secret": "${GATEWAY_CLIENT_SECRET}",
       "standardFlowEnabled": false,
@@ -132,7 +132,7 @@
       "serviceAccountsEnabled": false
     },
     {
-      "clientId": "dxos-bff",
+      "clientId": "placetflow-bff",
       "description": "Platform service identity: the only caller allowed on /workflow",
       "publicClient": false,
       "secret": "${BFF_CLIENT_SECRET}",
@@ -156,7 +156,7 @@
       ]
     },
     {
-      "clientId": "dxos-users",
+      "clientId": "placetflow-users",
       "description": "Service identity for user administration (the only caller allowed on /identity). Needs realm-management roles to manage users and to create roles from the Units and Roles pages.",
       "publicClient": false,
       "secret": "${USERS_CLIENT_SECRET}",
@@ -168,13 +168,13 @@
   "users": [
     {
       "username": "admin",
-      "email": "admin@dxos-demo.example",
+      "email": "admin@placetflow-demo.example",
       "firstName": "Toàn quyền",
       "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "admin"
       ],
       "credentials": [
@@ -187,13 +187,13 @@
     },
     {
       "username": "qt.hethong",
-      "email": "qt.hethong@dxos-demo.example",
+      "email": "qt.hethong@placetflow-demo.example",
       "firstName": "Minh Tuấn",
       "lastName": "Lý",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "quan-tri-he-thong"
       ],
       "credentials": [
@@ -206,13 +206,13 @@
     },
     {
       "username": "qt.quytrinh",
-      "email": "qt.quytrinh@dxos-demo.example",
+      "email": "qt.quytrinh@placetflow-demo.example",
       "firstName": "Văn Khoa",
       "lastName": "Phan",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "quan-tri-quy-trinh",
         "nhan-vien",
         "qt-tai-chinh"
@@ -227,13 +227,13 @@
     },
     {
       "username": "giamdoc",
-      "email": "giamdoc@dxos-demo.example",
+      "email": "giamdoc@placetflow-demo.example",
       "firstName": "Minh Quân",
       "lastName": "Đỗ",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "ban-giam-doc",
         "nhan-vien"
       ],
@@ -247,13 +247,13 @@
     },
     {
       "username": "tp.mkt",
-      "email": "tp.mkt@dxos-demo.example",
+      "email": "tp.mkt@placetflow-demo.example",
       "firstName": "Thu Hà",
       "lastName": "Hoàng",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "nhan-vien",
         "tp-mkt"
       ],
@@ -267,13 +267,13 @@
     },
     {
       "username": "nv.mkt",
-      "email": "nv.mkt@dxos-demo.example",
+      "email": "nv.mkt@placetflow-demo.example",
       "firstName": "Đức Long",
       "lastName": "Vũ",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "nhan-vien"
       ],
       "credentials": [
@@ -286,13 +286,13 @@
     },
     {
       "username": "nv.kho",
-      "email": "nv.kho@dxos-demo.example",
+      "email": "nv.kho@placetflow-demo.example",
       "firstName": "Văn Tài",
       "lastName": "Bùi",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "nhan-vien"
       ],
       "credentials": [
@@ -305,13 +305,13 @@
     },
     {
       "username": "tp.kho",
-      "email": "tp.kho@dxos-demo.example",
+      "email": "tp.kho@placetflow-demo.example",
       "firstName": "Thị Lan",
       "lastName": "Ngô",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "nhan-vien",
         "tp-kho"
       ],
@@ -325,13 +325,13 @@
     },
     {
       "username": "tp.mh",
-      "email": "tp.mh@dxos-demo.example",
+      "email": "tp.mh@placetflow-demo.example",
       "firstName": "Thị Hồng",
       "lastName": "Lương",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "nhan-vien",
         "tp-mh"
       ],
@@ -345,13 +345,13 @@
     },
     {
       "username": "nv.mh",
-      "email": "nv.mh@dxos-demo.example",
+      "email": "nv.mh@placetflow-demo.example",
       "firstName": "Quang Huy",
       "lastName": "Tạ",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "nhan-vien"
       ],
       "credentials": [
@@ -364,13 +364,13 @@
     },
     {
       "username": "ketoan",
-      "email": "ketoan@dxos-demo.example",
+      "email": "ketoan@placetflow-demo.example",
       "firstName": "Thị Mai",
       "lastName": "Đặng",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "nhan-vien",
         "ke-toan",
         "tp-ktoan"
@@ -384,11 +384,11 @@
       ]
     },
     {
-      "username": "service-account-dxos-users",
+      "username": "service-account-placetflow-users",
       "enabled": true,
-      "serviceAccountClientId": "dxos-users",
+      "serviceAccountClientId": "placetflow-users",
       "realmRoles": [
-        "default-roles-dxos"
+        "default-roles-placetflow"
       ],
       "clientRoles": {
         "realm-management": [

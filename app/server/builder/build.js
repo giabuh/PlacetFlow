@@ -57,17 +57,17 @@ export function labelOf(spec, v) {
   return v
 }
 
-const DXOS_VALUES = 'https://dxos.local/values'
+const PLACETFLOW_VALUES = 'https://placetflow.local/values'
 const decisionXml = (d, k) => {
   const p = k === 1 ? '' : `d${k}`
   const ins = d.inputs.map((c, i) => `      <input id="${p}i${i + 1}" label="${esc(c.label)}"><inputExpression id="${p}e${i + 1}" typeRef="${esc(c.typeRef)}"><text>${esc(c.text)}</text></inputExpression></input>`)
   const outs = d.outputs.map((o, i) => {
     const head = `      <output id="${p}o${i + 1}"${o.label ? ` label="${esc(o.label)}"` : ''} name="${esc(o.name)}" typeRef="${esc(o.typeRef)}"`
     if (!o.values) return `${head}/>`
-    const one = (v) => `<dxos:value from="${v.from}"${v.from === 'data' ? '' : ` code="${esc(v.code)}"`}${'label' in v ? ` label="${esc(v.label)}"` : ''}${v.field ? ` field="${esc(v.field)}"` : ''}${v.var ? ` var="${esc(v.var)}"` : ''}/>`
+    const one = (v) => `<placetflow:value from="${v.from}"${v.from === 'data' ? '' : ` code="${esc(v.code)}"`}${'label' in v ? ` label="${esc(v.label)}"` : ''}${v.field ? ` field="${esc(v.field)}"` : ''}${v.var ? ` var="${esc(v.var)}"` : ''}/>`
     // A data value is dynamic, so a list of the others would wrongly forbid it; an empty list has nothing to list.
     const list = o.values.length && !o.values.some((v) => v.from === 'data') ? `\n        <outputValues><text>${esc(o.values.map((v) => cellOf(v)).join(','))}</text></outputValues>` : ''
-    return `${head}>\n        <extensionElements><dxos:values>${o.values.map(one).join('')}</dxos:values></extensionElements>${list}\n      </output>`
+    return `${head}>\n        <extensionElements><placetflow:values>${o.values.map(one).join('')}</placetflow:values></extensionElements>${list}\n      </output>`
   })
   const body = d.rows.map((r, n) => {
     const cells = r.cells.map((c, i) => `<inputEntry id="${p}r${n + 1}i${i + 1}"><text>${esc(c)}</text></inputEntry>`).join('')
@@ -85,7 +85,7 @@ ${[...ins, ...outs, ...body].join('\n')}
 // Callers own decision ids: they must not collide with the generated inner ids (i<n>, e<n>, o<n>, r<n>, r<n>i<m>, r<n>o<m>, each optionally prefixed d<k>).
 export function dmnFile({ id, name, licence = ['SPDX-License-Identifier: Apache-2.0'], decisions }) {
   return `<?xml version="1.0" encoding="UTF-8"?>
-${licence.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://dxos.local/dmn"${decisions.some((d) => d.outputs.some((o) => o.values)) ? ` xmlns:dxos="${DXOS_VALUES}"` : ''}>
+${licence.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://placetflow.local/dmn"${decisions.some((d) => d.outputs.some((o) => o.values)) ? ` xmlns:placetflow="${PLACETFLOW_VALUES}"` : ''}>
 ${decisions.map((d, i) => decisionXml(d, i + 1)).join('')}</definitions>
 `
 }
@@ -252,10 +252,10 @@ export function build(input, sources) {
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:xsd="http://www.w3.org/2001/XMLSchema"
              xmlns:flowable="http://flowable.org/bpmn"
-             xmlns:dxos="https://dxos.local/spec"
-             targetNamespace="https://dxos.local/processes">
+             xmlns:placetflow="https://placetflow.local/spec"
+             targetNamespace="https://placetflow.local/processes">
   <process id="${esc(spec.key)}" name="${esc(spec.name)}" isExecutable="true"${starters}>
-    <extensionElements><dxos:spec>${esc(JSON.stringify(spec))}</dxos:spec></extensionElements>
+    <extensionElements><placetflow:spec>${esc(JSON.stringify(spec))}</placetflow:spec></extensionElements>
 
 ${dataObjectXml(spec, ruleKey).join('\n')}
 

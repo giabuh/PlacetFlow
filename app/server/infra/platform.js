@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { HttpError } from '../errors.js'
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://gateway:9080'
-const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms/dxos`
+const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms/placetflow`
 const S3 = process.env.S3_URL ?? 'http://storage:8333'
 const BUCKET = 'attachments'
 
@@ -36,18 +36,18 @@ export async function serviceToken(clientId, secret) {
   cache.set(clientId, { token: t.access_token, exp: Date.now() + (t.expires_in - 30) * 1000 })
   return t.access_token
 }
-export const bffToken = () => serviceToken('dxos-bff', process.env.BFF_CLIENT_SECRET)
-export const usersToken = () => serviceToken('dxos-users', process.env.USERS_CLIENT_SECRET)
+export const bffToken = () => serviceToken('placetflow-bff', process.env.BFF_CLIENT_SECRET)
+export const usersToken = () => serviceToken('placetflow-users', process.env.USERS_CLIENT_SECRET)
 
-// An access token for a person, issued to dxos-bff by Keycloak's token exchange (scripts/setup-chat.sh grants it) so the chat
-// assistant reads as the person who asked. audience dxos-web: the token gets dxos-web's mappers (database role app_user)
-// like a sign-in token; without it the token would carry dxos-bff's app_service role. The gateway's service-only routes
+// An access token for a person, issued to placetflow-bff by Keycloak's token exchange (scripts/setup-chat.sh grants it) so the chat
+// assistant reads as the person who asked. audience placetflow-web: the token gets placetflow-web's mappers (database role app_user)
+// like a sign-in token; without it the token would carry placetflow-bff's app_service role. The gateway's service-only routes
 // refuse it (they want the service account itself). Not cached here: the caller keeps it until near expiry.
 export async function tokenFor(userId) {
   const res = await fetch(`${REALM}/protocol/openid-connect/token`, {
     method: 'POST',
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange', client_id: 'dxos-bff',
-      client_secret: process.env.BFF_CLIENT_SECRET, requested_subject: userId, audience: 'dxos-web',
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange', client_id: 'placetflow-bff',
+      client_secret: process.env.BFF_CLIENT_SECRET, requested_subject: userId, audience: 'placetflow-web',
       requested_token_type: 'urn:ietf:params:oauth:token-type:access_token' }),
     signal: AbortSignal.timeout(5000),
   })

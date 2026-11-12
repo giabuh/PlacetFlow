@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xacNhanSinhVienDk" name="Giấy xác nhận sinh viên: điều kiện" namespace="https://dxos.local/dmn">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xacNhanSinhVienDk" name="Giấy xác nhận sinh viên: điều kiện" namespace="https://placetflow.local/dmn">
   <decision id="xacNhanSinhVien_dieuKien" name="Giấy xác nhận sinh viên: điều kiện">
     <decisionTable id="xacNhanSinhVien_dieuKien_bang" hitPolicy="COLLECT">
       <input id="i1" label="Tìm thấy sv"><inputExpression id="e1" typeRef="boolean"><text>sv_found</text></inputExpression></input>

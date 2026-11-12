@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Đóng góp cho DX-OS Open-Core (CORE-DX)
+# Đóng góp cho PlacetFlow Open-Core (CORE-DX)
 
-Cảm ơn bạn đã quan tâm đóng góp cho **DX-OS Open-Core** (`https://github.com/giabuh/CORE-DX`). Dự án tham gia OLP Phần mềm Nguồn mở 2026 theo giấy phép **Apache-2.0**; mọi đóng góp đều đi theo quy trình chuẩn: **Issue → Nhánh → Pull Request → Kiểm thử CI → Review chéo → Merge**.
+Cảm ơn bạn đã quan tâm đóng góp cho **PlacetFlow Open-Core** (`https://github.com/giabuh/CORE-DX`). Dự án tham gia OLP Phần mềm Nguồn mở 2026 theo giấy phép **Apache-2.0**; mọi đóng góp đều đi theo quy trình chuẩn: **Issue → Nhánh → Pull Request → Kiểm thử CI → Review chéo → Merge**.
 
 ## Mục lục
 

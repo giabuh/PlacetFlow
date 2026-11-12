@@ -108,12 +108,12 @@ test('the clipboard keeps the payload in memory and in localStorage; a broken va
     assert.equal(getClipboard(), null)
     const p = copyOf(graph(), ['rule1'])
     setClipboard(p)
-    assert.deepEqual(JSON.parse(store['dxos.canvas.clipboard']), p)
+    assert.deepEqual(JSON.parse(store['placetflow.canvas.clipboard']), p)
     clearClipboard()
-    store['dxos.canvas.clipboard'] = JSON.stringify(p)
+    store['placetflow.canvas.clipboard'] = JSON.stringify(p)
     assert.deepEqual(getClipboard(), p, 'read back from storage')
     clearClipboard()
-    store['dxos.canvas.clipboard'] = '{nope'
+    store['placetflow.canvas.clipboard'] = '{nope'
     assert.equal(getClipboard(), null)
     globalThis.localStorage = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') }, removeItem() { throw new Error('blocked') } }
     setClipboard(p)
@@ -147,7 +147,7 @@ test('copying all members of a manual group carries the group, and it comes back
 
 const stored = (v) => {
   clearClipboard()
-  const store = { 'dxos.canvas.clipboard': typeof v === 'string' ? v : JSON.stringify(v) }
+  const store = { 'placetflow.canvas.clipboard': typeof v === 'string' ? v : JSON.stringify(v) }
   globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem() {}, removeItem: (k) => { delete store[k] } }
   return store
 }
@@ -173,11 +173,11 @@ test('a stored payload is checked strictly; a bad one gives null and is dropped 
       assert.equal(valid(p), false, name)
       const store = stored(p)
       assert.equal(getClipboard(), null, name)
-      assert.equal(store['dxos.canvas.clipboard'], undefined, `${name} is dropped from storage`)
+      assert.equal(store['placetflow.canvas.clipboard'], undefined, `${name} is dropped from storage`)
     }
     const store = stored('{broken')
     assert.equal(getClipboard(), null)
-    assert.equal(store['dxos.canvas.clipboard'], undefined)
+    assert.equal(store['placetflow.canvas.clipboard'], undefined)
     stored(good())
     assert.equal(getClipboard().nodes.length, 4, 'a good one is kept')
   } finally {

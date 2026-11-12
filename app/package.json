@@ -1,8 +1,8 @@
 {
-  "name": "dxos-approvals",
+  "name": "placetflow-approvals",
   "version": "0.1.0",
   "private": true,
-  "description": "Tier 2 demo app: approvals with an AI review agent, on top of the DX-OS Open-Core platform",
+  "description": "Tier 2 demo app: approvals with an AI review agent, on top of the PlacetFlow Open-Core platform",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

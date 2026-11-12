@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Hướng dẫn Cài đặt & Môi trường Phát triển (Development Setup)
 
-Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **DX-OS Open-Core (CORE-DX)** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
+Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **PlacetFlow Open-Core (CORE-DX)** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
 
 ## 1. Yêu cầu Hệ thống
 
@@ -51,7 +51,7 @@ docker compose up -d --build --wait
 ./scripts/smoke.sh
 ```
 
-Đặt lại dữ liệu demo về như mới cài trước buổi trình bày (giữ nguyên `.env` và volume mô hình AI `dxos_ollama`, xóa mọi hồ sơ, văn bản đã cấp và tài khoản tạo thêm sau khi cài):
+Đặt lại dữ liệu demo về như mới cài trước buổi trình bày (giữ nguyên `.env` và volume mô hình AI `placetflow_ollama`, xóa mọi hồ sơ, văn bản đã cấp và tài khoản tạo thêm sau khi cài):
 
 ```bash
 ./scripts/reset-demo.sh --yes

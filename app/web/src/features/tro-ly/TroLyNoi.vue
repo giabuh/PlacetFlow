@@ -117,7 +117,7 @@ function moBieuMau(m) {
 }
 
 // The launcher: dragged anywhere on screen (kept in this browser), a press without moving opens or closes.
-const SPOT_KEY = 'dxos-tro-ly-vi-tri'
+const SPOT_KEY = 'placetflow-tro-ly-vi-tri'
 const spot = ref({ right: 16, bottom: 16 })
 const view = ref({ w: 1440, h: 900 })
 const fit = () => {

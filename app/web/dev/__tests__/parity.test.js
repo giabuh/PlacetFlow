@@ -90,22 +90,22 @@ const HD_REQ = { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự ki�
 // What the four SQL reads of app/sql/017_ekg_ban_sao.sql answer, written by hand from their jsonb_build_object keys (spec C1), not from
 // the mock: the test fails when the mock and the SQL drift apart.
 const BS_NODES = [
-  { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', an: 0 },
+  { key: 'Organization:placetflow', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN PlacetFlow', an: 0 },
   { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', an: 3 },
   { key: 'Process:mua-sam', kind: 'Process', label: 'Mua sắm', an: 0 },
 ]
 const BS_FULL = {
   'Unit:mkt': { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', props: { code: 'mkt' }, source: { kind: 'view', ref: 'ns_don_vi' }, tu: '2026-01-01T00:00:00+00:00',
-    links: [{ canh: 'subOrganizationOf', huong: 'ra', key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS' }], total: 1 },
-  'Organization:dxos': { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', props: {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'ra', key: 'Organization:placetflow', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN PlacetFlow' }], total: 1 },
+  'Organization:placetflow': { key: 'Organization:placetflow', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN PlacetFlow', props: {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00',
     links: [{ canh: 'subOrganizationOf', huong: 'vao', key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }], total: 1 },
 }
 function banSaoRpc(fn, p) {
-  if (fn === 'khung') return { nodes: BS_NODES, edges: [{ src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf' }], limited: false }
+  if (fn === 'khung') return { nodes: BS_NODES, edges: [{ src: 'Unit:mkt', dst: 'Organization:placetflow', kind: 'subOrganizationOf' }], limited: false }
   if (fn === 'tim') return [{ key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }]
   if (fn === 'nut') return BS_FULL[p.key] ?? null
   if (p.phan === 'nut') return { rows: BS_NODES.map(({ an, ...n }) => ({ id: 1, ...n, props: BS_FULL[n.key]?.props ?? {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00' })), sau: null }
-  return { rows: [{ id: 1, src: 'Unit:mkt', dst: 'Organization:dxos', kind: 'subOrganizationOf', props: {}, tu: '2026-01-01T00:00:00+00:00' }], sau: null }
+  return { rows: [{ id: 1, src: 'Unit:mkt', dst: 'Organization:placetflow', kind: 'subOrganizationOf', props: {}, tu: '2026-01-01T00:00:00+00:00' }], sau: null }
 }
 const HOI_DAP_RPC = {
   ekg_hoi_danh_muc: { units: [{ code: 'hcth', name: 'Phòng Hành chính' }], processes: [{ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' }], categories: [{ code: 'in-an', name: 'In ấn' }],
@@ -594,8 +594,8 @@ test('the mock refuses the settings as the BFF does', async () => {
 // The builder routes. A process whose BPMN embeds its spec opens in the form; the embedded text is written here, so this
 // holds whether or not the bundled files embed one.
 const escXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-const embed = (xml, spec) => (xml.includes('https://dxos.local/spec') ? xml
-  : xml.replace(/<process\b[^>]*>/, (open) => `${open}<extensionElements><dxos:spec xmlns:dxos="https://dxos.local/spec">${escXml(JSON.stringify(spec))}</dxos:spec></extensionElements>`))
+const embed = (xml, spec) => (xml.includes('https://placetflow.local/spec') ? xml
+  : xml.replace(/<process\b[^>]*>/, (open) => `${open}<extensionElements><placetflow:spec xmlns:placetflow="https://placetflow.local/spec">${escXml(JSON.stringify(spec))}</placetflow:spec></extensionElements>`))
 const BUILDER = '/api/admin/builder'
 
 test('the mock catalog and administration rows have the BFF shape', async () => {
@@ -675,8 +675,8 @@ for (const key of ['xac-nhan-sinh-vien', 'duyet-to-trinh']) {
 test('mock /api/apps has the BFF shape and lists the three apps of apps.json', async () => {
   const [realApps] = await realAll('sv', ['/api/apps'])
   sameShape([realApps], [F.apps('sv'), F.apps('ctsv')])
-  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['dx-os', 'chat', 'tai-khoan'])
-  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['dx-os', 'chat', 'tai-khoan'])
+  assert.deepEqual(F.apps('sv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
+  assert.deepEqual(F.apps('ctsv').apps.map((a) => a.id), ['placetflow', 'chat', 'tai-khoan'])
 })
 
 test('mock operations list and board have the BFF shape and refuse unwatched processes', async () => {
@@ -896,10 +896,10 @@ test('mock simulation answers have the BFF shape: the detail flag, the form with
 })
 
 test('mock digital twin answers have the BFF shape: skeleton, search, node card, and the two export documents', async () => {
-  const [khung, khungNgay, tim, nut, nutOrg, ld, ngsi] = await realAll('lead', ['/api/ban-sao/khung', '/api/ban-sao/khung?ngay=2026-06-01', '/api/ban-sao/tim?q=marketing', '/api/ban-sao/nut?key=Unit%3Amkt', '/api/ban-sao/nut?key=Organization%3Adxos', '/api/ban-sao/xuat?dang=jsonld', '/api/ban-sao/xuat?dang=ngsi'])
+  const [khung, khungNgay, tim, nut, nutOrg, ld, ngsi] = await realAll('lead', ['/api/ban-sao/khung', '/api/ban-sao/khung?ngay=2026-06-01', '/api/ban-sao/tim?q=marketing', '/api/ban-sao/nut?key=Unit%3Amkt', '/api/ban-sao/nut?key=Organization%3Aplacetflow', '/api/ban-sao/xuat?dang=jsonld', '/api/ban-sao/xuat?dang=ngsi'])
   sameShape([khung, khungNgay], [F.banSaoKhung('lead'), F.banSaoKhung('lead', '2026-06-01')])
   sameShape([tim], [F.banSaoTim('lead', 'marketing')])
-  sameShape([nut, nutOrg], [F.banSaoNut('lead', 'Unit:mkt'), F.banSaoNut('lead', 'Organization:dxos')])
+  sameShape([nut, nutOrg], [F.banSaoNut('lead', 'Unit:mkt'), F.banSaoNut('lead', 'Organization:placetflow')])
   assert.ok(khung.nodes.length > 0 && tim.items.length > 0 && nut.links.length > 0, 'the real side has content to compare')
   // The mock export is a static stand-in (the server's mapping imports node:crypto, which the browser build cannot): same top-level
   // keys, and every key of its sample object is one the real mapping writes.

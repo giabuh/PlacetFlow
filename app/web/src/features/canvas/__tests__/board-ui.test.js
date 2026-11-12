@@ -72,7 +72,7 @@ test('a note shows its text, the link button, and Bỏ nối only when linked', 
 })
 
 test('the palette remembers the + rail in localStorage and fails safe without it', async () => {
-  globalThis.localStorage = { getItem: (k) => (k === 'dxos.canvas.palette' ? 'closed' : null), setItem() {} }
+  globalThis.localStorage = { getItem: (k) => (k === 'placetflow.canvas.palette' ? 'closed' : null), setItem() {} }
   try {
     const html = await renderSfc('features/canvas/components/Palette.vue', {})
     assert.doesNotMatch(html, /Tìm khối/)

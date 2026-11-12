@@ -1,5 +1,5 @@
 {
-  "format": "dxos-canvas/1",
+  "format": "placetflow-canvas/1",
   "process": {
     "key": "mau-thu",
     "keySource": "imported",

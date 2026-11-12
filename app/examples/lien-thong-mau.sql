@@ -2,7 +2,7 @@
 -- Sample department sources for the transport company of cong-ty-moi/ (CÔNG TY VẬN TẢI NAM ĐƯỜNG), so the integration map
 -- and the risk bulletin have something to join. Every value is invented. Re-run safe: adds schemas, tables, views and
 -- catalog rows; never changes an existing row. Kept beside the pack, not in it (a pack holds no SQL). After loading the pack:
---   docker exec -i dxos-postgres-1 psql -U postgres < app/examples/lien-thong-mau.sql
+--   docker exec -i placetflow-postgres-1 psql -U postgres < app/examples/lien-thong-mau.sql
 --   Phòng Điều hành  vt_dh_nha_cung_cap  vendors it hires (the master for tax code and bank account)   registered
 --   Phòng Kế toán    vt_kt_doi_tac        who it pays: Thành Đạt's bank account differs (a data conflict) registered
 --   Phòng Kế toán    vt_kt_loai_chi       spending categories                                           registered

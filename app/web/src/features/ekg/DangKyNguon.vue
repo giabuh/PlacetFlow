@@ -188,7 +188,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
   </UiPanel>
 
   <UiPanel flush title="Nguồn từ link CSV"
-    :description="`Dữ liệu của ${t('phongBan')} để ở Google Sheets, Excel hay hệ thống khác: dán link CSV, DX-OS đọc ngay rồi đọc lại mỗi 30 phút. Sau đó đăng ký như mọi nguồn khác.`">
+    :description="`Dữ liệu của ${t('phongBan')} để ở Google Sheets, Excel hay hệ thống khác: dán link CSV, PlacetFlow đọc ngay rồi đọc lại mỗi 30 phút. Sau đó đăng ký như mọi nguồn khác.`">
     <template #actions>
       <UiButton :disabled="!!busy" @click="openAdd">Thêm nguồn từ link CSV</UiButton>
     </template>

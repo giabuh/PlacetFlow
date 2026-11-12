@@ -28,4 +28,4 @@ Không thêm thành phần mới.
 
 - Trung tâm sự kiện nằm trong một tiến trình BFF; chạy nhiều bản BFF thì màn hình chỉ nghe được sự kiện của bản mình nối vào (mức `dong-bo` vẫn đến sau lần đồng bộ).
 - Luồng không phát lại sự kiện đã lỡ: sau khi nối lại, màn hình tải lại khung.
-- Ánh xạ ORG và PROV-O là cách diễn giải; thuật ngữ `dxos:` là của riêng dự án.
+- Ánh xạ ORG và PROV-O là cách diễn giải; thuật ngữ `placetflow:` là của riêng dự án.

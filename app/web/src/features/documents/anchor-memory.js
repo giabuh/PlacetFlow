@@ -5,7 +5,7 @@
 const ANCHOR_RE = /^(0|[1-9][0-9]{0,17})\.[0-9a-f]{32}$/
 const HASH_RE = /^[0-9a-f]{32}$/
 
-export const MEMORY_KEY = 'dxos.moc-so'
+export const MEMORY_KEY = 'placetflow.moc-so'
 export const BAD_ANCHOR = 'mốc trên đường dẫn không đúng định dạng'
 
 const validHead = (h) => Boolean(h) && Number.isSafeInteger(h.seq) && h.seq >= 0 && typeof h.hash === 'string' && HASH_RE.test(h.hash)

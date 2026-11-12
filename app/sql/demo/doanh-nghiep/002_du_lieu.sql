@@ -33,14 +33,14 @@ INSERT INTO nhan_su.can_bo (ma_cb, ho_ten, don_vi, chuc_vu) VALUES
 ON CONFLICT DO NOTHING;
 
 INSERT INTO nhan_su.lien_he (ma_cb, sdt, email, stk) VALUES
-  ('nv.mkt', '0912 000 101', 'long.vu@dxos-demo.example', '0711 0000 1001'),
-  ('tp.mkt', '0912 000 102', 'ha.hoang@dxos-demo.example', '0711 0000 1002'),
-  ('NV-KD-03', '0908 123 456', 'thu.tran@dxos-demo.example', '0711 0000 1003'),
-  ('nv.kho', '0912 000 104', 'tai.bui@dxos-demo.example', '0711 0000 1004'),
-  ('tp.kho', '0912 000 105', 'lan.ngo@dxos-demo.example', '0711 0000 1005'),
-  ('ketoan', '0912 000 106', 'mai.dang@dxos-demo.example', '0711 0000 1006'),
-  ('tp.mh', '0912 000 107', 'hong.luong@dxos-demo.example', '0711 0000 1007'),
-  ('nv.mh', '0912 000 108', 'huy.ta@dxos-demo.example', '0711 0000 1008')
+  ('nv.mkt', '0912 000 101', 'long.vu@placetflow-demo.example', '0711 0000 1001'),
+  ('tp.mkt', '0912 000 102', 'ha.hoang@placetflow-demo.example', '0711 0000 1002'),
+  ('NV-KD-03', '0908 123 456', 'thu.tran@placetflow-demo.example', '0711 0000 1003'),
+  ('nv.kho', '0912 000 104', 'tai.bui@placetflow-demo.example', '0711 0000 1004'),
+  ('tp.kho', '0912 000 105', 'lan.ngo@placetflow-demo.example', '0711 0000 1005'),
+  ('ketoan', '0912 000 106', 'mai.dang@placetflow-demo.example', '0711 0000 1006'),
+  ('tp.mh', '0912 000 107', 'hong.luong@placetflow-demo.example', '0711 0000 1007'),
+  ('nv.mh', '0912 000 108', 'huy.ta@placetflow-demo.example', '0711 0000 1008')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO mua_hang.ncc (ma_ncc, mst, ten, sdt, email, stk) VALUES

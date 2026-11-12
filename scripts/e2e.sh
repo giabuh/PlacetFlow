@@ -13,13 +13,13 @@ set -a; . ./.env; set +a
 # The school's flow: the sample enterprise is the default demo, so the school has to be chosen (init-env.sh --truong).
 [ "${DEMO_ORG:-}" = truong ] || { echo "error: .env does not set DEMO_ORG=truong (scripts/init-env.sh --truong on a fresh install)" >&2; exit 1; }
 
-PUB=${DXOS_URL:-http://localhost:9080}
+PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
-  curl -sf "$PUB/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password \
-    -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
+  curl -sf "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password \
+    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token
 }
 call() { # user method path [json]
   local t=${tokens[$1]}

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { gitlabUser } from '../chat.js'
 import { buildApp } from '../../index.js'
 
-const base = { id: 'a3f1c2d4-5b6e-4f70-8a9b-0c1d2e3f4a5b', username: 'canbo.ctsv', firstName: 'Hoa', lastName: 'Phạm', email: 'canbo.ctsv@dxos.local' }
+const base = { id: 'a3f1c2d4-5b6e-4f70-8a9b-0c1d2e3f4a5b', username: 'canbo.ctsv', firstName: 'Hoa', lastName: 'Phạm', email: 'canbo.ctsv@placetflow.local' }
 
 test('gitlabUser gives a stable numeric id from the Keycloak user id', () => {
   const u = gitlabUser(base)
