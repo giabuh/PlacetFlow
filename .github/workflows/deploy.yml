@@ -15,6 +15,8 @@ concurrency:
 
 jobs:
   deploy:
+    # A manual run from another branch would deploy that branch's code.
+    if: github.ref == 'refs/heads/prod'
     runs-on: [self-hosted, placetflow]
     timeout-minutes: 30
     defaults:
