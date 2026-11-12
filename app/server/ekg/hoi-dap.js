@@ -11,7 +11,7 @@ import { hieuNhanh, ngoaiDuLieu, vietTraLoi } from './duong-tat.js'
 import { vnToday } from './dates.js'
 import { budgetRunOutLines, compareRunOut, day, vnd } from './format.js'
 import { numbersOf } from './narrate.js'
-import { moneyIn } from './mo-phong.js'
+import { cacSoTien } from '../tro-ly/so-tien.js'
 import { goiYChi } from '../tro-ly/chi.js'
 import { gon } from '../tro-ly/goi-y.js'
 
@@ -188,7 +188,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       return alias.get(key)
     }
     const lists = {
-      don_vi: new Map(arr(c.units).map((u) => [u.code, { filter: u.code, key: `Unit:${u.code}`, name: u.name }])),
+      don_vi: new Map(arr(c.units).map((u) => [u.code, { filter: u.code, key: `Unit:${u.code}`, name: u.name, head: u.head ?? null }])),
       quy_trinh: new Map(arr(c.processes).map((p) => [p.key, { filter: p.key, key: `Process:${p.key}`, name: p.name }])),
       loai_chi: new Map(arr(c.categories).map((x) => [x.code, { filter: x.code, key: `Category:${x.code}`, name: x.name }])),
       nha_cung_cap: new Map(arr(c.vendors).map((v) => [hide(v.key), { filter: v.key, key: v.key, name: vendorLabel(v.name, v.key) }])),
@@ -321,7 +321,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   function chiOf(raw, cat, question) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
     const moTa = typeof raw.mo_ta === 'string' ? raw.mo_ta.replace(/\s+/g, ' ').trim().slice(0, 120) : ''
-    const inText = moneyIn(question)
+    const inText = cacSoTien(question)
     const soTien = Number.isSafeInteger(raw.so_tien) && inText.includes(raw.so_tien) ? raw.so_tien : inText.length === 1 ? inText[0] : null
     const donVi = cat.lists.don_vi.has(raw.don_vi) ? raw.don_vi : null
     const loaiChi = cat.lists.loai_chi.has(raw.loai_chi) ? raw.loai_chi : null
@@ -330,7 +330,9 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       donViTen: donVi && cat.lists.don_vi.get(donVi).name, loaiChiTen: loaiChi && cat.lists.loai_chi.get(loaiChi).name }
   }
   const DONG_TU_CHI = ['mua', 'thue', 'tam ung', 'thanh toan', 'dat', 'sua', 'in', 'to chuc', 'ung truoc']
-  const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi']
+  const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi', 'lam sao', 'the nao', 'can gi']
+  // A sentence about the page being viewed ("hồ sơ này") is answered from the page, not as a new spending question.
+  const VE_TRANG = /(hồ sơ|đề nghị|việc|khoản|trang) này(?!\p{L})/iu
   // Small local models often plan `buoc` and omit optional `chi` even when the user plainly asks whether/how to spend.
   function chiTuCau(cat, question) {
     const t = ` ${foldName(question).join(' ')} `
@@ -347,7 +349,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       return hits.length === 1 ? hits[0] : null
     }
     const moTa = String(question).normalize('NFC')
-      .replace(/\b(khoảng|tầm)?\s*(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(tỷ|triệu|nghìn|ngàn|vnđ|đồng|đ)(?!\p{L})/giu, ' ')
+      .replace(/\b(khoảng|tầm)?\s*(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(tỷ|triệu|tr|nghìn|ngàn|k|vnđ|đồng|đ)(?!\p{L})/giu, ' ')
+      .replace(/\s*(và\s+|thì\s+)?(làm\s+sao|thế\s+nào|cần\s+gì)[?.!\s]*$/iu, '')
       .replace(/\b(có\s+được\s+không|được\s+không|có\s+nên(\s+không)?|nên\s+không|ổn\s+không|phải\s+làm\s+gì|cần\s+làm\s+gì|làm\s+thủ\s+tục\s+gì|thủ\s+tục\s+gì|xin\s+duyệt)[?.!\s]*$/iu, '')
       .replace(/[?.!]+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
     return chiOf({ mo_ta: moTa, don_vi: uniqueIn(cat.lists.don_vi, true), loai_chi: uniqueIn(cat.lists.loai_chi) }, cat, question)
@@ -426,7 +429,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi nằm ngoài dữ liệu' })
         return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
-      const tatOf = () => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), coViecCho: Boolean(nguon?.viecCho), truoc })
+      const tatOf = () => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
       // A page question needs what the page shows, unless the fast plan checks org-wide budget exhaustion.
       const nhanh = duongTat ? tatOf() : null
       let tat = nhanh && (!page || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
@@ -439,7 +442,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         if (['hoi-tiep', 'tra-loi'].includes(args.loai_tin) && rewrite) { cauHoi = rewrite; hieuLa = rewrite }
         const h = args.hoi_lai
         if (!truoc?.hoiLai && h && typeof h.cau === 'string' && h.cau.trim() && Object.hasOwn(HOI_LAI_WORD, h.can)) hoiLai = { cau: h.cau.trim().length <= 120 ? h.cau.trim() : `Anh/chị hỏi ${HOI_LAI_WORD[h.can]} nào?`, can: h.can } // a long question is never cut mid-word
-        chi = chiOf(args.chi, cat, cauHoi) ?? (!page && !hoiLai && !tat ? chiTuCau(cat, cauHoi) : null)
+        chi = chiOf(args.chi, cat, cauHoi) ?? (!(page && VE_TRANG.test(cauHoi)) && !hoiLai && !tat ? chiTuCau(cat, cauHoi) : null)
         // A spending question always reads the same three things, whatever the model planned.
         plan = chi ? chiSteps(chi, cat) : buoc.slice(0, 3).map((s) => stepOf(s, cat)).filter(Boolean)
         asked = chi ? plan.length : buoc.length

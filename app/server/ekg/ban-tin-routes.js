@@ -56,6 +56,7 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
 export function banTinRoutes(app, ctx) {
 const { gw, bffToken, idp, narrateBulletin, today = vnToday } = ctx
 
+// gon=1: the items only, without the AI summary (the assistant reads them to prepare a reminder).
 app.get('/api/ban-tin', async (req) => {
   const svc = await bffToken()
   const units = await gw(svc, UNITS)
@@ -63,7 +64,7 @@ app.get('/api/ban-tin', async (req) => {
   if (!viewer.leader && !viewer.heads.length && !viewer.admin) return NOTHING
   const { items, state } = await readBulletin({ gw, svc, viewer, units, today: today() })
   const level = highest(items.map((i) => i.level))
-  return { level, items, the: items.map((i) => theOf(i, viewer)), summary: items.length ? await narrateBulletin({ level, factors: items }) : null,
+  return { level, items, the: items.map((i) => theOf(i, viewer)), summary: items.length && req.query?.gon !== '1' ? await narrateBulletin({ level, factors: items }) : null,
     syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
 })
 

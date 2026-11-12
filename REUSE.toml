@@ -6,17 +6,17 @@ version = 1
 [[annotations]]
 path = "**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 PlacetFlow Open-Core contributors"
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 
 [[annotations]]
 # A pack's mo-ta.txt is read whole by the AI, so it carries no header.
 path = ["**/*.json", "**/*.csv", "app/examples/**/*.txt", "app/data/**/*.txt", ".gitignore", "**/.dockerignore", "NOTICE"]
-SPDX-FileCopyrightText = "2026 PlacetFlow Open-Core contributors"
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
 path = ["app/eval/fixtures/**", "docs/design/*.png"]
-SPDX-FileCopyrightText = "2026 PlacetFlow Open-Core contributors"
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]

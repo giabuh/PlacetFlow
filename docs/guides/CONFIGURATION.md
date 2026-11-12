@@ -116,7 +116,7 @@ Gói tin, ví dụ một việc duyệt:
   "id": "ho-so.can-duyet:8f1c…",
   "event": "ho-so.can-duyet",
   "at": "2026-11-08T03:00:00.000Z",
-  "org": "CÔNG TY CỔ PHẦN PlacetFlow (BẢN DEMO)",
+  "org": "CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)",
   "data": { "processKey": "mua-sam", "process": "Đề nghị mua sắm", "title": "Mua máy in", "step": "Trưởng phòng duyệt",
             "amount": 12000000, "unit": "mkt", "link": "http://localhost:9080/#/viec/8f1c…" }
 }
@@ -156,7 +156,7 @@ Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
   "id": "PT-000006",
   "event": "phieu.thay-doi",
   "at": "2026-11-10T17:10:30.000Z",
-  "org": "CÔNG TY CỔ PHẦN PlacetFlow (BẢN DEMO)",
+  "org": "CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)",
   "data": {
     "nguon": "ngoai_nha_cung_cap",
     "thaoTac": "them",

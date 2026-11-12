@@ -170,3 +170,30 @@ test('external AI badge stands right after the verdict badge in TaskDetail, and 
   const extPos = extHtml.indexOf('Dùng AI ngoài', aiStart)
   assert.ok(aiStart >= 0 && verdictPos > aiStart && extPos > verdictPos, '[Cần lưu ý] [Dùng AI ngoài] order')
 })
+
+test('a decision the assistant filled is framed, sent only by Xác nhận, with its mark only while it is still the one filled', async () => {
+  const { dien } = await import('../../tro-ly/lam-giup.js')
+  const task = taskDetail('task-tp1')
+  const troLy = { viec: 'soan-y-kien', cau: 'trả lại, thiếu báo giá' }
+  const posts = []
+  const callApi = async (path, init = {}) => { if (init.method === 'POST') posts.push([path, init.body]); return {} }
+  dien.value = { taskId: task.id, decision: 'bo-sung', comment: 'Đề nghị bổ sung báo giá.', troLy, at: 1 }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi })
+  assert.equal(dien.value, null, 'taken once')
+  assert.equal(shown(page, 'f-decision'), 'Yêu cầu bổ sung')
+  assert.equal(page.el('f-comment').value, 'Đề nghị bổ sung báo giá.')
+  assert.ok(page.el('tro-ly-da-dien'))
+  assert.deepEqual(posts, [])
+  await page.press('Xác nhận')
+  assert.deepEqual(posts, [[`/tasks/${task.id}`, { values: posts[0][1].values, troLy }]])
+  assert.equal(posts[0][1].values.decision, 'bo-sung')
+  page.unmount()
+
+  // A fill meant for another task is left for it.
+  dien.value = { taskId: 'khac', decision: 'tu-choi', comment: 'x', troLy, at: 2 }
+  const other = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi })
+  assert.equal(other.el('tro-ly-da-dien'), null)
+  assert.equal(dien.value.taskId, 'khac')
+  dien.value = null
+  other.unmount()
+})

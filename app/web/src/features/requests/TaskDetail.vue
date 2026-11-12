@@ -19,6 +19,7 @@ import GiaDiem from '../tro-ly/GiaDiem.vue'
 import { gon } from '../tro-ly/gon.js'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
 import { openAssistant } from '../tro-ly/ask.js'
+import { dien } from '../tro-ly/lam-giup.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -196,6 +197,19 @@ const scrollToDecision = () => {
   globalThis.document?.getElementById?.('f-decision')?.focus?.()
 }
 
+// The assistant's card filled this task's decision (TheLamGiup.vue): the fields take it, framed so the reviewer sees what was
+// filled; it is sent only by their own Xác nhận, with the assistant's mark kept only while the decision is still the one filled.
+const troLyDien = ref(null)
+watch(() => props.task.id, () => { troLyDien.value = null })
+watch([() => props.task.id, dien], ([id, d]) => {
+  if (!d || d.taskId !== id || !isReview.value) return
+  taskValues.value = { ...taskValues.value, decision: d.decision, comment: d.comment }
+  troLyDien.value = { decision: d.decision, troLy: d.troLy }
+  dien.value = null
+  scrollToDecision()
+}, { immediate: true })
+const daTroLyDien = computed(() => Boolean(troLyDien.value && taskValues.value.decision === troLyDien.value.decision))
+
 const clarify = () => runTask('Đang soạn câu hỏi…', async () => {
   const id = props.task.id
   const snapshot = JSON.stringify(taskValues.value)
@@ -232,7 +246,8 @@ const goiYButtons = computed(() => {
 })
 
 const decide = () => runTask('Đang lưu…', async () => {
-  await props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(taskValues.value, lienThong.value) } })
+  await props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(taskValues.value, lienThong.value),
+    ...(daTroLyDien.value && { troLy: troLyDien.value.troLy }) } })
   await refresh?.()
   emit('done')
 })
@@ -339,7 +354,8 @@ const download = (key) => runTask('Đang tải…', async () => {
             <UiButton :disabled="!!busy" @click="clarify">Soạn câu hỏi bổ sung</UiButton>
             <small class="text-small text-fog">Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận.</small>
           </div>
-          <div class="grid gap-4 md:grid-cols-2"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien' && f.id !== 'giaTriDung') : task.form" /></div>
+          <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">✦ Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
+          <div class="grid gap-4 md:grid-cols-2" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="lienThong ? task.form.filter((f) => f.id !== 'ungVien' && f.id !== 'giaTriDung') : task.form" /></div>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>

@@ -60,13 +60,14 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     return impactOf({ request, slice: await sliceOf(svc, request), viewer: { username: user.username }, today: today() })
   }
 
-  async function impactFor(user, task, vars) {
+  // tomTat false: the figures only, without the model's summary (the assistant reads many at once).
+  async function impactFor(user, task, vars, { tomTat = true } = {}) {
     if (!expenseConfig(vars)) return null
     const svc = await bffToken()
     const state = await stateOf(svc)
     const impact = await compute(svc, user, task, vars, state)
     if (!impact) return null
-    return { level: impact.level, summary: await narrate(impact), budget: impact.budget, factors: impact.factors, graph: impact.graph,
+    return { level: impact.level, summary: tomTat ? await narrate(impact) : null, budget: impact.budget, factors: impact.factors, graph: impact.graph,
       goiY: goiYOf(impact), syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
   }
 

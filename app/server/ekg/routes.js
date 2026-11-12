@@ -27,7 +27,7 @@ app.get('/api/tasks/:id/impact', async (req) => {
   const { task, vars } = await expenseTask(ctx, req)
   let impact
   try {
-    impact = await ekg.impactFor(req.user, task, vars)
+    impact = await ekg.impactFor(req.user, task, vars, { tomTat: req.query?.gon !== '1' })
   } catch (e) {
     req.log.error({ err: e, detail: e.detail, task: task.id }, 'impact failed')
     throw new HttpError(503, 'Chưa tính được tác động, hãy thử lại sau')
