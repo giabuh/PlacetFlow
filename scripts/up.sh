@@ -3,6 +3,12 @@
 # One command from a fresh clone to a running demo: .env, host check, build, wait until healthy, then the addresses.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# A fresh clone on a terminal picks its sample; no terminal (CI) or an existing .env keeps the default/the choice made.
+if [ ! -f .env ] && [ -t 0 ]; then
+  printf 'Chọn bộ mẫu: 1) Doanh nghiệp (mặc định)  2) Trường học: '
+  read -r mau || mau=1
+  if [ "$mau" = 2 ]; then ./scripts/init-env.sh --truong >/dev/null; fi
+fi
 ./scripts/init-env.sh
 if [ "${SKIP_DOCTOR:-}" != 1 ]; then ./scripts/doctor.sh || { echo "Sửa các mục trên rồi chạy lại (bỏ qua: SKIP_DOCTOR=1)."; exit 1; }; fi
 set -a; . ./.env; set +a

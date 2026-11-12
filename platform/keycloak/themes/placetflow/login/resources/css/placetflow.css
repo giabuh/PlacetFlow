@@ -77,19 +77,12 @@ body, .pf-v5-c-login {
 /* No Keycloak branding and no realm-name header: the product mark (Giao diện V3 Cobalt Slate) is drawn above the card instead. */
 #kc-header, .pf-v5-c-login__header { display: none; }
 .pf-v5-c-login__container::before {
-  content: "PF";
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
+  content: "";
+  display: block;
+  width: 56px;
+  height: 56px;
   margin: 48px auto 14px;
-  border-radius: 10px;
-  background: var(--color-blue);
-  color: var(--color-canvas);
-  box-shadow: var(--shadow-press);
-  font-size: var(--text-body);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  background: url(../img/logo.svg) center / contain no-repeat;
 }
 .pf-v5-c-login__main-header::before {
   content: "PlacetFlow · Cổng xác thực SSO nội bộ";

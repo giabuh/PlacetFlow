@@ -3,6 +3,9 @@
 import { HttpError } from '../errors.js'
 import { ORG_NAME, loadConfig, clearConfigCache, CONFIG_ROLE } from './config.js'
 import { validateConfig, configFrom } from './terms.js'
+import { publicOrg } from './public.js'
+import { DEMO_ORG } from './demo.js'
+import { DEMO_DATA } from '../workflow/templates.js'
 
 export function orgConfigRoutes(app, ctx) {
 const { gw, bffToken } = ctx
@@ -13,6 +16,10 @@ app.get('/api/roles', async () => gw(await bffToken(), '/data/vai_tro?select=ma,
 
 // No service token is one more failed read for loadConfig, which warns and answers the last value or the defaults.
 app.get('/api/config', async (req) => loadConfig(gw, await bffToken().catch(() => null), req.log))
+
+// Public: the landing page shown before login (spec 2026-11-12-landing-placetflow).
+app.get('/public/to-chuc', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) =>
+  publicOrg(await loadConfig(gw, await bffToken().catch(() => null), req.log), { demoData: DEMO_DATA, demoOrg: DEMO_ORG }))
 
 // The whole organization's name and words: not for a process administrator (spec §4.6).
 app.put('/api/admin/config', async (req) => {

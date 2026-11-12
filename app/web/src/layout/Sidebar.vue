@@ -50,7 +50,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
           <span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>
           <span>SSO · Đã xác thực</span>
         </span>
-        <span class="font-mono font-semibold text-sidebar-muted">PlacetFlow</span>
+        <span class="inline-flex items-center gap-1 font-mono font-semibold text-sidebar-muted"><img src="/logo.svg" alt="" class="size-4" />PlacetFlow</span>
       </div>
     </div>
 

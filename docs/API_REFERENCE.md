@@ -9,7 +9,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 - **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `placetflow` cấp (client `placetflow-web`). Thiếu hoặc sai token: `401`. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
 - **Lỗi:** JSON `{ "message": "..." }` bằng tiếng Việt, viết cho người dùng đọc. Lỗi `5xx` không lộ chi tiết bên trong (`Lỗi hệ thống, vui lòng thử lại`). Khung vẽ trả thêm `findings` khi sơ đồ có lỗi.
 - **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Cài đặt**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
-- **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.js`); `/public/verify/:id` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.js`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
+- **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.js`); `/public/verify/:id` và `/public/to-chuc` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.js`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
 - **Vai trò** ghi theo mã trong Keycloak: `quan-tri-quy-trinh` (người vận hành quy trình), `quan-tri-he-thong` (quản trị hệ thống), `ban-giam-doc` (lãnh đạo). "Nhóm duyệt" là vai trò được giao một bước duyệt trong BPMN (`candidateGroups`).
 
 ## Đề nghị và việc
@@ -43,6 +43,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 | `POST /api/documents/:id/revoke` | Người thuộc nhóm đã cấp văn bản | `{ reason }` (tối đa 500 ký tự) | `{ ok: true }`; ghi một dòng thu hồi vào sổ ghi. `400`, `403`, `409` đã thu hồi |
 | `GET /public/verify/:id` | Bất kỳ ai | Tham số tùy chọn `moc` (mốc sổ ghi in trong QR), `nho` (mốc trình duyệt nhớ từ lần quét trước) | `status`: `hop-le`, `het-han`, `da-thu-hoi`, `khong-ton-tai`, `khong-xac-minh`; tên viết tắt và 4 ký tự cuối của mã người nhận, ngày cấp, hạn dùng, tên tổ chức. Trả `Cache-Control: no-store` |
 | `GET /v/:id` | Bất kỳ ai | | Trang kiểm chứng (HTML) mà mã QR trỏ tới; trang gọi `/public/verify/:id` và cho thả PDF để đối chiếu mã băm |
+| `GET /public/to-chuc` | Bất kỳ ai | | `{ orgName, terms, mau }` cho trang giới thiệu trước khi đăng nhập: tên tổ chức, từ ngữ trên màn hình, bộ mẫu đang chạy (`doanh-nghiep`, `truong`, hoặc `null` trên bản cài sạch). 30 lần/phút theo địa chỉ IP |
 
 ## Quản lý quy trình
 

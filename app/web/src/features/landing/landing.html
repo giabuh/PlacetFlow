@@ -1,0 +1,404 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Lucide icons (ISC license), as a sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+      <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+      <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
+      <symbol id="i-git-branch" viewBox="0 0 24 24"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></symbol>
+      <symbol id="i-user-check" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></symbol>
+      <symbol id="i-stamp" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.27 13.73A2.5 2.5 0 0 0 17.5 13h-11A2.5 2.5 0 0 0 4 15.5V17a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1.5c0-.66-.26-1.3-.73-1.77Z"/><path d="M14 13V8.5C14 7 15 7 15 5a3 3 0 0 0-3-3c-1.66 0-3 1-3 3s1 2 1 3.5V13"/></symbol>
+      <symbol id="i-qr-code" viewBox="0 0 24 24"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></symbol>
+      <symbol id="i-layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+      <symbol id="i-workflow" viewBox="0 0 24 24"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></symbol>
+      <symbol id="i-message-circle" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+      <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></symbol>
+      <symbol id="i-key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+      <symbol id="i-building" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></symbol>
+      <symbol id="i-waypoints" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="m10.2 6.3-3.9 3.9"/><circle cx="4.5" cy="12" r="2.5"/><path d="M7 12h10"/><circle cx="19.5" cy="12" r="2.5"/><path d="m13.8 17.7 3.9-3.9"/><circle cx="12" cy="19.5" r="2.5"/></symbol>
+      <symbol id="i-scroll-text" viewBox="0 0 24 24"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol>
+      <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+      <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></symbol>
+      <symbol id="i-log-in" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" x2="3" y1="12" y2="12"/></symbol>
+      <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></symbol>
+      <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#noi-dung">Bỏ qua, tới nội dung</a>
+
+  <!-- HEADER -->
+  <header class="top" id="top">
+    <div class="wrap top__in">
+      <a class="brand" href="#top" aria-label="PlacetFlow, về đầu trang">
+        <img class="brand__mark" src="/logo.svg" alt="" width="30" height="30" />
+        <span class="brand__name">Placet<b>Flow</b></span>
+      </a>
+      <nav class="links" aria-label="Các phần của trang">
+        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau" data-demo>Bắt đầu</a>
+      </nav>
+      <div class="sector" role="tablist" aria-label="Chọn ngành" data-mau="tabs"></div>
+      <a class="btn btn--primary btn--sm top__login" href="#dang-nhap" data-login><svg class="i"><use href="#i-log-in"/></svg>Đăng nhập</a>
+      <button class="top__menu" aria-label="Mở menu" aria-expanded="false" data-menu><svg class="i"><use href="#i-menu"/></svg></button>
+    </div>
+    <div class="drawer" data-drawer hidden>
+      <nav class="wrap drawer__in" aria-label="Menu">
+        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau" data-demo>Bắt đầu</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="noi-dung">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="wrap hero__in">
+        <div class="hero__copy reveal">
+          <div class="hero__badges">
+            <span class="badge badge--brand"><svg class="i"><use href="#i-shield-check"/></svg><span data-s="dn">Duyệt chi có căn cứ</span><span data-s="truong" data-mau="m1"></span></span>
+            <span class="badge" data-bind="org"></span>
+          </div>
+          <h1 class="hero__title">
+            <span data-s="dn">Mỗi chữ ký<br />đều có <em>căn cứ</em>.</span>
+            <span data-s="truong" data-mau="m2"></span>
+          </h1>
+          <p class="hero__sub" data-s="dn"><b>Cho doanh nghiệp đang duyệt chi qua chat, email và chữ ký tay</b>, rồi vài tháng sau không ai nhớ đã dựa vào đâu. Gõ một đề nghị bằng lời thường: PlacetFlow chọn đúng người duyệt theo quy chế, cho họ thấy số liệu, rồi niêm phong quyết định thành một tờ có mã QR.</p>
+          <p class="hero__sub" data-s="truong" data-mau="m3"></p>
+          <form class="ask" data-ask>
+            <label class="sr-only" for="ask-input">Gõ một đề nghị để chạy thử</label>
+            <svg class="i ask__icon"><use href="#i-sparkles"/></svg>
+            <input id="ask-input" autocomplete="off" placeholder="Gõ một đề nghị…" />
+            <button class="btn btn--primary" type="submit"><svg class="i"><use href="#i-play"/></svg>Chạy thử</button>
+          </form>
+          <div class="ask__chips" data-chips></div>
+          <p class="hero__note"><svg class="i"><use href="#i-eye"/></svg>Minh họa theo quy trình mẫu · không cần tài khoản · không ghi gì vào hệ thống</p>
+          <div class="hero__ctas">
+            <a class="btn btn--light" href="#bat-dau" data-demo><svg class="i"><use href="#i-user-check"/></svg>Thử với tài khoản mẫu</a>
+            <a class="btn btn--ghost" href="#kien-truc"><svg class="i"><use href="#i-terminal"/></svg>Cách cài đặt</a>
+          </div>
+          <p class="callout" data-other data-demo><svg class="i"><use href="#i-alert"/></svg><span>Máy này đang chạy <b data-bind="runningLabel"></b>. Muốn thử <span data-bind="sectorLabel"></span>: chạy <code>./scripts/reset-demo.sh</code> rồi chọn lại bộ mẫu (xóa dữ liệu demo hiện có).</span></p>
+        </div>
+
+        <div class="stage reveal" aria-live="polite">
+          <div class="ghost ghost--1" aria-hidden="true"></div><div class="ghost ghost--2" aria-hidden="true"></div>
+          <div class="insight insight--a" data-insight></div><div class="insight insight--b" data-insight></div><div class="insight insight--c" data-insight></div>
+          <div class="paper" data-paper>
+            <div class="paper__tape" aria-hidden="true"></div>
+            <div class="paper__head"><span>Tờ căn cứ</span><span data-bind="orgShort"></span></div>
+            <div class="paper__title" data-paper-title>…</div>
+            <dl class="paper__rows">
+              <div class="paper__row" data-row="0"><dt>Nội dung</dt><dd></dd></div>
+              <div class="paper__row" data-row="3"><dt>Số liệu lúc duyệt</dt><dd></dd></div>
+              <div class="paper__row" data-row="1"><dt>Căn cứ</dt><dd></dd></div>
+              <div class="paper__row" data-row="2"><dt>Người duyệt</dt><dd></dd></div>
+            </dl>
+            <div class="paper__foot">
+              <svg class="qr" viewBox="0 0 21 21" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h7v7H0zm1 1v5h5V1zm1 1h3v3H2zM14 0h7v7h-7zm1 1v5h5V1zm1 1h3v3h-3zM0 14h7v7H0zm1 1v5h5v-5zm1 1h3v3H2zM8 0h1v1H8zm2 0h2v1h-2zm-1 2h2v1H9zm3 1h1v2h-1zM8 4h1v2H8zm2 1h1v1h-1zM0 8h1v1H0zm2 0h3v1H2zm4 0h2v1H6zm3 0h1v2H9zm2 1h3v1h-3zm4-1h2v1h-2zm3 0h3v1h-3zM1 10h2v1H1zm4 0h3v1H5zm9 1h2v1h-2zm4 0h1v2h-1zM0 12h1v1H0zm3 0h3v1H3zm5 0h4v1H8zm6 1h1v2h-1zm2 0h2v1h-2zm4 0h1v1h-1zM8 14h2v1H8zm4 0h1v2h-1zm4 1h3v1h-3zM9 16h2v1H9zm5 1h2v1h-2zm4 0h1v2h-1zM8 18h1v3H8zm2 1h3v1h-3zm4 1h1v1h-1zm2 0h3v1h-3zm4-1h1v2h-1z"/></svg>
+              <span>Quét để kiểm tra<br /><code data-hash>sha256:1c22…9f04</code></span>
+            </div>
+            <div class="seal" data-seal aria-hidden="true"><span>ĐÃ NIÊM PHONG</span><small>SHA-256</small><span>12·11·2026</span></div>
+          </div>
+          <ol class="pills" data-pills>
+            <li>AI điền</li><li>Tra dữ liệu</li><li>Chọn cấp</li><li>Niêm phong</li>
+          </ol>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <ul class="stats reveal" data-stats></ul>
+        <p class="stats__note">Số liệu của bộ mẫu đi kèm mã nguồn.</p>
+        <div class="shift reveal">
+          <div class="shift__col shift__col--before">
+            <span class="shift__lbl">Hôm nay</span>
+            <ul data-s="dn"><li>Duyệt qua chat, email, chữ ký tay</li><li>Quy chế nằm trong tệp Word, mỗi người hiểu một kiểu</li><li>Sửa một con số trong Excel, không ai biết</li></ul>
+            <ul data-s="truong" data-mau="m4"></ul>
+          </div>
+          <div class="shift__arrow" aria-hidden="true"><svg class="i"><use href="#i-arrow-right"/></svg></div>
+          <div class="shift__col shift__col--after">
+            <span class="shift__lbl">Với PlacetFlow</span>
+            <ul data-s="dn"><li>Luật chọn người duyệt theo đúng quy chế</li><li>Người duyệt thấy số liệu ngay trong hồ sơ</li><li>Mỗi quyết định niêm phong, in được tờ căn cứ</li></ul>
+            <ul data-s="truong" data-mau="m5"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WORKFLOW + LINKS -->
+    <section class="sec" id="quy-trinh" data-acc="blue">
+      <div class="wrap">
+        <header class="sec__head reveal">
+          <span class="kicker">Quy trình</span>
+          <h2><span data-s="dn">Theo chân một đề nghị, <em>từng bước</em> một</span><span data-s="truong" data-mau="m6"></span></h2>
+          <p class="lead">Mỗi bước là một bước có thật trong sơ đồ quy trình (BPMN) của bộ mẫu; mỗi chỗ rẽ nhánh do một bảng luật (DMN) quyết định. Xem từng bước, hoặc xem mọi thứ nối với nhau thế nào.</p>
+        </header>
+        <div class="views reveal">
+          <div class="seg views__tabs" role="tablist" aria-label="Cách xem">
+            <button role="tab" aria-selected="true" data-view-btn="steps"><svg class="i"><use href="#i-workflow"/></svg>Từng bước</button>
+            <button role="tab" aria-selected="false" data-view-btn="links"><svg class="i"><use href="#i-waypoints"/></svg>Liên kết</button>
+          </div>
+          <div data-view="steps">
+        <div class="flow card">
+          <div class="flow__bar">
+            <div class="seg" role="tablist" aria-label="Chọn quy trình" data-proc-tabs></div>
+            <button class="btn btn--soft btn--sm" data-flow-run><svg class="i"><use href="#i-play"/></svg>Chạy luồng</button>
+          </div>
+          <div class="flow__track" data-flow-track></div>
+          <p class="flow__branches"><span><i class="dot dot--red"></i>Từ chối: kết thúc, người gửi nhận lý do</span><span><i class="dot dot--amber"></i>Yêu cầu bổ sung: về người gửi, chạy lại từ bước Tra dữ liệu</span></p>
+          <div class="flow__detail" data-flow-detail aria-live="polite"></div>
+        </div>
+          </div>
+          <div data-view="links" hidden>
+            <p class="views__lead">Quy chế, luật, quy trình, con người, định mức và văn bản là các nút của một đồ thị tri thức. Từ một <span data-s="dn">đề nghị</span><span data-s="truong" data-mau="m7"></span> lần ngược được về căn cứ; từ một căn cứ thấy ngay những gì sẽ đổi theo.</p>
+        <div class="graph">
+          <div class="graph__main card">
+            <div class="graph__bar">
+              <button class="btn btn--soft btn--sm" data-graph="trace"><svg class="i"><use href="#i-route"/></svg><span data-s="dn">Lần theo đề nghị này</span><span data-s="truong" data-mau="m8"></span></button>
+              <button class="btn btn--soft btn--sm" data-graph="impact"><svg class="i"><use href="#i-zap"/></svg><span data-bind="impactLabel"></span>?</button>
+              <button class="btn btn--ghost btn--sm" data-graph="reset"><svg class="i"><use href="#i-rotate-ccw"/></svg>Xem tất cả</button>
+            </div>
+            <p class="graph__hint"><svg class="i"><use href="#i-arrow-right"/></svg>Kéo ngang để xem hết đồ thị</p>
+            <div class="graph__scroll"><svg class="graph__svg" viewBox="0 0 1160 610" role="img" aria-label="Đồ thị liên kết của một đề nghị" data-graph-svg></svg></div>
+            <ul class="graph__legend" data-graph-legend></ul>
+          </div>
+          <aside class="graph__side card" data-graph-side aria-live="polite"></aside>
+        </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRODUCT TOUR -->
+    <section class="sec sec--tint" id="san-pham" data-acc="sky">
+      <div class="wrap">
+        <header class="sec__head reveal">
+          <span class="kicker">Xem sản phẩm</span>
+          <h2>Đúng màn hình bạn sẽ dùng <em>sau khi đăng nhập</em></h2>
+          <p class="lead">Ảnh chụp từ bản cài doanh nghiệp mẫu.</p>
+        </header>
+        <div class="tour reveal">
+          <div class="tour__tabs" role="tablist" aria-label="Màn hình" data-tour-tabs>
+            <button role="tab" aria-selected="true" data-tour="0"><svg class="i"><use href="#i-layout-dashboard"/></svg><span><b>Tổng quan của lãnh đạo</b><small>Số liệu 30 ngày và việc cần biết hôm nay: hồ sơ kẹt, ngân sách sắp cạn, liên hệ trùng.</small></span></button>
+            <button role="tab" aria-selected="false" data-tour="1"><svg class="i"><use href="#i-user-check"/></svg><span><b>Duyệt có số liệu</b><small>Gợi ý của trợ lý, mức chi thường lệ, tác động ngân sách nếu duyệt.</small></span></button>
+            <button role="tab" aria-selected="false" data-tour="2"><svg class="i"><use href="#i-workflow"/></svg><span><b>Khung vẽ quy trình</b><small>Mô tả bằng lời, AI dựng bản nháp, chạy thử ngay trên sơ đồ, triển khai có kiểm tra.</small></span></button>
+            <button role="tab" aria-selected="false" data-tour="3"><svg class="i"><use href="#i-message-circle"/></svg><span><b>Trợ lý trên màn hình</b><small>Hỏi bằng lời, đối chiếu số liệu, chỉ thẳng vào mục trên màn hình.</small></span></button>
+          </div>
+          <figure class="browser">
+            <div class="browser__bar"><i></i><i></i><i></i><span data-tour-url>localhost:9080/#/tong-quan</span></div>
+            <img data-tour-img src="/landing/anh-tong-quan.png" width="1440" height="894" alt="Tổng quan của lãnh đạo" />
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRUST -->
+    <section class="sec" id="bao-chung" data-acc="green">
+      <div class="wrap">
+        <header class="sec__head reveal">
+          <span class="kicker">Bảo chứng</span>
+          <h2>Có căn cứ, <em>không sửa lén được</em>, kiểm được</h2>
+          <p class="lead">Bốn cơ chế đứng sau lời hứa "mỗi chữ ký đều có căn cứ".</p>
+        </header>
+        <div class="bento reveal">
+          <article class="tile">
+            <div class="tile__head"><span class="tile__icon"><svg class="i"><use href="#i-history"/></svg></span><div><h3>Không sửa lén được</h3><p>Mỗi quyết định là một mắt xích, băm cùng mắt xích trước. Thử sửa một khối xem chuyện gì xảy ra.</p></div></div>
+            <div class="chain" data-chain></div>
+            <div class="chain__bar"><span data-chain-msg></span><button class="btn btn--soft btn--sm" data-chain-btn></button></div>
+          </article>
+          <article class="tile">
+            <div class="tile__head"><span class="tile__icon"><svg class="i"><use href="#i-link"/></svg></span><div><h3>Quy chế nối với luật chạy được</h3><p>Mỗi Điều nối với dòng luật hoặc bước duyệt thực thi nó. Đăng phiên bản mới thì liên kết bị ảnh hưởng báo <i>Cần xem lại</i>.</p></div></div>
+            <ul class="law" data-s="dn">
+              <li><code>Điều 2</code><span>Định mức chi → luật cấp duyệt của Mua sắm, dòng 2–3</span><span class="status status--green">Đã nối</span></li>
+              <li><code>Điều 4</code><span>Thẩm quyền → dòng 4 của luật cấp duyệt ở ba quy trình, bước Trưởng phòng duyệt</span><span class="status status--green">Đã nối</span></li>
+              <li><code>Điều 5</code><span>Hồ sơ chứng từ: chưa có luật thực thi, người duyệt tự kiểm</span><span class="status status--amber">Chưa nối</span></li>
+            </ul>
+            <p class="tile__note" data-s="truong" data-mau="m9"></p>
+          </article>
+          <article class="tile">
+            <div class="tile__head"><span class="tile__icon"><svg class="i"><use href="#i-scroll-text"/></svg></span><div><h3>Hộp đen quyết định</h3><p>Mỗi quyết định ghi lại, in được thành tờ căn cứ:</p></div></div>
+            <ul class="ticks"><li>Ai duyệt, lúc nào</li><li><span data-s="dn">Theo Điều nào của quy chế</span><span data-s="truong" data-mau="m10"></span></li><li>Số liệu người duyệt đã thấy</li><li>Có làm theo gợi ý của AI không</li></ul>
+          </article>
+          <article class="tile">
+            <div class="tile__head"><span class="tile__icon"><svg class="i"><use href="#i-qr-code"/></svg></span><div><h3>Ai cũng kiểm được</h3><p>Bên nhận quét QR hoặc thả tệp PDF vào trang kiểm tra công khai, không cần tài khoản.</p></div></div>
+            <div class="vcard">
+              <span class="vcard__ok"><svg class="i"><use href="#i-shield-check"/></svg></span>
+              <div><b>Hợp lệ</b><small><span data-s="dn">Phiếu phê duyệt</span><span data-s="truong" data-mau="m11"></span> · cấp 12/11/2026 · khớp sổ ghi</small></div>
+            </div>
+            <div class="verify"><span class="status status--green"><svg class="i"><use href="#i-check"/></svg>Hợp lệ</span><span class="status status--amber">Hết hạn</span><span class="status status--red">Đã thu hồi</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="sec sec--tint" id="hoi-dap" data-acc="violet">
+      <div class="wrap">
+        <header class="sec__head reveal">
+          <span class="kicker">Hỏi đáp</span>
+          <h2>Hỏi thử <em>trợ lý</em></h2>
+          <p class="lead">Hỏi bằng lời thường. Câu trả lời dẫn về Điều khoản, dòng luật hoặc bước của quy trình; câu cần số liệu nội bộ thì trợ lý mời bạn đăng nhập đúng vai.</p>
+        </header>
+        <div class="chat reveal">
+          <div class="chat__side">
+            <p class="chat__label">Câu hỏi gợi ý</p>
+            <div class="chat__sug" data-chat-sug></div>
+          </div>
+          <div class="chat__win card">
+            <div class="chat__head"><span class="chat__avatar"><svg class="i"><use href="#i-sparkles"/></svg></span><div><b>Trợ lý PlacetFlow</b><small>Bản minh họa · trả lời soạn sẵn</small></div></div>
+            <div class="chat__log" data-chat-log aria-live="polite"></div>
+            <form class="chat__form" data-chat-form>
+              <label class="sr-only" for="chat-input">Câu hỏi</label>
+              <input id="chat-input" autocomplete="off" placeholder="Hỏi về quy chế, quy trình…" />
+              <button class="btn btn--primary btn--icon" type="submit" aria-label="Gửi câu hỏi"><svg class="i"><use href="#i-send"/></svg></button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ONE CORE -->
+    <section class="sec" id="to-chuc" data-acc="gold">
+      <div class="wrap">
+        <header class="sec__head reveal">
+          <span class="kicker">Một lõi cho mọi tổ chức</span>
+          <h2>Đổi ngành là <em>đổi dữ liệu</em>, không đổi mã</h2>
+          <p class="lead">Tên tổ chức, từ ngữ trên màn hình, phòng ban, nhân sự, định mức và quy trình gói trong một thư mục. Chính trang này đổi theo khi bạn bấm tab ngành.</p>
+        </header>
+        <div class="core reveal">
+          <div class="card core__demo">
+            <div class="core__switch">
+              <span>Từ ngữ trên màn hình</span>
+              <div class="seg seg--sm" role="tablist" aria-label="Bộ từ ngữ">
+                <button role="tab" aria-selected="true" data-words="mac-dinh">Mặc định</button>
+                <button role="tab" aria-selected="false" data-words="goi"><span data-s="dn">Gói công ty thương mại</span><span data-s="truong" data-mau="m12"></span></button>
+              </div>
+            </div>
+            <div class="mini">
+              <div class="mini__side">
+                <div class="mini__org" data-word-org>Tổ chức của bạn</div>
+                <span class="mini__item is-on"><svg class="i"><use href="#i-inbox"/></svg><span data-word="hopViec">Hộp việc</span><em>4</em></span>
+                <span class="mini__item"><svg class="i"><use href="#i-file-text"/></svg><span><span data-word="deNghi">Đề nghị</span> của tôi</span></span>
+                <span class="mini__item"><svg class="i"><use href="#i-qr-code"/></svg><span data-word="vanBan">Văn bản</span></span>
+                <span class="mini__item"><svg class="i"><use href="#i-building"/></svg><span data-word="donVi">Đơn vị</span></span>
+              </div>
+              <div class="mini__main">
+                <b><span data-word="hopViec">Hộp việc</span></b>
+                <p><span data-word="hoSo">Hồ sơ</span> đang chờ bạn duyệt hoặc bổ sung.</p>
+                <div class="mini__row" data-s="dn"><span>Mua 5 laptop · 80 triệu</span><span class="status status--amber">Cần lưu ý</span></div>
+                <div class="mini__row" data-s="dn"><span>Tạm ứng công tác · 3 triệu</span><span class="status status--green">Hợp lệ</span></div>
+                <div class="mini__row" data-s="truong" data-mau="m13"></div>
+                <div class="mini__row" data-s="truong" data-mau="m14"></div>
+              </div>
+            </div>
+            <p class="core__src" data-s="dn">Từ của gói lấy từ <code>app/goi/doanh-nghiep/goi.json</code>. Lãnh đạo cũng tự đổi tên và từ ngữ ở màn Cài đặt.</p>
+            <p class="core__src" data-s="truong" data-mau="m15"></p>
+          </div>
+          <div class="core__pack">
+            <div class="card tree">
+              <div class="tree__head"><svg class="i"><use href="#i-package"/></svg><b>app/goi/doanh-nghiep/</b><span>một ngành = một thư mục</span></div>
+              <p class="tree__note" data-s="truong" data-mau="m16"></p>
+              <ul>
+                <li><svg class="i"><use href="#i-file-text"/></svg><code>goi.json</code><span>tên tổ chức, từ ngữ</span></li>
+                <li><svg class="i"><use href="#i-file-text"/></svg><code>don-vi.csv</code><span>phòng ban</span></li>
+                <li><svg class="i"><use href="#i-file-text"/></svg><code>nhan-vien.csv</code><span>nhân sự, chức vụ</span></li>
+                <li><svg class="i"><use href="#i-file-text"/></svg><code>dinh-muc.csv</code><span>định mức chi</span></li>
+                <li><svg class="i"><use href="#i-folder"/></svg><code>processes/</code><span>quy trình BPMN, luật DMN</span></li>
+              </ul>
+            </div>
+            <ol class="ways">
+              <li><b>Cài ở màn Cài đặt</b><span>chọn gói, xem trước, cài</span></li>
+              <li><b>Hoặc một lệnh</b><span><code>./scripts/cai-goi.sh app/goi/…</code></span></li>
+              <li><b>Không thêm SQL, không sửa mã</b><span>quy trình mới vẽ trên khung vẽ</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURE -->
+    <section class="sec sec--tint sec--compact" id="kien-truc" data-acc="sky">
+      <div class="wrap">
+        <header class="sec__head reveal">
+          <span class="kicker">Kiến trúc nguồn mở</span>
+          <h2>Lõi nguồn mở, <em>một lệnh</em> là chạy</h2>
+          <p class="lead">Dựng trên các dự án nguồn mở quen thuộc; mọi truy cập đi qua một cổng.</p>
+        </header>
+        <div class="arch reveal">
+          <div class="card stackc">
+            <div class="stackc__row"><span class="stackc__lbl">Ứng dụng</span><ul class="chips chips--lg"><li>Vue 3</li><li>Fastify</li><li>Ollama <em>tùy chọn, cần 8 GB RAM</em></li><li>Mattermost <em>tùy chọn</em></li></ul></div>
+            <div class="gate"><svg class="i"><use href="#i-shield-check"/></svg><span>Một cổng vào APISIX <code>:9080</code>, kiểm token Keycloak trước khi tới dữ liệu</span></div>
+            <div class="stackc__row"><span class="stackc__lbl">Lõi</span><ul class="chips chips--lg"><li>Keycloak</li><li>PostgreSQL <em>phân quyền tận dòng</em></li><li>PostgREST</li><li>Flowable <em>BPMN, DMN</em></li><li>SeaweedFS</li></ul></div>
+            <p class="stackc__note">AI chưa bật thì luật vẫn quyết định cấp duyệt, các tính năng AI báo "không khả dụng". Claude chỉ là lựa chọn bật thêm, lượt nào đi ra ngoài đều có nhãn.</p>
+          </div>
+          <div class="term card">
+            <div class="term__bar"><svg class="i"><use href="#i-terminal"/></svg>Một lệnh là chạy</div>
+            <pre><span class="p">$</span> ./scripts/up.sh
+<span data-mau="up"></span><span class="ok">✓</span> Sẵn sàng: http://localhost:9080
+<span data-demo><span class="m"># đổi bộ mẫu (xóa dữ liệu demo)</span>
+<span class="p">$</span> ./scripts/reset-demo.sh</span></pre>
+            <p class="term__note">Docker 24+, 4 GB RAM trống (8 GB nếu bật AI tại chỗ). Giấy phép Apache-2.0.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- START -->
+    <section class="sec" id="bat-dau" data-acc="blue">
+      <div class="wrap">
+        <header class="sec__head reveal" data-demo>
+          <span class="kicker">Bắt đầu</span>
+          <h2>Mỗi người <em>một việc</em></h2>
+          <p class="lead" data-mau="bat-dau-lead"></p>
+        </header>
+        <div class="roles reveal" data-roles data-demo></div>
+        <p class="callout" data-other data-demo><svg class="i"><use href="#i-alert"/></svg><span>Các tài khoản này thuộc <span data-bind="sectorLabel"></span>, máy này đang chạy <b data-bind="runningLabel"></b>. Chạy <code>./scripts/reset-demo.sh</code> để đổi bộ mẫu.</span></p>
+        <div class="cta reveal">
+          <div>
+            <h2 data-demo>Thử một vòng trong 3 phút</h2>
+            <h2 data-clean>Đăng nhập để bắt đầu</h2>
+            <p data-bind="tryLine" data-demo></p>
+          </div>
+          <div class="cta__btns">
+            <a class="btn btn--primary btn--lg" href="#dang-nhap" data-login><svg class="i"><use href="#i-log-in"/></svg>Đăng nhập</a>
+            <a class="btn btn--light btn--lg" href="#kiem-tra" data-verify><svg class="i"><use href="#i-qr-code"/></svg>Kiểm tra một văn bản</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__in">
+      <div class="foot__brand">
+        <span class="brand"><img class="brand__mark" src="/logo.svg" alt="" width="30" height="30" /><span class="brand__name">Placet<b>Flow</b></span></span>
+        <p>Mỗi chữ ký đều có căn cứ.</p>
+        <p class="foot__small">Bài dự thi OLP Phần mềm Nguồn mở 2026 · Apache-2.0</p>
+      </div>
+      <nav><b>Sản phẩm</b><a href="#quy-trinh">Quy trình</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kiem-tra" data-verify>Kiểm tra văn bản</a></nav>
+      <nav><b>Tài liệu</b><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/USER_GUIDE.md">Hướng dẫn sử dụng</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/ARCHITECTURE.md">Kiến trúc và ADR</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/API_REFERENCE.md">Tài liệu API</a></nav>
+      <nav><b>Mã nguồn</b><a href="https://github.com/giabuh/CORE-DX"><svg class="i"><use href="#i-code"/></svg>GitHub</a><a href="https://github.com/giabuh/CORE-DX/issues/new?template=bug_report.yml">Báo lỗi</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/THIRD_PARTY_LICENSES.md">Giấy phép bên thứ ba</a></nav>
+    </div>
+  </footer>
+
+  <div class="toast" role="status" data-toast hidden></div>

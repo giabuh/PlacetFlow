@@ -2,7 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../', import.meta.url)
@@ -55,4 +57,27 @@ test('reset-demo.sh keeps the ollama model volume and never runs docker compose 
       assert.equal(/ollama/i.test(line), false, `reset-demo.sh volume removal must not touch ollama: ${line}`)
     }
   }
+})
+
+test('init-env.sh --goi mac-dinh returns to the default enterprise demo, also after the school demo', { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'initenv-'))
+  mkdirSync(join(dir, 'scripts'))
+  copyFileSync(new URL('scripts/init-env.sh', root), join(dir, 'scripts/init-env.sh'))
+  const run = (...args) => execFileSync('bash', ['scripts/init-env.sh', ...args], { cwd: dir, stdio: 'pipe' })
+  const state = () => {
+    const env = readFileSync(join(dir, '.env'), 'utf8')
+    return ['DEMO_PACK', 'DEMO_DATA', 'DEMO_ORG', 'KEYCLOAK_REALM_FILE', 'ORG_NAME'].map((k) => env.match(new RegExp(`^${k}=.*$`, 'm'))?.[0] ?? null)
+  }
+  run('--goi', 'mac-dinh')
+  const expected = ['DEMO_PACK=mac-dinh', 'DEMO_DATA=true', 'DEMO_ORG=doanh-nghiep', 'KEYCLOAK_REALM_FILE=./platform/keycloak/realm-doanh-nghiep.json', null]
+  assert.deepEqual(state(), expected)
+  run('--goi', 'truong')
+  assert.equal(state()[2], 'DEMO_ORG=truong')
+  run('--goi', 'mac-dinh')
+  assert.deepEqual(state(), expected)
+})
+
+test('up.sh asks for the sample only on a fresh clone with a terminal; reset-demo.sh only when no pack, no --yes and a terminal', { skip }, () => {
+  assert.match(read('scripts/up.sh'), /if \[ ! -f \.env \] && \[ -t 0 \]; then[\s\S]*Chọn bộ mẫu[\s\S]*init-env\.sh --truong/)
+  assert.match(read('scripts/reset-demo.sh'), /if \[ -z "\$pack" \] && \[ "\$yes" != 1 \] && \[ -t 0 \]; then[\s\S]*Chọn bộ mẫu/)
 })

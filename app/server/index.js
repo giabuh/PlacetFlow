@@ -15,6 +15,7 @@ import { screenHandler, reviewContent as screenContent } from './requests/screen
 import { issueHandler } from './documents/issuing.js'
 import { DEMO_DATA } from './workflow/templates.js'
 import { ORG_NAME } from './org/config.js'
+import { servesSample } from './org/public.js'
 import { bundledDir, DEMO_ORG } from './org/demo.js'
 import { seedMuaHang } from './ekg/demo-mua-hang.js'
 import { documentLabels } from './documents/labels.js'
@@ -203,7 +204,8 @@ app.decorate('troLyChat', troLyChat)
 // The chat bot, set by the main block when chat is on: "Gửi bản tin ngay" posts through it.
 app.decorate('chat', null)
 
-app.register(fastifyStatic, { root: join(ROOT, 'dist') })
+// The landing's sample content names school words; a clean deployment must not serve it (spec: clean deployments).
+app.register(fastifyStatic, { root: join(ROOT, 'dist'), allowedPath: (pathname) => servesSample(pathname, DEMO_DATA) })
 return app
 }
 

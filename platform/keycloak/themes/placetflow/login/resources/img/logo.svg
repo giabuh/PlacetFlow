@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Lõi mở">
+  <!-- SPDX-License-Identifier: Apache-2.0 -->
+  <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0a4f8f"/><stop offset="1" stop-color="#1c86d1"/></linearGradient></defs>
+  <path d="M415.7 197.9 A170 170 0 1 1 285.5 88.6" fill="none" stroke="url(#g)" stroke-width="64" stroke-linecap="round"/>
+  <path d="M186 258 L240 312 L392 108" fill="none" stroke="#fbbf24" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -16,5 +16,5 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     rollupOptions: { input: { main: resolve('web/index.html'), verify: resolve('web/verify.html') } },
   },
-  server: { port: 5173, proxy: { '/api': 'http://localhost:9080', '/auth': 'http://localhost:9080' } },
+  server: { port: 5173, proxy: { '/api': 'http://localhost:9080', '/auth': 'http://localhost:9080', '/public': 'http://localhost:9080', '^/v/': 'http://localhost:9080' } },
 }))
