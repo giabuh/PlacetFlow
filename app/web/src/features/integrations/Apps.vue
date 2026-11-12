@@ -86,9 +86,9 @@ watch(inject(RELOAD), load)
   <div class="flex min-h-screen flex-col bg-ledger">
     <header class="flex h-16 items-center justify-between gap-3 border-b border-ash bg-canvas px-4 md:px-6">
       <div class="flex min-w-0 items-center gap-2.5">
-        <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">DX</span>
+        <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">PF</span>
         <div class="min-w-0">
-          <p class="truncate font-display text-title font-extrabold text-charcoal">DX-OS · Cổng ứng dụng</p>
+          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetFlow · Cổng ứng dụng</p>
           <p v-if="org" class="truncate text-micro text-fog">{{ org }}</p>
         </div>
       </div>
@@ -244,7 +244,7 @@ watch(inject(RELOAD), load)
     </main>
 
     <footer class="mx-auto w-full max-w-portal px-4 pb-8 text-center text-small text-fog md:px-6 wrap-anywhere">
-      Đăng xuất khỏi DX-OS không tự đóng Chat đang mở; dùng máy chung thì đóng thẻ Chat sau khi dùng.
+      Đăng xuất khỏi PlacetFlow không tự đóng Chat đang mở; dùng máy chung thì đóng thẻ Chat sau khi dùng.
     </footer>
     <UiToastStack />
   </div>

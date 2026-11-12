@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Liên thông, luồng ghi: the data change ticket (phiếu thay đổi dữ liệu). A ticket asks the department that owns a source to add
 // or change one row: an approved request reached a write block, or a head chose to fix a value that differs from the master.
-// DX-OS never writes the row. The owner agrees (or switched on "áp ngay" for tickets from requests), the change goes the way the
+// PlacetFlow never writes the row. The owner agrees (or switched on "áp ngay" for tickets from requests), the change goes the way the
 // source takes data (mức 1 a task to fix the file and upload it again, mức 2 a task to fix it in the unit's own software, mức 3 a
 // signed send to the address IT set, phieu-gui.js), and every sync reads the source again: the new values there close it.
 import { HttpError } from '../errors.js'

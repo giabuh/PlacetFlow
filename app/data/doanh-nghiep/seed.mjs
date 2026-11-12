@@ -11,7 +11,7 @@ import { splitClauses, candidatesOf } from '../../server/ekg/quy-che.js'
 import { processOf } from '../../server/ekg/sources.js'
 
 export const NOW = '2026-11-01'
-export const ORG_NAME = 'CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)'
+export const ORG_NAME = 'CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)'
 
 export const UNITS = [
   { ma_dv: 'bgd', ten: 'Ban Giám đốc', nhom_truong: null },

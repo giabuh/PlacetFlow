@@ -3,7 +3,7 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8" />
-<title>Kiến trúc Hệ thống DX-OS Open-Core</title>
+<title>Kiến trúc Hệ thống PlacetFlow</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap');
 
@@ -437,7 +437,7 @@
   <header class="arch-header">
     <div class="arch-header__left">
       <div class="arch-logo">DX</div>
-      <div class="arch-title">KIẾN TRÚC HỆ ĐIỀU HÀNH CHUYỂN ĐỔI SỐ DX-OS OPEN-CORE</div>
+      <div class="arch-title">KIẾN TRÚC HỆ ĐIỀU HÀNH CHUYỂN ĐỔI SỐ PLACETFLOW</div>
       <div class="arch-subtitle">Tầng 1 Headless Open-Source Core · Tầng 2 Quy trình BPMN/DMN, Đồ thị Tri thức EKG, AI Chịu Quản trị &amp; Sổ cái Bất biến SHA-256</div>
     </div>
     <div class="arch-legend-bar">
@@ -487,7 +487,7 @@
         <span class="spec-card__badge">Tầng 1 · OIDC / PKCE</span>
       </div>
       <ul>
-        <li>Đăng nhập một lần (SSO) chuẩn OpenID Connect cho Web DX-OS và Chat nội bộ (Mattermost).</li>
+        <li>Đăng nhập một lần (SSO) chuẩn OpenID Connect cho Web PlacetFlow và Chat nội bộ (Mattermost).</li>
         <li>Cấp JWT access token chứa danh tính, đơn vị và vai trò (<code>realm_access.roles</code>, <code>postgrest-role</code>).</li>
         <li>Tách biệt <b>3 danh tính cầm token</b>: người dùng (<code>app_user</code>), dịch vụ điều phối (<code>dxos-bff</code>) và dịch vụ quản trị định danh (<code>dxos-users</code>).</li>
         <li>Hỗ trợ chế độ triển khai sạch (<code>--sach</code>) hoặc nạp gói ngành (<code>doanh-nghiep</code> / <code>truong</code>) không cần viết SQL.</li>

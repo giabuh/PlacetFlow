@@ -137,7 +137,7 @@ Màn hình khung vẽ (`features/canvas/`) chưa được làm mới và giữ n
 
 ## Cổng ứng dụng (Tầng 3)
 
-Trang đầu tiên sau khi đăng nhập (`#/`, `Apps.vue`), hiển thị toàn màn hình ngoài `AppShell` (`max-w-portal` 960px). Đầu trang có logo **DX-OS** kèm tên tổ chức và nút **Đăng xuất**; phần giữa gồm lời chào `Chào {tên hiển thị}` và lưới ô ứng dụng từ `/api/apps` (3 cột ≥1100px, 2 cột ≥520px, 1 cột trên điện thoại). Mỗi ô là một thẻ liên kết (`<a>`) có icon nhận diện 48×48 (`AppIcon.vue`), tên, mô tả; ô `workspace` hiện huy hiệu số việc chờ duyệt khi lớn hơn 0; ô mở ứng dụng ngoài (`external: true`) có `target="_blank" rel="noopener"` và dấu `↗`.
+Trang đầu tiên sau khi đăng nhập (`#/`, `Apps.vue`), hiển thị toàn màn hình ngoài `AppShell` (`max-w-portal` 960px). Đầu trang có logo **PlacetFlow** kèm tên tổ chức và nút **Đăng xuất**; phần giữa gồm lời chào `Chào {tên hiển thị}` và lưới ô ứng dụng từ `/api/apps` (3 cột ≥1100px, 2 cột ≥520px, 1 cột trên điện thoại). Mỗi ô là một thẻ liên kết (`<a>`) có icon nhận diện 48×48 (`AppIcon.vue`), tên, mô tả; ô `workspace` hiện huy hiệu số việc chờ duyệt khi lớn hơn 0; ô mở ứng dụng ngoài (`external: true`) có `target="_blank" rel="noopener"` và dấu `↗`.
 
 ## Tìm nhanh
 

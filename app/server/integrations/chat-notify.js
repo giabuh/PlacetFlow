@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The DX-OS bot in the team chat (on when scripts/setup-chat.sh gave it a token). Every 20 seconds it reads Flowable for
+// The PlacetFlow bot in the team chat (on when scripts/setup-chat.sh gave it a token). Every 20 seconds it reads Flowable for
 // tasks created and requests finished lately and writes one row per message into api.chat_outbox (sql/008_chat.sql),
 // then sends what is due, with retries, so a message survives Mattermost being down and goes out at most once:
 //  - a review task: a post in the channel of each candidate group, one thread per request;
@@ -9,7 +9,7 @@
 // It reads the candidate groups each process declares, so a process made in the designer is announced with no setting.
 // Every minute it gives each role with a department (api.vai_tro.phong_ban) a private channel holding the people
 // with that role, and each unit with people a private channel "don-vi-<unit>" holding its staff and its head (as
-// api.tro_ly_ghi counts them), where they ask the assistant with @dxos. It makes the chat account of every company account
+// api.tro_ly_ghi counts them), where they ask the assistant with @placetflow. It makes the chat account of every company account
 // and puts it in the team, and makes the system administrators (quan-tri-he-thong) chat administrators.
 // At 7:30 Vietnam time it posts the risk bulletin (docs/ARCHITECTURE.md "Bản tin rủi ro"): the leaders' channel gets every
 // item, the channel of each unit head's role that unit's items; only items the channel was not told about in REMIND_DAYS.
@@ -163,7 +163,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   async function team() {
     if (ids.team) return ids.team
     const found = await mm('GET', `/teams/name/${TEAM}`)
-    ids.team = (found ?? await mm('POST', '/teams', { name: TEAM, display_name: 'DX-OS', type: 'I' })).id
+    ids.team = (found ?? await mm('POST', '/teams', { name: TEAM, display_name: 'PlacetFlow', type: 'I' })).id
     return ids.team
   }
   async function channel(role) {
@@ -173,7 +173,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     let ch = await mm('GET', `/teams/${tid}/channels/name/${name}`)
     if (!ch) {
       const label = (labels.get(role) || role).slice(0, 64)
-      const purpose = role.startsWith(UNIT) ? `Kênh chung của ${label}: hỏi trợ lý bằng @dxos` : `Việc chờ ${label} duyệt, do bot DX-OS báo`
+      const purpose = role.startsWith(UNIT) ? `Kênh chung của ${label}: hỏi trợ lý bằng @placetflow` : `Việc chờ ${label} duyệt, do bot PlacetFlow báo`
       ch = await mm('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose })
     }
     channels.set(role, ch.id)

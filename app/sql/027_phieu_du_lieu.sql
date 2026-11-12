@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Liên thông, luồng ghi: a data change ticket (phiếu thay đổi dữ liệu) asks the department that owns a source to add or change
--- one row of its own data, because a request was approved or two departments disagree. DX-OS never writes the row: the owner
+-- one row of its own data, because a request was approved or two departments disagree. PlacetFlow never writes the row: the owner
 -- agrees (or switched on "áp ngay"), the change goes the way the source takes data, and a later read of the source closes the
 -- ticket when the new values are there (app/server/ekg/phieu.js). api.nguon_ghi holds per source the owner's switch and the
 -- receive address and secret IT set for mức 3 (only the BFF reads them). A ticket is created only by api.phieu_tao and changes

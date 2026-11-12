@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The three ways a department's data comes in, with how many sources use each: a file it uploads (mức 1), its own
      software read by a link or connector IT sets up once (mức 2), and software that also takes writes (mức 3, through
-     the department's own software: DX-OS never writes into it by itself). -->
+     the department's own software: PlacetFlow never writes into it by itself). -->
 <script setup>
 import { computed } from 'vue'
 import { t, T } from '../../core/terms.js'
@@ -11,7 +11,7 @@ const props = defineProps({ tep: Number, tuDoc: Number, ghi: { type: Number, def
 const levels = computed(() => [
   { key: 'tep', name: 'Tải tệp', who: `${T('phongBan')} làm trên Excel`, how: 'Trưởng phòng hoặc người được giao tải tệp CSV; mỗi lần tải là một bản, có so sánh với bản trước.', count: props.tep,
     icon: 'M12 15V4m0 0-4 4m4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4' },
-  { key: 'doc', name: 'Tự đọc', who: `${T('phongBan')} có phần mềm riêng`, how: 'IT kết nối một lần (link CSV hoặc cơ sở dữ liệu); DX-OS tự đọc lại theo lịch, không chép tay.', count: props.tuDoc,
+  { key: 'doc', name: 'Tự đọc', who: `${T('phongBan')} có phần mềm riêng`, how: 'IT kết nối một lần (link CSV hoặc cơ sở dữ liệu); PlacetFlow tự đọc lại theo lịch, không chép tay.', count: props.tuDoc,
     icon: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z' },
   { key: 'ghi', name: 'Tự đọc và ghi', who: 'Phần mềm có API ghi', how: `Kết quả đã duyệt được gửi sang phần mềm của ${t('phongBan')}; phần mềm đó tự ghi, ${t('phongBan')} vẫn giữ quyền.`, count: props.ghi,
     icon: 'M7 7h11l-3-3m3 13H6l3 3' },
@@ -22,7 +22,7 @@ const levels = computed(() => [
   <section aria-labelledby="muc-ket-noi" class="flex flex-col gap-3">
     <div>
       <h2 id="muc-ket-noi" class="text-heading font-semibold text-ink">Ba mức kết nối</h2>
-      <p class="text-body text-steel">DX-OS chạy được khi chưa có nguồn nào. {{ T('phongBan') }} nào đưa dữ liệu vào thì {{ t('nguoiDuyet') }} có thêm căn cứ, và {{ t('phongBan') }} đó vẫn là chủ dữ liệu.</p>
+      <p class="text-body text-steel">PlacetFlow chạy được khi chưa có nguồn nào. {{ T('phongBan') }} nào đưa dữ liệu vào thì {{ t('nguoiDuyet') }} có thêm căn cứ, và {{ t('phongBan') }} đó vẫn là chủ dữ liệu.</p>
     </div>
     <ol class="grid gap-3 md:grid-cols-3">
       <li v-for="(l, i) in levels" :key="l.key" class="flex flex-col gap-2 rounded-card border p-4"

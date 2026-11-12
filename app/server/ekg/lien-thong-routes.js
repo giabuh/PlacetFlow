@@ -98,7 +98,7 @@ app.get('/api/lien-thong/ban-do', async (req) => {
   const [map, files, tickets] = await Promise.all([gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }), gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
     gw(svc, '/data/phieu_du_lieu?de_xuat_id=not.is.null&select=id,de_xuat_id,trang_thai,tao_luc&order=id.desc')])
   const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
-  // The connection level of each source, as the page's three cards name them: a file a unit uploads (tep) or read by DX-OS.
+  // The connection level of each source, as the page's three cards name them: a file a unit uploads (tep) or read by PlacetFlow.
   const tep = new Set(files.map((f) => `ngoai_${f.slug}`))
   // A conflict's newest ticket: each round of handling it makes a new one.
   const ticketOf = new Map()

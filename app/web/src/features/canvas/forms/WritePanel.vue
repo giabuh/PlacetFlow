@@ -70,6 +70,6 @@ const setMode = (i, mode) => change(i, mode === 'value' ? { from: null, value: '
       </section>
       <div><UiButton id="i-wr-add" size="sm" :disabled="p.fields.length >= MAX" @click="putFields([...p.fields, { column: '', from: null, value: null }])">+ Thêm cột</UiButton></div>
     </template>
-    <p class="text-small text-fog">Đến bước này, DX-OS tạo phiếu thay đổi dữ liệu gửi {{ t('phongBan') }} chủ nguồn; DX-OS không tự ghi.</p>
+    <p class="text-small text-fog">Đến bước này, PlacetFlow tạo phiếu thay đổi dữ liệu gửi {{ t('phongBan') }} chủ nguồn; PlacetFlow không tự ghi.</p>
   </div>
 </template>

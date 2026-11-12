@@ -55,10 +55,19 @@ test('in a channel, an answer with nothing private goes in the thread of the que
   assert.deepEqual(h.postsTo('dm1'), [])
 })
 
+test('the bot answers to its new name and to its old one', async () => {
+  for (const message of ['@placetflow /tro-giup', '@dxos /tro-giup']) {
+    const h = harness({ out: { answer: { text: 'Danh sách lệnh' }, citations: [], rieng: false } })
+    await h.bot.onPosted(posted({ id: 'p2', root_id: 'r0', message }))
+    assert.deepEqual(h.postsTo('c1').map((p) => p.message), ['Danh sách lệnh'], message)
+  }
+})
+
 test('posts that are not for the bot are left alone', async () => {
   const h = harness()
   await h.bot.onPosted(posted({ message: 'chào cả phòng' }))
   await h.bot.onPosted(posted({ message: 'gửi @dxosx' }))
+  await h.bot.onPosted(posted({ message: 'gửi @placetflowx' }))
   await h.bot.onPosted(posted({ user_id: 'bot' }, { channel_type: 'D' }))
   await h.bot.onPosted(posted({ type: 'system_join_channel' }))
   await h.bot.onPosted({ channel_type: 'O', post: 'not json' })

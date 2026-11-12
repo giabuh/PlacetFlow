@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Checks host prerequisites before starting the DX-OS Open-Core (CORE-DX) stack. Works on Linux and Windows Git Bash.
+# Checks host prerequisites before starting the PlacetFlow (CORE-DX) stack. Works on Linux and Windows Git Bash.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] && { set -a; . ./.env; set +a; }

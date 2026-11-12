@@ -30,7 +30,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     <div class="m-3 mb-1 shrink-0 rounded-md border border-sidebar-border bg-canvas p-2.5 shadow-subtle">
       <div class="flex items-center justify-between gap-2">
         <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" class="flex min-w-0 items-center gap-2.5 rounded-button" @click.prevent="emit('navigate', 'home')">
-          <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue p-1 font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">{{ orgInitial || 'DX' }}</span>
+          <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue p-1 font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">{{ orgInitial || 'PF' }}</span>
           <span class="flex min-w-0 flex-col">
             <span class="truncate text-small font-extrabold text-charcoal" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
             <!-- A blank line until the role list arrives, so the block does not change height. -->
@@ -50,7 +50,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
           <span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>
           <span>SSO · Đã xác thực</span>
         </span>
-        <span class="font-mono font-semibold text-sidebar-muted">DX-OS</span>
+        <span class="font-mono font-semibold text-sidebar-muted">PlacetFlow</span>
       </div>
     </div>
 

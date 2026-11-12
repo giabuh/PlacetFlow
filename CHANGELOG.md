@@ -103,6 +103,8 @@
 
 ### Changed
 
+- **Tên sản phẩm đổi thành PlacetFlow** ở mọi chỗ người dùng thấy: tiêu đề trang, thanh bên, Cổng ứng dụng, trang kiểm tra văn bản, trang đăng nhập, Chat (tên site, nút đăng nhập, tên đội và tên hiển thị của bot), tin nhắn, tên tổ chức mẫu, tài liệu hướng dẫn, NOTICE và REUSE. Định danh kỹ thuật (realm `dxos`, client `dxos-web`, project docker) giữ nguyên. Bot trong Chat đổi tài khoản thành `placetflow` (chạy lại `scripts/setup-chat.sh`; tài khoản cũ được đổi tên nên giữ nguyên kênh), và vẫn hiểu `@dxos` cũ; tổ chức đang chạy giữ tên cũ tới khi nạp lại dữ liệu mẫu.
+
 - **Model AI mặc định đổi về model chạy trên máy chủ**: `LLM_PROVIDER` mặc định là `ollama` (trước là `anthropic`); container model vẫn nằm sau profile `ollama`, nên `./scripts/up.sh` mới không nặng thêm, và không bật profile thì các việc AI báo "không khả dụng". Claude chỉ chạy khi `.env` có `LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY`. Có khóa mà không có `LLM_PROVIDER` thì máy chủ dùng model tại chỗ và ghi một cảnh báo ở lần gọi AI đầu. **Bản cài đang dựa vào mặc định cũ phải thêm `LLM_PROVIDER=anthropic` vào `.env` để giữ Claude** ([UPGRADING.md](docs/guides/UPGRADING.md)). Mã băm đóng băng của bộ đo đề xuất quy trình được ghi lại vì mặc định đổi.
 - Kênh Chat của mỗi vai trò mang tên `<phòng ban> · <tên vai trò>`, nên hai vai trò cùng phòng không còn trùng tên kênh; bot đổi tên các kênh cũ khi đồng bộ.
 - Mỗi trang trả lời câu hỏi của một vai trò:

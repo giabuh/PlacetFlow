@@ -10,7 +10,7 @@
   {
     "id": "chat",
     "name": "Chat",
-    "description": "Trao đổi theo phòng ban và nhận thông báo việc từ bot DX-OS",
+    "description": "Trao đổi theo phòng ban và nhận thông báo việc từ bot PlacetFlow",
     "url": "/chat/oauth/gitlab/login",
     "icon": "chat",
     "external": true,

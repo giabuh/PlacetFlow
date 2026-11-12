@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The assistant in the team chat (spec §6). The bot reads new posts over Mattermost's WebSocket and answers a direct message
-// or a post that mentions @dxos: ⏳ on the question while it works, then ✅ (⚠️ when it could not answer). An answer that may
+// or a post that mentions @placetflow (or the old @dxos): ⏳ on the question while it works, then ✅ (⚠️ when it could not answer). An answer that may
 // hold the asker's own data never goes into a shared channel: it goes by direct message and the thread gets a note. The "/"
 // commands are Mattermost slash commands registered from lenh.js COMMANDS (autocomplete shows them), answered only to the
 // person who typed them. Every question runs as its writer (danh-tinh.js), through the same troLy.hoi as the web.
@@ -14,7 +14,8 @@ export const TEAM = 'dxos'
 // Mattermost reaches the app inside the Docker network; the public gateway refuses /noi-bo (platform/apisix/apisix.yaml).
 export const COMMAND_URL = process.env.CHAT_COMMAND_URL ?? 'http://app:8000/noi-bo/chat/lenh'
 const APP_ORIGIN = new URL(COMMAND_URL).origin + '/'
-const MENTION = /(^|\s)@dxos(?![\p{L}\p{N}_.-])/iu
+// @dxos is the bot's name before the product was renamed, still understood.
+const MENTION = /(^|\s)@(?:placetflow|dxos)(?![\p{L}\p{N}_.-])/iu
 const SEEN_MAX = 2000
 const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
 const same = (a, b) => { const x = Buffer.from(String(a ?? '')); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y) }

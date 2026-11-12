@@ -173,7 +173,7 @@ services:
       MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS: keycloak app
       MM_SERVICESETTINGS_ENABLEBOTACCOUNTCREATION: "true"
       MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS: "true"
-      # Logging out of DX-OS ends the Keycloak session but not Mattermost's (the free edition has no back-channel
+      # Logging out of PlacetFlow ends the Keycloak session but not Mattermost's (the free edition has no back-channel
       # logout), so its own session is kept short.
       MM_SERVICESETTINGS_SESSIONLENGTHWEBINHOURS: "12"
       MM_SERVICESETTINGS_ENABLESECURITYFIXALERT: "false"
@@ -183,7 +183,7 @@ services:
       MM_EMAILSETTINGS_ENABLESIGNINWITHEMAIL: "false"
       MM_EMAILSETTINGS_ENABLESIGNINWITHUSERNAME: "false"
       MM_EMAILSETTINGS_SENDEMAILNOTIFICATIONS: "false"
-      MM_TEAMSETTINGS_SITENAME: DX-OS Chat
+      MM_TEAMSETTINGS_SITENAME: PlacetFlow Chat
       MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE: vi
       MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE: vi
       # "GitLab" is the only SSO in the free edition; it points at Keycloak. Scope stays empty: a scope with
@@ -194,7 +194,7 @@ services:
       MM_GITLABSETTINGS_AUTHENDPOINT: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos/protocol/openid-connect/auth
       MM_GITLABSETTINGS_TOKENENDPOINT: http://keycloak:8080/auth/realms/dxos/protocol/openid-connect/token
       MM_GITLABSETTINGS_USERAPIENDPOINT: http://app:8000/api/chat/user
-      MM_GITLABSETTINGS_BUTTONTEXT: Đăng nhập bằng tài khoản DX-OS
+      MM_GITLABSETTINGS_BUTTONTEXT: Đăng nhập bằng tài khoản PlacetFlow
     volumes:
       - mmdata:/mattermost/data
     depends_on:
@@ -205,7 +205,7 @@ services:
       interval: 5s
       retries: 40
 
-  # Demo of the outgoing webhook (profile noi; app/server/integrations/webhook.js): Node-RED takes DX-OS events at
+  # Demo of the outgoing webhook (profile noi; app/server/integrations/webhook.js): Node-RED takes PlacetFlow events at
   # /dxos, checks their signature with WEBHOOK_SECRET and appends one line per event to /data/du-lieu/nhat-ky.csv.
   # The app sends there with WEBHOOK_URL=http://nodered:1880/dxos and WEBHOOK_ALLOW_HTTP=true. The editor listens on
   # this machine only (http://localhost:1880) and has no sign-in; its flow file is read-only.

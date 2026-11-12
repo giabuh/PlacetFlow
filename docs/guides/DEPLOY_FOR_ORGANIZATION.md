@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Dùng cho một tổ chức khác
 
-Hướng dẫn cho đơn vị muốn chạy bản riêng của DX-OS với dữ liệu và quy trình của mình, không phải bản demo của trường. Các lệnh dưới đây được kiểm bằng `scripts/e2e-sach.sh` trên một hệ thống mới dựng.
+Hướng dẫn cho đơn vị muốn chạy bản riêng của PlacetFlow với dữ liệu và quy trình của mình, không phải bản demo của trường. Các lệnh dưới đây được kiểm bằng `scripts/e2e-sach.sh` trên một hệ thống mới dựng.
 
 ## Bạn nhận được gì, không nhận được gì
 

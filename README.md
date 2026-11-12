@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<h1 align="center">DX-OS Open-Core</h1>
+<h1 align="center">PlacetFlow</h1>
 
 <p align="center">
   Mỗi chữ ký đều có căn cứ: nền tảng duyệt chi cho doanh nghiệp nhỏ trên lõi nguồn mở, mỗi quyết định có một tờ ghi ai duyệt, theo Điều nào của quy chế, trên số liệu nào, niêm phong trong sổ ghi chỉ thêm.
@@ -48,7 +48,7 @@ Bốn nguyên lý kỹ thuật của đề và nơi từng nguyên lý được 
 <details>
 <summary><b>Mục lục</b></summary>
 
-- [DX-OS là gì?](#dx-os-là-gì)
+- [PlacetFlow là gì?](#placetflow-là-gì)
 - [Chạy nhanh](#chạy-nhanh)
 - [Công nghệ](#công-nghệ)
 - [Kiến trúc](#kiến-trúc)
@@ -62,9 +62,9 @@ Bốn nguyên lý kỹ thuật của đề và nơi từng nguyên lý được 
 
 </details>
 
-## DX-OS là gì?
+## PlacetFlow là gì?
 
-Một khoản chi được duyệt; vài tháng sau không ai chứng minh được ai đã duyệt, theo Điều nào của quy chế, trên những số liệu nào. DX-OS đưa thủ tục chi lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban, niêm phong từng quyết định cùng các Điều khoản quy chế và số liệu lúc đó, và cấp văn bản PDF có mã QR.
+Một khoản chi được duyệt; vài tháng sau không ai chứng minh được ai đã duyệt, theo Điều nào của quy chế, trên những số liệu nào. PlacetFlow, một hệ điều hành chuyển đổi số (DX-OS) nguồn mở, đưa thủ tục chi lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban, niêm phong từng quyết định cùng các Điều khoản quy chế và số liệu lúc đó, và cấp văn bản PDF có mã QR.
 
 Bản cài mặc định là một công ty thương mại mẫu: bảy phòng ban, một năm chi tiêu, quy chế chi tiêu 6 Điều đã nối với luật, và ba quy trình chi (tạm ứng, mua sắm, thanh toán). Gói [`app/goi/doanh-nghiep/`](app/goi/doanh-nghiep/) là một công ty thương mại khác, cài được lên hệ thống trống. Bộ mẫu trường đại học (giấy xác nhận sinh viên, đề cương, tờ trình) là ví dụ thứ hai. Chế độ sạch (`./scripts/init-env.sh --sach "<Tên đơn vị>"`) dựng hệ thống trống cho tổ chức của bạn; quy trình của ngành khác vẽ trên khung vẽ hoặc tải lên như bình thường.
 

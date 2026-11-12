@@ -7,7 +7,7 @@
 #     first person to sign in does not become administrator.
 #  1b. Keycloak lets the client dxos-bff get an access token for a person (token exchange, audience dxos-web), so the chat
 #     assistant reads data as the person who asked. Only dxos-bff gets the grant.
-#  3. The bot "dxos" (system administrator: it creates the channels and adds people to them) and its token in .env.
+#  3. The bot "placetflow" (system administrator: it creates the channels and adds people to them) and its token in .env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/init-env.sh >/dev/null
@@ -69,25 +69,30 @@ if ! mm user search chat-admin >/dev/null 2>&1; then
     --system-admin --disable-welcome-email >/dev/null
 fi
 field() { grep -o "\"$1\": *\"[A-Za-z0-9]*\"" | head -n1 | cut -d'"' -f4; }
-if ! mm user search dxos >/dev/null 2>&1; then
+# The bot was called dxos before the product was renamed: renaming the account keeps its id, its token and its channels.
+if ! mm user search placetflow >/dev/null 2>&1 && mm user search dxos >/dev/null 2>&1; then
+  mm bot update dxos --username placetflow --display-name PlacetFlow --description "Báo việc mới và kết quả hồ sơ từ PlacetFlow" >/dev/null \
+    || echo "Không đổi được tên bot dxos, sẽ tạo bot placetflow mới" >&2
+fi
+if ! mm user search placetflow >/dev/null 2>&1; then
   # Creating a bot is not allowed in local mode: a short-lived token of chat-admin does it, then is revoked.
   out=$(mm token generate chat-admin setup-chat --json)
   admin_token=$(field token <<<"$out")
-  printf '%s' '{"username":"dxos","display_name":"DX-OS","description":"Báo việc mới và kết quả hồ sơ từ DX-OS"}' |
+  printf '%s' '{"username":"placetflow","display_name":"PlacetFlow","description":"Báo việc mới và kết quả hồ sơ từ PlacetFlow"}' |
     curl -sf -X POST -H "Authorization: Bearer $admin_token" -H 'Content-Type: application/json' \
       --data-binary @- "$public/chat/api/v4/bots" >/dev/null || created=no
   mm token revoke "$(field id <<<"$out")" >/dev/null
-  [ "${created:-}" != no ] || { echo "Không tạo được bot dxos" >&2; exit 1; }
+  [ "${created:-}" != no ] || { echo "Không tạo được bot placetflow" >&2; exit 1; }
 fi
-mm roles system-admin dxos >/dev/null
+mm roles system-admin placetflow >/dev/null
 
 me=""
 if [ -n "${MATTERMOST_BOT_TOKEN:-}" ]; then
   me=$(curl -s -H "Authorization: Bearer $MATTERMOST_BOT_TOKEN" "$public/chat/api/v4/users/me" | jq -r '.username // empty')
 fi
-if [ "$me" != dxos ]; then
-  token=$(mm token generate dxos dxos-bff --json | field token)
-  [ -n "$token" ] || { echo "Không tạo được token cho bot dxos" >&2; exit 1; }
+if [ "$me" != placetflow ]; then
+  token=$(mm token generate placetflow dxos-bff --json | field token)
+  [ -n "$token" ] || { echo "Không tạo được token cho bot placetflow" >&2; exit 1; }
   if grep -q '^MATTERMOST_BOT_TOKEN=' .env; then
     sed -i "s|^MATTERMOST_BOT_TOKEN=.*|MATTERMOST_BOT_TOKEN=$token|" .env
   else
@@ -97,4 +102,4 @@ if [ "$me" != dxos ]; then
   MATTERMOST_BOT_TOKEN=$token docker compose up -d --wait app >/dev/null 2>&1
 fi
 
-echo "Chat sẵn sàng: $public/chat (đăng nhập bằng tài khoản DX-OS)"
+echo "Chat sẵn sàng: $public/chat (đăng nhập bằng tài khoản PlacetFlow)"

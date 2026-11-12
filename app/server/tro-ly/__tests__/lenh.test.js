@@ -6,6 +6,8 @@ import { parse, helpText, COMMANDS } from '../lenh.js'
 test('a free question loses the @dxos mention and extra spaces', () => {
   assert.deepEqual(parse('  @dxos   ngân sách   còn bao nhiêu? '), { lenh: null, text: 'ngân sách còn bao nhiêu?' })
   assert.deepEqual(parse('@dxos: chào'), { lenh: null, text: 'chào' })
+  assert.deepEqual(parse('@placetflow ngân sách còn bao nhiêu?'), { lenh: null, text: 'ngân sách còn bao nhiêu?' })
+  assert.deepEqual(parse('gửi @placetflowx'), { lenh: null, text: 'gửi @placetflowx' })
   assert.deepEqual(parse('hỏi @dxos, việc của tôi'), { lenh: null, text: 'hỏi việc của tôi' })
   // An address that only starts like the bot's name stays.
   assert.deepEqual(parse('gửi @dxosx'), { lenh: null, text: 'gửi @dxosx' })

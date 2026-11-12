@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Mức 3 "Tự đọc và ghi": a ticket the owner agreed to goes to the receive address IT set for its source, signed as the webhook
 // signs (X-DXOS-Signature over the exact body kept on the ticket) and retried on the chat's schedule. The department's software
-// writes the change itself: 2xx means it took it (DX-OS reads the source again at once to check), 409 means it refused it (its
+// writes the change itself: 2xx means it took it (PlacetFlow reads the source again at once to check), 409 means it refused it (its
 // message is kept), anything else is tried again until MAX_ATTEMPTS, then the ticket shows as gui-loi for the administrator.
 import { signature } from '../integrations/webhook.js'
 import { MAX_ATTEMPTS, retryDelay } from '../integrations/chat-notify.js'

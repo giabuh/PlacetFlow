@@ -175,7 +175,7 @@ Nhãn nhóm lấy từ `api.vai_tro`. Ví dụ: `qt.daotao` (nhóm `phong-dao-ta
 
 ## Bộ kiểm tra từ chối gì
 
-Flowable chạy được mã trong BPMN (script, lớp Java, biểu thức gọi phương thức), nên bộ kiểm tra chỉ nhận những gì DX-OS dùng. Bị từ chối:
+Flowable chạy được mã trong BPMN (script, lớp Java, biểu thức gọi phương thức), nên bộ kiểm tra chỉ nhận những gì PlacetFlow dùng. Bị từ chối:
 
 - `scriptTask`, `callActivity`, `sendTask`, `businessRuleTask` và mọi phần tử ngoài danh sách cho phép.
 - Thuộc tính `flowable:class`, `flowable:delegateExpression`, `flowable:expression`, listener (`executionListener`, `taskListener`), kể cả qua namespace khác (`activiti:`).

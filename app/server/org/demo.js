@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 export const demoOrgOf = (env) => (env.DEMO_ORG === 'truong' ? 'truong' : 'doanh-nghiep')
 export const DEMO_ORG = demoOrgOf(process.env)
-export const ENTERPRISE_NAME = 'CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)'
+export const ENTERPRISE_NAME = 'CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)'
 
 // The school's processes stay in processes/ (many tests read them there); the enterprise's sit in a subfolder, which
 // deployBundled does not see in school mode because it reads one folder without recursing.

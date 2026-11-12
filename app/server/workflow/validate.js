@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Allow-list check for uploaded BPMN/DMN. Flowable executes scripts, Java classes and JUEL method calls, so an
-// arbitrary process could run code on the engine; only the elements and expressions DX-OS uses get through.
+// arbitrary process could run code on the engine; only the elements and expressions PlacetFlow uses get through.
 import { HttpError } from '../errors.js'
 import { availableTemplates } from './templates.js'
 import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, parseWrite, screeningConfig, hintLines, HINT_MAX } from './bpmn.js'
@@ -162,7 +162,7 @@ function checkBpmnElement(el, inDiagram, problems) {
   }
 }
 
-// Every ${…} or #{…} anywhere in the file must be one of the shapes DX-OS uses; everything else could call Java.
+// Every ${…} or #{…} anywhere in the file must be one of the shapes PlacetFlow uses; everything else could call Java.
 function checkExpressions(doc, problems) {
   for (const el of walk(doc)) {
     if (el.nodeType !== 1) continue

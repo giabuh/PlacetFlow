@@ -195,7 +195,7 @@ const extra = computed(() => (route.value.name === 'task' ? task.value?.name : s
 const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
 const heading = computed(() => hubTabs.value?.title ?? page.value.title)
 const title = computed(() => extra.value ?? heading.value)
-watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'DX-OS'}` })
+watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetFlow'}` })
 
 const groups = computed(() => navGroups(navCtx.value))
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
