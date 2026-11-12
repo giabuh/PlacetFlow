@@ -13,7 +13,7 @@ export async function docViecCho(get, { now = Date.now, cho = false } = {}) {
   const list = await get('/api/tasks')
   if (!Array.isArray(list)) return null
   const tasks = list.slice(0, MAX)
-  const impacts = await Promise.all(tasks.map((t) => Promise.resolve(get(`/api/tasks/${encodeURIComponent(t.id)}/impact`)).catch(() => null)))
+  const impacts = await Promise.all(tasks.map((t) => Promise.resolve(get(`/api/tasks/${encodeURIComponent(t.id)}/impact?gon=1`)).catch(() => null)))
   const rows = tasks.map((t, i) => {
     const hours = (now() - Date.parse(t.createTime)) / 36e5
     const b = impacts[i]?.budget
@@ -37,5 +37,6 @@ export async function docViecCho(get, { now = Date.now, cho = false } = {}) {
         r.t.impactLevel && `Tác động: ${LEVEL[r.t.impactLevel] ?? r.t.impactLevel}`, Number.isFinite(r.b?.amount) && `Số tiền: ${vnd(r.b.amount)}`,
         r.over ? `Vượt ngân sách: ${vnd(r.over)}` : Number.isFinite(r.b?.remaining) && `Còn lại sau khi duyệt: ${vnd(r.b.remaining)}`].filter(Boolean) })),
   ]
-  return { facts, viec: ordered.map((r) => ({ id: r.t.id, title: r.t.title ?? r.t.name })) }
+  return { facts, viec: ordered.map((r) => ({ id: r.t.id, title: r.t.title ?? r.t.name })),
+    thuTu: ordered.map((r) => ({ id: r.t.id, title: r.t.title ?? r.t.name, lyDo: why(r), nhom: ['xem-ky', 'cho-lau', 'nhanh'][group(r)] })) }
 }

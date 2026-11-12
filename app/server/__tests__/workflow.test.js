@@ -29,7 +29,7 @@ async function fixture(t, options = {}) {
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => { if (state.tokenDown) throw new Error('keycloak down'); return 'service' },
     reviewContent: state.reviewContent ?? (async () => ({ flag: false, reason: '' })),
-    suggestClarification: async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' }),
+    suggestClarification: state.suggestClarification ?? (async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
@@ -189,6 +189,16 @@ test('clarification drafts require staff task access and never complete a task',
   assert.equal(res.statusCode, 200, res.body)
   assert.match(res.json().comment, /bổ sung/)
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/tasks/t1'), false)
+})
+
+test('a clarification draft follows the reviewer direction; an over-long direction is refused', async (t) => {
+  const seen = []
+  const { state, call } = await fixture(t, { suggestClarification: async (details, review, opts) => (seen.push(opts.huong), { comment: 'Đề nghị bổ sung báo giá.' }) })
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  assert.equal((await call('/api/tasks/t1/clarification', { huong: '  thiếu báo giá  ' })).statusCode, 200)
+  assert.equal((await call('/api/tasks/t1/clarification', {})).statusCode, 200)
+  assert.deepEqual(seen, ['thiếu báo giá', ''])
+  for (const huong of ['x'.repeat(301), 42, ['a']]) assert.equal((await call('/api/tasks/t1/clarification', { huong })).statusCode, 400)
 })
 
 test('request list drops a forged process link and guides the original owner to supplement', async (t) => {

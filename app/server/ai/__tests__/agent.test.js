@@ -62,6 +62,18 @@ test('clarification returns an editable question based on supplied details', asy
   })
 })
 
+test('clarification follows the reviewer direction when one is given', async (t) => {
+  const bodies = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: 'suggest_clarification', arguments: JSON.stringify({ comment: 'Bổ sung báo giá.' }) } }] } }] }))
+  })
+  await agent.suggestClarification([{ name: 'Nội dung', value: 'Mua máy in' }], '', { huong: 'thiếu báo giá' })
+  const sent = bodies[0].messages.map((m) => m.content).join(' ')
+  assert.match(sent, /thiếu báo giá/)
+  assert.match(sent, /huong/)
+})
+
 test('clarification rejects empty, oversized, or wrong tool results', async (t) => {
   for (const [name, value] of [['suggest_clarification', { comment: '' }], ['suggest_clarification', { comment: 'x'.repeat(2001) }], ['approve', { comment: 'x' }]]) {
     respond(t, name, value)

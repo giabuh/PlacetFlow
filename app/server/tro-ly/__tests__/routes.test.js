@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 
-async function harness(t, { leader = true, ask, deNghi, docTrang } = {}) {
+async function harness(t, { leader = true, ask, deNghi, docTrang, lamGiup } = {}) {
   const seen = []
   const asked = []
   const gw = async (token, path, opts = {}) => {
@@ -19,7 +19,7 @@ async function harness(t, { leader = true, ask, deNghi, docTrang } = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const hoiDap = { ask: ask ?? (async (user, q) => (asked.push(user), { answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null })) }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }), ...(docTrang && { docTrang }),
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }), ...(docTrang && { docTrang }), ...(lamGiup && { lamGiup }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } })
   t.after(() => app.close())
@@ -156,4 +156,30 @@ test('the live reading passes the previous turn and the asker\'s task reader to 
   await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Còn 2025?')}&truoc=${encodeURIComponent(JSON.stringify(truoc))}`)
   assert.deepEqual(opts.truoc, truoc)
   assert.equal(typeof opts.nguon.viecCho, 'function')
+})
+
+test('a request to do something on a page comes back as a card to confirm, and Hỏi đáp is not asked', async (t) => {
+  const tried = []
+  const lamGiup = {
+    thu: async ({ text, trang }) => (tried.push([text, trang]), text.startsWith('duyệt')
+      ? { answer: { text: 'Duyệt nhanh 2 hồ sơ. Anh/chị xem lại rồi bấm xác nhận.', by: 'tro-ly' }, hanhDong: { viec: 'duyet-nhanh', tieuDe: 'Duyệt nhanh 2 hồ sơ', muc: [] } }
+      : null),
+    goiY: async () => ({ cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 2 hồ sơ duyệt nhanh được, xem?' }),
+  }
+  const { asked, seen, call } = await harness(t, { lamGiup, docTrang: async () => ({ moTa: 'Hộp việc', facts: [] }) })
+  const ev = events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt giúp các hồ sơ hợp lệ')}&trang=hop-viec`)).body)
+  assert.deepEqual(ev.map(([e, d]) => `${e}:${d.ma ?? ''}`), ['buoc:trang', 'buoc:trang', 'buoc:lam-giup', 'ket-qua:'])
+  const out = ev.at(-1)[1]
+  assert.equal(out.hanhDong.viec, 'duyet-nhanh')
+  assert.equal(out.cach, 'lam-giup')
+  assert.deepEqual(out.trang, { loai: 'hop-viec' })
+  assert.equal(asked.length, 0)
+  assert.equal(seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi')[3].p.ket_qua, 'tra-loi')
+  // A question on the same page, or any sentence without a page, still goes to Hỏi đáp.
+  assert.equal(events((await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('ngân sách còn bao nhiêu')}&trang=hop-viec`)).body).at(-1)[1].answer.by, 'ai')
+  await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt giúp các hồ sơ hợp lệ')}`)
+  assert.equal(tried.length, 2)
+  assert.equal(asked.length, 2)
+  assert.deepEqual((await call('GET', '/api/tro-ly/goi-y-viec?trang=hop-viec')).json(), { cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 2 hồ sơ duyệt nhanh được, xem?' })
+  assert.deepEqual((await call('GET', '/api/tro-ly/goi-y-viec?trang=tong-quan')).json(), {})
 })

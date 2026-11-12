@@ -484,6 +484,15 @@ test('a prospective spending question still sets chi in code when a small model 
   assert.equal(past.chi, null)
 })
 
+test('a spending question in short money words, or asked with "làm sao", sets chi too', async () => {
+  const r1 = await harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }] }, answer: GOOD })
+    .hoiDap.ask(USER, 'tôi muốn mua máy in khoảng 45tr được không và làm sao')
+  assert.equal(r1.chi?.soTien, 45_000_000)
+  assert.ok(!/45|làm sao/.test(r1.chi.moTa), r1.chi.moTa)
+  const r2 = await harness({ plan: { buoc: [{ cong_cu: 'tim_ho_so' }] }, answer: GOOD }).hoiDap.ask(USER, 'mua laptop thì làm sao')
+  assert.ok(r2.chi)
+})
+
 const PAGE = { moTa: 'Hồ sơ "Sửa mái che" (Đề nghị tạm ứng, bước Trưởng phòng duyệt)', facts: [
   { key: 'trang:ngan-sach', id: 'trang:ngan-sach', kind: 'Trang', loai: 'Ngân sách nếu duyệt', ten: 'Ngân sách của đơn vị chịu chi', chiTiet: ['Còn lại: 52.943.000 đ'], cho: 'tac-dong-ngan-sach' }] }
 
@@ -706,4 +715,21 @@ test('budget facts state calculation basis for every figure; "phòng nào sắp 
   const outSafe = await safe.hoiDap.ask(USER, 'Phòng nào gần hết ngân sách?', { nguCanh: tongQuan })
   assert.equal(outSafe.answer.by, 'tra-thang')
   assert.match(outSafe.answer.text, /^Không có đơn vị nào dự kiến hết ngân sách trước cuối năm\./)
+})
+
+test('a spending question asked while a page is open is still read as one, unless it is about that page', async () => {
+  const onPage = await harness({ plan: { buoc: [] }, answer: GOOD })
+    .hoiDap.ask(USER, 'tôi muốn mua máy in khoảng 45tr được không và làm sao', { nguCanh: PAGE })
+  assert.equal(onPage.chi?.soTien, 45_000_000)
+  const aboutPage = await harness({ plan: { buoc: [] }, answer: GOOD })
+    .hoiDap.ask(USER, 'hồ sơ này mua được không', { nguCanh: PAGE })
+  assert.equal(aboutPage.chi, null)
+})
+
+test('the fast path reads "phòng mình" as the unit the asker heads, from their roles and the catalog', async () => {
+  const catalog = { ...CATALOG, units: [{ code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' }, { code: 'kd', name: 'Phòng Kinh doanh', head: 'tp-kd' }] }
+  const h = harness({ plan: new Error('no model'), answer: new Error('no model'), duongTat: true, catalog })
+  await h.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'Năm nay phòng mình đã chi bao nhiêu?')
+  assert.equal(h.prompts.length, 0, 'the model is never called')
+  assert.equal(h.rpcs('ekg_hoi_tong_hop')[0].p.unit, 'mkt')
 })

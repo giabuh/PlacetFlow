@@ -15,6 +15,18 @@ const OPTS = { yearNow: 2026, coViecCho: true }
 const plan = (q, cat = CAT, opts = OPTS) => ketHoach(q, cat, opts)
 const DA = { cong_cu: 'tong_hop', trang_thai: 'da-duyet' }
 
+test('"phòng mình" is the unit the asker heads, among several, for spending and for a budget', () => {
+  const HEADS = { lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([k, e]) => [k, { ...e, head: `tp-${k}` }])) } }
+  const mine = { ...OPTS, roles: ['nhan-vien', 'tp-mkt'] }
+  assert.deepEqual(plan('Năm nay phòng mình đã chi bao nhiêu?', HEADS, mine), [{ ...DA, don_vi: 'mkt', nam: 2026 }])
+  assert.deepEqual(plan('Ngân sách phòng mình còn bao nhiêu?', HEADS, mine), [{ cong_cu: 'ngan_sach', don_vi: 'mkt' }])
+  // Not a head, or the head of two units: the model decides, as before.
+  assert.equal(plan('Năm nay phòng mình đã chi bao nhiêu?', HEADS, { ...OPTS, roles: ['nhan-vien'] }), null)
+  assert.equal(plan('Năm nay phòng mình đã chi bao nhiêu?', HEADS, { ...OPTS, roles: ['tp-mkt', 'tp-kho'] }), null)
+  // Another unit named: that one, never the asker's.
+  assert.deepEqual(plan('Năm nay phòng Kho vận đã chi bao nhiêu?', HEADS, mine), [{ ...DA, don_vi: 'kho', nam: 2026 }])
+})
+
 test('each shape maps to the plan the model should have made', () => {
   const cases = [
     ['Năm 2026 có bao nhiêu đề nghị bị từ chối?', [{ cong_cu: 'tong_hop', trang_thai: 'tu-choi', nam: 2026 }]],
