@@ -114,7 +114,8 @@ function read(text, cat, yearNow) {
 }
 
 // question → { buoc: raw plan steps (validated later by stepOf, like the model's) } | { hoiLai: the list to ask back } | null.
-function ke(question, cat, { yearNow, coViecCho = false } = {}) {
+// roles: the asker's; "phòng mình" is the one unit whose head role they hold.
+function ke(question, cat, { yearNow, coViecCho = false, roles = [] } = {}) {
   const r = read(question, cat, yearNow)
   if (!r) return null
   const { toks, used, names, periods, has } = r
@@ -129,10 +130,13 @@ function ke(question, cat, { yearNow, coViecCho = false } = {}) {
   const statuses = Object.keys(STATUS).filter((k) => has(...STATUS[k]))
   const groups = Object.keys(GROUP).filter((k) => has(...GROUP[k]))
   const group = groups.length > 1 ? null : groups.length ? groups[0] : has('nao', 'nhat') ? null : undefined
-  const mine = has('minh', 'toi')
-  // "Phòng mình" is the asker's unit only when they see one; never with another unit named.
+  const heads = [...cat.lists.don_vi.values()].filter((e) => e.head && roles.includes(e.head))
+  // "Phòng mình" is the unit the asker heads, when it is one and no other unit is named: then it reads as that unit named.
+  const own = has('minh', 'toi') && !names.don_vi && heads.length === 1 ? heads[0].filter : null
+  const mine = has('minh', 'toi') && !own
+  // Otherwise it is the asker's unit only when they see one; never with another unit named.
   const unitOk = !mine || (!names.don_vi && cat.lists.don_vi.size === 1)
-  const filters = { ...names }
+  const filters = { ...names, ...(own && { don_vi: own }) }
   const budget = has('ngan sach', 'han muc', 'dinh muc')
   const spent = has(...SPENT) || (has('tong tien') && has('da duyet'))
 
@@ -224,8 +228,8 @@ function followUp(truoc, doi, cat, opts) {
 }
 
 // The fast reading of a message, the previous turn considered: { buoc, hieuLa? } | { hoiLai: { cau, can } } | null (the model reads it).
-export function hieuNhanh(question, cat, { yearNow, coViecCho = false, truoc = null } = {}) {
-  const opts = { yearNow, coViecCho }
+export function hieuNhanh(question, cat, { yearNow, coViecCho = false, truoc = null, roles = [] } = {}) {
+  const opts = { yearNow, coViecCho, roles }
   const own = ke(question, cat, opts)
   if (own?.buoc) return own
   if (typeof truoc?.cau === 'string' && truoc.cau.trim()) {

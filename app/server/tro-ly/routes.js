@@ -13,7 +13,7 @@ const BAD = 'Bộ lọc không hợp lệ'
 // The AI queue limits AI questions per person; this bounds everything else per client, including the log rows each call writes.
 const ROUTE_LIMIT = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 
-export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, gw, bffToken, deps = {} }) {
+export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, log, gw, bffToken, deps = {} }) {
   // Mattermost's slash command call (server/tro-ly/chat.js). Outside /api: Mattermost has no Keycloak token; the command token
   // it sends is the check, and the public gateway never forwards /noi-bo.
   app.post('/noi-bo/chat/lenh', async (req, reply) => {
@@ -34,6 +34,12 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, gw, bf
   const getAs = (req) => async (path) => {
     const r = await app.inject({ method: 'GET', url: path, headers: { authorization: req.headers.authorization } })
     return r.statusCode === 200 ? r.json() : null
+  }
+  // A preparer's own POST (the clarification draft) as the asker: JSON on 2xx, else the route's status as an error.
+  const postAs = (req) => async (path, body) => {
+    const r = await app.inject({ method: 'POST', url: path, headers: { authorization: req.headers.authorization }, payload: body ?? {} })
+    if (r.statusCode < 200 || r.statusCode > 299) throw new HttpError(r.statusCode, 'Không chuẩn bị được')
+    return r.json()
   }
   const docNganSach = gw && bffToken ? async () => gw(await bffToken(), '/data/ekg_ngan_sach') : null
   const docTrang = deps.docTrang ?? ((page, req) => readPage(page, getAs(req), { docNganSach }))
@@ -60,6 +66,17 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, gw, bf
         send('buoc', nguCanh ? { ma: 'trang', loai: 'trang', trangThai: 'xong', nhan: 'Đọc trang đang mở', chiTiet: nguCanh.moTa }
           : { ma: 'trang', loai: 'trang', trangThai: 'loi', nhan: 'Đọc trang đang mở', chiTiet: 'Không đọc được trang đang mở' })
       }
+      // A request to do something on this page (spec AI làm giúp người duyệt): the card to confirm, and Hỏi đáp is not asked.
+      const start = Date.now()
+      const lg = page && lamGiup ? await lamGiup.thu({ text: q, trang: page, get: getAs(req), post: postAs(req), user: req.user }) : null
+      if (lg) {
+        send('buoc', { ma: 'lam-giup', loai: 'lam-giup', trangThai: 'xong', nhan: 'Chuẩn bị việc', chiTiet: lg.hanhDong?.tieuDe ?? lg.answer.text })
+        nhatKy.ghi({ username: req.user.username, ho_ten: req.user.name ?? '', roles: req.user.roles ?? [], kenh: 'web', kenh_ten: '', lenh: null,
+          cau_hoi: q.slice(0, 2000), cach: lg.aiNgoai ? 'ai' : 'luat', ket_qua: lg.hanhDong ? 'tra-loi' : 'khong-du', tra_loi: lg.answer.text, so_can_cu: 0, ms: Date.now() - start })
+        send('ket-qua', { ...lg, citations: [], steps: [], search: null, cach: 'lam-giup', rieng: true, deNghi: null, trang: page, nguCanhLoi: !nguCanh })
+        if (!closed) raw.end()
+        return
+      }
       const truoc = truocOf(req.query)
       const nguon = { viecCho: () => docViecCho(getAs(req)) }
       const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh, truoc, nguon })
@@ -81,6 +98,12 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, log, gw, bf
       send('loi', { message: err instanceof HttpError ? err.message : 'Trợ lý chưa trả lời được, hãy thử lại' })
     }
     if (!closed) raw.end()
+  })
+
+  // A hint for Hộp việc ("Có 3 hồ sơ duyệt nhanh được, xem?"); nothing for other pages.
+  app.get('/api/tro-ly/goi-y-viec', ROUTE_LIMIT, async (req) => {
+    if (req.query?.trang !== 'hop-viec' || !lamGiup) return {}
+    return (await lamGiup.goiY({ get: getAs(req) })) ?? {}
   })
 
   app.get('/api/tro-ly/nhat-ky/quyen', async (req) => {

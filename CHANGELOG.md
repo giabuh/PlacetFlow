@@ -7,6 +7,14 @@
 
 ### Added
 
+- **Trợ lý làm giúp người duyệt.** Trên Hộp việc, một hồ sơ đang mở hoặc Tổng quan, câu nhờ làm việc không còn chỉ được trả lời: trợ lý chuẩn bị sẵn một thẻ để người duyệt xem lại, và không có gì chạy cho tới khi họ bấm xác nhận.
+  - Bốn việc: **duyệt nhanh nhóm hồ sơ** (chỉ hồ sơ AI đánh giá Hợp lệ, tác động dưới Cao, không vượt ngân sách; thẻ liệt kê từng hồ sơ, tổng tiền và những hồ sơ bị để lại kèm lý do), **soạn ý kiến trả lại hoặc từ chối** theo đúng lý do người duyệt nói, **xếp việc nên làm trước** kèm lý do, **nhắc người đang giữ / giao tạm** hồ sơ kẹt.
+  - Mã đọc câu trước (`tro-ly/dan-duong.js`); câu mã không chắc mới đưa model chọn trong đúng các việc trên, rồi mã kiểm lại từng tham số (số tiền, tên người phải có trong câu). Claude chỉ được hỏi khi bật `LLM_FALLBACK=anthropic`, và câu trả lời được gắn nhãn AI ngoài.
+  - Xác nhận đi qua các route có sẵn (`/api/tasks/batch`, ô quyết định của hồ sơ, `/api/ban-tin/nhac`, `/api/ban-tin/giao-tam`), nên mọi kiểm tra quyền và điều kiện vẫn chạy lại. Hộp đen ghi thêm `troLy { viec, cau }` khi quyết định do trợ lý chuẩn bị.
+  - Thẻ trong trợ lý nổi: bỏ chọn một hồ sơ thì nút duyệt nhanh đếm lại số và tổng tiền; ý kiến trả lại chỉ được điền vào ô quyết định (viền tím) và người duyệt tự bấm Xác nhận; thứ tự gợi ý chỉ sắp lại Hộp việc trên màn hình, có nút **Bỏ sắp xếp**; nhắc gửi từng dòng; giao tạm hỏi lý do khi câu nói chưa có. Hộp việc hiện chip **Có N hồ sơ duyệt nhanh được, xem?** khi có từ 2 hồ sơ.
+  - Route mới `GET /api/tro-ly/goi-y-viec`; `huong` cho `POST /api/tasks/:id/clarification`; `?gon=1` cho `GET /api/ban-tin`.
+  - Bộ đo `scripts/eval-tro-ly-viec.sh` (30 câu dev, 15 câu holdout chưa chạy). Bộ dev ngày 12/11: chỉ mã 25/30 việc đúng; mã cùng Ollama `qwen3:4b-instruct` 28/30 việc đúng, 11/12 tham số đúng (`app/eval/results/tro-ly-viec-*-2026-11-12-2.json`).
+
 - **AI tại chỗ làm chính và dự phòng AI ngoài tùy chọn (`LLM_FALLBACK=anthropic`).**
   - Mọi chỗ gọi một công cụ trên Ollama đều tự hỏi lại một lần kèm lược đồ JSON khi model trả lời bằng chữ thường (trước đây chỉ Hỏi đáp có bước này).
   - Tùy chọn `LLM_FALLBACK=anthropic` kèm `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống): model trên máy chủ vẫn làm chính; chỉ khi một lượt gọi lỗi, quá thời gian chờ, vẫn sai định dạng sau lần hỏi lại theo lược đồ, hoặc một phần của **AI vẽ quy trình** bị bước kiểm tra loại bỏ hoàn toàn (`failedParts`), máy chủ mới thử lại đúng lượt đó bằng Claude, ghi log chức năng và lý do (không ghi nội dung) và hiện nhãn **Dùng AI ngoài** trên màn hình (Hỏi đáp, trợ lý nổi, đánh giá hồ sơ, kiểm tra bản nháp, tóm tắt tác động, AI vẽ quy trình). Tắt biến này, thiếu khóa hoặc mất mạng thì chỉ dùng kết quả tại chỗ.
@@ -79,6 +87,8 @@
 - Trợ lý trong Mattermost: nhắn riêng hoặc @dxos để hỏi, lệnh /hoi và /tro-giup có gợi ý; trả lời bằng quyền của người hỏi (token exchange của Keycloak), dữ liệu riêng chỉ gửi tin nhắn riêng.
 
 ### Fixed
+
+- **Hỏi đáp hiểu câu định chi trên mọi trang**: "mua máy in khoảng 45tr được không và làm sao" trên Hộp việc giờ được đọc là câu định chi ("tr", "k" là đơn vị tiền; "làm sao", "thế nào", "cần gì" là câu hỏi), trừ khi câu nói về chính trang đang mở ("hồ sơ này").
 
 - Trợ lý suy luận trước mắt và tóm tắt tác động trên model nhỏ tại chỗ: khi model lập kế hoạch bỏ trống `chi` ở câu hỏi có được chi hay phải làm gì, mã tự đọc món chi, số tiền và đơn vị/loại chi duy nhất từ câu hỏi để chạy đủ ba bước đọc cố định và soạn nháp đề nghị; bước kiểm số của tóm tắt tác động coi cách viết tiền có đơn vị (`12 triệu`, `12 tr`, `12 triệu đồng`) bằng đúng `12.000.000` khi đối chiếu với dữ kiện.
 - `scripts/reset-demo.sh` xoá cả volume tệp của Chat (`mmdata`): cơ sở dữ liệu Chat đã bị xoá cùng `pgdata`, nên tệp đính kèm cũ thành tệp mồ côi.

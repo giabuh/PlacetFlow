@@ -24,7 +24,7 @@ async function harness(t, over = {}) {
       return { seq: 1 }
     }
     if (path === '/workflow/runtime/tasks/t1') {
-      if (opts.method) { state.order.push('complete'); if (state.reject) throw Object.assign(new Error('x'), { detail: 'POST -> 409' }) }
+      if (opts.method) { state.order.push('complete'); (state.completes ??= []).push(opts.body); if (state.reject) throw Object.assign(new Error('x'), { detail: 'POST -> 409' }) }
       return opts.method ? null : state.task
     }
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-mkt' }]
@@ -64,6 +64,9 @@ test('a reviewer or staff member of an expense request gets its impact; the subm
   assert.equal(res.json().level, 'trung-binh')
   assert.deepEqual(res.json().summary, { text: 'Tóm tắt', by: 'template' })
   assert.equal(res.json().syncedAt, '2026-11-01T01:00:00Z')
+  const quiet = await call('GET', '/api/tasks/t1/impact?gon=1')
+  assert.equal(quiet.json().summary, null, 'gon=1: the figures without the AI summary')
+  assert.equal(quiet.json().level, 'trung-binh')
   state.review = false
   assert.equal((await call('GET', '/api/tasks/t1/impact')).statusCode, 200, 'a staff step: candidate groups, no decision, no assignee')
   state.task = { ...state.task, taskDefinitionKey: 'supplement', assignee: 'nv.mkt' }
@@ -170,6 +173,24 @@ test('batch approval seals each task it completes', async (t) => {
   assert.equal(state.seals[0].body.p.quyet_dinh, 'duyet')
 })
 
+test('a decision the assistant prepared is marked in the black box only, never in the workflow; a bad mark is refused', async (t) => {
+  const { state, call } = await harness(t)
+  const troLy = { viec: 'duyet-nhanh', cau: 'duyệt giúp các hồ sơ hợp lệ dưới 5tr' }
+  assert.deepEqual((await call('POST', '/api/tasks/batch', { ids: ['t1'], troLy })).json().done, ['t1'])
+  assert.deepEqual(state.seals[0].body.p.noi_dung.troLy, troLy)
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi', comment: 'Từ chối: vượt ngân sách.' }, troLy: { viec: 'soan-y-kien', cau: 'từ chối vì vượt ngân sách' } })).statusCode, 200)
+  assert.equal(state.seals[1].body.p.noi_dung.troLy.viec, 'soan-y-kien')
+  assert.ok(state.completes.every((b) => !JSON.stringify(b).includes('troLy')))
+  await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.equal(state.seals[2].body.p.noi_dung.troLy, undefined)
+  const before = state.completes.length
+  for (const bad of [{ viec: 'xoa', cau: 'x' }, { viec: 'nhac', cau: 'x'.repeat(301) }, 'duyet-nhanh', { viec: 'nhac' }]) {
+    assert.equal((await call('POST', '/api/tasks/batch', { ids: ['t1'], troLy: bad })).statusCode, 400)
+    assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' }, troLy: bad })).statusCode, 400)
+  }
+  assert.equal(state.completes.length, before)
+})
+
 test('the seal is read before the Flowable complete; a seal write that fails logs an error and a token failure after the complete never fails the decision', async (t) => {
   const lines = []
   const { state, call } = await harness(t, { sealDown: true, tokenDownAfterComplete: true,
@@ -189,4 +210,17 @@ test('the requester\'s own supplement step never seals', async (t) => {
     task: { id: 't1', name: 'Bổ sung', taskDefinitionKey: 'supplement', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: 'nv.mkt' } })
   assert.equal((await call('POST', '/api/tasks/t1', { values: { title: 'x' } })).statusCode, 200)
   assert.equal(state.seals.length, 0)
+})
+
+test('end to end: the assistant prepares a quick approval from the live inbox, and the confirmation seals its mark', async (t) => {
+  const { state, call } = await harness(t)
+  const res = await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt giúp các hồ sơ hợp lệ dưới 50 triệu')}&trang=hop-viec`)
+  const out = res.body.trim().split('\n\n').map((b) => b.split('\n')).find((l) => l[0] === 'event: ket-qua')
+  const card = JSON.parse(out[1].slice(6)).hanhDong
+  assert.deepEqual(card.muc.map((m) => [m.id, m.soTien]), [['t1', 45_000_000]])
+  assert.equal(card.xacNhan.url, '/api/tasks/batch')
+  assert.equal(state.seals.length, 0, 'nothing approved before the confirmation')
+  const done = await call('POST', card.xacNhan.url, { ...card.xacNhan.body, [card.xacNhan.truongId]: card.muc.map((m) => m.id), troLy: card.troLy })
+  assert.deepEqual(done.json().done, ['t1'])
+  assert.deepEqual(state.seals[0].body.p.noi_dung.troLy, { viec: 'duyet-nhanh', cau: 'duyệt giúp các hồ sơ hợp lệ dưới 50 triệu' })
 })

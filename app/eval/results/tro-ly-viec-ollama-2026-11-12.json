@@ -1,0 +1,338 @@
+{
+  "summary": {
+    "file": "tro-ly-viec-cases.json",
+    "date": "2026-11-12",
+    "noModel": false,
+    "provider": "ollama",
+    "model": "qwen3:4b-instruct",
+    "effort": "low",
+    "sourceSha256": "d0272e59be2c491822be1ba7a0b684131b8ce837a28fdf2ad597e93464ba3bed",
+    "cases": 30,
+    "viecDung": 27,
+    "slotCases": 12,
+    "slotDung": 10
+  },
+  "results": [
+    {
+      "id": "d01",
+      "cau": "duyệt giúp tôi mấy hồ sơ hợp lệ dưới 3 triệu",
+      "trang": "hop-viec",
+      "mong": "duyet-nhanh",
+      "viec": "duyet-nhanh",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "tien": {
+          "duoi": 3000000
+        }
+      }
+    },
+    {
+      "id": "d02",
+      "cau": "duyệt hết mấy đề nghị tạm ứng hợp lệ đi",
+      "trang": "hop-viec",
+      "mong": "duyet-nhanh",
+      "viec": "duyet-nhanh",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d03",
+      "cau": "cho qua hết mấy hồ sơ hợp lệ nhỏ hơn 2tr",
+      "trang": "hop-viec",
+      "mong": "duyet-nhanh",
+      "viec": "duyet-nhanh",
+      "viecDung": true,
+      "slotDung": false,
+      "slots": {
+        "tien": {
+          "tren": 2000000
+        }
+      }
+    },
+    {
+      "id": "d04",
+      "cau": "duyệt loạt hồ sơ từ 1tr đến 4tr",
+      "trang": "hop-viec",
+      "mong": "duyet-nhanh",
+      "viec": "duyet-nhanh",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "tien": {
+          "tren": 1000000,
+          "duoi": 4000000
+        }
+      }
+    },
+    {
+      "id": "d05",
+      "cau": "hồ sơ nào được duyệt rồi?",
+      "trang": "hop-viec",
+      "mong": "hoi-dap",
+      "viec": "hoi-dap",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d06",
+      "cau": "tháng này đã duyệt bao nhiêu hồ sơ?",
+      "trang": "hop-viec",
+      "mong": "hoi-dap",
+      "viec": "hoi-dap",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d07",
+      "cau": "mua máy chiếu 30tr được không",
+      "trang": "hop-viec",
+      "mong": "hoi-dap",
+      "viec": "hoi-dap",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d08",
+      "cau": "nên xử lý cái nào trước?",
+      "trang": "hop-viec",
+      "mong": "xep-viec",
+      "viec": "xep-viec",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d09",
+      "cau": "sắp xếp giúp tôi việc theo mức gấp",
+      "trang": "hop-viec",
+      "mong": "xep-viec",
+      "viec": "xep-viec",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d10",
+      "cau": "cái gì gấp thì làm trước",
+      "trang": "hop-viec",
+      "mong": "xep-viec",
+      "viec": "xep-viec",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d11",
+      "cau": "nhắc trưởng phòng duyệt giúp",
+      "trang": "hop-viec",
+      "mong": "nhac",
+      "viec": "nhac",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d12",
+      "cau": "nhắc mấy bước đang kẹt quá hạn",
+      "trang": "tong-quan",
+      "mong": "nhac",
+      "viec": "nhac",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d13",
+      "cau": "réo mấy người đang ngâm hồ sơ",
+      "trang": "tong-quan",
+      "mong": "nhac",
+      "viec": "nhac",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d14",
+      "cau": "giao tạm hồ sơ kẹt cho Quân vì trưởng phòng nghỉ phép",
+      "trang": "tong-quan",
+      "mong": "giao-tam",
+      "viec": "giao-tam",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "nguoi": "Quân",
+        "lyDo": "trưởng phòng nghỉ phép"
+      }
+    },
+    {
+      "id": "d15",
+      "cau": "giao tạm mấy hồ sơ mua sắm cho Hoàng Thu Hà",
+      "trang": "tong-quan",
+      "mong": "giao-tam",
+      "viec": "giao-tam",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "nguoi": "Hoàng Thu Hà"
+      }
+    },
+    {
+      "id": "d16",
+      "cau": "phòng nào đang chi nhiều nhất?",
+      "trang": "tong-quan",
+      "mong": "hoi-dap",
+      "viec": "hoi-dap",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d17",
+      "cau": "hồ sơ nào đang kẹt lâu nhất?",
+      "trang": "tong-quan",
+      "mong": "hoi-dap",
+      "viec": "hoi-dap",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d18",
+      "cau": "trả lại, thiếu hợp đồng",
+      "trang": "ho-so",
+      "mong": "soan-y-kien",
+      "viec": "soan-y-kien",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "quyetDinh": "bo-sung",
+        "lyDo": "thiếu hợp đồng"
+      }
+    },
+    {
+      "id": "d19",
+      "cau": "yêu cầu bổ sung báo giá thứ hai",
+      "trang": "ho-so",
+      "mong": "soan-y-kien",
+      "viec": "soan-y-kien",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "quyetDinh": "bo-sung",
+        "lyDo": "báo giá thứ hai"
+      }
+    },
+    {
+      "id": "d20",
+      "cau": "từ chối vì không có trong kế hoạch năm",
+      "trang": "ho-so",
+      "mong": "soan-y-kien",
+      "viec": "soan-y-kien",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "quyetDinh": "tu-choi",
+        "lyDo": "không có trong kế hoạch năm"
+      }
+    },
+    {
+      "id": "d21",
+      "cau": "không duyệt, giá cao hơn thị trường",
+      "trang": "ho-so",
+      "mong": "soan-y-kien",
+      "viec": "soan-y-kien",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "quyetDinh": "tu-choi",
+        "lyDo": "giá cao hơn thị trường"
+      }
+    },
+    {
+      "id": "d22",
+      "cau": "gạch hồ sơ này, trùng với đề nghị tuần trước",
+      "trang": "ho-so",
+      "mong": "soan-y-kien",
+      "viec": "khong-ro",
+      "viecDung": false,
+      "slotDung": false,
+      "slots": {
+        "quyetDinh": null
+      }
+    },
+    {
+      "id": "d23",
+      "cau": "hồ sơ này có vượt ngân sách không?",
+      "trang": "ho-so",
+      "mong": "hoi-dap",
+      "viec": "hoi-dap",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d24",
+      "cau": "người gửi đã từng bị trả lại chưa?",
+      "trang": "ho-so",
+      "mong": "hoi-dap",
+      "viec": "hoi-dap",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d25",
+      "cau": "thiếu hóa đơn, trả lại giúp tôi",
+      "trang": "ho-so",
+      "mong": "soan-y-kien",
+      "viec": "soan-y-kien",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "quyetDinh": "bo-sung",
+        "lyDo": "thiếu hóa đơn"
+      }
+    },
+    {
+      "id": "d26",
+      "cau": "duyệt hồ sơ này",
+      "trang": "ho-so",
+      "mong": "khong-ro",
+      "viec": "duyet-nhanh",
+      "viecDung": false,
+      "slotDung": null
+    },
+    {
+      "id": "d27",
+      "cau": "trả lại thiếu báo giá",
+      "trang": "hop-viec",
+      "mong": "khong-ro",
+      "viec": "khong-ro",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d28",
+      "cau": "xin chào",
+      "trang": "hop-viec",
+      "mong": "hoi-dap",
+      "viec": "nhac",
+      "viecDung": false,
+      "slotDung": null
+    },
+    {
+      "id": "d29",
+      "cau": "ưu tiên giúp tôi mấy hồ sơ",
+      "trang": "hop-viec",
+      "mong": "xep-viec",
+      "viec": "xep-viec",
+      "viecDung": true,
+      "slotDung": null
+    },
+    {
+      "id": "d30",
+      "cau": "duyệt tất cả hồ sơ hợp lệ trên 10 triệu",
+      "trang": "hop-viec",
+      "mong": "duyet-nhanh",
+      "viec": "duyet-nhanh",
+      "viecDung": true,
+      "slotDung": true,
+      "slots": {
+        "tien": {
+          "tren": 10000000
+        }
+      }
+    }
+  ]
+}

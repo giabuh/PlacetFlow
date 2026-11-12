@@ -143,3 +143,27 @@ test('the inbox row of a system task names no sender after "từ" and shows "H�
   assert.match(html, />Hệ thống</)
   assert.match(html, />Chưa tính được</)
 })
+
+test('the inbox offers the assistant hint, which asks at once, and keeps the suggested order until it is dropped', async () => {
+  const { mountSfc } = await import('../../../../dev/mount-sfc.mjs')
+  const { ref } = await import('vue')
+  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.js')
+  const { asked } = await import('../../tro-ly/ask.js')
+  const { sapXep } = await import('../../tro-ly/lam-giup.js')
+  const tasks = ['a', 'b', 'c'].map((id) => ({ id, name: 'Duyệt', title: `Hồ sơ ${id}`, processKey: 'mua-sam', aiVerdict: 'hop-le' }))
+  const callApi = async (path) => (path === '/tro-ly/goi-y-viec?trang=hop-viec' ? { cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 3 hồ sơ duyệt nhanh được, xem?' } : {})
+  sapXep.value = { ids: ['c', 'a'], at: 1 }
+  const page = await mountSfc('features/requests/Tasks.vue', { tasks, handled: [], busy: '', callApi,
+    provide: { [RUN]: () => {}, [REFRESH]: () => {}, [NAVIGATE]: () => {}, [ROUTE]: ref({ name: 'tasks', params: {}, query: {} }) } })
+  await page.settle()
+  // UiTable draws the rows twice (table and phone cards); the first three are the table.
+  const order = () => page.text.match(/Hồ sơ [abc]/g).slice(0, 3).join(',')
+  assert.equal(order(), 'Hồ sơ c,Hồ sơ a,Hồ sơ b')
+  await page.click('goi-y-lam-giup')
+  assert.equal(asked.value.text, 'duyệt giúp các hồ sơ hợp lệ')
+  assert.equal(asked.value.gui, true)
+  await page.click('bo-sap-xep')
+  assert.equal(sapXep.value, null)
+  assert.equal(order(), 'Hồ sơ a,Hồ sơ b,Hồ sơ c')
+  page.unmount()
+})

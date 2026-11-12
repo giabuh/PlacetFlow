@@ -2,8 +2,10 @@
 <!-- Tasks waiting for the user, filtered by process, AI label and impact level (kept in the route query), bulk approval of the AI-valid
      ones shown, and requests they already passed on. -->
 <script setup>
-import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
+import { askAssistant } from '../tro-ly/ask.js'
+import { sapXep, theoThuTu } from '../tro-ly/lam-giup.js'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.js'
@@ -18,7 +20,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
-const props = defineProps({ tasks: { type: Array, required: true }, handled: { type: Array, required: true }, busy: String })
+const props = defineProps({ tasks: { type: Array, required: true }, handled: { type: Array, required: true }, busy: String, callApi: { type: Function, default: api } })
 // The assistant reads this list as "this page" while it is open.
 onMounted(() => datTrang({ loai: 'hop-viec' }))
 onBeforeUnmount(() => roiTrang({ loai: 'hop-viec' }))
@@ -34,7 +36,8 @@ const aiOptions = toOptions(AI_FILTERS)
 const impactOptions = toOptions(IMPACT_FILTERS)
 const options = computed(() => processOptions(props.tasks, filter.value.process))
 const setFilter = (change) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
-const filtered = computed(() => filterTasks(props.tasks, filter.value))
+// The assistant's suggested order, while the person keeps it (TheLamGiup.vue); only the view changes.
+const filtered = computed(() => theoThuTu(filterTasks(props.tasks, filter.value), sapXep.value?.ids))
 const hasFilter = computed(() => !!(filter.value.process || filter.value.ai || filter.value.muc))
 
 // The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
@@ -58,6 +61,15 @@ const approveValid = () => run('Đang duyệt…', async () => {
   toast({ title: `Đã duyệt ${done}, bỏ qua ${skipped}` })
 })
 
+// The assistant's hint ("Có 3 hồ sơ duyệt nhanh được, xem?"), read again when the list changes; no hint on any error.
+const goiY = ref(null)
+const docGoiY = async () => {
+  try { const r = await props.callApi('/tro-ly/goi-y-viec?trang=hop-viec'); goiY.value = r?.cau ? r : null } catch { goiY.value = null }
+}
+onMounted(docGoiY)
+const boSapXep = () => { sapXep.value = null }
+watch(() => props.tasks.length, docGoiY)
+
 const taskColumns = [
   { key: 'task', label: T('hoSo'), primary: true },
   { key: 'step', label: 'Bước của tôi' },
@@ -75,6 +87,15 @@ const handledColumns = [
 
 <template>
   <div class="flex flex-col gap-4">
+    <div v-if="goiY || sapXep" class="flex flex-wrap items-center gap-2">
+      <button v-if="goiY" id="goi-y-lam-giup" type="button" :disabled="!!busy"
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded-pill border border-blue bg-blue-tint px-3 py-1.5 text-small font-semibold text-blue hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-55"
+        @click="askAssistant(goiY.cau, { gui: true })"><span aria-hidden="true">✦</span>{{ goiY.nhan }}</button>
+      <span v-if="sapXep" class="inline-flex items-center gap-2 rounded-pill bg-paper px-3 py-1 text-micro font-semibold text-violet">
+        Đang theo thứ tự trợ lý gợi ý
+        <button id="bo-sap-xep" type="button" class="cursor-pointer text-blue hover:underline" @click="boSapXep">Bỏ sắp xếp</button>
+      </span>
+    </div>
     <UiPanel title="Việc đang chờ" flush>
       <template v-if="validTasks.length" #actions>
         <UiButton variant="primary" size="sm" :disabled="!!busy" @click="approveValid">Duyệt {{ validTasks.length }} {{ t('hoSo') }} hợp lệ</UiButton>

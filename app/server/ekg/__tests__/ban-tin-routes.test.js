@@ -58,6 +58,14 @@ test('the leaders get every item, the overdue reviews of every group and a summa
   assert.deepEqual(asked.find((a) => a.path === '/data/rpc/ekg_ban_tin').body.p.from.length, 10)
 })
 
+test('a quiet read (gon=1) gives the same items without the AI summary', async (t) => {
+  const { app } = await harness(t, { username: 'gd.khang', roles: ['ban-giam-doc'], token: 'u' })
+  const res = await app.inject({ method: 'GET', url: '/api/ban-tin?gon=1', headers: { authorization: 'Bearer test' } })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().items.map((i) => i.code), ['sharedContact', 'overdue', 'warrantySoon'])
+  assert.equal(res.json().summary, null)
+})
+
 test('a head gets the items of their unit, overdue reviews of their groups only, never a contact match', async (t) => {
   const { asked, get } = await harness(t, { username: 'dt.doixe', roles: ['truong-doi-xe'], token: 'u' })
   const body = (await get()).json()

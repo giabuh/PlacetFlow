@@ -20,6 +20,7 @@ import { revealTarget } from '../../core/target.js'
 import BuocSuyLuan from './BuocSuyLuan.vue'
 import GoiYTroLy from './GoiYTroLy.vue'
 import GiaDiem from './GiaDiem.vue'
+import TheLamGiup from './TheLamGiup.vue'
 import NutDoThi from '../ekg/NutDoThi.vue'
 import UiButton from '../../ui/UiButton.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
@@ -43,7 +44,12 @@ const navigate = inject(NAVIGATE, null)
 
 // A question a page handed over (see ask.js) opens the window with it typed in; the person still sends it.
 // No text ("Hỏi thêm về hồ sơ này") only opens it.
-watch(asked, (a) => { if (!a) return; if (a.text) question.value = String(a.text).slice(0, MAX); show() }, { immediate: true })
+watch(asked, (a) => {
+  if (!a) return
+  if (a.text) question.value = String(a.text).slice(0, MAX)
+  show()
+  if (a.gui && a.text) send()
+}, { immediate: true })
 
 async function show() {
   open.value = true
@@ -103,6 +109,8 @@ async function point(i, c) {
   show()
 }
 const lastAi = computed(() => tin.value.findLastIndex((m) => m.ai))
+// A prepared action's outcome stays with its message, so the card shows as done after a reload.
+const ghiKetQua = (i, k) => { tin.value = tin.value.map((m, j) => (j === i ? { ...m, ketQua: { ...m.ketQua, ...k } } : m)) }
 
 const goiYOf = (m) => m.answer?.chi?.goiY ?? null
 const barOf = (m) => {
@@ -219,6 +227,8 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
               <p v-if="m.answer.nguCanhLoi" class="text-micro text-amber">Không đọc được trang đang mở, câu trả lời dựa trên dữ liệu chung.</p>
               <p v-if="m.answer.hieuLa" class="text-micro text-fog">Hiểu là: {{ m.answer.hieuLa }}</p>
               <p class="whitespace-pre-line wrap-anywhere">{{ m.answer.answer.text }}</p>
+              <TheLamGiup v-if="m.answer.hanhDong" :h="m.answer.hanhDong" :ket-qua="m.ketQua ?? null" :trang="trang"
+                @xong="(k) => ghiKetQua(i, k)" @hoi="(c) => send(c)" />
               <ul v-if="m.answer.citations?.length" class="flex flex-wrap gap-1.5" aria-label="Nguồn">
                 <li v-for="c in m.answer.citations" :key="c.key" class="flex min-w-0 max-w-full items-center gap-1">
                   <a v-if="c.href" :href="c.href" class="block min-w-0 max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
