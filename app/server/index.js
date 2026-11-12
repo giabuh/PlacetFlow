@@ -200,8 +200,7 @@ app.decorate('troLyChat', troLyChat)
 app.decorate('chat', null)
 
 // The landing's sample content names school words; a clean deployment must not serve it (spec: clean deployments).
-app.addHook('onRequest', async (req, reply) => { if (!servesSample(req.url, DEMO_DATA)) return reply.code(404).send({ error: 'not_found' }) })
-app.register(fastifyStatic, { root: join(ROOT, 'dist') })
+app.register(fastifyStatic, { root: join(ROOT, 'dist'), allowedPath: (pathname) => servesSample(pathname, DEMO_DATA) })
 return app
 }
 

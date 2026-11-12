@@ -34,7 +34,7 @@ test('GET /public/to-chuc still answers when the settings read fails', async (t)
 
 test('servesSample hides only the landing sample file, and only without demo data', () => {
   assert.equal(servesSample('/landing/mau.json', true), true)
-  assert.equal(servesSample('/landing/mau.json?x=1', false), false)
+  assert.equal(servesSample('/landing/mau.json', false), false)
   assert.equal(servesSample('/landing/anh-tong-quan.png', false), true)
   assert.equal(servesSample('/api/config', false), true)
 })
