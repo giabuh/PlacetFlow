@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Role labels of the demo school (the roles of platform/keycloak/realm-dxos.json that realm-sach.json does not have),
+-- Role labels of the demo school (the roles of platform/keycloak/realm-placetflow.json that realm-sach.json does not have),
 -- applied only when DEMO_DATA is not false. Same rule as 005_vai_tro.sql: a label someone changed is kept. Safe to run many times.
 
 INSERT INTO api.vai_tro (ma, ten, phong_ban, ten_mau, phong_ban_mau)

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { loadWords, findSchoolWords, htmlText, jsonStrings, missingEvidence } from '../app/eval/school-words.js'
 
 const { ADMIN_TOKEN, STAFF_TOKEN, TASK_TOKEN, TASK_ID, DOC_ID, PDF_FILE } = process.env
-const PUB = process.env.DXOS_URL ?? 'http://localhost:9080'
+const PUB = process.env.PLACETFLOW_URL ?? 'http://localhost:9080'
 const WORDS = loadWords(new URL('../app/examples/school-words.txt', import.meta.url))
 const BOTH_PATHS = ['/config', '/roles', '/processes', '/tasks', '/requests', '/documents', '/overview', '/insights/processes']
 const ADMIN_PATHS = ['/admin/processes', '/admin/builder/catalog']
@@ -75,8 +75,8 @@ await crawl('/')
 await crawl(`/v/${DOC_ID}`)
 const paperText = execFileSync('pdftotext', ['-enc', 'UTF-8', '-layout', PDF_FILE, '-'], { encoding: 'utf8' })
 scan('the paper', paperText)
-const login = new URL(`${PUB}/auth/realms/dxos/protocol/openid-connect/auth`)
-for (const [k, v] of Object.entries({ client_id: 'dxos-web', response_type: 'code', scope: 'openid', redirect_uri: `${PUB}/` })) login.searchParams.set(k, v)
+const login = new URL(`${PUB}/auth/realms/placetflow/protocol/openid-connect/auth`)
+for (const [k, v] of Object.entries({ client_id: 'placetflow-web', response_type: 'code', scope: 'openid', redirect_uri: `${PUB}/` })) login.searchParams.set(k, v)
 const loginPage = await get(login)
 // The page as a reader sees it: tags gone (as a space and as nothing: "sinh<b></b>viên"), entities decoded.
 scan('the login page', loginPage, [htmlText(loginPage), htmlText(loginPage, '')])

@@ -18,7 +18,7 @@ test('student sees only the work group, with "Cần bổ sung" instead of the re
 test('canReview: a role with a department reviews, read from the role list, so any organization\'s own roles work', () => {
   const catalog = [{ ma: 'ke-toan', phong_ban: 'Phòng Kế toán' }, { ma: 'nhan-vien', phong_ban: '' }, { ma: 'quan-tri-he-thong', phong_ban: '' }]
   assert.equal(canReview(['nhan-vien'], catalog), false)
-  assert.equal(canReview(['default-roles-dxos', 'offline_access', 'quan-tri-he-thong'], catalog), false)
+  assert.equal(canReview(['default-roles-placetflow', 'offline_access', 'quan-tri-he-thong'], catalog), false)
   assert.equal(canReview(['nhan-vien', 'ke-toan'], catalog), true)
   assert.equal(canReview(['nhan-vien'], null), true, 'before the role list loads')
   assert.equal(canReview(['nhan-vien'], []), true, 'an unreadable role list')
@@ -149,11 +149,11 @@ test('crumbs follow the route', () => {
 test('role label under the logo', () => {
   const catalog = [{ ma: 'ctsv', ten: 'Cán bộ Công tác sinh viên' }, { ma: 'phong-dao-tao', ten: 'Chuyên viên Phòng Đào tạo' },
     { ma: 'quan-tri-quy-trinh', ten: 'Quản trị quy trình' }, { ma: 'giang-vien', ten: '' }]
-  assert.equal(roleLabel(['default-roles-dxos', 'quan-tri-quy-trinh', 'phong-dao-tao'], catalog), 'Chuyên viên Phòng Đào tạo')
+  assert.equal(roleLabel(['default-roles-placetflow', 'quan-tri-quy-trinh', 'phong-dao-tao'], catalog), 'Chuyên viên Phòng Đào tạo')
   assert.equal(roleLabel(['ctsv', 'quan-tri-quy-trinh'], catalog), 'Cán bộ Công tác sinh viên')
   assert.equal(roleLabel(['giang-vien'], catalog), 'giang-vien')
-  assert.equal(roleLabel(['default-roles-dxos', 'offline-only'], catalog), 'offline-only')
-  assert.equal(roleLabel(['default-roles-dxos'], catalog), '')
+  assert.equal(roleLabel(['default-roles-placetflow', 'offline-only'], catalog), 'offline-only')
+  assert.equal(roleLabel(['default-roles-placetflow'], catalog), '')
   assert.equal(roleLabel(['ctsv'], null), '')
 })
 
@@ -166,7 +166,7 @@ test('role label prefers a role of an office (phong_ban), then registry order', 
     { ma: 'quan-tri-quy-trinh', ten: 'Quản trị quy trình (tải BPMN/DMN)', phong_ban: '' },
     { ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính - Tổng hợp', phong_ban: 'Phòng Hành chính - Tổng hợp' },
   ]
-  assert.equal(roleLabel(['default-roles-dxos', 'nhan-vien', 'tp-hcth'], catalog), 'Trưởng phòng Hành chính - Tổng hợp')
+  assert.equal(roleLabel(['default-roles-placetflow', 'nhan-vien', 'tp-hcth'], catalog), 'Trưởng phòng Hành chính - Tổng hợp')
   assert.equal(roleLabel(['ctsv', 'quan-tri-quy-trinh'], catalog), 'Cán bộ Công tác sinh viên')
   assert.equal(roleLabel(['quan-tri-quy-trinh', 'phong-dao-tao'], catalog), 'Chuyên viên Phòng Đào tạo')
   assert.equal(roleLabel(['quan-tri-quy-trinh'], catalog), 'Quản trị quy trình (tải BPMN/DMN)')
@@ -176,7 +176,7 @@ test('role label prefers a role of an office (phong_ban), then registry order', 
 
 test('role label skips Keycloak built-in roles', () => {
   const catalog = [{ ma: 'ctsv', ten: 'Cán bộ Công tác sinh viên' }]
-  const builtIn = ['default-roles-dxos', 'default-roles-master', 'offline_access', 'uma_authorization']
+  const builtIn = ['default-roles-placetflow', 'default-roles-master', 'offline_access', 'uma_authorization']
   assert.equal(roleLabel(builtIn, catalog), '')
   assert.equal(roleLabel(builtIn, []), '')
   assert.equal(roleLabel(['offline_access', 'uma_authorization', 'ctsv'], catalog), 'Cán bộ Công tác sinh viên')

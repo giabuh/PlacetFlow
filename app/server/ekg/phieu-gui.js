@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Mức 3 "Tự đọc và ghi": a ticket the owner agreed to goes to the receive address IT set for its source, signed as the webhook
-// signs (X-DXOS-Signature over the exact body kept on the ticket) and retried on the chat's schedule. The department's software
+// signs (X-PlacetFlow-Signature over the exact body kept on the ticket) and retried on the chat's schedule. The department's software
 // writes the change itself: 2xx means it took it (PlacetFlow reads the source again at once to check), 409 means it refused it (its
 // message is kept), anything else is tried again until MAX_ATTEMPTS, then the ticket shows as gui-loi for the administrator.
 import { signature } from '../integrations/webhook.js'
@@ -19,8 +19,8 @@ export function createPhieuGui({ gw, bffToken, fetcher = fetch, log = console, n
     if (!to?.dia_chi || !receiveUrlOk(to.dia_chi, env)) throw new Error('Nguồn chưa có địa chỉ nhận thay đổi hợp lệ')
     return fetcher(to.dia_chi, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-DXOS-Event': 'phieu.thay-doi', 'X-DXOS-Delivery': maPhieu(row.id),
-        'X-DXOS-Signature': signature(to.khoa_bi_mat, row.gui_than) },
+      headers: { 'Content-Type': 'application/json', 'X-PlacetFlow-Event': 'phieu.thay-doi', 'X-PlacetFlow-Delivery': maPhieu(row.id),
+        'X-PlacetFlow-Signature': signature(to.khoa_bi_mat, row.gui_than) },
       body: row.gui_than,
       // A redirect is a failure: the change goes to the address IT set, nothing else.
       redirect: 'manual',

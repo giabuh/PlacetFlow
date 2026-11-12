@@ -65,7 +65,7 @@ function fakes({ users = { u2280600001: 'U1' }, failPosts = false } = {}) {
     calls.push([method, path, body])
     if (path === '/users/me') return { id: 'BOT' }
     if (path.startsWith('/users/username/')) { const id = users[decodeURIComponent(path.split('/').pop())]; return id ? { id } : null }
-    if (path === '/teams/name/dxos') return { id: 'TEAM' }
+    if (path === '/teams/name/placetflow') return { id: 'TEAM' }
     if (path.includes('/channels/name/')) return null
     if (method === 'POST' && path === '/channels') return { id: `CH-${body.name}`, display_name: body.display_name }
     if (path === '/channels/direct') return { id: `DM-${body[1]}` }

@@ -62,8 +62,8 @@ function refuse(why) {
 }
 
 async function tokenOf(username) {
-  const r = await fetch(`${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms/dxos/protocol/openid-connect/token`, {
-    method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'dxos-web', username, password: process.env.DEMO_USER_PASSWORD ?? '' }) })
+  const r = await fetch(`${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms/placetflow/protocol/openid-connect/token`, {
+    method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username, password: process.env.DEMO_USER_PASSWORD ?? '' }) })
   const t = (await r.json().catch(() => ({}))).access_token
   if (!t) throw new Error(`no token for ${username} (status ${r.status})`)
   return t

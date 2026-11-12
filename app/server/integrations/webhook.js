@@ -108,8 +108,8 @@ export function createWebhook({ gw, bffToken, config, url, fetcher = fetch, log 
   async function deliver(row) {
     const res = await fetcher(config.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-DXOS-Event': row.event, 'X-DXOS-Delivery': row.key,
-        'X-DXOS-Signature': signature(config.secret, row.body) },
+      headers: { 'Content-Type': 'application/json', 'X-PlacetFlow-Event': row.event, 'X-PlacetFlow-Delivery': row.key,
+        'X-PlacetFlow-Signature': signature(config.secret, row.body) },
       body: row.body,
       // A redirect is a failure: the receiver is the address that was set, nothing else.
       redirect: 'manual',

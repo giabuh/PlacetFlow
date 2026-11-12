@@ -20,13 +20,13 @@ function harness({ ask, limits } = {}) {
 
 test('a free question goes to Hỏi đáp with the asker token and is logged with its time', async () => {
   const { troLy, rows, asked } = harness()
-  const out = await troLy.hoi({ user: USER, text: '@dxos ngân sách còn bao nhiêu?', kenh: 'kenh', kenhTen: 'tp-mkt' })
+  const out = await troLy.hoi({ user: USER, text: '@placetflow ngân sách còn bao nhiêu?', kenh: 'kenh', kenhTen: 'tp-mkt' })
   assert.deepEqual(asked, [['tok', 'ngân sách còn bao nhiêu?']])
   assert.equal(out.answer.text, 'Còn 5 đ')
   assert.equal(out.cach, 'ai')
   assert.equal(out.rieng, true)
   assert.deepEqual(rows, [{ username: 'nv.mkt', ho_ten: 'Vũ Đức Long', roles: ['nhan-vien'], kenh: 'kenh', kenh_ten: 'tp-mkt', lenh: null,
-    cau_hoi: '@dxos ngân sách còn bao nhiêu?', cach: 'ai', ket_qua: 'tra-loi', tra_loi: 'Còn 5 đ', so_can_cu: 1, ms: 40 }])
+    cau_hoi: '@placetflow ngân sách còn bao nhiêu?', cach: 'ai', ket_qua: 'tra-loi', tra_loi: 'Còn 5 đ', so_can_cu: 1, ms: 40 }])
 })
 
 test('/hoi asks the same way; /tro-giup answers at once without the AI and is not private', async () => {
@@ -51,7 +51,7 @@ test('a fixed answer and an answer with no source are told apart in the log', as
 
 test('too short or too long: 400, nothing asked or logged', async () => {
   const { troLy, rows, asked } = harness()
-  for (const text of ['ab', '/hoi', '@dxos', 'x'.repeat(501)]) {
+  for (const text of ['ab', '/hoi', '@placetflow', 'x'.repeat(501)]) {
     await assert.rejects(troLy.hoi({ user: USER, text, kenh: 'web' }), (e) => e instanceof HttpError && e.status === 400 && e.message === TEXT.ngan)
   }
   assert.deepEqual([rows.length, asked.length], [0, 0])

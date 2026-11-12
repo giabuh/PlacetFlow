@@ -109,7 +109,7 @@ function isFinder(r, c) {
 }
 
 function qrPath(id) {
-  const seed = String(id ?? 'dxos')
+  const seed = String(id ?? 'placetflow')
   let h = 2166136261
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
   const parts = []

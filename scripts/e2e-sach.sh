@@ -14,7 +14,7 @@ uuid() { local h; h=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "${h:0:
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-PUB=${DXOS_URL:-http://localhost:9080}
+PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 KC=$PUB/auth
 KC_ADMIN_URL=${KC_ADMIN_URL:-http://127.0.0.1:8081/auth}
@@ -31,8 +31,8 @@ ORG=$(docker compose exec -T app printenv ORG_NAME | tr -d '\r')
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
-  curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=password \
-    -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
+  curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=password \
+    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
 }
 api() { # user method path [body] [curl options...]
   curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
@@ -82,7 +82,7 @@ master_token() { # a fresh master admin-cli token: they live about a minute, so 
 drop_roles() {
   local r
   for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan; do
-    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(master_token)" "$KC_ADMIN_URL/admin/realms/dxos/roles/$r"
+    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(master_token)" "$KC_ADMIN_URL/admin/realms/placetflow/roles/$r"
   done
   sql "DELETE FROM api.vai_tro WHERE ma LIKE 'e2e-%'" >/dev/null
 }
@@ -146,7 +146,7 @@ check "the admin lists the example" 1 "$(call admin GET /admin/processes | jq '[
 kc_admin=$KC_ADMIN
 present "Keycloak admin signs in" "$kc_admin"
 kc() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
-KR=$KC_ADMIN_URL/admin/realms/dxos
+KR=$KC_ADMIN_URL/admin/realms/placetflow
 while IFS=, read -r ma _; do
   id=$(kc "$KR/users?username=$ma&exact=true" | jq -r '.[0].id // empty')
   kc -o /dev/null -X PUT "$KR/users/$id/reset-password" -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password", value:$p, temporary:false}')"
@@ -261,7 +261,7 @@ check "verify: a changed anchor is not verifiable" khong-xac-minh "$(curl -s "$P
 
 # --- 7b. Processes made with the canvas routes: no XML from the browser, run on Flowable to a paper.
 GW=$PUB
-svc=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff \
+svc=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 SPECS=app/examples/specs
 graph_of() { call admin POST /admin/canvas/from-spec "$(jq -c '{spec: .}' "$1")" | jq -c .graph; }
@@ -341,7 +341,7 @@ check "dead letter: the admin list marks the process with one job" 1 "$(POLL_TRI
 restore_source
 # Everyone the rest of the script calls: their tokens may have expired during the wait.
 tokens[admin]=$(token quan.tri); tokens[tp.hung]=$(token tp.hung); tokens[nv.minh]=$(token nv.minh)
-svc=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+svc=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 job=$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/management/deadletter-jobs?processInstanceId=$pi7" | jq -r '.data[0].id // empty')
 present "dead letter: the job is found by its instance" "$job"
 check "dead letter: the job moves back" 204 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $svc" -H 'Content-Type: application/json' -d '{"action":"move"}' "$GW/workflow/management/deadletter-jobs/$job")"
@@ -391,7 +391,7 @@ check "the older paper keeps its name" "$ORG" "$(curl -s "$PUB/public/verify/$do
 check "the ledger still verifies" true "$(sql 'SELECT api.verify_ledger()' | jq -r .ok)"
 check "settings: restored at the end" 200 "$(restore)"
 check "settings: the name is ORG_NAME after the restore" "$ORG" "$(call admin GET /config | jq -r .orgName)"
-# --- 11. User administration: BFF /api/users* and the gateway's /identity/* (realm dxos only, dxos-users only).
+# --- 11. User administration: BFF /api/users* and the gateway's /identity/* (realm placetflow only, placetflow-users only).
 GW=$PUB
 KC_ADMIN=$(curl -s "$KC_ADMIN_URL/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli \
   -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty')
@@ -400,17 +400,17 @@ kca() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: app
 drop_users() { # the e2e.* accounts may be left by an earlier run or a failed one
   local n id
   for n in e2e.tam e2e.tam2 e2e.x; do
-    id=$(kca "$KC_ADMIN_URL/admin/realms/dxos/users?username=$n&exact=true" | jq -r '.[0].id // empty')
-    [ -z "$id" ] || kca -X DELETE "$KC_ADMIN_URL/admin/realms/dxos/users/$id" -o /dev/null
+    id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=$n&exact=true" | jq -r '.[0].id // empty')
+    [ -z "$id" ] || kca -X DELETE "$KC_ADMIN_URL/admin/realms/placetflow/users/$id" -o /dev/null
   done
 }
 drop_users
 trap drop_users EXIT
-BFF_TOKEN=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff \
+BFF_TOKEN=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r '.access_token // empty')
-present "users: the dxos-bff service token" "$BFF_TOKEN"
+present "users: the placetflow-bff service token" "$BFF_TOKEN"
 idstatus() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $1" "$GW/identity/users"; }
-check "users: gateway /identity refuses the dxos-bff token" 403 "$(idstatus "$BFF_TOKEN")"
+check "users: gateway /identity refuses the placetflow-bff token" 403 "$(idstatus "$BFF_TOKEN")"
 check "users: gateway /identity refuses a normal user token" 403 "$(idstatus "${tokens[nv.minh]}")"
 master=$(idstatus "$KC_ADMIN")
 check "users: gateway /identity refuses the master admin token" true "$([ "$master" = 401 ] || [ "$master" = 403 ] && echo true || echo false)"
@@ -425,7 +425,7 @@ check "users: an unknown role is refused" 400 "$(status admin POST /users '{"use
 check "users: a bad username is refused" 400 "$(status admin POST /users '{"username":"A B","firstName":"T","lastName":"E","email":"e2e.tam2@example.org","roles":[]}')"
 check "users: an account without an email is refused" 400 "$(status admin POST /users '{"username":"e2e.tam2","firstName":"T","lastName":"E","email":"","roles":[]}')"
 # A permanent password through the admin API, so the account can get a token like any other user.
-kca -X PUT "$KC_ADMIN_URL/admin/realms/dxos/users/$tam_id/reset-password" -o /dev/null \
+kca -X PUT "$KC_ADMIN_URL/admin/realms/placetflow/users/$tam_id/reset-password" -o /dev/null \
   -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password",value:$p,temporary:false}')"
 tokens[e2e.tam]=$(token e2e.tam)
 present "users: e2e.tam signs in" "${tokens[e2e.tam]}"
@@ -450,23 +450,23 @@ check "users: search shows only the nhan-vien role" '["nhan-vien"]' "$(jq -c '.r
 check "users: no service account in the list" 0 "$(call admin GET '/users?q=service-account' | jq '.rows | length')"
 qt_id=$(call admin GET '/users?q=quan.tri' | jq -r '[.rows[]|select(.username=="quan.tri")][0].id')
 check "users: quan.tri cannot lock themselves" 400 "$(status admin POST "/users/$qt_id/enabled" '{"enabled":false}')"
-qt_on=$(kca "$KC_ADMIN_URL/admin/realms/dxos/users/$qt_id" | jq -r '.enabled')
-[ "$qt_on" = true ] || kca -X PUT "$KC_ADMIN_URL/admin/realms/dxos/users/$qt_id" -o /dev/null -d '{"enabled":true}'
+qt_on=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users/$qt_id" | jq -r '.enabled')
+[ "$qt_on" = true ] || kca -X PUT "$KC_ADMIN_URL/admin/realms/placetflow/users/$qt_id" -o /dev/null -d '{"enabled":true}'
 check "users: quan.tri is still enabled after the self-lock probe" true "$qt_on"
 drop_users
 trap 'drop_users; drop_roles' EXIT
 check "users: e2e.tam is removed at the end" 0 "$(call admin GET '/users?q=e2e.tam' | jq '.rows | length')"
 
-# The identity allowlist for the account that runs the screens (dxos-users), and the role admin through the BFF.
-USERS_TOKEN=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-users \
+# The identity allowlist for the account that runs the screens (placetflow-users), and the role admin through the BFF.
+USERS_TOKEN=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-users \
   --data-urlencode "client_secret=$USERS_CLIENT_SECRET" | jq -r '.access_token // empty')
-present "identity: the dxos-users service token" "$USERS_TOKEN"
+present "identity: the placetflow-users service token" "$USERS_TOKEN"
 gw() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2"; }
 gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it
   local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2")
   [ "${out##*$'\n'}" = 403 ] && grep -qF 'identity path not allowed' <<<"$out" && echo 403 || echo "not refused by the gateway: ${out//$'\n'/ }"
 }
-minh_id=$(kca "$KC_ADMIN_URL/admin/realms/dxos/users?username=nv.minh&exact=true" | jq -r '.[0].id')
+minh_id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=nv.minh&exact=true" | jq -r '.[0].id')
 check "identity: GET /users" 200 "$(gw GET /users)"
 check "identity: GET /roles" 200 "$(gw GET /roles)"
 check "identity: GET /roles/nhan-vien/users" 200 "$(gw GET /roles/nhan-vien/users)"
@@ -481,7 +481,7 @@ check "identity: a 61-character role code is refused" 403 "$(gwx GET "/roles/$(p
 
 rr=$(call admin POST /role-admin '{"ten":"E2E Kế toán","phong_ban":"E2E"}')
 check "roles: creating E2E Kế toán gives the code e2e-ke-toan" e2e-ke-toan "$(jq -r .ma <<<"$rr")"
-check "roles: it exists in Keycloak" 200 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/dxos/roles/e2e-ke-toan")"
+check "roles: it exists in Keycloak" 200 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/placetflow/roles/e2e-ke-toan")"
 check "roles: the list shows it as custom" custom "$(call admin GET /role-admin | jq -r '.rows[]|select(.ma=="e2e-ke-toan")|.kind')"
 check "roles: renaming it" 200 "$(status admin PUT /role-admin/e2e-ke-toan '{"ten":"E2E Kế toán trưởng","phong_ban":"E2E"}')"
 check "roles: the new name is stored" "E2E Kế toán trưởng" "$(sql "SELECT ten FROM api.vai_tro WHERE ma='e2e-ke-toan'")"
@@ -490,7 +490,7 @@ check "roles: a unit's role is renamed on the Units page" 400 "$(status admin PU
 check "roles: staff may not use role admin" 403 "$(status nv.minh GET /role-admin)"
 drop_roles
 check "roles: e2e-ke-toan is removed at the end" 0 "$(sql "SELECT count(*) FROM api.vai_tro WHERE ma LIKE 'e2e-%'")"
-check "roles: and gone from Keycloak" 404 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/dxos/roles/e2e-ke-toan")"
+check "roles: and gone from Keycloak" 404 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/placetflow/roles/e2e-ke-toan")"
 
 [ "$fail" = 0 ] && echo "All checks passed" || echo "Some checks FAILED"
 exit $fail

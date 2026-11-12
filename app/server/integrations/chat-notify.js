@@ -24,7 +24,7 @@ import { readBulletin } from '../ekg/ban-tin-routes.js'
 import { vnToday } from '../ekg/dates.js'
 import { LEVEL_LABEL, day } from '../ekg/format.js'
 
-const TEAM = 'dxos'
+const TEAM = 'placetflow'
 // Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).
 const FULL_ADMIN = 'admin'
 // Prefix of a unit channel's key and name; a role code starting with it would be taken for a unit.

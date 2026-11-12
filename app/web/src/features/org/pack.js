@@ -40,7 +40,7 @@ let keptFor = null
 export function keepInBrowser(storage, user) {
   if (keptFor || !storage || !user) return
   keptFor = user
-  const key = `dxos-goi:${user}`
+  const key = `placetflow-goi:${user}`
   let last = ''
   // What another tab wrote is applied, never written back: two tabs answering each other would undo the newer change.
   let applying = false

@@ -51,7 +51,7 @@ docker compose up -d --build --wait
 ./scripts/smoke.sh
 ```
 
-Đặt lại dữ liệu demo về như mới cài trước buổi trình bày (giữ nguyên `.env` và volume mô hình AI `dxos_ollama`, xóa mọi hồ sơ, văn bản đã cấp và tài khoản tạo thêm sau khi cài):
+Đặt lại dữ liệu demo về như mới cài trước buổi trình bày (giữ nguyên `.env` và volume mô hình AI `placetflow_ollama`, xóa mọi hồ sơ, văn bản đã cấp và tài khoản tạo thêm sau khi cài):
 
 ```bash
 ./scripts/reset-demo.sh --yes

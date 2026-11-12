@@ -13,7 +13,7 @@ export const stateOf = (p) => (p.quaHan ? LATE : STATE[p.trangThai] ?? { label: 
 export const changeLines = (p) => p.truong.map((f) => (p.thaoTac === 'sua' && f.cu != null ? `${f.nhan}: ${f.cu} → ${f.moi}` : `${f.nhan}: ${f.moi}`))
 // The row a ticket finds, "label = value" (or column name when no label); KEY spells the API's key field apart (ban-do.js).
 export const rowOf = (p) => `${p[KEY].nhan || p[KEY].cot} = ${p[KEY].giaTri}`
-const SYSTEM_ACTORS = new Set(['he-thong', 'system', 'dxos-bff', 'service-account-dxos-bff'])
+const SYSTEM_ACTORS = new Set(['he-thong', 'system', 'placetflow-bff', 'service-account-placetflow-bff'])
 export const actorOf = (boi) => (!boi || SYSTEM_ACTORS.has(boi) ? 'Hệ thống' : boi)
 export const levelCount = (sources, muc) => sources.filter((s) => s.muc === muc).length
 // Mức 2's count: each read source once, without those that also take writes, since a source sits at its highest level.

@@ -23,7 +23,7 @@ test('uniqueCode adds a counter and still fits', () => {
 })
 
 test('protected roles', () => {
-  for (const r of ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong', 'offline_access', 'uma_authorization', 'default-roles-dxos']) assert.ok(isProtected(r), r)
+  for (const r of ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong', 'offline_access', 'uma_authorization', 'default-roles-placetflow']) assert.ok(isProtected(r), r)
   assert.ok(!isProtected('tp-hanh-chinh'))
 })
 
@@ -66,7 +66,7 @@ async function harness(t, { user = ADMIN, units = [], labels = [], roles = {}, p
     if (f) return reply(f)
     const { pathname: p } = new URL(path, 'http://x')
     let m
-    if (p === '/roles' && method === 'GET') return reply(200, [...kcRoles].map(([name, r]) => ({ id: r.id, name })).concat([{ id: 'id-nhan-vien', name: 'nhan-vien' }, { id: 'id-d', name: 'default-roles-dxos' }]))
+    if (p === '/roles' && method === 'GET') return reply(200, [...kcRoles].map(([name, r]) => ({ id: r.id, name })).concat([{ id: 'id-nhan-vien', name: 'nhan-vien' }, { id: 'id-d', name: 'default-roles-placetflow' }]))
     if (p === '/roles' && method === 'POST') {
       if (kcRoles.has(body.name)) return reply(409)
       kcRoles.set(body.name, { id: `id-${body.name}`, holders: new Set(), description: body.description })

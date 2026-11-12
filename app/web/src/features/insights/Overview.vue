@@ -34,7 +34,7 @@ const me = kc.tokenParsed ?? {}
 const banTin = ref(null)
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
-const STORE = 'dxos.overview.days'
+const STORE = 'placetflow.overview.days'
 function readDays() {
   try {
     const n = Number(sessionStorage.getItem(STORE))

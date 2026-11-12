@@ -39,7 +39,7 @@ api() { # token method path [json]
   curl -s -X "$2" -H "Authorization: Bearer $1" ${4:+-H "Content-Type: application/json" --data-binary @-} "$MM$3" <<<"${4:-}"
 }
 kc_user() { # Keycloak username -> its admin-API record
-  curl -sf -H "Authorization: Bearer $kc_token" "$KC/admin/realms/dxos/users?username=$1&exact=true" | jq -c '.[0]'
+  curl -sf -H "Authorization: Bearer $kc_token" "$KC/admin/realms/placetflow/users?username=$1&exact=true" | jq -c '.[0]'
 }
 start=$(date -u +%Y-%m-%dT%H:%M:%S)
 
@@ -67,17 +67,17 @@ ensure_user() { # Keycloak username
     [ -n "$id" ] || { echo "error: could not create the chat account of $1" >&2; exit 1; }
   fi
   api "$admin" PUT "/users/$id/auth" "$(printf '{"auth_service":"gitlab","auth_data":"%s"}' "$sso")" >/dev/null
-  mm team users add dxos "$1" >/dev/null 2>&1 || true
+  mm team users add placetflow "$1" >/dev/null 2>&1 || true
 }
 ensure_user tp.mkt
 ensure_user nv.kho
 bot=$(api "$admin" GET /users/username/placetflow | jq -r .id)
-team=$(api "$admin" GET /teams/name/dxos | jq -r .id)
+team=$(api "$admin" GET /teams/name/placetflow | jq -r .id)
 # A channel of its own keeps the test posts out of the unit channels people read.
-if ! mm channel search --team dxos e2e-tro-ly >/dev/null 2>&1; then
-  mm channel create --team dxos --name e2e-tro-ly --display-name 'E2E tro ly' --private >/dev/null
+if ! mm channel search --team placetflow e2e-tro-ly >/dev/null 2>&1; then
+  mm channel create --team placetflow --name e2e-tro-ly --display-name 'E2E tro ly' --private >/dev/null
 fi
-mm channel users add dxos:e2e-tro-ly tp.mkt placetflow >/dev/null 2>&1 || true
+mm channel users add placetflow:e2e-tro-ly tp.mkt placetflow >/dev/null 2>&1 || true
 ch=$(api "$admin" GET /teams/$team/channels/name/e2e-tro-ly | jq -r .id)
 
 mm_token tp.mkt mkt
@@ -109,7 +109,7 @@ AMOUNT='[0-9]{1,3}(\.[0-9]{3})+ đ'
 amounts=
 has_amount() { grep -qE "$AMOUNT" <<<"$1" && echo yes || echo no; }
 keep_amounts() { amounts+=$'\n'$(grep -oE "$AMOUNT" <<<"$1" || true); }
-web=$(curl -sf "$P/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password -d client_id=dxos-web \
+web=$(curl -sf "$P/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
   -d username=tp.mkt --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 a=$(curl -s -X POST -H "Authorization: Bearer $web" -H 'Content-Type: application/json' --data-binary @- "$P/api/tro-ly" \
   <<<"$(printf '{"cauHoi":"%s"}' "$Q_OWN")" | jq -r '.answer.text // empty')
@@ -149,7 +149,7 @@ check "e. nv.kho gets an answer" yes "$([ -n "$a" ] && echo yes || echo no)"
 check "e. nv.kho is told none of the amounts tp.mkt was told" 0 "$(grep -oE "$AMOUNT" <<<"$a" | grep -cxF -f <(grep . <<<"$amounts") || true)"
 
 # --- f. The log, read as the director (the /hoi answer is written when it is ready).
-gd=$(curl -sf "$P/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password -d client_id=dxos-web \
+gd=$(curl -sf "$P/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
   -d username=giamdoc --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 logged() { # user kenh -> "yes" once a row of this run is there
   curl -s -H "Authorization: Bearer $gd" "$P/api/tro-ly/nhat-ky?kenh=$2" |

@@ -13,14 +13,14 @@ die() { echo "$*" >&2; exit 1; }
 [ "${DEMO:-}" = 1 ] || die "Chỉ chạy khi DEMO=1 (kịch bản demo gửi hồ sơ và sửa thời gian của chúng trong Flowable)"
 set -a; . ./.env; set +a
 [ "${DEMO_ORG:-doanh-nghiep}" = doanh-nghiep ] || die "Chỉ dành cho doanh nghiệp mẫu (DEMO_ORG=doanh-nghiep)"
-PUB=${DXOS_URL:-http://localhost:9080}
+PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 PSQL=${PSQL:-docker compose exec -T postgres psql -U postgres -d flowable}
 q() { $PSQL -v ON_ERROR_STOP=1 -tAq -c "$1" </dev/null; }
 
 token() {
-  curl -sf "$PUB/auth/realms/dxos/protocol/openid-connect/token" -d grant_type=password \
-    -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token | tr -d '\r'
+  curl -sf "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password \
+    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token | tr -d '\r'
 }
 declare -A tokens
 fresh() { for u in nv.mkt nv.kho tp.mkt tp.kho giamdoc; do tokens[$u]=$(token "$u"); done; }

@@ -3,19 +3,18 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parse, helpText, COMMANDS } from '../lenh.js'
 
-test('a free question loses the @dxos mention and extra spaces', () => {
-  assert.deepEqual(parse('  @dxos   ngân sách   còn bao nhiêu? '), { lenh: null, text: 'ngân sách còn bao nhiêu?' })
-  assert.deepEqual(parse('@dxos: chào'), { lenh: null, text: 'chào' })
+test('a free question loses the @placetflow mention and extra spaces', () => {
+  assert.deepEqual(parse('  @placetflow   ngân sách   còn bao nhiêu? '), { lenh: null, text: 'ngân sách còn bao nhiêu?' })
+  assert.deepEqual(parse('@placetflow: chào'), { lenh: null, text: 'chào' })
   assert.deepEqual(parse('@placetflow ngân sách còn bao nhiêu?'), { lenh: null, text: 'ngân sách còn bao nhiêu?' })
-  assert.deepEqual(parse('gửi @placetflowx'), { lenh: null, text: 'gửi @placetflowx' })
-  assert.deepEqual(parse('hỏi @dxos, việc của tôi'), { lenh: null, text: 'hỏi việc của tôi' })
+  assert.deepEqual(parse('hỏi @placetflow, việc của tôi'), { lenh: null, text: 'hỏi việc của tôi' })
   // An address that only starts like the bot's name stays.
-  assert.deepEqual(parse('gửi @dxosx'), { lenh: null, text: 'gửi @dxosx' })
+  assert.deepEqual(parse('gửi @placetflowx'), { lenh: null, text: 'gửi @placetflowx' })
 })
 
 test('a command and its argument', () => {
   assert.deepEqual(parse('/hoi Đề nghị của tôi đến đâu?'), { lenh: 'hoi', text: 'Đề nghị của tôi đến đâu?' })
-  assert.deepEqual(parse('@dxos /HOI  x y'), { lenh: 'hoi', text: 'x y' })
+  assert.deepEqual(parse('@placetflow /HOI  x y'), { lenh: 'hoi', text: 'x y' })
   assert.deepEqual(parse('/tro-giup'), { lenh: 'tro-giup', text: '' })
 })
 

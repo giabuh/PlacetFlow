@@ -157,7 +157,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 
 ## Kiến trúc
 
-![Sơ đồ kiến trúc DX-OS Open-Core: ba tầng ngang Người dùng và kênh, Tầng 2 Ứng dụng, Tầng 1 Lõi không giao diện qua cổng duy nhất APISIX 9080, cùng AI trên máy chủ và Phần mềm phòng ban](docs/design/so-do-kien-truc.png)
+![Sơ đồ kiến trúc PlacetFlow: ba tầng ngang Người dùng và kênh, Tầng 2 Ứng dụng, Tầng 1 Lõi không giao diện qua cổng duy nhất APISIX 9080, cùng AI trên máy chủ và Phần mềm phòng ban](docs/design/so-do-kien-truc.png)
 
 *Mọi truy cập đi qua cổng APISIX `:9080`; dữ liệu và AI mặc định ở lại trên máy chủ. [Kiến trúc chi tiết →](docs/ARCHITECTURE.md) · [Hồ sơ quyết định (ADR) →](docs/adr/)*
 

@@ -10,9 +10,9 @@ file=${2:?usage: $0 <table> <file.csv>}
 [ -f "$file" ] || { echo "No such file: $file" >&2; exit 1; }
 set -a; . ./.env; set +a
 
-BASE=${DXOS_URL:-http://localhost:9080}
-token=$(curl -sf "$BASE/auth/realms/dxos/protocol/openid-connect/token" \
-  -d grant_type=client_credentials -d client_id=dxos-bff \
+BASE=${PLACETFLOW_URL:-http://localhost:9080}
+token=$(curl -sf "$BASE/auth/realms/placetflow/protocol/openid-connect/token" \
+  -d grant_type=client_credentials -d client_id=placetflow-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token) \
   || { echo "Could not get a service token from Keycloak" >&2; exit 1; }
 

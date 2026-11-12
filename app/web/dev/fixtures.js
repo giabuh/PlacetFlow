@@ -87,9 +87,9 @@ export const systemStatus = () => ({
 
 // The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
 const PORTAL_APPS = [
-  { id: 'dx-os', name: 'Đề nghị và phê duyệt', description: 'Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR', url: '#/tong-quan', icon: 'workspace', external: false, roles: ['*'] },
+  { id: 'placetflow', name: 'Đề nghị và phê duyệt', description: 'Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR', url: '#/tong-quan', icon: 'workspace', external: false, roles: ['*'] },
   { id: 'chat', name: 'Chat', description: 'Trao đổi theo phòng ban và nhận thông báo việc từ bot PlacetFlow', url: '/chat/oauth/gitlab/login', icon: 'chat', external: true, roles: ['*'] },
-  { id: 'tai-khoan', name: 'Tài khoản của tôi', description: 'Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở', url: '/auth/realms/dxos/account/', icon: 'account', external: true, roles: ['*'] },
+  { id: 'tai-khoan', name: 'Tài khoản của tôi', description: 'Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở', url: '/auth/realms/placetflow/account/', icon: 'account', external: true, roles: ['*'] },
 ]
 export const apps = (who = 'ctsv') => ({
   apps: PORTAL_APPS
@@ -1277,10 +1277,10 @@ const twin = (() => {
   const edges = []
   const node = (kind, id, label, props = {}, source = { kind: 'derived', ref: null }) => nodes.push({ key: `${kind}:${id}`, kind, label, props, source, tu: TWIN_LATER[`${kind}:${id}`] ?? TWIN_SINCE })
   const edge = (src, dst, kind) => edges.push({ src, dst, kind })
-  node('Organization', 'dxos', 'CÔNG TY CỔ PHẦN PLACETFLOW')
+  node('Organization', 'placetflow', 'CÔNG TY CỔ PHẦN PLACETFLOW')
   for (const [code, name] of TWIN_UNITS) {
     node('Unit', code, name, { code }, { kind: 'view', ref: 'ns_don_vi' })
-    edge(`Unit:${code}`, 'Organization:dxos', 'subOrganizationOf')
+    edge(`Unit:${code}`, 'Organization:placetflow', 'subOrganizationOf')
     if (TWIN_BUDGETS[code]) {
       const [limit, head] = TWIN_BUDGETS[code]
       node('Budget', `${code}:2026`, `Ngân sách ${name} 2026`, { unit: code, year: 2026, limit: limit * 1e6, headThreshold: head * 1e6 }, { kind: 'view', ref: 'kt_ngan_sach' })
@@ -1366,12 +1366,12 @@ export const banSaoNut = (who, key = '', ngay) => {
 // A static stand-in for the server's toJsonLd / toNgsiLd (ban-sao.js imports node:crypto, which the browser build cannot); parity.test.js checks its keys.
 export const banSaoXuat = (who, dang, ngay) => {
   twinRows(who, ngay)
-  if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:dxos', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN PLACETFLOW' } }]
+  if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:placetflow', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN PLACETFLOW' } }]
   if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
   return {
-    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', dxos: 'urn:dxos:ns:' },
-    'dct:created': new Date().toISOString(), 'dxos:asOf': ngay ?? null, 'dxos:limited': false,
-    '@graph': [{ '@id': 'urn:dxos:Organization:dxos', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN PLACETFLOW' }],
+    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', placetflow: 'urn:placetflow:ns:' },
+    'dct:created': new Date().toISOString(), 'placetflow:asOf': ngay ?? null, 'placetflow:limited': false,
+    '@graph': [{ '@id': 'urn:placetflow:Organization:placetflow', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN PLACETFLOW' }],
   }
 }
 export const TWIN = twin
@@ -1615,7 +1615,7 @@ export const thayDoiCompare = (who, key, { tu, den, draft, limited } = {}) => {
   const latest = TD_VERSIONS[key]
   if (draft) {
     if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
-    if (!Number.isSafeInteger(draft.baseVersion) || draft.baseVersion < 1 || draft.graph?.format !== 'dxos-canvas/1') throw apiError(400, { message: BAD_POLICY })
+    if (!Number.isSafeInteger(draft.baseVersion) || draft.baseVersion < 1 || draft.graph?.format !== 'placetflow-canvas/1') throw apiError(400, { message: BAD_POLICY })
     return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: latest }, sau: { loai: 'nhap', baseVersion: draft.baseVersion, cu: draft.baseVersion < latest }, ...tdImpact(true, limited) }
   }
   const a = tu == null ? null : tdInt(tu)

@@ -129,8 +129,8 @@ function checkBpmnElement(el, inDiagram, problems) {
   if (el.namespaceURI === NS.spec) {
     const place = el.localName === 'spec' && isEl(el.parentNode, NS.bpmn, 'extensionElements') && isEl(el.parentNode.parentNode, NS.bpmn, 'process')
     if (!place) problems.push(`Phần tử không được phép: ${where(el)}`)
-    if (all(el.attributes).some((a) => !isNamespaceDecl(a))) problems.push('dxos:spec không nhận thuộc tính')
-    if (all(el.childNodes).some((c) => c.nodeType === 1)) problems.push('dxos:spec không nhận phần tử con')
+    if (all(el.attributes).some((a) => !isNamespaceDecl(a))) problems.push('placetflow:spec không nhận thuộc tính')
+    if (all(el.childNodes).some((c) => c.nodeType === 1)) problems.push('placetflow:spec không nhận phần tử con')
     return
   }
   if (inDiagram || DI_NS.has(el.namespaceURI)) {
@@ -235,7 +235,7 @@ function readBpmn(xml, sources, templates, approvers = new Map()) {
   }
   checkExpressions(doc, problems)
 
-  if (byTag(doc, NS.spec, 'spec').length > 1) problems.push('Chỉ được có một dxos:spec')
+  if (byTag(doc, NS.spec, 'spec').length > 1) problems.push('Chỉ được có một placetflow:spec')
   const processes = byTag(doc, NS.bpmn, 'process')
   if (processes.length !== 1) fail(['Tệp BPMN phải có đúng một <process>'])
   // Only the BPMN elements under the process: form properties and their values repeat by design (the supplement copies
@@ -559,7 +559,7 @@ function readDmn(xml, { inputs, lookupNames, taken, refOf = () => null }) {
         problems.push(`DMN ${key}: tên kết quả "${name}" phải là tên biến mới (không trùng biến của quy trình hay tên dành riêng)`)
       }
     }
-    // Per output: the dxos:value entries, the data variables among them, and the outputValues list (null when absent).
+    // Per output: the placetflow:value entries, the data variables among them, and the outputValues list (null when absent).
     const dxValues = (o) => kids(o, 'extensionElements').flatMap((e) => all(e.childNodes).filter((c) => isEl(c, NS.values, 'values')))
       .flatMap((v) => all(v.childNodes).filter((c) => isEl(c, NS.values, 'value')))
     const cols = outputs.map((o) => {
@@ -594,10 +594,10 @@ function readDmn(xml, { inputs, lookupNames, taken, refOf = () => null }) {
       if (listText && listText.length > 4096) problems.push(`DMN ${key}: danh sách giá trị của "${o.getAttribute('name')}" quá dài`)
       const list = listText === null ? null : listText.length > 4096 ? [] : splitList(listText)
       if (list && list.some((x) => !OUTPUT.test(x) || (type === 'number' && !canonical(x)))) problems.push(`DMN ${key}: danh sách giá trị của "${o.getAttribute('name')}" phải là hằng ("chuỗi", số, true/false)`)
-      // With both, the list must be the dxos values' codes in order, so the file says one thing.
+      // With both, the list must be the placetflow values' codes in order, so the file says one thing.
       if (list && values.length && !values.some((v) => v.getAttribute('from') === 'data')
         && values.map((v) => (type === 'string' ? JSON.stringify(v.getAttribute('code')) : v.getAttribute('code'))).join('\n') !== list.join('\n')) {
-        problems.push(`DMN ${key}: danh sách giá trị của "${o.getAttribute('name')}" không khớp với dxos:values`)
+        problems.push(`DMN ${key}: danh sách giá trị của "${o.getAttribute('name')}" không khớp với placetflow:values`)
       }
       // Rows may return only a listed value (or an unfilled ""), with or without an outputValues list (a data value forbids the list).
       const declared = kids(o, 'extensionElements').length ? new Set(values.map((v) => (v.getAttribute('from') === 'data' ? v.getAttribute('var') : type === 'string' ? JSON.stringify(v.getAttribute('code')) : v.getAttribute('code')))) : null

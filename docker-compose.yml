@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Tier 1: headless core platform. No end-user UI.
 # Public entry point: gateway :9080. Keycloak admin console on 127.0.0.1:8081 only. Everything else stays internal.
-name: dxos
+name: placetflow
 
 services:
   postgres:
@@ -21,7 +21,7 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
-    # token-exchange: the chat assistant asks as the person who wrote (scripts/setup-chat.sh grants only dxos-bff; preview in 26.0).
+    # token-exchange: the chat assistant asks as the person who wrote (scripts/setup-chat.sh grants only placetflow-bff; preview in 26.0).
     command: start-dev --import-realm --features=token-exchange,admin-fine-grained-authz:v1
     environment:
       KC_DB: postgres
@@ -31,8 +31,8 @@ services:
       KC_HTTP_RELATIVE_PATH: /auth
       # Health stays at /health/ready on the management port 9000 (the healthcheck below).
       KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
-      # Master realm and the admin console live on 127.0.0.1:8081/auth; realm dxos sets its own
-      # frontendUrl to ${PUBLIC_URL}/auth so every dxos token has the fixed public issuer, while
+      # Master realm and the admin console live on 127.0.0.1:8081/auth; realm placetflow sets its own
+      # frontendUrl to ${PUBLIC_URL}/auth so every placetflow token has the fixed public issuer, while
       # services inside the network still reach keycloak:8080 for keys and tokens.
       KC_HOSTNAME: http://127.0.0.1:8081/auth
       KC_HOSTNAME_ADMIN: http://127.0.0.1:8081/auth
@@ -47,8 +47,8 @@ services:
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
     volumes:
-      - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}:/opt/keycloak/data/import/realm-dxos.json:ro
-      - ./platform/keycloak/themes/dxos:/opt/keycloak/themes/dxos:ro
+      - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}:/opt/keycloak/data/import/realm-placetflow.json:ro
+      - ./platform/keycloak/themes/placetflow:/opt/keycloak/themes/placetflow:ro
     ports:
       # Admin console only on this machine; users reach Keycloak through the gateway at /auth.
       - "127.0.0.1:8081:8080"
@@ -63,7 +63,7 @@ services:
   jwks:
     image: curlimages/curl:8.11.1
     user: "0" # the fresh volume is owned by root
-    command: ["-sfo", "/shared/jwks.json", "http://keycloak:8080/auth/realms/dxos/protocol/openid-connect/certs"]
+    command: ["-sfo", "/shared/jwks.json", "http://keycloak:8080/auth/realms/placetflow/protocol/openid-connect/certs"]
     volumes:
       - jwks:/shared
     depends_on:
@@ -189,10 +189,10 @@ services:
       # "GitLab" is the only SSO in the free edition; it points at Keycloak. Scope stays empty: a scope with
       # openid switches Mattermost to its paid OpenID provider. The user lookup is the BFF (app/server/integrations/chat.js).
       MM_GITLABSETTINGS_ENABLE: "true"
-      MM_GITLABSETTINGS_ID: dxos-chat
+      MM_GITLABSETTINGS_ID: placetflow-chat
       MM_GITLABSETTINGS_SECRET: ${CHAT_CLIENT_SECRET:-}
-      MM_GITLABSETTINGS_AUTHENDPOINT: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos/protocol/openid-connect/auth
-      MM_GITLABSETTINGS_TOKENENDPOINT: http://keycloak:8080/auth/realms/dxos/protocol/openid-connect/token
+      MM_GITLABSETTINGS_AUTHENDPOINT: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/placetflow/protocol/openid-connect/auth
+      MM_GITLABSETTINGS_TOKENENDPOINT: http://keycloak:8080/auth/realms/placetflow/protocol/openid-connect/token
       MM_GITLABSETTINGS_USERAPIENDPOINT: http://app:8000/api/chat/user
       MM_GITLABSETTINGS_BUTTONTEXT: Đăng nhập bằng tài khoản PlacetFlow
     volumes:
@@ -206,8 +206,8 @@ services:
       retries: 40
 
   # Demo of the outgoing webhook (profile noi; app/server/integrations/webhook.js): Node-RED takes PlacetFlow events at
-  # /dxos, checks their signature with WEBHOOK_SECRET and appends one line per event to /data/du-lieu/nhat-ky.csv.
-  # The app sends there with WEBHOOK_URL=http://nodered:1880/dxos and WEBHOOK_ALLOW_HTTP=true. The editor listens on
+  # /placetflow, checks their signature with WEBHOOK_SECRET and appends one line per event to /data/du-lieu/nhat-ky.csv.
+  # The app sends there with WEBHOOK_URL=http://nodered:1880/placetflow and WEBHOOK_ALLOW_HTTP=true. The editor listens on
   # this machine only (http://localhost:1880) and has no sign-in; its flow file is read-only.
   nodered:
     profiles: ["noi"]

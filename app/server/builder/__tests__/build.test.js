@@ -299,7 +299,7 @@ test('dmnTable writes one decision table from entry text, escaping it, as the bu
     rows: [{ cells: ['== true', '> 100'], out: ['"Quá <hạn>"'] }, { cells: ['-', '-'], out: ['""'] }] })
   assert.equal(xml, `<?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xDk" name="X: điều kiện" namespace="https://dxos.local/dmn">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="xDk" name="X: điều kiện" namespace="https://placetflow.local/dmn">
   <decision id="x_dieuKien" name="X: điều kiện">
     <decisionTable id="x_dieuKien_bang" hitPolicy="COLLECT">
       <input id="i1" label="Tìm thấy sv"><inputExpression id="e1" typeRef="boolean"><text>sv_found</text></inputExpression></input>
@@ -368,6 +368,6 @@ test('routing values that are not valid custom codes leave capDuyet free text, a
   s.routing.default = 'cap--x'
   for (const a of s.approvals ?? []) if (a?.onlyIf?.value === old) a.onlyIf.value = 'cap--x'
   const out = build(normalizeSpec(s), SOURCES)
-  assert.ok(!Object.values(out.dmns).some((x) => x.includes('dxos:value')))
+  assert.ok(!Object.values(out.dmns).some((x) => x.includes('placetflow:value')))
   assert.doesNotThrow(() => valid(out))
 })

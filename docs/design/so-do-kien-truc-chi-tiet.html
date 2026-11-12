@@ -436,7 +436,7 @@
   <!-- ==================== 0. TOP ARCHITECTURAL HEADER BAR ==================== -->
   <header class="arch-header">
     <div class="arch-header__left">
-      <div class="arch-logo">DX</div>
+      <div class="arch-logo">PF</div>
       <div class="arch-title">KIẾN TRÚC HỆ ĐIỀU HÀNH CHUYỂN ĐỔI SỐ PLACETFLOW</div>
       <div class="arch-subtitle">Tầng 1 Headless Open-Source Core · Tầng 2 Quy trình BPMN/DMN, Đồ thị Tri thức EKG, AI Chịu Quản trị &amp; Sổ cái Bất biến SHA-256</div>
     </div>
@@ -489,7 +489,7 @@
       <ul>
         <li>Đăng nhập một lần (SSO) chuẩn OpenID Connect cho Web PlacetFlow và Chat nội bộ (Mattermost).</li>
         <li>Cấp JWT access token chứa danh tính, đơn vị và vai trò (<code>realm_access.roles</code>, <code>postgrest-role</code>).</li>
-        <li>Tách biệt <b>3 danh tính cầm token</b>: người dùng (<code>app_user</code>), dịch vụ điều phối (<code>dxos-bff</code>) và dịch vụ quản trị định danh (<code>dxos-users</code>).</li>
+        <li>Tách biệt <b>3 danh tính cầm token</b>: người dùng (<code>app_user</code>), dịch vụ điều phối (<code>placetflow-bff</code>) và dịch vụ quản trị định danh (<code>placetflow-users</code>).</li>
         <li>Hỗ trợ chế độ triển khai sạch (<code>--sach</code>) hoặc nạp gói ngành (<code>doanh-nghiep</code> / <code>truong</code>) không cần viết SQL.</li>
         <li><span class="hl-rule">Quản trị Đơn vị, Vai trò và Người dùng trực tiếp trên Web (đồng bộ Keycloak &amp; PostgreSQL).</span></li>
       </ul>
@@ -578,7 +578,7 @@
         <li>Mọi truy cập từ trình duyệt và bên ngoài đều đi qua cổng <code>:9080</code>; cổng nội bộ của BFF, Keycloak, Flowable và CSDL không mở ra ngoài.</li>
         <li>Xác thực chữ ký JWT (JWKS) của Keycloak ngay tại biên trước khi chuyển tiếp yêu cầu.</li>
         <li>Tuyến <code>/data/*</code> chuyển tới PostgREST kèm JWT người dùng để cưỡng chế <b>Row-Level Security (RLS)</b> tại PostgreSQL.</li>
-        <li><span class="hl-rule">Tuyến <code>/workflow*</code> chỉ nhận token <code>azp = dxos-bff</code> (403 nếu người dùng gọi thẳng); <code>/identity*</code> chỉ nhận <code>dxos-users</code>.</span></li>
+        <li><span class="hl-rule">Tuyến <code>/workflow*</code> chỉ nhận token <code>azp = placetflow-bff</code> (403 nếu người dùng gọi thẳng); <code>/identity*</code> chỉ nhận <code>placetflow-users</code>.</span></li>
         <li>Mở tuyến công khai có kiểm soát <code>GET /v/:id</code> và <code>/public/verify/:id</code> (giới hạn 30 lượt/phút theo IP thật).</li>
       </ul>
     </div>
@@ -714,7 +714,7 @@
   <div class="node node--emerald" style="left: 682px; top: 555px; width: 318px; height: 112px;">
     <div class="node__header">
       <span>Khung vẽ &amp; Biên dịch Quy trình</span>
-      <span class="node__tag">dxos-canvas/1</span>
+      <span class="node__tag">placetflow-canvas/1</span>
     </div>
     <div class="node__body">
       <svg width="36" height="36" viewBox="0 0 48 48">

@@ -29,7 +29,7 @@ const list = (rows) => (empty ? [] : rows)
 
 export const kc = {
   authServerUrl: import.meta.env.VITE_KEYCLOAK_URL ?? `${location.origin}/auth`,
-  realm: 'dxos',
+  realm: 'placetflow',
   tokenParsed: user,
   token: 'mock',
   init: async () => true,

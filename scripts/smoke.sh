@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-GW=${DXOS_URL:-http://localhost:9080}
-TOKEN_URL=$GW/auth/realms/dxos/protocol/openid-connect/token
+GW=${PLACETFLOW_URL:-http://localhost:9080}
+TOKEN_URL=$GW/auth/realms/placetflow/protocol/openid-connect/token
 fail=0
 check() { # name expected actual
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi
@@ -17,11 +17,11 @@ code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 if [ "${DEMO_DATA:-true}" = false ]; then DEMO_LOGIN=quan.tri
 elif [ "${DEMO_ORG:-doanh-nghiep}" = truong ]; then DEMO_LOGIN=2280600001; REVIEWER=canbo.ctsv
 else DEMO_LOGIN=nv.mkt; REVIEWER=tp.mkt; fi
-user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d username=$DEMO_LOGIN \
+user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=placetflow-web -d username=$DEMO_LOGIN \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
-svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=dxos-bff \
+svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=placetflow-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
-token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=dxos-web -d "username=$1" \
+token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=placetflow-web -d "username=$1" \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token; }
 check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"
 check "identity: platform service gets a token" true "$([ -n "$svc" ] && [ "$svc" != null ] && echo true)"
@@ -41,8 +41,8 @@ claims=$(cut -d. -f2 <<<"$user" | tr '_-' '/+'); claims="$claims$(printf '%*s' $
 forge() { echo "$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c "$1" | b64url).$(cut -d. -f3 <<<"$user")"; }
 # The claim gate refuses a person's token first (403); a token forged to look like the service account passes the gate,
 # and only the signature check stops it (401).
-check "gateway: user token with forged azp cannot call /workflow" 403 "$(code -H "Authorization: Bearer $(forge '.azp="dxos-bff"')" "$GW/workflow/repository/deployments")"
-check "gateway: token forged as the service account fails its signature" 401 "$(code -H "Authorization: Bearer $(forge '.azp="dxos-bff" | .preferred_username="service-account-dxos-bff"')" "$GW/workflow/repository/deployments")"
+check "gateway: user token with forged azp cannot call /workflow" 403 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-bff"')" "$GW/workflow/repository/deployments")"
+check "gateway: token forged as the service account fails its signature" 401 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-bff" | .preferred_username="service-account-placetflow-bff"')" "$GW/workflow/repository/deployments")"
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
   "$(code -H "Authorization: Bearer $svc" "$GW/data/")"
@@ -54,12 +54,12 @@ code -X PUT "http://localhost:8333/$bucket" >/dev/null
 echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:8333/$bucket/hello.txt"
 check "storage: S3 put/get" hello "$(curl -s "http://localhost:8333/$bucket/hello.txt")"
 PUB=${PUBLIC_URL:-http://localhost:9080}
-check "identity: OIDC discovery returns 200" 200 "$(code "$GW/auth/realms/dxos/.well-known/openid-configuration")"
+check "identity: OIDC discovery returns 200" 200 "$(code "$GW/auth/realms/placetflow/.well-known/openid-configuration")"
 check "identity: OIDC discovery issuer is fixed to public /auth" \
-  "$PUB/auth/realms/dxos" \
-  "$(curl -sf "$GW/auth/realms/dxos/.well-known/openid-configuration" | jq -r .issuer)"
-check "identity: OIDC certs returns 200" 200 "$(code "$GW/auth/realms/dxos/protocol/openid-connect/certs")"
-login_url="$GW/auth/realms/dxos/protocol/openid-connect/auth?client_id=dxos-web&response_type=code&scope=openid&redirect_uri=$PUB/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+  "$PUB/auth/realms/placetflow" \
+  "$(curl -sf "$GW/auth/realms/placetflow/.well-known/openid-configuration" | jq -r .issuer)"
+check "identity: OIDC certs returns 200" 200 "$(code "$GW/auth/realms/placetflow/protocol/openid-connect/certs")"
+login_url="$GW/auth/realms/placetflow/protocol/openid-connect/auth?client_id=placetflow-web&response_type=code&scope=openid&redirect_uri=$PUB/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
 check "identity: login page returns 200" 200 "$(code "$login_url")"
 theme_asset=$(curl -sf "$login_url" | grep -oE '/auth/resources/[^"'\'' >]+' | head -n 1 || true)
 check "identity: login theme asset is found and returns 200" 200 "$([ -n "$theme_asset" ] && code "$GW$theme_asset" || echo none)"
@@ -80,9 +80,9 @@ for p in \
   '/auth/realms/master;x/' \
   '/auth/realms;x/master/' \
   /auth/realms/%6daster/ \
-  /auth/realms/dxos/../master/ \
-  '/auth/realms/dxos/..;/master/' \
-  '/auth/realms/dxos;x/' \
+  /auth/realms/placetflow/../master/ \
+  '/auth/realms/placetflow/..;/master/' \
+  '/auth/realms/placetflow;x/' \
   '/auth;x/realms/master/' \
   '/auth/admin;x/serverinfo' \
   /auth/realms/sach/

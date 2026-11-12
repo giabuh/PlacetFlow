@@ -73,14 +73,14 @@ export const ROLES = [
 
 // Nhân sự's personal contact records. NV-KD-03's phone is the staged vendor's contact phone, written another way (planted).
 export const CONTACTS = [
-  { ma_cb: 'nv.mkt', sdt: '0912 000 101', email: 'long.vu@dxos-demo.example', stk: '0711 0000 1001' },
-  { ma_cb: 'tp.mkt', sdt: '0912 000 102', email: 'ha.hoang@dxos-demo.example', stk: '0711 0000 1002' },
-  { ma_cb: 'NV-KD-03', sdt: '0908 123 456', email: 'thu.tran@dxos-demo.example', stk: '0711 0000 1003' },
-  { ma_cb: 'nv.kho', sdt: '0912 000 104', email: 'tai.bui@dxos-demo.example', stk: '0711 0000 1004' },
-  { ma_cb: 'tp.kho', sdt: '0912 000 105', email: 'lan.ngo@dxos-demo.example', stk: '0711 0000 1005' },
-  { ma_cb: 'ketoan', sdt: '0912 000 106', email: 'mai.dang@dxos-demo.example', stk: '0711 0000 1006' },
-  { ma_cb: 'tp.mh', sdt: '0912 000 107', email: 'hong.luong@dxos-demo.example', stk: '0711 0000 1007' },
-  { ma_cb: 'nv.mh', sdt: '0912 000 108', email: 'huy.ta@dxos-demo.example', stk: '0711 0000 1008' },
+  { ma_cb: 'nv.mkt', sdt: '0912 000 101', email: 'long.vu@placetflow-demo.example', stk: '0711 0000 1001' },
+  { ma_cb: 'tp.mkt', sdt: '0912 000 102', email: 'ha.hoang@placetflow-demo.example', stk: '0711 0000 1002' },
+  { ma_cb: 'NV-KD-03', sdt: '0908 123 456', email: 'thu.tran@placetflow-demo.example', stk: '0711 0000 1003' },
+  { ma_cb: 'nv.kho', sdt: '0912 000 104', email: 'tai.bui@placetflow-demo.example', stk: '0711 0000 1004' },
+  { ma_cb: 'tp.kho', sdt: '0912 000 105', email: 'lan.ngo@placetflow-demo.example', stk: '0711 0000 1005' },
+  { ma_cb: 'ketoan', sdt: '0912 000 106', email: 'mai.dang@placetflow-demo.example', stk: '0711 0000 1006' },
+  { ma_cb: 'tp.mh', sdt: '0912 000 107', email: 'hong.luong@placetflow-demo.example', stk: '0711 0000 1007' },
+  { ma_cb: 'nv.mh', sdt: '0912 000 108', email: 'huy.ta@placetflow-demo.example', stk: '0711 0000 1008' },
 ]
 
 export const VENDORS = [

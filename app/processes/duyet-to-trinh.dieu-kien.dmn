@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="duyetToTrinhDk" name="Duyệt tờ trình: điều kiện" namespace="https://dxos.local/dmn">
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="duyetToTrinhDk" name="Duyệt tờ trình: điều kiện" namespace="https://placetflow.local/dmn">
   <decision id="duyetToTrinh_dieuKien" name="Duyệt tờ trình: điều kiện">
     <decisionTable id="duyetToTrinh_dieuKien_bang" hitPolicy="COLLECT">
       <input id="i1" label="Tìm thấy cb"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input>

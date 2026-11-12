@@ -84,7 +84,7 @@ function ruleSteps(dmnDocs, vocab, conditionKey) {
     const idents = byTag(table, NS.dmn, 'inputExpression').map((e) => text(e, 'text')[0])
     const outputEls = byTag(table, NS.dmn, 'output')
     const outputs = outputEls.map((o) => o.getAttribute('name'))
-    // An output with named values (dxos:value code -> label) shows its cells by name, never the code.
+    // An output with named values (placetflow:value code -> label) shows its cells by name, never the code.
     const names = outputEls.map((o) => new Map(byTag(o, NS.values, 'value').filter((v) => v.getAttribute('from') !== 'group' && v.getAttribute('code') && v.getAttribute('label')).map((v) => [v.getAttribute('code'), v.getAttribute('label')])))
     return { key, name: decision.getAttribute('name') || key,
       purpose: key === conditionKey ? 'condition' : outputs.includes('capDuyet') ? 'approval-level' : 'other',

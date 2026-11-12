@@ -98,7 +98,7 @@ test('every reference resolves: units, categories, vendors, submitters', () => {
 
 test('the enterprise realm holds exactly the ACCOUNTS', { skip: existsSync(new URL('../../platform/keycloak/realm-doanh-nghiep.json', import.meta.url)) ? false : 'platform/ is outside the Docker build context' }, () => {
   const realm = JSON.parse(file('../../platform/keycloak/realm-doanh-nghiep.json'))
-  const users = realm.users.filter((u) => !u.serviceAccountClientId).map((u) => ({ username: u.username, roles: u.realmRoles.filter((r) => r !== 'default-roles-dxos').sort() }))
+  const users = realm.users.filter((u) => !u.serviceAccountClientId).map((u) => ({ username: u.username, roles: u.realmRoles.filter((r) => r !== 'default-roles-placetflow').sort() }))
   assert.deepEqual(users.sort((a, b) => a.username.localeCompare(b.username)),
     ACCOUNTS.map((a) => ({ ...a, roles: [...a.roles].sort() })).sort((a, b) => a.username.localeCompare(b.username)))
 })

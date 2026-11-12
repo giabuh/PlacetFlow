@@ -1,6 +1,6 @@
 [
   {
-    "id": "dx-os",
+    "id": "placetflow",
     "name": "Đề nghị và phê duyệt",
     "description": "Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR",
     "url": "#/tong-quan",
@@ -21,7 +21,7 @@
     "id": "tai-khoan",
     "name": "Tài khoản của tôi",
     "description": "Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở",
-    "url": "/auth/realms/dxos/account/",
+    "url": "/auth/realms/placetflow/account/",
     "icon": "account",
     "external": true,
     "roles": ["*"]

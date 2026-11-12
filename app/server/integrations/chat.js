@@ -31,6 +31,6 @@ export function gitlabUser(user) {
 }
 
 export function chatRoutes(app) {
-  // Called by Mattermost (server to server) with the token Keycloak issued to the dxos-chat client.
+  // Called by Mattermost (server to server) with the token Keycloak issued to the placetflow-chat client.
   app.get('/api/chat/user', async (req) => gitlabUser(req.user))
 }

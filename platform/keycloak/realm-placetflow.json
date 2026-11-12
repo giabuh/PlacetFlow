@@ -1,5 +1,5 @@
 {
-  "realm": "dxos",
+  "realm": "placetflow",
   "enabled": true,
   "registrationAllowed": false,
   "bruteForceProtected": true,
@@ -11,7 +11,7 @@
   "quickLoginCheckMilliSeconds": 1000,
   "minimumQuickLoginWaitSeconds": 60,
   "passwordPolicy": "length(8) and notUsername and notEmail",
-  "loginTheme": "dxos",
+  "loginTheme": "placetflow",
   "internationalizationEnabled": true,
   "defaultLocale": "vi",
   "supportedLocales": ["vi"],
@@ -59,7 +59,7 @@
   },
   "clients": [
     {
-      "clientId": "dxos-web",
+      "clientId": "placetflow-web",
       "publicClient": true,
       "directAccessGrantsEnabled": true,
       "standardFlowEnabled": true,
@@ -83,7 +83,7 @@
       ]
     },
     {
-      "clientId": "dxos-gateway",
+      "clientId": "placetflow-gateway",
       "publicClient": false,
       "secret": "${GATEWAY_CLIENT_SECRET}",
       "standardFlowEnabled": false,
@@ -91,7 +91,7 @@
       "serviceAccountsEnabled": false
     },
     {
-      "clientId": "dxos-bff",
+      "clientId": "placetflow-bff",
       "description": "Platform service identity: the only caller allowed on /workflow",
       "publicClient": false,
       "secret": "${BFF_CLIENT_SECRET}",
@@ -115,7 +115,7 @@
       ]
     },
     {
-      "clientId": "dxos-users",
+      "clientId": "placetflow-users",
       "description": "Service identity for user administration (the only caller allowed on /identity). Needs realm-management roles to manage users and to create roles from the Units and Roles pages.",
       "publicClient": false,
       "secret": "${USERS_CLIENT_SECRET}",
@@ -127,179 +127,179 @@
   "users": [
     {
       "username": "admin",
-      "email": "admin@dxos.local",
+      "email": "admin@placetflow.local",
       "firstName": "Toàn quyền",
       "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "admin"],
+      "realmRoles": ["default-roles-placetflow", "admin"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "qt.hethong",
-      "email": "qt.hethong@dxos.local",
+      "email": "qt.hethong@placetflow.local",
       "firstName": "Hệ thống",
       "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "quan-tri-he-thong"],
+      "realmRoles": ["default-roles-placetflow", "quan-tri-he-thong"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "2280600001",
-      "email": "2280600001@dxos.local",
+      "email": "2280600001@placetflow.local",
       "firstName": "Văn An",
       "lastName": "Nguyễn",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "sinh-vien"],
+      "realmRoles": ["default-roles-placetflow", "sinh-vien"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "2280600002",
-      "email": "2280600002@dxos.local",
+      "email": "2280600002@placetflow.local",
       "firstName": "Thị Bình",
       "lastName": "Trần",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "sinh-vien"],
+      "realmRoles": ["default-roles-placetflow", "sinh-vien"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "2280600003",
-      "email": "2280600003@dxos.local",
+      "email": "2280600003@placetflow.local",
       "firstName": "Minh Châu",
       "lastName": "Lê",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "sinh-vien"],
+      "realmRoles": ["default-roles-placetflow", "sinh-vien"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "canbo.ctsv",
-      "email": "canbo.ctsv@dxos.local",
+      "email": "canbo.ctsv@placetflow.local",
       "firstName": "Hoa",
       "lastName": "Phạm",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "ctsv"],
+      "realmRoles": ["default-roles-placetflow", "ctsv"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "gv.an",
-      "email": "gv.an@dxos.local",
+      "email": "gv.an@placetflow.local",
       "firstName": "An",
       "lastName": "Nguyễn Văn",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "giang-vien"],
+      "realmRoles": ["default-roles-placetflow", "giang-vien"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "gv.binh",
-      "email": "gv.binh@dxos.local",
+      "email": "gv.binh@placetflow.local",
       "firstName": "Bình",
       "lastName": "Lê Thị",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "giang-vien"],
+      "realmRoles": ["default-roles-placetflow", "giang-vien"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "tbm.cntt",
-      "email": "tbm.cntt@dxos.local",
+      "email": "tbm.cntt@placetflow.local",
       "firstName": "Cường",
       "lastName": "Trần Quốc",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "giang-vien", "tbm-cntt"],
+      "realmRoles": ["default-roles-placetflow", "giang-vien", "tbm-cntt"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "pdt.lan",
-      "email": "pdt.lan@dxos.local",
+      "email": "pdt.lan@placetflow.local",
       "firstName": "Lan",
       "lastName": "Phạm Thị",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "phong-dao-tao"],
+      "realmRoles": ["default-roles-placetflow", "phong-dao-tao"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "nv.hcth",
-      "email": "nv.hcth@dxos.local",
+      "email": "nv.hcth@placetflow.local",
       "firstName": "Hải",
       "lastName": "Đỗ Minh",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien"],
+      "realmRoles": ["default-roles-placetflow", "nhan-vien"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "nv.qtvt",
-      "email": "nv.qtvt@dxos.local",
+      "email": "nv.qtvt@placetflow.local",
       "firstName": "Trang",
       "lastName": "Vũ Thu",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien"],
+      "realmRoles": ["default-roles-placetflow", "nhan-vien"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "tp.hcth",
-      "email": "tp.hcth@dxos.local",
+      "email": "tp.hcth@placetflow.local",
       "firstName": "Dũng",
       "lastName": "Hoàng Văn",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien", "tp-hcth"],
+      "realmRoles": ["default-roles-placetflow", "nhan-vien", "tp-hcth"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "tp.qtvt",
-      "email": "tp.qtvt@dxos.local",
+      "email": "tp.qtvt@placetflow.local",
       "firstName": "Mai",
       "lastName": "Ngô Thị",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "nhan-vien", "tp-qtvt"],
+      "realmRoles": ["default-roles-placetflow", "nhan-vien", "tp-qtvt"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "bgd.hieutruong",
-      "email": "bgd.hieutruong@dxos.local",
+      "email": "bgd.hieutruong@placetflow.local",
       "firstName": "Thắng",
       "lastName": "Bùi Đức",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "ban-giam-doc"],
+      "realmRoles": ["default-roles-placetflow", "ban-giam-doc"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "qt.quytrinh",
-      "email": "qt.quytrinh@dxos.local",
+      "email": "qt.quytrinh@placetflow.local",
       "firstName": "Tùng",
       "lastName": "Đặng Thanh",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh", "ctsv"],
+      "realmRoles": ["default-roles-placetflow", "quan-tri-quy-trinh", "ctsv"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
       "username": "qt.daotao",
-      "email": "qt.daotao@dxos.local",
+      "email": "qt.daotao@placetflow.local",
       "firstName": "Đào tạo",
       "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
-      "realmRoles": ["default-roles-dxos", "quan-tri-quy-trinh", "phong-dao-tao"],
+      "realmRoles": ["default-roles-placetflow", "quan-tri-quy-trinh", "phong-dao-tao"],
       "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
     },
     {
-      "username": "service-account-dxos-users",
+      "username": "service-account-placetflow-users",
       "enabled": true,
-      "serviceAccountClientId": "dxos-users",
-      "realmRoles": ["default-roles-dxos"],
+      "serviceAccountClientId": "placetflow-users",
+      "realmRoles": ["default-roles-placetflow"],
       "clientRoles": { "realm-management": ["view-users", "query-users", "manage-users", "view-realm", "manage-realm"] }
     }
   ]

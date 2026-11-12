@@ -42,7 +42,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Luồng trực tiếp không phát lại sự kiện đã lỡ; sau khi nối lại, màn hình tải lại khung. Quản trị quy trình chỉ nghe các quy trình mình quản lý, chốt lúc mở màn hình.
   - Khung có 150 nút theo thứ tự lấp; tải khung ở đồ thị lớn tốn khoảng 0,9 giây với 20 000 cạnh dày vì row-level security kiểm từng cạnh chạm nút đã vẽ. Hình chứa tối đa 300 nút. Tệp xuất tối đa 5000 nút và 20 000 cạnh.
   - Đọc theo ngày xét quyền xem theo quy tắc hôm nay. Cấu trúc (đơn vị, quy trình, vai trò …) và mọi cạnh chỉ có từ lần đồng bộ đầu; ngân sách tính từ 1/1, đề nghị, quyết định và phiếu theo ngày của chúng. Nên trên bản cài mới, hình ở ngày trước đó chỉ còn ngân sách, còn tệp xuất còn mang cả đề nghị và quyết định theo ngày riêng.
-  - Ánh xạ ORG và PROV-O là cách diễn giải, thuật ngữ `dxos:` là của riêng dự án. Tệp NGSI-LD là tài liệu để nạp vào broker, không phải broker. JSON-LD bỏ thuộc tính của cạnh trừ `position` của `memberOf`.
+  - Ánh xạ ORG và PROV-O là cách diễn giải, thuật ngữ `placetflow:` là của riêng dự án. Tệp NGSI-LD là tài liệu để nạp vào broker, không phải broker. JSON-LD bỏ thuộc tính của cạnh trừ `position` của `memberOf`.
   - Tệp xuất thay mã Person, Vendor và Record bằng mã băm có khóa (khóa là bí mật của máy chủ), nên không đảo ngược được nếu không có bí mật đó; đổi bí mật thì các mã này đổi theo. Cùng cách này áp cho nhãn trùng khóa, tên đăng nhập hoặc mã dòng; nhãn khác (ví dụ tên một đơn vị) vẫn nguyên.
 - Quy chế nội bộ:
   - Chỉ tách theo "Điều N." và khoản "N."; đánh số Điều bắt đầu lại ở mỗi chương không được hỗ trợ.

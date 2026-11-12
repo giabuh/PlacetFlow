@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sameDraft, sameGraph } from '../model/graph-equal.js'
 
-const graph = () => ({ format: 'dxos-canvas/1', process: { key: 'a', name: 'A' }, nodes: [{ id: 'n1', kind: 'start', position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, props: { a: 1, b: 2 } }], edges: [], notes: [{ id: 'g1', text: 'x', position: { x: 5, y: 5 } }], tables: [], lookups: [] })
+const graph = () => ({ format: 'placetflow-canvas/1', process: { key: 'a', name: 'A' }, nodes: [{ id: 'n1', kind: 'start', position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, props: { a: 1, b: 2 } }], edges: [], notes: [{ id: 'g1', text: 'x', position: { x: 5, y: 5 } }], tables: [], lookups: [] })
 
 test('key order does not matter', () => {
   const b = graph()
