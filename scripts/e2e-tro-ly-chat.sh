@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The assistant in the team chat (docs/ARCHITECTURE.md "Trợ lý"), through Mattermost's API as two demo people: a direct
-# message, @dxos in a channel (private answer by direct message, a note in the thread), the commands /tro-giup and /hoi,
+# message, @placetflow in a channel (private answer by direct message, a note in the thread), the commands /tro-giup and /hoi,
 # another unit's figures staying hidden, the log, and the command door closed to the outside.
 # Needs: the sample enterprise (scripts/init-env.sh --doanh-nghiep), COMPOSE_PROFILES=chat, ./scripts/up.sh.
 # Leaves behind: Mattermost accounts for tp.mkt and nv.kho (as their first sign-in would make them), the private channel
@@ -71,13 +71,13 @@ ensure_user() { # Keycloak username
 }
 ensure_user tp.mkt
 ensure_user nv.kho
-bot=$(api "$admin" GET /users/username/dxos | jq -r .id)
+bot=$(api "$admin" GET /users/username/placetflow | jq -r .id)
 team=$(api "$admin" GET /teams/name/dxos | jq -r .id)
 # A channel of its own keeps the test posts out of the unit channels people read.
 if ! mm channel search --team dxos e2e-tro-ly >/dev/null 2>&1; then
   mm channel create --team dxos --name e2e-tro-ly --display-name 'E2E tro ly' --private >/dev/null
 fi
-mm channel users add dxos:e2e-tro-ly tp.mkt dxos >/dev/null 2>&1 || true
+mm channel users add dxos:e2e-tro-ly tp.mkt placetflow >/dev/null 2>&1 || true
 ch=$(api "$admin" GET /teams/$team/channels/name/e2e-tro-ly | jq -r .id)
 
 mm_token tp.mkt mkt
@@ -122,15 +122,15 @@ a=$(wait_for bot_posts "$mkt" "$d_mkt" "$t" | head -n1 | jq -r .message)
 check "a. direct message: the answer tells tp.mkt an amount" yes "$(has_amount "$a")"; keep_amounts "$a"
 check "a. direct message: ✅ on the question" white_check_mark "$(wait_for done_mark "$mkt" "$q")"
 
-# --- b. @dxos in a channel: only the note in the thread, the answer by direct message.
-read -r q t <<<"$(post "$mkt" "$ch" "@dxos $Q_OWN")"
+# --- b. @placetflow in a channel: only the note in the thread, the answer by direct message.
+read -r q t <<<"$(post "$mkt" "$ch" "@placetflow $Q_OWN")"
 a=$(wait_for bot_posts "$mkt" "$d_mkt" "$t" | head -n1 | jq -r .message)
-check "b. @dxos: the answer comes by direct message" yes "$(has_amount "$a")"; keep_amounts "$a"
-check "b. @dxos: ✅ on the question" white_check_mark "$(wait_for done_mark "$mkt" "$q")"
+check "b. @placetflow: the answer comes by direct message" yes "$(has_amount "$a")"; keep_amounts "$a"
+check "b. @placetflow: ✅ on the question" white_check_mark "$(wait_for done_mark "$mkt" "$q")"
 # Read once the bot is done, so a second post in the thread would show.
 note=$(bot_posts "$mkt" "$ch" "$t" "$q")
-check "b. @dxos: the thread gets one post" 1 "$(grep -c . <<<"$note" || true)"
-check "b. @dxos: it is the note" "$NOTE" "$(head -n1 <<<"$note" | jq -r .message)"
+check "b. @placetflow: the thread gets one post" 1 "$(grep -c . <<<"$note" || true)"
+check "b. @placetflow: it is the note" "$NOTE" "$(head -n1 <<<"$note" | jq -r .message)"
 
 # --- c, d. Slash commands, answered only to the person who typed them.
 cmd() { api "$mkt" POST /commands/execute "$(printf '{"channel_id":"%s","team_id":"%s","command":"%s"}' "$ch" "$team" "$1")"; }

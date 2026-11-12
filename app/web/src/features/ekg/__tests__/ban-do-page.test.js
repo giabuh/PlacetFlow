@@ -57,7 +57,7 @@ test('the map: a block per source, a line labelled with the shared entities, the
   assert.match(html, /Xác nhận nhà cung cấp: “An Phat” \(Kho vận\)/)
 })
 
-test('the map: each source names its connection level, a file a unit uploads apart from what DX-OS reads', async () => {
+test('the map: each source names its connection level, a file a unit uploads apart from what PlacetFlow reads', async () => {
   const csv = { key: 'DataSource:ngoai_doi_xe', view: 'ngoai_doi_xe', label: 'Danh sách xe', department: 'Đội xe', unit: '', records: 12, linked: 0 }
   const file = { key: 'DataSource:ngoai_qua', view: 'ngoai_qua', label: 'Quà tặng', department: 'Phòng Marketing', unit: 'mkt', records: 3, linked: 0, tep: true }
   const html = await renderSfc('features/ekg/BanDoMap.vue', { map: { ...MAP, sources: [...MAP.sources, csv, file] } })

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The outgoing webhook (on when .env has WEBHOOK_URL and WEBHOOK_SECRET): another system of the organization (n8n,
-// Node-RED, Zapier, its own software) hears what happens in DX-OS. Every 20 seconds it reads Flowable through the same
+// Node-RED, Zapier, its own software) hears what happens in PlacetFlow. Every 20 seconds it reads Flowable through the same
 // function as the chat bot, writes one row per event into api.webhook_outbox (sql/020_webhook.sql) and sends what is
 // due, signed, with the chat's retries. It runs whether chat is on or not. Events:
 //  - ho-so.can-duyet: a review task; ho-so.can-bo-sung: a task given back to its requester;

@@ -181,7 +181,7 @@ async function main() {
     if (!res.ok) throw new Error('Không kiểm tra được lúc này, hãy thử lại sau.')
     const result = await res.json()
     if (mine !== latest) return
-    // verify.html says DX-OS until the answer names who issued this paper.
+    // verify.html says PlacetFlow until the answer names who issued this paper.
     if (result.org_name) document.title = `Kiểm tra văn bản · ${result.org_name}`
     // Another tab may have written since the read above: look again right before writing, and never write on a mismatch.
     const next = nextMemory(readMemory(storage), result, new Date())

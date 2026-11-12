@@ -88,7 +88,7 @@ const openColumns = computed(() => [
           </g>
         </svg>
         <figcaption class="text-micro text-fog">
-          Mỗi khung là một {{ t('phongBan') }}, mỗi thẻ trong khung là một nguồn dữ liệu của nó, góc phải ghi mức kết nối (Tải tệp: {{ t('phongBan') }} tự tải lên; Tự đọc: DX-OS đọc từ phần mềm của {{ t('phongBan') }}; Tự đọc và ghi: DX-OS còn gửi thay đổi đã duyệt sang phần mềm đó); số bản ghi đã liên kết trên tổng số, và số việc đang chờ
+          Mỗi khung là một {{ t('phongBan') }}, mỗi thẻ trong khung là một nguồn dữ liệu của nó, góc phải ghi mức kết nối (Tải tệp: {{ t('phongBan') }} tự tải lên; Tự đọc: PlacetFlow đọc từ phần mềm của {{ t('phongBan') }}; Tự đọc và ghi: PlacetFlow còn gửi thay đổi đã duyệt sang phần mềm đó); số bản ghi đã liên kết trên tổng số, và số việc đang chờ
           xác nhận nếu có; số trên đường nối là số thực thể (nhà cung cấp, người, loại chi) hai nguồn cùng nói tới; các số này cũng có trong bảng
           "Nguồn dùng chung thực thể" bên dưới. Rê chuột vào một thẻ để làm rõ các đường nối của nó.
         </figcaption>

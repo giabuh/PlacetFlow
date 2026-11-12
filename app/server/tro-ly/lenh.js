@@ -10,7 +10,7 @@ export const COMMANDS = {
   'tro-giup': { ai: false, mo: 'Danh sách lệnh và ví dụ', vd: '/tro-giup', goiY: '' },
 }
 
-const MENTION = /(^|\s)@dxos(?![\p{L}\p{N}_.-])[:,]?/giu
+const MENTION = /(^|\s)@(?:placetflow|dxos)(?![\p{L}\p{N}_.-])[:,]?/giu
 const COMMAND = /^\/([\p{L}\p{N}_-]*)(?:\s+(.*))?$/u
 
 export function parse(raw) {

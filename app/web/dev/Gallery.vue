@@ -102,7 +102,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 <template>
   <main class="mx-auto flex max-w-page flex-col gap-10 p-4 md:p-7">
     <header>
-      <p class="text-micro uppercase text-fog">DX-OS · hệ thống giao diện</p>
+      <p class="text-micro uppercase text-fog">PlacetFlow · hệ thống giao diện</p>
       <h1 class="text-page font-semibold">Trưng bày giao diện</h1>
     </header>
 

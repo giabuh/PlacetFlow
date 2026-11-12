@@ -40,7 +40,7 @@ test('picking a source sets it and starts the key and columns over; the operatio
   assert.deepEqual(sent.at(-1), [{ op: 'setProps', id: 'write1', path: 'props', value: { view: 'ngoai_nha_cung_cap', op: 'them', key: { column: '', from: '' }, fields: [] } }])
   await page.click('i-wr-op-sua')
   assert.deepEqual(sent.at(-1), [{ op: 'setProps', id: 'write1', path: 'props.op', value: 'sua' }])
-  assert.match(page.text, /DX-OS tạo phiếu thay đổi dữ liệu gửi phòng ban chủ nguồn; DX-OS không tự ghi\./)
+  assert.match(page.text, /PlacetFlow tạo phiếu thay đổi dữ liệu gửi phòng ban chủ nguồn; PlacetFlow không tự ghi\./)
 })
 
 test('the key is a column of the source and a form field; each column maps from a field or a fixed value, up to 20', async () => {

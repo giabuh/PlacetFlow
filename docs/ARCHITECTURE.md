@@ -3,7 +3,7 @@
 
 Hệ thống chia thành ba lớp. Mọi logic nghiệp vụ nằm ở Tầng 2; Tầng 1 giữ tổng quát (headless) và hoàn toàn độc lập với từng quy trình cụ thể.
 
-![Sơ đồ kiến trúc tổng thể DX-OS Open-Core](design/so-do-kien-truc.png)
+![Sơ đồ kiến trúc tổng thể PlacetFlow](design/so-do-kien-truc.png)
 
 Bản vẽ chi tiết đầy đủ các miền và cơ chế bảo chứng: [design/so-do-kien-truc-chi-tiet.png](design/so-do-kien-truc-chi-tiet.png) (nguồn: [design/so-do-kien-truc-chi-tiet.html](design/so-do-kien-truc-chi-tiet.html)). Xuất lại ảnh sơ đồ tổng quan từ [design/so-do-kien-truc.html](design/so-do-kien-truc.html): `node -e "import{pathToFileURL}from'node:url';import{createRequire}from'node:module';import{execSync}from'node:child_process';const{chromium}=createRequire(execSync('npm root -g').toString().trim()+'/')('playwright'),b=await chromium.launch(),p=await(await b.newContext({viewport:{width:880,height:560},deviceScaleFactor:2})).newPage();await p.goto(pathToFileURL('docs/design/so-do-kien-truc.html').href);await p.screenshot({path:'docs/design/so-do-kien-truc.png'});await b.close()"`.
 
@@ -225,7 +225,7 @@ Cho biết thay đổi của quy trình chạm vào đâu (trong hộp xác nh�
 
 Đồ thị chỉ đọc nguồn đã được đơn vị sở hữu xác nhận, và chỉ nối hai hồ sơ không chung khóa khi người có trách nhiệm đồng ý.
 
-**Ba mức kết nối.** DX-OS chạy đủ khi chưa có nguồn nào; phòng ban nào đưa dữ liệu vào thì người duyệt có thêm căn cứ, và phòng ban đó vẫn là chủ dữ liệu. Mức 1 **Tải tệp**: phòng làm trên Excel tự tải tệp CSV (mục dưới). Mức 2 **Tự đọc**: phần mềm của phòng được IT nối một lần, bằng view trong cơ sở dữ liệu hoặc link CSV, và DX-OS đọc lại theo lịch. Mức 3 **Tự đọc và ghi**: phiếu thay đổi dữ liệu được gửi có chữ ký tới địa chỉ nhận riêng của nguồn; phần mềm của phòng tự ghi, DX-OS không ghi thẳng vào dữ liệu của phòng. Trang Liên thông hiện ba mức kèm số nguồn mỗi mức (`features/ekg/MucKetNoi.vue`).
+**Ba mức kết nối.** PlacetFlow chạy đủ khi chưa có nguồn nào; phòng ban nào đưa dữ liệu vào thì người duyệt có thêm căn cứ, và phòng ban đó vẫn là chủ dữ liệu. Mức 1 **Tải tệp**: phòng làm trên Excel tự tải tệp CSV (mục dưới). Mức 2 **Tự đọc**: phần mềm của phòng được IT nối một lần, bằng view trong cơ sở dữ liệu hoặc link CSV, và PlacetFlow đọc lại theo lịch. Mức 3 **Tự đọc và ghi**: phiếu thay đổi dữ liệu được gửi có chữ ký tới địa chỉ nhận riêng của nguồn; phần mềm của phòng tự ghi, PlacetFlow không ghi thẳng vào dữ liệu của phòng. Trang Liên thông hiện ba mức kèm số nguồn mỗi mức (`features/ekg/MucKetNoi.vue`).
 
 **Nguồn từ tệp (mức 1).** Trưởng đơn vị (hoặc quản trị hệ thống) thêm nguồn bằng một tệp CSV, rồi giao một nhân viên của đơn vị tải các bản sau. `api.nguon_ngoai` (SQL 026) có `kieu = 'tep'`, `don_vi` sở hữu và `phu_trach`; mỗi lần tải là một dòng trong `api.nguon_ngoai_ban` (số bản, người tải, lúc tải, số dòng thêm, bớt, sửa so với bản trước). Tệp được nạp bằng cùng `api.nguon_ngoai_nap` của link CSV nên đăng ký, xác nhận và đồ thị không đổi. Trước khi lưu, `POST /api/lien-thong/tep/xem-truoc` đọc tệp và trả 5 dòng đầu, khác biệt với bản trước và danh sách lỗi theo dòng (`ekg/nguon-tep.js`): khóa trống hay trùng, mã số thuế không đủ 10 hoặc 13 chữ số ở cột đã được xác nhận là mã số thuế. Nguồn đã đăng ký phải giữ đúng các cột; muốn đổi cột thì bỏ đăng ký rồi đăng ký lại để trưởng đơn vị xác nhận lại nghĩa cột. Trưởng đơn vị tự đăng ký nguồn tệp của đơn vị mình (AI gợi ý nghĩa cột như với quản trị hệ thống), và máy chủ luôn ghi đơn vị sở hữu là đơn vị của tệp. Bản tin nhắc trưởng đơn vị khi tệp đã tải mà chưa đăng ký, hoặc quá 30 ngày chưa có bản mới. Gói cài đặt (`goi.json` mục `nguon`, tệp `nguon-*.csv`) nạp sẵn các tệp này ở trạng thái chờ đăng ký.
 
@@ -307,9 +307,9 @@ Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `
 
 **Quy tắc không triển khai.** Trợ lý không có đường tới `deploy`: không gọi route triển khai, không đặt nhóm quản lý, ai được gửi, `missingOk`, sổ ngân sách hay bật AI; tiêu chí đề xuất nằm bên cạnh sơ đồ. Sơ đồ phát ra từ trợ lý và từ bàn tay người qua cùng một bộ kiểm tra. Bộ kiểm tra chung: `checkGraph` trong `app/server/canvas/check.js`.
 
-## AI trong DX-OS
+## AI trong PlacetFlow
 
-AI trong DX-OS chỉ đề xuất, tóm tắt và diễn đạt. Năm điều giữ cho mọi chỗ dùng AI:
+AI trong PlacetFlow chỉ đề xuất, tóm tắt và diễn đạt. Năm điều giữ cho mọi chỗ dùng AI:
 
 - **AI không quyết định.** Duyệt, từ chối, định tuyến (bảng DMN), triển khai quy trình, nối hai hồ sơ và đưa một nguồn vào đồ thị đều do luật hoặc người làm. Mọi đề xuất của AI chờ người xem lại.
 - **AI không tự truy vấn dữ liệu.** Mã chọn và gửi đúng phần AI cần; ở Hỏi đáp, AI chỉ chọn trong bốn công cụ cố định và mã chạy chúng bằng token của người hỏi.

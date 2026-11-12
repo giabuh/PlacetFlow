@@ -80,7 +80,7 @@ const reason = (p) => (p.lyDo?.loai === 'ho-so'
 <template>
   <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
   <UiPanel v-else-if="nguon" id="phieu-du-lieu" title="Phiếu thay đổi dữ liệu"
-    :description="`Thay đổi từ ${t('hoSo')} đã duyệt hoặc từ chỗ dữ liệu lệch, gửi ${t('phongBan')} chủ nguồn. DX-OS không tự ghi; phiếu tự đóng khi lần đọc sau thấy giá trị mới.`">
+    :description="`Thay đổi từ ${t('hoSo')} đã duyệt hoặc từ chỗ dữ liệu lệch, gửi ${t('phongBan')} chủ nguồn. PlacetFlow không tự ghi; phiếu tự đóng khi lần đọc sau thấy giá trị mới.`">
     <p v-if="!nguon.length" class="text-body text-steel">Chưa có nguồn nào đang hoạt động.</p>
     <ul v-else class="flex flex-col gap-3">
       <li v-for="s in nguon" :id="`phieu-nguon-${s.view}`" :key="s.view" class="flex scroll-mt-4 flex-col gap-3 rounded-card border border-card-border bg-canvas p-4 shadow-subtle">

@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Hướng dẫn sử dụng
 
-DX-OS hiện màn hình theo vai trò của người đăng nhập: mỗi người chỉ thấy các mục mình được dùng ở thanh bên. Một người có thể giữ nhiều vai trò. Các từ "đề nghị", "hồ sơ", "văn bản", "quy trình", "đơn vị"… theo từ ngữ tổ chức đặt ở **Cài đặt**, nên trên máy của bạn có thể khác với hướng dẫn này.
+PlacetFlow hiện màn hình theo vai trò của người đăng nhập: mỗi người chỉ thấy các mục mình được dùng ở thanh bên. Một người có thể giữ nhiều vai trò. Các từ "đề nghị", "hồ sơ", "văn bản", "quy trình", "đơn vị"… theo từ ngữ tổ chức đặt ở **Cài đặt**, nên trên máy của bạn có thể khác với hướng dẫn này.
 
-Sau khi đăng nhập, trang **Ứng dụng** mở DX-OS, Chat nội bộ (khi bật) và trang tài khoản Keycloak bằng cùng một lần đăng nhập.
+Sau khi đăng nhập, trang **Ứng dụng** mở PlacetFlow, Chat nội bộ (khi bật) và trang tài khoản Keycloak bằng cùng một lần đăng nhập.
 
 ## Vai trò và màn hình
 
@@ -85,8 +85,8 @@ Hỏi trước khi chi tiền, ví dụ "Mua 5 laptop cho phòng Marketing kho�
 
 Hỏi trong Chat nội bộ (khi bật):
 
-- Nhắn riêng cho **DX-OS** (`dxos`) để hỏi như hỏi ChatGPT.
-- Gõ `@dxos` kèm câu hỏi trong kênh đơn vị; câu trả lời có dữ liệu riêng được gửi bằng tin nhắn riêng.
+- Nhắn riêng cho **PlacetFlow** (`placetflow`) để hỏi như hỏi ChatGPT.
+- Gõ `@placetflow` kèm câu hỏi trong kênh đơn vị; câu trả lời có dữ liệu riêng được gửi bằng tin nhắn riêng.
 - Gõ `/` để xem các lệnh (`/hoi`, `/tro-giup`).
 - Tài khoản Chat phải đăng nhập bằng tài khoản công ty thì trợ lý mới trả lời.
 
@@ -103,7 +103,7 @@ Vai trò `quan-tri-quy-trinh`: dựng và sửa quy trình của nhóm mình qu�
 7. **Ý nghĩa với đồ thị tri thức:** ở khối Nhập thông tin, mỗi trường có thể chọn "Ý nghĩa với đồ thị tri thức": Số tiền, Đơn vị chịu chi, Loại chi hoặc Nhà cung cấp (mã số thuế). Quy trình có bảng **Tác động nếu duyệt** khi biết số tiền và đơn vị chịu chi, từ các ý nghĩa này hoặc từ tờ trình của nó.
 8. **Vận hành › Vướng mắc:** thẻ này gom lý do từ chối và yêu cầu bổ sung trong 12 tháng qua của một quy trình (từ 3 đề nghị trở lên). **Ẩn với người gửi** để lưu ý đó không hiện trên biểu mẫu. Khi bài học gắn với một loại chi và một mức tiền, **Đưa vào luật** mở hộp thoại: đọc luật bằng lời và bằng chứng, sửa chữ hoặc mức tối thiểu, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Chỉ khi quy trình có bảng lý do và hai trường Loại chi, Số tiền là bắt buộc. **✦ Trợ lý đề xuất sửa** (mọi bài học chưa thành luật): trợ lý đề xuất đúng một thay đổi cho biểu mẫu gửi để lý do đó không lặp lại (một mục đã có thành bắt buộc hoặc có câu gợi ý, thêm một mục mới, hay dòng luật ở trên), kèm lý do bằng số lần bị trả. **Mở trên khung vẽ** mở khung vẽ của quy trình với bản nháp đã sửa sẵn: bấm **Vẽ tiếp bản nháp**, xem lại, rồi tự **Triển khai bản mới** như mọi lần sửa. Trợ lý không triển khai; khi AI không dùng được, chỉ còn đề xuất dòng luật.
 9. **Doanh nghiệp mẫu:** `qt.quytrinh` (vai trò `qt-tai-chinh`) quản lý ba quy trình chi, nên thấy cả **Vận hành › Hồ sơ đang chạy** của chúng.
-10. **Ghi vào dữ liệu phòng ban:** khối này biến một hồ sơ đã duyệt thành một phiếu thay đổi dữ liệu gửi phòng chủ nguồn (thêm một dòng, hoặc sửa một dòng tìm theo một cột khóa). Trong ngăn thiết lập, chọn nguồn đã đăng ký, thao tác, cột khóa và trường biểu mẫu chứa giá trị khóa, rồi nối từng cột với một trường biểu mẫu hoặc một giá trị cố định (1 đến 20 cột). Khối chỉ đứng được sau bước duyệt cuối, trên đường dẫn tới **Được duyệt**; đặt sai chỗ thì danh sách việc trước khi triển khai báo lỗi. DX-OS không tự ghi: phiếu đi theo mức kết nối của nguồn (mục Phiếu thay đổi dữ liệu), còn hồ sơ đi tiếp ngay. **Vẽ giúp tôi** có thể tự đề xuất khối này khi mô tả nói kết quả cần vào dữ liệu của một phòng. Bản demo có thêm mẫu **Đăng ký nhà cung cấp mới** khi chạy cùng Node-RED (`DEMO=1`, xem [CONFIGURATION.md](guides/CONFIGURATION.md#liên-thông-dữ-liệu-mức-2-và-mức-3)).
+10. **Ghi vào dữ liệu phòng ban:** khối này biến một hồ sơ đã duyệt thành một phiếu thay đổi dữ liệu gửi phòng chủ nguồn (thêm một dòng, hoặc sửa một dòng tìm theo một cột khóa). Trong ngăn thiết lập, chọn nguồn đã đăng ký, thao tác, cột khóa và trường biểu mẫu chứa giá trị khóa, rồi nối từng cột với một trường biểu mẫu hoặc một giá trị cố định (1 đến 20 cột). Khối chỉ đứng được sau bước duyệt cuối, trên đường dẫn tới **Được duyệt**; đặt sai chỗ thì danh sách việc trước khi triển khai báo lỗi. PlacetFlow không tự ghi: phiếu đi theo mức kết nối của nguồn (mục Phiếu thay đổi dữ liệu), còn hồ sơ đi tiếp ngay. **Vẽ giúp tôi** có thể tự đề xuất khối này khi mô tả nói kết quả cần vào dữ liệu của một phòng. Bản demo có thêm mẫu **Đăng ký nhà cung cấp mới** khi chạy cùng Node-RED (`DEMO=1`, xem [CONFIGURATION.md](guides/CONFIGURATION.md#liên-thông-dữ-liệu-mức-2-và-mức-3)).
 11. **Nạp gói có sẵn** và **Xuất gói** để chuyển quy trình (BPMN + DMN) giữa các hệ thống. Viết tệp bằng tay: [ADD_A_PROCESS.md](guides/ADD_A_PROCESS.md).
 
 ## Quy chế
@@ -180,19 +180,19 @@ Mỗi thẻ ghi **Tính đến ngày** của bản đang dùng và năm lần t�
 
 ## Phiếu thay đổi dữ liệu (trưởng đơn vị)
 
-Một thay đổi vào dữ liệu của phòng bạn đến dưới dạng **phiếu** (mã `PT-000042`). Phiếu có khi một hồ sơ đã duyệt đi qua khối **Ghi vào dữ liệu phòng ban**, hoặc khi bạn quyết định một chỗ dữ liệu lệch. DX-OS không bao giờ tự sửa dữ liệu của phòng: phòng sửa (hoặc phần mềm của phòng tự ghi), rồi DX-OS đọc lại nguồn và tự đóng phiếu khi thấy giá trị mới.
+Một thay đổi vào dữ liệu của phòng bạn đến dưới dạng **phiếu** (mã `PT-000042`). Phiếu có khi một hồ sơ đã duyệt đi qua khối **Ghi vào dữ liệu phòng ban**, hoặc khi bạn quyết định một chỗ dữ liệu lệch. PlacetFlow không bao giờ tự sửa dữ liệu của phòng: phòng sửa (hoặc phần mềm của phòng tự ghi), rồi PlacetFlow đọc lại nguồn và tự đóng phiếu khi thấy giá trị mới.
 
 | Trạng thái | Nghĩa là |
 |---|---|
 | Chờ xác nhận | Đang chờ trưởng phòng chủ nguồn đồng ý |
 | Đang áp dụng | Đã đồng ý, phòng đang sửa trong tệp hoặc trong phần mềm của phòng |
-| Đã gửi | Phần mềm của phòng đã nhận thay đổi (mức 3), chờ DX-OS đọc lại |
+| Đã gửi | Phần mềm của phòng đã nhận thay đổi (mức 3), chờ PlacetFlow đọc lại |
 | Đã khớp | Lần đọc sau thấy đúng giá trị mới; phiếu đóng |
 | Bị từ chối | Trưởng phòng không đồng ý, hoặc phần mềm của phòng từ chối (kèm lời nhắn) |
 | Gửi lỗi | Không gửi được tới phần mềm của phòng sau nhiều lần thử; quản trị hệ thống được báo |
 | Quá hạn | Phiếu chưa đóng sau 7 ngày (vẫn tự khớp nếu dữ liệu được sửa sau đó) |
 
 1. **Xác nhận trong Hộp việc.** Việc **Xác nhận thay đổi dữ liệu** cho thấy dòng nào, cột nào, giá trị cũ và mới, lý do và liên kết tới hồ sơ gốc. Chọn **Đồng ý thay đổi**, hoặc **Không đồng ý** kèm lý do. Với dữ liệu lệch, việc **Xử lý dữ liệu lệch** có **Sửa theo giá trị đúng** (tạo phiếu cho chính phòng bạn) hoặc **Phòng tôi đúng** kèm lý do (phiếu bị từ chối, bản tin của trưởng phòng gốc nhắc kiểm tra lại). Dữ liệu lệch chưa rõ phòng gốc thì quản trị hệ thống chọn giá trị đúng, và mỗi phòng ghi khác nhận một phiếu chờ xác nhận.
-2. **Làm theo mức kết nối của nguồn.** Mức 1 (tải tệp): việc **Sửa trong tệp rồi tải bản mới** vào hộp việc của người tải bản mới và của trưởng đơn vị; sửa tệp rồi bấm **Tải bản mới**. Mức 2 (tự đọc): việc **Sửa trong phần mềm của phòng**; sửa xong, DX-OS thấy giá trị mới ở lần đọc sau. Mức 3: phiếu tự gửi tới phần mềm của phòng, không có việc nào. Việc áp dụng tự biến mất khi phiếu khớp; chọn **Đã tải bản mới, chờ DX-OS kiểm lại** hoặc **Đã sửa, chờ DX-OS đọc lại** chỉ đóng việc, phiếu vẫn chờ DX-OS đọc lại mới thành **Đã khớp**.
+2. **Làm theo mức kết nối của nguồn.** Mức 1 (tải tệp): việc **Sửa trong tệp rồi tải bản mới** vào hộp việc của người tải bản mới và của trưởng đơn vị; sửa tệp rồi bấm **Tải bản mới**. Mức 2 (tự đọc): việc **Sửa trong phần mềm của phòng**; sửa xong, PlacetFlow thấy giá trị mới ở lần đọc sau. Mức 3: phiếu tự gửi tới phần mềm của phòng, không có việc nào. Việc áp dụng tự biến mất khi phiếu khớp; chọn **Đã tải bản mới, chờ PlacetFlow kiểm lại** hoặc **Đã sửa, chờ PlacetFlow đọc lại** chỉ đóng việc, phiếu vẫn chờ PlacetFlow đọc lại mới thành **Đã khớp**.
 3. **Áp ngay.** Ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu**, công tắc **Phiếu từ hồ sơ đã duyệt được áp ngay** (mặc định tắt) bỏ bước xác nhận cho phiếu đến từ hồ sơ đã duyệt; phiếu từ dữ liệu lệch luôn chờ xác nhận.
 4. **Theo dõi.** Cùng phần đó liệt kê phiếu theo từng nguồn, kèm nhật ký từng mốc (ai, lúc nào); dòng **Dữ liệu lệch** trên bản đồ hiện mã và trạng thái phiếu của nó. Trang theo dõi hồ sơ gốc có mốc "Đã cập nhật vào dữ liệu …" khi phiếu khớp. Bản tin trên **Tổng quan** nhắc phiếu quá hạn, phiếu bị phòng khác từ chối và (với quản trị hệ thống) phiếu gửi lỗi.

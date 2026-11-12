@@ -41,7 +41,7 @@ async function savedOrgName() {
     return (await (await fetch(`${APP}/api/config`, { headers: { authorization: `Bearer ${token}` } })).json()).orgName
   } catch { return '' }
 }
-const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC DX-OS (BẢN DEMO)'
+const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC PLACETFLOW (BẢN DEMO)'
 const SHOTS = process.argv[2]
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 
@@ -193,7 +193,7 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
     await page.getByRole('link', { name: 'Về cổng ứng dụng' }).click()
     await page.waitForTimeout(200)
     await settle(page)
-    check(`${account.user} ${width}: sidebar DX-OS brand link returns to the app portal`,
+    check(`${account.user} ${width}: sidebar PlacetFlow brand link returns to the app portal`,
       (await page.evaluate(() => location.hash)) === '#/' &&
       (await page.locator('h1').innerText()).startsWith('Chào '))
     check(`${account.user} ${width}: sidebar lists "Danh mục quy trình" only when the account may start a process`,

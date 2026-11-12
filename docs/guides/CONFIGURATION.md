@@ -77,7 +77,7 @@ Chat tắt mặc định. Để bật:
    - tạo `chat-admin`, quản trị Mattermost không ai đăng nhập vào, để người đăng nhập đầu không thành quản trị;
    - tạo bot `dxos` và ghi token của bot vào `.env` (`MATTERMOST_BOT_TOKEN`).
 
-Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên đăng nhập DX-OS. Mattermost bản miễn phí chỉ có đăng nhập một lần kiểu "GitLab", nên DX-OS trỏ kiểu đó sang Keycloak; BFF trả thông tin người dùng (`/api/chat/user`). Tài khoản Chat được tạo ở lần mở đầu. Đăng nhập bằng mật khẩu riêng của Mattermost bị tắt.
+Người dùng mở **Ứng dụng** → **Chat** và vào thẳng bằng phiên đăng nhập PlacetFlow. Mattermost bản miễn phí chỉ có đăng nhập một lần kiểu "GitLab", nên PlacetFlow trỏ kiểu đó sang Keycloak; BFF trả thông tin người dùng (`/api/chat/user`). Tài khoản Chat được tạo ở lần mở đầu. Đăng nhập bằng mật khẩu riêng của Mattermost bị tắt.
 
 Bot `dxos`:
 
@@ -87,11 +87,11 @@ Bot `dxos`:
 - Người có vai trò `quan-tri-he-thong` là quản trị Mattermost.
 - Tin được ghi vào bảng `api.chat_outbox` trước khi gửi; Chat tạm dừng thì bot thử lại tối đa 8 lần.
 
-Giới hạn: đăng xuất khỏi DX-OS không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
+Giới hạn: đăng xuất khỏi PlacetFlow không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
 
 ## Webhook ra
 
-DX-OS gửi sự kiện sang một hệ thống khác của tổ chức (n8n, Node-RED, Zapier, Kestra hay phần mềm tự viết) bằng một yêu cầu `POST` có chữ ký. Webhook chạy độc lập với Chat: Chat tắt thì webhook vẫn gửi.
+PlacetFlow gửi sự kiện sang một hệ thống khác của tổ chức (n8n, Node-RED, Zapier, Kestra hay phần mềm tự viết) bằng một yêu cầu `POST` có chữ ký. Webhook chạy độc lập với Chat: Chat tắt thì webhook vẫn gửi.
 
 Bật bằng hai dòng trong `.env`, rồi chạy lại `./scripts/up.sh`:
 
@@ -116,7 +116,7 @@ Gói tin, ví dụ một việc duyệt:
   "id": "ho-so.can-duyet:8f1c…",
   "event": "ho-so.can-duyet",
   "at": "2026-11-08T03:00:00.000Z",
-  "org": "CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)",
+  "org": "CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)",
   "data": { "processKey": "mua-sam", "process": "Đề nghị mua sắm", "title": "Mua máy in", "step": "Trưởng phòng duyệt",
             "amount": 12000000, "unit": "mkt", "link": "http://localhost:9080/#/viec/8f1c…" }
 }
@@ -145,9 +145,9 @@ Các ô trên trang **Ứng dụng** nằm trong `app/server/integrations/apps.j
 
 ## Liên thông dữ liệu: mức 2 và mức 3
 
-**Mức 2, tự đọc.** Phần mềm của phòng có cơ sở dữ liệu: tạo một view chỉ đọc trong schema `api` trỏ tới bảng của phòng (qua foreign data wrapper hoặc bản sao), cấp `SELECT` cho `app_service`, rồi thêm một dòng vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Từ đó nguồn hiện trong danh sách đăng ký như mọi view khác. Phần mềm chỉ xuất được CSV qua HTTPS thì dùng **Nguồn từ link CSV** (quản trị hệ thống), DX-OS đọc lại mỗi 30 phút.
+**Mức 2, tự đọc.** Phần mềm của phòng có cơ sở dữ liệu: tạo một view chỉ đọc trong schema `api` trỏ tới bảng của phòng (qua foreign data wrapper hoặc bản sao), cấp `SELECT` cho `app_service`, rồi thêm một dòng vào `api.nguon_du_lieu` (tên view, nhãn, phòng ban, các cột). Từ đó nguồn hiện trong danh sách đăng ký như mọi view khác. Phần mềm chỉ xuất được CSV qua HTTPS thì dùng **Nguồn từ link CSV** (quản trị hệ thống), PlacetFlow đọc lại mỗi 30 phút.
 
-**Mức 3, tự đọc và ghi.** DX-OS không ghi vào dữ liệu của phòng. Một thay đổi (từ hồ sơ đã duyệt qua khối **Ghi vào dữ liệu phòng ban**, hoặc từ dữ liệu lệch) là một phiếu thay đổi dữ liệu; nguồn có **địa chỉ nhận thay đổi** thì phiếu đã được đồng ý tự gửi tới phần mềm của phòng, phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó. Quản trị hệ thống đặt địa chỉ nhận và **khóa bí mật** (16–200 ký tự) cho từng nguồn ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu** (**Đặt địa chỉ nhận**); để trống địa chỉ là tắt mức 3 của nguồn đó. Mức 3 không dùng `WEBHOOK_URL`, và khóa không bao giờ hiện lại sau khi lưu. Nguồn tải tệp không có địa chỉ nhận.
+**Mức 3, tự đọc và ghi.** PlacetFlow không ghi vào dữ liệu của phòng. Một thay đổi (từ hồ sơ đã duyệt qua khối **Ghi vào dữ liệu phòng ban**, hoặc từ dữ liệu lệch) là một phiếu thay đổi dữ liệu; nguồn có **địa chỉ nhận thay đổi** thì phiếu đã được đồng ý tự gửi tới phần mềm của phòng, phần mềm đó kiểm chữ ký rồi tự ghi theo quyền của nó. Quản trị hệ thống đặt địa chỉ nhận và **khóa bí mật** (16–200 ký tự) cho từng nguồn ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu** (**Đặt địa chỉ nhận**); để trống địa chỉ là tắt mức 3 của nguồn đó. Mức 3 không dùng `WEBHOOK_URL`, và khóa không bao giờ hiện lại sau khi lưu. Nguồn tải tệp không có địa chỉ nhận.
 
 Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
 
@@ -156,7 +156,7 @@ Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
   "id": "PT-000006",
   "event": "phieu.thay-doi",
   "at": "2026-11-10T17:10:30.000Z",
-  "org": "CÔNG TY CỔ PHẦN DX-OS (BẢN DEMO)",
+  "org": "CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)",
   "data": {
     "nguon": "ngoai_nha_cung_cap",
     "thaoTac": "them",
@@ -167,7 +167,7 @@ Mỗi phiếu là một yêu cầu `POST` tới địa chỉ nhận:
 }
 ```
 
-`thaoTac` là `them` (thêm dòng) hoặc `sua` (sửa dòng có `khoa.cot` = `khoa.giaTri`); `truong` chỉ có các cột được đổi, kèm giá trị cũ (`cu`, `null` khi thêm) và mới. Tiêu đề HTTP: `X-DXOS-Event: phieu.thay-doi`, `X-DXOS-Delivery: PT-…` (không đổi khi gửi lại) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân bằng khóa bí mật của nguồn>`, kiểm như mục Webhook ra. Bên nhận trả 2xx là đã ghi: phiếu thành **Đã gửi** và DX-OS đọc lại nguồn ngay để đóng phiếu khi thấy giá trị mới. Trả `409` kèm lời nhắn là từ chối: phiếu thành **Bị từ chối** và giữ lời nhắn. Mã khác, quá thời gian hay chuyển hướng thì gửi lại theo lịch của webhook, tối đa 8 lần, rồi phiếu thành **Gửi lỗi** và bản tin báo quản trị hệ thống. Địa chỉ phải là HTTPS; HTTP chỉ khi `WEBHOOK_ALLOW_HTTP=true` (demo nội bộ).
+`thaoTac` là `them` (thêm dòng) hoặc `sua` (sửa dòng có `khoa.cot` = `khoa.giaTri`); `truong` chỉ có các cột được đổi, kèm giá trị cũ (`cu`, `null` khi thêm) và mới. Tiêu đề HTTP: `X-DXOS-Event: phieu.thay-doi`, `X-DXOS-Delivery: PT-…` (không đổi khi gửi lại) và `X-DXOS-Signature: sha256=<HMAC-SHA256 của thân bằng khóa bí mật của nguồn>`, kiểm như mục Webhook ra. Bên nhận trả 2xx là đã ghi: phiếu thành **Đã gửi** và PlacetFlow đọc lại nguồn ngay để đóng phiếu khi thấy giá trị mới. Trả `409` kèm lời nhắn là từ chối: phiếu thành **Bị từ chối** và giữ lời nhắn. Mã khác, quá thời gian hay chuyển hướng thì gửi lại theo lịch của webhook, tối đa 8 lần, rồi phiếu thành **Gửi lỗi** và bản tin báo quản trị hệ thống. Địa chỉ phải là HTTPS; HTTP chỉ khi `WEBHOOK_ALLOW_HTTP=true` (demo nội bộ).
 
 **Demo Node-RED: phần mềm Phòng Mua hàng.** Flow mẫu có thẻ **Phần mềm Phòng Mua hàng**: `GET /mua-hang` mở trang xem danh sách nhà cung cấp trên trình duyệt (tự làm mới mỗi 5 giây, tô màu dòng vừa đổi trong 1 phút qua), `GET /mua-hang/nha-cung-cap.csv` trả danh sách nhà cung cấp ở dạng CSV (ba dòng mẫu, lưu ở `/data/du-lieu/nha-cung-cap.csv`), `POST /mua-hang/thay-doi` kiểm chữ ký bằng `WEBHOOK_SECRET` rồi thêm hoặc sửa dòng trong tệp đó (`401` sai chữ ký, `409` khi sửa một mã số thuế không có). Thêm vào `.env`:
 
@@ -178,4 +178,4 @@ WEBHOOK_SECRET=<chuỗi ngẫu nhiên, ít nhất 16 ký tự>
 WEBHOOK_ALLOW_HTTP=true
 ```
 
-Với dữ liệu demo doanh nghiệp và `DEMO=1`, lúc khởi động app tự làm một lần các bước người quản trị và trưởng phòng sẽ làm: thêm nguồn link `http://nodered:1880/mua-hang/nha-cung-cap.csv` tên "Nhà cung cấp (phần mềm Mua hàng)" của Phòng Mua hàng, đăng ký và xác nhận nó (khóa Mã số thuế), đặt địa chỉ nhận `http://nodered:1880/mua-hang/thay-doi` với khóa `WEBHOOK_SECRET`. Bước nào đã có thì bỏ qua, nên thay đổi của quản trị viên sau đó được giữ. Nhờ vậy mẫu **Đăng ký nhà cung cấp mới** được triển khai và chạy trọn vòng: hồ sơ được duyệt, trưởng Mua hàng đồng ý phiếu, Node-RED ghi dòng mới, DX-OS đọc lại và phiếu thành **Đã khớp**. Node-RED chưa chạy lúc app khởi động thì app ghi cảnh báo và thử lại ở lần khởi động sau; mẫu chờ nguồn của nó (cảnh báo, không phải lỗi). Xem danh sách của Node-RED trên trình duyệt tại `http://localhost:1880/mua-hang` (hoặc đọc tệp CSV: `curl http://localhost:1880/mua-hang/nha-cung-cap.csv`).
+Với dữ liệu demo doanh nghiệp và `DEMO=1`, lúc khởi động app tự làm một lần các bước người quản trị và trưởng phòng sẽ làm: thêm nguồn link `http://nodered:1880/mua-hang/nha-cung-cap.csv` tên "Nhà cung cấp (phần mềm Mua hàng)" của Phòng Mua hàng, đăng ký và xác nhận nó (khóa Mã số thuế), đặt địa chỉ nhận `http://nodered:1880/mua-hang/thay-doi` với khóa `WEBHOOK_SECRET`. Bước nào đã có thì bỏ qua, nên thay đổi của quản trị viên sau đó được giữ. Nhờ vậy mẫu **Đăng ký nhà cung cấp mới** được triển khai và chạy trọn vòng: hồ sơ được duyệt, trưởng Mua hàng đồng ý phiếu, Node-RED ghi dòng mới, PlacetFlow đọc lại và phiếu thành **Đã khớp**. Node-RED chưa chạy lúc app khởi động thì app ghi cảnh báo và thử lại ở lần khởi động sau; mẫu chờ nguồn của nó (cảnh báo, không phải lỗi). Xem danh sách của Node-RED trên trình duyệt tại `http://localhost:1880/mua-hang` (hoặc đọc tệp CSV: `curl http://localhost:1880/mua-hang/nha-cung-cap.csv`).

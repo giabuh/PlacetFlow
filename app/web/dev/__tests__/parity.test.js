@@ -90,14 +90,14 @@ const HD_REQ = { key: 'Request:pi:hd-001', label: 'In ấn tài liệu sự ki�
 // What the four SQL reads of app/sql/017_ekg_ban_sao.sql answer, written by hand from their jsonb_build_object keys (spec C1), not from
 // the mock: the test fails when the mock and the SQL drift apart.
 const BS_NODES = [
-  { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', an: 0 },
+  { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN PLACETFLOW', an: 0 },
   { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', an: 3 },
   { key: 'Process:mua-sam', kind: 'Process', label: 'Mua sắm', an: 0 },
 ]
 const BS_FULL = {
   'Unit:mkt': { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', props: { code: 'mkt' }, source: { kind: 'view', ref: 'ns_don_vi' }, tu: '2026-01-01T00:00:00+00:00',
-    links: [{ canh: 'subOrganizationOf', huong: 'ra', key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS' }], total: 1 },
-  'Organization:dxos': { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN DX-OS', props: {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00',
+    links: [{ canh: 'subOrganizationOf', huong: 'ra', key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN PLACETFLOW' }], total: 1 },
+  'Organization:dxos': { key: 'Organization:dxos', kind: 'Organization', label: 'CÔNG TY CỔ PHẦN PLACETFLOW', props: {}, source: { kind: 'derived', ref: null }, tu: '2026-01-01T00:00:00+00:00',
     links: [{ canh: 'subOrganizationOf', huong: 'vao', key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing' }], total: 1 },
 }
 function banSaoRpc(fn, p) {
