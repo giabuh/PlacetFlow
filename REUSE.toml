@@ -15,7 +15,7 @@ SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = ["app/eval/fixtures/**", "docs/design/*.png", "docs/brand/*.png"]
+path = ["app/eval/fixtures/**", "docs/design/*.png", "docs/brand/*.png", "app/web/public/landing/*.png"]
 SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
