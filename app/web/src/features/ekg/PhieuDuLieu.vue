@@ -100,12 +100,13 @@ const reason = (p) => (p.lyDo?.loai === 'ho-so'
 
         <template v-if="quanTri && s.muc !== 'tep'">
           <div class="flex flex-wrap items-center gap-2 text-small">
-            <span class="text-steel">Địa chỉ nhận thay đổi: <span class="font-semibold text-charcoal">{{ s.coDiaChi ? 'Đã đặt' : 'Chưa đặt' }}</span></span>
+            <span class="text-steel">Địa chỉ nhận thay đổi: <span class="font-semibold text-charcoal">{{ s.coDiaChi ? 'Đã đặt' : 'Chưa đặt' }}</span><span v-if="!s.coDiaChi" class="text-fog"> (chưa nhận phiếu tự động, mức 3 chưa bật)</span></span>
             <UiButton v-if="editing !== s.view" :id="`dich-${s.view}`" size="sm" :disabled="!!busy" @click="editDich(s)">{{ s.coDiaChi ? 'Đổi địa chỉ nhận' : 'Đặt địa chỉ nhận' }}</UiButton>
           </div>
           <form v-if="editing === s.view" class="grid gap-3 rounded-card border border-ash bg-paper-soft p-3 md:grid-cols-2" @submit.prevent="saveDich(s)">
-            <UiField :id="`dia-chi-${s.view}`" label="Địa chỉ nhận (HTTPS)" hint="Để trống để tắt mức 3 của nguồn này">
-              <input :id="`dia-chi-${s.view}`" :class="input" type="url" maxlength="2000" autocomplete="off" :value="form.diaChi" @input="form.diaChi = $event.target.value.trim()" />
+            <UiField :id="`dia-chi-${s.view}`" :label="`Địa chỉ nhận của phần mềm ${t('phongBan')}`"
+              hint="IT của phòng cung cấp. PlacetFlow gửi phiếu thay đổi đã duyệt tới đây, có chữ ký bằng khóa bí mật; phần mềm của phòng tự kiểm và tự ghi. Để trống để tắt mức 3 của nguồn này.">
+              <input :id="`dia-chi-${s.view}`" :class="input" type="url" maxlength="2000" autocomplete="off" placeholder="https://muahang.congty.vn/api/thay-doi" :value="form.diaChi" @input="form.diaChi = $event.target.value.trim()" />
             </UiField>
             <UiField :id="`bi-mat-${s.view}`" label="Khóa bí mật" hint="16–200 ký tự; dùng để ký mỗi lần gửi, không hiện lại sau khi lưu">
               <input :id="`bi-mat-${s.view}`" :class="input" type="password" maxlength="200" autocomplete="new-password" :value="form.khoaBiMat" @input="form.khoaBiMat = $event.target.value" />
