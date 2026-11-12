@@ -732,4 +732,12 @@ test('the fast path reads "phòng mình" as the unit the asker heads, from their
   await h.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'Năm nay phòng mình đã chi bao nhiêu?')
   assert.equal(h.prompts.length, 0, 'the model is never called')
   assert.equal(h.rpcs('ekg_hoi_tong_hop')[0].p.unit, 'mkt')
+  // Asked on an open page, a question that is not about the page still takes the fast path; one about the page does not.
+  const onPage = harness({ plan: new Error('no model'), answer: new Error('no model'), duongTat: true, catalog })
+  await onPage.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'phòng mình còn bao nhiêu ngân sách?', { nguCanh: PAGE })
+  assert.equal(onPage.prompts.length, 0, 'not about the page: no model call')
+  assert.equal(onPage.rpcs('ekg_hoi_ngan_sach')[0].p.unit, 'mkt')
+  const aboutPage = harness({ plan: { buoc: [] }, answer: GOOD, duongTat: true, catalog })
+  await aboutPage.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'hồ sơ này còn bao nhiêu ngân sách?', { nguCanh: PAGE })
+  assert.ok(aboutPage.prompts.length > 0, 'about the page: the model reads the page')
 })
