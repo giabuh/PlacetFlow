@@ -83,6 +83,9 @@ html[data-sector="dn"][data-running="dn"] [data-other], html[data-sector="truong
 .links { display: flex; gap: 4px; }
 .links a { color: var(--steel); font-weight: 600; font-size: 14px; padding: 7px 10px; border-radius: var(--r-btn); }
 .links a:hover { background: var(--paper); color: var(--ink); }
+/* without the sector tabs (clean deployment) the login button still takes the right edge */
+.top__login { margin-left: auto; }
+@media (min-width: 721px) { .sector + .top__login { margin-left: 0; } }
 .sector { margin-left: auto; display: inline-flex; gap: 2px; padding: 4px; background: var(--paper); border: 1px solid var(--ash); border-radius: 999px; }
 .sector button { position: relative; border: 0; background: transparent; cursor: pointer; padding: 6px 14px; border-radius: 999px; font-weight: 600; font-size: 13px; color: var(--fog); display: inline-flex; align-items: center; gap: 6px; }
 .sector button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(16, 24, 40, .12); }
