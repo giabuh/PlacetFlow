@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# A merge into prod (a push) deploys to https://placetflow.hutech.online:8443 on the asus machine.
+# Never add pull_request here: the job runs on that machine, so code from an unreviewed PR must not reach it.
+name: deploy
+on:
+  push:
+    branches: [prod]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # A manual run from another branch would deploy that branch's code.
+    if: github.ref == 'refs/heads/prod'
+    runs-on: [self-hosted, placetflow]
+    timeout-minutes: 30
+    defaults:
+      run:
+        # The stack lives in an existing checkout (its .env, compose.asus.yml and volumes), so the job updates
+        # that checkout instead of cloning into the runner workspace.
+        working-directory: /home/anhdinh/placetflow
+    steps:
+      - run: git fetch origin prod && git switch -C prod origin/prod
+      # The host check is for a first install; on a running machine the stack itself holds the RAM it measures.
+      - run: SKIP_DOCTOR=1 ./scripts/up.sh
+      # git replaces platform/apisix/*.yaml with a new inode while the gateway's single-file bind mount keeps the
+      # old one, and "up -d" sees no config change, so new routes would 404 until the gateway is recreated.
+      - run: docker compose up -d --force-recreate --no-deps --wait gateway
