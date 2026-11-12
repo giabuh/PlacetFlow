@@ -41,7 +41,7 @@ async function savedOrgName() {
     return (await (await fetch(`${APP}/api/config`, { headers: { authorization: `Bearer ${token}` } })).json()).orgName
   } catch { return '' }
 }
-const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC PlacetFlow (BẢN DEMO)'
+const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC PLACETFLOW (BẢN DEMO)'
 const SHOTS = process.argv[2]
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 

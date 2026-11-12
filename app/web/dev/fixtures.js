@@ -1277,7 +1277,7 @@ const twin = (() => {
   const edges = []
   const node = (kind, id, label, props = {}, source = { kind: 'derived', ref: null }) => nodes.push({ key: `${kind}:${id}`, kind, label, props, source, tu: TWIN_LATER[`${kind}:${id}`] ?? TWIN_SINCE })
   const edge = (src, dst, kind) => edges.push({ src, dst, kind })
-  node('Organization', 'placetflow', 'CÔNG TY CỔ PHẦN PlacetFlow')
+  node('Organization', 'placetflow', 'CÔNG TY CỔ PHẦN PLACETFLOW')
   for (const [code, name] of TWIN_UNITS) {
     node('Unit', code, name, { code }, { kind: 'view', ref: 'ns_don_vi' })
     edge(`Unit:${code}`, 'Organization:placetflow', 'subOrganizationOf')
@@ -1366,12 +1366,12 @@ export const banSaoNut = (who, key = '', ngay) => {
 // A static stand-in for the server's toJsonLd / toNgsiLd (ban-sao.js imports node:crypto, which the browser build cannot); parity.test.js checks its keys.
 export const banSaoXuat = (who, dang, ngay) => {
   twinRows(who, ngay)
-  if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:placetflow', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN PlacetFlow' } }]
+  if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:placetflow', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN PLACETFLOW' } }]
   if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
   return {
     '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', placetflow: 'urn:placetflow:ns:' },
     'dct:created': new Date().toISOString(), 'placetflow:asOf': ngay ?? null, 'placetflow:limited': false,
-    '@graph': [{ '@id': 'urn:placetflow:Organization:placetflow', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN PlacetFlow' }],
+    '@graph': [{ '@id': 'urn:placetflow:Organization:placetflow', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN PLACETFLOW' }],
   }
 }
 export const TWIN = twin
