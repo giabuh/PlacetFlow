@@ -17,8 +17,10 @@ export async function showLanding(root, { login }) {
   const mau = org?.mau ? await getJson('/landing/mau.json') : null
   const PF = mau ? withSample(BASE, mau) : enterpriseOnly(BASE)
   root.innerHTML = markup
-  if (mau) $$('[data-mau]', root).forEach((el) => { el.innerHTML = mau.markup[el.dataset.mau] ?? '' })
-  else $$('[data-demo], [data-other], [data-live], .sector', root).forEach((el) => el.remove())
+  if (mau) {
+    $$('[data-mau]', root).forEach((el) => { el.innerHTML = mau.markup[el.dataset.mau] ?? '' })
+    $$('[data-clean]', root).forEach((el) => el.remove())
+  } else $$('[data-demo], [data-other], [data-live], .sector', root).forEach((el) => el.remove())
   const html = document.documentElement
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const icon = (name) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`
