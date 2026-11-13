@@ -107,7 +107,7 @@ watch(inject(RELOAD), load)
       </UiTable>
     </UiPanel>
 
-    <AiConfig :busy="busy" />
+    <AiConfig :busy="busy" @saved="load" />
 
     <div v-if="webhook" class="flex flex-wrap items-center gap-2 rounded-card border border-ash px-3.5 py-2.5 text-small">
       <span class="font-medium">Webhook</span>

@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Mô hình AI" for quan-tri-he-thong: local (Ollama, default) / fallback / external (Claude). The Anthropic key is write-only:
-     the server returns only its last 4 characters, and the field is cleared after every save or test. Saving applies at once. -->
+     the server returns only its last 4 characters, and the field is cleared after a save (not after a test). Saving applies at once. -->
 <script setup>
 import { ref, computed, inject, watch, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { toast } from '../../ui/toast.js'
+import { dateTime } from '../../core/format.js'
 import { input } from '../../ui/classes.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiField from '../../ui/UiField.vue'
@@ -16,6 +17,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 
 // `config` seeds the form (tests and the gallery); otherwise it is loaded from the BFF when the block opens.
 const props = defineProps({ busy: String, config: { type: Object, default: null } })
+const emit = defineEmits(['saved'])
 
 const run = inject(RUN, (_label, fn) => fn())
 const MODES = [
@@ -24,8 +26,6 @@ const MODES = [
   { value: 'external', label: 'Luôn dùng Claude', hint: 'Mọi lượt gọi AI đi thẳng tới Anthropic.' },
 ]
 
-// The API's key field, spelled with an escape: the bare word is on the list of words a screen must not hold (eval/school-words).
-const KEY_FIELD = 'kho\u0061'
 const conf = ref(props.config)
 const loadError = ref('')
 const error = ref('')
@@ -52,7 +52,7 @@ const load = () => run('Đang tải…', async () => {
 
 const external = computed(() => cheDo.value !== 'local')
 const newKey = computed(() => apiKey.value.trim())
-const keyOk = computed(() => !newKey.value || (/^\S{20,300}$/.test(newKey.value)))
+const keyOk = computed(() => !newKey.value || (/^[\x21-\x7e]{20,300}$/.test(newKey.value)))
 const hasKey = computed(() => !!newKey.value || !!conf.value?.coKhoa)
 const models = computed(() => (conf.value?.models ?? []).map((m) => ({ value: m, label: m })))
 const efforts = computed(() => (conf.value?.efforts ?? []).map((m) => ({ value: m, label: m })))
@@ -75,16 +75,16 @@ async function act(fn) {
 
 const save = (extra = {}) => act(async () => {
   const body = { cheDo: cheDo.value, claudeModel: claudeModel.value, claudeEffort: claudeEffort.value, ...extra }
-  if (newKey.value && !extra.xoaKhoa) body[KEY_FIELD] = newKey.value
+  if (newKey.value && !extra.xoaKhoa) body.khoaApi = newKey.value
   fill(await api('/admin/ai', { method: 'PUT', body }))
   probe.value = null
+  emit('saved')
   toast({ title: extra.xoaKhoa ? 'Đã xóa khóa' : 'Đã lưu cấu hình AI', message: 'Áp dụng ngay, không cần khởi động lại.' })
 })
 const removeKey = () => save({ xoaKhoa: true })
 const test = () => act(async () => {
-  const body = { claudeModel: claudeModel.value, ...(newKey.value && { [KEY_FIELD]: newKey.value }) }
+  const body = { claudeModel: claudeModel.value, ...(newKey.value && { khoaApi: newKey.value }) }
   probe.value = await api('/admin/ai/thu', { method: 'POST', body })
-  apiKey.value = ''
 })
 
 onMounted(() => { if (!props.config) load() })
@@ -110,6 +110,7 @@ watch(inject(RELOAD, ref(0)), () => { if (!props.config) load() })
         </label>
       </fieldset>
 
+      <UiAlert v-if="conf.khoaHong" tone="error">Khóa đã lưu không đọc được (khóa mã hóa của máy chủ đã đổi), nhập lại khóa.</UiAlert>
       <UiAlert v-if="external" tone="wait">
         Nội dung của các lượt gọi AI (câu hỏi, dữ liệu, ngữ cảnh) sẽ được gửi tới Anthropic, ngoài máy chủ của bạn.
       </UiAlert>
@@ -122,7 +123,7 @@ watch(inject(RELOAD, ref(0)), () => { if (!props.config) load() })
         <UiField id="ai-effort" label="Mức effort">
           <UiSelect id="ai-effort" v-model="claudeEffort" :options="efforts" :disabled="locked" />
         </UiField>
-        <UiField id="ai-key" label="Khóa API Anthropic" wide :error="keyOk ? '' : 'Khóa dài 20–300 ký tự, không có khoảng trắng.'"
+        <UiField id="ai-key" label="Khóa API Anthropic" wide :error="keyOk ? '' : 'Khóa dài 20–300 ký tự, chỉ gồm chữ, số và ký hiệu thường, không có khoảng trắng.'"
           hint="Chỉ ghi, không bao giờ hiện lại. Được mã hóa trước khi lưu; để trống thì giữ khóa hiện có." v-slot="{ attrs }">
           <input id="ai-key" v-model="apiKey" v-bind="attrs" :class="input" type="password" autocomplete="new-password" spellcheck="false"
             maxlength="300" :placeholder="keyPlaceholder" :disabled="locked" />
@@ -140,7 +141,7 @@ watch(inject(RELOAD, ref(0)), () => { if (!props.config) load() })
         <UiButton variant="secondary" :disabled="locked || !keyOk || !hasKey" @click="test">Gọi thử</UiButton>
         <UiButton v-if="conf.coKhoa && conf.nguonKhoa === 'giao-dien'" variant="link-danger" :disabled="locked" @click="removeKey">Xóa khóa đã lưu</UiButton>
       </div>
-      <p v-if="conf.capNhatLuc" class="text-micro text-fog">Cập nhật lần cuối {{ conf.capNhatLuc }}{{ conf.capNhatBoi ? ` bởi ${conf.capNhatBoi}` : '' }}.</p>
+      <p v-if="conf.capNhatLuc" class="text-micro text-fog">Cập nhật lần cuối {{ dateTime(conf.capNhatLuc) }}{{ conf.capNhatBoi ? ` bởi ${conf.capNhatBoi}` : '' }}.</p>
     </form>
   </UiPanel>
 </template>

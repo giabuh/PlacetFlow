@@ -741,3 +741,17 @@ test('the fast path reads "phòng mình" as the unit the asker heads, from their
   await aboutPage.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'hồ sơ này còn bao nhiêu ngân sách?', { nguCanh: PAGE })
   assert.ok(aboutPage.prompts.length > 0, 'about the page: the model reads the page')
 })
+
+test('the fast path follows the provider at each question: saving AI settings changes it without a restart', async () => {
+  const { applyAiSettings, providerOf } = await import('../../ai/llm.js')
+  try {
+    const h = harness({ plan: { buoc: [{ cong_cu: 'tong_hop' }] }, answer: GOOD, duongTat: () => providerOf() === 'ollama' })
+    const Q = 'Năm nay Phòng Marketing đã chi bao nhiêu?'
+    applyAiSettings({ cheDo: 'local', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low', apiKey: null })
+    await h.hoiDap.ask(USER, Q)
+    assert.equal(h.prompts.length, 0, 'local: the fast path, no model call')
+    applyAiSettings({ cheDo: 'external', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low', apiKey: 'sk-ant-api03-SECRETSECRETSECRET1234' })
+    await h.hoiDap.ask(USER, Q)
+    assert.ok(h.prompts.length > 0, 'external: the model is asked')
+  } finally { applyAiSettings(null) }
+})

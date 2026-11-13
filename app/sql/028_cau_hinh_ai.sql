@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS api.cau_hinh_ai (
 
 COMMENT ON TABLE api.cau_hinh_ai IS 'Chế độ AI, model Claude và khóa Anthropic đã mã hóa; tối đa một dòng';
 
-REVOKE ALL ON api.cau_hinh_ai FROM app_user, anon, app_service;
+REVOKE ALL ON api.cau_hinh_ai FROM PUBLIC, app_user, anon, app_service;
 
 GRANT SELECT, INSERT, UPDATE ON api.cau_hinh_ai TO app_service;
 

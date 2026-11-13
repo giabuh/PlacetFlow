@@ -10,8 +10,10 @@ export const CHE_DO = ['local', 'fallback', 'external']
 export const EFFORTS = ['low', 'medium', 'high']
 export const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']
 const MODEL_RE = /^claude-[0-9a-z.-]{1,60}$/
-const KEY_RE = /^\S{20,300}$/
+const KEY_RE = /^[\x21-\x7e]{20,300}$/ // printable ASCII, no space: it goes into an HTTP header
 const ROW = '/data/cau_hinh_ai?select=*&limit=1'
+const AAD = Buffer.from('cau_hinh_ai:v1')
+const SILENT = { warn() {} } // the warning about an unreadable key is given once, at startup (refreshAi)
 const NEED_KEY = 'Cần khóa API của Anthropic để dùng AI ngoài'
 
 // --- encryption ---
@@ -21,7 +23,8 @@ const encKey = (env) => Buffer.from(hkdfSync('sha256', secretOf(env), 'placetflo
 export function encryptKey(plain, env = process.env) {
   if (!secretOf(env)) throw new HttpError(400, 'Chưa có AI_CONFIG_SECRET hoặc BFF_CLIENT_SECRET để mã hóa khóa')
   const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', encKey(env), iv)
+  const cipher = createCipheriv('aes-256-gcm', encKey(env), iv, { authTagLength: 16 })
+  cipher.setAAD(AAD)
   const ct = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
   return ['v1', iv.toString('base64'), cipher.getAuthTag().toString('base64'), ct.toString('base64')].join(':')
 }
@@ -32,7 +35,8 @@ export function decryptKey(blob, env = process.env, log = console) {
   try {
     const [v, iv, tag, ct] = blob.split(':')
     if (v !== 'v1') throw new Error('format')
-    const d = createDecipheriv('aes-256-gcm', encKey(env), Buffer.from(iv, 'base64'))
+    const d = createDecipheriv('aes-256-gcm', encKey(env), Buffer.from(iv, 'base64'), { authTagLength: 16 })
+    d.setAAD(AAD)
     d.setAuthTag(Buffer.from(tag, 'base64'))
     return Buffer.concat([d.update(Buffer.from(ct, 'base64')), d.final()]).toString('utf8')
   } catch {
@@ -49,12 +53,13 @@ export function settingsFrom(row, env = process.env, log = console) {
   return { cheDo: row.che_do, claudeModel: row.claude_model || MODELS[0], claudeEffort: row.claude_effort || 'low', apiKey: decryptKey(row.khoa_ma_hoa, env, log) }
 }
 
-export function viewOf(row, env = process.env, log = console) {
+export function viewOf(row, env = process.env, log = SILENT) {
   const s = settingsFrom(row, env, log)
   const stored = Boolean(s?.apiKey)
   const envKey = String(env.ANTHROPIC_API_KEY ?? '').trim()
   return {
     cheDo: s?.cheDo ?? 'local', claudeModel: s?.claudeModel ?? env.ANTHROPIC_MODEL ?? MODELS[0], claudeEffort: s?.claudeEffort ?? env.ANTHROPIC_EFFORT ?? 'low',
+    khoaHong: Boolean(row?.khoa_ma_hoa) && !stored,
     coKhoa: stored || Boolean(envKey),
     khoaDuoi: stored ? row.khoa_duoi : envKey ? envKey.slice(-4) : null,
     nguonKhoa: stored ? 'giao-dien' : envKey ? 'env' : null,
@@ -73,7 +78,7 @@ export async function refreshAi(gw, svc, { env = process.env, log = console } = 
   }
 }
 
-export const getAi = async (gw, svc, env = process.env, log = console) => viewOf(await read(gw, svc), env, log)
+export const getAi = async (gw, svc, env = process.env, log = SILENT) => viewOf(await read(gw, svc), env, log)
 
 export function validateAi(body) {
   const b = body && typeof body === 'object' ? body : {}
@@ -84,23 +89,23 @@ export function validateAi(body) {
   const claudeEffort = b.claudeEffort ?? 'low'
   if (!EFFORTS.includes(claudeEffort)) bad('Mức effort không hợp lệ')
   let khoa = null
-  if (b.khoa != null && b.khoa !== '') {
-    khoa = typeof b.khoa === 'string' ? b.khoa.trim() : ''
+  if (b.khoaApi != null && b.khoaApi !== '') {
+    khoa = typeof b.khoaApi === 'string' ? b.khoaApi.trim() : ''
     if (!KEY_RE.test(khoa)) bad('Khóa API không hợp lệ')
   }
   if (b.xoaKhoa != null && b.xoaKhoa !== true) bad('xoaKhoa chỉ nhận true')
   if (b.xoaKhoa && khoa) bad('Không vừa gửi khóa mới vừa xóa khóa')
-  return { cheDo: b.cheDo, claudeModel, claudeEffort, khoa, xoaKhoa: b.xoaKhoa === true }
+  return { cheDo: b.cheDo, claudeModel, claudeEffort, khoaApi: khoa, xoaKhoa: b.xoaKhoa === true }
 }
 
-export async function saveAi(gw, svc, body, { user, env = process.env, log = console }) {
+export async function saveAi(gw, svc, body, { user, env = process.env, log = SILENT }) {
   const v = validateAi(body)
   const row = await read(gw, svc)
   const stored = v.xoaKhoa ? null : decryptKey(row?.khoa_ma_hoa, env, log)
-  const hasKey = Boolean(v.khoa || stored || String(env.ANTHROPIC_API_KEY ?? '').trim())
+  const hasKey = Boolean(v.khoaApi || stored || String(env.ANTHROPIC_API_KEY ?? '').trim())
   if (v.cheDo !== 'local' && !hasKey) throw new HttpError(400, NEED_KEY)
-  const keep = !v.khoa && !v.xoaKhoa && stored
-  const fields = v.khoa ? { khoa_ma_hoa: encryptKey(v.khoa, env), khoa_duoi: v.khoa.slice(-4) }
+  const keep = !v.khoaApi && !v.xoaKhoa && stored
+  const fields = v.khoaApi ? { khoa_ma_hoa: encryptKey(v.khoaApi, env), khoa_duoi: v.khoaApi.slice(-4) }
     : keep ? { khoa_ma_hoa: row.khoa_ma_hoa, khoa_duoi: row.khoa_duoi } : { khoa_ma_hoa: null, khoa_duoi: null }
   const [saved] = await gw(svc, '/data/cau_hinh_ai?on_conflict=id', {
     method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
@@ -115,8 +120,8 @@ const NOTES = [[[401], 'Khóa không hợp lệ'], [[403, 404], 'Khóa không c�
 export async function thuAi(body, { env = process.env, makeClient = (apiKey) => new Anthropic({ apiKey, timeout: 20_000, maxRetries: 0 }) } = {}) {
   const b = body && typeof body === 'object' ? body : {}
   let khoa = null
-  if (b.khoa != null && b.khoa !== '') {
-    khoa = typeof b.khoa === 'string' ? b.khoa.trim() : ''
+  if (b.khoaApi != null && b.khoaApi !== '') {
+    khoa = typeof b.khoaApi === 'string' ? b.khoaApi.trim() : ''
     if (!KEY_RE.test(khoa)) throw new HttpError(400, 'Khóa API không hợp lệ')
   }
   const model = b.claudeModel ?? MODELS[0]

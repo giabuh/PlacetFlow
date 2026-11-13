@@ -87,19 +87,19 @@ export const systemStatus = () => ({
 
 // The BFF's /api/admin/ai: model settings for quan-tri-he-thong. The key is never returned, only its last 4 characters.
 export const aiConfig = (saved = {}) => ({
-  cheDo: 'local', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low', coKhoa: false, khoaDuoi: null, nguonKhoa: null,
+  cheDo: 'local', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low', coKhoa: false, khoaHong: false, khoaDuoi: null, nguonKhoa: null,
   ollamaModel: 'qwen3:4b-instruct', daLuu: false, capNhatLuc: null, capNhatBoi: null,
   models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'], efforts: ['low', 'medium', 'high'], ...saved,
 })
 // PUT: validates as the BFF does and returns the new state (the key itself is dropped, only its tail kept).
 export function aiConfigSave(prev, body, by) {
   const bad = (message) => { throw apiError(400, { message }) }
-  const { cheDo, claudeModel, claudeEffort, khoa, xoaKhoa } = body ?? {}
+  const { cheDo, claudeModel, claudeEffort, khoaApi, xoaKhoa } = body ?? {}
   if (!['local', 'fallback', 'external'].includes(cheDo)) bad('Chế độ không hợp lệ')
   if (!/^claude-[0-9a-z.-]{1,60}$/.test(claudeModel ?? '')) bad('Model Claude không hợp lệ')
   if (!['low', 'medium', 'high'].includes(claudeEffort)) bad('Mức effort không hợp lệ')
-  const key = typeof khoa === 'string' ? khoa.trim() : ''
-  if (key && !/^\S{20,300}$/.test(key)) bad('Khóa API không hợp lệ')
+  const key = typeof khoaApi === 'string' ? khoaApi.trim() : ''
+  if (key && !/^[\x21-\x7e]{20,300}$/.test(key)) bad('Khóa API không hợp lệ')
   const next = { ...prev, cheDo, claudeModel, claudeEffort, daLuu: true, capNhatLuc: new Date().toISOString(), capNhatBoi: by }
   if (xoaKhoa) Object.assign(next, { coKhoa: false, khoaDuoi: null, nguonKhoa: null })
   else if (key) Object.assign(next, { coKhoa: true, khoaDuoi: key.slice(-4), nguonKhoa: 'giao-dien' })
@@ -108,7 +108,7 @@ export function aiConfigSave(prev, body, by) {
 }
 // POST /thu: fixed Vietnamese notes; a key ending in "0000" plays the rejected one.
 export const aiConfigProbe = (prev, body) => {
-  const key = (body?.khoa ?? '').trim()
+  const key = (body?.khoaApi ?? '').trim()
   if (!key && !prev.coKhoa) return { ok: false, note: 'Khóa không hợp lệ' }
   return key.endsWith('0000') ? { ok: false, note: 'Khóa không hợp lệ' } : { ok: true, note: 'Gọi thử thành công' }
 }

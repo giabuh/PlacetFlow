@@ -214,6 +214,9 @@ async function waitForPlatform(app) {
   for (let attempt = 1; ; attempt++) {
     try {
       const svc = await platform.bffToken()
+      // What the system screen saved wins over .env, and it is loaded before anything else runs here (a deployment step can call
+      // the AI); the database being down leaves .env in force.
+      await refreshAi(platform.gw, svc, { log: app.log })
       // The platform's own processes, in every mode: the confirmation process of the knowledge graph (spec 2).
       await deploySystem(platform.gw, svc, join(ROOT, 'processes', 'he-thong'), app.log)
       // The bundled demo processes of the sample organization (DEMO_ORG); a clean deployment starts with none.
@@ -241,8 +244,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
-  // What the system screen saved wins over .env; the database being down leaves .env in force.
-  await refreshAi(platform.gw, await platform.bffToken().catch(() => null), { log: app.log })
   // The graph's first sync, then every 5 minutes and after each change.
   app.ekgSync.start()
   // CSV sources are read again every 30 minutes.

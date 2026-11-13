@@ -38,7 +38,7 @@ test('a key from .env cannot be deleted here; external without any key is flagge
 
 test('the mock saves as the BFF does and never returns the key', () => {
   const key = 'sk-ant-' + 'x'.repeat(30) + 'abcd'
-  const saved = F.aiConfigSave(F.aiConfig(), { cheDo: 'fallback', claudeModel: 'claude-sonnet-5-5', claudeEffort: 'medium', khoa: key }, 'admin')
+  const saved = F.aiConfigSave(F.aiConfig(), { cheDo: 'fallback', claudeModel: 'claude-sonnet-5-5', claudeEffort: 'medium', khoaApi: key }, 'admin')
   assert.deepEqual([saved.cheDo, saved.coKhoa, saved.khoaDuoi, saved.nguonKhoa, saved.daLuu, saved.capNhatBoi], ['fallback', true, 'abcd', 'giao-dien', true, 'admin'])
   assert.doesNotMatch(JSON.stringify(saved), /sk-ant/)
   const cleared = F.aiConfigSave(saved, { cheDo: 'local', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low', xoaKhoa: true }, 'admin')
@@ -46,5 +46,5 @@ test('the mock saves as the BFF does and never returns the key', () => {
   assert.throws(() => F.aiConfigSave(F.aiConfig(), { cheDo: 'external', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low' }, 'admin'), { status: 400, body: { message: 'Cần khóa API của Anthropic để dùng AI ngoài' } })
   assert.throws(() => F.aiConfigSave(F.aiConfig(), { cheDo: 'x', claudeModel: 'claude-haiku-5-5', claudeEffort: 'low' }, 'admin'), { status: 400 })
   assert.equal(F.aiConfigProbe(saved, {}).note, 'Gọi thử thành công')
-  assert.equal(F.aiConfigProbe(saved, { khoa: 'k'.repeat(24) + '0000' }).ok, false)
+  assert.equal(F.aiConfigProbe(saved, { khoaApi: 'k'.repeat(24) + '0000' }).ok, false)
 })
