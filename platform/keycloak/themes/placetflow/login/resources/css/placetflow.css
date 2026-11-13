@@ -215,3 +215,17 @@ a:hover, .pf-v5-c-button.pf-m-link:hover { color: var(--color-blue-deep); text-d
   .pf-v5-c-login__container::before { margin-top: 24px; }
   .pf-v5-c-login__main { margin: 0 auto 16px; padding: 20px 16px; }
 }
+
+/* Sample accounts under the form, demo deployments only (js/demo-accounts.js). */
+.pf-demo-accounts { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-ash); }
+.pf-demo-accounts__title { margin: 0 0 10px; font-size: var(--text-small); color: var(--color-fog); }
+.pf-demo-accounts__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 260px; overflow-y: auto; }
+.pf-demo-accounts__item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left;
+  background: var(--color-paper-soft); border: 1px solid var(--color-card-border); border-radius: var(--radius-button);
+  font: inherit; cursor: pointer;
+}
+.pf-demo-accounts__item strong { font-size: var(--text-body); color: var(--color-ink); }
+.pf-demo-accounts__item span { font-size: 12px; color: var(--color-fog); }
+.pf-demo-accounts__item:hover { border-color: var(--color-blue); background: var(--color-blue-tint); }
+.pf-demo-accounts__item:focus-visible { outline: none; box-shadow: var(--shadow-ring); border-color: var(--color-blue); }

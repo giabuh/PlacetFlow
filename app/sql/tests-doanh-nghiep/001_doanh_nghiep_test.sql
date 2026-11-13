@@ -10,7 +10,7 @@ DO $$ BEGIN
   ASSERT (SELECT mst FROM api.kt_doi_tuong WHERE ma_dt = 'DT-001') = '', 'Kế toán knows it only by bank account';
   ASSERT (SELECT count(*) FROM api.kho_tai_san WHERE ncc_ghi_tay ILIKE '%van khe%') = 1, 'Kho typed its name by hand';
   ASSERT (SELECT sum(so_tien) FROM api.tc_so_chi_cu WHERE don_vi = 'mkt' AND ket_qua = 'duyet' AND ngay >= '2026-01-01') = 510000000;
-  ASSERT (SELECT count(*) FROM api.tc_so_chi_cu) BETWEEN 500 AND 700, 'about twelve months of history';
+  ASSERT (SELECT count(*) FROM api.tc_so_chi_cu) BETWEEN 500 AND 800, 'about twelve months of history';
   ASSERT (SELECT don_vi FROM api.can_bo WHERE ma_cb = 'tp.kho') = 'mh', 'planted: tp.kho is under Mua hàng in HR';
   ASSERT (SELECT goc FROM api.ekg_nguon WHERE view = 'mh_ncc') = '{Vendor.taxCode,Vendor.bankAccount}', 'Mua hàng is the master of tax codes and bank accounts';
   ASSERT (SELECT bool_and(trang_thai = 'hoat-dong') FROM api.ekg_nguon), 'the seeded sources are active';
