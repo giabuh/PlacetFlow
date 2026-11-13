@@ -1,0 +1,625 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 716" width="880" height="716" role="img" aria-label="Kiến trúc PlacetFlow: một hồ sơ đi từ trên xuống qua cổng duy nhất APISIX 9080, Tầng 2 ứng dụng Web Vue 3 và BFF Fastify, Tầng 1 lõi không giao diện PostgreSQL 17, PostgREST 12, Flowable 7.1 và SeaweedFS, cột trái AI trên máy chủ Ollama và dự phòng Claude, cột phải Phòng ban 3 mức kết nối">
+  <defs>
+    <style>
+      svg {
+        font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Noto Sans', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        color: #0f172a;
+      }
+      .h1 { font-size: 20px; font-weight: 800; fill: #0f172a; letter-spacing: -0.02em; }
+      .sub { font-size: 13px; font-weight: 500; fill: #475569; }
+      .grp-lbl { font-size: 13px; font-weight: 800; letter-spacing: 0.03em; }
+      .card-t { font-size: 14.5px; font-weight: 700; fill: #0f172a; }
+      .card-t-sm { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .card-d { font-size: 13px; font-weight: 400; fill: #334155; }
+      .gate-t { font-size: 14px; font-weight: 800; fill: #ffffff; }
+      .gate-d { font-size: 13px; font-weight: 500; fill: #ccfbf1; }
+      .mod-t { font-size: 13px; font-weight: 700; fill: #1e3a8a; }
+      .seal-g { font-size: 13px; font-weight: 700; fill: #065f46; }
+      .num-t { font-size: 14.5px; font-weight: 800; fill: #ffffff; text-anchor: middle; }
+      .edge-lbl { font-size: 13px; font-weight: 700; fill: #334155; }
+      .foot-t { font-size: 13px; font-weight: 400; fill: #334155; }
+      .foot-b { font-size: 13px; font-weight: 800; fill: #0f172a; }
+
+      /* Live Pure-CSS Arrow Animations */
+      @keyframes apiPulse {
+        from { stroke-dashoffset: 28; }
+        to   { stroke-dashoffset: 0; }
+      }
+      @keyframes evtMarch {
+        from { stroke-dashoffset: 24; }
+        to   { stroke-dashoffset: 0; }
+      }
+      @keyframes extMarch {
+        from { stroke-dashoffset: 16; }
+        to   { stroke-dashoffset: 0; }
+      }
+      @keyframes stepGlow {
+        0%, 22%, 100% { opacity: 0; }
+        8%, 14%       { opacity: 0.85; }
+      }
+
+      .api-pulse {
+        fill: none;
+        stroke: #ecfeff;
+        stroke-width: 1.55;
+        stroke-linecap: round;
+        stroke-dasharray: 3.5 10.5;
+        animation: apiPulse 1.5s linear infinite;
+      }
+      .d1 { animation-delay: -0.375s; }
+      .d2 { animation-delay: -0.75s; }
+      .d3 { animation-delay: -1.125s; }
+
+      .evt-march {
+        animation: evtMarch 1.5s linear infinite;
+      }
+      .ext-march {
+        animation: extMarch 1.5s linear infinite;
+      }
+
+      .step-ring {
+        fill: none;
+        stroke-width: 2.4;
+        opacity: 0;
+        animation: stepGlow 9s ease-in-out infinite;
+      }
+      .sr-1 { animation-delay: 0s; }
+      .sr-2 { animation-delay: 1.5s; }
+      .sr-3 { animation-delay: 3.0s; }
+      .sr-4 { animation-delay: 4.5s; }
+      .sr-5 { animation-delay: 6.0s; }
+      .sr-6 { animation-delay: 7.5s; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .api-pulse, .evt-march, .ext-march, .step-ring {
+          animation: none !important;
+        }
+        .api-pulse, .step-ring {
+          opacity: 0 !important;
+        }
+      }
+    </style>
+
+    <!-- Subtle Architectural Dot Grid -->
+    <pattern id="dot-grid" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.85" fill="#cbd5e1" fill-opacity="0.55" />
+    </pattern>
+
+    <!-- Elevation Shadows -->
+    <filter id="sh-card" x="-8%" y="-8%" width="116%" height="122%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.075" />
+    </filter>
+    <filter id="sh-gate" x="-5%" y="-12%" width="110%" height="136%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="5" flood-color="#064e3b" flood-opacity="0.26" />
+    </filter>
+    <filter id="sh-num" x="-25%" y="-25%" width="150%" height="155%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="2" flood-color="#0f172a" flood-opacity="0.24" />
+    </filter>
+
+    <!-- Gradients -->
+    <linearGradient id="grad-logo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#065f46" />
+    </linearGradient>
+    <linearGradient id="grad-user-card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f1f5f9" />
+    </linearGradient>
+    <linearGradient id="grad-gate-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0d8a7c" />
+      <stop offset="45%" stop-color="#0b6e63" />
+      <stop offset="100%" stop-color="#084c46" />
+    </linearGradient>
+    <linearGradient id="grad-gate-cap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#5eead4" />
+      <stop offset="100%" stop-color="#14b8a6" />
+    </linearGradient>
+    <linearGradient id="grad-db-cyl" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0d9488" />
+      <stop offset="35%" stop-color="#14b8a6" />
+      <stop offset="100%" stop-color="#0f766e" />
+    </linearGradient>
+    <linearGradient id="grad-db-top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#99f6e4" />
+      <stop offset="100%" stop-color="#2dd4bf" />
+    </linearGradient>
+    <linearGradient id="grad-grp-t2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eff6ff" />
+      <stop offset="100%" stop-color="#dbeafe" stop-opacity="0.78" />
+    </linearGradient>
+    <linearGradient id="grad-grp-t1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ecfdf5" />
+      <stop offset="100%" stop-color="#ccfbf1" stop-opacity="0.72" />
+    </linearGradient>
+    <linearGradient id="grad-grp-ai" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f5f3ff" />
+      <stop offset="100%" stop-color="#ede9fe" stop-opacity="0.88" />
+    </linearGradient>
+    <linearGradient id="grad-grp-dept" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbeb" />
+      <stop offset="100%" stop-color="#ffedd5" stop-opacity="0.8" />
+    </linearGradient>
+
+    <!-- Bold System-Design Arrowhead Markers -->
+    <marker id="arr-api" viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.2 5 L 0 9 L 2 5 z" fill="#0f766e" />
+    </marker>
+    <marker id="arr-evt" viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.2 5 L 0 9 L 2 5 z" fill="#475569" />
+    </marker>
+    <marker id="arr-ext" viewBox="0 0 10 10" refX="8.4" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 9.2 5 L 0 9 L 2 5 z" fill="#7c3aed" />
+    </marker>
+  </defs>
+
+  <!-- Outer Frame + Blueprint Dot Grid -->
+  <rect x="1" y="1" width="878" height="714" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" />
+  <rect x="2" y="48" width="876" height="582" fill="url(#dot-grid)" />
+
+  <!-- ===================================================================== -->
+  <!-- HEADER BANNER: Kiến trúc PlacetFlow                                   -->
+  <!-- ===================================================================== -->
+  <g id="header">
+    <g transform="translate(14, 9)">
+      <rect x="0" y="0" width="30" height="30" rx="8" fill="url(#grad-logo)" />
+      <polygon points="15,5 24,10 15,15 6,10" fill="#a7f3d0" />
+      <polygon points="6,10 15,15 15,25 6,20" fill="#34d399" />
+      <polygon points="15,15 24,10 24,20 15,25" fill="#047857" />
+    </g>
+    <text x="52" y="30" class="h1">Kiến trúc PlacetFlow</text>
+    <text x="866" y="29" text-anchor="end" class="sub">Một hồ sơ đi từ trên xuống · mọi truy cập qua một cổng</text>
+    <line x1="14" y1="47" x2="866" y2="47" stroke="#cbd5e1" stroke-width="1.2" />
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- TOP ROW: NGƯỜI DÙNG (Illustrated Device Cards, Slate-Blue)            -->
+  <!-- ===================================================================== -->
+  <g id="group-users">
+    <!-- 1. Trình duyệt -->
+    <g id="node-browser" filter="url(#sh-card)">
+      <rect data-card="1" x="192" y="58" width="152" height="74" rx="10" fill="url(#grad-user-card)" stroke="#475569" stroke-width="1.8" />
+      <g transform="translate(201, 67)">
+        <rect x="2.5" y="1.5" width="28" height="19.5" rx="2.8" fill="#1e293b" stroke="#334155" stroke-width="1.1" />
+        <rect x="4.8" y="4.2" width="23.4" height="14" rx="1" fill="#dbeafe" />
+        <rect x="4.8" y="4.2" width="23.4" height="3.8" fill="#2563eb" />
+        <rect x="7" y="9.8" width="8.5" height="6.2" rx="0.9" fill="#ffffff" />
+        <rect x="17.2" y="9.8" width="8.8" height="2.8" rx="0.7" fill="#60a5fa" />
+        <rect x="17.2" y="13.8" width="8.8" height="2.2" rx="0.7" fill="#93c5fd" />
+        <path d="M 0 21.5 H 33 L 30.8 24.8 H 2.2 Z" fill="#64748b" />
+        <rect x="12.8" y="21.5" width="7.4" height="1.3" rx="0.6" fill="#cbd5e1" />
+      </g>
+      <text x="240" y="85" class="card-t">Trình duyệt</text>
+      <text x="202" y="118" class="card-d">Gửi, duyệt, quản trị</text>
+    </g>
+
+    <!-- 2. Kiểm chứng QR -->
+    <g id="node-qr" filter="url(#sh-card)">
+      <rect data-card="1" x="356" y="58" width="152" height="74" rx="10" fill="url(#grad-user-card)" stroke="#475569" stroke-width="1.8" />
+      <g transform="translate(364, 66)">
+        <rect x="0.5" y="0.5" width="26" height="26" rx="4.5" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5" />
+        <rect x="3.8" y="3.8" width="7.4" height="7.4" rx="1" fill="none" stroke="#0f172a" stroke-width="1.7" />
+        <rect x="6.1" y="6.1" width="2.8" height="2.8" fill="#0d9488" />
+        <rect x="15.8" y="3.8" width="7.4" height="7.4" rx="1" fill="none" stroke="#0f172a" stroke-width="1.7" />
+        <rect x="18.1" y="6.1" width="2.8" height="2.8" fill="#0d9488" />
+        <rect x="3.8" y="15.8" width="7.4" height="7.4" rx="1" fill="none" stroke="#0f172a" stroke-width="1.7" />
+        <rect x="6.1" y="18.1" width="2.8" height="2.8" fill="#0d9488" />
+        <rect x="14.5" y="14.5" width="2.8" height="2.8" fill="#0f172a" />
+        <circle cx="24" cy="23.5" r="6.3" fill="#10b981" stroke="#ffffff" stroke-width="1.5" />
+        <path d="M 21.2 23.5 l 1.9 2 l 3.8 -4" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="398" y="85" class="card-t-sm">Kiểm chứng QR</text>
+      <text x="365" y="118" class="card-d">Công khai</text>
+    </g>
+
+    <!-- 3. Mattermost 12 -->
+    <g id="node-chat" filter="url(#sh-card)">
+      <rect data-card="1" x="520" y="58" width="152" height="74" rx="10" fill="url(#grad-user-card)" stroke="#475569" stroke-width="1.8" />
+      <g transform="translate(528, 67)">
+        <path d="M 1.5 4.5 A 3.5 3.5 0 0 1 5 1 H 18 A 3.5 3.5 0 0 1 21.5 4.5 V 12.5 A 3.5 3.5 0 0 1 18 16 H 9 L 4 20 V 16 H 5 A 3.5 3.5 0 0 1 1.5 12.5 Z" fill="#1e40af" />
+        <line x1="5.8" y1="6.3" x2="16.8" y2="6.3" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" />
+        <line x1="5.8" y1="10.3" x2="13" y2="10.3" stroke="#93c5fd" stroke-width="1.7" stroke-linecap="round" />
+        <path d="M 11.5 11.8 A 3.2 3.2 0 0 1 14.7 8.6 H 25.8 A 3.2 3.2 0 0 1 29 11.8 V 18.6 A 3.2 3.2 0 0 1 25.8 21.8 H 24 V 25.2 L 19.8 21.8 H 14.7 A 3.2 3.2 0 0 1 11.5 18.6 Z" fill="#0d9488" stroke="#ffffff" stroke-width="1.3" />
+        <circle cx="16.8" cy="15.2" r="1.2" fill="#ffffff" />
+        <circle cx="20.4" cy="15.2" r="1.2" fill="#ffffff" />
+        <circle cx="24" cy="15.2" r="1.2" fill="#ffffff" />
+      </g>
+      <text x="562" y="85" class="card-t-sm">Mattermost 12</text>
+      <text x="529" y="118" class="card-d">Chat, bản tin 7:30</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- EDGE GATE PIPELINE: APISIX 3.11 + KEYCLOAK 26                         -->
+  <!-- ===================================================================== -->
+  <g id="node-gate" filter="url(#sh-gate)">
+    <rect data-card="1" x="192" y="156" width="456" height="60" rx="12" fill="url(#grad-gate-body)" stroke="#064e3b" stroke-width="1.5" />
+    <path d="M 637 156 H 638 A 10 10 0 0 1 648 166 V 206 A 10 10 0 0 1 638 216 H 637 A 5 30 0 0 1 637 156 Z" fill="url(#grad-gate-cap)" opacity="0.85" />
+    <line x1="204" y1="158" x2="634" y2="158" stroke="#99f6e4" stroke-opacity="0.35" stroke-width="1.2" />
+
+    <!-- APISIX Illustrated Gateway Shield Badge -->
+    <g transform="translate(199, 169)">
+      <rect x="0" y="0" width="34" height="34" rx="8.5" fill="#ffffff" fill-opacity="0.96" />
+      <path d="M 17 3.5 L 28 8 V 16.2 C 28 23.2 23.2 28.6 17 30.8 C 10.8 28.6 6 23.2 6 16.2 V 8 Z" fill="#ccfbf1" stroke="#0f766e" stroke-width="1.7" stroke-linejoin="round" />
+      <path d="M 17 7.6 L 24.2 10.6 V 16.2 C 24.2 20.8 21.1 24.6 17 26.2 C 12.9 24.6 9.8 20.8 9.8 16.2 V 10.6 Z" fill="#0d9488" />
+      <path d="M 13.5 16.6 l 2.4 2.4 l 4.8 -5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="239" y="181.5" class="gate-t">APISIX 3.11 · cổng duy nhất :9080</text>
+    <text x="239" y="201.5" class="gate-d">Kiểm token trước khi cho qua</text>
+
+    <!-- Crisp Divider -->
+    <line x1="468" y1="166" x2="468" y2="206" stroke="#99f6e4" stroke-opacity="0.38" stroke-width="1.2" stroke-dasharray="3 3" />
+
+    <!-- Keycloak 26 Illustrated SSO Key Badge -->
+    <g transform="translate(476, 169)">
+      <rect x="0" y="0" width="34" height="34" rx="8.5" fill="#ffffff" fill-opacity="0.96" />
+      <circle cx="12.2" cy="17" r="6.4" fill="#fef3c7" stroke="#d97706" stroke-width="1.9" />
+      <circle cx="12.2" cy="17" r="2.1" fill="#d97706" />
+      <path d="M 18.6 17 H 28.5 V 21.8 M 24.5 17 V 20.8" fill="none" stroke="#d97706" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+    <text x="516" y="181.5" class="gate-t">Keycloak 26</text>
+    <text x="516" y="201.5" class="gate-d">Đăng nhập một lần</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- TIER 2: TẦNG 2 · ỨNG DỤNG                                             -->
+  <!-- ===================================================================== -->
+  <g id="group-tier2">
+    <rect x="182" y="236" width="500" height="198" rx="14" fill="url(#grad-grp-t2)" stroke="#3b82f6" stroke-width="1.8" />
+    <text x="195" y="424" class="grp-lbl" fill="#1d4ed8">TẦNG 2 · ỨNG DỤNG</text>
+
+    <!-- Web Vue 3 -->
+    <g id="node-web" filter="url(#sh-card)">
+      <rect data-card="1" x="192" y="247" width="456" height="48" rx="10" fill="#ffffff" stroke="#3b82f6" stroke-width="1.7" />
+      <g transform="translate(201, 254)">
+        <rect x="0" y="0" width="34" height="34" rx="8" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.2" />
+        <polygon points="5,8 17,28 29,8 24.2,8 17,20 9.8,8" fill="#10b981" />
+        <polygon points="9.8,8 17,20 24.2,8 19.8,8 17,12.8 14.2,8" fill="#1e3a8a" />
+      </g>
+      <text x="243" y="276" class="card-t">Web Vue 3</text>
+      <text x="323" y="276" class="card-d">Tổng quan · Hộp việc · Khung vẽ · Liên thông · Trợ lý</text>
+    </g>
+
+    <!-- BFF Fastify -->
+    <g id="node-bff" filter="url(#sh-card)">
+      <rect data-card="1" x="192" y="315" width="480" height="90" rx="10" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.9" />
+      <rect x="193" y="316" width="478" height="36" rx="9" fill="#eff6ff" />
+      <g transform="translate(201, 320)">
+        <rect x="0" y="0" width="32" height="32" rx="8" fill="#1d4ed8" />
+        <path d="M 18.5 4.5 L 9.5 16.5 H 16 L 14 27.5 L 23.5 15 H 17 Z" fill="#fbbf24" stroke="#ffffff" stroke-width="0.9" stroke-linejoin="round" />
+      </g>
+      <text x="241" y="340" class="card-t">BFF Fastify <tspan class="card-d" font-weight="400">· kiểm quyền từng việc</tspan></text>
+
+      <!-- Trust Seal: AI không tự duyệt -->
+      <g id="badge-ai-guard">
+        <rect data-pill="1" x="508" y="322" width="155" height="25" rx="12.5" fill="#d1fae5" stroke="#10b981" stroke-width="1.3" />
+        <g transform="translate(517, 328)" fill="none" stroke="#065f46" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="4.5" cy="3.5" r="2.3" />
+          <path d="M 1 11.5 c 0 -2 1.6 -3.4 3.5 -3.4 c 1.2 0 2.2 0.5 2.8 1.3" />
+          <path d="M 8.6 8.8 l 1.6 1.6 l 3.1 -3.3" />
+        </g>
+        <text x="536" y="339" class="seal-g">AI không tự duyệt</text>
+      </g>
+
+      <!-- 4 Structured Dashed API Module Boxes -->
+      <g id="bff-domains">
+        <g>
+          <rect data-pill="1" x="201" y="361" width="88" height="33" rx="6" fill="#f8fafc" stroke="#2563eb" stroke-width="1.3" stroke-dasharray="4 2.5" />
+          <text x="245" y="382" text-anchor="middle" class="mod-t">Quy trình</text>
+        </g>
+        <g>
+          <rect data-pill="1" x="297" y="361" width="86" height="33" rx="6" fill="#f8fafc" stroke="#2563eb" stroke-width="1.3" stroke-dasharray="4 2.5" />
+          <text x="340" y="382" text-anchor="middle" class="mod-t">Trợ lý AI</text>
+        </g>
+        <g>
+          <rect data-pill="1" x="391" y="361" width="132" height="33" rx="6" fill="#f8fafc" stroke="#2563eb" stroke-width="1.3" stroke-dasharray="4 2.5" />
+          <text x="457" y="382" text-anchor="middle" class="mod-t">Hộp đen · PDF/QR</text>
+        </g>
+        <g>
+          <rect data-pill="1" x="531" y="361" width="132" height="33" rx="6" fill="#f8fafc" stroke="#2563eb" stroke-width="1.3" stroke-dasharray="4 2.5" />
+          <text x="597" y="382" text-anchor="middle" class="mod-t">Liên thông · phiếu</text>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- TIER 1: TẦNG 1 · LÕI KHÔNG GIAO DIỆN                                  -->
+  <!-- ===================================================================== -->
+  <g id="group-tier1">
+    <rect x="182" y="452" width="500" height="176" rx="14" fill="url(#grad-grp-t1)" stroke="#14b8a6" stroke-width="1.8" />
+    <text x="195" y="618" class="grp-lbl" fill="#0f766e">TẦNG 1 · LÕI KHÔNG GIAO DIỆN</text>
+
+    <!-- PostgreSQL 17 + PostgREST 12 -->
+    <g id="node-postgres" filter="url(#sh-card)">
+      <rect data-card="1" x="192" y="463" width="194" height="136" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.8" />
+      <g transform="translate(201, 472)">
+        <path d="M 2 9 V 33 C 2 36.8 9.6 40 19 40 C 28.4 40 36 36.8 36 33 V 9 Z" fill="url(#grad-db-cyl)" />
+        <ellipse cx="19" cy="9" rx="17" ry="6.5" fill="url(#grad-db-top)" stroke="#0f766e" stroke-width="1.2" />
+        <path d="M 2 17 C 2 20.8 9.6 24 19 24 C 28.4 24 36 20.8 36 17" fill="none" stroke="#99f6e4" stroke-width="1.3" />
+        <path d="M 2 25 C 2 28.8 9.6 32 19 32 C 28.4 32 36 28.8 36 25" fill="none" stroke="#99f6e4" stroke-width="1.3" />
+        <circle cx="9" cy="14.5" r="1.3" fill="#ffffff" />
+        <circle cx="9" cy="22.5" r="1.3" fill="#ffffff" />
+        <circle cx="9" cy="30.5" r="1.3" fill="#ffffff" />
+      </g>
+      <text x="245" y="487" class="card-t">PostgreSQL 17</text>
+      <text x="245" y="505" class="card-t">+ PostgREST 12</text>
+      <text x="201" y="528" class="card-d">Dữ liệu, đồ thị tri thức</text>
+
+      <!-- Security Seal 1: RLS theo người hỏi -->
+      <g id="badge-rls">
+        <rect data-pill="1" x="201" y="538" width="156" height="24" rx="12" fill="#d1fae5" stroke="#10b981" stroke-width="1.2" />
+        <g transform="translate(210, 543.5)" fill="none" stroke="#065f46" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="1" y="5.2" width="8.5" height="6.5" rx="1.2" />
+          <path d="M 2.8 5.2 V 3.5 a 2.45 2.45 0 0 1 4.9 0 v 1.7" />
+        </g>
+        <text x="226" y="554.5" class="seal-g">RLS theo người hỏi</text>
+      </g>
+
+      <!-- Security Seal 2: Sổ cái SHA-256 -->
+      <g id="badge-ledger">
+        <rect data-pill="1" x="201" y="567" width="136" height="24" rx="12" fill="#d1fae5" stroke="#10b981" stroke-width="1.2" />
+        <g transform="translate(209.5, 573.5)" fill="none" stroke="#065f46" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M 4.5 8 H 2.8 a 2.6 2.6 0 0 1 0 -5.2 h 1.7 M 7.8 2.8 h 1.7 a 2.6 2.6 0 0 1 0 5.2 H 7.8 M 3.8 5.4 h 4.7" />
+        </g>
+        <text x="226" y="583.5" class="seal-g">Sổ cái SHA-256</text>
+      </g>
+    </g>
+
+    <!-- Flowable 7.1 -->
+    <g id="node-flowable" filter="url(#sh-card)">
+      <rect x="404" y="471" width="142" height="128" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.3" />
+      <rect x="400" y="467" width="142" height="128" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.4" />
+      <rect data-card="1" x="396" y="463" width="142" height="128" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.8" />
+      <g transform="translate(405, 472)">
+        <rect x="0" y="0" width="36" height="36" rx="8" fill="#ecfdf5" stroke="#5eead4" stroke-width="1.2" />
+        <rect x="4" y="6" width="10" height="8" rx="2" fill="#0d9488" />
+        <polygon points="25,4 32,10 25,16 18,10" fill="#f59e0b" stroke="#b45309" stroke-width="0.9" />
+        <rect x="19" y="22" width="12" height="8" rx="2" fill="#2563eb" />
+        <path d="M 14 10 H 18 M 25 16 V 22 M 9 14 V 26 H 19" fill="none" stroke="#0f172a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="446" y="495" class="card-t-sm">Flowable 7.1</text>
+      <text x="405" y="528" class="card-d">BPMN + luật DMN</text>
+      <text x="405" y="552" class="card-d">Luật chọn người</text>
+      <text x="405" y="571" class="card-d">duyệt</text>
+    </g>
+
+    <!-- SeaweedFS -->
+    <g id="node-seaweed" filter="url(#sh-card)">
+      <rect data-card="1" x="552" y="463" width="120" height="136" rx="10" fill="#ffffff" stroke="#0d9488" stroke-width="1.8" />
+      <g transform="translate(590, 471)">
+        <polygon points="22,2 41,11.5 22,21 3,11.5" fill="#5eead4" stroke="#0f766e" stroke-width="1.3" stroke-linejoin="round" />
+        <polygon points="3,11.5 22,21 22,40 3,30.5" fill="#0d9488" stroke="#0f766e" stroke-width="1.3" stroke-linejoin="round" />
+        <polygon points="22,21 41,11.5 41,30.5 22,40" fill="#115e59" stroke="#0f766e" stroke-width="1.3" stroke-linejoin="round" />
+        <line x1="12.5" y1="6.8" x2="31.5" y2="16.2" stroke="#ccfbf1" stroke-width="1.1" />
+        <rect x="25" y="25" width="20" height="13" rx="3" fill="#ef4444" stroke="#ffffff" stroke-width="1.2" />
+        <path d="M 29 29 h 12 M 29 33 h 8" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" />
+      </g>
+      <text x="612" y="533" text-anchor="middle" class="card-t">SeaweedFS</text>
+      <text x="612" y="557" text-anchor="middle" class="card-d">Lưu tệp PDF</text>
+      <text x="612" y="576" text-anchor="middle" class="card-d">(S3)</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- LEFT COLUMN: AI TRÊN MÁY CHỦ                                          -->
+  <!-- ===================================================================== -->
+  <g id="group-ai">
+    <rect x="12" y="236" width="158" height="392" rx="14" fill="url(#grad-grp-ai)" stroke="#8b5cf6" stroke-width="1.8" />
+    <text x="23" y="258" class="grp-lbl" fill="#6d28d9">AI TRÊN MÁY CHỦ</text>
+
+    <!-- Ollama -->
+    <g id="node-ollama" filter="url(#sh-card)">
+      <rect data-card="1" x="21" y="270" width="140" height="106" rx="10" fill="#ffffff" stroke="#7c3aed" stroke-width="1.8" />
+      <g transform="translate(29, 279)">
+        <rect x="5" y="5" width="26" height="26" rx="6" fill="#6d28d9" stroke="#4c1d95" stroke-width="1.3" />
+        <path d="M 11 1 V 5 M 18 1 V 5 M 25 1 V 5 M 11 31 V 35 M 18 31 V 35 M 25 31 V 35 M 1 11 H 5 M 1 18 H 5 M 1 25 H 5 M 31 11 H 35 M 31 18 H 35 M 31 25 H 35" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" />
+        <rect x="10" y="10" width="16" height="16" rx="3.5" fill="#ede9fe" />
+        <circle cx="15" cy="16.5" r="1.6" fill="#5b21b6" />
+        <circle cx="21" cy="16.5" r="1.6" fill="#5b21b6" />
+        <path d="M 15 21.5 Q 18 23.5 21 21.5" fill="none" stroke="#5b21b6" stroke-width="1.5" stroke-linecap="round" />
+      </g>
+      <text x="72" y="302" class="card-t">Ollama</text>
+      <text x="30" y="334" class="card-d">qwen3:4b · mặc định,</text>
+      <text x="30" y="354" class="card-d">không cần mạng</text>
+    </g>
+
+    <!-- Claude -->
+    <g id="node-claude" filter="url(#sh-card)">
+      <rect data-card="1" x="21" y="412" width="140" height="102" rx="10" fill="#faf5ff" stroke="#8b5cf6" stroke-width="1.8" stroke-dasharray="6 3.5" />
+      <g transform="translate(29, 422)">
+        <path d="M 9 25 H 29 A 6.5 6.5 0 0 0 30 12.2 A 9 9 0 0 0 12.5 9.8 A 7.2 7.2 0 0 0 9 25 Z" fill="#ddd6fe" stroke="#7c3aed" stroke-width="1.7" stroke-linejoin="round" />
+        <path d="M 19 13 L 20.4 16.6 L 24 18 L 20.4 19.4 L 19 23 L 17.6 19.4 L 14 18 L 17.6 16.6 Z" fill="#f59e0b" />
+      </g>
+      <text x="73" y="444" class="card-t">Claude</text>
+      <text x="30" y="472" class="card-d">Tùy chọn, dự phòng</text>
+      <text x="30" y="492" class="card-d">khi local lỗi</text>
+    </g>
+
+    <text x="23" y="542" font-size="13" font-weight="600" fill="#5b21b6">Nhãn “Dùng AI</text>
+    <text x="23" y="561" font-size="13" font-weight="600" fill="#5b21b6">ngoài” khi dữ liệu</text>
+    <text x="23" y="580" font-size="13" font-weight="600" fill="#5b21b6">ra khỏi máy chủ</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- RIGHT COLUMN: PHÒNG BAN                                               -->
+  <!-- ===================================================================== -->
+  <g id="group-dept">
+    <rect x="702" y="236" width="166" height="392" rx="14" fill="url(#grad-grp-dept)" stroke="#d97706" stroke-width="1.8" />
+    <text x="714" y="258" class="grp-lbl" fill="#9a3412">PHÒNG BAN</text>
+
+    <!-- Mức 1 · Tải tệp -->
+    <g id="node-dept-1" filter="url(#sh-card)">
+      <rect data-card="1" x="711" y="270" width="148" height="80" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.6" />
+      <g transform="translate(718, 279)">
+        <path d="M 3 1 H 18 L 25 8 V 28 A 2 2 0 0 1 23 30 H 3 A 2 2 0 0 1 1 28 V 3 A 2 2 0 0 1 3 1 Z" fill="#fef3c7" stroke="#d97706" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M 18 1 V 8 H 25" fill="#fde68a" stroke="#d97706" stroke-width="1.4" stroke-linejoin="round" />
+        <circle cx="13" cy="19" r="7.5" fill="#10b981" />
+        <path d="M 13 23 V 15.2 M 9.8 18.2 L 13 15 L 16.2 18.2" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="749" y="294" font-size="11.5" font-weight="700" letter-spacing="0.8" fill="#c2410c">MỨC 1</text>
+      <text x="749" y="311" class="card-t-sm">Tải tệp</text>
+      <text x="719" y="336" class="card-d">Phòng tự tải CSV</text>
+    </g>
+
+    <!-- Mức 2 · Tự đọc -->
+    <g id="node-dept-2" filter="url(#sh-card)">
+      <rect data-card="1" x="711" y="362" width="148" height="80" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.6" />
+      <g transform="translate(718, 371)">
+        <rect x="1" y="2" width="25" height="24" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5" />
+        <line x1="1" y1="9" x2="26" y2="9" stroke="#0284c7" stroke-width="1.4" />
+        <path d="M 4 17.5 C 7.2 12.8 19.8 12.8 23 17.5 C 19.8 22.2 7.2 22.2 4 17.5 Z" fill="#ffffff" stroke="#d97706" stroke-width="1.6" stroke-linejoin="round" />
+        <circle cx="13.5" cy="17.5" r="2.8" fill="#d97706" />
+      </g>
+      <text x="749" y="386" font-size="11.5" font-weight="700" letter-spacing="0.8" fill="#c2410c">MỨC 2</text>
+      <text x="749" y="403" class="card-t-sm">Tự đọc</text>
+      <text x="719" y="428" class="card-d">Link CSV, view CSDL</text>
+    </g>
+
+    <!-- Mức 3 · Đọc và ghi -->
+    <g id="node-dept-3" filter="url(#sh-card)">
+      <rect data-card="1" x="711" y="454" width="148" height="160" rx="10" fill="#ffffff" stroke="#c2410c" stroke-width="1.8" />
+      <g transform="translate(718, 463)">
+        <rect x="1" y="1" width="26" height="28" rx="6" fill="#ffedd5" stroke="#ea580c" stroke-width="1.6" />
+        <path d="M 5 10 H 22 M 17.5 6 L 22 10 L 17.5 14" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M 22 20 H 5 M 9.5 16 L 5 20 L 9.5 24" fill="none" stroke="#c2410c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
+      <text x="750" y="477" font-size="11.5" font-weight="700" letter-spacing="0.8" fill="#c2410c">MỨC 3</text>
+      <text x="750" y="494" class="card-t-sm">Đọc và ghi</text>
+      <text x="719" y="520" class="card-d">Nhận phiếu thay</text>
+      <text x="719" y="539" class="card-d">đổi có chữ ký,</text>
+      <text x="719" y="558" class="card-d">đọc lại để khớp</text>
+      <g id="badge-nodered">
+        <rect data-pill="1" x="719" y="574" width="133" height="25" rx="6" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.1" />
+        <circle cx="729" cy="586.5" r="4" fill="#dc2626" />
+        <text x="738" y="591" font-size="13" font-weight="700" fill="#991b1b">Demo: Node-RED</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- ANIMATED SYSTEM-DESIGN FLOW ARROWS + PORT DOTS (Zero Crossings!)      -->
+  <!-- ===================================================================== -->
+  <g id="flows">
+    <!-- 1A. Solid API & Data Read Base Pipes -->
+    <g stroke="#0f766e" stroke-width="3" fill="none" marker-end="url(#arr-api)">
+      <path id="flow-user-gate" d="M 268 132 V 153" />
+      <path id="flow-qr-gate" d="M 432 132 V 153" />
+      <path id="flow-chat-gate" d="M 592 132 V 153" />
+      <path id="flow-gate-web" d="M 420 216 V 244" />
+      <path id="flow-web-bff" d="M 420 295 V 312" />
+      <path id="flow-bff-db" d="M 358 405 V 460" />
+      <path id="flow-bff-flowable" d="M 468 405 V 460" />
+      <path id="flow-bff-s3" d="M 612 405 V 460" />
+      <path id="flow-bff-ai" d="M 192 342 H 164" />
+      <path id="flow-dept1-bff" d="M 711 324 H 675" />
+      <path id="flow-dept2-bff" d="M 711 402 H 702 Q 696 402 696 396 V 352 Q 696 346 690 346 H 675" />
+    </g>
+
+    <!-- 1B. Animated Luminous Packet Pulses Gliding Inside Solid Pipes -->
+    <g aria-hidden="true">
+      <path class="api-pulse" d="M 268 132.5 V 149" />
+      <path class="api-pulse d1" d="M 432 132.5 V 149" />
+      <path class="api-pulse d2" d="M 592 132.5 V 149" />
+      <path class="api-pulse d1" d="M 420 216.5 V 240" />
+      <path class="api-pulse d2" d="M 420 295.5 V 308.5" />
+      <path class="api-pulse d3" d="M 358 405.5 V 456" />
+      <path class="api-pulse d3" d="M 468 405.5 V 456" />
+      <path class="api-pulse d3" d="M 612 405.5 V 456" />
+      <path class="api-pulse d2" d="M 191.5 342 H 168" />
+      <path class="api-pulse d1" d="M 710.5 324 H 679" />
+      <path class="api-pulse d2" d="M 710.5 402 H 702 Q 696 402 696 396 V 352 Q 696 346 690 346 H 679" />
+    </g>
+
+    <!-- Port Dots for Solid Flows -->
+    <g fill="#0f766e">
+      <circle cx="268" cy="132" r="3" />
+      <circle cx="432" cy="132" r="3" />
+      <circle cx="592" cy="132" r="3" />
+      <circle cx="420" cy="216" r="3" />
+      <circle cx="420" cy="295" r="3" />
+      <circle cx="358" cy="405" r="3" />
+      <circle cx="468" cy="405" r="3" />
+      <circle cx="612" cy="405" r="3" />
+      <circle cx="192" cy="342" r="3" />
+      <circle cx="711" cy="324" r="3" />
+      <circle cx="711" cy="402" r="3" />
+    </g>
+
+    <!-- 2. Dotted External AI Fallback (Animated Marching Dots) -->
+    <path id="flow-ai-fallback" class="ext-march" d="M 91 376 V 409" stroke="#7c3aed" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="2.5 5.5" fill="none" marker-end="url(#arr-ext)" />
+    <circle cx="91" cy="376" r="3" fill="#7c3aed" />
+
+    <!-- 3. Dashed Notifications & Signed Change Tickets (Animated Marching Dashes) -->
+    <g stroke="#475569" stroke-width="2.5" stroke-dasharray="7 5" fill="none" marker-end="url(#arr-evt)">
+      <path id="flow-bff-chat" class="evt-march" d="M 660 315 V 135" />
+      <path id="flow-bff-dept3" class="evt-march" d="M 672 378 H 683 Q 689 378 689 384 V 526 Q 689 532 695 532 H 708" />
+    </g>
+    <g fill="#475569">
+      <circle cx="660" cy="315" r="3" />
+      <circle cx="672" cy="378" r="3" />
+    </g>
+    <rect x="665" y="196" width="68" height="20" rx="4" fill="#ffffff" fill-opacity="0.92" />
+    <text x="668" y="210.5" class="edge-lbl">thông báo</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- BIG COLOR-CODED JOURNEY CIRCLES ①–⑥ + SEQUENTIAL HALO PULSE           -->
+  <!-- ===================================================================== -->
+  <g id="steps" filter="url(#sh-num)">
+    <g id="step-1" class="step-badge" transform="translate(192, 58)">
+      <circle class="step-ring sr-1" cx="0" cy="0" r="18" stroke="#1e3a5f" />
+      <circle cx="0" cy="0" r="14" fill="#1e3a5f" stroke="#ffffff" stroke-width="2.2" />
+      <text x="0" y="5" class="num-t">1</text>
+    </g>
+    <g id="step-6" class="step-badge" transform="translate(356, 58)">
+      <circle class="step-ring sr-6" cx="0" cy="0" r="18" stroke="#0f766e" />
+      <circle cx="0" cy="0" r="14" fill="#0f766e" stroke="#ffffff" stroke-width="2.2" />
+      <text x="0" y="5" class="num-t">6</text>
+    </g>
+    <g id="step-2" class="step-badge" transform="translate(192, 156)">
+      <circle class="step-ring sr-2" cx="0" cy="0" r="18" stroke="#d97706" />
+      <circle cx="0" cy="0" r="14" fill="#d97706" stroke="#ffffff" stroke-width="2.2" />
+      <text x="0" y="5" class="num-t">2</text>
+    </g>
+    <g id="step-3" class="step-badge" transform="translate(192, 315)">
+      <circle class="step-ring sr-3" cx="0" cy="0" r="18" stroke="#1d4ed8" />
+      <circle cx="0" cy="0" r="14" fill="#1d4ed8" stroke="#ffffff" stroke-width="2.2" />
+      <text x="0" y="5" class="num-t">3</text>
+    </g>
+    <g id="step-5" class="step-badge" transform="translate(192, 463)">
+      <circle class="step-ring sr-5" cx="0" cy="0" r="18" stroke="#047857" />
+      <circle cx="0" cy="0" r="14" fill="#047857" stroke="#ffffff" stroke-width="2.2" />
+      <text x="0" y="5" class="num-t">5</text>
+    </g>
+    <g id="step-4" class="step-badge" transform="translate(401, 463)">
+      <circle class="step-ring sr-4" cx="0" cy="0" r="18" stroke="#4f46e5" />
+      <circle cx="0" cy="0" r="14" fill="#4f46e5" stroke="#ffffff" stroke-width="2.2" />
+      <text x="0" y="5" class="num-t">4</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- FOOTER WALKTHROUGH & ONE-LINE ARROW LEGEND                            -->
+  <!-- ===================================================================== -->
+  <g id="footer">
+    <line x1="14" y1="638" x2="866" y2="638" stroke="#cbd5e1" stroke-width="1.2" />
+    <text x="14" y="658" class="foot-t"><tspan class="foot-b">Một hồ sơ đi qua:</tspan> <tspan font-weight="800" fill="#1e3a5f">①</tspan> người gửi tạo đề nghị · <tspan font-weight="800" fill="#b45309">②</tspan> cổng kiểm token · <tspan font-weight="800" fill="#1d4ed8">③</tspan> kiểm quyền, tra dữ liệu phòng ban, AI gợi ý ·</text>
+    <text x="14" y="678" class="foot-t"><tspan font-weight="800" fill="#4f46e5">④</tspan> luật chọn người duyệt, người quyết · <tspan font-weight="800" fill="#047857">⑤</tspan> niêm phong vào sổ, phát PDF có QR · <tspan font-weight="800" fill="#0f766e">⑥</tspan> bên nhận quét QR kiểm chứng</text>
+
+    <g transform="translate(14, 702)">
+      <circle cx="3" cy="-4.5" r="2.8" fill="#0f766e" />
+      <line x1="3" y1="-4.5" x2="36" y2="-4.5" stroke="#0f766e" stroke-width="3" marker-end="url(#arr-api)" />
+      <line class="api-pulse" x1="3.5" y1="-4.5" x2="32" y2="-4.5" />
+      <text x="45" y="0" class="foot-t">Gọi API, đọc dữ liệu</text>
+
+      <circle cx="203" cy="-4.5" r="2.8" fill="#475569" />
+      <line class="evt-march" x1="203" y1="-4.5" x2="236" y2="-4.5" stroke="#475569" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#arr-evt)" />
+      <text x="245" y="0" class="foot-t">Thông báo, phiếu thay đổi</text>
+
+      <circle cx="441" cy="-4.5" r="2.8" fill="#7c3aed" />
+      <line class="ext-march" x1="441" y1="-4.5" x2="474" y2="-4.5" stroke="#7c3aed" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="2.5 5.5" marker-end="url(#arr-ext)" />
+      <text x="483" y="0" class="foot-t">Dữ liệu ra ngoài máy chủ (tùy chọn)</text>
+    </g>
+  </g>
+</svg>
