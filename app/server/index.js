@@ -10,6 +10,7 @@ import rateLimit from '@fastify/rate-limit'
 import { HttpError } from './errors.js'
 import * as platform from './infra/platform.js'
 import * as agent from './ai/agent.js'
+import * as dienGiup from './ai/dien-giup.js'
 import { startWorker } from './workflow/workers.js'
 import { screenHandler, reviewContent as screenContent } from './requests/screening.js'
 import { issueHandler } from './documents/issuing.js'
@@ -99,7 +100,7 @@ clearOrgCache()
 const words = async () => (await loadConfig(gw, await bffToken(), app.log)).terms
 const w = async (key) => t(await words(), key)
 const W = async (key) => T(await words(), key)
-const { draftForm, suggestClarification } = { ...agent, ...deps }
+const { draftForm, suggestClarification } = { ...agent, draftForm: dienGiup.draftForm, ...deps }
 const reviewContent = deps.reviewContent ?? screenContent
 // Trust one hop (APISIX, hop 0; port 8000 is not published to the host) so rate-limit reads the client IP APISIX
 // appended at the end of X-Forwarded-For, not an entry the client forged. (In Fastify 5 a numeric `trustProxy: 1`

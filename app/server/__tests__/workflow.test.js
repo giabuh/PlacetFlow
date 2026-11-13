@@ -235,6 +235,11 @@ test('catalog hides disallowed processes and draft keeps its existing response c
   const draft = await call('/api/agent/draft', { processId: 'xac-nhan-sinh-vien:2:1', text: 'Em cần đi xe buýt' })
   assert.deepEqual(draft.json(), { docType: 'xe-buyt', title: 'Đi xe buýt' })
   assert.equal((await call('/api/agent/draft', { processId: 'xac-nhan-sinh-vien:2:1', text: '' })).statusCode, 400)
+  for (const junk of ['asdf', 'aaaaaaaaaa', '😀😀😀😀😀😀😀😀', 'https://example.com/abc']) {
+    const res = await call('/api/agent/draft', { processId: 'xac-nhan-sinh-vien:2:1', text: junk })
+    assert.equal(res.statusCode, 400, junk)
+    assert.ok(res.json().message.length > 20, 'the person is told what to write')
+  }
   state.user = { username: 'officer', roles: ['ctsv'] }
   assert.deepEqual((await call('/api/processes', undefined, 'GET')).json(), [])
 })
@@ -1490,7 +1495,7 @@ test('a request or preflight on a version that is no longer the latest answers 4
     assert.equal(res.json().message, 'Quy trình vừa được cập nhật, hãy tải lại biểu mẫu')
   }
   assert.equal(state.writes.length, 0)
-  assert.equal((await call('/api/agent/draft', { processId: 'xac-nhan-sinh-vien:2:1', text: 'giấy' })).statusCode, 200, 'an old id on draft is harmless')
+  assert.equal((await call('/api/agent/draft', { processId: 'xac-nhan-sinh-vien:2:1', text: 'Em cần giấy xác nhận' })).statusCode, 200, 'an old id on draft is harmless')
   state.route = (path) => {
     if (path === '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true') return { total: 1, data: [{ id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien' }] }
   }

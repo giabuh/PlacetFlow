@@ -7,6 +7,7 @@ import { toVariables, describe, processName } from '../workflow/forms.js'
 import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
 import { readAttachment, KEY } from '../infra/pdftext.js'
+import { junkReason } from '../ai/dien-giup.js'
 import { verdictFrom } from './screening.js'
 import { linkedData, ruleOf, staffData } from '../sources/linked.js'
 import { runLookups, loadSources } from '../sources/lookup.js'
@@ -65,6 +66,8 @@ app.get('/api/processes', async (req) => processCatalog(req.user, req.log))
 app.post('/api/agent/draft', aiLimit, async (req) => {
   const { processId, text } = req.body ?? {}
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
+  const junk = junkReason(text)
+  if (junk) throw new HttpError(400, junk)
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
   return draftForm(processName(def), await startForm(svc, def.id), text, { log: req.log })

@@ -52,3 +52,9 @@ test('a draft the model cannot fill still opens, empty; unreadable links give no
   const out = await deNghi.soan(USER, 'Mua laptop')
   assert.deepEqual([out.values, out.conThieu, out.dieu], [{}, ['Tiêu đề', 'Số tiền', 'Báo giá'], []])
 })
+
+test('a draft the model says does not fit the form (422) opens the form empty', async () => {
+  const { deNghi } = harness({ pick: { ma: 'mua-sam' }, draft: async () => { throw Object.assign(new Error('Mô tả chưa khớp biểu mẫu'), { status: 422 }) } })
+  const out = await deNghi.soan(USER, 'Mua laptop')
+  assert.deepEqual([out.key, out.values], ['mua-sam', {}])
+})

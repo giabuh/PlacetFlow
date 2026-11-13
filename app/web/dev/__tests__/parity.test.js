@@ -508,7 +508,7 @@ test('the mock assistant answers in the BFF shapes: preflight (complete, incompl
   const deCuong = { maHocPhan: 'INT3306', namHoc: '2026-2027', soTinChi: 3, title: 'Đề cương', attachment: 'f/x.pdf' }
   const [complete, missing, fileAi, missingDc, draft] = await realAll('sv', [['/api/agent/preflight', { processId: XNID, values: full }],
     ['/api/agent/preflight', { processId: XNID, values: { title: 'x' } }], ['/api/agent/preflight', { processId: 'duyet-de-cuong:1:1', values: deCuong }],
-    ['/api/agent/preflight', { processId: 'duyet-de-cuong:1:1', values: { title: 'x' } }], ['/api/agent/draft', { processId: XNID, text: 'vay vốn' }]])
+    ['/api/agent/preflight', { processId: 'duyet-de-cuong:1:1', values: { title: 'x' } }], ['/api/agent/draft', { processId: XNID, text: 'xin giấy để vay vốn' }]])
   const id = (key) => F.processes.find((p) => p.key === key).id
   const [flagged] = await realAll('sv', [['/api/agent/preflight', { processId: XNID, values: full }]], { flagNote: true })
   sameShape([complete, flagged], [F.preflight(id(XN), full), F.preflight(id(XN), { ...full, note: 'gửi công ty' })])
