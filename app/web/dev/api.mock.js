@@ -47,6 +47,7 @@ const state = {
   users: list(F.managedUsers()),
   units: list(F.units()),
   roleAdmin: F.roleAdmin(),
+  ai: F.aiConfig(),
   quyChe: F.quyCheSeed(),
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
@@ -254,6 +255,12 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (get && route === '/admin/status') {
     if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
     return F.systemStatus()
+  }
+  if (route === '/admin/ai' || route === '/admin/ai/thu') {
+    if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+    if (route === '/admin/ai/thu') return F.aiConfigProbe(state.ai, body)
+    if (method === 'PUT') state.ai = F.aiConfigSave(state.ai, body, user.preferred_username)
+    return state.ai
   }
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
 }

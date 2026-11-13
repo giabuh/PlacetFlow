@@ -11,6 +11,7 @@ import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import AiConfig from './AiConfig.vue'
 
 const props = defineProps({
   userRoles: { type: Array, default: () => [] },
@@ -105,6 +106,8 @@ watch(inject(RELOAD), load)
         <template #cell-note="{ row }"><span class="text-fog">{{ row.note || '—' }}</span></template>
       </UiTable>
     </UiPanel>
+
+    <AiConfig :busy="busy" />
 
     <div v-if="webhook" class="flex flex-wrap items-center gap-2 rounded-card border border-ash px-3.5 py-2.5 text-small">
       <span class="font-medium">Webhook</span>
