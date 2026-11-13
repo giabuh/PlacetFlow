@@ -37,3 +37,13 @@ test('seed replays submit and one decision through the API', async () => {
   assert.ok(calls.includes('POST /api/requests'))
   assert.ok(calls.includes('POST /api/tasks/k1'))
 })
+
+test('seed skips every scenario quickly when no process is ever deployed', async () => {
+  const fake = async (url) => ({ status: 200, ok: true,
+    json: async () => (url.includes('/token') ? { access_token: 't', expires_in: 300 } : []) })
+  const scenarios = ['A', 'B', 'C'].map((title) => ({ owner: 'a', process: 'p', values: { title }, steps: [], end: 'cho-duyet' }))
+  const t0 = Date.now()
+  const r = await seed({ base: 'http://x', password: 'pw', scenarios, log: () => {}, fetch: fake, pollMs: 0, waitMs: 50 })
+  assert.deepEqual(r, { done: 0, skipped: 3 })
+  assert.ok(Date.now() - t0 < 2000)
+})

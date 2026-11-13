@@ -24,7 +24,7 @@ export function checkShape(scenarios) {
   })
 }
 
-export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch, pdf, pollMs = 1500 }) {
+export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch, pdf, pollMs = 1500, waitMs = 180_000 }) {
   const tokens = new Map() // user -> { token, until }
   const definitions = new Map() // owner -> processes list
   let pdfKey
@@ -66,15 +66,16 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
   }
 
   async function processes(owner) {
-    // Wait (up to ~3 min) for the bundled processes to be deployed; a non-empty list is enough.
-    const deadline = Date.now() + 180_000
+    // Wait for the bundled processes to be deployed; a non-empty list is enough. One deadline for the whole run,
+    // so a never-deployed list costs waitMs once and every later scenario is skipped at once.
     for (;;) {
       if (!definitions.get(owner)?.length) definitions.set(owner, await api(owner, '/processes'))
-      if (definitions.get(owner).length || Date.now() > deadline) return definitions.get(owner)
+      if (definitions.get(owner).length || Date.now() > waitDeadline) return definitions.get(owner)
       await delay(Math.max(pollMs, 1000))
     }
   }
 
+  const waitDeadline = Date.now() + waitMs
   let done = 0, skipped = 0
   for (const [i, s] of scenarios.entries()) {
     const title = s.values.title
