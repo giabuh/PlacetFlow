@@ -61,6 +61,7 @@ const keyPlaceholder = computed(() => {
   if (!c?.coKhoa) return 'Dán khóa API của Anthropic (sk-ant-…)'
   return c.nguonKhoa === 'env' ? `Đang dùng khóa trong .env …${c.khoaDuoi ?? ''}` : `Đã lưu khóa …${c.khoaDuoi ?? ''}`
 })
+const canRemove = computed(() => !!conf.value?.coKhoa && conf.value.nguonKhoa === 'giao-dien')
 const missingKey = computed(() => external.value && !hasKey.value)
 const locked = computed(() => !!props.busy || working.value || !conf.value)
 
@@ -139,8 +140,9 @@ watch(inject(RELOAD, ref(0)), () => { if (!props.config) load() })
       <div class="flex flex-wrap items-center gap-2">
         <UiButton type="submit" variant="primary" :disabled="locked || !keyOk || missingKey">Lưu</UiButton>
         <UiButton variant="secondary" :disabled="locked || !keyOk || !hasKey" @click="test">Gọi thử</UiButton>
-        <UiButton v-if="conf.coKhoa && conf.nguonKhoa === 'giao-dien'" variant="link-danger" :disabled="locked" @click="removeKey">Xóa khóa đã lưu</UiButton>
+        <UiButton v-if="canRemove" variant="link-danger" :disabled="locked || external" @click="removeKey">Xóa khóa đã lưu</UiButton>
       </div>
+      <p v-if="canRemove && external" class="text-micro text-fog">Muốn xóa khóa: chọn "Chỉ AI trên máy chủ (Ollama)" rồi bấm Xóa khóa đã lưu.</p>
       <p v-if="conf.capNhatLuc" class="text-micro text-fog">Cập nhật lần cuối {{ dateTime(conf.capNhatLuc) }}{{ conf.capNhatBoi ? ` bởi ${conf.capNhatBoi}` : '' }}.</p>
     </form>
   </UiPanel>

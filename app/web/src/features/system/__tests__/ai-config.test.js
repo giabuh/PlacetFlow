@@ -26,6 +26,11 @@ test('external mode warns about data leaving the server; a saved key shows only 
   assert.match(tagWith(html, 'id="ai-key"'), /placeholder="Đã lưu khóa …abcd"/)
   assert.match(html, /Xóa khóa đã lưu/)
   assert.doesNotMatch(html, /Cần khóa API/)
+  // Deleting the only key while Claude is in use is refused by the server: the button waits for local mode and says so.
+  assert.match(html, /<button[^>]*\sdisabled[^>]*>Xóa khóa đã lưu</)
+  assert.match(html, /Muốn xóa khóa: chọn/)
+  const local = await block(F.aiConfig({ cheDo: 'local', coKhoa: true, khoaDuoi: 'abcd', nguonKhoa: 'giao-dien', daLuu: true }))
+  assert.doesNotMatch(local, /Muốn xóa khóa: chọn/)
 })
 
 test('a key from .env cannot be deleted here; external without any key is flagged', async () => {
