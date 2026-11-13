@@ -3,36 +3,21 @@
 // ("không liên quan") so the model need not invent. Kept out of agent.js, whose text is frozen with the builder's evaluation.
 import { HttpError } from '../errors.js'
 import { chat, toolArgs } from './agent.js'
+import { fold, junkReason } from './loc-rac.js'
+
+export { junkReason }
 
 const JSON_TYPE = { long: 'integer', enum: 'string', string: 'string' }
-const MIN_LETTERS = 8
-const MIN_WORDS = 2
-const MIN_LETTER_SHARE = 0.5
 const MIN_WORD_LENGTH = 3
 const MAX_REASON = 200
-const TOO_SHORT = 'Mô tả ngắn quá hoặc chưa đọc được. Hãy viết rõ bạn cần gì, ví dụ: "Xin giấy xác nhận sinh viên để làm hồ sơ vay vốn".'
-
-// Lower case, no diacritics, đ -> d: the same text whether or not the person typed accents.
-const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
 const wordsOf = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean)
-
-const URL_OR_EMAIL = /^(?:(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+)$/iu
-
-// null when the sentence may go to the model, else the sentence to show the person (HTTP 400).
-export function junkReason(text) {
-  const s = String(text ?? '').trim()
-  if (URL_OR_EMAIL.test(s)) return 'Mô tả chỉ có đường dẫn hoặc địa chỉ email. Hãy viết bằng lời bạn cần gì.'
-  const letters = [...s.matchAll(/\p{L}/gu)].map((m) => fold(m[0])).join('')
-  const words = s.split(/\s+/).filter((w) => /\p{L}/u.test(w))
-  const visible = s.replace(/\s+/gu, '').length
-  if (letters.length < MIN_LETTERS || words.length < MIN_WORDS) return TOO_SHORT
-  if (letters.length / visible < MIN_LETTER_SHARE) return TOO_SHORT
-  if (new Set(letters).size <= 2 || new Set(words.map(fold)).size === 1) return TOO_SHORT
-  return null
-}
-
-const mismatch = (name, reason) => new HttpError(422, `Mô tả chưa khớp biểu mẫu "${name}". Hãy mô tả lại yêu cầu của bạn đúng với biểu mẫu này.`
-  + (typeof reason === 'string' && reason.trim() && reason.length <= MAX_REASON ? ` (${reason.trim().replace(/\s+/g, ' ')})` : ''))
+const NOT_MATCHING = 'Mô tả chưa khớp biểu mẫu'
+const mismatch = (name) => new HttpError(422, `${NOT_MATCHING} "${name}". Hãy mô tả lại yêu cầu của bạn đúng với biểu mẫu này.`)
+export const UNPROCESSED = 'Trợ lý AI chưa xử lý được, hãy thử lại'
+const NO = new Set(['false', 'no', 'khong', 'không', '0'])
+const isNo = (v) => v === false || (typeof v === 'string' && NO.has(v.trim().toLowerCase())) || v === 0
+// What the model said is logged, never shown: cut short and without links.
+const logReason = (r) => String(r ?? '').replace(/(?:https?:\/\/|www\.)\S+/giu, '[link]').replace(/\s+/g, ' ').trim().slice(0, MAX_REASON)
 
 function boundedText(value, max) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new HttpError(422, 'Nội dung trợ lý AI trả về chưa hợp lệ')
@@ -75,14 +60,22 @@ export async function draftForm(processName, props, text, opts) {
   }
   if (msg?.fallback) opts?.onFallback?.()
   let filled
+  const calls = msg?.tool_calls
+  if (!Array.isArray(calls) || !calls.length) throw mismatch(processName) // answered in words instead of filling the form
   try {
     filled = toolArgs(msg, 'fill_form')
-  } catch {
-    throw mismatch(processName) // answered in words instead of filling the form: nothing to apply
+  } catch (e) {
+    // The local-model retry reads the model's prose as the JSON reply (id 'json-reply'): unreadable then means it answered in words.
+    if (calls[0]?.id === 'json-reply') throw mismatch(processName)
+    opts?.log?.warn?.({ feature: 'draft', reason: e.message }, 'ai: draft returned a broken tool call')
+    throw new HttpError(422, UNPROCESSED)
   }
-  if (filled.phu_hop === false) throw mismatch(processName, filled.ly_do)
+  if (isNo(filled.phu_hop)) {
+    opts?.log?.info?.({ feature: 'draft', ly_do: logReason(filled.ly_do) }, 'ai: draft judged not to fit the form')
+    throw mismatch(processName)
+  }
   const said = new Set(wordsOf(text))
-  return Object.fromEntries(fields.flatMap((field) => {
+  const out = Object.fromEntries(fields.flatMap((field) => {
     const value = filled[field.id]
     if (value === undefined || value === null || value === '') return []
     if (field.type === 'long') {
@@ -97,4 +90,6 @@ export async function draftForm(processName, props, text, opts) {
     // Free text must come from the sentence: a value sharing no word with it was made up.
     return wordsOf(v).some((w) => w.length >= MIN_WORD_LENGTH && said.has(w)) ? [[field.id, v]] : []
   }))
+  if (!Object.keys(out).length) throw mismatch(processName)
+  return out
 }

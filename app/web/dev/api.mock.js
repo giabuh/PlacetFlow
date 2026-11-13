@@ -8,6 +8,7 @@ import './node-shim.js'
 import * as F from './fixtures.js'
 import * as B from './builder-fixtures.js'
 import { apiError } from '../src/core/api-error.js'
+import { junkReason } from '../../server/ai/loc-rac.js'
 import { validateConfig, configFrom } from '../../server/org/terms.js'
 import { DAYS } from '../../server/insights/overview.js'
 import { build, packageFiles } from '../../server/builder/build.js'
@@ -203,6 +204,8 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (route === '/agent/preflight') return F.preflight(body.processId, body.values)
   if (route === '/agent/draft') {
     if (typeof body.text !== 'string' || !body.text.trim() || body.text.length > 2000) throw new Error('Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
+    const junk = junkReason(body.text)
+    if (junk) throw apiError(400, { message: junk })
     return F.draft(body.processId)
   }
   if (route === '/files') return { key: `mock/${crypto.randomUUID()}/tep-dinh-kem.pdf` }
