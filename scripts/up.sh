@@ -22,6 +22,13 @@ if ! docker compose up -d --build --wait; then
 fi
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
+# Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.
+if command -v node >/dev/null; then
+  node --env-file=.env scripts/seed-demo.mjs || echo "Cảnh báo: seed dữ liệu mẫu chưa xong; chạy lại: node --env-file=.env scripts/seed-demo.mjs --force" >&2
+else
+  echo "Bỏ qua seed dữ liệu mẫu: chưa cài node." >&2
+fi
+
 realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}"
 echo ""
 echo "Hệ thống đã sẵn sàng:"
