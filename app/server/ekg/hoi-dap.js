@@ -430,9 +430,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
       const tatOf = () => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
-      // A page question needs what the page shows, unless the fast plan checks org-wide budget exhaustion.
+      // A question about the page ("hồ sơ này") needs what the page shows; any other question asked on a page reads the data
+      // as anywhere else ("phòng mình còn bao nhiêu ngân sách?" on the inbox), and org-wide budget exhaustion always does.
       const nhanh = duongTat ? tatOf() : null
-      let tat = nhanh && (!page || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
+      let tat = nhanh && (!page || !VE_TRANG.test(cauHoi) || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
       // The fast reading said the way the model says it, so both go through the same checks.
       const argsOf = (x) => ({ buoc: x.buoc ?? [], ...(x.hoiLai && { hoi_lai: x.hoiLai }), ...(x.hieuLa && { loai_tin: 'hoi-tiep', cau_day_du: x.hieuLa }) })
       const useArgs = (args) => {
