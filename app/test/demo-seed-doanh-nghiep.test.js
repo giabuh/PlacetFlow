@@ -100,7 +100,11 @@ test('fields and owners are valid', { skip }, () => {
 })
 
 test('budget rules', { skip }, () => {
-  for (const { sc, end, unit } of outcomes) if (unit === 'mkt') assert.notEqual(end, 'da-duyet', `${sc.owner} in mkt must not end approved`)
+  // server/ekg/impact.js counts pending requests of the unit against its budget, so any open or approved mkt request would push
+  // Marketing past 100% and break the planted 92% story: mkt owners only end rejected.
+  for (const { sc, end, unit } of outcomes) if (unit === 'mkt') assert.equal(end, 'tu-choi', `${sc.owner} in mkt must end rejected`)
+  // The planted lesson "Thiết bị from 21 000 000 đ gets rejected" (bai-hoc.js groups per process) must not be diluted.
+  for (const { sc } of outcomes) if (sc.process === 'mua-sam') assert.notEqual(sc.values.loaiChi, 'thiet-bi', `${sc.values.title}: no thiet-bi in mua-sam`)
   for (const [unit, left] of Object.entries(start)) {
     const total = outcomes.filter((o) => o.unit === unit).reduce((s, o) => s + o.approved, 0)
     assert.ok(total <= 0.3 * left, `${unit} approves ${total} of ${left}`)
@@ -114,13 +118,14 @@ test('volume and state coverage', { skip }, () => {
   for (const u of requesters) {
     const mine = outcomes.filter((o) => o.sc.owner === u)
     assert.ok(mine.length >= 8 && mine.length <= 12, `${u}: ${mine.length} scenarios`)
-    for (const e of ends) if (!(e === 'da-duyet' && unitOf(u) === 'mkt')) assert.ok(mine.some((o) => o.end === e), `${u}: no ${e}`)
+    // mkt owners only end rejected (impact.js pending rule, see 'budget rules')
+    for (const e of unitOf(u) === 'mkt' ? ['tu-choi'] : ends) assert.ok(mine.some((o) => o.end === e), `${u}: no ${e}`)
   }
   for (const key of Object.keys(specs)) {
     const n = outcomes.filter((o) => o.sc.owner === 'admin' && o.sc.process === key).length
     assert.ok(n >= 2 && n <= 3, `admin ${key}: ${n}`)
   }
-  for (const u of ['tp.mkt', 'tp.kho', 'tp.mh', 'ketoan', 'giamdoc']) {
+  for (const u of ['tp.kho', 'tp.mh', 'ketoan', 'giamdoc']) {
     const n = outcomes.filter((o) => o.next === u).length
     assert.ok(n >= 3 && n <= 5, `${u} waits on ${n} tasks`)
   }
