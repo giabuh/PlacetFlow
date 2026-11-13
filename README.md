@@ -103,6 +103,8 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 
 Ở lần chạy đầu trên terminal, `./scripts/up.sh` hỏi `Chọn bộ mẫu` (Doanh nghiệp mặc định, hoặc Trường học); đổi sau bằng `./scripts/reset-demo.sh` (hỏi lại và xóa dữ liệu demo; `--goi mac-dinh` hoặc `--goi truong` bỏ qua câu hỏi). Mở địa chỉ ra sẽ thấy trang giới thiệu PlacetFlow với nút "Đăng nhập" ở góc trên bên phải.
 
+Trên cơ sở dữ liệu mới, `up.sh` còn chạy `scripts/seed-demo.mjs`: mỗi tài khoản thử có sẵn đề nghị ở đủ trạng thái (chờ duyệt, chờ bổ sung, đã duyệt, bị từ chối) và người duyệt có việc đang chờ, tạo qua quy trình thật nên chứng từ, hộp đen và đồ thị tri thức đều khớp. Chạy lại: `node --env-file=.env scripts/seed-demo.mjs --force`.
+
 AI: mặc định chạy ngay trên máy chủ (`qwen3:4b-instruct` qua Ollama), **không cần khóa API**; tải xong model ở lần đầu (~2,5 GB) thì chạy **không cần mạng** và không gửi dữ liệu ra ngoài. Bật bằng `COMPOSE_PROFILES=ollama` trong `.env` rồi chạy lại `./scripts/up.sh`; chưa bật thì các tính năng AI báo "không khả dụng" và luật DMN vẫn chạy bình thường. Claude là tùy chọn bật thêm, xem [Mô hình AI](#mô-hình-ai).
 
 | Tài khoản | Vai trò | Thử gì |
