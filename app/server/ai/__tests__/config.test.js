@@ -2,6 +2,7 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { Writable } from 'node:stream'
+import { createCipheriv, hkdfSync } from 'node:crypto'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 import { encryptKey, decryptKey, validateAi, thuAi, viewOf } from '../config.js'
@@ -176,9 +177,13 @@ test('a key with a non-ASCII character is refused (it would break the request he
 test('a stored key that cannot be read shows as khoaHong, silently (the warning is given once at startup)', () => {
   const row = { che_do: 'external', khoa_ma_hoa: encryptKey(KEY, ENV), khoa_duoi: '1234' }
   const warns = []
-  const v = viewOf(row, { BFF_CLIENT_SECRET: 'changed' }, { warn: (...m) => warns.push(m) })
+  const orig = console.warn
+  console.warn = (...m) => warns.push(m)
+  let v
+  try { v = viewOf(row, { BFF_CLIENT_SECRET: 'changed' }) } finally { console.warn = orig }
   assert.equal(v.khoaHong, true)
   assert.equal(v.coKhoa, false)
+  assert.equal(warns.length, 0)
   assert.equal(viewOf(row, ENV).khoaHong, false)
   assert.equal(viewOf(null, ENV).khoaHong, false)
 })
@@ -188,6 +193,14 @@ test('tampered ciphertext, a cut tag or a different purpose (AAD) is not accepte
   const log = { warn() {} }
   assert.equal(decryptKey([v, iv, Buffer.from(tag, 'base64').subarray(0, 8).toString('base64'), ct].join(':'), ENV, log), null)
   assert.equal(decryptKey([v, iv, tag, Buffer.from('x' + ct).toString('base64')].join(':'), ENV, log), null)
+  const flipped = Buffer.from(ct, 'base64')
+  flipped[0] ^= 1
+  assert.equal(decryptKey([v, iv, tag, flipped.toString('base64')].join(':'), ENV, log), null, 'one byte changed')
+  const encKey = Buffer.from(hkdfSync('sha256', ENV.BFF_CLIENT_SECRET, 'placetflow-ai-config-v1', 'placetflow/ai-key', 32))
+  const other = createCipheriv('aes-256-gcm', encKey, Buffer.from(iv, 'base64'), { authTagLength: 16 })
+  other.setAAD(Buffer.from('another-purpose'))
+  const oct = Buffer.concat([other.update(KEY, 'utf8'), other.final()])
+  assert.equal(decryptKey(['v1', iv, other.getAuthTag().toString('base64'), oct.toString('base64')].join(':'), ENV, log), null, 'different AAD')
 })
 
 test('the assistant reads Claude at each call: saving settings changes it without a restart', async () => {

@@ -20,12 +20,12 @@ app.get('/api/admin/status', async (req) => {
 // The key is never in a response: only its last 4 characters.
 app.get('/api/admin/ai', async (req) => {
   adminOnly(req)
-  return getAi(gw, await bffToken(), env, req.log)
+  return getAi(gw, await bffToken(), env)
 })
 
 app.put('/api/admin/ai', async (req) => {
   adminOnly(req)
-  const view = await saveAi(gw, await bffToken(), req.body, { user: req.user, env, log: req.log })
+  const view = await saveAi(gw, await bffToken(), req.body, { user: req.user, env })
   clearStatusCache()
   req.log.info({ by: req.user.username, cheDo: view.cheDo }, 'AI settings changed')
   return view
