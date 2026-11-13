@@ -582,3 +582,123 @@ SC-0580,2026-10-20,mh,NV-MH-01,mua-sam,thiet-bi,9900100003,22500000,tu-choi,Thi�
 SC-0581,2025-11-06,mkt,tp.mkt,mua-sam,thiet-bi,9900100003,66000000,duyet,,giamdoc
 SC-0582,2025-11-20,mkt,tp.mkt,mua-sam,thiet-bi,9900100003,70000000,duyet,,giamdoc
 SC-0583,2025-12-16,mkt,tp.mkt,mua-sam,thiet-bi,9900100003,72000000,duyet,,giamdoc
+SC-0584,2025-11-02,ktoan,NV-KT-02,mua-sam,van-phong-pham,9900100009,6500000,duyet,,giamdoc
+SC-0585,2025-11-04,kho,NV-KHO-02,mua-sam,van-phong-pham,9900100002,1700000,duyet,,tp.kho
+SC-0586,2025-11-05,mh,NV-MH-03,mua-sam,van-phong-pham,9900100002,1100000,duyet,,giamdoc
+SC-0587,2025-11-10,kd,NV-KD-05,mua-sam,cong-tac-phi,,4600000,duyet,,giamdoc
+SC-0588,2025-11-10,kho,NV-KHO-02,mua-sam,van-phong-pham,9900100002,4100000,duyet,,tp.kho
+SC-0589,2025-11-11,kho,NV-KHO-01,mua-sam,van-chuyen,9900100011,5700000,duyet,,tp.kho
+SC-0590,2025-11-11,mh,NV-MH-02,mua-sam,van-chuyen,9900100011,7300000,duyet,,giamdoc
+SC-0591,2025-11-15,ktoan,NV-KT-02,mua-sam,phan-mem,9900100007,3800000,duyet,,giamdoc
+SC-0592,2025-11-15,mh,NV-MH-01,mua-sam,van-chuyen,9900100011,1100000,duyet,,giamdoc
+SC-0593,2025-11-16,kd,NV-KD-06,mua-sam,van-phong-pham,9900100010,1600000,duyet,,giamdoc
+SC-0594,2025-11-16,kd,NV-KD-06,mua-sam,cong-tac-phi,,6200000,duyet,,giamdoc
+SC-0595,2025-11-16,ns,NV-NS-01,mua-sam,su-kien,9900100012,2400000,duyet,,giamdoc
+SC-0596,2025-11-20,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100002,6900000,duyet,,giamdoc
+SC-0597,2025-11-21,kho,NV-KHO-02,mua-sam,van-phong-pham,9900100016,1700000,duyet,,tp.kho
+SC-0598,2025-11-21,ns,NV-NS-01,mua-sam,cong-tac-phi,,1500000,duyet,,giamdoc
+SC-0599,2025-11-22,kd,NV-KD-04,mua-sam,cong-tac-phi,,7700000,duyet,,giamdoc
+SC-0600,2025-11-22,kho,NV-KHO-03,mua-sam,van-chuyen,9900100011,3400000,duyet,,tp.kho
+SC-0601,2025-11-22,ktoan,ketoan,mua-sam,van-phong-pham,9900100009,2500000,duyet,,giamdoc
+SC-0602,2025-11-22,ns,NV-NS-03,mua-sam,cong-tac-phi,,1700000,duyet,,giamdoc
+SC-0603,2025-11-23,ns,NV-NS-03,mua-sam,su-kien,9900100012,7200000,duyet,,giamdoc
+SC-0604,2025-11-27,ktoan,NV-KT-02,mua-sam,van-phong-pham,9900100002,7800000,duyet,,giamdoc
+SC-0605,2025-11-28,ns,NV-NS-02,mua-sam,cong-tac-phi,,2300000,duyet,,giamdoc
+SC-0606,2025-12-02,ns,NV-NS-03,mua-sam,cong-tac-phi,,4900000,duyet,,giamdoc
+SC-0607,2025-12-03,kd,NV-KD-05,mua-sam,van-phong-pham,9900100008,7800000,duyet,,giamdoc
+SC-0608,2025-12-04,kho,NV-KHO-02,mua-sam,van-phong-pham,9900100016,6100000,duyet,,tp.kho
+SC-0609,2025-12-06,kho,nv.kho,mua-sam,van-phong-pham,9900100016,3200000,duyet,,tp.kho
+SC-0610,2025-12-06,mh,NV-MH-03,mua-sam,van-chuyen,9900100005,800000,duyet,,giamdoc
+SC-0611,2025-12-06,ns,NV-NS-03,mua-sam,cong-tac-phi,,3600000,duyet,,giamdoc
+SC-0612,2025-12-07,ns,NV-NS-01,mua-sam,cong-tac-phi,,4000000,duyet,,giamdoc
+SC-0613,2025-12-07,ns,NV-NS-03,mua-sam,cong-tac-phi,,6900000,duyet,,giamdoc
+SC-0614,2025-12-09,kho,nv.kho,mua-sam,van-phong-pham,9900100002,3900000,duyet,,tp.kho
+SC-0615,2025-12-10,kd,NV-KD-04,mua-sam,van-phong-pham,9900100008,1900000,duyet,,giamdoc
+SC-0616,2025-12-10,kd,NV-KD-02,mua-sam,cong-tac-phi,,2200000,duyet,,giamdoc
+SC-0617,2025-12-10,kho,nv.kho,mua-sam,van-phong-pham,9900100016,1100000,duyet,,tp.kho
+SC-0618,2025-12-10,kho,NV-KHO-02,mua-sam,van-phong-pham,9900100002,4000000,duyet,,tp.kho
+SC-0619,2025-12-10,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100009,7400000,duyet,,giamdoc
+SC-0620,2025-12-10,mh,NV-MH-01,mua-sam,van-chuyen,9900100005,3000000,duyet,,giamdoc
+SC-0621,2025-12-10,mh,NV-MH-01,mua-sam,van-chuyen,9900100011,5200000,duyet,,giamdoc
+SC-0622,2025-12-11,kd,NV-KD-04,mua-sam,van-phong-pham,9900100010,6000000,duyet,,giamdoc
+SC-0623,2025-12-12,kd,NV-KD-06,mua-sam,van-phong-pham,9900100008,4200000,duyet,,giamdoc
+SC-0624,2025-12-12,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100009,2900000,duyet,,giamdoc
+SC-0625,2025-12-12,mh,NV-MH-02,mua-sam,van-phong-pham,9900100010,1300000,duyet,,giamdoc
+SC-0626,2025-12-13,kho,NV-KHO-03,mua-sam,van-phong-pham,9900100016,7200000,duyet,,tp.kho
+SC-0627,2025-12-13,mh,NV-MH-03,mua-sam,van-chuyen,9900100005,7500000,duyet,,giamdoc
+SC-0628,2025-12-14,kd,NV-KD-02,mua-sam,van-phong-pham,9900100008,3100000,duyet,,giamdoc
+SC-0629,2025-12-14,ktoan,ketoan,mua-sam,phan-mem,9900100014,600000,duyet,,giamdoc
+SC-0630,2025-12-15,kd,NV-KD-01,mua-sam,su-kien,9900100012,3100000,duyet,,giamdoc
+SC-0631,2025-12-19,ktoan,NV-KT-02,mua-sam,phan-mem,9900100007,7100000,duyet,,giamdoc
+SC-0632,2025-12-19,mh,NV-MH-01,mua-sam,van-chuyen,9900100011,1500000,duyet,,giamdoc
+SC-0633,2025-12-20,kd,NV-KD-02,mua-sam,van-phong-pham,9900100010,4700000,duyet,,giamdoc
+SC-0634,2025-12-20,mh,NV-MH-02,mua-sam,van-chuyen,9900100005,900000,duyet,,giamdoc
+SC-0635,2025-12-21,ktoan,NV-KT-01,mua-sam,phan-mem,9900100014,1100000,duyet,,giamdoc
+SC-0636,2025-12-21,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100009,4600000,duyet,,giamdoc
+SC-0637,2025-12-21,ns,NV-NS-02,mua-sam,cong-tac-phi,,5800000,duyet,,giamdoc
+SC-0638,2025-12-22,ns,NV-NS-02,mua-sam,cong-tac-phi,,3500000,duyet,,giamdoc
+SC-0639,2025-12-25,kho,NV-KHO-01,mua-sam,van-phong-pham,9900100002,4100000,duyet,,tp.kho
+SC-0640,2025-12-25,ns,NV-NS-03,mua-sam,su-kien,9900100012,3400000,duyet,,giamdoc
+SC-0641,2025-12-26,mh,NV-MH-03,mua-sam,van-chuyen,9900100011,1800000,duyet,,giamdoc
+SC-0642,2025-12-27,ktoan,NV-KT-01,mua-sam,phan-mem,9900100014,5400000,duyet,,giamdoc
+SC-0643,2025-12-27,mh,NV-MH-03,mua-sam,van-phong-pham,9900100002,7100000,duyet,,giamdoc
+SC-0644,2026-01-01,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100002,8100000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0645,2026-01-05,mh,NV-MH-02,mua-sam,van-chuyen,9900100005,16200000,tu-choi,Thiếu báo giá,giamdoc
+SC-0646,2026-01-11,mh,NV-MH-01,mua-sam,van-chuyen,9900100011,20800000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0647,2026-01-12,ns,NV-NS-03,mua-sam,su-kien,9900100012,15700000,bo-sung,Bổ sung hợp đồng,giamdoc
+SC-0648,2026-01-16,ktoan,ketoan,mua-sam,van-phong-pham,9900100009,3800000,tu-choi,Nội dung chưa rõ,giamdoc
+SC-0649,2026-01-16,mh,NV-MH-03,mua-sam,van-phong-pham,9900100002,29400000,tu-choi,Thiếu báo giá,giamdoc
+SC-0650,2026-01-20,kd,NV-KD-04,mua-sam,van-phong-pham,9900100008,4500000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0651,2026-01-22,ns,NV-NS-02,mua-sam,su-kien,9900100012,3300000,tu-choi,Vượt định mức của hạng mục,giamdoc
+SC-0652,2026-02-11,ns,NV-NS-01,mua-sam,su-kien,9900100012,6200000,tu-choi,Vượt định mức của hạng mục,giamdoc
+SC-0653,2026-02-13,ktoan,ketoan,mua-sam,van-phong-pham,9900100002,16300000,tu-choi,Nội dung chưa rõ,giamdoc
+SC-0654,2026-02-16,kho,NV-KHO-03,mua-sam,van-phong-pham,9900100016,7700000,tu-choi,Thiếu báo giá,tp.kho
+SC-0655,2026-02-17,ns,NV-NS-01,mua-sam,cong-tac-phi,,7700000,bo-sung,Bổ sung hợp đồng,giamdoc
+SC-0656,2026-02-20,mh,NV-MH-02,mua-sam,van-chuyen,9900100005,26400000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0657,2026-02-21,kho,nv.kho,mua-sam,van-phong-pham,9900100016,21500000,tu-choi,Vượt định mức của hạng mục,tp.kho
+SC-0658,2026-02-27,kho,NV-KHO-03,mua-sam,van-phong-pham,9900100016,18800000,tu-choi,Nội dung chưa rõ,tp.kho
+SC-0659,2026-03-08,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100002,4100000,tu-choi,Thiếu báo giá,giamdoc
+SC-0660,2026-03-18,ns,NV-NS-03,mua-sam,cong-tac-phi,,5500000,tu-choi,Vượt định mức của hạng mục,giamdoc
+SC-0661,2026-04-09,kho,NV-KHO-03,mua-sam,van-chuyen,9900100011,8900000,bo-sung,Bổ sung hợp đồng,tp.kho
+SC-0662,2026-04-18,ns,NV-NS-01,mua-sam,cong-tac-phi,,9400000,tu-choi,Thiếu báo giá,giamdoc
+SC-0663,2026-04-19,kd,NV-KD-05,mua-sam,van-phong-pham,9900100008,49300000,tu-choi,Thiếu báo giá,giamdoc
+SC-0664,2026-04-21,mh,NV-MH-02,mua-sam,van-chuyen,9900100011,25500000,tu-choi,Thiếu báo giá,giamdoc
+SC-0665,2026-04-28,mh,NV-MH-02,mua-sam,van-chuyen,9900100005,9800000,tu-choi,Vượt định mức của hạng mục,giamdoc
+SC-0666,2026-05-10,mh,NV-MH-02,mua-sam,van-chuyen,9900100005,7300000,tu-choi,Thiếu báo giá,giamdoc
+SC-0667,2026-05-24,ktoan,NV-KT-01,mua-sam,phan-mem,9900100014,2300000,tu-choi,Thiếu báo giá,giamdoc
+SC-0668,2026-06-14,ktoan,NV-KT-02,mua-sam,phan-mem,9900100014,2600000,tu-choi,Vượt định mức của hạng mục,giamdoc
+SC-0669,2026-06-23,kd,NV-KD-05,mua-sam,su-kien,9900100012,46400000,tu-choi,Thiếu báo giá,giamdoc
+SC-0670,2026-06-25,kho,NV-KHO-03,mua-sam,van-phong-pham,9900100002,22300000,bo-sung,Bổ sung hóa đơn,tp.kho
+SC-0671,2026-07-04,kd,NV-KD-02,mua-sam,van-phong-pham,9900100008,48900000,tu-choi,Nội dung chưa rõ,giamdoc
+SC-0672,2026-07-08,ns,NV-NS-01,mua-sam,cong-tac-phi,,8300000,bo-sung,Bổ sung hợp đồng,giamdoc
+SC-0673,2026-07-09,ns,NV-NS-02,mua-sam,su-kien,9900100012,10900000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0674,2026-07-11,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100009,10400000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0675,2026-07-25,kd,NV-KD-05,mua-sam,cong-tac-phi,,50700000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0676,2026-07-28,kho,nv.kho,mua-sam,van-phong-pham,9900100016,20500000,tu-choi,Vượt định mức của hạng mục,tp.kho
+SC-0677,2026-08-01,kho,NV-KHO-01,mua-sam,van-chuyen,9900100011,22300000,bo-sung,Bổ sung hóa đơn,tp.kho
+SC-0678,2026-08-05,ktoan,ketoan,mua-sam,phan-mem,9900100014,10200000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0679,2026-08-15,mh,NV-MH-02,mua-sam,van-phong-pham,9900100002,28000000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0680,2026-09-03,kho,NV-KHO-02,mua-sam,van-chuyen,9900100005,2000000,duyet,,tp.kho
+SC-0681,2026-09-03,mh,NV-MH-03,mua-sam,van-chuyen,9900100005,28500000,tu-choi,Thiếu báo giá,giamdoc
+SC-0682,2026-09-05,kd,NV-KD-06,mua-sam,su-kien,9900100006,16700000,bo-sung,Bổ sung hóa đơn,giamdoc
+SC-0683,2026-09-07,mh,NV-MH-01,mua-sam,van-phong-pham,9900100010,4000000,duyet,,giamdoc
+SC-0684,2026-09-07,ns,NV-NS-01,mua-sam,cong-tac-phi,,6800000,tu-choi,Thiếu báo giá,giamdoc
+SC-0685,2026-09-07,ns,NV-NS-03,mua-sam,cong-tac-phi,,9400000,tu-choi,Thiếu báo giá,giamdoc
+SC-0686,2026-09-16,ktoan,NV-KT-01,mua-sam,van-phong-pham,9900100009,1500000,duyet,,giamdoc
+SC-0687,2026-09-17,ns,NV-NS-01,mua-sam,cong-tac-phi,,2500000,duyet,,giamdoc
+SC-0688,2026-09-18,kd,NV-KD-04,mua-sam,su-kien,9900100006,8000000,duyet,,giamdoc
+SC-0689,2026-09-24,ktoan,NV-KT-01,mua-sam,phan-mem,9900100007,3000000,tu-choi,Nội dung chưa rõ,giamdoc
+SC-0690,2026-09-27,mh,NV-MH-02,mua-sam,van-phong-pham,9900100010,12600000,bo-sung,Bổ sung hợp đồng,giamdoc
+SC-0691,2026-09-28,kho,NV-KHO-03,mua-sam,van-phong-pham,9900100002,14900000,tu-choi,Vượt định mức của hạng mục,tp.kho
+SC-0692,2026-10-01,kd,NV-KD-04,mua-sam,van-phong-pham,9900100010,41700000,bo-sung,Bổ sung hợp đồng,giamdoc
+SC-0693,2026-10-06,ns,NV-NS-01,mua-sam,su-kien,9900100012,2500000,duyet,,giamdoc
+SC-0694,2026-10-07,kho,nv.kho,mua-sam,van-phong-pham,9900100016,20100000,bo-sung,Bổ sung hợp đồng,tp.kho
+SC-0695,2026-10-11,mh,NV-MH-03,mua-sam,van-chuyen,9900100005,5000000,duyet,,giamdoc
+SC-0696,2026-10-12,kho,NV-KHO-02,mua-sam,van-phong-pham,9900100016,12100000,tu-choi,Thiếu báo giá,tp.kho
+SC-0697,2026-10-13,kd,NV-KD-01,mua-sam,cong-tac-phi,,8300000,tu-choi,Thiếu báo giá,giamdoc
+SC-0698,2026-10-17,kd,NV-KD-02,mua-sam,cong-tac-phi,,10000000,duyet,,giamdoc
+SC-0699,2026-10-18,kd,NV-KD-02,mua-sam,van-phong-pham,9900100008,16600000,tu-choi,Vượt định mức của hạng mục,giamdoc
+SC-0700,2026-10-21,kho,nv.kho,mua-sam,van-phong-pham,9900100002,2500000,duyet,,tp.kho
+SC-0701,2026-10-22,kd,NV-KD-06,mua-sam,su-kien,9900100006,11400000,tu-choi,Nội dung chưa rõ,giamdoc
+SC-0702,2026-10-22,ktoan,NV-KT-02,mua-sam,van-phong-pham,9900100002,1500000,duyet,,giamdoc
+SC-0703,2026-10-23,ktoan,ketoan,mua-sam,phan-mem,9900100007,3300000,bo-sung,Bổ sung hóa đơn,giamdoc
