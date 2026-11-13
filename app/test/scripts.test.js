@@ -78,6 +78,6 @@ test('init-env.sh --goi mac-dinh returns to the default enterprise demo, also af
 })
 
 test('up.sh asks for the sample only on a fresh clone with a terminal; reset-demo.sh only when no pack, no --yes and a terminal', { skip }, () => {
-  assert.match(read('scripts/up.sh'), /if \[ ! -f \.env \] && \[ -t 0 \]; then[\s\S]*Chọn bộ mẫu[\s\S]*init-env\.sh --truong/)
+  assert.match(read('scripts/up.sh'), /if \[ ! -f \.env \] && \[ -t 0 \]; then[\s\S]*Chọn bản cài[\s\S]*init-env\.sh --truong[\s\S]*init-env\.sh --sach/)
   assert.match(read('scripts/reset-demo.sh'), /if \[ -z "\$pack" \] && \[ "\$yes" != 1 \] && \[ -t 0 \]; then[\s\S]*Chọn bộ mẫu/)
 })

@@ -5,9 +5,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 # A fresh clone on a terminal picks its sample; no terminal (CI) or an existing .env keeps the default/the choice made.
 if [ ! -f .env ] && [ -t 0 ]; then
-  printf 'Chọn bộ mẫu: 1) Doanh nghiệp (mặc định)  2) Trường học: '
+  printf 'Chọn bản cài: 1) Demo doanh nghiệp (mặc định)  2) Demo trường học  3) Bản sạch (chỉ tài khoản quan.tri): '
   read -r mau || mau=1
   if [ "$mau" = 2 ]; then ./scripts/init-env.sh --truong >/dev/null; fi
+  if [ "$mau" = 3 ]; then
+    printf 'Tên đơn vị (in trên giấy): '
+    read -r ten || ten=""
+    ./scripts/init-env.sh --sach "$ten" >/dev/null || exit 1
+  fi
 fi
 ./scripts/init-env.sh
 if [ "${SKIP_DOCTOR:-}" != 1 ]; then ./scripts/doctor.sh || { echo "Sửa các mục trên rồi chạy lại (bỏ qua: SKIP_DOCTOR=1)."; exit 1; }; fi
@@ -16,8 +21,10 @@ export COMPOSE_PATH_SEPARATOR=:
 # --wait also fails on a one-shot container that finished its job (ollama-pull-embed exits 0): only a container that
 # exited with an error or is unhealthy stops the start here. Only the services of the active profiles count: an old container
 # of a profile turned off may still be listed.
-if ! docker compose up -d --build --wait; then
-  bad=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' $(docker compose config --services) | awk '($2 == "exited" && $3 != 0) || $4 == "unhealthy" || $2 == "restarting"')
+# Built first: a failed build used to leave no new container, so the check below found nothing wrong and printed "ready".
+docker compose build || { echo "Build image lỗi, hệ thống chưa chạy (xem lỗi ở trên)." >&2; exit 1; }
+if ! docker compose up -d --wait; then
+  bad=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' $(docker compose config --services) | awk '($2 == "exited" && $3 != 0) || $4 == "unhealthy" || $2 == "restarting" || $2 == "created"')
   if [ -n "$bad" ]; then echo "Dịch vụ chưa chạy được:" >&2; echo "$bad" >&2; exit 1; fi
 fi
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac

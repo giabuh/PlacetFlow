@@ -101,7 +101,7 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 
 `up.sh` trên máy mới dựng **doanh nghiệp mẫu** (`DEMO_ORG` mặc định là `doanh-nghiep`); bảng dưới là tài khoản của bản cài đó. Muốn bộ mẫu trường đại học thay vào, chạy `./scripts/init-env.sh --truong` trước `./scripts/up.sh` (tài khoản ở mục [Bộ mẫu trường đại học](#bộ-mẫu-trường-đại-học)). Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`. Mở **http://localhost:9080**.
 
-Ở lần chạy đầu trên terminal, `./scripts/up.sh` hỏi `Chọn bộ mẫu` (Doanh nghiệp mặc định, hoặc Trường học); đổi sau bằng `./scripts/reset-demo.sh` (hỏi lại và xóa dữ liệu demo; `--goi mac-dinh` hoặc `--goi truong` bỏ qua câu hỏi). Mở địa chỉ ra sẽ thấy trang giới thiệu PlacetFlow với nút "Đăng nhập" ở góc trên bên phải.
+Ở lần chạy đầu trên terminal, `./scripts/up.sh` hỏi `Chọn bản cài` (demo Doanh nghiệp mặc định, demo Trường học, hoặc bản sạch chỉ có tài khoản `quan.tri` và hỏi thêm tên đơn vị); đổi sau bằng `./scripts/reset-demo.sh` (hỏi lại và xóa dữ liệu demo; `--goi mac-dinh` hoặc `--goi truong` bỏ qua câu hỏi). Mở địa chỉ ra sẽ thấy trang giới thiệu PlacetFlow với nút "Đăng nhập" ở góc trên bên phải.
 
 Trên cơ sở dữ liệu mới, `up.sh` còn chạy `scripts/seed-demo.mjs`: mỗi tài khoản thử có sẵn đề nghị ở đủ trạng thái (chờ duyệt, chờ bổ sung, đã duyệt, bị từ chối) và người duyệt có việc đang chờ, tạo qua quy trình thật nên chứng từ, hộp đen và đồ thị tri thức đều khớp. Chạy lại: `node --env-file=.env scripts/seed-demo.mjs --force`.
 
