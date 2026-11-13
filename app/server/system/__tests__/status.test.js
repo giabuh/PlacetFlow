@@ -194,3 +194,12 @@ test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-
     await app.close()
   }
 })
+
+test('platform checks: the AI settings in force (llm) win over env for the AI row', async () => {
+  const base = { fetch: async () => ({ status: 200, ok: true, json: async () => ({}) }), gw: async () => ({}), bffToken: async () => 'svc', env: { LLM_PROVIDER: 'ollama' } }
+  const ai = async (llm) => (await runChecks(createChecks({ ...base, llm }))).find((r) => r.id === 'ai')
+  assert.equal((await ai({ provider: 'anthropic', anthropicKey: 'k'.repeat(30) })).ok, true)
+  const noKey = await ai({ provider: 'anthropic', anthropicKey: '' })
+  assert.equal(noKey.ok, false)
+  assert.equal(noKey.note, 'Chưa cấu hình khóa API')
+})

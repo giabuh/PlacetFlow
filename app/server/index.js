@@ -73,6 +73,7 @@ import { createDanhTinh } from './tro-ly/danh-tinh.js'
 import { createTroLyChat } from './tro-ly/chat.js'
 import { createLamGiup } from './tro-ly/lam-giup.js'
 import { claudeChat, fallbackOf } from './ai/llm.js'
+import { refreshAi } from './ai/config.js'
 import { createCanCu } from './ekg/can-cu.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
@@ -153,7 +154,7 @@ const nhatKy = createNhatKy({ gw, bffToken, log: app.log })
 const aiQueue = createQueue()
 const troLy = createTroLy({ hoiDap, queue: aiQueue, nhatKy })
 // The assistant's prepared actions: the local model reads an unclear sentence; Claude only when the external fallback is on.
-const lamGiup = deps.lamGiup ?? createLamGiup({ chat: agent.chat, claude: fallbackOf() === 'anthropic' ? claudeChat : null, log: app.log, queue: aiQueue })
+const lamGiup = deps.lamGiup ?? createLamGiup({ chat: agent.chat, claudeOf: () => (fallbackOf() === 'anthropic' ? claudeChat : null), log: app.log, queue: aiQueue })
 // The request a spending question asks for, drafted from the catalog the person may start (requests/routes.js sets processCatalog).
 // A lesson's change of the start form (K5), proposed by the model, kept to what the form allows.
 const deXuatBaiHoc = deps.deXuatBaiHoc ?? createDeXuat({ log: app.log })
@@ -240,6 +241,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
+  // What the system screen saved wins over .env; the database being down leaves .env in force.
+  await refreshAi(platform.gw, await platform.bffToken().catch(() => null), { log: app.log })
   // The graph's first sync, then every 5 minutes and after each change.
   app.ekgSync.start()
   // CSV sources are read again every 30 minutes.

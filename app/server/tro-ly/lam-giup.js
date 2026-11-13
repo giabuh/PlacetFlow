@@ -17,12 +17,13 @@ const khongLamDuoc = (loai) => `Trợ lý chưa hiểu việc anh/chị muốn l
 const QUICK = 'duyệt giúp các hồ sơ hợp lệ'
 
 // queue: the assistant's AI queue (hang-doi.js), shared with Hỏi đáp so the model's load and each person's rate stay bounded.
-export function createLamGiup({ chat, claude = null, log, queue = null }) {
+// claudeOf: read at each call (the setting changes while the app runs) and wins over claude.
+export function createLamGiup({ chat, claude = null, claudeOf = null, log, queue = null }) {
   // get/post: the app's own routes with the asker's authorization (routes.js getAs/postAs); user: the asker.
   async function thu({ text, trang, get, post, user }) {
     let r = nhanViec(text, trang)
     if (r.viec === 'khong-ro') {
-      const pick = () => phanLoai({ text, trang, chat, claude, log })
+      const pick = () => phanLoai({ text, trang, chat, claude: claudeOf ? claudeOf() : claude, log })
       try {
         r = queue && user ? await queue.run(user.username, pick) : await pick()
       } catch (err) {

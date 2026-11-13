@@ -10,7 +10,22 @@ import Anthropic from '@anthropic-ai/sdk'
 const PROVIDERS = ['ollama', 'anthropic']
 const TIMEOUT_MS = 60_000
 
+// What the system screen saved ({ cheDo, claudeModel, claudeEffort, apiKey }), or null: .env alone. It speaks only for
+// process.env, so a caller that passes its own env keeps the old behaviour.
+let runtime = null
+const live = (env) => (env === process.env ? runtime : null)
+
+export function applyAiSettings(settings) {
+  if (settings?.apiKey !== runtime?.apiKey) shared = null
+  runtime = settings ?? null
+}
+
+// The key in force: the one saved on the screen, else ANTHROPIC_API_KEY.
+export const activeKey = (env = process.env) => live(env)?.apiKey || String(env.ANTHROPIC_API_KEY ?? '').trim()
+
 export function providerOf(env = process.env) {
+  const r = live(env)
+  if (r) return r.cheDo === 'external' ? 'anthropic' : 'ollama'
   const name = env.LLM_PROVIDER || 'ollama'
   if (!PROVIDERS.includes(name)) throw new Error(`LLM_PROVIDER must be one of ${PROVIDERS.join(', ')}; got "${name}"`)
   return name
@@ -18,6 +33,8 @@ export function providerOf(env = process.env) {
 
 // Opt-in fallback when the local model fails one call: active only on ollama with a key.
 export function fallbackOf(env = process.env) {
+  const r = live(env)
+  if (r) return r.cheDo === 'fallback' && activeKey(env) ? 'anthropic' : null
   const name = env.LLM_FALLBACK || ''
   if (!name) return null
   if (name !== 'anthropic') throw new Error(`LLM_FALLBACK must be "anthropic" or unset; got "${name}"`)
@@ -26,6 +43,7 @@ export function fallbackOf(env = process.env) {
 
 // A key alone does not switch provider, and LLM_FALLBACK without a key stays local: say so once at startup.
 export function providerNote(env = process.env) {
+  if (live(env)) return null
   if (env.LLM_FALLBACK === 'anthropic' && !env.ANTHROPIC_API_KEY) {
     return 'LLM_FALLBACK=anthropic is set without ANTHROPIC_API_KEY: external fallback is off and only the local model is used.'
   }
@@ -37,10 +55,10 @@ export function providerNote(env = process.env) {
 
 // The model each provider uses unless .env names one; the eval result is labelled with the same answer.
 const localModel = (env) => env.LLM_MODEL ?? 'qwen3:4b-instruct'
-const claudeModel = (env) => env.ANTHROPIC_MODEL || 'claude-haiku-5-5'
+const claudeModel = (env) => live(env)?.claudeModel || env.ANTHROPIC_MODEL || 'claude-haiku-5-5'
 export const modelOf = (env = process.env) => (providerOf(env) === 'anthropic' ? claudeModel(env) : localModel(env))
 // What claudeChat sends as effort unless a caller names one; the eval records and checks the same answer.
-export const effortOf = (env = process.env) => env.ANTHROPIC_EFFORT || 'low'
+export const effortOf = (env = process.env) => live(env)?.claudeEffort || env.ANTHROPIC_EFFORT || 'low'
 
 // --- ollama: an OpenAI-compatible /chat/completions endpoint (Ollama, vLLM). ---
 async function ollamaChat(messages, tools, { timeoutMs = TIMEOUT_MS } = {}) {
@@ -89,7 +107,7 @@ export function fromClaudeResponse(response) {
 // One retry for a dropped connection or an overloaded API; both tries end well inside the 2-minute timer the BPMN
 // sets on the screening step, after which the request goes to people without an AI result.
 let shared = null
-const sharedClient = () => (shared ??= new Anthropic({ timeout: 45_000, maxRetries: 1 }))
+const sharedClient = () => (shared ??= new Anthropic({ apiKey: activeKey() || undefined, timeout: 45_000, maxRetries: 1 }))
 
 export async function claudeChat(messages, tools, {
   client = sharedClient(),

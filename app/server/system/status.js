@@ -105,15 +105,16 @@ export function createChecks({
   gw = platform.gw,
   bffToken = platform.bffToken,
   env = process.env,
+  llm = null, // { provider, anthropicKey }: what the AI settings in force say (routes.js); without it, env decides
 } = {}) {
   const keycloakUrl = env.KEYCLOAK_URL ?? process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'
   const gatewayUrl = env.GATEWAY_URL ?? process.env.GATEWAY_URL ?? 'http://gateway:9080'
   const s3Url = env.S3_URL ?? process.env.S3_URL ?? 'http://storage:8333'
-  const provider = String(env.LLM_PROVIDER ?? process.env.LLM_PROVIDER ?? 'ollama').toLowerCase()
+  const provider = llm?.provider ?? String(env.LLM_PROVIDER ?? process.env.LLM_PROVIDER ?? 'ollama').toLowerCase()
   const llmUrl = env.LLM_URL ?? process.env.LLM_URL ?? 'http://ollama:11434/v1'
   const rawModel = String(env.LLM_MODEL ?? process.env.LLM_MODEL ?? 'qwen3:4b-instruct')
   const safeModel = SAFE_MODEL.test(rawModel) ? rawModel : 'AI'
-  const anthropicKey = String(env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_API_KEY ?? '').trim()
+  const anthropicKey = llm?.anthropicKey ?? String(env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_API_KEY ?? '').trim()
 
   const map = {
     identity: async ({ signal }) => {

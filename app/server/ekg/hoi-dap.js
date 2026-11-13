@@ -160,8 +160,8 @@ const visibleLinks = (links) => (Array.isArray(links) ? links : []).filter((l) =
 const capped = (n) => Array.isArray(n.links) && n.links.length >= LINK_CAP
 const labelOf = (n) => (n.kind === 'Vendor' ? vendorLabel(n.label, n.key) : n.label)
 
-// duongTat: common questions skip the plan and answer calls (duong-tat.js); on by default for the small local model.
-export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = providerOf() === 'ollama' }) {
+// duongTat: common questions skip the plan and answer calls (duong-tat.js); on by default for the small local model, read at each question.
+export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, model: '' }, log, now = () => new Date(), duongTat = () => providerOf() === 'ollama' }) {
   const semantic = Boolean(embedder?.enabled)
   // Every read runs as the asking user; a platform failure is a graph failure, not a model failure.
   const rpc = (user, name, p) => orDown(GRAPH_DOWN, () => gw(user.token, `/data/rpc/${name}`, { method: 'POST', body: { p } }))
@@ -432,7 +432,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const tatOf = () => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
       // A question about the page ("hồ sơ này") needs what the page shows; any other question asked on a page reads the data
       // as anywhere else ("phòng mình còn bao nhiêu ngân sách?" on the inbox), and org-wide budget exhaustion always does.
-      const nhanh = duongTat ? tatOf() : null
+      const nhanh = (typeof duongTat === 'function' ? duongTat() : duongTat) ? tatOf() : null
       let tat = nhanh && (!page || !VE_TRANG.test(cauHoi) || nhanh.buoc?.[0]?.sap_het) ? nhanh : null
       // The fast reading said the way the model says it, so both go through the same checks.
       const argsOf = (x) => ({ buoc: x.buoc ?? [], ...(x.hoiLai && { hoi_lai: x.hoiLai }), ...(x.hieuLa && { loai_tin: 'hoi-tiep', cau_day_du: x.hieuLa }) })
