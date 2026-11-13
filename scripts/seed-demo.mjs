@@ -5,7 +5,10 @@ import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { seed, checkShape, shouldSeed } from '../app/data/demo-seed/runner.mjs'
 
-if (!shouldSeed(process.env)) { console.log('Gói này tự nạp dữ liệu riêng, bỏ qua seed đề nghị mẫu.'); process.exit(0) }
+if (!shouldSeed(process.env)) {
+  console.log(process.env.DEMO_DATA === 'false' ? 'Bản sạch: không nạp dữ liệu mẫu.' : 'Gói này tự nạp dữ liệu riêng, bỏ qua seed đề nghị mẫu.')
+  process.exit(0)
+}
 if (!process.env.DEMO_USER_PASSWORD) { console.error('Thiếu DEMO_USER_PASSWORD trong .env.'); process.exit(1) }
 if (!process.argv.includes('--force')) {
   const count = execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-tAc', 'SELECT count(*) FROM api.requests'], { encoding: 'utf8' }).trim()
