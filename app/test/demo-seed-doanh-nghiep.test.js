@@ -2,7 +2,7 @@
 // Offline simulation of the enterprise demo scenarios: role checks, budget routing and the volume rules.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { ORG, SCENARIOS } from '../data/demo-seed/doanh-nghiep.mjs'
 import { UNITS, STAFF, BUDGETS, VENDORS, PAYEES, history } from '../data/doanh-nghiep/seed.mjs'
 
@@ -17,7 +17,9 @@ const specs = Object.fromEntries(['mua-sam', 'tam-ung', 'thanh-toan', 'dang-ky-n
   // dang-ky has no spec: read its start group, approver group and form from the BPMN itself
   return [key, { starterGroups: [xml.match(/candidateStarterGroups="([^"]+)"/)[1]], approverGroup: xml.match(/userTask[^>]*candidateGroups="([^"]+)"/)[1] }]
 }))
-const realm = JSON.parse(readFileSync(new URL('../platform/keycloak/realm-doanh-nghiep.json', root), 'utf8'))
+const realmUrl = new URL('../platform/keycloak/realm-doanh-nghiep.json', root)
+const skip = existsSync(realmUrl) ? false : 'platform/ is outside the Docker build context'
+const realm = skip ? { roles: { realm: [] }, users: [] } : JSON.parse(readFileSync(realmUrl, 'utf8'))
 const composites = Object.fromEntries(realm.roles.realm.map((r) => [r.name, r.composites?.realm ?? []]))
 const rolesOf = (user) => {
   const out = new Set()
@@ -44,7 +46,7 @@ function levelOf(owner, soTien) {
   return !unit || !b || soTien > remaining[unit] || soTien > b.nguong_truong_phong ? 'ban-giam-doc' : 'truong-phong'
 }
 
-const outcomes = SCENARIOS.map((sc, i) => {
+const outcomes = skip ? [] : SCENARIOS.map((sc, i) => {
   const where = `#${i} ${sc.owner} ${sc.values.title}`
   const spec = specs[sc.process]
   const approved = { total: 0 }
@@ -78,7 +80,7 @@ const outcomes = SCENARIOS.map((sc, i) => {
   return { sc, end, unit, next: end === 'cho-duyet' ? approverOf(groupAt(level)) : null, approved: approved.total }
 })
 
-test('fields and owners are valid', () => {
+test('fields and owners are valid', { skip }, () => {
   const titles = new Set()
   for (const { sc } of outcomes) {
     assert.ok(!titles.has(sc.values.title), `duplicate title ${sc.values.title}`)
@@ -97,7 +99,7 @@ test('fields and owners are valid', () => {
   }
 })
 
-test('budget rules', () => {
+test('budget rules', { skip }, () => {
   for (const { sc, end, unit } of outcomes) if (unit === 'mkt') assert.notEqual(end, 'da-duyet', `${sc.owner} in mkt must not end approved`)
   for (const [unit, left] of Object.entries(start)) {
     const total = outcomes.filter((o) => o.unit === unit).reduce((s, o) => s + o.approved, 0)
@@ -106,7 +108,7 @@ test('budget rules', () => {
   assert.ok(remaining.kho > budgetOf('kho').nguong_truong_phong)
 })
 
-test('volume and state coverage', () => {
+test('volume and state coverage', { skip }, () => {
   const ends = ['cho-duyet', 'cho-bo-sung', 'da-duyet', 'tu-choi']
   const requesters = ['nv.mkt', 'tp.mkt', 'nv.kho', 'tp.kho', 'nv.mh', 'tp.mh', 'ketoan', 'qt.quytrinh']
   for (const u of requesters) {
