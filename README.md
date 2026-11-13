@@ -1,7 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<p align="center"><img src="docs/brand/logo.svg" width="112" alt="Logo dự án"/></p>
-
-<h1 align="center">PlacetFlow</h1>
+<h1 align="center">DX-OS Open-Core</h1>
 
 <p align="center">
   Mỗi chữ ký đều có căn cứ: nền tảng duyệt chi cho doanh nghiệp nhỏ trên lõi nguồn mở, mỗi quyết định có một tờ ghi ai duyệt, theo Điều nào của quy chế, trên số liệu nào, niêm phong trong sổ ghi chỉ thêm.
@@ -50,7 +48,7 @@ Bốn nguyên lý kỹ thuật của đề và nơi từng nguyên lý được 
 <details>
 <summary><b>Mục lục</b></summary>
 
-- [PlacetFlow là gì?](#placetflow-là-gì)
+- [DX-OS là gì?](#dx-os-là-gì)
 - [Chạy nhanh](#chạy-nhanh)
 - [Công nghệ](#công-nghệ)
 - [Kiến trúc](#kiến-trúc)
@@ -64,9 +62,9 @@ Bốn nguyên lý kỹ thuật của đề và nơi từng nguyên lý được 
 
 </details>
 
-## PlacetFlow là gì?
+## DX-OS là gì?
 
-Một khoản chi được duyệt; vài tháng sau không ai chứng minh được ai đã duyệt, theo Điều nào của quy chế, trên những số liệu nào. PlacetFlow, một hệ điều hành chuyển đổi số (DX-OS) nguồn mở, đưa thủ tục chi lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban, niêm phong từng quyết định cùng các Điều khoản quy chế và số liệu lúc đó, và cấp văn bản PDF có mã QR.
+Một khoản chi được duyệt; vài tháng sau không ai chứng minh được ai đã duyệt, theo Điều nào của quy chế, trên những số liệu nào. DX-OS đưa thủ tục chi lên một lõi chung: người vận hành vẽ quy trình trên khung vẽ hoặc nạp gói BPMN/DMN; hệ thống sinh biểu mẫu, chuyển hồ sơ theo luật tới đúng người duyệt, tra dữ liệu của các phòng ban, niêm phong từng quyết định cùng các Điều khoản quy chế và số liệu lúc đó, và cấp văn bản PDF có mã QR.
 
 Bản cài mặc định là một công ty thương mại mẫu: bảy phòng ban, một năm chi tiêu, quy chế chi tiêu 6 Điều đã nối với luật, và ba quy trình chi (tạm ứng, mua sắm, thanh toán). Gói [`app/goi/doanh-nghiep/`](app/goi/doanh-nghiep/) là một công ty thương mại khác, cài được lên hệ thống trống. Bộ mẫu trường đại học (giấy xác nhận sinh viên, đề cương, tờ trình) là ví dụ thứ hai. Chế độ sạch (`./scripts/init-env.sh --sach "<Tên đơn vị>"`) dựng hệ thống trống cho tổ chức của bạn; quy trình của ngành khác vẽ trên khung vẽ hoặc tải lên như bình thường.
 
@@ -100,8 +98,6 @@ git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
 ```
 
 `up.sh` trên máy mới dựng **doanh nghiệp mẫu** (`DEMO_ORG` mặc định là `doanh-nghiep`); bảng dưới là tài khoản của bản cài đó. Muốn bộ mẫu trường đại học thay vào, chạy `./scripts/init-env.sh --truong` trước `./scripts/up.sh` (tài khoản ở mục [Bộ mẫu trường đại học](#bộ-mẫu-trường-đại-học)). Mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`. Mở **http://localhost:9080**.
-
-Ở lần chạy đầu trên terminal, `./scripts/up.sh` hỏi `Chọn bộ mẫu` (Doanh nghiệp mặc định, hoặc Trường học); đổi sau bằng `./scripts/reset-demo.sh` (hỏi lại và xóa dữ liệu demo; `--goi mac-dinh` hoặc `--goi truong` bỏ qua câu hỏi). Mở địa chỉ ra sẽ thấy trang giới thiệu PlacetFlow với nút "Đăng nhập" ở góc trên bên phải.
 
 AI: mặc định chạy ngay trên máy chủ (`qwen3:4b-instruct` qua Ollama), **không cần khóa API**; tải xong model ở lần đầu (~2,5 GB) thì chạy **không cần mạng** và không gửi dữ liệu ra ngoài. Bật bằng `COMPOSE_PROFILES=ollama` trong `.env` rồi chạy lại `./scripts/up.sh`; chưa bật thì các tính năng AI báo "không khả dụng" và luật DMN vẫn chạy bình thường. Claude là tùy chọn bật thêm, xem [Mô hình AI](#mô-hình-ai).
 
@@ -161,7 +157,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 
 ## Kiến trúc
 
-![Sơ đồ kiến trúc PlacetFlow: ba tầng ngang Người dùng và kênh, Tầng 2 Ứng dụng, Tầng 1 Lõi không giao diện qua cổng duy nhất APISIX 9080, cùng AI trên máy chủ và Phần mềm phòng ban](docs/design/so-do-kien-truc.png)
+![Sơ đồ kiến trúc PlacetFlow: ba tầng từ trên xuống Người dùng, Tầng 2 Ứng dụng, Tầng 1 Lõi không giao diện qua cổng duy nhất APISIX 9080, cùng AI trên máy chủ và Phòng ban](docs/design/so-do-kien-truc.svg)
 
 *Mọi truy cập đi qua cổng APISIX `:9080`; dữ liệu và AI mặc định ở lại trên máy chủ. [Kiến trúc chi tiết →](docs/ARCHITECTURE.md) · [Hồ sơ quyết định (ADR) →](docs/adr/)*
 
