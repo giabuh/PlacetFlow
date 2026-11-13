@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// Replays scenario tables (see .superpowers/sdd/2026-11-13-rich-demo-seed) through the app's real API.
+// Replays the demo scenario tables (doanh-nghiep.mjs, truong.mjs here) through the app's real API, as each demo user.
 import { setTimeout as delay } from 'node:timers/promises'
 
 const ENDS = ['cho-duyet', 'cho-bo-sung', 'da-duyet', 'tu-choi']
 
 export function shouldSeed(env) {
-  return env.DEMO_DATA !== 'false' && env.DEMO_PACK !== 'doanh-nghiep'
+  // A pack from app/goi installs its own data; only the two bundled samples get the scenario tables.
+  return env.DEMO_DATA !== 'false' && [undefined, '', 'mac-dinh', 'truong'].includes(env.DEMO_PACK)
 }
 
 export function checkShape(scenarios) {
