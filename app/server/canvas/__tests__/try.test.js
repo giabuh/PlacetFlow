@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { canvasVariables, walkGraph, tryGraph, tryGraphs, sentenceOf, OUTPUT_WORDS } from '../try.js'
 import { labelsOf, valueNamer } from '../labels.js'
 import { wordsFrom } from '../../org/terms.js'
@@ -489,7 +490,7 @@ test('no server file imports from web/ (the production image has none)', () => {
       else if (e.name.endsWith('.js') && /^\s*(import|export)\b[^\n]*['"][^'"\n]*\/web\//m.test(readFileSync(path, 'utf8'))) bad.push(path)
     }
   }
-  scan(new URL('../../', import.meta.url).pathname)
+  scan(fileURLToPath(new URL('../../', import.meta.url)))
   assert.deepEqual(bad, [])
 })
 
