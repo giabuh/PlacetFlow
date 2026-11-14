@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Run from the repo root: node --env-file=.env scripts/seed-demo.mjs [--force]
 import { execFileSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
 import { seed, checkShape, shouldSeed } from '../app/data/demo-seed/runner.mjs'
 
 if (!shouldSeed(process.env)) {
@@ -17,10 +16,9 @@ if (!process.argv.includes('--force')) {
 const org = process.env.DEMO_ORG === 'truong' ? 'truong' : 'doanh-nghiep'
 const { SCENARIOS } = await import(`../app/data/demo-seed/${org}.mjs`)
 checkShape(SCENARIOS)
-let pdf
-if (org === 'truong') {
-  const { textToPdf } = await import('../app/eval/make-pdf.js')
-  pdf = Buffer.from(await textToPdf(await readFile(new URL('../app/eval/fixtures/dev/de-cuong-tot.txt', import.meta.url), 'utf8')))
-}
+// Made inside the app container: the Vietnamese font is there (FONT_PATH in app/Dockerfile), not on a Windows or macOS host.
+const pdf = org === 'truong'
+  ? execFileSync('docker', ['compose', 'exec', '-T', 'app', 'node', 'eval/make-pdf.js', 'eval/fixtures/dev/de-cuong-tot.txt'], { maxBuffer: 16 << 20 })
+  : undefined
 const r = await seed({ base: process.env.PUBLIC_URL ?? 'http://localhost:9080', password: process.env.DEMO_USER_PASSWORD, scenarios: SCENARIOS, pdf })
 console.log(`Seed dữ liệu mẫu xong: ${r.done} đề nghị, bỏ qua ${r.skipped}.`)

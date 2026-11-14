@@ -17,10 +17,12 @@ const APP_ORIGIN = new URL(COMMAND_URL).origin + '/'
 const MENTION = /(^|\s)@placetflow(?![\p{L}\p{N}_.-])/iu
 const SEEN_MAX = 2000
 const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
+const PING_MS = 30_000
 const same = (a, b) => { const x = Buffer.from(String(a ?? '')); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y) }
 const textOf = (err) => (err instanceof HttpError ? err.message : LOI)
 
-export function createTroLyChat({ mm, troLy, danhTinh, nhatKy, log }) {
+// nguonOf(user): the asker's live readers ({ viecCho }), as the web route gives them (routes.js).
+export function createTroLyChat({ mm, troLy, danhTinh, nhatKy, log, nguonOf = () => undefined }) {
   let botId = null
   const seen = new Set()
   let tokens = []
@@ -56,7 +58,7 @@ export function createTroLyChat({ mm, troLy, danhTinh, nhatKy, log }) {
         await reply(CHUA_LIEN_KET)
         return
       }
-      const out = await troLy.hoi({ user, text: post.message, kenh, kenhTen })
+      const out = await troLy.hoi({ user, text: post.message, kenh, kenhTen, nguon: nguonOf(user) })
       const text = noiDung(out)
       if (choDang(kenh, out.rieng) === 'nhan-rieng') {
         await dm(post.user_id, text)
@@ -74,7 +76,8 @@ export function createTroLyChat({ mm, troLy, danhTinh, nhatKy, log }) {
 
   async function dangKyLenh() {
     const team = await mm('GET', `/teams/name/${TEAM}`)
-    if (!team?.id) return
+    // The notifier makes the team on its first sync, a moment after the app starts: start() tries again until then.
+    if (!team?.id) throw new Error(`team ${TEAM} not made yet`)
     const have = new Map(((await mm('GET', `/commands?team_id=${team.id}&custom_only=true`)) ?? []).map((c) => [c.trigger, c]))
     const next = []
     for (const [trigger, c] of Object.entries(COMMANDS)) {
@@ -103,26 +106,46 @@ export function createTroLyChat({ mm, troLy, danhTinh, nhatKy, log }) {
       unlinked(b.user_id, 'lenh', kenhTen, text)
       return ephemeral(CHUA_LIEN_KET)
     }
-    const ask = () => troLy.hoi({ user, text, kenh: 'lenh', kenhTen }).then(noiDung, textOf)
+    const ask = () => troLy.hoi({ user, text, kenh: 'lenh', kenhTen, nguon: nguonOf(user) }).then(noiDung, textOf)
     if (!COMMANDS[parse(text).lenh]?.ai) return ephemeral(await ask())
     ask().then((message) => mm('POST', '/posts/ephemeral', { user_id: b.user_id, post: { channel_id: b.channel_id, message } }))
       .catch(quiet('late command answer'))
     return ephemeral(DANG_TRA_CUU)
   }
 
-  function connect({ wsUrl, token, WebSocketImpl = globalThis.WebSocket, setTimer = setTimeout }) {
+  // A socket can die without a close, or hang while connecting (Mattermost restarted, the network dropped): a ping each
+  // beat, and a socket that hears nothing for two beats, open or not, is dropped and opened again.
+  function connect({ wsUrl, token, WebSocketImpl = globalThis.WebSocket, setTimer = setTimeout, every = setInterval, now = Date.now }) {
     let attempt = 0
-    const open = () => {
-      const ws = new WebSocketImpl(wsUrl)
-      ws.onopen = () => { attempt = 0; ws.send(JSON.stringify({ seq: 1, action: 'authentication_challenge', data: { token } })) }
-      ws.onmessage = (e) => {
+    let ws = null
+    let heard = 0
+    let seq = 1
+    const again = () => { setTimer(open, BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)])?.unref?.() }
+    function open() {
+      const s = (ws = new WebSocketImpl(wsUrl))
+      heard = now()
+      s.onopen = () => { attempt = 0; heard = now(); s.send(JSON.stringify({ seq: 1, action: 'authentication_challenge', data: { token } })) }
+      s.onmessage = (e) => {
+        heard = now()
         let ev
         try { ev = JSON.parse(e.data) } catch { return }
         if (ev.event === 'posted') onPosted(ev.data).catch(quiet('post not handled'))
       }
-      ws.onerror = () => {}
-      ws.onclose = () => { setTimer(open, BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)])?.unref?.() }
+      s.onerror = () => {}
+      s.onclose = () => { if (s === ws) { ws = null; again() } }
     }
+    every(() => {
+      if (!ws) return // a retry is already waiting
+      if (now() - heard > 2 * PING_MS) {
+        const dead = ws
+        ws = null
+        try { dead.close() } catch {}
+        log?.warn('tro ly chat: the socket went silent, opening it again')
+        again()
+        return
+      }
+      if (ws.readyState === 1) ws.send(JSON.stringify({ seq: ++seq, action: 'ping' }))
+    }, PING_MS)?.unref?.()
     open()
   }
 

@@ -189,10 +189,29 @@ routes:
     upstream: { type: roundrobin, nodes: { "keycloak:8080": 1 } }
 
   # Team chat (Mattermost, only with --profile chat). Mattermost signs users in itself through Keycloak.
+  # Its free edition shows no sign-in button for that ("no sign-in method is enabled"), so a page opened without a chat
+  # session (a bookmark, a link, after the 12-hour session or a logout) goes straight to the Keycloak sign-in instead.
   - id: chat
     uris: ["/chat", "/chat/*"]
     priority: 10
     enable_websocket: true
+    plugins:
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - |
+            return function()
+              local uri = ngx.var.uri
+              if ngx.req.get_method() ~= "GET" or ngx.var.cookie_MMAUTHTOKEN then return end
+              if not (ngx.var.http_accept or ""):find("text/html", 1, true) then return end
+              for _, p in ipairs({ "^/chat/api/", "^/chat/oauth/", "^/chat/signup/", "^/chat/static/", "^/chat/plugins/" }) do
+                if uri:find(p) then return end
+              end
+              local back = uri:sub(6)
+              if back == "" or back == "/login" then back = "/" end
+              ngx.header["Location"] = "/chat/oauth/gitlab/login?redirect_to=" .. ngx.escape_uri(back)
+              return 302
+            end
     upstream: { type: roundrobin, nodes: { "mattermost:8065": 1 } }
 
   # The app's internal routes (Mattermost calls /noi-bo/* inside the Docker network, server/tro-ly/chat.js); never public.
