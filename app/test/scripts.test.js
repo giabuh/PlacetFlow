@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,9 +13,10 @@ const skip = existsSync(new URL('docker-compose.yml', root)) ? false : 'repo roo
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8')
 
 const SCRIPTS = ['scripts/up.sh', 'scripts/reset-demo.sh']
+const BACKUP = ['scripts/sao-luu.sh', 'scripts/khoi-phuc.sh']
 
-test('up.sh and reset-demo.sh carry SPDX headers, LF line endings, strict mode and executable git permissions', { skip }, () => {
-  for (const rel of SCRIPTS) {
+test('up.sh, reset-demo.sh and the backup scripts carry SPDX headers, LF line endings, strict mode and executable git permissions', { skip }, () => {
+  for (const rel of [...SCRIPTS, ...BACKUP]) {
     assert.equal(existsSync(new URL(rel, root)), true, `missing script: ${rel}`)
     const text = read(rel)
     assert.equal(text.includes('\r'), false, `${rel} contains CR characters`)
@@ -57,6 +58,54 @@ test('reset-demo.sh keeps the ollama model volume and never runs docker compose 
       assert.equal(/ollama/i.test(line), false, `reset-demo.sh volume removal must not touch ollama: ${line}`)
     }
   }
+})
+
+test('khoi-phuc.sh keeps the ollama model volume and never runs docker compose down -v', { skip }, () => {
+  const code = read('scripts/khoi-phuc.sh').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+  for (const line of code) {
+    assert.equal(/\bdown\b[^#\n]*(-v\b|--volumes\b)/.test(line), false, `khoi-phuc.sh must not use down -v: ${line}`)
+    if (/\bvolume\s+rm\b/.test(line)) assert.equal(/ollama/i.test(line), false, `khoi-phuc.sh must not remove ollama: ${line}`)
+  }
+})
+
+// Run in a copy of the scripts, so every refusal happens before Docker is ever called.
+function backupSandbox() {
+  const dir = mkdtempSync(join(tmpdir(), 'saoluu-'))
+  mkdirSync(join(dir, 'scripts'))
+  for (const rel of BACKUP) copyFileSync(new URL(rel, root), join(dir, rel))
+  const run = (rel, ...args) => spawnSync('bash', [rel, ...args], { cwd: dir, encoding: 'utf8', input: '' })
+  return { dir, run }
+}
+
+test('sao-luu.sh answers -h and refuses to run where nothing is installed', { skip }, () => {
+  const { run } = backupSandbox()
+  assert.equal(run('scripts/sao-luu.sh', '-h').status, 0)
+  const r = run('scripts/sao-luu.sh')
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /không có \.env/)
+})
+
+test('khoi-phuc.sh refuses a folder that is not a backup, a different .env without --env, and a tampered backup, before touching anything', { skip }, () => {
+  const { dir, run } = backupSandbox()
+  const bk = join(dir, 'bk')
+  mkdirSync(bk)
+  let r = run('scripts/khoi-phuc.sh', 'bk', '--yes')
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /không phải bản sao lưu/)
+
+  writeFileSync(join(bk, 'env'), 'POSTGRES_PASSWORD=cu\n')
+  writeFileSync(join(bk, 'manifest.txt'), 'ngay: thu\n')
+  execFileSync('bash', ['-c', 'echo "select 1;" | gzip > postgres.sql.gz && sha256sum env postgres.sql.gz > SHA256SUMS'], { cwd: bk })
+  writeFileSync(join(dir, '.env'), 'POSTGRES_PASSWORD=moi\n')
+  r = run('scripts/khoi-phuc.sh', 'bk', '--yes')
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /--env sao-luu hoặc --env hien-tai/)
+
+  writeFileSync(join(bk, 'env'), 'POSTGRES_PASSWORD=da-sua\n')
+  r = run('scripts/khoi-phuc.sh', 'bk', '--yes', '--env', 'sao-luu')
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /không khớp SHA256SUMS/)
+  assert.equal(readFileSync(join(dir, '.env'), 'utf8'), 'POSTGRES_PASSWORD=moi\n', '.env is untouched by a refused restore')
 })
 
 test('init-env.sh --goi mac-dinh returns to the default enterprise demo, also after the school demo', { skip }, () => {
