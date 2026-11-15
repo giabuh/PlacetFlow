@@ -37,6 +37,7 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hàn
   - **Gợi ý cho người duyệt:** kết luận một câu kèm căn cứ (giá so với lịch sử, ngân sách sau khoản này, ai có thẩm quyền). Người duyệt vẫn bấm Xác nhận, và Hộp đen ghi lại họ có làm theo gợi ý hay không.
   - **Hôm nay anh/chị cần biết:** lãnh đạo thấy hồ sơ đang kẹt, ngân sách sắp cạn, liên hệ trùng. Mỗi thẻ có nút nhắc qua Chat hoặc giao tạm cho người khác, luôn hỏi xác nhận trước.
   - **Quy trình tự cải tiến:** lý do bị trả lặp lại thành đề xuất sửa biểu mẫu. Người quản trị mở bản nháp trên khung vẽ và tự triển khai.
+- **Làm việc qua Claude hoặc ChatGPT (tùy chọn):** bật `MCP_ENABLED=1`, người dùng nối trợ lý AI của mình vào PlacetFlow, đăng nhập bằng tài khoản của mình và xem việc, gửi, duyệt bằng lời dưới đúng quyền của họ; việc ghi chạy hai bước, việc tác động cao chỉ có đường dẫn sang web. [Cách nối →](docs/guides/CONFIGURATION.md#cửa-mcp-claude-chatgpt)
 - **AI là một lớp, không phải nền:** dữ liệu có đơn vị sở hữu, quy trình có luật và phân quyền, còn AI chỉ gọi được vài công cụ cố định bằng quyền của chính người dùng. Mô hình mặc định chạy trên máy chủ (Ollama), Claude là lựa chọn bật thêm; đổi model không đổi dữ liệu hay quy trình. Nhật ký trợ lý ghi ai hỏi gì, AI hay luật trả lời. AI không bao giờ tự duyệt, từ chối hay triển khai.
 - **Quy trình mới không viết mã:** vẽ trên khung vẽ, AI vẽ giúp từ lời mô tả, chạy thử ngay trên sơ đồ, nạp và xuất gói BPMN/DMN.
 - **Giấy tờ phát ra kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*.

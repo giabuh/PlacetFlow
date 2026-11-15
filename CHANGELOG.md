@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Cửa MCP (Tầng 3):** nối Claude (claude.ai, Claude Code) hoặc ChatGPT vào PlacetFlow, đăng nhập bằng tài khoản của mình và làm việc hằng ngày bằng lời, dưới đúng quyền của người đó. Tắt mặc định, bật bằng `MCP_ENABLED=1`.
+  - `/mcp` (streamable HTTP, không giữ phiên) trong app Fastify, qua cổng và Keycloak sẵn có; client công khai `placetflow-mcp` (PKCE, màn hình đồng ý, token không mang vai trò) do `scripts/setup-mcp.sh` tạo, `up.sh` chạy khi bật. Đường dẫn metadata `/.well-known/oauth-protected-resource*`.
+  - Mười công cụ làm việc hằng ngày (đọc: `hom_nay`, `danh_muc_de_nghi`, `ho_so_cua_toi`, `viec_cho_duyet`, `xem_ho_so`, `van_hanh`; chuẩn bị: `chuan_bi_gui`, `chuan_bi_duyet`, `chuan_bi_tra_lai`; xác nhận: `xac_nhan`) và ba công cụ cho quản trị quy trình thiết kế quy trình mới. Mọi công cụ gọi các route `/api` sẵn có bằng token web của chính người đó. Việc ghi chạy hai bước (thẻ và mã dùng một lần, 5 phút); duyệt chỉ qua điều kiện duyệt nhanh, việc tác động cao chỉ có đường dẫn sang web.
+  - Token MCP bị từ chối ở `/api` (BFF) và `/data` (cổng); `/mcp` giới hạn 60 yêu cầu mỗi phút mỗi người; `aiLimit` tính theo người đăng nhập. Mỗi lần gọi là một dòng nhật ký `kenh = 'mcp'` (SQL 028); quyết định chi tiền qua MCP mang dấu trong hộp đen, trang Hộp đen hiện "Quyết định qua MCP".
+  - Ô **Kết nối trợ lý AI** trên trang Ứng dụng. `scripts/e2e-mcp.mjs` kiểm đăng nhập trọn đường; `smoke.sh` thêm ba phép kiểm cửa.
+  - Tài liệu: [ADR 0011](docs/adr/0011-mcp.md), [Cửa MCP](docs/ARCHITECTURE.md), [Cấu hình](docs/guides/CONFIGURATION.md#cửa-mcp-claude-chatgpt), [Hạn chế](docs/LIMITATIONS.md).
+
 - **Từ điển dữ liệu** trên trang Liên thông (quản trị hệ thống): mỗi khái niệm dùng chung cho biết nguồn nào mang nó, nguồn nào là gốc, quy trình nào đọc nó, kèm cảnh báo khi chưa có hay có nhiều nguồn gốc. Khối **Ngân sách đã dùng** so số của sổ ghi với số của đồ thị theo từng đơn vị (**Khớp**, **Lệch**). `GET /api/admin/lien-thong/nguon` trả thêm `tuDien`. Bảng **Nền dữ liệu** trong [ARCHITECTURE.md](docs/ARCHITECTURE.md#nền-dữ-liệu) ghi đang chạy, nơi xem và phần chưa có. Không có SQL mới.
 - Trang giới thiệu PlacetFlow trước khi đăng nhập, theo tổ chức đang chạy (tên, từ ngữ, bộ mẫu); `up.sh` hỏi chọn bộ mẫu ở lần chạy đầu, `reset-demo.sh` hỏi lại và có `--goi mac-dinh` để về bộ mẫu doanh nghiệp.
 - **Trợ lý làm giúp người duyệt.** Trên Hộp việc, một hồ sơ đang mở hoặc Tổng quan, câu nhờ làm việc không còn chỉ được trả lời: trợ lý chuẩn bị sẵn một thẻ để người duyệt xem lại, và không có gì chạy cho tới khi họ bấm xác nhận.
@@ -90,6 +97,7 @@
 
 ### Fixed
 
+- Điều kiện claim của cổng (cả cổng `service-only` của `/workflow`, `/identity`…) chỉ đọc `Authorization: Bearer …`: scheme viết thường `bearer` hay header `X-Access-Token` bỏ qua cổng (chữ ký vẫn chặn token giả). Nay cổng đọc mọi token ở `Authorization` (không phân biệt hoa thường) và `X-Access-Token`. Sau bộ chấm TLS, route `auth` chuyển tiếp https/443 để Keycloak công bố địa chỉ https.
 - **Hỏi đáp hiểu câu định chi trên mọi trang**: "mua máy in khoảng 45tr được không và làm sao" trên Hộp việc giờ được đọc là câu định chi ("tr", "k" là đơn vị tiền; "làm sao", "thế nào", "cần gì" là câu hỏi), trừ khi câu nói về chính trang đang mở ("hồ sơ này").
 
 - Trợ lý suy luận trước mắt và tóm tắt tác động trên model nhỏ tại chỗ: khi model lập kế hoạch bỏ trống `chi` ở câu hỏi có được chi hay phải làm gì, mã tự đọc món chi, số tiền và đơn vị/loại chi duy nhất từ câu hỏi để chạy đủ ba bước đọc cố định và soạn nháp đề nghị; bước kiểm số của tóm tắt tác động coi cách viết tiền có đơn vị (`12 triệu`, `12 tr`, `12 triệu đồng`) bằng đúng `12.000.000` khi đối chiếu với dữ kiện.

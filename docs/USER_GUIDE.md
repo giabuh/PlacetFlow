@@ -165,6 +165,32 @@ Ngân hàng, cơ quan, đối tác nhận văn bản không cần tài khoản.
 2. Trang chỉ hiện tên viết tắt và 4 ký tự cuối của mã người nhận, ngày cấp, hạn dùng.
 3. Thả tệp PDF nhận được vào trang để đối chiếu mã băm với bản gốc (cần HTTPS hoặc mở trên chính máy chủ).
 
+## Làm việc qua Claude hoặc ChatGPT
+
+Khi quản trị hệ thống bật cửa MCP, bạn thấy ô **Kết nối trợ lý AI** ở trang **Ứng dụng**. Nối Claude (claude.ai, Claude Code) hoặc ChatGPT vào PlacetFlow thì bạn làm việc hằng ngày bằng lời, với đúng quyền của tài khoản mình. Điều bạn không làm được trên PlacetFlow thì trợ lý cũng không làm được.
+
+**Kết nối.**
+1. Mở **Kết nối trợ lý AI**: trang cho địa chỉ máy chủ (kết thúc bằng `/mcp`) và mã client `placetflow-mcp`.
+2. Trong Claude hoặc ChatGPT, thêm một connector tùy chọn với địa chỉ đó, mở phần nâng cao và gõ mã client (tên mục khác nhau giữa các phiên bản; các bước từng ứng dụng có trên trang). Claude Code: lệnh `claude mcp add` ở [Cấu hình](guides/CONFIGURATION.md#cửa-mcp-claude-chatgpt).
+3. Đăng nhập bằng tài khoản PlacetFlow của bạn. Lần đầu có màn hình đồng ý hỏi có cho ứng dụng này làm việc thay bạn không; chỉ hỏi một lần.
+
+Máy chủ phải có địa chỉ HTTPS công khai thì claude.ai và ChatGPT mới nối được; Claude Code nối được với bản chạy trên máy mình.
+
+**Nói gì.** Cứ nói bằng lời thường:
+- "Hôm nay của tôi": tóm tắt hợp vai trò của bạn (việc chờ, đề nghị của bạn, số liệu, rủi ro).
+- Người gửi: "Tôi được gửi những đề nghị nào?", "Gửi đề nghị … với …", "Đề nghị của tôi đến đâu rồi?"
+- Người duyệt: "Có việc nào chờ tôi duyệt?", "Cho tôi xem hồ sơ …", "Duyệt nhanh các hồ sơ dưới 5 triệu", "Trả lại hồ sơ … vì thiếu …".
+- Lãnh đạo và người vận hành: "Hồ sơ nào đang kẹt ở quy trình …?"
+
+**Bước xác nhận.** Việc ghi chạy hai bước. Trước hết trợ lý chuẩn bị một **thẻ**: việc sẽ làm, việc bị để lại và vì sao, và một mã dùng một lần có hiệu lực 5 phút. Thẻ không đổi gì trong hệ thống. Bạn đọc thẻ, và chỉ khi bạn nói "đồng ý" thì trợ lý mới xác nhận. Lưu ý:
+- Đọc kỹ thẻ, đặc biệt nguyên văn ý kiến trả lại hoặc giá trị đề nghị: đó là điều sẽ được gửi đi.
+- Duyệt từ trợ lý chỉ áp cho hồ sơ mà duyệt nhanh trên web cũng cho duyệt. Hồ sơ tác động cao, hồ sơ không tính được tác động và việc của quy trình hệ thống không quyết định được từ trợ lý; trợ lý đưa đường dẫn để bạn mở trên web.
+- Hồ sơ cần tệp đính kèm bắt buộc phải gửi trên web.
+- Nếu ứng dụng của bạn có chế độ tự động, trợ lý có thể xác nhận mà không hỏi lại bạn; hộp thoại xin phép của ứng dụng không phải là bảo đảm ([LIMITATIONS.md](LIMITATIONS.md)). Mọi lần gọi đều được ghi nhật ký, và quyết định chi tiền ghi vào Hộp đen với dấu "Quyết định qua MCP".
+- Nội dung trợ lý đọc ra được gửi tới dịch vụ AI bạn đã chọn (Claude hoặc ChatGPT), kể cả giá trị người gửi đã gõ vào biểu mẫu.
+
+**Ngắt kết nối.** Mở **Tài khoản của tôi** (Keycloak) › **Applications** (Ứng dụng) và gỡ "Trợ lý AI (Claude, ChatGPT)". Quyền đã cấp mất ngay; muốn nối lại thì đăng nhập và đồng ý lại. Quản trị hệ thống cũng gỡ được trong bảng điều khiển Keycloak.
+
 ## Tài khoản thử
 
 Danh sách tài khoản của bản demo và cách lấy mật khẩu: [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
