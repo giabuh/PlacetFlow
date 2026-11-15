@@ -60,6 +60,10 @@ const hoSoCuaToi = {
 
 const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
 const FILE = 'có tệp đính kèm'
+const CUT = '… (đã cắt bớt)'
+const short = (v, n) => { const x = v !== null && typeof v === 'object' ? '(giá trị phức hợp, xem trên web)' : String(v ?? ''); return x.length > n ? x.slice(0, n) + CUT : x }
+// Every quoted block is capped so a result of several of them stays under the route's 8000 characters.
+const block = (label, text, n = 900) => quoted(label, short(text, n))
 const num = (n) => Number(n).toLocaleString('vi-VN')
 
 const viecChoDuyet = {
@@ -87,25 +91,29 @@ const xemHoSo = {
     const [imp, sim] = (await Promise.all([c.get(`/api/tasks/${id}/impact?gon=1`), c.get(`/api/tasks/${id}/tuong-tu`)])).map(ok)
     const t = r.body
     const out = [`${t.name ?? ''} · ${t.process ?? ''} · người gửi: ${t.initiator ?? ''}`]
+    // The decisions and the web link come before any person-typed block, so a route-level cut never drops them.
+    const dec = (t.form ?? []).find((f) => f.id === 'decision')
+    if (dec?.enumValues?.length) out.push('Quyết định có thể chọn: ' + dec.enumValues.map((e) => `${e.id} = ${e.name}`).join('; '))
     // Department data is never sent: the web shows it.
     if (t.linked?.length || t.staffData?.length) out.push(`Hồ sơ có dữ liệu tra từ phòng ban, xem trên web: ${c.link(`viec/${viec}`)}`)
-    if (t.details?.length) out.push(quoted(REQUESTER, t.details.map((d) => `${d.name}: ${d.id === 'attachment' ? FILE : d.value}`).join('\n')))
-    if (t.ai) out.push(`Nhãn AI: ${t.ai.verdict}` + (t.ai.review ? '\n' + quoted('Nhận xét của AI về nội dung người gửi', t.ai.review) : ''))
-    if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? ' · ' + t.rule.reasons.join('; ') : ''}`)
+    if (t.details?.length) {
+      const per = Math.max(30, Math.floor(1800 / Math.min(t.details.length, 20)) - 40)
+      out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : short(d.value, per)}`)))
+    }
+    if (t.ai) out.push(`Nhãn AI: ${t.ai.verdict}` + (t.ai.review ? '\n' + block('Nhận xét của AI về nội dung người gửi', t.ai.review) : ''))
+    if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(x, 300)}`) : ''}`)
     if (imp) {
       const b = imp.budget
       out.push(`Tác động: ${imp.level ?? 'chưa rõ'}` + (b ? `\nNgân sách: hạn mức ${num(b.limit)}, đã duyệt ${num(b.approved)}, đang chờ ${num(b.pending)}, hồ sơ này ${num(b.amount)}, còn lại ${num(b.remaining)}` : ''))
     }
-    if (t.lastComment) out.push(quoted(`${REVIEWER} (lượt trước)`, t.lastComment))
+    if (t.lastComment) out.push(block(`${REVIEWER} (lượt trước)`, t.lastComment))
     const rev = t.revisions ?? []
     if (rev.length) {
-      out.push(quoted(REVIEWER, rev.map((v, i) => `Lượt ${i + 1}: ${v.question || v.comment || ''}`).join('\n')))
-      const ch = rev.flatMap((v, i) => (v.changes ?? []).map((x) => `Lượt ${i + 1} · ${x.name}: ${x.id === 'attachment' ? FILE : `${x.before || '(trống)'} → ${x.after || '(trống)'}`}`))
-      if (ch.length) out.push(quoted(`${REQUESTER} (các lần bổ sung)`, ch.join('\n')))
+      out.push(block(REVIEWER, rows(rev, (v, i) => `Lượt ${i + 1}: ${short(v.question || v.comment, 150)}`)))
+      const ch = rev.flatMap((v, i) => (v.changes ?? []).map((x) => `Lượt ${i + 1} · ${short(x.name, 60)}: ${x.id === 'attachment' ? (x.after ? FILE : '(trống)') : `${short(x.before, 100) || '(trống)'} → ${short(x.after, 100) || '(trống)'}`}`))
+      if (ch.length) out.push(block(`${REQUESTER} (các lần bổ sung)`, rows(ch, (x) => x)))
     }
     if (sim?.items?.length) out.push('Hồ sơ tương tự:\n' + rows(sim.items, (s) => `- ${typed(s.label)}${s.amount != null ? ` · ${num(s.amount)}` : ''}${s.statusLabel ? ` · ${s.statusLabel}` : ''}`))
-    const dec = (t.form ?? []).find((f) => f.id === 'decision')
-    if (dec?.enumValues?.length) out.push('Quyết định có thể chọn: ' + dec.enumValues.map((e) => `${e.id} = ${e.name}`).join('; '))
     return { text: out.join('\n\n'), log }
   },
 }

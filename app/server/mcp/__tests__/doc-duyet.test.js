@@ -71,3 +71,14 @@ test('van_hanh of a process I do not watch says no right', async () => {
   assert.equal(r.text, 'Bạn không có quyền với việc này.')
   assert.ok(!r.isError)
 })
+
+test('xem_ho_so of a very long task stays under 8000, keeps every label, the decisions and closed fences', async () => {
+  const big = 'x'.repeat(50000)
+  const r = await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs({ lastComment: big, ai: { verdict: 'hop-le', review: big }, rule: { ok: false, reasons: [big] },
+    details: [{ id: 'a', name: 'Mục đầu', value: big }, { id: 'b', name: 'Mục hai', value: null }, { id: 'c', name: 'Mục ba', value: { k: 1 } }, { id: 'attachment', name: 'Tệp', value: '' }],
+    revisions: [{ question: big, changes: [{ id: 'a', name: 'Mục đầu', before: big, after: big }] }] }) }))
+  assert.ok(r.text.length < 8000, String(r.text.length))
+  for (const s of ['Mục đầu:', 'Mục hai:', 'Mục ba:', 'duyet = Duyệt', 'bo-sung = Yêu cầu bổ sung']) assert.ok(r.text.includes(s), s)
+  assert.ok(!r.text.includes('[object') && !r.text.includes('null') && !r.text.includes('có tệp đính kèm'))
+  assert.equal((r.text.match(/"""/g) ?? []).length % 2, 0)
+})
