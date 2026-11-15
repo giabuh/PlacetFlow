@@ -31,6 +31,7 @@ const lam = [
   `Hỏi số liệu chi tiêu, ngân sách và tình trạng ${t('deNghi')} bằng lời thường; xem việc đang chờ bạn.`,
   `Duyệt các việc mà duyệt nhanh cho phép, trả lại hoặc từ chối kèm ý kiến, và gửi ${t('deNghi')} thay bạn.`,
   'Mỗi lần bạn xác nhận đều được ghi lại, và quyết định niêm phong ghi rõ là qua MCP.',
+  `Người quản trị ${t('quyTrinh')}: mô tả một ${t('quyTrinh')} mới để trợ lý thiết kế, chạy thử vài ca mẫu, rồi mở bản nháp trên khung vẽ; triển khai vẫn do bạn bấm trên web.`,
 ]
 const web = [
   `Triển khai hoặc sửa ${t('quyTrinh')}, quản lý người dùng và vai trò, quy chế, liên thông dữ liệu, bản sao số, ${t('vanBan')} và thu hồi.`,
@@ -41,7 +42,7 @@ const biet = [
   'Những gì công cụ trả về được gửi cho dịch vụ AI bạn chọn, kể cả giá trị bạn đã nhập vào biểu mẫu.',
   'Máy chủ không phân biệt được người hay mô hình bấm xác nhận; thẻ xác nhận hiện đúng nội dung, hãy đọc trước khi đồng ý.',
   'Muốn ngắt kết nối: vào Tài khoản của tôi → Applications và gỡ quyền của PlacetFlow MCP.',
-  'Claude đã thử với cửa này; ChatGPT chưa thử, cách điền mã máy khách ở đó chưa được kiểm chứng.',
+  'Đăng nhập từ claude.ai mới được thử với một bản dựng thử trước đây, chưa với bản này; ChatGPT chưa thử, cách điền mã máy khách ở đó chưa được kiểm chứng.',
   'Claude và ChatGPT truy cập từ đám mây của họ nên cửa cần địa chỉ HTTPS công khai; Claude Code chạy được trên localhost.',
 ]
 </script>
@@ -53,7 +54,8 @@ const biet = [
         <div v-for="[label, value] in [['Địa chỉ cửa MCP', address], ['Mã máy khách (OAuth Client ID)', CLIENT_ID]]" :key="label" class="flex flex-wrap items-center gap-3">
           <dt class="w-full text-small font-semibold text-fog sm:w-60">{{ label }}</dt>
           <dd class="min-w-0 flex-1 rounded-input border border-smoke bg-paper px-3 py-2 font-mono text-small text-charcoal wrap-anywhere select-all">{{ value }}</dd>
-          <UiButton size="sm" @click="copy(value)">{{ copied === value ? 'Đã chép' : 'Chép' }}</UiButton>
+          <UiButton size="sm" :aria-label="`Chép ${label.toLowerCase()}`" @click="copy(value)">{{ copied === value ? 'Đã chép' : 'Chép' }}</UiButton>
+          <span role="status" class="sr-only">{{ copied === value ? `Đã chép ${label.toLowerCase()}` : '' }}</span>
         </div>
       </dl>
     </UiPanel>

@@ -221,7 +221,15 @@ Mười công cụ làm việc hằng ngày. Mọi công cụ đặt đủ bốn
 | `chuan_bi_tra_lai` | Chuẩn bị | `viec`, `quyetDinh` (`bo-sung` hoặc `tu-choi`), `yKien` (1-2000 ký tự) | Thẻ trả lại hoặc từ chối với ý kiến đúng nguyên văn. Không có mã (kèm đường dẫn web) khi bước không có quyết định đó, việc thuộc quy trình hệ thống, hoặc tác động cao hay không tính được; `duyet` bị từ chối |
 | `xac_nhan` | Ghi | `ma` | Chạy đúng thẻ của chính người đó: gửi đề nghị, duyệt nhanh (chạy lại phép chọn, chỉ duyệt việc còn đủ điều kiện) hoặc trả lại. Báo việc đã làm và việc bỏ qua kèm lý do |
 
-Mã xác nhận có dạng "Mã xác nhận: <8 ký tự hex> (dùng một lần, trong 5 phút).". Ngoài mười công cụ này có thêm ba công cụ cho quản trị quy trình thiết kế quy trình mới từ cuộc trò chuyện (tổng cộng 13); chi tiết được bổ sung sau.
+Mã xác nhận có dạng "Mã xác nhận: <8 ký tự hex> (dùng một lần, trong 5 phút).". Ba công cụ nữa dành cho `quan-tri-quy-trinh` thiết kế một quy trình mới (tổng cộng 13). Cả 13 đều được liệt kê cho mọi người đăng nhập; người không có vai trò nhận lời từ chối của route như một câu trả lời thường. Bản nháp lưu bằng bốn route `/api/admin/canvas/nhap` ở mục Khung vẽ.
+
+| Công cụ | Loại | Vào | Cho ra |
+|---|---|---|---|
+| `danh_muc_thiet_ke` | Đọc | | Danh mục thiết kế dạng chữ: nguồn dữ liệu và cột (nhãn, kiểu, cột tra theo, cột chứa nhóm duyệt), từ vựng của cột có mã, vai trò mà một bước được ghi, mẫu văn bản. Không dòng dữ liệu, không tên người. Mô tả công cụ mang quy tắc định dạng của từng phần |
+| `soan_quy_trinh` | Ghi bản nháp (`readOnlyHint: false`, `destructiveHint: false`) | `nhap?`, `phan` (1, 2 hoặc 3), `noiDung` (đối tượng theo mô tả công cụ cho từng phần) | Mã bản nháp, mã đã giữ (các phần sau phải dùng), điều bị bỏ hoặc đổi và vì sao, mã các bước duyệt; sau phần 3: lỗi và cảnh báo của bước kiểm tra, khóa quy trình có mới không, và đường dẫn `${PUBLIC_URL}/#/khung-ve?ban-nhap=<mã>`. Phần bị bỏ hoàn toàn: bản nháp vẫn giữ, trả lời nói phần nào gửi lại |
+| `chay_thu_quy_trinh` | Đọc | `nhap`, `ca` (1-12 ca, mỗi ca có giá trị biểu mẫu, tùy chọn giá trị tra và quyết định ở từng bước duyệt) | Mỗi ca: các bước đi qua, lý do nêu ra, kết quả. Bản nháp còn lỗi kiểm tra thì không thử được, công cụ trả các lỗi đó. Dùng hạn mức khung vẽ theo phút của người đó (không có hạn mức riêng) |
+
+Chỉ quy trình mới; bản nháp không bắt đầu từ quy trình đã triển khai. Triển khai là cái bấm của người trên khung vẽ.
 
 ## Hệ thống và tích hợp
 
