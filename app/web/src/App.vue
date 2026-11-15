@@ -36,6 +36,7 @@ import QuyChe from './features/quy-che/QuyChe.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
+import KetNoiAI from './features/integrations/KetNoiAI.vue'
 import TrinhDien from './features/ban-sao/TrinhDien.vue'
 import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
@@ -255,6 +256,7 @@ onBeforeUnmount(() => {
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
+    <KetNoiAI v-if="route.name === 'ketNoiAI'" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { APPS, ICONS, appsFor, chatRunning, clearChatPing } from '../apps.js'
+import { APPS, ICONS, appsFor, appRoutes, chatRunning, clearChatPing } from '../apps.js'
 import { buildApp } from '../../index.js'
 
 const list = [
@@ -15,6 +15,13 @@ test('appsFor keeps the apps of the viewer roles and hides chat while it is off'
   assert.deepEqual(appsFor(list, ['ban-giam-doc'], { chat: true }).map((a) => a.id), ['all', 'chat', 'lead'])
   assert.deepEqual(appsFor(list, [], { chat: true })[1], { id: 'chat', name: 'C', description: 'c', url: '/chat/', icon: 'app', external: true })
   assert.equal(appsFor([{ ...list[0], icon: 'chat' }], [], {})[0].icon, 'chat')
+})
+
+test('the AI tile shows only while the door is on', () => {
+  const mcp = [{ id: 'mcp', name: 'M', description: 'm', url: '#/ket-noi-ai', needs: 'mcp', roles: ['*'] }]
+  assert.deepEqual(appsFor(mcp, ['nhan-vien'], { chat: false, mcp: false }), [])
+  assert.deepEqual(appsFor(mcp, ['nhan-vien'], { chat: false, mcp: true }).map((a) => a.id), ['mcp'])
+  assert.ok(APPS.some((a) => a.id === 'mcp' && a.needs === 'mcp'))
 })
 
 test('apps.json entries are complete and use the gateway paths', () => {
@@ -48,4 +55,7 @@ test('GET /api/apps answers the signed-in viewer', async () => {
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.json().apps.map((a) => a.id), ['placetflow', 'tai-khoan'])
   await app.close()
+  const routes = {}
+  appRoutes({ get: (path, h) => { routes[path] = h } }, { deps: { isChatRunning: async () => false, mcpEnabled: () => true } })
+  assert.ok((await routes['/api/apps']({ user: { roles: ['sinh-vien'] } })).apps.some((a) => a.id === 'mcp'))
 })

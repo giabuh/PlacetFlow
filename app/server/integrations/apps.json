@@ -18,6 +18,15 @@
     "roles": ["*"]
   },
   {
+    "id": "mcp",
+    "name": "Kết nối trợ lý AI",
+    "description": "Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn",
+    "url": "#/ket-noi-ai",
+    "icon": "app",
+    "needs": "mcp",
+    "roles": ["*"]
+  },
+  {
     "id": "tai-khoan",
     "name": "Tài khoản của tôi",
     "description": "Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở",

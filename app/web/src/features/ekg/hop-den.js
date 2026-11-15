@@ -86,3 +86,6 @@ export const canCuView = (body) => {
   if (!Array.isArray(body?.quyChe)) return { state: 'cu', clauses: [] }
   return { state: body.quyChe.length ? 'ok' : 'trong', clauses: body.quyChe }
 }
+
+// One line under a sealed decision: made through the MCP door, or only prepared by the assistant (body.troLy, spec "Trace").
+export const troLyNote = (body) => (!body?.troLy ? '' : body.troLy.kenh === 'mcp' ? 'Quyết định qua MCP' : 'Trợ lý chuẩn bị')

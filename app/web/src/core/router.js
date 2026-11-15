@@ -31,6 +31,7 @@ export const ROUTES = {
   units: 'don-vi',
   roles: 'vai-tro',
   system: 'he-thong',
+  ketNoiAI: 'ket-noi-ai',
 }
 
 // A description waiting for the canvas in localStorage; the address only names it (?mo-ta=<id>).

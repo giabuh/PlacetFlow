@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine, canCuView } from '../hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine, canCuView, troLyNote } from '../hop-den.js'
 
 test('decisions are worded', () => {
   assert.deepEqual(['duyet', 'tu-choi', 'bo-sung'].map(decisionLabel), ['Duyệt', 'Từ chối', 'Yêu cầu bổ sung'])
@@ -82,4 +82,12 @@ test('the grounds section has four states', () => {
   assert.deepEqual(canCuView({ quyChe: null, quyCheLoi: true }), { state: 'loi', clauses: [] })
   assert.deepEqual(canCuView({ quyChe: [] }), { state: 'trong', clauses: [] })
   assert.equal(canCuView({ quyChe: [{ ref: 'Điều 4', mucTieu: [] }] }).state, 'ok')
+})
+
+test('a sealed decision says whether the assistant took part', () => {
+  const troLy = { viec: 'duyet-nhanh', cau: 'x' }
+  assert.equal(troLyNote({ troLy: { ...troLy, kenh: 'mcp' } }), 'Quyết định qua MCP')
+  assert.equal(troLyNote({ troLy }), 'Trợ lý chuẩn bị')
+  assert.equal(troLyNote({}), '')
+  assert.equal(troLyNote(undefined), '')
 })
