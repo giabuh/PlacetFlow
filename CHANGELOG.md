@@ -7,6 +7,7 @@
 
 ### Added
 
+- **Từ điển dữ liệu** trên trang Liên thông (quản trị hệ thống): mỗi khái niệm dùng chung cho biết nguồn nào mang nó, nguồn nào là gốc, quy trình nào đọc nó, kèm cảnh báo khi chưa có hay có nhiều nguồn gốc. Khối **Ngân sách đã dùng** so số của sổ ghi với số của đồ thị theo từng đơn vị (**Khớp**, **Lệch**). `GET /api/admin/lien-thong/nguon` trả thêm `tuDien`. Bảng **Nền dữ liệu** trong [ARCHITECTURE.md](docs/ARCHITECTURE.md#nền-dữ-liệu) ghi đang chạy, nơi xem và phần chưa có. Không có SQL mới.
 - Trang giới thiệu PlacetFlow trước khi đăng nhập, theo tổ chức đang chạy (tên, từ ngữ, bộ mẫu); `up.sh` hỏi chọn bộ mẫu ở lần chạy đầu, `reset-demo.sh` hỏi lại và có `--goi mac-dinh` để về bộ mẫu doanh nghiệp.
 - **Trợ lý làm giúp người duyệt.** Trên Hộp việc, một hồ sơ đang mở hoặc Tổng quan, câu nhờ làm việc không còn chỉ được trả lời: trợ lý chuẩn bị sẵn một thẻ để người duyệt xem lại, và không có gì chạy cho tới khi họ bấm xác nhận.
   - Bốn việc: **duyệt nhanh nhóm hồ sơ** (chỉ hồ sơ AI đánh giá Hợp lệ, tác động dưới Cao, không vượt ngân sách; thẻ liệt kê từng hồ sơ, tổng tiền và những hồ sơ bị để lại kèm lý do), **soạn ý kiến trả lại hoặc từ chối** theo đúng lý do người duyệt nói, **xếp việc nên làm trước** kèm lý do, **nhắc người đang giữ / giao tạm** hồ sơ kẹt.

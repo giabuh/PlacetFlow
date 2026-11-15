@@ -322,3 +322,30 @@ test('an open conflict on the map carries its ticket\'s code, state and whether 
   assert.deepEqual(open.find((o) => o.id === 2).phieu, { id: 4, ma: 'PT-000004', trangThai: 'dang-ap-dung', quaHan: true })
   assert.equal(open.find((o) => o.id === 1).phieu, null)
 })
+
+test('the source list carries the data dictionary, or null when the process list cannot be read', async (t) => {
+  const BPMN = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
+  const ok = (state) => (path) => {
+    if (path.startsWith('/workflow/repository/process-definitions?latest=true')) return { data: [{ id: 'p:1:2', key: 'p', name: 'P' }] }
+    if (path.startsWith('/workflow/repository/process-definitions/p%3A1%3A2/resourcedata')) return BPMN
+    if (path === '/data/dinh_muc_con_lai?select=don_vi,da_duyet') return [{ don_vi: 'kho', da_duyet: 5 }]
+    if (path === '/data/ekg_ngan_sach?select=don_vi,da_duyet') return [{ don_vi: 'kho', da_duyet: 4 }]
+    if (path === '/data/rpc/ekg_state') return { syncedAt: state.synced ?? null }
+  }
+  const { state, call } = await fixture(t)
+  state.extra = ok(state)
+  const body = (await call('/api/admin/lien-thong/nguon', undefined, 'GET')).json()
+  assert.ok(Array.isArray(body.tuDien.khaiNiem))
+  assert.deepEqual(body.tuDien.nganSach, [{ donVi: 'kho', tenDonVi: 'Kho vận', soGhi: 5, doThi: 4, khop: false }])
+  assert.equal(body.tuDien.dongBoLuc, null)
+  state.synced = '2026-11-10T01:00:00Z'
+  assert.equal((await call('/api/admin/lien-thong/nguon', undefined, 'GET')).json().tuDien.dongBoLuc, state.synced)
+  state.extra = (path) => { if (path.startsWith('/workflow/repository/process-definitions?')) throw new Error('down') }
+  const failed = (await call('/api/admin/lien-thong/nguon', undefined, 'GET')).json()
+  assert.equal(failed.tuDien, null)
+  assert.equal(failed.sources.length, 1)
+  state.extra = (path) => { if (path === '/data/ekg_ngan_sach?select=don_vi,da_duyet') throw new Error('down'); return ok(state)(path) }
+  const noBudget = (await call('/api/admin/lien-thong/nguon', undefined, 'GET')).json()
+  assert.equal(noBudget.tuDien.nganSach, null)
+  assert.ok(Array.isArray(noBudget.tuDien.khaiNiem))
+})

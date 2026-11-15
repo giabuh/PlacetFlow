@@ -9,6 +9,7 @@ import { api } from '../../core/api.js'
 import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import BanDoMap from './BanDoMap.vue'
 import DangKyNguon from './DangKyNguon.vue'
+import TuDien from './TuDien.vue'
 import MucKetNoi from './MucKetNoi.vue'
 import DuLieuPhong from './DuLieuPhong.vue'
 import PhieuDuLieu from './PhieuDuLieu.vue'
@@ -63,5 +64,6 @@ watch(inject(RELOAD), load)
     <UiPanel v-else-if="banDo"><p class="text-body text-fog">{{ busy ? 'Đang tải…' : 'Chưa tải được bản đồ liên thông.' }}</p></UiPanel>
     <UiAlert v-if="quanTri && registryError" tone="error">{{ registryError }}</UiAlert>
     <DangKyNguon v-else-if="quanTri && registry" :registry="registry" :busy="busy" @changed="load" />
+    <TuDien v-if="quanTri && registry" :tu-dien="registry.tuDien" />
   </div>
 </template>

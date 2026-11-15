@@ -13,6 +13,7 @@ import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
 import { impactOf } from '../../server/ekg/impact.js'
+import { khaiNiemOf, soSanhNganSach } from '../../server/ekg/tu-dien.js'
 import { goiYOf } from '../../server/tro-ly/goi-y.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday, addDays } from '../../server/ekg/dates.js'
@@ -539,7 +540,6 @@ export const lienThongBanDo = () => ({
 })
 // GET /api/lien-thong/cua-toi for a viewer who uploads no file here; GET /api/admin/lien-thong/nguon with nothing left to register.
 export const lienThongCuaToi = () => ({ nguon: [], donVi: [], nhanSu: [], concepts: {} })
-export const lienThongRegistry = () => ({ sources: [], candidates: [], units: [], links: [], concepts: {} })
 
 const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
 
@@ -1706,3 +1706,30 @@ export const suyLuanKetQua = () => ({
     conThieu: [], buocDuyet: ['Phòng Hành chính - Tổng hợp duyệt'],
     dieu: [{ ma: 'quy-che-chi', ref: 'Điều 5', tieuDe: 'Thẩm quyền duyệt chi' }], boi: 'ai' },
 })
+
+// GET /api/admin/lien-thong/nguon: two active vendor sources (only one is master), a waiting one and a CSV link; one budget unit is off.
+export const lienThongNguon = () => {
+  const reg = (view, nhan, extra) => ({ view, nhan, phong_ban: 'Phòng Tài chính', thuc_the: 'Vendor', khoa: null, don_vi: 'TC', ca_nhan: false, goc: [], ...extra })
+  const sources = [
+    reg('ncc_hop_dong', 'Hợp đồng nhà cung cấp', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode' }, goc: ['Vendor.taxCode'], trang_thai: 'hoat-dong' }),
+    reg('ncc_thanh_toan', 'Thanh toán nhà cung cấp', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', stk: 'Vendor.bankAccount' }, trang_thai: 'hoat-dong' }),
+    reg('ncc_moi', 'Nhà cung cấp mới', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode' }, trang_thai: 'cho-xac-nhan', returned: null }),
+    reg('ngoai_ncc_sheet', 'Nhà cung cấp trên bảng tính', { khoa: 'mst', khai_niem: { stk: 'Vendor.bankAccount' }, trang_thai: 'hoat-dong' }),
+  ]
+  const links = [{ slug: 'ncc_sheet', view: 'ngoai_ncc_sheet', ten: 'Nhà cung cấp trên bảng tính', phong_ban: 'Phòng Tài chính', url: 'https://example.org/ncc.csv', coToken: false, docLuc: '2026-11-10T01:00:00Z', soDong: 42, loi: null, loiLuc: null }]
+  const catalog = sources.map((s) => ({ view: s.view, nhan: s.nhan, cot: { mst: { nhan: 'Mã số thuế' }, stk: { nhan: 'Số tài khoản' } } }))
+  const processes = [{ key: 'thanh-toan-ncc', name: 'Thanh toán nhà cung cấp', lookups: ['ncc_thanh_toan'] }]
+  const units = [{ ma_dv: 'TC', ten: 'Phòng Tài chính' }, { ma_dv: 'DT', ten: 'Phòng Đào tạo' }]
+  return {
+    sources,
+    candidates: [{ view: 'tai_san', nhan: 'Tài sản', phong_ban: 'Phòng Hành chính', ca_nhan: false, columns: [{ name: 'ten', type: 'text' }] }],
+    units: units.map((u) => ({ code: u.ma_dv, name: u.ten, coTruong: true })),
+    links,
+    concepts: { Vendor: { label: 'Nhà cung cấp', concepts: [{ value: 'Vendor.taxCode', label: 'Mã số thuế' }, { value: 'Vendor.bankAccount', label: 'Số tài khoản' }] } },
+    tuDien: {
+      khaiNiem: khaiNiemOf({ registry: sources, catalog, links, processes }),
+      nganSach: soSanhNganSach([{ don_vi: 'TC', da_duyet: 5000000 }, { don_vi: 'DT', da_duyet: 2000000 }], [{ don_vi: 'TC', da_duyet: 5000000 }, { don_vi: 'DT', da_duyet: 1500000 }], units),
+      dongBoLuc: '2026-11-10T02:30:00Z',
+    },
+  }
+}
