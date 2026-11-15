@@ -14,7 +14,7 @@ import { HttpError } from '../errors.js'
 import { splitLine } from '../goi/parse.js'
 import { isSystemAdmin } from '../system/status.js'
 import { columnsOf } from './mapping.js'
-import { khacBiet, cotDoi, kiemTep } from './nguon-tep.js'
+import { khacBiet, cotDoi, kiemTep, motLoi } from './nguon-tep.js'
 
 export const LIMITS = { timeoutMs: 10_000, bytes: 2 * 1024 * 1024, rows: 5000, columns: 40 }
 const REFRESH_MS = 30 * 60_000
@@ -132,8 +132,12 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
   const iso = () => new Date(now()).toISOString()
   const patch = (svc, slug, body) => gw(svc, `/data/nguon_ngoai?slug=eq.${enc(slug)}`, { method: 'PATCH', body })
 
-  async function load(svc, cfg, extra = {}) {
-    const { columns, rows } = parseCsv(await read(cfg.url, { token: cfg.token }))
+  // reg: the active registration of a link being read again; its columns are checked as an upload's are, before anything loads.
+  async function load(svc, cfg, extra = {}, reg = null) {
+    const parsed = parseCsv(await read(cfg.url, { token: cfg.token }))
+    const problems = kiemTep(parsed, reg)
+    if (problems.length) throw new HttpError(400, `Dữ liệu chưa nhận được: ${motLoi(problems)}`)
+    const { columns, rows } = parsed
     return gw(svc, '/data/rpc/nguon_ngoai_nap', { method: 'POST', body: { p: { slug: cfg.slug, ten: cfg.ten, phong_ban: cfg.phong_ban,
       cot: columns.map((c) => c.name), nhan_cot: columns.map((c) => c.label), dong: rows, ...extra } } })
   }
@@ -161,7 +165,8 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     if (!cfg) throw new HttpError(404, 'Không có nguồn này')
     if (cfg.kieu === 'tep') throw new HttpError(409, 'Nguồn dạng tệp không đọc lại được; hãy tải bản mới')
     try {
-      const rows = await load(svc, cfg)
+      const [reg] = await gw(svc, `/data/ekg_nguon?view=eq.ngoai_${enc(slug)}&trang_thai=eq.hoat-dong&select=khoa,khai_niem`)
+      const rows = await load(svc, cfg, {}, reg ?? null)
       await patch(svc, slug, { doc_luc: iso(), so_dong: rows, loi: null, loi_luc: null })
       touch()
       return { slug, rows, error: null }
@@ -246,7 +251,7 @@ export function createNguonNgoai({ gw, bffToken, log = console, touch = () => {}
     }
     const p = await previewOf(svc, { slug: body?.slug ? cfg.slug : null, csv })
     if (p.problems.length) {
-      throw new HttpError(400, `Tệp chưa nhận được: ${p.problems[0]}${p.problems.length > 1 ? ` (và ${p.problems.length - 1} lỗi khác)` : ''}`)
+      throw new HttpError(400, `Tệp chưa nhận được: ${motLoi(p.problems)}`)
     }
     const { columns, rows: data } = p.parsed
     const rows = await gw(svc, '/data/rpc/nguon_ngoai_nap', { method: 'POST', body: { p: { slug: cfg.slug, ten: cfg.ten, phong_ban: cfg.phong_ban,

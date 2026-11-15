@@ -28,6 +28,11 @@ function harness(over = {}) {
       assert.deepEqual(opts.body.p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
       return { ...SLICE, state: { version: over.sliceVersion ?? version } }
     }
+    if (path.startsWith('/data/nguon_ngoai?')) {
+      if (over.nguonDown) throw new Error('database down')
+      return over.nguon ?? []
+    }
+    if (path.startsWith('/data/ekg_nguon?')) return over.dangKy ?? []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const service = createImpactService({ gw, bffToken: async () => 'service', narrate: async (i) => { over.narrated?.push(1); return ({ text: `Mức ${i.level}`, by: 'template' }) },
@@ -132,4 +137,26 @@ test('sealFor keeps the clauses when the impact is unreadable', async () => {
 test('sealFor without canCu seals no quyChe field', async () => {
   const seal = await harness().service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
   assert.equal('quyChe' in seal, false)
+})
+
+const NGUON = [{ slug: 'ds_ncc', ten: 'Danh bạ NCC', phong_ban: 'QTVT', doc_luc: '2026-09-01T03:00:00Z', loi: null, loi_luc: null }]
+const STALE = { nguon: NGUON, dangKy: [{ view: 'ngoai_ds_ncc' }] }
+
+test('a stale registered source: its chip in the suggestion, its row in the seal, the tables read once per graph version', async () => {
+  const { service, calls, bump } = harness(STALE)
+  const res = await service.impactFor(REVIEWER, TASK, VARS)
+  assert.equal(res.goiY.chips.at(-1).ma, 'nguon.cu')
+  await service.impactFor(REVIEWER, TASK, VARS)
+  assert.equal(count(calls, '/data/nguon_ngoai?'), 1)
+  bump()
+  await service.impactFor(REVIEWER, TASK, VARS)
+  assert.equal(count(calls, '/data/nguon_ngoai?'), 2)
+  const seal = await harness(STALE).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  assert.deepEqual(seal.graph.nguonCu, [{ ten: 'Danh bạ NCC', phongBan: 'QTVT', ngay: 61, loiTu: null }])
+  assert.ok(seal.impact.goiY.chips.some((c) => c.ma === 'nguon.cu'))
+})
+
+test('sources that cannot be read leave the suggestion as it was', async () => {
+  const res = await harness({ ...STALE, nguonDown: true }).service.impactFor(REVIEWER, TASK, VARS)
+  assert.ok(!res.goiY.chips.some((c) => c.ma === 'nguon.cu'))
 })
