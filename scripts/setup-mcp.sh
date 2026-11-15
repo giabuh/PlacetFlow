@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Prepares the MCP door (MCP_ENABLED=1). scripts/up.sh runs it; it is safe to run again and never prints a secret.
+#  1. Keycloak client placetflow-mcp: public, PKCE S256, consent screen, token narrowed (no roles), audience <PUBLIC_URL>/mcp.
+#     Added here rather than in the realm file, so it also reaches installations made before the MCP door existed.
+#  2. Brute-force detection on for the realm (the door is reachable from the internet).
+#  3. The token exchange for placetflow-bff (scripts/kc-token-exchange.sh), so the door works with the chat profile off.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./scripts/init-env.sh >/dev/null
+set -a; . ./.env; set +a
+export MSYS_NO_PATHCONV=1
+
+[ "${MCP_ENABLED:-}" = 1 ] || { echo "Cửa MCP đang tắt: thêm MCP_ENABLED=1 vào .env rồi chạy scripts/up.sh" >&2; exit 1; }
+public=${PUBLIC_URL:-http://localhost:9080}
+
+kc=http://127.0.0.1:8081/auth
+kc_token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=admin \
+  --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" "$kc/realms/master/protocol/openid-connect/token" | jq -r .access_token)
+A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
+R=$kc/admin/realms/placetflow
+
+client=$(jq -n --arg url "$public" '{
+  clientId: "placetflow-mcp", name: "Trợ lý AI (Claude, ChatGPT)", enabled: true, publicClient: true,
+  standardFlowEnabled: true, directAccessGrantsEnabled: false, implicitFlowEnabled: false, serviceAccountsEnabled: false,
+  consentRequired: true, fullScopeAllowed: false, attributes: {"pkce.code.challenge.method": "S256"},
+  redirectUris: ["https://claude.ai/api/mcp/auth_callback", "https://chatgpt.com/connector_platform_oauth_redirect",
+    "https://chatgpt.com/connector/oauth/*", "http://localhost/*", "http://127.0.0.1/*"] }')
+mapper=$(jq -n --arg aud "$public/mcp" '{ name: "mcp-audience", protocol: "openid-connect", protocolMapper: "oidc-audience-mapper",
+  config: { "included.custom.audience": $aud, "access.token.claim": "true", "id.token.claim": "false" } }')
+id=$(curl -sf "${A[@]}" "$R/clients?clientId=placetflow-mcp" | jq -r '.[0].id // empty')
+if [ -z "$id" ]; then
+  printf '%s' "$client" | curl -sf -X POST "${A[@]}" --data-binary @- "$R/clients" >/dev/null
+  id=$(curl -sf "${A[@]}" "$R/clients?clientId=placetflow-mcp" | jq -r '.[0].id')
+else
+  printf '%s' "$client" | curl -sf -X PUT "${A[@]}" --data-binary @- "$R/clients/$id" >/dev/null
+fi
+
+# The audience mapper: created once, updated in place when PUBLIC_URL changes.
+mid=$(curl -sf "${A[@]}" "$R/clients/$id/protocol-mappers/models" | jq -r '.[] | select(.name == "mcp-audience") | .id')
+if [ -z "$mid" ]; then
+  printf '%s' "$mapper" | curl -sf -X POST "${A[@]}" --data-binary @- "$R/clients/$id/protocol-mappers/models" >/dev/null
+else
+  printf '%s' "$mapper" | jq --arg i "$mid" '. + {id: $i}' | curl -sf -X PUT "${A[@]}" --data-binary @- "$R/clients/$id/protocol-mappers/models/$mid" >/dev/null
+fi
+
+# Scopes: no `roles` (the token carries no realm or account roles and no `account` audience); `offline_access` optional.
+scope_id() { curl -sf "${A[@]}" "$R/client-scopes" | jq -r --arg n "$1" '.[] | select(.name == $n) | .id'; }
+roles_id=$(scope_id roles); off_id=$(scope_id offline_access)
+[ -z "$roles_id" ] || curl -sf -X DELETE "${A[@]}" "$R/clients/$id/default-client-scopes/$roles_id" >/dev/null
+[ -z "$off_id" ] || curl -sf -X PUT "${A[@]}" "$R/clients/$id/optional-client-scopes/$off_id" >/dev/null
+
+# Brute-force detection: PUT the realm back with that one field changed.
+curl -sf "${A[@]}" "$R" | jq '.bruteForceProtected = true' | curl -sf -X PUT "${A[@]}" --data-binary @- "$R" >/dev/null
+
+. ./scripts/kc-token-exchange.sh
+
+echo "Cửa MCP sẵn sàng: $public/mcp (client Keycloak placetflow-mcp)"

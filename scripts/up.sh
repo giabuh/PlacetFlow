@@ -28,6 +28,7 @@ if ! docker compose up -d --wait; then
   if [ -n "$bad" ]; then echo "Dịch vụ chưa chạy được:" >&2; echo "$bad" >&2; exit 1; fi
 fi
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
+if [ "${MCP_ENABLED:-}" = 1 ]; then ./scripts/setup-mcp.sh; fi
 
 # Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.
 if command -v node >/dev/null; then
