@@ -9,6 +9,8 @@ import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './concepts.js'
 import { columnsOf, shapesOf } from './mapping.js'
+import { kiemTep, motLoi } from './nguon-tep.js'
+import { LIMITS } from './nguon-ngoai.js'
 import { viewerOf } from './ban-tin.js'
 import { ADMIN_UNIT } from './quality.js'
 import { maPhieu, quaHan } from './phieu.js'
@@ -176,7 +178,11 @@ app.post('/api/admin/lien-thong/nguon', async (req) => {
   // A head registers a file of their own unit: the owner is that unit, whatever the form says.
   const entry = checkEntry(owned ? { ...req.body, don_vi: owned } : req.body, { source, units })
   const columns = columnsOf(source.cot)
-  const shapes = shapesOf(await sample(svc, source.view), columns.map((c) => c.name))
+  // Every row, read as the sync will read it under this mapping: a value it would drop is refused now, not lost later.
+  const rows = await gw(svc, `/data/${source.view}?limit=${LIMITS.rows}`)
+  const problems = kiemTep({ columns, rows: rows.map((r) => columns.map((c) => r[c.name] ?? '')) }, entry)
+  if (problems.length) throw new HttpError(400, `Dữ liệu chưa đăng ký được: ${motLoi(problems)}`)
+  const shapes = shapesOf(rows, columns.map((c) => c.name))
   // What the head reads before approving (GET /api/tasks/:id/lien-thong): labels and shapes, never a value.
   const noi_dung = {
     title: `Xác nhận nguồn dữ liệu: ${source.nhan} (${source.phong_ban})`,

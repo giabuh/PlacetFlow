@@ -102,6 +102,7 @@ function platform() {
     }
     if (path === '/data/nguon_ngoai' && opts.method === 'POST') { db.configs.push(opts.body); return null }
     if (path === '/data/rpc/nguon_ngoai_nap') { db.loads.push(opts.body.p); return opts.body.p.dong.length }
+    if (path.startsWith('/data/ekg_nguon?')) { db.regPath = path; return db.registered ? [db.registered] : [] }
     throw new Error(`unexpected ${path}`)
   }
   return { db, gw }
@@ -152,6 +153,20 @@ test('refresh loads again and clears the error; a failed read keeps the data and
   assert.deepEqual(db.patches[1], { loi: 'Quá 10 giây chưa đọc xong link', loi_luc: '2026-11-08T03:30:00.000Z' })
   assert.equal(db.loads.length, 1, 'nothing loaded: the last data stays')
   await assert.rejects(n.refresh('khong_co'), (e) => e.status === 404)
+})
+
+test('a registered link whose rows the sync could not read keeps its last data and records why', async () => {
+  const { db, gw } = platform()
+  db.configs.push({ slug: 'ncc', ten: 'NCC', phong_ban: 'Mua hàng', url: 'https://a.example/ncc.csv', token: null })
+  db.registered = { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', sdt: 'Vendor.phone' } }
+  const n = createNguonNgoai({ gw, bffToken: async () => 'svc', read: async () => 'mst,sdt\n0310000001,09O9\n0310000002,0909123456\n',
+    now: () => Date.parse('2026-11-13T03:00:00Z'), log: { warn() {} } })
+  const out = await n.refresh('ncc')
+  assert.equal(out.rows, null)
+  assert.equal(out.error, 'Dữ liệu chưa nhận được: Dòng 2: số điện thoại "09O9" phải có ít nhất 9 chữ số')
+  assert.deepEqual(db.patches[0], { loi: out.error, loi_luc: '2026-11-13T03:00:00.000Z' })
+  assert.equal(db.loads.length, 0)
+  assert.match(db.regPath, /view=eq\.ngoai_ncc&trang_thai=eq\.hoat-dong/)
 })
 
 // A fake gateway for file sources: configs, versions, the catalog, registrations and each source's current rows.

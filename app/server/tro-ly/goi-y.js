@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // "Gợi ý của trợ lý" for whoever reviews a request (spec AI làm giúp, K1): the impact of approving (ekg/impact.js) read as
-// one verdict of at most 12 words, at most 4 chips (the worst signal of each dimension) and the two pictures (budget, price).
+// one verdict of at most 12 words, at most 4 chips (the worst signal of each dimension) plus one for stale sources, and the two pictures (budget, price).
 // Rules only, no AI: every word traces back to a factor the reviewer can open. The reviewer decides; nut only says which
 // button goes first.
 import { T } from '../ekg/thresholds.js'
+import { day } from '../ekg/format.js'
 
 const MUC = { thap: 'ok', 'trung-binh': 'luu-y', cao: 'luu-y', 'nghiem-trong': 'chan' }
 const ORDER = ['chan', 'luu-y', 'ok', 'chua-kiem-tra']
@@ -53,18 +54,29 @@ function priceChip(p) {
   return { ma: 'gia', chieu: 'precedent', muc, nhan, canCu: [{ fact: `trung vị ${gon(p.median)} của ${p.amounts.length} khoản cùng loại đã duyệt` }], lienQuan: [] }
 }
 
-export function goiYOf(impact) {
+// One chip for every stale source (spec nguồn cũ): the checks above may have missed what those sources would have shown.
+const nguonFact = (n) => `${n.ten} (${n.phongBan}): ${n.loiTu ? `đọc lỗi từ ${day(n.loiTu)}`
+  : n.ngay === null ? 'chưa đọc được lần nào' : `${n.ngay} ngày chưa cập nhật`}`
+const nguonChip = (cu) => ({ ma: 'nguon.cu', chieu: 'du-lieu', muc: 'luu-y', nhan: `${cu.length} nguồn dữ liệu cũ`,
+  canCu: cu.map((n) => [{ fact: nguonFact(n) }]), lienQuan: [] })
+
+export function goiYOf(impact, nguonCu = []) {
   const all = [...(impact.factors ?? []).map(chipOf), ...(impact.price ? [priceChip(impact.price)] : [])]
   // The worst chip of each dimension, the worst dimensions first.
   const best = new Map()
   for (const c of all) if (!best.has(c.chieu) || (worse(c, best.get(c.chieu)) && c.muc !== best.get(c.chieu).muc)) best.set(c.chieu, c)
   const chips = [...best.values()].sort((a, b) => ORDER.indexOf(a.muc) - ORDER.indexOf(b.muc)).slice(0, 4)
   const top = chips[0]
-  const muc = top?.muc ?? 'chua-kiem-tra'
+  let muc = top?.muc ?? 'chua-kiem-tra'
   const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1)
-  const ketLuan = muc === 'chan' ? `Nên trả lại: ${lower(top.nhan)}`
+  let ketLuan = muc === 'chan' ? `Nên trả lại: ${lower(top.nhan)}`
     : muc === 'luu-y' ? `Nên duyệt, nhưng xem lại ${CHU_DE[top.ma] ?? TOPIC[top.chieu] ?? 'hồ sơ'}`
       : muc === 'ok' ? 'Có thể duyệt' : 'Chưa đủ dữ liệu để gợi ý'
+  // Stale sources only lower "Có thể duyệt": a warning or a block already asks for a second look. Their chip is never cut.
+  if (nguonCu.length) {
+    chips.push(nguonChip(nguonCu))
+    if (muc === 'ok') [muc, ketLuan] = ['luu-y', 'Nên duyệt, nhưng xem lại dữ liệu nguồn']
+  }
   const b = impact.budget
   const p = impact.price
   return { muc, ketLuan, nut: muc === 'chan' ? 'tra-lai' : 'duyet', chips,

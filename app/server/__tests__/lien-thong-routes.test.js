@@ -54,6 +54,7 @@ async function fixture(t, over = {}) {
         return [{ khoa_van_tay: 'nguon:mh_ncc', ket_qua: { decision: 'tra-lai', by: 'tp.mh', note: 'Thiếu cột mã số thuế', at: '2026-11-06T01:00:00Z' } }]
       }
       if (path === '/data/kho_tai_san?limit=50') return [{ ma_ts: 'TS-1', ten: 'Máy in', ncc_ghi_tay: 'An Phat', het_bao_hanh: '2027-01-01' }]
+      if (path === '/data/kho_tai_san?limit=5000') return state.rows ?? [{ ma_ts: 'TS-1', ten: 'Máy in', ncc_ghi_tay: 'An Phat', het_bao_hanh: '2027-01-01' }]
       if (path === '/data/rpc/ekg_ban_do') return { sources: [], links: [], open: [{ id: 1, loai: 'gop', state: 'mo', unit: 'kho', title: 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)', view: 'kho_tai_san' },
         { id: 2, loai: 'xung-dot', state: 'mo', unit: 'ktoan', title: 'Dữ liệu lệch: Số tài khoản của Ánh Dương', view: 'kt_dt' },
         { id: 3, loai: 'nguon', state: 'mo', unit: 'kho', title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)', view: 'kho_tai_san' }], state: {} }
@@ -161,6 +162,16 @@ test('a registration is checked, saved as pending with what the head will read, 
   assert.equal(state.registered.length, 1)
 })
 
+test('a registration whose rows the sync could not read is refused with the first line, nothing registered', async (t) => {
+  const { state, call } = await fixture(t)
+  state.rows = [{ ma_ts: 'TS-1', ten: 'Máy in', ncc_ghi_tay: '', het_bao_hanh: '31/02/2027' }, { ma_ts: 'TS-1', ten: 'Máy chiếu', ncc_ghi_tay: '', het_bao_hanh: '' }]
+  const res = await call('/api/admin/lien-thong/nguon', { view: 'kho_tai_san', thuc_the: 'Asset', khoa: 'ma_ts', goc: [], don_vi: 'kho',
+    khai_niem: { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt' } })
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, 'Dữ liệu chưa đăng ký được: Dòng 2: ngày hết hạn "31/02/2027" không phải ngày thật (viết 31/12/2026 hoặc 2026-12-31) (và 1 lỗi khác)')
+  assert.deepEqual(state.registered, [])
+})
+
 test('a registration names a key column, one concept per column of its kind, master values among them, and a unit with a head', () => {
   const ctx = { source: KHO, units: UNITS }
   const ok = { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt', ncc_ghi_tay: '' }, goc: ['Asset.name'], don_vi: 'kho' }
@@ -255,7 +266,7 @@ const fileExtra = (path) => {
   if (path === '/data/nguon_ngoai?slug=eq.qua&kieu=eq.tep&select=don_vi') return [{ don_vi: 'kho' }]
   if (path === '/data/nguon_du_lieu?view=eq.ngoai_qua&select=view,nhan,phong_ban,cot,ca_nhan') return [QUA]
   if (path === '/data/ekg_nguon?view=eq.ngoai_qua&select=trang_thai') return []
-  if (path === '/data/ngoai_qua?limit=50') return [{ ma: 'Q1', ten: 'Bình giữ nhiệt' }]
+  if (path === '/data/ngoai_qua?limit=50' || path === '/data/ngoai_qua?limit=5000') return [{ ma: 'Q1', ten: 'Bình giữ nhiệt' }]
   return undefined
 }
 

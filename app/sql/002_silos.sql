@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS nhan_su.can_bo (
 CREATE TABLE IF NOT EXISTS tai_chinh.dinh_muc (
   don_vi text NOT NULL, nam int NOT NULL, han_muc bigint NOT NULL, nguong_truong_phong bigint NOT NULL, PRIMARY KEY (don_vi, nam)
 );
+-- A negative limit would read as "no budget" (ekg/impact.js treats a limit of 0 or less so): refused at import instead.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'dinh_muc_khong_am') THEN
+    ALTER TABLE tai_chinh.dinh_muc ADD CONSTRAINT dinh_muc_khong_am CHECK (han_muc >= 0 AND nguong_truong_phong >= 0);
+  END IF;
+END $$;
 
 -- The spending ledger a department kept before this system (an export of an older app or a spreadsheet). Imported as is,
 -- never edited by the app; approved rows of the current year count against the live budget (api.dinh_muc_con_lai).
