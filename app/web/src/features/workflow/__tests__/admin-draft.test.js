@@ -2,16 +2,27 @@
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
+import { register } from 'node:module'
 import { mountSfc } from '../../../../dev/mount-sfc.mjs'
 import { NAVIGATE, RUN, RELOAD } from '../../../core/run.js'
 import { newGraph } from '../../canvas/model/blocks.js'
+
+// Registered after mount-sfc's own hook, so it runs first: the page's api answers by path from `answers`.
+register(`data:text/javascript,${encodeURIComponent(`
+  export async function load(url, context, next) {
+    if (url.endsWith('/src/core/api.js')) return { format: 'module', shortCircuit: true, source: 'export const api = (...a) => globalThis.adminApi(...a)' }
+    return next(url, context)
+  }`)}`)
+let answers = {}
+const calls = []
+globalThis.adminApi = async (path, options = {}) => { calls.push([options.method ?? 'GET', path]); return (answers[path] ?? (() => ({})))() }
 
 const KEY = 'placetflow.canvas.an.+moi'
 const stored = (name = 'Của tôi') => { const g = newGraph({ managers: [] }); return JSON.stringify({ graph: { ...g, process: { ...g.process, name } }, baseVersion: null }) }
 
 const items = new Map()
 globalThis.localStorage = { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: (k) => items.delete(k) }
-afterEach(() => items.clear())
+afterEach(() => { items.clear(); answers = {}; calls.length = 0 })
 
 async function open() {
   const navigated = []
@@ -55,4 +66,28 @@ test('"Bỏ nháp, tạo mới" clears the draft and opens the canvas start scre
   await page.press('Bỏ nháp, tạo mới')
   assert.deepEqual(navigated, [['canvas']])
   assert.equal(items.has(KEY), false)
+})
+
+const DRAFTS = '/admin/canvas/nhap'
+const SERVER = { items: [{ id: 'd1', ten: 'Mua sắm', capNhat: '2026-11-15T03:00:00Z' }] }
+
+test('the management page lists server drafts, opens one and deletes one', async () => {
+  answers[DRAFTS] = () => SERVER
+  answers[`${DRAFTS}/d1`] = () => ({ ok: true })
+  const { page, navigated } = await open()
+  assert.ok(page.text.includes('Bản nháp từ trợ lý AI'))
+  assert.ok(page.text.includes('Mua sắm'))
+  await page.press('Mở trên khung vẽMua sắm')
+  assert.deepEqual(navigated, [['canvas', {}, { 'ban-nhap': 'd1' }]])
+  answers[DRAFTS] = () => ({ items: [] })
+  await page.press('XóaMua sắm')
+  assert.ok(calls.some(([m, p]) => m === 'DELETE' && p === `${DRAFTS}/d1`))
+  assert.ok(!page.text.includes('Bản nháp từ trợ lý AI'))
+})
+
+test('the management page shows no block when there is no draft', async () => {
+  answers[DRAFTS] = () => ({ items: [] })
+  assert.ok(!(await open()).page.text.includes('Bản nháp từ trợ lý AI'))
+  answers[DRAFTS] = () => { throw new Error('boom') }
+  assert.ok(!(await open()).page.text.includes('Bản nháp từ trợ lý AI'))
 })

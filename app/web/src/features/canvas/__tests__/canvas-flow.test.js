@@ -13,6 +13,7 @@ import { availableTemplates } from '../../../../../server/workflow/templates.js'
 import { autoLayout } from '../model/layout.js'
 import { checkGraphShape } from '../../../../../server/canvas/check.js'
 import { canvasNoteText } from '../model/assistant.js'
+import { routeOf } from '../../../core/router.js'
 
 await import('../../../../dev/render-sfc.mjs')
 // Registered after the .vue hook, so it runs first: web/src/core/api.js reads import.meta.env, which only Vite gives, and the real
@@ -124,7 +125,7 @@ const thrown = (status, body) => () => { throw Object.assign(new Error(body.mess
 const conflict = (version, message = 'Có bản mới') => thrown(409, { message, version })
 
 // `routes` answers by path, each a function of the request's body; what it throws is what the api throws.
-async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, wide = true, reduced = false, describe, draft } = {}) {
+async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, wide = true, reduced = false, describe, draft, serverDraft } = {}) {
   const calls = []
   const answers = { '/admin/builder/catalog': () => CATALOG, [PROCESS_PATH]: () => served(), [CHECK]: echo, [READINESS]: () => READY, ...routes }
   globalThis.canvasBoard = null
@@ -146,7 +147,7 @@ async function open({ processKey = KEY, storage = memoryStorage(), routes = {}, 
   const reload = ref(0)
   const app = {
     provide: { [RUN]: createRun({ busy, error: ref('') }), [NAVIGATE]: (...args) => navigated.push(args), [REFRESH]: async () => {}, [RELOAD]: reload },
-    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe, draft }),
+    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe, draft, serverDraft }),
   }
   render(h(app), root)
   await settle()
@@ -1254,4 +1255,60 @@ test('a selection of several blocks keeps the inspector closed; one block opens 
   await screen.emit('toggle', b)
   assert.deepEqual(screen.board.props.selection, [a, b])
   assert.equal(screen.board.props.editing, false)
+})
+
+// ---- Task 15: a draft an AI assistant built on the server ----
+const SERVER_DRAFT = '/admin/canvas/nhap/d1'
+const BROWSER_DRAFT = { [NEW_KEY]: draftOf(graphOf({ name: 'Của tôi' }), null) }
+const SERVER_ROUTES = { ...AI_ROUTES, [SERVER_DRAFT]: () => ({ spec: { name: 'Mua sắm' }, notes: [NOTE_ON], aiCriteria: ['Giá cao'], ghi: [] }) }
+
+test('?ban-nhap=<id> hands the server draft to the board as an outside-AI design', async () => {
+  const screen = await open({ processKey: null, routes: SERVER_ROUTES, serverDraft: 'd1' })
+  assert.deepEqual(screen.posted(FROM_SPEC)[0].body.spec, { name: 'Mua sắm' })
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+  assert.match(screen.text(), /Dùng AI ngoài/)
+})
+
+test('with a browser draft the person is asked once, by the new question only', async () => {
+  const screen = await open({ processKey: null, routes: SERVER_ROUTES, serverDraft: 'd1', storage: memoryStorage(BROWSER_DRAFT) })
+  assert.match(screen.text(), /Bảng đang có bản nháp chưa lưu\. Thay bằng bản nháp từ trợ lý AI\?/)
+  assert.doesNotMatch(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.equal(screen.posted(FROM_SPEC).length, 0)
+})
+
+test('"Giữ bản đang có" restores the browser draft and hands nothing over', async () => {
+  const screen = await open({ processKey: null, routes: SERVER_ROUTES, serverDraft: 'd1', storage: memoryStorage(BROWSER_DRAFT) })
+  await screen.click('Giữ bản đang có')
+  assert.equal(screen.board.props.graph.process.name, 'Của tôi')
+  assert.equal(screen.posted(FROM_SPEC).length, 0)
+  assert.doesNotMatch(screen.text(), /Thay bằng bản nháp/)
+  assert.deepEqual(screen.addresses, [routeOf('canvas')])
+})
+
+test('"Thay" drops the browser draft and hands the server draft over', async () => {
+  const screen = await open({ processKey: null, routes: SERVER_ROUTES, serverDraft: 'd1', storage: memoryStorage(BROWSER_DRAFT) })
+  await screen.confirm()
+  assert.equal(screen.posted(FROM_SPEC).length, 1)
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+  assert.doesNotMatch(screen.text(), /Có bản nháp chưa triển khai/)
+})
+
+test('after the hand-over the address no longer holds ban-nhap', async () => {
+  const screen = await open({ processKey: null, routes: SERVER_ROUTES, serverDraft: 'd1' })
+  assert.deepEqual(screen.addresses, [routeOf('canvas')])
+  assert.doesNotMatch(screen.addresses.join(), /ban-nhap/)
+})
+
+test('an unknown draft id shows the not-found line and leaves the board empty', async () => {
+  const gone = thrown(404, { message: 'Không tìm thấy bản nháp này' })
+  const screen = await open({ processKey: null, routes: { ...SERVER_ROUTES, '/admin/canvas/nhap/zz': gone }, serverDraft: 'zz' })
+  assert.match(screen.text(), /Không tìm thấy bản nháp này/)
+  assert.equal(screen.posted(FROM_SPEC).length, 0)
+  assert.deepEqual(screen.board.props.graph.edges, [])
+})
+
+test('nhap=tiep still continues the browser draft', async () => {
+  const screen = await open({ processKey: null, storage: memoryStorage(BROWSER_DRAFT), draft: 'tiep' })
+  assert.equal(screen.board.props.graph.process.name, 'Của tôi')
+  assert.doesNotMatch(screen.text(), /Có bản nháp|Thay bằng/)
 })

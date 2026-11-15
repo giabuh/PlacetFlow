@@ -42,7 +42,15 @@ const managersOf = (row) => {
   return props.roles ? row.managers.map((r) => roleName(r, props.roles)).join(', ') : ''
 }
 
-const load = () => run('Đang tải…', async () => { list.value = await api('/admin/processes') })
+// Drafts an AI assistant built on the server (Task 13's routes); a failed call just leaves the block out.
+const serverDrafts = ref([])
+const loadDrafts = async () => { try { serverDrafts.value = (await api('/admin/canvas/nhap')).items ?? [] } catch { serverDrafts.value = [] } }
+const dropServerDraft = async (row) => {
+  try { await api(`/admin/canvas/nhap/${encodeURIComponent(row.id)}`, { method: 'DELETE' }) } catch { /* the list below shows what is left */ }
+  await loadDrafts()
+}
+
+const load = () => Promise.all([loadDrafts(), run('Đang tải…', async () => { list.value = await api('/admin/processes') })])
 
 // "Tác động" of a row: the running version against the one before (GET /api/thay-doi/:key), in a dialog on this page.
 // A process with one version answers 400 with the sentence to show.
@@ -67,6 +75,12 @@ const columns = [
   { key: 'open', label: 'Thao tác', actions: true },
 ]
 
+const draftColumns = [
+  { key: 'ten', label: 'Tên', primary: true, class: 'w-full min-w-40 wrap-anywhere' },
+  { key: 'capNhat', label: 'Cập nhật' },
+  { key: 'open', label: 'Thao tác', actions: true },
+]
+
 onMounted(load)
 watch(inject(RELOAD), load)
 </script>
@@ -87,6 +101,17 @@ watch(inject(RELOAD), load)
           <span class="flex gap-3">
             <UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+          </span>
+        </template>
+      </UiTable>
+    </UiPanel>
+    <UiPanel v-if="serverDrafts.length" title="Bản nháp từ trợ lý AI" flush>
+      <UiTable :columns="draftColumns" :rows="serverDrafts" row-key="id">
+        <template #cell-capNhat="{ row }"><span :title="dateTime(row.capNhat)">{{ date(row.capNhat) }}</span></template>
+        <template #cell-open="{ row }">
+          <span class="flex gap-3">
+            <UiButton variant="link" @click="navigate('canvas', {}, { 'ban-nhap': row.id })">Mở trên khung vẽ<span class="sr-only"> {{ row.ten }}</span></UiButton>
+            <UiButton variant="link" :disabled="!!busy" @click="dropServerDraft(row)">Xóa<span class="sr-only"> {{ row.ten }}</span></UiButton>
           </span>
         </template>
       </UiTable>
