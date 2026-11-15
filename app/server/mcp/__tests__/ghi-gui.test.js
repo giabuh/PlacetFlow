@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+// chuan_bi_gui and xac_nhan for a submission, run against a fake context that answers like the routes.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ghiTools } from '../tools/ghi.js'
+import { createThe } from '../the.js'
+
+const by = Object.fromEntries(ghiTools.map((t) => [t.name, t]))
+const proc = (fields) => ({ id: 'tam-ung:1:2', key: 'tam-ung', name: 'Đề nghị tạm ứng', fields })
+const F = [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'amount', name: 'Số tiền', type: 'long', required: true }]
+const ctx = ({ processes = [proc(F)], preflight = { missing: [], rule: { ok: true, reasons: [] }, review: 'Hợp lệ' }, requests = { status: 200, body: { title: 'Xin ứng' } } } = {}) => {
+  const posts = []
+  return { posts, the: createThe(), sub: 'u1', link: (h) => `http://x/#/${h}`,
+    get: async () => ({ status: 200, body: processes }),
+    post: async (p, b) => { posts.push([p, b]); return p === '/api/agent/preflight' ? { status: 200, body: preflight } : requests } }
+}
+const code = (r) => /Mã xác nhận: ([0-9a-f]{8})/.exec(r.text)?.[1]
+const args = { quyTrinhId: 'tam-ung:1:2', giaTri: { title: 'Xin ứng', amount: 5000000 } }
+
+test('chuan_bi_gui lists missing fields and gives no code', async () => {
+  const c = ctx({ preflight: { missing: [{ id: 'amount', name: 'Số tiền' }], rule: null, review: 'x' } })
+  const r = await by.chuan_bi_gui.run(args, c)
+  assert.ok(r.text.includes('Số tiền'))
+  assert.doesNotMatch(r.text, /Mã xác nhận/)
+})
+
+test('chuan_bi_gui of a process with a required attachment field sends the person to the web', async () => {
+  const c = ctx({ processes: [proc([...F, { id: 'attachment', name: 'Tệp', type: 'string', required: true }])] })
+  const r = await by.chuan_bi_gui.run(args, c)
+  assert.ok(r.text.includes('http://x/#/quy-trinh/tam-ung'))
+  assert.doesNotMatch(r.text, /Mã xác nhận/)
+  assert.equal(c.posts.length, 0)
+})
+
+test('chuan_bi_gui of an unknown process says so', async () => {
+  const r = await by.chuan_bi_gui.run({ quyTrinhId: 'nope', giaTri: {} }, ctx())
+  assert.equal(r.text, 'Không có đề nghị này trong danh mục của bạn')
+})
+
+test('chuan_bi_gui lays out the values and one code', async () => {
+  const r = await by.chuan_bi_gui.run(args, ctx({ preflight: { missing: [], rule: { ok: false, reasons: ['Quá hạn mức'] }, review: 'Cần xem lại' } }))
+  for (const s of ['Đề nghị tạm ứng', '«Xin ứng»', '5000000', 'Cần xem lại', 'Quá hạn mức']) assert.ok(r.text.includes(s), s)
+  assert.match(r.text, /Mã xác nhận: [0-9a-f]{8} \(dùng một lần, trong 5 phút\)\.$/)
+})
+
+test('xac_nhan sends exactly the prepared values', async () => {
+  const c = ctx()
+  const ma = code(await by.chuan_bi_gui.run(args, c))
+  c.posts.length = 0
+  const r = await by.xac_nhan.run({ ma }, c)
+  assert.deepEqual(c.posts, [['/api/requests', { processId: 'tam-ung:1:2', values: args.giaTri }]])
+  assert.ok(r.text.includes('Đã gửi') && r.text.includes('«Xin ứng»') && r.text.includes('http://x/#/de-nghi'))
+  assert.deepEqual(r.log, { cau: 'xac_nhan gui tam-ung:1:2', ket: 'đã gửi' })
+})
+
+test('xac_nhan with a used, foreign or expired code runs nothing', async () => {
+  const c = ctx()
+  const ma = code(await by.chuan_bi_gui.run(args, c))
+  c.posts.length = 0
+  await by.xac_nhan.run({ ma }, c)
+  const used = await by.xac_nhan.run({ ma }, c)
+  const foreign = await by.xac_nhan.run({ ma: code(await by.chuan_bi_gui.run(args, c)) }, { ...c, sub: 'u2' })
+  c.posts.length = 0
+  for (const r of [used, foreign, await by.xac_nhan.run({ ma: 'zzzz' }, c)]) assert.equal(r.text, 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.')
+  assert.equal(c.posts.length, 0)
+})
+
+test("xac_nhan reports the route's refusal in its words", async () => {
+  const c = ctx({ requests: { status: 409, body: { message: 'Quy trình vừa được cập nhật' } } })
+  const r = await by.xac_nhan.run({ ma: code(await by.chuan_bi_gui.run(args, c)) }, c)
+  assert.ok(r.text.includes('Quy trình vừa được cập nhật'))
+  assert.equal(r.log.ket, 'không gửi được')
+})
+
+test('the log line of chuan_bi_gui holds the process id and no value', async () => {
+  const r = await by.chuan_bi_gui.run(args, ctx())
+  assert.ok(r.log.cau.includes('tam-ung:1:2'))
+  assert.doesNotMatch(JSON.stringify(r.log), /Xin ứng|5000000/)
+})

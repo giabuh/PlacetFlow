@@ -8,6 +8,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node'
 import { defaultVerifyMcp, resourceOf } from './auth.js'
 import { createNguoi } from './nguoi.js'
 import { cut } from './van-ban.js'
+import { createThe } from './the.js'
 import { docTools } from './tools/doc.js'
 import { ghiTools } from './tools/ghi.js'
 
@@ -30,6 +31,7 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
   const verifyMcp = deps.verifyMcp ?? defaultVerifyMcp()
   const tools = deps.mcpTools ?? [...docTools, ...ghiTools]
   const now = deps.now ?? Date.now
+  const the = createThe({ now })
   const nguoiOf = createNguoi({ tokenFor, verifyUser, now })
   const resource = resourceOf()
   const base = resource.slice(0, -'/mcp'.length)
@@ -50,7 +52,7 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
         let who
         const done = async (text, isError, ket, cau, tra) => {
           await row(who?.user ?? { username }, tool.name, cau ?? tool.name, tra ?? (isError ? 'lỗi' : 'xong'), ket, now() - start)
-          return { content: [{ type: 'text', text: cut(text) }], ...(isError && { isError: true }) }
+          return { content: [{ type: 'text', text: cut(typeof text === 'string' ? text : FAILED) }], ...(isError && { isError: true }) }
         }
         try { who = await nguoiOf(sub) } catch (err) { app.log.warn({ err: err.message }, 'mcp: exchange failed'); return done(NO_ACCOUNT, true, 'loi') }
         const call = async (method, url, body) => {
@@ -58,7 +60,7 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
           return { status: r.statusCode, body: r.body ? (() => { try { return r.json() } catch { return null } })() : null }
         }
         const c = { user: who.user, sub, get: (p) => call('GET', p), post: (p, b) => call('POST', p, b ?? {}), del: (p) => call('DELETE', p),
-          link: (hash) => `${base}/#/${hash}`, log, the: undefined }
+          link: (hash) => `${base}/#/${hash}`, log, the }
         let out
         try { out = await tool.run(args, c) } catch (err) { app.log.warn({ err: err.message, tool: tool.name }, 'mcp: tool failed'); return done(FAILED, true, 'loi') }
         return done(out.text, out.isError, out.isError ? 'loi' : 'tra-loi', out.log?.cau, out.log?.ket)

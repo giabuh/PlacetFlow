@@ -132,3 +132,9 @@ test('initialize answers protocol versions 2025-06-18 and 2025-11-25', async (t)
     assert.match(res.json.result.instructions, /hom_nay/)
   }
 })
+
+test('a tool returning no text gives a plain message, not an internal error', async (t) => {
+  const { call } = await harness(t, { tools: [tool({ run: async () => ({}) })] })
+  const text = (await call('t')).json.result.content[0].text
+  assert.doesNotMatch(text, /Cannot read|undefined|TypeError/)
+})
