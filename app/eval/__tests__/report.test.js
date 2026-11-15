@@ -17,7 +17,7 @@ test('a new case is left as written', () => {
 })
 
 test('every committed case normalizes to something runnable', () => {
-  for (const file of ['screening-cases', 'screening-holdout']) {
+  for (const file of ['screening-cases', 'screening-holdout', 'screening-doanh-nghiep']) {
     const cases = JSON.parse(readFileSync(new URL(`../${file}.json`, import.meta.url), 'utf8'))
     const ids = new Set()
     for (const raw of cases) {

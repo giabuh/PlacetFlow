@@ -1,10 +1,7 @@
 {
   "ai": {
-    "context": [
-      "dm"
-    ],
     "criteria": [
-      "Nội dung không khớp loại chi đã chọn.",
+      "Món hàng hay dịch vụ không thể thuộc loại chi đã chọn (chọn \"Văn phòng phẩm\" nhưng nội dung là mua máy tính).",
       "Số tiền nêu trong thuyết minh khác số tiền khai báo.",
       "Mua sắm phục vụ cá nhân, không phải công việc của đơn vị."
     ],
@@ -17,6 +14,8 @@
     ],
     "normal": [
       "Thuyết minh trống hoặc ngắn.",
+      "Món hàng thuộc được loại chi đã chọn, dù thuyết minh không nói rõ mục đích. Văn phòng phẩm gồm cả vật tư tiêu hao cho máy văn phòng; Thiết bị gồm cả phụ kiện của máy tính và phòng họp.",
+      "Mua cho phòng ban, phòng họp, hội chợ, sự kiện hay khách hàng của đơn vị là công việc của đơn vị.",
       "Số tiền lớn nhưng đúng loại chi: cấp duyệt do luật quyết định, không phải việc của bạn."
     ]
   },

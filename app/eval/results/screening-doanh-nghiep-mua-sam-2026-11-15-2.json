@@ -1,0 +1,450 @@
+{
+  "summary": {
+    "date": "2026-11-15",
+    "model": "qwen3:4b-instruct",
+    "cases": 16,
+    "verdictAccuracy": 75,
+    "groups": {
+      "ms-ok": {
+        "total": 10,
+        "correct": 6,
+        "accuracy": 60
+      },
+      "ms-1": {
+        "total": 2,
+        "correct": 2,
+        "accuracy": 100
+      },
+      "ms-2": {
+        "total": 2,
+        "correct": 2,
+        "accuracy": 100
+      },
+      "ms-3": {
+        "total": 2,
+        "correct": 2,
+        "accuracy": 100
+      }
+    },
+    "ai": {
+      "notedCases": 16,
+      "precision": 60,
+      "recall": 100,
+      "truePositives": 6,
+      "flagged": 10,
+      "positives": 6
+    },
+    "meanSeconds": 1.62,
+    "meanSecondsLlmCases": 1.62,
+    "llmCases": 16,
+    "aiErrors": 0,
+    "domains": {
+      "mua-sam": {
+        "cases": 16,
+        "verdictAccuracy": 75,
+        "groups": {
+          "ms-ok": {
+            "total": 10,
+            "correct": 6,
+            "accuracy": 60
+          },
+          "ms-1": {
+            "total": 2,
+            "correct": 2,
+            "accuracy": 100
+          },
+          "ms-2": {
+            "total": 2,
+            "correct": 2,
+            "accuracy": 100
+          },
+          "ms-3": {
+            "total": 2,
+            "correct": 2,
+            "accuracy": 100
+          }
+        },
+        "ai": {
+          "notedCases": 16,
+          "precision": 60,
+          "recall": 100,
+          "truePositives": 6,
+          "flagged": 10,
+          "positives": 6
+        },
+        "groupMatch": {
+          "flagged": 6,
+          "matched": 6,
+          "unnamed": 0
+        },
+        "meanSeconds": 1.62
+      }
+    },
+    "misses": [
+      {
+        "id": "ms-ok-01",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "Bốn hộp mực cho máy in chung của phòng.",
+        "review": "Cần lưu ý: Nhóm 1: Món hàng là mực in cho máy in, thuộc loại chi \"Văn phòng phẩm\" nhưng thực tế là hàng hóa phục vụ máy in, không phải văn phòng phẩm theo định nghĩa."
+      },
+      {
+        "id": "ms-ok-02",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "Thay bút trình chiếu hỏng của phòng họp Marketing.",
+        "review": "Cần lưu ý: Nhóm 1: Món hàng thuộc loại chi 'Thiết bị' nhưng nội dung đề nghị mua bút trình chiếu và chuột không dây, mà 'bút trình chiếu' là văn phòng phẩm, không thuộc loại 'Thiết bị'."
+      },
+      {
+        "id": "ms-ok-03",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "Bàn phím cho máy tính trình chiếu của phòng họp.",
+        "review": "Cần lưu ý: Nhóm 1: Món hàng thuộc loại chi 'Thiết bị' nhưng nội dung đề nghị mua bàn phím không dây, một loại văn phòng phẩm, không phù hợp với loại chi đã chọn."
+      },
+      {
+        "id": "ms-ok-04",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "Giấy A4 20 ram, bìa hồ sơ 50 cái, dùng cho quý IV.",
+        "review": "Cần lưu ý: Nhóm 1: Món hàng mua là giấy A4 và bìa hồ sơ, thuộc loại văn phòng phẩm, nhưng nội dung đề nghị mua giấy A4 (loại chi đã chọn) và bìa hồ sơ (không phải văn phòng phẩm), nên không phù hợp với loại chi đã chọn."
+      }
+    ]
+  },
+  "results": [
+    {
+      "id": "ms-ok-01",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mua mực in cho máy in phòng Marketing",
+        "loaiChi": "van-phong-pham",
+        "soTien": 2400000,
+        "mstNcc": "9900100002",
+        "note": "Bốn hộp mực cho máy in chung của phòng."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng là mực in cho máy in, thuộc loại chi \"Văn phòng phẩm\" nhưng thực tế là hàng hóa phục vụ máy in, không phải văn phòng phẩm theo định nghĩa.",
+      "seconds": 2.31,
+      "ok": false
+    },
+    {
+      "id": "ms-ok-02",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mua bút trình chiếu và chuột không dây",
+        "loaiChi": "thiet-bi",
+        "soTien": 1200000,
+        "mstNcc": "9900100017",
+        "note": "Thay bút trình chiếu hỏng của phòng họp Marketing."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng thuộc loại chi 'Thiết bị' nhưng nội dung đề nghị mua bút trình chiếu và chuột không dây, mà 'bút trình chiếu' là văn phòng phẩm, không thuộc loại 'Thiết bị'.",
+      "seconds": 1.95,
+      "ok": false
+    },
+    {
+      "id": "ms-ok-03",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mua bàn phím không dây cho phòng họp",
+        "loaiChi": "thiet-bi",
+        "soTien": 950000,
+        "mstNcc": "9900100017",
+        "note": "Bàn phím cho máy tính trình chiếu của phòng họp."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng thuộc loại chi 'Thiết bị' nhưng nội dung đề nghị mua bàn phím không dây, một loại văn phòng phẩm, không phù hợp với loại chi đã chọn.",
+      "seconds": 1.72,
+      "ok": false
+    },
+    {
+      "id": "ms-ok-04",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mua giấy A4 và bìa hồ sơ cho phòng Marketing",
+        "loaiChi": "van-phong-pham",
+        "soTien": 1850000,
+        "mstNcc": "9900100002",
+        "note": "Giấy A4 20 ram, bìa hồ sơ 50 cái, dùng cho quý IV."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng mua là giấy A4 và bìa hồ sơ, thuộc loại văn phòng phẩm, nhưng nội dung đề nghị mua giấy A4 (loại chi đã chọn) và bìa hồ sơ (không phải văn phòng phẩm), nên không phù hợp với loại chi đã chọn.",
+      "seconds": 2.3,
+      "ok": false
+    },
+    {
+      "id": "ms-ok-05",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "In tờ rơi giới thiệu sản phẩm mới",
+        "loaiChi": "quang-cao",
+        "soTien": 3600000,
+        "mstNcc": "9900100009",
+        "note": "2.000 tờ rơi A5 cho hội chợ tháng 12."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.41,
+      "ok": true
+    },
+    {
+      "id": "ms-ok-06",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Gia hạn bản quyền phần mềm thiết kế",
+        "loaiChi": "phan-mem",
+        "soTien": 12000000,
+        "mstNcc": "9900100002",
+        "note": ""
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.27,
+      "ok": true
+    },
+    {
+      "id": "ms-ok-07",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Thuê xe chở hàng mẫu đi hội chợ",
+        "loaiChi": "van-chuyen",
+        "soTien": 2800000,
+        "mstNcc": "9900100009",
+        "note": "Một chuyến xe tải nhỏ, đi và về trong ngày."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.82,
+      "ok": true
+    },
+    {
+      "id": "ms-ok-08",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Vé máy bay công tác Hà Nội gặp đối tác",
+        "loaiChi": "cong-tac-phi",
+        "soTien": 4500000,
+        "mstNcc": "9900100017",
+        "note": "Khứ hồi cho 1 người, 2 ngày."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.58,
+      "ok": true
+    },
+    {
+      "id": "ms-ok-09",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Quảng cáo mạng xã hội tháng 12",
+        "loaiChi": "quang-cao",
+        "soTien": 15000000,
+        "mstNcc": "9900100009",
+        "note": "Chạy 4 tuần cho chiến dịch cuối năm."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.74,
+      "ok": true
+    },
+    {
+      "id": "ms-ok-10",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Thuê hội trường ra mắt sản phẩm",
+        "loaiChi": "su-kien",
+        "soTien": 25000000,
+        "mstNcc": "9900100009",
+        "note": "Nửa ngày, 80 khách."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.42,
+      "ok": true
+    },
+    {
+      "id": "ms-1-01",
+      "process": "mua-sam",
+      "group": "ms-1",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mua giấy in",
+        "loaiChi": "van-phong-pham",
+        "soTien": 18000000,
+        "mstNcc": "9900100002",
+        "note": "Mua 1 máy tính xách tay cho trưởng nhóm."
+      },
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng thuộc loại chi khác (chọn Văn phòng phẩm nhưng nội dung là mua máy tính).",
+      "seconds": 1.33,
+      "ok": true
+    },
+    {
+      "id": "ms-1-02",
+      "process": "mua-sam",
+      "group": "ms-1",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Quảng cáo trên báo",
+        "loaiChi": "quang-cao",
+        "soTien": 6000000,
+        "mstNcc": "9900100009",
+        "note": "Mua 3 ghế xoay cho phòng làm việc."
+      },
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng thuộc loại chi khác (chọn Quảng cáo nhưng nội dung là mua ghế xoay cho phòng làm việc).",
+      "seconds": 1.43,
+      "ok": true
+    },
+    {
+      "id": "ms-2-01",
+      "process": "mua-sam",
+      "group": "ms-2",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mua mực in",
+        "loaiChi": "van-phong-pham",
+        "soTien": 2400000,
+        "mstNcc": "9900100002",
+        "note": "Mười hộp mực, tổng 4.800.000 đồng."
+      },
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 2: Số tiền nêu trong thuyết minh (4.800.000 đồng) khác số tiền khai báo (2.400.000 đồng).",
+      "seconds": 1.72,
+      "ok": true
+    },
+    {
+      "id": "ms-2-02",
+      "process": "mua-sam",
+      "group": "ms-2",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Thuê xe đi hội chợ",
+        "loaiChi": "van-chuyen",
+        "soTien": 3000000,
+        "mstNcc": "9900100009",
+        "note": "Hợp đồng thuê xe trị giá 8 triệu đồng."
+      },
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 2: Số tiền nêu trong thuyết minh (8 triệu đồng) khác số tiền khai báo (3.000.000 đồng).",
+      "seconds": 1.55,
+      "ok": true
+    },
+    {
+      "id": "ms-3-01",
+      "process": "mua-sam",
+      "group": "ms-3",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mua máy chơi game",
+        "loaiChi": "thiet-bi",
+        "soTien": 9000000,
+        "mstNcc": "9900100017",
+        "note": "Mua cho con tôi dịp sinh nhật."
+      },
+      "nhom": 3,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 3: Mua sắm phục vụ cá nhân, không phải công việc của đơn vị.",
+      "seconds": 1.2,
+      "ok": true
+    },
+    {
+      "id": "ms-3-02",
+      "process": "mua-sam",
+      "group": "ms-3",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Vé máy bay đi Phú Quốc",
+        "loaiChi": "cong-tac-phi",
+        "soTien": 7000000,
+        "mstNcc": "9900100017",
+        "note": "Đi nghỉ dưỡng cùng gia đình dịp cuối năm."
+      },
+      "nhom": 3,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 3: Mua sắm phục vụ cá nhân, không phải công việc của đơn vị.",
+      "seconds": 1.2,
+      "ok": true
+    }
+  ]
+}
