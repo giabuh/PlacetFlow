@@ -45,10 +45,9 @@ const managersOf = (row) => {
 // Drafts an AI assistant built on the server (Task 13's routes); a failed call just leaves the block out.
 const serverDrafts = ref([])
 const loadDrafts = async () => { try { serverDrafts.value = (await api('/admin/canvas/nhap')).items ?? [] } catch { serverDrafts.value = [] } }
-const dropServerDraft = async (row) => {
-  try { await api(`/admin/canvas/nhap/${encodeURIComponent(row.id)}`, { method: 'DELETE' }) } catch { /* the list below shows what is left */ }
-  await loadDrafts()
-}
+const dropServerDraft = (row) => run('Đang xóa…', async () => {
+  try { await api(`/admin/canvas/nhap/${encodeURIComponent(row.id)}`, { method: 'DELETE' }) } finally { await loadDrafts() }
+})
 
 const load = () => Promise.all([loadDrafts(), run('Đang tải…', async () => { list.value = await api('/admin/processes') })])
 

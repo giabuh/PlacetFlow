@@ -77,7 +77,7 @@ const answeredOnce = ref(false)
 const checkFailed = ref(false)
 const offer = shallowRef(null)
 // A draft an AI assistant built on the server (?ban-nhap=): while it is fetched or the person is asked, the browser-draft offer stays hidden.
-const serverWait = ref(!props.processKey && !!props.serverDraft)
+const serverWait = ref(wide && !props.processKey && !!props.serverDraft)
 const serverAsk = shallowRef(null)
 const serverError = ref('')
 const conflict = shallowRef(null)
@@ -314,9 +314,15 @@ const open = () => {
       await convertOld()
       offerDraft()
     }
+    // Read before the board is held, so nothing can be edited in the meantime and then replaced by the hand-over.
+    let fetched = null
+    if (serverWait.value) {
+      try { fetched = await api(`/admin/canvas/nhap/${encodeURIComponent(props.serverDraft)}`) } catch (e) { serverError.value = e?.message || 'Lỗi không rõ'; serverWait.value = false }
+    }
+    if (!mounted) return
     held.value = true
     // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
-    if (serverWait.value) takeServerDraft()
+    if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
     else if (props.draft === 'tiep' && offer.value) restore()
     else if (!offer.value) { preview(); startDescribed() }
   }).finally(() => { loading = null })
@@ -395,18 +401,6 @@ function restore() {
   loadError.value = ''
   startOver()
   startDescribed()
-}
-async function takeServerDraft() {
-  try {
-    const draft = await api(`/admin/canvas/nhap/${encodeURIComponent(props.serverDraft)}`)
-    if (!mounted) return
-    if (offer.value) return (serverAsk.value = draft)
-    answerServer(draft)
-  } catch (e) {
-    serverError.value = e?.message || 'Lỗi không rõ'
-    serverWait.value = false
-    if (!offer.value) { preview(); startDescribed() }
-  }
 }
 // Once answered, a reload must not hand the draft over again: the address loses ban-nhap (a replace, not a new entry).
 function answerServer(draft) {

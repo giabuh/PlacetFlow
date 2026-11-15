@@ -1312,3 +1312,13 @@ test('nhap=tiep still continues the browser draft', async () => {
   assert.equal(screen.board.props.graph.process.name, 'Của tôi')
   assert.doesNotMatch(screen.text(), /Có bản nháp|Thay bằng/)
 })
+
+test('the board stays inert until the server draft has arrived, so no edit can be lost to the hand-over', async () => {
+  let arrive
+  const late = new Promise((resolve) => { arrive = resolve })
+  const screen = await open({ processKey: null, routes: { ...SERVER_ROUTES, [SERVER_DRAFT]: () => late }, serverDraft: 'd1' })
+  assert.equal(screen.board, null)
+  arrive({ spec: { name: 'Mua sắm' }, notes: [], aiCriteria: [], ghi: [] })
+  await settle()
+  assert.equal(screen.board.props.graph.process.name, 'Từ trợ lý')
+})

@@ -15,20 +15,21 @@ register(`data:text/javascript,${encodeURIComponent(`
   }`)}`)
 let answers = {}
 const calls = []
-globalThis.adminApi = async (path, options = {}) => { calls.push([options.method ?? 'GET', path]); return (answers[path] ?? (() => ({})))() }
+globalThis.adminApi = async (path, options = {}) => { calls.push([options.method ?? 'GET', path]); return (answers[path] ?? (() => (path === '/admin/processes' ? [] : ({}))))() }
 
 const KEY = 'placetflow.canvas.an.+moi'
 const stored = (name = 'Của tôi') => { const g = newGraph({ managers: [] }); return JSON.stringify({ graph: { ...g, process: { ...g.process, name } }, baseVersion: null }) }
 
 const items = new Map()
 globalThis.localStorage = { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: (k) => items.delete(k) }
-afterEach(() => { items.clear(); answers = {}; calls.length = 0 })
+afterEach(() => { failures.length = 0; items.clear(); answers = {}; calls.length = 0 })
 
+const failures = []
 async function open() {
   const navigated = []
   const page = await mountSfc('features/workflow/Admin.vue', {
     spec: null, username: 'an', roles: [], busy: '',
-    provide: { [NAVIGATE]: (...a) => navigated.push(a), [RUN]: async () => {}, [RELOAD]: ref(0) },
+    provide: { [NAVIGATE]: (...a) => navigated.push(a), [RUN]: async (_label, fn) => { try { await fn() } catch (e) { failures.push(e.message) } }, [RELOAD]: ref(0) },
   })
   return { page, navigated }
 }
@@ -90,4 +91,13 @@ test('the management page shows no block when there is no draft', async () => {
   assert.ok(!(await open()).page.text.includes('Bản nháp từ trợ lý AI'))
   answers[DRAFTS] = () => { throw new Error('boom') }
   assert.ok(!(await open()).page.text.includes('Bản nháp từ trợ lý AI'))
+})
+
+test('a failed delete goes to the page\'s run, and the list is read again', async () => {
+  answers[DRAFTS] = () => SERVER
+  answers[`${DRAFTS}/d1`] = () => { throw new Error('Không xóa được') }
+  const { page } = await open()
+  await page.press('XóaMua sắm')
+  assert.deepEqual(failures, ['Không xóa được'])
+  assert.equal(calls.filter(([, p]) => p === DRAFTS).length, 2)
 })
