@@ -75,6 +75,12 @@ test('other route failures are errors, 403 and 404 are not', async () => {
   assert.equal((await by.danh_muc_de_nghi.run({}, bad)).isError, true)
   assert.equal((await by.ho_so_cua_toi.run({}, bad)).isError, true)
   assert.equal((await by.ho_so_cua_toi.run({ ma: 'p1' }, bad)).isError, true)
-  assert.equal((await by.hom_nay.run({}, ctx({}))).isError, true)
+  assert.equal((await by.hom_nay.run({}, ctx({ '/api/me': 401, '/api/tasks': 401 }))).isError, true)
   assert.ok(!(await by.danh_muc_de_nghi.run({}, ctx({ '/api/processes': 403 }))).isError)
+})
+
+test('F6 hom_nay: every part answering 403 or 404 is a normal result, not an error', async () => {
+  const r = await by.hom_nay.run({}, ctx({ '/api/me': 403, '/api/overview?days=7': 403, '/api/tasks': 404, '/api/requests': 403, '/api/ban-tin?gon=1': 403 }))
+  assert.ok(!r.isError)
+  assert.equal((await by.hom_nay.run({}, ctx({ '/api/me': 403, '/api/overview?days=7': 500 }))).isError, true)
 })

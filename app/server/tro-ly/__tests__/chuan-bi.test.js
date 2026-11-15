@@ -74,7 +74,7 @@ test('quick approval names one process when the sentence does', async () => {
 
 test('nothing to approve is said, not an empty card; more than 20 are cut with a note', async () => {
   const none = harness({ tasks: [task('b', { aiVerdict: 'can-luu-y' })], impact: { b: budget(1e6, 9e6) } })
-  assert.deepEqual(await none.cb.duyetNhanh({ text: '', tien: { duoi: 5e6 } }), { khongCo: 'Chưa có hồ sơ nào dưới 5.000.000 đ duyệt nhanh được. 1 hồ sơ cần anh/chị xem riêng: Hồ sơ b · nv.mkt · 1.000.000 đ (AI chưa đánh giá Hợp lệ).' })
+  assert.equal((await none.cb.duyetNhanh({ text: '', tien: { duoi: 5e6 } })).khongCo, 'Chưa có hồ sơ nào dưới 5.000.000 đ duyệt nhanh được. 1 hồ sơ cần anh/chị xem riêng: Hồ sơ b · nv.mkt · 1.000.000 đ (AI chưa đánh giá Hợp lệ).')
   const ids = Array.from({ length: 25 }, (_, i) => `t${i}`)
   const many = harness({ tasks: ids.map((id) => task(id)), impact: Object.fromEntries(ids.map((id) => [id, budget(1e6, 9e6)])) })
   const r = await many.cb.duyetNhanh({ text: '', tien: {} })
@@ -175,6 +175,15 @@ test('a return or refusal the step does not offer is said, not filled; an unread
 
 test('when every request is left out, the answer says which and why', async () => {
   const h = harness({ tasks: [task('c', { impactLevel: 'cao' }), task('b', { aiVerdict: 'can-luu-y' })], impact: { c: budget(3e6, 5e6), b: budget(1e6, 9e6) } })
-  assert.deepEqual(await h.cb.duyetNhanh({ text: '', tien: {} }), { khongCo: 'Chưa có hồ sơ nào duyệt nhanh được. 2 hồ sơ cần anh/chị xem riêng: '
-    + 'Hồ sơ c · nv.mkt · 3.000.000 đ (Tác động Cao); Hồ sơ b · nv.mkt · 1.000.000 đ (AI chưa đánh giá Hợp lệ).' })
+  const r = await h.cb.duyetNhanh({ text: '', tien: {} })
+  assert.equal(r.khongCo, 'Chưa có hồ sơ nào duyệt nhanh được. 2 hồ sơ cần anh/chị xem riêng: '
+    + 'Hồ sơ c · nv.mkt · 3.000.000 đ (Tác động Cao); Hồ sơ b · nv.mkt · 1.000.000 đ (AI chưa đánh giá Hợp lệ).')
+  assert.deepEqual(r.boQua.map((b) => b.id), ['c', 'b'])
+})
+
+test('F2 a rated task whose budget could not be read is left out; an unrated one stays', async () => {
+  const h = harness({ tasks: [task('r'), task('u', { impactLevel: null })], impact: {} })
+  const r = await h.cb.duyetNhanh({ text: '', tien: {} })
+  assert.deepEqual(r.muc.map((m) => m.id), ['u'])
+  assert.deepEqual(r.boQua.map((b) => [b.id, b.lyDo]), [['r', 'Chưa đọc được ngân sách, hãy xem riêng']])
 })

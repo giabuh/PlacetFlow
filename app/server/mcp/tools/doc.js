@@ -13,7 +13,7 @@ const homNay = {
   description: 'Tình hình hôm nay của người đang đăng nhập: số liệu tổng quan, việc đang chờ họ duyệt, hồ sơ của họ cần bổ sung và bản tin.',
   async run(_, c) {
     const res = await Promise.all(['/api/me', '/api/overview?days=7', '/api/tasks', '/api/requests', '/api/ban-tin?gon=1'].map((p) => c.get(p)))
-    if (res.every((r) => r.status !== 200)) return { text: 'Không đọc được thông tin hôm nay.', isError: true }
+    if (res.every((r) => r.status !== 200) && res.some((r) => ![403, 404].includes(r.status))) return { text: 'Không đọc được thông tin hôm nay.', isError: true }
     const [me, overview, tasks, requests, ban] = res.map(ok)
     const out = []
     if (me) out.push(`Người dùng: ${me.username}; vai trò: ${(me.roles ?? []).join(', ') || 'không có'}`)
@@ -21,7 +21,7 @@ const homNay = {
     if (Array.isArray(tasks) && tasks.length) out.push(`Việc đang chờ bạn: ${tasks.length}\n` + rows(tasks.slice(0, 5), (t) =>
       `- ${typed(t.title ?? t.name)} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactLevel ?? 'chưa rõ'}`))
     const back = Array.isArray(requests) ? requests.filter((r) => r.taskId) : []
-    if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung (làm trên web):\n' + rows(back, (r) => `- ${typed(r.title)} · ${c.link(`viec/${r.taskId}`)}`))
+    if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung (làm trên web):\n' + rows(back, (r) => `- ${typed(r.title)} · ${c.link(`viec/${encodeURIComponent(r.taskId)}`)}`))
     if (ban?.items?.length) out.push('Bản tin:\n' + rows(ban.items, (i) => `- ${typed(i.text, 300)}`))
     return { text: out.join('\n\n') || 'Không đọc được thông tin hôm nay.' }
   },
@@ -95,7 +95,7 @@ const xemHoSo = {
     const dec = (t.form ?? []).find((f) => f.id === 'decision')
     if (dec?.enumValues?.length) out.push('Quyết định có thể chọn: ' + dec.enumValues.map((e) => `${e.id} = ${e.name}`).join('; '))
     // Department data is never sent: the web shows it.
-    if (t.linked?.length || t.staffData?.length) out.push(`Hồ sơ có dữ liệu tra từ phòng ban, xem trên web: ${c.link(`viec/${viec}`)}`)
+    if (t.linked?.length || t.staffData?.length) out.push(`Hồ sơ có dữ liệu tra từ phòng ban, xem trên web: ${c.link(`viec/${encodeURIComponent(viec)}`)}`)
     if (t.details?.length) {
       const per = Math.max(30, Math.floor(1800 / Math.min(t.details.length, 20)) - 40)
       out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : short(d.value, per)}`)))

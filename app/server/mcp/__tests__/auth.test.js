@@ -50,3 +50,9 @@ test('resourceOf follows PUBLIC_URL', () => {
   assert.equal(resourceOf({}), 'http://localhost:9080/mcp')
   assert.equal(resourceOf({ PUBLIC_URL: 'https://x.y' }), 'https://x.y/mcp')
 })
+
+test('F5 verifyMcp refuses a token that names no person', async () => {
+  const t = (sub) => new SignJWT({ azp: MCP_CLIENT, ...(sub !== undefined && { sub }) }).setProtectedHeader({ alg: 'RS256' }).setIssuer(issuer).setAudience(resource).setExpirationTime('5m').sign(privateKey)
+  await refused(verify(`Bearer ${await t()}`))
+  await refused(verify(`Bearer ${await t('')}`))
+})

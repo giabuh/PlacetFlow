@@ -18,6 +18,7 @@ export function createVerifyMcp({ jwks, issuer, resource }) {
     let payload
     try { ({ payload } = await jwtVerify(token, jwks, { issuer, audience: resource })) } catch { throw refuse('Token không hợp lệ') }
     if (payload.azp !== MCP_CLIENT) throw refuse('Token không dành cho cửa MCP')
+    if (typeof payload.sub !== 'string' || !payload.sub) throw refuse('Token không có người dùng')
     return { sub: payload.sub, username: payload.preferred_username, exp: payload.exp }
   }
 }

@@ -204,3 +204,20 @@ test('the log line of a return holds the task id and not the comment', async () 
     assert.doesNotMatch(JSON.stringify(r.log), /BÍ-MẬT-123/)
   }
 })
+
+test('F1 chuan_bi_duyet with nothing eligible still names each left-out task with its web link, and a missing id as gone', async () => {
+  const c = ctx({ list: [row('t2', { impactLevel: 'nghiem-trong' }), row('t3', { impactFailed: true, impactLevel: null })], impact: { t2: budget(250e6, 9e6), t3: budget(1e6, 9e6) } })
+  const r = await by.chuan_bi_duyet.run({ viec: ['t2', 't3', 'zz'] }, c)
+  none(r)
+  for (const s of ['Chưa có hồ sơ nào', 'http://x/#/viec/t2', 'http://x/#/viec/t3', '«zz»: không còn chờ anh/chị duyệt']) assert.ok(r.text.includes(s), s)
+})
+
+test('F4 chuan_bi_duyet ignores a viec that is not an array', async () => {
+  const r = await by.chuan_bi_duyet.run({ viec: 't1' }, ctx({ list: [row('t1'), row('t11')], impact: { t1: budget(1e6, 9e6), t11: budget(1e6, 9e6) } }))
+  assert.match(r.text, /Duyệt nhanh 2 hồ sơ/)
+})
+
+test('F4 chuan_bi_tra_lai encodes a viec argument in the web link', async () => {
+  const r = await by.chuan_bi_tra_lai.run({ viec: 'a/../b?x#', quyetDinh: 'tu-choi', yKien: 'x\n"""' }, ctx())
+  assert.ok(r.text.includes('http://x/#/viec/a%2F..%2Fb%3Fx%23'), r.text)
+})

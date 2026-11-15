@@ -51,6 +51,8 @@ export function createChuanBi({ get, post, now = Date.now }) {
       if (ranged && (amount === null || !inRange(amount, tien))) return
       if (t.aiVerdict !== 'hop-le') return leave('AI chưa đánh giá Hợp lệ')
       if (HIGH.has(t.impactLevel)) return leave(`Tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem riêng`)
+      // A rated process (it has a level) has a budget; one the graph does not rate has none and is not "failed".
+      if (!b && t.impactLevel) return leave('Chưa đọc được ngân sách, hãy xem riêng')
       if (Number.isFinite(b?.remaining) && b.remaining < 0) return leave(`Vượt ngân sách ${vnd(-b.remaining)}, hãy xem riêng`)
       muc.push({ id: t.id, dong, amount, chon: true, href: `#/viec/${t.id}`,
         lyDo: `Hợp lệ, tác động ${LEVEL_LABEL[t.impactLevel] ?? 'chưa xếp'}${Number.isFinite(b?.remaining) ? `, còn ${vnd(b.remaining)} sau khoản này` : ''}` })
@@ -59,7 +61,7 @@ export function createChuanBi({ get, post, now = Date.now }) {
     if (!muc.length && boQua.length) {
       // Saying why beats "nothing": the reviewer sees which ones wait for them and for what.
       const why = boQua.slice(0, 3).map((b) => `${b.dong} (${b.lyDo.replace(/, hãy xem riêng$/, '')})`).join('; ')
-      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng: ${why}${boQua.length > 3 ? '; …' : ''}.` }
+      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng: ${why}${boQua.length > 3 ? '; …' : ''}.`, boQua: boQua.slice(0, LEFT_OUT) }
     }
     if (!muc.length) return { khongCo: `Không có hồ sơ hợp lệ${scope} duyệt nhanh được trong hộp việc của anh/chị.` }
     // soTien lets the card recount the total when the person unticks a row.
