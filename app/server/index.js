@@ -8,6 +8,7 @@ import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
 import { HttpError } from './errors.js'
+import { MCP_CLIENT } from './mcp/auth.js'
 import * as platform from './infra/platform.js'
 import * as agent from './ai/agent.js'
 import { startWorker } from './workflow/workers.js'
@@ -105,7 +106,8 @@ const reviewContent = deps.reviewContent ?? screenContent
 // appended at the end of X-Forwarded-For, not an entry the client forged. (In Fastify 5 a numeric `trustProxy: 1`
 // returns `() => false` in lib/request.js, so the 1-hop predicate `(_ip, hop) => hop < 1` is required.)
 const app = Fastify({ logger: deps.logger ?? true, trustProxy: (_ip, hop) => hop < 1 })
-const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
+// Per person (hook preHandler: after the one below sets req.user), so a shared address or a second door cannot pool or dodge it.
+const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user?.username ?? req.ip } } }
 
 // global: false, so only routes that opt in with config.rateLimit are limited.
 await app.register(rateLimit, { global: false })
@@ -126,7 +128,11 @@ app.setErrorHandler((err, req, reply) => {
 // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
 // still counts so unknown /api/ paths answer 401 rather than reaching the static files.
 app.addHook('preHandler', async (req) => {
-  if (req.routeOptions.url?.startsWith('/api/') || req.url.startsWith('/api/')) req.user = await verifyUser(req.headers.authorization)
+  if (req.routeOptions.url?.startsWith('/api/') || req.url.startsWith('/api/')) {
+    req.user = await verifyUser(req.headers.authorization)
+    // Whether or not the /mcp door is on: a token made for it must never open /api.
+    if (req.user.azp === MCP_CLIENT) throw new HttpError(403, 'Token của cửa MCP không dùng được ở đây')
+  }
 })
 
 app.get('/healthz', async () => ({ ok: true }))

@@ -8,7 +8,7 @@ const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms
 const S3 = process.env.S3_URL ?? 'http://storage:8333'
 const BUCKET = 'attachments'
 
-const jwks = createRemoteJWKSet(new URL(`${REALM}/protocol/openid-connect/certs`))
+export const jwks = createRemoteJWKSet(new URL(`${REALM}/protocol/openid-connect/certs`))
 
 export async function verifyUser(header) {
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null
@@ -16,7 +16,7 @@ export async function verifyUser(header) {
   try {
     const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
     // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
-    return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
+    return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, azp: payload.azp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
