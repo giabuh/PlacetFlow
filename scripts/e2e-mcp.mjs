@@ -40,29 +40,32 @@ async function signIn(jar, { verifier, challenge, state }) {
     redirect_uri: REDIRECT, scope: 'openid profile offline_access', state, code_challenge: challenge, code_challenge_method: 'S256',
     resource: `${URL_}/mcp` })
   let next = auth, saw = { login: false, consent: false }
+  // The one place a callback URL is read: state must match, and an error or a missing code is a clear failure.
+  const callback = (url) => {
+    const q = new URL(url).searchParams
+    if (q.get('state') !== state) throw new Error('callback: state mismatch')
+    if (q.get('error') || !q.get('code')) throw new Error(`callback: ${q.get('error') ?? 'no code'} ${q.get('error_description') ?? ''}`)
+    return { code: q.get('code'), ...saw }
+  }
   for (let i = 0; i < 10; i++) {
     const res = await hop(jar, next)
     const loc = res.headers.get('location')
     if (loc) {
       next = new URL(loc, next).href
-      if (next.startsWith(REDIRECT)) {
-        const q = new URL(next).searchParams
-        if (q.get('state') !== state) throw new Error('state mismatch')
-        if (!q.get('code')) throw new Error(`no code: ${q.get('error')} ${q.get('error_description')}`)
-        return { code: q.get('code'), ...saw }
-      }
+      if (next.startsWith(REDIRECT)) return callback(next)
       continue
     }
     const html = await res.text()
-    const login = form(html, 'kc-form-login'), consent = next.includes('required-action') ? form(html) : null // the stock consent form has no id
+    const isConsent = next.includes('execution=OAUTH_GRANT') // the stock consent form has no id
+    const login = form(html, 'kc-form-login'), consent = isConsent ? form(html) : null
     const f = login ?? consent
-    if (!f) throw new Error(`stuck on an unknown page ${next} (status ${res.status}): ${html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)}`)
+    if (!f) throw new Error(`stuck on ${new URL(next).pathname}${new URL(next).searchParams.has('execution') ? ` (${new URL(next).searchParams.get('execution')})` : ''}, status ${res.status}: not the login or consent form`)
     const body = new URLSearchParams(f.fields)
     if (login) { saw.login = true; body.set('username', USER); body.set('password', PASSWORD) } else { saw.consent = true; body.set('accept', 'Yes') }
     const post = await hop(jar, new URL(f.action, next).href, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body })
-    next = new URL(post.headers.get('location') ?? f.action, next).href
     if (!post.headers.get('location')) throw new Error(`${login ? 'login' : 'consent'} form did not redirect (status ${post.status})`)
-    if (next.startsWith(REDIRECT)) { const q = new URL(next).searchParams; return { code: q.get('code'), ...saw } }
+    next = new URL(post.headers.get('location'), next).href
+    if (next.startsWith(REDIRECT)) return callback(next)
   }
   throw new Error('too many redirects')
 }
@@ -76,7 +79,7 @@ const jar = newJar()
 const p1 = pkce()
 const s1 = await signIn(jar, p1)
 const tok = await tokenReq({ grant_type: 'authorization_code', code: s1.code, redirect_uri: REDIRECT, code_verifier: p1.verifier })
-if (!tok.body.access_token) { console.error('FAIL sign-in', tok.status, JSON.stringify(tok.body)); process.exit(1) }
+if (!tok.body.access_token) { console.error('FAIL sign-in', tok.status, tok.body.error ?? ''); process.exit(1) }
 console.log(`signed in as ${USER} (login form: ${s1.login}, consent form: ${s1.consent})`)
 const access = tok.body.access_token
 const c = claimsOf(access)
@@ -112,12 +115,12 @@ check('8 second sign-in in the same jar: no login, no consent form', !s2.login &
 
 const refresh = tok.body.refresh_token
 const rf = await tokenReq({ grant_type: 'refresh_token', refresh_token: refresh })
-check('9 refresh token refreshes, refresh_expires_in is 0 (offline)', rf.status === 200 && rf.body.refresh_expires_in === 0, `${rf.status} ${rf.body.refresh_expires_in ?? JSON.stringify(rf.body)}`)
+check('9 refresh token refreshes, refresh_expires_in is 0 (offline)', rf.status === 200 && rf.body.refresh_expires_in === 0, `${rf.status} refresh_expires_in=${rf.body.refresh_expires_in} ${rf.body.error ?? ''}`)
 
 // Remove the grant with the same person's web token (account API); the old refresh token must then be refused.
 const web = await fetch(`${REALM}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: USER, password: PASSWORD }) }).then((r) => r.json())
 const del = await fetch(`${REALM}/account/applications/placetflow-mcp/consent`, { method: 'DELETE', headers: { authorization: `Bearer ${web.access_token}`, accept: 'application/json' } })
 const after = await tokenReq({ grant_type: 'refresh_token', refresh_token: rf.body.refresh_token ?? refresh })
-check('10 after the grant is removed, the refresh token is refused', del.status === 204 && after.status >= 400, `delete ${del.status}, refresh ${after.status}`)
+check('10 after the grant is removed, the refresh token is refused', del.status === 204 && after.status >= 400 && after.body.error === 'invalid_grant', `delete ${del.status}, refresh ${after.status} ${after.body.error ?? ''}`)
 
 process.exit(failed)
