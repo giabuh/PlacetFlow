@@ -2,10 +2,18 @@
 // The MCP tools that prepare or change something: a prepare tool lays out what will be done and a one-time code, xac_nhan
 // does it only after the person has said yes. routes.js takes the list from here.
 import { typed, quoted, refused, MAX_TEXT } from '../van-ban.js'
+import { createChuanBi } from '../../tro-ly/chuan-bi.js'
+import { isSystemProcess } from '../../workflow/system.js'
+import { vnd } from '../../ekg/format.js'
 
 const TTL = 'dùng một lần, trong 5 phút'
 const BAD_CODE = 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.'
 const msg = (r, fallback) => r.body?.message ?? refused(r.status) ?? fallback
+const GONE = 'không còn chờ anh/chị duyệt'
+const HIGH = new Set(['cao', 'nghiem-trong'])
+const NO_DUYET = 'Duyệt chỉ làm được qua chuan_bi_duyet.'
+// A line that could pass for the real code line must never come from a person's text.
+const looksLikeCode = (s) => /^[ \t]*Mã xác nhận/im.test(s)
 
 const chuanBiGui = {
   name: 'chuan_bi_gui', title: 'Chuẩn bị gửi đề nghị', kind: 'prepare',
@@ -30,7 +38,10 @@ const chuanBiGui = {
     if (unknown.length) return { text: `Không có trường ${unknown.slice(0, 10).map((k) => typed(k, 60)).join(', ')} trong ${p.name}. Hãy xem danh_muc_de_nghi.`, log }
     const lines = []
     for (const [k, v] of Object.entries(giaTri)) {
-      const s = String(v), label = name(k)
+      const label = name(k)
+      if (!['string', 'number', 'boolean'].includes(typeof v)) return { text: `Giá trị trường ${typed(label, 60)} phải là chữ, số hoặc đúng/sai.`, log }
+      const s = String(v)
+      if (looksLikeCode(s)) return { text: `Giá trị trường ${typed(label, 60)} có một dòng trùng với dòng mã của hệ thống, hãy viết lại.`, log }
       if (s.length > 2000 || s.includes('\"\"\"')) return { text: `Giá trị trường ${typed(label, 60)} quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log }
       lines.push(/^[^\n\r«»\s]([^\n\r«»]*[^\n\r«»\s])?$/.test(s) && s.length <= 200 && !/\s{2,}/.test(s) ? `- ${label}: ${typed(s)}` : quoted(label, s))
     }
@@ -54,7 +65,98 @@ const gui = async (card, c) => {
   return { text: msg(r, 'Chưa gửi được đề nghị này.'), isError: true, log }
 }
 
-const CHAY = { gui }
+// The row of one task in the asker's inbox (the list is capped, so a task may be missing), and why the chat may not decide it.
+const rowOf = async (viec, c) => {
+  const r = await c.get('/api/tasks')
+  return r.status === 200 && Array.isArray(r.body) ? { row: r.body.find((t) => t.id === viec) } : { r }
+}
+const noDecision = (row) => !row ? 'không còn trong danh sách việc chờ của bạn'
+  : isSystemProcess(row.processKey) ? 'là xác nhận liên thông'
+  : row.impactFailed ? 'chưa tính được mức tác động'
+  : HIGH.has(row.impactLevel) ? 'có mức tác động cao'
+  : null
+const WORD = { 'bo-sung': 'trả lại để bổ sung', 'tu-choi': 'từ chối' }
+
+const chuanBiDuyet = {
+  name: 'chuan_bi_duyet', title: 'Chuẩn bị duyệt nhanh', kind: 'prepare',
+  description: 'Chuẩn bị duyệt nhanh các hồ sơ hợp lệ, tác động không cao, còn trong ngân sách. Hồ sơ khác được liệt kê kèm lý do và đường dẫn web. Trả về thẻ để người dùng xem cùng mã xác nhận; chưa duyệt gì cho đến khi gọi xac_nhan.',
+  input: { type: 'object', properties: {
+    viec: { type: 'array', items: { type: 'string' }, maxItems: 40, description: 'Chỉ xét các mã việc này (tùy chọn)' },
+    quyTrinhKey: { type: 'string', description: 'Chỉ xét quy trình có khóa này (tùy chọn)' },
+    duoi: { type: 'integer', minimum: 0, description: 'Chỉ xét hồ sơ có số tiền không quá giá trị này (VND)' },
+    tren: { type: 'integer', minimum: 0, description: 'Chỉ xét hồ sơ có số tiền không thấp hơn giá trị này (VND)' },
+  }, additionalProperties: false },
+  async run({ viec, quyTrinhKey, duoi, tren } = {}, c) {
+    const log = { cau: 'chuan_bi_duyet' }
+    const h = await duyetNhanhOf(c).duyetNhanh({ text: '', tien: { duoi, tren }, ids: viec?.length ? viec : undefined, processKey: quyTrinhKey || undefined }).catch(() => null)
+    if (!h) return { text: 'Chưa đọc được danh sách việc chờ.', isError: true, log }
+    if (h.khongCo) return { text: h.khongCo, log }
+    const ids = h.muc.map((m) => m.id)
+    const body = [h.tieuDe, ...h.muc.map((m) => `- ${typed(m.dong, 300)}: ${m.lyDo}`),
+      ...(h.boQua.length ? ['Để lại, hãy xem riêng trên web:', ...h.boQua.map((b) => `- ${typed(b.dong, 300)}: ${b.lyDo}. ${c.link(`viec/${b.id}`)}`)] : []),
+      `Tổng: ${vnd(h.tong)}`].join('\n')
+    const ma = c.the.dat(c.sub, { loai: 'duyet', ids, cau: `duyệt ${ids.length} hồ sơ qua MCP` })
+    return { log, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
+  },
+}
+const duyetNhanhOf = (c) => createChuanBi({ get: async (p) => { const r = await c.get(p); return r.status === 200 ? r.body : null }, post: async () => null })
+
+const chuanBiTraLai = {
+  name: 'chuan_bi_tra_lai', title: 'Chuẩn bị trả lại hoặc từ chối', kind: 'prepare',
+  description: 'Chuẩn bị trả lại hồ sơ để bổ sung (bo-sung) hoặc từ chối (tu-choi) kèm ý kiến của người dùng. Không dùng cho duyệt: duyệt chỉ qua chuan_bi_duyet. Chưa làm gì cho đến khi gọi xac_nhan.',
+  input: { type: 'object', properties: {
+    viec: { type: 'string', description: 'Mã việc (task id) trong viec_cho_duyet' },
+    quyetDinh: { type: 'string', enum: ['bo-sung', 'tu-choi'], description: 'bo-sung = trả lại để bổ sung, tu-choi = từ chối' },
+    yKien: { type: 'string', minLength: 1, maxLength: 2000, description: 'Ý kiến gửi kèm, nguyên văn của người dùng' },
+  }, required: ['viec', 'quyetDinh', 'yKien'], additionalProperties: false },
+  async run({ viec, quyetDinh, yKien }, c) {
+    const log = { cau: `chuan_bi_tra_lai ${String(viec).slice(0, 100)}` }
+    // The schema enum is not enough: a tool is also reachable with a wrong schema, and every review step offers duyet.
+    if (!Object.hasOwn(WORD, quyetDinh)) return { text: NO_DUYET, log }
+    if (typeof yKien !== 'string' || !yKien.trim() || yKien.length > 2000) return { text: 'Ý kiến cần từ 1 đến 2000 ký tự.', log }
+    if (yKien.includes('"""') || looksLikeCode(yKien)) return { text: 'Ý kiến có đoạn không hiển thị nguyên văn được trong trò chuyện, hãy xử lý trên web: ' + c.link(`viec/${viec}`), log }
+    const web = c.link(`viec/${viec}`)
+    const [d, l] = await Promise.all([c.get(`/api/tasks/${encodeURIComponent(viec)}`), rowOf(viec, c)])
+    if (d.status !== 200) return { text: msg(d, 'Không đọc được hồ sơ.'), isError: !refused(d.status), log }
+    if (l.r) return { text: msg(l.r, 'Không đọc được danh sách việc.'), isError: !refused(l.r.status), log }
+    const options = (d.body.form ?? []).find((p) => p.id === 'decision' && p.writable !== false)?.enumValues ?? []
+    const no = noDecision(l.row) ?? (d.body.mode !== 'review' ? 'không phải bước duyệt' : !options.some((o) => o.id === quyetDinh) ? `không có lựa chọn ${WORD[quyetDinh]}` : null)
+    if (no) return { text: `Hồ sơ này ${no}, hãy xử lý trên web: ${web}`, log }
+    const ten = l.row.title ?? l.row.name
+    const ma = c.the.dat(c.sub, { loai: 'tra-lai', taskId: viec, quyetDinh, yKien, cau: `${quyetDinh === 'tu-choi' ? 'từ chối' : 'trả lại'} hồ sơ ${viec} qua MCP` })
+    return { log, text: `Sắp ${WORD[quyetDinh]} hồ sơ ${typed(ten, 200)}\n${quoted('Ý kiến sẽ gửi', yKien)}\nMã xác nhận: ${ma} (${TTL}).` }
+  },
+}
+
+const duyet = async (card, c) => {
+  const h = await duyetNhanhOf(c).duyetNhanh({ text: '', tien: {}, ids: card.ids }).catch(() => null)
+  const log = { cau: `xac_nhan duyet ${card.ids.length}` }
+  if (!h) return { text: 'Chưa đọc được danh sách việc chờ, hãy chuẩn bị lại.', isError: true, log: { ...log, ket: 'không đọc được' } }
+  const ok = new Set((h.muc ?? []).map((m) => m.id))
+  const eligible = card.ids.filter((id) => ok.has(id))
+  const dropped = card.ids.filter((id) => !ok.has(id)).map((id) => `- ${id}: ${(h.boQua ?? []).find((b) => b.id === id)?.lyDo ?? GONE}. ${c.link(`viec/${id}`)}`)
+  if (!eligible.length) return { text: ['Không còn hồ sơ nào trong thẻ duyệt nhanh được.', h.khongCo, ...dropped].filter(Boolean).join('\n'), log: { ...log, ket: 'không duyệt' } }
+  const r = await c.post('/api/tasks/batch', { ids: eligible, values: { decision: 'duyet' }, troLy: { viec: 'duyet-nhanh', cau: card.cau, kenh: 'mcp' } })
+  if (r.status !== 200) return { text: msg(r, 'Chưa duyệt được.'), isError: true, log: { ...log, ket: 'không duyệt được' } }
+  const done = r.body?.done ?? []
+  const skipped = (r.body?.skipped ?? []).map((x) => `- ${x.id}: ${typed(x.message, 300)}`)
+  return { log: { ...log, ket: `đã duyệt ${done.length}` },
+    text: [`Đã duyệt ${done.length} hồ sơ.`, ...(skipped.length ? ['Chưa duyệt được:', ...skipped] : []), ...(dropped.length ? ['Không còn trong thẻ:', ...dropped] : [])].join('\n') }
+}
+
+const traLai = async (card, c) => {
+  if (!Object.hasOwn(WORD, card.quyetDinh)) return { text: NO_DUYET, log: { cau: 'xac_nhan tra-lai', ket: 'từ chối thẻ' } }
+  const log = { cau: `xac_nhan tra-lai ${String(card.taskId).slice(0, 100)}` }
+  const l = await rowOf(card.taskId, c)
+  if (l.r) return { text: msg(l.r, 'Không đọc được danh sách việc.'), isError: true, log }
+  const no = noDecision(l.row)
+  if (no) return { text: `Hồ sơ này ${no}, hãy xử lý trên web: ${c.link(`viec/${card.taskId}`)}`, log: { ...log, ket: 'không làm' } }
+  const r = await c.post(`/api/tasks/${encodeURIComponent(card.taskId)}`, { values: { decision: card.quyetDinh, comment: card.yKien }, troLy: { viec: 'soan-y-kien', cau: card.cau, kenh: 'mcp' } })
+  if (r.status !== 200) return { text: msg(r, 'Chưa làm được.'), isError: true, log: { ...log, ket: 'không làm được' } }
+  return { text: `Đã ${WORD[card.quyetDinh]} hồ sơ ${typed(l.row.title ?? l.row.name, 200)}.`, log: { ...log, ket: 'đã làm' } }
+}
+
+const CHAY = { gui, duyet, 'tra-lai': traLai }
 
 const xacNhan = {
   name: 'xac_nhan', title: 'Xác nhận', kind: 'confirm',
@@ -67,4 +169,4 @@ const xacNhan = {
   },
 }
 
-export const ghiTools = [chuanBiGui, xacNhan]
+export const ghiTools = [chuanBiGui, chuanBiDuyet, chuanBiTraLai, xacNhan]

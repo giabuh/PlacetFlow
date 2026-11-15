@@ -30,10 +30,11 @@ const inRange = (n, { duoi, tren } = {}) => (!duoi || n <= duoi) && (!tren || n 
 export function createChuanBi({ get, post, now = Date.now }) {
   // ① A quick approval of the valid requests the sentence names. The same conditions as POST /api/tasks/batch (valid, rated, not
   // high), plus within budget; the batch route checks them again when the person confirms.
-  async function duyetNhanh({ text, tien = {} }) {
+  // ids / processKey (the chat door) narrow the tasks first; every check below then runs on those only.
+  async function duyetNhanh({ text, tien = {}, ids, processKey }) {
     const tasks = await get('/api/tasks')
     if (!Array.isArray(tasks)) throw new Error('the task list could not be read')
-    const own = tasks.filter((t) => !isSystemProcess(t.processKey))
+    const own = tasks.filter((t) => !isSystemProcess(t.processKey) && (!ids || ids.includes(t.id)) && (!processKey || t.processKey === processKey))
     const process = namedProcess(text, own.map((t) => t.process))
     const asked = own.filter((t) => !process || t.process === process).slice(0, READ)
     const impacts = await Promise.all(asked.map((t) => Promise.resolve(get(`/api/tasks/${encodeURIComponent(t.id)}/impact?gon=1`)).catch(() => null)))

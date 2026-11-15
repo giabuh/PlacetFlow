@@ -53,6 +53,19 @@ test('quick approval: only valid, rated, not high and within budget; a range by 
   assert.deepEqual(h.writes, [])
 })
 
+test('duyetNhanh narrowed to ids only considers those tasks', async () => {
+  const h = harness({ tasks: [task('a'), task('b'), task('c')], impact: { a: budget(1e6, 9e6), b: budget(1e6, 9e6), c: budget(1e6, 9e6) } })
+  const r = await h.cb.duyetNhanh({ text: '', tien: {}, ids: ['a', 'c', 'zz'] })
+  assert.deepEqual(r.muc.map((m) => m.id), ['a', 'c'])
+  assert.ok(!h.reads.some((p) => p.includes('/b/')), 'the task left out is not even read')
+  assert.ok((await h.cb.duyetNhanh({ text: '', tien: {}, ids: ['zz'] })).khongCo)
+})
+
+test('duyetNhanh narrowed to a process key', async () => {
+  const h = harness({ tasks: [task('a'), task('m', { processKey: 'mua-sam', process: 'Đề nghị mua sắm' })], impact: { a: budget(1e6, 9e6), m: budget(1e6, 9e6) } })
+  assert.deepEqual((await h.cb.duyetNhanh({ text: '', tien: {}, processKey: 'mua-sam' })).muc.map((m) => m.id), ['m'])
+})
+
 test('quick approval names one process when the sentence does', async () => {
   const h = harness({ tasks: [task('a'), task('m', { processKey: 'mua-sam', process: 'Đề nghị mua sắm' })], impact: { a: budget(1e6, 9e6), m: budget(1e6, 9e6) } })
   assert.deepEqual((await h.cb.duyetNhanh({ text: 'duyệt hết các đề nghị mua sắm hợp lệ', tien: {} })).muc.map((m) => m.id), ['m'])
