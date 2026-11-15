@@ -43,6 +43,10 @@ forge() { echo "$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c "$1" 
 # and only the signature check stops it (401).
 check "gateway: user token with forged azp cannot call /workflow" 403 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-bff"')" "$GW/workflow/repository/deployments")"
 check "gateway: token forged as the service account fails its signature" 401 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-bff" | .preferred_username="service-account-placetflow-bff"')" "$GW/workflow/repository/deployments")"
+check "gateway: an MCP token cannot call /data" 403 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-mcp"')" "$GW/data/")"
+check "gateway: an MCP token with a lowercase bearer scheme cannot call /data" 403 "$(code -H "Authorization: bearer $(forge '.azp="placetflow-mcp"')" "$GW/data/")"
+check "gateway: an MCP token in X-Access-Token cannot call /data" 403 "$(code -H "X-Access-Token: $(forge '.azp="placetflow-mcp"')" "$GW/data/")"
+check "gateway: a user token in X-Access-Token cannot call /workflow" 403 "$(code -H "X-Access-Token: $user" "$GW/workflow/repository/deployments")"
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
   "$(code -H "Authorization: Bearer $svc" "$GW/data/")"

@@ -36,42 +36,49 @@ plugin_configs:
           - |
             return function(conf, ctx)
               local core = require("apisix.core")
-              local auth = core.request.header(ctx, "Authorization") or ""
-              local body = auth:match("^Bearer%s+[^.]+%.([^.]+)%.")
-              if not body then return end -- no JWT at all: openid-connect answers 401
-              local b64 = body:gsub("%-", "+"):gsub("_", "/")
-              b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
-              local claims = core.json.decode(ngx.decode_base64(b64) or "null")
-              -- fail closed: a route that is not listed here admits no client
-              local rules = {
-                ["workflow"] = { "placetflow-bff", "workflow API is reserved for platform services" },
-                ["workflow-jobs"] = { "placetflow-bff", "workflow API is reserved for platform services" },
-                ["workflow-dmn"] = { "placetflow-bff", "workflow API is reserved for platform services" },
-                ["identity"] = { "placetflow-users", "identity API is reserved for user administration" },
-              }
-              local rule = rules[ctx.var.route_id]
-              if not rule then
-                return 403, { message = "no service client is allowed on this route" }
+              -- openid-connect reads the token from either header and the scheme is case-insensitive: gate every JWT sent
+              local bodies = {}
+              for _, v in ipairs({ (core.request.header(ctx, "Authorization") or ""):match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(.*)$") or "",
+                                   core.request.header(ctx, "X-Access-Token") or "" }) do
+                local b = v:match("^[^.]+%.([^.]+)%.")
+                if b then bodies[#bodies + 1] = b end
               end
-              if type(claims) ~= "table" or claims.azp ~= rule[1] then
-                return 403, { message = rule[2] }
-              end
-              -- A person's token issued to the client by token exchange (the chat assistant) carries the same azp: only the
-              -- client's own service account passes.
-              if claims.preferred_username ~= "service-account-" .. rule[1] then
-                return 403, { message = rule[2] }
-              end
-              if ctx.var.route_id == "identity" then
-                local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
-                local uuid = "^/users/([0-9a-f%-]+)"
-                local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
-                local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
-                local ok = ((m == "GET" or m == "POST") and (u == "/users" or u == "/roles"))
-                  or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
-                  or ((m == "GET" or m == "PUT") and u:match(uuid .. "$") and id())
-                  or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
-                  or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
-                if not ok then return 403, { message = "identity path not allowed" } end
+              if #bodies == 0 then return end -- no JWT at all: openid-connect answers 401
+              for _, body in ipairs(bodies) do
+                local b64 = body:gsub("%-", "+"):gsub("_", "/")
+                b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
+                local claims = core.json.decode(ngx.decode_base64(b64) or "null")
+                -- fail closed: a route that is not listed here admits no client
+                local rules = {
+                  ["workflow"] = { "placetflow-bff", "workflow API is reserved for platform services" },
+                  ["workflow-jobs"] = { "placetflow-bff", "workflow API is reserved for platform services" },
+                  ["workflow-dmn"] = { "placetflow-bff", "workflow API is reserved for platform services" },
+                  ["identity"] = { "placetflow-users", "identity API is reserved for user administration" },
+                }
+                local rule = rules[ctx.var.route_id]
+                if not rule then
+                  return 403, { message = "no service client is allowed on this route" }
+                end
+                if type(claims) ~= "table" or claims.azp ~= rule[1] then
+                  return 403, { message = rule[2] }
+                end
+                -- A person's token issued to the client by token exchange (the chat assistant) carries the same azp: only the
+                -- client's own service account passes.
+                if claims.preferred_username ~= "service-account-" .. rule[1] then
+                  return 403, { message = rule[2] }
+                end
+                if ctx.var.route_id == "identity" then
+                  local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
+                  local uuid = "^/users/([0-9a-f%-]+)"
+                  local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
+                  local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
+                  local ok = ((m == "GET" or m == "POST") and (u == "/users" or u == "/roles"))
+                    or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
+                    or ((m == "GET" or m == "PUT") and u:match(uuid .. "$") and id())
+                    or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
+                    or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
+                  if not ok then return 403, { message = "identity path not allowed" } end
+                end
               end
             end
 
@@ -81,6 +88,31 @@ routes:
     priority: 10
     plugin_config_id: auth
     plugins:
+      # An MCP token reaches the data only through the BFF's tools, never directly. No token or an undecodable one:
+      # return nothing, openid-connect answers 401 (an unsigned look-alike is then stopped by its signature).
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - |
+            return function(conf, ctx)
+              local core = require("apisix.core")
+              -- openid-connect reads the token from either header and the scheme is case-insensitive: gate every JWT sent
+              local bodies = {}
+              for _, v in ipairs({ (core.request.header(ctx, "Authorization") or ""):match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(.*)$") or "",
+                                   core.request.header(ctx, "X-Access-Token") or "" }) do
+                local b = v:match("^[^.]+%.([^.]+)%.")
+                if b then bodies[#bodies + 1] = b end
+              end
+              if #bodies == 0 then return end -- no JWT at all: openid-connect answers 401
+              for _, body in ipairs(bodies) do
+                local b64 = body:gsub("%-", "+"):gsub("_", "/")
+                b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
+                local claims = core.json.decode(ngx.decode_base64(b64) or "null")
+                if type(claims) == "table" and claims.azp == "placetflow-mcp" then
+                  return 403, { message = "MCP tokens are not accepted here" }
+                end
+              end
+            end
       proxy-rewrite:
         regex_uri: ["^/data/(.*)", "/$1"]
     upstream:
@@ -168,13 +200,16 @@ routes:
               if u ~= "/auth/realms/placetflow" and not u:match("^/auth/realms/placetflow/") and not u:match("^/auth/resources/") then
                 return 403, { message = "only reachable on 127.0.0.1:8081" }
               end
+              -- behind a TLS terminator keep its https, else Keycloak advertises http://host:9080 endpoints
+              local core = require("apisix.core")
+              local https = core.request.header(ctx, "X-Forwarded-Proto") == "https"
+              core.request.set_header(ctx, "X-Forwarded-Proto", https and "https" or ctx.var.scheme)
+              core.request.set_header(ctx, "X-Forwarded-Port", https and "443" or ctx.var.server_port)
             end
       proxy-rewrite:
         headers:
           set:
-            X-Forwarded-Proto: $scheme
             X-Forwarded-Host: $http_host
-            X-Forwarded-Port: $server_port
     upstream: { type: roundrobin, pass_host: pass, nodes: { "keycloak:8080": 1 } }
 
   # Every other path under /auth (including /auth, /auth/, /auth/admin*, /auth/realms/master*, other realms and /auth;*) is 403.
