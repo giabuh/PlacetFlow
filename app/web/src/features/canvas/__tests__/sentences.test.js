@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { dataMapOf } from '../../../../../server/canvas/flow.js'
 import { roleNamer } from '../model/managers.js'
 import { valueNamer } from '../model/labels.js'
@@ -163,7 +164,7 @@ test('lookup found flags are available at the rule blocks after the lookups of t
   const { packageToGraph } = await import('../../../../../server/canvas/codec.js')
   const { SOURCES } = await import('../../../../../test/support/test-sources.js')
   const { CATALOG } = await import('./test-catalog.js')
-  const { graph: g } = packageToGraph(readTemplate(new URL('../../../../../processes/doanh-nghiep', import.meta.url).pathname, 'mua-sam'), { sources: SOURCES, templates: [] })
+  const { graph: g } = packageToGraph(readTemplate(fileURLToPath(new URL('../../../../../processes/doanh-nghiep', import.meta.url)), 'mua-sam'), { sources: SOURCES, templates: [] })
   for (const node of ['rule', 'route']) {
     const v = availableVars(g, CATALOG, dataMapOf(g, CATALOG), node)
     for (const id of ['cb_found', 'dm_found']) {
