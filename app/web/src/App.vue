@@ -231,7 +231,7 @@ onBeforeUnmount(() => {
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
   <Apps v-else-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
-  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
+  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="hubTabs?.tabs.length > 1" :tabs="hubTabs.tabs" :current="route.name" />

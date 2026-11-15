@@ -121,3 +121,24 @@ test('syncError shows the warning alert and the last synced clock', async () => 
   assert.match(html, /Đồ thị chưa đồng bộ được, bản tin có thể đã cũ\./)
   assert.match(html, /Cập nhật lúc 14:29/)
 })
+
+test('hideEmpty suppresses the quiet empty card and emits empty, while keeping syncError and check notes visible', async () => {
+  const empty = { level: null, items: [], the: [], summary: null, syncedAt: SYNCED, syncError: false }
+  assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: empty, hideEmpty: true })).trim(), '')
+
+  const withErr = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...empty, syncError: true }, hideEmpty: true })
+  assert.match(withErr, /Đồ thị chưa đồng bộ được/)
+  assert.match(withErr, /Cập nhật lúc 14:29/)
+
+  const states = []
+  const { callApi } = server()
+  const oneCard = { ...leader(), the: [leader().the.find((c) => c.code === 'sharedContact')] }
+  const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: oneCard, callApi, hideEmpty: true, onEmpty: (v) => states.push(v) })
+  assert.deepEqual(states, [false])
+  await page.click(`the-${oneCard.the[0].key}-da-kiem-tra`)
+  await page.input('ban-tin-ly-do', 'Đã gọi xác minh')
+  await page.press('Đánh dấu')
+  assert.deepEqual(states, [false, true])
+  assert.match(page.text, /Đã ghi nhận, mục này rời bản tin\./)
+  assert.doesNotMatch(page.text, /Hôm nay chưa có điều gì cần chú ý/)
+})

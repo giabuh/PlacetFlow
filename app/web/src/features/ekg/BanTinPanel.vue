@@ -18,8 +18,9 @@ import DauAi from '../../ui/DauAi.vue'
 import { vReveal } from '../../ui/reveal.js'
 
 // canAsk: the reader may ask the assistant; without it a card's "Hỏi trợ lý" would lead nowhere, so it is left out.
-const props = defineProps({ banTin: Object, callApi: { type: Function, default: api }, canAsk: { type: Boolean, default: true } })
-const emit = defineEmits(['open', 'hoi'])
+// hideEmpty: when the host shows its own header chip for an empty day, suppress the quiet box unless syncError or a check note needs the row.
+const props = defineProps({ banTin: Object, callApi: { type: Function, default: api }, canAsk: { type: Boolean, default: true }, hideEmpty: Boolean })
+const emit = defineEmits(['open', 'hoi', 'empty'])
 const navigate = inject(NAVIGATE, null)
 
 const MAX_CARDS = 5
@@ -51,6 +52,8 @@ const columns = computed(() => ({ 1: '', 2: 'md:grid-cols-2', 4: 'md:grid-cols-2
 const buttonsOf = (c) => (props.canAsk ? c.nut : c.nut.filter((n) => n.ma !== 'hoi'))
 const extraCount = computed(() => Math.max(0, cards.value.length - MAX_CARDS))
 const syncedClock = computed(() => clock(props.banTin?.syncedAt))
+const quiet = computed(() => Boolean(props.banTin?.syncedAt && !props.banTin.syncError && !cards.value.length))
+watch(quiet, (v) => emit('empty', v), { immediate: true })
 
 function openLink(link) {
   if (!link?.route) return
@@ -135,15 +138,15 @@ const close = () => {
 </script>
 
 <template>
-  <div v-if="banTin?.syncedAt && !cards.length" class="flex flex-col gap-2">
+  <div v-if="banTin?.syncedAt && !cards.length && (!hideEmpty || banTin.syncError || note)" class="flex flex-col gap-2">
     <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
     <p v-if="note" role="status" class="text-small text-green">{{ note }}</p>
-    <p class="flex flex-wrap items-center justify-between gap-2 rounded-card border border-ash bg-canvas px-4.5 py-3 text-small text-fog">
+    <p v-if="!hideEmpty || banTin.syncError" class="flex flex-wrap items-center justify-between gap-2 rounded-card border border-ash bg-canvas px-4.5 py-3 text-small text-fog">
       <span>Hôm nay chưa có điều gì cần chú ý.</span>
       <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
     </p>
   </div>
-  <section v-else-if="banTin?.syncedAt" aria-labelledby="ban-tin-tieu-de" class="flex flex-col gap-3">
+  <section v-else-if="banTin?.syncedAt && cards.length" aria-labelledby="ban-tin-tieu-de" class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h3 id="ban-tin-tieu-de" class="font-display text-title font-bold">Hôm nay anh/chị cần biết {{ cards.length }} việc</h3>
       <span class="flex flex-wrap items-center gap-3">

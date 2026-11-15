@@ -31,3 +31,10 @@ test('ⓘ names its note only while open, opens upward, and a press outside clos
   assert.deepEqual(listeners, [], 'the listener goes once closed')
   page.unmount()
 })
+
+test('ⓘ with down opens downward for notes at the top of a page', async () => {
+  const page = await mountSfc('ui/UiInfo.vue', { id: 'dau-trang', down: true, lines: ['Tính trên 1000 mục gần nhất.'] })
+  await page.click('dau-trang')
+  assert.match(page.need('dau-trang-noi-dung').props.class, /top-full/)
+  page.unmount()
+})

@@ -21,3 +21,11 @@ test('a normal page keeps its heading, description and padding', async () => {
   assert.equal(h1s(html), 1)
   assert.match(html, /max-w-wide/)
 })
+
+test('a noHeader page drops the heading row and description, keeps padding and one sr-only h1', async () => {
+  const html = await renderSfc('layout/AppShell.vue', { ...props, noHeader: true })
+  assert.doesNotMatch(html, /Mô tả trang/)
+  assert.equal(h1s(html), 1)
+  assert.match(html, /<h1[^>]*sr-only[^>]*>Khung vẽ/)
+  assert.match(html, /max-w-wide/)
+})

@@ -5,6 +5,7 @@ import { ref } from 'vue'
 import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatCard from '../src/ui/UiStatCard.vue'
+import UiStatStrip from '../src/ui/UiStatStrip.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
 import ChuoiHeQua from '../src/ui/ChuoiHeQua.vue'
 import UiTable from '../src/ui/UiTable.vue'
@@ -158,6 +159,12 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
         <UiStatCard label="Hồ sơ kết thúc trong kỳ" :value="6" :trend="{ pct: null, prev: 0 }" />
       </div>
       <UiStatCard label="Nhãn so sánh khác" :value="9" :trend="{ pct: 50, prev: 6 }" compare-label="so với 7 ngày trước" />
+      <UiStatStrip :items="[
+        { id: 'g-run', label: 'Hồ sơ đang chạy', mobileLabel: 'Đang chạy', value: 4 },
+        { id: 'g-stale', label: 'Hồ sơ chờ quá 3 ngày', shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày', value: 0 },
+        { id: 'g-fin', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } },
+        { id: 'g-doc', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } },
+      ]" :on-source="() => {}" />
     </section>
 
     <section class="flex flex-col gap-3">
