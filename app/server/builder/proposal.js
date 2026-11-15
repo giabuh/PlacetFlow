@@ -7,8 +7,8 @@ import { claudeChat, fallbackOf } from '../ai/llm.js'
 import { validateSpec } from './spec.js'
 import { buildMessages, TOOL_NAME, toolOf } from './proposal-prompts.js'
 import { finishSpec, repairPart, sanitizePartial } from './proposal-repair.js'
-const PART_STEPS = { 1: [1, 2], 2: [3, 4], 3: [5, 6] }
-const FIRST_STEP = { 1: 1, 2: 3, 3: 5 }
+export const PART_STEPS = { 1: [1, 2], 2: [3, 4], 3: [5, 6] }
+export const FIRST_STEP = { 1: 1, 2: 3, 3: 5 }
 const openErrors = (spec, part, catalog) => validateSpec(spec, { sources: Object.fromEntries(catalog.sources.map((s) => [s.view, s])), templates: catalog.templates.map((t) => t.code) })
   .filter((e) => PART_STEPS[part].includes(e.step)).length
 // input: { description, part, partial, catalog }. deps.chat replaces the model. Throws HttpError 503 when the model cannot be

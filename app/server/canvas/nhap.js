@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// Drafts of a new process, built part by part with the in-app assistant's own repair (spec Part 2): /api/admin/canvas/nhap*.
+// A draft is one row of api.ban_nhap_quy_trinh (sql/029), read and written with the service token; the owner check is here.
+// Once all three parts are in, the draft is built and checked through the app's own canvas routes as the caller, so a refusal
+// there is the same one the canvas gives.
+import { HttpError } from '../errors.js'
+import { requireAdmin, BODY_LIMIT } from '../builder/routes.js'
+import { loadCatalog } from '../builder/catalog.js'
+import { finishSpec, repairPart, sanitizePartial } from '../builder/proposal-repair.js'
+import { FIRST_STEP, PART_STEPS } from '../builder/proposal.js'
+import { limitOf } from './routes.js'
+
+export const MAX_DRAFTS = 20
+export const KEEP_DAYS = 30
+const DAY = 86_400_000
+const TABLE = '/data/ban_nhap_quy_trinh'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const NOT_FOUND = 'Không tìm thấy bản nháp này'
+const UNCHECKED = 'Chưa kiểm tra được bản nháp, hãy gửi lại phần 3 sau ít phút.'
+const enc = encodeURIComponent
+const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const notesOf = (parts) => [1, 2, 3].flatMap((k) => parts[k]?.notes ?? [])
+const summary = (spec) => ({
+  fields: spec.fields.map(({ id, name, type }) => ({ id, name, type })),
+  lookups: spec.lookups.map(({ view, name }) => ({ view, name })),
+  rules: spec.rules.length,
+  approvals: spec.approvals.map(({ name }) => ({ name })),
+})
+
+export function nhapRoutes(app, { gw, bffToken, deps = {}, log }) {
+  const repair = deps.repairPart ?? repairPart
+  const now = deps.now ?? Date.now
+  const limit = { config: { rateLimit: limitOf(30) } }
+
+  async function find(svc, id, owner) {
+    const row = UUID.test(id) ? (await gw(svc, `${TABLE}?id=eq.${id}&owner=eq.${enc(owner)}&select=*`))[0] : undefined
+    if (!row) throw new HttpError(404, NOT_FOUND)
+    return row
+  }
+
+  // A failed prune is only logged: the draft is saved and the person gets their answer.
+  async function prune(svc, owner) {
+    try {
+      const over = await gw(svc, `${TABLE}?owner=eq.${enc(owner)}&select=id&order=cap_nhat.desc&offset=${MAX_DRAFTS}`)
+      if (over.length) await gw(svc, `${TABLE}?id=in.(${over.map((r) => r.id).join(',')})`, { method: 'DELETE' })
+      await gw(svc, `${TABLE}?cap_nhat=lt.${new Date(now() - KEEP_DAYS * DAY).toISOString()}`, { method: 'DELETE' })
+    } catch (err) {
+      log?.warn({ err, detail: err.detail }, 'nhap: old drafts not deleted')
+    }
+  }
+
+  // The app's own route as the caller. A 400 with a message is a refusal to show; anything else is "could not check".
+  async function through(req, url, payload) {
+    const r = await app.inject({ method: 'POST', url, headers: { authorization: req.headers.authorization }, payload })
+    if (r.statusCode === 200) return { body: r.json() }
+    const message = r.statusCode === 400 ? r.json()?.message : null
+    return { findings: [{ severity: 'error', message: typeof message === 'string' && message ? message : UNCHECKED }] }
+  }
+
+  async function build(req, spec, parts) {
+    const made = await through(req, '/api/admin/canvas/from-spec', { spec, notes: notesOf(parts), aiCriteria: parts[3]?.aiCriteria, ghi: parts[3]?.ghi })
+    if (!made.body) return { findings: made.findings }
+    const checked = await through(req, '/api/admin/canvas/check', { graph: made.body.graph, baseVersion: null })
+    if (!checked.body) return { findings: checked.findings }
+    const { graph, findings, keyStatus } = checked.body
+    const steps = graph.nodes.filter((n) => n.kind === 'approval' || n.kind === 'approvalTask').map(({ id, name }) => ({ id, name }))
+    return { findings, keyStatus, steps }
+  }
+
+  app.post('/api/admin/canvas/nhap', { bodyLimit: BODY_LIMIT, ...limit }, async (req) => {
+    requireAdmin(req.user)
+    const { nhap, phan, noiDung } = isPlain(req.body) ? req.body : {}
+    if (![1, 2, 3].includes(phan)) throw new HttpError(400, 'Phần không hợp lệ')
+    const owner = req.user.username
+    const svc = await bffToken()
+    const draft = nhap == null ? null : await find(svc, nhap, owner)
+    if (phan > 1 && !draft?.noi_dung.parts?.[phan - 1]) throw new HttpError(400, 'Hãy gửi phần trước đó trước')
+    const catalog = await loadCatalog(gw, svc)
+    const base = sanitizePartial(draft?.noi_dung.spec, phan)
+    let r
+    try { r = repair(phan, noiDung, { catalog, base }) } catch { r = null }
+    const failedNote = [{ step: FIRST_STEP[phan], kind: 'fill', code: 'part_failed', params: { part: phan, steps: PART_STEPS[phan] } }]
+    if (!r && !draft) return { nhap: null, ten: '', phan, kept: summary(finishSpec({})), notes: failedNote, failed: true, complete: false }
+
+    const spec = r ? r.spec : finishSpec(base)
+    const parts = { ...draft?.noi_dung.parts }
+    for (const k of [1, 2, 3]) if (k > phan) delete parts[k]
+    parts[phan] = r ? { notes: r.notes, aiCriteria: r.aiCriteria, ghi: r.ghi } : { failed: true, notes: failedNote }
+    const row = { ten: spec.name, noi_dung: { spec, parts }, cap_nhat: new Date(now()).toISOString() }
+    let id = nhap
+    if (draft) await gw(svc, `${TABLE}?id=eq.${nhap}&owner=eq.${enc(owner)}`, { method: 'PATCH', body: row })
+    else id = (await gw(svc, TABLE, { method: 'POST', body: { owner, tao_luc: row.cap_nhat, ...row } }))[0].id
+    await prune(svc, owner)
+
+    const complete = Boolean(parts[1] && parts[2] && parts[3])
+    return { nhap: id, ten: spec.name, phan, kept: summary(spec), notes: parts[phan].notes, failed: !r, complete, ...(complete && await build(req, spec, parts)) }
+  })
+
+  app.get('/api/admin/canvas/nhap', limit, async (req) => {
+    requireAdmin(req.user)
+    const rows = await gw(await bffToken(), `${TABLE}?owner=eq.${enc(req.user.username)}&select=id,ten,cap_nhat&order=cap_nhat.desc`)
+    return { items: rows.map((r) => ({ id: r.id, ten: r.ten, capNhat: r.cap_nhat })) }
+  })
+
+  app.get('/api/admin/canvas/nhap/:id', limit, async (req) => {
+    requireAdmin(req.user)
+    const { spec, parts } = (await find(await bffToken(), req.params.id, req.user.username)).noi_dung
+    return { spec, notes: notesOf(parts), aiCriteria: parts[3]?.aiCriteria ?? [], ghi: parts[3]?.ghi ?? [] }
+  })
+
+  app.delete('/api/admin/canvas/nhap/:id', limit, async (req) => {
+    requireAdmin(req.user)
+    const svc = await bffToken()
+    await find(svc, req.params.id, req.user.username)
+    await gw(svc, `${TABLE}?id=eq.${req.params.id}&owner=eq.${enc(req.user.username)}`, { method: 'DELETE' })
+    return { ok: true }
+  })
+}

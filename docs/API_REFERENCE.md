@@ -71,6 +71,10 @@ Mọi route khung vẽ cần `quan-tri-quy-trinh`; sửa quy trình đã có c�
 | `POST /api/admin/canvas/try` | `quan-tri-quy-trinh` | Sơ đồ và giá trị thử | Đường đi của một hồ sơ thử qua sơ đồ, không tạo hồ sơ thật |
 | `POST /api/admin/canvas/try-batch` | `quan-tri-quy-trinh` | Sơ đồ và 1-12 bộ giá trị thử | Đường đi của từng bộ giá trị thử, không đọc hồ sơ nào |
 | `POST /api/admin/canvas/import` | `quan-tri-quy-trinh` | Gói tệp BPMN và DMN (tối đa 3 MB) | Sơ đồ đọc từ gói và các tham chiếu chưa khớp với tổ chức |
+| `POST /api/admin/canvas/nhap` | `quan-tri-quy-trinh` | `{ nhap?, phan, noiDung }` | Gửi phần 1-3 của bản nháp quy trình mới (soạn từng phần bằng mã sửa của trợ lý trong ứng dụng); đủ ba phần thì trả thêm kết quả kiểm tra. `404` bản nháp của người khác |
+| `GET /api/admin/canvas/nhap` | `quan-tri-quy-trinh` | Không có | Các bản nháp của chính mình, mới nhất trước |
+| `GET /api/admin/canvas/nhap/:id` | `quan-tri-quy-trinh` | Không có | `{ spec, notes, aiCriteria, ghi }` của một bản nháp để mở trên khung vẽ |
+| `DELETE /api/admin/canvas/nhap/:id` | `quan-tri-quy-trinh` | Không có | Xóa bản nháp |
 | `GET /api/admin/canvas/templates` | `quan-tri-quy-trinh` | Không có | Danh sách quy trình mẫu: mã, tên, mô tả |
 | `GET /api/admin/canvas/templates/:id` | `quan-tri-quy-trinh` | Không có | Sơ đồ của một quy trình mẫu, chưa có mã quy trình |
 | `POST /api/admin/canvas/remap` | `quan-tri-quy-trinh` | `{ graph, mapping }` | Sơ đồ sau khi thay các tham chiếu chưa khớp |

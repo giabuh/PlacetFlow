@@ -41,6 +41,7 @@ import { loadSources, lookupHandler } from './sources/lookup.js'
 import { deployBundled, deploySystem } from './workflow/deploy.js'
 import { packageToGraph } from './canvas/codec.js'
 import { canvasRoutes } from './canvas/routes.js'
+import { nhapRoutes } from './canvas/nhap.js'
 import { clearOrgCache } from './canvas/org.js'
 import { checkGraph } from './canvas/check.js'
 import { suggestRoutes } from './builder/suggest.js'
@@ -190,6 +191,7 @@ appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
+nhapRoutes(app, ctx)
 goiRoutes(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
