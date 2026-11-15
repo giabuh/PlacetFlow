@@ -12,7 +12,7 @@ set -a; . ./.env; set +a
 export MSYS_NO_PATHCONV=1
 
 [ "${MCP_ENABLED:-}" = 1 ] || { echo "Cửa MCP đang tắt: thêm MCP_ENABLED=1 vào .env rồi chạy scripts/up.sh" >&2; exit 1; }
-public=${PUBLIC_URL:-http://localhost:9080}
+public=${PUBLIC_URL:-http://localhost:9080}; public=${public%/}  # a trailing slash would give //mcp
 
 kc=http://127.0.0.1:8081/auth
 kc_token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=admin \
@@ -46,12 +46,16 @@ fi
 
 # Scopes: no `roles` (the token carries no realm or account roles and no `account` audience); `offline_access` optional.
 scope_id() { curl -sf "${A[@]}" "$R/client-scopes" | jq -r --arg n "$1" '.[] | select(.name == $n) | .id'; }
-roles_id=$(scope_id roles); off_id=$(scope_id offline_access)
-[ -z "$roles_id" ] || curl -sf -X DELETE "${A[@]}" "$R/clients/$id/default-client-scopes/$roles_id" >/dev/null
+off_id=$(scope_id offline_access)
+# microprofile-jwt too: its `groups` mapper can put realm role names in the token when a client asks for that scope.
+for n in roles microprofile-jwt; do
+  sid=$(scope_id "$n")
+  [ -z "$sid" ] || { curl -sf -X DELETE "${A[@]}" "$R/clients/$id/default-client-scopes/$sid" >/dev/null; curl -sf -X DELETE "${A[@]}" "$R/clients/$id/optional-client-scopes/$sid" >/dev/null; }
+done
 [ -z "$off_id" ] || curl -sf -X PUT "${A[@]}" "$R/clients/$id/optional-client-scopes/$off_id" >/dev/null
 
-# Brute-force detection: PUT the realm back with that one field changed.
-curl -sf "${A[@]}" "$R" | jq '.bruteForceProtected = true' | curl -sf -X PUT "${A[@]}" --data-binary @- "$R" >/dev/null
+# Brute-force detection: a minimal update, Keycloak leaves the realm fields that are absent as they are.
+curl -sf -X PUT "${A[@]}" -d '{"bruteForceProtected":true}' "$R" >/dev/null
 
 . ./scripts/kc-token-exchange.sh
 

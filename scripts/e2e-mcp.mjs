@@ -101,7 +101,7 @@ check(`3 initialize, then tools/list gives ${TOOLS} tools`, !!init.result && nam
 
 const hn = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'hom_nay', arguments: {} } })
 const text = hn.result?.content?.map((x) => x.text).join('\n') ?? ''
-check('4 tools/call hom_nay: no error, text has the username', hn.result && !hn.result.isError && text.includes(USER), text.slice(0, 120) || JSON.stringify(hn))
+check('4 tools/call hom_nay: no error, text has the username', hn.result && !hn.result.isError && text.includes(USER), hn.error?.message ?? text.slice(0, 120))
 
 // accept: json picks the account REST API; without it /account is the (public) console page
 const get = (path) => fetch(`${URL_}${path}`, { headers: { authorization: `Bearer ${access}`, accept: 'application/json' } }).then((r) => r.status)
@@ -111,7 +111,7 @@ const ac = await get('/auth/realms/placetflow/account'); check('7 MCP token on t
 
 const p2 = pkce()
 const s2 = await signIn(jar, p2)
-check('8 second sign-in in the same jar: no login, no consent form', !s2.login && !s2.consent, JSON.stringify(s2))
+check('8 second sign-in in the same jar: no login, no consent form', !s2.login && !s2.consent, `login=${!!s2.login} consent=${!!s2.consent}`)
 
 const refresh = tok.body.refresh_token
 const rf = await tokenReq({ grant_type: 'refresh_token', refresh_token: refresh })

@@ -37,6 +37,7 @@ plugin_configs:
             return function(conf, ctx)
               local core = require("apisix.core")
               -- openid-connect reads the token from either header and the scheme is case-insensitive: gate every JWT sent
+              -- (keep in step with the other copy of this token-collecting code, in the other route's plugin)
               local bodies = {}
               for _, v in ipairs({ (core.request.header(ctx, "Authorization") or ""):match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(.*)$") or "",
                                    core.request.header(ctx, "X-Access-Token") or "" }) do
@@ -97,6 +98,7 @@ routes:
             return function(conf, ctx)
               local core = require("apisix.core")
               -- openid-connect reads the token from either header and the scheme is case-insensitive: gate every JWT sent
+              -- (keep in step with the other copy of this token-collecting code, in the other route's plugin)
               local bodies = {}
               for _, v in ipairs({ (core.request.header(ctx, "Authorization") or ""):match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(.*)$") or "",
                                    core.request.header(ctx, "X-Access-Token") or "" }) do
@@ -202,7 +204,7 @@ routes:
               end
               -- behind a TLS terminator keep its https, else Keycloak advertises http://host:9080 endpoints
               local core = require("apisix.core")
-              local https = core.request.header(ctx, "X-Forwarded-Proto") == "https"
+              local https = (core.request.header(ctx, "X-Forwarded-Proto") or ""):lower() == "https"
               core.request.set_header(ctx, "X-Forwarded-Proto", https and "https" or ctx.var.scheme)
               core.request.set_header(ctx, "X-Forwarded-Port", https and "443" or ctx.var.server_port)
             end
