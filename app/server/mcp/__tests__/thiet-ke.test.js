@@ -185,3 +185,25 @@ test('chay_thu_quy_trinh does not blame the draft for a wrong decision', async (
   const r = await by.chay_thu_quy_trinh.run({ nhap: ID, ca: [{ giaTri: values, quyetDinh: { duyet_1: 'x' } }] }, c)
   assert.ok(r.isError && r.text.includes('Lựa chọn không hợp lệ') && r.text.includes('quyetDinh') && !r.text.includes('sửa bản nháp'))
 })
+
+test('chay_thu_quy_trinh tries with the default manager and everyone as senders, and says so', async () => {
+  const c = ctx(route({
+    'POST /api/admin/canvas/from-spec': { graph: { process: { name: 'Đề nghị', managers: [], starters: [] } }, notes: [] },
+    'GET /api/admin/builder/catalog': { roles: [{ ma: 'nhan-vien' }, { ma: 'quan-tri-quy-trinh' }, { ma: 'phong-dao-tao', phong_ban: 'Đào tạo' }] },
+    'POST /api/admin/canvas/try-batch': { results: [{ path: [], reasons: [], outcome: 'approved', stoppedAt: null }] },
+  }))
+  c.user = { roles: ['quan-tri-quy-trinh', 'nhan-vien', 'phong-dao-tao'] }
+  const r = await by.chay_thu_quy_trinh.run({ nhap: ID, ca: [{ giaTri: values }] }, c)
+  const sentToCheck = c.seen.find((s) => s[1].endsWith('/check'))[2].graph.process
+  assert.deepEqual([sentToCheck.managers, sentToCheck.starters], [['phong-dao-tao'], null])
+  assert.ok(r.text.includes('Chạy thử với nhóm quản lý mặc định và mọi người cùng gửi'))
+})
+
+test('soan_quy_trinh lists the managers and starters findings under the canvas heading, not among the errors', async () => {
+  const c = ctx({ 'POST /api/admin/canvas/nhap': { ...sent, phan: 3, complete: true, keyStatus: 'new', steps: [],
+    findings: [{ severity: 'error', code: 'managers-empty', message: 'Hãy chọn nhóm quản lý' }, { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi' }, { severity: 'error', code: 'x', message: 'Thiếu mẫu' }] } })
+  const r = await by.soan_quy_trinh.run({ nhap: ID, phan: 3, noiDung: {} }, c)
+  const [errs, canvas] = r.text.split('Chọn trên khung vẽ khi mở bản nháp:')
+  assert.ok(errs.includes('Thiếu mẫu') && !errs.includes('nhóm quản lý'))
+  assert.ok(canvas.includes('Hãy chọn nhóm quản lý') && canvas.includes('Hãy chọn nhóm được gửi'))
+})

@@ -8,6 +8,13 @@ import { MAX_TEXT, idOf, typed, refused } from '../van-ban.js'
 const enc = encodeURIComponent
 const NO_ROLE = refused(403)
 const fail = (r, fallback) => (r.status === 403 ? { text: NO_ROLE, isError: true } : { text: (typeof r.body?.message === 'string' && r.body.message) || fallback, isError: true })
+// Who manages and who may send a process is a person's choice on the canvas, so the design parts never set it.
+const ON_CANVAS = /^(managers|starters)-/
+// For the try only (never stored). Same rule as web/src/features/canvas/model/managers.js defaultManager: server code must not import web code.
+const defaultManager = (userRoles, catalogRoles) => {
+  const held = (catalogRoles ?? []).filter((r) => r.ma !== 'quan-tri-quy-trinh' && r.ma !== 'admin' && userRoles.includes(r.ma))
+  return (held.find((r) => String(r.phong_ban ?? '').trim()) ?? held.find((r) => r.ma !== 'nhan-vien'))?.ma ?? null
+}
 const messages = (findings) => (Array.isArray(findings) ? findings : []).map((f) => `- ${typed(f.message, 300)}`)
 
 // The repair notes in words, as the web assistant says them, naming canvas blocks instead of numbered steps.
@@ -107,10 +114,12 @@ const soanQuyTrinh = {
     if (d.failed) out.push(`Phần này chưa dùng được, hãy gửi lại phần ${d.phan}`)
     if (d.notes?.length) out.push('Ghi chú:\n' + d.notes.map((n) => `- ${n.code}: ${NOTE_TEXT[n.code]?.(n.params ?? {}) ?? ''}`).join('\n'))
     if (d.complete) {
-      const errors = (d.findings ?? []).filter((f) => f.severity === 'error')
-      const warnings = (d.findings ?? []).filter((f) => f.severity !== 'error')
+      const canvasOnes = (d.findings ?? []).filter((f) => ON_CANVAS.test(f.code ?? ''))
+      const errors = (d.findings ?? []).filter((f) => f.severity === 'error' && !canvasOnes.includes(f))
+      const warnings = (d.findings ?? []).filter((f) => f.severity !== 'error' && !canvasOnes.includes(f))
       out.push(`Đã đủ ba phần. Trạng thái khóa: ${d.keyStatus ?? 'chưa rõ'}`)
       if (errors.length) out.push('Lỗi:\n' + messages(errors).join('\n'))
+      if (canvasOnes.length) out.push('Chọn trên khung vẽ khi mở bản nháp:\n' + messages(canvasOnes).join('\n'))
       if (warnings.length) out.push('Cảnh báo:\n' + messages(warnings).join('\n'))
       if (d.steps?.length) out.push('Các bước duyệt (mã dùng cho quyetDinh khi chạy thử):\n' + d.steps.map((s) => `- ${s.id}: ${typed(s.name)}`).join('\n'))
       if (d.nhap) out.push(`Mở bản nháp trên khung vẽ để xem và sửa (làm trên web): ${c.link(`khung-ve?ban-nhap=${d.nhap}`)}`)
@@ -143,7 +152,12 @@ const chayThu = {
     const { spec, notes, aiCriteria, ghi } = d.body
     const made = await c.post('/api/admin/canvas/from-spec', { spec, notes, aiCriteria, ghi })
     if (made.status !== 200 || !made.body) return fail(made, 'Chưa dựng được bản nháp.')
-    const checked = await c.post('/api/admin/canvas/check', { graph: made.body.graph, baseVersion: null })
+    const cat = await c.get('/api/admin/builder/catalog')
+    const g = made.body.graph
+    const p = g?.process
+    const manager = p?.managers?.length ? null : defaultManager(c.user?.roles ?? [], cat.body?.roles)
+    const tried = !p ? g : { ...g, process: { ...p, managers: manager ? [manager] : p.managers, starters: p.starters?.length ? p.starters : null } }
+    const checked = await c.post('/api/admin/canvas/check', { graph: tried, baseVersion: null })
     if (checked.status !== 200 || !checked.body) return fail(checked, 'Chưa kiểm tra được bản nháp.')
     const { graph } = checked.body
     const runs = ca.map((x) => ({ values: x.giaTri, looked: x.traCuu ?? {}, choices: x.quyetDinh ?? {}, timeouts: [], staffValues: {} }))
@@ -155,7 +169,7 @@ const chayThu = {
         found.length ? 'Hãy sửa bản nháp trước khi chạy thử' : 'Hãy kiểm tra lại quyetDinh: mã bước duyệt lấy từ kết quả soan_quy_trinh, quyết định phải là duyet, tu-choi hoặc bo-sung mà bước đó có.'].join('\n'), isError: true }
     }
     if (t.status !== 200 || !Array.isArray(t.body?.results)) return fail(t, 'Chưa chạy thử được.')
-    return { text: t.body.results.map((res, i) => caText(graph, res, i)).join('\n\n'), log: { cau: `chay_thu_quy_trinh ${idOf(nhap)} ${ca.length} ca` } }
+    return { text: [...t.body.results.map((res, i) => caText(graph, res, i)), 'Chạy thử với nhóm quản lý mặc định và mọi người cùng gửi; hãy chọn hai mục này trên khung vẽ trước khi triển khai.'].join('\n\n'), log: { cau: `chay_thu_quy_trinh ${idOf(nhap)} ${ca.length} ca` } }
   },
 }
 
