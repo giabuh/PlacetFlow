@@ -44,7 +44,7 @@ async function harness(t, { user = ADMIN, repairPart } = {}) {
   t.after(() => app.close())
   const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
   const send = (phan, noiDung, nhap) => call('POST', '/api/admin/canvas/nhap', { ...(nhap && { nhap }), phan, noiDung })
-  return { rows, call, send, tick: (ms) => { clock += ms }, set: (ms) => { clock = ms }, now }
+  return { app, rows, call, send, tick: (ms) => { clock += ms }, set: (ms) => { clock = ms }, now }
 }
 const whole = async (h) => {
   const a = (await h.send(1, P1)).json()
@@ -147,6 +147,20 @@ test('a failed part 3 still completes the draft and builds without its blocks', 
   assert.equal(c.complete, true)
   assert.ok(Array.isArray(c.findings), JSON.stringify(c))
   assert.deepEqual(c.steps, [])
+})
+
+test('a 429 or 5xx from the self-call after part 3 gives the generic finding, no steps, and the draft is saved', async (t) => {
+  for (const statusCode of [429, 503]) {
+    const h = await harness(t)
+    const a = (await h.send(1, P1)).json()
+    await h.send(2, P2, a.nhap)
+    const real = h.app.inject.bind(h.app)
+    h.app.inject = (o) => (/from-spec|check/.test(o.url) ? Promise.resolve({ statusCode, json: () => ({}) }) : real(o))
+    const c = (await h.send(3, P3, a.nhap)).json()
+    assert.deepEqual(c.findings, [{ severity: 'error', message: 'Chưa kiểm tra được bản nháp, hãy gửi lại phần 3 sau ít phút.' }])
+    assert.ok(!c.steps?.length, JSON.stringify(c.steps))
+    assert.equal(h.rows.length, 1)
+  }
 })
 
 test("another person's draft is 404 on read, write and delete", async (t) => {

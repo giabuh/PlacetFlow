@@ -56,3 +56,8 @@ test('F5 verifyMcp refuses a token that names no person', async () => {
   await refused(verify(`Bearer ${await t()}`))
   await refused(verify(`Bearer ${await t('')}`))
 })
+
+test('resourceOf drops trailing slashes of PUBLIC_URL', () => {
+  assert.equal(resourceOf({ PUBLIC_URL: 'https://x.example///' }), 'https://x.example/mcp')
+  assert.equal(resourceOf({}), 'http://localhost:9080/mcp')
+})

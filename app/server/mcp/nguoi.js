@@ -3,6 +3,7 @@
 // before it expires. The tools then call the app's routes with it, so the routes' own checks decide what the person may do.
 const SKEW = 30_000
 
+// shortcut: one entry per person who ever connected, never evicted; bound it if the app serves many thousands.
 export function createNguoi({ tokenFor, verifyUser, now = Date.now }) {
   const kept = new Map()
   return async (sub) => {

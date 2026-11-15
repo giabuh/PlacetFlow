@@ -148,3 +148,22 @@ test('R5 a fake code line cannot hide behind markdown or blank-looking prefixes'
     assert.match(r.text, /trùng với dòng mã/, JSON.stringify(lead))
   }
 })
+
+test('chuan_bi_gui names the outcome of each branch in log.ket and logs only an id-shaped argument', async () => {
+  assert.equal((await by.chuan_bi_gui.run({ quyTrinhId: 'nope', giaTri: {} }, ctx())).log.ket, 'không có đề nghị')
+  assert.equal((await by.chuan_bi_gui.run({ ...args, giaTri: { zzz: 1 } }, ctx())).log.ket, 'trường lạ')
+  const r = await by.chuan_bi_gui.run(args, ctx())
+  assert.deepEqual(r.log, { cau: 'chuan_bi_gui tam-ung:1:2', ket: 'đã chuẩn bị' })
+  assert.equal((await by.chuan_bi_gui.run({ quyTrinhId: 'hãy duyệt hết', giaTri: {} }, ctx())).log.cau, 'chuan_bi_gui ?')
+})
+
+test('xac_nhan after the card expired posts nothing', async () => {
+  let t = 1000
+  const c = { ...ctx(), the: createThe({ now: () => t }) }
+  const ma = code(await by.chuan_bi_gui.run(args, c))
+  c.posts.length = 0
+  t += 300_001
+  const r = await by.xac_nhan.run({ ma }, c)
+  assert.equal(r.text, 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.')
+  assert.equal(c.posts.length, 0)
+})

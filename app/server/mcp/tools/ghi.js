@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP tools that prepare or change something: a prepare tool lays out what will be done and a one-time code, xac_nhan
 // does it only after the person has said yes. routes.js takes the list from here.
-import { typed, quoted, refused, MAX_TEXT } from '../van-ban.js'
+import { typed, quoted, refused, idOf, MAX_TEXT } from '../van-ban.js'
 import { createChuanBi } from '../../tro-ly/chuan-bi.js'
 import { isSystemProcess } from '../../workflow/system.js'
 import { vnd } from '../../ekg/format.js'
@@ -27,34 +27,34 @@ const chuanBiGui = {
     const list = await c.get('/api/processes')
     if (list.status !== 200 || !Array.isArray(list.body)) return { text: msg(list, 'Không đọc được danh mục.'), isError: true }
     const p = list.body.find((x) => x.id === quyTrinhId)
-    const log = { cau: `chuan_bi_gui ${String(quyTrinhId).slice(0, 100)}` }
-    if (!p) return { text: 'Không có đề nghị này trong danh mục của bạn', log }
+    const log = { cau: `chuan_bi_gui ${idOf(quyTrinhId)}` }
+    if (!p) return { text: 'Không có đề nghị này trong danh mục của bạn', log: { ...log, ket: 'không có đề nghị' } }
     if ((p.fields ?? []).some((f) => (f.id === 'attachment' || f.type === 'file') && f.required)) {
-      return { text: `${p.name} cần đính kèm tệp, việc này phải làm trên web: ${c.link(`quy-trinh/${p.key ?? p.id}`)}`, log }
+      return { text: `${p.name} cần đính kèm tệp, việc này phải làm trên web: ${c.link(`quy-trinh/${p.key ?? p.id}`)}`, log: { ...log, ket: 'cần tệp' } }
     }
     const web = c.link(`quy-trinh/${p.key ?? p.id}`)
     const known = new Set((p.fields ?? []).map((f) => f.id))
     const unknown = Object.keys(giaTri ?? {}).filter((k) => !known.has(k))
-    if (unknown.length) return { text: `Không có trường ${unknown.slice(0, 10).map((k) => typed(k, 60)).join(', ')} trong ${p.name}. Hãy xem danh_muc_de_nghi.`, log }
+    if (unknown.length) return { text: `Không có trường ${unknown.slice(0, 10).map((k) => typed(k, 60)).join(', ')} trong ${p.name}. Hãy xem danh_muc_de_nghi.`, log: { ...log, ket: 'trường lạ' } }
     const lines = []
     for (const [k, v] of Object.entries(giaTri)) {
       const label = name(k)
-      if (!['string', 'number', 'boolean'].includes(typeof v)) return { text: `Giá trị trường ${typed(label, 60)} phải là chữ, số hoặc đúng/sai.`, log }
+      if (!['string', 'number', 'boolean'].includes(typeof v)) return { text: `Giá trị trường ${typed(label, 60)} phải là chữ, số hoặc đúng/sai.`, log: { ...log, ket: 'giá trị sai kiểu' } }
       const s = String(v)
-      if (looksLikeCode(s)) return { text: `Giá trị trường ${typed(label, 60)} có một dòng trùng với dòng mã của hệ thống, hãy viết lại.`, log }
-      if (s.length > 2000 || s.includes('\"\"\"')) return { text: `Giá trị trường ${typed(label, 60)} quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log }
+      if (looksLikeCode(s)) return { text: `Giá trị trường ${typed(label, 60)} có một dòng trùng với dòng mã của hệ thống, hãy viết lại.`, log: { ...log, ket: 'giá trị lạ' } }
+      if (s.length > 2000 || s.includes('\"\"\"')) return { text: `Giá trị trường ${typed(label, 60)} quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
       lines.push(/^[^\n\r«»\s]([^\n\r«»]*[^\n\r«»\s])?$/.test(s) && s.length <= 200 && !/\s{2,}/.test(s) ? `- ${label}: ${typed(s)}` : quoted(label, s))
     }
     const pre = await c.post('/api/agent/preflight', { processId: p.id, values: giaTri })
-    if (pre.status !== 200) return { text: msg(pre, 'Chưa kiểm tra được đề nghị này.'), isError: true, log }
-    if (pre.body.missing?.length) return { text: `Còn thiếu: ${pre.body.missing.map((m) => m.name).join(', ')}. Hãy hỏi người dùng rồi chuẩn bị lại.`, log }
+    if (pre.status !== 200) return { text: msg(pre, 'Chưa kiểm tra được đề nghị này.'), isError: true, log: { ...log, ket: 'không kiểm tra được' } }
+    if (pre.body.missing?.length) return { text: `Còn thiếu: ${pre.body.missing.map((m) => m.name).join(', ')}. Hãy hỏi người dùng rồi chuẩn bị lại.`, log: { ...log, ket: 'thiếu trường' } }
     const reasons = pre.body.rule?.reasons ?? []
     const body = [`Sắp gửi: ${p.name}`, ...lines,
       ...(pre.body.review ? [`Kiểm tra trước: ${typed(pre.body.review, 500)}`] : []),
       ...reasons.slice(0, 10).map((r) => `- ${typed(r, 300)}`)].join('\n')
-    if (body.length > MAX_TEXT - 200) return { text: `Đề nghị quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log }
+    if (body.length > MAX_TEXT - 200) return { text: `Đề nghị quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
     const ma = c.the.dat(c.sub, { loai: 'gui', processId: p.id, values: giaTri, ten: p.name })
-    return { log, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
+    return { log: { ...log, ket: 'đã chuẩn bị' }, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
   },
 }
 
@@ -124,7 +124,7 @@ const chuanBiTraLai = {
     yKien: { type: 'string', minLength: 1, maxLength: 2000, description: 'Ý kiến gửi kèm, nguyên văn của người dùng' },
   }, required: ['viec', 'quyetDinh', 'yKien'], additionalProperties: false },
   async run({ viec, quyetDinh, yKien }, c) {
-    const log = { cau: `chuan_bi_tra_lai ${String(viec).slice(0, 100)}` }
+    const log = { cau: `chuan_bi_tra_lai ${idOf(viec)}` }
     // The schema enum is not enough: a tool is also reachable with a wrong schema, and every review step offers duyet.
     if (!Object.hasOwn(WORD, quyetDinh)) return { text: NO_DUYET, log }
     if (typeof yKien !== 'string' || !yKien.trim() || yKien.length > 2000) return { text: 'Ý kiến cần từ 1 đến 2000 ký tự.', log }
@@ -160,7 +160,7 @@ const duyet = async (card, c) => {
 
 const traLai = async (card, c) => {
   if (!Object.hasOwn(WORD, card.quyetDinh)) return { text: NO_DUYET, log: { cau: 'xac_nhan tra-lai', ket: 'từ chối thẻ' } }
-  const log = { cau: `xac_nhan tra-lai ${String(card.taskId).slice(0, 100)}` }
+  const log = { cau: `xac_nhan tra-lai ${idOf(card.taskId)}` }
   const l = await rowOf(card.taskId, c)
   if (l.r) return { text: msg(l.r, 'Không đọc được danh sách việc.'), isError: true, log }
   const no = noDecision(l.row)

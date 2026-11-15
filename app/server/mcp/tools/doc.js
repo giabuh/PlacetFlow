@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP tools that only read (the requester's today, the request catalogue, their own requests); routes.js takes them from here.
-import { rows, typed, quoted, refused, REQUESTER, REVIEWER } from '../van-ban.js'
+import { rows, idOf, typed, quoted, refused, REQUESTER, REVIEWER } from '../van-ban.js'
 
 const none = { type: 'object', properties: {}, additionalProperties: false }
 const enc = encodeURIComponent
@@ -85,7 +85,7 @@ const xemHoSo = {
   description: 'Một hồ sơ đang chờ bạn: nội dung người gửi điền, nhãn AI, mức tác động, ý kiến các lượt trước, hồ sơ tương tự và các quyết định có thể chọn.',
   async run({ viec } = {}, c) {
     const id = enc(viec)
-    const log = { cau: `xem_ho_so ${viec}` }
+    const log = { cau: `xem_ho_so ${idOf(viec)}` }
     const r = await c.get(`/api/tasks/${id}`)
     if (r.status !== 200) return { ...fail(r, 'hồ sơ'), log }
     const [imp, sim] = (await Promise.all([c.get(`/api/tasks/${id}/impact?gon=1`), c.get(`/api/tasks/${id}/tuong-tu`)])).map(ok)

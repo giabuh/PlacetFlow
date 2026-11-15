@@ -9,10 +9,13 @@ import { t } from '../../core/terms.js'
 const CLIENT_ID = 'placetflow-mcp'
 const address = `${location.origin}/mcp`
 const copied = ref('')
+let timer
 const copy = async (text) => {
   try {
     await navigator.clipboard.writeText(text)
     copied.value = text
+    clearTimeout(timer)
+    timer = setTimeout(() => { copied.value = '' }, 2000) // so a second copy is announced again
   } catch { copied.value = '' } // blocked clipboard: the value stays on screen to select by hand
 }
 
@@ -51,11 +54,11 @@ const biet = [
   <div class="flex flex-col gap-4">
     <UiPanel title="Địa chỉ để dán vào trợ lý" description="Hai giá trị bạn cần cho cả Claude và ChatGPT.">
       <dl class="flex flex-col gap-3">
-        <div v-for="[label, value] in [['Địa chỉ cửa MCP', address], ['Mã máy khách (OAuth Client ID)', CLIENT_ID]]" :key="label" class="flex flex-wrap items-center gap-3">
+        <div v-for="[label, what, value] in [['Địa chỉ cửa MCP', 'địa chỉ cửa MCP', address], ['Mã máy khách (OAuth Client ID)', 'mã máy khách', CLIENT_ID]]" :key="label" class="flex flex-wrap items-center gap-3">
           <dt class="w-full text-small font-semibold text-fog sm:w-60">{{ label }}</dt>
           <dd class="min-w-0 flex-1 rounded-input border border-smoke bg-paper px-3 py-2 font-mono text-small text-charcoal wrap-anywhere select-all">{{ value }}</dd>
-          <UiButton size="sm" :aria-label="`Chép ${label.toLowerCase()}`" @click="copy(value)">{{ copied === value ? 'Đã chép' : 'Chép' }}</UiButton>
-          <span role="status" class="sr-only">{{ copied === value ? `Đã chép ${label.toLowerCase()}` : '' }}</span>
+          <UiButton size="sm" @click="copy(value)">{{ copied === value ? 'Đã chép' : `Chép ${what}` }}</UiButton>
+          <span role="status" class="sr-only">{{ copied === value ? `Đã chép ${what}` : '' }}</span>
         </div>
       </dl>
     </UiPanel>

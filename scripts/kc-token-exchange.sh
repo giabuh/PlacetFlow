@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Sourced by setup-chat.sh and setup-mcp.sh (needs $kc and $kc_token set): lets the client placetflow-bff get an access token for a
 # person (token exchange, audience placetflow-web), so the chat assistant and the MCP door read data as the person who asked.
-# Only placetflow-bff gets the grant. Safe to run again.
-# 1b. Token exchange for the chat assistant (preview feature, enabled in docker-compose.yml). Safe to run again.
+# Token exchange is a preview feature (enabled in docker-compose.yml). Only placetflow-bff gets the grant. Safe to run again.
 A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
 R=$kc/admin/realms/placetflow
 cid() { curl -sf "${A[@]}" "$R/clients?clientId=$1" | jq -r '.[0].id'; }

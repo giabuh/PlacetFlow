@@ -1299,6 +1299,13 @@ test('after the hand-over the address no longer holds ban-nhap', async () => {
   assert.doesNotMatch(screen.addresses.join(), /ban-nhap/)
 })
 
+test('?ban-nhap=<id> on an existing process board reads and hands over no draft', async () => {
+  const screen = await open({ routes: SERVER_ROUTES, serverDraft: 'd1' })
+  assert.ok(!screen.calls.some((c) => c.path === SERVER_DRAFT))
+  assert.equal(screen.posted(FROM_SPEC).length, 0)
+  assert.doesNotMatch(screen.text(), /Dùng AI ngoài|Từ trợ lý/)
+})
+
 test('an unknown draft id shows the not-found line and leaves the board empty', async () => {
   const gone = thrown(404, { message: 'Không tìm thấy bản nháp này' })
   const screen = await open({ processKey: null, routes: { ...SERVER_ROUTES, '/admin/canvas/nhap/zz': gone }, serverDraft: 'zz' })

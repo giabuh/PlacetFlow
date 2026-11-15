@@ -6,7 +6,7 @@ import { HttpError } from '../errors.js'
 import { jwks } from '../infra/platform.js'
 
 export const MCP_CLIENT = 'placetflow-mcp'
-export const resourceOf = (env = process.env) => `${env.PUBLIC_URL ?? 'http://localhost:9080'}/mcp`
+export const resourceOf = (env = process.env) => `${(env.PUBLIC_URL ?? 'http://localhost:9080').replace(/\/+$/, '')}/mcp`
 
 export function createVerifyMcp({ jwks, issuer, resource }) {
   // jwtVerify skips a check whose option is undefined, so an empty one must stop the build, not weaken the check.

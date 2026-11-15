@@ -3,7 +3,7 @@
 // process sent to a server-side draft (repaired like the app's own assistant), and sample cases tried on that draft. The draft
 // is opened on the web canvas through a link; nothing here deploys.
 import { catalogLines, PARAMETERS, PART_TEXT } from '../../builder/proposal-prompts.js'
-import { MAX_TEXT, typed, refused } from '../van-ban.js'
+import { MAX_TEXT, idOf, typed, refused } from '../van-ban.js'
 
 const enc = encodeURIComponent
 const NO_ROLE = refused(403)
@@ -115,7 +115,7 @@ const soanQuyTrinh = {
       if (d.steps?.length) out.push('Các bước duyệt (mã dùng cho quyetDinh khi chạy thử):\n' + d.steps.map((s) => `- ${s.id}: ${typed(s.name)}`).join('\n'))
       if (d.nhap) out.push(`Mở bản nháp trên khung vẽ để xem và sửa (làm trên web): ${c.link(`khung-ve?ban-nhap=${d.nhap}`)}`)
     }
-    return { text: out.join('\n'), log: { cau: `soan_quy_trinh ${d.nhap ?? '-'} phan ${phan}` } }
+    return { text: out.join('\n'), log: { cau: `soan_quy_trinh ${idOf(d.nhap ?? '-')} phan ${phan}` } }
   },
 }
 
@@ -155,7 +155,7 @@ const chayThu = {
         found.length ? 'Hãy sửa bản nháp trước khi chạy thử' : 'Hãy kiểm tra lại quyetDinh: mã bước duyệt lấy từ kết quả soan_quy_trinh, quyết định phải là duyet, tu-choi hoặc bo-sung mà bước đó có.'].join('\n'), isError: true }
     }
     if (t.status !== 200 || !Array.isArray(t.body?.results)) return fail(t, 'Chưa chạy thử được.')
-    return { text: t.body.results.map((res, i) => caText(graph, res, i)).join('\n\n'), log: { cau: `chay_thu_quy_trinh ${nhap} ${ca.length} ca` } }
+    return { text: t.body.results.map((res, i) => caText(graph, res, i)).join('\n\n'), log: { cau: `chay_thu_quy_trinh ${idOf(nhap)} ${ca.length} ca` } }
   },
 }
 

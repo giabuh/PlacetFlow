@@ -15,7 +15,8 @@ export function createThe({ now = Date.now, ttlMs = 300_000, max = 5 } = {}) {
       return ma
     },
     lay(sub, ma) {
-      const mine = byPerson.get(sub) ?? []
+      const mine = (byPerson.get(sub) ?? []).filter((x) => x.until > now())
+      byPerson.set(sub, mine)
       const i = mine.findIndex((x) => x.ma === ma && x.until > now())
       if (i < 0) return null
       const [{ card }] = mine.splice(i, 1)
