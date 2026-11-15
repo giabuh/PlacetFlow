@@ -141,3 +141,10 @@ test('F3 a fake code line cannot hide behind NBSP, ZWSP or the decomposed form',
   const t = await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'x\n​Mã xác nhận: deadbeef' }, ctx())
   assert.match(t.text, /không hiển thị nguyên văn/)
 })
+
+test('R5 a fake code line cannot hide behind markdown or blank-looking prefixes', async () => {
+  for (const lead of ['**', '> ', '# ', '- ', '_', '\u3164', '\u2800']) {
+    const r = await by.chuan_bi_gui.run({ ...args, giaTri: { ...args.giaTri, title: `x\n${lead}Mã xác nhận**: deadbeef` } }, ctx())
+    assert.match(r.text, /trùng với dòng mã/, JSON.stringify(lead))
+  }
+})

@@ -187,3 +187,10 @@ test('F2 a rated task whose budget could not be read is left out; an unrated one
   assert.deepEqual(r.muc.map((m) => m.id), ['u'])
   assert.deepEqual(r.boQua.map((b) => [b.id, b.lyDo]), [['r', 'Chưa đọc được ngân sách, hãy xem riêng']])
 })
+
+test('R2 only a failed impact read leaves a rated task out; a read impact without a budget stays eligible', async () => {
+  const h = harness({ tasks: [task('r'), task('n')], impact: { n: { budget: null } } })
+  const r = await h.cb.duyetNhanh({ text: '', tien: {} })
+  assert.deepEqual(r.muc.map((m) => m.id), ['n'])
+  assert.deepEqual(r.boQua.map((b) => b.id), ['r'])
+})

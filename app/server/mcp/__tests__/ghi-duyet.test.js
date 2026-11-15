@@ -221,3 +221,21 @@ test('F4 chuan_bi_tra_lai encodes a viec argument in the web link', async () => 
   const r = await by.chuan_bi_tra_lai.run({ viec: 'a/../b?x#', quyetDinh: 'tu-choi', yKien: 'x\n"""' }, ctx())
   assert.ok(r.text.includes('http://x/#/viec/a%2F..%2Fb%3Fx%23'), r.text)
 })
+
+test('R1 asked tasks the quick approval skipped are named: system process, out of range, list unreadable', async () => {
+  const c = ctx({ list: [row('s1', { processKey: 'xac-nhan-lien-thong' }), row('o1'), row('t1')], impact: { s1: budget(1e6, 9e6), o1: budget(9e6, 9e6), t1: budget(1e6, 9e6) } })
+  const r = await by.chuan_bi_duyet.run({ viec: ['s1', 'o1', 't1'], duoi: 2e6 }, c)
+  for (const s of ['«s1»: là xác nhận liên thông. http://x/#/viec/s1', '«o1»: ngoài khoảng tiền đã nêu. http://x/#/viec/o1']) assert.ok(r.text.includes(s), s)
+  assert.doesNotMatch(r.text, /«t1»/)
+  let n = 0
+  const c2 = ctx({ list: [row('s1', { processKey: 'xac-nhan-lien-thong' })] })
+  const get = c2.get
+  c2.get = async (p) => (p === '/api/tasks' && ++n > 1 ? { status: 500, body: null } : get(p))
+  assert.match((await by.chuan_bi_duyet.run({ viec: ['s1', 'zz'] }, c2)).text, /«zz»: chưa đọc được danh sách việc/)
+})
+
+test('R4 more than ten left out says how many more and links the inbox', async () => {
+  const ids = Array.from({ length: 13 }, (_, i) => `h${i}`)
+  const r = await by.chuan_bi_duyet.run({}, ctx({ list: ids.map((id) => row(id, { impactLevel: 'cao' })), impact: Object.fromEntries(ids.map((id) => [id, budget(1e6, 9e6)])) }))
+  assert.ok(r.text.includes('… còn 3 hồ sơ khác cần xem riêng: http://x/#/viec'))
+})

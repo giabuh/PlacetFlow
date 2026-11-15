@@ -13,7 +13,7 @@ const GONE = 'không còn chờ anh/chị duyệt'
 const HIGH = new Set(['cao', 'nghiem-trong'])
 const NO_DUYET = 'Duyệt chỉ làm được qua chuan_bi_duyet.'
 // A line that could pass for the real code line must never come from a person's text.
-const looksLikeCode = (s) => /^[\s\p{Cf}]*Mã xác nhận/imu.test(s.normalize('NFC'))
+const looksLikeCode = (s) => /^[\s\p{Cf}*_>#\-\u3164\u2800]*Mã xác nhận/imu.test(s.normalize('NFC'))
 
 const chuanBiGui = {
   name: 'chuan_bi_gui', title: 'Chuẩn bị gửi đề nghị', kind: 'prepare',
@@ -91,12 +91,19 @@ const chuanBiDuyet = {
     const log = { cau: 'chuan_bi_duyet' }
     const h = await duyetNhanhOf(c).duyetNhanh({ text: '', tien: { duoi, tren }, ids: Array.isArray(viec) && viec.length ? viec : undefined, processKey: quyTrinhKey || undefined }).catch(() => null)
     if (!h) return { text: 'Chưa đọc được danh sách việc chờ.', isError: true, log }
-    // Every task left out is named with its web link; an id asked for that is no longer in the list is named as gone.
+    // Every task left out is named with its web link; an id asked for that the quick approval skipped is named too.
     const seen = new Set([...(h.muc ?? []), ...(h.boQua ?? [])].map((x) => x.id))
-    const gone = Array.isArray(viec) ? viec.filter((id) => !seen.has(id)) : []
-    const list = gone.length ? await rowsOf(c) : null
-    const missing = gone.filter((id) => list && !list.some((t) => t.id === id)).slice(0, 20).map((id) => `- ${typed(id, 100)}: ${GONE}`)
-    const left = [...(h.boQua ?? []).map((b) => `- ${typed(b.dong, 300)}: ${b.lyDo}. ${c.link(`viec/${encodeURIComponent(b.id)}`)}`), ...missing]
+    const rest = Array.isArray(viec) ? viec.filter((id) => !seen.has(id)).slice(0, 20) : []
+    const list = rest.length ? await rowsOf(c) : null
+    const ranged = Boolean(duoi || tren)
+    const asked = rest.map((id) => {
+      const row = list?.find((t) => t.id === id)
+      const why = !list ? 'chưa đọc được danh sách việc, hãy xem trên web' : !row ? GONE : noDecision(row) ?? (ranged ? 'ngoài khoảng tiền đã nêu' : null)
+      return why && `- ${typed(id, 100)}: ${why}${row ? `. ${c.link(`viec/${encodeURIComponent(id)}`)}` : ''}`
+    }).filter(Boolean)
+    const more = (h.boQuaTong ?? 0) - (h.boQua ?? []).length
+    const left = [...(h.boQua ?? []).map((b) => `- ${typed(b.dong, 300)}: ${b.lyDo}. ${c.link(`viec/${encodeURIComponent(b.id)}`)}`), ...asked,
+      ...(more > 0 ? [`… còn ${more} hồ sơ khác cần xem riêng: ${c.link('viec')}`] : [])]
     const leftOut = left.length ? ['Để lại, hãy xem riêng trên web:', ...left] : []
     if (h.khongCo) return { text: [h.khongCo, ...leftOut].join('\n'), log }
     const ids = h.muc.map((m) => m.id)
