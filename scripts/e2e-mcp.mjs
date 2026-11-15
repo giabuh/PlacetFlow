@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+// End-to-end check of the MCP door (MCP_ENABLED=1) on a running stack: signs in as client placetflow-mcp (authorization
+// code + PKCE through Keycloak's login and consent forms), then checks the door and that its token is refused everywhere
+// else. Usage: node --env-file=.env scripts/e2e-mcp.mjs [--tools=13]   (PLACETFLOW_URL, MCP_E2E_USER optional)
+import { createHash, randomBytes } from 'node:crypto'
+
+const URL_ = (process.env.PLACETFLOW_URL ?? 'http://localhost:9080').replace(/\/$/, '')
+const REALM = `${URL_}/auth/realms/placetflow`
+const REDIRECT = 'http://127.0.0.1:53682/callback'
+const PASSWORD = process.env.DEMO_USER_PASSWORD
+const USER = process.env.MCP_E2E_USER ?? (process.env.DEMO_DATA === 'false' ? 'quan.tri'
+  : process.env.DEMO_ORG === 'truong' ? '2280600001' : 'nv.mkt')
+const TOOLS = Number(process.argv.find((a) => a.startsWith('--tools='))?.slice(8) ?? 13)
+if (!PASSWORD) { console.error('DEMO_USER_PASSWORD is not set (use node --env-file=.env)'); process.exit(2) }
+
+let failed = 0
+const check = (name, pass, detail = '') => { console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${pass ? '' : ` (${detail})`}`); if (!pass) failed = 1 }
+const b64u = (b) => Buffer.from(b).toString('base64url')
+const claimsOf = (jwt) => JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url'))
+const decode = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x3d;/gi, '=').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+
+// One browser: a cookie jar and manual redirects. Returns the authorization code, or the form it is stuck on.
+const newJar = () => new Map()
+async function hop(jar, url, init = {}) {
+  const res = await fetch(url, { ...init, redirect: 'manual', headers: { ...init.headers, cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } })
+  for (const c of res.headers.getSetCookie()) { const [kv] = c.split(';'); const i = kv.indexOf('='); jar.set(kv.slice(0, i), kv.slice(i + 1)) }
+  return res
+}
+const form = (html, id) => {
+  const f = html.match(new RegExp(`<form[^>]*${id ? `id="${id}"` : ''}[^>]*>[\\s\\S]*?</form>`))?.[0]
+  if (!f) return null
+  const action = decode(f.match(/action="([^"]*)"/)[1])
+  const fields = {}
+  for (const m of f.matchAll(/<input[^>]*type="hidden"[^>]*>/g)) { const n = m[0].match(/name="([^"]*)"/)?.[1]; if (n) fields[n] = decode(m[0].match(/value="([^"]*)"/)?.[1] ?? '') }
+  return { action, fields }
+}
+
+async function signIn(jar, { verifier, challenge, state }) {
+  const auth = `${REALM}/protocol/openid-connect/auth?` + new URLSearchParams({ client_id: 'placetflow-mcp', response_type: 'code',
+    redirect_uri: REDIRECT, scope: 'openid profile offline_access', state, code_challenge: challenge, code_challenge_method: 'S256',
+    resource: `${URL_}/mcp` })
+  let next = auth, saw = { login: false, consent: false }
+  for (let i = 0; i < 10; i++) {
+    const res = await hop(jar, next)
+    const loc = res.headers.get('location')
+    if (loc) {
+      next = new URL(loc, next).href
+      if (next.startsWith(REDIRECT)) {
+        const q = new URL(next).searchParams
+        if (q.get('state') !== state) throw new Error('state mismatch')
+        if (!q.get('code')) throw new Error(`no code: ${q.get('error')} ${q.get('error_description')}`)
+        return { code: q.get('code'), ...saw }
+      }
+      continue
+    }
+    const html = await res.text()
+    const login = form(html, 'kc-form-login'), consent = next.includes('required-action') ? form(html) : null // the stock consent form has no id
+    const f = login ?? consent
+    if (!f) throw new Error(`stuck on an unknown page ${next} (status ${res.status}): ${html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 200)}`)
+    const body = new URLSearchParams(f.fields)
+    if (login) { saw.login = true; body.set('username', USER); body.set('password', PASSWORD) } else { saw.consent = true; body.set('accept', 'Yes') }
+    const post = await hop(jar, new URL(f.action, next).href, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body })
+    next = new URL(post.headers.get('location') ?? f.action, next).href
+    if (!post.headers.get('location')) throw new Error(`${login ? 'login' : 'consent'} form did not redirect (status ${post.status})`)
+    if (next.startsWith(REDIRECT)) { const q = new URL(next).searchParams; return { code: q.get('code'), ...saw } }
+  }
+  throw new Error('too many redirects')
+}
+
+const tokenReq = (params) => fetch(`${REALM}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams({ client_id: 'placetflow-mcp', ...params }) })
+  .then(async (r) => ({ status: r.status, body: await r.json().catch(() => ({})) }))
+
+const pkce = () => { const verifier = b64u(randomBytes(32)); return { verifier, challenge: b64u(createHash('sha256').update(verifier).digest()), state: b64u(randomBytes(8)) } }
+
+const jar = newJar()
+const p1 = pkce()
+const s1 = await signIn(jar, p1)
+const tok = await tokenReq({ grant_type: 'authorization_code', code: s1.code, redirect_uri: REDIRECT, code_verifier: p1.verifier })
+if (!tok.body.access_token) { console.error('FAIL sign-in', tok.status, JSON.stringify(tok.body)); process.exit(1) }
+console.log(`signed in as ${USER} (login form: ${s1.login}, consent form: ${s1.consent})`)
+const access = tok.body.access_token
+const c = claimsOf(access)
+const aud = [].concat(c.aud ?? [])
+
+check('1 token: aud has <url>/mcp, no account; azp placetflow-mcp; no roles', aud.includes(`${URL_}/mcp`) && !aud.includes('account') && c.azp === 'placetflow-mcp' && !('role' in c) && !('roles' in c) && !('realm_access' in c) && !('resource_access' in c),
+  JSON.stringify({ aud: c.aud, azp: c.azp, keys: Object.keys(c) }))
+
+const mcp = (body, token = access) => fetch(`${URL_}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token && { authorization: `Bearer ${token}` }) }, body: JSON.stringify(body) })
+const rpc = async (body) => { const r = await mcp(body); const t = await r.text(); const d = t.match(/^data: (.*)$/m)?.[1] ?? t; return JSON.parse(d) }
+
+const anon = await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, null)
+check('2 /mcp without a token: 401 with resource_metadata', anon.status === 401 && /resource_metadata=/.test(anon.headers.get('www-authenticate') ?? ''), `${anon.status} ${anon.headers.get('www-authenticate')}`)
+
+const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } } })
+const list = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+const names = list.result?.tools?.map((t) => t.name) ?? []
+check(`3 initialize, then tools/list gives ${TOOLS} tools`, !!init.result && names.length === TOOLS, `${names.length}: ${names.join(',')}`)
+
+const hn = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'hom_nay', arguments: {} } })
+const text = hn.result?.content?.map((x) => x.text).join('\n') ?? ''
+check('4 tools/call hom_nay: no error, text has the username', hn.result && !hn.result.isError && text.includes(USER), text.slice(0, 120) || JSON.stringify(hn))
+
+// accept: json picks the account REST API; without it /account is the (public) console page
+const get = (path) => fetch(`${URL_}${path}`, { headers: { authorization: `Bearer ${access}`, accept: 'application/json' } }).then((r) => r.status)
+const me = await get('/api/me'); check('5 MCP token on /api/me: 403', me === 403, me)
+const dr = await get('/data/requests'); check('6 MCP token on /data/requests: 403', dr === 403, dr)
+const ac = await get('/auth/realms/placetflow/account'); check('7 MCP token on the account API: 401 or 403', ac === 401 || ac === 403, ac)
+
+const p2 = pkce()
+const s2 = await signIn(jar, p2)
+check('8 second sign-in in the same jar: no login, no consent form', !s2.login && !s2.consent, JSON.stringify(s2))
+
+const refresh = tok.body.refresh_token
+const rf = await tokenReq({ grant_type: 'refresh_token', refresh_token: refresh })
+check('9 refresh token refreshes, refresh_expires_in is 0 (offline)', rf.status === 200 && rf.body.refresh_expires_in === 0, `${rf.status} ${rf.body.refresh_expires_in ?? JSON.stringify(rf.body)}`)
+
+// Remove the grant with the same person's web token (account API); the old refresh token must then be refused.
+const web = await fetch(`${REALM}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: USER, password: PASSWORD }) }).then((r) => r.json())
+const del = await fetch(`${REALM}/account/applications/placetflow-mcp/consent`, { method: 'DELETE', headers: { authorization: `Bearer ${web.access_token}`, accept: 'application/json' } })
+const after = await tokenReq({ grant_type: 'refresh_token', refresh_token: rf.body.refresh_token ?? refresh })
+check('10 after the grant is removed, the refresh token is refused', del.status === 204 && after.status >= 400, `delete ${del.status}, refresh ${after.status}`)
+
+process.exit(failed)

@@ -106,4 +106,10 @@ if docker compose ps --status running mattermost 2>/dev/null | grep -q mattermos
   check "chat: password sign-in is off" true "$(curl -s "$GW/chat/api/v4/config/client?format=old" | jq -r '.EnableSignInWithEmail == "false" and .EnableSignInWithUsername == "false"')"
 fi
 
+if [ "${MCP_ENABLED:-}" = 1 ]; then
+  check "mcp: /mcp without a token is rejected" 401 "$(code -X POST -H 'Content-Type: application/json' -d '{}' "$GW/mcp")"
+  check "mcp: the resource metadata is public" 200 "$(code "$GW/.well-known/oauth-protected-resource/mcp")"
+  check "mcp: a web-app token is rejected" 401 "$(code -X POST -H "Authorization: Bearer $user" -H 'Content-Type: application/json' -d '{}' "$GW/mcp")"
+fi
+
 exit $fail
