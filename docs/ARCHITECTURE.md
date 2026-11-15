@@ -417,7 +417,7 @@ Vì cả hệ thống dùng chung một `PUBLIC_URL`, khi tunnel đang mở thì
 
 - `scripts/setup-mcp.sh` bật phát hiện dò mật khẩu (brute-force detection) của realm.
 - Token MCP bị từ chối ở `/api` (BFF) và `/data` (cổng), và Keycloak từ chối nó ở API tài khoản.
-- `/mcp` bị giới hạn 60 yêu cầu mỗi phút cho mỗi người; client MCP bắt màn hình đồng ý, nên một liên kết bấm khi đang đăng nhập không cấp token âm thầm được.
+- `/mcp` bị giới hạn 60 yêu cầu mỗi phút cho mỗi người; client MCP đặt `consentRequired`, nên Keycloak hỏi đồng ý ở lần kết nối đầu của mỗi người (đã kiểm: hỏi một lần, gỡ ứng dụng thì token làm mới hết hiệu lực).
 - Cổng đọc mọi token ở `Authorization` (không phân biệt hoa thường của scheme) và `X-Access-Token` khi áp các điều kiện claim.
 
 Điều vẫn yếu khi mở ra Internet: Keycloak chạy `start-dev`; client `placetflow-web` còn cho phép luồng mật khẩu (các script dùng); cổng không lọc nội dung; chưa bật xác thực S3. Chi tiết và phần chưa kiểm: [LIMITATIONS.md](LIMITATIONS.md).
@@ -465,3 +465,4 @@ Bảng này ghi những gì kho mã nguồn có, không thêm tính năng nào. 
 | [0008](adr/0008-moc-so-ghi.md) | Mốc sổ ghi trên giấy và trên máy người kiểm tra |
 | [0009](adr/0009-hop-den-quyet-dinh.md) | Hộp đen quyết định trong sổ ghi |
 | [0010](adr/0010-ban-sao-so.md) | Bản sao số: đọc bằng quyền người dùng, xuất chuẩn mở, SSE qua `fetch` |
+| [0011](adr/0011-mcp.md) | Cửa MCP: client Keycloak đăng ký sẵn, nằm trong app, ghi hai bước có chặn |
