@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the impact panel shows, as plain functions of GET /api/tasks/:id/impact: the budget bar, a factor's evidence in
-// words, the factors by dimension, whether the graph is stale, where the small graph's nodes sit, and when to load it.
+// words, the factors by dimension, whether the graph is stale, where the small graph's nodes sit, and when to load it,
+// and the chain of what approving pulls along.
+import { gon } from '../tro-ly/gon.js'
+import { date } from '../../core/format.js'
+
 export const DIMENSIONS = [['budget', 'Ngân sách'], ['precedent', 'Tiền lệ'], ['anomaly', 'Dấu hiệu cần kiểm tra'], ['knockon', 'Ảnh hưởng về sau']]
 const EDGE_LABEL = { sharesContact: 'trùng thông tin liên hệ với', sameAs: 'cùng là' }
 const STALE_MS = 15 * 60_000
@@ -67,3 +71,42 @@ export async function fetchImpact(get, task) {
     return { impact: null, error: e.status === 404 ? '' : e.message || 'Chưa tính được tác động' }
   }
 }
+
+// Factor level → the suggestion's colour scale (same table as server/tro-ly/goi-y.js MUC).
+const MUC = { thap: 'ok', 'trung-binh': 'luu-y', cao: 'luu-y', 'nghiem-trong': 'chan' }
+const mucOf = (level) => MUC[level] ?? 'chua-kiem-tra'
+const con = (n) => (n < 0 ? `âm ${gon(-n)}` : `còn ${gon(n)}`)
+const monthOf = (iso) => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+
+// What approving pulls along, top to bottom (spec giao diện gọn): the case, its budget before ➜ after, then what that
+// leaves for others. Words are short; `day` keeps the server's full sentence for the tooltip and screen readers.
+export function chuoiHeQua(impact, nhanHoSo) {
+  const by = (code) => impact?.factors?.find((f) => f.code === code)
+  const link = (f, rest) => ({ ma: f.code, muc: mucOf(f.level), day: f.text, canCu: f.path ?? [], related: f.related ?? [], ...rest })
+  const mat = []
+  const b = impact?.budget
+  const usage = by('budget.usage')
+  if (b) {
+    const before = b.approved + b.pending
+    const name = usage?.path?.find((s) => s.node?.startsWith('Budget:'))?.label ?? 'Ngân sách'
+    mat.push({ ...(usage ? link(usage, {}) : { ma: 'budget.usage', muc: 'chua-kiem-tra', day: '', canCu: [] }),
+      icon: 'tien', nhan: name, phu: `/ ${gon(b.limit)}`, truoc: gon(before), sau: `${gon(before + b.amount)}${usage ? ` · ${usage.facts.used}%` : ''}` })
+  }
+  const runOut = by('budget.runOut')
+  if (runOut) mat.push(link(runOut, { icon: 'lich', nhan: 'Hết ngân sách vào khoảng', sau: date(runOut.facts.runOut) }))
+  const short = by('knockon.pendingShortfall')
+  if (short) {
+    const { left, pending, count } = short.facts
+    mat.push(link(short, { icon: 'cho', nhan: `${count} đề nghị đang chờ cần ${gon(pending)}`, truoc: con(left + (b?.amount ?? 0)), sau: con(left) }))
+  }
+  const next = by('knockon.recurring')
+  if (next) mat.push(link(next, { icon: 'lap', nhan: 'Khoản tiếp theo dự kiến', sau: `${gon(next.facts.expected)} · ${monthOf(next.facts.when)}` }))
+  if (!mat.length) return []
+  return [{ ma: 'ho-so', icon: 'ho-so', nhan: nhanHoSo, sau: b ? `+${gon(b.amount)}` : '', muc: 'trung-tinh', day: '', canCu: [] }, ...mat]
+}
+
+// The suggestion without the chips the chain already shows.
+export const chipNgoaiChuoi = (goiY, mat) => (goiY ? { ...goiY, chips: (goiY.chips ?? []).filter((c) => !mat.some((m) => m.ma === c.ma)) } : null)
+
+// The factors the card shows neither as a chain row nor as a chip: one press away under "Yếu tố khác".
+export const yeuToKhac = (impact, mat, chips) => (impact?.factors ?? []).filter((f) => !mat.some((m) => m.ma === f.code) && !chips.some((c) => c.ma === f.code))

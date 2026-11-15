@@ -13,6 +13,7 @@ const VERDICT = { 'hop-le': 'Hợp lệ', 'can-luu-y': 'Cần lưu ý', 'khong-d
 
 export const CHO = {
   hoSo: 'case-details', goiY: 'goi-y-tro-ly', tacDong: 'tac-dong', nganSach: 'tac-dong-ngan-sach', tienLe: (key) => `tien-le-${key}`,
+  chuoiNganSach: 'chuoi-budget.usage', chuoi: (code) => `chuoi-${code}`, moGanGiong: 'mo-gan-giong', moYeuToKhac: 'mo-yeu-to-khac',
   luat: 'kiem-tra-luat', doiChieu: (name) => `doi-chieu-${name}`, ai: 'ai-tham-dinh',
   soLieu: (id) => `so-lieu-${id}`, dinhMuc: (code) => `dinh-muc-${code}`, luuLuong: 'luu-luong', quyTrinh: (key) => `quy-trinh-${key}`, the: (key) => `the-${key}`,
 }
@@ -25,6 +26,9 @@ export function trangOf(q) {
   return null
 }
 
+// The factors the review card draws as rows of its chain (web/src/features/ekg/impact.js chuoiHeQua; server code may not import web/).
+const CHUOI = new Set(['budget.usage', 'budget.runOut', 'knockon.pendingShortfall', 'knockon.recurring'])
+
 const fact = (id, loai, ten, chiTiet, cho, { key = id, kind = 'Trang' } = {}) =>
   ({ key, id, kind, loai, ten: String(ten ?? ''), chiTiet: chiTiet.filter(Boolean), cho })
 const titleOf = (task) => task.details?.find((d) => d.id === 'title')?.value ?? task.name
@@ -33,24 +37,27 @@ export function factsHoSo({ task, impact, similar }) {
   const facts = [fact('trang:ho-so', 'Hồ sơ đang xem', titleOf(task), [`Quy trình: ${task.process}`, `Bước: ${task.name}`, `Người gửi: ${task.initiator}`,
     ...(task.details ?? []).filter((d) => d.id !== 'attachment').map((d) => `${d.name}: ${d.value}`)], CHO.hoSo)]
   const g = impact?.goiY
+  // With a suggestion the review page folds the impact into its card (TaskDetail.vue): the facts point there instead.
+  const cho = g ? { nganSach: CHO.chuoiNganSach, tienLe: () => CHO.moGanGiong,
+    tacDong: (f) => (CHUOI.has(f.code) ? CHO.chuoi(f.code) : g.chips?.some((c) => c.ma === f.code) ? CHO.goiY : CHO.moYeuToKhac) } : { ...CHO, tacDong: () => CHO.tacDong }
   if (g?.ketLuan) facts.push(fact('trang:goi-y', 'Gợi ý của trợ lý', g.ketLuan, (g.chips ?? []).map((c) => c.nhan), CHO.goiY))
   const b = impact?.budget
   if (b && Number.isFinite(b.limit)) {
     facts.push(fact('trang:ngan-sach', 'Ngân sách nếu duyệt', 'Ngân sách của đơn vị chịu chi', [`Hạn mức năm: ${vnd(b.limit)}`, `Đã duyệt: ${vnd(b.approved)}`,
       `Đang chờ duyệt: ${vnd(b.pending)}`, `Hồ sơ này: ${vnd(b.amount)}`, b.remaining < 0 ? `Vượt: ${vnd(-b.remaining)}` : `Còn lại: ${vnd(b.remaining)}`,
       b.runOut && b.remaining > 0 && `Hết vào khoảng: ${day(b.runOut)}`,
-      'Cách tính: số đã duyệt trong năm, cộng các khoản đang chờ duyệt và hồ sơ này, so với hạn mức năm của đơn vị chịu chi.'], CHO.nganSach))
+      'Cách tính: số đã duyệt trong năm, cộng các khoản đang chờ duyệt và hồ sơ này, so với hạn mức năm của đơn vị chịu chi.'], cho.nganSach))
   }
   for (const f of impact?.factors ?? []) {
     if (f.code === 'budget.usage') continue // the budget fact above says it with every figure
-    facts.push(fact(`trang:yeu-to:${f.code}`, 'Tác động nếu duyệt', f.text, [f.level && `Mức: ${LEVEL[f.level] ?? f.level}`], CHO.tacDong))
+    facts.push(fact(`trang:yeu-to:${f.code}`, 'Tác động nếu duyệt', f.text, [f.level && `Mức: ${LEVEL[f.level] ?? f.level}`], cho.tacDong(f)))
   }
   // The screen lists similar requests only from a search by meaning; a keyword list is not on the page.
   if (similar?.search === 'semantic') {
     for (const s of similar.items ?? []) {
       facts.push(fact(s.key, 'Hồ sơ gần giống', s.label, [`Trạng thái: ${s.statusLabel}`, Number.isFinite(s.amount) && `Số tiền: ${vnd(s.amount)}`,
         s.submittedAt && `Ngày gửi: ${day(s.submittedAt)}`, `Giống: ${Math.round(s.similarity * 100)}%`,
-        'Cách tính: tìm theo nghĩa của nội dung trong các hồ sơ bạn được xem.'], CHO.tienLe(s.key), { key: s.key, kind: 'Request' }))
+        'Cách tính: tìm theo nghĩa của nội dung trong các hồ sơ bạn được xem.'], cho.tienLe(s.key), { key: s.key, kind: 'Request' }))
     }
   }
   if (task.rule) {

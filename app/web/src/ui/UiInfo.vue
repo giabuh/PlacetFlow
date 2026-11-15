@@ -1,0 +1,29 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- ⓘ: the small print of a card (who wrote it, how fresh, that the reviewer decides), one press away instead of always shown. -->
+<script setup>
+import { ref, watch, onBeforeUnmount } from 'vue'
+
+defineProps({ id: { type: String, required: true }, lines: { type: Array, required: true } })
+const open = ref(false)
+const root = ref(null)
+// A press anywhere else closes it: Safari does not focus a pressed button, so blur alone never fires there.
+const outside = (e) => { if (!root.value?.contains?.(e.target)) open.value = false }
+watch(open, (now) => {
+  if (now) document.addEventListener('pointerdown', outside)
+  else document.removeEventListener('pointerdown', outside)
+})
+onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
+</script>
+
+<template>
+  <span ref="root" class="relative inline-flex">
+    <button :id="id" type="button" aria-label="Ghi chú" :aria-expanded="open" :aria-controls="open ? `${id}-noi-dung` : undefined"
+      class="grid size-7 place-items-center rounded-pill border border-ash text-small text-steel hover:bg-paper"
+      @click="open = !open" @keydown="(e) => e.key === 'Escape' && (open = false)" @blur="open = false">ⓘ</button>
+    <!-- Upward: below, the card's bottom edge would clip it. -->
+    <span v-if="open" :id="`${id}-noi-dung`" role="note"
+      class="absolute bottom-full right-0 z-10 mb-1 flex w-72 max-w-xs flex-col gap-1 rounded-md border border-ash bg-canvas p-3 text-micro text-steel shadow-subtle">
+      <span v-for="l in lines" :key="l">{{ l }}</span>
+    </span>
+  </span>
+</template>

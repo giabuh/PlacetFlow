@@ -6,6 +6,7 @@ import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatCard from '../src/ui/UiStatCard.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
+import ChuoiHeQua from '../src/ui/ChuoiHeQua.vue'
 import UiTable from '../src/ui/UiTable.vue'
 import LegacyDemo from './LegacyDemo.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
@@ -27,6 +28,10 @@ import { control, input, textarea } from '../src/ui/classes.js'
 import { TONES } from '../src/ui/status.js'
 import { toast } from '../src/ui/toast.js'
 
+const chuoiMat = [
+  { ma: 'ho-so', icon: 'ho-so', nhan: 'Mua xe nâng tay', sau: '+12 tr', muc: 'trung-tinh', day: '', canCu: [] },
+  { ma: 'budget.usage', icon: 'tien', nhan: 'Ngân sách QTVT', phu: '/ 30 tr', truoc: '20,7 tr', sau: '32,7 tr · 109%', muc: 'chan', day: 'Nếu duyệt, vượt ngân sách 109%', canCu: [{ node: 'Request:x', label: 'Hồ sơ này' }, { edge: 'chargedTo' }, { node: 'Budget:q', label: 'Ngân sách QTVT' }] },
+]
 const variants = ['primary', 'secondary', 'danger', 'link', 'link-danger']
 const tones = TONES
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được xem xét sớm'
@@ -127,6 +132,11 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
         <UiButton v-for="v in variants" :key="v" :variant="v" :size="size">{{ v }} {{ size }}</UiButton>
         <UiButton variant="primary" :size="size" disabled>đang tải</UiButton>
       </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Chuỗi hệ quả (ChuoiHeQua)</h2>
+      <ChuoiHeQua :mat="chuoiMat" />
     </section>
 
     <section class="flex flex-col gap-3">
