@@ -4,6 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { thietKeTools, NOTE_TEXT } from '../tools/thiet-ke.js'
+import { PARAMETERS } from '../../builder/proposal-prompts.js'
 import { NOTE_CODES } from '../../builder/proposal-repair.js'
 import { harness } from './helper.js'
 
@@ -43,7 +44,8 @@ test('danh_muc_thiet_ke drops whole lines, never half of one, and says how many'
 test('soan_quy_trinh describes the three parts in order and the schema offers each part', () => {
   const t = by.soan_quy_trinh
   assert.match(t.description, /theo thứ tự/)
-  assert.equal(t.input.properties.noiDung.oneOf.length, 3)
+  assert.equal(t.input.properties.noiDung.type, 'object')
+  for (const n of [1, 2, 3]) assert.ok(t.description.includes(JSON.stringify(PARAMETERS[n])), `schema ${n}`)
   assert.deepEqual(t.input.properties.phan.enum, [1, 2, 3])
   assert.deepEqual(t.input.required.sort(), ['noiDung', 'phan'])
   assert.equal(t.kind, 'draft')
@@ -62,13 +64,13 @@ test('soan_quy_trinh passes nhap on and prints a note as code, params and a sent
   const c = ctx({ 'POST /api/admin/canvas/nhap': { ...sent, phan: 2, notes: [{ step: 3, kind: 'check', code: 'source_unknown', params: { view: 'x_y' } }] } })
   const r = await by.soan_quy_trinh.run({ nhap: ID, phan: 2, noiDung: { lookups: [], rules: [] } }, c)
   assert.equal(c.seen[0][2].nhap, ID)
-  assert.ok(r.text.includes('source_unknown') && r.text.includes('{"view":"x_y"}') && r.text.includes('«x_y» không có trong danh mục'))
+  assert.ok(r.text.includes('source_unknown') && !r.text.includes('{"view"') && r.text.includes('«x_y» không có trong danh mục'))
 })
 
 test('soan_quy_trinh says which part to send again when the repair gave up', async () => {
   const c = ctx({ 'POST /api/admin/canvas/nhap': { ...sent, phan: 2, failed: true, notes: [{ step: 3, kind: 'fill', code: 'part_failed', params: { part: 2, steps: [3, 4] } }] } })
   const r = await by.soan_quy_trinh.run({ nhap: ID, phan: 2, noiDung: 5 }, c)
-  assert.ok(r.text.includes('Phần này chưa dùng được, hãy gửi lại phần 2'))
+  assert.ok(r.text.includes('Phần này chưa dùng được, hãy gửi lại phần 2') && !r.text.includes('bước 3'))
 })
 
 test('soan_quy_trinh after part 3 returns errors, warnings, approval ids and the canvas link', async () => {
@@ -168,4 +170,18 @@ test('tools/list through the door carries the three design tools by default', as
   const { rpc } = await harness(t, { tools: null })
   const names = (await rpc('tools/list')).json.result.tools.map((x) => x.name)
   for (const n of ['danh_muc_thiet_ke', 'soan_quy_trinh', 'chay_thu_quy_trinh']) assert.ok(names.includes(n), n)
+})
+
+test('soan_quy_trinh lets the repair judge a body the schema would not accept', async () => {
+  const c = ctx({ 'POST /api/admin/canvas/nhap': { ...sent, notes: [{ step: 1, kind: 'fill', code: 'field_type_unknown', params: { name: 'Lạ' } }] } })
+  const r = await by.soan_quy_trinh.run({ phan: 1, noiDung: { name: 'A', fields: [{ name: 'Lạ', type: 'khong-co' }] } }, c)
+  assert.equal(c.seen.length, 1)
+  assert.ok(r.text.includes('Đã bỏ mục «Lạ» vì kiểu không dùng được'))
+})
+
+test('chay_thu_quy_trinh does not blame the draft for a wrong decision', async () => {
+  const c = ctx(route())
+  c.post = async (p) => (p.endsWith('try-batch') ? { status: 400, body: { message: 'Lựa chọn không hợp lệ' } } : ans(route()[`POST ${p}`]))
+  const r = await by.chay_thu_quy_trinh.run({ nhap: ID, ca: [{ giaTri: values, quyetDinh: { duyet_1: 'x' } }] }, c)
+  assert.ok(r.isError && r.text.includes('Lựa chọn không hợp lệ') && r.text.includes('quyetDinh') && !r.text.includes('sửa bản nháp'))
 })

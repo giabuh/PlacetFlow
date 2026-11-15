@@ -8,13 +8,12 @@ import { MAX_TEXT, typed, refused } from '../van-ban.js'
 const enc = encodeURIComponent
 const NO_ROLE = refused(403)
 const fail = (r, fallback) => (r.status === 403 ? { text: NO_ROLE, isError: true } : { text: (typeof r.body?.message === 'string' && r.body.message) || fallback, isError: true })
-const messages = (findings) => (Array.isArray(findings) ? findings : []).map((f) => `- ${f.message}`)
+const messages = (findings) => (Array.isArray(findings) ? findings : []).map((f) => `- ${typed(f.message, 300)}`)
 
 // The repair notes in words, as the web assistant says them, naming canvas blocks instead of numbered steps.
 const LK = 'khối Tra dữ liệu'
 const BRANCH = 'khối Rẽ nhánh'
 const q = typed
-const steps = (s) => (Array.isArray(s) ? s.join(' và ') : '')
 const CUT_WHAT = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
 export const NOTE_TEXT = {
   description_used: () => 'Mô tả này cũng được đưa vào câu lệnh của AI sàng lọc.',
@@ -59,7 +58,7 @@ export const NOTE_TEXT = {
   criteria_dropped: () => 'Đã bỏ một số tiêu chí AI trống hoặc quá dài.',
   write_dropped: () => 'Đã bỏ khối ghi dữ liệu trỏ tới nguồn, cột hoặc mục không có.',
   catalog_cut: () => 'Danh mục quá dài nên chưa đọc hết. Hãy xem lại các nguồn và vai trò.',
-  part_failed: ({ part, steps: s }) => `Phần ${part ?? ''} chưa dùng được${steps(s) ? ` (bước ${steps(s)})` : ''}.`,
+  part_failed: ({ part }) => `Phần ${part ?? ''} chưa dùng được, hãy gửi lại phần ${part ?? ''}.`,
 }
 
 const danhMucThietKe = {
@@ -94,11 +93,11 @@ const keptLines = (k) => [
 const soanQuyTrinh = {
   name: 'soan_quy_trinh', title: 'Soạn quy trình', kind: 'draft',
   description: ['Soạn một quy trình mới thành bản nháp trên máy chủ, gửi từng phần theo thứ tự 1, 2, 3. Lần đầu không cần nhap; các lần sau truyền nhap trả về.',
-    ...[1, 2, 3].map((p) => `Phần ${p}: ${PART_TEXT[p]}`)].join('\n\n'),
+    ...[1, 2, 3].map((p) => `Phần ${p}: ${PART_TEXT[p]}\nPhần ${p} — đúng theo lược đồ JSON sau:\n${JSON.stringify(PARAMETERS[p])}`)].join('\n\n'),
   input: { type: 'object', properties: {
     nhap: { type: 'string', description: 'Mã bản nháp trả về từ lần gửi trước; bỏ trống ở phần 1' },
     phan: { type: 'integer', enum: [1, 2, 3] },
-    noiDung: { description: 'Nội dung của phần đó, đúng dạng của phần', oneOf: [PARAMETERS[1], PARAMETERS[2], PARAMETERS[3]] },
+    noiDung: { type: 'object', description: 'Nội dung của phần phan, đúng lược đồ JSON của phần đó trong mô tả công cụ' },
   }, required: ['phan', 'noiDung'], additionalProperties: false },
   async run({ nhap, phan, noiDung }, c) {
     const r = await c.post('/api/admin/canvas/nhap', { ...(nhap && { nhap }), phan, noiDung })
@@ -106,7 +105,7 @@ const soanQuyTrinh = {
     const d = r.body
     const out = [`Bản nháp: ${d.nhap ?? 'chưa lưu'}${d.ten ? ` · ${typed(d.ten)}` : ''} · phần ${d.phan}`, ...keptLines(d.kept)]
     if (d.failed) out.push(`Phần này chưa dùng được, hãy gửi lại phần ${d.phan}`)
-    if (d.notes?.length) out.push('Ghi chú:\n' + d.notes.map((n) => `- ${n.code} ${JSON.stringify(n.params ?? {})}: ${NOTE_TEXT[n.code]?.(n.params ?? {}) ?? ''}`).join('\n'))
+    if (d.notes?.length) out.push('Ghi chú:\n' + d.notes.map((n) => `- ${n.code}: ${NOTE_TEXT[n.code]?.(n.params ?? {}) ?? ''}`).join('\n'))
     if (d.complete) {
       const errors = (d.findings ?? []).filter((f) => f.severity === 'error')
       const warnings = (d.findings ?? []).filter((f) => f.severity !== 'error')
@@ -124,18 +123,18 @@ const nameOf = (graph, id) => { const n = graph.nodes?.find((x) => x.id === id);
 const caText = (graph, res, i) => {
   const head = `Ca ${i + 1}:`
   if (res?.error) return [head, `  ${res.error.message}`, ...messages(res.error.findings).map((l) => `  ${l}`)].join('\n')
-  const path = (res.path ?? []).map((p) => `  - ${nameOf(graph, p.node)}${p.why ? `: ${p.why}` : p.port ? ` → ${p.port}` : ''}`)
+  const path = (res.path ?? []).map((p) => `  - ${nameOf(graph, p.node)}${p.why ? `: ${typed(p.why, 300)}` : p.port ? ` → ${p.port}` : ''}`)
   return [head, ...path,
     ...(res.reasons?.length ? ['  Lý do:', ...res.reasons.map((x) => `  - ${typed(x, 300)}`)] : []),
-    res.outcome === 'stopped' ? `  Dừng tại ${nameOf(graph, res.stoppedAt?.node)}: ${res.stoppedAt?.message ?? ''}` : `  Kết quả: ${res.outcome}`].join('\n')
+    res.outcome === 'stopped' ? `  Dừng tại ${nameOf(graph, res.stoppedAt?.node)}: ${typed(res.stoppedAt?.message, 300)}` : `  Kết quả: ${res.outcome}`].join('\n')
 }
 
 const chayThu = {
   name: 'chay_thu_quy_trinh', title: 'Chạy thử quy trình', kind: 'read',
-  description: 'Chạy thử vài ca mẫu trên bản nháp (1 đến 12 ca), không gửi hồ sơ thật. giaTri: giá trị các mục theo mã mục; traCuu: dòng tra được theo tên tra; quyetDinh: quyết định của từng bước duyệt theo mã bước (xem kết quả soan_quy_trinh phần 3).',
+  description: 'Chạy thử vài ca mẫu trên bản nháp (1 đến 12 ca), không gửi hồ sơ thật. giaTri: giá trị các mục theo mã mục; traCuu: dòng tra được theo tên tra; quyetDinh: quyết định của từng bước duyệt theo mã bước (xem kết quả soan_quy_trinh phần 3), mỗi quyết định là một trong duyet, tu-choi, bo-sung và phải là quyết định mà chính bước đó có.',
   input: { type: 'object', properties: {
     nhap: { type: 'string' },
-    ca: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', properties: { giaTri: { type: 'object' }, traCuu: { type: 'object' }, quyetDinh: { type: 'object' } },
+    ca: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'object', properties: { giaTri: { type: 'object' }, traCuu: { type: 'object' }, quyetDinh: { type: 'object', description: 'Mã bước duyệt -> duyet | tu-choi | bo-sung (chỉ những quyết định bước đó có)' } },
       required: ['giaTri'], additionalProperties: false } },
   }, required: ['nhap', 'ca'], additionalProperties: false },
   async run({ nhap, ca }, c) {
@@ -150,7 +149,11 @@ const chayThu = {
     const runs = ca.map((x) => ({ values: x.giaTri, looked: x.traCuu ?? {}, choices: x.quyetDinh ?? {}, timeouts: [], staffValues: {} }))
     const t = await c.post('/api/admin/canvas/try-batch', { graph, baseVersion: null, runs })
     if (t.status === 429) return { text: 'Đã chạy thử quá nhiều lần trong một phút, hãy đợi một lát', isError: true }
-    if (t.status === 400) return { text: [t.body?.message ?? 'Không chạy thử được.', ...messages(t.body?.findings), 'Hãy sửa bản nháp trước khi chạy thử'].join('\n'), isError: true }
+    if (t.status === 400) {
+      const found = messages(t.body?.findings)
+      return { text: [t.body?.message ?? 'Không chạy thử được.', ...found,
+        found.length ? 'Hãy sửa bản nháp trước khi chạy thử' : 'Hãy kiểm tra lại quyetDinh: mã bước duyệt lấy từ kết quả soan_quy_trinh, quyết định phải là duyet, tu-choi hoặc bo-sung mà bước đó có.'].join('\n'), isError: true }
+    }
     if (t.status !== 200 || !Array.isArray(t.body?.results)) return fail(t, 'Chưa chạy thử được.')
     return { text: t.body.results.map((res, i) => caText(graph, res, i)).join('\n\n'), log: { cau: `chay_thu_quy_trinh ${nhap} ${ca.length} ca` } }
   },
