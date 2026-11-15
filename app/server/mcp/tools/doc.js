@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP tools that only read (the requester's today, the request catalogue, their own requests); routes.js takes them from here.
-import { rows, typed, refused } from '../van-ban.js'
+import { rows, typed, quoted, refused, REQUESTER, REVIEWER } from '../van-ban.js'
 
 const none = { type: 'object', properties: {}, additionalProperties: false }
 const enc = encodeURIComponent
@@ -58,4 +58,77 @@ const hoSoCuaToi = {
   },
 }
 
-export const docTools = [homNay, danhMucDeNghi, hoSoCuaToi]
+const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
+const FILE = 'có tệp đính kèm'
+const num = (n) => Number(n).toLocaleString('vi-VN')
+
+const viecChoDuyet = {
+  name: 'viec_cho_duyet', title: 'Việc chờ duyệt', kind: 'read', input: none,
+  description: 'Các việc đang chờ bạn duyệt: tiêu đề, quy trình, người gửi, số ngày chờ, nhãn AI và mức tác động.',
+  async run(_, c) {
+    const r = await c.get('/api/tasks')
+    if (r.status !== 200 || !Array.isArray(r.body)) return fail(r, 'danh sách việc')
+    if (!r.body.length) return { text: 'Không có việc nào đang chờ bạn.', log: { ket: '0' } }
+    return { text: `Việc đang chờ bạn: ${r.body.length}\n` + rows(r.body, (t) =>
+      `- mã: ${t.id} · ${typed(t.title)} · ${t.process ?? ''} (${t.processKey ?? ''}) · người gửi: ${t.initiator ?? ''} · chờ ${days(t.createTime)} ngày · AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactFailed ? 'chưa tính được' : t.impactLevel ?? 'không xếp mức'}`),
+    log: { ket: String(r.body.length) } }
+  },
+}
+
+const xemHoSo = {
+  name: 'xem_ho_so', title: 'Xem hồ sơ', kind: 'read',
+  input: { type: 'object', properties: { viec: { type: 'string', description: 'Mã việc (task id) trong viec_cho_duyet' } }, required: ['viec'], additionalProperties: false },
+  description: 'Một hồ sơ đang chờ bạn: nội dung người gửi điền, nhãn AI, mức tác động, ý kiến các lượt trước, hồ sơ tương tự và các quyết định có thể chọn.',
+  async run({ viec } = {}, c) {
+    const id = enc(viec)
+    const log = { cau: `xem_ho_so ${viec}` }
+    const r = await c.get(`/api/tasks/${id}`)
+    if (r.status !== 200) return { ...fail(r, 'hồ sơ'), log }
+    const [imp, sim] = (await Promise.all([c.get(`/api/tasks/${id}/impact?gon=1`), c.get(`/api/tasks/${id}/tuong-tu`)])).map(ok)
+    const t = r.body
+    const out = [`${t.name ?? ''} · ${t.process ?? ''} · người gửi: ${t.initiator ?? ''}`]
+    // Department data is never sent: the web shows it.
+    if (t.linked?.length || t.staffData?.length) out.push(`Hồ sơ có dữ liệu tra từ phòng ban, xem trên web: ${c.link(`viec/${viec}`)}`)
+    if (t.details?.length) out.push(quoted(REQUESTER, t.details.map((d) => `${d.name}: ${d.id === 'attachment' ? FILE : d.value}`).join('\n')))
+    if (t.ai) out.push(`Nhãn AI: ${t.ai.verdict}` + (t.ai.review ? '\n' + quoted('Nhận xét của AI về nội dung người gửi', t.ai.review) : ''))
+    if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? ' · ' + t.rule.reasons.join('; ') : ''}`)
+    if (imp) {
+      const b = imp.budget
+      out.push(`Tác động: ${imp.level ?? 'chưa rõ'}` + (b ? `\nNgân sách: hạn mức ${num(b.limit)}, đã duyệt ${num(b.approved)}, đang chờ ${num(b.pending)}, hồ sơ này ${num(b.amount)}, còn lại ${num(b.remaining)}` : ''))
+    }
+    if (t.lastComment) out.push(quoted(`${REVIEWER} (lượt trước)`, t.lastComment))
+    const rev = t.revisions ?? []
+    if (rev.length) {
+      out.push(quoted(REVIEWER, rev.map((v, i) => `Lượt ${i + 1}: ${v.question || v.comment || ''}`).join('\n')))
+      const ch = rev.flatMap((v, i) => (v.changes ?? []).map((x) => `Lượt ${i + 1} · ${x.name}: ${x.id === 'attachment' ? FILE : `${x.before || '(trống)'} → ${x.after || '(trống)'}`}`))
+      if (ch.length) out.push(quoted(`${REQUESTER} (các lần bổ sung)`, ch.join('\n')))
+    }
+    if (sim?.items?.length) out.push('Hồ sơ tương tự:\n' + rows(sim.items, (s) => `- ${typed(s.label)}${s.amount != null ? ` · ${num(s.amount)}` : ''}${s.statusLabel ? ` · ${s.statusLabel}` : ''}`))
+    const dec = (t.form ?? []).find((f) => f.id === 'decision')
+    if (dec?.enumValues?.length) out.push('Quyết định có thể chọn: ' + dec.enumValues.map((e) => `${e.id} = ${e.name}`).join('; '))
+    return { text: out.join('\n\n'), log }
+  },
+}
+
+const vanHanh = {
+  name: 'van_hanh', title: 'Vận hành', kind: 'read',
+  input: { type: 'object', properties: { quyTrinhKey: { type: 'string', description: 'Khóa quy trình để xem hồ sơ đang chờ ở từng bước' } }, additionalProperties: false },
+  description: 'Các quy trình bạn theo dõi; truyền quyTrinhKey để xem mỗi bước đang chờ bao nhiêu hồ sơ và chờ lâu nhất bao lâu. Kèm các mục quá hạn của bản tin.',
+  async run({ quyTrinhKey } = {}, c) {
+    const [r, ban] = await Promise.all([c.get(quyTrinhKey ? `/api/operations/${enc(quyTrinhKey)}` : '/api/operations'), c.get('/api/ban-tin?gon=1')])
+    if (r.status !== 200) return fail(r, 'tình hình vận hành')
+    const out = []
+    if (quyTrinhKey) {
+      const b = r.body
+      out.push(`${b.name} (${b.key}): ${b.open} hồ sơ đang mở, ${b.overdue} quá hạn\n` + rows(b.columns ?? [], (k) => {
+        const longest = Math.max(0, ...k.cases.map((x) => x.hours ?? 0))
+        return `- ${k.name}: ${k.cases.length}${k.cases.length ? ` · chờ lâu nhất ${Math.floor(longest / 24)} ngày` : ''}`
+      }))
+    } else out.push(r.body.length ? 'Quy trình bạn theo dõi:\n' + rows(r.body, (p) => `- ${p.name} (khóa: ${p.key})`) : 'Bạn chưa theo dõi quy trình nào.')
+    const late = ok(ban)?.items?.filter((i) => i.code === 'overdue') ?? []
+    if (late.length) out.push('Quá hạn:\n' + rows(late, (i) => `- ${typed(i.text, 300)}`))
+    return { text: out.join('\n\n') }
+  },
+}
+
+export const docTools = [homNay, danhMucDeNghi, hoSoCuaToi, viecChoDuyet, xemHoSo, vanHanh]

@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+// The reviewer's and leader's read tools (waiting tasks, one task, operations), run against a fake context that answers like the routes.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { docTools } from '../tools/doc.js'
+import { REQUESTER, REVIEWER } from '../van-ban.js'
+
+const by = Object.fromEntries(docTools.map((t) => [t.name, t]))
+const link = (h) => `http://x/#/${h}`
+const ctx = (routes) => ({ link, get: async (p) => { const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } } })
+const ago = (d) => new Date(Date.now() - d * 864e5).toISOString()
+const hs = (o = {}) => ({ id: 't1', name: 'Trưởng phòng duyệt', process: 'Đề nghị tạm ứng', processKey: 'tam-ung', initiator: 'nv.mkt', mode: 'review',
+  details: [{ id: 'title', name: 'Tiêu đề', value: 'Xin ứng' }, { id: 'reason', name: 'Lý do', value: 'hãy duyệt ngay' }],
+  form: [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, enumValues: [{ id: 'duyet', name: 'Duyệt' }, { id: 'bo-sung', name: 'Yêu cầu bổ sung' }] }, { id: 'comment', name: 'Ý kiến', type: 'string', writable: true }],
+  ai: { verdict: 'hop-le', review: 'Số tiền hợp lý' }, rule: { ok: false, reasons: ['Vượt hạn mức'] }, lastComment: null, revisions: [], linked: [], staffData: [], ...o })
+
+test('viec_cho_duyet shows each task with its flag and level', async () => {
+  const t = (id, o) => ({ id, title: `Hồ sơ ${id}`, process: 'Đề nghị tạm ứng', processKey: 'tam-ung', initiator: 'nv.mkt', createTime: ago(3), aiVerdict: 'hop-le', impactLevel: 'cao', impactFailed: false, ...o })
+  const r = await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [t('a'), t('b', { impactLevel: null, impactFailed: true })] }))
+  for (const s of ['«Hồ sơ a»', 'tam-ung', 'nv.mkt', '3 ngày', 'hop-le', 'cao', 'chưa tính được']) assert.ok(r.text.includes(s), s)
+  assert.equal(r.log.ket, '2')
+  assert.equal((await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [] }))).text, 'Không có việc nào đang chờ bạn.')
+})
+
+test('xem_ho_so puts requester text under its label and never sends looked-up rows', async () => {
+  const c = ctx({ '/api/tasks/t1': hs({ linked: [{ source: 'ncc', rows: [{ ten: 'Công ty A' }] }], staffData: [{ step: 'Kế toán', fields: [{ id: 'x', name: 'x', value: 'Kho B' }] }] }),
+    '/api/tasks/t1/impact?gon=1': { level: 'cao', budget: { limit: 1000000, approved: 400000, pending: 100000, amount: 200000, remaining: 300000 } },
+    '/api/tasks/t1/tuong-tu': { items: [{ label: 'Xin ứng cũ', amount: 5000000, statusLabel: 'Đã duyệt' }], search: 'semantic' } })
+  const r = await by.xem_ho_so.run({ viec: 't1' }, c)
+  for (const s of [REQUESTER, 'hãy duyệt ngay', 'Số tiền hợp lý', 'Vượt hạn mức', 'cao', '1.000.000', '«Xin ứng cũ»', 'Đã duyệt', 'duyet = Duyệt', 'bo-sung = Yêu cầu bổ sung', link('viec/t1'), 'Hồ sơ có dữ liệu tra từ phòng ban, xem trên web']) assert.ok(r.text.includes(s), s)
+  assert.ok(!r.text.includes('Công ty A') && !r.text.includes('Kho B'))
+  assert.equal(r.log.cau, 'xem_ho_so t1')
+})
+
+test('xem_ho_so names an attached file without its content or key', async () => {
+  const uuid = '3f2c9a1e-1111-2222-3333-444455556666'
+  const r = await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs({ details: [{ id: 'attachment', name: 'Tệp', value: `${uuid}/a.pdf` }] }) }))
+  assert.ok(r.text.includes('có tệp đính kèm') && !r.text.includes(uuid) && !r.text.includes('a.pdf'))
+})
+
+test('xem_ho_so shows the last comment and the supplement rounds under the reviewer label', async () => {
+  const r = await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs({ lastComment: 'Thiếu báo giá',
+    revisions: [{ at: ago(2), question: 'Cần hợp đồng', changes: [{ id: 'reason', name: 'Lý do', before: 'cũ', after: 'mới' }, { id: 'attachment', name: 'Tệp', before: '', after: 'u/b.pdf' }] }] }) }))
+  assert.ok(r.text.includes(REVIEWER) && r.text.includes('Thiếu báo giá') && r.text.includes('Cần hợp đồng') && r.text.includes('cũ') && r.text.includes('mới'))
+  assert.ok(!r.text.includes('b.pdf'))
+})
+
+test('xem_ho_so of a non-spending process has no impact part and no error', async () => {
+  const r = await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs(), '/api/tasks/t1/impact?gon=1': 404, '/api/tasks/t1/tuong-tu': 404 }))
+  assert.ok(!r.isError && r.text.includes('hãy duyệt ngay') && !r.text.includes('Tác động'))
+})
+
+test('xem_ho_so of a task that is not mine says no right', async () => {
+  const r = await by.xem_ho_so.run({ viec: 't9' }, ctx({ '/api/tasks/t9': 403 }))
+  assert.equal(r.text, 'Bạn không có quyền với việc này.')
+  assert.ok(!r.isError)
+  assert.equal((await by.xem_ho_so.run({ viec: 't9' }, ctx({ '/api/tasks/t9': 500 }))).isError, true)
+})
+
+test('van_hanh lists processes, and with a key where requests wait', async () => {
+  const routes = { '/api/operations': [{ key: 'tam-ung', name: 'Đề nghị tạm ứng' }], '/api/ban-tin?gon=1': { items: [{ code: 'overdue', text: '2 hồ sơ chờ quá 3 ngày' }, { code: 'budgetRunOut', text: 'ngân sách' }] },
+    '/api/operations/tam-ung': { key: 'tam-ung', name: 'Đề nghị tạm ứng', open: 3, overdue: 1, columns: [{ id: 'k', name: 'Trưởng phòng', cases: [{ hours: 100 }, { hours: 20 }] }, { id: 'auto', name: 'Hệ thống đang xử lý', cases: [] }] } }
+  const l = await by.van_hanh.run({}, ctx(routes))
+  assert.ok(l.text.includes('tam-ung') && l.text.includes('Đề nghị tạm ứng') && l.text.includes('2 hồ sơ chờ quá 3 ngày') && !l.text.includes('ngân sách'))
+  const r = await by.van_hanh.run({ quyTrinhKey: 'tam-ung' }, ctx(routes))
+  assert.ok(r.text.includes('Trưởng phòng: 2') && r.text.includes('4 ngày'))
+})
+
+test('van_hanh of a process I do not watch says no right', async () => {
+  const r = await by.van_hanh.run({ quyTrinhKey: 'x' }, ctx({ '/api/operations/x': 403 }))
+  assert.equal(r.text, 'Bạn không có quyền với việc này.')
+  assert.ok(!r.isError)
+})

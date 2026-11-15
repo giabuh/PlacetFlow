@@ -60,7 +60,7 @@ test('ho_so_cua_toi of someone else\'s request says no right', async () => {
 })
 
 test('every read tool is kind read and takes no undeclared argument', () => {
-  assert.equal(docTools.length, 3)
+  assert.equal(docTools.length, 6)
   for (const t of docTools) { assert.equal(t.kind, 'read'); assert.equal(t.input.additionalProperties, false); assert.equal(typeof t.description, 'string') }
 })
 
