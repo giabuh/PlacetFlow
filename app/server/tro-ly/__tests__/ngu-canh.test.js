@@ -11,8 +11,10 @@ const TASK = { id: ID, name: 'Trưởng phòng duyệt', process: 'Đề nghị 
     { name: 'dm', source: 'Định mức', department: 'Tài chính', found: false }] }
 const IMPACT = { budget: { limit: 400e6, approved: 338_736_000, pending: 3_121_000, amount: 5_200_000, remaining: 52_943_000, runOut: '2026-12-31', yearEnd: '2026-12-31' },
   factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, Ngân sách Kho vận 2026 đã dùng 86%.' },
-    { code: 'precedent.insufficient', dimension: 'precedent', level: null, text: 'Chỉ có 2 đề nghị tương tự trong 12 tháng.' }],
-  goiY: { ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', muc: 'luu-y', chips: [{ nhan: 'Ngân sách 86% sau khoản này' }] } }
+    { code: 'precedent.insufficient', dimension: 'precedent', level: null, text: 'Chỉ có 2 đề nghị tương tự trong 12 tháng.' },
+    { code: 'budget.runOut', dimension: 'budget', level: 'cao', text: 'Hết ngân sách vào khoảng 31/12/2026.' },
+    { code: 'anomaly.sharedContact', dimension: 'anomaly', level: 'cao', text: 'Trùng số điện thoại với một nhân viên.' }],
+  goiY: { ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', muc: 'luu-y', chips: [{ ma: 'budget.usage', nhan: 'Ngân sách 86% sau khoản này' }, { ma: 'anomaly.sharedContact', nhan: 'Trùng liên hệ' }] } }
 const SIMILAR = { search: 'semantic', items: [{ key: 'Request:pi:b6', label: 'Tạm ứng công tác phí', amount: 8e6, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-10-16', similarity: 0.86 }] }
 
 test('only the two pages, a task id and a known period are taken from the query', () => {
@@ -34,16 +36,26 @@ test('a review task: the case, the suggestion, the budget, each factor, the simi
   assert.equal(by['trang:goi-y'].cho, 'goi-y-tro-ly')
   assert.ok(by['trang:ngan-sach'].chiTiet.includes('Còn lại: 52.943.000 đ'))
   assert.ok(by['trang:ngan-sach'].chiTiet.some((l) => l.startsWith('Cách tính:')))
-  assert.equal(by['trang:ngan-sach'].cho, 'tac-dong-ngan-sach')
-  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'tac-dong')
+  assert.equal(by['trang:ngan-sach'].cho, 'chuoi-budget.usage')
+  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'mo-yeu-to-khac', 'neither chain nor chip: under "Yếu tố khác"')
+  assert.equal(by['trang:yeu-to:budget.runOut'].cho, 'chuoi-budget.runOut')
+  assert.equal(by['trang:yeu-to:anomaly.sharedContact'].cho, 'goi-y-tro-ly')
   assert.ok(!by['trang:yeu-to:budget.usage'])
-  assert.equal(by['Request:pi:b6'].cho, 'tien-le-Request:pi:b6')
+  assert.equal(by['Request:pi:b6'].cho, 'mo-gan-giong')
   assert.ok(by['Request:pi:b6'].chiTiet.includes('Giống: 86%'))
   assert.equal(by['trang:luat'].ten, 'Đạt')
   assert.equal(by['trang:doi-chieu:cb'].cho, 'doi-chieu-cb')
   assert.equal(by['trang:doi-chieu:dm'].ten, 'Không tìm thấy')
   assert.equal(by['trang:ai'].ten, 'Hợp lệ')
   assert.ok(facts.every((f) => f.key && f.id && f.loai && typeof f.ten === 'string' && Array.isArray(f.chiTiet) && f.chiTiet.every((l) => typeof l === 'string')))
+})
+
+test('without a suggestion the facts point at the impact panel, as the review page shows it then', () => {
+  const { goiY, ...noSuggestion } = IMPACT
+  const by = Object.fromEntries(factsHoSo({ task: TASK, impact: noSuggestion, similar: SIMILAR }).map((f) => [f.id, f]))
+  assert.equal(by['trang:ngan-sach'].cho, 'tac-dong-ngan-sach')
+  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'tac-dong')
+  assert.equal(by['Request:pi:b6'].cho, 'tien-le-Request:pi:b6')
 })
 
 test('without an impact or with a keyword-only similar list, those facts are left out (the screen does not show them either)', () => {

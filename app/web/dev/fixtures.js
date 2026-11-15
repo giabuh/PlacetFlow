@@ -7,7 +7,7 @@ import { describe, shownValue } from '../../server/workflow/forms.js'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.js'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.js'
 import { SOURCES } from '../../test/support/test-sources.js'
-import { chooseView, trailLine } from '../../server/insights/overview.js'
+import { chooseView, decisionVerb, trailLine } from '../../server/insights/overview.js'
 import { DEFAULT_TERMS } from '../../server/org/terms.js'
 import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
@@ -846,34 +846,39 @@ const PER_PROCESS = {
 const XN = 'xac-nhan-sinh-vien'
 const DC = 'duyet-de-cuong'
 const TT = 'duyet-to-trinh'
+// [hours ago, process, kind, decision, who, title]; the sentence is built the way overview.js activityOf words it.
 const ACTIVITY = [
-  [1, TT, 'Phạm Trưởng Phòng đã duyệt "Tờ trình mua văn phòng phẩm quý 3"'],
-  [1.5, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận vay vốn ngân hàng chính sách"'],
-  [3, XN, `Đã cấp văn bản "${docLabel(XN, 'vay-von')}"`],
-  [4, TT, `Đã cấp văn bản "${docLabel(TT, TT)}"`],
-  [6, XN, 'Trần Thị Bình yêu cầu bổ sung "Giấy xác nhận để hoãn nghĩa vụ quân sự"'],
-  [7, DC, 'Quản trị Đào tạo đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
-  [9, DC, `Đã cấp văn bản "${docLabel(DC, DC)}"`],
-  [12, DC, 'Lê Văn Cường đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
-  [15, TT, 'Nguyễn Hiệu Trưởng đã từ chối "Tờ trình thuê xe đưa đón hội thảo"'],
-  [20, XN, 'Trần Thị Bình đã từ chối "Giấy xác nhận vay vốn học kỳ 1"'],
-  [24, TT, 'Phạm Trưởng Phòng yêu cầu bổ sung "Tờ trình sửa điều hòa phòng họp tầng 3"'],
-  [26, XN, `Đã thu hồi văn bản "${docLabel(XN, 'vay-von')}"`],
-  [30, DC, 'Quản trị Đào tạo yêu cầu bổ sung "Đề cương học phần Quản trị dự án phần mềm (INT3117)"'],
-  [40, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận đi xe buýt"'],
+  [1, TT, 'quyet-dinh', 'duyet', 'Phạm Trưởng Phòng', 'Tờ trình mua văn phòng phẩm quý 3'],
+  [1.5, XN, 'quyet-dinh', 'duyet', 'Trần Thị Bình', 'Giấy xác nhận vay vốn ngân hàng chính sách'],
+  [3, XN, 'cap', null, null, docLabel(XN, 'vay-von')],
+  [4, TT, 'cap', null, null, docLabel(TT, TT)],
+  [6, XN, 'quyet-dinh', 'bo-sung', 'Trần Thị Bình', 'Giấy xác nhận để hoãn nghĩa vụ quân sự'],
+  [7, DC, 'quyet-dinh', 'duyet', 'Quản trị Đào tạo', 'Đề cương học phần Cơ sở dữ liệu (INT2211)'],
+  [9, DC, 'cap', null, null, docLabel(DC, DC)],
+  [12, DC, 'quyet-dinh', 'duyet', 'Lê Văn Cường', 'Đề cương học phần Cơ sở dữ liệu (INT2211)'],
+  [15, TT, 'quyet-dinh', 'tu-choi', 'Nguyễn Hiệu Trưởng', 'Tờ trình thuê xe đưa đón hội thảo'],
+  [20, XN, 'quyet-dinh', 'tu-choi', 'Trần Thị Bình', 'Giấy xác nhận vay vốn học kỳ 1'],
+  [24, TT, 'quyet-dinh', 'bo-sung', 'Phạm Trưởng Phòng', 'Tờ trình sửa điều hòa phòng họp tầng 3'],
+  [26, XN, 'thu-hoi', null, null, docLabel(XN, 'vay-von')],
+  [30, DC, 'quyet-dinh', 'bo-sung', 'Quản trị Đào tạo', 'Đề cương học phần Quản trị dự án phần mềm (INT3117)'],
+  [40, XN, 'quyet-dinh', 'duyet', 'Trần Thị Bình', 'Giấy xác nhận đi xe buýt'],
 ]
-const scopedActivity = (scope) => ACTIVITY.filter(([, key]) => scope.includes(key)).slice(0, 8).map(([h, , text]) => ({ at: ago(h), text }))
+const activityText = (kind, decision, who, title) => (kind === 'quyet-dinh' ? `${who} ${decisionVerb(decision)} "${title}"`
+  : `Đã ${kind === 'cap' ? 'cấp' : 'thu hồi'} văn bản "${title}"`)
+const scopedActivity = (scope) => ACTIVITY.filter(([, key]) => scope.includes(key)).slice(0, 8)
+  .map(([h, , kind, decision, who, title]) => ({ at: ago(h), text: activityText(kind, decision, who, title), kind, decision, who, title, count: 1 }))
 
 // The requester's milestones, worded like overview.js activityOf, from the same timelines the tracking page shows.
 function requesterActivity() {
   const items = requests().flatMap((r) => {
     const t = timeline(r.process_instance_id)
     const steps = t.steps.filter((st) => st.state === 'done' && st.at)
+    const item = (at, kind, text, decided) => ({ at, text, kind, decision: decided?.decision ?? null, who: decided ? decided.byName || decided.by : null, title: r.title, count: 1 })
     return [
-      { at: r.created_at, text: `Bạn gửi "${r.title}"` },
-      ...steps.map((st) => ({ at: st.at, text: trailLine({ ...st, step: st.name }) })),
-      ...r.revisions.map((rev) => ({ at: rev.at, text: `Bạn bổ sung "${r.title}"` })),
-      ...(r.done && steps.length ? [{ at: new Date(Date.parse(steps.at(-1).at) + 36e4).toISOString(), text: `"${r.title}" đã kết thúc` }] : []),
+      item(r.created_at, 'gui', `Bạn gửi "${r.title}"`),
+      ...steps.map((st) => item(st.at, 'quyet-dinh', trailLine({ ...st, step: st.name }), st)),
+      ...r.revisions.map((rev) => item(rev.at, 'bo-sung-lai', `Bạn bổ sung "${r.title}"`)),
+      ...(r.done && steps.length ? [item(new Date(Date.parse(steps.at(-1).at) + 36e4).toISOString(), 'ket-thuc', `"${r.title}" đã kết thúc`)] : []),
     ]
   })
   return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).slice(0, 8)

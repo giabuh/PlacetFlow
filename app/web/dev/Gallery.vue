@@ -5,7 +5,9 @@ import { ref } from 'vue'
 import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatCard from '../src/ui/UiStatCard.vue'
+import UiStatStrip from '../src/ui/UiStatStrip.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
+import ChuoiHeQua from '../src/ui/ChuoiHeQua.vue'
 import UiTable from '../src/ui/UiTable.vue'
 import LegacyDemo from './LegacyDemo.vue'
 import Sidebar from '../src/layout/Sidebar.vue'
@@ -27,6 +29,10 @@ import { control, input, textarea } from '../src/ui/classes.js'
 import { TONES } from '../src/ui/status.js'
 import { toast } from '../src/ui/toast.js'
 
+const chuoiMat = [
+  { ma: 'ho-so', icon: 'ho-so', nhan: 'Mua xe nâng tay', sau: '+12 tr', muc: 'trung-tinh', day: '', canCu: [] },
+  { ma: 'budget.usage', icon: 'tien', nhan: 'Ngân sách QTVT', phu: '/ 30 tr', truoc: '20,7 tr', sau: '32,7 tr · 109%', muc: 'chan', day: 'Nếu duyệt, vượt ngân sách 109%', canCu: [{ node: 'Request:x', label: 'Hồ sơ này' }, { edge: 'chargedTo' }, { node: 'Budget:q', label: 'Ngân sách QTVT' }] },
+]
 const variants = ['primary', 'secondary', 'danger', 'link', 'link-danger']
 const tones = TONES
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được xem xét sớm'
@@ -130,6 +136,11 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
     </section>
 
     <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Chuỗi hệ quả (ChuoiHeQua)</h2>
+      <ChuoiHeQua :mat="chuoiMat" />
+    </section>
+
+    <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Nhãn (UiBadge) và thẻ số liệu (UiStatCard)</h2>
       <div class="flex flex-wrap gap-2"><UiBadge v-for="t in tones" :key="t" :tone="t">{{ t }}</UiBadge></div>
       <div class="grid gap-3 md:grid-cols-3">
@@ -148,6 +159,12 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
         <UiStatCard label="Hồ sơ kết thúc trong kỳ" :value="6" :trend="{ pct: null, prev: 0 }" />
       </div>
       <UiStatCard label="Nhãn so sánh khác" :value="9" :trend="{ pct: 50, prev: 6 }" compare-label="so với 7 ngày trước" />
+      <UiStatStrip :items="[
+        { id: 'g-run', label: 'Hồ sơ đang chạy', mobileLabel: 'Đang chạy', value: 4 },
+        { id: 'g-stale', label: 'Hồ sơ chờ quá 3 ngày', shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày', value: 0 },
+        { id: 'g-fin', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } },
+        { id: 'g-doc', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } },
+      ]" :on-source="() => {}" />
     </section>
 
     <section class="flex flex-col gap-3">

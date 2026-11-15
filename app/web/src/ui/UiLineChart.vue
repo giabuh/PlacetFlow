@@ -18,7 +18,7 @@ const props = defineProps({
 })
 
 const W = 760
-const H = 240
+const H = 160
 const PAD_X = 2
 const PAD_TOP = 8
 const PAD_BOTTOM = 4
@@ -84,11 +84,11 @@ const fullDay = (iso) => date(iso) || String(iso)
 
 <template>
   <div class="min-w-0">
-    <p v-if="!hasData" class="flex h-40 items-center justify-center rounded-card bg-paper-soft px-4 text-center text-body text-fog">
+    <p v-if="!hasData" class="flex h-32 items-center justify-center rounded-card bg-paper-soft px-4 text-center text-body text-fog sm:h-38">
       Chưa có dữ liệu trong kỳ
     </p>
     <template v-else>
-      <ul class="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-small text-steel">
+      <ul class="mb-2.5 flex flex-wrap gap-x-5 gap-y-1 text-small text-steel">
         <li v-for="l in lines" :key="l.id" class="flex items-center gap-2">
           <span class="size-2 shrink-0 rounded-pill" :class="DOT[l.index]" aria-hidden="true"></span>
           <span>{{ l.label }}</span>
@@ -97,7 +97,7 @@ const fullDay = (iso) => date(iso) || String(iso)
       </ul>
 
       <div class="flex gap-2">
-        <div class="relative h-60 w-6 shrink-0" aria-hidden="true">
+        <div class="relative h-28 w-6 shrink-0 sm:h-38" aria-hidden="true">
           <span v-for="g in grid" :key="g.v" class="absolute right-0 -translate-y-1/2 text-micro tabular-nums text-fog" :style="{ top: pct(g.y, H) }">{{ g.v }}</span>
         </div>
         <div class="min-w-0 flex-1">
@@ -105,7 +105,7 @@ const fullDay = (iso) => date(iso) || String(iso)
           <div class="relative cursor-crosshair rounded-input outline-none focus-visible:shadow-focus" role="group" tabindex="0"
             aria-label="Biểu đồ: dùng phím mũi tên trái, phải để xem từng ngày" @pointermove="point" @pointerleave="hover = null"
             @keydown="step" @blur="hover = null">
-            <svg role="img" :aria-label="ariaLabel" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="block h-60 w-full">
+            <svg role="img" :aria-label="ariaLabel" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" class="block h-28 w-full sm:h-38">
               <line v-for="g in grid" :key="g.v" x1="0" :x2="W" :y1="g.y" :y2="g.y" class="stroke-grid-line" stroke-width="1" vector-effect="non-scaling-stroke" />
               <!-- Keyed by the period, so the lines draw again from the left when it changes. -->
               <g :key="labels.length" class="reveal-x">

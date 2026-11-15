@@ -289,7 +289,7 @@ test('summarize requester: own requests, supplements, valid documents, progress 
   assert.equal(o.table, null)
   assert.equal(o.quotas, null)
   assert.equal(o.progress, progress)
-  assert.deepEqual(o.activity, [
+  assert.deepEqual(o.activity.map(({ at, text }) => ({ at, text })), [
     { at: ago(20 * HOUR), text: 'Bạn bổ sung "Xác nhận A"' },
     { at: ago(DAY), text: 'Phòng CTSV duyệt: Trần Thị Bình yêu cầu bổ sung' },
     { at: ago(2 * DAY), text: 'Bạn gửi "Xác nhận A"' },
@@ -338,7 +338,7 @@ test('summarize requester: own issued and revoked documents join the milestones,
       { document_id: 'khong-co', kind: 'cap', at: ago(30 * 60 * 1000) },
     ],
   }))
-  assert.deepEqual(o.activity, [
+  assert.deepEqual(o.activity.map(({ at, text }) => ({ at, text })), [
     { at: ago(HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
     { at: ago(2 * HOUR), text: 'Đã cấp văn bản "Giấy xác nhận sinh viên"' },
     { at: ago(3 * HOUR), text: 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt' },
@@ -393,6 +393,28 @@ test('trail line: "<step>: <name> <verb>", the name falling back to the username
   assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', byName: 'Trần Thị Bình', decision: 'duyet' }), 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt')
   assert.equal(trailLine({ step: 'Phòng CTSV duyệt', by: 'canbo', decision: 'tu-choi' }), 'Phòng CTSV duyệt: canbo đã từ chối')
   assert.equal(trailLine({ by: 'canbo', byName: '', decision: 'bo-sung' }), 'canbo yêu cầu bổ sung')
+})
+
+test('summarize: activity items carry kind, decision, who and title; one type issued on one day is one item with its count', () => {
+  const o = summarize(input({
+    view: 'leader',
+    instances: [inst({ title: 'Mua mực in', trail: [row({ at: ago(HOUR), by: 'tp', byName: 'Hoàng Văn Dũng', decision: 'tu-choi' })] })],
+    documents: [doc({ id: 'd1', doc_type_label: 'Duyệt tờ trình' }), doc({ id: 'd2', doc_type_label: 'Duyệt tờ trình' }),
+      doc({ id: 'd3', doc_type_label: 'Duyệt tờ trình' })],
+    docEvents: [
+      { document_id: 'd1', kind: 'cap', at: ago(2 * HOUR) },
+      { document_id: 'd2', kind: 'cap', at: ago(3 * HOUR) },
+      { document_id: 'd3', kind: 'cap', at: ago(3 * DAY) },
+      { document_id: 'd2', kind: 'thu-hoi', at: ago(4 * HOUR) },
+    ],
+  }))
+  assert.deepEqual(o.activity.map(({ at, ...rest }) => rest), [
+    { text: 'Hoàng Văn Dũng đã từ chối "Mua mực in"', kind: 'quyet-dinh', decision: 'tu-choi', who: 'Hoàng Văn Dũng', title: 'Mua mực in', count: 1 },
+    { text: 'Đã cấp 2 văn bản "Duyệt tờ trình"', kind: 'cap', decision: null, who: null, title: 'Duyệt tờ trình', count: 2 },
+    { text: 'Đã thu hồi văn bản "Duyệt tờ trình"', kind: 'thu-hoi', decision: null, who: null, title: 'Duyệt tờ trình', count: 1 },
+    { text: 'Đã cấp văn bản "Duyệt tờ trình"', kind: 'cap', decision: null, who: null, title: 'Duyệt tờ trình', count: 1 },
+  ])
+  assert.equal(o.activity[1].at, ago(2 * HOUR), 'a grouped item sits at its newest event')
 })
 
 test('summarize: a document without a type label reads "Đã cấp văn bản" / "Đã thu hồi văn bản", with nothing quoted', () => {

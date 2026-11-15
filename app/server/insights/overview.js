@@ -310,33 +310,44 @@ export function lineageOf(input, metric, { process = null, unit = null } = {}) {
 
 // The newest milestones first. Requesters read their own requests; everyone else reads the decisions on the requests
 // in scope. Every view also reads the issuing or revoking of its documents (for requesters, the documents passed in).
+// Each item carries its parts beside the sentence, so the page can draw them (kind, decision code, who, title); documents
+// of one type issued (or revoked) on one Vietnamese day are one item with their count.
 function activityOf(view, instances, documents, docEvents, names, terms) {
   const items = []
-  const add = (at, text) => {
+  const add = (at, item) => {
     const t = msOf(at)
-    if (Number.isFinite(t)) items.push({ t, text })
+    if (Number.isFinite(t)) items.push({ t, decision: null, who: null, count: 1, ...item })
   }
   const person = (r) => r.byName || r.by
   const titleOf = (i) => i.title || names.get(i.processKey) || i.processKey || ''
 
   for (const i of instances) {
     const title = titleOf(i)
+    const decided = (r) => ({ kind: 'quyet-dinh', decision: r.decision ?? null, who: person(r) ?? null, title })
     if (view === 'requester') {
-      add(i.startTime, `Bạn gửi "${title}"`)
-      for (const r of i.trail ?? []) add(r.at, trailLine(r))
-      for (const r of i.revisions ?? []) add(r?.at, `Bạn bổ sung "${title}"`)
-      if (i.endTime) add(i.endTime, `"${title}" đã kết thúc`)
+      add(i.startTime, { kind: 'gui', title, text: `Bạn gửi "${title}"` })
+      for (const r of i.trail ?? []) add(r.at, { ...decided(r), text: trailLine(r) })
+      for (const r of i.revisions ?? []) add(r?.at, { kind: 'bo-sung-lai', title, text: `Bạn bổ sung "${title}"` })
+      if (i.endTime) add(i.endTime, { kind: 'ket-thuc', title, text: `"${title}" đã kết thúc` })
     } else {
-      for (const r of i.trail ?? []) add(r.at, `${person(r)} ${decisionVerb(r.decision)} "${title}"`)
+      for (const r of i.trail ?? []) add(r.at, { ...decided(r), text: `${person(r)} ${decisionVerb(r.decision)} "${title}"` })
     }
   }
-  // doc_type_label is a purpose or a process name, not a document noun: quote it after "văn bản", as the titles above.
-  const labels = new Map(documents.map((d) => [d.id, d.doc_type_label ? ` "${d.doc_type_label}"` : '']))
+  const labels = new Map(documents.map((d) => [d.id, d.doc_type_label || '']))
+  const groups = new Map()
   for (const e of docEvents) {
-    const label = labels.get(e.document_id)
-    if (label === undefined) continue
-    if (e.kind === 'cap') add(e.at, `Đã cấp ${t(terms, 'vanBan')}${label}`)
-    else if (e.kind === 'thu-hoi') add(e.at, `Đã thu hồi ${t(terms, 'vanBan')}${label}`)
+    const title = labels.get(e.document_id)
+    const t = msOf(e.at)
+    if (title === undefined || (e.kind !== 'cap' && e.kind !== 'thu-hoi') || !Number.isFinite(t)) continue
+    const key = `${e.kind}|${title}|${VN_DAY.format(t)}`
+    const g = groups.get(key)
+    if (g) { g.count++; g.t = Math.max(g.t, t) } else { groups.set(key, { t, kind: e.kind, decision: null, who: null, title, count: 1 }) }
   }
-  return items.sort((a, b) => b.t - a.t).slice(0, ACTIVITY_LIMIT).map(({ t, text }) => ({ at: new Date(t).toISOString(), text }))
+  // doc_type_label is a purpose or a process name, not a document noun: quote it after "văn bản", as the titles above.
+  for (const g of groups.values()) {
+    const verb = g.kind === 'cap' ? 'cấp' : 'thu hồi'
+    items.push({ ...g, text: `Đã ${verb}${g.count > 1 ? ` ${g.count}` : ''} ${t(terms, 'vanBan')}${g.title ? ` "${g.title}"` : ''}` })
+  }
+  return items.sort((a, b) => b.t - a.t).slice(0, ACTIVITY_LIMIT)
+    .map(({ t, text, kind, decision, who, title, count }) => ({ at: new Date(t).toISOString(), text, kind, decision, who, title, count }))
 }

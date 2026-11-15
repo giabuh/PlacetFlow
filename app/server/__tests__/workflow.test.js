@@ -1167,7 +1167,9 @@ test('the overview reads the documents of many events in bounded id lists, once 
   assert.equal(reads.filter((p) => p.includes('issued_at=gt.')).length, 1)
   const body = res.json()
   assert.equal(body.cards.find((c) => c.id === 'issued').value, 1)
-  assert.equal(body.activity.filter((a) => a.text.startsWith('Đã thu hồi văn bản ')).length, 8)
+  // The 25 revokings found (ids ending in 7) share a type and a day: one item with their count.
+  const revoked = body.activity.filter((a) => a.kind === 'thu-hoi')
+  assert.deepEqual(revoked.map((a) => [a.count, a.text.startsWith('Đã thu hồi 25 văn bản')]), [[25, true]])
 })
 
 test('a timeline for a request Flowable does not know answers 404 in the user\'s words; another person\'s stays 403', async (t) => {
