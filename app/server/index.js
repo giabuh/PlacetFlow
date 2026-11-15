@@ -9,6 +9,7 @@ import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
 import { HttpError } from './errors.js'
 import { MCP_CLIENT } from './mcp/auth.js'
+import { mcpRoutes } from './mcp/routes.js'
 import * as platform from './infra/platform.js'
 import * as agent from './ai/agent.js'
 import { startWorker } from './workflow/workers.js'
@@ -173,7 +174,7 @@ const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy,
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc, tokenFor, verifyUser }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -194,6 +195,7 @@ ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)
 troLyRoutes(app, ctx)
+mcpRoutes(app, ctx)
 quyCheRoutes(app, ctx)
 hopDenRoutes(app, ctx)
 thayDoiRoutes(app, ctx)
