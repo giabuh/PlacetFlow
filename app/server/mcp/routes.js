@@ -11,6 +11,7 @@ import { cut } from './van-ban.js'
 import { createThe } from './the.js'
 import { docTools } from './tools/doc.js'
 import { ghiTools } from './tools/ghi.js'
+import { thietKeTools } from './tools/thiet-ke.js'
 
 const VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
 const NO_ACCOUNT = 'Chưa xác nhận được tài khoản của bạn, hãy kết nối lại.'
@@ -29,7 +30,7 @@ const annotationsOf = (kind) => ({
 export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} }) {
   if (!(deps.mcpEnabled ?? process.env.MCP_ENABLED === '1')) return
   const verifyMcp = deps.verifyMcp ?? defaultVerifyMcp()
-  const tools = deps.mcpTools ?? [...docTools, ...ghiTools]
+  const tools = deps.mcpTools ?? [...docTools, ...ghiTools, ...thietKeTools]
   const now = deps.now ?? Date.now
   const the = createThe({ now })
   const nguoiOf = createNguoi({ tokenFor, verifyUser, now })
@@ -63,7 +64,7 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
           link: (hash) => `${base}/#/${hash}`, log, the }
         let out
         try { out = await tool.run(args, c) } catch (err) { app.log.warn({ err: err.message, tool: tool.name }, 'mcp: tool failed'); return done(FAILED, true, 'loi') }
-        return done(out.text, out.isError, out.isError ? 'loi' : 'tra-loi', out.log?.cau, out.log?.ket)
+        return done(out?.text, out?.isError, out?.isError ? 'loi' : 'tra-loi', out?.log?.cau, out?.log?.ket)
       })
     }
   }

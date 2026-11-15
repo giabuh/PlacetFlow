@@ -138,3 +138,8 @@ test('a tool returning no text gives a plain message, not an internal error', as
   const text = (await call('t')).json.result.content[0].text
   assert.doesNotMatch(text, /Cannot read|undefined|TypeError/)
 })
+
+test('a tool returning undefined gives the plain failure text', async (t) => {
+  const { call } = await harness(t, { tools: [tool({ run: async () => undefined })] })
+  assert.doesNotMatch((await call('t')).json.result.content[0].text, /Cannot read|undefined|TypeError/)
+})
