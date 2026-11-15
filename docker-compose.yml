@@ -177,6 +177,8 @@ services:
       # logout), so its own session is kept short.
       MM_SERVICESETTINGS_SESSIONLENGTHWEBINHOURS: "12"
       MM_SERVICESETTINGS_ENABLESECURITYFIXALERT: "false"
+      # Its "open in the desktop app?" page drops the /chat prefix from the browser link and leads nowhere.
+      MM_SERVICESETTINGS_ENABLEDESKTOPLANDINGPAGE: "false"
       MM_LOGSETTINGS_ENABLEDIAGNOSTICS: "false"
       MM_PLUGINSETTINGS_ENABLE: "false"
       MM_EMAILSETTINGS_ENABLESIGNUPWITHEMAIL: "false"

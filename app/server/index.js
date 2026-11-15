@@ -66,7 +66,7 @@ import { createHoiDap } from './ekg/hoi-dap.js'
 import { createTroLy } from './tro-ly/tro-ly.js'
 import { createQueue } from './tro-ly/hang-doi.js'
 import { createNhatKy } from './tro-ly/nhat-ky.js'
-import { troLyRoutes } from './tro-ly/routes.js'
+import { troLyRoutes, nguonAs } from './tro-ly/routes.js'
 import { createDeNghi } from './tro-ly/de-nghi.js'
 import { createDeXuat } from './ekg/bai-hoc-de-xuat.js'
 import { createDanhTinh } from './tro-ly/danh-tinh.js'
@@ -161,7 +161,7 @@ const deNghi = deps.deNghi ?? createDeNghi({ gw, bffToken, draftForm, log: app.l
 // The assistant in the team chat, when the chat is on (scripts/setup-chat.sh wrote the bot token). Its socket opens in the main block.
 const chatOn = Boolean(process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL)
 const mmChat = chatOn ? mattermost({ url: process.env.MATTERMOST_URL, token: process.env.MATTERMOST_BOT_TOKEN }) : null
-const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy, log: app.log,
+const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy, log: app.log, nguonOf: (user) => nguonAs(app, `Bearer ${user.token}`),
   danhTinh: mmChat && createDanhTinh({ mm: mmChat, idp, exchange: tokenFor, verifyUser }) })
 
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.

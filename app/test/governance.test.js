@@ -228,6 +228,15 @@ test('service-only admits only the service account of the listed client, never a
   assert.match(block, /claims\.preferred_username\s*~=\s*"service-account-"\s*\.\.\s*rule\[1\]/)
 })
 
+test('a chat page opened without a chat session goes to the Keycloak sign-in; the API and the sign-in steps pass', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^chat\s/.test(b))
+  assert.ok(block, 'route chat exists')
+  assert.match(block, /ngx\.var\.cookie_MMAUTHTOKEN/)
+  assert.match(block, /"\/chat\/oauth\/gitlab\/login\?redirect_to="/)
+  for (const p of ['api', 'oauth', 'signup', 'static']) assert.ok(block.includes(`"^/chat/${p}/"`), `/chat/${p}/ is never redirected`)
+})
+
 test('internal app routes (/noi-bo/*) are not reachable through the public gateway', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const routes = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1)

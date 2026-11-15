@@ -9,7 +9,7 @@ const USER = { username: 'nv.mkt', roles: ['nhan-vien'], token: 't' }
 const posted = (post, extra = {}) => ({ channel_type: 'O', channel_name: 'tp-mkt', post: JSON.stringify({ id: 'p1', user_id: 'u1', channel_id: 'c1', message: '@placetflow chi bao nhiêu?', ...post }), ...extra })
 const tick = () => new Promise((r) => setImmediate(r))
 
-function harness({ out, err, linked = true, commands = [] } = {}) {
+function harness({ out, err, linked = true, commands = [], team = { id: 'team1' } } = {}) {
   const calls = []
   const logged = []
   const asked = []
@@ -17,7 +17,7 @@ function harness({ out, err, linked = true, commands = [] } = {}) {
     calls.push([method, path, body])
     if (path === '/users/me') return { id: 'bot' }
     if (path === '/channels/direct') return { id: 'dm1' }
-    if (path === '/teams/name/placetflow') return { id: 'team1' }
+    if (path === '/teams/name/placetflow') return team
     if (path.startsWith('/commands?')) return commands
     if (method === 'POST' && path === '/commands') return { ...body, id: `cmd-${body.trigger}`, token: `tok-${body.trigger}` }
     if (method === 'PUT' && path.startsWith('/commands/')) return { ...body, token: body.token }
@@ -25,7 +25,8 @@ function harness({ out, err, linked = true, commands = [] } = {}) {
   }
   const troLy = { hoi: async (a) => { asked.push(a); if (err) throw err; return out ?? { answer: { text: 'Đã chi 5 đ.' }, citations: [], rieng: true } } }
   const danhTinh = { nguoi: async (id) => (linked && id === 'u1' ? USER : null), ten: () => 'khach' }
-  const bot = createTroLyChat({ mm, troLy, danhTinh, nhatKy: { ghi: (r) => logged.push(r) }, log: { warn() {} } })
+  const nguonOf = (u) => ({ viecCho: `doc-viec-cua-${u.username}` })
+  const bot = createTroLyChat({ mm, troLy, danhTinh, nguonOf, nhatKy: { ghi: (r) => logged.push(r) }, log: { warn() {} } })
   const postsTo = (ch) => calls.filter((c) => c[0] === 'POST' && c[1] === '/posts' && c[2].channel_id === ch).map((c) => c[2])
   const reactions = () => calls.filter((c) => c[1].includes('reaction')).map((c) => [c[0], c[2]?.emoji_name ?? c[1].split('/').pop()])
   return { bot, calls, logged, asked, postsTo, reactions }
@@ -165,4 +166,63 @@ test('a command whose writer cannot be looked up says only that it failed', asyn
     troLy: { hoi: async () => ({}) }, danhTinh: { nguoi: async () => { throw new Error('keycloak down') }, ten: () => '' }, nhatKy: { ghi() {} }, log: { warn() {} } })
   await h.bot.dangKyLenh()
   assert.deepEqual(await h.bot.lenh({ token: 'tk', user_id: 'u1', command: '/hoi', text: 'x y z' }), { body: { response_type: 'ephemeral', text: LOI } })
+})
+
+test('a question in chat reads the waiting tasks of the asker, as on the web, both in a message and in /hoi', async () => {
+  const h = harness()
+  await h.bot.onPosted(posted({ channel_id: 'dm9', message: 'Việc nào đang chờ tôi?' }, { channel_type: 'D', channel_name: 'bot__u1' }))
+  await h.bot.dangKyLenh()
+  await h.bot.lenh({ token: 'tok-hoi', user_id: 'u1', channel_id: 'c1', command: '/hoi', text: 'Việc nào đang chờ tôi?' })
+  await tick(); await tick()
+  assert.deepEqual(h.asked.map((a) => a.nguon?.viecCho), ['doc-viec-cua-nv.mkt', 'doc-viec-cua-nv.mkt'])
+})
+
+test('commands are not taken as registered before the team exists, so start tries again', async () => {
+  const h = harness({ team: null })
+  await assert.rejects(h.bot.dangKyLenh(), /team/)
+  assert.equal(h.calls.filter((c) => c[0] === 'POST' && c[1] === '/commands').length, 0)
+})
+
+test('a socket that goes silent is dropped and opened again; a live one is pinged and kept', async () => {
+  const sockets = []
+  class FakeSocket { constructor(url) { this.url = url; this.sent = []; this.readyState = 1; sockets.push(this) } send(m) { this.sent.push(JSON.parse(m)) } close() { this.closed = true } }
+  let clock = 0
+  let beat
+  const timers = []
+  const h = harness()
+  h.bot.connect({ wsUrl: 'ws://mm/api/v4/websocket', token: 'bot-token', WebSocketImpl: FakeSocket, setTimer: (fn) => timers.push(fn),
+    every: (fn) => { beat = fn }, now: () => clock })
+  sockets[0].onopen()
+  clock = 30_000; beat()
+  assert.equal(sockets[0].sent.at(-1).action, 'ping')
+  sockets[0].onmessage({ data: JSON.stringify({ status: 'OK', seq_reply: 2 }) })
+  clock = 60_000; beat()
+  assert.equal(sockets.length, 1, 'an answered ping keeps the socket')
+  clock = 125_000; beat()
+  assert.equal(sockets[0].closed, true, 'nothing heard for two beats: the socket is dropped')
+  timers.shift()()
+  assert.equal(sockets.length, 2, 'and a new one is opened')
+  sockets[0].onclose?.()
+  assert.equal(timers.length, 0, 'the dropped socket closing late does not open a third one')
+})
+
+test('a socket stuck while connecting is dropped too; while waiting to retry nothing is dropped twice', async () => {
+  const sockets = []
+  class FakeSocket { constructor() { this.sent = []; this.readyState = 0; sockets.push(this) } send(m) { this.sent.push(JSON.parse(m)) } close() { this.closed = true } }
+  let clock = 0
+  let beat
+  const timers = []
+  const h = harness()
+  h.bot.connect({ wsUrl: 'ws://mm', token: 't', WebSocketImpl: FakeSocket, setTimer: (fn) => timers.push(fn), every: (fn) => { beat = fn }, now: () => clock })
+  clock = 61_000; beat()
+  assert.equal(sockets[0].closed, true, 'never opened in two beats: dropped')
+  assert.equal(timers.length, 1)
+  clock = 200_000; beat()
+  assert.equal(timers.length, 1, 'no second retry while the first one waits')
+  timers.shift()()
+  sockets[1].readyState = 1; sockets[1].onopen()
+  sockets[1].onclose()
+  assert.equal(timers.length, 1, 'a close schedules one retry')
+  clock = 400_000; beat()
+  assert.equal(timers.length, 1, 'and the beat does not add another')
 })

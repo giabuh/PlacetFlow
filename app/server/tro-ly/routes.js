@@ -13,6 +13,14 @@ const BAD = 'Bộ lọc không hợp lệ'
 // The AI queue limits AI questions per person; this bounds everything else per client, including the log rows each call writes.
 const ROUTE_LIMIT = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }
 
+// A GET through the app's own routes with someone's authorization: JSON on 200, else null.
+export const readAs = (app, authorization) => async (path) => {
+  const r = await app.inject({ method: 'GET', url: path, headers: { authorization } })
+  return r.statusCode === 200 ? r.json() : null
+}
+// The asker's live readers for the assistant (hoi-dap.js `nguon`), the same on the web and in the chat.
+export const nguonAs = (app, authorization) => ({ viecCho: () => docViecCho(readAs(app, authorization)) })
+
 export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, log, gw, bffToken, deps = {} }) {
   // Mattermost's slash command call (server/tro-ly/chat.js). Outside /api: Mattermost has no Keycloak token; the command token
   // it sends is the check, and the public gateway never forwards /noi-bo.
@@ -25,16 +33,13 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
   app.post('/api/tro-ly', ROUTE_LIMIT, async (req) => {
     const q = req.body?.cauHoi
     if (typeof q !== 'string') throw new HttpError(400, TEXT.ngan)
-    return troLy.hoi({ user: req.user, text: q.trim(), kenh: 'web' })
+    return troLy.hoi({ user: req.user, text: q.trim(), kenh: 'web', nguon: nguonAs(app, req.headers.authorization) })
   })
 
   // The assistant's reading, live (spec AI làm giúp, K3+K4): each step as an event `buoc` while it runs, then `ket-qua` with the
   // answer (and, for a spending question, the drafted request), or `loi`. The asker's own token reads every row, as on POST.
   // The page is read through the app's own routes with the asker's own authorization: the same figures and rights as the screen.
-  const getAs = (req) => async (path) => {
-    const r = await app.inject({ method: 'GET', url: path, headers: { authorization: req.headers.authorization } })
-    return r.statusCode === 200 ? r.json() : null
-  }
+  const getAs = (req) => readAs(app, req.headers.authorization)
   // A preparer's own POST (the clarification draft) as the asker: JSON on 2xx, else the route's status as an error.
   const postAs = (req) => async (path, body) => {
     const r = await app.inject({ method: 'POST', url: path, headers: { authorization: req.headers.authorization }, payload: body ?? {} })
@@ -78,7 +83,7 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
         return
       }
       const truoc = truocOf(req.query)
-      const nguon = { viecCho: () => docViecCho(getAs(req)) }
+      const nguon = nguonAs(app, req.headers.authorization)
       const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh, truoc, nguon })
       let draft = null
       if (out.chi && deNghi) {
