@@ -62,6 +62,8 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
     reply.hijack()
     raw.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     raw.flushHeaders()
+    // A model call can take longer than the gateway waits for a byte (60 s): an SSE comment line keeps the stream open.
+    const ping = setInterval(() => { if (!closed) try { raw.write(': ping\n\n') } catch { closed = true } }, deps.pingMs ?? 15_000)
     try {
       const page = trangOf(req.query)
       let nguCanh = null
@@ -79,6 +81,7 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
         nhatKy.ghi({ username: req.user.username, ho_ten: req.user.name ?? '', roles: req.user.roles ?? [], kenh: 'web', kenh_ten: '', lenh: null,
           cau_hoi: q.slice(0, 2000), cach: lg.aiNgoai ? 'ai' : 'luat', ket_qua: lg.hanhDong ? 'tra-loi' : 'khong-du', tra_loi: lg.answer.text, so_can_cu: 0, ms: Date.now() - start })
         send('ket-qua', { ...lg, citations: [], steps: [], search: null, cach: 'lam-giup', rieng: true, deNghi: null, trang: page, nguCanhLoi: !nguCanh })
+        clearInterval(ping)
         if (!closed) raw.end()
         return
       }
@@ -102,6 +105,7 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
       if (!(err instanceof HttpError)) log.error({ err }, 'tro ly stream failed')
       send('loi', { message: err instanceof HttpError ? err.message : 'Trợ lý chưa trả lời được, hãy thử lại' })
     }
+    clearInterval(ping)
     if (!closed) raw.end()
   })
 
