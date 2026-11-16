@@ -32,13 +32,13 @@ const chatgpt = [
 ]
 const lam = [
   `Hỏi số liệu chi tiêu, ngân sách và tình trạng ${t('deNghi')} bằng lời thường; xem việc đang chờ bạn.`,
-  `Duyệt các việc mà duyệt nhanh cho phép, trả lại hoặc từ chối kèm ý kiến, và gửi ${t('deNghi')} thay bạn.`,
+  `Duyệt các việc mà duyệt nhanh cho phép, trả lại hoặc từ chối kèm ý kiến, gửi ${t('deNghi')} và bổ sung ${t('deNghi')} bị trả lại (khi không cần tệp) thay bạn.`,
   'Mỗi lần bạn xác nhận đều được ghi lại, và quyết định niêm phong ghi rõ là qua MCP.',
   `Người quản trị ${t('quyTrinh')}: mô tả một ${t('quyTrinh')} mới để trợ lý thiết kế, chạy thử vài ca mẫu, rồi mở bản nháp trên khung vẽ; triển khai vẫn do bạn bấm trên web.`,
 ]
 const web = [
   `Triển khai hoặc sửa ${t('quyTrinh')}, quản lý người dùng và vai trò, quy chế, liên thông dữ liệu, bản sao số, ${t('vanBan')} và thu hồi.`,
-  `Nhắc việc và giao việc tạm thời; đính kèm tệp; bổ sung ${t('deNghi')} bị trả lại.`,
+  `Nhắc việc và giao việc tạm thời; đính kèm tệp, kể cả bổ sung cần đính kèm tệp.`,
   'Việc có mức tác động cao hoặc chưa tính được, và xác nhận liên thông dữ liệu: trợ lý chỉ đưa đường dẫn về web.',
 ]
 const biet = [

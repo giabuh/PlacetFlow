@@ -21,7 +21,7 @@ const homNay = {
     if (Array.isArray(tasks) && tasks.length) out.push(`Việc đang chờ bạn: ${tasks.length}\n` + rows(tasks.slice(0, 5), (t) =>
       `- ${typed(t.title ?? t.name)} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactLevel ?? 'chưa rõ'}`))
     const back = Array.isArray(requests) ? requests.filter((r) => r.taskId) : []
-    if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung (làm trên web):\n' + rows(back, (r) => `- ${typed(r.title)} · ${c.link(`viec/${encodeURIComponent(r.taskId)}`)}`))
+    if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung:\n' + rows(back, (r) => `- ${typed(r.title)} · ${c.link(`viec/${encodeURIComponent(r.taskId)}`)} · mã việc: ${r.taskId} (bổ sung bằng chuan_bi_bo_sung)`))
     if (ban?.items?.length) out.push('Bản tin:\n' + rows(ban.items, (i) => `- ${typed(i.text, 300)}`))
     return { text: out.join('\n\n') || 'Không đọc được thông tin hôm nay.' }
   },
@@ -54,7 +54,7 @@ const hoSoCuaToi = {
         ...(t.steps ?? []).map((s) => `- ${s.name}: ${STATE[s.state] ?? s.state}`)].join('\n') }
     }
     if (!r.body.length) return { text: 'Bạn chưa gửi hồ sơ nào.' }
-    return { text: rows(r.body, (q) => `- ${typed(q.title)} · mã: ${q.process_instance_id} · ${q.status ?? ''}${q.guidance?.summary ? ` · ${q.guidance.summary}` : ''}${q.taskId ? ` · cần bổ sung (làm trên web): ${c.link(`viec/${q.taskId}`)}` : ''}`) }
+    return { text: rows(r.body, (q) => `- ${typed(q.title)} · mã: ${q.process_instance_id} · ${q.status ?? ''}${q.guidance?.summary ? ` · ${q.guidance.summary}` : ''}${q.taskId ? ` · cần bổ sung: ${c.link(`viec/${q.taskId}`)} · mã việc: ${q.taskId} (bổ sung bằng chuan_bi_bo_sung)` : ''}`) }
   },
 }
 

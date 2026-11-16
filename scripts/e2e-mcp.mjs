@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // End-to-end check of the MCP door (MCP_ENABLED=1) on a running stack: signs in as client placetflow-mcp (authorization
 // code + PKCE through Keycloak's login and consent forms), then checks the door and that its token is refused everywhere
-// else. Usage: node --env-file=.env scripts/e2e-mcp.mjs [--tools=13]   (PLACETFLOW_URL, MCP_E2E_USER optional)
+// else. Usage: node --env-file=.env scripts/e2e-mcp.mjs [--tools=14]   (PLACETFLOW_URL, MCP_E2E_USER optional)
 import { createHash, randomBytes } from 'node:crypto'
 
 const URL_ = (process.env.PLACETFLOW_URL ?? 'http://localhost:9080').replace(/\/$/, '')
@@ -10,7 +10,7 @@ const REDIRECT = 'http://127.0.0.1:53682/callback'
 const PASSWORD = process.env.DEMO_USER_PASSWORD
 const USER = process.env.MCP_E2E_USER ?? (process.env.DEMO_DATA === 'false' ? 'quan.tri'
   : process.env.DEMO_ORG === 'truong' ? '2280600001' : 'nv.mkt')
-const TOOLS = Number(process.argv.find((a) => a.startsWith('--tools='))?.slice(8) ?? 13)
+const TOOLS = Number(process.argv.find((a) => a.startsWith('--tools='))?.slice(8) ?? 14)
 if (!PASSWORD) { console.error('DEMO_USER_PASSWORD is not set (use node --env-file=.env)'); process.exit(2) }
 
 let failed = 0

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP tools that prepare or change something: a prepare tool lays out what will be done and a one-time code, xac_nhan
 // does it only after the person has said yes. routes.js takes the list from here.
-import { typed, quoted, refused, idOf, MAX_TEXT } from '../van-ban.js'
+import { typed, quoted, refused, idOf, MAX_TEXT, REVIEWER } from '../van-ban.js'
 import { createChuanBi } from '../../tro-ly/chuan-bi.js'
 import { isSystemProcess } from '../../workflow/system.js'
 import { vnd } from '../../ekg/format.js'
@@ -14,6 +14,8 @@ const HIGH = new Set(['cao', 'nghiem-trong'])
 const NO_DUYET = 'Duyệt chỉ làm được qua chuan_bi_duyet.'
 // A line that could pass for the real code line must never come from a person's text.
 const looksLikeCode = (s) => /^[\s\p{Cf}*_>#\-\u3164\u2800]*Mã xác nhận/imu.test(s.normalize('NFC'))
+// A value short and plain enough for one line between « ».
+const oneLine = (s) => /^[^\n\r«»\s]([^\n\r«»]*[^\n\r«»\s])?$/.test(s) && s.length <= 200 && !/\s{2,}/.test(s)
 
 const chuanBiGui = {
   name: 'chuan_bi_gui', title: 'Chuẩn bị gửi đề nghị', kind: 'prepare',
@@ -43,7 +45,7 @@ const chuanBiGui = {
       const s = String(v)
       if (looksLikeCode(s)) return { text: `Giá trị trường ${typed(label, 60)} có một dòng trùng với dòng mã của hệ thống, hãy viết lại.`, log: { ...log, ket: 'giá trị lạ' } }
       if (s.length > 2000 || s.includes('\"\"\"')) return { text: `Giá trị trường ${typed(label, 60)} quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
-      lines.push(/^[^\n\r«»\s]([^\n\r«»]*[^\n\r«»\s])?$/.test(s) && s.length <= 200 && !/\s{2,}/.test(s) ? `- ${label}: ${typed(s)}` : quoted(label, s))
+      lines.push(oneLine(s) ? `- ${label}: ${typed(s)}` : quoted(label, s))
     }
     const pre = await c.post('/api/agent/preflight', { processId: p.id, values: giaTri })
     if (pre.status !== 200) return { text: msg(pre, 'Chưa kiểm tra được đề nghị này.'), isError: true, log: { ...log, ket: 'không kiểm tra được' } }
@@ -143,6 +145,79 @@ const chuanBiTraLai = {
   },
 }
 
+const isFile = (f) => f.id === 'attachment' || f.type === 'file'
+const NO_SHOW = '(có dòng trùng dòng mã của hệ thống, xem trên web)'
+const safe = (s) => (looksLikeCode(s) ? NO_SHOW : s)
+const shown = (s) => (s === '' ? '(trống)' : typed(s))
+
+const chuanBiBoSung = {
+  name: 'chuan_bi_bo_sung', title: 'Chuẩn bị bổ sung hồ sơ', kind: 'prepare',
+  description: 'Chuẩn bị bổ sung một hồ sơ của chính người dùng đã bị trả lại. Không truyền giaTri thì trả về ý kiến người duyệt và các trường sửa được (kèm mã trường). Có giaTri thì trả về thẻ để người dùng xem cùng mã xác nhận; chưa gửi gì cho đến khi gọi xac_nhan. Tệp đính kèm không làm được ở đây.',
+  input: { type: 'object', properties: {
+    viec: { type: 'string', description: 'Mã việc (task id) của bước bổ sung, có trong hom_nay hoặc ho_so_cua_toi' },
+    giaTri: { type: 'object', description: 'Giá trị mới của từng trường cần sửa: khóa là mã trường, giá trị là chuỗi, số hoặc đúng/sai', additionalProperties: { type: ['string', 'number', 'boolean'] } },
+  }, required: ['viec'], additionalProperties: false },
+  async run({ viec, giaTri }, c) {
+    const log = { cau: `chuan_bi_bo_sung ${idOf(viec)}` }
+    const web = c.link(`viec/${encodeURIComponent(viec)}`)
+    const d = await c.get(`/api/tasks/${encodeURIComponent(viec)}`)
+    if (d.status !== 200) return { text: msg(d, 'Không đọc được hồ sơ.'), isError: !refused(d.status), log: { ...log, ket: 'không đọc được' } }
+    if (d.body.mode !== 'supplement') return { text: `Đây không phải bước bổ sung của bạn, hãy xem trên web: ${web}`, log: { ...log, ket: 'không phải bước bổ sung' } }
+    const writable = (d.body.form ?? []).filter((f) => f.writable)
+    const fields = writable.filter((f) => !isFile(f))
+    const files = writable.filter(isFile)
+    const given = giaTri ?? {}
+    if (Object.keys(given).some((k) => files.some((f) => f.id === k)) || files.some((f) => f.required && !String(f.value ?? '').trim())) {
+      return { text: `Bổ sung này cần đính kèm tệp, việc này phải làm trên web: ${web}`, log: { ...log, ket: 'cần tệp' } }
+    }
+    const unknown = Object.keys(given).filter((k) => !fields.some((f) => f.id === k))
+    if (unknown.length) return { text: `Không có trường ${unknown.slice(0, 10).map((k) => typed(k, 60)).join(', ')} để bổ sung. Hãy gọi chuan_bi_bo_sung không có giaTri để xem các trường.`, log: { ...log, ket: 'trường lạ' } }
+    const cur = (f) => String(f.value ?? '').trim()
+    const values = Object.fromEntries(writable.map((f) => [f.id, String(f.value ?? '')]))
+    const changed = []
+    for (const f of fields) {
+      if (!Object.hasOwn(given, f.id)) continue
+      const v = given[f.id]
+      if (!['string', 'number', 'boolean'].includes(typeof v)) return { text: `Giá trị trường ${typed(f.name, 60)} phải là chữ, số hoặc đúng/sai.`, log: { ...log, ket: 'giá trị sai kiểu' } }
+      const s = String(v)
+      if (looksLikeCode(s)) return { text: `Giá trị trường ${typed(f.name, 60)} có một dòng trùng với dòng mã của hệ thống, hãy viết lại.`, log: { ...log, ket: 'giá trị lạ' } }
+      if (s.length > 2000 || s.includes('"""')) return { text: `Giá trị trường ${typed(f.name, 60)} quá dài để xem lại trong trò chuyện, hãy bổ sung trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
+      if (f.type === 'enum' && s.trim() && !(f.enumValues ?? []).some((e) => e.id === s.trim())) return { text: `Trường ${typed(f.name, 60)} chỉ nhận: ${(f.enumValues ?? []).map((e) => `${e.id} = ${typed(e.name, 60)}`).join('; ')}.`, log: { ...log, ket: 'lựa chọn sai' } }
+      if (f.type === 'long' && s.trim() && !Number.isSafeInteger(Number(s.trim()))) return { text: `Trường ${typed(f.name, 60)} phải là số nguyên.`, log: { ...log, ket: 'giá trị sai kiểu' } }
+      if (s.trim() !== cur(f)) { changed.push([f, cur(f), s.trim()]); values[f.id] = s }
+    }
+    const title = d.body.form?.find((f) => f.id === 'title')?.value || d.body.details?.find((f) => f.id === 'title')?.value || d.body.name
+    const asked = d.body.lastComment ? [quoted(REVIEWER, safe(String(d.body.lastComment)))] : []
+    if (!changed.length) {
+      const list = fields.map((f) => `- ${f.id}: ${typed(f.name, 100)}${f.required ? ' · bắt buộc' : ''} · hiện tại: ${shown(safe(cur(f)).slice(0, 200))}${f.enumValues?.length ? ` · chọn: ${f.enumValues.map((e) => `${e.id} = ${typed(e.name, 60)}`).join('; ')}` : ''}`)
+      return { log: { ...log, ket: 'chưa có giá trị mới' }, text: [`Hồ sơ ${typed(title, 200)} đang chờ bạn bổ sung.`, ...asked, 'Các trường sửa được:', ...list,
+        'Hãy hỏi người dùng nội dung cần bổ sung rồi gọi lại chuan_bi_bo_sung với giaTri.'].join('\n') }
+    }
+    const missing = fields.filter((f) => f.required && !values[f.id].trim()).map((f) => f.name)
+    if (missing.length) return { text: `Còn thiếu: ${missing.slice(0, 10).map((n) => typed(n, 60)).join(', ')}. Hãy hỏi người dùng rồi chuẩn bị lại.`, log: { ...log, ket: 'thiếu trường' } }
+    const lines = changed.map(([f, old, now]) => {
+      const o = safe(old)
+      return oneLine(now) && (o === '' || oneLine(o)) && o !== NO_SHOW ? `- ${typed(f.name, 100)}: ${shown(o)} → ${typed(now)}`
+        : `${quoted(`${typed(f.name, 100)} (cũ)`, o || '(trống)')}\n${quoted(`${typed(f.name, 100)} (mới)`, now)}`
+    })
+    const body = [`Sắp gửi bổ sung hồ sơ ${typed(title, 200)}`, ...asked, ...lines].join('\n')
+    if (body.length > MAX_TEXT - 200) return { text: `Bổ sung quá dài để xem lại trong trò chuyện, hãy làm trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
+    const ma = c.the.dat(c.sub, { loai: 'bo-sung', taskId: viec, values, ten: title })
+    return { log: { ...log, ket: 'đã chuẩn bị' }, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
+  },
+}
+
+const boSung = async (card, c) => {
+  const log = { cau: `xac_nhan bo-sung ${idOf(card.taskId)}` }
+  const id = encodeURIComponent(card.taskId)
+  const d = await c.get(`/api/tasks/${id}`)
+  if (d.status !== 200) return { text: msg(d, 'Không đọc được hồ sơ.'), isError: !refused(d.status), log: { ...log, ket: 'không đọc được' } }
+  if (d.body.mode !== 'supplement') return { text: `Đây không còn là bước bổ sung của bạn, hãy xem trên web: ${c.link(`viec/${id}`)}`, log: { ...log, ket: 'không làm' } }
+  const r = await c.post(`/api/tasks/${id}`, { values: card.values })
+  if (r.status !== 200) return { text: msg(r, 'Chưa gửi được bổ sung.'), isError: true, log: { ...log, ket: 'không gửi được' } }
+  return { text: `Đã gửi bổ sung ${typed(card.ten, 200)}.`, log: { ...log, ket: 'đã gửi' } }
+}
+
 const duyet = async (card, c) => {
   const h = await duyetNhanhOf(c).duyetNhanh({ text: '', tien: {}, ids: card.ids }).catch(() => null)
   const log = { cau: `xac_nhan duyet ${card.ids.length}` }
@@ -171,7 +246,7 @@ const traLai = async (card, c) => {
   return { text: `Đã ${WORD[card.quyetDinh]} hồ sơ ${typed(l.row.title ?? l.row.name, 200)}.`, log: { ...log, ket: 'đã làm' } }
 }
 
-const CHAY = { gui, duyet, 'tra-lai': traLai }
+const CHAY = { gui, duyet, 'tra-lai': traLai, 'bo-sung': boSung }
 
 const xacNhan = {
   name: 'xac_nhan', title: 'Xác nhận', kind: 'confirm',
@@ -184,4 +259,4 @@ const xacNhan = {
   },
 }
 
-export const ghiTools = [chuanBiGui, chuanBiDuyet, chuanBiTraLai, xacNhan]
+export const ghiTools = [chuanBiGui, chuanBiDuyet, chuanBiTraLai, chuanBiBoSung, xacNhan]

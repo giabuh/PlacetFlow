@@ -178,14 +178,14 @@ Máy chủ phải có địa chỉ HTTPS công khai thì claude.ai và ChatGPT m
 
 **Nói gì.** Cứ nói bằng lời thường:
 - "Hôm nay của tôi": tóm tắt hợp vai trò của bạn (việc chờ, đề nghị của bạn, số liệu, rủi ro).
-- Người gửi: "Tôi được gửi những đề nghị nào?", "Gửi đề nghị … với …", "Đề nghị của tôi đến đâu rồi?"
+- Người gửi: "Tôi được gửi những đề nghị nào?", "Gửi đề nghị … với …", "Đề nghị của tôi đến đâu rồi?", "Bổ sung hồ sơ … bị trả lại"
 - Người duyệt: "Có việc nào chờ tôi duyệt?", "Cho tôi xem hồ sơ …", "Duyệt nhanh các hồ sơ dưới 5 triệu", "Trả lại hồ sơ … vì thiếu …".
 - Lãnh đạo và người vận hành: "Hồ sơ nào đang kẹt ở quy trình …?"
 
 **Bước xác nhận.** Việc ghi chạy hai bước. Trước hết trợ lý chuẩn bị một **thẻ**: việc sẽ làm, việc bị để lại và vì sao, và một mã dùng một lần có hiệu lực 5 phút. Thẻ không đổi gì trong hệ thống. Bạn đọc thẻ, và chỉ khi bạn nói "đồng ý" thì trợ lý mới xác nhận. Lưu ý:
 - Đọc kỹ thẻ, đặc biệt nguyên văn ý kiến trả lại hoặc giá trị đề nghị: đó là điều sẽ được gửi đi.
 - Duyệt từ trợ lý chỉ áp cho hồ sơ mà duyệt nhanh trên web cũng cho duyệt. Hồ sơ tác động cao, hồ sơ không tính được tác động và việc của quy trình hệ thống không quyết định được từ trợ lý; trợ lý đưa đường dẫn để bạn mở trên web.
-- Hồ sơ cần tệp đính kèm bắt buộc phải gửi trên web.
+- Hồ sơ cần tệp đính kèm bắt buộc phải gửi trên web. Bổ sung hồ sơ bị trả lại cũng vậy khi cần đính kèm tệp; các bổ sung khác trợ lý hỏi bạn từng trường rồi chuẩn bị thẻ ghi giá trị cũ và mới.
 - Nếu ứng dụng của bạn có chế độ tự động, trợ lý có thể xác nhận mà không hỏi lại bạn; hộp thoại xin phép của ứng dụng không phải là bảo đảm ([LIMITATIONS.md](LIMITATIONS.md)). Mọi lần gọi đều được ghi nhật ký, và quyết định chi tiền ghi vào Hộp đen với dấu "Quyết định qua MCP".
 - Nội dung trợ lý đọc ra được gửi tới dịch vụ AI bạn đã chọn (Claude hoặc ChatGPT), kể cả giá trị người gửi đã gõ vào biểu mẫu.
 

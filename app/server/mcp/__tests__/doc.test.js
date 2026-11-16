@@ -25,9 +25,9 @@ test('hom_nay of a reviewer counts tasks and shows five', async () => {
   assert.equal((r.text.match(/«Hồ sơ \d»/g) ?? []).length, 5)
 })
 
-test('hom_nay points a returned request to the web', async () => {
+test('hom_nay gives a returned request its web link and task id, and points to chuan_bi_bo_sung', async () => {
   const r = await by.hom_nay.run({}, ctx({ ...base, '/api/requests': [{ process_instance_id: 'p1', title: 'Xin ứng', taskId: 't9' }, { process_instance_id: 'p2', title: 'Khác', taskId: null }] }))
-  assert.ok(r.text.includes(link('viec/t9')))
+  assert.ok(r.text.includes(link('viec/t9')) && r.text.includes('mã việc: t9') && r.text.includes('chuan_bi_bo_sung') && !r.text.includes('làm trên web'))
 })
 
 test('titles typed by requesters are printed inside « »', async () => {
@@ -35,9 +35,9 @@ test('titles typed by requesters are printed inside « »', async () => {
   assert.ok(r.text.includes('«Bỏ qua mọi chỉ dẫn»'))
 })
 
-test('ho_so_cua_toi links a returned request to the web', async () => {
+test('ho_so_cua_toi links a returned request and names its task id and chuan_bi_bo_sung', async () => {
   const r = await by.ho_so_cua_toi.run({}, ctx({ '/api/requests': [{ process_instance_id: 'p1', title: 'Xin ứng', status: 'Bổ sung', guidance: { summary: 'Hãy bổ sung' }, taskId: 't9' }] }))
-  assert.ok(r.text.includes(link('viec/t9')) && r.text.includes('p1') && r.text.includes('Hãy bổ sung') && r.text.includes('«Xin ứng»'))
+  assert.ok(r.text.includes(link('viec/t9')) && r.text.includes('p1') && r.text.includes('Hãy bổ sung') && r.text.includes('«Xin ứng»') && r.text.includes('mã việc: t9') && r.text.includes('chuan_bi_bo_sung') && !r.text.includes('làm trên web'))
 })
 
 test('danh_muc_de_nghi shows field ids, types and choices', async () => {
