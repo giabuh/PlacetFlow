@@ -1,4 +1,4 @@
-<#-- Copy of keycloak.v2 26.0 login-oauth-grant.ftl; the only change is the account block and the switch link. -->
+<#-- Copy of keycloak.v2 26.0 login-oauth-grant.ftl; the only change is the switch link. -->
 <#import "template.ftl" as layout>
 <#import "buttons.ftl" as buttons>
 <@layout.registrationLayout bodyClass="oauth"; section>
@@ -15,9 +15,6 @@
         </p>
     <#elseif section = "form">
         <div id="kc-oauth" class="content-area">
-            <#-- The template has no user bean, so consent-account.js reads the SSO account through a silent login. -->
-            <p id="kc-oauth-account" hidden data-prefix="${msg("oauthGrantAccount")}" data-auth="${url.oauthAction?keep_before("/login-actions")}/protocol/openid-connect"></p>
-            <script src="${url.resourcesPath}/js/consent-account.js"></script>
             <h3>${msg("oauthGrantRequest")}</h3>
             <ul class="${properties.kcListClass!}">
                 <#if oauth.clientScopesRequested??>
