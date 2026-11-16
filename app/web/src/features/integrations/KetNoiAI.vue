@@ -44,7 +44,7 @@ const web = [
 const biet = [
   'Những gì công cụ trả về được gửi cho dịch vụ AI bạn chọn, kể cả giá trị bạn đã nhập vào biểu mẫu.',
   'Máy chủ không phân biệt được người hay mô hình bấm xác nhận; thẻ xác nhận hiện đúng nội dung, hãy đọc trước khi đồng ý.',
-  'Muốn ngắt kết nối: vào Tài khoản của tôi → Applications và gỡ quyền của PlacetFlow MCP.',
+  'Muốn ngắt kết nối: vào Tài khoản của tôi → Applications và gỡ "Trợ lý AI (Claude, ChatGPT)".',
   'Đăng nhập từ claude.ai mới được thử với một bản dựng thử trước đây, chưa với bản này; ChatGPT chưa thử, cách điền mã máy khách ở đó chưa được kiểm chứng.',
   'Claude và ChatGPT truy cập từ đám mây của họ nên cửa cần địa chỉ HTTPS công khai; Claude Code chạy được trên localhost.',
 ]

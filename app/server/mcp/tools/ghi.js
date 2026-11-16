@@ -105,7 +105,8 @@ const chuanBiDuyet = {
     const left = [...(h.boQua ?? []).map((b) => `- ${typed(b.dong, 300)}: ${b.lyDo}. ${c.link(`viec/${encodeURIComponent(b.id)}`)}`), ...asked,
       ...(more > 0 ? [`… còn ${more} hồ sơ khác cần xem riêng: ${c.link('viec')}`] : [])]
     const leftOut = left.length ? ['Để lại, hãy xem riêng trên web:', ...left] : []
-    if (h.khongCo) return { text: [h.khongCo, ...leftOut].join('\n'), log }
+    // khongCo embeds a raw title for the web card; the tool says its own words.
+    if (h.khongCo) return { text: [leftOut.length ? 'Chưa có hồ sơ nào duyệt nhanh được.' : 'Không có hồ sơ hợp lệ nào duyệt nhanh được trong hộp việc của bạn.', ...leftOut].join('\n'), log }
     const ids = h.muc.map((m) => m.id)
     const body = [h.tieuDe, ...h.muc.map((m) => `- ${typed(m.dong, 300)}: ${m.lyDo}`), ...leftOut,
       `Tổng: ${vnd(h.tong)}`].join('\n')
@@ -149,7 +150,7 @@ const duyet = async (card, c) => {
   const ok = new Set((h.muc ?? []).map((m) => m.id))
   const eligible = card.ids.filter((id) => ok.has(id))
   const dropped = card.ids.filter((id) => !ok.has(id)).map((id) => `- ${id}: ${(h.boQua ?? []).find((b) => b.id === id)?.lyDo ?? GONE}. ${c.link(`viec/${encodeURIComponent(id)}`)}`)
-  if (!eligible.length) return { text: ['Không còn hồ sơ nào trong thẻ duyệt nhanh được.', h.khongCo, ...dropped].filter(Boolean).join('\n'), log: { ...log, ket: 'không duyệt' } }
+  if (!eligible.length) return { text: ['Không còn hồ sơ nào trong thẻ duyệt nhanh được.', ...dropped].join('\n'), log: { ...log, ket: 'không duyệt' } }
   const r = await c.post('/api/tasks/batch', { ids: eligible, values: { decision: 'duyet' }, troLy: { viec: 'duyet-nhanh', cau: card.cau, kenh: 'mcp' } })
   if (r.status !== 200) return { text: msg(r, 'Chưa duyệt được.'), isError: true, log: { ...log, ket: 'không duyệt được' } }
   const done = r.body?.done ?? []
