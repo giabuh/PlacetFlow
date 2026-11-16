@@ -5,7 +5,7 @@
 // screen shows under the asker's rights. Nothing here approves, sends or hands over: the person's confirmation does, through
 // routes that check everything again.
 import { isSystemProcess } from '../workflow/system.js'
-import { vnd, LEVEL_LABEL } from '../ekg/format.js'
+import { vnd, LEVEL_LABEL, dong } from '../ekg/format.js'
 import { fold } from './so-tien.js'
 import { docViecCho } from './viec-cho.js'
 
@@ -57,8 +57,9 @@ export function createChuanBi({ get, post, now = Date.now }) {
     const scope = `${rangeWords(tien)}${process ? ` của quy trình "${process}"` : ''}`
     if (!muc.length && boQua.length) {
       // Saying why beats "nothing": the reviewer sees which ones wait for them and for what.
-      const why = boQua.slice(0, 3).map((b) => `${b.dong} (${b.lyDo.replace(/, hãy xem riêng$/, '')})`).join('; ')
-      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng: ${why}${boQua.length > 3 ? '; …' : ''}.` }
+      const why = boQua.slice(0, 3).map((b) => `${b.dong} (${b.lyDo.replace(/, hãy xem riêng$/, '')})`)
+      if (boQua.length > 3) why.push(`… và ${boQua.length - 3} hồ sơ khác`)
+      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng:${dong(why)}` }
     }
     if (!muc.length) return { khongCo: `Không có hồ sơ hợp lệ${scope} duyệt nhanh được trong hộp việc của anh/chị.` }
     // soTien lets the card recount the total when the person unticks a row.

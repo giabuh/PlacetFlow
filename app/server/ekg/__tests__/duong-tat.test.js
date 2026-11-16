@@ -152,13 +152,13 @@ test('a budget, the reasons and the waiting tasks answered from their facts', ()
     lyDo(1, 'Thiếu báo giá', 4), lyDo(2, 'Sai mã', 3), lyDo(3, 'Quá hạn', 1), lyDo(4, 'Khác', 1),
     { key: 'Request:pi:p1', id: 'Request:pi:p1', kind: 'Request', loai: 'Đề nghị', ten: 'Quảng cáo', chiTiet: ['Số tiền: 1 đ'] }]
   const out = vietTraLoi([{ cong_cu: 'ly_do', trang_thai: 'tu-choi' }], [{ facts }])
-  assert.equal(out.text, 'Bị từ chối: 9 đề nghị có ghi lý do. Hay gặp nhất: Thiếu báo giá (4 đề nghị); Sai mã (3 đề nghị); Quá hạn (1 đề nghị).')
+  assert.equal(out.text, 'Bị từ chối: 9 đề nghị có ghi lý do. Hay gặp nhất:\n• Thiếu báo giá (4 đề nghị)\n• Sai mã (3 đề nghị)\n• Quá hạn (1 đề nghị)')
   assert.deepEqual(out.trichDan, ['ly-do:1:0', 'ly-do:1:1', 'ly-do:1:2', 'ly-do:1:3'])
 
   const viec = [{ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: ['Số việc: 4', 'Chờ quá 3 ngày: 1'] },
     { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', ten: 'Thứ tự gợi ý', chiTiet: ['1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ', '2. Thuê xe: đã chờ 4 ngày', '3. Mua mực: đã chờ 1 ngày', '4. Bút: duyệt nhanh được'] }]
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho' }], [{ facts: viec }]), {
-    text: 'Hộp việc của bạn có 4 việc. Thứ tự gợi ý: 1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ; 2. Thuê xe: đã chờ 4 ngày; 3. Mua mực: đã chờ 1 ngày.',
+    text: 'Hộp việc của bạn có 4 việc. Thứ tự gợi ý:\n1. In tờ rơi: xem kỹ, vượt ngân sách 5.000.000 đ\n2. Thuê xe: đã chờ 4 ngày\n3. Mua mực: đã chờ 1 ngày',
     trichDan: ['viec-cho:tong', 'viec-cho:thu-tu'] })
 })
 

@@ -3,6 +3,7 @@
 // the facts alone, so a small local model, or none, still answers it right. Anything not plainly one of these shapes gives null,
 // and the model path stays as it was. Pure.
 import { foldName } from './concepts.js'
+import { dong } from './format.js'
 
 // Words such a question may hold besides catalog names, periods and the phrases below; any other word sends it to the model.
 const WORDS = new Set(('co bi la gi cac nhung cua phong minh toi gui chi tieu tien tong cho ve nao nhieu nhat it cao voi va hoac hon '
@@ -304,12 +305,13 @@ const SAY = {
         const d = describe(f)
         return `${d.donVi} (${[d.tyLe, d.duKien].filter(Boolean).join('; ')})`
       })
-      const tail = others.length ? ` Ngoài ra còn hết trước cuối năm: ${others.join('; ')}.` : ''
+      const tail = others.length ? ` Ngoài ra còn hết trước cuối năm:${dong(others)}` : ''
       return { text: `${head}${rate}${tail}`, ids: hetTruoc.slice(0, 3).map((f) => f.id) }
     }
     const topRows = rows.slice(0, 3)
     const parts = [['hạn mức', 'Hạn mức'], ['đã duyệt', 'Đã duyệt'], ['đang chờ', 'Đang chờ'], ['còn lại', 'Còn lại']]
-    return { text: topRows.map((f) => `${f.ten}: ${parts.filter(([, k]) => valueOf(f, k) !== null).map(([w, k]) => `${w} ${valueOf(f, k)}`).join(', ')}.`).join(' '),
+    const lines = topRows.map((f) => `${f.ten}: ${parts.filter(([, k]) => valueOf(f, k) !== null).map(([w, k]) => `${w} ${valueOf(f, k)}`).join(', ')}.`)
+    return { text: lines.length > 1 ? dong(lines).slice(1) : lines.join(''),
       ids: topRows.map((f) => f.id) }
   },
   ly_do(step, facts) {
@@ -320,7 +322,7 @@ const SAY = {
     const scope = valueOf(all, 'Phạm vi')
     const head = `${scope ? cap(scope) : 'Mọi đề nghị bạn được xem'}: ${n} đề nghị có ghi lý do.`
     if (!top.length) return { text: head, ids: [all.id] }
-    return { text: `${head} Hay gặp nhất: ${top.map((f) => `${f.ten} (${valueOf(f, 'Số đề nghị')} đề nghị)`).join('; ')}.`, ids: [all.id, ...top.map((f) => f.id)] }
+    return { text: `${head} Hay gặp nhất:${dong(top.map((f) => `${f.ten} (${valueOf(f, 'Số đề nghị')} đề nghị)`))}`, ids: [all.id, ...top.map((f) => f.id)] }
   },
   viec_cho(step, facts) {
     const tong = facts.find((f) => f.id === 'viec-cho:tong')
@@ -328,7 +330,8 @@ const SAY = {
     const n = valueOf(tong, 'Số việc')
     if (n === null || !thuTu) return null
     const lines = thuTu.chiTiet.slice(0, 3)
-    return { text: `Hộp việc của bạn có ${n} việc.${lines.length ? ` Thứ tự gợi ý: ${lines.join('; ')}.` : ''}`, ids: [tong.id, ...(lines.length ? [thuTu.id] : [])] }
+    // The lines are numbered already (viec-cho.js): one per line, no bullet.
+    return { text: `Hộp việc của bạn có ${n} việc.${lines.length ? ` Thứ tự gợi ý:${dong(lines, '')}` : ''}`, ids: [tong.id, ...(lines.length ? [thuTu.id] : [])] }
   },
 }
 
