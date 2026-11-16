@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ruleBlock, errorMessage, issueHandler, issue } from '../issuing.js'
+import { ruleBlock, errorMessage, issueHandler, issue, reissue, reissueFields } from '../issuing.js'
 import { EMPTY_ANCHOR } from '../anchors.js'
 import { ORG_NAME, clearConfigCache } from '../../org/config.js'
 
@@ -60,7 +60,15 @@ function mockIssuing(t, head, seen = {}) {
       return head instanceof Response ? head : Response.json(head)
     }
     if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
-    if (u.pathname === '/data/documents') return Response.json([])
+    if (u.pathname === '/data/documents') return Response.json(seen.docRows ?? [])
+    if (u.pathname === '/workflow/history/historic-process-instances/pi-1') return Response.json({ processDefinitionId: 'duyet-to-trinh:1:x' })
+    if (u.pathname === '/workflow/history/historic-variable-instances') {
+      return Response.json({ data: Object.entries(seen.vars ?? {}).map(([name, value]) => ({ variable: { name, value } })) })
+    }
+    if (u.pathname === '/data/rpc/reissue_document') {
+      seen.reissued = JSON.parse(opts.body).p
+      return seen.refuse ? new Response(`{"code":"P0001","message":"${seen.refuse}"}`, { status: 400 }) : Response.json('new-doc')
+    }
     if (u.pathname.startsWith('/attachments/documents/')) { seen.filePut = true; return new Response(null, { status: 200 }) }
     if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts.body).p; return Response.json(seen.ledger.id) }
     if (u.pathname === '/data/cau_hinh') return seen.configDown ? new Response('down', { status: 500 }) : Response.json(seen.configRow ?? [])
@@ -101,6 +109,26 @@ test('issue renders the declared template and writes holder, group, metadata and
   assert.deepEqual(ledger.metadata, { don_vi: 'hcth', so_tien: 9000000, org_name: ORG_NAME })
   assert.match(ledger.source_sha256, /^[0-9a-f]{64}$/)
   assert.equal('student_id' in ledger, false)
+})
+
+test('re-issue: the request data with the corrections, the changed fields in the note; the amount only goes down', async (t) => {
+  const seen = mockIssuing(t, HEAD, { docRows: [{ process_instance_id: 'pi-1' }], vars: ISSUE_VARS })
+  const fields = await reissueFields('d-old')
+  assert.deepEqual(fields.map((f) => [f.id, f.value]), [['title', 'Mua máy chiếu'], ['hangMuc', 'thiet-bi'], ['soTien', 9000000]],
+    'the attachment and the budget unit are not corrected here')
+  let rendered
+  const render = async (_template, ctx) => { rendered = ctx; return new Uint8Array([1]) }
+  const id = await reissue({ id: 'd-old' }, { title: 'Mua máy chiếu Epson', soTien: '8500000', cb_don_vi: 'khac' }, { actor: 'tp.hcth', note: 'Ghi sai tên máy' }, { render })
+  assert.equal(id, 'new-doc')
+  assert.equal(rendered.purpose, 'Mua máy chiếu Epson')
+  assert.deepEqual([seen.reissued.replaces, seen.reissued.actor, seen.reissued.note], ['d-old', 'tp.hcth', 'Ghi sai tên máy · Sửa: Nội dung, Số tiền'])
+  assert.deepEqual(seen.reissued.metadata, { don_vi: 'hcth', so_tien: 8500000, org_name: ORG_NAME })
+
+  await assert.rejects(reissue({ id: 'd-old' }, { soTien: 9000001 }, { actor: 'a', note: 'n' }, { render }), (e) => e.status === 400)
+  seen.refuse = 'dinh-muc: đơn vị hcth còn 0 đ, tờ trình 9000000 đ'
+  await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n' }, { render }), (e) => e.status === 409 && /Định mức/.test(e.message))
+  seen.refuse = 'cap-lai: giấy x đã được cấp lại'
+  await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n' }, { render }), (e) => e.status === 409 && /đã được cấp lại/.test(e.message))
 })
 
 test('an empty ledger gives the empty anchor', async (t) => {

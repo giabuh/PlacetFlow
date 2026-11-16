@@ -9,7 +9,8 @@ import { DOCUMENT_LABEL as STATUS, toneOf } from '../../ui/status.js'
 import { input, card } from '../../ui/classes.js'
 import { filterRows } from '../../ui/table.js'
 import { toast } from '../../ui/toast.js'
-import { date, shortDateTime } from '../../core/format.js'
+import { date, shortDateTime, dateTime } from '../../core/format.js'
+import { LOAI_THU_HOI, docCode as codeFor } from './thu-hoi.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -30,8 +31,17 @@ if (route) watch(() => route.value.query?.q, (q) => {
   if (q) statusFilter.value = 'all'
 })
 const revoking = ref(null) // the document being revoked
-const reason = ref('')
+const loai = ref('')
+const ghiChu = ref('')
 const revokeError = ref('')
+const reissuing = ref(null) // { doc, fields, values, note, error } of the document being re-issued
+const byId = computed(() => new Map(docs.value.map((d) => [d.id, d])))
+// "<kind>: <note>" as the server writes it; a reason from before the kinds is all note.
+const reasonParts = (r) => {
+  const k = LOAI_THU_HOI.find((x) => r === x || String(r ?? '').startsWith(`${x}: `))
+  return k ? { kind: k, note: String(r).slice(k.length + 2) } : { kind: null, note: r ?? '' }
+}
+const codeOf = (id) => (byId.value.get(id) ? docCode(byId.value.get(id)) : docCode({ id }))
 
 const load = () => run('Đang tải…', async () => { docs.value = await api('/documents') })
 
@@ -42,8 +52,33 @@ const download = (d) => run('Đang tải PDF…', async () => {
 
 function startRevoke(d) {
   revoking.value = d
-  reason.value = ''
+  loai.value = ''
+  ghiChu.value = ''
   revokeError.value = ''
+}
+
+const startReissue = (d) => run('Đang mở…', async () => {
+  const { fields } = await api(`/documents/${d.id}/cap-lai`)
+  reissuing.value = { doc: d, fields, values: Object.fromEntries(fields.map((f) => [f.id, f.value ?? ''])), note: '', error: '' }
+})
+
+// As revoke: a refusal (the budget, a field) keeps the dialog open with what was typed.
+async function reissue() {
+  const r = reissuing.value
+  let made = null
+  await run(`Đang cấp lại ${t('vanBan')}…`, async () => {
+    r.error = ''
+    try {
+      made = (await api(`/documents/${r.doc.id}/cap-lai`, { method: 'POST', body: { values: r.values, ghiChu: r.note } })).id
+    } catch (e) {
+      r.error = e.message
+      return
+    }
+    docs.value = await api('/documents')
+  })
+  if (!made) return
+  reissuing.value = null
+  toast({ title: `Đã cấp lại ${t('vanBan')}`, message: `${r.doc.doc_type_label} · ${codeOf(made)}` })
 }
 
 // A failed revoke keeps the dialog open with the reason as typed and says why inside it. The dialog closes only
@@ -54,7 +89,7 @@ async function revoke() {
   await run('Đang thu hồi…', async () => {
     revokeError.value = ''
     try {
-      await api(`/documents/${d.id}/revoke`, { method: 'POST', body: { reason: reason.value } })
+      await api(`/documents/${d.id}/revoke`, { method: 'POST', body: { loai: loai.value, ghiChu: ghiChu.value } })
     } catch (e) {
       revokeError.value = e.message
       return
@@ -85,11 +120,7 @@ const limit = ref(STEP)
 watch([statusFilter, query], () => { limit.value = STEP })
 const visible = computed(() => shown.value.slice(0, limit.value))
 
-function docCode(d) {
-  const year = d.issued_at ? new Date(d.issued_at).getFullYear() : 2026
-  const tail = String(d.id ?? '').replace(/-/g, '').slice(0, 4).toUpperCase() || '0000'
-  return `VB-${Number.isNaN(year) ? 2026 : year}-${tail}`
-}
+const docCode = (d) => codeFor(d.id, d.issued_at)
 
 function shortId(id) {
   const s = String(id ?? '').replace(/-/g, '')
@@ -189,6 +220,16 @@ watch(inject(RELOAD), load)
             </div>
           </dl>
 
+          <div v-if="d.revoked_at" class="flex flex-col gap-0.5 rounded-input bg-red-tint px-2.5 py-1.5 text-small" data-thu-hoi>
+            <span class="text-micro text-red-deep">Thu hồi {{ dateTime(d.revoked_at) }}<template v-if="d.revoked_by"> · bởi {{ d.revoked_by }}</template></span>
+            <span v-if="reasonParts(d.revoke_reason).kind" class="font-medium text-charcoal">{{ reasonParts(d.revoke_reason).kind }}</span>
+            <span v-if="reasonParts(d.revoke_reason).note" class="wrap-anywhere text-slate">“{{ reasonParts(d.revoke_reason).note }}”</span>
+            <span v-if="d.replaced_by" class="text-slate">Đã cấp lại: <a :href="`/v/${d.replaced_by}`" target="_blank" rel="noopener" class="font-mono text-blue hover:underline">{{ codeOf(d.replaced_by) }} →</a></span>
+          </div>
+          <p v-if="d.replaces" class="wrap-anywhere rounded-input bg-paper px-2.5 py-1.5 text-small text-slate" data-cap-lai>
+            Cấp lại thay <a :href="`/v/${d.replaces}`" target="_blank" rel="noopener" class="font-mono text-blue hover:underline">{{ codeOf(d.replaces) }}</a><template v-if="d.reissue_note">: {{ d.reissue_note }}</template>
+          </p>
+
           <p v-if="d.student_changed && d.can_revoke" class="rounded-input bg-amber-tint px-2.5 py-1.5 text-small text-amber">
             {{ T('hoSo') }} của {{ t('nguoiNhan') }} đã thay đổi sau khi cấp (có thể không còn đủ điều kiện): cân nhắc thu hồi.
           </p>
@@ -201,6 +242,7 @@ watch(inject(RELOAD), load)
               class="inline-flex h-8 items-center rounded-button border border-ash bg-canvas px-3 text-small font-medium text-charcoal hover:bg-paper">Mở trang kiểm chứng</a>
           </div>
           <UiButton v-if="d.can_revoke" variant="link-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
+          <UiButton v-if="d.can_reissue" size="sm" :disabled="!!busy" @click="startReissue(d)">Cấp lại</UiButton>
         </div>
       </li>
     </ul>
@@ -234,11 +276,34 @@ watch(inject(RELOAD), load)
 
     <UiDialog :open="!!revoking" danger :title="`Thu hồi ${t('vanBan')}`"
       :description="revoking ? `${revoking.doc_type_label} — ${revoking.full_name} (${revoking.holder_id})` : ''"
-      confirm-label="Xác nhận thu hồi" :confirm-disabled="!reason.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
+      confirm-label="Xác nhận thu hồi" :confirm-disabled="!loai || !ghiChu.trim()" :busy="!!busy" @close="revoking = null" @confirm="revoke">
       <UiAlert v-if="revokeError" tone="error">{{ revokeError }}</UiAlert>
-      <UiField id="revoke-reason" label="Lý do thu hồi" required>
-        <input id="revoke-reason" v-model="reason" required maxlength="500" :class="input" />
+      <fieldset class="flex flex-col gap-1.5">
+        <legend class="mb-1 text-small font-medium text-charcoal">Loại lý do <span class="text-red">*</span> <span class="font-normal text-fog">(hiện trên trang kiểm chứng)</span></legend>
+        <label v-for="k in LOAI_THU_HOI" :key="k" class="flex cursor-pointer items-center gap-2 text-body text-charcoal">
+          <input v-model="loai" type="radio" name="loai-thu-hoi" :value="k" class="accent-blue" /> {{ k }}
+        </label>
+      </fieldset>
+      <UiField id="revoke-note" label="Ghi chú nội bộ (không công khai)" required>
+        <input id="revoke-note" v-model="ghiChu" required maxlength="400" :class="input" />
       </UiField>
+    </UiDialog>
+
+    <UiDialog :open="!!reissuing" :title="`Cấp lại ${t('vanBan')}`"
+      :description="reissuing ? `${reissuing.doc.doc_type_label} — ${codeOf(reissuing.doc.id)}: sửa mục sai rồi cấp. Không chạy lại các bước duyệt; số tiền không được tăng.` : ''"
+      :confirm-label="`Cấp lại ${t('vanBan')}`" :confirm-disabled="!reissuing?.note.trim()" :busy="!!busy" @close="reissuing = null" @confirm="reissue">
+      <template v-if="reissuing">
+        <UiAlert v-if="reissuing.error" tone="error">{{ reissuing.error }}</UiAlert>
+        <UiField v-for="f in reissuing.fields" :id="`cap-lai-${f.id}`" :key="f.id" :label="f.name" :required="f.required">
+          <select v-if="f.type === 'enum'" :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :class="input">
+            <option v-for="o in f.enumValues" :key="o.id" :value="o.id">{{ o.name }}</option>
+          </select>
+          <input v-else :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :type="f.type === 'long' ? 'number' : 'text'" :class="input" />
+        </UiField>
+        <UiField id="cap-lai-note" label="Lý do cấp lại (ghi vào sổ)" required>
+          <input id="cap-lai-note" v-model="reissuing.note" required maxlength="300" :class="input" />
+        </UiField>
+      </template>
     </UiDialog>
   </div>
 </template>

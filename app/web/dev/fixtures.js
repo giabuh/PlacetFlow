@@ -674,7 +674,7 @@ export function taskDetail(id) {
   }
 }
 
-// api.document_list rows plus doc_type_label and can_revoke (set in api.mock.js). doc_type is the docType variable, or the
+// api.document_list rows plus doc_type_label, can_revoke and can_reissue (set in api.mock.js). doc_type is the docType variable, or the
 // process key for a process without one (server/documents/issuing.js); the label is that docType's enum name, else the process name.
 const docLabel = (key, type) => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
 const TEMPLATE = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }

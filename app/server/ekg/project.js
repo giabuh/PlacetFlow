@@ -185,7 +185,8 @@ export function project(rows) {
   }
 
   // Live requests of expense processes, their decisions (the approval trail), open step and issued document.
-  const docs = new Map(rows.documents.map((d) => [d.process_instance_id, d]))
+  // A re-issued slip: the newest document of a process counts, not the revoked one it replaced.
+  const docs = new Map([...rows.documents].sort((a, b) => String(a.issued_at).localeCompare(String(b.issued_at))).map((d) => [d.process_instance_id, d]))
   const revoked = new Set(rows.revoked)
   const openTask = new Map(rows.openTasks.map((t) => [t.processInstanceId, t]))
   for (const h of rows.instances) {

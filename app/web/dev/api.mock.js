@@ -219,7 +219,8 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   }
   if (/^\/documents\/[\w-]+\/revoke$/.test(route)) {
     const doc = state.documents.find((d) => d.id === route.split('/')[2])
-    Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false })
+    Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false, can_reissue: true, revoked_at: new Date().toISOString(),
+      revoke_reason: `${body.loai}: ${body.ghiChu}`, revoked_by: user.preferred_username })
     return { ok: true }
   }
   if (route === '/admin/processes/preview') {
@@ -627,7 +628,10 @@ const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị củ
 // ?many=1: 400 tasks, to see paging with many pages.
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
-for (const d of state.documents) d.can_revoke = d.status !== 'da-thu-hoi' && user.realm_access.roles.includes(d.issuer_group)
+for (const d of state.documents) {
+  const issuer = user.realm_access.roles.includes(d.issuer_group)
+  Object.assign(d, { can_revoke: d.status !== 'da-thu-hoi' && issuer, can_reissue: d.status === 'da-thu-hoi' && issuer })
+}
 
 // The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
 // `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.

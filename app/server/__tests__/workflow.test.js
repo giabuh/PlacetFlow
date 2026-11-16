@@ -34,6 +34,8 @@ async function fixture(t, options = {}) {
     putFile: async (key, body) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
     live: { publish: (e) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
+    reissue: async (doc, values, who) => { state.reissued = { doc, values, who }; return 'new-id' },
+    reissueFields: async () => [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }],
     ekgSync: { run: async () => ({}), touch: () => { if (state.touchFails) throw new Error('boom'); state.touches = (state.touches ?? 0) + 1 }, start() {} },
     gw: async (token, path, opts = {}) => {
       state.paths.push({ token, path, body: opts.body })
@@ -400,6 +402,39 @@ test('revoking needs the issuing group; the list says who may revoke', async (t)
   assert.equal((await call('/api/documents/1b4e28ba-2fa1-11d2-883f-0016d3cca427/revoke', { reason: 'x' })).statusCode, 403)
   state.user = { username: 'officer', roles: ['ctsv'], token: 'user' }
   assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_revoke, true)
+})
+
+test('revoking takes a kind of reason and a note, stored as "<kind>: <note>"', async (t) => {
+  const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'], token: 'user' },
+    documents: [{ id, process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', status: 'hop-le', issuer_group: 'ctsv' }],
+    route: (path, opts) => (path === '/data/rpc/revoke_document' ? (state.revoked = opts.body.p, null) : undefined) })
+  assert.equal((await call(`/api/documents/${id}/revoke`, { loai: 'Khác lạ', ghiChu: 'x' })).statusCode, 400)
+  assert.equal((await call(`/api/documents/${id}/revoke`, { loai: 'Cấp nhầm', ghiChu: '  ' })).statusCode, 400)
+  const res = await call(`/api/documents/${id}/revoke`, { loai: 'Thông tin trên văn bản sai', ghiChu: 'Ghi sai mã số thuế' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(state.revoked, { id, reason: 'Thông tin trên văn bản sai: Ghi sai mã số thuế', actor: 'officer' })
+})
+
+test('re-issuing: only the issuing group, only a revoked document not yet re-issued, with a note', async (t) => {
+  const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+  const doc = { id, process_key: 'mua-sam', doc_type: 'mua-sam', status: 'da-thu-hoi', issuer_group: 'tp-mkt', replaced_by: null }
+  const { state, call } = await fixture(t, { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, documents: [doc] })
+  assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_reissue, true)
+  assert.deepEqual((await call(`/api/documents/${id}/cap-lai`, undefined, 'GET')).json().fields.map((f) => f.id), ['title'])
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' } })).statusCode, 400, 'a note is needed')
+  const res = await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' }, ghiChu: 'Sửa nội dung' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().id, state.reissued.values, state.reissued.who], ['new-id', { title: 'Mới' }, { actor: 'tp.mkt', note: 'Sửa nội dung' }])
+
+  state.documents = [{ ...doc, replaced_by: 'x' }]
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 409, 'once')
+  assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_reissue, false)
+  state.documents = [{ ...doc, status: 'hop-le' }]
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 409, 'not revoked')
+  state.documents = [doc]
+  state.user = { username: 'nv.mkt', roles: ['nhan-vien'], token: 'user' }
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 403)
 })
 
 test('documents/quyen: only a group that issued papers gets the Văn bản page', async (t) => {
