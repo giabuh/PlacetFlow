@@ -79,7 +79,8 @@ test('both realms use the Vietnamese login theme, which names no organization', 
   // The realm is imported once: a name changed in the app could not follow it here.
   const messages = readFileSync(new URL('themes/placetflow/login/messages/messages_vi.properties', dir), 'utf8')
   for (const line of ['loginTitle=Đăng nhập', 'loginTitleHtml=Đăng nhập', 'loginAccountTitle=Đăng nhập']) assert.ok(messages.includes(line), line)
-  assert.ok(!messages.includes('{0}'))
+  // {0} is the client name on the consent page; the login titles must not take any.
+  assert.ok(!messages.split('\n').some(l => l.includes('{0}') && !l.startsWith('oauthGrant')))
 })
 
 const saUser = (realm, client) => realm.users.find(u => u.serviceAccountClientId === client)
