@@ -23,13 +23,23 @@ R=$kc/admin/realms/placetflow
 
 # Browser flow for this client only: a copy of the realm's browser flow without the Cookie authenticator, the identity-provider
 # redirector and the organization step, so the AI app always asks for username and password (and OTP when set) and the
-# account is never taken silently from a web SSO session. The copy is made once; pruning an already pruned flow does nothing.
+# account is never taken silently from a web SSO session. The copy is made once and is not re-synced if the realm's browser flow
+# is tightened later (delete mcp-browser and run this again to refresh); pruning an already pruned flow does nothing.
 flow=mcp-browser
 fid() { curl -sf "${A[@]}" "$R/authentication/flows" | jq -r --arg a "$flow" '.[] | select(.alias == $a) | .id'; }
-[ -n "$(fid)" ] || curl -sf -X POST "${A[@]}" -d "{\"newName\":\"$flow\"}" "$R/authentication/flows/browser/copy" >/dev/null
-for e in $(curl -sf "${A[@]}" "$R/authentication/flows/$flow/executions" | jq -r '.[] | select(.level == 0 and (.providerId == "auth-cookie" or .providerId == "identity-provider-redirector" or (.displayName | test("Organization$")))) | .id'); do
-  curl -sf -X DELETE "${A[@]}" "$R/authentication/executions/$e" >/dev/null
+execs() { curl -sf "${A[@]}" "$R/authentication/flows/$flow/executions"; }
+prune='.[] | select(.level == 0 and (.providerId == "auth-cookie" or .providerId == "identity-provider-redirector" or ((.displayName // "") | test("Organization$")))) | .id'
+fail() { echo "Không chuẩn bị được luồng đăng nhập $flow của cửa MCP; kiểm tra Keycloak rồi chạy lại." >&2; exit 1; }
+if [ -z "$(fid)" ]; then
+  realm_flow=$(curl -sf "${A[@]}" "$R" | jq -r .browserFlow) && [ -n "$realm_flow" ] || fail
+  curl -sf -X POST "${A[@]}" -d "{\"newName\":\"$flow\"}" "$R/authentication/flows/$realm_flow/copy" >/dev/null || fail
+fi
+list=$(execs | jq -r "$prune") || fail
+for e in $list; do
+  curl -sf -X DELETE "${A[@]}" "$R/authentication/executions/$e" >/dev/null || fail
 done
+left=$(execs | jq -r '.[] | select(.level == 0 and (.providerId == "auth-cookie" or .providerId == "identity-provider-redirector")) | .id') || fail
+[ -z "$left" ] || fail
 flow_id=$(fid)
 
 client=$(jq -n --arg url "$public" --arg flow "$flow_id" '{
