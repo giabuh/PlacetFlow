@@ -7,7 +7,7 @@ import { providerOf } from '../ai/llm.js'
 import { HttpError } from '../errors.js'
 import { orDown } from './gateway-errors.js'
 import { foldName } from './concepts.js'
-import { hieuNhanh, ngoaiDuLieu, vietTraLoi } from './duong-tat.js'
+import { hieuNhanh, huongDan, ngoaiDuLieu, traLoiTrang, vietTraLoi } from './duong-tat.js'
 import { vnToday } from './dates.js'
 import { budgetRunOutLines, compareRunOut, day, vnd } from './format.js'
 import { numbersOf } from './narrate.js'
@@ -31,13 +31,16 @@ const LISTS = { don_vi: ['unit', 'Unit'], quy_trinh: ['process', 'Process'], loa
 const TOOLS = ['tim_ho_so', 'tong_hop', 'ly_do', 'ngan_sach', 'xem', 'viec_cho']
 const MAX_FACTS = 30
 // Questions the tools answer for sure, offered when the AI cannot help; {don_vi}/{quy_trinh} are filled from the asker's catalog.
-const MAU_HOI = ['Năm nay {don_vi} đã chi bao nhiêu?', 'Ngân sách {don_vi} còn bao nhiêu?', 'Vì sao {quy_trinh} hay bị trả lại?',
-  'Năm nay có bao nhiêu đề nghị bị từ chối?', 'Việc nào nên duyệt trước?']
+// {don_vi} is only the unit the asker heads: any other unit may have no budget line, and the offer would lead nowhere.
+const MAU_HOI = ['Năm nay {don_vi} đã chi bao nhiêu?', 'Ngân sách {don_vi} còn bao nhiêu?', 'Phòng nào hết ngân sách sớm nhất?',
+  'Vì sao {quy_trinh} hay bị trả lại?', 'Năm nay có bao nhiêu đề nghị bị từ chối?', 'Việc nào nên duyệt trước?']
 const MAX_ANSWER = 1200
-const ROWS_TEXT = 'Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.'
+const ROWS_TEXT = 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý anh/chị.'
+const FACTS_TEXT = 'AI chưa viết được câu trả lời khớp với dữ liệu. Đây là dữ liệu trợ lý đã tra cho câu hỏi.'
+const KHONG_DU_TEXT = 'Dữ liệu anh/chị được xem chưa trả lời được câu này.'
 const HOI_LAI_WORD = { don_vi: 'đơn vị', nam: 'năm', quy_trinh: 'quy trình', viec: 'việc' }
 const OUT_TEXT = 'Câu này nằm ngoài dữ liệu mình có. Mình tra được đề nghị chi, ngân sách và hạn mức, nhà cung cấp, loại chi và quy trình của tổ chức. Ví dụ: “Năm nay phòng mình đã chi bao nhiêu?”, “Ngân sách phòng mình còn bao nhiêu?”.'
-const NONE_TEXT = 'Không tìm thấy dữ liệu bạn được xem khớp với câu hỏi.'
+const NONE_TEXT = 'Trợ lý chưa trả lời được câu này.'
 
 const STOP = new Set(('nam nay cua va cho cac nhung la co khong nao bao nhieu gi the mot duoc da trong voi ve phong minh toi ban hay nhat bang '
   + 'theo den tu o khi ai sao chi phi nhu tat ca nhieu it hon').split(' '))
@@ -177,7 +180,10 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         : can === 'nam' ? [...cat.years].sort((a, b) => b - a).slice(0, 3).map(String)
           : can === 'viec' && nguon?.viecCho ? ((await nguon.viecCho().catch(() => null))?.viec ?? []).map((v) => v.title)
             : []
-    return names.filter(Boolean).slice(0, 6).map((nhan) => ({ nhan, cau: `${question} (${HOI_LAI_WORD[can]}: ${nhan})` }))
+    // "phòng mình" becomes the unit chosen, so the question reads as if it had named it.
+    const MINH = /(phòng|đơn vị|bộ phận|ban)( của)? (mình|tôi)(?!\p{L})/iu
+    return names.filter(Boolean).slice(0, 6).map((nhan) => ({ nhan,
+      cau: can === 'don_vi' && MINH.test(question) ? question.replace(MINH, nhan) : `${question} (${HOI_LAI_WORD[can]}: ${nhan})` }))
   }
   function catalogFrom(c) {
     c = c ?? {}
@@ -377,7 +383,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
   const citation = (f) => ({ key: f.key, kind: f.kind, kindLabel: f.loai, label: f.ten, line: f.chiTiet.slice(0, 2).join(' · '), open: !/^(tong-hop|ly-do|trang|viec-cho):|^Task:|^danh-gia$/.test(f.key), ...(f.href && { href: f.href }), ...(f.cho && { cho: f.cho }) })
 
   function goiYOf(cat, question, nguon) {
-    const unit = [...cat.lists.don_vi.values()][0]?.name
+    const unit = cat.mine?.name
     const proc = [...cat.lists.quy_trinh.values()][0]?.name
     const words = new Set(foldName(question).filter((w) => w.length > 2))
     return MAU_HOI.filter((m) => (!m.includes('{don_vi}') || unit) && (!m.includes('{quy_trinh}') || proc) && (!m.startsWith('Việc nào') || nguon?.viecCho))
@@ -386,8 +392,15 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       .sort((a, b) => b.hit - a.hit || a.i - b.i).slice(0, 3).map((x) => x.m)
   }
 
-  async function fallback(user, question, cat, steps, nguon) {
-    const { rows, search } = await findRequests(user, {}, question)
+  // facts: what the steps already read for this question; shown as they are, rather than requests found anew by its words.
+  async function fallback(user, question, cat, steps, nguon, facts = []) {
+    if (facts.length) {
+      return { answer: { text: FACTS_TEXT, by: 'mau' }, citations: facts.slice(0, 8).map(citation), steps, search: null, goiY: goiYOf(cat, question, nguon) }
+    }
+    // Words only: the nearest by meaning always exist, so they would be shown even when nothing matches.
+    const res = await rpc(user, 'ekg_hoi_ho_so', { limit: 8, tokens: tokensOf(question) })
+    const rows = Array.isArray(res?.rows) ? res.rows : []
+    const search = 'keyword'
     return {
       answer: { text: rows.length ? ROWS_TEXT : NONE_TEXT, by: 'mau' },
       citations: rows.map((r) => citation(requestFact(cat, r))),
@@ -401,7 +414,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
     const text = typeof a.cau_tra_loi === 'string' ? a.cau_tra_loi.trim() : ''
     if (!text) return 'empty answer'
     if (text.length > MAX_ANSWER) return 'answer too long'
-    if (!Array.isArray(a.trich_dan) || a.trich_dan.length > 8 || !a.trich_dan.every((id) => byId.has(id))) return 'citation is not a fact'
+    if (!Array.isArray(a.trich_dan)) return 'citation is not a fact'
     if (a.du_du_lieu === true && !a.trich_dan.length) return 'answer without citation'
     if (!numbersOf(text).every((n) => allowed.has(n))) return 'number not in the facts'
     return null
@@ -418,6 +431,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const page = nguCanh?.facts?.length ? nguCanh : null
       emit({ ma: 'hieu', loai: 'hieu', trangThai: 'dang', nhan: 'Đọc câu hỏi' })
       const cat = await catalogOf(user)
+      const heads = [...cat.lists.don_vi.values()].filter((e) => e.head && (user?.roles ?? []).includes(e.head))
+      cat.mine = heads.length === 1 ? heads[0] : null
       let plan
       let asked = 0
       let chi = null
@@ -426,6 +441,20 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       let aiNgoai = false
       const markNgoai = (out) => ({ ...out, ...(aiNgoai && { aiNgoai: true }) })
       // Topics the data never holds are turned away before any model call, on every provider.
+      // A question the open page's own facts answer (its budget if approved, similar approved requests, how a figure is counted).
+      const tr = page ? traLoiTrang(cauHoi, page.facts) : null
+      if (tr) {
+        emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Trả lời từ trang đang mở' })
+        return { answer: { text: tr.text, by: 'tra-thang' }, steps: [], search: null,
+          citations: tr.ids.map((id) => page.facts.find((f) => f.id === id)).filter(Boolean).map(citation) }
+      }
+      // "How do I…" about the app: the steps and a link to each page, on every page and provider, no model call.
+      const hd = huongDan(cauHoi)
+      if (hd) {
+        emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi cách dùng' })
+        return { answer: { text: hd.text, by: 'mau' }, steps: [], search: null,
+          citations: hd.trang.map((p) => ({ key: `trang:${p.href}`, kind: 'Trang', kindLabel: 'Mở trang', label: p.nhan, line: '', open: false, href: p.href })) }
+      }
       if (!page && ngoaiDuLieu(cauHoi)) {
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi nằm ngoài dữ liệu' })
         return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
@@ -536,6 +565,13 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         log?.info?.('hoi dap: answered from the data on the fast path')
         return done({ answer: { text: thang.text, by: 'tra-thang' }, citations: thang.trichDan.map((id) => pageCho(byId.get(id))).filter(Boolean).map(citation), steps, search })
       }
+      // A budget asked of a unit or year that has no budget line: said in code, the model has nothing to write from.
+      if (plan.length && plan.every((s, i) => s.tool === 'ngan_sach' && !ran[i].failed && !ran[i].count)) {
+        const unit = plan[0].params.unit && cat.names.unit.get(plan[0].params.unit)
+        const text = `Chưa có ngân sách${unit ? ` của ${unit}` : ''} năm ${plan[0].params.year} trong dữ liệu anh/chị được xem.`
+        return done({ answer: { text, by: 'tra-thang' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
+      }
+      const readFacts = ran.flatMap((r) => r.facts ?? [])
       let a
       emit({ ma: 'viet', loai: 'viet', trangThai: 'dang', nhan: 'Viết câu trả lời' })
       try {
@@ -546,7 +582,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       } catch (err) {
         log?.warn({ err }, 'hoi dap: no answer from the AI, fixed answer shown')
         emit({ ma: 'viet', loai: 'viet', trangThai: 'loi', nhan: 'AI chưa viết được, dùng câu mẫu' })
-        return done(await fallback(user, cauHoi, cat, steps, nguon))
+        return done(await fallback(user, cauHoi, cat, steps, nguon, readFacts))
       }
       // narrate.js's rule (dates split on '/'), plus the absolute value of a negative figure ("vượt 5.000.000 đ").
       const allowed = new Set([cauHoi, ...facts.flatMap((f) => [f.ten, ...f.chiTiet])].flatMap((t) => numbersOf(t))
@@ -556,11 +592,22 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       allowed.add(String(yearNow()))
       // A period the plan asked for ("tháng 10/2026") is the user's own words in another form, though no request fact carries it.
       for (const s of plan) for (const n of numbersOf(s.period ?? '')) for (const x of [n, ...n.split('/')]) allowed.add(x)
+      // A small model often adds an id it made up beside the right ones: that one is dropped, the numbers are still checked.
+      if (Array.isArray(a?.trich_dan)) {
+        const bad = a.trich_dan.filter((id) => !byId.has(id))
+        if (bad.length) log?.info?.({ bad: bad.slice(0, 4) }, 'hoi dap: citations that are not facts dropped')
+        a = { ...a, trich_dan: a.trich_dan.filter((id) => byId.has(id)).slice(0, 8) }
+      }
       const reason = refusal(a, byId, allowed)
       if (reason) {
         log?.warn({ reason }, 'hoi dap: the AI answer failed a check, fixed answer shown')
         emit({ ma: 'viet', loai: 'viet', trangThai: 'loi', nhan: 'Câu của AI có số không khớp dữ liệu, dùng câu mẫu' })
-        return done(await fallback(user, cauHoi, cat, steps, nguon))
+        return done(await fallback(user, cauHoi, cat, steps, nguon, readFacts))
+      }
+      // The model says the facts do not answer it in the prompt's own words ("Du_du_lieu: false", "không có dữ kiện"): one plain sentence.
+      if (a.du_du_lieu === false && !a.trich_dan.length && /du_du_lieu|trich_dan|dữ kiện/iu.test(a.cau_tra_loi)) {
+        emit({ ma: 'viet', loai: 'viet', trangThai: 'xong', nhan: 'Dữ liệu chưa trả lời được câu này' })
+        return done({ answer: { text: KHONG_DU_TEXT, by: 'mau' }, citations: [], steps, search, goiY: goiYOf(cat, cauHoi, nguon) })
       }
       // Two facts can cite one node (its aggregate and its card): one chip each.
       const seen = new Set()

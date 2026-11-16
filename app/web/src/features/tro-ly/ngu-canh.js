@@ -15,5 +15,5 @@ export const moTaTrang = (t) => (t?.loai === 'hop-viec' ? 'Hộp việc' : t?.lo
 export const GOI_Y_TRANG = {
   'ho-so': ['Hồ sơ này có vượt ngân sách không?', 'Hồ sơ này giống những hồ sơ nào đã duyệt?', 'Các con số trên trang này tính thế nào?'],
   'hop-viec': ['Việc nào nên duyệt trước?', 'Có việc nào làm vượt ngân sách không?', 'Việc nào duyệt nhanh được?'],
-  'tong-quan': ['Vì sao kỳ này có hồ sơ bị từ chối?', 'Con số Hồ sơ kết thúc tính thế nào?', 'Phòng nào sắp hết định mức?'],
+  'tong-quan': ['Vì sao hồ sơ hay bị từ chối?', 'Con số Hồ sơ kết thúc tính thế nào?', 'Phòng nào sắp hết định mức?'],
 }

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { hieuNhanh, ketHoach, ngoaiDuLieu, vietTraLoi } from '../duong-tat.js'
+import { hieuNhanh, huongDan, ketHoach, ngoaiDuLieu, traLoiTrang, vietTraLoi } from '../duong-tat.js'
 
 const list = (pairs) => new Map(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
 const CAT = { lists: {
@@ -54,7 +54,7 @@ test('each shape maps to the plan the model should have made', () => {
     ['Bộ phận nào sắp vượt ngân sách?', [{ cong_cu: 'ngan_sach', sap_het: true, nam: 2026 }]],
     ['Phòng nào hết ngân sách sớm nhất?', [{ cong_cu: 'ngan_sach', sap_het: true, nam: 2026 }]],
     ['Viec nao nen duyet truoc?', [{ cong_cu: 'viec_cho' }]],
-    ['Việc nào vượt ngân sách?', [{ cong_cu: 'viec_cho' }]],
+    ['Việc nào vượt ngân sách?', [{ cong_cu: 'viec_cho', loc: 'vuot' }]],
     ['Hộp việc của tôi', [{ cong_cu: 'viec_cho' }]],
   ]
   for (const [q, want] of cases) assert.deepEqual(plan(q), want, q)
@@ -162,6 +162,30 @@ test('a budget, the reasons and the waiting tasks answered from their facts', ()
     trichDan: ['viec-cho:tong', 'viec-cho:thu-tu'] })
 })
 
+test('a question about the inbox is answered for what it asks: over budget, quick to approve, or the order', () => {
+  assert.deepEqual(plan('Có việc nào làm vượt ngân sách không?'), [{ cong_cu: 'viec_cho', loc: 'vuot' }])
+  assert.deepEqual(plan('Việc nào duyệt nhanh được?'), [{ cong_cu: 'viec_cho', loc: 'nhanh' }])
+  assert.deepEqual(plan('Việc nào nên duyệt trước?'), [{ cong_cu: 'viec_cho' }])
+
+  const task = (id, ten, ...chiTiet) => ({ key: `Task:${id}`, id: `Task:${id}`, kind: 'Task', ten, chiTiet: ['Quy trình: Mua sắm', ...chiTiet] })
+  const tong = (n) => ({ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: [`Số việc: ${n}`] })
+  const thuTu = { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', ten: 'Thứ tự gợi ý', chiTiet: ['1. In tờ rơi: xem kỹ'] }
+  const facts = [tong(3), thuTu, task('a', 'In tờ rơi', 'AI: Hợp lệ', 'Tác động: Cao', 'Vượt ngân sách: 5.000.000 đ'),
+    task('b', 'Thuê xe', 'AI: Cần lưu ý', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ'), task('c', 'Mua bút', 'AI: Hợp lệ', 'Tác động: Thấp')]
+  assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts }]), {
+    text: '1 trong 3 việc đang chờ làm vượt ngân sách nếu duyệt:\n• In tờ rơi: vượt 5.000.000 đ', trichDan: ['viec-cho:tong', 'Task:a'] })
+  assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts }]), {
+    text: '1 trong 3 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách):\n• Mua bút', trichDan: ['viec-cho:tong', 'Task:c'] })
+
+  const none = [tong(2), thuTu, task('a', 'In tờ rơi', 'AI: Hợp lệ', 'Tác động: Cao'), task('b', 'Thuê xe', 'AI: Cần lưu ý', 'Tác động: Thấp')]
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: none }]).text, 'Không việc nào trong 2 việc đang chờ làm vượt ngân sách.')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: none }]).text,
+    'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc tác động Cao\n• 1 việc AI chưa đánh giá Hợp lệ')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(0), thuTu] }]).text, 'Hộp việc của bạn đang trống.')
+  // Only the newest tasks are read in detail: the answer says so.
+  assert.match(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: [tong(22), ...facts.slice(1)] }]).text, /^1 trong 3 việc mới nhất \(hộp việc có 22 việc\)/)
+})
+
 const read = (q, truoc, cat = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
 const turn = (cau, hoiLai) => ({ cau, traLoi: 'x', ...(hoiLai && { hoiLai: { cau: 'Anh/chị hỏi gì?', can: hoiLai } }) })
 
@@ -213,4 +237,47 @@ test('topics the data never holds are known; a person or a request word is not o
     'Lợi nhuận quý 3?', 'Chứng khoán hôm nay?']) assert.equal(ngoaiDuLieu(q), true, q)
   for (const q of ['Anh Nguyễn Văn An đã gửi bao nhiêu đề nghị?', 'Đề nghị 2 tỷ giá trị lớn', 'Có phiếu nào chờ không?', 'Năm nay đã chi bao nhiêu?'])
     assert.equal(ngoaiDuLieu(q), false, q)
+})
+
+test('a how-to question gets the steps and the page to open; a question about the data is not one', () => {
+  const tao = huongDan('tôi muốn tạo đơn thì làm sao')
+  assert.match(tao.text, /Danh mục quy trình/)
+  assert.deepEqual(tao.trang.map((p) => p.href), ['#/quy-trinh', '#/de-nghi'])
+  assert.equal(huongDan('cái dơn này tạo sao').trang[0].href, '#/quy-trinh')
+  assert.equal(huongDan('Làm thế nào để gửi đề nghị mua sắm?').trang[0].href, '#/quy-trinh')
+  assert.equal(huongDan('làm sao để xem đề nghị của tôi đang ở bước nào').trang[0].href, '#/de-nghi')
+  assert.equal(huongDan('Duyệt hồ sơ ở đâu?').trang[0].href, '#/viec')
+  assert.equal(huongDan('Hướng dẫn bổ sung hồ sơ bị trả lại').trang[0].href, '#/viec')
+  for (const q of ['Việc nào duyệt nhanh được?', 'Năm nay có bao nhiêu đề nghị bị từ chối?', 'Vì sao đề nghị hay bị trả lại?', 'Ngân sách còn bao nhiêu?',
+    'Tôi muốn mua 2 màn hình 8 triệu']) assert.equal(huongDan(q), null, q)
+})
+
+test('a question about the open page is answered from its facts: over budget, similar approved, how a figure is counted', () => {
+  const f = (id, loai, ten, ...chiTiet) => ({ key: id, id, kind: 'Trang', loai, ten, chiTiet })
+  const ns = (last) => f('trang:ngan-sach', 'Ngân sách nếu duyệt', 'Ngân sách của đơn vị chịu chi', 'Hạn mức năm: 600.000.000 đ', 'Đã duyệt: 500.000.000 đ',
+    'Đang chờ duyệt: 20.000.000 đ', 'Hồ sơ này: 45.000.000 đ', last, 'Cách tính: số đã duyệt trong năm, cộng các khoản đang chờ duyệt và hồ sơ này, so với hạn mức năm.')
+  const giong = (id, ten, tt) => ({ ...f(id, 'Hồ sơ gần giống', ten, `Trạng thái: ${tt}`, 'Số tiền: 40.000.000 đ', 'Cách tính: tìm theo nghĩa.'), kind: 'Request' })
+  const hoSo = [f('trang:ho-so', 'Hồ sơ đang xem', 'Mua bản quyền'), ns('Còn lại: 35.000.000 đ'), giong('Request:a', 'Bản quyền 2025', 'Đã duyệt'), giong('Request:b', 'Phần mềm vẽ', 'Bị từ chối')]
+
+  assert.deepEqual(traLoiTrang('Hồ sơ này có vượt ngân sách không?', hoSo), {
+    text: 'Không. Nếu duyệt hồ sơ này (45.000.000 đ), ngân sách của đơn vị chịu chi còn 35.000.000 đ (hạn mức năm 600.000.000 đ, đã duyệt 500.000.000 đ, đang chờ duyệt 20.000.000 đ).',
+    ids: ['trang:ngan-sach'] })
+  assert.match(traLoiTrang('Hồ sơ này có vượt ngân sách không?', [ns('Vượt: 5.000.000 đ')]).text, /^Có\. Nếu duyệt hồ sơ này \(45\.000\.000 đ\), ngân sách của đơn vị chịu chi vượt 5\.000\.000 đ/)
+  assert.deepEqual(traLoiTrang('Hồ sơ này giống những hồ sơ nào đã duyệt?', hoSo), {
+    text: '1 hồ sơ đã duyệt gần giống hồ sơ này:\n• Bản quyền 2025 (40.000.000 đ)', ids: ['Request:a'] })
+  assert.equal(traLoiTrang('Hồ sơ này giống những hồ sơ nào đã duyệt?', hoSo.slice(0, 2)).text, 'Trang này chưa có hồ sơ gần giống để so.')
+  assert.deepEqual(traLoiTrang('Các con số trên trang này tính thế nào?', hoSo.slice(0, 2)), {
+    text: 'Ngân sách nếu duyệt: số đã duyệt trong năm, cộng các khoản đang chờ duyệt và hồ sơ này, so với hạn mức năm.', ids: ['trang:ngan-sach'] })
+
+  const tq = [f('trang:so-lieu:ket-thuc', 'Thẻ số liệu', 'Hồ sơ kết thúc trong kỳ', 'Giá trị: 12', 'Cách tính: hồ sơ đã duyệt hoặc từ chối trong kỳ.'),
+    f('trang:so-lieu:cho', 'Thẻ số liệu', 'Đang chờ', 'Giá trị: 3', 'Cách tính: hồ sơ còn chạy.')]
+  assert.deepEqual(traLoiTrang('Con số Hồ sơ kết thúc tính thế nào?', tq), { text: 'Hồ sơ kết thúc trong kỳ: hồ sơ đã duyệt hoặc từ chối trong kỳ.', ids: ['trang:so-lieu:ket-thuc'] })
+  assert.equal(traLoiTrang('Các con số tính thế nào?', tq).text, 'Cách tính các con số trên trang:\n• Hồ sơ kết thúc trong kỳ: hồ sơ đã duyệt hoặc từ chối trong kỳ.\n• Đang chờ: hồ sơ còn chạy.')
+  for (const q of ['Hồ sơ này có rủi ro gì?', 'Ngân sách phòng Marketing còn bao nhiêu?']) assert.equal(traLoiTrang(q, hoSo), null, q)
+})
+
+test('"phòng mình" from someone who heads no unit asks which unit, for spending and for the budget', () => {
+  assert.deepEqual(read('Năm nay phòng mình đã chi bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
+  assert.deepEqual(read('Ngân sách phòng mình còn bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
+  assert.deepEqual(hieuNhanh('Năm nay phòng mình đã chi bao nhiêu?', ONE_UNIT, OPTS).buoc, [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }])
 })

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 
-async function harness(t, { leader = true, ask, deNghi, docTrang, lamGiup } = {}) {
+async function harness(t, { leader = true, ask, deNghi, docTrang, lamGiup, pingMs } = {}) {
   const seen = []
   const asked = []
   const gw = async (token, path, opts = {}) => {
@@ -19,7 +19,7 @@ async function harness(t, { leader = true, ask, deNghi, docTrang, lamGiup } = {}
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const hoiDap = { ask: ask ?? (async (user, q) => (asked.push(user), { answer: { text: `đáp: ${q}`, by: 'ai' }, citations: [{ key: 'k' }], steps: [], search: null })) }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }), ...(docTrang && { docTrang }), ...(lamGiup && { lamGiup }),
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap, ...(deNghi && { deNghi }), ...(docTrang && { docTrang }), ...(lamGiup && { lamGiup }), ...(pingMs && { pingMs }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'nv.mkt', name: 'Long', roles: ['nhan-vien'], token: 'user' } } })
   t.after(() => app.close())
@@ -96,7 +96,7 @@ test('the slash command door: Mattermost form posts reach the chat bot; without 
 })
 
 // The live reading: the steps as events, then the answer with the drafted request.
-const events = (body) => body.trim().split(String.fromCharCode(10, 10)).map((b) => {
+const events = (body) => body.trim().split(String.fromCharCode(10, 10)).filter((b) => !b.startsWith(':')).map((b) => {
   const [e, d] = b.split(String.fromCharCode(10))
   return [e.slice('event: '.length), JSON.parse(d.slice('data: '.length))]
 })
@@ -182,4 +182,11 @@ test('a request to do something on a page comes back as a card to confirm, and H
   assert.equal(asked.length, 2)
   assert.deepEqual((await call('GET', '/api/tro-ly/goi-y-viec?trang=hop-viec')).json(), { cau: 'duyệt giúp các hồ sơ hợp lệ', nhan: 'Có 2 hồ sơ duyệt nhanh được, xem?' })
   assert.deepEqual((await call('GET', '/api/tro-ly/goi-y-viec?trang=tong-quan')).json(), {})
+})
+
+test('a slow answer keeps the stream open with comment lines, which a reader of events skips', async (t) => {
+  const { call } = await harness(t, { pingMs: 10, ask: async () => { await new Promise((r) => setTimeout(r, 60)); return { answer: { text: 'a', by: 'ai' }, citations: [], steps: [], search: null } } })
+  const res = await call('GET', `/api/tro-ly/suy-luan?cau=${encodeURIComponent('ngân sách còn bao nhiêu')}`)
+  assert.match(res.body, /^: ping$/m)
+  assert.deepEqual(events(res.body).map(([e]) => e), ['ket-qua'])
 })

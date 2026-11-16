@@ -73,7 +73,7 @@ test('the plan is checked again in code: unknown codes, unknown tools, extra ste
   out = await h.hoiDap.ask(USER, 'Phòng khác thế nào?')
   assert.equal(out.answer.by, 'mau', 'zero valid steps')
   assert.equal(h.rpcs('ekg_hoi_nut').length, 0)
-  assert.equal(out.answer.text, 'Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.')
+  assert.equal(out.answer.text, 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý anh/chị.')
 })
 
 test('each tool maps to its function and parameters', async () => {
@@ -191,7 +191,7 @@ test('an empty plan is outside the data: plain answer, no rows, no citations; on
   assert.equal(out.search, null)
   assert.equal(h.rpcs('ekg_hoi_ho_so').length, 0)
   const bad = await harness({ plan: { buoc: [{ cong_cu: 'xoa' }] }, answer: GOOD }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.match(bad.answer.text, /^Chưa có câu trả lời của AI/)
+  assert.match(bad.answer.text, /^Trợ lý chưa hiểu rõ câu này/)
   assert.equal(bad.citations.length, 1)
 })
 test('the model failing falls back with one warning, never a throw; a graph failure is a 502', async () => {
@@ -202,7 +202,7 @@ test('the model failing falls back with one warning, never a throw; a graph fail
     assert.equal(h.warns.length, 1)
   }
   const none = await harness({ plan: new Error('down'), rows: [] }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.deepEqual(none.answer, { text: 'Không tìm thấy dữ liệu bạn được xem khớp với câu hỏi.', by: 'mau' })
+  assert.deepEqual(none.answer, { text: 'Trợ lý chưa trả lời được câu này.', by: 'mau' })
   assert.deepEqual(none.citations, [])
   assert.equal(none.search, 'keyword')
 
@@ -301,12 +301,39 @@ test('fix round 1: the node card survives a catalog failure; a capped link count
   assert.deepEqual(card.facts, [{ name: 'Tên', value: 'Quảng cáo' }, { name: 'Liên kết', value: 'từ 30 Đề nghị trở lên' }])
 })
 
-test('fix round 1: a failed guard then a failed fallback runs the fallback once and logs the guard reason', async () => {
+test('a failed guard shows the facts the steps read, not requests searched again by the words; a made-up citation is dropped', async () => {
   let n = 0
-  const h = harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['khac'] }, rows: () => { if (++n > 1) throw Object.assign(new Error('down'), { detail: 'x' }); return { total: 1, rows: [REQ] } } })
-  await assert.rejects(h.hoiDap.ask(USER, 'Chi quảng cáo'), (e) => e.status === 502)
-  assert.equal(n, 2)
-  assert.deepEqual(h.warns.map((w) => w[0]?.reason), ['citation is not a fact'])
+  const h = harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['khac'] }, rows: () => { n += 1; return { total: 1, rows: [REQ] } } })
+  const out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.equal(n, 1, 'no second search')
+  assert.deepEqual(h.warns.map((w) => w[0]?.reason), ['answer without citation'])
+  assert.equal(out.answer.text, 'AI chưa viết được câu trả lời khớp với dữ liệu. Đây là dữ liệu trợ lý đã tra cho câu hỏi.')
+  assert.deepEqual(out.citations.map((c) => c.key), ['Request:pi:p1'])
+
+  const extra = await harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['Request:pi:p1', 'khac'] } }).hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.equal(extra.answer.by, 'ai', 'one made-up id beside a right one')
+  assert.deepEqual(extra.citations.map((c) => c.key), ['Request:pi:p1'])
+})
+
+test('a budget with no line is said plainly; the prompt words for "not enough data" become one sentence', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach', don_vi: 'kd' }] }, budget: [], answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Ngân sách Phòng Kinh doanh còn bao nhiêu?')
+  assert.deepEqual(out.answer, { text: 'Chưa có ngân sách của Phòng Kinh doanh năm 2027 trong dữ liệu anh/chị được xem.', by: 'tra-thang' })
+  assert.equal(h.prompts.length, 1, 'no answer call')
+
+  const jargon = await harness({ plan: FIND, answer: { cau_tra_loi: 'Du_du_lieu: false', trich_dan: [], du_du_lieu: false } }).hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.deepEqual(jargon.answer, { text: 'Dữ liệu anh/chị được xem chưa trả lời được câu này.', by: 'mau' })
+  assert.ok(jargon.goiY.length >= 1)
+})
+
+test('suggestions name only the unit the asker heads', async () => {
+  const catalog = { ...CATALOG, units: [{ code: 'bgd', name: 'Ban Giám đốc' }, { code: 'mkt', name: 'Phòng Marketing', head: 'truong-phong-mkt' }] }
+  const ask = (roles) => harness({ catalog, plan: new Error('down') }).hoiDap.ask({ ...USER, roles }, 'ngân sách thế nào')
+  const head = await ask(['truong-phong-mkt'])
+  assert.ok(head.goiY.some((q) => q.includes('Phòng Marketing')))
+  const other = await ask([])
+  assert.ok(other.goiY.every((q) => !q.includes('Ban Giám đốc') && !q.includes('Phòng Marketing')))
+  assert.ok(other.goiY.includes('Phòng nào hết ngân sách sớm nhất?'))
 })
 
 test('the current year is allowed in an answer even when no fact carries it; another year is not', async () => {
@@ -740,4 +767,32 @@ test('the fast path reads "phòng mình" as the unit the asker heads, from their
   const aboutPage = harness({ plan: { buoc: [] }, answer: GOOD, duongTat: true, catalog })
   await aboutPage.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'hồ sơ này còn bao nhiêu ngân sách?', { nguCanh: PAGE })
   assert.ok(aboutPage.prompts.length > 0, 'about the page: the model reads the page')
+})
+
+test('a how-to question is answered with steps and page links, before any model call or search', async () => {
+  const h = harness({ plan: FIND, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'tôi muốn tạo đơn thì làm sao')
+  assert.match(out.answer.text, /^Để tạo đề nghị:/)
+  assert.deepEqual(out.citations.map((c) => c.href), ['#/quy-trinh', '#/de-nghi'])
+  assert.equal(h.prompts.length, 0)
+  assert.equal(h.rpcs('ekg_hoi_ho_so').length, 0)
+})
+
+test('a question the open page answers is said from its facts, no model call', async () => {
+  const ns = { key: 'trang:ngan-sach', id: 'trang:ngan-sach', kind: 'Trang', loai: 'Ngân sách nếu duyệt', ten: 'Ngân sách của đơn vị chịu chi', cho: 'tac-dong-ngan-sach',
+    chiTiet: ['Hạn mức năm: 600.000.000 đ', 'Đã duyệt: 500.000.000 đ', 'Đang chờ duyệt: 20.000.000 đ', 'Hồ sơ này: 45.000.000 đ', 'Còn lại: 35.000.000 đ'] }
+  const h = harness({ plan: FIND, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Hồ sơ này có vượt ngân sách không?', { nguCanh: { moTa: 'Hồ sơ', facts: [ns] } })
+  assert.equal(out.answer.by, 'tra-thang')
+  assert.match(out.answer.text, /^Không\./)
+  assert.deepEqual(out.citations.map((c) => [c.key, c.cho]), [['trang:ngan-sach', 'tac-dong-ngan-sach']])
+  assert.equal(h.prompts.length, 0)
+})
+
+test('"phòng mình" from someone who heads no unit asks which, and each choice names the unit in the question', async () => {
+  const h = harness({ plan: FIND, answer: GOOD, duongTat: true })
+  const out = await h.hoiDap.ask({ ...USER, roles: [] }, 'Năm nay phòng mình đã chi bao nhiêu?')
+  assert.equal(out.answer.by, 'hoi-lai')
+  assert.deepEqual(out.luaChon.map((c) => c.cau), ['Năm nay Phòng Marketing đã chi bao nhiêu?', 'Năm nay Phòng Kinh doanh đã chi bao nhiêu?'])
+  assert.equal(h.prompts.length, 0)
 })
