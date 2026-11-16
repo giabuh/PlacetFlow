@@ -7,7 +7,7 @@ import { providerOf } from '../ai/llm.js'
 import { HttpError } from '../errors.js'
 import { orDown } from './gateway-errors.js'
 import { foldName } from './concepts.js'
-import { hieuNhanh, huongDan, ngoaiDuLieu, traLoiTrang, vietTraLoi } from './duong-tat.js'
+import { chaoHoi, hieuNhanh, huongDan, mineOf, ngoaiDuLieu, traLoiTrang, vietTraLoi } from './duong-tat.js'
 import { vnToday } from './dates.js'
 import { budgetRunOutLines, compareRunOut, day, vnd } from './format.js'
 import { numbersOf } from './narrate.js'
@@ -112,7 +112,7 @@ const PLAN_TOOL = { type: 'function', function: { name: 'lap_ke_hoach', descript
     cong_cu: { type: 'string', enum: TOOLS }, tu_khoa: { type: 'string', maxLength: 200 },
     don_vi: CODE, quy_trinh: CODE, loai_chi: CODE, nha_cung_cap: CODE,
     trang_thai: { type: 'string', enum: Object.keys(STATUS_IN) }, nam: { type: 'integer' }, thoi_gian: { type: 'string', maxLength: 10 },
-    so_tien_tu: { type: 'integer', minimum: 0 }, so_tien_den: { type: 'integer', minimum: 0 },
+    so_tien_tu: { type: 'integer', minimum: 0 }, so_tien_den: { type: 'integer', minimum: 0 }, sap_xep: { type: 'string', enum: ['so_tien'] },
     nhom_theo: { type: 'string', enum: Object.keys(BY) }, doi_tuong_loai: { type: 'string', enum: Object.keys(LISTS) }, doi_tuong: CODE,
   } } } } } } }
 const ANSWER_TOOL = { type: 'function', function: { name: 'tra_loi', description: 'Câu trả lời kèm id các dữ kiện được dùng', parameters: {
@@ -195,7 +195,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       return alias.get(key)
     }
     const lists = {
-      don_vi: new Map(arr(c.units).map((u) => [u.code, { filter: u.code, key: `Unit:${u.code}`, name: u.name, head: u.head ?? null }])),
+      don_vi: new Map(arr(c.units).map((u) => [u.code, { filter: u.code, key: `Unit:${u.code}`, name: u.name, head: u.head ?? null, member: u.member === true }])),
       quy_trinh: new Map(arr(c.processes).map((p) => [p.key, { filter: p.key, key: `Process:${p.key}`, name: p.name }])),
       loai_chi: new Map(arr(c.categories).map((x) => [x.code, { filter: x.code, key: `Category:${x.code}`, name: x.name }])),
       nha_cung_cap: new Map(arr(c.vendors).map((v) => [hide(v.key), { filter: v.key, key: v.key, name: vendorLabel(v.name, v.key) }])),
@@ -241,6 +241,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       if (Number.isInteger(s[field]) && s[field] >= 0) { filters[param] = s[field]; parts.push(`${word} ${vnd(s[field])}`) } else notes.push('số tiền không hợp lệ')
     }
     const describe = (base, items) => (items.length ? `${base}: ${items.join(', ')}` : base)
+    // By amount, the words are not searched: the largest of what the filters keep.
+    if (tool === 'tim_ho_so' && s.sap_xep === 'so_tien') return { tool, filters, tuKhoa: '', lonNhat: true, label: describe('Đề nghị lớn nhất', [...parts, ...notes]) }
     if (tool === 'tim_ho_so') return { tool, filters, tuKhoa, period: period?.label, label: describe('Tìm hồ sơ', [...parts, ...notes]) }
     const scope = (phrases) => [phrases.length && `Từ khóa: ${keywordLine(tuKhoa)}`, ...parts.slice(tuKhoa ? 1 : 0)].filter(Boolean).join(', ')
     if (tool === 'tong_hop') {
@@ -284,8 +286,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       return { count: r.viec.length, facts: r.facts, rows: [] }
     }
     if (step.tool === 'tim_ho_so') {
-      const { rows, search } = step.moiNhat
-        ? { rows: (await rpc(user, 'ekg_hoi_ho_so', { ...step.filters, limit: 8 }))?.rows ?? [], search: null }
+      const { rows, search } = step.moiNhat || step.lonNhat
+        ? { rows: (await rpc(user, 'ekg_hoi_ho_so', { ...step.filters, limit: 8, ...(step.lonNhat && { sap_xep: 'so-tien' }) }))?.rows ?? [], search: null }
         : await findRequests(user, step.filters, step.tuKhoa || question)
       return { count: rows.length, search, facts: rows.map((r) => requestFact(cat, r)), rows }
     }
@@ -337,7 +339,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       donViTen: donVi && cat.lists.don_vi.get(donVi).name, loaiChiTen: loaiChi && cat.lists.loai_chi.get(loaiChi).name }
   }
   const DONG_TU_CHI = ['mua', 'thue', 'tam ung', 'thanh toan', 'dat', 'sua', 'in', 'to chuc', 'ung truoc']
-  const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi', 'lam sao', 'the nao', 'can gi']
+  const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi', 'lam sao', 'the nao', 'can gi', 'muon', 'can']
   // A sentence about the page being viewed ("hồ sơ này") is answered from the page, not as a new spending question.
   const VE_TRANG = /(hồ sơ|đề nghị|việc|khoản|trang) này(?!\p{L})/iu
   // Small local models often plan `buoc` and omit optional `chi` even when the user plainly asks whether/how to spend.
@@ -360,7 +362,8 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       .replace(/\s*(và\s+|thì\s+)?(làm\s+sao|thế\s+nào|cần\s+gì)[?.!\s]*$/iu, '')
       .replace(/\b(có\s+được\s+không|được\s+không|có\s+nên(\s+không)?|nên\s+không|ổn\s+không|phải\s+làm\s+gì|cần\s+làm\s+gì|làm\s+thủ\s+tục\s+gì|thủ\s+tục\s+gì|xin\s+duyệt)[?.!\s]*$/iu, '')
       .replace(/[?.!]+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)
-    return chiOf({ mo_ta: moTa, don_vi: uniqueIn(cat.lists.don_vi, true), loai_chi: uniqueIn(cat.lists.loai_chi) }, cat, question)
+    // No unit named: the asker's own ("phòng mình"), whose budget the request would be charged to.
+    return chiOf({ mo_ta: moTa, don_vi: uniqueIn(cat.lists.don_vi, true) ?? cat.cuaToi?.filter, loai_chi: uniqueIn(cat.lists.loai_chi) }, cat, question)
   }
   // What is always read before spending: the unit's budget, the same thing bought before, why such requests come back.
   function chiSteps(chi, cat) {
@@ -433,6 +436,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       const cat = await catalogOf(user)
       const heads = [...cat.lists.don_vi.values()].filter((e) => e.head && (user?.roles ?? []).includes(e.head))
       cat.mine = heads.length === 1 ? heads[0] : null
+      cat.cuaToi = mineOf(cat, user?.roles ?? [])
       let plan
       let asked = 0
       let chi = null
@@ -448,8 +452,13 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         return { answer: { text: tr.text, by: 'tra-thang' }, steps: [], search: null,
           citations: tr.ids.map((id) => page.facts.find((f) => f.id === id)).filter(Boolean).map(citation) }
       }
+      const chao = chaoHoi(cauHoi)
+      if (chao) {
+        emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Lời chào' })
+        return { answer: { text: chao, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
+      }
       // "How do I…" about the app: the steps and a link to each page, on every page and provider, no model call.
-      const hd = huongDan(cauHoi)
+      const hd = huongDan(cauHoi, user?.roles ?? [])
       if (hd) {
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi cách dùng' })
         return { answer: { text: hd.text, by: 'mau' }, steps: [], search: null,
@@ -459,7 +468,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
         emit({ ma: 'hieu', loai: 'hieu', trangThai: 'xong', nhan: 'Câu hỏi nằm ngoài dữ liệu' })
         return { answer: { text: OUT_TEXT, by: 'mau' }, citations: [], steps: [], search: null, goiY: goiYOf(cat, cauHoi, nguon) }
       }
-      const tatOf = () => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
+      const tatOf = () => hieuNhanh(cauHoi, cat, { yearNow: yearNow(), thangNay: Number(vnToday(now()).slice(5, 7)), coViecCho: Boolean(nguon?.viecCho), truoc, roles: user?.roles ?? [] })
       // A question about the page ("hồ sơ này") needs what the page shows; any other question asked on a page reads the data
       // as anywhere else ("phòng mình còn bao nhiêu ngân sách?" on the inbox), and org-wide budget exhaustion always does.
       const nhanh = duongTat ? tatOf() : null
@@ -564,6 +573,16 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       if (thang) {
         log?.info?.('hoi dap: answered from the data on the fast path')
         return done({ answer: { text: thang.text, by: 'tra-thang' }, citations: thang.trichDan.map((id) => pageCho(byId.get(id))).filter(Boolean).map(citation), steps, search })
+      }
+      // A spending question is answered by the rules' own verdict (budget, past prices, reasons), not rewritten by the model:
+      // a small model read "no past request like it" as "no information" and took 20 s to say so.
+      if (chiOut && !page) {
+        const g = chiOut.goiY
+        // The chips themselves are drawn under the answer (GoiYTroLy.vue); the text is the verdict.
+        const text = g.chips.length ? `${g.ketLuan}.`
+          : `Chưa đủ dữ liệu để đánh giá khoản chi này${chi.donVi ? '' : ' (chưa rõ đơn vị chịu chi)'}: chưa có lần chi tương tự đã duyệt để so.`
+        const ids = [...(byId.has('danh-gia') ? ['danh-gia'] : []), ...ran.flatMap((r) => (r.facts ?? []).slice(0, 2).map((f) => f.id))]
+        return done({ answer: { text, by: 'tra-thang' }, citations: [...new Set(ids)].map((id) => pageCho(byId.get(id))).filter(Boolean).map(citation), steps, search })
       }
       // A budget asked of a unit or year that has no budget line: said in code, the model has nothing to write from.
       if (plan.length && plan.every((s, i) => s.tool === 'ngan_sach' && !ran[i].failed && !ran[i].count)) {

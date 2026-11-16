@@ -247,4 +247,24 @@ BEGIN
   ASSERT (r ->> 'removed')::int >= 1, 'a closed request is cleaned';
   ASSERT NOT EXISTS (SELECT 1 FROM ekg.van_ban WHERE key = 'Request:pi:t-r3'), 'its row is gone';
 END $$;
+-- Largest first when asked ("đề nghị nào lớn nhất"): an old request that is the largest leads only then.
+RESET ROLE;
+INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES ('Request:pi:t-big', 'Request', 'Hồ sơ lớn', 'org',
+  '{"unit": "t-a", "year": 2026, "amount": 9000000, "submittedAt": "2025-01-01", "status": "approved"}', now() - interval '1 day');
+DO $$ BEGIN
+  ASSERT api.ekg_hoi_ho_so('{"unit": "t-a", "sap_xep": "so-tien"}') -> 'rows' -> 0 ->> 'key' = 'Request:pi:t-big', 'largest first';
+  ASSERT api.ekg_hoi_ho_so('{"unit": "t-a"}') -> 'rows' -> 0 ->> 'key' <> 'Request:pi:t-big', 'newest first otherwise';
+END $$;
+-- The catalog marks the units the asker's Person is a member of.
+INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES ('Person:t-thanh-vien', 'Person', 'Thành viên', 'org', '{"username": "t-tv"}', now() - interval '1 day');
+INSERT INTO ekg.edge (src, dst, kind, valid_from) SELECT 'Person:t-thanh-vien', key, 'memberOf', now() - interval '1 day' FROM ekg.node
+  WHERE kind = 'Unit' AND valid_to IS NULL ORDER BY key LIMIT 1;
+SELECT set_config('request.jwt.claims', '{"preferred_username": "t-tv"}', true);
+DO $$ DECLARE u jsonb := api.ekg_hoi_danh_muc('{}') -> 'units'; BEGIN
+  ASSERT (SELECT count(*) FROM jsonb_array_elements(u) e WHERE (e ->> 'member')::boolean) = 1, u::text;
+END $$;
+SELECT set_config('request.jwt.claims', '{"preferred_username": "nguoi-khac"}', true);
+DO $$ BEGIN
+  ASSERT NOT EXISTS (SELECT 1 FROM jsonb_array_elements(api.ekg_hoi_danh_muc('{}') -> 'units') e WHERE (e ->> 'member')::boolean), 'not someone else''s';
+END $$;
 ROLLBACK;

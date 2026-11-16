@@ -7,7 +7,7 @@ import { dong } from './format.js'
 
 // Words such a question may hold besides catalog names, periods and the phrases below; any other word sends it to the model.
 const WORDS = new Set(('co bi la gi cac nhung cua phong minh toi gui chi tieu tien tong cho ve nao nhieu nhat it cao voi va hoac hon '
-  + 'trong con dung thuong hay khien da duoc phai hien nay mot duyet dang may so ban tat ca khoan thi roi toan vi het can khong').split(' '))
+  + 'trong con dung thuong hay khien da duoc phai hien nay mot duyet dang may so ban tat ca khoan thi roi toan vi het can khong tra lon').split(' '))
 const PHRASES = ['vi sao', 'tai sao', 'ly do', 'nguyen nhan', 'nha cung cap', 'loai chi', 'quy trinh', 'don vi', 'bo phan', 'ngan sach',
   'han muc', 'dinh muc', 'de nghi', 'ho so', 'tu choi', 'bo sung', 'tra lai', 'bao nhieu', 'so sanh', 'cong ty', 'to chuc', 'pho bien',
   'con lai', 'tong cong', 'sap het', 'gan het', 'sap can', 'gan can', 'sap vuot', 'gan vuot', 'som nhat', 'truoc cuoi nam'].map((p) => p.split(' '))
@@ -16,7 +16,7 @@ const VIEC = new Set(['viec', 'hop', 'nen', 'xem', 'truoc', 'nhanh', 'vuot', 'la
 const STATUS = { 'tu-choi': ['tu choi'], 'bo-sung': ['bo sung'], 'dang-cho': ['dang cho', 'cho duyet'], 'da-duyet': ['da duyet', 'duoc duyet'] }
 const GROUP = { loai_chi: ['loai chi nao'], quy_trinh: ['quy trinh nao'], nha_cung_cap: ['nha cung cap nao'],
   don_vi: ['phong nao', 'don vi nao', 'bo phan nao', 'ban nao'], thang: ['thang nao'], quy: ['quy nao'], nam: ['nam nao'] }
-const SPENT = ['da chi', 'chi tieu', 'tieu bao nhieu', 'chi bao nhieu', 'da tieu', 'chi nhieu', 'tieu nhieu']
+const SPENT = ['da chi', 'chi tieu', 'tieu bao nhieu', 'chi bao nhieu', 'da tieu', 'chi nhieu', 'tieu nhieu', 'duoc tra', 'tra nhieu', 'tra bao nhieu']
 const YEAR = /^20\d\d$/
 
 // Marks every free occurrence of seq in toks as used; where each starts.
@@ -44,18 +44,27 @@ function namesIn(toks, used, cat, spans = {}) {
   }
   cands.sort((a, b) => b.seq.length - a.seq.length)
   const found = {}
+  const where = new Map()
   for (const c of cands) {
     const at = eat(toks, used, c.seq)
     if (!at.length) continue
-    if (found[c.field] && found[c.field] !== c.code) return null
+    if (c.field === 'don_vi') where.set(c.code, Math.min(where.get(c.code) ?? Infinity, ...at))
+    if (found[c.field] && found[c.field] !== c.code) {
+      // Two units may be compared ("phòng A và phòng B"); ke() takes them only then.
+      if (c.field !== 'don_vi') return null
+      found.cacDonVi = [...new Set([...(found.cacDonVi ?? [found.don_vi]), c.code])]
+      continue
+    }
     found[c.field] = c.code
     ;(spans[c.field] ??= []).push(...at.map((i) => [i, c.seq.length]))
   }
+  // Compared units in the order the question names them.
+  found.cacDonVi?.sort((a, b) => where.get(a) - where.get(b))
   return found
 }
 
 // The periods named, as { nam } or { thoi_gian }; null for a period read from today ("tháng này") or years that disagree.
-function periodsIn(toks, used, yearNow, spans = []) {
+function periodsIn(toks, used, yearNow, spans = [], thangNay = null) {
   const yearAt = (j) => (YEAR.test(toks[j] ?? '') ? [Number(toks[j]), 1]
     : toks[j] !== 'nam' ? [null, 0]
       : YEAR.test(toks[j + 1] ?? '') ? [Number(toks[j + 1]), 2]
@@ -65,6 +74,18 @@ function periodsIn(toks, used, yearNow, spans = []) {
   for (let i = 0; i < toks.length; i++) {
     if (used[i]) continue
     const w = toks[i]
+    // "Tháng này", "quý trước": from today's month, when the caller knows it.
+    if ((w === 'quy' || w === 'thang') && ['nay', 'truoc'].includes(toks[i + 1]) && thangNay) {
+      const per = w === 'quy' ? 3 : 1
+      const now = Math.ceil(thangNay / per)
+      const last = 12 / per
+      const back = toks[i + 1] === 'truoc'
+      subs.push({ w, n: back ? (now === 1 ? last : now - 1) : now, y: back && now === 1 ? yearNow - 1 : yearNow })
+      spans.push([i, 2])
+      used[i] = used[i + 1] = true
+      i += 1
+      continue
+    }
     if ((w === 'quy' || w === 'thang') && /^\d{1,2}$/.test(toks[i + 1] ?? '')) {
       const n = Number(toks[i + 1])
       if (n < 1 || n > (w === 'quy' ? 4 : 12)) return null
@@ -100,7 +121,7 @@ const fold = (w) => w.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g,
 const wordsOf = (text) => [...String(text ?? '').matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({ w: fold(m[0]), at: m.index, end: m.index + m[0].length }))
 
 // The names and periods of a text, the words they took, and where they stand; null when they cannot be read plainly.
-function read(text, cat, yearNow) {
+function read(text, cat, yearNow, thangNay = null) {
   const words = wordsOf(text)
   const toks = words.map((x) => x.w)
   if (!toks.length || toks.length > 30 || !cat?.lists) return null
@@ -108,18 +129,28 @@ function read(text, cat, yearNow) {
   const nameSpans = {}
   const periodSpans = []
   const names = namesIn(toks, used, cat, nameSpans)
-  const periods = names && periodsIn(toks, used, yearNow, periodSpans)
+  const periods = names && periodsIn(toks, used, yearNow, periodSpans, thangNay)
   if (!periods) return null
   const t = ` ${toks.join(' ')} `
   return { words, toks, used, names, periods, nameSpans, periodSpans, has: (...ps) => ps.some((p) => t.includes(` ${p} `)) }
 }
 
+// The asker's own unit: the one they head, else the one they are a member of; null when none or several.
+export function mineOf(cat, roles = []) {
+  const units = [...cat.lists.don_vi.values()]
+  const heads = units.filter((e) => e.head && roles.includes(e.head))
+  if (heads.length) return heads.length === 1 ? heads[0] : null
+  const members = units.filter((e) => e.member)
+  return members.length === 1 ? members[0] : null
+}
+
 // question → { buoc: raw plan steps (validated later by stepOf, like the model's) } | { hoiLai: the list to ask back } | null.
 // roles: the asker's; "phòng mình" is the one unit whose head role they hold.
-function ke(question, cat, { yearNow, coViecCho = false, roles = [] } = {}) {
-  const r = read(question, cat, yearNow)
+function ke(question, cat, { yearNow, thangNay = null, coViecCho = false, roles = [] } = {}) {
+  const r = read(question, cat, yearNow, thangNay)
   if (!r) return null
-  const { toks, used, names, periods, has } = r
+  const { toks, used, periods, has } = r
+  const { cacDonVi, ...names } = r.names
   for (const p of PHRASES) eat(toks, used, p)
   const rest = toks.filter((w, i) => !used[i] && !WORDS.has(w))
 
@@ -133,15 +164,26 @@ function ke(question, cat, { yearNow, coViecCho = false, roles = [] } = {}) {
   const statuses = Object.keys(STATUS).filter((k) => has(...STATUS[k]))
   const groups = Object.keys(GROUP).filter((k) => has(...GROUP[k]))
   const group = groups.length > 1 ? null : groups.length ? groups[0] : has('nao', 'nhat') ? null : undefined
-  const heads = [...cat.lists.don_vi.values()].filter((e) => e.head && roles.includes(e.head))
-  // "Phòng mình" is the unit the asker heads, when it is one and no other unit is named: then it reads as that unit named.
-  const own = has('minh', 'toi') && !names.don_vi && heads.length === 1 ? heads[0].filter : null
+  // "Phòng mình" is the unit the asker heads, else the one they belong to, when it is one and no other unit is named.
+  const mineUnit = mineOf(cat, roles)
+  const own = has('minh', 'toi') && !names.don_vi && mineUnit ? mineUnit.filter : null
   const mine = has('minh', 'toi') && !own
   // Otherwise it is the asker's unit only when they see one; never with another unit named.
   const unitOk = !mine || (!names.don_vi && cat.lists.don_vi.size === 1)
   const filters = { ...names, ...(own && { don_vi: own }) }
   const budget = has('ngan sach', 'han muc', 'dinh muc')
-  const spent = has(...SPENT) || (has('tong tien') && has('da duyet'))
+  // "Chi cho quảng cáo năm nay bao nhiêu": the verb and the question word apart.
+  const spent = has(...SPENT) || (has('tong tien') && has('da duyet')) || (has('chi') && has('bao nhieu') && !has('bao nhieu de nghi', 'bao nhieu ho so'))
+  // "Đề nghị nào lớn nhất năm nay": the largest by amount, in any status unless one is named.
+  if (has('de nghi nao', 'ho so nao', 'khoan nao', 'khoan chi nao') && has('lon nhat', 'cao nhat', 'nhieu tien nhat')) {
+    if (cacDonVi || mine || statuses.length > 1 || periods.length > 1 || groups.length) return null
+    return { buoc: [{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien', ...filters, ...(statuses[0] && { trang_thai: statuses[0] }), ...periods[0] }] }
+  }
+  if (cacDonVi) {
+    // Two or three units compared: their approved spending side by side, one step each, in one period at most.
+    if (!spent || !has('so sanh', 'va', 'voi') || cacDonVi.length > 3 || periods.length > 1 || mine || statuses.some((s) => s !== 'da-duyet') || groups.length) return null
+    return { buoc: cacDonVi.map((don_vi) => ({ cong_cu: 'tong_hop', trang_thai: 'da-duyet', ...names, don_vi, ...periods[0] })) }
+  }
 
   if (has('vi sao', 'tai sao', 'ly do', 'nguyen nhan')) {
     if (!has('tra lai', 'tu choi', 'bo sung') || groups.length || !unitOk || periods.length > 1 || budget || spent) return null
@@ -194,7 +236,7 @@ const periodText = (p) => (p.nam ? `năm ${p.nam}` : p.thoi_gian.includes('Q') ?
 // The names and the one period of a message that holds nothing else, as plan fields; null otherwise.
 function onlyNames(question, cat, yearNow) {
   const r = read(question, cat, yearNow)
-  if (!r || r.periods.length > 1 || r.toks.some((w, i) => !r.used[i] && !FILLER.has(w))) return null
+  if (!r || r.names.cacDonVi || r.periods.length > 1 || r.toks.some((w, i) => !r.used[i] && !FILLER.has(w))) return null
   const doi = { ...r.names, ...r.periods[0] }
   return Object.keys(doi).length ? doi : null
 }
@@ -234,8 +276,8 @@ function followUp(truoc, doi, cat, opts) {
 }
 
 // The fast reading of a message, the previous turn considered: { buoc, hieuLa? } | { hoiLai: { cau, can } } | null (the model reads it).
-export function hieuNhanh(question, cat, { yearNow, coViecCho = false, truoc = null, roles = [] } = {}) {
-  const opts = { yearNow, coViecCho, roles }
+export function hieuNhanh(question, cat, { yearNow, thangNay = null, coViecCho = false, truoc = null, roles = [] } = {}) {
+  const opts = { yearNow, thangNay, coViecCho, roles }
   const own = ke(question, cat, opts)
   if (own?.buoc) return own
   if (typeof truoc?.cau === 'string' && truoc.cau.trim()) {
@@ -279,11 +321,93 @@ const HUONG_DAN = [
   { khi: (t) => [' tao ', ' gui ', ' lap ', ' nop ', ' viet ', ' tao sao '].some((w) => t.includes(w)), trang: ['catalog', 'mine'],
     text: `Để tạo đề nghị:${dong(['Mở Danh mục quy trình, chọn quy trình đúng việc (ví dụ mua sắm, tạm ứng)', 'Điền các mục, đính kèm tệp nếu cần, rồi bấm Gửi', 'Theo dõi ở Đề nghị của tôi'], '')}\nCó thể nhắn ngay cho trợ lý việc cần chi, ví dụ “Tôi muốn mua 2 màn hình 8 triệu”, trợ lý kiểm tra ngân sách và soạn sẵn đề nghị.` },
 ]
-export function huongDan(question) {
+// The rest of the app: each guide names the role its page needs (layout/nav.js shown()), so one without it is told who
+// does it instead of getting a link it cannot open. Checked before the request guides; a request word skips the
+// process guide ("tạo đề nghị theo quy trình mua sắm" is a request).
+const CACH_RONG = [...CACH, ' the nao ', ' ra sao ', ' duoc khong ', ' bang cach nao ', ' o muc nao ']
+const co = (t, ...ws) => ws.some((w) => t.includes(` ${w} `))
+const QT = 'quan-tri-quy-trinh'
+const HT = 'quan-tri-he-thong'
+const BGD = 'ban-giam-doc'
+const TRANG_KHAC = {
+  admin: { nhan: 'Quản lý quy trình', href: '#/quan-ly' }, users: { nhan: 'Người dùng', href: '#/nguoi-dung' }, roles: { nhan: 'Vai trò', href: '#/vai-tro' },
+  units: { nhan: 'Đơn vị', href: '#/don-vi' }, docs: { nhan: 'Văn bản', href: '#/van-ban' }, lienThong: { nhan: 'Liên thông dữ liệu', href: '#/lien-thong' },
+  settings: { nhan: 'Cài đặt', href: '#/cai-dat' }, banSao: { nhan: 'Đồ thị tổ chức', href: '#/ban-sao' }, quyChe: { nhan: 'Quy chế', href: '#/quy-che' },
+  apps: { nhan: 'Ứng dụng', href: '#/' }, ...TRANG,
+}
+const HUONG_DAN_KHAC = [
+  { khi: (t) => co(t, 'quy trinh', 'luong duyet') && co(t, 'them', 'tao', 'moi', 'khung ve', 'ban ve', 'sua', 'thiet ke', 'doi', 'trien khai') && !HO_SO.some((w) => t.includes(w)),
+    quyen: [QT], ai: 'Quản trị quy trình', trang: ['admin'],
+    text: `Để thêm hoặc sửa quy trình:${dong(['Mở Quản lý quy trình', 'Bấm Tạo quy trình để mở khung vẽ, hoặc Mở ở một quy trình có sẵn để sửa', 'Kéo các khối biểu mẫu, bước duyệt, luật; khung vẽ báo ngay chỗ còn thiếu', 'Hết lỗi thì bấm Triển khai. Bấm Tác động trước để xem thay đổi chạm những hồ sơ nào'], '')}` },
+  { khi: (t) => co(t, 'huy', 'rut', 'rut lai', 'thu hoi') && HO_SO.some((w) => t.includes(w)), trang: ['mine'],
+    text: 'Hiện chưa có nút rút đề nghị đã gửi. Mở đề nghị ở Đề nghị của tôi để xem ai đang giữ, rồi nhờ người đó trả lại hoặc từ chối.' },
+  { khi: (t) => co(t, 'nguoi dung', 'tai khoan', 'phan quyen', 'cap quyen', 'vai tro', 'nhan vien moi'),
+    quyen: [HT], ai: 'Quản trị hệ thống', trang: ['users', 'roles'],
+    text: `Để thêm người dùng hoặc đổi quyền:${dong(['Mở Người dùng, bấm Thêm người dùng, nhập tên đăng nhập và chọn vai trò', 'Vai trò quyết định trang được thấy và hồ sơ được duyệt; tên vai trò sửa ở trang Vai trò'], '')}` },
+  { khi: (t) => co(t, 'don vi', 'phong ban') && co(t, 'them', 'tao', 'moi', 'sua', 'doi', 'nguoi duyet'),
+    quyen: [HT], ai: 'Quản trị hệ thống', trang: ['units'],
+    text: `Để thêm hoặc sửa đơn vị:${dong(['Mở Đơn vị, bấm Thêm đơn vị (hoặc Sửa ở đơn vị có sẵn)', 'Nhập tên và chọn người duyệt của đơn vị'], '')}` },
+  { khi: (t) => co(t, 'van ban', 'giay xac nhan', 'pdf', 'ma qr', 'qr'), trang: ['mine'],
+    text: `Về văn bản đã cấp:${dong(['Tải PDF: mở đề nghị đã duyệt ở Đề nghị của tôi', 'Thu hồi: đơn vị đã cấp mở trang Văn bản, bấm Thu hồi và ghi lý do', 'Kiểm tra thật giả: quét mã QR trên văn bản, trang kiểm chứng mở ra không cần đăng nhập'], '')}` },
+  { khi: (t) => co(t, 'lien thong', 'ket noi', 'nguon du lieu', 'csv', 'excel') || (co(t, 'du lieu') && co(t, 'tai len', 'nhap', 'noi', 'dua vao')), trang: ['lienThong'],
+    text: `Để nối dữ liệu của một phòng vào hệ thống:${dong(['Mở Đồ thị tổ chức › Liên thông dữ liệu (trưởng đơn vị và quản trị)', 'Thả tệp CSV vào, hoặc bấm Đăng ký nguồn, rồi gán nghĩa cho từng cột', 'Khi nguồn được duyệt, đồ thị nối dữ liệu đó với các đơn vị và đề nghị'], '')}` },
+  { khi: (t) => co(t, 'ten cong ty', 'ten to chuc', 'doi ten', 'tu ngu', 'goi nganh', 'cai dat', 'cai goi'),
+    quyen: [BGD], ai: 'Ban Giám đốc', trang: ['settings'],
+    text: `Trong Cài đặt:${dong(['Tab Tổ chức và từ ngữ: đổi tên tổ chức và các từ dùng trên giao diện, rồi bấm Lưu cài đặt', 'Tab Cài gói ngành: tải gói lên và làm theo 4 bước'], '')}` },
+  { khi: (t) => co(t, 'quy che'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['quyChe'],
+    text: `Để đưa quy chế lên:${dong(['Mở Quản lý quy trình › Quy chế, bấm Đăng quy chế', 'Hệ thống tách quy chế thành các Điều và cho thấy điều nào đã có luật thực thi, bản mới chạm quy trình nào'], '')}` },
+  { khi: (t) => co(t, 'do thi', 'ban sao so'), quyen: [BGD, QT], ai: 'Ban Giám đốc hoặc Quản trị quy trình', trang: ['banSao'],
+    text: 'Mở Đồ thị tổ chức › Toàn cảnh: tìm một mục, bấm vào để thấy nó nối với đơn vị, ngân sách, nhà cung cấp nào; có thể xem như tại một ngày trước đây.' },
+  { khi: (t) => co(t, 'chat', 'mattermost', 'nhan tin', 'phong chat'), trang: ['apps'],
+    text: `Trong phòng chat của đơn vị (mở từ trang Ứng dụng):${dong(['Gõ @placetflow kèm câu hỏi: cả phòng thấy câu trả lời', 'Gõ /hoi kèm câu hỏi: chỉ mình anh/chị thấy', 'Gõ /tro-giup để xem các lệnh'], '')}` },
+  { khi: (t) => co(t, 'dinh kem', 'bao gia', 'tep', 'file', 'hoa don'), trang: ['catalog', 'tasks'],
+    text: `Để đính kèm tệp (báo giá, hóa đơn):${dong(['Khi tạo đề nghị: ở mục đính kèm của biểu mẫu, chọn tệp hoặc kéo thả vào', 'Khi bị trả lại để bổ sung: mở việc “Bổ sung” ở Hộp việc, thêm tệp rồi Gửi lại'], '')}` },
+]
+
+export function huongDan(question, roles = []) {
   const t = ` ${wordsOf(question).map((x) => x.w).join(' ')} `
-  if (!CACH.some((w) => t.includes(w)) || !(HO_SO.some((w) => t.includes(w)) || t.includes(' tao sao '))) return null
-  const h = HUONG_DAN.find((x) => x.khi(t))
-  return h ? { text: h.text, trang: h.trang.map((k) => TRANG[k]) } : null
+  // "Đề nghị của tôi đến đâu rồi" asks where to look, with or without "làm sao".
+  if (co(t, 'de nghi cua toi', 'ho so cua toi', 'don cua toi') && co(t, 'den dau', 'buoc nao', 'sao roi', 'duyet chua', 'the nao roi')) {
+    return { text: HUONG_DAN[2].text, trang: HUONG_DAN[2].trang.map((k) => TRANG[k]) }
+  }
+  // A group approval asked away from the inbox: the inbox's assistant prepares it (tro-ly/dan-duong.js), here nothing runs.
+  if (/^ duyet (het|cac|tat ca|nhung|loat) /.test(t)) {
+    return { text: 'Việc duyệt theo nhóm làm ở Hộp việc: mở Hộp việc rồi nhắn lại câu này, trợ lý lọc các hồ sơ hợp lệ và chuẩn bị sẵn, anh/chị xem rồi bấm mới duyệt.', trang: [TRANG.tasks] }
+  }
+  const khac = CACH_RONG.some((w) => t.includes(w)) && HUONG_DAN_KHAC.find((x) => x.khi(t))
+  if (khac) {
+    if (khac.quyen && !khac.quyen.some((r) => roles.includes(r))) {
+      return { text: `Việc này do người có vai trò ${khac.ai} làm; tài khoản của anh/chị chưa có quyền này. Nếu cần, hãy nhờ quản trị hệ thống cấp vai trò.`, trang: [] }
+    }
+    return { text: khac.text, trang: khac.trang.map((k) => TRANG_KHAC[k]) }
+  }
+  const h = CACH.some((w) => t.includes(w)) && (HO_SO.some((w) => t.includes(w)) || t.includes(' tao sao ')) && HUONG_DAN.find((x) => x.khi(t))
+  if (h) return { text: h.text, trang: h.trang.map((k) => TRANG[k]) }
+  // "How do I…" with no guide and no figure asked for: say what the guides cover, not 10–30 s of the model finding no data.
+  if (HOI_CACH.some((w) => t.includes(w)) && !co(t, ...SO_LIEU)) return { text: CHUA_CO_HUONG_DAN, trang: [] }
+  return null
+}
+const HOI_CACH = [' lam sao ', ' lam the nao ', ' the nao de ', ' huong dan ', ' o dau ']
+const SO_LIEU = ['bao nhieu', 'ngan sach', 'chi', 'tien', 'han muc', 'dinh muc', 'vuot', 'giam', 'tiet kiem', 'mua', 'tam ung', 'thanh toan', 'tr', 'trieu', 'k', 'nghin']
+const CHUA_CO_HUONG_DAN = `Trợ lý chưa có hướng dẫn cho việc này. Trợ lý hướng dẫn được:${dong(['tạo, theo dõi, bổ sung, duyệt đề nghị; đính kèm tệp',
+  'thêm hoặc sửa quy trình, quy chế', 'thêm người dùng, vai trò, đơn vị', 'văn bản đã cấp: tải, thu hồi, kiểm tra mã QR',
+  'nối dữ liệu của phòng (liên thông), đổi tên tổ chức, cài gói ngành', 'hỏi trợ lý trong phòng chat'])}`
+
+// Small talk: a greeting, who the assistant is, what it does, thanks. The whole message must be one of these, a few words.
+const XA_GIAO = new Set('ban em anh chi a oi nhe nha nhieu lam tro ly placetflow minh toi voi day la co the gi'.split(' '))
+const CHAO = [['xin chao', 'chao', 'hello', 'hi', 'alo'], ['la ai', 'ten gi'], ['lam duoc gi', 'giup duoc gi', 'lam gi duoc', 'biet lam gi', 'lam nhung gi'], ['cam on', 'thank', 'thanks']]
+export function chaoHoi(question) {
+  const t = ` ${wordsOf(question).map((x) => x.w).join(' ')} `
+  if (t.trim().split(' ').length > 8) return null
+  const kind = CHAO.findIndex((ws) => ws.some((w) => t.includes(` ${w} `)))
+  if (kind < 0) return null
+  let rest = t
+  for (const w of CHAO[kind]) rest = rest.replaceAll(` ${w} `, ' ')
+  if (rest.trim().split(' ').some((w) => w && !XA_GIAO.has(w) && !CHAO.flat().includes(w))) return null
+  if (kind === 3) return 'Không có gì ạ. Cần tra gì thêm anh/chị cứ hỏi.'
+  return `${kind === 0 ? 'Chào anh/chị. ' : ''}Mình là trợ lý của hệ thống. Mình làm được:${dong(['tra chi tiêu, ngân sách, đề nghị trong phạm vi anh/chị được xem, kèm nguồn',
+    'giải thích vì sao hồ sơ hay bị trả lại hoặc từ chối', 'soạn sẵn đề nghị khi anh/chị nói việc cần chi, sau khi kiểm tra ngân sách',
+    'ở Hộp việc: gợi ý việc nên duyệt trước, chuẩn bị duyệt theo nhóm', 'hướng dẫn cách dùng các trang'])}`
 }
 
 // A question about the open page that its facts answer as they stand (ngu-canh.js): { text, ids } or null for the model.
@@ -331,12 +455,22 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
 
 // One sentence or two per step, from the facts' own strings; only the largest group is chosen here, no number is made.
 const SAY = {
+  tim_ho_so(step, facts) {
+    if (step.sap_xep !== 'so_tien') return null
+    const rows = facts.filter((f) => valueOf(f, 'Số tiền') !== null)
+    if (!rows.length) return { text: 'Không có đề nghị nào khớp trong dữ liệu anh/chị được xem.', ids: [] }
+    const item = (f) => `${f.ten} (${[valueOf(f, 'Số tiền'), valueOf(f, 'Đơn vị'), valueOf(f, 'Trạng thái')?.toLowerCase()].filter(Boolean).join(', ')})`
+    const [top, ...rest] = rows.slice(0, 3)
+    return { text: `Lớn nhất: ${item(top)}.${rest.length ? ` Tiếp theo:${dong(rest.map(item))}` : ''}`, ids: rows.slice(0, 3).map((f) => f.id) }
+  },
   tong_hop(step, facts) {
     const all = facts[0]
     const n = valueOf(all, 'Số đề nghị')
     const tien = valueOf(all, 'Tổng tiền')
     if (all?.ten !== 'Tất cả' || n === null || tien === null) return null
     const scope = valueOf(all, 'Phạm vi')
+    // None found may be none the asker may see (another unit's spending): said so, never "0 đ" as if it spent nothing.
+    if (n === '0') return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu anh/chị được xem.`, ids: [all.id] }
     let text = `${scope ? cap(scope) : 'Mọi đề nghị bạn được xem'}: ${n} đề nghị, tổng ${tien}.`
     const ids = [all.id]
     if (step.nhom_theo) {

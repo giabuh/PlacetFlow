@@ -473,7 +473,8 @@ test('a spending question: three fixed reads, the reading of the rules first, li
   assert.equal(out.chi.goiY.ketLuan, out.answer.text.replace(/\.$/, ''))
   assert.ok(out.chi.goiY.chips.some((c) => c.ma === 'gia'))
   assert.deepEqual(steps.map((e) => `${e.ma}:${e.trangThai}`).filter((x) => !x.startsWith('buoc')),
-    ['hieu:dang', 'hieu:xong', 'viet:dang', 'viet:xong'])
+    ['hieu:dang', 'hieu:xong'], 'the verdict is the answer: no model writes it')
+  assert.equal(out.answer.by, 'tra-thang')
   assert.equal(steps.filter((e) => e.trangThai === 'xong' && e.ma.startsWith('buoc')).length, 3)
   assert.deepEqual(steps[1].nut, [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }])
   assert.deepEqual(steps.find((e) => e.loai === 'tim_ho_so' && e.trangThai === 'xong').nut.map((n) => n.nhan), ['69 tr · 05/03/2026', '71 tr · 05/03/2026', '72 tr · 05/03/2026'])
