@@ -91,6 +91,7 @@ const PLAN_SYSTEM = 'Bạn giúp người dùng tra cứu đề nghị chi, ngâ
   + 'Nếu câu hỏi thiếu một thông tin mà không có thì không trả lời đúng được (đơn vị nào, năm nào, quy trình nào, việc nào) và có nhiều lựa chọn, '
   + 'đặt hoi_lai { cau: câu hỏi lại ngắn, can: don_vi | nam | quy_trinh | viec } và buoc rỗng; không hỏi lại khi đoán hợp lý được (năm nay, chỉ có một đơn vị).'
 const ANSWER_SYSTEM = 'Bạn trả lời câu hỏi của người dùng bằng tối đa 4 câu tiếng Việt ngắn, chỉ từ các dữ kiện (facts) được cho. '
+  + 'Khi kể từ hai hồ sơ, đơn vị hay lý do trở lên, viết một câu dẫn kết thúc bằng dấu hai chấm, rồi mỗi mục một dòng riêng bắt đầu bằng "• ". '
   + 'Mỗi câu nêu một dữ kiện phải có id của dữ kiện đó trong trich_dan; không viết id vào câu trả lời. '
   + 'Giữ nguyên mọi con số, số tiền và ngày như được viết, không tự tính ra số mới. '
   + 'Khi so sánh hai kỳ hay hai nhóm, nêu số của từng bên và bên nào nhiều hơn, không tính hiệu số hay phần trăm. '
