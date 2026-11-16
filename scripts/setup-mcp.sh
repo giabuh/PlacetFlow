@@ -3,6 +3,7 @@
 # Prepares the MCP door (MCP_ENABLED=1). scripts/up.sh runs it; it is safe to run again and never prints a secret.
 #  1. Keycloak client placetflow-mcp: public, PKCE S256, consent screen, token narrowed (no roles), audience <PUBLIC_URL>/mcp.
 #     Added here rather than in the realm file, so it also reaches installations made before the MCP door existed.
+#     Its browser flow is overridden to mcp-browser (no SSO shortcut), see below.
 #  2. Brute-force detection on for the realm (the door is reachable from the internet).
 #  3. The token exchange for placetflow-bff (scripts/kc-token-exchange.sh), so the door works with the chat profile off.
 set -euo pipefail
@@ -20,10 +21,22 @@ kc_token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=ad
 A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
 R=$kc/admin/realms/placetflow
 
-client=$(jq -n --arg url "$public" '{
+# Browser flow for this client only: a copy of the realm's browser flow without the Cookie authenticator, the identity-provider
+# redirector and the organization step, so the AI app always asks for username and password (and OTP when set) and the
+# account is never taken silently from a web SSO session. The copy is made once; pruning an already pruned flow does nothing.
+flow=mcp-browser
+fid() { curl -sf "${A[@]}" "$R/authentication/flows" | jq -r --arg a "$flow" '.[] | select(.alias == $a) | .id'; }
+[ -n "$(fid)" ] || curl -sf -X POST "${A[@]}" -d "{\"newName\":\"$flow\"}" "$R/authentication/flows/browser/copy" >/dev/null
+for e in $(curl -sf "${A[@]}" "$R/authentication/flows/$flow/executions" | jq -r '.[] | select(.level == 0 and (.providerId == "auth-cookie" or .providerId == "identity-provider-redirector" or (.displayName | test("Organization$")))) | .id'); do
+  curl -sf -X DELETE "${A[@]}" "$R/authentication/executions/$e" >/dev/null
+done
+flow_id=$(fid)
+
+client=$(jq -n --arg url "$public" --arg flow "$flow_id" '{
   clientId: "placetflow-mcp", name: "Trợ lý AI (Claude, ChatGPT)", enabled: true, publicClient: true,
   standardFlowEnabled: true, directAccessGrantsEnabled: false, implicitFlowEnabled: false, serviceAccountsEnabled: false,
   consentRequired: true, fullScopeAllowed: false, attributes: {"pkce.code.challenge.method": "S256"},
+  authenticationFlowBindingOverrides: {browser: $flow},
   redirectUris: ["https://claude.ai/api/mcp/auth_callback", "https://chatgpt.com/connector_platform_oauth_redirect",
     "https://chatgpt.com/connector/oauth/*", "http://localhost/*", "http://127.0.0.1/*"] }')
 mapper=$(jq -n --arg aud "$public/mcp" '{ name: "mcp-audience", protocol: "openid-connect", protocolMapper: "oidc-audience-mapper",

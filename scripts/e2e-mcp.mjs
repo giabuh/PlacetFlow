@@ -111,7 +111,7 @@ const ac = await get('/auth/realms/placetflow/account'); check('7 MCP token on t
 
 const p2 = pkce()
 const s2 = await signIn(jar, p2)
-check('8 second sign-in in the same jar: no login, no consent form', !s2.login && !s2.consent, `login=${!!s2.login} consent=${!!s2.consent}`)
+check('8 second sign-in in the same jar: the login form again (no SSO shortcut), no second consent', s2.login && !s2.consent, `login=${!!s2.login} consent=${!!s2.consent}`)
 
 const refresh = tok.body.refresh_token
 const rf = await tokenReq({ grant_type: 'refresh_token', refresh_token: refresh })
