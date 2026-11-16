@@ -290,4 +290,32 @@ DECLARE k jsonb := api.ekg_ban_sao_khung('{}');
 BEGIN
   ASSERT jsonb_array_length(k -> 'nodes') = 150 AND NOT (k ->> 'limited')::boolean, '150 eligible: not limited';
 END $$;
+-- 7. Vendors and categories touch only requests: the skeleton draws them from the unit charged (Unit pays Vendor, Unit
+-- inCategory Category); a vendor the asker may not read gets no such edge.
+RESET ROLE;
+DELETE FROM ekg.edge;
+DELETE FROM ekg.node;
+INSERT INTO ekg.node (key, kind, label, scope, props, valid_from) VALUES
+  ('Unit:q-a', 'Unit', 'Đơn vị A', 'org', '{}', now() - interval '1 day'),
+  ('Budget:q-a', 'Budget', 'Ngân sách A', 'unit:bs-a', '{}', now() - interval '1 day'),
+  ('Vendor:q-v', 'Vendor', 'Nhà cung cấp mở', 'org', '{}', now() - interval '1 day'),
+  ('Vendor:q-r', 'Vendor', 'Nhà cung cấp kín', 'restricted', '{}', now() - interval '1 day'),
+  ('Category:q-c', 'Category', 'Loại chi', 'org', '{}', now() - interval '1 day'),
+  ('Request:pi:q-1', 'Request', 'Hồ sơ', 'org', '{}', now() - interval '1 day');
+INSERT INTO ekg.edge (src, dst, kind, valid_from) VALUES
+  ('Budget:q-a', 'Unit:q-a', 'ofUnit', now() - interval '1 day'),
+  ('Request:pi:q-1', 'Budget:q-a', 'chargedTo', now() - interval '1 day'),
+  ('Request:pi:q-1', 'Vendor:q-v', 'pays', now() - interval '1 day'),
+  ('Request:pi:q-1', 'Vendor:q-r', 'pays', now() - interval '1 day'),
+  ('Request:pi:q-1', 'Category:q-c', 'inCategory', now() - interval '1 day');
+SELECT set_config('request.jwt.claims', '{"preferred_username": "bs-dir", "realm_access": {"roles": ["ban-giam-doc"]}}', true);
+SET LOCAL ROLE app_user;
+DO $$
+DECLARE k jsonb := api.ekg_ban_sao_khung('{}');
+BEGIN
+  ASSERT jsonb_path_exists(k, '$.edges[*] ? (@.src == "Unit:q-a" && @.dst == "Vendor:q-v" && @.kind == "pays")'), k::text;
+  ASSERT jsonb_path_exists(k, '$.edges[*] ? (@.src == "Unit:q-a" && @.dst == "Category:q-c" && @.kind == "inCategory")'), k::text;
+  ASSERT NOT jsonb_path_exists(k, '$.edges[*] ? (@.dst == "Vendor:q-r")'), 'no edge to a vendor not readable';
+  ASSERT jsonb_array_length(k -> 'edges') = 3, 'ofUnit and the two drawn from requests: ' || k::text;
+END $$;
 ROLLBACK;

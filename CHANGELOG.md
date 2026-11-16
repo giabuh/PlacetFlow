@@ -112,6 +112,7 @@
   - Bản đồ liên thông: việc nhà cung cấp và dữ liệu lệch có tiêu đề cố định, không còn tên hay giá trị hồ sơ; hai nguồn gốc ghi khác nhau thì dữ liệu lệch không giao cho ai; mục bản đồ không biến mất khi kiểm tra quyền lỗi thoáng qua; chọn nguồn bị khóa khi AI đang đề xuất.
 - Bước bổ sung không qua quyết định `bo-sung` so với giá trị hiện tại; trường số được ghi đúng kiểu sau khi bổ sung.
 - `scripts/init-env.sh` không còn dính giá trị mới vào dòng cuối của `.env` khi tệp không kết thúc bằng dấu xuống dòng.
+- **Bản sao số:** nhà cung cấp và loại chi nối vào đơn vị đã trả tiền (qua ngân sách các đề nghị đã trừ vào), theo quyền xem dòng của người hỏi, nên không còn đứng riêng một góc trên khung đồ thị.
 
 ### Changed
 
