@@ -217,7 +217,7 @@ test('bulletin: the leaders get every item, a head the items of their unit, a un
   const n = notifierOf(f, at('2026-11-09T00:31:00Z'))
   assert.equal(await n.bulletin(), 2)
   assert.deepEqual(f.db.chat_outbox.map((r) => [r.key, r.target]),
-    [['ban-tin:2026-11-09:ch:ban-giam-doc', 'ch:ban-giam-doc'], ['ban-tin:2026-11-09:ch:truong-doi-xe', 'ch:truong-doi-xe']])
+    [['ban-tin:2026-11-09:ch:ban-giam-doc', 'ch:ban-giam-doc'], ['ban-tin:2026-11-09:ch:don-vi-doi-xe', 'ch:don-vi-doi-xe']])
   assert.match(f.db.chat_outbox[0].message, /2 mục mới/)
   assert.match(f.db.chat_outbox[1].message, /^\*\*Bản tin rủi ro ngày 09\/11\/2026\*\*: 1 mục mới[^]*Máy nén/)
   assert.doesNotMatch(f.db.chat_outbox[1].message, /Garage/, 'a contact match goes to the leaders only')
@@ -228,7 +228,7 @@ test('bulletin: the leaders get every item, a head the items of their unit, a un
 })
 
 test('bulletin: an item told in the last 7 days is left out, one told earlier comes back', async () => {
-  const f = bulletinFakes([{ item: ASSET, target: 'ch:truong-doi-xe', sent_at: '2026-11-06T00:30:00.000Z' },
+  const f = bulletinFakes([{ item: ASSET, target: 'ch:don-vi-doi-xe', sent_at: '2026-11-06T00:30:00.000Z' },
     { item: ASSET, target: 'ch:ban-giam-doc', sent_at: '2026-11-01T00:30:00.000Z' }])
   const n = notifierOf(f, at('2026-11-09T00:31:00Z'))
   assert.equal(await n.bulletin(), 1)
@@ -247,7 +247,7 @@ test('bulletin: one asked for by an administrator is its own post, with only wha
     unit: 'ke-toan', openedAt: '2026-11-09T02:00:00Z' })
   try {
     assert.equal(await n.bulletin({ run }), 2)
-    assert.deepEqual(f.db.chat_outbox.slice(2).map((r) => r.key), [`ban-tin:${run}:ch:ban-giam-doc`, `ban-tin:${run}:ch:truong-ke-toan`])
+    assert.deepEqual(f.db.chat_outbox.slice(2).map((r) => r.key), [`ban-tin:${run}:ch:ban-giam-doc`, `ban-tin:${run}:ch:don-vi-ke-toan`])
     assert.match(f.db.chat_outbox[2].message, /^[^\n]*1 mục mới/)
   } finally {
     READ.conflicts.length = 0
@@ -331,7 +331,7 @@ test('sync gives each unit with people a channel holding its staff, its head and
   }
   await createNotifier({ mm, gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } }).sync()
   const made = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels').map(([, , b]) => [b.name, b.display_name, b.purpose])
-  assert.deepEqual(made.find(([n]) => n === 'don-vi-mkt'), ['don-vi-mkt', 'Phòng Marketing', 'Kênh chung của Phòng Marketing: hỏi trợ lý bằng @placetflow'])
+  assert.deepEqual(made.find(([n]) => n === 'don-vi-mkt'), ['don-vi-mkt', 'Phòng Marketing', 'Kênh chung của Phòng Marketing: việc chờ duyệt, bản tin rủi ro, hỏi trợ lý bằng @placetflow'])
   assert.ok(!made.some(([n]) => n === 'don-vi-kd'), 'a unit with no one gets no channel')
   const added = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels/CH-don-vi-mkt/members').map(([, , b]) => b.user_id)
   assert.deepEqual(added.sort(), ['A1', 'H1'])
@@ -350,4 +350,51 @@ test('sync keeps the role channels when the units cannot be read', async () => {
   await createNotifier({ mm: f.mm, gw, bffToken: async () => 'svc', idp: async () => ({ status: 200, body: [] }), url, log: { warn: (_o, m) => warned.push(m) } }).sync()
   assert.ok(f.calls.some(([m, p, b]) => m === 'POST' && p === '/channels' && b.name === 'ctsv'))
   assert.deepEqual(warned, ['unit channels not synced'])
+})
+
+test('messagesFor: the roles of one unit share its room, one post per room, the people who may take it mentioned', () => {
+  const rooms = new Map([['ke-toan', 'don-vi-ktoan'], ['tp-ktoan', 'don-vi-ktoan'], ['ban-giam-doc', 'don-vi-bgd']])
+  const mentions = new Map([['ke-toan', ['ketoan']], ['tp-ktoan', ['ketoan', 'ktt']], ['ban-giam-doc', ['giamdoc']]])
+  const task = { id: 't1', name: 'Kế toán duyệt', processInstanceId: 'p1', groups: ['ke-toan', 'tp-ktoan', 'ban-giam-doc', 'khac'], variables: vars({ title: 'Mua máy' }) }
+  const rows = messagesFor({ url, rooms, mentions, tasks: [task], late: [{ ...task, id: 't2' }] })
+  assert.deepEqual(rows.map((r) => r.key), ['task:t1:ch:don-vi-ktoan', 'task:t1:ch:don-vi-bgd', 'task:t1:ch:khac', 'late:t2:ch:don-vi-ktoan', 'late:t2:ch:don-vi-bgd', 'late:t2:ch:khac'])
+  assert.match(rows[0].message, /^@ketoan @ktt Việc mới: \*\*Mua máy\*\*/)
+  assert.match(rows[1].message, /^@giamdoc Việc mới/)
+  assert.match(rows[2].message, /^Việc mới/, 'a role nobody holds mentions no one')
+  assert.match(rows[3].message, /^@ketoan @ktt Chờ quá 3 ngày/)
+  // A thread opened in a role's own room before it moved into its unit's room gets no "Kết quả" out of context.
+  const ended = messagesFor({ url, rooms, threads: new Map([['p1', ['tp-ktoan', 'don-vi-ktoan']]]), ended: [{ id: 'p1', endActivityId: 'end-approved', variables: vars({ title: 'x' }) }] })
+  assert.deepEqual(ended.map((r) => r.target), ['ch:don-vi-ktoan'])
+})
+
+test('sync: a role whose department is a unit has no room of its own; its old room is archived once and its holders join the unit room', async () => {
+  const f = fakes()
+  const ids = { 'tp.mkt': 'H1', 'ke.mkt': 'K1', uadmin: 'A1' }
+  const mm = async (method, path, body) => {
+    if (path === '/users/usernames') return body.filter((u) => ids[u]).map((u) => ({ id: ids[u] }))
+    if (path === '/teams/TEAM/channels/name/tp-mkt') return { id: 'CH-tp-mkt', display_name: 'Phòng Marketing · Trưởng phòng Marketing', delete_at: 0 }
+    if (path.startsWith('/channels/CH-don-vi-mkt/members?')) return [{ user_id: 'BOT' }]
+    return f.mm(method, path, body)
+  }
+  const gw = async (svc, path, opts) => {
+    if (path.startsWith('/data/vai_tro')) return [{ ma: 'tp-mkt', ten: 'Trưởng phòng Marketing', phong_ban: 'Phòng Marketing' }, { ma: 'ke-mkt', ten: 'Kế toán MKT', phong_ban: 'Phòng Marketing' }]
+    if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'mkt', ten: 'Phòng Marketing', nhom_truong: 'tp-mkt' }]
+    if (path.startsWith('/data/ns_can_bo')) return []
+    return f.gw(svc, path, opts)
+  }
+  const holders = { 'tp-mkt': ['tp.mkt'], 'ke-mkt': ['ke.mkt'], admin: ['admin'] }
+  const idp = async (path) => {
+    const role = path.split('/')[2]
+    return role in holders ? { status: 200, body: holders[role].map((username) => ({ username })) } : { status: 404, body: null }
+  }
+  const n = createNotifier({ mm, gw, bffToken: async () => 'svc', idp, url, log: { warn() {} } })
+  await n.sync()
+  await n.sync()
+  assert.deepEqual(f.calls.filter(([m]) => m === 'DELETE').map(([, p]) => p), ['/channels/CH-tp-mkt'], 'archived once')
+  assert.deepEqual(f.calls.filter(([m, p]) => m === 'POST' && p === '/channels').map(([, , b]) => b.name), ['don-vi-mkt'])
+  const added = f.calls.filter(([m, p]) => m === 'POST' && p === '/channels/CH-don-vi-mkt/members').map(([, , b]) => b.user_id)
+  assert.deepEqual([...new Set(added)].sort(), ['A1', 'H1', 'K1'])
+  // A row written for the role before the change is posted in the unit room.
+  assert.equal(await n.deliver({ target: 'ch:tp-mkt', message: 'x', case_id: null }), 'sent')
+  assert.ok(f.calls.some(([m, p, b]) => m === 'POST' && p === '/posts' && b.channel_id === 'CH-don-vi-mkt'))
 })
