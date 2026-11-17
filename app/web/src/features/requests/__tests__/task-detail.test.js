@@ -50,8 +50,13 @@ test('when impact.goiY is present, the suggestion carries the chain (no bar, no 
   const warnImpact = { ...imp, goiY: { ...imp.goiY, muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', nut: 'duyet' } }
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: warnImpact, busy: '' })
   assert.match(html, /Tờ trình mua máy chiếu phòng B2\.04 · 12,5 tr · Đỗ Minh Hải · Phòng Hành chính - Tổng hợp/)
-  assert.ok(html.indexOf('GỢI Ý CỦA TRỢ LÝ') < html.indexOf('▸ Chi tiết hồ sơ'))
-  assert.ok(html.indexOf('▸ Chi tiết hồ sơ') < html.indexOf('Quyết định'))
+  // The case is always open under the suggestion: no fold button, nothing hidden.
+  assert.ok(html.indexOf('GỢI Ý CỦA TRỢ LÝ') < html.indexOf('id="case-details"'))
+  assert.ok(html.indexOf('id="case-details"') < html.indexOf('Quyết định'))
+  assert.doesNotMatch(html, /Chi tiết hồ sơ/)
+  assert.doesNotMatch(html, /id="case-(details|aside)"[^>]*hidden/)
+  // One way to draft the question: the card's button, not a second one in the decision panel.
+  assert.doesNotMatch(html, /Soạn câu hỏi bổ sung/)
   assert.match(html, /id="chuoi-budget\.usage"/)
   assert.match(html, /<s[^>]*>18,5 tr<\/s>/)
   assert.match(html, /31 tr · 62%/)
@@ -74,6 +79,8 @@ test('without goiY the impact panel still shows beside the case', async () => {
   const { goiY, ...noSuggestion } = impact('task-tp1')
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: noSuggestion, busy: '' })
   assert.match(html, /id="tac-dong"/)
+  // No suggestion card, so the decision panel keeps the only "draft a question" button.
+  assert.match(html, /Soạn câu hỏi bổ sung/)
 })
 
 test('the AI summary and the graph open inside the suggestion card', async () => {
@@ -108,10 +115,6 @@ test('pressing "Duyệt" pre-selects approve and focuses the decision field with
   assert.equal(calls.some(([m, u]) => m === 'POST' && u === `/tasks/${task.id}`), false)
   assert.equal(shown(page, 'f-decision'), 'Yêu cầu bổ sung')
   assert.equal(page.el('f-comment').value, 'Bạn bổ sung báo giá chi tiết.')
-
-  assert.equal(page.find((p) => p['aria-controls']?.startsWith('case-details'))?.props['aria-expanded'], false)
-  await page.press('▸ Chi tiết hồ sơ')
-  assert.equal(page.find((p) => p['aria-controls']?.startsWith('case-details'))?.props['aria-expanded'], true)
   page.unmount()
 })
 

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One open task: a review step (decision field), a staff step (a group member fills in data, no decision) or the
      initiator's supplement step. For a review step, the assistant's suggestion ("Gợi ý của trợ lý") sits at the top,
-      the case and department data collapse into "▸ Chi tiết hồ sơ" by default, and the decision panel stays visible. -->
+      then the case with the decision under it and the department data beside them, always open. -->
 <script setup>
 import { ref, computed, watch, inject, h, onMounted, onBeforeUnmount } from 'vue'
 import { api } from '../../core/api.js'
@@ -52,9 +52,7 @@ const isStaff = computed(() => mode.value === 'staff')
 const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
 const lienThong = computed(() => isLienThong(props.task))
-const collapsible = computed(() => !isSupplement.value && !lienThong.value)
-const showDetails = ref(false)
-watch(() => props.task.id, () => { showDetails.value = false })
+const hasSummary = computed(() => !isSupplement.value && !lienThong.value)
 
 const proposal = ref(null)
 const proposalError = ref('')
@@ -116,7 +114,6 @@ const pageCtx = computed(() => ((isReview.value || isStaff.value) && !lienThong.
   ? { loai: 'ho-so', id: props.task.id, ten: props.task.details?.find((d) => d.id === 'title')?.value ?? props.task.name } : null))
 watch(pageCtx, (now, before) => { if (before) roiTrang(before); if (now) datTrang(now) }, { immediate: true })
 onBeforeUnmount(() => { if (pageCtx.value) roiTrang(pageCtx.value) })
-const twoColumns = computed(() => hasAside.value && (!collapsible.value || showDetails.value))
 
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
 const isLong = (field) => String(field.value).length > 60
@@ -288,7 +285,7 @@ const download = (key) => runTask('Đang tải…', async () => {
       <p class="mt-0.5 wrap-anywhere">{{ task.lastComment }}</p>
     </UiAlert>
 
-    <p v-if="collapsible && caseSummary" class="text-title font-medium text-charcoal wrap-anywhere">{{ caseSummary }}</p>
+    <p v-if="hasSummary && caseSummary" class="text-title font-medium text-charcoal wrap-anywhere">{{ caseSummary }}</p>
 
     <div v-if="impactLoading || impact?.goiY" id="goi-y-tro-ly">
     <GoiYTroLy :goi-y="goiYGon" :loading="impactLoading">
@@ -334,17 +331,11 @@ const download = (key) => runTask('Đang tải…', async () => {
     </GoiYTroLy>
     </div>
 
-    <div v-if="collapsible">
-      <UiButton :aria-expanded="showDetails" :aria-controls="hasAside ? 'case-details case-aside' : 'case-details'" @click="showDetails = !showDetails">
-        {{ `${showDetails ? '▾' : '▸'} Chi tiết ${t('hoSo')}` }}
-      </UiButton>
-    </div>
-
-    <!-- From lg, when expanded: the case with the decision right under it (two thirds), the department data beside them, so
+    <!-- From lg: the case with the decision right under it (two thirds), the department data beside them, so
          a long right column never leaves a hole under the case. On a phone: case, department data, then the decision. -->
-    <div class="flex flex-col gap-4" :class="twoColumns && 'lg:grid lg:grid-cols-3 lg:items-start'">
-    <div class="contents" :class="twoColumns && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
-    <div id="case-details" :hidden="collapsible && !showDetails" :class="collapsible && !showDetails ? 'hidden' : 'flex flex-col gap-4'">
+    <div class="flex flex-col gap-4" :class="hasAside && 'lg:grid lg:grid-cols-3 lg:items-start'">
+    <div class="contents" :class="hasAside && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
+    <div id="case-details" class="flex flex-col gap-4">
       <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`">
         <div class="flex flex-col gap-4">
           <dl v-if="isReview || isStaff" class="flex flex-wrap gap-x-5 gap-y-1.5">
@@ -394,7 +385,8 @@ const download = (key) => runTask('Đang tải…', async () => {
     <div ref="decisionBox" class="max-lg:order-last">
       <UiPanel :title="isReview ? 'Quyết định' : isStaff ? 'Thông tin cần điền' : 'Nội dung cần bổ sung'" sticky-footer>
         <div class="flex flex-col gap-4">
-          <div v-if="canAskBack" class="flex flex-wrap items-center gap-3">
+          <!-- The suggestion card already offers "Trả lại kèm câu hỏi đã soạn" (same clarify): one button, not two. -->
+          <div v-if="canAskBack && !impactLoading && !impact?.goiY" class="flex flex-wrap items-center gap-3">
             <UiButton :disabled="!!busy" title="Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận." @click="clarify">Soạn câu hỏi bổ sung</UiButton>
           </div>
           <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">✦ Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
@@ -414,7 +406,7 @@ const download = (key) => runTask('Đang tải…', async () => {
     </div>
     </div>
 
-      <aside v-if="hasAside" id="case-aside" :hidden="collapsible && !showDetails" class="min-w-0 flex-col gap-4" :class="collapsible && !showDetails ? 'hidden' : 'flex'" aria-label="Dữ liệu liên thông">
+      <aside v-if="hasAside" id="case-aside" class="flex min-w-0 flex-col gap-4" aria-label="Dữ liệu liên thông">
         <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" v-model:pick="taskValues.giaTriDung" :proposal="proposal" :error="proposalError" :loading="proposalLoading" :call-api="props.callApi" />
         <ImpactPanel v-if="showImpact && !lienThong && !impact?.goiY" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
         <UiPanel v-if="verdict" id="kiem-tra-luat" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">

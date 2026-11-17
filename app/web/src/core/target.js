@@ -15,7 +15,7 @@ export function showTarget(id, { ms = 3000 } = {}) {
   return true
 }
 
-// As showTarget, but an element inside a folded section ([hidden], e.g. "Chi tiết hồ sơ") first opens it through the button
+// As showTarget, but an element inside a folded section ([hidden], e.g. a folded process row on Tổng quan) first opens it through the button
 // that controls it.
 export async function revealTarget(id) {
   const el = typeof document !== 'undefined' && document.getElementById(id)
