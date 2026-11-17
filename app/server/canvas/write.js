@@ -139,7 +139,9 @@ export function graphToPackage(graph, { sources }) {
   }
   const edgeOn = (n, port) => onPort.get(`${n.id}\n${port}`)
 
+  // REUSE-IgnoreStart
   const lines = licence === null ? ['SPDX-License-Identifier: Apache-2.0']
+  // REUSE-IgnoreEnd
     : [`SPDX-License-Identifier: ${licence.id}`, ...licence.copyright.map((c) => `SPDX-FileCopyrightText: ${c}`)]
   // A comment cannot hold "--" or end in "-", and there is no escape for either.
   if (lines.some((l) => /--|-$/.test(l))) codec('a licence line cannot hold "--" or end in "-"')

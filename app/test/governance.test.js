@@ -67,7 +67,7 @@ test('all open-source governance, diagnostic and documentation files exist with 
   }
 })
 
-test('governance and template files point to giabuh/CORE-DX and never leak old repo URLs', { skip }, () => {
+test('governance and template files point to giabuh/PlacetFlow and never leak old repo URLs', { skip }, () => {
   const checked = [
     'CODE_OF_CONDUCT.md',
     'CONTRIBUTING.md',
@@ -80,16 +80,23 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
     'docs/CODE_STYLE_GUIDE.md',
     'docs/DEVELOPMENT_SETUP.md',
     'docs/DEMO_SCRIPT.md',
+    'docs/guides/JUDGING_GUIDE.md',
+    'README.md',
     ...walk('app/web/src', ['.js', '.vue']),
   ]
   for (const rel of checked) {
     const text = read(rel)
     assert.equal(text.includes('thanhheo7749-ui/dx-os'), false, `${rel} still references thanhheo7749-ui/dx-os`)
     assert.equal(text.includes('anhnguyen888/olp-2026-os'), false, `${rel} still references anhnguyen888/olp-2026-os`)
+    // The repo was renamed from CORE-DX; GitHub redirects, but a judge following `git clone … && cd CORE-DX` would not.
+    assert.equal(/CORE-DX/i.test(text), false, `${rel} still uses the old repo name CORE-DX`)
   }
-  assert.equal(read('SECURITY.md').includes('https://github.com/giabuh/CORE-DX/security/advisories/new'), true)
-  assert.equal(read('.github/ISSUE_TEMPLATE/config.yml').includes('https://github.com/giabuh/CORE-DX'), true)
-  assert.equal(read('app/web/src/features/canvas/model/guide.js').includes('https://github.com/giabuh/CORE-DX/blob/main/docs/guides/DEPLOY_FOR_ORGANIZATION.md'), true)
+  // NOTICE must keep crediting the mentor's repo (Apache-2.0 attribution), but not the old name.
+  assert.equal(read('NOTICE').includes('anhnguyen888/olp-2026-os'), true)
+  assert.equal(/CORE-DX/i.test(read('NOTICE')), false, 'NOTICE still uses the old repo name CORE-DX')
+  assert.equal(read('SECURITY.md').includes('https://github.com/giabuh/PlacetFlow/security/advisories/new'), true)
+  assert.equal(read('.github/ISSUE_TEMPLATE/config.yml').includes('https://github.com/giabuh/PlacetFlow'), true)
+  assert.equal(read('app/web/src/features/canvas/model/guide.js').includes('https://github.com/giabuh/PlacetFlow/blob/main/docs/guides/DEPLOY_FOR_ORGANIZATION.md'), true)
 })
 
 test('gateway config only exposes the allowlisted placetflow realm and theme paths on public /auth routes to keycloak', { skip }, () => {
@@ -192,7 +199,7 @@ test('every relative link in the docs, and every link to this repository on GitH
     }
   }
   for (const file of files.filter((f) => /\.(md|yml|js|mjs|vue)$/.test(f))) {
-    for (const [, rel] of read(file).matchAll(/https:\/\/github\.com\/giabuh\/CORE-DX\/blob\/main\/([^)\s'"`#]+)/g)) {
+    for (const [, rel] of read(file).matchAll(/https:\/\/github\.com\/giabuh\/PlacetFlow\/blob\/main\/([^)\s'"`#]+)/g)) {
       if (!exists(rel)) problems.push(`${file}: ${rel} on GitHub (no such file)`)
     }
   }

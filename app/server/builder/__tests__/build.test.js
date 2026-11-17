@@ -326,7 +326,9 @@ const dec = (decisionId) => ({
 
 test('dmnFile writes several decisions with unique ids', () => {
   const xml = B.dmnFile({ id: 'f', name: 'f', decisions: [dec('d1x'), dec('d2x')] })
+  // REUSE-IgnoreStart
   assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<!-- SPDX-License-Identifier: Apache-2.0 -->\n'))
+  // REUSE-IgnoreEnd
   const doc = parseXml(xml)
   assert.equal(byTag(doc, NS.dmn, 'decision').length, 2)
   const ids = [...xml.matchAll(/ id="([^"]*)"/g)].map((m) => m[1])

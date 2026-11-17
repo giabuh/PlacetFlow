@@ -8,9 +8,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/giabuh/CORE-DX/issues/new?template=bug_report.yml">Báo lỗi</a>
+  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a>
   ·
-  <a href="https://github.com/giabuh/CORE-DX/issues/new?template=feature_request.yml">Đề xuất tính năng</a>
+  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=feature_request.yml">Đề xuất tính năng</a>
   ·
   <a href="./docs/README.md">Tài liệu</a>
   ·
@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/giabuh/CORE-DX/actions/workflows/ci.yml"><img src="https://github.com/giabuh/CORE-DX/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"/></a>
+  <a href="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml"><img src="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"/></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"/></a>
   <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE"/></a>
   <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d" alt="Keycloak 26"/>
@@ -91,10 +91,10 @@ Bài toán, điểm mới và nguồn trích dẫn (số liệu khảo sát trí
 
 ## Chạy nhanh
 
-Cần Docker 24+, Docker Compose v2.20+, ít nhất 4 GB RAM trống (8 GB nếu chạy mô hình AI trên máy bằng Ollama), `curl` và `jq`.
+Cần Docker 24+, Docker Compose v2.20+, ít nhất 4 GB RAM trống (8 GB nếu chạy mô hình AI trên máy bằng Ollama), 5 GB ổ đĩa trống, `curl`, `jq` và Node.js 22+ (để nạp dữ liệu mẫu). `./scripts/doctor.sh` kiểm tra hết các yêu cầu này.
 
 ```bash
-git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
+git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
 ./scripts/up.sh                  # sinh .env, kiểm tra máy, dựng và chờ healthy, in địa chỉ và tài khoản
 ./scripts/reset-demo.sh --goi doanh-nghiep   # chuyển sang gói công ty thương mại (xóa dữ liệu demo hiện có)
 ```
@@ -111,7 +111,7 @@ AI: mặc định chạy ngay trên máy chủ (`qwen3:4b-instruct` qua Ollama),
 |---|---|---|
 | `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi đề nghị tạm ứng, mua sắm, thanh toán |
 | `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình; xem bảng **Tác động nếu duyệt** |
-| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng; mở **Hộp đen quyết định** và Tờ căn cứ; bản đồ vận hành, đồ thị tri thức |
+| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng; mở **Hộp đen quyết định** và Tờ căn cứ; trang **Vận hành**, đồ thị tri thức |
 | `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
 | `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
 | `nv.mh` | Nhân viên Mua hàng (`nhan-vien`) | Gửi đăng ký nhà cung cấp mới |
@@ -134,7 +134,7 @@ Bật Chat nội bộ (tùy chọn, cần thêm khoảng 1 GB RAM): thêm dòng 
 | `2280600001` | Sinh viên: xin giấy xác nhận, nhờ AI điền giúp, tải PDF có QR |
 | `canbo.ctsv` | Cán bộ CTSV: hộp việc, dữ liệu liên thông, duyệt và thu hồi giấy |
 | `qt.quytrinh` | Quản trị quy trình: khung vẽ (**Quản lý quy trình › Quy trình** → **Tạo quy trình**), AI vẽ, ▶ Chạy thử, triển khai |
-| `bgd.hieutruong` | Lãnh đạo: tổng quan, bản đồ vận hành, cài đặt tên và từ ngữ của tổ chức |
+| `bgd.hieutruong` | Lãnh đạo: tổng quan, trang **Vận hành**, cài đặt tên và từ ngữ của tổ chức |
 | `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
 | `admin` | Mọi chức năng trên một tài khoản |
 
@@ -151,7 +151,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 | Dữ liệu có cấu trúc + API tự sinh | PostgreSQL 17 + pgvector, PostgREST 12 | PostgreSQL, MIT |
 | Dữ liệu phi cấu trúc (S3) | SeaweedFS 3.80 | Apache-2.0 |
 | Quy trình BPMN, luật DMN | Flowable REST 7.1 | Apache-2.0 |
-| Chat nội bộ (tùy chọn, profile `chat`) | Mattermost Team Edition 12.0 | MIT (bản dựng Team Edition) |
+| Chat nội bộ (tùy chọn, profile `chat`) | Mattermost Team Edition 12.0.2 | MIT (bản dựng sẵn, dùng nguyên bản; mã nguồn AGPL-3.0) |
 
 **Tầng 2**
 
@@ -163,7 +163,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 
 ## Kiến trúc
 
-![Sơ đồ kiến trúc PlacetFlow: ba tầng từ trên xuống Người dùng, Tầng 2 Ứng dụng, Tầng 1 Lõi không giao diện qua cổng duy nhất APISIX 9080, cùng AI trên máy chủ và Phòng ban](docs/design/so-do-kien-truc.svg)
+![Sơ đồ kiến trúc PlacetFlow: nguồn của các phòng ban qua ba mức kết nối vào silo PostgreSQL; đồng bộ và hợp nhất thành đồ thị tri thức theo từ vựng chuẩn W3C, liên kết mờ qua cổng xác nhận; trợ lý đọc đồ thị bằng công cụ cố định thành tờ căn cứ cho người duyệt; Ollama chạy trên máy chủ; mọi quyết định niêm phong vào sổ cái SHA-256](docs/design/so-do-kien-truc.svg)
 
 *Mọi truy cập đi qua cổng APISIX `:9080`; dữ liệu và AI mặc định ở lại trên máy chủ. [Kiến trúc chi tiết →](docs/ARCHITECTURE.md) · [Hồ sơ quyết định (ADR) →](docs/adr/)*
 
@@ -179,7 +179,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 ## Cấu trúc thư mục
 
 ```
-CORE-DX/
+PlacetFlow/
 ├── app/
 │   ├── server/        # BFF Fastify: index.js lắp ráp; requests/, documents/, workflow/, org/, insights/, sources/,
 │   │                  # canvas/, builder/, ai/, system/, integrations/, infra/ theo miền
@@ -228,7 +228,7 @@ docker compose down             # dừng
 - Vẽ quy trình trên khung vẽ ([hướng dẫn](docs/guides/ADD_A_PROCESS.md)), nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** trên sơ đồ, **⇅ Nạp / Xuất** gói, triển khai có kiểm tra phiên bản.
 
 **Lãnh đạo**
-- Tổng quan theo kỳ, mỗi con số mở được thành các bản ghi làm nên nó, bản đồ vận hành (hồ sơ đang ở bước nào, chờ bao lâu).
+- Tổng quan theo kỳ, mỗi con số mở được thành các bản ghi làm nên nó, trang **Vận hành** (hồ sơ đang ở bước nào, chờ bao lâu).
 - Đổi tên tổ chức và từ ngữ trên giao diện.
 
 **Quản trị hệ thống**
@@ -284,7 +284,7 @@ Mục lục đầy đủ theo người đọc: [docs/README.md](docs/README.md).
 
 ## Đóng góp
 
-Báo lỗi và đề xuất qua [Issues](https://github.com/giabuh/CORE-DX/issues) (có mẫu sẵn). Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi pull request. Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md).
+Báo lỗi và đề xuất qua [Issues](https://github.com/giabuh/PlacetFlow/issues) (có mẫu sẵn). Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi pull request. Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md).
 
 ## Giấy phép
 

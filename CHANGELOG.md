@@ -22,7 +22,7 @@
   - Tùy chọn `LLM_FALLBACK=anthropic` kèm `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống): model trên máy chủ vẫn làm chính; chỉ khi một lượt gọi lỗi, quá thời gian chờ, vẫn sai định dạng sau lần hỏi lại theo lược đồ, hoặc một phần của **AI vẽ quy trình** bị bước kiểm tra loại bỏ hoàn toàn (`failedParts`), máy chủ mới thử lại đúng lượt đó bằng Claude, ghi log chức năng và lý do (không ghi nội dung) và hiện nhãn **Dùng AI ngoài** trên màn hình (Hỏi đáp, trợ lý nổi, đánh giá hồ sơ, kiểm tra bản nháp, tóm tắt tác động, AI vẽ quy trình). Tắt biến này, thiếu khóa hoặc mất mạng thì chỉ dùng kết quả tại chỗ.
   - **AI vẽ quy trình** trên model 4B tại chỗ: khai báo đủ kiểu JSON cho lược đồ công cụ phần 2, ẩn danh sách mã vai trò sau cột `[nhóm duyệt]` để model chọn `from_column` thay vì chép cả danh sách vào `group`, tự suy cột khóa duy nhất cho nguồn dùng chung và đọc nhóm duyệt theo tên bước hoặc đơn vị duy nhất; `scripts/eval-proposal.sh` nhận `LLM_PROVIDER` cho tập chỉnh.
 
-- **Liên thông dữ liệu: phiếu thay đổi dữ liệu.** Một thay đổi vào dữ liệu phòng ban là một phiếu (`PT-…`) có vòng đời: Chờ xác nhận, Đang áp dụng, Đã gửi, Đã khớp, Bị từ chối, Gửi lỗi, Quá hạn sau 7 ngày. DX-OS không tự ghi; nó đọc lại nguồn và tự đóng phiếu khi thấy giá trị mới.
+- **Liên thông dữ liệu: phiếu thay đổi dữ liệu.** Một thay đổi vào dữ liệu phòng ban là một phiếu (`PT-…`) có vòng đời: Chờ xác nhận, Đang áp dụng, Đã gửi, Đã khớp, Bị từ chối, Gửi lỗi, Quá hạn sau 7 ngày. PlacetFlow không tự ghi; nó đọc lại nguồn và tự đóng phiếu khi thấy giá trị mới.
   - Khối **Ghi vào dữ liệu phòng ban** trên khung vẽ (chỉ sau bước duyệt cuối, trên nhánh tới "Được duyệt"; **Vẽ giúp tôi** đề xuất được khối này) và mẫu demo **Đăng ký nhà cung cấp mới**.
   - Phiếu từ dữ liệu lệch: **Sửa theo phòng gốc** / **Phòng tôi đúng**; lệch chưa rõ phòng gốc thì quản trị hệ thống chọn giá trị đúng.
   - Trưởng phòng chủ nguồn đồng ý trong Hộp việc, hoặc bật **áp ngay** cho phiếu từ hồ sơ đã duyệt; mức 1 có việc "Sửa trong tệp rồi tải bản mới", mức 2 "Sửa trong phần mềm của phòng"; mức 3 gửi có chữ ký tới địa chỉ nhận của nguồn do quản trị hệ thống đặt (2xx đã ghi, `409` từ chối, thử lại tối đa 8 lần).
@@ -44,7 +44,7 @@
 - [CONTRIBUTING.md](CONTRIBUTING.md) có mục "Đóng góp một gói ngành": gói là thư mục dữ liệu (`app/goi/<tên>/`), không cần mã hay SQL.
 - Khung vẽ thiết kế lại: khung vẽ toàn màn hình, bảng khối bên trái thu gọn được, ngăn bên phải chỉ hiện khi chọn một thứ. Mốc cố định **Người gửi nộp hồ sơ** (bấm để dựng **Biểu mẫu người gửi** ba cột, trường **Tiêu đề** luôn có) và các kết quả **Được duyệt**, **Bị từ chối** (đổi tên, thêm được, kết quả cuối không xóa được). Thêm khối bằng ⊕ trên đường nối hoặc ở cổng "Chưa nối", kéo thả lên đường nối hay gần cổng trống tự nối, thả ra chỗ trống thì thành khối "Chưa nối vào luồng". Thẻ khối hiện thiết lập (tối đa 4 dòng). Rẽ nhánh và **Quy tắc tính** sửa bằng câu "Nếu … thì …" (ô chọn biến chỉ liệt kê dữ liệu có chắc trên mọi đường đi; **Xem dạng bảng** giữ bảng cũ). Chip **Còn N việc trước khi triển khai** mở danh sách việc có **Đi tới** và **Sửa giúp tôi**. **Chạy thử** điền biểu mẫu mẫu rồi chạy ngay trên khung vẽ, nhánh nêu lý do chọn, có **Chạy lại**. Màn hình bắt đầu có **Bắt đầu từ mẫu** mở các quy trình mẫu đi kèm thành bản nháp mới. Đổi tên khối: Luật thành Quy tắc tính, Bổ sung thành Trả lại người gửi sửa, Bắt đầu thành Người gửi nộp hồ sơ, Kết thúc thành Kết quả. Không có SQL mới.
 - Nguồn dữ liệu từ link CSV: ở **Liên thông dữ liệu**, quản trị hệ thống bấm **Thêm nguồn từ link CSV** (tên, phòng ban, link HTTPS, token tuỳ chọn). Dữ liệu thành view `api.ngoai_<slug>` trong danh mục và được đăng ký như mọi nguồn khác; đọc lại mỗi 30 phút và khi bấm **Làm mới**, lỗi thì giữ dữ liệu cũ. Chặn địa chỉ nội bộ ở lúc kết nối, không theo chuyển hướng, tối đa 10 giây, 2 MB, 5.000 dòng, 40 cột; token chỉ máy chủ giữ. `POST /api/admin/lien-thong/csv`, `POST /api/admin/lien-thong/csv/:slug/lam-moi`; `api.nguon_ngoai`, `api.nguon_ngoai_nap` (SQL 021).
-- Webhook ra: khi `.env` có `WEBHOOK_URL` (HTTPS) và `WEBHOOK_SECRET`, DX-OS gửi sự kiện `ho-so.can-duyet`, `ho-so.can-bo-sung`, `ho-so.ket-thuc` và `ban-tin.muc-moi` sang hệ thống khác, ký bằng `X-DXOS-Signature` (HMAC-SHA256), không kèm số điện thoại, email hay số tài khoản. Mỗi sự kiện ghi một lần vào `api.webhook_outbox` (SQL 020), gửi lại tối đa 8 lần; chạy cả khi Chat tắt. Trang **Trạng thái hệ thống** có dòng **Webhook**. Profile compose `noi` chạy Node-RED với flow mẫu kiểm chữ ký và ghi `nhat-ky.csv` ([Cấu hình](docs/guides/CONFIGURATION.md#webhook-ra)).
+- Webhook ra: khi `.env` có `WEBHOOK_URL` (HTTPS) và `WEBHOOK_SECRET`, PlacetFlow gửi sự kiện `ho-so.can-duyet`, `ho-so.can-bo-sung`, `ho-so.ket-thuc` và `ban-tin.muc-moi` sang hệ thống khác, ký bằng `X-PlacetFlow-Signature` (HMAC-SHA256), không kèm số điện thoại, email hay số tài khoản. Mỗi sự kiện ghi một lần vào `api.webhook_outbox` (SQL 020), gửi lại tối đa 8 lần; chạy cả khi Chat tắt. Trang **Trạng thái hệ thống** có dòng **Webhook**. Profile compose `noi` chạy Node-RED với flow mẫu kiểm chữ ký và ghi `nhat-ky.csv` ([Cấu hình](docs/guides/CONFIGURATION.md#webhook-ra)).
 - Bản tin rủi ro (`GET /api/ban-tin`): trùng liên hệ nhà cung cấp–nhân viên, dữ liệu lệch, ngân sách sắp cạn, tài sản sắp hết hạn, việc duyệt quá hạn, lọc theo người xem. Dữ liệu mẫu liên thông cho công ty vận tải: `app/examples/lien-thong-mau.sql`.
   - Khối **Cần chú ý hôm nay** ở đầu trang Tổng quan.
   - Qua Chat: 7:30 sáng gửi kênh Ban giám đốc và kênh trưởng mỗi đơn vị, chỉ mục chưa báo trong 7 ngày; quản trị gửi ngay bằng `POST /api/admin/ban-tin/gui`; `api.ban_tin_da_gui` (SQL 019). Tin việc mới của đề nghị chi ghi mức tác động.
@@ -74,9 +74,9 @@
   - Đăng ký đồ thị cho doanh nghiệp mẫu và bài kiểm tra chốt số liệu demo.
 - Doanh nghiệp mẫu: `DEMO_ORG=doanh-nghiep` (`scripts/init-env.sh --doanh-nghiep`) nạp realm Keycloak riêng, dữ liệu rời rạc của các phòng theo cách đặt tên riêng và sổ chi cũ một năm, ba quy trình chi (tạm ứng, mua sắm, thanh toán) và `scripts/e2e-doanh-nghiep.sh`; chế độ trường vẫn là mặc định, không đổi.
 - Bảng nền `tc_so_chi_cu` (sổ chi cũ của Tài chính, nhập bằng `scripts/import-csv.sh`): các dòng đã duyệt của năm hiện tại được trừ vào `dinh_muc_con_lai`, nên định tuyến, kiểm tra khi cấp văn bản và đồ thị cùng thấy một số dư.
-- Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở DX-OS, Chat và trang tài khoản bằng cùng một lần đăng nhập.
+- Cổng ứng dụng (Tầng 3) là trang đầu tiên sau đăng nhập: các ô có icon mở PlacetFlow, Chat và trang tài khoản bằng cùng một lần đăng nhập.
 - Chat nội bộ (Mattermost Team Edition, bật bằng `COMPOSE_PROFILES=chat`) sau `/chat`, đăng nhập bằng tài khoản Keycloak; `scripts/setup-chat.sh` chuẩn bị client, quản trị và bot.
-- Bot DX-OS: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
+- Bot PlacetFlow: báo việc chờ duyệt vào kênh riêng của từng phòng duyệt (mỗi hồ sơ một luồng), nhắn riêng cho người gửi khi cần bổ sung, được duyệt hoặc bị từ chối; tin được ghi vào hàng đợi trước khi gửi nên không mất khi Chat tạm dừng.
 - Khung vẽ quy trình (**Quản lý quy trình** → **Tạo quy trình** hoặc **Mở**), thay biểu mẫu sáu bước làm trình thiết kế duy nhất:
   - Vẽ bằng khối (bảng khối, ngăn thiết lập, kiểm tra liên tục với nút sửa nhanh, **Bản đồ dữ liệu**, ghi chú, hoàn tác và làm lại, **Tự xếp**); triển khai có kiểm tra phiên bản, bản nháp khôi phục được, quy trình viết tay mở ở chế độ chỉ xem; chỉ vẽ trên máy tính.
   - **✦ AI vẽ quy trình** (trợ lý ba lượt vẽ khối, kèm ghi chú và tiêu chí AI gợi ý), **▶ Chạy thử** có hoạt ảnh và lý do ở chỗ rẽ nhánh, **⇅ Nạp / Xuất** gói `.zip` hoặc tệp BPMN và DMN rời với bước nối lại tham chiếu chưa khớp, thẻ **Tổ chức đã sẵn sàng chưa?** (`GET /api/admin/canvas-readiness`).
@@ -86,7 +86,7 @@
 - BPMN tải lên được kèm ghi chú `textAnnotation` / `association`.
 - Gợi ý cho từng mục của biểu mẫu: người thiết kế viết trên khung vẽ, người điền thấy dưới ô nhập (khi gửi, khi bổ sung, ở bước nhân viên). Lưu trong BPMN ở dataObject `goiYMuc`, đi theo gói khi nạp và xuất.
 - Mục lục tài liệu theo người đọc (`docs/README.md`), hướng dẫn sử dụng theo vai trò (`docs/USER_GUIDE.md`), tài liệu API (`docs/API_REFERENCE.md`, test giữ khớp với các route của server), danh sách giấy phép bên thứ ba sinh từ lock file (`docs/THIRD_PARTY_LICENSES.md`, CI kiểm bằng `node scripts/third-party.mjs --check`), mẫu cấu hình `.env.example`; test kiểm mọi liên kết trong tài liệu.
-- Trợ lý trong Mattermost: nhắn riêng hoặc @dxos để hỏi, lệnh /hoi và /tro-giup có gợi ý; trả lời bằng quyền của người hỏi (token exchange của Keycloak), dữ liệu riêng chỉ gửi tin nhắn riêng.
+- Trợ lý trong Mattermost: nhắn riêng hoặc @placetflow để hỏi, lệnh /hoi và /tro-giup có gợi ý; trả lời bằng quyền của người hỏi (token exchange của Keycloak), dữ liệu riêng chỉ gửi tin nhắn riêng.
 
 ### Fixed
 
@@ -304,7 +304,7 @@
 
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
 
-[Unreleased]: https://github.com/giabuh/CORE-DX/compare/v1.1.1...HEAD
-[1.1.1]: https://github.com/giabuh/CORE-DX/compare/v1.1.0...v1.1.1
-[1.1.0]: https://github.com/giabuh/CORE-DX/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/giabuh/CORE-DX/releases/tag/v1.0.0
+[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/giabuh/PlacetFlow/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/giabuh/PlacetFlow/releases/tag/v1.0.0

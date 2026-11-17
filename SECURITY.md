@@ -3,7 +3,7 @@
 
 ## Phiên bản được hỗ trợ
 
-Chỉ nhánh `main` và bản phát hành mới nhất trên trang [Releases](https://github.com/giabuh/CORE-DX/releases) được cập nhật bản vá bảo mật.
+Chỉ nhánh `main` và bản phát hành mới nhất trên trang [Releases](https://github.com/giabuh/PlacetFlow/releases) được cập nhật bản vá bảo mật.
 
 | Phiên bản | Hỗ trợ bảo mật |
 |---|---|
@@ -12,7 +12,7 @@ Chỉ nhánh `main` và bản phát hành mới nhất trên trang [Releases](ht
 
 ## Báo lỗ hổng
 
-**Không đăng lỗ hổng bảo mật trong Issues hay Pull Request công khai.** Hãy báo riêng tư qua tính năng **Private vulnerability reporting** của GitHub tại tab **Security → [Report a vulnerability](https://github.com/giabuh/CORE-DX/security/advisories/new)**.
+**Không đăng lỗ hổng bảo mật trong Issues hay Pull Request công khai.** Hãy báo riêng tư qua tính năng **Private vulnerability reporting** của GitHub tại tab **Security → [Report a vulnerability](https://github.com/giabuh/PlacetFlow/security/advisories/new)**.
 
 Nên gửi kèm:
 - Thành phần bị ảnh hưởng (cổng APISIX, Keycloak, PostgREST RLS, BFF, bộ kiểm duyệt BPMN/DMN `validate.js`, trang kiểm chứng QR, sổ ghi chuỗi băm...).

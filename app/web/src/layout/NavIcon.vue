@@ -1,4 +1,5 @@
-<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-License-Identifier: Apache-2.0 AND ISC -->
+<!-- SPDX-FileCopyrightText: Lucide Contributors (icon data, https://lucide.dev) -->
 <!-- Sidebar nav icons: element data copied from Lucide (ISC license), keyed by Lucide name. An unknown name shows a plain square. -->
 <script>
 const SQUARE = [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]]
