@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Cấu hình
 
-Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp danh sách sinh viên.
+Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp dữ liệu phòng ban từ CSV.
 
 | Tệp | Nội dung |
 |---|---|
@@ -39,13 +39,23 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 
 Một vai trò (phòng ban, nhóm duyệt, nhóm quản lý quy trình) cần có ở hai nơi:
 
-1. **Keycloak:** thêm vai trò vào `roles.realm` của `platform/keycloak/realm-placetflow.json` (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm ([Nâng cấp bản cài cũ](UPGRADING.md)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
+1. **Keycloak:** thêm vai trò vào `roles.realm` của tệp realm đang dùng (`KEYCLOAK_REALM_FILE`, mặc định `platform/keycloak/realm-doanh-nghiep.json`; bộ mẫu trường: `realm-placetflow.json`) (kèm `description`) và gán cho tài khoản (`realmRoles`), rồi nhập lại realm ([Nâng cấp bản cài cũ](UPGRADING.md)); hoặc tạo trực tiếp ở trang quản trị Keycloak.
 2. **Bảng nhãn `api.vai_tro`:** thêm một dòng `(ma, ten, phong_ban)` vào `app/sql/005_vai_tro.sql`: `ma` là mã vai trò, `ten` chép `description` của realm, `phong_ban` là phòng ban (để trống nếu không thuộc phòng nào). Tệp chạy lại mỗi lần `docker compose up -d`, an toàn khi chạy lại.
 
-Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.hcth` hiện "Trưởng phòng Hành chính - Tổng hợp"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Trang **Vai trò** (người có `quan-tri-he-thong`) tạo vai trò và đặt nhãn mà không cần SQL; vai trò duyệt của đơn vị do trang **Đơn vị** tạo. Người duyệt đọc tên đơn vị và nhãn vai trò thay cho mã ở cột `don_vi` và các cột `cot_nhom_duyet` của nguồn dữ liệu, tự động (xem [hướng dẫn](../guides/ADD_A_PROCESS.md)).
+Giao diện hiện `ten` thay cho mã ở dòng đơn vị dưới logo (ưu tiên vai trò có `phong_ban`, ví dụ `tp.mkt` hiện "Trưởng phòng Marketing"), người được gửi của danh mục quy trình, nhóm quản lý ở trang Quản lý quy trình và thông báo từ chối tải lên; vai trò thiếu dòng trong `api.vai_tro` hiện nguyên mã. Trang **Vai trò** (người có `quan-tri-he-thong`) tạo vai trò và đặt nhãn mà không cần SQL; vai trò duyệt của đơn vị do trang **Đơn vị** tạo. Người duyệt đọc tên đơn vị và nhãn vai trò thay cho mã ở cột `don_vi` và các cột `cot_nhom_duyet` của nguồn dữ liệu, tự động (xem [hướng dẫn](../guides/ADD_A_PROCESS.md)).
 
 
-## Nạp danh sách sinh viên
+## Nạp dữ liệu phòng ban từ CSV
+
+Ví dụ của doanh nghiệp mẫu: sổ chi một năm của Phòng Tài chính.
+
+```bash
+./scripts/import-csv.sh tc_so_chi_cu app/data/doanh-nghiep/so-chi-cu.csv
+```
+
+Tệp đi vào silo của Phòng Tài chính qua view `tc_so_chi_cu`. Dòng đầu là tên cột: `ma` (bắt buộc, khóa chính), `ngay` (`YYYY-MM-DD`), `don_vi`, `nguoi_gui`, `quy_trinh`, `loai_chi`, `nha_cung_cap` (mã số thuế hoặc tên), `so_tien` (lớn hơn 0), `ket_qua` (`duyet`, `tu-choi`, `bo-sung`), `ly_do`, `nguoi_duyet`. Các dòng đã duyệt của năm hiện tại được trừ vào định mức còn lại của đơn vị. Trưởng đơn vị cũng tự tải tệp CSV của phòng mình ở trang **Liên thông** mà không cần lệnh này.
+
+Bộ mẫu trường: danh sách sinh viên.
 
 
 ```bash
@@ -62,7 +72,7 @@ Lấy token và gọi API dữ liệu trực tiếp:
 ```bash
 set -a; . ./.env; set +a
 TOKEN=$(curl -s http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=placetflow-web -d username=2280600001 \
+  -d grant_type=password -d client_id=placetflow-web -d username=nv.mkt \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:9080/data/
 ```
