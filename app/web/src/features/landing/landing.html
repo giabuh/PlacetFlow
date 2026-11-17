@@ -7,6 +7,8 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></symbol>
+      <symbol id="i-sheet" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 9v12"/><path d="M15 9v12"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
       <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
       <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></symbol>
       <symbol id="i-scale" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
@@ -129,17 +131,41 @@
       <div class="wrap">
         <ul class="stats reveal" data-stats></ul>
         <p class="stats__note">Số liệu của bộ mẫu đi kèm mã nguồn.</p>
-        <div class="shift reveal">
+        <div class="problem reveal" data-s="dn">
+          <div class="problem__scene" aria-hidden="true">
+            <div class="scene__mess">
+              <span class="scrap scrap--chat"><svg class="i"><use href="#i-message-circle"/></svg>“Anh duyệt giúp em nhé”</span>
+              <span class="scrap scrap--xls"><svg class="i"><use href="#i-sheet"/></svg>Ngân sách 2026.xlsx</span>
+              <span class="scrap scrap--doc"><svg class="i"><use href="#i-file-text"/></svg>Quy chế chi tiêu.docx</span>
+              <div class="signer"><span class="signer__face"><svg class="i"><use href="#i-user-check"/></svg><span class="signer__q">?</span></span><b>Trưởng phòng</b><small>Đề nghị 45 triệu</small></div>
+            </div>
+            <span class="scene__to"><svg class="i"><use href="#i-arrow-right"/></svg>PlacetFlow gom lại</span>
+            <div class="minipaper"><b>Tờ căn cứ</b><i></i><i></i><i></i><span class="minipaper__seal">ĐÃ NIÊM<br>PHONG</span></div>
+          </div>
+          <div class="problem__body">
+            <span class="kicker">Bài toán</span>
+            <h2 class="problem__title">Người ký duyệt đang thiếu căn cứ</h2>
+            <p class="problem__lead">Đề nghị 45 triệu đến tay trưởng phòng, kèm một tờ giấy. Bốn câu họ chưa trả lời được:</p>
+            <table class="qa">
+              <thead><tr><th>Câu hỏi</th><th class="qa__no">Hôm nay</th><th class="qa__yes">Với PlacetFlow</th></tr></thead>
+              <tbody>
+                <tr><th scope="row"><span class="qa__n">1</span>Đây là ai?</th><td class="qa__no">Mỗi phòng ghi nhà cung cấp một kiểu</td><td class="qa__yes">Đồ thị nối dữ liệu các phòng</td></tr>
+                <tr><th scope="row"><span class="qa__n">2</span>Duyệt thì sao?</th><td class="qa__no">Không thấy ngân sách còn bao nhiêu</td><td class="qa__yes">Thấy tác động trước khi ký</td></tr>
+                <tr><th scope="row"><span class="qa__n">3</span>Sau này ai giải thích?</th><td class="qa__no">Duyệt qua tin nhắn, không còn dấu vết</td><td class="qa__yes">Niêm phong, quét QR là kiểm tra được</td></tr>
+                <tr><th scope="row"><span class="qa__n">4</span>Sai thì ai sửa?</th><td class="qa__no">Quy trình cứng, lỗi cũ lặp lại</td><td class="qa__yes">Lý do từ chối thành đề xuất luật</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="shift reveal" data-s="truong">
           <div class="shift__col shift__col--before">
             <span class="shift__lbl">Hôm nay</span>
-            <ul data-s="dn"><li>Duyệt qua chat, email, chữ ký tay</li><li>Quy chế nằm trong tệp Word, mỗi người hiểu một kiểu</li><li>Sửa một con số trong Excel, không ai biết</li></ul>
-            <ul data-s="truong" data-mau="m4"></ul>
+            <ul data-mau="m4"></ul>
           </div>
           <div class="shift__arrow" aria-hidden="true"><svg class="i"><use href="#i-arrow-right"/></svg></div>
           <div class="shift__col shift__col--after">
             <span class="shift__lbl">Với PlacetFlow</span>
-            <ul data-s="dn"><li>Luật chọn người duyệt theo đúng quy chế</li><li>Người duyệt thấy số liệu ngay trong hồ sơ</li><li>Mỗi quyết định niêm phong, in được tờ căn cứ</li></ul>
-            <ul data-s="truong" data-mau="m5"></ul>
+            <ul data-mau="m5"></ul>
           </div>
         </div>
       </div>
@@ -352,7 +378,7 @@
             <p class="stackc__note">AI chưa bật thì luật vẫn quyết định cấp duyệt, các tính năng AI báo "không khả dụng". Claude chỉ là lựa chọn bật thêm, lượt nào đi ra ngoài đều có nhãn.</p>
           </div>
           <div class="term card">
-            <div class="term__bar"><svg class="i"><use href="#i-terminal"/></svg>Một lệnh là chạy</div>
+            <div class="term__bar"><svg class="i"><use href="#i-terminal"/></svg>Một lệnh là chạy<button class="btn btn--ghost btn--sm term__copy" type="button" data-copy="./scripts/up.sh"><svg class="i"><use href="#i-copy"/></svg>Sao chép</button></div>
             <pre><span class="p">$</span> ./scripts/up.sh
 <span data-mau="up"></span><span class="ok">✓</span> Sẵn sàng: http://localhost:9080
 <span data-demo><span class="m"># đổi bộ mẫu (xóa dữ liệu demo)</span>
@@ -396,8 +422,8 @@
         <p class="foot__small">Bài dự thi OLP Phần mềm Nguồn mở 2026 · Apache-2.0</p>
       </div>
       <nav><b>Sản phẩm</b><a href="#quy-trinh">Quy trình</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kiem-tra" data-verify>Kiểm tra văn bản</a></nav>
-      <nav><b>Tài liệu</b><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/USER_GUIDE.md">Hướng dẫn sử dụng</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/ARCHITECTURE.md">Kiến trúc và ADR</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/API_REFERENCE.md">Tài liệu API</a></nav>
-      <nav><b>Mã nguồn</b><a href="https://github.com/giabuh/CORE-DX"><svg class="i"><use href="#i-code"/></svg>GitHub</a><a href="https://github.com/giabuh/CORE-DX/issues/new?template=bug_report.yml">Báo lỗi</a><a href="https://github.com/giabuh/CORE-DX/blob/main/docs/THIRD_PARTY_LICENSES.md">Giấy phép bên thứ ba</a></nav>
+      <nav><b>Tài liệu</b><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/USER_GUIDE.md">Hướng dẫn sử dụng</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/ARCHITECTURE.md">Kiến trúc và ADR</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/API_REFERENCE.md">Tài liệu API</a></nav>
+      <nav><b>Mã nguồn</b><a href="https://github.com/giabuh/PlacetFlow"><svg class="i"><use href="#i-code"/></svg>GitHub</a><a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/THIRD_PARTY_LICENSES.md">Giấy phép bên thứ ba</a></nav>
     </div>
   </footer>
 
