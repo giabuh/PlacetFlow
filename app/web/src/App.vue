@@ -32,6 +32,7 @@ import BanDo from './features/ekg/BanDo.vue'
 import BaiHoc from './features/bai-hoc/BaiHoc.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
+import XemTep from './features/ban-sao/XemTep.vue'
 import QuyChe from './features/quy-che/QuyChe.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
@@ -173,7 +174,7 @@ const allowed = computed(() => {
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (['banSao', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
@@ -256,6 +257,7 @@ onBeforeUnmount(() => {
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
+    <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />

@@ -247,6 +247,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
         <UiButton :disabled="!hasAdded && !selected" @click="reset">Thu gọn</UiButton>
         <UiButton :disabled="!valid || !!busy" @click="download('jsonld')">Tải JSON-LD</UiButton>
         <UiButton :disabled="!valid || !!busy" @click="download('ngsi')">Tải NGSI-LD</UiButton>
+        <a :href="`#/xem-tep?xuat=jsonld${ngay ? `&ngay=${ngay}` : ''}`" class="text-small text-blue hover:underline">Xem trước tệp xuất</a>
         <a href="#/trinh-dien" class="text-small text-blue hover:underline">Mở màn hình trình chiếu</a>
       </div>
       <div role="status" aria-live="polite" class="mt-3">

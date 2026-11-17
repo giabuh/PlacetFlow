@@ -85,7 +85,7 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   assert.deepEqual(routeOfItem('admin', ctx(['quan-tri-quy-trinh'])), { name: 'admin', params: {} })
   assert.deepEqual(tabs('admin', ctx(['quan-tri-quy-trinh'])), ['admin', 'quyChe'])
   assert.deepEqual(tabs('operations', ctx(['quan-tri-quy-trinh'])), ['operations', 'insights'])
-  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao'])
+  assert.deepEqual(tabs('banSao', ctx(['ban-giam-doc'])), ['banSao', 'xemTep'])
   // a unit head with insights and the integration map
   const mkt = ctx(['tp-mkt'], { reviewer: true, hasInsights: true, lienThong: true })
   assert.deepEqual(tabs('operations', mkt), ['operations', 'insights'])
@@ -276,7 +276,7 @@ test('hub member pages: every old route lights its hub, opens through its tab an
 
 test('visibility rules of every page (the sidebar and tab strips)', () => {
   const on = (id, roles, over = {}) => shown(id, { roles, reviewer: false, hasInsights: false, ...over })
-  for (const id of ['banSao', 'quyChe']) {
+  for (const id of ['banSao', 'xemTep', 'quyChe']) {
     assert.ok(on(id, ['ban-giam-doc']) && on(id, ['quan-tri-quy-trinh']) && !on(id, ['nhan-vien'], { reviewer: true }), id)
   }
   // Vướng mắc (the lessons engine): process admins act on it, reviewers of a process read it; #/bai-hoc is its old address.
@@ -296,7 +296,7 @@ test('Hỏi đáp lives on Tổng quan and Theo ngày on Toàn cảnh: no item o
   assert.ok(!items.includes('hoiDap') && !items.includes('theoNgay'))
   assert.equal(itemOf(route('hoiDap')), 'overview')
   assert.equal(itemOf(route('theoNgay')), 'banSao')
-  assert.deepEqual(tabsOf('banSao', { roles: ['ban-giam-doc'], lienThong: true }).tabs.map((x) => x.id), ['banSao', 'lienThong'])
+  assert.deepEqual(tabsOf('banSao', { roles: ['ban-giam-doc'], lienThong: true }).tabs.map((x) => x.id), ['banSao', 'lienThong', 'xemTep'])
 })
 
 test('the sidebar follows the question each role asks: the overview for who needs the whole picture, documents for the issuing group, the black box for leaders', () => {
