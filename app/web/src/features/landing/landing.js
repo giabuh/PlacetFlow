@@ -198,6 +198,7 @@ export async function showLanding(root, { login }) {
   }
   track.addEventListener('click', (e) => { const n = e.target.closest('[data-step]'); if (n) { stopFlow(); setStep(Number(n.dataset.step)) } })
   function setStep(i, scroll = true) {
+    detail.dataset.dir = i < cur ? 'prev' : 'next'
     cur = Math.max(0, Math.min(steps.length - 1, i))
     $$('.node', track).forEach((n, j) => { n.classList.toggle('is-on', j === cur); n.classList.toggle('is-past', j < cur) })
     const node = $$('.node', track)[cur]
@@ -240,8 +241,9 @@ export async function showLanding(root, { login }) {
   runBtn.addEventListener('click', () => {
     if (flowTimer) return stopFlow()
     setStep(0)
-    runBtn.innerHTML = `${icon('x')}Dừng`
-    flowTimer = setInterval(() => { if (cur >= steps.length - 1) return stopFlow(); setStep(cur + 1) }, reduced ? 400 : 1700)
+    const label = () => { runBtn.innerHTML = `${icon('x')}Dừng · ${cur + 1}/${steps.length}` }
+    label()
+    flowTimer = setInterval(() => { if (cur >= steps.length - 1) return stopFlow(); setStep(cur + 1); label() }, reduced ? 400 : 2000)
   })
   track.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); stopFlow(); setStep(cur + (e.key === 'ArrowRight' ? 1 : -1)); $$('.node', track)[cur].focus() }
@@ -461,6 +463,21 @@ export async function showLanding(root, { login }) {
       <article class="card role"><span class="role__icon">${icon(ic)}</span><h3>${esc(title)}</h3><p>${esc(text)}</p>
         <button class="btn btn--soft btn--sm" data-account="${esc(account)}">${icon('log-in')}${esc(account)}</button></article>`).join('')
   }
+
+  /* copy the start command */
+  $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const text = b.dataset.copy
+    try { await navigator.clipboard.writeText(text) } catch {
+      // Plain http on a LAN address has no Clipboard API: copy through a selected textarea instead.
+      const ta = Object.assign(document.createElement('textarea'), { value: text })
+      document.body.append(ta); ta.select()
+      const ok = document.execCommand('copy'); ta.remove()
+      if (!ok) return toast(`Chưa chép được, hãy chép tay: ${text}`)
+    }
+    const label = b.innerHTML
+    b.innerHTML = `${icon('check')}Đã chép`
+    setTimeout(() => { b.innerHTML = label }, 2000)
+  }))
 
   /* reveal on scroll */
   const io = 'IntersectionObserver' in window && !reduced

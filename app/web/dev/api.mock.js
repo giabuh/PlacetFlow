@@ -32,7 +32,7 @@ export const kc = {
   realm: 'placetflow',
   tokenParsed: user,
   token: 'mock',
-  init: async () => true,
+  init: async () => !new URLSearchParams(location.search).has('khach'), // ?khach opens the public landing page
   updateToken: async () => true,
   logout: () => { location.search = '' },
 }
