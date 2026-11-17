@@ -73,8 +73,14 @@ export async function recentWork(gw, svc, since, seen = new Set()) {
 // ended: finished process instances with variables; threads: request id → channels holding a thread about it;
 // late: tasks (as `tasks`) open for OVERDUE_HOURS or more.
 // levels: task id → { level } from the impact service, for review tasks of a spending process.
-export function messagesFor({ tasks = [], ended = [], late = [], threads = new Map(), levels = new Map(), terms, url }) {
+// rooms: role → the channel its tasks go to (its unit's, roomsOf); mentions: role → the usernames holding it.
+export function messagesFor({ tasks = [], ended = [], late = [], threads = new Map(), levels = new Map(), rooms = new Map(), mentions = new Map(), terms, url }) {
   const rows = []
+  const roomOf = (g) => rooms.get(g) ?? g
+  // One post per room: two roles of one unit share it, and the people who may take the task are mentioned there.
+  const toRooms = (groups) => [...new Set(groups.map(roomOf))]
+    .map((r) => [r, [...new Set(groups.filter((g) => roomOf(g) === r).flatMap((g) => mentions.get(g) ?? []))]])
+  const tag = (people) => people.map((u) => `@${mmUsername(u)} `).join('')
   const hoSo = t(terms, 'hoSo')
   const HoSo = T(terms, 'hoSo')
   const row = (key, target, caseId, message) => rows.push({ key, target, case_id: caseId, message })
@@ -93,7 +99,7 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
     // No approve button in chat: the review screen shows the impact before a decision.
     const risk = level ? ` · Mức tác động: **${level}**` : ''
     const text = `Việc mới: **${title}** đang chờ ở bước *${step}*${from}${risk}. [Mở việc](${url}/#/viec/${enc(task.id)})`
-    if (task.groups?.length) for (const g of task.groups) row(`task:${task.id}:ch:${g}`, `ch:${g}`, pid, text)
+    if (task.groups?.length) for (const [r, people] of toRooms(task.groups)) row(`task:${task.id}:ch:${r}`, `ch:${r}`, pid, tag(people) + text)
     else if (task.assignee) row(`task:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid, text)
   }
   for (const task of late) {
@@ -107,7 +113,7 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
       continue
     }
     const text = `Chờ quá ${OVERDUE_HOURS / 24} ngày: **${title}** vẫn chờ ở bước *${step}*. [Mở việc](${url}/#/viec/${enc(task.id)})`
-    if (task.groups?.length) for (const g of task.groups) row(`late:${task.id}:ch:${g}`, `ch:${g}`, pid, text)
+    if (task.groups?.length) for (const [r, people] of toRooms(task.groups)) row(`late:${task.id}:ch:${r}`, `ch:${r}`, pid, tag(people) + text)
     else if (task.assignee) row(`late:${task.id}:dm:${task.assignee}`, `dm:${task.assignee}`, pid, text)
   }
   for (const h of ended) {
@@ -118,7 +124,8 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
       row(`end:${h.id}:dm:${v.initiator}`, `dm:${v.initiator}`, h.id,
         `${HoSo} **${plain(v.title || h.id)}** ${approved ? 'đã được duyệt' : 'bị từ chối'}.${reason} [Xem ${hoSo}](${url}/#/de-nghi/${enc(h.id)})`)
     }
-    for (const ch of threads.get(h.id) ?? []) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${approved ? 'Đã duyệt' : 'Từ chối'}.`)
+    // A thread in a role's own room from before it moved into its unit's room: that room is archived.
+    for (const ch of (threads.get(h.id) ?? []).filter((c) => roomOf(c) === c)) row(`end:${h.id}:ch:${ch}`, `ch:${ch}`, h.id, `Kết quả: ${approved ? 'Đã duyệt' : 'Từ chối'}.`)
   }
   return rows
 }
@@ -152,6 +159,8 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   const channels = new Map() // role → channel id
   const shown = new Map() // role → the channel's display name in Mattermost
   let labels = new Map() // role → channel display name
+  let rooms = new Map() // role → the channel its posts go to, from the last read (roomsOf)
+  const retired = new Set() // roles whose own channel this process archived
   let cutoff = null // first run ever: nothing before the bot started is announced
   let lastSync = 0
   let busy = false
@@ -173,7 +182,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     let ch = await mm('GET', `/teams/${tid}/channels/name/${name}`)
     if (!ch) {
       const label = (labels.get(role) || role).slice(0, 64)
-      const purpose = role.startsWith(UNIT) ? `Kênh chung của ${label}: hỏi trợ lý bằng @placetflow` : `Việc chờ ${label} duyệt, do bot PlacetFlow báo`
+      const purpose = role.startsWith(UNIT) ? `Kênh chung của ${label}: việc chờ duyệt, bản tin rủi ro, hỏi trợ lý bằng @placetflow` : `Việc chờ ${label} duyệt, do bot PlacetFlow báo`
       ch = await mm('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose })
     }
     channels.set(role, ch.id)
@@ -190,6 +199,13 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     if (res.status === 404) return []
     if (res.status !== 200) throw new Error(`holders of ${role}: HTTP ${res.status}`)
     return res.body.map((u) => u.username)
+  }
+  // Each role with a department that names a unit posts into that unit's channel (one room per unit); any other keeps its own.
+  async function roomsOf(svc) {
+    const [roles, units] = await Promise.all([gw(svc, '/data/vai_tro?select=ma,phong_ban'), gw(svc, '/data/ns_don_vi?select=ma_dv,ten')])
+    const unitOf = new Map(units.map((u) => [u.ten, `${UNIT}${u.ma_dv}`]))
+    rooms = new Map(roles.filter((r) => unitOf.has(r.phong_ban)).map((r) => [r.ma, unitOf.get(r.phong_ban)]))
+    return rooms
   }
   async function syncChannel(chId, people) {
     const tid = await team()
@@ -240,9 +256,18 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     labels = new Map(roles.map((r) => [r.ma, labelOf(r).slice(0, 64)]))
     await syncTeam()
     // The role channels still follow the roles when the units cannot be read.
-    const units = await unitPeople().catch((err) => { log.warn({ err }, 'unit channels not synced'); return new Map() })
+    const units = await unitPeople(roles).catch((err) => { log.warn({ err }, 'unit channels not synced'); return new Map() })
+    rooms = new Map([...units].flatMap(([key, u]) => u.roles.map((r) => [r, key])))
     for (const [key, { label }] of units) labels.set(key, label)
-    for (const key of [...roles.filter((r) => r.phong_ban).map((r) => r.ma), ...units.keys()]) {
+    // A role that moved into its unit's room: its own channel is archived (Mattermost keeps the posts), once per process.
+    for (const role of rooms.keys()) {
+      if (retired.has(role)) continue
+      const old = await mm('GET', `/teams/${await team()}/channels/name/${channelName(role)}`)
+      if (old && !old.delete_at) await mm('DELETE', `/channels/${old.id}`)
+      channels.delete(role)
+      retired.add(role)
+    }
+    for (const key of [...roles.filter((r) => r.phong_ban && !rooms.has(r.ma)).map((r) => r.ma), ...units.keys()]) {
       const id = await channel(key)
       // A channel made under an older name (or before a role or unit was renamed) takes the current one.
       if (shown.get(key) !== labels.get(key)) {
@@ -256,15 +281,18 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
       if (people) await syncChannel(id, people)
     }
   }
-  // Unit channel key → its name and people: the staff of the unit (nhan_su.can_bo) and the holders of its head role.
-  async function unitPeople() {
+  // Unit channel key → its name, people and roles: the staff of the unit (nhan_su.can_bo) and the holders of its head role and
+  // of every role whose department is the unit, as their tasks are posted there.
+  async function unitPeople(roles) {
     const svc = await bffToken()
     const units = await gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong')
     const staff = await gw(svc, '/data/ns_can_bo?select=ma_cb,don_vi')
     const out = new Map()
     for (const u of units) {
-      const people = [...staff.filter((s) => s.don_vi === u.ma_dv).map((s) => s.ma_cb), ...(u.nhom_truong ? await holders(u.nhom_truong) : [])]
-      if (people.length) out.set(`${UNIT}${u.ma_dv}`, { label: String(u.ten || u.ma_dv).slice(0, 64), people })
+      const own = roles.filter((r) => r.phong_ban && r.phong_ban === u.ten).map((r) => r.ma)
+      const held = (await Promise.all([...new Set([u.nhom_truong, ...own].filter(Boolean))].map(holders))).flat()
+      const people = [...new Set([...staff.filter((s) => s.don_vi === u.ma_dv).map((s) => s.ma_cb), ...held])]
+      if (people.length || own.length) out.set(`${UNIT}${u.ma_dv}`, { label: String(u.ten || u.ma_dv).slice(0, 64), people, roles: own })
     }
     return out
   }
@@ -295,7 +323,11 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     const { terms } = await loadConfig(gw, svc, log)
     // The channel's level, not one person's: the impact service never fails here, it answers no level instead.
     const levels = levelsFor && open.length ? await levelsFor({ username: null }, open) : new Map()
-    const rows = messagesFor({ tasks: open, ended, late: overdue, threads, levels, terms, url })
+    // Without the units every role keeps its own room, as before.
+    const rooms = await roomsOf(svc).catch((err) => { log.warn({ err }, 'chat rooms not read'); return new Map() })
+    const groups = [...new Set([...open, ...overdue].flatMap((t) => t.groups))]
+    const mentions = new Map(await Promise.all(groups.map(async (g) => [g, await holders(g).catch(() => [])])))
+    const rows = messagesFor({ tasks: open, ended, late: overdue, threads, levels, rooms, mentions, terms, url })
     if (rows.length) await gw(svc, '/data/chat_outbox', { ...outboxWrite, body: rows })
     return rows.length
   }
@@ -306,8 +338,10 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     const svc = await bffToken()
     const today = vnToday(new Date(now()))
     const units = await gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
-    const readers = [{ target: `ch:${LEADERS}`, viewer: { leader: true, heads: [] } },
-      ...units.filter((u) => u.nhom_truong).map((u) => ({ target: `ch:${u.nhom_truong}`, viewer: { leader: false, heads: [u.ma_dv] } }))]
+    const leaders = (await roomsOf(svc).catch(() => new Map())).get(LEADERS) ?? LEADERS
+    // A unit's items go to its own room, where its head is.
+    const readers = [{ target: `ch:${leaders}`, viewer: { leader: true, heads: [] } },
+      ...units.filter((u) => u.nhom_truong).map((u) => ({ target: `ch:${UNIT}${u.ma_dv}`, viewer: { leader: false, heads: [u.ma_dv] } }))]
     const told = new Set((await gw(svc, `/data/ban_tin_da_gui?select=item,target&sent_at=gte.${enc(iso(now() - REMIND_DAYS * 86_400_000))}`))
       .map((r) => `${r.target} ${r.item}`))
     let posts = 0
@@ -336,11 +370,13 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
       await mm('POST', '/posts', { channel_id: dm.id, message: row.message })
       return 'sent'
     }
-    const chId = await channel(who)
+    // A row written for a role before its room moved into its unit's goes there too.
+    const room = rooms.get(who) ?? who
+    const chId = await channel(room)
     const svc = await bffToken()
-    const [thread] = row.case_id ? await gw(svc, `/data/chat_threads?case_id=eq.${enc(row.case_id)}&channel=eq.${enc(who)}`) : []
+    const [thread] = row.case_id ? await gw(svc, `/data/chat_threads?case_id=eq.${enc(row.case_id)}&channel=eq.${enc(room)}`) : []
     const post = await mm('POST', '/posts', { channel_id: chId, message: row.message, ...(thread ? { root_id: thread.post_id } : {}) })
-    if (!thread && row.case_id) await gw(svc, '/data/chat_threads', { ...outboxWrite, body: { case_id: row.case_id, channel: who, post_id: post.id } })
+    if (!thread && row.case_id) await gw(svc, '/data/chat_threads', { ...outboxWrite, body: { case_id: row.case_id, channel: room, post_id: post.id } })
     return 'sent'
   }
 
