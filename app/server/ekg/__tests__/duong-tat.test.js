@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { hieuNhanh, huongDan, ketHoach, ngoaiDuLieu, traLoiTrang, vietTraLoi } from '../duong-tat.js'
+import { chaoHoi, hieuNhanh, huongDan, ketHoach, ngoaiDuLieu, traLoiTrang, vietTraLoi } from '../duong-tat.js'
 
 const list = (pairs) => new Map(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
 const CAT = { lists: {
@@ -73,7 +73,7 @@ test('anything unsure is left to the model', () => {
     'Anh Nguyễn Văn An đã gửi bao nhiêu đề nghị?', 'Doanh thu tháng 10 của công ty là bao nhiêu?', 'Giá vàng hôm nay bao nhiêu?',
     'Ngân sách còn bao nhiêu?', 'Vì sao hay bị trả lại?', 'Tháng này đã chi bao nhiêu?', 'Năm nay đã chi bao nhiêu cho in ấn?',
     'Đã chi bao nhiêu cho Công ty Quảng Cáo Sao?', 'Có bao nhiêu đề nghị trên 5 triệu?', 'Có bao nhiêu đề nghị bị từ chối hoặc phải bổ sung?',
-    'Còn năm 2025?', 'Phòng Kinh doanh', 'Có bao nhiêu đề nghị vượt ngân sách?', 'Phòng Marketing và Phòng Kinh doanh đã chi bao nhiêu?',
+    'Còn năm 2025?', 'Phòng Kinh doanh', 'Có bao nhiêu đề nghị vượt ngân sách?', 'Phòng Marketing và Phòng Kinh doanh còn bao nhiêu ngân sách?',
     'Có nên in 500 tờ rơi không?', 'Phòng nào sắp hết ngân sách năm 2025?', '',
   ]) assert.equal(plan(q), null, q)
   assert.equal(plan('Việc nào nên duyệt trước?', CAT, { yearNow: 2026 }), null, 'no task reader')
@@ -114,7 +114,7 @@ test('a sum answered from its facts, the largest group chosen by amount, two per
   assert.deepEqual(vietTraLoi([DA], [{ facts }]).trichDan, ['tong-hop:1:tat-ca'], 'no group asked: the total only')
   const two = vietTraLoi([{ ...DA, thoi_gian: '2026-Q3' }, { ...DA, thoi_gian: '2026-Q2' }],
     [{ facts: [agg(1, 'tat-ca', 'Tất cả', 3, '30.000.000 đ', 'đã duyệt, quý 3/2026 (theo ngày gửi)')] }, { facts: [agg(2, 'tat-ca', 'Tất cả', 0, '0 đ', 'đã duyệt, quý 2/2026 (theo ngày gửi)')] }])
-  assert.equal(two.text, 'Đã duyệt, quý 3/2026 (theo ngày gửi): 3 đề nghị, tổng 30.000.000 đ. Đã duyệt, quý 2/2026 (theo ngày gửi): 0 đề nghị, tổng 0 đ.')
+  assert.equal(two.text, 'Đã duyệt, quý 3/2026 (theo ngày gửi): 3 đề nghị, tổng 30.000.000 đ. Đã duyệt, quý 2/2026 (theo ngày gửi): không có đề nghị nào trong dữ liệu anh/chị được xem.')
   assert.equal(vietTraLoi([DA], [{ failed: true, facts: [] }]), null, 'a failed step')
   assert.equal(vietTraLoi([DA], [{ facts: [] }]), null, 'no total fact')
 })
@@ -252,6 +252,27 @@ test('a how-to question gets the steps and the page to open; a question about th
     'Tôi muốn mua 2 màn hình 8 triệu']) assert.equal(huongDan(q), null, q)
 })
 
+test('how-to about the rest of the app: the page when the role allows it, who does it when not', () => {
+  const href = (q, roles) => huongDan(q, roles)?.trang.map((p) => p.href)
+  assert.deepEqual(href('tôi muốn thêm quy trình mới thì làm sao', ['quan-tri-quy-trinh']), ['#/quan-ly'])
+  const no = huongDan('tôi muốn thêm quy trình mới thì làm sao', ['nhan-vien'])
+  assert.deepEqual([no.trang, /Quản trị quy trình/.test(no.text)], [[], true])
+  assert.deepEqual(href('thêm người dùng mới ở đâu', ['quan-tri-he-thong']), ['#/nguoi-dung', '#/vai-tro'])
+  assert.deepEqual(href('thu hồi văn bản thế nào', []), ['#/de-nghi'])
+  assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', []), ['#/lien-thong'])
+  assert.deepEqual(href('làm sao tải file csv lên', []), ['#/lien-thong'], 'a data file, not an attachment')
+  assert.deepEqual(href('đổi tên công ty ở đâu', ['ban-giam-doc']), ['#/cai-dat'])
+  assert.match(huongDan('hủy đề nghị đã gửi được không', []).text, /chưa có nút rút/)
+  assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
+  assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', []).text, /@placetflow/)
+  // A request word keeps the request guide; "về" is not "vẽ".
+  assert.deepEqual(href('làm sao tạo đề nghị theo quy trình mua sắm', ['quan-tri-quy-trinh']), ['#/quy-trinh', '#/de-nghi'])
+  assert.equal(huongDan('cho tôi hỏi về quy trình mua sắm thế nào', ['quan-tri-quy-trinh']), null)
+  // A how-to with no guide says what the guides cover; one about figures goes on to the data.
+  assert.match(huongDan('làm sao để in danh bạ', []).text, /chưa có hướng dẫn/)
+  assert.equal(huongDan('làm sao để giảm chi phí quảng cáo', []), null)
+})
+
 test('a question about the open page is answered from its facts: over budget, similar approved, how a figure is counted', () => {
   const f = (id, loai, ten, ...chiTiet) => ({ key: id, id, kind: 'Trang', loai, ten, chiTiet })
   const ns = (last) => f('trang:ngan-sach', 'Ngân sách nếu duyệt', 'Ngân sách của đơn vị chịu chi', 'Hạn mức năm: 600.000.000 đ', 'Đã duyệt: 500.000.000 đ',
@@ -280,4 +301,46 @@ test('"phòng mình" from someone who heads no unit asks which unit, for spendin
   assert.deepEqual(read('Năm nay phòng mình đã chi bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
   assert.deepEqual(read('Ngân sách phòng mình còn bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
   assert.deepEqual(hieuNhanh('Năm nay phòng mình đã chi bao nhiêu?', ONE_UNIT, OPTS).buoc, [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }])
+})
+
+test('the fast path reads "tháng này", payments, a split "chi … bao nhiêu" and two units compared', () => {
+  const now = { ...OPTS, thangNay: 1 }
+  assert.deepEqual(plan('tháng này chi bao nhiêu', CAT, now), [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', thoi_gian: '2026-01' }])
+  assert.deepEqual(plan('quý trước đã chi bao nhiêu', CAT, now), [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', thoi_gian: '2025-Q4' }])
+  assert.equal(plan('tháng này chi bao nhiêu'), null, 'without today\'s month it is left to the model')
+  assert.deepEqual(plan('nhà cung cấp nào được trả nhiều tiền nhất'), [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nhom_theo: 'nha_cung_cap' }])
+  assert.deepEqual(plan('chi cho quảng cáo năm nay bao nhiêu'), [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', loai_chi: 'quang-cao', nam: 2026 }])
+  assert.deepEqual(plan('so sánh chi tiêu phòng Marketing và Kinh doanh'),
+    [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', don_vi: 'mkt' }, { cong_cu: 'tong_hop', trang_thai: 'da-duyet', don_vi: 'kd' }])
+  assert.equal(plan('Vì sao phòng Marketing và Kinh doanh hay bị trả lại?'), null, 'two units elsewhere stay unsure')
+  assert.equal(plan('có bao nhiêu đề nghị bị trả lại'), null, '"trả" is not a payment there')
+})
+
+test('small talk is answered in code; anything more than a few polite words is not small talk', () => {
+  assert.match(chaoHoi('xin chào'), /^Chào anh\/chị\. Mình là trợ lý/)
+  assert.match(chaoHoi('bạn là ai'), /^Mình là trợ lý/)
+  assert.match(chaoHoi('bạn làm được gì'), /soạn sẵn đề nghị/)
+  assert.match(chaoHoi('cảm ơn nhé'), /Không có gì/)
+  for (const q of ['chào, ngân sách phòng Marketing còn bao nhiêu?', 'ai là người duyệt', 'cảm ơn, còn quý 2 thì sao']) assert.equal(chaoHoi(q), null, q)
+  assert.deepEqual(huongDan('đề nghị của tôi đến đâu rồi').trang.map((p) => p.href), ['#/de-nghi'])
+  assert.deepEqual(huongDan('duyệt hết các đơn dưới 5 triệu').trang.map((p) => p.href), ['#/viec'])
+})
+
+test('"đề nghị nào lớn nhất" is read as the largest by amount and answered from the rows', () => {
+  assert.deepEqual(plan('đề nghị nào lớn nhất năm nay'), [{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien', nam: 2026 }])
+  assert.deepEqual(plan('hồ sơ nào nhiều tiền nhất của phòng Marketing'), [{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien', don_vi: 'mkt' }])
+  const f = (id, ten, tien, dv) => ({ key: id, id, kind: 'Request', loai: 'Đề nghị', ten, chiTiet: [`Số tiền: ${tien}`, `Đơn vị: ${dv}`, 'Trạng thái: Đã duyệt'] })
+  const out = vietTraLoi([{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien' }], [{ facts: [f('a', 'Phần mềm thiết kế', '45.000.000 đ', 'Phòng Marketing'), f('b', 'Máy chủ', '28.000.000 đ', 'Phòng IT')] }])
+  assert.equal(out.text, 'Lớn nhất: Phần mềm thiết kế (45.000.000 đ, Phòng Marketing, đã duyệt). Tiếp theo:\n• Máy chủ (28.000.000 đ, Phòng IT, đã duyệt)')
+  assert.deepEqual(out.trichDan, ['a', 'b'])
+  assert.equal(vietTraLoi([{ cong_cu: 'tim_ho_so', tu_khoa: 'máy' }], [{ facts: [f('a', 'x', '1 đ', 'y')] }]), null, 'a word search is still the model\'s to write')
+})
+
+test('"phòng mình" of someone who heads no unit is the one unit they belong to; a headed unit comes first', () => {
+  const withMember = (code, extra = {}) => ({ lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([c, e]) => [c, c === code ? { ...e, member: true, ...extra } : e])) } })
+  assert.deepEqual(plan('Năm nay phòng mình đã chi bao nhiêu?', withMember('mkt')), [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', don_vi: 'mkt', nam: 2026 }])
+  const two = { lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([c, e]) => [c, ['mkt', 'kd'].includes(c) ? { ...e, member: true } : e])) } }
+  assert.equal(plan('Năm nay phòng mình đã chi bao nhiêu?', two), null, 'two units: not plain')
+  const headed = { lists: { ...two.lists, don_vi: new Map([...two.lists.don_vi].map(([c, e]) => [c, c === 'kho' ? { ...e, head: 'tp-kho' } : e])) } }
+  assert.deepEqual(plan('Năm nay phòng mình đã chi bao nhiêu?', headed, { ...OPTS, roles: ['tp-kho'] })[0].don_vi, 'kho')
 })

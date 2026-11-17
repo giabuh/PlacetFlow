@@ -122,9 +122,13 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH pr AS (SELECT props ->> 'key' AS key, label AS name FROM ekg.node
               WHERE kind = 'Process' AND valid_to IS NULL AND coalesce((props ->> 'expense')::boolean, false))
   SELECT jsonb_build_object(
-    -- head: the unit head's role, so "phòng mình" can be read as the unit the asker heads.
-    'units', coalesce((SELECT jsonb_agg(jsonb_build_object('code', coalesce(props ->> 'code', substr(key, 6)), 'name', label, 'head', props ->> 'head') ORDER BY label)
-                       FROM ekg.node WHERE kind = 'Unit' AND valid_to IS NULL), '[]'),
+    -- head: the unit head's role, so "phòng mình" can be read as the unit the asker heads; member: the asker's Person is
+    -- memberOf it (read as the asker sees the graph), for one who heads none.
+    'units', coalesce((SELECT jsonb_agg(jsonb_build_object('code', coalesce(u.props ->> 'code', substr(u.key, 6)), 'name', u.label, 'head', u.props ->> 'head',
+                         'member', EXISTS (SELECT 1 FROM ekg.edge x JOIN ekg.node pn ON pn.key = x.src AND pn.kind = 'Person' AND pn.valid_to IS NULL
+                           WHERE x.dst = u.key AND x.kind = 'memberOf' AND x.valid_to IS NULL
+                             AND pn.props ->> 'username' = current_setting('request.jwt.claims', true)::json ->> 'preferred_username')) ORDER BY u.label)
+                       FROM ekg.node u WHERE u.kind = 'Unit' AND u.valid_to IS NULL), '[]'),
     'processes', coalesce((SELECT jsonb_agg(jsonb_build_object('key', key, 'name', name) ORDER BY name) FROM pr), '[]'),
     'categories', coalesce((SELECT jsonb_agg(jsonb_build_object('code', props ->> 'code', 'name', label) ORDER BY label)
                             FROM ekg.node WHERE kind = 'Category' AND valid_to IS NULL), '[]'),
@@ -161,7 +165,9 @@ BEGIN
   ), k AS (SELECT * FROM m WHERE q IS NOT NULL OR cardinality(toks) = 0 OR score > 0)
   SELECT jsonb_build_object('total', (SELECT count(*) FROM k),
     'rows', coalesce((SELECT jsonb_agg(jsonb_build_object('key', key, 'label', label, 'props', props, 'score', score) ORDER BY o)
-                      FROM (SELECT k.*, row_number() OVER (ORDER BY score DESC, props ->> 'submittedAt' DESC NULLS LAST, key) AS o FROM k) r
+                      -- sap_xep 'so-tien': the largest first ("đề nghị nào lớn nhất"); else the best match, then the newest.
+                      FROM (SELECT k.*, row_number() OVER (ORDER BY CASE WHEN p ->> 'sap_xep' = 'so-tien' AND jsonb_typeof(props -> 'amount') = 'number'
+                              THEN (props ->> 'amount')::numeric END DESC NULLS LAST, score DESC, props ->> 'submittedAt' DESC NULLS LAST, key) AS o FROM k) r
                       WHERE o <= lim), '[]'))
   INTO out;
   RETURN out;
