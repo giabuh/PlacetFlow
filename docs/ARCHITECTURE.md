@@ -10,16 +10,16 @@ Bản vẽ chi tiết đầy đủ các miền và cơ chế bảo chứng: [des
 ```mermaid
 flowchart TB
   subgraph Client["Lớp người dùng"]
-    SV["Sinh viên (trình duyệt)"]
-    CB["Cán bộ CTSV (trình duyệt)"]
-    TP["Bên nhận: ngân hàng, phường (quét QR, không đăng nhập)"]
+    SV["Nhân viên gửi đề nghị (trình duyệt)"]
+    CB["Người duyệt: trưởng phòng, Ban Giám đốc (trình duyệt)"]
+    TP["Bên nhận: nhà cung cấp, kế toán, kiểm toán<br/>(quét QR, không đăng nhập)"]
   end
-  subgraph T2["Tầng 2: ứng dụng CTSV (app/)"]
+  subgraph T2["Tầng 2: ứng dụng quy trình (app/)"]
     WEB["Web Vue 3 + keycloak-js"]
     BFF["BFF Fastify (app:8000 nội bộ)<br/>kiểm tra token, quyền từng task,<br/>/public/verify, /v/:id"]
     WK["Worker lookup + ai-screen + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama + qwen3:4b-instruct (mặc định)<br/>hoặc Claude qua API (tùy chọn)"]
-    SQL["app/sql: silo phòng ban, view liên thông,<br/>documents, document_events"]
+    SQL["app/sql: silo phòng ban, view liên thông,<br/>sổ ghi, đồ thị tri thức (ekg)"]
     BPMN["app/processes/*.bpmn20.xml + *.dmn"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
@@ -63,7 +63,7 @@ flowchart TB
 | `ai/` | Gọi model (`llm.js`), AI soạn biểu mẫu và các việc AI dùng chung (`agent.js`) |
 | `infra/` | Bộ chuyển đổi hạ tầng: xác thực token, token dịch vụ, gọi cổng và kho tệp (`platform.js`), trích chữ PDF trong luồng riêng (`pdftext.js`, `pdftext-worker.js`) |
 | `org/` | Người đang đăng nhập, vai trò, tên và từ ngữ của tổ chức; quản lý đơn vị (`units.js`) và người dùng (`users.js`), luật thuần về đơn vị và vai trò (`model.js`) |
-| `insights/` | Tổng quan theo vai trò, phân tích vướng mắc, bản đồ vận hành |
+| `insights/` | Tổng quan theo vai trò, phân tích vướng mắc, trang Vận hành |
 | `system/` | Trạng thái các dịch vụ lõi cho quản trị hệ thống |
 | `integrations/` | Chat nội bộ, bot thông báo, webhook ra (`webhook.js`), cổng ứng dụng |
 | `canvas/` | Khung vẽ quy trình: bộ mã hóa hai chiều gói BPMN/DMN ↔ sơ đồ, bộ kiểm tra, chạy thử, nhập/xuất zip, mức sẵn sàng của tổ chức, route `/api/admin/canvas/` |
@@ -78,60 +78,65 @@ Mọi truy cập từ trình duyệt và bên ngoài đi qua một cổng APISIX
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
-| Người dùng (`sinh-vien`, `ctsv`, …) | Đăng nhập Keycloak qua `/auth`, client `placetflow-web` (PKCE). Token có claim `role = app_user` | `/data/*` (PostgREST) với row-level security: sinh viên chỉ thấy dòng của mình, `ctsv` thấy tất cả. Không gọi được `/workflow*` hay `/identity*` | APISIX: `/workflow*` từ chối token có `azp` khác `placetflow-bff` (403); `/identity*` từ chối `azp` khác `placetflow-users` (403) |
+| Người dùng (`nhan-vien`, `tp-mkt`, `ban-giam-doc`, …) | Đăng nhập Keycloak qua `/auth`, client `placetflow-web` (PKCE). Token có claim `role = app_user` | `/data/*` (PostgREST) với row-level security: người gửi chỉ thấy đề nghị và văn bản của mình, nhóm cấp văn bản thấy văn bản nhóm đã cấp. Không gọi được `/workflow*` hay `/identity*` | APISIX: `/workflow*` từ chối token có `azp` khác `placetflow-bff` (403); `/identity*` từ chối `azp` khác `placetflow-users` (403) |
 | `placetflow-bff` | Client credentials, client `placetflow-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (ghi sổ, nạp CSV, gọi hàm luật) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
 | `placetflow-users` | Client credentials, client `placetflow-users` | `/identity/*` (Keycloak Admin REST của realm `placetflow`) để BFF quản lý người dùng và vai trò | Chỉ BFF giữ `USERS_CLIENT_SECRET`; APISIX chỉ cho phép đúng cặp phương thức + URI trong danh sách cho phép |
-| Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` đi qua APISIX tới BFF. BFF tự gọi hàm `verify_document` bằng token `placetflow-bff`, giới hạn 30 lần/phút theo địa chỉ IP thật từ APISIX (`trustProxy: true`) | BFF: chỉ trả họ tên viết tắt, 4 số cuối MSSV, không có trang liệt kê; APISIX chỉ mở `/auth/realms/placetflow*` và `/auth/resources/*`, chặn mọi đường dẫn khác dưới `/auth` và tham số `;` (403) |
+| Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` đi qua APISIX tới BFF. BFF tự gọi hàm `verify_document` bằng token `placetflow-bff`, giới hạn 30 lần/phút theo địa chỉ IP thật từ APISIX (`trustProxy: true`) | BFF: chỉ trả loại văn bản, đơn vị, họ tên người nhận và hạn dùng (bộ mẫu trường: họ tên viết tắt, 4 số cuối MSSV), không có trang liệt kê; APISIX chỉ mở `/auth/realms/placetflow*` và `/auth/resources/*`, chặn mọi đường dẫn khác dưới `/auth` và tham số `;` (403) |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 BFF kiểm tra quyền trên từng task Flowable (`allowedTask`) vì Flowable chỉ biết một tài khoản quản trị chung cho mọi người dùng.
 
-## Luồng một giấy xác nhận, từ lúc xin đến lúc quét QR
+## Luồng một đề nghị mua sắm, từ lúc gửi đến lúc quét QR
+
+Ví dụ của doanh nghiệp mẫu: `nv.mkt` (Phòng Marketing) xin mua thiết bị 25 triệu đồng, `tp.mkt` duyệt. Bộ mẫu trường đi đúng luồng này với quy trình `xac-nhan-sinh-vien`.
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor SV as Sinh viên
+  actor NV as Nhân viên (nv.mkt)
   participant BFF
   participant FL as Flowable
-  participant DB as PostgreSQL (api)
+  participant DB as PostgreSQL (api, ekg)
   participant AI as Ollama
-  actor CB as Cán bộ CTSV
-  actor TP as Bên nhận
-  SV->>BFF: Gửi form (loại giấy, mục đích, ghi chú)
-  BFF->>FL: Khởi tạo xac-nhan-sinh-vien (initiator = MSSV)
+  actor TP as Trưởng phòng (tp.mkt)
+  actor BN as Bên nhận
+  NV->>BFF: Gửi biểu mẫu (loại chi, số tiền, mã số thuế nhà cung cấp, thuyết minh)
+  BFF->>FL: Khởi tạo mua-sam (initiator = nv.mkt)
   FL-->>BFF: Việc lookup (external worker)
-  BFF->>DB: Tra view students, han_muc_giay (khai báo lookup_* trong BPMN)
-  BFF->>FL: Hoàn thành lookup (sv_*, hm_*)
-  FL->>FL: Bảng DMN xacNhanSinhVien_dieuKien__<băm> -> danh sách lý do
+  BFF->>DB: Tra view can_bo, dinh_muc_con_lai (khai báo lookup_* trong BPMN)
+  BFF->>FL: Hoàn thành lookup (cb_*, dm_*)
+  FL->>FL: DMN muaSam_dieuKien -> lý do không đạt, muaSam_capDuyet -> cấp duyệt
   FL-->>BFF: Việc ai-screen (external worker)
-  BFF->>AI: Đọc nội dung theo tiêu chí khai báo (sau bước chặn cố định)
+  BFF->>AI: Đọc thuyết minh theo tiêu chí khai báo (sau bước chặn cố định)
   AI-->>BFF: flag, reason
   Note over BFF: verdict = luật, AI chỉ nâng thành can-luu-y
   BFF->>FL: Hoàn thành ai-screen (aiVerdict, aiReview)
-  CB->>BFF: Xem hàng việc, duyệt từng hồ sơ hoặc "Duyệt N hồ sơ hợp lệ"
-  BFF->>FL: Hoàn thành ctsvReview (decision = duyet)
-  FL-->>BFF: Việc lookup lần hai, rồi chạy lại bảng DMN
+  TP->>BFF: Mở hồ sơ trong Hộp việc
+  BFF->>DB: Tác động nếu duyệt: ngân sách, khoản cùng loại, nhà cung cấp (đồ thị tri thức)
+  TP->>BFF: Duyệt, Xác nhận
+  BFF->>DB: ghi_hop_den: niêm phong bảng tác động người duyệt đã thấy (dòng quyet-dinh)
+  BFF->>FL: Hoàn thành tpReview (decision = duyet)
+  FL-->>BFF: lookup lần hai, chạy lại hai bảng DMN (vượt cấp thì sang Ban Giám đốc)
   FL-->>BFF: Việc issue-document
   BFF->>BFF: Lý do mới mà không có lý do ngoại lệ thì không cấp
   BFF->>DB: Đọc dòng cuối sổ (mốc)
-  BFF->>BFF: Sinh PDF A4 có QR kèm mốc, tính SHA-256
+  BFF->>BFF: Sinh phiếu phê duyệt PDF có QR kèm mốc, tính SHA-256
   BFF->>BFF: Lưu PDF vào SeaweedFS (documents/{id}.pdf)
-  BFF->>DB: issue_document -> dòng documents + sự kiện cap (chuỗi băm)
-  SV->>BFF: Tải PDF từ "Văn bản"
-  TP->>BFF: Quét QR -> /v/{id}?moc=... (trình duyệt gửi thêm nho = mốc đã nhớ)
+  BFF->>DB: issue_document -> dòng documents + sự kiện cap (chuỗi băm), vượt định mức thì không cấp, hồ sơ sang Ban Giám đốc
+  NV->>BFF: Đề nghị của tôi › Xem văn bản
+  BN->>BFF: Quét QR -> /v/{id}?moc=... (trình duyệt gửi thêm nho = mốc đã nhớ)
   BFF->>DB: verify_document (kiểm moc, nho)
-  BFF-->>TP: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (họ tên viết tắt, 4 số cuối MSSV)
-  BFF-->>TP: hoặc KHÔNG XÁC MINH ĐƯỢC (không kèm thông tin giấy)
-  CB->>BFF: Thu hồi kèm lý do
+  BFF-->>BN: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (loại văn bản, đơn vị, người nhận, hạn dùng)
+  BFF-->>BN: hoặc KHÔNG XÁC MINH ĐƯỢC (không kèm thông tin văn bản)
+  TP->>BFF: Thu hồi kèm lý do (nhóm đã cấp)
   BFF->>DB: revoke_document -> sự kiện thu-hoi nối vào chuỗi
 ```
 
 Các điểm cần nhớ:
 
-- **Luật quyết định, AI không quyết định.** Bảng DMN điều kiện trả danh sách lý do. Có lý do thì verdict là `khong-du-dieu-kien`; nếu đủ điều kiện mà nội dung thuộc một nhóm tiêu chí của quy trình thì `can-luu-y`; còn lại `hop-le`. AI không hạ được mức cảnh báo và không duyệt hay từ chối. Khi AI lỗi, verdict vẫn có từ luật, kèm ghi chú "AI không khả dụng". Hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang cán bộ nếu worker không chạy.
+- **Luật quyết định, AI không quyết định.** Bảng DMN điều kiện trả danh sách lý do. Có lý do thì verdict là `khong-du-dieu-kien`; nếu đủ điều kiện mà nội dung thuộc một nhóm tiêu chí của quy trình thì `can-luu-y`; còn lại `hop-le`. AI không hạ được mức cảnh báo và không duyệt hay từ chối. Khi AI lỗi, verdict vẫn có từ luật, kèm ghi chú "AI không khả dụng". Hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang người duyệt nếu worker không chạy.
 - **Đọc tệp đính kèm.** Worker trích chữ PDF trong luồng riêng (`app/server/infra/pdftext.js`) vì BFF chạy HTTP và worker chung một tiến trình: tệp là của người gửi, nên khóa, định dạng và cấu trúc đều không được tin. Mỗi lần chỉ trích một tệp, tối đa 2 tệp chờ; luồng bị dừng sau 20 giây hoặc khi bộ nhớ của tiến trình tăng quá 512 MB (bộ đệm giải nén của pdf.js nằm ngoài giới hạn heap của luồng). Quá thời gian, quá bộ nhớ hoặc hỏng thì hồ sơ đến người duyệt với nhãn `can-luu-y`. Hàng đợi đầy không phải lỗi của tệp, nên hồ sơ nhận `khong-kha-dung`.
-- **Cán bộ luôn là người quyết định.** Hồ sơ không qua luật vẫn đến cán bộ; duyệt ngoại lệ cần ghi lý do và được ghi vào sổ. Trước khi cấp, quy trình tra dữ liệu và chạy bảng luật lại; nếu không còn đạt, hồ sơ quay về cán bộ kèm lý do.
+- **Người duyệt luôn là người quyết định.** Hồ sơ không qua luật vẫn đến người duyệt; duyệt ngoại lệ cần ghi lý do và được ghi vào sổ. Trước khi cấp, quy trình tra dữ liệu và chạy bảng luật lại; nếu không còn đạt, hồ sơ quay về người duyệt kèm lý do.
 - **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong cả dòng giấy. `api.verify_ledger()` duyệt cả chuỗi và báo sự kiện đầu tiên bị phá. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md). Để việc viết lại sổ khó giấu hơn, mỗi giấy in và nhúng trong QR một mốc (số thứ tự và mã băm dòng cuối sổ lúc cấp), trình duyệt người kiểm tra nhớ mốc đầu sổ, và `verify_document` so cả hai bằng `api.check_anchors`; không khớp thì trả "không xác minh được". Xem [ADR 0008](adr/0008-moc-so-ghi.md), gồm các giới hạn.
 
 - **Dòng `quyet-dinh` (hộp đen quyết định).** Sổ có thêm loại sự kiện `quyet-dinh` không gắn văn bản (`document_id` rỗng; ràng buộc chỉ loại này mới rỗng). Mã băm của nội dung đã niêm phong nằm trong `reason` (`quyet-dinh|<mã tiến trình>|<mã việc>|<quy trình>|<quyết định>|<bam>`), vốn đã được băm, nên hàm băm, `verify_ledger`, `check_anchors` và trang kiểm chứng công khai không đổi và các dòng cũ băm đúng như trước. Nội dung nằm ở `api.hop_den` (chỉ thêm, chỉ dịch vụ đọc); `api.ghi_hop_den` ghi nội dung và dòng sổ trong một giao dịch, `api.kiem_hop_den` kiểm ba điều: nội dung khớp mã băm, dòng sổ khớp bản ghi (và băm lại đúng), chuỗi nguyên vẹn đến dòng đó. Dòng này không bao giờ hiện ở trang công khai. Xem [ADR 0009](adr/0009-hop-den-quyet-dinh.md).
@@ -140,7 +145,7 @@ Các điểm cần nhớ:
 
 ## Lõi đa quy trình
 
-Mọi quy trình (giấy xác nhận sinh viên, duyệt đề cương, duyệt tờ trình) chạy cùng một luồng chuẩn và cùng ba worker; chỗ khác nhau nằm trong BPMN và DMN:
+Mọi quy trình (tạm ứng, mua sắm, thanh toán của doanh nghiệp mẫu; giấy xác nhận, đề cương, tờ trình của bộ mẫu trường) chạy cùng một luồng chuẩn và cùng ba worker; chỗ khác nhau nằm trong BPMN và DMN:
 
 ```
 start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ ai-screen ─▶ người duyệt ─┬─ duyet ─▶ lookup ─▶ DMN lại ─▶ issue-document ─▶ end-approved
@@ -148,7 +153,7 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
   └──────────────────────────────── bổ sung (assignee = initiator) ◀─────────────┘─ bo-sung
 ```
 
-**Silo → view → lookup → DMN → người duyệt → sổ ghi.** Dữ liệu của mỗi phòng nằm ở schema riêng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`), API không đọc thẳng được. Lớp điều phối chỉ thấy các view trong `api` đã đăng ký ở `api.nguon_du_lieu` (`students`, `han_muc_giay`, `can_bo`, `hoc_phan`, `dinh_muc_con_lai`). BPMN khai báo cần tra gì (`lookup_<n>_<ten> = view:cột=biến`); worker `lookup` tra và đặt biến `<ten>_found`, `<ten>_<cột>`, luôn đủ mọi cột kể cả khi không có dòng. Bảng DMN đọc các biến đó: bảng `COLLECT` cho lý do không đạt, bảng `FIRST` cho rẽ nhánh (ví dụ tờ trình vượt định mức còn lại thì lên Ban Giám đốc). Nhóm duyệt có thể lấy từ dữ liệu (`candidateGroups="${cb_nhom_truong_don_vi}"`). Người duyệt quyết định; vết duyệt (`approvalTrail`), người duyệt cuối và nhóm của họ đi vào văn bản. `issue-document` vẽ mẫu văn bản BPMN khai báo và ghi sổ chung `api.documents` với `holder_id`, `issuer_group`, `process_key`, `template`, `metadata` (đơn vị, số tiền) và băm tệp gốc. Định mức còn lại của một đơn vị tính trực tiếp từ sổ, và `issue_document` chặn vượt định mức dưới khóa của sổ (trừ khi nhóm cấp là Ban Giám đốc), nên hai lượt duyệt cùng lúc không tiêu trùng một khoản.
+**Silo → view → lookup → DMN → người duyệt → sổ ghi.** Dữ liệu của mỗi phòng nằm ở schema riêng (doanh nghiệp mẫu: `nhan_su`, `tai_chinh`, `mua_hang`, `ke_toan`, `kho`; bộ mẫu trường thêm `dao_tao`, `ctsv`), API không đọc thẳng được. Lớp điều phối chỉ thấy các view trong `api` đã đăng ký ở `api.nguon_du_lieu` (`can_bo`, `dinh_muc_con_lai`, `mh_ncc`, `kt_doi_tuong`, `kho_tai_san`…; bộ mẫu trường: `students`, `han_muc_giay`, `hoc_phan`). BPMN khai báo cần tra gì (`lookup_<n>_<ten> = view:cột=biến`); worker `lookup` tra và đặt biến `<ten>_found`, `<ten>_<cột>`, luôn đủ mọi cột kể cả khi không có dòng. Bảng DMN đọc các biến đó: bảng `COLLECT` cho lý do không đạt, bảng `FIRST` cho rẽ nhánh (ví dụ đề nghị mua sắm vượt cấp trưởng phòng thì lên Ban Giám đốc). Nhóm duyệt có thể lấy từ dữ liệu (`candidateGroups="${cb_nhom_truong_don_vi}"`). Người duyệt quyết định; vết duyệt (`approvalTrail`), người duyệt cuối và nhóm của họ đi vào văn bản. `issue-document` vẽ mẫu văn bản BPMN khai báo và ghi sổ chung `api.documents` với `holder_id`, `issuer_group`, `process_key`, `template`, `metadata` (đơn vị, số tiền) và băm tệp gốc. Định mức còn lại của một đơn vị tính trực tiếp từ sổ, và `issue_document` chặn vượt định mức dưới khóa của sổ (trừ khi nhóm cấp là Ban Giám đốc), nên hai lượt duyệt cùng lúc không tiêu trùng một khoản.
 
 **Kiểm tra và ghim.** Mọi gói BPMN/DMN (đóng sẵn trong `app/processes/` hay nạp qua **Tạo quy trình → Nạp gói có sẵn** hoặc `scripts/deploy-process.sh`) đi qua bộ kiểm tra theo danh sách cho phép (`app/server/workflow/validate.js`): không script, lớp Java, listener hay biểu thức tùy ý. Bộ triển khai (`app/server/workflow/deploy.js`) đổi mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo đó, deploy DMN qua DMN API rồi mới tới BPMN: hồ sơ đang chạy giữ bảng luật nó bắt đầu với.
 

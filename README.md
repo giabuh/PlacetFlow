@@ -182,12 +182,12 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 PlacetFlow/
 ├── app/
 │   ├── server/        # BFF Fastify: index.js lắp ráp; requests/, documents/, workflow/, org/, insights/, sources/,
-│   │                  # canvas/, builder/, ai/, system/, integrations/, infra/ theo miền
+│   │                  # canvas/, builder/, ai/, ekg/, tro-ly/, goi/, system/, integrations/, infra/ theo miền
 │   ├── web/           # Giao diện Vue 3 (src/), dữ liệu giả và script chụp ảnh (dev/)
 │   ├── goi/           # Gói ngành: cài bằng scripts/cai-goi.sh hoặc ở màn Cài đặt, không có SQL (doanh-nghiep/)
 │   ├── examples/      # Mẫu để thử: quy trình rời, bộ tệp của một công ty mới (cong-ty-moi/) và dữ liệu mẫu liên thông cho công ty đó (lien-thong-mau.sql)
-│   ├── processes/     # Quy trình BPMN + DMN của bộ mẫu trường, triển khai lúc khởi động
-│   ├── sql/           # Bảng, view và RLS (demo/: dữ liệu mẫu của trường)
+│   ├── processes/     # Quy trình BPMN + DMN triển khai lúc khởi động (doanh-nghiep/: doanh nghiệp mẫu; gốc: bộ mẫu trường)
+│   ├── sql/           # Bảng, view và RLS (demo/doanh-nghiep/: dữ liệu doanh nghiệp mẫu; demo/: bộ mẫu trường)
 │   └── eval/          # Bộ đo sàng lọc AI và trợ lý gợi ý quy trình
 ├── platform/          # Cấu hình Keycloak, APISIX, PostgreSQL
 ├── scripts/           # up.sh, reset-demo.sh, cai-goi.sh, smoke.sh, e2e.sh, import-csv.sh…
@@ -205,7 +205,7 @@ PlacetFlow/
 ./scripts/e2e-doanh-nghiep.sh   # chạy trọn luồng của doanh nghiệp mẫu (bản cài mặc định)
 node scripts/e2e-ui.mjs         # mở mọi màn ở 1440 và 390 px, kèm kiểm tra trợ năng axe (cần Playwright)
 ./scripts/reset-demo.sh         # đưa dữ liệu demo về như mới cài (xóa mọi hồ sơ; giữ model AI); --goi truong|doanh-nghiep để đổi bộ mẫu
-./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv   # nạp danh sách sinh viên
+./scripts/import-csv.sh tc_so_chi_cu app/data/doanh-nghiep/so-chi-cu.csv   # nạp sổ chi cũ của Phòng Tài chính từ CSV
 cd app && npm test              # unit test
 docker compose down             # dừng
 ```
@@ -288,4 +288,14 @@ Báo lỗi và đề xuất qua [Issues](https://github.com/giabuh/PlacetFlow/is
 
 ## Giấy phép
 
-[Apache License 2.0](LICENSE). Thư viện và font của bên thứ ba (đều là giấy phép nguồn mở được OSI phê duyệt) ghi trong [NOTICE](NOTICE); các dịch vụ Tầng 1 chạy từ image Docker chính thức của từng dự án. Danh sách đủ thư viện và image kèm giấy phép: [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+PlacetFlow phát hành theo **[Apache License 2.0](LICENSE)**. Đây là giấy phép duy nhất của dự án; mã nguồn và tài liệu do nhóm viết đều theo giấy phép này.
+
+Thư mục [LICENSES/](LICENSES/) chứa nguyên văn mọi giấy phép có mặt trong kho, theo quy ước [REUSE](https://reuse.software): mỗi tệp ghi giấy phép của nó ở dòng `SPDX-License-Identifier`, tệp không ghi được thì khai trong [REUSE.toml](REUSE.toml). Vì thế GitHub có thể liệt kê vài giấy phép cạnh Apache-2.0. Các giấy phép còn lại chỉ áp dụng cho phần chép từ bên ngoài:
+
+| Giấy phép | Chỉ áp dụng cho |
+|---|---|
+| CC-BY-4.0 | `CODE_OF_CONDUCT.md`, chuyển thể từ Contributor Covenant 2.1 |
+| OFL-1.1 | Hai tệp font Inter của giao diện đăng nhập Keycloak; font Be Vietnam Pro nhúng trong sơ đồ kiến trúc |
+| ISC | Dữ liệu icon Lucide trong `NavIcon.vue`, `file-kind.js`, `landing.html` và sơ đồ kiến trúc |
+
+Thư viện npm và font cài qua npm ghi trong [NOTICE](NOTICE); các dịch vụ Tầng 1 chạy từ image Docker chính thức của từng dự án. Danh sách đủ thư viện và image kèm giấy phép: [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
