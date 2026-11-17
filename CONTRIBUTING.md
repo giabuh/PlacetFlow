@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Đóng góp cho PlacetFlow (CORE-DX)
+# Đóng góp cho PlacetFlow
 
-Cảm ơn bạn đã quan tâm đóng góp cho **PlacetFlow** (`https://github.com/giabuh/CORE-DX`). Dự án tham gia OLP Phần mềm Nguồn mở 2026 theo giấy phép **Apache-2.0**; mọi đóng góp đều đi theo quy trình chuẩn: **Issue → Nhánh → Pull Request → Kiểm thử CI → Review chéo → Merge**.
+Cảm ơn bạn đã quan tâm đóng góp cho **PlacetFlow** (`https://github.com/giabuh/PlacetFlow`). Dự án tham gia OLP Phần mềm Nguồn mở 2026 theo giấy phép **Apache-2.0**; mọi đóng góp đều đi theo quy trình chuẩn: **Issue → Nhánh → Pull Request → Kiểm thử CI → Review chéo → Merge**.
 
 ## Mục lục
 
@@ -34,7 +34,7 @@ cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test 
 
 ## Quy trình làm việc nhóm
 
-1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/CORE-DX/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn (`enhancement`, `bug`, `documentation`, `security`...) và Milestone.
+1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/PlacetFlow/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn (`enhancement`, `bug`, `documentation`, `security`...) và Milestone.
 2. **Tạo nhánh từ `dev` mới nhất** (đặt `git config core.autocrlf false` trên Windows). `main` chỉ nhận bản phát hành.
    ```bash
    git switch dev && git pull origin dev
@@ -109,14 +109,14 @@ Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, 
 ## Phát hành (Release)
 
 1. Chuyển mục `[Unreleased]` trong [CHANGELOG.md](CHANGELOG.md) thành `[X.Y.Z] - YYYY-MM-DD` qua một Pull Request.
-2. Gắn annotated tag trên `main`: `git tag -a vX.Y.Z -m "CORE-DX vX.Y.Z" && git push origin vX.Y.Z`.
+2. Gắn annotated tag trên `main`: `git tag -a vX.Y.Z -m "PlacetFlow vX.Y.Z" && git push origin vX.Y.Z`.
 3. Xuất gói mã nguồn sạch và tệp băm SHA-256 đính kèm vào GitHub Release:
    ```bash
-   git archive --format=tar.gz --prefix=core-dx-X.Y.Z/ vX.Y.Z > core-dx-X.Y.Z.tar.gz
-   sha256sum core-dx-X.Y.Z.tar.gz > core-dx-X.Y.Z.tar.gz.sha256
+   git archive --format=tar.gz --prefix=placetflow-X.Y.Z/ vX.Y.Z > placetflow-X.Y.Z.tar.gz
+   sha256sum placetflow-X.Y.Z.tar.gz > placetflow-X.Y.Z.tar.gz.sha256
    ```
 
 ## Báo lỗi và bảo mật
 
-- Báo lỗi hoặc đề xuất tính năng qua [GitHub Issues](https://github.com/giabuh/CORE-DX/issues).
+- Báo lỗi hoặc đề xuất tính năng qua [GitHub Issues](https://github.com/giabuh/PlacetFlow/issues).
 - Lỗ hổng bảo mật: tuyệt đối không đăng công khai, hãy báo riêng tư theo hướng dẫn tại [SECURITY.md](SECURITY.md).

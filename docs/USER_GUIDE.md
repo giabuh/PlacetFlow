@@ -42,7 +42,7 @@ Nhân viên (hoặc sinh viên trong bản demo) gửi đề nghị và theo dõ
 5. **Gửi:** bấm nút gửi. Hồ sơ hiện ở **Đề nghị của tôi** với trạng thái và việc cần làm tiếp.
 6. **Theo dõi:** bấm vào hồ sơ để xem thanh các bước: bước đã qua (ai xử lý, lúc nào), bước đang chờ, bước còn lại. Bạn không thấy luồng nội bộ, dữ liệu tra từ phòng ban hay nhãn AI; đó là thông tin cho người duyệt.
 7. **Bổ sung khi được yêu cầu:** khi người duyệt trả hồ sơ, thanh bước ghi "Đang chờ bạn bổ sung" và có nút **Bổ sung ngay**. Trang bổ sung đưa yêu cầu của người duyệt lên đầu; sửa các trường rồi bấm **Gửi bổ sung**.
-8. **Nhận văn bản:** khi được duyệt, mở **Văn bản**, bấm **Tải PDF**. Văn bản có mã QR để bên ngoài tự kiểm chứng.
+8. **Nhận văn bản:** khi được duyệt, mở đề nghị trong **Đề nghị của tôi** và bấm **Xem văn bản**. Văn bản có mã QR để bên ngoài tự kiểm chứng.
 
 ## Người duyệt
 

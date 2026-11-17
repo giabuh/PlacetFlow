@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Checks host prerequisites before starting the PlacetFlow (CORE-DX) stack. Works on Linux and Windows Git Bash.
+# Checks host prerequisites before starting the PlacetFlow stack. Works on Linux and Windows Git Bash.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .env ] && { set -a; . ./.env; set +a; }
@@ -90,6 +90,18 @@ if docker info 2>/dev/null | grep -qi nvidia; then
   ok "GPU NVIDIA: Docker dùng được runtime nvidia"
 else
   echo "ℹ GPU NVIDIA: Docker chưa bật runtime nvidia (AI sẽ chạy bằng CPU hoặc dùng COMPOSE_FILE=docker-compose.yml:app/compose.yml)"
+fi
+
+# 7. Host tools: up.sh reads .env with jq, smoke.sh calls curl, and the sample requests are seeded with Node.js (--env-file needs >= 20.6)
+for tool in curl jq; do
+  if command -v "$tool" >/dev/null 2>&1; then ok "$tool: có"; else bad "$tool: chưa cài" "Cài $tool bằng trình quản lý gói của hệ điều hành"; fi
+done
+nver=$(node --version 2>/dev/null || true)
+nver=${nver#v}
+if [ -n "$nver" ] && [ "${nver%%.*}" -ge 22 ] 2>/dev/null; then
+  ok "Node.js: v$nver"
+else
+  bad "Node.js: ${nver:-chưa cài} (cần >= 22 để nạp dữ liệu mẫu)" "Cài Node.js 22 LTS từ https://nodejs.org"
 fi
 
 exit $fail

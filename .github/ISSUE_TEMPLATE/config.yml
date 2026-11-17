@@ -2,8 +2,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: 🔒 Báo lỗ hổng bảo mật
-    url: https://github.com/giabuh/CORE-DX/security/advisories/new
+    url: https://github.com/giabuh/PlacetFlow/security/advisories/new
     about: Không báo lỗ hổng bảo mật bằng issue công khai
   - name: 📖 Tài liệu dự án
-    url: https://github.com/giabuh/CORE-DX/tree/main/docs
+    url: https://github.com/giabuh/PlacetFlow/tree/main/docs
     about: Kiến trúc, cài đặt, hướng dẫn thiết kế quy trình, ADR và kịch bản demo

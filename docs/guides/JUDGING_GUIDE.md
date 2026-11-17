@@ -18,11 +18,12 @@ Tài liệu phục vụ Ban giám khảo Hội đồng Chấm thi Olympic Tin h�
 ---
 
 ## 2. Yêu cầu Môi trường
-- **Hệ điều hành:** Linux (Ubuntu 22.04+ khuyến nghị) hoặc macOS / Windows (WSL2).
+- **Hệ điều hành:** Linux (Ubuntu 22.04+ khuyến nghị), macOS, hoặc Windows (Git Bash hoặc WSL2).
 - **Công cụ:**
-  - `docker` (phiên bản 24+) và `docker compose` (v2+).
-  - `bash`, `curl`, `jq`.
-  - Bộ nhớ RAM tối thiểu: 4 GB (khuyến nghị 8 GB).
+  - `docker` (phiên bản 24+) và `docker compose` (v2.20+).
+  - `bash`, `curl`, `jq`, Node.js 22+ (để nạp dữ liệu mẫu).
+  - Bộ nhớ RAM tối thiểu: 4 GB (khuyến nghị 8 GB); ổ đĩa trống 5 GB.
+  - `./scripts/doctor.sh` kiểm tra hết các yêu cầu trên.
 
 ---
 
@@ -30,17 +31,17 @@ Tài liệu phục vụ Ban giám khảo Hội đồng Chấm thi Olympic Tin h�
 Thực thi các lệnh sau tại thư mục gốc của repository:
 
 ```bash
-# 1. Khởi tạo cấu hình môi trường và sinh mật khẩu ngẫu nhiên (mặc định: doanh nghiệp mẫu)
-./scripts/init-env.sh
+# 1. Kiểm tra máy: Docker, Compose, RAM, ổ đĩa, cổng, công cụ
+./scripts/doctor.sh
 
-# 2. Khởi chạy toàn bộ nền tảng Tầng 1 và Ứng dụng Tầng 2
-docker compose up -d --wait
+# 2. Một lệnh: sinh .env với mật khẩu ngẫu nhiên, dựng Tầng 1 và Tầng 2, nạp dữ liệu mẫu (mặc định: doanh nghiệp mẫu)
+./scripts/up.sh
 
 # 3. Kiểm tra trạng thái hoạt động của các dịch vụ lõi (smoke test)
 ./scripts/smoke.sh
 ```
 
-Muốn mô hình AI chạy trên máy chủ, thêm `COMPOSE_PROFILES=ollama` vào `.env` trước bước 2; không có nó, tính năng AI báo "không khả dụng" và luật DMN vẫn chạy.
+Muốn mô hình AI chạy trên máy chủ, thêm `COMPOSE_PROFILES=ollama` vào `.env` rồi chạy lại `./scripts/up.sh`; không có nó, tính năng AI báo "không khả dụng" và luật DMN vẫn chạy.
 
 Ở lần chạy đầu trên terminal, `./scripts/up.sh` hỏi `Chọn bản cài` (demo Doanh nghiệp mặc định, demo Trường học, hoặc bản sạch chỉ có tài khoản `quan.tri` và hỏi thêm tên đơn vị); đổi sau bằng `./scripts/reset-demo.sh` (hỏi lại và xóa dữ liệu demo; `--goi mac-dinh` hoặc `--goi truong` bỏ qua câu hỏi). Mở địa chỉ ra sẽ thấy trang giới thiệu PlacetFlow với nút "Đăng nhập" ở góc trên bên phải.
 
@@ -58,7 +59,7 @@ Bản cài mặc định là doanh nghiệp mẫu. Mật khẩu mọi tài kho�
 1. Đăng nhập `nv.mkt`, **Tạo đề nghị** › **Đề nghị mua sắm**: Loại chi **Thiết bị**, Số tiền `25000000`, Mã số thuế nhà cung cấp `9900100003`; **Kiểm tra trước khi gửi**, **Gửi đề nghị**.
 2. Đăng nhập `tp.mkt`, **Hộp việc**, mở đề nghị: đọc bảng **Tác động nếu duyệt**, chọn **Duyệt**, **Xác nhận**.
 3. Đăng nhập `giamdoc`, **Thiết kế & vận hành › Hộp đen quyết định**, mở dòng vừa có: mục **Căn cứ quy chế** liệt kê các Điều khoản mà quy trình thực thi (bước vừa quyết định mang nhãn **Bước này**); mục **Kiểm tra với sổ ghi** có ba dòng **Đạt**. Bấm **In tờ căn cứ**: bản in **Tờ căn cứ quyết định** có mã QR mở hồ sơ trong hệ thống (cần đăng nhập).
-4. Đăng nhập `nv.mkt`, **Văn bản**, **Tải PDF** phiếu phê duyệt; quét QR hoặc mở `http://localhost:9080/v/<mã phiếu>`: **Hợp lệ**.
+4. Đăng nhập `nv.mkt`, **Đề nghị của tôi**, mở đề nghị vừa duyệt, bấm **Xem văn bản** để mở phiếu phê duyệt (PDF); quét QR hoặc mở `http://localhost:9080/v/<mã phiếu>`: **Hợp lệ**.
 
 ### Hồi 2: Quy chế đổi, hệ thống báo trước
 Đăng nhập `qt.quytrinh`, **Quản lý quy trình › Quy chế**, mở "Quy chế chi tiêu nội bộ", **Đăng phiên bản mới** với nội dung `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`, **So sánh với bản trước** (Điều 4 đổi, các quy trình bị ảnh hưởng), các liên kết hiện **Cần xem lại**; ở Điều 4 bấm **Mô phỏng thay đổi**, **Chạy mô phỏng**: bao nhiêu đề nghị năm nay đổi người duyệt. Không có gì được ghi lại hay triển khai.
@@ -73,7 +74,7 @@ Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoả
 
 | Hạng mục (điểm) | Xem ở | Lệnh hoặc tệp kiểm tra |
 |---|---|---|
-| Vòng bán kết: kho mã nguồn công khai (5) | Kho GitHub `giabuh/CORE-DX` | `git log --oneline`; [README.md](../../README.md) |
+| Vòng bán kết: kho mã nguồn công khai (5) | Kho GitHub `giabuh/PlacetFlow` | `git log --oneline`; [README.md](../../README.md) |
 | Giấy phép OSI (10) | [LICENSE](../../LICENSE) (Apache-2.0), [NOTICE](../../NOTICE), [REUSE.toml](../../REUSE.toml), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) | `node scripts/third-party.mjs --check` |
 | Bản phát hành (5) | [CHANGELOG.md](../../CHANGELOG.md), thẻ phát hành trên GitHub | `git tag` |
 | Dựng từ mã nguồn (10) | Mục 3 của tài liệu này | `./scripts/up.sh`, rồi `./scripts/smoke.sh` |

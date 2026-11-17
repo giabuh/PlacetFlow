@@ -83,7 +83,9 @@ ${[...ins, ...outs, ...body].join('\n')}
 }
 
 // Callers own decision ids: they must not collide with the generated inner ids (i<n>, e<n>, o<n>, r<n>, r<n>i<m>, r<n>o<m>, each optionally prefixed d<k>).
+// REUSE-IgnoreStart
 export function dmnFile({ id, name, licence = ['SPDX-License-Identifier: Apache-2.0'], decisions }) {
+// REUSE-IgnoreEnd
   return `<?xml version="1.0" encoding="UTF-8"?>
 ${licence.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://placetflow.local/dmn"${decisions.some((d) => d.outputs.some((o) => o.values)) ? ` xmlns:placetflow="${PLACETFLOW_VALUES}"` : ''}>
 ${decisions.map((d, i) => decisionXml(d, i + 1)).join('')}</definitions>

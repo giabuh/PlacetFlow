@@ -3,9 +3,9 @@
 
 Hệ thống chia thành ba lớp. Mọi logic nghiệp vụ nằm ở Tầng 2; Tầng 1 giữ tổng quát (headless) và hoàn toàn độc lập với từng quy trình cụ thể.
 
-![Sơ đồ kiến trúc tổng thể PlacetFlow](design/so-do-kien-truc.png)
+![Sơ đồ kiến trúc PlacetFlow: nguồn của các phòng ban vào silo, đồng bộ và hợp nhất thành đồ thị tri thức theo từ vựng chuẩn W3C, trợ lý đọc đồ thị thành tờ căn cứ cho người duyệt, mọi quyết định niêm phong vào sổ cái](design/so-do-kien-truc.svg)
 
-Bản vẽ chi tiết đầy đủ các miền và cơ chế bảo chứng: [design/so-do-kien-truc-chi-tiet.png](design/so-do-kien-truc-chi-tiet.png) (nguồn: [design/so-do-kien-truc-chi-tiet.html](design/so-do-kien-truc-chi-tiet.html)). Xuất lại ảnh sơ đồ tổng quan từ [design/so-do-kien-truc.html](design/so-do-kien-truc.html): `node -e "import{pathToFileURL}from'node:url';import{createRequire}from'node:module';import{execSync}from'node:child_process';const{chromium}=createRequire(execSync('npm root -g').toString().trim()+'/')('playwright'),b=await chromium.launch(),p=await(await b.newContext({viewport:{width:880,height:560},deviceScaleFactor:2})).newPage();await p.goto(pathToFileURL('docs/design/so-do-kien-truc.html').href);await p.screenshot({path:'docs/design/so-do-kien-truc.png'});await b.close()"`.
+Bản vẽ chi tiết đầy đủ các miền và cơ chế bảo chứng: [design/so-do-kien-truc-chi-tiet.png](design/so-do-kien-truc-chi-tiet.png) (nguồn: [design/so-do-kien-truc-chi-tiet.html](design/so-do-kien-truc-chi-tiet.html)). Sơ đồ tổng quan [design/so-do-kien-truc.svg](design/so-do-kien-truc.svg) là một tệp tự chứa (phông Be Vietnam Pro và icon Lucide nhúng sẵn, mũi tên chuyển động, tắt khi máy bật giảm chuyển động): sửa chữ và vị trí ngay trong tệp. Xuất lại ảnh tĩnh [design/so-do-kien-truc.png](design/so-do-kien-truc.png) dùng khi trình chiếu: `node -e "import{pathToFileURL}from'node:url';import{createRequire}from'node:module';import{execSync}from'node:child_process';const{chromium}=createRequire(execSync('npm root -g').toString().trim()+'/')('playwright'),b=await chromium.launch(),p=await(await b.newContext({viewport:{width:1800,height:1080},reducedMotion:'reduce'})).newPage();await p.goto(pathToFileURL('docs/design/so-do-kien-truc.svg').href);await p.waitForTimeout(500);await p.screenshot({path:'docs/design/so-do-kien-truc.png'});await b.close()"`.
 
 ```mermaid
 flowchart TB
@@ -315,7 +315,7 @@ AI trong PlacetFlow chỉ đề xuất, tóm tắt và diễn đạt. Năm đi�
 - **AI không tự truy vấn dữ liệu.** Mã chọn và gửi đúng phần AI cần; ở Hỏi đáp, AI chỉ chọn trong bốn công cụ cố định và mã chạy chúng bằng token của người hỏi.
 - **Mã kiểm mọi câu trả lời** (kiểu, danh sách cho phép, độ dài, con số, trích dẫn). Câu trả lời không qua thì bị bỏ, và chỗ đó rơi về cách làm không AI (câu mẫu, luật, tìm theo từ khóa).
 - **Gửi ít nhất có thể.** Không gửi giá trị liên hệ đầy đủ, không gửi dòng dữ liệu khi chỉ cần tên cột.
-- **Mỗi người tối đa 10 lời gọi AI mỗi phút** (`aiLimit` ở `app/server/index.js`). Model chat theo `LLM_PROVIDER`: mặc định `ollama`, model chạy trên máy chủ (bật bằng profile `ollama`, không có thì các việc AI báo "không khả dụng"); `anthropic` (`claude-haiku-5-5`) chỉ chạy khi đặt `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY`, và khi đó chữ gửi tới Anthropic. Chỉ có khóa mà không có `LLM_PROVIDER` thì máy chủ vẫn dùng model tại chỗ và ghi một cảnh báo. Model nhúng (`EMBED_MODEL`) luôn chạy trên máy chủ.
+- **Mỗi người tối đa 10 lời gọi AI mỗi phút** (`aiLimit` ở `app/server/index.js`). Model chat theo `LLM_PROVIDER`: mặc định `ollama`, model chạy trên máy chủ (bật bằng profile `ollama`, không có thì các việc AI báo "không khả dụng"); `anthropic` (`claude-haiku-5-5`) chỉ chạy khi đặt `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY`, và khi đó chữ gửi tới Anthropic. `LLM_FALLBACK=anthropic` (cùng khóa, khi `LLM_PROVIDER` là `ollama`) cũng gửi chữ tới Anthropic, nhưng chỉ ở những lượt model tại chỗ lỗi. Chỉ có khóa mà không có `LLM_PROVIDER` thì máy chủ vẫn dùng model tại chỗ và ghi một cảnh báo. Model nhúng (`EMBED_MODEL`) luôn chạy trên máy chủ.
 
 | Chỗ dùng | AI làm gì | AI nhận | Mã kiểm gì, ai quyết | Khi AI lỗi | Đã đo |
 |---|---|---|---|---|---|
