@@ -563,6 +563,32 @@ main > [data-theme-legacy] {
   }
 }
 
+/* While the AI draws a process: a violet light runs round the card and its glow breathes, so the wait is seen. With reduced
+   motion the base rule above stops both, and a still violet ring stays. The element brings its own border-radius. */
+@property --ai-goc { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.ai-vien {
+  position: relative;
+  box-shadow: 0 0 0 1px var(--color-violet), 0 0 24px color-mix(in srgb, var(--color-violet) 30%, transparent);
+  animation: ai-sang 2.4s ease-in-out infinite;
+}
+.ai-vien::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  padding: 3px;
+  background: conic-gradient(from var(--ai-goc), var(--color-violet), color-mix(in srgb, var(--color-violet) 10%, transparent) 35%,
+    var(--color-blue) 55%, color-mix(in srgb, var(--color-violet) 10%, transparent) 75%, var(--color-violet));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: ai-quay 3s linear infinite;
+  pointer-events: none;
+}
+@keyframes ai-quay { to { --ai-goc: 360deg; } }
+@keyframes ai-sang {
+  50% { box-shadow: 0 0 0 1px var(--color-violet), 0 0 44px color-mix(in srgb, var(--color-violet) 50%, transparent); }
+}
+
 /* Entrance motion (Tổng quan): blocks rise in turn, chart lines draw left to right, quota bars grow. None with reduced motion. */
 @utility rise-in {
   animation: rise-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;

@@ -246,6 +246,8 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (get && route === '/admin/builder/catalog') return B.catalog()
   if (route === '/admin/builder/suggest') {
     if (params.has('llmDown')) throw apiError(503, { message: 'Trợ lý AI đang không khả dụng' })
+    // ?aiCham=<ms>: each part takes that long, as a real model does, to see the card while the AI works.
+    if (params.has('aiCham')) await new Promise((r) => setTimeout(r, Number(params.get('aiCham')) || 3000))
     return B.suggestAnswer(body.part)
   }
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
