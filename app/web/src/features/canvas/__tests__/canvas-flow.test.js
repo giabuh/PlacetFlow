@@ -808,6 +808,18 @@ test('the reveal adds one block every 150 ms and ends by itself', async (t) => {
   assert.doesNotMatch(screen.text(), /Đang vẽ/)
 })
 
+test('after the hand-off the centred card fades and closes after 500 ms, then the notes card shows in the corner', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const screen = await open({ processKey: null, routes: AI_ROUTES })
+  await describe(screen)
+  assert.match(screen.text(), /Đang đặt các khối lên khung vẽ/)
+  assert.doesNotMatch(screen.text(), new RegExp(canvasNoteText(NOTE_FREE).replace(/[.?]/g, '\\$&')), 'the notes wait for the card to go')
+  t.mock.timers.tick(500)
+  await settle()
+  assert.doesNotMatch(screen.text(), /AI (đang )?vẽ quy trình“/)
+  assert.match(screen.text(), new RegExp(canvasNoteText(NOTE_FREE).replace(/[.?]/g, '\\$&')))
+})
+
 test('goiY comes back with a restored draft, and Đã đọc keeps only the notes on blocks', async () => {
   const storage = memoryStorage({ [NEW_KEY]: draftOf(graphOf({ name: 'Nháp' }), null), [`${NEW_KEY}.goiY`]: JSON.stringify({ notes: [NOTE_ON, NOTE_FREE], aiCriteria: ['Giá cao'] }) })
   const screen = await open({ processKey: null, storage })

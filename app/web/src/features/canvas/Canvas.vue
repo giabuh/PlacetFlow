@@ -98,6 +98,12 @@ const side = ref(null) // the right-hand card: 'assistant' or 'try'
 const assistantText = ref('')
 const assistantRun = ref(0)
 const assistantError = ref('')
+// While the AI draws, its card leaves the corner for the middle of the board (dimmed behind it), glowing; it fades out once the
+// draft is placed. A failed or stopped run stays in the middle with its buttons until closed.
+const assistantPhase = ref('idle') // from CanvasAssistant: 'idle' | 'working' | 'result'
+const handingOff = ref(false)
+const fading = ref(false)
+const FADE_MS = 500
 const goiY = shallowRef(null)
 const dataOpen = ref(false)
 const dataVariable = ref(null)
@@ -518,6 +524,7 @@ function graphHasContent(g) {
 }
 const hasContent = computed(() => graphHasContent(graph.value))
 const sendSuggest = (body) => api('/admin/builder/suggest', { method: 'POST', body })
+const aiCentred = computed(() => side.value === 'assistant' && isNew.value && (assistantPhase.value !== 'idle' || handingOff.value || fading.value))
 function openAssistant(text = '') {
   started.value = true
   assistantError.value = ''
@@ -530,12 +537,15 @@ function openAssistant(text = '') {
 }
 async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
   assistantError.value = ''
+  handingOff.value = true
   let answer
   try {
     answer = await api('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria, ghi } })
   } catch (e) {
     assistantError.value = e?.message || 'Lỗi không rõ'
     return
+  } finally {
+    handingOff.value = false
   }
   if (!mounted) return
   // The assistant never sets managers: the ones on the board stay. An 'auto' layout is part of the same undo entry.
@@ -545,7 +555,16 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
   if (!store.swap(next)) return
   goiY.value = { notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [], ...(aiNgoai && { aiNgoai: true }) }
   saveGoiY(storage, draftStoreKey, goiY.value)
-  side.value = null
+  // The card fades while the blocks come in (closed at once with reduced motion); a run opened meanwhile is not closed by this one.
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) side.value = null
+  else {
+    const run = assistantRun.value
+    fading.value = true
+    setTimeout(() => {
+      fading.value = false
+      if (mounted && assistantRun.value === run && side.value === 'assistant') side.value = null
+    }, FADE_MS)
+  }
   runReveal(next)
   listAfterDraw = true
   drawnFromPack = describedDone
@@ -835,15 +854,18 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
-          <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
-          <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
+        <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" :class="aiCentred
+          ? ['absolute inset-0 z-30 flex items-center justify-center overflow-auto bg-paper/70 p-4 transition-opacity duration-500', fading && 'pointer-events-none opacity-0']
+          : 'pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto'">
+          <AssistantNotes v-if="(looseNotes.length || goiY?.aiNgoai) && !aiCentred" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
+          <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2" :class="aiCentred && 'w-full max-w-md'">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
-            <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" @handoff="handoff" @close="side = null" />
+            <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" :handing="handingOff || fading"
+              @handoff="handoff" @close="side = null" @phase="assistantPhase = $event" />
           </div>
         </div>
         <div class="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
-          <p v-if="revealShown" class="flex items-center gap-3 rounded-pill border border-violet bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
+          <p v-if="revealShown" class="ai-vien flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
             Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
             <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
           </p>
