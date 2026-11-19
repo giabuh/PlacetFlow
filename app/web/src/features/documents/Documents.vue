@@ -300,8 +300,9 @@ watch(inject(RELOAD), load)
           </select>
           <input v-else :id="`cap-lai-${f.id}`" v-model="reissuing.values[f.id]" :type="f.type === 'long' ? 'number' : 'text'" :class="input" />
         </UiField>
-        <UiField id="cap-lai-note" label="Lý do cấp lại (ghi vào sổ)" required>
-          <input id="cap-lai-note" v-model="reissuing.note" required maxlength="300" :class="input" />
+        <!-- Not cap-lai-*: those ids are the form's own fields, and a form may have one named "note". -->
+        <UiField id="ly-do-cap-lai" label="Lý do cấp lại (ghi vào sổ)" required>
+          <input id="ly-do-cap-lai" v-model="reissuing.note" required maxlength="300" :class="input" />
         </UiField>
       </template>
     </UiDialog>
