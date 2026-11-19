@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { runLookups, typed, lookupHandler } from '../lookup.js'
 import { reasonsOf, executeDecision } from '../../workflow/rules.js'
-import { SOURCES } from '../../../test/support/test-sources.js'
+import { SOURCES, ENTERPRISE_SOURCES } from '../../../test/support/test-sources.js'
 
 const vars = {
   initiator: 'nv.hcth', soTien: 5,
@@ -131,4 +131,33 @@ test('lookupHandler loads the registry with a service token and returns the look
   assert.equal(out.find((v) => v.name === 'cb_ho_ten').value, 'Đỗ Minh Hải')
   assert.equal(out.length, 7)
   assert.deepEqual(logs, [[{ job: 'j1', variables: 7 }, 'lookup done']])
+})
+
+test('mh_ncc_mst: a hit returns without health check; a miss returns not-found when healthy and throws 503 when an active external source failed refresh', async () => {
+  const v = { lookup_1_ncc: 'mh_ncc_mst:mst=mstNcc', mstNcc: '9900100002' }
+  const hitCalls = []
+  const hitOut = await runLookups(async (_s, path) => {
+    hitCalls.push(path)
+    return [{ mst: '9900100002', ma_ncc: 'NCC-02', ten: 'Công ty B' }]
+  }, 'svc', v, ENTERPRISE_SOURCES)
+  assert.deepEqual(hitCalls, ['/data/mh_ncc_mst?mst=eq.9900100002&limit=2'])
+  assert.equal(hitOut.find((x) => x.name === 'ncc_found').value, true)
+
+  const missOk = await runLookups(async (_s, path) => {
+    if (path.startsWith('/data/mh_ncc_mst?')) return []
+    if (path === '/data/rpc/mh_ncc_mst_loi') return null
+    throw new Error(path)
+  }, 'svc', { ...v, mstNcc: '0310999888' }, ENTERPRISE_SOURCES)
+  assert.equal(missOk.find((x) => x.name === 'ncc_found').value, false)
+
+  await assert.rejects(
+    runLookups(async (_s, path) => {
+      if (path.startsWith('/data/mh_ncc_mst?')) return []
+      if (path === '/data/rpc/mh_ncc_mst_loi') {
+        return { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp (phần mềm Mua hàng)', loi: 'Không tìm thấy máy chủ của link' }
+      }
+      throw new Error(path)
+    }, 'svc', { ...v, mstNcc: '0310999888' }, ENTERPRISE_SOURCES),
+    (err) => err.status === 503 && /làm mới thất bại.*chưa thể kết luận mã số thuế chưa đăng ký/.test(err.message),
+  )
 })

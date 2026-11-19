@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // "lookup" step: reads department data through the registered api views a BPMN names. Every registered column is
 // always set, with a typed default when there is no row: Flowable DMN fails on a variable it has never seen.
+import { HttpError } from '../errors.js'
 import { parseLookups } from '../workflow/bpmn.js'
 import { gw, bffToken } from '../infra/platform.js'
 
@@ -35,10 +36,18 @@ export const loadSources = async (gw, svc) => Object.fromEntries((await gw(svc, 
 
 // One row of a registered source by key, or undefined. limit=2: a key column that is not unique must fail, not route on
 // an arbitrary row. The /try route reads through this too, so it can never query what the lookup step would not.
+// When mh_ncc_mst misses while an active external Mua hàng supplier source failed its refresh, a stale snapshot cannot
+// prove the tax code is unregistered: report the source error instead of setting ncc_found = false.
 export async function readLookupRow(gw, svc, l, source, key) {
   const skip = key === undefined || key === null || key === '' || !canMatch(key, source.cot[l.column].kieu)
   const rows = skip ? [] : await gw(svc, `/data/${l.view}?${l.column}=eq.${encodeURIComponent(String(key))}&limit=2`)
   if (rows.length > 1) throw new Error(`lookup ${l.name}: ${l.view}.${l.column} matched more than one row`)
+  if (!skip && rows.length === 0 && l.view === 'mh_ncc_mst') {
+    const bad = await gw(svc, '/data/rpc/mh_ncc_mst_loi', { method: 'POST', body: {} })
+    if (bad?.loi) {
+      throw new HttpError(503, `Nguồn "${bad.nhan}" làm mới thất bại (${bad.loi}); chưa thể kết luận mã số thuế chưa đăng ký`)
+    }
+  }
   return rows[0]
 }
 

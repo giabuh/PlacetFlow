@@ -5,8 +5,8 @@
 // no web/ folder and web does not import from server/); web/src/features/canvas/__tests__/lookup-key.test.js asserts they are
 // byte-identical. So this file imports nothing.
 
-// shortcut: the source declares no meaning for its key column, so the known one (don_vi = unit) is matched by id; add pairs here as sources do.
-export const KEY_MEANING = { don_vi: 'unit' }
+// shortcut: the source declares no meaning for its key column, so the known ones (don_vi = unit, mst = vendor) are matched by id; add pairs here as sources do.
+export const KEY_MEANING = { don_vi: 'unit', mst: 'vendor' }
 // Start-form field type → source column kind; any other type (file...) holds no key.
 const KIND_OF_FIELD = { long: 'number', string: 'text', enum: 'text' }
 
