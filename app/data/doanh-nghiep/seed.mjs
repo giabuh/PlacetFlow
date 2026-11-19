@@ -341,7 +341,14 @@ export function history(seed = 2026) {
   return [...out, ...LESSON, ...LAPTOP, ...fuller()].map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
 }
 
-const sql = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replace(/'/g, "''")}'`)
+const sql = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : v?.raw ?? `'${String(v).replace(/'/g, "''")}'`)
+// The licence Kho is about to renew: its dates follow the day the demo is installed, at their distance from NOW, so it
+// is still "expiring soon" on any install (on NOW itself they are the dates of ASSETS).
+const RENEWAL = 'TS-003'
+const fromInstall = (date) => {
+  const days = Math.round((Date.parse(date) - Date.parse(NOW)) / 86_400_000)
+  return { raw: `current_date ${days < 0 ? '-' : '+'} ${Math.abs(days)}` }
+}
 const insert = (table, rows, conflict = 'DO NOTHING') => rows.length
   ? `INSERT INTO ${table} (${Object.keys(rows[0]).join(', ')}) VALUES\n${rows.map((x) => `  (${Object.values(x).map(sql).join(', ')})`).join(',\n')}\nON CONFLICT ${conflict};\n`
   : ''
@@ -361,7 +368,7 @@ export function seedSql() {
     insert('mua_hang.ncc', VENDORS),
     insert('ke_toan.doi_tuong', PAYEES),
     insert('ke_toan.loai_chi', CATEGORIES),
-    insert('kho.tai_san', ASSETS),
+    insert('kho.tai_san', ASSETS.map((a) => (a.ma_ts === RENEWAL ? { ...a, ngay_mua: fromInstall(a.ngay_mua), het_bao_hanh: fromInstall(a.het_bao_hanh) } : a))),
     insert('tai_chinh.dinh_muc', BUDGETS),
     insert('tai_chinh.so_chi_cu', history().map((h) => Object.fromEntries(HISTORY_COLUMNS.map((c) => [c, h[c]])))),
     insert('api.vai_tro', ROLES.map((x) => ({ ...x, ten_mau: x.ten, phong_ban_mau: x.phong_ban })),

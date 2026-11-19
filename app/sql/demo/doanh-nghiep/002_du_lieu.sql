@@ -112,7 +112,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO kho.tai_san (ma_ts, ten, ncc_ghi_tay, ngay_mua, het_bao_hanh) VALUES
   ('TS-001', 'Máy in màu A3', 'An Phat', '2026-06-02', '2028-06-02'),
   ('TS-002', 'Kệ kho 5 tầng', 'Thiet bi An Phat', '2026-06-09', '2027-06-09'),
-  ('TS-003', 'Bản quyền phần mềm thiết kế (12 tháng)', 'Phan mem Van Khe', '2025-11-25', '2026-11-25'),
+  ('TS-003', 'Bản quyền phần mềm thiết kế (12 tháng)', 'Phan mem Van Khe', current_date - 341, current_date + 24),
   ('TS-004', 'Xe nâng tay 2,5 tấn', 'Cua hang Minh Chau', '2026-01-14', '2027-01-14'),
   ('TS-005', 'Máy quét mã vạch cầm tay', 'Dien may Thanh Xuan', '2026-02-03', '2026-11-18'),
   ('TS-006', 'Máy tính để bàn bộ phận kho', 'Dien may Thanh Xuan', '2025-12-20', '2026-12-08'),
