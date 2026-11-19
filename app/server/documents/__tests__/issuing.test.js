@@ -71,6 +71,8 @@ function mockIssuing(t, head, seen = {}) {
     }
     if (u.pathname.startsWith('/attachments/documents/')) { seen.filePut = true; return new Response(null, { status: 200 }) }
     if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts.body).p; return Response.json(seen.ledger.id) }
+    if (u.pathname === '/data/can_bo') { seen.staffQuery = decodeURIComponent(parsed.search); return Response.json(seen.staff ?? []) }
+    if (u.pathname === '/data/ns_don_vi') return Response.json([{ ma_dv: 'hcth', ten: 'Hành chính' }])
     if (u.pathname === '/data/cau_hinh') return seen.configDown ? new Response('down', { status: 500 }) : Response.json(seen.configRow ?? [])
     assert.fail(`unexpected ${u.pathname}`)
   })
@@ -109,6 +111,16 @@ test('issue renders the declared template and writes holder, group, metadata and
   assert.deepEqual(ledger.metadata, { don_vi: 'hcth', so_tien: 9000000, org_name: ORG_NAME })
   assert.match(ledger.source_sha256, /^[0-9a-f]{64}$/)
   assert.equal('student_id' in ledger, false)
+  assert.equal(rendered.requester, undefined, 'no staff row: the paper keeps the ids')
+})
+
+test('issue hands the paper the names of the requester, their unit and the approvers, in one staff read', async (t) => {
+  const seen = mockIssuing(t, HEAD, { staff: [{ ma_cb: 'nv.hcth', ho_ten: 'Lê Văn Bình', don_vi: 'hcth' }, { ma_cb: 'tp.hcth', ho_ten: 'Trần Thu Hà', don_vi: 'hcth' }] })
+  let rendered
+  await issue(ISSUE_JOB, ISSUE_VARS, { render: async (template, ctx) => { rendered = ctx; return new Uint8Array([1]) } })
+  assert.equal(seen.staffQuery, '?select=ma_cb,ho_ten,don_vi&ma_cb=in.("nv.hcth","tp.hcth")')
+  assert.deepEqual(rendered.requester, { id: 'nv.hcth', name: 'Lê Văn Bình', unit: 'Hành chính' })
+  assert.equal(rendered.trail[0].byName, 'Trần Thu Hà')
 })
 
 test('re-issue: the request data with the corrections, the changed fields in the note; the amount only goes down', async (t) => {

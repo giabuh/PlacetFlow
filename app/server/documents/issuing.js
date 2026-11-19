@@ -39,6 +39,24 @@ const notIssued = (message) => [
   { name: 'issueError', type: 'string', value: message },
 ]
 const trailOf = (vars) => { try { return JSON.parse(vars.approvalTrail || '[]') } catch { return [] } }
+const quote = (v) => `"${v.replace(/[\\"]/g, '\\$&')}"` // PostgREST in.(…) quoting
+
+// Staff names and their units' names: a paper may leave the company, where an account id means nothing. A student or an
+// unknown account has no row and keeps its id; a failed read only costs the names, never the paper.
+async function staffNames(svc, ids) {
+  const want = [...new Set(ids.filter(Boolean).map(String))]
+  if (!want.length) return new Map()
+  try {
+    const [people, units] = await Promise.all([
+      gw(svc, `/data/can_bo?select=ma_cb,ho_ten,don_vi&ma_cb=in.(${enc(want.map(quote).join(','))})`),
+      gw(svc, '/data/ns_don_vi?select=ma_dv,ten'),
+    ])
+    const unitName = new Map(units.map((u) => [u.ma_dv, u.ten]))
+    return new Map(people.map((p) => [p.ma_cb, { name: p.ho_ten, unit: unitName.get(p.don_vi) ?? p.don_vi ?? '' }]))
+  } catch {
+    return new Map()
+  }
+}
 
 export async function issue(job, vars, { render = renderDocument } = {}) {
   const reasons = reasonsOf(vars[vars.screeningRule])
@@ -137,11 +155,16 @@ async function renderPaper(svc, job, vars, render) {
     docType = vars.docType
     docLabel = names[vars.docType] ?? vars.docType
   }
+  const trail = trailOf(vars)
+  const staff = template === 'giay-xac-nhan' ? new Map() : await staffNames(svc, [vars.initiator, ...trail.map((x) => x.by)])
+  const asker = staff.get(String(vars.initiator ?? ''))
   // Sealed by the event hash: the paper and its verification page must name the same organization for good.
   const metadata = { ...(vars.ledgerAmount && { don_vi: String(vars[vars.ledgerUnit] ?? ''), so_tien: Number(vars[vars.ledgerAmount]) }), org_name: config.orgName }
   const generated = randomUUID()
   const pdf = await render(template, {
-    id: generated, orgName: config.orgName, terms: config.terms, printNationalHeader: config.printNationalHeader, issuedAt, expiresAt: new Date(expiry), processName: processName(def), docLabel, fields, trail: trailOf(vars),
+    id: generated, orgName: config.orgName, terms: config.terms, printNationalHeader: config.printNationalHeader, issuedAt, expiresAt: new Date(expiry), processName: processName(def), docLabel, fields,
+    trail: trail.map((x) => ({ ...x, byName: staff.get(x.by)?.name })),
+    requester: asker && { id: String(vars.initiator), name: asker.name, unit: asker.unit },
     anchor: head ? { seq: head.seq, hash: head.hash } : EMPTY_ANCHOR,
     sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: String(vars.lastApprover ?? ''), vars,
   })
