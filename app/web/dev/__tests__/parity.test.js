@@ -477,7 +477,7 @@ test('the mock catalog, forms and step names are those of the bundled BPMNs', as
 test('mock requests and documents have the BFF shape (the api.requests and api.document_list rows plus what the routes add)', async () => {
   sameShape(await realAll('sv', ['/api/requests']), [F.requests()])
   sameShape([...await realAll('ctsv', ['/api/documents']), ...await realAll('sv', ['/api/documents'])],
-    ['canbo.ctsv', '2280600001'].map((u) => F.documents(u).map((d) => ({ ...d, can_revoke: false }))))
+    ['canbo.ctsv', '2280600001'].map((u) => F.documents(u).map((d) => ({ ...d, can_revoke: false, can_reissue: false }))))
 })
 
 test('mock documents/quyen has the BFF shape', async () => {

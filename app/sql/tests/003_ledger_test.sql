@@ -338,6 +338,47 @@ DO $$ DECLARE a uuid; v jsonb; BEGIN
   ASSERT NOT (v ? 'org_name'), 'an older paper has no sealed name: ' || v::text;
   ASSERT (api.verify_ledger() ->> 'ok')::bool;
 END $$;
+-- Re-issue: only a revoked document, once; the public page shows the revocation's kind, never its note, and links the two.
+DO $$ DECLARE a uuid; b uuid; v jsonb; first jsonb := jsonb_build_object('process_instance_id', 'cap-lai-1', 'holder_id', 'nobody',
+    'doc_type', 'khac', 'pdf_sha256', 'ab', 'approved_by', 'tp', 'issuer_group', 'tp', 'template', 'phieu-xac-nhan-chung');
+  again jsonb; BEGIN
+  a := api.issue_document(first);
+  again := jsonb_build_object('replaces', a, 'pdf_sha256', 'cd', 'note', 'Sửa: Mã số thuế', 'actor', 'tp2');
+  BEGIN PERFORM api.reissue_document(again); ASSERT false, 'not revoked yet';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'cap-lai:%', SQLERRM; END;
+  PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'Thông tin trên văn bản sai: ghi sai mã số thuế', 'actor', 'tp'));
+  b := api.reissue_document(again);
+  ASSERT b <> a;
+  ASSERT api.issue_document(first) = a, 'a retried first issue still answers the first document';
+  v := api.verify_document(jsonb_build_object('id', a));
+  ASSERT v ->> 'revoke_kind' = 'Thông tin trên văn bản sai' AND v ->> 'replaced_by' = b::text, v::text;
+  ASSERT position('ghi sai' IN v::text) = 0, 'the note stays inside';
+  v := api.verify_document(jsonb_build_object('id', b));
+  ASSERT v ->> 'status' = 'hop-le' AND v ->> 'replaces' = a::text AND NOT (v ? 'replaced_by'), v::text;
+  ASSERT (SELECT actor FROM api.document_events WHERE document_id = b) = 'tp2';
+  BEGIN PERFORM api.reissue_document(again); ASSERT false, 'replaced twice';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'cap-lai:%', SQLERRM; END;
+  -- A reason from before the kinds shows no kind.
+  a := api.issue_document(jsonb_build_object('process_instance_id', 'cap-lai-cu', 'holder_id', 'nobody', 'doc_type', 'khac', 'pdf_sha256', 'ab',
+    'approved_by', 'tp', 'template', 'phieu-xac-nhan-chung'));
+  PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'Cấp nhầmlẫn kiểu cũ', 'actor', 'tp'));
+  ASSERT NOT (api.verify_document(jsonb_build_object('id', a)) ? 'revoke_kind');
+  ASSERT (api.verify_ledger() ->> 'ok')::bool;
+END $$;
+-- A re-issue of a budgeted slip: no more money, the same unit.
+DO $$ DECLARE a uuid; BEGIN
+  a := api.issue_document(jsonb_build_object('process_instance_id', 'cap-lai-2', 'holder_id', 'nobody', 'doc_type', 'khac', 'pdf_sha256', 'ab',
+    'approved_by', 'tp', 'issuer_group', 'ban-giam-doc', 'template', 'phieu-phe-duyet', 'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 100)));
+  PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'Cấp nhầm', 'actor', 'tp'));
+  BEGIN PERFORM api.reissue_document(jsonb_build_object('replaces', a, 'pdf_sha256', 'cd', 'note', 'n', 'actor', 'tp',
+    'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 101))); ASSERT false, 'more money';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'cap-lai:%', SQLERRM; END;
+  BEGIN PERFORM api.reissue_document(jsonb_build_object('replaces', a, 'pdf_sha256', 'cd', 'note', 'n', 'actor', 'tp',
+    'metadata', jsonb_build_object('don_vi', 'y', 'so_tien', 100))); ASSERT false, 'another unit';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'cap-lai:%', SQLERRM; END;
+  ASSERT api.reissue_document(jsonb_build_object('replaces', a, 'pdf_sha256', 'cd', 'note', 'n', 'actor', 'tp',
+    'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 90))) IS NOT NULL;
+END $$;
 RESET ROLE;
 DO $$ DECLARE v jsonb; BEGIN
   BEGIN UPDATE api.document_events SET reason = 'x'; ASSERT false, 'update must fail';

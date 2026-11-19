@@ -205,7 +205,9 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const trail = parseTrail(v.approvalTrail)
   const graph = flowGraph(doc)
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
-  const documentId = v.documentId || null
+  // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
+  const [newest] = v.documentId ? await gw(svc, `/data/documents?process_instance_id=eq.${pid}&select=id&order=issued_at.desc&limit=1`) : []
+  const documentId = newest?.id ?? (v.documentId || null)
   const seals = await sealsOf(gw, svc, req.params.pid, req.log)
   const events = [
     { at: hist.startTime, text: `Gửi ${t(terms, 'deNghi')}` },

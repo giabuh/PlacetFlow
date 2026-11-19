@@ -7,6 +7,7 @@
 
 ### Added
 
+- **Thu hồi có loại lý do, cấp lại văn bản đã thu hồi.** Thu hồi chọn một loại lý do (Cấp nhầm, Thông tin trên văn bản sai, Hết nhu cầu sử dụng, Lý do khác; trang kiểm chứng công khai chỉ hiện loại) kèm ghi chú nội bộ. Nhóm đã cấp bấm **Cấp lại** để cấp một lần văn bản mới từ dữ liệu của đề nghị, sửa các mục sai: không qua duyệt lại, số tiền không được tăng, đơn vị giữ nguyên, ngân sách được kiểm lại. Sổ ghi nối hai văn bản và ghi ai cấp lại, đổi gì; mã băm cũ vẫn kiểm đúng.
 - **Từ điển dữ liệu** trên trang Liên thông (quản trị hệ thống): mỗi khái niệm dùng chung cho biết nguồn nào mang nó, nguồn nào là gốc, quy trình nào đọc nó, kèm cảnh báo khi chưa có hay có nhiều nguồn gốc. Khối **Ngân sách đã dùng** so số của sổ ghi với số của đồ thị theo từng đơn vị (**Khớp**, **Lệch**). `GET /api/admin/lien-thong/nguon` trả thêm `tuDien`. Bảng **Nền dữ liệu** trong [ARCHITECTURE.md](docs/ARCHITECTURE.md#nền-dữ-liệu) ghi đang chạy, nơi xem và phần chưa có. Không có SQL mới.
 - Trang giới thiệu PlacetFlow trước khi đăng nhập, theo tổ chức đang chạy (tên, từ ngữ, bộ mẫu); `up.sh` hỏi chọn bộ mẫu ở lần chạy đầu, `reset-demo.sh` hỏi lại và có `--goi mac-dinh` để về bộ mẫu doanh nghiệp.
 - **Trợ lý làm giúp người duyệt.** Trên Hộp việc, một hồ sơ đang mở hoặc Tổng quan, câu nhờ làm việc không còn chỉ được trả lời: trợ lý chuẩn bị sẵn một thẻ để người duyệt xem lại, và không có gì chạy cho tới khi họ bấm xác nhận.

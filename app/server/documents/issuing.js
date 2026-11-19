@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { gw, bffToken, putFile, getFile } from '../infra/platform.js'
 import { docTypeNames } from '../requests/screening.js'
 import { reasonsOf } from '../workflow/rules.js'
-import { describe, processName } from '../workflow/forms.js'
+import { describe, processName, toVariables } from '../workflow/forms.js'
+import { HttpError } from '../errors.js'
 import { renderDocument, sha256Hex } from './documents.js'
 import { EMPTY_ANCHOR } from './anchors.js'
 import { readConfig, loadConfig } from '../org/config.js'
@@ -46,6 +47,71 @@ export async function issue(job, vars, { render = renderDocument } = {}) {
   if (blocked) return notIssued(blocked)
 
   const svc = await bffToken()
+  const paper = await renderPaper(svc, job, vars, render)
+  const id = await gw(svc, '/data/rpc/issue_document', {
+    method: 'POST',
+    body: {
+      p: {
+        ...paper, process_instance_id: job.processInstanceId, holder_id: String(vars.initiator ?? ''),
+        approved_by: String(vars.lastApprover ?? ''), issuer_group: vars.lastApproverGroup || null,
+        is_exception: reasons.length > 0, exception_note: reasons.length ? exceptionNote : null,
+      },
+    },
+  })
+  return issued(id)
+}
+
+// The form fields an issuing officer may correct when re-issuing: what the requester typed, but not the file, the unit
+// the budget is charged to, nor a field the process computed. The amount may only go down (checked again in the ledger).
+export const editable = (props, vars) => props.filter((p) => p.writable && p.id !== 'attachment' && p.id !== vars.ledgerUnit
+  && ['string', 'long', 'enum'].includes(p.type))
+
+// A revoked document issued again from its request's data, with the officer's corrections (spec cấp lại). doc: the row
+// of api.document_list; edits: { field id: value }; note: why. Returns the new id; a ledger refusal is a 409.
+export async function reissue(doc, edits, { actor, note }, { render = renderDocument } = {}) {
+  const svc = await bffToken()
+  const { hist, vars, fields } = await requestOf(svc, doc.id)
+  const typed = Object.fromEntries(toVariables(fields, { ...Object.fromEntries(fields.map((p) => [p.id, vars[p.id]])), ...pick(edits, fields) })
+    .map((v) => [v.name, v.value]))
+  if (vars.ledgerAmount && Number(typed[vars.ledgerAmount]) > Number(vars[vars.ledgerAmount])) {
+    throw new HttpError(400, 'Số tiền khi cấp lại không được lớn hơn số đã duyệt')
+  }
+  const changed = fields.filter((p) => String(typed[p.id] ?? '') !== String(vars[p.id] ?? '')).map((p) => p.name)
+  const paper = await renderPaper(svc, { processDefinitionId: hist.processDefinitionId }, { ...vars, ...typed }, render)
+  try {
+    return await gw(svc, '/data/rpc/reissue_document', {
+      method: 'POST',
+      body: { p: { ...paper, replaces: doc.id, actor, note: changed.length ? `${note} · Sửa: ${changed.join(', ')}` : note } },
+    })
+  } catch (e) {
+    const m = String(e.detail ?? '').match(/"message":"(?:cap-lai|dinh-muc|quota): ([^"]*)"/)
+    if (m) throw new HttpError(409, /dinh-muc/.test(e.detail) ? 'Định mức còn lại không đủ để cấp lại' : `Không cấp lại được: ${m[1]}`)
+    throw e
+  }
+}
+const pick = (edits, fields) => Object.fromEntries(fields.filter((p) => Object.hasOwn(edits ?? {}, p.id)).map((p) => [p.id, edits[p.id]]))
+
+// The request behind a document: its history, its variables and the fields an officer may correct.
+async function requestOf(svc, id) {
+  const [row] = await gw(svc, `/data/documents?id=eq.${enc(id)}&select=process_instance_id`)
+  const pid = enc(row.process_instance_id)
+  const [hist, list] = await Promise.all([
+    gw(svc, `/workflow/history/historic-process-instances/${pid}`),
+    gw(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
+  ])
+  const vars = Object.fromEntries(list.data.map((x) => [x.variable.name, x.variable.value]))
+  const form = await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(hist.processDefinitionId)}`)
+  return { hist, vars, fields: editable(form.formProperties, vars) }
+}
+
+// The re-issue form: each correctable field with its value as issued.
+export async function reissueFields(id) {
+  const { vars, fields } = await requestOf(await bffToken(), id)
+  return fields.map(({ id: f, name, type, required, enumValues }) => ({ id: f, name, type, required, enumValues, value: vars[f] ?? null }))
+}
+
+// Renders the template the process names and stores the PDF: the ledger fields of the paper, before its row is written.
+async function renderPaper(svc, job, vars, render) {
   const template = vars.documentTemplate || 'phieu-xac-nhan-chung'
   const issuedAt = new Date()
   // The ledger head is read just before rendering so the paper prints the newest line it can.
@@ -82,18 +148,7 @@ export async function issue(job, vars, { render = renderDocument } = {}) {
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.
   await putFile(`documents/${generated}.pdf`, pdf, 'application/pdf')
-  const id = await gw(svc, '/data/rpc/issue_document', {
-    method: 'POST',
-    body: {
-      p: {
-        id: generated, process_instance_id: job.processInstanceId, holder_id: String(vars.initiator ?? ''), doc_type: docType,
-        pdf_sha256: sha256Hex(pdf), approved_by: String(vars.lastApprover ?? ''), issuer_group: vars.lastApproverGroup || null,
-        process_key: def.key, template, metadata, source_sha256: sourceSha256,
-        is_exception: reasons.length > 0, exception_note: reasons.length ? exceptionNote : null,
-      },
-    },
-  })
-  return issued(id)
+  return { id: generated, doc_type: docType, pdf_sha256: sha256Hex(pdf), process_key: def.key, template, metadata, source_sha256: sourceSha256 }
 }
 
 // A retry after a committed issue must not re-run anything: the request's own document would count against it.

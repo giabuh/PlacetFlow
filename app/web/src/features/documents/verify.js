@@ -13,6 +13,7 @@ import '../../theme.css'
 import { date, dateTime } from '../../core/format.js'
 import { toneOf } from '../../ui/status.js'
 import { readMemory, writeMemory, forgetMemory, verifyQuery, nextMemory, shownAnchor } from './anchor-memory.js'
+import { docCode } from './thu-hoi.js'
 
 // Token classes for the nodes built below (Tailwind reads them from this file).
 const CLS = {
@@ -37,6 +38,7 @@ const CLS = {
   ok: 'font-semibold text-green',
   bad: 'font-semibold text-red',
   error: 'rounded-button border-l-3 border-red bg-red-tint px-3.5 py-2.5 text-red-deep',
+  link: 'font-mono text-blue hover:underline',
 }
 
 const STATUS = {
@@ -130,6 +132,11 @@ function render(doc, ctx) {
   ]
   const dl = el('dl', { className: CLS.details })
   for (const [k, v] of rows) dl.append(el('dt', { className: CLS.dt, textContent: k }), el('dd', { className: CLS.dd, textContent: v }))
+  // The revocation's kind only (the note stays inside), and the paper that replaced this one or that this one replaced.
+  if (doc.revoke_kind) dl.append(el('dt', { className: CLS.dt, textContent: 'Lý do thu hồi' }), el('dd', { className: CLS.dd, textContent: doc.revoke_kind }))
+  for (const [k, id] of [['Thay bằng', doc.replaced_by], ['Cấp lại thay cho', doc.replaces]]) {
+    if (id) dl.append(el('dt', { className: CLS.dt, textContent: k }), el('dd', { className: CLS.dd }, el('a', { href: `/v/${id}`, className: CLS.link, textContent: `${docCode(id, doc.issued_at)} →` })))
+  }
   out.append(dl, checker([doc.pdf_sha256, doc.source_sha256].filter(Boolean)))
   return out
 }

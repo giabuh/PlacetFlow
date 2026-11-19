@@ -12,7 +12,7 @@ import * as platform from './infra/platform.js'
 import * as agent from './ai/agent.js'
 import { startWorker } from './workflow/workers.js'
 import { screenHandler, reviewContent as screenContent } from './requests/screening.js'
-import { issueHandler } from './documents/issuing.js'
+import { issueHandler, reissue, reissueFields } from './documents/issuing.js'
 import { DEMO_DATA } from './workflow/templates.js'
 import { ORG_NAME } from './org/config.js'
 import { servesSample } from './org/public.js'
@@ -167,7 +167,8 @@ const troLyChat = deps.troLyChat ?? createTroLyChat({ mm: mmChat, troLy, nhatKy,
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps, aiLimit, words, w, W,
   draftForm, suggestClarification, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc }
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
+  reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
