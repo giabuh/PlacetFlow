@@ -20,7 +20,7 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp dữ l
 
 ## Tên và từ ngữ của tổ chức
 
-Dùng được ngay với các từ chuẩn, không cần cấu hình gì trước. Người có vai trò `ban-giam-doc` đổi tên tổ chức, 10 từ thường gặp (hồ sơ, đề nghị, văn bản, quy trình, người gửi, người duyệt, người nhận, đơn vị, phòng ban, hộp việc) và công tắc in quốc hiệu ở màn hình **Cài đặt**. Thay đổi chỉ áp dụng cho giấy cấp từ nay. Tên dài từ 1 đến 100 ký tự sau khi cắt khoảng trắng, không chứa ký tự không hiển thị gì và phải có ít nhất một chữ cái hoặc chữ số. Giới hạn:
+Dùng được ngay với các từ chuẩn, không cần cấu hình gì trước. Người có vai trò `ban-giam-doc` đổi tên tổ chức, 10 từ thường gặp (hồ sơ, đề nghị, văn bản, quy trình, người gửi, người duyệt, người nhận, đơn vị, phòng ban, hộp việc) và công tắc in quốc hiệu ở màn hình **Cài đặt**. Khi chưa ai lưu Cài đặt, giấy in quốc hiệu, trừ bản demo doanh nghiệp (`DEMO_ORG=doanh-nghiep`): phiếu duyệt nội bộ của công ty không mang quốc hiệu, và gói `app/goi/doanh-nghiep` cũng tắt. Thay đổi chỉ áp dụng cho giấy cấp từ nay. Tên dài từ 1 đến 100 ký tự sau khi cắt khoảng trắng, không chứa ký tự không hiển thị gì và phải có ít nhất một chữ cái hoặc chữ số. Giới hạn:
 
 - Văn bản do AI viết không đổi theo từ ngữ: màn hình có thể ghi "phiếu yêu cầu" trong khi lý do của AI ghi "hồ sơ"; lời nhắc của AI được giữ nguyên như đã đo.
 - Trang đăng nhập không hiện tên tổ chức.

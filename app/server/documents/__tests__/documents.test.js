@@ -205,6 +205,20 @@ test('the record prints the name it was given, and the national header unless sw
   assert.doesNotMatch(await paperText({ orgName: 'Công ty Thử Nghiệm', printNationalHeader: false }), /CỘNG HÒA/)
 })
 
+test('the approval slip names the requester, their unit and the approvers, and no longer prints the budget left', { skip }, async () => {
+  const slip = async (over) => (await extractInWorker(await renderDocument('phieu-phe-duyet', { ...record, ...over }))).replace(/\s+/g, ' ')
+  const named = await slip({ requester: { id: 'nv.hcth', name: 'Lê Văn Bình', unit: 'Hành chính' },
+    trail: record.trail.map((s) => ({ ...s, byName: 'Trần Thu Hà' })) })
+  assert.match(named, /Người đề nghị: Lê Văn Bình \(nv\.hcth\)/)
+  assert.match(named, /Đơn vị: Hành chính/)
+  assert.match(named, /Duyệt · Trần Thu Hà \(tp\.hcth\)/)
+  assert.doesNotMatch(named, /Định mức còn lại/)
+  // No staff row (a student, an unknown account): the ids as before.
+  const plain = await slip({})
+  assert.doesNotMatch(plain, /Người đề nghị/)
+  assert.match(plain, /tp\.hcth \(tp-hcth\)/)
+})
+
 test('a name holding characters the font lacks still gives a paper, for every template', { skip }, async () => {
   for (const template of ['phieu-xac-nhan-chung', 'phieu-phe-duyet', 'giay-xac-nhan']) {
     const bytes = await renderDocument(template, { ...record, orgName: 'Công ty Thử Nghiệm 📄 中文', student: certificate.student, docLabel: 'X', purpose: 'Y', approvedBy: 'z' })

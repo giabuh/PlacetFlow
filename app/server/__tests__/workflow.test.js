@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { SOURCES } from '../../test/support/test-sources.js'
 import { NOT_ADMIN } from '../workflow/ownership.js'
 import { validateBpmn } from '../workflow/validate.js'
-import { ORG_NAME, clearConfigCache } from '../org/config.js'
+import { ORG_NAME, NATIONAL_HEADER, clearConfigCache } from '../org/config.js'
 import { DEFAULT_TERMS } from '../org/terms.js'
 
 const BPMN_XML = readFileSync(new URL('../../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url), 'utf8')
@@ -1424,7 +1424,7 @@ test('GET /api/config: any signed-in user, defaults filled in, and it survives a
   const { state, app, call } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/api/config' })).statusCode, 401)
   const first = (await call('/api/config', undefined, 'GET')).json()
-  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: true })
+  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER })
   clearConfigCache()
   state.failConfig = true
   assert.deepEqual((await call('/api/config', undefined, 'GET')).json(), first)
@@ -1468,7 +1468,7 @@ test('GET /api/config survives a token failure: the last value, else the default
   state.tokenDown = true
   const cold = await call('/api/config', undefined, 'GET')
   assert.equal(cold.statusCode, 200, cold.body)
-  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: true })
+  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER })
   assert.equal(state.paths.at(-1).token, null, 'the read is tried without a token, so it fails and warns')
   state.tokenDown = false
   state.user = { username: 'lead', roles: ['ban-giam-doc'] }
