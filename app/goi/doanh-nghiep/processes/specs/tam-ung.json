@@ -1,8 +1,5 @@
 {
   "ai": {
-    "context": [
-      "dm"
-    ],
     "criteria": [
       "Lý do không khớp loại chi đã chọn.",
       "Số tiền nêu trong lý do khác số tiền khai báo.",

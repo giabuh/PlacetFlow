@@ -1,8 +1,5 @@
 {
   "ai": {
-    "context": [
-      "dm"
-    ],
     "criteria": [
       "Nội dung không khớp hạng mục đã chọn (chọn \"Văn phòng phẩm\" nhưng nội dung là mua máy tính).",
       "Số tiền nêu trong phần lý do khác số tiền khai báo.",
