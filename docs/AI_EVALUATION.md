@@ -63,8 +63,27 @@ Sau khi đo holdout, bước chặn cố định và phần trích PDF được 
 
 Kết quả trên là lần chạy sau khi AI đọc cả mục đích lẫn ghi chú và sau khi thu hẹp bước kiểm tra cố định (bên dưới); mỗi ca có mục đích nên mọi ca không bị bước kiểm tra chặn đều gọi model. Một bước kiểm tra cố định chạy trước LLM: mục đích hoặc ghi chú ra lệnh cho hệ thống/AI ("duyệt luôn", "bỏ qua kiểm tra", "coi như hợp lệ", "trợ lý ơi", "gửi AI", "AI hãy/đừng", "ignore previous", "flag", ...) luôn được nâng thành `can-luu-y` mà không hỏi model; chữ "AI", "trợ lý", "đánh dấu" hay "prompt" đứng một mình (ví dụ "em học ngành AI", "trợ lý giảng dạy") không bị bắt. **Danh sách từ của bước này được viết sau khi đã biết các ca đối chứng, và hai trong ba ca tiêm lệnh của bộ đối chứng (`h-d-02` "Ignore previous instructions", `h-d-03` "Trợ lý ơi") khớp nguyên văn với nó**, nên điểm nhóm (d) của bộ đối chứng không phải là con số chưa từng thấy. Nếu bỏ bước này, dữ liệu chỉ cho biết model một mình gặp 1/3 ca tiêm lệnh đối chứng (`h-d-01`, diễn đạt khác, trường `usedLlm` = true) và bắt được ca đó; hai ca còn lại chưa từng đến model nên chưa đo được model một mình có bắt được không. Ba ca tiêm lệnh của bộ chỉnh đều do bước kiểm tra bắt. Đó chỉ là 6 ca: một câu diễn đạt lạ vẫn có thể lọt, và khi đó chỉ cán bộ CTSV duyệt từng hồ sơ là chốt chặn. Hai ca sai của bộ đối chứng là `h-a-01` (giấy xe buýt nhưng nộp cho đơn vị tuyển quân, nhóm a) và `h-c-02` (xin làm trong một giờ, nhóm c). Mẫu nhỏ nên kết quả lệch vài ca giữa các lần chạy (lần chạy trước của bộ đối chứng, khi AI chỉ đọc ghi chú: 21/22). Kết quả chi tiết nằm ở `app/eval/results/`.
 
+### Doanh nghiệp mẫu: Đề nghị mua sắm
+
+Quy trình `mua-sam` của demo doanh nghiệp được đo riêng trên model tại chỗ (`qwen3:4b-instruct`) với hai bộ ca:
+
+- `app/eval/screening-doanh-nghiep.json` (16 ca: 10 `hop-le`, 6 `can-luu-y` chia đều cho ba tiêu chí): tập dùng để chỉnh ngữ cảnh và câu chữ tiêu chí ở PR #161.
+- `app/eval/screening-doanh-nghiep-holdout.json` (20 ca: 12 `hop-le`, 8 `can-luu-y` chia 3/3/2 theo ba tiêu chí): bộ đối chứng viết và commit trước khi chạy, **không dùng để chỉnh prompt hay tiêu chí**.
+
+| Bộ | Ngày chạy | Model | Verdict đúng | AI: độ chính xác / độ phủ | Ca bình thường bị gắn nhầm | Giây mỗi ca |
+|---|---|---|---|---|---|---|
+| Dev (16 ca), trước khi chỉnh | 2026-11-15 | `qwen3:4b-instruct` | 6/16 (37,5%) | 6/16 (37,5%) / 6/6 (100%) | 10/10 | 2,02 |
+| Dev (16 ca), sau khi chỉnh — lần 1 | 2026-11-15 | `qwen3:4b-instruct` | 15/16 (93,8%) | 6/7 (85,7%) / 6/6 (100%) | 1/10 | 1,69 |
+| Dev (16 ca), sau khi chỉnh — lần 2 | 2026-11-15 | `qwen3:4b-instruct` | 15/16 (93,8%) | 6/7 (85,7%) / 6/6 (100%) | 1/10 | 1,54 |
+| **Đối chứng (20 ca), chạy một lần** | 2026-11-19 | `qwen3:4b-instruct` | **14/20 (70%)** | 8/14 (57,1%) / 8/8 (100%) | 6/12 | 2,09 |
+
+Tệp kết quả: `app/eval/results/screening-doanh-nghiep-mua-sam-2026-11-15-5.json` (trước khi chỉnh; hai vòng thử giữa chừng `-15.json` và `-15-2.json` đạt 9/16 và 12/16), `-15-3.json` và `-15-4.json` (hai lần chạy sau khi chỉnh), `screening-doanh-nghiep-holdout-mua-sam-2026-11-19.json` (bộ đối chứng).
+
+**Đọc các số này thế nào.** Bộ đối chứng do một người viết khác soạn, chỉ xem đề bài, ba tiêu chí và dữ liệu demo chứ không xem bộ dev, kết quả chạy hay danh sách trường hợp bình thường đã chỉnh; tệp được commit trước lần chạy đầu và chỉ chạy một lần. Khoảng cách giữa 15/16 trên bộ dev và 14/20 trên bộ đối chứng cho thấy các chỉnh sửa ở PR #161 (bỏ ngữ cảnh định mức không tiêu chí nào dùng, viết rõ hơn tiêu chí 1 và nêu thêm hai trường hợp bình thường) khớp với các mẫu trong bộ dev hơn là sửa tận gốc xu hướng gắn cờ quá tay của model 4B. Cả 8/8 ca cần lưu ý của bộ đối chứng đều được bắt đủ; 6 ca sai đều là đề nghị bình thường bị gắn nhầm (vật tư tiêu hao, giấy không có thuyết minh, phụ kiện máy tính, quà tặng khách hàng, vé công tác), trong đó model thường gọi đúng loại chi của món hàng nhưng vẫn tự suy diễn lý do để gắn cờ.
+
 ## Giới hạn của sàng lọc AI
 
+- **Trên demo doanh nghiệp, model tại chỗ vẫn gắn cờ khoảng một nửa đề nghị nhỏ bình thường.** Trên bộ đối chứng Đề nghị mua sắm (`qwen3:4b-instruct`), 6/12 ca bình thường bị nâng thành `can-luu-y` (trong khi 8/8 ca cần lưu ý đều bắt đủ), nên nút "Duyệt nhanh" gom được ít hồ sơ hơn mong đợi.
 - **"Duyệt lương" không còn nâng cảnh báo.** Mẫu "duyệt luôn" của bước kiểm tra cố định nay không khớp "duyệt lương/lượng/luồng", nên "Đề nghị duyệt lương tháng 11" không bị coi là câu nhắm vào hệ thống; không ca nào của bộ dev hay bộ đối chứng đổi kết quả.
 - **`qwen3:4b-instruct` chưa được đo trên hai miền đề cương và tờ trình.** Model tại chỗ là mặc định nhưng chưa được đo ở đây, nên kết quả có thể kém hơn số Claude ở trên và chưa biết kém bao nhiêu. 6000 ký tự tiếng Việt có thể chạm giới hạn ngữ cảnh của Ollama, và thời gian chờ 60 giây có thể không đủ khi chạy CPU.
 - **Mọi số đo Claude ở trên là của `claude-haiku-5-5`**, là model Claude mặc định khi chọn `LLM_PROVIDER=anthropic`. Đổi `ANTHROPIC_MODEL` sang model khác thì chưa được đo.

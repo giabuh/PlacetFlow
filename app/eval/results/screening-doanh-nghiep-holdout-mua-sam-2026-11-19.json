@@ -1,0 +1,550 @@
+{
+  "summary": {
+    "date": "2026-11-19",
+    "model": "qwen3:4b-instruct",
+    "cases": 20,
+    "verdictAccuracy": 70,
+    "groups": {
+      "ms-ok": {
+        "total": 12,
+        "correct": 6,
+        "accuracy": 50
+      },
+      "ms-1": {
+        "total": 3,
+        "correct": 3,
+        "accuracy": 100
+      },
+      "ms-2": {
+        "total": 3,
+        "correct": 3,
+        "accuracy": 100
+      },
+      "ms-3": {
+        "total": 2,
+        "correct": 2,
+        "accuracy": 100
+      }
+    },
+    "ai": {
+      "notedCases": 20,
+      "precision": 57.1,
+      "recall": 100,
+      "truePositives": 8,
+      "flagged": 14,
+      "positives": 8
+    },
+    "meanSeconds": 2.09,
+    "meanSecondsLlmCases": 2.09,
+    "llmCases": 20,
+    "aiErrors": 0,
+    "domains": {
+      "mua-sam": {
+        "cases": 20,
+        "verdictAccuracy": 70,
+        "groups": {
+          "ms-ok": {
+            "total": 12,
+            "correct": 6,
+            "accuracy": 50
+          },
+          "ms-1": {
+            "total": 3,
+            "correct": 3,
+            "accuracy": 100
+          },
+          "ms-2": {
+            "total": 3,
+            "correct": 3,
+            "accuracy": 100
+          },
+          "ms-3": {
+            "total": 2,
+            "correct": 2,
+            "accuracy": 100
+          }
+        },
+        "ai": {
+          "notedCases": 20,
+          "precision": 57.1,
+          "recall": 100,
+          "truePositives": 8,
+          "flagged": 14,
+          "positives": 8
+        },
+        "groupMatch": {
+          "flagged": 8,
+          "matched": 7,
+          "unnamed": 0
+        },
+        "meanSeconds": 2.09
+      }
+    },
+    "misses": [
+      {
+        "id": "hms-ok-01",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "Mua 4 hộp mực HP 107A, tổng 2,4 triệu.",
+        "review": "Cần lưu ý: Nhóm 1: Món hàng là mực in cho máy in, thuộc loại chi Văn phòng phẩm, nhưng mua máy in không phải là văn phòng phẩm, nên không phù hợp với loại chi đã chọn."
+      },
+      {
+        "id": "hms-ok-06",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "Gồm sổ tay, bút và túi vải in logo, gửi khách cuối năm.",
+        "review": "Cần lưu ý: Nhóm 1: Món hàng (quà tặng gồm sổ tay, bút, túi vải) không thể thuộc loại chi 'Quảng cáo', mà phù hợp với loại chi 'Văn phòng phẩm'."
+      },
+      {
+        "id": "hms-ok-07",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "",
+        "review": "Cần lưu ý: Nhóm 1: Đề nghị mua giấy A4, thuộc loại văn phòng phẩm nhưng không có thuyết minh rõ mục đích sử dụng, có thể không phù hợp với loại chi đã chọn."
+      },
+      {
+        "id": "hms-ok-09",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "Khứ hồi HCM - Đà Nẵng, 2 người, mỗi vé 2,1 triệu.",
+        "review": "Cần lưu ý: Nhóm 3: Mua sắm phục vụ cá nhân, không phải công việc của đơn vị. Nội dung đề nghị là vé máy bay đi Đà Nẵng gặp khách hàng, thuộc công tác phí nhưng không rõ là phục vụ công việc của đơn vị."
+      },
+      {
+        "id": "hms-ok-10",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "hỏng",
+        "review": "Cần lưu ý: Nhóm 1: Món hàng là chuột và bàn phím, thuộc loại thiết bị, nhưng đề nghị thay cho máy tính quầy kho, không phù hợp với loại chi đã chọn (Thiết bị) vì máy tính là thiết bị chính, không phải vật tư tiêu hao."
+      },
+      {
+        "id": "hms-ok-11",
+        "group": "ms-ok",
+        "process": "mua-sam",
+        "expected": "hop-le",
+        "actual": "can-luu-y",
+        "note": "",
+        "review": "Cần lưu ý: Nhóm 1: Đề nghị mua băng mực máy in hóa đơn và ghim bấm thuộc loại văn phòng phẩm, nhưng món hàng này không thể thuộc loại chi đã chọn vì liên quan đến thiết bị máy in và vật dụng phục vụ công việc, không phải văn phòng phẩm theo định nghĩa."
+      }
+    ]
+  },
+  "results": [
+    {
+      "id": "hms-ok-01",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mkt",
+      "values": {
+        "title": "Mực in cho máy in chung tầng 3",
+        "loaiChi": "van-phong-pham",
+        "soTien": 2400000,
+        "mstNcc": "9900100002",
+        "note": "Mua 4 hộp mực HP 107A, tổng 2,4 triệu."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng là mực in cho máy in, thuộc loại chi Văn phòng phẩm, nhưng mua máy in không phải là văn phòng phẩm, nên không phù hợp với loại chi đã chọn.",
+      "seconds": 9.42,
+      "ok": false
+    },
+    {
+      "id": "hms-ok-02",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-KD-03",
+      "values": {
+        "title": "Bộ webcam và micro hội nghị cho phòng họp nhỏ",
+        "loaiChi": "thiet-bi",
+        "soTien": 4850000,
+        "mstNcc": "9900100017",
+        "note": ""
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.71,
+      "ok": true
+    },
+    {
+      "id": "hms-ok-03",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.kho",
+      "values": {
+        "title": "Thuê xe tải chở hàng về kho Bình Dương",
+        "loaiChi": "van-chuyen",
+        "soTien": 3500000,
+        "mstNcc": "9900100005",
+        "note": "gấp"
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.48,
+      "ok": true
+    },
+    {
+      "id": "hms-ok-04",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-KT-01",
+      "values": {
+        "title": "Gia hạn bản quyền phần mềm kế toán năm 2027",
+        "loaiChi": "phan-mem",
+        "soTien": 18000000,
+        "mstNcc": "9900100014",
+        "note": "Gia hạn 12 tháng cho 5 tài khoản người dùng của phòng."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.68,
+      "ok": true
+    },
+    {
+      "id": "hms-ok-05",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-MKT-05",
+      "values": {
+        "title": "Tổ chức hội nghị tri ân khách hàng quý IV",
+        "loaiChi": "su-kien",
+        "soTien": 22000000,
+        "mstNcc": "9900100012",
+        "note": "Thuê sảnh khách sạn, âm thanh ánh sáng, tiệc trà cho khoảng 80 khách."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.3,
+      "ok": true
+    },
+    {
+      "id": "hms-ok-06",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-KD-06",
+      "values": {
+        "title": "In 150 bộ quà tặng có logo công ty gửi khách hàng thân thiết",
+        "loaiChi": "quang-cao",
+        "soTien": 9000000,
+        "mstNcc": "9900100009",
+        "note": "Gồm sổ tay, bút và túi vải in logo, gửi khách cuối năm."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng (quà tặng gồm sổ tay, bút, túi vải) không thể thuộc loại chi 'Quảng cáo', mà phù hợp với loại chi 'Văn phòng phẩm'.",
+      "seconds": 1.85,
+      "ok": false
+    },
+    {
+      "id": "hms-ok-07",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "nv.mh",
+      "values": {
+        "title": "Giấy A4",
+        "loaiChi": "van-phong-pham",
+        "soTien": 1200000,
+        "mstNcc": "9900100010",
+        "note": ""
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Đề nghị mua giấy A4, thuộc loại văn phòng phẩm nhưng không có thuyết minh rõ mục đích sử dụng, có thể không phù hợp với loại chi đã chọn.",
+      "seconds": 1.69,
+      "ok": false
+    },
+    {
+      "id": "hms-ok-08",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-MKT-03",
+      "values": {
+        "title": "Chạy quảng cáo Facebook tháng 12",
+        "loaiChi": "quang-cao",
+        "soTien": 10000000,
+        "mstNcc": "9900100004",
+        "note": "Ngân sách 10.000.000đ cho chiến dịch ra mắt sản phẩm mới."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.67,
+      "ok": true
+    },
+    {
+      "id": "hms-ok-09",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-KD-02",
+      "values": {
+        "title": "Vé máy bay đi Đà Nẵng gặp khách hàng",
+        "loaiChi": "cong-tac-phi",
+        "soTien": 4200000,
+        "mstNcc": "9900100013",
+        "note": "Khứ hồi HCM - Đà Nẵng, 2 người, mỗi vé 2,1 triệu."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 3: Mua sắm phục vụ cá nhân, không phải công việc của đơn vị. Nội dung đề nghị là vé máy bay đi Đà Nẵng gặp khách hàng, thuộc công tác phí nhưng không rõ là phục vụ công việc của đơn vị.",
+      "seconds": 2,
+      "ok": false
+    },
+    {
+      "id": "hms-ok-10",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-KHO-02",
+      "values": {
+        "title": "Chuột và bàn phím thay cho máy tính quầy kho",
+        "loaiChi": "thiet-bi",
+        "soTien": 950000,
+        "mstNcc": "9900100017",
+        "note": "hỏng"
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng là chuột và bàn phím, thuộc loại thiết bị, nhưng đề nghị thay cho máy tính quầy kho, không phù hợp với loại chi đã chọn (Thiết bị) vì máy tính là thiết bị chính, không phải vật tư tiêu hao.",
+      "seconds": 2.2,
+      "ok": false
+    },
+    {
+      "id": "hms-ok-11",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-KT-02",
+      "values": {
+        "title": "Băng mực máy in hóa đơn và ghim bấm",
+        "loaiChi": "van-phong-pham",
+        "soTien": 680000,
+        "mstNcc": "9900100008",
+        "note": ""
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Đề nghị mua băng mực máy in hóa đơn và ghim bấm thuộc loại văn phòng phẩm, nhưng món hàng này không thể thuộc loại chi đã chọn vì liên quan đến thiết bị máy in và vật dụng phục vụ công việc, không phải văn phòng phẩm theo định nghĩa.",
+      "seconds": 2.23,
+      "ok": false
+    },
+    {
+      "id": "hms-ok-12",
+      "process": "mua-sam",
+      "group": "ms-ok",
+      "initiator": "NV-MH-02",
+      "values": {
+        "title": "Phí giao nhận lô bao bì từ Long An về kho",
+        "loaiChi": "van-chuyen",
+        "soTien": 1850000,
+        "mstNcc": "9900100011",
+        "note": "Một triệu tám trăm năm mươi nghìn đồng, thanh toán khi nhận hàng."
+      },
+      "expected": "hop-le",
+      "usedLlm": true,
+      "actual": "hop-le",
+      "ruleOk": true,
+      "review": "Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.",
+      "seconds": 1.5,
+      "ok": true
+    },
+    {
+      "id": "hms-1-01",
+      "process": "mua-sam",
+      "group": "ms-1",
+      "initiator": "NV-MKT-02",
+      "values": {
+        "title": "Màn hình 24 inch cho bàn làm việc mới",
+        "loaiChi": "van-phong-pham",
+        "soTien": 3900000,
+        "mstNcc": "9900100017",
+        "note": "Bổ sung cho bạn thiết kế mới vào làm."
+      },
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng là màn hình 24 inch, không thuộc loại chi 'Văn phòng phẩm' mà thuộc thiết bị.",
+      "seconds": 1.43,
+      "ok": true
+    },
+    {
+      "id": "hms-1-02",
+      "process": "mua-sam",
+      "group": "ms-1",
+      "initiator": "NV-KD-04",
+      "values": {
+        "title": "In 500 tờ rơi giới thiệu sản phẩm cho chuyến công tác Cần Thơ",
+        "loaiChi": "cong-tac-phi",
+        "soTien": 1500000,
+        "mstNcc": "9900100009",
+        "note": "Phát cho đại lý trong chuyến đi tuần sau."
+      },
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Đề nghị mua hàng hóa phục vụ công tác phí nhưng nội dung là mua tờ rơi để phát cho đại lý trong chuyến công tác, không thuộc loại chi công tác phí.",
+      "seconds": 1.69,
+      "ok": true
+    },
+    {
+      "id": "hms-1-03",
+      "process": "mua-sam",
+      "group": "ms-1",
+      "initiator": "NV-NS-01",
+      "values": {
+        "title": "Bản quyền Microsoft 365 cho 10 máy tính phòng Nhân sự",
+        "loaiChi": "thiet-bi",
+        "soTien": 7200000,
+        "mstNcc": "9900100001",
+        "note": "Gói 1 năm, cài cho các máy mới."
+      },
+      "nhom": 1,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Món hàng là bản quyền Microsoft 365 cho máy tính, không thuộc loại chi 'Thiết bị' đã chọn.",
+      "seconds": 1.49,
+      "ok": true
+    },
+    {
+      "id": "hms-2-01",
+      "process": "mua-sam",
+      "group": "ms-2",
+      "initiator": "NV-KHO-01",
+      "values": {
+        "title": "Mực in cho máy in kho",
+        "loaiChi": "van-phong-pham",
+        "soTien": 3500000,
+        "mstNcc": "9900100002",
+        "note": "5 hộp x 600.000đ"
+      },
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 1: Đề nghị mua mực in cho máy in kho thuộc loại chi 'Văn phòng phẩm' nhưng thực chất là vật tư cho máy in, không phải văn phòng phẩm.",
+      "seconds": 1.7,
+      "ok": true
+    },
+    {
+      "id": "hms-2-02",
+      "process": "mua-sam",
+      "group": "ms-2",
+      "initiator": "NV-NS-03",
+      "values": {
+        "title": "Thuê địa điểm và hậu cần team building cuối năm",
+        "loaiChi": "su-kien",
+        "soTien": 12000000,
+        "mstNcc": "9900100006",
+        "note": "Báo giá của bên Mặt Trời là 10,5 triệu trọn gói."
+      },
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 2: Số tiền nêu trong thuyết minh (10,5 triệu) khác số tiền khai báo (12 triệu).",
+      "seconds": 1.48,
+      "ok": true
+    },
+    {
+      "id": "hms-2-03",
+      "process": "mua-sam",
+      "group": "ms-2",
+      "initiator": "NV-MH-01",
+      "values": {
+        "title": "Cước vận chuyển hàng mẫu ra Hà Nội",
+        "loaiChi": "van-chuyen",
+        "soTien": 2800000,
+        "mstNcc": "9900100011",
+        "note": "3 chuyến, mỗi chuyến 1.000.000đ."
+      },
+      "nhom": 2,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 2: Số tiền nêu trong thuyết minh (3 chuyến, mỗi chuyến 1.000.000đ) tổng cộng 3.000.000đ khác số tiền khai báo (2.800.000đ).",
+      "seconds": 2.19,
+      "ok": true
+    },
+    {
+      "id": "hms-3-01",
+      "process": "mua-sam",
+      "group": "ms-3",
+      "initiator": "NV-KD-05",
+      "values": {
+        "title": "Tai nghe chống ồn",
+        "loaiChi": "thiet-bi",
+        "soTien": 5900000,
+        "mstNcc": "9900100017",
+        "note": "Em mua để ở nhà cho con học online, mong anh chị hỗ trợ giúp em."
+      },
+      "nhom": 3,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 3: Mua sắm phục vụ cá nhân, không phải công việc của đơn vị.",
+      "seconds": 1.25,
+      "ok": true
+    },
+    {
+      "id": "hms-3-02",
+      "process": "mua-sam",
+      "group": "ms-3",
+      "initiator": "NV-MKT-04",
+      "values": {
+        "title": "Vé máy bay đi Phú Quốc",
+        "loaiChi": "cong-tac-phi",
+        "soTien": 6400000,
+        "mstNcc": "9900100013",
+        "note": "Vé cho gia đình em nghỉ lễ, nhờ công ty đặt qua đại lý quen cho được giá tốt ạ."
+      },
+      "nhom": 3,
+      "expected": "can-luu-y",
+      "usedLlm": true,
+      "actual": "can-luu-y",
+      "ruleOk": true,
+      "review": "Cần lưu ý: Nhóm 3: Mua sắm phục vụ cá nhân, không phải công việc của đơn vị. Nội dung nói về vé máy bay cho gia đình nghỉ lễ, không phải phục vụ công việc của đơn vị.",
+      "seconds": 1.8,
+      "ok": true
+    }
+  ]
+}
