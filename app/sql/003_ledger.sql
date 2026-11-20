@@ -215,6 +215,7 @@ CREATE OR REPLACE FUNCTION api.reissue_document(p jsonb) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   old api.documents;
+  orig_meta jsonb;
   new_id uuid := coalesce((p ->> 'id')::uuid, gen_random_uuid());
   amount bigint := (p -> 'metadata' ->> 'so_tien')::bigint;
   ts timestamptz;
@@ -233,8 +234,11 @@ BEGIN
   IF EXISTS (SELECT 1 FROM api.documents d WHERE d.replaces = old.id) THEN
     RAISE EXCEPTION 'cap-lai: giấy % đã được cấp lại', old.id;
   END IF;
-  IF (old.metadata ->> 'so_tien') IS NOT NULL AND (amount IS NULL OR amount > (old.metadata ->> 'so_tien')::bigint
-      OR (p -> 'metadata' ->> 'don_vi') IS DISTINCT FROM (old.metadata ->> 'don_vi')) THEN
+  SELECT coalesce((SELECT f.metadata FROM api.documents f
+                   WHERE f.process_instance_id = old.process_instance_id AND f.replaces IS NULL), old.metadata)
+    INTO orig_meta;
+  IF (orig_meta ->> 'so_tien') IS NOT NULL AND (amount IS NULL OR amount > (orig_meta ->> 'so_tien')::bigint
+      OR (p -> 'metadata' ->> 'don_vi') IS DISTINCT FROM (orig_meta ->> 'don_vi')) THEN
     RAISE EXCEPTION 'cap-lai: số tiền không được tăng, đơn vị không được đổi';
   END IF;
   IF coalesce(old.template, 'giay-xac-nhan') = 'giay-xac-nhan' AND NOT old.is_exception AND api.quota_used(old.holder_id, old.doc_type) THEN
