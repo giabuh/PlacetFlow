@@ -83,7 +83,7 @@ check "the head of Kho approves" 200 "$(status tp.kho POST "/tasks/$t_ok" '{"val
 ms_doc=$(wait_new_doc nv.kho mua-sam "$ms_seen")
 check "the approval slip is issued to the requester" true "$([ -n "$ms_doc" ] && echo true)"
 check "the slip lowered Kho's budget by 1 000 000 đ" "$((left_before - 1000000))" "$(kho_left)"
-check "the head of Kho revokes the slip" 200 "$(status tp.kho POST "/documents/$ms_doc/revoke" '{"reason":"Kiểm thử e2e"}')"
+check "the head of Kho revokes the slip" 200 "$(status tp.kho POST "/documents/$ms_doc/revoke" '{"loai":"Lý do khác","ghiChu":"Kiểm thử e2e"}')"
 check "revoking gives the budget back" "$left_before" "$(kho_left)"
 
 # Fresh tokens: the ones fetched at the start may have expired (300 s) during the long waits above.
