@@ -206,6 +206,9 @@ const col = (nhan, thu_tu) => ({ nhan, kieu: 'text', thu_tu })
 export const CATALOG = [
   { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot: { ma_ncc: col('Mã nhà cung cấp', 1), mst: col('Mã số thuế', 2),
     ten: col('Tên nhà cung cấp', 3), sdt: col('Số điện thoại', 4), email: col('Email', 5), stk: col('Số tài khoản', 6) } },
+  // The same list keyed by tax code, which Mua sắm looks a request's vendor up in.
+  { view: 'mh_ncc_mst', nhan: 'Nhà cung cấp theo mã số thuế', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot: { mst: col('Mã số thuế', 1),
+    ma_ncc: col('Mã nhà cung cấp', 2), ten: col('Tên nhà cung cấp', 3) } },
   { view: 'kt_doi_tuong', nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', ca_nhan: false, cot: { ma_dt: col('Mã đối tượng', 1),
     ten: col('Tên đối tượng', 2), mst: col('Mã số thuế', 3), stk: col('Số tài khoản', 4) } },
   { view: 'kt_loai_chi', nhan: 'Loại chi', phong_ban: 'Phòng Kế toán', ca_nhan: false, cot: { ma: col('Mã loại chi', 1), ten: col('Tên loại chi', 2) } },

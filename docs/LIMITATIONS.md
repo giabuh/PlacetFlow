@@ -4,6 +4,7 @@
 Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới hạn riêng của AI: [AI_EVALUATION.md](AI_EVALUATION.md).
 
 - Dữ liệu doanh nghiệp mẫu mang ngày 2025-11-01 … 2026-10-31, ngân sách cho 2026 và 2027. Sau 2027 phải dời ngày trong bộ sinh dữ liệu. Chuyển một bản cài giữa hai chế độ (trường và doanh nghiệp) cần volume trống.
+- Quy tắc điều kiện của **Đề nghị mua sắm** (doanh nghiệp mẫu) tra `api.mh_ncc_mst` trên danh sách nội bộ `mua_hang.ncc` cùng nguồn nhà cung cấp ngoài của Phòng Mua hàng đã xác nhận và khóa theo mã số thuế; nhà cung cấp gửi qua **Đăng ký nhà cung cấp mới** chỉ được nhận diện tự động sau khi nguồn ngoài đã kích hoạt và phiếu thay đổi dữ liệu đồng bộ về trạng thái **Đã khớp** (trên demo Node-RED cần chạy profile `noi` với `DEMO=1`; gói `app/goi/doanh-nghiep` không đi kèm nguồn nhà cung cấp).
 - Đồ thị tri thức:
   - Hồ sơ tự hợp nhất chỉ theo khóa chính xác. Tên gõ tay chỉ được nối khi trưởng đơn vị sở hữu đồng ý một ứng viên. So khớp tên nhà cung cấp theo từ, không dùng AI hay embedding; chưa so khớp tên người, chưa xét dữ liệu lệch của người.
   - Ngưỡng cố định trong `app/server/ekg/thresholds.js`, tổ chức không tự sửa được.

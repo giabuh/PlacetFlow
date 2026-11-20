@@ -18,7 +18,7 @@ import { formatMeanings, withMeanings } from '../app/server/workflow/meanings.js
 import { graphToPackage } from '../app/server/canvas/write.js'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
-import { SOURCES } from '../app/test/support/test-sources.js'
+import { ENTERPRISE_SOURCES as SOURCES } from '../app/test/support/test-sources.js'
 
 const dirs = process.argv.length > 2 ? process.argv.slice(2).map((d) => pathToFileURL(resolve(d) + '/')) : [new URL('../app/processes/', import.meta.url)]
 for (const dir of dirs) {

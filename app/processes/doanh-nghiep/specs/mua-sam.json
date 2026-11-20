@@ -142,6 +142,12 @@
       "from": "cb_don_vi",
       "name": "dm",
       "view": "dinh_muc_con_lai"
+    },
+    {
+      "column": "mst",
+      "from": "mstNcc",
+      "name": "ncc",
+      "view": "mh_ncc_mst"
     }
   ],
   "managers": [
@@ -223,6 +229,16 @@
           "op": "==",
           "value": false,
           "var": "dm_found"
+        }
+      ]
+    },
+    {
+      "reason": "Nhà cung cấp có mã số thuế này chưa có trong danh sách của Phòng Mua hàng: gửi Đăng ký nhà cung cấp mới và chờ phiếu thay đổi báo Đã khớp",
+      "when": [
+        {
+          "op": "==",
+          "value": false,
+          "var": "ncc_found"
         }
       ]
     }
