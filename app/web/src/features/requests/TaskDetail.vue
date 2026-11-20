@@ -21,6 +21,7 @@ import { gon } from '../tro-ly/gon.js'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
 import { openAssistant } from '../tro-ly/ask.js'
 import { dien } from '../tro-ly/lam-giup.js'
+import { openBlob } from '../documents/pdf.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -273,8 +274,7 @@ const decide = () => runTask('Đang lưu…', async () => {
 })
 
 const download = (key) => runTask('Đang tải…', async () => {
-  const blob = await props.callApi(`/files/${key}`)
-  window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+  openBlob(await props.callApi(`/files/${key}`))
 })
 </script>
 

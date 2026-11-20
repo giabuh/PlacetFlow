@@ -15,7 +15,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; serv
 | Hộp việc | `#/viec` | Người thuộc ít nhất một nhóm duyệt (vai trò có đơn vị). Người khác thấy cùng mục này với tên **Cần bổ sung**, chỉ chứa hồ sơ của chính họ đang chờ bổ sung |
 | Danh mục quy trình, Tạo đề nghị | `#/quy-trinh` | Người được gửi ít nhất một quy trình |
 | Đề nghị của tôi, Theo dõi | `#/de-nghi` | Mọi người đăng nhập; chỉ hồ sơ do mình gửi |
-| Văn bản | `#/van-ban` | Nhóm đã cấp văn bản; thấy văn bản nhóm mình cấp. Người nhận mở văn bản của mình bằng **Xem văn bản** trên trang theo dõi hồ sơ |
+| Văn bản | `#/van-ban` | Nhóm đã cấp văn bản; thấy văn bản nhóm mình cấp. Người nhận mở hoặc tải văn bản của mình bằng **Xem văn bản** và **Tải PDF** trên trang theo dõi hồ sơ |
 | Quản lý quy trình › Quy trình, Khung vẽ | `#/quan-ly`, `#/khung-ve` | `quan-tri-quy-trinh` |
 | Hộp đen quyết định | `#/hop-den`, `#/hop-den/<số dòng>` | `ban-giam-doc` (thấy hết), `quan-tri-quy-trinh` (quy trình mình quản lý) |
 | Đồ thị tổ chức › Toàn cảnh (kèm khối tổ chức tại một ngày), màn hình trình chiếu | `#/ban-sao`, `#/trinh-dien` (địa chỉ cũ `#/theo-ngay` mở Toàn cảnh) | `ban-giam-doc`, `quan-tri-quy-trinh`; quản trị quy trình không thấy ngân sách và chỉ nghe quy trình mình quản lý |
@@ -42,7 +42,7 @@ Nhân viên (hoặc sinh viên trong bản demo) gửi đề nghị và theo dõ
 5. **Gửi:** bấm nút gửi. Hồ sơ hiện ở **Đề nghị của tôi** với trạng thái và việc cần làm tiếp.
 6. **Theo dõi:** bấm vào hồ sơ để xem thanh các bước: bước đã qua (ai xử lý, lúc nào), bước đang chờ, bước còn lại. Bạn không thấy luồng nội bộ, dữ liệu tra từ phòng ban hay nhãn AI; đó là thông tin cho người duyệt.
 7. **Bổ sung khi được yêu cầu:** khi người duyệt trả hồ sơ, thanh bước ghi "Đang chờ bạn bổ sung" và có nút **Bổ sung ngay**. Trang bổ sung đưa yêu cầu của người duyệt lên đầu; sửa các trường rồi bấm **Gửi bổ sung**.
-8. **Nhận văn bản:** khi được duyệt, mở đề nghị trong **Đề nghị của tôi** và bấm **Xem văn bản**. Văn bản có mã QR để bên ngoài tự kiểm chứng.
+8. **Nhận văn bản:** khi được duyệt, mở đề nghị trong **Đề nghị của tôi** và bấm **Xem văn bản** (mở xem trong thẻ mới) hoặc **Tải PDF** (lưu tệp theo mã văn bản). Văn bản có mã QR để bên ngoài tự kiểm chứng.
 
 ## Người duyệt
 

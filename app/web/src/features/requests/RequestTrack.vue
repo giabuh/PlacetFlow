@@ -15,15 +15,19 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.js'
+import { openBlob, pdfFilename, saveBlob } from '../documents/pdf.js'
 
 // leader: the black box answers leaders and process admins only, so only they get the link to a seal.
-const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean })
+const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function, default: api } })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
-// The holder's paper opens here: the Văn bản page is for the groups that issue papers.
-const openPaper = () => run('Đang tải PDF…', async () => {
-  const blob = await api(`/documents/${timeline.value.documentId}/pdf`)
-  window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+const paperIssuedAt = () => timeline.value?.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? timeline.value?.events?.at(-1)?.at
+// The holder's paper opens or downloads here: the Văn bản page is for the groups that issue papers.
+const openPaper = () => run('Đang mở PDF…', async () => {
+  openBlob(await props.callApi(`/documents/${timeline.value.documentId}/pdf`))
+})
+const downloadPaper = () => run('Đang tải PDF…', async () => {
+  saveBlob(await props.callApi(`/documents/${timeline.value.documentId}/pdf`), pdfFilename(timeline.value.documentId, paperIssuedAt()))
 })
 
 const timeline = ref(null)
@@ -37,7 +41,7 @@ function load(fresh) {
   if (fresh) timeline.value = null
   run('Đang tải…', async () => {
     try {
-      const found = await api(`/requests/${encodeURIComponent(id)}/timeline`)
+      const found = await props.callApi(`/requests/${encodeURIComponent(id)}/timeline`)
       if (props.id === id) timeline.value = found
     } catch (e) {
       if (mounted && props.id === id) throw e
@@ -80,7 +84,10 @@ const hasStepSupplement = (found) => Boolean(found.taskId && found.steps.some((s
           <UiButton :disabled="!!busy" @click="back">Quay lại</UiButton>
           <div v-if="(timeline.taskId && !hasStepSupplement(timeline)) || timeline.documentId" class="flex flex-wrap items-center gap-2">
             <UiButton v-if="timeline.taskId && !hasStepSupplement(timeline)" variant="primary" :disabled="!!busy" @click="navigate('task', { id: timeline.taskId })">Bổ sung ngay</UiButton>
-            <UiButton v-if="timeline.documentId" :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
+            <template v-if="timeline.documentId">
+              <UiButton :disabled="!!busy" @click="downloadPaper">Tải PDF</UiButton>
+              <UiButton :variant="timeline.taskId ? 'secondary' : 'primary'" :disabled="!!busy" @click="openPaper">Xem {{ t('vanBan') }}</UiButton>
+            </template>
           </div>
         </template>
       </UiPanel>
