@@ -60,14 +60,20 @@ function mockIssuing(t, head, seen = {}) {
       return head instanceof Response ? head : Response.json(head)
     }
     if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
-    if (u.pathname === '/data/documents') return Response.json(seen.docRows ?? [])
+    if (u.pathname === '/data/documents') {
+      const m = decodeURIComponent(parsed.search).match(/id=eq\.([^&]+)/)
+      return Response.json(m && seen.docsById?.[m[1]] ? [seen.docsById[m[1]]] : seen.docRows ?? [])
+    }
     if (u.pathname === '/workflow/history/historic-process-instances/pi-1') return Response.json({ processDefinitionId: 'duyet-to-trinh:1:x' })
     if (u.pathname === '/workflow/history/historic-variable-instances') {
       return Response.json({ data: Object.entries(seen.vars ?? {}).map(([name, value]) => ({ variable: { name, value } })) })
     }
     if (u.pathname === '/data/rpc/reissue_document') {
       seen.reissued = JSON.parse(opts.body).p
-      return seen.refuse ? new Response(`{"code":"P0001","message":"${seen.refuse}"}`, { status: 400 }) : Response.json('new-doc')
+      if (seen.refuse) return new Response(`{"code":"P0001","message":"${seen.refuse}"}`, { status: 400 })
+      const outId = seen.nextReissueId ?? 'new-doc'
+      if (seen.docsById) seen.docsById[outId] = { process_instance_id: 'pi-1', metadata: seen.reissued.metadata, replaces: seen.reissued.replaces }
+      return Response.json(outId)
     }
     if (u.pathname.startsWith('/attachments/documents/')) { seen.filePut = true; return new Response(null, { status: 200 }) }
     if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts.body).p; return Response.json(seen.ledger.id) }
@@ -134,13 +140,45 @@ test('re-issue: the request data with the corrections, the changed fields in the
   assert.equal(id, 'new-doc')
   assert.equal(rendered.purpose, 'Mua máy chiếu Epson')
   assert.deepEqual([seen.reissued.replaces, seen.reissued.actor, seen.reissued.note], ['d-old', 'tp.hcth', 'Ghi sai tên máy · Sửa: Nội dung, Số tiền'])
-  assert.deepEqual(seen.reissued.metadata, { don_vi: 'hcth', so_tien: 8500000, org_name: ORG_NAME })
+  assert.deepEqual(seen.reissued.metadata, {
+    don_vi: 'hcth',
+    so_tien: 8500000,
+    org_name: ORG_NAME,
+    values: { title: 'Mua máy chiếu Epson', hangMuc: 'thiet-bi', soTien: 8500000 },
+  })
 
   await assert.rejects(reissue({ id: 'd-old' }, { soTien: 9000001 }, { actor: 'a', note: 'n' }, { render }), (e) => e.status === 400)
   seen.refuse = 'dinh-muc: đơn vị hcth còn 0 đ, tờ trình 9000000 đ'
   await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n' }, { render }), (e) => e.status === 409 && /Định mức/.test(e.message))
   seen.refuse = 'cap-lai: giấy x đã được cấp lại'
   await assert.rejects(reissue({ id: 'd-old' }, {}, { actor: 'a', note: 'n' }, { render }), (e) => e.status === 409 && /đã được cấp lại/.test(e.message))
+})
+
+test('re-issuing twice pre-fills the values printed on the first re-issue and keeps the original approved ceiling', async (t) => {
+  const seen = mockIssuing(t, HEAD, {
+    docsById: { 'd-0': { process_instance_id: 'pi-1', metadata: { don_vi: 'hcth', so_tien: 9000000, org_name: ORG_NAME } } },
+    vars: ISSUE_VARS,
+  })
+  let rendered
+  const render = async (_template, ctx) => { rendered = ctx; return new Uint8Array([1]) }
+
+  seen.nextReissueId = 'd-1'
+  await reissue({ id: 'd-0' }, { title: 'Mua máy chiếu Epson EB-E01', soTien: '8000000' }, { actor: 'tp.hcth', note: 'Sửa tên máy' }, { render })
+
+  const secondFields = await reissueFields('d-1')
+  assert.deepEqual(secondFields.map((f) => [f.id, f.value]), [
+    ['title', 'Mua máy chiếu Epson EB-E01'],
+    ['hangMuc', 'thiet-bi'],
+    ['soTien', 8000000],
+  ])
+
+  seen.nextReissueId = 'd-2'
+  const secondId = await reissue({ id: 'd-1' }, { soTien: '8500000' }, { actor: 'tp.hcth', note: 'Gõ nhầm số tiền lần trước' }, { render })
+  assert.equal(secondId, 'd-2')
+  assert.equal(rendered.purpose, 'Mua máy chiếu Epson EB-E01')
+  assert.equal(rendered.vars.soTien, 8500000)
+  assert.equal(seen.reissued.note, 'Gõ nhầm số tiền lần trước · Sửa: Số tiền')
+  await assert.rejects(reissue({ id: 'd-2' }, { soTien: 9000001 }, { actor: 'tp.hcth', note: 'Vượt gốc' }, { render }), (e) => e.status === 400)
 })
 
 test('an empty ledger gives the empty anchor', async (t) => {

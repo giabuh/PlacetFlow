@@ -88,14 +88,15 @@ export const editable = (props, vars) => props.filter((p) => p.writable && p.id 
 // of api.document_list; edits: { field id: value }; note: why. Returns the new id; a ledger refusal is a 409.
 export async function reissue(doc, edits, { actor, note }, { render = renderDocument } = {}) {
   const svc = await bffToken()
-  const { hist, vars, fields } = await requestOf(svc, doc.id)
-  const typed = Object.fromEntries(toVariables(fields, { ...Object.fromEntries(fields.map((p) => [p.id, vars[p.id]])), ...pick(edits, fields) })
+  const { hist, vars, printed, fields } = await requestOf(svc, doc.id)
+  const typed = Object.fromEntries(toVariables(fields, { ...Object.fromEntries(fields.map((p) => [p.id, printed[p.id]])), ...pick(edits, fields) })
     .map((v) => [v.name, v.value]))
   if (vars.ledgerAmount && Number(typed[vars.ledgerAmount]) > Number(vars[vars.ledgerAmount])) {
     throw new HttpError(400, 'Số tiền khi cấp lại không được lớn hơn số đã duyệt')
   }
-  const changed = fields.filter((p) => String(typed[p.id] ?? '') !== String(vars[p.id] ?? '')).map((p) => p.name)
+  const changed = fields.filter((p) => String(typed[p.id] ?? '') !== String(printed[p.id] ?? '')).map((p) => p.name)
   const paper = await renderPaper(svc, { processDefinitionId: hist.processDefinitionId }, { ...vars, ...typed }, render)
+  paper.metadata = { ...paper.metadata, values: typed }
   try {
     return await gw(svc, '/data/rpc/reissue_document', {
       method: 'POST',
@@ -109,9 +110,9 @@ export async function reissue(doc, edits, { actor, note }, { render = renderDocu
 }
 const pick = (edits, fields) => Object.fromEntries(fields.filter((p) => Object.hasOwn(edits ?? {}, p.id)).map((p) => [p.id, edits[p.id]]))
 
-// The request behind a document: its history, its variables and the fields an officer may correct.
+// The request behind a document: its history, its original variables, what was printed on this document, and the fields an officer may correct.
 async function requestOf(svc, id) {
-  const [row] = await gw(svc, `/data/documents?id=eq.${enc(id)}&select=process_instance_id`)
+  const [row] = await gw(svc, `/data/documents?id=eq.${enc(id)}&select=process_instance_id,metadata`)
   const pid = enc(row.process_instance_id)
   const [hist, list] = await Promise.all([
     gw(svc, `/workflow/history/historic-process-instances/${pid}`),
@@ -119,13 +120,17 @@ async function requestOf(svc, id) {
   ])
   const vars = Object.fromEntries(list.data.map((x) => [x.variable.name, x.variable.value]))
   const form = await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(hist.processDefinitionId)}`)
-  return { hist, vars, fields: editable(form.formProperties, vars) }
+  const fields = editable(form.formProperties, vars)
+  const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
+  const saved = meta.values && typeof meta.values === 'object' ? pick(meta.values, fields)
+    : vars.ledgerAmount && meta.so_tien != null ? pick({ [vars.ledgerAmount]: Number(meta.so_tien) }, fields) : {}
+  return { hist, vars, printed: { ...vars, ...saved }, fields }
 }
 
-// The re-issue form: each correctable field with its value as issued.
+// The re-issue form: each correctable field with its value as printed on the document being replaced.
 export async function reissueFields(id) {
-  const { vars, fields } = await requestOf(await bffToken(), id)
-  return fields.map(({ id: f, name, type, required, enumValues }) => ({ id: f, name, type, required, enumValues, value: vars[f] ?? null }))
+  const { printed, fields } = await requestOf(await bffToken(), id)
+  return fields.map(({ id: f, name, type, required, enumValues }) => ({ id: f, name, type, required, enumValues, value: printed[f] ?? null }))
 }
 
 // Renders the template the process names and stores the PDF: the ledger fields of the paper, before its row is written.

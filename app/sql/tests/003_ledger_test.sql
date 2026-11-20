@@ -365,8 +365,8 @@ DO $$ DECLARE a uuid; b uuid; v jsonb; first jsonb := jsonb_build_object('proces
   ASSERT NOT (api.verify_document(jsonb_build_object('id', a)) ? 'revoke_kind');
   ASSERT (api.verify_ledger() ->> 'ok')::bool;
 END $$;
--- A re-issue of a budgeted slip: no more money, the same unit.
-DO $$ DECLARE a uuid; BEGIN
+-- A re-issue of a budgeted slip: no more money than originally approved, the same unit.
+DO $$ DECLARE a uuid; b uuid; c uuid; BEGIN
   a := api.issue_document(jsonb_build_object('process_instance_id', 'cap-lai-2', 'holder_id', 'nobody', 'doc_type', 'khac', 'pdf_sha256', 'ab',
     'approved_by', 'tp', 'issuer_group', 'ban-giam-doc', 'template', 'phieu-phe-duyet', 'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 100)));
   PERFORM api.revoke_document(jsonb_build_object('id', a, 'reason', 'Cấp nhầm', 'actor', 'tp'));
@@ -376,8 +376,17 @@ DO $$ DECLARE a uuid; BEGIN
   BEGIN PERFORM api.reissue_document(jsonb_build_object('replaces', a, 'pdf_sha256', 'cd', 'note', 'n', 'actor', 'tp',
     'metadata', jsonb_build_object('don_vi', 'y', 'so_tien', 100))); ASSERT false, 'another unit';
   EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'cap-lai:%', SQLERRM; END;
-  ASSERT api.reissue_document(jsonb_build_object('replaces', a, 'pdf_sha256', 'cd', 'note', 'n', 'actor', 'tp',
-    'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 90))) IS NOT NULL;
+  b := api.reissue_document(jsonb_build_object('replaces', a, 'pdf_sha256', 'cd', 'note', 'n', 'actor', 'tp',
+    'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 80)));
+  ASSERT b IS NOT NULL;
+  PERFORM api.revoke_document(jsonb_build_object('id', b, 'reason', 'Thông tin trên văn bản sai: gõ nhầm số tiền', 'actor', 'tp'));
+  c := api.reissue_document(jsonb_build_object('replaces', b, 'pdf_sha256', 'ef', 'note', 'n2', 'actor', 'tp',
+    'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 95)));
+  ASSERT c IS NOT NULL, 'second re-issue may correct upward within the original approved amount';
+  PERFORM api.revoke_document(jsonb_build_object('id', c, 'reason', 'Cấp nhầm', 'actor', 'tp'));
+  BEGIN PERFORM api.reissue_document(jsonb_build_object('replaces', c, 'pdf_sha256', '11', 'note', 'n3', 'actor', 'tp',
+    'metadata', jsonb_build_object('don_vi', 'x', 'so_tien', 101))); ASSERT false, 'more than originally approved';
+  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE 'cap-lai:%', SQLERRM; END;
 END $$;
 RESET ROLE;
 DO $$ DECLARE v jsonb; BEGIN
