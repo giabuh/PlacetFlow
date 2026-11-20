@@ -91,6 +91,8 @@
 
 ### Fixed
 
+- **Tải PDF văn bản lưu đúng mã văn bản thay vì chuỗi ngẫu nhiên.** Trên trang **Văn bản** (`#/van-ban`), nút **Tải PDF** tải thẳng tệp theo mã văn bản (`VB-2026-….pdf`) kèm nút **Xem PDF** mở trong thẻ mới; trang theo dõi đề nghị của người nhận (`#/de-nghi/:id`) giữ **Xem văn bản** và thêm **Tải PDF** cùng quy tắc đặt tên; mọi object URL tạo khi tải hoặc mở PDF đều được thu hồi bằng `URL.revokeObjectURL`.
+
 - **Sàng lọc AI của Đề nghị mua sắm không còn chấm "Cần lưu ý" cho mọi hồ sơ nhỏ, nên duyệt nhanh dùng được trên demo doanh nghiệp.** Hai nguyên nhân: model 4B tại chỗ đem định mức của đơn vị ("đã duyệt, còn lại, ngưỡng") so với số tiền đề nghị dù không tiêu chí nào cần số đó, và gắn nhóm "không khớp loại chi" cho mọi hồ sơ mà thuyết minh không nói rõ mục đích. Bỏ `context: ["dm"]` khỏi bản thiết kế Mua sắm (và Mua sắm, Tạm ứng trong `app/goi/doanh-nghiep`); tiêu chí nhóm 1 nói rõ "không thể thuộc loại chi đã chọn" kèm ví dụ, thêm hai trường hợp bình thường. Cấp duyệt vẫn đọc định mức như cũ. Bộ đo mới `app/eval/screening-doanh-nghiep.json` (16 ca dev, chưa có holdout): bản cũ 6/16 (ca sạch 0/10), bản mới 15/16 ở cả hai lần chạy (ca sạch 9/10, ca cần lưu ý 6/6; `app/eval/results/screening-doanh-nghiep-mua-sam-2026-11-15-{5,3,4}.json`).
 
 - **Hỏi đáp hiểu câu định chi trên mọi trang**: "mua máy in khoảng 45tr được không và làm sao" trên Hộp việc giờ được đọc là câu định chi ("tr", "k" là đơn vị tiền; "làm sao", "thế nào", "cần gì" là câu hỏi), trừ khi câu nói về chính trang đang mở ("hồ sơ này").

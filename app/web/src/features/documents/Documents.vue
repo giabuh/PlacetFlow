@@ -11,6 +11,7 @@ import { filterRows } from '../../ui/table.js'
 import { toast } from '../../ui/toast.js'
 import { date, shortDateTime, dateTime } from '../../core/format.js'
 import { LOAI_THU_HOI, docCode as codeFor } from './thu-hoi.js'
+import { openBlob, pdfFilename, saveBlob } from './pdf.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -19,7 +20,7 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 
-defineProps({ busy: String })
+const props = defineProps({ busy: String, callApi: { type: Function, default: api } })
 const run = inject(RUN)
 const route = inject(ROUTE, null)
 
@@ -43,11 +44,14 @@ const reasonParts = (r) => {
 }
 const codeOf = (id) => (byId.value.get(id) ? docCode(byId.value.get(id)) : docCode({ id }))
 
-const load = () => run('Đang tải…', async () => { docs.value = await api('/documents') })
+const load = () => run('Đang tải…', async () => { docs.value = await props.callApi('/documents') })
 
 const download = (d) => run('Đang tải PDF…', async () => {
-  const blob = await api(`/documents/${d.id}/pdf`)
-  window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+  saveBlob(await props.callApi(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at))
+})
+
+const viewPdf = (d) => run('Đang mở PDF…', async () => {
+  openBlob(await props.callApi(`/documents/${d.id}/pdf`))
 })
 
 function startRevoke(d) {
@@ -58,7 +62,7 @@ function startRevoke(d) {
 }
 
 const startReissue = (d) => run('Đang mở…', async () => {
-  const { fields } = await api(`/documents/${d.id}/cap-lai`)
+  const { fields } = await props.callApi(`/documents/${d.id}/cap-lai`)
   reissuing.value = { doc: d, fields, values: Object.fromEntries(fields.map((f) => [f.id, f.value ?? ''])), note: '', error: '' }
 })
 
@@ -69,12 +73,12 @@ async function reissue() {
   await run(`Đang cấp lại ${t('vanBan')}…`, async () => {
     r.error = ''
     try {
-      made = (await api(`/documents/${r.doc.id}/cap-lai`, { method: 'POST', body: { values: r.values, ghiChu: r.note } })).id
+      made = (await props.callApi(`/documents/${r.doc.id}/cap-lai`, { method: 'POST', body: { values: r.values, ghiChu: r.note } })).id
     } catch (e) {
       r.error = e.message
       return
     }
-    docs.value = await api('/documents')
+    docs.value = await props.callApi('/documents')
   })
   if (!made) return
   reissuing.value = null
@@ -89,13 +93,13 @@ async function revoke() {
   await run('Đang thu hồi…', async () => {
     revokeError.value = ''
     try {
-      await api(`/documents/${d.id}/revoke`, { method: 'POST', body: { loai: loai.value, ghiChu: ghiChu.value } })
+      await props.callApi(`/documents/${d.id}/revoke`, { method: 'POST', body: { loai: loai.value, ghiChu: ghiChu.value } })
     } catch (e) {
       revokeError.value = e.message
       return
     }
     done = true
-    docs.value = await api('/documents')
+    docs.value = await props.callApi('/documents')
   })
   if (!done) return
   revoking.value = null
@@ -235,14 +239,13 @@ watch(inject(RELOAD), load)
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-ash pt-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
-            <a :href="`/v/${d.id}`" target="_blank" rel="noopener"
-              class="inline-flex h-8 items-center rounded-button border border-ash bg-canvas px-3 text-small font-medium text-charcoal hover:bg-paper">Mở trang kiểm chứng</a>
-          </div>
-          <UiButton v-if="d.can_revoke" variant="link-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
-          <UiButton v-if="d.can_reissue" size="sm" :disabled="!!busy" @click="startReissue(d)">Cấp lại</UiButton>
+        <div class="flex flex-wrap items-center gap-1.5 border-t border-ash pt-3">
+          <UiButton size="sm" :disabled="!!busy" @click="download(d)">Tải PDF</UiButton>
+          <UiButton size="sm" :disabled="!!busy" @click="viewPdf(d)">Xem PDF</UiButton>
+          <a :href="`/v/${d.id}`" target="_blank" rel="noopener"
+            class="inline-flex h-8 items-center rounded-button border border-ash bg-canvas px-2.5 text-small font-medium text-charcoal hover:bg-paper">Mở trang kiểm chứng</a>
+          <UiButton v-if="d.can_revoke" class="ml-auto" variant="link-danger" size="sm" :disabled="!!busy" @click="startRevoke(d)">Thu hồi</UiButton>
+          <UiButton v-if="d.can_reissue" class="ml-auto" size="sm" :disabled="!!busy" @click="startReissue(d)">Cấp lại</UiButton>
         </div>
       </li>
     </ul>
