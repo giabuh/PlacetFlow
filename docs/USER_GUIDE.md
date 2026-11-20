@@ -38,7 +38,7 @@ Nhân viên (hoặc sinh viên trong bản demo) gửi đề nghị và theo dõ
 1. **Tạo đề nghị:** mở **Danh mục quy trình**, chọn quy trình. Mỗi quy trình ghi rõ ai duyệt, qua những bước nào và văn bản sẽ nhận.
 2. **Điền biểu mẫu:** tự điền, hoặc mô tả nhu cầu bằng lời rồi bấm **Điền giúp** để AI điền. AI chỉ điền nháp; bạn đọc lại và sửa trước khi gửi.
 3. **Lưu ý từ các lần trước:** với quy trình đã có bài học, biểu mẫu hiện tối đa 3 lưu ý (lý do hay bị trả về, kèm số lần), theo loại chi bạn chọn. Lưu ý không chặn việc gửi.
-4. **Kiểm tra trước khi gửi:** hệ thống báo trường còn thiếu, điều kiện chưa đạt và cảnh báo về nội dung, kèm việc nên làm. Bạn vẫn quyết định có gửi hay không.
+4. **Kiểm tra trước khi gửi:** hệ thống báo trường còn thiếu, điều kiện chưa đạt và cảnh báo về nội dung, kèm việc nên làm. Bạn vẫn quyết định có gửi hay không. Với **Đề nghị mua sắm** (doanh nghiệp mẫu): nếu mã số thuế chưa có, gửi **Đăng ký nhà cung cấp mới**. Khi phiếu thay đổi báo **Đã khớp**, quay lại đề nghị mua sắm và bấm **Kiểm tra trước khi gửi**.
 5. **Gửi:** bấm nút gửi. Hồ sơ hiện ở **Đề nghị của tôi** với trạng thái và việc cần làm tiếp.
 6. **Theo dõi:** bấm vào hồ sơ để xem thanh các bước: bước đã qua (ai xử lý, lúc nào), bước đang chờ, bước còn lại. Bạn không thấy luồng nội bộ, dữ liệu tra từ phòng ban hay nhãn AI; đó là thông tin cho người duyệt.
 7. **Bổ sung khi được yêu cầu:** khi người duyệt trả hồ sơ, thanh bước ghi "Đang chờ bạn bổ sung" và có nút **Bổ sung ngay**. Trang bổ sung đưa yêu cầu của người duyệt lên đầu; sửa các trường rồi bấm **Gửi bổ sung**.
