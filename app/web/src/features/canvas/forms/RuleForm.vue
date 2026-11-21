@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Rule block: the table's kind (a value or the reasons to escalate), its name, what it works out and hit policy, then its rules in words and the table to read. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
@@ -14,14 +14,29 @@ import { formProps } from './form-props.js'
 
 const ROLES = [{ value: 'value', label: 'Tính ra một giá trị' }, { value: 'reasons', label: 'Liệt kê lý do' }]
 const HITS = [{ value: 'FIRST', label: 'Khi nhiều quy tắc cùng đúng: dùng quy tắc đầu tiên' }, { value: 'UNIQUE', label: 'Khi nhiều quy tắc cùng đúng: chỉ được một quy tắc đúng' }]
-const props = defineProps(formProps)
+const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])
 const sentences = ref(null)
+const roleSel = ref(null)
+const hitSel = ref(null)
 const vars = computed(() => availableVars(props.graph, props.catalog, props.dataMap, props.node.id))
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const valueOf = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
 const table = computed(() => props.graph.tables.find((t) => t.key === props.node.props.table))
 const put = (next) => emit('ops', [{ op: 'setTable', key: next.key, path: '', value: next }])
+
+async function applyFocus() {
+  const part = props.focusTarget?.focusPart
+  if (part !== 'role' && part !== 'hit') return
+  await nextTick()
+  await nextTick()
+  const ctrl = part === 'role' ? roleSel.value : hitSel.value
+  ctrl?.scrollIntoView?.({ block: 'center' })
+  ctrl?.focus?.()
+}
+onMounted(applyFocus)
+watch(() => props.focusTarget, applyFocus)
+
 // Reasons tables have the one fixed output; a value table starts with none. Each row's `out` follows in the same value.
 function kind(role) {
   const t = table.value
@@ -32,17 +47,21 @@ function kind(role) {
 </script>
 
 <template>
-  <div v-if="table" class="flex min-w-0 flex-col gap-4">
+  <div v-if="table" :data-table-key="table.key" class="flex min-w-0 flex-col gap-4">
+    <div v-if="focusTarget?.title" id="i-r-guide" class="flex flex-col gap-1 rounded-button border border-blue/30 bg-blue-tint px-3 py-2 text-small">
+      <p class="font-semibold text-blue-deep">{{ focusTarget.title }}</p>
+      <p v-if="focusTarget.detail && focusTarget.detail !== focusTarget.title" class="text-slate">{{ focusTarget.detail }}</p>
+    </div>
     <UiField id="i-r-role" label="Loại bảng">
-      <UiSelect id="i-r-role" compact :model-value="table.role === 'reasons' ? 'reasons' : 'value'" :options="ROLES" @update:model-value="kind" />
+      <UiSelect ref="roleSel" id="i-r-role" compact :autofocus="focusTarget?.focusPart === 'role'" :model-value="table.role === 'reasons' ? 'reasons' : 'value'" :options="ROLES" @update:model-value="kind" />
     </UiField>
     <UiField id="i-r-name" label="Tên bảng">
       <input id="i-r-name" maxlength="200" :class="control" :value="table.name" @change="put({ ...table, name: $event.target.value })" />
     </UiField>
-    <RuleSentences ref="sentences" :table="table" :vars="vars" :label-of="labelOf" :graph="graph" :catalog="catalog" @ops="emit('ops', $event)">
+    <RuleSentences ref="sentences" :table="table" :vars="vars" :label-of="labelOf" :graph="graph" :catalog="catalog" :focus-target="focusTarget" @ops="emit('ops', $event)">
       <template #after-outputs>
         <UiField v-if="table.role !== 'reasons'" id="i-r-hit" label="Cách chọn dòng">
-          <UiSelect id="i-r-hit" compact :model-value="table.hit" :options="HITS" @update:model-value="put({ ...table, hit: $event })" />
+          <UiSelect ref="hitSel" id="i-r-hit" compact :autofocus="focusTarget?.focusPart === 'hit'" :model-value="table.hit" :options="HITS" @update:model-value="put({ ...table, hit: $event })" />
         </UiField>
       </template>
     </RuleSentences>

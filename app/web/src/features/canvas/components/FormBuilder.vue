@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The sender form builder: field kinds on the left, the live form in the middle, the selected field's settings on the right. One setProps op per change. -->
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
@@ -13,19 +13,61 @@ import { MEANING_LABEL } from '../model/contract.js'
 import { KINDS, KIND_MIME, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings } from '../model/form-fields.js'
 import FieldPreview from './FieldPreview.vue'
 
-const props = defineProps({ open: Boolean, title: { type: String, default: '' }, noFile: Boolean, noMeaning: Boolean, graph: { type: Object, required: true }, node: { type: Object, required: true }, findings: { type: Array, default: () => [] } })
+const props = defineProps({
+  open: Boolean,
+  title: { type: String, default: '' },
+  noFile: Boolean,
+  noMeaning: Boolean,
+  graph: { type: Object, required: true },
+  node: { type: Object, required: true },
+  findings: { type: Array, default: () => [] },
+  focusTarget: { type: Object, default: null },
+})
 const emit = defineEmits(['ops', 'close'])
 const ICON = { string: 'Aa', long: '#', enum: '◉', file: '📎' }
 const kinds = computed(() => KINDS.filter((k) => !(props.noFile && k.value === 'file')))
 const fields = computed(() => props.node.props.fields ?? [])
 const mine = computed(() => fieldFindings(props.findings))
-const selected = ref(fields.value[0]?.id ?? null)
+const selected = ref(props.focusTarget?.fieldId && fields.value.some((f) => f.id === props.focusTarget.fieldId) ? props.focusTarget.fieldId : (fields.value[0]?.id ?? null))
 const at = computed(() => fields.value.findIndex((f) => f.id === selected.value))
 const field = computed(() => fields.value[at.value])
 const isTitle = computed(() => field.value?.id === 'title')
+const lockTitleType = computed(() => isTitle.value && field.value?.type === 'string')
+const lockTitleReq = computed(() => isTitle.value && Boolean(field.value?.required))
 const hasFile = computed(() => fields.value.some((f) => f.type === 'file' || f.id === 'attachment'))
 // A removed field leaves nothing selected.
 watch(fields, (list) => { if (!list.some((f) => f.id === selected.value)) selected.value = list[0]?.id ?? null })
+
+const nameRef = ref(null)
+const typeRef = ref(null)
+const requiredRef = ref(null)
+const meaningRef = ref(null)
+const delRef = ref(null)
+const focusPart = computed(() => (props.focusTarget && (!props.focusTarget.fieldId || props.focusTarget.fieldId === field.value?.id) ? (props.focusTarget.focusPart || 'name') : ''))
+const meaningOptions = computed(() => {
+  if (!field.value) return []
+  const list = meaningsOf(field.value)
+  const cur = field.value.meaning
+  const all = cur && !list.includes(cur) ? [cur, ...list] : list
+  return [{ value: '', label: 'Không' }, ...all.map((m) => ({ value: m, label: MEANING_LABEL[m] ?? m }))]
+})
+const focusEl = (el) => { el?.focus?.() ?? el?.$el?.focus?.() }
+
+async function applyFocus() {
+  if (!props.open || !props.focusTarget) return
+  if (props.focusTarget.fieldId && fields.value.some((f) => f.id === props.focusTarget.fieldId)) {
+    selected.value = props.focusTarget.fieldId
+  }
+  await nextTick()
+  await nextTick()
+  const part = props.focusTarget.focusPart || 'name'
+  const map = { required: requiredRef.value, type: typeRef.value, meaning: meaningRef.value, delete: delRef.value, name: nameRef.value }
+  const ctrl = map[part] ?? nameRef.value
+  ;(ctrl?.$el ?? ctrl)?.scrollIntoView?.({ block: 'nearest' })
+  focusEl(ctrl)
+}
+onMounted(applyFocus)
+watch(() => [props.open, props.focusTarget], applyFocus)
 
 const send = (ops) => ops.length && emit('ops', ops)
 function add(type, index) {
@@ -71,22 +113,26 @@ const dragKind = (event, type) => { event.dataTransfer?.setData(KIND_MIME, type)
           <li v-for="(f, i) in mine" :key="i" class="text-small" :class="f.severity === 'error' ? 'text-red-deep' : 'text-charcoal'">{{ f.message }}</li>
         </ul>
       </section>
-      <section aria-label="Cài đặt ô" class="flex min-w-0 shrink-0 flex-col gap-3 md:w-80">
+      <section aria-label="Cài đặt ô" :data-selected-field-id="field?.id ?? ''" class="flex min-w-0 shrink-0 flex-col gap-3 md:w-80">
         <h4 class="text-small font-semibold">Cài đặt ô</h4>
+        <div v-if="focusTarget?.title" id="fb-guide" class="flex flex-col gap-1 rounded-button border border-blue/30 bg-blue-tint px-3 py-2 text-small">
+          <p class="font-semibold text-blue-deep">{{ focusTarget.title }}</p>
+          <p v-if="focusTarget.detail && focusTarget.detail !== focusTarget.title" class="text-slate">{{ focusTarget.detail }}</p>
+        </div>
         <p v-if="!field" class="text-small text-fog">Chọn một ô trong biểu mẫu để chỉnh.</p>
         <template v-else>
           <UiField id="fb-name" label="Tên mục">
-            <input id="fb-name" :class="control" maxlength="200" :value="field.name" @change="rename($event)" />
+            <input ref="nameRef" id="fb-name" :data-autofocus="focusPart === 'name' ? '' : undefined" :class="control" maxlength="200" :value="field.name" @change="rename($event)" />
           </UiField>
           <UiField id="fb-type" label="Kiểu" :hint="isTitle ? 'Tiêu đề luôn là chữ và bắt buộc.' : undefined">
-            <UiSelect id="fb-type" compact :disabled="isTitle" :model-value="field.type" :options="kinds.filter((k) => k.value !== 'file' || field.type === 'file')" @update:model-value="retype" />
+            <UiSelect ref="typeRef" id="fb-type" compact :autofocus="focusPart === 'type'" :disabled="lockTitleType" :model-value="field.type" :options="kinds.filter((k) => k.value !== 'file' || field.type === 'file')" @update:model-value="retype" />
           </UiField>
-          <label class="flex items-center gap-2 text-body">
-            <input id="fb-required" type="checkbox" :checked="field.required" :disabled="isTitle" @change="patch({ required: $event.target.checked })" />
+          <label class="flex items-center gap-2 text-body" :class="focusPart === 'required' && 'rounded-button border border-blue bg-blue-tint/40 px-2 py-1'">
+            <input ref="requiredRef" id="fb-required" :data-autofocus="focusPart === 'required' ? '' : undefined" type="checkbox" :checked="field.required" :disabled="lockTitleReq" @change="patch({ required: $event.target.checked })" />
             Bắt buộc
           </label>
           <UiField v-if="!noMeaning && field.type !== 'file'" id="fb-meaning" label="Ý nghĩa của mục">
-            <UiSelect id="fb-meaning" compact :model-value="field.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meaningsOf(field).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean" />
+            <UiSelect ref="meaningRef" id="fb-meaning" compact :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
           </UiField>
           <div v-if="field.type === 'enum'" class="flex flex-col gap-2">
             <div v-for="(v, c) in field.values" :key="v.id" class="flex items-center gap-2">
@@ -99,7 +145,7 @@ const dragKind = (event, type) => { event.dataTransfer?.setData(KIND_MIME, type)
           <div class="flex flex-wrap items-center gap-2">
             <UiButton id="fb-up" size="sm" aria-label="Chuyển mục này lên" :disabled="at === 0" @click="shift(-1)">↑</UiButton>
             <UiButton id="fb-down" size="sm" aria-label="Chuyển mục này xuống" :disabled="at === fields.length - 1" @click="shift(1)">↓</UiButton>
-            <UiButton v-if="!isTitle" id="fb-del" variant="link-danger" @click="remove">Xóa mục</UiButton>
+            <UiButton v-if="!isTitle" ref="delRef" id="fb-del" :data-autofocus="focusPart === 'delete' ? '' : undefined" variant="link-danger" @click="remove">Xóa mục</UiButton>
           </div>
         </template>
       </section>

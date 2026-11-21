@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The revise block in the sidebar: the chosen start fields as a read-only list; openSetup opens the field picker. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { formProps } from './form-props.js'
 import { UNNAMED_FIELD } from '../model/labels.js'
 import { T, t } from '../../../core/terms.js'
@@ -12,7 +12,13 @@ const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 const picking = ref(false)
-defineExpose({ openSetup: () => { picking.value = true } })
+const target = shallowRef(null)
+let seq = 0
+function openSetup(focus = null) {
+  target.value = focus ? { ...focus, _seq: ++seq } : null
+  picking.value = true
+}
+defineExpose({ openSetup })
 function toggle(id, on) {
   const value = startFields.value.filter((f) => (f.id === id ? on : props.node.props.fields.some((x) => x.id === f.id))).map(({ meaning, ...f }) => structuredClone(f))
   emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.fields', value }])
@@ -29,6 +35,6 @@ function toggle(id, on) {
         <li v-for="f in node.props.fields" :key="f.id">{{ f.name?.trim() ? f.name : UNNAMED_FIELD }}</li>
       </ul>
     </template>
-    <ReviseFieldPicker :open="picking" :title="node.name || titleOf(node.kind)" :fields="startFields" :chosen="node.props.fields.map((x) => x.id)" @toggle="toggle" @close="picking = false" />
+    <ReviseFieldPicker :open="picking" :title="node.name || titleOf(node.kind)" :fields="startFields" :chosen="node.props.fields.map((x) => x.id)" :focus-target="target" @toggle="toggle" @close="(picking = false, target = null)" />
   </div>
 </template>

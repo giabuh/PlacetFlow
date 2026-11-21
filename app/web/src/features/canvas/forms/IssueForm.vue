@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The issuing step: the document template, and the quota ledger it reads (shown only). -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
@@ -13,8 +13,9 @@ import { formProps } from './form-props.js'
 import { MISSING_TEMPLATE } from '../model/labels.js'
 import { labelsFor } from '../model/label-ctx.js'
 
-const props = defineProps(formProps)
+const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])
+const templateSel = ref(null)
 const doc = computed(() => props.graph.document ?? { template: null, ledger: null })
 const templateOptions = computed(() => [
   ...(doc.value.template === null ? [{ value: '', label: 'Chọn mẫu…' }] : []),
@@ -31,12 +32,26 @@ const open = ref(false)
 const preview = computed(() => docPreviewOf(props.graph, props.catalog))
 // Whole-object write: graph.document may be null on an imported graph.
 const setTemplate = (template) => emit('ops', [{ op: 'setProcess', path: 'document', value: { ...doc.value, template } }])
+
+async function applyFocus() {
+  if (!props.focusTarget) return
+  await nextTick()
+  await nextTick()
+  templateSel.value?.scrollIntoView?.({ block: 'center' })
+  templateSel.value?.focus?.()
+}
+onMounted(applyFocus)
+watch(() => props.focusTarget, applyFocus)
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
+    <div v-if="focusTarget?.title" id="i-doc-guide" class="flex flex-col gap-1 rounded-button border border-blue/30 bg-blue-tint px-3 py-2 text-small">
+      <p class="font-semibold text-blue-deep">{{ focusTarget.title }}</p>
+      <p v-if="focusTarget.detail && focusTarget.detail !== focusTarget.title" class="text-slate">{{ focusTarget.detail }}</p>
+    </div>
     <UiField id="i-doc-template" :label="`Mẫu ${t('vanBan')}`">
-      <UiSelect id="i-doc-template" compact :model-value="doc.template ?? ''" :options="templateOptions" @update:model-value="setTemplate" />
+      <UiSelect ref="templateSel" id="i-doc-template" compact :autofocus="Boolean(focusTarget)" :model-value="doc.template ?? ''" :options="templateOptions" @update:model-value="setTemplate" />
     </UiField>
     <p id="i-doc-ledger" class="text-body text-charcoal">{{ ledger }}</p>
     <UiButton v-if="preview.title" id="i-doc-preview" @click="open = true">Xem trước {{ t('vanBan') }}</UiButton>

@@ -7,15 +7,27 @@ import Fields from '../../requests/Fields.vue'
 import { UNNAMED_FIELD } from '../model/labels.js'
 import { toFormFields } from '../model/form-fields.js'
 
-const props = defineProps({ open: Boolean, fields: { type: Array, required: true }, chosen: { type: Array, required: true }, title: { type: String, default: '' } })
+const props = defineProps({
+  open: Boolean,
+  fields: { type: Array, required: true },
+  chosen: { type: Array, required: true },
+  title: { type: String, default: '' },
+  focusTarget: { type: Object, default: null },
+})
 const emit = defineEmits(['toggle', 'close'])
 const values = ref({})
-// The dialog focuses its first input, which is inert here: land on the first field wrapper instead, once the dialog's own focus has run.
-watch(() => props.open, async (o) => {
+const itemRefs = new Map()
+const bindRef = (id, el) => { if (el) itemRefs.set(id, el); else itemRefs.delete(id) }
+// The dialog focuses its first input, which is inert here: land on the targeted or first field wrapper instead, once the dialog's own focus has run.
+watch(() => [props.open, props.focusTarget], async ([o]) => {
   if (!o) return
   await nextTick()
-  await nextTick()
-  document.getElementById(`rp-${props.fields[0]?.id}`)?.focus()
+  const targetId = props.focusTarget?.fieldId && props.fields.some((f) => f.id === props.focusTarget.fieldId)
+    ? props.focusTarget.fieldId
+    : props.fields[0]?.id
+  const el = document.getElementById?.(`rp-${targetId}`) || (targetId && itemRefs.get(targetId))
+  el?.scrollIntoView?.({ block: 'center' })
+  el?.focus?.()
 }, { flush: 'post' })
 const on = (id) => props.chosen.includes(id)
 </script>
@@ -23,7 +35,11 @@ const on = (id) => props.chosen.includes(id)
 <template>
   <UiDialog :open="open" full info :title="title" @close="emit('close')">
     <div class="flex flex-col gap-2">
-      <div v-for="f in fields" :key="f.id" :id="`rp-${f.id}`" role="button" tabindex="0" :aria-pressed="on(f.id)"
+      <div v-if="focusTarget?.title" id="rp-guide" class="flex flex-col gap-1 rounded-button border border-blue/30 bg-blue-tint px-3 py-2 text-small">
+        <p class="font-semibold text-blue-deep">{{ focusTarget.title }}</p>
+        <p v-if="focusTarget.detail && focusTarget.detail !== focusTarget.title" class="text-slate">{{ focusTarget.detail }}</p>
+      </div>
+      <div v-for="f in fields" :key="f.id" :ref="(el) => bindRef(f.id, el)" :id="`rp-${f.id}`" :data-field-id="f.id" :data-autofocus="focusTarget?.fieldId === f.id ? '' : undefined" role="button" tabindex="0" :aria-pressed="on(f.id)"
         :aria-label="`Chọn mục ${f.name?.trim() ? f.name : UNNAMED_FIELD}`"
         class="relative cursor-pointer rounded-card border p-3 focus-visible:shadow-ring"
         :class="on(f.id) ? 'border-blue ring-2 ring-blue' : 'border-ash hover:bg-paper'"
