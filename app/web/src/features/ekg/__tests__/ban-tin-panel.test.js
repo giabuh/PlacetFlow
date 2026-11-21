@@ -9,8 +9,9 @@ import { mountSfc } from '../../../../dev/mount-sfc.mjs'
 import { banTin, banTinGiaoTam } from '../../../../dev/fixtures.js'
 
 const SYNCED = '2026-11-07T07:29:47Z'
+const TODAY = SYNCED.slice(0, 10)
 const OVERDUE = 'overdue:duyet-to-trinh:tpReview'
-const leader = () => ({ ...banTin('lead'), syncedAt: SYNCED })
+const leader = () => ({ ...banTin('lead', { today: TODAY }), syncedAt: SYNCED })
 
 // A fake server that records every call and answers as the BFF does.
 function server() {
@@ -42,7 +43,7 @@ test('the leader sees one card per item: a number, a verdict, the buttons; the s
 })
 
 test('a unit head has no hand-over and no "Đã kiểm tra"', async () => {
-  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp'), syncedAt: SYNCED } })
+  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp', { today: TODAY }), syncedAt: SYNCED } })
   assert.match(html, /Nhắc người duyệt/)
   assert.doesNotMatch(html, /Giao tạm cho…/)
   assert.doesNotMatch(html, /Đã kiểm tra/)
@@ -112,12 +113,12 @@ test('empty items with syncedAt renders the quiet line and clock; non-viewer res
   })
   assert.match(emptyDay, /Hôm nay chưa có điều gì cần chú ý\./)
   assert.match(emptyDay, /Cập nhật lúc 14:29/)
-  assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: banTin('ctsv') })).trim(), '')
+  assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: banTin('ctsv', { today: TODAY }) })).trim(), '')
   assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: null })).trim(), '')
 })
 
 test('syncError shows the warning alert and the last synced clock', async () => {
-  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp'), syncedAt: SYNCED, syncError: true } })
+  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp', { today: TODAY }), syncedAt: SYNCED, syncError: true } })
   assert.match(html, /Đồ thị chưa đồng bộ được, bản tin có thể đã cũ\./)
   assert.match(html, /Cập nhật lúc 14:29/)
 })

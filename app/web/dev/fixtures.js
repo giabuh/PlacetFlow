@@ -449,10 +449,9 @@ export const banTinGiaoTam = () => ({
   goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
-export function banTin(who) {
+export function banTin(who, { today = vnToday() } = {}) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
   if (!viewer.leader && !viewer.heads.length && !viewer.admin) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
-  const today = vnToday()
   // The tickets as server/ekg/ban-tin-routes.js readBulletin maps its phieu_du_lieu rows.
   const refusedBy = new Map(phieuHistory().filter((h) => h.trang_thai === 'tu-choi').map((h) => [h.phieu_id, h.boi]))
   const tickets = phieuRows().map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
