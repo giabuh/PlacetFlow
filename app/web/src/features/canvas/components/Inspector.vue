@@ -2,7 +2,7 @@
 <!-- The selected block's panel: its name and one Thiết lập button on top, then Tổng quan, Dữ liệu and Lỗi. The kind's dialog opens from the button
      or from outside (openSetup). Changes leave as graph ops. -->
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { T, t } from '../../../core/terms.js'
 import { canvasNoteText } from '../model/assistant.js'
 import { blockFacts } from '../model/block-facts.js'
@@ -44,6 +44,8 @@ const FORM = {
 }
 // The rule block's popup (its first rules are read in the panel).
 const expanded = ref(false)
+const ruleTarget = shallowRef(null)
+let ruleSeq = 0
 // The name reads as text until the pencil is pressed.
 const naming = ref(false)
 const nameBox = ref(null)
@@ -64,8 +66,10 @@ const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'sta
 const canSetup = computed(() => props.node.kind in SETUP_ID && !(props.node.kind === 'revise' && !startFields.value.length))
 function openSetup(target = null) {
   if (!canSetup.value) return
-  if (props.node.kind === 'rule') expanded.value = true
-  else if (props.node.kind === 'start') builder.value = true
+  if (props.node.kind === 'rule') {
+    ruleTarget.value = target ? { ...target, _seq: ++ruleSeq } : null
+    expanded.value = true
+  } else if (props.node.kind === 'start') builder.value = true
   else form.value?.openSetup?.(target)
 }
 defineExpose({ openSetup })
@@ -211,8 +215,8 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
         <ul class="mt-1 flex flex-col gap-1"><li v-for="(n, i) in notes" :key="i" class="text-body">{{ canvasNoteText(n) }}</li></ul>
       </section>
     </div>
-    <UiDialog full info :open="expanded" :title="node.name || titleOf(node.kind)" @close="expanded = false">
-      <RuleForm v-if="expanded" v-bind="bodyProps" @ops="out($event)" />
+    <UiDialog full info :open="expanded" :title="node.name || titleOf(node.kind)" @close="(expanded = false, ruleTarget = null)">
+      <RuleForm v-if="expanded" v-bind="bodyProps" :focus-target="ruleTarget" @ops="out($event)" />
     </UiDialog>
   </aside>
 </template>

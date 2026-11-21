@@ -174,3 +174,29 @@ test('kind-mismatch is reported once per row and variable', () => {
   g.nodes.push(node('gw1', 'branch', { rows: [{ id: 'ra', when: [eq('soTien', 'a'), eq('soTien', 'b')], reason: '' }], otherwise: true }))
   assert.equal(run(g, 'kind-mismatch').length, 1)
 })
+
+test('table choice-gone and kind-mismatch carry actual table key, rule node and row id when two tables both have r1', () => {
+  const g = minimal()
+  enumStart(g, ['hop-le'])
+  g.tables[0].inputs.push({ var: 'hangMuc', type: 'string', label: '' })
+  g.tables[0].rows[0].cells.push('== "da-xoa-1"')
+  g.tables.push({
+    key: 'bangHai', file: 'bang-hai', fileId: 'bangHai', fileName: 'Bảng hai', name: 'Bảng hai', hit: 'FIRST', role: 'value',
+    inputs: [{ var: 'hangMuc', type: 'string', label: '' }],
+    outputs: [{ name: 'cap', type: 'string', label: 'Cấp' }],
+    rows: [{ id: 'r1', cells: ['== "da-xoa-2"'], out: ['"A"'], note: '' }],
+  })
+  g.nodes.push(node('rule2', 'rule', { table: 'bangHai' }))
+  const choices = run(g, 'choice-gone')
+  assert.equal(choices.length, 2)
+  assert.deepEqual(choices.map((f) => ({ node: f.node, table: f.table, row: f.row, var: f.var })), [
+    { node: 'rule2', table: 'bangHai', row: 'r1', var: 'hangMuc' },
+    { node: 'rule1', table: 'mauThu_dieuKien', row: 'r1', var: 'hangMuc' },
+  ])
+  const g2 = minimal()
+  g2.tables[0].inputs[0].type = 'string'
+  const [km] = run(g2, 'kind-mismatch')
+  assert.equal(km.node, 'rule1')
+  assert.equal(km.table, 'mauThu_dieuKien')
+  assert.equal(km.var, 'cb_found')
+})

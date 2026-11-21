@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The readiness checklist: what is left before deploying, errors first. First required item opens with plain-language guidance and draft-derived suggestions; remaining items stay compact with short titles and on-demand technical details. -->
+<!-- The readiness checklist: what is left before deploying, errors first. First required item opens with plain-language guidance and draft-derived suggestions; collapsed items keep only the title and open button until expanded. -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
@@ -15,10 +15,10 @@ const props = defineProps({
   graph: { type: Object, default: null },
   // A fix whose answer is older than the graph (Decision 2).
   stale: Boolean,
-  // Navigation feedback when a target block/source was deleted or is missing.
+  // Navigation feedback when a target block/source/row was deleted or is missing.
   notice: { type: String, default: '' },
 })
-const emit = defineEmits(['pick', 'close', 'fix', 'ack', 'select-path'])
+const emit = defineEmits(['pick', 'close', 'fix', 'ack', 'select-path', 'recheck'])
 const root = ref(null)
 const expandedKey = ref(null)
 // The status bar's own button toggles the list, so it is not "outside".
@@ -41,7 +41,12 @@ const rows = computed(() => props.findings
   })))
 const errorRows = computed(() => rows.value.filter((r) => r.finding.severity === 'error'))
 const warningRows = computed(() => rows.value.filter((r) => r.finding.severity !== 'error'))
-const isExpanded = (row) => (expandedKey.value === null ? row.index === 0 : expandedKey.value === row.key)
+const isExpanded = (row) => {
+  const active = expandedKey.value
+  if (active === '') return false
+  if (active && rows.value.some((r) => r.key === active)) return active === row.key
+  return row.index === 0
+}
 const toggleExpand = (row) => { expandedKey.value = isExpanded(row) ? '' : row.key }
 </script>
 
@@ -56,7 +61,10 @@ const toggleExpand = (row) => { expandedKey.value = isExpanded(row) ? '' : row.k
       <UiButton id="c-list-close" size="sm" aria-label="Đóng danh sách" title="Đóng danh sách" @click="emit('close')">×</UiButton>
     </div>
     <p v-if="stale" id="c-fix-stale" class="border-b border-ash bg-red-tint/60 px-3.5 py-2 text-small text-red-deep" role="alert">Bản thiết kế vừa đổi, hãy thử lại sau khi kiểm tra xong.</p>
-    <p v-if="notice" id="c-list-notice" class="border-b border-ash bg-amber-tint px-3.5 py-2 text-small text-amber" role="alert">{{ notice }}</p>
+    <div v-if="notice" id="c-list-notice" class="flex flex-wrap items-center justify-between gap-2 border-b border-ash bg-amber-tint px-3.5 py-2 text-small text-amber" role="alert">
+      <span class="min-w-0 flex-1">{{ notice }}</span>
+      <UiButton id="c-list-recheck" size="sm" class="shrink-0" @click="emit('recheck')">Kiểm tra lại bản nháp</UiButton>
+    </div>
     <p v-if="!rows.length" class="p-3.5 text-small text-fog">Không còn việc nào, sẵn sàng triển khai.</p>
     <div v-else class="flex flex-col gap-2 overflow-auto bg-paper-soft p-2.5">
       <template v-for="group in [{ id: 'err', title: `Bắt buộc trước khi triển khai (${errorRows.length})`, list: errorRows, isErr: true }, { id: 'warn', title: `Lưu ý — không chặn triển khai (${warningRows.length})`, list: warningRows, isErr: false }]" :key="group.id">
@@ -69,7 +77,7 @@ const toggleExpand = (row) => { expandedKey.value = isExpanded(row) ? '' : row.k
               <div v-if="isExpanded(row)" class="flex flex-col gap-2 p-3">
                 <div class="flex items-center justify-between gap-2">
                   <p v-if="row.desc.stepLabel" class="text-micro font-medium text-fog">{{ row.desc.stepLabel }}</p>
-                  <button v-if="rows.length > 1" :id="`c-finding-${row.index}-toggle`" type="button" class="ml-auto cursor-pointer text-micro text-fog hover:text-charcoal" @click="toggleExpand(row)">Thu gọn ▴</button>
+                  <button v-if="rows.length > 1" :id="`c-finding-${row.index}-toggle`" type="button" class="ml-auto cursor-pointer text-micro text-fog hover:text-charcoal" :aria-expanded="true" @click="toggleExpand(row)">Thu gọn ▴</button>
                 </div>
                 <p class="text-body font-semibold" :class="group.isErr ? 'text-charcoal' : 'text-amber'">{{ group.isErr ? '⚠' : '•' }} {{ row.desc.title }}</p>
                 <p v-if="row.desc.summary && row.desc.summary !== row.desc.title" class="text-small text-slate">{{ row.desc.summary }}</p>
@@ -96,19 +104,13 @@ const toggleExpand = (row) => { expandedKey.value = isExpanded(row) ? '' : row.k
                   </div>
                 </details>
               </div>
-              <!-- Compact collapsed item with short title and direct actions -->
-              <div v-else class="flex flex-col gap-1.5 px-2.5 py-2">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate text-small font-semibold" :class="group.isErr ? 'text-charcoal' : 'text-amber'">{{ group.isErr ? '⚠' : '•' }} {{ row.desc.shortTitle }}</p>
-                    <p v-if="row.desc.stepLabel" class="truncate text-micro text-fog">{{ row.desc.stepLabel }}</p>
-                  </div>
-                  <div class="flex shrink-0 items-center gap-1">
-                    <UiButton :id="`c-finding-${row.index}`" size="sm" :aria-label="`${row.desc.actionLabel}: ${row.block || row.desc.shortTitle}`" @click="click(row.finding)">{{ row.desc.actionLabel }}</UiButton>
-                    <button :id="`c-finding-${row.index}-toggle`" type="button" class="cursor-pointer px-1 text-micro text-fog hover:text-charcoal" :aria-label="`Mở rộng: ${row.desc.shortTitle}`" @click="toggleExpand(row)">▾</button>
-                  </div>
-                </div>
-                <FindingActions :id-prefix="`c-finding-${row.index}`" :finding="row.finding" :graph="graph" :user-roles="userRoles" :catalog="catalog" @fix="emit('fix', $event)" @ack="emit('ack', $event)" />
+              <!-- Compact collapsed item: title and open button only -->
+              <div v-else class="flex items-center justify-between gap-2 px-2.5 py-2">
+                <button :id="`c-finding-${row.index}-toggle`" type="button" class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left" :aria-expanded="false" :aria-label="`Mở rộng: ${row.desc.shortTitle}`" @click="toggleExpand(row)">
+                  <span class="shrink-0 text-micro text-fog" aria-hidden="true">▸</span>
+                  <span class="min-w-0 flex-1 truncate text-small font-semibold" :class="group.isErr ? 'text-charcoal' : 'text-amber'">{{ group.isErr ? '⚠' : '•' }} {{ row.desc.shortTitle }}</span>
+                </button>
+                <UiButton :id="`c-finding-${row.index}`" size="sm" class="shrink-0" :aria-label="`${row.desc.actionLabel}: ${row.block || row.desc.shortTitle}`" @click="click(row.finding)">{{ row.desc.actionLabel }}</UiButton>
               </div>
             </li>
           </ul>

@@ -109,13 +109,82 @@ test('FindingList: expands first required item with draft-derived lookup suggest
   assert.doesNotMatch(p2.text, /Mục tương thích đang có trong bản nháp/)
 })
 
-test('FindingList: real quick fix action labels and deploy permission consequence notice on starters-empty', async () => {
+test('FindingList: real quick fix action labels, true collapse hiding actions/impact until expanded, and exact undo sentence', async () => {
+  const approval = { severity: 'error', code: 'approval-group-missing', node: 'a', message: 'Bước "Trưởng phòng" chưa chọn nhóm' }
   const starters = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
-  const page = await mountSfc(LIST, { findings: [starters, warn], graph: { nodes: [{ id: 'a', name: 'Luật' }] } })
+  const page = await mountSfc(LIST, { findings: [approval, starters, warn], graph: { nodes: [{ id: 'a', kind: 'approval', name: 'Trưởng phòng', props: {} }] } })
   const textOf = (n) => (n.text ?? '') + (n.children ?? []).map(textOf).join('')
-  assert.match(textOf(page.need('c-finding-0-fix')), /Để mọi người cùng gửi/)
-  assert.doesNotMatch(textOf(page.need('c-finding-0-fix')), /Sửa giúp tôi/)
-  assert.match(page.text, /Tác động quyền khi triển khai/)
-  assert.ok(page.el('c-finding-1-ack'), 'ackable warning keeps Đã hiểu')
+  // While collapsed, starters-empty (row 1) and warn (row 2) keep ONLY title + open button: no quick-fix button, no yellow impact banner, no Đã hiểu
+  assert.ok(page.el('c-finding-1'), 'collapsed starters card keeps its open button')
+  assert.ok(!page.el('c-finding-1-fix'), 'collapsed starters card hides Để mọi người cùng gửi')
+  assert.ok(!page.el('c-finding-1-impact'), 'collapsed starters card hides permission impact warning')
+  assert.ok(!page.el('c-finding-2-ack'), 'collapsed warning card hides Đã hiểu')
   assert.ok(!page.el('c-finding-0-ack'), 'error never gets Đã hiểu')
+  // Expanding row 1 shows quick-fix action and deploy consequence side-by-side with exact final sentence
+  await page.click('c-finding-1-toggle')
+  assert.match(textOf(page.need('c-finding-1-fix')), /Để mọi người cùng gửi/)
+  assert.doesNotMatch(textOf(page.need('c-finding-1-fix')), /Sửa giúp tôi/)
+  const impactText = textOf(page.need('c-finding-1-impact'))
+  assert.match(impactText, /Tác động quyền khi triển khai/)
+  assert.match(impactText, /Bạn có thể hoàn tác thay đổi này trong bản nháp\./)
+  // Expanding row 2 (ackable warning) reveals Đã hiểu
+  await page.click('c-finding-2-toggle')
+  assert.ok(page.el('c-finding-2-ack'), 'expanded ackable warning shows Đã hiểu')
+})
+
+test('compatibleLookupFields: excludes transitive candidates from a broken lookup chain A -> B -> C', async () => {
+  const { compatibleLookupFields } = await import('../model/finding-guide.js')
+  const catalog = {
+    roles: [],
+    sources: [
+      { view: 'can_bo', nhan: 'Hồ sơ nhân viên', ca_nhan: true, cot: { ma_cb: { nhan: 'Mã nhân viên', kieu: 'text', thu_tu: 1 }, don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 2 } } },
+      { view: 'dinh_muc_con_lai', nhan: 'Định mức ngân sách còn lại', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, con_lai: { nhan: 'Còn lại', kieu: 'number', thu_tu: 2 } } },
+      { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách từ đồ thị', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, ti_le: { nhan: 'Tỉ lệ', kieu: 'number', thu_tu: 2 } } },
+      { view: 'ngan_sach_phong', nhan: 'Ngân sách phòng', ca_nhan: false, cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, han_muc: { nhan: 'Hạn mức', kieu: 'number', thu_tu: 2 } } },
+    ],
+  }
+  // Broken A (dinh_muc_con_lai from number soTien) -> B (ekg_ngan_sach from a_don_vi) -> C (ngan_sach_phong from soTien)
+  const brokenChain = {
+    nodes: [{ id: 'start', kind: 'start', props: { fields: [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }] } }, { id: 'lookup', kind: 'lookup', name: 'Tra dữ liệu', props: {} }],
+    lookups: [
+      { order: 1, name: 'a', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'soTien' },
+      { order: 2, name: 'b', view: 'ekg_ngan_sach', column: 'don_vi', from: 'a_don_vi' },
+      { order: 3, name: 'c', view: 'ngan_sach_phong', column: 'don_vi', from: 'soTien' },
+    ],
+  }
+  const brokenRes = compatibleLookupFields(brokenChain, catalog, 'c')
+  assert.deepEqual(brokenRes.fields.map((f) => f.value), [], 'must not suggest b_don_vi when upstream A is broken')
+
+  // Privacy-broken A (personal source keyed from form field instead of initiator) -> B -> C
+  const privacyBroken = {
+    nodes: [{ id: 'start', kind: 'start', props: { fields: [{ id: 'ma', name: 'Mã', type: 'string', required: true }, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }] } }],
+    lookups: [
+      { order: 1, name: 'a', view: 'can_bo', column: 'ma_cb', from: 'ma' },
+      { order: 2, name: 'b', view: 'ekg_ngan_sach', column: 'don_vi', from: 'a_don_vi' },
+      { order: 3, name: 'c', view: 'ngan_sach_phong', column: 'don_vi', from: 'soTien' },
+    ],
+  }
+  const privValues = compatibleLookupFields(privacyBroken, catalog, 'c').fields.map((f) => f.value)
+  assert.ok(!privValues.includes('a_don_vi') && !privValues.includes('b_don_vi'), 'privacy-broken upstream chain must not suggest b_don_vi')
+
+  // Healthy chain A (can_bo from initiator) -> B (ekg_ngan_sach from a_don_vi) -> C still suggests a_don_vi and b_don_vi
+  const healthyChain = {
+    nodes: [{ id: 'start', kind: 'start', props: { fields: [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }] } }],
+    lookups: [
+      { order: 1, name: 'a', view: 'can_bo', column: 'ma_cb', from: 'initiator' },
+      { order: 2, name: 'b', view: 'ekg_ngan_sach', column: 'don_vi', from: 'a_don_vi' },
+      { order: 3, name: 'c', view: 'ngan_sach_phong', column: 'don_vi', from: 'soTien' },
+    ],
+  }
+  const healthyValues = compatibleLookupFields(healthyChain, catalog, 'c').fields.map((f) => f.value)
+  assert.ok(healthyValues.includes('a_don_vi') && healthyValues.includes('b_don_vi'), 'healthy A -> B chain still suggests compatible outputs')
+})
+
+test('FindingList: legacy rule-table findings without table or row fields still render cleanly', async () => {
+  const legacyChoice = { severity: 'error', code: 'choice-gone', row: 'r1', var: 'loai', message: 'Quy tắc 1 của bảng "Bảng cũ" so với một lựa chọn đã bị xoá khỏi "Loại".' }
+  const legacyCell = { severity: 'error', code: 'table-cell', message: 'Ô "abc" ở quy tắc 1 của bảng "Bảng cũ" không đúng cú pháp' }
+  const page = await mountSfc(LIST, { findings: [legacyChoice, legacyCell], graph: { nodes: [], tables: [] } })
+  assert.match(page.text, /Bảng cũ/)
+  assert.ok(page.el('c-finding-0'))
+  assert.ok(page.el('c-finding-1'))
 })

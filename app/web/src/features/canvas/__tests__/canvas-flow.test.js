@@ -30,7 +30,11 @@ register(`data:text/javascript,${encodeURIComponent(`
           globalThis.canvasBoard = board
           const log = (name) => (...args) => board.calls.push([name, ...args])
           expose({
-            focusNode(id) { board.focused.push(id); emit('select', id) }, revealNode(id) { board.revealed.push(id) }, viewCentre: () => ({ x: 400, y: 300 }),
+            focusNode(id) {
+              board.focused.push(id)
+              if (board.asyncFocus) return Promise.resolve().then(() => emit('select', id))
+              emit('select', id)
+            }, revealNode(id) { board.revealed.push(id) }, viewCentre: () => ({ x: 400, y: 300 }),
             fit: log('fit'), startRun(steps, opts) { board.started.push([steps, opts]) },
             run: { pause: log('pause'), resume: log('resume'), next: log('next'), setStep: log('setStep'), setSpeed: log('setSpeed'), restart: log('restart'), stop: log('stop'), focusNode: log('focusNode'), viewPath: log('viewPath'), focusEdge: log('focusEdge') },
           })
@@ -1506,4 +1510,230 @@ test('a lookup finding whose lookup block was deleted shows guidance instead of 
   await settle()
   assert.doesNotMatch(screen.text(), /Thông tin quy trình/, 'missing lookup block must not fall through to ProcessInfoDialog')
   assert.match(screen.text(), /Tra dữ liệu|không còn|kiểm tra lại/i)
+})
+
+// ---- Slice 2: rule tables (table + row data identity) and branches ----
+function twoRuleTablesGraph({ renameSecond = false, swapTables = false, putR2First = false, dropSecondR1 = false } = {}) {
+  const g = graphOf({ name: 'Quy trình hai bảng luật' })
+  const start = g.nodes.find((n) => n.kind === 'start')
+  start.props.fields = [
+    { id: 'title', name: 'Nội dung đề nghị', type: 'string', required: true },
+    { id: 'loai', name: 'Loại chi', type: 'enum', required: true, values: [{ id: 'thiet-bi', name: 'Thiết bị' }, { id: 'dich-vu', name: 'Dịch vụ' }] },
+    { id: 'soTien', name: 'Số tiền', type: 'long', required: true },
+  ]
+  const t1 = {
+    key: 'bangMot', file: 'bang-mot', fileId: 'bangMot', fileName: 'Bảng mức duyệt', name: 'Bảng mức duyệt', hit: 'FIRST', role: 'value',
+    inputs: [{ var: 'loai', type: 'string', label: '' }],
+    outputs: [{ name: 'capMot', type: 'string', label: 'Cấp duyệt 1', values: [{ from: 'group', code: 'hanh-chinh', label: 'Hành chính' }] }],
+    rows: [
+      { id: 'r1', cells: ['== "cu-1"'], out: ['"hanh-chinh"'], note: '' },
+      { id: 'r2', cells: ['-'], out: ['"hanh-chinh"'], note: '' },
+    ],
+  }
+  const secondRows = [
+    { id: 'r1', cells: ['== "cu-2"'], out: ['"hanh-chinh"'], note: '' },
+    { id: 'r2', cells: ['== "thiet-bi"'], out: ['"hanh-chinh"'], note: '' },
+  ]
+  const t2Rows = dropSecondR1 ? [secondRows[1]] : putR2First ? [secondRows[1], secondRows[0]] : secondRows
+  const t2 = {
+    key: 'bangHai', file: 'bang-hai', fileId: 'bangHai', fileName: 'Bảng phân loại', name: renameSecond ? 'Tên bảng đã đổi hoàn toàn' : 'Bảng phân loại', hit: 'FIRST', role: 'value',
+    inputs: [{ var: 'loai', type: 'string', label: '' }],
+    outputs: [{ name: 'capHai', type: 'string', label: 'Cấp duyệt 2', values: [{ from: 'group', code: 'hanh-chinh', label: 'Hành chính' }] }],
+    rows: t2Rows,
+  }
+  const n1 = { id: 'ruleMot', kind: 'rule', name: 'Tính mức duyệt', position: { x: 200, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { table: 'bangMot' }, parts: {}, timer: null }
+  const n2 = { id: 'ruleHai', kind: 'rule', name: renameSecond ? 'Bước đã đổi tên' : 'Phân loại chi', position: { x: 480, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { table: 'bangHai' }, parts: {}, timer: null }
+  g.tables = swapTables ? [t2, t1] : [t1, t2]
+  g.nodes = g.nodes.filter((n) => n.kind !== 'rule')
+  g.nodes.splice(1, 0, ...(swapTables ? [n2, n1] : [n1, n2]))
+  g.edges.push(
+    { id: 'e-s-r1', source: start.id, port: 'out', target: 'ruleMot', label: '' },
+    { id: 'e-r1-r2', source: 'ruleMot', port: 'out', target: 'ruleHai', label: '' },
+  )
+  return g
+}
+
+test('two rule tables both having r1: clicking 2nd table r1 opens 2nd table r1 even when renamed or reordered; deleted r1 guides to recheck draft', async () => {
+  const f1 = { severity: 'error', code: 'choice-gone', node: 'ruleMot', table: 'bangMot', row: 'r1', var: 'loai', message: 'Quy tắc 1 của bảng "Bảng mức duyệt" so với một lựa chọn đã bị xoá khỏi "Loại chi".' }
+  const f2 = { severity: 'error', code: 'choice-gone', node: 'ruleHai', table: 'bangHai', row: 'r1', var: 'loai', message: 'Quy tắc 1 của bảng "Bảng phân loại" so với một lựa chọn đã bị xoá khỏi "Loại chi".' }
+
+  // 1) Normal order: click 2nd item (bangHai, r1) -> opens bangHai's rule block & focuses r1 inside bangHai
+  const s1 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: twoRuleTablesGraph() }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [f1, f2] }),
+    },
+  })
+  await s1.click('Còn 2 việc trước khi triển khai')
+  s1.named('c-finding-1').props.onClick()
+  await settle()
+  assert.deepEqual(s1.board.focused, ['ruleHai'], 'focuses 2nd table rule block, not 1st')
+  assert.doesNotMatch(s1.text(), /Thông tin quy trình/)
+  const tableEl1 = walk(body).find((n) => n.props?.['data-table-key'] === 'bangHai')
+  assert.ok(tableEl1, 'opens RuleForm for table key bangHai')
+  const rowEl1 = walk(tableEl1).find((n) => n.props?.['data-row-id'] === 'r1')
+  assert.ok(rowEl1, 'renders row r1 inside bangHai')
+  const focusedInRow1 = walk(rowEl1).filter((n) => n.focused > 0)
+  assert.ok(focusedInRow1.length > 0, 'a control inside bangHai row r1 receives focus')
+  assert.equal(s1.find('i-r-name').focused, 0, 'must not leave focus on table name')
+  s1.close()
+  body.children = []
+
+  // 2) Renamed table + swapped display order + r2 placed before r1 inside bangHai (plus async focusNode expanding a collapsed group):
+  // STILL opens bangHai and focuses r1 (not r2!)
+  const s2 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: twoRuleTablesGraph({ renameSecond: true, swapTables: true, putR2First: true }) }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [f2, f1] }),
+    },
+  })
+  s2.board.asyncFocus = true
+  await s2.click('Còn 2 việc trước khi triển khai')
+  s2.named('c-finding-0').props.onClick()
+  await settle()
+  assert.deepEqual(s2.board.focused, ['ruleHai'], 'still targets ruleHai by table key after rename and swap')
+  const tableEl2 = walk(body).find((n) => n.props?.['data-table-key'] === 'bangHai')
+  assert.ok(tableEl2, 'opens bangHai by key despite renamed title and swapped order')
+  const r1El2 = walk(tableEl2).find((n) => n.props?.['data-row-id'] === 'r1')
+  const r2El2 = walk(tableEl2).find((n) => n.props?.['data-row-id'] === 'r2')
+  const focusedInR1 = walk(r1El2).filter((n) => n.focused > 0)
+  assert.ok(focusedInR1.length > 0, 'focuses row r1 even when r2 appears above it')
+  assert.ok(focusedInR1.some((n) => n.props?.id?.endsWith('-value')), 'focuses the choice value control of r1')
+  assert.deepEqual(walk(r2El2).filter((n) => n.focused > 0), [], 'must not focus r2 at index 0')
+  s2.close()
+  body.children = []
+
+  // 3) Row r1 just deleted from bangHai before recheck completes: clicking stale finding guides user to recheck draft
+  let checkCount = 0
+  const s3 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: twoRuleTablesGraph({ dropSecondR1: true }) }),
+      [CHECK]: (b) => {
+        checkCount++
+        return { ...echo(b), findings: checkCount === 1 ? [f1, f2] : [f1] }
+      },
+    },
+  })
+  await s3.click('Còn 2 việc trước khi triển khai')
+  s3.named('c-finding-1').props.onClick()
+  await settle()
+  assert.doesNotMatch(s3.text(), /Thông tin quy trình/, 'deleted row must not open ProcessInfoDialog')
+  assert.ok(!walk(body).some((n) => n.props?.['data-table-key'] === 'bangHai'), 'deleted row must not focus the wrong row')
+  assert.match(textOf(s3.named('c-list-notice')), /kiểm tra lại bản nháp/i, 'guides user to recheck the draft')
+  await s3.click('Kiểm tra lại bản nháp')
+  assert.equal(checkCount, 2, 'recheck button triggers fresh draft check')
+  assert.equal(s3.named('c-todo').children.map(textOf).join(''), 'Còn 1 việc trước khi triển khai')
+  s3.close()
+  body.children = []
+
+  // 4) table-no-otherwise carries downstream consumer as `node` and rule table key as `table`: must open the rule table's Còn lại card!
+  const noRest = { severity: 'error', code: 'table-no-otherwise', node: 'tbmReview', table: 'bangHai', var: 'capHai', message: 'Bảng "Bảng phân loại" chưa có dòng Còn lại: hồ sơ không khớp quy tắc nào sẽ không có "Cấp duyệt 2".' }
+  const s4 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: twoRuleTablesGraph() }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [noRest] }),
+    },
+  })
+  await s4.click('Còn 1 việc trước khi triển khai')
+  s4.named('c-finding-0').props.onClick()
+  await settle()
+  assert.deepEqual(s4.board.focused, ['ruleHai'], 'resolves rule block from table key instead of downstream consumer node')
+  const restCard = walk(body).find((n) => n.props?.id === 'i-q-rest')
+  assert.ok(restCard, 'shows Còn lại card inside RuleForm')
+  assert.ok(walk(restCard).some((n) => n.focused > 0), 'focuses Còn lại output control')
+})
+
+test('branch findings open BranchForm directly on the exact row by row id and guide to recheck when the row was deleted', async () => {
+  const makeBranchGraph = ({ dropR2 = false, otherwise = false } = {}) => {
+    const g = graphOf({ name: 'Quy trình rẽ nhánh' })
+    const start = g.nodes.find((n) => n.kind === 'start')
+    start.props.fields = [
+      { id: 'title', name: 'Nội dung', type: 'string', required: true },
+      { id: 'loai', name: 'Loại chi', type: 'enum', required: true, values: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] },
+      { id: 'soTien', name: 'Số tiền', type: 'long', required: true },
+    ]
+    const rows = [
+      { id: 'r1', when: [{ var: 'loai', op: '==', value: 'a' }], reason: '' },
+      ...(dropR2 ? [] : [{ id: 'r2', when: [{ var: 'loai', op: '==', value: 'da-xoa' }], reason: 'x; y' }]),
+    ]
+    g.nodes.splice(1, 0, { id: 'gwMain', kind: 'branch', name: 'Phân luồng duyệt', position: { x: 200, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { rows, otherwise }, parts: {}, timer: null })
+    g.edges.push({ id: 'e-gw', source: start.id, port: 'out', target: 'gwMain', label: '' })
+    return g
+  }
+  const fChoice = { severity: 'error', code: 'choice-gone', node: 'gwMain', row: 'r2', var: 'loai', message: 'Nhánh "Phân luồng duyệt" đang chọn một giá trị đã bị xoá khỏi "Loại chi".' }
+  const fOther = { severity: 'error', code: 'branch-otherwise', node: 'gwMain', message: 'Rẽ nhánh "Phân luồng duyệt" cần dòng "Còn lại"' }
+  const fReason = { severity: 'error', code: 'text-unsafe', node: 'gwMain', row: 'r2', message: 'Nội dung "x; y" không được chứa "; "' }
+
+  // 1) choice-gone on r2 focuses r2's value control, NOT r1
+  const s1 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: makeBranchGraph() }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [fChoice, fOther] }),
+    },
+  })
+  await s1.click('Còn 2 việc trước khi triển khai')
+  s1.named('c-finding-0').props.onClick()
+  await settle()
+  assert.deepEqual(s1.board.focused, ['gwMain'])
+  assert.match(s1.text(), /Điều kiện chuyển nhánh/)
+  const r2Card = walk(body).find((n) => n.props?.['data-row-id'] === 'r2')
+  const r1Card = walk(body).find((n) => n.props?.['data-row-id'] === 'r1')
+  assert.ok(r2Card, 'renders branch row r2 with data-row-id')
+  const focusedInR2 = walk(r2Card).filter((n) => n.focused > 0)
+  assert.ok(focusedInR2.length > 0, 'focuses control inside branch row r2')
+  assert.ok(focusedInR2.some((n) => n.props?.id?.endsWith('-value')), 'focuses the choice value control of branch row r2')
+  assert.deepEqual(walk(r1Card).filter((n) => n.focused > 0), [], 'must not focus branch row r1')
+  await s1.click('Đóng')
+
+  // 2) branch-otherwise focuses Thêm nhánh Còn lại button
+  await s1.click('Còn 2 việc trước khi triển khai')
+  s1.named('c-finding-1').props.onClick()
+  await settle()
+  assert.ok(s1.find('i-b-add-otherwise').focused > 0, 'branch-otherwise focuses Thêm nhánh Còn lại')
+  s1.close()
+  body.children = []
+
+  // 3) text-unsafe on branch reason focuses the reason input of r2
+  const s2 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: makeBranchGraph({ otherwise: true }) }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [fReason] }),
+    },
+  })
+  await s2.click('Còn 1 việc trước khi triển khai')
+  s2.named('c-finding-0').props.onClick()
+  await settle()
+  const r2Card2 = walk(body).find((n) => n.props?.['data-row-id'] === 'r2')
+  const reasonInput = walk(r2Card2).find((n) => n.props?.id?.endsWith('-reason'))
+  assert.ok(reasonInput.focused > 0, 'text-unsafe on reason focuses the reason input of row r2')
+  s2.close()
+  body.children = []
+
+  // 4) Deleted branch row r2 guides user to recheck draft
+  const s3 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: makeBranchGraph({ dropR2: true, otherwise: true }) }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [fChoice] }),
+    },
+  })
+  await s3.click('Còn 1 việc trước khi triển khai')
+  s3.named('c-finding-0').props.onClick()
+  await settle()
+  assert.match(textOf(s3.named('c-list-notice')), /kiểm tra lại bản nháp/i, 'deleted branch row guides user to recheck draft')
+  s3.close()
+  body.children = []
+
+  // 5) Legacy rule finding without `table` or `node` on an ambiguous two-table graph does NOT guess wrong table
+  const legacyAmbiguous = { severity: 'error', code: 'choice-gone', row: 'r1', var: 'loai', message: 'Quy tắc 1 của bảng "Bảng phân loại" so với một lựa chọn đã bị xoá khỏi "Loại chi".' }
+  const s4 = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: twoRuleTablesGraph() }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [legacyAmbiguous] }),
+    },
+  })
+  await s4.click('Còn 1 việc trước khi triển khai')
+  s4.named('c-finding-0').props.onClick()
+  await settle()
+  assert.doesNotMatch(s4.text(), /Thông tin quy trình/, 'ambiguous legacy finding never falls through to ProcessInfoDialog')
+  assert.match(textOf(s4.named('c-list-notice')), /kiểm tra lại bản nháp/i, 'ambiguous legacy finding guides user to recheck draft')
 })

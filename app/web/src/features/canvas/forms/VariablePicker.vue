@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Picks one variable from those available at a block, listed under their source's heading; the headings cannot be chosen. -->
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { STALE } from '../model/labels.js'
 
@@ -13,8 +13,14 @@ const props = defineProps({
   label: { type: String, default: 'Dữ liệu' },
   // (id) => label, to read a value that is no longer offered; without it (or when it cannot resolve the id) the value reads STALE.
   labelOf: { type: Function, default: null },
+  autofocus: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:modelValue'])
+const sel = ref(null)
+defineExpose({
+  focus: () => sel.value?.focus?.(),
+  scrollIntoView: (opts) => sel.value?.scrollIntoView?.(opts),
+})
 const options = computed(() => {
   const list = props.vars.filter((v) => !props.kind || v.kind === props.kind)
   const out = []
@@ -32,5 +38,5 @@ const options = computed(() => {
 </script>
 
 <template>
-  <UiSelect :id="id" compact :aria-label="label" :options="options" :model-value="modelValue" placeholder="Chọn dữ liệu" @update:model-value="emit('update:modelValue', $event)" />
+  <UiSelect ref="sel" :id="id" compact :autofocus="autofocus" :aria-label="label" :options="options" :model-value="modelValue" placeholder="Chọn dữ liệu" @update:model-value="emit('update:modelValue', $event)" />
 </template>

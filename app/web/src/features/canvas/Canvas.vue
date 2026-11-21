@@ -703,12 +703,18 @@ async function pick(finding) {
   }
   if (target.nodeId && board.value) {
     focusing = true
-    try { board.value.focusNode(target.nodeId) } finally { focusing = false }
-    if (target.kind === 'lookup' || target.kind === 'approval') {
+    try { await board.value.focusNode(target.nodeId) } finally { focusing = false }
+    if (['lookup', 'approval', 'rule', 'branch'].includes(target.kind)) {
       await nextTick()
       inspector.value?.openSetup(target)
     }
   }
+}
+async function recheckList() {
+  listNotice.value = ''
+  check.cancel()
+  preview.forget()
+  await preview()
 }
 const deploy = () => run('Đang triển khai…', async () => {
   deployError.value = ''
@@ -891,7 +897,7 @@ const openNewer = () => run('Đang mở…', async () => {
           </p>
           <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
           <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
-            @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" />
+            @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
           <StatusBar v-if="!showStart" class="pointer-events-auto shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
         </div>

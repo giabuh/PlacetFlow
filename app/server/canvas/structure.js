@@ -174,17 +174,21 @@ export function structureFindings(graph, ctx) {
       if (known && !known.has(c.value)) err('choice-gone', `Nhánh "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}".`, { node: n.id, row: r.id, var: c.var })
     }
   })
+  const tableAt = (t) => {
+    const n = nodes.find((x) => (x.kind === 'rule' && x.props.table === t.key) || (x.kind === 'branch' && x.parts?.dmn?.table === t.key))
+    return { ...(n ? { node: n.id } : {}), table: t.key }
+  }
   for (const t of g.tables.filter((x) => x.role !== 'branch')) t.inputs.forEach((i, col) => {
     const known = choicesOf(i.var)
     if (!known) return
     t.rows.forEach((r, k) => {
       const m = /^(?:==|!=)\s*"(.*)"$/.exec(r.cells[col] ?? '')
-      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}".`, { row: r.id, var: i.var })
+      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}".`, { ...tableAt(t), row: r.id, var: i.var })
     })
   })
   for (const t of g.tables) for (const i of t.inputs) {
     const k = kind(i.var)
-    if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" khai báo kiểu ${kindWord(i.type)} nhưng dữ liệu có kiểu ${kindWord(k)}`, { var: i.var })
+    if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" khai báo kiểu ${kindWord(i.type)} nhưng dữ liệu có kiểu ${kindWord(k)}`, { ...tableAt(t), var: i.var })
   }
 
   const plan = hiddenPlan(g)
@@ -270,7 +274,7 @@ export function structureFindings(graph, ctx) {
   const tables = new Map(g.tables.map((t) => [t.key, t]))
   for (const n of of('rule')) {
     const t = tables.get(n.props.table)
-    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id })
+    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
   }
   for (const u of g.imports?.unresolved ?? []) if (u.mappedTo === null) err('unresolved', u.kind === 'group' ? `Nhóm duyệt "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn nhóm thay thế`
     : `${kindText(u.kind)} "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn ${kindText(u.kind).toLowerCase()} thay thế`)
