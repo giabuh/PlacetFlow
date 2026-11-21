@@ -258,3 +258,38 @@ test('rule-table findings carry actual table key, row id and rule node when two 
   assert.equal(hitErr.node, 'rule1')
   assert.equal(hitErr.table, 'mauThu_dieuKien')
 })
+
+test('field-meaning, ledger and screening-config findings carry exact draft locators (node, field, var)', () => {
+  // Two fields sharing the exact same display name "Số tiền": field-meaning-amount & duplicate carry exact field ids
+  const gDup = copy((x) => {
+    const start = node(x, 'start')
+    start.props.fields.push(
+      { id: 'st1', name: 'Số tiền', type: 'long', required: true, meaning: 'amount' },
+      { id: 'st2', name: 'Số tiền', type: 'string', required: false, meaning: 'amount' },
+    )
+    start.props.fields.find((f) => f.id === 'title').meaning = 'unit'
+  })
+  const fs = ruleFindings(gDup, ctx)
+  const dup = fs.find((f) => f.code === 'field-meaning-duplicate')
+  const amt = fs.find((f) => f.code === 'field-meaning-amount')
+  assert.deepEqual([dup.node, dup.field], ['start', 'st2'])
+  assert.deepEqual([amt.node, amt.field], ['start', 'st2'])
+
+  const [mType] = ruleFindings(cases['field-meaning-type'], ctx)
+  assert.deepEqual([mType.node, mType.field], ['start', 'soTien'])
+
+  const [lTpl] = ruleFindings(cases['ledger-template'], ctx)
+  assert.equal(lTpl.node, 'issue1')
+  const [lAmt] = ruleFindings(cases['ledger-amount'], ctx)
+  assert.deepEqual([lAmt.node, lAmt.field], ['start', 'note'])
+  const [lUnit] = ruleFindings(cases['ledger-unit'], ctx)
+  assert.deepEqual([lUnit.node, lUnit.var], ['issue1', 'cb_ma_cb'])
+  const [lBgd] = ruleFindings(cases['ledger-bgd'], ctx)
+  assert.equal(lBgd.node, 'issue1')
+
+  const [scField] = ruleFindings(cases['screening-config'], ctx)
+  assert.deepEqual([scField.node, scField.field], ['screen1', 'zz'])
+  const gScCtx = copy((x) => { x.screening = { criteria: ['x'], normal: [], fields: [], context: ['gone'], attachment: false } })
+  const [scCtx] = ruleFindings(gScCtx, ctx)
+  assert.deepEqual([scCtx.node, scCtx.var], ['screen1', 'gone'])
+})

@@ -277,6 +277,6 @@ export function structureFindings(graph, ctx) {
     if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
   }
   for (const u of g.imports?.unresolved ?? []) if (u.mappedTo === null) err('unresolved', u.kind === 'group' ? `Nhóm duyệt "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn nhóm thay thế`
-    : `${kindText(u.kind)} "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn ${kindText(u.kind).toLowerCase()} thay thế`)
+    : `${kindText(u.kind)} "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn ${kindText(u.kind).toLowerCase()} thay thế`, { entryId: u.id })
   return out
 }

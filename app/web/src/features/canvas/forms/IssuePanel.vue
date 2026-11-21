@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Issue and issueTask blocks in the sidebar: the ledger line (the template is a facts row) and the IssueForm dialog, opened by openSetup. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
@@ -15,7 +15,13 @@ import IssueForm from './IssueForm.vue'
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const open = ref(false)
-defineExpose({ openSetup: () => { open.value = true } })
+const target = shallowRef(null)
+let seq = 0
+function openSetup(focus = null) {
+  target.value = focus ? { ...focus, _seq: ++seq } : null
+  open.value = true
+}
+defineExpose({ openSetup })
 const previewing = ref(false)
 const doc = computed(() => props.graph.document ?? { template: null, ledger: null })
 const ledger = computed(() => {
@@ -35,8 +41,8 @@ const preview = computed(() => docPreviewOf(props.graph, props.catalog))
     </section>
     <UiButton v-if="preview.title" id="i-docs-preview" @click="previewing = true">Xem trước {{ t('vanBan') }}</UiButton>
     <UiDialog info wide :open="previewing" :title="preview.title ?? ''" @close="previewing = false"><DocPreview :preview="preview" /></UiDialog>
-    <UiDialog full info :open="open" :title="node.name || titleOf(node.kind)" @close="open = false">
-      <IssueForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />
+    <UiDialog full info :open="open" :title="node.name || titleOf(node.kind)" @close="(open = false, target = null)">
+      <IssueForm v-if="open" v-bind="props" :focus-target="target" @ops="emit('ops', $event)" />
     </UiDialog>
   </div>
 </template>

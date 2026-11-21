@@ -200,3 +200,15 @@ test('table choice-gone and kind-mismatch carry actual table key, rule node and 
   assert.equal(km.table, 'mauThu_dieuKien')
   assert.equal(km.var, 'cb_found')
 })
+
+test('unresolved findings carry exact entryId for each unmapped import entry', () => {
+  const g = minimal()
+  g.imports = {
+    unresolved: [
+      { id: 'u1', kind: 'group', value: 'nhom-a', lookup: null, uses: [], mappedTo: null },
+      { id: 'u2', kind: 'template', value: 'mau-b', lookup: null, uses: [], mappedTo: null },
+    ],
+  }
+  const found = run(g, 'unresolved')
+  assert.deepEqual(found.map((f) => f.entryId), ['u1', 'u2'])
+})

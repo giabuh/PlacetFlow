@@ -189,15 +189,23 @@ export function ruleFindings(graph, ctx) {
     }
   })
   const at = issues.length ? { node: issues[0].id } : {}
+  const startNode = nodes.find((n) => n.kind === 'start')
+  const atStart = { node: startNode?.id ?? null }
   rule(() => { if ((issues.length || doc) && !doc?.template) add('template-missing', `Hãy chọn mẫu ${word('vanBan')}`, at) })
   rule(() => {
     const t = doc?.template
     if (t && !ctx.templates.includes(t) && !isUnresolved('template', t)) add('template-unknown', `Mẫu ${word('vanBan')} không có trong hệ thống này`, at)
   })
-  rule(() => { if (ledger && doc.template !== 'phieu-phe-duyet') add('ledger-template', 'Sổ định mức chỉ dùng với mẫu phiếu phê duyệt') })
-  rule(() => { if (ledger && !lookups.some((l) => l.view === 'dinh_muc_con_lai')) add('ledger-lookup', `Sổ định mức cần một bước tra dữ liệu từ nguồn "${sources.dinh_muc_con_lai?.nhan || 'Định mức còn lại'}"`) })
-  rule(() => { if (ledger && !fields.some((f) => f.id === ledger.amount && f.required && f.type === 'long')) add('ledger-amount', 'Số tiền phải là một mục kiểu số và bắt buộc') })
-  rule(() => { if (ledger && !isLedgerUnit(ledger.unit, lookups, sources)) add('ledger-unit', 'Đơn vị phải là cột mà nguồn định mức dùng để tra') })
+  rule(() => { if (ledger && doc.template !== 'phieu-phe-duyet') add('ledger-template', 'Sổ định mức chỉ dùng với mẫu phiếu phê duyệt', at) })
+  rule(() => { if (ledger && !lookups.some((l) => l.view === 'dinh_muc_con_lai')) add('ledger-lookup', `Sổ định mức cần một bước tra dữ liệu từ nguồn "${sources.dinh_muc_con_lai?.nhan || 'Định mức còn lại'}"`, at) })
+  rule(() => {
+    if (ledger && !fields.some((f) => f.id === ledger.amount && f.required && f.type === 'long')) {
+      const hasField = fields.some((f) => f.id === ledger.amount)
+      const loc = hasField && startNode ? { node: startNode.id, field: ledger.amount } : { ...at, ...(ledger.amount ? { var: ledger.amount } : {}) }
+      add('ledger-amount', 'Số tiền phải là một mục kiểu số và bắt buộc', loc)
+    }
+  })
+  rule(() => { if (ledger && !isLedgerUnit(ledger.unit, lookups, sources)) add('ledger-unit', 'Đơn vị phải là cột mà nguồn định mức dùng để tra', { ...at, ...(ledger.unit ? { var: ledger.unit } : {}) }) })
   rule(() => {
     if (!ledger) return
     const reaches = (from) => {
@@ -213,22 +221,25 @@ export function ruleFindings(graph, ctx) {
       return false
     }
     const ok = grouped.some((n) => n.kind !== 'staff' && (n.props.groups ?? []).includes('ban-giam-doc') && reaches(n.id))
-    if (!ok) add('ledger-bgd', `Cần một bước duyệt của nhóm "${lc.roles?.find((r) => r.ma === 'ban-giam-doc')?.ten || 'Ban Giám đốc'}" trước bước "${kindTitle(lc, 'issue')}": phiếu vượt định mức do nhóm này duyệt`)
+    if (!ok) add('ledger-bgd', `Cần một bước duyệt của nhóm "${lc.roles?.find((r) => r.ma === 'ban-giam-doc')?.ten || 'Ban Giám đốc'}" trước bước "${kindTitle(lc, 'issue')}": phiếu vượt định mức do nhóm này duyệt`, at)
   })
   // What start fields mean to the knowledge graph (spec B9): one field per meaning, a type that holds it, amount with unit.
   const meant = fields.filter((f) => f.meaning)
-  const atStart = { node: nodes.find((n) => n.kind === 'start')?.id ?? null }
   rule(() => {
     const seen = new Set()
     for (const f of meant) {
-      if (seen.has(f.meaning)) add('field-meaning-duplicate', `Ý nghĩa "${MEANING_LABEL[f.meaning]}" đã gắn cho một mục khác`, atStart)
+      if (seen.has(f.meaning)) add('field-meaning-duplicate', `Ý nghĩa "${MEANING_LABEL[f.meaning]}" đã gắn cho một mục khác`, { ...atStart, field: f.id })
       seen.add(f.meaning)
     }
   })
-  rule(() => { if (meant.some((f) => f.meaning === 'amount' && !(f.type === 'long' && f.required))) add('field-meaning-amount', 'Số tiền phải là một mục kiểu số và bắt buộc', atStart) })
   rule(() => {
     for (const f of meant) {
-      if (f.meaning !== 'amount' && !['string', 'enum'].includes(f.type)) add('field-meaning-type', `Mục "${fieldName(f)}" phải là chữ hoặc chọn một để mang ý nghĩa "${MEANING_LABEL[f.meaning]}"`, atStart)
+      if (f.meaning === 'amount' && !(f.type === 'long' && f.required)) add('field-meaning-amount', 'Số tiền phải là một mục kiểu số và bắt buộc', { ...atStart, field: f.id })
+    }
+  })
+  rule(() => {
+    for (const f of meant) {
+      if (f.meaning !== 'amount' && !['string', 'enum'].includes(f.type)) add('field-meaning-type', `Mục "${fieldName(f)}" phải là chữ hoặc chọn một để mang ý nghĩa "${MEANING_LABEL[f.meaning]}"`, { ...atStart, field: f.id })
     }
   })
   rule(() => {
@@ -264,8 +275,10 @@ export function ruleFindings(graph, ctx) {
   rule(() => {
     const s = graph.screening
     if (!s) return
-    for (const id of s.fields) if (!fields.some((f) => f.id === id)) add('screening-config', `Thiết lập sàng lọc dùng một mục của biểu mẫu nộp ${word('hoSo')} đã bị xoá`)
-    for (const name of s.context) if (!lookups.some((l) => l.name === name)) add('screening-config', 'Thiết lập sàng lọc dùng một bước tra cứu dữ liệu đã bị xoá', { var: name })
+    const screenNode = nodes.find((n) => n.kind === 'screening')
+    const atScreen = screenNode ? { node: screenNode.id } : {}
+    for (const id of s.fields) if (!fields.some((f) => f.id === id)) add('screening-config', `Thiết lập sàng lọc dùng một mục của biểu mẫu nộp ${word('hoSo')} đã bị xoá`, { ...atScreen, field: id })
+    for (const name of s.context) if (!lookups.some((l) => l.name === name)) add('screening-config', 'Thiết lập sàng lọc dùng một bước tra cứu dữ liệu đã bị xoá', { ...atScreen, var: name })
   })
 
   for (const r of rules) r()

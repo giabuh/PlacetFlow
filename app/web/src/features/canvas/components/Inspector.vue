@@ -58,19 +58,27 @@ const labelFor = computed(() => labelsFor(props.graph, props.catalog))
 const valueFor = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
 // The kind's own dialog opens only from the Thiết lập button or the screen's double-click, never on a plain selection.
 const builder = ref(false)
+const builderTarget = shallowRef(null)
+let builderSeq = 0
 const form = ref(null)
+const timerEditor = ref(null)
 const SETUP_ID = { rule: 'i-edit-rule', approval: 'i-open-approval', approvalTask: 'i-open-approval', staff: 'i-open-approval', start: 'i-open-builder',
   branch: 'i-open-branch', lookup: 'i-open-lookups', screening: 'i-open-screening', issue: 'i-open-issue', issueTask: 'i-open-issue', revise: 'i-open-revise' }
 const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 // A revise block with no start field has nothing to pick, as its old button was hidden.
 const canSetup = computed(() => props.node.kind in SETUP_ID && !(props.node.kind === 'revise' && !startFields.value.length))
-function openSetup(target = null) {
+async function openSetup(target = null) {
+  if (target?.kind === 'name') { tab.value = 'set'; await editName(); return }
+  if (target?.kind === 'timer') { tab.value = 'set'; await nextTick(); timerEditor.value?.focus?.(target.focusPart); return }
+  if (target?.kind === 'write') { tab.value = 'set'; await nextTick(); form.value?.openSetup?.(target); return }
   if (!canSetup.value) return
   if (props.node.kind === 'rule') {
     ruleTarget.value = target ? { ...target, _seq: ++ruleSeq } : null
     expanded.value = true
-  } else if (props.node.kind === 'start') builder.value = true
-  else form.value?.openSetup?.(target)
+  } else if (props.node.kind === 'start') {
+    builderTarget.value = target ? { ...target, _seq: ++builderSeq } : null
+    builder.value = true
+  } else form.value?.openSetup?.(target)
 }
 defineExpose({ openSetup })
 // The note shows as text; the pencil or "+ Thêm ghi chú" turns it into a box.
@@ -138,14 +146,14 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       </div>
       <div v-if="TIMER_KINDS.has(node.kind)" class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Hạn xử lý</h3>
-        <TimerEditor :graph="graph" :node="node" @ops="out($event)" />
+        <TimerEditor ref="timerEditor" :graph="graph" :node="node" @ops="out($event)" />
       </div>
       <div v-if="node.kind === 'start'" class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ `Biểu mẫu ${t('nguoiGui')}` }}</h3>
         <ul class="flex flex-col gap-1 text-body">
           <li v-for="f in node.props.fields" :key="f.id">{{ f.name?.trim() ? f.name : UNNAMED_FIELD }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
         </ul>
-        <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" @ops="out($event)" @close="builder = false" />
+        <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" :focus-target="builderTarget" @ops="out($event)" @close="(builder = false, builderTarget = null)" />
       </div>
       <template v-else-if="node.kind === 'rule'">
         <template v-if="ruleTable">

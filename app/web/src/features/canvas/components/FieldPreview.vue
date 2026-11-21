@@ -24,7 +24,7 @@ function drop(event, index) {
 
 <template>
   <div class="flex min-h-40 flex-col gap-2" @dragover.prevent @drop.prevent="drop($event, fields.length)">
-    <div v-for="(f, i) in fields" :key="f.id" :id="`fp-${f.id}`" role="button" tabindex="0" draggable="true" :aria-pressed="selected === f.id"
+    <div v-for="(f, i) in fields" :key="f.id" :id="`fp-${f.id}`" :data-field-id="f.id" role="button" tabindex="0" draggable="true" :aria-pressed="selected === f.id"
       :aria-label="`Chọn ô ${f.name || 'chưa đặt tên'}`"
       class="cursor-pointer rounded-card border p-3 focus-visible:shadow-ring"
       :class="[selected === f.id ? 'border-blue ring-2 ring-blue' : 'border-ash hover:bg-paper', over === i && 'border-t-4 border-t-blue']"

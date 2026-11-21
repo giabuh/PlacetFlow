@@ -188,3 +188,30 @@ test('FindingList: legacy rule-table findings without table or row fields still 
   assert.ok(page.el('c-finding-0'))
   assert.ok(page.el('c-finding-1'))
 })
+
+test('FindingList: renders plain-language guidance for form fields, edges/ports, issue/write/import/system codes, and keeps raw message for unknown codes', async () => {
+  const graph = {
+    nodes: [
+      { id: 'start', kind: 'start', name: 'Người gửi nộp hồ sơ', props: { fields: [{ id: 'soTien', name: 'Số tiền chi', type: 'long', required: false, meaning: 'amount' }] } },
+      { id: 'approval1', kind: 'approval', name: 'Trưởng phòng duyệt', props: { decisions: ['duyet', 'tu-choi'] } },
+      { id: 'issue1', kind: 'issue', name: 'Cấp phiếu', props: {} },
+    ],
+    edges: [{ id: 'e1', source: 'approval1', port: 'duyet', target: 'start', label: '' }],
+    tables: [],
+    lookups: [],
+    imports: { unresolved: [{ id: 'u1', kind: 'group', value: 'phong-cu', lookup: null, uses: [], mappedTo: null }] },
+  }
+  const fField = { severity: 'error', code: 'field-meaning-amount', node: 'start', field: 'soTien', message: 'Số tiền phải là một mục kiểu số và bắt buộc' }
+  const fPort = { severity: 'error', code: 'port-open', node: 'approval1', port: 'tu-choi', message: 'Cổng "Từ chối" của bước "Trưởng phòng duyệt" chưa nối tới đâu' }
+  const fUnres = { severity: 'error', code: 'unresolved', entryId: 'u1', message: 'Nhóm duyệt "phong-cu" của gói đã nạp chưa có trong đơn vị này: hãy chọn nhóm thay thế' }
+  const fUnknown = { severity: 'error', code: 'brand-new-unknown-code', message: 'Thông báo gốc của mã chưa biết' }
+
+  const p1 = await mountSfc(LIST, { findings: [fField, fPort, fUnres], graph })
+  assert.match(p1.text, /Số tiền chi/, 'names the exact form field')
+  assert.match(p1.text, /Mở mục biểu mẫu|Sửa mục/)
+  assert.match(p1.text, /Trưởng phòng duyệt/)
+  assert.match(p1.text, /Chọn nhóm thay thế|Ghép mục nhập/)
+
+  const p2 = await mountSfc(LIST, { findings: [fUnknown], graph })
+  assert.match(p2.text, /Thông báo gốc của mã chưa biết/, 'unknown code preserves raw message verbatim')
+})

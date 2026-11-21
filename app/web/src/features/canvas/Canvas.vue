@@ -690,7 +690,7 @@ let infoSeq = 0
 async function pick(finding) {
   listNotice.value = ''
   const target = resolveFindingTarget(finding, graph.value, catalog.value)
-  if (target.kind === 'missing') {
+  if (target.kind === 'missing' || target.kind === 'info') {
     listNotice.value = target.message
     listOpen.value = true
     return
@@ -701,10 +701,21 @@ async function pick(finding) {
     infoOpen.value = true
     return
   }
+  if (target.kind === 'import') {
+    openImport(target.entryId)
+    return
+  }
+  if (target.kind === 'edge') {
+    board.value?.run?.focusEdge?.(target.edgeId)
+    store.select(target.edgeId)
+    return
+  }
   if (target.nodeId && board.value) {
     focusing = true
     try { await board.value.focusNode(target.nodeId) } finally { focusing = false }
-    if (['lookup', 'approval', 'rule', 'branch'].includes(target.kind)) {
+    if (finding.path) selectPath(finding.path)
+    if (target.edgeId) board.value.run?.focusEdge?.(target.edgeId)
+    if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'name', 'timer'].includes(target.kind)) {
       await nextTick()
       inspector.value?.openSetup(target)
     }

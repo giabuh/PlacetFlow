@@ -3,6 +3,7 @@
 <script setup>
 import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
+import FormBuilder from '../components/FormBuilder.vue'
 import { titleOf } from '../model/blocks.js'
 import { UNNAMED_FIELD } from '../model/labels.js'
 import { KINDS } from '../model/form-fields.js'
@@ -15,8 +16,15 @@ const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const open = ref(false)
 const focusTarget = shallowRef(null)
+const staffBuilder = ref(false)
+const staffFieldTarget = shallowRef(null)
 let seq = 0
 function openSetup(target = null) {
+  if (target?.kind === 'field' && props.node.kind === 'staff') {
+    staffFieldTarget.value = { ...target, _seq: ++seq }
+    staffBuilder.value = true
+    return
+  }
   focusTarget.value = target ? { ...target, _seq: ++seq } : null
   open.value = true
 }
@@ -41,5 +49,6 @@ const resultOut = computed(() => resultOutput(props.graph, props.node.props.grou
     <UiDialog full info :open="open" :title="node.name || titleOf(node.kind)" @close="close">
       <ApprovalForm v-if="open" v-bind="props" :focus-target="focusTarget" @ops="emit('ops', $event)" />
     </UiDialog>
+    <FormBuilder v-if="staff" :open="staffBuilder" :title="`Biểu mẫu ${node.name?.trim() ? node.name : titleOf(node.kind)}`" no-file no-meaning :graph="graph" :node="node" :findings="findings" :focus-target="staffFieldTarget" @ops="emit('ops', $event)" @close="(staffBuilder = false, staffFieldTarget = null)" />
   </div>
 </template>

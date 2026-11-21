@@ -10,7 +10,7 @@ const NAME = { string: 'Mục chữ', long: 'Mục số', enum: 'Mục chọn' }
 // The amount is a number; the unit, category and vendor's tax code are text or a choice.
 const fits = (meaning, type) => (meaning === 'amount' ? type === 'long' : type === 'string' || type === 'enum')
 // The checks of server/canvas (structure.js, rules.js) that concern the start form's fields; the builder shows only these, not flow findings.
-export const FIELD_FINDING_CODES = ['title-field', 'file-field-id', 'attachment-field-type', 'reserved-field', 'field-meaning-duplicate', 'field-meaning-amount', 'field-meaning-type', 'field-meaning-pair']
+export const FIELD_FINDING_CODES = ['title-field', 'file-field-id', 'attachment-field-type', 'reserved-field', 'field-meaning-duplicate', 'field-meaning-amount', 'field-meaning-type', 'field-meaning-pair', 'ledger-amount']
 export const fieldFindings = (list) => list.filter((f) => FIELD_FINDING_CODES.includes(f.code) || f.field)
 export const meaningsOf = (f) => MEANINGS.filter((m) => fits(m, f.type))
 // `values` exists exactly on a choice (shape check), so leaving the kind drops it and a choice starts with one value (named
@@ -55,6 +55,9 @@ export function moveFieldOps(node, from, to) {
 export const removeFieldOps = (node, index) => (fieldsOf(node)[index]?.id === 'title' ? [] : put(node, fieldsOf(node).filter((_, k) => k !== index)))
 
 export function patchFieldOps(node, index, change) {
-  const keep = fieldsOf(node)[index]?.id === 'title' ? Object.fromEntries(Object.entries(change).filter(([k]) => k !== 'type' && k !== 'required')) : change
+  const cur = fieldsOf(node)[index]
+  const keep = cur?.id === 'title'
+    ? Object.fromEntries(Object.entries(change).filter(([k, v]) => !((k === 'type' && v !== 'string') || (k === 'required' && v !== true))))
+    : change
   return put(node, fieldsOf(node).map((f, k) => (k === index ? { ...f, ...keep } : f)))
 }

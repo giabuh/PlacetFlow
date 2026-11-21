@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The editable list of the process's data sources (graph.lookups), shown in LookupPanel's dialog. The key column is the source's own. -->
 <script setup>
-import { computed, nextTick, onMounted, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
@@ -25,6 +25,7 @@ const sectionRefs = new Map()
 const viewRefs = new Map()
 const fromRefs = new Map()
 const delRefs = new Map()
+const addRef = ref(null)
 const bindRef = (map, key, el) => { if (el) map.set(key, el); else map.delete(key) }
 const isTargeted = (l) => Boolean(props.focusTarget?.lookupName && props.focusTarget.lookupName === l.name)
 const isControlTarget = (l, kind) => isTargeted(l) && (props.focusTarget?.control ?? 'from') === kind
@@ -32,9 +33,15 @@ const missingTarget = computed(() => Boolean(props.focusTarget?.lookupName && !s
 
 async function applyFocus() {
   const target = props.focusTarget
-  if (!target?.lookupName) return
+  if (!target) return
   await nextTick()
   await nextTick()
+  if (target.control === 'add') {
+    addRef.value?.scrollIntoView?.({ block: 'center' })
+    addRef.value?.focus?.()
+    return
+  }
+  if (!target.lookupName) return
   const section = sectionRefs.get(target.lookupName)
   section?.scrollIntoView?.({ block: 'center' })
   const ctrl = target.control === 'view'
@@ -106,7 +113,7 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
     </section>
     <UiField id="i-lk-add" label="Thêm nguồn">
       <!-- pick-to-add: the value stays '' so the placeholder shows after every pick -->
-      <UiSelect id="i-lk-add" compact model-value="" placeholder="Chọn nguồn…" :options="addOptions" :disabled="full" @update:model-value="add" />
+      <UiSelect ref="addRef" id="i-lk-add" compact :autofocus="focusTarget?.control === 'add'" model-value="" placeholder="Chọn nguồn…" :options="addOptions" :disabled="full" @update:model-value="add" />
     </UiField>
   </div>
 </template>
