@@ -955,12 +955,12 @@ test('a server fix is one undo entry; a fix after an edit shows the stale messag
   const finding = { severity: 'error', code: 'x', node: 'tbmReview', message: 'Thiếu gì đó', fix: { id: 'x:tbmReview:', label: 'Sửa nhanh', ops: named('Đã sửa') } }
   const screen = await open({ routes: { [CHECK]: (b) => ({ ...echo(b), findings: [finding] }) } })
   await screen.click('Còn 1 việc trước khi triển khai')
-  await screen.click('Sửa giúp tôi')
+  await screen.click('Sửa nhanh')
   assert.equal(screen.board.props.graph.process.name, 'Đã sửa')
   await screen.emit('undo')
   assert.equal(screen.board.props.graph.process.name, 'Duyệt đề cương học phần')
   await screen.emit('ops', named('Đang sửa'))
-  await screen.click('Sửa giúp tôi')
+  await screen.click('Sửa nhanh')
   assert.match(screen.text(), /Bản thiết kế vừa đổi, hãy thử lại sau khi kiểm tra xong\./)
   assert.equal(screen.board.props.graph.process.name, 'Đang sửa')
 })
@@ -969,7 +969,7 @@ test('the managers fix comes from the browser, and Đã hiểu hides a warning f
   const managers = { severity: 'error', code: 'managers-empty', message: 'Chưa có nhóm quản lý' }
   const screen = await open({ routes: { [PROCESS_PATH]: () => served({ graph: graphOf({ managers: [] }) }), [CHECK]: (b) => ({ ...echo(b), findings: b.graph.process.managers.length ? [] : [managers] }) } })
   await screen.click('Còn 1 việc trước khi triển khai')
-  await screen.click('Sửa giúp tôi')
+  await screen.click('Giao cho nhóm của tôi')
   assert.deepEqual(screen.board.props.graph.process.managers, ['hanh-chinh'])
   screen.close()
 
@@ -1231,10 +1231,10 @@ test('after an AI drawing its errors open at once, the pack card hears them, and
   try {
     const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': empty, [CHECK]: check }, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
     for (let i = 0; i < 150 && !heard.some((m) => m.todo?.length); i++) { await new Promise((r) => setTimeout(r, 20)); await settle() }
-    assert.match(screen.text(), /Hãy chọn nhóm được gửi/)
-    assert.ok(screen.button('Sửa giúp tôi'), 'the list is open with the fix')
+    assert.match(screen.text(), /Chọn ai được phép gửi|Hãy chọn nhóm được gửi/)
+    assert.ok(screen.button('Để mọi người cùng gửi'), 'the list is open with the real action name')
     assert.deepEqual(heard.find((m) => m.todo?.length).todo, [STARTERS.message])
-    await screen.click('Sửa giúp tôi')
+    await screen.click('Để mọi người cùng gửi')
     assert.equal(screen.board.props.graph.process.starters, null)
   } finally {
     ear.close()
@@ -1266,4 +1266,244 @@ test('a selection of several blocks keeps the inspector closed; one block opens 
   await screen.emit('toggle', b)
   assert.deepEqual(screen.board.props.selection, [a, b])
   assert.equal(screen.board.props.editing, false)
+})
+
+// ---- Slice 1: novice-friendly "Việc cần làm" navigation, role/permission distinction, real action names & stale-check safety ----
+const BUDGET_CATALOG = {
+  ...CATALOG,
+  sources: [
+    { view: 'can_bo', nhan: 'Hồ sơ nhân viên', ca_nhan: true, cot_nhom_duyet: ['nhom_truong_don_vi'], cot: { ma_cb: { nhan: 'Mã nhân viên', kieu: 'text', thu_tu: 1 }, don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 3 }, nhom_truong_don_vi: { nhan: 'Nhóm duyệt của đơn vị', kieu: 'text', thu_tu: 6 } } },
+    { view: 'dinh_muc_con_lai', nhan: 'Định mức ngân sách còn lại', ca_nhan: false, cot_nhom_duyet: [], cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, con_lai: { nhan: 'Còn lại', kieu: 'number', thu_tu: 2 } } },
+    { view: 'ekg_ngan_sach', nhan: 'Chỉ số ngân sách từ đồ thị', ca_nhan: false, cot_nhom_duyet: [], cot: { don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, ti_le_da_dung: { nhan: 'Tỉ lệ đã dùng (%)', kieu: 'number', thu_tu: 2 } } },
+    { view: 'kt_loai_chi', nhan: 'Loại chi', ca_nhan: false, cot_nhom_duyet: [], cot: { ma: { nhan: 'Mã loại chi', kieu: 'text', thu_tu: 1 }, ten: { nhan: 'Tên loại chi', kieu: 'text', thu_tu: 2 } } },
+  ],
+}
+function budgetLookupGraph({ orderCsFirst = false, withLookupBlock = true } = {}) {
+  const g = graphOf({ name: 'Đề nghị chi ngân sách' })
+  const start = g.nodes.find((n) => n.kind === 'start')
+  start.props.fields = [
+    { id: 'title', name: 'Nội dung đề nghị', type: 'string', required: true },
+    { id: 'donVi', name: 'Đơn vị chịu chi', type: 'string', required: true, meaning: 'unit' },
+    { id: 'soTien', name: 'Số tiền (đồng)', type: 'long', required: true, meaning: 'amount' },
+  ]
+  if (withLookupBlock && !g.nodes.some((n) => n.kind === 'lookup')) {
+    g.nodes.splice(1, 0, { id: 'lookupMain', kind: 'lookup', name: 'Tra dữ liệu', position: { x: 180, y: 0 }, size: { w: 96, h: 96 }, doc: '', props: {}, parts: {}, timer: null })
+  }
+  if (!withLookupBlock) g.nodes = g.nodes.filter((n) => n.kind !== 'lookup')
+  const dm = { order: orderCsFirst ? 3 : 2, name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'soTien' }
+  const cs = { order: orderCsFirst ? 2 : 3, name: 'cs', view: 'ekg_ngan_sach', column: 'don_vi', from: 'soTien' }
+  const lc = { order: 4, name: 'lc', view: 'kt_loai_chi', column: 'ma', from: 'soTien' }
+  g.lookups = [
+    { order: 1, name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' },
+    ...(orderCsFirst ? [cs, dm] : [dm, cs]),
+    lc,
+  ]
+  return g
+}
+const lookupMatchFindings = (g) => [...g.lookups]
+  .sort((a, b) => a.order - b.order)
+  .filter((l) => l.from === 'soTien')
+  .map((l) => {
+    const src = BUDGET_CATALOG.sources.find((s) => s.view === l.view)
+    const col = src.cot[l.column]?.nhan ?? l.column
+    return { severity: 'error', code: 'lookup-key-match', var: l.name, message: `Nguồn "${src.nhan}" dò theo cột "${col}" nhưng giá trị "Số tiền (đồng)" khác loại nên không bao giờ tìm thấy` }
+  })
+
+test('clicking the 2nd lookup-key-match error (var=cs) opens Nguồn dữ liệu on Chỉ số ngân sách từ đồ thị and focuses its Tra theo control by data identity', async () => {
+  const g = budgetLookupGraph()
+  const screen = await open({
+    routes: {
+      '/admin/builder/catalog': () => BUDGET_CATALOG,
+      [PROCESS_PATH]: () => served({ graph: g }),
+      [CHECK]: (b) => ({ ...echo(b), findings: lookupMatchFindings(b.graph) }),
+    },
+  })
+  await screen.click('Còn 3 việc trước khi triển khai')
+  // 1st card shows compatible draft fields (name + source)
+  assert.match(screen.text(), /Đơn vị chịu chi/)
+  assert.match(screen.text(), /Hồ sơ nhân viên/)
+  // Click the 2nd error: var="cs" (Chỉ số ngân sách từ đồ thị)
+  screen.named('c-finding-1').props.onClick()
+  await settle()
+  assert.doesNotMatch(screen.text(), /Thông tin quy trình/, 'must NOT jump to ProcessInfoDialog')
+  assert.match(screen.text(), /Nguồn dữ liệu/, 'opens LookupForm dialog directly')
+  const csSection = walk(body).find((n) => n.props?.['data-lookup-name'] === 'cs')
+  assert.ok(csSection, 'locates lookup section by data-lookup-name="cs"')
+  assert.match(textOf(csSection), /Chỉ số ngân sách từ đồ thị/)
+  const csFrom = walk(csSection).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))
+  assert.ok(csFrom, 'has Tra theo combobox inside cs section')
+  assert.ok(csFrom.focused > 0, 'Tra theo of Chỉ số ngân sách từ đồ thị received focus')
+  const dmSection = walk(body).find((n) => n.props?.['data-lookup-name'] === 'dm')
+  const dmFrom = walk(dmSection).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))
+  assert.equal(dmFrom.focused, 0, 'other lookup row must not take focus')
+  screen.close()
+
+  // Reordered lookups (cs before dm): clicking cs still focuses cs by data identity, not array index
+  const reordered = budgetLookupGraph({ orderCsFirst: true })
+  const screen2 = await open({
+    routes: {
+      '/admin/builder/catalog': () => BUDGET_CATALOG,
+      [PROCESS_PATH]: () => served({ graph: reordered }),
+      [CHECK]: (b) => ({ ...echo(b), findings: lookupMatchFindings(b.graph) }),
+    },
+  })
+  await screen2.click('Còn 3 việc trước khi triển khai')
+  screen2.named('c-finding-0').props.onClick()
+  await settle()
+  const csSec2 = walk(body).find((n) => n.props?.['data-lookup-name'] === 'cs')
+  const csFrom2 = walk(csSec2).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from'))
+  assert.ok(csFrom2.focused > 0, 'focus follows var="cs" even when lookup order changes')
+})
+
+test('distinguishes who can submit (starters), who manages config (managers), and who approves a step (approval), with real action names, deploy permission impact, and undo', async () => {
+  // 1) Managers (who manages config)
+  const gMgr = graphOf({ managers: [] })
+  const fMgr = { severity: 'error', code: 'managers-empty', message: 'Hãy chọn nhóm quản lý' }
+  const sMgr = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: gMgr }),
+      [CHECK]: (b) => ({ ...echo(b), findings: b.graph.process.managers.length ? [] : [fMgr] }),
+    },
+  })
+  await sMgr.click('Còn 1 việc trước khi triển khai')
+  assert.ok(!sMgr.button('Sửa giúp tôi'), 'must not hide real action behind generic Sửa giúp tôi')
+  assert.ok(sMgr.button('Giao cho nhóm của tôi'), 'shows real action label')
+  assert.match(sMgr.text(), /triển khai|quyền/i, 'explains permission impact')
+  sMgr.named('c-finding-0').props.onClick()
+  await settle()
+  assert.match(sMgr.text(), /Thông tin quy trình/)
+  assert.equal(sMgr.find('p-name').focused, 0, 'managers finding must NOT focus process name')
+  const mgrInputs = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-mgr-'))
+  assert.ok(mgrInputs.some((i) => i.focused > 0), 'focuses Nhóm quản lý control')
+  await sMgr.confirm()
+  await sMgr.click('Còn 1 việc trước khi triển khai')
+  await sMgr.click('Giao cho nhóm của tôi')
+  assert.deepEqual(sMgr.board.props.graph.process.managers, ['hanh-chinh'])
+  await sMgr.emit('undo')
+  assert.deepEqual(sMgr.board.props.graph.process.managers, [], 'managers quick fix supports undo')
+  sMgr.close()
+
+  // 2) Starters (who can submit)
+  const gStart = graphOf({ starters: [] })
+  const fStart = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
+  const sStart = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: gStart }),
+      [CHECK]: (b) => ({ ...echo(b), findings: b.graph.process.starters?.length === 0 ? [fStart] : [] }),
+    },
+  })
+  await sStart.click('Còn 1 việc trước khi triển khai')
+  assert.ok(sStart.button('Để mọi người cùng gửi'), 'shows real action label for starters-empty')
+  assert.match(sStart.text(), /mọi tài khoản|quyền.*triển khai|triển khai.*gửi/i, 'states permission impact when deployed')
+  sStart.named('c-finding-0').props.onClick()
+  await settle()
+  assert.match(sStart.text(), /Thông tin quy trình/)
+  assert.equal(sStart.find('p-name').focused, 0, 'starters finding must NOT focus process name')
+  const stInputs = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-st-'))
+  assert.ok(stInputs.some((i) => i.focused > 0), 'focuses Nhóm được gửi control, not Nhóm quản lý')
+  const mgrInputsInStart = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('p-mgr-'))
+  assert.ok(mgrInputsInStart.every((i) => i.focused === 0), 'must NOT focus Nhóm quản lý for starters-empty')
+  await sStart.confirm()
+  await sStart.click('Còn 1 việc trước khi triển khai')
+  await sStart.click('Để mọi người cùng gửi')
+  assert.equal(sStart.board.props.graph.process.starters, null)
+  await sStart.emit('undo')
+  assert.deepEqual(sStart.board.props.graph.process.starters, [], 'starters quick fix supports undo')
+  sStart.close()
+
+  // 3) Approval step group (who approves a step)
+  const gAppr = graphOf()
+  const apprNode = gAppr.nodes.find((n) => n.id === 'tbmReview')
+  apprNode.props.groups = null
+  apprNode.props.groupFrom = null
+  const fAppr = { severity: 'error', code: 'approval-group-missing', node: 'tbmReview', message: `Bước "${apprNode.name}" chưa chọn nhóm` }
+  const sAppr = await open({
+    routes: {
+      [PROCESS_PATH]: () => served({ graph: gAppr }),
+      [CHECK]: (b) => ({ ...echo(b), findings: [fAppr] }),
+    },
+  })
+  await sAppr.click('Còn 1 việc trước khi triển khai')
+  sAppr.named('c-finding-0').props.onClick()
+  await settle()
+  assert.deepEqual(sAppr.board.focused, ['tbmReview'])
+  assert.doesNotMatch(sAppr.text(), /Thông tin quy trình/)
+  const grpInputs = walk(body).filter((n) => n.tag === 'input' && n.props?.id?.startsWith('i-grp-'))
+  assert.ok(grpInputs.some((i) => i.focused > 0), 'opens ApprovalForm directly and focuses Nhóm duyệt')
+})
+
+test('open-then-close without editing keeps todo count; after editing, updates from latest check and a late stale check never overwrites it', async (t) => {
+  const g = budgetLookupGraph()
+  const pending = []
+  let seq = 0
+  const screen = await open({
+    routes: {
+      '/admin/builder/catalog': () => BUDGET_CATALOG,
+      [PROCESS_PATH]: () => served({ graph: g }),
+      [CHECK]: (b) => {
+        seq++
+        const findings = lookupMatchFindings(b.graph)
+        if (seq === 1) return { ...echo(b), findings }
+        return new Promise((resolve) => {
+          pending.push({ seq, findings, resolve: () => resolve({ ...echo(b), findings }) })
+        })
+      },
+    },
+  })
+  assert.equal(screen.named('c-todo').children.map(textOf).join(''), 'Còn 3 việc trước khi triển khai')
+  // Open 2nd error (cs) and close WITHOUT editing -> count stays 3
+  await screen.click('Còn 3 việc trước khi triển khai')
+  screen.named('c-finding-1').props.onClick()
+  await settle()
+  assert.match(screen.text(), /Nguồn dữ liệu/)
+  await screen.click('Đóng')
+  assert.equal(screen.posted(CHECK).length, 1, 'opening and closing without edit triggers no check')
+  assert.equal(screen.named('c-todo').children.map(textOf).join(''), 'Còn 3 việc trước khi triển khai')
+
+  // Now edit cs, trigger check #2 (held), then edit dm, trigger check #3 (resolves first), then late check #2 resolves -> must NOT overwrite!
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  await screen.click('Còn 3 việc trước khi triển khai')
+  screen.named('c-finding-1').props.onClick()
+  await settle()
+  const csSec = walk(body).find((n) => n.props?.['data-lookup-name'] === 'cs')
+  const csFromId = walk(csSec).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from')).props.id
+  await choose(screen, csFromId, 'Đơn vị chịu chi')
+  t.mock.timers.tick(800)
+  await settle()
+  assert.equal(pending.length, 1, 'check #2 is in flight for cs edit (2 errors left)')
+  assert.equal(screen.named('c-todo').children.map(textOf).join(''), 'Còn 3 việc trước khi triển khai', 'count does not drop before server check answers')
+
+  const dmSec = walk(body).find((n) => n.props?.['data-lookup-name'] === 'dm')
+  const dmFromId = walk(dmSec).find((n) => n.tag === 'button' && n.props?.role === 'combobox' && n.props?.id?.endsWith('-from')).props.id
+  await choose(screen, dmFromId, 'Đơn vị chịu chi')
+  t.mock.timers.tick(800)
+  await settle()
+  assert.equal(pending.length, 2, 'check #3 is in flight for dm+cs edit (1 error left)')
+
+  // Newer check (#3, 1 error) finishes BEFORE older check (#2, 2 errors)
+  pending[1].resolve()
+  await settle()
+  assert.equal(screen.named('c-todo').children.map(textOf).join(''), 'Còn 1 việc trước khi triển khai')
+
+  // Late older check (#2, 2 errors) arrives afterward: MUST NOT overwrite count back to 2!
+  pending[0].resolve()
+  await settle()
+  assert.equal(screen.named('c-todo').children.map(textOf).join(''), 'Còn 1 việc trước khi triển khai')
+  assert.deepEqual(screen.board.props.findings.map((f) => f.var), ['lc'])
+})
+
+test('a lookup finding whose lookup block was deleted shows guidance instead of opening ProcessInfoDialog', async () => {
+  const g = budgetLookupGraph({ withLookupBlock: false })
+  const screen = await open({
+    routes: {
+      '/admin/builder/catalog': () => BUDGET_CATALOG,
+      [PROCESS_PATH]: () => served({ graph: g }),
+      [CHECK]: (b) => ({ ...echo(b), findings: lookupMatchFindings(b.graph) }),
+    },
+  })
+  await screen.click('Còn 3 việc trước khi triển khai')
+  screen.named('c-finding-1').props.onClick()
+  await settle()
+  assert.doesNotMatch(screen.text(), /Thông tin quy trình/, 'missing lookup block must not fall through to ProcessInfoDialog')
+  assert.match(screen.text(), /Tra dữ liệu|không còn|kiểm tra lại/i)
 })

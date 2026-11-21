@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Approval, approvalTask and staff blocks in the sidebar: what the facts rows do not say (the staff fields, who each result value goes to) and the dialog ApprovalForm, opened by openSetup. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { titleOf } from '../model/blocks.js'
 import { UNNAMED_FIELD } from '../model/labels.js'
@@ -14,7 +14,17 @@ import { resultOutput } from './approval-result.js'
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const open = ref(false)
-defineExpose({ openSetup: () => { open.value = true } })
+const focusTarget = shallowRef(null)
+let seq = 0
+function openSetup(target = null) {
+  focusTarget.value = target ? { ...target, _seq: ++seq } : null
+  open.value = true
+}
+function close() {
+  open.value = false
+  focusTarget.value = null
+}
+defineExpose({ openSetup })
 const staff = computed(() => props.node.kind === 'staff')
 const resultOut = computed(() => resultOutput(props.graph, props.node.props.groupFrom))
 </script>
@@ -28,8 +38,8 @@ const resultOut = computed(() => resultOutput(props.graph, props.node.props.grou
       </ul>
     </section>
     <ApprovalValues v-if="resultOut?.values" id="i-apps-values" :output="resultOut" :graph="graph" :catalog="catalog" />
-    <UiDialog full info :open="open" :title="node.name || titleOf(node.kind)" @close="open = false">
-      <ApprovalForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />
+    <UiDialog full info :open="open" :title="node.name || titleOf(node.kind)" @close="close">
+      <ApprovalForm v-if="open" v-bind="props" :focus-target="focusTarget" @ops="emit('ops', $event)" />
     </UiDialog>
   </div>
 </template>

@@ -42,7 +42,7 @@ export function useModal(open, { box, close }) {
     if (app) app.inert = true
     document.addEventListener?.('keydown', onKey, true)
     await nextTick()
-    ;(box.value?.querySelector?.('input, textarea, select') ?? box.value?.querySelector?.('[data-confirm]'))?.focus()
+    ;(box.value?.querySelector?.('[data-autofocus]') ?? box.value?.querySelector?.('input, textarea, select') ?? box.value?.querySelector?.('[data-confirm]'))?.focus()
   }, { immediate: true, flush: 'post' })
   onBeforeUnmount(release)
 }

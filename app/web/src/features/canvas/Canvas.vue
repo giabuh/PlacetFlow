@@ -47,6 +47,7 @@ import { convertOldDraft } from './model/old-draft.js'
 import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.js'
 import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
+import { resolveFindingTarget } from './model/finding-guide.js'
 import { cleanText } from './model/text.js'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
 import { cleanWhy, pathUpTo } from './model/try-state.js'
@@ -86,7 +87,9 @@ const deployError = ref('')
 const impact = shallowRef(null)
 const impactError = ref('')
 const listOpen = ref(false)
+const listNotice = ref('')
 const infoOpen = ref(false)
+const infoTarget = shallowRef(null)
 const saved = ref(false)
 const saveFailed = ref(false)
 const board = ref(null)
@@ -242,6 +245,7 @@ store.onChange((snap, { committed }) => {
     else board.value?.revealNode?.(after)
   }
   if (!committed) return
+  listNotice.value = ''
   started.value = true // an edit under the start card shows the board it changed
   // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
   clearRun()
@@ -500,7 +504,7 @@ function fix(ops) {
   }
 }
 const ack = (key) => { acknowledged.value.add(key) }
-const closeList = () => { listOpen.value = false; fixStale.value = false }
+const closeList = () => { listOpen.value = false; fixStale.value = false; listNotice.value = '' }
 
 // Decision 6: a note at the middle of the view, linked by setProps (the server fills linkId).
 function addNote() {
@@ -682,13 +686,29 @@ function closeDeploy() {
   confirming.value = false
   deployError.value = ''
 }
-function pick(finding) {
-  listOpen.value = false
-  if (finding.node && board.value) {
-    focusing = true
-    try { board.value.focusNode(finding.node) } finally { focusing = false }
+let infoSeq = 0
+async function pick(finding) {
+  listNotice.value = ''
+  const target = resolveFindingTarget(finding, graph.value, catalog.value)
+  if (target.kind === 'missing') {
+    listNotice.value = target.message
+    listOpen.value = true
+    return
   }
-  else infoOpen.value = true
+  listOpen.value = false
+  if (target.kind === 'process') {
+    infoTarget.value = { ...target, _seq: ++infoSeq }
+    infoOpen.value = true
+    return
+  }
+  if (target.nodeId && board.value) {
+    focusing = true
+    try { board.value.focusNode(target.nodeId) } finally { focusing = false }
+    if (target.kind === 'lookup' || target.kind === 'approval') {
+      await nextTick()
+      inspector.value?.openSetup(target)
+    }
+  }
 }
 const deploy = () => run('Đang triển khai…', async () => {
   deployError.value = ''
@@ -799,7 +819,7 @@ const openNewer = () => run('Đang mở…', async () => {
       <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
       <div class="flex max-w-dialog min-w-0 items-center gap-2 px-1 py-1">
         <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
-        <button id="c-name" type="button" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
+        <button id="c-name" type="button" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
         <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -864,15 +884,15 @@ const openNewer = () => run('Đang mở…', async () => {
               @handoff="handoff" @close="side = null" @phase="assistantPhase = $event" />
           </div>
         </div>
-        <div class="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
-          <p v-if="revealShown" class="ai-vien flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
+        <div class="pointer-events-none absolute inset-y-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center justify-end gap-2">
+          <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
             Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
             <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
           </p>
-          <DataPanel v-if="dataOpen" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
-          <FindingList v-if="listOpen" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale"
+          <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
+          <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
             @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" />
-          <StatusBar v-if="!showStart" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+          <StatusBar v-if="!showStart" class="pointer-events-auto shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
         </div>
         <RunLog v-if="side === 'try'" :name="tryRun?.name ?? ''" :note="coverage?.note ?? ''" :lines="runLines" :current="runState?.index ?? 0" :has-run="!!tryRun" :paused="runState?.paused ?? false"
@@ -899,7 +919,7 @@ const openNewer = () => run('Đang mở…', async () => {
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer"
         @open="onImportOpen" @close="closeImport" />
-      <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" @ops="dispatch" @close="infoOpen = false" />
+      <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
       <DeployDialog :open="confirming" :running="replaces?.running ?? 0" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
     </template>
 

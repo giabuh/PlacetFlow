@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The editable list of the process's data sources (graph.lookups), shown in LookupPanel's dialog. The key column is the source's own. -->
 <script setup>
-import { computed } from 'vue'
+import { computed, nextTick, onMounted, watch } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
@@ -14,11 +14,38 @@ import { formProps } from './form-props.js'
 import { columnLabel, sourceLabel } from '../model/labels.js'
 import { labelCtx } from '../model/label-ctx.js'
 
-const props = defineProps(formProps)
+const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])
 const ctx = computed(() => labelCtx(props.catalog))
 const sourceOf = (view) => sourceIn(props.catalog, view)
 const sorted = computed(() => byOrder(props.graph.lookups))
+
+// Data-identity ref maps keyed strictly by `l.name` (never array index or Vietnamese label).
+const sectionRefs = new Map()
+const viewRefs = new Map()
+const fromRefs = new Map()
+const delRefs = new Map()
+const bindRef = (map, key, el) => { if (el) map.set(key, el); else map.delete(key) }
+const isTargeted = (l) => Boolean(props.focusTarget?.lookupName && props.focusTarget.lookupName === l.name)
+const isControlTarget = (l, kind) => isTargeted(l) && (props.focusTarget?.control ?? 'from') === kind
+const missingTarget = computed(() => Boolean(props.focusTarget?.lookupName && !sorted.value.some((l) => l.name === props.focusTarget.lookupName)))
+
+async function applyFocus() {
+  const target = props.focusTarget
+  if (!target?.lookupName) return
+  await nextTick()
+  await nextTick()
+  const section = sectionRefs.get(target.lookupName)
+  section?.scrollIntoView?.({ block: 'center' })
+  const ctrl = target.control === 'view'
+    ? viewRefs.get(target.lookupName)
+    : target.control === 'del'
+      ? delRefs.get(target.lookupName)
+      : fromRefs.get(target.lookupName)
+  ctrl?.focus?.()
+}
+onMounted(applyFocus)
+watch(() => props.focusTarget, applyFocus)
 
 const viewOptions = (cur) => [...props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })), ...(sourceOf(cur) ? [] : [{ value: cur, label: sourceLabel(ctx.value, cur) }])]
 // A source whose every "Tra theo" value is already used by an earlier lookup of it has nothing new to add.
@@ -51,18 +78,31 @@ const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropConte
 
 <template>
   <div class="flex flex-col gap-4">
-    <section v-for="(l, i) in sorted" :key="l.name" class="flex flex-col gap-3 rounded-card border border-ash p-3" :aria-label="label(l)">
+    <p v-if="focusTarget?.sharedNote" id="i-lk-shared-note" class="rounded-card border border-ash bg-paper px-3 py-2 text-small text-slate">{{ focusTarget.sharedNote }}</p>
+    <p v-if="missingTarget" id="i-lk-target-missing" role="alert" class="rounded-card border border-amber bg-amber-tint p-3 text-small text-amber">
+      Nguồn dữ liệu cần sửa không còn trong danh sách. Hãy kiểm tra lại bản nháp hiện tại.
+    </p>
+    <section v-for="(l, i) in sorted" :key="l.name" :ref="(el) => bindRef(sectionRefs, l.name, el)" :data-lookup-name="l.name"
+      class="flex flex-col gap-3 rounded-card border p-3" :class="isTargeted(l) ? 'border-blue bg-blue-tint/40' : 'border-ash'" :aria-label="label(l)">
+      <div v-if="isTargeted(l) && focusTarget?.title" class="flex flex-col gap-1 rounded-button border border-blue/30 bg-blue-tint px-3 py-2 text-small">
+        <p class="font-semibold text-blue-deep">{{ focusTarget.title }}</p>
+        <p v-if="focusTarget.detail" class="text-slate">{{ focusTarget.detail }}</p>
+        <p v-if="focusTarget.suggestions?.length" class="text-blue-deep">
+          Mục tương thích trong bản nháp: {{ focusTarget.suggestions.map((s) => `${s.label} (${s.source})`).join(', ') }}.
+        </p>
+        <p v-else-if="focusTarget.missingHint" class="text-amber">{{ focusTarget.missingHint }}</p>
+      </div>
       <UiField :id="`i-lk${i}-view`" label="Nguồn">
-        <UiSelect :id="`i-lk${i}-view`" compact :model-value="l.view" :options="viewOptions(l.view)" @update:model-value="setView(l, $event)" />
+        <UiSelect :ref="(el) => bindRef(viewRefs, l.name, el)" :id="`i-lk${i}-view`" compact :autofocus="isControlTarget(l, 'view')" :model-value="l.view" :options="viewOptions(l.view)" @update:model-value="setView(l, $event)" />
       </UiField>
       <UiField :id="`i-lk${i}-from`" label="Tra theo">
-        <UiSelect :id="`i-lk${i}-from`" compact :model-value="l.from" :options="fromChoices(i, l.from)" @update:model-value="change(l, { from: $event })" />
+        <UiSelect :ref="(el) => bindRef(fromRefs, l.name, el)" :id="`i-lk${i}-from`" compact :autofocus="isControlTarget(l, 'from')" :model-value="l.from" :options="fromChoices(i, l.from)" @update:model-value="change(l, { from: $event })" />
       </UiField>
       <UiField :id="`i-lk${i}-col`" label="Tra theo cột">
         <input :id="`i-lk${i}-col`" :class="control" readonly :value="columnLabel(ctx, l.view, l.column)" />
       </UiField>
       <p v-if="sourceOf(l.view)" :id="`i-lk-${i}-adds`" class="text-small text-fog">Sau bước này có thêm: {{ [...columnsIn(sourceOf(l.view)).map((c) => c.nhan), `${sourceLabel(ctx, l.view)}: có dữ liệu`].join(', ') }}</p>
-      <div><UiButton :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${label(l)}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
+      <div><UiButton :ref="(el) => bindRef(delRefs, l.name, el)" :id="`i-lk${i}-del`" size="sm" :aria-label="`Bỏ nguồn ${label(l)}`" @click="remove(l)">Bỏ nguồn</UiButton></div>
     </section>
     <UiField id="i-lk-add" label="Thêm nguồn">
       <!-- pick-to-add: the value stays '' so the placeholder shows after every pick -->

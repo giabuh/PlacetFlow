@@ -62,11 +62,11 @@ const SETUP_ID = { rule: 'i-edit-rule', approval: 'i-open-approval', approvalTas
 const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 // A revise block with no start field has nothing to pick, as its old button was hidden.
 const canSetup = computed(() => props.node.kind in SETUP_ID && !(props.node.kind === 'revise' && !startFields.value.length))
-function openSetup() {
+function openSetup(target = null) {
   if (!canSetup.value) return
   if (props.node.kind === 'rule') expanded.value = true
   else if (props.node.kind === 'start') builder.value = true
-  else form.value?.openSetup?.()
+  else form.value?.openSetup?.(target)
 }
 defineExpose({ openSetup })
 // The note shows as text; the pencil or "+ Thêm ghi chú" turns it into a box.
