@@ -47,9 +47,17 @@ function defaultDeclOf(gw) {
   }
 }
 
+// Only what the manifest declares: a read id it does not list is never sent.
+const sentInputs = (plugin, decl, variables) => {
+  const reads = new Set(plugin.manifest.reads.map((r) => r.id))
+  return Object.fromEntries(Object.entries(inputsFor(decl, variables)).filter(([k]) => reads.has(k)))
+}
+
 export function pluginBroker(app, { gw, bffToken, deps = {} }) {
   const db = { gw, bffToken }
   const declOf = deps.declOf ?? defaultDeclOf(gw)
+  const variablesOf = async (svc, pid) =>
+    Object.fromEntries((await gw(svc, `/workflow/runtime/process-instances/${enc(pid)}/variables`)).map((v) => [v.name, v.value]))
   const limit = { config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.plugin.pluginId } } }
 
   const enabled = async (req) => {
@@ -73,11 +81,15 @@ export function pluginBroker(app, { gw, bffToken, deps = {} }) {
   // The job as Flowable holds it: it must be locked by this plugin (Flowable answers 404 for an unknown job) and its element's declaration
   // must be this plugin at the installed major, so a plugin upgraded since acquiring cannot finish an old-major job.
   const own = async (plugin, jobId) => {
-    const job = await gw(await bffToken(), `/workflow-jobs/jobs/${enc(jobId)}`)
+    const svc = await bffToken()
+    const job = await gw(svc, `/workflow-jobs/jobs/${enc(jobId)}`)
     if (job?.lockOwner !== workerOf(plugin)) throw new HttpError(403, 'Việc này không thuộc plugin')
-    const decl = await declOf(await bffToken(), job.processDefinitionId, job.elementId)
+    const decl = await declOf(svc, job.processDefinitionId, job.elementId)
     if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new HttpError(403, 'Việc này không thuộc plugin')
-    return { processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs: {} }
+    // For the run log only, so a failed read never blocks the job ({} since plugin_run.inputs is NOT NULL).
+    // shortcut: recomputed now, so a parallel branch that changed a bound field since acquire shows its new value; store inputs at acquire if that matters.
+    const inputs = await variablesOf(svc, job.processInstanceId).then((v) => sentInputs(plugin, decl, v), () => ({}))
+    return { processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs }
   }
 
   app.post('/api/plugin/jobs/acquire', { ...BODY, ...limit }, async (req) => {
@@ -92,12 +104,9 @@ export function pluginBroker(app, { gw, bffToken, deps = {} }) {
     try {
       const decl = await declOf(svc, job.processDefinitionId, job.elementId)
       if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new Error('Khai báo khối plugin không khớp với plugin đã cài')
-      const list = await gw(svc, `/workflow/runtime/process-instances/${enc(job.processInstanceId)}/variables`)
-      const variables = Object.fromEntries(list.map((v) => [v.name, v.value]))
-      // Only what the manifest declares: a read id or config id it does not list is never sent.
-      const reads = new Set(plugin.manifest.reads.map((r) => r.id))
+      entry.inputs = sentInputs(plugin, decl, await variablesOf(svc, job.processInstanceId))
+      // Only what the manifest declares: a config id it does not list is never sent.
       const keys = new Set(plugin.manifest.config.map((c) => c.id))
-      entry.inputs = Object.fromEntries(Object.entries(inputsFor(decl, variables)).filter(([k]) => reads.has(k)))
       const config = Object.fromEntries(Object.entries(decl.config).filter(([k]) => keys.has(k)))
       return { jobs: [{ jobId: job.id, config, inputs: entry.inputs }] }
     } catch (err) {

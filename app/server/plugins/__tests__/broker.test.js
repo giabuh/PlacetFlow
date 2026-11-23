@@ -13,7 +13,7 @@ const DECL = { task: 'plugin1', plugin: 'mst-check', major: 1, config: { allowBr
 const VARS = [{ name: 'initiator', value: 'a.nguyen' }, { name: 'soTien', value: 5000 }, { name: 'mst', value: '0300588569' }]
 const JOB = { id: 'job1', processInstanceId: 'pi-1', processDefinitionId: 'def:1:1', elementId: 'plugin1', retries: 3 }
 
-async function harness(t, { plugins = [row()], pluginId = 'mst-check', jobs = [JOB], locked: preLocked = [], declOf, failLog, flowableError } = {}) {
+async function harness(t, { plugins = [row()], pluginId = 'mst-check', jobs = [JOB], locked: preLocked = [], declOf, failLog, flowableError, lookupError, varsError } = {}) {
   const table = new Map(plugins.map((r) => [r.id, r]))
   const calls = []
   const runs = []
@@ -25,8 +25,9 @@ async function harness(t, { plugins = [row()], pluginId = 'mst-check', jobs = [J
     if (path.startsWith('/data/plugin_run')) { if (failLog) throw new Error('db down'); runs.push(opts.body); return null }
     if (path.startsWith('/data/plugin?id=eq.')) { const r = table.get(decodeURIComponent(path.split('eq.')[1])); return r ? [r] : [] }
     if (path === '/workflow-jobs/acquire/jobs') return queue.splice(0, 1).map((j) => (locked.set(j.id, { ...j, lockOwner: opts.body.workerId }), j))
+    if (path.startsWith('/workflow-jobs/jobs/') && lookupError) throw new HttpError(502, 'flowable down')
     if (path.startsWith('/workflow-jobs/jobs/')) { const j = locked.get(path.split('/').pop()); if (!j) throw new HttpError(404, 'x'); return j }
-    if (path.startsWith('/workflow/runtime/process-instances/')) return VARS
+    if (path.startsWith('/workflow/runtime/process-instances/')) { if (varsError) throw new Error('vars down'); return VARS }
     if (/\/workflow-jobs\/acquire\/jobs\/[^/]+\/(complete|fail)$/.test(path)) { if (flowableError) throw Object.assign(new Error('flowable'), { status: 502 }); locked.delete(path.split('/').at(-2)); return null }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
@@ -87,9 +88,22 @@ test('complete: Flowable gets the typed result variables, a done run is logged',
   assert.deepEqual(calls.find((c) => c.path === '/workflow-jobs/acquire/jobs/job1/complete').body, { workerId: 'plugin-mst-check', variables: [
     { name: 'pl_plugin1_port', type: 'string', value: 'valid' }, { name: 'pl_plugin1_normalized', type: 'string', value: '0300588569' }] })
   assert.equal(runs.length, 1)
-  assert.deepEqual({ o: runs[0].outcome, p: runs[0].port, i: runs[0].inputs, id: runs[0].plugin_id }, { o: 'done', p: 'valid', i: {}, id: 'mst-check' })
+  assert.deepEqual({ o: runs[0].outcome, p: runs[0].port, i: runs[0].inputs, id: runs[0].plugin_id }, { o: 'done', p: 'valid', i: { taxCode: '0300588569' }, id: 'mst-check' })
   // the job is finished: it cannot be completed twice
   assert.equal((await post('/api/plugin/jobs/job1/complete', OK)).statusCode, 404)
+})
+
+test('a 5xx on the job lookup is passed on and neither completes nor fails the job', async (t) => {
+  const { post, calls } = await harness(t, { jobs: [], locked: [{ ...JOB, lockOwner: 'plugin-mst-check' }], lookupError: true })
+  assert.equal((await post('/api/plugin/jobs/job1/complete', OK)).statusCode, 502)
+  assert.equal((await post('/api/plugin/jobs/job1/fail', { message: 'x' })).statusCode, 502)
+  assert.ok(!calls.some((c) => /\/(complete|fail)$/.test(c.path)))
+})
+
+test('a failed variable read for the run log still completes the job, logged with empty inputs', async (t) => {
+  const { post, runs } = await harness(t, { jobs: [], locked: [{ ...JOB, lockOwner: 'plugin-mst-check' }], varsError: true })
+  assert.equal((await post('/api/plugin/jobs/job1/complete', OK)).statusCode, 200)
+  assert.deepEqual(runs.map((r) => [r.outcome, r.inputs]), [['done', {}]])
 })
 
 test('a failing run log does not change the 200', async (t) => {
