@@ -7,13 +7,14 @@ import { flowFix } from './fixes-flow.js'
 
 const TITLE = {
   lookup: 'Tra dữ liệu', rule: 'Quy tắc tính', branch: 'Rẽ nhánh', approval: 'Duyệt', approvalTask: 'Duyệt (một cổng)', staff: 'Nhập thông tin',
-  revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', write: 'Ghi vào dữ liệu phòng ban', end: 'Kết quả',
+  revise: 'Trả lại người gửi sửa', screening: 'Sàng lọc AI', issue: 'Cấp văn bản', issueTask: 'Cấp văn bản (một cổng)', write: 'Ghi vào dữ liệu phòng ban', plugin: 'Plugin', end: 'Kết quả',
 }
 const PROPS = {
   lookup: () => ({}), rule: () => ({ table: '' }), branch: () => ({ rows: [], otherwise: true }),
   approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false }),
   staff: () => ({ groups: null, groupFrom: null, fields: [] }), revise: () => ({ fields: [] }), screening: () => ({}),
   write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
+  plugin: () => ({ plugin: '', major: 1, config: {}, inputs: {} }),
   end: () => ({ outcome: 'approved' }),
 }
 PROPS.approvalTask = PROPS.approval
@@ -33,7 +34,8 @@ export function newBlock(graph, used, kind, position, props = {}, lc = null) {
   let name = title
   for (let n = 2; taken.has(name); n++) name = `${title} ${n}`
   const parts = kind === 'approval' ? { gateway: partId(id, 'Gw', used), doneFlow: partId(id, 'Done', used) }
-    : kind === 'issue' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used) } : {}
+    : kind === 'issue' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used) }
+    : kind === 'plugin' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used), ports: [] } : {}
   return { id, kind, name, position: round(position), size: { ...NODE_SIZE }, doc: '', props: { ...PROPS[kind](), ...props }, parts, timer: null }
 }
 

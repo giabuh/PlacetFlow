@@ -9,7 +9,7 @@ import { requireAdmin, keyStatus, latestOf, deployChecked, BODY_LIMIT, HAS_ERROR
 import { loadOrg, readinessOf, orgFindings } from './org.js'
 import { checkGraphShape, checkGraph, checkFiles } from './check.js'
 import { labelCtx } from './structure.js'
-import { prepareGraph, fillIds, followKey, endRenames, writeDecl, writeProps } from './model.js'
+import { prepareGraph, fillIds, followKey, endRenames, writeDecl, writeProps, portsOf } from './model.js'
 import { withWrites } from './ghi.js'
 import { graphToPackage, packageToGraph, specToGraph } from './codec.js'
 import { canvasVariables, tryGraph, tryGraphs, MAX_VISITS } from './try.js'
@@ -29,6 +29,7 @@ import { manages } from '../workflow/ownership.js'
 import { keycloak } from '../org/users.js'
 import { loadConfig } from '../org/config.js'
 import { wordsFrom } from '../org/terms.js'
+import { enabledPlugins } from '../plugins/registry.js'
 
 const enc = encodeURIComponent
 const KEY_TAKEN = (w) => `Tên này trùng một ${w.t('quyTrinh')} đã có`
@@ -55,7 +56,7 @@ const SKIPS = { 2: ['rules', 'routing'], 3: ['approvals', 'supplement', 'screeni
 const refusal = (status, message, findings) => Object.assign(new HttpError(status, message), { findings })
 
 // The try request's run part (§10.1), checked against the graph: nothing in try.js checks it again.
-function runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord }) {
+function runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord, pluginPorts = {} }) {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const bool = (v) => v === undefined || typeof v === 'boolean'
   // A decision, or up to MAX_VISITS decisions for the node's 1st, 2nd... visit (a later one is never reached).
@@ -64,6 +65,7 @@ function runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord
     && Array.isArray(timeouts) && timeouts.every((id) => byId.get(id)?.timer != null)
     && isPlain(staffValues) && Object.entries(staffValues).every(([id, v]) => byId.get(id)?.kind === 'staff' && isPlain(v))
     && bool(issueFails) && bool(useOwnRecord)
+    && isPlain(pluginPorts) && Object.entries(pluginPorts).every(([id, p]) => byId.get(id)?.kind === 'plugin' && portsOf(byId.get(id)).includes(p))
 }
 
 const noteParam = (v) => (typeof v === 'string' && v.length <= 200) || Number.isFinite(v) || (Array.isArray(v) && v.length <= 10 && v.every(Number.isFinite))
@@ -114,6 +116,13 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     req.log.error({ err, detail: err.detail }, 'canvas codec failed')
     return new HttpError(500, BUILDER_BUG)
   }
+  // The enabled plugins (topic → manifest). If the list cannot be read the checks see none, so a plugin block is flagged and nothing deploys.
+  async function loadPlugins(req) {
+    try { return await enabledPlugins({ gw, bffToken }) } catch (err) {
+      req.log.warn({ err, detail: err.detail }, 'plugins unavailable for canvas check')
+      return new Map()
+    }
+  }
   // What every graph route reads from the platform. The organization may be down: checks then skip its findings.
   async function platform(req) {
     const svc = await bffToken()
@@ -128,7 +137,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     // The org's words (cached; on failure the last known or the defaults). `roles` stays the code list the checks use;
     // `roleList` carries the { ma, ten } objects the messages read.
     const { terms } = await loadConfig(gw, svc, req.log)
-    return { svc, sources, templates, org, terms, roles: org ? org.roles.map((r) => r.ma) : null, roleList: org ? org.roles : null }
+    return { svc, sources, templates, org, terms, roles: org ? org.roles.map((r) => r.ma) : null, roleList: org ? org.roles : null, plugins: await loadPlugins(req) }
   }
   const running = async (svc, key) => (await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)).total
 
@@ -137,11 +146,11 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     const shape = checkGraphShape(input)
     if (!shape.ok) throw refusal(400, SHAPE, shape.findings)
     if (baseVersion !== null && !Number.isSafeInteger(baseVersion)) throw new HttpError(400, 'Thiếu phiên bản gốc của bản thiết kế')
-    const { svc, sources, templates, org, terms, roles, roleList } = await platform(req)
+    const { svc, sources, templates, org, terms, roles, roleList, plugins } = await platform(req)
     const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources })
     const key = graph.process.key
     const { status, current } = await keyStatus({ gw, definitionXml, managersOf }, svc, req.user.roles, key)
-    const { findings, dataMap } = checkGraph(graph, { sources, templates, roles, roleList, terms, callerGroups: req.user.roles, isNewKey: status === 'new' })
+    const { findings, dataMap } = checkGraph(graph, { sources, templates, plugins, roles, roleList, terms, callerGroups: req.user.roles, isNewKey: status === 'new' })
     if (org) findings.push(...orgFindings(graph, org, labelCtx({ sources, roleList, terms })))
     if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Tên này dành cho ${wordsFrom(terms).t('quyTrinh')} của hệ thống: hãy đặt tên khác` })
     const keyEntry = graph.imports?.unresolved.some((u) => u.kind === 'key' && u.mappedTo === null)
@@ -161,7 +170,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
         try { codec.validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates) } catch (err) { throw codecBug(req, err) }
       }
     }
-    return { svc, sources, templates, org, terms, roles, key, status, current, graph, findings, dataMap, pkg, files }
+    return { svc, sources, templates, org, terms, plugins, roles, key, status, current, graph, findings, dataMap, pkg, files }
   }
 
   const checked = async (req, baseVersion) => {
@@ -203,7 +212,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       }
     }
     const dmns = [...files.values()].filter(Boolean)
-    const { graph, diagram } = packageToGraph({ bpmn: serializeXml(doc), dmns }, { sources, templates })
+    const { graph, diagram } = packageToGraph({ bpmn: serializeXml(doc), dmns }, { sources, templates, plugins: await loadPlugins(req) })
     graph.process.keySource = 'deployed'
     if (missing.length) {
       graph.viewOnly = { reasons: [...missing.map((k) => `Không đọc được bảng quyết định "${k.replace(PIN, '')}" trên nền tảng`), ...(graph.viewOnly?.reasons ?? [])] }
@@ -266,9 +275,9 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
   // The dry-run (§8.3). The order is the privacy rule: no row is read before every check passed and the package exists.
   async function tryRun(req, audit) {
     const { body, p, refuse } = await vetted(req, audit)
-    const { svc, sources, templates, graph, pkg, org, terms } = p
-    const { values, looked, useOwnRecord, readKeys, choices = {}, timeouts = [], staffValues = {}, issueFails } = body
-    if (!runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord })) throw refuse('bad-input', new HttpError(400, BAD_RUN))
+    const { svc, sources, templates, graph, pkg, org, terms, plugins } = p
+    const { values, looked, useOwnRecord, readKeys, choices = {}, timeouts = [], staffValues = {}, issueFails, pluginPorts = {} } = body
+    if (!runOk(graph, { choices, timeouts, staffValues, issueFails, useOwnRecord, pluginPorts })) throw refuse('bad-input', new HttpError(400, BAD_RUN))
 
     // Typed values by default. A real row is read only for the caller's own record, or from a non-personal source. A
     // personal source is never read with a typed key: the answer would reveal that person's record.
@@ -302,7 +311,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       throw refuse('missing-input', refusal(400, 'Hãy điền đủ giá trị để chạy thử', errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field }))))
     }
     const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)))
-    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, roles: org?.roles ?? null, terms } })
+    const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, plugins, pluginPorts, roles: org?.roles ?? null, terms } })
     audit.outcome = 'ok'
     return { path: r.path, reasons: r.reasons, outcome: r.outcome, stoppedAt: r.stoppedAt, defaults }
   }
@@ -321,7 +330,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
   // and no typed key, and what it answers cannot reveal anyone's data.
   async function tryBatch(req, audit) {
     const { body, p, refuse } = await vetted(req, audit)
-    const { svc, sources, templates, graph, pkg, org, terms } = p
+    const { svc, sources, templates, graph, pkg, org, terms, plugins } = p
     const runs = body.runs
     if (!Array.isArray(runs) || runs.length < 1 || runs.length > MAX_BATCH) throw refuse('bad-input', new HttpError(400, BAD_RUN))
     audit.runs = runs.length
@@ -336,7 +345,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       if (errors.length) {
         results[i] = { error: { message: 'Hãy điền đủ giá trị để chạy thử', findings: errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field })) } }
       } else {
-        todo.push({ i, defaults, variables, run: { sources, choices: r.choices, timeouts: r.timeouts, staffValues: r.staffValues, issueFails: r.issueFails, roles: org?.roles ?? null, terms } })
+        todo.push({ i, defaults, variables, run: { sources, choices: r.choices, timeouts: r.timeouts, staffValues: r.staffValues, issueFails: r.issueFails, plugins, pluginPorts: r.pluginPorts, roles: org?.roles ?? null, terms } })
       }
     })
     if (todo.length) {
@@ -366,8 +375,8 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
   // Import and templates share this: a package (bpmn xml + dmn files) becomes a graph with its diagram, unresolved links marked.
   // asNew: the graph is a starting point, not the bundled process, so it carries no key and inherits no ownership state.
   async function openPackage(req, { bpmn, dmns }, { asNew = false } = {}) {
-    const { svc, sources, templates, roles, terms } = await platform(req)
-    const read = packageToGraph({ bpmn, dmns }, { sources, templates })
+    const { svc, sources, templates, roles, terms, plugins } = await platform(req)
+    const read = packageToGraph({ bpmn, dmns }, { sources, templates, plugins })
     fits(read.graph, terms)
     // Regenerates hidden tables from this install's sources first, so stored table contents cannot add column entries.
     let prepared = prepareGraph(read.graph, { sources })

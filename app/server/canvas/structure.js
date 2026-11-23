@@ -276,6 +276,35 @@ export function structureFindings(graph, ctx) {
     const t = tables.get(n.props.table)
     if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
   }
+  // A plugin block against the enabled manifests (ctx.plugins: topic → manifest). Draft saves; the codes below block deploy.
+  const installed = [...(ctx?.plugins ?? new Map()).values()]
+  const formFields = [...startFields, ...of('staff').flatMap((n) => n.props.fields)]
+  const asLong = (f) => f.type === 'long'
+  for (const n of of('plugin')) {
+    const { plugin: id, major, config, inputs } = n.props
+    const m = (ctx?.plugins ?? new Map()).get(`plugin.${id}.v${major}`)
+    const at = { node: n.id }
+    if (!m) {
+      const other = installed.find((x) => x.id === id)
+      if (other) err('plugin-major', `Bước "${nameOf(n)}" dùng plugin "${id}" bản ${major}, nhưng hệ thống đang cài bản ${Number(other.version.split('.')[0])}: hãy thay khối này bằng khối của bản đang cài`, at)
+      else err('plugin-missing', `Bước "${nameOf(n)}" dùng plugin "${id}" chưa được cài hoặc đã bị tắt: bản nháp vẫn lưu được nhưng chưa phát hành được`, at)
+      continue
+    }
+    for (const r of m.reads) {
+      const f = formFields.find((x) => x.id === inputs[r.id])
+      if (!inputs[r.id]) err('plugin-input', `Bước "${nameOf(n)}" chưa chọn dữ liệu gửi đi cho "${r.label}"`, { ...at, input: r.id })
+      else if (!f) err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" đang lấy từ một mục không còn trong biểu mẫu`, { ...at, input: r.id })
+      else if (asLong(f) !== (r.type === 'long') || f.type === 'file') err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" cần kiểu ${r.type === 'long' ? 'số' : 'chữ'} nhưng mục "${fieldName(f)}" khác kiểu`, { ...at, input: r.id })
+    }
+    for (const k of Object.keys(inputs)) if (!m.reads.some((r) => r.id === k)) err('plugin-input', `Bước "${nameOf(n)}" gửi một dữ liệu "${k}" mà plugin không đọc`, { ...at, input: k })
+    for (const c of m.config) {
+      const v = config[c.id]
+      const none = v === undefined || v === ''
+      const ok = c.type === 'long' ? Number.isSafeInteger(v) : c.type === 'enum' ? c.options.some((o) => o.value === v) : typeof v === 'string'
+      if (none ? c.required === true : !ok) err('plugin-config', `Thiết lập "${c.label}" của bước "${nameOf(n)}" ${none ? 'còn trống' : 'không hợp lệ'}`, { ...at, config: c.id })
+    }
+    for (const k of Object.keys(config)) if (!m.config.some((c) => c.id === k)) err('plugin-config', `Bước "${nameOf(n)}" có thiết lập "${k}" mà plugin không có`, { ...at, config: k })
+  }
   for (const u of g.imports?.unresolved ?? []) if (u.mappedTo === null) err('unresolved', u.kind === 'group' ? `Nhóm duyệt "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn nhóm thay thế`
     : `${kindText(u.kind)} "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn ${kindText(u.kind).toLowerCase()} thay thế`, { entryId: u.id })
   return out

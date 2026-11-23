@@ -7,10 +7,14 @@ import { MEANINGS } from '../workflow/meanings.js'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.js'
 import { LIMITS } from '../builder/spec-normalize.js'
 import { CODE as CODE_RE } from './output-values.js'
+import { PLUGIN_ID } from '../plugins/manifest.js'
 
 const MAX_FINDINGS = 20
 // A source view or column a write block names (bpmn.js WRITE_COLUMN).
 const WRITE_NAME = /^[a-z][a-z0-9_]*$/
+// A plugin's config, read and port ids (plugins/manifest.js ITEM_ID).
+const ITEM_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
+const PLUGIN_VALUES_MAX = 20
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
@@ -27,9 +31,9 @@ const KEYS = {
   props: {
     start: ['fields'], lookup: [], rule: ['table'], branch: ['rows', 'otherwise'], approval: ['groups', 'groupFrom', 'decisions', 'exceptionNote'],
     approvalTask: ['groups', 'groupFrom', 'decisions', 'exceptionNote'], staff: ['groups', 'groupFrom', 'fields'], revise: ['fields'],
-    screening: [], issue: [], issueTask: [], write: ['view', 'op', 'key', 'fields'], end: ['outcome'],
+    screening: [], issue: [], issueTask: [], write: ['view', 'op', 'key', 'fields'], plugin: ['plugin', 'major', 'config', 'inputs'], end: ['outcome'],
   },
-  parts: { approval: ['gateway', 'doneFlow'], issue: ['gateway', 'toFlow'] },
+  parts: { approval: ['gateway', 'doneFlow'], issue: ['gateway', 'toFlow'], plugin: ['gateway', 'toFlow', 'ports'] },
 }
 
 const VIEW_KEYS = ['groups', 'ungrouped']
@@ -308,7 +312,19 @@ function walk(g, findings) {
         nullable(f.value, () => str(f.value, `${fp}.value`, { max: 200 }))
       })
     }
-    else if (n.kind === 'approval' || n.kind === 'approvalTask') {
+    else if (n.kind === 'plugin') {
+      code(v.plugin, `${pp}.plugin`, PLUGIN_ID, 29)
+      if (!Number.isSafeInteger(v.major) || v.major < 1) bad(`${pp}.major`, 'phải là số nguyên dương')
+      for (const k of ['config', 'inputs']) {
+        if (!isObj(v[k])) { bad(`${pp}.${k}`, 'sai kiểu dữ liệu'); continue }
+        if (Object.keys(v[k]).length > PLUGIN_VALUES_MAX) { bad(`${pp}.${k}`, `quá nhiều mục (tối đa ${PLUGIN_VALUES_MAX})`); continue }
+        for (const [id, x] of Object.entries(v[k])) {
+          if (!ITEM_ID.test(id)) bad(`${pp}.${k}.${id}`, 'mã không hợp lệ')
+          else if (typeof x === 'string') str(x, `${pp}.${k}.${id}`)
+          else if (k === 'inputs' || !Number.isSafeInteger(x)) bad(`${pp}.${k}.${id}`, 'sai kiểu dữ liệu')
+        }
+      }
+    } else if (n.kind === 'approval' || n.kind === 'approvalTask') {
       groups()
       bool(v.exceptionNote, `${pp}.exceptionNote`)
       if (list(v.decisions, `${pp}.decisions`, DECISION_ORDER.length, 1)) {
@@ -348,7 +364,12 @@ function walk(g, findings) {
         element(v.dmn.flow, `${pp}.dmn.flow`)
       }
     } else if (object(v, pp, KEYS.parts[n.kind] ?? [])) {
-      for (const k of KEYS.parts[n.kind] ?? []) element(v[k], `${pp}.${k}`)
+      for (const k of KEYS.parts[n.kind] ?? []) {
+        if (n.kind === 'plugin' && k === 'ports') {
+          const seen = new Set()
+          each(v.ports, `${pp}.ports`, 5, (p, ppp) => { if (code(p, ppp, ITEM_ID, 40)) dupCheck(seen, p, ppp) })
+        } else element(v[k], `${pp}.${k}`)
+      }
     }
   }
   each(g.nodes, 'nodes', 200, (n, np) => {

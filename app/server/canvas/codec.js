@@ -90,7 +90,7 @@ function foldOnce(g) {
   return null
 }
 
-export function canonGraph(graph, { sources }) {
+export function canonGraph(graph, { sources, plugins }) {
   let g = prepareGraph(graph, { sources })
   for (let next = foldOnce(g); next; next = foldOnce(g)) g = next
   for (const n of g.nodes) if (n.kind === 'branch' && n.parts.dmn) n.props.rows = withoutGuards(g.lookups, n.props.rows)
@@ -106,6 +106,12 @@ export function canonGraph(graph, { sources }) {
     if (n.kind !== 'branch' || !n.parts.dmn) continue
     const cols = g.tables.find((t) => t.key === n.parts.dmn.table).inputs.map((i) => i.var)
     for (const r of n.props.rows) r.when = [...r.when].sort((x, y) => cols.indexOf(x.var) - cols.indexOf(y.var))
+  }
+  // The reader names a plugin block's ports from the installed manifest, else from the gateway's flows (the connected ports).
+  for (const n of g.nodes) {
+    if (n.kind !== 'plugin') continue
+    const m = plugins?.get(`plugin.${n.props.plugin}.v${n.props.major}`)
+    n.parts.ports = m ? m.ports.map((x) => x.id) : n.parts.ports.filter((p) => g.edges.some((e) => e.source === n.id && e.port === p))
   }
   const round = (o) => ({ position: { x: Math.round(o.position.x), y: Math.round(o.position.y) }, size: { w: Math.round(o.size.w), h: Math.round(o.size.h) } })
   for (const o of [...g.nodes, ...g.notes]) Object.assign(o, round(o))

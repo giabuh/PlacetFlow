@@ -129,6 +129,16 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
     for (const v of r.variables) if (v.name !== 'initiator') set(v)
     return { port: 'out', why: '' }
   }
+  if (kind === 'plugin') {
+    // Never calls the plugin: the manifest's own tryResult stands in, and the designer may pick another port.
+    const result = run.plugins?.get(`plugin.${props.plugin}.v${props.major}`)?.tryResult
+    if (!result) return { stop: 'Plugin này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
+    const types = new Map(run.plugins.get(`plugin.${props.plugin}.v${props.major}`).writes.map((w) => [w.id, w.type]))
+    for (const [w, value] of Object.entries(result.writes)) set(typed(`pl_${node.id}_${w}`, value, types.get(w) === 'long' ? 'number' : 'text'))
+    const port = run.pluginPorts?.[node.id] ?? result.port
+    set(typed(`pl_${node.id}_port`, port, 'text'))
+    return { port, why: '' }
+  }
   if (kind === 'issue') return run.issueFails ? { port: 'failed', why: 'Cấp lỗi' } : { port: 'issued', why: 'Đã cấp' }
   return { port: 'out', why: '' }
 }

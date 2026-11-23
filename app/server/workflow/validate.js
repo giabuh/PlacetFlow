@@ -10,6 +10,8 @@ import { ENUM_ID, GROUP, CONTROL, ID } from '../builder/spec.js'
 import { CODE } from '../canvas/output-values.js'
 
 export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document', 'ghi-du-lieu'])
+// A plugin block's worker topic (plugins/manifest.js topicOf).
+export const PLUGIN_TOPIC = /^plugin\.[a-z0-9]+(-[a-z0-9]+)*\.v[1-9]\d*$/
 export const MAX_FILE = 256 * 1024
 
 const BPMN_TAGS = new Set(['definitions', 'process', 'documentation', 'extensionElements', 'startEvent', 'endEvent', 'userTask',
@@ -32,7 +34,7 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // fieldMeanings: a form field of that name would let a submitter say which field is the amount.
@@ -263,7 +265,7 @@ function readBpmn(xml, sources, templates, approvers = new Map()) {
     const type = t.getAttributeNS(NS.flowable, 'type')
     const fields = byTag(t, NS.flowable, 'field')
     if (type === 'external-worker') {
-      if (!TOPICS.has(t.getAttributeNS(NS.flowable, 'topic'))) problems.push(`topic của ${where(t)} phải là ${[...TOPICS].join(', ')}`)
+      if (!TOPICS.has(t.getAttributeNS(NS.flowable, 'topic')) && !PLUGIN_TOPIC.test(t.getAttributeNS(NS.flowable, 'topic'))) problems.push(`topic của ${where(t)} phải là ${[...TOPICS].join(', ')}`)
       if (fields.length) problems.push(`${where(t)}: external-worker không nhận field`)
     } else if (type === 'dmn') {
       // Flowable keeps the last <flowable:string> of a field; the first is the one checked here and pinned on deploy.
