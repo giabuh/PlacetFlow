@@ -27,6 +27,7 @@ if ! docker compose up -d --wait; then
   bad=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' $(docker compose config --services) | awk '($2 == "exited" && $3 != 0) || $4 == "unhealthy" || $2 == "restarting" || $2 == "created"')
   if [ -n "$bad" ]; then echo "Dịch vụ chưa chạy được:" >&2; echo "$bad" >&2; exit 1; fi
 fi
+./scripts/setup-plugin.sh
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
 # Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.

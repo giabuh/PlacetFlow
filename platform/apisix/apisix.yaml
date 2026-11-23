@@ -65,19 +65,28 @@ plugin_configs:
                 local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
                 local uuid = "^/users/([0-9a-f%-]+)"
                 local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
-                local cuuid = "^/clients/([0-9a-f%-]+)"
-                local function cid() local c = u:match(cuuid .. "/"); return c and #c == 36 end
+                -- Plugin clients (BFF, plugins/keycloak.js): the gateway lets this token reach only clients named plugin-<id>.
+                local pid = "^plugin%-[a-z0-9%-]+$"
+                local function new_client()
+                  local raw = core.request.get_body()
+                  local b = raw and core.json.decode(raw)
+                  if type(b) ~= "table" or type(b.clientId) ~= "string" or b.id ~= b.clientId or not b.clientId:match(pid) then return false end
+                  local allowed = { id = true, clientId = true, publicClient = true, serviceAccountsEnabled = true,
+                    standardFlowEnabled = true, directAccessGrantsEnabled = true, implicitFlowEnabled = true }
+                  for k in pairs(b) do if not allowed[k] then return false end end
+                  return true
+                end
                 local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
                 local ok = ((m == "GET" or m == "POST") and (u == "/users" or u == "/roles"))
                   or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
                   or ((m == "GET" or m == "PUT") and u:match(uuid .. "$") and id())
                   or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
                   or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
-                  -- Plugin clients: the BFF (plugins/keycloak.js) only touches clients named plugin-<id>; the gateway cannot see names.
-                  or (m == "GET" and u == "/clients")
-                  or (m == "POST" and u == "/clients")
-                  or (m == "GET" and u:match(cuuid .. "/service%-account%-user$") and cid())
-                  or ((m == "GET" or m == "POST") and u:match(cuuid .. "/client%-secret$") and cid())
+                  or (m == "GET" and u == "/clients" and (ctx.var.arg_clientId or ""):match(pid) and not ctx.var.arg_search)
+                  or (m == "POST" and u == "/clients" and new_client())
+                  or (m == "PUT" and u:match("^/clients/plugin%-[a-z0-9%-]+$"))
+                  or (m == "GET" and u:match("^/clients/plugin%-[a-z0-9%-]+/service%-account%-user$"))
+                  or ((m == "GET" or m == "POST") and u:match("^/clients/plugin%-[a-z0-9%-]+/client%-secret$"))
                 if not ok then return 403, { message = "identity path not allowed" } end
               end
             end
