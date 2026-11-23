@@ -33,6 +33,7 @@ export const ROUTES = {
   roles: 'vai-tro',
   system: 'he-thong',
   plugins: 'plugin',
+  passkey: 'passkey',
 }
 
 // A description waiting for the canvas in localStorage; the address only names it (?mo-ta=<id>).

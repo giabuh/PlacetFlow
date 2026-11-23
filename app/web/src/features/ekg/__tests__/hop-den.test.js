@@ -83,3 +83,13 @@ test('the grounds section has four states', () => {
   assert.deepEqual(canCuView({ quyChe: [] }), { state: 'trong', clauses: [] })
   assert.equal(canCuView({ quyChe: [{ ref: 'Điều 4', mucTieu: [] }] }).state, 'ok')
 })
+
+import { passkeyAt, deviceLines } from '../hop-den.js'
+test('passkeyAt reads seconds or milliseconds, deviceLines counts hashes and shows a read failure', () => {
+  assert.equal(passkeyAt({ authTime: 1_700_000_000 }), '2023-11-14T22:13:20.000Z')
+  assert.equal(passkeyAt({ authTime: 1_700_000_000_000 }), '2023-11-14T22:13:20.000Z')
+  assert.equal(passkeyAt(undefined), null)
+  assert.deepEqual(deviceLines({ a: { kind: 'photo', sha256: ['x', 'y'] }, b: { kind: 'scan', value: 'ABC' }, c: { kind: 'signature', loi: 'khong-doc-duoc' } }).map((l) => l.text),
+    ['Ảnh: 2 mã băm', 'Mã quét: ABC', 'Nét ký tay: không đọc được lúc niêm phong'])
+  assert.deepEqual(deviceLines(undefined), [])
+})
