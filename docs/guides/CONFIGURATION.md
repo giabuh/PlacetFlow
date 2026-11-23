@@ -118,13 +118,11 @@ Quyền để BFF tạo client plugin: tài khoản dịch vụ `placetflow-user
 
 - Đặt bản đồ mức xác thực của realm `placetflow`: `pw` = mức 1 (mật khẩu hoặc đăng nhập Google), `passkey` = mức 2.
 - Bật thao tác đăng ký passkey (WebAuthn không mật khẩu; không bắt buộc với ai) và đặt chính sách: tên `PlacetFlow`, bắt buộc xác minh người dùng, khóa lưu trên thiết bị.
-- Tạo luồng đăng nhập `placetflow-buoc-them` (bản sao luồng `browser` có thêm hai nhánh theo mức) và gắn làm luồng đăng nhập của realm. Mức 2 luôn hỏi lại passkey.
+- Tạo luồng đăng nhập `placetflow-buoc-them` (bản sao luồng `browser` có thêm hai nhánh theo mức) và gắn làm luồng đăng nhập của realm. Mức 1 là mật khẩu, rồi mã OTP nếu người dùng đã cài ứng dụng xác thực (giữ như luồng `browser` cũ); mức 2 luôn hỏi lại passkey.
 
 Người dùng không thấy gì khác cho tới khi một quy trình đòi passkey: đăng nhập thường vẫn bằng mật khẩu hoặc Google, token cấp bằng mật khẩu (direct grant) không đổi. File realm không bị sửa; script áp dụng cho cả cài mới và cài cũ. Cần Keycloak đang chạy, nếu không script thoát với mã lỗi (`up.sh` chỉ cảnh báo, chạy lại sau).
 
-Nếu luồng `placetflow-buoc-them` đã bị sửa tay, script giữ nguyên, in cảnh báo và vẫn gắn nó.
-
-Địa chỉ quản trị Keycloak của `scripts/setup-plugin.sh`: mặc định `http://127.0.0.1:8081/auth`. Máy dùng cổng khác (hai bản cài chạy cạnh nhau) đặt `KEYCLOAK_ADMIN_PORT=<cổng>` hoặc cả địa chỉ `KEYCLOAK_ADMIN_URL=http://127.0.0.1:<cổng>/auth` trong `.env`; script in địa chỉ nó dùng. `scripts/setup-passkey.sh` không dùng hai biến này: nó chạy `kcadm` bên trong container Keycloak của dự án compose trong `COMPOSE_PROJECT_NAME` và từ chối chạy khi tên dự án không khớp.
+Script kiểm tra cả cấu trúc luồng `placetflow-buoc-them` trước khi gắn: cấu hình mức hoặc thời hạn bị lệch thì tự sửa và in ra; luồng sai cấu trúc mà chưa gắn thì xóa và dựng lại; luồng sai mà đang gắn thì script thoát lỗi, không tự sửa (chạy `--undo` rồi kiểm tra trong trang quản trị Keycloak). Bị ngắt giữa chừng, script xóa luồng dở dang.
 
 Hoàn tác: `./scripts/setup-passkey.sh --undo` gắn lại luồng `browser` có sẵn (một lệnh, luồng tùy biến vẫn còn); chạy `./scripts/setup-passkey.sh` để bật lại.
 

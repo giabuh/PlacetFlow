@@ -280,4 +280,6 @@ test('up.sh runs the passkey step-up setup, which sets the LoA map, the two-leve
     'webauthn-register-passwordless', 'placetflow-buoc-them', '--undo', 'browserFlow']) {
     assert.ok(sh.includes(part), `setup-passkey.sh lacks ${part}`)
   }
+  assert.ok(!/grep[^\n]*COMPOSE_PROJECT_NAME/.test(sh), 'the script must not require COMPOSE_PROJECT_NAME in .env (default installs have none)')
+  assert.match(sh, /trap [^\n]* ERR INT TERM/, 'an interrupted build must remove the half-built flow')
 })
