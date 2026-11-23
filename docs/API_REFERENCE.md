@@ -81,7 +81,7 @@ Mọi route khung vẽ cần `quan-tri-quy-trinh`; sửa quy trình đã có c�
 
 ## Plugin
 
-Hợp đồng cho người viết plugin: [`docs/schema/plugin-api.openapi.yaml`](schema/plugin-api.openapi.yaml) (OpenAPI 3.1) và [Viết một plugin](guides/VIET_PLUGIN.md). Token có `azp` bắt đầu bằng `plugin-` chỉ được nhận ở `/api/plugin/*` và các route đó chỉ nhận loại token này (của plugin đang cài và đang bật); mọi route `/api` khác trả `403` cho token plugin. Mỗi route plugin tối đa 120 lượt/phút theo plugin, thân tối đa 128 KB.
+Hợp đồng cho người viết plugin: [`docs/schema/plugin-api.openapi.yaml`](schema/plugin-api.openapi.yaml) (OpenAPI 3.1) và [Viết một plugin](guides/VIET_PLUGIN.md). Token có `azp` bắt đầu bằng `plugin-` chỉ được nhận ở `/api/plugin/*` và các route đó chỉ nhận loại token này (của plugin đang cài và đang bật); mọi route `/api` khác trả `403` cho token plugin. Mỗi route plugin tối đa 120 lượt/phút theo plugin, thân tối đa 256 KB.
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|

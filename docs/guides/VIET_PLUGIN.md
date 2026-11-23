@@ -46,7 +46,7 @@ Bản kê khai lấy từ `plugins/mst-check/plugin.json`. Khóa viết bằng t
 
 ## 2. Vòng nhận việc
 
-Dịch vụ của bạn đăng nhập Keycloak bằng client `plugin-<id>` (client credentials), rồi gọi API plugin của BFF qua cổng với `Authorization: Bearer <token>`. API đầy đủ: [`docs/schema/plugin-api.openapi.yaml`](../schema/plugin-api.openapi.yaml) (OpenAPI 3.1). Mỗi plugin tối đa 120 lượt gọi mỗi phút; thân yêu cầu tối đa 128 KB.
+Dịch vụ của bạn đăng nhập Keycloak bằng client `plugin-<id>` (client credentials), rồi gọi API plugin của BFF qua cổng với `Authorization: Bearer <token>`. API đầy đủ: [`docs/schema/plugin-api.openapi.yaml`](../schema/plugin-api.openapi.yaml) (OpenAPI 3.1). Mỗi plugin tối đa 120 lượt gọi mỗi phút; thân yêu cầu tối đa 256 KB.
 
 Lấy token (dịch vụ mẫu gọi địa chỉ nội bộ của Keycloak trong mạng Docker, `http://keycloak:8080/auth/realms/placetflow/protocol/openid-connect/token`; realm đặt `frontendUrl` nên claim `iss` vẫn đúng):
 

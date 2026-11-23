@@ -8,7 +8,8 @@ import { topicOf, majorOf } from './manifest.js'
 import { getPlugin, logRun } from './registry.js'
 
 const enc = encodeURIComponent
-const BODY = { bodyLimit: 128 * 1024 }
+// A maximal valid result (20 writes x 2000 chars) is ~240 KB when the plugin's JSON escapes non-ASCII text (Python's default).
+const BODY = { bodyLimit: 256 * 1024 }
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const reject = (why) => { throw new HttpError(400, why) }
 

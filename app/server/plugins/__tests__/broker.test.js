@@ -225,5 +225,17 @@ test('a Flowable error is never reported as success, and the job stays held for 
 test('the request body limit holds', async (t) => {
   const { post } = await harness(t)
   await post('/api/plugin/jobs/acquire', {})
-  assert.equal((await post('/api/plugin/jobs/job1/complete', { port: 'valid', writes: { normalized: 'x'.repeat(200 * 1024) } })).statusCode, 413)
+  assert.equal((await post('/api/plugin/jobs/job1/complete', { port: 'valid', writes: { normalized: 'x'.repeat(300 * 1024) } })).statusCode, 413)
+})
+
+test('a maximal valid result fits the body limit even with every Vietnamese letter escaped', async (t) => {
+  const WIDE = { ...GOOD, writes: Array.from({ length: 20 }, (_, i) => ({ id: `w${i}`, label: `Kết quả ${i}`, type: 'string' })) }
+  const { post } = await harness(t, { plugins: [row(WIDE)] })
+  await post('/api/plugin/jobs/acquire', {})
+  const writes = Object.fromEntries(WIDE.writes.map((w) => [w.id, 'ệ'.repeat(2000)]))
+  // As Python's json.dumps sends it: every non-ASCII character as \uXXXX.
+  const payload = JSON.stringify({ port: 'valid', writes }).replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  assert.ok(payload.length > 128 * 1024)
+  const res = await post('/api/plugin/jobs/job1/complete', payload, { authorization: 'Bearer t', 'content-type': 'application/json' })
+  assert.equal(res.statusCode, 200)
 })
