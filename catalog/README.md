@@ -30,7 +30,7 @@ node scripts/plugin-ky.mjs build catalog          # ghi index.json (đọc catal
 node scripts/plugin-ky.mjs sign catalog <tệp-khóa-riêng>   # ghi index.json.sig
 ```
 
-`index.json` hết hạn sau một năm kể từ lúc dựng; dựng và ký lại trước hạn. Thu hồi một bản: thêm `{ "id", "version", "reason" }` vào `revoked.json`, dựng và ký lại; mọi hệ thống làm mới danh mục sẽ tắt bản đó và ghi lý do.
+`index.json` hết hạn sau một năm kể từ lúc dựng; dựng và ký lại trước hạn. Thu hồi một bản: thêm `{ "id": "<id>", "versions": ["<phiên bản>"], "reason": "<lý do>", "at": "<thời điểm UTC ISO 8601, ví dụ 2026-11-24T00:00:00Z>" }` vào `revoked.json`, dựng và ký lại; mọi hệ thống làm mới danh mục sẽ tắt bản đó và ghi lý do.
 
 ## Tự dựng bản sao
 
