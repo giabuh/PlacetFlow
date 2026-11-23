@@ -333,7 +333,7 @@ app.get('/api/tasks/:id', async (req) => {
     staffData: staffValues,
     ghi,
     // The web asks for a passkey before it submits (completeTask is the real guard).
-    needsPasskey: await passkeyTask(svc, task),
+    needsPasskey: await passkeyTask(svc, task).catch((err) => { req.log.warn({ err, task: task.id }, 'passkey step unreadable'); return true }),
   }
 })
 

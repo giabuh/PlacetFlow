@@ -14,18 +14,19 @@ const jwks = createRemoteJWKSet(new URL(`${REALM}/protocol/openid-connect/certs`
 export const classifyAzp = (payload) => (typeof payload?.azp === 'string' && payload.azp.startsWith('plugin-') ? 'plugin' : 'user')
 export const authKind = (url) => (url.startsWith('/api/plugin/') ? 'plugin' : url.startsWith('/api/') ? 'user' : null)
 
-async function verifyToken(header) {
+async function verifyToken(header, keys = jwks) {
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
-    return { token, payload: (await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })).payload }
+    return { token, payload: (await jwtVerify(token, keys, { issuer: process.env.TOKEN_ISSUER })).payload }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
 }
 
-export async function verifyUser(header) {
-  const { token, payload } = await verifyToken(header)
+// keys: the signing keys to verify against (a test passes a local set).
+export async function verifyUser(header, keys) {
+  const { token, payload } = await verifyToken(header, keys)
   if (classifyAzp(payload) === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này')
   // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
   return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name,

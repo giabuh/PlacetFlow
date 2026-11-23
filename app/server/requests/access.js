@@ -2,8 +2,7 @@
 // Who may start a process and who may act on a task; completing a task with its approval trail.
 import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
-import { passkeyStepsOf, deviceFieldsOf } from '../workflow/bpmn.js'
-import { checkDeviceFiles, headFrom } from './device.js'
+import { checkDeviceFiles, headFrom, MAX_FILE_BYTES } from './device.js'
 import { checkStepUp } from './step-up.js'
 import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables } from '../workflow/forms.js'
@@ -21,30 +20,41 @@ function checkAttachment(values) {
 }
 
 export function requestAccess(ctx) {
-const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, live, log, getFile, definitionXml } = ctx
+const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, live, log, getFile, deviceInfoOf, deps } = ctx
+const evidenceMs = deps?.evidenceMs ?? 10_000
 
-// What a definition says about passkey steps and device fields never changes for its id: read once. A definition that
-// cannot be read fails the decision (never read as "no passkey step").
-const deviceInfo = new Map()
-async function deviceInfoOf(svc, definitionId) {
-  if (!deviceInfo.has(definitionId)) {
-    const doc = await definitionXml(svc, definitionId)
-    deviceInfo.set(definitionId, { passkeySteps: passkeyStepsOf(doc), deviceFields: deviceFieldsOf(doc) })
-  }
-  return deviceInfo.get(definitionId)
-}
 const passkeyTask = async (svc, task) => (await deviceInfoOf(svc, task.processDefinitionId)).passkeySteps.includes(task.taskDefinitionKey)
+
+// sha256 of a stored file, streamed: at most `max` bytes and `evidenceMs`, so a slow or huge object cannot hold a decision.
+async function sha256Of(key, max) {
+  let timer, stopped = false
+  const work = (async () => {
+    const res = await getFile(key)
+    if (Number(res.headers.get('content-length')) > max) { await res.body?.cancel(); throw new Error('file too large') }
+    const hash = createHash('sha256')
+    let n = 0
+    for await (const chunk of res.body) {
+      n += chunk.length
+      if (stopped || n > max) throw new Error(stopped ? 'timeout' : 'file too large') // leaving the loop cancels the stream
+      hash.update(chunk)
+    }
+    return hash.digest('hex')
+  })()
+  work.catch(() => {})
+  try {
+    return await Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => { stopped = true; reject(new Error('timeout')) }, evidenceMs) })])
+  } finally { clearTimeout(timer) }
+}
 
 // The device values of a decision for the black box: a hash of each stored photo / signature (read from storage), the
 // value itself for a location or scan. A file that cannot be read is recorded as such and never blocks the decision.
 async function deviceEvidence(kinds, values) {
   const out = {}
-  const hash = async (key) => createHash('sha256').update(Buffer.from(await (await getFile(key)).arrayBuffer())).digest('hex')
   for (const [id, kind] of Object.entries(kinds)) {
     const v = values[id]
     if (v == null || v === '') continue
     if (kind === 'photo' || kind === 'signature') {
-      try { out[id] = { kind, sha256: await Promise.all((kind === 'photo' ? JSON.parse(v) : [v]).map(hash)) } } catch { out[id] = { kind, loi: 'khong-doc-duoc' } }
+      try { out[id] = { kind, sha256: await Promise.all((kind === 'photo' ? JSON.parse(v) : [v]).map((k) => sha256Of(k, MAX_FILE_BYTES[kind]))) } } catch { out[id] = { kind, loi: 'khong-doc-duoc' } }
     } else out[id] = { kind, value: v }
   }
   return out
@@ -133,24 +143,29 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
   }
   // The passkey proof is checked after every other refusal and before the first write: a refused step changes nothing,
   // and a touch is spent only by a decision that gets this far.
-  if (passkey) checkStepUp(user)
+  const release = passkey ? checkStepUp(user) : null
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
-  const thietBi = isReview(props) && Object.keys(info.deviceFields).length
-    ? await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) }) : {}
-  const evidence = { ...(passkey && { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } }), ...(Object.keys(thietBi).length && { thietBi }) }
-  let seal = isReview(props) ? await ekg?.sealFor?.(user, task, previous, evidence).catch(() => null) : null
-  // A passkey step of a process the graph does not rate still leaves its proof in the black box.
-  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...evidence }
+  const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
+  let seal = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc).catch(() => null) : null
+  // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.js does not
+  // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
+  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }
+  // Device evidence is read from storage only when a seal will be written.
+  if (seal && Object.keys(info.deviceFields).length) {
+    const thietBi = await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) })
+    if (Object.keys(thietBi).length) seal = { ...seal, thietBi }
+  }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch((e) => {
     // A double click, or two approvers at once: the other request won, which is not a platform failure. Flowable says so
     // with a 500 when the two overlap exactly.
+    release?.() // the decision did not happen: the same touch may try again
     if (/ -> (404|409)\b|by another transaction/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
     throw e
   })
   if (seal) {
     await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: { process_instance_id: task.processInstanceId, task_id: task.id,
-      quy_trinh: keyOf(task.processDefinitionId) ?? task.processDefinitionId, quyet_dinh: draft.values.decision, nguoi: user.username, noi_dung: troLy ? { ...seal, troLy } : seal } } })
+      quy_trinh: keyOf(task.processDefinitionId) ?? task.processDefinitionId, quyet_dinh: draft.values.decision ?? 'duyet', nguoi: user.username, noi_dung: troLy ? { ...seal, troLy } : seal } } })
       .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
   }
   // The graph learns of the decision a few seconds later; never fails the decision.

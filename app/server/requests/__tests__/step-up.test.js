@@ -8,7 +8,7 @@ import { checkStepUp } from '../step-up.js'
 import { HttpError } from '../../errors.js'
 
 const NOW = 1_800_000_000_000
-const fresh = (o = {}) => ({ acr: 'passkey', authTime: NOW / 1000 - 10, sid: 's1', ...o })
+const fresh = (o = {}) => ({ id: 'u-1', acr: 'passkey', authTime: NOW / 1000 - 10, sid: 's1', ...o })
 const refused = (e) => e instanceof HttpError && e.status === 401 && e.code === 'CAN_XAC_THUC_PASSKEY' && e.message === 'Bước này cần xác nhận bằng vân tay / Face ID.'
 
 test('checkStepUp: no acr, pw, stale, missing auth_time and a reused pair are refused; a fresh passkey passes once', () => {
@@ -21,6 +21,7 @@ test('checkStepUp: no acr, pw, stale, missing auth_time and a reused pair are re
   assert.throws(() => checkStepUp(fresh({ authTime: NOW / 1000 - 300 }), { now: NOW, used }), refused)
   checkStepUp(fresh({ authTime: NOW / 1000 - 5 }), { now: NOW, used }) // a new touch is a new pair
   checkStepUp(fresh({ sid: 's2', authTime: NOW / 1000 - 300 }), { now: NOW, used }) // same time, another session
+  checkStepUp(fresh({ id: 'u-2', authTime: NOW / 1000 - 300 }), { now: NOW, used }) // same time and sid, another person
   // the memory forgets after 10 minutes
   checkStepUp(fresh({ authTime: NOW / 1000 + 601 - 10 }), { now: NOW + 601_000, used })
   assert.equal(used.size, 1)
@@ -33,16 +34,16 @@ const KEY = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/anh.jpg'
 const SIG = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/ky.png'
 
 async function fixture(t, o = {}) {
-  const state = { user: { username: 'tp', name: 'Trưởng phòng', roles: ['tp'], token: 'u', ...fresh({ authTime: Date.now() / 1000 - 5 }) }, writes: [], seals: [],
+  const state = { user: { id: 'u-tp', username: 'tp', name: 'Trưởng phòng', roles: ['tp'], token: 'u', ...fresh({ authTime: Date.now() / 1000 - 5 }) }, writes: [], seals: [],
     task: { id: 't1', taskDefinitionKey: 'duyet', processInstanceId: 'p1', processDefinitionId: 'qt:1:x', assignee: null, name: 'Duyệt' },
     xml: XML('{&quot;anh&quot;:&quot;photo&quot;,&quot;ky&quot;:&quot;signature&quot;,&quot;vt&quot;:&quot;location&quot;}', '[&quot;duyet&quot;]'),
     vars: { initiator: 'sv', title: 'Đề nghị', anh: JSON.stringify([KEY]), ky: SIG, vt: '{"lat":1,"lng":2}' }, files: { [KEY]: 'AAA', [SIG]: 'BBB' }, ...o }
   const app = await buildApp({ logger: false, bffToken: async () => 's', verifyUser: async () => state.user, ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    ekg: state.ekg, idp: state.idp,
-    getFile: async (k) => { if (state.files[k] === undefined) throw new HttpError(404, 'x'); if (state.unreadable) throw new Error('S3 down'); return new Response(state.files[k]) },
+    ekg: state.ekg, idp: state.idp, evidenceMs: state.evidenceMs,
+    getFile: async (k) => { state.reads = (state.reads ?? 0) + 1; if (state.getFile) return state.getFile(k); if (state.files[k] === undefined) throw new HttpError(404, 'x'); if (state.unreadable) throw new Error('S3 down'); return new Response(state.files[k]) },
     gw: async (_t, path, opts = {}) => {
       if (opts.raw) return state.xml
-      if (opts.method && opts.method !== 'GET') { state.writes.push(path); if (path === '/data/rpc/ghi_hop_den') state.seals.push(opts.body.p); return null }
+      if (opts.method && opts.method !== 'GET') { if (state.completeFails && path === '/workflow/runtime/tasks/t1') throw Object.assign(new Error('x'), { detail: 'POST -> 500 {}' }); state.writes.push(path); if (path === '/data/rpc/ghi_hop_den') state.seals.push(opts.body.p); return null }
       if (path.includes('/identitylinks')) return [{ type: 'candidate', group: 'tp' }]
       if (path.startsWith('/workflow/form/form-data?taskId')) return { processDefinitionId: 'qt:1:x', formProperties: [
         { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }, ...(state.extraProps ?? [])] }
@@ -157,4 +158,41 @@ test('completeTask reads the instance variables first: an unchanged old location
   assert.equal(ok.statusCode, 200, ok.body)
   const stale = await post('/api/tasks/t1', { values: { decision: 'duyet', vt: JSON.stringify({ lat: 1, lng: 2, acc: 5, at: '2020-01-02T00:00:00.000Z' }) } })
   assert.equal(stale.statusCode, 400)
+})
+
+test('a failed Flowable complete releases the touch: the same token retries without a new passkey prompt', async (t) => {
+  const { state, post } = await fixture(t, { completeFails: true })
+  assert.equal((await post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 500)
+  assert.deepEqual(state.writes, [])
+  state.completeFails = false
+  assert.equal((await post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+})
+
+test('device files are read only when a seal will be written', async (t) => {
+  const none = await fixture(t, { xml: XML('{&quot;anh&quot;:&quot;photo&quot;}', '[]') })
+  assert.equal((await none.post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+  assert.equal(none.state.reads ?? 0, 0)
+  assert.deepEqual(none.state.seals, [])
+  const sealed = await fixture(t)
+  await sealed.post('/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.ok(sealed.state.reads >= 2)
+})
+
+test('evidence reads are bounded: an oversize file or a hanging read is recorded as khong-doc-duoc and the decision goes through', async (t) => {
+  const big = await fixture(t, { getFile: async () => new Response('x', { headers: { 'content-length': String(50 * 1024 * 1024) } }) })
+  assert.equal((await big.post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+  assert.deepEqual(big.state.seals[0].noi_dung.thietBi.anh, { kind: 'photo', loi: 'khong-doc-duoc' })
+  const slow = await fixture(t, { evidenceMs: 50, getFile: async () => new Response(new ReadableStream({ start() { /* never ends */ } })) })
+  assert.equal((await slow.post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+  assert.deepEqual(slow.state.seals[0].noi_dung.thietBi.ky, { kind: 'signature', loi: 'khong-doc-duoc' })
+})
+
+test('the task detail marks device fields on its form and a passkey step with needsPasskey', async (t) => {
+  const extraProps = [{ id: 'anh', name: 'Ảnh', type: 'string', writable: false }]
+  const { state, app } = await fixture(t, { extraProps })
+  const get = () => app.inject({ method: 'GET', url: '/api/tasks/t1', headers: { authorization: 'Bearer x' } })
+  const ok = (await get()).json()
+  assert.equal(ok.form.find((p) => p.id === 'anh').device, 'photo')
+  assert.equal(ok.needsPasskey, true)
+  assert.equal(state.writes.length, 0)
 })

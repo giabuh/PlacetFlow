@@ -10,6 +10,8 @@ export { DEVICE_KINDS }
 const MAX_STORED = 2000
 const MAX_SCAN = 500
 const MAX_PHOTOS = 5
+// Bytes the black box will read back from storage to hash one stored file (uploads are capped at 10 MB).
+export const MAX_FILE_BYTES = { photo: 10 * 1024 * 1024, signature: 1024 * 1024 }
 const DAY = 24 * 3600_000
 const AHEAD = 5 * 60_000
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/

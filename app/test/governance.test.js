@@ -248,9 +248,10 @@ test('identity writes carry only the keys the BFF sends: no composites on a new 
 
 test('identity reads the credential list of one user (passkey status) and no other credentials path', { skip }, () => {
   const block = read('platform/apisix/apisix.yaml').split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
-  const lines = block.split('\n').filter((l) => l.includes('credentials') && l.includes('uuid'))
+  // Every code line that names credentials is the one read-only rule (comments aside).
+  const lines = block.split('\n').filter((l) => l.includes('credentials') && !l.trim().startsWith('--') && !/^\s*#/.test(l))
   assert.equal(lines.length, 1, 'exactly one rule names credentials')
-  assert.match(lines[0], /m == "GET" and u:match\(uuid \.\. "\/credentials\$"\) and id\(\)/)
+  assert.match(lines[0], /^\s*or \(m == "GET" and u:match\(uuid \.\. "\/credentials\$"\) and id\(\)\)/)
 })
 
 test('a chat page opened without a chat session goes to the Keycloak sign-in; the API and the sign-in steps pass', { skip }, () => {
