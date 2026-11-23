@@ -65,7 +65,10 @@ if [ "$(api "$SYS" GET /roles | jq --arg r "$ROLE" '[.[] | select(.ma==$r)] | le
   api "$SYS" POST /role-admin '{"ten":"Phòng A","phong_ban":"Phòng A"}' >/dev/null
 fi
 check "nhóm duyệt $ROLE có trong hệ thống" 1 "$(api "$SYS" GET /roles | jq --arg r "$ROLE" '[.[] | select(.ma==$r)] | length')"
-pack=$(jq -n --arg n "$(basename "$EXAMPLE")" --rawfile c "$EXAMPLE" '{files: [{name: $n, content: $c}]}') || die "$EXAMPLE không đọc được."
+# A new process may only be handed to a group its uploader belongs to: qt.quytrinh manages for qt-tai-chinh in this demo.
+MANAGER=qt-tai-chinh
+pack=$(jq -n --arg n "$(basename "$EXAMPLE")" --rawfile c "$EXAMPLE" --arg g "$MANAGER" \
+  '{files: [{name: $n, content: ($c | sub("<flowable:value>phong-a</flowable:value>"; "<flowable:value>\($g)</flowable:value>"))}]}') || die "$EXAMPLE không đọc được."
 api "$PROC" POST /admin/processes "$pack" >/dev/null
 def=$(api "$PROC" GET /processes | jq -r '.[] | select(.key=="kiem-tra-nha-cung-cap") | .id')
 [ -n "$def" ] || die "quy trình kiem-tra-nha-cung-cap không có trong danh mục sau khi triển khai."
