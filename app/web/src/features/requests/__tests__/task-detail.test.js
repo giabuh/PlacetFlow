@@ -284,3 +284,15 @@ test('an exception note typed and then left behind by another decision is not se
   assert.ok(!('exceptionNote' in posts[1]))
   page.unmount()
 })
+
+test('a reviewer who sent the case sees a notice and cannot confirm', async () => {
+  const own = { ...taskDetail('task-1'), ownRequest: true }
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task: own, busy: '' })
+  assert.match(html, /nên không tự duyệt được/)
+  assert.match(html, /<button[^>]*type="submit"[^>]*disabled/)
+  assert.match(html, /<fieldset[^>]*disabled[^>]*>[\s\S]*id="f-decision"/)
+  assert.doesNotMatch(html, /Soạn câu hỏi bổ sung|Trả lại kèm câu hỏi đã soạn/)
+  const other = await renderSfc('features/requests/TaskDetail.vue', { task: taskDetail('task-1'), busy: '' })
+  assert.doesNotMatch(other, /nên không tự duyệt được/)
+  assert.doesNotMatch(other, /<fieldset[^>]*disabled/)
+})

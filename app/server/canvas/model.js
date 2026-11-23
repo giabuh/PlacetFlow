@@ -3,7 +3,7 @@
 // Every helper returns a new graph and leaves its input alone.
 import { withGuards, labelOf, litDmn } from '../builder/build.js'
 import { COMPARE, ENTRY } from '../workflow/validate.js'
-import { camel, keyFromName } from '../builder/spec-normalize.js'
+import { camel, processKeyFromName } from '../builder/spec-normalize.js'
 import { outcomeOf } from '../workflow/progress.js'
 
 export const FORMAT = 'placetflow-canvas/1'
@@ -127,7 +127,7 @@ export function fillIds(graph) {
   return g
 }
 
-export const deriveKey = (graph) => (graph.process.keySource === 'name' ? keyFromName(graph.process.name) : graph.process.key)
+export const deriveKey = (graph) => (graph.process.keySource === 'name' ? processKeyFromName(graph.process.name) : graph.process.key)
 
 export function baseOf(key) {
   let base = camel(key)

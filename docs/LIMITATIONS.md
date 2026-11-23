@@ -90,9 +90,14 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Mẫu văn bản và nguồn dữ liệu vẫn do bộ phận CNTT tạo; mỗi quy trình có một khối Cấp văn bản và một khối Sàng lọc AI, tối đa 9 bảng luật.
 - Cài gói ở màn Cài đặt: chỉ đọc CSV (chưa đọc Excel), tối đa 200 người một lần, chưa tạo được vai trò hay bảng dữ liệu mới, và một gói cài nhầm không tự gỡ được.
 - Chưa có nút gỡ quy trình đã triển khai; có thể tải bản mới đè lên nhưng tên cũ vẫn còn trong danh mục.
+- Vẽ giúp tôi hiểu "trưởng phòng" không kèm tên phòng là trưởng đơn vị của người gửi khi danh mục có đúng một nguồn hồ sơ cá nhân với một cột nhóm duyệt; mô tả muốn "bất kỳ trưởng phòng nào" phải sửa tay trên khung vẽ. Khi người gửi không có dòng hồ sơ, bản nháp cho Ban Giám đốc duyệt thay (hoặc bước cố định kế tiếp), người quản trị xem lại.
+- Rẽ nhánh người duyệt theo một mục chọn (ví dụ loại hàng) để người gửi chọn được nhánh duyệt qua mục đó; điều kiện của từng bước duyệt vẫn không đọc trực tiếp mục người gửi điền.
+- Bản nháp AI vẽ được các mức duyệt cộng dồn hay theo từng mức khi số bước khớp số mức và mô tả nói rõ "thêm", "sau ... còn", "qua ... rồi"; cách nói khác thì từng mức chỉ có bước mang mức đó, và phần không diễn đạt được có ghi chú để sửa tay.
 - AI đề xuất quy trình từ tệp của tổ chức chưa có bài đo chất lượng riêng; đề xuất chỉ là chữ, người xem lại trên khung vẽ rồi mới triển khai.
-- Trưởng đơn vị và Ban Giám đốc duyệt được đề nghị do chính mình gửi; hệ thống chưa chặn việc tự duyệt.
+- Người gửi hồ sơ bị chặn tự duyệt hồ sơ của mình (403); việc ở lại hộp việc của nhóm cho người khác. Nếu nhóm không còn ai khác, hồ sơ chờ cho đến khi có người được giao tạm hoặc nhóm có thêm người; hệ thống không tự chuyển cấp.
+- Chỉ bước duyệt bị chặn: người gửi đồng thời thuộc một nhóm nhân viên vẫn tự điền được bước nhập thông tin của nhóm đó; bước duyệt sau đó do người khác quyết định.
 - "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.
 - Chỉ vẽ và sửa trên máy tính; trên điện thoại khung vẽ chỉ xem.
 - Biểu mẫu có bốn kiểu trường: chữ, số, danh sách chọn và tệp. Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.
 - Văn bản dùng mẫu chung (phiếu phê duyệt, phiếu xác nhận chung) ghi người duyệt ở từng bước bằng tên đăng nhập và mã nhóm (ví dụ `tp.hcth (tp-hcth)`), chưa ghi họ tên.
+- Quy trình đã triển khai với khóa dài hơn 22 ký tự (trước khi có giới hạn này) có mã định nghĩa chỉ là UUID: hộp việc không hiện tên quy trình và các trang tra cứu theo khóa không nhận ra nó. Triển khai lại với khóa ngắn hơn (quy trình cũ vẫn chạy cho đến hết).

@@ -320,7 +320,7 @@ const download = (key) => runTask('Đang tải…', async () => {
         <p v-if="doThiCu" class="text-micro text-amber">Đồ thị tri thức có thể chưa mới{{ impact.syncError ? ' (lần đồng bộ gần nhất bị lỗi)' : '' }}.</p>
       </template>
       <template v-if="impact" #nut>
-        <template v-if="isReview"><UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton></template>
+        <template v-if="isReview && !task.ownRequest"><UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton></template>
         <UiButton variant="link" @click="openAssistant">Hỏi thêm về {{ t('hoSo') }} này</UiButton>
         <UiButton v-if="impact?.summary?.by === 'ai'" id="mo-ai-tom-tat" variant="link" :aria-expanded="moAi" @click="moAi = !moAi">✦ AI tóm tắt</UiButton>
         <UiButton v-if="impact?.graph" id="mo-do-thi" variant="link" :aria-expanded="moDoThi" @click="moDoThi = !moDoThi">{{ moDoThi ? 'Ẩn đồ thị' : 'Xem đồ thị' }}</UiButton>
@@ -386,11 +386,12 @@ const download = (key) => runTask('Đang tải…', async () => {
       <UiPanel :title="isReview ? 'Quyết định' : isStaff ? 'Thông tin cần điền' : 'Nội dung cần bổ sung'" sticky-footer>
         <div class="flex flex-col gap-4">
           <!-- The suggestion card already offers "Trả lại kèm câu hỏi đã soạn" (same clarify): one button, not two. -->
-          <div v-if="canAskBack && !impactLoading && !impact?.goiY" class="flex flex-wrap items-center gap-3">
+          <div v-if="canAskBack && !task.ownRequest && !impactLoading && !impact?.goiY" class="flex flex-wrap items-center gap-3">
             <UiButton :disabled="!!busy" title="Trợ lý điền ý kiến và chọn “Yêu cầu bổ sung”. Bạn chỉnh lại trước khi xác nhận." @click="clarify">Soạn câu hỏi bổ sung</UiButton>
           </div>
+          <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ t('hoSo') }} này nên không tự duyệt được. Người khác trong nhóm sẽ duyệt.</UiAlert>
           <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">✦ Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
-          <div class="grid gap-4 md:grid-cols-2" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" /></div>
+          <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" :disabled="task.ownRequest || undefined" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" /></fieldset>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
@@ -400,7 +401,7 @@ const download = (key) => runTask('Đang tải…', async () => {
         <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
         <template #footer>
           <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="!!busy || task.ownRequest">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
         </template>
       </UiPanel>
     </div>

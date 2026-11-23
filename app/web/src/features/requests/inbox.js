@@ -13,7 +13,7 @@ export const IMPACT_FILTERS = [['', 'Tất cả'], ...['thap', 'trung-binh', 'ca
 
 // Bulk approval takes what the AI found valid and the graph rates below Cao or does not rate (not an expense process); a level that
 // could not be computed (impactFailed, also an expense request without a valid amount) is read one by one. The BFF skips the rest as well.
-export const batchable = (t) => t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
+export const batchable = (t) => !t.ownRequest && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
 
 // System tasks (a source confirmation) have no initiator.
 export const senderName = (t) => t.initiator || 'Hệ thống'

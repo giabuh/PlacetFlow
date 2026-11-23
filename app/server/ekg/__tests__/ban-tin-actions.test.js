@@ -22,7 +22,7 @@ const HOLDERS = { 'tp-kho': ['tp.kho'], 'ban-giam-doc': ['giamdoc', 'pgd'] }
 const OVERDUE = 'overdue:mua-sam:b1'
 const CONTACT = 'sharedContact:Vendor:mst:1:Record:ns:a'
 
-async function harness(t, user, { checked = [], chat = true } = {}) {
+async function harness(t, user, { checked = [], chat = true, task = TASK } = {}) {
   const asked = []
   const gw = async (_token, path, opts = {}) => {
     asked.push({ path, method: opts.method ?? 'GET', body: opts.body, prefer: opts.prefer })
@@ -31,7 +31,7 @@ async function harness(t, user, { checked = [], chat = true } = {}) {
     if (path === '/data/ban_tin_da_xem?select=key') return checked.map((key) => ({ key }))
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path.startsWith('/data/phieu_du_lieu?')) return []
-    if (path === '/workflow/query/tasks') return { data: [TASK] }
+    if (path === '/workflow/query/tasks') return { data: [task] }
     if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ id: 'mua-sam:2:x', key: 'mua-sam', name: 'Mua sắm' }] }
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return opts.method === 'POST' ? {} : [{ type: 'candidate', group: 'tp-kho' }]
     if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return STAFF
@@ -74,6 +74,16 @@ test('Nhắc: one direct message per reviewer of the step, never the presser, on
   assert.match(write.body[0].key, /^nhac:overdue:mua-sam:b1:tp\.kho:\d{4}-\d{2}-\d{2}$/)
   assert.match(write.body[0].message, /Tú nhắc: 1 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng kho duyệt"/)
   assert.equal((await send('POST', '/api/ban-tin/nhac', { key: 'overdue:khac:x' })).statusCode, 404)
+})
+
+test('Nhắc: a definition id Flowable left without its key is queried by id, never by a null key', async (t) => {
+  const uuid = '90981fba-e6df-11f1-8d32-46f659fe38c2'
+  const { asked, send } = await harness(t, HEAD, { task: { ...TASK, processDefinitionId: uuid } })
+  const res = await send('POST', '/api/ban-tin/nhac', { key: `overdue:${uuid}:b1` })
+  assert.equal(res.statusCode, 200, res.body)
+  const body = asked.filter((a) => a.path === '/workflow/query/tasks').at(-1).body
+  assert.equal(body.processDefinitionId, uuid)
+  assert.equal('processDefinitionKey' in body, false)
 })
 
 test('Nhắc needs the chat', async (t) => {

@@ -29,12 +29,12 @@ defineProps({ facts: { type: Object, required: true }, at: { type: Object, requi
     <div v-if="facts.rows.length" class="relative flex flex-col gap-1.5 border-t border-ash bg-canvas px-3 py-2">
       <template v-for="(row, i) in facts.rows" :key="i">
         <div v-if="row.port" class="flex items-start gap-1.5">
-          <span class="flex-none font-semibold" :class="[TONE[row.tone], row.tone === 'label' && 'w-17 whitespace-nowrap pt-0.5']">{{ row.icon ? `${row.icon} ` : '' }}{{ row.word }}</span>
+          <span class="flex-none font-semibold" :class="[TONE[row.tone], row.tone === 'label' && 'min-w-17 whitespace-nowrap pt-0.5']">{{ row.icon ? `${row.icon} ` : '' }}{{ row.word }}</span>
           <span class="flex-none text-silver">→</span>
           <span class="line-clamp-2 min-w-0 text-charcoal">{{ row.to }}</span>
         </div>
         <div v-else class="flex items-start gap-2">
-          <span class="w-17 flex-none whitespace-nowrap pt-0.5 text-label font-semibold uppercase tracking-wider text-fog">{{ row.label }}</span>
+          <span class="min-w-17 flex-none whitespace-nowrap pt-0.5 text-label font-semibold uppercase tracking-wider text-fog">{{ row.label }}<span class="sr-only">: </span></span>
           <!-- Two chip rows at most (2 x 20px + the gap); the +N sits beside the box, so clipping never hides it. -->
           <div v-if="row.chips" class="flex min-w-0 flex-1 items-end gap-1">
             <div class="flex max-h-11 min-w-0 flex-wrap gap-1 overflow-hidden">

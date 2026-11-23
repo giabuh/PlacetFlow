@@ -2,7 +2,7 @@
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
-import { isSystemProcess } from '../workflow/system.js'
+import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
 import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
@@ -129,7 +129,7 @@ app.post('/api/requests', async (req) => {
     // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
     ;[row] = await gw(svc, '/data/requests', {
       method: 'POST',
-      body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
+      body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? keyOf(processId), title },
     })
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
@@ -137,7 +137,7 @@ app.post('/api/requests', async (req) => {
     throw e
   }
   // After the request is safely created: nothing here may undo it.
-  const quyTrinh = row?.process_key ?? String(processId).split(':')[0]
+  const quyTrinh = row?.process_key ?? keyOf(processId)
   try { ekgSync?.touch() } catch (err) { req.log.error(err) }
   try { if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh }) } catch (err) { req.log.error(err) }
   return row
@@ -236,8 +236,10 @@ app.get('/api/tasks', async (req) => {
   const levels = await ekg.levelsFor(req.user, tasks)
   return tasks.map((t) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
-    const processKey = String(t.processDefinitionId ?? '').split(':')[0] || null
+    const processKey = keyOf(t.processDefinitionId) || null
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
+      // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
+      ownRequest: !t.assignee && v.initiator === req.user.username,
       escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null, impactLevel: levels.get(t.id)?.level ?? null,
       impactFailed: levels.get(t.id)?.failed ?? false }
   })
@@ -294,8 +296,10 @@ app.get('/api/tasks/:id', async (req) => {
     taskDefinitionKey: task.taskDefinitionKey,
     name: task.name,
     process: instanceProcess(pi),
-    processKey: String(pi.processDefinitionId ?? '').split(':')[0] || null,
+    processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
+    // The web shows a notice instead of the decision buttons (completeTask is the real guard).
+    ownRequest: review && v.initiator === req.user.username,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
@@ -400,7 +404,8 @@ app.post('/api/tasks/batch', async (req) => {
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' }, { troLy })
       done.push(task.id)
     } catch (e) {
-      req.log.error({ err: e, detail: e.detail }, 'batch item failed')
+      if (e instanceof HttpError) req.log.warn({ err: e }, 'batch item skipped')
+      else req.log.error({ err: e, detail: e.detail }, 'batch item failed')
       skipped.push({ id: task.id, message: e instanceof HttpError ? e.message : 'Không duyệt được, hãy thử lại' })
     }
   }

@@ -2,7 +2,7 @@
 // The strict check of a ProcessSpec (spec §6.4). It runs after normalizeSpec and before build, and answers in plain
 // Vietnamese on the step and field the form shows. The validator stays the last barrier, but it does not check meaning:
 // `soTien > "abc"` passes it and then strands a request at run time. Field paths are dotted: fields.0.name.
-import { camel, LIMITS, normalizeSpec, SPEC_VERSION } from './spec-normalize.js'
+import { camel, MAX_PROCESS_KEY, LIMITS, normalizeSpec, SPEC_VERSION } from './spec-normalize.js'
 import { build } from './build.js'
 import { RESERVED } from '../workflow/validate.js'
 import { NS, byTag } from '../workflow/bpmn.js'
@@ -320,12 +320,16 @@ function checkRouting(spec, vars, add) {
 }
 
 // onlyIf and escalateIf decide who approves, so they never read a form field (the sender would choose the path).
-function checkFlowCondition(c, path, spec, vars, add) {
+// escalateIf on capDuyet may list several levels (go on at any of them): a cumulative chain goes on from the first step at two levels.
+function checkFlowCondition(c, path, spec, vars, add, { levelList = false } = {}) {
   if (!isObject(c) || Object.keys(c).some((k) => !['var', 'value'].includes(k))) { add(5, path, 'Điều kiện của bước không hợp lệ'); return }
   if (c.var === 'capDuyet') {
     if (!isObject(spec.routing)) { add(5, `${path}.var`, 'Quy trình chưa có phân cấp duyệt'); return }
     const allowed = [...list(spec.routing.cases).map((x) => x?.value), spec.routing.default]
-    if (!allowed.includes(c.value)) add(5, `${path}.value`, 'Giá trị không phải một cấp duyệt của quy trình')
+    const values = levelList && Array.isArray(c.value) ? c.value : [c.value]
+    if ((Array.isArray(c.value) && (values.length < 2 || new Set(values).size !== values.length)) || !values.every((v) => typeof v === 'string' && allowed.includes(v))) {
+      add(5, `${path}.value`, 'Giá trị không phải một cấp duyệt của quy trình')
+    }
     return
   }
   const info = vars.get(c.var)
@@ -385,7 +389,7 @@ function checkApprovals(spec, sources, vars, add) {
       else if (!groupFromReached(spec, a, i, lookup.name)) add(5, `${at}.onlyIf`, 'Bước này chỉ được chạy khi đã tìm thấy dòng dữ liệu của nguồn')
     }
     if (a.onlyIf !== undefined) checkFlowCondition(a.onlyIf, `${at}.onlyIf`, spec, vars, add)
-    if (a.escalateIf !== undefined) checkFlowCondition(a.escalateIf, `${at}.escalateIf`, spec, vars, add)
+    if (a.escalateIf !== undefined) checkFlowCondition(a.escalateIf, `${at}.escalateIf`, spec, vars, add, { levelList: true })
     if (i === last && (a.onlyIf !== undefined || a.escalateIf !== undefined || a.groupFrom !== undefined)) {
       add(5, `${at}.group`, 'Bước cuối phải luôn chạy và có nhóm duyệt cố định, để mọi hồ sơ đều qua một người')
     }
@@ -455,7 +459,8 @@ export function validateSpec(spec, { sources, templates = availableTemplates() }
   if (spec.specVersion !== SPEC_VERSION) add(1, 'specVersion', `Phiên bản bản thiết kế không được hỗ trợ: ${shown(spec.specVersion)}`)
   checkName(spec.name, 'name', 1, add)
   // The form shows no key: its errors belong to the name it comes from (§6.2).
-  if (typeof spec.key !== 'string' || !KEY.test(spec.key) || spec.key.length > 64 || camel(spec.key).length > 55 || camel(spec.key).toLowerCase() === 'nhap') {
+  if (typeof spec.key === 'string' && KEY.test(spec.key) && spec.key.length > MAX_PROCESS_KEY) add(1, 'name', `Khóa quy trình dài quá ${MAX_PROCESS_KEY} ký tự (dài hơn thì Flowable mất khóa trong mã định nghĩa)`)
+  else if (typeof spec.key !== 'string' || !KEY.test(spec.key) || camel(spec.key).length > 55 || camel(spec.key).toLowerCase() === 'nhap') {
     if (!blank(spec.name)) add(1, 'name', 'Tên này không tạo được khóa quy trình hợp lệ')
   }
   for (const [name, value, max] of [['description', spec.description, 300], ['department', spec.department, 80]]) {

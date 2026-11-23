@@ -74,7 +74,7 @@ const stepOf = (a, vars) => ({ id: a.id, name: a.name, group: a.groupFrom ? Stri
 // The approval steps a request would pass, by the same reading the generated gateways do. Not planSteps: that one walks
 // the graph without evaluating gateways. It assumes the data does not change at a recheck, and the screen says so.
 export function trySteps(spec, vars) {
-  const matches = (c) => vars[c.var] === c.value
+  const matches = (c) => [c.value].flat().includes(vars[c.var])
   const steps = []
   for (const a of spec.approvals) {
     if (a.onlyIf && !matches(a.onlyIf)) continue

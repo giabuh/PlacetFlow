@@ -159,6 +159,8 @@ ADMIN_USER=qt.daotao ./scripts/deploy-process.sh app/processes/duyet-de-cuong.bp
 
 Lệnh đăng nhập bằng `ADMIN_USER` (mặc định `qt.quytrinh`), mật khẩu `ADMIN_PASSWORD` (mặc định `DEMO_USER_PASSWORD`).
 
+Khóa quy trình (`<process id>`) chỉ gồm chữ thường, số và `-`, dài tối đa **22 ký tự**: Flowable đặt mã định nghĩa là `khóa:phiên bản:uuid` và nếu dài quá 64 ký tự thì bỏ hẳn khóa, hộp việc và cây tri thức không nhận ra quy trình. Khung vẽ tự rút gọn khóa sinh từ tên dài (cắt theo từ, thêm 4 ký tự băm để hai tên dài không trùng khóa).
+
 Hệ thống kiểm tra quyền tải lên, kiểm tra gói, rồi **ghim** mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo khóa đã ghim trước khi triển khai (DMN trước, BPMN sau). Hồ sơ đang chạy giữ luật nó bắt đầu với; tải bảng luật mới chỉ áp dụng cho hồ sơ mới. Tệp đặt trong `app/processes/` (tên `<khóa>.bpmn20.xml`, `<khóa>.<tên>.dmn`) được ứng dụng tự triển khai khi khởi động nếu nội dung đổi.
 
 ### Ai được tải lên

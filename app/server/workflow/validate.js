@@ -46,6 +46,8 @@ const DMN_OUTPUTS = new Set(['capDuyet', 'lyDoChuyenCap'])
 // Real BPMN, DMN and diagram files nest about 6 deep; deeper only makes per-level work (textContent) quadratic.
 const MAX_DEPTH = 32
 export const MAX_DECISION_KEY = 64
+// Flowable falls back to a bare UUID definition id past 64 characters of key:version:uuid; 22 holds up to version 9999.
+export const MAX_PROCESS_KEY = 22
 
 const IDENT = '[a-zA-Z_][a-zA-Z0-9_]*'
 export const NAME = new RegExp(`^${IDENT}$`)
@@ -249,7 +251,7 @@ function readBpmn(xml, sources, templates, approvers = new Map()) {
   const key = processes[0].getAttribute('id')
   if (!PROCESS_KEY.test(key)) problems.push(`Khóa quy trình "${key}" chỉ gồm chữ thường, số và gạch ngang`)
   // The deployment is named <key>@<32 hex> and Flowable's name column is varchar(255).
-  else if (key.length > MAX_DECISION_KEY) problems.push(`Khóa quy trình "${key.slice(0, 20)}…" dài quá ${MAX_DECISION_KEY} ký tự`)
+  else if (key.length > MAX_PROCESS_KEY) problems.push(`Khóa quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự (dài hơn thì Flowable mất khóa trong mã định nghĩa)`)
   else if (isSystemProcess(key)) problems.push(`Khóa quy trình "${key}" dành cho quy trình hệ thống`)
   const starters = processes[0].getAttributeNS(NS.flowable, 'candidateStarterGroups')
   if (starters && !GROUPS.test(starters)) problems.push('candidateStarterGroups phải là danh sách nhóm cố định')

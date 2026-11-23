@@ -78,6 +78,9 @@ test('reviews waiting past the overdue line: one item per process step, cao afte
   const names = new Map([['de-nghi-sua-chua-xe', 'Đề nghị sửa chữa xe']])
   const items = overdueItems([task('a', '2026-11-06T00:00:00Z'), task('b', '2026-11-02T00:00:00Z'), task('c', '2026-11-09T00:00:00Z'),
     task('d', '2026-11-01T00:00:00Z', 'Giám đốc duyệt')], { now, names })
+  // A bare definition id (Flowable dropped the key) stays its own group instead of merging as "null".
+  const bare = overdueItems([{ processDefinitionId: '90981fba-e6df-11f1-8d32-46f659fe38c2', taskDefinitionKey: 'tp', name: 'TP', createTime: '2026-11-01T00:00:00Z' }], { now, names })
+  assert.equal(bare[0].facts.processKey, '90981fba-e6df-11f1-8d32-46f659fe38c2')
   assert.deepEqual(items.map((i) => [i.level, i.text]), [
     ['cao', '2 hồ sơ "Đề nghị sửa chữa xe" đang chờ ở bước "Đội trưởng Đội xe duyệt" quá 3 ngày, lâu nhất 8 ngày.'],
     ['cao', '1 hồ sơ "Đề nghị sửa chữa xe" đang chờ ở bước "Giám đốc duyệt" quá 3 ngày, lâu nhất 9 ngày.'],

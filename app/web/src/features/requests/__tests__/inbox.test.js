@@ -167,3 +167,7 @@ test('the inbox offers the assistant hint, which asks at once, and keeps the sug
   assert.equal(order(), 'Hồ sơ a,Hồ sơ b,Hồ sơ c')
   page.unmount()
 })
+
+test('a case the user sent is never batchable', () => {
+  assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: 'thap', ownRequest: true }), false)
+})

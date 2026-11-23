@@ -136,7 +136,7 @@ async function main() {
   say(`model: ${llm.provider} ${llm.model} effort ${llm.effort}`)
   say(`valid: ${figure(summary)}`)
   say(`valid and faithful: ${summary.faithful}/${summary.cases}`)
-  say(`all four: ${summary.allFour}/${summary.cases}  (required ${summary.required}, sources ${summary.sources}, approvers ${summary.approvers})`)
+  say(`all four: ${summary.allFour}/${summary.cases}  (required ${summary.required}, sources ${summary.sources}, approvers ${summary.approvers}, walks ${summary.walks})`)
   say(`stub: valid ${summary.stub.valid}/${summary.stub.cases}, faithful ${summary.stub.faithful}/${summary.stub.cases}`)
   for (const [g, l] of Object.entries(summary.groups)) say(`  ${g}: valid ${l.valid}/${l.cases}  faithful ${l.faithful}  all four ${l.allFour}`)
   say(`failed parts: ${JSON.stringify(summary.failedParts)}`)

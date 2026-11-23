@@ -3,6 +3,7 @@
 import { candidatesOf, linkState } from './quy-che.js'
 import { processOf } from './sources.js'
 import { dmnXml } from './dmn-cache.js'
+import { keyOf } from '../workflow/system.js'
 
 const enc = encodeURIComponent
 const MAX_CLAUSES = 30
@@ -32,7 +33,7 @@ export function canCuOf({ links, policies, clauses, candidates, taskKey }) {
 // Reads one task's clauses with the service token. A failed data read throws; unreadable candidates only blank the labels.
 export function createCanCu({ gw, rawXml, log }) {
   return async (svc, task) => {
-    const key = String(task.processDefinitionId ?? '').split(':')[0]
+    const key = keyOf(task.processDefinitionId) ?? ''
     const links = await gw(svc, `/data/quy_che_lien_ket?select=ma,ref,loai,quy_trinh,dich,trang_thai,bam_dieu,bam_dich&quy_trinh=eq.${enc(key)}&trang_thai=eq.dong-y`)
     if (!links.length) return []
     const mas = [...new Set(links.map((l) => l.ma))].map((m) => `"${m}"`).join(',')

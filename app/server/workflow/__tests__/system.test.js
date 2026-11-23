@@ -3,7 +3,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseXml, byTag, NS } from '../bpmn.js'
-import { SYSTEM_PROCESSES, LIEN_THONG, isSystemProcess } from '../system.js'
+import { SYSTEM_PROCESSES, LIEN_THONG, isSystemProcess, keyOf } from '../system.js'
+
+test('keyOf reads key:version:uuid and refuses the bare UUID Flowable falls back to', () => {
+  assert.equal(keyOf('mua-sam:3:4711'), 'mua-sam')
+  assert.equal(keyOf('90981fba-e6df-11f1-8d32-46f659fe38c2'), null)
+  for (const x of ['', null, undefined, ':1:2']) assert.equal(keyOf(x), null, String(x))
+})
 
 test('the platform\'s own processes are known by key, and a definition id counts by its key', () => {
   assert.deepEqual([...SYSTEM_PROCESSES], ['xac-nhan-lien-thong'])
