@@ -35,7 +35,7 @@ const titleOf = (task) => task.details?.find((d) => d.id === 'title')?.value ?? 
 
 export function factsHoSo({ task, impact, similar }) {
   const facts = [fact('trang:ho-so', 'Hồ sơ đang xem', titleOf(task), [`Quy trình: ${task.process}`, `Bước: ${task.name}`, `Người gửi: ${task.initiator}`,
-    ...(task.details ?? []).filter((d) => d.id !== 'attachment').map((d) => `${d.name}: ${d.value}`)], CHO.hoSo)]
+    ...(task.details ?? []).filter((d) => d.id !== 'attachment' && !d.device).map((d) => `${d.name}: ${d.value}`)], CHO.hoSo)]
   const g = impact?.goiY
   // With a suggestion the review page folds the impact into its card (TaskDetail.vue): the facts point there instead.
   const cho = g ? { nganSach: CHO.chuoiNganSach, tienLe: () => CHO.moGanGiong,

@@ -92,7 +92,7 @@ function boundedText(value, max) {
 
 // --- Draft: free text -> form values. The user reviews them before anything is sent. ---
 export async function draftForm(processName, props, text, opts) {
-  const fields = props.filter((p) => p.writable && p.id !== 'attachment')
+  const fields = props.filter((p) => p.writable && p.id !== 'attachment' && !p.device)
   const tool = {
     type: 'function',
     function: {
@@ -135,7 +135,7 @@ export async function suggestClarification(details, review, opts) {
     parameters: { type: 'object', properties: { comment: { type: 'string' } }, required: ['comment'] },
   } }
   const data = {
-    details: details.filter((d) => !['attachment', 'initiator', 'student_id', 'email'].includes(d.id))
+    details: details.filter((d) => !d.device && !['attachment', 'initiator', 'student_id', 'email'].includes(d.id))
       .slice(0, 20).map((d) => ({ name: String(d.name).slice(0, 200), value: String(d.value ?? '').slice(0, 2000) })),
     review: String(review ?? '').slice(0, 2000),
     // The reviewer's own words for what to ask (the assistant's "trả lại, thiếu báo giá"), when they gave any.

@@ -9,7 +9,7 @@ export function validateDraft(props, raw, partial = true) {
   const fields = props.filter((p) => p.writable)
   for (const p of fields) {
     const value = raw[p.id]
-    if (value != null && typeof value !== 'string' && !(p.type === 'long' && typeof value === 'number')) {
+    if (value != null && typeof value !== 'string' && !(p.type === 'long' && typeof value === 'number') && !(p.device && typeof value === 'object')) {
       throw new HttpError(400, `"${p.name}" không hợp lệ`)
     }
     if (p.id === 'title' && typeof value === 'string' && value.trim().length > 200) {
