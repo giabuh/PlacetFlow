@@ -41,7 +41,7 @@ Thực thi các lệnh sau tại thư mục gốc của repository:
 ./scripts/smoke.sh
 ```
 
-Muốn mô hình AI chạy trên máy chủ, thêm `COMPOSE_PROFILES=ollama` vào `.env` rồi chạy lại `./scripts/up.sh`; không có nó, tính năng AI báo "không khả dụng" và luật DMN vẫn chạy.
+Chọn AI ở mục 3 của `.env` (`./scripts/init-env.sh` chép sẵn), bỏ dấu `#` của đúng một khối rồi chạy lại `./scripts/up.sh`: **A** mô hình chạy trên máy chủ (`COMPOSE_PROFILES=ollama`, không cần khóa, lần đầu tải khoảng 2,5 GB), **B** Claude (`LLM_PROVIDER=anthropic` và `ANTHROPIC_API_KEY`), hoặc **C** một dịch vụ theo chuẩn OpenAI như ChatGPT, Gemini, OpenRouter (`LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`). B và C gửi dữ liệu tới nhà cung cấp; số đo chất lượng chỉ có cho A và B ([Mô hình AI](../../README.md#mô-hình-ai)). Không chọn khối nào thì tính năng AI báo "không khả dụng" và luật DMN vẫn chạy.
 
 Ở lần chạy đầu trên terminal, `./scripts/up.sh` hỏi `Chọn bản cài` (demo Doanh nghiệp mặc định, demo Trường học, hoặc bản sạch chỉ có tài khoản `quan.tri` và hỏi thêm tên đơn vị); đổi sau bằng `./scripts/reset-demo.sh` (hỏi lại và xóa dữ liệu demo; `--goi mac-dinh` hoặc `--goi truong` bỏ qua câu hỏi). Mở địa chỉ ra sẽ thấy trang giới thiệu PlacetFlow với nút "Đăng nhập" ở góc trên bên phải.
 

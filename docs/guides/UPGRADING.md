@@ -11,6 +11,19 @@ Bản này đổi mọi tên kỹ thuật và không đọc tên cũ. Bản cài
 2. Tên dự án Compose đổi thành `placetflow`, nên dữ liệu trong volume `dxos_*` không được dùng nữa. Dựng lại từ đầu: `docker compose -p dxos down -v`, rồi `scripts/init-env.sh` và `docker compose up -d`.
 3. Quy trình BPMN/DMN tự viết bên ngoài kho cần đổi `https://dxos.local/` thành `https://placetflow.local/` và tiền tố `dxos:` thành `placetflow:`. Tệp khung vẽ `dxos-canvas/1` đã lưu không mở được nữa.
 
+## Chọn AI theo khối và dịch vụ chuẩn OpenAI (23/11/2026)
+
+Không bắt buộc làm gì: `.env` cũ vẫn chạy như trước. Muốn dùng ChatGPT, Gemini hay dịch vụ khác theo chuẩn OpenAI, thêm vào `.env` rồi chạy `docker compose up -d --wait app`:
+
+```bash
+LLM_PROVIDER=openai
+OPENAI_API_KEY=<khóa>
+OPENAI_BASE_URL=https://api.openai.com/v1   # hoặc https://generativelanguage.googleapis.com/v1beta/openai cho Gemini
+OPENAI_MODEL=<tên model>
+```
+
+`.env.example` nay chia thành bốn mục, mục 3 là ba khối chọn AI. `scripts/init-env.sh` chép mục 3 vào `.env` khi tệp chưa có nó và chưa đặt `LLM_PROVIDER`; với `.env` cũ chưa đặt `LLM_PROVIDER`, các dòng chép thêm đều là ghi chú nên không đổi gì.
+
 ## Model AI mặc định đổi về model chạy trên máy chủ (11/2026)
 
 Mặc định của `LLM_PROVIDER` nay là `ollama` (model tại chỗ), không còn là `anthropic` (Claude). Bản cài từng dựa vào mặc định cũ, tức `.env` có `ANTHROPIC_API_KEY` mà không có `LLM_PROVIDER`, phải thêm `LLM_PROVIDER=anthropic` vào `.env` để tiếp tục dùng Claude:

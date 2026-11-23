@@ -105,7 +105,7 @@ git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
 
 Trên cơ sở dữ liệu mới, `up.sh` còn chạy `scripts/seed-demo.mjs`: mỗi tài khoản thử có sẵn đề nghị ở đủ trạng thái (chờ duyệt, chờ bổ sung, đã duyệt, bị từ chối) và người duyệt có việc đang chờ, tạo qua quy trình thật nên chứng từ, hộp đen và đồ thị tri thức đều khớp. Chạy lại: `node --env-file=.env scripts/seed-demo.mjs --force`.
 
-AI: mặc định chạy ngay trên máy chủ (`qwen3:4b-instruct` qua Ollama), **không cần khóa API**; tải xong model ở lần đầu (~2,5 GB) thì chạy **không cần mạng** và không gửi dữ liệu ra ngoài. Bật bằng `COMPOSE_PROFILES=ollama` trong `.env` rồi chạy lại `./scripts/up.sh`; chưa bật thì các tính năng AI báo "không khả dụng" và luật DMN vẫn chạy bình thường. Claude là tùy chọn bật thêm, xem [Mô hình AI](#mô-hình-ai).
+AI: mặc định chạy ngay trên máy chủ (`qwen3:4b-instruct` qua Ollama), **không cần khóa API**; tải xong model ở lần đầu (~2,5 GB) thì chạy **không cần mạng** và không gửi dữ liệu ra ngoài. Bật bằng `COMPOSE_PROFILES=ollama` trong `.env` rồi chạy lại `./scripts/up.sh`; chưa bật thì các tính năng AI báo "không khả dụng" và luật DMN vẫn chạy bình thường. Muốn dùng AI ngoài thì chọn trong mục 3 của `.env` (`init-env.sh` chép sẵn ba khối): Claude, hoặc một dịch vụ theo chuẩn OpenAI như ChatGPT, Gemini, OpenRouter. Xem [Mô hình AI](#mô-hình-ai).
 
 | Tài khoản | Vai trò | Thử gì |
 |---|---|---|
@@ -159,7 +159,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 |---|---|
 | Vue 3, Tailwind CSS 4, keycloak-js | Giao diện web |
 | Node.js, Fastify | BFF: kiểm quyền từng việc, gọi Tầng 1, sinh PDF và QR (pdf-lib, qrcode) |
-| Ollama `qwen3:4b-instruct` (mặc định, tại chỗ) hoặc Claude Haiku (bật thêm) | Điền giúp, sàng lọc, AI vẽ quy trình |
+| Ollama `qwen3:4b-instruct` (mặc định, tại chỗ), Claude Haiku hoặc dịch vụ chuẩn OpenAI (bật thêm) | Điền giúp, sàng lọc, AI vẽ quy trình |
 
 ## Kiến trúc
 
@@ -172,7 +172,7 @@ Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVEL
 | **Một cổng zero-trust `:9080`** | APISIX kiểm JWT mọi lối vào; tách 3 danh tính. | [ADR 0001](docs/adr/0001-keycloak.md) · [ADR 0002](docs/adr/0002-apisix.md) |
 | **Phân quyền tận dòng (RLS)** | PostgreSQL lọc từng dòng dữ liệu theo người đang hỏi. | [ADR 0003](docs/adr/0003-postgrest.md) |
 | **Quy trình chuẩn, AI kiểm soát** | Luật DMN quyết định điều kiện; AI không tự duyệt. | [ADR 0005](docs/adr/0005-flowable.md) |
-| **AI chạy trên máy chủ** | Mặc định Ollama qwen3:4b không mạng; Claude chỉ dự phòng. | [ADR 0006](docs/adr/0006-ollama-qwen3.md) |
+| **AI chạy trên máy chủ** | Mặc định Ollama qwen3:4b không mạng; Claude hoặc dịch vụ chuẩn OpenAI chỉ khi bật trong `.env`. | [ADR 0006](docs/adr/0006-ollama-qwen3.md) |
 | **Đồ thị EKG & liên thông** | Nối dữ liệu phòng ban, tính tác động, phát phiếu ký. | [ADR 0010](docs/adr/0010-ban-sao-so.md) |
 | **Sổ cái SHA-256 & Hộp đen** | Chặn sửa xóa, niêm phong căn cứ, kiểm QR công khai. | [0004](docs/adr/0004-seaweedfs.md) · [0007](docs/adr/0007-so-ghi-postgresql.md) · [0008](docs/adr/0008-moc-so-ghi.md) · [0009](docs/adr/0009-hop-den-quyet-dinh.md) |
 
@@ -243,12 +243,22 @@ Chi tiết từng vai trò và ai thấy màn hình nào: [docs/USER_GUIDE.md](d
 
 Mặc định là **mô hình chạy trên máy chủ** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`): **không cần khóa API, không cần mạng sau lần đầu tải model, và không có dữ liệu nào rời máy chủ.** Container Ollama nằm sau profile compose `ollama` nên `./scripts/up.sh` trên máy mới không nặng thêm; bật bằng cách thêm `COMPOSE_PROFILES=ollama` vào `.env` rồi chạy lại `./scripts/up.sh` (lần đầu tải model khoảng 2,5 GB; nên có GPU NVIDIA từ 4 GB VRAM, chưa đo trên máy chỉ có CPU; có thể chậm hơn nhiều; nối bằng dấu phẩy với profile khác, ví dụ `chat,ollama`). Chưa bật profile thì các tính năng AI báo "không khả dụng", luật DMN vẫn quyết định cấp duyệt và người duyệt tự đọc hồ sơ.
 
-**Claude là tùy chọn bật thêm theo hai chế độ** (cần `ANTHROPIC_API_KEY` và kết nối mạng):
+**Chọn AI trong `.env`.** `./scripts/init-env.sh` chép sẵn mục 3 của [`.env.example`](.env.example) vào `.env` với ba khối đã ghi chú; bỏ dấu `#` của đúng một khối rồi chạy `./scripts/up.sh` (đổi khi đang chạy: sửa `.env` rồi `docker compose up -d --wait app`, lệnh `restart` không đọc lại `.env`):
+
+| Khối | Đặt trong `.env` | Cần | Dữ liệu |
+|---|---|---|---|
+| A. Trên máy chủ (mặc định) | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | không khóa, mạng chỉ ở lần tải model | ở lại máy chủ |
+| B. Claude | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` (tùy chọn `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`) | khóa API, mạng | gửi tới Anthropic |
+| C. Dịch vụ chuẩn OpenAI | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | khóa API, mạng | gửi tới nhà cung cấp đã chọn |
+
+Khối C dùng được cho mọi dịch vụ nhận `POST /chat/completions` kiểu OpenAI và có gọi công cụ (tool/function calling): OpenAI (`https://api.openai.com/v1`, mặc định khi bỏ trống `OPENAI_BASE_URL`), Gemini (`https://generativelanguage.googleapis.com/v1beta/openai`), OpenRouter (`https://openrouter.ai/api/v1`), Groq... Khóa gửi qua tiêu đề `Authorization: Bearer`; máy chủ không gửi `temperature` (một số model suy luận chỉ nhận giá trị mặc định). Thiếu khóa hoặc tên model thì log ghi cảnh báo lúc khởi động, trang **Trạng thái hệ thống** báo thiếu, và các tính năng AI báo "không khả dụng". **Chất lượng của khối C chưa được đo**: cùng lời nhắc và cùng bước kiểm tra, sửa lỗi phía sau, nhưng số đo dưới đây chỉ có cho A và B.
+
+**Claude còn dùng được theo hai chế độ** (cần `ANTHROPIC_API_KEY` và kết nối mạng):
 
 - **Chỉ dự phòng khi AI tại chỗ hỏng (`LLM_FALLBACK=anthropic`, giữ `LLM_PROVIDER=ollama`):** mô hình trên máy chủ vẫn làm chính. Chỉ khi một lượt gọi tại chỗ lỗi, quá thời gian chờ, vẫn sai định dạng sau lần hỏi lại theo lược đồ, hoặc một phần của **AI vẽ quy trình** bị bước kiểm tra loại bỏ hoàn toàn, máy chủ mới thử lại đúng lượt đó bằng Claude và hiện nhãn **Dùng AI ngoài** cạnh kết quả. Các lượt chạy xong trên máy chủ không gửi gì ra ngoài; chỉ ở đúng lượt có nhãn **Dùng AI ngoài**, nội dung của lượt gọi đó mới gửi tới Anthropic. Mất mạng, thiếu khóa hoặc Claude cũng lỗi thì giữ kết quả tại chỗ.
 - **Dùng hẳn Claude (`LLM_PROVIDER=anthropic`):** mọi lượt gọi AI đi thẳng tới Anthropic. Chỉ đặt `ANTHROPIC_API_KEY` mà không đặt `LLM_PROVIDER` hay `LLM_FALLBACK` (hoặc đặt `LLM_FALLBACK` mà thiếu khóa) thì máy chủ vẫn chỉ dùng mô hình tại chỗ và ghi cảnh báo vào log.
 
-**Dữ liệu rời máy chủ khi một lượt gọi đi qua Claude** (mọi lượt ở chế độ `LLM_PROVIDER=anthropic`, hoặc riêng lượt có nhãn **Dùng AI ngoài** ở chế độ `LLM_FALLBACK=anthropic`):
+**Dữ liệu rời máy chủ khi một lượt gọi đi qua AI ngoài** (mọi lượt ở chế độ `LLM_PROVIDER=anthropic` hoặc `LLM_PROVIDER=openai`, hoặc riêng lượt có nhãn **Dùng AI ngoài** ở chế độ `LLM_FALLBACK=anthropic`):
 
 - **Đánh giá hồ sơ:** mô tả, mục đích, ghi chú của hồ sơ; dữ liệu phòng ban bước sàng lọc tra được; chữ trong tệp PDF nếu quy trình bật đọc tệp.
 - **Hỏi đáp và trợ lý:** câu hỏi và các dữ kiện trích từ đồ thị.
