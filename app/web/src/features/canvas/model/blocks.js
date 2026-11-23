@@ -72,9 +72,11 @@ const FIXED_LABEL = {
 // A branch row reads "Nhánh N" here; flow-view.js swaps in the row's sentence where it has the labels to write it.
 export function PORT_LABEL(node) {
   const label = {}
+  // A plugin's ports are named by its manifest (the live catalog), so the edge reads "Hợp lệ", not "Một đường ra".
+  const named = node.kind === 'plugin' ? livePlugins.value.find((p) => p.id === node.props.plugin && Number(p.version.split('.')[0]) === node.props.major)?.ports ?? [] : []
   for (const port of portsOf(node)) {
     const at = node.kind === 'branch' ? node.props.rows.findIndex((r) => r.id === port) : -1
-    label[port] = at >= 0 ? branchWord(at) : FIXED_LABEL[port] ?? 'Một đường ra'
+    label[port] = at >= 0 ? branchWord(at) : named.find((p) => p.id === port)?.label ?? FIXED_LABEL[port] ?? 'Một đường ra'
   }
   return label
 }

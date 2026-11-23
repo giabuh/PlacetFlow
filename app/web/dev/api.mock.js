@@ -515,7 +515,7 @@ function prepareCanvas(input, baseVersion) {
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
   const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
-  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.catalog().plugins.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
   if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
   return { graph, key, status, findings, dataMap }
 }
