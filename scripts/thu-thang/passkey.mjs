@@ -9,15 +9,16 @@ import { join } from 'node:path'
 const DEFAULT_PLAYWRIGHT = '/tmp/claude-1000/-home-giabao-dev-OLP-CORE-DX/7abdb57c-c526-4f35-8333-57ab96ab3f04/scratchpad/drive-thu'
 const loadPlaywright = () => createRequire(join(process.env.PLAYWRIGHT_DIR ?? DEFAULT_PLAYWRIGHT, 'package.json'))('playwright')
 
-// Decide one task in the web UI. Returns { status, ms, registered, error? } for the POST /api/tasks/:id the page sent.
+// Decide one task in the web UI (without taskId: only register the user's passkey). Returns { status, ms, registered, error? } for the POST /api/tasks/:id the page sent.
 // decision: { label (what the select shows), comment }.
 export async function decideWithPasskey({ base, user, password, taskId, decision, out, timeout = 60_000 }) {
   const started = Date.now()
   const file = join(out, 'passkey', `${user}.json`)
   const browser = await loadPlaywright().chromium.launch()
+  let page, save
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-    const page = await ctx.newPage()
+    page = await ctx.newPage()
     page.setDefaultTimeout(timeout)
     const cdp = await ctx.newCDPSession(page)
     await cdp.send('WebAuthn.enable')
@@ -43,31 +44,45 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
       await page.goto(`${base}/#/passkey`); await idle()
       await page.getByRole('button', { name: /Đăng ký (thêm )?passkey/ }).click(); await idle()
       if (await page.locator('#password').count()) await login()
-      await page.locator('#registerWebAuthn').click(); await idle()
-      // Keycloak may ask for a label before returning.
+      await page.locator('#registerWebAuthn').click()
+      // Keycloak may ask for a label; registration is only done once the browser is back on the app (not under /auth).
       const back = page.getByRole('button', { name: /Lưu|Save|Gửi|Submit/ })
-      if (!page.url().startsWith(base) && (await back.count())) { await back.first().click(); await idle() }
+      await page.waitForURL((u) => !u.pathname.startsWith('/auth'), { timeout: 15_000 }).catch(async () => { if (await back.count()) await back.first().click() })
+      await page.waitForURL((u) => !u.pathname.startsWith('/auth')); await idle()
     }
+
+    mkdirSync(join(out, 'passkey'), { recursive: true })
+    save = async () => {
+      const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
+      if (credentials.length) writeFileSync(file, JSON.stringify(credentials))
+    }
+    await save() // keep the new credential even when the decision below fails
+    if (!taskId) { return { status: 200, ms: Date.now() - started, registered: !known } }
 
     // The decision in the UI; a step that needs a passkey sends the browser to Keycloak and the page resumes it on return.
     const posted = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/tasks/${taskId}`)
     await page.goto(`${base}/#/viec/${encodeURIComponent(taskId)}`); await idle()
     await page.locator('#f-decision').click()
     await page.getByRole('option', { name: decision.label, exact: true }).click()
+    // An escalated request (sender not in the staff list) needs a reason for the exception, or the rule recheck sends it back.
+    if (await page.locator('#f-exceptionNote').count()) await page.fill('#f-exceptionNote', 'Duyệt ngoại lệ: người gửi chưa có trong danh sách nhân viên (thử nghiệm).')
     if (decision.comment && (await page.locator('#f-comment').count())) await page.fill('#f-comment', decision.comment)
     await page.getByRole('button', { name: 'Xác nhận' }).click()
     const button = page.locator('#authenticateWebAuthnButton')
-    for (let i = 0; i < 4; i++) {
-      const sent = await Promise.race([posted.then(() => true), button.waitFor({ timeout: 20_000 }).then(() => false)]).catch(() => false)
-      if (sent) break
-      await button.click(); await idle()
+    // One click per attempt: a second click while Keycloak checks the first assertion makes it "invalid". Retry only from the error page.
+    const retry = page.getByRole('button', { name: 'Thử lại' })
+    for (let i = 0; i < 3; i++) {
+      if (await Promise.race([posted.then(() => true), button.waitFor({ timeout: 20_000 }).then(() => false)]).catch(() => false)) break
+      await button.click()
+      if (await Promise.race([posted.then(() => true), retry.waitFor().then(() => false)]).catch(() => false)) break
+      await retry.click()
     }
     const status = (await posted).status()
-    mkdirSync(join(out, 'passkey'), { recursive: true })
-    const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
-    if (credentials.length) writeFileSync(file, JSON.stringify(credentials))
+    await save()
     return { status, ms: Date.now() - started, registered: !known }
   } catch (e) {
+    await save?.().catch(() => {}) // Keycloak counts each assertion: keep the authenticator's counter even when the decision failed
+    await page?.screenshot({ path: join(out, 'passkey', `${user}-loi.png`) }).catch(() => {})
     return { status: 0, ms: Date.now() - started, error: String(e.message ?? e).split('\n')[0] }
   } finally {
     await browser.close()
