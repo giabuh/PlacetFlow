@@ -51,7 +51,7 @@ const remove = (k) => { const rest = keys.value.filter((x) => x !== k); value.va
     <ul v-if="keys.length" class="flex flex-wrap gap-3">
       <li v-for="k in keys" :key="k" class="flex flex-col items-start gap-1">
         <FileImage :file-key="k" thumb />
-        <UiButton variant="link-danger" class="min-h-11" @click="remove(k)">Bỏ ảnh</UiButton>
+        <UiButton variant="link-danger" :disabled="busy" class="min-h-11" @click="remove(k)">Bỏ ảnh</UiButton>
       </li>
     </ul>
   </div>

@@ -8,18 +8,20 @@ const props = defineProps({ fileKey: { type: String, required: true }, alt: { ty
 const url = ref('')
 const failed = ref(false)
 let live = ''
+let gone = false
 watchEffect(async () => {
   const key = props.fileKey
+  failed.value = false
   try {
     const blob = await api(`/files/${key}`)
-    if (key !== props.fileKey) return
+    if (key !== props.fileKey || gone) return
     if (live) URL.revokeObjectURL(live)
     live = url.value = URL.createObjectURL(blob)
   } catch {
     failed.value = true
   }
 })
-onBeforeUnmount(() => live && URL.revokeObjectURL(live))
+onBeforeUnmount(() => { gone = true; if (live) URL.revokeObjectURL(live) })
 </script>
 
 <template>

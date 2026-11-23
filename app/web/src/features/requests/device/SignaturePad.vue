@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { api } from '../../../core/api.js'
@@ -14,6 +14,8 @@ const busy = ref(false)
 const error = ref('')
 let ctx = null
 let last = null
+let timer = null
+let strokes = 0
 
 function reset() {
   ctx.fillStyle = '#fff'
@@ -23,6 +25,7 @@ function reset() {
   ctx.lineCap = ctx.lineJoin = 'round'
   drawn.value = false
 }
+onBeforeUnmount(() => clearTimeout(timer))
 onMounted(() => {
   ctx = canvas.value.getContext('2d')
   reset()
@@ -35,8 +38,10 @@ function down(e) {
   canvas.value.setPointerCapture(e.pointerId)
   last = at(e)
   ctx.beginPath()
+  ctx.fillStyle = '#111'
   ctx.arc(...last, 1.5, 0, 7)
   ctx.fill()
+  drawn.value = true
 }
 function move(e) {
   if (!last) return
@@ -48,12 +53,19 @@ function move(e) {
   last = p
   drawn.value = true
 }
-const up = () => { last = null }
+const up = () => {
+  if (!last) return
+  last = null
+  strokes++
+  clearTimeout(timer)
+  timer = setTimeout(save, 600) // upload when the stroke settles, so the value is always current
+}
 
 async function save() {
+  if (!drawn.value || busy.value) return
   error.value = ''
-  if (!drawn.value) { error.value = 'Bạn chưa ký. Hãy ký vào khung rồi bấm Lưu.'; return }
   busy.value = true
+  const seen = strokes
   try {
     const blob = await new Promise((ok) => canvas.value.toBlob(ok, 'image/png'))
     const { key } = await api('/files', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/png', 'X-File-Name': 'ky-tay.png' } })
@@ -63,8 +75,11 @@ async function save() {
   } finally {
     busy.value = false
   }
+  if (strokes !== seen && !error.value) save() // drawn during the upload: send the newer picture
 }
 function clear() {
+  strokes++
+  clearTimeout(timer)
   reset()
   value.value = ''
   error.value = ''
@@ -73,13 +88,13 @@ function clear() {
 
 <template>
   <div class="flex flex-col gap-2">
-    <canvas v-show="!value" :id="props.id" ref="canvas" width="600" height="240" role="img" aria-label="Khung ký tay: dùng ngón tay hoặc bút để ký"
-      class="h-40 w-full touch-none rounded-md border border-ash bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
+    <canvas v-show="!value" :id="props.id" ref="canvas" width="600" height="240" aria-label="Khung ký tay: dùng ngón tay hoặc bút để ký"
+      class="aspect-[5/2] w-full touch-none rounded-md border border-ash bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
     <FileImage v-if="value" :file-key="value" alt="Chữ ký tay đã lưu" />
-    <p v-else class="text-small text-fog">Đây là bằng chứng xác nhận bằng nét ký tay, không phải chữ ký số.</p>
+    <p v-if="busy" class="text-small text-fog" role="status">Đang lưu chữ ký…</p>
+    <p v-else-if="!value" class="text-small text-fog">Đây là bằng chứng xác nhận bằng nét ký tay, không phải chữ ký số.</p>
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <div class="flex flex-wrap gap-2">
-      <UiButton v-if="!value" variant="primary" :disabled="busy" class="min-h-11" @click="save">{{ busy ? 'Đang lưu…' : 'Lưu chữ ký' }}</UiButton>
       <UiButton :disabled="busy" class="min-h-11" @click="clear">{{ value ? 'Ký lại' : 'Xóa nét ký' }}</UiButton>
     </div>
   </div>

@@ -8,7 +8,10 @@ import { mapLink, parseLocation, photoKeys } from './capture.js'
 const props = defineProps({ kind: { type: String, required: true }, value: { type: String, default: '' } })
 const keys = computed(() => photoKeys(props.value))
 const loc = computed(() => parseLocation(props.value))
-const at = computed(() => (loc.value?.at ? new Date(loc.value.at).toLocaleString('vi-VN') : ''))
+const at = computed(() => {
+  const d = new Date(loc.value?.at)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN')
+})
 </script>
 
 <template>

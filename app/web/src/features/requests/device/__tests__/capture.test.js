@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitSize, photoKeys, parseLocation, canScanLive, locationError, mapLink } from '../capture.js'
+import { fitSize, photoKeys, parseLocation, canScanLive, locationError, mapLink, cleanScan } from '../capture.js'
 
 test('fitSize caps the longest side and keeps the ratio', () => {
   assert.deepEqual(fitSize(5120, 2560), { w: 2560, h: 1280 })
@@ -36,4 +36,10 @@ test('locationError names the cause', () => {
 
 test('mapLink builds the OpenStreetMap URL', () => {
   assert.equal(mapLink(1, 2), 'https://www.openstreetmap.org/?mlat=1&mlon=2#map=18/1/2')
+})
+
+test('cleanScan strips control characters and caps at 500', () => {
+  assert.equal(cleanScan('ab\n\u0000c\u007fd'), 'abcd')
+  assert.equal(cleanScan('x'.repeat(600)).length, 500)
+  assert.equal(cleanScan(undefined), '')
 })

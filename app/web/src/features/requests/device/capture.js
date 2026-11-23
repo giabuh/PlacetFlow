@@ -38,6 +38,9 @@ export function locationError(err) {
   return 'Không xác định được vị trí. Hãy kiểm tra GPS hoặc kết nối mạng rồi thử lại.'
 }
 
+// Scanned text: control characters out, at most 500 chars.
+export const cleanScan = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, 500)
+
 export const DECODE_ERROR = 'Không đọc được ảnh này. Hãy chụp lại hoặc chọn ảnh JPG/PNG.'
 
 // Re-encode an image file to JPEG (orientation applied, longest side capped). Throws DECODE_ERROR text on failure.
@@ -48,7 +51,10 @@ export async function toJpeg(file) {
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
-    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h)
+    const g = canvas.getContext('2d')
+    g.fillStyle = '#fff' // transparent pixels would turn black in a JPEG
+    g.fillRect(0, 0, w, h)
+    g.drawImage(bmp, 0, 0, w, h)
     bmp.close?.()
     const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.85))
     if (blob?.type !== 'image/jpeg') throw new Error('not jpeg')
