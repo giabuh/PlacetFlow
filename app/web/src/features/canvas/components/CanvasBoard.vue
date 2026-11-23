@@ -523,7 +523,7 @@ function dragBlock({ kind, event, card }) {
   if (session || !isBlockKind(kind)) return
   begin({ kind, card })
   card?.classList?.add('blk-drag-from')
-  ghost.value = { kind, x: 0, y: 0, scale: 1, back: false }
+  ghost.value = { kind: kind.startsWith('plugin:') ? 'plugin' : kind, x: 0, y: 0, scale: 1, back: false }
   listen(true)
   onMove(event)
 }

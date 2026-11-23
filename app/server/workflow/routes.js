@@ -8,7 +8,7 @@ import { parseXml, byTag, NS } from './bpmn.js'
 import { flowGraph, graphJson } from './progress.js'
 import { manages } from './ownership.js'
 import { loadSources } from '../sources/lookup.js'
-import { deployPackage, checkPackageFiles, uploadedFiles, latestIsSame } from './deploy.js'
+import { deployPackage, pluginsFor, checkPackageFiles, uploadedFiles, latestIsSame } from './deploy.js'
 import { validatePackage } from './validate.js'
 import { checkUploadedSpec } from '../builder/routes.js'
 import { checkGraphShape } from '../canvas/check.js'
@@ -85,7 +85,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     const refusal = await ownershipRefusal(svc, req.user, checked.files.map((f) => ({ name: f.name, content: f.xml })))
     if (refusal) throw new HttpError(403, refusal)
     pack = checkPackageFiles(checked.files)
-    ;({ key } = validatePackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) }, sources))
+    ;({ key } = validatePackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) }, sources, undefined, await pluginsFor(gw, svc, pack.bpmn.xml)))
     await refuseUnknownGroups(svc, pack.bpmn.xml)
   } catch (err) {
     if (!(err instanceof HttpError && err.status === 400)) throw err

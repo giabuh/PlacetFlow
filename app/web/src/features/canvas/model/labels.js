@@ -80,6 +80,7 @@ const KIND_TITLES = {
   issue: (c) => `Cấp ${t(c, 'vanBan')}`,
   issueTask: (c) => `Cấp ${t(c, 'vanBan')} (một cổng)`,
   write: (c) => `Ghi vào dữ liệu ${t(c, 'phongBan')}`,
+  plugin: () => 'Plugin',
   end: () => 'Kết quả',
 }
 
@@ -175,6 +176,8 @@ export function labelOf(graph, ctx, name) {
     const l = (graph.lookups ?? []).find((x) => x.name === cfg[1])
     return `Cấu hình tra cứu: ${l ? sourceLabel(ctx, l.view) : MISSING_SOURCE}`
   }
+  const plugin = (graph.nodes ?? []).find((n) => n.kind === 'plugin' && name.startsWith(`pl_${n.id}_`))
+  if (plugin) return name === `pl_${plugin.id}_port` ? `Nhánh đã chọn ở "${nodeLabel(graph, ctx, plugin.id)}"` : `Kết quả của "${nodeLabel(graph, ctx, plugin.id)}"`
   const out = outputOf(graph, name)
   if (out && (out.label?.trim() || OUTPUT_WORDS[name] || !HIDDEN_BRANCH.test(name))) return out.label?.trim() ? out.label : OUTPUT_WORDS[name] ?? UNNAMED_OUTPUT
   const collect = collectOf(graph, name)

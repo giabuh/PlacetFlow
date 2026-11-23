@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Plugin: khối mới cho khung vẽ, do cộng đồng viết và chạy ngoài lõi.** Plugin là một bản kê khai `plugin.json` (JSON Schema 2020-12, SPDX, SemVer) cộng một dịch vụ tự chạy; quản trị hệ thống cài từ trang Plugin, người vẽ kéo khối vào sơ đồ, và BFF làm môi giới việc nên plugin không bao giờ gọi Flowable ([ADR 0012](docs/adr/0012-plugin-ngoai-loi.md), sửa đổi ADR 0005).
+  - Mỗi plugin một client Keycloak `plugin-<id>`; token plugin chỉ dùng được ở `/api/plugin/*`, và route đó chỉ nhận token plugin của plugin đang bật. Plugin chỉ nhận `config` và `inputs` đã khai, kết quả bị kiểm theo bản kê khai, mọi lần chạy ghi vào nhật ký.
+  - Gói ngành có thể đòi plugin (`plugins` trong `goi.json`). Cài lại cùng phiên bản lớn là nâng cấp; đổi phiên bản lớn bị chặn khi còn quy trình dùng bản cũ.
+  - Cổng chỉ cho `placetflow-users` đọc và tạo client `plugin-*`; `scripts/setup-plugin.sh` (gọi từ `scripts/up.sh`) cấp thêm quyền cho realm đã có.
+  - Plugin mẫu `plugins/mst-check` (Python, thư viện chuẩn, profile `plugin-mst`) kiểm chữ số kiểm tra của mã số thuế, kèm quy trình mẫu `kiem-tra-nha-cung-cap`; kiểm cả đường đi bằng `scripts/e2e-plugin.sh`. Hệ số kiểm lấy từ nguồn bên thứ ba, không phải văn bản chính thức.
+  - Tài liệu: [Viết một plugin](docs/guides/VIET_PLUGIN.md), `docs/schema/plugin.schema.json`, `docs/schema/plugin-api.openapi.yaml`. Hạn chế đã biết ở [LIMITATIONS.md](docs/LIMITATIONS.md#plugin).
+
 - **Chọn AI theo chuẩn OpenAI: ChatGPT, Gemini, OpenRouter...** Ngoài model trên máy chủ và Claude, `.env` nay chọn được bất kỳ dịch vụ nào theo chuẩn OpenAI có gọi công cụ (`LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`); dữ liệu gửi tới nhà cung cấp đã chọn, chất lượng chưa được đo. `.env.example` chia thành bốn mục theo thứ tự cài đặt, mục 3 có ba khối chọn AI (A trên máy chủ, B Claude, C chuẩn OpenAI) và `scripts/init-env.sh` chép mục này vào `.env` mới. Trang Trạng thái hệ thống báo thiếu khóa hoặc tên model.
 
 - **Đề nghị mua sắm kiểm mã số thuế nhà cung cấp và khép kín với Đăng ký nhà cung cấp mới.** Trên bản demo doanh nghiệp, bước tra dữ liệu đọc view `api.mh_ncc_mst` hợp nhất danh sách nội bộ `mua_hang.ncc` (ưu tiên khi trùng mã) với nguồn nhà cung cấp ngoài đã được Phòng Mua hàng xác nhận và khóa theo mã số thuế (như `ngoai_nha_cung_cap` sau khi phiếu thay đổi báo **Đã khớp**); khi nguồn ngoài đang kích hoạt nhưng làm mới thất bại và mã tra vắng mặt trong bản lưu cũ, bước tra báo lỗi nguồn thay vì kết luận nhà cung cấp chưa đăng ký. Bổ sung ánh xạ khóa `mst → vendor` cho Khung vẽ và Bài học; gói `app/goi/doanh-nghiep` giữ nguyên vì không đi kèm nguồn nhà cung cấp.

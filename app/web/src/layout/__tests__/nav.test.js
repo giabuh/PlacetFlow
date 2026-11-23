@@ -72,8 +72,8 @@ test('design group shows hubs by roles and insights; the Quản trị group only
   assert.deepEqual(board[2], { label: 'Quản trị', items: [{ id: 'settings', title: 'Cài đặt', icon: 'settings-2' }] })
   const sys = navGroups({ roles: ['quan-tri-he-thong'], taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc', 'Quản trị'])
-  assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'system'])
-  assert.deepEqual(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).items.map((i) => i.id), ['users', 'units', 'system', 'settings'])
+  assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'system', 'plugins'])
+  assert.deepEqual(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).items.map((i) => i.id), ['users', 'units', 'system', 'plugins', 'settings'])
 })
 
 test('a hub shows iff one of its tabs shows; its tabs and first tab follow the role', () => {
@@ -231,7 +231,7 @@ test('the user page is for quan-tri-he-thong only, under Quản trị', () => {
 
 test('units, roles and system status pages are for quan-tri-he-thong only, after users in Quản trị (roles as its tab)', () => {
   const manage = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản trị') ?? { items: [] }
-  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'system'])
+  assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'system', 'plugins'])
   assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles', 'system'].includes(i.id)), false)
   assert.equal(manage(['ban-giam-doc']).items.some((i) => i.id === 'system'), false)
   assert.deepEqual(manage(['ban-giam-doc']).items.map((i) => i.id), ['settings'])

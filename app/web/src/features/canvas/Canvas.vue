@@ -20,7 +20,7 @@ import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDr
 import { sameDraft } from './model/graph-equal.js'
 import DeployDialog from './components/DeployDialog.vue'
 import { createGraphState } from './model/graph-state.js'
-import { newGraph, titleOf } from './model/blocks.js'
+import { livePlugins, newGraph, titleOf } from './model/blocks.js'
 import { applyOps, moveOps } from './model/ops.js'
 import { autoLayout } from './model/layout.js'
 import { historyShortcut } from './model/board-events.js'
@@ -64,6 +64,7 @@ provide('legacyTheme', true)
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)').matches : true
 
 const catalog = shallowRef(null)
+watch(catalog, (c) => { livePlugins.value = c?.plugins ?? [] }) // the palette and drops read the installed plugins
 const store = createGraphState({ graph: newGraph({ managers: [] }) })
 const state = shallowRef(store.get())
 // Undo and redo from the keyboard work wherever focus is on this page, not only inside the board.
@@ -726,7 +727,7 @@ async function pick(finding) {
     try { await board.value.focusNode(target.nodeId) } finally { focusing = false }
     if (finding.path) selectPath(finding.path)
     if (target.edgeId) board.value.run?.focusEdge?.(target.edgeId)
-    if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'name', 'timer'].includes(target.kind)) {
+    if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'plugin', 'name', 'timer'].includes(target.kind)) {
       await nextTick()
       inspector.value?.openSetup(target)
     }

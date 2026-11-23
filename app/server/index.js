@@ -9,6 +9,7 @@ import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
 import { HttpError } from './errors.js'
 import * as platform from './infra/platform.js'
+import { authKind } from './infra/platform.js'
 import * as agent from './ai/agent.js'
 import { startWorker } from './workflow/workers.js'
 import { screenHandler, reviewContent as screenContent } from './requests/screening.js'
@@ -46,6 +47,8 @@ import { t, T } from './org/terms.js'
 import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
 import { goiRoutes } from './goi/routes.js'
+import { pluginRoutes } from './plugins/routes.js'
+import { pluginBroker } from './plugins/broker.js'
 import { clearStatusCache } from './system/status.js'
 import { systemRoutes } from './system/routes.js'
 import { createNarrator } from './ekg/narrate.js'
@@ -86,7 +89,7 @@ const MAX_UPLOAD = 10 * 1024 * 1024
 const UPLOAD_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'text/plain'])
 
 export async function buildApp(deps = {}) {
-const { verifyUser, bffToken, gw, idp, putFile, getFile, tokenFor } = { ...platform, ...deps }
+const { verifyUser, verifyPlugin, bffToken, gw, idp, putFile, getFile, tokenFor } = { ...platform, ...deps }
 // Seams so a test can make the canvas read or check fail.
 // The packages deployBundled puts back at startup (only with DEMO_DATA): editing one is overwritten when the bundle changes.
 const bundledStems = () => (DEMO_DATA ? readdirSync(bundledDir(ROOT)).filter((f) => f.endsWith('.bpmn20.xml')).map((f) => f.slice(0, -'.bpmn20.xml'.length)) : [])
@@ -126,7 +129,9 @@ app.setErrorHandler((err, req, reply) => {
 // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
 // still counts so unknown /api/ paths answer 401 rather than reaching the static files.
 app.addHook('preHandler', async (req) => {
-  if (req.routeOptions.url?.startsWith('/api/') || req.url.startsWith('/api/')) req.user = await verifyUser(req.headers.authorization)
+  const kind = authKind(req.routeOptions.url ?? '') ?? authKind(req.url)
+  if (kind === 'plugin') req.plugin = await verifyPlugin(req.headers.authorization)
+  else if (kind === 'user') req.user = await verifyUser(req.headers.authorization)
 })
 
 app.get('/healthz', async () => ({ ok: true }))
@@ -185,6 +190,8 @@ suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
 goiRoutes(app, ctx)
+pluginRoutes(app, ctx)
+pluginBroker(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)

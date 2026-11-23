@@ -102,3 +102,14 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Biểu mẫu có bốn kiểu trường: chữ, số, danh sách chọn và tệp. Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.
 - Văn bản dùng mẫu chung (phiếu phê duyệt, phiếu xác nhận chung) ghi người duyệt ở từng bước bằng tên đăng nhập và mã nhóm (ví dụ `tp.hcth (tp-hcth)`), chưa ghi họ tên.
 - Quy trình đã triển khai với khóa dài hơn 22 ký tự (trước khi có giới hạn này) có mã định nghĩa chỉ là UUID: hộp việc không hiện tên quy trình và các trang tra cứu theo khóa không nhận ra nó. Triển khai lại với khóa ngắn hơn (quy trình cũ vẫn chạy cho đến hết).
+
+## Plugin
+
+- `egress` trong bản kê khai là lời khai để quản trị viên đọc; lõi không ép được dịch vụ plugin chỉ gửi dữ liệu tới các máy chủ đã khai.
+- Chưa có gỡ cài đặt plugin; tắt plugin là cách duy nhất, và client Keycloak `plugin-<id>` vẫn còn.
+- AI không vẽ khối plugin: AI vẽ quy trình, trợ lý và gợi ý không tạo nút `plugin`; người vẽ kéo khối vào bằng tay.
+- Tệp đính kèm không phải đầu vào của plugin: `reads` chỉ nhận trường chữ hoặc số.
+- Thân yêu cầu tới API plugin tối đa 256 KB (đủ cho kết quả lớn nhất kể cả khi chữ Việt bị escape thành `\uXXXX`).
+- Nhật ký chạy của plugin ghi `inputs` được tính lại lúc hoàn thành; nếu một nhánh song song đổi trường đã gắn sau khi plugin nhận việc, nhật ký có thể khác giá trị plugin đã nhận.
+- Bảng thuộc tính của khối trên khung vẽ tràn ở chiều rộng 375 px (có từ trước, không riêng plugin).
+- Hệ số kiểm chữ số kiểm tra của plugin mẫu `mst-check` lấy từ nguồn bên thứ ba, không phải văn bản chính thức; "hợp lệ" không có nghĩa mã số thuế đang hoạt động.

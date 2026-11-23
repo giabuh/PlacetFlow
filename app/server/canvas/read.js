@@ -3,12 +3,12 @@
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from '../errors.js'
 import { parseMeanings } from '../workflow/meanings.js'
-import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups, parseWrites, fieldHints } from '../workflow/bpmn.js'
+import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints } from '../workflow/bpmn.js'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.js'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.js'
 import { DEFAULT_LABELS } from '../builder/build.js'
 import { CODE } from './output-values.js'
-import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable, writeProps } from './model.js'
+import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable, writeProps, pluginProps } from './model.js'
 
 const PIN = /__[0-9a-f]{32}$/
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI'
@@ -17,6 +17,7 @@ const SPDX = /^SPDX-(License-Identifier|FileCopyrightText):\s*(.*)$/
 // COMPARE (validate.js) checks the shape; this reads its parts.
 const PARTS = /^\$\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*(==|!=|<=|>=|<|>)\s*('[^']*'|-?\d+|true|false)\s*\}$/
 const GROUP_VAR = /^\$\{([a-zA-Z_][a-zA-Z0-9_]*)\}$/
+const PORT_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
 const FORM_LABELS = { decision: 'Quyết định', comment: 'Ý kiến', exceptionNote: 'Lý do duyệt ngoại lệ' }
 
 const kids = (el, ns, name) => all(el?.childNodes).filter((c) => c.nodeType === 1 && (!ns || (c.namespaceURI === ns && c.localName === name)))
@@ -263,7 +264,21 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
       else if (topic === 'lookup') add(el, 'lookup', {})
       else if (topic === 'ai-screen') add(el, 'screening', {})
       else if (topic === 'ghi-du-lieu') add(el, 'write', {})
-      else if (topic === 'issue-document') {
+      else if (topic.startsWith('plugin.')) {
+        const [to] = out(id)
+        const gw = out(id).length === 1 && to.cond === null ? byId.get(to.to) : null
+        const gid = attr(gw, 'id')
+        const gOut = gw ? out(gid) : []
+        const conds = gOut.map((f) => condOf(f.cond))
+        const folds = is(gw, 'exclusiveGateway') && inc(gid).length === 1 && !attr(gw, 'default')
+          && conds.every((c) => c?.var === `pl_${id}_port` && c.op === '==' && typeof c.value === 'string' && PORT_ID.test(c.value))
+          && new Set(conds.map((c) => c?.value)).size === gOut.length
+        if (!folds) { reasons.add(`${cap(stepRef(el))} có khối plugin chưa đọc được`); continue }
+        add(el, 'plugin', {}, { gateway: gid, toFlow: to.id, ports: conds.map((c) => c.value) })
+        claim(gid, id)
+        internal.add(to.id)
+        gOut.forEach((f, i) => ports.set(f.id, conds[i].value))
+      } else if (topic === 'issue-document') {
         const [to] = out(id)
         const gw = out(id).length === 1 && to.cond === null ? byId.get(to.to) : null
         const gid = attr(gw, 'id')
@@ -363,7 +378,7 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
   return { reasons: [], nodes: [...nodes.values()], edges, notes, owner }
 }
 
-export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
+export function packageToGraph({ bpmn, dmns }, { sources, templates, plugins: installed }) {
   const doc = parse('BPMN', bpmn)
   const dmnDocs = dmns.map(({ name, xml }) => parse(name, xml))
   const unpin = (node) => { const t = node.textContent.trim(); if (PIN.test(t)) node.textContent = t.replace(PIN, '') }
@@ -384,14 +399,30 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
   try { lookups = parseLookups(objects) } catch { /* a language failure already says why */ }
   let writes = []
   try { writes = parseWrites(objects) } catch { /* a language failure already says why */ }
+  let plugins = []
+  let pluginBad = null
+  try { plugins = parsePlugins(objects) } catch (e) { pluginBad = e.message }
   const has = (name) => objects[name] !== undefined
   const lines = (name) => String(objects[name] ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   const list = (name) => String(objects[name] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
   const tables = readTables(dmnDocs, dmns, key)
   for (const t of tables) if (has('screeningRule') && t.key === objects.screeningRule) t.role = 'reasons'
 
-  const flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
+  let flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
     : readFlow(proc, tables, lookups, objects.screeningRule, dropped)
+  // A plugin block with no readable declaration cannot be drawn: written back it would run another plugin or none.
+  const lost = flow.nodes.filter((n) => n.kind === 'plugin' && !plugins.some((x) => x.task === n.id)).map((n) => n.id)
+  if (!flow.reasons.length && (pluginBad || lost.length)) {
+    flow = { reasons: [pluginBad ?? 'Có khối plugin thiếu khai báo plugin_<mã bước>'], nodes: [], edges: [], notes: [], owner: new Map() }
+  }
+  for (const n of flow.nodes) if (n.kind === 'plugin') {
+    const p = plugins.find((x) => x.task === n.id)
+    n.props = pluginProps(p)
+    // An installed plugin of that topic names its ports, and the gateway's stay too: a same-major manifest that dropped a
+    // port must not make a deployed process unreadable.
+    const m = installed?.get(`plugin.${p.plugin}.v${p.major}`)
+    if (m) n.parts.ports = [...new Set([...m.ports.map((x) => x.id), ...n.parts.ports])]
+  }
   for (const n of flow.nodes) if (n.kind === 'write') {
     const w = writes.find((x) => x.task === n.id)
     n.props = w ? writeProps(w) : { view: '', op: 'them', key: { column: '', from: '' }, fields: [] }

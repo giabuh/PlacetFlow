@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// Checks a plugin manifest (plugin.json, schema 1) before it is stored: the only description of a third-party block the
+// core trusts. Unknown keys are refused, not ignored: a key we do not read is a promise we do not keep.
+export const MAX_MANIFEST = 64 * 1024
+export const PLUGIN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
+export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/
+const SPDX = /^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$/
+const ITEM_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
+const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
+const TOP = ['$schema', 'schema', 'id', 'version', 'license', 'title', 'description', 'config', 'reads', 'writes', 'ports', 'tryResult', 'egress']
+const VALUE_TYPES = ['string', 'long']
+
+export const majorOf = (version) => Number(String(version).split('.')[0])
+export const topicOf = (m) => `plugin.${m.id}.v${majorOf(m.version)}`
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const str = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max
+const typed = (type, v) => (type === 'long' ? Number.isSafeInteger(v) : typeof v === 'string' && v.length <= 2000)
+
+export function checkManifest(json) {
+  const problems = []
+  const bad = (p) => problems.push(p)
+  if (!isObj(json)) return { manifest: null, problems: ['Tệp mô tả phải là một đối tượng JSON'] }
+  if (Buffer.byteLength(JSON.stringify(json)) > MAX_MANIFEST) bad('Tệp mô tả vượt quá 64 KB')
+  for (const k of Object.keys(json)) if (!TOP.includes(k)) bad(`Khóa không được hỗ trợ: ${k}`)
+  if (json.schema !== 1) bad('schema phải là 1')
+  if (!(typeof json.id === 'string' && json.id.length <= 29 && PLUGIN_ID.test(json.id))) bad('id chỉ gồm chữ thường, số và dấu gạch ngang, tối đa 29 ký tự')
+  if (!(typeof json.version === 'string' && SEMVER.test(json.version))) bad('version phải theo SemVer, ví dụ 1.0.0')
+  if (!(typeof json.license === 'string' && SPDX.test(json.license))) bad('license phải là mã SPDX, ví dụ Apache-2.0')
+  if (!str(json.title, 60)) bad('title bắt buộc, tối đa 60 ký tự')
+  if (json.description !== undefined && !(typeof json.description === 'string' && json.description.length <= 300)) bad('description tối đa 300 ký tự')
+
+  const list = (name, max, each) => {
+    const v = json[name]
+    if (!Array.isArray(v)) return bad(`${name} phải là một danh sách`), []
+    if (v.length > max) bad(`${name} có tối đa ${max} mục`)
+    const seen = new Set()
+    v.forEach((it, i) => {
+      if (!isObj(it) || typeof it.id !== 'string' || !ITEM_ID.test(it.id)) return bad(`${name}[${i}]: id không hợp lệ`)
+      if (seen.has(it.id)) bad(`${name}: id ${it.id} bị trùng`)
+      seen.add(it.id)
+      each(it, `${name}.${it.id}`)
+    })
+    return v
+  }
+  const keys = (it, allowed, where) => { for (const k of Object.keys(it)) if (!allowed.includes(k)) bad(`${where}: khóa không được hỗ trợ ${k}`) }
+  const label = (it, where, max = 60) => { if (!str(it.label, max)) bad(`${where}: label bắt buộc, tối đa ${max} ký tự`) }
+
+  list('config', 20, (it, w) => {
+    keys(it, ['id', 'label', 'type', 'options', 'required'], w); label(it, w)
+    if (!['string', 'long', 'enum'].includes(it.type)) bad(`${w}: type phải là string, long hoặc enum`)
+    if (it.required !== undefined && typeof it.required !== 'boolean') bad(`${w}: required phải là true hoặc false`)
+    if (it.type === 'enum') {
+      if (!Array.isArray(it.options) || it.options.length < 1 || it.options.length > 30) bad(`${w}: enum cần từ 1 đến 30 lựa chọn`)
+      else it.options.forEach((o, i) => { if (!isObj(o) || !str(o.value, 60) || !str(o.label, 60) || Object.keys(o).length !== 2) bad(`${w}.options[${i}] cần đúng value và label`) })
+    } else if (it.options !== undefined) bad(`${w}: chỉ kiểu enum mới có options`)
+  })
+  const valueList = (name) => list(name, 20, (it, w) => {
+    keys(it, ['id', 'label', 'type'], w); label(it, w)
+    if (!VALUE_TYPES.includes(it.type)) bad(`${w}: type phải là string hoặc long`)
+  })
+  valueList('reads')
+  const writes = valueList('writes')
+  if (writes.some((w) => w?.id === 'port')) bad('writes không được có id "port"')
+  const ports = list('ports', 5, (it, w) => { keys(it, ['id', 'label'], w); label(it, w, 40) })
+  if (Array.isArray(json.ports) && json.ports.length < 1) bad('ports cần ít nhất 1 nhánh ra')
+
+  const t = json.tryResult
+  if (!isObj(t) || Object.keys(t).some((k) => k !== 'port' && k !== 'writes')) bad('tryResult cần đúng port và writes')
+  else {
+    if (!ports.some((p) => p?.id === t.port)) bad('tryResult.port phải là một trong ports')
+    const tw = isObj(t.writes) ? t.writes : null
+    if (!tw) bad('tryResult.writes phải là một đối tượng')
+    else {
+      const declared = new Map(writes.filter(isObj).map((w) => [w.id, w.type]))
+      if (Object.keys(tw).length !== declared.size || [...declared].some(([id, type]) => !Object.hasOwn(tw, id) || !typed(type, tw[id])))
+        bad('tryResult.writes phải có đúng các biến trong writes, đúng kiểu')
+    }
+  }
+  if (!Array.isArray(json.egress) || json.egress.length > 20 || json.egress.some((h) => typeof h !== 'string' || !HOST.test(h)))
+    bad('egress là danh sách tối đa 20 tên máy, không có http:// hay đường dẫn')
+  return problems.length ? { manifest: null, problems } : { manifest: json, problems }
+}

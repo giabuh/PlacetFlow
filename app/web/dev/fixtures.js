@@ -1732,3 +1732,16 @@ export const lienThongNguon = () => {
     },
   }
 }
+
+// --- Plugins (admin page "Plugin"): the rows of GET /api/admin/plugins, in the shape of server/plugins/routes.js. ---
+export const pluginMstCheck = () => ({
+  id: 'mst-check', version: '1.0.0', enabled: true, installed_by: 'admin', updated_at: new Date(Date.now() - 86_400_000).toISOString(),
+  manifest: {
+    schema: 1, id: 'mst-check', version: '1.0.0', license: 'Apache-2.0', title: 'Kiểm tra mã số thuế', description: 'Kiểm chữ số kiểm tra của mã số thuế doanh nghiệp',
+    config: [], reads: [{ id: 'taxCode', label: 'Mã số thuế', type: 'string' }], writes: [{ id: 'normalized', label: 'Mã số thuế đã chuẩn hoá', type: 'string' }],
+    ports: [{ id: 'valid', label: 'Hợp lệ' }, { id: 'invalid', label: 'Không hợp lệ' }], tryResult: { port: 'valid', writes: { normalized: '0101234567' } }, egress: [],
+  },
+  usedBy: [{ key: 'kiem-tra-doanh-nghiep', name: 'Kiểm tra doanh nghiệp' }],
+  runs: [{ id: 2, plugin_id: 'mst-check', version: '1.0.0', job_id: 'j2', outcome: 'done', port: 'valid', message: null, at: new Date(Date.now() - 3_600_000).toISOString() }],
+})
+export const pluginSecret = () => `mock-${'x7Kq2'.repeat(6)}`

@@ -8,6 +8,7 @@ import { providerOf } from '../ai/llm.js'
 import { loadConfig } from '../org/config.js'
 import { BUSY_MESSAGE } from '../builder/suggest.js'
 import { parsePack } from './parse.js'
+import { listPlugins } from '../plugins/registry.js'
 import { installPack } from './install.js'
 import { suggestProcesses, promptData } from './de-xuat.js'
 
@@ -25,11 +26,38 @@ function readBody(req) {
   return files
 }
 
+// SemVer precedence (a prerelease is below its release); build metadata does not count.
+function cmpVersion(a, b) {
+  const [na, pa] = a.split('+')[0].split(/-(.*)/s), [nb, pb] = b.split('+')[0].split(/-(.*)/s)
+  const x = na.split('.').map(Number), y = nb.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
+  if (!pa || !pb) return pa ? -1 : pb ? 1 : 0
+  const ia = pa.split('.'), ib = pb.split('.')
+  for (let i = 0; i < Math.min(ia.length, ib.length); i++) {
+    if (ia[i] === ib[i]) continue
+    const da = /^\d+$/.test(ia[i]), db = /^\d+$/.test(ib[i])
+    if (da && db) return Number(ia[i]) < Number(ib[i]) ? -1 : 1
+    if (da !== db) return da ? -1 : 1
+    return ia[i] < ib[i] ? -1 : 1
+  }
+  return Math.sign(ia.length - ib.length)
+}
+
 export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider } = {} }) {
   const readPack = async (files) => {
     const svc = await bffToken()
     const [roles, units] = await Promise.all([gw(svc, '/data/vai_tro?select=ma'), gw(svc, '/data/ns_don_vi?select=ma_dv')])
     return parsePack(files, { roles: roles.map((r) => r.ma), unitsNow: units.map((u) => u.ma_dv) })
+  }
+  // A failing listPlugins throws, so an install never goes through on a guess.
+  const checkPlugins = async (pack) => {
+    if (!pack.plugins.length) return
+    const have = new Map((await listPlugins({ gw, bffToken })).map((p) => [p.id, p]))
+    for (const { id, minVersion } of pack.plugins) {
+      const p = have.get(id)
+      const why = !p ? 'chưa cài' : !p.enabled ? 'đang tắt' : cmpVersion(p.version, minVersion) < 0 ? `đang là ${p.version}` : null
+      if (why) pack.problems.push(`Gói cần plugin ${id} từ ${minVersion}: ${why}`)
+    }
   }
   // The caller's token, so the inner route decides exactly as it would for them.
   const asCaller = (req) => async (method, url, body) => {
@@ -42,6 +70,7 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
   // Reads and reports; writes nothing.
   app.post('/api/admin/goi/xem-truoc', BODY, async (req) => {
     const pack = await readPack(readBody(req))
+    await checkPlugins(pack)
     const svc = await bffToken()
     const [{ orgName }, unitsNow, staffNow] = await Promise.all([loadConfig(gw, svc, req.log), gw(svc, '/data/ns_don_vi?select=ma_dv'), gw(svc, '/data/ns_can_bo?select=ma_cb')])
     const units = new Set(unitsNow.map((u) => u.ma_dv)), staff = new Set(staffNow.map((s) => s.ma_cb))
@@ -71,6 +100,7 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
   // The files are read again here: what the browser previewed earlier proves nothing.
   app.post('/api/admin/goi/cai', BODY, async (req) => {
     const pack = await readPack(readBody(req))
+    await checkPlugins(pack)
     if (pack.problems.length) throw new HttpError(400, `Gói còn ${pack.problems.length} lỗi, hãy xem trước để sửa: ${pack.problems[0]}`)
     const svc = await bffToken()
     const nam = Number(new Intl.DateTimeFormat('en', { timeZone: TZ, year: 'numeric' }).format())

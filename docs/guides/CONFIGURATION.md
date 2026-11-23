@@ -15,6 +15,7 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp dữ l
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
 | `app/server/integrations/apps.json` | Các ô trên trang **Ứng dụng**, xem [Trang Ứng dụng](#trang-ứng-dụng) |
 | `.env`: `COMPOSE_PROFILES=chat` | Bật Chat nội bộ, xem [Chat nội bộ](#chat-nội-bộ-mattermost) |
+| `.env`: `COMPOSE_PROFILES=plugin-mst`, `PLUGIN_MST_SECRET` | Bật plugin mẫu kiểm mã số thuế, xem [Plugin mẫu](#plugin-mẫu-kiểm-mã-số-thuế) |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
 
 
@@ -98,6 +99,18 @@ Bot `placetflow`:
 - Tin được ghi vào bảng `api.chat_outbox` trước khi gửi; Chat tạm dừng thì bot thử lại tối đa 8 lần.
 
 Giới hạn: đăng xuất khỏi PlacetFlow không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
+
+## Plugin mẫu kiểm mã số thuế
+
+Profile `plugin-mst` chạy dịch vụ mẫu `plugins/mst-check` (chỉ khi bật). Dịch vụ cần secret của client `plugin-mst-check`, nên làm theo thứ tự (chi tiết ở [README của plugin](../../plugins/mst-check/README.md)):
+
+1. Cài `plugins/mst-check/plugin.json` ở trang quản trị Plugin và chép secret (hiện một lần). Nếu trang trả `secret` là `null`, bấm "Cấp lại secret".
+2. Ghi vào `.env`: `PLUGIN_MST_SECRET=<secret>` và thêm `plugin-mst` vào `COMPOSE_PROFILES` (nối bằng dấu phẩy, ví dụ `COMPOSE_PROFILES=chat,plugin-mst`). Secret rỗng thì dịch vụ ghi một dòng cảnh báo rồi đứng chờ, không nhận việc và không làm `scripts/up.sh` báo lỗi; có secret rồi thì chạy lại `scripts/up.sh` để dựng lại dịch vụ.
+3. `./scripts/up.sh` hoặc `docker compose up -d --build plugin-mst`.
+
+Dịch vụ lấy token ở địa chỉ nội bộ `http://keycloak:8080/auth/...` và gọi BFF qua `http://gateway:9080`; realm đặt `frontendUrl` nên issuer của token vẫn đúng.
+
+Quyền để BFF tạo client plugin: tài khoản dịch vụ `placetflow-users` cần `view-clients` và `manage-clients` của `realm-management`. File realm có sẵn các quyền này, nhưng chỉ được nhập một lần, nên `scripts/setup-plugin.sh` cấp thêm cho realm đã tồn tại và `scripts/up.sh` tự chạy nó (an toàn khi chạy lại, không in secret). Cổng APISIX chỉ cho `placetflow-users` đọc và tạo client có tên `plugin-*`: `GET /clients` bắt buộc `?clientId=plugin-*`, và `POST /clients` bị kiểm thân (`id` bằng `clientId`, các cờ khóa chặt cố định). Một client `plugin-<id>` đã có sẵn mà chưa khóa chặt bị từ chối khi cài plugin.
 
 ## Webhook ra
 

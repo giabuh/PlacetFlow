@@ -1,0 +1,58 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "mst-check",
+  "version": "1.0",
+  "license": "Apache-2.0",
+  "title": "Kiểm tra mã số thuế",
+  "description": "Kiểm chữ số kiểm tra của mã số thuế doanh nghiệp",
+  "config": [
+    {
+      "id": "allowBranch",
+      "label": "Chấp nhận mã chi nhánh 13 số",
+      "type": "enum",
+      "options": [
+        {
+          "value": "yes",
+          "label": "Có"
+        },
+        {
+          "value": "no",
+          "label": "Không"
+        }
+      ],
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "taxCode",
+      "label": "Mã số thuế",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "normalized",
+      "label": "Mã số thuế đã chuẩn hoá",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "valid",
+      "label": "Hợp lệ"
+    },
+    {
+      "id": "invalid",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "valid",
+    "writes": {
+      "normalized": "0101234567"
+    }
+  },
+  "egress": []
+}

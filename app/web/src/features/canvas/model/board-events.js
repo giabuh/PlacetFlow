@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure translation of Vue Flow change events and key presses into canvas graph ops. Never returns an empty op list.
-import { PALETTE, newBlockOps } from './blocks.js'
+import { PALETTE, blockToken, livePlugins, newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { insertOnEdgeOps, insertOnPortOps, nearestEdge, nearestFreePort } from './insert.js'
 import { connectOps, moveOps, removeOps } from './ops.js'
@@ -144,7 +144,7 @@ export function dropOps(graph, kind, point, { edgePaths = {}, portPoints = {}, t
   return newBlockOps(graph, kind, { x: Math.round(point.x - NODE_SIZE.w / 2), y: Math.round(point.y - NODE_SIZE.h / 2) }).ops
 }
 
-export const isBlockKind = (kind) => PALETTE().some((g) => !g.disabled && g.blocks.some((b) => b.kind === kind))
+export const isBlockKind = (kind) => PALETTE(undefined, livePlugins.value).some((g) => !g.disabled && g.blocks.some((b) => blockToken(b) === kind))
 
 // The flow coordinates of the middle of the visible board, rounded.
 export const viewCentre = (v, size) => ({ x: Math.round((size.width / 2 - v.x) / v.zoom), y: Math.round((size.height / 2 - v.y) / v.zoom) })

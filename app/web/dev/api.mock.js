@@ -14,6 +14,7 @@ import { build, packageFiles } from '../../server/builder/build.js'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.js'
 import { portText } from '../../server/canvas/structure.js'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.js'
+import { checkManifest, majorOf } from '../../server/plugins/manifest.js'
 import { prepareGraph } from '../../server/canvas/model.js'
 import { remapGraph } from '../../server/canvas/import.js'
 import { normalizeSpec } from '../../server/builder/spec-normalize.js'
@@ -48,6 +49,7 @@ const state = {
   units: list(F.units()),
   roleAdmin: F.roleAdmin(),
   quyChe: F.quyCheSeed(),
+  plugins: params.has('khongPlugin') ? [] : [F.pluginMstCheck()],
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
@@ -68,6 +70,30 @@ function quyCheRoute(route, method, body, query) {
   if (method === 'GET' && tail === 'mo-phong') return F.quyCheMoPhongForm(who, s, decodeURIComponent(ma), q.get('ref'))
   if (method === 'POST' && tail === 'mo-phong') return F.quyCheMoPhong(who, s, decodeURIComponent(ma), body)
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+
+// The plugin admin routes as server/plugins/routes.js answers them (400 problems, 409 usedBy); ?secretNull makes a new install come without a secret.
+function pluginRoute(route, method, body) {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  const find = (id) => state.plugins.find((p) => p.id === id)
+  if (method === 'GET') return state.plugins
+  if (route === '/admin/plugins/preview' || route === '/admin/plugins') {
+    const { manifest, problems } = checkManifest(body.manifest)
+    const old = manifest && find(manifest.id)
+    if (route.endsWith('preview')) return { manifest, problems, warnings: [], upgrade: old ? { from: old.version, major: majorOf(manifest.version) !== majorOf(old.version) } : null }
+    if (problems.length) throw apiError(400, { message: problems[0], problems })
+    if (old && majorOf(old.version) !== majorOf(manifest.version) && old.usedBy.length) throw apiError(409, { message: 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy: old.usedBy })
+    const plugin = { ...F.pluginMstCheck(), id: manifest.id, version: manifest.version, manifest, enabled: old ? old.enabled : true, usedBy: old?.usedBy ?? [], runs: old?.runs ?? [] }
+    state.plugins = old ? state.plugins.map((p) => (p.id === plugin.id ? plugin : p)) : [...state.plugins, plugin]
+    const keepOld = old || params.has('secretNull')
+    return { plugin, clientId: `plugin-${manifest.id}`, secret: keepOld ? null : F.pluginSecret(), ...(!old && params.has('secretNull') && { message: 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.' }) }
+  }
+  const [, , , id, action] = route.split('/')
+  const row = find(decodeURIComponent(id))
+  if (!row) throw apiError(404, { message: 'Không tìm thấy plugin' })
+  if (action === 'secret') return { clientId: `plugin-${row.id}`, secret: F.pluginSecret() }
+  row.enabled = action === 'enable'
+  return { plugin: row, usedBy: row.usedBy }
 }
 
 // Like a real response, every call returns a fresh copy, never the in-memory state itself.
@@ -254,6 +280,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
   if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)
+  if (route === '/admin/plugins' || route.startsWith('/admin/plugins/')) return pluginRoute(route, method, body)
   if (get && route === '/admin/status') {
     if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
     return F.systemStatus()
@@ -488,7 +515,7 @@ function prepareCanvas(input, baseVersion) {
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
   const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
-  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.catalog().plugins.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
   if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
   return { graph, key, status, findings, dataMap }
 }

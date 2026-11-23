@@ -58,6 +58,13 @@ export const EDGE_PORT_PATH_CODES = new Set([
 ])
 export const ISSUE_LEDGER_CODES = new Set(['template-missing', 'template-unknown', 'ledger-template', 'ledger-lookup', 'ledger-unit', 'ledger-bgd', 'issue-path', 'issue-stale-note', 'no-recheck'])
 export const WRITE_CODES = new Set(['write-setup', 'write-path'])
+export const PLUGIN_CODES = new Set(['plugin-missing', 'plugin-major', 'plugin-input', 'plugin-config'])
+const PLUGIN_GUIDE = {
+  'plugin-missing': ['Cài hoặc bật lại plugin, hoặc thay khối', 'Plugin chưa cài', 'Mở khối'],
+  'plugin-major': ['Thay khối bằng bản plugin đang cài', 'Plugin khác bản', 'Mở khối'],
+  'plugin-input': ['Chọn mục dữ liệu gửi cho plugin', 'Thiếu dữ liệu gửi đi', 'Chọn dữ liệu gửi đi'],
+  'plugin-config': ['Hoàn tất thiết lập của plugin', 'Thiết lập plugin chưa đúng', 'Mở thiết lập plugin'],
+}
 export const SYSTEM_CODES = new Set(['table-count', 'file-size', 'view-only', 'shape'])
 
 const SHARED_RULE_OR_BRANCH = new Set(['choice-gone', 'kind-mismatch', 'text-unsafe'])
@@ -962,6 +969,12 @@ export function describeFinding(finding, graph, catalog) {
     }, technical)
   }
 
+  if (PLUGIN_CODES.has(finding.code)) {
+    const step = blockName || 'Plugin'
+    const [title, short, action] = PLUGIN_GUIDE[finding.code]
+    return makeCard({ stepLabel: `Plugin: ${step}`, title: `${title} ở “${step}”`, shortTitle: `${short} · ${step}`, summary: finding.message, actionLabel: action }, technical)
+  }
+
   if (finding.code === 'unresolved') {
     const loc = locateUnresolved(finding, graph)
     const u = loc.entry
@@ -1264,6 +1277,12 @@ export function resolveFindingTarget(finding, graph, catalog) {
       return { kind: 'write', nodeId: writeNode.id, varName: finding.var ?? '', fieldName: finding.field ?? '', title: guide.title, detail: guide.summary }
     }
     return { kind: 'node', nodeId: writeNode.id }
+  }
+
+  if (PLUGIN_CODES.has(finding.code)) {
+    const node = nodeById(graph, finding.node)
+    if (!node || node.kind !== 'plugin') return { kind: 'missing', reason: 'node-deleted', message: 'Bước plugin không còn trên sơ đồ. Hãy kiểm tra lại bản nháp.' }
+    return { kind: 'plugin', nodeId: node.id, input: finding.input ?? '', config: finding.config ?? '', title: guide.title, detail: guide.summary }
   }
 
   if (finding.code === 'unresolved') {
