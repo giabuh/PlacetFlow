@@ -98,12 +98,14 @@ async function itemFor(req, key) {
   return { svc, units, viewer, item }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i // a definition id Flowable left without its key
+
 // The waiting reviews behind an overdue item, as the bulletin counted them, with who may decide each.
 async function waitingOf({ svc, units, viewer, item }) {
   if (item.code !== 'overdue') throw new HttpError(422, 'Mục này không có hồ sơ đang chờ')
   const f = item.facts
   const groups = viewer.leader ? null : units.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
-  const res = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: f.processKey, taskDefinitionKey: f.stepKey,
+  const res = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...(UUID.test(f.processKey) ? { processDefinitionId: f.processKey } : { processDefinitionKey: f.processKey }), taskDefinitionKey: f.stepKey,
     createdBefore: new Date(Date.now() - OVERDUE_HOURS * HOUR).toISOString(), includeProcessVariables: true, size: 100, ...(groups && { candidateGroupIn: groups }) } })
   return Promise.all(res.data.filter((t) => !t.assignee).map(async (t) => {
     const links = (await gw(svc, `/workflow/runtime/tasks/${enc(t.id)}/identitylinks`)).filter((l) => l.type === 'candidate')

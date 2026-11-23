@@ -139,7 +139,12 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
     set(typed(`pl_${node.id}_port`, port, 'text'))
     return { port, why: '' }
   }
-  if (kind === 'issue') return run.issueFails ? { port: 'failed', why: 'Cấp lỗi' } : { port: 'issued', why: 'Đã cấp' }
+  if (kind === 'issue') {
+    if (run.issueFails) return { port: 'failed', why: 'Cấp lỗi' }
+    // The real issue step refuses while a reason stands unless the approver wrote an exception note (issuing.js). The dry run
+    // cannot know the note, so it keeps the issued path (the web prediction walks the same) and says what it needs.
+    return { port: 'issued', why: reasons.length ? `Cần lý do duyệt ngoại lệ: ${reasons.join('; ')}` : 'Đã cấp' }
+  }
   return { port: 'out', why: '' }
 }
 

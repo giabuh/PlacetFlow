@@ -57,7 +57,7 @@ refuses('an unknown property', company, (s) => { s.labels = {} }, 1, 'labels')
 refuses('an unknown version', company, (s) => { s.specVersion = 2 }, 1, 'specVersion')
 
 // Key: the form shows no key, so its errors are on the name.
-for (const key of ['Hoa', '1a', 'a b', 'nhap', 'a'.repeat(65), `${'a'.repeat(56)}`]) refuses(`the key ${key.slice(0, 12)}`, company, (s) => { s.key = key }, 1, 'name')
+for (const key of ['Hoa', '1a', 'a b', 'nhap', 'a'.repeat(65), 'a'.repeat(23)]) refuses(`the key ${key.slice(0, 12)}`, company, (s) => { s.key = key }, 1, 'name')
 
 // Fields
 refuses('a duplicate id', company, (s) => { s.fields[1].id = 'title' }, 2, 'fields.1.name')
@@ -141,6 +141,17 @@ refuses('onlyIf on a form field', company, (s) => { s.approvals[0].onlyIf = { va
 refuses('a value JUEL cannot read', company, (s) => { s.approvals[0].escalateIf = { var: 'cb_chuc_vu', value: "a'b" } }, 5, 'approvals.0.escalateIf.value')
 refuses('capDuyet with no routing', company, (s) => { s.approvals[0].escalateIf = { var: 'capDuyet', value: 'x' } }, 5, 'approvals.0.escalateIf.var')
 refuses('capDuyet with a value routing cannot give', budget, (s) => { s.approvals[0].escalateIf.value = 'khong-co' }, 5, 'approvals.0.escalateIf.value')
+// T13: escalateIf may go on at several levels (a cumulative chain); onlyIf and lookup values stay single.
+test('schema: escalateIf on capDuyet may list two or more levels of the routing', () => {
+  const s = budget()
+  s.approvals[0].escalateIf.value = ['ban-giam-doc', 'truong-phong']
+  assert.deepEqual(check(s), [])
+})
+refuses('a listed escalateIf of one level', budget, (s) => { s.approvals[0].escalateIf.value = ['ban-giam-doc'] }, 5, 'approvals.0.escalateIf.value')
+refuses('a listed escalateIf with a level twice', budget, (s) => { s.approvals[0].escalateIf.value = ['ban-giam-doc', 'ban-giam-doc'] }, 5, 'approvals.0.escalateIf.value')
+refuses('a listed escalateIf with a level routing cannot give', budget, (s) => { s.approvals[0].escalateIf.value = ['ban-giam-doc', 'khong-co'] }, 5, 'approvals.0.escalateIf.value')
+refuses('a listed onlyIf', budget, (s) => { s.approvals[0].onlyIf.value = ['ban-giam-doc', 'truong-phong'] }, 5, 'approvals.0.onlyIf.value')
+refuses('a listed escalateIf on a lookup', company, (s) => { s.approvals[0].escalateIf = { var: 'cb_found', value: [true, false] } }, 5, 'approvals.0.escalateIf.value')
 
 // groupFrom through capDuyet: every person not found must have left before the case that yields the step's value.
 const headFirst = () => budget()
@@ -459,7 +470,7 @@ const ACCEPTED = {
   'a literal $ and # beside a brace': (s) => { s.name = '$ {a} # {b} $x #y' },
   'emoji and marks': (s) => { s.name = 'Đề nghị ệ 😀' },
   'the longest texts': (s) => { s.name = 'ệ'.repeat(100); s.description = 'ệ'.repeat(300); s.department = 'ệ'.repeat(80) },
-  'the longest key': (s) => { s.key = `${'a'.repeat(47)}-b-c-d-e-f-g-h-i` },
+  'the longest key': (s) => { s.key = `${'a'.repeat(8)}-b-c-d-e-f-g-h` },
   'a key that only looks like nhap': (s) => { s.key = 'qt-nhap' },
   'a key with digits': (s) => { s.key = 'a1-2b-3' },
   'every field type': (s) => {

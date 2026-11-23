@@ -31,6 +31,20 @@ export function keyFromName(name) {
   return key.replace(/-+$/, '')
 }
 
+// Flowable names a definition key:version:uuid and falls back to a bare UUID past 64 characters, which loses the key:
+// 64 - 36 (uuid) - 2 (colons) - 4 (version up to 9999) = 22. validate.js refuses a longer process key.
+export const MAX_PROCESS_KEY = 22
+// A key from a long name is cut on a word and gets a short hash of the whole name, so two long names do not share a key.
+export function processKeyFromName(name) {
+  const key = keyFromName(name)
+  if (key.length <= MAX_PROCESS_KEY) return key
+  let h = 0
+  for (const c of key) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0
+  const cut = key.slice(0, MAX_PROCESS_KEY - 5)
+  const head = key[cut.length] !== '-' && cut.includes('-') ? cut.slice(0, cut.lastIndexOf('-')) : cut
+  return `${head}-${h.toString(36).padStart(4, '0').slice(-4)}`
+}
+
 // Spaces at the ends mean nothing and a person cannot see them; NFC so that a label typed on any keyboard compares equal.
 // Deeper than any real spec is left as it is for the schema to refuse: the input is untrusted and recursion has a limit.
 function cleanStrings(value, depth = 0) {
@@ -121,7 +135,7 @@ export function normalizeSpec(input) {
   for (const list of ['managers', 'starterGroups', 'fields', 'lookups', 'rules', 'approvals']) spec[list] ??= []
   if (spec.openToAll !== true) delete spec.openToAll
   unset(spec, 'key')
-  if (!spec.key) spec.key = keyFromName(spec.name)
+  if (!spec.key) spec.key = processKeyFromName(spec.name)
 
   if (within(spec.fields, LIMITS.fields)) {
     for (const f of spec.fields) unset(f, 'id')

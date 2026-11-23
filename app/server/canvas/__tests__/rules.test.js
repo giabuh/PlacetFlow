@@ -58,6 +58,7 @@ const cases = {
   'value-hit': copy((g) => { g.tables[0].role = 'value' }),
   'table-row-size': copy((g) => { g.tables[0].rows[0].cells.push('-') }),
   'table-cell': copy((g) => { g.tables[0].rows[0].cells = ['abc'] }),
+  'table-empty': copy((g) => { g.tables[0].rows = [] }),
   'screening-config': copy((g) => { g.screening = { criteria: ['x'], normal: [], fields: ['zz'], context: [], attachment: false } }),
 }
 // An admin manager and a ledger without its lookup break a second rule by their nature.

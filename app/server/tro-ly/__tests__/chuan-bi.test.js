@@ -169,3 +169,10 @@ test('when every request is left out, the answer says which and why', async () =
   assert.equal(lines.length, 5, 'the head line, three requests and one line for the rest')
   assert.equal(lines.at(-1), '• … và 2 hồ sơ khác')
 })
+
+test('quick approval leaves out the user\'s own cases', async () => {
+  const h = harness({ tasks: [task('a'), task('own', { ownRequest: true })], impact: { a: budget(1e6, 9e6), own: budget(1e6, 9e6) } })
+  const r = await h.cb.duyetNhanh({ text: 'duyệt nhanh', tien: {} })
+  assert.deepEqual(r.muc.map((m) => m.id), ['a'])
+  assert.deepEqual(r.boQua.map((m) => [m.id, m.lyDo]), [['own', 'Hồ sơ do bạn gửi']])
+})

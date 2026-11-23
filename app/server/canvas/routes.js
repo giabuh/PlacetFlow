@@ -22,7 +22,7 @@ import { zipStore } from './zip.js'
 import { VIEW_FILE, viewFile, withView } from './view-file.js'
 import { listTemplates, readTemplate } from './templates.js'
 import { packageFiles } from '../builder/build.js'
-import { validatePackage, validateBpmn, approverOutputs } from '../workflow/validate.js'
+import { validatePackage, validateBpmn, approverOutputs, MAX_PROCESS_KEY } from '../workflow/validate.js'
 import { loadSources, readLookupRow } from '../sources/lookup.js'
 import { availableTemplates } from '../workflow/templates.js'
 import { manages } from '../workflow/ownership.js'
@@ -153,6 +153,8 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     const { findings, dataMap } = checkGraph(graph, { sources, templates, plugins, roles, roleList, terms, callerGroups: req.user.roles, isNewKey: status === 'new' })
     if (org) findings.push(...orgFindings(graph, org, labelCtx({ sources, roleList, terms })))
     if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Tên này dành cho ${wordsFrom(terms).t('quyTrinh')} của hệ thống: hãy đặt tên khác` })
+    // A key not derived from the name (imported, or an existing process) can exceed what Flowable keeps in a definition id.
+    if (key.length > MAX_PROCESS_KEY) findings.push({ severity: 'error', code: 'key-too-long', message: `Khóa quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự (dài hơn thì Flowable mất khóa trong mã định nghĩa). Hãy lưu thành quy trình mới với khóa ngắn hơn` })
     const keyEntry = graph.imports?.unresolved.some((u) => u.kind === 'key' && u.mappedTo === null)
     if (baseVersion === null && !keyEntry && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) {
       findings.push({ severity: 'error', code: 'key-taken', message: KEY_TAKEN(wordsFrom(terms)) })

@@ -216,7 +216,7 @@ function showCard(node, el) {
   const r = el?.getBoundingClientRect?.()
   if (!base || !box || !r || !props.catalog || dragging.value || moving || base.id === only.value) return
   // Shown hidden first so its own size can be measured, then placed.
-  hover.value = { facts: blockFacts(base, props.graph, { catalog: props.catalog, dataMap: props.dataMap, findings: props.findings }), at: { left: 0, top: 0, arrow: 0, up: true, hidden: true } }
+  hover.value = { id: base.id, facts: blockFacts(base, props.graph, { catalog: props.catalog, dataMap: props.dataMap, findings: props.findings }), at: { left: 0, top: 0, arrow: 0, up: true, hidden: true } }
   nextTick(() => {
     const e = cardRef.value?.$el
     if (hover.value && e) hover.value = { ...hover.value, at: cardPlace({ box, rect: r, size: { w: e.offsetWidth ?? 0, h: e.offsetHeight ?? 0 }, zoom: getViewport().zoom, nameH: LABEL_H }) }
@@ -232,6 +232,8 @@ function onEnter({ event, node }) {
 const onLeave = () => { hideCard(); hoverFlow(null) }
 const moveTo = (on) => { moving = on; if (on) hideCard() }
 watch(only, hideCard)
+// Undo or a delete can remove the block under a shown card; no leave event follows.
+watch(() => props.graph.nodes, (nodes) => { if (hover.value && !nodes.some((n) => n.id === hover.value.id)) hideCard() })
 onBeforeUnmount(hideCard)
 
 const onConnect = (c) => send(opsFromConnect(props.graph, c))

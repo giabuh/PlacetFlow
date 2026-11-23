@@ -179,6 +179,17 @@ test('an issue block is issued, or failed when asked', async () => {
   assert.equal(failed.outcome, 'rejected')
 })
 
+test('the issue step warns that it needs an exception note while a rule table matches, and keeps the issued path', async () => {
+  const t = { key: 'dk', role: 'reasons', outputs: [{ name: 'reason', type: 'string' }] }
+  const g = G([N('start', 'start'), N('r', 'rule', { table: 'dk' }), N('i', 'issue'), END, NO],
+    [E('start', 'out', 'r'), E('r', 'out', 'i'), E('i', 'issued', 'end'), E('i', 'failed', 'no')], { tables: [t] })
+  const hit = await walk(g, {}, [], async () => [{ reason: 'Dưới 5 triệu' }])
+  assert.equal(hit.outcome, 'approved')
+  assert.equal(hit.path.find((p) => p.node === 'i').why,
+    'Cần lý do duyệt ngoại lệ: Dưới 5 triệu')
+  assert.equal((await walk(g, {}, [], async () => [])).outcome, 'approved')
+})
+
 test('a timed-out block takes its timer edge before anything else', async () => {
   const fields = [{ id: 'soTien', name: 'Số tiền', type: 'long', required: true }]
   const late = { id: 'late', source: 's', port: 'timer', target: 'no', label: '' }

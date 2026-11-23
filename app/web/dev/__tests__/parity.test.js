@@ -634,9 +634,9 @@ test('the mock specs are what normalizeSpec gives back, so the mock opens them a
 })
 
 test('the mock suggestion has the BFF shape in all three parts', async () => {
-  const real1 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 1 }]])
-  const real2 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 2, partial: real1[0].spec }]])
-  const real3 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 3, partial: real2[0].spec }]])
+  const real1 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình, trên 20 triệu thì lưu ý', part: 1 }]])
+  const real2 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình, trên 20 triệu thì lưu ý', part: 2, partial: real1[0].spec }]])
+  const real3 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình, trên 20 triệu thì lưu ý', part: 3, partial: real2[0].spec }]])
   for (const [answer, part] of [[real1[0], 1], [real2[0], 2], [real3[0], 3]]) {
     assert.equal(answer.status, 'ok')
     sameShape([answer], [B.suggestAnswer(part)])

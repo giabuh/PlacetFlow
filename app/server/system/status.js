@@ -28,6 +28,7 @@ export const ALLOWED_NOTES = [
   'Lưu trữ tệp báo lỗi máy chủ',
   'Cấu hình có khóa, chưa gọi thử',
   'Chưa cấu hình khóa API',
+  'Chưa cấu hình tên model (OPENAI_MODEL)',
   'Dịch vụ AI trả mã trạng thái bất thường',
 ]
 
@@ -149,6 +150,12 @@ export function createChecks({
         return anthropicKey
           ? { ok: true, note: 'Cấu hình có khóa, chưa gọi thử' }
           : { ok: false, note: 'Chưa cấu hình khóa API' }
+      }
+      if (provider === 'openai') {
+        if (!String(env.OPENAI_API_KEY ?? process.env.OPENAI_API_KEY ?? '').trim()) return { ok: false, note: 'Chưa cấu hình khóa API' }
+        return String(env.OPENAI_MODEL ?? process.env.OPENAI_MODEL ?? '').trim()
+          ? { ok: true, note: 'Cấu hình có khóa, chưa gọi thử' }
+          : { ok: false, note: 'Chưa cấu hình tên model (OPENAI_MODEL)' }
       }
       const res = await fetchFn(`${llmUrl}/models`, { signal })
       if (res.status !== 200) {

@@ -3,7 +3,7 @@
      through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
 <script setup>
-import { computed, inject, nextTick, provide, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, provide, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { api } from '../../core/api.js'
 import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.js'
 import { t, T } from '../../core/terms.js'
@@ -23,6 +23,7 @@ import { createGraphState } from './model/graph-state.js'
 import { livePlugins, newGraph, titleOf } from './model/blocks.js'
 import { applyOps, moveOps } from './model/ops.js'
 import { autoLayout } from './model/layout.js'
+import { historyShortcut } from './model/board-events.js'
 import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.js'
 import { loadLayout, withLayout } from './model/group-actions.js'
 import { sizeOps } from './model/summary.js'
@@ -66,6 +67,15 @@ const catalog = shallowRef(null)
 watch(catalog, (c) => { livePlugins.value = c?.plugins ?? [] }) // the palette and drops read the installed plugins
 const store = createGraphState({ graph: newGraph({ managers: [] }) })
 const state = shallowRef(store.get())
+// Undo and redo from the keyboard work wherever focus is on this page, not only inside the board.
+function onHistoryKey(e) {
+  const r = editable.value && historyShortcut(e)
+  if (!r) return
+  e.preventDefault()
+  store[r]()
+}
+onMounted(() => document.addEventListener('keydown', onHistoryKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onHistoryKey))
 const held = ref(false)
 const baseVersion = ref(null)
 const bundled = ref(false)
@@ -589,7 +599,8 @@ function stopReveal() {
   revealShown.value = null
 }
 // A whole new graph is framed once it is all on the board.
-const fitBoard = () => nextTick(() => board.value?.fit?.())
+// It keeps the readable zoom and the start of the flow in view; the fit button still shows the whole graph.
+const fitBoard = () => nextTick(() => board.value?.start?.())
 function endReveal() {
   stopReveal()
   fitBoard()
@@ -841,6 +852,10 @@ const openNewer = () => run('Đang mở…', async () => {
         <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div class="flex items-center gap-1">
+          <UiButton id="c-undo" size="sm" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()">↶ Hoàn tác</UiButton>
+          <UiButton id="c-redo" size="sm" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()">↷ Làm lại</UiButton>
+        </div>
         <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
         <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
         <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
@@ -894,7 +909,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
         <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" :class="aiCentred
           ? ['absolute inset-0 z-30 flex items-center justify-center overflow-auto bg-paper/70 p-4 transition-opacity duration-500', fading && 'pointer-events-none opacity-0']
-          : 'pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto'">
+          : 'pointer-events-none absolute top-3 right-3 bottom-48 z-10 flex w-80 flex-col gap-3 overflow-auto'">
           <AssistantNotes v-if="(looseNotes.length || goiY?.aiNgoai) && !aiCentred" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
           <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2" :class="aiCentred && 'w-full max-w-md'">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
@@ -902,7 +917,7 @@ const openNewer = () => run('Đang mở…', async () => {
               @handoff="handoff" @close="side = null" @phase="assistantPhase = $event" />
           </div>
         </div>
-        <div class="pointer-events-none absolute inset-y-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center justify-end gap-2">
+        <div class="pointer-events-none absolute inset-y-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center justify-end gap-2">
           <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
             Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
             <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
