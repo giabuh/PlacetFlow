@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const root = new URL('../../../../', import.meta.url).pathname
-const run = (script, ...a) => spawnSync(process.execPath, [join(root, 'scripts', script), ...a], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PLUGIN_THU_PORT: '18766' } })
+const run = (script, ...a) => spawnSync(process.execPath, [join(root, 'scripts', script), ...a], { encoding: 'utf8', timeout: 20000, env: process.env })
 const manifest = join(root, 'plugins/mau-node/plugin.json')
 
 test('plugin-thu: the template passes', () => {
-  const r = run('plugin-thu.mjs', manifest, '--input', '{"soDienThoai":"+84 912345678"}', '--timeout', '8000')
+  const r = run('plugin-thu.mjs', manifest, '--input', '{"soDienThoai":"+84 912345678"}', '--port', '0', '--timeout', '8000')
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /0912345678/)
 })
@@ -20,7 +20,7 @@ test('plugin-thu: a plugin answering with an undeclared port is rejected', () =>
   const dir = mkdtempSync(join(tmpdir(), 'pt-'))
   cpSync(join(root, 'plugins/mau-node'), dir, { recursive: true })
   writeFileSync(join(dir, 'logic.mjs'), "export const handle = () => ({ port: 'la', writes: { soChuan: 'x' } })\n")
-  const r = run('plugin-thu.mjs', join(dir, 'plugin.json'), '--timeout', '8000')
+  const r = run('plugin-thu.mjs', join(dir, 'plugin.json'), '--port', '0', '--timeout', '8000')
   assert.equal(r.status, 1)
   assert.match(r.stderr, /port không nằm trong danh sách/)
 })
@@ -29,7 +29,7 @@ test('plugin-thu: a plugin that never completes times out', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pt-'))
   cpSync(join(root, 'plugins/mau-node'), dir, { recursive: true })
   writeFileSync(join(dir, 'main.mjs'), 'setInterval(() => {}, 1000)\n')
-  const r = run('plugin-thu.mjs', join(dir, 'plugin.json'), '--timeout', '1500')
+  const r = run('plugin-thu.mjs', join(dir, 'plugin.json'), '--port', '0', '--timeout', '1500')
   assert.equal(r.status, 1)
   assert.match(r.stderr, /chưa hoàn thành/)
 })

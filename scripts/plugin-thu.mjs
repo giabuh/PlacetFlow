@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Usage: node scripts/plugin-thu.mjs <plugin.json> --input '{"id":"giá trị"}' [--config '{…}'] [--timeout ms]
+// Usage: node scripts/plugin-thu.mjs <plugin.json> --input '{"id":"giá trị"}' [--config k=v]... [--timeout ms] [--port n]
 // A local stand-in for Keycloak's token endpoint and the BFF's /api/plugin/jobs/*: runs the plugin's main.mjs next to
 // plugin.json, hands it one job and checks the answer with the broker's own checkCompletion. Exit 0 = accepted.
 import { createServer } from 'node:http'
@@ -10,23 +10,24 @@ import { spawn } from 'node:child_process'
 import { checkManifest } from '../app/server/plugins/manifest.js'
 import { checkCompletion } from '../app/server/plugins/broker.js'
 
-const PORT = Number(process.env.PLUGIN_THU_PORT ?? 18765)
 const args = process.argv.slice(2)
 const opt = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1] }
+const PORT = Number(opt('--port') ?? process.env.PLUGIN_THU_PORT ?? 18765) // 0 = any free port
 const file = args[0]?.startsWith('--') ? undefined : args[0]
 const die = (msg, code = 1) => { console.error(msg); process.exit(code) }
-if (!file) die("Cách dùng: node scripts/plugin-thu.mjs <plugin.json> --input '{\"…\":\"…\"}' [--config '{…}'] [--timeout ms]", 2)
+if (!file) die("Cách dùng: node scripts/plugin-thu.mjs <plugin.json> --input '{\"…\":\"…\"}' [--config k=v]... [--timeout ms] [--port n]", 2)
 
 const json = (what, text) => { try { return JSON.parse(text) } catch { return die(`${what} không phải JSON hợp lệ`, 2) } }
 const manifestFile = resolve(file)
 const { manifest, problems } = checkManifest(json(file, readFileSync(manifestFile, 'utf8')))
 if (problems.length) die(`Bản kê khai sai:\n${problems.map((p) => `- ${p}`).join('\n')}`)
 const inputs = json('--input', opt('--input') ?? '{}')
-const config = json('--config', opt('--config') ?? '{}')
+// Only the config keys the user passes are sent, as in the broker.
+const config = Object.fromEntries(args.flatMap((a, i) => (a === '--config' ? [(args[i + 1] ?? '').split(/=(.*)/s).slice(0, 2)] : [])))
 const timeout = Number(opt('--timeout') ?? 30000)
 // Only what the manifest declares reaches the plugin, as in the broker.
 const pick = (src, list) => Object.fromEntries(list.map((x) => [x.id, src[x.id] ?? null]))
-const job = { jobId: 'thu-1', config: pick(config, manifest.config), inputs: pick(inputs, manifest.reads) }
+const job = { jobId: 'thu-1', config: Object.fromEntries(manifest.config.filter((c) => Object.hasOwn(config, c.id)).map((c) => [c.id, config[c.id]])), inputs: pick(inputs, manifest.reads) }
 
 let given = false, finished = false
 let child
@@ -58,7 +59,7 @@ const server = createServer(async (req, res) => {
 })
 
 server.listen(PORT, '127.0.0.1', () => {
-  const base = `http://127.0.0.1:${PORT}`
+  const base = `http://127.0.0.1:${server.address().port}`
   child = spawn(process.execPath, ['main.mjs'], {
     cwd: dirname(manifestFile), stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, PLACETFLOW_URL: base, KEYCLOAK_TOKEN_URL: `${base}/token`, PLUGIN_CLIENT_ID: `plugin-${manifest.id}`, PLUGIN_CLIENT_SECRET: 'thu' },
