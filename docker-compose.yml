@@ -222,6 +222,19 @@ services:
     ports:
       - "127.0.0.1:1880:1880"
 
+  # Sample plugin (profile plugin-mst; plugins/mst-check/README.md): checks Vietnamese tax codes. It signs in to Keycloak inside
+  # the network (the realm's frontendUrl keeps the public issuer in the token) and takes jobs from the BFF through the gateway.
+  # PLUGIN_MST_SECRET is the secret the admin page shows when the plugin is installed.
+  plugin-mst:
+    profiles: ["plugin-mst"]
+    build: ./plugins/mst-check
+    environment:
+      PLACETFLOW_URL: http://gateway:9080
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/auth/realms/placetflow/protocol/openid-connect/token
+      PLUGIN_CLIENT_ID: plugin-mst-check
+      PLUGIN_CLIENT_SECRET: ${PLUGIN_MST_SECRET:-}
+    restart: unless-stopped
+
 volumes:
   pgdata:
   jwks:
