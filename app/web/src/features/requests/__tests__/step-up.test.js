@@ -4,13 +4,20 @@ import assert from 'node:assert/strict'
 import { savePending, takePending, tokenFresh } from '../step-up.js'
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) } }
-const entry = { taskId: 7, decision: 'duyet', comment: 'ok', values: { decision: 'duyet' } }
+const entry = { taskId: 7, sub: 'u1', decision: 'duyet', comment: 'ok', values: { decision: 'duyet' } }
 
 test('a pending decision comes back once, for its own task, within 5 minutes', () => {
   const s = memory()
   savePending(s, entry, 1000)
-  assert.deepEqual(takePending(s, '7', 1000 + 299_000).values, { decision: 'duyet' })
-  assert.equal(takePending(s, '7', 1000 + 299_000), null)
+  assert.deepEqual(takePending(s, '7', 1000 + 299_000, 'u1').values, { decision: 'duyet' })
+  assert.equal(takePending(s, '7', 1000 + 299_000, 'u1'), null)
+})
+
+test('another user never takes the entry, and it is gone afterwards', () => {
+  const s = memory()
+  savePending(s, entry, 1000)
+  assert.equal(takePending(s, '7', 2000, 'u2'), null)
+  assert.equal(takePending(s, '7', 2000, 'u1'), null)
 })
 
 test('a stale or foreign entry is dropped', () => {
