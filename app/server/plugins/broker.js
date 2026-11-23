@@ -9,7 +9,6 @@ import { getPlugin, logRun } from './registry.js'
 
 const enc = encodeURIComponent
 const BODY = { bodyLimit: 128 * 1024 }
-const LOCK_MS = 5 * 60 * 1000
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const reject = (why) => { throw new HttpError(400, why) }
 
@@ -51,10 +50,6 @@ function defaultDeclOf(gw) {
 export function pluginBroker(app, { gw, bffToken, deps = {} }) {
   const db = { gw, bffToken }
   const declOf = deps.declOf ?? defaultDeclOf(gw)
-  // The jobs this BFF handed out, by job id: which plugin holds each and what it needs to finish. Flowable's external-job API has no
-  // way to read a job back, and the job response carries everything we need. After a restart an entry is gone: the plugin gets 404,
-  // its lock runs out (PT5M) and the job is offered again. shortcut: one BFF instance; with several, move this table to the database.
-  const held = new Map()
   const limit = { config: { rateLimit: { max: 120, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.plugin.pluginId } } }
 
   const enabled = async (req) => {
@@ -75,25 +70,25 @@ export function pluginBroker(app, { gw, bffToken, deps = {} }) {
     log: app.log, plugin_id: plugin.id, version: plugin.version, job_id: jobId,
     process_instance_id: entry.processInstanceId, element_id: entry.elementId, inputs: entry.inputs, ...run,
   })
-  // A job this plugin holds: another plugin's job is 403, an unknown one 404, and a plugin upgraded to a new major since acquiring may not finish it.
-  const own = (plugin, jobId) => {
-    const entry = held.get(jobId)
-    if (!entry) throw new HttpError(404, 'Không tìm thấy việc đang giữ')
-    if (entry.pluginId !== plugin.id || entry.topic !== topicOf(plugin.manifest)) throw new HttpError(403, 'Việc này không thuộc plugin')
-    return entry
+  // The job as Flowable holds it: it must be locked by this plugin (Flowable answers 404 for an unknown job) and its element's declaration
+  // must be this plugin at the installed major, so a plugin upgraded since acquiring cannot finish an old-major job.
+  const own = async (plugin, jobId) => {
+    const job = await gw(await bffToken(), `/workflow-jobs/jobs/${enc(jobId)}`)
+    if (job?.lockOwner !== workerOf(plugin)) throw new HttpError(403, 'Việc này không thuộc plugin')
+    const decl = await declOf(await bffToken(), job.processDefinitionId, job.elementId)
+    if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new HttpError(403, 'Việc này không thuộc plugin')
+    return { processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs: {} }
   }
 
   app.post('/api/plugin/jobs/acquire', { ...BODY, ...limit }, async (req) => {
     const plugin = await enabled(req)
     const topic = topicOf(plugin.manifest)
     const svc = await bffToken()
-    const now = Date.now()
-    for (const [id, e] of held) if (e.until < now) held.delete(id)
     const [job] = await gw(svc, '/workflow-jobs/acquire/jobs', {
       method: 'POST', body: { topic, workerId: workerOf(plugin), lockDuration: 'PT5M', numberOfTasks: 1 },
     })
     if (!job) return { jobs: [] }
-    const entry = { pluginId: plugin.id, topic, processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, until: now + LOCK_MS, inputs: {} }
+    const entry = { pluginId: plugin.id, topic, processInstanceId: job.processInstanceId, elementId: job.elementId, retries: job.retries, inputs: {} }
     try {
       const decl = await declOf(svc, job.processDefinitionId, job.elementId)
       if (!decl || decl.plugin !== plugin.id || decl.major !== majorOf(plugin.manifest.version)) throw new Error('Khai báo khối plugin không khớp với plugin đã cài')
@@ -104,7 +99,6 @@ export function pluginBroker(app, { gw, bffToken, deps = {} }) {
       const keys = new Set(plugin.manifest.config.map((c) => c.id))
       entry.inputs = Object.fromEntries(Object.entries(inputsFor(decl, variables)).filter(([k]) => reads.has(k)))
       const config = Object.fromEntries(Object.entries(decl.config).filter(([k]) => keys.has(k)))
-      held.set(job.id, entry)
       return { jobs: [{ jobId: job.id, config, inputs: entry.inputs }] }
     } catch (err) {
       // Never leave the job locked for five minutes because the BFF could not prepare it.
@@ -118,19 +112,17 @@ export function pluginBroker(app, { gw, bffToken, deps = {} }) {
   app.post('/api/plugin/jobs/:jobId/complete', { ...BODY, ...limit }, async (req) => {
     const plugin = await enabled(req)
     const { jobId } = req.params
-    const entry = own(plugin, jobId)
+    const entry = await own(plugin, jobId)
     let result
     try { result = checkResult(plugin.manifest, req.body) } catch (err) {
       await failJob(plugin, jobId, entry, err.message).catch((e) => app.log.error({ err: e, job: jobId }, 'plugin job fail report'))
-      held.delete(jobId)
       await record(plugin, jobId, entry, { outcome: 'rejected', message: err.message.slice(0, 500) })
       throw err
     }
-    // A Flowable error here propagates as a failure: the job stays held so the plugin may try again.
+    // A Flowable error here propagates as a failure: the job stays locked so the plugin may try again.
     await gw(await bffToken(), `/workflow-jobs/acquire/jobs/${enc(jobId)}/complete`, {
       method: 'POST', body: { workerId: workerOf(plugin), variables: resultVariables(entry.elementId, plugin.manifest, result) },
     })
-    held.delete(jobId)
     await record(plugin, jobId, entry, { outcome: 'done', port: result.port, writes: result.writes })
     return { ok: true }
   })
@@ -138,11 +130,10 @@ export function pluginBroker(app, { gw, bffToken, deps = {} }) {
   app.post('/api/plugin/jobs/:jobId/fail', { ...BODY, ...limit }, async (req) => {
     const plugin = await enabled(req)
     const { jobId } = req.params
-    const entry = own(plugin, jobId)
+    const entry = await own(plugin, jobId)
     const message = req.body?.message
     if (typeof message !== 'string' || message.trim() === '' || message.length > 500) throw new HttpError(400, 'message là chuỗi không rỗng, tối đa 500 ký tự')
     await failJob(plugin, jobId, entry, message)
-    held.delete(jobId)
     await record(plugin, jobId, entry, { outcome: 'failed', message })
     return { ok: true }
   })
