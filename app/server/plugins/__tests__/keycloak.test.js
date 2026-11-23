@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { pluginClients, clientIdOf } from '../keycloak.js'
 
 // A small stateful Keycloak: one optional client, its service account's realm roles, and an optional failing step.
+const FLAGS = { publicClient: false, serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false, implicitFlowEnabled: false }
 const fake = ({ existing = null, failOnce = null } = {}) => {
   const calls = []
   const st = { client: existing, roles: [{ name: 'default-roles-placetflow' }], failOnce }
@@ -35,16 +36,22 @@ test('ensure creates a client whose id is its clientId, locks it, strips realm r
   assert.deepEqual(st.roles, [])
 })
 
-test('ensure on an existing client turns its flows off, strips roles, creates nothing and reveals no secret', async () => {
-  const { idp, calls, st } = fake({ existing: { id: 'plugin-x', clientId: 'plugin-x', standardFlowEnabled: true, implicitFlowEnabled: true, directAccessGrantsEnabled: true, serviceAccountsEnabled: false } })
-  const r = await pluginClients(idp).ensure('x')
-  assert.deepEqual(r, { clientId: 'plugin-x', secret: null, created: false })
-  assert.equal(calls.filter((c) => c.method === 'POST').length, 0)
-  assert.equal(st.client.standardFlowEnabled, false)
-  assert.equal(st.client.implicitFlowEnabled, false)
-  assert.equal(st.client.directAccessGrantsEnabled, false)
-  assert.equal(st.client.serviceAccountsEnabled, true)
+test('ensure on a locked-down existing client creates nothing, reveals no secret and strips roles', async () => {
+  const locked = { id: 'plugin-x', clientId: 'plugin-x', publicClient: false, serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false, implicitFlowEnabled: false }
+  const { idp, calls, st } = fake({ existing: locked })
+  assert.deepEqual(await pluginClients(idp).ensure('x'), { clientId: 'plugin-x', secret: null, created: false })
+  assert.equal(calls.filter((c) => c.method === 'POST' || c.method === 'PUT').length, 0)
   assert.deepEqual(st.roles, [])
+})
+
+test('an existing client with any flow on is refused, with no secret call', async () => {
+  for (const flag of ['standardFlowEnabled', 'directAccessGrantsEnabled', 'implicitFlowEnabled']) {
+    const rep = { id: 'plugin-x', clientId: 'plugin-x', publicClient: false, serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false, implicitFlowEnabled: false, [flag]: true }
+    const { idp, calls } = fake({ existing: rep })
+    await assert.rejects(pluginClients(idp).ensure('x'), /Client plugin-x/)
+    assert.equal(calls.filter((c) => c.path.endsWith('client-secret') || c.method !== 'GET').length, 0)
+  }
+  await assert.rejects(pluginClients(fake({ existing: { id: 'plugin-x', clientId: 'plugin-x', publicClient: true, serviceAccountsEnabled: false } }).idp).ensure('x'), /Client plugin-x/)
 })
 
 test('a failed strip is repaired by the next ensure', async () => {
@@ -57,14 +64,14 @@ test('a failed strip is repaired by the next ensure', async () => {
   assert.deepEqual(f.st.roles, [])
 })
 
-test('a 409 on create is repaired like an existing client', async () => {
+test('a 409 on create is checked like an existing client', async () => {
   const f = fake()
-  const idp = async (p, o = {}) => (o.method === 'POST' && p === '/clients'
-    ? (f.st.client = { id: 'plugin-x', clientId: 'plugin-x', standardFlowEnabled: true }, { status: 409, body: null })
+  const mk = (flow) => async (p, o = {}) => (o.method === 'POST' && p === '/clients'
+    ? (f.st.client = { id: 'plugin-x', clientId: 'plugin-x', ...FLAGS, standardFlowEnabled: flow }, { status: 409, body: null })
     : f.idp(p, o))
-  const r = await pluginClients(idp).ensure('x')
-  assert.equal(r.created, false)
-  assert.equal(f.st.client.standardFlowEnabled, false)
+  await assert.rejects(pluginClients(mk(true)).ensure('x'), /Client plugin-x/)
+  f.st.client = null
+  assert.equal((await pluginClients(mk(false)).ensure('x')).created, false)
   assert.deepEqual(f.st.roles, [])
 })
 
