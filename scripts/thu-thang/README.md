@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 # Bộ chạy thử vận hành một tháng (`scripts/thu-thang/`)
 
 Công cụ cho đợt thử vận hành của "Công ty TNHH Thương mại An Phát" (60 người, 6 đơn vị) trên ngăn xếp riêng `placetflow-thu`
