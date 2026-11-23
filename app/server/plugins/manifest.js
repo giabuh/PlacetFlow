@@ -3,7 +3,7 @@
 // core trusts. Unknown keys are refused, not ignored: a key we do not read is a promise we do not keep.
 export const MAX_MANIFEST = 64 * 1024
 export const PLUGIN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/
+export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/
 const SPDX = /^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$/
 const ITEM_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/

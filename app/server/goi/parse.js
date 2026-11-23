@@ -9,6 +9,7 @@
 //   <key>.bpmn20.xml, <key>.*.dmn                                       optional
 // shortcut: CSV only, because reading .xlsx needs a dependency; add one if customers cannot export CSV.
 import { parseCsv } from '../ekg/nguon-ngoai.js'
+import { PLUGIN_ID, SEMVER } from '../plugins/manifest.js'
 
 const UNIT_CODE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const USERNAME = /^(?!service-account-)[a-z0-9._-]{3,60}$/
@@ -20,6 +21,7 @@ const MAX_PEOPLE = 200
 const MAX_UNITS = 100
 const DESCRIPTION_MAX = 4000
 const MAX_SOURCES = 20
+const MAX_PLUGINS = 20
 
 // Excel writes ';' on Vietnamese systems and quotes a field holding the separator.
 export function splitLine(line, sep) {
@@ -71,6 +73,24 @@ function readSettings(content, problems) {
   if (typeof goi?.orgName !== 'string' || !goi.orgName.trim() || goi.orgName.length > 100) { problems.push('goi.json: orgName phải có, tối đa 100 ký tự'); return null }
   if (goi.terms !== undefined && (typeof goi.terms !== 'object' || Array.isArray(goi.terms))) { problems.push('goi.json: terms phải là một bảng từ ngữ'); return null }
   return { orgName: goi.orgName.trim(), terms: goi.terms ?? {}, printNationalHeader: goi.printNationalHeader !== false }
+}
+
+// goi.json "plugins": [{ id, minVersion }], the plugins the pack needs; any other shape is a problem, not a crash.
+function readPlugins(byName, problems) {
+  let declared
+  try { declared = JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).plugins } catch { return [] }
+  if (declared === undefined) return []
+  if (!Array.isArray(declared) || declared.length > MAX_PLUGINS) { problems.push(`goi.json: plugins phải là danh sách tối đa ${MAX_PLUGINS} plugin`); return [] }
+  const plugins = []
+  declared.forEach((d, i) => {
+    const at = `goi.json plugin ${i + 1}`
+    const ok = d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).every((k) => k === 'id' || k === 'minVersion')
+    if (!ok) return problems.push(`${at}: chỉ gồm id và minVersion`)
+    if (!(typeof d.id === 'string' && d.id.length <= 29 && PLUGIN_ID.test(d.id))) return problems.push(`${at}: id chỉ gồm chữ thường, số và dấu gạch ngang, tối đa 29 ký tự`)
+    if (!(typeof d.minVersion === 'string' && SEMVER.test(d.minVersion))) return problems.push(`${at}: minVersion phải theo SemVer, ví dụ 1.0.0`)
+    plugins.push({ id: d.id, minVersion: d.minVersion })
+  })
+  return plugins
 }
 
 // The department files goi.json declares, each read as the upload will read it, so a broken file shows in the preview.
@@ -166,6 +186,7 @@ export function parsePack(files, { roles, unitsNow = [] }) {
   const people = byName.has('nhan-vien.csv') ? readPeople(byName.get('nhan-vien.csv'), unitCodes, new Set(roles), problems) : []
   const budgets = byName.has('dinh-muc.csv') ? readBudgets(byName.get('dinh-muc.csv'), unitCodes, problems) : []
   const sources = readSources(byName, unitCodes, problems)
+  const plugins = readPlugins(byName, problems)
 
   const names = new Set(people.map((p) => p.ma))
   for (const u of units) {
@@ -188,5 +209,5 @@ export function parsePack(files, { roles, unitsNow = [] }) {
   })
   for (const n of processNames) if (!packages.some((p) => p.files.some((f) => f.name.toLowerCase() === n))) problems.push(`Tệp "${n}" không thuộc quy trình nào trong gói`)
 
-  return { org, units, people, budgets, sources, description, packages, problems, warnings }
+  return { org, units, people, budgets, sources, plugins, description, packages, problems, warnings }
 }
