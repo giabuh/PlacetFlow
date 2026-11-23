@@ -124,6 +124,8 @@ Người dùng không thấy gì khác cho tới khi một quy trình đòi pass
 
 Nếu luồng `placetflow-buoc-them` đã bị sửa tay, script giữ nguyên, in cảnh báo và vẫn gắn nó.
 
+Địa chỉ quản trị Keycloak của `scripts/setup-plugin.sh`: mặc định `http://127.0.0.1:8081/auth`. Máy dùng cổng khác (hai bản cài chạy cạnh nhau) đặt `KEYCLOAK_ADMIN_PORT=<cổng>` hoặc cả địa chỉ `KEYCLOAK_ADMIN_URL=http://127.0.0.1:<cổng>/auth` trong `.env`; script in địa chỉ nó dùng. `scripts/setup-passkey.sh` không dùng hai biến này: nó chạy `kcadm` bên trong container Keycloak của dự án compose trong `COMPOSE_PROJECT_NAME` và từ chối chạy khi tên dự án không khớp.
+
 Hoàn tác: `./scripts/setup-passkey.sh --undo` gắn lại luồng `browser` có sẵn (một lệnh, luồng tùy biến vẫn còn); chạy `./scripts/setup-passkey.sh` để bật lại.
 
 ## Webhook ra
