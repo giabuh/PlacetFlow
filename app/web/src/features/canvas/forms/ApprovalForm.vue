@@ -111,6 +111,13 @@ watch(() => props.focusTarget, applyFocus)
         Cho phép yêu cầu bổ sung
       </label>
     </template>
+    <div v-if="node.kind !== 'staff'" class="flex flex-col gap-1">
+      <label class="flex items-center gap-2 text-body">
+        <input id="i-confirm" type="checkbox" :checked="node.props.confirm === 'passkey'" @change="emit('ops', [set('confirm', $event.target.checked ? 'passkey' : null)])" />
+        Yêu cầu xác nhận bằng vân tay / Face ID (passkey)
+      </label>
+      <small class="text-micro text-fog">Người duyệt cần đăng ký passkey trên thiết bị của mình.</small>
+    </div>
     <label v-if="node.kind !== 'staff'" class="flex items-center gap-2 text-body">
       <input id="i-exc" type="checkbox" :checked="node.props.exceptionNote" @change="emit('ops', [set('exceptionNote', $event.target.checked)])" />
       Ghi lý do khi duyệt ngoại lệ
