@@ -315,6 +315,11 @@ function readBpmn(xml, sources, templates, approvers = new Map(), plugins = new 
     for (const [id, k] of Object.entries(kinds)) {
       if (!DEVICE_KINDS.includes(k)) problems.push(`deviceFields: kiểu "${String(k)}" của "${id}" chưa hỗ trợ`)
       else if (!strings.has(id)) problems.push(`deviceFields: "${id}" không phải trường chữ nào trong biểu mẫu`)
+      if (id === 'attachment' || APPROVAL_FIELDS.has(id)) problems.push(`deviceFields: "${id}" là trường dành riêng của hệ thống, không dùng làm mục thiết bị`)
+    }
+    // Device values never go to an AI or a plugin (device spec 5.1).
+    for (const f of screeningConfig(objects)?.fields ?? []) {
+      if (Object.hasOwn(kinds, f)) problems.push(`screeningFields không nhận trường thiết bị "${f}" (ảnh, chữ ký, vị trí, quét mã)`)
     }
   }
   const steps = jsonObject('passkeySteps', Array.isArray, 'một mảng JSON')
@@ -339,6 +344,9 @@ function readBpmn(xml, sources, templates, approvers = new Map(), plugins = new 
     if (!pluginTasks.has(task)) { problems.push(`dataObject "${id}" không thuộc bước plugin nào`); continue }
     let p
     try { p = parsePlugin(value) } catch (e) { problems.push(`${id}: ${e.message}`); continue }
+    for (const [k, f] of Object.entries(p.inputs)) {
+      if (kinds && Object.hasOwn(kinds, f)) problems.push(`${id}: dữ liệu "${k}" không được lấy từ trường thiết bị "${f}"`)
+    }
     const topic = pluginTasks.get(task)
     if (topic !== `plugin.${p.plugin}.v${p.major}`) { problems.push(`${id} khai báo plugin "${p.plugin}" bản ${p.major}, không khớp topic "${topic}" của bước`); continue }
     const m = plugins?.get(topic)

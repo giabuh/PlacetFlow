@@ -117,6 +117,19 @@ test('structure findings: attachment id, one id two kinds, plugin input from a d
   b.nodes.find((n) => n.id === 'staff1').props.fields.push(field('d_scan', 'photo'))
   assert.ok(codes(b).includes('device-field-kind'))
   assert.ok(!codes(withDevice()).includes('device-field-kind'))
+  const c = withDevice()
+  c.nodes.find((n) => n.id === 'staff1').props.fields.push(field('d_scan2', 'scan'))
+  c.nodes.push({ id: 'plugin1', kind: 'plugin', name: 'Kiểm', position: { x: 0, y: 300 }, size: { w: 240, h: 96 }, doc: '',
+    props: { plugin: 'mst-check', major: 1, config: {}, inputs: { taxCode: 'd_scan' } }, parts: { gateway: 'plugin1Gw', toFlow: 'plugin1Done', ports: ['valid', 'invalid'] }, timer: null })
+  const m = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
+  const found = checkGraph(c, { ...base, plugins: new Map([[`plugin.${m.id}.v1`, m]]) }).findings
+  assert.ok(found.some((f) => f.code === 'plugin-input-device'), found.map((f) => f.code).join())
+})
+
+test('a draft saved before confirm existed still passes the shape gate', () => {
+  const g = minimal()
+  delete g.nodes.find((n) => n.id === 'approval1').props.confirm
+  assert.equal(checkGraphShape(g).ok, true)
 })
 
 test('rules finding: screeningFields cannot pick a device field', () => {
@@ -139,10 +152,21 @@ test('validatePackage accepts a good package and rejects each bad shape', () => 
     [set('deviceFields', q({ ghost: 'photo' })), 'orphan'],
     [set('deviceFields', q({ soTien: 'photo' })), 'long property'],
     [set('deviceFields', q(Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`f${i}`, 'scan'])))), '51 entries'],
+    [set('deviceFields', q({ attachment: 'photo' })), 'attachment id'],
+    [(x) => (/id="screeningFields"/.test(x) ? set('screeningFields', 'd_location')(x) : x.replace('</process>', '<dataObject id="screeningFields" name="screeningFields" itemSubjectRef="xsd:string"><extensionElements><flowable:value>d_location</flowable:value></extensionElements></dataObject></process>')), 'screening picks a device field'],
     [set('passkeySteps', q({ a: 1 })), 'not array'],
     [set('passkeySteps', q(['nope'])), 'unknown task'],
     [set('passkeySteps', q(['approval1', 'approval1'])), 'duplicate'],
   ]) assert.throws(() => check(edited(g, fn)), Error, why)
+})
+
+test('validatePackage: a device field that screening reads by default is refused', () => {
+  const g = withDevice()
+  g.screening = { criteria: ['x'], normal: [], fields: [], context: [], attachment: false }
+  const pkg = write(g)
+  assert.doesNotThrow(() => validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, SOURCES))
+  const bad = { ...pkg, bpmn: pkg.bpmn.replace(/(id="deviceFields"[^>]*>\s*<extensionElements><flowable:value>)[^<]*/, '$1{&quot;title&quot;:&quot;scan&quot;}') }
+  assert.throws(() => validatePackage({ bpmn: bad.bpmn, dmns: Object.values(bad.dmns) }, SOURCES), /title/)
 })
 
 test('try-run gives device fields their sample values', () => {
