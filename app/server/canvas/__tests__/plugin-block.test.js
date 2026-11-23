@@ -46,7 +46,7 @@ test('the plugin block is a worker on its topic, a data object, and a gateway wi
   assert.ok(bpmn.includes('${pl_plugin1_port == &apos;valid&apos;}') || bpmn.includes("${pl_plugin1_port == 'valid'}"))
   assert.ok(bpmn.includes("${pl_plugin1_port == 'invalid'}"))
   const pkg = write(withPlugin())
-  assert.doesNotThrow(() => validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, SOURCES))
+  assert.doesNotThrow(() => validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, SOURCES, undefined, new Map([[topicOf(M1), M1]])))
 })
 
 test('graph to BPMN to graph is lossless for a plugin block, ports included, with or without the plugin installed', () => {
@@ -137,4 +137,10 @@ test('try: the plugin step leaves by the manifest tryResult port, or by the chos
   const b = await walkGraph(g, { ...run, pluginPorts: { plugin1: 'invalid' }, variables: vars }, table)
   assert.equal(b.path.find((p) => p.node === 'plugin1').port, 'invalid')
   assert.equal(b.outcome, 'rejected')
+})
+
+test('a plugin node id with "-" or "." is a shape finding, not a 500', () => {
+  const g = withPlugin()
+  g.nodes.find((n) => n.id === 'plugin1').id = 'plugin-1'
+  assert.equal(checkGraphShape(g).ok, false)
 })

@@ -292,13 +292,13 @@ export function structureFindings(graph, ctx) {
     }
     for (const r of m.reads) {
       const f = formFields.find((x) => x.id === inputs[r.id])
-      if (!inputs[r.id]) err('plugin-input', `Bước "${nameOf(n)}" chưa chọn dữ liệu gửi đi cho "${r.label}"`, { ...at, input: r.id })
+      if (!Object.hasOwn(inputs, r.id)) err('plugin-input', `Bước "${nameOf(n)}" chưa chọn dữ liệu gửi đi cho "${r.label}"`, { ...at, input: r.id })
       else if (!f) err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" đang lấy từ một mục không còn trong biểu mẫu`, { ...at, input: r.id })
       else if (asLong(f) !== (r.type === 'long') || f.type === 'file') err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" cần kiểu ${r.type === 'long' ? 'số' : 'chữ'} nhưng mục "${fieldName(f)}" khác kiểu`, { ...at, input: r.id })
     }
     for (const k of Object.keys(inputs)) if (!m.reads.some((r) => r.id === k)) err('plugin-input', `Bước "${nameOf(n)}" gửi một dữ liệu "${k}" mà plugin không đọc`, { ...at, input: k })
     for (const c of m.config) {
-      const v = config[c.id]
+      const v = Object.hasOwn(config, c.id) ? config[c.id] : undefined
       const none = v === undefined || v === ''
       const ok = c.type === 'long' ? Number.isSafeInteger(v) : c.type === 'enum' ? c.options.some((o) => o.value === v) : typeof v === 'string'
       if (none ? c.required === true : !ok) err('plugin-config', `Thiết lập "${c.label}" của bước "${nameOf(n)}" ${none ? 'còn trống' : 'không hợp lệ'}`, { ...at, config: c.id })

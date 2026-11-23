@@ -167,7 +167,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
         findings.push(...checkFiles(files.map(({ name, xml }) => ({ name, xml }))))
       } catch (err) { throw codecBug(req, err) }
       if (!findings.some(isError)) {
-        try { codec.validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates) } catch (err) { throw codecBug(req, err) }
+        try { codec.validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates, plugins) } catch (err) { throw codecBug(req, err) }
       }
     }
     return { svc, sources, templates, org, terms, plugins, roles, key, status, current, graph, findings, dataMap, pkg, files }
@@ -236,8 +236,8 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
   app.post('/api/admin/canvas/deploy', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(10) } }, guarded(async (req, reply) => {
     requireAdmin(req.user)
     const baseVersion = req.body?.baseVersion
-    const { svc, sources, key, current, files } = await checked(req, baseVersion)
-    const result = await deployChecked({ gw, svc, user: req.user, key, files, sources, current, baseVersion, ownershipRefusal, log: req.log, from: 'canvas' })
+    const { svc, sources, plugins, key, current, files } = await checked(req, baseVersion)
+    const result = await deployChecked({ gw, svc, user: req.user, key, files, sources, plugins, current, baseVersion, ownershipRefusal, log: req.log, from: 'canvas' })
     if (result.conflict) return reply.code(409).send({ message: result.conflict.message, version: result.conflict.version })
     return result
   }))

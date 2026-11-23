@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The shape gate of the graph checks: the input contract every canvas route applies before it trusts a graph (spec 5.11).
-import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, portsOf } from './model.js'
+import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, NEW_ID, portsOf } from './model.js'
 import { NAME, DECISION_KEY } from '../workflow/validate.js'
 import { HINT_MAX, WRITE_FIELDS_MAX } from '../workflow/bpmn.js'
 import { MEANINGS } from '../workflow/meanings.js'
@@ -313,6 +313,8 @@ function walk(g, findings) {
       })
     }
     else if (n.kind === 'plugin') {
+      // Its id becomes the plugin_<id> declaration and pl_<id>_<port> variables, so no "-" or ".".
+      code(n.id, `${pp.replace(/\.props$/, "")}.id`, NEW_ID)
       code(v.plugin, `${pp}.plugin`, PLUGIN_ID, 29)
       if (!Number.isSafeInteger(v.major) || v.major < 1) bad(`${pp}.major`, 'phải là số nguyên dương')
       for (const k of ['config', 'inputs']) {
