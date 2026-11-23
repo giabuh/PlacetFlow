@@ -17,11 +17,13 @@ let last = null
 let timer = null
 let strokes = 0
 
-const token = (name) => getComputedStyle(canvas.value).getPropertyValue(name).trim()
+// The stored PNG is evidence: paper and ink stay the same whatever theme the signer uses.
+const PAPER = 'white'
+const INK = 'black'
 function reset() {
-  ctx.fillStyle = token('--color-canvas')
+  ctx.fillStyle = PAPER
   ctx.fillRect(0, 0, canvas.value.width, canvas.value.height)
-  ctx.strokeStyle = token('--color-ink')
+  ctx.strokeStyle = INK
   ctx.lineWidth = 3
   ctx.lineCap = ctx.lineJoin = 'round'
   drawn.value = false
@@ -39,7 +41,7 @@ function down(e) {
   canvas.value.setPointerCapture(e.pointerId)
   last = at(e)
   ctx.beginPath()
-  ctx.fillStyle = token('--color-ink')
+  ctx.fillStyle = INK
   ctx.arc(...last, 1.5, 0, 7)
   ctx.fill()
   drawn.value = true
