@@ -3,7 +3,6 @@
 # plugin broker (docs/schema/plugin-api.openapi.yaml), checks the tax code and reports a port. Stdlib only.
 import json
 import os
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -97,10 +96,13 @@ def step(client):
     return bool(jobs)
 
 
-def main(env=os.environ):
+def main(env=os.environ, sleep=time.sleep):
+    if not env.get('PLUGIN_CLIENT_SECRET'):
+        # Wait instead of exiting: an exited container makes scripts/up.sh report a failed start.
+        log('PLUGIN_CLIENT_SECRET is empty: set PLUGIN_MST_SECRET in .env (see README.md), then recreate this service; waiting')
+        while True:
+            sleep(3600)
     client = Client(env['PLACETFLOW_URL'], env['KEYCLOAK_TOKEN_URL'], env['PLUGIN_CLIENT_ID'], env['PLUGIN_CLIENT_SECRET'])
-    if not env['PLUGIN_CLIENT_SECRET']:
-        sys.exit('PLUGIN_CLIENT_SECRET is empty: set PLUGIN_MST_SECRET in .env (see README.md)')
     errors = 0
     while True:
         try:
@@ -111,7 +113,7 @@ def main(env=os.environ):
             delay = min(BACKOFF_MAX, IDLE * 2 ** errors)  # 6, 12, 24, 30 s
             log(f'backing off {delay}s: {e}')
         if delay:
-            time.sleep(delay)
+            sleep(delay)
 
 
 if __name__ == '__main__':

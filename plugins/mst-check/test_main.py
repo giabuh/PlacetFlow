@@ -2,6 +2,7 @@
 import io
 import json
 import unittest
+import unittest.mock
 import urllib.error
 
 import main
@@ -100,6 +101,23 @@ class StepTest(unittest.TestCase):
         def boom(req, timeout=None): raise urllib.error.URLError('down')
         with self.assertRaises(OSError):
             main.step(main.Client('http://gw', 'http://kc/token', 'c', 's', opener=boom))
+
+
+class EmptySecretTest(unittest.TestCase):
+    def test_empty_secret_waits_instead_of_exiting(self):
+        class Stop(Exception):
+            pass
+        naps = []
+
+        def sleep(s):
+            naps.append(s)
+            if len(naps) == 2:
+                raise Stop
+
+        env = {'PLACETFLOW_URL': 'http://x', 'KEYCLOAK_TOKEN_URL': 'http://k', 'PLUGIN_CLIENT_ID': 'plugin-mst-check', 'PLUGIN_CLIENT_SECRET': ''}
+        with unittest.mock.patch.object(main, 'log'), self.assertRaises(Stop):
+            main.main(env, sleep=sleep)
+        self.assertEqual(naps, [3600, 3600])
 
 
 if __name__ == '__main__':

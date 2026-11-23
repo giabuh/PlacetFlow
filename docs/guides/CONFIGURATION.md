@@ -105,7 +105,7 @@ Giới hạn: đăng xuất khỏi PlacetFlow không đăng xuất Chat (bản m
 Profile `plugin-mst` chạy dịch vụ mẫu `plugins/mst-check` (chỉ khi bật). Dịch vụ cần secret của client `plugin-mst-check`, nên làm theo thứ tự (chi tiết ở [README của plugin](../../plugins/mst-check/README.md)):
 
 1. Cài `plugins/mst-check/plugin.json` ở trang quản trị Plugin và chép secret (hiện một lần). Nếu trang trả `secret` là `null`, bấm "Cấp lại secret".
-2. Ghi vào `.env`: `PLUGIN_MST_SECRET=<secret>` và thêm `plugin-mst` vào `COMPOSE_PROFILES` (nối bằng dấu phẩy, ví dụ `COMPOSE_PROFILES=chat,plugin-mst`). Secret rỗng thì dịch vụ dừng ngay; đừng bật profile trước khi có secret, vì `scripts/up.sh` coi container thoát lỗi là lỗi khởi động.
+2. Ghi vào `.env`: `PLUGIN_MST_SECRET=<secret>` và thêm `plugin-mst` vào `COMPOSE_PROFILES` (nối bằng dấu phẩy, ví dụ `COMPOSE_PROFILES=chat,plugin-mst`). Secret rỗng thì dịch vụ ghi một dòng cảnh báo rồi đứng chờ, không nhận việc và không làm `scripts/up.sh` báo lỗi; có secret rồi thì chạy lại `scripts/up.sh` để dựng lại dịch vụ.
 3. `./scripts/up.sh` hoặc `docker compose up -d --build plugin-mst`.
 
 Dịch vụ lấy token ở địa chỉ nội bộ `http://keycloak:8080/auth/...` và gọi BFF qua `http://gateway:9080`; realm đặt `frontendUrl` nên issuer của token vẫn đúng.

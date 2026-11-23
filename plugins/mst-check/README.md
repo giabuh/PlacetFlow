@@ -12,7 +12,7 @@ Dịch vụ tự đăng nhập Keycloak bằng client riêng `plugin-mst-check` 
    - Nếu trang trả `{ clientId, secret }` thì chép `secret` ngay, nó chỉ hiện một lần.
    - Nếu `secret` là `null` kèm thông báo, bấm "Cấp lại secret" (`POST /api/admin/plugins/mst-check/secret`) để tạo secret mới rồi chép.
 3. Ghi vào `.env`: `PLUGIN_MST_SECRET=<secret>` và thêm `plugin-mst` vào `COMPOSE_PROFILES` (ví dụ `COMPOSE_PROFILES=plugin-mst`; các profile nối bằng dấu phẩy).
-4. Bật plugin trên trang quản trị, rồi chạy `scripts/up.sh` (hoặc `docker compose up -d --build plugin-mst`). Secret rỗng thì dịch vụ dừng ngay và báo lỗi rõ ràng.
+4. Bật plugin trên trang quản trị, rồi chạy `scripts/up.sh` (hoặc `docker compose up -d --build plugin-mst`). Secret rỗng thì dịch vụ không chạy việc nào: nó ghi một dòng cảnh báo rồi đứng chờ; ghi secret vào `.env` rồi chạy lại `scripts/up.sh` để dựng lại dịch vụ.
 
 Token được lấy qua `http://keycloak:8080/auth/...` trong mạng nội bộ. Realm đặt `frontendUrl` là `${PUBLIC_URL}/auth` nên claim `iss` vẫn đúng như BFF mong đợi (`TOKEN_ISSUER`); không cần đi vòng qua cổng công khai.
 
