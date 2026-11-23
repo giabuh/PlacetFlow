@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseIndex } from '../catalog-index.js'
@@ -10,9 +10,11 @@ import { parseTrustedKeys, verifyIndex } from '../signing.js'
 
 const CLI = new URL('../../../../scripts/plugin-ky.mjs', import.meta.url).pathname
 const FIX = new URL('./fixtures/mst-check.json', import.meta.url).pathname
+// The image build runs these tests with app/ as its only context, where scripts/ is absent.
+const skip = existsSync(CLI) ? false : 'scripts/ is absent'
 const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' })
 
-test('keygen -> build -> sign -> verify -> bundle', () => {
+test('keygen -> build -> sign -> verify -> bundle', { skip }, () => {
   const tmp = mkdtempSync(join(tmpdir(), 'ky-'))
   const kg = run('keygen', join(tmp, 'k'))
   assert.equal(kg.status, 0, kg.stderr)
