@@ -7,6 +7,8 @@
 
 ### Added
 
+- **Danh mục plugin có chữ ký.** Trang Plugin có thêm danh mục: duyệt, xem trước và cài plugin từ danh mục Ed25519 (`PLUGIN_CATALOGS`, `PLUGIN_TRUSTED_KEYS`, `PLUGIN_CATALOG_HTTP_HOSTS`), cài từ link không chữ ký sau khi xác nhận, nhập gói ngoại tuyến, gỡ cài đặt, tự tắt plugin bị thu hồi, và lệnh `docker run` kèm khối compose cho ảnh ghim sha256 (BFF không chạy container). Bản kê khai có `author`, `runtime.image`, `minCore`; `GET /api/version`. Danh mục chính thức ở `catalog/` (khóa `338724b62ee33b61`, `scripts/init-env.sh` thêm khóa vào `.env` mới), công cụ `scripts/plugin-ky.mjs` và `scripts/plugin-kiem.mjs`, mẫu `plugins/mau-node` ([ADR 0014](docs/adr/0014-danh-muc-plugin.md)).
+
 - **Plugin: khối mới cho khung vẽ, do cộng đồng viết và chạy ngoài lõi.** Plugin là một bản kê khai `plugin.json` (JSON Schema 2020-12, SPDX, SemVer) cộng một dịch vụ tự chạy; quản trị hệ thống cài từ trang Plugin, người vẽ kéo khối vào sơ đồ, và BFF làm môi giới việc nên plugin không bao giờ gọi Flowable ([ADR 0012](docs/adr/0012-plugin-ngoai-loi.md), sửa đổi ADR 0005).
   - Mỗi plugin một client Keycloak `plugin-<id>`; token plugin chỉ dùng được ở `/api/plugin/*`, và route đó chỉ nhận token plugin của plugin đang bật. Plugin chỉ nhận `config` và `inputs` đã khai, kết quả bị kiểm theo bản kê khai, mọi lần chạy ghi vào nhật ký.
   - Gói ngành có thể đòi plugin (`plugins` trong `goi.json`). Cài lại cùng phiên bản lớn là nâng cấp; đổi phiên bản lớn bị chặn khi còn quy trình dùng bản cũ.

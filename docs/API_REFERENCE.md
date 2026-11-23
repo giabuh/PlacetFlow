@@ -214,6 +214,7 @@ Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
+| `GET /api/version` | Người đã đăng nhập | | `{ version }`: phiên bản lõi, để trang so với `minCore` của plugin |
 | `GET /healthz` | Bất kỳ ai (Docker healthcheck) | | `{ ok: true }` |
 | `GET /api/admin/status` | `quan-tri-he-thong` | | Tình trạng và thời gian phản hồi của các dịch vụ lõi; dòng `webhook` (`on`, `lastSent`, `pending`, `failed`) |
 | `POST /api/admin/ban-tin/gui` | `quan-tri-he-thong` | | `{ posts }`: gửi ngay sang Chat các mục bản tin rủi ro mà kênh chưa được báo trong 7 ngày (một tin cho kênh Ban giám đốc, một tin cho kênh của trưởng mỗi đơn vị có mục mới). `posts` là số tin đã xếp gửi, `0` khi không có mục mới. `403`, `409` Chat chưa bật, `502` |

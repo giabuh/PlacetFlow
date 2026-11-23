@@ -100,6 +100,18 @@ Bot `placetflow`:
 
 Giới hạn: đăng xuất khỏi PlacetFlow không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
 
+## Danh mục plugin
+
+Ba biến trong `.env` (xem [ADR 0014](../adr/0014-danh-muc-plugin.md), [catalog/README.md](../../catalog/README.md)):
+
+| Biến | Ý nghĩa |
+|---|---|
+| `PLUGIN_CATALOGS` | Danh sách link `index.json` cách nhau bằng dấu phẩy (https). Để trống thì không có danh mục trực tuyến; gói ngoại tuyến vẫn nhập được. Danh mục chính thức: `https://raw.githubusercontent.com/giabuh/PlacetFlow/main/catalog/index.json` |
+| `PLUGIN_TRUSTED_KEYS` | Danh sách `<keyId>:<khóa công khai Ed25519 thô 32 byte, base64>` cách nhau bằng dấu phẩy. Danh mục ký bằng khóa không có trong danh sách bị từ chối. `scripts/init-env.sh` thêm khóa chính thức vào `.env` mới; `.env` đã có không bị đổi |
+| `PLUGIN_CATALOG_HTTP_HOSTS` | Tên máy được dùng `http://` (bản sao trong mạng nội bộ). Mặc định trống: chỉ https |
+
+Địa chỉ nội bộ và chuyển hướng luôn bị từ chối. Đổi `.env` thì khởi động lại BFF.
+
 ## Plugin mẫu kiểm mã số thuế
 
 Profile `plugin-mst` chạy dịch vụ mẫu `plugins/mst-check` (chỉ khi bật). Dịch vụ cần secret của client `plugin-mst-check`, nên làm theo thứ tự (chi tiết ở [README của plugin](../../plugins/mst-check/README.md)):

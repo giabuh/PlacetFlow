@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "name": "Danh mục chính thức PlacetFlow",
+  "generatedAt": "2026-11-23T15:26:17.672Z",
+  "expires": "2027-11-23T15:26:17.672Z",
+  "plugins": [
+    {
+      "id": "mst-check",
+      "version": "1.0.0",
+      "title": "Kiểm tra mã số thuế",
+      "description": "Kiểm chữ số kiểm tra của mã số thuế doanh nghiệp",
+      "author": {
+        "name": "PlacetFlow"
+      },
+      "license": "Apache-2.0",
+      "trust": "chinh-thuc",
+      "manifest": "plugins/mst-check/1.0.0/plugin.json",
+      "sha256": "358f3105ac718762426daf22c298b5f23596e6c507fc974a879c6599fb8c5891",
+      "publishedAt": "2026-11-23T15:26:17.672Z"
+    },
+    {
+      "id": "sdt-chuan-hoa",
+      "version": "1.0.0",
+      "title": "Chuẩn hoá số điện thoại",
+      "description": "Đưa số điện thoại Việt Nam về dạng 10 hoặc 11 chữ số bắt đầu bằng 0",
+      "author": {
+        "name": "PlacetFlow"
+      },
+      "license": "Apache-2.0",
+      "trust": "chinh-thuc",
+      "manifest": "plugins/sdt-chuan-hoa/1.0.0/plugin.json",
+      "sha256": "f1324d0147ce4ab1930964d1f6515407238bd306390139a2dbec112e06c65951",
+      "publishedAt": "2026-11-23T15:26:17.672Z"
+    }
+  ],
+  "revoked": []
+}
