@@ -15,6 +15,8 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { permissionLines, installState, installOutcome } from './plugin-admin.js'
+import { sourceLabel } from './plugin-catalog.js'
+import PluginCatalog from './PluginCatalog.vue'
 import { t, T } from '../../core/terms.js'
 
 defineProps({ busy: String })
@@ -155,12 +157,41 @@ const rotate = (p) => run('Đang tạo secret…', async () => {
 const confirmAction = () => (confirming.value.kind === 'disable' ? setEnabled(confirming.value.plugin, false) : rotate(confirming.value.plugin))
 const ask = (kind, plugin) => { toggleError.value = ''; confirming.value = { kind, plugin } }
 
+// --- uninstall: the server refuses while enabled or in use (409 with the processes) and when Keycloak fails (502) ---
+const removing = ref(null)
+const removeError = ref(null)
+const askRemove = (plugin) => { removeError.value = null; removing.value = plugin }
+const doRemove = () => run('Đang gỡ plugin…', async () => {
+  removeError.value = null
+  try {
+    await api(`/admin/plugins/${encodeURIComponent(removing.value.id)}`, { method: 'DELETE' })
+    toast({ title: 'Đã gỡ plugin', message: 'Lịch sử chạy vẫn được giữ.' })
+    removing.value = null
+    await load()
+  } catch (e) {
+    removeError.value = failure(e)
+  }
+})
+
+const tab = ref('installed')
+const TABS = [{ id: 'installed', name: 'Đã cài' }, { id: 'catalog', name: 'Danh mục' }]
+
 onMounted(load)
 watch(inject(RELOAD), load)
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div role="tablist" aria-label="Các mục plugin" class="mb-4 flex flex-wrap gap-2">
+    <button v-for="x in TABS" :id="`plugin-tab-${x.id}`" :key="x.id" type="button" role="tab" :aria-selected="tab === x.id" :aria-controls="`plugin-panel-${x.id}`"
+      class="h-10 cursor-pointer rounded-button border px-4 text-body font-semibold"
+      :class="tab === x.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper'" @click="tab = x.id">
+      {{ x.name }}
+    </button>
+  </div>
+  <div id="plugin-panel-catalog" role="tabpanel" aria-labelledby="plugin-tab-catalog" :hidden="tab !== 'catalog'">
+    <PluginCatalog :busy="busy" @changed="load" />
+  </div>
+  <div id="plugin-panel-installed" role="tabpanel" aria-labelledby="plugin-tab-installed" :hidden="tab !== 'installed'" class="flex flex-col gap-4">
     <UiAlert v-if="pageError" tone="error">
       <span>{{ pageError }}</span>
       <UiButton v-if="!loaded" variant="link" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
@@ -175,7 +206,11 @@ watch(inject(RELOAD), load)
           <span class="block font-mono text-micro text-fog">{{ row.id }}</span>
         </template>
         <template #cell-version="{ row }"><span class="font-mono">{{ row.version }}</span></template>
-        <template #cell-enabled="{ row }"><UiBadge :tone="row.enabled ? 'good' : 'neutral'">{{ row.enabled ? 'Đang bật' : 'Đang tắt' }}</UiBadge></template>
+        <template #cell-enabled="{ row }">
+          <UiBadge :tone="row.enabled ? 'good' : 'neutral'">{{ row.enabled ? 'Đang bật' : 'Đang tắt' }}</UiBadge>
+          <UiBadge class="ml-1.5">{{ sourceLabel(row.source) }}</UiBadge>
+          <UiAlert v-if="row.disabled_reason && !row.enabled" tone="error" class="mt-1.5">{{ row.disabled_reason }}</UiAlert>
+        </template>
         <template #cell-used="{ row }">{{ row.usedBy?.length ?? 0 }}</template>
         <template #cell-last="{ row }">
           <span v-if="row.runs?.length" class="flex flex-wrap items-center gap-2">
@@ -188,6 +223,7 @@ watch(inject(RELOAD), load)
           <UiButton v-if="row.enabled" variant="link" :disabled="!!busy" :aria-label="`Tắt ${row.id}`" @click="ask('disable', row)">Tắt</UiButton>
           <UiButton v-else variant="link" :disabled="!!busy" :aria-label="`Bật ${row.id}`" @click="setEnabled(row, true)">Bật</UiButton>
           <UiButton variant="link" :disabled="!!busy" :aria-label="`Cấp lại secret của ${row.id}`" @click="ask('secret', row)">Cấp lại secret</UiButton>
+          <UiButton variant="link" :disabled="!!busy" :aria-label="`Gỡ ${row.id}`" @click="askRemove(row)">Gỡ</UiButton>
         </template>
       </UiTable>
     </UiPanel>
@@ -253,6 +289,18 @@ watch(inject(RELOAD), load)
         <div><UiButton :disabled="!!busy" @click="makeSecret(secretView.id)">Tạo secret</UiButton></div>
       </template>
     </div>
+  </UiDialog>
+
+  <UiDialog :open="!!removing" danger :busy="!!busy" confirm-label="Gỡ plugin" :title="`Gỡ plugin ${removing?.id}?`"
+    description="Plugin biến mất khỏi danh sách và client Keycloak của nó bị xóa. Lịch sử chạy vẫn được giữ; có thể cài lại sau."
+    @close="removing = null" @confirm="doRemove">
+    <UiAlert v-if="removeError" tone="error">
+      <p>{{ removeError.message }}</p>
+      <ul v-if="removeError.list.length" class="mt-1.5 list-disc pl-5">
+        <li v-for="item in removeError.list" :key="item">{{ item }}</li>
+      </ul>
+    </UiAlert>
+    <p v-if="removing?.enabled" class="text-body text-fog">Plugin đang bật: hãy tắt trước khi gỡ.</p>
   </UiDialog>
 
   <UiDialog :open="!!confirming" danger :busy="!!busy" :confirm-label="confirming?.kind === 'disable' ? 'Tắt plugin' : 'Cấp lại secret'"
