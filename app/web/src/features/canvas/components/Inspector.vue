@@ -28,6 +28,7 @@ import FactRow from './FactRow.vue'
 import RuleForm from '../forms/RuleForm.vue'
 import ScreeningPanel from '../forms/ScreeningPanel.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
+import PluginPanel from '../forms/PluginPanel.vue'
 import WritePanel from '../forms/WritePanel.vue'
 import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
@@ -40,7 +41,7 @@ const props = defineProps({ ...formProps, assistantNotes: { type: Array, default
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable'])
 const FORM = {
   approval: ApprovalPanel, approvalTask: ApprovalPanel, staff: ApprovalPanel, revise: RevisePanel, end: EndForm,
-  lookup: LookupPanel, screening: ScreeningPanel, issue: IssuePanel, issueTask: IssuePanel, rule: RuleForm, branch: BranchPanel, write: WritePanel,
+  lookup: LookupPanel, screening: ScreeningPanel, issue: IssuePanel, issueTask: IssuePanel, rule: RuleForm, branch: BranchPanel, write: WritePanel, plugin: PluginPanel,
 }
 // The rule block's popup (its first rules are read in the panel).
 const expanded = ref(false)
@@ -70,7 +71,7 @@ const canSetup = computed(() => props.node.kind in SETUP_ID && !(props.node.kind
 async function openSetup(target = null) {
   if (target?.kind === 'name') { tab.value = 'set'; await editName(); return }
   if (target?.kind === 'timer') { tab.value = 'set'; await nextTick(); timerEditor.value?.focus?.(target.focusPart); return }
-  if (target?.kind === 'write') { tab.value = 'set'; await nextTick(); form.value?.openSetup?.(target); return }
+  if (target?.kind === 'write' || target?.kind === 'plugin') { tab.value = 'set'; await nextTick(); form.value?.openSetup?.(target); return }
   if (!canSetup.value) return
   if (props.node.kind === 'rule') {
     ruleTarget.value = target ? { ...target, _seq: ++ruleSeq } : null

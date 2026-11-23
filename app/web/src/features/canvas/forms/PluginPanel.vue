@@ -1,0 +1,62 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The plugin block's Thiết lập tab: which plugin it is, its settings, the form field each read takes, and where the data goes. -->
+<script setup>
+import { computed, nextTick } from 'vue'
+import UiBadge from '../../../ui/UiBadge.vue'
+import UiField from '../../../ui/UiField.vue'
+import UiSelect from '../../../ui/UiSelect.vue'
+import { control } from '../../../ui/classes.js'
+import { formProps } from './form-props.js'
+import { manifestOf, pluginChoices } from './plugin-options.js'
+
+const props = defineProps(formProps)
+const emit = defineEmits(['ops'])
+const p = computed(() => props.node.props)
+const m = computed(() => manifestOf(props.catalog, props.node))
+const set = (path, value) => emit('ops', [{ op: 'setProps', id: props.node.id, path, value }])
+// A cleared setting leaves the key out, so the server reads it as "not set".
+const setConfig = (id, value) => {
+  const { [id]: _, ...rest } = p.value.config
+  set('props.config', value === '' || value === undefined ? rest : { ...rest, [id]: value })
+}
+const setNumber = (id, text) => setConfig(id, text.trim() === '' ? '' : Number(text))
+const setInput = (id, value) => set('props.inputs', { ...p.value.inputs, [id]: value })
+const egress = computed(() => (m.value?.egress ?? []))
+
+// Focus the control a finding points at (its input or setting), else the first one.
+async function openSetup(target = null) {
+  await nextTick()
+  const id = target?.input ? `i-pl-in-${target.input}` : target?.config ? `i-pl-cf-${target.config}` : null
+  const el = (id && document.getElementById(id)) || document.querySelector('[id^="i-pl-"]')
+  el?.scrollIntoView?.({ block: 'center' })
+  el?.focus?.()
+}
+defineExpose({ openSetup })
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-col gap-1.5">
+      <div class="text-body font-semibold">{{ m ? m.title : p.plugin }}</div>
+      <div class="text-micro text-fog">{{ m ? `${m.id}@${m.version}` : `${p.plugin}@${p.major}` }}</div>
+      <UiBadge v-if="!m" tone="wait">Plugin chưa cài hoặc đang tắt</UiBadge>
+    </div>
+    <template v-if="m">
+      <section v-if="m.config.length" class="flex flex-col gap-3" aria-label="Cấu hình">
+        <h4 class="text-body font-semibold">Cấu hình</h4>
+        <UiField v-for="c in m.config" :id="`i-pl-cf-${c.id}`" :key="c.id" :label="c.label" :required="c.required === true">
+          <UiSelect v-if="c.type === 'enum'" :id="`i-pl-cf-${c.id}`" compact :model-value="p.config[c.id] ?? ''" placeholder="Chọn…" :options="c.options" @update:model-value="setConfig(c.id, $event)" />
+          <input v-else-if="c.type === 'long'" :id="`i-pl-cf-${c.id}`" type="number" step="1" :class="control" :value="p.config[c.id] ?? ''" @change="setNumber(c.id, $event.target.value)" />
+          <input v-else :id="`i-pl-cf-${c.id}`" type="text" :class="control" :value="p.config[c.id] ?? ''" @change="setConfig(c.id, $event.target.value)" />
+        </UiField>
+      </section>
+      <section v-if="m.reads.length" class="flex flex-col gap-3" aria-label="Dữ liệu gửi đi">
+        <h4 class="text-body font-semibold">Dữ liệu gửi đi</h4>
+        <UiField v-for="r in m.reads" :id="`i-pl-in-${r.id}`" :key="r.id" :label="r.label" required>
+          <UiSelect :id="`i-pl-in-${r.id}`" compact :model-value="p.inputs[r.id] ?? ''" placeholder="Chọn mục…" :options="pluginChoices(graph, r)" @update:model-value="setInput(r.id, $event)" />
+        </UiField>
+      </section>
+      <p class="text-small text-steel">{{ egress.length ? `Gửi dữ liệu tới: ${egress.join(', ')}` : 'Không gửi dữ liệu ra ngoài' }}</p>
+    </template>
+  </div>
+</template>

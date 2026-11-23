@@ -3,9 +3,10 @@
 import { columnsIn } from '../forms/lookup-columns.js'
 import { parseValue } from './values.js'
 import { PORT_LABEL, titleOf } from './blocks.js'
+import { manifestOf } from '../forms/plugin-options.js'
 import { UNNAMED_COLUMN, UNNAMED_FIELD } from './labels.js'
 
-export const emptyTry = () => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false })
+export const emptyTry = () => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false, pluginPorts: {} })
 
 // The graph says string / long / enum; the form and parseValue say text / number / enum.
 const KIND = { string: 'text', long: 'number', enum: 'enum' }
@@ -34,6 +35,11 @@ export function tryInputs(graph, catalog) {
     staff: of('staff').map((n) => ({ id: n.id, name: nameOf(n), fields: n.props.fields.filter((f) => f.required === true).map(fieldOf) })),
     timed: graph.nodes.filter((n) => n.timer).map((n) => ({ id: n.id, name: nameOf(n) })),
     hasIssue: of('issue', 'issueTask').length > 0,
+    // A plugin step is never called in a dry run: its manifest says which port it takes, and the person may pick another.
+    plugins: of('plugin').flatMap((n) => {
+      const m = manifestOf(catalog, n)
+      return m ? [{ id: n.id, name: nameOf(n), ports: m.ports.map((p) => ({ value: p.id, label: p.label })) }] : []
+    }),
   }
 }
 
@@ -64,8 +70,10 @@ export function tryBody(graph, baseVersion, inputs, state) {
     for (const f of s.fields) if (!empty(state.staffValues[s.id]?.[f.id])) typed[f.id] = parseValue(f.kind, state.staffValues[s.id][f.id])
     if (Object.keys(typed).length) staffValues[s.id] = typed
   }
+  const pluginPorts = Object.fromEntries((inputs.plugins ?? []).flatMap((p) => (p.ports.some((x) => x.value === state.pluginPorts?.[p.id]) ? [[p.id, state.pluginPorts[p.id]]] : [])))
   return {
     graph, baseVersion, values, looked,
+    ...(Object.keys(pluginPorts).length && { pluginPorts }),
     ...(state.useOwnRecord && { useOwnRecord: true }),
     ...(Object.keys(readKeys).length && { readKeys }),
     choices: Object.fromEntries(inputs.approvals.map((a) => [a.id, state.choices[a.id] ?? 'duyet'])),
