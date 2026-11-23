@@ -16,7 +16,12 @@ drop_flow() {
   local list id
   list=$(kc get authentication/flows -r "$realm") || return 1
   id=$(jq -r --arg f "$flow" '.[] | select(.alias == $f) | .id' <<<"$list") || return 1
-  [ -z "$id" ] || kc delete "authentication/flows/$id" -r "$realm" >/dev/null
+  [ -z "$id" ] || kc delete "authentication/flows/$id" -r "$realm" >/dev/null || return 1
+  # Subflow names carry the flow name, so a leftover of an interrupted build is ours to remove.
+  list=$(kc get authentication/flows -r "$realm") || return 1
+  for id in $(jq -r --arg f "$flow " '.[] | select(.alias | startswith($f)) | .id' <<<"$list"); do
+    kc delete "authentication/flows/$id" -r "$realm" >/dev/null || return 1
+  done
 }
 die() {
   trap - ERR INT TERM
@@ -72,11 +77,11 @@ else
   echo "Đã bật thao tác đăng ký passkey."
 fi
 
-# Flow: copy of the built-in browser flow, its forms part replaced by loa1 (password, then OTP for users who have it) and
-# loa2 (passkey). The exact shape every part must have, as [level, provider or alias, requirement] under "<flow> forms":
-want_shape='[[1,"loa1","CONDITIONAL"],[2,"conditional-level-of-authentication","REQUIRED"],[2,"auth-username-password-form","REQUIRED"],
-  [2,"loa1-otp","CONDITIONAL"],[3,"conditional-user-configured","REQUIRED"],[3,"auth-otp-form","REQUIRED"],
-  [1,"loa2","CONDITIONAL"],[2,"conditional-level-of-authentication","REQUIRED"],[2,"webauthn-authenticator-passwordless","REQUIRED"]]'
+# Flow: copy of the built-in browser flow, its forms part replaced by "<flow> loa1" (password, then OTP for users who have it) and
+# "<flow> loa2" (passkey). The exact shape every part must have, as [level, provider or alias, requirement] under "<flow> forms":
+want_shape=$(jq -nc --arg f "$flow" '[[1,"\($f) loa1","CONDITIONAL"],[2,"conditional-level-of-authentication","REQUIRED"],[2,"auth-username-password-form","REQUIRED"],
+  [2,"\($f) loa1-otp","CONDITIONAL"],[3,"conditional-user-configured","REQUIRED"],[3,"auth-otp-form","REQUIRED"],
+  [1,"\($f) loa2","CONDITIONAL"],[2,"conditional-level-of-authentication","REQUIRED"],[2,"webauthn-authenticator-passwordless","REQUIRED"]]')
 # Prints "ok", or why the flow is wrong. Condition configs that drifted are fixed on the way (and reported).
 check_flow() {
   local ex shape id want got
@@ -115,33 +120,33 @@ build_flow() {
     kc delete "authentication/executions/$id" -r "$realm"
   done
   for lvl in 1 2; do
-    kc create "authentication/flows/$forms/executions/flow" -r "$realm" -s alias="loa$lvl" -s type=basic-flow >/dev/null || die "không tạo được nhánh loa$lvl."
-    kc create "authentication/flows/loa$lvl/executions/execution" -r "$realm" -s provider=conditional-level-of-authentication >/dev/null \
+    kc create "authentication/flows/$forms/executions/flow" -r "$realm" -s alias="$flow loa$lvl" -s type=basic-flow >/dev/null || die "không tạo được nhánh loa$lvl."
+    kc create "authentication/flows/$flow%20loa$lvl/executions/execution" -r "$realm" -s provider=conditional-level-of-authentication >/dev/null \
       || die "không thêm được điều kiện mức $lvl."
     last=$([ $lvl = 1 ] && echo auth-username-password-form || echo webauthn-authenticator-passwordless)
-    kc create "authentication/flows/loa$lvl/executions/execution" -r "$realm" -s provider=$last >/dev/null || die "không thêm được bước xác thực mức $lvl."
+    kc create "authentication/flows/$flow%20loa$lvl/executions/execution" -r "$realm" -s provider=$last >/dev/null || die "không thêm được bước xác thực mức $lvl."
   done
   # Same OTP behaviour as the built-in browser flow: asked only of users who have an authenticator app.
-  kc create "authentication/flows/loa1/executions/flow" -r "$realm" -s alias=loa1-otp -s type=basic-flow >/dev/null || die "không tạo được nhánh OTP."
+  kc create "authentication/flows/$flow%20loa1/executions/flow" -r "$realm" -s alias="$flow loa1-otp" -s type=basic-flow >/dev/null || die "không tạo được nhánh OTP."
   for last in conditional-user-configured auth-otp-form; do
-    kc create "authentication/flows/loa1-otp/executions/execution" -r "$realm" -s provider=$last >/dev/null || die "không thêm được bước OTP."
+    kc create "authentication/flows/$flow%20loa1-otp/executions/execution" -r "$realm" -s provider=$last >/dev/null || die "không thêm được bước OTP."
   done
   req() { kc update "authentication/flows/$1/executions" -r "$realm" -b "{\"id\":\"$2\",\"requirement\":\"$3\",\"priority\":$4}"; }
   id_of() { kc get "authentication/flows/$1/executions" -r "$realm" | jq -r --arg k "$2" '[.[] | select(.providerId == $k or .displayName == $k)][0].id'; }
   for lvl in 1 2; do
     # Equal priorities keep Keycloak's own order, so set them: the condition must be evaluated first.
-    req "$forms" "$(id_of "$forms" loa$lvl)" CONDITIONAL $lvl
-    cond=$(id_of loa$lvl conditional-level-of-authentication)
-    req loa$lvl "$cond" REQUIRED 0
+    req "$forms" "$(id_of "$forms" "$flow loa$lvl")" CONDITIONAL $lvl
+    cond=$(id_of "$flow%20loa$lvl" conditional-level-of-authentication)
+    req "$flow%20loa$lvl" "$cond" REQUIRED 0
     last=$([ $lvl = 1 ] && echo auth-username-password-form || echo webauthn-authenticator-passwordless)
-    req loa$lvl "$(id_of loa$lvl $last)" REQUIRED 10
+    req "$flow%20loa$lvl" "$(id_of "$flow%20loa$lvl" $last)" REQUIRED 10
     age=$([ $lvl = 1 ] && echo 36000 || echo 0)
     kc create "authentication/executions/$cond/config" -r "$realm" \
-      -b "{\"alias\":\"loa$lvl-cond\",\"config\":{\"loa-condition-level\":\"$lvl\",\"loa-max-age\":\"$age\"}}" >/dev/null || die "không đặt được điều kiện mức $lvl."
+      -b "{\"alias\":\"$flow loa$lvl-cond\",\"config\":{\"loa-condition-level\":\"$lvl\",\"loa-max-age\":\"$age\"}}" >/dev/null || die "không đặt được điều kiện mức $lvl."
   done
-  req loa1 "$(id_of loa1 loa1-otp)" CONDITIONAL 20
-  req loa1-otp "$(id_of loa1-otp conditional-user-configured)" REQUIRED 0
-  req loa1-otp "$(id_of loa1-otp auth-otp-form)" REQUIRED 10
+  req "$flow%20loa1" "$(id_of "$flow%20loa1" "$flow loa1-otp")" CONDITIONAL 20
+  req "$flow%20loa1-otp" "$(id_of "$flow%20loa1-otp" conditional-user-configured)" REQUIRED 0
+  req "$flow%20loa1-otp" "$(id_of "$flow%20loa1-otp" auth-otp-form)" REQUIRED 10
   trap - ERR INT TERM; building=
 }
 
