@@ -116,7 +116,7 @@ Quyền để BFF tạo client plugin: tài khoản dịch vụ `placetflow-user
 
 `scripts/setup-passkey.sh` (do `scripts/up.sh` tự chạy, an toàn khi chạy lại, mỗi bước in một dòng, "không đổi" nếu đã có) chuẩn bị Keycloak để một bước xử lý có thể đòi người duyệt xác nhận lại bằng passkey:
 
-- Đặt bản đồ mức xác thực của realm `placetflow`: `pw` = mức 1 (mật khẩu hoặc đăng nhập Google), `passkey` = mức 2.
+- Đặt bản đồ mức xác thực của realm `placetflow`: `pw` = mức 1 (mật khẩu; đăng nhập Google tính là mức 1 chưa được thử), `passkey` = mức 2.
 - Bật thao tác đăng ký passkey (WebAuthn không mật khẩu; không bắt buộc với ai) và đặt chính sách: tên `PlacetFlow`, bắt buộc xác minh người dùng, khóa lưu trên thiết bị.
 - Tạo luồng đăng nhập `placetflow-buoc-them` (bản sao luồng `browser` có thêm hai nhánh theo mức) và gắn làm luồng đăng nhập của realm. Mức 1 là mật khẩu, rồi mã OTP nếu người dùng đã cài ứng dụng xác thực (giữ như luồng `browser` cũ); mức 2 luôn hỏi lại passkey.
 

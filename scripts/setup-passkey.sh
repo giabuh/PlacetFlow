@@ -86,8 +86,10 @@ check_flow() {
     | if $i == null then [] else .[$i+1:] end | (map(.level == 0) | index(true)) as $end
     | (if $end == null then . else .[:$end] end) | map([.level, (.providerId // .displayName), .requirement])' <<<"$ex")
   [ "$(jq -c . <<<"$want_shape")" = "$shape" ] || { echo "cấu trúc khác mong đợi"; return; }
-  jq -e '[.[] | select(.level == 0) | .providerId] | (index("auth-cookie") != null) and (index("identity-provider-redirector") != null)' <<<"$ex" >/dev/null \
-    || { echo "thiếu cookie hoặc chuyển hướng nhà cung cấp danh tính"; return; }
+  jq -e --arg forms "$flow forms" '[.[] | select(.level == 0) | [(.providerId // .displayName), .requirement]] as $t
+    | ($t | index([["auth-cookie", "ALTERNATIVE"]])) != null and ($t | index([["identity-provider-redirector", "ALTERNATIVE"]])) != null
+      and ($t | index([[$forms, "ALTERNATIVE"]])) != null' <<<"$ex" >/dev/null \
+    || { echo "cookie, chuyển hướng nhà cung cấp danh tính hoặc nhánh forms sai hoặc thiếu"; return; }
   for lvl in 1 2; do
     want="{\"loa-condition-level\":\"$lvl\",\"loa-max-age\":\"$([ $lvl = 1 ] && echo 36000 || echo 0)\"}"
     # the condition executions come in order: loa1's first, loa2's second
@@ -143,21 +145,30 @@ build_flow() {
   trap - ERR INT TERM; building=
 }
 
+# A built flow is bound only after it reads back as the exact shape; otherwise it is removed and the realm keeps its flow.
+verify_built() {
+  local v
+  building=1
+  v=$(check_flow)
+  [ "$v" = ok ] || die "luồng $flow vừa dựng không đúng ($v); đã xóa, realm giữ luồng hiện tại."
+  building=
+}
+
 flows=$(kc get authentication/flows -r "$realm") || die "không đọc được danh sách luồng đăng nhập."
 if jq -e --arg f "$flow" 'any(.[]; .alias == $f)' <<<"$flows" >/dev/null; then
   verdict=$(check_flow)
   if [ "$verdict" = ok ]; then
     echo "Luồng $flow: không đổi."
   elif [ "$(bound)" = "$flow" ]; then
-    die "luồng $flow đang dùng nhưng sai ($verdict); không tự sửa. Chạy ./scripts/setup-passkey.sh --undo rồi kiểm tra lại luồng trong trang quản trị Keycloak."
+    die "luồng $flow đang dùng nhưng sai ($verdict); không tự sửa. Chạy ./scripts/setup-passkey.sh --undo rồi kiểm tra lại luồng trong trang quản trị Keycloak (chạy lại script sau --undo sẽ dựng lại luồng và bỏ mọi sửa tay)."
   else
     echo "Luồng $flow có sẵn nhưng sai ($verdict): xóa và dựng lại." >&2
     drop_flow || die "không xóa được luồng $flow cũ."
-    build_flow
+    build_flow; verify_built
     echo "Đã dựng lại luồng $flow."
   fi
 else
-  build_flow
+  build_flow; verify_built
   echo "Đã tạo luồng $flow (mật khẩu, kèm OTP nếu có, là mức 1; passkey là mức 2)."
 fi
 
