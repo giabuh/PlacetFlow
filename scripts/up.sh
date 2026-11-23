@@ -29,6 +29,7 @@ if ! docker compose up -d --wait; then
 fi
 # Like the seed below: a failed plugin grant only disables installing plugins, so warn and keep starting.
 ./scripts/setup-plugin.sh || echo "Cảnh báo: chưa cài được plugin cho tới khi chạy lại: ./scripts/setup-plugin.sh" >&2
+./scripts/setup-passkey.sh || echo "Cảnh báo: chưa bật được passkey cho tới khi chạy lại: ./scripts/setup-passkey.sh" >&2
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
 # Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.

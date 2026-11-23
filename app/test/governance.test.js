@@ -264,3 +264,12 @@ test('internal app routes (/noi-bo/*) are not reachable through the public gatew
   assert.match(block, /priority:\s*10/)
   assert.match(block, /return function\(\) return 404\b/)
 })
+
+test('up.sh runs the passkey step-up setup, which sets the LoA map, the two-level flow and binds it as the realm browser flow', { skip }, () => {
+  assert.match(read('scripts/up.sh'), /\.\/scripts\/setup-passkey\.sh/)
+  const sh = read('scripts/setup-passkey.sh')
+  for (const part of ['acr.loa.map', '"pw":1', '"passkey":2', 'loa-max-age', 'webauthn-authenticator-passwordless',
+    'webauthn-register-passwordless', 'placetflow-buoc-them', '--undo', 'browserFlow']) {
+    assert.ok(sh.includes(part), `setup-passkey.sh lacks ${part}`)
+  }
+})

@@ -112,6 +112,20 @@ Dịch vụ lấy token ở địa chỉ nội bộ `http://keycloak:8080/auth/.
 
 Quyền để BFF tạo client plugin: tài khoản dịch vụ `placetflow-users` cần `view-clients` và `manage-clients` của `realm-management`. File realm có sẵn các quyền này, nhưng chỉ được nhập một lần, nên `scripts/setup-plugin.sh` cấp thêm cho realm đã tồn tại và `scripts/up.sh` tự chạy nó (an toàn khi chạy lại, không in secret). Cổng APISIX chỉ cho `placetflow-users` đọc và tạo client có tên `plugin-*`: `GET /clients` bắt buộc `?clientId=plugin-*`, và `POST /clients` bị kiểm thân (`id` bằng `clientId`, các cờ khóa chặt cố định). Một client `plugin-<id>` đã có sẵn mà chưa khóa chặt bị từ chối khi cài plugin.
 
+## Xác thực bằng passkey (vân tay / Face ID)
+
+`scripts/setup-passkey.sh` (do `scripts/up.sh` tự chạy, an toàn khi chạy lại, mỗi bước in một dòng, "không đổi" nếu đã có) chuẩn bị Keycloak để một bước xử lý có thể đòi người duyệt xác nhận lại bằng passkey:
+
+- Đặt bản đồ mức xác thực của realm `placetflow`: `pw` = mức 1 (mật khẩu hoặc đăng nhập Google), `passkey` = mức 2.
+- Bật thao tác đăng ký passkey (WebAuthn không mật khẩu; không bắt buộc với ai) và đặt chính sách: tên `PlacetFlow`, bắt buộc xác minh người dùng, khóa lưu trên thiết bị.
+- Tạo luồng đăng nhập `placetflow-buoc-them` (bản sao luồng `browser` có thêm hai nhánh theo mức) và gắn làm luồng đăng nhập của realm. Mức 2 luôn hỏi lại passkey.
+
+Người dùng không thấy gì khác cho tới khi một quy trình đòi passkey: đăng nhập thường vẫn bằng mật khẩu hoặc Google, token cấp bằng mật khẩu (direct grant) không đổi. File realm không bị sửa; script áp dụng cho cả cài mới và cài cũ. Cần Keycloak đang chạy, nếu không script thoát với mã lỗi (`up.sh` chỉ cảnh báo, chạy lại sau).
+
+Nếu luồng `placetflow-buoc-them` đã bị sửa tay, script giữ nguyên, in cảnh báo và vẫn gắn nó.
+
+Hoàn tác: `./scripts/setup-passkey.sh --undo` gắn lại luồng `browser` có sẵn (một lệnh, luồng tùy biến vẫn còn); chạy `./scripts/setup-passkey.sh` để bật lại.
+
 ## Webhook ra
 
 PlacetFlow gửi sự kiện sang một hệ thống khác của tổ chức (n8n, Node-RED, Zapier, Kestra hay phần mềm tự viết) bằng một yêu cầu `POST` có chữ ký. Webhook chạy độc lập với Chat: Chat tắt thì webhook vẫn gửi.

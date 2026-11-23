@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/init-env.sh >/dev/null
 set -a; . ./.env; set +a
-kc=http://127.0.0.1:8081/auth
+kc=${KEYCLOAK_ADMIN_URL:-http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8081}/auth}
+echo "Keycloak quản trị: $kc (dự án compose ${COMPOSE_PROJECT_NAME:-placetflow})"
 R=$kc/admin/realms/placetflow
 die() { echo "Chưa cấp được quyền quản lý client plugin: $1" >&2; exit 1; }
 token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=admin \
