@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { checkManifest, topicOf, majorOf, MAX_MANIFEST } from '../manifest.js'
+
+const dir = new URL('./fixtures/', import.meta.url)
+const load = (f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'))
+
+test('the sample manifest is valid', () => {
+  const r = checkManifest(load('mst-check.json'))
+  assert.deepEqual(r.problems, [])
+  assert.equal(r.manifest.id, 'mst-check')
+  assert.equal(topicOf(r.manifest), 'plugin.mst-check.v1')
+})
+
+for (const f of readdirSync(dir).filter((f) => f.startsWith('bad-'))) {
+  test(`${f} is refused with a Vietnamese problem`, () => {
+    const r = checkManifest(load(f))
+    assert.equal(r.manifest, null)
+    assert.ok(r.problems.length > 0)
+    assert.match(r.problems.join(' '), /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i)
+  })
+}
+
+test('limits and helpers', () => {
+  assert.equal(majorOf('2.3.4'), 2)
+  assert.deepEqual(checkManifest(null).problems.length > 0, true)
+  const m = load('mst-check.json')
+  m.description = 'x'.repeat(MAX_MANIFEST)
+  assert.ok(checkManifest(m).problems.some((p) => p.includes('64 KB')))
+  const many = load('mst-check.json')
+  many.reads = Array.from({ length: 21 }, (_, i) => ({ id: `r${i}`, label: 'x', type: 'string' }))
+  assert.equal(checkManifest(many).manifest, null)
+  const dup = load('mst-check.json')
+  dup.ports = [{ id: 'valid', label: 'A' }, { id: 'valid', label: 'B' }]
+  assert.equal(checkManifest(dup).manifest, null)
+  const tw = load('mst-check.json')
+  tw.tryResult.writes = { normalized: 5 }
+  assert.equal(checkManifest(tw).manifest, null)
+})
+
+test('the JSON Schema file mirrors the top-level contract', () => {
+  const s = JSON.parse(readFileSync(new URL('../../../../docs/schema/plugin.schema.json', import.meta.url), 'utf8'))
+  assert.equal(s.additionalProperties, false)
+  assert.deepEqual(s.required, ['schema', 'id', 'version', 'license', 'title', 'config', 'reads', 'writes', 'ports', 'tryResult', 'egress'])
+})
