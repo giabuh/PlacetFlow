@@ -2,7 +2,8 @@
 // Admin routes for plugins: preview, install or upgrade, enable or disable, rotate the secret, list.
 import { HttpError } from '../errors.js'
 import { adminGuard } from '../org/users.js'
-import { checkManifest, majorOf, topicOf } from './manifest.js'
+import { checkCoreVersion, checkManifest, majorOf, topicOf } from './manifest.js'
+import { coreVersion } from '../version.js'
 import { pluginClients } from './keycloak.js'
 import { getPlugin, listPlugins, recentRuns, savePlugin, setEnabled } from './registry.js'
 
@@ -27,6 +28,7 @@ function defaultDeployedUsing({ gw, bffToken }) {
 export function pluginRoutes(app, { gw, bffToken, idp, deps = {} }) {
   const db = { gw, bffToken }
   const clients = deps.clients ?? pluginClients(idp)
+  const tooNew = (m) => (m ? checkCoreVersion(m, (deps.coreVersion ?? coreVersion)()) : null)
   const deployedUsing = deps.deployedUsing ?? defaultDeployedUsing(db)
 
   const known = async (id) => {
@@ -37,6 +39,7 @@ export function pluginRoutes(app, { gw, bffToken, idp, deps = {} }) {
   app.post('/api/admin/plugins/preview', BODY, async (req) => {
     adminGuard(req)
     const { manifest, problems } = checkManifest(req.body?.manifest)
+    if (tooNew(manifest)) problems.push(tooNew(manifest))
     const old = manifest ? await getPlugin(db, manifest.id) : null
     return { manifest, problems, warnings: [], upgrade: old ? { from: old.version, major: majorOf(manifest.version) !== majorOf(old.version) } : null }
   })
@@ -45,6 +48,7 @@ export function pluginRoutes(app, { gw, bffToken, idp, deps = {} }) {
   app.post('/api/admin/plugins', BODY, async (req, reply) => {
     adminGuard(req)
     const { manifest, problems } = checkManifest(req.body?.manifest)
+    if (tooNew(manifest)) problems.push(tooNew(manifest))
     if (problems.length) return reply.code(400).send({ message: problems[0], problems })
     const old = await getPlugin(db, manifest.id)
     if (old && majorOf(old.version) !== majorOf(manifest.version)) {

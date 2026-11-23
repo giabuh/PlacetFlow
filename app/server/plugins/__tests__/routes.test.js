@@ -10,7 +10,7 @@ const ADMIN = { username: 'quan.tri', roles: ['quan-tri-he-thong'], token: 'u' }
 const NOT_ADMIN = { username: 'nv', roles: ['nhan-vien'], token: 'u' }
 
 // api.plugin and api.plugin_run in a Map; `used` is what deployedUsing answers for a topic.
-async function harness(t, { user = ADMIN, rows = [], used = {}, ensure, regenerate } = {}) {
+async function harness(t, { user = ADMIN, rows = [], used = {}, ensure, regenerate, core } = {}) {
   const table = new Map(rows.map((r) => [r.id, r]))
   const writes = []
   const ensured = []
@@ -36,7 +36,7 @@ async function harness(t, { user = ADMIN, rows = [], used = {}, ensure, regenera
   }
   const deployedUsing = async (topic) => used[topic] ?? []
   const logger = { level: 'silent' }
-  const app = await buildApp({ logger, gw, idp: async () => ({ status: 200, body: [] }), bffToken: async () => 'service', verifyUser: async () => user, clients, deployedUsing })
+  const app = await buildApp({ logger, gw, idp: async () => ({ status: 200, body: [] }), bffToken: async () => 'service', verifyUser: async () => user, clients, deployedUsing, ...(core ? { coreVersion: () => core } : {}) })
   t.after(() => app.close())
   const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
   return { call, table, writes, ensured }
@@ -169,4 +169,22 @@ test('the list carries the processes using each plugin and its recent runs', asy
   assert.equal(res.json()[0].id, 'mst-check')
   assert.deepEqual(res.json()[0].usedBy, [{ key: 'kiem-tra', name: 'Kiểm tra' }])
   assert.equal(res.json()[0].runs[0].outcome, 'done')
+})
+
+test('a plugin that needs a newer core is refused and not saved', async (t) => {
+  const { call, table, ensured } = await harness(t, { core: '0.1.0' })
+  const res = await call('/api/admin/plugins', { manifest: { ...GOOD, minCore: '0.2.0' } })
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, 'Plugin cần PlacetFlow từ 0.2.0')
+  assert.equal(table.size + ensured.length, 0)
+  assert.equal((await call('/api/admin/plugins', { manifest: { ...GOOD, minCore: '0.1.0' } })).statusCode, 200)
+  const pv = await call('/api/admin/plugins/preview', { manifest: { ...GOOD, minCore: '9.0.0' } })
+  assert.ok(pv.json().problems.includes('Plugin cần PlacetFlow từ 9.0.0'))
+})
+
+test('GET /api/version answers the core version to a signed-in user', async (t) => {
+  const { call } = await harness(t, { user: NOT_ADMIN })
+  const res = await call('/api/version', undefined, 'GET')
+  assert.equal(res.statusCode, 200)
+  assert.match(res.json().version, /^\d+\.\d+\.\d+/)
 })

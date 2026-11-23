@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { checkManifest, topicOf, majorOf, MAX_MANIFEST } from '../manifest.js'
+import { checkCoreVersion, checkManifest, topicOf, majorOf, MAX_MANIFEST } from '../manifest.js'
 
 const dir = new URL('./fixtures/', import.meta.url)
 const schemaUrl = new URL('../../../../docs/schema/plugin.schema.json', import.meta.url)
@@ -58,4 +58,35 @@ test('the JSON Schema file mirrors the top-level contract', { skip: noDocs }, ()
   const s = JSON.parse(readFileSync(schemaUrl, 'utf8'))
   assert.equal(s.additionalProperties, false)
   assert.deepEqual(s.required, ['schema', 'id', 'version', 'license', 'title', 'config', 'reads', 'writes', 'ports', 'tryResult', 'egress'])
+})
+
+const SHA = 'a'.repeat(64)
+const extra = (o) => checkManifest({ ...load('mst-check.json'), ...o })
+test('the optional catalog keys are accepted when well formed', () => {
+  const r = extra({ author: { name: 'Nam', url: 'https://nam.example' }, homepage: 'https://h.example/x', repository: 'https://git.example/r',
+    runtime: { image: `ghcr.io/nam/mst@sha256:${SHA}` }, minCore: '0.1.0' })
+  assert.deepEqual(r.problems, [])
+})
+test('bad catalog keys are named', () => {
+  const bad = (o, text) => assert.ok(extra(o).problems.some((p) => p.includes(text)), text)
+  bad({ runtime: { image: 'ghcr.io/nam/mst:1.0' } }, 'Ảnh container phải ghim theo mã sha256')
+  bad({ runtime: { image: `x@sha256:${SHA.toUpperCase()}` } }, 'sha256')
+  bad({ runtime: { image: `ghcr.io/nam/mst@sha256:${SHA}`, extra: 1 } }, 'runtime')
+  bad({ homepage: 'http://h.example' }, 'homepage')
+  bad({ repository: 'https://' + 'a'.repeat(300) }, 'repository')
+  bad({ author: { name: 'x'.repeat(81) } }, 'author.name')
+  bad({ author: { name: 'x', url: 'http://u' } }, 'author.url')
+  bad({ author: { name: 'x', email: 'e' } }, 'author')
+  bad({ minCore: '1.2' }, 'minCore')
+})
+test('checkCoreVersion refuses a manifest that needs a newer core', () => {
+  assert.equal(checkCoreVersion({ minCore: '1.2.0' }, '1.10.0'), null)
+  assert.equal(checkCoreVersion({}, '0.0.1'), null)
+  assert.equal(checkCoreVersion({ minCore: '0.2.0' }, '0.1.9'), 'Plugin cần PlacetFlow từ 0.2.0')
+  assert.equal(checkCoreVersion({ minCore: '1.0.0' }, '1.0.0'), null)
+})
+test('the JSON Schema file has the catalog keys', { skip: noDocs }, () => {
+  const p = JSON.parse(readFileSync(schemaUrl, 'utf8')).properties
+  for (const k of ['author', 'homepage', 'repository', 'runtime', 'minCore']) assert.ok(p[k], k)
+  assert.match(`x@sha256:${SHA}`, new RegExp(p.runtime.properties.image.pattern))
 })
