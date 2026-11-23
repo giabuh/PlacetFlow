@@ -95,7 +95,9 @@ test('DMN tables: allowed inputs, plain entries, and a found-guard on every look
   // The pinned key (<id>__<32 hex>) must fit Flowable's varchar(255) key column with room to spare.
   assert.doesNotThrow(() => validateDmn(goodDmn.replace('thu_dieuKien', `k${'a'.repeat(63)}`), ctx))
   rejects(() => validateDmn(goodDmn.replace('thu_dieuKien', `k${'a'.repeat(64)}`), ctx), /Khóa DMN .*64/)
-  rejects(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', `id="k${'a'.repeat(64)}"`), SOURCES), /Khóa quy trình .*64/)
+  // key:version:uuid must fit Flowable's 64 characters or the definition id loses its key (22 holds up to version 9999).
+  rejects(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', `id="k${'a'.repeat(22)}"`), SOURCES), /Khóa quy trình .*22/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', `id="k${'a'.repeat(21)}"`), SOURCES))
   rejects(() => validateDmn(goodDmn.replace('<decisionTable', '<decisionService id="z"/><decisionTable'), ctx), /decisionService/)
   rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [] }, SOURCES), /Thiếu tệp DMN/)
   rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [goodDmn, goodDmn] }, SOURCES), /trùng/)

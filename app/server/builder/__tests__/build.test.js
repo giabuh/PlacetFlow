@@ -74,6 +74,16 @@ test('escalateIf rechecks, then goes on only if it matches, otherwise straight t
   assert.deepEqual(flowTo(graphOf(build(routed, SOURCES).bpmn), 'recheckRule'), ['gwAfterTp'], 'no route unless escalateIf reads capDuyet')
 })
 
+test('T13 a listed escalateIf gives one flow per level to the same step, each one comparison, and the package still validates', () => {
+  const s = normalizeSpec(load('../../../processes/specs/duyet-to-trinh.json'))
+  s.approvals[0].escalateIf.value = ['ban-giam-doc', 'truong-phong']
+  const out = build(s, SOURCES)
+  assert.deepEqual(flowTo(graphOf(out.bpmn), 'gwAfterTp'), ['bgdReview', 'issue'])
+  const conds = byTag(parseXml(out.bpmn), NS.bpmn, 'sequenceFlow').filter((f) => f.getAttribute('id').startsWith('escalateTp')).map((f) => [f.getAttribute('id'), f.textContent.trim()])
+  assert.deepEqual(conds, [['escalateTp', "${capDuyet == 'ban-giam-doc'}"], ['escalateTpOr2', "${capDuyet == 'truong-phong'}"]])
+  assert.equal(valid(out).key, s.key)
+})
+
 test('exceptionNote is on the last step and on a step with escalateIf, not on any other', () => {
   const spec = company()
   spec.approvals.unshift({ id: 'dauReview', name: 'Đầu', group: ['nhan-vien'], decisions: ['duyet', 'tu-choi'] })

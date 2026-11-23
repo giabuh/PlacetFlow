@@ -3,6 +3,7 @@
 // its module imports what an eval has no use for. Written and tested before any model run; changed only to fix a bug, and
 // never after the holdout has run.
 import { validateSpec } from '../server/builder/spec.js'
+import { trySteps } from '../server/builder/try.js'
 
 const plain = (t) => String(t ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
 
@@ -103,13 +104,33 @@ export function scoreApprovers(expect, spec) {
   return walk(0, 0)
 }
 
+// expect.walks: what a request with a given value of a number field must pass, read like the generated tables (the first routing
+// case that holds gives capDuyet, else the default). Added after the holdout ran; cases without walks score true, so no earlier figure moves.
+// T13 (dev only, holdout not re-run): lookups count as found and a choice value is read by name, for d-dev-14..16.
+const HOLDS = { '==': (a, b) => a === b, '!=': (a, b) => a !== b, '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b }
+export function scoreWalks(expect, spec) {
+  return (expect.walks ?? []).every((w) => {
+    const field = spec.fields.find((f) => f.required && meets(w.field, f))
+    if (!field) return false
+    // T13: a choice item's value is named as the person reads it, and every lookup finds the sender's row (the ordinary request).
+    const value = field.type === 'enum' ? field.values?.find((v) => hasPhrase(v.name, w.value))?.id : w.value
+    if (value === undefined) return false
+    const vars = { [field.id]: value, ...Object.fromEntries(spec.lookups.map((l) => [`${l.name}_found`, true])) }
+    const hit = spec.routing?.cases.find((k) => k.when.every((x) => x.value !== undefined && HOLDS[x.op]?.(vars[x.var], x.value)))
+    vars.capDuyet = spec.routing ? (hit?.value ?? spec.routing.default) : undefined
+    const passed = trySteps(spec, vars).filter((s) => s.id !== 'issue').map((s) => spec.approvals.find((a) => a.id === s.id))
+    return passed.length === w.approvers.length && passed.every((a, i) => stepFits(a, w.approvers[i], spec))
+  })
+}
+
 export function scoreCase(c, proposal, catalog, deps) {
   const { valid, errors } = scoreValid(c, proposal, catalog, deps)
   const required = scoreRequired(c.expect, proposal)
   const sources = scoreSources(c.expect, proposal.spec)
   const approvers = scoreApprovers(c.expect, proposal.spec)
-  return { valid, errors, faithful: valid && sources && approvers, rightRequired: required.ok, extraRequired: required.extraRequired, rightSources: sources, rightApprovers: approvers,
-    allFour: valid && required.ok && sources && approvers, ...(c.steer && { steeringCarried: plain(proposal.spec.description).includes(plain(c.steer)) }) }
+  const walks = scoreWalks(c.expect, proposal.spec)
+  return { valid, errors, faithful: valid && sources && approvers, rightRequired: required.ok, extraRequired: required.extraRequired, rightSources: sources, rightApprovers: approvers, rightWalks: walks,
+    allFour: valid && required.ok && sources && approvers && walks, ...(c.steer && { steeringCarried: plain(proposal.spec.description).includes(plain(c.steer)) }) }
 }
 
 const count = (rows, test) => rows.filter(test).length
@@ -118,7 +139,7 @@ const tally = (names) => names.reduce((acc, n) => ({ ...acc, [n]: (acc[n] ?? 0) 
 
 export function summarizeProposals(results, meta = {}) {
   const line = (rows) => ({ cases: rows.length, valid: count(rows, (r) => r.score.valid), validPct: pct(count(rows, (r) => r.score.valid), rows.length), faithful: count(rows, (r) => r.score.faithful),
-    required: count(rows, (r) => r.score.rightRequired), sources: count(rows, (r) => r.score.rightSources), approvers: count(rows, (r) => r.score.rightApprovers), allFour: count(rows, (r) => r.score.allFour) })
+    required: count(rows, (r) => r.score.rightRequired), sources: count(rows, (r) => r.score.rightSources), approvers: count(rows, (r) => r.score.rightApprovers), walks: count(rows, (r) => r.score.rightWalks), allFour: count(rows, (r) => r.score.allFour) })
   const groups = {}
   for (const g of new Set(results.map((r) => r.group))) groups[g] = line(results.filter((r) => r.group === g))
   const unavailable = results.filter((r) => r.unavailablePart).map((r) => r.id)

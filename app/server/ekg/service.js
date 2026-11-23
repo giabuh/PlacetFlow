@@ -6,6 +6,7 @@ import { expenseConfig, requestFacts } from './expense.js'
 import { impactOf } from './impact.js'
 import { vnToday } from './dates.js'
 import { varsOf } from '../requests/instances.js'
+import { keyOf } from '../workflow/system.js'
 import { goiYOf } from '../tro-ly/goi-y.js'
 import { nguonCu } from './nguon-cu.js'
 // The suggestion as the reviewer saw it, kept with the decision (Hộp đen counts how often it was followed).
@@ -65,7 +66,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
   }
 
   async function factsOf(svc, task, vars) {
-    return requestFacts({ pid: task.processInstanceId, processKey: String(task.processDefinitionId ?? '').split(':')[0], vars,
+    return requestFacts({ pid: task.processInstanceId, processKey: keyOf(task.processDefinitionId), vars,
       startedAt: await startOf(svc, task.processInstanceId) })
   }
 

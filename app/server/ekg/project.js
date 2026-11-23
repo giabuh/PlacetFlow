@@ -9,6 +9,7 @@ import { candidatesOf, linkState } from './quy-che.js'
 import { vnDate } from './dates.js'
 import { day } from './format.js'
 import { outcomeOf } from '../workflow/progress.js'
+import { keyOf } from '../workflow/system.js'
 import { parseTrail, varsOf } from '../requests/instances.js'
 
 const IMPORTED = { duyet: 'approved', 'tu-choi': 'rejected', 'bo-sung': 'returned' }
@@ -190,7 +191,7 @@ export function project(rows) {
   const revoked = new Set(rows.revoked)
   const openTask = new Map(rows.openTasks.map((t) => [t.processInstanceId, t]))
   for (const h of rows.instances) {
-    const pk = h.processDefinitionKey ?? String(h.processDefinitionId ?? '').split(':')[0]
+    const pk = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
     if (!expense.has(pk)) continue
     const vars = varsOf(h.variables)
     const facts = requestFacts({ pid: h.id, processKey: pk, vars, startedAt: h.startTime })

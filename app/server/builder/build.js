@@ -212,7 +212,9 @@ function flowXml(spec, ruleKey, routeKey) {
       const r = recheck(s, S, a.escalateIf.var === 'capDuyet', `gwAfter${S}`, `toAfter${S}`)
       approved = r.target
       after = [...r.xml, gateway(`gwAfter${S}`, `issueAfter${S}`, 'Cần chuyển cấp?'),
-        flow(`escalate${S}`, `gwAfter${S}`, entry(i + 1), `${a.escalateIf.var} == ${litFlow(a.escalateIf.value)}`, 'Có'), flow(`issueAfter${S}`, `gwAfter${S}`, 'issue', undefined, 'Không')]
+        // One flow per level of a listed escalateIf, so each condition stays one comparison (validate.js COMPARE).
+        ...[a.escalateIf.value].flat().map((v, n) => flow(`escalate${S}${n ? `Or${n + 1}` : ''}`, `gwAfter${S}`, entry(i + 1), `${a.escalateIf.var} == ${litFlow(v)}`, 'Có')),
+        flow(`issueAfter${S}`, `gwAfter${S}`, 'issue', undefined, 'Không')]
     } else approved = entry(i + 1)
     p.push(flow(`approved${S}`, `gwDecision${S}`, approved, "decision == 'duyet'", 'Duyệt'))
     p.push(flow(`rejected${S}`, `gwDecision${S}`, 'end-rejected', "decision == 'tu-choi'", 'Từ chối'))

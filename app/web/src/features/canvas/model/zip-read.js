@@ -8,6 +8,8 @@ export const VIEW_FILE = 'canvas-view.json'
 const MAX_SIZE = 262144
 const SLICE = 16384
 const EOCD_SPAN = 22 + 0xffff
+// The server takes at most 3 MB of package JSON, so a bigger .zip cannot be a valid package: refuse before reading it all.
+const MAX_ZIP = 3 * 1024 * 1024
 const fail = (m) => { throw new Error(m) }
 const BAD = 'Tệp nén không đọc được'
 const UNSUPPORTED = 'Tệp nén dùng định dạng chưa hỗ trợ'
@@ -133,6 +135,7 @@ export async function readPicked(files) {
   if (!files.length) fail('Hãy chọn tệp gói')
   if (files.some(isZip)) {
     if (files.length > 1) fail('Chỉ chọn một tệp .zip hoặc các tệp .bpmn20.xml và .dmn')
+    if (files[0].size > MAX_ZIP) fail('Tệp nén vượt quá 3 MB')
     return readZip(new Uint8Array(await files[0].arrayBuffer()))
   }
   if (files.length > MAX_ENTRIES) fail('Gói có quá 10 tệp')

@@ -62,6 +62,16 @@ test('steps: skip on onlyIf, stop at issuing after an escalateIf that does not m
   assert.deepEqual(trySteps(minimal(), {}).at(-1), { id: 'issue', name: 'Cấp phiếu xác nhận', group: '' })
 })
 
+test('T13 steps: a listed escalateIf goes on at any of its levels and stops at the others', () => {
+  const s = budget()
+  delete s.approvals[0].onlyIf
+  s.approvals[0].escalateIf.value = ['ban-giam-doc', 'truong-phong']
+  const ids = (v) => trySteps(s, v).map((x) => x.id)
+  assert.deepEqual(ids({ capDuyet: 'truong-phong' }), ['tpReview', 'bgdReview', 'issue'])
+  assert.deepEqual(ids({ capDuyet: 'ban-giam-doc' }), ['tpReview', 'bgdReview', 'issue'])
+  assert.deepEqual(ids({ capDuyet: 'khac' }), ['tpReview', 'issue'])
+})
+
 test('steps are a subset of the review and issue nodes of the built graph, in graph order', () => {
   const answers = [{ capDuyet: 'truong-phong' }, { capDuyet: 'ban-giam-doc' }, { cb_found: true }, { cb_found: false }, { hp_found: true }, { hp_found: false }, {}]
   for (const spec of [load('../../../processes/specs/xac-nhan-sinh-vien.json'), syllabus(), budget(), company(), minimal()]) {

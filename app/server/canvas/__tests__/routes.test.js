@@ -251,6 +251,18 @@ test('check: key-taken when creating over an existing key, by name or over anoth
   assert.ok(skipped.findings.some((f) => f.code === 'unresolved'))
 })
 
+test('a key over 22 characters is an error finding on check and a 400 on deploy, new or existing, never a codec bug', async (t) => {
+  const { call } = await harness(t)
+  const graph = graphOf('xac-nhan-sinh-vien')
+  graph.process.key = 'de-nghi-thue-dich-vu-ngoai'
+  graph.process.keySource = 'imported'
+  for (const baseVersion of [null, 1]) {
+    const checked = (await call('/api/admin/canvas/check', { graph, baseVersion })).json()
+    assert.ok(errors(checked.findings).some((f) => f.code === 'key-too-long' && /22 ký tự/.test(f.message)), JSON.stringify(checked.findings))
+    assert.equal((await call('/api/admin/canvas/deploy', { graph, baseVersion })).statusCode, 400)
+  }
+})
+
 test('a graph keyed like a system process is refused with a finding, on check and on deploy, never as a codec bug', async (t) => {
   const { call } = await harness(t)
   const graph = graphOf('xac-nhan-sinh-vien')

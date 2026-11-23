@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading a process instance and its variables: plain functions, no I/O.
 import { shownValue } from '../workflow/forms.js'
+import { keyOf } from '../workflow/system.js'
 
 export const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
-export const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null
+export { keyOf }
 // A nameless process is called by its key (forms.js processName); an instance carries only its definition id.
 export const instanceProcess = (h) => h?.processDefinitionName || keyOf(h?.processDefinitionId)
 export const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,${username},`)

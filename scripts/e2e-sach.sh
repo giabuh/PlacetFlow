@@ -212,6 +212,12 @@ task2=$(wait_task admin "$title2")
 present "a unit without a head: ban-giam-doc gets the task" "$task2"
 check "ban-giam-doc rejects it" 200 "$(status admin POST "/tasks/$task2" '{"values":{"decision":"tu-choi","comment":"Chưa cần"}}')"
 
+# Nobody decides on their own request, so a second Ban Giám đốc member (no unit, no staff row) decides what quan.tri sends.
+c=$(status admin POST /users '{"username":"bgd.an","firstName":"An","lastName":"Ban Giám đốc","email":"bgd.an@example.org","roles":["ban-giam-doc"]}')
+check "users: a second ban-giam-doc member is saved" true "$([ "$c" = 201 ] || [ "$c" = 200 ] || [ "$c" = 409 ] && echo true || echo false)"
+kc -o /dev/null -X PUT "$KR/users/$(uid_of bgd.an)/reset-password" -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password", value:$p, temporary:false}')"
+tokens[bgd.an]=$(token bgd.an)
+present "Keycloak user bgd.an signs in" "${tokens[bgd.an]}"
 # A sender missing from the staff list (quan.tri has no row in can_bo): Ban Giám đốc decides, with the reason shown.
 title3="Đề nghị của người ngoài danh sách ($run)"
 docs_admin=$(call admin GET /documents | jq length)
@@ -222,12 +228,13 @@ present "sender not in the staff list: the task is in ban-giam-doc's inbox" "$ta
 check "sender not in the staff list: the reason is shown" 1 "$(screening "$pi3" aiReview | grep -cF 'Người gửi chưa có trong danh sách nhân sự')"
 # The note is enforced when the paper is issued: without it the approval is accepted, nothing is issued, and the task
 # comes back to the approvers.
-check "approving without an exception note issues nothing" 200 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
+check "the sender may not decide on their own request" 403 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
+check "approving without an exception note issues nothing" 200 "$(status bgd.an POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
 returned_task() { local id; id=$(task_titled admin "$title3"); [ "$id" != "$task3" ] && echo "$id"; }
 task3b=$(POLL_TRIES=20 poll returned_task)
 present "without the note the task returns to ban-giam-doc" "$task3b"
 check "without the note no paper is issued" "$docs_admin" "$(call admin GET /documents | jq length)"
-check "approving with an exception note" 200 "$(status admin POST "/tasks/$task3b" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
+check "approving with an exception note" 200 "$(status bgd.an POST "/tasks/$task3b" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
 doc3=$(newest_doc admin "$docs_admin")
 present "the exception approval issues a paper" "$doc3"
 v3=$(curl -s "$PUB/public/verify/$doc3")
@@ -315,7 +322,7 @@ pi6=$(call admin POST /requests "$(jq -nc --arg p "$d5" --arg t "$title6" '{proc
 check "canvas, company: not in the staff list reads khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict admin "$pi6")"
 t6=$(wait_task admin "$title6")
 present "canvas, company: not in the staff list goes to ban-giam-doc" "$t6"
-check "canvas, company: ban-giam-doc approves with a note" 200 "$(status admin POST "/tasks/$t6" '{"values":{"decision":"duyet","exceptionNote":"Gửi thay"}}')"
+check "canvas, company: ban-giam-doc approves with a note" 200 "$(status bgd.an POST "/tasks/$t6" '{"values":{"decision":"duyet","exceptionNote":"Gửi thay"}}')"
 present "canvas, company: the exception issues a paper" "$(newest_doc admin "$before6")"
 
 # Try-out: typed values, own record, nothing left on the platform, and a personal source never read by a typed key.

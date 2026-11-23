@@ -45,6 +45,7 @@ export function createChuanBi({ get, post, now = Date.now }) {
       const amount = Number.isFinite(b?.amount) ? b.amount : null
       const dong = [t.title ?? t.name, t.initiator, amount !== null && vnd(amount)].filter(Boolean).join(' · ')
       const leave = (lyDo) => boQua.push({ id: t.id, dong, lyDo })
+      if (t.ownRequest) return leave('Hồ sơ do bạn gửi')
       if (t.impactFailed) return leave('Chưa tính được tác động, hãy xem riêng')
       // A range asked for: a request outside it, or of unknown amount, was not named, so it is not listed at all.
       if (ranged && (amount === null || !inRange(amount, tien))) return

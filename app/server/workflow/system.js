@@ -4,4 +4,7 @@
 export const LIEN_THONG = 'xac-nhan-lien-thong'
 export const SYSTEM_PROCESSES = new Set([LIEN_THONG])
 // A key or a definition id (key:version:n).
-export const isSystemProcess = (keyOrId) => SYSTEM_PROCESSES.has(String(keyOrId ?? '').split(':')[0])
+// The process key of a definition id. Flowable falls back to a bare UUID when key:version:uuid exceeds 64 characters (the key
+// cap in validate.js keeps new deployments clear of that); such an id names no key, so null rather than the UUID.
+export const keyOf = (definitionId) => { const id = String(definitionId ?? ''); return id.includes(':') ? id.split(':')[0] || null : null }
+export const isSystemProcess = (keyOrId) => SYSTEM_PROCESSES.has(keyOf(keyOrId) ?? String(keyOrId ?? ''))

@@ -261,6 +261,8 @@ export function ruleFindings(graph, ctx) {
   rule(() => { for (const t of tables) if (t.role === 'value' && t.hit === 'COLLECT') add('value-hit', `Bảng "${tableLabel(t)}" tính ra một giá trị nên khi nhiều quy tắc cùng đúng phải dùng quy tắc đầu tiên, hoặc chỉ được một quy tắc đúng`, tableAt(t)) })
   // A branch table is derived from its node on every write, so only the tables a person edits are checked.
   const edited = tables.filter((t) => t.role !== 'branch')
+  // A table with no rows deploys but the engine refuses to run it (executeDecision fails), leaving requests stuck.
+  rule(() => { for (const t of edited) if (!t.rows.length) add('table-empty', `Bảng "${tableLabel(t)}" chưa có quy tắc nào: hãy thêm ít nhất một quy tắc hoặc bỏ bảng`, tableAt(t)) })
   rule(() => {
     for (const t of edited) t.rows.forEach((r, i) => {
       if (r.cells.length !== t.inputs.length || r.out.length !== t.outputs.length) add('table-row-size', `${rowWord(i)} của bảng "${tableLabel(t)}" có số ô không khớp số cột`, { ...tableAt(t), row: r.id })

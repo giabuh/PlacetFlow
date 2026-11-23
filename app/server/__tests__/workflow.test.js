@@ -1717,3 +1717,23 @@ test('a failing graph sync does not drop the live event; the process key comes f
   assert.deepEqual(state.events, [{ loai: 'gui', quyTrinh: 'xac-nhan-sinh-vien' }])
   assert.equal(state.paths.find((p) => p.path === '/data/requests').body.process_key, 'xac-nhan-sinh-vien')
 })
+
+test('nobody decides on a case they sent: single 403, batch skipped, the supplement step and other people still work', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'sv1', roles: ['ctsv'] } })
+  const own = await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })
+  assert.equal(own.statusCode, 403)
+  assert.match(own.json().message ?? own.body, /nên không tự duyệt được/)
+  assert.equal(state.writes.length, 0)
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequest, true)
+  state.queryTasks = [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', variables: [{ name: 'initiator', value: 'sv1' }] }]
+  assert.equal((await call('/api/tasks', undefined, 'GET')).json()[0].ownRequest, true)
+  const batch = await call('/api/tasks/batch', { ids: ['t1'] })
+  assert.equal(batch.statusCode, 200, batch.body)
+  assert.deepEqual(batch.json().done, [])
+  assert.match(batch.json().skipped[0].message, /nên không tự duyệt được/)
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequest, false)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)
+  state.user = { username: 'sv1', roles: ['sinh-vien'] }
+  assert.equal((await call('/api/tasks/t1', { values: { title: 'Đi xe buýt tuyến 19', docType: 'xe-buyt' } })).statusCode, 200)
+})

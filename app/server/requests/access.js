@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Who may start a process and who may act on a task; completing a task with its approval trail.
 import { HttpError } from '../errors.js'
-import { isSystemProcess } from '../workflow/system.js'
+import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables } from '../workflow/forms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.js'
@@ -71,6 +71,8 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
     }
     // A staff step writes its typed values and <id>_by only: no trail row, the trail is printed on the document.
   } else {
+    // Every decision path (task, batch, assistant) ends here: nobody decides on a case they sent. The task stays for the rest of the group.
+    if (previous.initiator === user.username) throw new HttpError(403, `Bạn là ${await w('nguoiGui')} ${await w('hoSo')} này nên không tự duyệt được; người khác trong nhóm sẽ duyệt`)
     if (draft.values.decision === 'bo-sung') {
       if (!draft.values.comment?.trim()) throw new HttpError(400, `Hãy nêu rõ thông tin ${await w('nguoiGui')} cần bổ sung`)
       if (parseRevisions(previous.revisionHistory, await words()).length >= 50) throw new HttpError(409, `${await W('hoSo')} đã bổ sung 50 lần; hãy liên hệ ${await w('donVi')} xử lý`)
@@ -105,12 +107,12 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
   })
   if (seal) {
     await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: { process_instance_id: task.processInstanceId, task_id: task.id,
-      quy_trinh: String(task.processDefinitionId ?? '').split(':')[0], quyet_dinh: draft.values.decision, nguoi: user.username, noi_dung: troLy ? { ...seal, troLy } : seal } } })
+      quy_trinh: keyOf(task.processDefinitionId) ?? task.processDefinitionId, quyet_dinh: draft.values.decision, nguoi: user.username, noi_dung: troLy ? { ...seal, troLy } : seal } } })
       .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
   }
   // The graph learns of the decision a few seconds later; never fails the decision.
   try { ekgSync?.touch() } catch (err) { log.error(err) }
-  const quyTrinh = String(task.processDefinitionId ?? '').split(':')[0]
+  const quyTrinh = keyOf(task.processDefinitionId)
   if (quyTrinh && !isSystemProcess(quyTrinh)) {
     const ketQua = ['duyet', 'tu-choi', 'bo-sung'].includes(draft.values.decision) ? draft.values.decision : undefined
     try { live?.publish({ loai: 'quyet-dinh', quyTrinh, buoc: task.taskDefinitionKey, ketQua }) } catch { /* a live screen never undoes a decision */ }
