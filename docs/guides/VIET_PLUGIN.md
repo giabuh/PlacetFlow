@@ -57,7 +57,7 @@ curl -s "$KEYCLOAK_TOKEN_URL" -d grant_type=client_credentials \
 
 Làm mới token trước khi hết hạn; gặp `401` thì lấy token mới rồi thử lại một lần.
 
-**Nhận việc** `POST /api/plugin/jobs/acquire` (thân rỗng hoặc `{}`). Trả tối đa một việc, khóa cho plugin trong 5 phút:
+**Nhận việc** `POST /api/plugin/jobs/acquire` (gửi thân `{}`). Trả tối đa một việc, khóa cho plugin trong 5 phút:
 
 ```json
 { "jobs": [ { "jobId": "7d2f5a90-...", "config": { "allowBranch": "yes" }, "inputs": { "taxCode": "0300588569" } } ] }
@@ -79,9 +79,9 @@ Thân phải có đúng hai khóa `port` và `writes`; `port` là một `id` tro
 
 và việc bị báo lỗi (thử lại sau 1 phút), BFF ghi một lần chạy `rejected`. Việc không thuộc plugin (đang khóa bởi plugin khác, hoặc đã hết khóa) thì `403`.
 
-**Báo lỗi** `POST /api/plugin/jobs/{jobId}/fail` với `{ "message": "Máy chủ thuế không trả lời" }` (1 đến 500 ký tự): việc được trả lại, thử lại sau 1 phút, mỗi lần bớt một lượt thử; hết lượt thì Flowable đặt vào hàng việc chết và hồ sơ hiện ở các màn hình hồ sơ kẹt. Đừng đưa dữ liệu nhạy cảm vào `message`.
+**Báo lỗi** `POST /api/plugin/jobs/{jobId}/fail` với `{ "message": "Máy chủ thuế không trả lời" }` (1 đến 500 ký tự): việc được trả lại, thử lại sau 1 phút, mỗi lần bớt một lượt thử; hết lượt thì Flowable đặt việc vào hàng việc chết (dead letter). Đừng đưa dữ liệu nhạy cảm vào `message`.
 
-Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Mỗi lần nhận, hoàn thành hay báo lỗi được ghi vào nhật ký chạy của plugin (xem trang quản trị). Mã `mst-check/main.py` là một vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
+Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` là một vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
 
 ## 3. Thử trên khung vẽ
 

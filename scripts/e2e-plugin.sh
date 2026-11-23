@@ -9,7 +9,9 @@ jq() { command jq "$@" | tr -d '\r'; }
 cd "$(dirname "$0")/.."
 export COMPOSE_PATH_SEPARATOR=:
 
-die() { echo "LỖI: $*" >&2; exit 1; }
+# Also from inside $(...): the signal ends the main shell, so a failure prints one message and nothing else.
+trap 'exit 1' TERM
+die() { echo "LỖI: $*" >&2; kill -s TERM $$; exit 1; }
 ./scripts/up.sh >/dev/null || die "không khởi động được hệ thống (./scripts/up.sh lỗi)."
 set -a; . ./.env; set +a
 PUB=${PLACETFLOW_URL:-http://localhost:9080}
@@ -24,8 +26,8 @@ token() {
   curl -sf "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
     -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
 }
-SYS=$(token qt.hethong) && [ -n "$SYS" ] || die "không đăng nhập được quản trị hệ thống (qt.hethong)."
-PROC=$(token qt.quytrinh) && [ -n "$PROC" ] || die "không đăng nhập được quản trị quy trình (qt.quytrinh)."
+SYS=$(token qt.hethong) && [ -n "$SYS" ] || die "không đăng nhập được qt.hethong: script cần bản demo doanh nghiệp mặc định (realm-doanh-nghiep.json)."
+PROC=$(token qt.quytrinh) && [ -n "$PROC" ] || die "không đăng nhập được qt.quytrinh: script cần bản demo doanh nghiệp mặc định (realm-doanh-nghiep.json), không chạy trên demo trường hay bản sạch."
 # api TOKEN METHOD PATH [json]: prints the body; a 4xx or 5xx is an error with the server's own message.
 api() {
   local out code
@@ -46,13 +48,14 @@ check "plugin đã cài" mst-check "$(jq -r .plugin.id <<<"$install")"
 secret=$(jq -r '.secret // empty' <<<"$install")
 if [ -z "$secret" ]; then
   echo "Client plugin-mst-check đã có sẵn: cấp lại secret."
-  secret=$(api "$SYS" POST /admin/plugins/mst-check/secret | jq -r '.secret // empty')
+  secret=$(api "$SYS" POST /admin/plugins/mst-check/secret '{}' | jq -r '.secret // empty')
 fi
 [ -n "$secret" ] || die "không lấy được secret của client plugin-mst-check."
-check "plugin đang bật" true "$(api "$SYS" POST /admin/plugins/mst-check/enable | jq -r .plugin.enabled)"
+check "plugin đang bật" true "$(api "$SYS" POST /admin/plugins/mst-check/enable '{}' | jq -r .plugin.enabled)"
 
 # --- 2. Give the secret to the plugin container and start it.
-if grep -q '^PLUGIN_MST_SECRET=' .env; then sed -i "s|^PLUGIN_MST_SECRET=.*|PLUGIN_MST_SECRET=$secret|" .env; else echo "PLUGIN_MST_SECRET=$secret" >> .env; fi
+if grep -q '^PLUGIN_MST_SECRET=' .env; then sed -i "s|^PLUGIN_MST_SECRET=.*|PLUGIN_MST_SECRET=$secret|" .env
+else { [ -z "$(tail -c1 .env)" ] || echo; echo "PLUGIN_MST_SECRET=$secret"; } >> .env; fi
 export PLUGIN_MST_SECRET=$secret
 case ",${COMPOSE_PROFILES:-}," in *,plugin-mst,*) ;; *) export COMPOSE_PROFILES=${COMPOSE_PROFILES:+$COMPOSE_PROFILES,}plugin-mst ;; esac
 docker compose up -d --build --force-recreate plugin-mst || die "không chạy được dịch vụ plugin-mst."
@@ -70,8 +73,8 @@ def=$(api "$PROC" GET /processes | jq -r '.[] | select(.key=="kiem-tra-nha-cung-
 # --- 4. A valid and an invalid tax code.
 run=$(date +%s)
 start() { api "$PROC" POST /requests "$(jq -nc --arg p "$def" --arg t "NCC $1 ($run)" --arg m "$1" '{processId:$p, values:{tenNcc:$t, mst:$m}}')" | jq -r .process_instance_id; }
-good=$(start 0300588569); [ -n "$good" ] || die "không gửi được đề nghị với mã số thuế 0300588569."
-bad=$(start 0300588568);  [ -n "$bad" ] || die "không gửi được đề nghị với mã số thuế 0300588568."
+good=$(start 0300588569)
+bad=$(start 0300588568)
 state() { api "$PROC" GET /requests | jq -r --arg p "$1" '.[] | select(.process_instance_id==$p) | .status + "|" + (.done|tostring)'; }
 for ((i = 0; i < 30; i++)); do   # 90 seconds
   g=$(state "$good"); b=$(state "$bad")
