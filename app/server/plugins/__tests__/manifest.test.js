@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { checkManifest, topicOf, majorOf, MAX_MANIFEST } from '../manifest.js'
 
 const dir = new URL('./fixtures/', import.meta.url)
+const schemaUrl = new URL('../../../../docs/schema/plugin.schema.json', import.meta.url)
+// The image build copies only app/, so docs/ is not there (as test/governance.test.js does).
+const noDocs = existsSync(schemaUrl) ? false : 'repo root is outside the Docker build context'
 const load = (f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'))
 
 test('the sample manifest is valid', () => {
@@ -48,12 +51,11 @@ test('a plugin id has at most 29 characters (plugin-<id> must fit Keycloak clien
   long.id = 'a'.repeat(30)
   assert.equal(checkManifest(long).manifest, null)
   assert.ok(checkManifest(long).problems.some((p) => p.includes('tối đa 29 ký tự')))
-  const s = JSON.parse(readFileSync(new URL('../../../../docs/schema/plugin.schema.json', import.meta.url), 'utf8'))
-  assert.equal(s.properties.id.maxLength, 29)
+  if (!noDocs) assert.equal(JSON.parse(readFileSync(schemaUrl, 'utf8')).properties.id.maxLength, 29)
 })
 
-test('the JSON Schema file mirrors the top-level contract', () => {
-  const s = JSON.parse(readFileSync(new URL('../../../../docs/schema/plugin.schema.json', import.meta.url), 'utf8'))
+test('the JSON Schema file mirrors the top-level contract', { skip: noDocs }, () => {
+  const s = JSON.parse(readFileSync(schemaUrl, 'utf8'))
   assert.equal(s.additionalProperties, false)
   assert.deepEqual(s.required, ['schema', 'id', 'version', 'license', 'title', 'config', 'reads', 'writes', 'ports', 'tryResult', 'egress'])
 })

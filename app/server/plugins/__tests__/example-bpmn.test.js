@@ -2,7 +2,7 @@
 // plugins/mst-check/example is a real package: it must keep validating and reading back as the codec evolves.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { validatePackage } from '../../workflow/validate.js'
 import { packageToGraph } from '../../canvas/read.js'
 import { checkGraph } from '../../canvas/check.js'
@@ -10,16 +10,19 @@ import { topicOf } from '../manifest.js'
 import { availableTemplates } from '../../workflow/templates.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
 
-const at = (p) => readFileSync(new URL(`../../../../plugins/mst-check/${p}`, import.meta.url), 'utf8')
-const M = JSON.parse(at('plugin.json'))
-const bpmn = at('example/kiem-tra-nha-cung-cap.bpmn20.xml')
+const root = new URL('../../../../', import.meta.url)
+// The image build copies only app/, so plugins/ is not there (as test/governance.test.js does).
+const skip = existsSync(new URL('docker-compose.yml', root)) ? false : 'repo root is outside the Docker build context'
+const at = (p) => readFileSync(new URL(`plugins/mst-check/${p}`, root), 'utf8')
+const M = skip ? null : JSON.parse(at('plugin.json'))
+const bpmn = skip ? '' : at('example/kiem-tra-nha-cung-cap.bpmn20.xml')
 const base = { sources: SOURCES, templates: availableTemplates(), roles: null, callerGroups: [], isNewKey: false }
 
-test('the example process passes validatePackage with the mst-check manifest enabled', () => {
+test('the example process passes validatePackage with the mst-check manifest enabled', { skip }, () => {
   assert.doesNotThrow(() => validatePackage({ bpmn, dmns: [] }, SOURCES, undefined, new Map([[topicOf(M), M]])))
 })
 
-test('the example reads back as a canvas graph; without the plugin the only error is plugin-missing', () => {
+test('the example reads back as a canvas graph; without the plugin the only error is plugin-missing', { skip }, () => {
   const { graph } = packageToGraph({ bpmn, dmns: [] }, base)
   assert.equal(graph.viewOnly, null)
   assert.ok(graph.nodes.some((n) => n.kind === 'plugin'))
