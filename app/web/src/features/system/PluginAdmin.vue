@@ -15,6 +15,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { permissionLines, installState, installOutcome } from './plugin-admin.js'
+import { t, T } from '../../core/terms.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -38,7 +39,7 @@ const columns = [
   { key: 'title', label: 'Tên', primary: true },
   { key: 'version', label: 'Phiên bản' },
   { key: 'enabled', label: 'Trạng thái' },
-  { key: 'used', label: 'Quy trình đang dùng' },
+  { key: 'used', label: `${T('quyTrinh')} đang dùng` },
   { key: 'last', label: 'Lần chạy gần nhất' },
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
@@ -164,7 +165,7 @@ watch(inject(RELOAD), load)
       <span>{{ pageError }}</span>
       <UiButton v-if="!loaded" variant="link" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
     </UiAlert>
-    <UiPanel title="Plugin" description="Dịch vụ ngoài làm thêm một bước trong quy trình. Mỗi plugin chỉ đọc và ghi những dữ liệu nó khai báo." flush>
+    <UiPanel title="Plugin" :description="`Dịch vụ ngoài làm thêm một bước trong ${t('quyTrinh')}. Mỗi plugin chỉ đọc và ghi những dữ liệu nó khai báo.`" flush>
       <template #actions>
         <UiButton variant="primary" :disabled="!!busy" @click="openInstall">Cài plugin</UiButton>
       </template>
@@ -229,7 +230,7 @@ watch(inject(RELOAD), load)
           </ul>
         </div>
         <UiAlert v-if="state === 'major-blocked'" tone="wait">
-          Đây là phiên bản lớn mới. Nếu còn quy trình đang dùng phiên bản lớn cũ, việc cập nhật sẽ bị từ chối cho tới khi chúng được chuyển sang phiên bản mới.
+          Đây là phiên bản lớn mới. Nếu còn {{ t('quyTrinh') }} đang dùng phiên bản lớn cũ, việc cập nhật sẽ bị từ chối cho tới khi chúng được chuyển sang phiên bản mới.
         </UiAlert>
         <UiAlert v-for="w in preview.warnings ?? []" :key="w" tone="wait">{{ w }}</UiAlert>
       </template>
@@ -256,14 +257,14 @@ watch(inject(RELOAD), load)
 
   <UiDialog :open="!!confirming" danger :busy="!!busy" :confirm-label="confirming?.kind === 'disable' ? 'Tắt plugin' : 'Cấp lại secret'"
     :title="confirming?.kind === 'disable' ? `Tắt plugin ${confirming.plugin.id}?` : `Cấp lại secret của ${confirming?.plugin.id}?`"
-    :description="confirming?.kind === 'disable' ? (confirming.plugin.usedBy?.length ? 'Các quy trình này sẽ dừng ở bước plugin cho tới khi bật lại.' : '') : 'Secret cũ ngừng dùng được ngay. Dịch vụ plugin phải nhận secret mới mới chạy tiếp được.'"
+    :description="confirming?.kind === 'disable' ? (confirming.plugin.usedBy?.length ? `Các ${t('quyTrinh')} này sẽ dừng ở bước plugin cho tới khi bật lại.` : '') : 'Secret cũ ngừng dùng được ngay. Dịch vụ plugin phải nhận secret mới mới chạy tiếp được.'"
     @close="confirming = null" @confirm="confirmAction">
     <UiAlert v-if="toggleError" tone="error">{{ toggleError }}</UiAlert>
     <template v-if="confirming?.kind === 'disable'">
       <ul v-if="confirming.plugin.usedBy?.length" class="list-disc pl-5 text-body">
         <li v-for="p in confirming.plugin.usedBy" :key="p.key">{{ p.name || p.key }}</li>
       </ul>
-      <p v-else class="text-body text-fog">Hiện chưa có quy trình nào đang dùng plugin này.</p>
+      <p v-else class="text-body text-fog">Hiện chưa có {{ t('quyTrinh') }} nào đang dùng plugin này.</p>
     </template>
   </UiDialog>
 </template>
