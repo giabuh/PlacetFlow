@@ -48,6 +48,7 @@ import { loadConfig, clearConfigCache } from './org/config.js'
 import { orgConfigRoutes } from './org/routes.js'
 import { goiRoutes } from './goi/routes.js'
 import { pluginRoutes } from './plugins/routes.js'
+import { pluginBroker } from './plugins/broker.js'
 import { clearStatusCache } from './system/status.js'
 import { systemRoutes } from './system/routes.js'
 import { createNarrator } from './ekg/narrate.js'
@@ -190,6 +191,7 @@ builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
 goiRoutes(app, ctx)
 pluginRoutes(app, ctx)
+pluginBroker(app, ctx)
 ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)
