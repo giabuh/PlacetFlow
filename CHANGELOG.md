@@ -7,6 +7,8 @@
 
 ### Added
 
+- **Chọn AI theo chuẩn OpenAI: ChatGPT, Gemini, OpenRouter...** Ngoài model trên máy chủ và Claude, `.env` nay chọn được bất kỳ dịch vụ nào theo chuẩn OpenAI có gọi công cụ (`LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`); dữ liệu gửi tới nhà cung cấp đã chọn, chất lượng chưa được đo. `.env.example` chia thành bốn mục theo thứ tự cài đặt, mục 3 có ba khối chọn AI (A trên máy chủ, B Claude, C chuẩn OpenAI) và `scripts/init-env.sh` chép mục này vào `.env` mới. Trang Trạng thái hệ thống báo thiếu khóa hoặc tên model.
+
 - **Đề nghị mua sắm kiểm mã số thuế nhà cung cấp và khép kín với Đăng ký nhà cung cấp mới.** Trên bản demo doanh nghiệp, bước tra dữ liệu đọc view `api.mh_ncc_mst` hợp nhất danh sách nội bộ `mua_hang.ncc` (ưu tiên khi trùng mã) với nguồn nhà cung cấp ngoài đã được Phòng Mua hàng xác nhận và khóa theo mã số thuế (như `ngoai_nha_cung_cap` sau khi phiếu thay đổi báo **Đã khớp**); khi nguồn ngoài đang kích hoạt nhưng làm mới thất bại và mã tra vắng mặt trong bản lưu cũ, bước tra báo lỗi nguồn thay vì kết luận nhà cung cấp chưa đăng ký. Bổ sung ánh xạ khóa `mst → vendor` cho Khung vẽ và Bài học; gói `app/goi/doanh-nghiep` giữ nguyên vì không đi kèm nguồn nhà cung cấp.
 
 - **Thu hồi có loại lý do, cấp lại văn bản đã thu hồi.** Thu hồi chọn một loại lý do (Cấp nhầm, Thông tin trên văn bản sai, Hết nhu cầu sử dụng, Lý do khác; trang kiểm chứng công khai chỉ hiện loại) kèm ghi chú nội bộ. Nhóm đã cấp bấm **Cấp lại** để cấp một lần văn bản mới từ dữ liệu của đề nghị, sửa các mục sai: không qua duyệt lại, số tiền không được tăng, đơn vị giữ nguyên, ngân sách được kiểm lại. Sổ ghi nối hai văn bản và ghi ai cấp lại, đổi gì; mã băm cũ vẫn kiểm đúng.

@@ -12,7 +12,7 @@ Trước giờ demo, không tính vào 15 phút. Laptop và điện thoại củ
 ```bash
 hostname -I | awk '{print $1}'                         # IP LAN của laptop, ví dụ 192.168.1.20
 echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm vào chung, in vào mã QR của giấy và của Tờ căn cứ (bỏ dòng cũ nếu đã có)
-echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trên máy chủ (bỏ qua nếu .env đã có dòng này; nối bằng dấu phẩy với profile khác)
+# Chọn AI ở mục 3 của .env (khối A: model trên máy chủ, B: Claude, C: dịch vụ chuẩn OpenAI), bỏ dấu # của đúng một khối
 ./scripts/reset-demo.sh --yes                          # dữ liệu demo như mới cài, giữ .env và model AI, áp dụng PUBLIC_URL
 ./scripts/smoke.sh                                     # dịch vụ lõi và quy tắc chặn của cổng
 ```
@@ -26,7 +26,7 @@ echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trê
   - **Cửa sổ 2, người duyệt:** `tp.mkt` (Hoàng Thu Hà, Trưởng phòng Marketing).
   - **Cửa sổ 3, lãnh đạo:** `giamdoc` (Ban Giám đốc).
   - **Cửa sổ 4, vận hành quy trình:** `qt.quytrinh` (quản trị quy trình, giữ vai trò `qt-tai-chinh` nên quản lý được ba quy trình chi).
-- Khởi động model AI: ở cửa sổ 4 mở **Quản lý quy trình › Quy trình**, **Tạo quy trình**, bấm **Vẽ giúp tôi** một lần với một câu bất kỳ rồi bỏ bản nháp. Lần đầu sau khi bật profile `ollama` còn phải đợi tải model (khoảng 2,5 GB).
+- Khởi động model AI: ở cửa sổ 4 mở **Quản lý quy trình › Quy trình**, **Tạo quy trình**, bấm **Vẽ giúp tôi** một lần với một câu bất kỳ rồi bỏ bản nháp. Với khối A, lần đầu sau khi bật profile `ollama` còn phải đợi tải model (khoảng 2,5 GB). Với khối B hoặc C, bước này kiểm luôn khóa API và mạng; trang **Trạng thái hệ thống** chỉ kiểm có khóa, không gọi thử.
 - Phiếu dự phòng: sau `reset-demo.sh`, cho `nv.mkt` gửi một đề nghị mua sắm nhỏ (ví dụ văn phòng phẩm 2 triệu), `tp.mkt` duyệt, rồi ghi lại mã phiếu (cuối địa chỉ in dưới mã QR). Không thu hồi phiếu này. Làm xong trước giờ demo để nó không nằm trong Hộp việc.
 - Mỗi lần duyệt thật làm giảm định mức còn lại của Phòng Marketing; chỉ diễn tập một lần rồi chạy lại `reset-demo.sh --yes`.
 

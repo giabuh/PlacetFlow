@@ -126,6 +126,21 @@ test('init-env.sh --goi mac-dinh returns to the default enterprise demo, also af
   assert.deepEqual(state(), expected)
 })
 
+test('init-env.sh copies the AI choices of .env.example into a new .env once, all commented out', { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'initenv-'))
+  mkdirSync(join(dir, 'scripts'))
+  copyFileSync(new URL('scripts/init-env.sh', root), join(dir, 'scripts/init-env.sh'))
+  copyFileSync(new URL('.env.example', root), join(dir, '.env.example'))
+  const run = () => execFileSync('bash', ['scripts/init-env.sh'], { cwd: dir, stdio: 'pipe' })
+  run()
+  run()
+  const env = readFileSync(join(dir, '.env'), 'utf8')
+  assert.equal(env.match(/^# === 3\. AI/gm)?.length, 1)
+  for (const block of ['# --- A.', '# --- B.', '# --- C.', '# LLM_PROVIDER=openai', '# OPENAI_MODEL=']) assert.ok(env.includes(block), block)
+  assert.doesNotMatch(env, /^(LLM_PROVIDER|OPENAI_|ANTHROPIC_|COMPOSE_PROFILES)/m)
+  assert.doesNotMatch(env, /=== 4\./)
+})
+
 test('up.sh asks for the sample only on a fresh clone with a terminal; reset-demo.sh only when no pack, no --yes and a terminal', { skip }, () => {
   assert.match(read('scripts/up.sh'), /if \[ ! -f \.env \] && \[ -t 0 \]; then[\s\S]*Chọn bản cài[\s\S]*init-env\.sh --truong[\s\S]*init-env\.sh --sach/)
   assert.match(read('scripts/reset-demo.sh'), /if \[ -z "\$pack" \] && \[ "\$yes" != 1 \] && \[ -t 0 \]; then[\s\S]*Chọn bộ mẫu/)

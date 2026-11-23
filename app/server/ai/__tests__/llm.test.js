@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { providerOf, fallbackOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat } from '../llm.js'
+import { providerOf, fallbackOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat, openaiChat } from '../llm.js'
 import { toolArgs } from '../agent.js'
 
 const TOOL = { type: 'function', function: {
@@ -35,11 +35,45 @@ function recordingClient(answer = ANSWER) {
   return { client, seen }
 }
 
-test('the local model is the default; Claude is opt-in and anything else is refused', () => {
+test('the local model is the default; Claude and OpenAI-compatible services are opt-in and anything else is refused', () => {
   assert.equal(providerOf({}), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'ollama' }), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'anthropic' }), 'anthropic')
-  assert.throws(() => providerOf({ LLM_PROVIDER: 'openai' }), /LLM_PROVIDER/)
+  assert.equal(providerOf({ LLM_PROVIDER: 'openai' }), 'openai')
+  assert.throws(() => providerOf({ LLM_PROVIDER: 'gemini' }), /LLM_PROVIDER/)
+})
+
+test('openai: model from OPENAI_MODEL only, and a missing key or model is noted at startup', () => {
+  assert.equal(modelOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x', LLM_MODEL: 'qwen' }), 'gpt-x')
+  assert.equal(modelOf({ LLM_PROVIDER: 'openai' }), '')
+  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x' }), /OPENAI_API_KEY and OPENAI_MODEL/)
+  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k' }), /OPENAI_API_KEY and OPENAI_MODEL/)
+  assert.equal(providerNote({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k', OPENAI_MODEL: 'gpt-x' }), null)
+  assert.equal(fallbackOf({ LLM_PROVIDER: 'openai', LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }), null)
+})
+
+test('openai: bearer key, base URL without trailing slash, no temperature, no empty tools; the answer reads as a chat message', async (t) => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    seen.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: null,
+      tool_calls: [{ id: 'c1', type: 'function', function: { name: 'submit_note_review', arguments: '{"flag":false,"reason":"ổn"}' } }] } }] }), { status: 200 })
+  })
+  const env = { OPENAI_API_KEY: 'sk-test', OPENAI_MODEL: 'gemini-x', OPENAI_BASE_URL: 'https://example.test/v1beta/openai/' }
+  const msg = await openaiChat(MESSAGES, [TOOL], { env })
+  assert.equal(seen[0].url, 'https://example.test/v1beta/openai/chat/completions')
+  assert.equal(seen[0].headers.Authorization, 'Bearer sk-test')
+  assert.deepEqual(seen[0].body, { model: 'gemini-x', messages: MESSAGES, tools: [TOOL] })
+  assert.deepEqual(toolArgs(msg, 'submit_note_review'), { flag: false, reason: 'ổn' })
+  await openaiChat(MESSAGES, [], { env: { OPENAI_API_KEY: 'k', OPENAI_MODEL: 'm' } })
+  assert.equal(seen[1].url, 'https://api.openai.com/v1/chat/completions')
+  assert.equal('tools' in seen[1].body, false)
+})
+
+test('openai: a missing key or model, or an HTTP error, is an error so the step reports "AI không khả dụng"', async (t) => {
+  await assert.rejects(openaiChat(MESSAGES, [TOOL], { env: { OPENAI_MODEL: 'm' } }), /OPENAI_API_KEY/)
+  t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 401 }))
+  await assert.rejects(openaiChat(MESSAGES, [TOOL], { env: { OPENAI_API_KEY: 'k', OPENAI_MODEL: 'm' } }), /LLM HTTP 401/)
 })
 
 test('a key without LLM_PROVIDER is noted, not silently used; LLM_FALLBACK needs ollama and a key', () => {
