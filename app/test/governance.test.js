@@ -246,6 +246,13 @@ test('identity writes carry only the keys the BFF sends: no composites on a new 
   assert.doesNotMatch(block, /"PUT"\) and u:match\(uuid \.\. "\$"\) and id\(\)\)/, 'no body-free PUT rule on a user')
 })
 
+test('identity reads the credential list of one user (passkey status) and no other credentials path', { skip }, () => {
+  const block = read('platform/apisix/apisix.yaml').split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  const lines = block.split('\n').filter((l) => l.includes('credentials') && l.includes('uuid'))
+  assert.equal(lines.length, 1, 'exactly one rule names credentials')
+  assert.match(lines[0], /m == "GET" and u:match\(uuid \.\. "\/credentials\$"\) and id\(\)/)
+})
+
 test('a chat page opened without a chat session goes to the Keycloak sign-in; the API and the sign-in steps pass', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^chat\s/.test(b))

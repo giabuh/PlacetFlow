@@ -39,6 +39,7 @@ test('budget errors explain the automatic escalation', () => {
   assert.match(errorMessage({ detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"dinh-muc: đơn vị hcth còn 0 đ"}' }), /cấp duyệt cao hơn/)
 })
 
+const BPMN = (fields) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">${fields ? `<dataObject id="deviceFields" name="d" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${fields}</flowable:value></extensionElements></dataObject>` : ''}</process></definitions>`
 const HEAD = [{ seq: 41, hash: 'ab'.repeat(32) }]
 const HEAD_QUERY = 'select=seq,hash&order=seq.desc&limit=1'
 
@@ -49,8 +50,9 @@ function mockIssuing(t, head, seen = {}) {
     const u = { pathname: decodeURIComponent(parsed.pathname) }  // gw callers URL-encode ids
     if (u.pathname.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
     if (u.pathname === '/workflow/repository/process-definitions/duyet-to-trinh:1:x') return Response.json({ key: 'duyet-to-trinh', name: 'Duyệt tờ trình' })
+    if (u.pathname.endsWith('/resourcedata')) return new Response(BPMN(seen.deviceFields))
     if (u.pathname === '/workflow/form/form-data') {
-      return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', type: 'string', writable: true },
+      return Response.json({ formProperties: [...(seen.deviceFields ? [{ id: 'anh', name: 'Ảnh hiện trường', type: 'string', writable: true }] : []), { id: 'title', name: 'Nội dung', type: 'string', writable: true },
         { id: 'hangMuc', name: 'Hạng mục', type: 'enum', writable: true, enumValues: [{ id: 'thiet-bi', name: 'Mua sắm thiết bị' }] },
         { id: 'soTien', name: 'Số tiền', type: 'long', writable: true }, { id: 'attachment', name: 'Báo giá', type: 'string', writable: true }] })
     }
@@ -209,6 +211,7 @@ test('a nameless process is issued under its key: the record never gets a null p
     const path = decodeURIComponent(new URL(url).pathname)
     if (path.endsWith('/token')) return Response.json({ access_token: 'w', expires_in: 0 })
     if (path === '/workflow/repository/process-definitions/de-nghi-chung:1:x') return Response.json({ key: 'de-nghi-chung', name: null })
+    if (path.endsWith('/resourcedata')) return new Response(BPMN(''))
     if (path === '/workflow/form/form-data') return Response.json({ formProperties: [{ id: 'title', name: 'Nội dung', type: 'string', writable: true }] })
     if (path === '/data/rpc/document_expiry') return Response.json('2026-12-31T16:59:59Z')
     if (path === '/data/document_events') return Response.json([])
@@ -271,4 +274,17 @@ test('failure messages use the words current when the worker runs', () => {
   assert.equal(errorMessage(new Error('x'), words), 'Lỗi hệ thống khi cấp giấy tờ, vui lòng duyệt lại')
   assert.match(errorMessage({ detail: '"message":"dinh-muc: x"' }, words), /còn lại của bộ phận .*vừa có yêu cầu khác.*Phiếu tự động chuyển/)
   assert.equal(errorMessage(new Error('x')), 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại')
+})
+
+test('device fields never reach an issued paper and cannot be edited on a re-issue (device spec 5.1)', async (t) => {
+  const seen = mockIssuing(t, [], { deviceFields: '{&quot;anh&quot;:&quot;photo&quot;}', docsById: { 'd-old': { process_instance_id: 'pi-1', metadata: {} } },
+    vars: { initiator: 'nv1', title: 'Cũ', anh: '["a/b.jpg"]' } })
+  let rendered
+  await issue(ISSUE_JOB, { ...ISSUE_VARS, anh: '["a/b.jpg"]' }, { render: async (_t, ctx) => { rendered = ctx; return new Uint8Array([1]) } })
+  assert.ok(!rendered.fields.some((f) => f.id === 'anh'))
+  assert.ok(!('anh' in rendered.vars))
+  assert.ok(!(await reissueFields('d-old')).some((f) => f.id === 'anh'))
+  await assert.rejects(reissue({ id: 'd-old' }, { anh: '["x/y.jpg"]' }, { actor: 'a', note: 'n' }, { render: async () => new Uint8Array([1]) }),
+    (e) => e.status === 400 && /thiết bị/.test(e.message))
+  assert.equal(seen.reissued, undefined)
 })

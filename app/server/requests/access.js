@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Who may start a process and who may act on a task; completing a task with its approval trail.
+import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
+import { passkeyStepsOf, deviceFieldsOf } from '../workflow/bpmn.js'
+import { checkDeviceFiles, headFrom } from './device.js'
+import { checkStepUp } from './step-up.js'
 import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables } from '../workflow/forms.js'
 import { canStart } from './catalog.js'
@@ -17,7 +21,34 @@ function checkAttachment(values) {
 }
 
 export function requestAccess(ctx) {
-const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, live, log } = ctx
+const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, live, log, getFile, definitionXml } = ctx
+
+// What a definition says about passkey steps and device fields never changes for its id: read once. A definition that
+// cannot be read fails the decision (never read as "no passkey step").
+const deviceInfo = new Map()
+async function deviceInfoOf(svc, definitionId) {
+  if (!deviceInfo.has(definitionId)) {
+    const doc = await definitionXml(svc, definitionId)
+    deviceInfo.set(definitionId, { passkeySteps: passkeyStepsOf(doc), deviceFields: deviceFieldsOf(doc) })
+  }
+  return deviceInfo.get(definitionId)
+}
+const passkeyTask = async (svc, task) => (await deviceInfoOf(svc, task.processDefinitionId)).passkeySteps.includes(task.taskDefinitionKey)
+
+// The device values of a decision for the black box: a hash of each stored photo / signature (read from storage), the
+// value itself for a location or scan. A file that cannot be read is recorded as such and never blocks the decision.
+async function deviceEvidence(kinds, values) {
+  const out = {}
+  const hash = async (key) => createHash('sha256').update(Buffer.from(await (await getFile(key)).arrayBuffer())).digest('hex')
+  for (const [id, kind] of Object.entries(kinds)) {
+    const v = values[id]
+    if (v == null || v === '') continue
+    if (kind === 'photo' || kind === 'signature') {
+      try { out[id] = { kind, sha256: await Promise.all((kind === 'photo' ? JSON.parse(v) : [v]).map(hash)) } } catch { out[id] = { kind, loi: 'khong-doc-duoc' } }
+    } else out[id] = { kind, value: v }
+  }
+  return out
+}
 
 // A task is visible to its assignee, to members of its candidate groups and to a person it was handed to. task.groups feeds lastApproverGroup.
 async function allowedTask(svc, user, taskId) {
@@ -55,11 +86,15 @@ async function requireLatest(svc, def) {
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
 async function completeTask(svc, user, task, values, { troLy } = {}) {
   const props = await taskForm(svc, task.id)
-  const draft = validateDraft(props, values, false)
-  checkAttachment(draft.values)
-  let variables = toVariables(props, draft.values)
+  const info = await deviceInfoOf(svc, task.processDefinitionId)
+  const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
+  if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
   const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
   const previous = Object.fromEntries(vars.map((v) => [v.name, v.value]))
+  const draft = validateDraft(props, values, false, { previous })
+  checkAttachment(draft.values)
+  await checkDeviceFiles(headFrom(getFile), props, draft.values)
+  let variables = toVariables(props, draft.values, { previous })
   if (!isReview(props)) {
     if (task.assignee) {
       // The requester's own supplement step: only they complete it.
@@ -96,8 +131,16 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
       { name: 'approvers', type: 'string', value: (previous.approvers || ',').includes(`,${user.username},`) ? previous.approvers : `${previous.approvers || ','}${user.username},` },
     ]
   }
+  // The passkey proof is checked after every other refusal and before the first write: a refused step changes nothing,
+  // and a touch is spent only by a decision that gets this far.
+  if (passkey) checkStepUp(user)
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
-  const seal = isReview(props) ? await ekg?.sealFor?.(user, task, previous).catch(() => null) : null
+  const thietBi = isReview(props) && Object.keys(info.deviceFields).length
+    ? await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) }) : {}
+  const evidence = { ...(passkey && { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } }), ...(Object.keys(thietBi).length && { thietBi }) }
+  let seal = isReview(props) ? await ekg?.sealFor?.(user, task, previous, evidence).catch(() => null) : null
+  // A passkey step of a process the graph does not rate still leaves its proof in the black box.
+  if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...evidence }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
   await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch((e) => {
     // A double click, or two approvers at once: the other request won, which is not a platform failure. Flowable says so
@@ -119,5 +162,5 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
   }
 }
 
-return { allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment }
+return { allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask }
 }

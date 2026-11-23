@@ -28,7 +28,9 @@ export async function verifyUser(header) {
   const { token, payload } = await verifyToken(header)
   if (classifyAzp(payload) === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này')
   // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
-  return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
+  return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name,
+    // Step-up evidence (device spec 4.2): Keycloak sets acr "passkey" and a fresh auth_time (seconds) after the passkey prompt.
+    acr: typeof payload.acr === 'string' ? payload.acr : null, authTime: Number.isFinite(payload.auth_time) ? payload.auth_time : null, sid: typeof payload.sid === 'string' ? payload.sid : null }
 }
 
 export async function verifyPlugin(header) {
