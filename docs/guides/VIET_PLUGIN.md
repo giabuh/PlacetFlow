@@ -1,7 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Viết một plugin
 
-Plugin là một khối mới trên khung vẽ quy trình, do cộng đồng viết và chạy ở ngoài lõi: một bản kê khai `plugin.json` cộng một dịch vụ tự chạy (ngôn ngữ nào cũng được, container riêng hoặc máy văn phòng). Lõi đọc bản kê khai để hiện khối; khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, làm, rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn).
+Plugin là một khối mới trên khung vẽ quy trình, do cộng đồng viết và chạy ở ngoài lõi: một bản kê khai `plugin.json` cộng một dịch vụ tự chạy (ngôn ngữ nào cũng được, container riêng hoặc máy văn phòng). Lõi đọc bản kê khai để hiện khối; khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, làm, rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node 20, chỉ dùng thư viện chuẩn).
+
+## 0. Quy trình làm một plugin
+
+1. **Mẫu.** Chép `plugins/mau-node` thành `plugins/<tên-của-bạn>`, đổi `id`, `title` và các mục `reads`, `writes`, `ports` trong `plugin.json`, rồi sửa `logic.mjs` (phần thuần, không mạng) và `logic.test.mjs`. Chạy `node --test plugins/<tên>/logic.test.mjs`.
+2. **Kiểm bản kê khai** (không cần mạng, không cần hệ thống): `node scripts/plugin-kiem.mjs plugins/<tên>/plugin.json`. Lệnh chạy đúng bộ kiểm mà BFF chạy lúc cài, in từng lỗi bằng tiếng Việt và thoát mã 1 nếu có lỗi.
+3. **Chạy thử tại chỗ**: `node scripts/plugin-thu.mjs plugins/<tên>/plugin.json --input '{"soDienThoai":"0912 345 678"}'` (thêm `--config '{...}'` nếu có `config`, `--timeout <ms>`, mặc định 30000). Lệnh dựng một máy chủ giả tại `http://127.0.0.1:18765` thay cho Keycloak và `/api/plugin/jobs/*`, chạy `main.mjs` của bạn, đưa cho nó một việc với dữ liệu vào đã cho, rồi kiểm kết quả đúng như BFF (cổng, khóa `writes`, kiểu, độ dài; dùng chung mã với `broker.js`). Kết quả được chấp nhận thì thoát mã 0; cổng hay khóa ghi không khai báo, hoặc dịch vụ không hoàn thành trong thời hạn, thì in lý do và thoát mã 1. Mẫu bằng ngôn ngữ khác vẫn chạy thử được nếu có `main.mjs`; nếu không, tự chạy dịch vụ với `PLACETFLOW_URL=http://127.0.0.1:18765` và `KEYCLOAK_TOKEN_URL=http://127.0.0.1:18765/token`.
+4. **Đóng ảnh container** và ghi lại digest: `docker build -t <tên> plugins/<tên>`, đẩy lên kho ảnh rồi lấy dạng `<tên-ảnh>@sha256:<64 chữ số hex>`. Bản kê khai khai ảnh ở `runtime.image` và chỉ nhận dạng có digest (`^[a-z0-9./_:-]+@sha256:[0-9a-f]{64}$`, tối đa 300 ký tự).
+5. **Xuất bản**: gửi pull request vào kho danh mục cộng đồng, hoặc tự dựng một danh mục có ký (mục 6).
+6. **Quản trị viên cài từ danh mục** ở trang Plugin (mục 5).
 
 ## 1. Bản kê khai `plugin.json`
 
@@ -81,7 +90,7 @@ và việc bị báo lỗi (thử lại sau 1 phút), BFF ghi một lần chạy
 
 **Báo lỗi** `POST /api/plugin/jobs/{jobId}/fail` với `{ "message": "Máy chủ thuế không trả lời" }` (1 đến 500 ký tự): việc được trả lại, thử lại sau 1 phút, mỗi lần bớt một lượt thử; hết lượt thì Flowable đặt việc vào hàng việc chết (dead letter). Đừng đưa dữ liệu nhạy cảm vào `message`.
 
-Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` là một vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
+Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` (Python) và `mau-node/main.mjs` (Node) là vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
 
 ## 3. Thử trên khung vẽ
 
@@ -119,5 +128,7 @@ Chạy dịch vụ mẫu: xem [README của mst-check](../../plugins/mst-check/R
 
 - **SemVer.** Thêm cổng hay trường tùy chọn là bản nhỏ; đổi hoặc bỏ cổng, `reads`, `writes` là bản lớn. Topic của khối là `plugin.<id>.v<phiên bản lớn>`. Cài phiên bản lớn mới bị chặn (`409`, kèm danh sách quy trình) khi còn quy trình đã triển khai dùng bản lớn cũ.
 - **Giấy phép.** Ghi `license` bằng mã SPDX và thêm tiêu đề SPDX vào tệp mã nguồn của bạn.
-- **Danh mục.** Danh mục cộng đồng, ký số và cài từ địa chỉ web sẽ có ở giai đoạn sau; hiện cài bằng cách dán hoặc tải lên `plugin.json`.
+- **Danh mục.** Plugin được phát hành qua danh mục: một thư mục `plugins/<id>/<phiên bản>/plugin.json` cùng tệp `index.json` liệt kê từng phiên bản kèm mã băm sha256, và `revoked.json` cho các bản bị thu hồi. Quản trị viên khai địa chỉ danh mục trong `PLUGIN_CATALOGS` và trang Plugin hiện từng bản với trạng thái chưa cài, đã cài, có bản mới hay bị thu hồi; bản bị thu hồi mà đang bật thì bị tắt kèm lý do. Muốn cài bằng tay vẫn có thể dán hoặc tải lên `plugin.json`.
+- **Ký số.** Danh mục có chữ ký Ed25519 trong `index.json.sig` (một dòng `<keyId> <chữ ký base64>`). Hệ thống chỉ tin khóa công khai khai trong `PLUGIN_TRUSTED_KEYS` (`<keyId>:<khóa công khai thô 32 byte, base64>`, cách nhau bằng dấu phẩy); mức tin là `chinh-thuc`, `da-kiem` hoặc `cong-dong`. Công cụ `scripts/plugin-ky.mjs` làm việc ký: `keygen <thư mục>` sinh khóa và in dòng `.env` cho khóa công khai, `build <thư mục danh mục>` kiểm từng bản kê khai rồi ghi `index.json`, `sign <thư mục danh mục> <tệp khóa>` ghi `index.json.sig`, `bundle <thư mục danh mục> <ra.json>` tạo gói dùng ngoại tuyến. Giữ tệp khóa riêng ngoài git.
+- **Tự dựng danh mục.** Chạy `plugin-ky.mjs build` rồi `sign`, đặt cả thư mục lên một máy chủ https (máy chủ http chỉ dùng được nếu tên nằm trong `PLUGIN_CATALOG_HTTP_HOSTS`), thêm địa chỉ vào `PLUGIN_CATALOGS` và khóa công khai vào `PLUGIN_TRUSTED_KEYS`. Giới hạn: `index.json` tối đa 1 MB, 500 plugin, 500 mục thu hồi; mỗi bản kê khai tối đa 64 KB; gói ngoại tuyến tối đa 4 MB.
 - **Gói ngành** có thể đòi plugin trong `goi.json` (`plugins: [{ "id": "mst-check", "minVersion": "1.0.0" }]`). Xem trước và cài gói báo lỗi cho từng plugin chưa cài, đang tắt hoặc thấp hơn `minVersion`; gói không bao giờ tự cài plugin.
