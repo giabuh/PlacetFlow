@@ -65,12 +65,19 @@ plugin_configs:
                 local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
                 local uuid = "^/users/([0-9a-f%-]+)"
                 local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
+                local cuuid = "^/clients/([0-9a-f%-]+)"
+                local function cid() local c = u:match(cuuid .. "/"); return c and #c == 36 end
                 local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
                 local ok = ((m == "GET" or m == "POST") and (u == "/users" or u == "/roles"))
                   or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
                   or ((m == "GET" or m == "PUT") and u:match(uuid .. "$") and id())
                   or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
                   or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
+                  -- Plugin clients: the BFF (plugins/keycloak.js) only touches clients named plugin-<id>; the gateway cannot see names.
+                  or (m == "GET" and u == "/clients")
+                  or (m == "POST" and u == "/clients")
+                  or (m == "GET" and u:match(cuuid .. "/service%-account%-user$") and cid())
+                  or ((m == "GET" or m == "POST") and u:match(cuuid .. "/client%-secret$") and cid())
                 if not ok then return 403, { message = "identity path not allowed" } end
               end
             end

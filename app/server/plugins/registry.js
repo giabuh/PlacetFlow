@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+// Installed plugins and their run log, kept in api.plugin / api.plugin_run (028_plugin.sql) through the BFF's service token.
+import { topicOf } from './manifest.js'
+
+const enc = encodeURIComponent
+const call = async (db, path, opts) => db.gw(await db.bffToken(), path, opts)
+
+export const listPlugins = (db) => call(db, '/data/plugin?select=*&order=id')
+
+export async function getPlugin(db, id) {
+  const rows = await call(db, `/data/plugin?id=eq.${enc(id)}`)
+  return rows[0] ?? null
+}
+
+export async function savePlugin(db, { manifest, enabled, user }) {
+  const rows = await call(db, '/data/plugin?on_conflict=id', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=representation',
+    body: { id: manifest.id, version: manifest.version, manifest, enabled, installed_by: user, updated_at: new Date().toISOString() },
+  })
+  return rows[0]
+}
+
+export async function setEnabled(db, id, enabled) {
+  const rows = await call(db, `/data/plugin?id=eq.${enc(id)}`, {
+    method: 'PATCH', prefer: 'return=representation', body: { enabled, updated_at: new Date().toISOString() },
+  })
+  return rows[0] ?? null
+}
+
+export async function enabledPlugins(db) {
+  const rows = await call(db, '/data/plugin?select=*&enabled=eq.true&order=id')
+  return new Map(rows.map((r) => [topicOf(r.manifest), r.manifest]))
+}
+
+// A failed log write must never fail the job that already ran.
+export async function logRun(db, { log, ...run }) {
+  try { await call(db, '/data/plugin_run', { method: 'POST', prefer: 'return=minimal', body: run }) }
+  catch (err) { log?.error?.({ err, plugin: run.plugin_id, job: run.job_id }, 'plugin run not logged') }
+}
+
+export const recentRuns = (db, id, limit = 20) =>
+  call(db, `/data/plugin_run?plugin_id=eq.${enc(id)}&order=at.desc&limit=${Number(limit) || 20}`)
