@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parseIndex } from '../catalog-index.js'
+import { parseTrustedKeys, verifyIndex } from '../signing.js'
+
+const CLI = new URL('../../../../scripts/plugin-ky.mjs', import.meta.url).pathname
+const FIX = new URL('./fixtures/mst-check.json', import.meta.url).pathname
+const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' })
+
+test('keygen -> build -> sign -> verify -> bundle', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'ky-'))
+  const kg = run('keygen', join(tmp, 'k'))
+  assert.equal(kg.status, 0, kg.stderr)
+  const [keyFile] = readdirSync(join(tmp, 'k'))
+  assert.equal(statSync(join(tmp, 'k', keyFile)).mode & 0o777, 0o600)
+  const manifest = JSON.parse(readFileSync(FIX, 'utf8'))
+  const dir = join(tmp, 'cat', 'plugins', manifest.id, manifest.version)
+  mkdirSync(dir, { recursive: true })
+  cpSync(FIX, join(dir, 'plugin.json'))
+  const cat = join(tmp, 'cat')
+  assert.equal(run('build', cat).status, 0)
+  assert.equal(run('sign', cat, join(tmp, 'k', keyFile)).status, 0)
+  const bytes = readFileSync(join(cat, 'index.json'))
+  assert.deepEqual(parseIndex(bytes).problems, [])
+  const keys = parseTrustedKeys(kg.stdout.trim().split('=')[1])
+  verifyIndex(bytes, readFileSync(join(cat, 'index.json.sig'), 'utf8'), keys)
+  assert.equal(run('bundle', cat, join(tmp, 'b.json')).status, 0)
+  const b = JSON.parse(readFileSync(join(tmp, 'b.json'), 'utf8'))
+  assert.equal(b.index, bytes.toString('utf8'))
+  assert.deepEqual(Object.keys(b.manifests), parseIndex(bytes).index.plugins.map((p) => p.manifest))
+  // loose key file refused
+  chmodSync(join(tmp, 'k', keyFile), 0o644)
+  const s = run('sign', cat, join(tmp, 'k', keyFile))
+  assert.equal(s.status, 1); assert.match(s.stderr, /chmod 600/)
+  // invalid manifest -> exit 1 listing problems
+  writeFileSync(join(dir, 'plugin.json'), '{"schema":1}')
+  const bad = run('build', cat)
+  assert.equal(bad.status, 1); assert.match(bad.stderr, /plugins\/mst-check\/1\.0\.0\/plugin\.json: /)
+})
