@@ -310,7 +310,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
     if (errors.length) {
       throw refuse('missing-input', refusal(400, 'Hãy điền đủ giá trị để chạy thử', errors.map((e) => ({ severity: 'error', code: 'try-input', message: e.message, field: e.field }))))
     }
-    const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)))
+    const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)), plugins)
     const r = await tryGraph({ gw, svc, log: req.log }, { graph, pkg, context, variables, run: { sources, choices, timeouts, staffValues, issueFails, plugins, pluginPorts, roles: org?.roles ?? null, terms } })
     audit.outcome = 'ok'
     return { path: r.path, reasons: r.reasons, outcome: r.outcome, stoppedAt: r.stoppedAt, defaults }
@@ -349,7 +349,7 @@ export function canvasRoutes(app, { gw, bffToken, idp, definitionXml, managersOf
       }
     })
     if (todo.length) {
-      const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)))
+      const context = validateBpmn(pkg.bpmn, sources, templates, approverOutputs(Object.values(pkg.dmns)), plugins)
       const done = await tryGraphs({ gw, svc, log: req.log }, { graph, pkg, context, runs: todo })
       todo.forEach((t, k) => { results[t.i] = { path: done[k].path, reasons: done[k].reasons, outcome: done[k].outcome, stoppedAt: done[k].stoppedAt, defaults: t.defaults } })
     }
