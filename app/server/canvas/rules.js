@@ -6,6 +6,7 @@ import { MEANING_LABEL } from '../workflow/meanings.js'
 import { UNSAFE_LITERAL, KEY, isLedgerUnit } from '../builder/spec.js'
 import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { ISSUE, deriveKey } from './model.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 import { keyColumn, fieldFitsKey, columnFitsKey } from './lookup-key.js'
 import { labelCtx, tableLabel } from './structure.js'
 import { isChoiceOutput, valueOfCell, valueLabel, approverEligible, hasCatchAll } from './output-values.js'
@@ -280,6 +281,8 @@ export function ruleFindings(graph, ctx) {
     const screenNode = nodes.find((n) => n.kind === 'screening')
     const atScreen = screenNode ? { node: screenNode.id } : {}
     for (const id of s.fields) if (!fields.some((f) => f.id === id)) add('screening-config', `Thiết lập sàng lọc dùng một mục của biểu mẫu nộp ${word('hoSo')} đã bị xoá`, { ...atScreen, field: id })
+    // Device values never go to an AI (device spec 5.1).
+    for (const id of s.fields) if (DEVICE_KINDS.includes(fields.find((f) => f.id === id)?.type)) add('screening-device', `Thiết lập sàng lọc không được gửi mục ảnh, chữ ký, vị trí hay mã quét cho AI`, { ...atScreen, field: id })
     for (const name of s.context) if (!lookups.some((l) => l.name === name)) add('screening-config', 'Thiết lập sàng lọc dùng một bước tra cứu dữ liệu đã bị xoá', { ...atScreen, var: name })
   })
 

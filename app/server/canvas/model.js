@@ -35,7 +35,7 @@ export const pluginProps = (d) => ({ plugin: d.plugin, major: d.major, config: {
 export const NOTE_SIZE = { w: 200, h: 90 }
 
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'deviceFields', 'passkeySteps']
 const GENERATED_KEY = /^[a-zA-Z0-9]+_(dieuKien|capDuyet|t\d+|nhanh\d+)$/
 const MAX_BASE = 55
 const HIDDEN_OUT = /^nhanh[1-9]\d*$/
@@ -367,6 +367,6 @@ export function prepareGraph(graph, { sources }) {
   }
   g.tables = [...g.tables.filter((t) => !plan.remove.includes(t.key) || next.has(t.key)).map((t) => next.get(t.key) ?? t),
     ...[...next.values()].filter((t) => !tables.has(t.key))]
-  for (const n of g.nodes) if (n.kind === 'approval' || n.kind === 'approvalTask') n.props.exceptionNote = effectiveExceptionNote(g, n.id)
+  for (const n of g.nodes) if (n.kind === 'approval' || n.kind === 'approvalTask') { n.props.exceptionNote = effectiveExceptionNote(g, n.id); n.props.confirm ??= null }
   return sortCanonical(g)
 }

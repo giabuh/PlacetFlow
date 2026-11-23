@@ -2,7 +2,7 @@
 // The shape gate of the graph checks: the input contract every canvas route applies before it trusts a graph (spec 5.11).
 import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, NEW_ID, portsOf } from './model.js'
 import { NAME, DECISION_KEY } from '../workflow/validate.js'
-import { HINT_MAX, WRITE_FIELDS_MAX } from '../workflow/bpmn.js'
+import { HINT_MAX, WRITE_FIELDS_MAX, DEVICE_KINDS } from '../workflow/bpmn.js'
 import { MEANINGS } from '../workflow/meanings.js'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.js'
 import { LIMITS } from '../builder/spec-normalize.js'
@@ -18,11 +18,13 @@ const PLUGIN_VALUES_MAX = 20
 const MAX_DEPTH = 8
 const MAX_STRING = 2000
 const FIXED_OBJECTS = ['moTa', 'phongBan', 'quanLyNhom', 'screeningRule', 'screeningCriteria', 'screeningNormal', 'screeningFields',
-  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc']
+  'screeningContext', 'screeningAttachment', 'documentTemplate', 'ledgerAmount', 'ledgerUnit', 'fieldMeanings', 'goiYMuc', 'deviceFields', 'passkeySteps']
 const TYPES3 = ['string', 'number', 'boolean']
 const OPS = ['==', '!=', '<', '>', '<=', '>=']
-const FIELD_TYPES = ['string', 'long', 'enum', 'file']
-const NO_FILE = ['string', 'long', 'enum']
+// Fields filled from the phone (spec B §1): each is a string form property in the BPMN, told apart by the deviceFields data object.
+export { DEVICE_KINDS }
+const FIELD_TYPES = ['string', 'long', 'enum', 'file', ...DEVICE_KINDS]
+const NO_FILE = ['string', 'long', 'enum', ...DEVICE_KINDS]
 const KEYS = {
   graph: ['format', 'process', 'layout', 'viewOnly', 'lookups', 'tables', 'screening', 'document', 'nodes', 'edges', 'notes', 'imports', 'dropped'],
   process: ['key', 'keySource', 'name', 'description', 'department', 'managers', 'starters', 'licence', 'doc'],
@@ -289,7 +291,9 @@ function walk(g, findings) {
   }
   const props = (n, pp) => {
     const v = n.props
-    if (!object(v, pp, KEYS.props[n.kind])) return
+    // `confirm` is optional so a draft saved before it existed still opens; prepareGraph writes it back as null.
+    const keys = KEYS.props[n.kind]
+    if (!object(v, pp, (n.kind === 'approval' || n.kind === 'approvalTask') && isObj(v) && has(v, 'confirm') ? [...keys, 'confirm'] : keys)) return
     const groups = () => {
       nullable(v.groups, () => groupCodes(v.groups, `${pp}.groups`, 1))
       nullable(v.groupFrom, () => code(v.groupFrom, `${pp}.groupFrom`, NAME))
@@ -329,6 +333,7 @@ function walk(g, findings) {
     } else if (n.kind === 'approval' || n.kind === 'approvalTask') {
       groups()
       bool(v.exceptionNote, `${pp}.exceptionNote`)
+      if (has(v, 'confirm')) nullable(v.confirm, () => oneOf(v.confirm, `${pp}.confirm`, ['passkey']))
       if (list(v.decisions, `${pp}.decisions`, DECISION_ORDER.length, 1)) {
         const seen = new Set()
         v.decisions.forEach((d, i) => {
