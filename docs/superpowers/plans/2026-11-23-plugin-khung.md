@@ -715,3 +715,9 @@ Check the gateway and keycloak service names and the token issuer in `docker-com
 - Read the full branch diff; compare with the spec sections 0–10.
 - Full suite: `cd app && systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 timeout 900 npm test`; Python tests; `scripts/e2e-plugin.sh` when the stack can run.
 - Check the security items by hand: plugin token on a user route, user token on `/api/plugin`, filtered inputs, `plugin-` client guard, reserved variables.
+
+## Decisions after final review (2026-11-23, user-approved)
+
+- Broker body limit is 256 KB (not 128 KB): a maximal valid result (20 writes × 2000 chars) is ~240 KB when a plugin's JSON escapes Vietnamese.
+- Reading a plugin block takes the union of the installed manifest's ports and the ports the BPMN gateway already has, so a same-major manifest that drops a port does not make a deployed process unreadable.
+- The sample plugin waits (logs once, sleeps) when its secret is empty instead of exiting, so enabling profile `plugin-mst` before install does not break `scripts/up.sh`.
