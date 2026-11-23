@@ -336,6 +336,11 @@ test('logRun never throws', async () => {
 
 ---
 
+**Decisions after review (2026-11-23, user-approved):**
+- Gateway enforces the `plugin-` rule too: clients are created with `id` = `clientId` = `plugin-<id>`, so admin paths are `/clients/plugin-<id>/...`; APISIX allows only `^/clients/plugin%-[a-z0-9%-]+/(service%-account%-user|client%-secret)$`, `GET /clients` only with `clientId=plugin-*` and no `search`, `POST /clients` only with a body whose `id == clientId` starts with `plugin-` and carries no keys beyond the ones the BFF sends.
+- `service-account-placetflow-users` gets only `view-clients` + `manage-clients` (no `query-clients`), and an idempotent script step grants them on realms that already exist (`--import-realm` skips existing realms).
+- `ensure` re-applies the client flags (standard/direct/implicit flows off) and strips default realm roles on every call, including the existing-client and 409 paths.
+
 ### Task 3: Token rule (security-critical)
 
 **Files:**
