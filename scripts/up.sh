@@ -27,7 +27,8 @@ if ! docker compose up -d --wait; then
   bad=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' $(docker compose config --services) | awk '($2 == "exited" && $3 != 0) || $4 == "unhealthy" || $2 == "restarting" || $2 == "created"')
   if [ -n "$bad" ]; then echo "Dịch vụ chưa chạy được:" >&2; echo "$bad" >&2; exit 1; fi
 fi
-./scripts/setup-plugin.sh
+# Like the seed below: a failed plugin grant only disables installing plugins, so warn and keep starting.
+./scripts/setup-plugin.sh || echo "Cảnh báo: chưa cài được plugin cho tới khi chạy lại: ./scripts/setup-plugin.sh" >&2
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
 # Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.
