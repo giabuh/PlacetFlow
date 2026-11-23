@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Installed plugins and every job they ran. Only the BFF (app_service) reads or writes them.
 CREATE TABLE IF NOT EXISTS api.plugin (
-  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(id) <= 40),
+  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND length(id) <= 29),
   version text NOT NULL,
   manifest jsonb NOT NULL,
   enabled boolean NOT NULL DEFAULT true,

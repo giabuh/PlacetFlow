@@ -97,3 +97,14 @@ test('a bad id throws before any Keycloak call', async () => {
   }
   assert.equal(called, 0)
 })
+
+test('a plugin id fits Keycloak client.id varchar(36): 29 characters pass, 30 throw before any call', async () => {
+  assert.equal(clientIdOf('a'.repeat(29)), 'plugin-' + 'a'.repeat(29))
+  assert.equal(clientIdOf('a'.repeat(29)).length, 36)
+  let called = 0
+  const c = pluginClients(async () => { called++; return { status: 200, body: [] } })
+  assert.throws(() => clientIdOf('a'.repeat(30)), /29/)
+  await assert.rejects(c.ensure('a'.repeat(30)), /29/)
+  await assert.rejects(c.regenerate('a'.repeat(30)), /29/)
+  assert.equal(called, 0)
+})

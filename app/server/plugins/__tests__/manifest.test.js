@@ -40,6 +40,18 @@ test('limits and helpers', () => {
   assert.equal(checkManifest(tw).manifest, null)
 })
 
+test('a plugin id has at most 29 characters (plugin-<id> must fit Keycloak client.id varchar(36))', () => {
+  const ok = load('mst-check.json')
+  ok.id = 'a'.repeat(29)
+  assert.deepEqual(checkManifest(ok).problems, [])
+  const long = load('mst-check.json')
+  long.id = 'a'.repeat(30)
+  assert.equal(checkManifest(long).manifest, null)
+  assert.ok(checkManifest(long).problems.some((p) => p.includes('tối đa 29 ký tự')))
+  const s = JSON.parse(readFileSync(new URL('../../../../docs/schema/plugin.schema.json', import.meta.url), 'utf8'))
+  assert.equal(s.properties.id.maxLength, 29)
+})
+
 test('the JSON Schema file mirrors the top-level contract', () => {
   const s = JSON.parse(readFileSync(new URL('../../../../docs/schema/plugin.schema.json', import.meta.url), 'utf8'))
   assert.equal(s.additionalProperties, false)

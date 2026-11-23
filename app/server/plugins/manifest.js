@@ -24,7 +24,7 @@ export function checkManifest(json) {
   if (Buffer.byteLength(JSON.stringify(json)) > MAX_MANIFEST) bad('Tệp mô tả vượt quá 64 KB')
   for (const k of Object.keys(json)) if (!TOP.includes(k)) bad(`Khóa không được hỗ trợ: ${k}`)
   if (json.schema !== 1) bad('schema phải là 1')
-  if (!(typeof json.id === 'string' && json.id.length <= 40 && PLUGIN_ID.test(json.id))) bad('id chỉ gồm chữ thường, số và dấu gạch ngang, tối đa 40 ký tự')
+  if (!(typeof json.id === 'string' && json.id.length <= 29 && PLUGIN_ID.test(json.id))) bad('id chỉ gồm chữ thường, số và dấu gạch ngang, tối đa 29 ký tự')
   if (!(typeof json.version === 'string' && SEMVER.test(json.version))) bad('version phải theo SemVer, ví dụ 1.0.0')
   if (!(typeof json.license === 'string' && SPDX.test(json.license))) bad('license phải là mã SPDX, ví dụ Apache-2.0')
   if (!str(json.title, 60)) bad('title bắt buộc, tối đa 60 ký tự')

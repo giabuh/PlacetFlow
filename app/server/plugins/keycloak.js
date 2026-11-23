@@ -10,6 +10,8 @@ const locked = (rep) => Object.entries(FLAGS).every(([k, v]) => rep[k] === v)
 export function clientIdOf(id) {
   const clientId = 'plugin-' + id
   if (!String(id).length || !CLIENT_ID.test(clientId)) throw new Error('plugin client id must start with plugin-')
+  // Keycloak's client.id column is varchar(36) and the client is created with id = clientId.
+  if (String(id).length > 29) throw new Error('plugin id must have at most 29 characters')
   return clientId
 }
 
