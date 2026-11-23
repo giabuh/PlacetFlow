@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # ADR 0005: Flowable cho động cơ quy trình
 
-Trạng thái: chấp nhận
+Trạng thái: chấp nhận. Sửa đổi bởi [ADR 0012](0012-plugin-ngoai-loi.md): worker có thể chạy ở ngoài, chỉ qua BFF.
 
 ## Bối cảnh
 

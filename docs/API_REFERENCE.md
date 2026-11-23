@@ -79,6 +79,22 @@ Mọi route khung vẽ cần `quan-tri-quy-trinh`; sửa quy trình đã có c�
 | `POST /api/admin/canvas/from-spec` | `quan-tri-quy-trinh` | `{ spec, notes, aiCriteria, ghi? }` | Sơ đồ dựng từ đặc tả (kết quả của trợ lý gợi ý); mỗi khối ghi dữ liệu trong `ghi` (tối đa 3) được vẽ ngay trước kết quả được duyệt. `400` `ghi` không hợp lệ |
 | `GET /api/admin/canvas-readiness` | `quan-tri-quy-trinh` | | Tổ chức đã đủ đơn vị, trưởng đơn vị, người dùng, vai trò có người giữ chưa |
 
+## Plugin
+
+Hợp đồng cho người viết plugin: [`docs/schema/plugin-api.openapi.yaml`](schema/plugin-api.openapi.yaml) (OpenAPI 3.1) và [Viết một plugin](guides/VIET_PLUGIN.md). Token có `azp` bắt đầu bằng `plugin-` chỉ được nhận ở `/api/plugin/*` và các route đó chỉ nhận loại token này (của plugin đang cài và đang bật); mọi route `/api` khác trả `403` cho token plugin. Mỗi route plugin tối đa 120 lượt/phút theo plugin, thân tối đa 128 KB.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `POST /api/admin/plugins/preview` | `quan-tri-he-thong` | `{ manifest }` | `{ manifest, problems, warnings, upgrade }`; `upgrade` là `{ from, major }` khi `id` đã cài (`major` true khi đổi phiên bản lớn). Không ghi gì |
+| `POST /api/admin/plugins` | `quan-tri-he-thong` | `{ manifest }` | Cài hoặc nâng cấp: `{ plugin, clientId, secret }`; `secret` chỉ hiện ở lần cài đầu, là `null` kèm `message` khi client Keycloak đã có sẵn (dùng `/secret`). `400` kèm `problems`; `409` kèm `usedBy` khi còn quy trình dùng phiên bản lớn cũ, hoặc client `plugin-<id>` đã có mà chưa khóa chặt |
+| `POST /api/admin/plugins/:id/enable` | `quan-tri-he-thong` | | `{ plugin, usedBy }`. `404` plugin chưa cài |
+| `POST /api/admin/plugins/:id/disable` | `quan-tri-he-thong` | | Như trên; `usedBy` là các quy trình đã triển khai đang dùng plugin |
+| `POST /api/admin/plugins/:id/secret` | `quan-tri-he-thong` | | Cấp lại secret: `{ clientId, secret }`, chỉ hiện một lần. `404` plugin chưa cài |
+| `GET /api/admin/plugins` | `quan-tri-he-thong` | | Các plugin đã cài kèm `usedBy` (quy trình đang dùng) và `runs` (20 lần chạy gần nhất) |
+| `POST /api/plugin/jobs/acquire` | Plugin (token `plugin-<id>`) | | `{ jobs: [{ jobId, config, inputs }] }`, tối đa một việc, khóa 5 phút. Chỉ có `config` và `inputs` đã khai. `403` plugin chưa cài hoặc đang tắt, `429` |
+| `POST /api/plugin/jobs/:jobId/complete` | Plugin | `{ port, writes }` | `{ ok: true }`. `400` kết quả không khớp bản kê khai (việc bị báo lỗi, ghi lần chạy `rejected`), `403` việc không thuộc plugin, `404`, `413`, `429` |
+| `POST /api/plugin/jobs/:jobId/fail` | Plugin | `{ message }` (1 đến 500 ký tự) | `{ ok: true }`; việc được thử lại sau 1 phút cho tới khi hết lượt. `400`, `403`, `404`, `413`, `429` |
+
 ## Tổ chức
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
