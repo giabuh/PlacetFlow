@@ -6,8 +6,10 @@ import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const DEFAULT_PLAYWRIGHT = '/tmp/claude-1000/-home-giabao-dev-OLP-CORE-DX/7abdb57c-c526-4f35-8333-57ab96ab3f04/scratchpad/drive-thu'
-const loadPlaywright = () => createRequire(join(process.env.PLAYWRIGHT_DIR ?? DEFAULT_PLAYWRIGHT, 'package.json'))('playwright')
+const loadPlaywright = () => {
+  if (!process.env.PLAYWRIGHT_DIR) throw new Error('Cần PLAYWRIGHT_DIR: thư mục đã cài playwright (npm i playwright && npx playwright install chromium)')
+  return createRequire(join(process.env.PLAYWRIGHT_DIR, 'package.json'))('playwright')
+}
 
 // Decide one task in the web UI (without taskId: only register the user's passkey). Returns { status, ms, registered, error? } for the POST /api/tasks/:id the page sent.
 // decision: { label (what the select shows), comment }.

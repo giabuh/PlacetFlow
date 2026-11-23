@@ -51,7 +51,7 @@ Việc không làm được (người đó không được bắt đầu quy trì
 Khi `GET /api/tasks/:id` báo `needsPasskey: true`, `chay-ngay.mjs` gọi `passkey.mjs`: một trình duyệt Playwright (một ngữ cảnh một lúc) với
 bộ xác thực ảo CDP (`WebAuthn.addVirtualAuthenticator`, ctap2/internal, khóa thường trú, đã xác minh người dùng), đăng nhập, lần đầu thì đăng ký
 passkey ở trang "Passkey của tôi", rồi quyết định ngay trên giao diện để web tự xác thực lại (step-up). Khóa ảo của mỗi người lưu ở
-`<out>/passkey/<người>.json` và nạp lại ở lần sau. Playwright lấy từ `PLAYWRIGHT_DIR` (mặc định thư mục `drive-thu` trong scratchpad), không nằm trong repo.
+`<out>/passkey/<người>.json` và nạp lại ở lần sau. Playwright lấy từ `PLAYWRIGHT_DIR` (bắt buộc: một thư mục ngoài repo đã chạy `npm i playwright && npx playwright install chromium`), không nằm trong repo.
 
 ## Nhật ký
 
@@ -61,5 +61,5 @@ passkey ở trang "Passkey của tôi", rồi quyết định ngay trên giao di
 ## Kiểm thử
 
 ```bash
-cd app && flock /tmp/claude-1000/pf-test.lock systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 timeout 600 node --test '../scripts/thu-thang/__tests__/*.test.mjs'
+cd app && node --test '../scripts/thu-thang/__tests__/*.test.mjs'
 ```
