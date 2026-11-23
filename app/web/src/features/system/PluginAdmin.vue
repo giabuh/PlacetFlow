@@ -14,7 +14,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
-import { permissionLines, installState } from './plugin-admin.js'
+import { permissionLines, installState, installOutcome } from './plugin-admin.js'
 
 defineProps({ busy: String })
 const run = inject(RUN)
@@ -23,9 +23,15 @@ const plugins = ref([])
 const loaded = ref(false)
 const OUTCOME = { done: ['good', 'Xong'], failed: ['bad', 'Lỗi'], rejected: ['wait', 'Bị từ chối'] }
 
+const pageError = ref('')
 const load = () => run('Đang tải…', async () => {
-  plugins.value = await api('/admin/plugins')
-  loaded.value = true
+  try {
+    plugins.value = await api('/admin/plugins')
+    loaded.value = true
+    pageError.value = ''
+  } catch (e) {
+    pageError.value = e.message
+  }
 })
 
 const columns = [
@@ -81,7 +87,9 @@ const confirmInstall = () => run('Đang xử lý…', async () => {
     }
     const done = await api('/admin/plugins', { method: 'POST', body: { manifest } })
     installing.value = false
-    secretView.value = { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message }
+    // An upgrade keeps the live secret: say so, never offer a new one here.
+    if (installOutcome(done) === 'upgrade') toast({ title: `Đã cập nhật ${done.plugin.id} lên ${done.plugin.version}`, message: 'Secret hiện tại vẫn dùng được.' })
+    else secretView.value = { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message }
     await load()
   } catch (e) {
     installError.value = failure(e)
@@ -116,24 +124,34 @@ const closeSecret = () => { secretView.value = null; secretError.value = '' }
 const confirming = ref(null) // { kind: 'disable' | 'secret', plugin }
 const toggleError = ref('')
 
+// A failure shows in the open confirm dialog, or (enable has none) as the page's error line.
 const setEnabled = (p, on) => run('Đang lưu…', async () => {
   toggleError.value = ''
+  pageError.value = ''
   try {
     await api(`/admin/plugins/${encodeURIComponent(p.id)}/${on ? 'enable' : 'disable'}`, { method: 'POST' })
     confirming.value = null
     toast({ title: on ? 'Đã bật plugin' : 'Đã tắt plugin' })
     await load()
   } catch (e) {
+    if (confirming.value) toggleError.value = e.message
+    else pageError.value = `Không bật được ${p.id}: ${e.message}`
+  }
+})
+
+// The confirm stays open until the new secret exists, so a failure is seen where the admin clicked.
+const rotate = (p) => run('Đang tạo secret…', async () => {
+  toggleError.value = ''
+  try {
+    const done = await api(`/admin/plugins/${encodeURIComponent(p.id)}/secret`, { method: 'POST' })
+    confirming.value = null
+    secretView.value = { id: p.id, clientId: done.clientId, secret: done.secret }
+  } catch (e) {
     toggleError.value = e.message
   }
 })
 
-async function confirmAction() {
-  const { kind, plugin } = confirming.value
-  if (kind === 'disable') return setEnabled(plugin, false)
-  confirming.value = null
-  await makeSecret(plugin.id)
-}
+const confirmAction = () => (confirming.value.kind === 'disable' ? setEnabled(confirming.value.plugin, false) : rotate(confirming.value.plugin))
 const ask = (kind, plugin) => { toggleError.value = ''; confirming.value = { kind, plugin } }
 
 onMounted(load)
@@ -142,11 +160,15 @@ watch(inject(RELOAD), load)
 
 <template>
   <div class="flex flex-col gap-4">
+    <UiAlert v-if="pageError" tone="error">
+      <span>{{ pageError }}</span>
+      <UiButton v-if="!loaded" variant="link" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
+    </UiAlert>
     <UiPanel title="Plugin" description="Dịch vụ ngoài làm thêm một bước trong quy trình. Mỗi plugin chỉ đọc và ghi những dữ liệu nó khai báo." flush>
       <template #actions>
         <UiButton variant="primary" :disabled="!!busy" @click="openInstall">Cài plugin</UiButton>
       </template>
-      <UiTable :columns="columns" :rows="plugins" :page-size="10" :empty="busy || !loaded ? 'Đang tải…' : 'Chưa cài plugin nào. Bấm “Cài plugin” để thêm từ tệp plugin.json.'">
+      <UiTable :columns="columns" :rows="plugins" :page-size="10" :empty="loaded ?  'Chưa cài plugin nào. Bấm “Cài plugin” để thêm từ tệp plugin.json.' : busy ? 'Đang tải…' : 'Không tải được danh sách plugin.'">
         <template #cell-title="{ row }">
           <span class="font-medium">{{ row.manifest?.title || row.id }}</span>
           <span class="block font-mono text-micro text-fog">{{ row.id }}</span>
@@ -214,7 +236,7 @@ watch(inject(RELOAD), load)
     </div>
   </UiDialog>
 
-  <UiDialog :open="!!secretView" info close-label="Đã lưu, đóng" title="Secret của plugin" @close="closeSecret">
+  <UiDialog :open="!!secretView" info :persistent="!!secretView?.secret" :close-label="secretView?.secret ? 'Đã lưu, đóng' : 'Đóng'" title="Secret của plugin" @close="closeSecret">
     <div v-if="secretView" class="flex flex-col gap-3">
       <p class="text-body">Plugin <span class="font-mono">{{ secretView.id }}</span> đăng nhập với client <span class="font-mono">{{ secretView.clientId }}</span>.</p>
       <UiAlert v-if="secretError" tone="error">{{ secretError }}</UiAlert>
@@ -227,14 +249,14 @@ watch(inject(RELOAD), load)
       </template>
       <template v-else>
         <UiAlert tone="info">{{ secretView.message || 'Plugin chưa có secret.' }}</UiAlert>
-        <div><UiButton variant="primary" :disabled="!!busy" @click="makeSecret(secretView.id)">Tạo secret</UiButton></div>
+        <div><UiButton :disabled="!!busy" @click="makeSecret(secretView.id)">Tạo secret</UiButton></div>
       </template>
     </div>
   </UiDialog>
 
   <UiDialog :open="!!confirming" danger :busy="!!busy" :confirm-label="confirming?.kind === 'disable' ? 'Tắt plugin' : 'Cấp lại secret'"
     :title="confirming?.kind === 'disable' ? `Tắt plugin ${confirming.plugin.id}?` : `Cấp lại secret của ${confirming?.plugin.id}?`"
-    :description="confirming?.kind === 'disable' ? 'Các quy trình này sẽ dừng ở bước plugin cho tới khi bật lại.' : 'Secret cũ ngừng dùng được ngay. Dịch vụ plugin phải nhận secret mới mới chạy tiếp được.'"
+    :description="confirming?.kind === 'disable' ? (confirming.plugin.usedBy?.length ? 'Các quy trình này sẽ dừng ở bước plugin cho tới khi bật lại.' : '') : 'Secret cũ ngừng dùng được ngay. Dịch vụ plugin phải nhận secret mới mới chạy tiếp được.'"
     @close="confirming = null" @confirm="confirmAction">
     <UiAlert v-if="toggleError" tone="error">{{ toggleError }}</UiAlert>
     <template v-if="confirming?.kind === 'disable'">

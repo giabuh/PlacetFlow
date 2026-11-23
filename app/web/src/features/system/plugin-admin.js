@@ -21,3 +21,7 @@ export function installState(answer) {
   if (!answer.upgrade) return 'new'
   return answer.upgrade.major ? 'major-blocked' : 'upgrade'
 }
+
+// What the page shows after POST /api/admin/plugins: 'secret' (new client, show it once), 'no-secret' (new install whose
+// Keycloak client already existed: the server's message says to generate one) or 'upgrade' (the live secret is untouched).
+export const installOutcome = (done) => (done.secret ? 'secret' : done.message ? 'no-secret' : 'upgrade')

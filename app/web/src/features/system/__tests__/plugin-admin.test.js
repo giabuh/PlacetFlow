@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { permissionLines, installState } from '../plugin-admin.js'
+import { permissionLines, installState, installOutcome } from '../plugin-admin.js'
 
 const mst = JSON.parse(readFileSync(new URL('../../../../../server/plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
 
@@ -26,4 +26,10 @@ test('installState tells invalid, new, upgrade and major-blocked previews apart'
   assert.equal(installState({ manifest: mst, problems: [], upgrade: { from: '1.0.0', major: false } }), 'upgrade')
   assert.equal(installState({ manifest: mst, problems: [], upgrade: { from: '1.0.0', major: true } }), 'major-blocked')
   assert.equal(installState(null), 'invalid')
+})
+
+test('installOutcome: only a message marks a new install without a secret; an upgrade never offers one', () => {
+  assert.equal(installOutcome({ secret: 's3', clientId: 'plugin-x' }), 'secret')
+  assert.equal(installOutcome({ secret: null, message: 'Hãy tạo mật khẩu mới' }), 'no-secret')
+  assert.equal(installOutcome({ secret: null }), 'upgrade')
 })
