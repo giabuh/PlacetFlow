@@ -5,11 +5,10 @@ import http from 'node:http'
 import https from 'node:https'
 import dns from 'node:dns'
 import { createHash } from 'node:crypto'
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
 import { HttpError } from '../errors.js'
 import { blockedAddress, guardedLookup } from '../ekg/nguon-ngoai.js'
-import { MAX_INDEX, parseIndex } from './catalog-index.js'
-import * as catalogIndex from './catalog-index.js'
+import { MAX_INDEX, parseIndex, resolveManifestUrl } from './catalog-index.js'
 import { MAX_MANIFEST } from './manifest.js'
 import { listPlugins, logRun, setDisabled } from './registry.js'
 import { parseTrustedKeys, verifyIndex } from './signing.js'
@@ -24,6 +23,20 @@ const sha256 = (b) => createHash('sha256').update(b).digest('hex')
 const fail = (msg, code = 400) => { throw new HttpError(code, msg) }
 const hostsOf = (v) => String(v ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
 
+// A host the administrator lists for http may sit on the LAN: only the private ranges are let through, still checked where the socket
+// connects. Loopback, link-local (metadata), 0/8, multicast and the rest of the deny-list stay blocked for every host.
+const LAN = new BlockList()
+for (const [net, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16]]) LAN.addSubnet(net, bits, 'ipv4')
+LAN.addSubnet('fc00::', 7, 'ipv6')
+const lanOk = (ip) => !blockedAddress(ip) || LAN.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4')
+const lanLookup = (lookup) => (hostname, options, cb) => {
+  lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return cb(err)
+    if (!addresses.length || addresses.some((a) => !lanOk(a.address))) return cb(Object.assign(new Error(BLOCKED), { code: 'EBLOCKED' }))
+    return options?.all ? cb(null, addresses) : cb(null, addresses[0].address, addresses[0].family)
+  })
+}
+
 function readError(e) {
   if (e instanceof HttpError) return e
   if (e?.code === 'EBLOCKED') return new HttpError(400, BLOCKED)
@@ -32,22 +45,22 @@ function readError(e) {
   return new HttpError(400, 'Không đọc được địa chỉ')
 }
 
-// GET one URL as bytes: https (http only for a host the administrator listed, which also skips the private-address check: a LAN
-// mirror is private by nature), the connect-time address guard, no redirect, 10 s, `max` bytes. 304 only when an etag was sent.
+// GET one URL as bytes: https (http only for a host the administrator listed, which may then be on the private LAN ranges only),
+// the connect-time address guard, no redirect, 10 s, `max` bytes. 304 only when an etag was sent.
 export function guardedGet(url, { etag = null, max, httpHosts = [], request = null, lookup = dns.lookup } = {}) {
   let u
   try { u = new URL(url) } catch { return Promise.reject(new HttpError(400, 'Địa chỉ không hợp lệ')) }
   const listed = httpHosts.includes(u.hostname.toLowerCase())
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && listed)) return Promise.reject(new HttpError(400, 'Chỉ nhận địa chỉ HTTPS (http chỉ cho máy chủ trong PLUGIN_CATALOG_HTTP_HOSTS)'))
   const host = u.hostname.replace(/^\[|\]$/g, '')
-  if (!listed && isIP(host) && blockedAddress(host)) return Promise.reject(new HttpError(400, BLOCKED))
+  if (isIP(host) && !(listed ? lanOk(host) : !blockedAddress(host))) return Promise.reject(new HttpError(400, BLOCKED))
   return new Promise((resolve, reject) => {
     let done = false
     const finish = (fn, v) => { if (!done) { done = true; fn(v) } }
     const req = (request ?? (u.protocol === 'http:' ? http.request : https.request))(u, {
       method: 'GET',
       headers: { Accept: 'application/json, text/plain, */*', ...(etag ? { 'If-None-Match': etag } : {}) },
-      ...(listed ? {} : { lookup: guardedLookup(lookup) }),
+      lookup: listed ? lanLookup(lookup) : guardedLookup(lookup),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }, (res) => {
       const code = res.statusCode
@@ -70,17 +83,11 @@ export function guardedGet(url, { etag = null, max, httpHosts = [], request = nu
   })
 }
 
-// A manifest reference of an index entry, resolved against the index URL. C2's resolveManifestUrl when present; the fallback is as strict.
-function resolveRef(ref, indexUrl) {
-  if (catalogIndex.resolveManifestUrl) return catalogIndex.resolveManifestUrl(ref, indexUrl)
-  if (typeof ref !== 'string' || /[\s\u0000-\u001f\u007f%\\]/.test(ref)) return null
-  try {
-    const base = new URL(indexUrl)
-    const u = new URL(ref, base)
-    if (/^https:\/\//i.test(ref)) return u
-    return u.origin === base.origin && u.pathname.startsWith(base.pathname.replace(/[^/]*$/, '')) ? u : null
-  } catch { return null }
-}
+const core3 = (v) => String(v).split(/[-+]/)[0].split('.').map(Number)
+// shortcut: major.minor.patch only (a pre-release suffix is ignored), enough to tell an update from a downgrade.
+export const newer = (a, b) => { const [x, y] = [core3(a), core3(b)]; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false }
+export const sourceLabel = (p) => (p.source?.kind === 'catalog' ? p.source.url.replace(/^bundle:/, 'gói ') : p.source?.kind === 'url' ? p.source.url : 'dán bản kê khai')
+export const fromCatalog = (p, url) => p.source?.kind === 'catalog' && p.source.url === url
 
 export function createCatalog({ db, env = process.env, log = console, now = Date.now, get = null }) {
   const call = async (path, opts) => db.gw(await db.bffToken(), path, opts)
@@ -92,14 +99,18 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
 
   const rows = () => call('/data/plugin_catalog?select=*&order=url')
   const rowOf = async (url) => (await call(`/data/plugin_catalog?url=eq.${enc(url)}`))[0] ?? null
-  const usable = async () => { const known = new Set(urls()); return (await rows()).filter((r) => r.url.startsWith('bundle:') || known.has(r.url)) }
+  // Stored copies are never deleted (their generatedAt keeps rollback protection when a catalog is added back); one that is not
+  // configured is hidden, and one whose signing key left PLUGIN_TRUSTED_KEYS is listed with an error but never used.
+  const trustedKeyIds = () => { try { return new Set(parseTrustedKeys(env.PLUGIN_TRUSTED_KEYS).keys()) } catch { return new Set() } }
+  const shown = async () => { const known = new Set(urls()); return (await rows()).filter((r) => r.url.startsWith('bundle:') || known.has(r.url)) }
+  const usable = async () => { const t = trustedKeyIds(); return (await shown()).filter((r) => t.has(r.key_id)) }
   const expired = (r) => Date.parse(r.index.expires) < now()
 
-  // Revoked + installed + enabled + from a verified index: switch it off, say why, and log a rejected run.
-  async function applyRevocations(index) {
+  // Revoked + installed from this very catalog + enabled + from a verified index: switch it off, say why, and log a rejected run.
+  async function applyRevocations(index, url) {
     const disabled = []
     for (const p of await listPlugins(db)) {
-      if (!p.enabled) continue
+      if (!p.enabled || !fromCatalog(p, url)) continue
       const hit = index.revoked.find((r) => r.id === p.id && r.versions.includes(p.version))
       if (!hit) continue
       const reason = `Bị thu hồi: ${hit.reason}`
@@ -123,30 +134,39 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     const { index, problems } = parseIndex(bytes)
     if (!index) fail(`Danh mục không hợp lệ: ${problems[0]}`)
     if (Date.parse(index.expires) < now()) fail('Danh mục đã hết hạn')
+    if (Date.parse(index.generatedAt) > now() + DAY_MS) fail('Danh mục có thời điểm tạo ở tương lai; không nhận')
     const key = typeof url === 'function' ? url(index) : url
     const old = await rowOf(key)
+    if (old && key.startsWith('bundle:') && old.key_id !== keyId) fail('Gói cùng tên đã nhập bằng khoá ký khác; không thay thế')
     if (old && Date.parse(index.generatedAt) < Date.parse(old.generated_at)) fail('Danh mục cũ hơn bản đã lưu, có thể bị đưa về bản cũ; không nhận')
     const body = { url: key, name: index.name, index: manifests ? { ...index, bundleManifests: manifests } : index, key_id: keyId,
       generated_at: index.generatedAt, fetched_at: new Date(now()).toISOString(), etag, error: null }
     await call('/data/plugin_catalog?on_conflict=url', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation', body })
     lastError.delete(key)
-    return { index, keyId, disabled: await applyRevocations(index) }
+    return { index, keyId, disabled: await applyRevocations(index, key) }
   }
 
   async function load(url) {
     const old = await rowOf(url)
-    const res = await fetchBytes(url, { etag: old?.etag, max: MAX_INDEX })
-    if (res.status === 304 && old) {
+    // A copy signed by a key that is no longer trusted is fetched whole, never confirmed by an ETag.
+    const reuse = old && trustedKeyIds().has(old.key_id)
+    const res = await fetchBytes(url, { etag: reuse ? old.etag : null, max: MAX_INDEX })
+    if (res.status === 304 && reuse) {
       if (expired(old)) fail('Danh mục đã hết hạn')
       await call(`/data/plugin_catalog?url=eq.${enc(url)}`, { method: 'PATCH', prefer: 'return=minimal', body: { fetched_at: new Date(now()).toISOString(), error: null } })
-      return { index: old.index, keyId: old.key_id, disabled: await applyRevocations(old.index) }
+      return { index: old.index, keyId: old.key_id, disabled: await applyRevocations(old.index, url) }
     }
     const sig = await fetchBytes(`${url}.sig`, { max: 1024 })
     return accept({ url, bytes: res.body, sigLine: sig.body.toString('utf8'), etag: res.etag })
   }
 
   // A failed refresh keeps the last good copy and leaves its reason on it.
-  async function refresh(url) {
+  const inflight = new Map()
+  const refresh = (url) => {
+    if (!inflight.has(url)) inflight.set(url, refreshOnce(url).finally(() => inflight.delete(url)))
+    return inflight.get(url)
+  }
+  async function refreshOnce(url) {
     last.set(url, now())
     try { await load(url); return { url, ok: true } } catch (e) {
       const error = e instanceof HttpError ? e.message : 'Không làm mới được danh mục'
@@ -160,11 +180,6 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
   async function refreshAll({ force = false } = {}) {
     const results = []
     for (const url of urls()) if (force || now() - (last.get(url) ?? 0) >= THROTTLE_MS) results.push(await refresh(url))
-    // A catalog taken out of PLUGIN_CATALOGS stops offering plugins at once; its stored copy goes too.
-    if (force) {
-      const known = new Set(urls())
-      for (const r of await rows()) if (!r.url.startsWith('bundle:') && !known.has(r.url)) await call(`/data/plugin_catalog?url=eq.${enc(r.url)}`, { method: 'DELETE', prefer: 'return=minimal' })
-    }
     return results
   }
 
@@ -189,16 +204,16 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
   }
 
   async function catalogs() {
-    const stored = await usable()
+    const stored = await shown()
+    const trusted = trustedKeyIds()
     const seen = new Set(stored.map((r) => r.url))
     return [
-      ...stored.map((r) => ({ url: r.url, name: r.name, keyId: r.key_id, generatedAt: r.generated_at, fetchedAt: r.fetched_at, error: r.error ?? (expired(r) ? 'Danh mục đã hết hạn' : null) })),
+      ...stored.map((r) => ({ url: r.url, name: r.name, keyId: r.key_id, generatedAt: r.generated_at, fetchedAt: r.fetched_at,
+        error: !trusted.has(r.key_id) ? 'Khoá ký của danh mục này không còn trong PLUGIN_TRUSTED_KEYS' : r.error ?? (expired(r) ? 'Danh mục đã hết hạn' : null) })),
       ...urls().filter((u) => !seen.has(u)).map((url) => ({ url, name: null, keyId: null, generatedAt: null, fetchedAt: null, error: lastError.get(url) ?? 'Chưa tải được danh mục' })),
     ]
   }
 
-  const core3 = (v) => String(v).split(/[-+]/)[0].split('.').map(Number)
-  const newer = (a, b) => { const [x, y] = [core3(a), core3(b)]; for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false }
 
   async function entries() {
     const installed = new Map((await listPlugins(db)).map((p) => [p.id, p]))
@@ -208,20 +223,22 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
       for (const e of r.index.plugins) {
         const hit = r.index.revoked.find((v) => v.id === e.id && v.versions.includes(e.version))
         const cur = installed.get(e.id)
-        const state = hit ? 'bi-thu-hoi' : cur?.version === e.version ? 'da-cai' : cur && newer(e.version, cur.version) ? 'co-ban-moi' : 'chua-cai'
-        out.push({ ...e, catalog: { url: r.url, name: r.name, keyId: r.key_id }, state, reason: hit?.reason ?? null, installedVersion: cur?.version ?? null })
+        // An installed id is updated only from the source it came from; another source needs a confirmation, an older version is never offered.
+        const state = hit ? 'bi-thu-hoi' : !cur ? 'chua-cai' : !fromCatalog(cur, r.url) ? 'nguon-khac'
+          : cur.version === e.version ? 'da-cai' : newer(e.version, cur.version) ? 'co-ban-moi' : 'cu-hon'
+        out.push({ ...e, catalog: { url: r.url, name: r.name, keyId: r.key_id }, state, reason: hit?.reason ?? null, installedVersion: cur?.version ?? null, installedSource: cur ? sourceLabel(cur) : null })
       }
     }
     return out
   }
 
   // The manifest of catalog entry id@version, fetched (or taken from the bundle) and held to the index's sha256.
-  async function manifestFor(id, version) {
+  async function manifestFor(id, version, catalogUrl = null) {
     let revoked = null
     for (const r of await usable()) {
       if (expired(r)) continue
       const e = r.index.plugins.find((p) => p.id === id && p.version === version)
-      if (!e) continue
+      if (!e || (catalogUrl && r.url !== catalogUrl)) continue
       const hit = r.index.revoked.find((v) => v.id === id && v.versions.includes(version))
       if (hit) { revoked = hit; continue }
       let bytes
@@ -230,7 +247,7 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
         if (typeof text !== 'string') fail('Gói ngoại tuyến thiếu bản kê khai này')
         bytes = Buffer.from(text, 'utf8')
       } else {
-        const u = resolveRef(e.manifest, r.url)
+        const u = resolveManifestUrl(e.manifest, r.url)
         if (!u) fail('Đường dẫn bản kê khai trong danh mục không hợp lệ')
         bytes = (await fetchBytes(u.href, { max: MAX_MANIFEST })).body
       }
@@ -242,6 +259,16 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     }
     if (revoked) fail(`Phiên bản này đã bị thu hồi: ${revoked.reason}`)
     fail('Không tìm thấy plugin này trong các danh mục')
+  }
+
+  // The reason a stored, trusted index revokes id@version: any configured catalog (a manual or URL install), or one source (an installed plugin).
+  async function revokedReason(id, version, sourceUrl = null) {
+    for (const r of await usable()) {
+      if (sourceUrl && r.url !== sourceUrl) continue
+      const hit = r.index.revoked.find((v) => v.id === id && v.versions.includes(version))
+      if (hit) return hit.reason
+    }
+    return null
   }
 
   // A manifest by URL, no signature: the caller warns and asks for confirmation.
@@ -258,5 +285,5 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     setInterval(run, DAY_MS).unref()
   }
 
-  return { refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
+  return { revokedReason, refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
 }

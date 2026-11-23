@@ -13,6 +13,7 @@ const P = 'plugins/mst-check/1.0.0/plugin.json'
 const URL1 = 'https://cat.example/index.json'
 const key = makeKey()
 const signed = (indexText, k = key) => ({ [URL1]: { body: indexText, etag: 'e1' }, [`${URL1}.sig`]: { body: k.sign(Buffer.from(indexText)) } })
+const FROM = { kind: 'catalog', url: URL1 }
 const setup = ({ plugins, net, env = {} } = {}) => {
   const d = fakeDb({ plugins })
   const f = fakeGet(net)
@@ -36,14 +37,14 @@ test('entries: installed same version, newer version, revoked version', async ()
   const m2 = MST.replace('"1.0.0"', '"1.1.0"')
   // A revoked version is not listed as an entry by a valid index, so its state shows on an older index copy that still lists it.
   const idx = makeIndex({ [P]: MST })
-  const s = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false }] })
+  const s = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false, source: FROM }] })
   await s.cat.refresh(URL1)
   assert.equal((await s.cat.entries())[0].state, 'da-cai')
   s.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'lỗi', at: '2026-11-22T00:00:00Z' })
   const hit = (await s.cat.entries())[0]
   assert.deepEqual([hit.state, hit.reason], ['bi-thu-hoi', 'lỗi'])
   const idx2 = makeIndex({ [P]: MST, 'plugins/mst-check/1.1.0/plugin.json': m2 }, { generatedAt: '2026-11-22T01:00:00Z' })
-  const s2 = setup({ net: signed(idx2), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false }] })
+  const s2 = setup({ net: signed(idx2), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false, source: FROM }] })
   await s2.cat.refresh(URL1)
   assert.equal((await s2.cat.entries()).find((e) => e.version === '1.1.0').state, 'co-ban-moi')
 })
@@ -109,7 +110,7 @@ test('page-load refresh is throttled to once per 10 minutes, forced refresh is n
 test('revocation of an enabled installed version disables it with the reason and logs a rejected run; others are untouched', async () => {
   const idx = makeIndex({ 'plugins/mst-check/1.1.0/plugin.json': MST.replace('"1.0.0"', '"1.1.0"') }, { revoked: [{ id: 'mst-check', versions: ['1.0.0'], reason: 'lộ dữ liệu', at: '2026-11-22T00:00:00Z' }] })
   const s = setup({ net: signed(idx), plugins: [
-    { id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: true },
+    { id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: true, source: FROM },
     { id: 'other', version: '1.0.0', manifest: {}, enabled: true },
     { id: 'mst-check2', version: '1.0.0', manifest: {}, enabled: false }] })
   await s.cat.refresh(URL1)
@@ -119,13 +120,77 @@ test('revocation of an enabled installed version disables it with the reason and
   assert.deepEqual(s.state.runs.map((r) => [r.plugin_id, r.outcome, r.message]), [['mst-check', 'rejected', 'Bị thu hồi: lộ dữ liệu']])
 })
 
-test('a catalog taken out of PLUGIN_CATALOGS stops offering plugins and is deleted on a forced refresh', async () => {
+test('a catalog taken out of PLUGIN_CATALOGS is hidden but its stored copy stays, so re-adding it keeps the rollback baseline', async () => {
   const s = setup({ net: signed(makeIndex({ [P]: MST })) })
   await s.cat.refresh(URL1)
   const cat = createCatalog({ db: s.db, env: { PLUGIN_CATALOGS: '', PLUGIN_TRUSTED_KEYS: key.env }, now: () => NOW, get: s.get, log: { error() {} } })
   assert.deepEqual(await cat.entries(), [])
   await cat.refreshAll({ force: true })
-  assert.equal(s.state.catalog.size, 0)
+  assert.equal(s.state.catalog.size, 1)
+  assert.ok(!s.state.calls.some((c) => c.startsWith('DELETE')))
+  const back = signed(makeIndex({ [P]: MST }, { generatedAt: '2026-11-10T00:00:00Z' }))
+  const again = createCatalog({ db: s.db, env: { PLUGIN_CATALOGS: URL1, PLUGIN_TRUSTED_KEYS: key.env }, now: () => NOW, get: fakeGet(back).get, log: { error() {} } })
+  assert.match((await again.refresh(URL1)).error, /cũ hơn/)
+})
+
+test('an installed id is updated only from its own source: other source, older version', async () => {
+  const m2 = MST.replace('"1.0.0"', '"1.1.0"')
+  const idx = makeIndex({ [P]: MST, 'plugins/mst-check/1.1.0/plugin.json': m2 })
+  const states = async (source, version = '1.1.0') => {
+    const s = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version, manifest: {}, enabled: false, source }] })
+    await s.cat.refresh(URL1)
+    return Object.fromEntries((await s.cat.entries()).map((e) => [e.version, [e.state, e.installedSource]]))
+  }
+  assert.deepEqual(await states(FROM), { '1.0.0': ['cu-hon', URL1], '1.1.0': ['da-cai', URL1] })
+  assert.deepEqual(await states({ kind: 'catalog', url: 'https://other.example/index.json' }), { '1.0.0': ['nguon-khac', 'https://other.example/index.json'], '1.1.0': ['nguon-khac', 'https://other.example/index.json'] })
+  assert.equal((await states({ kind: 'manual' }))['1.1.0'][0], 'nguon-khac')
+  assert.equal((await states(FROM, '1.0.0'))['1.1.0'][0], 'co-ban-moi')
+})
+
+test('a stored copy whose key left PLUGIN_TRUSTED_KEYS is listed with an error, never used, and never confirmed by 304', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST })) })
+  await s.cat.refresh(URL1)
+  const other = makeKey()
+  const f = fakeGet((url, o) => (url === URL1 ? (o.etag ? { status: 304 } : { body: 'x' }) : null))
+  const cat = createCatalog({ db: s.db, env: { PLUGIN_CATALOGS: URL1, PLUGIN_TRUSTED_KEYS: other.env }, now: () => NOW, get: f.get, log: { error() {} } })
+  assert.deepEqual(await cat.entries(), [])
+  await assert.rejects(cat.manifestFor('mst-check', '1.0.0'), /Không tìm thấy/)
+  assert.match((await cat.catalogs())[0].error, /không còn trong PLUGIN_TRUSTED_KEYS/)
+  assert.equal((await cat.refresh(URL1)).ok, false)
+  assert.equal(f.seen[0].etag, null, 'no If-None-Match for an untrusted copy')
+  assert.equal(await cat.revokedReason('mst-check', '1.0.0'), null)
+})
+
+test('revocation reaches only plugins installed from that catalog; revokedReason scopes by source', async () => {
+  const idx = makeIndex({ 'plugins/mst-check/1.1.0/plugin.json': MST.replace('"1.0.0"', '"1.1.0"') }, { revoked: [{ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' }] })
+  for (const source of [{ kind: 'manual' }, { kind: 'url', url: 'https://x.example/p.json' }, { kind: 'catalog', url: 'https://other.example/index.json' }]) {
+    const s = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: {}, enabled: true, source }] })
+    await s.cat.refresh(URL1)
+    assert.equal(s.state.plugin.get('mst-check').enabled, true, source.kind)
+  }
+  const s = setup({ net: signed(idx) })
+  await s.cat.refresh(URL1)
+  assert.equal(await s.cat.revokedReason('mst-check', '1.0.0'), 'r')
+  assert.equal(await s.cat.revokedReason('mst-check', '1.0.0', URL1), 'r')
+  assert.equal(await s.cat.revokedReason('mst-check', '1.0.0', 'bundle:x'), null)
+  assert.equal(await s.cat.revokedReason('mst-check', '1.1.0'), null)
+})
+
+test('an index dated more than 24 h ahead is refused; a bundle name is replaced only by the same key', async () => {
+  assert.match(await refreshErr(setup({ net: signed(makeIndex({ [P]: MST }, { generatedAt: '2026-11-25T00:00:00Z', expires: '2027-11-25T00:00:00Z' })) }).cat), /tương lai/)
+  const s = setup({ net: {} })
+  await s.cat.importBundle(bundleOf({ [P]: MST }))
+  await s.cat.importBundle(bundleOf({ [P]: MST }, {}, { generatedAt: '2026-11-22T01:00:00Z' }))
+  const k2 = makeKey()
+  const cat2 = createCatalog({ db: s.db, env: { PLUGIN_TRUSTED_KEYS: `${key.env},${k2.env}` }, now: () => NOW, get: s.get, log: { error() {} } })
+  const index = makeIndex({ [P]: MST }, { generatedAt: '2026-11-22T02:00:00Z' })
+  await rejects(cat2.importBundle({ index, signature: k2.sign(Buffer.from(index)), manifests: { [P]: MST } }), /khoá ký khác/)
+})
+
+test('concurrent refreshes of one catalog share one fetch', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST })) })
+  await Promise.all([s.cat.refresh(URL1), s.cat.refresh(URL1), s.cat.refresh(URL1)])
+  assert.equal(s.seen.filter((x) => x.url === URL1).length, 1)
 })
 
 test('manifestFor: fetches the manifest relative to the index, holds it to sha256, refuses a revoked version', async () => {
@@ -186,7 +251,7 @@ test('a bundle with a missing manifest, a wrong sha256, a bad signature, over 4 
 })
 
 test('importing a bundle applies its revocations', async () => {
-  const s = setup({ net: {}, plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: true }] })
+  const s = setup({ net: {}, plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: true, source: { kind: 'catalog', url: 'bundle:Danh mục thử' } }] })
   await s.cat.importBundle(bundleOf({ 'plugins/mst-check/1.1.0/plugin.json': MST.replace('"1.0.0"', '"1.1.0"') }, {}, { revoked: [{ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' }] }))
   assert.equal(s.state.plugin.get('mst-check').enabled, false)
 })
@@ -237,4 +302,25 @@ test('guardedGet: redirect, other statuses, oversize and timeout are refused; 30
   assert.equal((await guardedGet('https://a.example/x', { max: 100, etag: 'e', request: server(304).request })).status, 304)
   const slow = () => { const req = new EventEmitter(); req.destroy = () => {}; req.end = () => setImmediate(() => req.emit('error', Object.assign(new Error('t'), { name: 'TimeoutError' }))); return req }
   await refused(guardedGet('https://a.example/x', { max: 100, request: slow }), /10 giây/)
+})
+
+test('guardedGet: a listed host may use http on the LAN ranges only; loopback, link-local and metadata stay blocked for it', async () => {
+  const via = (address) => (host, o, cb) => cb(null, [{ address, family: address.includes(':') ? 6 : 4 }])
+  const get = (url, address, httpHosts = ['mirror.lan']) => guardedGet(url, { max: 100, httpHosts, lookup: via(address), request: lookupRequest })
+  // The fake request resolves the name through the lookup the way a socket would.
+  function lookupRequest(url, opts, cb) {
+    const req = new EventEmitter()
+    req.destroy = () => {}
+    req.end = () => opts.lookup(new URL(url).hostname, {}, (err) => (err ? setImmediate(() => req.emit('error', err)) : setImmediate(() => cb(Object.assign(Readable.from([Buffer.from('ok')]), { statusCode: 200, headers: {} })))))
+    return req
+  }
+  for (const ip of ['10.1.2.3', '172.20.0.5', '192.168.1.9', 'fd00::5']) assert.equal((await get('http://mirror.lan/x', ip)).body.toString(), 'ok', ip)
+  assert.equal((await get('https://mirror.lan/x', '192.168.1.9')).body.toString(), 'ok')
+  assert.equal((await get('https://mirror.lan/x', '93.184.216.34')).body.toString(), 'ok')
+  for (const ip of ['127.0.0.1', '169.254.169.254', '0.0.0.0', 'fe80::1', '::1', '224.0.0.1', '100.64.0.1', '::ffff:127.0.0.1']) await refused(get('http://mirror.lan/x', ip), /mạng nội bộ/)
+  await refused(get('https://other.example/x', '10.1.2.3'), /mạng nội bộ/)
+  await refused(get('http://other.example/x', '93.184.216.34'), /HTTPS/)
+  await refused(guardedGet('http://127.0.0.1/x', { max: 100, httpHosts: ['127.0.0.1'] }), /mạng nội bộ/)
+  await refused(guardedGet('http://169.254.169.254/x', { max: 100, httpHosts: ['169.254.169.254'] }), /mạng nội bộ/)
+  assert.ok((await guardedGet('http://192.168.1.5/x', { max: 100, httpHosts: ['192.168.1.5'], request: server(200, 'ok').request })).body)
 })

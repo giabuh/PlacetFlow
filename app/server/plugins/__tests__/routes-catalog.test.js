@@ -158,3 +158,61 @@ test('installing a removed plugin again clears removed_at, makes a new client an
   assert.equal(h.state.plugin.get('mst-check').enabled, true)
   assert.deepEqual(res.json().plugin.source, { kind: 'manual' })
 })
+
+test('another source needs replaceSource, an older version is refused, the same source updates', async (t) => {
+  const m11 = withImage.replace('"1.0.0"', '"1.1.0"')
+  const P11 = 'plugins/mst-check/1.1.0/plugin.json'
+  const body = { id: 'mst-check', version: '1.1.0' }
+  const other = installed({ source: { kind: 'catalog', url: 'https://other.example/index.json' }, version: '1.0.0' })
+  const h = await harness(t, { manifests: { [P]: withImage, [P11]: m11 }, plugins: [other] })
+  await h.call('GET', '/api/admin/plugins/catalog')
+  const pv = (await h.call('POST', '/api/admin/plugins/catalog/preview', body)).json()
+  assert.match(pv.warnings[0], /Plugin này đã cài từ nguồn khác: https:\/\/other\.example\/index\.json/)
+  let res = await h.call('POST', '/api/admin/plugins/catalog/install', body)
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, 'Plugin này đã cài từ nguồn khác: https://other.example/index.json. Gỡ cài đặt hoặc xác nhận thay nguồn.')
+  assert.equal(h.state.plugin.get('mst-check').version, '1.0.0')
+  res = await h.call('POST', '/api/admin/plugins/catalog/install', { ...body, replaceSource: true })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().plugin.source.url, URL1)
+  // Same source now: a 1.0.0 offered by the catalog is a downgrade, refused with or without the flag.
+  for (const extra of [{}, { replaceSource: true }]) {
+    res = await h.call('POST', '/api/admin/plugins/catalog/install', { id: 'mst-check', version: '1.0.0', ...extra })
+    assert.equal(res.statusCode, 409)
+    assert.equal(res.json().message, 'Không cài bản cũ hơn bản đang dùng; gỡ cài đặt trước.')
+  }
+  assert.ok((await h.call('POST', '/api/admin/plugins/catalog/preview', { id: 'mst-check', version: '1.0.0' })).json().problems.some((p) => /bản cũ hơn/.test(p)))
+  assert.equal(h.state.plugin.get('mst-check').version, '1.1.0')
+})
+
+test('a URL install over a catalog install needs replaceSource too', async (t) => {
+  const U = 'https://pl.example/plugin.json'
+  const h = await harness(t, { plugins: [installed({ source: { kind: 'catalog', url: URL1 } })], extra: { [U]: { body: MST } } })
+  const res = await h.call('POST', '/api/admin/plugins/url/install', { url: U, confirmUnsigned: true })
+  assert.equal(res.statusCode, 400)
+  assert.match(res.json().message, /nguồn khác/)
+  assert.equal((await h.call('POST', '/api/admin/plugins/url/install', { url: U, confirmUnsigned: true, replaceSource: true })).statusCode, 200)
+})
+
+test('a revoked version is not re-enabled, and a manual or URL install of it is refused', async (t) => {
+  const m11 = withImage.replace('"1.0.0"', '"1.1.0"')
+  const h = await harness(t, { manifests: { 'plugins/mst-check/1.1.0/plugin.json': m11 }, plugins: [installed({ enabled: false, source: { kind: 'catalog', url: URL1 }, disabled_reason: 'Bị thu hồi: x' })] })
+  await h.call('GET', '/api/admin/plugins/catalog')
+  h.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'lỗi nặng', at: '2026-11-22T00:00:00Z' })
+  let res = await h.call('POST', '/api/admin/plugins/mst-check/enable')
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Bản này đã bị thu hồi')
+  assert.equal(h.state.plugin.get('mst-check').enabled, false)
+  res = await h.call('POST', '/api/admin/plugins', { manifest: JSON.parse(MST) })
+  assert.equal(res.statusCode, 400)
+  assert.match(res.json().message, /thu hồi: lỗi nặng/)
+  assert.equal((await h.call('POST', '/api/admin/plugins/mst-check/disable')).statusCode, 200)
+})
+
+test('an install resets the stale disabled_reason; the snippet tells a localhost address to be replaced', async (t) => {
+  const h = await harness(t, { plugins: [installed({ enabled: false, disabled_reason: 'Bị thu hồi: x' })] })
+  await h.call('GET', '/api/admin/plugins/catalog')
+  const res = await h.call('POST', '/api/admin/plugins/catalog/install', { id: 'mst-check', version: '1.0.0', replaceSource: true })
+  assert.equal(res.statusCode, 200)
+  assert.equal(h.state.plugin.get('mst-check').disabled_reason, null)
+})

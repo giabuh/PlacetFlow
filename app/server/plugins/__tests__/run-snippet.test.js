@@ -20,3 +20,9 @@ test('without an image there is a note and no command; a quote in a value cannot
   assert.match(r.note, /README/)
   assert.ok(runSnippet({ ...args({ image: IMG }), gatewayUrl: "x'; rm -rf /; '" }).docker.includes(`'x'\\''; rm -rf /; '\\'''`))
 })
+
+test('a localhost address gets a note to replace it', () => {
+  const r = runSnippet({ ...args({ image: IMG }), gatewayUrl: 'http://localhost:9080', tokenUrl: 'http://localhost:9080/auth/token' })
+  assert.match(r.note, /localhost.*thay/)
+  assert.equal(runSnippet({ ...args({ image: IMG }), gatewayUrl: 'https://localhostel.example' }).note, null)
+})

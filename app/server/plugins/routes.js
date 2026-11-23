@@ -5,7 +5,7 @@ import { adminGuard } from '../org/users.js'
 import { checkCoreVersion, checkManifest, majorOf, topicOf } from './manifest.js'
 import { coreVersion } from '../version.js'
 import { pluginClients } from './keycloak.js'
-import { MAX_BUNDLE, createCatalog } from './catalog.js'
+import { MAX_BUNDLE, createCatalog, newer, sourceLabel } from './catalog.js'
 import { runSnippet } from './run-snippet.js'
 import { getPlugin, listPlugins, markRemoved, recentRuns, savePlugin, setEnabled, setSource } from './registry.js'
 
@@ -55,17 +55,36 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
     const old = manifest ? await getPlugin(db, manifest.id) : null
     return old && !old.removed_at ? old : null
   }
-  const previewOf = async (raw, extra = {}) => {
+  // What stops or warns about putting `manifest` from `source` over an installed `old`: an older version is never installed over a newer
+  // one, another source needs `replaceSource`, and a manual or URL manifest may not be a version a stored index revokes.
+  const gate = async (manifest, old, source, replace) => {
+    if (!manifest) return {}
+    if (source.kind !== 'catalog') {
+      const why = await catalog.revokedReason(manifest.id, manifest.version)
+      if (why) return { code: 400, message: `Phiên bản này đã bị thu hồi: ${why}` }
+    }
+    if (!old || source.kind === 'manual') return {}
+    if (newer(old.version, manifest.version)) return { code: 409, message: 'Không cài bản cũ hơn bản đang dùng; gỡ cài đặt trước.' }
+    if (old.source?.kind === source.kind && old.source.url === source.url) return {}
+    const message = `Plugin này đã cài từ nguồn khác: ${sourceLabel(old)}. Gỡ cài đặt hoặc xác nhận thay nguồn.`
+    return replace ? { warning: message } : { code: 400, message, sourceChange: true }
+  }
+  const previewOf = async (raw, extra = {}, source = { kind: 'manual' }) => {
     const { manifest, problems } = inspect(raw)
     const old = await current(manifest)
-    return { manifest, problems, warnings: [], upgrade: old ? { from: old.version, major: majorOf(manifest.version) !== majorOf(old.version) } : null, ...extra }
+    const g = await gate(manifest, old, source, false)
+    if (g.code && !g.sourceChange) problems.push(g.message)
+    const warnings = g.sourceChange ? [g.message] : []
+    return { manifest, problems, warnings, upgrade: old ? { from: old.version, major: majorOf(manifest.version) !== majorOf(old.version) } : null, ...extra }
   }
   // Re-validates, ensures the Keycloak client, saves; `source` says where the manifest came from.
   // The error handler sends only a message, so the two answers that carry a list are sent here.
-  async function install(req, reply, raw, source) {
+  async function install(req, reply, raw, source, replace = false) {
     const { manifest, problems } = inspect(raw)
     if (problems.length) return reply.code(400).send({ message: problems[0], problems })
     const old = await current(manifest)
+    const g = await gate(manifest, old, source, replace)
+    if (g.code) return reply.code(g.code).send({ message: g.message })
     if (old && majorOf(old.version) !== majorOf(manifest.version)) {
       const usedBy = await deployedUsing(topicOf(old.manifest))
       if (usedBy.length) return reply.code(409).send({ message: 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy })
@@ -123,14 +142,14 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
   app.post('/api/admin/plugins/catalog/preview', BODY, async (req) => {
     adminGuard(req)
     const { id, version } = idVersion(req)
-    const m = await catalog.manifestFor(id, version)
-    return previewOf(m.json, { catalog: m.catalog })
+    const m = await catalog.manifestFor(id, version, req.body.catalog)
+    return previewOf(m.json, { catalog: m.catalog }, m.source)
   })
   app.post('/api/admin/plugins/catalog/install', BODY, async (req, reply) => {
     adminGuard(req)
     const { id, version } = idVersion(req)
-    const m = await catalog.manifestFor(id, version)
-    const res = await install(req, reply, m.json, m.source)
+    const m = await catalog.manifestFor(id, version, req.body.catalog)
+    const res = await install(req, reply, m.json, m.source, req.body.replaceSource === true)
     return reply.sent ? res : withRun(res)
   })
   const urlOf = (req) => {
@@ -141,7 +160,7 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
   app.post('/api/admin/plugins/url/preview', BODY, async (req) => {
     adminGuard(req)
     const m = await catalog.manifestAt(urlOf(req))
-    const res = await previewOf(m.json)
+    const res = await previewOf(m.json, {}, m.source)
     res.warnings.push(UNSIGNED)
     return res
   })
@@ -150,13 +169,14 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
     const url = urlOf(req)
     if (req.body?.confirmUnsigned !== true) throw new HttpError(400, 'Cần xác nhận cài plugin chưa được ký (confirmUnsigned)')
     const m = await catalog.manifestAt(url)
-    const res = await install(req, reply, m.json, m.source)
+    const res = await install(req, reply, m.json, m.source, req.body.replaceSource === true)
     return reply.sent ? res : withRun(res)
   })
 
   const toggle = (enabled) => async (req) => {
     adminGuard(req)
     const row = await known(req.params.id)
+    if (enabled && row.source?.kind === 'catalog' && await catalog.revokedReason(row.id, row.version, row.source.url)) throw new HttpError(409, 'Bản này đã bị thu hồi')
     const plugin = await setEnabled(db, row.id, enabled)
     if (!plugin) throw new HttpError(404, 'Không tìm thấy plugin')
     return { plugin, usedBy: await deployedUsing(topicOf(row.manifest)) }

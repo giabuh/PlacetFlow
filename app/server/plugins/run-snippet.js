@@ -17,5 +17,7 @@ export function runSnippet({ manifest, clientId, gatewayUrl, tokenUrl }) {
     '    cap_drop: [ALL]', '    security_opt: ["no-new-privileges:true"]', '    environment:',
     ...Object.entries(env).map(([k, v]) => `      ${k}: ${JSON.stringify(v)}`),
   ].join('\n')
-  return { docker, compose, note: null }
+  // PUBLIC_URL defaults to localhost, which a container reaches as itself.
+  const local = /\/\/(localhost|127\.\d+\.\d+\.\d+)([:/]|$)/.test(`${gatewayUrl} ${tokenUrl}`)
+  return { docker, compose, note: local ? 'Địa chỉ localhost chỉ đúng khi plugin chạy trên cùng máy, không đúng trong container khác: hãy thay PLACETFLOW_URL và KEYCLOAK_TOKEN_URL bằng địa chỉ PlacetFlow mà container truy cập được.' : null }
 }
