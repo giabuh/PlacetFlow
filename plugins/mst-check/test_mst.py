@@ -19,7 +19,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(check('0300588569000', allow_branch=True)[0], 'invalid')
 
     def test_garbage(self):
-        for code in ['', 'abc', '123', None, '03005885690012']:
+        for code in ['', 'abc', '123', None, '03005885690012', 300588569, True, '\u00b2' * 10, '\u0660\u0663\u0660\u0660\u0665\u0668\u0668\u0665\u0666\u0669']:
             self.assertEqual(check(code, allow_branch=True)[0], 'invalid')
 
 if __name__ == '__main__':

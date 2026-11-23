@@ -9,8 +9,10 @@ def _ten_ok(d):
 
 def check(code, allow_branch):
     """Returns ('valid' | 'invalid', normalized digits)."""
-    d = ''.join(ch for ch in (code or '') if ch not in ' -')
-    if not d.isdigit():
+    if not isinstance(code, str):
+        return ('invalid', '')
+    d = ''.join(ch for ch in code if ch not in ' -')
+    if not (d.isascii() and d.isdigit()):
         return ('invalid', d)
     if len(d) == 10 and _ten_ok(d):
         return ('valid', d)
