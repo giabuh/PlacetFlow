@@ -89,7 +89,8 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
 
   // What the reviewer was shown, for the decision black box (spec 3): the same facts and factors as impactFor, without the
   // narration. Never throws: a graph that cannot be read is recorded as such.
-  async function sealFor(user, task, vars) {
+  // extra: the device evidence of the decision ({ xacThuc, thietBi }), merged into the body as is.
+  async function sealFor(user, task, vars, extra = {}) {
     if (!expenseConfig(vars)) return null
     const decider = { username: user.username, name: user.name ?? user.username }
     // Its own read, independent of the impact: a failure here only marks the clauses as unreadable.
@@ -114,10 +115,10 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
         impact: { level: impact.level, budget: impact.budget,
           factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })),
           goiY: sealedGoiY(goiYOf(impact, cu)) },
-        ...clauses }
+        ...clauses, ...extra }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
-      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định', ...clauses }
+      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định', ...clauses, ...extra }
     }
   }
 

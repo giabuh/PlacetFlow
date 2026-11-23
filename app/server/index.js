@@ -128,7 +128,7 @@ app.setErrorHandler((err, req, reply) => {
   if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
   // HttpError messages are written for users; anything else may leak internals.
   const ours = err instanceof HttpError || status < 500
-  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại' })
+  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại', ...(err instanceof HttpError && err.code && { code: err.code }) })
 })
 
 // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix

@@ -29,7 +29,11 @@ if ! docker compose up -d --wait; then
 fi
 # Like the seed below: a failed plugin grant only disables installing plugins, so warn and keep starting.
 ./scripts/setup-plugin.sh || echo "Cảnh báo: chưa cài được plugin cho tới khi chạy lại: ./scripts/setup-plugin.sh" >&2
-./scripts/setup-passkey.sh || echo "Cảnh báo: chưa bật được passkey cho tới khi chạy lại: ./scripts/setup-passkey.sh" >&2
+if [ "${PASSKEY_STEP_UP:-on}" = off ]; then
+  echo "Xác nhận bằng passkey đang tắt (PASSKEY_STEP_UP=off). Gắn lại luồng đăng nhập cũ một lần: ./scripts/setup-passkey.sh --undo" >&2
+else
+  ./scripts/setup-passkey.sh || echo "Cảnh báo: chưa bật được passkey cho tới khi chạy lại: ./scripts/setup-passkey.sh" >&2
+fi
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 
 # Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.
@@ -43,7 +47,7 @@ realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}"
 echo ""
 echo "Hệ thống đã sẵn sàng:"
 echo "  Ứng dụng và cổng API: ${PUBLIC_URL:-http://localhost:9080}"
-echo "  Quản trị Keycloak (chỉ trên máy này): http://127.0.0.1:8081/auth/admin"
+echo "  Quản trị Keycloak (chỉ trên máy này): http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8081}/auth/admin"
 echo ""
 echo "Tài khoản trong realm (${realm_file}):"
 jq -r '.users[] | select(.username | startswith("service-account") | not) | "  - " + .username' "$realm_file"

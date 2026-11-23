@@ -2,7 +2,7 @@
 <!-- Approval, single-gate approval and staff blocks: who acts, then the decisions (approval) or the fields to fill (staff). -->
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { t } from '../../../core/terms.js'
+import { T, t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
@@ -116,7 +116,7 @@ watch(() => props.focusTarget, applyFocus)
         <input id="i-confirm" type="checkbox" :checked="node.props.confirm === 'passkey'" @change="emit('ops', [set('confirm', $event.target.checked ? 'passkey' : null)])" />
         Yêu cầu xác nhận bằng vân tay / Face ID (passkey)
       </label>
-      <small class="text-micro text-fog">Người duyệt cần đăng ký passkey trên thiết bị của mình.</small>
+      <small class="text-micro text-fog">{{ T('nguoiDuyet') }} cần đăng ký passkey trên thiết bị của mình.</small>
     </div>
     <label v-if="node.kind !== 'staff'" class="flex items-center gap-2 text-body">
       <input id="i-exc" type="checkbox" :checked="node.props.exceptionNote" @change="emit('ops', [set('exceptionNote', $event.target.checked)])" />

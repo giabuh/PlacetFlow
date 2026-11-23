@@ -130,15 +130,36 @@ Quyền để BFF tạo client plugin: tài khoản dịch vụ `placetflow-user
 
 `scripts/setup-passkey.sh` (do `scripts/up.sh` tự chạy, an toàn khi chạy lại, mỗi bước in một dòng, "không đổi" nếu đã có) chuẩn bị Keycloak để một bước xử lý có thể đòi người duyệt xác nhận lại bằng passkey:
 
-- Đặt bản đồ mức xác thực của realm `placetflow`: `pw` = mức 1 (mật khẩu hoặc đăng nhập Google), `passkey` = mức 2.
+- Đặt bản đồ mức xác thực của realm `placetflow`: `pw` = mức 1 (mật khẩu; đăng nhập Google tính là mức 1 chưa được thử), `passkey` = mức 2.
 - Bật thao tác đăng ký passkey (WebAuthn không mật khẩu; không bắt buộc với ai) và đặt chính sách: tên `PlacetFlow`, bắt buộc xác minh người dùng, khóa lưu trên thiết bị.
-- Tạo luồng đăng nhập `placetflow-buoc-them` (bản sao luồng `browser` có thêm hai nhánh theo mức) và gắn làm luồng đăng nhập của realm. Mức 2 luôn hỏi lại passkey.
+- Tạo luồng đăng nhập `placetflow-buoc-them` (bản sao luồng `browser` có thêm hai nhánh theo mức) và gắn làm luồng đăng nhập của realm. Mức 1 là mật khẩu, rồi mã OTP nếu người dùng đã cài ứng dụng xác thực (giữ như luồng `browser` cũ); mức 2 luôn hỏi lại passkey.
 
 Người dùng không thấy gì khác cho tới khi một quy trình đòi passkey: đăng nhập thường vẫn bằng mật khẩu hoặc Google, token cấp bằng mật khẩu (direct grant) không đổi. File realm không bị sửa; script áp dụng cho cả cài mới và cài cũ. Cần Keycloak đang chạy, nếu không script thoát với mã lỗi (`up.sh` chỉ cảnh báo, chạy lại sau).
 
-Nếu luồng `placetflow-buoc-them` đã bị sửa tay, script giữ nguyên, in cảnh báo và vẫn gắn nó.
+Script kiểm tra cả cấu trúc luồng `placetflow-buoc-them` trước khi gắn: cấu hình mức hoặc thời hạn bị lệch thì tự sửa và in ra; luồng sai cấu trúc mà chưa gắn thì xóa và dựng lại; luồng sai mà đang gắn thì script thoát lỗi, không tự sửa (chạy `--undo` rồi kiểm tra trong trang quản trị Keycloak). Bị ngắt giữa chừng, script xóa luồng dở dang.
 
-Hoàn tác: `./scripts/setup-passkey.sh --undo` gắn lại luồng `browser` có sẵn (một lệnh, luồng tùy biến vẫn còn); chạy `./scripts/setup-passkey.sh` để bật lại.
+Hoàn tác: `./scripts/setup-passkey.sh --undo` gắn lại luồng `browser` có sẵn (một lệnh, luồng tùy biến vẫn còn); chạy `./scripts/setup-passkey.sh` để bật lại. `scripts/up.sh` chạy lại `setup-passkey.sh` ở mỗi lần khởi động, nên `--undo` một mình chỉ có tác dụng đến lần `up.sh` sau. Muốn tắt hẳn, đặt `PASSKEY_STEP_UP=off` trong `.env`: `up.sh` bỏ qua script, in một dòng báo đang tắt, rồi chạy `--undo` một lần để gắn lại luồng cũ. Xóa dòng đó (hoặc đặt `on`) để bật lại. Khi tắt, bước đòi passkey không xác thực được nên không duyệt được.
+
+### Người dùng mất thiết bị passkey
+
+Đăng ký passkey mới cần đăng nhập mức passkey bằng passkey cũ, nên người đã mất hoặc đổi điện thoại không tự đăng ký lại được. Quản trị viên xóa passkey cũ của họ:
+
+1. Mở trang quản trị Keycloak (`http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8081}/auth/admin`, chỉ trên máy chủ), chọn realm `placetflow`, **Users**, chọn người đó, thẻ **Credentials**.
+2. Xóa mục **Passkey** / WebAuthn không mật khẩu (loại `webauthn-passwordless`).
+3. Người đó đăng nhập bình thường rồi đăng ký lại ở **Passkey của tôi** trong menu tài khoản.
+
+Tương đương bằng dòng lệnh (đăng nhập `kcadm` trong container như `setup-passkey.sh` làm):
+
+```bash
+docker compose exec -T keycloak sh -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080/auth --realm master --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"'
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh get users -r placetflow -q username=<tên-đăng-nhập> --fields id
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh get users/<id>/credentials -r placetflow   # tìm "id" của mục type webauthn-passwordless
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh delete users/<id>/credentials/<credId> -r placetflow
+```
+
+### Địa chỉ quản trị Keycloak
+
+`scripts/setup-plugin.sh` và dòng địa chỉ cuối `scripts/up.sh` đọc `KEYCLOAK_ADMIN_PORT` (mặc định `8081`) hoặc cả địa chỉ `KEYCLOAK_ADMIN_URL` (mặc định `http://127.0.0.1:8081/auth`) từ `.env`. Đặt khi cổng quản trị của bạn khác, ví dụ hai bản cài chạy cạnh nhau. `scripts/setup-passkey.sh` không dùng hai biến này: nó chạy `kcadm` bên trong container Keycloak của dự án compose hiện tại.
 
 ## Webhook ra
 

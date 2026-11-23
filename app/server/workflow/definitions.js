@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading deployed definitions: start and task forms, the BPMN XML, the data-source registry with people's labels.
 import { HttpError } from '../errors.js'
-import { parseXml, dataObjects, processMeta, deviceFieldsOf } from './bpmn.js'
+import { parseXml, dataObjects, processMeta, deviceFieldsOf, passkeyStepsOf } from './bpmn.js'
 import { loadSources } from '../sources/lookup.js'
 import { withOrgLabels } from '../sources/linked.js'
 
@@ -11,22 +11,22 @@ export const managersOf = (doc) => processMeta(dataObjects(doc)).managers
 export function definitions(ctx) {
 const { gw, log } = ctx
 
-// The XML of a definition never changes, so its device fields are read once per definition id.
+// The XML of a definition never changes, so its device fields and passkey steps are read once per definition id.
 const deviceCache = new Map()
-const deviceFieldsFor = async (svc, definitionId) => {
+const deviceInfoOf = async (svc, definitionId) => {
   if (!deviceCache.has(definitionId)) {
     // Fail closed: a device prop left unmarked would be stored unchecked. A failure is not cached.
-    let kinds
-    try { kinds = deviceFieldsOf(parseXml(await rawXml(svc, definitionId))) } catch {
+    let info
+    try { const doc = parseXml(await rawXml(svc, definitionId)); info = { deviceFields: deviceFieldsOf(doc), passkeySteps: passkeyStepsOf(doc) } } catch {
       throw new HttpError(503, 'Chưa đọc được định nghĩa quy trình, thử lại sau.')
     }
-    deviceCache.set(definitionId, kinds)
+    deviceCache.set(definitionId, info)
   }
   return deviceCache.get(definitionId)
 }
 // Each form property whose id the process declares a device field gets device: '<kind>'.
 const withDevice = async (svc, definitionId, props) => {
-  const kinds = await deviceFieldsFor(svc, definitionId)
+  const kinds = (await deviceInfoOf(svc, definitionId)).deviceFields
   return props.map((p) => (Object.hasOwn(kinds, p.id) ? { ...p, device: kinds[p.id] } : p))
 }
 const startForm = async (svc, processId) =>
@@ -46,5 +46,5 @@ async function labelledSources(svc) {
   return units && roles ? withOrgLabels(sources, units, roles) : sources
 }
 
-return { startForm, taskForm, rawXml, definitionXml, labelledSources }
+return { startForm, taskForm, rawXml, definitionXml, labelledSources, deviceInfoOf }
 }

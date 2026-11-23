@@ -260,6 +260,14 @@ test('identity may delete only a plugin-<id> client and only without a body', { 
   assert.ok(re.test('/clients/plugin-mst-check'))
 })
 
+test('identity reads the credential list of one user (passkey status) and no other credentials path', { skip }, () => {
+  const block = read('platform/apisix/apisix.yaml').split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  // Every code line that names credentials is the one read-only rule (comments aside).
+  const lines = block.split('\n').filter((l) => l.includes('credentials') && !l.trim().startsWith('--') && !/^\s*#/.test(l))
+  assert.equal(lines.length, 1, 'exactly one rule names credentials')
+  assert.match(lines[0], /^\s*or \(m == "GET" and u:match\(uuid \.\. "\/credentials\$"\) and id\(\)\)/)
+})
+
 test('a chat page opened without a chat session goes to the Keycloak sign-in; the API and the sign-in steps pass', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^chat\s/.test(b))
@@ -281,9 +289,12 @@ test('internal app routes (/noi-bo/*) are not reachable through the public gatew
 
 test('up.sh runs the passkey step-up setup, which sets the LoA map, the two-level flow and binds it as the realm browser flow', { skip }, () => {
   assert.match(read('scripts/up.sh'), /\.\/scripts\/setup-passkey\.sh/)
+  assert.match(read('scripts/up.sh'), /PASSKEY_STEP_UP:-on\}" = off/, 'up.sh must honour PASSKEY_STEP_UP=off')
   const sh = read('scripts/setup-passkey.sh')
   for (const part of ['acr.loa.map', '"pw":1', '"passkey":2', 'loa-max-age', 'webauthn-authenticator-passwordless',
     'webauthn-register-passwordless', 'placetflow-buoc-them', '--undo', 'browserFlow']) {
     assert.ok(sh.includes(part), `setup-passkey.sh lacks ${part}`)
   }
+  assert.ok(!/grep[^\n]*COMPOSE_PROJECT_NAME/.test(sh), 'the script must not require COMPOSE_PROJECT_NAME in .env (default installs have none)')
+  assert.match(sh, /trap '[^\n]*' ERR INT TERM/, 'an interrupted build must remove the half-built flow')
 })

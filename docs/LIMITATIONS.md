@@ -99,7 +99,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Chỉ bước duyệt bị chặn: người gửi đồng thời thuộc một nhóm nhân viên vẫn tự điền được bước nhập thông tin của nhóm đó; bước duyệt sau đó do người khác quyết định.
 - "Không tìm thấy thì" ở khối Tra dữ liệu là cảnh báo, không bắt buộc chọn.
 - Chỉ vẽ và sửa trên máy tính; trên điện thoại khung vẽ chỉ xem.
-- Biểu mẫu có bốn kiểu trường: chữ, số, danh sách chọn và tệp. Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.
+- Biểu mẫu có tám kiểu trường: chữ, số, danh sách chọn, tệp và bốn kiểu thiết bị (ảnh, chữ ký tay, vị trí, quét mã). Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.
 - Văn bản dùng mẫu chung (phiếu phê duyệt, phiếu xác nhận chung) ghi người duyệt ở từng bước bằng tên đăng nhập và mã nhóm (ví dụ `tp.hcth (tp-hcth)`), chưa ghi họ tên.
 - Quy trình đã triển khai với khóa dài hơn 22 ký tự (trước khi có giới hạn này) có mã định nghĩa chỉ là UUID: hộp việc không hiện tên quy trình và các trang tra cứu theo khóa không nhận ra nó. Triển khai lại với khóa ngắn hơn (quy trình cũ vẫn chạy cho đến hết).
 - Cổng `/identity` chỉ nhận các đường dẫn mà BFF dùng, và kiểm khóa trong thân lệnh tạo vai trò, tạo hoặc sửa người dùng (không kiểm từng giá trị), nhưng token `placetflow-users` vẫn gán được mọi vai trò (kể cả `quan-tri-he-thong`) cho mọi người dùng và đặt lại mật khẩu của họ, vì trang Người dùng cần làm vậy. Cổng không phân biệt được tài khoản dịch vụ với người dùng thường theo UUID. Vì thế `USERS_CLIENT_SECRET` phải được giữ kín như quyền quản trị hệ thống.
@@ -117,3 +117,18 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Nhật ký chạy của plugin ghi `inputs` được tính lại lúc hoàn thành; nếu một nhánh song song đổi trường đã gắn sau khi plugin nhận việc, nhật ký có thể khác giá trị plugin đã nhận.
 - Bảng thuộc tính của khối trên khung vẽ tràn ở chiều rộng 375 px (có từ trước, không riêng plugin).
 - Hệ số kiểm chữ số kiểm tra của plugin mẫu `mst-check` lấy từ nguồn bên thứ ba, không phải văn bản chính thức; "hợp lệ" không có nghĩa mã số thuế đang hoạt động.
+
+## Thiết bị và passkey
+
+- **Tệp đọc theo khóa.** Người đăng nhập có khóa tệp (UUID ngẫu nhiên, khó đoán) là đọc được ảnh và nét ký; chưa có quyền đọc theo từng hồ sơ. Ai biết khóa của một ảnh thì xem được nó.
+- **Tập "một lần chạm quyết định một lần" nằm trong bộ nhớ BFF.** Khởi động lại BFF thì quên; một token passkey có thể dùng lại trong cửa sổ 300 giây. Chạy nhiều BFF cùng lúc thì mỗi bản giữ tập riêng (cần chuyển sang PostgreSQL trước khi chạy nhiều bản).
+- **Không có thư viện đọc mã QR cho iOS Safari và Firefox.** Hai trình duyệt này không có `BarcodeDetector`, nên mục quét mã chỉ có ô nhập tay; Chrome trên máy tính chỉ có ở một số hệ điều hành. Không kèm thư viện WebAssembly để cài đặt không có mạng vẫn chạy.
+- **Ảnh HEIC ngoài Safari.** Chỉ Safari 17 trở lên giải mã được HEIC; trình duyệt khác báo "Không đọc được ảnh này" và người dùng chọn ảnh JPG hoặc PNG.
+- **Người duyệt mất thiết bị passkey phải nhờ quản trị viên xóa passkey cũ** (đăng ký passkey mới cần passkey cũ): các bước ở [CONFIGURATION.md](guides/CONFIGURATION.md#người-dùng-mất-thiết-bị-passkey).
+- **Người duyệt không có thiết bị passkey thì không duyệt được bước đòi passkey.** Chưa có đường thay thế được chấp thuận (ví dụ giao tạm kèm xác nhận khác); người quản trị bỏ ô passkey khỏi bước đó hoặc để người duyệt đăng ký passkey trên một thiết bị.
+- **Xác thực lại bằng passkey chưa được thử khi đăng nhập bằng Google (SSO).** Luồng đã giữ bước chuyển sang Google, nhưng chưa kiểm cặp này.
+- **Không đọc được chip CCCD bằng NFC từ trình duyệt.** Web NFC chỉ đọc NDEF, không đọc được chip theo chuẩn ICAO 9303 của thẻ căn cước.
+- **Passkey gắn với tên miền.** Đổi tên miền hay đổi giữa `localhost` và tên máy thì phải đăng ký lại.
+- **Chưa có profile compose `https`.** HTTPS dựa vào proxy ngoài ([Bật HTTPS](guides/DEPLOY_FOR_ORGANIZATION.md#bật-https)); chưa có gì kiểm cấu hình này tự động.
+- **Chưa làm:** ghi chú video và âm thanh, hàng đợi ngoại tuyến, giao diện do plugin cung cấp, tệp làm đầu vào của plugin, máy đọc vân tay văn phòng gắn với người trước mặt, chữ ký số (USB token, ký từ xa).
+- **Vị trí không kiểm được thật giả.** Trình duyệt tự khai tọa độ; BFF chỉ kiểm khoảng và thời điểm. Ảnh cũng không có EXIF để đối chiếu vì đã bị xóa.

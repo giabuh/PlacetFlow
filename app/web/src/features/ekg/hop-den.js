@@ -88,7 +88,7 @@ export const canCuView = (body) => {
 }
 
 // Evidence of a device step (spec §4.5): when the passkey was confirmed (auth_time is in seconds) and, per device field, what was sealed.
-export const passkeyAt = (x) => (Number.isFinite(x?.authTime) ? new Date(x.authTime < 1e12 ? x.authTime * 1000 : x.authTime).toISOString() : null)
+export const passkeyAt = (x) => (Number.isFinite(x?.authTime) ? new Date(x.authTime * 1000).toISOString() : null)
 const KIND = { photo: 'Ảnh', signature: 'Nét ký tay', location: 'Vị trí', scan: 'Mã quét' }
 export const deviceLines = (thietBi) => Object.entries(thietBi ?? {}).map(([id, v]) => ({
   id,

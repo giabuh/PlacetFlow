@@ -10,9 +10,11 @@ import UiAlert from '../../ui/UiAlert.vue'
 
 const registered = ref(null)
 const error = ref('')
-onMounted(async () => {
+async function check() {
+  error.value = ''
   try { registered.value = (await api('/me/passkey')).registered === true } catch { error.value = 'Chưa kiểm tra được passkey, thử lại sau.' }
-})
+}
+onMounted(check)
 const register = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
 </script>
 
@@ -26,6 +28,7 @@ const register = () => kc.login({ action: 'webauthn-register-passwordless', redi
       </p>
       <p class="text-small text-fog">Vân tay và khuôn mặt không rời khỏi thiết bị; hệ thống chỉ nhận xác nhận đã ký.</p>
     </div>
-    <template #footer><UiButton variant="primary" @click="register">{{ registered ? 'Đăng ký thêm passkey' : 'Đăng ký passkey' }}</UiButton></template>
+    <template #footer><UiButton v-if="error" @click="check">Thử lại</UiButton>
+      <UiButton v-else variant="primary" :disabled="registered === null" @click="register">{{ registered ? 'Đăng ký thêm passkey' : 'Đăng ký passkey' }}</UiButton></template>
   </UiPanel>
 </template>

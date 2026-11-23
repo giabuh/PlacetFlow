@@ -104,6 +104,7 @@ plugin_configs:
                   or (m == "POST" and u == "/roles" and body_of({ name = true, description = true }))
                   or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
                   or (m == "GET" and u:match(uuid .. "$") and id())
+                  or (m == "GET" and u:match(uuid .. "/credentials$") and id()) -- read-only: whether a passkey is registered (BFF /api/me/passkey)
                   or (m == "PUT" and u:match(uuid .. "$") and id() and user_body())
                   or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
                   or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())

@@ -52,7 +52,7 @@ export async function toJpeg(file) {
     canvas.width = w
     canvas.height = h
     const g = canvas.getContext('2d')
-    g.fillStyle = '#fff' // transparent pixels would turn black in a JPEG
+    g.fillStyle = 'white' // transparent pixels would turn black in a JPEG; the stored photo must not depend on the theme
     g.fillRect(0, 0, w, h)
     g.drawImage(bmp, 0, 0, w, h)
     bmp.close?.()

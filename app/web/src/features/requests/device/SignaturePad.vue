@@ -17,10 +17,13 @@ let last = null
 let timer = null
 let strokes = 0
 
+// The stored PNG is evidence: paper and ink stay the same whatever theme the signer uses.
+const PAPER = 'white'
+const INK = 'black'
 function reset() {
-  ctx.fillStyle = '#fff'
+  ctx.fillStyle = PAPER
   ctx.fillRect(0, 0, canvas.value.width, canvas.value.height)
-  ctx.strokeStyle = '#111'
+  ctx.strokeStyle = INK
   ctx.lineWidth = 3
   ctx.lineCap = ctx.lineJoin = 'round'
   drawn.value = false
@@ -38,7 +41,7 @@ function down(e) {
   canvas.value.setPointerCapture(e.pointerId)
   last = at(e)
   ctx.beginPath()
-  ctx.fillStyle = '#111'
+  ctx.fillStyle = INK
   ctx.arc(...last, 1.5, 0, 7)
   ctx.fill()
   drawn.value = true
@@ -89,7 +92,7 @@ function clear() {
 <template>
   <div class="flex flex-col gap-2">
     <canvas v-show="!value" :id="props.id" ref="canvas" width="600" height="240" aria-label="Khung ký tay: dùng ngón tay hoặc bút để ký"
-      class="aspect-[5/2] w-full touch-none rounded-md border border-ash bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
+      class="aspect-5/2 w-full touch-none rounded-md border border-ash bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
     <FileImage v-if="value" :file-key="value" alt="Chữ ký tay đã lưu" />
     <p v-if="busy" class="text-small text-fog" role="status">Đang lưu chữ ký…</p>
     <p v-else-if="!value" class="text-small text-fog">Đây là bằng chứng xác nhận bằng nét ký tay, không phải chữ ký số.</p>
