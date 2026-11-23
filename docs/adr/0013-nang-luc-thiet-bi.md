@@ -26,7 +26,7 @@ Các luật khác của ADR này:
 
 - Mục thiết bị chỉ ở biểu mẫu bắt đầu, bước người gửi sửa lại và bước nhân viên ("Nhập thông tin"), không ở bước duyệt. Giá trị đi qua BFF và được kiểm lại ở đó (dạng, khoảng, khóa tệp có thật), vì trình duyệt gửi gì cũng được.
 - Giá trị thiết bị không bao giờ tới model ngôn ngữ, webhook, ô `reads` của plugin hay văn bản đã cấp (AI sàng lọc không chọn được mục thiết bị, ngữ cảnh trợ lý bỏ chúng, bộ kiểm tra khung vẽ chặn). Chúng chỉ hiện trong giao diện cho người mở được hồ sơ, và là mã băm hoặc giá trị trong niêm phong.
-- Một lần chạm passkey chỉ quyết định một lần: BFF giữ trong bộ nhớ tập `(sid, auth_time)` đã dùng trong 10 phút. Cửa sổ hợp lệ của token là 300 giây; giao diện xin lại khi token quá 240 giây.
+- Một lần chạm passkey chỉ quyết định một lần: BFF giữ trong bộ nhớ tập `(id người dùng, sid, auth_time)` đã dùng trong 10 phút; lượt chạm được trả lại khi ghi quyết định sang Flowable lỗi, nên thử lại không cần chạm lần nữa. Cửa sổ hợp lệ của token là 300 giây; giao diện xin lại khi token quá 240 giây.
 - Bằng chứng này không phải chữ ký số. Giao diện và tài liệu gọi nét ký tay và xác nhận bằng passkey là "bằng chứng xác nhận".
 
 ## Phương án đã cân nhắc
@@ -54,7 +54,7 @@ Thay đổi:
 - Hộp đen: `noi_dung` có thể là thân tối thiểu (không có `impact`, `graph`, `quyChe`) kèm `xacThuc` và `thietBi`; nơi đọc nó (`hop-den-routes.js`, `HopDen.vue`, `sealsOf`) chấp nhận cả hai dạng.
 
 Chi phí và rủi ro:
-- Tập `(sid, auth_time)` đã dùng nằm trong bộ nhớ: khởi động lại BFF thì quên, một token có thể dùng lại trong cửa sổ 300 giây.
+- Tập `(id người dùng, sid, auth_time)` đã dùng nằm trong bộ nhớ: khởi động lại BFF thì quên, một token có thể dùng lại trong cửa sổ 300 giây.
 - Người duyệt không có thiết bị passkey thì không duyệt được bước đó; chưa có đường thay thế đã được chấp thuận ([LIMITATIONS.md](../LIMITATIONS.md#thiết-bị-và-passkey)).
 - Passkey gắn với tên miền: đổi tên miền thì mất passkey đã đăng ký.
 - Đăng nhập bằng Google (SSO) kèm xác thực lại bằng passkey chưa được thử.

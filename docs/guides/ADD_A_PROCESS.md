@@ -168,6 +168,7 @@ Cần biết thêm:
 - Bước passkey luôn được niêm phong trong hộp đen (mức xác thực, thời điểm), kể cả quy trình không có tiền.
 - Nét ký tay và xác nhận bằng passkey là "bằng chứng xác nhận", không phải chữ ký số có giá trị như chữ ký trên giấy.
 - Đổi tên miền hệ thống thì passkey đã đăng ký mất tác dụng. Hạn chế khác ở [LIMITATIONS.md](../LIMITATIONS.md#thiết-bị-và-passkey).
+- Người duyệt mất hoặc đổi thiết bị phải nhờ quản trị viên xóa passkey cũ rồi đăng ký lại: xem [Người dùng mất thiết bị passkey](CONFIGURATION.md#người-dùng-mất-thiết-bị-passkey).
 - Hoàn tác phía Keycloak: `./scripts/setup-passkey.sh --undo`. Quy trình đã có bước passkey khi đó vẫn đòi passkey nên không duyệt được cho đến khi chạy lại script.
 
 ## Bước 3. Viết bảng luật DMN

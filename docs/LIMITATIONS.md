@@ -121,6 +121,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - **Tập "một lần chạm quyết định một lần" nằm trong bộ nhớ BFF.** Khởi động lại BFF thì quên; một token passkey có thể dùng lại trong cửa sổ 300 giây. Chạy nhiều BFF cùng lúc thì mỗi bản giữ tập riêng (cần chuyển sang PostgreSQL trước khi chạy nhiều bản).
 - **Không có thư viện đọc mã QR cho iOS Safari và Firefox.** Hai trình duyệt này không có `BarcodeDetector`, nên mục quét mã chỉ có ô nhập tay; Chrome trên máy tính chỉ có ở một số hệ điều hành. Không kèm thư viện WebAssembly để cài đặt không có mạng vẫn chạy.
 - **Ảnh HEIC ngoài Safari.** Chỉ Safari 17 trở lên giải mã được HEIC; trình duyệt khác báo "Không đọc được ảnh này" và người dùng chọn ảnh JPG hoặc PNG.
+- **Người duyệt mất thiết bị passkey phải nhờ quản trị viên xóa passkey cũ** (đăng ký passkey mới cần passkey cũ): các bước ở [CONFIGURATION.md](guides/CONFIGURATION.md#người-dùng-mất-thiết-bị-passkey).
 - **Người duyệt không có thiết bị passkey thì không duyệt được bước đòi passkey.** Chưa có đường thay thế được chấp thuận (ví dụ giao tạm kèm xác nhận khác); người quản trị bỏ ô passkey khỏi bước đó hoặc để người duyệt đăng ký passkey trên một thiết bị.
 - **Xác thực lại bằng passkey chưa được thử khi đăng nhập bằng Google (SSO).** Luồng đã giữ bước chuyển sang Google, nhưng chưa kiểm cặp này.
 - **Không đọc được chip CCCD bằng NFC từ trình duyệt.** Web NFC chỉ đọc NDEF, không đọc được chip theo chuẩn ICAO 9303 của thẻ căn cước.

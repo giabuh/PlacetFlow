@@ -275,6 +275,7 @@ test('internal app routes (/noi-bo/*) are not reachable through the public gatew
 
 test('up.sh runs the passkey step-up setup, which sets the LoA map, the two-level flow and binds it as the realm browser flow', { skip }, () => {
   assert.match(read('scripts/up.sh'), /\.\/scripts\/setup-passkey\.sh/)
+  assert.match(read('scripts/up.sh'), /PASSKEY_STEP_UP:-on\}" = off/, 'up.sh must honour PASSKEY_STEP_UP=off')
   const sh = read('scripts/setup-passkey.sh')
   for (const part of ['acr.loa.map', '"pw":1', '"passkey":2', 'loa-max-age', 'webauthn-authenticator-passwordless',
     'webauthn-register-passwordless', 'placetflow-buoc-them', '--undo', 'browserFlow']) {
