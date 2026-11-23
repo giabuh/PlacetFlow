@@ -81,7 +81,7 @@ master_token() { # a fresh master admin-cli token: they live about a minute, so 
 }
 drop_roles() {
   local r
-  for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan; do
+  for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan e2e-gop; do
     curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(master_token)" "$KC_ADMIN_URL/admin/realms/placetflow/roles/$r"
   done
   sql "DELETE FROM api.vai_tro WHERE ma LIKE 'e2e-%'" >/dev/null
@@ -406,7 +406,7 @@ present "users: the Keycloak master admin signs in" "$KC_ADMIN"
 kca() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
 drop_users() { # the e2e.* accounts may be left by an earlier run or a failed one
   local n id
-  for n in e2e.tam e2e.tam2 e2e.x; do
+  for n in e2e.tam e2e.tam2 e2e.x service-account-e2e; do
     id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=$n&exact=true" | jq -r '.[0].id // empty')
     [ -z "$id" ] || kca -X DELETE "$KC_ADMIN_URL/admin/realms/placetflow/users/$id" -o /dev/null
   done
@@ -469,8 +469,8 @@ USERS_TOKEN=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d gra
   --data-urlencode "client_secret=$USERS_CLIENT_SECRET" | jq -r '.access_token // empty')
 present "identity: the placetflow-users service token" "$USERS_TOKEN"
 gw() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2"; }
-gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it
-  local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2")
+gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it; $3 is an optional JSON body
+  local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" ${3:+-H 'Content-Type: application/json' -d "$3"} "$GW/identity$2")
   [ "${out##*$'\n'}" = 403 ] && grep -qF 'identity path not allowed' <<<"$out" && echo 403 || echo "not refused by the gateway: ${out//$'\n'/ }"
 }
 minh_id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=nv.minh&exact=true" | jq -r '.[0].id')
@@ -485,6 +485,12 @@ check "identity: DELETE on a user is refused" 403 "$(gwx DELETE "/users/$minh_id
 check "identity: an extra path segment is refused" 403 "$(gwx GET "/users/$minh_id/groups")"
 check "identity: a non-uuid id is refused" 403 "$(gwx GET /users/abc)"
 check "identity: a 61-character role code is refused" 403 "$(gwx GET "/roles/$(printf 'a%.0s' $(seq 61))")"
+check "identity: a new role bundling admin roles is refused" 403 \
+  "$(gwx POST /roles '{"name":"e2e-gop","composite":true,"composites":{"client":{"realm-management":["manage-users"]}}}')"
+check "identity: a new user carrying a password is refused" 403 "$(gwx POST /users '{"username":"e2e.x","credentials":[{"type":"password","value":"x"}]}')"
+check "identity: a user update with attributes is refused" 403 "$(gwx PUT "/users/$minh_id" '{"username":"nv.minh","attributes":{"x":["y"]}}')"
+check "identity: a role body that is not JSON is refused" 403 "$(gwx POST /roles 'name=e2e-x')"
+check "identity: a service-account-* user is refused" 403 "$(gwx POST /users '{"username":"Service-Account-e2e"}')"
 
 rr=$(call admin POST /role-admin '{"ten":"E2E Kế toán","phong_ban":"E2E"}')
 check "roles: creating E2E Kế toán gives the code e2e-ke-toan" e2e-ke-toan "$(jq -r .ma <<<"$rr")"

@@ -235,6 +235,17 @@ test('service-only admits only the service account of the listed client, never a
   assert.match(block, /claims\.preferred_username\s*~=\s*"service-account-"\s*\.\.\s*rule\[1\]/)
 })
 
+test('identity writes carry only the keys the BFF sends: no composites on a new role, no attributes or credentials on users', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  assert.match(block, /m == "POST" and u == "\/roles" and body_of\(\{ name = true, description = true \}\)/)
+  assert.match(block, /m == "POST" and u == "\/users" and user_body\(\)/)
+  assert.match(block, /m == "PUT" and u:match\(uuid \.\. "\$"\) and id\(\) and user_body\(\)/)
+  assert.match(block, /b\.username:lower\(\):match\("\^%s\*service%-account%-"\)/, 'no service-account-* user through /identity')
+  assert.doesNotMatch(block, /"POST"\) and \(u == "\/users" or u == "\/roles"\)/, 'no body-free POST rule for users or roles')
+  assert.doesNotMatch(block, /"PUT"\) and u:match\(uuid \.\. "\$"\) and id\(\)\)/, 'no body-free PUT rule on a user')
+})
+
 test('a chat page opened without a chat session goes to the Keycloak sign-in; the API and the sign-in steps pass', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^chat\s/.test(b))

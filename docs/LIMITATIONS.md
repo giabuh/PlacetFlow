@@ -102,6 +102,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Biểu mẫu có bốn kiểu trường: chữ, số, danh sách chọn và tệp. Chưa có kiểu ngày; ngày phải nhập như chữ nên luật không so sánh được ngày.
 - Văn bản dùng mẫu chung (phiếu phê duyệt, phiếu xác nhận chung) ghi người duyệt ở từng bước bằng tên đăng nhập và mã nhóm (ví dụ `tp.hcth (tp-hcth)`), chưa ghi họ tên.
 - Quy trình đã triển khai với khóa dài hơn 22 ký tự (trước khi có giới hạn này) có mã định nghĩa chỉ là UUID: hộp việc không hiện tên quy trình và các trang tra cứu theo khóa không nhận ra nó. Triển khai lại với khóa ngắn hơn (quy trình cũ vẫn chạy cho đến hết).
+- Cổng `/identity` chỉ nhận các đường dẫn mà BFF dùng, và kiểm khóa trong thân lệnh tạo vai trò, tạo hoặc sửa người dùng (không kiểm từng giá trị), nhưng token `placetflow-users` vẫn gán được mọi vai trò (kể cả `quan-tri-he-thong`) cho mọi người dùng và đặt lại mật khẩu của họ, vì trang Người dùng cần làm vậy. Cổng không phân biệt được tài khoản dịch vụ với người dùng thường theo UUID. Vì thế `USERS_CLIENT_SECRET` phải được giữ kín như quyền quản trị hệ thống.
 
 ## Plugin
 
