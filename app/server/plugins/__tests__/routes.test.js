@@ -16,6 +16,7 @@ async function harness(t, { user = ADMIN, rows = [], used = {}, ensure, regenera
   const ensured = []
   const gw = async (_t, path, opts = {}) => {
     if (opts.method && opts.method !== 'GET') writes.push({ path, method: opts.method })
+    if (path.startsWith('/data/plugin_catalog')) return []
     if (path.startsWith('/data/plugin_run')) return [{ id: 1, plugin_id: 'mst-check', outcome: 'done' }]
     if (path.startsWith('/data/plugin?on_conflict')) {
       const row = { ...opts.body }

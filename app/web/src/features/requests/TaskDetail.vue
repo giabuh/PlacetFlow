@@ -275,7 +275,8 @@ const passkeyDialog = ref(false)
 const store = () => { try { return globalThis.sessionStorage } catch { return null } }
 const goStepUp = () => {
   const s = store()
-  if (s) savePending(s, { taskId: props.task.id, decision: taskValues.value.decision, comment: taskValues.value.comment, values: taskValues.value })
+  const saved = s && savePending(s, { taskId: props.task.id, sub: kc.tokenParsed?.sub, decision: taskValues.value.decision, comment: taskValues.value.comment, values: taskValues.value })
+  if (!saved) throw new Error('Trình duyệt không lưu tạm được quyết định. Hãy bật lưu trữ của trang rồi thử lại.')
   return kc.login({ acr: { values: ['passkey'], essential: true }, redirectUri: globalThis.location.href })
 }
 const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
@@ -307,9 +308,13 @@ const decide = () => runTask('Đang lưu…', () => send(false))
 // Back from Keycloak: the stored decision is sent once, only with a fresh passkey token.
 onMounted(() => {
   const s = store()
-  const pending = s && takePending(s, props.task.id)
+  const pending = s && takePending(s, props.task.id, Date.now(), kc.tokenParsed?.sub)
   if (!pending || !tokenFresh(kc.tokenParsed)) return
-  taskValues.value = { ...taskValues.value, ...pending.values }
+  // Only this task's writable fields, as short strings; the decision and comment are the ones the person clicked.
+  const writable = new Set(props.task.form.filter((f) => f.writable).map((f) => f.id))
+  const kept = Object.fromEntries(Object.entries(pending.values ?? {}).filter(([k, v]) => writable.has(k) && typeof v === 'string' && v.length <= 2000))
+  for (const k of ['decision', 'comment']) if (writable.has(k) && typeof pending[k] === 'string') kept[k] = pending[k]
+  taskValues.value = { ...taskValues.value, ...kept }
   runTask('Đang lưu…', () => send(true))
 })
 

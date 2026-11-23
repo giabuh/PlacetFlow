@@ -157,6 +157,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     if (who !== 'sv') throw new Error(F.NOT_OWNER)
     return timeline
   }
+  if (get && route === '/me/passkey') return { registered: true }
   if (get && route === '/hop-den') {
     const cursor = new URLSearchParams(query).get('cursor')
     if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })

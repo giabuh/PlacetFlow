@@ -25,7 +25,7 @@ export async function savePlugin(db, { manifest, enabled, user }) {
   const rows = await call(db, '/data/plugin?on_conflict=id', {
     method: 'POST',
     prefer: 'resolution=merge-duplicates,return=representation',
-    body: { id: manifest.id, version: manifest.version, manifest, enabled, installed_by: user, removed_at: null, updated_at: new Date().toISOString() },
+    body: { id: manifest.id, version: manifest.version, manifest, enabled, installed_by: user, removed_at: null, disabled_reason: null, updated_at: new Date().toISOString() },
   })
   return rows[0]
 }

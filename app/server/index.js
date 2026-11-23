@@ -128,7 +128,7 @@ app.setErrorHandler((err, req, reply) => {
   if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
   // HttpError messages are written for users; anything else may leak internals.
   const ours = err instanceof HttpError || status < 500
-  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại' })
+  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại', ...(err instanceof HttpError && err.code && { code: err.code }) })
 })
 
 // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
@@ -257,6 +257,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   app.ekgSync.start()
   // CSV sources are read again every 30 minutes.
   app.nguonNgoai.start()
+  // Plugin catalogs are read again every day.
+  app.pluginCatalog.start()
   // On every deployment: a draft left by a crash is never used again. In the background, so it delays nothing.
   cleanupDraftsLater(platform.gw, platform.bffToken, app.log)
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })

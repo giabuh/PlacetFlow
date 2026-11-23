@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseIndex } from '../catalog-index.js'
@@ -37,6 +37,14 @@ test('keygen -> build -> sign -> verify -> bundle', () => {
   chmodSync(join(tmp, 'k', keyFile), 0o644)
   const s = run('sign', cat, join(tmp, 'k', keyFile))
   assert.equal(s.status, 1); assert.match(s.stderr, /chmod 600/)
+  // sign refuses an invalid index
+  writeFileSync(join(cat, 'index.json'), '{}')
+  chmodSync(join(tmp, 'k', keyFile), 0o600)
+  assert.equal(run('sign', cat, join(tmp, 'k', keyFile)).status, 1)
+  // keygen refuses a directory inside the git work tree
+  const inRepo = run('keygen', join(CLI, '..', '..', 'catalog-khoa-thu'))
+  assert.equal(inRepo.status, 1); assert.match(inRepo.stderr, /kho mã/)
+  rmSync(join(CLI, '..', '..', 'catalog-khoa-thu'), { recursive: true, force: true })
   // invalid manifest -> exit 1 listing problems
   writeFileSync(join(dir, 'plugin.json'), '{"schema":1}')
   const bad = run('build', cat)
