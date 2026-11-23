@@ -51,7 +51,8 @@ test('trustTone', () => {
 test('sourceChanged reads the preview warning or the install error', () => {
   const m = 'Plugin này đã cài từ nguồn khác: dán bản kê khai. Gỡ cài đặt hoặc xác nhận thay nguồn.'
   assert.equal(sourceChanged({ warnings: [m] }, null), true)
-  assert.equal(sourceChanged(null, { message: m }), true)
+  assert.equal(sourceChanged(null, { message: 'x', code: 'NGUON_KHAC' }), true)
+  assert.equal(sourceChanged(null, { message: m }), false)
   assert.equal(sourceChanged({ warnings: ['Plugin này không có chữ ký'] }, { message: 'x' }), false)
   assert.equal(sourceChanged(null, null), false)
 })

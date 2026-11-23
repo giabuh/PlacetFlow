@@ -171,6 +171,7 @@ test('another source needs replaceSource, an older version is refused, the same 
   let res = await h.call('POST', '/api/admin/plugins/catalog/install', body)
   assert.equal(res.statusCode, 400)
   assert.equal(res.json().message, 'Plugin này đã cài từ nguồn khác: https://other.example/index.json. Gỡ cài đặt hoặc xác nhận thay nguồn.')
+  assert.equal(res.json().code, 'NGUON_KHAC')
   assert.equal(h.state.plugin.get('mst-check').version, '1.0.0')
   res = await h.call('POST', '/api/admin/plugins/catalog/install', { ...body, replaceSource: true })
   assert.equal(res.statusCode, 200)

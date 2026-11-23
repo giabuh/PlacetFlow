@@ -47,7 +47,7 @@ const columns = [
 ]
 
 // What the BFF refused with, as the admin reads it: the message, and under it the problems (400) or the processes (409).
-const failure = (e) => ({ message: e.message, list: e.body?.problems ?? (e.body?.usedBy ?? []).map((p) => p.name || p.key) })
+const failure = (e) => ({ message: e.message, code: e.body?.code, list: e.body?.problems ?? (e.body?.usedBy ?? []).map((p) => p.name || p.key) })
 
 // --- install ---
 const installing = ref(false)

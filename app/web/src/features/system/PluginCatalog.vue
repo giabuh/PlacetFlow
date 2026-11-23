@@ -53,7 +53,7 @@ const columns = [
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
 
-const failure = (e) => ({ message: e.message, list: e.body?.problems ?? (e.body?.usedBy ?? []).map((p) => p.name || p.key) })
+const failure = (e) => ({ message: e.message, code: e.body?.code, list: e.body?.problems ?? (e.body?.usedBy ?? []).map((p) => p.name || p.key) })
 
 // --- install dialog: target is { mode: 'catalog', entry } or { mode: 'url' } ---
 const target = ref(null)
