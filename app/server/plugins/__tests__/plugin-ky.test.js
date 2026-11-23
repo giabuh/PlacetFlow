@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseIndex } from '../catalog-index.js'
@@ -10,9 +10,11 @@ import { parseTrustedKeys, verifyIndex } from '../signing.js'
 
 const CLI = new URL('../../../../scripts/plugin-ky.mjs', import.meta.url).pathname
 const FIX = new URL('./fixtures/mst-check.json', import.meta.url).pathname
+// The image build runs these tests with app/ as its only context, where scripts/ is absent.
+const skip = existsSync(CLI) ? false : 'scripts/ is absent'
 const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' })
 
-test('keygen -> build -> sign -> verify -> bundle', () => {
+test('keygen -> build -> sign -> verify -> bundle', { skip }, () => {
   const tmp = mkdtempSync(join(tmpdir(), 'ky-'))
   const kg = run('keygen', join(tmp, 'k'))
   assert.equal(kg.status, 0, kg.stderr)
@@ -29,6 +31,14 @@ test('keygen -> build -> sign -> verify -> bundle', () => {
   assert.deepEqual(parseIndex(bytes).problems, [])
   const keys = parseTrustedKeys(kg.stdout.trim().split('=')[1])
   verifyIndex(bytes, readFileSync(join(cat, 'index.json.sig'), 'utf8'), keys)
+  const v = run('verify', cat, kg.stdout.trim())
+  assert.equal(v.status, 0, v.stderr)
+  assert.match(v.stdout, /Danh mục hợp lệ/)
+  const m = join(dir, 'plugin.json')
+  writeFileSync(m, readFileSync(m, 'utf8') + ' ')
+  assert.match(run('verify', cat, kg.stdout.trim()).stderr, /sha256 không khớp/)
+  cpSync(FIX, m)
+  assert.match(run('verify', cat, run('keygen', join(tmp, 'k2')).stdout.trim()).stderr, /chưa được tin cậy/)
   assert.equal(run('bundle', cat, join(tmp, 'b.json')).status, 0)
   const b = JSON.parse(readFileSync(join(tmp, 'b.json'), 'utf8'))
   assert.equal(b.index, bytes.toString('utf8'))

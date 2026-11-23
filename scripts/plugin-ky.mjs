@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Catalog author tool: keygen | build | sign | bundle (spec §6). Node stdlib only.
+// Catalog author tool: keygen | build | sign | verify | bundle (spec §6). Node stdlib only.
 import { spawnSync } from 'node:child_process'
 import { createHash, createPrivateKey, generateKeyPairSync } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { checkManifest } from '../app/server/plugins/manifest.js'
 import { parseIndex } from '../app/server/plugins/catalog-index.js'
-import { keyIdOf, rawPublic, signIndex } from '../app/server/plugins/signing.js'
+import { keyIdOf, parseTrustedKeys, rawPublic, signIndex, verifyIndex } from '../app/server/plugins/signing.js'
 
 const MAX_BUNDLE = 4 * 1024 * 1024
 const sha = (b) => createHash('sha256').update(b).digest('hex')
@@ -73,6 +73,18 @@ function sign(dir, keyFile) {
   console.log(`Đã ký index.json bằng khoá ${keyId}`)
 }
 
+// The checks the BFF runs on a fetched catalog, offline: signature by a trusted key, index rules, expiry, each local manifest's sha256.
+function verify(dir, keys = process.env.PLUGIN_TRUSTED_KEYS) {
+  if (!dir || !keys) die('Cách dùng: plugin-ky verify <thư mục danh mục> <keyId:khoá công khai> (hoặc đặt PLUGIN_TRUSTED_KEYS)')
+  const bytes = readFileSync(join(dir, 'index.json'))
+  const { keyId } = verifyIndex(bytes, readFileSync(join(dir, 'index.json.sig'), 'utf8'), parseTrustedKeys(keys.replace(/^PLUGIN_TRUSTED_KEYS=/, '')))
+  const { index, problems } = parseIndex(bytes)
+  if (problems.length) die(problems)
+  if (Date.parse(index.expires) < Date.now()) die('Danh mục đã hết hạn')
+  for (const e of index.plugins) if (!/^https:/i.test(e.manifest) && sha(readFileSync(join(dir, e.manifest))) !== e.sha256) die(`${e.manifest}: sha256 không khớp index.json`)
+  console.log(`Danh mục hợp lệ: ký bằng khoá ${keyId}, ${index.plugins.length} plugin, ${index.revoked.length} mục thu hồi, hết hạn ${index.expires}`)
+}
+
 function bundle(dir, out) {
   if (!dir || !out) die('Cách dùng: plugin-ky bundle <thư mục danh mục> <tệp.json>')
   const bytes = readFileSync(join(dir, 'index.json'))
@@ -94,6 +106,6 @@ function bundle(dir, out) {
 }
 
 const [cmd, a, b] = process.argv.slice(2)
-const cmds = { keygen, build, sign, bundle }
-if (!cmds[cmd]) die('Cách dùng: plugin-ky keygen|build|sign|bundle ...')
+const cmds = { keygen, build, sign, verify, bundle }
+if (!cmds[cmd]) die('Cách dùng: plugin-ky keygen|build|sign|verify|bundle ...')
 try { cmds[cmd](a, b) } catch (e) { die(`Lỗi: ${e.message}`) }
