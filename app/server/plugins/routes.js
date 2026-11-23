@@ -64,14 +64,15 @@ export function pluginRoutes(app, { gw, bffToken, idp, deps = {} }) {
     return res
   })
 
-  for (const enabled of [true, false]) {
-    app.post(`/api/admin/plugins/:id/${enabled ? 'enable' : 'disable'}`, async (req) => {
-      adminGuard(req)
-      const row = await known(req.params.id)
-      const plugin = await setEnabled(db, row.id, enabled)
-      return { plugin, usedBy: await deployedUsing(topicOf(row.manifest)) }
-    })
+  const toggle = (enabled) => async (req) => {
+    adminGuard(req)
+    const row = await known(req.params.id)
+    const plugin = await setEnabled(db, row.id, enabled)
+    return { plugin, usedBy: await deployedUsing(topicOf(row.manifest)) }
   }
+  // Literal paths: the governance test matches docs/API_REFERENCE.md against registered routes.
+  app.post('/api/admin/plugins/:id/enable', toggle(true))
+  app.post('/api/admin/plugins/:id/disable', toggle(false))
 
   app.post('/api/admin/plugins/:id/secret', async (req) => {
     adminGuard(req)
