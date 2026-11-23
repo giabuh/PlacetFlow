@@ -15,7 +15,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { permissionLines, installState, installOutcome } from './plugin-admin.js'
-import { sourceLabel } from './plugin-catalog.js'
+import { sourceLabel, sourceChanged } from './plugin-catalog.js'
 import PluginCatalog from './PluginCatalog.vue'
 import { t, T } from '../../core/terms.js'
 
@@ -54,6 +54,8 @@ const installing = ref(false)
 const text = ref('')
 const preview = ref(null)
 const installError = ref(null)
+const replaceSource = ref(false)
+const needsReplace = computed(() => sourceChanged(preview.value, installError.value))
 const state = computed(() => (preview.value ? installState(preview.value) : null))
 const lines = computed(() => (state.value && state.value !== 'invalid' ? permissionLines(preview.value.manifest) : []))
 
@@ -63,7 +65,7 @@ function openInstall() {
   installError.value = null
   installing.value = true
 }
-const edited = () => { preview.value = null; installError.value = null }
+const edited = () => { preview.value = null; installError.value = null; replaceSource.value = false }
 
 async function readFile(e) {
   const file = e.target.files?.[0]
@@ -88,7 +90,7 @@ const confirmInstall = () => run('Đang xử lý…', async () => {
       preview.value = await api('/admin/plugins/preview', { method: 'POST', body: { manifest } })
       return
     }
-    const done = await api('/admin/plugins', { method: 'POST', body: { manifest } })
+    const done = await api('/admin/plugins', { method: 'POST', body: { manifest, ...(replaceSource.value ? { replaceSource: true } : {}) } })
     installing.value = false
     // An upgrade keeps the live secret: say so, never offer a new one here.
     if (installOutcome(done) === 'upgrade') toast({ title: `Đã cập nhật ${done.plugin.id} lên ${done.plugin.version}`, message: 'Secret hiện tại vẫn dùng được.' })
@@ -230,7 +232,7 @@ watch(inject(RELOAD), load)
   </div>
 
   <UiDialog :open="installing" wide title="Cài plugin" :confirm-label="preview ? (state === 'upgrade' || state === 'major-blocked' ? 'Cập nhật' : 'Cài') : 'Xem trước'"
-    :confirm-disabled="!text.trim() || state === 'invalid'" :busy="!!busy" @close="installing = false" @confirm="confirmInstall">
+    :confirm-disabled="!text.trim() || state === 'invalid' || (needsReplace && !replaceSource)" :busy="!!busy" @close="installing = false" @confirm="confirmInstall">
     <div class="flex flex-col gap-3">
       <UiField id="plugin-json" label="Nội dung plugin.json" required hint="Dán nội dung hoặc chọn tệp bên dưới. Tối đa 64 KB.">
         <textarea id="plugin-json" v-model="text" :class="textarea" class="h-40 font-mono text-small" spellcheck="false" @input="edited"></textarea>
@@ -245,6 +247,11 @@ watch(inject(RELOAD), load)
           <li v-for="item in installError.list" :key="item">{{ item }}</li>
         </ul>
       </UiAlert>
+
+      <label v-if="needsReplace" class="flex items-start gap-2 text-body">
+        <input v-model="replaceSource" type="checkbox" class="mt-1 size-4" />
+        <span>Thay nguồn cài đặt</span>
+      </label>
 
       <UiAlert v-if="state === 'invalid'" tone="error">
         <p class="font-medium">Tệp chưa hợp lệ, cần sửa những điểm sau:</p>

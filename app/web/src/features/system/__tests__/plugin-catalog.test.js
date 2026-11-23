@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, sourceLabel, shortSha } from '../plugin-catalog.js'
+import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, sourceLabel, shortSha, sourceChanged } from '../plugin-catalog.js'
 
 test('trustLabel names the three levels', () => {
   assert.deepEqual(['chinh-thuc', 'da-kiem', 'cong-dong'].map(trustLabel), ['Chính thức', 'Đã kiểm', 'Cộng đồng'])
@@ -46,4 +46,12 @@ test('sourceLabel and shortSha', () => {
 
 test('trustTone', () => {
   assert.deepEqual(['chinh-thuc', 'da-kiem', 'cong-dong', 'x'].map(trustTone), ['good', 'current', 'neutral', 'neutral'])
+})
+
+test('sourceChanged reads the preview warning or the install error', () => {
+  const m = 'Plugin này đã cài từ nguồn khác: dán bản kê khai. Gỡ cài đặt hoặc xác nhận thay nguồn.'
+  assert.equal(sourceChanged({ warnings: [m] }, null), true)
+  assert.equal(sourceChanged(null, { message: m }), true)
+  assert.equal(sourceChanged({ warnings: ['Plugin này không có chữ ký'] }, { message: 'x' }), false)
+  assert.equal(sourceChanged(null, null), false)
 })

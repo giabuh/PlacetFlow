@@ -40,4 +40,8 @@ export function sourceLabel(source) {
   return 'Cài tay'
 }
 
+// The server's answer for a plugin installed from another source (preview warning or install 400): the page then asks for the replace tick.
+export const sourceChanged = (preview, error) =>
+  [...(preview?.warnings ?? []), error?.message].some((m) => String(m ?? '').startsWith('Plugin này đã cài từ nguồn khác'))
+
 export const shortSha = (s) => String(s ?? '').slice(0, 12)

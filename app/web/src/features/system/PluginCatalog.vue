@@ -15,7 +15,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { permissionLines, installState, installOutcome } from './plugin-admin.js'
-import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha } from './plugin-catalog.js'
+import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged } from './plugin-catalog.js'
 import { t } from '../../core/terms.js'
 
 defineProps({ busy: String })
@@ -65,7 +65,7 @@ const installError = ref(null)
 const state = computed(() => (preview.value ? installState(preview.value) : null))
 const lines = computed(() => (state.value && state.value !== 'invalid' ? permissionLines(preview.value.manifest) : []))
 const isUrl = computed(() => target.value?.mode === 'url')
-const needsReplace = computed(() => !isUrl.value && target.value?.entry && actionOf(target.value.entry) === 'thay-nguon')
+const needsReplace = computed(() => (target.value?.entry && actionOf(target.value.entry) === 'thay-nguon') || sourceChanged(preview.value, installError.value))
 
 function openCatalog(entry) { target.value = { mode: 'catalog', entry }; preview.value = null; installError.value = null; confirmUnsigned.value = false; replaceSource.value = false; previewNow() }
 function openUrl() { target.value = { mode: 'url' }; url.value = ''; preview.value = null; installError.value = null; confirmUnsigned.value = false; replaceSource.value = false }
@@ -87,7 +87,7 @@ const doInstall = () => run('Đang cài…', async () => {
   installError.value = null
   try {
     const done = isUrl.value
-      ? await api('/admin/plugins/url/install', { method: 'POST', body: { url: url.value.trim(), confirmUnsigned: confirmUnsigned.value } })
+      ? await api('/admin/plugins/url/install', { method: 'POST', body: { url: url.value.trim(), confirmUnsigned: confirmUnsigned.value, ...(replaceSource.value ? { replaceSource: true } : {}) } })
       : await api('/admin/plugins/catalog/install', { method: 'POST', body: { ...idVersion(), ...(replaceSource.value ? { replaceSource: true } : {}) } })
     target.value = null
     if (installOutcome(done) === 'upgrade') toast({ title: `Đã cập nhật ${done.plugin.id} lên ${done.plugin.version}`, message: 'Secret hiện tại vẫn dùng được.' })
