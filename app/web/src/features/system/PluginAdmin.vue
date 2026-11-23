@@ -188,7 +188,7 @@ watch(inject(RELOAD), load)
       {{ x.name }}
     </button>
   </div>
-  <div id="plugin-panel-catalog" role="tabpanel" aria-labelledby="plugin-tab-catalog" :hidden="tab !== 'catalog'">
+  <div v-if="tab === 'catalog'" id="plugin-panel-catalog" role="tabpanel" aria-labelledby="plugin-tab-catalog">
     <PluginCatalog :busy="busy" @changed="load" />
   </div>
   <div id="plugin-panel-installed" role="tabpanel" aria-labelledby="plugin-tab-installed" :hidden="tab !== 'installed'" class="flex flex-col gap-4">
@@ -291,7 +291,7 @@ watch(inject(RELOAD), load)
     </div>
   </UiDialog>
 
-  <UiDialog :open="!!removing" danger :busy="!!busy" confirm-label="Gỡ plugin" :title="`Gỡ plugin ${removing?.id}?`"
+  <UiDialog :open="!!removing" danger :busy="!!busy" confirm-label="Gỡ plugin" :confirm-disabled="!!removing?.enabled" :title="`Gỡ plugin ${removing?.id}?`"
     description="Plugin biến mất khỏi danh sách và client Keycloak của nó bị xóa. Lịch sử chạy vẫn được giữ; có thể cài lại sau."
     @close="removing = null" @confirm="doRemove">
     <UiAlert v-if="removeError" tone="error">
@@ -300,7 +300,7 @@ watch(inject(RELOAD), load)
         <li v-for="item in removeError.list" :key="item">{{ item }}</li>
       </ul>
     </UiAlert>
-    <p v-if="removing?.enabled" class="text-body text-fog">Plugin đang bật: hãy tắt trước khi gỡ.</p>
+    <p v-if="removing?.enabled" class="text-body text-fog">Tắt plugin trước khi gỡ.</p>
   </UiDialog>
 
   <UiDialog :open="!!confirming" danger :busy="!!busy" :confirm-label="confirming?.kind === 'disable' ? 'Tắt plugin' : 'Cấp lại secret'"

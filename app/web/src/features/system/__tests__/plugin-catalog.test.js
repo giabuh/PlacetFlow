@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { entryBadge, trustLabel, actionOf, filterEntries, sourceLabel, shortSha } from '../plugin-catalog.js'
+import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, sourceLabel, shortSha } from '../plugin-catalog.js'
 
 test('trustLabel names the three levels', () => {
   assert.deepEqual(['chinh-thuc', 'da-kiem', 'cong-dong'].map(trustLabel), ['Chính thức', 'Đã kiểm', 'Cộng đồng'])
@@ -11,12 +11,16 @@ test('actionOf maps each state', () => {
   assert.equal(actionOf({ state: 'chua-cai' }), 'cai')
   assert.equal(actionOf({ state: 'co-ban-moi' }), 'cap-nhat')
   assert.equal(actionOf({ state: 'bi-thu-hoi' }), 'thu-hoi')
+  assert.equal(actionOf({ state: 'nguon-khac' }), 'thay-nguon')
+  assert.equal(actionOf({ state: 'cu-hon' }), null)
   assert.equal(actionOf({ state: 'da-cai' }), null)
 })
 
 test('entryBadge carries the revoke reason and the installed version', () => {
   assert.deepEqual(entryBadge({ state: 'bi-thu-hoi', reason: 'lỗi bảo mật' }), ['bad', 'Bị thu hồi: lỗi bảo mật'])
   assert.ok(entryBadge({ state: 'co-ban-moi', installedVersion: '1.0.0' })[1].includes('1.0.0'))
+  assert.deepEqual(entryBadge({ state: 'nguon-khac', installedSource: 'Cài tay' }), ['wait', 'Đã cài từ nguồn khác: Cài tay'])
+  assert.deepEqual(entryBadge({ state: 'cu-hon' }), ['neutral', 'Bản cũ hơn bản đang dùng'])
   assert.equal(entryBadge({ state: 'da-cai' })[0], 'good')
   assert.equal(entryBadge({ state: 'chua-cai' })[0], 'neutral')
 })
@@ -38,4 +42,8 @@ test('sourceLabel and shortSha', () => {
   assert.equal(sourceLabel({ kind: 'url' }), 'Từ đường dẫn')
   assert.equal(sourceLabel(null), 'Cài tay')
   assert.equal(shortSha('abcdef0123456789'), 'abcdef012345')
+})
+
+test('trustTone', () => {
+  assert.deepEqual(['chinh-thuc', 'da-kiem', 'cong-dong', 'x'].map(trustTone), ['good', 'current', 'neutral', 'neutral'])
 })

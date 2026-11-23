@@ -12,12 +12,14 @@ export function entryBadge(e) {
     case 'da-cai': return ['good', 'Đã cài']
     case 'co-ban-moi': return ['wait', `Có bản mới${e.installedVersion ? ` (đang dùng ${e.installedVersion})` : ''}`]
     case 'bi-thu-hoi': return ['bad', `Bị thu hồi${e.reason ? `: ${e.reason}` : ''}`]
+    case 'nguon-khac': return ['wait', `Đã cài từ nguồn khác: ${e.installedSource ?? 'không rõ'}`]
+    case 'cu-hon': return ['neutral', 'Bản cũ hơn bản đang dùng']
     default: return ['neutral', 'Chưa cài']
   }
 }
 
-// 'cai' | 'cap-nhat' | 'thu-hoi' (nothing to click, the reason shows) | null (already installed).
-export const actionOf = (e) => ({ 'chua-cai': 'cai', 'co-ban-moi': 'cap-nhat', 'bi-thu-hoi': 'thu-hoi' })[e.state] ?? null
+// 'cai' | 'cap-nhat' | 'thay-nguon' (needs the replace-source tick) | 'thu-hoi' (nothing to click, the reason shows) | null (installed, or older).
+export const actionOf = (e) => ({ 'chua-cai': 'cai', 'co-ban-moi': 'cap-nhat', 'bi-thu-hoi': 'thu-hoi', 'nguon-khac': 'thay-nguon' })[e.state] ?? null
 
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 

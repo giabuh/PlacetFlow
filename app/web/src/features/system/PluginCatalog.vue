@@ -31,9 +31,11 @@ const shown = computed(() => filterEntries(entries.value, q.value))
 
 const take = (r) => { entries.value = r.entries; catalogs.value = r.catalogs; loaded.value = true; pageError.value = '' }
 const load = () => run('Đang tải danh mục…', async () => {
+  importError.value = ''
   try { take(await api('/admin/plugins/catalog')) } catch (e) { pageError.value = e.message }
 })
 const refresh = () => run('Đang làm mới danh mục…', async () => {
+  importError.value = ''
   try {
     const r = await api('/admin/plugins/catalog/refresh', { method: 'POST' })
     take(r)
@@ -58,17 +60,19 @@ const target = ref(null)
 const url = ref('')
 const preview = ref(null)
 const confirmUnsigned = ref(false)
+const replaceSource = ref(false)
 const installError = ref(null)
 const state = computed(() => (preview.value ? installState(preview.value) : null))
 const lines = computed(() => (state.value && state.value !== 'invalid' ? permissionLines(preview.value.manifest) : []))
 const isUrl = computed(() => target.value?.mode === 'url')
+const needsReplace = computed(() => !isUrl.value && target.value?.entry && actionOf(target.value.entry) === 'thay-nguon')
 
-function openCatalog(entry) { target.value = { mode: 'catalog', entry }; preview.value = null; installError.value = null; confirmUnsigned.value = false; previewNow() }
-function openUrl() { target.value = { mode: 'url' }; url.value = ''; preview.value = null; installError.value = null; confirmUnsigned.value = false }
+function openCatalog(entry) { target.value = { mode: 'catalog', entry }; preview.value = null; installError.value = null; confirmUnsigned.value = false; replaceSource.value = false; previewNow() }
+function openUrl() { target.value = { mode: 'url' }; url.value = ''; preview.value = null; installError.value = null; confirmUnsigned.value = false; replaceSource.value = false }
 const closeInstall = () => { target.value = null }
 const edited = () => { preview.value = null; installError.value = null; confirmUnsigned.value = false }
 
-const idVersion = () => ({ id: target.value.entry.id, version: target.value.entry.version })
+const idVersion = () => ({ id: target.value.entry.id, version: target.value.entry.version, catalog: target.value.entry.catalog.url })
 const previewNow = () => run('Đang xem trước…', async () => {
   installError.value = null
   try {
@@ -84,11 +88,11 @@ const doInstall = () => run('Đang cài…', async () => {
   try {
     const done = isUrl.value
       ? await api('/admin/plugins/url/install', { method: 'POST', body: { url: url.value.trim(), confirmUnsigned: confirmUnsigned.value } })
-      : await api('/admin/plugins/catalog/install', { method: 'POST', body: idVersion() })
+      : await api('/admin/plugins/catalog/install', { method: 'POST', body: { ...idVersion(), ...(replaceSource.value ? { replaceSource: true } : {}) } })
     target.value = null
     if (installOutcome(done) === 'upgrade') toast({ title: `Đã cập nhật ${done.plugin.id} lên ${done.plugin.version}`, message: 'Secret hiện tại vẫn dùng được.' })
-    result.value = { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message, run: done.run, upgrade: installOutcome(done) === 'upgrade' }
-    if (result.value.upgrade && !done.run?.docker) result.value = null
+    const upgrade = installOutcome(done) === 'upgrade'
+    result.value = upgrade && !done.run?.docker ? null : { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message, run: done.run, upgrade }
     emit('changed')
     await load()
   } catch (e) { installError.value = failure(e) }
@@ -98,7 +102,7 @@ const onConfirm = () => (preview.value ? doInstall() : previewNow())
 const confirmDisabled = computed(() => {
   if (isUrl.value && !url.value.trim()) return true
   if (!preview.value) return false
-  return state.value === 'invalid' || (isUrl.value && !confirmUnsigned.value)
+  return state.value === 'invalid' || (isUrl.value && !confirmUnsigned.value) || (needsReplace.value && !replaceSource.value)
 })
 
 // --- after install: secret once + run snippet, copy buttons ---
@@ -141,7 +145,7 @@ onMounted(load)
       <template #actions>
         <UiButton :disabled="!!busy" @click="refresh">Làm mới</UiButton>
         <UiButton :disabled="!!busy" @click="openUrl">Cài từ đường dẫn</UiButton>
-        <label class="inline-flex h-9 cursor-pointer items-center rounded-button border border-ash bg-canvas px-3 text-body font-semibold text-charcoal hover:bg-paper" :class="busy ? 'pointer-events-none opacity-50' : ''">
+        <label class="inline-flex h-9 cursor-pointer focus-within:shadow-focus items-center rounded-button border border-ash bg-canvas px-3 text-body font-semibold text-charcoal hover:bg-paper" :class="busy ? 'pointer-events-none opacity-50' : ''">
           Nhập gói ngoại tuyến
           <input type="file" accept=".json,application/json" class="sr-only" :disabled="!!busy" @change="importBundle" />
         </label>
@@ -173,6 +177,7 @@ onMounted(load)
         <template #cell-actions="{ row }">
           <UiButton v-if="actionOf(row) === 'cai'" variant="link" :disabled="!!busy" :aria-label="`Cài ${row.id}`" @click="openCatalog(row)">Cài</UiButton>
           <UiButton v-else-if="actionOf(row) === 'cap-nhat'" variant="link" :disabled="!!busy" :aria-label="`Cập nhật ${row.id} lên ${row.version}`" @click="openCatalog(row)">Cập nhật lên {{ row.version }}</UiButton>
+          <UiButton v-else-if="actionOf(row) === 'thay-nguon'" variant="link" :disabled="!!busy" :aria-label="`Thay nguồn cài đặt của ${row.id}`" @click="openCatalog(row)">Thay nguồn</UiButton>
           <span v-else-if="actionOf(row) === 'thu-hoi'" class="text-small text-red-deep">Không cài được</span>
         </template>
       </UiTable>
@@ -220,6 +225,10 @@ onMounted(load)
           Đây là phiên bản lớn mới. Nếu còn {{ t('quyTrinh') }} đang dùng phiên bản lớn cũ, việc cập nhật sẽ bị từ chối cho tới khi chúng được chuyển sang phiên bản mới.
         </UiAlert>
         <UiAlert v-for="w in preview.warnings ?? []" :key="w" tone="wait">{{ w }}</UiAlert>
+        <label v-if="needsReplace" class="flex items-start gap-2 text-body">
+          <input v-model="replaceSource" type="checkbox" class="mt-1 size-4" />
+          <span>Thay nguồn cài đặt</span>
+        </label>
         <label v-if="isUrl" class="flex items-start gap-2 text-body">
           <input v-model="confirmUnsigned" type="checkbox" class="mt-1 size-4" />
           <span>Tôi hiểu plugin này chưa được ký</span>
@@ -228,7 +237,7 @@ onMounted(load)
     </div>
   </UiDialog>
 
-  <UiDialog :open="!!result" info persistent wide close-label="Đã lưu, đóng" title="Đã cài plugin" @close="result = null">
+  <UiDialog :open="!!result" info persistent wide close-label="Đã lưu, đóng" :title="result?.upgrade ? 'Đã cập nhật plugin' : 'Đã cài plugin'" @close="result = null">
     <div v-if="result" class="flex flex-col gap-3">
       <p class="text-body">Plugin <span class="font-mono">{{ result.id }}</span> đăng nhập với client <span class="font-mono">{{ result.clientId }}</span>.</p>
       <template v-if="result.secret">
