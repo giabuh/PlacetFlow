@@ -15,7 +15,7 @@
 - Every new file starts with `// SPDX-License-Identifier: Apache-2.0` (or `#` / `<!--` form for Python, YAML, Vue, Markdown, SQL `--`).
 - Manifest keys in English; every user-facing string (labels, problems, errors) in Vietnamese with diacritics.
 - Topic format exactly `plugin.<id>.v<major>`; data object `plugin_<taskId>`; result variables `pl_<taskId>_port` and `pl_<taskId>_<writeId>`.
-- Manifest limits: file ≤ 64 KB; `id` `^[a-z0-9]+(-[a-z0-9]+)*$` ≤ 40; `config`/`reads`/`writes` ≤ 20 each; `ports` 1–5; enum `options` 1–30; result strings ≤ 2000 chars; longs `Number.isSafeInteger`; a `writes` id may not be `port`.
+- Manifest limits: file ≤ 64 KB; `id` `^[a-z0-9]+(-[a-z0-9]+)*$` ≤ 29 (Keycloak client.id is varchar(36) and holds `plugin-<id>`); `config`/`reads`/`writes` ≤ 20 each; `ports` 1–5; enum `options` 1–30; result strings ≤ 2000 chars; longs `Number.isSafeInteger`; a `writes` id may not be `port`.
 - Keycloak: the BFF may only create/modify clients whose `clientId` starts with `plugin-`.
 - A token whose `azp` starts with `plugin-` is accepted only on `/api/plugin/*`; `/api/plugin/*` accepts only such tokens.
 - No new npm or pip dependency.
@@ -339,7 +339,8 @@ test('logRun never throws', async () => {
 **Decisions after review (2026-11-23, user-approved):**
 - Gateway enforces the `plugin-` rule too: clients are created with `id` = `clientId` = `plugin-<id>`, so admin paths are `/clients/plugin-<id>/...`; APISIX allows only `^/clients/plugin%-[a-z0-9%-]+/(service%-account%-user|client%-secret)$`, `GET /clients` only with `clientId=plugin-*` and no `search`, `POST /clients` only with a body whose `id == clientId` starts with `plugin-` and carries no keys beyond the ones the BFF sends.
 - `service-account-placetflow-users` gets only `view-clients` + `manage-clients` (no `query-clients`), and an idempotent script step grants them on realms that already exist (`--import-realm` skips existing realms).
-- `ensure` re-applies the client flags (standard/direct/implicit flows off) and strips default realm roles on every call, including the existing-client and 409 paths.
+- `ensure` refuses an existing or 409 plugin client that is not locked down (public, flows on, no service account) and strips default realm roles on every call; no PUT rule at the gateway.
+- Plugin `id` ≤ 29 everywhere (manifest checker, JSON Schema, SQL CHECK, `clientIdOf`), because `id` = `plugin-<id>` must fit Keycloak `client.id` varchar(36).
 
 ### Task 3: Token rule (security-critical)
 

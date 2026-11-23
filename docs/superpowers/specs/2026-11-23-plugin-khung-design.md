@@ -59,7 +59,7 @@ URL in `"$schema"` so editors validate it.
 
 Rules (`app/server/plugins/manifest.js`, pure, `checkManifest(json) -> { manifest, problems[] }`, messages in Vietnamese):
 - Whole file ≤ 64 KB. Unknown keys anywhere are a problem (not ignored).
-- `schema` must be `1`. `id`: `^[a-z0-9]+(-[a-z0-9]+)*$`, ≤ 40 chars. `version`: SemVer 2.0. `license`: an SPDX id
+- `schema` must be `1`. `id`: `^[a-z0-9]+(-[a-z0-9]+)*$`, ≤ 29 chars (Keycloak `client.id` varchar(36) holds `plugin-<id>`). `version`: SemVer 2.0. `license`: an SPDX id
   (pattern check only, no list). `title` ≤ 60, `description` ≤ 300.
 - `config`, `reads`, `writes`: each ≤ 20 items, ids `^[a-zA-Z][a-zA-Z0-9]{0,39}$`, unique within the list.
   Types: `config` takes `string | long | enum` (enum needs 1–30 `options`); `reads`/`writes` take `string | long`.
