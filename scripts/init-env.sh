@@ -39,6 +39,7 @@ elif [ $# -gt 0 ]; then
 fi
 
 umask 077
+[ -e .env ] || novo=1
 touch .env
 # A file whose last line has no newline would glue the first added value onto it.
 if [ -s .env ] && [ -n "$(tail -c1 .env)" ]; then echo >> .env; fi
@@ -59,9 +60,11 @@ gpu=""
 docker info 2>/dev/null | grep -q nvidia && gpu=":app/compose.gpu.yml"
 add COMPOSE_FILE "docker-compose.yml:app/compose.yml$gpu"
 add PUBLIC_URL http://localhost:9080
-# Official plugin catalog (catalog/README.md): trust its key; the catalog URL is left empty for the administrator to fill in.
-add PLUGIN_TRUSTED_KEYS 338724b62ee33b61:BDbgmpuswtIytOczFyIBGAW2mZNrLzY7diprrDb25c4=
-grep -q '^PLUGIN_CATALOGS=' .env || echo 'PLUGIN_CATALOGS=' >> .env
+# Official plugin catalog (catalog/README.md), a NEW .env only: an administrator who removed the key must not get it back.
+if [ -n "${novo:-}" ]; then
+  echo 'PLUGIN_TRUSTED_KEYS=338724b62ee33b61:BDbgmpuswtIytOczFyIBGAW2mZNrLzY7diprrDb25c4=' >> .env
+  echo 'PLUGIN_CATALOGS=' >> .env
+fi
 case "$(get PUBLIC_URL)" in
   *:8000 | *:8000/*)
     echo "warning: .env sets PUBLIC_URL=$(get PUBLIC_URL) (port 8000 is no longer exposed; update PUBLIC_URL to port 9080)" >&2 ;;
