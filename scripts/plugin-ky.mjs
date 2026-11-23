@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
 // Catalog author tool: keygen | build | sign | bundle (spec §6). Node stdlib only.
+import { spawnSync } from 'node:child_process'
 import { createHash, createPrivateKey, generateKeyPairSync } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
@@ -19,6 +20,8 @@ function keygen(dir) {
   const raw = rawPublic(publicKey)
   const id = keyIdOf(raw)
   mkdirSync(dir, { recursive: true })
+  const top = spawnSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' })
+  if (top.status === 0) die(`Không tạo khoá riêng bên trong kho mã (${top.stdout.trim()}); hãy chọn thư mục ngoài kho`)
   writeFileSync(join(dir, `${id}.key`), privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' })
   console.log(`PLUGIN_TRUSTED_KEYS=${id}:${raw.toString('base64')}`)
 }
@@ -61,9 +64,12 @@ function build(dir) {
 function sign(dir, keyFile) {
   if (!dir || !keyFile) die('Cách dùng: plugin-ky sign <thư mục danh mục> <tệp khoá>')
   if (statSync(keyFile).mode & 0o077) die(`Tệp khoá ${keyFile} phải chỉ chủ sở hữu đọc được (chmod 600)`)
+  const bytes = readFileSync(join(dir, 'index.json'))
+  const { problems } = parseIndex(bytes)
+  if (problems.length) die(problems)
   const pem = readFileSync(keyFile, 'utf8')
   const keyId = keyIdOf(rawPublic(createPrivateKey(pem)))
-  writeFileSync(join(dir, 'index.json.sig'), `${signIndex(readFileSync(join(dir, 'index.json')), pem, keyId)}\n`)
+  writeFileSync(join(dir, 'index.json.sig'), `${signIndex(bytes, pem, keyId)}\n`)
   console.log(`Đã ký index.json bằng khoá ${keyId}`)
 }
 
