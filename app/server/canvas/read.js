@@ -418,9 +418,10 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates, plugins: in
   for (const n of flow.nodes) if (n.kind === 'plugin') {
     const p = plugins.find((x) => x.task === n.id)
     n.props = pluginProps(p)
-    // An installed plugin of that topic names its ports; else the gateway's stay.
+    // An installed plugin of that topic names its ports, and the gateway's stay too: a same-major manifest that dropped a
+    // port must not make a deployed process unreadable.
     const m = installed?.get(`plugin.${p.plugin}.v${p.major}`)
-    if (m) n.parts.ports = m.ports.map((x) => x.id)
+    if (m) n.parts.ports = [...new Set([...m.ports.map((x) => x.id), ...n.parts.ports])]
   }
   for (const n of flow.nodes) if (n.kind === 'write') {
     const w = writes.find((x) => x.task === n.id)

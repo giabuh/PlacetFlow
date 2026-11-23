@@ -107,11 +107,12 @@ export function canonGraph(graph, { sources, plugins }) {
     const cols = g.tables.find((t) => t.key === n.parts.dmn.table).inputs.map((i) => i.var)
     for (const r of n.props.rows) r.when = [...r.when].sort((x, y) => cols.indexOf(x.var) - cols.indexOf(y.var))
   }
-  // The reader names a plugin block's ports from the installed manifest, else from the gateway's flows (the connected ports).
+  // The reader names a plugin block's ports: the installed manifest's, then the gateway's flows (the connected ports).
   for (const n of g.nodes) {
     if (n.kind !== 'plugin') continue
     const m = plugins?.get(`plugin.${n.props.plugin}.v${n.props.major}`)
-    n.parts.ports = m ? m.ports.map((x) => x.id) : n.parts.ports.filter((p) => g.edges.some((e) => e.source === n.id && e.port === p))
+    const connected = n.parts.ports.filter((p) => g.edges.some((e) => e.source === n.id && e.port === p))
+    n.parts.ports = m ? [...new Set([...m.ports.map((x) => x.id), ...connected])] : connected
   }
   const round = (o) => ({ position: { x: Math.round(o.position.x), y: Math.round(o.position.y) }, size: { w: Math.round(o.size.w), h: Math.round(o.size.h) } })
   for (const o of [...g.nodes, ...g.notes]) Object.assign(o, round(o))

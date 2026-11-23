@@ -63,6 +63,17 @@ test('graph to BPMN to graph is lossless for a plugin block, ports included, wit
   assert.deepEqual(write(read(write(g))), write(g))
 })
 
+test('a same-major manifest that dropped a port still reads a deployed process, the old port kept', () => {
+  const g = withPlugin()
+  const narrower = { ...M1, version: '1.1.0', ports: M1.ports.filter((p) => p.id === 'valid'), tryResult: { ...M1.tryResult, port: 'valid' } }
+  const ctx = withManifest(narrower)
+  const back = read(write(g), ctx)
+  assert.equal(back.viewOnly, null)
+  assert.deepEqual(portsOf(back.nodes.find((x) => x.id === 'plugin1')), ['valid', 'invalid'])
+  assert.deepEqual(back, canonGraph(g, ctx))
+  assert.doesNotThrow(() => checkGraphShape(back))
+})
+
 test('a plugin declaration with an extra key, bad JSON or none makes the process view-only', () => {
   const pkg = write(withPlugin())
   const swap = (from, to) => ({ ...pkg, bpmn: pkg.bpmn.replace(from, to) })
