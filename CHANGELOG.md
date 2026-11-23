@@ -195,6 +195,7 @@
 
 ### Security
 
+- **Cổng `/identity` kiểm cả thân yêu cầu.** Tạo vai trò chỉ nhận `name` và `description`, nên token `placetflow-users` không tạo được vai trò gộp quyền quản trị Keycloak (`manage-realm`, `manage-users`) để gán cho người khác. Tạo và sửa người dùng chỉ nhận các trường hồ sơ mà BFF gửi, không nhận mật khẩu, nhóm hay thuộc tính.
 - **Chặn tự duyệt.** Người gửi không quyết định được ở bước duyệt hồ sơ của chính mình (`403`, ở duyệt hàng loạt và trợ lý duyệt nhanh thì bị để lại); việc ở lại cho người khác trong nhóm, không tự chuyển cấp. `GET /api/tasks` và `GET /api/tasks/:id` có thêm `ownRequest`.
 - Bước người dùng khai báo `comment` hoặc `exceptionNote` phải có `decision`; nguồn dữ liệu cá nhân chỉ tra theo người gửi (hoặc cột của nguồn đã tra từ người gửi), cả trên đường tải lên.
 - Cổng /workflow và /identity chỉ nhận token tài khoản dịch vụ; /noi-bo không mở ra ngoài.

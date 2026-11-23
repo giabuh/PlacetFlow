@@ -65,15 +65,28 @@ plugin_configs:
                 local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
                 local uuid = "^/users/([0-9a-f%-]+)"
                 local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
+                -- A write carries only the keys the BFF sends (org/users.js, org/units.js, plugins/keycloak.js): Keycloak also
+                -- honours composites on POST /roles (a role bundling this account's manage-realm/manage-users, mapped to anyone)
+                -- and attributes, credentials or groups on users. Returns the decoded body, or nil.
+                local function body_of(keys)
+                  local raw = core.request.get_body()
+                  local b = raw and core.json.decode(raw)
+                  if type(b) ~= "table" then return nil end
+                  for k in pairs(b) do if not keys[k] then return nil end end
+                  return b
+                end
+                local USER = { username = true, firstName = true, lastName = true, email = true, enabled = true, emailVerified = true }
+                -- Never a service-account-* name (Keycloak lowercases it): the Users page hides those, so it would be an unseen account.
+                local function user_body()
+                  local b = body_of(USER)
+                  return b ~= nil and type(b.username) == "string" and not b.username:lower():match("^%s*service%-account%-")
+                end
                 -- Plugin clients (BFF, plugins/keycloak.js): the gateway lets this token reach only clients named plugin-<id>.
                 local pid = "^plugin%-[a-z0-9%-]+$"
                 local function new_client()
-                  local raw = core.request.get_body()
-                  local b = raw and core.json.decode(raw)
-                  if type(b) ~= "table" or type(b.clientId) ~= "string" or b.id ~= b.clientId or not b.clientId:match(pid) then return false end
-                  local allowed = { id = true, clientId = true, publicClient = true, serviceAccountsEnabled = true,
-                    standardFlowEnabled = true, directAccessGrantsEnabled = true, implicitFlowEnabled = true }
-                  for k in pairs(b) do if not allowed[k] then return false end end
+                  local b = body_of({ id = true, clientId = true, publicClient = true, serviceAccountsEnabled = true,
+                    standardFlowEnabled = true, directAccessGrantsEnabled = true, implicitFlowEnabled = true })
+                  if not b or type(b.clientId) ~= "string" or b.id ~= b.clientId or not b.clientId:match(pid) then return false end
                   return b.publicClient == false and b.serviceAccountsEnabled == true and b.standardFlowEnabled == false
                     and b.directAccessGrantsEnabled == false and b.implicitFlowEnabled == false
                 end
@@ -86,9 +99,12 @@ plugin_configs:
                   return true
                 end
                 local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
-                local ok = ((m == "GET" or m == "POST") and (u == "/users" or u == "/roles"))
+                local ok = (m == "GET" and (u == "/users" or u == "/roles"))
+                  or (m == "POST" and u == "/users" and user_body())
+                  or (m == "POST" and u == "/roles" and body_of({ name = true, description = true }))
                   or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
-                  or ((m == "GET" or m == "PUT") and u:match(uuid .. "$") and id())
+                  or (m == "GET" and u:match(uuid .. "$") and id())
+                  or (m == "PUT" and u:match(uuid .. "$") and id() and user_body())
                   or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
                   or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
                   or (m == "GET" and u == "/clients" and plugin_query())
