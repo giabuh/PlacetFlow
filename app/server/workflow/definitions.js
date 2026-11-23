@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading deployed definitions: start and task forms, the BPMN XML, the data-source registry with people's labels.
+import { HttpError } from '../errors.js'
 import { parseXml, dataObjects, processMeta, deviceFieldsOf } from './bpmn.js'
 import { loadSources } from '../sources/lookup.js'
 import { withOrgLabels } from '../sources/linked.js'
@@ -14,22 +15,26 @@ const { gw, log } = ctx
 const deviceCache = new Map()
 const deviceFieldsFor = async (svc, definitionId) => {
   if (!deviceCache.has(definitionId)) {
-    const xml = await rawXml(svc, definitionId)
-    // A definition Flowable accepted has readable XML; one that is not (a catalog skips it) has no device fields to mark.
-    deviceCache.set(definitionId, (() => { try { return deviceFieldsOf(parseXml(xml)) } catch { return {} } })())
+    // Fail closed: a device prop left unmarked would be stored unchecked. A failure is not cached.
+    let kinds
+    try { kinds = deviceFieldsOf(parseXml(await rawXml(svc, definitionId))) } catch {
+      throw new HttpError(503, 'Chưa đọc được định nghĩa quy trình, thử lại sau.')
+    }
+    deviceCache.set(definitionId, kinds)
   }
   return deviceCache.get(definitionId)
 }
 // Each form property whose id the process declares a device field gets device: '<kind>'.
 const withDevice = async (svc, definitionId, props) => {
-  const kinds = definitionId ? await deviceFieldsFor(svc, definitionId) : {}
+  const kinds = await deviceFieldsFor(svc, definitionId)
   return props.map((p) => (Object.hasOwn(kinds, p.id) ? { ...p, device: kinds[p.id] } : p))
 }
 const startForm = async (svc, processId) =>
   withDevice(svc, processId, (await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(processId)}`)).formProperties)
 const taskForm = async (svc, taskId) => {
   const form = await gw(svc, `/workflow/form/form-data?taskId=${enc(taskId)}`)
-  return withDevice(svc, form.processDefinitionId, form.formProperties)
+  const definitionId = form.processDefinitionId ?? (await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`)).processDefinitionId
+  return withDevice(svc, definitionId, form.formProperties)
 }
 const rawXml = (svc, definitionId) => gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })
 const definitionXml = async (svc, definitionId) => parseXml(await rawXml(svc, definitionId))

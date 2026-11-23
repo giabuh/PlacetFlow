@@ -32,6 +32,7 @@ export function deviceValue(kind, raw, { previous, now = Date.now(), label = 'Gi
   if (kind === 'photo') {
     const list = parse(raw)
     if (!Array.isArray(list) || list.length < 1 || list.length > MAX_PHOTOS) throw bad(`cần từ 1 đến ${MAX_PHOTOS} ảnh`)
+    if (new Set(list).size !== list.length) throw bad('có ảnh trùng nhau')
     out = JSON.stringify(list.map(key))
   } else if (kind === 'signature') {
     out = key(raw)
@@ -48,7 +49,7 @@ export function deviceValue(kind, raw, { previous, now = Date.now(), label = 'Gi
   } else if (kind === 'scan') {
     out = typeof raw === 'string' ? raw.trim() : ''
     if (!out || out.length > MAX_SCAN) throw bad(`cần từ 1 đến ${MAX_SCAN} ký tự`)
-    if (/\p{Cc}/u.test(out)) throw bad('có ký tự không hợp lệ')
+    if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(out)) throw bad('có ký tự không hợp lệ')
   } else throw bad('không hợp lệ')
   if (out.length > MAX_STORED) throw bad('quá dài')
   return out
@@ -67,6 +68,7 @@ export async function checkDeviceFiles(getHead, props, values) {
 }
 
 // A getHead from the app's getFile (it throws HttpError 404 for a missing key); the body is not read.
+// shortcut: platform.js has no HEAD helper (T6 owns it), so this is a GET whose body is cancelled; add headFile there to make it a real HEAD.
 export const headFrom = (getFile) => async (key) => {
   try {
     const res = await getFile(key)

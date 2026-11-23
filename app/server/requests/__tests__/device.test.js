@@ -18,7 +18,7 @@ const bad = (kind, raw, opts) => assert.throws(() => deviceValue(kind, raw, { no
 test('photo: a JSON array or array of 1-5 file keys, stored as JSON text', () => {
   assert.equal(deviceValue('photo', [`${ID}/a.jpg`]), `["${ID}/a.jpg"]`)
   assert.equal(deviceValue('photo', `["${ID}/a.jpg","${ID}/b.jpg"]`), `["${ID}/a.jpg","${ID}/b.jpg"]`)
-  for (const raw of ['', '[]', 'khong phai json', '{"a":1}', [1], ['../x'], [`${ID}/a.jpg`, 'documents/x.pdf'], Array(6).fill(`${ID}/a.jpg`)]) bad('photo', raw)
+  for (const raw of [[`${ID}/a.jpg`, `${ID}/a.jpg`], '', '[]', 'khong phai json', '{"a":1}', [1], ['../x'], [`${ID}/a.jpg`, 'documents/x.pdf'], Array(6).fill(`${ID}/a.jpg`)]) bad('photo', raw)
 })
 
 test('signature: one PNG key', () => {
@@ -39,7 +39,7 @@ test('location: ranges, four keys only, time window only for a new or changed va
 
 test('scan: 1-500 chars, no control characters', () => {
   assert.equal(deviceValue('scan', '  MA-THU-123 '), 'MA-THU-123')
-  for (const raw of ['', '   ', 'a'.repeat(501), 'a\nb', 'a\u0000b', 'a\tb', 5, ['x']]) bad('scan', raw)
+  for (const raw of ['', '   ', 'a'.repeat(501), 'a\nb', 'a\u0000b', 'a\tb', 'a\u202eb', 'a\u200bb', 'a\u2028b', 5, ['x']]) bad('scan', raw)
   assert.equal(deviceValue('scan', 'a'.repeat(500)).length, 500)
   assert.throws(() => deviceValue('video', 'x'), HttpError)
 })
@@ -75,6 +75,9 @@ test('toVariables validates a device prop and keeps the 2-argument call working'
 test('validateDraft accepts a device value without a type error and still validates it', () => {
   assert.deepEqual(validateDraft(props, { anh: [`${ID}/a.jpg`] }).values, { anh: `["${ID}/a.jpg"]` })
   assert.throws(() => validateDraft(props, { anh: [5] }), /Ảnh hiện trường/)
+  const old = deviceValue('location', loc({ at: '2020-01-01T00:00:00Z' }), { now: Date.parse('2020-01-01T00:01:00Z') })
+  assert.throws(() => validateDraft(props, { vitri: old }), /Vị trí/)
+  assert.deepEqual(validateDraft(props, { vitri: old }, true, { previous: { vitri: old } }).values, { vitri: old })
   assert.throws(() => validateDraft(props, { title: {} }), /không hợp lệ/)
 })
 
@@ -95,6 +98,22 @@ test('form endpoints mark device props, reading the definition once', async () =
   assert.equal(calls.filter((c) => c.includes('resourcedata')).length, 1)
 })
 
+test('form endpoints fail closed: a missing definition id is fetched, an unreadable definition is 503 and not cached', async () => {
+  let xml = '<broken'
+  const calls = []
+  const gw = async (_s, path) => {
+    calls.push(path)
+    if (path.includes('resourcedata')) return xml
+    if (path.includes('/runtime/tasks/')) return { processDefinitionId: 'p:1:x' }
+    return { formProperties: [{ id: 'anh', type: 'string' }] }
+  }
+  const d = definitions({ gw, log: { warn() {} } })
+  await assert.rejects(d.taskForm('s', 't1'), (e) => e.status === 503 && /Chưa đọc được định nghĩa/.test(e.message))
+  assert.ok(calls.some((c) => c.includes('/runtime/tasks/t1')))
+  xml = BPMN('{&quot;anh&quot;:&quot;photo&quot;}')
+  assert.deepEqual(await d.taskForm('s', 't1'), [{ id: 'anh', type: 'string', device: 'photo' }])
+})
+
 test('device fields never reach the AI: the draft tool, the clarification and the assistant context', async () => {
   const p = [{ id: 'title', name: 'Nội dung', type: 'string', writable: true }, { id: 'anh', name: 'Ảnh hiện trường', type: 'string', writable: true, device: 'photo' }]
   const d = describe(p, [{ name: 'title', value: 'T' }, { name: 'anh', value: `["${ID}/a.jpg"]` }])
@@ -109,6 +128,7 @@ test('device fields never reach the AI: the draft tool, the clarification and th
   globalThis.fetch = async (_u, o) => { seen.push(String(o?.body)); throw new Error('stop') }
   try { await draftForm('Q', p, 'viết gì đó', {}) } catch { /* the call is not the point */ }
   globalThis.fetch = orig
+  assert.ok(seen.length > 0, 'draftForm reached the model call')
   assert.ok(!seen.some((b) => b.includes('Ảnh hiện trường')))
 })
 

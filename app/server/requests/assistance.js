@@ -4,7 +4,9 @@ import { toVariables } from '../workflow/forms.js'
 import { DEFAULT_TERMS, t, T } from '../org/terms.js'
 import { outcomeOf } from '../workflow/progress.js'
 
-export function validateDraft(props, raw, partial = true) {
+// previous: the stored variables of the request ({ id: value }), read server-side, never from the client; an unchanged
+// location in it skips the 24 h window.
+export function validateDraft(props, raw, partial = true, { previous } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')
   const fields = props.filter((p) => p.writable)
   for (const p of fields) {
@@ -16,7 +18,7 @@ export function validateDraft(props, raw, partial = true) {
       throw new HttpError(400, `"${p.name}" tối đa 200 ký tự`)
     }
   }
-  const values = Object.fromEntries(toVariables(fields.map((p) => ({ ...p, required: false })), raw).map((v) => [v.name, v.value]))
+  const values = Object.fromEntries(toVariables(fields.map((p) => ({ ...p, required: false })), raw, { previous }).map((v) => [v.name, v.value]))
   const missing = fields.filter((p) => p.required && (values[p.id] === undefined || values[p.id] === '')).map(({ id, name }) => ({ id, name }))
   if (!partial && missing.length) throw new HttpError(400, `Thiếu "${missing[0].name}"`)
   return { values, missing }
