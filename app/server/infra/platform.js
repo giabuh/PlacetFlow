@@ -10,16 +10,31 @@ const BUCKET = 'attachments'
 
 const jwks = createRemoteJWKSet(new URL(`${REALM}/protocol/openid-connect/certs`))
 
-export async function verifyUser(header) {
+// Plugin clients (Keycloak client ids "plugin-*") may only call /api/plugin/; user tokens may not call it.
+export const classifyAzp = (payload) => (typeof payload?.azp === 'string' && payload.azp.startsWith('plugin-') ? 'plugin' : 'user')
+export const authKind = (url) => (url.startsWith('/api/plugin/') ? 'plugin' : url.startsWith('/api/') ? 'user' : null)
+
+async function verifyToken(header) {
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
-    return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
+    return { token, payload: (await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })).payload }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
+}
+
+export async function verifyUser(header) {
+  const { token, payload } = await verifyToken(header)
+  if (classifyAzp(payload) === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này')
+  // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
+  return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
+}
+
+export async function verifyPlugin(header) {
+  const { token, payload } = await verifyToken(header)
+  if (classifyAzp(payload) !== 'plugin') throw new HttpError(403, 'Chỉ plugin mới được gọi API này')
+  return { token, clientId: payload.azp, pluginId: payload.azp.slice('plugin-'.length) }
 }
 
 // Client-credentials tokens for the BFF (workflow), cached until near expiry.
