@@ -28,7 +28,10 @@ const hostsOf = (v) => String(v ?? '').split(',').map((h) => h.trim().toLowerCas
 const LAN = new BlockList()
 for (const [net, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16]]) LAN.addSubnet(net, bits, 'ipv4')
 LAN.addSubnet('fc00::', 7, 'ipv6')
-const lanOk = (ip) => !blockedAddress(ip) || LAN.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4')
+// AWS's IPv6 metadata address sits inside fc00::/7: denied for every host before the LAN ranges are looked at.
+const META = new BlockList()
+META.addAddress('fd00:ec2::254', 'ipv6')
+const lanOk = (ip) => !(isIP(ip) === 6 && META.check(ip, 'ipv6')) && (!blockedAddress(ip) || LAN.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4'))
 const lanLookup = (lookup) => (hostname, options, cb) => {
   lookup(hostname, { ...options, all: true }, (err, addresses) => {
     if (err) return cb(err)
@@ -137,7 +140,7 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     if (Date.parse(index.generatedAt) > now() + DAY_MS) fail('Danh mục có thời điểm tạo ở tương lai; không nhận')
     const key = typeof url === 'function' ? url(index) : url
     const old = await rowOf(key)
-    if (old && key.startsWith('bundle:') && old.key_id !== keyId) fail('Gói cùng tên đã nhập bằng khoá ký khác; không thay thế')
+    if (old && key.startsWith('bundle:') && old.key_id !== keyId && trustedKeyIds().has(old.key_id)) fail('Gói cùng tên đã nhập bằng khoá ký khác vẫn còn tin cậy; không thay thế')
     if (old && Date.parse(index.generatedAt) < Date.parse(old.generated_at)) fail('Danh mục cũ hơn bản đã lưu, có thể bị đưa về bản cũ; không nhận')
     const body = { url: key, name: index.name, index: manifests ? { ...index, bundleManifests: manifests } : index, key_id: keyId,
       generated_at: index.generatedAt, fetched_at: new Date(now()).toISOString(), etag, error: null }

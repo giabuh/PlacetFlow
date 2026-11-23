@@ -216,3 +216,22 @@ test('an install resets the stale disabled_reason; the snippet tells a localhost
   assert.equal(res.statusCode, 200)
   assert.equal(h.state.plugin.get('mst-check').disabled_reason, null)
 })
+
+test('the manual paste route applies the same source and downgrade rules', async (t) => {
+  const from = installed({ version: '1.1.0', manifest: { ...JSON.parse(MST), version: '1.1.0' }, source: { kind: 'catalog', url: URL1 } })
+  const h = await harness(t, { plugins: [from] })
+  let res = await h.call('POST', '/api/admin/plugins', { manifest: JSON.parse(MST) })
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().message, 'Không cài bản cũ hơn bản đang dùng; gỡ cài đặt trước.')
+  const up = { ...JSON.parse(MST), version: '1.2.0' }
+  res = await h.call('POST', '/api/admin/plugins', { manifest: up })
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json().message, `Plugin này đã cài từ nguồn khác: ${URL1}. Gỡ cài đặt hoặc xác nhận thay nguồn.`)
+  assert.equal(h.state.plugin.get('mst-check').version, '1.1.0')
+  assert.equal((await h.call('POST', '/api/admin/plugins', { manifest: up, replaceSource: true })).statusCode, 200)
+  assert.deepEqual(h.state.plugin.get('mst-check').source, { kind: 'manual' })
+  // Manual over manual (or over a pre-catalog row with no source) is a plain upgrade.
+  assert.equal((await h.call('POST', '/api/admin/plugins', { manifest: { ...up, version: '1.3.0' } })).statusCode, 200)
+  h.state.plugin.get('mst-check').source = null
+  assert.equal((await h.call('POST', '/api/admin/plugins', { manifest: { ...up, version: '1.4.0' } })).statusCode, 200)
+})

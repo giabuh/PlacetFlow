@@ -26,3 +26,7 @@ test('a localhost address gets a note to replace it', () => {
   assert.match(r.note, /localhost.*thay/)
   assert.equal(runSnippet({ ...args({ image: IMG }), gatewayUrl: 'https://localhostel.example' }).note, null)
 })
+
+test('every loopback spelling gets the note', () => {
+  for (const u of ['http://127.0.0.1:9080', 'http://0.0.0.0:9080', 'http://[::1]:9080', 'http://localhost']) assert.match(runSnippet({ ...args({ image: IMG }), gatewayUrl: u }).note, /thay/, u)
+})

@@ -63,9 +63,9 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
       const why = await catalog.revokedReason(manifest.id, manifest.version)
       if (why) return { code: 400, message: `Phiên bản này đã bị thu hồi: ${why}` }
     }
-    if (!old || source.kind === 'manual') return {}
+    if (!old) return {}
     if (newer(old.version, manifest.version)) return { code: 409, message: 'Không cài bản cũ hơn bản đang dùng; gỡ cài đặt trước.' }
-    if (old.source?.kind === source.kind && old.source.url === source.url) return {}
+    if ((old.source?.kind ?? 'manual') === source.kind && old.source?.url === source.url) return {}
     const message = `Plugin này đã cài từ nguồn khác: ${sourceLabel(old)}. Gỡ cài đặt hoặc xác nhận thay nguồn.`
     return replace ? { warning: message } : { code: 400, message, sourceChange: true }
   }
@@ -116,7 +116,7 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
 
   app.post('/api/admin/plugins', BODY, async (req, reply) => {
     adminGuard(req)
-    const res = await install(req, reply, req.body?.manifest, { kind: 'manual' })
+    const res = await install(req, reply, req.body?.manifest, { kind: 'manual' }, req.body?.replaceSource === true)
     return reply.sent ? res : noManifest(res)
   })
 
