@@ -111,6 +111,10 @@ plugin_configs:
                   or (m == "POST" and u == "/clients" and new_client())
                   or (m == "GET" and u:match("^/clients/plugin%-[a-z0-9%-]+/service%-account%-user$"))
                   or ((m == "GET" or m == "POST") and u:match("^/clients/plugin%-[a-z0-9%-]+/client%-secret$"))
+                  -- Uninstall (plugins/keycloak.js remove): no body, and only a path named plugin-<id>, so realm-management, account and
+                  -- every other client are out of reach. The gateway cannot see the clientId of the client behind a path; the BFF's
+                  -- plugin- prefix check on the clientId it looked up is the real guard, and plugin clients use id = clientId.
+                  or (m == "DELETE" and u:match("^/clients/plugin%-[a-z0-9%-]+$") and (core.request.get_body() or "") == "")
                 if not ok then return 403, { message = "identity path not allowed" } end
               end
             end

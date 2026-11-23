@@ -15,6 +15,7 @@ const fake = ({ existing = null, failOnce = null } = {}) => {
     if (method === 'GET' && path.startsWith('/clients?clientId=')) return { status: 200, body: st.client ? [st.client] : [] }
     if (method === 'POST' && path === '/clients') { st.client = { ...body }; return { status: 201, body: null } }
     if (method === 'PUT' && path.startsWith('/clients/')) { st.client = { ...body }; return { status: 204, body: null } }
+    if (method === 'DELETE' && /^\/clients\/[^/]+$/.test(path)) { st.client = null; return { status: 204, body: null } }
     if (path.endsWith('/service-account-user')) return { status: 200, body: { id: 'uid-1' } }
     if (path.endsWith('/role-mappings/realm') && method === 'GET') return { status: 200, body: st.roles }
     if (path.endsWith('/role-mappings/realm') && method === 'DELETE') { st.roles = []; return { status: 204, body: null } }
@@ -107,4 +108,21 @@ test('a plugin id fits Keycloak client.id varchar(36): 29 characters pass, 30 th
   await assert.rejects(c.ensure('a'.repeat(30)), /29/)
   await assert.rejects(c.regenerate('a'.repeat(30)), /29/)
   assert.equal(called, 0)
+})
+
+test('remove deletes exactly the client plugin-<id>; a missing client is a success; a failure throws; other prefixes are refused', async () => {
+  const locked = { id: 'plugin-x', clientId: 'plugin-x', ...FLAGS }
+  const a = fake({ existing: locked })
+  assert.deepEqual(await pluginClients(a.idp).remove('x'), { removed: true })
+  assert.deepEqual(a.calls.filter((c) => c.method === 'DELETE'), [{ method: 'DELETE', path: '/clients/plugin-x', body: undefined }])
+  const none = fake()
+  assert.deepEqual(await pluginClients(none.idp).remove('x'), { removed: false })
+  assert.ok(!none.calls.some((c) => c.method === 'DELETE'))
+  const bad = fake({ existing: locked, failOnce: 'DELETE /clients/plugin-x' })
+  await assert.rejects(pluginClients(bad.idp).remove('x'), /delete client: HTTP 500/)
+  // A client whose internal id is not its clientId (a UUID) is not touched.
+  const odd = fake({ existing: { ...locked, id: '0f2b8c3e-0000-4000-8000-000000000000' } })
+  await assert.rejects(pluginClients(odd.idp).remove('x'), /unexpected id/)
+  assert.ok(!odd.calls.some((c) => c.method === 'DELETE'))
+  for (const id of ['', '../realm-management', 'a'.repeat(30)]) await assert.rejects(pluginClients(fake().idp).remove(id))
 })

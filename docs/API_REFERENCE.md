@@ -91,6 +91,14 @@ Hợp đồng cho người viết plugin: [`docs/schema/plugin-api.openapi.yaml`
 | `POST /api/admin/plugins/:id/disable` | `quan-tri-he-thong` | | Như trên; `usedBy` là các quy trình đã triển khai đang dùng plugin |
 | `POST /api/admin/plugins/:id/secret` | `quan-tri-he-thong` | | Cấp lại secret: `{ clientId, secret }`, chỉ hiện một lần. `404` plugin chưa cài |
 | `GET /api/admin/plugins` | `quan-tri-he-thong` | | Các plugin đã cài kèm `usedBy` (quy trình đang dùng) và `runs` (20 lần chạy gần nhất) |
+| `GET /api/admin/plugins/catalog` | `quan-tri-he-thong` | | `{ catalogs: [{ url, name, keyId, generatedAt, fetchedAt, error }], entries }`; mỗi mục có `state` (`chua-cai`, `da-cai`, `co-ban-moi`, `bi-thu-hoi`) và `reason`. Làm mới danh mục tối đa 10 phút một lần |
+| `POST /api/admin/plugins/catalog/refresh` | `quan-tri-he-thong` | | Làm mới ngay: `{ results, catalogs, entries }` |
+| `POST /api/admin/plugins/catalog/import` | `quan-tri-he-thong` | `{ index, signature, manifests }` | Nhập gói ngoại tuyến (tối đa 4 MB), kiểm chữ ký như danh mục trực tuyến: `{ catalog }`. `400` khi chữ ký sai, hết hạn, cũ hơn bản đã lưu hoặc thiếu bản kê khai |
+| `POST /api/admin/plugins/catalog/preview` | `quan-tri-he-thong` | `{ id, version }` | Như `preview`, kèm `catalog`; `400` khi sha256 không khớp hoặc bản đã bị thu hồi |
+| `POST /api/admin/plugins/catalog/install` | `quan-tri-he-thong` | `{ id, version }` | Như `POST /api/admin/plugins`, nguồn `catalog`, thêm `run` (`{ docker, compose, note }`, không chứa secret) |
+| `POST /api/admin/plugins/url/preview` | `quan-tri-he-thong` | `{ url }` | Như `preview` cho bản kê khai ở một địa chỉ, `warnings` nhắc plugin chưa ký |
+| `POST /api/admin/plugins/url/install` | `quan-tri-he-thong` | `{ url, confirmUnsigned: true }` | Cài như trên, nguồn `url`; `400` khi thiếu `confirmUnsigned` |
+| `DELETE /api/admin/plugins/:id` | `quan-tri-he-thong` | | Gỡ cài đặt: xóa client Keycloak `plugin-<id>`, ẩn plugin, giữ lịch sử chạy. `409` kèm `usedBy` khi plugin còn bật hoặc quy trình còn dùng; `502` khi Keycloak không xóa được (plugin giữ nguyên) |
 | `POST /api/plugin/jobs/acquire` | Plugin (token `plugin-<id>`) | | `{ jobs: [{ jobId, config, inputs }] }`, tối đa một việc, khóa 5 phút. Chỉ có `config` và `inputs` đã khai. `403` plugin chưa cài hoặc đang tắt, `429` |
 | `POST /api/plugin/jobs/:jobId/complete` | Plugin | `{ port, writes }` | `{ ok: true }`. `400` kết quả không khớp bản kê khai (việc bị báo lỗi, ghi lần chạy `rejected`), `403` việc không thuộc plugin, `404`, `413`, `429` |
 | `POST /api/plugin/jobs/:jobId/fail` | Plugin | `{ message }` (1 đến 500 ký tự) | `{ ok: true }`; việc được thử lại sau 1 phút cho tới khi hết lượt. `400`, `403`, `404`, `413`, `429` |

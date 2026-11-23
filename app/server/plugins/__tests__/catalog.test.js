@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: Apache-2.0
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { Readable } from 'node:stream'
+import { readFileSync } from 'node:fs'
+import { HttpError } from '../../errors.js'
+import { MAX_BUNDLE, createCatalog, guardedGet } from '../catalog.js'
+import { NOW, fakeDb, fakeGet, makeIndex, makeKey, sha } from './catalog-helpers.js'
+
+const MST = readFileSync(new URL('./fixtures/mst-check.json', import.meta.url), 'utf8')
+const P = 'plugins/mst-check/1.0.0/plugin.json'
+const URL1 = 'https://cat.example/index.json'
+const key = makeKey()
+const signed = (indexText, k = key) => ({ [URL1]: { body: indexText, etag: 'e1' }, [`${URL1}.sig`]: { body: k.sign(Buffer.from(indexText)) } })
+const setup = ({ plugins, net, env = {} } = {}) => {
+  const d = fakeDb({ plugins })
+  const f = fakeGet(net)
+  const log = { error() {} }
+  const cat = createCatalog({ db: d.db, env: { PLUGIN_CATALOGS: URL1, PLUGIN_TRUSTED_KEYS: key.env, ...env }, now: () => NOW, get: f.get, log })
+  return { ...d, ...f, cat }
+}
+const rejects = (p, re) => assert.rejects(p, (e) => (e instanceof HttpError || /./.test(e.message)) && re.test(e.message))
+const refreshErr = async (cat) => (await cat.refresh(URL1)).error
+
+test('a good signed index is stored and listed with its states', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST })) })
+  assert.deepEqual(await s.cat.refresh(URL1), { url: URL1, ok: true })
+  assert.equal(s.state.catalog.get(URL1).key_id, key.keyId)
+  const [e] = await s.cat.entries()
+  assert.equal(e.state, 'chua-cai')
+  assert.equal((await s.cat.catalogs())[0].error, null)
+})
+
+test('entries: installed same version, newer version, revoked version', async () => {
+  const m2 = MST.replace('"1.0.0"', '"1.1.0"')
+  // A revoked version is not listed as an entry by a valid index, so its state shows on an older index copy that still lists it.
+  const idx = makeIndex({ [P]: MST })
+  const s = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false }] })
+  await s.cat.refresh(URL1)
+  assert.equal((await s.cat.entries())[0].state, 'da-cai')
+  s.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'lỗi', at: '2026-11-22T00:00:00Z' })
+  const hit = (await s.cat.entries())[0]
+  assert.deepEqual([hit.state, hit.reason], ['bi-thu-hoi', 'lỗi'])
+  const idx2 = makeIndex({ [P]: MST, 'plugins/mst-check/1.1.0/plugin.json': m2 }, { generatedAt: '2026-11-22T01:00:00Z' })
+  const s2 = setup({ net: signed(idx2), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false }] })
+  await s2.cat.refresh(URL1)
+  assert.equal((await s2.cat.entries()).find((e) => e.version === '1.1.0').state, 'co-ban-moi')
+})
+
+test('an expired index is refused', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST }, { generatedAt: '2026-10-01T00:00:00Z', expires: '2026-11-01T00:00:00Z' })) })
+  assert.match(await refreshErr(s.cat), /hết hạn/)
+  assert.equal(s.state.catalog.size, 0)
+})
+
+test('an index older than the stored one is refused and the stored one kept', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST }, { generatedAt: '2026-11-22T00:00:00Z' })) })
+  await s.cat.refresh(URL1)
+  const older = signed(makeIndex({ [P]: MST }, { generatedAt: '2026-11-10T00:00:00Z' }))
+  const s2 = createCatalog({ db: s.db, env: { PLUGIN_CATALOGS: URL1, PLUGIN_TRUSTED_KEYS: key.env }, now: () => NOW, get: fakeGet({ ...older, [URL1]: { body: older[URL1].body } }).get, log: { error() {} } })
+  assert.match((await s2.refresh(URL1)).error, /cũ hơn/)
+  assert.equal(s.state.catalog.get(URL1).generated_at, '2026-11-22T00:00:00Z')
+  assert.match(s.state.catalog.get(URL1).error, /cũ hơn/)
+})
+
+test('304 keeps the stored copy and sends If-None-Match', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST })) })
+  await s.cat.refresh(URL1)
+  const f = fakeGet((url, o) => (url === URL1 && o.etag === 'e1' ? { status: 304 } : null))
+  const cat = createCatalog({ db: s.db, env: { PLUGIN_CATALOGS: URL1, PLUGIN_TRUSTED_KEYS: key.env }, now: () => NOW, get: f.get, log: { error() {} } })
+  assert.equal((await cat.refresh(URL1)).ok, true)
+  assert.equal(f.seen[0].etag, 'e1')
+  assert.equal(f.seen.length, 1)
+  assert.equal((await cat.entries()).length, 1)
+})
+
+test('an unknown key and a tampered byte are refused', async () => {
+  const other = makeKey()
+  const idx = makeIndex({ [P]: MST })
+  assert.match(await refreshErr(setup({ net: signed(idx, other) }).cat), /chưa được tin cậy/)
+  const net = signed(idx)
+  net[URL1] = { body: idx.replace('Danh mục thử', 'Danh mục thủ') }
+  const s = setup({ net })
+  assert.match(await refreshErr(s.cat), /Chữ ký danh mục không hợp lệ/)
+  assert.equal(s.state.catalog.size, 0)
+  assert.match(await refreshErr(setup({ net: signed(idx), env: { PLUGIN_TRUSTED_KEYS: '' } }).cat), /PLUGIN_TRUSTED_KEYS/)
+})
+
+test('a failed refresh keeps the last good copy and records the error', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST })) })
+  await s.cat.refresh(URL1)
+  const cat = createCatalog({ db: s.db, env: { PLUGIN_CATALOGS: URL1, PLUGIN_TRUSTED_KEYS: key.env }, now: () => NOW, get: async () => { throw new HttpError(400, 'Máy chủ trả mã 500') }, log: { error() {} } })
+  assert.equal((await cat.refresh(URL1)).ok, false)
+  assert.equal((await cat.entries()).length, 1)
+  assert.equal((await cat.catalogs())[0].error, 'Máy chủ trả mã 500')
+})
+
+test('page-load refresh is throttled to once per 10 minutes, forced refresh is not', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST })) })
+  await s.cat.refreshAll()
+  const n = s.seen.length
+  await s.cat.refreshAll()
+  assert.equal(s.seen.length, n)
+  await s.cat.refreshAll({ force: true })
+  assert.ok(s.seen.length > n)
+})
+
+test('revocation of an enabled installed version disables it with the reason and logs a rejected run; others are untouched', async () => {
+  const idx = makeIndex({ 'plugins/mst-check/1.1.0/plugin.json': MST.replace('"1.0.0"', '"1.1.0"') }, { revoked: [{ id: 'mst-check', versions: ['1.0.0'], reason: 'lộ dữ liệu', at: '2026-11-22T00:00:00Z' }] })
+  const s = setup({ net: signed(idx), plugins: [
+    { id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: true },
+    { id: 'other', version: '1.0.0', manifest: {}, enabled: true },
+    { id: 'mst-check2', version: '1.0.0', manifest: {}, enabled: false }] })
+  await s.cat.refresh(URL1)
+  assert.equal(s.state.plugin.get('mst-check').enabled, false)
+  assert.equal(s.state.plugin.get('mst-check').disabled_reason, 'Bị thu hồi: lộ dữ liệu')
+  assert.equal(s.state.plugin.get('other').enabled, true)
+  assert.deepEqual(s.state.runs.map((r) => [r.plugin_id, r.outcome, r.message]), [['mst-check', 'rejected', 'Bị thu hồi: lộ dữ liệu']])
+})
+
+test('a catalog taken out of PLUGIN_CATALOGS stops offering plugins and is deleted on a forced refresh', async () => {
+  const s = setup({ net: signed(makeIndex({ [P]: MST })) })
+  await s.cat.refresh(URL1)
+  const cat = createCatalog({ db: s.db, env: { PLUGIN_CATALOGS: '', PLUGIN_TRUSTED_KEYS: key.env }, now: () => NOW, get: s.get, log: { error() {} } })
+  assert.deepEqual(await cat.entries(), [])
+  await cat.refreshAll({ force: true })
+  assert.equal(s.state.catalog.size, 0)
+})
+
+test('manifestFor: fetches the manifest relative to the index, holds it to sha256, refuses a revoked version', async () => {
+  const idx = makeIndex({ [P]: MST })
+  const net = { ...signed(idx), 'https://cat.example/plugins/mst-check/1.0.0/plugin.json': { body: MST } }
+  const s = setup({ net })
+  await s.cat.refresh(URL1)
+  const m = await s.cat.manifestFor('mst-check', '1.0.0')
+  assert.equal(m.json.id, 'mst-check')
+  assert.equal(m.source.kind, 'catalog')
+  assert.equal(m.source.sha256, sha(MST))
+  await rejects(s.cat.manifestFor('mst-check', '9.9.9'), /Không tìm thấy/)
+  const bad = setup({ net: { ...net, 'https://cat.example/plugins/mst-check/1.0.0/plugin.json': { body: MST.replace('Kiểm tra', 'Kiểm Tra') } } })
+  await bad.cat.refresh(URL1)
+  await rejects(bad.cat.manifestFor('mst-check', '1.0.0'), /sha256 của bản kê khai không khớp/)
+  const rev = setup({ net: signed(idx) })
+  await rev.cat.refresh(URL1)
+  rev.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'x', at: '2026-11-22T00:00:00Z' })
+  await rejects(rev.cat.manifestFor('mst-check', '1.0.0'), /thu hồi/)
+})
+
+test('manifest references that escape the index directory or the origin are never fetched', async () => {
+  for (const ref of ['../x.json', '%2e%2e/x.json', ' a/x.json', 'a\tb/x.json', '/etc/x.json', 'http://evil.example/x.json']) {
+    const idx = makeIndex({ [P]: MST }).replace(P, ref)
+    const s = setup({ net: signed(idx) })
+    const r = await s.cat.refresh(URL1)
+    if (!r.ok) continue // refused by the index validator already
+    await rejects(s.cat.manifestFor('mst-check', '1.0.0'), /không hợp lệ/)
+    assert.equal(s.seen.filter((x) => !x.url.startsWith(URL1)).length, 0, ref)
+  }
+})
+
+// ---- offline bundle
+const bundleOf = (manifests, over = {}, idxOpts) => {
+  const index = makeIndex(manifests, idxOpts)
+  return { index, signature: key.sign(Buffer.from(index)), manifests, ...over }
+}
+
+test('a bundle is verified, stored under bundle:<name>, and installs from its own manifests', async () => {
+  const s = setup({ net: {} })
+  const r = await s.cat.importBundle(bundleOf({ [P]: MST }))
+  assert.equal(r.url, 'bundle:Danh mục thử')
+  assert.equal(r.keyId, key.keyId)
+  assert.equal((await s.cat.entries()).length, 1)
+  assert.equal((await s.cat.manifestFor('mst-check', '1.0.0')).source.url, 'bundle:Danh mục thử')
+  assert.equal(s.seen.length, 0)
+})
+
+test('a bundle with a missing manifest, a wrong sha256, a bad signature, over 4 MB or malformed is refused', async () => {
+  const s = setup({ net: {} })
+  await rejects(s.cat.importBundle(bundleOf({ [P]: MST }, { manifests: {} })), /thiếu bản kê khai/)
+  await rejects(s.cat.importBundle(bundleOf({ [P]: MST }, { manifests: { [P]: MST + ' ' } })), /sha256/)
+  await rejects(s.cat.importBundle(bundleOf({ [P]: MST }, { signature: makeKey().sign(Buffer.from('x')) })), /chưa được tin cậy/)
+  await rejects(s.cat.importBundle(bundleOf({ [P]: MST }, { manifests: { [P]: MST, big: 'x'.repeat(MAX_BUNDLE) } })), /4 MB/)
+  await rejects(s.cat.importBundle({ index: 1 }), /index, signature và manifests/)
+  await rejects(s.cat.importBundle(bundleOf({ [P]: MST }, {}, { generatedAt: '2025-10-01T00:00:00Z', expires: '2026-01-01T00:00:00Z' })), /hết hạn/)
+  assert.equal(s.state.catalog.size, 0)
+})
+
+test('importing a bundle applies its revocations', async () => {
+  const s = setup({ net: {}, plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: true }] })
+  await s.cat.importBundle(bundleOf({ 'plugins/mst-check/1.1.0/plugin.json': MST.replace('"1.0.0"', '"1.1.0"') }, {}, { revoked: [{ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' }] }))
+  assert.equal(s.state.plugin.get('mst-check').enabled, false)
+})
+
+// ---- guarded fetch
+function server(status, body = '', headers = {}) {
+  const seen = []
+  const request = (url, opts, cb) => {
+    seen.push({ url: String(url), opts })
+    const req = new EventEmitter()
+    req.destroy = () => {}
+    req.end = () => setImmediate(() => cb(Object.assign(Readable.from([Buffer.from(body)]), { statusCode: status, headers })))
+    return req
+  }
+  return { seen, request }
+}
+const refused = (p, re) => assert.rejects(p, (e) => e instanceof HttpError && re.test(e.message))
+
+test('guardedGet: https only, http only for a listed host, private literal addresses refused', async () => {
+  const ok = server(200, 'hi', { etag: '"a"' })
+  const r = await guardedGet('https://a.example/x', { max: 100, request: ok.request })
+  assert.equal(r.body.toString(), 'hi')
+  assert.equal(r.etag, '"a"')
+  assert.equal(typeof ok.seen[0].opts.lookup, 'function')
+  await refused(guardedGet('http://a.example/x', { max: 100, request: ok.request }), /HTTPS/)
+  await refused(guardedGet('http://a.example/x', { max: 100, request: ok.request, httpHosts: ['b.example'] }), /HTTPS/)
+  assert.equal((await guardedGet('http://mirror.lan/x', { max: 100, request: ok.request, httpHosts: ['mirror.lan'] })).body.toString(), 'hi')
+  for (const u of ['https://127.0.0.1/x', 'https://10.0.0.5/x', 'https://[::1]/x', 'https://169.254.169.254/x']) await refused(guardedGet(u, { max: 100, request: ok.request }), /mạng nội bộ/)
+  await refused(guardedGet('không phải link', { max: 100 }), /không hợp lệ/)
+})
+
+test('guardedGet: a name that resolves to a private address is refused at connect time', async () => {
+  const lookup = (host, o, cb) => cb(null, [{ address: '10.1.2.3', family: 4 }])
+  const request = (url, opts, cb) => {
+    const req = new EventEmitter()
+    req.destroy = () => {}
+    req.end = () => opts.lookup('a.example', {}, (err) => setImmediate(() => req.emit('error', err)))
+    return req
+  }
+  await refused(guardedGet('https://a.example/x', { max: 100, request, lookup }), /mạng nội bộ/)
+})
+
+test('guardedGet: redirect, other statuses, oversize and timeout are refused; 304 only with an etag', async () => {
+  await refused(guardedGet('https://a.example/x', { max: 100, request: server(302).request }), /chuyển hướng/)
+  await refused(guardedGet('https://a.example/x', { max: 100, request: server(500).request }), /mã 500/)
+  await refused(guardedGet('https://a.example/x', { max: 10, request: server(200, 'x'.repeat(11)).request }), /lớn hơn/)
+  await refused(guardedGet('https://a.example/x', { max: 100, request: server(304).request }), /chuyển hướng/)
+  assert.equal((await guardedGet('https://a.example/x', { max: 100, etag: 'e', request: server(304).request })).status, 304)
+  const slow = () => { const req = new EventEmitter(); req.destroy = () => {}; req.end = () => setImmediate(() => req.emit('error', Object.assign(new Error('t'), { name: 'TimeoutError' }))); return req }
+  await refused(guardedGet('https://a.example/x', { max: 100, request: slow }), /10 giây/)
+})
