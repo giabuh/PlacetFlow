@@ -246,6 +246,20 @@ test('identity writes carry only the keys the BFF sends: no composites on a new 
   assert.doesNotMatch(block, /"PUT"\) and u:match\(uuid \.\. "\$"\) and id\(\)\)/, 'no body-free PUT rule on a user')
 })
 
+test('identity may delete only a plugin-<id> client and only without a body', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  assert.match(block, /m == "DELETE" and u:match\("\^\/clients\/plugin%-\[a-z0-9%-\]\+\$"\) and \(core\.request\.get_body\(\) or ""\) == ""/)
+  const deletes = block.split('\n').filter((l) => /m == "DELETE"/.test(l) && !l.trim().startsWith('--'))
+  // Of the DELETE rules only the realm-role removal on a user and the plugin client; one rule names /clients/.
+  assert.equal(deletes.filter((l) => /\/clients\//.test(l)).length, 1)
+  assert.ok(!/\^\/clients\/\(/.test(block) && !/\/clients\/\[\^/.test(block), 'no catch-all client path')
+  // The same Lua pattern, run in JS: realm-management, account and uuid clients do not match; a plugin client does.
+  const re = /^\/clients\/plugin-[a-z0-9-]+$/
+  for (const p of ['/clients/realm-management', '/clients/account', '/clients/plugin', '/clients/plugin-x/client-secret', '/clients/0f2b8c3e-0000-4000-8000-000000000000']) assert.ok(!re.test(p), p)
+  assert.ok(re.test('/clients/plugin-mst-check'))
+})
+
 test('identity reads the credential list of one user (passkey status) and no other credentials path', { skip }, () => {
   const block = read('platform/apisix/apisix.yaml').split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
   // Every code line that names credentials is the one read-only rule (comments aside).

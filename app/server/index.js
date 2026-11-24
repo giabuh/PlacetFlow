@@ -257,6 +257,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   app.ekgSync.start()
   // CSV sources are read again every 30 minutes.
   app.nguonNgoai.start()
+  // Plugin catalogs are read again every day.
+  app.pluginCatalog.start()
   // On every deployment: a draft left by a crash is never used again. In the background, so it delays nothing.
   cleanupDraftsLater(platform.gw, platform.bffToken, app.log)
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })

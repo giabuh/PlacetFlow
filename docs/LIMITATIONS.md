@@ -107,7 +107,10 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 ## Plugin
 
 - `egress` trong bản kê khai là lời khai để quản trị viên đọc; lõi không ép được dịch vụ plugin chỉ gửi dữ liệu tới các máy chủ đã khai.
-- Chưa có gỡ cài đặt plugin; tắt plugin là cách duy nhất, và client Keycloak `plugin-<id>` vẫn còn.
+- Gỡ cài đặt chỉ khi plugin đã tắt và không quy trình nào dùng; nhật ký chạy được giữ lại.
+- BFF không chạy container: trang chỉ đưa ra lệnh `docker run` và khối compose, quản trị viên tự chạy.
+- Danh mục chính thức chỉ có một khóa người duy trì; mất hay lộ khóa phải phát hành khóa mới và người dùng tự cập nhật `PLUGIN_TRUSTED_KEYS`.
+- Thu hồi chỉ có tác dụng khi hệ thống tải lại được index; máy ngoại tuyến chỉ biết thu hồi khi nhập gói mới.
 - AI không vẽ khối plugin: AI vẽ quy trình, trợ lý và gợi ý không tạo nút `plugin`; người vẽ kéo khối vào bằng tay.
 - Tệp đính kèm không phải đầu vào của plugin: `reads` chỉ nhận trường chữ hoặc số.
 - Thân yêu cầu tới API plugin tối đa 256 KB (đủ cho kết quả lớn nhất kể cả khi chữ Việt bị escape thành `\uXXXX`).

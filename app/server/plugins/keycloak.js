@@ -50,6 +50,15 @@ export function pluginClients(idp) {
       await strip(clientId)
       return { clientId, secret: created ? await secretOf(clientId, 'GET') : null, created }
     },
+    // Deletes only the client plugin-<id> (clientIdOf refuses any other prefix); one that is already gone is a success, so a retry works.
+    async remove(id) {
+      const clientId = clientIdOf(id)
+      const rep = await find(clientId)
+      if (!rep) return { removed: false }
+      if (rep.clientId !== clientId || rep.id !== clientId) throw new Error(`keycloak client ${clientId} has an unexpected id; refusing to delete`)
+      await ok(`/clients/${clientId}`, { method: 'DELETE' }, 'delete client')
+      return { removed: true }
+    },
     async regenerate(id) {
       const clientId = clientIdOf(id)
       if (!(await find(clientId))) throw new Error(`keycloak client ${clientId} not found`)

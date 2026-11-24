@@ -11,6 +11,17 @@ Bản này đổi mọi tên kỹ thuật và không đọc tên cũ. Bản cài
 2. Tên dự án Compose đổi thành `placetflow`, nên dữ liệu trong volume `dxos_*` không được dùng nữa. Dựng lại từ đầu: `docker compose -p dxos down -v`, rồi `scripts/init-env.sh` và `docker compose up -d`.
 3. Quy trình BPMN/DMN tự viết bên ngoài kho cần đổi `https://dxos.local/` thành `https://placetflow.local/` và tiền tố `dxos:` thành `placetflow:`. Tệp khung vẽ `dxos-canvas/1` đã lưu không mở được nữa.
 
+## Danh mục plugin (23/11/2026)
+
+Không bắt buộc làm gì: `.env` cũ vẫn chạy, chỉ chưa có danh mục. `scripts/init-env.sh` chỉ thêm khóa chính thức vào `.env` mới, không đụng `.env` đã có. Muốn dùng danh mục chính thức, thêm tay hai dòng này vào `.env` rồi chạy `docker compose up -d app`:
+
+```bash
+PLUGIN_TRUSTED_KEYS=338724b62ee33b61:BDbgmpuswtIytOczFyIBGAW2mZNrLzY7diprrDb25c4=
+PLUGIN_CATALOGS=https://raw.githubusercontent.com/giabuh/PlacetFlow/main/catalog/index.json
+```
+
+Chi tiết: [Cấu hình](CONFIGURATION.md#danh-mục-plugin).
+
 ## Chọn AI theo khối và dịch vụ chuẩn OpenAI (23/11/2026)
 
 Không bắt buộc làm gì: `.env` cũ vẫn chạy như trước. Muốn dùng ChatGPT, Gemini hay dịch vụ khác theo chuẩn OpenAI, thêm vào `.env` rồi chạy `docker compose up -d --wait app`:

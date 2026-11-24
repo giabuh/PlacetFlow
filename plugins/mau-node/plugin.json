@@ -1,0 +1,15 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "sdt-chuan-hoa",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "title": "Chuẩn hoá số điện thoại",
+  "description": "Đưa số điện thoại Việt Nam về dạng 10 hoặc 11 chữ số bắt đầu bằng 0",
+  "config": [],
+  "reads":  [{ "id": "soDienThoai", "label": "Số điện thoại", "type": "string" }],
+  "writes": [{ "id": "soChuan", "label": "Số điện thoại đã chuẩn hoá", "type": "string" }],
+  "ports":  [{ "id": "hopLe", "label": "Hợp lệ" }, { "id": "khongHopLe", "label": "Không hợp lệ" }],
+  "tryResult": { "port": "hopLe", "writes": { "soChuan": "0912345678" } },
+  "egress": []
+}

@@ -27,7 +27,7 @@ const enc = encodeURIComponent
 const DENY = new BlockList()
 for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
   ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]]) DENY.addSubnet(net, bits, 'ipv4')
-for (const [net, bits] of [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) DENY.addSubnet(net, bits, 'ipv6')
+for (const [net, bits] of [['::', 127], ['64:ff9b::', 96], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]]) DENY.addSubnet(net, bits, 'ipv6')
 export const blockedAddress = (ip) => DENY.check(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4')
 
 // net's lookup, refusing a name with any blocked address: the check sits where the socket connects, so no second resolution can differ.
