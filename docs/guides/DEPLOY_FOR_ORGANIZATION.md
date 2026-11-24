@@ -170,11 +170,31 @@ Kiểm tra: lệnh dưới in ra một số từ 1 trở lên. Địa chỉ cầ
 curl -s 'http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/auth?client_id=placetflow-web&response_type=code&scope=openid&redirect_uri=http://localhost:9080/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256' | grep -c 'Đăng nhập'
 ```
 
+## Bật HTTPS
+
+Các tính năng này chỉ chạy ở ngữ cảnh an toàn (HTTPS, hoặc `localhost`): xem trước camera khi quét mã, lấy vị trí, và đăng ký hay dùng passkey. Chọn ảnh hoặc chụp ảnh bằng "Chụp ảnh" / "Chọn ảnh" không cần HTTPS. Địa chỉ `http://<IP-LAN>:9080` không phải ngữ cảnh an toàn, và passkey không gắn được vào địa chỉ IP.
+
+Hệ thống không kèm dịch vụ TLS. Đặt một proxy ngược có TLS trước cổng APISIX, ví dụ Caddy (tệp này nằm ngoài kho mã, chỉ là ví dụ):
+
+```
+<tên-máy> {
+	reverse_proxy 127.0.0.1:9080
+}
+```
+
+Rồi:
+
+1. Đặt `PUBLIC_URL=https://<tên-máy>` trong `.env` và thêm `https://<tên-máy>/*` vào `redirectUris`, `https://<tên-máy>` vào `webOrigins` của client `placetflow-web` (như ở [Giới hạn hiện tại](#giới-hạn-hiện-tại)). `KC_PROXY_HEADERS=xforwarded` đã được đặt sẵn nên Keycloak tin tiêu đề của proxy.
+2. Trong mạng nội bộ: dùng một tên máy (DNS của router hoặc tệp hosts), kèm chứng chỉ mà mọi thiết bị đều tin (chứng chỉ công khai, hoặc CA nội bộ cài vào từng thiết bị). Chứng chỉ tự ký chưa được tin khiến trình duyệt vẫn không cho định vị hay passkey.
+3. Chọn tên máy cẩn thận ngay từ đầu: passkey gắn với tên máy, đổi tên sau này làm mất các passkey đã đăng ký.
+
+Một profile compose `https` chưa có: xem [Giới hạn thiết bị và passkey](../LIMITATIONS.md#thiết-bị-và-passkey).
+
 ## Giới hạn hiện tại
 
 - **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`, tới nhà cung cấp ở `OPENAI_BASE_URL` nếu đặt `LLM_PROVIDER=openai` (hoặc `LLM_FALLBACK=anthropic` cùng khóa API: chỉ những lượt model tại chỗ lỗi, có nhãn **Dùng AI ngoài**). Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Model tại chỗ `qwen3:4b-instruct` (mặc định) chưa được đo cho trợ lý này; xem [Mô hình AI và kết quả đo](../AI_EVALUATION.md#trợ-lý-gợi-ý-quy-trình).
 - **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
-- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `placetflow` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `placetflow-web`. Đưa lên Internet cần HTTPS và tên miền công khai, hướng dẫn này không bao quát.
+- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `placetflow` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `placetflow-web`. Đưa lên Internet cần HTTPS và tên miền công khai: xem [Bật HTTPS](#bật-https).
 - **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](ADD_A_PROCESS.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.
 - **Hạn giá trị của giấy cố định theo mẫu** trong `api.document_expiry` (`app/sql/003_ledger.sql`): hồ sơ chung và phiếu phê duyệt có giá trị đến hết 31/12 của năm cấp. Đổi hạn nghĩa là sửa hàm SQL này.

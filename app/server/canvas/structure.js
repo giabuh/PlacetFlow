@@ -2,6 +2,7 @@
 // The graph-structure rules of the graph checks (spec §6.1): ports, reachability, cycles, branches, fields and counts.
 import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnReadable, varKind, hiddenPlan } from './model.js'
 import { DURATION, RESERVED } from '../workflow/validate.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 import { NOT_FIELD_IDS } from '../builder/spec.js'
 import { wordsFrom } from '../org/terms.js'
 import { isChoiceOutput, hasCatchAll, valueOfCell } from './output-values.js'
@@ -223,6 +224,14 @@ export function structureFindings(graph, ctx) {
     if (f.type === 'file' && f.id !== 'attachment') err('file-field-id', `Mục tệp "${fieldName(f)}" không phải mục tệp đính kèm của hệ thống: hãy xoá rồi thêm lại mục Tệp đính kèm`, at)
     if (f.id === 'attachment' && f.type !== 'file') err('attachment-field-type', `Mục "${fieldName(f)}" là mục tệp đính kèm của hệ thống nên phải thuộc loại Tệp`, at)
   }
+  // A device field keeps one kind per id across the start, revise and staff forms, and never takes the attachment's id.
+  const kindsOf = new Map()
+  for (const n of nodes.filter((x) => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
+    if (DEVICE_KINDS.includes(f.type) && f.id === 'attachment') err('device-field-id', `Mục "${fieldName(f)}" không được dùng mã attachment, mã này dành cho mục tệp đính kèm`, { node: n.id, field: f.id })
+    const seen = kindsOf.get(f.id) ?? new Set()
+    kindsOf.set(f.id, seen.add(f.type))
+    if (seen.size > 1 && [...seen].some((t) => DEVICE_KINDS.includes(t))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng mã đã có kiểu khác ở một biểu mẫu khác: một mã chỉ có một kiểu`, { node: n.id, field: f.id })
+  }
   const lookupNames = g.lookups.map((l) => l.name)
   const staffRevise = new Set(['decision', 'comment', 'exceptionNote'])
   for (const n of nodes.filter((x) => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
@@ -293,6 +302,7 @@ export function structureFindings(graph, ctx) {
     for (const r of m.reads) {
       const f = formFields.find((x) => x.id === inputs[r.id])
       if (!Object.hasOwn(inputs, r.id)) err('plugin-input', `Bước "${nameOf(n)}" chưa chọn dữ liệu gửi đi cho "${r.label}"`, { ...at, input: r.id })
+      else if (f && DEVICE_KINDS.includes(f.type)) err('plugin-input-device', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" không được lấy từ mục ảnh, chữ ký, vị trí hay mã quét "${fieldName(f)}"`, { ...at, input: r.id })
       else if (!f) err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" đang lấy từ một mục không còn trong biểu mẫu`, { ...at, input: r.id })
       else if (asLong(f) !== (r.type === 'long') || f.type === 'file') err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" cần kiểu ${r.type === 'long' ? 'số' : 'chữ'} nhưng mục "${fieldName(f)}" khác kiểu`, { ...at, input: r.id })
     }

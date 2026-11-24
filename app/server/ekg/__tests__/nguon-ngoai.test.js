@@ -26,7 +26,7 @@ test('parseCsv: header and rows, Excel\'s ";" and BOM, blank lines skipped, the 
 })
 
 test('blocked addresses: loopback, private, link-local, this network, and IPv6 forms that reach them', () => {
-  for (const ip of ['127.0.0.1', '10.1.2.3', '172.18.0.5', '192.168.1.1', '169.254.169.254', '0.0.0.0', '100.64.0.1', '::1', '::', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '64:ff9b::a00:1']) {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.18.0.5', '192.168.1.1', '169.254.169.254', '0.0.0.0', '100.64.0.1', '::1', '::', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1', '64:ff9b::a00:1', '2002:a9fe:a9fe::1']) {
     assert.equal(blockedAddress(ip), true, ip)
   }
   for (const ip of ['185.199.108.133', '8.8.8.8', '2606:50c0:8000::154']) assert.equal(blockedAddress(ip), false, ip)

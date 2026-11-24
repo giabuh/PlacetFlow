@@ -7,7 +7,7 @@ import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { newFieldId, newEnumId } from '../model/blocks.js'
 import { MEANING_LABEL } from '../model/contract.js'
-import { KINDS, meaningsOf, retypeField } from '../model/form-fields.js'
+import { DEVICE_KINDS, KINDS, isDeviceKind, meaningsOf, retypeField } from '../model/form-fields.js'
 
 const props = defineProps({ graph: { type: Object, required: true }, node: { type: Object, required: true }, noFile: Boolean })
 const emit = defineEmits(['ops'])
@@ -42,14 +42,14 @@ const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].value
       <UiField :id="`i-f${i}-name`" label="Tên mục">
         <input :id="`i-f${i}-name`" :class="control" maxlength="200" :value="f.name" @change="patch(i, { name: $event.target.value })" />
       </UiField>
-      <UiField :id="`i-f${i}-type`" label="Kiểu">
+      <UiField :id="`i-f${i}-type`" label="Kiểu" :hint="DEVICE_KINDS.find((k) => k.value === f.type)?.hint">
         <UiSelect :id="`i-f${i}-type`" compact :model-value="f.type" :options="kinds()" @update:model-value="retype(i, $event)" />
       </UiField>
       <label class="flex items-center gap-2 text-body">
         <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: $event.target.checked })" />
         Bắt buộc
       </label>
-      <UiField v-if="node.kind === 'start' && f.type !== 'file'" :id="`i-f${i}-meaning`" label="Ý nghĩa của mục">
+      <UiField v-if="node.kind === 'start' && f.type !== 'file' && !isDeviceKind(f.type)" :id="`i-f${i}-meaning`" label="Ý nghĩa của mục">
         <UiSelect :id="`i-f${i}-meaning`" compact :model-value="f.meaning || ''" :options="[{ value: '', label: 'Không' }, ...meanings(f).map((m) => ({ value: m, label: MEANING_LABEL[m] }))]" @update:model-value="mean(i, $event)" />
       </UiField>
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">

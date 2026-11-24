@@ -142,3 +142,10 @@ test('webhookStatus: on or off with the counts, and still answers when the table
   assert.deepEqual(await webhookStatus({ gw: broken, bffToken: svc, env: { ...env, WEBHOOK_URL: 'http://a' } }),
     { on: false, note: 'WEBHOOK_URL phải là HTTPS (hoặc đặt WEBHOOK_ALLOW_HTTP=true cho demo nội bộ)' })
 })
+
+test('eventsFor: device values (photo keys, location, scan) in the variables never enter a payload', () => {
+  const rows = eventsFor({ url, org: 'A', at: '2026-11-08T03:00:00.000Z', names: new Map(),
+    tasks: [{ id: 't1', name: 'Duyệt', processInstanceId: 'p1', processDefinitionId: 'mua-sam:3:x',
+      variables: vars({ ...SPEND, anh: '["0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/a.jpg"]', vitri: '{"lat":10.77,"lng":106.7,"acc":18,"at":"2026-11-08T03:00:00Z"}', ma: 'MA-THU-123' }) }] })
+  assert.doesNotMatch(rows[0].body, /a\.jpg|10\.77|MA-THU-123/)
+})

@@ -7,6 +7,7 @@ import { docTypeNames } from '../requests/screening.js'
 import { reasonsOf } from '../workflow/rules.js'
 import { describe, processName, toVariables } from '../workflow/forms.js'
 import { HttpError } from '../errors.js'
+import { parseXml, deviceFieldsOf } from '../workflow/bpmn.js'
 import { renderDocument, sha256Hex } from './documents.js'
 import { EMPTY_ANCHOR } from './anchors.js'
 import { readConfig, loadConfig } from '../org/config.js'
@@ -18,6 +19,11 @@ const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu l�
 const budgetError = (terms) => `Định mức còn lại của ${t(terms, 'donVi')} không còn đủ (vừa có ${t(terms, 'deNghi')} khác được duyệt). ` +
   `${T(terms, 'hoSo')} tự động chuyển lên cấp duyệt cao hơn để phê duyệt vượt khung.`
 const enc = encodeURIComponent
+
+// Device values (photo, signature, location, scan) never go onto an issued document (device spec 5.1). A definition that
+// cannot be read throws: the issue then fails to people instead of printing what it could not check.
+const deviceIdsOf = async (svc, definitionId) =>
+  new Set(Object.keys(deviceFieldsOf(parseXml(await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })))))
 
 // Approving an ineligible request needs a written exception.
 export function ruleBlock(rule, exceptionNote) {
@@ -88,7 +94,8 @@ export const editable = (props, vars) => props.filter((p) => p.writable && p.id 
 // of api.document_list; edits: { field id: value }; note: why. Returns the new id; a ledger refusal is a 409.
 export async function reissue(doc, edits, { actor, note }, { render = renderDocument } = {}) {
   const svc = await bffToken()
-  const { hist, vars, printed, fields } = await requestOf(svc, doc.id)
+  const { hist, vars, printed, fields, device } = await requestOf(svc, doc.id)
+  if (Object.keys(edits ?? {}).some((k) => device.has(k))) throw new HttpError(400, 'Không sửa được mục thiết bị khi cấp lại văn bản')
   const typed = Object.fromEntries(toVariables(fields, { ...Object.fromEntries(fields.map((p) => [p.id, printed[p.id]])), ...pick(edits, fields) })
     .map((v) => [v.name, v.value]))
   if (vars.ledgerAmount && Number(typed[vars.ledgerAmount]) > Number(vars[vars.ledgerAmount])) {
@@ -120,11 +127,12 @@ async function requestOf(svc, id) {
   ])
   const vars = Object.fromEntries(list.data.map((x) => [x.variable.name, x.variable.value]))
   const form = await gw(svc, `/workflow/form/form-data?processDefinitionId=${enc(hist.processDefinitionId)}`)
-  const fields = editable(form.formProperties, vars)
+  const device = await deviceIdsOf(svc, hist.processDefinitionId)
+  const fields = editable(form.formProperties.filter((p) => !device.has(p.id)), vars)
   const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
   const saved = meta.values && typeof meta.values === 'object' ? pick(meta.values, fields)
     : vars.ledgerAmount && meta.so_tien != null ? pick({ [vars.ledgerAmount]: Number(meta.so_tien) }, fields) : {}
-  return { hist, vars, printed: { ...vars, ...saved }, fields }
+  return { hist, vars, printed: { ...vars, ...saved }, fields, device }
 }
 
 // The re-issue form: each correctable field with its value as printed on the document being replaced.
@@ -145,7 +153,8 @@ async function renderPaper(svc, job, vars, render) {
     gw(svc, '/data/document_events?select=seq,hash&order=seq.desc&limit=1'),
     readConfig(gw, svc),
   ])
-  const fields = describe(form.formProperties, Object.entries(vars).map(([name, value]) => ({ name, value })))
+  const device = await deviceIdsOf(svc, job.processDefinitionId)
+  const fields = describe(form.formProperties.filter((p) => !device.has(p.id)), Object.entries(vars).map(([name, value]) => ({ name, value })))
   const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment)).arrayBuffer())) : null
   let student = null
   let docType = def.key
@@ -171,7 +180,7 @@ async function renderPaper(svc, job, vars, render) {
     trail: trail.map((x) => ({ ...x, byName: staff.get(x.by)?.name })),
     requester: asker && { id: String(vars.initiator), name: asker.name, unit: asker.unit },
     anchor: head ? { seq: head.seq, hash: head.hash } : EMPTY_ANCHOR,
-    sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: String(vars.lastApprover ?? ''), vars,
+    sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: String(vars.lastApprover ?? ''), vars: Object.fromEntries(Object.entries(vars).filter(([k]) => !device.has(k))),
   })
   // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
   // first id and that PDF stays; this one is left unused under its own key.

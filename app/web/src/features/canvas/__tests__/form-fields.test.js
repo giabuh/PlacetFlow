@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { newGraph } from '../model/blocks.js'
+import { newGraph, newBlockOps } from '../model/blocks.js'
 import { applyOps } from '../model/ops.js'
 import { checkGraphShape } from '../../../../../server/canvas/check.js'
 import { addFieldOps, moveFieldOps, patchFieldOps, removeFieldOps, toFormFields } from '../model/form-fields.js'
@@ -52,4 +52,30 @@ test('toFormFields adapts fields for the real sender form', () => {
   assert.deepEqual(a, { id: 'a', name: 'A', type: 'string', required: true, writable: true, enumValues: [] })
   assert.deepEqual(b.enumValues, [{ id: 'gt1', name: 'X' }])
   assert.equal(b.required, false)
+})
+
+test('the four device kinds are offered with Vietnamese names and hints, and added with readable default names', async () => {
+  const { KINDS, DEVICE_KINDS } = await import('../model/form-fields.js')
+  assert.deepEqual(DEVICE_KINDS.map((k) => k.label), ['Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
+  assert.ok(DEVICE_KINDS.every((k) => k.hint))
+  assert.deepEqual(KINDS.map((k) => k.value), ['string', 'long', 'enum', 'file', 'photo', 'signature', 'location', 'scan'])
+  const g = ['photo', 'signature', 'location', 'scan'].reduce((acc, t) => add(acc, t), fresh())
+  assert.deepEqual(names(g).slice(1), ['Ảnh chụp 1', 'Chữ ký tay 1', 'Vị trí 1', 'Quét mã 1'])
+  assert.equal(add(g, 'photo').nodes.find((n) => n.kind === 'start').props.fields.at(-1).name, 'Ảnh chụp 2')
+})
+
+test('a device field holds no meaning, and a meaning is dropped when the field becomes one', async () => {
+  const { meaningsOf, retypeField } = await import('../model/form-fields.js')
+  assert.deepEqual(meaningsOf({ type: 'photo' }), [])
+  assert.equal(retypeField({ id: 'a', name: 'x', type: 'string', required: false, meaning: 'unit' }, 'scan').meaning, undefined)
+})
+
+test('an approval block asks for no passkey by default, and the checkbox is one setProps on props.confirm', () => {
+  let g = fresh()
+  const made = newBlockOps(g, 'approval', { x: 0, y: 0 })
+  g = applyOps(g, made.ops)
+  const node = () => g.nodes.find((n) => n.id === made.id)
+  assert.equal(node().props.confirm, null)
+  g = applyOps(g, [{ op: 'setProps', id: made.id, path: 'props.confirm', value: 'passkey' }])
+  assert.equal(node().props.confirm, 'passkey')
 })

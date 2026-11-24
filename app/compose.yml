@@ -54,6 +54,9 @@ services:
       KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
+      PLUGIN_CATALOGS: ${PLUGIN_CATALOGS:-}
+      PLUGIN_TRUSTED_KEYS: ${PLUGIN_TRUSTED_KEYS:-}
+      PLUGIN_CATALOG_HTTP_HOSTS: ${PLUGIN_CATALOG_HTTP_HOSTS:-}
       # AI: the local model is the default (the `ollama` profile runs it); Claude (LLM_PROVIDER=anthropic) or an OpenAI-compatible service (LLM_PROVIDER=openai) is opt-in (README, "Mô hình AI").
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_FALLBACK: ${LLM_FALLBACK:-}

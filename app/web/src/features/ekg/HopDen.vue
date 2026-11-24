@@ -16,7 +16,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { groupFactors, budgetBar } from './impact.js'
 import CanCu from './CanCu.vue'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote } from './hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines } from './hop-den.js'
 import { theoGoiY } from '../tro-ly/theo-goi-y.js'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
@@ -126,6 +126,10 @@ watch(inject(RELOAD), () => load())
             </ul>
           </section>
         </div>
+        <p v-if="passkeyAt(record.body?.xacThuc)" class="mt-4 text-body font-medium text-green">Đã xác nhận bằng passkey lúc {{ dateTime(passkeyAt(record.body.xacThuc)) }}</p>
+        <ul v-if="deviceLines(record.body?.thietBi).length" class="mt-3 flex flex-col gap-1.5 text-body">
+          <li v-for="l in deviceLines(record.body.thietBi)" :key="l.id"><span class="font-mono text-small text-fog">{{ l.id }}</span> · {{ l.text }}</li>
+        </ul>
         <p v-if="record.body?.graph" class="mt-4 text-small text-fog print:mt-1.5">
           Đồ thị phiên bản {{ record.body.graph.version }}<template v-if="record.body.graph.syncedAt">, đồng bộ lúc {{ dateTime(record.body.graph.syncedAt) }}</template>.
           <span v-if="record.body.graph.syncError" class="text-amber"> Lần đồng bộ gần nhất bị lỗi.</span>

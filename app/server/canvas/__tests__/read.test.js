@@ -61,7 +61,7 @@ test('duyet-to-trinh folds approvals, issue, branches, timer and revise', () => 
   assert.deepEqual(kinds(g, 'approval').sort(), ['bgdReview', 'tpReview'])
   assert.deepEqual(node(g, 'tpReview').parts, { gateway: 'gwDecisionTp', doneFlow: 'doneTp' })
   assert.deepEqual(node(g, 'bgdReview').parts, { gateway: 'gwDecisionBgd', doneFlow: 'doneBgd' })
-  assert.deepEqual(node(g, 'tpReview').props, { groups: null, groupFrom: 'cb_nhom_truong_don_vi', decisions: ['duyet', 'tu-choi', 'bo-sung'], exceptionNote: true })
+  assert.deepEqual(node(g, 'tpReview').props, { groups: null, groupFrom: 'cb_nhom_truong_don_vi', decisions: ['duyet', 'tu-choi', 'bo-sung'], exceptionNote: true, confirm: null })
   assert.deepEqual(edge(g, 'approvedTp'), { id: 'approvedTp', source: 'tpReview', port: 'duyet', target: 'recheckLookup', label: 'Duyệt' })
 
   assert.deepEqual(kinds(g, 'issue'), ['issue'])
@@ -248,7 +248,7 @@ ${END}<endEvent id="end-rejected"/>`
 test('an approval with a renamed decision folds and reports the label', () => {
   const g = graphOf(APPROVAL('Đồng ý'))
   assert.equal(node(g, 'a1').kind, 'approval')
-  assert.deepEqual(node(g, 'a1').props, { groups: ['phong-a'], groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false })
+  assert.deepEqual(node(g, 'a1').props, { groups: ['phong-a'], groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false, confirm: null })
   assert.deepEqual(g.edges.filter((e) => e.source === 'a1').map((e) => [e.id, e.port, e.target, e.label]),
     [['f2', 'duyet', 'end-approved', ''], ['f3', 'tu-choi', 'end-rejected', 'Không']])
   assert.deepEqual(g.dropped, ['Nhãn biểu mẫu của bước "Duyệt" được thay bằng nhãn chuẩn'])
