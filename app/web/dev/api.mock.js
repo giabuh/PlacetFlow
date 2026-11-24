@@ -42,6 +42,7 @@ const state = {
   config: F.config(params.has('long')),
   tasks: list(F.tasks(who)),
   documents: list(F.documents(user.preferred_username)),
+  reminded: new Set(),
   staleForm: false,
   versions: {},
   baiHoc: {},
@@ -304,7 +305,38 @@ function banTinRoute(route, method, query, body) {
   }
   if (route === '/ban-tin/nhac' && method === 'POST') {
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
-    return { daGui: 2 }
+    // Mock scenarios via query param (?nhac=mixed|none|multi7) for deterministic UI review without sending real DMs.
+    const mode = params.get('nhac')
+    if (mode === 'none' || (who === 'tp' && !mode)) {
+      return {
+        daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
+        nguoiNhan: [], daNhac: [], thongBao: 'Không có người duyệt nào khác để nhắc.',
+      }
+    }
+    const receivers = mode === 'multi7'
+      ? [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }]
+      : [{ username: 'tp.hcth', ten: 'Nguyễn Thị Minh', soHoSo: item.facts?.count ?? 2 }]
+    if (state.reminded.has(item.key)) {
+      return {
+        daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh: 'Mattermost',
+        nguoiNhan: [], daNhac: receivers, thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+      }
+    }
+    state.reminded.add(item.key)
+    if (mode === 'mixed') {
+      return {
+        daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
+        nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
+        daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+        thongBao: 'Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.',
+      }
+    }
+    const soHoSo = mode === 'multi7' ? 7 : (item.facts?.count ?? 2)
+    return {
+      daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh: 'Mattermost',
+      nguoiNhan: receivers, daNhac: [],
+      thongBao: `Đã xếp hàng nhắc ${receivers.length} người duyệt qua Mattermost · ${soHoSo} hồ sơ quá hạn.`,
+    }
   }
   if (route === '/ban-tin/giao-tam') {
     if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })

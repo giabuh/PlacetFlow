@@ -49,15 +49,67 @@ test('a unit head has no hand-over and no "Đã kiểm tra"', async () => {
   assert.doesNotMatch(html, /Đã kiểm tra/)
 })
 
-test('Nhắc asks first and sends only on confirm', async () => {
-  const { calls, callApi } = server()
+test('Nhắc asks first and renders queued, repeat, mixed, and no-recipient feedback directly under the card button', async () => {
+  const replies = [
+    {
+      daGui: 2, trangThai: 'da-xep-hang', soHoSo: 7, daNhacTruocDo: 0, kenh: 'Mattermost',
+      nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+      daNhac: [],
+      thongBao: 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.',
+    },
+    {
+      daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: 2, kenh: 'Mattermost',
+      nguoiNhan: [],
+      daNhac: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+      thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+    },
+    {
+      daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
+      nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
+      daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+      thongBao: 'Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.',
+    },
+    {
+      daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
+      nguoiNhan: [], daNhac: [],
+      thongBao: 'Không có người duyệt nào khác để nhắc.',
+    },
+  ]
+  const calls = []
+  const callApi = async (path, opts = {}) => {
+    calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
+    return replies.shift()
+  }
   const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: leader(), callApi })
+
+  const textOf = (n) => (n ? n.text + n.children.map(textOf).join('') : '')
+  // 1) Confirmation required before POST; first press shows queued status inside the clicked card
   await page.click(`the-${OVERDUE}-nhac`)
   assert.equal(calls.length, 0)
-  assert.match(page.text, /Gửi tin nhắn Chat cho những người duyệt bước này/)
+  assert.match(page.text, /Xếp hàng tin nhắn riêng trên Mattermost cho những người duyệt bước này/)
   await page.press('Gửi nhắc')
   assert.deepEqual(calls, [{ path: '/ban-tin/nhac', method: 'POST', body: { key: OVERDUE } }])
-  assert.match(page.text, /Đã nhắc 2 người\./)
+  const fb1 = page.el(`the-${OVERDUE}-phan-hoi`)
+  assert.ok(fb1, 'feedback must render directly on the clicked card')
+  assert.match(textOf(fb1), /Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn\./)
+  assert.match(textOf(fb1), /Hoàng Thu Hà \(tp\.mkt\) · 5 hồ sơ/)
+  assert.match(textOf(fb1), /Ngô Thị Lan \(tp\.kho\) · 2 hồ sơ/)
+  assert.doesNotMatch(textOf(fb1), /Đã gửi/)
+
+  // 2) Repeat press same day
+  await page.click(`the-${OVERDUE}-nhac`)
+  await page.press('Gửi nhắc')
+  assert.match(textOf(page.el(`the-${OVERDUE}-phan-hoi`)), /Lời nhắc cho mục này đã được xếp hàng hôm nay\./)
+
+  // 3) Mixed new + already reminded
+  await page.click(`the-${OVERDUE}-nhac`)
+  await page.press('Gửi nhắc')
+  assert.match(textOf(page.el(`the-${OVERDUE}-phan-hoi`)), /Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay\./)
+
+  // 4) No other approver
+  await page.click(`the-${OVERDUE}-nhac`)
+  await page.press('Gửi nhắc')
+  assert.match(textOf(page.el(`the-${OVERDUE}-phan-hoi`)), /Không có người duyệt nào khác để nhắc\./)
 })
 
 test('Giao tạm: the suggestions load, nothing is sent without a person and a reason, then the choice goes as made', async () => {
