@@ -15,7 +15,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { permissionLines, installState, installOutcome } from './plugin-admin.js'
-import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged } from './plugin-catalog.js'
+import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged, replaceContainerNote } from './plugin-catalog.js'
 import { t } from '../../core/terms.js'
 
 defineProps({ busy: String })
@@ -92,7 +92,7 @@ const doInstall = () => run('Đang cài…', async () => {
     target.value = null
     if (installOutcome(done) === 'upgrade') toast({ title: `Đã cập nhật ${done.plugin.id} lên ${done.plugin.version}`, message: 'Secret hiện tại vẫn dùng được.' })
     const upgrade = installOutcome(done) === 'upgrade'
-    result.value = upgrade && !done.run?.docker ? null : { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message, run: done.run, upgrade }
+    result.value = upgrade && !done.run?.docker && !done.replaceContainer ? null : { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message, run: done.run, upgrade, replaceContainer: done.replaceContainer }
     emit('changed')
     await load()
   } catch (e) { installError.value = failure(e) }
@@ -248,6 +248,7 @@ onMounted(load)
         </div>
       </template>
       <UiAlert v-else-if="result.message" tone="info">{{ result.message }}</UiAlert>
+      <UiAlert v-if="result.replaceContainer" tone="wait">{{ replaceContainerNote(!!result.run?.docker) }}</UiAlert>
       <UiAlert v-if="result.run?.note" tone="info">{{ result.run.note }}</UiAlert>
       <template v-for="[key, label] in [['docker', 'Lệnh docker run'], ['compose', 'Tệp docker compose']]" :key="key">
         <div v-if="result.run?.[key]">

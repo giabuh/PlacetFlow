@@ -222,14 +222,22 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     const installed = new Map((await listPlugins(db)).map((p) => [p.id, p]))
     const out = []
     for (const r of await usable()) {
-      if (expired(r)) continue
-      for (const e of r.index.plugins) {
+      // An expired index still blocks enabling (revokedReason), so its revoke list still labels the installed version; it offers nothing to install.
+      if (!expired(r)) for (const e of r.index.plugins) {
         const hit = r.index.revoked.find((v) => v.id === e.id && v.versions.includes(e.version))
         const cur = installed.get(e.id)
         // An installed id is updated only from the source it came from; another source needs a confirmation, an older version is never offered.
         const state = hit ? 'bi-thu-hoi' : !cur ? 'chua-cai' : !fromCatalog(cur, r.url) ? 'nguon-khac'
           : cur.version === e.version ? 'da-cai' : newer(e.version, cur.version) ? 'co-ban-moi' : 'cu-hon'
         out.push({ ...e, catalog: { url: r.url, name: r.name, keyId: r.key_id }, state, reason: hit?.reason ?? null, installedVersion: cur?.version ?? null, installedSource: cur ? sourceLabel(cur) : null })
+      }
+      // The installed version, revoked by the catalog it came from, may be gone from the index (plugin-ky build refuses to list a revoked
+      // version): still show it as revoked. Another catalog's revoke never reaches here.
+      for (const v of r.index.revoked) {
+        const c = installed.get(v.id)
+        if (!c || !fromCatalog(c, r.url) || !v.versions.includes(c.version) || r.index.plugins.some((e) => e.id === c.id && e.version === c.version)) continue
+        out.push({ id: c.id, version: c.version, title: c.manifest?.title ?? c.id, description: c.manifest?.description, license: c.manifest?.license, author: c.manifest?.author, trust: null,
+          catalog: { url: r.url, name: r.name, keyId: r.key_id }, state: 'bi-thu-hoi', reason: v.reason, installedVersion: c.version, installedSource: sourceLabel(c) })
       }
     }
     return out
@@ -274,6 +282,14 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     return null
   }
 
+  // The versions of id a stored, trusted index revokes (same scoping as revokedReason); [] when nothing is readable.
+  // `rows` (from indexes()) lets a caller reading many ids load the stored catalogs once.
+  async function revokedVersions(id, sourceUrl = null, rows = null) {
+    const out = new Set()
+    for (const r of rows ?? await usable()) if (!sourceUrl || r.url === sourceUrl) for (const v of r.index.revoked) if (v.id === id) v.versions.forEach((x) => out.add(x))
+    return [...out]
+  }
+
   // A manifest by URL, no signature: the caller warns and asks for confirmation.
   async function manifestAt(url) {
     const bytes = (await fetchBytes(url, { max: MAX_MANIFEST })).body
@@ -288,5 +304,5 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     setInterval(run, DAY_MS).unref()
   }
 
-  return { revokedReason, refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
+  return { revokedReason, revokedVersions, indexes: usable, refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
 }
