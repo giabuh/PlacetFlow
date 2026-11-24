@@ -223,7 +223,8 @@ watch(inject(RELOAD), load)
             <UiBadge :tone="(OUTCOME[row.runs[0].outcome] ?? ['neutral'])[0]">{{ (OUTCOME[row.runs[0].outcome] ?? [0, row.runs[0].outcome])[1] }}</UiBadge>
           </span>
           <span v-else class="text-fog">Chưa chạy lần nào</span>
-          <UiAlert v-if="revokedRunsInfo(row)" tone="error" class="mt-1.5">
+          <!-- The table cell does not wrap: the alert sets its own width so the request ids wrap instead of being cut off. -->
+          <UiAlert v-if="revokedRunsInfo(row)" tone="error" class="mt-1.5 max-w-md whitespace-normal wrap-anywhere">
             <p class="font-medium">{{ revokedRunsInfo(row).text }}</p>
             <p v-if="revokedRunsInfo(row).ids" class="text-small">Mã {{ t('hoSo') }}: <span class="font-mono">{{ revokedRunsInfo(row).ids }}</span></p>
           </UiAlert>
