@@ -215,6 +215,27 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
     return list(B.adminRows(who))
   }
+  if (get && /^\/admin\/processes\/[\w-]+\/deadletters$/.test(route)) {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    const key = route.split('/')[3]
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    const row = B.adminRows(who).find((r) => r.key === key)
+    if (!row?.health?.deadLetters) return []
+    return [
+      { id: `dl-${key}-1`, processKey: key, processInstanceId: 'pi-mock-dl-1', title: 'Đề nghị đang chờ cấp phiếu', elementId: 'issue', elementName: 'Cấp phiếu phê duyệt', handlerType: 'external-worker-complete', createTime: new Date(Date.now() - 300_000).toISOString(), error: 'Lỗi kỹ thuật khi thực hiện bước tự động (HTTP 503)' },
+      ...(row.health.deadLetters > 1 ? [{ id: `dl-${key}-2`, processKey: key, processInstanceId: 'pi-mock-dl-2', title: 'Đề nghị bổ sung thiết bị phòng họp', elementId: 'issue', elementName: 'Cấp phiếu phê duyệt', handlerType: 'external-worker-complete', createTime: new Date(Date.now() - 180_000).toISOString(), error: 'Lỗi kỹ thuật khi thực hiện bước tự động' }] : []),
+    ]
+  }
+  if (method === 'POST' && /^\/admin\/deadletters\/[\w-]+\/retry$/.test(route)) {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    const jobId = route.split('/')[3]
+    const key = jobId.match(/^dl-([\w-]+)-\d+$/)?.[1]
+    if (!key) throw apiError(403, { message: 'Không xác định được quy trình sở hữu việc tự động bị kẹt này' })
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    return { ok: true, id: jobId, processInstanceId: 'pi-mock-dl-1', elementId: 'issue' }
+  }
   if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()

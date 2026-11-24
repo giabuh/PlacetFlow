@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // "issue-document" step: the BPMN has just re-run its lookups and DMN rule. Renders the template the BPMN names,
-// stores the PDF and writes the ledger. Always answers with `issued`, so the BPMN can route a failure to people.
+// stores the PDF and writes the ledger. Returns `issued=false` ONLY for business refusals (rule block without exception
+// note, quota, or budget exhaustion); technical/infrastructure errors are re-thrown so the worker retries via Flowable.
 import { randomUUID } from 'node:crypto'
 import { gw, bffToken, putFile, getFile } from '../infra/platform.js'
 import { docTypeNames } from '../requests/screening.js'
@@ -32,6 +33,11 @@ export function ruleBlock(rule, exceptionNote) {
 }
 
 // issue_document raises 'quota: …' or 'dinh-muc: …'; gw keeps the PostgREST body in err.detail.
+export function isBusinessError(err) {
+  const detail = String(err?.detail ?? '')
+  return detail.includes('"message":"quota:') || detail.includes('"message":"dinh-muc:')
+}
+
 export function errorMessage(err, terms = DEFAULT_TERMS) {
   const detail = String(err?.detail ?? '')
   if (detail.includes('"message":"quota:')) return QUOTA_ERROR
@@ -207,8 +213,13 @@ export function issueHandler(log, steps = { findIssued, issue, terms: currentTer
       log.info({ job: job.id, issued: result[0].value }, 'issue done')
       return result
     } catch (e) {
+      if (isBusinessError(e)) {
+        const msg = errorMessage(e, steps.terms ? await steps.terms() : DEFAULT_TERMS)
+        log.warn?.({ err: e, detail: e.detail, job: job.id }, 'issue refused by business rule')
+        return notIssued(msg)
+      }
       log.error({ err: e, detail: e.detail, job: job.id }, 'issue failed')
-      return notIssued(errorMessage(e, steps.terms ? await steps.terms() : DEFAULT_TERMS))
+      throw e
     }
   }
 }
