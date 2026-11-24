@@ -31,7 +31,7 @@ export const readAs = (app, authorization) => {
 // The asker's live readers for the assistant (hoi-dap.js `nguon`), the same on the web and in the chat.
 export const nguonAs = (app, authorization) => ({ viecCho: () => docViecCho(readAs(app, authorization)) })
 
-export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, log, gw, bffToken, deps = {} }) {
+export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, deNghi, lamGiup, log, gw, bffToken, internalWebSurfaceToken, deps = {} }) {
   // Mattermost's slash command call (server/tro-ly/chat.js). Outside /api: Mattermost has no Keycloak token; the command token
   // it sends is the check, and the public gateway never forwards /noi-bo.
   app.post('/noi-bo/chat/lenh', async (req, reply) => {
@@ -43,7 +43,7 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
   app.post('/api/tro-ly', ROUTE_LIMIT, async (req) => {
     const q = req.body?.cauHoi
     if (typeof q !== 'string') throw new HttpError(400, TEXT.ngan)
-    return troLy.hoi({ user: req.user, text: q.trim(), kenh: 'web', nguon: nguonAs(app, req.headers.authorization) })
+    return troLyWeb.hoi({ user: req.user, text: q.trim(), kenh: 'web', nguon: nguonAs(app, req.headers.authorization) })
   })
 
   // The assistant's reading, live (spec AI làm giúp, K3+K4): each step as an event `buoc` while it runs, then `ket-qua` with the
@@ -51,8 +51,18 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
   // The page is read through the app's own routes with the asker's own authorization: the same figures and rights as the screen.
   const getAs = (req) => readAs(app, req.headers.authorization)
   // A preparer's own POST (the clarification draft) as the asker: JSON on 2xx, else the route's status as an error.
+  // Carries an unforgeable per-app internal token so /api/tasks/:id/clarification routes to the web assistant provider
+  // without changing the standalone review page button or weakening any permission check.
   const postAs = (req) => async (path, body) => {
-    const r = await app.inject({ method: 'POST', url: path, headers: { authorization: req.headers.authorization }, payload: body ?? {} })
+    const r = await app.inject({
+      method: 'POST',
+      url: path,
+      headers: {
+        authorization: req.headers.authorization,
+        ...(internalWebSurfaceToken && { 'x-placetflow-internal-surface': internalWebSurfaceToken }),
+      },
+      payload: body ?? {},
+    })
     if (r.statusCode < 200 || r.statusCode > 299) throw new HttpError(r.statusCode, 'Không chuẩn bị được')
     return r.json()
   }
@@ -147,7 +157,7 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
         return
       }
       const nguon = nguonAs(app, req.headers.authorization)
-      const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh, truoc, nguon })
+      const out = await troLyWeb.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh, truoc, nguon })
       let draft = null
       if ((out.chi || soanMoi) && deNghi) {
         send('buoc', { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })

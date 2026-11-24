@@ -26,6 +26,23 @@ ANTHROPIC_API_KEY=<khóa API của trường>
 - Muốn có số đo của Claude: bật Claude rồi chạy `./scripts/eval-screening.sh screening-holdout.json`; kết quả lưu ở `app/eval/results/`. Model tại chỗ chưa được đo trên mọi bộ đo (xem Giới hạn bên dưới).
 - Quay lại model tại chỗ: bỏ dòng `LLM_PROVIDER=anthropic` và bật `--profile ollama`; không cần khóa API.
 
+### Bật Claude riêng cho Trợ lý web (giữ phần còn lại chạy Ollama)
+
+Nếu chỉ muốn tăng chất lượng và tốc độ cho **Trợ lý web** mà vẫn giữ Mattermost, sàng lọc hồ sơ (kèm chữ PDF), AI vẽ quy trình, tóm tắt tác động/bản tin và tìm kiếm ngữ nghĩa ở lại máy chủ:
+
+```bash
+LLM_PROVIDER=ollama
+WEB_ASSISTANT_LLM_PROVIDER=anthropic
+WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5   # tùy chọn; bỏ trống = kế thừa ANTHROPIC_MODEL
+WEB_ASSISTANT_ANTHROPIC_EFFORT=low         # tùy chọn; bỏ trống = kế thừa ANTHROPIC_EFFORT
+ANTHROPIC_API_KEY=<khóa API>
+```
+
+- Khi để trống cả ba biến `WEB_ASSISTANT_LLM_*`, Trợ lý web kế thừa hoàn toàn cấu hình hệ thống (`LLM_PROVIDER`, model, effort, `LLM_FALLBACK`).
+- **Các lời gọi đi qua `WEB_ASSISTANT_LLM_PROVIDER`:** `hoi-dap-plan`, `hoi-dap-answer` (Hỏi đáp web), `chon_quy_trinh` + `fill_form` + `cap_nhat_nhap` (soạn/sửa nháp web), `chon_viec` (phân loại việc khi câu mơ hồ), và `suggest_clarification` (khi Trợ lý web soạn yêu cầu bổ sung qua thẻ hành động).
+- **Các lời gọi vẫn giữ nguyên 0 lượt AI hoặc theo cấu hình hệ thống:** các câu khả năng/quyền/điều kiện duyệt nhanh (`kha-nang.js`) giữ 0 lượt AI; đọc ngữ cảnh trang cho Trợ lý web (`ngu-canh.js` `docTrang`) dùng `?gon=1` nên không kích hoạt `narrateImpact`/`narrateBulletin` thừa (0 lượt AI); riêng các màn hình xem hồ sơ/tổng quan gọi trực tiếp `GET /api/tasks/:id/impact` và `GET /api/ban-tin` dùng provider hệ thống và trả kết quả từ bộ nhớ đệm `narrate.js` (0 lượt AI) khi trùng yếu tố; Mattermost, `ai-screen`, `proposePart`, `EMBED_MODEL` đều giữ trên máy chủ.
+- **Chi tiết phạm vi dữ liệu rời máy chủ và lệnh bật/tắt:** xem [docs/guides/CONFIGURATION.md](guides/CONFIGURATION.md#chọn-riêng-mô-hình-cho-trợ-lý-web-tùy-chọn).
+
 
 ## Đánh giá sàng lọc
 

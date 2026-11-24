@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { chaoHoi, hieuNhanh, huongDan, ketHoach, ngoaiDuLieu, traLoiTrang, vietTraLoi } from '../duong-tat.js'
+import { chaoHoi, coChiaTheoDonVi, hieuNhanh, huongDan, ketHoach, kieuTongHopDonVi, ngoaiDuLieu, traLoiTrang, vietSoSanhDonVi, vietTraLoi } from '../duong-tat.js'
 
 const list = (pairs) => new Map(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
 const CAT = { lists: {
@@ -352,4 +352,41 @@ test('"phòng mình" of someone who heads no unit is the one unit they belong to
   assert.equal(plan('Năm nay phòng mình đã chi bao nhiêu?', two), null, 'two units: not plain')
   const headed = { lists: { ...two.lists, don_vi: new Map([...two.lists.don_vi].map(([c, e]) => [c, c === 'kho' ? { ...e, head: 'tp-kho' } : e])) } }
   assert.deepEqual(plan('Năm nay phòng mình đã chi bao nhiêu?', headed, { ...OPTS, roles: ['tp-kho'] })[0].don_vi, 'kho')
+})
+
+test('vietSoSanhDonVi binds per-unit amount, period, scope, basis and source; skips same-unit two-period comparisons', () => {
+  // Different periods and mixed basis (partial vs Budget-confirmed 0 đ)
+  const mixed = vietSoSanhDonVi([
+    { dongSoSanh: [{ nhom: 'Phòng Marketing', maNhom: 'mkt', ky: 'quý 3/2026, theo ngày gửi', trangThai: 'đã duyệt', soDeNghi: 1, soTien: 900_000, phamViXem: 'mot-phan', xacNhanKhong: false, nguonIds: ['tong-hop:1:mkt'] }] },
+    { dongSoSanh: [{ nhom: 'Phòng CSKH', maNhom: 'cskh', ky: 'năm 2026', trangThai: 'đã duyệt', soDeNghi: null, soTien: 0, phamViXem: 'mot-phan', xacNhanKhong: true, xacNhanBoi: 'budget', canCu: 'sổ ngân sách năm 2026, tính theo ngày quyết định', nguonIds: ['tong-hop:2:tat-ca', 'Budget:cskh:2026'] }] },
+  ])
+  assert.ok(mixed)
+  assert.match(mixed.text, /^So sánh theo đơn vị \(lưu ý phạm vi xem khác nhau giữa các đơn vị\):/)
+  assert.match(mixed.text, /• Phòng Marketing \(đã duyệt, quý 3\/2026, theo ngày gửi\): trong các hồ sơ anh\/chị được xem, tổng là 900\.000 đ \(1 đề nghị\)\./)
+  assert.match(mixed.text, /• Phòng CSKH \(đã duyệt, năm 2026\): đã duyệt 0 đ \(theo sổ ngân sách năm 2026, tính theo ngày quyết định\)\./)
+  assert.deepEqual(mixed.trichDan, ['tong-hop:1:mkt', 'tong-hop:2:tat-ca', 'Budget:cskh:2026'])
+
+  // Two periods of the SAME unit -> null (stays on normal period comparison)
+  assert.equal(vietSoSanhDonVi([
+    { dongSoSanh: [{ nhom: 'Phòng Marketing', maNhom: 'mkt', ky: 'quý 3/2026, theo ngày gửi', trangThai: 'đã duyệt', soDeNghi: 2, soTien: 2_000_000, phamViXem: 'mot-phan', nguonIds: ['tong-hop:1:mkt'] }] },
+    { dongSoSanh: [{ nhom: 'Phòng Marketing', maNhom: 'mkt', ky: 'quý 2/2026, theo ngày gửi', trangThai: 'đã duyệt', soDeNghi: 1, soTien: 1_000_000, phamViXem: 'mot-phan', nguonIds: ['tong-hop:2:mkt'] }] },
+  ]), null)
+
+  // Fast-path plan & shared "theo phòng/theo đơn vị" intent separation for total-only vs unit comparison vs total+breakdown
+  assert.deepEqual(plan('Tổng chi đã duyệt năm 2026 là bao nhiêu?'), [{ ...DA, nam: 2026 }])
+  assert.deepEqual(plan('Tổng chi đã duyệt năm 2026 theo phòng là bao nhiêu?'), [{ ...DA, nhom_theo: 'don_vi', nam: 2026 }])
+  assert.deepEqual(plan('Tổng chi đã duyệt năm 2026 theo đơn vị là bao nhiêu?'), [{ ...DA, nhom_theo: 'don_vi', nam: 2026 }])
+  assert.deepEqual(plan('So sánh chi đã duyệt của Marketing và Kinh doanh năm 2026.'), [{ ...DA, don_vi: 'mkt', nam: 2026 }, { ...DA, don_vi: 'kd', nam: 2026 }])
+  assert.deepEqual(plan('Tổng là bao nhiêu, chia theo từng phòng thế nào?'), [{ cong_cu: 'tong_hop', nhom_theo: 'don_vi' }])
+  assert.equal(coChiaTheoDonVi('Tổng chi đã duyệt năm 2026 là bao nhiêu?'), false)
+  assert.equal(coChiaTheoDonVi('Tổng chi đã duyệt năm 2026 theo phòng mình là bao nhiêu?'), false)
+  assert.equal(coChiaTheoDonVi('Tổng chi đã duyệt năm 2026 theo phòng là bao nhiêu?'), true)
+  assert.equal(coChiaTheoDonVi('Tổng chi đã duyệt năm 2026 theo đơn vị là bao nhiêu?'), true)
+  assert.equal(coChiaTheoDonVi('Tổng chi đã duyệt năm 2026 theo phòng ban là bao nhiêu?'), true)
+  assert.equal(kieuTongHopDonVi('Tổng chi đã duyệt năm 2026 là bao nhiêu?'), 'tong')
+  assert.equal(kieuTongHopDonVi('Tổng chi đã duyệt năm 2026 theo phòng là bao nhiêu?'), 'tong-va-don-vi')
+  assert.equal(kieuTongHopDonVi('Tổng chi đã duyệt năm 2026 theo đơn vị là bao nhiêu?'), 'tong-va-don-vi')
+  assert.equal(kieuTongHopDonVi('Chi đã duyệt năm 2026 theo phòng là bao nhiêu?'), 'so-sanh')
+  assert.equal(kieuTongHopDonVi('So sánh chi đã duyệt của Marketing và Kinh doanh năm 2026.'), 'so-sanh')
+  assert.equal(kieuTongHopDonVi('Tổng là bao nhiêu, chia theo từng phòng thế nào?'), 'tong-va-don-vi')
 })
