@@ -300,6 +300,7 @@ async function send(afterStepUp) {
   }
   if (props.task.needsPasskey) toast({ title: 'Đã xác nhận bằng passkey' })
   await refresh?.()
+  if (isSupplement.value) toast({ title: `Đã gửi bổ sung ${t('hoSo')} ${caseTitle.value}` })
   emit('done')
   return true
 }

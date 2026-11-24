@@ -31,8 +31,10 @@ ORG=$(docker compose exec -T app printenv ORG_NAME | tr -d '\r')
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
+  local pw=$DEMO_USER_PASSWORD
+  [ "$1" != quan.tri ] || pw=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}
   curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=password \
-    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
+    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$pw" | jq -r '.access_token // empty'
 }
 api() { # user method path [body] [curl options...]
   curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
@@ -67,7 +69,7 @@ admin_ready() {
 }
 POLL_TRIES=60 poll admin_ready >/dev/null
 tokens[admin]=$(token quan.tri)
-present "quan.tri signs in with DEMO_USER_PASSWORD" "${tokens[admin]}"
+present "quan.tri signs in with QUAN_TRI_PASSWORD" "${tokens[admin]}"
 # The stored name and words persist in the volume and this script promises to be safe to rerun: start from the defaults.
 restore() { status admin PUT /admin/config '{"orgName":null,"terms":{},"printNationalHeader":true}'; }
 check "settings: back to the defaults" 200 "$(restore)"
@@ -89,7 +91,7 @@ drop_roles() {
 drop_roles
 check "registry: 4 roles on a clean deployment, plus the unit's head role" true \
   "$(sql "SELECT string_agg(ma, ',' ORDER BY ma) FROM api.vai_tro" | grep -qE '^ban-giam-doc,nhan-vien,quan-tri-he-thong,quan-tri-quy-trinh(,(tp|truong)-hanh-chinh)?$' && echo true || echo false)"
-check "registry: 2 sources on a clean deployment" can_bo,dinh_muc_con_lai "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
+check "registry: 3 sources on a clean deployment" can_bo,dinh_muc_con_lai,ekg_ngan_sach "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
 
 # --- 1. Nothing of the demo.
 first=$([ "$(sql 'SELECT (SELECT count(*) FROM nhan_su.don_vi) + (SELECT count(*) FROM nhan_su.can_bo)')" = 0 ] && echo 1 || echo 0)

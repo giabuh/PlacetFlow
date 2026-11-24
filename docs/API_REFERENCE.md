@@ -134,7 +134,7 @@ Hợp đồng cho người viết plugin: [`docs/schema/plugin-api.openapi.yaml`
 | `GET /api/users` | `quan-tri-he-thong` | `?q=&page=` | Tài khoản, vai trò, trạng thái |
 | `POST /api/users` | `quan-tri-he-thong` | Tài khoản, họ tên, email, vai trò, đơn vị, chức danh | Tài khoản mới (Keycloak và danh bạ cán bộ) |
 | `PUT /api/users/:id` | `quan-tri-he-thong` | Họ tên, email, vai trò, đơn vị, chức danh | Tài khoản sau khi sửa. `400` tự bỏ vai trò quản trị của chính mình |
-| `POST /api/users/:id/enabled` | `quan-tri-he-thong` | `{ enabled }` | Khóa hoặc mở tài khoản |
+| `POST /api/users/:id/enabled` | `quan-tri-he-thong` | `{ enabled, force? }` | Khóa hoặc mở tài khoản. Khóa người đang là người duyệt của đơn vị hoặc còn việc mở: `409 { code: 'DANG_DUYET', message, units: [{ id, name }], openTasks }` và không đổi gì (`openTasks` là `null` khi chưa đếm được; `openTasksMore: true` khi đếm chạm mức 100 của một truy vấn, tức là còn nhiều hơn); gửi lại với `force: true` để khóa luôn. Mở khóa không kiểm tra. `400` tự khóa mình |
 | `POST /api/users/:id/password` | `quan-tri-he-thong` | `{ password }` | Đặt lại mật khẩu (không ghi mật khẩu vào nhật ký) |
 
 Các route tổ chức kiểm dữ liệu vào bằng JSON Schema: sai dạng trả `400`.

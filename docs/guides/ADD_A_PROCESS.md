@@ -241,11 +241,13 @@ Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElemen
 Có thể gửi thẳng một bản thiết kế, không cần XML: `from-spec` đổi bản thiết kế thành sơ đồ khối, `deploy` kiểm tra rồi triển khai sơ đồ đó.
 
 ```bash
-token=$(curl -s http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token -d grant_type=password -d client_id=placetflow-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
+token=$(curl -s http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token -d grant_type=password -d client_id=placetflow-web -d username=quan.tri --data-urlencode "password=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}" | jq -r .access_token)
 api=http://localhost:9080/api/admin/canvas
 graph=$(jq -c '{spec: .}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/from-spec | jq -c .graph)
 jq -nc --argjson graph "$graph" '{graph: $graph, baseVersion: null}' | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/deploy | jq .
 ```
+
+Mật khẩu `quan.tri` là `QUAN_TRI_PASSWORD` trong `.env` (nạp `.env` trước: `set -a; . ./.env; set +a`); `.env` tạo trước khi có dòng này thì lệnh tự dùng `DEMO_USER_PASSWORD`.
 
 `baseVersion` là phiên bản đang sửa, `null` khi tạo mới; lệch phiên bản trả 409 kèm phiên bản mới hơn. Sơ đồ còn lỗi thì `deploy` từ chối và nêu lỗi.
 

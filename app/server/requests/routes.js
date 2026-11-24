@@ -13,6 +13,7 @@ import { runLookups, loadSources } from '../sources/lookup.js'
 import { executeDecision } from '../workflow/rules.js'
 import { templateLabel } from '../workflow/templates.js'
 import { trailLine } from '../insights/overview.js'
+import { OVERDUE_HOURS } from '../insights/operations.js'
 import { loadConfig } from '../org/config.js'
 import { t, T } from '../org/terms.js'
 import { canStart } from './catalog.js'
@@ -227,7 +228,11 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     ...phieuEvents(tickets),
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
-  return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
+  // How long the open step has waited; a task without a readable createTime has no waiting line.
+  const since = Date.parse(task?.createTime)
+  const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
+  const overdue = waitingSince !== null && Date.now() - since >= OVERDUE_HOURS * 3600_000
+  return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
 })
 

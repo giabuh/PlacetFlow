@@ -24,7 +24,7 @@ public=${PUBLIC_URL:-http://localhost:9080}
 docker compose up -d --wait mattermost >/dev/null 2>&1
 
 # 1. Keycloak client (admin console port, this machine only)
-kc=http://127.0.0.1:8081/auth
+kc=${KC_ADMIN_URL:-http://127.0.0.1:8081/auth}
 kc_token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=admin \
   --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" "$kc/realms/master/protocol/openid-connect/token" | jq -r .access_token)
 client=$(jq -n --arg secret "$CHAT_CLIENT_SECRET" --arg url "$public" '{

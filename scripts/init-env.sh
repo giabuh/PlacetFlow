@@ -47,11 +47,16 @@ rand() { head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
 get() { grep "^$1=" .env | cut -d= -f2- || true; }
 add() { [ -n "$(get "$1")" ] || echo "$1=$2" >> .env; }
 
+# quan.tri gets its own password only in a new .env: Keycloak imports the realm once, so an existing install keeps
+# quan.tri on DEMO_USER_PASSWORD, and the scripts fall back to it while QUAN_TRI_PASSWORD is unset.
+new_env=""
+[ -n "$(get DEMO_USER_PASSWORD)" ] || new_env=1
 for name in POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
   GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET USERS_CLIENT_SECRET DEMO_USER_PASSWORD \
   FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD MATTERMOST_DB_PASSWORD CHAT_CLIENT_SECRET; do
   add "$name" "$(rand)"
 done
+[ -z "$new_env" ] || add QUAN_TRI_PASSWORD "$(rand)"
 # Quoted: the value has a space, and the scripts `source` this file.
 add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_PASSWORD)" | base64 -w0)\""
 

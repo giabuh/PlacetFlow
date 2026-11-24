@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Nâng cấp bản cài cũ
 
-Các bước cho máy đã cài bản trước. Bản cài mới không cần đọc trang này.
+Các bước cho máy đã cài bản trước. Bản cài mới không cần đọc trang này. Quy trình chung (sao lưu, kéo mã, dựng lại bằng `--force-recreate`, kiểm) nằm ở [Vận hành](VAN_HANH.md); trang này chỉ ghi bước riêng của từng thay đổi.
 
 ## Đổi tên DX-OS thành PlacetFlow (12/11/2026)
 

@@ -305,10 +305,13 @@ export function timeline(pid) {
     ...(documentId ? [{ at: p.ended, text: 'Đã cấp văn bản' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   // Spec 3: each decision of the trail was sealed a few seconds after it.
+  const waiting = !r.done && !r.running ? (events.at(-1)?.at ?? null) : null
   const seals = p.trail.map((s, k) => ({ seq: 100 + i * 10 + k, at: new Date(Date.parse(s.at) + 3000).toISOString(), decision: s.decision, ok: true }))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
     documentId, steps, progress: progressOf(steps), events, seals,
+    // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
+    waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
   }
 }
 

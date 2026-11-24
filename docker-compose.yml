@@ -22,7 +22,9 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     # token-exchange: the chat assistant asks as the person who wrote (scripts/setup-chat.sh grants only placetflow-bff; preview in 26.0).
-    command: start-dev --import-realm --features=token-exchange,admin-fine-grained-authz:v1
+    # KEYCLOAK_MODE: start-dev (default, demo) or start (production behind an HTTPS reverse proxy); scripts/up.sh rejects
+    # any other value. Both modes use the same hostname settings below.
+    command: ${KEYCLOAK_MODE:-start-dev} --import-realm --features=token-exchange,admin-fine-grained-authz:v1
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
@@ -40,12 +42,17 @@ services:
       KC_PROXY_HEADERS: xforwarded
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       KC_HEALTH_ENABLED: "true"
+      # start needs both: plain HTTP (TLS ends at the proxy in front of the gateway) and one node, no cluster discovery.
+      KC_HTTP_ENABLED: "true"
+      KC_CACHE: local
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       GATEWAY_CLIENT_SECRET: ${GATEWAY_CLIENT_SECRET:?}
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
       DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:?}
+      # quan.tri of realm-sach.json; a .env from before QUAN_TRI_PASSWORD keeps the demo password.
+      QUAN_TRI_PASSWORD: ${QUAN_TRI_PASSWORD:-${DEMO_USER_PASSWORD}}
     volumes:
       - ${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}:/opt/keycloak/data/import/realm-placetflow.json:ro
       - ./platform/keycloak/themes/placetflow:/opt/keycloak/themes/placetflow:ro
