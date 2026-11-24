@@ -80,6 +80,7 @@ import { claudeChat, effortOf, providerOf, webConfigOf } from './ai/llm.js'
 import { createCanCu } from './ekg/can-cu.js'
 import { quyCheRoutes } from './ekg/quy-che-routes.js'
 import { hopDenRoutes } from './ekg/hop-den-routes.js'
+import { createHopDenOutbox } from './ekg/hop-den-outbox.js'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.js'
 import { baiHocRoutes } from './ekg/bai-hoc-routes.js'
 import { banTinRoutes } from './ekg/ban-tin-routes.js'
@@ -163,6 +164,8 @@ const mapper = deps.mapper ?? createMapper({ ...(isolatedAi && { chat: systemAge
 // ctx.rawXml exists once the definitions are built below; it is only called at decision time.
 const ekg = deps.ekg ?? createImpactService({ gw, bffToken, narrate: deps.narrateImpact ?? createNarrator({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log }), log: app.log,
   canCu: createCanCu({ gw, rawXml: (...a) => ctx.rawXml(...a), log: app.log }) })
+const hopDenOutbox = deps.hopDenOutbox ?? createHopDenOutbox({ gw, bffToken, log: deps.hopDenLog ?? app.log,
+  dir: deps.hopDenSpoolDir ?? process.env.HOP_DEN_SPOOL_DIR, store: deps.hopDenStore, now: deps.hopDenNow })
 const narrateBulletin = deps.narrateBulletin ?? createNarrator({ ...(isolatedAi && { chat: systemAgent.chat }), log: app.log, system: BULLETIN_SYSTEM })
 // System Hỏi đáp + Trợ lý (used by Mattermost and /api/hoi-dap/* metadata endpoints): follows LLM_PROVIDER.
 const hoiDap = deps.hoiDap ?? createHoiDap({ gw, chat: systemAgent.chat, embedder, log: app.log, duongTat: providerOf(env) === 'ollama' })
@@ -195,7 +198,7 @@ const routeDeps = isolatedAi ? { ...deps, chat: deps.chat ?? systemAgent.chat, p
 // What the routes of each domain read: platform calls, the organization's words, and the shared readers built below.
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps, aiLimit, words, w, W,
   draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, reviewContent, canvasRead, canvasCheck,
-  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
+  onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
   reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
@@ -230,11 +233,13 @@ app.decorate('lienThong', lienThong)
 app.decorate('phieu', phieu)
 app.decorate('nguonNgoai', nguonNgoai)
 app.decorate('ekg', ekg)
+app.decorate('hopDenOutbox', hopDenOutbox)
 app.decorate('troLy', troLy)
 app.decorate('troLyWeb', troLyWeb)
 app.decorate('troLyChat', troLyChat)
 // The chat bot, set by the main block when chat is on: "Gửi bản tin ngay" posts through it.
 app.decorate('chat', null)
+app.addHook('onClose', async () => { hopDenOutbox.stop() })
 
 // The landing's sample content names school words; a clean deployment must not serve it (spec: clean deployments).
 app.register(fastifyStatic, { root: join(ROOT, 'dist'), allowedPath: (pathname) => servesSample(pathname, DEMO_DATA) })
@@ -272,6 +277,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const app = await buildApp()
   await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT ?? 8000) })
   await waitForPlatform(app)
+  // Recover any decision black box seals left pending before a restart and keep retrying transient failures.
+  app.hopDenOutbox.start()
   // The graph's first sync, then every 5 minutes and after each change.
   app.ekgSync.start()
   // CSV sources are read again every 30 minutes.
@@ -282,7 +289,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   cleanupDraftsLater(platform.gw, platform.bffToken, app.log)
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })
   startWorker('ai-screen', screenHandler(app.log), app.log)
-  startWorker('issue-document', issueHandler(app.log), app.log)
+  startWorker('issue-document', issueHandler(app.log), app.log, { retry: true })
   startWorker('ekg-lien-thong', (job, vars) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   // A write block (Liên thông, luồng ghi): idempotent by the ticket's fingerprint, so its job may be retried until it succeeds.
   startWorker('ghi-du-lieu', (job, vars) => app.phieu.fromRequest(job, vars), app.log, { retry: true, untilDone: true })

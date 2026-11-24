@@ -38,7 +38,12 @@ const options = computed(() => processOptions(props.tasks, filter.value.process)
 const setFilter = (change) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
 // The assistant's suggested order, while the person keeps it (TheLamGiup.vue); only the view changes.
 const filtered = computed(() => theoThuTu(filterTasks(props.tasks, filter.value), sapXep.value?.ids))
-const hasFilter = computed(() => !!(filter.value.process || filter.value.ai || filter.value.muc))
+const hasFilter = computed(() => !!(filter.value.process || filter.value.buoc || filter.value.ai || filter.value.muc))
+const stepLabel = computed(() => {
+  if (!filter.value.buoc) return ''
+  const hit = props.tasks.find((t) => (!filter.value.process || t.processKey === filter.value.process) && t.taskDefinitionKey === filter.value.buoc)
+  return hit?.name || filter.value.buoc
+})
 
 // The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
 const searchFields = (t) => [t.title, senderName(t)]
@@ -106,7 +111,7 @@ const handledColumns = [
         :empty="busy ? 'Đang tải…' : hasFilter && tasks.length ? 'Không có việc nào khớp bộ lọc.' : 'Không có việc nào đang chờ bạn.'">
         <template #toolbar>
           <UiField id="tasks-process" :label="T('quyTrinh')" class="w-full sm:w-72">
-            <UiSelect id="tasks-process" :model-value="filter.process" :options="options" @update:model-value="(v) => setFilter({ process: v })" />
+            <UiSelect id="tasks-process" :model-value="filter.process" :options="options" @update:model-value="(v) => setFilter({ process: v, buoc: '' })" />
           </UiField>
           <UiField id="tasks-ai" label="Nhãn AI" class="w-full sm:w-60">
             <UiSelect id="tasks-ai" :model-value="filter.ai" :options="aiOptions" @update:model-value="(v) => setFilter({ ai: v })" />
@@ -114,6 +119,10 @@ const handledColumns = [
           <UiField id="tasks-muc" label="Mức tác động" class="w-full sm:w-52">
             <UiSelect id="tasks-muc" :model-value="filter.muc" :options="impactOptions" @update:model-value="(v) => setFilter({ muc: v })" />
           </UiField>
+          <div v-if="filter.buoc" id="tasks-step-chip" class="flex items-center gap-2 self-end rounded-pill bg-blue-tint px-3 py-1.5 text-micro font-semibold text-blue">
+            <span>Bước: {{ stepLabel }}</span>
+            <button id="bo-loc-buoc" type="button" class="cursor-pointer underline hover:text-charcoal" @click="setFilter({ buoc: '' })">Bỏ lọc bước</button>
+          </div>
         </template>
         <template #cell-task="{ row: t }">
           <div :id="`viec-${t.id}`" class="flex min-w-0 flex-col gap-1">

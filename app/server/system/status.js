@@ -187,9 +187,10 @@ export function clearStatusCache() {
 }
 
 export async function measureStatus(deps = {}) {
+  const readHopDen = async () => (deps.hopDenStatus ? deps.hopDenStatus() : { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null })
   const now = Date.now()
-  if (cached && now < cachedUntil) return cached
-  if (inFlight) return inFlight
+  if (cached && now < cachedUntil) return { ...cached, hopDen: await readHopDen() }
+  if (inFlight) return { ...(await inFlight), hopDen: await readHopDen() }
 
   inFlight = (async () => {
     try {
@@ -203,5 +204,5 @@ export async function measureStatus(deps = {}) {
       inFlight = null
     }
   })()
-  return inFlight
+  return { ...(await inFlight), hopDen: await readHopDen() }
 }

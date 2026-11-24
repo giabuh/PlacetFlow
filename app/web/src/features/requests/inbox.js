@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&ai=<verdict>&muc=<level> query.
+// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level> query.
 import { VERDICT_LABEL, IMPACT_LABEL } from '../../ui/status.js'
 import { t, T } from '../../core/terms.js'
 
@@ -23,8 +23,8 @@ export const senderName = (t) => t.initiator || 'Hệ thống'
 export const BATCH_LIMIT = 100
 
 // An empty filter matches every task; every filter must match, and the order of the list is kept.
-export function filterTasks(tasks, { process = '', ai = '', muc = '' } = {}) {
-  return tasks.filter((t) => (!process || t.processKey === process) && (!ai || t.aiVerdict === ai) && (!muc || t.impactLevel === muc))
+export function filterTasks(tasks, { process = '', buoc = '', ai = '', muc = '' } = {}) {
+  return tasks.filter((t) => (!process || t.processKey === process) && (!buoc || t.taskDefinitionKey === buoc) && (!ai || t.aiVerdict === ai) && (!muc || t.impactLevel === muc))
 }
 
 // One entry per process that has tasks (a task without processKey cannot be filtered by process, so it is not counted), by name.
@@ -46,13 +46,14 @@ export const processName = (t) => t.process || t.processKey || '—'
 // kept even when no task has it (a typo, or its last task was just approved), so the filter never silently widens.
 export function readFilter(query = {}) {
   const process = typeof query['quy-trinh'] === 'string' ? query['quy-trinh'] : ''
+  const buoc = typeof query.buoc === 'string' ? query.buoc : ''
   const ai = AI_FILTERS.some(([value]) => value === query.ai) ? query.ai : ''
   const muc = IMPACT_FILTERS.some(([value]) => value === query.muc) ? query.muc : ''
-  return { process, ai, muc }
+  return { process, buoc, ai, muc }
 }
 
 // Filter → route query for navigate('tasks', {}, query); routeOf leaves the empty values out.
-export const filterQuery = ({ process = '', ai = '', muc = '' } = {}) => ({ 'quy-trinh': process, ai, muc })
+export const filterQuery = ({ process = '', buoc = '', ai = '', muc = '' } = {}) => ({ 'quy-trinh': process, buoc, ai, muc })
 
 // Options of the process select: all tasks first (every task, also those without processKey), then one per process.
 // A selected key that no task has gets a readable placeholder, never the raw key.

@@ -91,6 +91,9 @@ services:
       # 1 only for the Node-RED demo (profile noi): the CSV link http://nodered:1880 is allowed (docs/guides/CONFIGURATION.md).
       DEMO: ${DEMO:-}
       SCHOOL_NAME: ${SCHOOL_NAME:-}
+      HOP_DEN_SPOOL_DIR: /var/lib/placetflow/hop-den
+    volumes:
+      - appstate:/var/lib/placetflow
     depends_on:
       app-migrate: { condition: service_completed_successfully }
       gateway: { condition: service_healthy }
@@ -102,3 +105,4 @@ services:
 
 volumes:
   ollama:
+  appstate:

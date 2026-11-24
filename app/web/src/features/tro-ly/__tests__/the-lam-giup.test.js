@@ -186,14 +186,35 @@ test('the order only sorts the inbox view', async () => {
   assert.deepEqual(s.calls, [])
 })
 
-test('reminders: one press per row; a hand-over asks for its reason before sending', async () => {
+test('reminders: one press per row shows truthful queued/repeat/no-recipient status; a hand-over asks for its reason before sending', async () => {
   const nhac = { viec: 'nhac', tieuDe: 'Nhắc', troLy: { viec: 'nhac', cau: 'nhắc' }, boQua: [],
-    muc: [{ id: 'overdue:a', dong: '2 hồ sơ', lyDo: 'Gửi một tin nhắc', body: { key: 'overdue:a' } }], xacNhan: { nhan: 'Gửi nhắc', cach: 'tung-dong', url: '/api/ban-tin/nhac' } }
-  const s = setup(nhac, { reply: { daGui: 1 } })
+    muc: [{ id: 'overdue:a', dong: '7 hồ sơ', lyDo: 'Gửi một tin nhắc', body: { key: 'overdue:a' } }], xacNhan: { nhan: 'Gửi nhắc', cach: 'tung-dong', url: '/api/ban-tin/nhac' } }
+  const queuedReply = {
+    daGui: 2, trangThai: 'da-xep-hang', soHoSo: 7, daNhacTruocDo: 0, kenh: 'Mattermost',
+    nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+    daNhac: [],
+    thongBao: 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.',
+  }
+  const s = setup(nhac, { reply: queuedReply })
   const page = await s.mount()
   await page.click('gui-overdue:a')
   assert.deepEqual(s.calls, [{ path: '/ban-tin/nhac', body: { key: 'overdue:a' } }])
-  assert.deepEqual(s.done, [{ gui: { 'overdue:a': 'ok' } }])
+  assert.equal(s.done.length, 1)
+  assert.equal(s.done[0].gui['overdue:a'].trangThai, 'da-xep-hang')
+  assert.equal(s.done[0].gui['overdue:a'].text, 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.')
+
+  const textOf = (n) => (n ? n.text + n.children.map(textOf).join('') : '')
+  // Rendered assistant card with queued, repeat, and no-recipient outcomes never claims "Đã gửi"
+  const renderedQueued = await setup(nhac, { props: { ketQua: s.done[0] } }).mount()
+  assert.match(textOf(renderedQueued.el('gui-kq-overdue:a')), /Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn\./)
+  assert.doesNotMatch(renderedQueued.text, /Đã gửi/)
+
+  const renderedRepeat = await setup(nhac, { props: { ketQua: { gui: { 'overdue:a': { trangThai: 'da-nhac-hom-nay', tone: 'wait', text: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.', detail: '' } } } } }).mount()
+  assert.match(textOf(renderedRepeat.el('gui-kq-overdue:a')), /Lời nhắc cho mục này đã được xếp hàng hôm nay\./)
+  assert.doesNotMatch(textOf(renderedRepeat.el('gui-kq-overdue:a')), /✓/)
+
+  const renderedNone = await setup(nhac, { props: { ketQua: { gui: { 'overdue:a': { trangThai: 'khong-co-nguoi-nhan', tone: 'neutral', text: 'Không có người duyệt nào khác để nhắc.', detail: '' } } } } }).mount()
+  assert.match(textOf(renderedNone.el('gui-kq-overdue:a')), /Không có người duyệt nào khác để nhắc\./)
 
   const giao = { viec: 'giao-tam', tieuDe: 'Giao tạm', troLy: { viec: 'giao-tam', cau: 'giao tạm cho Quân' }, boQua: [],
     muc: [{ id: 't1', dong: 'Mua máy in · chờ 5 ngày', lyDo: 'x' }, { id: 't2', dong: 'Mua bàn · chờ 4 ngày', lyDo: 'x' }],

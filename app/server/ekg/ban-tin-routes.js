@@ -19,6 +19,41 @@ const HOUR = 3_600_000
 const enc = encodeURIComponent
 // Flowable's documented maximum page size.
 const QUERY_LIMIT = 1000
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i // a definition id Flowable left without its key
+const NHAC_LIST_LIMIT = 3
+
+const titleOf = (t) => t.variables?.find((v) => v.name === 'title')?.value || t.name
+const waitDaysOf = (t, now) => Math.max(0, Math.floor((now - Date.parse(t.createTime)) / (24 * HOUR)))
+
+// Builds one concise Mattermost DM tailored strictly to the overdue tasks a single recipient may act on.
+// 1 task -> direct link "Mở hồ sơ"; multiple tasks -> up to 3 oldest + remaining count + "Mở Hộp việc tại bước này"
+// (when both processKey and stepKey are filterable) or "Mở Hộp việc" fallback.
+export function nhacMessage({ sender, process, step, processKey, stepKey, tasks, now = Date.now(), publicUrl }) {
+  const sorted = [...tasks].sort((a, b) => (Date.parse(a.createTime) || 0) - (Date.parse(b.createTime) || 0) || String(a.id).localeCompare(String(b.id)))
+  const base = String(publicUrl ?? '').replace(/\/+$/, '')
+  if (sorted.length === 1) {
+    const t0 = sorted[0]
+    const days = waitDaysOf(t0, now)
+    return [
+      `${plain(sender)} nhắc: 1 hồ sơ "${plain(process)}" chờ anh/chị ở bước "${plain(step)}" đã ${days} ngày:`,
+      `- ${plain(titleOf(t0), 90)} (${days} ngày)`,
+      `[Mở hồ sơ](${base}/#/viec/${enc(t0.id)})`,
+    ].join('\n')
+  }
+  const shown = sorted.slice(0, NHAC_LIST_LIMIT)
+  const rest = sorted.length - shown.length
+  const maxDays = waitDaysOf(sorted[0], now)
+  const canFilterStep = Boolean(processKey && !UUID.test(processKey) && stepKey)
+  const link = canFilterStep
+    ? `[Mở Hộp việc tại bước này](${base}/#/viec?quy-trinh=${enc(processKey)}&buoc=${enc(stepKey)})`
+    : `[Mở Hộp việc](${base}/#/viec)`
+  return [
+    `${plain(sender)} nhắc: ${sorted.length} hồ sơ "${plain(process)}" chờ anh/chị ở bước "${plain(step)}" (lâu nhất ${maxDays} ngày):`,
+    ...shown.map((t) => `- ${plain(titleOf(t), 90)} (chờ ${waitDaysOf(t, now)} ngày)`),
+    ...(rest > 0 ? [`Còn ${rest} hồ sơ quá hạn khác.`] : []),
+    link,
+  ].join('\n')
+}
 
 // The items one reader may see today and the graph's sync state. The chat bot reads the same, once per channel.
 export async function readBulletin({ gw, svc, viewer, units, today, now = Date.now() }) {
@@ -98,8 +133,6 @@ async function itemFor(req, key) {
   return { svc, units, viewer, item }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i // a definition id Flowable left without its key
-
 // The waiting reviews behind an overdue item, as the bulletin counted them, with who may decide each.
 async function waitingOf({ svc, units, viewer, item }) {
   if (item.code !== 'overdue') throw new HttpError(422, 'Mục này không có hồ sơ đang chờ')
@@ -142,14 +175,81 @@ app.post('/api/ban-tin/nhac', LIMIT, async (req) => {
   if (!app.chat) throw new HttpError(409, 'Chat chưa được bật trên máy chủ này')
   const found = await itemFor(req, req.body?.key)
   const tasks = await waitingOf(found)
-  const people = new Set(tasks.flatMap((t) => t.users))
-  for (const g of new Set(tasks.flatMap((t) => t.groups))) for (const u of await holders(g)) people.add(u)
-  people.delete(req.user.username)
+  const groupHolders = new Map()
+  for (const g of new Set(tasks.flatMap((t) => t.groups))) groupHolders.set(g, new Set(await holders(g)))
+  // Scope overdue tasks strictly per recipient: dynamic per-unit steps share one card, so each approver sees only their own queue.
+  const byUser = new Map()
+  for (const t of tasks) {
+    const eligible = new Set(t.users)
+    for (const g of t.groups) for (const u of groupHolders.get(g) ?? []) eligible.add(u)
+    eligible.delete(req.user.username)
+    for (const u of eligible) {
+      if (!byUser.has(u)) byUser.set(u, [])
+      byUser.get(u).push(t)
+    }
+  }
+  const recipients = [...byUser.keys()].sort()
+  if (!recipients.length) {
+    return {
+      daGui: 0,
+      trangThai: 'khong-co-nguoi-nhan',
+      soHoSo: 0,
+      daNhacTruocDo: 0,
+      kenh: 'Mattermost',
+      nguoiNhan: [],
+      daNhac: [],
+      thongBao: 'Không có người duyệt nào khác để nhắc.',
+    }
+  }
+  const staff = await gw(found.svc, '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi').catch(() => [])
+  const names = new Map((Array.isArray(staff) ? staff : []).map((p) => [p.ma_cb, p.ho_ten]))
   const f = found.item.facts
-  const message = `${plain(req.user.name ?? req.user.username)} nhắc: ${tasks.length} hồ sơ "${plain(f.process)}" chờ anh/chị ở bước "${plain(f.step)}" đã ${f.days} ngày. Mở Hộp việc: ${PUBLIC_URL}/#/viec`
-  // One message per person, item and day: pressing again the same day sends nothing.
-  const written = await toOutbox(found.svc, [...people].map((u) => ({ key: `nhac:${found.item.key}:${u}:${today()}`, target: `dm:${u}`, message })))
-  return { daGui: written.length }
+  const sender = req.user.name ?? req.user.username
+  const now = Date.now()
+  const day = today()
+  // One message per person, item and day in chat_outbox: pressing again the same day inserts nothing for that person.
+  const rows = recipients.map((u) => ({
+    key: `nhac:${found.item.key}:${u}:${day}`,
+    target: `dm:${u}`,
+    message: nhacMessage({
+      sender,
+      process: f.process,
+      step: f.step,
+      processKey: f.processKey,
+      stepKey: f.stepKey,
+      tasks: byUser.get(u),
+      now,
+      publicUrl: PUBLIC_URL,
+    }),
+  }))
+  const written = await toOutbox(found.svc, rows)
+  const userByKey = new Map(rows.map((r, i) => [r.key, recipients[i]]))
+  const queuedUsers = new Set((Array.isArray(written) ? written : [])
+    .map((r) => (r.target ? String(r.target).replace(/^dm:/, '') : userByKey.get(r.key)))
+    .filter(Boolean))
+  const newlyQueued = recipients.filter((u) => queuedUsers.has(u))
+  const alreadyReminded = recipients.filter((u) => !queuedUsers.has(u))
+  // Distinct overdue tasks covered by the newly queued reminders (never double-counted across shared approvers).
+  const coveredIds = new Set()
+  for (const u of newlyQueued) for (const t of byUser.get(u) ?? []) coveredIds.add(t.id)
+  const soHoSo = coveredIds.size
+  const toEntry = (u) => ({ username: u, ten: names.get(u) || u, soHoSo: byUser.get(u).length })
+  const nguoiNhan = newlyQueued.map(toEntry)
+  const daNhac = alreadyReminded.map(toEntry)
+  const daGui = newlyQueued.length
+  const daNhacTruocDo = alreadyReminded.length
+  let trangThai, thongBao
+  if (daGui === 0) {
+    trangThai = 'da-nhac-hom-nay'
+    thongBao = 'Lời nhắc cho mục này đã được xếp hàng hôm nay.'
+  } else if (daNhacTruocDo === 0) {
+    trangThai = 'da-xep-hang'
+    thongBao = `Đã xếp hàng nhắc ${daGui} người duyệt qua Mattermost · ${soHoSo} hồ sơ quá hạn.`
+  } else {
+    trangThai = 'da-xep-hang-mot-phan'
+    thongBao = `Đã xếp hàng nhắc ${daGui} người duyệt mới qua Mattermost · ${soHoSo} hồ sơ quá hạn · ${daNhacTruocDo} người duyệt khác đã được nhắc hôm nay.`
+  }
+  return { daGui, trangThai, soHoSo, daNhacTruocDo, kenh: 'Mattermost', nguoiNhan, daNhac, thongBao }
 })
 
 // Who a leader may hand the item's reviews to: people of the unit whose head group holds the step, and the leaders; never
@@ -168,7 +268,6 @@ async function handOver(req, key) {
     .map((p) => ({ username: p.ma_cb, ten: p.ho_ten, ly: unitName.has(p.don_vi) ? `Cùng ${unitName.get(p.don_vi)}` : 'Ban Giám đốc' }))
   return { ...found, tasks, goiY }
 }
-const titleOf = (t) => t.variables?.find((v) => v.name === 'title')?.value || t.name
 
 app.get('/api/ban-tin/giao-tam', async (req) => {
   const { tasks, goiY } = await handOver(req, req.query.key)

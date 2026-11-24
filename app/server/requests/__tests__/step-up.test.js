@@ -85,8 +85,8 @@ test('a passkey step: a fresh token decides once, the seal holds xacThuc and the
   const body = state.seals[0].noi_dung
   assert.deepEqual(body.xacThuc, { acr: 'passkey', authTime: state.user.authTime, sid: 's1' })
   assert.deepEqual(body.thietBi, { anh: { kind: 'photo', sha256: [sha('AAA')] }, ky: { kind: 'signature', sha256: [sha('BBB')] }, vt: { kind: 'location', value: '{"lat":1,"lng":2}' } })
-  // the minimal body on a process the graph does not rate
-  assert.deepEqual(Object.keys(body).sort(), ['decider', 'request', 'step', 'thietBi', 'v', 'xacThuc'])
+  // the minimal body on a process the graph does not rate (includes decidedAt for late-recovery timestamp fidelity)
+  assert.deepEqual(Object.keys(body).sort(), ['decidedAt', 'decider', 'request', 'step', 'thietBi', 'v', 'xacThuc'])
   assert.deepEqual(body.request, { pid: 'p1', key: 'qt', title: 'Đề nghị' })
   state.writes.length = 0
   const again = await post('/api/tasks/t1', { values: { decision: 'duyet' } })

@@ -19,12 +19,25 @@ test('quota errors get their own message, everything else the generic one', () =
 const log = { info() {}, error() {} }
 const job = { id: 'j1', processInstanceId: 'pi1' }
 
-test('a failing issue still answers issued=false with a message', async () => {
+test('technical issue errors re-throw for worker retry while business refusals return issued=false', async () => {
   const handler = issueHandler(log, { findIssued: async () => null, issue: async () => { throw new Error('S3 put: HTTP 500') } })
-  assert.deepEqual(await handler(job, {}), [
-    { name: 'issued', type: 'boolean', value: false },
-    { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại' },
-  ])
+  await assert.rejects(() => handler(job, {}), /S3 put: HTTP 500/)
+
+  const quotaErr = Object.assign(new Error('Nền tảng từ chối yêu cầu'), {
+    detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"quota: sinh viên 1 đã có giấy"}',
+  })
+  const quotaHandler = issueHandler(log, { findIssued: async () => null, issue: async () => { throw quotaErr } })
+  const quotaOut = await quotaHandler(job, {})
+  assert.equal(quotaOut[0].value, false)
+  assert.match(quotaOut[1].value, /tối đa 1 giấy/)
+
+  const budgetErr = Object.assign(new Error('Nền tảng từ chối yêu cầu'), {
+    detail: 'POST /data/rpc/issue_document -> 400 {"code":"P0001","message":"dinh-muc: đơn vị mkt còn 0 đ"}',
+  })
+  const budgetHandler = issueHandler(log, { findIssued: async () => null, issue: async () => { throw budgetErr } })
+  const budgetOut = await budgetHandler(job, {})
+  assert.equal(budgetOut[0].value, false)
+  assert.match(budgetOut[1].value, /cấp duyệt cao hơn/)
 })
 
 test('a retry after a committed issue returns the existing document without re-running the rule', async () => {
@@ -253,17 +266,12 @@ test('settings that cannot be read stop the paper: a wrong name could not be cor
   assert.equal(seen.ledger, undefined)
 })
 
-test('through the real handler, settings that cannot be read return the request with the system error, and nothing is written', async (t) => {
+test('through the real handler, settings that cannot be read re-throw for worker retry, log the read, and write nothing', async (t) => {
   clearConfigCache()
   t.mock.method(console, 'warn', () => {})
   const seen = mockIssuing(t, [], { configDown: true })
   const errors = []
-  const out = await issueHandler({ info() {}, error: (entry) => errors.push(entry) })(ISSUE_JOB, ISSUE_VARS)
-  assert.deepEqual(out, [
-    { name: 'issued', type: 'boolean', value: false },
-    { name: 'issueError', type: 'string', value: 'Lỗi hệ thống khi cấp văn bản, vui lòng duyệt lại' },
-  ])
-  // Any other failure answers the same message: the log says it was this read.
+  await assert.rejects(() => issueHandler({ info() {}, error: (entry) => errors.push(entry) })(ISSUE_JOB, ISSUE_VARS))
   assert.match(errors[0].detail, /cau_hinh/)
   assert.equal(seen.filePut, undefined)
   assert.equal(seen.ledger, undefined)
