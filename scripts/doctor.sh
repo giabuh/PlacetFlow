@@ -104,4 +104,23 @@ else
   bad "Node.js: ${nver:-chưa cài} (cần >= 22 để nạp dữ liệu mẫu)" "Cài Node.js 22 LTS từ https://nodejs.org"
 fi
 
+# 8. Running stack (only when it is up; a stopped stack is not a failure of the host)
+check_stack() {
+  local running gw sick code issuer
+  running=$(docker compose ps --status running --services 2>/dev/null || true)
+  if [ -z "$running" ]; then echo "ℹ Hệ thống chưa chạy: bỏ qua phần kiểm dịch vụ (./scripts/up.sh để dựng)"; return; fi
+  gw=${PLACETFLOW_URL:-http://localhost:${GATEWAY_PORT:-9080}}
+  sick=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' 2>/dev/null \
+    | awk '$4 == "unhealthy" || $4 == "starting" || $2 == "restarting" || ($2 == "exited" && $3 != 0) {printf "%s(%s%s) ", $1, $2, ($4 != "" ? "/" $4 : "")}' || true)
+  if [ -z "$sick" ]; then ok "Dịch vụ: mọi container đang chạy đều khỏe"
+  else bad "Dịch vụ chưa khỏe: $sick" "Đợi 20–30 giây rồi chạy lại (storage cần ~20 giây sau sao lưu); nếu vẫn lỗi: docker compose logs --tail 50 <tên dịch vụ>"; fi
+  code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$gw/" 2>/dev/null || true)
+  if [ "${code:-000}" -ge 200 ] && [ "${code:-000}" -lt 500 ] 2>/dev/null; then ok "Ứng dụng: $gw trả HTTP $code"
+  else bad "Ứng dụng: $gw không trả lời (HTTP ${code:-000})" "Kiểm docker compose ps và docker compose logs gateway app; nếu địa chỉ khác, đặt PLACETFLOW_URL trong .env"; fi
+  issuer=$(curl -sf -m 5 "$gw/auth/realms/placetflow/.well-known/openid-configuration" 2>/dev/null | jq -r .issuer 2>/dev/null || true)
+  if [ -n "$issuer" ] && [ "$issuer" != null ]; then ok "Keycloak: realm placetflow trả lời (issuer $issuer)"
+  else bad "Keycloak: realm placetflow không trả lời" "Keycloak khởi động lại mất ~10 giây, đăng nhập lỗi 500/502 khoảng 6 giây rồi tự lành; chờ rồi chạy lại, nếu vẫn lỗi: docker compose logs --tail 50 keycloak"; fi
+}
+check_stack
+
 exit $fail
