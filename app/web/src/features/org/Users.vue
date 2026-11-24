@@ -3,13 +3,14 @@
 <script setup>
 import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { api, kc } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
+import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
 import { toast } from '../../ui/toast.js'
 import { input } from '../../ui/classes.js'
 import { toneOf } from '../../ui/status.js'
 import { roleName } from '../../layout/nav.js'
 import { t, T } from '../../core/terms.js'
 import { debounce } from '../../core/debounce.js'
+import { dangDuyet, lockWarning } from './lock.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -175,14 +176,25 @@ const setPassword = () => run('Đang đặt mật khẩu…', async () => {
 // --- lock / unlock ---
 const lockFor = ref(null)
 const lockError = ref('')
+const lockWarn = ref(null) // set by a 409 DANG_DUYET: the second press of "Vẫn khóa" sends force
+const navigate = inject(NAVIGATE)
 const setEnabled = (row, enabled) => run(enabled ? 'Đang mở khóa…' : 'Đang khóa…', async () => {
-  const ok = await attempt(() => api(`/users/${encodeURIComponent(row.id)}/enabled`, { method: 'POST', body: { enabled } }), enabled ? null : lockError)
+  const force = !enabled && !!lockWarn.value
+  const ok = await attempt(async () => {
+    try { await api(`/users/${encodeURIComponent(row.id)}/enabled`, { method: 'POST', body: force ? { enabled, force } : { enabled } }) } catch (e) {
+      const warn = !enabled && dangDuyet(e)
+      if (!warn) throw e
+      lockWarn.value = warn
+      throw Object.assign(new Error(lockWarning(warn, row.username, t('donVi'), t('nguoiDuyet'))), { status: 409 })
+    }
+  }, enabled ? null : lockError)
   if (!ok) return
   lockFor.value = null
+  lockWarn.value = null
   toast({ title: enabled ? `Đã mở khóa ${row.username}` : `Đã khóa ${row.username}` })
   await load()
 })
-const openLock = (row) => { lockFor.value = row; lockError.value = '' }
+const openLock = (row) => { lockFor.value = row; lockError.value = ''; lockWarn.value = null }
 
 onMounted(() => {
   loadUnits()
@@ -293,7 +305,9 @@ watch(inject(RELOAD), () => { loadUnits(); load() })
   </UiDialog>
 
   <UiDialog :open="!!lockFor" danger title="Khóa tài khoản" :description="`${lockFor?.username ?? ''} sẽ không đăng nhập được cho đến khi được mở khóa.`"
-    confirm-label="Khóa" :busy="!!busy" @close="lockFor = null" @confirm="setEnabled(lockFor, false)">
-    <UiAlert v-if="lockError" tone="error">{{ lockError }}</UiAlert>
+    :confirm-label="lockWarn ? 'Vẫn khóa' : 'Khóa'" :busy="!!busy" @close="lockFor = null" @confirm="setEnabled(lockFor, false)">
+    <UiAlert v-if="lockWarn" tone="wait">{{ lockError }}</UiAlert>
+    <UiAlert v-else-if="lockError" tone="error">{{ lockError }}</UiAlert>
+    <UiButton v-if="lockWarn" variant="link" class="mt-2" @click="lockFor = null; navigate('units')">Mở trang {{ T('donVi') }}</UiButton>
   </UiDialog>
 </template>
