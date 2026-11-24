@@ -105,9 +105,17 @@ async function waitingOf({ svc, units, viewer, item }) {
   if (item.code !== 'overdue') throw new HttpError(422, 'Mục này không có hồ sơ đang chờ')
   const f = item.facts
   const groups = viewer.leader ? null : units.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
-  const res = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...(UUID.test(f.processKey) ? { processDefinitionId: f.processKey } : { processDefinitionKey: f.processKey }), taskDefinitionKey: f.stepKey,
-    createdBefore: new Date(Date.now() - OVERDUE_HOURS * HOUR).toISOString(), includeProcessVariables: true, size: 100, ...(groups && { candidateGroupIn: groups }) } })
-  return Promise.all(res.data.filter((t) => !t.assignee).map(async (t) => {
+  const body = { ...(UUID.test(f.processKey) ? { processDefinitionId: f.processKey } : { processDefinitionKey: f.processKey }), taskDefinitionKey: f.stepKey,
+    createdBefore: new Date(Date.now() - OVERDUE_HOURS * HOUR).toISOString(), includeProcessVariables: true, ...(groups && { candidateGroupIn: groups }) }
+  // Every page, like the inbox: the bulletin counts all overdue reviews, so the list behind it must not stop at 100.
+  // shortcut: stops at 2000 tasks, as the inbox does.
+  const data = []
+  for (let start = 0; start < 2000; start += 100) {
+    const page = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, start, size: 100 } })
+    data.push(...page.data)
+    if (page.data.length < 100) break
+  }
+  return Promise.all(data.filter((t) => !t.assignee).map(async (t) => {
     const links = (await gw(svc, `/workflow/runtime/tasks/${enc(t.id)}/identitylinks`)).filter((l) => l.type === 'candidate')
     return { ...t, groups: links.filter((l) => l.group).map((l) => l.group), users: links.filter((l) => l.user).map((l) => l.user) }
   }))
