@@ -183,7 +183,7 @@ const setEnabled = (row, enabled) => run(enabled ? 'Đang mở khóa…' : 'Đan
   const ok = await attempt(async () => {
     try { await api(`/users/${encodeURIComponent(row.id)}/enabled`, { method: 'POST', body: force ? { enabled, force } : { enabled } }) } catch (e) {
       const warn = !enabled && dangDuyet(e)
-      if (!warn) throw e
+      if (!warn) { lockWarn.value = null; throw e } // another error shows as an error, and the next press checks again
       lockWarn.value = warn
       throw Object.assign(new Error(lockWarning(warn, row.username, t('donVi'), t('nguoiDuyet'))), { status: 409 })
     }

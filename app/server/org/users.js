@@ -176,7 +176,8 @@ export function userRoutes(app, { idp, gw, bffToken, w, onOrgChange = () => {} }
       try { openTasks = await openTasksOf(req, u, [...new Set(units.map((x) => x.nhom_truong))]) } catch (e) { req.log.warn({ detail: e.detail ?? e.message }, 'open tasks not counted') }
       if (units.length || openTasks !== 0) {
         const left = openTasks === null ? 'chưa đếm được số việc đang chờ' : `còn ${openTasks} việc đang chờ`
-        const message = `${u.username} đang là ${await w('nguoiDuyet')} của ${units.length} ${await w('donVi')} và ${left}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${await w('nguoiDuyet')} trước.`
+        const head = units.length ? `đang là ${await w('nguoiDuyet')} của ${units.length} ${await w('donVi')} và ` : ''
+        const message = `${u.username} ${head}${left}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${await w('nguoiDuyet')} trước.`
         return reply.code(409).send({ code: DANG_DUYET, message, units: units.map((x) => ({ id: x.ma_dv, name: x.ten })), openTasks })
       }
     }

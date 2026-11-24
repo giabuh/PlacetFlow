@@ -8,5 +8,5 @@ export function lockWarning({ units, openTasks }, username, unitWord = 'đơn v�
   const parts = []
   if (units.length) parts.push(`là ${approverWord} của ${unitWord} ${units.map((u) => u.name).join(', ')}`)
   parts.push(openTasks === null ? 'chưa đếm được số việc đang chờ' : openTasks > 0 ? `còn ${openTasks} việc đang chờ` : 'không còn việc đang chờ')
-  return `${username} ${parts.join(' và ')}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${approverWord} ở trang ${unitWord} trước, hoặc khóa luôn nếu đã tính rồi.`
+  return `${username} ${parts.join(' và ')}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${approverWord} ở trang ${unitWord} trước, hoặc bấm Vẫn khóa nếu đã sắp xếp xong.`
 }

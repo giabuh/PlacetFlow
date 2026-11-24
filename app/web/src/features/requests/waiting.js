@@ -11,5 +11,5 @@ export function waitingLine(tl, now = Date.now()) {
   const since = Date.parse(tl.waitingSince)
   if (!Number.isFinite(since)) return ''
   const days = Math.max(0, Math.floor((now - since) / DAY))
-  return `Đang chờ ${tl.status} từ ${dateTime(tl.waitingSince)} (${days} ngày)`
+  return `Đang chờ ${tl.status} từ ${dateTime(tl.waitingSince)} (${days ? `${days} ngày` : 'dưới 1 ngày'})`
 }
