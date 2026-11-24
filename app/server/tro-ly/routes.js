@@ -2,8 +2,11 @@
 // The assistant's web door and its log. The asker is always the signed-in person: no field of the body names anyone.
 import { HttpError } from '../errors.js'
 import { TEXT } from './tro-ly.js'
-import { trangOf, truocOf, docTrang as readPage } from './ngu-canh.js'
+import { trangOf, truocOf, nhapOf, docTrang as readPage } from './ngu-canh.js'
 import { docViecCho } from './viec-cho.js'
+import { nhanKhaNang, traLoiKhaNang } from './kha-nang.js'
+import { nhanSuaNhap } from './de-nghi.js'
+import { viewerOf } from '../ekg/ban-tin.js'
 import { MIN, MAX } from './lenh.js'
 import { thongKe, KENH, KET_QUA } from './nhat-ky.js'
 
@@ -48,6 +51,26 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
   }
   const docNganSach = gw && bffToken ? async () => gw(await bffToken(), '/data/ekg_ngan_sach') : null
   const docTrang = deps.docTrang ?? ((page, req) => readPage(page, getAs(req), { docNganSach }))
+  // Capability permissions come strictly from existing product mechanisms (processCatalog, vai_tro.phong_ban, ns_don_vi.nhom_truong, app.chat),
+  // never hard-coded role names, never scanning /api/tasks, never calling an LLM.
+  const docQuyenKhaNang = deps.docQuyenKhaNang ?? (async (req) => {
+    const roles = req.user?.roles ?? []
+    const svc = bffToken ? await bffToken().catch(() => null) : null
+    const [processes, roleRows, unitRows] = await Promise.all([
+      app.processCatalog ? app.processCatalog(req.user, req.log).catch(() => []) : Promise.resolve([]),
+      gw && svc ? gw(svc, '/data/vai_tro?select=ma,phong_ban').catch(() => []) : Promise.resolve([]),
+      gw && svc ? gw(svc, '/data/ns_don_vi?select=ma_dv,nhom_truong').catch(() => []) : Promise.resolve([]),
+    ])
+    const reviewing = new Set((Array.isArray(roleRows) ? roleRows : []).filter((r) => r?.phong_ban).map((r) => r.ma))
+    const viewer = viewerOf(roles, Array.isArray(unitRows) ? unitRows : [])
+    return {
+      coGui: Array.isArray(processes) && processes.length > 0,
+      coDuyet: roles.some((r) => reviewing.has(r)),
+      coNhac: viewer.leader || viewer.heads.length > 0,
+      coGiaoTam: viewer.leader,
+      chatBat: Boolean(app.chat),
+    }
+  })
 
   app.get('/api/tro-ly/suy-luan', ROUTE_LIMIT, async (req, reply) => {
     const q = typeof req.query?.cau === 'string' ? req.query.cau.trim() : ''
@@ -66,6 +89,36 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
     const ping = setInterval(() => { if (!closed) try { raw.write(': ping\n\n') } catch { closed = true } }, deps.pingMs ?? 15_000)
     try {
       const page = trangOf(req.query)
+      const truoc = truocOf(req.query)
+      const nhap = nhapOf(req.query)
+      const soanMoi = req.query?.soan === '1'
+      // Capability & quick-approval condition questions answer deterministically before docTrang, lamGiup, or any LLM call.
+      const kn = nhanKhaNang(q, page)
+      if (kn) {
+        const start = Date.now()
+        const quyen = await docQuyenKhaNang(req)
+        const out = traLoiKhaNang(kn, { quyen, trang: page })
+        send('buoc', { ma: 'kha-nang', loai: 'hieu', trangThai: 'xong', nhan: 'Xem khả năng hỗ trợ' })
+        nhatKy.ghi({ username: req.user.username, ho_ten: req.user.name ?? '', roles: req.user.roles ?? [], kenh: 'web', kenh_ten: '', lenh: null,
+          cau_hoi: q.slice(0, 2000), cach: 'luat', ket_qua: 'tra-loi', tra_loi: out.answer.text || (out.khaNang?.danhSach ?? []).map((x) => x.ten).join(', '), so_can_cu: 0, ms: Date.now() - start })
+        send('ket-qua', { ...out, citations: [], steps: [], search: null, cach: 'kha-nang', rieng: false, deNghi: null, trang: page, nguCanhLoi: false })
+        clearInterval(ping)
+        if (!closed) raw.end()
+        return
+      }
+      // Follow-up edit on an active draft (Chặng 2): updates only the requested field(s) before docTrang/lamGiup so "Bổ sung lý do..." is never misread as a review action.
+      if (nhap && deNghi?.sua && nhanSuaNhap(q, nhap, truoc)) {
+        const start = Date.now()
+        send('buoc', { ma: 'sua-nhap', loai: 'de-nghi', trangThai: 'dang', nhan: 'Cập nhật bản nháp' })
+        const out = await deNghi.sua(req.user, nhap, q)
+        send('buoc', { ma: 'sua-nhap', loai: 'de-nghi', trangThai: 'xong', nhan: 'Cập nhật bản nháp', chiTiet: out.deNghi?.name ?? 'Cần làm rõ mục cần sửa' })
+        nhatKy.ghi({ username: req.user.username, ho_ten: req.user.name ?? '', roles: req.user.roles ?? [], kenh: 'web', kenh_ten: '', lenh: null,
+          cau_hoi: q.slice(0, 2000), cach: out.aiNgoai ? 'ai' : 'luat', ket_qua: 'tra-loi', tra_loi: out.answer.text, so_can_cu: 0, ms: Date.now() - start })
+        send('ket-qua', { ...out, citations: [], steps: [], search: null, cach: 'sua-nhap', rieng: false, trang: null, nguCanhLoi: false })
+        clearInterval(ping)
+        if (!closed) raw.end()
+        return
+      }
       let nguCanh = null
       if (page) {
         send('buoc', { ma: 'trang', loai: 'trang', trangThai: 'dang', nhan: 'Đọc trang đang mở' })
@@ -75,7 +128,7 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
       }
       // A request to do something on this page (spec AI làm giúp người duyệt): the card to confirm, and Hỏi đáp is not asked.
       const start = Date.now()
-      const lg = page && lamGiup ? await lamGiup.thu({ text: q, trang: page, get: getAs(req), post: postAs(req), user: req.user }) : null
+      const lg = page && lamGiup && !soanMoi ? await lamGiup.thu({ text: q, trang: page, get: getAs(req), post: postAs(req), user: req.user }) : null
       if (lg) {
         send('buoc', { ma: 'lam-giup', loai: 'lam-giup', trangThai: 'xong', nhan: 'Chuẩn bị việc', chiTiet: lg.hanhDong?.tieuDe ?? lg.answer.text })
         nhatKy.ghi({ username: req.user.username, ho_ten: req.user.name ?? '', roles: req.user.roles ?? [], kenh: 'web', kenh_ten: '', lenh: null,
@@ -85,11 +138,10 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
         if (!closed) raw.end()
         return
       }
-      const truoc = truocOf(req.query)
       const nguon = nguonAs(app, req.headers.authorization)
       const out = await troLy.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh, truoc, nguon })
       let draft = null
-      if (out.chi && deNghi) {
+      if ((out.chi || soanMoi) && deNghi) {
         send('buoc', { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })
         draft = await deNghi.soan(req.user, q).catch((err) => {
           log.warn({ err }, 'tro ly: the request could not be drafted')
@@ -100,7 +152,10 @@ export function troLyRoutes(app, { troLy, troLyChat, nhatKy, deNghi, lamGiup, lo
             ...draft.dieu.map((d) => ({ key: `Clause:${d.ma}#${d.ref}`, kind: 'Clause', nhan: [d.ref, d.tieuDe].filter(Boolean).join(': ') }))] }
           : { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'loi', nhan: 'Soạn sẵn đề nghị', chiTiet: 'Không có quy trình phù hợp mà bạn được gửi' })
       }
-      send('ket-qua', { ...out, ...(draft?.aiNgoai && { aiNgoai: true }), deNghi: draft, trang: nguCanh ? page : null, nguCanhLoi: Boolean(page && !nguCanh) })
+      const answer = soanMoi && !out.chi && draft
+        ? { text: `Đã soạn bản nháp "${draft.name}". Anh/chị kiểm tra lại, nhắn thêm để sửa hoặc mở bản nháp để gửi.`, by: 'tro-ly' }
+        : out.answer
+      send('ket-qua', { ...out, answer, ...(draft?.aiNgoai && { aiNgoai: true }), deNghi: draft, trang: nguCanh ? page : null, nguCanhLoi: Boolean(page && !nguCanh) })
     } catch (err) {
       if (!(err instanceof HttpError)) log.error({ err }, 'tro ly stream failed')
       send('loi', { message: err instanceof HttpError ? err.message : 'Trợ lý chưa trả lời được, hãy thử lại' })

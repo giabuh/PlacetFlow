@@ -29,7 +29,30 @@ export const suggestionsFor = (examples, tin, n = 3) => examples.filter((e) => !
 // The previous turn for the server: the last answer in the talk (the whole question it answered, its text cut short, the question it asked back).
 export function truocTu(tin) {
   const m = tin.at(-1)
-  if (!m?.ai || !m.answer?.answer?.text) return ''
+  if (!m?.ai || !m.answer?.answer?.text || m.answer?.khongTruoc) return ''
   const t = { cau: (m.answer.hieuLa ?? m.cau ?? '').slice(0, 300), traLoi: m.answer.answer.text.slice(0, 600), ...(m.answer.hoiLai && { hoiLai: m.answer.hoiLai }) }
   return `&truoc=${encodeURIComponent(JSON.stringify(t))}`
 }
+
+// Latest draft created or edited in the current talk; cleared automatically when the user starts a fresh talk ("Trò chuyện mới").
+export function banNhapHienTai(tin) {
+  for (let i = tin.length - 1; i >= 0; i--) {
+    const m = tin[i]
+    if (m?.ai && m.answer?.deNghi?.key) {
+      const d = m.answer.deNghi
+      const cau = d.moTa ?? m.cau
+      return { key: d.key, values: d.values ?? {}, ...(cau && { cau: String(cau).slice(0, 450) }) }
+    }
+  }
+  return null
+}
+
+export function nhapTu(tin) {
+  const d = banNhapHienTai(tin)
+  if (!d) return ''
+  const json = JSON.stringify(d)
+  return json.length <= 3200 ? `&nhap=${encodeURIComponent(json)}` : ''
+}
+
+// Flags the turn immediately following clicking "Soạn đề nghị" so descriptions without an amount still open the draft flow.
+export const soanTu = (tin) => (tin.at(-1)?.ai && tin.at(-1)?.answer?.dangSoan ? '&soan=1' : '')

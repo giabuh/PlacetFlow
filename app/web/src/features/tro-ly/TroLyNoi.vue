@@ -14,24 +14,27 @@ import { giuNhap } from './nhap.js'
 import { gon } from './gon.js'
 import { budgetBar } from '../ekg/impact.js'
 import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.js'
-import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu } from './hoi-thoai.js'
+import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu } from './hoi-thoai.js'
 import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG } from './ngu-canh.js'
 import { revealTarget } from '../../core/target.js'
 import BuocSuyLuan from './BuocSuyLuan.vue'
 import GoiYTroLy from './GoiYTroLy.vue'
 import GiaDiem from './GiaDiem.vue'
 import TheLamGiup from './TheLamGiup.vue'
+import TheKhaNang from './TheKhaNang.vue'
+import TheBanNhap from './TheBanNhap.vue'
 import NutDoThi from '../ekg/NutDoThi.vue'
 import UiButton from '../../ui/UiButton.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
-defineProps({ busy: String })
+const props = defineProps({ busy: String, openStream: { type: Function, default: stream } })
 const SIZE = 56
 const store = (() => { try { return localStorage } catch { return null } })()
 const user = kc.tokenParsed?.preferred_username
 const sid = kc.tokenParsed?.sid ?? kc.sessionId
 
 const open = ref(false)
+const expanded = ref(false)
 const tin = ref(readTalk(store, user, sid))
 watch(tin, (v) => writeTalk(store, user, sid, v), { deep: true })
 const question = ref('')
@@ -55,7 +58,7 @@ async function show() {
   open.value = true
   await nextTick()
   scrollDown()
-  box.value?.focus()
+  box.value?.focus?.()
 }
 const scrollDown = () => { if (list.value) list.value.scrollTop = list.value.scrollHeight }
 
@@ -66,6 +69,8 @@ async function send(text = question.value, shown = null) {
   if (!canAsk(text, loading.value)) return
   const cau = text.trim().slice(0, MAX)
   const truoc = truocTu(tin.value)
+  const nhap = nhapTu(tin.value)
+  const soan = soanTu(tin.value)
   const page = trang.value ? { ...trang.value } : null
   question.value = ''
   tin.value = [...tin.value, { ai: false, text: shown ?? cau }]
@@ -75,7 +80,7 @@ async function send(text = question.value, shown = null) {
   await nextTick(); scrollDown()
   abort = new AbortController()
   try {
-    const answer = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}${truoc}`, { signal }),
+    const answer = await docSuyLuan({ open: (signal) => props.openStream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}${truoc}${nhap}${soan}`, { signal }),
       onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e); nextTick(scrollDown) }, signal: abort.signal })
     // The page it was asked on, so its ↗ shows only while the person is still there.
     tin.value = [...tin.value, { ai: true, cau, answer, trang: answer.trang ? page : null }]
@@ -112,25 +117,77 @@ const lastAi = computed(() => tin.value.findLastIndex((m) => m.ai))
 // A prepared action's outcome stays with its message, so the card shows as done after a reload.
 const ghiKetQua = (i, k) => { tin.value = tin.value.map((m, j) => (j === i ? { ...m, ketQua: { ...m.ketQua, ...k } } : m)) }
 
+async function dienVaoO(text) {
+  question.value = String(text ?? '').slice(0, MAX)
+  await nextTick()
+  box.value?.focus?.()
+}
+async function chayKhaNang(btn) {
+  if (!btn) return
+  if (btn.loai === 'mo-trang' && btn.trang) {
+    navigate?.(btn.trang)
+    return
+  }
+  if (btn.loai === 'gui' && btn.cau) {
+    send(btn.cau, btn.nhan === btn.cau ? null : btn.nhan)
+    return
+  }
+  if (btn.loai === 'dien-o' && btn.cau) {
+    await dienVaoO(btn.cau)
+    return
+  }
+  if (btn.loai === 'soan') {
+    // Keep whatever text the user already typed in `question`; append the short prompt bubble once and focus the input.
+    const last = tin.value.at(-1)
+    if (!(last?.ai && last.answer?.khongTruoc && last.answer?.answer?.text === btn.loiHoi)) {
+      tin.value = [...tin.value, {
+        ai: true,
+        cau: btn.nhan,
+        answer: {
+          answer: { text: btn.loiHoi, by: 'tro-ly' },
+          citations: [],
+          steps: [],
+          search: null,
+          goiYNhap: btn.goiY ? [btn.goiY] : [],
+          khongTruoc: true,
+          dangSoan: true,
+        },
+        trang: null,
+      }]
+    }
+    await nextTick()
+    scrollDown()
+    box.value?.focus?.()
+  }
+}
+
 const goiYOf = (m) => m.answer?.chi?.goiY ?? null
 const barOf = (m) => {
   const n = goiYOf(m)?.nganSach
   return n && budgetBar({ limit: n.han, approved: n.daDung, pending: 0, amount: n.khoanNay })
 }
-// "Mở biểu mẫu đã điền": the draft goes to its form; the person checks it and presses Gửi there.
+// "Mở bản nháp": hands the latest draft to its form and closes the panel so the user reviews and presses Gửi there.
 function moBieuMau(m) {
   if (!m.answer?.deNghi) return
-  giuNhap(m.answer.deNghi, m.cau, m.answer.aiNgoai)
+  giuNhap(m.answer.deNghi, m.answer.deNghi.moTa ?? m.cau, m.answer.aiNgoai)
+  closePanel()
   navigate?.('start', { key: m.answer.deNghi.key })
 }
 
 // The launcher: dragged anywhere on screen (kept in this browser), a press without moving opens or closes.
 const SPOT_KEY = 'placetflow-tro-ly-vi-tri'
 const spot = ref({ right: 16, bottom: 16 })
-const view = ref({ w: 1440, h: 900 })
+const view = ref({ w: 1440, h: 900, top: 0, kbOpen: false })
 const fit = () => {
-  view.value = { w: innerWidth, h: innerHeight }
+  const vv = globalThis.visualViewport
+  const w = Math.round(vv?.width || innerWidth)
+  const h = Math.round(vv?.height || innerHeight)
+  const top = Math.round(vv?.offsetTop ?? 0)
+  const wasKb = view.value.kbOpen
+  const kbOpen = innerHeight - h > 100
+  view.value = { w, h, top, kbOpen }
   spot.value = clampSpot(spot.value, innerWidth, innerHeight, SIZE)
+  if (!wasKb && kbOpen && open.value) nextTick(scrollDown)
 }
 let drag = null
 function down(e) {
@@ -153,20 +210,45 @@ function up() {
   if (moved) { try { store?.setItem(SPOT_KEY, JSON.stringify(spot.value)) } catch { /* the spot is a convenience */ } return }
   toggle()
 }
-const toggle = () => (open.value ? (open.value = false) : show())
-// The window sits beside the launcher, on the side with room; on a phone it takes the screen.
+const closePanel = () => { open.value = false; expanded.value = false }
+const toggle = () => (open.value ? closePanel() : show())
+const fabHidden = computed(() => expanded.value || (open.value && view.value.w < 640 && view.value.kbOpen))
+
+async function toggleExpand() {
+  const el = box.value
+  const start = typeof el?.selectionStart === 'number' ? el.selectionStart : null
+  const end = typeof el?.selectionEnd === 'number' ? el.selectionEnd : null
+  const hadText = Boolean(question.value)
+  expanded.value = !expanded.value
+  await nextTick()
+  scrollDown()
+  if (el && hadText) {
+    el.focus?.()
+    if (start !== null && end !== null) el.setSelectionRange?.(start, end)
+  }
+}
+
+// The window sits beside the launcher, on the side with room; when expanded it covers the workspace cleanly.
+// On a phone (including when the virtual keyboard shrinks visualViewport), the panel stays docked inside the visible height.
 const PANEL_W = 384
 const panelStyle = computed(() => {
-  const { w, h } = view.value
-  if (w < 640) return { left: '12px', right: '12px', top: '12px', bottom: `${spot.value.bottom + SIZE + 8}px`, transformOrigin: 'bottom right' }
+  const { w, h, top, kbOpen } = view.value
+  if (expanded.value) {
+    const pad = w < 640 ? (kbOpen ? 0 : 8) : 16
+    return { left: `${pad}px`, right: `${pad}px`, top: `${top + pad}px`, height: `${Math.max(220, h - pad * 2)}px`, transformOrigin: 'center center' }
+  }
+  if (w < 640) {
+    if (kbOpen) return { left: '8px', right: '8px', top: `${top + 8}px`, height: `${Math.max(220, h - 16)}px`, transformOrigin: 'bottom right' }
+    return { left: '12px', right: '12px', top: `${top + 12}px`, height: `${Math.max(240, h - spot.value.bottom - SIZE - 20)}px`, transformOrigin: 'bottom right' }
+  }
   const height = Math.min(620, h - 32)
   const btnTop = h - spot.value.bottom - SIZE
   const btnLeft = w - spot.value.right - SIZE
   const clampX = (x) => Math.min(Math.max(16, x), w - PANEL_W - 16)
   const clampY = (y) => Math.min(Math.max(16, y), h - height - 16)
   // It grows out of the launcher and shrinks back into it, as a messenger bubble does.
-  const px = (left, top) => ({ left: `${left}px`, top: `${top}px`, height: `${height}px`,
-    transformOrigin: `${btnLeft + SIZE / 2 - left}px ${btnTop + SIZE / 2 - top}px` })
+  const px = (left, topY) => ({ left: `${left}px`, top: `${topY}px`, height: `${height}px`,
+    transformOrigin: `${btnLeft + SIZE / 2 - left}px ${btnTop + SIZE / 2 - topY}px` })
   // Above or below when it fits there, else to the side, so the window never covers its own button.
   if (btnTop - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop - 8 - height)
   if (spot.value.bottom - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop + SIZE + 8)
@@ -174,41 +256,64 @@ const panelStyle = computed(() => {
   return px(clampX(left), clampY(btnTop + SIZE / 2 - height / 2))
 })
 
-const onKey = (e) => { if (e.key === 'Escape' && open.value) open.value = false }
+const onKey = (e) => {
+  if (e.key !== 'Escape' || !open.value) return
+  if (expanded.value) { expanded.value = false; return }
+  open.value = false
+}
 // Going to another page closes the window (the talk stays), so the page it leads to is not hidden.
-const shut = () => { open.value = false }
+const shut = () => { closePanel() }
 onMounted(() => {
   addEventListener('hashchange', shut)
   try { const s = JSON.parse(store?.getItem(SPOT_KEY) ?? 'null'); if (s) spot.value = s } catch { /* default spot */ }
   fit()
   addEventListener('keydown', onKey)
   addEventListener('resize', fit)
+  globalThis.visualViewport?.addEventListener?.('resize', fit)
+  globalThis.visualViewport?.addEventListener?.('scroll', fit)
 })
-onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListener('resize', fit); removeEventListener('hashchange', shut) })
+onBeforeUnmount(() => {
+  removeEventListener('keydown', onKey)
+  removeEventListener('resize', fit)
+  removeEventListener('hashchange', shut)
+  globalThis.visualViewport?.removeEventListener?.('resize', fit)
+  globalThis.visualViewport?.removeEventListener?.('scroll', fit)
+})
 </script>
 
 <template>
   <div class="vao-rieng print:hidden">
+    <div v-if="open && expanded" class="fixed inset-0 z-30 bg-ink/25" aria-hidden="true" @click="expanded = false"></div>
     <Transition enter-from-class="opacity-0 scale-50" leave-to-class="opacity-0 scale-75"
       enter-active-class="transition duration-250 ease-out motion-reduce:transition-none" leave-active-class="transition duration-150 ease-in motion-reduce:transition-none">
     <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý" :style="panelStyle"
-      class="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-ash bg-canvas shadow-overlay sm:w-chat">
-      <header class="flex items-center gap-3 border-b border-ash px-4 py-3">
-        <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue text-canvas" aria-hidden="true">
-          <svg viewBox="0 0 24 24" class="size-5" fill="currentColor"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></svg>
-        </span>
-        <div class="min-w-0 flex-1">
-          <h2 class="text-title font-semibold text-charcoal">Trợ lý</h2>
-          <p v-if="trang" class="truncate text-micro text-blue">Đang xem: {{ moTaTrang(trang) }}</p>
-          <p v-else class="truncate text-micro text-fog">Trả lời từ dữ liệu bạn được xem, kèm nguồn</p>
+      class="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-ash bg-canvas shadow-overlay"
+      :class="expanded ? '' : 'sm:w-chat'">
+      <header class="shrink-0 border-b border-ash px-3 py-2.5">
+        <div class="mx-auto flex w-full items-center gap-1.5" :class="expanded && 'max-w-chat-wide'">
+          <span class="flex size-8 shrink-0 items-center justify-center rounded-pill bg-blue text-canvas" aria-hidden="true">
+            <svg viewBox="0 0 24 24" class="size-4" fill="currentColor"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></svg>
+          </span>
+          <div class="min-w-0 flex-1">
+            <h2 class="text-title font-semibold text-charcoal">Trợ lý</h2>
+            <p v-if="trang" class="truncate text-micro text-blue">Đang xem: {{ moTaTrang(trang) }}</p>
+            <p v-else class="truncate text-micro text-fog">Trả lời từ dữ liệu bạn được xem, kèm nguồn</p>
+          </div>
+          <button v-if="tin.length" type="button" class="shrink-0 cursor-pointer rounded-pill px-1.5 py-1 text-micro whitespace-nowrap text-steel hover:bg-paper" @click="fresh">Trò chuyện mới</button>
+          <button id="tro-ly-mo-rong" type="button" :aria-label="expanded ? 'Thu nhỏ' : 'Mở rộng'" :title="expanded ? 'Thu nhỏ' : 'Mở rộng'" :aria-pressed="expanded"
+            class="flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-pill px-1.5 text-micro font-medium whitespace-nowrap text-steel hover:bg-paper" @mousedown.prevent @click="toggleExpand">
+            <svg v-if="!expanded" viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
+            <svg v-else viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7" /></svg>
+            <span class="hidden sm:inline">{{ expanded ? 'Thu nhỏ' : 'Mở rộng' }}</span>
+          </button>
+          <button type="button" aria-label="Đóng trợ lý" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pill text-steel hover:bg-paper" @click="closePanel">
+            <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </div>
-        <button v-if="tin.length" type="button" class="cursor-pointer rounded-pill px-2 py-1 text-micro text-steel hover:bg-paper" @click="fresh">Trò chuyện mới</button>
-        <button type="button" aria-label="Đóng trợ lý" class="flex size-8 cursor-pointer items-center justify-center rounded-pill text-steel hover:bg-paper" @click="open = false">
-          <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-        </button>
       </header>
 
-      <div ref="list" class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-paper-soft px-3 py-4" aria-live="polite">
+      <div ref="list" class="min-h-0 flex-1 overflow-y-auto bg-paper-soft px-3 py-4" aria-live="polite">
+        <div class="mx-auto flex w-full flex-col gap-3" :class="expanded && 'max-w-chat-wide'">
         <div class="flex items-end gap-2">
           <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
           <p class="max-w-4/5 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
@@ -222,17 +327,23 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
           </div>
           <div v-else class="flex items-end gap-2">
             <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
-            <p v-if="m.error" class="max-w-4/5 rounded-lg rounded-bl-input bg-red-tint px-3.5 py-2.5 text-small text-red-deep" role="alert">{{ m.error }}</p>
-            <div v-else class="flex min-w-0 max-w-4/5 flex-col gap-2 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
+            <p v-if="m.error" class="min-w-0 flex-1 rounded-lg rounded-bl-input bg-red-tint px-3.5 py-2.5 text-small text-red-deep sm:flex-initial sm:max-w-4/5" role="alert">{{ m.error }}</p>
+            <div v-else class="flex min-w-0 flex-1 flex-col gap-2 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal sm:flex-initial sm:max-w-4/5">
               <p v-if="m.answer.nguCanhLoi" class="text-micro text-amber">Không đọc được trang đang mở, câu trả lời dựa trên dữ liệu chung.</p>
               <p v-if="m.answer.hieuLa" class="text-micro text-fog">Hiểu là: {{ m.answer.hieuLa }}</p>
-              <p class="whitespace-pre-line wrap-anywhere">{{ m.answer.answer.text }}</p>
+              <p v-if="m.answer.answer.text" class="whitespace-pre-line wrap-anywhere">{{ m.answer.answer.text }}</p>
+              <TheKhaNang v-if="m.answer.khaNang" :k="m.answer.khaNang" :disabled="loading || !!busy" @hanh-dong="chayKhaNang" />
+              <div v-if="m.answer.goiYNhap?.length" class="flex flex-wrap gap-1.5 pt-0.5">
+                <button v-for="g in m.answer.goiYNhap" :key="g" type="button" :disabled="loading || !!busy"
+                  class="cursor-pointer rounded-input border border-blue bg-paper px-2.5 py-1 text-left text-micro font-medium text-blue hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere"
+                  @click="dienVaoO(g)">{{ g }}</button>
+              </div>
               <TheLamGiup v-if="m.answer.hanhDong" :h="m.answer.hanhDong" :ket-qua="m.ketQua ?? null" :trang="trang"
                 @xong="(k) => ghiKetQua(i, k)" @hoi="(c) => send(c)" />
               <ul v-if="m.answer.citations?.length" class="flex flex-wrap gap-1.5" aria-label="Nguồn">
                 <li v-for="c in m.answer.citations" :key="c.key" class="flex min-w-0 max-w-full items-center gap-1">
                   <a v-if="c.href" :href="c.href" class="block min-w-0 max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
-                    :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="open = false">{{ c.kindLabel }}: {{ c.label }}</a>
+                    :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="closePanel">{{ c.kindLabel }}: {{ c.label }}</a>
                   <button v-else-if="c.open" type="button" class="block min-w-0 max-w-full cursor-pointer truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-blue hover:border-blue"
                     :disabled="nut?.busy" :title="`${c.kindLabel}: ${c.label}. ${c.line}`" @click="nut?.open(c.key)">{{ c.kindLabel }}: {{ c.label }}</button>
                   <span v-else class="block min-w-0 max-w-full truncate rounded-pill border border-ash bg-paper px-2 py-0.5 text-micro text-steel" :title="`${c.kindLabel}: ${c.label}. ${c.line}`">{{ c.kindLabel }}: {{ c.label }}</span>
@@ -251,10 +362,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
                   <GiaDiem v-if="goiYOf(m).gia" :gia="goiYOf(m).gia" />
                 </template>
               </GoiYTroLy>
-              <div v-if="m.answer.deNghi" class="flex flex-col items-start gap-1">
-                <UiButton size="sm" variant="primary" @click="moBieuMau(m)">Mở biểu mẫu đã điền</UiButton>
-                <span class="text-micro text-fog">Chưa gửi đi; anh/chị kiểm tra rồi tự bấm Gửi.</span>
-              </div>
+              <TheBanNhap v-if="m.answer.deNghi" :d="m.answer.deNghi" :disabled="loading || !!busy" @mo="moBieuMau(m)" />
               <div v-if="BADGE[m.answer.answer.by] || m.answer.aiNgoai" class="flex flex-wrap items-center gap-1.5">
                 <span v-if="BADGE[m.answer.answer.by]" class="text-micro text-fog">{{ m.answer.answer.by === 'ai' ? `✦ ${BADGE.ai}` : BADGE[m.answer.answer.by] }}</span>
                 <NhanAiNgoai v-if="m.answer.aiNgoai" />
@@ -274,23 +382,28 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
             </span>
           </div>
         </div>
+        </div>
       </div>
 
-      <!-- Suggestion bubbles float above the box, as quick replies do. -->
-      <div v-if="suggestions.length" class="flex gap-2 overflow-x-auto bg-paper-soft px-3 pt-1 pb-2.5" aria-label="Gợi ý câu hỏi">
-        <button v-for="s in suggestions" :key="s.cau" type="button" :disabled="!!busy"
-          class="shrink-0 cursor-pointer rounded-pill border border-blue bg-canvas px-3 py-1.5 text-micro font-medium whitespace-nowrap text-blue shadow-subtle hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55"
-          @click="send(s.cau, s.nhan === s.cau ? null : s.nhan)">{{ s.nhan }}</button>
+      <!-- Wrapped suggestion chips: full text always readable in both compact and expanded layouts; bounded only when mobile keyboard shrinks viewport. -->
+      <div v-if="suggestions.length" class="shrink-0 border-t border-ash bg-paper-soft px-3" :class="view.kbOpen ? 'max-h-32 overflow-y-auto py-1.5' : 'py-2'" aria-label="Gợi ý câu hỏi">
+        <div class="mx-auto flex w-full flex-wrap gap-1.5" :class="expanded && 'max-w-chat-wide'">
+          <button v-for="s in suggestions" :key="s.cau" type="button" :disabled="!!busy"
+            class="max-w-full cursor-pointer rounded-input border border-blue bg-canvas px-2.5 py-1 text-left text-micro font-medium text-blue shadow-subtle hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere"
+            @click="send(s.cau, s.nhan === s.cau ? null : s.nhan)">{{ s.nhan }}</button>
+        </div>
       </div>
-      <form class="flex items-end gap-2 border-t border-ash bg-canvas px-3 py-2.5" @submit.prevent="send()">
-        <label for="tro-ly-cau" class="sr-only">Câu hỏi cho trợ lý</label>
-        <textarea id="tro-ly-cau" ref="box" v-model="question" rows="1" :maxlength="MAX" placeholder="Nhắn cho trợ lý…"
-          class="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-ash bg-paper px-3.5 py-2 text-small text-charcoal placeholder:text-silver focus:border-blue focus:bg-canvas focus:outline-none"
-          @keydown.enter="onEnter"></textarea>
-        <button type="submit" aria-label="Gửi" :disabled="!canAsk(question, loading || !!busy)"
-          class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-pill bg-blue text-canvas transition hover:bg-blue-deep disabled:cursor-not-allowed disabled:bg-ash disabled:text-fog">
-          <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.4-7.5a1 1 0 000-1.8L3.4 3.6a1 1 0 00-1.4 1.1L4 11l9 1-9 1-2 6.3a1 1 0 001.4 1.1z" /></svg>
-        </button>
+      <form class="shrink-0 border-t border-ash bg-canvas px-3 py-2.5" @submit.prevent="send()">
+        <div class="mx-auto flex w-full items-end gap-2" :class="expanded && 'max-w-chat-wide'">
+          <label for="tro-ly-cau" class="sr-only">Câu hỏi cho trợ lý</label>
+          <textarea id="tro-ly-cau" ref="box" v-model="question" rows="1" :maxlength="MAX" placeholder="Nhắn cho trợ lý…"
+            class="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-ash bg-paper px-3.5 py-2 text-small text-charcoal placeholder:text-silver focus:border-blue focus:bg-canvas focus:outline-none"
+            @keydown.enter="onEnter"></textarea>
+          <button type="submit" aria-label="Gửi" :disabled="!canAsk(question, loading || !!busy)"
+            class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-pill bg-blue text-canvas transition hover:bg-blue-deep disabled:cursor-not-allowed disabled:bg-ash disabled:text-fog">
+            <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.4-7.5a1 1 0 000-1.8L3.4 3.6a1 1 0 00-1.4 1.1L4 11l9 1-9 1-2 6.3a1 1 0 001.4 1.1z" /></svg>
+          </button>
+        </div>
       </form>
       <NutDoThi ref="nut" />
     </section>
@@ -299,6 +412,7 @@ onBeforeUnmount(() => { removeEventListener('keydown', onKey); removeEventListen
     <button type="button" aria-controls="tro-ly-noi" :aria-expanded="open" :aria-label="open ? 'Đóng trợ lý' : 'Mở trợ lý'"
       :title="open ? 'Đóng trợ lý' : 'Trợ lý (kéo để đổi chỗ)'" :style="{ right: `${spot.right}px`, bottom: `${spot.bottom}px` }"
       class="fixed z-40 flex size-14 cursor-pointer touch-none items-center justify-center rounded-pill bg-blue text-canvas shadow-overlay transition select-none hover:bg-blue-deep active:scale-95 motion-reduce:transition-none"
+      :class="fabHidden && 'hidden'"
       @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="drag = null" @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
       <Transition mode="out-in" enter-from-class="opacity-0 -rotate-90 scale-50" leave-to-class="opacity-0 rotate-90 scale-50"
         enter-active-class="transition duration-150 ease-out motion-reduce:transition-none" leave-active-class="transition duration-100 ease-in motion-reduce:transition-none">
