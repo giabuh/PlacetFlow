@@ -102,6 +102,9 @@
 
 ### Fixed
 
+- **Hộp việc không còn dừng ở 100 việc mới nhất.** Người duyệt có hơn 100 việc trước đây không mở được những việc cũ nhất, kể cả việc quá hạn, và trợ lý đếm thiếu theo; nay BFF đọc lần lượt từng trang của Flowable (tối đa 2000 việc mỗi nhóm).
+- **Bước nền chạy liền khi có hàng chờ.** Bộ lấy việc nền ngủ 3 giây sau mỗi việc, nên khi nhiều người gửi cùng lúc thì hồ sơ phải chờ 1–4 phút mới tới người duyệt; nay vừa xong một việc là lấy việc tiếp ngay, chỉ ngủ khi không còn việc hoặc khi lỗi.
+
 - **Khung vẽ: bảng điều kiện không có dòng nào bị chặn trước khi triển khai.** Bảng rỗng từng qua bước kiểm tra và triển khai, rồi Flowable từ chối chạy (502) nên hồ sơ thật kẹt ở "đang được xử lý" không có việc; nay danh sách kiểm tra báo lỗi chặn `table-empty` (cùng đường kiểm tra mà route triển khai dùng, nên máy chủ cũng từ chối).
 - **AI vẽ quy trình: bỏ luật có con số mô tả không nêu.** Model nhỏ hay tự thêm luật như "số giờ > 20" khi mô tả không có số 20; luật đó chặn bước cấp. Nay luật như vậy bị bỏ, kèm ghi chú để người dựng thêm lại nếu cần.
 - **Khung vẽ: Chạy thử báo khi bước cấp cần lý do duyệt ngoại lệ.** Khi bảng điều kiện khớp dữ liệu thử, bước cấp ghi "Cần lý do duyệt ngoại lệ: …" thay vì "Đã cấp" (bước cấp thật chỉ cho qua khi người duyệt ghi lý do đó).

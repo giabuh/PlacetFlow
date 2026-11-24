@@ -223,7 +223,17 @@ app.get('/api/requests/:pid/timeline', async (req) => {
 
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
-  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100, sort: 'createTime', order: 'desc' } })
+  // Every open task, page by page: a reviewer with more than one page still reaches the oldest (and overdue) ones.
+  // shortcut: stops at 2000 tasks per query, move to a paged inbox if one person ever holds more.
+  const query = async (body) => {
+    const data = []
+    for (let start = 0; start < 2000; start += 100) {
+      const page = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, start, size: 100, sort: 'createTime', order: 'desc' } })
+      data.push(...page.data)
+      if (page.data.length < 100) break
+    }
+    return { data }
+  }
   const [byGroup, mine, standIn, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
     query({ candidateUser: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])

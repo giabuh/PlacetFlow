@@ -91,7 +91,7 @@ async function fixture(t, options = {}) {
         const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
-      if (path === '/workflow/query/tasks') return { data: state.queryTasks ?? [] }
+      if (path === '/workflow/query/tasks') return { data: (state.queryTasks ?? []).slice(opts.body.start ?? 0, (opts.body.start ?? 0) + (opts.body.size ?? Infinity)) }
       if (path.startsWith('/data/documents?')) return state.ledger ?? []
       if (path.startsWith('/data/document_events?')) return state.docEvents ?? []
       if (path === '/data/dinh_muc_con_lai') return state.quotas ?? []
@@ -531,6 +531,15 @@ test('inbox rows carry the process key and the latest name of that process', asy
   assert.equal(res.json()[0].process, 'Giấy xác nhận sinh viên')
 })
 
+test('the inbox reaches past the first 100 open tasks, down to the oldest', async (t) => {
+  const task = (i) => ({ id: `t${i}`, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
+    createTime: new Date(Date.UTC(2026, 10, 1) + (287 - i) * 60000).toISOString(), variables: [] })
+  const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, queryTasks: Array.from({ length: 287 }, (_, i) => task(i)) })
+  const ids = (await call('/api/tasks', undefined, 'GET')).json().map((r) => r.id)
+  assert.equal(ids.length, 287)
+  assert.equal(ids.at(-1), 't286')
+})
+
 test('the inbox lists the newest task first, so a new one is never pushed to a later page', async (t) => {
   const task = (id, createTime) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', createTime, variables: [] })
   const { state, call } = await fixture(t, {
@@ -539,7 +548,6 @@ test('the inbox lists the newest task first, so a new one is never pushed to a l
   })
   const res = await call('/api/tasks', undefined, 'GET')
   assert.deepEqual(res.json().map((r) => r.id), ['new', 'mid', 'old'])
-  // Flowable is asked for the newest 100 too: past 100 open tasks, the oldest are the ones left out.
   for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body.sort, p.body.order], ['createTime', 'desc'])
 })
 
