@@ -353,11 +353,19 @@ test('disabling an approver or a person with open tasks is a 409 that changes no
   const h = await harness(t, { units: HEAD, users: [{ id: U1, username: 'tp', roles: ['truong-x'] }], tasks: [{ id: 't1', assignee: 'tp' }, { id: 't2', group: 'truong-x' }] })
   const res = await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })
   assert.equal(res.statusCode, 409)
-  assert.deepEqual({ ...res.json(), message: 0 }, { code: 'DANG_DUYET', message: 0, units: [{ id: 'mua-hang', name: 'Phòng Mua hàng' }], openTasks: 2 })
+  assert.deepEqual({ ...res.json(), message: 0 }, { code: 'DANG_DUYET', message: 0, units: [{ id: 'mua-hang', name: 'Phòng Mua hàng' }], openTasks: 2, openTasksMore: false })
   assert.equal(enabledOf(h), true)
   assert.equal((await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false, force: true })).statusCode, 200)
   assert.equal(enabledOf(h), false)
   assert.equal((await h.call('POST', `/api/users/${U1}/enabled`, { enabled: true })).statusCode, 200)
+})
+
+test('a full page of tasks is reported as more than that', async (t) => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ id: `t${i}`, assignee: 'tp' }))
+  const h = await harness(t, { units: HEAD, users: [{ id: U1, username: 'tp', roles: ['truong-x'] }], tasks: many })
+  const body = (await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })).json()
+  assert.deepEqual([body.openTasks, body.openTasksMore], [100, true])
+  assert.match(body.message, /còn hơn 100 việc/)
 })
 
 test('a head group another enabled person holds does not count as the user\'s tasks', async (t) => {

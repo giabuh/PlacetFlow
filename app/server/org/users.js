@@ -162,7 +162,8 @@ export function userRoutes(app, { idp, gw, bffToken, w, onOrgChange = () => {} }
     const svc = await bffToken()
     const ask = (q) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...q, size: 100 } })
     const found = await Promise.all([ask({ assignee: u.username }), ask({ candidateUser: u.username }), ...(sole.length ? [ask({ candidateGroupIn: sole })] : [])])
-    return new Set(found.flatMap((r) => r.data.map((t) => t.id))).size // shortcut: each query reads 100 tasks, more is counted as 100; fine for a warning
+    // shortcut: each query reads 100 tasks; a full page is reported as "more than" (more: true), fine for a warning.
+    return { count: new Set(found.flatMap((r) => r.data.map((t) => t.id))).size, more: found.some((r) => r.data.length >= 100) }
   }
 
   app.post('/api/users/:id/enabled', route({ params: id, body: body({ enabled: { type: 'boolean' }, force: { type: 'boolean' } }, ['force']) }), async (req, reply) => {
@@ -173,12 +174,13 @@ export function userRoutes(app, { idp, gw, bffToken, w, onOrgChange = () => {} }
       const have = await rolesOf(req, u.id)
       const units = (await readUnits()).filter((x) => x.nhom_truong && have.includes(x.nhom_truong))
       let openTasks = null // counting failed: still warn rather than disable silently
-      try { openTasks = await openTasksOf(req, u, [...new Set(units.map((x) => x.nhom_truong))]) } catch (e) { req.log.warn({ detail: e.detail ?? e.message }, 'open tasks not counted') }
+      let openTasksMore = false
+      try { ({ count: openTasks, more: openTasksMore } = await openTasksOf(req, u, [...new Set(units.map((x) => x.nhom_truong))])) } catch (e) { req.log.warn({ detail: e.detail ?? e.message }, 'open tasks not counted') }
       if (units.length || openTasks !== 0) {
-        const left = openTasks === null ? 'chưa đếm được số việc đang chờ' : `còn ${openTasks} việc đang chờ`
+        const left = openTasks === null ? 'chưa đếm được số việc đang chờ' : `còn ${openTasksMore ? 'hơn ' : ''}${openTasks} việc đang chờ`
         const head = units.length ? `đang là ${await w('nguoiDuyet')} của ${units.length} ${await w('donVi')} và ` : ''
         const message = `${u.username} ${head}${left}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${await w('nguoiDuyet')} trước.`
-        return reply.code(409).send({ code: DANG_DUYET, message, units: units.map((x) => ({ id: x.ma_dv, name: x.ten })), openTasks })
+        return reply.code(409).send({ code: DANG_DUYET, message, units: units.map((x) => ({ id: x.ma_dv, name: x.ten })), openTasks, openTasksMore })
       }
     }
     await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, enabled: req.body.enabled } })
