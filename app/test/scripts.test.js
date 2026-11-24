@@ -164,3 +164,25 @@ test('up.sh asks for the sample only on a fresh clone with a terminal; reset-dem
   assert.match(read('scripts/up.sh'), /if \[ ! -f \.env \] && \[ -t 0 \]; then[\s\S]*Chọn bản cài[\s\S]*init-env\.sh --truong[\s\S]*init-env\.sh --sach/)
   assert.match(read('scripts/reset-demo.sh'), /if \[ -z "\$pack" \] && \[ "\$yes" != 1 \] && \[ -t 0 \]; then[\s\S]*Chọn bộ mẫu/)
 })
+
+test('doctor.sh stack section only warns: a sick stack prints ✗ but leaves the exit code as the host checks set it', { skip }, () => {
+  const bin = mkdtempSync(join(tmpdir(), 'doctor-stub-'))
+  const stub = (name, body) => writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 })
+  stub('curl', 'case "$*" in *http_code*) echo 200;; *) echo \'{"issuer":"x"}\';; esac')
+  const docker = (psA) => stub('docker', `case "$1 $2" in
+  "info "*|"version "*) [ "$1" = version ] && echo 27.0.0; exit 0;;
+  "compose version") echo 2.30.0;;
+  "compose config") echo app; echo keycloak;;
+  "compose ps") case "$*" in *" -a "*) ${psA};; *--status*) echo app; echo keycloak; echo old-profile;; esac;;
+esac`)
+  const run = () => spawnSync('bash', ['scripts/doctor.sh'], { cwd: rootPath, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } })
+  docker('echo "app running 0 healthy"; echo "keycloak running 0 healthy"')
+  const good = run()
+  assert.match(good.stdout, /✓ Dịch vụ: mọi container/)
+  docker('echo "app running 0 healthy"; echo "keycloak running 0 unhealthy"')
+  const sick = run()
+  assert.match(sick.stdout, /✗ Dịch vụ chưa khỏe: keycloak/)
+  assert.equal(sick.status, good.status, 'the stack section must not change the exit code')
+  stub('docker', 'case "$1 $2" in "compose ps") exit 1;; "compose config") exit 0;; esac; exit 0')
+  assert.match(run().stdout, /Không đọc được trạng thái Compose/)
+})

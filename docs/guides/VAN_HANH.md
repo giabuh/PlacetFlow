@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Vận hành
 
-Việc hay gặp khi hệ thống đã chạy: nâng lên bản mới, khởi động lại Keycloak, xoay secret của plugin, khôi phục. Mọi lệnh chạy ở thư mục gốc của kho, trên máy có `.env`. Các lệnh `docker compose` dưới đây dùng tên dự án trong `.env` (`COMPOSE_PROJECT_NAME`); máy có nhiều dự án thì kiểm trước: `docker compose config --format json | jq -r .name`.
+Việc hay gặp khi hệ thống đã chạy: nâng lên bản mới, khởi động lại Keycloak, xoay secret của plugin, khôi phục. Mọi lệnh chạy ở thư mục gốc của kho, trên máy có `.env`. Các lệnh `docker compose` dưới đây dùng tên dự án mặc định `placetflow` (`name:` trong `docker-compose.yml`; đặt `COMPOSE_PROJECT_NAME` trong `.env` nếu muốn đổi); máy có nhiều dự án thì kiểm trước: `docker compose config --format json | jq -r .name`.
 
 ## Kiểm nhanh hệ thống đang chạy
 
-`./scripts/doctor.sh` kiểm máy (Docker, RAM, ổ đĩa, cổng, công cụ). Khi hệ thống đang chạy, nó kiểm thêm: mọi container khỏe, cổng vào (`PLACETFLOW_URL`, mặc định `http://localhost:9080`) trả lời, realm Keycloak trả lời. Hệ thống chưa chạy thì phần này được bỏ qua, không tính là lỗi. Kiểm sâu hơn: `PLACETFLOW_URL=<địa chỉ> ./scripts/smoke.sh` (không đặt thì smoke.sh gọi `http://localhost:9080`, có thể là một dự án khác trên máy).
+`./scripts/doctor.sh` kiểm máy (Docker, RAM, ổ đĩa, cổng, công cụ). Khi hệ thống đang chạy, nó kiểm thêm: mọi container khỏe, cổng vào (`PLACETFLOW_URL`, mặc định `http://localhost:9080`) trả lời, realm Keycloak trả lời. Phần này chỉ cảnh báo (không làm `up.sh` dừng, để chạy lại khi cần phục hồi); hệ thống chưa chạy thì bỏ qua. Kiểm sâu hơn: `PLACETFLOW_URL=<địa chỉ> ./scripts/smoke.sh` (không đặt thì smoke.sh gọi `http://localhost:9080`, có thể là một dự án khác trên máy).
 
 ## Nâng lên bản mới
 
@@ -19,7 +19,7 @@ Hỏng bản mới: khôi phục về bản sao lưu ở bước 1 (mục cuối
 
 ## Khởi động lại Keycloak
 
-`docker compose restart keycloak`. Lệnh trả về ngay nhưng Keycloak chỉ sẵn sàng sau khoảng 9 giây; trong khoảng 6 giây đó trang đăng nhập báo lỗi (HTTP 500/502) rồi tự lành, không cần làm gì. Người đang làm việc không bị đăng xuất: phiên và `refresh_token` nằm trong Postgres, cấp trước khi khởi động lại vẫn đổi được. Nên khởi động lại ngoài giờ cao điểm; lỗi kéo dài quá 30 giây thì xem `docker compose logs --tail 50 keycloak`.
+`docker compose restart keycloak`. Lệnh trả về ngay; trong khoảng 6 giây sau đó trang đăng nhập báo lỗi (HTTP 500/502) rồi tự lành, không cần làm gì. Người đang làm việc không bị đăng xuất: phiên và `refresh_token` nằm trong Postgres, cấp trước khi khởi động lại vẫn đổi được. Nên khởi động lại ngoài giờ cao điểm; lỗi kéo dài quá 30 giây thì xem `docker compose logs --tail 50 keycloak`.
 
 ## Xoay secret của plugin
 
