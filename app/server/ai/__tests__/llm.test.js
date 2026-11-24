@@ -2,7 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { providerOf, fallbackOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat, openaiChat } from '../llm.js'
+import {
+  providerOf, fallbackOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat, openaiChat,
+  webProviderOf, webModelOf, webEffortOf, webFallbackOf, webConfigOf, createChat,
+} from '../llm.js'
 import { toolArgs } from '../agent.js'
 
 const TOOL = { type: 'function', function: {
@@ -146,4 +149,57 @@ test('a model without server-side fallback gets no fallback parameter; model and
   assert.equal(body.fallbacks, undefined)
   assert.equal(seen[0].headers.get('anthropic-beta'), null)
   assert.deepEqual(body.output_config, { effort: 'medium' })
+})
+
+test('web assistant provider/model/effort inherit system config when unset and override independently when set', () => {
+  // Empty / unset -> inherits system config
+  assert.deepEqual(webConfigOf({}), { provider: 'ollama', model: 'qwen3:4b-instruct', effort: 'low', fallback: null, inherited: true })
+  assert.deepEqual(webConfigOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-opus-5-5', ANTHROPIC_EFFORT: 'medium' }),
+    { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium', fallback: null, inherited: true })
+  assert.deepEqual(webConfigOf({ LLM_PROVIDER: 'ollama', LLM_MODEL: 'custom-local', LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }),
+    { provider: 'ollama', model: 'custom-local', effort: 'low', fallback: 'anthropic', inherited: true })
+
+  // Dedicated web Haiku while system stays on Ollama
+  const hybrid = { LLM_PROVIDER: 'ollama', LLM_MODEL: 'qwen3:4b-instruct', WEB_ASSISTANT_LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }
+  assert.equal(providerOf(hybrid), 'ollama')
+  assert.equal(webProviderOf(hybrid), 'anthropic')
+  assert.equal(webModelOf(hybrid), 'claude-haiku-5-5')
+  assert.equal(webEffortOf(hybrid), 'low')
+  assert.equal(webFallbackOf(hybrid), null)
+  assert.equal(webConfigOf(hybrid).inherited, false)
+  assert.equal(providerNote(hybrid), null, 'key used by WEB_ASSISTANT_LLM_PROVIDER does not trigger unused-key warning')
+
+  // Custom web model & effort
+  const custom = { ...hybrid, WEB_ASSISTANT_LLM_MODEL: 'claude-haiku-5-5', WEB_ASSISTANT_ANTHROPIC_EFFORT: 'medium' }
+  assert.equal(webModelOf(custom), 'claude-haiku-5-5')
+  assert.equal(webEffortOf(custom), 'medium')
+
+  // Missing key note when web assistant is set to anthropic without key
+  assert.match(providerNote({ WEB_ASSISTANT_LLM_PROVIDER: 'anthropic' }), /WEB_ASSISTANT_LLM_PROVIDER=anthropic.*ANTHROPIC_API_KEY/)
+
+  // Inherits openai system config when unset
+  assert.deepEqual(webConfigOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x', OPENAI_API_KEY: 'k' }),
+    { provider: 'openai', model: 'gpt-x', effort: 'low', fallback: null, inherited: true })
+
+  // Invalid web provider rejected
+  assert.throws(() => webProviderOf({ WEB_ASSISTANT_LLM_PROVIDER: 'gemini' }), /WEB_ASSISTANT_LLM_PROVIDER/)
+})
+
+test('claudeChat fails fast without network call when ANTHROPIC_API_KEY is missing, and createChat routes by configured provider', async () => {
+  await assert.rejects(
+    claudeChat(MESSAGES, [TOOL], { env: {} }),
+    (err) => err.name === 'MissingAnthropicKey' && /ANTHROPIC_API_KEY/.test(err.message),
+  )
+
+  const seen = []
+  const fakeOllama = async (_m, _t, opts) => { seen.push(['ollama', opts.model]); return { role: 'assistant', content: 'from-ollama' } }
+  const fakeClaude = async (_m, _t, opts) => { seen.push(['anthropic', opts.model, opts.effort]); return { role: 'assistant', content: 'from-claude' } }
+  const sysChat = createChat({ env: { LLM_PROVIDER: 'ollama', LLM_MODEL: 'qwen3:4b-instruct' }, ollama: fakeOllama, claude: fakeClaude })
+  const webChat = createChat({
+    env: { LLM_PROVIDER: 'ollama', WEB_ASSISTANT_LLM_PROVIDER: 'anthropic', WEB_ASSISTANT_LLM_MODEL: 'claude-haiku-5-5', WEB_ASSISTANT_ANTHROPIC_EFFORT: 'low', ANTHROPIC_API_KEY: 'k' },
+    provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low', ollama: fakeOllama, claude: fakeClaude,
+  })
+  assert.equal((await sysChat(MESSAGES, [])).content, 'from-ollama')
+  assert.equal((await webChat(MESSAGES, [])).content, 'from-claude')
+  assert.deepEqual(seen, [['ollama', 'qwen3:4b-instruct'], ['anthropic', 'claude-haiku-5-5', 'low']])
 })

@@ -113,12 +113,22 @@ test('Tổng quan quotas carry used % and run-out status from ekg_ngan_sach, sor
   assert.equal(reads, 1, 'non-leader overview has no quotas, so ekg_ngan_sach is not read')
 })
 
-test('docTrang reads the page through the given reader and says what is being viewed; a missing page is null', async () => {
+test('docTrang reads the page through the given reader (with gon=1 to skip unused AI summaries) and says what is being viewed; a missing page is null', async () => {
   const seen = []
-  const get = async (path) => { seen.push(path); return path.endsWith('/impact') ? IMPACT : path.endsWith('/tuong-tu') ? SIMILAR : path.startsWith('/api/tasks/') ? TASK : null }
+  const get = async (path) => {
+    seen.push(path)
+    return path.endsWith('/impact?gon=1') ? IMPACT : path.endsWith('/tuong-tu') ? SIMILAR : path.startsWith('/api/tasks/') ? TASK : null
+  }
   const p = await docTrang({ loai: 'ho-so', id: ID }, get)
   assert.match(p.moTa, /Sửa mái che/)
-  assert.deepEqual(seen, [`/api/tasks/${ID}`, `/api/tasks/${ID}/impact`, `/api/tasks/${ID}/tuong-tu`])
+  assert.deepEqual(seen, [`/api/tasks/${ID}`, `/api/tasks/${ID}/impact?gon=1`, `/api/tasks/${ID}/tuong-tu`])
+  const seenTq = []
+  const getTq = async (path) => {
+    seenTq.push(path)
+    return path.startsWith('/api/overview') ? { days: 7, quotas: [] } : { the: [] }
+  }
+  await docTrang({ loai: 'tong-quan', ky: 7 }, getTq)
+  assert.deepEqual(seenTq, ['/api/overview?days=7', '/api/ban-tin?gon=1'])
   assert.equal(await docTrang({ loai: 'ho-so', id: ID }, async () => null), null)
   assert.equal(await docTrang({ loai: 'tong-quan', ky: 7 }, async () => null), null)
   assert.equal(CHO.the('x'), 'the-x')

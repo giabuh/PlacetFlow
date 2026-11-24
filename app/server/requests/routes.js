@@ -30,7 +30,8 @@ const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f
 const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
-const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
+const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
+  webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
   startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, idp, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
@@ -397,7 +398,10 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log, huong })
+  const clarify = internalWebSurfaceToken && req.headers['x-placetflow-internal-surface'] === internalWebSurfaceToken
+    ? webSuggestClarification
+    : suggestClarification
+  return clarify(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log, huong })
 })
 
 app.post('/api/tasks/:id', async (req) => {
