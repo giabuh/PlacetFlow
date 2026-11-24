@@ -533,11 +533,27 @@ const SAY = {
     if (n === null || !thuTu) return null
     if (step.loc) {
       if (Number(n) === 0) return { text: 'Hộp việc của bạn đang trống.', ids: [tong.id] }
-      // viec-cho.js reads only the newest few tasks in detail; its quick rule is the same as here.
+      // Reuse the eligibility conclusion computed in viec-cho.js; fall back to chiTiet lines only for synthetic facts without one.
       const tasks = facts.filter((f) => f.kind === 'Task')
       const why = (f) => {
+        if (f.duyetNhanh && typeof f.duyetNhanh.du === 'boolean') {
+          return f.duyetNhanh.du ? null : (f.duyetNhanh.lyDo || 'cần mở hồ sơ xem riêng')
+        }
+        const dn = valueOf(f, 'Duyệt nhanh')
+        if (dn === 'Có') return null
+        if (dn?.startsWith('Không')) {
+          const m = /^Không \((.+)\)$/.exec(dn)
+          return m ? m[1] : 'cần mở hồ sơ xem riêng'
+        }
+        const rv = valueOf(f, 'Bước duyệt')
+        if (rv === 'Không') return 'không phải bước duyệt, hãy mở hồ sơ để xử lý'
+        if (rv !== 'Có') return 'chưa xác nhận được bước duyệt, hãy mở hồ sơ'
         const lv = valueOf(f, 'Tác động')
-        return valueOf(f, 'Vượt ngân sách') ? 'vượt ngân sách' : lv && lv !== 'Thấp' ? `tác động ${lv}` : valueOf(f, 'AI') !== 'Hợp lệ' ? 'AI chưa đánh giá Hợp lệ' : null
+        if (lv === 'Chưa tính được') return 'chưa tính được tác động, hãy mở xem riêng'
+        if (valueOf(f, 'Vượt ngân sách')) return 'vượt ngân sách'
+        if (lv === 'Cao' || lv === 'Nghiêm trọng') return `tác động ${lv}`
+        if (valueOf(f, 'AI') !== 'Hợp lệ') return 'AI chưa đánh giá Hợp lệ'
+        return null
       }
       const hit = tasks.filter((f) => (step.loc === 'vuot' ? valueOf(f, 'Vượt ngân sách') : !why(f)))
       const scope = Number(n) > tasks.length ? `${tasks.length} việc mới nhất (hộp việc có ${n} việc)` : `${n} việc đang chờ`
@@ -546,7 +562,12 @@ const SAY = {
         return hit.length ? { text: `${hit.length} trong ${scope} làm vượt ngân sách nếu duyệt:${dong(hit.map((f) => `${f.ten}: vượt ${valueOf(f, 'Vượt ngân sách')}`))}`, ids }
           : { text: `Không việc nào trong ${scope} làm vượt ngân sách.`, ids }
       }
-      if (hit.length) return { text: `${hit.length} trong ${scope} duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách):${dong(hit.map((f) => f.ten))}`, ids }
+      if (hit.length) {
+        const allLow = hit.every((f) => valueOf(f, 'Tác động') === 'Thấp')
+        const allBudgetOk = hit.every((f) => valueOf(f, 'Còn lại sau khi duyệt') !== null && !valueOf(f, 'Vượt ngân sách'))
+        const quals = ['AI đánh giá Hợp lệ', ...(allLow ? ['tác động Thấp'] : []), ...(allBudgetOk ? ['trong ngân sách'] : [])]
+        return { text: `${hit.length} trong ${scope} duyệt nhanh được (${quals.join(', ')}):${dong(hit.map((f) => f.ten))}`, ids }
+      }
       const count = new Map()
       for (const f of tasks) count.set(why(f), (count.get(why(f)) ?? 0) + 1)
       return { text: `Chưa có việc nào trong ${scope} duyệt nhanh được:${dong([...count].map(([w, k]) => `${k} việc ${w}`))}`, ids }

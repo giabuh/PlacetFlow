@@ -7,7 +7,7 @@
 import { isSystemProcess } from '../workflow/system.js'
 import { vnd, LEVEL_LABEL, dong } from '../ekg/format.js'
 import { fold } from './so-tien.js'
-import { docViecCho } from './viec-cho.js'
+import { docViecCho, reviewStatusOf, danhGiaDuyetNhanh } from './viec-cho.js'
 
 const SHOWN = 20
 const READ = 40
@@ -36,24 +36,40 @@ export function createChuanBi({ get, post, now = Date.now }) {
     const own = tasks.filter((t) => !isSystemProcess(t.processKey))
     const process = namedProcess(text, own.map((t) => t.process))
     const asked = own.filter((t) => !process || t.process === process).slice(0, READ)
-    const impacts = await Promise.all(asked.map((t) => Promise.resolve(get(`/api/tasks/${encodeURIComponent(t.id)}/impact?gon=1`)).catch(() => null)))
+    // Reuse precomputed `review` (from GET /api/tasks via isReview(form)) or inline `form`; only read /api/tasks/:id
+    // for candidates lacking form/review data, and skip /impact for non-review/unconfirmed tasks.
+    const reviews = await Promise.all(asked.map(async (t) => {
+      const known = await reviewStatusOf(t, get, { readDetail: false })
+      if (known !== null) return known
+      const maybeEligible = !t.impactFailed && t.aiVerdict === 'hop-le' && !HIGH.has(t.impactLevel)
+      return maybeEligible ? reviewStatusOf(t, get, { readDetail: true }) : null
+    }))
+    const impacts = await Promise.all(asked.map((t, i) => (reviews[i] === true && !t.impactFailed
+      ? Promise.resolve(get(`/api/tasks/${encodeURIComponent(t.id)}/impact?gon=1`)).catch(() => null)
+      : null)))
     const ranged = Boolean(tien.duoi || tien.tren)
     const muc = []
     const boQua = []
     asked.forEach((t, i) => {
+      const review = reviews[i]
       const b = impacts[i]?.budget
       const amount = Number.isFinite(b?.amount) ? b.amount : null
       const dong = [t.title ?? t.name, t.initiator, amount !== null && vnd(amount)].filter(Boolean).join(' · ')
       const leave = (lyDo) => boQua.push({ id: t.id, dong, lyDo })
+      const dg = danhGiaDuyetNhanh(t, { review, budget: b })
+      if (review === false) {
+        if (!ranged) leave(dg.lyDo)
+        return
+      }
       if (t.ownRequest) return leave('Hồ sơ do bạn gửi')
-      if (t.impactFailed) return leave('Chưa tính được tác động, hãy xem riêng')
+      if (review === null || t.impactFailed) return leave(dg.lyDo)
       // A range asked for: a request outside it, or of unknown amount, was not named, so it is not listed at all.
       if (ranged && (amount === null || !inRange(amount, tien))) return
-      if (t.aiVerdict !== 'hop-le') return leave('AI chưa đánh giá Hợp lệ')
-      if (HIGH.has(t.impactLevel)) return leave(`Tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem riêng`)
-      if (Number.isFinite(b?.remaining) && b.remaining < 0) return leave(`Vượt ngân sách ${vnd(-b.remaining)}, hãy xem riêng`)
+      if (!dg.ok) return leave(dg.lyDo)
+      const levelPart = t.impactLevel ? `, tác động ${LEVEL_LABEL[t.impactLevel] ?? t.impactLevel}` : ''
+      const budgetPart = Number.isFinite(b?.remaining) ? `, còn ${vnd(b.remaining)} sau khoản này` : ''
       muc.push({ id: t.id, dong, amount, chon: true, href: `#/viec/${t.id}`,
-        lyDo: `Hợp lệ, tác động ${LEVEL_LABEL[t.impactLevel] ?? 'chưa xếp'}${Number.isFinite(b?.remaining) ? `, còn ${vnd(b.remaining)} sau khoản này` : ''}` })
+        lyDo: `Hợp lệ${levelPart}${budgetPart}` })
     })
     const scope = `${rangeWords(tien)}${process ? ` của quy trình "${process}"` : ''}`
     if (!muc.length && boQua.length) {

@@ -6,9 +6,9 @@ import { docViecCho } from '../viec-cho.js'
 const NOW = Date.parse('2026-11-10T08:00:00Z')
 const day = (n) => new Date(NOW - n * 864e5).toISOString()
 const TASKS = [
-  { id: 'a', title: 'Mua máy in', process: 'Đề nghị mua sắm', name: 'Trưởng phòng duyệt', createTime: day(1), aiVerdict: 'hop-le', impactLevel: 'thap' },
-  { id: 'b', title: 'Tạm ứng sửa mái che', process: 'Đề nghị tạm ứng', name: 'Trưởng phòng duyệt', createTime: day(5), aiVerdict: 'can-luu-y', impactLevel: 'trung-binh' },
-  { id: 'c', title: 'Quảng cáo Tết', process: 'Đề nghị mua sắm', name: 'Trưởng phòng duyệt', createTime: day(2), aiVerdict: 'hop-le', impactLevel: 'cao' },
+  { id: 'a', title: 'Mua máy in', process: 'Đề nghị mua sắm', name: 'Trưởng phòng duyệt', createTime: day(1), aiVerdict: 'hop-le', impactLevel: 'thap', review: true },
+  { id: 'b', title: 'Tạm ứng sửa mái che', process: 'Đề nghị tạm ứng', name: 'Trưởng phòng duyệt', createTime: day(5), aiVerdict: 'can-luu-y', impactLevel: 'trung-binh', review: true },
+  { id: 'c', title: 'Quảng cáo Tết', process: 'Đề nghị mua sắm', name: 'Trưởng phòng duyệt', createTime: day(2), aiVerdict: 'hop-le', impactLevel: 'cao', review: true },
 ]
 const IMPACT = { a: { budget: { amount: 2e6, remaining: 50e6 } }, b: { budget: { amount: 5.2e6, remaining: 52_943_000 } }, c: { budget: { amount: 80e6, remaining: -12e6 } } }
 const get = async (p) => (p === '/api/tasks' ? TASKS : p.endsWith('/impact?gon=1') ? IMPACT[p.split('/')[3]] ?? null : null)
@@ -37,4 +37,18 @@ test('no task list is null; a task whose impact fails keeps its other lines', as
   assert.equal(await docViecCho(async () => null, { now: () => NOW }), null)
   const r = await docViecCho(async (p) => (p === '/api/tasks' ? TASKS : null), { now: () => NOW })
   assert.equal(r.facts.find((f) => f.id === 'Task:c').chiTiet.some((l) => l.startsWith('Vượt')), false)
+})
+
+test('non-review supplement step is never classified as quick-approvable and skips impact/detail fetches', async () => {
+  const reads = []
+  const list = [
+    { id: 's', title: 'Tạm ứng đào tạo', process: 'Đề nghị tạm ứng', name: 'Bổ sung đề nghị tạm ứng', createTime: day(1), aiVerdict: 'hop-le', impactLevel: null, review: false },
+    { id: 'u', title: 'Hồ sơ chưa rõ bước', process: 'Đề nghị tạm ứng', name: 'Bước lạ', createTime: day(1), aiVerdict: 'hop-le', impactLevel: null, review: null },
+  ]
+  const r = await docViecCho(async (p) => { reads.push(p); return p === '/api/tasks' ? list : null }, { now: () => NOW })
+  assert.ok(r.thuTu.every((x) => x.nhom !== 'nhanh'))
+  assert.ok(r.facts.find((f) => f.id === 'Task:s').chiTiet.includes('Bước duyệt: Không'))
+  assert.ok(r.facts.find((f) => f.id === 'Task:u').chiTiet.includes('Bước duyệt: Chưa xác nhận'))
+  assert.equal(reads.includes('/api/tasks/s'), false)
+  assert.equal(reads.includes('/api/tasks/s/impact?gon=1'), false)
 })

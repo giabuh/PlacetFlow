@@ -594,14 +594,24 @@ test('an attachment key the store never gave is refused when sending, not after 
 
 test('a second click on an approval that already went through says it was handled, not a platform failure', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  let gone = false
   state.route = (path, opts) => {
-    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 409 {}' })
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') {
+      gone = true
+      throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 409 {}' })
+    }
+    if (path === '/workflow/runtime/tasks/t1' && gone) throw Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /x -> 404 {}' })
   }
   const res = await call('/api/tasks/t1', { values: { decision: 'duyet' } })
   assert.equal(res.statusCode, 409, res.body)
   assert.equal(res.json().message, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+  gone = false
   state.route = (path, opts) => {
-    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"X was updated by another transaction concurrently"}' })
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') {
+      gone = true
+      throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"X was updated by another transaction concurrently"}' })
+    }
+    if (path === '/workflow/runtime/tasks/t1' && gone) throw Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /x -> 404 {}' })
   }
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)
   state.route = (path, opts) => {

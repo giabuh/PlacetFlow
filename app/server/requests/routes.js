@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
-import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.js'
+import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
 import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
@@ -31,7 +31,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, idp, ekg, ekgSync, lienThong, live } = ctx
+  startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, idp, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -236,6 +236,16 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
 })
 
+function taskFormFromXml(doc, taskDefinitionKey) {
+  if (!doc || !taskDefinitionKey) return null
+  const el = byTag(doc, NS.bpmn, 'userTask').find((u) => u.getAttribute('id') === taskDefinitionKey)
+  if (!el) return null
+  return byTag(el, NS.flowable, 'formProperty').map((p) => ({
+    id: p.getAttribute('id'),
+    writable: p.getAttribute('writable') !== 'false',
+  }))
+}
+
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
   // Every open task, page by page: a reviewer with more than one page still reaches the oldest (and overdue) ones.
@@ -256,17 +266,28 @@ app.get('/api/tasks', async (req) => {
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   // Newest first, like the requests list: the two queries overlap and come back in no shared order.
   const tasks = [...new Map([...byGroup.data, ...mine.data, ...standIn.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime))
-  // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
-  // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
-  const levels = await ekg.levelsFor(req.user, tasks)
-  return tasks.map((t) => {
+  // Determine whether each step is a review step using the same isReview(form) rule as POST /api/tasks/batch,
+  // reading each distinct BPMN definition at most once instead of fetching full task detail per row.
+  const defIds = [...new Set(tasks.map((t) => t.processDefinitionId).filter(Boolean))]
+  const docs = new Map(await Promise.all(defIds.map(async (id) => [id, await definitionXml(svc, id).catch(() => null)])))
+  const [levels, reviewFlags] = await Promise.all([
+    // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
+    // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
+    ekg.levelsFor(req.user, tasks),
+    Promise.all(tasks.map(async (t) => {
+      const xmlForm = taskFormFromXml(docs.get(t.processDefinitionId), t.taskDefinitionKey)
+      if (xmlForm !== null) return isReview(xmlForm)
+      return taskForm(svc, t.id).then((f) => (Array.isArray(f) ? isReview(f) : null)).catch(() => null)
+    })),
+  ])
+  return tasks.map((t, i) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
     const processKey = keyOf(t.processDefinitionId) || null
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
       // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
       ownRequest: !t.assignee && v.initiator === req.user.username,
       escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null, impactLevel: levels.get(t.id)?.level ?? null,
-      impactFailed: levels.get(t.id)?.failed ?? false }
+      impactFailed: levels.get(t.id)?.failed ?? false, review: reviewFlags[i] }
   })
 })
 
@@ -409,18 +430,38 @@ app.post('/api/tasks/batch', async (req) => {
   }
   const troLy = troLyOf(req.body)
   const svc = await bffToken()
-  // All-or-nothing authorization: one id the caller may not handle rejects the whole batch (403) before anything completes.
-  const tasks = await Promise.all([...new Set(ids)].map((id) => allowedTask(svc, req.user, id)))
+  // All-or-nothing authorization BEFORE any task completes: check every id first, and always surface 403 ahead of
+  // closed-task skips so a batch mixing a closed task with an unauthorized task still rejects with 403 and 0 completions.
+  const uniqueIds = [...new Set(ids)]
+  const settled = await Promise.allSettled(uniqueIds.map((id) => allowedTask(svc, req.user, id)))
+  const forbidden = settled.find((r) => r.status === 'rejected' && r.reason instanceof HttpError && r.reason.status === 403)
+  if (forbidden) throw forbidden.reason
+  const checked = settled.map((r, i) => {
+    const id = uniqueIds[i]
+    if (r.status === 'fulfilled') return { id, task: r.value }
+    const e = r.reason
+    if (e instanceof HttpError && e.status === 404 && e.code === 'TASK_CLOSED') {
+      return { id, closed: true, message: e.message }
+    }
+    throw e
+  })
   const done = []
   const skipped = []
+  const unconfirmed = []
   // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
-  for (const task of tasks) {
+  for (const entry of checked) {
+    if (entry.closed) {
+      skipped.push({ id: entry.id, message: entry.message, closed: true })
+      continue
+    }
+    const { task } = entry
     try {
       if (isSystemProcess(task.processDefinitionId)) {
         skipped.push({ id: task.id, message: `Việc "${task.name}" là xác nhận liên thông, hãy mở để xử lý` })
         continue
       }
-      const [form, vars] = await Promise.all([taskForm(svc, task.id), gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)])
+      const form = await readTaskForm(svc, task.id)
+      const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
       const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
       if (!isReview(form)) {
         skipped.push({ id: task.id, message: `Việc "${task.name}" không phải bước duyệt, hãy mở để xử lý` })
@@ -450,10 +491,21 @@ app.post('/api/tasks/batch', async (req) => {
     } catch (e) {
       if (e instanceof HttpError) req.log.warn({ err: e }, 'batch item skipped')
       else req.log.error({ err: e, detail: e.detail }, 'batch item failed')
-      skipped.push({ id: task.id, message: e instanceof HttpError ? e.message : 'Không duyệt được, hãy thử lại' })
+      if (e instanceof HttpError && e.code === 'TASK_UNCONFIRMED') {
+        unconfirmed.push({ id: task.id, message: e.message })
+      } else {
+        const closed = e instanceof HttpError && e.code === 'TASK_CLOSED'
+        const refresh = e instanceof HttpError && e.code === 'TASK_REFRESH_NEEDED'
+        skipped.push({
+          id: task.id,
+          message: e instanceof HttpError ? e.message : 'Không duyệt được, hãy thử lại',
+          ...(closed && { closed: true }),
+          ...(refresh && { refresh: true }),
+        })
+      }
     }
   }
-  return { done, skipped }
+  return { done, skipped, ...(unconfirmed.length && { unconfirmed }) }
 })
 
 // Requests this user approved that are still running, with where they wait (e.g. moved up to Ban Giám đốc).

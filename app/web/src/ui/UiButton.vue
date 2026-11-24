@@ -30,6 +30,7 @@ defineProps({
   size: { type: String, default: 'md' },
   type: { type: String, default: 'button' },
   disabled: Boolean,
+  wrap: Boolean,
 })
 const legacy = inject('legacyTheme', false)
 const VARIANT = legacy ? OLD_VARIANT : NEW_VARIANT
@@ -39,9 +40,11 @@ const PRESS = legacy ? '' : NEW_PRESS
 
 <template>
   <button :type="type" :disabled="disabled"
-    :class="[BASE, VARIANT[variant], variant.startsWith('link') ? 'h-auto p-0 text-left' : SIZE[size] + ' whitespace-nowrap' + PRESS]">
+    :class="[BASE, VARIANT[variant], variant.startsWith('link') ? 'h-auto p-0 text-left'
+      : (wrap ? (size === 'sm' ? 'min-h-8 h-auto px-3 py-1.5 rounded-card text-left whitespace-normal leading-snug' : 'min-h-9 h-auto px-3.5 py-1.5 rounded-card text-left whitespace-normal leading-snug')
+        : SIZE[size] + ' whitespace-nowrap') + PRESS]">
     <!-- A word longer than the screen is cut with an ellipsis, not pushed past the edge. -->
     <slot v-if="variant.startsWith('link')" />
-    <span v-else class="min-w-0 truncate"><slot /></span>
+    <span v-else :class="wrap ? 'min-w-0 wrap-anywhere' : 'min-w-0 truncate'"><slot /></span>
   </button>
 </template>
