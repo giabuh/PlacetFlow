@@ -149,7 +149,7 @@ const submit = () => run('Đang gửi…', async () => {
   pick(selected.value)
   await refresh()
   navigate('mine')
-  toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: 'Hệ thống đang kiểm tra hồ sơ, bạn theo dõi ở danh sách.' })
+  toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
 })
 </script>
 
