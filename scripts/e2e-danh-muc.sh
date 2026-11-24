@@ -19,6 +19,9 @@ PUB=${PLACETFLOW_URL:-http://localhost:19080}
 case "$PUB" in *:9080*) die "PLACETFLOW_URL trỏ tới stack chính ($PUB).";; esac
 APP=$PUB/api
 KC=${KC_ADMIN_URL:-http://127.0.0.1:18082/auth}
+# Accounts of the default demo realm; a stack loaded with another company sets these.
+ADMIN_USER=${E2E_ADMIN_USER:-qt.hethong}
+STAFF_USER=${E2E_STAFF_USER:-nv.mkt}
 PLUGIN=mst-check
 RUN=$(date +%s)
 CNAME=e2e-danh-muc-$RUN
@@ -56,7 +59,7 @@ kc_clients() {
 }
 # Switches the plugin off and uninstalls it if it is installed; used before and after the scenario.
 uninstall_if_present() {
-  local t; t=$(token qt.hethong) || return 1
+  local t; t=$(token "$ADMIN_USER") || return 1
   [ -n "$t" ] || return 1
   req "$t" GET /admin/plugins
   [ "$CODE" = 200 ] || return 1
@@ -79,8 +82,8 @@ cleanup() {
 trap cleanup EXIT
 
 # --- 0. Accounts, and a clean start (an earlier run or e2e-plugin.sh may have left the plugin installed).
-SYS=$(token qt.hethong) && [ -n "$SYS" ] || die "không đăng nhập được qt.hethong: cần stack thử đang chạy (STACK-THU.md)."
-NV=$(token nv.mkt) && [ -n "$NV" ] || die "không đăng nhập được nv.mkt."
+SYS=$(token "$ADMIN_USER") && [ -n "$SYS" ] || die "không đăng nhập được $ADMIN_USER: cần stack thử đang chạy (STACK-THU.md)."
+NV=$(token "$STAFF_USER") && [ -n "$NV" ] || die "không đăng nhập được $STAFF_USER."
 uninstall_if_present || die "không gỡ được plugin $PLUGIN đang có sẵn (còn quy trình dùng nó?): gỡ tay rồi chạy lại."
 
 # --- 1. Throwaway key and signed catalog (1.0.0), served by a throwaway container on the stack network, then the app reads it.
@@ -100,14 +103,15 @@ for i in $(seq 20); do
 done
 OVERRIDDEN=1
 PLUGIN_CATALOGS=$CATURL PLUGIN_TRUSTED_KEYS=$trusted PLUGIN_CATALOG_HTTP_HOSTS=$CNAME docker compose up -d --wait app >/dev/null || die "không dựng lại được app với danh mục thử."
-for i in $(seq 30); do SYS=$(token qt.hethong) && [ -n "$SYS" ] && req "$SYS" GET /admin/plugins && [ "$CODE" = 200 ] && break; [ "$i" = 30 ] && die "app không trả lời sau khi dựng lại."; sleep 2; done
-NV=$(token nv.mkt)
+for i in $(seq 30); do SYS=$(token "$ADMIN_USER") && [ -n "$SYS" ] && req "$SYS" GET /admin/plugins && [ "$CODE" = 200 ] && break; [ "$i" = 30 ] && die "app không trả lời sau khi dựng lại."; sleep 2; done
+NV=$(token "$STAFF_USER")
 
 # --- 2. The catalog is listed: signature accepted, mst-check not installed yet.
 call "người không phải quản trị bị chặn" 403 "$NV" GET /admin/plugins/catalog
 call "danh mục thử được đọc" 200 "$SYS" GET /admin/plugins/catalog
-field "danh mục có địa chỉ đã cấu hình" '.catalogs[0].url' "$CATURL"
-field "danh mục không báo lỗi" '.catalogs[0].error // "none"' none
+# By address: a stack that ran other catalog tests keeps their stored catalogs.
+field "danh mục có địa chỉ đã cấu hình" "[.catalogs[] | select(.url==\"$CATURL\")][0].url" "$CATURL"
+field "danh mục không báo lỗi" "[.catalogs[] | select(.url==\"$CATURL\")][0].error // \"none\"" none
 field "danh mục có 1 mục" '.entries | length' 1
 check "trạng thái mst-check 1.0.0" chua-cai "$(state 1.0.0 http)"
 field "độ tin cậy ghi theo danh mục" '.entries[0].trust' da-kiem
@@ -151,7 +155,8 @@ rm -r "$CAT/plugins/$PLUGIN/1.0.1"
 jq -n --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '[{id:"mst-check",versions:["1.0.1"],reason:"lỗi kiểm tra mã số thuế (thử nghiệm)",at:$at}]' > "$CAT/revoked.json"
 publish "$CAT"
 call "làm mới sau khi thu hồi" 200 "$SYS" POST /admin/plugins/catalog/refresh '{}'
-check "1.0.1 không còn được mời cài" - "$(state 1.0.1 http)"
+# The installed version stays listed, marked revoked by the catalog it came from.
+check "1.0.1 hiện nhãn bị thu hồi" bi-thu-hoi "$(state 1.0.1 http)"
 check "bản đang dùng 1.0.1 hơn bản 1.0.0 trong danh mục" cu-hon "$(state 1.0.0 http)"
 call "danh sách plugin đã cài" 200 "$SYS" GET /admin/plugins
 field "plugin tự tắt" '.[] | select(.id=="mst-check") | .enabled' false
