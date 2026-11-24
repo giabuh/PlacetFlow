@@ -10,8 +10,18 @@ import { canStart } from './catalog.js'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.js'
 import { isReview, parseTrail } from './instances.js'
 import { KEY } from '../infra/pdftext.js'
+import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.js'
 
 const enc = encodeURIComponent
+
+// Errors where Flowable definitively did NOT commit the task completion (safe to discard the staged black box snapshot).
+// Uncertain failures (502/503/504, generic 500, network reset/timeout) may have committed in Flowable before the response
+// was lost, so the staged snapshot MUST be kept for attemptId-based reconciliation.
+function isDefinitiveTaskReject(e) {
+  const detail = String(e?.detail ?? '')
+  if (/ -> (400|403|404|409)\b|by another transaction/.test(detail)) return true
+  return e instanceof HttpError && [400, 403, 404, 409].includes(e.status)
+}
 
 // A key the store never gave fails only when the paper is issued, after every approval, and the request then comes back
 // to the approver forever. Stop it at the door.
@@ -20,7 +30,7 @@ function checkAttachment(values) {
 }
 
 export function requestAccess(ctx) {
-const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, live, log, getFile, deviceInfoOf, deps } = ctx
+const { gw, bffToken, taskForm, startForm, words, w, W, ekg, ekgSync, hopDenOutbox, live, log, getFile, deviceInfoOf, deps } = ctx
 const evidenceMs = deps?.evidenceMs ?? 10_000
 
 const passkeyTask = async (svc, task) => (await deviceInfoOf(svc, task.processDefinitionId)).passkeySteps.includes(task.taskDefinitionKey)
@@ -105,6 +115,7 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
   checkAttachment(draft.values)
   await checkDeviceFiles(headFrom(getFile), props, draft.values)
   let variables = toVariables(props, draft.values, { previous })
+  const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
   if (!isReview(props)) {
     if (task.assignee) {
       // The requester's own supplement step: only they complete it.
@@ -132,7 +143,7 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
     // A stand-in decides with the authority of the task's group.
     const group = (task.groups ?? []).find((g) => user.roles.includes(g)) ?? ((task.users ?? []).includes(user.username) ? task.groups?.[0] ?? '' : '')
     const trail = [...parseTrail(previous.approvalTrail), {
-      step: task.name, by: user.username, byName: user.name, group, at: new Date().toISOString(), decision: draft.values.decision, comment: draft.values.comment ?? '',
+      step: task.name, by: user.username, byName: user.name, group, at: decidedAt, decision: draft.values.decision, comment: draft.values.comment ?? '',
     }].slice(-50)
     variables = [...variables,
       { name: 'lastApprover', type: 'string', value: user.username },
@@ -155,18 +166,53 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
     const thietBi = await deviceEvidence(info.deviceFields, { ...previous, ...Object.fromEntries(variables.map((v) => [v.name, v.value])) })
     if (Object.keys(thietBi).length) seal = { ...seal, thietBi }
   }
+  const sealPayload = seal ? {
+    process_instance_id: task.processInstanceId,
+    task_id: task.id,
+    quy_trinh: keyOf(task.processDefinitionId) ?? task.processDefinitionId,
+    quyet_dinh: draft.values.decision ?? 'duyet',
+    nguoi: user.username,
+    noi_dung: { ...seal, ...(troLy && { troLy }), decidedAt },
+  } : null
+  let stageId = null
+  if (sealPayload && hopDenOutbox) {
+    try {
+      stageId = await hopDenOutbox.stage(sealPayload, { capturedAt: decidedAt })
+    } catch (err) {
+      log.error({ err, task: task.id }, 'decision black box staging failed')
+      throw new HttpError(503, 'Chưa lưu được hàng chờ niêm phong hộp đen, vui lòng thử lại')
+    }
+  }
   variables = [...variables, { name: `${task.taskDefinitionKey}_by`, type: 'string', value: user.username }]
-  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch((e) => {
+  if (stageId) {
+    // Task-local variable committed atomically with this task completion: identifies the exact winning click for this task_id
+    // even across same-user two-tab races or later loop-backs to the same review step.
+    variables = [...variables, { name: ATTEMPT_VAR, type: 'string', value: stageId, scope: 'local' }]
+  }
+  try {
+    await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
+  } catch (e) {
+    if (stageId && hopDenOutbox) {
+      if (isDefinitiveTaskReject(e)) {
+        await hopDenOutbox.discard(stageId).catch((err) => log.warn({ err, task: task.id }, 'decision black box stage cleanup failed'))
+      } else {
+        await hopDenOutbox.markReconciling(stageId, e).catch((err) => log.error({ err, task: task.id }, 'decision black box reconcile mark failed'))
+      }
+    }
     // A double click, or two approvers at once: the other request won, which is not a platform failure. Flowable says so
     // with a 500 when the two overlap exactly.
     release?.() // the decision did not happen: the same touch may try again
     if (/ -> (404|409)\b|by another transaction/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
     throw e
-  })
-  if (seal) {
-    await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: { process_instance_id: task.processInstanceId, task_id: task.id,
-      quy_trinh: keyOf(task.processDefinitionId) ?? task.processDefinitionId, quyet_dinh: draft.values.decision ?? 'duyet', nguoi: user.username, noi_dung: troLy ? { ...seal, troLy } : seal } } })
-      .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
+  }
+  if (sealPayload) {
+    if (hopDenOutbox) {
+      await hopDenOutbox.confirm(stageId, sealPayload, decidedAt).catch((err) => log.error({ err, task: task.id }, 'decision black box queue write failed'))
+      await hopDenOutbox.deliverNow(svc, sealPayload, decidedAt, stageId)
+    } else {
+      await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: sealPayload } })
+        .catch((err) => log.error({ err, task: task.id }, 'decision black box not recorded'))
+    }
   }
   // The graph learns of the decision a few seconds later; never fails the decision.
   try { ekgSync?.touch() } catch (err) { log.error(err) }

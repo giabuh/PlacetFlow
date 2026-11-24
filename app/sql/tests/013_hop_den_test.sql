@@ -29,6 +29,27 @@ BEGIN
   r := api.ghi_hop_den('{"process_instance_id": "pi-t2", "task_id": "task-t2", "quy_trinh": "chi-t1", "quyet_dinh": "tu-choi",
     "nguoi": "gd", "noi_dung": {"v": 1}}');
   ASSERT (SELECT prev_hash = l.hash FROM api.document_events WHERE seq = (r ->> 'seq')::bigint), 'chained';
+  -- 2b. Idempotent retry: when a seal was already committed (e.g. caller missed the response), repeating the exact same task_id
+  -- returns the original seal without adding a duplicate hop_den row or a new ledger line; a conflicting payload for the same
+  -- task_id is refused with unique_violation (23505).
+  DECLARE
+    r_again jsonb;
+    ev_before bigint := (SELECT count(*) FROM api.document_events);
+  BEGIN
+    r_again := api.ghi_hop_den('{"process_instance_id": "pi-t1", "task_id": "task-t1", "quy_trinh": "chi-t1", "quyet_dinh": "duyet",
+      "nguoi": "tp.t1", "noi_dung": {"v": 1, "ghi_chu": "Tiếng Việt có dấu", "so": [1, 2.50, {"a": null}]}}');
+    ASSERT (r_again ->> 'seq')::bigint = l.seq AND r_again ->> 'hash' = l.hash AND (r_again ->> 'at')::timestamptz = l.at,
+      'idempotent retry must return original seal: ' || coalesce(r_again::text, 'null');
+    ASSERT (SELECT count(*) FROM api.hop_den WHERE task_id = 'task-t1') = 1, 'exactly one hop_den row per task_id';
+    ASSERT (SELECT count(*) FROM api.document_events) = ev_before, 'no extra ledger event on idempotent retry';
+    ASSERT (api.verify_ledger() ->> 'ok')::boolean, 'ledger stays valid after idempotent retry';
+    BEGIN
+      PERFORM api.ghi_hop_den('{"process_instance_id": "pi-t1", "task_id": "task-t1", "quy_trinh": "chi-t1", "quyet_dinh": "tu-choi",
+        "nguoi": "tp.t1", "noi_dung": {"v": 1}}');
+      ASSERT false, 'conflicting seal for the same task_id must be refused';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+  END;
   -- 4. Bad input.
   BEGIN PERFORM api.ghi_hop_den('{"process_instance_id": "p", "task_id": "t", "quy_trinh": "q", "quyet_dinh": "khac", "nguoi": "u", "noi_dung": {}}');
     ASSERT false, 'decision'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;

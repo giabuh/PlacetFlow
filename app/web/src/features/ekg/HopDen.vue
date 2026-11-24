@@ -72,6 +72,12 @@ function load(more = false) {
     }
   })
 }
+const recordDesc = (r) => {
+  const decided = r.decidedAt || r.at
+  const base = `${r.process} · ${decisionLabel(r.decision)} bởi ${r.by?.name || r.by?.username} lúc ${dateTime(decided)}`
+  const lag = r.decidedAt && r.at ? Math.abs(Date.parse(r.at) - Date.parse(r.decidedAt)) : 0
+  return lag >= 60_000 ? `${base} · niêm phong lúc ${dateTime(r.at)}` : base
+}
 watch(() => props.seq, () => load(), { immediate: true })
 watch(inject(RELOAD), () => load())
 </script>
@@ -94,7 +100,7 @@ watch(inject(RELOAD), () => load())
     </UiPanel>
 
     <template v-else-if="record">
-      <UiPanel :title="record.title || record.process" :description="`${record.process} · ${decisionLabel(record.decision)} bởi ${record.by?.name || record.by?.username} lúc ${dateTime(record.at)}`">
+      <UiPanel :title="record.title || record.process" :description="recordDesc(record)">
         <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
         <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
         <div v-if="record.body?.impact?.goiY" class="mb-4 flex flex-col gap-2">
