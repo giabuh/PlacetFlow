@@ -13,6 +13,19 @@ import { KEY } from '../infra/pdftext.js'
 import { ATTEMPT_VAR } from '../ekg/hop-den-outbox.js'
 
 const enc = encodeURIComponent
+export const TASK_CLOSED_MSG = 'Việc này đã được xử lý hoặc không còn chờ duyệt'
+export const TASK_CONFLICT_MSG = 'Hồ sơ vừa có xung đột cập nhật nhưng việc vẫn đang mở, hãy mở hồ sơ để kiểm tra'
+export const TASK_UNCONFIRMED_MSG = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
+export const TASK_FORM_ERROR_MSG = 'Không đọc được biểu mẫu của việc này, hãy mở hồ sơ để kiểm tra'
+export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Hộp việc để kiểm tra.'
+const taskClosedError = (status = 404) => Object.assign(new HttpError(status, TASK_CLOSED_MSG), { code: 'TASK_CLOSED' })
+const taskUnconfirmedError = () => Object.assign(new HttpError(502, TASK_UNCONFIRMED_MSG), { code: 'TASK_UNCONFIRMED' })
+const taskRefreshError = () => Object.assign(new HttpError(502, TASK_FORM_CHECK_FAILED_MSG), { code: 'TASK_REFRESH_NEEDED' })
+const upstreamStatusOf = (e) => {
+  const m = / -> (\d{3})\b/.exec(String(e?.detail ?? ''))
+  if (m) return Number(m[1])
+  return e instanceof HttpError ? e.status : 0
+}
 
 // Errors where Flowable definitively did NOT commit the task completion (safe to discard the staged black box snapshot).
 // Uncertain failures (502/503/504, generic 500, network reset/timeout) may have committed in Flowable before the response
@@ -71,13 +84,20 @@ async function deviceEvidence(kinds, values) {
 }
 
 // A task is visible to its assignee, to members of its candidate groups and to a person it was handed to. task.groups feeds lastApproverGroup.
+// Reads the task BEFORE identitylinks so a 404 from identitylinks while the task still exists is never misclassified as "already handled".
 async function allowedTask(svc, user, taskId) {
-  const [task, links] = await Promise.all([
-    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch((e) => {
-      throw e instanceof HttpError && e.status === 404 ? new HttpError(404, 'Việc này đã được xử lý hoặc không còn chờ duyệt') : e
-    }),
-    gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`),
-  ])
+  const task = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).catch((e) => {
+    throw upstreamStatusOf(e) === 404 ? taskClosedError(404) : e
+  })
+  const links = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}/identitylinks`).catch(async (e) => {
+    if (upstreamStatusOf(e) === 404) {
+      // Only treat as closed if the task itself just disappeared in between the two calls.
+      const stillThere = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).then(() => true, (err) => (upstreamStatusOf(err) === 404 ? false : null))
+      if (stillThere === false) throw taskClosedError(404)
+      throw new HttpError(502, 'Không đọc được quyền xử lý việc này')
+    }
+    throw e
+  })
   task.groups = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group)
   // A person a leader handed the task to for a while (bản tin "Giao tạm", api.giao_tam).
   task.users = links.filter((l) => l.type === 'candidate' && l.user).map((l) => l.user)
@@ -103,9 +123,24 @@ async function requireLatest(svc, def) {
   if (latest && latest.id !== def.id) throw new HttpError(409, `${await W('quyTrinh')} vừa được cập nhật, hãy tải lại biểu mẫu`)
 }
 
+// Reads a task's form; on 404, cross-checks the exact task ID so a task closed mid-flow reports TASK_CLOSED,
+// a still-open task reports a form-read error (keeping links), and a failed cross-check asks to refresh without setting closed.
+async function readTaskForm(svc, taskId) {
+  return taskForm(svc, taskId).catch(async (e) => {
+    if (upstreamStatusOf(e) !== 404) throw e
+    const state = await gw(svc, `/workflow/runtime/tasks/${enc(taskId)}`).then(
+      () => 'open',
+      (err) => (upstreamStatusOf(err) === 404 ? 'closed' : 'unknown'),
+    )
+    if (state === 'closed') throw taskClosedError(404)
+    if (state === 'open') throw new HttpError(502, TASK_FORM_ERROR_MSG)
+    throw taskRefreshError()
+  })
+}
+
 // troLy: { viec, cau } when the assistant prepared this decision; recorded in the black box only, never in the workflow.
 async function completeTask(svc, user, task, values, { troLy } = {}) {
-  const props = await taskForm(svc, task.id)
+  const props = await readTaskForm(svc, task.id)
   const info = await deviceInfoOf(svc, task.processDefinitionId)
   const passkey = info.passkeySteps.includes(task.taskDefinitionKey)
   if (passkey && troLy) throw new HttpError(403, 'Bước này cần xác nhận bằng passkey, trợ lý không duyệt thay được.')
@@ -189,22 +224,55 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
     // even across same-user two-tab races or later loop-backs to the same review step.
     variables = [...variables, { name: ATTEMPT_VAR, type: 'string', value: stageId, scope: 'local' }]
   }
-  try {
-    await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } })
-  } catch (e) {
-    if (stageId && hopDenOutbox) {
-      if (isDefinitiveTaskReject(e)) {
+  await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`, { method: 'POST', body: { action: 'complete', variables } }).catch(async (e) => {
+    const detail = String(e?.detail ?? '')
+    const status = upstreamStatusOf(e)
+    const discardStage = async () => {
+      if (stageId && hopDenOutbox) {
         await hopDenOutbox.discard(stageId).catch((err) => log.warn({ err, task: task.id }, 'decision black box stage cleanup failed'))
-      } else {
+      }
+    }
+    const reconcileStage = async () => {
+      if (stageId && hopDenOutbox) {
         await hopDenOutbox.markReconciling(stageId, e).catch((err) => log.error({ err, task: task.id }, 'decision black box reconcile mark failed'))
       }
     }
-    // A double click, or two approvers at once: the other request won, which is not a platform failure. Flowable says so
-    // with a 500 when the two overlap exactly.
-    release?.() // the decision did not happen: the same touch may try again
-    if (/ -> (404|409)\b|by another transaction/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
-    throw e
-  }
+    // Definite 404 from Flowable: runtime task no longer exists; this call did not commit.
+    if (status === 404) {
+      await discardStage()
+      release?.()
+      throw taskClosedError(409)
+    }
+    // 409 or concurrent-transaction conflict: this call did not commit, so discard its staged black box snapshot.
+    // ONLY mark closed when a follow-up GET confirms the task disappeared (404); if still open -> non-closed conflict;
+    // if verification itself fails -> unconfirmed outcome (keep passkey touch spent).
+    if (status === 409 || /by another transaction/i.test(detail)) {
+      await discardStage()
+      const state = await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}`).then(
+        () => 'open',
+        (err) => (upstreamStatusOf(err) === 404 ? 'closed' : 'unknown'),
+      )
+      if (state === 'closed') {
+        release?.()
+        throw taskClosedError(409)
+      }
+      if (state === 'open') {
+        release?.()
+        throw new HttpError(409, TASK_CONFLICT_MSG)
+      }
+      throw taskUnconfirmedError()
+    }
+    // Definite pre-commit client rejections (400, 401, 403, 422): not ambiguous, discard stage and release passkey touch.
+    if ([400, 401, 403, 422].includes(status) || isDefinitiveTaskReject(e)) {
+      await discardStage()
+      release?.()
+      throw e
+    }
+    // Lost response, network failure, timeout, or upstream 5xx during POST complete:
+    // Flowable may already have committed -> keep staged snapshot for attemptId reconciliation, keep passkey touch spent, and report unconfirmed.
+    await reconcileStage()
+    throw taskUnconfirmedError()
+  })
   if (sealPayload) {
     if (hopDenOutbox) {
       await hopDenOutbox.confirm(stageId, sealPayload, decidedAt).catch((err) => log.error({ err, task: task.id }, 'decision black box queue write failed'))
@@ -223,5 +291,5 @@ async function completeTask(svc, user, task, values, { troLy } = {}) {
   }
 }
 
-return { allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask }
+return { allowedTask, readTaskForm, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask }
 }

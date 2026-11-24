@@ -11,9 +11,10 @@ export const AI_FILTERS = [
 
 export const IMPACT_FILTERS = [['', 'Tất cả'], ...['thap', 'trung-binh', 'cao', 'nghiem-trong'].map((v) => [v, IMPACT_LABEL[v]])]
 
-// Bulk approval takes what the AI found valid and the graph rates below Cao or does not rate (not an expense process); a level that
-// could not be computed (impactFailed, also an expense request without a valid amount) is read one by one. The BFF skips the rest as well.
-export const batchable = (t) => !t.ownRequest && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
+// Bulk approval takes only confirmed review steps (excluding the user's own requests) that the AI found valid and the graph
+// rates below Cao or does not rate (not an expense process); a level that could not be computed (impactFailed) is read one by one.
+// The BFF checks everything again.
+export const batchable = (t) => !t.ownRequest && t.review === true && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
 
 // System tasks (a source confirmation) have no initiator.
 export const senderName = (t) => t.initiator || 'Hệ thống'
@@ -68,17 +69,20 @@ export function processOptions(tasks, selected = '') {
 export async function approveInBatches(ids, send, size = BATCH_LIMIT) {
   let done = 0
   let skipped = 0
+  let unconfirmed = 0
   try {
     for (const chunk of batches(ids, size)) {
       const result = await send(chunk)
       done += result.done.length
       skipped += result.skipped.length
+      unconfirmed += result.unconfirmed?.length ?? 0
     }
   } catch (e) {
-    if (!done && !skipped) throw e
-    throw new Error(`Đã duyệt ${done}, bỏ qua ${skipped} trước khi gặp lỗi: ${e?.message || 'Lỗi không rõ'}`)
+    if (!done && !skipped && !unconfirmed) throw e
+    const extra = unconfirmed ? `, chưa xác nhận ${unconfirmed}` : ''
+    throw new Error(`Đã duyệt ${done}, bỏ qua ${skipped}${extra} trước khi gặp lỗi: ${e?.message || 'Lỗi không rõ'}`)
   }
-  return { done, skipped }
+  return unconfirmed ? { done, skipped, unconfirmed } : { done, skipped }
 }
 
 // Splits ids into calls the batch endpoint accepts.

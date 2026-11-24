@@ -43,7 +43,13 @@ async function fixture(t, o = {}) {
     getFile: async (k) => { state.reads = (state.reads ?? 0) + 1; if (state.getFile) return state.getFile(k); if (state.files[k] === undefined) throw new HttpError(404, 'x'); if (state.unreadable) throw new Error('S3 down'); return new Response(state.files[k]) },
     gw: async (_t, path, opts = {}) => {
       if (opts.raw) return state.xml
-      if (opts.method && opts.method !== 'GET') { if (state.completeFails && path === '/workflow/runtime/tasks/t1') throw Object.assign(new Error('x'), { detail: 'POST -> 500 {}' }); state.writes.push(path); if (path === '/data/rpc/ghi_hop_den') state.seals.push(opts.body.p); return null }
+      if (opts.method && opts.method !== 'GET') {
+        if (state.completeFails && path === '/workflow/runtime/tasks/t1') {
+          const code = typeof state.completeFails === 'number' ? state.completeFails : 500
+          throw Object.assign(new Error('x'), { detail: `POST -> ${code} {}` })
+        }
+        state.writes.push(path); if (path === '/data/rpc/ghi_hop_den') state.seals.push(opts.body.p); return null
+      }
       if (path.includes('/identitylinks')) return [{ type: 'candidate', group: 'tp' }]
       if (path.startsWith('/workflow/form/form-data?taskId')) return { processDefinitionId: 'qt:1:x', formProperties: [
         { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }, ...(state.extraProps ?? [])] }
@@ -160,12 +166,22 @@ test('completeTask reads the instance variables first: an unchanged old location
   assert.equal(stale.statusCode, 400)
 })
 
-test('a failed Flowable complete releases the touch: the same token retries without a new passkey prompt', async (t) => {
-  const { state, post } = await fixture(t, { completeFails: true })
-  assert.equal((await post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 500)
-  assert.deepEqual(state.writes, [])
-  state.completeFails = false
-  assert.equal((await post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+test('a definite pre-commit Flowable rejection releases the touch; an unconfirmed 500 keeps the touch spent', async (t) => {
+  // Definite pre-commit rejection (409 while task is confirmed still open): touch is released and retries cleanly.
+  const openConflict = await fixture(t, { completeFails: 409 })
+  assert.equal((await openConflict.post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)
+  assert.deepEqual(openConflict.state.writes, [])
+  openConflict.state.completeFails = false
+  assert.equal((await openConflict.post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
+
+  // Ambiguous 500 during POST complete (Flowable may have committed): reports 502 unconfirmed and keeps the touch spent.
+  const unconfirmed = await fixture(t, { completeFails: 500 })
+  const r = await unconfirmed.post('/api/tasks/t1', { values: { decision: 'duyet' } })
+  assert.equal(r.statusCode, 502)
+  assert.equal(r.json().code, 'TASK_UNCONFIRMED')
+  assert.deepEqual(unconfirmed.state.writes, [])
+  unconfirmed.state.completeFails = false
+  assert.equal((await unconfirmed.post('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 401)
 })
 
 test('device files are read only when a seal will be written', async (t) => {

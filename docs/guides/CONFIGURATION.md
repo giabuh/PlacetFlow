@@ -5,7 +5,7 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp dữ l
 
 | Tệp | Nội dung |
 |---|---|
-| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER` mặc định là `ollama` (model chạy trên máy chủ, bật bằng profile `ollama`, không cần khóa API, tải xong model thì chạy không cần mạng, không có dữ liệu nào rời máy chủ); `LLM_FALLBACK=anthropic` cùng `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống) giữ model tại chỗ làm chính, các lượt chạy xong trên máy chủ không gửi gì ra ngoài, chỉ khi một lượt gọi tại chỗ lỗi/sai định dạng (hoặc một phần AI vẽ quy trình bị loại bỏ) mới gửi nội dung của đúng lượt đó sang Claude và hiện nhãn **Dùng AI ngoài**; `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển hẳn sang Claude và gửi nội dung của mọi lượt gọi AI (mô tả/ghi chú/dữ liệu sàng lọc và chữ PDF của hồ sơ, câu hỏi và dữ kiện đồ thị, chữ yếu tố tác động, mô tả quy trình/quy chế/bài học/nhãn danh mục, tên cột và dạng dữ liệu liên thông, hoặc `mo-ta.txt` cùng phòng ban/chức vụ/định mức của gói cài) tới Anthropic. `LLM_PROVIDER=openai` cùng `OPENAI_API_KEY`, `OPENAI_MODEL` và `OPENAI_BASE_URL` (bỏ trống là `https://api.openai.com/v1`; Gemini là `https://generativelanguage.googleapis.com/v1beta/openai`, OpenRouter là `https://openrouter.ai/api/v1`) dùng một dịch vụ theo chuẩn OpenAI có gọi công cụ, gửi cùng nội dung đó tới nhà cung cấp đã chọn; chất lượng chưa được đo, thiếu khóa hoặc tên model thì các việc AI báo "không khả dụng" và trang Trạng thái hệ thống báo thiếu. Chỉ có khóa mà không đặt `LLM_PROVIDER` hay `LLM_FALLBACK` (hoặc đặt `LLM_FALLBACK` mà thiếu khóa) thì vẫn chỉ dùng model tại chỗ. Ba khối chọn AI có sẵn ở mục 3 của `.env.example`; `init-env.sh` chép chúng vào `.env` mới ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
+| `.env` | Mật khẩu và bí mật, sinh bởi `scripts/init-env.sh`, không đưa lên git. `LLM_MODEL`, `LLM_URL` đổi được model hoặc dùng máy chủ tương thích OpenAI khác (vLLM); `LLM_PROVIDER` mặc định là `ollama` (model chạy trên máy chủ, bật bằng profile `ollama`, không cần khóa API, tải xong model thì chạy không cần mạng, không có dữ liệu nào rời máy chủ); `LLM_FALLBACK=anthropic` cùng `ANTHROPIC_API_KEY` (khi `LLM_PROVIDER` là `ollama` hoặc để trống) giữ model tại chỗ làm chính, các lượt chạy xong trên máy chủ không gửi gì ra ngoài, chỉ khi một lượt gọi tại chỗ lỗi/sai định dạng (hoặc một phần AI vẽ quy trình bị loại bỏ) mới gửi nội dung của đúng lượt đó sang Claude và hiện nhãn **Dùng AI ngoài**; `WEB_ASSISTANT_LLM_PROVIDER=anthropic` (tùy chọn kèm `WEB_ASSISTANT_LLM_MODEL`, `WEB_ASSISTANT_ANTHROPIC_EFFORT`) cùng `ANTHROPIC_API_KEY` chỉ chuyển riêng **Trợ lý web** sang Claude trong khi Mattermost, sàng lọc hồ sơ, AI vẽ quy trình và tóm tắt bảng tác động/bản tin vẫn chạy theo cấu hình hệ thống `LLM_PROVIDER` (để trống thì Trợ lý web kế thừa cấu hình hệ thống); `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY` chuyển hẳn toàn hệ thống sang Claude và gửi nội dung của mọi lượt gọi AI (mô tả/ghi chú/dữ liệu sàng lọc và chữ PDF của hồ sơ, câu hỏi và dữ kiện đồ thị, chữ yếu tố tác động, mô tả quy trình/quy chế/bài học/nhãn danh mục, tên cột và dạng dữ liệu liên thông, hoặc `mo-ta.txt` cùng phòng ban/chức vụ/định mức của gói cài) tới Anthropic. `LLM_PROVIDER=openai` cùng `OPENAI_API_KEY`, `OPENAI_MODEL` và `OPENAI_BASE_URL` (bỏ trống là `https://api.openai.com/v1`; Gemini là `https://generativelanguage.googleapis.com/v1beta/openai`, OpenRouter là `https://openrouter.ai/api/v1`) dùng một dịch vụ theo chuẩn OpenAI có gọi công cụ, gửi cùng nội dung đó tới nhà cung cấp đã chọn; chất lượng chưa được đo, thiếu khóa hoặc tên model thì các việc AI báo "không khả dụng" và trang Trạng thái hệ thống báo thiếu. Chỉ có khóa mà không đặt `LLM_PROVIDER`, `LLM_FALLBACK` hay `WEB_ASSISTANT_LLM_PROVIDER` (hoặc đặt `LLM_FALLBACK` mà thiếu khóa) thì vẫn chỉ dùng model tại chỗ. Ba khối chọn AI có sẵn ở mục 3 của `.env.example`; `init-env.sh` chép chúng vào `.env` mới ([Mô hình AI và kết quả đo](../AI_EVALUATION.md)) |
 | `.env`: `PUBLIC_URL`, `ORG_NAME` | `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer của token Keycloak (`${PUBLIC_URL}/auth/realms/placetflow`), và địa chỉ in vào mã QR cùng dòng "Kiểm tra tính xác thực tại"; `ORG_NAME` là tên ban đầu của tổ chức (vẫn đọc `SCHOOL_NAME` nếu chưa đặt `ORG_NAME`). Giữ biến này, ứng dụng cần nó khi khởi động; đổi tên ở màn hình **Cài đặt**, và đừng sửa `ORG_NAME` sau khi đã cấp giấy nào, vì trang kiểm chứng dùng nó cho các giấy cấp trước khi tên được niêm phong trong sổ. Đổi xong chạy `docker compose up -d --wait` |
 | `.env`: `KEYCLOAK_MODE` | Để trống là `start-dev` (bản demo, như trước); `start` chạy Keycloak chế độ production, đặt sau proxy HTTPS với `PUBLIC_URL=https://...` ([bước 3](DEPLOY_FOR_ORGANIZATION.md#bước-3-khởi-động)). Giá trị khác thì `scripts/up.sh` dừng; chế độ không khớp `PUBLIC_URL` thì `scripts/doctor.sh` cảnh báo |
 | `.env`: `QUAN_TRI_PASSWORD` | Mật khẩu của `quan.tri` trên bản sạch, `init-env.sh` sinh cho `.env` mới. Keycloak nạp nó một lần khi dựng realm; đổi mật khẩu trong Keycloak thì sửa cả dòng này cho các script. Thiếu dòng này (`.env` cũ) thì `quan.tri` và các script dùng `DEMO_USER_PASSWORD` |
@@ -21,6 +21,48 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp dữ l
 | `.env`: `COMPOSE_PROFILES=plugin-mst`, `PLUGIN_MST_SECRET` | Bật plugin mẫu kiểm mã số thuế, xem [Plugin mẫu](#plugin-mẫu-kiểm-mã-số-thuế) |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
 
+
+## Chọn riêng mô hình cho Trợ lý web (tùy chọn)
+
+Khi muốn giữ hệ thống (sàng lọc hồ sơ, Mattermost, AI vẽ quy trình, tóm tắt tác động/bản tin, gợi ý gói và liên thông) chạy tại chỗ bằng Ollama nhưng dùng Claude Haiku 5.5 riêng cho khung **Trợ lý web**:
+
+### Bật riêng Haiku cho Trợ lý web
+
+Thêm vào `.env` rồi khởi động lại dịch vụ `app` (`docker compose up -d app`):
+
+```bash
+LLM_PROVIDER=ollama
+WEB_ASSISTANT_LLM_PROVIDER=anthropic
+WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5   # tùy chọn; bỏ trống sẽ kế thừa ANTHROPIC_MODEL
+WEB_ASSISTANT_ANTHROPIC_EFFORT=low         # tùy chọn; bỏ trống sẽ kế thừa ANTHROPIC_EFFORT
+ANTHROPIC_API_KEY=<khóa API Anthropic>
+```
+
+### Tắt / quay lại kế thừa mặc định hệ thống
+
+Xóa hoặc để trống cả ba biến `WEB_ASSISTANT_LLM_PROVIDER`, `WEB_ASSISTANT_LLM_MODEL`, `WEB_ASSISTANT_ANTHROPIC_EFFORT` trong `.env`, rồi chạy lại `docker compose up -d app`. Khi bỏ trống, Trợ lý web tự động kế thừa đúng `LLM_PROVIDER`, `LLM_MODEL` / `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT` và `LLM_FALLBACK` của hệ thống.
+
+### Bảng phân luồng provider theo từng lời gọi (khi `LLM_PROVIDER=ollama` và `WEB_ASSISTANT_LLM_PROVIDER=anthropic`)
+
+| Luồng / Lời gọi | Provider thực thi | Ghi chú bộ nhớ đệm & quyền |
+|---|---|---|
+| Trợ lý web — câu chức năng, quyền, điều kiện duyệt nhanh (`kha-nang.js`) | **Luật (0 lượt AI)** | Không gọi model, không quét `/api/tasks` |
+| Trợ lý web — chuẩn bị ngữ cảnh trang (`docTrang`: `hop-viec`, `ho-so`, `tong-quan`) | **Không gọi AI (0 lượt AI)** | Đọc `/api/tasks/:id/impact?gon=1` và `/api/ban-tin?gon=1` nên bỏ qua tóm tắt AI thừa; `readAs` nhớ đệm trong cùng lượt |
+| Trợ lý web — hỏi đáp (`hoi-dap-plan`, `hoi-dap-answer`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Dữ liệu vẫn đọc theo quyền RLS của người hỏi; không dùng cache kết quả hỏi đáp |
+| Trợ lý web — soạn/sửa nháp (`chon_quy_trinh`, `draftForm`, `cap_nhat_nhap`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Chỉ tạo/cập nhật bản nháp; sửa 1 mục rõ ràng chạy bằng luật (0 AI); người dùng tự kiểm và bấm Gửi |
+| Trợ lý web — phân loại việc (`phan-loai.js`) và soạn yêu cầu bổ sung (`soan-y-kien`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Gọi nội bộ `/api/tasks/:id/clarification` kèm token tiến trình không giả mạo được; vẫn kiểm quyền `allowedTask` + `isReview` |
+| Tìm kiếm ngữ nghĩa (`EMBED_MODEL`, `embeddinggemma`) | **Ollama tại chỗ (`EMBED_URL`)** | Vector hóa không gửi văn bản ra ngoài |
+| Trợ lý trên Chat nội bộ (Mattermost `troLyChat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Tách khỏi cấu hình Trợ lý web |
+| Sàng lọc hồ sơ (`ai-screen`, `POST /api/agent/preflight`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Toàn bộ chữ hồ sơ và chữ PDF ở lại máy chủ |
+| AI vẽ quy trình (`POST /api/admin/builder/suggest`) & gợi ý gói (`goi/de-xuat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | `goi/de-xuat` có cache SHA-256 trong bộ nhớ (lần 2 trùng tệp = 0 lượt AI) |
+| Nút **Điền giúp** trên biểu mẫu (`POST /api/processes/:id/draft`) & nút **Gợi ý câu hỏi** trên trang duyệt (`POST /api/tasks/:id/clarification` trực tiếp) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Không bị ảnh hưởng bởi cấu hình Trợ lý web |
+| Tóm tắt bảng tác động (`GET /api/tasks/:id/impact`) & bản tin (`GET /api/ban-tin`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Có bộ nhớ đệm trong `narrate.js` (tối đa 200 mục): lần đầu gọi Ollama, lần sau trùng yếu tố trả từ cache (**0 lượt AI**) |
+
+### Phạm vi dữ liệu gửi ra ngoài khi chỉ bật Haiku cho Trợ lý web
+
+- **Có gửi tới Anthropic:** câu hỏi của người dùng trên Trợ lý web và lượt hội thoại trước (`truoc`), danh mục tên/mã đơn vị–quy trình–loại chi–nhà cung cấp người đó được xem (khóa nhà cung cấp đã ẩn thành `ncc-<n>`), các dữ kiện đồ thị/trang đã lọc qua danh sách trắng theo quyền RLS của người hỏi, tên/mô tả/biểu mẫu các quy trình người đó được phép gửi (khi soạn/sửa nháp), và các trường hồ sơ đã lọc danh sách trắng cùng ý hướng của người duyệt (khi dùng Trợ lý web soạn yêu cầu bổ sung).
+- **Không gửi tới Anthropic (ở lại máy chủ):** nội dung tệp PDF đính kèm và bước sàng lọc `ai-screen`, toàn bộ hội thoại Mattermost, mô tả quy trình trong AI vẽ quy trình và gói cài đặt, văn bản dùng để vector hóa (`EMBED_MODEL`), tóm tắt tác động/bản tin của màn hình, mật khẩu/khóa API/số tài khoản gốc của nhà cung cấp/tên đăng nhập người gửi, và mọi câu trả lời bằng luật (`kha-nang.js`).
+- **Xử lý sự cố khóa/mạng:** nếu đặt `WEB_ASSISTANT_LLM_PROVIDER=anthropic` nhưng thiếu `ANTHROPIC_API_KEY`, máy chủ từ chối ngay trong bộ nhớ (không mở kết nối mạng ra ngoài, ghi một cảnh báo khởi động), Trợ lý web hạ về câu mẫu/biểu mẫu trống an toàn; mất mạng tới Anthropic xử lý tương tự. Trong cả hai tình huống, các câu luật của Trợ lý web và toàn bộ tính năng hệ thống trên Ollama (Mattermost, sàng lọc, AI vẽ quy trình) vẫn chạy bình thường.
 
 ## Tên và từ ngữ của tổ chức
 

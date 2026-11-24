@@ -326,7 +326,7 @@ const PEOPLE = {
   ...Object.fromEntries(CTSV_QUEUE.map((person, i) => [`22806000${10 + i}`, person])),
   'nv.hcth': 'Đỗ Minh Hải', 'nv.qtvt': 'Vũ Thu Trang', 'gv.an': 'Nguyễn Văn An', 'gv.binh': 'Lê Thị Bình',
 }
-const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, ...rest })
+const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: true, ...rest })
 
 // GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
 // chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
@@ -549,7 +549,7 @@ const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id
 export function tasks(who = 'ctsv') {
   if (who === 'sv') {
     return [{ id: 'task-supp', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {
@@ -715,9 +715,11 @@ export function batch(open, ids) {
   const skipped = []
   for (const id of new Set(ids)) {
     const t = open.find((x) => x.id === id)
-    const high = t?.impactLevel === 'cao' || t?.impactLevel === 'nghiem-trong'
-    if (t && t.taskDefinitionKey !== 'supplement' && t.aiVerdict === 'hop-le' && !high) done.push(id)
-    else skipped.push({ id, message: t?.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+    if (!t) { skipped.push({ id, closed: true, message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' }); continue }
+    const high = t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong'
+    if (t.review === true && t.aiVerdict === 'hop-le' && !high) done.push(id)
+    else skipped.push({ id, message: t.review !== true ? 'Đây không phải bước duyệt'
+      : t.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
   }
   return { done, skipped }
 }

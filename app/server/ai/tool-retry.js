@@ -7,16 +7,17 @@ import { chat as llmChat, providerOf, modelOf } from './llm.js'
 
 const TIMEOUT_MS = 60_000
 
-export function withToolRetry(chat = llmChat, { fetch: post, env = process.env } = {}) {
+export function withToolRetry(chat = llmChat, { fetch: post, env = process.env, provider, model } = {}) {
   return async (messages, tools, opts) => {
     const message = await chat(messages, tools, opts)
-    if (providerOf(env) !== 'ollama' || tools?.length !== 1 || message?.tool_calls?.length) return message
+    const activeProvider = provider ?? providerOf(env)
+    if (activeProvider !== 'ollama' || tools?.length !== 1 || message?.tool_calls?.length) return message
     const f = tools[0].function
     // Resolved per call so a wrapper built at import time still sees test mocks on globalThis.fetch.
     const res = await (post ?? globalThis.fetch)(`${env.LLM_URL ?? 'http://ollama:11434/v1'}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: modelOf(env), temperature: 0.2, messages: [...messages, { role: 'user', content: `Trả lời chỉ bằng JSON đúng lược đồ của ${f.name}.` }],
+      body: JSON.stringify({ model: model ?? modelOf(env), temperature: 0.2, messages: [...messages, { role: 'user', content: `Trả lời chỉ bằng JSON đúng lược đồ của ${f.name}.` }],
         response_format: { type: 'json_schema', json_schema: { name: f.name, schema: f.parameters } } }),
       signal: AbortSignal.timeout(opts?.timeoutMs ?? TIMEOUT_MS),
     })

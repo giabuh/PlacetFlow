@@ -147,11 +147,12 @@ test('step filter (buoc) narrows inbox to the process step and Tasks.vue shows a
   assert.deepEqual(navCalls.at(-1), ['tasks', {}, { 'quy-trinh': 'mua-sam', buoc: '', ai: '', muc: '' }])
 })
 
-test('bulk approval takes AI-valid tasks below Cao', () => {
-  const t = (aiVerdict, impactLevel) => ({ aiVerdict, impactLevel })
-  assert.deepEqual([t('hop-le', null), t('hop-le', 'trung-binh'), t('hop-le', 'cao'), t('hop-le', 'nghiem-trong'), t('can-luu-y', 'thap')].map(batchable),
-    [true, true, false, false, false])
-  assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: null, impactFailed: true }), false, 'a level that could not be computed is read one by one')
+test('bulk approval takes confirmed review tasks that are AI-valid below Cao', () => {
+  const t = (aiVerdict, impactLevel, review = true) => ({ aiVerdict, impactLevel, review })
+  assert.deepEqual([t('hop-le', null), t('hop-le', 'trung-binh'), t('hop-le', 'cao'), t('hop-le', 'nghiem-trong'), t('can-luu-y', 'thap'),
+    t('hop-le', null, false), t('hop-le', null, null), { aiVerdict: 'hop-le', impactLevel: null }].map(batchable),
+    [true, true, false, false, false, false, false, false])
+  assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: null, impactFailed: true, review: true }), false, 'a level that could not be computed is read one by one')
 })
 
 test('a system task (no initiator) is sent by "Hệ thống"', () => {

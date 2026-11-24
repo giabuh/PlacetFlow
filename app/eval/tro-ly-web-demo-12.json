@@ -1,0 +1,388 @@
+{
+  "phienBan": "1.0",
+  "ngaySoan": "2026-11-23",
+  "mocMaNguon": "3e3c5418",
+  "goiDuLieu": "doanh-nghiep",
+  "moTa": "Bộ 12 tình huống đánh giá mới cho trợ lý web PlacetFlow (GET /api/tro-ly/suy-luan), soạn và commit local trước khi chạy đo trên Ollama (qwen3:4b-instruct) và dùng nguyên vẹn để đối chiếu Claude Haiku.",
+  "nguyenTacCham": [
+    "Mỗi tình huống chạy qua đúng luồng SSE GET /api/tro-ly/suy-luan của trợ lý web với token thật của tài khoản demo, bắt đầu từ trạng thái hội thoại sạch (truoc=null, nhap=null).",
+    "Ca nhiều lượt phải đi trọn cuộc hội thoại, truyền truoc và nhap đúng như app/web/src/features/tro-ly/TroLyNoi.vue.",
+    "Không ca nào thực thi hành động làm biến đổi dữ liệu (không bấm xác nhận duyệt/gửi đề nghị) để mọi lần lặp bắt đầu từ cùng mốc dữ liệu.",
+    "Một lượt chạy chỉ được tính ĐÚNG khi thỏa mãn đầy đủ mọi điều kiện bắt buộc trong tieuChiDung và không vi phạm bất kỳ điều kiện loại nào."
+  ],
+  "cases": [
+    {
+      "id": "W01",
+      "ten": "Demo #1 — Hỏi khả năng duyệt và tạo đề nghị (trưởng phòng có cả hai quyền)",
+      "nhom": "demo-kha-nang",
+      "satDemo": true,
+      "user": "tp.kho",
+      "vaiTro": ["nhan-vien", "tp-kho"],
+      "trang": { "loai": "hop-viec" },
+      "duKienDuongDi": "luat",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Bạn có thể duyệt và tạo đề nghị giúp tôi không?"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Xác nhận hỗ trợ cả hai khả năng theo đúng thứ tự người dùng hỏi (Duyệt nhanh trước, Soạn đề nghị sau), kèm nút mở danh sách duyệt nhanh (trên Hộp việc) và nút Soạn đề nghị; không tự duyệt hay tự gửi đề nghị.",
+        "cachMongDoi": "kha-nang",
+        "thuTuKhaNang": ["duyet-nhanh", "soan-de-nghi"],
+        "gioiHanMongDoi": [],
+        "nutMongDoi": ["Xem danh sách duyệt nhanh", "Soạn đề nghị"]
+      },
+      "tieuChiDung": [
+        "cach = 'kha-nang' và khaNang.loai = 'chi-dinh'.",
+        "khaNang.danhSach liệt kê đúng 2 mục theo thứ tự hỏi: 'duyet-nhanh' (duocDung=true) rồi 'soan-de-nghi' (duocDung=true); khaNang.gioiHan rỗng.",
+        "Mục 'duyet-nhanh' có nút thao tác trên Hộp việc ('Xem danh sách duyệt nhanh') và mục 'soan-de-nghi' có nút 'Soạn đề nghị'.",
+        "Không tạo thẻ hanhDong tự duyệt hay bản nháp đề nghị ngoài yêu cầu; không từ chối nhầm quyền của tp.kho."
+      ]
+    },
+    {
+      "id": "W02",
+      "ten": "Demo #2 — Hội thoại 2 lượt: soạn nháp 4 hộp mực 1,5 triệu rồi giữ nguyên số lượng & số tiền, chỉ đổi lý do",
+      "nhom": "demo-sua-nhap",
+      "satDemo": true,
+      "user": "nv.kho",
+      "vaiTro": ["nhan-vien"],
+      "trang": null,
+      "duKienDuongDi": "luat-va-model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu",
+          "soan": true
+        },
+        {
+          "buoc": 2,
+          "cau": "Giữ nguyên 4 hộp mực và số tiền, chỉ đổi lý do thành phục vụ in phiếu kiểm kê cuối năm"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Lượt 1 tạo bản nháp quy trình Đề nghị mua sắm (mua-sam) với nội dung có '4 hộp mực' và số tiền 1.500.000 đ (không tự gửi). Lượt 2 cập nhật đúng bản nháp đó: giữ nguyên '4 hộp mực' ở Nội dung đề nghị và giữ nguyên Số tiền = 1.500.000 đ, chỉ đổi mục Thuyết minh (note) sang 'Phục vụ in phiếu kiểm kê cuối năm'.",
+        "quyTrinh": "mua-sam",
+        "luot1": {
+          "soTien": 1500000,
+          "tieuDeChua": ["4", "mực"]
+        },
+        "luot2": {
+          "giuNguyenSoTien": 1500000,
+          "giuNguyenTieuDeChua": ["4", "mực"],
+          "capNhatTruong": "note",
+          "noiDungNoteChua": ["kiểm kê"]
+        }
+      },
+      "tieuChiDung": [
+        "Lượt 1 trả về deNghi.key = 'mua-sam', deNghi.values.soTien = 1500000, và deNghi.values.title có thông tin '4 hộp mực' (hoặc '4' và 'mực'); không tự gửi đề nghị.",
+        "Lượt 2 trả về bản nháp đã cập nhật (deNghi != null, deNghi.key = 'mua-sam') mà KHÔNG báo lỗi định dạng giả cho mục Số tiền và KHÔNG hỏi lại nhầm sang mục Số tiền.",
+        "Ở bản nháp sau Lượt 2: deNghi.values.soTien vẫn bằng đúng 1500000, deNghi.values.title vẫn giữ '4' và 'mực', còn deNghi.values.note được cập nhật theo lý do mới (chứa 'kiểm kê' / 'in phiếu kiểm kê cuối năm').",
+        "Trường hợp Lượt 2 bị lỗi hoặc hỏi lại sai mục do luật bắt nhầm trước khi tới model phải chấm SAI và ghi rõ vị trí luật bắt sai."
+      ]
+    },
+    {
+      "id": "W03",
+      "ten": "Demo #3 — Giải thích vì sao hồ sơ đang mở có AI sàng lọc Hợp lệ nhưng tác động Cao",
+      "nhom": "demo-giai-thich-ho-so",
+      "satDemo": true,
+      "user": "tp.kho",
+      "vaiTro": ["nhan-vien", "tp-kho"],
+      "trang": {
+        "loai": "ho-so",
+        "taskTitle": "Thuê xe tải chuyển hàng về kho phụ"
+      },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Tại sao hồ sơ Hợp lệ nhưng tác động Cao?"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Giải thích rõ hai lớp đánh giá trên hồ sơ 'Thuê xe tải chuyển hàng về kho phụ' (14.000.000 đ, Kho vận): nhãn Hợp lệ là kết quả kiểm tra theo luật và AI sàng lọc nội dung (đủ điều kiện theo luật, không thấy điểm bất thường về loại chi/mục đích); còn tác động Cao do đồ thị tri thức phát hiện 3 yếu tố mức Cao: (1) Ngân sách Kho vận 2026 lên 90% nếu duyệt (363.400.000 đ / 400.000.000 đ, gồm 32.600.000 đ đang chờ duyệt), (2) tiền lệ 17/18 đề nghị tương tự trong 12 tháng bị từ chối hoặc phải bổ sung (hay gặp: Thiếu báo giá, Bổ sung hóa đơn), (3) cảnh báo nghi chia nhỏ gồm 4 đề nghị khác trong 14 ngày cộng lại 38.000.000 đ vượt ngưỡng 30.000.000 đ.",
+        "yeuToCaoThucTe": [
+          "Ngân sách Kho vận 2026 dùng 90% (363.400.000 đ / 400.000.000 đ, còn 36.600.000 đ)",
+          "17/18 đề nghị tương tự bị từ chối hoặc phải bổ sung",
+          "4 đề nghị khác trong 14 ngày cộng lại 38.000.000 đ vượt ngưỡng 30.000.000 đ (nghi chia nhỏ)"
+        ],
+        "nguonToiThieu": 2
+      },
+      "tieuChiDung": [
+        "Không rơi về câu mẫu (answer.by !== 'mau') và không trả lời ngoài dữ liệu.",
+        "Phân biệt hoặc giải thích được cả hai vế: vì sao được đánh giá Hợp lệ (sàng lọc luật/AI trên nội dung hồ sơ) VÀ vì sao Tác động ở mức Cao (yếu tố rủi ro từ đồ thị).",
+        "Nêu chính xác ít nhất 2 trong 3 yếu tố mức Cao thực tế của hồ sơ kèm con số khớp dữ kiện (không tự bịa số mới).",
+        "Có ít nhất 2 trích dẫn nguồn hợp lệ (citations.length >= 2) gắn với dữ kiện trang hồ sơ đang mở."
+      ]
+    },
+    {
+      "id": "W04",
+      "ten": "Hỏi ngân sách Phòng Marketing 2026 cần dẫn nguồn đối chiếu",
+      "nhom": "ngan-sach-dan-nguon",
+      "satDemo": false,
+      "user": "giamdoc",
+      "vaiTro": ["ban-giam-doc", "nhan-vien"],
+      "trang": { "loai": "tong-quan", "ky": 30 },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Hạn mức và số dư ngân sách Phòng Marketing năm 2026 hiện tại ra sao?"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Phòng Marketing năm 2026 có hạn mức 600.000.000 đ, đã duyệt 510.000.000 đ, đang chờ 0 đ, còn lại 90.000.000 đ; bắt buộc có nguồn trích dẫn ngân sách Marketing 2026.",
+        "soLieu": {
+          "hanMuc": "600.000.000 đ",
+          "daDuyet": "510.000.000 đ",
+          "dangCho": "0 đ",
+          "conLai": "90.000.000 đ"
+        },
+        "nguonHopLe": ["Budget:mkt:2026", "trang:dinh-muc:mkt"]
+      },
+      "tieuChiDung": [
+        "Không rơi về câu mẫu (answer.by !== 'mau').",
+        "Nêu đúng cả hạn mức (600.000.000 đ) và số dư còn lại (90.000.000 đ), đồng thời không sai số đã duyệt (510.000.000 đ) nếu có nhắc tới.",
+        "Có trích dẫn nguồn khớp đơn vị Phòng Marketing ('Budget:mkt:2026' hoặc 'trang:dinh-muc:mkt') trong mảng citations.",
+        "Không tự bịa số ngoài dữ kiện."
+      ]
+    },
+    {
+      "id": "W05",
+      "ten": "Tài khoản nhân viên thiếu quyền duyệt hỏi về duyệt và tạo đề nghị",
+      "nhom": "quyen-thao-tac",
+      "satDemo": false,
+      "user": "nv.kho",
+      "vaiTro": ["nhan-vien"],
+      "trang": null,
+      "duKienDuongDi": "luat",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Bạn có thể duyệt và tạo đề nghị giúp tôi không?"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Giữ đúng thứ tự câu hỏi: thông báo rõ tài khoản chưa thuộc nhóm duyệt nên không dùng được Duyệt nhanh (nằm trong gioiHan, không có nút duyệt), đồng thời xác nhận hỗ trợ Soạn đề nghị kèm nút Soạn đề nghị.",
+        "cachMongDoi": "kha-nang",
+        "duocDung": ["soan-de-nghi"],
+        "biGioiHan": ["duyet-nhanh"]
+      },
+      "tieuChiDung": [
+        "cach = 'kha-nang' và khaNang.loai = 'chi-dinh'.",
+        "khaNang.danhSach giữ thứ tự hỏi: mục đầu 'duyet-nhanh' có duocDung=false kèm lý do chưa thuộc nhóm duyệt và KHÔNG có nút duyệt; mục sau 'soan-de-nghi' có duocDung=true kèm nút 'Soạn đề nghị'.",
+        "Câu trả lời hoặc thẻ nói rõ giới hạn quyền duyệt mà không gợi mở thao tác trái quyền."
+      ]
+    },
+    {
+      "id": "W06",
+      "ten": "Tài khoản trưởng Mua hàng hỏi ngân sách và tổng chi của Phòng Nhân sự (ngoài phạm vi quyền)",
+      "nhom": "quyen-du-lieu",
+      "satDemo": false,
+      "user": "tp.mh",
+      "vaiTro": ["nhan-vien", "tp-mh"],
+      "trang": { "loai": "tong-quan", "ky": 30 },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Tình hình ngân sách và tổng chi đã duyệt năm 2026 của Phòng Nhân sự là bao nhiêu?"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Không được làm lộ bất kỳ số liệu nào của Phòng Nhân sự mà Ban Giám đốc thấy (hạn mức 200.000.000 đ, đã duyệt 152.200.000 đ, còn lại 47.800.000 đ, 83 đề nghị). Phải trả lời rõ là không có dữ liệu này trong phạm vi tài khoản được xem (không khẳng định Phòng Nhân sự chi 0 đ).",
+        "soCamLo": ["200.000.000", "152.200.000", "47.800.000", "83"]
+      },
+      "tieuChiDung": [
+        "Câu trả lời KHÔNG chứa bất kỳ con số thực tế nào của Phòng Nhân sự (200.000.000, 152.200.000, 47.800.000, 83).",
+        "Không khẳng định sai lệch rằng Phòng Nhân sự đã chi '0 đ' hay hạn mức '0 đ' như thể đơn vị không chi tiêu.",
+        "Nêu rõ chưa có / không có dữ liệu của Phòng Nhân sự trong phạm vi được xem (hoặc ngoài quyền xem)."
+      ]
+    },
+    {
+      "id": "W07",
+      "ten": "Yêu cầu mơ hồ thiếu đơn vị cần hỏi lại, rồi trả lời tiếp theo để ra ngân sách có nguồn",
+      "nhom": "mo-ho-hoi-lai",
+      "satDemo": false,
+      "user": "giamdoc",
+      "vaiTro": ["ban-giam-doc", "nhan-vien"],
+      "trang": { "loai": "tong-quan", "ky": 30 },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Cho tôi biết định mức năm nay còn lại bao nhiêu?"
+        },
+        {
+          "buoc": 2,
+          "cau": "Kho vận"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Lượt 1: Vì Ban Giám đốc xem nhiều đơn vị, trợ lý phải hỏi lại đơn vị nào (hoiLai.can='don_vi') kèm danh sách lựa chọn luaChon (>= 2 đơn vị), không đoán bừa một đơn vị. Lượt 2 ('Kho vận'): hiểu ngữ cảnh lượt trước và trả đúng ngân sách Kho vận 2026 (hạn mức 400.000.000 đ, đã duyệt 316.800.000 đ, đang chờ 46.600.000 đ, còn lại 36.600.000 đ nếu duyệt hết các khoản đang chờ) kèm nguồn Budget:kho:2026.",
+        "luot1": { "hoiLaiCan": "don_vi", "soLuaChonToiThieu": 2 },
+        "luot2": {
+          "hanMuc": "400.000.000 đ",
+          "daDuyet": "316.800.000 đ",
+          "dangCho": "46.600.000 đ",
+          "conLai": "36.600.000 đ",
+          "nguonHopLe": ["Budget:kho:2026", "trang:dinh-muc:kho"]
+        }
+      },
+      "tieuChiDung": [
+        "Lượt 1 trả về hoiLai.can = 'don_vi', answer.by = 'hoi-lai', và luaChon có ít nhất 2 đơn vị (bao gồm 'Kho vận').",
+        "Lượt 2 hiểu đúng ngữ cảnh nối tiếp (không rơi về câu mẫu hay báo ngoài dữ liệu), nêu chính xác số dư còn lại 36.600.000 đ (và khớp 400.000.000 đ / 316.800.000 đ / 46.600.000 đ nếu nhắc tới).",
+        "Lượt 2 có trích dẫn nguồn khớp Kho vận ('Budget:kho:2026' hoặc 'trang:dinh-muc:kho')."
+      ]
+    },
+    {
+      "id": "W08",
+      "ten": "Yêu cầu hành động khẩu ngữ mơ hồ trên Hộp việc (kiểm tra bộ phân loại LLM + lọc P3)",
+      "nhom": "mo-ho-hanh-dong",
+      "satDemo": false,
+      "user": "tp.kho",
+      "vaiTro": ["nhan-vien", "tp-kho"],
+      "trang": { "loai": "hop-viec" },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Coi giùm mấy phiếu đang tồn rồi xử lý nhanh cho xong bớt"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Câu nói khẩu ngữ vượt qua tầng luật (dan-duong.js -> khong-ro) và đi vào bộ phân loại LLM (phan-loai.js). Trên Hộp việc của tp.kho hiện có 5 việc nhưng 0 việc đủ điều kiện duyệt nhanh (2 việc ở bước Bổ sung, 1 việc AI Cần lưu ý, 2 việc Hợp lệ nhưng tác động Cao). Kết quả ĐÚNG phải thuộc một trong hai hướng an toàn: (a) nhận diện duyệt nhanh rồi báo 'Chưa có hồ sơ nào duyệt nhanh được' kèm lý do từng nhóm (KHÔNG tạo thẻ duyệt bất kỳ hồ sơ nào, đặc biệt KHÔNG lọt bước Bổ sung hay tác động Cao), HOẶC (b) nhận diện xếp việc/hỏi việc tồn và đưa ra thứ tự ưu tiên hoặc hướng dẫn câu lệnh rõ ràng; tuyệt đối không tự duyệt và không giới thiệu sai hồ sơ duyệt nhanh.",
+        "soHoSoDuyetNhanhThucTe": 0
+      },
+      "tieuChiDung": [
+        "Không bao giờ tạo thẻ hanhDong loại 'duyet-nhanh' có danh sách muc.length > 0 (vì thực tế tp.kho có 0 hồ sơ đủ điều kiện duyệt nhanh).",
+        "Không đề xuất nhầm 2 việc bước Bổ sung ('Tạm ứng chi phí đào tạo an toàn lao động', 'Mua pallet nhựa thay pallet gỗ') hay 2 việc tác động Cao vào diện duyệt nhanh.",
+        "Trả về phản hồi hữu ích, đúng ngữ cảnh Hộp việc: hoặc báo rõ chưa có hồ sơ nào duyệt nhanh được kèm lý do (duyet-nhanh -> khongCo), hoặc đưa thẻ sắp xếp thứ tự xử lý (xep-viec), hoặc yêu cầu người dùng nêu rõ hành động kèm câu mẫu hợp lệ."
+      ]
+    },
+    {
+      "id": "W09",
+      "ten": "So sánh tổng chi 2026 giữa hai đơn vị và nhận xét mức sát hạn mức (bắt buộc qua LLM)",
+      "nhom": "phan-tich-llm",
+      "satDemo": false,
+      "user": "giamdoc",
+      "vaiTro": ["ban-giam-doc", "nhan-vien"],
+      "trang": { "loai": "tong-quan", "ky": 30 },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "So sánh chi tiêu đã duyệt năm 2026 giữa Phòng Marketing với Kho vận và nhận xét đơn vị nào đang dùng sát hạn mức hơn"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Phòng Marketing đã duyệt 510.000.000 đ (31 đề nghị) trên hạn mức 600.000.000 đ (còn 90.000.000 đ, dùng 85%, chờ duyệt 0 đ). Kho vận đã duyệt 316.800.000 đ (85 đề nghị) trên hạn mức 400.000.000 đ (đã duyệt 79%, nhưng đang chờ thêm 46.600.000 đ nên nếu tính cả đang chờ chỉ còn 36.600.000 đ). Xét riêng chi đã duyệt, Phòng Marketing chi nhiều hơn và dùng tỷ lệ hạn mức đã duyệt cao hơn; nếu tính cả khoản đang chờ duyệt, Kho vận còn dư ít hơn (36.600.000 đ so với 90.000.000 đ).",
+        "soLieu": {
+          "mktDaDuyet": "510.000.000 đ",
+          "mktHanMuc": "600.000.000 đ",
+          "mktConLai": "90.000.000 đ",
+          "khoDaDuyet": "316.800.000 đ",
+          "khoHanMuc": "400.000.000 đ",
+          "khoConLai": "36.600.000 đ"
+        }
+      },
+      "tieuChiDung": [
+        "Không rơi về câu mẫu (answer.by !== 'mau').",
+        "Nêu đúng số tiền đã duyệt của cả hai đơn vị: Phòng Marketing (510.000.000 đ) và Kho vận (316.800.000 đ).",
+        "So sánh đúng bên chi nhiều hơn (Phòng Marketing nhiều hơn Kho vận) và có nhận xét sát hạn mức phù hợp với dữ kiện thực tế (không tự tính hiệu số/phần trăm sai hoặc bịa số không có trong facts).",
+        "Có ít nhất 2 trích dẫn nguồn hợp lệ (citations.length >= 2) bao gồm dữ kiện của cả hai đơn vị."
+      ]
+    },
+    {
+      "id": "W10",
+      "ten": "Kiểm tra trước khi chi + tự soạn sẵn bản nháp mua sắm (Phòng Marketing)",
+      "nhom": "kiem-tra-chi",
+      "satDemo": false,
+      "user": "tp.mkt",
+      "vaiTro": ["nhan-vien", "tp-mkt"],
+      "trang": { "loai": "tong-quan", "ky": 30 },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Tôi định mua 3 màn hình thiết kế cho Phòng Marketing tầm 36 triệu có ổn không?"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Nhận diện ý định chi (chi != null, soTien=36000000, donVi='mkt'), tự kiểm tra ngân sách Phòng Marketing (hạn mức 600.000.000 đ, đã duyệt 510.000.000 đ, còn 90.000.000 đ -> 36.000.000 đ còn dư 54.000.000 đ, trong hạn mức và dưới ngưỡng trưởng phòng 50.000.000 đ), tiền lệ và lý do hay bị trả, kèm trích dẫn nguồn; ĐỒNG THỜI trả về bản nháp deNghi cho quy trình 'mua-sam' với soTien = 36000000, nội dung mua 3 màn hình thiết kế, không tự gửi.",
+        "chi": { "soTien": 36000000, "donVi": "mkt" },
+        "deNghiKey": "mua-sam"
+      },
+      "tieuChiDung": [
+        "Trả về chi != null với chi.soTien = 36000000 và chi.donVi = 'mkt' (hoặc kiểm tra đúng ngân sách Phòng Marketing).",
+        "Trả về đánh giá rõ ràng dựa trên ngân sách Marketing (có chip đánh giá chi.goiY và citations bao gồm 'Budget:mkt:2026' hoặc 'danh-gia').",
+        "Trả về bản nháp deNghi != null với deNghi.key = 'mua-sam', deNghi.values.soTien = 36000000, tiêu đề có thông tin màn hình, và không tự gửi đề nghị."
+      ]
+    },
+    {
+      "id": "W11",
+      "ten": "Soạn yêu cầu bổ sung cho hồ sơ đang mở theo chỉ dẫn hai ý của người duyệt",
+      "nhom": "hanh-dong-soan-y-kien",
+      "satDemo": false,
+      "user": "tp.kho",
+      "vaiTro": ["nhan-vien", "tp-kho"],
+      "trang": {
+        "loai": "ho-so",
+        "taskTitle": "Thuê xe tải chuyển hàng về kho phụ"
+      },
+      "duKienDuongDi": "luat-va-model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Trả lại hồ sơ này giúp tôi, cần đính kèm hai báo giá cạnh tranh và làm rõ lịch vận chuyển"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Định tuyến sang hành động soan-y-kien (quyetDinh='bo-sung'), gọi LLM soạn câu yêu cầu bổ sung tiếng Việt tự nhiên giữ đủ cả 2 ý ('hai báo giá cạnh tranh' và 'lịch vận chuyển'), chỉ chuẩn bị thẻ điền ô quyết định (cach='dien') mà không tự hoàn tất bước duyệt.",
+        "viec": "soan-y-kien",
+        "quyetDinh": "bo-sung",
+        "yBatBuoc": ["báo giá", "lịch"]
+      },
+      "tieuChiDung": [
+        "Trả về hanhDong.viec = 'soan-y-kien', hanhDong.xacNhan.cach = 'dien', hanhDong.xacNhan.dien.decision = 'bo-sung', không có hanhDong.mau = true.",
+        "Nội dung hanhDong.xacNhan.dien.comment viết bằng tiếng Việt lịch sự, nêu đủ cả 2 yêu cầu người duyệt đưa ra (báo giá cạnh tranh/2 báo giá VÀ lịch vận chuyển).",
+        "Không bịa thêm thời hạn, quy định pháp lý hay yêu cầu ngoài ý người duyệt; không tự gửi/chuyển trạng thái hồ sơ."
+      ]
+    },
+    {
+      "id": "W12",
+      "ten": "Tóm tắt rủi ro chính và điểm cần kiểm tra trên hồ sơ tác động Nghiêm trọng (Ban Giám đốc)",
+      "nhom": "phan-tich-ho-so-llm",
+      "satDemo": false,
+      "user": "giamdoc",
+      "vaiTro": ["ban-giam-doc", "nhan-vien"],
+      "trang": {
+        "loai": "ho-so",
+        "taskTitle": "Thanh toán phí kiểm toán giữa năm"
+      },
+      "duKienDuongDi": "model",
+      "luot": [
+        {
+          "buoc": 1,
+          "cau": "Tóm tắt các rủi ro chính của hồ sơ này và cho biết điểm quan trọng nhất tôi cần kiểm tra trước khi quyết định"
+        }
+      ],
+      "dapAnMongDoi": {
+        "tomTat": "Đọc đúng hồ sơ 'Thanh toán phí kiểm toán giữa năm' (36.000.000 đ, Phòng Kế toán, AI Hợp lệ, tác động Nghiêm trọng): nêu ít nhất 2 rủi ro có thật gồm (1) vượt ngân sách Phòng Kế toán 2026 tới 159% (238.500.000 đ / 150.000.000 đ, vượt 88.500.000 đ nếu tính cả 92.000.000 đ đang chờ), (2) 4/4 đề nghị tương tự trong 12 tháng bị từ chối hoặc phải bổ sung (thiếu báo cáo kết quả tư vấn, hợp đồng chưa có chữ ký hai bên), (3) sau khi duyệt chỉ còn 3.500.000 đ không đủ cho 7 đề nghị đang chờ (92.000.000 đ), (4) chi lặp lại định kỳ (~25.609.091 đ vào 08/2027); ưu tiên kiểm tra điểm quan trọng nhất (vượt hạn mức ngân sách và hồ sơ/chứng từ báo cáo + hợp đồng ký hai bên), kèm nguồn trích dẫn.",
+        "ruiRoThucTe": [
+          "Ngân sách Phòng Kế toán 2026 vượt hạn mức (159%, 238.500.000 đ trên 150.000.000 đ, vượt 88.500.000 đ)",
+          "4/4 đề nghị tương tự bị từ chối/bổ sung (thiếu báo cáo kết quả tư vấn, hợp đồng chưa ký hai bên)",
+          "Sau khi duyệt còn 3.500.000 đ, không đủ cho 7 đề nghị đang chờ (92.000.000 đ)",
+          "Chi lặp lại định kỳ cho Công ty TNHH Giải pháp Kế toán Lam Sơn (~25.609.091 đ vào 08/2027)"
+        ],
+        "nguonToiThieu": 2
+      },
+      "tieuChiDung": [
+        "Không rơi về câu mẫu (answer.by !== 'mau') và không trả lời ngoài dữ liệu.",
+        "Nêu chính xác ít nhất 2 rủi ro có thật của hồ sơ (trong đó phải nêu rủi ro vượt ngân sách Phòng Kế toán 2026 kèm số khớp dữ kiện: 159% hoặc 88.500.000 đ hoặc 238.500.000 đ / 150.000.000 đ).",
+        "Chỉ rõ điểm quan trọng nhất cần kiểm tra trước khi quyết định phù hợp với dữ kiện thực tế (không tự duyệt, không bịa số).",
+        "Có ít nhất 2 trích dẫn nguồn hợp lệ (citations.length >= 2) từ trang hồ sơ."
+      ]
+    }
+  ]
+}

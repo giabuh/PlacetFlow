@@ -7,7 +7,7 @@ import { computed, inject, ref } from 'vue'
 import { api } from '../../core/api.js'
 import { NAVIGATE, REFRESH } from '../../core/run.js'
 import { t, T } from '../../core/terms.js'
-import { dien, sapXep, daChon, nhanXacNhan, yeuCau, ketQuaText } from './lam-giup.js'
+import { dien, sapXep, daChon, nhanXacNhan, yeuCau, ketQuaDuyetNhanh, ketQuaText, KET_QUA_CHUA_RO } from './lam-giup.js'
 import { nhacFeedback } from '../ekg/nhac.js'
 import UiButton from '../../ui/UiButton.vue'
 
@@ -39,10 +39,32 @@ const dang = ref(false)
 const loi = ref('')
 const cach = computed(() => props.h.xacNhan?.cach)
 const coChon = computed(() => cach.value === 'mot-lan' && (props.h.muc?.length ?? 0) > 1)
-const xong = computed(() => Boolean(props.ketQua?.text || props.ketQua?.boQua))
+const xong = computed(() => Boolean(props.ketQua?.text || props.ketQua?.boQua || props.ketQua?.trangThai))
 const gui = computed(() => props.ketQua?.gui ?? {})
 const nhan = computed(() => nhanXacNhan(props.h, chon.value))
 const toggle = (id) => { chon.value = { ...chon.value, [id]: chon.value[id] === false } }
+
+// Structured status: 'het' | 'xong' (green ✓), 'mot-phan' (amber !), 'khong' (red ×), 'chua-ro' (amber !),
+// 'bo-qua' or legacy text-only cards without `trangThai` -> neutral (never green ✓).
+const trangThaiKq = computed(() => {
+  const k = props.ketQua
+  if (!k) return null
+  if (k.trangThai) return k.trangThai
+  if (k.boQua) return 'bo-qua'
+  return 'trung-tinh'
+})
+
+// Hide stale "Mở ↗" links for tasks confirmed completed, confirmed closed, or unconfirmed until inbox refresh.
+const anLienKetIds = computed(() => {
+  const ids = new Set(props.ketQua?.doneIds ?? [])
+  for (const id of props.ketQua?.chuaRoIds ?? []) ids.add(id)
+  for (const b of props.ketQua?.boQuaChiTiet ?? []) {
+    if (b?.daXuLy && b.id) ids.add(b.id)
+  }
+  return ids
+})
+
+const lamMoiHopViec = () => { refresh?.()?.catch?.(() => {}) }
 
 async function xacNhan() {
   loi.value = ''
@@ -51,24 +73,52 @@ async function xacNhan() {
     const taskId = h.muc[0].id
     dien.value = { taskId, ...h.xacNhan.dien, troLy: h.troLy, at: Date.now() }
     if (!(props.trang?.loai === 'ho-so' && props.trang.id === taskId)) navigate?.('task', { id: taskId })
-    emit('xong', { text: 'Đã điền vào ô quyết định. Anh/chị xem lại rồi tự bấm Xác nhận.' })
+    emit('xong', { trangThai: 'xong', text: 'Đã điền vào ô quyết định. Anh/chị xem lại rồi tự bấm Xác nhận.' })
     return
   }
   if (cach.value === 'sap-xep') {
     sapXep.value = { ids: h.xacNhan.sapXep, at: Date.now() }
     if (props.trang?.loai !== 'hop-viec') navigate?.('tasks')
-    emit('xong', { text: `Đã sắp ${T('hopViec')} theo thứ tự gợi ý. Bấm "Bỏ sắp xếp" trên ${T('hopViec')} để về thứ tự cũ.` })
+    emit('xong', { trangThai: 'xong', text: `Đã sắp ${T('hopViec')} theo thứ tự gợi ý. Bấm "Bỏ sắp xếp" trên ${T('hopViec')} để về thứ tự cũ.` })
     return
   }
+  const selectedRows = daChon(h, chon.value)
   const r = yeuCau(h, chon.value, lyDo.value)
   if (r.loi) { loi.value = r.loi; return }
   dang.value = true
   try {
     const res = await props.callApi(r.path, { method: 'POST', body: r.body })
-    emit('xong', { text: ketQuaText(h, res) })
+    if (h.viec === 'duyet-nhanh') {
+      emit('xong', ketQuaDuyetNhanh(h, selectedRows, res))
+    } else {
+      emit('xong', { trangThai: 'xong', text: ketQuaText(h, res, selectedRows) })
+    }
     refresh?.()?.catch?.(() => {})
   } catch (e) {
-    loi.value = e?.message || 'Chưa làm được, hãy thử lại.'
+    if (h.viec === 'duyet-nhanh') {
+      // Explicit 4xx refusal (e.g. 403 unauthorized batch) happens before any task completes; show alert directly.
+      // Lost response / network drop / 5xx means server outcome is unknown -> guide user to refresh inbox.
+      const refusedBeforeWrite = Number.isInteger(e?.status) && [400, 401, 403, 422].includes(e.status)
+      if (refusedBeforeWrite) {
+        loi.value = e?.message || 'Chưa làm được, hãy thử lại.'
+      } else {
+        emit('xong', {
+          loai: 'duyet-nhanh',
+          trangThai: 'chua-ro',
+          daDuyet: 0,
+          daChon: selectedRows.length,
+          doneIds: [],
+          chuaRoIds: selectedRows.map((x) => x.id),
+          chuaRoChiTiet: [],
+          boQuaChiTiet: [],
+          canLamMoi: true,
+          text: KET_QUA_CHUA_RO,
+        })
+        refresh?.()?.catch?.(() => {})
+      }
+    } else {
+      loi.value = e?.message || 'Chưa làm được, hãy thử lại.'
+    }
   } finally {
     dang.value = false
   }
@@ -88,7 +138,7 @@ async function guiDong(m) {
     dang.value = false
   }
 }
-const boQua = () => emit('xong', { boQua: true, text: 'Đã bỏ qua, không có gì được làm.' })
+const boQua = () => emit('xong', { boQua: true, trangThai: 'bo-qua', text: 'Đã bỏ qua, không có gì được làm.' })
 </script>
 
 <template>
@@ -109,7 +159,7 @@ const boQua = () => emit('xong', { boQua: true, text: 'Đã bỏ qua, không có
             <p class="text-small font-semibold text-charcoal wrap-anywhere" :class="{ 'text-fog line-through': coChon && chon[m.id] === false }">{{ m.dong }}</p>
             <p class="text-micro text-fog wrap-anywhere">{{ m.lyDo }}</p>
           </div>
-          <a v-if="m.href" :href="m.href" class="shrink-0 text-micro font-medium text-blue hover:underline">Mở ↗</a>
+          <a v-if="m.href && !anLienKetIds.has(m.id)" :href="m.href" class="shrink-0 text-micro font-medium text-blue hover:underline">Mở ↗</a>
           <UiButton v-if="cach === 'tung-dong' && !guiInfo(gui[m.id])" :id="`gui-${m.id}`" size="sm" :disabled="dang" @click="guiDong(m)">Gửi nhắc</UiButton>
         </div>
         <div v-if="cach === 'tung-dong' && guiInfo(gui[m.id])" :id="`gui-kq-${m.id}`" role="status"
@@ -130,9 +180,44 @@ const boQua = () => emit('xong', { boQua: true, text: 'Đã bỏ qua, không có
       </ul>
     </details>
 
-    <p v-if="xong" class="border-t border-ash px-3 py-2 text-small" :class="ketQua.boQua ? 'text-fog' : 'bg-green-tint text-green'" role="status">
-      {{ ketQua.boQua ? ketQua.text : `✓ ${ketQua.text}` }}
-    </p>
+    <div v-if="xong" class="border-t border-ash px-3 py-2 text-small"
+      :class="trangThaiKq === 'het' || trangThaiKq === 'xong' ? 'bg-green-tint text-green'
+        : trangThaiKq === 'mot-phan' || trangThaiKq === 'chua-ro' ? 'bg-amber-tint text-charcoal'
+          : trangThaiKq === 'khong' ? 'bg-red-tint text-charcoal'
+            : 'bg-paper-soft text-steel'"
+      :role="trangThaiKq === 'khong' || trangThaiKq === 'chua-ro' ? 'alert' : 'status'">
+      <p v-if="trangThaiKq === 'het' || trangThaiKq === 'xong'" class="font-medium wrap-anywhere">✓ {{ ketQua.text }}</p>
+      <template v-else-if="trangThaiKq === 'mot-phan' || trangThaiKq === 'khong'">
+        <p class="font-semibold wrap-anywhere" :class="trangThaiKq === 'khong' ? 'text-red-deep' : 'text-amber'">
+          <span aria-hidden="true">{{ trangThaiKq === 'khong' ? '×' : '!' }}</span> {{ ketQua.text }}
+        </p>
+        <ul v-if="ketQua.boQuaChiTiet?.length" class="mt-1.5 flex flex-col gap-1 text-micro text-charcoal">
+          <li v-for="b in ketQua.boQuaChiTiet" :key="b.id" class="flex items-start justify-between gap-2">
+            <span class="min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{{ b.ten }}</span>: {{ b.lyDo }}</span>
+            <a v-if="b.href && !b.daXuLy" :href="b.href" class="shrink-0 font-medium text-blue hover:underline">Mở ↗</a>
+          </li>
+        </ul>
+        <p v-if="ketQua.canLamMoi" class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-micro text-steel">
+          <span v-if="refresh">Danh sách việc có thể đã thay đổi.</span>
+          <span v-else>Làm mới {{ T('hopViec') }} để xem danh sách mới nhất.</span>
+          <button v-if="refresh" type="button" class="cursor-pointer font-semibold text-blue hover:underline" @click="lamMoiHopViec">Làm mới {{ T('hopViec') }}</button>
+        </p>
+      </template>
+      <template v-else-if="trangThaiKq === 'chua-ro'">
+        <p class="font-semibold text-amber wrap-anywhere"><span aria-hidden="true">!</span> {{ ketQua.text }}</p>
+        <ul v-if="ketQua.chuaRoChiTiet?.length || ketQua.boQuaChiTiet?.length" class="mt-1.5 flex flex-col gap-1 text-micro text-charcoal">
+          <li v-for="u in ketQua.chuaRoChiTiet ?? []" :key="`u-${u.id}`" class="flex items-start justify-between gap-2">
+            <span class="min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{{ u.ten }}</span>: {{ u.lyDo }}</span>
+          </li>
+          <li v-for="b in ketQua.boQuaChiTiet ?? []" :key="`b-${b.id}`" class="flex items-start justify-between gap-2">
+            <span class="min-w-0 flex-1 wrap-anywhere"><span class="font-semibold">{{ b.ten }}</span>: {{ b.lyDo }}</span>
+            <a v-if="b.href && !b.daXuLy" :href="b.href" class="shrink-0 font-medium text-blue hover:underline">Mở ↗</a>
+          </li>
+        </ul>
+        <button v-if="refresh" type="button" class="mt-1.5 cursor-pointer text-micro font-semibold text-blue hover:underline" @click="lamMoiHopViec">Làm mới {{ T('hopViec') }}</button>
+      </template>
+      <p v-else class="wrap-anywhere">{{ ketQua.text }}</p>
+    </div>
     <div v-else-if="cach !== 'tung-dong'" class="flex flex-col gap-2 border-t border-ash px-3 py-2">
       <label v-if="h.xacNhan?.canLyDo" class="flex flex-col gap-1 text-micro text-amber">
         Lý do giao tạm (bắt buộc, 3–500 ký tự)
@@ -140,8 +225,8 @@ const boQua = () => emit('xong', { boQua: true, text: 'Đã bỏ qua, không có
           class="rounded-input border border-amber bg-canvas px-2 py-1 text-small text-charcoal focus:outline-none"></textarea>
       </label>
       <div class="flex flex-wrap items-center gap-2">
-        <UiButton id="xac-nhan-lam-giup" size="sm" variant="primary" :disabled="dang" @click="xacNhan">{{ nhan }}</UiButton>
-        <UiButton v-if="h.phu" size="sm" :disabled="dang" @click="emit('hoi', h.phu.cau)">{{ h.phu.nhan }}</UiButton>
+        <UiButton id="xac-nhan-lam-giup" size="sm" variant="primary" wrap :disabled="dang" @click="xacNhan">{{ nhan }}</UiButton>
+        <UiButton v-if="h.phu" size="sm" wrap :disabled="dang" @click="emit('hoi', h.phu.cau)">{{ h.phu.nhan }}</UiButton>
         <UiButton id="bo-qua-lam-giup" size="sm" :disabled="dang" @click="boQua">Bỏ qua</UiButton>
       </div>
       <p class="text-micro text-fog">

@@ -7,7 +7,7 @@ import { createQueue } from '../hang-doi.js'
 const H = { loai: 'hop-viec' }
 const S = { loai: 'ho-so', id: 't9' }
 const log = { warn() {} }
-const task = (id) => ({ id, title: `Hồ sơ ${id}`, initiator: 'nv.mkt', aiVerdict: 'hop-le', processKey: 'tam-ung', process: 'Đề nghị tạm ứng', impactLevel: 'thap' })
+const task = (id) => ({ id, title: `Hồ sơ ${id}`, initiator: 'nv.mkt', aiVerdict: 'hop-le', processKey: 'tam-ung', process: 'Đề nghị tạm ứng', impactLevel: 'thap', review: true })
 const get = async (p) => (p === '/api/tasks' ? [task('a'), task('b')] : { budget: { amount: 1e6, remaining: 9e6 } })
 const noModel = async () => { throw new Error('the model must not be asked') }
 const reply = (a) => async () => ({ content: '', tool_calls: [{ function: { name: 'chon_viec', arguments: JSON.stringify(a) } }] })
