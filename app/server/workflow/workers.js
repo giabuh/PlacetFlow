@@ -7,12 +7,14 @@ import { gw, bffToken } from '../infra/platform.js'
 export function startWorker(topic, handler, log, { retry = false, untilDone = false } = {}) {
   const workerId = `bff-${process.pid}`
   const tick = async () => {
+    let busy = false
     try {
       const svc = await bffToken()
       const jobs = await gw(svc, '/workflow-jobs/acquire/jobs', {
         method: 'POST',
         body: { topic, lockDuration: 'PT5M', numberOfTasks: 1, workerId },
       })
+      busy = jobs.length > 0
       for (const job of jobs) {
         let variables
         try {
@@ -44,9 +46,11 @@ export function startWorker(topic, handler, log, { retry = false, untilDone = fa
         })
       }
     } catch (e) {
+      busy = false
       log.error({ err: e, detail: e.detail, topic }, 'worker loop')
     }
-    setTimeout(tick, 3000)
+    // A job just ran: ask again at once, so a queue drains at handler speed; sleep only when idle or failing.
+    setTimeout(tick, busy ? 0 : 3000)
   }
   tick()
 }
