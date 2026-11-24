@@ -30,11 +30,13 @@ token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=placetflo
 check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"
 check "identity: platform service gets a token" true "$([ -n "$svc" ] && [ "$svc" != null ] && echo true)"
 
-# Flowable needs about a minute after `docker compose up`.
-for _ in $(seq 60); do
-  [ "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")" = 200 ] && break
-  sleep 3
-done
+# Flowable needs about a minute after `docker compose up`; without a service token there is nothing to wait for.
+if [ -n "$svc" ] && [ "$svc" != null ]; then
+  for _ in $(seq 60); do
+    [ "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")" = 200 ] && break
+    sleep 3
+  done
+fi
 
 check "gateway: /data without token is rejected" 401 "$(code "$GW/data/")"
 check "gateway: /workflow without token is rejected" 401 "$(code "$GW/workflow/repository/deployments")"
