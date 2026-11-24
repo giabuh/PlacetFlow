@@ -11,10 +11,11 @@ import './render-sfc.mjs'
 globalThis.Document ??= class {}
 globalThis.ShadowRoot ??= class {}
 const hidden = (value) => ({ value, writable: true, configurable: true, enumerable: false })
-const node = (tag) => Object.defineProperties({ tag, text: '', querySelector: () => null, addEventListener() {}, getRootNode: () => ({}),
+const node = (tag) => Object.defineProperties({ tag, text: '', querySelector: () => null, addEventListener() {}, removeEventListener() {}, getRootNode: () => ({}),
   [Symbol.for('nodejs.util.inspect.custom')]() { return `<${this.tag ?? '#text'}${this.props?.id ? '#' + this.props.id : ''}>` } },
-{ props: hidden({}), children: hidden([]), parent: hidden(null) })
+{ props: hidden({}), children: hidden([]), parent: hidden(null), classList: hidden({ add() {}, remove() {} }), ownerDocument: { get: () => globalThis.document, configurable: true, enumerable: false } })
 function insert(child, parent, anchor = null) {
+  if (!child || !parent) return
   if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1)
   const at = anchor ? parent.children.indexOf(anchor) : parent.children.length
   parent.children.splice(at, 0, child)
@@ -25,14 +26,14 @@ let body = null
 const { createApp } = createRenderer({
   querySelector: () => body,
   insert,
-  remove: (child) => { if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = null },
+  remove: (child) => { if (!child) return; if (child.parent) child.parent.children.splice(child.parent.children.indexOf(child), 1); child.parent = null },
   createElement: node,
   createText: (text) => Object.assign(node(null), { text }),
   createComment: () => node(null),
   setText: (n, text) => { n.text = text },
   setElementText: (n, text) => { n.children = []; n.text = text },
-  parentNode: (n) => n.parent,
-  nextSibling: (n) => n.parent?.children[n.parent.children.indexOf(n) + 1] ?? null,
+  parentNode: (n) => n?.parent ?? null,
+  nextSibling: (n) => n?.parent?.children[n.parent.children.indexOf(n) + 1] ?? null,
   // As in the DOM: a property is written only when its vnode value changes, so what a person typed stays otherwise.
   patchProp: (el, key, _before, next) => {
     el.props[key] = next
@@ -122,7 +123,7 @@ export async function mountSfc(file, { spec, errors = [], provide = {}, ...props
   // no-op listeners: UiDialog adds a key handler while open
   // core/target.js lands on an element by id: here it scrolls nowhere and records the id it reached, as focus does.
   globalThis.CSS ??= { escape: String }
-  globalThis.document = { addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id },
+  globalThis.document = { body: { offsetHeight: 0 }, addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], getElementById: (id) => { const el = page.el(id); return el && { focus: () => { page.focused = id },
     closest: () => null, scrollIntoView: () => { page.focused = id }, classList: { add() {}, remove() {} } } } }
   const app = createApp({
     render: () => h(component, { ...props, spec: state.value, errors: shown.value, onUpdate: (next) => { state.value = next }, onPreview: () => { page.previews++ } }),

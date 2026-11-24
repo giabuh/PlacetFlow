@@ -339,13 +339,17 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       donViTen: donVi && cat.lists.don_vi.get(donVi).name, loaiChiTen: loaiChi && cat.lists.loai_chi.get(loaiChi).name }
   }
   const DONG_TU_CHI = ['mua', 'thue', 'tam ung', 'thanh toan', 'dat', 'sua', 'in', 'to chuc', 'ung truoc']
-  const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi', 'lam sao', 'the nao', 'can gi', 'muon', 'can']
+  const HOI_CHI = ['duoc khong', 'co duoc', 'co nen', 'nen khong', 'on khong', 'phai lam gi', 'can lam gi', 'thu tuc gi', 'xin duyet', 'gui de nghi', 'tao de nghi', 'soan de nghi', 'lap de nghi', 'lam sao', 'the nao', 'can gi', 'muon', 'can']
+  const TRA_CUU_LICH_SU = ['da chi', 'da duyet', 'da tieu', 'bao nhieu', 'vi sao', 'tai sao', 'de nghi nao', 'ho so nao', 'khoan nao', 'nam ngoai', 'so sanh']
   // A sentence about the page being viewed ("hồ sơ này") is answered from the page, not as a new spending question.
   const VE_TRANG = /(hồ sơ|đề nghị|việc|khoản|trang) này(?!\p{L})/iu
-  // Small local models often plan `buoc` and omit optional `chi` even when the user plainly asks whether/how to spend.
+  // Small local models often plan `buoc` and omit optional `chi` even when the user plainly states or asks about a spending need.
   function chiTuCau(cat, question) {
     const t = ` ${foldName(question).join(' ')} `
-    if (!DONG_TU_CHI.some((w) => t.includes(` ${w} `)) || !HOI_CHI.some((p) => t.includes(` ${p} `))) return null
+    const hasVerb = DONG_TU_CHI.some((w) => t.includes(` ${w} `))
+    const hasAsk = HOI_CHI.some((p) => t.includes(` ${p} `))
+    const directNeed = hasVerb && !TRA_CUU_LICH_SU.some((p) => t.includes(` ${p} `)) && cacSoTien(question).length > 0
+    if (!hasVerb || (!hasAsk && !directNeed)) return null
     const uniqueIn = (list, bareUnit = false) => {
       const hits = []
       for (const [code, e] of list) {
@@ -499,7 +503,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       } catch (err) {
         tat = tatOf()
         if (!tat) {
-          const byChi = !page ? chiTuCau(cat, cauHoi) : null
+          const byChi = !(page && VE_TRANG.test(cauHoi)) ? chiTuCau(cat, cauHoi) : null
           if (!byChi) {
             log?.warn({ err }, 'hoi dap: no plan from the AI, fixed answer shown')
             emit({ ma: 'hieu', loai: 'hieu', trangThai: 'loi', nhan: 'Chưa hiểu được câu hỏi, tìm theo từ khoá' })
@@ -576,7 +580,7 @@ export function createHoiDap({ gw, chat = llmChat, embedder = { enabled: false, 
       }
       // A spending question is answered by the rules' own verdict (budget, past prices, reasons), not rewritten by the model:
       // a small model read "no past request like it" as "no information" and took 20 s to say so.
-      if (chiOut && !page) {
+      if (chiOut && !(page && VE_TRANG.test(cauHoi))) {
         const g = chiOut.goiY
         // The chips themselves are drawn under the answer (GoiYTroLy.vue); the text is the verdict.
         const text = g.chips.length ? `${g.ketLuan}.`

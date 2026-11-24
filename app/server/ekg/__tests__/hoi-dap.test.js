@@ -797,3 +797,12 @@ test('"phòng mình" from someone who heads no unit asks which, and each choice 
   assert.deepEqual(out.luaChon.map((c) => c.cau), ['Năm nay Phòng Marketing đã chi bao nhiêu?', 'Năm nay Phòng Kinh doanh đã chi bao nhiêu?'])
   assert.equal(h.prompts.length, 0)
 })
+
+test('a direct spending need like "Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu" on Hộp việc still yields chi even when the model is cold', async () => {
+  const catalog = { ...CATALOG, units: [...CATALOG.units, { code: 'kho', name: 'Phòng Kho vận' }] }
+  const hopViec = { moTa: 'Hộp việc: 2 việc đang chờ', facts: [{ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Hộp việc của bạn', chiTiet: ['Số việc: 2'] }] }
+  const cold = harness({ plan: new Error('model cold'), answer: new Error('model cold'), catalog })
+  const out = await cold.hoiDap.ask(USER, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu', { nguCanh: hopViec })
+  assert.equal(out.chi?.soTien, 1_500_000)
+  assert.equal(out.answer.by, 'tra-thang')
+})
