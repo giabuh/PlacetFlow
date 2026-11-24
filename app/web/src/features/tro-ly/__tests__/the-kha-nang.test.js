@@ -217,6 +217,15 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   assert.ok(suggBar, 'suggestion container exists')
   assert.doesNotMatch(String(suggBar.props.class), /overflow-x-auto/)
 
+  // Expand while talk is still empty -> centered workspace dialog with starter welcome cards (no duplicate bottom bar)
+  await page.click('tro-ly-mo-rong')
+  assert.equal(page.need('tro-ly-noi').props.style.width, '860px')
+  assert.equal(page.need('tro-ly-noi').props.style.left, '290px')
+  assert.equal(page.need('tro-ly-noi').props.role, 'dialog')
+  assert.match(page.text, /Chào anh\/chị, tôi có thể giúp gì hôm nay\?/)
+  await page.click('tro-ly-mo-rong')
+  assert.equal(page.need('tro-ly-mo-rong').props['aria-label'], 'Mở rộng')
+
   // Start an SSE turn, then type draft text with a specific caret range while stream is in flight
   const box = page.need('tro-ly-cau')
   box.focus = () => {}
@@ -236,10 +245,14 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   box.selectionEnd = 5
   await page.settle()
 
-  // Expand mid-stream -> label becomes "Thu nhỏ", panel covers workspace, text & caret preserved, NO second SSE call!
+  // Expand mid-stream -> label becomes "Thu nhỏ", panel opens as a centered workspace dialog (860x760 on 1440x900), text & caret preserved, NO second SSE call!
   await page.click('tro-ly-mo-rong')
   assert.equal(page.need('tro-ly-mo-rong').props['aria-label'], 'Thu nhỏ')
   assert.doesNotMatch(String(page.need('tro-ly-noi').props.class), /sm:w-chat/)
+  assert.equal(page.need('tro-ly-noi').props.style.width, '860px')
+  assert.equal(page.need('tro-ly-noi').props.style.left, '290px')
+  assert.equal(page.need('tro-ly-noi').props.style.height, '760px')
+  assert.equal(page.need('tro-ly-noi').props.style.top, '70px')
   assert.equal(box.value, 'Mua 4 hộp mực')
   assert.deepEqual(caret, [5, 5], 'caret position must be preserved across expand')
   assert.equal(streamCalls, 1, 'expanding mid-stream must keep the exact same single SSE stream')

@@ -213,6 +213,7 @@ function up() {
 const closePanel = () => { open.value = false; expanded.value = false }
 const toggle = () => (open.value ? closePanel() : show())
 const fabHidden = computed(() => expanded.value || (open.value && view.value.w < 640 && view.value.kbOpen))
+const isExpandedEmpty = computed(() => expanded.value && !tin.value.length && !loading.value)
 
 async function toggleExpand() {
   const el = box.value
@@ -228,14 +229,23 @@ async function toggleExpand() {
   }
 }
 
-// The window sits beside the launcher, on the side with room; when expanded it covers the workspace cleanly.
-// On a phone (including when the virtual keyboard shrinks visualViewport), the panel stays docked inside the visible height.
+// The window sits beside the launcher, on the side with room; when expanded on desktop it opens as a centered workspace
+// dialog (max 860x760) so wide screens do not leave empty side wings, while phones keep a full-fit sheet above the keyboard.
 const PANEL_W = 384
+const EXPANDED_MAX_W = 860
+const EXPANDED_MAX_H = 760
 const panelStyle = computed(() => {
   const { w, h, top, kbOpen } = view.value
   if (expanded.value) {
-    const pad = w < 640 ? (kbOpen ? 0 : 8) : 16
-    return { left: `${pad}px`, right: `${pad}px`, top: `${top + pad}px`, height: `${Math.max(220, h - pad * 2)}px`, transformOrigin: 'center center' }
+    if (w < 640) {
+      const pad = kbOpen ? 0 : 8
+      return { left: `${pad}px`, right: `${pad}px`, top: `${top + pad}px`, height: `${Math.max(220, h - pad * 2)}px`, transformOrigin: 'center center' }
+    }
+    const width = Math.min(EXPANDED_MAX_W, Math.max(320, w - 48))
+    const height = Math.max(360, Math.min(EXPANDED_MAX_H, h - 48))
+    const left = Math.round((w - width) / 2)
+    const topY = Math.round(top + (h - height) / 2)
+    return { left: `${left}px`, top: `${topY}px`, width: `${width}px`, height: `${height}px`, transformOrigin: 'center center' }
   }
   if (w < 640) {
     if (kbOpen) return { left: '8px', right: '8px', top: `${top + 8}px`, height: `${Math.max(220, h - 16)}px`, transformOrigin: 'bottom right' }
@@ -283,37 +293,56 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="vao-rieng print:hidden">
-    <div v-if="open && expanded" class="fixed inset-0 z-30 bg-ink/25" aria-hidden="true" @click="expanded = false"></div>
-    <Transition enter-from-class="opacity-0 scale-50" leave-to-class="opacity-0 scale-75"
-      enter-active-class="transition duration-250 ease-out motion-reduce:transition-none" leave-active-class="transition duration-150 ease-in motion-reduce:transition-none">
-    <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý" :style="panelStyle"
-      class="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-ash bg-canvas shadow-overlay"
-      :class="expanded ? '' : 'sm:w-chat'">
-      <header class="shrink-0 border-b border-ash px-3 py-2.5">
-        <div class="mx-auto flex w-full items-center gap-1.5" :class="expanded && 'max-w-chat-wide'">
+    <div v-if="open && expanded" class="fixed inset-0 z-30 bg-ink/40 backdrop-blur-xs" aria-hidden="true" @click="expanded = false"></div>
+    <Transition enter-from-class="opacity-0 scale-95" leave-to-class="opacity-0 scale-95"
+      enter-active-class="transition duration-200 ease-out motion-reduce:transition-none" leave-active-class="transition duration-150 ease-in motion-reduce:transition-none">
+    <section v-if="open" id="tro-ly-noi" aria-label="Trợ lý" :role="expanded ? 'dialog' : undefined" :aria-modal="expanded ? 'true' : undefined" :style="panelStyle"
+      class="fixed z-40 flex flex-col overflow-hidden rounded-lg border bg-canvas shadow-overlay"
+      :class="expanded ? 'border-card-border' : 'border-ash sm:w-chat'">
+      <header class="shrink-0 border-b border-ash bg-canvas" :class="expanded ? 'px-5 py-3.5' : 'px-3 py-2.5'">
+        <div class="mx-auto flex w-full items-center gap-2" :class="expanded && 'max-w-chat-wide'">
           <span class="flex size-8 shrink-0 items-center justify-center rounded-pill bg-blue text-canvas" aria-hidden="true">
             <svg viewBox="0 0 24 24" class="size-4" fill="currentColor"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></svg>
           </span>
           <div class="min-w-0 flex-1">
-            <h2 class="text-title font-semibold text-charcoal">Trợ lý</h2>
+            <h2 class="text-title text-charcoal" :class="expanded ? 'font-display font-bold' : 'font-semibold'">Trợ lý</h2>
             <p v-if="trang" class="truncate text-micro text-blue">Đang xem: {{ moTaTrang(trang) }}</p>
             <p v-else class="truncate text-micro text-fog">Trả lời từ dữ liệu bạn được xem, kèm nguồn</p>
           </div>
-          <button v-if="tin.length" type="button" class="shrink-0 cursor-pointer rounded-pill px-1.5 py-1 text-micro whitespace-nowrap text-steel hover:bg-paper" @click="fresh">Trò chuyện mới</button>
+          <button v-if="tin.length" type="button" class="shrink-0 cursor-pointer rounded-pill px-2 py-1 text-micro font-medium whitespace-nowrap text-steel transition-colors hover:bg-paper hover:text-charcoal" @click="fresh">Trò chuyện mới</button>
           <button id="tro-ly-mo-rong" type="button" :aria-label="expanded ? 'Thu nhỏ' : 'Mở rộng'" :title="expanded ? 'Thu nhỏ' : 'Mở rộng'" :aria-pressed="expanded"
-            class="flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-pill px-1.5 text-micro font-medium whitespace-nowrap text-steel hover:bg-paper" @mousedown.prevent @click="toggleExpand">
+            class="flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-pill px-2 text-micro font-medium whitespace-nowrap text-steel transition-colors hover:bg-paper hover:text-charcoal" @mousedown.prevent @click="toggleExpand">
             <svg v-if="!expanded" viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg>
             <svg v-else viewBox="0 0 24 24" class="size-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7" /></svg>
             <span class="hidden sm:inline">{{ expanded ? 'Thu nhỏ' : 'Mở rộng' }}</span>
           </button>
-          <button type="button" aria-label="Đóng trợ lý" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pill text-steel hover:bg-paper" @click="closePanel">
+          <button type="button" aria-label="Đóng trợ lý" class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-pill text-steel transition-colors hover:bg-paper hover:text-charcoal" @click="closePanel">
             <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
       </header>
 
-      <div ref="list" class="min-h-0 flex-1 overflow-y-auto bg-paper-soft px-3 py-4" aria-live="polite">
-        <div class="mx-auto flex w-full flex-col gap-3" :class="expanded && 'max-w-chat-wide'">
+      <div ref="list" class="min-h-0 flex-1 overflow-y-auto bg-paper-soft" :class="expanded ? 'px-5 py-5' : 'px-3 py-4'" aria-live="polite">
+        <div v-if="isExpandedEmpty" class="mx-auto flex min-h-full w-full max-w-chat-wide flex-col items-center justify-center gap-4 py-6 text-center">
+          <span class="flex size-12 items-center justify-center rounded-card border border-ash bg-blue-tint text-blue shadow-subtle" aria-hidden="true">
+            <svg viewBox="0 0 24 24" class="size-6" fill="currentColor"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z" /><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z" /></svg>
+          </span>
+          <div class="flex max-w-lg flex-col items-center gap-1.5">
+            <p class="font-display text-heading font-bold text-charcoal">Chào anh/chị, tôi có thể giúp gì hôm nay?</p>
+            <p class="text-small text-fog">
+              Hỏi tôi về chi tiêu, ngân sách hay {{ t('deNghi') }} của {{ t('donVi') }}; tôi chỉ đọc dữ liệu anh/chị được xem và luôn kèm nguồn.
+            </p>
+          </div>
+          <div v-if="suggestions.length" class="grid w-full max-w-2xl grid-cols-1 gap-2.5 pt-2 text-left sm:grid-cols-2" aria-label="Gợi ý câu hỏi">
+            <button v-for="s in suggestions" :key="s.cau" type="button" :disabled="!!busy"
+              class="group flex cursor-pointer items-center justify-between gap-3 rounded-md border border-card-border bg-canvas px-3.5 py-3 text-left text-small font-medium text-charcoal shadow-subtle transition-colors hover:border-blue hover:bg-blue-tint hover:text-blue disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere sm:last:odd:col-span-2"
+              @click="send(s.cau, s.nhan === s.cau ? null : s.nhan)">
+              <span class="min-w-0 flex-1">{{ s.nhan }}</span>
+              <span class="shrink-0 text-silver transition-colors group-hover:text-blue" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+        <div v-else class="mx-auto flex w-full flex-col gap-3" :class="expanded && 'max-w-chat-wide'">
         <div class="flex items-end gap-2">
           <span class="flex size-7 shrink-0 items-center justify-center rounded-pill bg-blue text-micro font-bold text-canvas" aria-hidden="true">✦</span>
           <p class="max-w-4/5 rounded-lg rounded-bl-input border border-ash bg-canvas px-3.5 py-2.5 text-small text-charcoal">
@@ -385,22 +414,24 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Wrapped suggestion chips: full text always readable in both compact and expanded layouts; bounded only when mobile keyboard shrinks viewport. -->
-      <div v-if="suggestions.length" class="shrink-0 border-t border-ash bg-paper-soft px-3" :class="view.kbOpen ? 'max-h-32 overflow-y-auto py-1.5' : 'py-2'" aria-label="Gợi ý câu hỏi">
+      <!-- Wrapped suggestion chips: full text always readable in both compact and expanded layouts; hidden when empty expanded view already shows starter cards. -->
+      <div v-if="suggestions.length && !isExpandedEmpty" class="shrink-0 border-t border-ash bg-paper-soft" :class="[view.kbOpen ? 'max-h-32 overflow-y-auto py-1.5' : 'py-2', expanded ? 'px-5' : 'px-3']" aria-label="Gợi ý câu hỏi">
         <div class="mx-auto flex w-full flex-wrap gap-1.5" :class="expanded && 'max-w-chat-wide'">
           <button v-for="s in suggestions" :key="s.cau" type="button" :disabled="!!busy"
-            class="max-w-full cursor-pointer rounded-input border border-blue bg-canvas px-2.5 py-1 text-left text-micro font-medium text-blue shadow-subtle hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere"
+            class="max-w-full cursor-pointer rounded-input border border-blue bg-canvas px-2.5 py-1 text-left text-micro font-medium text-blue shadow-subtle transition-colors hover:bg-blue-tint disabled:cursor-not-allowed disabled:opacity-55 wrap-anywhere"
             @click="send(s.cau, s.nhan === s.cau ? null : s.nhan)">{{ s.nhan }}</button>
         </div>
       </div>
-      <form class="shrink-0 border-t border-ash bg-canvas px-3 py-2.5" @submit.prevent="send()">
-        <div class="mx-auto flex w-full items-end gap-2" :class="expanded && 'max-w-chat-wide'">
+      <form class="shrink-0 border-t border-ash bg-canvas" :class="expanded ? 'px-5 py-3.5' : 'px-3 py-2.5'" @submit.prevent="send()">
+        <div class="mx-auto flex w-full items-end gap-2" :class="expanded ? 'max-w-chat-wide rounded-card border border-smoke bg-canvas p-1.5 pl-3.5 shadow-subtle transition-colors focus-within:border-blue focus-within:shadow-ring' : ''">
           <label for="tro-ly-cau" class="sr-only">Câu hỏi cho trợ lý</label>
           <textarea id="tro-ly-cau" ref="box" v-model="question" rows="1" :maxlength="MAX" placeholder="Nhắn cho trợ lý…"
-            class="max-h-28 min-h-10 flex-1 resize-none rounded-lg border border-ash bg-paper px-3.5 py-2 text-small text-charcoal placeholder:text-silver focus:border-blue focus:bg-canvas focus:outline-none"
+            class="max-h-28 flex-1 resize-none text-small text-charcoal placeholder:text-silver focus:outline-none"
+            :class="expanded ? 'min-h-9 bg-transparent py-1.5' : 'min-h-10 rounded-lg border border-ash bg-paper px-3.5 py-2 focus:border-blue focus:bg-canvas'"
             @keydown.enter="onEnter"></textarea>
           <button type="submit" aria-label="Gửi" :disabled="!canAsk(question, loading || !!busy)"
-            class="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-pill bg-blue text-canvas transition hover:bg-blue-deep disabled:cursor-not-allowed disabled:bg-ash disabled:text-fog">
+            class="flex shrink-0 cursor-pointer items-center justify-center rounded-pill bg-blue text-canvas transition-colors hover:bg-blue-deep disabled:cursor-not-allowed disabled:bg-ash disabled:text-fog"
+            :class="expanded ? 'size-9' : 'size-10'">
             <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.4-7.5a1 1 0 000-1.8L3.4 3.6a1 1 0 00-1.4 1.1L4 11l9 1-9 1-2 6.3a1 1 0 001.4 1.1z" /></svg>
           </button>
         </div>
