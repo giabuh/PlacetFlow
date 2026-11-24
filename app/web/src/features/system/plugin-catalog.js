@@ -54,7 +54,7 @@ export function revokedRunsInfo(row, show = 20) {
   const r = row?.revokedRuns
   if (!r?.count) return null
   const ids = r.requestIds ?? []
-  return { text: `${r.count} lần chạy bằng bản bị thu hồi`, ids: ids.slice(0, show).join(', ') + (ids.length > show ? ` và ${ids.length - show} mã khác` : '') }
+  return { text: `${r.count}${r.truncated ? '+' : ''} lần chạy bằng bản bị thu hồi`, ids: ids.slice(0, show).join(', ') + (ids.length > show ? ` và ${ids.length - show} mã khác` : '') }
 }
 
 export const shortSha = (s) => String(s ?? '').slice(0, 12)

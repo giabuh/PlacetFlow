@@ -238,16 +238,44 @@ test('the plugin list counts runs made with a version the source catalog revokes
   h.state.runs.push(
     { plugin_id: 'mst-check', version: '1.0.0', job_id: 'j1', process_instance_id: 'p-1', outcome: 'done' },
     { plugin_id: 'mst-check', version: '1.0.0', job_id: 'j2', process_instance_id: 'p-2', outcome: 'failed' },
+    { plugin_id: 'mst-check', version: '1.0.0', job_id: 'j4', process_instance_id: 'p-4', outcome: 'done' },
     { plugin_id: 'mst-check', version: '1.0.0', job_id: 'thu-hoi', inputs: {}, outcome: 'rejected' },
     { plugin_id: 'mst-check', version: '1.1.0', job_id: 'j3', process_instance_id: 'p-3', outcome: 'done' })
   const [row] = (await h.call('GET', '/api/admin/plugins')).json()
-  assert.deepEqual([row.revokedRuns.count, row.revokedRuns.requestIds], [2, ['p-1', 'p-2']])
+  assert.deepEqual([row.revokedRuns.count, row.revokedRuns.requestIds], [2, ['p-1', 'p-4']])
+  assert.equal(row.revokedRuns.truncated, false)
   // Unreadable log: null, never a count by guess.
   const bad = await harness(t, { plugins: [installed({ source: { kind: 'catalog', url: URL1 } })] })
   await bad.call('GET', '/api/admin/plugins/catalog')
   bad.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' })
   bad.catalog.revokedVersions = async () => { throw new Error('db down') }
   assert.equal((await bad.call('GET', '/api/admin/plugins')).json()[0].revokedRuns, null)
+  // Unreadable run log: null too.
+  const noLog = await harness(t, { plugins: [installed({ source: { kind: 'catalog', url: URL1 } })] })
+  await noLog.call('GET', '/api/admin/plugins/catalog')
+  noLog.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' })
+  noLog.state.failRevokedRuns = true
+  assert.equal((await noLog.call('GET', '/api/admin/plugins')).json()[0].revokedRuns, null)
+  // The run log is capped at 500 rows: a full page says so.
+  const cap = await harness(t, { plugins: [installed({ version: '1.1.0', source: { kind: 'catalog', url: URL1 } })] })
+  await cap.call('GET', '/api/admin/plugins/catalog')
+  cap.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' })
+  for (let i = 0; i < 500; i++) cap.state.runs.push({ plugin_id: 'mst-check', version: '1.0.0', job_id: 'j', process_instance_id: `p-${i}`, outcome: 'done' })
+  const capped = (await cap.call('GET', '/api/admin/plugins')).json()[0].revokedRuns
+  assert.deepEqual([capped.count, capped.truncated], [500, true])
+})
+
+test('the replaceContainer flag is decided before the save: a failing lookup saves nothing, and the retry still gets the flag', async (t) => {
+  const m11 = withImage.replace('"1.0.0"', '"1.1.0"')
+  const h = await harness(t, { manifests: { 'plugins/mst-check/1.1.0/plugin.json': m11 }, plugins: [installed({ source: { kind: 'catalog', url: URL1 }, disabled_reason: null, enabled: false })] })
+  await h.call('GET', '/api/admin/plugins/catalog')
+  h.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' })
+  const real = h.catalog.revokedReason
+  h.catalog.revokedReason = async () => { throw new Error('catalogs down') }
+  assert.equal((await h.call('POST', '/api/admin/plugins/catalog/install', { id: 'mst-check', version: '1.1.0' })).statusCode, 500)
+  assert.equal(h.state.plugin.get('mst-check').version, '1.0.0')
+  h.catalog.revokedReason = real
+  assert.equal((await h.call('POST', '/api/admin/plugins/catalog/install', { id: 'mst-check', version: '1.1.0' })).json().replaceContainer, true)
 })
 
 test('the manual paste route applies the same source and downgrade rules', async (t) => {

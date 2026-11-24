@@ -222,8 +222,8 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     const installed = new Map((await listPlugins(db)).map((p) => [p.id, p]))
     const out = []
     for (const r of await usable()) {
-      if (expired(r)) continue
-      for (const e of r.index.plugins) {
+      // An expired index still blocks enabling (revokedReason), so its revoke list still labels the installed version; it offers nothing to install.
+      if (!expired(r)) for (const e of r.index.plugins) {
         const hit = r.index.revoked.find((v) => v.id === e.id && v.versions.includes(e.version))
         const cur = installed.get(e.id)
         // An installed id is updated only from the source it came from; another source needs a confirmation, an older version is never offered.
@@ -283,9 +283,10 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
   }
 
   // The versions of id a stored, trusted index revokes (same scoping as revokedReason); [] when nothing is readable.
-  async function revokedVersions(id, sourceUrl = null) {
+  // `rows` (from indexes()) lets a caller reading many ids load the stored catalogs once.
+  async function revokedVersions(id, sourceUrl = null, rows = null) {
     const out = new Set()
-    for (const r of await usable()) if (!sourceUrl || r.url === sourceUrl) for (const v of r.index.revoked) if (v.id === id) v.versions.forEach((x) => out.add(x))
+    for (const r of rows ?? await usable()) if (!sourceUrl || r.url === sourceUrl) for (const v of r.index.revoked) if (v.id === id) v.versions.forEach((x) => out.add(x))
     return [...out]
   }
 
@@ -303,5 +304,5 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     setInterval(run, DAY_MS).unref()
   }
 
-  return { revokedReason, revokedVersions, refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
+  return { revokedReason, revokedVersions, indexes: usable, refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
 }

@@ -48,6 +48,16 @@ test('entries: the installed version revoked by its own catalog shows bi-thu-hoi
   assert.deepEqual((await other.cat.entries()).map((e) => e.state), ['nguon-khac'])
 })
 
+test('an expired index still labels the installed revoked version and blocks enabling it, but offers nothing to install', async () => {
+  const m2 = MST.replace('"1.0.0"', '"1.1.0"')
+  const idx = makeIndex({ 'plugins/mst-check/1.1.0/plugin.json': m2 }, { revoked: [{ id: 'mst-check', versions: ['1.0.0'], reason: 'lộ', at: '2026-11-22T00:00:00Z' }] })
+  const s = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false, source: FROM }] })
+  await s.cat.refresh(URL1)
+  s.state.catalog.get(URL1).index.expires = '2026-01-01T00:00:00Z'
+  assert.deepEqual((await s.cat.entries()).map((e) => [e.version, e.state]), [['1.0.0', 'bi-thu-hoi']])
+  assert.equal(await s.cat.revokedReason('mst-check', '1.0.0', URL1), 'lộ')
+})
+
 test('entries: installed same version, newer version, revoked version', async () => {
   const m2 = MST.replace('"1.0.0"', '"1.1.0"')
   // A revoked version is not listed as an entry by a valid index, so its state shows on an older index copy that still lists it.

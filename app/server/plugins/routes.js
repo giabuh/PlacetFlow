@@ -7,7 +7,7 @@ import { coreVersion } from '../version.js'
 import { pluginClients } from './keycloak.js'
 import { MAX_BUNDLE, createCatalog, newer, sourceLabel } from './catalog.js'
 import { runSnippet } from './run-snippet.js'
-import { getPlugin, listPlugins, markRemoved, recentRuns, runsWithVersions, savePlugin, setEnabled, setSource } from './registry.js'
+import { RUNS_CAP, getPlugin, listPlugins, markRemoved, recentRuns, runsWithVersions, savePlugin, setEnabled, setSource } from './registry.js'
 
 const BODY = { bodyLimit: 128 * 1024 }
 const BUNDLE_BODY = { bodyLimit: MAX_BUNDLE + 64 * 1024 }
@@ -95,13 +95,15 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
       if (err.message.startsWith('Client ')) throw new HttpError(409, err.message)
       throw err
     }
+    // The BFF never starts containers and never switches a plugin back on: the revoked image may still be running.
+    // Decided before the save, which clears disabled_reason: a failure here or later leaves the old row, so a retry decides the same.
+    const replaceContainer = !!old && !old.enabled && (String(old.disabled_reason ?? '').startsWith('Bị thu hồi') || !!(await catalog.revokedReason(old.id, old.version, old.source?.kind === 'catalog' ? old.source.url : null)))
     // If the save fails after the client was created we keep the client: installing again repairs it.
     await savePlugin(db, { manifest, enabled: old ? old.enabled : true, user: req.user.username })
     const plugin = await setSource(db, manifest.id, source)
     if (!plugin) throw new HttpError(404, 'Không tìm thấy plugin')
     const res = { plugin, clientId: client.clientId, secret: client.secret, manifest }
-    // The BFF never starts containers and never switches a plugin back on: the revoked image may still be running.
-    if (old && !old.enabled && (String(old.disabled_reason ?? '').startsWith('Bị thu hồi') || await catalog.revokedReason(old.id, old.version, old.source?.kind === 'catalog' ? old.source.url : null))) res.replaceContainer = true
+    if (replaceContainer) res.replaceContainer = true
     if (!old && client.secret == null) res.message = 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.'
     return res
   }
@@ -210,16 +212,18 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
   })
 
   // Runs made with a version its source catalog now revokes. null when the log or the catalogs cannot be read: never a guess.
-  const revokedRunsOf = async (row) => {
+  const revokedRunsOf = async (row, indexes) => {
     try {
-      const versions = await catalog.revokedVersions(row.id, row.source?.kind === 'catalog' ? row.source.url : null)
+      const versions = await catalog.revokedVersions(row.id, row.source?.kind === 'catalog' ? row.source.url : null, indexes)
       const runs = await runsWithVersions(db, row.id, versions)
-      return { count: runs.length, requestIds: [...new Set(runs.map((x) => x.process_instance_id).filter(Boolean))], versions: [...new Set(runs.map((x) => x.version))] }
+      return { count: runs.length, truncated: runs.length >= RUNS_CAP, requestIds: [...new Set(runs.map((x) => x.process_instance_id).filter(Boolean))], versions: [...new Set(runs.map((x) => x.version))] }
     } catch (err) { app.log.error?.({ err, plugin: row.id }, 'revoked runs not read'); return null }
   }
   app.get('/api/admin/plugins', async (req) => {
     adminGuard(req)
     const rows = await listPlugins(db)
-    return Promise.all(rows.map(async (r) => ({ ...r, usedBy: await deployedUsing(topicOf(r.manifest)), runs: await recentRuns(db, r.id), revokedRuns: await revokedRunsOf(r) })))
+    // The stored catalogs are read once for the whole list; if that fails every row gets revokedRuns: null.
+    const indexes = await catalog.indexes().catch((err) => { app.log.error?.({ err }, 'catalogs not read'); return null })
+    return Promise.all(rows.map(async (r) => ({ ...r, usedBy: await deployedUsing(topicOf(r.manifest)), runs: await recentRuns(db, r.id), revokedRuns: indexes ? await revokedRunsOf(r, indexes) : null })))
   })
 }
