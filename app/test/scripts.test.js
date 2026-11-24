@@ -141,6 +141,25 @@ test('init-env.sh copies the AI choices of .env.example into a new .env once, al
   assert.doesNotMatch(env, /=== 4\./)
 })
 
+test('init-env.sh gives quan.tri its own password in a new .env only, never in one that already has secrets', { skip }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'initenv-'))
+  mkdirSync(join(dir, 'scripts'))
+  copyFileSync(new URL('scripts/init-env.sh', root), join(dir, 'scripts/init-env.sh'))
+  const run = () => execFileSync('bash', ['scripts/init-env.sh'], { cwd: dir, stdio: 'pipe' })
+  const get = (k) => readFileSync(join(dir, '.env'), 'utf8').match(new RegExp(`^${k}=(.*)$`, 'm'))?.[1]
+  run()
+  const own = get('QUAN_TRI_PASSWORD')
+  assert.match(own, /^[A-Za-z0-9]{20,}$/)
+  assert.notEqual(own, get('DEMO_USER_PASSWORD'))
+  run()
+  assert.equal(get('QUAN_TRI_PASSWORD'), own, 'a second run keeps it')
+  // An install made before QUAN_TRI_PASSWORD: Keycloak already holds quan.tri on DEMO_USER_PASSWORD.
+  writeFileSync(join(dir, '.env'), 'DEMO_USER_PASSWORD=cu\n')
+  run()
+  assert.equal(get('QUAN_TRI_PASSWORD'), undefined)
+  assert.equal(get('DEMO_USER_PASSWORD'), 'cu')
+})
+
 test('up.sh asks for the sample only on a fresh clone with a terminal; reset-demo.sh only when no pack, no --yes and a terminal', { skip }, () => {
   assert.match(read('scripts/up.sh'), /if \[ ! -f \.env \] && \[ -t 0 \]; then[\s\S]*Chọn bản cài[\s\S]*init-env\.sh --truong[\s\S]*init-env\.sh --sach/)
   assert.match(read('scripts/reset-demo.sh'), /if \[ -z "\$pack" \] && \[ "\$yes" != 1 \] && \[ -t 0 \]; then[\s\S]*Chọn bộ mẫu/)

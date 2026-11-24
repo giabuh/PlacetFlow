@@ -137,7 +137,7 @@
       "credentials": [
         {
           "type": "password",
-          "value": "${DEMO_USER_PASSWORD}",
+          "value": "${QUAN_TRI_PASSWORD}",
           "temporary": false
         }
       ]

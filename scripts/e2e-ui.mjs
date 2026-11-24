@@ -33,6 +33,8 @@ const APP = process.env.PLACETFLOW_URL ?? process.env.APP_URL ?? 'http://localho
 const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
   .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
 const PASSWORD = env.DEMO_USER_PASSWORD
+// quan.tri has its own password since QUAN_TRI_PASSWORD; an older .env keeps the demo one.
+const QT_PASSWORD = env.QUAN_TRI_PASSWORD || PASSWORD
 // The name the screens show is the one saved on the settings screen, which wins over .env once someone saved it.
 async function savedOrgName() {
   try {
@@ -381,7 +383,7 @@ async function designAndRun() {
   await dropKiemThu()
 }
 // User administration on a clean deployment: quan.tri (quan-tri-he-thong) creates e2e.tam, sets a temporary password; e2e.tam
-// signs in through the themed page, is forced to change it, and lands on the overview. Needs quan.tri with DEMO_USER_PASSWORD.
+// signs in through the themed page, is forced to change it, and lands on the overview. Needs quan.tri with QUAN_TRI_PASSWORD (else DEMO_USER_PASSWORD).
 async function usersFlow() {
   const kc = process.env.KC_ADMIN_URL ?? process.env.KEYCLOAK_URL ?? 'http://127.0.0.1:8081/auth'
   const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
@@ -399,7 +401,7 @@ async function usersFlow() {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   try {
-    await signIn(page, 'quan.tri')
+    await signIn(page, 'quan.tri', QT_PASSWORD)
     await settle(page)
     await page.evaluate(() => { location.hash = '#/nguoi-dung' })
     await settle(page)
@@ -473,7 +475,7 @@ async function orgFlow() {
   const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
     body: form({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
   const userToken = async () => (await (await fetch(`${kc}/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
-    body: form({ grant_type: 'password', client_id: 'placetflow-web', username: 'quan.tri', password: PASSWORD }) })).json()).access_token
+    body: form({ grant_type: 'password', client_id: 'placetflow-web', username: 'quan.tri', password: QT_PASSWORD }) })).json()).access_token
   const cleanup = async () => {
     const UNIT = 'e2e-phong-thu', ROLE = 'truong-e2e-phong-thu'
     psql(`UPDATE nhan_su.can_bo SET don_vi='kinh-doanh' WHERE ma_cb='nv.lan' AND don_vi='${UNIT}'`)
@@ -492,7 +494,7 @@ async function orgFlow() {
   page.on('pageerror', (e) => errors.push(e.message))
   const go = async (hash) => { await page.evaluate((h) => { location.hash = h }, hash); await settle(page) }
   try {
-    await signIn(page, 'quan.tri')
+    await signIn(page, 'quan.tri', QT_PASSWORD)
     await settle(page)
     await go('#/don-vi')
     const menu = await page.locator('nav').first().innerText()

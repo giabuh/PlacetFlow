@@ -35,8 +35,10 @@ if [ "$(docker compose exec -T app printenv DEMO_DATA 2>/dev/null | tr -d '\r')"
 fi
 
 token() {
+  local pw=$DEMO_USER_PASSWORD
+  [ "$1" != quan.tri ] || pw=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}
   curl -s "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
-    -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
+    -d "username=$1" --data-urlencode "password=$pw" | jq -r '.access_token // empty'
 }
 # The admin token is fetched for every call: the run is longer than a token lives.
 api() { # method path [json] [curl options...]

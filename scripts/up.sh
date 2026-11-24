@@ -17,6 +17,10 @@ fi
 ./scripts/init-env.sh
 if [ "${SKIP_DOCTOR:-}" != 1 ]; then ./scripts/doctor.sh || { echo "Sửa các mục trên rồi chạy lại (bỏ qua: SKIP_DOCTOR=1)."; exit 1; }; fi
 set -a; . ./.env; set +a
+case "${KEYCLOAK_MODE:-start-dev}" in
+  start-dev | start) ;;
+  *) echo "KEYCLOAK_MODE=$KEYCLOAK_MODE không hợp lệ: để trống hoặc start-dev (bản demo), start (chạy thật sau proxy HTTPS)." >&2; exit 1 ;;
+esac
 export COMPOSE_PATH_SEPARATOR=:
 # --wait also fails on a one-shot container that finished its job (ollama-pull-embed exits 0): only a container that
 # exited with an error or is unhealthy stops the start here. Only the services of the active profiles count: an old container
@@ -42,10 +46,11 @@ realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}"
 echo ""
 echo "Hệ thống đã sẵn sàng:"
 echo "  Ứng dụng và cổng API: ${PUBLIC_URL:-http://localhost:9080}"
-echo "  Quản trị Keycloak (chỉ trên máy này): http://127.0.0.1:8081/auth/admin"
+echo "  Quản trị Keycloak (chỉ trên máy này): ${KC_ADMIN_URL:-http://127.0.0.1:8081/auth}/admin"
 echo ""
 echo "Tài khoản trong realm (${realm_file}):"
 jq -r '.users[] | select(.username | startswith("service-account") | not) | "  - " + .username' "$realm_file"
 echo ""
 echo "Xem mật khẩu tài khoản thử: grep '^DEMO_USER_PASSWORD=' .env"
+if [ "${DEMO_DATA:-true}" = false ]; then echo "Xem mật khẩu quan.tri: grep '^QUAN_TRI_PASSWORD=' .env (không có dòng này thì là DEMO_USER_PASSWORD)"; fi
 echo "Xem mật khẩu quản trị Keycloak: grep '^KEYCLOAK_ADMIN_PASSWORD=' .env"

@@ -5,7 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-GW=${PLACETFLOW_URL:-http://localhost:9080}
+GW=${PLACETFLOW_URL:-${PUBLIC_URL:-http://localhost:${GATEWAY_PORT:-9080}}}
+# A wrong address used to end the script with no word (curl -f under set -e), or reach another stack on 9080.
+[ "$(curl -s -o /dev/null --connect-timeout 5 -w '%{http_code}' "$GW/auth/realms/placetflow")" = 200 ] || {
+  echo "Không gọi được PlacetFlow ở $GW: đặt PLACETFLOW_URL (hoặc PUBLIC_URL) trong .env thành địa chỉ cổng, ví dụ http://localhost:9080." >&2; exit 1; }
 TOKEN_URL=$GW/auth/realms/placetflow/protocol/openid-connect/token
 fail=0
 check() { # name expected actual
@@ -14,13 +17,14 @@ check() { # name expected actual
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 
 # A clean install has one account; the sample data has a requester and a reviewer of its own (the enterprise is the default).
-if [ "${DEMO_DATA:-true}" = false ]; then DEMO_LOGIN=quan.tri
+LOGIN_PASSWORD=$DEMO_USER_PASSWORD
+if [ "${DEMO_DATA:-true}" = false ]; then DEMO_LOGIN=quan.tri; LOGIN_PASSWORD=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}
 elif [ "${DEMO_ORG:-doanh-nghiep}" = truong ]; then DEMO_LOGIN=2280600001; REVIEWER=canbo.ctsv
 else DEMO_LOGIN=nv.mkt; REVIEWER=tp.mkt; fi
 user=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=placetflow-web -d username=$DEMO_LOGIN \
-  --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
+  --data-urlencode "password=$LOGIN_PASSWORD" | jq -r .access_token) || true
 svc=$(curl -sf "$TOKEN_URL" -d grant_type=client_credentials -d client_id=placetflow-bff \
-  --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+  --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token) || true
 token_of() { curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=placetflow-web -d "username=$1" \
   --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token; }
 check "identity: user gets a token" true "$([ -n "$user" ] && [ "$user" != null ] && echo true)"

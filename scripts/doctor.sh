@@ -123,4 +123,19 @@ check_stack() {
 }
 check_stack
 
+# 9. Keycloak mode against PUBLIC_URL: a mismatch only warns (start-dev on https works, start on http is for a test run).
+check_keycloak_mode() {
+  local mode=${KEYCLOAK_MODE:-start-dev} url=${PUBLIC_URL:-http://localhost:9080}
+  case "$mode" in
+    start-dev | start) ok "Keycloak: chế độ $mode" ;;
+    *) bad "KEYCLOAK_MODE=$mode không hợp lệ" "Để trống hoặc đặt start-dev (bản demo), start (chạy thật sau proxy HTTPS) trong .env" ;;
+  esac
+  if [ "$mode" = start ] && [[ $url != https://* ]]; then
+    echo "⚠ KEYCLOAK_MODE=start nhưng PUBLIC_URL=$url không phải https: chạy thật cần proxy HTTPS và PUBLIC_URL=https://<tên miền>"
+  elif [ "$mode" = start-dev ] && [[ $url == https://* ]]; then
+    echo "⚠ PUBLIC_URL là https nhưng Keycloak chạy start-dev (bản demo): chạy thật đặt KEYCLOAK_MODE=start trong .env"
+  fi
+}
+check_keycloak_mode
+
 exit $fail

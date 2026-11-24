@@ -31,8 +31,10 @@ ORG=$(docker compose exec -T app printenv ORG_NAME | tr -d '\r')
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
+  local pw=$DEMO_USER_PASSWORD
+  [ "$1" != quan.tri ] || pw=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}
   curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=password \
-    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
+    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$pw" | jq -r '.access_token // empty'
 }
 api() { # user method path [body] [curl options...]
   curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
@@ -67,7 +69,7 @@ admin_ready() {
 }
 POLL_TRIES=60 poll admin_ready >/dev/null
 tokens[admin]=$(token quan.tri)
-present "quan.tri signs in with DEMO_USER_PASSWORD" "${tokens[admin]}"
+present "quan.tri signs in with QUAN_TRI_PASSWORD" "${tokens[admin]}"
 # The stored name and words persist in the volume and this script promises to be safe to rerun: start from the defaults.
 restore() { status admin PUT /admin/config '{"orgName":null,"terms":{},"printNationalHeader":true}'; }
 check "settings: back to the defaults" 200 "$(restore)"

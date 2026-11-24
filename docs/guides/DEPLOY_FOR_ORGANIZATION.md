@@ -31,15 +31,17 @@ Lệnh này **xóa toàn bộ dữ liệu** của hệ thống đó (cơ sở d�
 
 ## Bước 3. Khởi động
 
+Chạy thật cho người dùng thì thêm vào `.env` dòng `KEYCLOAK_MODE=start` (Keycloak chạy chế độ production thay cho `start-dev` của bản demo) trước lần khởi động đầu tiên. Ở chế độ này Keycloak vẫn nói HTTP bên trong; HTTPS do proxy ngược của đơn vị đặt trước cổng `9080` đảm nhận (proxy gửi kèm các tiêu đề `X-Forwarded-*`), và `PUBLIC_URL` là địa chỉ `https://` của proxy đó. `scripts/doctor.sh` cảnh báo khi chế độ và `PUBLIC_URL` không khớp nhau. Bỏ trống thì giữ `start-dev` như bản demo.
+
 ```bash
-docker compose up -d --wait
+scripts/up.sh
 ```
 
-Lần đầu mất vài phút (dựng image, Keycloak và Flowable khởi động). Mở `http://localhost:9080`.
+Lệnh kiểm máy, dựng image, chờ mọi dịch vụ chạy rồi chạy các bước cài Keycloak còn lại (quyền cho plugin, Chat nếu bật). Lần đầu mất vài phút. Mở địa chỉ `PUBLIC_URL` (mặc định `http://localhost:9080`).
 
 ## Bước 4. Đăng nhập và đổi mật khẩu quản trị
 
-Đăng nhập bằng `quan.tri` và mật khẩu `DEMO_USER_PASSWORD` trong `.env`. Đổi mật khẩu này: vào trang quản trị Keycloak (`http://127.0.0.1:8081/auth/admin`, chỉ mở được trên chính máy chủ; tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **placetflow**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Mật khẩu trong `.env` vẫn là mật khẩu mà các script (`deploy-process.sh`, `e2e-sach.sh`) dùng, nên đổi cả hai nơi nếu bạn còn chạy chúng.
+Đăng nhập bằng `quan.tri` và mật khẩu `QUAN_TRI_PASSWORD` trong `.env` (`init-env.sh` sinh riêng cho `.env` mới; `.env` tạo trước khi có dòng này thì vẫn là `DEMO_USER_PASSWORD`). Sau lần đăng nhập đầu tiên, đổi mật khẩu này: vào trang quản trị Keycloak (`http://127.0.0.1:8081/auth/admin`, chỉ mở được trên chính máy chủ; tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **placetflow**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Rồi ghi mật khẩu mới vào dòng `QUAN_TRI_PASSWORD` của `.env`: các script đăng nhập bằng `quan.tri` (`deploy-process.sh`, `cai-goi.sh`, `e2e-sach.sh`, `smoke.sh`) đọc dòng này, nên chỉ đổi một nơi thì chúng không đăng nhập được. Các tài khoản khác không bị ảnh hưởng.
 
 ## Bước 5. Thêm đơn vị, người và vai trò trên màn hình
 
@@ -174,7 +176,7 @@ curl -s 'http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/au
 
 - **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`, tới nhà cung cấp ở `OPENAI_BASE_URL` nếu đặt `LLM_PROVIDER=openai` (hoặc `LLM_FALLBACK=anthropic` cùng khóa API: chỉ những lượt model tại chỗ lỗi, có nhãn **Dùng AI ngoài**). Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Model tại chỗ `qwen3:4b-instruct` (mặc định) chưa được đo cho trợ lý này; xem [Mô hình AI và kết quả đo](../AI_EVALUATION.md#trợ-lý-gợi-ý-quy-trình).
 - **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
-- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `placetflow` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `placetflow-web`. Đưa lên Internet cần HTTPS và tên miền công khai, hướng dẫn này không bao quát.
+- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `placetflow` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `placetflow-web`. Đưa lên Internet cần tên miền công khai, proxy HTTPS trước cổng `9080` và `KEYCLOAK_MODE=start` (bước 3); hướng dẫn này không hướng dẫn dựng proxy hay cấp chứng chỉ.
 - **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](ADD_A_PROCESS.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.
 - **Hạn giá trị của giấy cố định theo mẫu** trong `api.document_expiry` (`app/sql/003_ledger.sql`): hồ sơ chung và phiếu phê duyệt có giá trị đến hết 31/12 của năm cấp. Đổi hạn nghĩa là sửa hàm SQL này.
