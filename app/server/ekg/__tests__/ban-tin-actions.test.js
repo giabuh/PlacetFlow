@@ -6,6 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
+import { nhacMessage } from '../ban-tin-routes.js'
 
 const UNITS = [{ ma_dv: 'kho', ten: 'Phòng Kho vận', nhom_truong: 'tp-kho' }, { ma_dv: 'kt', ten: 'Phòng Kế toán', nhom_truong: 'tp-kt' }]
 const READ = {
@@ -22,8 +23,9 @@ const HOLDERS = { 'tp-kho': ['tp.kho'], 'ban-giam-doc': ['giamdoc', 'pgd'] }
 const OVERDUE = 'overdue:mua-sam:b1'
 const CONTACT = 'sharedContact:Vendor:mst:1:Record:ns:a'
 
-async function harness(t, user, { checked = [], chat = true, task = TASK } = {}) {
+async function harness(t, user, { checked = [], chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set() } = {}) {
   const asked = []
+  const taskList = tasks ?? [task]
   const gw = async (_token, path, opts = {}) => {
     asked.push({ path, method: opts.method ?? 'GET', body: opts.body, prefer: opts.prefer })
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
@@ -31,18 +33,31 @@ async function harness(t, user, { checked = [], chat = true, task = TASK } = {})
     if (path === '/data/ban_tin_da_xem?select=key') return checked.map((key) => ({ key }))
     if (path.startsWith('/data/nguon_ngoai?kieu=eq.tep') || path.startsWith('/data/ekg_nguon?view=like.ngoai_')) return []
     if (path.startsWith('/data/phieu_du_lieu?')) return []
-    if (path === '/workflow/query/tasks') return { data: [task] }
+    if (path === '/workflow/query/tasks') return { data: taskList }
     if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ id: 'mua-sam:2:x', key: 'mua-sam', name: 'Mua sắm' }] }
-    if (path === '/workflow/runtime/tasks/t1/identitylinks') return opts.method === 'POST' ? {} : [{ type: 'candidate', group: 'tp-kho' }]
-    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return STAFF
-    if (path === '/data/chat_outbox') return opts.body
+    const linkMatch = path.match(/^\/workflow\/runtime\/tasks\/([^/]+)\/identitylinks$/)
+    if (linkMatch) {
+      if (opts.method === 'POST') return {}
+      const tid = decodeURIComponent(linkMatch[1])
+      return linksByTask?.[tid] ?? [{ type: 'candidate', group: 'tp-kho' }]
+    }
+    if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return staff
+    if (path === '/data/chat_outbox') {
+      const inserted = []
+      for (const row of opts.body ?? []) {
+        if (outboxKeys.has(row.key)) continue
+        outboxKeys.add(row.key)
+        inserted.push(row)
+      }
+      return inserted
+    }
     if (path === '/data/giao_tam' || path === '/data/ban_tin_da_xem') return null
     if (path.startsWith('/data/cau_hinh?')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const idp = async (path) => {
     const role = decodeURIComponent(path.match(/^\/roles\/([^/]+)\/users/)?.[1] ?? '')
-    return HOLDERS[role] ? { status: 200, body: HOLDERS[role].map((username) => ({ username })) } : { status: 404, body: null }
+    return holders[role] ? { status: 200, body: holders[role].map((username) => ({ username })) } : { status: 404, body: null }
   }
   const app = await buildApp({ logger: false, gw, idp, bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
@@ -51,7 +66,7 @@ async function harness(t, user, { checked = [], chat = true, task = TASK } = {})
   if (chat) app.chat = {}
   t.after(() => app.close())
   const send = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: 'Bearer test' } })
-  return { asked, send }
+  return { asked, send, outboxKeys }
 }
 const LEADER = { username: 'giamdoc', name: 'Khang', roles: ['ban-giam-doc'], token: 'u' }
 const HEAD = { username: 'tp.kt', name: 'Tú', roles: ['tp-kt', 'tp-kho'], token: 'u' }
@@ -67,13 +82,183 @@ test('Nhắc: one direct message per reviewer of the step, never the presser, on
   const { asked, send } = await harness(t, HEAD)
   const res = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json(), { daGui: 1 })
+  assert.deepEqual(res.json(), {
+    daGui: 1,
+    trangThai: 'da-xep-hang',
+    soHoSo: 1,
+    daNhacTruocDo: 0,
+    kenh: 'Mattermost',
+    nguoiNhan: [{ username: 'tp.kho', ten: 'Lan', soHoSo: 1 }],
+    daNhac: [],
+    thongBao: 'Đã xếp hàng nhắc 1 người duyệt qua Mattermost · 1 hồ sơ quá hạn.',
+  })
   const write = asked.find((a) => a.path === '/data/chat_outbox')
   assert.match(write.prefer, /resolution=ignore-duplicates/)
   assert.deepEqual(write.body.map((r) => r.target), ['dm:tp.kho'])
   assert.match(write.body[0].key, /^nhac:overdue:mua-sam:b1:tp\.kho:\d{4}-\d{2}-\d{2}$/)
   assert.match(write.body[0].message, /Tú nhắc: 1 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng kho duyệt"/)
+  assert.match(write.body[0].message, /\[Mở hồ sơ\]\(http:\/\/localhost:9080\/#\/viec\/t1\)/)
   assert.equal((await send('POST', '/api/ban-tin/nhac', { key: 'overdue:khac:x' })).statusCode, 404)
+})
+
+test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different permissions scopes each DM, truncates long list to 3 oldest, and counts distinct tasks', async (t) => {
+  const daysAgo = (d) => new Date(Date.now() - (d * 24 + 2) * 3_600_000).toISOString()
+  const mk = (id, title, days) => ({
+    id, name: 'Trưởng phòng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'mua-sam:2:x', processInstanceId: `p-${id}`,
+    createTime: daysAgo(days), assignee: null, variables: [{ name: 'title', value: title }],
+  })
+  // 5 tasks for tp.mkt (tp-mkt), 2 tasks for tp.kho (tp-kho); total 7 distinct tasks.
+  const seven = [
+    mk('m1', 'Mua 50 thùng giấy in A4', 9),
+    mk('m2', 'In banner sự kiện quý 4', 7),
+    mk('m3', 'Thuê hội trường khách hàng', 6),
+    mk('m4', 'Mua 4 hộp mực màu', 5),
+    mk('m5', 'Đặt áo đồng phục sự kiện', 4),
+    mk('k1', 'Mua xe nâng tay kho B', 8),
+    mk('k2', 'Thay đèn LED kho chính', 4),
+  ]
+  const linksByTask = {
+    m1: [{ type: 'candidate', group: 'tp-mkt' }],
+    m2: [{ type: 'candidate', group: 'tp-mkt' }],
+    m3: [{ type: 'candidate', group: 'tp-mkt' }],
+    m4: [{ type: 'candidate', group: 'tp-mkt' }],
+    m5: [{ type: 'candidate', group: 'tp-mkt' }],
+    k1: [{ type: 'candidate', group: 'tp-kho' }],
+    k2: [{ type: 'candidate', group: 'tp-kho' }],
+  }
+  const holders = { 'tp-mkt': ['tp.mkt'], 'tp-kho': ['tp.kho'] }
+  const staff = [...STAFF, { ma_cb: 'tp.mkt', ho_ten: 'Hoàng Thu Hà', don_vi: 'mkt' }]
+  const { asked, send } = await harness(t, LEADER, { tasks: seven, linksByTask, holders, staff })
+
+  const res = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), {
+    daGui: 2,
+    trangThai: 'da-xep-hang',
+    soHoSo: 7,
+    daNhacTruocDo: 0,
+    kenh: 'Mattermost',
+    nguoiNhan: [
+      { username: 'tp.kho', ten: 'Lan', soHoSo: 2 },
+      { username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 },
+    ],
+    daNhac: [],
+    thongBao: 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.',
+  })
+
+  const rows = asked.find((a) => a.path === '/data/chat_outbox').body
+  assert.equal(rows.length, 2)
+  const dmMkt = rows.find((r) => r.target === 'dm:tp.mkt').message
+  const dmKho = rows.find((r) => r.target === 'dm:tp.kho').message
+
+  // tp.mkt sees ONLY their 5 tasks (3 oldest + "Còn 2 hồ sơ quá hạn khác."), never tp.kho's titles
+  assert.match(dmMkt, /Khang nhắc: 5 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 9 ngày\):/)
+  assert.match(dmMkt, /- Mua 50 thùng giấy in A4 \(chờ 9 ngày\)\n- In banner sự kiện quý 4 \(chờ 7 ngày\)\n- Thuê hội trường khách hàng \(chờ 6 ngày\)/)
+  assert.match(dmMkt, /Còn 2 hồ sơ quá hạn khác\./)
+  assert.doesNotMatch(dmMkt, /Mua 4 hộp mực|Đặt áo đồng phục|xe nâng tay|đèn LED|Xem đúng/)
+  assert.match(dmMkt, /\[Mở Hộp việc tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
+
+  // tp.kho sees ONLY their 2 tasks, no overflow line, never tp.mkt's titles
+  assert.match(dmKho, /Khang nhắc: 2 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 8 ngày\):/)
+  assert.match(dmKho, /- Mua xe nâng tay kho B \(chờ 8 ngày\)\n- Thay đèn LED kho chính \(chờ 4 ngày\)/)
+  assert.doesNotMatch(dmKho, /Còn \d+ hồ sơ quá hạn khác|giấy in A4|banner/)
+  assert.match(dmKho, /\[Mở Hộp việc tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=b1\)/)
+
+  // Pressing again the same day -> all recipients already reminded today
+  const again = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  assert.equal(again.statusCode, 200, again.body)
+  assert.deepEqual(again.json(), {
+    daGui: 0,
+    trangThai: 'da-nhac-hom-nay',
+    soHoSo: 0,
+    daNhacTruocDo: 2,
+    kenh: 'Mattermost',
+    nguoiNhan: [],
+    daNhac: [
+      { username: 'tp.kho', ten: 'Lan', soHoSo: 2 },
+      { username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 },
+    ],
+    thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+  })
+})
+
+test('Nhắc demo 2: mixed new + already-reminded counts both groups separately and counts distinct tasks for new reminders only', async (t) => {
+  const daysAgo = (d) => new Date(Date.now() - (d * 24 + 2) * 3_600_000).toISOString()
+  const mk = (id, title, days) => ({
+    id, name: 'Trưởng phòng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'mua-sam:2:x', processInstanceId: `p-${id}`,
+    createTime: daysAgo(days), assignee: null, variables: [{ name: 'title', value: title }],
+  })
+  const seven = [
+    mk('m1', 'Hồ sơ 1', 10), mk('m2', 'Hồ sơ 2', 9), mk('m3', 'Hồ sơ 3', 8),
+    mk('m4', 'Hồ sơ 4', 7), mk('m5', 'Hồ sơ 5', 6), mk('k1', 'Hồ sơ 6', 5), mk('k2', 'Hồ sơ 7', 4),
+  ]
+  // pgd holds all 7 tasks (shared with tp.mkt on 5 and tp.kho on 2); tp.kho was already reminded earlier today.
+  const linksByTask = {
+    m1: [{ type: 'candidate', group: 'tp-mkt' }, { type: 'candidate', user: 'pgd' }],
+    m2: [{ type: 'candidate', group: 'tp-mkt' }, { type: 'candidate', user: 'pgd' }],
+    m3: [{ type: 'candidate', group: 'tp-mkt' }, { type: 'candidate', user: 'pgd' }],
+    m4: [{ type: 'candidate', group: 'tp-mkt' }, { type: 'candidate', user: 'pgd' }],
+    m5: [{ type: 'candidate', group: 'tp-mkt' }, { type: 'candidate', user: 'pgd' }],
+    k1: [{ type: 'candidate', group: 'tp-kho' }, { type: 'candidate', user: 'pgd' }],
+    k2: [{ type: 'candidate', group: 'tp-kho' }, { type: 'candidate', user: 'pgd' }],
+  }
+  const holders = { 'tp-mkt': ['tp.mkt'], 'tp-kho': ['tp.kho'] }
+  const staff = [...STAFF, { ma_cb: 'tp.mkt', ho_ten: 'Hoàng Thu Hà', don_vi: 'mkt' }]
+  const { asked, send, outboxKeys } = await harness(t, LEADER, { tasks: seven, linksByTask, holders, staff })
+  // Pre-seed tp.kho as already reminded today (exact today key prefix)
+  const firstRun = await harness(t, LEADER, { tasks: [seven[5]], linksByTask, holders, staff })
+  await firstRun.send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  const khoKey = [...firstRun.outboxKeys].find((k) => k.includes(':tp.kho:'))
+  outboxKeys.add(khoKey)
+
+  const res = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  assert.equal(res.statusCode, 200, res.body)
+  const body = res.json()
+  // Newly queued: pgd (7 tasks) + tp.mkt (5 tasks, overlapping with pgd) -> distinct covered tasks = 7 (NOT 12!), already reminded = 1 (tp.kho)
+  assert.equal(body.daGui, 2)
+  assert.equal(body.daNhacTruocDo, 1)
+  assert.equal(body.soHoSo, 7)
+  assert.equal(body.trangThai, 'da-xep-hang-mot-phan')
+  assert.equal(body.thongBao, 'Đã xếp hàng nhắc 2 người duyệt mới qua Mattermost · 7 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.')
+  assert.deepEqual(body.nguoiNhan.map((x) => [x.username, x.soHoSo]), [['pgd', 7], ['tp.mkt', 5]])
+  assert.deepEqual(body.daNhac.map((x) => x.username), ['tp.kho'])
+
+  // pgd's 7-task DM shows 3 oldest + "Còn 4 hồ sơ quá hạn khác."
+  const rows = asked.find((a) => a.path === '/data/chat_outbox').body
+  const dmPgd = rows.find((r) => r.target === 'dm:pgd').message
+  assert.match(dmPgd, /Còn 4 hồ sơ quá hạn khác\./)
+})
+
+test('Nhắc demo 3: when only the presser holds the step, writes nothing and explains no other approver exists', async (t) => {
+  const onlyKho = { username: 'tp.kho', name: 'Lan', roles: ['tp-kho'], token: 'u' }
+  const { asked, send } = await harness(t, onlyKho)
+  const res = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), {
+    daGui: 0,
+    trangThai: 'khong-co-nguoi-nhan',
+    soHoSo: 0,
+    daNhacTruocDo: 0,
+    kenh: 'Mattermost',
+    nguoiNhan: [],
+    daNhac: [],
+    thongBao: 'Không có người duyệt nào khác để nhắc.',
+  })
+  assert.equal(asked.some((a) => a.path === '/data/chat_outbox'), false)
+})
+
+test('nhacMessage chooses link label matching destination: Mở hồ sơ, Mở Hộp việc tại bước này, or Mở Hộp việc fallback', () => {
+  const now = Date.parse('2026-11-24T12:00:00Z')
+  const t1 = { id: 't1', name: 'Duyệt', createTime: '2026-11-19T12:00:00Z', variables: [{ name: 'title', value: 'Mua máy in' }] }
+  const t2 = { id: 't2', name: 'Duyệt', createTime: '2026-11-20T12:00:00Z', variables: [{ name: 'title', value: 'Mua giấy' }] }
+  const one = nhacMessage({ sender: 'Khang', process: 'Mua sắm', step: 'Duyệt', processKey: 'mua-sam', stepKey: 'tpReview', tasks: [t1], now, publicUrl: 'http://localhost:9080' })
+  assert.match(one, /\[Mở hồ sơ\]\(http:\/\/localhost:9080\/#\/viec\/t1\)/)
+
+  const stepFiltered = nhacMessage({ sender: 'Khang', process: 'Mua sắm', step: 'Duyệt', processKey: 'mua-sam', stepKey: 'tpReview', tasks: [t1, t2], now, publicUrl: 'http://localhost:9080' })
+  assert.match(stepFiltered, /\[Mở Hộp việc tại bước này\]\(http:\/\/localhost:9080\/#\/viec\?quy-trinh=mua-sam&buoc=tpReview\)/)
+
+  const uuidFallback = nhacMessage({ sender: 'Khang', process: 'Mua sắm', step: 'Duyệt', processKey: '90981fba-e6df-11f1-8d32-46f659fe38c2', stepKey: 'tpReview', tasks: [t1, t2], now, publicUrl: 'http://localhost:9080' })
+  assert.match(uuidFallback, /\[Mở Hộp việc\]\(http:\/\/localhost:9080\/#\/viec\)/)
 })
 
 test('Nhắc: a definition id Flowable left without its key is queried by id, never by a null key', async (t) => {

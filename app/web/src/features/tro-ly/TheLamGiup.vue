@@ -8,6 +8,7 @@ import { api } from '../../core/api.js'
 import { NAVIGATE, REFRESH } from '../../core/run.js'
 import { t, T } from '../../core/terms.js'
 import { dien, sapXep, daChon, nhanXacNhan, yeuCau, ketQuaText } from './lam-giup.js'
+import { nhacFeedback } from '../ekg/nhac.js'
 import UiButton from '../../ui/UiButton.vue'
 
 const props = defineProps({
@@ -22,6 +23,16 @@ const navigate = inject(NAVIGATE, null)
 const refresh = inject(REFRESH, null)
 
 const DAU = { 'duyet-nhanh': '✓', 'soan-y-kien': '↩', 'xep-viec': '⇅', nhac: '✉', 'giao-tam': '⇄' }
+const GUI_TONE = {
+  ok: 'border-green/30 bg-green-tint text-green',
+  wait: 'border-amber/35 bg-amber-tint text-charcoal',
+  neutral: 'border-ash bg-paper-soft text-steel',
+}
+const guiInfo = (entry) => {
+  if (!entry) return null
+  if (typeof entry === 'string') return { trangThai: 'da-xep-hang', tone: 'neutral', text: 'Đã ghi nhận lời nhắc.', detail: '' }
+  return entry
+}
 const chon = ref(Object.fromEntries((props.h.muc ?? []).filter((m) => m.chon === false).map((m) => [m.id, false])))
 const lyDo = ref('')
 const dang = ref(false)
@@ -68,8 +79,9 @@ async function guiDong(m) {
   loi.value = ''
   dang.value = true
   try {
-    await props.callApi(props.h.xacNhan.url.replace(/^\/api/, ''), { method: 'POST', body: m.body })
-    emit('xong', { gui: { ...gui.value, [m.id]: 'ok' } })
+    const res = await props.callApi(props.h.xacNhan.url.replace(/^\/api/, ''), { method: 'POST', body: m.body })
+    const fb = props.h.viec === 'nhac' ? nhacFeedback(res) : { trangThai: 'da-xep-hang', tone: 'ok', text: 'Đã xong.', detail: '' }
+    emit('xong', { gui: { ...gui.value, [m.id]: fb } })
   } catch (e) {
     loi.value = e?.message || 'Chưa gửi được, hãy thử lại.'
   } finally {
@@ -89,18 +101,25 @@ const boQua = () => emit('xong', { boQua: true, text: 'Đã bỏ qua, không có
     </header>
 
     <ul class="flex flex-col">
-      <li v-for="m in h.muc" :key="m.id" class="flex items-start gap-2 border-t border-ash px-3 py-2">
-        <input v-if="coChon && !xong" :id="`chon-${m.id}`" type="checkbox" class="mt-1 size-4 shrink-0 cursor-pointer accent-blue"
-          :checked="chon[m.id] !== false" :aria-label="`Chọn ${m.dong}`" @change="toggle(m.id)" />
-        <div class="min-w-0 flex-1">
-          <p class="text-small font-semibold text-charcoal wrap-anywhere" :class="{ 'text-fog line-through': coChon && chon[m.id] === false }">{{ m.dong }}</p>
-          <p class="text-micro text-fog wrap-anywhere">{{ m.lyDo }}</p>
+      <li v-for="m in h.muc" :key="m.id" class="flex flex-col gap-1.5 border-t border-ash px-3 py-2">
+        <div class="flex items-start gap-2">
+          <input v-if="coChon && !xong" :id="`chon-${m.id}`" type="checkbox" class="mt-1 size-4 shrink-0 cursor-pointer accent-blue"
+            :checked="chon[m.id] !== false" :aria-label="`Chọn ${m.dong}`" @change="toggle(m.id)" />
+          <div class="min-w-0 flex-1">
+            <p class="text-small font-semibold text-charcoal wrap-anywhere" :class="{ 'text-fog line-through': coChon && chon[m.id] === false }">{{ m.dong }}</p>
+            <p class="text-micro text-fog wrap-anywhere">{{ m.lyDo }}</p>
+          </div>
+          <a v-if="m.href" :href="m.href" class="shrink-0 text-micro font-medium text-blue hover:underline">Mở ↗</a>
+          <UiButton v-if="cach === 'tung-dong' && !guiInfo(gui[m.id])" :id="`gui-${m.id}`" size="sm" :disabled="dang" @click="guiDong(m)">Gửi nhắc</UiButton>
         </div>
-        <a v-if="m.href" :href="m.href" class="shrink-0 text-micro font-medium text-blue hover:underline">Mở ↗</a>
-        <template v-if="cach === 'tung-dong'">
-          <span v-if="gui[m.id] === 'ok'" class="shrink-0 text-micro font-semibold text-green">✓ Đã gửi</span>
-          <UiButton v-else :id="`gui-${m.id}`" size="sm" :disabled="dang" @click="guiDong(m)">Gửi nhắc</UiButton>
-        </template>
+        <div v-if="cach === 'tung-dong' && guiInfo(gui[m.id])" :id="`gui-kq-${m.id}`" role="status"
+          class="flex flex-col gap-0.5 rounded-input border px-2.5 py-1.5 text-micro"
+          :class="GUI_TONE[guiInfo(gui[m.id]).tone] ?? GUI_TONE.neutral">
+          <p class="font-semibold wrap-anywhere">
+            <span v-if="guiInfo(gui[m.id]).tone === 'ok'" aria-hidden="true">✓ </span>{{ guiInfo(gui[m.id]).text }}
+          </p>
+          <p v-if="guiInfo(gui[m.id]).detail" class="opacity-85 wrap-anywhere">{{ guiInfo(gui[m.id]).detail }}</p>
+        </div>
       </li>
     </ul>
 
@@ -132,7 +151,7 @@ const boQua = () => emit('xong', { boQua: true, text: 'Đã bỏ qua, không có
         <template v-else>Chưa có gì được làm cho tới khi anh/chị bấm.</template>
       </p>
     </div>
-    <p v-if="cach === 'tung-dong' && !xong" class="border-t border-ash px-3 py-2 text-micro text-fog">Mỗi dòng một nút; mỗi người chỉ nhận một tin nhắc mỗi ngày.</p>
+    <p v-if="cach === 'tung-dong' && !xong" class="border-t border-ash px-3 py-2 text-micro text-fog">Mỗi dòng một nút; lời nhắc được xếp hàng gửi qua tin nhắn riêng Mattermost (tối đa một lần mỗi ngày cho mỗi người).</p>
     <p v-if="loi" class="border-t border-ash bg-red-tint px-3 py-2 text-micro text-red-deep" role="alert">{{ loi }}</p>
   </section>
 </template>
