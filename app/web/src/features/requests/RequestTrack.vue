@@ -14,6 +14,7 @@ import UiStepCards from '../../ui/UiStepCards.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
+import { waitingLine } from './waiting.js'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.js'
 import { openBlob, pdfFilename, saveBlob } from '../documents/pdf.js'
 
@@ -71,6 +72,10 @@ const hasStepSupplement = (found) => Boolean(found.taskId && found.steps.some((s
           <UiBadge :tone="toneOf('request', timeline)">{{ requestStatus(timeline) }}</UiBadge>
           <span v-if="hasProgress(timeline.progress)" class="text-small text-fog">Bước {{ timeline.progress.at }}/{{ timeline.progress.of }}</span>
         </template>
+        <p v-if="waitingLine(timeline)" class="mb-3 flex flex-wrap items-center gap-2 text-small">
+          <span class="min-w-0 wrap-anywhere">{{ waitingLine(timeline) }}</span>
+          <UiBadge v-if="timeline.overdue" tone="bad">Quá hạn</UiBadge>
+        </p>
         <UiStepCards :steps="timeline.steps" :task-id="timeline.taskId" :busy="busy" @supplement="navigate('task', { id: $event })" />
         <UiAlert v-for="o in orphans(timeline)" :key="o.seq" tone="error" class="mt-3">Niêm phong không khớp: {{ decisionLabel(o.decision) }} lúc {{ dateTime(o.at) }}</UiAlert>
         <ul v-if="sealed(timeline).length" class="mt-3 flex flex-col gap-1.5" aria-label="Niêm phong quyết định">

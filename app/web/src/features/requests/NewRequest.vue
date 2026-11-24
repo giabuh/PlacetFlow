@@ -11,6 +11,7 @@ import { RUN, REFRESH, NAVIGATE } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
 import { textarea } from '../../ui/classes.js'
 import { processTitle } from '../../layout/nav.js'
+import { toast } from '../../ui/toast.js'
 import { matchingWarnings } from '../bai-hoc/lessons.js'
 import Fields from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -144,9 +145,11 @@ const submit = () => run('Đang gửi…', async () => {
     await onStale(e, processId)
     return
   }
+  const name = processTitle(selected.value)
   pick(selected.value)
   await refresh()
   navigate('mine')
+  toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: 'Hệ thống đang kiểm tra hồ sơ, bạn theo dõi ở danh sách.' })
 })
 </script>
 

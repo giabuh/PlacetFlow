@@ -708,6 +708,24 @@ test('the timeline shows the initiator where the request stands and what happene
   assert.equal(other.json().message, 'Bạn không có quyền xem hồ sơ này')
 })
 
+test('the timeline gives the open step\'s waiting time and flags it past the overview threshold', async (t) => {
+  const hist = { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên', startTime: '2026-10-30T01:00:00.000Z' } }
+  const open = (createTime) => ({ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', createTime, variables: [] })
+  const fresh = new Date(Date.now() - 3600_000).toISOString()
+  const old = new Date(Date.now() - 5 * 864e5).toISOString()
+  for (const [createTime, overdue] of [[fresh, false], [old, true]]) {
+    const { state, call } = await fixture(t, { histories: hist })
+    state.currentTasks = [open(createTime)]
+    const body = (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+    assert.equal(body.waitingSince, createTime)
+    assert.equal(body.overdue, overdue)
+  }
+  const { state, call } = await fixture(t, { histories: hist })
+  state.currentTasks = [open(undefined)]
+  const none = (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+  assert.deepEqual([none.waitingSince, none.overdue], [null, false])
+})
+
 test('a finished timeline lists the decisions by name, then the issued document', async (t) => {
   const { state, call } = await fixture(t, {
     histories: { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên',

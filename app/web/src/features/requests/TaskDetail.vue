@@ -22,6 +22,7 @@ import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
 import { openAssistant } from '../tro-ly/ask.js'
 import { dien } from '../tro-ly/lam-giup.js'
 import { openBlob } from '../documents/pdf.js'
+import { toast } from '../../ui/toast.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -270,6 +271,7 @@ const decide = () => runTask('Đang lưu…', async () => {
   await props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
     ...(daTroLyDien.value && { troLy: troLyDien.value.troLy }) } })
   await refresh?.()
+  if (isSupplement.value) toast({ title: `Đã gửi bổ sung ${t('hoSo')} ${caseTitle.value}` })
   emit('done')
 })
 
