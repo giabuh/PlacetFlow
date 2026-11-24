@@ -55,10 +55,12 @@ check "data: platform service token is accepted by PostgREST (role app_service)"
 [ "${DEMO_DATA:-true}" = false ] || check "identity: a reviewer ($REVIEWER) gets a token" true "$(t=$(token_of "$REVIEWER"); [ -n "$t" ] && [ "$t" != null ] && echo true)"
 check "workflow: Flowable via gateway (service token)" 200 "$(code -H "Authorization: Bearer $svc" "$GW/workflow/repository/deployments")"
 
+# Host port of SeaweedFS S3 (8333 in docker-compose.yml); a stack that remaps it sets STORAGE_PORT in .env.
+S3=http://localhost:${STORAGE_PORT:-8333}
 bucket="smoke-$RANDOM"
-code -X PUT "http://localhost:8333/$bucket" >/dev/null
-echo hello | curl -s -o /dev/null -X PUT --data-binary @- "http://localhost:8333/$bucket/hello.txt"
-check "storage: S3 put/get" hello "$(curl -s "http://localhost:8333/$bucket/hello.txt")"
+code -X PUT "$S3/$bucket" >/dev/null
+echo hello | curl -s -o /dev/null -X PUT --data-binary @- "$S3/$bucket/hello.txt"
+check "storage: S3 put/get" hello "$(curl -s "$S3/$bucket/hello.txt")"
 PUB=${PUBLIC_URL:-http://localhost:9080}
 check "identity: OIDC discovery returns 200" 200 "$(code "$GW/auth/realms/placetflow/.well-known/openid-configuration")"
 check "identity: OIDC discovery issuer is fixed to public /auth" \

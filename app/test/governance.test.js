@@ -255,6 +255,13 @@ test('a chat page opened without a chat session goes to the Keycloak sign-in; th
   for (const p of ['api', 'oauth', 'signup', 'static']) assert.ok(block.includes(`"^/chat/${p}/"`), `/chat/${p}/ is never redirected`)
 })
 
+test('the /auth route leaves X-Forwarded-Proto to APISIX, so the HTTPS proxy in front of the gateway reaches Keycloak', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^auth\s/.test(b))
+  assert.ok(block, 'route auth exists')
+  assert.doesNotMatch(block, /^\s*X-Forwarded-(Proto|Port):/m, 'a fixed proto/port overrides the front proxy (https)')
+})
+
 test('internal app routes (/noi-bo/*) are not reachable through the public gateway', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const routes = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1)

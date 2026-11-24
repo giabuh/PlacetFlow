@@ -31,13 +31,27 @@ Lệnh này **xóa toàn bộ dữ liệu** của hệ thống đó (cơ sở d�
 
 ## Bước 3. Khởi động
 
-Chạy thật cho người dùng thì thêm vào `.env` dòng `KEYCLOAK_MODE=start` (Keycloak chạy chế độ production thay cho `start-dev` của bản demo) trước lần khởi động đầu tiên. Ở chế độ này Keycloak vẫn nói HTTP bên trong; HTTPS do proxy ngược của đơn vị đặt trước cổng `9080` đảm nhận (proxy gửi kèm các tiêu đề `X-Forwarded-*`), và `PUBLIC_URL` là địa chỉ `https://` của proxy đó. `scripts/doctor.sh` cảnh báo khi chế độ và `PUBLIC_URL` không khớp nhau. Bỏ trống thì giữ `start-dev` như bản demo.
+Chạy thật cho người dùng thì thêm vào `.env` dòng `KEYCLOAK_MODE=start` (Keycloak chạy chế độ production thay cho `start-dev` của bản demo) trước lần khởi động đầu tiên. Ở chế độ này Keycloak vẫn nói HTTP bên trong; HTTPS do proxy ngược của đơn vị đặt trước cổng `9080` đảm nhận (mục **HTTPS qua proxy ngược** ngay dưới), và `PUBLIC_URL` là địa chỉ `https://` của proxy đó. `scripts/doctor.sh` cảnh báo khi chế độ và `PUBLIC_URL` không khớp nhau. Bỏ trống thì giữ `start-dev` như bản demo.
 
 ```bash
 scripts/up.sh
 ```
 
 Lệnh kiểm máy, dựng image, chờ mọi dịch vụ chạy rồi chạy các bước cài Keycloak còn lại (quyền cho plugin, Chat nếu bật). Lần đầu mất vài phút. Mở địa chỉ `PUBLIC_URL` (mặc định `http://localhost:9080`).
+
+### HTTPS qua proxy ngược
+
+TLS kết thúc ở một proxy ngược trên máy chủ, proxy chuyển tiếp vào cổng `9080`. Proxy phải giữ nguyên `Host` và gửi `X-Forwarded-Proto: https` (cổng giữ lại giá trị này cho Keycloak; thiếu nó, Keycloak ở `KEYCLOAK_MODE=start` từ chối đăng nhập từ IP công khai với lỗi "HTTPS required"). Ví dụ Caddy (`/etc/caddy/Caddyfile`, tên miền đã trỏ về máy chủ, cổng 80 và 443 mở; Caddy tự xin chứng chỉ, tự đặt `X-Forwarded-Proto`, giữ `Host` và chuyển tiếp WebSocket cho Chat):
+
+```
+pf.example.vn {
+	reverse_proxy 127.0.0.1:9080 {
+		header_up X-Forwarded-Port 443
+	}
+}
+```
+
+Trong `.env`, trước lần khởi động đầu tiên: `PUBLIC_URL=https://pf.example.vn` (không có `/` ở cuối) và `KEYCLOAK_MODE=start`. Proxy khác (nginx...) cần làm đúng những việc trên, thêm `client_max_body_size 10m` và chuyển tiếp WebSocket. Chặn cổng `9080` từ bên ngoài ở tường lửa mạng (Docker mở cổng vượt qua `ufw`), để người dùng chỉ vào qua proxy.
 
 ## Bước 4. Đăng nhập và đổi mật khẩu quản trị
 
@@ -176,7 +190,7 @@ curl -s 'http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/au
 
 - **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`, tới nhà cung cấp ở `OPENAI_BASE_URL` nếu đặt `LLM_PROVIDER=openai` (hoặc `LLM_FALLBACK=anthropic` cùng khóa API: chỉ những lượt model tại chỗ lỗi, có nhãn **Dùng AI ngoài**). Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Model tại chỗ `qwen3:4b-instruct` (mặc định) chưa được đo cho trợ lý này; xem [Mô hình AI và kết quả đo](../AI_EVALUATION.md#trợ-lý-gợi-ý-quy-trình).
 - **Vượt định mức cần vai trò `ban-giam-doc`** với mọi quy trình ghi sổ ngân sách, dù tổ chức đặt nhãn khác cho vai trò đó.
-- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `placetflow` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `placetflow-web`. Đưa lên Internet cần tên miền công khai, proxy HTTPS trước cổng `9080` và `KEYCLOAK_MODE=start` (bước 3); hướng dẫn này không hướng dẫn dựng proxy hay cấp chứng chỉ.
+- **Mặc định đăng nhập từ máy chủ; mạng LAN cần đặt `PUBLIC_URL`, Internet cần HTTPS.** Giao diện gọi `${location.origin}/auth`, còn issuer của token và `frontendUrl` của realm `placetflow` theo biến `PUBLIC_URL` (`${PUBLIC_URL}/auth`). Quét mã QR hoặc đăng nhập từ máy khác trong mạng LAN dùng được khi đặt `PUBLIC_URL=http://<IP-LAN>:9080` trong `.env` và thêm `http://<IP-LAN>:9080/*` vào `redirectUris` cùng `http://<IP-LAN>:9080` vào `webOrigins` của client `placetflow-web`. Đưa lên Internet cần tên miền công khai, proxy HTTPS trước cổng `9080` và `KEYCLOAK_MODE=start` (bước 3, mục **HTTPS qua proxy ngược**).
 - **Một tổ chức cho mỗi bản cài.** Một cơ sở dữ liệu, một sổ ghi, một tên tổ chức, một realm.
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](ADD_A_PROCESS.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.
 - **Hạn giá trị của giấy cố định theo mẫu** trong `api.document_expiry` (`app/sql/003_ledger.sql`): hồ sơ chung và phiếu phê duyệt có giá trị đến hết 31/12 của năm cấp. Đổi hạn nghĩa là sửa hàm SQL này.

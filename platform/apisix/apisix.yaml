@@ -209,12 +209,12 @@ routes:
                 return 403, { message = "only reachable on 127.0.0.1:8081" }
               end
             end
+      # X-Forwarded-Proto and -Port are left to APISIX: it passes the front proxy's value, else $scheme / $server_port,
+      # so Keycloak sees https behind the deploy guide's TLS proxy. Spoofing them only fools the spoofer's own request.
       proxy-rewrite:
         headers:
           set:
-            X-Forwarded-Proto: $scheme
             X-Forwarded-Host: $http_host
-            X-Forwarded-Port: $server_port
     upstream: { type: roundrobin, pass_host: pass, nodes: { "keycloak:8080": 1 } }
 
   # Every other path under /auth (including /auth, /auth/, /auth/admin*, /auth/realms/master*, other realms and /auth;*) is 403.
