@@ -9,6 +9,7 @@ import { isSystemProcess } from '../workflow/system.js'
 import { managersOf } from '../workflow/definitions.js'
 import { vnToday } from './dates.js'
 import { theoGoiY } from '../tro-ly/goi-y.js'
+import { SYSTEM_ADMIN } from '../org/users.js'
 
 const enc = encodeURIComponent
 const PAGE = 30
@@ -68,7 +69,7 @@ export async function managedKeys(defs, definitionXml, svc, user) {
 }
 
 export function hopDenRoutes(app, ctx) {
-const { gw, bffToken, definitionXml } = ctx
+const { gw, bffToken, definitionXml, hopDenOutbox } = ctx
 
 // The PostgREST filter for what the viewer may read: null = everything, '' = nothing, else `or=(...)`.
 // Its decider, the leaders, and administrators of the process (as /api/overview's admin scope).
@@ -106,6 +107,27 @@ app.get('/api/hop-den/theo-goi-y', async (req) => {
   return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 })
 
+// Pending & reconciling decision seals awaiting recovery (when Flowable response dropped or ghi_hop_den failed).
+// Leaders and system admins see all; process admins see their managed processes (or their own decisions).
+app.get('/api/hop-den/cho', async (req) => {
+  const roles = req.user.roles ?? []
+  const seesAll = roles.includes('ban-giam-doc') || roles.includes(SYSTEM_ADMIN)
+  const isProcAdmin = roles.includes('quan-tri-quy-trinh')
+  if (!seesAll && !isProcAdmin) throw new HttpError(403, 'Chỉ ban giám đốc, quản trị quy trình hoặc quản trị hệ thống được xem hàng chờ niêm phong')
+  const [all, meta] = hopDenOutbox
+    ? await Promise.all([hopDenOutbox.listPending(), hopDenOutbox.status()])
+    : [[], { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null }]
+  let items = all
+  if (!seesAll) {
+    const svc = await bffToken()
+    const allowed = new Set(await managedKeys(await definitions(svc), definitionXml, svc, req.user))
+    items = all.filter((i) => allowed.has(i.processKey) || i.by === req.user.username)
+  }
+  const pending = items.filter((i) => i.stage === 'pending').length
+  const reconciling = items.filter((i) => i.stage === 'reconciling').length
+  return { pending, reconciling, total: items.length, oldestAt: items[0]?.capturedAt ?? null, oldestAgeMs: items[0]?.ageMs ?? null, lastRecoveredAt: meta.lastRecoveredAt, items }
+})
+
 app.get('/api/hop-den/:seq', async (req) => {
   if (!/^\d{1,15}$/.test(req.params.seq)) throw new HttpError(404, NOT_FOUND)
   const svc = await bffToken()
@@ -114,7 +136,7 @@ app.get('/api/hop-den/:seq', async (req) => {
   const check = row && await kiem(gw, svc, row.seq)
   if (!check) throw new HttpError(404, NOT_FOUND)
   const body = row.noi_dung ?? {}
-  return { seq: row.seq, at: row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
+  return { seq: row.seq, at: row.at, decidedAt: body.decidedAt ?? row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
     title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi },
     step: body.step ?? null, xacThuc: body.xacThuc ?? null, thietBi: body.thietBi ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),
     check: { bamKhop: check.bam_khop, soKhop: check.so_khop, chuoiKhop: check.chuoi_khop, dauSo: check.dau_so } }

@@ -84,6 +84,7 @@ export const systemStatus = () => ({
     { id: 'ai', label: 'AI', ok: true, ms: 24 },
   ],
   webhook: { on: true, lastSent: new Date(Date.now() - 4 * 60_000).toISOString(), pending: 0, failed: 1 },
+  hopDen: { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null },
 })
 
 // The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
@@ -1222,7 +1223,7 @@ export const hopDenRecord = (who, seq) => {
   const limit = 50_000_000
   const { level, ...row } = boxRow(b) // the record has no top-level level: it lives in the sealed body
   return {
-    ...row, step: 'tpReview', xacThuc: null, thietBi: null, qr: QR_PNG,
+    ...row, decidedAt: row.at, step: 'tpReview', xacThuc: null, thietBi: null, qr: QR_PNG,
     body: {
       v: 1, quyChe: QUY_CHE, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
       decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },

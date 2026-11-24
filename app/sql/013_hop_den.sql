@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS api.hop_den (
 );
 COMMENT ON TABLE api.hop_den IS 'Hộp đen quyết định: những gì người duyệt thấy lúc quyết định, băm vào sổ cái; chỉ thêm, không sửa, không xóa';
 CREATE INDEX IF NOT EXISTS hop_den_pid ON api.hop_den (process_instance_id);
+CREATE UNIQUE INDEX IF NOT EXISTS hop_den_task_id ON api.hop_den (task_id);
 
 DROP TRIGGER IF EXISTS append_only ON api.hop_den;
 CREATE TRIGGER append_only BEFORE UPDATE OR DELETE ON api.hop_den FOR EACH ROW EXECUTE FUNCTION api.forbid_change();
@@ -43,12 +44,15 @@ GRANT SELECT ON api.hop_den TO app_service;
 
 -- Seals one decision: the body's hash goes into the ledger line's reason, the line's hash covers the reason, so the body
 -- cannot change without breaking the chain. The hash is of the stored jsonb text, so it equals noi_dung::text after insert.
+-- Idempotent by task_id under the ledger lock: retrying a committed seal (e.g. caller missed the response) returns the
+-- original record without duplicating the row or ledger line; a conflicting payload for the same task_id raises 23505.
 CREATE OR REPLACE FUNCTION api.ghi_hop_den(p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   k text;
   body jsonb := p -> 'noi_dung';
   b text;
+  existing record;
   line api.document_events;
 BEGIN
   FOREACH k IN ARRAY ARRAY['process_instance_id', 'task_id', 'quy_trinh', 'quyet_dinh', 'nguoi'] LOOP
@@ -70,6 +74,24 @@ BEGIN
     RAISE EXCEPTION 'Nội dung quá lớn' USING ERRCODE = '22023';
   END IF;
   b := encode(sha256(convert_to(b, 'UTF8')), 'hex');
+  -- Lock before checking task_id so concurrent retries of one decision see each other and chain order stays strict.
+  PERFORM pg_advisory_xact_lock(hashtext('document_events'));
+  SELECT h.seq, e.hash, h.bam, h.at, h.process_instance_id, h.quy_trinh, h.quyet_dinh, h.nguoi
+    INTO existing
+  FROM api.hop_den h
+  JOIN api.document_events e ON e.seq = h.seq
+  WHERE h.task_id = p ->> 'task_id'
+  LIMIT 1;
+  IF FOUND THEN
+    IF existing.process_instance_id <> p ->> 'process_instance_id'
+       OR existing.quy_trinh <> p ->> 'quy_trinh'
+       OR existing.quyet_dinh <> p ->> 'quyet_dinh'
+       OR existing.nguoi <> p ->> 'nguoi'
+       OR existing.bam <> b THEN
+      RAISE EXCEPTION 'Tác vụ % đã có niêm phong hộp đen với nội dung khác', p ->> 'task_id' USING ERRCODE = '23505';
+    END IF;
+    RETURN jsonb_build_object('seq', existing.seq, 'hash', existing.hash, 'bam', existing.bam, 'at', existing.at);
+  END IF;
   PERFORM api.append_document_event(NULL, 'quyet-dinh',
     'quyet-dinh|' || (p ->> 'process_instance_id') || '|' || (p ->> 'task_id') || '|' || (p ->> 'quy_trinh') || '|' || (p ->> 'quyet_dinh') || '|' || b,
     p ->> 'nguoi', clock_timestamp());
