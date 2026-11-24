@@ -41,12 +41,12 @@ Lệnh kiểm máy, dựng image, chờ mọi dịch vụ chạy rồi chạy c�
 
 ### HTTPS qua proxy ngược
 
-TLS kết thúc ở một proxy ngược trên máy chủ, proxy chuyển tiếp vào cổng `9080`. Proxy phải giữ nguyên `Host` và gửi `X-Forwarded-Proto: https` (cổng giữ lại giá trị này cho Keycloak; thiếu nó, Keycloak ở `KEYCLOAK_MODE=start` từ chối đăng nhập từ IP công khai với lỗi "HTTPS required"). Ví dụ Caddy (`/etc/caddy/Caddyfile`, tên miền đã trỏ về máy chủ, cổng 80 và 443 mở; Caddy tự xin chứng chỉ, tự đặt `X-Forwarded-Proto`, giữ `Host` và chuyển tiếp WebSocket cho Chat):
+TLS kết thúc ở một proxy ngược trên máy chủ, proxy chuyển tiếp vào cổng `9080`. Proxy phải giữ nguyên `Host` và gửi `X-Forwarded-Proto: https` cùng `X-Forwarded-Port` là cổng công khai (cổng giữ hai giá trị này cho Keycloak, để địa chỉ token và cookie là https). `PUBLIC_URL` phải là địa chỉ https: Keycloak ở `KEYCLOAK_MODE=start` lấy địa chỉ công khai từ đây và từ chối đăng nhập từ IP ngoài với lỗi "HTTPS required" khi nó là http. Ví dụ Caddy (`/etc/caddy/Caddyfile`, tên miền đã trỏ về máy chủ, cổng 80 và 443 mở; Caddy tự xin chứng chỉ, tự đặt `X-Forwarded-Proto`, giữ `Host` và chuyển tiếp WebSocket cho Chat):
 
 ```
 pf.example.vn {
 	reverse_proxy 127.0.0.1:9080 {
-		header_up X-Forwarded-Port 443
+		header_up X-Forwarded-Port 443  # cổng công khai; đổi nếu không dùng 443
 	}
 }
 ```
@@ -55,7 +55,7 @@ Trong `.env`, trước lần khởi động đầu tiên: `PUBLIC_URL=https://pf
 
 ## Bước 4. Đăng nhập và đổi mật khẩu quản trị
 
-Đăng nhập bằng `quan.tri` và mật khẩu `QUAN_TRI_PASSWORD` trong `.env` (`init-env.sh` sinh riêng cho `.env` mới; `.env` tạo trước khi có dòng này thì vẫn là `DEMO_USER_PASSWORD`). Sau lần đăng nhập đầu tiên, đổi mật khẩu này: vào trang quản trị Keycloak (`http://127.0.0.1:8081/auth/admin`, chỉ mở được trên chính máy chủ; tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **placetflow**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Rồi ghi mật khẩu mới vào dòng `QUAN_TRI_PASSWORD` của `.env`: các script đăng nhập bằng `quan.tri` (`deploy-process.sh`, `cai-goi.sh`, `e2e-sach.sh`, `smoke.sh`) đọc dòng này, nên chỉ đổi một nơi thì chúng không đăng nhập được. Các tài khoản khác không bị ảnh hưởng.
+Đăng nhập bằng `quan.tri` và mật khẩu `QUAN_TRI_PASSWORD` trong `.env` (`init-env.sh` sinh riêng cho `.env` mới; `.env` tạo trước khi có dòng này thì vẫn là `DEMO_USER_PASSWORD`). Sau lần đăng nhập đầu tiên, đổi mật khẩu này: vào trang quản trị Keycloak (`http://127.0.0.1:8081/auth/admin`, hoặc địa chỉ trong `KC_ADMIN_URL` nếu đã đổi cổng; chỉ mở được trên chính máy chủ; tài khoản `admin`, mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong `.env`), chọn realm **placetflow**, **Users**, `quan.tri`, thẻ **Credentials**, **Reset password**, tắt **Temporary**. Rồi ghi mật khẩu mới vào dòng `QUAN_TRI_PASSWORD` của `.env`: các script đăng nhập bằng `quan.tri` (`deploy-process.sh`, `cai-goi.sh`, `e2e-sach.sh`, `smoke.sh`) đọc dòng này, nên chỉ đổi một nơi thì chúng không đăng nhập được. Các tài khoản khác không bị ảnh hưởng.
 
 ## Bước 5. Thêm đơn vị, người và vai trò trên màn hình
 
