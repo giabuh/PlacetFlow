@@ -4,11 +4,18 @@ import { HttpError } from '../errors.js'
 import { parseXml, byTag, NS } from './bpmn.js'
 import { ADMIN_ROLE, NOT_ADMIN, uploadRefusal } from './ownership.js'
 import { managersOf } from './definitions.js'
+import { formatTechnicalError } from './workers.js'
 
 const enc = encodeURIComponent
 // Each administrator sees and changes only the processes their groups manage (quanLyNhom, spec §5.7).
 export const requireAdmin = (user) => { if (!user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, NOT_ADMIN) }
 const DAY_MS = 864e5
+
+// Maps both new and legacy Flowable exceptionMessage strings to the fixed operational message (with HTTP status when present).
+export function sanitizeJobError(msg) {
+  if (!String(msg ?? '').trim()) return null
+  return formatTechnicalError(msg)
+}
 
 export function processAdmin(ctx) {
 const { gw, definitionXml } = ctx
@@ -48,5 +55,33 @@ async function ownershipRefusal(svc, user, files) {
     uploadedManagers: managersOf(doc), label: (g) => names.get(g) ?? g })
 }
 
-return { processHealth, ownershipRefusal }
+// Lists Flowable dead-letter jobs across every version of one process, enriched with the request's title when readable.
+async function listDeadLetters(svc, key) {
+  const definitions = await gw(svc, `/workflow/repository/process-definitions?key=${enc(key)}&size=100`)
+  const pages = await Promise.all(definitions.data.map((d) => gw(svc, `/workflow/management/deadletter-jobs?processDefinitionId=${enc(d.id)}&size=100`)))
+  const jobs = pages.flatMap((p) => p.data ?? [])
+  const titles = new Map()
+  await Promise.all([...new Set(jobs.map((j) => j.processInstanceId).filter(Boolean))].map(async (pid) => {
+    try {
+      const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(pid)}/variables`)
+      const title = vars?.find((v) => v.name === 'title')?.value
+      if (title != null) titles.set(pid, String(title))
+    } catch { /* title lookup must never hide a stuck job */ }
+  }))
+  return jobs
+    .map((j) => ({
+      id: j.id,
+      processKey: key,
+      processInstanceId: j.processInstanceId ?? null,
+      title: titles.get(j.processInstanceId) ?? null,
+      elementId: j.elementId ?? null,
+      elementName: j.elementName ?? null,
+      handlerType: j.handlerType ?? null,
+      createTime: j.createTime ?? null,
+      error: sanitizeJobError(j.exceptionMessage),
+    }))
+    .sort((a, b) => Date.parse(a.createTime ?? 0) - Date.parse(b.createTime ?? 0))
+}
+
+return { processHealth, ownershipRefusal, listDeadLetters }
 }
