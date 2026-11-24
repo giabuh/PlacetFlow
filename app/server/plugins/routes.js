@@ -7,7 +7,7 @@ import { coreVersion } from '../version.js'
 import { pluginClients } from './keycloak.js'
 import { MAX_BUNDLE, createCatalog, newer, sourceLabel } from './catalog.js'
 import { runSnippet } from './run-snippet.js'
-import { getPlugin, listPlugins, markRemoved, recentRuns, savePlugin, setEnabled, setSource } from './registry.js'
+import { getPlugin, listPlugins, markRemoved, recentRuns, runsWithVersions, savePlugin, setEnabled, setSource } from './registry.js'
 
 const BODY = { bodyLimit: 128 * 1024 }
 const BUNDLE_BODY = { bodyLimit: MAX_BUNDLE + 64 * 1024 }
@@ -100,6 +100,8 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
     const plugin = await setSource(db, manifest.id, source)
     if (!plugin) throw new HttpError(404, 'Không tìm thấy plugin')
     const res = { plugin, clientId: client.clientId, secret: client.secret, manifest }
+    // The BFF never starts containers and never switches a plugin back on: the revoked image may still be running.
+    if (old && !old.enabled && (String(old.disabled_reason ?? '').startsWith('Bị thu hồi') || await catalog.revokedReason(old.id, old.version, old.source?.kind === 'catalog' ? old.source.url : null))) res.replaceContainer = true
     if (!old && client.secret == null) res.message = 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.'
     return res
   }
@@ -207,9 +209,17 @@ export function pluginRoutes(app, { gw, bffToken, idp, log, deps = {} }) {
     return { id: row.id, removed: true }
   })
 
+  // Runs made with a version its source catalog now revokes. null when the log or the catalogs cannot be read: never a guess.
+  const revokedRunsOf = async (row) => {
+    try {
+      const versions = await catalog.revokedVersions(row.id, row.source?.kind === 'catalog' ? row.source.url : null)
+      const runs = await runsWithVersions(db, row.id, versions)
+      return { count: runs.length, requestIds: [...new Set(runs.map((x) => x.process_instance_id).filter(Boolean))], versions: [...new Set(runs.map((x) => x.version))] }
+    } catch (err) { app.log.error?.({ err, plugin: row.id }, 'revoked runs not read'); return null }
+  }
   app.get('/api/admin/plugins', async (req) => {
     adminGuard(req)
     const rows = await listPlugins(db)
-    return Promise.all(rows.map(async (r) => ({ ...r, usedBy: await deployedUsing(topicOf(r.manifest)), runs: await recentRuns(db, r.id) })))
+    return Promise.all(rows.map(async (r) => ({ ...r, usedBy: await deployedUsing(topicOf(r.manifest)), runs: await recentRuns(db, r.id), revokedRuns: await revokedRunsOf(r) })))
   })
 }

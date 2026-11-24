@@ -15,7 +15,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import { permissionLines, installState, installOutcome } from './plugin-admin.js'
-import { sourceLabel, sourceChanged } from './plugin-catalog.js'
+import { sourceLabel, sourceChanged, replaceContainerNote, revokedRunsInfo } from './plugin-catalog.js'
 import PluginCatalog from './PluginCatalog.vue'
 import { t, T } from '../../core/terms.js'
 
@@ -54,6 +54,7 @@ const installing = ref(false)
 const text = ref('')
 const preview = ref(null)
 const installError = ref(null)
+const replaceNotice = ref('') // after a fixed version replaced a revoked one: the container must be replaced by hand, then Bật
 const replaceSource = ref(false)
 const needsReplace = computed(() => sourceChanged(preview.value, installError.value))
 const state = computed(() => (preview.value ? installState(preview.value) : null))
@@ -92,6 +93,7 @@ const confirmInstall = () => run('Đang xử lý…', async () => {
     }
     const done = await api('/admin/plugins', { method: 'POST', body: { manifest, ...(replaceSource.value ? { replaceSource: true } : {}) } })
     installing.value = false
+    replaceNotice.value = done.replaceContainer ? `${done.plugin.id}: ${replaceContainerNote(false)}` : ''
     // An upgrade keeps the live secret: say so, never offer a new one here.
     if (installOutcome(done) === 'upgrade') toast({ title: `Đã cập nhật ${done.plugin.id} lên ${done.plugin.version}`, message: 'Secret hiện tại vẫn dùng được.' })
     else secretView.value = { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message }
@@ -198,6 +200,7 @@ watch(inject(RELOAD), load)
       <span>{{ pageError }}</span>
       <UiButton v-if="!loaded" variant="link" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
     </UiAlert>
+    <UiAlert v-if="replaceNotice" tone="wait">{{ replaceNotice }}</UiAlert>
     <UiPanel title="Plugin" :description="`Dịch vụ ngoài làm thêm một bước trong ${t('quyTrinh')}. Mỗi plugin chỉ đọc và ghi những dữ liệu nó khai báo.`" flush>
       <template #actions>
         <UiButton variant="primary" :disabled="!!busy" @click="openInstall">Cài plugin</UiButton>
@@ -220,6 +223,10 @@ watch(inject(RELOAD), load)
             <UiBadge :tone="(OUTCOME[row.runs[0].outcome] ?? ['neutral'])[0]">{{ (OUTCOME[row.runs[0].outcome] ?? [0, row.runs[0].outcome])[1] }}</UiBadge>
           </span>
           <span v-else class="text-fog">Chưa chạy lần nào</span>
+          <UiAlert v-if="revokedRunsInfo(row)" tone="error" class="mt-1.5">
+            <p class="font-medium">{{ revokedRunsInfo(row).text }}</p>
+            <p v-if="revokedRunsInfo(row).ids" class="text-small">Mã {{ t('hoSo') }}: <span class="font-mono">{{ revokedRunsInfo(row).ids }}</span></p>
+          </UiAlert>
         </template>
         <template #cell-actions="{ row }">
           <UiButton v-if="row.enabled" variant="link" :disabled="!!busy" :aria-label="`Tắt ${row.id}`" @click="ask('disable', row)">Tắt</UiButton>

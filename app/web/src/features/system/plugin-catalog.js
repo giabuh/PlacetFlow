@@ -44,4 +44,17 @@ export function sourceLabel(source) {
 export const sourceChanged = (preview, error) =>
   error?.code === 'NGUON_KHAC' || (preview?.warnings ?? []).some((m) => String(m).startsWith('Plugin này đã cài từ nguồn khác'))
 
+// After installing a fixed version over a plugin the revocation switched off (answer flag replaceContainer): nothing starts by itself,
+// the revoked image may still be running. `hasRun` is true when the answer carries a run command to show.
+export const replaceContainerNote = (hasRun) =>
+  `Bản cũ của plugin này đã bị thu hồi nên plugin đang tắt, và container cũ có thể vẫn đang chạy. Hãy thay container bằng ${hasRun ? 'lệnh chạy bên dưới' : 'ảnh của bản mới'}, rồi bấm “Bật” ở thẻ Đã cài. Hệ thống không tự bật lại.`
+
+// The installed tab's line for runs made with a now-revoked version (row.revokedRuns from GET /api/admin/plugins): { text, ids } or null.
+export function revokedRunsInfo(row, show = 20) {
+  const r = row?.revokedRuns
+  if (!r?.count) return null
+  const ids = r.requestIds ?? []
+  return { text: `${r.count} lần chạy bằng bản bị thu hồi`, ids: ids.slice(0, show).join(', ') + (ids.length > show ? ` và ${ids.length - show} mã khác` : '') }
+}
+
 export const shortSha = (s) => String(s ?? '').slice(0, 12)

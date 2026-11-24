@@ -231,6 +231,14 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
           : cur.version === e.version ? 'da-cai' : newer(e.version, cur.version) ? 'co-ban-moi' : 'cu-hon'
         out.push({ ...e, catalog: { url: r.url, name: r.name, keyId: r.key_id }, state, reason: hit?.reason ?? null, installedVersion: cur?.version ?? null, installedSource: cur ? sourceLabel(cur) : null })
       }
+      // The installed version, revoked by the catalog it came from, may be gone from the index (plugin-ky build refuses to list a revoked
+      // version): still show it as revoked. Another catalog's revoke never reaches here.
+      for (const v of r.index.revoked) {
+        const c = installed.get(v.id)
+        if (!c || !fromCatalog(c, r.url) || !v.versions.includes(c.version) || r.index.plugins.some((e) => e.id === c.id && e.version === c.version)) continue
+        out.push({ id: c.id, version: c.version, title: c.manifest?.title ?? c.id, description: c.manifest?.description, license: c.manifest?.license, author: c.manifest?.author, trust: null,
+          catalog: { url: r.url, name: r.name, keyId: r.key_id }, state: 'bi-thu-hoi', reason: v.reason, installedVersion: c.version, installedSource: sourceLabel(c) })
+      }
     }
     return out
   }
@@ -274,6 +282,13 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     return null
   }
 
+  // The versions of id a stored, trusted index revokes (same scoping as revokedReason); [] when nothing is readable.
+  async function revokedVersions(id, sourceUrl = null) {
+    const out = new Set()
+    for (const r of await usable()) if (!sourceUrl || r.url === sourceUrl) for (const v of r.index.revoked) if (v.id === id) v.versions.forEach((x) => out.add(x))
+    return [...out]
+  }
+
   // A manifest by URL, no signature: the caller warns and asks for confirmation.
   async function manifestAt(url) {
     const bytes = (await fetchBytes(url, { max: MAX_MANIFEST })).body
@@ -288,5 +303,5 @@ export function createCatalog({ db, env = process.env, log = console, now = Date
     setInterval(run, DAY_MS).unref()
   }
 
-  return { revokedReason, refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
+  return { revokedReason, revokedVersions, refresh, refreshAll, importBundle, catalogs, entries, manifestFor, manifestAt, start, urls }
 }

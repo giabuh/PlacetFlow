@@ -48,5 +48,12 @@ export async function logRun(db, { log, ...run }) {
   catch (err) { log?.error?.({ err, plugin: run.plugin_id, job: run.job_id }, 'plugin run not logged') }
 }
 
+// Runs made with one of these versions, from the run log (the broker's own "thu-hoi" rejection line is not a run). Capped at 500 rows.
+export async function runsWithVersions(db, id, versions) {
+  if (!versions.length) return []
+  const list = enc(`(${versions.map((v) => `"${v}"`).join(',')})`)
+  return call(db, `/data/plugin_run?select=process_instance_id,version,at&plugin_id=eq.${enc(id)}&version=in.${list}&job_id=neq.thu-hoi&order=at.desc&limit=500`)
+}
+
 export const recentRuns = (db, id, limit = 20) =>
   call(db, `/data/plugin_run?plugin_id=eq.${enc(id)}&order=at.desc&limit=${Number(limit) || 20}`)

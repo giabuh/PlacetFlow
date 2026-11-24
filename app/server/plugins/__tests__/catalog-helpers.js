@@ -27,7 +27,12 @@ export function fakeDb({ plugins = [] } = {}) {
     const method = opts.method ?? 'GET'
     state.calls.push(`${method} ${path}`)
     const eq = (p) => decodeURIComponent(path.split(`${p}=eq.`)[1] ?? '')
-    if (path.startsWith('/data/plugin_run')) { if (method === 'POST') state.runs.push(opts.body); return [] }
+    if (path.startsWith('/data/plugin_run')) {
+      if (method === 'POST') { state.runs.push(opts.body); return [] }
+      // GET: the revoked-runs query (plugin_id, version=in.(...), job_id=neq.thu-hoi)
+      const vs = [...decodeURIComponent(path.split('version=in.')[1]?.split('&')[0] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1])
+      return state.runs.filter((r) => r.plugin_id === eq('plugin_id').split('&')[0] && vs.includes(r.version) && r.job_id !== 'thu-hoi')
+    }
     if (path.startsWith('/data/plugin_catalog')) {
       if (method === 'POST') { state.catalog.set(opts.body.url, { ...state.catalog.get(opts.body.url), ...opts.body }); return [opts.body] }
       if (path.includes('url=eq.')) {

@@ -33,6 +33,21 @@ test('a good signed index is stored and listed with its states', async () => {
   assert.equal((await s.cat.catalogs())[0].error, null)
 })
 
+test('entries: the installed version revoked by its own catalog shows bi-thu-hoi though the index no longer lists it; another catalog never applies', async () => {
+  const m2 = MST.replace('"1.0.0"', '"1.1.0"')
+  const idx = makeIndex({ 'plugins/mst-check/1.1.0/plugin.json': m2 }, { revoked: [{ id: 'mst-check', versions: ['1.0.0'], reason: 'lộ dữ liệu', at: '2026-11-22T00:00:00Z' }] })
+  const own = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false, source: FROM }] })
+  await own.cat.refresh(URL1)
+  const list = await own.cat.entries()
+  assert.deepEqual(list.map((e) => [e.version, e.state]).sort(), [['1.0.0', 'bi-thu-hoi'], ['1.1.0', 'co-ban-moi']])
+  assert.equal(list.find((e) => e.version === '1.0.0').reason, 'lộ dữ liệu')
+  assert.deepEqual(await own.cat.revokedVersions('mst-check', URL1), ['1.0.0'])
+  assert.deepEqual(await own.cat.revokedVersions('mst-check', 'bundle:x'), [])
+  const other = setup({ net: signed(idx), plugins: [{ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false, source: { kind: 'catalog', url: 'https://other.example/index.json' } }] })
+  await other.cat.refresh(URL1)
+  assert.deepEqual((await other.cat.entries()).map((e) => e.state), ['nguon-khac'])
+})
+
 test('entries: installed same version, newer version, revoked version', async () => {
   const m2 = MST.replace('"1.0.0"', '"1.1.0"')
   // A revoked version is not listed as an entry by a valid index, so its state shows on an older index copy that still lists it.

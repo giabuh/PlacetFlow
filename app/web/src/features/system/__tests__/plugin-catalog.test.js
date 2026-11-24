@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, sourceLabel, shortSha, sourceChanged } from '../plugin-catalog.js'
+import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, sourceLabel, shortSha, sourceChanged, replaceContainerNote, revokedRunsInfo } from '../plugin-catalog.js'
 
 test('trustLabel names the three levels', () => {
   assert.deepEqual(['chinh-thuc', 'da-kiem', 'cong-dong'].map(trustLabel), ['Chính thức', 'Đã kiểm', 'Cộng đồng'])
@@ -55,4 +55,18 @@ test('sourceChanged reads the preview warning or the install error', () => {
   assert.equal(sourceChanged(null, { message: m }), false)
   assert.equal(sourceChanged({ warnings: ['Plugin này không có chữ ký'] }, { message: 'x' }), false)
   assert.equal(sourceChanged(null, null), false)
+})
+
+test('replaceContainerNote points at the run command only when there is one, and never promises an automatic enable', () => {
+  assert.ok(replaceContainerNote(true).includes('lệnh chạy bên dưới'))
+  assert.ok(!replaceContainerNote(false).includes('bên dưới'))
+  assert.ok(replaceContainerNote(true).includes('bấm “Bật”') && replaceContainerNote(true).includes('không tự bật lại'))
+})
+
+test('revokedRunsInfo gives the count and the request ids, nothing when there are none or the answer is null', () => {
+  assert.equal(revokedRunsInfo({}), null)
+  assert.equal(revokedRunsInfo({ revokedRuns: null }), null)
+  assert.equal(revokedRunsInfo({ revokedRuns: { count: 0, requestIds: [] } }), null)
+  assert.deepEqual(revokedRunsInfo({ revokedRuns: { count: 3, requestIds: ['a', 'b'] } }), { text: '3 lần chạy bằng bản bị thu hồi', ids: 'a, b' })
+  assert.equal(revokedRunsInfo({ revokedRuns: { count: 5, requestIds: ['a', 'b', 'c'] } }, 2).ids, 'a, b và 1 mã khác')
 })

@@ -218,6 +218,38 @@ test('an install resets the stale disabled_reason; the snippet tells a localhost
   assert.equal(h.state.plugin.get('mst-check').disabled_reason, null)
 })
 
+test('installing a fixed version over a revoked plugin sets replaceContainer and never enables it; a plain update does not', async (t) => {
+  const m11 = withImage.replace('"1.0.0"', '"1.1.0"')
+  const h = await harness(t, { manifests: { 'plugins/mst-check/1.1.0/plugin.json': m11 }, plugins: [installed({ source: { kind: 'catalog', url: URL1 }, disabled_reason: 'Bị thu hồi: x' })] })
+  await h.call('GET', '/api/admin/plugins/catalog')
+  const res = (await h.call('POST', '/api/admin/plugins/catalog/install', { id: 'mst-check', version: '1.1.0' })).json()
+  assert.equal(res.replaceContainer, true)
+  assert.ok(res.run.docker)
+  assert.equal(h.state.plugin.get('mst-check').enabled, false)
+  const m2 = await harness(t, { manifests: { 'plugins/mst-check/1.1.0/plugin.json': m11 }, plugins: [installed({ source: { kind: 'catalog', url: URL1 }, enabled: true })] })
+  await m2.call('GET', '/api/admin/plugins/catalog')
+  assert.equal((await m2.call('POST', '/api/admin/plugins/catalog/install', { id: 'mst-check', version: '1.1.0' })).json().replaceContainer, undefined)
+})
+
+test('the plugin list counts runs made with a version the source catalog revokes, with the request ids', async (t) => {
+  const h = await harness(t, { plugins: [installed({ version: '1.1.0', source: { kind: 'catalog', url: URL1 } })] })
+  await h.call('GET', '/api/admin/plugins/catalog')
+  h.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' })
+  h.state.runs.push(
+    { plugin_id: 'mst-check', version: '1.0.0', job_id: 'j1', process_instance_id: 'p-1', outcome: 'done' },
+    { plugin_id: 'mst-check', version: '1.0.0', job_id: 'j2', process_instance_id: 'p-2', outcome: 'failed' },
+    { plugin_id: 'mst-check', version: '1.0.0', job_id: 'thu-hoi', inputs: {}, outcome: 'rejected' },
+    { plugin_id: 'mst-check', version: '1.1.0', job_id: 'j3', process_instance_id: 'p-3', outcome: 'done' })
+  const [row] = (await h.call('GET', '/api/admin/plugins')).json()
+  assert.deepEqual([row.revokedRuns.count, row.revokedRuns.requestIds], [2, ['p-1', 'p-2']])
+  // Unreadable log: null, never a count by guess.
+  const bad = await harness(t, { plugins: [installed({ source: { kind: 'catalog', url: URL1 } })] })
+  await bad.call('GET', '/api/admin/plugins/catalog')
+  bad.state.catalog.get(URL1).index.revoked.push({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: '2026-11-22T00:00:00Z' })
+  bad.catalog.revokedVersions = async () => { throw new Error('db down') }
+  assert.equal((await bad.call('GET', '/api/admin/plugins')).json()[0].revokedRuns, null)
+})
+
 test('the manual paste route applies the same source and downgrade rules', async (t) => {
   const from = installed({ version: '1.1.0', manifest: { ...JSON.parse(MST), version: '1.1.0' }, source: { kind: 'catalog', url: URL1 } })
   const h = await harness(t, { plugins: [from] })
