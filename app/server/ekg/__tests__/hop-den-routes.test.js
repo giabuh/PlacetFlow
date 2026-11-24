@@ -163,3 +163,13 @@ test('how often reviewers followed the suggestion, over the records the viewer m
   const path = state.paths.find((p) => p.path.startsWith('/data/hop_den?select=quyet_dinh,muc:')).path
   assert.ok(path.includes('muc:noi_dung->impact->goiY->>muc') && path.includes('or=(nguoi.eq.'))
 })
+
+test('a minimal body (no impact, no graph) still reads, and the detail exposes xacThuc and thietBi', async (t) => {
+  const xacThuc = { acr: 'passkey', authTime: 1, sid: 's' }
+  const thietBi = { anh: { kind: 'photo', sha256: ['ab'] } }
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.detail = [{ ...ROWS[0], noi_dung: { v: 1, request: { pid: 'p5', key: 'k', title: 'Mua' }, decider: { username: 'tp.mkt', name: 'Trưởng phòng' }, step: 'Duyệt', xacThuc, thietBi } }]
+  const res = await call('/api/hop-den/5')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().xacThuc, res.json().thietBi, res.json().title, res.json().step], [xacThuc, thietBi, 'Mua', 'Duyệt'])
+}) 

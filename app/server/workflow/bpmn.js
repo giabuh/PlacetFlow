@@ -62,6 +62,20 @@ export function* walk(root) {
 export const dataObjects = (doc) => Object.fromEntries(byTag(doc, NS.bpmn, 'dataObject')
   .map((d) => [d.getAttribute('id'), byTag(d, NS.flowable, 'value')[0]?.textContent.trim() ?? '']))
 
+// Device fields (photo, signature, location, scan) and passkey approval steps ride as two data objects (spec B 1, 4.1).
+// Like every reader here these never throw: a missing or unreadable object is none, and the canvas read and validatePackage say why.
+export const DEVICE_KINDS = ['photo', 'signature', 'location', 'scan']
+const jsonOf = (text) => { try { return JSON.parse(String(text ?? '')) } catch { return null } }
+export const deviceFieldsOf = (doc) => {
+  const o = jsonOf(dataObjects(doc).deviceFields)
+  return o && typeof o === 'object' && !Array.isArray(o)
+    ? Object.fromEntries(Object.entries(o).filter(([, k]) => DEVICE_KINDS.includes(k))) : {}
+}
+export const passkeyStepsOf = (doc) => {
+  const a = jsonOf(dataObjects(doc).passkeySteps)
+  return Array.isArray(a) ? [...new Set(a.filter((s) => typeof s === 'string'))] : []
+}
+
 // What a process says about itself: moTa (description), phongBan (owning office), quanLyNhom (comma-separated groups
 // that manage it). An undeclared entry reads as '' / [].
 export const processMeta = (objects) => ({

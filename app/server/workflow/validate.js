@@ -3,7 +3,7 @@
 // arbitrary process could run code on the engine; only the elements and expressions PlacetFlow uses get through.
 import { HttpError } from '../errors.js'
 import { availableTemplates } from './templates.js'
-import { NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.js'
+import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.js'
 import { flowGraph, outcomeOf } from './progress.js'
 import { isSystemProcess } from './system.js'
 import { ENUM_ID, GROUP, CONTROL, ID } from '../builder/spec.js'
@@ -34,7 +34,7 @@ const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateSt
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|deviceFields|passkeySteps)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // fieldMeanings: a form field of that name would let a submitter say which field is the amount.
@@ -300,6 +300,37 @@ function readBpmn(xml, sources, templates, approvers = new Map(), plugins = new 
     if (!['string', 'long', 'enum'].includes(p.getAttribute('type') || 'string')) problems.push(`Kiểu trường "${p.getAttribute('type')}" chưa hỗ trợ`)
   }
 
+  // deviceFields: photo, signature, location and scan fields are string properties; passkeySteps: the user tasks that need a passkey (device spec 1, 4.1).
+  const jsonObject = (name, test, what) => {
+    if (objects[name] === undefined) return null
+    let v
+    try { v = JSON.parse(objects[name]) } catch { v = undefined }
+    if (!test(v)) { problems.push(`${name} phải là ${what}`); return null }
+    if (Object.keys(v).length > 50) { problems.push(`${name} tối đa 50 mục`); return null }
+    return v
+  }
+  const kinds = jsonObject('deviceFields', (v) => v !== null && typeof v === 'object' && !Array.isArray(v), 'một đối tượng JSON')
+  if (kinds) {
+    const strings = new Set(byTag(doc, NS.flowable, 'formProperty').filter((p) => (p.getAttribute('type') || 'string') === 'string').map((p) => p.getAttribute('id')))
+    for (const [id, k] of Object.entries(kinds)) {
+      if (!DEVICE_KINDS.includes(k)) problems.push(`deviceFields: kiểu "${String(k)}" của "${id}" chưa hỗ trợ`)
+      else if (!strings.has(id)) problems.push(`deviceFields: "${id}" không phải trường chữ nào trong biểu mẫu`)
+      if (id === 'attachment' || APPROVAL_FIELDS.has(id)) problems.push(`deviceFields: "${id}" là trường dành riêng của hệ thống, không dùng làm mục thiết bị`)
+    }
+    // Device values never go to an AI or a plugin (device spec 5.1).
+    for (const f of screeningConfig(objects)?.fields ?? []) {
+      if (Object.hasOwn(kinds, f)) problems.push(`screeningFields không nhận trường thiết bị "${f}" (ảnh, chữ ký, vị trí, quét mã)`)
+    }
+  }
+  const steps = jsonObject('passkeySteps', Array.isArray, 'một mảng JSON')
+  if (steps) {
+    const tasks = new Set(byTag(doc, NS.bpmn, 'userTask').map((t) => t.getAttribute('id')))
+    steps.forEach((id, i) => {
+      if (typeof id !== 'string' || !tasks.has(id)) problems.push(`passkeySteps: "${String(id)}" không phải một bước người dùng của quy trình`)
+      else if (steps.indexOf(id) !== i) problems.push(`passkeySteps: bước "${id}" bị khai báo hai lần`)
+    })
+  }
+
   // Each plugin task has one plugin_<task id> declaration of the same plugin and major; an enabled plugin's manifest bounds it.
   const staffFields = new Set([...byTag(doc, NS.bpmn, 'startEvent'), ...byTag(doc, NS.bpmn, 'userTask').filter((t) => t.hasAttributeNS(NS.flowable, 'assignee'))]
     .flatMap((o) => byTag(o, NS.flowable, 'formProperty').map((p) => p.getAttribute('id'))))
@@ -313,6 +344,9 @@ function readBpmn(xml, sources, templates, approvers = new Map(), plugins = new 
     if (!pluginTasks.has(task)) { problems.push(`dataObject "${id}" không thuộc bước plugin nào`); continue }
     let p
     try { p = parsePlugin(value) } catch (e) { problems.push(`${id}: ${e.message}`); continue }
+    for (const [k, f] of Object.entries(p.inputs)) {
+      if (kinds && Object.hasOwn(kinds, f)) problems.push(`${id}: dữ liệu "${k}" không được lấy từ trường thiết bị "${f}"`)
+    }
     const topic = pluginTasks.get(task)
     if (topic !== `plugin.${p.plugin}.v${p.major}`) { problems.push(`${id} khai báo plugin "${p.plugin}" bản ${p.major}, không khớp topic "${topic}" của bước`); continue }
     const m = plugins?.get(topic)

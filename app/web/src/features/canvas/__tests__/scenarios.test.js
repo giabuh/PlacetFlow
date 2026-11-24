@@ -247,3 +247,11 @@ test('a condition the client cannot read cuts the prediction and gives a hand sc
   for (const s of hand) { assert.equal(s.state.useOwnRecord, false); assert.deepEqual(s.state.readKeys, {}) }
   assert.equal(predictPath(g, { ...emptyTry(), values: { n: '0' } }).unknown, 'rl')
 })
+
+test('a device field shows its sample text in the dry-run and is neither required nor sent', async () => {
+  const { DEVICE_SAMPLE } = await import('../model/try-state.js')
+  assert.equal(DEVICE_SAMPLE.scan, 'MA-THU-123')
+  const inputs = { fields: [{ id: 'anh', label: 'Ảnh', kind: 'text', required: true, sample: DEVICE_SAMPLE.photo }], staff: [], lookups: [], approvals: [], timed: [] }
+  assert.deepEqual(missingValues(inputs, emptyTry()), [])
+  assert.deepEqual(tryBody({}, 1, { ...inputs, plugins: [] }, { ...emptyTry(), values: { anh: 'x' } }).values, {})
+})

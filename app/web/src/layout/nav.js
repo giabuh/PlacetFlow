@@ -29,6 +29,7 @@ export const pages = (reviewer = true) => ({
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
+  passkey: { title: 'Passkey của tôi', desc: 'Đăng ký vân tay hoặc Face ID để xác nhận các bước quan trọng.' },
   plugins: { title: 'Plugin', desc: 'Cài, bật, tắt plugin và cấp secret cho dịch vụ plugin.' },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },

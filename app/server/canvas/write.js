@@ -3,6 +3,7 @@
 // writes the same bytes, and each element is written with the strings builder/build.js writes for it.
 import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, pluginDecl, DECISION_ORDER } from './model.js'
 import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '../builder/build.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 import { formatMeanings, meaningIndex, meaningObjectXml } from '../workflow/meanings.js'
 
 const codec = (reason) => { throw new Error(`codec: ${reason}`) }
@@ -170,6 +171,13 @@ export function graphToPackage(graph, { sources }) {
   // A plugin block's declaration rides as plugin_<node id>; the broker reads it from the instance (plugin framework, spec 3).
   for (const n of g.nodes.filter((x) => x.kind === 'plugin')) {
     objects.push(`    <dataObject id="plugin_${esc(n.id)}" name="plugin_${esc(n.id)}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(pluginDecl(n.props)))}</flowable:value></extensionElements>\n    </dataObject>`)
+  }
+  // Device fields and passkey approvals (device spec 1, 4.1): each field is a plain string form property, told apart here.
+  const kinds = {}
+  for (const n of g.nodes) for (const f of n.props.fields ?? []) if (DEVICE_KINDS.includes(f.type)) kinds[f.id] = f.type
+  const passkeys = g.nodes.filter((n) => (n.kind === 'approval' || n.kind === 'approvalTask') && n.props.confirm === 'passkey').map((n) => n.id)
+  for (const [id, value] of [['deviceFields', Object.keys(kinds).length && kinds], ['passkeySteps', passkeys.length && passkeys]]) {
+    if (value) objects.push(`    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(value))}</flowable:value></extensionElements>\n    </dataObject>`)
   }
   // Set by hand on the canvas (spec B9); after the lookups, where scripts/build-bundled.mjs puts it too.
   const meanings = formatMeanings(g.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])

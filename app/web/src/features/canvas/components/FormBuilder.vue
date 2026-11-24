@@ -10,7 +10,7 @@ import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
 import { newEnumId } from '../model/blocks.js'
 import { MEANING_LABEL } from '../model/contract.js'
-import { KINDS, KIND_MIME, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings } from '../model/form-fields.js'
+import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings } from '../model/form-fields.js'
 import FieldPreview from './FieldPreview.vue'
 
 const props = defineProps({
@@ -24,7 +24,7 @@ const props = defineProps({
   focusTarget: { type: Object, default: null },
 })
 const emit = defineEmits(['ops', 'close'])
-const ICON = { string: 'Aa', long: '#', enum: '◉', file: '📎' }
+const ICON = { string: 'Aa', long: '#', enum: '◉', file: '📎', ...Object.fromEntries(DEVICE_KINDS.map((k) => [k.value, k.icon])) }
 const kinds = computed(() => KINDS.filter((k) => !(props.noFile && k.value === 'file')))
 const fields = computed(() => props.node.props.fields ?? [])
 const mine = computed(() => fieldFindings(props.findings))
@@ -124,14 +124,14 @@ const dragKind = (event, type) => { event.dataTransfer?.setData(KIND_MIME, type)
           <UiField id="fb-name" label="Tên mục">
             <input ref="nameRef" id="fb-name" :data-autofocus="focusPart === 'name' ? '' : undefined" :class="control" maxlength="200" :value="field.name" @change="rename($event)" />
           </UiField>
-          <UiField id="fb-type" label="Kiểu" :hint="isTitle ? 'Tiêu đề luôn là chữ và bắt buộc.' : undefined">
+          <UiField id="fb-type" label="Kiểu" :hint="isTitle ? 'Tiêu đề luôn là chữ và bắt buộc.' : DEVICE_KINDS.find((k) => k.value === field.type)?.hint">
             <UiSelect ref="typeRef" id="fb-type" compact :autofocus="focusPart === 'type'" :disabled="lockTitleType" :model-value="field.type" :options="kinds.filter((k) => k.value !== 'file' || field.type === 'file')" @update:model-value="retype" />
           </UiField>
           <label class="flex items-center gap-2 text-body" :class="focusPart === 'required' && 'rounded-button border border-blue bg-blue-tint/40 px-2 py-1'">
             <input ref="requiredRef" id="fb-required" :data-autofocus="focusPart === 'required' ? '' : undefined" type="checkbox" :checked="field.required" :disabled="lockTitleReq" @change="patch({ required: $event.target.checked })" />
             Bắt buộc
           </label>
-          <UiField v-if="!noMeaning && field.type !== 'file'" id="fb-meaning" label="Ý nghĩa của mục">
+          <UiField v-if="!noMeaning && field.type !== 'file' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
             <UiSelect ref="meaningRef" id="fb-meaning" compact :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
           </UiField>
           <div v-if="field.type === 'enum'" class="flex flex-col gap-2">

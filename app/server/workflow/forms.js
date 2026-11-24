@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Turns user input into typed Flowable variables, using the BPMN form definition as the schema.
 import { HttpError } from '../errors.js'
+import { deviceValue } from '../requests/device.js'
 
 const MAX_TEXT = 2000
 
-export function toVariables(props, values = {}) {
+export function toVariables(props, values = {}, { previous } = {}) {
   return props.filter((p) => p.writable).flatMap((p) => {
     const raw = values[p.id]
     if (raw === undefined || raw === null || raw === '') {
       if (p.required) throw new HttpError(400, `Thiếu "${p.name}"`)
       return []
     }
+    if (p.device) return [{ name: p.id, type: 'string', value: deviceValue(p.device, raw, { previous: previous?.[p.id], label: p.name }) }]
     if (p.type === 'long') {
       const n = typeof raw === 'number' ? raw : Number(String(raw).trim())
       if (!Number.isSafeInteger(n)) throw new HttpError(400, `"${p.name}" phải là số nguyên`)
@@ -49,5 +51,5 @@ export function describe(props, variables) {
   const byName = new Map(variables.map((v) => [v.name, v.value]))
   return props
     .filter((p) => byName.has(p.id))
-    .map((p) => ({ id: p.id, name: p.name, value: shownValue(p, byName.get(p.id)) }))
+    .map((p) => ({ id: p.id, name: p.name, value: shownValue(p, byName.get(p.id)), ...(p.device && { device: p.device }) }))
 }

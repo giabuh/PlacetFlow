@@ -100,7 +100,7 @@ test('FieldsEditor: enum values are added, renamed and removed', async () => {
   assert.equal(lists[1][0].value[1].values[1].name, 'z')
   assert.deepEqual(lists[2][0].value[1].values.map((v) => v.id), ['gt2'])
   assert.equal('values' in lists[3][0].value[1], false)
-  assert.deepEqual(await labels(await mountSfc(`${F}StartForm.vue`, { spec: null, graph: g2, node: g2.nodes[0], catalog: CATALOG }), 'i-f1-type'), ['Chữ', 'Số', 'Chọn một', 'Tệp'])
+  assert.deepEqual(await labels(await mountSfc(`${F}StartForm.vue`, { spec: null, graph: g2, node: g2.nodes[0], catalog: CATALOG }), 'i-f1-type'), ['Chữ', 'Số', 'Chọn một', 'Tệp', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
 })
 
 test('ApprovalForm: fixed groups, a data column, decisions and the exception note', async () => {

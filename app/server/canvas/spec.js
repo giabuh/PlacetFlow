@@ -121,7 +121,7 @@ export function specToGraph(input, { sources, skip = [] }) {
       }
       own.nodes.push(node(a.id, 'approval', a.name, {
         groups: a.groupFrom || !a.group?.length ? null : [...a.group], groupFrom: a.groupFrom || null, decisions,
-        exceptionNote: i === last || Boolean(a.escalateIf),
+        exceptionNote: i === last || Boolean(a.escalateIf), confirm: null,
       }, { gateway: `gwDecision${S}`, doneFlow: `done${S}` }))
       let approved
       if (i === last) approved = recheck(s, S, false, 'issue', `issueAfter${S}`)

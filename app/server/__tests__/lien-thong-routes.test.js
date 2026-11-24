@@ -39,6 +39,7 @@ async function fixture(t, over = {}) {
       verify: async () => 0, fromRequest: async () => [], fromConflict: async () => null, decide: async () => null,
     },
     gw: async (_token, path, opts = {}) => {
+      if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
       state.paths.push({ path, body: opts.body })
       const extra = state.extra?.(path, opts)
       if (extra === undefined && path.startsWith('/data/nguon_ngoai?kieu=eq.tep&')) return []
