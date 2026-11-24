@@ -1381,7 +1381,8 @@ export const banSaoXuat = (who, dang, ngay) => {
   if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:placetflow', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN PLACETFLOW' } }]
   if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
   return {
-    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', placetflow: 'urn:placetflow:ns:' },
+    '@context': { '@version': 1.1, org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', dcat: 'http://www.w3.org/ns/dcat#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', xsd: 'http://www.w3.org/2001/XMLSchema#', placetflow: 'urn:placetflow:ns:', 'dct:created': { '@type': 'xsd:dateTime' }, 'placetflow:asOf': { '@type': 'xsd:date' } },
+    '@id': `urn:placetflow:Snapshot:${ngay ?? 'current'}`, '@type': ['dcat:Dataset', 'prov:Entity'],
     'dct:created': new Date().toISOString(), 'placetflow:asOf': ngay ?? null, 'placetflow:limited': false,
     '@graph': [{ '@id': 'urn:placetflow:Organization:placetflow', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN PLACETFLOW' }],
   }
