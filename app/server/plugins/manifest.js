@@ -7,7 +7,8 @@ export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+
 const SPDX = /^[A-Za-z0-9.+-]+( (AND|OR|WITH) [A-Za-z0-9.+-]+)*$/
 const ITEM_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
 const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/
-const TOP = ['$schema', 'schema', 'id', 'version', 'license', 'title', 'description', 'config', 'reads', 'writes', 'ports', 'tryResult', 'egress']
+const TOP = ['$schema', 'schema', 'id', 'version', 'license', 'title', 'description', 'config', 'reads', 'writes', 'ports', 'tryResult', 'egress', 'author', 'homepage', 'repository', 'runtime', 'minCore']
+export const IMAGE_REF = /^[a-z0-9./_:-]+@sha256:[0-9a-f]{64}$/
 const VALUE_TYPES = ['string', 'long']
 
 export const majorOf = (version) => Number(String(version).split('.')[0])
@@ -15,6 +16,10 @@ export const topicOf = (m) => `plugin.${m.id}.v${majorOf(m.version)}`
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const str = (v, max) => typeof v === 'string' && v.trim() !== '' && v.length <= max
+const httpsUrl = (v) => {
+  if (typeof v !== 'string' || v.length > 300) return false
+  try { return new URL(v).protocol === 'https:' } catch { return false }
+}
 const typed = (type, v) => (type === 'long' ? Number.isSafeInteger(v) : typeof v === 'string' && v.length <= 2000)
 
 export function checkManifest(json) {
@@ -79,5 +84,29 @@ export function checkManifest(json) {
   }
   if (!Array.isArray(json.egress) || json.egress.length > 20 || json.egress.some((h) => typeof h !== 'string' || !HOST.test(h)))
     bad('egress là danh sách tối đa 20 tên máy, không có http:// hay đường dẫn')
+  for (const k of ['homepage', 'repository']) if (json[k] !== undefined && !httpsUrl(json[k])) bad(`${k} phải là địa chỉ https, tối đa 300 ký tự`)
+  if (json.author !== undefined) {
+    const a = json.author
+    if (!isObj(a) || Object.keys(a).some((k) => k !== 'name' && k !== 'url')) bad('author cần đúng name và url (tùy chọn)')
+    else {
+      if (!str(a.name, 80)) bad('author.name bắt buộc, tối đa 80 ký tự')
+      if (a.url !== undefined && !httpsUrl(a.url)) bad('author.url phải là địa chỉ https, tối đa 300 ký tự')
+    }
+  }
+  if (json.runtime !== undefined) {
+    const r = json.runtime
+    if (!isObj(r) || Object.keys(r).some((k) => k !== 'image')) bad('runtime chỉ có khóa image')
+    else if (!(typeof r.image === 'string' && r.image.length <= 300 && IMAGE_REF.test(r.image))) bad('Ảnh container phải ghim theo mã sha256')
+  }
+  if (json.minCore !== undefined && !(typeof json.minCore === 'string' && SEMVER.test(json.minCore))) bad('minCore phải theo SemVer, ví dụ 1.2.0')
   return problems.length ? { manifest: null, problems } : { manifest: json, problems }
+}
+
+// shortcut: compares major.minor.patch only (a pre-release suffix is ignored), enough for a floor on the core version.
+const core3 = (v) => String(v).split(/[-+]/)[0].split('.').map(Number)
+export function checkCoreVersion(manifest, coreVersion) {
+  if (!manifest?.minCore) return null
+  const [a, b] = [core3(manifest.minCore), core3(coreVersion)]
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i] ? `Plugin cần PlacetFlow từ ${manifest.minCore}` : null
+  return null
 }

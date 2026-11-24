@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { enabledPlugins, savePlugin, logRun, setEnabled, getPlugin, recentRuns } from '../registry.js'
+import { listPlugins, markRemoved, setDisabled, setSource, enabledPlugins, savePlugin, logRun, setEnabled, getPlugin, recentRuns } from '../registry.js'
 
 const fake = (answers = {}) => {
   const calls = []
@@ -43,4 +43,20 @@ test('getPlugin, setEnabled and recentRuns encode the id', async () => {
   assert.equal(calls[1].body.enabled, false)
   await recentRuns(db, 'a', 5)
   assert.match(calls[2].path, /plugin_id=eq\.a&order=at\.desc&limit=5$/)
+})
+
+test('listPlugins hides removed rows unless asked', async () => {
+  const { db, calls } = fake()
+  await listPlugins(db); await listPlugins(db, { includeRemoved: true })
+  assert.match(calls[0].path, /removed_at=is\.null/)
+  assert.doesNotMatch(calls[1].path, /removed_at/)
+})
+
+test('markRemoved, setDisabled and setSource patch one row', async () => {
+  const { db, calls } = fake({ '/data/plugin': [{ id: 'a' }] })
+  await markRemoved(db, 'a'); await setDisabled(db, 'a', 'Bị thu hồi: x'); await setSource(db, 'a', { kind: 'catalog' })
+  assert.ok(calls.every((c) => c.method === 'PATCH' && c.path.endsWith('id=eq.a')))
+  assert.ok(calls[0].body.removed_at && calls[0].body.enabled === false)
+  assert.deepEqual([calls[1].body.enabled, calls[1].body.disabled_reason], [false, 'Bị thu hồi: x'])
+  assert.deepEqual(calls[2].body.source, { kind: 'catalog' })
 })

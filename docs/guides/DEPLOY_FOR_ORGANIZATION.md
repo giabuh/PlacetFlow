@@ -186,6 +186,26 @@ Kiểm tra: lệnh dưới in ra một số từ 1 trở lên. Địa chỉ cầ
 curl -s 'http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/auth?client_id=placetflow-web&response_type=code&scope=openid&redirect_uri=http://localhost:9080/&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256' | grep -c 'Đăng nhập'
 ```
 
+## Bật HTTPS
+
+Các tính năng này chỉ chạy ở ngữ cảnh an toàn (HTTPS, hoặc `localhost`): xem trước camera khi quét mã, lấy vị trí, và đăng ký hay dùng passkey. Chọn ảnh hoặc chụp ảnh bằng "Chụp ảnh" / "Chọn ảnh" không cần HTTPS. Địa chỉ `http://<IP-LAN>:9080` không phải ngữ cảnh an toàn, và passkey không gắn được vào địa chỉ IP.
+
+Hệ thống không kèm dịch vụ TLS. Đặt một proxy ngược có TLS trước cổng APISIX, ví dụ Caddy (tệp này nằm ngoài kho mã, chỉ là ví dụ):
+
+```
+<tên-máy> {
+	reverse_proxy 127.0.0.1:9080
+}
+```
+
+Rồi:
+
+1. Đặt `PUBLIC_URL=https://<tên-máy>` trong `.env` và thêm `https://<tên-máy>/*` vào `redirectUris`, `https://<tên-máy>` vào `webOrigins` của client `placetflow-web` (như ở [Giới hạn hiện tại](#giới-hạn-hiện-tại)). `KC_PROXY_HEADERS=xforwarded` đã được đặt sẵn nên Keycloak tin tiêu đề của proxy.
+2. Trong mạng nội bộ: dùng một tên máy (DNS của router hoặc tệp hosts), kèm chứng chỉ mà mọi thiết bị đều tin (chứng chỉ công khai, hoặc CA nội bộ cài vào từng thiết bị). Chứng chỉ tự ký chưa được tin khiến trình duyệt vẫn không cho định vị hay passkey.
+3. Chọn tên máy cẩn thận ngay từ đầu: passkey gắn với tên máy, đổi tên sau này làm mất các passkey đã đăng ký.
+
+Một profile compose `https` chưa có: xem [Giới hạn thiết bị và passkey](../LIMITATIONS.md#thiết-bị-và-passkey).
+
 ## Giới hạn hiện tại
 
 - **Phần mô tả đưa cho trợ lý gợi ý quy trình đi tới mô hình đã cấu hình.** Mô tả và nhãn trong danh mục được gửi tới Ollama của bạn, tới Anthropic nếu đặt `LLM_PROVIDER=anthropic`, tới nhà cung cấp ở `OPENAI_BASE_URL` nếu đặt `LLM_PROVIDER=openai` (hoặc `LLM_FALLBACK=anthropic` cùng khóa API: chỉ những lượt model tại chỗ lỗi, có nhãn **Dùng AI ngoài**). Không gửi dòng dữ liệu nào, nhưng đừng đưa thông tin cá nhân hay bí mật vào mô tả. Model tại chỗ `qwen3:4b-instruct` (mặc định) chưa được đo cho trợ lý này; xem [Mô hình AI và kết quả đo](../AI_EVALUATION.md#trợ-lý-gợi-ý-quy-trình).

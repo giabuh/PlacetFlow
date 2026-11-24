@@ -160,7 +160,7 @@ function groupMayBeEmpty(f, g, ctx, { newBlock, freshEdge }, used) {
   })
   const groups = ctx?.roles == null || ctx.roles.includes('ban-giam-doc') ? ['ban-giam-doc'] : null
   const a2 = newBlock(g, used, a.kind, { x: a.position.x, y: a.position.y + 160 }, {
-    groups, groupFrom: null, decisions: [...a.props.decisions], exceptionNote: a.props.exceptionNote,
+    groups, groupFrom: null, decisions: [...a.props.decisions], exceptionNote: a.props.exceptionNote, confirm: a.props.confirm,
   })
   a2.name = `${nameOf(g, ctx, a)} (không tìm thấy)`
   if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }

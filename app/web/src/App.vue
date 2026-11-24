@@ -31,6 +31,7 @@ import PluginAdmin from './features/system/PluginAdmin.vue'
 import Settings from './features/org/Settings.vue'
 import BanDo from './features/ekg/BanDo.vue'
 import BaiHoc from './features/bai-hoc/BaiHoc.vue'
+import Passkey from './features/account/Passkey.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
 import XemTep from './features/ban-sao/XemTep.vue'
@@ -256,6 +257,7 @@ onBeforeUnmount(() => {
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
+    <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />

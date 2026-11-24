@@ -103,6 +103,20 @@ Bot `placetflow`:
 
 Giới hạn: đăng xuất khỏi PlacetFlow không đăng xuất Chat (bản miễn phí không nhận tín hiệu đăng xuất từ Keycloak); phiên Chat tự hết sau 12 giờ. Mattermost dùng thêm khoảng 1 GB RAM.
 
+## Danh mục plugin
+
+Ba biến trong `.env` (xem [ADR 0014](../adr/0014-danh-muc-plugin.md), [catalog/README.md](../../catalog/README.md)):
+
+| Biến | Ý nghĩa |
+|---|---|
+| `PLUGIN_CATALOGS` | Danh sách link `index.json` cách nhau bằng dấu phẩy (https). Để trống thì không có danh mục trực tuyến; gói ngoại tuyến vẫn nhập được. Danh mục chính thức: `https://raw.githubusercontent.com/giabuh/PlacetFlow/main/catalog/index.json` |
+| `PLUGIN_TRUSTED_KEYS` | Danh sách `<keyId>:<khóa công khai Ed25519 thô 32 byte, base64>` cách nhau bằng dấu phẩy. Danh mục ký bằng khóa không có trong danh sách bị từ chối. `scripts/init-env.sh` thêm khóa chính thức vào `.env` mới; `.env` đã có không bị đổi |
+| `PLUGIN_CATALOG_HTTP_HOSTS` | Tên máy được dùng `http://` (bản sao trong mạng nội bộ). Mặc định trống: chỉ https |
+
+Địa chỉ nội bộ (loopback, mạng riêng) và chuyển hướng bị từ chối, trừ tên máy trong `PLUGIN_CATALOG_HTTP_HOSTS`: các tên đó được dùng `http://` và không bị kiểm địa chỉ nội bộ (dành cho bản sao trong mạng LAN). Chỉ liệt kê máy do chính bạn quản lý.
+
+Danh mục được tải lại khi BFF khởi động và mỗi 24 giờ; mở trang Plugin chỉ tải lại nếu đã quá 10 phút (mốc này nằm trong bộ nhớ, khởi động lại thì tính lại). Danh mục bị bỏ khỏi `PLUGIN_CATALOGS` sẽ bị xóa ở lần tải lại bắt buộc kế tiếp (khởi động hoặc nút làm mới), và các plugin của nó biến khỏi danh sách. Đổi `.env` thì khởi động lại BFF.
+
 ## Plugin mẫu kiểm mã số thuế
 
 Profile `plugin-mst` chạy dịch vụ mẫu `plugins/mst-check` (chỉ khi bật). Dịch vụ cần secret của client `plugin-mst-check`, nên làm theo thứ tự (chi tiết ở [README của plugin](../../plugins/mst-check/README.md)):
@@ -114,6 +128,41 @@ Profile `plugin-mst` chạy dịch vụ mẫu `plugins/mst-check` (chỉ khi b�
 Dịch vụ lấy token ở địa chỉ nội bộ `http://keycloak:8080/auth/...` và gọi BFF qua `http://gateway:9080`; realm đặt `frontendUrl` nên issuer của token vẫn đúng.
 
 Quyền để BFF tạo client plugin: tài khoản dịch vụ `placetflow-users` cần `view-clients` và `manage-clients` của `realm-management`. File realm có sẵn các quyền này, nhưng chỉ được nhập một lần, nên `scripts/setup-plugin.sh` cấp thêm cho realm đã tồn tại và `scripts/up.sh` tự chạy nó (an toàn khi chạy lại, không in secret). Cổng APISIX chỉ cho `placetflow-users` đọc và tạo client có tên `plugin-*`: `GET /clients` bắt buộc `?clientId=plugin-*`, và `POST /clients` bị kiểm thân (`id` bằng `clientId`, các cờ khóa chặt cố định). Một client `plugin-<id>` đã có sẵn mà chưa khóa chặt bị từ chối khi cài plugin.
+
+## Xác thực bằng passkey (vân tay / Face ID)
+
+`scripts/setup-passkey.sh` (do `scripts/up.sh` tự chạy, an toàn khi chạy lại, mỗi bước in một dòng, "không đổi" nếu đã có) chuẩn bị Keycloak để một bước xử lý có thể đòi người duyệt xác nhận lại bằng passkey:
+
+- Đặt bản đồ mức xác thực của realm `placetflow`: `pw` = mức 1 (mật khẩu; đăng nhập Google tính là mức 1 chưa được thử), `passkey` = mức 2.
+- Bật thao tác đăng ký passkey (WebAuthn không mật khẩu; không bắt buộc với ai) và đặt chính sách: tên `PlacetFlow`, bắt buộc xác minh người dùng, khóa lưu trên thiết bị.
+- Tạo luồng đăng nhập `placetflow-buoc-them` (bản sao luồng `browser` có thêm hai nhánh theo mức) và gắn làm luồng đăng nhập của realm. Mức 1 là mật khẩu, rồi mã OTP nếu người dùng đã cài ứng dụng xác thực (giữ như luồng `browser` cũ); mức 2 luôn hỏi lại passkey.
+
+Người dùng không thấy gì khác cho tới khi một quy trình đòi passkey: đăng nhập thường vẫn bằng mật khẩu hoặc Google, token cấp bằng mật khẩu (direct grant) không đổi. File realm không bị sửa; script áp dụng cho cả cài mới và cài cũ. Cần Keycloak đang chạy, nếu không script thoát với mã lỗi (`up.sh` chỉ cảnh báo, chạy lại sau).
+
+Script kiểm tra cả cấu trúc luồng `placetflow-buoc-them` trước khi gắn: cấu hình mức hoặc thời hạn bị lệch thì tự sửa và in ra; luồng sai cấu trúc mà chưa gắn thì xóa và dựng lại; luồng sai mà đang gắn thì script thoát lỗi, không tự sửa (chạy `--undo` rồi kiểm tra trong trang quản trị Keycloak). Bị ngắt giữa chừng, script xóa luồng dở dang.
+
+Hoàn tác: `./scripts/setup-passkey.sh --undo` gắn lại luồng `browser` có sẵn (một lệnh, luồng tùy biến vẫn còn); chạy `./scripts/setup-passkey.sh` để bật lại. `scripts/up.sh` chạy lại `setup-passkey.sh` ở mỗi lần khởi động, nên `--undo` một mình chỉ có tác dụng đến lần `up.sh` sau. Muốn tắt hẳn, đặt `PASSKEY_STEP_UP=off` trong `.env`: `up.sh` bỏ qua script, in một dòng báo đang tắt, rồi chạy `--undo` một lần để gắn lại luồng cũ. Xóa dòng đó (hoặc đặt `on`) để bật lại. Khi tắt, bước đòi passkey không xác thực được nên không duyệt được.
+
+### Người dùng mất thiết bị passkey
+
+Đăng ký passkey mới cần đăng nhập mức passkey bằng passkey cũ, nên người đã mất hoặc đổi điện thoại không tự đăng ký lại được. Quản trị viên xóa passkey cũ của họ:
+
+1. Mở trang quản trị Keycloak (`http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8081}/auth/admin`, chỉ trên máy chủ), chọn realm `placetflow`, **Users**, chọn người đó, thẻ **Credentials**.
+2. Xóa mục **Passkey** / WebAuthn không mật khẩu (loại `webauthn-passwordless`).
+3. Người đó đăng nhập bình thường rồi đăng ký lại ở **Passkey của tôi** trong menu tài khoản.
+
+Tương đương bằng dòng lệnh (đăng nhập `kcadm` trong container như `setup-passkey.sh` làm):
+
+```bash
+docker compose exec -T keycloak sh -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080/auth --realm master --user admin --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"'
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh get users -r placetflow -q username=<tên-đăng-nhập> --fields id
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh get users/<id>/credentials -r placetflow   # tìm "id" của mục type webauthn-passwordless
+docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh delete users/<id>/credentials/<credId> -r placetflow
+```
+
+### Địa chỉ quản trị Keycloak
+
+`scripts/setup-plugin.sh` và dòng địa chỉ cuối `scripts/up.sh` đọc `KEYCLOAK_ADMIN_PORT` (mặc định `8081`) hoặc cả địa chỉ `KEYCLOAK_ADMIN_URL` (mặc định `http://127.0.0.1:8081/auth`) từ `.env`. Đặt khi cổng quản trị của bạn khác, ví dụ hai bản cài chạy cạnh nhau. `scripts/setup-passkey.sh` không dùng hai biến này: nó chạy `kcadm` bên trong container Keycloak của dự án compose hiện tại.
 
 ## Webhook ra
 

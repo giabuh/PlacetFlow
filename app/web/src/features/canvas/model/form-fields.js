@@ -3,9 +3,18 @@
 import { newFieldId, newEnumId } from './blocks.js'
 import { MEANINGS } from './contract.js'
 
-export const KINDS = [{ value: 'string', label: 'Chữ' }, { value: 'long', label: 'Số' }, { value: 'enum', label: 'Chọn một' }, { value: 'file', label: 'Tệp' }]
+// Device kinds (spec B §1): the BPMN keeps type="string"; the server tells them apart by the process data object deviceFields.
+export const DEVICE_KINDS = [
+  { value: 'photo', label: 'Ảnh chụp', hint: 'Người điền chụp tối đa 5 ảnh bằng camera hoặc chọn từ máy.', icon: '📷' },
+  { value: 'signature', label: 'Chữ ký tay', hint: 'Người điền ký bằng ngón tay hoặc chuột trên khung vẽ.', icon: '✍' },
+  { value: 'location', label: 'Vị trí', hint: 'Lấy vị trí hiện tại của thiết bị, không nhập tay.', icon: '📍' },
+  { value: 'scan', label: 'Quét mã', hint: 'Quét mã QR hoặc mã vạch bằng camera, hoặc nhập mã.', icon: '▦' },
+]
+export const isDeviceKind = (type) => DEVICE_KINDS.some((k) => k.value === type)
+export const KINDS = [{ value: 'string', label: 'Chữ' }, { value: 'long', label: 'Số' }, { value: 'enum', label: 'Chọn một' }, { value: 'file', label: 'Tệp' },
+  ...DEVICE_KINDS]
 export const KIND_MIME = 'application/x-dx-field-kind'
-const NAME = { string: 'Mục chữ', long: 'Mục số', enum: 'Mục chọn' }
+const NAME = { string: 'Mục chữ', long: 'Mục số', enum: 'Mục chọn', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' }
 
 // The amount is a number; the unit, category and vendor's tax code are text or a choice.
 const fits = (meaning, type) => (meaning === 'amount' ? type === 'long' : type === 'string' || type === 'enum')

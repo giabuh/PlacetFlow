@@ -3,6 +3,7 @@
 // read the clock, the registry's labels or the order of an object's keys. Only a column's kind comes from `sources`,
 // because an edited label (§4.2) must not change the output.
 import { camel, canonical } from './spec-normalize.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 import { cellOf, CODE } from '../canvas/output-values.js'
 
 const REF_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\t': '&#9;', '\n': '&#10;', '\r': '&#13;' }
@@ -41,7 +42,7 @@ export function withGuards(spec, when) {
 }
 
 export const formXml = (fields) => fields.map((f) => {
-  const t = f.type === 'file' ? 'string' : f.type
+  const t = f.type === 'file' || DEVICE_KINDS.includes(f.type) ? 'string' : f.type
   const req = f.required ? ' required="true"' : ''
   if (t !== 'enum') return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="${esc(t)}"${req}/>`
   return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="enum"${req}>\n${f.values.map((v) => `          <flowable:value id="${esc(v.id)}" name="${esc(v.name)}"/>`).join('\n')}\n        </flowable:formProperty>`

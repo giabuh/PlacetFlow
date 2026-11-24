@@ -32,6 +32,38 @@ async function failOnce(options) {
   }
 }
 
+test('after a job the worker asks again at once; idle, it waits 3 seconds', async () => {
+  const real = globalThis.fetch
+  const acquired = []
+  let next
+  globalThis.fetch = async (url) => {
+    const u = String(url)
+    if (u.includes('/openid-connect/token')) return json({ access_token: 'svc', expires_in: 300 })
+    if (u.endsWith('/workflow-jobs/acquire/jobs')) { acquired.push(Date.now()); next?.(); return json(acquired.length === 1 ? [{ id: 'j1', processInstanceId: 'pi-1' }] : []) }
+    if (u.endsWith('/variables')) return json([])
+    if (u.endsWith('/complete')) return json(null)
+    throw new Error(`Unexpected request: ${u}`)
+  }
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)) }
+  try {
+    startWorker('t', async () => [], { error() {} })
+    await settle()
+    mock.timers.tick(0)
+    await settle()
+    assert.equal(acquired.length, 2, 'the second ask comes without the 3-second sleep')
+    mock.timers.tick(2999)
+    await settle()
+    assert.equal(acquired.length, 2, 'an empty answer sleeps')
+    mock.timers.tick(1)
+    await settle()
+    assert.equal(acquired.length, 3)
+  } finally {
+    mock.timers.reset()
+    globalThis.fetch = real
+  }
+})
+
 test('a retry worker spends one retry per failure; one that must finish keeps at least one', async () => {
   const spent = await failOnce({ retry: true })
   assert.ok(spent.url.endsWith('/j1/fail'))

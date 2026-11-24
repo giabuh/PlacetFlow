@@ -33,6 +33,14 @@ export function checkResult(manifest, body) {
   return { port, writes: { ...writes } }
 }
 
+// Same checks as checkResult, as data for tools that run without the BFF (scripts/plugin-thu.mjs).
+export function checkCompletion(manifest, body) {
+  try { checkResult(manifest, body); return { ok: true, problems: [] } } catch (err) {
+    if (err instanceof HttpError) return { ok: false, problems: [err.message] }
+    throw err
+  }
+}
+
 // Flowable REST variable types: string and long.
 export const resultVariables = (elementId, manifest, { port, writes }) => [
   { name: `pl_${elementId}_port`, type: 'string', value: port },

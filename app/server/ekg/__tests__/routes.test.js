@@ -18,6 +18,7 @@ async function harness(t, over = {}) {
   const state = { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, review: true, vars: VARS, slice: SLICE, version: 1, touches: 0, seals: [], order: [],
     task: { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null }, ...over }
   const gw = async (_token, path, opts = {}) => {
+    if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
     if (path === '/data/rpc/ghi_hop_den') {
       state.seals.push({ token: _token, body: opts.body, order: state.order.length })
       if (state.sealDown) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')

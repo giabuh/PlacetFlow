@@ -14,3 +14,4 @@ app/web/dev/freeze/
 sao-luu/
 .env.truoc-khoi-phuc
 __pycache__/
+*.key

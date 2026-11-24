@@ -86,6 +86,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
       </button>
       <!-- After its button in the DOM so Tab goes from the button into the menu; placed above it visually. -->
       <div v-if="menu" class="absolute bottom-full left-0 mb-1 w-full rounded-md border border-smoke bg-canvas p-1.5 shadow-overlay">
+        <a :href="routeOf('passkey')" class="block w-full rounded-input px-2.5 py-2 text-left font-medium text-charcoal hover:bg-sidebar-hover" @click="menu = false">Passkey của tôi</a>
         <button type="button" class="w-full cursor-pointer rounded-input px-2.5 py-2 text-left font-medium text-red hover:bg-red-tint" @click="emit('logout')">Đăng xuất</button>
       </div>
     </div>

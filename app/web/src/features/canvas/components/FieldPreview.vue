@@ -3,7 +3,7 @@
 <script setup>
 import { ref } from 'vue'
 import Fields from '../../requests/Fields.vue'
-import { KIND_MIME, toFormFields } from '../model/form-fields.js'
+import { DEVICE_KINDS, KIND_MIME, isDeviceKind, toFormFields } from '../model/form-fields.js'
 
 defineProps({ fields: { type: Array, required: true }, selected: { type: String, default: null } })
 const emit = defineEmits(['select', 'drop', 'move'])
@@ -31,7 +31,11 @@ function drop(event, index) {
       @click="emit('select', f.id)" @keydown.enter.self.prevent="emit('select', f.id)" @keydown.space.self.prevent="emit('select', f.id)"
       @dragstart="start($event, i)" @dragover.prevent="over = i" @dragleave="over = null" @drop.prevent.stop="drop($event, i)">
       <fieldset inert class="m-0 grid min-w-0 gap-3 border-0 p-0">
-        <Fields v-model="values" :fields="toFormFields([f])" />
+        <p v-if="isDeviceKind(f.type)" class="text-body">
+          <span aria-hidden="true">{{ DEVICE_KINDS.find((k) => k.value === f.type).icon }}</span>
+          {{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ DEVICE_KINDS.find((k) => k.value === f.type).label }})</span>
+        </p>
+        <Fields v-else v-model="values" :fields="toFormFields([f])" />
       </fieldset>
     </div>
   </div>

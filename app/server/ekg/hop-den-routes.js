@@ -116,7 +116,7 @@ app.get('/api/hop-den/:seq', async (req) => {
   const body = row.noi_dung ?? {}
   return { seq: row.seq, at: row.at, processInstanceId: row.process_instance_id, process: names.get(row.quy_trinh) ?? row.quy_trinh,
     title: body.request?.title ?? null, decision: row.quyet_dinh, by: { username: row.nguoi, name: body.decider?.name ?? row.nguoi },
-    step: body.step ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),
+    step: body.step ?? null, xacThuc: body.xacThuc ?? null, thietBi: body.thietBi ?? null, body, qr: await QRCode.toDataURL(canCuUrl(row.seq), { margin: 1, width: 240, errorCorrectionLevel: 'M' }),
     check: { bamKhop: check.bam_khop, soKhop: check.so_khop, chuoiKhop: check.chuoi_khop, dauSo: check.dau_so } }
 })
 

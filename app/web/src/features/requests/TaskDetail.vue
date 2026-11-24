@@ -4,7 +4,11 @@
       then the case with the decision under it and the department data beside them, always open. -->
 <script setup>
 import { ref, computed, watch, inject, h, onMounted, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
+import { api, kc } from '../../core/api.js'
+import { savePending, takePending, tokenFresh } from './step-up.js'
+import DeviceValue from './device/DeviceValue.vue'
+import UiDialog from '../../ui/UiDialog.vue'
+import { toast } from '../../ui/toast.js'
 import { DEFAULT_TERMS, capitalize, t, T } from '../../core/terms.js'
 import { RUN, REFRESH } from '../../core/run.js'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf, ruleVerdict } from '../../ui/status.js'
@@ -22,7 +26,6 @@ import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
 import { openAssistant } from '../tro-ly/ask.js'
 import { dien } from '../tro-ly/lam-giup.js'
 import { openBlob } from '../documents/pdf.js'
-import { toast } from '../../ui/toast.js'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -267,12 +270,53 @@ const goiYButtons = computed(() => {
 const sentValues = () => (approveChoice.value && taskValues.value.decision !== approveChoice.value
   ? Object.fromEntries(Object.entries(taskValues.value).filter(([k]) => k !== 'exceptionNote')) : taskValues.value)
 
-const decide = () => runTask('Đang lưu…', async () => {
-  await props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
-    ...(daTroLyDien.value && { troLy: troLyDien.value.troLy }) } })
+// A step that needs a passkey (spec §4.4): the decision waits in sessionStorage while Keycloak asks for the fingerprint / Face ID.
+const passkeyDialog = ref(false)
+const store = () => { try { return globalThis.sessionStorage } catch { return null } }
+const goStepUp = () => {
+  const s = store()
+  const saved = s && savePending(s, { taskId: props.task.id, sub: kc.tokenParsed?.sub, decision: taskValues.value.decision, comment: taskValues.value.comment, values: taskValues.value })
+  if (!saved) throw new Error('Trình duyệt không lưu tạm được quyết định. Hãy bật lưu trữ của trang rồi thử lại.')
+  return kc.login({ acr: { values: ['passkey'], essential: true }, redirectUri: globalThis.location.href })
+}
+const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
+const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
+  ...(daTroLyDien.value && { troLy: troLyDien.value.troLy }) } })
+
+// Returns false when the page left for Keycloak or a dialog opened: the decision is sent after the way back.
+async function send(afterStepUp) {
+  if (props.task.needsPasskey && !afterStepUp) {
+    let registered
+    try { registered = (await props.callApi('/me/passkey')).registered } catch { throw new Error('Chưa kiểm tra được passkey, thử lại sau.') }
+    if (!registered) { passkeyDialog.value = true; return false }
+    if (!tokenFresh(kc.tokenParsed)) { await goStepUp(); return false }
+  }
+  try {
+    await post()
+  } catch (e) {
+    // A token aged out: one step-up; a second refusal after it shows the server's message.
+    if (e.status === 401 && e.body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
+    throw e
+  }
+  if (props.task.needsPasskey) toast({ title: 'Đã xác nhận bằng passkey' })
   await refresh?.()
   if (isSupplement.value) toast({ title: `Đã gửi bổ sung ${t('hoSo')} ${caseTitle.value}` })
   emit('done')
+  return true
+}
+const decide = () => runTask('Đang lưu…', () => send(false))
+
+// Back from Keycloak: the stored decision is sent once, only with a fresh passkey token.
+onMounted(() => {
+  const s = store()
+  const pending = s && takePending(s, props.task.id, Date.now(), kc.tokenParsed?.sub)
+  if (!pending || !tokenFresh(kc.tokenParsed)) return
+  // Only this task's writable fields, as short strings; the decision and comment are the ones the person clicked.
+  const writable = new Set(props.task.form.filter((f) => f.writable).map((f) => f.id))
+  const kept = Object.fromEntries(Object.entries(pending.values ?? {}).filter(([k, v]) => writable.has(k) && typeof v === 'string' && v.length <= 2000))
+  for (const k of ['decision', 'comment']) if (writable.has(k) && typeof pending[k] === 'string') kept[k] = pending[k]
+  taskValues.value = { ...taskValues.value, ...kept }
+  runTask('Đang lưu…', () => send(true))
 })
 
 const download = (key) => runTask('Đang tải…', async () => {
@@ -345,6 +389,7 @@ const download = (key) => runTask('Đang tải…', async () => {
               <dt class="shrink-0 text-small text-fog">{{ d.name }}</dt>
               <dd class="font-medium wrap-anywhere">
                 <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</UiButton>
+                <DeviceValue v-else-if="d.device" :kind="d.device" :value="String(d.value ?? '')" />
                 <template v-else>{{ d.value }}</template>
               </dd>
             </div>
@@ -353,7 +398,7 @@ const download = (key) => runTask('Đang tải…', async () => {
           <section v-for="(entry, index) in task.staffData ?? []" :key="index" class="rounded-card border border-ash p-4" :aria-labelledby="`h-staff-${index}`">
             <h4 :id="`h-staff-${index}`" class="text-title font-semibold">Thông tin đã nhập ở bước “{{ entry.step }}”</h4>
             <dl class="mt-2 grid gap-2 sm:grid-cols-2">
-              <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere">{{ f.value }}</dd></div>
+              <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere"><DeviceValue v-if="f.device" :kind="f.device" :value="String(f.value ?? '')" /><template v-else>{{ f.value }}</template></dd></div>
             </dl>
           </section>
 
@@ -435,5 +480,7 @@ const download = (key) => runTask('Đang tải…', async () => {
       </aside>
     </div>
 
+    <UiDialog :open="passkeyDialog" title="Cần xác nhận bằng vân tay / Face ID" confirm-label="Đăng ký passkey"
+      description="Bước này cần xác nhận bằng vân tay / Face ID. Thiết bị của bạn chưa đăng ký passkey." @close="passkeyDialog = false" @confirm="registerPasskey" />
   </form>
 </template>

@@ -673,6 +673,7 @@ export function taskDetail(id) {
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
     mode: review ? 'review' : 'supplement', staffData: [], ghi: [],
+    needsPasskey: false,
   }
 }
 
@@ -1221,7 +1222,7 @@ export const hopDenRecord = (who, seq) => {
   const limit = 50_000_000
   const { level, ...row } = boxRow(b) // the record has no top-level level: it lives in the sealed body
   return {
-    ...row, step: 'tpReview', qr: QR_PNG,
+    ...row, step: 'tpReview', xacThuc: null, thietBi: null, qr: QR_PNG,
     body: {
       v: 1, quyChe: QUY_CHE, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
       decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },

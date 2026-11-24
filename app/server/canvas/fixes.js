@@ -11,7 +11,7 @@ const TITLE = {
 }
 const PROPS = {
   lookup: () => ({}), rule: () => ({ table: '' }), branch: () => ({ rows: [], otherwise: true }),
-  approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false }),
+  approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false, confirm: null }),
   staff: () => ({ groups: null, groupFrom: null, fields: [] }), revise: () => ({ fields: [] }), screening: () => ({}),
   write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
   plugin: () => ({ plugin: '', major: 1, config: {}, inputs: {} }),

@@ -104,6 +104,7 @@ plugin_configs:
                   or (m == "POST" and u == "/roles" and body_of({ name = true, description = true }))
                   or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
                   or (m == "GET" and u:match(uuid .. "$") and id())
+                  or (m == "GET" and u:match(uuid .. "/credentials$") and id()) -- read-only: whether a passkey is registered (BFF /api/me/passkey)
                   or (m == "PUT" and u:match(uuid .. "$") and id() and user_body())
                   or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
                   or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
@@ -111,6 +112,10 @@ plugin_configs:
                   or (m == "POST" and u == "/clients" and new_client())
                   or (m == "GET" and u:match("^/clients/plugin%-[a-z0-9%-]+/service%-account%-user$"))
                   or ((m == "GET" or m == "POST") and u:match("^/clients/plugin%-[a-z0-9%-]+/client%-secret$"))
+                  -- Uninstall (plugins/keycloak.js remove): no body, and only a path named plugin-<id>, so realm-management, account and
+                  -- every other client are out of reach. The gateway cannot see the clientId of the client behind a path; the BFF's
+                  -- plugin- prefix check on the clientId it looked up is the real guard, and plugin clients use id = clientId.
+                  or (m == "DELETE" and u:match("^/clients/plugin%-[a-z0-9%-]+$") and (core.request.get_body() or "") == "")
                 if not ok then return 403, { message = "identity path not allowed" } end
               end
             end

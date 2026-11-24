@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
-import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites } from '../workflow/bpmn.js'
+import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
 import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
@@ -20,6 +20,7 @@ import { canStart } from './catalog.js'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
+import { checkDeviceFiles, headFrom } from './device.js'
 import { sealsOf } from '../ekg/hop-den-routes.js'
 import { phieuEvents } from '../ekg/phieu.js'
 
@@ -30,7 +31,7 @@ const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
 const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong, live } = ctx
+  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, idp, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -44,7 +45,15 @@ async function processCatalog(user, log) {
     // read or derived is skipped.
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
     if (!canStart(links, user.roles)) return null
-    const [fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
+    // A definition the form reader cannot read (503, device fields fail closed) is skipped; a gateway outage is not.
+    let fields, xml
+    try {
+      ;[fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
+    } catch (err) {
+      if (err?.status !== 503) throw err
+      log.warn({ err, definition: d.id }, 'process skipped in the catalog')
+      return null
+    }
     try {
       const doc = parseXml(xml)
       const objects = dataObjects(doc)
@@ -122,6 +131,7 @@ app.post('/api/requests', async (req) => {
   const props = await startForm(svc, String(processId))
   const draft = validateDraft(props, values, false)
   checkAttachment(draft.values)
+  await checkDeviceFiles(headFrom(getFile), props, draft.values)
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
@@ -228,7 +238,17 @@ app.get('/api/requests/:pid/timeline', async (req) => {
 
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
-  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100, sort: 'createTime', order: 'desc' } })
+  // Every open task, page by page: a reviewer with more than one page still reaches the oldest (and overdue) ones.
+  // shortcut: stops at 2000 tasks per query, move to a paged inbox if one person ever holds more.
+  const query = async (body) => {
+    const data = []
+    for (let start = 0; start < 2000; start += 100) {
+      const page = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, start, size: 100, sort: 'createTime', order: 'desc' } })
+      data.push(...page.data)
+      if (page.data.length < 100) break
+    }
+    return { data }
+  }
   const [byGroup, mine, standIn, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
     query({ candidateUser: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
@@ -283,7 +303,11 @@ app.get('/api/tasks/:id', async (req) => {
     try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   }
   if (review) {
-    try { staffValues = staffData(await docOf(), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
+    try {
+      const doc = await docOf()
+      const kinds = deviceFieldsOf(doc)
+      staffValues = staffData(doc, v).map((st) => ({ ...st, fields: st.fields.map((f) => (Object.hasOwn(kinds, f.id) ? { ...f, device: kinds[f.id] } : f)) }))
+    } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
     if (!isSystemProcess(pi.processDefinitionId)) {
       try {
         const writes = parseWrites(dataObjects(await docOf()))
@@ -323,7 +347,17 @@ app.get('/api/tasks/:id', async (req) => {
     mode: review ? 'review' : staff ? 'staff' : 'supplement',
     staffData: staffValues,
     ghi,
+    // The web asks for a passkey before it submits (completeTask is the real guard).
+    needsPasskey: await passkeyTask(svc, task).catch((err) => { req.log.warn({ err, task: task.id }, 'passkey step unreadable'); return true }),
   }
+})
+
+// Whether the signed-in person has a passkey registered: asking Keycloak to step up without one ends on its error page.
+app.get('/api/me/passkey', async (req) => {
+  let res
+  try { res = await idp(`/users/${enc(req.user.id)}/credentials`) } catch { res = null }
+  if (!res || res.status !== 200 || !Array.isArray(res.body)) throw new HttpError(503, 'Chưa kiểm tra được passkey')
+  return { registered: res.body.some((c) => c?.type === 'webauthn-passwordless') }
 })
 
 app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
@@ -390,6 +424,11 @@ app.post('/api/tasks/batch', async (req) => {
       const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
       if (!isReview(form)) {
         skipped.push({ id: task.id, message: `Việc "${task.name}" không phải bước duyệt, hãy mở để xử lý` })
+        continue
+      }
+      // One touch decides one request (device spec 4.3): a passkey step is never approved in bulk.
+      if (await passkeyTask(svc, task)) {
+        skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' })
         continue
       }
       if (verdict !== 'hop-le') {

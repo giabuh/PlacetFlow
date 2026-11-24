@@ -113,7 +113,12 @@ const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
 // global: false, so only routes that opt in with config.rateLimit are limited.
 await app.register(rateLimit, { global: false })
 
-app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (_req, body, done) => done(null, body))
+// An image body must start with its type's magic bytes (a device photo or signature is checked again by the browser's decoder, not by us).
+const MAGIC = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }
+app.addContentTypeParser([...UPLOAD_TYPES], { parseAs: 'buffer', bodyLimit: MAX_UPLOAD }, (req, body, done) => {
+  const magic = MAGIC[String(req.headers['content-type']).split(';')[0].trim().toLowerCase()]
+  done(magic && !magic.every((b, i) => body[i] === b) ? new HttpError(400, 'Tệp không đúng định dạng ảnh') : null, body)
+})
 app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
   done(null, Object.fromEntries(new URLSearchParams(String(body ?? ''))))
 })
@@ -123,7 +128,7 @@ app.setErrorHandler((err, req, reply) => {
   if (status >= 500) req.log.error({ err, detail: err.detail }, 'request failed')
   // HttpError messages are written for users; anything else may leak internals.
   const ours = err instanceof HttpError || status < 500
-  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại' })
+  reply.code(status).send({ message: ours ? err.message : 'Lỗi hệ thống, vui lòng thử lại', ...(err instanceof HttpError && err.code && { code: err.code }) })
 })
 
 // The matched route decides, not the raw URL: '/%61pi/me' is routed to '/api/me'. The raw prefix
@@ -252,6 +257,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   app.ekgSync.start()
   // CSV sources are read again every 30 minutes.
   app.nguonNgoai.start()
+  // Plugin catalogs are read again every day.
+  app.pluginCatalog.start()
   // On every deployment: a draft left by a crash is never used again. In the background, so it delays nothing.
   cleanupDraftsLater(platform.gw, platform.bffToken, app.log)
   startWorker('lookup', lookupHandler(app.log, platform), app.log, { retry: true })
