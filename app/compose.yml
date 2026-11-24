@@ -72,6 +72,10 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
+      # Dedicated Web Assistant provider/model override (empty = inherits system LLM_PROVIDER/model/effort above).
+      WEB_ASSISTANT_LLM_PROVIDER: ${WEB_ASSISTANT_LLM_PROVIDER:-}
+      WEB_ASSISTANT_LLM_MODEL: ${WEB_ASSISTANT_LLM_MODEL:-}
+      WEB_ASSISTANT_ANTHROPIC_EFFORT: ${WEB_ASSISTANT_ANTHROPIC_EFFORT:-}
       # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       DEMO_DATA: ${DEMO_DATA:-true}

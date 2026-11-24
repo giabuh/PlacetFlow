@@ -7,7 +7,7 @@ import { createChuanBi } from '../chuan-bi.js'
 const NOW = Date.parse('2026-11-12T08:00:00Z')
 const day = (n) => new Date(NOW - n * 864e5).toISOString()
 const task = (id, o = {}) => ({ id, name: 'Trưởng phòng duyệt', title: `Hồ sơ ${id}`, initiator: 'nv.mkt', aiVerdict: 'hop-le', processKey: 'tam-ung',
-  process: 'Đề nghị tạm ứng', impactLevel: 'thap', impactFailed: false, createTime: day(1), ...o })
+  process: 'Đề nghị tạm ứng', impactLevel: 'thap', impactFailed: false, review: true, createTime: day(1), ...o })
 
 function harness({ tasks = [], impact = {}, posts = {}, detail = {} } = {}) {
   const reads = []
@@ -175,4 +175,23 @@ test('quick approval leaves out the user\'s own cases', async () => {
   const r = await h.cb.duyetNhanh({ text: 'duyệt nhanh', tien: {} })
   assert.deepEqual(r.muc.map((m) => m.id), ['a'])
   assert.deepEqual(r.boQua.map((m) => [m.id, m.lyDo]), [['own', 'Hồ sơ do bạn gửi']])
+})
+
+test('quick approval excludes non-review and unconfirmed steps and avoids detail/impact reads on non-review steps', async () => {
+  const h = harness({
+    tasks: [
+      task('rev', { review: true }),
+      task('supp', { name: 'Bổ sung đề nghị tạm ứng', review: false, impactLevel: null }),
+      task('unk', { review: null, impactLevel: null }),
+    ],
+    impact: { rev: budget(1e6, 9e6) },
+  })
+  const r = await h.cb.duyetNhanh({ text: 'duyệt giúp các hồ sơ hợp lệ', tien: {} })
+  assert.deepEqual(r.muc.map((m) => m.id), ['rev'])
+  assert.deepEqual(r.boQua.map((b) => b.id), ['supp', 'unk'])
+  assert.match(r.boQua[0].lyDo, /không phải bước duyệt/i)
+  assert.match(r.boQua[1].lyDo, /Chưa xác nhận được bước duyệt/i)
+  assert.equal(h.reads.includes('/api/tasks/supp'), false)
+  assert.equal(h.reads.includes('/api/tasks/supp/impact?gon=1'), false)
+  assert.equal(h.reads.includes('/api/tasks/rev'), false)
 })

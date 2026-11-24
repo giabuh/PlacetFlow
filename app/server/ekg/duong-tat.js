@@ -3,14 +3,30 @@
 // the facts alone, so a small local model, or none, still answers it right. Anything not plainly one of these shapes gives null,
 // and the model path stays as it was. Pure.
 import { foldName } from './concepts.js'
-import { dong } from './format.js'
+import { dong, vnd } from './format.js'
 
 // Words such a question may hold besides catalog names, periods and the phrases below; any other word sends it to the model.
 const WORDS = new Set(('co bi la gi cac nhung cua phong minh toi gui chi tieu tien tong cho ve nao nhieu nhat it cao voi va hoac hon '
   + 'trong con dung thuong hay khien da duoc phai hien nay mot duyet dang may so ban tat ca khoan thi roi toan vi het can khong tra lon').split(' '))
+// Shared explicit per-unit grouping markers ("theo phòng", "theo đơn vị", "chia theo từng phòng", ...),
+// used by both the fixed fast path (ke) and the model path (kieuTongHopDonVi / hoi-dap.js).
+const CHIA_DON_VI_PHRASES = [
+  'chia theo tung phong ban', 'chia theo phong ban', 'chia theo tung phong', 'chia theo cac phong', 'chia theo phong',
+  'chia theo tung don vi', 'chia theo cac don vi', 'chia theo don vi',
+  'chia theo tung bo phan', 'chia theo cac bo phan', 'chia theo bo phan',
+  'theo tung phong ban', 'theo phong ban', 'theo tung phong', 'theo cac phong', 'theo phong',
+  'theo tung don vi', 'theo cac don vi', 'theo don vi',
+  'theo tung bo phan', 'theo cac bo phan', 'theo bo phan',
+  'chi tiet tung phong ban', 'chi tiet theo phong ban', 'chi tiet tung phong', 'chi tiet theo phong',
+  'chi tiet tung don vi', 'chi tiet theo don vi', 'chi tiet tung bo phan', 'chi tiet theo bo phan',
+  'tung phong the nao', 'tung don vi the nao', 'tung bo phan the nao',
+]
+const THEO_PHONG_MINH_RE = / theo (?:phong|don vi|bo phan)(?: cua)? (?:minh|toi) /
+// Longest phrase first so "theo don vi" / "theo tung bo phan" is eaten whole before shorter "don vi" / "bo phan".
 const PHRASES = ['vi sao', 'tai sao', 'ly do', 'nguyen nhan', 'nha cung cap', 'loai chi', 'quy trinh', 'don vi', 'bo phan', 'ngan sach',
   'han muc', 'dinh muc', 'de nghi', 'ho so', 'tu choi', 'bo sung', 'tra lai', 'bao nhieu', 'so sanh', 'cong ty', 'to chuc', 'pho bien',
-  'con lai', 'tong cong', 'sap het', 'gan het', 'sap can', 'gan can', 'sap vuot', 'gan vuot', 'som nhat', 'truoc cuoi nam'].map((p) => p.split(' '))
+  'con lai', 'tong cong', 'sap het', 'gan het', 'sap can', 'gan can', 'sap vuot', 'gan vuot', 'som nhat', 'truoc cuoi nam',
+  'the nao', 'ra sao', ...CHIA_DON_VI_PHRASES].map((p) => p.split(' ')).sort((a, b) => b.length - a.length)
 // Allowed only in a question about the waiting tasks.
 const VIEC = new Set(['viec', 'hop', 'nen', 'xem', 'truoc', 'nhanh', 'vuot', 'lam'])
 const STATUS = { 'tu-choi': ['tu choi'], 'bo-sung': ['bo sung'], 'dang-cho': ['dang cho', 'cho duyet'], 'da-duyet': ['da duyet', 'duoc duyet'] }
@@ -172,12 +188,20 @@ function ke(question, cat, { yearNow, thangNay = null, coViecCho = false, roles 
   const unitOk = !mine || (!names.don_vi && cat.lists.don_vi.size === 1)
   const filters = { ...names, ...(own && { don_vi: own }) }
   const budget = has('ngan sach', 'han muc', 'dinh muc')
-  // "Chi cho quảng cáo năm nay bao nhiêu": the verb and the question word apart.
-  const spent = has(...SPENT) || (has('tong tien') && has('da duyet')) || (has('chi') && has('bao nhieu') && !has('bao nhieu de nghi', 'bao nhieu ho so'))
+  // "Chi cho quảng cáo năm nay bao nhiêu" or "chi đã duyệt": approved spending queries.
+  const spent = has(...SPENT)
+    || ((has('tong tien') || has('chi')) && has('da duyet') && !has('bao nhieu de nghi', 'bao nhieu ho so', 'may de nghi', 'so de nghi'))
+    || (has('chi') && has('bao nhieu') && !has('bao nhieu de nghi', 'bao nhieu ho so'))
   // "Đề nghị nào lớn nhất năm nay": the largest by amount, in any status unless one is named.
   if (has('de nghi nao', 'ho so nao', 'khoan nao', 'khoan chi nao') && has('lon nhat', 'cao nhat', 'nhieu tien nhat')) {
     if (cacDonVi || mine || statuses.length > 1 || periods.length > 1 || groups.length) return null
     return { buoc: [{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien', ...filters, ...(statuses[0] && { trang_thai: statuses[0] }), ...periods[0] }] }
+  }
+  if (coChiaTheoDonVi(question)) {
+    if (cacDonVi || names.don_vi || mine || budget || has('viec', 'tra lai') || statuses.length > 1 || periods.length > 1 || groups.length) return null
+    if (!spent && !has('tong', 'tong cong', 'bao nhieu')) return null
+    const trangThai = statuses[0] ?? (spent ? 'da-duyet' : undefined)
+    return { buoc: [{ cong_cu: 'tong_hop', nhom_theo: 'don_vi', ...filters, ...(trangThai && { trang_thai: trangThai }), ...periods[0] }] }
   }
   if (cacDonVi) {
     // Two or three units compared: their approved spending side by side, one step each, in one period at most.
@@ -465,13 +489,33 @@ const SAY = {
   },
   tong_hop(step, facts) {
     const all = facts[0]
+    if (all?.ten !== 'Tất cả') return null
+    const scope = valueOf(all, 'Phạm vi')
+    const status = valueOf(all, 'Trạng thái dữ liệu')
+    if (status && /không có đề nghị nào/i.test(status)) {
+      return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu anh/chị được xem.`, ids: [all.id] }
+    }
+    const confirmed = valueOf(all, 'Căn cứ xác nhận')
     const n = valueOf(all, 'Số đề nghị')
     const tien = valueOf(all, 'Tổng tiền')
-    if (all?.ten !== 'Tất cả' || n === null || tien === null) return null
-    const scope = valueOf(all, 'Phạm vi')
+    // Confirmed 0 đ from a matching Budget row (decidedAt, full year): never claim a request count across unreadable processes.
+    if (n === null && tien === '0 đ' && confirmed) {
+      const budgetFact = facts.find((f) => f.kind === 'Budget')
+      return {
+        text: `${scope ? cap(scope) : 'Mọi đề nghị'}: đã duyệt 0 đ (${confirmed.toLowerCase()}).`,
+        ids: budgetFact ? [all.id, budgetFact.id] : [all.id],
+      }
+    }
+    if (n === null || tien === null) return null
     // None found may be none the asker may see (another unit's spending): said so, never "0 đ" as if it spent nothing.
-    if (n === '0') return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu anh/chị được xem.`, ids: [all.id] }
-    let text = `${scope ? cap(scope) : 'Mọi đề nghị bạn được xem'}: ${n} đề nghị, tổng ${tien}.`
+    if (n === '0') {
+      if (confirmed) return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: 0 đề nghị, tổng 0 đ (${confirmed.toLowerCase()}).`, ids: [all.id] }
+      return { text: `${scope ? cap(scope) : 'Mọi đề nghị'}: không có đề nghị nào trong dữ liệu anh/chị được xem.`, ids: [all.id] }
+    }
+    const partial = Boolean(valueOf(all, 'Lưu ý phạm vi'))
+    let text = partial
+      ? `Trong các hồ sơ anh/chị được xem, tổng là ${tien} (${n} đề nghị${scope ? `; ${scope}` : ''}).`
+      : `${scope ? cap(scope) : 'Mọi đề nghị bạn được xem'}: ${n} đề nghị, tổng ${tien}.`
     const ids = [all.id]
     if (step.nhom_theo) {
       const top = facts.slice(1).filter((f) => f.ten && f.ten !== 'Không rõ' && valueOf(f, 'Tổng tiền') !== null)
@@ -533,11 +577,27 @@ const SAY = {
     if (n === null || !thuTu) return null
     if (step.loc) {
       if (Number(n) === 0) return { text: 'Hộp việc của bạn đang trống.', ids: [tong.id] }
-      // viec-cho.js reads only the newest few tasks in detail; its quick rule is the same as here.
+      // Reuse the eligibility conclusion computed in viec-cho.js; fall back to chiTiet lines only for synthetic facts without one.
       const tasks = facts.filter((f) => f.kind === 'Task')
       const why = (f) => {
+        if (f.duyetNhanh && typeof f.duyetNhanh.du === 'boolean') {
+          return f.duyetNhanh.du ? null : (f.duyetNhanh.lyDo || 'cần mở hồ sơ xem riêng')
+        }
+        const dn = valueOf(f, 'Duyệt nhanh')
+        if (dn === 'Có') return null
+        if (dn?.startsWith('Không')) {
+          const m = /^Không \((.+)\)$/.exec(dn)
+          return m ? m[1] : 'cần mở hồ sơ xem riêng'
+        }
+        const rv = valueOf(f, 'Bước duyệt')
+        if (rv === 'Không') return 'không phải bước duyệt, hãy mở hồ sơ để xử lý'
+        if (rv !== 'Có') return 'chưa xác nhận được bước duyệt, hãy mở hồ sơ'
         const lv = valueOf(f, 'Tác động')
-        return valueOf(f, 'Vượt ngân sách') ? 'vượt ngân sách' : lv && lv !== 'Thấp' ? `tác động ${lv}` : valueOf(f, 'AI') !== 'Hợp lệ' ? 'AI chưa đánh giá Hợp lệ' : null
+        if (lv === 'Chưa tính được') return 'chưa tính được tác động, hãy mở xem riêng'
+        if (valueOf(f, 'Vượt ngân sách')) return 'vượt ngân sách'
+        if (lv === 'Cao' || lv === 'Nghiêm trọng') return `tác động ${lv}`
+        if (valueOf(f, 'AI') !== 'Hợp lệ') return 'AI chưa đánh giá Hợp lệ'
+        return null
       }
       const hit = tasks.filter((f) => (step.loc === 'vuot' ? valueOf(f, 'Vượt ngân sách') : !why(f)))
       const scope = Number(n) > tasks.length ? `${tasks.length} việc mới nhất (hộp việc có ${n} việc)` : `${n} việc đang chờ`
@@ -546,7 +606,12 @@ const SAY = {
         return hit.length ? { text: `${hit.length} trong ${scope} làm vượt ngân sách nếu duyệt:${dong(hit.map((f) => `${f.ten}: vượt ${valueOf(f, 'Vượt ngân sách')}`))}`, ids }
           : { text: `Không việc nào trong ${scope} làm vượt ngân sách.`, ids }
       }
-      if (hit.length) return { text: `${hit.length} trong ${scope} duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách):${dong(hit.map((f) => f.ten))}`, ids }
+      if (hit.length) {
+        const allLow = hit.every((f) => valueOf(f, 'Tác động') === 'Thấp')
+        const allBudgetOk = hit.every((f) => valueOf(f, 'Còn lại sau khi duyệt') !== null && !valueOf(f, 'Vượt ngân sách'))
+        const quals = ['AI đánh giá Hợp lệ', ...(allLow ? ['tác động Thấp'] : []), ...(allBudgetOk ? ['trong ngân sách'] : [])]
+        return { text: `${hit.length} trong ${scope} duyệt nhanh được (${quals.join(', ')}):${dong(hit.map((f) => f.ten))}`, ids }
+      }
       const count = new Map()
       for (const f of tasks) count.set(why(f), (count.get(why(f)) ?? 0) + 1)
       return { text: `Chưa có việc nào trong ${scope} duyệt nhanh được:${dong([...count].map(([w, k]) => `${k} việc ${w}`))}`, ids }
@@ -557,9 +622,136 @@ const SAY = {
   },
 }
 
+// Shared detector for explicit per-unit grouping ("theo phòng", "theo đơn vị", "chia theo từng phòng", ...),
+// ensuring fixed and model paths apply the exact same distinction against default by=unit.
+export function coChiaTheoDonVi(question) {
+  const t = spaced(question)
+  if (THEO_PHONG_MINH_RE.test(t)) return false
+  return CHIA_DON_VI_PHRASES.some((p) => t.includes(` ${p} `))
+}
+
+// Distinguishes whether an unfiltered-unit question asks for an overall total ('tong'),
+// a per-unit comparison ('so-sanh'), or both the RPC total followed by per-unit details ('tong-va-don-vi').
+export function kieuTongHopDonVi(question) {
+  const t = spaced(question)
+  const has = (...ps) => ps.some((p) => t.includes(` ${p} `))
+  const chiaDonVi = coChiaTheoDonVi(question)
+  const soSanhDonVi = has(
+    'so sanh', 'giua cac phong', 'giua cac don vi', 'giua cac bo phan',
+    'phong nao', 'don vi nao', 'bo phan nao', 'ban nao',
+  )
+  const hoiTong = has('tong', 'tong cong', 'tong so', 'tat ca bao nhieu', 'ca cong ty')
+  if (chiaDonVi) return hoiTong ? 'tong-va-don-vi' : 'so-sanh'
+  if (soSanhDonVi) return hoiTong && has('chia', 'chi tiet', 'tung phong', 'tung don vi') ? 'tong-va-don-vi' : 'so-sanh'
+  return 'tong'
+}
+
+// Renders an unfiltered-unit aggregate total directly from the RPC's top-level count & amount (never summing groups).
+export function vietTongHop(r) {
+  const t = r?.tong
+  if (!t || r.failed || t.donVi || t.soTien === null || t.soDeNghi <= 0) return null
+  const moTa = t.trangThai === 'đã duyệt'
+    ? ['tổng chi', t.boLocKhac, t.trangThai, t.ky].filter(Boolean).join(' ')
+    : t.trangThai
+      ? ['tổng đề nghị', t.boLocKhac, t.trangThai, t.ky].filter(Boolean).join(' ')
+      : ['tổng', t.boLocKhac, t.ky].filter(Boolean).join(' ')
+  const text = t.phamViXem === 'mot-phan'
+    ? `Trong các hồ sơ anh/chị được xem, ${moTa} là ${vnd(t.soTien)} từ ${t.soDeNghi} đề nghị.`
+    : `${cap(moTa)} là ${vnd(t.soTien)} từ ${t.soDeNghi} đề nghị.`
+  return { text, trichDan: t.nguonId ? [t.nguonId] : [], tong: t }
+}
+
+// Structured multi-unit comparison (or total + per-unit breakdown) from tong_hop results:
+// binds amount, period, view scope, basis, and source to each unit; never hijacks a total-only default by=unit query.
+export function vietSoSanhDonVi(ran) {
+  if (!Array.isArray(ran) || !ran.length || ran.some((r) => !r || r.failed)) return null
+  let rows = null
+  let kemTong = false
+  if (ran.length >= 2) {
+    if (!ran.every((r) => Array.isArray(r.dongSoSanh) && r.dongSoSanh.length === 1 && r.dongSoSanh[0]?.maNhom)) return null
+    const picked = ran.map((r) => r.dongSoSanh[0])
+    if (new Set(picked.map((d) => d.maNhom)).size < 2) return null
+    rows = picked
+  } else {
+    const r0 = ran[0]
+    if (r0?.kieuHienThi === 'tong') return null
+    const list = r0?.dongSoSanh
+    if (r0?.kieuHienThi === 'tong-va-don-vi') {
+      if (!Array.isArray(list) || !list.length || !r0.tong) return null
+      rows = list
+      kemTong = true
+    } else {
+      if (!Array.isArray(list) || list.length < 2) return null
+      if (new Set(list.map((d) => d.maNhom).filter(Boolean)).size < 2) return null
+      if (!list.some((d) => d.phamViXem === 'day-du' || d.phamViXem === 'mot-phan')) return null
+      rows = list
+    }
+  }
+  const allPartial = rows.every((d) => d.phamViXem === 'mot-phan' && !d.xacNhanKhong)
+  const hasPartial = rows.some((d) => d.phamViXem === 'mot-phan' && !d.xacNhanKhong)
+  const hasFullOrConfirmed = rows.some((d) => d.phamViXem === 'day-du' || d.xacNhanKhong)
+  const lines = rows.map((d) => {
+    const meta = [d.boLocKhac, d.trangThai, d.ky].filter(Boolean).join(', ')
+    const head = meta ? `${d.nhom} (${meta})` : d.nhom
+    if (d.soDeNghi === 0 && !d.xacNhanKhong) {
+      return `${head}: trong các hồ sơ anh/chị được xem không có đề nghị nào khớp; chưa có căn cứ xác nhận không phát sinh chi.`
+    }
+    if (d.xacNhanKhong && d.xacNhanBoi === 'budget') {
+      const basis = d.canCu ?? `sổ ngân sách${d.ky ? ` ${d.ky}` : ''}, tính theo ngày quyết định`
+      return `${head}: đã duyệt 0 đ (theo ${basis}).`
+    }
+    if (d.phamViXem === 'mot-phan') {
+      return `${head}: trong các hồ sơ anh/chị được xem, tổng là ${vnd(d.soTien)} (${d.soDeNghi} đề nghị).`
+    }
+    if (d.phamViXem === 'day-du') {
+      return `${head}: toàn bộ hồ sơ của đơn vị gồm ${d.soDeNghi} đề nghị, tổng là ${vnd(d.soTien)}.`
+    }
+    return `${head}: ${d.soDeNghi} đề nghị, tổng là ${vnd(d.soTien)}.`
+  })
+  if (kemTong) {
+    const tongPart = vietTongHop(ran[0])
+    if (!tongPart) return null
+    const groupCount = rows.reduce((s, d) => s + (Number(d.soDeNghi) || 0), 0)
+    const groupAmount = rows.reduce((s, d) => s + (Number(d.soTien) || 0), 0)
+    const biGioiHan = groupCount < ran[0].tong.soDeNghi || groupAmount < ran[0].tong.soTien
+    const scopeTail = allPartial
+      ? 'chỉ tính trên các hồ sơ anh/chị được xem ở từng đơn vị'
+      : hasPartial && hasFullOrConfirmed
+        ? 'lưu ý phạm vi xem khác nhau giữa các đơn vị'
+        : ''
+    const detailHeader = biGioiHan
+      ? `Chi tiết các đơn vị dẫn đầu (danh sách nhóm được giới hạn, tổng phía trên lấy trực tiếp từ kết quả tổng hợp${scopeTail ? `; ${scopeTail}` : ''}):`
+      : `Chi tiết theo từng đơn vị${scopeTail ? ` (${scopeTail})` : ''}:`
+    return {
+      text: `${tongPart.text} ${detailHeader}${dong(lines)}`,
+      trichDan: [...new Set([...tongPart.trichDan, ...rows.flatMap((d) => d.nguonIds ?? [])])],
+      rows,
+      tong: ran[0].tong,
+    }
+  }
+  const header = allPartial
+    ? 'So sánh theo đơn vị (chỉ tính trên các hồ sơ anh/chị được xem ở từng đơn vị):'
+    : hasPartial && hasFullOrConfirmed
+      ? 'So sánh theo đơn vị (lưu ý phạm vi xem khác nhau giữa các đơn vị):'
+      : 'So sánh theo đơn vị:'
+  return {
+    text: `${header}${dong(lines)}`,
+    trichDan: [...new Set(rows.flatMap((d) => d.nguonIds ?? []))],
+    rows,
+  }
+}
+
 // plan: the raw steps of ketHoach; ran: what each step read ({ facts, failed? }). { text, trichDan } or null when a fact is missing.
 export function vietTraLoi(plan, ran) {
   if (!Array.isArray(plan) || !Array.isArray(ran) || !plan.length || plan.length !== ran.length || ran.some((r) => !r || r.failed)) return null
+  if (plan.every((s) => s?.cong_cu === 'tong_hop')) {
+    const soSanh = vietSoSanhDonVi(ran)
+    if (soSanh) return { text: soSanh.text, trichDan: soSanh.trichDan }
+    if (ran.length === 1 && (ran[0].kieuHienThi === 'tong' || (ran[0].kieuHienThi === 'tong-va-don-vi' && !ran[0].dongSoSanh?.length)) && !plan[0]?.nhom_theo && ran[0].partialScope) {
+      const tongAns = vietTongHop(ran[0])
+      if (tongAns) return { text: tongAns.text, trichDan: tongAns.trichDan }
+    }
+  }
   const parts = plan.map((s, i) => SAY[s?.cong_cu]?.(s, ran[i].facts ?? []) ?? null)
   if (parts.some((p) => !p)) return null
   return { text: parts.map((p) => p.text).join(' '), trichDan: [...new Set(parts.flatMap((p) => p.ids))] }

@@ -115,10 +115,12 @@ export async function docTrang(t, get, { docNganSach, today } = {}) {
     const enc = encodeURIComponent(t.id)
     const task = await get(`/api/tasks/${enc}`)
     if (!task) return null
-    const [impact, similar] = await Promise.all([get(`/api/tasks/${enc}/impact`), get(`/api/tasks/${enc}/tuong-tu`)])
+    // gon=1: factsHoSo reads budget, factors and goiY only, never impact.summary — skip auxiliary narrateImpact LLM calls.
+    const [impact, similar] = await Promise.all([get(`/api/tasks/${enc}/impact?gon=1`), get(`/api/tasks/${enc}/tuong-tu`)])
     return { moTa: `Hồ sơ "${titleOf(task)}" (${task.process}, bước ${task.name})`, facts: factsHoSo({ task, impact, similar }) }
   }
-  const [overview, banTin] = await Promise.all([get(`/api/overview?days=${t.ky}`), get('/api/ban-tin')])
+  // gon=1: factsTongQuan reads banTin.the only, never banTin.summary — skip auxiliary narrateBulletin LLM calls.
+  const [overview, banTin] = await Promise.all([get(`/api/overview?days=${t.ky}`), get('/api/ban-tin?gon=1')])
   if (!overview) return null
   const nganSach = overview.quotas?.length && docNganSach ? await docNganSach().catch(() => []) : []
   return { moTa: `Trang Tổng quan, kỳ ${t.ky} ngày`, facts: factsTongQuan({ overview, banTin, nganSach, ky: t.ky, today }) }
