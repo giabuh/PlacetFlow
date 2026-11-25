@@ -45,6 +45,7 @@ export const decideStatements = (db, { id, status, reason, actorId, at, action }
 
 export const readCatalog = (db) => db.prepare('SELECT index_text, sig, generated_at FROM catalog WHERE id = 1').first()
 
-export const catalogStatement = (db, c) => db.prepare(
-  'INSERT INTO catalog (id, index_text, sig, generated_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET index_text = excluded.index_text, sig = excluded.sig, generated_at = excluded.generated_at',
-).bind(c.index_text, c.sig, c.generated_at)
+// Writes only if the stored copy is still the one the new text was built from (prevGeneratedAt, null when none); meta.changes is 0 otherwise.
+export const catalogStatement = (db, c, prevGeneratedAt = null) => db.prepare(
+  'INSERT INTO catalog (id, index_text, sig, generated_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET index_text = excluded.index_text, sig = excluded.sig, generated_at = excluded.generated_at WHERE catalog.generated_at IS ?',
+).bind(c.index_text, c.sig, c.generated_at, prevGeneratedAt)

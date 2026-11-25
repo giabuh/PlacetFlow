@@ -18,8 +18,10 @@ export function buildIndex({ rows, name, prevGeneratedAt, now }) {
   })
   const revokedBy = new Map()
   for (const r of rows.filter((x) => x.status === 'revoked')) {
-    const g = revokedBy.get(r.slug) ?? { id: r.slug, versions: [], reason: r.reason ?? 'Đã thu hồi', at: r.decided_at }
-    g.versions.push(r.version); g.reason = r.reason ?? g.reason; g.at = r.decided_at > g.at ? r.decided_at : g.at
+    const reason = (r.reason ?? 'Đã thu hồi').slice(0, 300) // the core caps a revoked reason at 300
+    const g = revokedBy.get(r.slug) ?? { id: r.slug, versions: [], reason, at: r.decided_at }
+    g.versions.push(r.version)
+    if (r.decided_at > g.at) { g.at = r.decided_at; g.reason = reason } // the latest decision supplies both
     revokedBy.set(r.slug, g)
   }
   const generatedAt = new Date(at).toISOString()
@@ -39,7 +41,21 @@ export async function signedCatalog(db, env, { extraRows = [] } = {}) {
   const { text, generatedAt, problems } = buildIndex({ rows, name: env.HUB_NAME, prevGeneratedAt: prev?.generated_at ?? null, now: Date.now() })
   if (problems.length) throw new Error(problems.join('; '))
   const sig = await signLine(text, key)
-  return { statement: catalogStatement(db, { index_text: text, sig, generated_at: generatedAt }), text, sig, generatedAt }
+  const prevGeneratedAt = prev?.generated_at ?? null
+  return { statement: catalogStatement(db, { index_text: text, sig, generated_at: generatedAt }, prevGeneratedAt), text, sig, generatedAt, prevGeneratedAt }
+}
+
+// Runs stmts (a decision) and the catalog write in one batch. If another publish landed in between, the write changes nothing:
+// re-sign from committed state (stmts are already in) and retry.
+export async function publishWith(db, env, stmts, extraRows = []) {
+  let s = await signedCatalog(db, env, { extraRows })
+  let res = await db.batch([...stmts, s.statement])
+  for (let i = 1; i < 3 && res.at(-1).meta.changes === 0; i++) {
+    s = await signedCatalog(db, env)
+    res = await db.batch([s.statement])
+  }
+  if (res.at(-1).meta.changes === 0) throw new Error('Danh mục đang được ký bởi thao tác khác, hãy thử lại')
+  return { generatedAt: s.generatedAt }
 }
 
 export async function bundleOf(db) {
