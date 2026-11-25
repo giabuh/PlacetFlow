@@ -49,6 +49,10 @@ for c in $confs; do
   [ "$(jq -r '.config["loa-condition-level"]' <<<"$cfg")" = 1 ] || continue
   jq '.config["loa-max-age"] = "0"' <<<"$cfg" | curl -sf -X PUT "${A[@]}" --data-binary @- "$R/authentication/config/$c" >/dev/null || fail
 done
+for c in $confs; do
+  cfg=$(curl -sf "${A[@]}" "$R/authentication/config/$c") || fail
+  [ "$(jq -r '.config["loa-condition-level"]' <<<"$cfg")" != 1 ] || [ "$(jq -r '.config["loa-max-age"]' <<<"$cfg")" = 0 ] || fail
+done
 left=$(execs | jq -r '.[] | select(.level == 0 and (.providerId == "auth-cookie" or .providerId == "identity-provider-redirector")) | .id') || fail
 [ -z "$left" ] || fail
 left=$(execs | jq -r '.[] | select(.providerId == "webauthn-authenticator-passwordless") | .id') || fail

@@ -245,6 +245,7 @@ const lienThong = {
       if (h.status !== 200) return fail(h, 'danh sách tệp của bạn')
       const f = (h.body?.nguon ?? []).find((n) => n.view === view && n.laTruong)
       if (!f) return refuse('Chỉ quản trị hệ thống, hoặc trưởng phòng với nguồn tệp của phòng mình, được đăng ký nguồn.')
+      if (f.dangKy === 'hoat-dong' && hanhDong !== 'lam-moi') return refuse('Nguồn này đang hoạt động; hãy bỏ đăng ký trước khi đăng ký lại.')
       a = { ...a, donVi: f.donVi }
       m = { status: 200, body: { candidates: [{ view, columns: f.columns }], concepts: h.body?.concepts, units: [{ code: f.donVi, coTruong: true }], sources: [{ view, trang_thai: f.dangKy }] } }
     } else m = await c.get('/api/admin/lien-thong/nguon')

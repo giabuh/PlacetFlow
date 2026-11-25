@@ -32,7 +32,8 @@ async function findUser(c, name) {
     const rows = r.body?.rows ?? []
     const u = rows.find((x) => x.username === name)
     if (u) return { u }
-    if (rows.length < 20 || page * 20 >= (r.body?.total ?? 0)) break
+    // The route drops service accounts from a page, so a short page is not the last one: go by the total.
+    if (page * 20 >= (r.body?.total ?? 0)) break
   }
   return {}
 }
@@ -175,7 +176,7 @@ const cauHinh = {
       terms: Object.fromEntries(Object.entries(merged).filter(([k, v]) => v !== DEFAULT_TERMS[k])) }
     try { validateConfig(body, ORG_NAME) } catch (e) { return no(typed(e.message, 200), 'không hợp lệ', cau) }
     const changed = Object.entries(given).filter(([k, v]) => v !== (cur.terms?.[k] ?? DEFAULT_TERMS[k]))
-    // GET /api/config carries no sign of a fallback to defaults and there is no GET /api/admin/config, so show every term the card saves: a reset then shows on the page.
+    // Show every term the card saves. GET /api/config gives no sign it fell back to defaults; then the saved custom words would be wiped unseen (LIMITATIONS).
     const shown = [...new Set([...changed.map(([k]) => k), ...Object.keys(body.terms)])]
     if (body.orgName === cur.orgName && !changed.length) return no('Không có gì thay đổi so với hiện tại.', 'không đổi', cau)
     const lines = [{ field: 'orgName', label: 'Tên tổ chức', before: cur.orgName, after: body.orgName },
