@@ -168,7 +168,7 @@ test('chay_thu_quy_trinh asks for 1 to 12 cases', () => {
 })
 
 test('tools/list through the door carries the three design tools by default', async (t) => {
-  const { rpc } = await harness(t, { tools: null })
+  const { rpc } = await harness(t, { tools: null, user: { roles: ['quan-tri-quy-trinh'] } })
   const names = (await rpc('tools/list')).json.result.tools.map((x) => x.name)
   for (const n of ['danh_muc_thiet_ke', 'soan_quy_trinh', 'chay_thu_quy_trinh']) assert.ok(names.includes(n), n)
 })

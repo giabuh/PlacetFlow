@@ -43,5 +43,5 @@ export async function harness(t, { tools = [], gw, user = {}, mcpEnabled = true,
   return { app, url, rpc, call, seen, verified, rows }
 }
 
-export const tool = (over = {}) => ({ name: 't', title: 'T', description: 'd', input: { type: 'object', properties: {}, additionalProperties: false }, kind: 'read',
+export const tool = (over = {}) => ({ name: 't', title: 'T', description: 'd', input: { type: 'object', properties: {}, additionalProperties: false }, kind: 'read', for: 'anyone',
   run: async () => ({ text: 'ok' }), ...over })

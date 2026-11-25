@@ -24,7 +24,7 @@ const looksLikeCode = (s) => /^[\s\p{Cf}*_>#\-\u3164\u2800]*Mã xác nhận/imu.
 const oneLine = (s) => /^[^\n\r«»\s]([^\n\r«»]*[^\n\r«»\s])?$/.test(s) && s.length <= 200 && !/\s{2,}/.test(s)
 
 const chuanBiGui = {
-  name: 'chuan_bi_gui', title: 'Chuẩn bị gửi đề nghị', kind: 'prepare',
+  name: 'chuan_bi_gui', title: 'Chuẩn bị gửi đề nghị', kind: 'prepare', for: 'anyone',
   description: 'Chuẩn bị gửi một đề nghị: kiểm tra các giá trị và trả về thẻ để người dùng xem cùng mã xác nhận. Chưa gửi gì cho đến khi gọi xac_nhan. Dùng danh_muc_de_nghi để biết mã loại đề nghị và mã trường.',
   input: { type: 'object', properties: {
     quyTrinhId: { type: 'string', description: 'Mã loại đề nghị (id trong danh_muc_de_nghi)' },
@@ -93,7 +93,7 @@ const noDecision = (row, key) => isSystemProcess(row?.processKey ?? key) ? SYSTE
 const WORD = { 'bo-sung': 'trả lại để bổ sung', 'tu-choi': 'từ chối' }
 
 const chuanBiDuyet = {
-  name: 'chuan_bi_duyet', title: 'Chuẩn bị duyệt nhanh', kind: 'prepare',
+  name: 'chuan_bi_duyet', title: 'Chuẩn bị duyệt nhanh', kind: 'prepare', for: 'anyone',
   description: 'Chuẩn bị duyệt nhanh các hồ sơ hợp lệ, tác động không cao, còn trong ngân sách. Hồ sơ khác được liệt kê kèm lý do và đường dẫn web. Trả về thẻ để người dùng xem cùng mã xác nhận; chưa duyệt gì cho đến khi gọi xac_nhan.',
   input: { type: 'object', properties: {
     viec: { type: 'array', items: { type: 'string' }, maxItems: 40, description: 'Chỉ xét các mã việc này (tùy chọn)' },
@@ -138,7 +138,7 @@ const chuanBiDuyet = {
 const duyetNhanhOf = (c) => createChuanBi({ get: async (p) => { const r = await c.get(p); return r.status === 200 ? r.body : null }, post: async () => null })
 
 const chuanBiTraLai = {
-  name: 'chuan_bi_tra_lai', title: 'Chuẩn bị trả lại hoặc từ chối', kind: 'prepare',
+  name: 'chuan_bi_tra_lai', title: 'Chuẩn bị trả lại hoặc từ chối', kind: 'prepare', for: 'anyone',
   description: 'Chuẩn bị trả lại hồ sơ để bổ sung (bo-sung) hoặc từ chối (tu-choi) kèm ý kiến của người dùng. Không dùng cho duyệt: duyệt chỉ qua chuan_bi_duyet. Chưa làm gì cho đến khi gọi xac_nhan.',
   input: { type: 'object', properties: {
     viec: { type: 'string', description: 'Mã việc (task id) trong viec_cho_duyet' },
@@ -171,7 +171,7 @@ const safe = (s) => (looksLikeCode(s) ? NO_SHOW : s)
 const shown = (s) => (s === '' ? '(trống)' : typed(s))
 
 const chuanBiBoSung = {
-  name: 'chuan_bi_bo_sung', title: 'Chuẩn bị bổ sung hồ sơ', kind: 'prepare',
+  name: 'chuan_bi_bo_sung', title: 'Chuẩn bị bổ sung hồ sơ', kind: 'prepare', for: 'anyone',
   description: 'Chuẩn bị bổ sung một hồ sơ của chính người dùng đã bị trả lại. Không truyền giaTri thì trả về ý kiến người duyệt và các trường sửa được (kèm mã trường). Có giaTri thì trả về thẻ để người dùng xem cùng mã xác nhận; chưa gửi gì cho đến khi gọi xac_nhan. Tệp đính kèm không làm được ở đây.',
   input: { type: 'object', properties: {
     viec: { type: 'string', description: 'Mã việc (task id) của bước bổ sung, có trong hom_nay hoặc ho_so_cua_toi' },
@@ -294,7 +294,7 @@ const traLai = async (card, c) => {
 const CHAY = { gui, duyet, 'tra-lai': traLai, 'bo-sung': boSung }
 
 const xacNhan = {
-  name: 'xac_nhan', title: 'Xác nhận', kind: 'confirm',
+  name: 'xac_nhan', title: 'Xác nhận', kind: 'confirm', for: 'anyone',
   description: 'Làm đúng việc đã chuẩn bị bằng mã xác nhận. Chỉ gọi sau khi chính người dùng đã đồng ý trong tin nhắn của họ.',
   input: { type: 'object', properties: { ma: { type: 'string', description: 'Mã xác nhận của thẻ' } }, required: ['ma'], additionalProperties: false },
   async run({ ma }, c) {

@@ -4,6 +4,7 @@
 // is opened on the web canvas through a link; nothing here deploys.
 import { catalogLines, PARAMETERS, PART_TEXT } from '../../builder/proposal-prompts.js'
 import { MAX_TEXT, idOf, typed, refused } from '../van-ban.js'
+import { AUD } from '../vai-tro.js'
 
 const enc = encodeURIComponent
 const NO_ROLE = refused(403)
@@ -78,7 +79,7 @@ export const NOTE_TEXT = {
 }
 
 const danhMucThietKe = {
-  name: 'danh_muc_thiet_ke', title: 'Danh mục thiết kế', kind: 'read',
+  name: 'danh_muc_thiet_ke', title: 'Danh mục thiết kế', kind: 'read', for: [AUD.QTQT],
   input: { type: 'object', properties: {}, additionalProperties: false },
   description: 'Những gì dùng được khi thiết kế một quy trình mới: nguồn dữ liệu và các cột, vai trò duyệt, mẫu văn bản. Xem trước khi gọi soan_quy_trinh.',
   async run(_, c) {
@@ -107,7 +108,7 @@ const keptLines = (k) => [
 ]
 
 const soanQuyTrinh = {
-  name: 'soan_quy_trinh', title: 'Soạn quy trình', kind: 'draft',
+  name: 'soan_quy_trinh', title: 'Soạn quy trình', kind: 'draft', for: [AUD.QTQT],
   description: ['Soạn một quy trình mới thành bản nháp trên máy chủ, gửi từng phần theo thứ tự 1, 2, 3. Lần đầu không cần nhap; các lần sau truyền nhap trả về.',
     ...[1, 2, 3].map((p) => `Phần ${p}: ${PART_TEXT[p]}\nPhần ${p} — đúng theo lược đồ JSON sau:\n${JSON.stringify(PARAMETERS[p])}`)].join('\n\n'),
   input: { type: 'object', properties: {
@@ -148,7 +149,7 @@ const caText = (graph, res, i) => {
 }
 
 const chayThu = {
-  name: 'chay_thu_quy_trinh', title: 'Chạy thử quy trình', kind: 'read',
+  name: 'chay_thu_quy_trinh', title: 'Chạy thử quy trình', kind: 'read', for: [AUD.QTQT],
   description: 'Chạy thử vài ca mẫu trên bản nháp (1 đến 12 ca), không gửi hồ sơ thật. giaTri: giá trị các mục theo mã mục; traCuu: dòng tra được theo tên tra; quyetDinh: quyết định của từng bước duyệt theo mã bước (xem kết quả soan_quy_trinh phần 3), mỗi quyết định là một trong duyet, tu-choi, bo-sung và phải là quyết định mà chính bước đó có.',
   input: { type: 'object', properties: {
     nhap: { type: 'string' },

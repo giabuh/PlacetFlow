@@ -9,9 +9,8 @@ import { defaultVerifyMcp, resourceOf } from './auth.js'
 import { createNguoi } from './nguoi.js'
 import { cut } from './van-ban.js'
 import { createThe } from './the.js'
-import { docTools } from './tools/doc.js'
-import { ghiTools } from './tools/ghi.js'
-import { thietKeTools } from './tools/thiet-ke.js'
+import { allTools } from './tools/index.js'
+import { sees } from './vai-tro.js'
 
 const VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
 const NO_ACCOUNT = 'Chưa xác nhận được tài khoản của bạn, hãy kết nối lại.'
@@ -30,7 +29,7 @@ const annotationsOf = (kind) => ({
 export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} }) {
   if (!(deps.mcpEnabled ?? process.env.MCP_ENABLED === '1')) return
   const verifyMcp = deps.verifyMcp ?? defaultVerifyMcp()
-  const tools = deps.mcpTools ?? [...docTools, ...ghiTools, ...thietKeTools]
+  const tools = deps.mcpTools ?? allTools
   const now = deps.now ?? Date.now
   const the = createThe({ now })
   const nguoiOf = createNguoi({ tokenFor, verifyUser, now })
@@ -45,8 +44,8 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
   const row = (who, lenh, cau, tra, ket, ms) => nhatKy.ghi({ username: who.username, ho_ten: who.name ?? '', roles: who.roles ?? [], kenh: 'mcp', kenh_ten: '',
     lenh, cau_hoi: cau, tra_loi: tra, cach: 'luat', ket_qua: ket, so_can_cu: 0, ms })
 
-  const register = (server, { sub, username }) => {
-    for (const tool of tools) {
+  const register = (server, { sub, username, roles }) => {
+    for (const tool of tools.filter((t) => sees(t, roles))) {
       server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: fromJsonSchema(tool.input),
         annotations: annotationsOf(tool.kind) }, async (args) => {
         const start = now()
@@ -90,6 +89,8 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
         if (err.status !== 401) throw err
         return challenge(reply, err.sent ? 'invalid_token' : null)
       }
+      // A failed exchange leaves no roles: only 'anyone' tools are listed and a call reports NO_ACCOUNT.
+      req.mcp.roles = await nguoiOf(req.mcp.sub).then((w) => w.user.roles ?? [], () => [])
     },
     handler: async (req, reply) => {
       req.raw.auth = { token: req.headers.authorization.slice(7), clientId: 'placetflow-mcp', scopes: [], expiresAt: req.mcp.exp, extra: req.mcp }
