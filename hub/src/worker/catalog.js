@@ -31,7 +31,7 @@ export function buildIndex({ rows, name, prevGeneratedAt, now }) {
 }
 
 // extraRows replace stored rows with the same slug@version, so an approval or revocation and its catalog commit in one batch.
-export async function signedCatalog(db, env, { extraRows = [] } = {}) {
+export async function signedCatalog(db, env, { extraRows = [], guard = null } = {}) {
   const key = await loadKey(env.HUB_SIGNING_KEY)
   if (key.keyId !== env.HUB_KEY_ID) throw new Error('HUB_KEY_ID không khớp khoá ký')
   const keyOf = (r) => `${r.slug}@${r.version}`
@@ -43,20 +43,22 @@ export async function signedCatalog(db, env, { extraRows = [] } = {}) {
   if (problems.length) throw new Error(problems.join('; '))
   const sig = await signLine(text, key)
   const prevGeneratedAt = prev?.generated_at ?? null
-  return { statement: catalogStatement(db, { index_text: text, sig, generated_at: generatedAt }, prevGeneratedAt), text, sig, generatedAt, prevGeneratedAt }
+  return { statement: catalogStatement(db, { index_text: text, sig, generated_at: generatedAt }, prevGeneratedAt, guard), text, sig, generatedAt, prevGeneratedAt }
 }
 
 // Runs stmts (a decision) and the catalog write in one batch. If another publish landed in between, the write changes nothing:
 // re-sign from committed state (stmts are already in) and retry.
-export async function publishWith(db, env, stmts, extraRows = []) {
-  let s = await signedCatalog(db, env, { extraRows })
+// guard {id, status, at} names the decision: if it did not apply (lost race) nothing is published and { changed: 0 } comes back.
+export async function publishWith(db, env, stmts, extraRows = [], guard = null) {
+  let s = await signedCatalog(db, env, { extraRows, guard })
   let res = await db.batch([...stmts, s.statement])
   const changed = stmts.length ? res[0].meta.changes : 1 // a decision's first statement is its guarded UPDATE
+  if (guard && !changed) return { generatedAt: null, changed: 0 }
   for (let i = 1; i < 3 && res.at(-1).meta.changes === 0; i++) {
     s = await signedCatalog(db, env)
     res = await db.batch([s.statement])
   }
-  if (res.at(-1).meta.changes === 0) throw new Error('Đã lưu quyết định nhưng chưa ký lại được danh mục, hãy bấm Ký lại danh mục')
+  if (res.at(-1).meta.changes === 0) throw Object.assign(new Error('Đã lưu quyết định nhưng chưa ký lại được danh mục, hãy bấm Ký lại danh mục'), { committed: true })
   return { generatedAt: s.generatedAt, changed }
 }
 

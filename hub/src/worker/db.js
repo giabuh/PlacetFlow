@@ -2,7 +2,8 @@
 // Every SQL statement of the hub. JSON columns are parsed on the way out.
 const now = () => new Date().toISOString()
 const parse = (r) => r && { ...r, tags: JSON.parse(r.tags ?? '[]'), needs: r.needs ? JSON.parse(r.needs) : null, graphs: r.graphs ? JSON.parse(r.graphs) : null }
-const LIST_COLS = 'id, kind, slug, version, title, description, tags, needs, status, reason, uploader_id, created_at, decided_at'
+const LIST_COLS = 'e.id, e.kind, e.slug, e.version, e.title, e.description, e.tags, e.needs, e.status, e.reason, e.uploader_id, e.created_at, e.decided_at'
+const SELECT_LIST = `SELECT ${LIST_COLS}, e.search, u.login AS author FROM entries e LEFT JOIN users u ON u.id = e.uploader_id`
 
 export const upsertUser = (db, u) => db.prepare(
   'INSERT INTO users (id, login, name, avatar_url, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url',
@@ -29,12 +30,15 @@ export const getEntry = async (db, id) => parse(await db.prepare('SELECT * FROM 
 
 export async function listEntries(db, { status, kind = null, uploaderId = null }) {
   const where = ['1 = 1'], args = []
-  if (status) { where.push('status = ?'); args.push(status) }
-  if (kind) { where.push('kind = ?'); args.push(kind) }
-  if (uploaderId !== null) { where.push('uploader_id = ?'); args.push(uploaderId) }
-  const sql = `SELECT ${LIST_COLS}, search FROM entries WHERE ${where.join(' AND ')} ORDER BY created_at DESC`
+  if (status) { where.push('e.status = ?'); args.push(status) }
+  if (kind) { where.push('e.kind = ?'); args.push(kind) }
+  if (uploaderId !== null) { where.push('e.uploader_id = ?'); args.push(uploaderId) }
+  const sql = `${SELECT_LIST} WHERE ${where.join(' AND ')} ORDER BY e.created_at DESC`
   return (await db.prepare(sql).bind(...args).all()).results.map(parse)
 }
+
+export const latestDecided = async (db, n) =>
+  (await db.prepare(`${SELECT_LIST} WHERE e.status != 'pending' ORDER BY e.decided_at DESC LIMIT ?`).bind(n).all()).results.map(parse)
 
 export const approvedPlugins = async (db) => (await db.prepare(
   "SELECT slug, version, content, sha256, decided_at, status, reason FROM entries WHERE kind = 'plugin' AND status IN ('approved','revoked') ORDER BY slug, created_at",
@@ -57,6 +61,8 @@ export const entryByVersion = async (db, kind, slug, version) =>
 export const readCatalog = (db) => db.prepare('SELECT index_text, sig, generated_at FROM catalog WHERE id = 1').first()
 
 // Writes only if the stored copy is still the one the new text was built from (prevGeneratedAt, null when none); meta.changes is 0 otherwise.
-export const catalogStatement = (db, c, prevGeneratedAt = null) => db.prepare(
-  'INSERT INTO catalog (id, index_text, sig, generated_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET index_text = excluded.index_text, sig = excluded.sig, generated_at = excluded.generated_at WHERE catalog.generated_at IS ?',
-).bind(c.index_text, c.sig, c.generated_at, prevGeneratedAt)
+// guard {id, status, at}: also only if that decision has applied earlier in the same batch, so a lost decision never publishes.
+export const catalogStatement = (db, c, prevGeneratedAt = null, guard = null) => db.prepare(
+  `INSERT INTO catalog (id, index_text, sig, generated_at) SELECT 1, ?, ?, ? WHERE ${guard ? 'EXISTS (SELECT 1 FROM entries WHERE id = ? AND status = ? AND decided_at = ?)' : '1'}
+   ON CONFLICT(id) DO UPDATE SET index_text = excluded.index_text, sig = excluded.sig, generated_at = excluded.generated_at WHERE catalog.generated_at IS ?`,
+).bind(c.index_text, c.sig, c.generated_at, ...(guard ? [guard.id, guard.status, guard.at] : []), prevGeneratedAt)

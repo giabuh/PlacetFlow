@@ -67,7 +67,11 @@ async function upload(req, env) {
   const { problems, entry } = await analyse(env, user, await readJson(req, MAX_BODY))
   if (problems.length) return json({ message: problems[0], problems }, 400)
   if (await q.uploadsSince(env.DB, user.id, new Date(Date.now() - DAY).toISOString()) >= 20) throw new HubError(429, 'Bạn đã tải lên đủ 20 lần trong 24 giờ')
-  const [, ins] = await q.insertEntry(env.DB, entry)
+  let ins
+  try { [, ins] = await q.insertEntry(env.DB, entry) } catch (e) {
+    if (/UNIQUE/i.test(e.message)) throw new HubError(400, `Phiên bản ${entry.version} đã có`) // a concurrent duplicate upload
+    throw e
+  }
   if (ins.meta.changes === 0) throw new HubError(403, 'Tên này thuộc về người khác')
   return json({ id: entry.id }, 201)
 }
@@ -77,12 +81,7 @@ async function items(req, env, { url }) {
   const needle = fold(url.searchParams.get('q') ?? ''), kind = url.searchParams.get('kind'), tag = url.searchParams.get('tag')
   const rows = latestApproved(await q.listEntries(env.DB, { status: 'approved', kind }))
     .filter((r) => r.search.includes(needle) && (!tag || r.tags.includes(tag)))
-  const users = new Map()
-  const out = []
-  for (const r of rows) {
-    if (!users.has(r.uploader_id)) users.set(r.uploader_id, (await env.DB.prepare('SELECT login FROM users WHERE id = ?').bind(r.uploader_id).first())?.login ?? '')
-    out.push({ kind: r.kind, slug: r.slug, version: r.version, title: r.title, description: r.description.slice(0, 200), tags: r.tags, author: users.get(r.uploader_id) })
-  }
+  const out = rows.map((r) => ({ kind: r.kind, slug: r.slug, version: r.version, title: r.title, description: r.description.slice(0, 200), tags: r.tags, author: r.author ?? '' }))
   return json(out.sort((a, b) => a.title.localeCompare(b.title, 'vi')))
 }
 
@@ -146,8 +145,7 @@ async function me(req, env) {
 
 async function review(req, env) {
   await requireMaintainer(req, env)
-  const rows = (await q.listEntries(env.DB, {})).map(brief)
-  return json({ pending: rows.filter((r) => r.status === 'pending'), decided: rows.filter((r) => r.status !== 'pending').slice(0, 50) })
+  return json({ pending: (await q.listEntries(env.DB, { status: 'pending' })).map(brief), decided: (await q.latestDecided(env.DB, 50)).map(brief) })
 }
 
 async function reviewOne(req, env, { id }) {
@@ -177,16 +175,16 @@ async function decide(req, env, { id }, action) {
   if (e.kind === 'pack' || action === 'reject') {
     if ((await env.DB.batch(stmts))[0].meta.changes === 0) throw busy
   } else {
-    const { changed } = await publish(env, stmts, [{ slug: e.slug, version: e.version, content: e.content, sha256: e.sha256, decided_at: at, status, reason }])
-    if (!changed) { await publish(env, [], []); throw busy } // lost a race: the catalog was signed with a row that did not move, re-sign from committed state
+    const { changed } = await publish(env, stmts, [{ slug: e.slug, version: e.version, content: e.content, sha256: e.sha256, decided_at: at, status, reason }], { id, status, at })
+    if (!changed) throw busy // lost a race: the guarded catalog write published nothing
   }
   return json({ ok: true })
 }
 
-async function publish(env, stmts, rows) {
-  try { return await publishWith(env.DB, env, stmts, rows) } catch (e) {
-    console.error(e)
-    throw new HubError(500, e.message.startsWith('Đã lưu') ? e.message : `Không ký được danh mục: ${e.message}`)
+async function publish(env, stmts, rows, guard) {
+  try { return await publishWith(env.DB, env, stmts, rows, guard) } catch (e) {
+    console.error(e.message)
+    throw new HubError(500, e.committed ? e.message : `Không ký được danh mục: ${e.message}`)
   }
 }
 

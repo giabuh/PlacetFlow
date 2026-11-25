@@ -148,7 +148,8 @@ test('13: a signing failure leaves the entry pending and the catalog untouched',
   const author = await login(env, 1, 'tacgia'), boss = await login(env, 9, 'duytri')
   const up = await call(env, 'POST', '/api/upload', { cookie: author, body: { kind: 'plugin', manifest: mstText, tags: ['khac'] } })
   const bad = { ...env, HUB_KEY_ID: '0000000000000000' }
-  const r = await call(bad, 'POST', `/api/review/${up.json.id}/approve`, { cookie: boss, body: {} })
+  const orig = console.error; console.error = () => {} // the route logs the expected failure
+  const r = await call(bad, 'POST', `/api/review/${up.json.id}/approve`, { cookie: boss, body: {} }).finally(() => { console.error = orig })
   assert.equal(r.status, 500)
   assert.match(r.json.message, /Không ký được danh mục/)
   assert.equal((await call(env, 'GET', '/catalog/index.json')).status, 404)
@@ -209,4 +210,34 @@ test('18: resign writes a log row and a newer catalog; unknown kind is 400', asy
   const r = await call(env, 'POST', '/api/upload/check', { cookie: author, body: { kind: 'khac' } })
   assert.equal(r.status, 400)
   assert.equal(r.json.message, 'Loại chỉ là plugin hoặc pack')
+})
+
+test('19: an approve that loses the race to a reject publishes nothing and answers 409', async () => {
+  const env = await makeEnv(), a = await login(env, 1, 'tacgia'), boss = await login(env, 9, 'duytri')
+  const up = await call(env, 'POST', '/api/upload', { cookie: a, body: { kind: 'plugin', manifest: mstText, tags: ['khac'] } })
+  let raced = false
+  const racing = { ...env, DB: { prepare: (s) => env.DB.prepare(s), batch: async (l) => {
+    if (!raced) { raced = true; await env.DB.prepare("UPDATE entries SET status = 'rejected', reason = 'x', decided_at = 't' WHERE id = ?").bind(up.json.id).run() }
+    return env.DB.batch(l)
+  } } }
+  const r = await call(racing, 'POST', `/api/review/${up.json.id}/approve`, { cookie: boss, body: {} })
+  assert.equal(r.status, 409)
+  assert.equal((await q.getEntry(env.DB, up.json.id)).status, 'rejected')
+  assert.equal((await call(env, 'GET', '/catalog/index.json')).status, 404) // nothing was ever published
+  const ok = await call(env, 'POST', '/api/review/resign', { cookie: boss, body: {} })
+  assert.equal(ok.status, 200)
+  assert.equal((await verifyWithHubKey(env)).index.plugins.length, 0)
+})
+
+test('20: a pack with a bad slug or version is refused', async () => {
+  const env = await makeEnv(), a = await login(env, 1, 'tacgia')
+  assert.equal((await call(env, 'POST', '/api/upload', { cookie: a, body: packBody({ slug: 'Sai Ten' }) })).status, 400)
+  assert.equal((await call(env, 'POST', '/api/upload', { cookie: a, body: packBody({ version: '1.0' }) })).status, 400)
+})
+
+test('21: the review list gives the 50 latest decided by decision time, and /api/items carries the author', async () => {
+  const { env, boss } = await approvedPlugin()
+  const r = (await call(env, 'GET', '/api/review', { cookie: boss })).json
+  assert.equal(r.decided.length, 1)
+  assert.equal((await call(env, 'GET', '/api/items')).json[0].author, 'tacgia')
 })
