@@ -86,7 +86,7 @@ git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
 
 Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`).
 
-**Thử luồng mua sắm (2 phút):** `nv.mkt` gửi **Đề nghị mua sắm** → `tp.mkt` xem **Tác động nếu duyệt** và duyệt → `giamdoc` mở **Hộp đen quyết định** và bấm **In tờ căn cứ** ([docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)).
+**Thử luồng mua sắm (2 phút):** `nv.mkt` gửi **Đề nghị mua sắm** → `tp.mkt` xem **Tác động nếu duyệt** và duyệt → `giamdoc` mở **Hộp đen quyết định** và bấm **In tờ căn cứ**.
 
 | Tài khoản | Vai trò | Thử nhanh |
 |---|---|---|
@@ -162,7 +162,7 @@ Mục lục đầy đủ: [docs/README.md](docs/README.md).
 | Tài liệu | Nội dung |
 |---|---|
 | [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Bảng điểm BTC, chạy nhanh, kiểm thử |
-| [Kịch bản demo 15 phút](docs/DEMO_SCRIPT.md) | Trình diễn mạch mua sắm và đường lui |
+| [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md) | Đi trọn một luồng mua sắm từ gửi đến đối chiếu QR |
 | [Kiến trúc](docs/ARCHITECTURE.md) & [ADR](docs/adr/) | Luồng token, Hộp đen, EKG, plugin ngoài lõi |
 | [Hướng dẫn sử dụng](docs/USER_GUIDE.md) & [Viết plugin](docs/guides/VIET_PLUGIN.md) | Vai trò người dùng và phát triển plugin |
 | [Tài liệu API](docs/API_REFERENCE.md) & [Triển khai sạch](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Route BFF, cài `--sach` và HTTPS |
