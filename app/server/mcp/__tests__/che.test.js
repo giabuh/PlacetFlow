@@ -88,3 +88,29 @@ test('money and dates untouched', () => {
   const s = 'Tổng 125.000.000 đ ngày 2026-11-25 hoặc 25/11/2026'
   assert.equal(text(s), s)
 })
+
+test('cycles and deep nesting give a placeholder instead of throwing', () => {
+  const a = { email: 'a@b.vn' }; a.self = a
+  assert.deepEqual(value('x', 'X', a), { email: '….vn', self: '…' })
+  const arr = ['0912345678']; arr.push(arr)
+  assert.deepEqual(value('sdt', 'SĐT', arr), ['…678', '…'])
+  let deep = { v: 1 }
+  for (let i = 0; i < 20000; i++) deep = { n: deep }
+  let out = value('x', 'X', deep), d = 0
+  while (out && typeof out === 'object') { out = out.n; d++ }
+  assert.equal(out, '…'); assert.ok(d <= 51, String(d))
+})
+
+test('phone pattern spares ids and decimals in free text', () => {
+  for (const s of ['id 8410bb2e-0123-4567-89ab-0123456789ab', 'price 0.12345678', 'ref ab-0912345678', 'v1.0912345678', 'x+0912345678']) assert.equal(text(s), s)
+  for (const p of ['0912345678', '091 234 5678', '0912.345.678', '+84 912 345 678', '(+84) 912345678', '84912345678', '028 3822 1234']) {
+    const out = text('Gọi ' + p + '.')
+    assert.ok(digits(out).length < 5, p + ' -> ' + out)
+  }
+})
+
+test('kind D keeps ordinary labels that share words with device fields', () => {
+  assert.equal(value('viTriCongViec', 'Vị trí công việc', 'Kế toán'), 'Kế toán')
+  assert.equal(value('tenAnhChi', 'Tên anh chị', 'An'), 'An')
+  for (const l of ['Ảnh chân dung', 'Vị trí hiện tại', 'Hình ảnh', 'Ảnh thẻ', 'Tọa độ', 'GPS']) assert.equal(value('x', l, 'data'), undefined, l)
+})
