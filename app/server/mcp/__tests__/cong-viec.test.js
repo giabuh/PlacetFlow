@@ -27,7 +27,18 @@ test('da_duyet_dang_chay shows a short code, the wait and the title as typed tex
   assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': 500 }))).isError, true)
 })
 
-const doc = (o) => ({ id: 'd1', holder_id: 'sv1', full_name: 'Nguyễn Văn An', doc_type_label: 'Giấy xác nhận', template: 'giay-xac-nhan', issued_at: '2026-03-01T00:00:00Z', expires_at: '2026-09-01T00:00:00Z',
+const items20 = (text) => text.split('\n').filter((l) => l.startsWith('- ')).length
+const many = (n, f) => Array.from({ length: n }, (_, i) => f(i))
+
+test('the row cap: 25 rows print exactly 20 lines and "… còn 5"', async () => {
+  const h = (i) => ({ processInstanceId: 'abcdef12-' + i, process: 'P', title: 't' + i, waitingFor: 'x' })
+  const a = await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': many(25, h) }))
+  const v = await by.van_ban_cua_toi.run({}, ctx('van_ban_cua_toi', { '/api/documents': many(25, (i) => doc({ id: 'd' + i })), '/api/documents/quyen': 404 }))
+  const n = await by.nhat_ky_tro_ly.run({}, ctx('nhat_ky_tro_ly', { '/api/tro-ly/nhat-ky/quyen': { xem: true }, '/api/tro-ly/nhat-ky': { items: many(25, (i) => ({ at: '2026-11-20T08:30:00Z', ho_ten: 'A B', kenh: 'mcp', ket_qua: 'tra-loi', ms: i })) } }))
+  for (const r of [a, v, n]) { assert.equal(items20(r.text), 20); assert.ok(r.text.includes('… còn 5')) }
+})
+
+const doc = (o) => ({ id: 'd1', holder_id: 'sv1', full_name: 'Nguyễn Văn An', doc_type_label: 'Giấy xác nhận', issued_at: '2026-03-01T00:00:00Z', expires_at: '2026-09-01T00:00:00Z',
   status: 'hop-le', student_changed: false, issuer_group: 'ctsv', replaced_by: null, can_revoke: false, can_reissue: false,
   revoke_reason: 'Sai tên Trần Thị B', revoked_by: 'nv.x', reissue_note: 'ghi chú', pdf: 'http://pdf', hash: 'abc', ...o })
 
@@ -60,6 +71,19 @@ test('tong_quan shows cards, per-process table and quotas for the chosen period'
   for (const s of ['90 ngày', 'Đang chạy [running]: 4 (kỳ trước 2)', 'Tạm ứng [tam-ung]: đang chạy 1, duyệt 5, từ chối 2, TB 3.5 giờ, AI cảnh báo ?%', 'Marketing [mkt]: đã dùng 100, hạn mức 500, còn 400']) assert.ok(r.text.includes(s), s)
   assert.equal((await by.tong_quan.run({ ky: 10 }, ctx('tong_quan', {}))).isError, true)
   assert.ok((await by.tong_quan.run({}, ctx('tong_quan', { '/api/overview?days=30': body }))).text.includes('30 ngày'))
+})
+
+test('403 is refused for da_duyet_dang_chay and tong_quan; the drill-down says 404 plainly', async () => {
+  assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': 403 }))).text, 'Bạn không có quyền với việc này.')
+  assert.equal((await by.tong_quan.run({}, ctx('tong_quan', { '/api/overview?days=30': 403 }))).text, 'Bạn không có quyền với việc này.')
+  assert.equal((await by.tong_quan.run({ so: 'x' }, ctx('tong_quan', { '/api/overview/nguon-goc?days=30&so=x': 404 }))).text, 'Không có con số này trên trang tổng quan của bạn.')
+})
+
+test('tong_quan prints a number whole even when its label looks like contact data', async () => {
+  const c = ctx('tong_quan', { '/api/overview?days=30': { cards: [{ id: 'sdt', label: 'Số điện thoại đã xác minh', value: 12 }] },
+    '/api/overview/nguon-goc?days=30&so=sdt': { label: 'Số điện thoại đã xác minh', value: 12, items: [] } })
+  assert.ok((await by.tong_quan.run({}, c)).text.includes('[sdt]: 12'))
+  assert.ok((await by.tong_quan.run({ so: 'sdt' }, c)).text.includes('Số điện thoại đã xác minh: 12'))
 })
 
 test('tong_quan drill-down encodes the query, lists records as typed text and reports the check sum', async () => {

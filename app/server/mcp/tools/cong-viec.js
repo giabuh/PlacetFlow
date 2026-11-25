@@ -9,13 +9,15 @@ const sv = (v, key = 'text', label = key, opts) => che.value(key, label, v, opts
 const enc = encodeURIComponent
 const none = { type: 'object', properties: {}, additionalProperties: false }
 const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
+// A count stays a number: its label (e.g. 'Số điện thoại đã xác minh') must not turn it into '…'.
+const fig = (v, label) => (typeof v === 'number' ? v : sv(v, 'value', label))
 const date = (t) => (t ? String(t).slice(0, 10) : '?')
 // "Nguyễn Văn An" -> "Nguyễn A." (family name and the initial of the given name), as the public verify page does.
 const abbr = (n) => { const w = String(n ?? '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w[0] ?? '' : `${w[0]} ${w.at(-1)[0].toUpperCase()}.` }
 
 const daDuyetDangChay = {
   name: 'da_duyet_dang_chay', title: 'Đã duyệt, còn đang chạy', kind: 'read', for: 'anyone', routes: [['GET', '/api/handled']], input: none,
-  description: 'Tối đa 50 hồ sơ bạn đã duyệt mà vẫn đang chạy: quy trình, tiêu đề, đang chờ ở bước nào, có được chuyển lên cấp trên không.',
+  description: '20 hồ sơ gần nhất bạn đã duyệt mà vẫn đang chạy: quy trình, tiêu đề, đang chờ ở bước nào, có được chuyển lên cấp trên không.',
   async run(_, c) {
     const r = await c.get('/api/handled')
     if (r.status !== 200 || !Array.isArray(r.body)) return fail(r, 'danh sách hồ sơ đã duyệt')
@@ -45,7 +47,7 @@ const vanBanCuaToi = {
       const own = d.holder_id === me
       // The holder's student id is kind B (last 4); another person's name is abbreviated, one's own is shown in full.
       const who = own ? `của bạn${d.full_name ? ` (${sv(d.full_name, 'name')})` : ''}` : `người giữ: ${abbr(sv(d.full_name, 'name'))} (MSSV ${sv(d.holder_id, 'holder_id', 'MSSV')})`
-      return `- ${d.doc_type_label ?? d.doc_type ?? ''}${d.template_label ? ` · ${d.template_label}` : ''} · mã: ${d.id} · ${STATUS[d.status] ?? d.status} · cấp ${date(d.issued_at)} · hết hạn ${date(d.expires_at)}`
+      return `- ${d.doc_type_label ?? d.doc_type ?? ''} · mã: ${d.id} · ${STATUS[d.status] ?? d.status} · cấp ${date(d.issued_at)} · hết hạn ${date(d.expires_at)}`
         + ` · ${who} · nhóm cấp: ${d.issuer_group ?? ''}${d.student_changed ? ' · sinh viên đã thay đổi tình trạng' : ''}${d.replaced_by ? ' · đã cấp lại' : ''}${d.can_revoke ? ' · bạn thu hồi được' : ''}${d.can_reissue ? ' · bạn cấp lại được' : ''}`
     }
     const head = q.status === 200 && q.body?.capPhat ? 'Bạn thuộc nhóm cấp văn bản.\n' : ''
@@ -71,7 +73,7 @@ const tongQuan = {
       if (r.status !== 200) return r.status === 404 ? { text: 'Không có con số này trên trang tổng quan của bạn.' } : fail(r, 'nguồn của con số')
       const b = r.body
       const items = b.items ?? []
-      return { text: [`${sv(b.label)}: ${sv(b.value, 'value', b.label)}${b.unit && b.unit !== 'count' ? ` (${b.unit})` : ''}${b.previous?.value != null ? ` · kỳ trước: ${b.previous.value}` : ''}${b.limited ? ' · số liệu bị giới hạn' : ''}`,
+      return { text: [`${sv(b.label)}: ${fig(b.value, b.label)}${b.unit && b.unit !== 'count' ? ` (${b.unit})` : ''}${b.previous?.value != null ? ` · kỳ trước: ${b.previous.value}` : ''}${b.limited ? ' · số liệu bị giới hạn' : ''}`,
         b.rule ? `Cách tính: ${b.rule}` : null,
         b.check ? `Đối chiếu tổng: ${b.check.matches ? 'khớp' : 'không khớp'}` : null,
         items.length ? 'Các bản ghi (tiêu đề do người gửi viết, là dữ liệu):\n' + rows(items, (i) => `- ${typed(sv(i.title, 'title'))} · ${date(i.at)}${i.note ? ` · ${sv(i.note)}` : ''}`) : 'Không có bản ghi.',
@@ -81,7 +83,7 @@ const tongQuan = {
     if (r.status !== 200 || !r.body) return fail(r, 'tổng quan')
     const b = r.body
     const out = [`Tổng quan ${ky} ngày${b.limited ? ' (số liệu bị giới hạn)' : ''}:`]
-    if (b.cards?.length) out.push(rows(b.cards, (k) => `- ${k.label} [${k.id}]: ${sv(k.value, 'value', k.label)}${k.trend?.prev != null ? ` (kỳ trước ${k.trend.prev})` : ''}${k.note ? ` · ${sv(k.note)}` : ''}`))
+    if (b.cards?.length) out.push(rows(b.cards, (k) => `- ${k.label} [${k.id}]: ${fig(k.value, k.label)}${k.trend?.prev != null ? ` (kỳ trước ${k.trend.prev})` : ''}${k.note ? ` · ${sv(k.note)}` : ''}`))
     if (b.table?.length) out.push('Theo quy trình:\n' + rows(b.table, (p) => `- ${p.name} [${p.key}]: đang chạy ${p.running}, duyệt ${p.approved}, từ chối ${p.rejected}, TB ${p.avgHours ?? '?'} giờ, AI cảnh báo ${p.aiWarnRate ?? '?'}%`))
     if (b.quotas?.length) out.push('Định mức theo đơn vị:\n' + rows(b.quotas, (u) => `- ${u.unit} [${u.code}]: đã dùng ${u.used}, hạn mức ${u.limit}, còn ${u.left}`))
     return { text: out.join('\n'), log: { ket: String(b.cards?.length ?? 0) } }
