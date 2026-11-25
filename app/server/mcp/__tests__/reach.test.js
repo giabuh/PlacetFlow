@@ -14,7 +14,6 @@ const overlap = ([m1, p1], [m2, p2]) => {
 }
 const hits = (route, list) => list.filter((x) => overlap(route, x))
 // POST /api/tasks/batch fits the shared pattern too: it is the same approval, in bulk.
-const isShared = (r) => hits(r, SHARED).length > 0
 
 test('match: one segment per parameter, no query, no climbing', () => {
   assert.ok(match('/api/tasks/:id', '/api/tasks/abc'))
@@ -34,7 +33,7 @@ test('no tool route reaches NEVER or CONSEQUENTIAL, except the shared task route
     assert.ok(Array.isArray(t.routes), `${t.name} declares routes`)
     for (const r of t.routes) {
       assert.deepEqual(hits(r, NEVER), [], `${t.name} ${r}`)
-      if (!isShared(r)) assert.deepEqual(hits(r, CONSEQUENTIAL), [], `${t.name} ${r}`)
+      assert.deepEqual(hits(r, CONSEQUENTIAL).filter((x) => !SHARED.some((s) => s[0] === x[0] && s[1] === x[1])), [], `${t.name} ${r}`)
     }
   }
 })
@@ -55,4 +54,14 @@ test('an undeclared call is refused, never injected, and logged without the path
   assert.ok(!seen.some((s) => /\/api\/(tasks|units)/.test(s[2])), 'nothing injected')
   assert.ok(logs.some((l) => l.includes('mcp: unreachable route') && l.includes('stub') && l.includes('GET')))
   assert.ok(!logs.some((l) => l.includes('SECRET-ID-1')))
+})
+
+test('allowed refuses a path that inject would rewrite (backslash, tab, #), keeps encoded ones', () => {
+  const r = [['POST', '/api/tasks/:id'], ['GET', '/api/tasks/:id/impact']]
+  assert.equal(allowed(r, 'POST', '/api/tasks/a\\..\\..\\users\\x\\password'), false)
+  assert.equal(allowed(r, 'POST', '/api/tasks/.\t.'), false)
+  assert.equal(allowed(r, 'POST', '/api/tasks/a\nb'), false)
+  assert.equal(allowed(r, 'GET', '/api/tasks/#/impact'), false)
+  assert.equal(allowed(r, 'POST', '/api/tasks/a%5Cb'), true)
+  assert.equal(allowed(r, 'POST', '/api/tasks/abc?x=1'), true)
 })

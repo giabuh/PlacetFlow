@@ -60,6 +60,7 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
         const call = async (method, url, body) => {
           // Only the method is logged: a path carries ids.
           if (!allowed(tool.routes ?? [], method, url)) { app.log.warn({ tool: tool.name, method }, 'mcp: unreachable route'); blocked = true; throw new ReachError('unreachable route') }
+          // A refused call after an earlier write still reports FAILED: only a buggy tool gets there, and a loud failure beats a silent half-success.
           const r = await app.inject({ method, url, headers: { authorization: who.authorization }, ...(body !== undefined && { payload: body }) })
           return { status: r.statusCode, body: r.body ? (() => { try { return r.json() } catch { return null } })() : null }
         }

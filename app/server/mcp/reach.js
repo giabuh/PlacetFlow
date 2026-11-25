@@ -9,7 +9,9 @@ export const match = (pattern, path) => {
   const a = pattern.split('/'), b = path.split('/')
   return a.length === b.length && a.every((s, i) => (s.startsWith(':') ? b[i] !== '' && !dots.test(b[i]) : s === b[i]))
 }
-export const allowed = (routes, method, path) => routes.some(([m, p]) => m === method && match(p, path.split('?')[0]))
+// app.inject sends new URL(path).pathname, which turns '\\' into '/', drops tab/CR/LF and cuts at '#': refuse any path it would rewrite.
+const sent = (path) => { const raw = path.split('?')[0]; try { return new URL(raw, 'http://localhost').pathname === raw ? raw : null } catch { return null } }
+export const allowed = (routes, method, path) => { const p = sent(path); return p !== null && routes.some(([m, r]) => m === method && match(r, p)) }
 export const NEVER = [   // verified against tool-catalog.md section 6 (dev routes)
   ['POST', '/api/users/:id/password'], ['POST', '/api/admin/plugins/:id/secret'], ['POST', '/api/admin/plugins'],
   ['POST', '/api/admin/plugins/url/preview'], ['POST', '/api/admin/plugins/url/install'], ['POST', '/api/admin/plugins/catalog/import'],
