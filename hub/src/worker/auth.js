@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { HubError } from './http.js'
+import { HubError, guardWrite } from './http.js'
 import { upsertUser } from './db.js'
 
 const enc = new TextEncoder()
@@ -92,6 +92,7 @@ export async function authRoutes(req, env) {
   }
   if (req.method === 'GET' && p === '/auth/callback') return callback(req, env, url)
   if (req.method === 'POST' && p === '/auth/logout') {
+    guardWrite(req)
     return new Response(null, { status: 204, headers: { 'set-cookie': 'hub_s=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/' } })
   }
   if (req.method === 'GET' && p === '/auth/test') {
@@ -99,7 +100,7 @@ export async function authRoutes(req, env) {
     if (env.HUB_TEST_LOGIN !== '1' || !local) return null
     const id = Number(url.searchParams.get('id'))
     const login = url.searchParams.get('login')
-    if (!Number.isInteger(id) || !login) throw new HubError(400, 'Yêu cầu không hợp lệ')
+    if (!Number.isInteger(id) || id <= 0 || !login) throw new HubError(400, 'Yêu cầu không hợp lệ')
     await upsertUser(env.DB, { id, login })
     return redirect('/', await sessionCookie(env, { id, login }, url.protocol === 'https:'))
   }

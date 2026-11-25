@@ -63,3 +63,10 @@ test('every response carries the security headers and unknown paths answer 404 J
   assert.match(res.headers.get('content-security-policy'), /default-src 'self'/)
   assert.equal((await res.json()).message, 'Không tìm thấy')
 })
+
+test('logout needs a same-origin JSON POST; test login refuses a non-positive id', async () => {
+  const post = (headers) => worker.fetch(new Request('https://hub.test/auth/logout', { method: 'POST', headers, body: '{}' }), env(), {})
+  assert.equal((await post({ 'content-type': 'application/json', origin: 'https://evil.test' })).status, 403)
+  assert.equal((await post({ 'content-type': 'application/json', origin: 'https://hub.test' })).status, 204)
+  assert.equal((await worker.fetch(new Request('http://localhost:8787/auth/test?id=0&login=bao'), env(), {})).status, 400)
+})

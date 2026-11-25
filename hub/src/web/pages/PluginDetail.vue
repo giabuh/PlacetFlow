@@ -40,6 +40,8 @@ async function pickVersion() {
   } catch (e) { if (my === seq) { verError.value = e.message; version.value = d.value.version; manifest.value = d.value.manifest; warnings.value = d.value.warnings ?? [] } }
 }
 
+// Manifest links are author input: only http(s) becomes a link.
+const web = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null)
 const fmt = (s) => (s ? new Date(s).toLocaleDateString('vi-VN') : '')
 const m = computed(() => manifest.value ?? {})
 const lines = computed(() => trust.value && [`PLUGIN_CATALOGS=${trust.value.url}`, `PLUGIN_TRUSTED_KEYS=${trust.value.keyId}:${trust.value.publicKey}`])
@@ -96,8 +98,8 @@ const td = 'border-b border-ash px-2.5 py-2 align-top'
           <h2 class="mb-2.5 mt-7 font-display text-heading font-semibold">Liên kết</h2>
           <ul class="m-0 list-none space-y-1 p-0 text-slate">
             <li v-if="m.runtime?.image">Ảnh chạy: <code class="break-all font-mono text-small">{{ m.runtime.image }}</code></li>
-            <li v-if="m.repository">Mã nguồn: <a :href="m.repository" target="_blank" rel="noopener" class="break-all text-blue hover:underline">{{ m.repository }}</a></li>
-            <li v-if="m.homepage">Trang chủ: <a :href="m.homepage" target="_blank" rel="noopener" class="break-all text-blue hover:underline">{{ m.homepage }}</a></li>
+            <li v-if="web(m.repository)">Mã nguồn: <a :href="web(m.repository)" target="_blank" rel="noopener" class="break-all text-blue hover:underline">{{ m.repository }}</a></li>
+            <li v-if="web(m.homepage)">Trang chủ: <a :href="web(m.homepage)" target="_blank" rel="noopener" class="break-all text-blue hover:underline">{{ m.homepage }}</a></li>
           </ul>
         </template>
 
