@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { KIND, kindOf, value, text, isId } from '../che.js'
+const digits = (s) => s.replace(/\D/g, '')
 
 const row = { email: 'an.nguyen@truong.edu.vn', sdt: '0912345678', stk: '0071000123456', mst: '0312345678', cccd: '079201001234',
   mssv: '2152001234', soTien: 125000000, taskId: '1234567890', processInstanceId: '987654321012', docId: '202611250001', ma: '4f2a9c1e',
@@ -31,9 +32,59 @@ test('graph keys and form fields named like ids', () => {
 test('edge values never throw', () => {
   assert.equal(value('email', 'Email', null), null)
   assert.equal(value('email', 'Email', undefined), undefined)
-  assert.deepEqual(value('email', 'Email', { a: 1 }), { a: 1 })
+  assert.deepEqual(value('x', 'X', { a: 1 }), { a: 1 })
   assert.equal(value('email', 'Email', 'a@b'), '…')
   assert.equal(value('mssv', 'MSSV', '123'), '…')
   assert.equal(text(null), null)
   assert.equal(kindOf('x', 'y'), null)
+})
+
+test('concepts are Kind.concept; device/secret are caller markers', () => {
+  assert.notEqual(value('col', 'Cột 7', '19036612345016', { concept: 'Vendor.bankAccount' }), '19036612345016')
+  assert.equal(value('col', 'Cột 7', '19036612345016', { concept: 'Vendor.bankAccount' }), '…016')
+  assert.equal(value('c', 'C', '0912345678', { concept: 'Person.phone' }), '…678')
+  assert.equal(value('c', 'C', '0312345678', { concept: 'Vendor.taxCode' }), '…678')
+})
+
+test('phone formats with separators and prefixes', () => {
+  for (const p of ['0912 345 678', '0912.345.678', '091-234-5678', '+84 912 345 678', '(+84) 912-345-678', '84912345678', '028 3812 3456']) {
+    const out = text('SĐT ' + p + ' nhé')
+    assert.ok(digits(out).length < 5, p + ' -> ' + out)
+  }
+})
+
+test('staffData is kind D despite the camelCase split', () => {
+  assert.equal(value('staffData', 'staffData', 'x'), undefined)
+  assert.equal(kindOf('staffData', 'staffData'), KIND.D)
+})
+
+test('recurses into arrays and plain objects', () => {
+  assert.deepEqual(value('sdt', 'SĐT', ['0912345678', '0987654321']), ['…678', '…321'])
+  assert.deepEqual(value('x', 'X', { email: 'a@b.vn', soTien: 5, n: { mst: '0312345678' } }), { email: '….vn', soTien: 5, n: { mst: '…678' } })
+  assert.equal(value('secret', 'S', { a: 1 }), undefined)
+  assert.deepEqual(value('x', 'X', [{ taskId: '123456' }]), [{ taskId: '123456' }])
+})
+
+test('id patterns', () => {
+  for (const s of ['079 201 001 234', '079.201.001.234', 'CMND 123456789', 'CCCD: 123 456 789', '0312345678001', '0312345678-001']) {
+    assert.ok(digits(text('số ' + s + ' hết')).length < 5, s + ' -> ' + text('số ' + s + ' hết'))
+  }
+})
+
+test('more labels', () => {
+  assert.equal(value('soTk', 'Số TK', '0071000123456'), '…456')
+  assert.equal(value('x', 'Account number', '0071000123456'), '…456')
+  assert.equal(value('msv', 'Mã SV', '2152001234'), '…1234')
+  for (const [k, l] of [['dinhKem', 'Đính kèm'], ['x', 'Ảnh'], ['photo', 'p'], ['x', 'Chữ ký'], ['viTri', 'Vị trí'], ['location', 'l'], ['scan', 's']]) assert.equal(value(k, l, 'data'), undefined, k + l)
+})
+
+test('numbers: masked only for kind A/B', () => {
+  assert.equal(value('sdt', 'SĐT', 912345678), '…678')
+  assert.equal(value('mssv', 'MSSV', 2152001234), '…1234')
+  assert.equal(value('soTien', 'Số tiền', 125000000), 125000000)
+})
+
+test('money and dates untouched', () => {
+  const s = 'Tổng 125.000.000 đ ngày 2026-11-25 hoặc 25/11/2026'
+  assert.equal(text(s), s)
 })
