@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+// Every SQL statement of the hub. JSON columns are parsed on the way out.
+const now = () => new Date().toISOString()
+const parse = (r) => r && { ...r, tags: JSON.parse(r.tags ?? '[]'), needs: r.needs ? JSON.parse(r.needs) : null, graphs: r.graphs ? JSON.parse(r.graphs) : null }
+const LIST_COLS = 'id, kind, slug, version, title, description, tags, needs, status, reason, uploader_id, created_at, decided_at'
+
+export const upsertUser = (db, u) => db.prepare(
+  'INSERT INTO users (id, login, name, avatar_url, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET login = excluded.login, name = excluded.name, avatar_url = excluded.avatar_url',
+).bind(u.id, u.login, u.name ?? null, u.avatar_url ?? null, now()).run()
+
+export const ownerOf = async (db, kind, slug) => (await db.prepare('SELECT owner_id FROM names WHERE kind = ? AND slug = ?').bind(kind, slug).first())?.owner_id ?? null
+
+export const versionsOf = async (db, kind, slug) =>
+  (await db.prepare('SELECT id, version, status FROM entries WHERE kind = ? AND slug = ?').bind(kind, slug).all()).results
+
+export const insertEntry = (db, e) => db.batch([
+  db.prepare('INSERT OR IGNORE INTO names (kind, slug, owner_id) VALUES (?, ?, ?)').bind(e.kind, e.slug, e.uploader_id),
+  db.prepare(`INSERT INTO entries (id, kind, slug, version, title, description, tags, search, content, sha256, needs, graphs, status, uploader_id, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`).bind(e.id, e.kind, e.slug, e.version, e.title, e.description ?? '', JSON.stringify(e.tags ?? []),
+    e.search, e.content, e.sha256, e.needs ? JSON.stringify(e.needs) : null, e.graphs ? JSON.stringify(e.graphs) : null, e.uploader_id, now()),
+])
+
+export const uploadsSince = async (db, userId, iso) =>
+  (await db.prepare('SELECT COUNT(*) AS n FROM entries WHERE uploader_id = ? AND created_at >= ?').bind(userId, iso).first()).n
+
+export const getEntry = async (db, id) => parse(await db.prepare('SELECT * FROM entries WHERE id = ?').bind(id).first())
+
+export async function listEntries(db, { status, kind = null, uploaderId = null }) {
+  const where = ['1 = 1'], args = []
+  if (status) { where.push('status = ?'); args.push(status) }
+  if (kind) { where.push('kind = ?'); args.push(kind) }
+  if (uploaderId !== null) { where.push('uploader_id = ?'); args.push(uploaderId) }
+  const sql = `SELECT ${LIST_COLS}, search FROM entries WHERE ${where.join(' AND ')} ORDER BY created_at DESC`
+  return (await db.prepare(sql).bind(...args).all()).results.map(parse)
+}
+
+export const approvedPlugins = async (db) => (await db.prepare(
+  "SELECT slug, version, content, sha256, decided_at, status, reason FROM entries WHERE kind = 'plugin' AND status IN ('approved','revoked') ORDER BY slug, created_at",
+).all()).results
+
+export const decideStatements = (db, { id, status, reason, actorId, at, action }) => [
+  db.prepare('UPDATE entries SET status = ?, reason = ?, decided_at = ?, decided_by = ? WHERE id = ?').bind(status, reason ?? null, at, actorId, id),
+  db.prepare('INSERT INTO log (at, actor_id, action, entry_id, reason) VALUES (?, ?, ?, ?, ?)').bind(at, actorId, action, id, reason ?? null),
+]
+
+export const readCatalog = (db) => db.prepare('SELECT index_text, sig, generated_at FROM catalog WHERE id = 1').first()
+
+export const catalogStatement = (db, c) => db.prepare(
+  'INSERT INTO catalog (id, index_text, sig, generated_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET index_text = excluded.index_text, sig = excluded.sig, generated_at = excluded.generated_at',
+).bind(c.index_text, c.sig, c.generated_at)
