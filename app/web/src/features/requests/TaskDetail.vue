@@ -7,6 +7,7 @@ import { ref, computed, watch, inject, h, onMounted, onBeforeUnmount } from 'vue
 import { api, kc } from '../../core/api.js'
 import { savePending, takePending, tokenFresh } from './step-up.js'
 import DeviceValue from './device/DeviceValue.vue'
+import { fileUrl } from './device/capture.js'
 import UiDialog from '../../ui/UiDialog.vue'
 import { toast } from '../../ui/toast.js'
 import { DEFAULT_TERMS, capitalize, t, T } from '../../core/terms.js'
@@ -320,7 +321,7 @@ onMounted(() => {
 })
 
 const download = (key) => runTask('Đang tải…', async () => {
-  openBlob(await props.callApi(`/files/${key}`))
+  openBlob(await props.callApi(fileUrl(key, props.task.id)))
 })
 </script>
 
@@ -389,7 +390,7 @@ const download = (key) => runTask('Đang tải…', async () => {
               <dt class="shrink-0 text-small text-fog">{{ d.name }}</dt>
               <dd class="font-medium wrap-anywhere">
                 <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</UiButton>
-                <DeviceValue v-else-if="d.device" :kind="d.device" :value="String(d.value ?? '')" />
+                <DeviceValue v-else-if="d.device" :kind="d.device" :value="String(d.value ?? '')" :task="task.id" />
                 <template v-else>{{ d.value }}</template>
               </dd>
             </div>
@@ -398,7 +399,7 @@ const download = (key) => runTask('Đang tải…', async () => {
           <section v-for="(entry, index) in task.staffData ?? []" :key="index" class="rounded-card border border-ash p-4" :aria-labelledby="`h-staff-${index}`">
             <h4 :id="`h-staff-${index}`" class="text-title font-semibold">Thông tin đã nhập ở bước “{{ entry.step }}”</h4>
             <dl class="mt-2 grid gap-2 sm:grid-cols-2">
-              <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere"><DeviceValue v-if="f.device" :kind="f.device" :value="String(f.value ?? '')" /><template v-else>{{ f.value }}</template></dd></div>
+              <div v-for="f in entry.fields" :key="f.id"><dt class="text-small text-fog">{{ f.name }}</dt><dd class="font-medium wrap-anywhere"><DeviceValue v-if="f.device" :kind="f.device" :value="String(f.value ?? '')" :task="task.id" /><template v-else>{{ f.value }}</template></dd></div>
             </dl>
           </section>
 
@@ -438,7 +439,7 @@ const download = (key) => runTask('Đang tải…', async () => {
           </div>
           <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ t('hoSo') }} này nên không tự duyệt được. Người khác trong nhóm sẽ duyệt.</UiAlert>
           <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">✦ Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
-          <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" :disabled="task.ownRequest || undefined" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" /></fieldset>
+          <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" :disabled="task.ownRequest || undefined" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" :task="task.id" /></fieldset>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
