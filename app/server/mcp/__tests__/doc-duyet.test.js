@@ -22,6 +22,15 @@ test('viec_cho_duyet shows each task with its flag and level', async () => {
   assert.equal((await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [] }))).text, 'Không có việc nào đang chờ bạn.')
 })
 
+test('viec_cho_duyet never offers a task the person raised, and lists a non-review step without approval hints', async () => {
+  const t = (id, o) => ({ id, title: `Hồ sơ ${id}`, process: 'Đề nghị tạm ứng', processKey: 'tam-ung', initiator: 'nv.mkt', createTime: ago(3), aiVerdict: 'hop-le', impactLevel: 'thap', impactFailed: false, review: true, ...o })
+  const r = await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [t('own', { ownRequest: true }), t('sup', { review: false }), t('ok')] }))
+  const line = (id) => r.text.split('\n').find((l) => l.includes(`mã: ${id} `))
+  assert.ok(line('own').includes('hồ sơ do bạn gửi') && !line('own').includes('AI:'), line('own'))
+  assert.ok(line('sup').includes('không phải bước duyệt') && !line('sup').includes('AI:'), line('sup'))
+  assert.ok(line('ok').includes('AI: hop-le') && line('ok').includes('tác động: thap'), line('ok'))
+})
+
 test('xem_ho_so puts requester text under its label and never sends looked-up rows', async () => {
   const c = ctx({ '/api/tasks/t1': hs({ linked: [{ source: 'ncc', rows: [{ ten: 'Công ty A' }] }], staffData: [{ step: 'Kế toán', fields: [{ id: 'x', name: 'x', value: 'Kho B' }] }] }),
     '/api/tasks/t1/impact?gon=1': { level: 'cao', budget: { limit: 1000000, approved: 400000, pending: 100000, amount: 200000, remaining: 300000 } },

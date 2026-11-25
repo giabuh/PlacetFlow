@@ -85,6 +85,8 @@ const toWeb = (no, web) => `Hồ sơ này ${no}, hãy xử lý trên web${no ===
 // key: the process key from the task's own detail, for when the list row is missing.
 const noDecision = (row, key) => isSystemProcess(row?.processKey ?? key) ? SYSTEM
   : !row ? 'không còn trong danh sách việc chờ của bạn'
+  : row.ownRequest ? 'là hồ sơ do bạn gửi'
+  : row.review === false ? 'không phải bước duyệt'
   : row.impactFailed ? 'chưa tính được mức tác động'
   : HIGH.has(row.impactLevel) ? 'có mức tác động cao'
   : null
@@ -120,11 +122,12 @@ const chuanBiDuyet = {
     // khongCo embeds a raw title for the web card; the tool says its own words.
     if (h.khongCo) return { text: [leftOut.length ? 'Chưa có hồ sơ nào duyệt nhanh được.' : 'Không có hồ sơ hợp lệ nào duyệt nhanh được trong hộp việc của bạn.', ...leftOut].join('\n'), log }
     // The list has no passkey flag: each candidate's own detail says whether the chat may decide it.
+    // A detail that cannot be read is left out too: the chat cannot tell whether it needs a passkey.
     const dets = await Promise.all(h.muc.map((m) => c.get(`/api/tasks/${encodeURIComponent(m.id)}`).catch(() => null)))
-    const pk = h.muc.filter((m, i) => needsPasskey(dets[i]?.body))
-    const pkLines = pk.map((m) => `- ${typed(m.dong, 300)}: cần xác nhận bằng passkey, hãy duyệt trên web. ${c.link(`viec/${encodeURIComponent(m.id)}`)}`)
+    const pk = h.muc.filter((m, i) => dets[i]?.status !== 200 || needsPasskey(dets[i].body))
+    const pkLines = pk.map((m) => `- ${typed(m.dong, 300)}: ${dets[h.muc.indexOf(m)]?.status === 200 ? 'cần xác nhận bằng passkey' : 'chưa đọc được chi tiết hồ sơ'}, hãy duyệt trên web. ${c.link(`viec/${encodeURIComponent(m.id)}`)}`)
     const muc = h.muc.filter((m) => !pk.includes(m))
-    if (!muc.length) return { text: ['Chưa có hồ sơ nào duyệt nhanh được.', 'Để lại, hãy xem riêng trên web:', ...pkLines, ...left].join('\n'), log: { ...log, ket: 'cần passkey' } }
+    if (!muc.length) return { text: ['Chưa có hồ sơ nào duyệt nhanh được.', 'Để lại, hãy xem riêng trên web:', ...pkLines, ...left].join('\n'), log: { ...log, ket: 'để lại trên web' } }
     const ids = muc.map((m) => m.id)
     const body = [pk.length ? `Duyệt nhanh ${muc.length} hồ sơ hợp lệ` : h.tieuDe, ...muc.map((m) => `- ${typed(m.dong, 300)}: ${m.lyDo}`), ...(pkLines.length || left.length ? ['Để lại, hãy xem riêng trên web:', ...pkLines, ...left] : []),
       `Tổng: ${vnd(muc.reduce((s, m) => s + (m.soTien ?? 0), 0))}`].join('\n')

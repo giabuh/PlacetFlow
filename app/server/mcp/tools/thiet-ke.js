@@ -64,6 +64,15 @@ export const NOTE_TEXT = {
   routing_all_levels: () => 'Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối.',
   criteria_dropped: () => 'Đã bỏ một số tiêu chí AI trống hoặc quá dài.',
   write_dropped: () => 'Đã bỏ khối ghi dữ liệu trỏ tới nguồn, cột hoặc mục không có.',
+  field_level_dropped: ({ name }) => `Đã bỏ mục ${q(name)}: cấp duyệt do quy trình tự tính, người gửi không tự chọn.`,
+  rule_number_unstated: ({ reason }) => `Đã bỏ luật ${q(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
+  rule_restates_routing: ({ reason }) => `Đã bỏ luật ${q(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
+  unsupported_ask: ({ what } = {}) => ({
+    parallel: 'Khung vẽ chưa hỗ trợ duyệt song song: các cấp duyệt được vẽ nối tiếp nhau. Hãy xem lại.',
+    subprocess: 'Khung vẽ chưa hỗ trợ quy trình con: phần này chưa được vẽ, hãy bổ sung bằng tay.',
+    notify: 'Khung vẽ chưa hỗ trợ gửi thông báo, nhắc việc hay email: phần này chưa được vẽ.',
+    timer: 'Bản gợi ý chưa vẽ được hẹn giờ kiểu "quá N ngày chưa duyệt thì...". Hãy thêm hẹn giờ vào khối duyệt trên khung vẽ.',
+  }[what] ?? 'Khung vẽ chưa hỗ trợ một điều trong mô tả: phần đó chưa được vẽ.'),
   catalog_cut: () => 'Danh mục quá dài nên chưa đọc hết. Hãy xem lại các nguồn và vai trò.',
   part_failed: ({ part }) => `Phần ${part ?? ''} chưa dùng được, hãy gửi lại phần ${part ?? ''}.`,
 }

@@ -237,3 +237,13 @@ test('GET :id returns the notes of all parts in order; DELETE removes the draft'
   assert.deepEqual((await h.call('DELETE', `/api/admin/canvas/nhap/${id}`)).json(), { ok: true })
   assert.equal(h.rows.length, 0)
 })
+
+test('the repair gets the process description: part 1 from the sent part, later parts from the draft', async (t) => {
+  const { repairPart } = await import('../../builder/proposal-repair.js')
+  const seen = []
+  const h = await harness(t, { repairPart: (part, args, opts) => { seen.push([part, opts.description]); return repairPart(part, args, opts) } })
+  const first = (await h.send(1, { ...P1, description: 'Xin tạm ứng mua vật tư' })).json()
+  await h.send(2, P2, first.nhap)
+  await h.send(3, P3, first.nhap)
+  assert.deepEqual(seen, [[1, 'Xin tạm ứng mua vật tư'], [2, 'Xin tạm ứng mua vật tư'], [3, 'Xin tạm ứng mua vật tư']])
+})

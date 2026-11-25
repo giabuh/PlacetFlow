@@ -78,7 +78,9 @@ export function nhapRoutes(app, { gw, bffToken, deps = {}, log }) {
     const catalog = await loadCatalog(gw, svc)
     const base = sanitizePartial(draft?.noi_dung.spec, phan)
     let r
-    try { r = repair(phan, noiDung, { catalog, base }) } catch { r = null }
+    // Later parts repair against the description part 1 stored; part 1 against its own.
+    const description = phan === 1 ? (isPlain(noiDung) ? noiDung.description : undefined) : base.description
+    try { r = repair(phan, noiDung, { catalog, base, description }) } catch { r = null }
     const failedNote = [{ step: FIRST_STEP[phan], kind: 'fill', code: 'part_failed', params: { part: phan, steps: PART_STEPS[phan] } }]
     if (!r && !draft) return { nhap: null, ten: '', phan, kept: summary(finishSpec({})), notes: failedNote, failed: true, complete: false }
 

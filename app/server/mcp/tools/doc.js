@@ -9,6 +9,9 @@ const days = (t) => Math.max(0, Math.floor((Date.now() - Date.parse(t)) / 864e5)
 // A part whose route is not 200 is left out.
 const ok = (r) => (r.status === 200 ? r.body : null)
 
+// A task the person raised, or a step that is not a review, is never shown as something to approve.
+const verdict = (t) => (t.ownRequest ? 'hồ sơ do bạn gửi' : t.review === false ? 'không phải bước duyệt' : null)
+
 const homNay = {
   name: 'hom_nay', title: 'Hôm nay', kind: 'read', input: none,
   description: 'Tình hình hôm nay của người đang đăng nhập: số liệu tổng quan, việc đang chờ họ duyệt, hồ sơ của họ cần bổ sung và bản tin.',
@@ -20,7 +23,7 @@ const homNay = {
     if (me) out.push(`Người dùng: ${me.username}; vai trò: ${(me.roles ?? []).join(', ') || 'không có'}`)
     if (overview?.cards?.length) out.push('Tổng quan 7 ngày:\n' + rows(overview.cards, (k) => `- ${k.label}: ${k.value}${k.note ? ` (${k.note})` : ''}`))
     if (Array.isArray(tasks) && tasks.length) out.push(`Việc đang chờ bạn: ${tasks.length}\n` + rows(tasks.slice(0, 5), (t) =>
-      `- ${typed(t.title ?? t.name)} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactLevel ?? 'chưa rõ'}`))
+      `- ${typed(t.title ?? t.name)} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactLevel ?? 'chưa rõ'}`}`))
     const back = Array.isArray(requests) ? requests.filter((r) => r.taskId) : []
     if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung:\n' + rows(back, (r) => `- ${typed(r.title)} · ${c.link(`viec/${encodeURIComponent(r.taskId)}`)} · mã việc: ${r.taskId} (bổ sung bằng chuan_bi_bo_sung)`))
     if (ban?.items?.length) out.push('Bản tin:\n' + rows(ban.items, (i) => `- ${typed(i.text, 300)}`))
@@ -75,7 +78,7 @@ const viecChoDuyet = {
     if (r.status !== 200 || !Array.isArray(r.body)) return fail(r, 'danh sách việc')
     if (!r.body.length) return { text: 'Không có việc nào đang chờ bạn.', log: { ket: '0' } }
     return { text: `Việc đang chờ bạn: ${r.body.length}\n` + rows(r.body, (t) =>
-      `- mã: ${t.id} · ${typed(t.title)} · ${t.process ?? ''} (${t.processKey ?? ''}) · người gửi: ${t.initiator ?? ''} · chờ ${days(t.createTime)} ngày · AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactFailed ? 'chưa tính được' : t.impactLevel ?? 'không xếp mức'}`),
+      `- mã: ${t.id} · ${typed(t.title)} · ${t.process ?? ''} (${t.processKey ?? ''}) · người gửi: ${t.initiator ?? ''} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactFailed ? 'chưa tính được' : t.impactLevel ?? 'không xếp mức'}`}`),
     log: { ket: String(r.body.length) } }
   },
 }

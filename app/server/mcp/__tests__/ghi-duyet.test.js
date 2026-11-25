@@ -9,7 +9,7 @@ import { harness } from './helper.js'
 
 const by = Object.fromEntries(ghiTools.map((t) => [t.name, t]))
 const row = (id, o = {}) => ({ id, name: 'Trưởng phòng duyệt', title: `Hồ sơ ${id}`, initiator: 'nv.mkt', aiVerdict: 'hop-le', processKey: 'tam-ung',
-  process: 'Đề nghị tạm ứng', impactLevel: 'thap', impactFailed: false, ...o })
+  process: 'Đề nghị tạm ứng', impactLevel: 'thap', impactFailed: false, review: true, ...o })
 const detail = (o = {}) => ({ id: 't1', name: 'Trưởng phòng duyệt', processKey: 'tam-ung', mode: 'review',
   form: [{ id: 'decision', name: 'Quyết định', type: 'enum', writable: true, enumValues: [{ id: 'duyet' }, { id: 'bo-sung' }, { id: 'tu-choi' }] }, { id: 'comment', name: 'Ý kiến', type: 'string', writable: true }], ...o })
 const budget = (amount, remaining) => ({ budget: { amount, remaining } })
@@ -351,4 +351,29 @@ test('system process: chuan_bi_bo_sung and its xac_nhan refuse by the task proce
   const ma = c.the.dat('u1', { loai: 'bo-sung', taskId: 's1', values: { ghiChu: 'x' }, ten: 'x' })
   goWeb(await by.xac_nhan.run({ ma }, c), 's1')
   assert.equal(c.posts.length, 0)
+})
+
+test('chuan_bi_duyet with a passkey task and a normal one counts only the normal one in the header and the total', async () => {
+  const c = ctx({ list: [rv('t1'), rv('t2')], impact: { t1: budget(1e6, 9e6), t2: budget(2e6, 9e6) }, detail: { t1: detail({ needsPasskey: true }) } })
+  const r = await by.chuan_bi_duyet.run({}, c)
+  assert.ok(r.text.startsWith('Duyệt nhanh 1 hồ sơ hợp lệ'), r.text)
+  assert.ok(r.text.includes('Tổng: 2.000.000 đ') && r.text.includes('passkey') && r.text.includes('http://x/#/viec/t1'), r.text)
+  assert.deepEqual(c.the.lay('u1', code(r)).ids, ['t2'])
+})
+
+test('chuan_bi_duyet leaves out a task whose detail cannot be read and lists its link', async () => {
+  for (const status of [500, 404]) {
+    const c = ctx({ list: [rv('t1'), rv('t2')], impact: { t1: budget(1e6, 9e6), t2: budget(2e6, 9e6) }, status: { t1: status } })
+    const r = await by.chuan_bi_duyet.run({}, c)
+    assert.ok(r.text.includes('Tổng: 2.000.000 đ') && r.text.includes('chưa đọc được chi tiết hồ sơ') && r.text.includes('http://x/#/viec/t1'), r.text)
+    assert.deepEqual(c.the.lay('u1', code(r)).ids, ['t2'])
+  }
+})
+
+test('chuan_bi_tra_lai refuses a task the person raised and a step that is not a review', async () => {
+  for (const [o, why] of [[{ ownRequest: true }, 'là hồ sơ do bạn gửi'], [{ review: false }, 'không phải bước duyệt']]) {
+    const r = await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'x' }, ctx({ list: [rv('t1', o)] }))
+    none(r)
+    assert.ok(r.text.includes(why) && r.text.includes('http://x/#/viec/t1'), r.text)
+  }
 })

@@ -88,6 +88,7 @@ test('soan_quy_trinh shows the server message for a part sent out of order', asy
 
 test('every note code has a sentence', () => {
   for (const code of NOTE_CODES) assert.equal(typeof NOTE_TEXT[code], 'function', code)
+  assert.ok(NOTE_TEXT.unsupported_ask({ what: 'timer' }).includes('hẹn giờ') && NOTE_TEXT.unsupported_ask({ what: 'zzz' }))
   for (const code of NOTE_CODES) assert.ok(NOTE_TEXT[code]({ name: 'a', label: 'b', view: 'v', reason: 'r', level: 'l', group: 'g', steps: [1], part: 1 }), code)
 })
 
