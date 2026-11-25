@@ -13,7 +13,7 @@ const ok = (r) => (r.status === 200 ? r.body : null)
 const verdict = (t) => (t.ownRequest ? 'hồ sơ do bạn gửi' : t.review === false ? 'không phải bước duyệt' : null)
 
 const homNay = {
-  name: 'hom_nay', title: 'Hôm nay', kind: 'read', for: 'anyone', input: none,
+  name: 'hom_nay', title: 'Hôm nay', kind: 'read', for: 'anyone', routes: [['GET', '/api/me'], ['GET', '/api/overview'], ['GET', '/api/tasks'], ['GET', '/api/requests'], ['GET', '/api/ban-tin']], input: none,
   description: 'Tình hình hôm nay của người đang đăng nhập: số liệu tổng quan, việc đang chờ họ duyệt, hồ sơ của họ cần bổ sung và bản tin.',
   async run(_, c) {
     const res = await Promise.all(['/api/me', '/api/overview?days=7', '/api/tasks', '/api/requests', '/api/ban-tin?gon=1'].map((p) => c.get(p)))
@@ -32,7 +32,7 @@ const homNay = {
 }
 
 const danhMucDeNghi = {
-  name: 'danh_muc_de_nghi', title: 'Danh mục đề nghị', kind: 'read', for: 'anyone', input: none,
+  name: 'danh_muc_de_nghi', title: 'Danh mục đề nghị', kind: 'read', for: 'anyone', routes: [['GET', '/api/processes']], input: none,
   description: 'Các loại đề nghị bạn được gửi: mã, mô tả và từng trường cần điền (mã trường, kiểu, bắt buộc, lựa chọn).',
   async run(_, c) {
     const r = await c.get('/api/processes')
@@ -46,7 +46,7 @@ const danhMucDeNghi = {
 const STATE = { done: 'xong', current: 'hiện tại', next: 'tiếp theo', maybe: 'có thể' }
 
 const hoSoCuaToi = {
-  name: 'ho_so_cua_toi', title: 'Hồ sơ của tôi', kind: 'read', for: 'anyone',
+  name: 'ho_so_cua_toi', title: 'Hồ sơ của tôi', kind: 'read', for: 'anyone', routes: [['GET', '/api/requests'], ['GET', '/api/requests/:ma/timeline']],
   input: { type: 'object', properties: { ma: { type: 'string', description: 'Mã hồ sơ (process instance id) để xem các bước' } }, additionalProperties: false },
   description: 'Các hồ sơ bạn đã gửi và tình trạng; truyền ma để xem các bước của một hồ sơ.',
   async run({ ma } = {}, c) {
@@ -71,7 +71,7 @@ const block = (label, text, n = 900) => quoted(label, short(text, n))
 const num = (n) => Number(n).toLocaleString('vi-VN')
 
 const viecChoDuyet = {
-  name: 'viec_cho_duyet', title: 'Việc chờ duyệt', kind: 'read', for: 'anyone', input: none,
+  name: 'viec_cho_duyet', title: 'Việc chờ duyệt', kind: 'read', for: 'anyone', routes: [['GET', '/api/tasks']], input: none,
   description: 'Các việc đang chờ bạn duyệt: tiêu đề, quy trình, người gửi, số ngày chờ, nhãn AI và mức tác động.',
   async run(_, c) {
     const r = await c.get('/api/tasks')
@@ -84,7 +84,7 @@ const viecChoDuyet = {
 }
 
 const xemHoSo = {
-  name: 'xem_ho_so', title: 'Xem hồ sơ', kind: 'read', for: 'anyone',
+  name: 'xem_ho_so', title: 'Xem hồ sơ', kind: 'read', for: 'anyone', routes: [['GET', '/api/tasks/:id'], ['GET', '/api/tasks/:id/impact'], ['GET', '/api/tasks/:id/tuong-tu']],
   input: { type: 'object', properties: { viec: { type: 'string', description: 'Mã việc (task id) trong viec_cho_duyet' } }, required: ['viec'], additionalProperties: false },
   description: 'Một hồ sơ đang chờ bạn: nội dung người gửi điền, nhãn AI, mức tác động, ý kiến các lượt trước, hồ sơ tương tự và các quyết định có thể chọn.',
   async run({ viec } = {}, c) {
@@ -127,7 +127,7 @@ const xemHoSo = {
 }
 
 const vanHanh = {
-  name: 'van_hanh', title: 'Vận hành', kind: 'read', for: 'anyone',
+  name: 'van_hanh', title: 'Vận hành', kind: 'read', for: 'anyone', routes: [['GET', '/api/operations'], ['GET', '/api/operations/:key'], ['GET', '/api/ban-tin']],
   input: { type: 'object', properties: { quyTrinhKey: { type: 'string', description: 'Khóa quy trình để xem hồ sơ đang chờ ở từng bước' } }, additionalProperties: false },
   description: 'Các quy trình bạn theo dõi; truyền quyTrinhKey để xem mỗi bước đang chờ bao nhiêu hồ sơ và chờ lâu nhất bao lâu. Kèm các mục quá hạn của bản tin.',
   async run({ quyTrinhKey } = {}, c) {

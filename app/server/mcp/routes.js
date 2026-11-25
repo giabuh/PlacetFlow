@@ -11,6 +11,7 @@ import { cut } from './van-ban.js'
 import { createThe } from './the.js'
 import { allTools } from './tools/index.js'
 import { sees } from './vai-tro.js'
+import { allowed, ReachError } from './reach.js'
 
 const VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
 const NO_ACCOUNT = 'Chưa xác nhận được tài khoản của bạn, hãy kết nối lại.'
@@ -55,14 +56,18 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
           return { content: [{ type: 'text', text: cut(typeof text === 'string' ? text : FAILED) }], ...(isError && { isError: true }) }
         }
         try { who = await nguoiOf(sub) } catch (err) { app.log.warn({ err: err.message }, 'mcp: exchange failed'); return done(NO_ACCOUNT, true, 'loi') }
+        let blocked = false // a tool that swallows the refusal still fails
         const call = async (method, url, body) => {
+          // Only the method is logged: a path carries ids.
+          if (!allowed(tool.routes ?? [], method, url)) { app.log.warn({ tool: tool.name, method }, 'mcp: unreachable route'); blocked = true; throw new ReachError('unreachable route') }
           const r = await app.inject({ method, url, headers: { authorization: who.authorization }, ...(body !== undefined && { payload: body }) })
           return { status: r.statusCode, body: r.body ? (() => { try { return r.json() } catch { return null } })() : null }
         }
-        const c = { user: who.user, sub, get: (p) => call('GET', p), post: (p, b) => call('POST', p, b ?? {}), del: (p) => call('DELETE', p),
+        const c = { user: who.user, sub, get: (p) => call('GET', p), post: (p, b) => call('POST', p, b ?? {}), put: (p, b) => call('PUT', p, b ?? {}), del: (p) => call('DELETE', p),
           link: (hash) => `${base}/#/${hash}`, log, the }
         let out
-        try { out = await tool.run(args, c) } catch (err) { app.log.warn({ err: err.message, tool: tool.name }, 'mcp: tool failed'); return done(FAILED, true, 'loi') }
+        try { out = await tool.run(args, c) } catch (err) { if (!(err instanceof ReachError)) app.log.warn({ err: err.message, tool: tool.name }, 'mcp: tool failed'); return done(FAILED, true, 'loi') }
+        if (blocked) return done(FAILED, true, 'loi')
         return done(out?.text, out?.isError, out?.isError ? 'loi' : 'tra-loi', out?.log?.cau, out?.log?.ket)
       })
     }

@@ -56,7 +56,7 @@ test('tools/list returns each tool with its four annotations', async (t) => {
 })
 
 test('a tool runs as the person and its routes see the exchanged token', async (t) => {
-  const { call, verified } = await harness(t, { tools: [tool({ name: 'me', run: async (_a, c) => ({ text: JSON.stringify((await c.get('/api/me')).body) }) })] })
+  const { call, verified } = await harness(t, { tools: [tool({ name: 'me', routes: [['GET', '/api/me']], run: async (_a, c) => ({ text: JSON.stringify((await c.get('/api/me')).body) }) })] })
   const res = await call('me')
   assert.equal(res.json.result.content[0].text, JSON.stringify({ username: 'u1', roles: ['nhan-vien'] }))
   assert.ok(verified.includes('Bearer web-u1'))
