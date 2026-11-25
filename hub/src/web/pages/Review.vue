@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { api } from '../lib/api.js'
 import { statusLabel } from '../lib/files.js'
 import SignIn from '../components/SignIn.vue'
@@ -16,6 +16,15 @@ const dlg = ref(null) // { action } | { resign: true }
 const reason = ref('')
 const busy = ref(false)
 const dlgError = ref('')
+const dlgEl = ref(null)
+let opener = null // the button that opened the dialog, focused again on close
+watch(dlg, async (now) => {
+  if (now) {
+    opener = document.activeElement
+    await nextTick()
+    dlgEl.value?.querySelector('textarea, button:last-child')?.focus()
+  } else if (opener?.isConnected) { opener.focus(); opener = null }
+})
 
 async function loadQueue() {
   queue.value = await api.get('/api/review')
@@ -34,7 +43,7 @@ onMounted(load)
 async function select(row) {
   detailError.value = ''; detail.value = null
   // /api/review/:id has no author (no user join), so keep the one from the list row.
-  try { detail.value = { author: row.author, ...(await api.get('/api/review/' + encodeURIComponent(row.id))) } } catch (e) { detailError.value = e.message }
+  try { detail.value = { ...(await api.get('/api/review/' + encodeURIComponent(row.id))), author: row.author } } catch (e) { detailError.value = e.message }
 }
 const files = computed(() => {
   const d = detail.value
@@ -156,7 +165,7 @@ const list = computed(() => queue.value[tab.value])
     </template>
 
     <div v-if="dlg" class="fixed inset-0 z-20 flex items-center justify-center bg-ink/40 p-4" @keydown.esc="dlg = null">
-      <div role="dialog" aria-modal="true" aria-labelledby="dlg-t" class="w-full max-w-dialog rounded-card bg-canvas p-5 shadow-overlay">
+      <div ref="dlgEl" role="dialog" aria-modal="true" aria-labelledby="dlg-t" class="w-full max-w-dialog rounded-card bg-canvas p-5 shadow-overlay">
         <h2 id="dlg-t" class="m-0 break-words font-display text-heading font-semibold">
           {{ dlg.resign ? 'Ký lại danh mục?' : `${ACTIONS[dlg.action].ask} “${name(detail)}”?` }}
         </h2>
