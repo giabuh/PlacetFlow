@@ -7,7 +7,7 @@
 
 ### Added
 
-- **Phóng to khung trợ lý web (`Mở rộng` / `Thu nhỏ`) và tinh chỉnh danh mục khả năng.** Khung trợ lý nổi có thêm nút **Mở rộng** cạnh nút đóng để phủ vùng làm việc với cột hội thoại căn giữa tối đa 760px (`--container-chat-wide`) dễ đọc trên laptop/máy chiếu; nút đổi sang **Thu nhỏ** để quay lại đúng vị trí khung 384px trước đó.
+- **Phóng to khung trợ lý web (`Mở rộng` / `Thu nhỏ`) và tinh chỉnh danh mục khả năng.** Khung trợ lý nổi có thêm nút **Mở rộng** cạnh nút đóng để mở hộp thoại căn giữa tối đa 860×760px (cột hội thoại tối đa 760px, `--container-chat-wide`) với nền tối mờ dịu, màn hình chào kèm lưới gợi ý khi hội thoại trống và khung nhập hợp nhất; nút đổi sang **Thu nhỏ** để quay lại đúng vị trí khung 384px trước đó.
   - Chuyển kích thước giữ nguyên cuộc trò chuyện, chữ đang gõ cùng vị trí con trỏ, và giữ đúng một luồng SSE đang chạy. Phím `Esc` thu nhỏ khi đang mở rộng, bấm lần hai mới đóng khung.
   - Các gợi ý câu hỏi tự xuống dòng ở cả khung nhỏ và khung lớn để đọc đủ nội dung; trên điện thoại khung bám `visualViewport` để ô nhập luôn nằm trên bàn phím ảo và chỉ vùng tin nhắn cuộn.
   - Khi hỏi nhiều chức năng kèm việc ngoài quyền, câu trả lời giữ nguyên thứ tự người dùng đã hỏi và rút gọn lời mở đầu. Không có SQL mới.
