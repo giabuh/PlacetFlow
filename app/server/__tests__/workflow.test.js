@@ -32,7 +32,7 @@ async function fixture(t, options = {}) {
     suggestClarification: state.suggestClarification ?? (async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
-    getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
+    getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'x-amz-meta-owner': 'sv1' } }),
     live: { publish: (e) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
     reissue: async (doc, values, who) => { state.reissued = { doc, values, who }; return 'new-id' },
     reissueFields: async () => [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }],
@@ -287,6 +287,15 @@ test('criteria without a rule still get the AI before submitting, with no DMN ca
   const partial = await call('/api/agent/preflight', { ...REVIEW_DRAFT, values: { docType: 'xe-buyt' } })
   assert.equal(partial.json().review, 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.')
   assert.equal(reviews, 1, 'an incomplete draft is not reviewed')
+})
+
+test('preflight reads only the caller\'s own attachment for the AI: another person\'s reads as missing', async (t) => {
+  const read = []
+  const { call } = await fixture(t, { user: { username: 'sv2', name: 'B', roles: ['sinh-vien'], token: 'user' },
+    bpmnXml: BPMN_XML.replace(dataObject('screeningRule'), ''),
+    reviewContent: async (_c, deps) => { read.push(await deps.readAttachment('6f9619ff-8b86-4d01-b42d-00cf4fc964ff/bao-gia.pdf')); return { flag: false, reason: '' } } })
+  assert.equal((await call('/api/agent/preflight', REVIEW_DRAFT)).statusCode, 200)
+  assert.deepEqual(read, [{ unreadable: 'không tìm thấy tệp' }]) // the fixture's file belongs to sv1
 })
 
 test('a process with neither a rule nor criteria keeps its message', async (t) => {

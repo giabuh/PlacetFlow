@@ -124,7 +124,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 
 ## Thiết bị và passkey
 
-- **Tệp đọc theo khóa.** Người đăng nhập có khóa tệp (UUID ngẫu nhiên, khó đoán) là đọc được ảnh và nét ký; chưa có quyền đọc theo từng hồ sơ. Ai biết khóa của một ảnh thì xem được nó.
+- **Tệp tải lên trước khi có quyền đọc theo hồ sơ không ghi người tải.** Ảnh, nét ký và tệp đính kèm nay chỉ đọc được bởi người tải lên, hoặc qua một việc đang mở của hồ sơ chứa tệp đó. Tệp cũ không có người tải nên chỉ đọc được qua việc của hồ sơ, người tải lên không tự xem lại được, và không gắn mới vào đề nghị hay việc nào được (phải tải lại). Khi hồ sơ đã xong và không còn việc mở, người duyệt không xem lại ảnh qua trang Hộp việc được nữa.
 - **Tập "một lần chạm quyết định một lần" nằm trong bộ nhớ BFF.** Khởi động lại BFF thì quên; một token passkey có thể dùng lại trong cửa sổ 300 giây. Chạy nhiều BFF cùng lúc thì mỗi bản giữ tập riêng (cần chuyển sang PostgreSQL trước khi chạy nhiều bản).
 - **Không có thư viện đọc mã QR cho iOS Safari và Firefox.** Hai trình duyệt này không có `BarcodeDetector`, nên mục quét mã chỉ có ô nhập tay; Chrome trên máy tính chỉ có ở một số hệ điều hành. Không kèm thư viện WebAssembly để cài đặt không có mạng vẫn chạy.
 - **Ảnh HEIC ngoài Safari.** Chỉ Safari 17 trở lên giải mã được HEIC; trình duyệt khác báo "Không đọc được ảnh này" và người dùng chọn ảnh JPG hoặc PNG.

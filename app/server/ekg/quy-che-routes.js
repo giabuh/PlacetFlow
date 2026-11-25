@@ -10,6 +10,7 @@ import { isSystemProcess } from '../workflow/system.js'
 import { managersOf } from '../workflow/definitions.js'
 import { parseXml } from '../workflow/bpmn.js'
 import { readAttachment, QueueFullError, extractInWorker } from '../infra/pdftext.js'
+import { ownFile } from '../infra/platform.js'
 import { processOf } from './sources.js'
 import { dmnXml } from './dmn-cache.js'
 import { splitClauses, diffVersions, candidatesOf, keywordProposals, createQuyCheAi, linkState, unpin } from './quy-che.js'
@@ -180,7 +181,8 @@ app.post('/api/quy-che', async (req) => {
   if (hasFile) {
     let read
     try {
-      read = await readAttachment(b.fileKey, { getFile, extract })
+      // Only the admin's own upload: the clauses echo the file's text back.
+      read = await readAttachment(b.fileKey, { getFile: ownFile(getFile, req.user.username), extract })
     } catch (e) {
       if (e instanceof QueueFullError) throw new HttpError(503, BUSY)
       throw e

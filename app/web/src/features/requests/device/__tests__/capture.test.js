@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fitSize, photoKeys, parseLocation, canScanLive, locationError, mapLink, cleanScan } from '../capture.js'
+import { fitSize, photoKeys, parseLocation, canScanLive, locationError, mapLink, cleanScan, fileUrl } from '../capture.js'
+
+test('fileUrl: bare for the uploader, ?task= for a task holder', () => {
+  const k = '0b6f3c1e-2d4a-4b8c-9e1f-3a5b7c9d1e2f/anh.jpg'
+  assert.equal(fileUrl(k), `/files/${k}`)
+  assert.equal(fileUrl(k, ''), `/files/${k}`)
+  assert.equal(fileUrl(k, 't 1&x'), `/files/${k}?task=t%201%26x`)
+})
 
 test('fitSize caps the longest side and keeps the ratio', () => {
   assert.deepEqual(fitSize(5120, 2560), { w: 2560, h: 1280 })
@@ -34,8 +41,8 @@ test('locationError names the cause', () => {
   assert.match(locationError(null), /Không xác định/)
 })
 
-test('mapLink builds the OpenStreetMap URL', () => {
-  assert.equal(mapLink(1, 2), 'https://www.openstreetmap.org/?mlat=1&mlon=2#map=18/1/2')
+test('mapLink opens Google Maps in the Vietnam region', () => {
+  assert.equal(mapLink(1, 2), 'https://www.google.com/maps?q=1,2&hl=vi&gl=vn')
 })
 
 test('cleanScan strips control characters and caps at 500', () => {

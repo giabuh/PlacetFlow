@@ -58,24 +58,43 @@ export function deviceValue(kind, raw, { previous, now = Date.now(), label = 'Gi
 }
 
 const keysOf = (kind, stored) => (kind === 'photo' ? parse(stored) : [stored])
+export const BAD_FILE = 'Tệp đính kèm không hợp lệ, hãy tải lại tệp'
 
-// Every photo/signature key must exist in storage. getHead(key) resolves truthy when it does.
-export async function checkDeviceFiles(getHead, props, values) {
-  for (const p of props) {
-    if ((p.device !== 'photo' && p.device !== 'signature') || values[p.id] == null || values[p.id] === '') continue
-    for (const k of [keysOf(p.device, values[p.id])].flat()) {
-      if (!(await getHead(k))) throw new HttpError(400, `Không tìm thấy tệp đã tải lên cho mục ${p.name}`)
-    }
+// The file keys a request holds: its attachment and its photo/signature values (kinds: deviceFields). A key in any other
+// variable (typed into a text field) is not a file of the request.
+export function instanceFiles(kinds, values) {
+  const out = new Set()
+  if (typeof values.attachment === 'string' && values.attachment) out.add(values.attachment)
+  for (const [id, kind] of Object.entries(kinds)) {
+    if ((kind !== 'photo' && kind !== 'signature') || typeof values[id] !== 'string' || !values[id]) continue
+    for (const k of [keysOf(kind, values[id])].flat()) if (typeof k === 'string') out.add(k)
   }
+  return out
 }
 
-// A getHead from the app's getFile (it throws HttpError 404 for a missing key); the body is not read.
+// Every photo/signature key must exist in storage, and every file key (these and the attachment) must be the sender's own
+// upload or one the request already holds (kept): attaching a key grants reading it to the request's task holders.
+// getHead(key) resolves { mine } when the key exists, false when not.
+export async function checkDeviceFiles(getHead, props, values, kept = new Set()) {
+  const check = async (k, missing) => {
+    const head = await getHead(k)
+    if (!head) throw new HttpError(400, missing)
+    if (!head.mine && !kept.has(k)) throw new HttpError(400, BAD_FILE)
+  }
+  for (const p of props) {
+    if ((p.device !== 'photo' && p.device !== 'signature') || values[p.id] == null || values[p.id] === '') continue
+    for (const k of [keysOf(p.device, values[p.id])].flat()) await check(k, `Không tìm thấy tệp đã tải lên cho mục ${p.name}`)
+  }
+  if (values.attachment) await check(values.attachment, BAD_FILE)
+}
+
+// A getHead from the app's getFile (it throws HttpError 404 for a missing key); mine(res) says the sender uploaded it. The body is not read.
 // shortcut: platform.js has no HEAD helper (T6 owns it), so this is a GET whose body is cancelled; add headFile there to make it a real HEAD.
-export const headFrom = (getFile) => async (key) => {
+export const headFrom = (getFile, mine) => async (key) => {
   try {
     const res = await getFile(key)
     await res.body?.cancel()
-    return true
+    return { mine: mine(res) }
   } catch (err) {
     if (err?.status === 404) return false
     throw err

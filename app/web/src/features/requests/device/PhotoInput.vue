@@ -7,7 +7,7 @@ import { api } from '../../../core/api.js'
 import FileImage from './FileImage.vue'
 import { MAX_PHOTOS, photoKeys, toJpeg } from './capture.js'
 
-const props = defineProps({ id: String })
+const props = defineProps({ id: String, task: { type: String, default: '' } })
 const value = defineModel({ type: String, default: '' })
 const keys = computed(() => photoKeys(value.value))
 const busy = ref(false)
@@ -50,7 +50,7 @@ const remove = (k) => { const rest = keys.value.filter((x) => x !== k); value.va
     <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
     <ul v-if="keys.length" class="flex flex-wrap gap-3">
       <li v-for="k in keys" :key="k" class="flex flex-col items-start gap-1">
-        <FileImage :file-key="k" thumb />
+        <FileImage :file-key="k" :task="task" thumb />
         <UiButton variant="link-danger" :disabled="busy" class="min-h-11" @click="remove(k)">Bỏ ảnh</UiButton>
       </li>
     </ul>

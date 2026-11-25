@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.js'
-import { deviceValue, checkDeviceFiles, headFrom } from '../device.js'
+import { deviceValue, checkDeviceFiles, headFrom, instanceFiles } from '../device.js'
 import { toVariables, describe } from '../../workflow/forms.js'
 import { validateDraft } from '../assistance.js'
 import { definitions } from '../../workflow/definitions.js'
@@ -47,13 +47,41 @@ test('scan: 1-500 chars, no control characters', () => {
 test('checkDeviceFiles: every photo and signature key must exist', async () => {
   const props = [{ id: 'anh', name: 'Ảnh hiện trường', device: 'photo' }, { id: 'ky', name: 'Chữ ký', device: 'signature' }, { id: 'ma', name: 'Mã', device: 'scan' }]
   const have = new Set([`${ID}/a.jpg`, `${ID}/ky.png`])
-  const head = async (k) => have.has(k)
+  const head = async (k) => have.has(k) && { mine: true }
   await checkDeviceFiles(head, props, { anh: `["${ID}/a.jpg"]`, ky: `${ID}/ky.png`, ma: 'zzz' })
   await assert.rejects(checkDeviceFiles(head, props, { anh: `["${ID}/a.jpg","${ID}/b.jpg"]` }), /Không tìm thấy tệp đã tải lên cho mục Ảnh hiện trường/)
   await assert.rejects(checkDeviceFiles(head, props, { ky: `${ID}/other.png` }), /mục Chữ ký/)
-  const getHead = headFrom(async (k) => { if (k === 'gone') throw new HttpError(404, 'x'); return new Response('x') })
-  assert.equal(await getHead('here'), true)
+  const getHead = headFrom(async (k) => {
+    if (k === 'gone') throw new HttpError(404, 'x')
+    if (k === 'down') throw new Error('S3 get: HTTP 500')
+    return new Response('x', { headers: k === 'mine' ? { 'x-amz-meta-owner': 'sv1' } : {} })
+  }, (res) => res.headers.get('x-amz-meta-owner') === 'sv1')
+  assert.deepEqual(await getHead('mine'), { mine: true })
+  assert.deepEqual(await getHead('legacy'), { mine: false })
   assert.equal(await getHead('gone'), false)
+  await assert.rejects(getHead('down'), /S3 get/)
+})
+
+test('checkDeviceFiles: a file key must be the sender\'s own upload or one the request already holds', async () => {
+  const props = [{ id: 'anh', name: 'Ảnh', device: 'photo' }, { id: 'ky', name: 'Chữ ký', device: 'signature' }, { id: 'attachment', name: 'Tệp' }]
+  const owners = { [`${ID}/a.jpg`]: 'sv1', [`${ID}/b.jpg`]: 'sv2', [`${ID}/ky.png`]: null, [`${ID}/don.pdf`]: 'sv2' }
+  const head = async (k) => k in owners && { mine: owners[k] === 'sv1' }
+  const bad = /Tệp đính kèm không hợp lệ, hãy tải lại tệp/
+  await checkDeviceFiles(head, props, { anh: `["${ID}/a.jpg"]` })
+  await assert.rejects(checkDeviceFiles(head, props, { anh: `["${ID}/a.jpg","${ID}/b.jpg"]` }), bad)
+  await assert.rejects(checkDeviceFiles(head, props, { ky: `${ID}/ky.png` }), bad) // legacy: no owner
+  await assert.rejects(checkDeviceFiles(head, props, { attachment: `${ID}/don.pdf` }), bad)
+  await assert.rejects(checkDeviceFiles(head, props, { attachment: `${ID}/missing.pdf` }), bad)
+  // already a file of the request (a revision keeps it), legacy included
+  await checkDeviceFiles(head, props, { anh: `["${ID}/b.jpg"]`, ky: `${ID}/ky.png`, attachment: `${ID}/don.pdf` }, new Set([`${ID}/b.jpg`, `${ID}/ky.png`, `${ID}/don.pdf`]))
+})
+
+test('instanceFiles: the attachment and photo/signature values only', () => {
+  const kinds = { anh: 'photo', ky: 'signature', vt: 'location' }
+  const got = instanceFiles(kinds, { attachment: `${ID}/don.pdf`, anh: `["${ID}/a.jpg","${ID}/b.jpg"]`, ky: `${ID}/ky.png`, vt: '{"lat":1}', note: `${ID}/typed.pdf` })
+  assert.deepEqual([...got].sort(), [`${ID}/a.jpg`, `${ID}/b.jpg`, `${ID}/don.pdf`, `${ID}/ky.png`])
+  assert.deepEqual([...instanceFiles(kinds, { anh: 'not json', ky: '' })], [])
+  assert.deepEqual([...instanceFiles(kinds, { anh: '{"a":1}' })], [])
 })
 
 const props = [

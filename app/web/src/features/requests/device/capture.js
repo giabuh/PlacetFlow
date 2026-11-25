@@ -17,6 +17,9 @@ export function photoKeys(value) {
   }
 }
 
+// A task holder reads a request's file through the task; the uploader reads it bare (GET /api/files).
+export const fileUrl = (key, task) => `/files/${key}${task ? `?task=${encodeURIComponent(task)}` : ''}`
+
 export function parseLocation(text) {
   try {
     const o = JSON.parse(text)
@@ -28,7 +31,8 @@ export function parseLocation(text) {
 
 export const canScanLive = (win) => 'BarcodeDetector' in win && win.isSecureContext === true
 
-export const mapLink = (lat, lng) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`
+// Google Maps in the Vietnam region (gl=vn): names Hoàng Sa / Trường Sa and Biển Đông; OpenStreetMap labels Hoàng Sa as 西沙区.
+export const mapLink = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}&hl=vi&gl=vn`
 
 // GeolocationPositionError codes: 1 denied, 2 unavailable, 3 timeout. `insecure` is for a page without a secure context.
 export function locationError(err) {

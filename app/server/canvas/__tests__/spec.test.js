@@ -59,6 +59,14 @@ test('an approval with no group keeps groups null and the checks ask for one', (
   assert.ok(codes(g).includes('approval-group-missing'))
 })
 
+test('an approval named for a passkey gets the passkey box; other names do not', () => {
+  const spec = load('../../../examples/specs/minimal.json')
+  spec.approvals[0].name = 'Ban Giám đốc duyệt cuối cùng (xác nhận bằng vân tay / Face ID)'
+  assert.equal(lenient(spec).nodes.find((n) => n.id === 'buoc1Review').props.confirm, 'passkey')
+  spec.approvals[0].name = 'Trưởng đơn vị duyệt'
+  assert.equal(lenient(spec).nodes.find((n) => n.id === 'buoc1Review').props.confirm, null)
+})
+
 test('no template gives a null template and template-missing', () => {
   const spec = load('../../../examples/specs/minimal.json')
   delete spec.document.template
