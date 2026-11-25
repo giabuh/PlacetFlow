@@ -100,6 +100,26 @@ test('routes: an inject throw is status 500 and stops', async (t) => {
   assert.deepEqual(ran, ['/api/units/a'])
 })
 
+test('routes: a data-linking card on an ordinary task runs nothing; a system process task runs', async (t) => {
+  const ran = []
+  const spec = (id) => ({ kind: 'lien-thong', title: 'T', lines: [{ field: 'values', label: 'v', after: 'x' }], calls: [{ method: 'POST', path: `/api/tasks/${id}`, body: { values: { decision: 'duyet' } } }] })
+  const { app, call } = await harness(t, { tools: [lay('plain', spec('t1')), lay('sys', spec('t2'))] })
+  const real = app.inject.bind(app)
+  app.inject = async (o) => {
+    if (!o.url?.startsWith('/api/tasks/')) return real(o)
+    ran.push(`${o.method} ${o.url}`)
+    return o.method === 'GET' ? reply(200, { processKey: o.url.endsWith('t2') ? 'xac-nhan-lien-thong' : 'nghi-phep' }) : reply(200)
+  }
+  const p = await laid(call, 'plain')
+  const r = await real({ method: 'POST', url: `/api/the/${p.id}/xac-nhan`, headers: hdr() })
+  assert.equal(r.statusCode, 409)
+  assert.deepEqual(ran, ['GET /api/tasks/t1'])
+  const s = await laid(call, 'sys')
+  const ok = await real({ method: 'POST', url: `/api/the/${s.id}/xac-nhan`, headers: hdr() })
+  assert.equal(ok.statusCode, 200)
+  assert.deepEqual(ran.slice(1), ['GET /api/tasks/t2', 'POST /api/tasks/t2'])
+})
+
 test('mcp off: no card routes', async (t) => {
   const { app } = await harness(t, { mcpEnabled: false })
   assert.equal((await app.inject({ url: '/api/the/x', headers: hdr() })).statusCode, 404)

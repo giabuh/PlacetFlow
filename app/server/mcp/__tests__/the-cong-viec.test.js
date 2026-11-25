@@ -137,7 +137,7 @@ test('20 xac-nhan: a task that needs a passkey makes no card and returns the tas
 })
 
 test('20 xac-nhan: a vendor choice builds POST /api/tasks/:id with the decision and the vendor only, no troLy', async () => {
-  const gop = { loai: 'gop', subject: { name: 'Cty An', id: 'x' }, candidates: [{ key: 'ncc-1', label: 'Công ty An' }] }
+  const gop = { loai: 'gop', state: 'mo', subject: { name: 'Cty An', id: 'x' }, candidates: [{ key: 'ncc-1', label: 'Công ty An' }] }
   const routes = { '/api/tasks/t%2F1': task(), '/api/tasks/t%2F1/lien-thong': gop }
   let c = ctx('chuan_bi_lien_thong', routes)
   const r = await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't/1', quyetDinh: 'dong-y', ungVien: 'ncc-1', lyDo: 'bỏ qua' }, c)
@@ -154,7 +154,7 @@ test('20 xac-nhan: a vendor choice builds POST /api/tasks/:id with the decision 
 })
 
 test('20 xac-nhan: tu-choi needs a reason, which shows under "do trợ lý soạn"; a ticket step takes ap-dung or tu-choi', async () => {
-  const phieu = { loai: 'phieu', buoc: 'confirmTicket', title: 'Đổi mã' }
+  const phieu = { loai: 'phieu', buoc: 'confirmTicket', state: 'cho-xac-nhan', title: 'Đổi mã' }
   const routes = { '/api/tasks/t1': task({ id: 't1' }), '/api/tasks/t1/lien-thong': phieu }
   let c = ctx('chuan_bi_lien_thong', routes)
   assert.equal((await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't1', quyetDinh: 'tu-choi' }, c)).text, 'Hãy ghi lý do.')
@@ -180,12 +180,12 @@ test('20 source administration builds the right call per action, with encoded pa
   o = await one({ hanhDong: 'lam-moi', slug: 'csv1' }, { '/api/admin/lien-thong/nguon': nguon })
   assert.deepEqual(o.c.cards[0].calls, [{ method: 'POST', path: '/api/admin/lien-thong/csv/csv1/lam-moi', body: {} }])
   const phieu = { nguon: [{ view: 'kt_a', coDiaChi: true, apNgay: false, laChu: true }] }
-  o = await one({ hanhDong: 'dich', view: 'kt_a' }, { '/api/lien-thong/phieu': phieu })
+  o = await one({ hanhDong: 'dich', view: 'kt_a' }, { '/api/lien-thong/phieu': phieu, '/api/admin/lien-thong/nguon': nguon })
   assert.deepEqual(o.c.cards[0].calls, [{ method: 'PUT', path: '/api/admin/lien-thong/nguon/kt_a/dich', body: { diaChi: '' } }])
   o = await one({ hanhDong: 'ap-ngay', view: 'kt_a', apNgay: true }, { '/api/lien-thong/phieu': phieu }, { roles: [] })
   assert.deepEqual(o.c.cards[0].calls, [{ method: 'PUT', path: '/api/lien-thong/nguon/kt_a/ap-ngay', body: { apNgay: true } }])
   assert.ok(o.r.text.includes(WAIT))
-  o = await one({ hanhDong: 'phu-trach', slug: 'a/b', username: 'cv.x' }, { '/api/lien-thong/cua-toi': { nguon: [{ slug: 'a/b', ten: 'Tệp', phuTrach: null }] } }, { roles: [] })
+  o = await one({ hanhDong: 'phu-trach', slug: 'a/b', username: 'cv.x' }, { '/api/lien-thong/cua-toi': { nguon: [{ slug: 'a/b', ten: 'Tệp', phuTrach: null, laTruong: true, donVi: 'HC' }], nhanSu: [{ ma: 'cv.x', ten: 'X', donVi: 'HC' }] } }, { roles: [] })
   assert.deepEqual(o.c.cards[0].calls, [{ method: 'PUT', path: '/api/lien-thong/tep/a%2Fb/phu-trach', body: { username: 'cv.x' } }])
   o = await one({ hanhDong: 'dang-ky-nguon', view: 'hc_b', thucThe: 'Vendor', khoa: 'ma', khaiNiem: { ma: 'Vendor.code', ten: 'Vendor.name' }, goc: ['Vendor.name'], donVi: 'HC', lyDo: 'Cần cho báo cáo' }, { '/api/admin/lien-thong/nguon': nguon })
   assert.deepEqual(o.c.cards[0].calls, [{ method: 'POST', path: '/api/admin/lien-thong/nguon', body: { view: 'hc_b', thuc_the: 'Vendor', khoa: 'ma', khai_niem: { ma: 'Vendor.code', ten: 'Vendor.name' }, goc: ['Vendor.name'], don_vi: 'HC', ly_do: 'Cần cho báo cáo' } }])
@@ -202,10 +202,68 @@ test('20 source administration refusals: not admin, 403, unknown source, wrong s
     [{ hanhDong: 'lam-moi', slug: 'zz' }, list], [{ hanhDong: 'dich', view: 'kt_a' }, { '/api/lien-thong/phieu': { nguon: [{ view: 'kt_a', coDiaChi: false }] } }],
     [{ hanhDong: 'ap-ngay', view: 'kt_a', apNgay: true }, { '/api/lien-thong/phieu': { nguon: [{ view: 'kt_a', laChu: false }] } }, { roles: [] }],
     [{ hanhDong: 'phu-trach', slug: 'zz', username: 'x' }, { '/api/lien-thong/cua-toi': { nguon: [] } }, { roles: [] }],
+    [{ hanhDong: 'phu-trach', slug: 'a', username: 'x' }, { '/api/lien-thong/cua-toi': { nguon: [{ slug: 'a', laTruong: false, donVi: 'HC' }], nhanSu: [{ ma: 'x', donVi: 'HC' }] } }, { roles: [] }],
+    [{ hanhDong: 'phu-trach', slug: 'a', username: 'x' }, { '/api/lien-thong/cua-toi': { nguon: [{ slug: 'a', laTruong: true, donVi: 'HC' }], nhanSu: [{ ma: 'x', donVi: 'KT' }] } }, { roles: [] }],
+    [{ hanhDong: 'dich', view: 'ngoai_t' }, { '/api/lien-thong/phieu': { nguon: [{ view: 'ngoai_t', coDiaChi: true }] }, '/api/admin/lien-thong/nguon': { links: [{ slug: 't', view: 'ngoai_t', kieu: 'tep' }] } }],
+    [{ hanhDong: 'lam-moi', slug: 't' }, { '/api/admin/lien-thong/nguon': { links: [{ slug: 't', kieu: 'tep' }] } }],
+    [{ hanhDong: 'nguon-goc', view: 'kt_a', goc: ['Vendor.zz'] }, { '/api/admin/lien-thong/nguon': { sources: [{ view: 'kt_a', trang_thai: 'hoat-dong', khai_niem: { a: 'Vendor.name' } }] } }],
+    [{ hanhDong: 'nguon-goc', view: 'kt_a', goc: ['Vendor.name'] }, { '/api/admin/lien-thong/nguon': { sources: [{ view: 'kt_a', trang_thai: 'cho-xac-nhan', khai_niem: { a: 'Vendor.name' } }] } }],
+    [{ hanhDong: 'nguon-goc', view: 'kt_a', goc: ['Vendor.name'] }, { '/api/admin/lien-thong/nguon': nguon }, { roles: [] }],
     [{ ...base, view: 'kt_a' }, list], [{ ...base, khoa: 'zz' }, list], [{ ...base, khaiNiem: { ma: 'Vendor.zz' } }, list], [{ ...base, goc: ['Vendor.name'] }, list], [{ ...base, donVi: 'XX' }, list], [{ ...base, thucThe: 'Foo' }, list],
   ]) {
     const o = await one(a, routes, user)
     assert.equal(o.c.cards.length, 0, JSON.stringify(a))
   }
   assert.equal((await one({ hanhDong: 'xoa-nguon', view: 'kt_a' }, { '/api/admin/lien-thong/nguon': 403 })).r.text, 'Chỉ quản trị hệ thống được làm việc này.')
+})
+
+test('19 cap-lai: a corrected value is labelled as the assistant\'s and an enum value must be one of the options', async () => {
+  const fields = [{ id: 'ten', name: 'Họ tên', value: 'A' }, { id: 'loai', name: 'Loại', value: 'x', enumValues: [{ id: 'x' }, { id: 'y' }] }]
+  const routes = { '/api/documents': [doc({ status: 'da-thu-hoi' })], '/api/documents/d%2F1/cap-lai': { fields } }
+  let c = ctx('chuan_bi_van_ban', routes)
+  await by.chuan_bi_van_ban.run({ id: 'd/1', hanhDong: 'cap-lai', ghiChu: 'n', values: { ten: 'B', loai: 'y' } }, c)
+  assert.deepEqual(c.cards[0].lines.filter((l) => l.field === 'values').map((l) => l.label), ['Họ tên (do trợ lý soạn)', 'Loại (do trợ lý soạn)'])
+  c = ctx('chuan_bi_van_ban', routes)
+  await by.chuan_bi_van_ban.run({ id: 'd/1', hanhDong: 'cap-lai', ghiChu: 'n' }, c)
+  assert.ok(c.cards[0].lines.filter((l) => l.field === 'values').every((l) => !l.label.includes('do trợ lý soạn')))
+  c = ctx('chuan_bi_van_ban', routes)
+  const r = await by.chuan_bi_van_ban.run({ id: 'd/1', hanhDong: 'cap-lai', ghiChu: 'n', values: { loai: 'z' } }, c)
+  assert.equal(c.cards.length, 0); assert.ok(r.text.includes('x, y'))
+})
+
+test('20 xac-nhan: a proposal already handled is refused, a 404 says which kind, a master sends no giaTriDung', async () => {
+  const run = async (routes, a) => { const c = ctx('chuan_bi_lien_thong', routes); const r = await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't1', ...a }, c); return { c, r } }
+  const t = { '/api/tasks/t1': task({ id: 't1' }) }
+  let o = await run({ ...t, '/api/tasks/t1/lien-thong': { loai: 'gop', state: 'da-xong', candidates: [{ key: 'k' }] } }, { quyetDinh: 'dong-y', ungVien: 'k' })
+  assert.equal(o.c.cards.length, 0); assert.ok(o.r.text.includes('đã được xử lý'))
+  o = await run({ ...t, '/api/tasks/t1/lien-thong': { loai: 'phieu', buoc: 'confirmTicket', state: 'da-khop' } }, { quyetDinh: 'ap-dung' })
+  assert.equal(o.c.cards.length, 0)
+  o = await run({ ...t, '/api/tasks/t1/lien-thong': 404 }, { quyetDinh: 'duyet' })
+  assert.ok(o.r.text.includes('không phải xác nhận liên thông'))
+  const c = ctx('chuan_bi_lien_thong', { ...t, '/api/tasks/t1/lien-thong': { status: 404 } })
+  c.get = async (p) => (p.endsWith('/lien-thong') ? { status: 404, body: { message: 'Không còn nội dung cần xác nhận cho việc này' } } : { status: 200, body: task({ id: 't1' }) })
+  assert.ok((await by.chuan_bi_lien_thong.run({ hanhDong: 'xac-nhan', viec: 't1', quyetDinh: 'duyet' }, c)).text.includes('không còn nội dung'))
+  o = await run({ ...t, '/api/tasks/t1/lien-thong': { loai: 'xung-dot', state: 'mo', master: { unit: 'HC' }, values: ['a', 'b'] } }, { quyetDinh: 'da-sua', giaTriDung: 'a' })
+  assert.deepEqual(o.c.cards[0].calls[0].body, { values: { decision: 'da-sua' } })
+})
+
+test('20 dang-ky-nguon: a unit head registers their own unit file from cua-toi, the unit forced; a stranger is refused', async () => {
+  const mine = { nguon: [{ view: 'ngoai_t', slug: 't', laTruong: true, donVi: 'HC', dangKy: 'chua-dang-ky', columns: [{ name: 'ma' }, { name: 'ten' }] },
+    { view: 'ngoai_u', slug: 'u', laTruong: false, donVi: 'HC', dangKy: 'chua-dang-ky', columns: [{ name: 'ma' }] }], concepts: nguon.concepts }
+  const a = { hanhDong: 'dang-ky-nguon', view: 'ngoai_t', thucThe: 'Vendor', khoa: 'ma', khaiNiem: { ma: 'Vendor.code' }, goc: [], donVi: 'KT' }
+  let c = ctx('chuan_bi_lien_thong', { '/api/lien-thong/cua-toi': mine }, { roles: ['truong-hc'] })
+  await by.chuan_bi_lien_thong.run(a, c)
+  assert.equal(c.cards[0].calls[0].body.don_vi, 'HC')
+  for (const bad of [{ view: 'ngoai_u' }, { view: 'ngoai_zz' }]) {
+    c = ctx('chuan_bi_lien_thong', { '/api/lien-thong/cua-toi': mine }, { roles: ['truong-hc'] })
+    await by.chuan_bi_lien_thong.run({ ...a, ...bad }, c); assert.equal(c.cards.length, 0)
+  }
+})
+
+test('20 nguon-goc: PATCH with goc, shown before and after, admin only', async () => {
+  const list = { '/api/admin/lien-thong/nguon': { sources: [{ view: 'kt_a', trang_thai: 'hoat-dong', khai_niem: { a: 'Vendor.name' }, goc: [] }] } }
+  const c = ctx('chuan_bi_lien_thong', list, ADMIN)
+  const r = await by.chuan_bi_lien_thong.run({ hanhDong: 'nguon-goc', view: 'kt_a', goc: ['Vendor.name'] }, c)
+  assert.deepEqual(c.cards[0].calls, [{ method: 'PATCH', path: '/api/admin/lien-thong/nguon/kt_a', body: { goc: ['Vendor.name'] } }])
+  assert.ok(r.text.includes(WAIT))
 })

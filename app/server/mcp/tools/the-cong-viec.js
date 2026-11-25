@@ -116,8 +116,11 @@ const vanBan = {
     const fix = values && typeof values === 'object' && !Array.isArray(values) ? values : {}
     const bad = Object.keys(fix).filter((k) => !fields.some((x) => x.id === k))
     if (bad.length) return refuse(`Trường không có để sửa. Các trường cấp lại: ${fields.map((x) => x.id).join(', ')}.`)
+    const badEnum = Object.keys(fix).map((k) => fields.find((x) => x.id === k)).find((x) => x.enumValues?.length && !x.enumValues.some((e) => e.id === String(fix[x.id])))
+    if (badEnum) return refuse(`Giá trị của trường ${badEnum.id} chỉ là: ${badEnum.enumValues.map((e) => e.id).join(', ')}.`)
     const out = Object.fromEntries(fields.map((x) => [x.id, Object.hasOwn(fix, x.id) ? String(fix[x.id]).slice(0, 500) : String(x.value ?? '')]))
-    const fieldLines = fields.map((x) => ({ field: 'values', label: x.name ?? x.id, ...(out[x.id] !== String(x.value ?? '') && { before: String(x.value ?? '') }), after: out[x.id] }))
+    // A value the model supplied is labelled as such, like the notes.
+    const fieldLines = fields.map((x) => { const changed = out[x.id] !== String(x.value ?? ''); return { field: 'values', label: `${x.name ?? x.id}${changed ? ` ${DO_AI}` : ''}`, ...(changed && { before: String(x.value ?? '') }), after: out[x.id] } })
     return card(c, { kind: 'van-ban', title: 'Cấp lại văn bản đã thu hồi', lines: [...docLines, ...fieldLines, noteLine],
       calls: [{ method: 'POST', path, body: { values: out, ghiChu: note } }] }, log)
   },
@@ -127,14 +130,14 @@ const vanBan = {
 
 const KIND_TITLE = { nguon: 'Nguồn cần xác nhận', gop: 'Nhà cung cấp có thể là', 'xung-dot': 'Dữ liệu lệch giữa các bên', phieu: 'Phiếu thay đổi dữ liệu' }
 const DECISIONS = { nguon: ['duyet', 'tra-lai'], gop: ['dong-y', 'khong-phai'], 'xung-dot': ['da-sua', 'chap-nhan'] }
-const ACTIONS = ['xac-nhan', 'dang-ky-nguon', 'dich', 'ap-ngay', 'phu-trach', 'lam-moi', 'xoa-nguon']
-const ADMIN_ONLY = ['dich', 'lam-moi', 'xoa-nguon']
+const ACTIONS = ['xac-nhan', 'dang-ky-nguon', 'dich', 'ap-ngay', 'phu-trach', 'lam-moi', 'xoa-nguon', 'nguon-goc']
+const ADMIN_ONLY = ['dich', 'lam-moi', 'xoa-nguon', 'nguon-goc']
 
 const lienThong = {
   name: 'chuan_bi_lien_thong', title: 'Chuẩn bị xác nhận liên thông dữ liệu', kind: 'web-card', for: 'anyone',
   routes: [['GET', '/api/tasks/:id'], ['GET', '/api/tasks/:id/lien-thong'], ['GET', '/api/admin/lien-thong/nguon'], ['GET', '/api/lien-thong/phieu'], ['GET', '/api/lien-thong/cua-toi']],
   input: { type: 'object', required: ['hanhDong'], additionalProperties: false, properties: {
-    hanhDong: { type: 'string', enum: ACTIONS, description: 'xac-nhan: quyết định cho việc xác nhận liên thông của bạn; dang-ky-nguon: đăng ký một nguồn; dich: TẮT địa chỉ nhận thay đổi của nguồn (đặt địa chỉ và khóa bí mật phải làm trên web); ap-ngay: bật/tắt áp ngay phiếu; phu-trach: giao người phụ trách tệp; lam-moi: đọc lại nguồn CSV; xoa-nguon: bỏ đăng ký' },
+    hanhDong: { type: 'string', enum: ACTIONS, description: 'xac-nhan: quyết định cho việc xác nhận liên thông của bạn; dang-ky-nguon: đăng ký một nguồn; dich: TẮT địa chỉ nhận thay đổi của nguồn (đặt địa chỉ và khóa bí mật phải làm trên web); ap-ngay: bật/tắt áp ngay phiếu; phu-trach: giao người phụ trách tệp; lam-moi: đọc lại nguồn CSV; xoa-nguon: bỏ đăng ký; nguon-goc: đặt nguồn gốc (ai sửa khi dữ liệu lệch) của một nguồn đang hoạt động' },
     viec: { type: 'string', description: 'Mã việc xác nhận (xac-nhan)' },
     quyetDinh: { type: 'string', description: 'Quyết định (xac-nhan): duyet, tra-lai, dong-y, khong-phai, da-sua, chap-nhan, ap-dung hoặc tu-choi tùy loại nội dung' },
     ungVien: { type: 'string', description: 'Khóa nhà cung cấp được chọn (với dong-y)' },
@@ -147,7 +150,7 @@ const lienThong = {
     username: { type: 'string', description: 'Người phụ trách mới (phu-trach)' },
     thucThe: { type: 'string', description: 'Loại thực thể (dang-ky-nguon)' }, khoa: { type: 'string', description: 'Cột khóa (dang-ky-nguon)' },
     khaiNiem: { type: 'object', additionalProperties: { type: 'string' }, description: 'Nghĩa từng cột: tên cột -> loại.nghĩa (dang-ky-nguon)' },
-    goc: { type: 'array', items: { type: 'string' }, description: 'Nghĩa lấy làm giá trị gốc (dang-ky-nguon)' },
+    goc: { type: 'array', items: { type: 'string' }, description: 'Nghĩa lấy làm giá trị gốc (dang-ky-nguon, nguon-goc)' },
     donVi: { type: 'string', description: 'Mã đơn vị sở hữu nguồn (dang-ky-nguon)' } } },
   description: 'Chuẩn bị một thẻ xác nhận trên web cho việc liên thông dữ liệu: quyết định cho việc xác nhận liên thông của bạn, hoặc quản lý nguồn dữ liệu. Việc cần passkey không làm thẻ mà trả liên kết sang trang việc. Chưa làm gì cho đến khi người dùng xác nhận trên web.',
   async run(a = {}, c) {
@@ -164,8 +167,11 @@ const lienThong = {
       // The card page has no passkey step (D10): the web task page runs it.
       if (t.body?.needsPasskey) return { text: `Bước này cần passkey nên không làm thẻ được. Hãy mở trang việc để xác nhận: ${c.link('viec/' + enc(a.viec))}`, log: { ...log, ket: 'cần passkey' } }
       const l = await c.get(`/api/tasks/${enc(a.viec)}/lien-thong`)
-      if (l.status !== 200) return l.status === 404 ? refuse('Việc này không phải xác nhận liên thông.') : fail(l, 'nội dung cần xác nhận')
+      if (l.status === 404) return refuse(/không còn/i.test(l.body?.message ?? '') ? 'Việc này không còn nội dung cần xác nhận (đã xử lý hoặc đã bị gỡ).' : 'Việc này không phải xác nhận liên thông.')
+      if (l.status !== 200) return fail(l, 'nội dung cần xác nhận')
       const p = l.body ?? {}
+      const waiting = p.loai === 'phieu' ? (p.buoc === 'confirmTicket' ? 'cho-xac-nhan' : 'dang-ap-dung') : 'mo'
+      if (p.state !== waiting) return refuse('Nội dung này đã được xử lý, không còn chờ xác nhận.')
       const allowed = p.loai === 'phieu' ? (p.buoc === 'confirmTicket' ? ['ap-dung', 'tu-choi'] : ['da-sua']) : DECISIONS[p.loai] ?? []
       const d = a.quyetDinh
       if (!allowed.includes(d)) return refuse(`Quyết định cho nội dung này chỉ là: ${allowed.join(', ')}.`)
@@ -182,8 +188,9 @@ const lienThong = {
         lines.push({ field: 'values', label: 'Nhà cung cấp chọn', after: String(cand.label ?? cand.key), masked: sv(cand.label, 'name') })
       }
       if (d === 'da-sua' && p.loai === 'xung-dot') {
+        // With a master the server uses the master's value, so none is sent.
         if (!p.master && !(p.values ?? []).includes(a.giaTriDung)) return refuse('Hãy chọn giá trị đúng trong các giá trị đang lệch (giaTriDung).')
-        if (a.giaTriDung) { values.giaTriDung = a.giaTriDung; lines.push({ field: 'values', label: 'Giá trị đúng', after: String(a.giaTriDung), masked: sv(a.giaTriDung) }) }
+        if (!p.master) { values.giaTriDung = a.giaTriDung; lines.push({ field: 'values', label: 'Giá trị đúng', after: String(a.giaTriDung), masked: sv(a.giaTriDung) }) }
       }
       if (d === 'tra-lai') {
         if (!yKien) return refuse('Hãy ghi ý kiến khi trả lại.')
@@ -205,6 +212,8 @@ const lienThong = {
       if (m.status !== 200) return fail(m, 'danh sách tệp của bạn')
       const f = (m.body?.nguon ?? []).find((n) => n.slug === slug)
       if (!f) return refuse('Bạn không phụ trách hay sở hữu tệp này, hoặc không có tệp này.')
+      if (!f.laTruong) return refuse('Chỉ trưởng phòng sở hữu hoặc quản trị hệ thống được giao người phụ trách.')
+      if (!(m.body?.nhanSu ?? []).some((s) => s.ma === a.username && s.donVi === f.donVi)) return refuse('Người phụ trách phải là nhân viên của phòng sở hữu tệp.')
       return done('Giao người phụ trách tệp', [{ label: 'Tệp', after: f.ten ?? slug, masked: sv(f.ten ?? slug) },
         { field: 'username', label: 'Người phụ trách', before: f.phuTrach ?? 'chưa có', after: a.username }],
       [{ method: 'PUT', path: `/api/lien-thong/tep/${enc(slug)}/phu-trach`, body: { username: a.username } }])
@@ -217,6 +226,9 @@ const lienThong = {
       if (!s) return refuse('Không có nguồn này, hoặc bạn không phụ trách nguồn này.')
       if (hanhDong === 'dich') {
         if (!s.coDiaChi) return refuse('Nguồn này chưa có địa chỉ nhận thay đổi.')
+        const all = await c.get('/api/admin/lien-thong/nguon')
+        if (all.status !== 200) return fail(all, 'danh sách nguồn')
+        if ((all.body?.links ?? []).some((x) => x.view === view && x.kieu === 'tep')) return refuse('Nguồn tệp tải lên không có địa chỉ nhận thay đổi.')
         return done('Tắt địa chỉ nhận thay đổi của nguồn', [src(view), { field: 'diaChi', label: 'Địa chỉ nhận thay đổi', before: 'Đã đặt', after: 'Tắt' }],
           [{ method: 'PUT', path: `/api/admin/lien-thong/nguon/${enc(view)}/dich`, body: { diaChi: '' } }])
       }
@@ -225,13 +237,33 @@ const lienThong = {
       return done('Đổi cách duyệt phiếu thay đổi dữ liệu', [src(view), { field: 'apNgay', label: 'Áp ngay không cần xác nhận từng phiếu', before: s.apNgay ? 'Bật' : 'Tắt', after: a.apNgay ? 'Bật' : 'Tắt' }],
         [{ method: 'PUT', path: `/api/lien-thong/nguon/${enc(view)}/ap-ngay`, body: { apNgay: a.apNgay } }])
     }
-    // The rest read the administrator's list (dang-ky-nguon is also open to a unit head on the route, but the list is not).
-    const m = await c.get('/api/admin/lien-thong/nguon')
+    // The rest read the administrator's list. A unit head registers their own unit's file (route: requireRegistrar), so for them the same
+    // facts come from cua-toi, and the owner is that unit whatever the model says.
+    let m
+    if (hanhDong === 'dang-ky-nguon' && !(c.user?.roles ?? []).includes(AUD.QTHT)) {
+      const h = await c.get('/api/lien-thong/cua-toi')
+      if (h.status !== 200) return fail(h, 'danh sách tệp của bạn')
+      const f = (h.body?.nguon ?? []).find((n) => n.view === view && n.laTruong)
+      if (!f) return refuse('Chỉ quản trị hệ thống, hoặc trưởng phòng với nguồn tệp của phòng mình, được đăng ký nguồn.')
+      a = { ...a, donVi: f.donVi }
+      m = { status: 200, body: { candidates: [{ view, columns: f.columns }], concepts: h.body?.concepts, units: [{ code: f.donVi, coTruong: true }], sources: [{ view, trang_thai: f.dangKy }] } }
+    } else m = await c.get('/api/admin/lien-thong/nguon')
     if (m.status !== 200) return m.status === 403 ? refuse(NOT_ADMIN) : fail(m, 'danh sách nguồn')
     if (hanhDong === 'lam-moi') {
       const l = (m.body?.links ?? []).find((x) => x.slug === slug)
       if (!l) return refuse('Không có nguồn CSV này.')
+      if (l.kieu === 'tep') return refuse('Nguồn tệp tải lên không đọc lại được; hãy tải tệp mới.')
       return done('Đọc lại nguồn CSV', [{ label: 'Nguồn', after: l.ten ?? slug, masked: sv(l.ten ?? slug) }], [{ method: 'POST', path: `/api/admin/lien-thong/csv/${enc(slug)}/lam-moi`, body: {} }])
+    }
+    if (hanhDong === 'nguon-goc') {
+      const s = (m.body?.sources ?? []).find((x) => x.view === view)
+      if (!s || s.trang_thai !== 'hoat-dong') return refuse('Chỉ đổi nguồn gốc của nguồn đang hoạt động.')
+      const goc = Array.isArray(a.goc) ? [...new Set(a.goc.filter((g) => typeof g === 'string'))] : null
+      if (!goc) return refuse('Cần goc là danh sách nghĩa của cột.')
+      const meanings = Object.values(s.khai_niem ?? {})
+      if (!goc.every((g) => meanings.includes(g))) return refuse('Giá trị gốc phải là nghĩa đã gán cho một cột của nguồn.')
+      return done('Đặt nguồn gốc của nguồn dữ liệu', [src(view), { field: 'goc', label: 'Giá trị gốc', before: (s.goc ?? []).join(', ') || 'không có', after: goc.join(', ') || 'không có' }],
+        [{ method: 'PATCH', path: `/api/admin/lien-thong/nguon/${enc(view)}`, body: { goc } }])
     }
     if (hanhDong === 'xoa-nguon') {
       const s = (m.body?.sources ?? []).find((x) => x.view === view)

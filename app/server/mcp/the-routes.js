@@ -4,6 +4,7 @@
 import { HttpError } from '../errors.js'
 import { KINDS } from './the-loai.js'
 import { allowed } from './reach.js'
+import { isSystemProcess } from '../workflow/system.js'
 
 const NOT_FOUND = 'Không tìm thấy thẻ này hoặc thẻ đã hết hạn.'
 
@@ -21,6 +22,14 @@ export function theRoutes(app, { store, nhatKy }) {
     if (!c) throw new HttpError(404, NOT_FOUND)
     // Checked again at the door: the executor trusts nothing the store was told once.
     if (!c.calls.every((k) => !k.path.includes('?') && allowed(KINDS[c.kind] ?? [], k.method, k.path))) throw new HttpError(409, 'Thẻ này không còn hợp lệ, không có gì được thực hiện.')
+    // Defence in depth: a data-linking card may only complete a task of the platform's own linking process, never an ordinary one.
+    for (const k of c.calls) {
+      if (c.kind !== 'lien-thong' || k.method !== 'POST' || !/^\/api\/tasks\/[^/]+$/.test(k.path)) continue
+      const t = await app.inject({ method: 'GET', url: k.path, headers: { authorization: req.headers.authorization } })
+      let key = null
+      try { key = t.json()?.processKey } catch { /* not JSON */ }
+      if (t.statusCode !== 200 || !isSystemProcess(key)) throw new HttpError(409, 'Thẻ này không còn hợp lệ, không có gì được thực hiện.')
+    }
     const results = c.calls.map(({ method, path }) => ({ method, path, status: null, message: '' }))
     for (const [i, k] of c.calls.entries()) {
       try {
