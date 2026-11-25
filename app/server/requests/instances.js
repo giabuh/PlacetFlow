@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reading a process instance and its variables: plain functions, no I/O.
 import { shownValue } from '../workflow/forms.js'
+import { keyOf } from '../workflow/system.js'
 
 export const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
-export const keyOf = (definitionId) => String(definitionId ?? '').split(':')[0] || null
+export { keyOf }
 // A nameless process is called by its key (forms.js processName); an instance carries only its definition id.
 export const instanceProcess = (h) => h?.processDefinitionName || keyOf(h?.processDefinitionId)
 export const hasApprover = (approvers, username) => String(approvers ?? '').includes(`,${username},`)
@@ -15,7 +16,7 @@ export const shownChanges = (props, changes) => (Array.isArray(changes) ? change
 })
 
 // A review step is any user task whose form has a writable `decision` field (BPMN convention).
-export const isReview = (form) => form.some((p) => p.id === 'decision' && p.writable)
+export const isReview = (form) => Array.isArray(form) && form.some((p) => p.id === 'decision' && p.writable)
 export const parseTrail = (value) => { try { const t = JSON.parse(value || '[]'); return Array.isArray(t) ? t : [] } catch { return [] } }
 // Shown when a later rule check moved an already-approved request to a higher level.
 export const escalationOf = (v, current) => (current && v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null)

@@ -6,6 +6,8 @@ import { configFrom } from './terms.js'
 import { DEMO_ORG, ENTERPRISE_NAME } from './demo.js'
 // The name printed on papers when api.cau_hinh holds none.
 export const ORG_NAME = process.env.ORG_NAME || process.env.SCHOOL_NAME || (DEMO_DATA ? (DEMO_ORG === 'doanh-nghiep' ? ENTERPRISE_NAME : 'TRƯỜNG ĐẠI HỌC PLACETFLOW (BẢN DEMO)') : '')
+// A company's internal approval slip does not carry the national header; a public body's papers do.
+export const NATIONAL_HEADER = !(DEMO_DATA && DEMO_ORG === 'doanh-nghiep')
 const TTL = 30_000
 const ROW = '/data/cau_hinh?select=ten_to_chuc,thuat_ngu,in_quoc_hieu&limit=1'
 
@@ -20,7 +22,7 @@ export function clearConfigCache(value = null) {
 
 export async function readConfig(gw, svc) {
   const [row] = await gw(svc, ROW)
-  return configFrom(row, ORG_NAME)
+  return configFrom(row, ORG_NAME, NATIONAL_HEADER)
 }
 
 export async function loadConfig(gw, svc, log = console) {
@@ -31,6 +33,6 @@ export async function loadConfig(gw, svc, log = console) {
     return value
   } catch (err) {
     log.warn({ err: err.message, detail: err.detail }, 'settings unavailable: using the last known values or the defaults')
-    return cached?.value ?? configFrom(null, ORG_NAME)
+    return cached?.value ?? configFrom(null, ORG_NAME, NATIONAL_HEADER)
   }
 }

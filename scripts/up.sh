@@ -17,6 +17,10 @@ fi
 ./scripts/init-env.sh
 if [ "${SKIP_DOCTOR:-}" != 1 ]; then ./scripts/doctor.sh || { echo "Sửa các mục trên rồi chạy lại (bỏ qua: SKIP_DOCTOR=1)."; exit 1; }; fi
 set -a; . ./.env; set +a
+case "${KEYCLOAK_MODE:-start-dev}" in
+  start-dev | start) ;;
+  *) echo "KEYCLOAK_MODE=$KEYCLOAK_MODE không hợp lệ: để trống hoặc start-dev (bản demo), start (chạy thật sau proxy HTTPS)." >&2; exit 1 ;;
+esac
 export COMPOSE_PATH_SEPARATOR=:
 # --wait also fails on a one-shot container that finished its job (ollama-pull-embed exits 0): only a container that
 # exited with an error or is unhealthy stops the start here. Only the services of the active profiles count: an old container
@@ -26,6 +30,13 @@ docker compose build || { echo "Build image lỗi, hệ thống chưa chạy (xe
 if ! docker compose up -d --wait; then
   bad=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' $(docker compose config --services) | awk '($2 == "exited" && $3 != 0) || $4 == "unhealthy" || $2 == "restarting" || $2 == "created"')
   if [ -n "$bad" ]; then echo "Dịch vụ chưa chạy được:" >&2; echo "$bad" >&2; exit 1; fi
+fi
+# Like the seed below: a failed plugin grant only disables installing plugins, so warn and keep starting.
+./scripts/setup-plugin.sh || echo "Cảnh báo: chưa cài được plugin cho tới khi chạy lại: ./scripts/setup-plugin.sh" >&2
+if [ "${PASSKEY_STEP_UP:-on}" = off ]; then
+  echo "Xác nhận bằng passkey đang tắt (PASSKEY_STEP_UP=off). Gắn lại luồng đăng nhập cũ một lần: ./scripts/setup-passkey.sh --undo" >&2
+else
+  ./scripts/setup-passkey.sh || echo "Cảnh báo: chưa bật được passkey cho tới khi chạy lại: ./scripts/setup-passkey.sh" >&2
 fi
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
 if [ "${MCP_ENABLED:-}" = 1 ]; then ./scripts/setup-mcp.sh; fi
@@ -41,10 +52,11 @@ realm_file="${KEYCLOAK_REALM_FILE:-./platform/keycloak/realm-doanh-nghiep.json}"
 echo ""
 echo "Hệ thống đã sẵn sàng:"
 echo "  Ứng dụng và cổng API: ${PUBLIC_URL:-http://localhost:9080}"
-echo "  Quản trị Keycloak (chỉ trên máy này): http://127.0.0.1:8081/auth/admin"
+echo "  Quản trị Keycloak (chỉ trên máy này): http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8081}/auth/admin"
 echo ""
 echo "Tài khoản trong realm (${realm_file}):"
 jq -r '.users[] | select(.username | startswith("service-account") | not) | "  - " + .username' "$realm_file"
 echo ""
 echo "Xem mật khẩu tài khoản thử: grep '^DEMO_USER_PASSWORD=' .env"
+if [ "${DEMO_DATA:-true}" = false ]; then echo "Xem mật khẩu quan.tri: grep '^QUAN_TRI_PASSWORD=' .env (không có dòng này thì là DEMO_USER_PASSWORD)"; fi
 echo "Xem mật khẩu quản trị Keycloak: grep '^KEYCLOAK_ADMIN_PASSWORD=' .env"

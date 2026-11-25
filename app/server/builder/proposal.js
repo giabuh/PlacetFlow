@@ -31,7 +31,7 @@ export async function proposePart({ description, part, partial, catalog }, deps 
   }
   let aiNgoai = Boolean(message?.fallback)
   const parseAndRepair = (msg) => {
-    try { return repairPart(part, toolArgs(msg, TOOL_NAME), { catalog, base }) } catch { return null }
+    try { return repairPart(part, toolArgs(msg, TOOL_NAME), { catalog, base, description }) } catch { return null }
   }
   let repaired = parseAndRepair(message)
   // When repair drops the whole part on a local call and LLM_FALLBACK=anthropic is set, retry that part once on Claude.

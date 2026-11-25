@@ -33,13 +33,129 @@ test('a quick approval: rows with why, the left-out ones, nothing called before 
   assert.match(page.text, /Duyệt 1 hồ sơ \(tổng 4\.500\.000 đ\)/)
   await page.click('xac-nhan-lam-giup')
   assert.deepEqual(s.calls, [{ path: '/tasks/batch', body: { values: { decision: 'duyet' }, ids: ['f'], troLy } }])
-  assert.deepEqual(s.done, [{ text: 'Đã duyệt 1 hồ sơ.' }])
+  assert.equal(s.done.length, 1)
+  assert.equal(s.done[0].trangThai, 'het')
+  assert.equal(s.done[0].daDuyet, 1)
+  assert.equal(s.done[0].daChon, 1)
+  assert.equal(s.done[0].text, 'Đã duyệt 1/1 hồ sơ.')
 })
 
-test('a done card shows its outcome and no button', async () => {
-  const page = await setup(DUYET, { props: { ketQua: { text: 'Đã duyệt 2 hồ sơ.' } } }).mount()
-  assert.match(page.text, /✓ Đã duyệt 2 hồ sơ\./)
-  assert.equal(page.el('xac-nhan-lam-giup'), null)
+test('three quick-approval outcome states (all / partial / zero), stale link hidden on closed task, lost response, and neutral legacy text-only card', async () => {
+  const hasClass = (page, cls) => Boolean(page.find((p) => String(p.class ?? '').includes(cls)))
+  const hasHref = (page, href) => Boolean(page.find((p) => p.href === href))
+
+  // 1) All approved (structured) -> green ✓ "Đã duyệt 2/2 hồ sơ." and no confirm button
+  const all = await setup(DUYET, { props: { ketQua: { loai: 'duyet-nhanh', trangThai: 'het', daDuyet: 2, daChon: 2, doneIds: ['a', 'f'], boQuaChiTiet: [], text: 'Đã duyệt 2/2 hồ sơ.' } } }).mount()
+  assert.match(all.text, /✓ Đã duyệt 2\/2 hồ sơ\./)
+  assert.equal(hasClass(all, 'bg-green-tint'), true)
+  assert.equal(all.el('xac-nhan-lam-giup'), null)
+
+  // 2) Partial (1/2, second task already handled by someone else) -> amber (no green ✓), shows name + reason, hides stale link, guides "Làm mới Hộp việc"
+  const partial = setup(DUYET, { reply: { done: ['a'], skipped: [{ id: 'f', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt', closed: true }] } })
+  const pPage = await partial.mount()
+  await pPage.click('xac-nhan-lam-giup')
+  assert.equal(partial.done[0].trangThai, 'mot-phan')
+  assert.equal(partial.done[0].daDuyet, 1)
+  assert.equal(partial.done[0].daChon, 2)
+  assert.equal(partial.done[0].text, 'Đã duyệt 1/2 hồ sơ.')
+  assert.equal(partial.done[0].canLamMoi, true)
+  assert.equal(partial.done[0].boQuaChiTiet[0].daXuLy, true)
+  assert.equal(partial.done[0].boQuaChiTiet[0].href, null)
+  // Re-mount with persisted structured ketQua (simulating close & reopen chat)
+  const reopenedPartial = await setup(DUYET, { props: { ketQua: partial.done[0] } }).mount()
+  assert.match(reopenedPartial.text, /Đã duyệt 1\/2 hồ sơ\./)
+  assert.match(reopenedPartial.text, /Tạm ứng/)
+  assert.match(reopenedPartial.text, /Việc này đã được xử lý/)
+  assert.match(reopenedPartial.text, /Làm mới Hộp việc/)
+  assert.equal(hasClass(reopenedPartial, 'bg-amber-tint'), true)
+  assert.equal(hasClass(reopenedPartial, 'bg-green-tint'), false)
+  assert.doesNotMatch(reopenedPartial.text, /✓ Đã duyệt/)
+  assert.equal(hasHref(reopenedPartial, '#/viec/f'), false, 'stale link to already-handled step must be hidden')
+
+  // 3) Zero approved -> red/alert (no green ✓), "Chưa duyệt được hồ sơ nào."
+  const zero = setup(DUYET, { reply: { done: [], skipped: [{ id: 'a', message: 'Việc này đã được xử lý hoặc không còn chờ duyệt', closed: true }, { id: 'f', message: 'Mức tác động Cao, hãy xem từng hồ sơ' }] } })
+  const zPage = await zero.mount()
+  await zPage.click('xac-nhan-lam-giup')
+  assert.equal(zero.done[0].trangThai, 'khong')
+  assert.equal(zero.done[0].text, 'Chưa duyệt được hồ sơ nào.')
+  const reopenedZero = await setup(DUYET, { props: { ketQua: zero.done[0] } }).mount()
+  assert.match(reopenedZero.text, /Chưa duyệt được hồ sơ nào\./)
+  assert.match(reopenedZero.text, /Làm mới Hộp việc/)
+  assert.equal(hasClass(reopenedZero, 'bg-red-tint'), true)
+  assert.equal(hasClass(reopenedZero, 'bg-green-tint'), false)
+  assert.doesNotMatch(reopenedZero.text, /✓ Đã duyệt|✓ Chưa duyệt/)
+  assert.equal(hasHref(reopenedZero, '#/viec/a'), false, 'closed task link hidden')
+  assert.equal(hasHref(reopenedZero, '#/viec/f'), true, 'still-open skipped task keeps link to inspect')
+
+  // 4) Lost response (network drop / 503) -> "Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra."
+  const lostDone = []
+  const lostPage = await mountSfc('features/tro-ly/TheLamGiup.vue', {
+    h: DUYET,
+    callApi: async () => { throw new Error('Failed to fetch') },
+    onXong: (k) => lostDone.push(k),
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await lostPage.click('xac-nhan-lam-giup')
+  assert.equal(lostDone[0].trangThai, 'chua-ro')
+  assert.equal(lostDone[0].text, 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.')
+
+  // 5) Legacy persisted card (text-only without trangThai) -> neutral display (no green ✓)
+  const legacy = await setup(DUYET, { props: { ketQua: { text: 'Đã duyệt 0 hồ sơ. 1 hồ sơ không duyệt.' } } }).mount()
+  assert.match(legacy.text, /Đã duyệt 0 hồ sơ/)
+  assert.equal(hasClass(legacy, 'bg-green-tint'), false)
+  assert.equal(hasClass(legacy, 'bg-paper-soft'), true)
+  assert.doesNotMatch(legacy.text, /✓ Đã duyệt/)
+  assert.equal(legacy.el('xac-nhan-lam-giup'), null)
+
+  // 6) Mixed batch with per-item unconfirmed response (1 confirmed + 1 unconfirmed) -> amber alert, keeps confirmed count, hides links for done+unconfirmed, persists on reopen
+  const mixed = setup(DUYET, {
+    reply: {
+      done: ['a'],
+      skipped: [],
+      unconfirmed: [{ id: 'f', message: 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.' }],
+    },
+  })
+  const mPage = await mixed.mount()
+  await mPage.click('xac-nhan-lam-giup')
+  assert.equal(mixed.done[0].trangThai, 'chua-ro')
+  assert.equal(mixed.done[0].text, 'Đã xác nhận duyệt 1/2 hồ sơ. Một hồ sơ cần làm mới Hộp việc để kiểm tra.')
+  const reopenedMixed = await setup(DUYET, { props: { ketQua: mixed.done[0] } }).mount()
+  assert.match(reopenedMixed.text, /Đã xác nhận duyệt 1\/2 hồ sơ\. Một hồ sơ cần làm mới Hộp việc để kiểm tra\./)
+  assert.match(reopenedMixed.text, /Tạm ứng/)
+  assert.match(reopenedMixed.text, /Làm mới Hộp việc/)
+  assert.equal(hasClass(reopenedMixed, 'bg-amber-tint'), true)
+  assert.equal(hasClass(reopenedMixed, 'bg-green-tint'), false)
+  assert.doesNotMatch(reopenedMixed.text, /✓ Đã/)
+  assert.equal(hasHref(reopenedMixed, '#/viec/a'), false, 'confirmed done task link hidden')
+  assert.equal(hasHref(reopenedMixed, '#/viec/f'), false, 'unconfirmed task link hidden until refresh')
+
+  // 7) 409 conflict while task is still open (no closed: true) -> keeps Mở ↗ link so user can open & inspect
+  const openConflict = setup(DUYET, {
+    reply: {
+      done: [],
+      skipped: [{ id: 'a', message: 'Hồ sơ vừa có xung đột cập nhật nhưng việc vẫn đang mở, hãy mở hồ sơ để kiểm tra' }],
+      unconfirmed: [],
+    },
+  })
+  const ocPage = await openConflict.mount()
+  await ocPage.click('xac-nhan-lam-giup')
+  const reopenedConflict = await setup(DUYET, { props: { ketQua: openConflict.done[0] } }).mount()
+  assert.match(reopenedConflict.text, /Chưa duyệt được hồ sơ nào\./)
+  assert.equal(hasHref(reopenedConflict, '#/viec/a'), true, 'still-open conflict task must keep Mở ↗ link')
+
+  // 8) Form 404 whose task cross-check failed (refresh: true, NO closed: true) -> shows Làm mới Hộp việc while keeping Mở ↗ link
+  const formCheckErr = setup(DUYET, {
+    reply: {
+      done: [],
+      skipped: [{ id: 'a', message: 'Không xác nhận được trạng thái việc khi đọc biểu mẫu. Hãy làm mới Hộp việc để kiểm tra.', refresh: true }],
+    },
+  })
+  const fcePage = await formCheckErr.mount()
+  await fcePage.click('xac-nhan-lam-giup')
+  const reopenedFce = await setup(DUYET, { props: { ketQua: formCheckErr.done[0] } }).mount()
+  assert.match(reopenedFce.text, /Chưa duyệt được hồ sơ nào\./)
+  assert.match(reopenedFce.text, /Làm mới Hộp việc/)
+  assert.equal(hasHref(reopenedFce, '#/viec/a'), true, 'unverified form-404 task without closed:true keeps Mở ↗ link')
 })
 
 test('a return fills the open task, or goes to it first; nothing is sent', async () => {
@@ -70,14 +186,35 @@ test('the order only sorts the inbox view', async () => {
   assert.deepEqual(s.calls, [])
 })
 
-test('reminders: one press per row; a hand-over asks for its reason before sending', async () => {
+test('reminders: one press per row shows truthful queued/repeat/no-recipient status; a hand-over asks for its reason before sending', async () => {
   const nhac = { viec: 'nhac', tieuDe: 'Nhắc', troLy: { viec: 'nhac', cau: 'nhắc' }, boQua: [],
-    muc: [{ id: 'overdue:a', dong: '2 hồ sơ', lyDo: 'Gửi một tin nhắc', body: { key: 'overdue:a' } }], xacNhan: { nhan: 'Gửi nhắc', cach: 'tung-dong', url: '/api/ban-tin/nhac' } }
-  const s = setup(nhac, { reply: { daGui: 1 } })
+    muc: [{ id: 'overdue:a', dong: '7 hồ sơ', lyDo: 'Gửi một tin nhắc', body: { key: 'overdue:a' } }], xacNhan: { nhan: 'Gửi nhắc', cach: 'tung-dong', url: '/api/ban-tin/nhac' } }
+  const queuedReply = {
+    daGui: 2, trangThai: 'da-xep-hang', soHoSo: 7, daNhacTruocDo: 0, kenh: 'Mattermost',
+    nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+    daNhac: [],
+    thongBao: 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.',
+  }
+  const s = setup(nhac, { reply: queuedReply })
   const page = await s.mount()
   await page.click('gui-overdue:a')
   assert.deepEqual(s.calls, [{ path: '/ban-tin/nhac', body: { key: 'overdue:a' } }])
-  assert.deepEqual(s.done, [{ gui: { 'overdue:a': 'ok' } }])
+  assert.equal(s.done.length, 1)
+  assert.equal(s.done[0].gui['overdue:a'].trangThai, 'da-xep-hang')
+  assert.equal(s.done[0].gui['overdue:a'].text, 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.')
+
+  const textOf = (n) => (n ? n.text + n.children.map(textOf).join('') : '')
+  // Rendered assistant card with queued, repeat, and no-recipient outcomes never claims "Đã gửi"
+  const renderedQueued = await setup(nhac, { props: { ketQua: s.done[0] } }).mount()
+  assert.match(textOf(renderedQueued.el('gui-kq-overdue:a')), /Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn\./)
+  assert.doesNotMatch(renderedQueued.text, /Đã gửi/)
+
+  const renderedRepeat = await setup(nhac, { props: { ketQua: { gui: { 'overdue:a': { trangThai: 'da-nhac-hom-nay', tone: 'wait', text: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.', detail: '' } } } } }).mount()
+  assert.match(textOf(renderedRepeat.el('gui-kq-overdue:a')), /Lời nhắc cho mục này đã được xếp hàng hôm nay\./)
+  assert.doesNotMatch(textOf(renderedRepeat.el('gui-kq-overdue:a')), /✓/)
+
+  const renderedNone = await setup(nhac, { props: { ketQua: { gui: { 'overdue:a': { trangThai: 'khong-co-nguoi-nhan', tone: 'neutral', text: 'Không có người duyệt nào khác để nhắc.', detail: '' } } } } }).mount()
+  assert.match(textOf(renderedNone.el('gui-kq-overdue:a')), /Không có người duyệt nào khác để nhắc\./)
 
   const giao = { viec: 'giao-tam', tieuDe: 'Giao tạm', troLy: { viec: 'giao-tam', cau: 'giao tạm cho Quân' }, boQua: [],
     muc: [{ id: 't1', dong: 'Mua máy in · chờ 5 ngày', lyDo: 'x' }, { id: 't2', dong: 'Mua bàn · chờ 4 ngày', lyDo: 'x' }],
@@ -96,5 +233,5 @@ test('skipping does nothing but say so', async () => {
   const s = setup(DUYET)
   await (await s.mount()).click('bo-qua-lam-giup')
   assert.deepEqual(s.calls, [])
-  assert.deepEqual(s.done, [{ boQua: true, text: 'Đã bỏ qua, không có gì được làm.' }])
+  assert.deepEqual(s.done, [{ boQua: true, trangThai: 'bo-qua', text: 'Đã bỏ qua, không có gì được làm.' }])
 })

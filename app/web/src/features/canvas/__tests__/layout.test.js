@@ -12,7 +12,7 @@ import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.j
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
 import { availableTemplates } from '../../../../../server/workflow/templates.js'
-import { SOURCES } from '../../../../../test/support/test-sources.js'
+import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.js'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const built = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../../processes/specs/duyet-de-cuong.json', import.meta.url), 'utf8'))), SOURCES)

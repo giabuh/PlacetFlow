@@ -110,6 +110,12 @@ test('live requests: pending at a step, approved once its slip is issued, not on
   assert.deepEqual([nodeOf(g, 'Request:pi:pi-2').props.status, nodeOf(g, 'Request:pi:pi-2').props.decidedAt], ['approved', '2026-10-20'])
   assert.ok(nodeOf(g, 'Decision:pi:pi-2:0'))
   assert.equal(nodeOf(project(rows({ revoked: ['d0000000-0000-0000-0000-000000000001'] })), 'Request:pi:pi-2').props.status, 'other')
+  // Re-issued: the newer slip counts, in whatever order the ledger answers.
+  const again = { id: 'd0000000-0000-0000-0000-000000000002', process_instance_id: 'pi-2', issued_at: '2026-10-25T03:00:00Z', template: 'phieu-phe-duyet' }
+  const old = rows().documents[0]
+  for (const documents of [[old, again], [again, old]]) {
+    assert.equal(nodeOf(project(rows({ documents, revoked: [old.id] })), 'Request:pi:pi-2').props.status, 'approved')
+  }
 })
 
 test('a trail entry without a time does not fail the projection', () => {

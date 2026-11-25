@@ -2,15 +2,16 @@
 <!-- New request for the process `processKey` (route #/quy-trinh/:key); its form comes from the BPMN file. Kept alive by App.vue,
      so a half-filled form survives a visit to another page and is reset only when another process is opened or it is sent. -->
 <script setup>
-import { ref, computed, watch, inject, nextTick } from 'vue'
+import { ref, computed, watch, inject, nextTick, onActivated } from 'vue'
 import { api } from '../../core/api.js'
 import { t, T } from '../../core/terms.js'
 import { mergeDraft, keepValues } from './assistance.js'
-import { layNhap } from '../tro-ly/nhap.js'
+import { layNhap, nhapMoi } from '../tro-ly/nhap.js'
 import { RUN, REFRESH, NAVIGATE } from '../../core/run.js'
 import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
 import { textarea } from '../../ui/classes.js'
 import { processTitle } from '../../layout/nav.js'
+import { toast } from '../../ui/toast.js'
 import { matchingWarnings } from '../bai-hoc/lessons.js'
 import Fields from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -21,7 +22,7 @@ import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
-const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String })
+const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String, callApi: { type: Function, default: api } })
 // A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
 function toField(id) {
   const el = document.getElementById(`f-${id}`)
@@ -54,18 +55,30 @@ async function loadLessons(processId, key) {
   } catch { /* advisory only */ }
 }
 
+function applyNhap(nhap) {
+  values.value = nhap ? mergeDraft({}, nhap.values) : {}
+  prompt.value = nhap?.cau ?? ''
+  preflight.value = null
+  notice.value = nhap ? 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.' : ''
+  tuTroLy.value = !!nhap
+  tuTroLyNgoai.value = !!nhap?.aiNgoai
+}
+
 function pick(p) {
   selected.value = p
   loadLessons(p.id, p.key)
   // A draft the assistant made for this process opens filled once; the person checks it before Gửi.
-  const nhap = layNhap(p.key)
-  values.value = nhap ? mergeDraft({}, nhap.values) : {}
-  prompt.value = nhap?.cau ?? ''
-  preflight.value = null
-  notice.value = nhap ? 'Trợ lý đã điền sẵn từ câu bạn hỏi. Hãy kiểm tra từng ô trước khi gửi.' : ''
-  tuTroLy.value = !!nhap
-  tuTroLyNgoai.value = !!nhap?.aiNgoai
+  applyNhap(layNhap(p.key))
 }
+
+// Re-apply when the user edits the draft in chat and presses "Mở bản nháp" while this form is already open or kept alive.
+function loadPendingNhap() {
+  if (!selected.value) return
+  const nhap = layNhap(selected.value.key)
+  if (nhap) applyNhap(nhap)
+}
+watch(nhapMoi, loadPendingNhap)
+onActivated(loadPendingNhap)
 
 // Every refresh brings new process objects: compare by key so the form is kept unless another process is opened.
 watch(() => [props.processKey, props.processes], ([key, list]) => {
@@ -139,14 +152,16 @@ const upload = (event, id) => run('Đang tải tệp…', async () => {
 const submit = () => run('Đang gửi…', async () => {
   const processId = selected.value.id
   try {
-    await api('/requests', { method: 'POST', body: { processId, values: sendValues(selected.value.fields, values.value) } })
+    await props.callApi('/requests', { method: 'POST', body: { processId, values: sendValues(selected.value.fields, values.value) } })
   } catch (e) {
     await onStale(e, processId)
     return
   }
+  const name = processTitle(selected.value)
   pick(selected.value)
   await refresh()
   navigate('mine')
+  toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })
 })
 </script>
 

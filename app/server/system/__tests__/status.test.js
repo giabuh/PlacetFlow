@@ -134,6 +134,14 @@ test('platform checks: ollama model loading vs ready, and anthropic key check wi
   assert.equal(anthropicFetched, false)
   assert.equal(aiAnthropic.ok, true)
   assert.equal(aiAnthropic.note, 'Cấu hình có khóa, chưa gọi thử')
+
+  const aiOf = async (env) => (await runChecks(createChecks({ fetch: anthropicFetch, gw: async () => ({ name: 'default', version: '7.1.0' }), bffToken: async () => 'svc', env })))
+    .find((r) => r.id === 'ai')
+  const aiOpenai = await aiOf({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test', OPENAI_MODEL: 'gpt-x' })
+  assert.deepEqual([aiOpenai.ok, aiOpenai.note], [true, 'Cấu hình có khóa, chưa gọi thử'])
+  assert.equal((await aiOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x' })).note, 'Chưa cấu hình khóa API')
+  assert.equal((await aiOf({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test' })).note, 'Chưa cấu hình tên model (OPENAI_MODEL)')
+  assert.equal(anthropicFetched, false)
 })
 
 test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-thong, 200 with 6 services and 5s cache', async () => {

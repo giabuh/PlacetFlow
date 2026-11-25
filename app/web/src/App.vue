@@ -27,11 +27,14 @@ import Users from './features/org/Users.vue'
 import Units from './features/org/Units.vue'
 import Roles from './features/org/Roles.vue'
 import SystemStatus from './features/system/SystemStatus.vue'
+import PluginAdmin from './features/system/PluginAdmin.vue'
 import Settings from './features/org/Settings.vue'
 import BanDo from './features/ekg/BanDo.vue'
 import BaiHoc from './features/bai-hoc/BaiHoc.vue'
+import Passkey from './features/account/Passkey.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
+import XemTep from './features/ban-sao/XemTep.vue'
 import QuyChe from './features/quy-che/QuyChe.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
@@ -168,13 +171,13 @@ const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tas
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.js shown).
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
-  if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
+  if (['users', 'units', 'roles', 'system', 'plugins'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (['banSao', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
@@ -255,9 +258,11 @@ onBeforeUnmount(() => {
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
+    <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <KetNoiAI v-if="route.name === 'ketNoiAI'" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
+    <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
@@ -266,6 +271,7 @@ onBeforeUnmount(() => {
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
+    <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"

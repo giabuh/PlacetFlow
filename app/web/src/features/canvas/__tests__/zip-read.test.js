@@ -80,6 +80,9 @@ test('readPicked', async () => {
   const big = { name: 'a.dmn', size: 262145, arrayBuffer: async () => { read = true; return new ArrayBuffer(1) } }
   await assert.rejects(readPicked([big]), { message: 'Tệp "a.dmn" vượt quá 256 KB' })
   assert.equal(read, false)
+  const hugeZip = { name: 'p.zip', size: 3 * 1024 * 1024 + 1, arrayBuffer: async () => { read = true; return new ArrayBuffer(1) } }
+  await assert.rejects(readPicked([hugeZip]), { message: 'Tệp nén vượt quá 3 MB' })
+  assert.equal(read, false)
   await assert.rejects(readPicked([]), { message: 'Hãy chọn tệp gói' })
   await assert.rejects(readPicked([f('a.txt', 'q')]), { message: 'Tên tệp "a.txt" không hợp lệ' })
   await assert.rejects(readPicked([f('p.zip', zip), f('a.dmn', 'q')]), { message: 'Chỉ chọn một tệp .zip hoặc các tệp .bpmn20.xml và .dmn' })

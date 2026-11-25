@@ -11,6 +11,7 @@ import { HttpError } from '../../../server/errors.js'
 import { parseXml, byTag, NS } from '../../../server/workflow/bpmn.js'
 import { flowGraph, planSteps, graphJson, requesterGraph } from '../../../server/workflow/progress.js'
 import { SOURCES } from '../../../test/support/test-sources.js'
+import MST_CHECK from '../../../server/plugins/__tests__/fixtures/mst-check.json' with { type: 'json' }
 import { templateSummary } from '../../../server/ekg/narrate.js'
 import { createHoiDap } from '../../../server/ekg/hoi-dap.js'
 import * as F from '../fixtures.js'
@@ -230,6 +231,7 @@ async function real(user, { empty = false, other = false, flagNote = false, star
     if (path === '/data/cau_hinh?on_conflict=id') return [opts.body]
     if (path.startsWith('/data/cau_hinh?')) return []
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
+    if (path.startsWith('/data/plugin?')) return [{ id: MST_CHECK.id, version: MST_CHECK.version, enabled: true, manifest: MST_CHECK }]
     if (path.startsWith('/data/document_events?')) return empty ? [] : [{ document_id: DOC, kind: 'cap', at: ago(8) }]
     if (path.startsWith('/data/document_list?')) return empty ? [] : DOCS
     if (path.startsWith('/data/documents?')) return empty ? [] : DOCS.map(({ status, ...d }) => ({ ...d, process_instance_id: 'p4' }))
@@ -477,7 +479,7 @@ test('the mock catalog, forms and step names are those of the bundled BPMNs', as
 test('mock requests and documents have the BFF shape (the api.requests and api.document_list rows plus what the routes add)', async () => {
   sameShape(await realAll('sv', ['/api/requests']), [F.requests()])
   sameShape([...await realAll('ctsv', ['/api/documents']), ...await realAll('sv', ['/api/documents'])],
-    ['canbo.ctsv', '2280600001'].map((u) => F.documents(u).map((d) => ({ ...d, can_revoke: false }))))
+    ['canbo.ctsv', '2280600001'].map((u) => F.documents(u).map((d) => ({ ...d, can_revoke: false, can_reissue: false }))))
 })
 
 test('mock documents/quyen has the BFF shape', async () => {
@@ -632,9 +634,9 @@ test('the mock specs are what normalizeSpec gives back, so the mock opens them a
 })
 
 test('the mock suggestion has the BFF shape in all three parts', async () => {
-  const real1 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 1 }]])
-  const real2 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 2, partial: real1[0].spec }]])
-  const real3 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình', part: 3, partial: real2[0].spec }]])
+  const real1 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình, trên 20 triệu thì lưu ý', part: 1 }]])
+  const real2 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình, trên 20 triệu thì lưu ý', part: 2, partial: real1[0].spec }]])
+  const real3 = await realAll('admin', [[`${BUILDER}/suggest`, { description: 'Mô tả đủ dài của một quy trình, trên 20 triệu thì lưu ý', part: 3, partial: real2[0].spec }]])
   for (const [answer, part] of [[real1[0], 1], [real2[0], 2], [real3[0], 3]]) {
     assert.equal(answer.status, 'ok')
     sameShape([answer], [B.suggestAnswer(part)])

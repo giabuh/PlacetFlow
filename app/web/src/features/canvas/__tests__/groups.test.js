@@ -10,7 +10,7 @@ import { checkGraphShape } from '../../../../../server/canvas/shape.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
 import { availableTemplates } from '../../../../../server/workflow/templates.js'
-import { SOURCES } from '../../../../../test/support/test-sources.js'
+import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.js'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const graphOf = (path) => {

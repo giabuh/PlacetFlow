@@ -14,7 +14,11 @@ app.get('/api/documents', async (req) => {
   const svc = await bffToken()
   const rows = await gw(req.user.token, '/data/document_list?order=issued_at.desc')
   const labels = await docLabels(svc, rows.map((r) => r.process_key))
-  return rows.map((r) => ({ ...r, doc_type_label: labelOf(labels, r), can_revoke: r.status !== 'da-thu-hoi' && req.user.roles.includes(r.issuer_group) }))
+  return rows.map((r) => {
+    const issuer = req.user.roles.includes(r.issuer_group)
+    return { ...r, doc_type_label: labelOf(labels, r), can_revoke: r.status !== 'da-thu-hoi' && issuer,
+      can_reissue: r.status === 'da-thu-hoi' && !r.replaced_by && issuer }
+  })
 })
 
 // Whether the user is in a group that issued papers: only those groups get the Văn bản page (a holder opens a paper
@@ -64,11 +68,15 @@ app.get('/api/documents/:id/pdf', async (req, reply) => {
 })
 
 app.post('/api/documents/:id/revoke', async (req) => {
-  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : ''
-  if (!reason || reason.length > 500) throw new HttpError(400, 'Hãy nhập lý do thu hồi (tối đa 500 ký tự)')
   const doc = await visibleDocument(req.user, req.params.id)
   if (!req.user.roles.includes(doc.issuer_group)) throw new HttpError(403, `Chỉ ${await w('donVi')} đã cấp ${await w('vanBan')} được thu hồi`)
   if (doc.status === 'da-thu-hoi') throw new HttpError(409, `${await W('vanBan')} này đã bị thu hồi`)
+  const loai = req.body?.loai
+  const ghiChu = typeof req.body?.ghiChu === 'string' ? req.body.ghiChu.trim() : ''
+  if (!LOAI_THU_HOI.includes(loai)) throw new HttpError(400, 'Hãy chọn loại lý do thu hồi')
+  if (!ghiChu || ghiChu.length > 400) throw new HttpError(400, 'Hãy ghi chú lý do thu hồi (tối đa 400 ký tự)')
+  // "<kind>: <note>": the public page shows the kind only (api.revoke_kind).
+  const reason = `${loai}: ${ghiChu}`
   try {
     await gw(await bffToken(), '/data/rpc/revoke_document', { method: 'POST', body: { p: { id: doc.id, reason, actor: req.user.username } } })
   } catch (e) {
@@ -78,4 +86,30 @@ app.post('/api/documents/:id/revoke', async (req) => {
   }
   return { ok: true }
 })
+
+// Re-issuing a revoked document: the group that issued it, once, from the request's data with corrections.
+async function reissuable(req) {
+  const doc = await visibleDocument(req.user, req.params.id)
+  if (!req.user.roles.includes(doc.issuer_group)) throw new HttpError(403, `Chỉ ${await w('donVi')} đã cấp ${await w('vanBan')} được cấp lại`)
+  if (doc.status !== 'da-thu-hoi') throw new HttpError(409, `Chỉ cấp lại ${await w('vanBan')} đã thu hồi`)
+  if (doc.replaced_by) throw new HttpError(409, `${await W('vanBan')} này đã được cấp lại`)
+  return doc
 }
+
+app.get('/api/documents/:id/cap-lai', async (req) => {
+  await reissuable(req)
+  return { fields: await ctx.reissueFields(req.params.id) }
+})
+
+app.post('/api/documents/:id/cap-lai', async (req) => {
+  const ghiChu = typeof req.body?.ghiChu === 'string' ? req.body.ghiChu.trim() : ''
+  if (!ghiChu || ghiChu.length > 300) throw new HttpError(400, 'Hãy ghi lý do cấp lại (tối đa 300 ký tự)')
+  const values = req.body?.values ?? {}
+  if (typeof values !== 'object' || Array.isArray(values)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')
+  const doc = await reissuable(req)
+  return { id: await ctx.reissue(doc, values, { actor: req.user.username, note: ghiChu }) }
+})
+}
+
+// The kinds of a revocation's reason; api.revoke_kind (app/sql/003_ledger.sql) lists the same words.
+export const LOAI_THU_HOI = ['Cấp nhầm', 'Thông tin trên văn bản sai', 'Hết nhu cầu sử dụng', 'Lý do khác']

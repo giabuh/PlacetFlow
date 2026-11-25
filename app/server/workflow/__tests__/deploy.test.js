@@ -315,3 +315,17 @@ test('the system process deploys from its folder without package checks, once pe
     rmSync(other, { recursive: true, force: true })
   }
 })
+
+test('a bundled process never gets plugins: one with a plugin topic is skipped, and an upload checks only enabled ones', async () => {
+  const withPlugin = BPMN.replace('<startEvent id="s"/>', '<startEvent id="s"/><serviceTask id="px" flowable:type="external-worker" flowable:topic="plugin.mst-check.v1"/>')
+    .replace('<dataObject id="screeningRule"', '<dataObject id="plugin_px" name="plugin_px"><extensionElements><flowable:value>{"plugin":"mst-check","major":1,"config":{},"inputs":{}}</flowable:value></extensionElements></dataObject><dataObject id="screeningRule"')
+  const dir = bundleDir({ 'thu-nghiem.bpmn20.xml': withPlugin, 'thu-nghiem.dieu-kien.dmn': DMN })
+  try {
+    const s = fake()
+    const log = recorder()
+    await deployBundled(s.gw, 'svc', dir, SOURCES, log)
+    assert.deepEqual([s.deps.length, log.errors.length], [0, 1])
+    assert.match(log.errors[0][0].err.message, /chưa được cài hoặc đang tắt/)
+  } finally { rmSync(dir, { recursive: true }) }
+  await assert.rejects(deployPackage(fake().gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: withPlugin }, { name: 'a.dmn', xml: DMN }], SOURCES, new Map()), /chưa được cài hoặc đang tắt/)
+})

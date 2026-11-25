@@ -4,19 +4,26 @@
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import { input, textarea } from '../../ui/classes.js'
+import PhotoInput from './device/PhotoInput.vue'
+import SignaturePad from './device/SignaturePad.vue'
+import LocationInput from './device/LocationInput.vue'
+import ScanInput from './device/ScanInput.vue'
 
-defineProps({ fields: { type: Array, required: true } })
+// task: the open task this form belongs to, so a reviser still sees the request's earlier photos and signature.
+defineProps({ fields: { type: Array, required: true }, task: { type: String, default: '' } })
 const values = defineModel({ type: Object, required: true })
 const emit = defineEmits(['upload'])
 // Fields people write sentences in (an opinion, a reason, a note): a box that wraps and grows with the text.
 const PROSE = new Set(['comment', 'exceptionNote', 'lyDo', 'note', 'ghiChuPhong'])
+const DEVICE = { photo: PhotoInput, signature: SignaturePad, location: LocationInput, scan: ScanInput }
 const uploaded = (key) => (key ? `Đã tải lên: ${key.split('/').pop()}` : undefined)
 </script>
 
 <template>
   <UiField v-for="f in fields.filter((x) => x.writable)" :key="f.id" :id="`f-${f.id}`" :label="f.name" :required="f.required"
-    :wide="f.type === 'string'" :hint="f.id === 'attachment' ? uploaded(values[f.id]) : undefined">
-    <UiSelect v-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required"
+    :wide="f.type === 'string' || !!f.device" :hint="f.id === 'attachment' ? uploaded(values[f.id]) : undefined">
+    <component :is="DEVICE[f.device]" v-if="DEVICE[f.device]" :id="`f-${f.id}`" v-model="values[f.id]" v-bind="f.device === 'photo' || f.device === 'signature' ? { task } : {}" />
+    <UiSelect v-else-if="f.type === 'enum'" :id="`f-${f.id}`" v-model="values[f.id]" :required="f.required"
       :options="[{ value: '', label: 'Chọn…', disabled: true }, ...f.enumValues.map((o) => ({ value: o.id, label: o.name }))]" />
     <input v-else-if="f.id === 'attachment'" :id="`f-${f.id}`" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt"
       class="w-full text-small file:mr-3 file:h-9 file:cursor-pointer file:rounded-button file:border file:border-ash file:bg-canvas file:px-3.5 file:text-body file:font-medium hover:file:bg-paper"

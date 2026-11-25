@@ -25,8 +25,10 @@ Chọn theo vai trò của bạn.
 | [Dùng cho tổ chức khác](guides/DEPLOY_FOR_ORGANIZATION.md) | Triển khai sạch, không dữ liệu mẫu |
 | [Cấu hình](guides/CONFIGURATION.md) | Tệp cấu hình, tên và từ ngữ, vai trò, nạp dữ liệu; mẫu [`.env.example`](../.env.example) |
 | [Thêm quy trình](guides/ADD_A_PROCESS.md) | Khung vẽ, tệp BPMN và bảng luật DMN |
+| [Viết một plugin](guides/VIET_PLUGIN.md) | Khối mới cho khung vẽ chạy ngoài lõi: bản kê khai, vòng nhận việc, an toàn; hợp đồng API ở [`schema/plugin-api.openapi.yaml`](schema/plugin-api.openapi.yaml) |
 | [Đăng nhập Google](guides/SSO_GOOGLE.md) | SSO bằng Google Workspace |
 | [Nâng cấp](guides/UPGRADING.md) | Máy đã cài bản cũ |
+| [Vận hành](guides/VAN_HANH.md) | Nâng lên bản mới, khởi động lại Keycloak, xoay secret plugin, khôi phục, kiểm hệ thống đang chạy |
 
 ## Lập trình viên
 

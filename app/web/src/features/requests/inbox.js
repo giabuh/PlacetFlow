@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&ai=<verdict>&muc=<level> query.
+// Filters of the task inbox: pure functions over the rows of GET /api/tasks and the #/viec?quy-trinh=<key>&buoc=<stepKey>&ai=<verdict>&muc=<level> query.
 import { VERDICT_LABEL, IMPACT_LABEL } from '../../ui/status.js'
 import { t, T } from '../../core/terms.js'
 
@@ -11,9 +11,10 @@ export const AI_FILTERS = [
 
 export const IMPACT_FILTERS = [['', 'Tất cả'], ...['thap', 'trung-binh', 'cao', 'nghiem-trong'].map((v) => [v, IMPACT_LABEL[v]])]
 
-// Bulk approval takes what the AI found valid and the graph rates below Cao or does not rate (not an expense process); a level that
-// could not be computed (impactFailed, also an expense request without a valid amount) is read one by one. The BFF skips the rest as well.
-export const batchable = (t) => t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
+// Bulk approval takes only confirmed review steps (excluding the user's own requests) that the AI found valid and the graph
+// rates below Cao or does not rate (not an expense process); a level that could not be computed (impactFailed) is read one by one.
+// The BFF checks everything again.
+export const batchable = (t) => !t.ownRequest && t.review === true && t.aiVerdict === 'hop-le' && !t.impactFailed && t.impactLevel !== 'cao' && t.impactLevel !== 'nghiem-trong'
 
 // System tasks (a source confirmation) have no initiator.
 export const senderName = (t) => t.initiator || 'Hệ thống'
@@ -22,8 +23,8 @@ export const senderName = (t) => t.initiator || 'Hệ thống'
 export const BATCH_LIMIT = 100
 
 // An empty filter matches every task; every filter must match, and the order of the list is kept.
-export function filterTasks(tasks, { process = '', ai = '', muc = '' } = {}) {
-  return tasks.filter((t) => (!process || t.processKey === process) && (!ai || t.aiVerdict === ai) && (!muc || t.impactLevel === muc))
+export function filterTasks(tasks, { process = '', buoc = '', ai = '', muc = '' } = {}) {
+  return tasks.filter((t) => (!process || t.processKey === process) && (!buoc || t.taskDefinitionKey === buoc) && (!ai || t.aiVerdict === ai) && (!muc || t.impactLevel === muc))
 }
 
 // One entry per process that has tasks (a task without processKey cannot be filtered by process, so it is not counted), by name.
@@ -45,13 +46,14 @@ export const processName = (t) => t.process || t.processKey || '—'
 // kept even when no task has it (a typo, or its last task was just approved), so the filter never silently widens.
 export function readFilter(query = {}) {
   const process = typeof query['quy-trinh'] === 'string' ? query['quy-trinh'] : ''
+  const buoc = typeof query.buoc === 'string' ? query.buoc : ''
   const ai = AI_FILTERS.some(([value]) => value === query.ai) ? query.ai : ''
   const muc = IMPACT_FILTERS.some(([value]) => value === query.muc) ? query.muc : ''
-  return { process, ai, muc }
+  return { process, buoc, ai, muc }
 }
 
 // Filter → route query for navigate('tasks', {}, query); routeOf leaves the empty values out.
-export const filterQuery = ({ process = '', ai = '', muc = '' } = {}) => ({ 'quy-trinh': process, ai, muc })
+export const filterQuery = ({ process = '', buoc = '', ai = '', muc = '' } = {}) => ({ 'quy-trinh': process, buoc, ai, muc })
 
 // Options of the process select: all tasks first (every task, also those without processKey), then one per process.
 // A selected key that no task has gets a readable placeholder, never the raw key.
@@ -67,17 +69,20 @@ export function processOptions(tasks, selected = '') {
 export async function approveInBatches(ids, send, size = BATCH_LIMIT) {
   let done = 0
   let skipped = 0
+  let unconfirmed = 0
   try {
     for (const chunk of batches(ids, size)) {
       const result = await send(chunk)
       done += result.done.length
       skipped += result.skipped.length
+      unconfirmed += result.unconfirmed?.length ?? 0
     }
   } catch (e) {
-    if (!done && !skipped) throw e
-    throw new Error(`Đã duyệt ${done}, bỏ qua ${skipped} trước khi gặp lỗi: ${e?.message || 'Lỗi không rõ'}`)
+    if (!done && !skipped && !unconfirmed) throw e
+    const extra = unconfirmed ? `, chưa xác nhận ${unconfirmed}` : ''
+    throw new Error(`Đã duyệt ${done}, bỏ qua ${skipped}${extra} trước khi gặp lỗi: ${e?.message || 'Lỗi không rõ'}`)
   }
-  return { done, skipped }
+  return unconfirmed ? { done, skipped, unconfirmed } : { done, skipped }
 }
 
 // Splits ids into calls the batch endpoint accepts.

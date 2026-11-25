@@ -86,11 +86,35 @@ test('NGSI-LD: single relationship without datasetId, several with distinct ones
 
 test('null props are left out of both formats', () => {
   const req = { key: 'Request:pi:1', kind: 'Request', label: 'R', props: { amount: 5, decidedAt: null, category: undefined }, source: { kind: 'flowable' }, tu: 't' }
-  const doc = JSON.stringify(toJsonLd({ nodes: [req], edges: [] }))
-  assert.ok(doc.includes('placetflow:amount') && !doc.includes('decidedAt') && !doc.includes('category'))
+  const node = JSON.stringify(toJsonLd({ nodes: [req], edges: [] })['@graph'][0])
+  assert.ok(node.includes('placetflow:amount') && !node.includes('decidedAt') && !node.includes('category'))
   const [e] = toNgsiLd({ nodes: [req], edges: [] })
   assert.deepEqual(e.amount, { type: 'Property', value: 5 })
   assert.ok(!('decidedAt' in e) && !JSON.stringify(e).includes('null'))
+})
+
+test('JSON-LD follows W3C JSON-LD 1.1: explicit @version, named graph @id/@type, and XSD temporal types', () => {
+  const doc = toJsonLd({
+    nodes: [
+      { key: 'Request:pi:1', kind: 'Request', label: 'Mua máy in', props: { amount: 25000000, submittedAt: '2026-11-20', decidedAt: '2026-11-20' }, source: { kind: 'flowable' }, tu: '2026-11-20T11:21:27Z' },
+      { key: 'Decision:pi:1:0', kind: 'Decision', label: 'Duyệt', props: { decision: 'duyet', at: '2026-11-20', step: 'TP duyệt' }, source: { kind: 'flowable' }, tu: '2026-11-20T11:16:50Z' },
+    ],
+    edges: [{ src: 'Decision:pi:1:0', dst: 'Request:pi:1', kind: 'on', props: {}, tu: '' }],
+    ngay: '2026-11-24', at: '2026-11-24T06:00:00.000Z', limited: false,
+  })
+  assert.equal(doc['@context']['@version'], 1.1)
+  assert.equal(doc['@id'], 'urn:placetflow:Snapshot:2026-11-24:2026-11-24T06:00:00.000Z')
+  assert.deepEqual(doc['@type'], ['dcat:Dataset', 'prov:Entity'])
+  assert.deepEqual(doc['@context']['dct:created'], { '@type': 'xsd:dateTime' })
+  assert.deepEqual(doc['@context']['prov:generatedAtTime'], { '@type': 'xsd:dateTime' })
+  for (const p of ['asOf', 'submittedAt', 'decidedAt', 'at', 'issuedAt', 'purchasedAt', 'expiresAt']) {
+    assert.deepEqual(doc['@context'][`placetflow:${p}`], { '@type': 'xsd:date' }, p)
+  }
+  const current = toJsonLd({ nodes: [], edges: [], ngay: null, at: '2026-11-24T06:00:00.000Z', limited: false })
+  assert.equal(current['@id'], 'urn:placetflow:Snapshot:current:2026-11-24T06:00:00.000Z')
+  for (const o of [doc, ...doc['@graph']]) {
+    assert.match(o['@id'], /^urn:placetflow:[^\s<>"{}|\\^`]+$/)
+  }
 })
 
 test('usernames, vendor accounts and key-valued labels never leave', () => {

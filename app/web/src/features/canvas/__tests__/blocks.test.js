@@ -7,7 +7,7 @@ import { KINDS, portsOf } from '../model/contract.js'
 import { checkGraphShape } from '../../../../../server/canvas/shape.js'
 
 const ok = (g) => assert.deepEqual(checkGraphShape(g).findings, [])
-const SINGLE = KINDS.filter((k) => k !== 'start' && k !== 'approvalTask' && k !== 'issueTask')
+const SINGLE = KINDS.filter((k) => k !== 'start' && k !== 'approvalTask' && k !== 'issueTask' && k !== 'plugin') // a plugin block needs a manifest: plugin-block.test.js
 
 test('newGraph passes the shape check and has the Decision 6 blocks', () => {
   const g = newGraph({ managers: ['a'] })

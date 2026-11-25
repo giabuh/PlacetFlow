@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { SOURCES } from '../../test/support/test-sources.js'
 import { NOT_ADMIN } from '../workflow/ownership.js'
 import { validateBpmn } from '../workflow/validate.js'
-import { ORG_NAME, clearConfigCache } from '../org/config.js'
+import { ORG_NAME, NATIONAL_HEADER, clearConfigCache } from '../org/config.js'
 import { DEFAULT_TERMS } from '../org/terms.js'
 
 const BPMN_XML = readFileSync(new URL('../../processes/xac-nhan-sinh-vien.bpmn20.xml', import.meta.url), 'utf8')
@@ -32,8 +32,10 @@ async function fixture(t, options = {}) {
     suggestClarification: state.suggestClarification ?? (async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
     putFile: async (key, body) => { state.file = { key, body } },
-    getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf' } }),
+    getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'x-amz-meta-owner': 'sv1' } }),
     live: { publish: (e) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
+    reissue: async (doc, values, who) => { state.reissued = { doc, values, who }; return 'new-id' },
+    reissueFields: async () => [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }],
     ekgSync: { run: async () => ({}), touch: () => { if (state.touchFails) throw new Error('boom'); state.touches = (state.touches ?? 0) + 1 }, start() {} },
     gw: async (token, path, opts = {}) => {
       state.paths.push({ token, path, body: opts.body })
@@ -89,7 +91,7 @@ async function fixture(t, options = {}) {
         const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
-      if (path === '/workflow/query/tasks') return { data: state.queryTasks ?? [] }
+      if (path === '/workflow/query/tasks') return { data: (state.queryTasks ?? []).slice(opts.body.start ?? 0, (opts.body.start ?? 0) + (opts.body.size ?? Infinity)) }
       if (path.startsWith('/data/documents?')) return state.ledger ?? []
       if (path.startsWith('/data/document_events?')) return state.docEvents ?? []
       if (path === '/data/dinh_muc_con_lai') return state.quotas ?? []
@@ -287,6 +289,15 @@ test('criteria without a rule still get the AI before submitting, with no DMN ca
   assert.equal(reviews, 1, 'an incomplete draft is not reviewed')
 })
 
+test('preflight reads only the caller\'s own attachment for the AI: another person\'s reads as missing', async (t) => {
+  const read = []
+  const { call } = await fixture(t, { user: { username: 'sv2', name: 'B', roles: ['sinh-vien'], token: 'user' },
+    bpmnXml: BPMN_XML.replace(dataObject('screeningRule'), ''),
+    reviewContent: async (_c, deps) => { read.push(await deps.readAttachment('6f9619ff-8b86-4d01-b42d-00cf4fc964ff/bao-gia.pdf')); return { flag: false, reason: '' } } })
+  assert.equal((await call('/api/agent/preflight', REVIEW_DRAFT)).statusCode, 200)
+  assert.deepEqual(read, [{ unreadable: 'không tìm thấy tệp' }]) // the fixture's file belongs to sv1
+})
+
 test('a process with neither a rule nor criteria keeps its message', async (t) => {
   const bpmnXml = BPMN_XML.replace(dataObject('screeningRule'), '').replace(dataObject('screeningCriteria'), '')
   const { state, call } = await fixture(t, { bpmnXml, reviewContent: async () => assert.fail('no review') })
@@ -402,6 +413,39 @@ test('revoking needs the issuing group; the list says who may revoke', async (t)
   assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_revoke, true)
 })
 
+test('revoking takes a kind of reason and a note, stored as "<kind>: <note>"', async (t) => {
+  const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+  const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'], token: 'user' },
+    documents: [{ id, process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', status: 'hop-le', issuer_group: 'ctsv' }],
+    route: (path, opts) => (path === '/data/rpc/revoke_document' ? (state.revoked = opts.body.p, null) : undefined) })
+  assert.equal((await call(`/api/documents/${id}/revoke`, { loai: 'Khác lạ', ghiChu: 'x' })).statusCode, 400)
+  assert.equal((await call(`/api/documents/${id}/revoke`, { loai: 'Cấp nhầm', ghiChu: '  ' })).statusCode, 400)
+  const res = await call(`/api/documents/${id}/revoke`, { loai: 'Thông tin trên văn bản sai', ghiChu: 'Ghi sai mã số thuế' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(state.revoked, { id, reason: 'Thông tin trên văn bản sai: Ghi sai mã số thuế', actor: 'officer' })
+})
+
+test('re-issuing: only the issuing group, only a revoked document not yet re-issued, with a note', async (t) => {
+  const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
+  const doc = { id, process_key: 'mua-sam', doc_type: 'mua-sam', status: 'da-thu-hoi', issuer_group: 'tp-mkt', replaced_by: null }
+  const { state, call } = await fixture(t, { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, documents: [doc] })
+  assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_reissue, true)
+  assert.deepEqual((await call(`/api/documents/${id}/cap-lai`, undefined, 'GET')).json().fields.map((f) => f.id), ['title'])
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' } })).statusCode, 400, 'a note is needed')
+  const res = await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' }, ghiChu: 'Sửa nội dung' })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().id, state.reissued.values, state.reissued.who], ['new-id', { title: 'Mới' }, { actor: 'tp.mkt', note: 'Sửa nội dung' }])
+
+  state.documents = [{ ...doc, replaced_by: 'x' }]
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 409, 'once')
+  assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_reissue, false)
+  state.documents = [{ ...doc, status: 'hop-le' }]
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 409, 'not revoked')
+  state.documents = [doc]
+  state.user = { username: 'nv.mkt', roles: ['nhan-vien'], token: 'user' }
+  assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 403)
+})
+
 test('documents/quyen: only a group that issued papers gets the Văn bản page', async (t) => {
   const { state, call } = await fixture(t, {
     user: { username: 'hc.lan', roles: ['tp-hcth', 'nhan-vien'], token: 'user' },
@@ -496,6 +540,15 @@ test('inbox rows carry the process key and the latest name of that process', asy
   assert.equal(res.json()[0].process, 'Giấy xác nhận sinh viên')
 })
 
+test('the inbox reaches past the first 100 open tasks, down to the oldest', async (t) => {
+  const task = (i) => ({ id: `t${i}`, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
+    createTime: new Date(Date.UTC(2026, 10, 1) + (287 - i) * 60000).toISOString(), variables: [] })
+  const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, queryTasks: Array.from({ length: 287 }, (_, i) => task(i)) })
+  const ids = (await call('/api/tasks', undefined, 'GET')).json().map((r) => r.id)
+  assert.equal(ids.length, 287)
+  assert.equal(ids.at(-1), 't286')
+})
+
 test('the inbox lists the newest task first, so a new one is never pushed to a later page', async (t) => {
   const task = (id, createTime) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', createTime, variables: [] })
   const { state, call } = await fixture(t, {
@@ -504,7 +557,6 @@ test('the inbox lists the newest task first, so a new one is never pushed to a l
   })
   const res = await call('/api/tasks', undefined, 'GET')
   assert.deepEqual(res.json().map((r) => r.id), ['new', 'mid', 'old'])
-  // Flowable is asked for the newest 100 too: past 100 open tasks, the oldest are the ones left out.
   for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body.sort, p.body.order], ['createTime', 'desc'])
 })
 
@@ -551,14 +603,24 @@ test('an attachment key the store never gave is refused when sending, not after 
 
 test('a second click on an approval that already went through says it was handled, not a platform failure', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] } })
+  let gone = false
   state.route = (path, opts) => {
-    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 409 {}' })
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') {
+      gone = true
+      throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 409 {}' })
+    }
+    if (path === '/workflow/runtime/tasks/t1' && gone) throw Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /x -> 404 {}' })
   }
   const res = await call('/api/tasks/t1', { values: { decision: 'duyet' } })
   assert.equal(res.statusCode, 409, res.body)
   assert.equal(res.json().message, 'Việc này đã được xử lý hoặc không còn chờ duyệt')
+  gone = false
   state.route = (path, opts) => {
-    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"X was updated by another transaction concurrently"}' })
+    if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') {
+      gone = true
+      throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /x -> 500 {"exception":"X was updated by another transaction concurrently"}' })
+    }
+    if (path === '/workflow/runtime/tasks/t1' && gone) throw Object.assign(new HttpError(404, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /x -> 404 {}' })
   }
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 409)
   state.route = (path, opts) => {
@@ -671,6 +733,24 @@ test('the timeline shows the initiator where the request stands and what happene
   const other = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.equal(other.statusCode, 403)
   assert.equal(other.json().message, 'Bạn không có quyền xem hồ sơ này')
+})
+
+test('the timeline gives the open step\'s waiting time and flags it past the overview threshold', async (t) => {
+  const hist = { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên', startTime: '2026-10-30T01:00:00.000Z' } }
+  const open = (createTime) => ({ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', createTime, variables: [] })
+  const fresh = new Date(Date.now() - 3600_000).toISOString()
+  const old = new Date(Date.now() - 5 * 864e5).toISOString()
+  for (const [createTime, overdue] of [[fresh, false], [old, true]]) {
+    const { state, call } = await fixture(t, { histories: hist })
+    state.currentTasks = [open(createTime)]
+    const body = (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+    assert.equal(body.waitingSince, createTime)
+    assert.equal(body.overdue, overdue)
+  }
+  const { state, call } = await fixture(t, { histories: hist })
+  state.currentTasks = [open(undefined)]
+  const none = (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
+  assert.deepEqual([none.waitingSince, none.overdue], [null, false])
 })
 
 test('a finished timeline lists the decisions by name, then the issued document', async (t) => {
@@ -1389,7 +1469,7 @@ test('GET /api/config: any signed-in user, defaults filled in, and it survives a
   const { state, app, call } = await fixture(t)
   assert.equal((await app.inject({ method: 'GET', url: '/api/config' })).statusCode, 401)
   const first = (await call('/api/config', undefined, 'GET')).json()
-  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: true })
+  assert.deepEqual(first, { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER })
   clearConfigCache()
   state.failConfig = true
   assert.deepEqual((await call('/api/config', undefined, 'GET')).json(), first)
@@ -1433,7 +1513,7 @@ test('GET /api/config survives a token failure: the last value, else the default
   state.tokenDown = true
   const cold = await call('/api/config', undefined, 'GET')
   assert.equal(cold.statusCode, 200, cold.body)
-  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: true })
+  assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER })
   assert.equal(state.paths.at(-1).token, null, 'the read is tried without a token, so it fails and warns')
   state.tokenDown = false
   state.user = { username: 'lead', roles: ['ban-giam-doc'] }
@@ -1681,4 +1761,24 @@ test('a failing graph sync does not drop the live event; the process key comes f
   assert.equal(created.statusCode, 200, created.body)
   assert.deepEqual(state.events, [{ loai: 'gui', quyTrinh: 'xac-nhan-sinh-vien' }])
   assert.equal(state.paths.find((p) => p.path === '/data/requests').body.process_key, 'xac-nhan-sinh-vien')
+})
+
+test('nobody decides on a case they sent: single 403, batch skipped, the supplement step and other people still work', async (t) => {
+  const { state, call } = await fixture(t, { user: { username: 'sv1', roles: ['ctsv'] } })
+  const own = await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })
+  assert.equal(own.statusCode, 403)
+  assert.match(own.json().message ?? own.body, /nên không tự duyệt được/)
+  assert.equal(state.writes.length, 0)
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequest, true)
+  state.queryTasks = [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', variables: [{ name: 'initiator', value: 'sv1' }] }]
+  assert.equal((await call('/api/tasks', undefined, 'GET')).json()[0].ownRequest, true)
+  const batch = await call('/api/tasks/batch', { ids: ['t1'] })
+  assert.equal(batch.statusCode, 200, batch.body)
+  assert.deepEqual(batch.json().done, [])
+  assert.match(batch.json().skipped[0].message, /nên không tự duyệt được/)
+  state.user = { username: 'officer', roles: ['ctsv'] }
+  assert.equal((await call('/api/tasks/t1', undefined, 'GET')).json().ownRequest, false)
+  assert.equal((await call('/api/tasks/t1', { values: { decision: 'bo-sung', comment: 'Nêu rõ tuyến xe' } })).statusCode, 200)
+  state.user = { username: 'sv1', roles: ['sinh-vien'] }
+  assert.equal((await call('/api/tasks/t1', { values: { title: 'Đi xe buýt tuyến 19', docType: 'xe-buyt' } })).statusCode, 200)
 })

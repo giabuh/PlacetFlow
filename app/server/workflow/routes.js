@@ -8,7 +8,7 @@ import { parseXml, byTag, NS } from './bpmn.js'
 import { flowGraph, graphJson } from './progress.js'
 import { manages } from './ownership.js'
 import { loadSources } from '../sources/lookup.js'
-import { deployPackage, checkPackageFiles, uploadedFiles, latestIsSame } from './deploy.js'
+import { deployPackage, pluginsFor, checkPackageFiles, uploadedFiles, latestIsSame } from './deploy.js'
 import { validatePackage } from './validate.js'
 import { checkUploadedSpec } from '../builder/routes.js'
 import { checkGraphShape } from '../canvas/check.js'
@@ -21,7 +21,7 @@ import { requireAdmin } from './admin.js'
 const enc = encodeURIComponent
 
 export function processRoutes(app, ctx) {
-const { gw, bffToken, definitionXml, processHealth, ownershipRefusal, canvasRead, canvasCheck } = ctx
+const { gw, bffToken, definitionXml, processHealth, ownershipRefusal, listDeadLetters, canvasRead, canvasCheck } = ctx
 
 // A step handed to a role that does not exist waits forever, so it stops at the upload. Groups computed at run time
 // (${...}) are known only then.
@@ -85,7 +85,7 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
     const refusal = await ownershipRefusal(svc, req.user, checked.files.map((f) => ({ name: f.name, content: f.xml })))
     if (refusal) throw new HttpError(403, refusal)
     pack = checkPackageFiles(checked.files)
-    ;({ key } = validatePackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) }, sources))
+    ;({ key } = validatePackage({ bpmn: pack.bpmn.xml, dmns: pack.dmns.map((f) => f.xml) }, sources, undefined, await pluginsFor(gw, svc, pack.bpmn.xml)))
     await refuseUnknownGroups(svc, pack.bpmn.xml)
   } catch (err) {
     if (!(err instanceof HttpError && err.status === 400)) throw err
@@ -118,5 +118,46 @@ app.post('/api/admin/processes/preview', { bodyLimit: 3 * 1024 * 1024 }, async (
   }
   return { ok: true, key, name, replaces: current ? { version: current.version, running } : null, specStripped: checked.specStripped,
     opensInCanvas, warnings, steps, graph: graphJson(flowGraph(doc)) }
+})
+
+async function requireDeadLetterAccess(svc, user, key, { denyUnknown = false } = {}) {
+  requireAdmin(user)
+  const processKey = String(key ?? '').trim()
+  if (!processKey) throw new HttpError(403, 'Không xác định được quy trình sở hữu việc tự động bị kẹt này')
+  if (isSystemProcess(processKey)) throw new HttpError(403, 'Không thể thao tác việc tự động của quy trình hệ thống')
+  const latest = (await gw(svc, `/workflow/repository/process-definitions?key=${enc(processKey)}&latest=true`)).data?.[0]
+  if (!latest) {
+    if (denyUnknown) throw new HttpError(403, 'Không xác định được quy trình sở hữu việc tự động bị kẹt này')
+    throw new HttpError(404, 'Không tìm thấy quy trình này')
+  }
+  const managers = managersOf(await definitionXml(svc, latest.id))
+  if (!manages(user.roles, managers)) throw new HttpError(403, 'Bạn không quản lý quy trình này')
+  return latest
+}
+
+// Stuck automated steps (Flowable dead-letter jobs) for one process: restricted to process admins who manage that
+// process, matching GET /api/admin/processes and #/quan-ly.
+app.get('/api/admin/processes/:key/deadletters', async (req) => {
+  requireAdmin(req.user)
+  const svc = await bffToken()
+  await requireDeadLetterAccess(svc, req.user, req.params.key)
+  return listDeadLetters(svc, req.params.key)
+})
+
+// Moves a dead-lettered job back into Flowable's active external-worker queue (restoring retries=3) without altering
+// the request's approval authority or re-creating review tasks. Fails closed when the owning process cannot be verified.
+app.post('/api/admin/deadletters/:jobId/retry', async (req) => {
+  requireAdmin(req.user)
+  const svc = await bffToken()
+  const job = await gw(svc, `/workflow/management/deadletter-jobs/${enc(req.params.jobId)}`).catch((e) => {
+    if (e instanceof HttpError && e.status === 404) throw new HttpError(404, 'Không tìm thấy việc tự động bị kẹt này')
+    throw e
+  })
+  const key = typeof job.processDefinitionId === 'string' ? (job.processDefinitionId.match(/^([^:\s]+):/)?.[1] ?? '') : ''
+  if (!key) throw new HttpError(403, 'Không xác định được quy trình sở hữu việc tự động bị kẹt này')
+  await requireDeadLetterAccess(svc, req.user, key, { denyUnknown: true })
+  await gw(svc, `/workflow/management/deadletter-jobs/${enc(req.params.jobId)}`, { method: 'POST', body: { action: 'move' } })
+  req.log.info({ job: req.params.jobId, processKey: key, processInstanceId: job.processInstanceId ?? null, elementId: job.elementId ?? null, by: req.user.username }, 'deadletter job retried')
+  return { ok: true, id: req.params.jobId, processInstanceId: job.processInstanceId ?? null, elementId: job.elementId ?? null }
 })
 }

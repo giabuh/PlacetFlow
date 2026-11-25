@@ -107,7 +107,7 @@ export function overdueItems(tasks, { now, names }) {
   for (const t of tasks) {
     const hours = (now - Date.parse(t.createTime)) / HOUR
     if (hours < OVERDUE_HOURS) continue
-    const key = keyOf(t.processDefinitionId)
+    const key = keyOf(t.processDefinitionId) ?? t.processDefinitionId // a bare id (key lost to Flowable's 64 limit) stays its own group
     const id = `${key}:${t.taskDefinitionKey}`
     const s = steps.get(id) ?? { id, key, stepKey: t.taskDefinitionKey, process: names.get(key) ?? key, step: t.name, count: 0, oldest: 0 }
     s.count++

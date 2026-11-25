@@ -118,8 +118,9 @@ test('placetflow-users is a service client only', { skip }, () => {
 test('placetflow-users service account has user rights and manage-realm', { skip }, () => {
   for (const realm of [demo, sach]) {
     const roles = saUser(realm, 'placetflow-users').clientRoles['realm-management']
-    assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm', 'manage-realm'].includes(r)), roles.join())
-    for (const r of ['view-users', 'query-users', 'manage-users', 'manage-realm']) assert.ok(roles.includes(r), r)
+    // view-clients/manage-clients: plugin clients (the gateway keeps them to plugin-* clients, platform/apisix/apisix.yaml).
+    assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm', 'manage-realm', 'view-clients', 'manage-clients'].includes(r)), roles.join())
+    for (const r of ['view-users', 'query-users', 'manage-users', 'manage-realm', 'view-clients', 'manage-clients']) assert.ok(roles.includes(r), r)
   }
 })
 

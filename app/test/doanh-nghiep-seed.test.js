@@ -82,6 +82,13 @@ test('one vendor three ways: tax code in Mua hàng, bank account only in Kế to
   assert.ok(ASSETS.some((a) => /van khe/i.test(a.ncc_ghi_tay)))
 })
 
+test('the licence Kho renews expires 24 days after any install: its SQL dates follow current_date, the others stay fixed', () => {
+  const ts003 = ASSETS.find((a) => a.ma_ts === 'TS-003')
+  assert.deepEqual([ts003.ngay_mua, ts003.het_bao_hanh], ['2025-11-25', '2026-11-25'], 'on NOW the demo guard sees these dates')
+  assert.match(seedSql(), /\('TS-003', [^\n]*, current_date - 341, current_date \+ 24\)/)
+  assert.match(seedSql(), /\('TS-001', [^\n]*'2026-06-02', '2028-06-02'\)/)
+})
+
 test('planted inconsistencies: a budget for a unit HR does not have; tp.kho is in Mua hàng but holds the Kho head role', () => {
   assert.ok(BUDGETS.some((b) => !UNITS.some((u) => u.ma_dv === b.don_vi)))
   assert.equal(STAFF.find((s) => s.ma_cb === 'tp.kho').don_vi, 'mh')

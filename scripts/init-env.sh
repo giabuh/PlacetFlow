@@ -39,6 +39,7 @@ elif [ $# -gt 0 ]; then
 fi
 
 umask 077
+[ -e .env ] || novo=1
 touch .env
 # A file whose last line has no newline would glue the first added value onto it.
 if [ -s .env ] && [ -n "$(tail -c1 .env)" ]; then echo >> .env; fi
@@ -46,11 +47,16 @@ rand() { head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
 get() { grep "^$1=" .env | cut -d= -f2- || true; }
 add() { [ -n "$(get "$1")" ] || echo "$1=$2" >> .env; }
 
+# quan.tri gets its own password only in a new .env: Keycloak imports the realm once, so an existing install keeps
+# quan.tri on DEMO_USER_PASSWORD, and the scripts fall back to it while QUAN_TRI_PASSWORD is unset.
+new_env=""
+[ -n "$(get DEMO_USER_PASSWORD)" ] || new_env=1
 for name in POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
   GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET USERS_CLIENT_SECRET DEMO_USER_PASSWORD \
   FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD MATTERMOST_DB_PASSWORD CHAT_CLIENT_SECRET; do
   add "$name" "$(rand)"
 done
+[ -z "$new_env" ] || add QUAN_TRI_PASSWORD "$(rand)"
 # Quoted: the value has a space, and the scripts `source` this file.
 add FLOWABLE_BASIC_AUTH "\"Basic $(printf 'rest-admin:%s' "$(get FLOWABLE_ADMIN_PASSWORD)" | base64 -w0)\""
 
@@ -59,6 +65,11 @@ gpu=""
 docker info 2>/dev/null | grep -q nvidia && gpu=":app/compose.gpu.yml"
 add COMPOSE_FILE "docker-compose.yml:app/compose.yml$gpu"
 add PUBLIC_URL http://localhost:9080
+# Official plugin catalog (catalog/README.md), a NEW .env only: an administrator who removed the key must not get it back.
+if [ -n "${novo:-}" ]; then
+  echo 'PLUGIN_TRUSTED_KEYS=338724b62ee33b61:BDbgmpuswtIytOczFyIBGAW2mZNrLzY7diprrDb25c4=' >> .env
+  echo 'PLUGIN_CATALOGS=' >> .env
+fi
 case "$(get PUBLIC_URL)" in
   *:8000 | *:8000/*)
     echo "warning: .env sets PUBLIC_URL=$(get PUBLIC_URL) (port 8000 is no longer exposed; update PUBLIC_URL to port 9080)" >&2 ;;
@@ -117,4 +128,11 @@ demo_org() {
 if [ -n "$doanh" ]; then demo_org doanh-nghiep ./platform/keycloak/realm-doanh-nghiep.json; fi
 if [ -n "$truong" ]; then demo_org truong ./platform/keycloak/realm-placetflow.json; fi
 
+# The AI choices of .env.example (section 3, all commented out), so a new .env shows how to pick a model. Skipped once
+# the file has them or already names a provider.
+if [ -f .env.example ] && ! grep -q '^# === 3\. AI' .env && [ -z "$(get LLM_PROVIDER)" ]; then
+  { echo; sed -n '/^# === 3\. AI/,/^# === 4\./p' .env.example | sed '$d'; } >> .env
+fi
+
 echo ".env ready"
+echo "Next: pick one AI block (A, B or C) in section 3 of .env, then run ./scripts/up.sh"

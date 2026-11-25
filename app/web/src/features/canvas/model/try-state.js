@@ -3,13 +3,16 @@
 import { columnsIn } from '../forms/lookup-columns.js'
 import { parseValue } from './values.js'
 import { PORT_LABEL, titleOf } from './blocks.js'
+import { manifestOf } from '../forms/plugin-options.js'
 import { UNNAMED_COLUMN, UNNAMED_FIELD } from './labels.js'
 
-export const emptyTry = () => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false })
+export const emptyTry = () => ({ values: {}, looked: {}, useOwnRecord: false, readKeys: {}, choices: {}, staffValues: {}, timeouts: [], issueFails: false, pluginPorts: {} })
 
 // The graph says string / long / enum; the form and parseValue say text / number / enum.
-const KIND = { string: 'text', long: 'number', enum: 'enum' }
-const fieldOf = (f) => ({ id: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD, kind: KIND[f.type] ?? f.type, required: f.required === true, ...(f.values && { values: f.values }) })
+const KIND = { string: 'text', long: 'number', enum: 'enum', photo: 'text', signature: 'text', location: 'text', scan: 'text' }
+// Sample text the dry-run shows for a device kind (spec B §1); the server substitutes the real-looking values.
+export const DEVICE_SAMPLE = { photo: 'Ảnh mẫu', signature: 'Chữ ký mẫu', location: '10.7769, 106.7009', scan: 'MA-THU-123' }
+const fieldOf = (f) => ({ id: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD, kind: KIND[f.type] ?? f.type, required: f.required === true, ...(f.values && { values: f.values }), ...(DEVICE_SAMPLE[f.type] && { sample: DEVICE_SAMPLE[f.type] }) })
 
 export function tryInputs(graph, catalog) {
   const start = graph.nodes.find((n) => n.kind === 'start')
@@ -34,6 +37,11 @@ export function tryInputs(graph, catalog) {
     staff: of('staff').map((n) => ({ id: n.id, name: nameOf(n), fields: n.props.fields.filter((f) => f.required === true).map(fieldOf) })),
     timed: graph.nodes.filter((n) => n.timer).map((n) => ({ id: n.id, name: nameOf(n) })),
     hasIssue: of('issue', 'issueTask').length > 0,
+    // A plugin step is never called in a dry run: its manifest says which port it takes, and the person may pick another.
+    plugins: of('plugin').flatMap((n) => {
+      const m = manifestOf(catalog, n)
+      return m ? [{ id: n.id, name: nameOf(n), ports: m.ports.map((p) => ({ value: p.id, label: p.label })) }] : []
+    }),
   }
 }
 
@@ -41,14 +49,14 @@ export const lookedOf = (state, name) => state.looked[name] ?? { found: true, co
 const empty = (v) => !String(v ?? '').trim()
 
 export const missingValues = (inputs, state) => [
-  ...inputs.fields.filter((f) => f.required && empty(state.values[f.id])).map((f) => f.label),
-  ...inputs.staff.flatMap((s) => s.fields.filter((f) => empty(state.staffValues[s.id]?.[f.id])).map((f) => f.label)),
+  ...inputs.fields.filter((f) => f.required && !f.sample && empty(state.values[f.id])).map((f) => f.label),
+  ...inputs.staff.flatMap((s) => s.fields.filter((f) => !f.sample && empty(state.staffValues[s.id]?.[f.id])).map((f) => f.label)),
 ]
 
 // Only a key typed beside a non-personal source is sent: a personal source is never read by a typed key, and the server enforces that too.
 export function tryBody(graph, baseVersion, inputs, state) {
   const values = {}
-  for (const f of inputs.fields) if (!empty(state.values[f.id])) values[f.id] = parseValue(f.kind, state.values[f.id])
+  for (const f of inputs.fields) if (!f.sample && !empty(state.values[f.id])) values[f.id] = parseValue(f.kind, state.values[f.id])
   const looked = {}
   const readKeys = {}
   for (const l of inputs.lookups) {
@@ -61,11 +69,13 @@ export function tryBody(graph, baseVersion, inputs, state) {
   const staffValues = {}
   for (const s of inputs.staff) {
     const typed = {}
-    for (const f of s.fields) if (!empty(state.staffValues[s.id]?.[f.id])) typed[f.id] = parseValue(f.kind, state.staffValues[s.id][f.id])
+    for (const f of s.fields) if (!f.sample && !empty(state.staffValues[s.id]?.[f.id])) typed[f.id] = parseValue(f.kind, state.staffValues[s.id][f.id])
     if (Object.keys(typed).length) staffValues[s.id] = typed
   }
+  const pluginPorts = Object.fromEntries((inputs.plugins ?? []).flatMap((p) => (p.ports.some((x) => x.value === state.pluginPorts?.[p.id]) ? [[p.id, state.pluginPorts[p.id]]] : [])))
   return {
     graph, baseVersion, values, looked,
+    ...(Object.keys(pluginPorts).length && { pluginPorts }),
     ...(state.useOwnRecord && { useOwnRecord: true }),
     ...(Object.keys(readKeys).length && { readKeys }),
     choices: Object.fromEntries(inputs.approvals.map((a) => [a.id, state.choices[a.id] ?? 'duyet'])),

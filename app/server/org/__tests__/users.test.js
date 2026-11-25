@@ -13,7 +13,7 @@ const U1 = 'aaaaaaaa-0000-4000-8000-000000000001'
 const ROLE_ID = (n) => `id-${n}`
 
 // A small Keycloak admin API. `fail(method, path)` may return a status to answer instead.
-async function harness(t, { user = ADMIN, users = [], fail = () => null, logger = false, unlisted = [], units = [{ ma_dv: 'hanh-chinh', nhom_truong: null }], staff = [], staffFail = false } = {}) {
+async function harness(t, { user = ADMIN, users = [], fail = () => null, logger = false, unlisted = [], units = [{ ma_dv: 'hanh-chinh', nhom_truong: null }], staff = [], staffFail = false, tasks = [], tasksFail = false, holders = [] } = {}) {
   const store = new Map(users.map((u) => [u.id, { enabled: true, roles: [], ...u }]))
   const calls = []
   const idp = async (path, { method = 'GET', body } = {}) => {
@@ -30,8 +30,9 @@ async function harness(t, { user = ADMIN, users = [], fail = () => null, logger 
       store.set(id, { id, enabled: true, roles: [], ...body })
       return ok(null, { Location: `http://kc/admin/realms/placetflow/users/${id}` })
     }
+    let m = p.match(/^\/roles\/([^/]+)\/users$/)
+    if (m) return ok(holders)
     if (p === '/roles') return ok([...CATALOG, 'default-roles-placetflow'].filter((n) => !unlisted.includes(n)).map((name) => ({ id: ROLE_ID(name), name, description: 'x' })))
-    let m
     m = p.match(/^\/users\/([^/]+)\/role-mappings\/realm$/)
     if (m) {
       const u = store.get(m[1])
@@ -53,6 +54,10 @@ async function harness(t, { user = ADMIN, users = [], fail = () => null, logger 
   const gwCalls = []
   const gw = async (_t, path, opts = {}) => {
     gwCalls.push({ path: decodeURIComponent(path), method: opts.method ?? 'GET', body: opts.body, prefer: opts.prefer })
+    if (path.startsWith('/workflow/query/tasks')) {
+      if (tasksFail) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
+      return { data: tasks.filter((x) => (opts.body.assignee ? x.assignee === opts.body.assignee : opts.body.candidateUser ? false : opts.body.candidateGroupIn?.includes(x.group))) }
+    }
     if (path.startsWith('/data/ns_don_vi')) return units
     if (path.startsWith('/data/ns_can_bo')) {
       if (opts.method === 'POST') {
@@ -339,4 +344,42 @@ test('a role-mapping failure after the profile update is logged as partial', asy
   assert.equal(log[0].id, U1)
   assert.deepEqual(log[0].added, ['ban-giam-doc'])
   assert.ok(!('password' in log[0]) && !('body' in log[0]))
+})
+
+const HEAD = [{ ma_dv: 'mua-hang', ten: 'Phòng Mua hàng', nhom_truong: 'truong-x' }]
+const enabledOf = (h) => h.store.get(U1).enabled
+
+test('disabling an approver or a person with open tasks is a 409 that changes nothing; force disables', async (t) => {
+  const h = await harness(t, { units: HEAD, users: [{ id: U1, username: 'tp', roles: ['truong-x'] }], tasks: [{ id: 't1', assignee: 'tp' }, { id: 't2', group: 'truong-x' }] })
+  const res = await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })
+  assert.equal(res.statusCode, 409)
+  assert.deepEqual({ ...res.json(), message: 0 }, { code: 'DANG_DUYET', message: 0, units: [{ id: 'mua-hang', name: 'Phòng Mua hàng' }], openTasks: 2, openTasksMore: false })
+  assert.equal(enabledOf(h), true)
+  assert.equal((await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false, force: true })).statusCode, 200)
+  assert.equal(enabledOf(h), false)
+  assert.equal((await h.call('POST', `/api/users/${U1}/enabled`, { enabled: true })).statusCode, 200)
+})
+
+test('a full page of tasks is reported as more than that', async (t) => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ id: `t${i}`, assignee: 'tp' }))
+  const h = await harness(t, { units: HEAD, users: [{ id: U1, username: 'tp', roles: ['truong-x'] }], tasks: many })
+  const body = (await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })).json()
+  assert.deepEqual([body.openTasks, body.openTasksMore], [100, true])
+  assert.match(body.message, /còn hơn 100 việc/)
+})
+
+test('a head group another enabled person holds does not count as the user\'s tasks', async (t) => {
+  const h = await harness(t, { units: HEAD, users: [{ id: U1, username: 'tp', roles: ['truong-x'] }], tasks: [{ id: 't2', group: 'truong-x' }], holders: [{ id: U1, username: 'tp' }, { id: 'o', username: 'khac', enabled: true }] })
+  assert.equal((await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })).json().openTasks, 0)
+})
+
+test('a failed task count still warns (openTasks null); nothing to warn about disables as before', async (t) => {
+  const h = await harness(t, { users: [{ id: U1, username: 'tp' }], tasksFail: true })
+  const res = await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })
+  assert.equal(res.statusCode, 409)
+  assert.equal(res.json().openTasks, null)
+  assert.equal(enabledOf(h), true)
+  const quiet = await harness(t, { users: [{ id: U1, username: 'tp' }] })
+  assert.equal((await quiet.call('POST', `/api/users/${U1}/enabled`, { enabled: false })).statusCode, 200)
+  assert.equal(enabledOf(quiet), false)
 })

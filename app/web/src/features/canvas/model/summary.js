@@ -10,6 +10,7 @@ import { MISSING_TEMPLATE, columnLabel, labelsOf, sourceLabel, valueNamer } from
 import { t } from '../../../core/terms.js'
 import { bodySize } from './geometry.js'
 import { byOrder } from '../forms/lookup-columns.js'
+import { manifestOf } from '../forms/plugin-options.js'
 
 const MAX = 4
 const ICON = { string: 'Aa', long: '#', enum: '◉', file: '📎' }
@@ -71,6 +72,11 @@ export function linesOf(node, graph, catalog) {
       return [line(`${props.op === 'sua' ? 'Sửa dòng trong' : 'Thêm dòng vào'} ${sourceLabel(ctx, props.view)}`),
         line(`Khóa: ${col(props.key.column)} = ${props.key.from ? labelOf(props.key.from) : '…'}`),
         ...props.fields.map((f) => line(`${col(f.column)} ← ${f.from ? labelOf(f.from) : `"${f.value ?? ''}"`}`))]
+    }
+    case 'plugin': {
+      const m = manifestOf(catalog, node)
+      if (!m) return [line(`${props.plugin}@${props.major}`), prompt('Plugin chưa cài hoặc đang tắt')]
+      return [line(m.title), ...m.reads.filter((r) => !props.inputs[r.id]).map((r) => prompt(`Chưa chọn mục cho ${r.label}`))]
     }
     case 'end': // the outcome shows as the card's fill and header, so no line
       return []

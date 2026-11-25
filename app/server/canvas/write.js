@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // graphToPackage: a canvas graph written as BPMN (with DI) and DMN files. Pure and byte-stable: the same graph always
 // writes the same bytes, and each element is written with the strings builder/build.js writes for it.
-import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, DECISION_ORDER } from './model.js'
+import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, pluginDecl, DECISION_ORDER } from './model.js'
 import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '../builder/build.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 import { formatMeanings, meaningIndex, meaningObjectXml } from '../workflow/meanings.js'
 
 const codec = (reason) => { throw new Error(`codec: ${reason}`) }
@@ -46,6 +47,11 @@ function nodeXml(n, tables, edgeOn) {
     case 'issue':
       out.push(element('serviceTask', `${head(n)} flowable:type="external-worker" flowable:topic="${TOPIC.issue}"`, n.doc),
         gateway(n.parts.gateway, edgeOn(n, 'failed')?.id)); break
+    case 'plugin':
+      if (!n.props.plugin) codec(`plugin ${n.id} is not set up`)
+      out.push(element('serviceTask', `${head(n)} flowable:type="external-worker" flowable:topic="plugin.${esc(n.props.plugin)}.v${Number(n.props.major)}"`, n.doc),
+        gateway(n.parts.gateway))
+      break
     case 'rule':
       if (!tables.has(n.props.table)) codec(`rule ${n.id} names missing table ${n.props.table}`)
       out.push(element('serviceTask', `${head(n)} flowable:type="dmn"`, n.doc, [dmnRef(n.props.table)])); break
@@ -75,7 +81,7 @@ function flowsOf(g, byId, tables, edgeOn) {
   const flows = []
   for (const n of g.nodes) {
     if (n.kind === 'approval') flows.push([n.parts.doneFlow, n.id, n.parts.gateway])
-    if (n.kind === 'issue') flows.push([n.parts.toFlow, n.id, n.parts.gateway])
+    if (n.kind === 'issue' || n.kind === 'plugin') flows.push([n.parts.toFlow, n.id, n.parts.gateway])
     if (n.kind === 'branch' && n.parts.dmn) flows.push([n.parts.dmn.flow, n.parts.dmn.task, n.id])
     const hidden = n.kind === 'branch' && n.parts.dmn ? tables.get(n.parts.dmn.table).outputs[0].name : null
     for (const port of portsOf(n)) {
@@ -85,6 +91,7 @@ function flowsOf(g, byId, tables, edgeOn) {
       if (port === 'timer') cond = undefined
       else if (n.kind === 'approval') cond = `decision == '${port}'`
       else if (n.kind === 'issue') cond = port === 'issued' ? 'issued == true' : undefined
+      else if (n.kind === 'plugin') cond = `pl_${n.id}_port == '${port}'`
       else if (n.kind === 'branch' && port !== 'otherwise') {
         const row = n.props.rows.find((r) => r.id === port)
         cond = hidden ? `${hidden} == '${row.id}'` : `${row.when[0].var} ${row.when[0].op} ${litFlow(row.when[0].value)}`
@@ -105,7 +112,7 @@ function diXml(g, flows, key) {
     const own = (id) => { block.set(id, b); return id }
     shape(own(n.id), b)
     const part = { x: b.x + b.w - 40, y: b.y + Math.round(b.h / 2) - 20, w: 40, h: 40 }
-    if (n.kind === 'approval' || n.kind === 'issue') shape(own(n.parts.gateway), part)
+    if (n.kind === 'approval' || n.kind === 'issue' || n.kind === 'plugin') shape(own(n.parts.gateway), part)
     if (n.kind === 'branch' && n.parts.dmn) shape(own(n.parts.dmn.task), part)
     if (n.timer) shape(own(n.timer.id), { x: b.x + b.w - 56, y: b.y + b.h - 18, w: 36, h: 36 })
   }
@@ -139,7 +146,9 @@ export function graphToPackage(graph, { sources }) {
   }
   const edgeOn = (n, port) => onPort.get(`${n.id}\n${port}`)
 
+  // REUSE-IgnoreStart
   const lines = licence === null ? ['SPDX-License-Identifier: Apache-2.0']
+  // REUSE-IgnoreEnd
     : [`SPDX-License-Identifier: ${licence.id}`, ...licence.copyright.map((c) => `SPDX-FileCopyrightText: ${c}`)]
   // A comment cannot hold "--" or end in "-", and there is no escape for either.
   if (lines.some((l) => /--|-$/.test(l))) codec('a licence line cannot hold "--" or end in "-"')
@@ -158,6 +167,17 @@ export function graphToPackage(graph, { sources }) {
     const p = n.props
     if (!p.view || !p.key.column || !p.key.from || !p.fields.length) codec(`write ${n.id} is not set up`)
     objects.push(`    <dataObject id="ghi_${esc(n.id)}" name="ghi_${esc(n.id)}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(writeDecl(p)))}</flowable:value></extensionElements>\n    </dataObject>`)
+  }
+  // A plugin block's declaration rides as plugin_<node id>; the broker reads it from the instance (plugin framework, spec 3).
+  for (const n of g.nodes.filter((x) => x.kind === 'plugin')) {
+    objects.push(`    <dataObject id="plugin_${esc(n.id)}" name="plugin_${esc(n.id)}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(pluginDecl(n.props)))}</flowable:value></extensionElements>\n    </dataObject>`)
+  }
+  // Device fields and passkey approvals (device spec 1, 4.1): each field is a plain string form property, told apart here.
+  const kinds = {}
+  for (const n of g.nodes) for (const f of n.props.fields ?? []) if (DEVICE_KINDS.includes(f.type)) kinds[f.id] = f.type
+  const passkeys = g.nodes.filter((n) => (n.kind === 'approval' || n.kind === 'approvalTask') && n.props.confirm === 'passkey').map((n) => n.id)
+  for (const [id, value] of [['deviceFields', Object.keys(kinds).length && kinds], ['passkeySteps', passkeys.length && passkeys]]) {
+    if (value) objects.push(`    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(value))}</flowable:value></extensionElements>\n    </dataObject>`)
   }
   // Set by hand on the canvas (spec B9); after the lookups, where scripts/build-bundled.mjs puts it too.
   const meanings = formatMeanings(g.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])

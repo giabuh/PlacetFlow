@@ -46,6 +46,27 @@ test('the panel runs the three parts through send and hands off the spec, notes,
   assert.deepEqual(handoffs[0], { spec: { name: 'sau-3' }, notes: [1, 2, 3].map(() => ({ node: null, code: 'no_approvals', params: {} })), aiCriteria: ['Giá cao'], ghi: [] })
 })
 
+test('the card glows only while a part runs, tells its phase, and keeps the parts after the hand-off', async () => {
+  let release
+  const phases = []
+  const send = (b) => (b.part === 2 ? new Promise((resolve) => { release = () => resolve(ok(2)) }) : Promise.resolve(ok(b.part)))
+  const page = await mountAssistant(send, { hasContent: false, onPhase: (p) => phases.push(p), onHandoff: () => {} })
+  const glows = () => /\bai-vien\b/.test(page.need('c-assistant-card').props.class ?? '')
+  assert.equal(glows(), false)
+  await write(page, LONG)
+  await page.click('c-assistant-go')
+  await page.settle()
+  assert.equal(glows(), true)
+  assert.match(page.text, /✦ AI đang vẽ quy trình/)
+  release()
+  await page.settle()
+  await page.settle()
+  assert.equal(glows(), false)
+  assert.deepEqual(phases, ['idle', 'working', 'result'])
+  assert.ok(!page.el('c-assistant-text'), 'no flash of the description form while the parent places the draft')
+  assert.match(page.text, /Cấp duyệt, rẽ nhánh và tiêu chí AI: Xong/)
+})
+
 test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs it', async () => {
   let calls = 0
   const page = await mountAssistant(async (b) => { calls++; return ok(b.part) }, { hasContent: true })

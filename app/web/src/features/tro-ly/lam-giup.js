@@ -40,12 +40,68 @@ export function yeuCau(h, chon = {}, lyDo = '') {
   return { path: x.url.replace(/^\/api/, ''), body }
 }
 
+export const KET_QUA_CHUA_RO = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
+
+// Structured outcome for quick-approval cards (persisted in talk history so reopening chat restores exact state).
+// `selectedRows`: the exact rows ticked by the user at confirmation time (denominator).
+export function ketQuaDuyetNhanh(h, selectedRows, r) {
+  const rows = Array.isArray(selectedRows) ? selectedRows : []
+  const total = rows.length
+  if (!r || !Array.isArray(r.done) || !Array.isArray(r.skipped)) {
+    return { loai: 'duyet-nhanh', trangThai: 'chua-ro', daDuyet: 0, daChon: total, doneIds: [], chuaRoIds: rows.map((x) => x.id), chuaRoChiTiet: [], boQuaChiTiet: [], canLamMoi: true, text: KET_QUA_CHUA_RO }
+  }
+  const byId = new Map((h?.muc ?? []).map((m) => [m.id, m]))
+  const doneIds = r.done.filter((id) => typeof id === 'string')
+  const doneCount = doneIds.length
+  const unconfirmedList = Array.isArray(r.unconfirmed) ? r.unconfirmed : []
+  const chuaRoChiTiet = unconfirmedList.map((u) => {
+    const row = byId.get(u.id)
+    return {
+      id: u.id,
+      ten: row?.dong ?? u.id,
+      lyDo: u?.message || KET_QUA_CHUA_RO,
+    }
+  })
+  const chuaRoIds = chuaRoChiTiet.map((u) => u.id)
+  const boQuaChiTiet = r.skipped.map((s) => {
+    const row = byId.get(s.id)
+    const daXuLy = s?.closed === true
+    return {
+      id: s.id,
+      ten: row?.dong ?? s.id,
+      lyDo: s?.message || 'Không duyệt được, hãy mở hồ sơ để kiểm tra',
+      daXuLy,
+      ...(s?.refresh === true && { canLamMoi: true }),
+      href: daXuLy ? null : (row?.href ?? null),
+    }
+  })
+  const hasUnconfirmed = chuaRoChiTiet.length > 0
+  const canLamMoi = hasUnconfirmed || boQuaChiTiet.some((b) => b.daXuLy || b.canLamMoi)
+  if (hasUnconfirmed) {
+    const countLabel = chuaRoChiTiet.length === 1 ? `Một ${t('hoSo')}` : `${chuaRoChiTiet.length} ${t('hoSo')}`
+    const text = doneCount > 0
+      ? `Đã xác nhận duyệt ${doneCount}/${total} ${t('hoSo')}. ${countLabel} cần làm mới ${T('hopViec')} để kiểm tra.`
+      : boQuaChiTiet.length > 0
+        ? `Chưa xác nhận được kết quả. ${countLabel} cần làm mới ${T('hopViec')} để kiểm tra.`
+        : KET_QUA_CHUA_RO
+    return { loai: 'duyet-nhanh', trangThai: 'chua-ro', daDuyet: doneCount, daChon: total, doneIds, chuaRoIds, chuaRoChiTiet, boQuaChiTiet, canLamMoi: true, text }
+  }
+  const trangThai = doneCount === total && total > 0 && boQuaChiTiet.length === 0
+    ? 'het'
+    : doneCount > 0 ? 'mot-phan' : 'khong'
+  const text = trangThai === 'khong'
+    ? `Chưa duyệt được ${t('hoSo')} nào.`
+    : `Đã duyệt ${doneCount}/${total} ${t('hoSo')}.`
+  return { loai: 'duyet-nhanh', trangThai, daDuyet: doneCount, daChon: total, doneIds, chuaRoIds: [], chuaRoChiTiet: [], boQuaChiTiet, canLamMoi, text }
+}
+
 // What the person sees once the server answered a one-press confirmation.
-export function ketQuaText(h, r) {
+export function ketQuaText(h, r, selectedRows) {
   if (h.viec === 'duyet-nhanh') {
-    const done = r?.done?.length ?? 0
-    const skipped = (r?.skipped ?? []).map((s) => s.message).filter(Boolean)
-    return [`Đã duyệt ${done} ${t('hoSo')}.`, skipped.length ? `${skipped.length} ${t('hoSo')} không duyệt: ${skipped.join('; ')}.` : ''].filter(Boolean).join(' ')
+    const kq = ketQuaDuyetNhanh(h, selectedRows ?? h.muc ?? [], r)
+    if (!kq.boQuaChiTiet.length) return kq.text
+    const reasons = kq.boQuaChiTiet.map((b) => `${b.ten}: ${b.lyDo}`).join('; ')
+    return `${kq.text} ${reasons}.`
   }
   if (h.viec === 'giao-tam') return `Đã giao tạm. ${T('nguoiNhan')} thấy ${t('hoSo')} trong ${T('hopViec')} của họ.`
   return 'Đã xong.'

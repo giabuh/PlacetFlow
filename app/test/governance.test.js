@@ -67,7 +67,7 @@ test('all open-source governance, diagnostic and documentation files exist with 
   }
 })
 
-test('governance and template files point to giabuh/CORE-DX and never leak old repo URLs', { skip }, () => {
+test('governance and template files point to giabuh/PlacetFlow and never leak old repo URLs', { skip }, () => {
   const checked = [
     'CODE_OF_CONDUCT.md',
     'CONTRIBUTING.md',
@@ -80,16 +80,23 @@ test('governance and template files point to giabuh/CORE-DX and never leak old r
     'docs/CODE_STYLE_GUIDE.md',
     'docs/DEVELOPMENT_SETUP.md',
     'docs/DEMO_SCRIPT.md',
+    'docs/guides/JUDGING_GUIDE.md',
+    'README.md',
     ...walk('app/web/src', ['.js', '.vue']),
   ]
   for (const rel of checked) {
     const text = read(rel)
     assert.equal(text.includes('thanhheo7749-ui/dx-os'), false, `${rel} still references thanhheo7749-ui/dx-os`)
     assert.equal(text.includes('anhnguyen888/olp-2026-os'), false, `${rel} still references anhnguyen888/olp-2026-os`)
+    // The repo was renamed from CORE-DX; GitHub redirects, but a judge following `git clone … && cd CORE-DX` would not.
+    assert.equal(/CORE-DX/i.test(text), false, `${rel} still uses the old repo name CORE-DX`)
   }
-  assert.equal(read('SECURITY.md').includes('https://github.com/giabuh/CORE-DX/security/advisories/new'), true)
-  assert.equal(read('.github/ISSUE_TEMPLATE/config.yml').includes('https://github.com/giabuh/CORE-DX'), true)
-  assert.equal(read('app/web/src/features/canvas/model/guide.js').includes('https://github.com/giabuh/CORE-DX/blob/main/docs/guides/DEPLOY_FOR_ORGANIZATION.md'), true)
+  // NOTICE must keep crediting the mentor's repo (Apache-2.0 attribution), but not the old name.
+  assert.equal(read('NOTICE').includes('anhnguyen888/olp-2026-os'), true)
+  assert.equal(/CORE-DX/i.test(read('NOTICE')), false, 'NOTICE still uses the old repo name CORE-DX')
+  assert.equal(read('SECURITY.md').includes('https://github.com/giabuh/PlacetFlow/security/advisories/new'), true)
+  assert.equal(read('.github/ISSUE_TEMPLATE/config.yml').includes('https://github.com/giabuh/PlacetFlow'), true)
+  assert.equal(read('app/web/src/features/canvas/model/guide.js').includes('https://github.com/giabuh/PlacetFlow/blob/main/docs/guides/DEPLOY_FOR_ORGANIZATION.md'), true)
 })
 
 test('gateway config only exposes the allowlisted placetflow realm and theme paths on public /auth routes to keycloak', { skip }, () => {
@@ -192,7 +199,7 @@ test('every relative link in the docs, and every link to this repository on GitH
     }
   }
   for (const file of files.filter((f) => /\.(md|yml|js|mjs|vue)$/.test(f))) {
-    for (const [, rel] of read(file).matchAll(/https:\/\/github\.com\/giabuh\/CORE-DX\/blob\/main\/([^)\s'"`#]+)/g)) {
+    for (const [, rel] of read(file).matchAll(/https:\/\/github\.com\/giabuh\/PlacetFlow\/blob\/main\/([^)\s'"`#]+)/g)) {
       if (!exists(rel)) problems.push(`${file}: ${rel} on GitHub (no such file)`)
     }
   }
@@ -228,6 +235,39 @@ test('service-only admits only the service account of the listed client, never a
   assert.match(block, /claims\.preferred_username\s*~=\s*"service-account-"\s*\.\.\s*rule\[1\]/)
 })
 
+test('identity writes carry only the keys the BFF sends: no composites on a new role, no attributes or credentials on users', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  assert.match(block, /m == "POST" and u == "\/roles" and body_of\(\{ name = true, description = true \}\)/)
+  assert.match(block, /m == "POST" and u == "\/users" and user_body\(\)/)
+  assert.match(block, /m == "PUT" and u:match\(uuid \.\. "\$"\) and id\(\) and user_body\(\)/)
+  assert.match(block, /b\.username:lower\(\):match\("\^%s\*service%-account%-"\)/, 'no service-account-* user through /identity')
+  assert.doesNotMatch(block, /"POST"\) and \(u == "\/users" or u == "\/roles"\)/, 'no body-free POST rule for users or roles')
+  assert.doesNotMatch(block, /"PUT"\) and u:match\(uuid \.\. "\$"\) and id\(\)\)/, 'no body-free PUT rule on a user')
+})
+
+test('identity may delete only a plugin-<id> client and only without a body', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  assert.match(block, /m == "DELETE" and u:match\("\^\/clients\/plugin%-\[a-z0-9%-\]\+\$"\) and \(core\.request\.get_body\(\) or ""\) == ""/)
+  const deletes = block.split('\n').filter((l) => /m == "DELETE"/.test(l) && !l.trim().startsWith('--'))
+  // Of the DELETE rules only the realm-role removal on a user and the plugin client; one rule names /clients/.
+  assert.equal(deletes.filter((l) => /\/clients\//.test(l)).length, 1)
+  assert.ok(!/\^\/clients\/\(/.test(block) && !/\/clients\/\[\^/.test(block), 'no catch-all client path')
+  // The same Lua pattern, run in JS: realm-management, account and uuid clients do not match; a plugin client does.
+  const re = /^\/clients\/plugin-[a-z0-9-]+$/
+  for (const p of ['/clients/realm-management', '/clients/account', '/clients/plugin', '/clients/plugin-x/client-secret', '/clients/0f2b8c3e-0000-4000-8000-000000000000']) assert.ok(!re.test(p), p)
+  assert.ok(re.test('/clients/plugin-mst-check'))
+})
+
+test('identity reads the credential list of one user (passkey status) and no other credentials path', { skip }, () => {
+  const block = read('platform/apisix/apisix.yaml').split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  // Every code line that names credentials is the one read-only rule (comments aside).
+  const lines = block.split('\n').filter((l) => l.includes('credentials') && !l.trim().startsWith('--') && !/^\s*#/.test(l))
+  assert.equal(lines.length, 1, 'exactly one rule names credentials')
+  assert.match(lines[0], /^\s*or \(m == "GET" and u:match\(uuid \.\. "\/credentials\$"\) and id\(\)\)/)
+})
+
 test('a chat page opened without a chat session goes to the Keycloak sign-in; the API and the sign-in steps pass', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^chat\s/.test(b))
@@ -235,6 +275,13 @@ test('a chat page opened without a chat session goes to the Keycloak sign-in; th
   assert.match(block, /ngx\.var\.cookie_MMAUTHTOKEN/)
   assert.match(block, /"\/chat\/oauth\/gitlab\/login\?redirect_to="/)
   for (const p of ['api', 'oauth', 'signup', 'static']) assert.ok(block.includes(`"^/chat/${p}/"`), `/chat/${p}/ is never redirected`)
+})
+
+test('the /auth route leaves X-Forwarded-Proto to APISIX, so the HTTPS proxy in front of the gateway reaches Keycloak', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^auth\s/.test(b))
+  assert.ok(block, 'route auth exists')
+  assert.doesNotMatch(block, /^\s*X-Forwarded-(Proto|Port):/m, 'a fixed proto/port overrides the front proxy (https)')
 })
 
 test('internal app routes (/noi-bo/*) are not reachable through the public gateway', { skip }, () => {
@@ -245,4 +292,16 @@ test('internal app routes (/noi-bo/*) are not reachable through the public gatew
   assert.match(block, /uris:\s*\["\/noi-bo",\s*"\/noi-bo\/\*"\]/)
   assert.match(block, /priority:\s*10/)
   assert.match(block, /return function\(\) return 404\b/)
+})
+
+test('up.sh runs the passkey step-up setup, which sets the LoA map, the two-level flow and binds it as the realm browser flow', { skip }, () => {
+  assert.match(read('scripts/up.sh'), /\.\/scripts\/setup-passkey\.sh/)
+  assert.match(read('scripts/up.sh'), /PASSKEY_STEP_UP:-on\}" = off/, 'up.sh must honour PASSKEY_STEP_UP=off')
+  const sh = read('scripts/setup-passkey.sh')
+  for (const part of ['acr.loa.map', '"pw":1', '"passkey":2', 'loa-max-age', 'webauthn-authenticator-passwordless',
+    'webauthn-register-passwordless', 'placetflow-buoc-them', '--undo', 'browserFlow']) {
+    assert.ok(sh.includes(part), `setup-passkey.sh lacks ${part}`)
+  }
+  assert.ok(!/grep[^\n]*COMPOSE_PROJECT_NAME/.test(sh), 'the script must not require COMPOSE_PROJECT_NAME in .env (default installs have none)')
+  assert.match(sh, /trap '[^\n]*' ERR INT TERM/, 'an interrupted build must remove the half-built flow')
 })

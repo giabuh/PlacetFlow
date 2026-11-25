@@ -54,7 +54,10 @@ services:
       KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
-      # AI: the local model is the default (the `ollama` profile runs it); Claude is opt-in with LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY (README, "Mô hình AI").
+      PLUGIN_CATALOGS: ${PLUGIN_CATALOGS:-}
+      PLUGIN_TRUSTED_KEYS: ${PLUGIN_TRUSTED_KEYS:-}
+      PLUGIN_CATALOG_HTTP_HOSTS: ${PLUGIN_CATALOG_HTTP_HOSTS:-}
+      # AI: the local model is the default (the `ollama` profile runs it); Claude (LLM_PROVIDER=anthropic) or an OpenAI-compatible service (LLM_PROVIDER=openai) is opt-in (README, "Mô hình AI").
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_FALLBACK: ${LLM_FALLBACK:-}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
@@ -65,6 +68,14 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
+      # Any OpenAI-compatible service (OpenAI, Gemini, OpenRouter...) with LLM_PROVIDER=openai.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      # Dedicated Web Assistant provider/model override (empty = inherits system LLM_PROVIDER/model/effort above).
+      WEB_ASSISTANT_LLM_PROVIDER: ${WEB_ASSISTANT_LLM_PROVIDER:-}
+      WEB_ASSISTANT_LLM_MODEL: ${WEB_ASSISTANT_LLM_MODEL:-}
+      WEB_ASSISTANT_ANTHROPIC_EFFORT: ${WEB_ASSISTANT_ANTHROPIC_EFFORT:-}
       # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       DEMO_DATA: ${DEMO_DATA:-true}
@@ -82,6 +93,9 @@ services:
       # 1 only for the Node-RED demo (profile noi): the CSV link http://nodered:1880 is allowed (docs/guides/CONFIGURATION.md).
       DEMO: ${DEMO:-}
       SCHOOL_NAME: ${SCHOOL_NAME:-}
+      HOP_DEN_SPOOL_DIR: /var/lib/placetflow/hop-den
+    volumes:
+      - appstate:/var/lib/placetflow
     depends_on:
       app-migrate: { condition: service_completed_successfully }
       gateway: { condition: service_healthy }
@@ -93,3 +107,4 @@ services:
 
 volumes:
   ollama:
+  appstate:

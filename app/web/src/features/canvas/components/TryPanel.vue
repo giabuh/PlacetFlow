@@ -213,6 +213,7 @@ function reset() {
 const foundOf = (l) => lookedOf(state.value, l.name).found
 const typedCounts = (l) => !(l.ownRecord && state.value.useOwnRecord)
 const YES_NO = [{ id: 'true', name: 'Có' }, { id: 'false', name: 'Không' }]
+const setPort = (id, v) => { const { [id]: _, ...rest } = state.value.pluginPorts ?? {}; state.value.pluginPorts = v ? { ...rest, [id]: v } : rest }
 const choicesOf = (f) => f.values ?? (f.kind === 'boolean' ? YES_NO : null)
 const pickOptions = (f) => [{ value: '', label: 'Chọn…' }, ...choicesOf(f).map((v) => ({ value: v.id ?? v, label: v.name ?? v }))]
 const DECISION = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
@@ -383,6 +384,9 @@ async function readReal(name) {
           <input :id="`try-timeout-${n.id}`" type="checkbox" :checked="state.timeouts.includes(n.id)" @change="state.timeouts = toggle(state.timeouts, n.id, $event.target.checked)" />
           {{ `Giả lập hết giờ: ${n.name}` }}
         </label>
+        <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Nhánh ra của ${n.name}`" hint="Chạy thử không gọi plugin thật: chọn nhánh bạn muốn thử.">
+          <UiSelect :id="`try-plugin-${n.id}`" compact :options="[{ value: '', label: 'Theo kết quả mẫu của plugin' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
+        </UiField>
         <label v-if="inputs.hasIssue" class="flex items-center gap-2 text-body">
           <input id="try-issue" type="checkbox" :checked="state.issueFails" @change="state.issueFails = $event.target.checked" />
           {{ `Giả lập cấp ${t('vanBan')} thất bại` }}

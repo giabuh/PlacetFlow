@@ -63,6 +63,24 @@ const openImpact = (row) => run('Đang tải…', async () => {
   }
 })
 
+// Stuck automated steps (Flowable dead-letter jobs) of one process: inspect failing step and retry it.
+const stuck = ref(null) // { key, name, items, error }
+const openStuck = (row) => run('Đang tải…', async () => {
+  stuck.value = { key: row.key, name: processTitle(row), items: null, error: '' }
+  try {
+    stuck.value = { ...stuck.value, items: await api(`/admin/processes/${encodeURIComponent(row.key)}/deadletters`) }
+  } catch (e) {
+    stuck.value = { ...stuck.value, error: e?.message || 'Chưa đọc được danh sách việc bị kẹt.' }
+  }
+})
+const retryStuck = (job) => run('Đang thử chạy lại…', async () => {
+  await api(`/admin/deadletters/${encodeURIComponent(job.id)}/retry`, { method: 'POST', body: {} })
+  if (stuck.value) {
+    stuck.value = { ...stuck.value, items: await api(`/admin/processes/${encodeURIComponent(stuck.value.key)}/deadletters`) }
+  }
+  list.value = await api('/admin/processes')
+})
+
 const columns = [
   { key: 'name', label: 'Tên', primary: true, class: 'w-full min-w-40 wrap-anywhere' },
   { key: 'health', label: 'Tình trạng' },
@@ -98,6 +116,7 @@ watch(inject(RELOAD), load)
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
         <template #cell-open="{ row }">
           <span class="flex gap-3">
+            <UiButton v-if="row.health?.deadLetters > 0" variant="link" :disabled="!!busy" @click="openStuck(row)">Việc bị kẹt<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
           </span>
@@ -121,6 +140,21 @@ watch(inject(RELOAD), load)
       <UiAlert v-if="impact?.error" tone="wait">{{ impact.error }}</UiAlert>
       <TacDong v-else-if="impact?.result" :result="impact.result" canvas-link />
       <p v-else class="text-fog" role="status">Đang tính…</p>
+    </UiDialog>
+    <UiDialog :open="!!stuck" wide info :title="stuck ? `Việc tự động bị kẹt: ${stuck.name}` : ''" description="Các bước tự động đã hết lượt thử lại. Khi dịch vụ ổn định, bấm Thử chạy lại để tiếp tục đúng bước đang dừng." @close="stuck = null">
+      <UiAlert v-if="stuck?.error" tone="wait">{{ stuck.error }}</UiAlert>
+      <p v-else-if="!stuck?.items" class="text-fog" role="status">Đang tải…</p>
+      <p v-else-if="!stuck.items.length" class="text-fog">Không còn việc tự động nào bị kẹt.</p>
+      <ul v-else class="flex flex-col gap-3">
+        <li v-for="j in stuck.items" :key="j.id" class="flex flex-wrap items-start justify-between gap-3 rounded-card border border-ash p-3 text-small">
+          <div class="min-w-0 flex-1">
+            <p class="font-medium text-charcoal wrap-anywhere">{{ j.title || j.processInstanceId }}</p>
+            <p class="text-fog">Bước: <span class="font-medium text-charcoal">{{ j.elementName || j.elementId || 'Tự động' }}</span><span v-if="j.createTime"> · {{ dateTime(j.createTime) }}</span></p>
+            <p v-if="j.error" class="mt-1 text-micro text-red-deep wrap-anywhere">{{ j.error }}</p>
+          </div>
+          <UiButton variant="secondary" :disabled="!!busy" @click="retryStuck(j)">Thử chạy lại</UiButton>
+        </li>
+      </ul>
     </UiDialog>
   </div>
 </template>

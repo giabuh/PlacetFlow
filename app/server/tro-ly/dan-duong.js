@@ -3,6 +3,7 @@
 // is said on → one of the fixed actions with its slots, by code alone. Pure. A question goes to Hỏi đáp ('hoi-dap'); an action
 // word the rules cannot settle is 'khong-ro', which the model may then read (phan-loai.js). Nothing here runs anything.
 import { fold, khoangTien } from './so-tien.js'
+import { nhanKhaNang } from './kha-nang.js'
 
 const PAGES = new Set(['hop-viec', 'ho-so', 'tong-quan'])
 const LY_DO_MAX = 300
@@ -78,6 +79,7 @@ function soanYKien(raw, f) {
 export function nhanViec(text, trang) {
   if (!trang || !PAGES.has(trang.loai)) return { viec: 'hoi-dap' }
   const raw = String(text ?? '').normalize('NFC')
+  if (nhanKhaNang(raw, trang)) return { viec: 'hoi-dap' }
   const f = fold(raw)
   const w = wordsOf(f)
   if (has(w, 'giao tam')) return giaoTam(raw, f)

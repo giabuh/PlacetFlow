@@ -9,8 +9,8 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 
 [[annotations]]
-# A pack's mo-ta.txt is read whole by the AI, so it carries no header.
-path = ["**/*.json", "**/*.csv", "app/examples/**/*.txt", "app/data/**/*.txt", ".gitignore", "**/.dockerignore", "NOTICE"]
+# A pack's mo-ta.txt is read whole by the AI, and catalog/index.json.sig is a one-line Ed25519 signature, so neither carries a header.
+path = ["**/*.json", "**/*.csv", "catalog/index.json.sig", "app/examples/**/*.txt", "app/data/**/*.txt", ".gitignore", "**/.dockerignore", "NOTICE"]
 SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 SPDX-License-Identifier = "Apache-2.0"
 

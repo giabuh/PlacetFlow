@@ -2,9 +2,9 @@
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
 import { HttpError } from '../errors.js'
-import { isSystemProcess } from '../workflow/system.js'
+import { isSystemProcess, keyOf } from '../workflow/system.js'
 import { toVariables, describe, processName } from '../workflow/forms.js'
-import { definitionConfig, screeningConfig, parseXml, dataObjects, processMeta, fieldHints, parseWrites } from '../workflow/bpmn.js'
+import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.js'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.js'
 import { readAttachment, KEY } from '../infra/pdftext.js'
 import { verdictFrom } from './screening.js'
@@ -13,12 +13,15 @@ import { runLookups, loadSources } from '../sources/lookup.js'
 import { executeDecision } from '../workflow/rules.js'
 import { templateLabel } from '../workflow/templates.js'
 import { trailLine } from '../insights/overview.js'
+import { OVERDUE_HOURS } from '../insights/operations.js'
 import { loadConfig } from '../org/config.js'
 import { t, T } from '../org/terms.js'
 import { canStart } from './catalog.js'
 import { validateDraft, requestGuidance, parseRevisions } from './assistance.js'
 import { instanceProcess, shownChanges, isReview, parseTrail, escalationOf, varsOf } from './instances.js'
 import { LEVEL_LABEL } from '../ekg/format.js'
+import { checkDeviceFiles, headFrom } from './device.js'
+import { ownedBy, ownFile } from '../infra/platform.js'
 import { sealsOf } from '../ekg/hop-den-routes.js'
 import { phieuEvents } from '../ekg/phieu.js'
 
@@ -28,8 +31,9 @@ const withHints = (fields, hints) => fields.map((f) => (hints.has(f.id) ? { ...f
 const enc = encodeURIComponent
 
 export function requestRoutes(app, ctx) {
-const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification, reviewContent,
-  startForm, taskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, ekg, ekgSync, lienThong, live } = ctx
+const { gw, bffToken, putFile, getFile, aiLimit, words, w, W, draftForm, suggestClarification,
+  webSuggestClarification = suggestClarification, internalWebSurfaceToken, reviewContent,
+  startForm, taskForm, readTaskForm, rawXml, definitionXml, labelledSources, allowedTask, startableDefinition, requireLatest, completeTask, checkAttachment, passkeyTask, taskHasFile, idp, ekg, ekgSync, lienThong, live } = ctx
 
 // The catalog: what each startable process is, who may send it, its review steps from the start and what it issues.
 // managers (quanLyNhom) stays on the server: it only decides who administers the process.
@@ -43,7 +47,15 @@ async function processCatalog(user, log) {
     // read or derived is skipped.
     const links = await gw(svc, `/workflow/repository/process-definitions/${enc(d.id)}/identitylinks`)
     if (!canStart(links, user.roles)) return null
-    const [fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
+    // A definition the form reader cannot read (503, device fields fail closed) is skipped; a gateway outage is not.
+    let fields, xml
+    try {
+      ;[fields, xml] = await Promise.all([startForm(svc, d.id), rawXml(svc, d.id)])
+    } catch (err) {
+      if (err?.status !== 503) throw err
+      log.warn({ err, definition: d.id }, 'process skipped in the catalog')
+      return null
+    }
     try {
       const doc = parseXml(xml)
       const objects = dataObjects(doc)
@@ -98,7 +110,7 @@ app.post('/api/agent/preflight', aiLimit, async (req) => {
   if (screening) {
     const variables = { ...vars, ...Object.fromEntries(looked.map((v) => [v.name, v.value])) }
     try {
-      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { log: req.log, readAttachment: (key) => readAttachment(key, { getFile }) })
+      ai = await reviewContent({ objects: config, vars: variables, formProps: props, sources }, { log: req.log, readAttachment: (key) => readAttachment(key, { getFile: ownFile(getFile, req.user.username) }) })
     } catch (e) {
       req.log.error({ err: e }, 'preflight AI unavailable')
       ai = null
@@ -121,6 +133,7 @@ app.post('/api/requests', async (req) => {
   const props = await startForm(svc, String(processId))
   const draft = validateDraft(props, values, false)
   checkAttachment(draft.values)
+  await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, req.user.username)), props, draft.values)
   const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
   const pi = await gw(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
@@ -129,7 +142,7 @@ app.post('/api/requests', async (req) => {
     // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
     ;[row] = await gw(svc, '/data/requests', {
       method: 'POST',
-      body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? String(processId).split(':')[0], title },
+      body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? keyOf(processId), title },
     })
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
@@ -137,7 +150,7 @@ app.post('/api/requests', async (req) => {
     throw e
   }
   // After the request is safely created: nothing here may undo it.
-  const quyTrinh = row?.process_key ?? String(processId).split(':')[0]
+  const quyTrinh = row?.process_key ?? keyOf(processId)
   try { ekgSync?.touch() } catch (err) { req.log.error(err) }
   try { if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh }) } catch (err) { req.log.error(err) }
   return row
@@ -205,7 +218,9 @@ app.get('/api/requests/:pid/timeline', async (req) => {
   const trail = parseTrail(v.approvalTrail)
   const graph = flowGraph(doc)
   const steps = planSteps(graph, { trail, current: task?.taskDefinitionKey ?? null, ended: done, approved: outcomeOf(hist.endActivityId) === 'approved' })
-  const documentId = v.documentId || null
+  // A re-issued document replaces the one the process recorded: the newest of the request is the one to open.
+  const [newest] = v.documentId ? await gw(svc, `/data/documents?process_instance_id=eq.${pid}&select=id&order=issued_at.desc&limit=1`) : []
+  const documentId = newest?.id ?? (v.documentId || null)
   const seals = await sealsOf(gw, svc, req.params.pid, req.log)
   const events = [
     { at: hist.startTime, text: `Gửi ${t(terms, 'deNghi')}` },
@@ -215,13 +230,37 @@ app.get('/api/requests/:pid/timeline', async (req) => {
     ...phieuEvents(tickets),
   ].filter((e) => e.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const status = done ? (outcomeOf(hist.endActivityId) === 'approved' ? 'Đã duyệt' : 'Từ chối') : task?.name ?? `${T(terms, 'hoSo')} đang được xử lý`
-  return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task,
+  // How long the open step has waited; a task without a readable createTime has no waiting line.
+  const since = Date.parse(task?.createTime)
+  const waitingSince = Number.isFinite(since) ? new Date(since).toISOString() : null
+  const overdue = waitingSince !== null && Date.now() - since >= OVERDUE_HOURS * 3600_000
+  return { processInstanceId: req.params.pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
 })
 
+function taskFormFromXml(doc, taskDefinitionKey) {
+  if (!doc || !taskDefinitionKey) return null
+  const el = byTag(doc, NS.bpmn, 'userTask').find((u) => u.getAttribute('id') === taskDefinitionKey)
+  if (!el) return null
+  return byTag(el, NS.flowable, 'formProperty').map((p) => ({
+    id: p.getAttribute('id'),
+    writable: p.getAttribute('writable') !== 'false',
+  }))
+}
+
 app.get('/api/tasks', async (req) => {
   const svc = await bffToken()
-  const query = (body) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: 100, sort: 'createTime', order: 'desc' } })
+  // Every open task, page by page: a reviewer with more than one page still reaches the oldest (and overdue) ones.
+  // shortcut: stops at 2000 tasks per query, move to a paged inbox if one person ever holds more.
+  const query = async (body) => {
+    const data = []
+    for (let start = 0; start < 2000; start += 100) {
+      const page = await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, start, size: 100, sort: 'createTime', order: 'desc' } })
+      data.push(...page.data)
+      if (page.data.length < 100) break
+    }
+    return { data }
+  }
   const [byGroup, mine, standIn, defs] = await Promise.all([query({ candidateGroupIn: req.user.roles }), query({ assignee: req.user.username }),
     query({ candidateUser: req.user.username }),
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100')])
@@ -229,15 +268,28 @@ app.get('/api/tasks', async (req) => {
   const names = new Map(defs.data.map((d) => [d.key, processName(d)]))
   // Newest first, like the requests list: the two queries overlap and come back in no shared order.
   const tasks = [...new Map([...byGroup.data, ...mine.data, ...standIn.data].map((t) => [t.id, t])).values()].sort((x, y) => Date.parse(y.createTime) - Date.parse(x.createTime))
-  // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
-  // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
-  const levels = await ekg.levelsFor(req.user, tasks)
-  return tasks.map((t) => {
+  // Determine whether each step is a review step using the same isReview(form) rule as POST /api/tasks/batch,
+  // reading each distinct BPMN definition at most once instead of fetching full task detail per row.
+  const defIds = [...new Set(tasks.map((t) => t.processDefinitionId).filter(Boolean))]
+  const docs = new Map(await Promise.all(defIds.map(async (id) => [id, await definitionXml(svc, id).catch(() => null)])))
+  const [levels, reviewFlags] = await Promise.all([
+    // Advisory only: a level that cannot be computed (also an expense request without a valid amount) is null with impactFailed, so the inbox
+    // tells it from a task the graph does not rate (null alone) and leaves it out of batch approval.
+    ekg.levelsFor(req.user, tasks),
+    Promise.all(tasks.map(async (t) => {
+      const xmlForm = taskFormFromXml(docs.get(t.processDefinitionId), t.taskDefinitionKey)
+      if (xmlForm !== null) return isReview(xmlForm)
+      return taskForm(svc, t.id).then((f) => (Array.isArray(f) ? isReview(f) : null)).catch(() => null)
+    })),
+  ])
+  return tasks.map((t, i) => {
     const v = Object.fromEntries((t.variables ?? []).map((x) => [x.name, x.value]))
-    const processKey = String(t.processDefinitionId ?? '').split(':')[0] || null
+    const processKey = keyOf(t.processDefinitionId) || null
     return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, createTime: t.createTime, title: v.title, initiator: v.initiator, aiVerdict: v.aiVerdict,
+      // A review task of a case the caller sent: they cannot decide it (completeTask), so batch approval leaves it out.
+      ownRequest: !t.assignee && v.initiator === req.user.username,
       escalation: escalationOf(v, t), processKey, process: names.get(processKey) ?? null, impactLevel: levels.get(t.id)?.level ?? null,
-      impactFailed: levels.get(t.id)?.failed ?? false }
+      impactFailed: levels.get(t.id)?.failed ?? false, review: reviewFlags[i] }
   })
 })
 
@@ -274,7 +326,11 @@ app.get('/api/tasks/:id', async (req) => {
     try { hints = fieldHints(dataObjects(await docOf())) } catch (e) { req.log.warn({ err: e, task: task.id }, 'field hints unavailable') }
   }
   if (review) {
-    try { staffValues = staffData(await docOf(), v) } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
+    try {
+      const doc = await docOf()
+      const kinds = deviceFieldsOf(doc)
+      staffValues = staffData(doc, v).map((st) => ({ ...st, fields: st.fields.map((f) => (Object.hasOwn(kinds, f.id) ? { ...f, device: kinds[f.id] } : f)) }))
+    } catch (e) { req.log.warn({ err: e, task: task.id }, 'staff data unavailable') }
     if (!isSystemProcess(pi.processDefinitionId)) {
       try {
         const writes = parseWrites(dataObjects(await docOf()))
@@ -292,8 +348,10 @@ app.get('/api/tasks/:id', async (req) => {
     taskDefinitionKey: task.taskDefinitionKey,
     name: task.name,
     process: instanceProcess(pi),
-    processKey: String(pi.processDefinitionId ?? '').split(':')[0] || null,
+    processKey: keyOf(pi.processDefinitionId) || null,
     initiator: v.initiator,
+    // The web shows a notice instead of the decision buttons (completeTask is the real guard).
+    ownRequest: review && v.initiator === req.user.username,
     // A reviewer decides afresh each round: Flowable fills a property from the variable of the same name, which after a
     // supplement round is the earlier decision ('bo-sung') and question (kept apart in lastComment). The requester's
     // supplement step keeps their earlier answers to edit.
@@ -312,7 +370,17 @@ app.get('/api/tasks/:id', async (req) => {
     mode: review ? 'review' : staff ? 'staff' : 'supplement',
     staffData: staffValues,
     ghi,
+    // The web asks for a passkey before it submits (completeTask is the real guard).
+    needsPasskey: await passkeyTask(svc, task).catch((err) => { req.log.warn({ err, task: task.id }, 'passkey step unreadable'); return true }),
   }
+})
+
+// Whether the signed-in person has a passkey registered: asking Keycloak to step up without one ends on its error page.
+app.get('/api/me/passkey', async (req) => {
+  let res
+  try { res = await idp(`/users/${enc(req.user.id)}/credentials`) } catch { res = null }
+  if (!res || res.status !== 200 || !Array.isArray(res.body)) throw new HttpError(503, 'Chưa kiểm tra được passkey')
+  return { registered: res.body.some((c) => c?.type === 'webauthn-passwordless') }
 })
 
 app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
@@ -331,7 +399,10 @@ app.post('/api/tasks/:id/clarification', aiLimit, async (req) => {
     gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}`),
   ])
   const v = Object.fromEntries(vars.map((x) => [x.name, x.value]))
-  return suggestClarification(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log, huong })
+  const clarify = internalWebSurfaceToken && req.headers['x-placetflow-internal-surface'] === internalWebSurfaceToken
+    ? webSuggestClarification
+    : suggestClarification
+  return clarify(describe(await startForm(svc, pi.processDefinitionId), vars), v.aiReview ?? '', { log: req.log, huong })
 })
 
 app.post('/api/tasks/:id', async (req) => {
@@ -365,21 +436,46 @@ app.post('/api/tasks/batch', async (req) => {
   }
   const troLy = troLyOf(req.body)
   const svc = await bffToken()
-  // All-or-nothing authorization: one id the caller may not handle rejects the whole batch (403) before anything completes.
-  const tasks = await Promise.all([...new Set(ids)].map((id) => allowedTask(svc, req.user, id)))
+  // All-or-nothing authorization BEFORE any task completes: check every id first, and always surface 403 ahead of
+  // closed-task skips so a batch mixing a closed task with an unauthorized task still rejects with 403 and 0 completions.
+  const uniqueIds = [...new Set(ids)]
+  const settled = await Promise.allSettled(uniqueIds.map((id) => allowedTask(svc, req.user, id)))
+  const forbidden = settled.find((r) => r.status === 'rejected' && r.reason instanceof HttpError && r.reason.status === 403)
+  if (forbidden) throw forbidden.reason
+  const checked = settled.map((r, i) => {
+    const id = uniqueIds[i]
+    if (r.status === 'fulfilled') return { id, task: r.value }
+    const e = r.reason
+    if (e instanceof HttpError && e.status === 404 && e.code === 'TASK_CLOSED') {
+      return { id, closed: true, message: e.message }
+    }
+    throw e
+  })
   const done = []
   const skipped = []
+  const unconfirmed = []
   // Sequential on purpose: a failure on one task is reported for that id and does not abort the rest.
-  for (const task of tasks) {
+  for (const entry of checked) {
+    if (entry.closed) {
+      skipped.push({ id: entry.id, message: entry.message, closed: true })
+      continue
+    }
+    const { task } = entry
     try {
       if (isSystemProcess(task.processDefinitionId)) {
         skipped.push({ id: task.id, message: `Việc "${task.name}" là xác nhận liên thông, hãy mở để xử lý` })
         continue
       }
-      const [form, vars] = await Promise.all([taskForm(svc, task.id), gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)])
+      const form = await readTaskForm(svc, task.id)
+      const vars = await gw(svc, `/workflow/runtime/process-instances/${enc(task.processInstanceId)}/variables`)
       const verdict = vars.find((v) => v.name === 'aiVerdict')?.value
       if (!isReview(form)) {
         skipped.push({ id: task.id, message: `Việc "${task.name}" không phải bước duyệt, hãy mở để xử lý` })
+        continue
+      }
+      // One touch decides one request (device spec 4.3): a passkey step is never approved in bulk.
+      if (await passkeyTask(svc, task)) {
+        skipped.push({ id: task.id, message: 'Bước này cần xác nhận bằng passkey, hãy duyệt từng hồ sơ.' })
         continue
       }
       if (verdict !== 'hop-le') {
@@ -399,11 +495,23 @@ app.post('/api/tasks/batch', async (req) => {
       await completeTask(svc, req.user, task, { ...values, decision: 'duyet' }, { troLy })
       done.push(task.id)
     } catch (e) {
-      req.log.error({ err: e, detail: e.detail }, 'batch item failed')
-      skipped.push({ id: task.id, message: e instanceof HttpError ? e.message : 'Không duyệt được, hãy thử lại' })
+      if (e instanceof HttpError) req.log.warn({ err: e }, 'batch item skipped')
+      else req.log.error({ err: e, detail: e.detail }, 'batch item failed')
+      if (e instanceof HttpError && e.code === 'TASK_UNCONFIRMED') {
+        unconfirmed.push({ id: task.id, message: e.message })
+      } else {
+        const closed = e instanceof HttpError && e.code === 'TASK_CLOSED'
+        const refresh = e instanceof HttpError && e.code === 'TASK_REFRESH_NEEDED'
+        skipped.push({
+          id: task.id,
+          message: e instanceof HttpError ? e.message : 'Không duyệt được, hãy thử lại',
+          ...(closed && { closed: true }),
+          ...(refresh && { refresh: true }),
+        })
+      }
     }
   }
-  return { done, skipped }
+  return { done, skipped, ...(unconfirmed.length && { unconfirmed }) }
 })
 
 // Requests this user approved that are still running, with where they wait (e.g. moved up to Ban Giám đốc).
@@ -429,15 +537,24 @@ app.post('/api/files', async (req) => {
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
-  await putFile(key, req.body, req.headers['content-type'])
+  await putFile(key, req.body, req.headers['content-type'], req.user.username)
   return { key }
 })
 
-// shortcut: anyone signed in who knows the random key can download; check the owning request when files get sensitive.
+// Read by its uploader, or with ?task=<id> by a holder of that open task whose request holds the key as a file
+// (spec 2026-11-25-quyen-doc-tep). Anyone else gets the answer a missing key gets.
 app.get('/api/files/:id/:name', async (req, reply) => {
+  const key = `${req.params.id}/${req.params.name}`
   // Only keys POST /api/files writes: certificates (documents/) and bucket listings ("." or "..") never pass.
-  if (!KEY.test(`${req.params.id}/${req.params.name}`)) throw new HttpError(404, 'Không tìm thấy tệp')
+  if (!KEY.test(key)) throw new HttpError(404, 'Không tìm thấy tệp')
   const res = await getFile(`${enc(req.params.id)}/${enc(req.params.name)}`)
+  let allowed = ownedBy(res, req.user.username)
+  try {
+    allowed ||= await taskHasFile(await bffToken(), req.user, req.query?.task, key)
+  } finally {
+    if (!allowed) await res.body?.cancel()
+  }
+  if (!allowed) throw new HttpError(404, 'Không tìm thấy tệp')
   reply.header('Content-Type', res.headers.get('content-type') ?? 'application/octet-stream')
   return reply.send(Buffer.from(await res.arrayBuffer()))
 })

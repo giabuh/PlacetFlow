@@ -35,7 +35,7 @@ const titleOf = (task) => task.details?.find((d) => d.id === 'title')?.value ?? 
 
 export function factsHoSo({ task, impact, similar }) {
   const facts = [fact('trang:ho-so', 'Hồ sơ đang xem', titleOf(task), [`Quy trình: ${task.process}`, `Bước: ${task.name}`, `Người gửi: ${task.initiator}`,
-    ...(task.details ?? []).filter((d) => d.id !== 'attachment').map((d) => `${d.name}: ${d.value}`)], CHO.hoSo)]
+    ...(task.details ?? []).filter((d) => d.id !== 'attachment' && !d.device).map((d) => `${d.name}: ${d.value}`)], CHO.hoSo)]
   const g = impact?.goiY
   // With a suggestion the review page folds the impact into its card (TaskDetail.vue): the facts point there instead.
   const cho = g ? { nganSach: CHO.chuoiNganSach, tienLe: () => CHO.moGanGiong,
@@ -115,16 +115,18 @@ export async function docTrang(t, get, { docNganSach, today } = {}) {
     const enc = encodeURIComponent(t.id)
     const task = await get(`/api/tasks/${enc}`)
     if (!task) return null
-    const [impact, similar] = await Promise.all([get(`/api/tasks/${enc}/impact`), get(`/api/tasks/${enc}/tuong-tu`)])
+    // gon=1: factsHoSo reads budget, factors and goiY only, never impact.summary — skip auxiliary narrateImpact LLM calls.
+    const [impact, similar] = await Promise.all([get(`/api/tasks/${enc}/impact?gon=1`), get(`/api/tasks/${enc}/tuong-tu`)])
     return { moTa: `Hồ sơ "${titleOf(task)}" (${task.process}, bước ${task.name})`, facts: factsHoSo({ task, impact, similar }) }
   }
-  const [overview, banTin] = await Promise.all([get(`/api/overview?days=${t.ky}`), get('/api/ban-tin')])
+  // gon=1: factsTongQuan reads banTin.the only, never banTin.summary — skip auxiliary narrateBulletin LLM calls.
+  const [overview, banTin] = await Promise.all([get(`/api/overview?days=${t.ky}`), get('/api/ban-tin?gon=1')])
   if (!overview) return null
   const nganSach = overview.quotas?.length && docNganSach ? await docNganSach().catch(() => []) : []
   return { moTa: `Trang Tổng quan, kỳ ${t.ky} ngày`, facts: factsTongQuan({ overview, banTin, nganSach, ky: t.ky, today }) }
 }
 
-const CAN = ['don_vi', 'nam', 'quy_trinh', 'viec']
+const CAN = ['don_vi', 'nam', 'quy_trinh', 'viec', 'truong_nhap']
 const str = (s, max) => typeof s === 'string' && s.length <= max
 // The previous turn of the asker's own talk: data for the plan, so only well-formed short strings pass.
 export function truocOf(q) {
@@ -135,4 +137,23 @@ export function truocOf(q) {
   if (t.hoiLai === undefined) return { cau: t.cau, traLoi: t.traLoi }
   if (!str(t.hoiLai?.cau, 200) || !CAN.includes(t.hoiLai.can)) return null
   return { cau: t.cau, traLoi: t.traLoi, hoiLai: { cau: t.hoiLai.cau, can: t.hoiLai.can } }
+}
+
+const DRAFT_KEY = /^[a-z0-9_-]{1,64}$/
+const FIELD_ID = /^[a-zA-Z0-9_-]{1,64}$/
+// The active draft of the asker's talk (Chặng 2): validated as plain primitives; permissions and form schema are always checked again on the server.
+export function nhapOf(q) {
+  if (typeof q?.nhap !== 'string' || q.nhap.length > 3500) return null
+  let d
+  try { d = JSON.parse(q.nhap) } catch { return null }
+  if (!d || typeof d !== 'object' || Array.isArray(d) || !DRAFT_KEY.test(String(d.key ?? ''))) return null
+  const rawValues = d.values && typeof d.values === 'object' && !Array.isArray(d.values) ? d.values : {}
+  const values = {}
+  let count = 0
+  for (const [k, v] of Object.entries(rawValues)) {
+    if (count >= 25 || !FIELD_ID.test(k)) continue
+    if (typeof v === 'string' && v.length <= 2000) { values[k] = v; count++ }
+    else if (typeof v === 'number' && Number.isSafeInteger(v)) { values[k] = v; count++ }
+  }
+  return { key: d.key, values, ...(str(d.cau, 500) && { cau: d.cau }) }
 }

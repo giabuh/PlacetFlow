@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: Apache-2.0
+openapi: 3.1.0
+info:
+  title: PlacetFlow plugin API
+  version: 1.0.0
+  description: >
+    How a plugin service takes work from PlacetFlow. The plugin signs in with its own Keycloak client (client credentials,
+    client id `plugin-<id>`) and sends the access token as a bearer token. The BFF holds the Flowable job, sends only the
+    inputs and config the plugin manifest declares, and checks the result against the manifest. 120 requests per minute per plugin.
+servers:
+  - url: /api/plugin
+security:
+  - bearer: []
+paths:
+  /jobs/acquire:
+    post:
+      operationId: acquireJob
+      summary: Take the next job for this plugin's topic, if any
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: At most one job, locked for 5 minutes for this plugin.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs]
+                additionalProperties: false
+                properties:
+                  jobs:
+                    type: array
+                    maxItems: 1
+                    items:
+                      type: object
+                      required: [jobId, config, inputs]
+                      additionalProperties: false
+                      properties:
+                        jobId: { type: string }
+                        config:
+                          type: object
+                          description: Config values set on the block, by manifest config id.
+                          additionalProperties: { type: [string, number] }
+                        inputs:
+                          type: object
+                          description: Values bound to the manifest reads, by read id. null when the field is empty.
+                          additionalProperties: { type: [string, number, boolean, 'null'] }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /jobs/{jobId}/complete:
+    post:
+      operationId: completeJob
+      summary: Finish a job with a port and the declared writes
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [port, writes]
+              additionalProperties: false
+              properties:
+                port:
+                  type: string
+                  description: One of the manifest ports ids.
+                writes:
+                  type: object
+                  description: Exactly the manifest writes ids. string values are at most 2000 characters; long values are safe integers. `port` is not a writes id.
+                  additionalProperties: { type: [string, integer] }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400':
+          description: The result does not match the manifest. The job is failed with the reason and a `rejected` run is logged.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /jobs/{jobId}/fail:
+    post:
+      operationId: failJob
+      summary: Hand a job back; it is retried after a minute, until it runs out of retries
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              additionalProperties: false
+              properties:
+                message: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+  responses:
+    Ok:
+      description: Done.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok]
+            properties:
+              ok: { const: true }
+    Error:
+      description: Error with a Vietnamese message.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

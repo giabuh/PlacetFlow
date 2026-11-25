@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A decision table as rules in words, one line per part: Nếu [data] [compare] [value] và … thì [result] = [value]. Each edit is one setTable op built by tableFromRules. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { T, t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
@@ -10,7 +10,7 @@ import { control } from '../../../ui/classes.js'
 import { comparable, rulesOf, tableFromRules } from '../model/sentences.js'
 import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.js'
 import { roleChoices } from '../model/managers.js'
-import { cellOf, choicesFromCells, isChoiceOutput, usage, valueKey, valueLabel } from '../model/output-values.js'
+import { cellOf, choicesFromCells, isChoiceOutput, usage, valueKey, valueLabel, valueOfCell } from '../model/output-values.js'
 import CondEditor from './CondEditor.vue'
 import FreeTextTip from './FreeTextTip.vue'
 import RemoveButton from './RemoveButton.vue'
@@ -18,7 +18,14 @@ import ValueListDialog from './ValueListDialog.vue'
 import ValuePicker from './ValuePicker.vue'
 import { renumber } from './table-vars.js'
 
-const props = defineProps({ table: { type: Object, required: true }, vars: { type: Array, required: true }, labelOf: { type: Function, default: null }, graph: { type: Object, default: null }, catalog: { type: Object, default: null } })
+const props = defineProps({
+  table: { type: Object, required: true },
+  vars: { type: Array, required: true },
+  labelOf: { type: Function, default: null },
+  graph: { type: Object, default: null },
+  catalog: { type: Object, default: null },
+  focusTarget: { type: Object, default: null },
+})
 const emit = defineEmits(['ops'])
 const TYPE_OPTIONS = [{ value: 'choice', label: 'Lựa chọn' }, { value: 'string', label: 'Chữ tự do' }, { value: 'number', label: 'Số' }, { value: 'boolean', label: 'Đúng/Sai' }]
 const BOOL_OPTIONS = [{ value: '', label: 'Chọn…' }, { value: 'true', label: 'Có' }, { value: 'false', label: 'Không' }]
@@ -43,6 +50,111 @@ const put = (table) => emit('ops', [{ op: 'setTable', key: table.key, path: '', 
 const patch = (change) => put({ ...props.table, ...change })
 const at = (list, i, change) => list.map((x, k) => (k === i ? { ...x, ...change } : x))
 const text = (v) => v?.raw ?? v ?? ''
+
+// Data-identity ref maps keyed strictly by rule.id (never array index or table title).
+const cardRefs = new Map()
+const condRefs = new Map()
+const outRefs = new Map()
+const restOutRefs = new Map()
+const outLabelRefs = new Map()
+const outEditRefs = new Map()
+const restCardRef = ref(null)
+const bindRef = (map, key, el) => { if (el) map.set(key, el); else map.delete(key) }
+const focusEl = (el) => { el?.focus?.() ?? el?.$el?.focus?.() }
+
+const resolvedTarget = computed(() => {
+  const target = props.focusTarget
+  if (!target || target.focusPart === 'role' || target.focusPart === 'hit') return null
+  if (target.tableKey && target.tableKey !== props.table.key) return null
+  const { focusPart, rowId, varName } = target
+  if (focusPart === 'output-edit' || focusPart === 'output-label') {
+    const idx = varName ? props.table.outputs.findIndex((o) => o.name === varName) : -1
+    return { kind: focusPart, outIdx: idx >= 0 ? idx : 0 }
+  }
+  const pickOutIdx = (rowIndex) => {
+    if (varName) {
+      const byVar = outs.value.findIndex((o) => o.name === varName)
+      if (byVar >= 0) return byVar
+    }
+    const cells = rowIndex >= 0 ? (props.table.rows[rowIndex]?.out ?? []) : []
+    const badChoice = outs.value.findIndex((o, i) => Array.isArray(o.values) && cells[i] && cells[i] !== '""' && valueOfCell(o, cells[i]) === null)
+    return badChoice >= 0 ? badChoice : 0
+  }
+  if (focusPart === 'rest' || (rowId && rest.value?.id === rowId)) {
+    const restRowIdx = rest.value ? rules.value.length - 1 : -1
+    return { kind: 'rest', rowId: rest.value?.id ?? 'otherwise', outIdx: pickOutIdx(restRowIdx) }
+  }
+  let rule = null
+  let ruleIdx = -1
+  if (rowId) {
+    ruleIdx = main.value.findIndex((r) => r.id === rowId)
+    rule = ruleIdx >= 0 ? main.value[ruleIdx] : null
+  } else if (varName) {
+    ruleIdx = main.value.findIndex((r) => r.when.some((c) => c.var === varName || c.ref === varName))
+    rule = ruleIdx >= 0 ? main.value[ruleIdx] : main.value[0] ?? null
+    if (ruleIdx < 0 && rule) ruleIdx = 0
+  }
+  if (!rule) return null
+  if (focusPart === 'out') {
+    return { kind: 'row-out', rowId: rule.id, outIdx: pickOutIdx(ruleIdx) }
+  }
+  if (focusPart === 'cell') {
+    const outIdx = varName ? outs.value.findIndex((o) => o.name === varName) : -1
+    if (outIdx >= 0) return { kind: 'row-out', rowId: rule.id, outIdx }
+    const condIdx = varName
+      ? rule.when.findIndex((c) => c.var === varName || c.ref === varName)
+      : rule.when.findIndex((c) => 'raw' in c)
+    if (condIdx >= 0) return { kind: 'row-cond', rowId: rule.id, condIdx, condPart: 'raw' in rule.when[condIdx] ? 'raw' : 'value' }
+    if (outs.value.length) return { kind: 'row-out', rowId: rule.id, outIdx: 0 }
+  }
+  if (focusPart === 'cond-value' || focusPart === 'cond-var') {
+    let condIdx = varName ? rule.when.findIndex((c) => c.var === varName || c.ref === varName) : -1
+    if (condIdx < 0 && rule.when.length) condIdx = 0
+    if (condIdx >= 0) return { kind: 'row-cond', rowId: rule.id, condIdx, condPart: focusPart === 'cond-value' ? 'value' : 'var' }
+  }
+  if (rule.when.length) return { kind: 'row-cond', rowId: rule.id, condIdx: 0, condPart: 'var' }
+  return { kind: 'row-out', rowId: rule.id, outIdx: pickOutIdx(ruleIdx) }
+})
+
+const isTargetRow = (id) => Boolean(resolvedTarget.value && resolvedTarget.value.rowId === id && resolvedTarget.value.kind !== 'rest')
+const isTargetRest = computed(() => resolvedTarget.value?.kind === 'rest')
+const condAutofocus = (rowId, k) => (resolvedTarget.value?.kind === 'row-cond' && resolvedTarget.value.rowId === rowId && resolvedTarget.value.condIdx === k ? resolvedTarget.value.condPart : '')
+const outAutofocus = (rowId, k) => resolvedTarget.value?.kind === 'row-out' && resolvedTarget.value.rowId === rowId && resolvedTarget.value.outIdx === k
+const restOutAutofocus = (k) => resolvedTarget.value?.kind === 'rest' && resolvedTarget.value.outIdx === k
+const outEditAutofocus = (i) => resolvedTarget.value?.kind === 'output-edit' && resolvedTarget.value.outIdx === i
+const outLabelAutofocus = (i) => resolvedTarget.value?.kind === 'output-label' && resolvedTarget.value.outIdx === i
+
+async function applyFocus() {
+  const target = resolvedTarget.value
+  if (!target) return
+  await nextTick()
+  await nextTick()
+  if (target.kind === 'output-edit') {
+    const el = outEditRefs.get(target.outIdx) ?? outLabelRefs.get(target.outIdx)
+    el?.scrollIntoView?.({ block: 'center' })
+    focusEl(el)
+    return
+  }
+  if (target.kind === 'output-label') {
+    const el = outLabelRefs.get(target.outIdx)
+    el?.scrollIntoView?.({ block: 'center' })
+    focusEl(el)
+    return
+  }
+  if (target.kind === 'rest') {
+    restCardRef.value?.scrollIntoView?.({ block: 'center' })
+    focusEl(restOutRefs.get(target.outIdx) ?? restOutRefs.get(0))
+    return
+  }
+  cardRefs.get(target.rowId)?.scrollIntoView?.({ block: 'center' })
+  if (target.kind === 'row-cond') {
+    condRefs.get(`${target.rowId}:${target.condIdx}`)?.focus?.(target.condPart)
+    return
+  }
+  focusEl(outRefs.get(`${target.rowId}:${target.outIdx}`) ?? outRefs.get(`${target.rowId}:0`))
+}
+onMounted(applyFocus)
+watch(() => props.focusTarget, applyFocus)
 
 // One rule edit. A rule naming a variable twice is refused here, in words, instead of reaching the table.
 function save(next, base = props.table) {
@@ -213,16 +325,16 @@ defineExpose({ focusRule })
       <p class="text-small text-fog">Ví dụ: Cấp duyệt, Mức phụ cấp. Khối Rẽ nhánh hoặc Duyệt phía sau sẽ đọc giá trị này.</p>
       <div v-for="(o, i) in table.outputs" :key="i" class="flex min-w-0 flex-col gap-1">
        <div class="flex min-w-0 flex-nowrap items-center gap-2">
-        <input :id="`i-qo${i}-label`" maxlength="200" :aria-label="`Tên kết quả ${i + 1}`" :class="[control, 'min-w-0 flex-1']" :value="outLabel(o)" @change="patch({ outputs: at(table.outputs, i, { label: $event.target.value }) })" />
+        <input :ref="(el) => bindRef(outLabelRefs, i, el)" :id="`i-qo${i}-label`" :data-autofocus="outLabelAutofocus(i) ? '' : undefined" maxlength="200" :aria-label="`Tên kết quả ${i + 1}`" :class="[control, 'min-w-0 flex-1']" :value="outLabel(o)" @change="patch({ outputs: at(table.outputs, i, { label: $event.target.value }) })" />
         <UiSelect :id="`i-qo${i}-type`" compact class="w-32 shrink-0" :aria-label="`Kiểu kết quả ${i + 1}`" :options="TYPE_OPTIONS" :model-value="kindOf(o)" @update:model-value="setKind(i, $event)" />
         <RemoveButton :id="`i-qo${i}-del`" :title="`Bỏ kết quả ${i + 1}`" :aria-label="`Bỏ kết quả ${i + 1}`" @click="dropOutput(i)" />
        </div>
        <p v-if="listed(o) && o.type !== 'boolean'" :id="`i-qo${i}-vals`" class="text-small text-fog">
-         <template v-if="o.values.length">{{ o.values.length }} giá trị: {{ names(o) }} · <button :id="`i-qo${i}-edit`" type="button" class="text-blue hover:underline" @click="editing = i">Sửa</button></template>
+         <template v-if="o.values.length">{{ o.values.length }} giá trị: {{ names(o) }} · <button :ref="(el) => bindRef(outEditRefs, i, el)" :id="`i-qo${i}-edit`" :data-autofocus="outEditAutofocus(i) ? '' : undefined" type="button" class="text-blue hover:underline" @click="editing = i">Sửa</button></template>
          <template v-else>Chưa có giá trị nào. Chọn hoặc gõ tên ở ô kết quả bên dưới, danh sách tự có.</template>
        </p>
        <p v-else-if="o.type === 'boolean'" :id="`i-qo${i}-vals`" class="text-small text-fog">
-         Hiện là: {{ listed(o) ? names(o) : 'Có / Không' }} · <button :id="listed(o) ? `i-qo${i}-edit` : `i-qo${i}-names`" type="button" class="text-blue hover:underline" @click="listed(o) ? (editing = i) : nameBoolean(i)">{{ listed(o) ? 'Sửa' : 'Đặt tên khác' }}</button>
+         Hiện là: {{ listed(o) ? names(o) : 'Có / Không' }} · <button :ref="(el) => bindRef(outEditRefs, i, el)" :id="listed(o) ? `i-qo${i}-edit` : `i-qo${i}-names`" :data-autofocus="outEditAutofocus(i) ? '' : undefined" type="button" class="text-blue hover:underline" @click="listed(o) ? (editing = i) : nameBoolean(i)">{{ listed(o) ? 'Sửa' : 'Đặt tên khác' }}</button>
        </p>
        <label v-if="o.type === 'number'" class="flex items-center gap-2 text-small"><input :id="`i-qo${i}-fixed`" type="checkbox" :checked="listed(o)" @change="toggleFixed(i, $event.target.checked)" />Chỉ cho chọn một số mức cố định</label>
        <p v-if="o.type === 'string' && !listed(o) && repeated[i]" class="text-small text-fog">Cột này chỉ có {{ repeated[i] }} giá trị lặp lại. <button :id="`i-qo${i}-convert`" type="button" class="text-blue hover:underline" @click="toChoice(i)">Đổi sang Lựa chọn</button> để không gõ sai?</p>
@@ -235,7 +347,8 @@ defineExpose({ focusRule })
     </p>
     <FreeTextTip id="i-q-tip" :vars="vars" />
     <section class="flex flex-col gap-3">
-      <div v-for="(rule, r) in main" :id="`i-q${r}`" :key="rule.id" class="flex min-w-0 flex-col gap-2 rounded-card border border-ash p-3">
+      <div v-for="(rule, r) in main" :id="`i-q${r}`" :key="rule.id" :ref="(el) => bindRef(cardRefs, rule.id, el)" :data-table-key="table.key" :data-row-id="rule.id"
+        class="flex min-w-0 flex-col gap-2 rounded-card border p-3" :class="isTargetRow(rule.id) ? 'border-blue bg-blue-tint/40' : 'border-ash'">
         <div class="flex min-w-0 items-center gap-2">
           <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-blue-tint text-small font-semibold text-blue-deep">{{ r + 1 }}</span>
           <span class="min-w-0 flex-1 text-small font-semibold">Quy tắc {{ r + 1 }}</span>
@@ -244,7 +357,7 @@ defineExpose({ focusRule })
           <RemoveButton :id="`i-q${r}-del`" :title="`Bỏ quy tắc ${r + 1}`" :aria-label="`Bỏ quy tắc ${r + 1}`" @click="save(rules.filter((_, j) => j !== r))" />
         </div>
         <p v-if="!rule.when.length" class="text-small font-semibold">Mọi trường hợp</p>
-        <CondEditor v-for="(c, k) in rule.when" :id="`i-q${r}-c${k}`" :key="k" inline :cond="c" :vars="vars" :pick="pick" :label-of="labelOf" @change="setCond(r, k, $event)">
+        <CondEditor v-for="(c, k) in rule.when" :ref="(el) => bindRef(condRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-c${k}`" :key="k" inline :autofocus-part="condAutofocus(rule.id, k)" :cond="c" :vars="vars" :pick="pick" :label-of="labelOf" @change="setCond(r, k, $event)">
           <template #before><span class="w-8 text-small font-semibold">{{ k === 0 ? 'Nếu' : 'và' }}</span></template>
           <template #after>
             <RemoveButton :id="`i-q${r}-c${k}-del`" :title="`Bỏ điều kiện ${k + 1}`" :aria-label="`Bỏ điều kiện ${k + 1} của quy tắc ${r + 1}`" @click="edit(r, (x) => ({ ...x, when: x.when.filter((_, j) => j !== k) }))" />
@@ -254,21 +367,22 @@ defineExpose({ focusRule })
         <div v-for="(o, k) in outs" :key="k" class="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
           <span class="w-8 shrink-0 text-small font-semibold">{{ k === 0 ? 'thì' : '' }}</span>
           <label :for="`i-q${r}-o${k}`" class="shrink-0 whitespace-nowrap text-small">{{ outLabel(o) || UNNAMED_OUTPUT }} =</label>
-          <ValuePicker v-if="listed(o)" :id="`i-q${r}-o${k}`" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="cellAt(r)[k] ?? ''" @pick="pickCell(k, $event, r)" />
-          <UiSelect v-else-if="o.type === 'boolean'" :id="`i-q${r}-o${k}`" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="cellAt(r)[k] ?? ''" @update:model-value="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event } }))" />
-          <input v-else :id="`i-q${r}-o${k}`" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rule.then[o.name])" @change="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event.target.value } }))" />
+          <ValuePicker v-if="listed(o)" :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :autofocus="outAutofocus(rule.id, k)" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="cellAt(r)[k] ?? ''" @pick="pickCell(k, $event, r)" />
+          <UiSelect v-else-if="o.type === 'boolean'" :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :autofocus="outAutofocus(rule.id, k)" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="cellAt(r)[k] ?? ''" @update:model-value="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event } }))" />
+          <input v-else :ref="(el) => bindRef(outRefs, `${rule.id}:${k}`, el)" :id="`i-q${r}-o${k}`" :data-autofocus="outAutofocus(rule.id, k) ? '' : undefined" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rule.then[o.name])" @change="edit(r, (x) => ({ ...x, then: { ...x.then, [o.name]: $event.target.value } }))" />
         </div>
         <p v-if="outs.length && outs.every((o) => empty(rule.then[o.name]))" :id="`i-q${r}-nores`" class="text-small text-amber">Chưa điền kết quả cho quy tắc này.</p>
       </div>
-      <div v-if="hasRest" id="i-q-rest" class="flex min-w-0 flex-col gap-2 rounded-card border border-dashed border-ash bg-paper p-3">
+      <div v-if="hasRest" id="i-q-rest" ref="restCardRef" :data-table-key="table.key" :data-row-id="rest?.id || 'otherwise'"
+        class="flex min-w-0 flex-col gap-2 rounded-card border border-dashed p-3" :class="isTargetRest ? 'border-blue bg-blue-tint/40' : 'border-ash bg-paper'">
         <p class="text-small font-semibold">Còn lại <span class="font-normal text-fog">— {{ t('hoSo') }} không khớp quy tắc nào ở trên</span></p>
         <p v-if="!outs.length" class="text-small text-fog">Thêm kết quả ở trên để đặt giá trị cho trường hợp này.</p>
         <div v-for="(o, k) in outs" :key="k" class="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
           <span class="w-8 shrink-0 text-small font-semibold">{{ k === 0 ? 'thì' : '' }}</span>
           <label :for="`i-q-rest-o${k}`" class="shrink-0 whitespace-nowrap text-small">{{ outLabel(o) || UNNAMED_OUTPUT }} =</label>
-          <ValuePicker v-if="listed(o)" :id="`i-q-rest-o${k}`" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="restCells[k] ?? ''" @pick="pickCell(k, $event, -1)" />
-          <UiSelect v-else-if="o.type === 'boolean'" :id="`i-q-rest-o${k}`" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="restCells[k] ?? ''" @update:model-value="setRest(o, $event)" />
-          <input v-else :id="`i-q-rest-o${k}`" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rest?.then[o.name])" @change="setRest(o, $event.target.value)" />
+          <ValuePicker v-if="listed(o)" :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :autofocus="restOutAutofocus(k)" class="min-w-32 flex-1" :output="o" v-bind="pickerOf(o)" :model-value="restCells[k] ?? ''" @pick="pickCell(k, $event, -1)" />
+          <UiSelect v-else-if="o.type === 'boolean'" :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :autofocus="restOutAutofocus(k)" compact class="min-w-32 flex-1" :options="BOOL_OPTIONS" :model-value="restCells[k] ?? ''" @update:model-value="setRest(o, $event)" />
+          <input v-else :ref="(el) => bindRef(restOutRefs, k, el)" :id="`i-q-rest-o${k}`" :data-autofocus="restOutAutofocus(k) ? '' : undefined" maxlength="2000" :list="`i-q-dl${k}`" :class="[control, 'min-w-32 flex-1 basis-32 shrink!']" :value="text(rest?.then[o.name])" @change="setRest(o, $event.target.value)" />
         </div>
         <p v-if="restEmpty" id="i-q-rest-warn" class="text-small text-amber">{{ sentence(t('hoSo')) }} không khớp quy tắc nào sẽ không có kết quả.</p>
       </div>

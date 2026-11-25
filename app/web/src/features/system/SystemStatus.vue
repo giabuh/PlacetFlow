@@ -31,6 +31,7 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
 
 const services = ref([])
 const webhook = ref(null)
+const hopDen = ref(null)
 const checkedAt = ref('')
 const loaded = ref(false)
 const cooling = ref(false)
@@ -54,6 +55,7 @@ const load = () => run('Đang đo…', async () => {
   const answer = await api('/admin/status')
   services.value = answer.services ?? []
   webhook.value = answer.webhook ?? null
+  hopDen.value = answer.hopDen ?? null
   checkedAt.value = answer.checkedAt ?? ''
   loaded.value = true
   startCooldown()
@@ -73,6 +75,31 @@ const webhookLine = computed(() => {
   if (!w.on) return w.note || 'Đặt WEBHOOK_URL và WEBHOOK_SECRET trong .env để gửi sự kiện sang hệ thống khác.'
   const last = w.lastSent ? `gửi gần nhất ${shortDateTime(w.lastSent)}` : 'chưa gửi tin nào'
   return [last, w.pending !== undefined && `${number(w.pending, 0)} tin chờ`, w.failed !== undefined && `${number(w.failed, 0)} tin lỗi`].filter(Boolean).join(' · ')
+})
+function ageLabel(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 60_000) return ''
+  const mins = Math.floor(ms / 60_000)
+  if (mins < 60) return `${number(mins, 0)} phút`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${number(hours, 0)} giờ`
+  return `${number(Math.floor(hours / 24), 0)} ngày`
+}
+
+const hopDenLine = computed(() => {
+  const h = hopDen.value
+  if (!h) return ''
+  const pending = h.pending ?? 0
+  const reconciling = h.reconciling ?? 0
+  if (pending > 0 || reconciling > 0) {
+    const age = ageLabel(h.oldestAgeMs)
+    const oldest = h.oldestAt ? (age ? `từ ${shortDateTime(h.oldestAt)} (${age})` : `từ ${shortDateTime(h.oldestAt)}`) : ''
+    return [
+      pending > 0 && `${number(pending, 0)} niêm phong chờ phục hồi`,
+      reconciling > 0 && `${number(reconciling, 0)} chờ đối chiếu`,
+      oldest,
+    ].filter(Boolean).join(' · ')
+  }
+  return h.lastRecoveredAt ? `0 chờ phục hồi · phục hồi gần nhất ${shortDateTime(h.lastRecoveredAt)}` : '0 chờ phục hồi'
 })
 const canManageProcesses = computed(() => props.userRoles.includes('quan-tri-quy-trinh'))
 
@@ -110,6 +137,12 @@ watch(inject(RELOAD), load)
       <span class="font-medium">Webhook</span>
       <UiBadge :tone="!webhook.on ? 'neutral' : webhook.failed ? 'wait' : 'good'">{{ webhook.on ? 'Bật' : 'Tắt' }}</UiBadge>
       <span class="text-fog">{{ webhookLine }}</span>
+    </div>
+
+    <div v-if="hopDen" class="flex flex-wrap items-center gap-2 rounded-card border border-ash px-3.5 py-2.5 text-small">
+      <span class="font-medium">Hộp đen quyết định</span>
+      <UiBadge :tone="(hopDen.pending > 0 || hopDen.reconciling > 0) ? 'wait' : 'good'">{{ hopDen.pending > 0 ? 'Chờ phục hồi' : hopDen.reconciling > 0 ? 'Chờ đối chiếu' : 'Ổn định' }}</UiBadge>
+      <span class="text-fog">{{ hopDenLine }}</span>
     </div>
 
     <p class="rounded-card border border-dashed border-ash bg-paper-soft px-3.5 py-2.5 text-small text-fog">

@@ -87,5 +87,13 @@ export const canCuView = (body) => {
   return { state: body.quyChe.length ? 'ok' : 'trong', clauses: body.quyChe }
 }
 
+// Evidence of a device step (spec §4.5): when the passkey was confirmed (auth_time is in seconds) and, per device field, what was sealed.
+export const passkeyAt = (x) => (Number.isFinite(x?.authTime) ? new Date(x.authTime * 1000).toISOString() : null)
+const KIND = { photo: 'Ảnh', signature: 'Nét ký tay', location: 'Vị trí', scan: 'Mã quét' }
+export const deviceLines = (thietBi) => Object.entries(thietBi ?? {}).map(([id, v]) => ({
+  id,
+  text: `${KIND[v?.kind] ?? 'Giá trị'}: ${v?.loi ? 'không đọc được lúc niêm phong' : Array.isArray(v?.sha256) ? `${v.sha256.length} mã băm` : v?.value ?? ''}`,
+}))
+
 // One line under a sealed decision: made through the MCP door, or only prepared by the assistant (body.troLy, spec "Trace").
 export const troLyNote = (body) => (!body?.troLy ? '' : body.troLy.kenh === 'mcp' ? 'Quyết định qua MCP' : 'Trợ lý chuẩn bị')

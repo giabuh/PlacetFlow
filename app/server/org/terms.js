@@ -40,10 +40,11 @@ export function mergeTerms(stored) {
   return terms
 }
 
-export const configFrom = (row, envName) => ({
+// header: the national header's switch before anyone saves the settings.
+export const configFrom = (row, envName, header = true) => ({
   orgName: (typeof row?.ten_to_chuc === 'string' && row.ten_to_chuc.trim()) || envName,
   terms: mergeTerms(row?.thuat_ngu),
-  printNationalHeader: row?.in_quoc_hieu !== false,
+  printNationalHeader: row ? row.in_quoc_hieu !== false : header,
 })
 
 // Controls, format characters (bidi overrides, zero-width), line separators, private-use and unassigned characters, what

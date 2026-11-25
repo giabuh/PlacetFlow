@@ -17,8 +17,10 @@ fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 present() { if [ -n "$2" ] && [ "$2" != null ]; then check "$1" true true; else check "$1" true false; fi; }
 token() {
+  local pw=$DEMO_USER_PASSWORD
+  [ "$1" != quan.tri ] || pw=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}
   curl -s "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
-    -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
+    -d "username=$1" --data-urlencode "password=$pw" | jq -r '.access_token // empty'
 }
 declare -A tokens
 for u in quan.tri gd.an tp.kinhdoanh nv.kinhdoanh ketoan.truong nv.ketoan tp.kho nv.kho; do tokens[$u]=$(token "$u"); present "$u signs in" "${tokens[$u]}"; done

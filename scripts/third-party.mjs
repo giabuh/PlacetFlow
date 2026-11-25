@@ -17,7 +17,7 @@ const IMAGE_LICENSES = {
   'flowable/flowable-rest': 'Apache-2.0',
   'chrislusf/seaweedfs': 'Apache-2.0',
   'apache/apisix': 'Apache-2.0',
-  'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn)',
+  'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0)',
   'nodered/node-red': 'Apache-2.0',
   'ollama/ollama': 'MIT',
   node: 'MIT',

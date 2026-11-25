@@ -44,7 +44,7 @@
     },
     {
       "id": "approval1", "kind": "approval", "name": "Phòng A duyệt", "position": { "x": 280, "y": 0 }, "size": { "w": 240, "h": 96 }, "doc": "",
-      "props": { "groups": ["phong-a"], "groupFrom": null, "decisions": ["duyet", "tu-choi"], "exceptionNote": true },
+      "props": { "groups": ["phong-a"], "groupFrom": null, "decisions": ["duyet", "tu-choi"], "exceptionNote": true, "confirm": null },
       "parts": { "gateway": "approval1Gw", "doneFlow": "approval1Done" }, "timer": null
     },
     {

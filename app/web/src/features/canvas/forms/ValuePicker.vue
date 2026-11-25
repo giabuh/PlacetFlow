@@ -15,6 +15,7 @@ const props = defineProps({
   fieldChoices: { type: Array, default: () => [] },
   dataVars: { type: Array, default: () => [] },
   modelValue: { type: String, default: '' },
+  autofocus: { type: Boolean, default: false },
 })
 const emit = defineEmits(['pick'])
 const LIMIT = 5
@@ -25,8 +26,13 @@ const all = ref(false)
 const active = ref(0)
 const moved = ref(false) // the arrow keys have moved the highlight since the last typing
 const root = ref(null)
+const btn = ref(null)
 const pop = ref(null)
 const pos = ref({})
+defineExpose({
+  focus: () => btn.value?.focus?.(),
+  scrollIntoView: (opts) => (root.value ?? btn.value)?.scrollIntoView?.(opts),
+})
 
 const values = computed(() => props.output.values ?? [])
 const current = computed(() => valueOfCell(props.output, props.modelValue))
@@ -138,7 +144,7 @@ const optionClass = (i) => ['flex w-full cursor-pointer items-center gap-2 round
 
 <template>
   <div ref="root" class="relative" @focusout="away">
-    <button :id="id" type="button" :class="[control, 'flex items-center justify-between gap-2 text-left', gone && 'border-red text-red']" aria-haspopup="listbox" :aria-expanded="open" @click="open ? close() : show()">
+    <button :id="id" ref="btn" type="button" :data-autofocus="autofocus ? '' : undefined" :class="[control, 'flex items-center justify-between gap-2 text-left', gone && 'border-red text-red']" aria-haspopup="listbox" :aria-expanded="open" @click="open ? close() : show()">
       <span class="truncate">{{ shown }}</span>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0 text-fog"><path d="m6 9 6 6 6-6" /></svg>
     </button>

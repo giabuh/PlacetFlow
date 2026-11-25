@@ -1,12 +1,9 @@
 {
   "ai": {
-    "context": [
-      "dm"
-    ],
     "criteria": [
-      "Nội dung không khớp loại chi đã chọn.",
-      "Số tiền nêu trong thuyết minh khác số tiền khai báo.",
-      "Mua sắm phục vụ cá nhân, không phải công việc của đơn vị."
+      "Có chi tiết cụ thể cho thấy món hàng hay dịch vụ thực sự đặt mua hoàn toàn trái với loại chi đã chọn (như mua máy tính hay bàn ghế dưới loại chi khác hẳn, hoặc thuyết minh mua món khác hẳn tiêu đề).",
+      "Số tiền tổng nêu trong thuyết minh (kể cả viết bằng chữ) khác số tiền khai báo.",
+      "Có chi tiết cụ thể cho thấy mua sắm phục vụ riêng cá nhân hoặc gia đình, không phải công việc của đơn vị."
     ],
     "fields": [
       "title",
@@ -16,7 +13,9 @@
       "note"
     ],
     "normal": [
-      "Thuyết minh trống hoặc ngắn.",
+      "Thuyết minh trống, ngắn, hoặc chỉ ghi số lượng, đơn giá, thông số kỹ thuật: xét theo tiêu đề, không gắn cờ.",
+      "Món đang mua thuộc được loại chi đã chọn (phân biệt món đang mua với thiết bị dùng món đó): Văn phòng phẩm gồm giấy, mực, nhãn và vật tư thay thế cho máy in, máy photocopy; Thiết bị gồm phụ kiện, đồ điện tử cho máy tính và phòng họp; Quảng cáo hoặc Sự kiện gồm ấn phẩm, quà tặng in logo cho khách hàng; Công tác phí gồm vé tàu xe, máy bay, lưu trú đi công tác.",
+      "Mua cho phòng ban, kho, phòng họp, hội chợ, sự kiện, khách hàng hay đi công tác gặp khách hàng, đối tác là công việc của đơn vị.",
       "Số tiền lớn nhưng đúng loại chi: cấp duyệt do luật quyết định, không phải việc của bạn."
     ]
   },
@@ -143,6 +142,12 @@
       "from": "cb_don_vi",
       "name": "dm",
       "view": "dinh_muc_con_lai"
+    },
+    {
+      "column": "mst",
+      "from": "mstNcc",
+      "name": "ncc",
+      "view": "mh_ncc_mst"
     }
   ],
   "managers": [
@@ -224,6 +229,16 @@
           "op": "==",
           "value": false,
           "var": "dm_found"
+        }
+      ]
+    },
+    {
+      "reason": "Nhà cung cấp có mã số thuế này chưa có trong danh sách của Phòng Mua hàng: gửi Đăng ký nhà cung cấp mới và chờ phiếu thay đổi báo Đã khớp",
+      "when": [
+        {
+          "op": "==",
+          "value": false,
+          "var": "ncc_found"
         }
       ]
     }

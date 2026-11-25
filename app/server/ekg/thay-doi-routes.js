@@ -101,7 +101,7 @@ async function openWork(svc, key, latest, buoc) {
   const waiting = new Map()
   for (const x of tasks.data) waiting.set(x.taskDefinitionKey, (waiting.get(x.taskDefinitionKey) ?? 0) + 1)
   const byVersion = new Map()
-  for (const h of hist.data) { const v = Number(String(h.processDefinitionId).split(':')[1]); byVersion.set(v, (byVersion.get(v) ?? 0) + 1) }
+  for (const h of hist.data.filter((x) => String(x.processDefinitionId).includes(':'))) { const v = Number(String(h.processDefinitionId).split(':')[1]); byVersion.set(v, (byVersion.get(v) ?? 0) + 1) }
   const dangChay = { tong: hist.data.length, theoPhienBan: [...byVersion].map(([phienBan, so]) => ({ phienBan, so })).sort((a, b) => b.phienBan - a.phienBan),
     taiBuocDoi: hist.data.filter((h) => atChanged.has(h.id)).length }
   let donVi = null

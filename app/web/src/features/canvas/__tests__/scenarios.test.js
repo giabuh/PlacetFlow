@@ -10,7 +10,7 @@ import { canvasVariables, walkGraph } from '../../../../../server/canvas/try.js'
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
 import { availableTemplates } from '../../../../../server/workflow/templates.js'
-import { SOURCES } from '../../../../../test/support/test-sources.js'
+import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.js'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const graphOf = (file) => {
@@ -100,7 +100,7 @@ test('mua-sam: the happy path first, then its boundary; every coverable edge and
     }
   }
   for (const id of ['r1', 'r2', 'r3', 'r4', 'r5']) assert.ok(rows.has(`muaSam_capDuyet:${id}`), id)
-  for (const id of ['r1', 'r2']) assert.ok(rows.has(`muaSam_dieuKien:${id}`), id)
+  for (const id of ['r1', 'r2', 'r3']) assert.ok(rows.has(`muaSam_dieuKien:${id}`), id)
   const auto = result.scenarios.filter((s) => !s.hand)
   assert.ok(auto.length <= 12)
   const covered = new Set(auto.flatMap((s) => s.expected.edges))
@@ -118,16 +118,25 @@ test('mua-sam: every scenario is predicted exactly as the server walks it', asyn
   }
 })
 
-test('names are unique and Vietnamese, chips at most 3 formatted like the rule cards', () => {
+test('names are unique and Vietnamese, chips at most 3 formatted like the rule cards', async () => {
   const names = result.scenarios.map((s) => s.name)
   assert.equal(new Set(names).size, names.length)
   assert.ok(names.some((n) => n.includes('sàng lọc hết giờ')))
   assert.ok(names.some((n) => n.startsWith('Trưởng phòng từ chối')))
   assert.ok(names.some((n) => n.includes('yêu cầu bổ sung → gửi lại → duyệt')))
   assert.ok(names.includes('Số tiền trên còn lại 100 triệu'))
-  // The issue failure repeats until the visit limit: named as such, still expected to stop there.
-  const loop = result.scenarios.find((s) => s.name.includes('Cấp phiếu phê duyệt lỗi → quay lại duyệt'))
+  assert.ok(names.some((n) => n.includes('Không có nhà cung cấp theo mã số thuế')))
+  const failedIssue = result.scenarios.find((s) => s.expected.edges.includes('notIssued'))
+  assert.ok(failedIssue)
+  assert.match(failedIssue.name, /cấp phiếu phê duyệt lỗi/i)
+  assert.deepEqual(await serverWalk(graph, failedIssue.state), failedIssue.expected)
+  // The issue failure repeats until the visit limit when no rejection cuts it short: named as such, still expected to stop there.
+  const tt = graphOf('specs/duyet-to-trinh.json')
+  const loop = generateScenarios(tt, tryInputs(tt, catalog)).scenarios.find((s) => s.name.includes('Cấp phiếu phê duyệt lỗi → quay lại duyệt'))
+  assert.ok(loop)
+  assert.ok(loop.expected.edges.includes('notIssued'))
   assert.equal(loop.expected.stoppedAt, 'issue')
+  assert.deepEqual(await serverWalk(tt, loop.state), loop.expected)
   for (const n of names) {
     assert.ok(!n.includes('(đồng)'), n)
     assert.ok(n.split(' · ').length <= 3, n)
@@ -237,4 +246,12 @@ test('a condition the client cannot read cuts the prediction and gives a hand sc
   assert.deepEqual(hand.map((s) => s.name), ['Cần điền tay: b (nhánh 2) → rl', 'Cần điền tay: rl → no'])
   for (const s of hand) { assert.equal(s.state.useOwnRecord, false); assert.deepEqual(s.state.readKeys, {}) }
   assert.equal(predictPath(g, { ...emptyTry(), values: { n: '0' } }).unknown, 'rl')
+})
+
+test('a device field shows its sample text in the dry-run and is neither required nor sent', async () => {
+  const { DEVICE_SAMPLE } = await import('../model/try-state.js')
+  assert.equal(DEVICE_SAMPLE.scan, 'MA-THU-123')
+  const inputs = { fields: [{ id: 'anh', label: 'Ảnh', kind: 'text', required: true, sample: DEVICE_SAMPLE.photo }], staff: [], lookups: [], approvals: [], timed: [] }
+  assert.deepEqual(missingValues(inputs, emptyTry()), [])
+  assert.deepEqual(tryBody({}, 1, { ...inputs, plugins: [] }, { ...emptyTry(), values: { anh: 'x' } }).values, {})
 })

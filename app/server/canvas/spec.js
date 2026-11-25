@@ -15,7 +15,9 @@ const node = (id, kind, name, props = {}, parts = {}, timer = null) => ({ id, ki
 // builder's end ids, built from the outcome (progress.js outcomeOf reads them back)
 const endOf = (outcome) => `end-${outcome}`
 const edge = (id, source, port, target, label = '') => ({ id, source, port, target, label })
-const branchProps = (c) => ({ rows: [{ id: 'r1', when: [{ var: c.var, op: '==', value: c.value }], reason: '' }], otherwise: true })
+// A listed escalateIf (several levels) gives one row per level, all to the same step.
+const branchProps = (c) => ({ rows: [c.value].flat().map((value, n) => ({ id: `r${n + 1}`, when: [{ var: c.var, op: '==', value }], reason: '' })), otherwise: true })
+const levelsOf = (c) => (c?.var === 'capDuyet' ? [c.value].flat() : null)
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v)
 const objects = (list) => (Array.isArray(list) ? list.filter(isObject) : [])
 const fieldsOf = (fields) => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: f.required === true,
@@ -38,6 +40,9 @@ function table(spec, kinds, { key, file, fileId, name, hit, role, rows, outputs 
     })),
   }
 }
+
+// The AI spec has no passkey flag, so a step it names "… passkey / vân tay / Face ID" gets the box, never a name that promises it alone.
+const PASSKEY_NAME = /passkey|vân tay|face ?id/i
 
 export function specToGraph(input, { sources, skip = [] }) {
   const spec = { ...canonical(input ?? {}) }
@@ -83,6 +88,13 @@ export function specToGraph(input, { sources, skip = [] }) {
     if (new Set(A.map((a) => a.id)).size !== A.length) throw new Error('duplicate approval id')
     const last = A.length - 1
     const entry = (i) => (i > last ? 'issue' : A[i].onlyIf ? `gwEntry${cap(stem(A[i].id))}` : A[i].id)
+    // Not escalating skips only the step escalated to (i + 1). When that step itself goes on only at levels this one did not go
+    // on at, the request cannot be at any of them, so the step it escalates to is skipped too (a 3-level chain at the lowest level).
+    const notEscalated = (i) => {
+      const mine = levelsOf(A[i].escalateIf)
+      const theirs = i + 1 < last ? levelsOf(A[i + 1].escalateIf) : null
+      return mine && theirs && theirs.every((v) => mine.includes(v)) ? notEscalated(i + 1) : entry(i + 2)
+    }
     let recheckUsed = false
     // Runs the data and the rule again (never the AI), then `next`. Returns where approving goes.
     const recheck = (s, S, withRoute, next, nextFlow) => {
@@ -112,15 +124,15 @@ export function specToGraph(input, { sources, skip = [] }) {
       }
       own.nodes.push(node(a.id, 'approval', a.name, {
         groups: a.groupFrom || !a.group?.length ? null : [...a.group], groupFrom: a.groupFrom || null, decisions,
-        exceptionNote: i === last || Boolean(a.escalateIf),
+        exceptionNote: i === last || Boolean(a.escalateIf), confirm: PASSKEY_NAME.test(a.name) ? 'passkey' : null,
       }, { gateway: `gwDecision${S}`, doneFlow: `done${S}` }))
       let approved
       if (i === last) approved = recheck(s, S, false, 'issue', `issueAfter${S}`)
       else if (a.escalateIf) {
         approved = recheck(s, S, a.escalateIf.var === 'capDuyet', `gwAfter${S}`, `toAfter${S}`)
-        // Not escalating skips only the step escalated to (i + 1): a step after it, such as accounting, still runs.
         own.nodes.push(node(`gwAfter${S}`, 'branch', 'Cần chuyển cấp?', branchProps(a.escalateIf)))
-        own.edges.push(edge(`escalate${S}`, `gwAfter${S}`, 'r1', entry(i + 1), 'Có'), edge(`issueAfter${S}`, `gwAfter${S}`, 'otherwise', entry(i + 2), 'Không'))
+        branchProps(a.escalateIf).rows.forEach((r, n) => own.edges.push(edge(`escalate${S}${n ? `Or${n + 1}` : ''}`, `gwAfter${S}`, r.id, entry(i + 1), 'Có')))
+        own.edges.push(edge(`issueAfter${S}`, `gwAfter${S}`, 'otherwise', notEscalated(i), 'Không'))
       } else approved = entry(i + 1)
       own.edges.push(edge(`approved${S}`, a.id, 'duyet', approved, 'Duyệt'))
       if (decisions.includes('tu-choi')) own.edges.push(edge(`rejected${S}`, a.id, 'tu-choi', endOf('rejected'), 'Từ chối'))

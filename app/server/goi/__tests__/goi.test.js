@@ -134,7 +134,7 @@ test('whatever the model answers, the page gets bounded plain text', () => {
   assert.throws(() => readAnswer({ quy_trinh: 'x' }), /chưa hợp lệ/)
 })
 
-function fixture(t, { user, chat } = {}) {
+function fixture(t, { user, chat, plugins = [], pluginsFail } = {}) {
   const state = { writes: [], user: user ?? { username: 'qt', roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }
   return buildApp({ logger: false, verifyUser: async () => state.user, bffToken: async () => 'svc', provider: () => 'anthropic', chat,
     gw: async (token, path, opts = {}) => {
@@ -143,6 +143,7 @@ function fixture(t, { user, chat } = {}) {
       if (path === '/data/ns_don_vi?select=ma_dv') return [{ ma_dv: 'kho' }]
       if (path === '/data/ns_can_bo?select=ma_cb') return [{ ma_cb: 'gd.an' }]
       if (path.startsWith('/data/cau_hinh')) return []
+      if (path.startsWith('/data/plugin?')) { if (pluginsFail) throw new Error('gateway down'); return plugins }
       if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ name: 'Đã có' }] }
       if (path === '/data/nguon_du_lieu') return []
       throw new Error(`Unexpected gateway request: ${path}`)
@@ -232,4 +233,41 @@ test('install uploads each department file after the people, as a new version wh
   const second = await installPack(pack, { call: call409, writeBudgets: async () => {}, password: () => 'x' })
   assert.equal(second.ok, true, second.message)
   assert.deepEqual(again.calls.filter((c) => c.url === '/api/lien-thong/tep').map((c) => c.body.slug ?? null), [null, 'qua_tang_khach_hang'])
+})
+
+const withPlugins = (list) => [file('goi.json', JSON.stringify({ orgName: 'Công ty A', plugins: list })), ...good()]
+const need = (id, minVersion) => ({ id, minVersion })
+
+test('goi.json plugins: a valid list is read, any other shape is a problem', () => {
+  const ok = parse(withPlugins([need('ky-so', '1.2.0'), need('a', '1.0.0-rc.1')]))
+  assert.deepEqual(ok.problems, [])
+  assert.deepEqual(ok.plugins, [need('ky-so', '1.2.0'), need('a', '1.0.0-rc.1')])
+  assert.deepEqual(parse(good()).plugins, [])
+  const bad = [need('Ky_So', '1.0.0'), need('ky-so', '1.0'), need('x'.repeat(30), '1.0.0'), { id: 'ky-so', minVersion: '1.0.0', extra: 1 }, 'ky-so', null]
+  for (const entry of bad) assert.equal(parse(withPlugins([entry])).problems.length, 1, JSON.stringify(entry))
+  assert.equal(parse(withPlugins('ky-so')).problems.length, 1)
+  assert.equal(parse(withPlugins(Array.from({ length: 21 }, () => need('a', '1.0.0')))).problems.length, 1)
+})
+
+test('preview reports a plugin that is missing, off or too old; install refuses until none is left', async (t) => {
+  const row = (id, version, enabled = true) => ({ id, version, enabled })
+  const { post, state } = await fixture(t, { plugins: [row('off', '2.0.0', false), row('old', '1.9.0'), row('new', '1.10.0'), row('rc', '1.0.0-rc.1')] })
+  const files = withPlugins([need('none', '1.0.0'), need('off', '1.0.0'), need('old', '1.10.0'), need('new', '1.9.0'), need('rc', '1.0.0')])
+  const body = (await post('/api/admin/goi/xem-truoc', files)).json()
+  assert.equal(body.ok, false)
+  assert.deepEqual(body.problems, ['Gói cần plugin none từ 1.0.0: chưa cài', 'Gói cần plugin off từ 1.0.0: đang tắt',
+    'Gói cần plugin old từ 1.10.0: đang là 1.9.0', 'Gói cần plugin rc từ 1.0.0: đang là 1.0.0-rc.1'])
+  const res = await post('/api/admin/goi/cai', files)
+  assert.equal(res.statusCode, 400)
+  assert.match(res.json().message, /Gói cần plugin none/)
+  assert.deepEqual(state.writes, [])
+})
+
+test('a pack whose plugins are all present previews clean; a failing plugin list does not let an install through', async (t) => {
+  const okFix = await fixture(t, { plugins: [{ id: 'ky-so', version: '1.10.0', enabled: true }] })
+  assert.deepEqual((await okFix.post('/api/admin/goi/xem-truoc', withPlugins([need('ky-so', '1.9.0')]))).json().problems, [])
+  const down = await fixture(t, { plugins: [], pluginsFail: true })
+  const res = await down.post('/api/admin/goi/cai', withPlugins([need('ky-so', '1.0.0')]))
+  assert.ok(res.statusCode >= 500)
+  assert.deepEqual(down.state.writes, [])
 })

@@ -165,7 +165,7 @@ async function drawQrFooter(pdf, page, regular, bold, id, anchor, terms) {
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
 // shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
-export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, terms = DEFAULT_TERMS, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, extra = [], anchor }) {
+export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, terms = DEFAULT_TERMS, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, requester, anchor }) {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
@@ -200,12 +200,18 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   }
   const heading = (text) => { room(2); y -= 6; page.drawText(text, { x: MARGIN, y, size: 12, font: bold }); y -= 22 }
 
+  if (requester) {
+    row(`Người ${t(terms, 'deNghi')}:`, `${requester.name} (${requester.id})`)
+    if (requester.unit) row(`${T(terms, 'donVi')}:`, requester.unit)
+  }
   heading(`Nội dung ${t(terms, 'hoSo')}`)
   for (const f of fields) row(`${f.name}:`, f.id === 'attachment' ? String(f.value).split('/').pop() : f.value)
   if (sourceSha256) row('Mã băm tệp gốc (SHA-256):', sourceSha256)
-  for (const [label, value] of extra) row(label, value)
   heading('Các cấp đã duyệt')
-  for (const t of trail) row(`${t.step}:`, `${DECISIONS[t.decision] ?? t.decision} · ${t.by}${t.group ? ` (${t.group})` : ''} · ${formatDateTime(t.at)}${t.comment ? ` · ${t.comment}` : ''}`)
+  for (const s of trail) {
+    const who = s.byName ? `${s.byName} (${s.by})` : `${s.by}${s.group ? ` (${s.group})` : ''}`
+    row(`${s.step}:`, `${DECISIONS[s.decision] ?? s.decision} · ${who} · ${formatDateTime(s.at)}${s.comment ? ` · ${s.comment}` : ''}`)
+  }
   row('Ngày cấp:', formatDate(issuedAt))
   row('Có giá trị đến hết ngày:', formatDate(expiresAt))
 
@@ -219,7 +225,5 @@ export async function renderDocument(template, ctx) {
       issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy, anchor: ctx.anchor })
   }
   if (!templateTitle(template)) throw new Error(`unknown document template ${template}`)
-  const extra = template === 'phieu-phe-duyet' && ctx.vars?.dm_con_lai !== undefined
-    ? [['Định mức còn lại lúc duyệt:', `${Number(ctx.vars.dm_con_lai).toLocaleString('vi-VN')} đ`]] : []
-  return renderRecord({ ...ctx, title: templateTitle(template), extra })
+  return renderRecord({ ...ctx, title: templateTitle(template) })
 }

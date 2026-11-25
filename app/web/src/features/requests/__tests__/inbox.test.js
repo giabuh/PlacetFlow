@@ -37,18 +37,20 @@ test('AI_FILTERS lists the verdict choices', () => {
   ])
 })
 
-test('readFilter reads both filters from the route query', () => {
-  assert.deepEqual(readFilter({ 'quy-trinh': 'a', ai: 'hop-le' }), { process: 'a', ai: 'hop-le', muc: '' })
-  assert.deepEqual(readFilter({}), { process: '', ai: '', muc: '' })
-  assert.deepEqual(readFilter(), { process: '', ai: '', muc: '' })
+test('readFilter reads process, step (buoc), and AI filters from the route query', () => {
+  assert.deepEqual(readFilter({ 'quy-trinh': 'a', buoc: 'tpReview', ai: 'hop-le' }), { process: 'a', buoc: 'tpReview', ai: 'hop-le', muc: '' })
+  assert.deepEqual(readFilter({ 'quy-trinh': 'a', ai: 'hop-le' }), { process: 'a', buoc: '', ai: 'hop-le', muc: '' })
+  assert.deepEqual(readFilter({}), { process: '', buoc: '', ai: '', muc: '' })
+  assert.deepEqual(readFilter(), { process: '', buoc: '', ai: '', muc: '' })
 })
 
 test('readFilter ignores an unknown AI value but keeps an unknown process key', () => {
-  assert.deepEqual(readFilter({ 'quy-trinh': 'khong-co', ai: 'bay-ba' }), { process: 'khong-co', ai: '', muc: '' })
+  assert.deepEqual(readFilter({ 'quy-trinh': 'khong-co', ai: 'bay-ba' }), { process: 'khong-co', buoc: '', ai: '', muc: '' })
 })
 
 test('filterQuery is the inverse of readFilter through the route', () => {
   assert.equal(routeOf('tasks', {}, filterQuery({ process: 'a', ai: 'hop-le' })), '#/viec?quy-trinh=a&ai=hop-le')
+  assert.equal(routeOf('tasks', {}, filterQuery({ process: 'mua-sam', buoc: 'tpReview' })), '#/viec?quy-trinh=mua-sam&buoc=tpReview')
   assert.equal(routeOf('tasks', {}, filterQuery({ process: '', ai: 'hop-le' })), '#/viec?ai=hop-le')
   assert.equal(routeOf('tasks', {}, filterQuery({})), '#/viec')
 })
@@ -113,17 +115,44 @@ test('approveInBatches: a failure on the first call is passed on as it is', asyn
 test('the impact filter reads, writes and filters by level; an unknown level is ignored', () => {
   const rows = [{ id: 'a', impactLevel: 'cao' }, { id: 'b', impactLevel: null }, { id: 'c', impactLevel: 'thap' }]
   assert.deepEqual(filterTasks(rows, { muc: 'cao' }).map((t) => t.id), ['a'])
-  assert.deepEqual(readFilter({ muc: 'nghiem-trong' }), { process: '', ai: '', muc: 'nghiem-trong' })
-  assert.deepEqual(readFilter({ muc: 'rat-cao' }), { process: '', ai: '', muc: '' })
+  assert.deepEqual(readFilter({ muc: 'nghiem-trong' }), { process: '', buoc: '', ai: '', muc: 'nghiem-trong' })
+  assert.deepEqual(readFilter({ muc: 'rat-cao' }), { process: '', buoc: '', ai: '', muc: '' })
   assert.equal(routeOf('tasks', {}, filterQuery({ muc: 'cao' })), '#/viec?muc=cao')
   assert.deepEqual(IMPACT_FILTERS.map(([v]) => v), ['', 'thap', 'trung-binh', 'cao', 'nghiem-trong'])
 })
 
-test('bulk approval takes AI-valid tasks below Cao', () => {
-  const t = (aiVerdict, impactLevel) => ({ aiVerdict, impactLevel })
-  assert.deepEqual([t('hop-le', null), t('hop-le', 'trung-binh'), t('hop-le', 'cao'), t('hop-le', 'nghiem-trong'), t('can-luu-y', 'thap')].map(batchable),
-    [true, true, false, false, false])
-  assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: null, impactFailed: true }), false, 'a level that could not be computed is read one by one')
+test('step filter (buoc) narrows inbox to the process step and Tasks.vue shows a removable step chip', async () => {
+  const { mountSfc } = await import('../../../../dev/mount-sfc.mjs')
+  const { ref } = await import('vue')
+  const { RUN, REFRESH, NAVIGATE, ROUTE } = await import('../../../core/run.js')
+  const rows = [
+    { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', title: 'Mua giấy in', processKey: 'mua-sam', process: 'Mua sắm', aiVerdict: 'hop-le' },
+    { id: 't2', name: 'Ban Giám đốc duyệt', taskDefinitionKey: 'bgdReview', title: 'Mua server', processKey: 'mua-sam', process: 'Mua sắm', aiVerdict: 'hop-le' },
+  ]
+  assert.deepEqual(filterTasks(rows, { process: 'mua-sam', buoc: 'tpReview' }).map((t) => t.id), ['t1'])
+  const navCalls = []
+  const textOf = (n) => (n ? n.text + n.children.map(textOf).join('') : '')
+  const page = await mountSfc('features/requests/Tasks.vue', {
+    tasks: rows, handled: [], busy: '', callApi: async () => ({}),
+    provide: {
+      [RUN]: () => {}, [REFRESH]: async () => {},
+      [NAVIGATE]: (...a) => navCalls.push(a),
+      [ROUTE]: ref({ name: 'tasks', params: {}, query: { 'quy-trinh': 'mua-sam', buoc: 'tpReview' } }),
+    },
+  })
+  assert.match(page.text, /Mua giấy in/)
+  assert.doesNotMatch(page.text, /Mua server/)
+  assert.match(textOf(page.el('tasks-step-chip')), /Bước: Trưởng phòng duyệt/)
+  await page.click('bo-loc-buoc')
+  assert.deepEqual(navCalls.at(-1), ['tasks', {}, { 'quy-trinh': 'mua-sam', buoc: '', ai: '', muc: '' }])
+})
+
+test('bulk approval takes confirmed review tasks that are AI-valid below Cao', () => {
+  const t = (aiVerdict, impactLevel, review = true) => ({ aiVerdict, impactLevel, review })
+  assert.deepEqual([t('hop-le', null), t('hop-le', 'trung-binh'), t('hop-le', 'cao'), t('hop-le', 'nghiem-trong'), t('can-luu-y', 'thap'),
+    t('hop-le', null, false), t('hop-le', null, null), { aiVerdict: 'hop-le', impactLevel: null }].map(batchable),
+    [true, true, false, false, false, false, false, false])
+  assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: null, impactFailed: true, review: true }), false, 'a level that could not be computed is read one by one')
 })
 
 test('a system task (no initiator) is sent by "Hệ thống"', () => {
@@ -166,4 +195,8 @@ test('the inbox offers the assistant hint, which asks at once, and keeps the sug
   assert.equal(sapXep.value, null)
   assert.equal(order(), 'Hồ sơ a,Hồ sơ b,Hồ sơ c')
   page.unmount()
+})
+
+test('a case the user sent is never batchable', () => {
+  assert.equal(batchable({ aiVerdict: 'hop-le', impactLevel: 'thap', ownRequest: true }), false)
 })
