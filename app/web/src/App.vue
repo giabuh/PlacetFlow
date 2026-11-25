@@ -40,6 +40,7 @@ import QuyChe from './features/quy-che/QuyChe.vue'
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
 import KetNoiAI from './features/integrations/KetNoiAI.vue'
+import XacNhan from './features/mcp/XacNhan.vue'
 import TrinhDien from './features/ban-sao/TrinhDien.vue'
 import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
@@ -261,6 +262,7 @@ onBeforeUnmount(() => {
     <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
     <KetNoiAI v-if="route.name === 'ketNoiAI'" />
+    <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />

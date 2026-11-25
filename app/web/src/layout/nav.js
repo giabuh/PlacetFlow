@@ -25,6 +25,7 @@ export const pages = (reviewer = true) => ({
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
   thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
   insights: { title: 'Vướng mắc', desc: `Lý do ${t('hoSo')} bị trả về hoặc từ chối lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
+  xacNhan: { title: 'Xác nhận việc trợ lý AI chuẩn bị', desc: 'Xem việc trợ lý AI bên ngoài đã chuẩn bị, rồi xác nhận hoặc bỏ.' },
   ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn.' },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
