@@ -15,8 +15,9 @@ const cannot = (r, what) => no(refused(r.status) ?? `Không đọc được ${wh
 // Lines keep full values (the page is the person's own screen); the chat text masks them.
 function lay(c, { kind, title, lines, calls }, cau) {
   const { url } = c.webCard.put({ kind, title, lines, calls })
-  const body = lines.map((l) => `- ${l.label}: ${l.before === undefined ? '' : `${sv(l.before, l.field, l.label)} → `}${sv(l.after, l.field, l.label)}`)
-  return { text: [`Thẻ xác nhận: ${title}`, ...body, `Mở thẻ trên web để xác nhận: ${url}`, SENT].join('\n'), log: { cau } }
+  const show = (l, v) => typed(sv(v, l.field, l.label), 120)
+  const body = lines.map((l) => `- ${l.label}: ${l.before === undefined ? '' : `${show(l, l.before)} → `}${show(l, l.after)}`)
+  return { text: [`Thẻ xác nhận: ${title}`, ...body, `Mở thẻ trên web để xác nhận: ${url}`, SENT].join('\n'), log: { cau, ket: 'thẻ' } }
 }
 
 const quyChe = {
@@ -33,8 +34,10 @@ const quyChe = {
     if (!dieu) return no('Quy chế này không có điều đó.')
     const old = (dieu.lienKet ?? []).find((l) => l.loai === loai && l.quyTrinh === quyTrinh && l.dich === dich)
     const u = await c.get(`/api/quy-che/ung-vien?quyTrinh=${enc(quyTrinh)}`)
-    if (u.status !== 200) return cannot(u, 'luật và bước của quy trình')
-    const cand = (u.body?.items ?? []).find((x) => x.loai === loai && x.quyTrinh === quyTrinh && x.dich === dich)
+    // The target may be gone (the route answers 404); a link can still be dismissed.
+    const dismiss = u.status === 404 && old && trangThai === 'tu-choi'
+    if (u.status !== 200 && !dismiss) return cannot(u, 'luật và bước của quy trình')
+    const cand = (dismiss ? [] : u.body?.items ?? []).find((x) => x.loai === loai && x.quyTrinh === quyTrinh && x.dich === dich)
     if (!cand && !(old && trangThai === 'tu-choi')) return no('Quy trình này không có luật hay bước đó để nối.')
     if (old?.trangThai === trangThai) return no(`Điều này đã ở trạng thái ${trangThai === 'dong-y' ? 'đã nối' : 'đã bỏ nối'} với đích đó.`)
     return lay(c, { kind: 'quy-che', title: `${trangThai === 'dong-y' ? 'Nối' : 'Bỏ nối'} điều ${ref} của quy chế ${ma}`,
@@ -124,7 +127,7 @@ const plugin = {
       const cat = await c.get('/api/admin/plugins/catalog')
       if (cat.status !== 200) return cannot(cat, 'danh mục plugin')
       const hits = (cat.body?.entries ?? []).filter((e) => e.id === id && (!phienBan || e.version === phienBan))
-      const e = hits.find((x) => x.state !== 'bi-thu-hoi')
+      const e = hits.find((x) => x.state === 'chua-cai' || x.state === 'co-ban-moi') ?? hits.find((x) => x.state !== 'bi-thu-hoi')
       if (!e) return no(hits.length ? `Phiên bản này đã bị thu hồi${hits[0].reason ? `: ${typed(sv(hits[0].reason))}` : ''}.` : 'Danh mục không có plugin này.')
       if (e.state === 'da-cai' || e.state === 'cu-hon') return no(e.state === 'da-cai' ? 'Plugin này đã cài đúng phiên bản đó.' : 'Không cài bản cũ hơn bản đang dùng; gỡ cài đặt trước.')
       const body = { id: e.id, version: e.version, catalog: e.catalog?.url }
@@ -134,12 +137,15 @@ const plugin = {
       if (bad.length) return no(`Chưa cài được, danh mục báo:\n${rows(bad, (m) => `- ${typed(sv(m))}`)}`)
       const m = p.body?.manifest ?? {}
       const list = (xs) => (xs ?? []).map((x) => x?.id ?? x?.host ?? x).join(', ') || 'không'
-      return lay(c, { kind: 'plugin', title: `Cài plugin ${e.id} ${e.version} từ danh mục`,
+      const out = lay(c, { kind: 'plugin', title: `Cài plugin ${e.id} ${e.version} từ danh mục`,
         lines: [{ field: 'id', label: 'Plugin', after: `${e.id} · ${m.title ?? e.title ?? ''}` }, { field: 'version', label: 'Phiên bản', before: p.body?.upgrade?.from, after: e.version },
           { field: 'catalog', label: 'Danh mục', after: e.catalog?.name ?? e.catalog?.url ?? '' },
           { field: 'quyen', label: 'Quyền khai báo', after: `đọc ${list(m.reads)}; ghi ${list(m.writes)}; ra ngoài ${list(m.egress)}` },
+          { field: 'luuY', label: 'Mật khẩu client', after: 'Không hiện ở đây; cấp một lần trên trang plugin sau khi cài' },
           ...(p.body?.upgrade?.major ? [{ field: 'lon', label: 'Lưu ý', after: 'Nâng lên phiên bản lớn mới' }] : [])],
         calls: [{ method: 'POST', path: '/api/admin/plugins/catalog/install', body }] }, cau)
+      out.text += `\nMật khẩu client dùng một lần không hiện ở đây. Sau khi cài, hãy cấp mật khẩu trên trang plugin (${c.link('plugins')}) rồi đưa cho bên chạy plugin để dùng.`
+      return out
     }
     if (!['bat', 'tat', 'go'].includes(hanhDong)) return no('Hành động cần chọn: cai, bat, tat hoặc go.')
     const r = await c.get('/api/admin/plugins')
