@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The system administrator's read tools (service health, people and units, plugins). No secret, e-mail or config value is ever printed.
-import { rows, idOf, refused } from '../van-ban.js'
+import { rows, idOf, refused, typed } from '../van-ban.js'
 import { AUD } from '../vai-tro.js'
 import * as che from '../che.js'
 
@@ -10,7 +10,9 @@ const none = { type: 'object', properties: {}, additionalProperties: false }
 const enc = encodeURIComponent
 const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
 const NOT_ADMIN = 'Chỉ quản trị hệ thống được xem phần này.'
-const label = (name) => sv(name, 'name')
+const label = (name) => typed(sv(name, 'name'))
+const ty = (v) => typed(sv(v))
+const PAGE = 20 // rows the users route returns per page
 
 const sucKhoe = {
   name: 'suc_khoe_he_thong', title: 'Sức khỏe hệ thống', kind: 'read', for: [AUD.QTHT], routes: [['GET', '/api/admin/status']], input: none,
@@ -21,7 +23,7 @@ const sucKhoe = {
     const { services = [], hopDen, webhook } = r.body
     const out = ['Dịch vụ:\n' + rows(services, (s) => `- ${label(s.label ?? s.id)}: ${s.ok ? 'ổn' : 'lỗi'} · ${Number(s.ms) || 0} ms${s.note ? ` · ${sv(s.note)}` : ''}`)]
     if (hopDen) out.push(`Hàng đợi ký quyết định: chờ ${Number(hopDen.pending) || 0}, đang đối soát ${Number(hopDen.reconciling) || 0}${hopDen.oldestAt ? `, cũ nhất từ ${sv(hopDen.oldestAt)}` : ''}`)
-    if (webhook) out.push(`Webhook: ${webhook.on ? 'bật' : 'tắt'}${webhook.on ? `; chờ gửi ${Number(webhook.pending) || 0}, lỗi ${Number(webhook.failed) || 0}` : ''}`)
+    if (webhook) out.push(`Webhook: ${webhook.on ? 'bật' : 'tắt'}${webhook.on ? `; chờ gửi ${Number(webhook.pending) || 0}, lỗi ${Number(webhook.failed) || 0}` : webhook.note ? ` · ${sv(webhook.note)}` : ''}`)
     return { text: out.join('\n\n'), log: { cau: 'suc_khoe_he_thong', ket: `${services.filter((s) => !s.ok).length} lỗi` } }
   },
 }
@@ -53,16 +55,17 @@ const nguoiVaDonVi = {
     if (loai === 'don-vi') {
       const r = await c.get('/api/units')
       if (r.status !== 200 || !Array.isArray(r.body?.rows)) return fail(r, 'đơn vị')
-      return { text: r.body.rows.length ? rows(r.body.rows, (u) => `- ${u.ma}: ${label(u.ten)} · vai trò trưởng: ${u.role ?? 'chưa có'} · ${(u.approvers ?? []).length} người duyệt · ${Number(u.members) || 0} thành viên${u.locked ? ` · bị khóa: ${sv(u.locked)}` : ''}${u.roleMissing ? ' · thiếu vai trò' : ''}`) : 'Chưa có đơn vị nào.', log: log(r.body.rows.length) }
+      return { text: r.body.rows.length ? rows(r.body.rows, (u) => `- ${u.ma}: ${label(u.ten)} · vai trò trưởng: ${u.role ? sv(u.role) : 'chưa có'} · ${(u.approvers ?? []).length} người duyệt · ${Number(u.members) || 0} thành viên${u.locked ? ` · bị khóa: ${sv(u.locked)}` : ''}${u.roleMissing ? ' · thiếu vai trò' : ''}`) : 'Chưa có đơn vị nào.', log: log(r.body.rows.length) }
     }
     const qs = [q ? `q=${enc(q)}` : '', trang ? `page=${enc(trang)}` : ''].filter(Boolean).join('&')
     const [r, roles] = await Promise.all([c.get(`/api/users${qs ? `?${qs}` : ''}`), c.get('/api/roles')])
     if (r.status !== 200 || !Array.isArray(r.body?.rows)) return fail(r, 'danh sách người')
     const names = new Map((roles.status === 200 && Array.isArray(roles.body) ? roles.body : []).map((x) => [x.ma, x.ten]))
     // The e-mail and the Keycloak id of a row are never printed.
-    const line = (u) => `- ${sv(u.username, 'username')} · ${label(`${u.lastName ?? ''} ${u.firstName ?? ''}`.trim() || u.username)} · ${u.unit ? `đơn vị: ${u.unit}` : 'chưa có đơn vị'}${u.title ? ` · ${label(u.title)}` : ''} · ${u.enabled ? 'đang dùng' : 'đã khóa'} · vai trò: ${(u.roles ?? []).map((m) => label(names.get(m) ?? m)).join(', ') || 'không có'}`
+    const line = (u) => `- ${sv(u.username, 'username')} · ${label(`${u.lastName ?? ''} ${u.firstName ?? ''}`.trim() || u.username)} · ${u.unit ? `đơn vị: ${sv(u.unit)}` : 'chưa có đơn vị'}${u.title ? ` · ${label(u.title)}` : ''} · ${u.enabled ? 'đang dùng' : 'đã khóa'} · vai trò: ${(u.roles ?? []).map((m) => label(names.get(m) ?? m)).join(', ') || 'không có'}`
     const total = Number(r.body.total) || r.body.rows.length
-    return { text: `Tổng ${total} người.\n` + (r.body.rows.length ? rows(r.body.rows, line) : 'Không có ai khớp.'), log: log(r.body.rows.length) }
+    const more = r.body.rows.length >= PAGE ? `\nCòn nữa: gọi lại với trang=${(Number(trang) || 1) + 1}` : ''
+    return { text: `Tổng ${total} người.\n` + (r.body.rows.length ? rows(r.body.rows, line) + more : 'Không có ai khớp.'), log: log(r.body.rows.length) }
   },
 }
 
@@ -82,15 +85,15 @@ const danhMucPlugin = {
       const m = p.manifest ?? {}
       const runs = Array.isArray(p.runs) ? p.runs : []
       const revoked = p.revokedRuns
-      return `- ${idOf(p.id)} ${sv(p.version)} · ${label(m.title ?? p.id)} · ${p.enabled ? 'đang bật' : `đang tắt${p.disabled_reason ? `: ${sv(p.disabled_reason)}` : ''}`}`
+      return `- ${idOf(p.id)} ${sv(p.version)} · ${label(m.title ?? p.id)} · nguồn: ${sv(p.source?.kind)} · ${p.enabled ? 'đang bật' : `đang tắt${p.disabled_reason ? `: ${ty(p.disabled_reason)}` : ''}`}`
         + (id ? `\n  quyền khai báo: đọc ${(m.reads ?? []).map((x) => idOf(x.id)).join(', ') || 'không'}; ghi ${(m.writes ?? []).map((x) => idOf(x.id)).join(', ') || 'không'}; ra ngoài ${(m.egress ?? []).map((h) => sv(h?.host ?? h)).join(', ') || 'không'}` : '')
-        + `\n  quy trình đang dùng: ${(p.usedBy ?? []).map((u) => sv(used(u))).join(', ') || 'không'}`
+        + `\n  quy trình đang dùng: ${(p.usedBy ?? []).map((u) => ty(used(u))).join(', ') || 'không'}`
         + `\n  lần chạy gần đây: ${runs.length}${runs[0] ? `, lần cuối: ${RUN[runs[0].outcome] ?? '?'}` : ''}`
         + (revoked === null ? '\n  chưa kiểm tra được phiên bản bị thu hồi' : revoked?.count ? `\n  CẢNH BÁO: ${revoked.count}${revoked.truncated ? '+' : ''} lần chạy dùng phiên bản bị thu hồi (${(revoked.requestIds ?? []).length} hồ sơ)` : '')
     }
     const out = [list.length ? 'Plugin đã cài:\n' + rows(list, plugin) : 'Chưa cài plugin nào.']
     const entries = cat.status === 200 ? (cat.body?.entries ?? []).filter((e) => !id || e.id === id) : null
-    if (entries?.length) out.push('Trong danh mục:\n' + rows(entries, (e) => `- ${idOf(e.id)} ${sv(e.version)} · ${label(e.title ?? e.id)} · ${sv(e.state)}${e.reason ? ` (${sv(e.reason)})` : ''}`))
+    if (entries?.length) out.push('Trong danh mục:\n' + rows(entries, (e) => `- ${idOf(e.id)} ${sv(e.version)} · ${label(e.title ?? e.id)} · ${sv(e.state)}${e.reason ? ` (${ty(e.reason)})` : ''}`))
     else if (!entries) out.push('Không đọc được danh mục plugin.')
     return { text: out.join('\n\n'), log: { cau: `danh_muc_plugin ${idOf(id)}`, ket: String(list.length) } }
   },
