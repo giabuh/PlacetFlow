@@ -22,8 +22,8 @@ const link = 'rounded-input px-2.5 py-1.5 text-slate hover:bg-paper hover:no-und
   <div class="flex min-h-screen flex-col">
     <header class="sticky top-0 z-10 border-b border-ash bg-canvas">
       <div class="mx-auto flex max-w-page flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-        <RouterLink to="/" class="flex-1 font-display text-heading font-bold text-ink hover:no-underline md:flex-none">Placet<span class="text-blue">Flow</span> · Kho cộng đồng</RouterLink>
-        <nav aria-label="Chính" class="order-3 flex w-full gap-1 overflow-x-auto md:order-none md:w-auto md:flex-1">
+        <RouterLink to="/" class="flex-1 font-display text-heading font-bold text-ink hover:no-underline lg:flex-none">Placet<span class="text-blue">Flow</span> · Kho cộng đồng</RouterLink>
+        <nav aria-label="Chính" class="order-3 flex w-full gap-1 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto lg:flex-1">
           <RouterLink to="/" :class="link" active-class="" exact-active-class="!bg-blue-tint !font-semibold !text-blue-deep">Khám phá</RouterLink>
           <RouterLink to="/dang-len" :class="link" active-class="!bg-blue-tint !font-semibold !text-blue-deep">Đăng lên</RouterLink>
           <RouterLink to="/cua-toi" :class="link" active-class="!bg-blue-tint !font-semibold !text-blue-deep">Của tôi</RouterLink>
