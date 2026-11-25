@@ -85,3 +85,20 @@ test('checkPack enforces slug, version, count and size limits', () => {
   assert.match(checkPack({ slug: 'goi-thu', version: '1.0.0', files: many }).problems[0], /40 tệp/)
   assert.match(checkPack({ slug: 'goi-thu', version: '1.0.0', files: [...base, { name: 'mo-ta.txt', content: 'x'.repeat(1024 * 1024) }] }).problems[0], /1 MB/)
 })
+
+test('pack CSV checks read files the way the core does (separator, quotes, columns by name)', () => {
+  const withUnits = (content, extra = []) => checkPack({ slug: 'goi-thu', version: '1.0.0', files: [...repoPack().filter((f) => f.name !== 'don-vi.csv'), { name: 'don-vi.csv', content }, ...extra] })
+  const heads = /để trống cột truong/
+  assert.ok(!withUnits('ma_dv,ten,truong\nKT,"Kế toán, tài chính",\n').problems.some((p) => heads.test(p)))
+  assert.ok(withUnits('ma_dv;ten;truong\nKT;Kế toán;nv.an\n').problems.some((p) => heads.test(p)))
+  assert.ok(withUnits('truong,ma_dv,ten\nnv.an,KT,Kế toán\n').problems.some((p) => heads.test(p)))
+  const staff = withUnits('ma_dv,ten,truong\nKT,Kế toán,\n', [{ name: 'nhan-vien.csv', content: 'ma;ho_ten;don_vi;chuc_vu\nnv.an;An;KT;\n' }])
+  assert.ok(staff.problems.some((p) => /danh sách nhân viên/.test(p)))
+})
+
+test('pack refuses case-only duplicate names and a process without a start event', () => {
+  const files = repoPack()
+  assert.ok(checkPack({ slug: 'goi-thu', version: '1.0.0', files: [...files, { name: 'GOI.JSON', content: '{}' }] }).problems.some((p) => /trùng tên/.test(p)))
+  const empty = '<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p" name="Rỗng"/></definitions>'
+  assert.ok(checkPack({ slug: 'goi-thu', version: '1.0.0', files: [...files, { name: 'rong.bpmn20.xml', content: empty }] }).problems.some((p) => /không có sự kiện bắt đầu/.test(p)))
+})

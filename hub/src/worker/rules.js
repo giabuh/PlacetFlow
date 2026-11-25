@@ -17,6 +17,32 @@ const MAX_PACK = 1024 * 1024
 const KNOWN = new Set(['goi.json', 'mo-ta.txt', 'don-vi.csv', 'dinh-muc.csv'])
 const bytes = (s) => new TextEncoder().encode(s).length
 
+// Reads a CSV the way the core's goi/parse.js readCsv does: separator from the header row, quoted fields, columns by name.
+// shortcut: splitLine is copied from goi/parse.js because importing that module pulls node:http into the Worker.
+function splitLine(line, sep) {
+  const out = []
+  let cur = '', quoted = false
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]
+    if (quoted) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++ } else if (c === '"') quoted = false
+      else cur += c
+    } else if (c === '"' && !cur) quoted = true
+    else if (c === sep) { out.push(cur); cur = '' } else cur += c
+  }
+  out.push(cur)
+  return out.map((v) => v.trim())
+}
+export function csvRows(text) {
+  const lines = String(text).replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)
+  const first = lines.findIndex((l) => l.trim())
+  if (first < 0) return []
+  const sep = lines[first].split(';').length > lines[first].split(',').length ? ';' : ','
+  const header = splitLine(lines[first], sep).map((h) => h.toLowerCase())
+  return lines.slice(first + 1).filter((l) => l.replace(/[;,]/g, '').trim())
+    .map((l) => { const cells = splitLine(l, sep); return Object.fromEntries(header.map((h, i) => [h, cells[i] ?? ''])) })
+}
+
 export const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
 
 export function cmpSemver(a, b) {
@@ -59,20 +85,20 @@ export function checkPack({ slug, version, files }) {
   if (files.length > MAX_FILES) { bad(`Gói tối đa ${MAX_FILES} tệp`); return out }
   if (files.reduce((n, f) => n + bytes(f.content), 0) > MAX_PACK) { bad('Gói vượt quá 1 MB'); return out }
   const byName = new Map(files.map((f) => [f.name.toLowerCase(), f.content]))
+  if (byName.size !== files.length) bad('Có hai tệp trùng tên (không phân biệt hoa thường)')
   let goi = null
   try { goi = JSON.parse((byName.get('goi.json') ?? '').replace(/^\uFEFF/, '')) } catch { /* reported below */ }
   if (!goi || typeof goi !== 'object' || Array.isArray(goi) || !String(goi.ten ?? '').trim()) bad('Thiếu goi.json hợp lệ có trường "ten"')
   const declared = new Set((Array.isArray(goi?.nguon) ? goi.nguon : []).map((d) => String(d?.tep ?? '').toLowerCase()))
   for (const name of byName.keys()) {
     if (name.includes('/') || name.includes('\\')) bad(`"${name}": tên tệp không có thư mục; hãy chọn từng tệp`)
-    else if (name === 'nhan-vien.csv') { if (byName.get(name).replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.replace(/[;,]/g, '').trim()).length > 1) bad('Kho công khai không nhận danh sách nhân viên (dữ liệu cá nhân); chỉ để dòng tiêu đề') }
+    else if (name === 'nhan-vien.csv') { if (csvRows(byName.get(name)).length) bad('Kho công khai không nhận danh sách nhân viên (dữ liệu cá nhân); chỉ để dòng tiêu đề') }
     else if (!KNOWN.has(name) && !declared.has(name) && !name.endsWith('.bpmn20.xml') && !name.endsWith('.dmn')) bad(`Không dùng được tệp "${name}"`)
   }
   const units = byName.get('don-vi.csv')
   if (!units) bad('Thiếu tệp don-vi.csv')
   else {
-    const rows = units.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim()).slice(1)
-    if (rows.some((l) => (l.split(',')[2] ?? '').trim())) bad('Kho công khai: để trống cột truong trong don-vi.csv; doanh nghiệp điền trưởng đơn vị sau khi cài')
+    if (csvRows(units).some((r) => r.truong)) bad('Kho công khai: để trống cột truong trong don-vi.csv; doanh nghiệp điền trưởng đơn vị sau khi cài')
   }
   if (goi && goi.plugins !== undefined) {
     const ok = Array.isArray(goi.plugins) && goi.plugins.every((p) => p && typeof p.id === 'string' && typeof p.minVersion === 'string' && SEMVER.test(p.minVersion))
@@ -86,6 +112,7 @@ export function checkPack({ slug, version, files }) {
     try { doc = parseXml(byName.get(name)) } catch (e) { bad(`${name}: ${e.message}`); continue }
     if (name.endsWith('.bpmn20.xml')) {
       const graph = graphJson(flowGraph(doc))
+      if (!graph.start) bad(`${name}: quy trình không có sự kiện bắt đầu`)
       const proc = doc.getElementsByTagNameNS('http://www.omg.org/spec/BPMN/20100524/MODEL', 'process')[0]
       out.graphs.push({ key: name.replace(/\.bpmn20\.xml$/, ''), name: proc?.getAttribute('name') || name, graph })
     }
