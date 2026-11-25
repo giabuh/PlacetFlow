@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { permissionLines, installState, installOutcome } from '../plugin-admin.js'
+import { permissionLines, installState, installOutcome, deepLinkOf } from '../plugin-admin.js'
 
 const mst = JSON.parse(readFileSync(new URL('../../../../../server/plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
 
@@ -32,4 +32,13 @@ test('installOutcome: only a message marks a new install without a secret; an up
   assert.equal(installOutcome({ secret: 's3', clientId: 'plugin-x' }), 'secret')
   assert.equal(installOutcome({ secret: null, message: 'Hãy tạo mật khẩu mới' }), 'no-secret')
   assert.equal(installOutcome({ secret: null }), 'upgrade')
+})
+
+test('deepLinkOf opens the catalog tab and names a valid plugin id', () => {
+  assert.deepEqual(deepLinkOf({ tab: 'catalog', plugin: 'mst-check' }, ['mst-check']), { tab: 'catalog', plugin: 'mst-check', missing: false })
+  assert.deepEqual(deepLinkOf({ tab: 'catalog', plugin: 'khong-co' }, ['mst-check']), { tab: 'catalog', plugin: 'khong-co', missing: true })
+})
+test('deepLinkOf ignores unknown tabs and unsafe ids', () => {
+  assert.deepEqual(deepLinkOf({ tab: 'x', plugin: '<b>' }, []), { tab: null, plugin: null, missing: false })
+  assert.deepEqual(deepLinkOf({}, []), { tab: null, plugin: null, missing: false })
 })

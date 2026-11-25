@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Plugin catalog tab: signed catalogs, install from a catalog or a URL, offline bundle. The server does every check; this page only shows its answers. -->
 <script setup>
-import { ref, computed, inject, onMounted } from 'vue'
+import { ref, computed, inject, onMounted, nextTick } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN } from '../../core/run.js'
 import { shortDateTime } from '../../core/format.js'
@@ -14,11 +14,11 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
-import { permissionLines, installState, installOutcome } from './plugin-admin.js'
+import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.js'
 import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged, replaceContainerNote } from './plugin-catalog.js'
 import { t } from '../../core/terms.js'
 
-defineProps({ busy: String })
+const props = defineProps({ busy: String, focus: String })
 const emit = defineEmits(['changed'])
 const run = inject(RUN)
 
@@ -29,7 +29,20 @@ const pageError = ref('')
 const q = ref('')
 const shown = computed(() => filterEntries(entries.value, q.value))
 
-const take = (r) => { entries.value = r.entries; catalogs.value = r.catalogs; loaded.value = true; pageError.value = '' }
+// Deep link (?plugin=): search by id so the entry is on page 1, ring it and scroll to it; never installs anything.
+const missing = ref(false)
+let focused = false
+async function showFocus() {
+  if (focused || !props.focus) return
+  focused = true
+  const l = deepLinkOf({ tab: 'catalog', plugin: props.focus }, entries.value.map((e) => e.id))
+  missing.value = l.missing
+  if (!l.plugin || l.missing) return
+  q.value = l.plugin
+  await nextTick()
+  ;[...document.querySelectorAll('[data-plugin-entry]')].find((el) => el.dataset.pluginEntry === l.plugin && el.offsetParent)?.scrollIntoView({ block: 'center' })
+}
+const take = (r) => { entries.value = r.entries; catalogs.value = r.catalogs; loaded.value = true; pageError.value = ''; showFocus() }
 const load = () => run('Đang tải danh mục…', async () => {
   importError.value = ''
   try { take(await api('/admin/plugins/catalog')) } catch (e) { pageError.value = e.message }
@@ -140,6 +153,7 @@ onMounted(load)
       <UiButton v-if="!loaded" variant="link" class="ml-2" :disabled="!!busy" @click="load">Thử lại</UiButton>
     </UiAlert>
     <UiAlert v-if="importError" tone="error">{{ importError }}</UiAlert>
+    <UiAlert v-if="missing" tone="wait">Chưa thấy plugin <span class="font-mono">{{ focus }}</span> trong danh mục: kiểm tra PLUGIN_CATALOGS và PLUGIN_TRUSTED_KEYS trong .env</UiAlert>
 
     <UiPanel title="Danh mục plugin" description="Plugin đã được ký bởi nơi phát hành. Hệ thống kiểm chữ ký và mã sha256 trước khi cài." flush>
       <template #actions>
@@ -166,9 +180,11 @@ onMounted(load)
       <UiTable :columns="columns" :rows="shown" :row-key="(r) => `${r.catalog.url}|${r.id}|${r.version}`" :page-size="10"
         :empty="loaded ? (q.trim() ? 'Không có plugin nào khớp.' : 'Chưa có danh mục nào có plugin. Cấu hình PLUGIN_CATALOGS hoặc nhập gói ngoại tuyến.') : busy ? 'Đang tải…' : 'Không tải được danh mục.'">
         <template #cell-title="{ row }">
-          <span class="font-medium">{{ row.title }}</span>
-          <span class="block font-mono text-micro text-fog">{{ row.id }}</span>
-          <span v-if="row.description" class="block text-small text-fog">{{ row.description }}</span>
+          <div :data-plugin-entry="row.id" class="rounded-input" :class="focus === row.id && !missing ? 'ring-2 ring-blue' : ''">
+            <span class="font-medium">{{ row.title }}</span>
+            <span class="block font-mono text-micro text-fog">{{ row.id }}</span>
+            <span v-if="row.description" class="block text-small text-fog">{{ row.description }}</span>
+          </div>
         </template>
         <template #cell-version="{ row }"><span class="font-mono">{{ row.version }}</span><span class="block text-micro text-fog">{{ row.license }}</span></template>
         <template #cell-author="{ row }">{{ row.author?.name }}</template>

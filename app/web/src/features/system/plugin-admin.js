@@ -25,3 +25,10 @@ export function installState(answer) {
 // What the page shows after POST /api/admin/plugins: 'secret' (new client, show it once), 'no-secret' (new install whose
 // Keycloak client already existed: the server's message says to generate one) or 'upgrade' (the live secret is untouched).
 export const installOutcome = (done) => (done.secret ? 'secret' : done.message ? 'no-secret' : 'upgrade')
+
+// Deep link from the community hub: ?tab=catalog&plugin=<id>. 'missing' only means something once the catalog list has loaded.
+export function deepLinkOf(query, catalogIds) {
+  const id = query?.plugin
+  const plugin = typeof id === 'string' && id.length <= 29 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) ? id : null
+  return { tab: query?.tab === 'catalog' ? 'catalog' : null, plugin, missing: !!plugin && !catalogIds.includes(plugin) }
+}
