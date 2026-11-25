@@ -24,10 +24,19 @@ function laid(c, kind, title, lines, calls, log) {
 const no = (text, ket, cau) => ({ text, log: { cau, ket } })
 const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
 
+// The route pages by 20 and Keycloak's search is fuzzy, so walk the pages for the exact username (at most 10 pages).
 async function findUser(c, name) {
-  const r = await c.get(`/api/users?q=${enc(name)}`)
-  return r.status === 200 ? { u: r.body?.rows?.find((x) => x.username === name) } : { r }
+  for (let page = 1; page <= 10; page++) {
+    const r = await c.get(`/api/users?q=${enc(name)}${page > 1 ? `&page=${page}` : ''}`)
+    if (r.status !== 200) return { r }
+    const rows = r.body?.rows ?? []
+    const u = rows.find((x) => x.username === name)
+    if (u) return { u }
+    if (rows.length < 20 || page * 20 >= (r.body?.total ?? 0)) break
+  }
+  return {}
 }
+const unseen = (n) => `Không tìm thấy chính xác tên đăng nhập ${typed(n, 60)}. Hãy cho đúng tên đăng nhập.`
 
 const toChuc = {
   name: 'chuan_bi_to_chuc', title: 'Chuẩn bị thay đổi tổ chức', kind: 'web-card', for: [AUD.QTHT],
@@ -55,7 +64,7 @@ const toChuc = {
       for (const r of [us, ro]) if (r.status !== 200) return fail(r, 'danh sách đơn vị và vai trò')
       const units = us.body?.rows ?? []
       const known = new Set((ro.body?.rows ?? []).map((r) => r.ma))
-      const managed = new Set(units.map((u) => u.role).filter(Boolean))
+      const managed = new Set(units.filter((u) => u.role && !u.locked).map((u) => u.role))
       if (!a.taiKhoan) return no('Thiếu tên đăng nhập (taiKhoan).', 'thiếu taiKhoan', cau)
       if (a.donVi && !units.some((u) => u.ma === a.donVi)) return no(`Không có đơn vị ${typed(a.donVi, 60)}.`, 'không có đơn vị', cau)
       const bad = (a.vaiTro ?? []).filter((r) => !known.has(r) || managed.has(r))
@@ -74,7 +83,7 @@ const toChuc = {
           .filter(([f]) => body[f] !== undefined).map(([field, label]) => ({ field, label, after: Array.isArray(body[field]) ? list(body[field]) : body[field] }))
         return laid(c, 'to-chuc', 'Thêm người dùng', [...lines, ...note], [{ method: 'POST', path: '/api/users', body }], { cau, ket: 'thẻ' })
       }
-      if (!u) return no('Không tìm thấy người dùng này.', 'không thấy', cau)
+      if (!u) return no(unseen(a.taiKhoan), 'không thấy', cau)
       const pathOf = `/api/users/${enc(u.id)}`
       if (hd === 'khoa' || hd === 'mo-khoa') {
         const on = hd === 'mo-khoa'
@@ -83,6 +92,7 @@ const toChuc = {
         const lines = [{ field: 'enabled', label: 'Trạng thái', before: on ? 'Đã khóa' : 'Đang hoạt động', after: on ? 'Đang hoạt động' : 'Đã khóa' }]
         return laid(c, 'to-chuc', on ? 'Mở khóa tài khoản' : 'Khóa tài khoản', [...lines, ...note], [{ method: 'POST', path: `${pathOf}/enabled`, body: { enabled: on } }], { cau, ket: 'thẻ' })
       }
+      if (!a.email?.trim() && !u.email?.trim()) return no('Người này chưa có email, cần cho email (email) mới lưu được.', 'thiếu email', cau)
       if (a.donVi && !a.chucVu?.trim() && !u.title?.trim()) return no('Người thuộc đơn vị cần có chức vụ (chucVu).', 'thiếu chức vụ', cau)
       const kept = (u.roles ?? []).filter((r) => managed.has(r)) // the server keeps these whatever is sent
       const body = { firstName: a.ten?.trim() || u.firstName, lastName: a.ho?.trim() || u.lastName, email: a.email?.trim() || u.email,
@@ -104,7 +114,8 @@ const toChuc = {
         for (const n of names) {
           const { u, r } = await findUser(c, n)
           if (r) return fail(r, 'danh sách người dùng')
-          if (!u || u.enabled === false) return no(`Không dùng được ${typed(n, 60)} làm người duyệt (không có hoặc đã khóa).`, 'người duyệt sai', cau)
+          const already = cur?.approvers?.some((x) => x.id === u?.id || x.username === n) // only a newly added approver is checked, as the route does
+          if (!u || (u.enabled === false && !already)) return no(`Không dùng được ${typed(n, 60)} làm người duyệt (không tìm thấy chính xác hoặc đã khóa). Hãy cho đúng tên đăng nhập.`, 'người duyệt sai', cau)
           found.push(u)
         }
         ids = found
@@ -157,14 +168,18 @@ const cauHinh = {
     const r = await c.get('/api/config')
     if (r.status !== 200 || !r.body) return fail(r, 'cài đặt của tổ chức')
     const cur = r.body
-    const merged = { ...DEFAULT_TERMS, ...cur.terms, ...tu }
+    // A word given as '' falls back to its default, as the server does.
+    const given = Object.fromEntries(Object.entries(tu ?? {}).map(([k, v]) => [k, String(v).trim() || DEFAULT_TERMS[k] || v]))
+    const merged = { ...DEFAULT_TERMS, ...cur.terms, ...given }
     const body = { orgName: tenToChuc?.trim() || cur.orgName, printNationalHeader: cur.printNationalHeader !== false,
       terms: Object.fromEntries(Object.entries(merged).filter(([k, v]) => v !== DEFAULT_TERMS[k])) }
     try { validateConfig(body, ORG_NAME) } catch (e) { return no(typed(e.message, 200), 'không hợp lệ', cau) }
-    const changed = Object.entries(tu ?? {}).filter(([k, v]) => String(v).trim() !== (cur.terms?.[k] ?? DEFAULT_TERMS[k]))
+    const changed = Object.entries(given).filter(([k, v]) => v !== (cur.terms?.[k] ?? DEFAULT_TERMS[k]))
+    // GET /api/config carries no sign of a fallback to defaults and there is no GET /api/admin/config, so show every term the card saves: a reset then shows on the page.
+    const shown = [...new Set([...changed.map(([k]) => k), ...Object.keys(body.terms)])]
     if (body.orgName === cur.orgName && !changed.length) return no('Không có gì thay đổi so với hiện tại.', 'không đổi', cau)
     const lines = [{ field: 'orgName', label: 'Tên tổ chức', before: cur.orgName, after: body.orgName },
-      ...changed.map(([k, v]) => ({ field: 'terms', label: `Từ thay cho "${DEFAULT_TERMS[k] ?? k}"`, before: cur.terms?.[k] ?? DEFAULT_TERMS[k], after: String(v).trim() })),
+      ...shown.map((k) => ({ field: 'terms', label: `Từ thay cho "${DEFAULT_TERMS[k] ?? k}"`, before: cur.terms?.[k] ?? DEFAULT_TERMS[k], after: merged[k] })),
       { field: 'printNationalHeader', label: 'In quốc hiệu trên giấy (không đổi)', after: body.printNationalHeader ? 'Có' : 'Không' },
       ...(lyDo ? [{ field: 'lyDo', label: NOTE, after: String(lyDo).slice(0, 300) }] : [])]
     return laid(c, 'cau-hinh', 'Đổi tên và từ ngữ của tổ chức (áp dụng cho cả tổ chức)', lines, [{ method: 'PUT', path: '/api/admin/config', body }], { cau, ket: 'thẻ' })
