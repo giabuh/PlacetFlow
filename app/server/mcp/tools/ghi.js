@@ -5,6 +5,10 @@ import { typed, quoted, refused, idOf, MAX_TEXT, REVIEWER } from '../van-ban.js'
 import { createChuanBi } from '../../tro-ly/chuan-bi.js'
 import { isSystemProcess } from '../../workflow/system.js'
 import { vnd } from '../../ekg/format.js'
+import * as che from '../che.js'
+
+// A value the server read, masked for the chat (kind D becomes empty); a value from the tool's own input is never masked.
+const sv = (v, key = 'text', label = key, opts) => che.value(key, label, v, opts) ?? ''
 
 const TTL = 'dùng một lần, trong 5 phút'
 const BAD_CODE = 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.'
@@ -48,7 +52,7 @@ const chuanBiGui = {
     for (const [k, v] of Object.entries(giaTri)) {
       const label = name(k)
       if (!['string', 'number', 'boolean'].includes(typeof v)) return { text: `Giá trị trường ${typed(label, 60)} phải là chữ, số hoặc đúng/sai.`, log: { ...log, ket: 'giá trị sai kiểu' } }
-      const s = String(v)
+      const s = String(che.value(k, label, v, { fromInput: true }))
       if (looksLikeCode(s)) return { text: `Giá trị trường ${typed(label, 60)} có một dòng trùng với dòng mã của hệ thống, hãy viết lại.`, log: { ...log, ket: 'giá trị lạ' } }
       if (s.length > 2000 || s.includes('\"\"\"')) return { text: `Giá trị trường ${typed(label, 60)} quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
       lines.push(oneLine(s) ? `- ${label}: ${typed(s)}` : quoted(label, s))
@@ -58,8 +62,8 @@ const chuanBiGui = {
     if (pre.body.missing?.length) return { text: `Còn thiếu: ${pre.body.missing.map((m) => m.name).join(', ')}. Hãy hỏi người dùng rồi chuẩn bị lại.`, log: { ...log, ket: 'thiếu trường' } }
     const reasons = pre.body.rule?.reasons ?? []
     const body = [`Sắp gửi: ${p.name}`, ...lines,
-      ...(pre.body.review ? [`Kiểm tra trước: ${typed(pre.body.review, 500)}`] : []),
-      ...reasons.slice(0, 10).map((r) => `- ${typed(r, 300)}`)].join('\n')
+      ...(pre.body.review ? [`Kiểm tra trước: ${typed(sv(pre.body.review), 500)}`] : []),
+      ...reasons.slice(0, 10).map((r) => `- ${typed(sv(r), 300)}`)].join('\n')
     if (body.length > MAX_TEXT - 200) return { text: `Đề nghị quá dài để xem lại trong trò chuyện, hãy gửi trên web: ${web}`, log: { ...log, ket: 'quá dài' } }
     const ma = c.the.dat(c.sub, { loai: 'gui', processId: p.id, values: giaTri, ten: p.name })
     return { log: { ...log, ket: 'đã chuẩn bị' }, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
@@ -69,7 +73,7 @@ const chuanBiGui = {
 const gui = async (card, c) => {
   const r = await c.post('/api/requests', { processId: card.processId, values: card.values })
   const log = { cau: `xac_nhan gui ${card.processId}`, ket: r.status === 200 ? 'đã gửi' : 'không gửi được' }
-  if (r.status === 200) return { text: `Đã gửi ${card.ten}: ${typed(r.body?.title)}. Theo dõi tại ${c.link('de-nghi')}`, log }
+  if (r.status === 200) return { text: `Đã gửi ${card.ten}: ${typed(sv(r.body?.title, 'title'))}. Theo dõi tại ${c.link('de-nghi')}`, log }
   return { text: msg(r, 'Chưa gửi được đề nghị này.'), isError: true, log }
 }
 
@@ -116,7 +120,7 @@ const chuanBiDuyet = {
       return why && `- ${typed(id, 100)}: ${why}${row ? `. ${c.link(`viec/${encodeURIComponent(id)}`)}` : ''}`
     }).filter(Boolean)
     const more = (h.boQuaTong ?? 0) - (h.boQua ?? []).length
-    const left = [...(h.boQua ?? []).map((b) => `- ${typed(b.dong, 300)}: ${b.lyDo}. ${c.link(`viec/${encodeURIComponent(b.id)}`)}`), ...asked,
+    const left = [...(h.boQua ?? []).map((b) => `- ${typed(sv(b.dong), 300)}: ${sv(b.lyDo)}. ${c.link(`viec/${encodeURIComponent(b.id)}`)}`), ...asked,
       ...(more > 0 ? [`… còn ${more} hồ sơ khác cần xem riêng: ${c.link('viec')}`] : [])]
     const leftOut = left.length ? ['Để lại, hãy xem riêng trên web:', ...left] : []
     // khongCo embeds a raw title for the web card; the tool says its own words.
@@ -125,11 +129,11 @@ const chuanBiDuyet = {
     // A detail that cannot be read is left out too: the chat cannot tell whether it needs a passkey.
     const dets = await Promise.all(h.muc.map((m) => c.get(`/api/tasks/${encodeURIComponent(m.id)}`).catch(() => null)))
     const pk = h.muc.filter((m, i) => dets[i]?.status !== 200 || needsPasskey(dets[i].body))
-    const pkLines = pk.map((m) => `- ${typed(m.dong, 300)}: ${dets[h.muc.indexOf(m)]?.status === 200 ? 'cần xác nhận bằng passkey' : 'chưa đọc được chi tiết hồ sơ'}, hãy duyệt trên web. ${c.link(`viec/${encodeURIComponent(m.id)}`)}`)
+    const pkLines = pk.map((m) => `- ${typed(sv(m.dong), 300)}: ${dets[h.muc.indexOf(m)]?.status === 200 ? 'cần xác nhận bằng passkey' : 'chưa đọc được chi tiết hồ sơ'}, hãy duyệt trên web. ${c.link(`viec/${encodeURIComponent(m.id)}`)}`)
     const muc = h.muc.filter((m) => !pk.includes(m))
     if (!muc.length) return { text: ['Chưa có hồ sơ nào duyệt nhanh được.', 'Để lại, hãy xem riêng trên web:', ...pkLines, ...left].join('\n'), log: { ...log, ket: 'để lại trên web' } }
     const ids = muc.map((m) => m.id)
-    const body = [pk.length ? `Duyệt nhanh ${muc.length} hồ sơ hợp lệ` : h.tieuDe, ...muc.map((m) => `- ${typed(m.dong, 300)}: ${m.lyDo}`), ...(pkLines.length || left.length ? ['Để lại, hãy xem riêng trên web:', ...pkLines, ...left] : []),
+    const body = [pk.length ? `Duyệt nhanh ${muc.length} hồ sơ hợp lệ` : h.tieuDe, ...muc.map((m) => `- ${typed(sv(m.dong), 300)}: ${sv(m.lyDo)}`), ...(pkLines.length || left.length ? ['Để lại, hãy xem riêng trên web:', ...pkLines, ...left] : []),
       `Tổng: ${vnd(muc.reduce((s, m) => s + (m.soTien ?? 0), 0))}`].join('\n')
     const ma = c.the.dat(c.sub, { loai: 'duyet', ids, cau: `duyệt ${ids.length} hồ sơ qua MCP` })
     return { log, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
@@ -159,7 +163,7 @@ const chuanBiTraLai = {
     const options = (d.body.form ?? []).find((p) => p.id === 'decision' && p.writable !== false)?.enumValues ?? []
     const no = noDecision(l.row, d.body.processKey) ?? (d.body.mode !== 'review' ? 'không phải bước duyệt' : !options.some((o) => o.id === quyetDinh) ? `không có lựa chọn ${WORD[quyetDinh]}` : null)
     if (no) return { text: toWeb(no, web), log }
-    const ten = l.row.title ?? l.row.name
+    const ten = sv(l.row.title ?? l.row.name, 'title')
     const ma = c.the.dat(c.sub, { loai: 'tra-lai', taskId: viec, quyetDinh, yKien, cau: `${quyetDinh === 'tu-choi' ? 'từ chối' : 'trả lại'} hồ sơ ${viec} qua MCP` })
     return { log, text: `Sắp ${WORD[quyetDinh]} hồ sơ ${typed(ten, 200)}\n${quoted('Ý kiến sẽ gửi', yKien)}\nMã xác nhận: ${ma} (${TTL}).` }
   },
@@ -210,17 +214,17 @@ const chuanBiBoSung = {
       if (f.type === 'long' && s.trim() && !Number.isSafeInteger(Number(s.trim()))) return { text: `Trường ${typed(f.name, 60)} phải là số nguyên.`, log: { ...log, ket: 'giá trị sai kiểu' } }
       if (s.trim() !== cur(f)) { changed.push([f, cur(f), s.trim()]); values[f.id] = s }
     }
-    const title = d.body.form?.find((f) => f.id === 'title')?.value || d.body.details?.find((f) => f.id === 'title')?.value || d.body.name
-    const asked = d.body.lastComment ? [quoted(REVIEWER, safe(String(d.body.lastComment)))] : []
+    const title = sv(d.body.form?.find((f) => f.id === 'title')?.value || d.body.details?.find((f) => f.id === 'title')?.value || d.body.name, 'title')
+    const asked = d.body.lastComment ? [quoted(REVIEWER, safe(String(sv(d.body.lastComment))))] : []
     if (!changed.length) {
-      const list = fields.map((f) => `- ${f.id}: ${typed(f.name, 100)}${f.required ? ' · bắt buộc' : ''} · hiện tại: ${shown(safe(cur(f)).slice(0, 200))}${f.enumValues?.length ? ` · chọn: ${f.enumValues.map((e) => `${e.id} = ${typed(e.name, 60)}`).join('; ')}` : ''}`)
+      const list = fields.map((f) => `- ${f.id}: ${typed(f.name, 100)}${f.required ? ' · bắt buộc' : ''} · hiện tại: ${shown(safe(sv(cur(f), f.id, f.name, { field: true })).slice(0, 200))}${f.enumValues?.length ? ` · chọn: ${f.enumValues.map((e) => `${e.id} = ${typed(e.name, 60)}`).join('; ')}` : ''}`)
       return { log: { ...log, ket: 'chưa có giá trị mới' }, text: [`Hồ sơ ${typed(title, 200)} đang chờ bạn bổ sung.`, ...asked, 'Các trường sửa được:', ...list,
         'Hãy hỏi người dùng nội dung cần bổ sung rồi gọi lại chuan_bi_bo_sung với giaTri.'].join('\n') }
     }
     const missing = fields.filter((f) => f.required && !values[f.id].trim()).map((f) => f.name)
     if (missing.length) return { text: `Còn thiếu: ${missing.slice(0, 10).map((n) => typed(n, 60)).join(', ')}. Hãy hỏi người dùng rồi chuẩn bị lại.`, log: { ...log, ket: 'thiếu trường' } }
     const lines = changed.map(([f, old, now]) => {
-      const o = safe(old)
+      const o = safe(sv(old, f.id, f.name, { field: true }))
       return oneLine(now) && (o === '' || oneLine(o)) && o !== NO_SHOW ? `- ${typed(f.name, 100)}: ${shown(o)} → ${typed(now)}`
         : `${quoted(`${typed(f.name, 100)} (cũ)`, o || '(trống)')}\n${quoted(`${typed(f.name, 100)} (mới)`, now)}`
     })
@@ -241,7 +245,7 @@ const boSung = async (card, c) => {
   if (needsPasskey(d.body)) return { text: PASSKEY(c.link(`viec/${id}`)), log: { ...log, ket: 'cần passkey' } }
   const r = await c.post(`/api/tasks/${id}`, { values: card.values })
   if (r.status !== 200) return { text: msg(r, 'Chưa gửi được bổ sung.'), isError: true, log: { ...log, ket: 'không gửi được' } }
-  return { text: `Đã gửi bổ sung ${typed(card.ten, 200)}.`, log: { ...log, ket: 'đã gửi' } }
+  return { text: `Đã gửi bổ sung ${typed(sv(card.ten, 'title'), 200)}.`, log: { ...log, ket: 'đã gửi' } }
 }
 
 const duyet = async (card, c) => {
@@ -254,7 +258,7 @@ const duyet = async (card, c) => {
   // The quick approval leaves a system task out silently: name it for what it is, not as gone.
   const gone = card.ids.filter((id) => !ok.has(id) && !(h.boQua ?? []).some((b) => b.id === id))
   const rows = gone.length ? await rowsOf(c) : null
-  const dropped = card.ids.filter((id) => !ok.has(id)).map((id) => `- ${id}: ${(h.boQua ?? []).find((b) => b.id === id)?.lyDo ?? (isSystemProcess(rows?.find((t) => t.id === id)?.processKey) ? SYSTEM : GONE)}. ${link(id)}`)
+  const dropped = card.ids.filter((id) => !ok.has(id)).map((id) => `- ${id}: ${sv((h.boQua ?? []).find((b) => b.id === id)?.lyDo) || (isSystemProcess(rows?.find((t) => t.id === id)?.processKey) ? SYSTEM : GONE)}. ${link(id)}`)
   // The task is read again: it may have gained a passkey step or left the person's reach since the card.
   const dets = await Promise.all(first.map((id) => c.get(`/api/tasks/${encodeURIComponent(id)}`)))
   const eligible = []
@@ -269,8 +273,8 @@ const duyet = async (card, c) => {
   const r = await c.post('/api/tasks/batch', { ids: eligible, values: { decision: 'duyet' }, troLy: { viec: 'duyet-nhanh', cau: card.cau, kenh: 'mcp' } })
   if (r.status !== 200) return { text: msg(r, 'Chưa duyệt được.'), isError: true, log: { ...log, ket: 'không duyệt được' } }
   const done = r.body?.done ?? []
-  const skipped = (r.body?.skipped ?? []).map((x) => `- ${x.id}: ${typed(x.message, 300)}`)
-  const unconfirmed = (r.body?.unconfirmed ?? []).map((x) => `- ${x.id}: ${typed(x.message, 300)}. ${link(x.id)}`)
+  const skipped = (r.body?.skipped ?? []).map((x) => `- ${x.id}: ${typed(sv(x.message), 300)}`)
+  const unconfirmed = (r.body?.unconfirmed ?? []).map((x) => `- ${x.id}: ${typed(sv(x.message), 300)}. ${link(x.id)}`)
   return { log: { ...log, ket: `đã duyệt ${done.length}` },
     text: [`Đã duyệt ${done.length} hồ sơ.`, ...(skipped.length ? ['Chưa duyệt được:', ...skipped] : []),
       ...(unconfirmed.length ? ['Các hồ sơ chưa xác nhận được kết quả, hãy kiểm tra lại trên web trước khi duyệt lại:', ...unconfirmed] : []), ...(dropped.length ? ['Không còn trong thẻ:', ...dropped] : [])].join('\n') }
@@ -288,7 +292,7 @@ const traLai = async (card, c) => {
   if (needsPasskey(d.body)) return { text: PASSKEY(web), log: { ...log, ket: 'cần passkey' } }
   const r = await c.post(`/api/tasks/${encodeURIComponent(card.taskId)}`, { values: { decision: card.quyetDinh, comment: card.yKien }, troLy: { viec: 'soan-y-kien', cau: card.cau, kenh: 'mcp' } })
   if (r.status !== 200) return { text: msg(r, 'Chưa làm được.'), isError: true, log: { ...log, ket: 'không làm được' } }
-  return { text: `Đã ${WORD[card.quyetDinh]} hồ sơ ${typed(l.row.title ?? l.row.name, 200)}.`, log: { ...log, ket: 'đã làm' } }
+  return { text: `Đã ${WORD[card.quyetDinh]} hồ sơ ${typed(sv(l.row.title ?? l.row.name, 'title'), 200)}.`, log: { ...log, ket: 'đã làm' } }
 }
 
 const CHAY = { gui, duyet, 'tra-lai': traLai, 'bo-sung': boSung }

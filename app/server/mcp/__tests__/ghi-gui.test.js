@@ -180,3 +180,10 @@ test('chuan_bi_gui of a process with a required device field, or a value for one
   const given = await by.chuan_bi_gui.run({ ...args, giaTri: { ...args.giaTri, ky: 'data' } }, opt)
   assert.ok(given.text.includes('http://x/#/quy-trinh/tam-ung')); assert.doesNotMatch(given.text, /Mã xác nhận/)
 })
+test('chuan_bi_gui shows a value from its own input whole but masks what the server read back', async () => {
+  const c = ctx({ processes: [proc([...F, { id: 'sdt', name: 'Số điện thoại', type: 'string' }])], preflight: { missing: [], rule: { ok: true, reasons: ['Gọi 0987654321'] }, review: 'Hợp lệ' } })
+  const r = await by.chuan_bi_gui.run({ ...args, giaTri: { ...args.giaTri, sdt: '0912345678' } }, c)
+  assert.ok(r.text.includes('0912345678'), r.text)
+  assert.ok(!r.text.includes('0987654321'), r.text)
+  assert.ok(r.text.includes('5000000') || r.text.includes('5.000.000'), r.text)
+})

@@ -2,6 +2,10 @@
 // The MCP tools that only read (the requester's today, the request catalogue, their own requests); routes.js takes them from here.
 import { rows, idOf, typed, quoted, refused, REQUESTER, REVIEWER } from '../van-ban.js'
 import { needsPasskey, PASSKEY, isDevice } from './ghi.js'
+import * as che from '../che.js'
+
+// A value the server read, masked for the chat (kind D becomes empty). A form field value passes { field: true } so an id like 'ma' stays maskable.
+const sv = (v, key = 'text', label = key, opts) => che.value(key, label, v, opts) ?? ''
 
 const none = { type: 'object', properties: {}, additionalProperties: false }
 const enc = encodeURIComponent
@@ -20,13 +24,13 @@ const homNay = {
     if (res.every((r) => r.status !== 200) && res.some((r) => ![403, 404].includes(r.status))) return { text: 'Không đọc được thông tin hôm nay.', isError: true }
     const [me, overview, tasks, requests, ban] = res.map(ok)
     const out = []
-    if (me) out.push(`Người dùng: ${me.username}; vai trò: ${(me.roles ?? []).join(', ') || 'không có'}`)
-    if (overview?.cards?.length) out.push('Tổng quan 7 ngày:\n' + rows(overview.cards, (k) => `- ${k.label}: ${k.value}${k.note ? ` (${k.note})` : ''}`))
+    if (me) out.push(`Người dùng: ${sv(me.username, 'username')}; vai trò: ${(me.roles ?? []).join(', ') || 'không có'}`)
+    if (overview?.cards?.length) out.push('Tổng quan 7 ngày:\n' + rows(overview.cards, (k) => `- ${k.label}: ${sv(k.value, 'value', k.label)}${k.note ? ` (${sv(k.note)})` : ''}`))
     if (Array.isArray(tasks) && tasks.length) out.push(`Việc đang chờ bạn: ${tasks.length}\n` + rows(tasks.slice(0, 5), (t) =>
-      `- ${typed(t.title ?? t.name)} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactLevel ?? 'chưa rõ'}`}`))
+      `- ${typed(sv(t.title ?? t.name, 'title'))} · ${t.process ?? ''} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactLevel ?? 'chưa rõ'}`}`))
     const back = Array.isArray(requests) ? requests.filter((r) => r.taskId) : []
-    if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung:\n' + rows(back, (r) => `- ${typed(r.title)} · ${c.link(`viec/${encodeURIComponent(r.taskId)}`)} · mã việc: ${r.taskId} (bổ sung bằng chuan_bi_bo_sung)`))
-    if (ban?.items?.length) out.push('Bản tin:\n' + rows(ban.items, (i) => `- ${typed(i.text, 300)}`))
+    if (back.length) out.push('Hồ sơ của bạn đang chờ bạn bổ sung:\n' + rows(back, (r) => `- ${typed(sv(r.title, 'title'))} · ${c.link(`viec/${encodeURIComponent(r.taskId)}`)} · mã việc: ${r.taskId} (bổ sung bằng chuan_bi_bo_sung)`))
+    if (ban?.items?.length) out.push('Bản tin:\n' + rows(ban.items, (i) => `- ${typed(sv(i.text), 300)}`))
     return { text: out.join('\n\n') || 'Không đọc được thông tin hôm nay.' }
   },
 }
@@ -54,11 +58,11 @@ const hoSoCuaToi = {
     if (r.status !== 200) return { text: refused(r.status) ?? 'Không đọc được hồ sơ.', isError: !refused(r.status) }
     if (ma) {
       const t = r.body
-      return { text: [`${typed(t.title)} · ${t.status ?? ''}${t.progress ? ` · bước ${t.progress.at}/${t.progress.of}` : ''}`,
+      return { text: [`${typed(sv(t.title, 'title'))} · ${t.status ?? ''}${t.progress ? ` · bước ${t.progress.at}/${t.progress.of}` : ''}`,
         ...(t.steps ?? []).map((s) => `- ${s.name}: ${STATE[s.state] ?? s.state}`)].join('\n') }
     }
     if (!r.body.length) return { text: 'Bạn chưa gửi hồ sơ nào.' }
-    return { text: rows(r.body, (q) => `- ${typed(q.title)} · mã: ${q.process_instance_id} · ${q.status ?? ''}${q.guidance?.summary ? ` · ${q.guidance.summary}` : ''}${q.taskId ? ` · cần bổ sung: ${c.link(`viec/${q.taskId}`)} · mã việc: ${q.taskId} (bổ sung bằng chuan_bi_bo_sung)` : ''}`) }
+    return { text: rows(r.body, (q) => `- ${typed(sv(q.title, 'title'))} · mã: ${q.process_instance_id} · ${q.status ?? ''}${q.guidance?.summary ? ` · ${sv(q.guidance.summary)}` : ''}${q.taskId ? ` · cần bổ sung: ${c.link(`viec/${q.taskId}`)} · mã việc: ${q.taskId} (bổ sung bằng chuan_bi_bo_sung)` : ''}`) }
   },
 }
 
@@ -78,7 +82,7 @@ const viecChoDuyet = {
     if (r.status !== 200 || !Array.isArray(r.body)) return fail(r, 'danh sách việc')
     if (!r.body.length) return { text: 'Không có việc nào đang chờ bạn.', log: { ket: '0' } }
     return { text: `Việc đang chờ bạn: ${r.body.length}\n` + rows(r.body, (t) =>
-      `- mã: ${t.id} · ${typed(t.title)} · ${t.process ?? ''} (${t.processKey ?? ''}) · người gửi: ${t.initiator ?? ''} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactFailed ? 'chưa tính được' : t.impactLevel ?? 'không xếp mức'}`}`),
+      `- mã: ${t.id} · ${typed(sv(t.title, 'title'))} · ${t.process ?? ''} (${t.processKey ?? ''}) · người gửi: ${sv(t.initiator, 'initiator')} · chờ ${days(t.createTime)} ngày · ${verdict(t) ?? `AI: ${t.aiVerdict ?? 'chưa rõ'} · tác động: ${t.impactFailed ? 'chưa tính được' : t.impactLevel ?? 'không xếp mức'}`}`),
     log: { ket: String(r.body.length) } }
   },
 }
@@ -94,7 +98,15 @@ const xemHoSo = {
     if (r.status !== 200) return { ...fail(r, 'hồ sơ'), log }
     const [imp, sim] = (await Promise.all([c.get(`/api/tasks/${id}/impact?gon=1`), c.get(`/api/tasks/${id}/tuong-tu`)])).map(ok)
     const t = r.body
-    const out = [`${t.name ?? ''} · ${t.process ?? ''} · người gửi: ${t.initiator ?? ''}`]
+    // Every value the server read goes through che.value; the web link is added once if anything was masked or left out.
+    let masked = false
+    const m = (v, key = 'text', label = key, opts) => {
+      const x = che.value(key, label, v, opts)
+      if (x === undefined) { masked = true; return '(xem trên web)' }
+      if (String(x) !== String(v ?? '')) masked = true
+      return x
+    }
+    const out = [`${m(t.name, 'title')} · ${t.process ?? ''} · người gửi: ${m(t.initiator, 'initiator')}`]
     // The decisions and the web link come before any person-typed block, so a route-level cut never drops them.
     const dec = (t.form ?? []).find((f) => f.id === 'decision')
     if (dec?.enumValues?.length) out.push('Quyết định có thể chọn: ' + dec.enumValues.map((e) => `${e.id} = ${e.name}`).join('; '))
@@ -106,22 +118,23 @@ const xemHoSo = {
     if (t.linked?.length || t.staffData?.length) out.push(`Hồ sơ có dữ liệu tra từ phòng ban, xem trên web: ${c.link(`viec/${encodeURIComponent(viec)}`)}`)
     if (t.details?.length) {
       const per = Math.max(30, Math.floor(1800 / Math.min(t.details.length, 20)) - 40)
-      out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : dev.has(d.id) ? '(xem trên web)' : short(d.value, per)}`)))
+      out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : dev.has(d.id) ? '(xem trên web)' : short(m(d.value, d.id, d.name, { field: true }), per)}`)))
     }
-    if (t.ai) out.push(`Nhãn AI: ${t.ai.verdict}` + (t.ai.review ? '\n' + block('Nhận xét của AI về nội dung người gửi', t.ai.review) : ''))
-    if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(x, 300)}`) : ''}`)
+    if (t.ai) out.push(`Nhãn AI: ${t.ai.verdict}` + (t.ai.review ? '\n' + block('Nhận xét của AI về nội dung người gửi', m(t.ai.review)) : ''))
+    if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(m(x), 300)}`) : ''}`)
     if (imp) {
       const b = imp.budget
       out.push(`Tác động: ${imp.level ?? 'chưa rõ'}` + (b ? `\nNgân sách: hạn mức ${num(b.limit)}, đã duyệt ${num(b.approved)}, đang chờ ${num(b.pending)}, hồ sơ này ${num(b.amount)}, còn lại ${num(b.remaining)}` : ''))
     }
-    if (t.lastComment) out.push(block(`${REVIEWER} (lượt trước)`, t.lastComment))
+    if (t.lastComment) out.push(block(`${REVIEWER} (lượt trước)`, m(t.lastComment)))
     const rev = t.revisions ?? []
     if (rev.length) {
-      out.push(block(REVIEWER, rows(rev, (v, i) => `Lượt ${i + 1}: ${short(v.question || v.comment, 150)}`)))
-      const ch = rev.flatMap((v, i) => (v.changes ?? []).filter((x) => !dev.has(x.id)).map((x) => `Lượt ${i + 1} · ${short(x.name, 60)}: ${x.id === 'attachment' ? (x.after ? FILE : '(trống)') : `${short(x.before, 100) || '(trống)'} → ${short(x.after, 100) || '(trống)'}`}`))
+      out.push(block(REVIEWER, rows(rev, (v, i) => `Lượt ${i + 1}: ${short(m(v.question || v.comment), 150)}`)))
+      const ch = rev.flatMap((v, i) => (v.changes ?? []).filter((x) => !dev.has(x.id)).map((x) => `Lượt ${i + 1} · ${short(x.name, 60)}: ${x.id === 'attachment' ? (x.after ? FILE : '(trống)') : `${short(m(x.before, x.id, x.name, { field: true }), 100) || '(trống)'} → ${short(m(x.after, x.id, x.name, { field: true }), 100) || '(trống)'}`}`))
       if (ch.length) out.push(block(`${REQUESTER} (các lần bổ sung)`, rows(ch, (x) => x)))
     }
-    if (sim?.items?.length) out.push('Hồ sơ tương tự:\n' + rows(sim.items, (s) => `- ${typed(s.label)}${s.amount != null ? ` · ${num(s.amount)}` : ''}${s.statusLabel ? ` · ${s.statusLabel}` : ''}`))
+    if (sim?.items?.length) out.push('Hồ sơ tương tự:\n' + rows(sim.items, (s) => `- ${typed(m(s.label))}${s.amount != null ? ` · ${num(s.amount)}` : ''}${s.statusLabel ? ` · ${s.statusLabel}` : ''}`))
+    if (masked) out.splice(1, 0, `Một số giá trị đã che, xem đủ trên web: ${c.link(`viec/${encodeURIComponent(viec)}`)}`)
     return { text: out.join('\n\n'), log }
   },
 }
@@ -142,7 +155,7 @@ const vanHanh = {
       }))
     } else out.push(r.body.length ? 'Quy trình bạn theo dõi:\n' + rows(r.body, (p) => `- ${p.name} (khóa: ${p.key})`) : 'Bạn chưa theo dõi quy trình nào.')
     const late = ok(ban)?.items?.filter((i) => i.code === 'overdue') ?? []
-    if (late.length) out.push('Quá hạn:\n' + rows(late, (i) => `- ${typed(i.text, 300)}`))
+    if (late.length) out.push('Quá hạn:\n' + rows(late, (i) => `- ${typed(sv(i.text), 300)}`))
     return { text: out.join('\n\n') }
   },
 }

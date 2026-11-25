@@ -113,3 +113,28 @@ test('xem_ho_so never prints a photo, signature, location or scan value', async 
   assert.ok(!r.text.includes(secret))
   assert.ok(r.text.includes('Xin ứng') && r.text.includes(link('viec/t1')) && r.text.includes('Tiêu đề · '.slice(0, 6)))
 })
+test('xem_ho_so masks a phone number, keeps money whole, and says the rest is on the web', async () => {
+  const r = await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs({ details: [{ id: 'sdt', name: 'Số điện thoại', value: '0912345678' }, { id: 'soTien', name: 'Số tiền', value: 5000000 }],
+    lastComment: 'gọi 0987654321' }) }))
+  assert.ok(r.text.includes('…678') && r.text.includes('5000000'), r.text)
+  assert.ok(!r.text.includes('0912345678') && !r.text.includes('0987654321'), r.text)
+  assert.ok(r.text.includes('đã che, xem đủ trên web') && r.text.includes(link('viec/t1')))
+})
+
+test('xem_ho_so says nothing about masking when nothing was masked', async () => {
+  const r = await by.xem_ho_so.run({ viec: 't1' }, ctx({ '/api/tasks/t1': hs() }))
+  assert.ok(!r.text.includes('đã che'))
+})
+
+test('viec_cho_duyet and ho_so_cua_toi mask phones in titles and keep task ids whole', async () => {
+  const id = '0987000111' // looks like a phone number, still an id
+  const r = await by.viec_cho_duyet.run({}, ctx({ '/api/tasks': [{ id, title: 'Gọi 0912345678', process: 'P', processKey: 'k', initiator: 'a@b.vn', createTime: ago(1) }] }))
+  assert.ok(r.text.includes(id) && !r.text.includes('0912345678') && !r.text.includes('a@b.vn'), r.text)
+  const q = await by.ho_so_cua_toi.run({}, ctx({ '/api/requests': [{ title: 'Gọi 0912345678', process_instance_id: 'pi-1', taskId: id }] }))
+  assert.ok(q.text.includes(id) && !q.text.includes('0912345678'), q.text)
+})
+
+test('hom_nay masks a phone in a bulletin item', async () => {
+  const r = await by.hom_nay.run({}, ctx({ '/api/ban-tin?gon=1': { items: [{ text: 'Liên hệ 0912345678' }] } }))
+  assert.ok(r.text.includes('…678') && !r.text.includes('0912345678'), r.text)
+})
