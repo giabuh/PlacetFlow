@@ -19,7 +19,7 @@ const chuanBiNhac = {
   description: 'Chuẩn bị nhắc những người đang giữ các hồ sơ quá hạn của một mục trong bản tin (mã mục lấy từ ban_tin_rui_ro). Trả về thẻ để người dùng xem cùng mã xác nhận; chưa nhắc ai cho đến khi gọi xac_nhan.',
   input: { type: 'object', properties: { muc: { type: 'string', description: 'Mã của mục trong bản tin (từ ban_tin_rui_ro)' } }, required: ['muc'], additionalProperties: false },
   async run({ muc }, c) {
-    const log = { cau: `chuan_bi_nhac_duyet ${idOf(muc)}` }
+    const log = { cau: `chuan_bi_nhac_duyet ${idOf(muc ? show(c.sub, muc) : muc)}` }
     if (typeof muc !== 'string' || !muc) return { text: 'Cần mã mục trong bản tin.', log }
     // ban_tin_rui_ro prints a key that embeds a graph key as ref:..., so the item key is resolved first.
     const key = resolve(c.sub, muc)

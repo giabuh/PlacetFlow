@@ -53,7 +53,7 @@ const banTin = {
     // sharedContact keys embed a vendor key that holds a contact value: never printed.
     const line = (i) => '- [' + sv(i.level, 'level') + '] ' + typed(sv(i.text), 400) + (i.units?.length ? ' · đơn vị: ' + i.units.map((u) => sv(u)).join(', ') : '')
       + (i.leadersOnly ? ' · chỉ ban giám đốc' : '') + (i.code === 'sharedContact' ? '' : ' · mục: ' + show(c.sub, i.key))
-    return { text: cut('Bản tin (' + items.length + ' mục):\n' + rows(items, line)), log: { cau: 'ban_tin_rui_ro ' + idOf(muc), ket: String(items.length) } }
+    return { text: cut('Bản tin (' + items.length + ' mục):\n' + rows(items, line)), log: { cau: 'ban_tin_rui_ro ' + idOf(muc ? show(c.sub, muc) : muc), ket: String(items.length) } }
   },
 }
 
