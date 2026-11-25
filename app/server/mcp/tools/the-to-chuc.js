@@ -1,2 +1,174 @@
 // SPDX-License-Identifier: Apache-2.0
-export const theToChucTools = []
+// Web-card tools for the organisation: people, units, roles (chuan_bi_to_chuc) and the name and words (chuan_bi_cau_hinh).
+// A card only lays the change out; the person confirms it on the web. A password is never set from the chat.
+import { typed, idOf, refused } from '../van-ban.js'
+import { AUD } from '../vai-tro.js'
+import * as che from '../che.js'
+import { DEFAULT_TERMS, validateConfig } from '../../org/terms.js'
+import { ORG_NAME } from '../../org/config.js'
+
+const enc = encodeURIComponent
+const NOTE = 'Lý do (do trợ lý soạn)'
+const WAIT = 'Chưa làm gì cả. Thẻ hết hạn sau 30 phút.'
+const PASSWORD = /m[aậ]t\s*kh[aẩ]u|password|passwd|pwd/i
+const str = (v) => ({ type: 'string', description: v })
+const list = (a) => (a?.length ? a.join(', ') : '(trống)')
+
+// The answer for a card: lines are masked here for the chat only; the card keeps full values for the person's own screen.
+function laid(c, kind, title, lines, calls, log) {
+  const { url } = c.webCard.put({ kind, title, lines, calls })
+  const show = (field, label, v) => typed(String(che.value(field, label, v) ?? ''), 120)
+  const body = lines.map((l) => `- ${l.label}: ${l.before === undefined ? '' : `${show(l.field, l.label, l.before)} → `}${show(l.field, l.label, l.after)}`)
+  return { text: [`${title}`, ...body, `Mở để xem và xác nhận: ${url}`, WAIT].join('\n'), log }
+}
+const no = (text, ket, cau) => ({ text, log: { cau, ket } })
+const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
+
+async function findUser(c, name) {
+  const r = await c.get(`/api/users?q=${enc(name)}`)
+  return r.status === 200 ? { u: r.body?.rows?.find((x) => x.username === name) } : { r }
+}
+
+const toChuc = {
+  name: 'chuan_bi_to_chuc', title: 'Chuẩn bị thay đổi tổ chức', kind: 'web-card', for: [AUD.QTHT],
+  routes: [['GET', '/api/users'], ['GET', '/api/units'], ['GET', '/api/role-admin']],
+  description: 'Chuẩn bị tạo hoặc sửa người dùng, đơn vị, vai trò, hoặc khóa/mở khóa tài khoản. Chưa làm gì cho đến khi người dùng mở liên kết và xác nhận trên web. Không đặt được mật khẩu: việc đó làm trên trang Người dùng.',
+  input: { type: 'object', properties: {
+    doiTuong: { type: 'string', enum: ['nguoi', 'don-vi', 'vai-tro'] },
+    hanhDong: { type: 'string', enum: ['tao', 'sua', 'khoa', 'mo-khoa'], description: 'khoa và mo-khoa chỉ dùng cho nguoi' },
+    taiKhoan: str('Tên đăng nhập (nguoi)'), ho: str('Họ và tên đệm (nguoi)'), ten: str('Tên (nguoi) hoặc tên hiển thị (don-vi, vai-tro)'),
+    email: str('Email (nguoi)'), vaiTro: { type: 'array', items: { type: 'string' }, description: 'Danh sách mã vai trò người đó giữ sau khi lưu (nguoi)' },
+    donVi: str('Mã đơn vị của người (nguoi)'), chucVu: str('Chức vụ trong đơn vị (nguoi)'),
+    ma: str('Mã đơn vị hoặc mã vai trò (sua; tao đơn vị có thể bỏ trống)'), nguoiDuyet: { type: 'array', items: { type: 'string' }, description: 'Tên đăng nhập những người duyệt của đơn vị' },
+    phongBan: str('Phòng ban của vai trò (vai-tro)'), lyDo: str('Lý do, tối đa 300 ký tự') },
+    required: ['doiTuong', 'hanhDong'], additionalProperties: false },
+  async run(a, c) {
+    const cau = `chuan_bi_to_chuc ${idOf(a.doiTuong)} ${idOf(a.hanhDong)}`
+    if (Object.keys(a).some((k) => PASSWORD.test(k))) return no(`Không đặt mật khẩu qua trò chuyện. Hãy đặt trên trang Người dùng: ${c.link('nguoi-dung')}`, 'đòi mật khẩu', cau)
+    const { doiTuong: dt, hanhDong: hd } = a
+    const note = a.lyDo ? [{ field: 'lyDo', label: NOTE, after: String(a.lyDo).slice(0, 300) }] : []
+    const need = (...ks) => ks.find((k) => !String(a[k] ?? '').trim())
+    if (dt !== 'nguoi' && hd !== 'tao' && hd !== 'sua') return no('Đơn vị và vai trò chỉ tạo hoặc sửa, không khóa được.', 'sai hành động', cau)
+
+    if (dt === 'nguoi') {
+      const [us, ro] = await Promise.all([c.get('/api/units'), c.get('/api/role-admin')])
+      for (const r of [us, ro]) if (r.status !== 200) return fail(r, 'danh sách đơn vị và vai trò')
+      const units = us.body?.rows ?? []
+      const known = new Set((ro.body?.rows ?? []).map((r) => r.ma))
+      const managed = new Set(units.map((u) => u.role).filter(Boolean))
+      if (!a.taiKhoan) return no('Thiếu tên đăng nhập (taiKhoan).', 'thiếu taiKhoan', cau)
+      if (a.donVi && !units.some((u) => u.ma === a.donVi)) return no(`Không có đơn vị ${typed(a.donVi, 60)}.`, 'không có đơn vị', cau)
+      const bad = (a.vaiTro ?? []).filter((r) => !known.has(r) || managed.has(r))
+      if (bad.length) return no(`Vai trò không dùng được: ${bad.slice(0, 10).map((r) => typed(r, 60)).join(', ')}. Vai trò người duyệt của đơn vị đổi ở trang đơn vị.`, 'vai trò sai', cau)
+      const { u, r } = await findUser(c, a.taiKhoan)
+      if (r) return fail(r, 'danh sách người dùng')
+
+      if (hd === 'tao') {
+        if (u) return no(`Tên đăng nhập ${typed(a.taiKhoan, 60)} đã có.`, 'đã có', cau)
+        const miss = need('ho', 'ten', 'email')
+        if (miss) return no(`Thiếu ${{ ho: 'họ', ten: 'tên', email: 'email' }[miss]}.`, 'thiếu trường', cau)
+        if (a.donVi && !a.chucVu?.trim()) return no('Người thuộc đơn vị cần có chức vụ (chucVu).', 'thiếu chức vụ', cau)
+        const body = { username: a.taiKhoan, firstName: a.ten.trim(), lastName: a.ho.trim(), email: a.email.trim(), roles: a.vaiTro ?? [],
+          ...(a.donVi && { unit: a.donVi, title: a.chucVu.trim() }) }
+        const lines = [['username', 'Tên đăng nhập'], ['lastName', 'Họ'], ['firstName', 'Tên'], ['email', 'Email'], ['roles', 'Vai trò'], ['unit', 'Đơn vị'], ['title', 'Chức vụ']]
+          .filter(([f]) => body[f] !== undefined).map(([field, label]) => ({ field, label, after: Array.isArray(body[field]) ? list(body[field]) : body[field] }))
+        return laid(c, 'to-chuc', 'Thêm người dùng', [...lines, ...note], [{ method: 'POST', path: '/api/users', body }], { cau, ket: 'thẻ' })
+      }
+      if (!u) return no('Không tìm thấy người dùng này.', 'không thấy', cau)
+      const pathOf = `/api/users/${enc(u.id)}`
+      if (hd === 'khoa' || hd === 'mo-khoa') {
+        const on = hd === 'mo-khoa'
+        if (!on && a.taiKhoan === c.user?.username) return no('Không thể tự khóa tài khoản của mình.', 'tự khóa', cau)
+        if (u.enabled === on) return no(`Tài khoản này ${on ? 'đang hoạt động' : 'đã khóa'} rồi.`, 'đã ở trạng thái', cau)
+        const lines = [{ field: 'enabled', label: 'Trạng thái', before: on ? 'Đã khóa' : 'Đang hoạt động', after: on ? 'Đang hoạt động' : 'Đã khóa' }]
+        return laid(c, 'to-chuc', on ? 'Mở khóa tài khoản' : 'Khóa tài khoản', [...lines, ...note], [{ method: 'POST', path: `${pathOf}/enabled`, body: { enabled: on } }], { cau, ket: 'thẻ' })
+      }
+      if (a.donVi && !a.chucVu?.trim() && !u.title?.trim()) return no('Người thuộc đơn vị cần có chức vụ (chucVu).', 'thiếu chức vụ', cau)
+      const kept = (u.roles ?? []).filter((r) => managed.has(r)) // the server keeps these whatever is sent
+      const body = { firstName: a.ten?.trim() || u.firstName, lastName: a.ho?.trim() || u.lastName, email: a.email?.trim() || u.email,
+        roles: a.vaiTro ? [...new Set([...a.vaiTro, ...kept])] : u.roles ?? [], ...(a.donVi && { unit: a.donVi, title: a.chucVu?.trim() || u.title }) }
+      const lines = [['lastName', 'Họ', u.lastName], ['firstName', 'Tên', u.firstName], ['email', 'Email', u.email], ['roles', 'Vai trò', list(u.roles)], ['unit', 'Đơn vị', u.unit ?? ''], ['title', 'Chức vụ', u.title ?? '']]
+        .filter(([f]) => body[f] !== undefined).map(([field, label, before]) => ({ field, label, before, after: Array.isArray(body[field]) ? list(body[field]) : body[field] }))
+      return laid(c, 'to-chuc', 'Sửa người dùng', [...lines, ...note], [{ method: 'PUT', path: pathOf, body }], { cau, ket: 'thẻ' })
+    }
+
+    if (dt === 'don-vi') {
+      const us = await c.get('/api/units')
+      if (us.status !== 200) return fail(us, 'danh sách đơn vị')
+      const units = us.body?.rows ?? []
+      const cur = units.find((x) => x.ma === a.ma)
+      let ids
+      if (a.nguoiDuyet) {
+        const names = [...new Set(a.nguoiDuyet)].slice(0, 10)
+        const found = []
+        for (const n of names) {
+          const { u, r } = await findUser(c, n)
+          if (r) return fail(r, 'danh sách người dùng')
+          if (!u || u.enabled === false) return no(`Không dùng được ${typed(n, 60)} làm người duyệt (không có hoặc đã khóa).`, 'người duyệt sai', cau)
+          found.push(u)
+        }
+        ids = found
+      }
+      const after = ids && list(ids.map((u) => u.username))
+      if (hd === 'tao') {
+        if (need('ten')) return no('Thiếu tên đơn vị (ten).', 'thiếu ten', cau)
+        if (a.ma && units.some((x) => x.ma === a.ma)) return no(`Mã ${typed(a.ma, 60)} đã được dùng.`, 'trùng mã', cau)
+        const body = { ten: a.ten.trim(), approvers: (ids ?? []).map((u) => u.id), ...(a.ma && { ma: a.ma }) }
+        const lines = [{ field: 'ten', label: 'Tên đơn vị', after: body.ten }, ...(a.ma ? [{ field: 'ma', label: 'Mã', after: a.ma }] : []), { field: 'approvers', label: 'Người duyệt', after: after ?? '(trống)' }]
+        return laid(c, 'to-chuc', 'Thêm đơn vị', [...lines, ...note], [{ method: 'POST', path: '/api/units', body }], { cau, ket: 'thẻ' })
+      }
+      if (!cur) return no('Không tìm thấy đơn vị này.', 'không thấy', cau)
+      if (ids && cur.locked) return no('Người duyệt của đơn vị này đổi ở trang Người dùng, không đổi ở đây được.', 'đơn vị khóa', cau)
+      const body = { ten: a.ten?.trim() || cur.ten, ...(ids && { approvers: ids.map((u) => u.id) }) }
+      const lines = [{ field: 'ten', label: 'Tên đơn vị', before: cur.ten, after: body.ten },
+        ...(ids ? [{ field: 'approvers', label: 'Người duyệt', before: list((cur.approvers ?? []).map((x) => x.username)), after }] : [])]
+      return laid(c, 'to-chuc', 'Sửa đơn vị', [...lines, ...note], [{ method: 'PUT', path: `/api/units/${enc(cur.ma)}`, body }], { cau, ket: 'thẻ' })
+    }
+
+    const ro = await c.get('/api/role-admin')
+    if (ro.status !== 200) return fail(ro, 'danh sách vai trò')
+    const cur = (ro.body?.rows ?? []).find((x) => x.ma === a.ma)
+    if (hd === 'tao') {
+      if (need('ten')) return no('Thiếu tên vai trò (ten).', 'thiếu ten', cau)
+      const body = { ten: a.ten.trim(), phong_ban: a.phongBan?.trim() ?? '' }
+      const lines = [{ field: 'ten', label: 'Tên vai trò', after: body.ten }, { field: 'phong_ban', label: 'Phòng ban', after: body.phong_ban || '(trống)' }]
+      return laid(c, 'to-chuc', 'Thêm vai trò', [...lines, ...note], [{ method: 'POST', path: '/api/role-admin', body }], { cau, ket: 'thẻ' })
+    }
+    if (!cur) return no('Không tìm thấy vai trò này.', 'không thấy', cau)
+    if (cur.kind === 'unit') return no('Vai trò của đơn vị đổi tên ở trang đơn vị.', 'vai trò đơn vị', cau)
+    const body = { ten: a.ten?.trim() || cur.ten, phong_ban: a.phongBan?.trim() ?? cur.phong_ban ?? '' }
+    const lines = [{ field: 'ten', label: 'Tên vai trò', before: cur.ten, after: body.ten }, { field: 'phong_ban', label: 'Phòng ban', before: cur.phong_ban || '(trống)', after: body.phong_ban || '(trống)' }]
+    return laid(c, 'to-chuc', 'Sửa vai trò', [...lines, ...note], [{ method: 'PUT', path: `/api/role-admin/${enc(cur.ma)}`, body }], { cau, ket: 'thẻ' })
+  },
+}
+
+const cauHinh = {
+  name: 'chuan_bi_cau_hinh', title: 'Chuẩn bị đổi tên và từ ngữ của tổ chức', kind: 'web-card', for: [AUD.BGD],
+  routes: [['GET', '/api/config']],
+  description: 'Chuẩn bị đổi tên tổ chức hoặc các từ ngữ dùng trong ứng dụng (ví dụ hồ sơ, đơn vị). Đổi cho cả tổ chức. Chưa làm gì cho đến khi người dùng xác nhận trên web.',
+  input: { type: 'object', properties: {
+    tenToChuc: str('Tên tổ chức mới'),
+    tu: { type: 'object', description: `Từ muốn đổi: khóa là một trong ${Object.keys(DEFAULT_TERMS).join(', ')}, giá trị là từ mới`, additionalProperties: { type: 'string' } },
+    lyDo: str('Lý do, tối đa 300 ký tự') }, additionalProperties: false },
+  async run({ tenToChuc, tu, lyDo } = {}, c) {
+    const cau = 'chuan_bi_cau_hinh'
+    if (!c.user?.roles?.includes(AUD.BGD)) return no(refused(403), 'không có quyền', cau)
+    if (!tenToChuc && !Object.keys(tu ?? {}).length) return no('Chưa có gì để đổi: cho tên tổ chức (tenToChuc) hoặc từ ngữ (tu).', 'trống', cau)
+    const r = await c.get('/api/config')
+    if (r.status !== 200 || !r.body) return fail(r, 'cài đặt của tổ chức')
+    const cur = r.body
+    const merged = { ...DEFAULT_TERMS, ...cur.terms, ...tu }
+    const body = { orgName: tenToChuc?.trim() || cur.orgName, printNationalHeader: cur.printNationalHeader !== false,
+      terms: Object.fromEntries(Object.entries(merged).filter(([k, v]) => v !== DEFAULT_TERMS[k])) }
+    try { validateConfig(body, ORG_NAME) } catch (e) { return no(typed(e.message, 200), 'không hợp lệ', cau) }
+    const changed = Object.entries(tu ?? {}).filter(([k, v]) => String(v).trim() !== (cur.terms?.[k] ?? DEFAULT_TERMS[k]))
+    if (body.orgName === cur.orgName && !changed.length) return no('Không có gì thay đổi so với hiện tại.', 'không đổi', cau)
+    const lines = [{ field: 'orgName', label: 'Tên tổ chức', before: cur.orgName, after: body.orgName },
+      ...changed.map(([k, v]) => ({ field: 'terms', label: `Từ thay cho "${DEFAULT_TERMS[k] ?? k}"`, before: cur.terms?.[k] ?? DEFAULT_TERMS[k], after: String(v).trim() })),
+      { field: 'printNationalHeader', label: 'In quốc hiệu trên giấy (không đổi)', after: body.printNationalHeader ? 'Có' : 'Không' },
+      ...(lyDo ? [{ field: 'lyDo', label: NOTE, after: String(lyDo).slice(0, 300) }] : [])]
+    return laid(c, 'cau-hinh', 'Đổi tên và từ ngữ của tổ chức (áp dụng cho cả tổ chức)', lines, [{ method: 'PUT', path: '/api/admin/config', body }], { cau, ket: 'thẻ' })
+  },
+}
+
+export const theToChucTools = [toChuc, cauHinh]
