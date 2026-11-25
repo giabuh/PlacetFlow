@@ -144,7 +144,7 @@ const plugin = {
           { field: 'luuY', label: 'Mật khẩu client', after: 'Không hiện ở đây; cấp một lần trên trang plugin sau khi cài' },
           ...(p.body?.upgrade?.major ? [{ field: 'lon', label: 'Lưu ý', after: 'Nâng lên phiên bản lớn mới' }] : [])],
         calls: [{ method: 'POST', path: '/api/admin/plugins/catalog/install', body }] }, cau)
-      out.text += `\nMật khẩu client dùng một lần không hiện ở đây. Sau khi cài, hãy cấp mật khẩu trên trang plugin (${c.link('plugins')}) rồi đưa cho bên chạy plugin để dùng.`
+      out.text += `\nMật khẩu client dùng một lần không hiện ở đây. Sau khi cài, hãy cấp mật khẩu trên trang plugin (${c.link('plugin')}) rồi đưa cho bên chạy plugin để dùng.`
       return out
     }
     if (!['bat', 'tat', 'go'].includes(hanhDong)) return no('Hành động cần chọn: cai, bat, tat hoặc go.')

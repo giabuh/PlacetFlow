@@ -143,7 +143,7 @@ test('chuan_bi_plugin cai reads the gate, then stores the catalogue install only
   assert.deepEqual(c.seen[1], ['POST', '/api/admin/plugins/catalog/preview', { id: 'ky-so', version: '1.2.0', catalog: 'https://cat/x' }])
   assert.deepEqual(card(c).calls, [{ method: 'POST', path: '/api/admin/plugins/catalog/install', body: { id: 'ky-so', version: '1.2.0', catalog: 'https://cat/x' } }])
   assert.ok(r.text.includes('ky.example'))
-  assert.ok(r.text.includes('mật khẩu') && r.text.includes('http://x/#/plugins'), r.text)
+  assert.ok(r.text.includes('mật khẩu') && r.text.includes('http://x/#/plugin'), r.text)
   assert.ok(card(c).lines.some((l) => l.field === 'luuY'))
 })
 
