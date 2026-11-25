@@ -71,13 +71,21 @@ test('ban_do_lien_thong says no right on 403, errors on 500, and shows … còn 
 
 const clause = (i) => ({ ref: `dieu-${i}`, tieuDe: `Điều ${i}`, noiDung: 'x'.repeat(900), lienKet: [{ quyTrinh: 'tam-ung', trangThai: 'dong-y', tinhTrang: 'khop' }], moPhong: i === 1 })
 
-test('quy_che ds and chi-tiet: clauses, links, and the text cut to 600 under its own label', async () => {
+test('quy_che ds and chi-tiet: clauses, links, and the text cut to 380 under its own label', async () => {
   const l = await run('quy_che', { loai: 'ds' }, { 'GET /api/quy-che': { items: [{ ma: 'chi-tieu', ten: 'Quy chế chi tiêu', phienBan: 2, soDieu: 5, chuaThucThi: 1 }] } })
   assert.ok(l.text.includes('mã: chi-tieu') && l.text.includes('5 điều, 1 chưa thực thi'))
   const seen = []
   const d = await run('quy_che', { loai: 'chi-tiet', ma: 'chi-tieu', phienBan: 2 }, { 'GET /api/quy-che/chi-tieu?phienBan=2': { ma: 'chi-tieu', ten: 'Quy chế chi tiêu', phienBan: 2, phienBans: [1, 2], dieu: [clause(1), clause(2)], chuaThucThi: ['dieu-2'] } }, seen)
   for (const s of ['dieu-1', 'tam-ung (dong-y, khop)', 'mô phỏng được', 'Trích từ quy chế', 'chưa thực thi: 1']) assert.ok(d.text.includes(s), s)
-  assert.ok(!d.text.includes('x'.repeat(601)) && d.text.includes('x'.repeat(600) + '…'))
+  assert.ok(!d.text.includes('x'.repeat(601)) && d.text.includes('x'.repeat(370)) && d.text.includes('…'))
+})
+
+test('quy_che chi-tiet: five long clauses all fit the quote cut', async () => {
+  const d = await run('quy_che', { loai: 'chi-tiet', ma: 'ct' }, { 'GET /api/quy-che/ct': { ma: 'ct', ten: 'Q', phienBan: 1, phienBans: [1], dieu: many(6, (i) => ({ ...clause(i), ref: 'dieu-' + i, noiDung: 'y'.repeat(900) })), chuaThucThi: [] } })
+  assert.ok(d.text.includes('dieu-4: ' + 'y'.repeat(100)) && d.text.includes('dieu-4:') && !d.text.includes('y'.repeat(381)))
+  const q = d.text.slice(d.text.indexOf('"""'))
+  assert.equal(q.match(/dieu-\d: /g).length, 5)
+  assert.ok(q.includes('dieu-5:') === false && q.length < 2100 && q.trimEnd().endsWith('"""'))
 })
 
 test('quy_che so-sanh lists only the changed clauses with running requests', async () => {
@@ -93,17 +101,19 @@ test('quy_che mo-phong: form without thayDoi, a POST that is only a simulation, 
     ref: 'dieu 1', nam: 2026, soDeNghi: 12, doiCap: 2, len: 1, ve: 1, tien: 15000000, vuotDinhMuc: 0, theoThang: [{ thang: '2026-03', len: 1, ve: 0 }],
     danhSach: [{ key: 'k', ngay: '2026-03-02', donVi: 'Marketing', noiDung: 'Gọi 0912345678', soTien: 8000000, tu: 'truong-phong', den: 'giam-doc' }] } }, seen)
   for (const s of ['12 đề nghị', '2 đổi cấp', '15.000.000', '2026-03: lên 1', 'truong-phong → giam-doc', 'chưa có gì bị thay đổi']) assert.ok(sim.text.includes(s), s)
-  assert.ok(!sim.text.includes('0912345678'))
+  assert.ok(!sim.text.includes('0912345678') && /Nội dung do người gửi viết[^\n]*:\n"""\n[^]*Gọi[^]*"""/.test(sim.text))
   assert.deepEqual(seen[0].slice(0, 2), ['POST', '/api/quy-che/ct/mo-phong'])
   assert.deepEqual(seen[0][2], { ref: 'dieu 1', thayDoi: [{ donVi: 'mkt', nguong: 7000000 }] })
-  const busy = await run('quy_che', { loai: 'mo-phong', ma: 'ct', thayDoi: [] }, { 'POST /api/quy-che/ct/mo-phong': 429 })
+  const busy = await run('quy_che', { loai: 'mo-phong', ma: 'ct', ref: 'd1', thayDoi: [] }, { 'POST /api/quy-che/ct/mo-phong': 429 })
   assert.ok(!busy.isError && busy.text.includes('Đang chạy một lần mô phỏng khác'))
 })
 
 test('quy_che says no right on 403, asks for the code, and shows … còn 5 after 20 rows', async () => {
   assert.equal((await run('quy_che', { loai: 'ds' }, { 'GET /api/quy-che': 403 })).text, NO_RIGHT)
-  assert.equal((await run('quy_che', { loai: 'mo-phong', ma: 'x', thayDoi: [] }, { 'POST /api/quy-che/x/mo-phong': 403 })).text, NO_RIGHT)
+  assert.equal((await run('quy_che', { loai: 'mo-phong', ma: 'x', ref: 'd1', thayDoi: [] }, { 'POST /api/quy-che/x/mo-phong': 403 })).text, NO_RIGHT)
   assert.ok((await run('quy_che', { loai: 'chi-tiet' }, {})).text.includes('mã quy chế'))
+  const seen = []
+  assert.ok((await run('quy_che', { loai: 'mo-phong', ma: 'x', thayDoi: [] }, {}, seen)).text.includes('mã điều cần mô phỏng') && seen.length === 0)
   const r = await run('quy_che', { loai: 'ds' }, { 'GET /api/quy-che': { items: many(25, (i) => ({ ma: `m${i}`, ten: 'T', phienBan: 1, soDieu: 1, chuaThucThi: 0 })) } })
   assert.ok(r.text.includes('… còn 5'))
 })
@@ -113,6 +123,9 @@ test('quy_trinh_quan_tri ds, viec-ket without exception text, thay-doi and duong
   assert.ok(ds.text.includes('tam-ung · «Đề nghị tạm ứng» · phiên bản 3 · đang chạy 4'))
   const dl = await run('quy_trinh_quan_tri', { loai: 'viec-ket', key: 'tam-ung' }, { 'GET /api/admin/processes/tam-ung/deadletters': [
     { id: 'abcdef12-3456', elementName: 'Ghi sổ', createTime: new Date(Date.now() - 3 * 864e5).toISOString(), error: 'lỗi 0912345678', title: 'Hồ sơ riêng' }, { id: 'zz', elementName: 'Ghi sổ', createTime: new Date().toISOString() }] })
+  const old = await run('quy_trinh_quan_tri', { loai: 'viec-ket', key: 'tam-ung' }, { 'GET /api/admin/processes/tam-ung/deadletters': [
+    { id: 'a', elementName: 'B', createTime: new Date().toISOString() }, { id: 'b', elementName: 'B' }, { id: 'c', elementName: 'B', createTime: new Date(Date.now() - 5 * 864e5).toISOString() }, { id: 'd', elementName: 'N' }] })
+  assert.ok(old.text.includes('lâu nhất 5 ngày') && !old.text.includes('NaN') && old.text.includes('«N»: 1 việc, mã d'), old.text)
   assert.ok(dl.text.includes('bước «Ghi sổ»: 2 việc, lâu nhất 3 ngày, mã abcdef12, zz') && !dl.text.includes('0912345678') && !dl.text.includes('Hồ sơ riêng'), dl.text)
   const list = await run('quy_trinh_quan_tri', { loai: 'thay-doi' }, { 'GET /api/thay-doi': { processes: [{ key: 'tam-ung', name: 'Tạm ứng', phienBan: 3, phienBanCu: [1, 2], dangChay: 4 }] } })
   assert.ok(list.text.includes('bản cũ: 1, 2'))

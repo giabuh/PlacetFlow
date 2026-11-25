@@ -3,6 +3,7 @@
 import { typed, refused, idOf } from '../van-ban.js'
 import { AUD } from '../vai-tro.js'
 import * as che from '../che.js'
+import { show, resolve } from './ekg.js'
 
 // A value the server read, masked for the chat (kind D becomes empty).
 const sv = (v, key = 'text', label = key) => che.value(key, label, v) ?? ''
@@ -20,10 +21,13 @@ const chuanBiNhac = {
   async run({ muc }, c) {
     const log = { cau: `chuan_bi_nhac_duyet ${idOf(muc)}` }
     if (typeof muc !== 'string' || !muc) return { text: 'Cần mã mục trong bản tin.', log }
-    const { item, r } = await itemOf(muc, c)
+    // ban_tin_rui_ro prints a key that embeds a graph key as ref:..., so the item key is resolved first.
+    const key = resolve(c.sub, muc)
+    if (!key) return { text: GONE, log: { ...log, ket: 'không có mục' } }
+    const { item, r } = await itemOf(key, c)
     if (r) return { text: refused(r.status) ?? 'Không đọc được bản tin.', isError: !refused(r.status), log }
     if (!item) return { text: GONE, log: { ...log, ket: 'không có mục' } }
-    const ma = c.the.dat(c.sub, { loai: 'nhac', key: muc })
+    const ma = c.the.dat(c.sub, { loai: 'nhac', key })
     const units = item.units?.length ? ` · đơn vị: ${item.units.map((u) => sv(u)).join(', ')}` : ''
     return { log: { ...log, ket: 'đã chuẩn bị' }, text: `Sắp nhắc người duyệt của mục: ${typed(sv(item.text), 400)}${units}\nMỗi người đang giữ hồ sơ quá hạn của mục này (trừ bạn) nhận một tin nhắn riêng qua chat, mỗi ngày một lần.\nMã xác nhận: ${ma} (${TTL}).` }
   },
@@ -31,7 +35,7 @@ const chuanBiNhac = {
 
 // Runs the card at xac_nhan: the item is read again, because it may have gone since the card was made.
 export const nhacChay = async (card, c) => {
-  const log = { cau: `xac_nhan nhac ${idOf(card.key)}` }
+  const log = { cau: `xac_nhan nhac ${idOf(show(c.sub, card.key))}` }
   const { item, r } = await itemOf(card.key, c)
   if (r) return { text: refused(r.status) ?? 'Không đọc được bản tin, hãy chuẩn bị lại.', isError: !refused(r.status), log }
   if (!item) return { text: GONE, log: { ...log, ket: 'không còn mục' } }

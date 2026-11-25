@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP read tools for administrators and leaders: the data-link map, internal regulations, process administration and process outlines.
-import { rows, idOf, typed, quoted, refused } from '../van-ban.js'
+import { rows, idOf, typed, quoted, refused, REQUESTER } from '../van-ban.js'
 import { AUD } from '../vai-tro.js'
 import * as che from '../che.js'
 
@@ -11,6 +11,8 @@ const enc = encodeURIComponent
 const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
 const str = (v, n) => { const x = String(v ?? ''); return x.length > n ? x.slice(0, n) + '…' : x }
 const days = (t) => Math.max(0, Math.floor((Date.now() - Date.parse(t)) / 864e5))
+// The oldest job's age; a job with no usable createTime is skipped, and no age at all leaves the clause out.
+const oldest = (js) => { const t = js.map((j) => Date.parse(j.createTime)).filter(Number.isFinite); return t.length ? `lâu nhất ${days(new Date(Math.min(...t)).toISOString())} ngày, ` : '' }
 const num = (n) => Number(n).toLocaleString('vi-VN')
 const need = (what) => ({ text: `Hãy cho biết ${what}.` })
 const WEB = 'xem đủ trên web'
@@ -105,7 +107,7 @@ const quyChe = {
       if (r.status !== 200) return { ...fail(r, 'quy chế'), log }
       const p = r.body
       log.ket = String((p.dieu ?? []).length)
-      const quote = (p.dieu ?? []).slice(0, 5).map((d) => `${d.ref}: ${str(sv(d.noiDung, 'text'), 600)}`).join('\n')
+      const quote = (p.dieu ?? []).slice(0, 5).map((d) => str(`${d.ref}: ${sv(d.noiDung, 'text')}`, 380)).join('\n')
       return { text: [`${typed(p.ten)} · phiên bản ${p.phienBan}/${(p.phienBans ?? []).length} · ${(p.dieu ?? []).length} điều, chưa thực thi: ${(p.chuaThucThi ?? []).length}`, rows(p.dieu ?? [], clauseLine),
         quote && quoted('Trích từ quy chế (5 điều đầu)', quote)].filter(Boolean).join('\n\n'), log }
     }
@@ -118,7 +120,8 @@ const quyChe = {
       return { text: `Từ phiên bản ${r.body.tu} đến ${r.body.den}: ${d.length} điều khác\n` + rows(d, (x) => `- ${x.ref} · ${label[x.status] ?? x.status} · ${typed(x.tieuDe, 120)}${(x.anhHuong ?? []).length ? ' · ảnh hưởng: ' + x.anhHuong.map((a) => `${a.key} (${a.dangChay} hồ sơ đang chạy)`).join(', ') : ''}`), log }
     }
     // The simulation runs the deployed table on last year's data and writes nothing.
-    const q = ref ? `?ref=${enc(ref)}` : ''
+    if (!ref) return need('mã điều cần mô phỏng')
+    const q = `?ref=${enc(ref)}`
     if (!Array.isArray(thayDoi)) {
       const r = await c.get(`${base}/mo-phong${q}`)
       if (r.status !== 200) return { ...fail(r, 'biểu mẫu mô phỏng'), log }
@@ -135,7 +138,7 @@ const quyChe = {
     log.ket = String(s.doiCap ?? 0)
     return { text: [`Mô phỏng điều ${s.ref} năm ${s.nam}: ${s.soDeNghi} đề nghị, ${s.doiCap} đổi cấp duyệt (lên ${s.len}, về ${s.ve}), tổng ${num(s.tien)}, vượt định mức ${s.vuotDinhMuc}`,
       (s.theoThang ?? []).length ? 'Theo tháng:\n' + rows(s.theoThang, (m) => `- ${m.thang}: lên ${m.len}, về ${m.ve}`) : '',
-      (s.danhSach ?? []).length ? 'Đề nghị đổi cấp:\n' + rows(s.danhSach, (x) => `- ${x.ngay} · ${x.donVi} · ${typed(sv(x.noiDung, 'title'), 80)} · ${num(x.soTien)} · ${x.tu} → ${x.den}`) : '',
+      (s.danhSach ?? []).length ? 'Đề nghị đổi cấp:\n' + rows(s.danhSach, (x, i) => `- ${i + 1}. ${x.ngay} · ${x.donVi} · ${num(x.soTien)} · ${x.tu} → ${x.den}`) + '\n\n' + quoted(REQUESTER + ' (theo số thứ tự ở trên)', s.danhSach.slice(0, 20).map((x, i) => `${i + 1}. ${str(sv(x.noiDung, 'title'), 80)}`).join('\n')) : '',
       'Đây chỉ là mô phỏng, chưa có gì bị thay đổi.'].filter(Boolean).join('\n\n'), log }
   },
 }
@@ -175,7 +178,7 @@ const quyTrinhQuanTri = {
       // The exception text is left out: it can carry data.
       const by = new Map()
       for (const j of r.body) { const s = j.elementName ?? j.elementId ?? 'không rõ'; by.set(s, [...(by.get(s) ?? []), j]) }
-      return { text: `Việc tự động bị kẹt: ${r.body.length}\n` + rows([...by], ([s, js]) => `- bước ${typed(s, 80)}: ${js.length} việc, lâu nhất ${days(js[0].createTime)} ngày, mã ${js.slice(0, 3).map((j) => String(j.id).slice(0, 8)).join(', ')}`) + '\nThử lại việc kẹt làm trên trang quản lý.', log }
+      return { text: `Việc tự động bị kẹt: ${r.body.length}\n` + rows([...by], ([s, js]) => `- bước ${typed(s, 80)}: ${js.length} việc, ${oldest(js)}mã ${js.slice(0, 3).map((j) => String(j.id).slice(0, 8)).join(', ')}`) + '\nThử lại việc kẹt làm trên trang quản lý.', log }
     }
     if (loai === 'thay-doi') {
       const q = [tu && `tu=${enc(tu)}`, den && `den=${enc(den)}`].filter(Boolean).join('&')

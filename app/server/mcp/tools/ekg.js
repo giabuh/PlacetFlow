@@ -48,11 +48,11 @@ const banTin = {
     const r = await c.get('/api/ban-tin?gon=1')
     if (r.status !== 200) return fail(r, 'bản tin')
     let items = r.body?.items ?? []
-    if (muc) items = items.filter((i) => i.key === muc)
+    if (muc) { const real = resolve(c.sub, muc); items = items.filter((i) => i.key === real) }
     if (!items.length) return { text: muc ? 'Không tìm thấy mục này trong bản tin của bạn.' : 'Bản tin hôm nay không có mục nào.' }
     // sharedContact keys embed a vendor key that holds a contact value: never printed.
     const line = (i) => '- [' + sv(i.level, 'level') + '] ' + typed(sv(i.text), 400) + (i.units?.length ? ' · đơn vị: ' + i.units.map((u) => sv(u)).join(', ') : '')
-      + (i.leadersOnly ? ' · chỉ ban giám đốc' : '') + (i.code === 'sharedContact' ? '' : ' · mục: ' + i.key)
+      + (i.leadersOnly ? ' · chỉ ban giám đốc' : '') + (i.code === 'sharedContact' ? '' : ' · mục: ' + show(c.sub, i.key))
     return { text: cut('Bản tin (' + items.length + ' mục):\n' + rows(items, line)), log: { cau: 'ban_tin_rui_ro ' + idOf(muc), ket: String(items.length) } }
   },
 }
@@ -109,12 +109,18 @@ const hopDen = {
 // The secret lives for the process, so a ref dies on restart; the map is per person, so another person's ref resolves to nothing.
 // shortcut: one process-wide map capped at MAX_REFS per person and MAX_PEOPLE people (oldest dropped), lost on restart; move to a shared store if the BFF ever runs more than one replica.
 const SECRET = randomBytes(32)
-const MAX_REFS = 1000
+const MAX_REFS = 200
 const MAX_PEOPLE = 1000
 const refs = new Map()
-const SENSITIVE = /^(?:Vendor|Person|Record):/
+const SENSITIVE = /(?:^|:)(?:Vendor|Person|Record):/
+// A label equal to its key, a Person's username, or a Record label ending in the id would give away what the key hides (same cases as labelOf in ekg/ban-sao.js, which needs the export secret).
+const leaks = (kind, key, label) => {
+  const s = String(label ?? ''), id = key.split(':').slice(2).join(':')
+  return s === key || (kind === 'Person' && s === key.replace(/^Person:(kc|cb):/, '')) || (kind === 'Record' && !!id && s.endsWith(': ' + id))
+}
+const nameOf = (kind, key, label) => (leaks(kind, key, label) ? (kind === 'Record' ? 'Bản ghi' : 'không có tên') : typed(sv(label)))
 const refOf = (sub, key) => 'ref:' + createHmac('sha256', SECRET).update(sub + '\0' + key).digest('base64url').slice(0, 22)
-const show = (sub, key) => {
+export const show = (sub, key) => {
   if (!SENSITIVE.test(key) && che.text(key) === key) return key
   const ref = refOf(sub, key)
   const mine = refs.get(sub) ?? new Map()
@@ -126,7 +132,7 @@ const show = (sub, key) => {
   if (refs.size > MAX_PEOPLE) refs.delete(refs.keys().next().value)
   return ref
 }
-const resolve = (sub, key) => (key.startsWith('ref:') ? refs.get(sub)?.get(key) ?? null : key)
+export const resolve = (sub, key) => (key.startsWith('ref:') ? refs.get(sub)?.get(key) ?? null : key)
 
 const doThi = {
   name: 'do_thi', title: 'Đồ thị tri thức', kind: 'read', for: 'anyone', routes: [['GET', '/api/hoi-dap/nut/:key'], ['GET', '/api/hoi-dap/quyen'], ['GET', '/api/ban-sao/tim']],
@@ -141,20 +147,20 @@ const doThi = {
       const real = resolve(sub, key)
       if (!real) return { text: 'Mã tham chiếu này không còn hợp lệ, hãy tìm lại nút.' }
       const quyen = await c.get('/api/hoi-dap/quyen')
-      if (quyen.status === 200 && quyen.body?.xem === false) return { text: refused(403) }
+      if (quyen.status === 200 && quyen.body?.xem === false) return { text: 'Chưa xem được đồ thị lúc này, hoặc bạn không có quyền.' }
       const r = await c.get('/api/hoi-dap/nut/' + enc(real))
       if (r.status !== 200) return fail(r, 'nút này')
       const n = r.body ?? {}
-      const out = [sv(n.kindLabel ?? n.kind) + ': ' + typed(sv(n.label)),
+      const out = [sv(n.kindLabel ?? n.kind) + ': ' + nameOf(n.kind, real, n.label),
         ...(n.facts ?? []).map((f) => '- ' + sv(f.name) + ': ' + (/^(Tiêu đề|Lý do)$/.test(f.name) ? typed(sv(f.value, f.name, f.name)) : sv(f.value, f.name, f.name))),
-        ...(n.links?.length ? ['Liên kết:', rows(n.links.slice(0, 30), (l) => '- ' + sv(l.edgeLabel ?? l.edge) + ': ' + sv(l.kindLabel ?? l.kind) + ' ' + typed(sv(l.label)) + ' · khóa: ' + show(sub, l.key))] : ['Nút này chưa có liên kết nào.'])]
+        ...(n.links?.length ? ['Liên kết:', rows(n.links.slice(0, 30), (l) => '- ' + sv(l.edgeLabel ?? l.edge) + ': ' + sv(l.kindLabel ?? l.kind) + ' ' + nameOf(l.kind, l.key, l.label) + ' · khóa: ' + show(sub, l.key))] : ['Nút này chưa có liên kết nào.'])]
       return { text: cut(out.join('\n')), log: { cau: 'do_thi nut', ket: String(n.links?.length ?? 0) } }
     }
     if (q) {
       const r = await c.get('/api/ban-sao/tim?q=' + enc(q) + (loai ? '&loai=' + enc(loai) : ''))
       if (r.status !== 200) return fail(r, 'kết quả tìm')
-      const items = r.body?.items ?? []
-      return { text: items.length ? cut(rows(items, (i) => '- ' + sv(i.kind) + ' ' + typed(sv(i.label)) + ' · khóa: ' + show(sub, i.key))) : 'Không tìm thấy nút nào khớp.', log: { cau: 'do_thi tim', ket: String(items.length) } }
+      const items = (r.body?.items ?? []).filter((i) => i.kind !== 'Person')
+      return { text: items.length ? cut(rows(items, (i) => '- ' + sv(i.kind) + ' ' + nameOf(i.kind, i.key, i.label) + ' · khóa: ' + show(sub, i.key))) : 'Không tìm thấy nút nào khớp.', log: { cau: 'do_thi tim', ket: String(items.length) } }
     }
     return { text: 'Cần truyền key (xem một nút) hoặc q (tìm theo tên).', isError: true }
   },

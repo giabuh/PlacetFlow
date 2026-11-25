@@ -66,6 +66,16 @@ test('ban_tin_rui_ro lists every item with its key and level, drops path and lin
   assert.ok((await run('ban_tin_rui_ro', { muc: 'zzz' }, { '/api/ban-tin?gon=1': { items: [tin()] } })).text.includes('Không tìm thấy'))
 })
 
+test('ban_tin_rui_ro prints a key that embeds a graph key as a ref the model can pass back', async () => {
+  const w = tin({ key: 'warrantySoon:Record:thiet-bi:TB-991:2026-12-01', code: 'warrantySoon', text: 'Bảo hành sắp hết' })
+  const routes = { '/api/ban-tin?gon=1': { items: [w, tin()] } }
+  const r = await run('ban_tin_rui_ro', {}, routes, 'bt')
+  assert.ok(!r.text.includes('TB-991') && r.text.includes('mục: budgetRunOut:kt:2026'))
+  const ref = /mục: (ref:[\w-]+)/.exec(r.text)[1]
+  const one = await run('ban_tin_rui_ro', { muc: ref }, routes, 'bt')
+  assert.ok(one.text.includes('1 mục') && one.text.includes('Bảo hành sắp hết'))
+})
+
 test('ban_tin_rui_ro: empty bulletin, 403, 25 items, and a phone in the text is masked', async () => {
   assert.equal((await run('ban_tin_rui_ro', {}, { '/api/ban-tin?gon=1': { items: [] } })).text, 'Bản tin hôm nay không có mục nào.')
   assert.equal((await run('ban_tin_rui_ro', {}, { '/api/ban-tin?gon=1': 403 })).text, NO)
@@ -129,14 +139,15 @@ test('do_thi search (leaders) masks keys, 403 and short queries are sentences, 2
   assert.equal((await run('do_thi', { q: 'ab' }, { '/api/ban-sao/tim?q=ab': 403 })).text, NO)
   assert.ok((await run('do_thi', { q: 'ab' }, { '/api/ban-sao/tim?q=ab': 400 })).isError)
   assert.equal((await run('do_thi', {}, {})).isError, true)
-  assert.equal((await run('do_thi', { key: 'Unit:kt' }, { '/api/hoi-dap/quyen': { xem: false } })).text, NO)
+  const soft = (await run('do_thi', { key: 'Unit:kt' }, { '/api/hoi-dap/quyen': { xem: false } })).text
+  assert.ok(soft.includes('Chưa xem được đồ thị lúc này') && soft !== NO)
   assert.equal((await run('do_thi', { key: 'Unit:zz' }, { ...quyen, '/api/hoi-dap/nut/Unit%3Azz': 404 })).text, 'Không tìm thấy, hoặc việc này đã được xử lý.')
   const links = many(25, (i) => ({ edge: 'e', key: 'Unit:u' + i, kind: 'Unit', kindLabel: 'Đơn vị', label: 'U' + i }))
   const r = await run('do_thi', { key: 'Unit:kt' }, { ...quyen, '/api/hoi-dap/nut/Unit%3Akt': { ...card, links } })
   assert.ok(r.text.includes('… còn 5'))
 })
 
-test('do_thi ref map is bounded per person: the oldest ref is dropped past 1000', async () => {
+test('do_thi ref map is bounded per person: the oldest ref is dropped past 200', async () => {
   const mk = (a, b) => ({ ...card, links: many(b - a, (i) => ({ edge: 'e', key: 'Vendor:stk:' + (a + i), kind: 'Vendor', label: 'V' + (a + i) })) })
   const first = []
   for (let a = 0; a < 1100; a += 20) {
@@ -148,6 +159,20 @@ test('do_thi ref map is bounded per person: the oldest ref is dropped past 1000'
   const fresh = await run('do_thi', { key: 'Request:pi:77' }, { ...quyen, '/api/hoi-dap/nut/Request%3Api%3A77': mk(1099, 1100) }, 'big')
   const ref = /ref:[\w-]{22}/.exec(fresh.text)[0]
   assert.ok(!(await run('do_thi', { key: ref }, { ...quyen, ['/api/hoi-dap/nut/' + encodeURIComponent('Vendor:stk:1099')]: { ...card, links: [] } }, 'big')).text.includes('không còn hợp lệ'))
+})
+
+test('do_thi never prints a non-pattern id: nameless nodes and labels ending in the id become a generic label plus ref', async () => {
+  const RK = 'Record:hop-dong:HD-A17'
+  const c2 = { ...card, links: [{ edge: 'x', edgeLabel: 'Liên quan', key: RK, kind: 'Record', kindLabel: 'Hồ sơ', label: RK },
+    { edge: 'x', edgeLabel: 'Liên quan', key: 'Record:hop-dong:HD-B18', kind: 'Record', kindLabel: 'Hồ sơ', label: 'Hợp đồng: HD-B18' },
+    { edge: 'x', edgeLabel: 'Liên quan', key: 'Person:kc:lan.nv', kind: 'Person', kindLabel: 'Người', label: 'lan.nv' }] }
+  const r = await run('do_thi', { key: 'Request:pi:77' }, { ...quyen, '/api/hoi-dap/nut/Request%3Api%3A77': c2 }, 'p')
+  for (const s of ['HD-A17', 'HD-B18', 'lan.nv', 'Record:']) assert.ok(!r.text.includes(s), s)
+  assert.equal([...r.text.matchAll(/khóa: ref:/g)].length, 3)
+  const head = await run('do_thi', { key: RK }, { ...quyen, ['/api/hoi-dap/nut/' + encodeURIComponent(RK)]: { ...card, key: RK, kind: 'Record', kindLabel: 'Hồ sơ', label: RK, facts: [], links: [] } }, 'p')
+  assert.ok(!head.text.includes('HD-A17') && head.text.includes('Hồ sơ: Bản ghi'))
+  const s = await run('do_thi', { q: 'hợp đồng' }, { '/api/ban-sao/tim?q=h%E1%BB%A3p%20%C4%91%E1%BB%93ng': { items: [{ key: RK, kind: 'Record', label: RK }, { key: 'Person:kc:lan.nv', kind: 'Person', label: 'Lan' }] } }, 'p')
+  assert.ok(!s.text.includes('HD-A17') && !s.text.includes('Person') && !s.text.includes('Lan') && s.text.includes('Bản ghi'))
 })
 
 const unit = (o = {}) => ({ unit: 'kt', label: 'Kế toán', head: 'truong-kt', head_label: 'Trưởng phòng Kế toán', han_muc: 500000000, da_duyet: 120000000, dang_cho: 30000000, so_de_nghi: 12, tu_ngay: null, ...o })

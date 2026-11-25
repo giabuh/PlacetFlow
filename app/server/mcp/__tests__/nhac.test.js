@@ -41,6 +41,17 @@ test('prepare refuses an unknown item and a refused read, with no code', async (
   assert.equal(code(await nhac.run({ muc: ITEM.key }, f)), undefined)
 })
 
+test('prepare accepts the ref that ban_tin_rui_ro printed for a key embedding a graph key', async () => {
+  const { banTin } = await import('../tools/ekg.js').then((m) => ({ banTin: m.ekgTools.find((t) => t.name === 'ban_tin_rui_ro') }))
+  const w = { key: 'warrantySoon:Record:thiet-bi:TB-991:2026-12-01', level: 'trung-binh', text: 'Bảo hành sắp hết', units: [] }
+  const c = make({ items: [w] })
+  const ref = /mục: (ref:[\w-]+)/.exec((await banTin.run({}, c)).text)[1]
+  const r = await nhac.run({ muc: ref }, c)
+  assert.deepEqual(c.the.lay('u1', code(r)), { loai: 'nhac', key: w.key })
+  assert.ok(!r.text.includes('TB-991'))
+  assert.match((await nhac.run({ muc: 'ref:AAAAAAAAAAAAAAAAAAAAAA' }, c)).text, /không còn trong bản tin/)
+})
+
 test('xac_nhan posts the key and names who was reminded', async () => {
   const c = make()
   const r = await xac.run({ ma: code(await nhac.run({ muc: ITEM.key }, c)) }, c)
