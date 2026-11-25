@@ -127,7 +127,7 @@ check('10 after the grant is removed, the refresh token is refused', del.status 
 if (process.env.DEMO_DATA === 'false' || process.env.DEMO_ORG === 'truong') console.log('skip 11-13: needs the business demo accounts (giamdoc, qt.quytrinh, qt.hethong)')
 else {
   const ANYONE = ['hom_nay', 'danh_muc_de_nghi', 'ho_so_cua_toi', 'viec_cho_duyet', 'xem_ho_so', 'van_hanh', 'chuan_bi_gui', 'chuan_bi_duyet', 'chuan_bi_tra_lai', 'chuan_bi_bo_sung', 'xac_nhan',
-    'da_duyet_dang_chay', 'van_ban_cua_toi', 'tong_quan', 'bai_hoc_quy_trinh', 'hop_den', 'do_thi', 'nguoi_va_don_vi', 'chuan_bi_van_ban', 'chuan_bi_lien_thong']
+    'da_duyet_dang_chay', 'van_ban_cua_toi', 'tong_quan', 'bai_hoc_quy_trinh', 'hop_den', 'do_thi', 'nguoi_va_don_vi', 'chuan_bi_van_ban', 'chuan_bi_lien_thong', 'ban_do_lien_thong']
   const PERSONAS = { 'nv.mkt': [], giamdoc: ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'to_chuc_theo_ngay', 'quy_che', 'quy_trinh_quan_tri', 'chuan_bi_nhac_duyet', 'chuan_bi_xu_ly_ban_tin', 'chuan_bi_cau_hinh'],
     'qt.quytrinh': ['danh_muc_thiet_ke', 'soan_quy_trinh', 'chay_thu_quy_trinh', 'to_chuc_theo_ngay', 'quy_che', 'quy_trinh_quan_tri', 'mo_ta_quy_trinh', 'chuan_bi_quy_che', 'chuan_bi_quy_trinh'],
     'qt.hethong': ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'suc_khoe_he_thong', 'danh_muc_plugin', 'chuan_bi_plugin', 'chuan_bi_to_chuc'] }
