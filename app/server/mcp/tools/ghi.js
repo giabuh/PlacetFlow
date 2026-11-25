@@ -6,6 +6,7 @@ import { createChuanBi } from '../../tro-ly/chuan-bi.js'
 import { isSystemProcess } from '../../workflow/system.js'
 import { vnd } from '../../ekg/format.js'
 import * as che from '../che.js'
+import { nhacChay } from './nhac.js'
 
 // A value the server read, masked for the chat (kind D becomes empty); a value from the tool's own input is never masked.
 const sv = (v, key = 'text', label = key, opts) => che.value(key, label, v, opts) ?? ''
@@ -295,10 +296,10 @@ const traLai = async (card, c) => {
   return { text: `Đã ${WORD[card.quyetDinh]} hồ sơ ${typed(sv(l.row.title ?? l.row.name, 'title'), 200)}.`, log: { ...log, ket: 'đã làm' } }
 }
 
-const CHAY = { gui, duyet, 'tra-lai': traLai, 'bo-sung': boSung }
+const CHAY = { gui, duyet, 'tra-lai': traLai, 'bo-sung': boSung, nhac: nhacChay }
 
 const xacNhan = {
-  name: 'xac_nhan', title: 'Xác nhận', kind: 'confirm', for: 'anyone', routes: [['GET', '/api/tasks'], ['GET', '/api/tasks/:id'], ['GET', '/api/tasks/:id/impact'], ['POST', '/api/requests'], ['POST', '/api/tasks/:id'], ['POST', '/api/tasks/batch']],
+  name: 'xac_nhan', title: 'Xác nhận', kind: 'confirm', for: 'anyone', routes: [['GET', '/api/tasks'], ['GET', '/api/tasks/:id'], ['GET', '/api/tasks/:id/impact'], ['POST', '/api/requests'], ['POST', '/api/tasks/:id'], ['POST', '/api/tasks/batch'], ['GET', '/api/ban-tin'], ['POST', '/api/ban-tin/nhac']],
   description: 'Làm đúng việc đã chuẩn bị bằng mã xác nhận. Chỉ gọi sau khi chính người dùng đã đồng ý trong tin nhắn của họ.',
   input: { type: 'object', properties: { ma: { type: 'string', description: 'Mã xác nhận của thẻ' } }, required: ['ma'], additionalProperties: false },
   async run({ ma }, c) {
