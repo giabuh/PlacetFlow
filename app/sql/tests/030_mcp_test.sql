@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- The log channel 'mcp' (028_mcp.sql): the service can write a tool call to the assistant's log; an unknown channel still fails.
+-- The log channel 'mcp' (030_mcp.sql): the service can write a tool call to the assistant's log; an unknown channel still fails.
 -- Everything is undone by the ROLLBACK.
 BEGIN;
 SET LOCAL ROLE app_service;

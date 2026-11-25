@@ -15,7 +15,7 @@ export MSYS_NO_PATHCONV=1
 [ "${MCP_ENABLED:-}" = 1 ] || { echo "Cửa MCP đang tắt: thêm MCP_ENABLED=1 vào .env rồi chạy scripts/up.sh" >&2; exit 1; }
 public=${PUBLIC_URL:-http://localhost:9080}; public=${public%/}  # a trailing slash would give //mcp
 
-kc=http://127.0.0.1:8081/auth
+kc=${KC_ADMIN_URL:-http://127.0.0.1:8081/auth}
 kc_token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=admin \
   --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" "$kc/realms/master/protocol/openid-connect/token" | jq -r .access_token)
 A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
@@ -38,7 +38,20 @@ list=$(execs | jq -r "$prune") || fail
 for e in $list; do
   curl -sf -X DELETE "${A[@]}" "$R/authentication/executions/$e" >/dev/null || fail
 done
+# The passkey step-up flow (setup-passkey.sh), when bound, adds a conditional "loa1" branch (password) that is SKIPPED while the web
+# SSO session already holds level 1 (loa-max-age 36000), and a "loa2" passkey branch. Drop loa2 and make loa1 always ask (max-age 0).
+for e in $(execs | jq -r '.[] | select(.level == 1 and ((.displayName // "") | test("loa2$"))) | .id'); do
+  curl -sf -X DELETE "${A[@]}" "$R/authentication/executions/$e" >/dev/null || fail
+done
+confs=$(execs | jq -r '.[] | select(.providerId == "conditional-level-of-authentication") | .authenticationConfig // empty') || fail
+for c in $confs; do
+  cfg=$(curl -sf "${A[@]}" "$R/authentication/config/$c") || fail
+  [ "$(jq -r '.config["loa-condition-level"]' <<<"$cfg")" = 1 ] || continue
+  jq '.config["loa-max-age"] = "0"' <<<"$cfg" | curl -sf -X PUT "${A[@]}" --data-binary @- "$R/authentication/config/$c" >/dev/null || fail
+done
 left=$(execs | jq -r '.[] | select(.level == 0 and (.providerId == "auth-cookie" or .providerId == "identity-provider-redirector")) | .id') || fail
+[ -z "$left" ] || fail
+left=$(execs | jq -r '.[] | select(.providerId == "webauthn-authenticator-passwordless") | .id') || fail
 [ -z "$left" ] || fail
 flow_id=$(fid)
 

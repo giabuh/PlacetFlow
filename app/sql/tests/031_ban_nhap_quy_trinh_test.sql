@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- The process drafts (029_ban_nhap_quy_trinh.sql): people cannot touch the table; the service reads and writes it.
+-- The process drafts (031_ban_nhap_quy_trinh.sql): people cannot touch the table; the service reads and writes it.
 -- Everything is undone by the ROLLBACK.
 BEGIN;
 SET LOCAL ROLE app_service;

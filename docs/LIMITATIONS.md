@@ -72,7 +72,7 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
   - Mã QR trên tờ mở bản ghi trong hệ thống và cần đăng nhập, nên bên ngoài hay người chưa có tài khoản không kiểm được bằng cách quét; trang kiểm chứng công khai `/v/<mã>` chỉ dành cho giấy đã cấp.
   - Người quyết định mở được bản ghi của mình (kể cả bằng QR, sau khi đăng nhập) vì máy chủ lọc theo quyền (`GET /api/hop-den/:seq`); trang danh sách và mục trên thanh bên vẫn chỉ dành cho `ban-giam-doc` và `quan-tri-quy-trinh`, nên người quyết định không có hai vai trò đó phải đi bằng QR hoặc địa chỉ trực tiếp.
   - Mỗi bản ghi mang tối đa 30 Điều và mỗi Điều tối đa 2000 ký tự (phần dài hơn bị cắt, mã băm vẫn trỏ về toàn văn). Bản ghi niêm phong trước khi có mục này không có phần căn cứ quy chế.
-- Cửa MCP ([ADR 0011](adr/0011-mcp.md)):
+- Cửa MCP ([ADR 0015](adr/0015-mcp.md)):
   - Máy chủ không phân biệt được ai gọi `xac_nhan`, người hay mô hình. Ở chế độ tự động của một ứng dụng khách, một mô hình bị đánh lừa bởi chữ trong một đề nghị có thể tự xác nhận một thẻ. Nhiều nhất nó làm được: duyệt các việc mà duyệt nhanh đã cho phép, trả lại hoặc từ chối một việc kèm ý kiến, gửi một đề nghị nhân danh người đó. Mỗi việc đều có nhật ký và (với quyết định chi tiền) dấu MCP trong hộp đen. Hộp thoại xin phép của ứng dụng khách không phải là bảo đảm.
   - Một mô hình bị đánh lừa cũng có thể làm lộ: điều `hom_nay`, `van_hanh` hay `xem_ho_so` trả về có thể bị dán vào ý kiến trả lại (người gửi đọc) hoặc vào một đề nghị (người duyệt đọc). Thẻ hiện đúng nguyên văn, và đó là chốt chặn duy nhất.
   - Những gì công cụ trả về rời máy chủ của tổ chức tới dịch vụ AI người đó đã nối, kể cả giá trị người gửi gõ vào biểu mẫu (có thể có thông tin liên hệ). Dòng tra từ phòng ban và nội dung tệp không được gửi.

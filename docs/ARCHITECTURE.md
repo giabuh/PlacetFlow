@@ -348,7 +348,7 @@ Danh sách công cụ là danh sách cho phép: cái gì không có công cụ t
 
 **Dấu vết.** Mỗi lần gọi công cụ ghi một dòng vào `api.tro_ly_nhat_ky` với `kenh = 'mcp'` (tên công cụ và mã việc, không có nội dung người viết), giữ 180 ngày. Quyết định chi tiền mà hộp đen niêm phong mang thêm dấu `troLy.kenh = 'mcp'`; trang Hộp đen hiện "Quyết định qua MCP". Giới hạn: 60 yêu cầu mỗi phút cho mỗi người ở `/mcp`; `aiLimit` của các route AI cũng tính theo người đăng nhập thay vì theo địa chỉ, để người dùng MCP (cùng đi qua `app.inject`) không dùng chung một thùng.
 
-Lý do chọn và các phương án khác: [ADR 0011](adr/0011-mcp.md).
+Lý do chọn và các phương án khác: [ADR 0015](adr/0015-mcp.md).
 
 ## AI trong PlacetFlow
 
@@ -476,4 +476,4 @@ Bảng này ghi những gì kho mã nguồn có, không thêm tính năng nào. 
 | [0008](adr/0008-moc-so-ghi.md) | Mốc sổ ghi trên giấy và trên máy người kiểm tra |
 | [0009](adr/0009-hop-den-quyet-dinh.md) | Hộp đen quyết định trong sổ ghi |
 | [0010](adr/0010-ban-sao-so.md) | Bản sao số: đọc bằng quyền người dùng, xuất chuẩn mở, SSE qua `fetch` |
-| [0011](adr/0011-mcp.md) | Cửa MCP: client Keycloak đăng ký sẵn, nằm trong app, ghi hai bước có chặn |
+| [0015](adr/0015-mcp.md) | Cửa MCP: client Keycloak đăng ký sẵn, nằm trong app, ghi hai bước có chặn |
