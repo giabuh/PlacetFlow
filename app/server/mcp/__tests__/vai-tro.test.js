@@ -72,3 +72,10 @@ test('real-name personas', async (t) => {
     for (const n of no) assert.ok(!names.includes(n), `${roles} must not see ${n}`)
   }
 })
+
+test('unit heads come from the units table when it can be read, any role code', () => {
+  const t = { for: [AUD.TRUONG] }
+  assert.ok(sees(t, ['tp-mkt'], new Set(['tp-mkt'])))
+  assert.ok(!sees(t, ['truong-kt'], new Set(['tp-mkt'])))
+  assert.ok(sees(t, ['truong-kt']))   // fallback when the table cannot be read
+})

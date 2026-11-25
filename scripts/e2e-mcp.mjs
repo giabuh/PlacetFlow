@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // End-to-end check of the MCP door (MCP_ENABLED=1) on a running stack: signs in as client placetflow-mcp (authorization
 // code + PKCE through Keycloak's login and consent forms), then checks the door and that its token is refused everywhere
-// else. Usage: node --env-file=.env scripts/e2e-mcp.mjs [--tools=20]   (PLACETFLOW_URL, MCP_E2E_USER optional)
+// else. Usage: node --env-file=.env scripts/e2e-mcp.mjs [--tools=21]   (PLACETFLOW_URL, MCP_E2E_USER optional)
 import { createHash, randomBytes } from 'node:crypto'
 
 const URL_ = (process.env.PLACETFLOW_URL ?? 'http://localhost:9080').replace(/\/$/, '')
@@ -10,7 +10,7 @@ const REDIRECT = 'http://127.0.0.1:53682/callback'
 const PASSWORD = process.env.DEMO_USER_PASSWORD
 const USER = process.env.MCP_E2E_USER ?? (process.env.DEMO_DATA === 'false' ? 'quan.tri'
   : process.env.DEMO_ORG === 'truong' ? '2280600001' : 'nv.mkt')
-const TOOLS = Number(process.argv.find((a) => a.startsWith('--tools='))?.slice(8) ?? 20)
+const TOOLS = Number(process.argv.find((a) => a.startsWith('--tools='))?.slice(8) ?? 21)
 if (!PASSWORD) { console.error('DEMO_USER_PASSWORD is not set (use node --env-file=.env)'); process.exit(2) }
 
 let failed = 0
@@ -128,9 +128,9 @@ if (process.env.DEMO_DATA === 'false' || process.env.DEMO_ORG === 'truong') cons
 else {
   const ANYONE = ['hom_nay', 'danh_muc_de_nghi', 'ho_so_cua_toi', 'viec_cho_duyet', 'xem_ho_so', 'van_hanh', 'chuan_bi_gui', 'chuan_bi_duyet', 'chuan_bi_tra_lai', 'chuan_bi_bo_sung', 'xac_nhan',
     'da_duyet_dang_chay', 'van_ban_cua_toi', 'tong_quan', 'bai_hoc_quy_trinh', 'hop_den', 'do_thi', 'nguoi_va_don_vi', 'chuan_bi_van_ban', 'chuan_bi_lien_thong']
-  const PERSONAS = { 'nv.mkt': [], giamdoc: ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'to_chuc_theo_ngay', 'ban_do_lien_thong', 'quy_che', 'quy_trinh_quan_tri', 'chuan_bi_nhac_duyet', 'chuan_bi_xu_ly_ban_tin', 'chuan_bi_cau_hinh'],
-    'qt.quytrinh': ['danh_muc_thiet_ke', 'soan_quy_trinh', 'chay_thu_quy_trinh', 'to_chuc_theo_ngay', 'ban_do_lien_thong', 'quy_che', 'quy_trinh_quan_tri', 'mo_ta_quy_trinh', 'chuan_bi_quy_che', 'chuan_bi_quy_trinh'],
-    'qt.hethong': ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'ban_do_lien_thong', 'suc_khoe_he_thong', 'danh_muc_plugin', 'chuan_bi_plugin', 'chuan_bi_to_chuc'] }
+  const PERSONAS = { 'nv.mkt': [], giamdoc: ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'to_chuc_theo_ngay', 'quy_che', 'quy_trinh_quan_tri', 'chuan_bi_nhac_duyet', 'chuan_bi_xu_ly_ban_tin', 'chuan_bi_cau_hinh'],
+    'qt.quytrinh': ['danh_muc_thiet_ke', 'soan_quy_trinh', 'chay_thu_quy_trinh', 'to_chuc_theo_ngay', 'quy_che', 'quy_trinh_quan_tri', 'mo_ta_quy_trinh', 'chuan_bi_quy_che', 'chuan_bi_quy_trinh'],
+    'qt.hethong': ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'suc_khoe_he_thong', 'danh_muc_plugin', 'chuan_bi_plugin', 'chuan_bi_to_chuc'] }
   const mcpToken = async (user) => { const p = pkce(); const s = await signIn(newJar(), p, user); return (await tokenReq({ grant_type: 'authorization_code', code: s.code, redirect_uri: REDIRECT, code_verifier: p.verifier })).body.access_token }
   const call = async (token, id, method, params) => { const r = await mcp({ jsonrpc: '2.0', id, method, params }, token); const t = await r.text(); return JSON.parse(t.match(/^data: (.*)$/m)?.[1] ?? t) }
   const tokens = {}

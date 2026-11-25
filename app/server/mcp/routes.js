@@ -29,7 +29,16 @@ const annotationsOf = (kind) => ({
   idempotentHint: kind === 'read' || kind === 'prepare', openWorldHint: false,
 })
 
-export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} }) {
+export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, gw, bffToken, deps = {} }) {
+  // Unit-head roles, read with the service token and kept a minute; null (prefix fallback) when they cannot be read.
+  let headsAt = 0, headsVal = null
+  const headRoles = async () => {
+    if (!gw || !bffToken) return null
+    if (Date.now() - headsAt < 60_000) return headsVal
+    headsVal = await gw(await bffToken(), '/data/ns_don_vi?select=nhom_truong').then((rows) => new Set((rows ?? []).map((u) => u.nhom_truong).filter(Boolean)), () => null)
+    headsAt = Date.now()
+    return headsVal
+  }
   if (!(deps.mcpEnabled ?? process.env.MCP_ENABLED === '1')) return
   const verifyMcp = deps.verifyMcp ?? defaultVerifyMcp()
   const tools = deps.mcpTools ?? allTools
@@ -49,8 +58,8 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
   const row = (who, lenh, cau, tra, ket, ms) => nhatKy.ghi({ username: who.username, ho_ten: who.name ?? '', roles: who.roles ?? [], kenh: 'mcp', kenh_ten: '',
     lenh, cau_hoi: cau, tra_loi: tra, cach: 'luat', ket_qua: ket, so_can_cu: 0, ms })
 
-  const register = (server, { sub, username, roles }) => {
-    for (const tool of tools.filter((t) => sees(t, roles))) {
+  const register = (server, { sub, username, roles, heads }) => {
+    for (const tool of tools.filter((t) => sees(t, roles, heads))) {
       server.registerTool(tool.name, { title: tool.title, description: tool.description, inputSchema: fromJsonSchema(tool.input),
         annotations: annotationsOf(tool.kind) }, async (args) => {
         const start = now()
@@ -107,6 +116,7 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
       const rpc = Array.isArray(req.body) ? req.body.map((m) => m?.method) : [req.body?.method]
       req.mcp.roles = !rpc.some((m) => m === 'tools/list' || m === 'tools/call') ? []
         : await nguoiOf(req.mcp.sub).then((w) => w.user.roles ?? [], (err) => { app.log.warn({ err: err.message }, 'mcp: exchange failed'); return [] })
+      req.mcp.heads = req.mcp.roles.length ? await headRoles() : null
       req.raw.auth = { token: req.headers.authorization.slice(7), clientId: 'placetflow-mcp', scopes: [], expiresAt: req.mcp.exp, extra: req.mcp }
       reply.hijack()
       await handle(req.raw, reply.raw, req.body)

@@ -284,7 +284,7 @@ Chỉ quy trình mới; bản nháp không bắt đầu từ quy trình đã tri
 | `ban_tin_rui_ro` | Đọc | Ban Giám đốc, trưởng, quản trị hệ thống |
 | `nhat_ky_tro_ly` | Đọc | Ban Giám đốc, quản trị hệ thống, trưởng |
 | `to_chuc_theo_ngay`, `quy_che` | Đọc | Ban Giám đốc, quản trị quy trình |
-| `ban_do_lien_thong` | Đọc | Ban Giám đốc, quản trị quy trình, quản trị hệ thống, trưởng |
+| `ban_do_lien_thong` | Đọc | Mọi người (người giữ việc xem đề xuất liên thông của việc mình; bản đồ và phiếu theo quyền của route) |
 | `quy_trinh_quan_tri` | Đọc | Quản trị quy trình, Ban Giám đốc |
 | `mo_ta_quy_trinh`, `danh_muc_thiet_ke`, `soan_quy_trinh`, `chay_thu_quy_trinh` | Đọc, bản nháp | Quản trị quy trình |
 | `suc_khoe_he_thong`, `danh_muc_plugin` | Đọc | Quản trị hệ thống |

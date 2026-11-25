@@ -18,7 +18,7 @@ const need = (what) => ({ text: `Hãy cho biết ${what}.` })
 const WEB = 'xem đủ trên web'
 
 const banDo = {
-  name: 'ban_do_lien_thong', title: 'Bản đồ liên thông dữ liệu', kind: 'read', for: [AUD.BGD, AUD.QTQT, AUD.QTHT, AUD.TRUONG],
+  name: 'ban_do_lien_thong', title: 'Bản đồ liên thông dữ liệu', kind: 'read', for: 'anyone', // a task holder reads one proposal (viec); the routes decide the rest
   routes: [['GET', '/api/lien-thong/ban-do'], ['GET', '/api/lien-thong/phieu'], ['GET', '/api/lien-thong/cua-toi'], ['GET', '/api/admin/lien-thong/nguon'], ['GET', '/api/tasks/:id/lien-thong']],
   input: { type: 'object', properties: {
     muc: { type: 'string', enum: ['ban-do', 'phieu', 'cua-toi', 'nguon'], description: 'ban-do: nguồn và dữ liệu lệch; phieu: phiếu thay đổi dữ liệu; cua-toi: tệp bạn phụ trách; nguon: nguồn đã đăng ký (quản trị hệ thống)' },
