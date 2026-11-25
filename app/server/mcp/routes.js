@@ -9,6 +9,8 @@ import { defaultVerifyMcp, resourceOf } from './auth.js'
 import { createNguoi } from './nguoi.js'
 import { cut } from './van-ban.js'
 import { createThe } from './the.js'
+import { createWebCards } from './the-web.js'
+import { theRoutes } from './the-routes.js'
 import { allTools } from './tools/index.js'
 import { sees } from './vai-tro.js'
 import { allowed, ReachError } from './reach.js'
@@ -33,12 +35,14 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
   const tools = deps.mcpTools ?? allTools
   const now = deps.now ?? Date.now
   const the = createThe({ now })
+  const webCards = createWebCards({ now })
   const nguoiOf = createNguoi({ tokenFor, verifyUser, now })
   const resource = resourceOf()
   const base = resource.slice(0, -'/mcp'.length)
   const meta = `${base}/.well-known/oauth-protected-resource/mcp`
   const metadata = { resource, authorization_servers: [`${base}/auth/realms/placetflow`], bearer_methods_supported: ['header'],
     scopes_supported: ['openid', 'profile', 'offline_access'], resource_name: 'PlacetFlow' }
+  theRoutes(app, { store: webCards, nhatKy })
   app.get('/.well-known/oauth-protected-resource', async () => metadata)
   app.get('/.well-known/oauth-protected-resource/mcp', async () => metadata)
 
@@ -65,7 +69,8 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
           return { status: r.statusCode, body: r.body ? (() => { try { return r.json() } catch { return null } })() : null }
         }
         const c = { user: who.user, sub, get: (p) => call('GET', p), post: (p, b) => call('POST', p, b ?? {}), put: (p, b) => call('PUT', p, b ?? {}), del: (p) => call('DELETE', p),
-          link: (hash) => `${base}/#/${hash}`, log, the }
+          link: (hash) => `${base}/#/${hash}`, log, the,
+          webCard: { put: (spec) => { const { id, expiresAt } = webCards.put(sub, spec); return { id, url: `${base}/#/xac-nhan/${id}`, expiresAt } } } }
         let out
         try { out = await tool.run(args, c) } catch (err) { if (!(err instanceof ReachError)) app.log.warn({ err: err.message, tool: tool.name }, 'mcp: tool failed'); return done(FAILED, true, 'loi') }
         if (blocked) return done(FAILED, true, 'loi')

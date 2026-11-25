@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { allowed, match, NEVER, CONSEQUENTIAL } from '../reach.js'
+import { KINDS } from '../the-loai.js'
 import { allTools } from '../tools/index.js'
 import { harness, tool } from './helper.js'
 
@@ -64,4 +65,11 @@ test('allowed refuses a path that inject would rewrite (backslash, tab, #), keep
   assert.equal(allowed(r, 'GET', '/api/tasks/#/impact'), false)
   assert.equal(allowed(r, 'POST', '/api/tasks/a%5Cb'), true)
   assert.equal(allowed(r, 'POST', '/api/tasks/abc?x=1'), true)
+})
+
+test('every card pair is consequential and none is in NEVER', () => {
+  for (const pair of Object.values(KINDS).flat()) {
+    assert.ok(CONSEQUENTIAL.includes(pair), String(pair))
+    assert.deepEqual(hits(pair, NEVER), [], String(pair))
+  }
 })

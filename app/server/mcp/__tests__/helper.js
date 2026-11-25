@@ -4,7 +4,7 @@
 import { buildApp } from '../../index.js'
 import { HttpError } from '../../errors.js'
 
-export async function harness(t, { tools = [], gw, user = {}, mcpEnabled = true, tokenFor, now } = {}) {
+export async function harness(t, { tools = [], gw, user = {}, mcpEnabled = true, tokenFor, now, azpOf } = {}) {
   const seen = []
   const verified = []
   const rows = () => seen.filter((s) => s[2] === '/data/rpc/tro_ly_ghi').map((s) => s[3].p)
@@ -26,7 +26,8 @@ export async function harness(t, { tools = [], gw, user = {}, mcpEnabled = true,
       verified.push(header)
       const m = /^Bearer web-(.+)$/.exec(header ?? '')
       if (!m) throw new HttpError(401, 'Chưa đăng nhập')
-      return { username: m[1], name: 'Long', roles: ['nhan-vien'], token: `web-${m[1]}`, ...user }
+      const azp = azpOf?.(header.slice(7))
+      return { username: m[1], name: 'Long', roles: ['nhan-vien'], token: `web-${m[1]}`, id: m[1], ...(azp && { azp }), ...user }
     } })
   t.after(() => app.close())
   await app.listen({ port: 0, host: '127.0.0.1' })
