@@ -14,3 +14,6 @@ export const KINDS = {
   'plugin':    [['POST', '/api/admin/plugins/catalog/install'], ['POST', '/api/admin/plugins/:id/enable'],
                 ['POST', '/api/admin/plugins/:id/disable'], ['DELETE', '/api/admin/plugins/:id']],
 }
+// Frozen so the executor's re-check compares against the same table the store checked.
+for (const pairs of Object.values(KINDS)) { for (const p of pairs) Object.freeze(p); Object.freeze(pairs) }
+Object.freeze(KINDS)

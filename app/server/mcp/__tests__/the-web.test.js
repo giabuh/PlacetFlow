@@ -72,7 +72,7 @@ test('routes: show, confirm once, other person 404, MCP token 403, log row', asy
   assert.ok(!JSON.stringify(log).includes('"n"'))
 })
 
-test('routes: a failing call stops the rest; a throw is 500; drop; 409 on a bad card', async (t) => {
+test('routes: a failing call stops the rest; a throw is 500; drop', async (t) => {
   const seen = []
   const three = card({ kind: 'to-chuc', lines: [line('name')], calls: [
     { method: 'PUT', path: '/api/units/a', body: { name: '1' } }, { method: 'PUT', path: '/api/units/b', body: { name: '2' } }, { method: 'PUT', path: '/api/units/c', body: { name: '3' } }] })
@@ -103,4 +103,10 @@ test('routes: an inject throw is status 500 and stops', async (t) => {
 test('mcp off: no card routes', async (t) => {
   const { app } = await harness(t, { mcpEnabled: false })
   assert.equal((await app.inject({ url: '/api/the/x', headers: hdr() })).statusCode, 404)
+})
+
+test('a card path with a query string is refused', () => {
+  const store = createWebCards()
+  assert.throws(() => store.put('u1', { kind: 'to-chuc', title: 't', lines: [{ field: 'name', label: 'Tên', after: 'x' }],
+    calls: [{ method: 'PUT', path: '/api/units/a?force=1', body: { name: 'x' } }] }), /not allowed/)
 })

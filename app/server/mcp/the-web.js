@@ -15,7 +15,8 @@ export function createWebCards({ now = Date.now, ttlMs = 1_800_000, max = 20 } =
       if (!routes) throw new Error('unknown card kind')
       if (!Array.isArray(calls) || calls.length < 1 || calls.length > 20 || !Array.isArray(lines)) throw new Error('bad card')
       for (const { method, path, body } of calls) {
-        if (typeof path !== 'string' || !allowed(routes, method, path)) throw new Error('call not allowed for this kind')
+        // No query: the page shows body fields only, so nothing may ride along in the URL.
+        if (typeof path !== 'string' || path.includes('?') || !allowed(routes, method, path)) throw new Error('call not allowed for this kind')
         if (body !== undefined && (body === null || typeof body !== 'object' || Array.isArray(body))) throw new Error('bad body')
         for (const key of Object.keys(body ?? {})) if (!lines.some((l) => l.field === key)) throw new Error('body field not shown: ' + key)
       }

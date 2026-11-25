@@ -20,7 +20,7 @@ export function theRoutes(app, { store, nhatKy }) {
     const c = store.take(mine(req), req.params.id)
     if (!c) throw new HttpError(404, NOT_FOUND)
     // Checked again at the door: the executor trusts nothing the store was told once.
-    if (!c.calls.every((k) => allowed(KINDS[c.kind] ?? [], k.method, k.path))) throw new HttpError(409, 'Thẻ này không còn hợp lệ, không có gì được thực hiện.')
+    if (!c.calls.every((k) => !k.path.includes('?') && allowed(KINDS[c.kind] ?? [], k.method, k.path))) throw new HttpError(409, 'Thẻ này không còn hợp lệ, không có gì được thực hiện.')
     const results = c.calls.map(({ method, path }) => ({ method, path, status: null, message: '' }))
     for (const [i, k] of c.calls.entries()) {
       try {
