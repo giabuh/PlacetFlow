@@ -4,18 +4,20 @@ import Home from './pages/Home.vue'
 import PluginDetail from './pages/PluginDetail.vue'
 import PackDetail from './pages/PackDetail.vue'
 import Trust from './pages/Trust.vue'
-import Soon from './pages/Soon.vue'
+import Upload from './pages/Upload.vue'
+import Mine from './pages/Mine.vue'
+import Review from './pages/Review.vue'
+import NotFound from './pages/NotFound.vue'
 
 export const routes = [
   { path: '/', component: Home },
   { path: '/plugin/:id', component: PluginDetail, props: true },
   { path: '/goi/:slug', component: PackDetail, props: true },
   { path: '/tin-cay', component: Trust },
-  // Task 8 replaces Soon with the real pages.
-  { path: '/dang-len', component: Soon },
-  { path: '/cua-toi', component: Soon },
-  { path: '/kiem-duyet', component: Soon },
-  { path: '/:rest(.*)*', component: Soon, props: { missing: true } },
+  { path: '/dang-len', component: Upload },
+  { path: '/cua-toi', component: Mine },
+  { path: '/kiem-duyet', component: Review },
+  { path: '/:rest(.*)*', component: NotFound },
 ]
 
 export const router = createRouter({
