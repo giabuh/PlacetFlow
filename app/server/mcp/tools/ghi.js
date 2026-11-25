@@ -12,7 +12,7 @@ const sv = (v, key = 'text', label = key, opts) => che.value(key, label, v, opts
 
 const TTL = 'dùng một lần, trong 5 phút'
 const BAD_CODE = 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.'
-const msg = (r, fallback) => r.body?.message ?? refused(r.status) ?? fallback
+const msg = (r, fallback) => sv(r.body?.message) || refused(r.status) || fallback
 const GONE = 'không còn chờ anh/chị duyệt'
 const HIGH = new Set(['cao', 'nghiem-trong'])
 const NO_DUYET = 'Duyệt chỉ làm được qua chuan_bi_duyet.'

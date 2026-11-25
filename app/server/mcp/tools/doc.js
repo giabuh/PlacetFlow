@@ -101,6 +101,7 @@ const xemHoSo = {
     // Every value the server read goes through che.value; the web link is added once if anything was masked or left out.
     let masked = false
     const m = (v, key = 'text', label = key, opts) => {
+      if (v == null) return ''
       const x = che.value(key, label, v, opts)
       if (x === undefined) { masked = true; return '(xem trên web)' }
       if (String(x) !== String(v ?? '')) masked = true
