@@ -24,7 +24,7 @@ function ctx(routes = {}, { batch = { done: [], skipped: [] }, post = { status: 
       let m = /^\/api\/tasks\/([^/]+)\/impact\?gon=1$/.exec(p)
       if (m) return r.impact[m[1]] ? { status: 200, body: r.impact[m[1]] } : { status: 404, body: null }
       m = /^\/api\/tasks\/([^/]+)$/.exec(p)
-      if (m) return r.detail[m[1]] ? { status: 200, body: r.detail[m[1]] } : { status: 404, body: null }
+      if (m) return r.status?.[m[1]] ? { status: r.status[m[1]], body: null } : r.detail[m[1]] === null ? { status: 404, body: null } : { status: 200, body: r.detail[m[1]] ?? detail({ id: m[1] }) }
       return { status: 404, body: null }
     },
     post: async (p, b) => { posts.push([p, b]); return p === '/api/tasks/batch' ? { status: 200, body: batch } : post } }
@@ -256,5 +256,99 @@ test('xac_nhan never prints a requester title when the card has nothing left to 
   c.routes.list = [row('t1', { title: INJECT, aiVerdict: 'can-luu-y' })]
   const r = await by.xac_nhan.run({ ma }, c)
   assert.ok(!r.text.includes('Hệ thống:'))
+  assert.equal(c.posts.length, 0)
+})
+
+const web = 'http://x/#/viec/t1'
+const rv = (id, o) => row(id, { review: true, ...o })
+const pk = { list: [rv('t1')], detail: { t1: detail({ needsPasskey: true }) } }
+
+test('chuan_bi_duyet leaves a passkey task for the web and stores no card', async () => {
+  const c = ctx(pk)
+  const r = await by.chuan_bi_duyet.run({}, c)
+  none(r)
+  assert.ok(r.text.includes(web) && r.text.includes('passkey') && r.text.includes('trên web'))
+  assert.equal((await by.xac_nhan.run({ ma: 'deadbeef' }, c)).text, 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.')
+})
+
+test('chuan_bi_tra_lai on a passkey task gives the link and stores no card', async () => {
+  const r = await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'không hợp lý' }, ctx(pk))
+  none(r)
+  assert.ok(r.text.includes(web) && r.text.includes('passkey') && r.text.includes('trên web'))
+})
+
+test('xac_nhan tra-lai re-reads the task: a passkey step sends nothing, a 403 or 404 is refused', async () => {
+  const c = ctx({ list: [rv('t1')] })
+  const ma = code(await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'không hợp lý' }, c))
+  assert.ok(ma)
+  c.routes.detail.t1 = detail({ needsPasskey: true })
+  const r = await by.xac_nhan.run({ ma }, c)
+  assert.ok(r.text.includes(web) && r.text.includes('passkey'))
+  for (const [s, text] of [[403, 'Bạn không có quyền với việc này.'], [404, 'Không tìm thấy, hoặc việc này đã được xử lý.']]) {
+    const c2 = ctx({ list: [rv('t1')] })
+    const m2 = code(await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'x' }, c2))
+    c2.routes.status = { t1: s }
+    assert.equal((await by.xac_nhan.run({ ma: m2 }, c2)).text, text)
+    assert.equal(c2.posts.length, 0)
+  }
+  assert.equal(c.posts.length, 0)
+})
+
+test('xac_nhan duyet drops a task that gained a passkey step or is gone, and posts nothing when none is left', async () => {
+  const c = ctx({ list: [rv('t1'), rv('t2')], impact: { t1: budget(1e6, 9e6), t2: budget(1e6, 9e6) } }, { batch: { done: ['t2'], skipped: [] } })
+  const ma = code(await by.chuan_bi_duyet.run({}, c))
+  c.routes.detail.t1 = detail({ needsPasskey: true })
+  const r = await by.xac_nhan.run({ ma }, c)
+  assert.deepEqual(c.posts.map(([p, b]) => b.ids), [['t2']])
+  assert.ok(r.text.includes('t1') && r.text.includes('passkey') && r.text.includes(web))
+  const c2 = ctx({ list: [rv('t1')] })
+  const m2 = code(await by.chuan_bi_duyet.run({}, c2))
+  c2.routes.detail.t1 = null
+  const r2 = await by.xac_nhan.run({ ma: m2 }, c2)
+  assert.equal(c2.posts.length, 0)
+  assert.ok(r2.text.includes('Không tìm thấy') && r2.text.includes(web))
+})
+
+test('xac_nhan names the batch tasks it could not confirm', async () => {
+  const c = ctx({ list: [rv('a'), rv('b')], impact: { a: budget(1e6, 9e6), b: budget(1e6, 9e6) } }, { batch: { done: ['a'], skipped: [], unconfirmed: [{ id: 'b', message: 'chưa rõ kết quả' }] } })
+  const r = await by.xac_nhan.run({ ma: code(await by.chuan_bi_duyet.run({}, c)) }, c)
+  assert.ok(r.text.includes('Đã duyệt 1 hồ sơ') && r.text.includes('chưa xác nhận được') && r.text.includes('- b: «chưa rõ kết quả»') && r.text.includes('http://x/#/viec/b'))
+})
+
+// A liên thông task: the list row and the task detail both carry the process key (neither carries a definition id).
+const lt = (id) => rv(id, { processKey: 'xac-nhan-lien-thong' })
+const goWeb = (r, id, hint = true) => assert.ok(r.text.includes(`http://x/#/viec/${id}`) && r.text.includes('xác nhận liên thông') && (!hint || r.text.includes('chuan_bi_lien_thong')))
+
+test('system process: chuan_bi_duyet and chuan_bi_tra_lai refuse with the web link and store no card', async () => {
+  const c = ctx({ list: [lt('s1')], detail: { s1: detail({ id: 's1', processKey: 'xac-nhan-lien-thong' }) } })
+  const a = await by.chuan_bi_duyet.run({ viec: ['s1'] }, c)
+  none(a); goWeb(a, 's1', false)
+  const b = await by.chuan_bi_tra_lai.run({ viec: 's1', quyetDinh: 'tu-choi', yKien: 'x' }, c)
+  none(b); goWeb(b, 's1')
+  // The list row is capped away: the task's own processKey still refuses.
+  const d = ctx({ list: [], detail: { s1: detail({ id: 's1', processKey: 'xac-nhan-lien-thong' }) } })
+  goWeb(await by.chuan_bi_tra_lai.run({ viec: 's1', quyetDinh: 'tu-choi', yKien: 'x' }, d), 's1')
+})
+
+test('system process: xac_nhan re-check refuses a card whose task turned into a liên thông one', async () => {
+  const c = ctx({ list: [rv('t1'), rv('t2')], impact: { t1: budget(1e6, 9e6), t2: budget(1e6, 9e6) } }, { batch: { done: ['t2'], skipped: [] } })
+  const duyetMa = code(await by.chuan_bi_duyet.run({}, c))
+  const traMa = code(await by.chuan_bi_tra_lai.run({ viec: 't1', quyetDinh: 'tu-choi', yKien: 'x' }, c))
+  c.routes.list = [lt('t1'), rv('t2')]
+  c.routes.detail.t1 = detail({ processKey: 'xac-nhan-lien-thong' })
+  const tra = await by.xac_nhan.run({ ma: traMa }, c)
+  goWeb(tra, 't1'); assert.equal(c.posts.length, 0)
+  const r = await by.xac_nhan.run({ ma: duyetMa }, c)
+  assert.deepEqual(c.posts.map(([p, b]) => b.ids), [['t2']])
+  goWeb(r, 't1', false)
+})
+
+test('system process: chuan_bi_bo_sung and its xac_nhan refuse by the task process key', async () => {
+  const body = { id: 's1', mode: 'supplement', processKey: 'xac-nhan-lien-thong', form: [{ id: 'ghiChu', name: 'Ghi chú', type: 'string', writable: true, value: '' }] }
+  const c = { posts: [], the: createThe(), sub: 'u1', link: (h) => `http://x/#/${h}`, get: async () => ({ status: 200, body }), post: async (p, b) => { c.posts.push([p, b]); return { status: 200, body: {} } } }
+  const r = await by.chuan_bi_bo_sung.run({ viec: 's1', giaTri: { ghiChu: 'x' } }, c)
+  none(r); goWeb(r, 's1')
+  const ma = c.the.dat('u1', { loai: 'bo-sung', taskId: 's1', values: { ghiChu: 'x' }, ten: 'x' })
+  goWeb(await by.xac_nhan.run({ ma }, c), 's1')
   assert.equal(c.posts.length, 0)
 })

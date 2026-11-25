@@ -167,3 +167,16 @@ test('xac_nhan after the card expired posts nothing', async () => {
   assert.equal(r.text, 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.')
   assert.equal(c.posts.length, 0)
 })
+
+test('chuan_bi_gui of a process with a required device field, or a value for one, sends the person to the web', async () => {
+  for (const type of ['photo', 'signature', 'location', 'scan']) {
+    const c = ctx({ processes: [proc([...F, { id: 'x', name: 'Thiết bị', type, required: true }])] })
+    const r = await by.chuan_bi_gui.run(args, c)
+    assert.ok(r.text.includes('http://x/#/quy-trinh/tam-ung')); assert.doesNotMatch(r.text, /Mã xác nhận/)
+    assert.equal(c.posts.length, 0)
+  }
+  const opt = ctx({ processes: [proc([...F, { id: 'ky', name: 'Chữ ký', type: 'string', device: 'signature' }])] })
+  assert.doesNotMatch((await by.chuan_bi_gui.run(args, opt)).text, /quy-trinh\/tam-ung/)
+  const given = await by.chuan_bi_gui.run({ ...args, giaTri: { ...args.giaTri, ky: 'data' } }, opt)
+  assert.ok(given.text.includes('http://x/#/quy-trinh/tam-ung')); assert.doesNotMatch(given.text, /Mã xác nhận/)
+})

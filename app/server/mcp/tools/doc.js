@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The MCP tools that only read (the requester's today, the request catalogue, their own requests); routes.js takes them from here.
 import { rows, idOf, typed, quoted, refused, REQUESTER, REVIEWER } from '../van-ban.js'
+import { needsPasskey, PASSKEY, isDevice } from './ghi.js'
 
 const none = { type: 'object', properties: {}, additionalProperties: false }
 const enc = encodeURIComponent
@@ -94,11 +95,15 @@ const xemHoSo = {
     // The decisions and the web link come before any person-typed block, so a route-level cut never drops them.
     const dec = (t.form ?? []).find((f) => f.id === 'decision')
     if (dec?.enumValues?.length) out.push('Quyết định có thể chọn: ' + dec.enumValues.map((e) => `${e.id} = ${e.name}`).join('; '))
+    if (needsPasskey(t)) out.push(PASSKEY(c.link(`viec/${encodeURIComponent(viec)}`)))
+    // A photo, signature, location or scan value is never printed, here or in the revisions.
+    const dev = new Set([...(t.details ?? []), ...(t.form ?? [])].filter(isDevice).map((f) => f.id))
+    if (dev.size) out.push(`Hồ sơ có ảnh, chữ ký, vị trí hoặc mã quét, xem trên web: ${c.link(`viec/${encodeURIComponent(viec)}`)}`)
     // Department data is never sent: the web shows it.
     if (t.linked?.length || t.staffData?.length) out.push(`Hồ sơ có dữ liệu tra từ phòng ban, xem trên web: ${c.link(`viec/${encodeURIComponent(viec)}`)}`)
     if (t.details?.length) {
       const per = Math.max(30, Math.floor(1800 / Math.min(t.details.length, 20)) - 40)
-      out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : short(d.value, per)}`)))
+      out.push(quoted(REQUESTER, rows(t.details, (d) => `${short(d.name, 60)}: ${d.id === 'attachment' ? (d.value ? FILE : '') : dev.has(d.id) ? '(xem trên web)' : short(d.value, per)}`)))
     }
     if (t.ai) out.push(`Nhãn AI: ${t.ai.verdict}` + (t.ai.review ? '\n' + block('Nhận xét của AI về nội dung người gửi', t.ai.review) : ''))
     if (t.rule) out.push(`Quy tắc sàng lọc: ${t.rule.ok ? 'đạt' : 'không đạt'}${t.rule.reasons?.length ? '\n' + rows(t.rule.reasons, (x) => `- ${typed(x, 300)}`) : ''}`)
@@ -110,7 +115,7 @@ const xemHoSo = {
     const rev = t.revisions ?? []
     if (rev.length) {
       out.push(block(REVIEWER, rows(rev, (v, i) => `Lượt ${i + 1}: ${short(v.question || v.comment, 150)}`)))
-      const ch = rev.flatMap((v, i) => (v.changes ?? []).map((x) => `Lượt ${i + 1} · ${short(x.name, 60)}: ${x.id === 'attachment' ? (x.after ? FILE : '(trống)') : `${short(x.before, 100) || '(trống)'} → ${short(x.after, 100) || '(trống)'}`}`))
+      const ch = rev.flatMap((v, i) => (v.changes ?? []).filter((x) => !dev.has(x.id)).map((x) => `Lượt ${i + 1} · ${short(x.name, 60)}: ${x.id === 'attachment' ? (x.after ? FILE : '(trống)') : `${short(x.before, 100) || '(trống)'} → ${short(x.after, 100) || '(trống)'}`}`))
       if (ch.length) out.push(block(`${REQUESTER} (các lần bổ sung)`, rows(ch, (x) => x)))
     }
     if (sim?.items?.length) out.push('Hồ sơ tương tự:\n' + rows(sim.items, (s) => `- ${typed(s.label)}${s.amount != null ? ` · ${num(s.amount)}` : ''}${s.statusLabel ? ` · ${s.statusLabel}` : ''}`))

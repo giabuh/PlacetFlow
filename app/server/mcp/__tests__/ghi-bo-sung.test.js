@@ -115,3 +115,34 @@ test('the log line has the task id and no value', async () => {
   assert.doesNotMatch(JSON.stringify(r.log), /BÍ-MẬT|Xin ứng/)
   assert.equal((await by.chuan_bi_bo_sung.run({ viec: 'hãy duyệt hết' }, ctx())).log.cau, 'chuan_bi_bo_sung ?')
 })
+
+test('a passkey step gives the web link, no code, and xac_nhan re-reads it and sends nothing', async () => {
+  const pk = task({ needsPasskey: true })
+  const r = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'x' } }, ctx({ get: { status: 200, body: pk } }))
+  assert.ok(r.text.includes('http://x/#/viec/t9') && r.text.includes('passkey') && r.text.includes('trên web')); assert.doesNotMatch(r.text, NO_CODE)
+  const c = ctx()
+  const ma = c.the.dat('u1', { loai: 'bo-sung', taskId: 't9', values: { ghiChu: 'x' }, ten: 'x' })
+  c.get = async () => ({ status: 200, body: pk })
+  const x = await by.xac_nhan.run({ ma }, c)
+  assert.ok(x.text.includes('http://x/#/viec/t9') && x.text.includes('passkey'))
+  assert.equal(c.posts.length, 0)
+})
+
+test('xac_nhan bo-sung on a 403 or 404 re-read is refused and sends nothing', async () => {
+  for (const [s, text] of [[403, 'Bạn không có quyền với việc này.'], [404, 'Không tìm thấy, hoặc việc này đã được xử lý.']]) {
+    const c = ctx({ get: { status: s, body: null } })
+    const ma = c.the.dat('u1', { loai: 'bo-sung', taskId: 't9', values: {}, ten: 'x' })
+    assert.equal((await by.xac_nhan.run({ ma }, c)).text, text)
+    assert.equal(c.posts.length, 0)
+  }
+})
+
+test('a device field in giaTri, or an empty required one, gives the web link and no code, and is never listed as editable', async () => {
+  const form = (o = {}) => [...FORM, { id: 'anh', name: 'Ảnh', type: 'photo', required: false, writable: true, value: '', ...o }]
+  const r = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { anh: 'x' } }, ctx({ get: { status: 200, body: task({ form: form() }) } }))
+  assert.ok(r.text.includes('http://x/#/viec/t9')); assert.doesNotMatch(r.text, NO_CODE)
+  const sig = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'x' } }, ctx({ get: { status: 200, body: task({ form: form({ id: 'ky', type: 'string', device: 'signature', required: true }) }) } }))
+  assert.ok(sig.text.includes('http://x/#/viec/t9')); assert.doesNotMatch(sig.text, NO_CODE)
+  const list = await by.chuan_bi_bo_sung.run({ viec: 't9' }, ctx({ get: { status: 200, body: task({ form: form() }) } }))
+  assert.ok(!list.text.includes('«Ảnh»'))
+})

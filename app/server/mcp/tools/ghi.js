@@ -12,6 +12,12 @@ const msg = (r, fallback) => r.body?.message ?? refused(r.status) ?? fallback
 const GONE = 'không còn chờ anh/chị duyệt'
 const HIGH = new Set(['cao', 'nghiem-trong'])
 const NO_DUYET = 'Duyệt chỉ làm được qua chuan_bi_duyet.'
+// An exchanged token carries no fresh passkey, so a passkey step is decided on the web (the server stays the real guard).
+export const needsPasskey = (task) => task?.needsPasskey === true
+export const PASSKEY = (web) => `Bước này cần xác nhận bằng passkey (vân tay hoặc Face ID), hãy duyệt trên web: ${web}`
+// Photo, signature, location and scan values come from the person's device, never from the chat.
+const DEVICE = new Set(['photo', 'signature', 'location', 'scan'])
+export const isDevice = (f) => DEVICE.has(f?.type) || DEVICE.has(f?.device)
 // A line that could pass for the real code line must never come from a person's text.
 const looksLikeCode = (s) => /^[\s\p{Cf}*_>#\-\u3164\u2800]*Mã xác nhận/imu.test(s.normalize('NFC'))
 // A value short and plain enough for one line between « ».
@@ -31,8 +37,8 @@ const chuanBiGui = {
     const p = list.body.find((x) => x.id === quyTrinhId)
     const log = { cau: `chuan_bi_gui ${idOf(quyTrinhId)}` }
     if (!p) return { text: 'Không có đề nghị này trong danh mục của bạn', log: { ...log, ket: 'không có đề nghị' } }
-    if ((p.fields ?? []).some((f) => (f.id === 'attachment' || f.type === 'file') && f.required)) {
-      return { text: `${p.name} cần đính kèm tệp, việc này phải làm trên web: ${c.link(`quy-trinh/${p.key ?? p.id}`)}`, log: { ...log, ket: 'cần tệp' } }
+    if ((p.fields ?? []).some((f) => (isFile(f) && f.required) || (isDevice(f) && (f.required || Object.hasOwn(giaTri ?? {}, f.id))))) {
+      return { text: `${p.name} cần đính kèm tệp hoặc dữ liệu từ thiết bị (ảnh, chữ ký, vị trí, mã quét), việc này phải làm trên web: ${c.link(`quy-trinh/${p.key ?? p.id}`)}`, log: { ...log, ket: 'cần tệp' } }
     }
     const web = c.link(`quy-trinh/${p.key ?? p.id}`)
     const known = new Set((p.fields ?? []).map((f) => f.id))
@@ -73,8 +79,12 @@ const rowOf = async (viec, c) => {
   return r.status === 200 && Array.isArray(r.body) ? { row: r.body.find((t) => t.id === viec) } : { r }
 }
 const rowsOf = async (c) => { const r = await c.get('/api/tasks'); return r.status === 200 && Array.isArray(r.body) ? r.body : null }
-const noDecision = (row) => !row ? 'không còn trong danh sách việc chờ của bạn'
-  : isSystemProcess(row.processKey) ? 'là xác nhận liên thông'
+const SYSTEM = 'là xác nhận liên thông'
+// A refusal that sends the person to the web (and, for a liên thông task, to its own prepare tool).
+const toWeb = (no, web) => `Hồ sơ này ${no}, hãy xử lý trên web${no === SYSTEM ? ' hoặc dùng chuan_bi_lien_thong' : ''}: ${web}`
+// key: the process key from the task's own detail, for when the list row is missing.
+const noDecision = (row, key) => isSystemProcess(row?.processKey ?? key) ? SYSTEM
+  : !row ? 'không còn trong danh sách việc chờ của bạn'
   : row.impactFailed ? 'chưa tính được mức tác động'
   : HIGH.has(row.impactLevel) ? 'có mức tác động cao'
   : null
@@ -109,9 +119,15 @@ const chuanBiDuyet = {
     const leftOut = left.length ? ['Để lại, hãy xem riêng trên web:', ...left] : []
     // khongCo embeds a raw title for the web card; the tool says its own words.
     if (h.khongCo) return { text: [leftOut.length ? 'Chưa có hồ sơ nào duyệt nhanh được.' : 'Không có hồ sơ hợp lệ nào duyệt nhanh được trong hộp việc của bạn.', ...leftOut].join('\n'), log }
-    const ids = h.muc.map((m) => m.id)
-    const body = [h.tieuDe, ...h.muc.map((m) => `- ${typed(m.dong, 300)}: ${m.lyDo}`), ...leftOut,
-      `Tổng: ${vnd(h.tong)}`].join('\n')
+    // The list has no passkey flag: each candidate's own detail says whether the chat may decide it.
+    const dets = await Promise.all(h.muc.map((m) => c.get(`/api/tasks/${encodeURIComponent(m.id)}`).catch(() => null)))
+    const pk = h.muc.filter((m, i) => needsPasskey(dets[i]?.body))
+    const pkLines = pk.map((m) => `- ${typed(m.dong, 300)}: cần xác nhận bằng passkey, hãy duyệt trên web. ${c.link(`viec/${encodeURIComponent(m.id)}`)}`)
+    const muc = h.muc.filter((m) => !pk.includes(m))
+    if (!muc.length) return { text: ['Chưa có hồ sơ nào duyệt nhanh được.', 'Để lại, hãy xem riêng trên web:', ...pkLines, ...left].join('\n'), log: { ...log, ket: 'cần passkey' } }
+    const ids = muc.map((m) => m.id)
+    const body = [pk.length ? `Duyệt nhanh ${muc.length} hồ sơ hợp lệ` : h.tieuDe, ...muc.map((m) => `- ${typed(m.dong, 300)}: ${m.lyDo}`), ...(pkLines.length || left.length ? ['Để lại, hãy xem riêng trên web:', ...pkLines, ...left] : []),
+      `Tổng: ${vnd(muc.reduce((s, m) => s + (m.soTien ?? 0), 0))}`].join('\n')
     const ma = c.the.dat(c.sub, { loai: 'duyet', ids, cau: `duyệt ${ids.length} hồ sơ qua MCP` })
     return { log, text: `${body}\nMã xác nhận: ${ma} (${TTL}).` }
   },
@@ -136,9 +152,10 @@ const chuanBiTraLai = {
     const [d, l] = await Promise.all([c.get(`/api/tasks/${encodeURIComponent(viec)}`), rowOf(viec, c)])
     if (d.status !== 200) return { text: msg(d, 'Không đọc được hồ sơ.'), isError: !refused(d.status), log }
     if (l.r) return { text: msg(l.r, 'Không đọc được danh sách việc.'), isError: !refused(l.r.status), log }
+    if (needsPasskey(d.body)) return { text: PASSKEY(web), log: { ...log, ket: 'cần passkey' } }
     const options = (d.body.form ?? []).find((p) => p.id === 'decision' && p.writable !== false)?.enumValues ?? []
-    const no = noDecision(l.row) ?? (d.body.mode !== 'review' ? 'không phải bước duyệt' : !options.some((o) => o.id === quyetDinh) ? `không có lựa chọn ${WORD[quyetDinh]}` : null)
-    if (no) return { text: `Hồ sơ này ${no}, hãy xử lý trên web: ${web}`, log }
+    const no = noDecision(l.row, d.body.processKey) ?? (d.body.mode !== 'review' ? 'không phải bước duyệt' : !options.some((o) => o.id === quyetDinh) ? `không có lựa chọn ${WORD[quyetDinh]}` : null)
+    if (no) return { text: toWeb(no, web), log }
     const ten = l.row.title ?? l.row.name
     const ma = c.the.dat(c.sub, { loai: 'tra-lai', taskId: viec, quyetDinh, yKien, cau: `${quyetDinh === 'tu-choi' ? 'từ chối' : 'trả lại'} hồ sơ ${viec} qua MCP` })
     return { log, text: `Sắp ${WORD[quyetDinh]} hồ sơ ${typed(ten, 200)}\n${quoted('Ý kiến sẽ gửi', yKien)}\nMã xác nhận: ${ma} (${TTL}).` }
@@ -162,13 +179,17 @@ const chuanBiBoSung = {
     const web = c.link(`viec/${encodeURIComponent(viec)}`)
     const d = await c.get(`/api/tasks/${encodeURIComponent(viec)}`)
     if (d.status !== 200) return { text: msg(d, 'Không đọc được hồ sơ.'), isError: !refused(d.status), log: { ...log, ket: 'không đọc được' } }
+    if (isSystemProcess(d.body.processKey)) return { text: toWeb(SYSTEM, web), log: { ...log, ket: 'liên thông' } }
     if (d.body.mode !== 'supplement') return { text: `Đây không phải bước bổ sung của bạn, hãy xem trên web: ${web}`, log: { ...log, ket: 'không phải bước bổ sung' } }
+    if (needsPasskey(d.body)) return { text: PASSKEY(web), log: { ...log, ket: 'cần passkey' } }
     const writable = (d.body.form ?? []).filter((f) => f.writable)
-    const fields = writable.filter((f) => !isFile(f))
-    const files = writable.filter(isFile)
+    // A device field is sent to the web like a file field.
+    const isOut = (f) => isFile(f) || isDevice(f)
+    const fields = writable.filter((f) => !isOut(f))
+    const files = writable.filter(isOut)
     const given = giaTri ?? {}
     if (Object.keys(given).some((k) => files.some((f) => f.id === k)) || files.some((f) => f.required && !String(f.value ?? '').trim())) {
-      return { text: `Bổ sung này cần đính kèm tệp, việc này phải làm trên web: ${web}`, log: { ...log, ket: 'cần tệp' } }
+      return { text: `Bổ sung này cần đính kèm tệp hoặc dữ liệu từ thiết bị (ảnh, chữ ký, vị trí, mã quét), việc này phải làm trên web: ${web}`, log: { ...log, ket: 'cần tệp' } }
     }
     const unknown = Object.keys(given).filter((k) => !fields.some((f) => f.id === k))
     if (unknown.length) return { text: `Không có trường ${unknown.slice(0, 10).map((k) => typed(k, 60)).join(', ')} để bổ sung. Hãy gọi chuan_bi_bo_sung không có giaTri để xem các trường.`, log: { ...log, ket: 'trường lạ' } }
@@ -212,7 +233,9 @@ const boSung = async (card, c) => {
   const id = encodeURIComponent(card.taskId)
   const d = await c.get(`/api/tasks/${id}`)
   if (d.status !== 200) return { text: msg(d, 'Không đọc được hồ sơ.'), isError: !refused(d.status), log: { ...log, ket: 'không đọc được' } }
+  if (isSystemProcess(d.body.processKey)) return { text: toWeb(SYSTEM, c.link(`viec/${id}`)), log: { ...log, ket: 'không làm' } }
   if (d.body.mode !== 'supplement') return { text: `Đây không còn là bước bổ sung của bạn, hãy xem trên web: ${c.link(`viec/${id}`)}`, log: { ...log, ket: 'không làm' } }
+  if (needsPasskey(d.body)) return { text: PASSKEY(c.link(`viec/${id}`)), log: { ...log, ket: 'cần passkey' } }
   const r = await c.post(`/api/tasks/${id}`, { values: card.values })
   if (r.status !== 200) return { text: msg(r, 'Chưa gửi được bổ sung.'), isError: true, log: { ...log, ket: 'không gửi được' } }
   return { text: `Đã gửi bổ sung ${typed(card.ten, 200)}.`, log: { ...log, ket: 'đã gửi' } }
@@ -223,24 +246,43 @@ const duyet = async (card, c) => {
   const log = { cau: `xac_nhan duyet ${card.ids.length}` }
   if (!h) return { text: 'Chưa đọc được danh sách việc chờ, hãy chuẩn bị lại.', isError: true, log: { ...log, ket: 'không đọc được' } }
   const ok = new Set((h.muc ?? []).map((m) => m.id))
-  const eligible = card.ids.filter((id) => ok.has(id))
-  const dropped = card.ids.filter((id) => !ok.has(id)).map((id) => `- ${id}: ${(h.boQua ?? []).find((b) => b.id === id)?.lyDo ?? GONE}. ${c.link(`viec/${encodeURIComponent(id)}`)}`)
+  const first = card.ids.filter((id) => ok.has(id))
+  const link = (id) => c.link(`viec/${encodeURIComponent(id)}`)
+  // The quick approval leaves a system task out silently: name it for what it is, not as gone.
+  const gone = card.ids.filter((id) => !ok.has(id) && !(h.boQua ?? []).some((b) => b.id === id))
+  const rows = gone.length ? await rowsOf(c) : null
+  const dropped = card.ids.filter((id) => !ok.has(id)).map((id) => `- ${id}: ${(h.boQua ?? []).find((b) => b.id === id)?.lyDo ?? (isSystemProcess(rows?.find((t) => t.id === id)?.processKey) ? SYSTEM : GONE)}. ${link(id)}`)
+  // The task is read again: it may have gained a passkey step or left the person's reach since the card.
+  const dets = await Promise.all(first.map((id) => c.get(`/api/tasks/${encodeURIComponent(id)}`)))
+  const eligible = []
+  first.forEach((id, i) => {
+    const d = dets[i]
+    if (d.status !== 200) dropped.push(`- ${id}: ${msg(d, 'Không đọc được hồ sơ.')} ${link(id)}`)
+    else if (isSystemProcess(d.body?.processKey)) dropped.push(`- ${id}: ${SYSTEM}. ${link(id)}`)
+    else if (needsPasskey(d.body)) dropped.push(`- ${id}: cần xác nhận bằng passkey, hãy duyệt trên web. ${link(id)}`)
+    else eligible.push(id)
+  })
   if (!eligible.length) return { text: ['Không còn hồ sơ nào trong thẻ duyệt nhanh được.', ...dropped].join('\n'), log: { ...log, ket: 'không duyệt' } }
   const r = await c.post('/api/tasks/batch', { ids: eligible, values: { decision: 'duyet' }, troLy: { viec: 'duyet-nhanh', cau: card.cau, kenh: 'mcp' } })
   if (r.status !== 200) return { text: msg(r, 'Chưa duyệt được.'), isError: true, log: { ...log, ket: 'không duyệt được' } }
   const done = r.body?.done ?? []
   const skipped = (r.body?.skipped ?? []).map((x) => `- ${x.id}: ${typed(x.message, 300)}`)
+  const unconfirmed = (r.body?.unconfirmed ?? []).map((x) => `- ${x.id}: ${typed(x.message, 300)}. ${link(x.id)}`)
   return { log: { ...log, ket: `đã duyệt ${done.length}` },
-    text: [`Đã duyệt ${done.length} hồ sơ.`, ...(skipped.length ? ['Chưa duyệt được:', ...skipped] : []), ...(dropped.length ? ['Không còn trong thẻ:', ...dropped] : [])].join('\n') }
+    text: [`Đã duyệt ${done.length} hồ sơ.`, ...(skipped.length ? ['Chưa duyệt được:', ...skipped] : []),
+      ...(unconfirmed.length ? ['Các hồ sơ chưa xác nhận được kết quả, hãy kiểm tra lại trên web trước khi duyệt lại:', ...unconfirmed] : []), ...(dropped.length ? ['Không còn trong thẻ:', ...dropped] : [])].join('\n') }
 }
 
 const traLai = async (card, c) => {
   if (!Object.hasOwn(WORD, card.quyetDinh)) return { text: NO_DUYET, log: { cau: 'xac_nhan tra-lai', ket: 'từ chối thẻ' } }
   const log = { cau: `xac_nhan tra-lai ${idOf(card.taskId)}` }
-  const l = await rowOf(card.taskId, c)
+  const web = c.link(`viec/${encodeURIComponent(card.taskId)}`)
+  const [d, l] = await Promise.all([c.get(`/api/tasks/${encodeURIComponent(card.taskId)}`), rowOf(card.taskId, c)])
+  if (d.status !== 200) return { text: msg(d, 'Không đọc được hồ sơ.'), isError: !refused(d.status), log: { ...log, ket: 'không đọc được' } }
   if (l.r) return { text: msg(l.r, 'Không đọc được danh sách việc.'), isError: true, log }
-  const no = noDecision(l.row)
-  if (no) return { text: `Hồ sơ này ${no}, hãy xử lý trên web: ${c.link(`viec/${encodeURIComponent(card.taskId)}`)}`, log: { ...log, ket: 'không làm' } }
+  const no = noDecision(l.row, d.body.processKey)
+  if (no) return { text: toWeb(no, web), log: { ...log, ket: 'không làm' } }
+  if (needsPasskey(d.body)) return { text: PASSKEY(web), log: { ...log, ket: 'cần passkey' } }
   const r = await c.post(`/api/tasks/${encodeURIComponent(card.taskId)}`, { values: { decision: card.quyetDinh, comment: card.yKien }, troLy: { viec: 'soan-y-kien', cau: card.cau, kenh: 'mcp' } })
   if (r.status !== 200) return { text: msg(r, 'Chưa làm được.'), isError: true, log: { ...log, ket: 'không làm được' } }
   return { text: `Đã ${WORD[card.quyetDinh]} hồ sơ ${typed(l.row.title ?? l.row.name, 200)}.`, log: { ...log, ket: 'đã làm' } }
