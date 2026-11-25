@@ -155,6 +155,13 @@ Ba biến trong `.env` (xem [ADR 0014](../adr/0014-danh-muc-plugin.md), [catalog
 | `PLUGIN_TRUSTED_KEYS` | Danh sách `<keyId>:<khóa công khai Ed25519 thô 32 byte, base64>` cách nhau bằng dấu phẩy. Danh mục ký bằng khóa không có trong danh sách bị từ chối. `scripts/init-env.sh` thêm khóa chính thức vào `.env` mới; `.env` đã có không bị đổi |
 | `PLUGIN_CATALOG_HTTP_HOSTS` | Tên máy được dùng `http://` (bản sao trong mạng nội bộ). Mặc định trống: chỉ https |
 
+Thêm kho cộng đồng cạnh danh mục chính thức (khóa lấy ở `https://<kho>/api/trust`, dạng `<keyId>:<khóa công khai>`; tin kho này là lựa chọn của doanh nghiệp, `init-env.sh` không tự thêm):
+
+```
+PLUGIN_CATALOGS=https://raw.githubusercontent.com/giabuh/PlacetFlow/main/catalog/index.json,https://<kho>/catalog/index.json
+PLUGIN_TRUSTED_KEYS=338724b62ee33b61:BDbgmpuswtIytOczFyIBGAW2mZNrLzY7diprrDb25c4=,<keyId>:<khóa công khai của kho>
+```
+
 Địa chỉ nội bộ (loopback, mạng riêng) và chuyển hướng bị từ chối, trừ tên máy trong `PLUGIN_CATALOG_HTTP_HOSTS`: các tên đó được dùng `http://` và không bị kiểm địa chỉ nội bộ (dành cho bản sao trong mạng LAN). Chỉ liệt kê máy do chính bạn quản lý.
 
 Danh mục được tải lại khi BFF khởi động và mỗi 24 giờ; mở trang Plugin chỉ tải lại nếu đã quá 10 phút (mốc này nằm trong bộ nhớ, khởi động lại thì tính lại). Danh mục bị bỏ khỏi `PLUGIN_CATALOGS` sẽ bị xóa ở lần tải lại bắt buộc kế tiếp (khởi động hoặc nút làm mới), và các plugin của nó biến khỏi danh sách. Đổi `.env` thì khởi động lại BFF.
