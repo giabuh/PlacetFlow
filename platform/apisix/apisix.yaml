@@ -247,11 +247,11 @@ routes:
               if u ~= "/auth/realms/placetflow" and not u:match("^/auth/realms/placetflow/") and not u:match("^/auth/resources/") then
                 return 403, { message = "only reachable on 127.0.0.1:8081" }
               end
-              -- behind a TLS terminator keep its https, else Keycloak advertises http://host:9080 endpoints
+              -- behind a TLS terminator keep its https and port (443 when it sends none, e.g. cloudflared), else Keycloak advertises http://host:9080 endpoints
               local core = require("apisix.core")
               local https = (core.request.header(ctx, "X-Forwarded-Proto") or ""):lower() == "https"
               core.request.set_header(ctx, "X-Forwarded-Proto", https and "https" or ctx.var.scheme)
-              core.request.set_header(ctx, "X-Forwarded-Port", https and "443" or ctx.var.server_port)
+              core.request.set_header(ctx, "X-Forwarded-Port", https and (core.request.header(ctx, "X-Forwarded-Port") or "443") or ctx.var.server_port)
             end
       proxy-rewrite:
         headers:
