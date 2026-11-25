@@ -36,8 +36,9 @@ export async function signedCatalog(db, env, { extraRows = [] } = {}) {
   if (key.keyId !== env.HUB_KEY_ID) throw new Error('HUB_KEY_ID không khớp khoá ký')
   const keyOf = (r) => `${r.slug}@${r.version}`
   const extra = new Set(extraRows.map(keyOf))
-  const rows = [...(await approvedPlugins(db)).filter((r) => !extra.has(keyOf(r))), ...extraRows]
+  // Catalog first, rows second: a publish landing between the reads then changes generated_at, so our conditional write fails and retries.
   const prev = await readCatalog(db)
+  const rows = [...(await approvedPlugins(db)).filter((r) => !extra.has(keyOf(r))), ...extraRows]
   const { text, generatedAt, problems } = buildIndex({ rows, name: env.HUB_NAME, prevGeneratedAt: prev?.generated_at ?? null, now: Date.now() })
   if (problems.length) throw new Error(problems.join('; '))
   const sig = await signLine(text, key)
@@ -54,7 +55,7 @@ export async function publishWith(db, env, stmts, extraRows = []) {
     s = await signedCatalog(db, env)
     res = await db.batch([s.statement])
   }
-  if (res.at(-1).meta.changes === 0) throw new Error('Danh mục đang được ký bởi thao tác khác, hãy thử lại')
+  if (res.at(-1).meta.changes === 0) throw new Error('Đã lưu quyết định nhưng chưa ký lại được danh mục, hãy bấm Ký lại danh mục')
   return { generatedAt: s.generatedAt }
 }
 

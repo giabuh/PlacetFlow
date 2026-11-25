@@ -132,3 +132,32 @@ test('a decision that loses the catalog race is re-signed, so neither decision i
   assert.deepEqual(parseIndex(Buffer.from(stored.index_text, 'utf8')).problems, [])
   verifyIndex(Buffer.from(stored.index_text, 'utf8'), stored.sig, parseTrustedKeys(`${e.key.keyId}:${e.key.publicKey}`))
 })
+
+test('a publish landing right after the rows read is not lost', async () => {
+  const e = await env(); const db = fakeD1()
+  await q.upsertUser(db, { id: 1, login: 'a' })
+  const mk = async (slug) => {
+    const id = crypto.randomUUID()
+    await q.insertEntry(db, { id, kind: 'plugin', slug, version: '1.0.0', title: 't', tags: ['khac'], search: 't', content: mst, sha256: sha(mst), uploader_id: 1 })
+    return id
+  }
+  const [x, y] = [await mk('plugin-x'), await mk('plugin-y')]
+  const dec = (id, status, action) => q.decideStatements(db, { id, status, reason: status === 'revoked' ? 'Lỗi' : null, actorId: 1, at: '2026-11-25T01:00:00.000Z', action })
+  await publishWith(db, e, dec(x, 'approved', 'approve'), [row({ slug: 'plugin-x' })])
+  let raced = false
+  const racing = { batch: (l) => db.batch(l), prepare: (sql) => {
+    const s = db.prepare(sql)
+    if (!sql.includes("status IN ('approved','revoked')")) return s
+    return { bind: (...a) => s.bind(...a), all: async () => {
+      const r = await s.all()
+      if (!raced) { raced = true; await publishWith(db, e, dec(y, 'approved', 'approve'), [row({ slug: 'plugin-y' })]) }
+      return r
+    } }
+  } }
+  await publishWith(racing, e, dec(x, 'revoked', 'revoke'), [row({ slug: 'plugin-x', status: 'revoked', reason: 'Lỗi' })])
+  const stored = await q.readCatalog(db)
+  const idx = JSON.parse(stored.index_text)
+  assert.deepEqual(idx.plugins.map((p) => p.id), ['plugin-y'])
+  assert.deepEqual(idx.revoked.map((r) => r.id), ['plugin-x'])
+  verifyIndex(Buffer.from(stored.index_text, 'utf8'), stored.sig, parseTrustedKeys(`${e.key.keyId}:${e.key.publicKey}`))
+})
