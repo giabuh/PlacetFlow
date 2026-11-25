@@ -13,11 +13,13 @@ export const ownerOf = async (db, kind, slug) => (await db.prepare('SELECT owner
 export const versionsOf = async (db, kind, slug) =>
   (await db.prepare('SELECT id, version, status FROM entries WHERE kind = ? AND slug = ?').bind(kind, slug).all()).results
 
+// The entry row is written only if the name is (or just became) the uploader's; res[1].meta.changes is 0 otherwise.
 export const insertEntry = (db, e) => db.batch([
   db.prepare('INSERT OR IGNORE INTO names (kind, slug, owner_id) VALUES (?, ?, ?)').bind(e.kind, e.slug, e.uploader_id),
   db.prepare(`INSERT INTO entries (id, kind, slug, version, title, description, tags, search, content, sha256, needs, graphs, status, uploader_id, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`).bind(e.id, e.kind, e.slug, e.version, e.title, e.description ?? '', JSON.stringify(e.tags ?? []),
-    e.search, e.content, e.sha256, e.needs ? JSON.stringify(e.needs) : null, e.graphs ? JSON.stringify(e.graphs) : null, e.uploader_id, now()),
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?
+    WHERE EXISTS (SELECT 1 FROM names WHERE kind = ? AND slug = ? AND owner_id = ?)`).bind(e.id, e.kind, e.slug, e.version, e.title, e.description ?? '', JSON.stringify(e.tags ?? []),
+    e.search, e.content, e.sha256, e.needs ? JSON.stringify(e.needs) : null, e.graphs ? JSON.stringify(e.graphs) : null, e.uploader_id, now(), e.kind, e.slug, e.uploader_id),
 ])
 
 export const uploadsSince = async (db, userId, iso) =>
@@ -38,10 +40,19 @@ export const approvedPlugins = async (db) => (await db.prepare(
   "SELECT slug, version, content, sha256, decided_at, status, reason FROM entries WHERE kind = 'plugin' AND status IN ('approved','revoked') ORDER BY slug, created_at",
 ).all()).results
 
+// Acts only on the stated status (revoke needs approved, approve/reject need pending): [0].meta.changes is 0 when the entry moved on,
+// and then the log row is skipped too (changes() is the UPDATE's count).
 export const decideStatements = (db, { id, status, reason, actorId, at, action }) => [
-  db.prepare('UPDATE entries SET status = ?, reason = ?, decided_at = ?, decided_by = ? WHERE id = ?').bind(status, reason ?? null, at, actorId, id),
-  db.prepare('INSERT INTO log (at, actor_id, action, entry_id, reason) VALUES (?, ?, ?, ?, ?)').bind(at, actorId, action, id, reason ?? null),
+  db.prepare('UPDATE entries SET status = ?, reason = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = ?')
+    .bind(status, reason ?? null, at, actorId, id, status === 'revoked' ? 'approved' : 'pending'),
+  db.prepare('INSERT INTO log (at, actor_id, action, entry_id, reason) SELECT ?, ?, ?, ?, ? WHERE changes() > 0').bind(at, actorId, action, id, reason ?? null),
 ]
+
+export const resignStatement = (db, actorId, at) =>
+  db.prepare("INSERT INTO log (at, actor_id, action, entry_id, reason) VALUES (?, ?, 'resign', NULL, NULL)").bind(at, actorId)
+
+export const entryByVersion = async (db, kind, slug, version) =>
+  parse(await db.prepare('SELECT * FROM entries WHERE kind = ? AND slug = ? AND version = ?').bind(kind, slug, version).first())
 
 export const readCatalog = (db) => db.prepare('SELECT index_text, sig, generated_at FROM catalog WHERE id = 1').first()
 

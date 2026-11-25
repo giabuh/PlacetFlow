@@ -51,12 +51,13 @@ export async function signedCatalog(db, env, { extraRows = [] } = {}) {
 export async function publishWith(db, env, stmts, extraRows = []) {
   let s = await signedCatalog(db, env, { extraRows })
   let res = await db.batch([...stmts, s.statement])
+  const changed = stmts.length ? res[0].meta.changes : 1 // a decision's first statement is its guarded UPDATE
   for (let i = 1; i < 3 && res.at(-1).meta.changes === 0; i++) {
     s = await signedCatalog(db, env)
     res = await db.batch([s.statement])
   }
   if (res.at(-1).meta.changes === 0) throw new Error('Đã lưu quyết định nhưng chưa ký lại được danh mục, hãy bấm Ký lại danh mục')
-  return { generatedAt: s.generatedAt }
+  return { generatedAt: s.generatedAt, changed }
 }
 
 export async function bundleOf(db) {
