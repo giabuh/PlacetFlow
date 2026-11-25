@@ -4,15 +4,19 @@
 <h1 align="center">PlacetFlow</h1>
 
 <p align="center">
+  🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
+</p>
+
+<p align="center">
   PlacetFlow cho người duyệt xem trước tác động ngân sách và tiền lệ của một đề nghị, rồi lưu lại căn cứ tại thời điểm họ quyết định.
 </p>
 
 <p align="center">
+  <a href="https://placetflow.hutech.online:8443">Dùng thử trực tuyến</a> ·
   <a href="#chạy-nhanh">Chạy nhanh</a> ·
+  <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
   <a href="./docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a> ·
-  <a href="./docs/README.md">Tài liệu</a> ·
-  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a> ·
-  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=feature_request.yml">Đề xuất tính năng</a>
+  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a>
 </p>
 
 <p align="center">
@@ -24,6 +28,8 @@
 </p>
 
 Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (DX-OS Open-Core)*.
+
+- **Dùng thử trực tuyến:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Trang tài liệu:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(hoặc tự cài bằng 1 lệnh Docker ở mục [Chạy nhanh](#chạy-nhanh))*.
 
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm bảng tác động ngân sách và tiền lệ"/>
@@ -127,6 +133,7 @@ PlacetFlow/
 ├── platform/          # Tầng 1: Keycloak, APISIX, PostgreSQL
 ├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js)
 ├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
+├── website/           # Trang tài liệu VitePress (GitHub Pages)
 ├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mjs, third-party.mjs
 ├── docs/              # Tài liệu, ADR (0001–0014), JSON Schema & OpenAPI (schema/)
 └── docker-compose.yml # Dựng Tầng 1 (app/compose.yml thêm Tầng 2)
@@ -167,5 +174,5 @@ Mục lục đầy đủ: [docs/README.md](docs/README.md).
 | [Hướng dẫn sử dụng](docs/USER_GUIDE.md) & [Viết plugin](docs/guides/VIET_PLUGIN.md) | Vai trò người dùng và phát triển plugin |
 | [Tài liệu API](docs/API_REFERENCE.md) & [Triển khai sạch](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Route BFF, cài `--sach` và HTTPS |
 
-- **Đóng góp & Bảo mật:** [Issues](https://github.com/giabuh/PlacetFlow/issues) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md).
+- **Đóng góp, Lộ trình & Bảo mật:** [Issues](https://github.com/giabuh/PlacetFlow/issues) · [ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md).
 - **Giấy phép:** **[Apache License 2.0](LICENSE)**, tuân thủ **[REUSE 3.3](REUSE.toml)** ([LICENSES/](LICENSES/)). Phần chép ngoài: `CC-BY-4.0` (`CODE_OF_CONDUCT.md`), `OFL-1.1` (font Inter / Be Vietnam Pro), `ISC` (icon Lucide). Thư viện & image Docker: [NOTICE](NOTICE) · [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).

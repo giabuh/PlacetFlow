@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Gitleaks configuration for PlacetFlow CI secret scanning.
+title = "PlacetFlow Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic test fixtures, Flowable UUIDs, and local demo realm defaults"
+paths = [
+  '''(?:^|/)app/eval/__tests__/proposal\.test\.js$''',
+  '''(?:^|/)app/server/system/__tests__/status\.test\.js$''',
+  '''(?:^|/)app/server/tro-ly/__tests__/web-provider\.test\.js$''',
+  '''(?:^|/)app/server/plugins/__tests__/''',
+  '''(?:^|/)app/server/ekg/__tests__/ban-tin(?:-actions)?\.test\.js$''',
+  '''(?:^|/)app/server/org/__tests__/users\.test\.js$''',
+  '''(?:^|/)platform/keycloak/realm-.*\.json$''',
+]
+regexes = [
+  '''sk-ant-(mock-key|test|SECRET123)''',
+]
