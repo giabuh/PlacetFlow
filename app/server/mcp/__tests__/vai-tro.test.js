@@ -57,8 +57,18 @@ test('every real tool declares who it is for; design tools are for process admin
   assert.equal(sees(design[0], ['nhan-vien']), false)
 })
 
-test('real-name personas', { todo: 'Phase 2-3' }, async (t) => {
-  const h = await harness(t, { tools: allTools, user: { roles: ['truong-ke-toan'] } })
-  const names = (await h.rpc('tools/list')).json.result.tools.map((x) => x.name)
-  assert.ok(names.includes('ban_tin_rui_ro') && names.includes('chuan_bi_nhac_duyet'))
+test('real-name personas', async (t) => {
+  const cases = [
+    [['truong-ke-toan'], ['ban_tin_rui_ro', 'chuan_bi_nhac_duyet', 'hom_nay'], ['chuan_bi_cau_hinh', 'suc_khoe_he_thong', 'mo_ta_quy_trinh']],
+    [['nhan-vien'], ['hom_nay', 'xac_nhan', 'chuan_bi_lien_thong'], ['ban_tin_rui_ro', 'chuan_bi_cau_hinh', 'chuan_bi_to_chuc', 'mo_ta_quy_trinh']],
+    [['ban-giam-doc'], ['chuan_bi_cau_hinh', 'chuan_bi_xu_ly_ban_tin', 'quy_che'], ['chuan_bi_to_chuc', 'chuan_bi_plugin', 'mo_ta_quy_trinh']],
+    [['quan-tri-quy-trinh'], ['mo_ta_quy_trinh', 'chuan_bi_quy_trinh', 'chuan_bi_quy_che'], ['chuan_bi_cau_hinh', 'chuan_bi_to_chuc', 'suc_khoe_he_thong']],
+    [['quan-tri-he-thong'], ['suc_khoe_he_thong', 'chuan_bi_to_chuc', 'chuan_bi_plugin'], ['chuan_bi_cau_hinh', 'mo_ta_quy_trinh', 'chuan_bi_quy_che']],
+  ]
+  for (const [roles, yes, no] of cases) {
+    const h = await harness(t, { tools: allTools, user: { roles } })
+    const names = (await h.rpc('tools/list')).json.result.tools.map((x) => x.name)
+    for (const n of yes) assert.ok(names.includes(n), `${roles} sees ${n}`)
+    for (const n of no) assert.ok(!names.includes(n), `${roles} must not see ${n}`)
+  }
 })
