@@ -94,10 +94,13 @@ export function mcpRoutes(app, { tokenFor, verifyUser, nhatKy, log, deps = {} })
         if (err.status !== 401) throw err
         return challenge(reply, err.sent ? 'invalid_token' : null)
       }
-      // A failed exchange leaves no roles: only 'anyone' tools are listed and a call reports NO_ACCOUNT.
-      req.mcp.roles = await nguoiOf(req.mcp.sub).then((w) => w.user.roles ?? [], () => [])
     },
     handler: async (req, reply) => {
+      // Roles only matter where tools are registered; resolved here, after the rate limiter. A failed exchange leaves
+      // no roles: only 'anyone' tools are listed and a call reports NO_ACCOUNT.
+      const rpc = Array.isArray(req.body) ? req.body.map((m) => m?.method) : [req.body?.method]
+      req.mcp.roles = !rpc.some((m) => m === 'tools/list' || m === 'tools/call') ? []
+        : await nguoiOf(req.mcp.sub).then((w) => w.user.roles ?? [], (err) => { app.log.warn({ err: err.message }, 'mcp: exchange failed'); return [] })
       req.raw.auth = { token: req.headers.authorization.slice(7), clientId: 'placetflow-mcp', scopes: [], expiresAt: req.mcp.exp, extra: req.mcp }
       reply.hijack()
       await handle(req.raw, reply.raw, req.body)
