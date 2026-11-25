@@ -225,6 +225,15 @@ Cửa MCP cho người dùng nối Claude hoặc ChatGPT vào PlacetFlow rồi l
 **Địa chỉ HTTPS công khai (cho claude.ai và ChatGPT).** Hai dịch vụ này gọi từ đám mây của họ, nên `PUBLIC_URL` phải là một địa chỉ HTTPS tới được từ Internet, đặt trước cổng APISIX (`:9080`). Địa chỉ của một bản cài được cố định ở lần chạy đầu (`frontendUrl` của realm, địa chỉ chuyển hướng của client web), nên:
 
 - Dùng tên máy không đổi: một tunnel Cloudflare có tên trên tên miền của tổ chức (`cloudflared tunnel create`, `cloudflared tunnel route dns` rồi cho `ingress` trỏ tới `http://localhost:9080`). Đặt `PUBLIC_URL=https://<tên máy>` trong `.env` trước lần chạy đầu.
+  Các bước với tunnel có tên (một lần, trên máy chạy PlacetFlow):
+  ```bash
+  cloudflared tunnel login
+  cloudflared tunnel create placetflow
+  cloudflared tunnel route dns placetflow <tên máy>      # <tên máy> là host trên tên miền của bạn
+  cloudflared tunnel run --url http://localhost:9080 placetflow   # hoặc cấu hình ingress tới cổng APISIX (`:9080`)
+  ```
+  `PUBLIC_URL` phải là địa chỉ https đó ngay **lần chạy đầu** (`./scripts/up.sh` đầu tiên): sau đó issuer, `frontendUrl` của realm và mã QR văn bản đã cố định. Đổi địa chỉ về sau không dời được bản cài; đó là bước thủ công của [Nâng cấp](UPGRADING.md).
+- Một VPS với tên miền riêng là một **bản cài mới** với `PUBLIC_URL` của nó (không chuyển bản cài của tunnel sang): connector trong Claude và ChatGPT phải thêm lại, và văn bản đã cấp trên bản tunnel giữ địa chỉ tunnel trong mã QR.
 - Tunnel nhanh (`cloudflared tunnel --url http://localhost:9080`) nhận một địa chỉ mới ở mỗi lần khởi động, nên chỉ dùng cho bản cài bỏ đi. Nếu máy đã có cấu hình `cloudflared` riêng, khởi động nó với một tệp cấu hình rỗng, ví dụ `cloudflared tunnel --config "$(mktemp)" --url http://localhost:9080`; không thì tunnel trả `404`.
 - Khi tunnel đang mở, cả ứng dụng web, `/api`, `/data` và trang đăng nhập đều tới được từ Internet, không chỉ `/mcp`: xem [Địa chỉ công khai](../ARCHITECTURE.md#địa-chỉ-công-khai).
 

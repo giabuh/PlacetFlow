@@ -265,7 +265,7 @@ Mười công cụ làm việc hằng ngày. Mọi công cụ đặt đủ bốn
 | `chuan_bi_bo_sung` | Chuẩn bị | `viec`, `giaTri?` (mã trường → giá trị) | Bước bổ sung của chính người đó. Không có `giaTri`: ý kiến người duyệt và các trường sửa được kèm mã trường, không có mã. Có `giaTri`: thẻ ghi giá trị cũ → mới và mã xác nhận; việc gửi đi mang mọi trường sửa được như trên web. Không có mã (kèm đường dẫn web) khi việc không phải bước bổ sung, có trường tệp đính kèm bắt buộc hoặc được nêu trong `giaTri`; từ chối mã trường lạ, giá trị không hợp lệ (cùng giới hạn như `chuan_bi_gui`), trường bắt buộc còn trống |
 | `xac_nhan` | Ghi | `ma` | Chạy đúng thẻ của chính người đó: gửi đề nghị, duyệt nhanh (chạy lại phép chọn, chỉ duyệt việc còn đủ điều kiện) trả lại hoặc bổ sung (đọc lại việc, chỉ gửi khi vẫn là bước bổ sung của người đó). Báo việc đã làm và việc bỏ qua kèm lý do |
 
-Mã xác nhận có dạng "Mã xác nhận: <8 ký tự hex> (dùng một lần, trong 5 phút).". Ba công cụ nữa dành cho `quan-tri-quy-trinh` thiết kế một quy trình mới (tổng cộng 14). Cả 14 đều được liệt kê cho mọi người đăng nhập; người không có vai trò nhận lời từ chối của route như một câu trả lời thường. Bản nháp lưu bằng bốn route `/api/admin/canvas/nhap` ở mục Khung vẽ.
+Mã xác nhận có dạng "Mã xác nhận: <8 ký tự hex> (dùng một lần, trong 5 phút).". Ba công cụ nữa dành cho `quan-tri-quy-trinh` thiết kế một quy trình mới. Bản nháp lưu bằng bốn route `/api/admin/canvas/nhap` ở mục Khung vẽ.
 
 | Công cụ | Loại | Vào | Cho ra |
 |---|---|---|---|
@@ -274,6 +274,35 @@ Mã xác nhận có dạng "Mã xác nhận: <8 ký tự hex> (dùng một lần
 | `chay_thu_quy_trinh` | Đọc | `nhap`, `ca` (1-12 ca, mỗi ca có giá trị biểu mẫu, tùy chọn giá trị tra và quyết định ở từng bước duyệt) | Mỗi ca: các bước đi qua, lý do nêu ra, kết quả. Bản nháp còn lỗi kiểm tra thì không thử được, công cụ trả các lỗi đó. Chỉ khi thử (không lưu), bản nháp chưa có nhóm quản lý thì dùng nhóm mặc định của khung vẽ (nhóm của người đó) và cho mọi người cùng gửi; câu trả lời nói rõ, người dùng chọn hai mục này trên khung vẽ trước khi triển khai. Dùng hạn mức khung vẽ theo phút của người đó (không có hạn mức riêng) |
 
 Chỉ quy trình mới; bản nháp không bắt đầu từ quy trình đã triển khai. Triển khai là cái bấm của người trên khung vẽ.
+
+**Công cụ theo vai trò (vòng 2).** Tổng 39 công cụ. `tools/list` được tính cho từng yêu cầu theo vai trò của người gọi; công cụ ẩn gọi theo tên trả như công cụ không có. Đây là bộ lọc cho dễ dùng, không phải quy tắc quyền: route vẫn kiểm. "Trưởng" là trưởng đơn vị. Kết quả vẫn là chữ ngắn do công cụ dựng; giá trị nhạy cảm bị che (xem [ADR 0015](adr/0015-mcp.md)).
+
+| Công cụ | Loại | Ai thấy |
+|---|---|---|
+| `hom_nay`, `danh_muc_de_nghi`, `ho_so_cua_toi`, `viec_cho_duyet`, `xem_ho_so`, `van_hanh`, `chuan_bi_gui`, `chuan_bi_duyet`, `chuan_bi_tra_lai`, `chuan_bi_bo_sung`, `xac_nhan` | Đọc, chuẩn bị, xác nhận (chat) | Mọi người |
+| `da_duyet_dang_chay`, `van_ban_cua_toi`, `tong_quan`, `bai_hoc_quy_trinh`, `hop_den`, `do_thi`, `nguoi_va_don_vi` | Đọc | Mọi người (route giới hạn phạm vi) |
+| `ban_tin_rui_ro` | Đọc | Ban Giám đốc, trưởng, quản trị hệ thống |
+| `nhat_ky_tro_ly` | Đọc | Ban Giám đốc, quản trị hệ thống, trưởng |
+| `to_chuc_theo_ngay`, `quy_che` | Đọc | Ban Giám đốc, quản trị quy trình |
+| `ban_do_lien_thong` | Đọc | Ban Giám đốc, quản trị quy trình, quản trị hệ thống, trưởng |
+| `quy_trinh_quan_tri` | Đọc | Quản trị quy trình, Ban Giám đốc |
+| `mo_ta_quy_trinh`, `danh_muc_thiet_ke`, `soan_quy_trinh`, `chay_thu_quy_trinh` | Đọc, bản nháp | Quản trị quy trình |
+| `suc_khoe_he_thong`, `danh_muc_plugin` | Đọc | Quản trị hệ thống |
+| `chuan_bi_nhac_duyet` | Chuẩn bị (thẻ chat, mã 5 phút) | Ban Giám đốc, trưởng |
+| `chuan_bi_van_ban`, `chuan_bi_lien_thong` | Thẻ web | Mọi người (route kiểm quyền) |
+| `chuan_bi_xu_ly_ban_tin`, `chuan_bi_cau_hinh` | Thẻ web | Ban Giám đốc |
+| `chuan_bi_quy_che`, `chuan_bi_quy_trinh` | Thẻ web | Quản trị quy trình |
+| `chuan_bi_to_chuc`, `chuan_bi_plugin` | Thẻ web | Quản trị hệ thống |
+
+Không bao giờ là công cụ: đặt mật khẩu, bí mật của plugin, manifest dán hay cài plugin bằng địa chỉ, tải tệp lên, route gọi mô hình trong (Hỏi đáp, ánh xạ cột bằng AI, đề xuất liên kết quy chế), triển khai quy trình thô, route công khai và máy–máy.
+
+**Thẻ web.** Công cụ thẻ web không chạy gì; nó trả chữ, đường dẫn `${PUBLIC_URL}/#/xac-nhan/<mã>` và nói rõ chưa làm gì, thẻ hết hạn sau 30 phút. Ba route dưới đây được đăng ký cùng cửa MCP (`MCP_ENABLED=1`), cần token web của người đăng nhập; token MCP nhận `403`. Thẻ gắn người tạo, dùng một lần, tối đa 20 thẻ mở mỗi người.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/the/:id` | Người đã chuẩn bị thẻ | | `{ id, kind, title, lines, calls: [{ method, path, body }], expiresAt }`. `404` khi thẻ không có, đã hết hạn, đã dùng hay của người khác |
+| `POST /api/the/:id/xac-nhan` | Người đã chuẩn bị thẻ | | `{ results: [{ method, path, status, message }] }`: các lời gọi chạy tuần tự bằng token của người đó, dừng ở lời gọi không phải 2xx (các lời gọi sau có `status: null`). `404` như trên; `409` "Thẻ này không còn hợp lệ, không có gì được thực hiện." khi một lời gọi không còn nằm trong các đường dẫn loại thẻ cho phép, hay thẻ liên thông không trỏ tới việc của quy trình hệ thống. Thẻ bị đánh dấu đã dùng trước khi chạy, bấm hai lần không chạy hai lần |
+| `POST /api/the/:id/bo` | Người đã chuẩn bị thẻ | | `204`; `404` như trên |
 
 ## Hệ thống và tích hợp
 
