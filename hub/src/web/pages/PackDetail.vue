@@ -3,6 +3,7 @@
 import { ref, computed, watch } from 'vue'
 import { api } from '../lib/api.js'
 import OpenInPlacetFlow from '../components/OpenInPlacetFlow.vue'
+import PackDiagrams from '../components/PackDiagrams.vue'
 
 const props = defineProps({ slug: { type: String, required: true } })
 const d = ref(null)
@@ -45,7 +46,7 @@ const td = 'border-b border-ash px-2.5 py-2 align-top'
         </ul>
 
         <h2 class="mb-2.5 mt-7 font-display text-heading font-semibold">Xem trước sơ đồ</h2>
-        <div id="xem-truoc"></div>
+        <div id="xem-truoc"><PackDiagrams :graphs="d.graphs ?? []" /></div>
 
         <h2 class="mb-2.5 mt-7 font-display text-heading font-semibold">Plugin cần có</h2>
         <p v-if="!d.needs.length" class="text-fog">Gói này không cần plugin nào.</p>
