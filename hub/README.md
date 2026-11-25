@@ -29,7 +29,7 @@ Doanh nghiệp muốn tin kho này thì thêm vào `.env` của lõi: `PLUGIN_CA
 
 1. `node ../scripts/plugin-ky.mjs keygen <thư mục ngoài kho>`.
 2. `wrangler secret put HUB_SIGNING_KEY` với khóa mới, đổi `HUB_KEY_ID` rồi triển khai lại.
-3. Đăng nhập bằng tài khoản người duyệt và ký lại danh mục (`POST /api/review/resign`, cần Origin cùng máy).
+3. Đăng nhập bằng tài khoản người duyệt và bấm **Ký lại danh mục** ở trang Kiểm duyệt (`POST /api/review/resign` bên dưới).
 4. Doanh nghiệp thêm khóa mới vào `PLUGIN_TRUSTED_KEYS` rồi khởi động lại BFF; khóa cũ bỏ đi khi không còn dùng.
 
 ## Hướng dẫn kiểm duyệt
@@ -53,4 +53,4 @@ cd hub
 systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 timeout 600 node --test "test/**/*.test.js" 2>&1 | tail -20
 ```
 
-Kiểm tra từ đầu đến cuối với lõi đang chạy: `CORE_DIR=<thư mục lõi> scripts/e2e-core.sh` (cần `wrangler dev --ip 0.0.0.0` đã nạp dữ liệu mẫu; tạm sửa `.env` của lõi rồi khôi phục khi thoát).
+Kiểm tra từ đầu đến cuối với lõi đang chạy: `CORE_DIR=<thư mục lõi> scripts/e2e-core.sh` (cần `wrangler dev --ip 0.0.0.0` đã nạp dữ liệu mẫu). Script tạm sửa `.env` của lõi, dựng lại container `app` (khoảng một phút ngừng phục vụ) và khôi phục rồi dựng lại lần nữa khi thoát.

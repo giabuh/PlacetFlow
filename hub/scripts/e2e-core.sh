@@ -18,14 +18,16 @@ set -a; . ./.env; set +a
 PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 ADMIN_USER=${E2E_ADMIN_USER:-qt.hethong}
-# Installing a pack needs the three roles quan-tri-he-thong, ban-giam-doc and quan-tri-quy-trinh at once.
-PACK_USER=${E2E_PACK_USER:-quan.tri}
-PACK_PASS=${E2E_PACK_PASSWORD:-${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}}
+# The pack preview needs quan-tri-he-thong, ban-giam-doc and quan-tri-quy-trinh at once (app/server/goi/routes.js NEEDS). In the demo realms
+# only `admin` has them (a composite role); a clean stack (--sach) uses quan.tri instead: set E2E_PACK_USER and E2E_PACK_PASSWORD.
+PACK_USER=${E2E_PACK_USER:-admin}
+PACK_PASS=${E2E_PACK_PASSWORD:-$DEMO_USER_PASSWORD}
 TMP=$(mktemp -d)
 ENV_BAK=$TMP/env.bak
 CODE=; BODY=
 cp .env "$ENV_BAK"
 OVERRIDE=
+COMPOSE_ORIG=${COMPOSE_FILE:-docker-compose.yml:app/compose.yml}
 
 token() { # USER PASSWORD
   curl -sf "$PUB/auth/realms/placetflow/protocol/openid-connect/token" -d grant_type=password -d client_id=placetflow-web \
@@ -37,16 +39,20 @@ req() { # TOKEN METHOD PATH [json]
   CODE=${out##*$'\n'}; BODY=${out%$'\n'*}
 }
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (cần $2, nhận được $3)" >&2; echo "     phản hồi: ${BODY:0:300}" >&2; exit 1; fi; }
-recreate_app() { docker compose ${OVERRIDE:+-f docker-compose.yml -f "$OVERRIDE"} up -d --wait --force-recreate app >/dev/null; }
+# Keeps the .env COMPOSE_FILE (the app service lives in app/compose.yml) and appends the scratch override when there is one.
+recreate_app() { COMPOSE_FILE="$COMPOSE_ORIG${OVERRIDE:+:$OVERRIDE}" docker compose up -d --wait --force-recreate app >/dev/null; }
 cleanup() {
   local rc=$?
   trap - EXIT; set +e
-  cp "$ENV_BAK" .env && recreate_app 2>/dev/null || echo "CẢNH BÁO: chưa khôi phục được .env hoặc dựng lại app; kiểm tra $CORE/.env." >&2
-  rm -rf "$TMP"
+  OVERRIDE= # the real container must not keep the scratch extra_hosts
+  if cp "$ENV_BAK" .env && recreate_app 2>/dev/null; then rm -rf "$TMP"
+  else echo "CẢNH BÁO: chưa khôi phục được .env hoặc dựng lại app; bản sao lưu .env nằm ở $ENV_BAK (giữ nguyên), kiểm tra $CORE/.env." >&2; [ "$rc" = 0 ] && rc=1; fi
   [ "$rc" = 0 ] && echo "Mọi kiểm tra kho cộng đồng đều đạt" || echo "Kho cộng đồng: có bước không đạt" >&2
   exit "$rc"
 }
 trap cleanup EXIT
+trap "exit 130" INT
+trap "exit 143" TERM
 
 # --- 1. The hub answers, and its key is the one it serves at /api/trust.
 curl -sf "$HUB/api/trust" > "$TMP/trust.json" || die "hub không trả lời ở $HUB (chạy wrangler dev --ip 0.0.0.0)."
