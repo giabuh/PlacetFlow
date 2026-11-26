@@ -22,12 +22,12 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |
 | `quay.io/keycloak/keycloak:26.0` | `docker-compose.yml` | Apache-2.0 |
 
-## Thư viện npm theo giấy phép (502 gói)
+## Thư viện npm theo giấy phép (508 gói)
 
 | Giấy phép | Số gói |
 |---|---|
-| MIT | 386 |
-| Apache-2.0 | 25 |
+| MIT | 389 |
+| Apache-2.0 | 28 |
 | MPL-2.0 | 24 |
 | ISC | 23 |
 | LGPL-3.0-or-later | 10 |
@@ -69,8 +69,12 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @fastify/rate-limit | 10.3.0 | MIT |
 | @fastify/send | 4.2.0 | MIT |
 | @fastify/static | 10.1.7 | MIT |
+| @hono/node-server | 2.1.8 | MIT |
 | @jridgewell/resolve-uri | 3.1.3 | MIT |
 | @lukeed/ms | 2.0.2 | MIT |
+| @modelcontextprotocol/core | 2.4.0 | Apache-2.0 |
+| @modelcontextprotocol/node | 2.1.2 | Apache-2.0 |
+| @modelcontextprotocol/server | 2.4.0 | Apache-2.0 |
 | @napi-rs/canvas-android-arm64 | 1.1.0 | MIT |
 | @napi-rs/canvas-darwin-arm64 | 1.1.0 | MIT |
 | @napi-rs/canvas-darwin-x64 | 1.1.0 | MIT |
@@ -180,6 +184,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | find-up | 4.1.0 | MIT |
 | get-caller-file | 2.0.5 | ISC |
 | glob | 13.0.6 | BlueOak-1.0.0 |
+| hono | 4.13.18 | MIT |
 | hookable | 5.5.3 | MIT |
 | http-errors | 2.0.1 | MIT |
 | inherits | 2.0.4 | ISC |
@@ -279,6 +284,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | y18n | 4.0.3 | ISC |
 | yargs-parser | 18.1.3 | ISC |
 | yargs | 15.4.1 | MIT |
+| zod | 4.6.7 | MIT |
 
 ## Thư viện chỉ dùng khi build
 

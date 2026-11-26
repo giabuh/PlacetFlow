@@ -76,7 +76,7 @@ Gốc `app/server/` nay chỉ còn `index.js` (lắp ráp) và `errors.js` (lỗ
 
 ## Luồng token
 
-Mọi truy cập từ trình duyệt và bên ngoài đi qua một cổng APISIX (`:9080`). Token của realm `placetflow` có issuer cố định `${PUBLIC_URL}/auth/realms/placetflow` (đặt qua `frontendUrl` của realm và biến `TOKEN_ISSUER` của BFF/PostgREST), dù token được cấp qua lời gọi từ trình duyệt ở `:9080/auth` hay từ container nội bộ `keycloak:8080/auth`. Có ba danh tính cầm token: người dùng, dịch vụ `placetflow-bff` và dịch vụ `placetflow-users`.
+Mọi truy cập từ trình duyệt và bên ngoài đi qua một cổng APISIX (`:9080`). Token của realm `placetflow` có issuer cố định `${PUBLIC_URL}/auth/realms/placetflow` (đặt qua `frontendUrl` của realm và biến `TOKEN_ISSUER` của BFF/PostgREST), dù token được cấp qua lời gọi từ trình duyệt ở `:9080/auth` hay từ container nội bộ `keycloak:8080/auth`. Có ba danh tính cầm token: người dùng, dịch vụ `placetflow-bff` và dịch vụ `placetflow-users`. Khi bật cửa MCP có thêm token của ứng dụng khách AI (dòng cuối bảng).
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
@@ -85,6 +85,7 @@ Mọi truy cập từ trình duyệt và bên ngoài đi qua một cổng APISIX
 | `placetflow-users` | Client credentials, client `placetflow-users` | `/identity/*` (Keycloak Admin REST của realm `placetflow`) để BFF quản lý người dùng, vai trò và client `plugin-*` (thêm `view-clients`, `manage-clients`; cổng chỉ cho đường của client `plugin-*`, kể cả xóa `DELETE /clients/plugin-<id>` khi gỡ cài đặt) | Chỉ BFF giữ `USERS_CLIENT_SECRET`; APISIX chỉ cho phép đúng cặp phương thức + URI trong danh sách cho phép, và thân của lệnh tạo vai trò, tạo hoặc sửa người dùng chỉ được mang các khóa BFF gửi (không vai trò gộp, không mật khẩu, nhóm hay thuộc tính, không tên `service-account-*`) |
 | `plugin-<id>` (mỗi plugin một client) | Client credentials, client `plugin-<id>`, không có vai trò nào | Chỉ `/api/plugin/jobs/*` của BFF (qua cổng, token Keycloak) | Chỉ dịch vụ plugin giữ secret; token plugin bị mọi route `/api` khác từ chối (403), xem [ADR 0012](adr/0012-plugin-ngoai-loi.md) |
 | Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` đi qua APISIX tới BFF. BFF tự gọi hàm `verify_document` bằng token `placetflow-bff`, giới hạn 30 lần/phút theo địa chỉ IP thật từ APISIX (`trustProxy: true`) | BFF: chỉ trả loại văn bản, đơn vị, họ tên người nhận và hạn dùng (bộ mẫu trường: họ tên viết tắt, 4 số cuối MSSV), không có trang liệt kê; APISIX chỉ mở `/auth/realms/placetflow*` và `/auth/resources/*`, chặn mọi đường dẫn khác dưới `/auth` và tham số `;` (403) |
+| Ứng dụng khách AI (Claude, ChatGPT), chỉ khi `MCP_ENABLED=1` | Đăng nhập Keycloak qua `/auth`, client công khai `placetflow-mcp` (PKCE, có màn hình đồng ý). Token có `aud` = `${PUBLIC_URL}/mcp` và `azp` = `placetflow-mcp`, không mang vai trò nào và không có claim `role` | `/mcp` và không gì khác | BFF: `/api/*` trả `403` cho mọi token có `azp` = `placetflow-mcp`, cả khi cửa MCP tắt; APISIX: `/data/*` trả `403` cho token đó; Keycloak: API tài khoản từ chối vì token không có audience `account` |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 BFF kiểm tra quyền trên từng task Flowable (`allowedTask`) vì Flowable chỉ biết một tài khoản quản trị chung cho mọi người dùng.
@@ -313,7 +314,45 @@ Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `
 3. Phần lỗi giữ nguyên bản đặc tả và báo `failed`; các phần sau vẫn chạy trừ khi phần đầu lỗi hoặc mô hình không trả lời.
 4. Bản đặc tả gửi tới `POST /api/admin/canvas/from-spec`: `normalizeSpec` rồi `specToGraph` (`canvas/spec.js`, độ lượng: phần thiếu hoặc không vẽ được thì bỏ kèm ghi chú). Máy chủ trả sơ đồ cùng ghi chú gắn vào từng khối và tiêu chí đề xuất; trình duyệt thay sơ đồ trên khung vẽ, giữ nguyên nhóm quản lý hiện có, và lưu ghi chú cạnh bản nháp (`goiY`). Người sửa, chạy thử và triển khai qua các route của khung vẽ, vốn không biết gì về trợ lý. Bản nháp biểu mẫu cũ chưa lưu được đổi sang khung vẽ khi mở (`model/old-draft.js`, cũng qua `from-spec`).
 
+**Mô hình ngoài ngồi cùng ghế.** Qua cửa MCP ([Cửa MCP](#cửa-mcp-tầng-3)), quản trị quy trình có thể để Claude hay ChatGPT làm vai mô hình trong cùng luồng này: ba công cụ gửi ba phần với đúng hình tham số mà mô hình trong ứng dụng dùng (`PARAMETERS` ở `builder/proposal-prompts.js`), và đi qua cùng `repairPart`, `from-spec`, `check` và `try-batch`. Khác biệt: mô hình ngoài không nhận lời nhắc của ứng dụng mà nhận mô tả công cụ, và phần nào bị bỏ hoàn toàn thì bản nháp vẫn giữ (ghi chú `part_failed`) để gửi lại phần đó. Kết quả không về trình duyệt mà vào một bản nháp phía máy chủ (`api.ban_nhap_quy_trinh`, chỉ vai dịch vụ, tối đa 20 bản mỗi người, bản quá 30 ngày bị xóa khi có lần ghi; chỉ quy trình mới) mở trên khung vẽ qua `#/khung-ve?ban-nhap=<mã>` như một thiết kế từ AI ngoài. Triển khai vẫn là cái bấm của người trên web.
+
 **Quy tắc không triển khai.** Trợ lý không có đường tới `deploy`: không gọi route triển khai, không đặt nhóm quản lý, ai được gửi, `missingOk`, sổ ngân sách hay bật AI; tiêu chí đề xuất nằm bên cạnh sơ đồ. Sơ đồ phát ra từ trợ lý và từ bàn tay người qua cùng một bộ kiểm tra. Bộ kiểm tra chung: `checkGraph` trong `app/server/canvas/check.js`.
+
+## Cửa MCP (Tầng 3)
+
+Cửa MCP cho một người trong tổ chức thêm PlacetFlow làm connector trong Claude (claude.ai, Claude Code) hoặc ChatGPT, đăng nhập bằng tài khoản PlacetFlow của mình rồi làm việc hằng ngày bằng lời: cùng việc Tầng 2 làm trên màn hình, dưới cùng quyền. Cửa chỉ tồn tại khi `MCP_ENABLED=1` (mặc định tắt); tắt thì các route không được đăng ký và trả `404`.
+
+```
+Claude.ai / ChatGPT / Claude Code
+        │ HTTPS, bearer token với aud = ${PUBLIC_URL}/mcp, azp = placetflow-mcp
+        ▼
+APISIX ── /auth/realms/placetflow* ──► Keycloak (client placetflow-mcp)
+        │ /mcp, /.well-known/oauth-protected-resource*   (tuyến bắt tất cả sẵn có)
+        ▼
+app (Fastify)
+  server/mcp/  kiểm token → người → đổi sang token web của chính người đó (tokenFor, có nhớ)
+        │ app.inject với token web đó
+        ▼
+  các route /api/* sẵn có → Flowable, PostgREST (row-level security), hộp đen
+```
+
+Đường đi của token:
+
+1. **Đăng nhập.** Ứng dụng khách đọc `/.well-known/oauth-protected-resource/mcp` để biết máy chủ cấp token là Keycloak, rồi đăng nhập với client `placetflow-mcp` mà người dùng gõ mã một lần. Client này công khai, chỉ có luồng chuẩn với PKCE S256, bắt màn hình đồng ý, không mang vai trò nào (`fullScopeAllowed: false`, bỏ scope `roles`); chỉ các địa chỉ chuyển hướng đã đăng ký (claude.ai, chatgpt.com, `localhost`) nhận được token. Không có đăng ký client tự động: Keycloak 26.0 giữ nguyên.
+2. **Vào cửa.** `/mcp` chỉ nhận token khi chữ ký đúng (cùng JWKS với `/api`), issuer là `TOKEN_ISSUER`, `aud` có `${PUBLIC_URL}/mcp` và `azp` là `placetflow-mcp`. Sai một điều kiện: `401` kèm `WWW-Authenticate: Bearer resource_metadata="…"`.
+3. **Làm thay người đó.** Mỗi lần gọi công cụ, máy chủ đổi `sub` của token MCP lấy token web của chính người ấy (đổi token cũ của Keycloak, `tokenFor`; nhớ theo người đến trước hạn 30 giây) rồi gọi các route `/api/*` sẵn có bằng `app.inject`. Không có quy tắc quyền nào viết lại: nếu route từ chối thì người đó không có quyền. Đổi token lỗi (tài khoản bị khóa) thì công cụ báo "Chưa xác nhận được tài khoản của bạn, hãy kết nối lại.".
+
+Danh sách công cụ là danh sách cho phép: cái gì không có công cụ thì không với tới được từ ứng dụng khách AI, dù đã đăng nhập hợp lệ. Có 39 công cụ, bảng theo vai trò ở [API_REFERENCE.md](API_REFERENCE.md#cửa-mcp): 11 công cụ việc hằng ngày (đọc, chuẩn bị, xác nhận), 3 công cụ thiết kế quy trình mới từ cuộc trò chuyện (xem [Trợ lý gợi ý quy trình](#trợ-lý-gợi-ý-quy-trình)), 16 công cụ đọc rộng hơn (đã duyệt còn chạy, văn bản, tổng quan, bài học, bản tin rủi ro, hộp đen, đồ thị, liên thông, quy chế, quản trị quy trình, hệ thống, người và đơn vị, plugin, nhật ký trợ lý), nhắc người duyệt (thẻ chat) và 8 công cụ thẻ web. `tools/list` được lọc theo vai trò của người gọi (chỉ để dễ dùng, route vẫn kiểm quyền); route mà tầng này được gọi nằm ở một chỗ, `server/mcp/reach.js`.
+
+**Ghi theo hai bước.** Công cụ `chuan_bi_*` chỉ dựng một thẻ (việc sẽ làm, việc bị để lại và vì sao) và một mã dùng một lần; `xac_nhan` chạy đúng thẻ đó. Thẻ nằm trong bộ nhớ của app, gắn với người chuẩn bị, dùng một lần, sống 5 phút, mỗi người tối đa 5 thẻ mở (thẻ cũ nhất bị bỏ); khởi động lại là mất thẻ. Duyệt từ cuộc trò chuyện chỉ đi qua điều kiện của duyệt nhanh trên web (bước duyệt, AI đánh giá Hợp lệ, tác động tính được và không Cao hay Nghiêm trọng, trong ngân sách); `xac_nhan` chạy lại phép chọn đó và chỉ duyệt các việc còn đủ điều kiện, nêu từng việc bị bỏ kèm lý do. Người gửi cũng trả lời được hồ sơ bị trả lại từ cuộc trò chuyện: `chuan_bi_bo_sung` dựng thẻ có ý kiến người duyệt và giá trị cũ, mới của từng trường sửa, `xac_nhan` gửi lại đúng các giá trị đó; chỉ bổ sung cần tệp đính kèm là phải làm trên web. Việc tác động cao, việc tác động không tính được và mọi việc của quy trình hệ thống không có quyết định nào từ cuộc trò chuyện: chỉ có đường dẫn sang web. Máy chủ không phân biệt được ai nói "xác nhận", người hay mô hình, nên chặn nằm ở giới hạn của thẻ, không ở hộp thoại của ứng dụng khách ([LIMITATIONS.md](LIMITATIONS.md)).
+
+**Dấu vết.** Mỗi lần gọi công cụ ghi một dòng vào `api.tro_ly_nhat_ky` với `kenh = 'mcp'` (tên công cụ và mã việc, không có nội dung người viết), giữ 180 ngày. Quyết định chi tiền mà hộp đen niêm phong mang thêm dấu `troLy.kenh = 'mcp'`; trang Hộp đen hiện "Quyết định qua MCP". Giới hạn: 60 yêu cầu mỗi phút cho mỗi người ở `/mcp`; `aiLimit` của các route AI cũng tính theo người đăng nhập thay vì theo địa chỉ, để người dùng MCP (cùng đi qua `app.inject`) không dùng chung một thùng.
+
+**Thẻ web (việc quản trị).** Công cụ `chuan_bi_*` của lớp quản trị không chạy gì: nó đọc hiện trạng, dựng thẻ (`lines` do máy chủ suy ra từ `calls`) và trả đường dẫn `${PUBLIC_URL}/#/xac-nhan/<mã>`. Người đăng nhập mở trang `web/src/features/mcp/`, đọc giá trị đầy đủ và bấm **Xác nhận**; `POST /api/the/:id/xac-nhan` đánh dấu đã dùng, kiểm lại từng lời gọi với các cặp đường dẫn mà loại thẻ cho phép, rồi chạy tuần tự bằng `app.inject` với token web của người đó, dừng ở lời gọi lỗi đầu tiên. Thẻ gắn người, dùng một lần, sống 30 phút, tối đa 20 thẻ mở, nằm trong bộ nhớ app. Token MCP không gọi được các route này.
+
+**Che giá trị nhạy cảm.** `server/mcp/che.js` che từng giá trị (e-mail, điện thoại, tài khoản, mã số thuế, CCCD, MSSV) trước khi vào kết quả công cụ; số tiền và mã mô hình phải gửi lại không bị che; trang thẻ web hiện đủ.
+
+Lý do chọn và các phương án khác: [ADR 0015](adr/0015-mcp.md).
 
 ## AI trong PlacetFlow
 
@@ -337,8 +376,17 @@ AI trong PlacetFlow chỉ đề xuất, tóm tắt và diễn đạt. Năm đi�
 | Nghĩa cột khi đăng ký nguồn (`ekg/mapping.js`) | Đề xuất loại thực thể, cột khóa, nghĩa cột, đơn vị | Tên, nhãn, kiểu cột và dạng dữ liệu của tối đa 50 dòng, không giá trị | Kiểm theo từ vựng; không lưu gì; quản trị sửa, trưởng đơn vị sở hữu duyệt | Luật theo tên cột | Chưa |
 | Liên kết quy chế (`ekg/quy-che.js`) | Chọn tối đa 3 dòng luật hay bước duyệt cho một Điều | Chữ của Điều và danh sách ứng viên thật | Mã ngoài danh sách bị bỏ; lưu là đề xuất, chỉ có hiệu lực khi người xác nhận | Đề xuất theo từ khóa | Chưa |
 | Gợi ý khi cài gói ngành (`goi/de-xuat.js`) | Gợi ý quy trình nên vẽ trước, nhận xét cách bố trí | `mo-ta.txt`, phòng ban, chức vụ, định mức, không họ tên | Chỉ trả chữ, không có đường tới triển khai; người vẽ và triển khai trên khung vẽ | Không có gợi ý | Chưa |
+| Thiết kế quy trình từ cửa MCP (`mcp/tools/thiet-ke.js`, `canvas/nhap`) | Mô hình ngoài gửi ba phần của quy trình mới, rồi chạy thử 1-12 ca mẫu | Người dùng nhận danh mục thiết kế (nhãn nguồn, cột, từ vựng, vai trò, mẫu văn bản; không dòng dữ liệu, không tên người) và mô tả của chính họ | Cùng `repairPart`, `from-spec` và `check` với trợ lý trong ứng dụng; chỉ `quan-tri-quy-trinh`; không có đường tới triển khai | Công cụ báo phần nào cần gửi lại; bản nháp vẫn giữ | Chưa |
+| Cửa MCP (`mcp/`) | Mô hình ngoài (Claude, ChatGPT) gọi 39 công cụ thay người đã đăng nhập (theo vai trò): đọc, chuẩn bị rồi (sau lời "đồng ý" của người) xác nhận một việc ghi hằng ngày; việc quản trị chỉ chuẩn bị thẻ để người xác nhận trên web | Chỉ chữ ngắn do công cụ dựng từ màn hình của người đó: tối đa 20 dòng và 8000 ký tự mỗi kết quả, không nội dung tệp, không dòng dữ liệu tra từ phòng ban; e-mail, điện thoại, tài khoản, mã số thuế, CCCD, MSSV bị che; chữ người gửi viết được ghi rõ là dữ liệu | Danh sách công cụ cố định; thẻ gắn người, dùng một lần, 5 phút; duyệt chỉ qua điều kiện duyệt nhanh; mọi quyền do route `/api` kiểm bằng token của chính người đó | Công cụ trả thông báo thường; việc không xác nhận được thì chuyển sang web | Chưa |
 
 Không dùng AI: so khớp tên nhà cung cấp, phát hiện dữ liệu lệch, bài học (gom lý do theo từ), số liệu Tổng quan và mọi mức của bảng tác động. "Chưa" ở cột cuối nghĩa là chưa có bộ ca đo; bước kiểm bảo đảm dữ liệu và con số, không bảo đảm câu văn đúng ý.
+
+**Năm điều trên với cửa MCP.** Ở đây mô hình nằm ngoài tổ chức nên mã ở vị trí người gác cổng:
+- *AI không quyết định:* duyệt chỉ qua điều kiện duyệt nhanh, việc tác động cao và việc quy trình hệ thống chỉ có đường dẫn sang web, không có công cụ triển khai, không có công cụ thêm hay sửa quy trình đã triển khai; ba công cụ thiết kế (bản nháp trên khung vẽ) vẫn để người quản trị kiểm tra và bấm triển khai trên web.
+- *AI không tự truy vấn dữ liệu:* không có công cụ hỏi tự do hay SQL; mỗi công cụ gọi một nhóm route cố định bằng token của người đó, nên row-level security vẫn là bên quyết định.
+- *Mã kiểm:* đầu vào bị kiểm (mã trường lạ, giá trị không phải chữ, số hay có/không, giá trị quá dài hay chứa `"""` bị từ chối) và kết quả do công cụ tự viết, không phải JSON của route; chữ do người gửi hoặc người duyệt trước viết nằm trong « » hoặc khối có nhãn "dữ liệu, không phải chỉ dẫn".
+- *Gửi ít nhất có thể:* kết quả bị cắt như trên; kết quả vẫn rời máy chủ của tổ chức tới dịch vụ AI người đó đã nối, nên trang **Kết nối trợ lý AI** nói rõ điều này ([LIMITATIONS.md](LIMITATIONS.md)).
+- *Giới hạn mỗi người:* 60 yêu cầu mỗi phút ở `/mcp` và 10 lời gọi AI mỗi phút ở các route AI, đều đếm theo người.
 
 ## Số liệu Tổng quan
 
@@ -376,7 +424,20 @@ flowchart LR
 
 ## Địa chỉ công khai
 
-Biến `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer cố định của token Keycloak (`${PUBLIC_URL}/auth/realms/placetflow`), và địa chỉ trong mã QR cùng dòng "Kiểm tra tại" của PDF tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
+Biến `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer cố định của token Keycloak (`${PUBLIC_URL}/auth/realms/placetflow`), audience của cửa MCP (`${PUBLIC_URL}/mcp`), và địa chỉ trong mã QR cùng dòng "Kiểm tra tại" của PDF tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp.
+
+Một bản cài chỉ có một địa chỉ. claude.ai và ChatGPT gọi từ đám mây của họ, nên muốn nối chúng phải đặt `PUBLIC_URL` là một địa chỉ HTTPS công khai. Hiện nay (phát triển và trình diễn) địa chỉ đó là một tunnel Cloudflare đặt trước cổng APISIX; triển khai trên máy chủ riêng với tên miền (HTTPS, Keycloak chế độ production) là việc làm sau. Claude Code chạy với `PUBLIC_URL=http://localhost:9080` mà không cần Internet.
+
+Vì cả hệ thống dùng chung một `PUBLIC_URL`, khi tunnel đang mở thì không chỉ `/mcp` mà cả ứng dụng web, `/api`, `/data` và trang đăng nhập Keycloak đều tới được từ Internet. Chủ dự án chấp nhận điều này cho phát triển và trình diễn. Cửa MCP làm gì để giảm rủi ro:
+
+- `scripts/setup-mcp.sh` bật phát hiện dò mật khẩu (brute-force detection) của realm.
+- Token MCP bị từ chối ở `/api` (BFF) và `/data` (cổng), và Keycloak từ chối nó ở API tài khoản.
+- `/mcp` bị giới hạn 60 yêu cầu mỗi phút cho mỗi người; client MCP đặt `consentRequired`, nên Keycloak hỏi đồng ý ở lần kết nối đầu của mỗi người (đã kiểm: hỏi một lần, gỡ ứng dụng thì token làm mới hết hiệu lực).
+- Cổng đọc mọi token ở `Authorization` (không phân biệt hoa thường của scheme) và `X-Access-Token` khi áp các điều kiện claim.
+
+Điều vẫn yếu khi mở ra Internet: Keycloak chạy `start-dev`; client `placetflow-web` còn cho phép luồng mật khẩu (các script dùng); cổng không lọc nội dung; chưa bật xác thực S3. Chi tiết và phần chưa kiểm: [LIMITATIONS.md](LIMITATIONS.md).
+
+Địa chỉ của một bản cài được cố định ở lần chạy đầu (`frontendUrl` của realm, địa chỉ chuyển hướng của client web), trong khi tunnel nhanh của Cloudflare đổi địa chỉ ở mỗi lần khởi động. Vì vậy dùng một tên máy không đổi (tunnel có tên trên tên miền của tổ chức); cách làm và chỗ dùng tunnel nhanh cho bản cài bỏ đi: [CONFIGURATION.md](guides/CONFIGURATION.md).
 
 Tên tổ chức, 10 từ ngữ và công tắc quốc hiệu nằm trong một dòng của `api.cau_hinh`, chỉ BFF đọc và ghi; `PUT /api/admin/config` dành cho `ban-giam-doc`. `loadConfig` giữ 30 giây và không bao giờ làm hỏng một route. Riêng bước `issue` đọc mới, và thêm `org_name` vào `metadata` của văn bản: chuỗi băm phủ `metadata`, nên giấy và trang kiểm chứng luôn cùng một tên, và các dòng cũ không đổi băm. Vai trò và nguồn của trường nằm trong `app/sql/demo/`; nguồn riêng của tổ chức nằm trong `app/sql/to-chuc/`, được git bỏ qua. Nếu đọc cấu hình lỗi ở bước `issue`, `issue` bị từ chối và đề nghị quay về người duyệt, không thử lại.
 
@@ -419,3 +480,4 @@ Bảng này ghi những gì kho mã nguồn có, không thêm tính năng nào. 
 | [0008](adr/0008-moc-so-ghi.md) | Mốc sổ ghi trên giấy và trên máy người kiểm tra |
 | [0009](adr/0009-hop-den-quyet-dinh.md) | Hộp đen quyết định trong sổ ghi |
 | [0010](adr/0010-ban-sao-so.md) | Bản sao số: đọc bằng quyền người dùng, xuất chuẩn mở, SSE qua `fetch` |
+| [0015](adr/0015-mcp.md) | Cửa MCP: client Keycloak đăng ký sẵn, nằm trong app, ghi hai bước có chặn; vòng 2: lọc theo vai trò, che giá trị, thẻ web cho việc quản trị |

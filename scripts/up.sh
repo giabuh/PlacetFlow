@@ -39,6 +39,7 @@ else
   ./scripts/setup-passkey.sh || echo "Cảnh báo: chưa bật được passkey cho tới khi chạy lại: ./scripts/setup-passkey.sh" >&2
 fi
 case ",${COMPOSE_PROFILES:-}," in *,chat,*) ./scripts/setup-chat.sh ;; esac
+if [ "${MCP_ENABLED:-}" = 1 ]; then ./scripts/setup-mcp.sh; fi
 
 # Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.
 if command -v node >/dev/null; then

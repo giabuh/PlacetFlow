@@ -94,3 +94,6 @@ export const deviceLines = (thietBi) => Object.entries(thietBi ?? {}).map(([id, 
   id,
   text: `${KIND[v?.kind] ?? 'Giá trị'}: ${v?.loi ? 'không đọc được lúc niêm phong' : Array.isArray(v?.sha256) ? `${v.sha256.length} mã băm` : v?.value ?? ''}`,
 }))
+
+// One line under a sealed decision: made through the MCP door, or only prepared by the assistant (body.troLy, spec "Trace").
+export const troLyNote = (body) => (!body?.troLy ? '' : body.troLy.kenh === 'mcp' ? 'Quyết định qua MCP' : 'Trợ lý chuẩn bị')

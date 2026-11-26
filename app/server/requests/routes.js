@@ -416,15 +416,16 @@ app.post('/api/tasks/:id', async (req) => {
 })
 
 const MAX_BATCH = 100
-// The assistant's mark on a decision it prepared ({ viec, cau }), checked before anything completes.
+// The assistant's mark on a decision it prepared ({ viec, cau, kenh? }; kenh 'mcp' = confirmed from a chat client), checked before anything completes.
 const TRO_LY_VIEC = ['duyet-nhanh', 'soan-y-kien', 'xep-viec', 'nhac', 'giao-tam']
 function troLyOf(body) {
   const t = body?.troLy
   if (t === undefined || t === null) return undefined
-  if (typeof t !== 'object' || Array.isArray(t) || !TRO_LY_VIEC.includes(t.viec) || typeof t.cau !== 'string' || t.cau.length > 300) {
+  if (typeof t !== 'object' || Array.isArray(t) || !TRO_LY_VIEC.includes(t.viec) || typeof t.cau !== 'string' || t.cau.length > 300
+    || (t.kenh !== undefined && t.kenh !== 'mcp')) {
     throw new HttpError(400, 'Dấu của trợ lý không hợp lệ')
   }
-  return { viec: t.viec, cau: t.cau }
+  return { viec: t.viec, cau: t.cau, ...(t.kenh && { kenh: t.kenh }) }
 }
 
 // Approves many screened requests at once. Only 'hop-le' ones are approved; the rest are reported in `skipped`.

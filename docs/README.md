@@ -42,4 +42,4 @@ Chọn theo vai trò của bạn.
 | [Hạn chế đã biết](LIMITATIONS.md) | Những gì bản hiện tại chưa làm |
 | [Giấy phép bên thứ ba](THIRD_PARTY_LICENSES.md) | Thư viện npm và image Docker kèm giấy phép |
 
-Đóng góp: [CONTRIBUTING.md](../CONTRIBUTING.md). Lịch sử thay đổi: [CHANGELOG.md](../CHANGELOG.md). Bảo mật: [SECURITY.md](../SECURITY.md).
+Đóng góp: [CONTRIBUTING.md](../CONTRIBUTING.md). Lộ trình: [ROADMAP.md](../ROADMAP.md). Lịch sử thay đổi: [CHANGELOG.md](../CHANGELOG.md). Bảo mật: [SECURITY.md](../SECURITY.md).

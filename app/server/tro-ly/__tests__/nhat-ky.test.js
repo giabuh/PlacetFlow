@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createNhatKy, thongKe, KEEP_DAYS } from '../nhat-ky.js'
+import { createNhatKy, thongKe, KEEP_DAYS, KENH } from '../nhat-ky.js'
 
 const DAY = 86_400_000
 
@@ -63,6 +63,14 @@ test('the week reads the command too, so help can be left out of the figures', a
   await createNhatKy({ gw, bffToken: async () => 'svc' }).tuan({ token: 'leader' })
   assert.equal(new URL(`http://x${calls[0].path}`).searchParams.get('select'), 'lenh,cach,ket_qua,ms')
 })
+
+test("the week's figures leave MCP rows out", async () => {
+  const { gw, calls } = fakeGw()
+  await createNhatKy({ gw, bffToken: async () => 'svc' }).tuan({ token: 'leader' })
+  assert.equal(new URL(`http://x${calls[0].path}`).searchParams.get('kenh'), 'neq.mcp')
+})
+
+test('mcp is a channel the log route filters by', () => assert.ok(KENH.includes('mcp')))
 
 test('reading uses the reader own token and only known filters', async () => {
   const { gw, calls } = fakeGw()

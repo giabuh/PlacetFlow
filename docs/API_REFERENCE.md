@@ -6,7 +6,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 ## Quy ước chung
 
 - **Địa chỉ:** mọi lời gọi đi qua cổng APISIX `http://<máy chủ>:9080`. Cổng của ứng dụng không mở ra ngoài.
-- **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `placetflow` cấp (client `placetflow-web`). Thiếu hoặc sai token: `401`. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
+- **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `placetflow` cấp (client `placetflow-web`). Thiếu hoặc sai token: `401`. Token của cửa MCP (`azp` = `placetflow-mcp`) bị từ chối với `403 Token của cửa MCP không dùng được ở đây`, cả khi cửa MCP tắt. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
 - **Lỗi:** JSON `{ "message": "..." }` bằng tiếng Việt, viết cho người dùng đọc. Lỗi `5xx` không lộ chi tiết bên trong (`Lỗi hệ thống, vui lòng thử lại`). Khung vẽ trả thêm `findings` khi sơ đồ có lỗi. Bước duyệt đòi passkey mà token chưa đủ trả `401 { code: "CAN_XAC_THUC_PASSKEY", message: "Bước này cần xác nhận bằng vân tay / Face ID." }` (trường `code` chỉ có ở lỗi này và ở `400` mã `NGUON_KHAC` khi cài plugin); giao diện xác thực lại rồi gửi lại.
 - **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Cài đặt**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
 - **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.js`); `/public/verify/:id` và `/public/to-chuc` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.js`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
@@ -88,6 +88,10 @@ Mọi route khung vẽ cần `quan-tri-quy-trinh`; sửa quy trình đã có c�
 | `POST /api/admin/canvas/try` | `quan-tri-quy-trinh` | Sơ đồ và giá trị thử | Đường đi của một hồ sơ thử qua sơ đồ, không tạo hồ sơ thật |
 | `POST /api/admin/canvas/try-batch` | `quan-tri-quy-trinh` | Sơ đồ và 1-12 bộ giá trị thử | Đường đi của từng bộ giá trị thử, không đọc hồ sơ nào |
 | `POST /api/admin/canvas/import` | `quan-tri-quy-trinh` | Gói tệp BPMN và DMN (tối đa 3 MB) | Sơ đồ đọc từ gói và các tham chiếu chưa khớp với tổ chức |
+| `POST /api/admin/canvas/nhap` | `quan-tri-quy-trinh` | `{ nhap?, phan, noiDung }` | Gửi phần 1-3 của bản nháp quy trình mới (soạn từng phần bằng mã sửa của trợ lý trong ứng dụng); đủ ba phần thì trả thêm kết quả kiểm tra. `404` bản nháp của người khác |
+| `GET /api/admin/canvas/nhap` | `quan-tri-quy-trinh` | Không có | Các bản nháp của chính mình, mới nhất trước |
+| `GET /api/admin/canvas/nhap/:id` | `quan-tri-quy-trinh` | Không có | `{ spec, notes, aiCriteria, ghi }` của một bản nháp để mở trên khung vẽ |
+| `DELETE /api/admin/canvas/nhap/:id` | `quan-tri-quy-trinh` | Không có | Xóa bản nháp |
 | `GET /api/admin/canvas/templates` | `quan-tri-quy-trinh` | Không có | Danh sách quy trình mẫu: mã, tên, mô tả |
 | `GET /api/admin/canvas/templates/:id` | `quan-tri-quy-trinh` | Không có | Sơ đồ của một quy trình mẫu, chưa có mã quy trình |
 | `POST /api/admin/canvas/remap` | `quan-tri-quy-trinh` | `{ graph, mapping }` | Sơ đồ sau khi thay các tham chiếu chưa khớp |
@@ -206,7 +210,7 @@ Mọi lần đọc đồ thị ở đây chạy bằng token của người hỏ
 | `GET /api/tro-ly/suy-luan` | Như trên | `?cau=` | Luồng `text/event-stream` của cùng câu hỏi: mỗi bước một sự kiện `buoc` `{ ma, loai, trangThai, nhan, chiTiet?, nut? }` (`loai` là `hieu`, tên công cụ, `viet` hoặc `de-nghi`) (`trangThai` là `dang`, `xong` hoặc `loi`; `nut` là các nút đồ thị bước đó đọc `{ key, kind, nhan }`), rồi `ket-qua` là câu trả lời như `POST /api/tro-ly` cộng `deNghi`, hoặc `loi` `{ message }`. Câu định chi tiền (`chi` khác null) luôn đọc ngân sách của đơn vị, các lần chi cùng loại đã duyệt và lý do hay bị trả; `chi.goiY` là chip ngân sách, giá, thẩm quyền, lý do. `deNghi` `{ processId, key, name, values, conThieu, buocDuyet, dieu, boi, aiNgoai? }` là bản nháp đề nghị trong các quy trình người hỏi được gửi, chưa gửi đi; `null` khi không phải câu định chi hoặc không có quy trình phù hợp. Câu ngắn hoặc dài quá: `400` trước khi mở luồng. Với `&trang=hop-viec`, `trang=ho-so&id=` hoặc `trang=tong-quan`, câu nhờ làm việc (duyệt nhanh nhóm hồ sơ, trả lại hoặc từ chối hồ sơ đang mở, xếp việc, nhắc, giao tạm) không qua Hỏi đáp: một bước `lam-giup` rồi `ket-qua` có `cach: 'lam-giup'` và `hanhDong` `{ viec, tieuDe, muc, boQua, tong?, xacNhan, phu?, mau?, troLy }`, là thẻ để người hỏi xem lại. Không có gì chạy cho tới khi người hỏi xác nhận; `xacNhan` nêu route có sẵn mà nút xác nhận gọi (`url`, `body`, `cach` là `mot-lan`, `tung-dong`, `dien` hoặc `sap-xep`) |
 | `GET /api/tro-ly/goi-y-viec` | Như trên | `?trang=hop-viec` | `{ cau, nhan }` khi có từ 2 hồ sơ duyệt nhanh được, ngược lại `{}` |
 | `GET /api/tro-ly/nhat-ky/quyen` | Người đăng nhập | | `{ xem }`: người này đọc được nhật ký trợ lý không (Ban Giám đốc, quản trị hệ thống, trưởng đơn vị); lỗi đọc thì `{ xem: false }` |
-| `GET /api/tro-ly/nhat-ky` | Ban Giám đốc, quản trị hệ thống, trưởng đơn vị | query `donVi` (mã), `kenh` (`web` \| `rieng` \| `kenh` \| `lenh`), `ketQua` | `{ items: [{ id, at, username, ho_ten, don_vi, kenh, kenh_ten, lenh, cau_hoi, tra_loi, cach, ket_qua, so_can_cu, ms }], thongKe: { tong, theoLuat, trungViMs, p95Ms, chuaTraLoi } }`: 100 dòng mới nhất theo quyền (trưởng đơn vị: câu hỏi của đơn vị mình, `tra_loi` rỗng); số liệu 7 ngày. `400`, `403` |
+| `GET /api/tro-ly/nhat-ky` | Ban Giám đốc, quản trị hệ thống, trưởng đơn vị | query `donVi` (mã), `kenh` (`web` \| `rieng` \| `kenh` \| `lenh` \| `mcp`), `ketQua` | `{ items: [{ id, at, username, ho_ten, don_vi, kenh, kenh_ten, lenh, cau_hoi, tra_loi, cach, ket_qua, so_can_cu, ms }], thongKe: { tong, theoLuat, trungViMs, p95Ms, chuaTraLoi } }`: 100 dòng mới nhất theo quyền (trưởng đơn vị: câu hỏi của đơn vị mình, `tra_loi` rỗng); số liệu 7 ngày. `400`, `403` |
 | `GET /api/hoi-dap/nut/:key` | Người đăng nhập | khóa tối đa 300 ký tự | `{ key, kind, kindLabel, label, facts: [{ name, value }], links: [{ edge, edgeLabel, key, kind, kindLabel, label }] }`: thẻ của một nút được trích dẫn. `404 Không có dữ liệu này hoặc bạn không được xem`, `502` |
 | `GET /api/hop-den` | Người đăng nhập; chỉ thấy bản ghi của mình, `ban-giam-doc` thấy hết, `quan-tri-quy-trinh` thấy của quy trình mình quản lý | `?cursor=<seq>` | `{ items: [{ seq, at, processInstanceId, process, title, decision, by: { username, name }, level }], next }`: hộp đen quyết định, mới nhất trước, 30 dòng một trang; người không được xem nhận danh sách rỗng. `400` |
 | `GET /api/hop-den/theo-goi-y` | Như trên | | `{ coGoiY, theo }`: trong các bản ghi người xem đọc được, số quyết định có gợi ý của trợ lý (`body.impact.goiY`, mức `ok`, `luu-y` hoặc `chan`) và số lần người duyệt làm theo: duyệt khi gợi ý `ok`/`luu-y`, trả lại hoặc từ chối khi gợi ý `chan`. Bản ghi trước khi có gợi ý hoặc gợi ý `chua-kiem-tra` không được đếm |
@@ -235,12 +239,79 @@ Gom lý do trả về và yêu cầu bổ sung của một quy trình trong 365 
 | `POST /api/bai-hoc/de-xuat` | như trên | `{ quyTrinh, ma }` | `{ deXuat, version }`: một thay đổi biểu mẫu gửi cho bài học, chưa ghi gì. `deXuat` là `{ loai: 'luat', luat, lyDo, boi }` (đề xuất luật của bài học), `{ loai: 'sua_muc', muc, ten, batBuoc, goiY, lyDo, boi }` (một mục đã có: bắt buộc và/hoặc gợi ý) hoặc `{ loai: 'muc_moi', ten, kieu, batBuoc, goiY, lyDo, boi }`; `boi` là `ai` hoặc `luat` (AI không dùng được thì chỉ còn đề xuất luật); `null` khi không có gì để đề xuất. `version` là phiên bản đang chạy để mở bản nháp trên khung vẽ. Lý do của AI có số không thuộc bài học thì được thay bằng câu đếm |
 | `GET /api/bai-hoc/canh-bao` | Người được khởi tạo quy trình | `?processId=<id định nghĩa>` | `{ fields, items: [{ text, count, categories }] }` tối đa 10 mục, không có khóa đề nghị, đơn vị, số tiền hay người. `400`, `403`, `502` |
 
+## Cửa MCP
+
+Chỉ có khi `MCP_ENABLED=1`; tắt thì `/mcp` và hai đường dẫn `/.well-known/oauth-protected-resource*` (bảng "Hệ thống và tích hợp") trả `404`. Kiến trúc và đường đi của token: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+- **Điểm vào:** `/mcp`, phương thức `POST` (streamable HTTP, không giữ phiên; `Accept` phải có cả `application/json` và `text/event-stream`). `GET` và `DELETE` trả `405` sau khi kiểm token.
+- **Token:** `Authorization: Bearer` của client Keycloak `placetflow-mcp`, có `aud` = `${PUBLIC_URL}/mcp`. Thiếu hoặc sai: `401` kèm `WWW-Authenticate: Bearer resource_metadata="${PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"` (thêm `error="invalid_token"` khi có gửi token). Token web của `/api` không vào được đây, và token MCP không vào được `/api` hay `/data`.
+- **Giới hạn:** 60 yêu cầu mỗi phút cho mỗi người (tính cả `initialize` và `tools/list`); vượt giới hạn: `429` và một dòng nhật ký `gioi-han`.
+- **Kết quả:** chữ tiếng Việt do công cụ dựng, không phải JSON của route; danh sách tối đa 20 dòng ("… còn N"), mỗi kết quả tối đa 8000 ký tự ("(đã cắt bớt)"). Route trả `403` hay `404` thành kết quả thường ("bạn không có quyền" hoặc "không có"); lỗi khác thành `isError: true` với câu thường.
+- **Nhật ký:** mỗi lần gọi công cụ một dòng ở `api.tro_ly_nhat_ky`, `kenh = 'mcp'`, `lenh` là tên công cụ, `cau_hoi` chỉ có tên công cụ và mã. Xem bằng route nhật ký ở mục Hỏi đáp với `?kenh=mcp`; số liệu tuần của trang nhật ký không tính các dòng này.
+
+Mười công cụ làm việc hằng ngày. Mọi công cụ đặt đủ bốn chú thích; công cụ đọc và chuẩn bị là `readOnlyHint: true`, `xac_nhan` là `readOnlyHint: false`, `destructiveHint: true`.
+
+| Công cụ | Loại | Vào | Cho ra |
+|---|---|---|---|
+| `hom_nay` | Đọc | | Người đang đăng nhập và vai trò; số liệu tổng quan hợp vai trò; số việc chờ và năm việc đầu; đề nghị của họ đang chờ họ; mục rủi ro hôm nay nếu có |
+| `danh_muc_de_nghi` | Đọc | | Các đề nghị họ được gửi: mã định nghĩa, tên, mô tả, các trường (mã, tên, kiểu, bắt buộc, lựa chọn, gợi ý) |
+| `ho_so_cua_toi` | Đọc | `ma?` | Hồ sơ của họ kèm trạng thái và bước kế tiếp; có `ma` thì các bước của hồ sơ đó |
+| `viec_cho_duyet` | Đọc | | Việc chờ duyệt: mã, tiêu đề, quy trình, người gửi, thời gian chờ, nhãn AI, mức tác động |
+| `xem_ho_so` | Đọc | `viec` | Một việc: các trường, ghi chú sàng lọc, tác động và ngân sách, hồ sơ tương tự trước đây, quyết định bước này cho phép, ý kiến người duyệt trước. Không có tệp, không có dòng tra từ phòng ban (chỉ báo có và cho đường dẫn sang web) |
+| `van_hanh` | Đọc | `quyTrinhKey?` | Quy trình họ được theo dõi; có khóa thì chỗ hồ sơ đang chờ, chờ bao lâu, bước quá hạn |
+| `chuan_bi_gui` | Chuẩn bị | `quyTrinhId`, `giaTri` (mã trường → giá trị) | Thẻ gửi đề nghị và mã xác nhận; hoặc liệt kê trường bắt buộc còn thiếu. Từ chối: mã trường lạ, giá trị không phải chữ, số hay có/không, giá trị quá dài (trên 2000 ký tự) hoặc chứa `"""`, trường tệp bắt buộc (gửi trên web) |
+| `chuan_bi_duyet` | Chuẩn bị | `viec?`, `quyTrinhKey?`, `duoi?`, `tren?` (đồng) | Thẻ duyệt nhanh: việc sẽ duyệt kèm lý do, việc để lại kèm lý do và đường dẫn web. Chỉ việc đủ điều kiện duyệt nhanh |
+| `chuan_bi_tra_lai` | Chuẩn bị | `viec`, `quyetDinh` (`bo-sung` hoặc `tu-choi`), `yKien` (1-2000 ký tự) | Thẻ trả lại hoặc từ chối với ý kiến đúng nguyên văn. Không có mã (kèm đường dẫn web) khi bước không có quyết định đó, việc thuộc quy trình hệ thống, hoặc tác động cao hay không tính được; `duyet` bị từ chối |
+| `chuan_bi_bo_sung` | Chuẩn bị | `viec`, `giaTri?` (mã trường → giá trị) | Bước bổ sung của chính người đó. Không có `giaTri`: ý kiến người duyệt và các trường sửa được kèm mã trường, không có mã. Có `giaTri`: thẻ ghi giá trị cũ → mới và mã xác nhận; việc gửi đi mang mọi trường sửa được như trên web. Không có mã (kèm đường dẫn web) khi việc không phải bước bổ sung, có trường tệp đính kèm bắt buộc hoặc được nêu trong `giaTri`; từ chối mã trường lạ, giá trị không hợp lệ (cùng giới hạn như `chuan_bi_gui`), trường bắt buộc còn trống |
+| `xac_nhan` | Ghi | `ma` | Chạy đúng thẻ của chính người đó: gửi đề nghị, duyệt nhanh (chạy lại phép chọn, chỉ duyệt việc còn đủ điều kiện) trả lại hoặc bổ sung (đọc lại việc, chỉ gửi khi vẫn là bước bổ sung của người đó). Báo việc đã làm và việc bỏ qua kèm lý do |
+
+Mã xác nhận có dạng "Mã xác nhận: <8 ký tự hex> (dùng một lần, trong 5 phút).". Ba công cụ nữa dành cho `quan-tri-quy-trinh` thiết kế một quy trình mới. Bản nháp lưu bằng bốn route `/api/admin/canvas/nhap` ở mục Khung vẽ.
+
+| Công cụ | Loại | Vào | Cho ra |
+|---|---|---|---|
+| `danh_muc_thiet_ke` | Đọc | | Danh mục thiết kế dạng chữ: nguồn dữ liệu và cột (nhãn, kiểu, cột tra theo, cột chứa nhóm duyệt), từ vựng của cột có mã, vai trò mà một bước được ghi, mẫu văn bản. Không dòng dữ liệu, không tên người. Mô tả công cụ mang quy tắc định dạng của từng phần |
+| `soan_quy_trinh` | Ghi bản nháp (`readOnlyHint: false`, `destructiveHint: false`) | `nhap?`, `phan` (1, 2 hoặc 3), `noiDung` (đối tượng theo mô tả công cụ cho từng phần) | Mã bản nháp, mã đã giữ (các phần sau phải dùng), điều bị bỏ hoặc đổi và vì sao, mã các bước duyệt; sau phần 3: lỗi và cảnh báo của bước kiểm tra (nhóm quản lý và người được gửi không tính là lỗi mà được liệt kê dưới "Chọn trên khung vẽ khi mở bản nháp"), khóa quy trình có mới không, và đường dẫn `${PUBLIC_URL}/#/khung-ve?ban-nhap=<mã>`. Phần bị bỏ hoàn toàn: bản nháp vẫn giữ, trả lời nói phần nào gửi lại |
+| `chay_thu_quy_trinh` | Đọc | `nhap`, `ca` (1-12 ca, mỗi ca có giá trị biểu mẫu, tùy chọn giá trị tra và quyết định ở từng bước duyệt) | Mỗi ca: các bước đi qua, lý do nêu ra, kết quả. Bản nháp còn lỗi kiểm tra thì không thử được, công cụ trả các lỗi đó. Chỉ khi thử (không lưu), bản nháp chưa có nhóm quản lý thì dùng nhóm mặc định của khung vẽ (nhóm của người đó) và cho mọi người cùng gửi; câu trả lời nói rõ, người dùng chọn hai mục này trên khung vẽ trước khi triển khai. Dùng hạn mức khung vẽ theo phút của người đó (không có hạn mức riêng) |
+
+Chỉ quy trình mới; bản nháp không bắt đầu từ quy trình đã triển khai. Triển khai là cái bấm của người trên khung vẽ.
+
+**Công cụ theo vai trò (vòng 2).** Tổng 39 công cụ. `tools/list` được tính cho từng yêu cầu theo vai trò của người gọi; công cụ ẩn gọi theo tên trả như công cụ không có. Đây là bộ lọc cho dễ dùng, không phải quy tắc quyền: route vẫn kiểm. "Trưởng" là trưởng đơn vị. Kết quả vẫn là chữ ngắn do công cụ dựng; giá trị nhạy cảm bị che (xem [ADR 0015](adr/0015-mcp.md)).
+
+| Công cụ | Loại | Ai thấy |
+|---|---|---|
+| `hom_nay`, `danh_muc_de_nghi`, `ho_so_cua_toi`, `viec_cho_duyet`, `xem_ho_so`, `van_hanh`, `chuan_bi_gui`, `chuan_bi_duyet`, `chuan_bi_tra_lai`, `chuan_bi_bo_sung`, `xac_nhan` | Đọc, chuẩn bị, xác nhận (chat) | Mọi người |
+| `da_duyet_dang_chay`, `van_ban_cua_toi`, `tong_quan`, `bai_hoc_quy_trinh`, `hop_den`, `do_thi`, `nguoi_va_don_vi` | Đọc | Mọi người (route giới hạn phạm vi) |
+| `ban_tin_rui_ro` | Đọc | Ban Giám đốc, trưởng, quản trị hệ thống |
+| `nhat_ky_tro_ly` | Đọc | Ban Giám đốc, quản trị hệ thống, trưởng |
+| `to_chuc_theo_ngay`, `quy_che` | Đọc | Ban Giám đốc, quản trị quy trình |
+| `ban_do_lien_thong` | Đọc | Mọi người (người giữ việc xem đề xuất liên thông của việc mình; bản đồ và phiếu theo quyền của route) |
+| `quy_trinh_quan_tri` | Đọc | Quản trị quy trình, Ban Giám đốc |
+| `mo_ta_quy_trinh`, `danh_muc_thiet_ke`, `soan_quy_trinh`, `chay_thu_quy_trinh` | Đọc, bản nháp | Quản trị quy trình |
+| `suc_khoe_he_thong`, `danh_muc_plugin` | Đọc | Quản trị hệ thống |
+| `chuan_bi_nhac_duyet` | Chuẩn bị (thẻ chat, mã 5 phút) | Ban Giám đốc, trưởng |
+| `chuan_bi_van_ban`, `chuan_bi_lien_thong` | Thẻ web | Mọi người (route kiểm quyền) |
+| `chuan_bi_xu_ly_ban_tin`, `chuan_bi_cau_hinh` | Thẻ web | Ban Giám đốc |
+| `chuan_bi_quy_che`, `chuan_bi_quy_trinh` | Thẻ web | Quản trị quy trình |
+| `chuan_bi_to_chuc`, `chuan_bi_plugin` | Thẻ web | Quản trị hệ thống |
+
+Không bao giờ là công cụ: đặt mật khẩu, bí mật của plugin, manifest dán hay cài plugin bằng địa chỉ, tải tệp lên, route gọi mô hình trong (Hỏi đáp, ánh xạ cột bằng AI, đề xuất liên kết quy chế), triển khai quy trình thô, route công khai và máy–máy.
+
+**Thẻ web.** Công cụ thẻ web không chạy gì; nó trả chữ, đường dẫn `${PUBLIC_URL}/#/xac-nhan/<mã>` và nói rõ chưa làm gì, thẻ hết hạn sau 30 phút. Ba route dưới đây được đăng ký cùng cửa MCP (`MCP_ENABLED=1`), cần token web của người đăng nhập; token MCP nhận `403`. Thẻ gắn người tạo, dùng một lần, tối đa 20 thẻ mở mỗi người.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /api/the/:id` | Người đã chuẩn bị thẻ | | `{ id, kind, title, lines, calls: [{ method, path, body }], expiresAt }`. `404` khi thẻ không có, đã hết hạn, đã dùng hay của người khác |
+| `POST /api/the/:id/xac-nhan` | Người đã chuẩn bị thẻ | | `{ results: [{ method, path, status, message }] }`: các lời gọi chạy tuần tự bằng token của người đó, dừng ở lời gọi không phải 2xx (các lời gọi sau có `status: null`). `404` như trên; `409` "Thẻ này không còn hợp lệ, không có gì được thực hiện." khi một lời gọi không còn nằm trong các đường dẫn loại thẻ cho phép, hay thẻ liên thông không trỏ tới việc của quy trình hệ thống. Thẻ bị đánh dấu đã dùng trước khi chạy, bấm hai lần không chạy hai lần |
+| `POST /api/the/:id/bo` | Người đã chuẩn bị thẻ | | `204`; `404` như trên |
+
 ## Hệ thống và tích hợp
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |
 |---|---|---|---|
 | `GET /api/version` | Người đã đăng nhập | | `{ version }`: phiên bản lõi, để trang so với `minCore` của plugin |
 | `GET /healthz` | Bất kỳ ai (Docker healthcheck) | | `{ ok: true }` |
+| `GET /.well-known/oauth-protected-resource` | Bất kỳ ai; chỉ có khi `MCP_ENABLED=1` | | Mô tả cửa MCP cho ứng dụng khách: `resource`, `authorization_servers`, `scopes_supported` |
+| `GET /.well-known/oauth-protected-resource/mcp` | Như trên | | Như trên (đường dẫn RFC 9728 cho tài nguyên `/mcp`) |
 | `GET /api/admin/status` | `quan-tri-he-thong` | | Tình trạng và thời gian phản hồi của các dịch vụ lõi; dòng `webhook` (`on`, `lastSent`, `pending`, `failed`) |
 | `POST /api/admin/ban-tin/gui` | `quan-tri-he-thong` | | `{ posts }`: gửi ngay sang Chat các mục bản tin rủi ro mà kênh chưa được báo trong 7 ngày (một tin cho kênh Ban giám đốc, một tin cho kênh của trưởng mỗi đơn vị có mục mới). `posts` là số tin đã xếp gửi, `0` khi không có mục mới. `403`, `409` Chat chưa bật, `502` |
 | `POST /api/admin/ekg/sync` | `quan-tri-he-thong` | | `{ nodes, edges, inserted, closed, version, at }`: đồng bộ đồ thị tri thức ngay (sau khi nhập CSV). `403`, `502` chưa đồng bộ được |

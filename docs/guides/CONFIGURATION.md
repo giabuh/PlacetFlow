@@ -17,6 +17,7 @@ Tệp cấu hình, tên và từ ngữ của tổ chức, vai trò, nạp dữ l
 | `app/sql/*.sql` | Bảng của Tầng 2, chạy mỗi lần `up` (an toàn khi chạy lại) |
 | `platform/apisix/apisix.yaml` | Tuyến đường và plugin của cổng |
 | `app/server/integrations/apps.json` | Các ô trên trang **Ứng dụng**, xem [Trang Ứng dụng](#trang-ứng-dụng) |
+| `.env`: `MCP_ENABLED=1` | Bật cửa MCP, xem [Cửa MCP](#cửa-mcp-claude-chatgpt) |
 | `.env`: `COMPOSE_PROFILES=chat` | Bật Chat nội bộ, xem [Chat nội bộ](#chat-nội-bộ-mattermost) |
 | `.env`: `COMPOSE_PROFILES=plugin-mst`, `PLUGIN_MST_SECRET` | Bật plugin mẫu kiểm mã số thuế, xem [Plugin mẫu](#plugin-mẫu-kiểm-mã-số-thuế) |
 | `platform/postgres/init.sh` | Cơ sở dữ liệu và role, chạy một lần khi volume còn trống |
@@ -212,6 +213,46 @@ docker compose exec -T keycloak /opt/keycloak/bin/kcadm.sh delete users/<id>/cre
 ### Địa chỉ quản trị Keycloak
 
 `scripts/setup-plugin.sh` và dòng địa chỉ cuối `scripts/up.sh` đọc `KEYCLOAK_ADMIN_PORT` (mặc định `8081`) hoặc cả địa chỉ `KEYCLOAK_ADMIN_URL` (mặc định `http://127.0.0.1:8081/auth`) từ `.env`. Đặt khi cổng quản trị của bạn khác, ví dụ hai bản cài chạy cạnh nhau. `scripts/setup-passkey.sh` không dùng hai biến này: nó chạy `kcadm` bên trong container Keycloak của dự án compose hiện tại.
+
+## Cửa MCP (Claude, ChatGPT)
+
+Cửa MCP cho người dùng nối Claude hoặc ChatGPT vào PlacetFlow rồi làm việc bằng lời, dưới quyền của chính họ. Tắt mặc định. Để bật:
+
+1. Thêm dòng `MCP_ENABLED=1` vào `.env`.
+2. Chạy `./scripts/up.sh`. Lệnh chạy `scripts/setup-mcp.sh` (chạy lại bao nhiêu lần cũng được, không in bí mật nào):
+   - tạo client công khai `placetflow-mcp` "Trợ lý AI (Claude, ChatGPT)" trong Keycloak, hoặc cập nhật nếu đã có: luồng chuẩn với PKCE S256, có màn hình đồng ý, token không mang vai trò nào, audience `${PUBLIC_URL}/mcp`, địa chỉ chuyển hướng của claude.ai, chatgpt.com, `http://localhost/*` và `http://127.0.0.1/*`; `offline_access` là scope tùy chọn;
+   - bật phát hiện dò mật khẩu của realm;
+   - cấp quyền đổi token cho `placetflow-bff` (dùng chung với `setup-chat.sh` qua `scripts/kc-token-exchange.sh`), nên cửa chạy được khi hồ sơ chat tắt.
+
+   Chạy lại sau khi `PUBLIC_URL` đổi chỉ cập nhật audience; nó không dời một bản cài sang địa chỉ mới (đó vẫn là bước thủ công của [Nâng cấp](UPGRADING.md)).
+3. Trang **Ứng dụng** có ô **Kết nối trợ lý AI** (mở `#/ket-noi-ai`): địa chỉ, mã client, các bước cho Claude và ChatGPT, việc trợ lý làm được và không làm được, cách ngắt kết nối.
+
+Địa chỉ của cửa luôn là `${PUBLIC_URL}/mcp`, một bản cài một địa chỉ.
+
+**Địa chỉ HTTPS công khai (cho claude.ai và ChatGPT).** Hai dịch vụ này gọi từ đám mây của họ, nên `PUBLIC_URL` phải là một địa chỉ HTTPS tới được từ Internet, đặt trước cổng APISIX (`:9080`). Địa chỉ của một bản cài được cố định ở lần chạy đầu (`frontendUrl` của realm, địa chỉ chuyển hướng của client web), nên:
+
+- Dùng tên máy không đổi: một tunnel Cloudflare có tên trên tên miền của tổ chức (`cloudflared tunnel create`, `cloudflared tunnel route dns` rồi cho `ingress` trỏ tới `http://localhost:9080`). Đặt `PUBLIC_URL=https://<tên máy>` trong `.env` trước lần chạy đầu.
+  Các bước với tunnel có tên (một lần, trên máy chạy PlacetFlow):
+  ```bash
+  cloudflared tunnel login
+  cloudflared tunnel create placetflow
+  cloudflared tunnel route dns placetflow <tên máy>      # <tên máy> là host trên tên miền của bạn
+  cloudflared tunnel run --url http://localhost:9080 placetflow   # hoặc cấu hình ingress tới cổng APISIX (`:9080`)
+  ```
+  `PUBLIC_URL` phải là địa chỉ https đó ngay **lần chạy đầu** (`./scripts/up.sh` đầu tiên): sau đó issuer, `frontendUrl` của realm và mã QR văn bản đã cố định. Đổi địa chỉ về sau không dời được bản cài; đó là bước thủ công của [Nâng cấp](UPGRADING.md).
+- Một VPS với tên miền riêng là một **bản cài mới** với `PUBLIC_URL` của nó (không chuyển bản cài của tunnel sang): connector trong Claude và ChatGPT phải thêm lại, và văn bản đã cấp trên bản tunnel giữ địa chỉ tunnel trong mã QR.
+- Tunnel nhanh (`cloudflared tunnel --url http://localhost:9080`) nhận một địa chỉ mới ở mỗi lần khởi động, nên chỉ dùng cho bản cài bỏ đi. Nếu máy đã có cấu hình `cloudflared` riêng, khởi động nó với một tệp cấu hình rỗng, ví dụ `cloudflared tunnel --config "$(mktemp)" --url http://localhost:9080`; không thì tunnel trả `404`.
+- Khi tunnel đang mở, cả ứng dụng web, `/api`, `/data` và trang đăng nhập đều tới được từ Internet, không chỉ `/mcp`: xem [Địa chỉ công khai](../ARCHITECTURE.md#địa-chỉ-công-khai).
+
+**Claude Code với bản cài trên máy.** Không cần Internet, với `PUBLIC_URL=http://localhost:9080`:
+
+```bash
+claude mcp add --transport http placetflow http://localhost:9080/mcp --client-id placetflow-mcp
+```
+
+Rồi trong Claude Code dùng `/mcp`, chọn `placetflow` và đăng nhập bằng tài khoản PlacetFlow. Tên cờ có thể đổi theo phiên bản: kiểm bằng `claude mcp add --help`.
+
+**Kiểm.** `./scripts/smoke.sh` có thêm ba phép kiểm cửa khi `MCP_ENABLED=1` (`/mcp` không token trả `401`, đường dẫn metadata trả `200`, token web của người dùng trên `/mcp` trả `401`). `node --env-file=.env scripts/e2e-mcp.mjs [--tools=21]` chạy trọn đường đăng nhập (PKCE, qua màn hình đồng ý) bằng một tài khoản thử rồi gọi `tools/list` và `hom_nay`, kiểm token MCP bị từ chối ở `/api/me`, `/data/*` và API tài khoản Keycloak, so danh sách công cụ của từng vai trò, và chạy một thẻ web (token MCP bị `403`, token web được `200`, rồi trả cấu hình về như cũ); đổi tài khoản bằng biến `MCP_E2E_USER`.
 
 ## Webhook ra
 

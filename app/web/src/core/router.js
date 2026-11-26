@@ -34,6 +34,8 @@ export const ROUTES = {
   system: 'he-thong',
   plugins: 'plugin',
   passkey: 'passkey',
+  ketNoiAI: 'ket-noi-ai',
+  xacNhan: 'xac-nhan/:id',
 }
 
 // A description waiting for the canvas in localStorage; the address only names it (?mo-ta=<id>).

@@ -192,6 +192,26 @@ test('a decision the assistant prepared is marked in the black box only, never i
   assert.equal(state.completes.length, before)
 })
 
+test('the mark accepts kenh mcp and refuses any other kenh', async (t) => {
+  const { state, call } = await harness(t)
+  const troLy = { viec: 'duyet-nhanh', cau: 'duyệt 1 hồ sơ qua MCP' }
+  assert.deepEqual((await call('POST', '/api/tasks/batch', { ids: ['t1'], troLy: { ...troLy, kenh: 'mcp' } })).json().done, ['t1'])
+  const before = state.completes.length
+  for (const kenh of ['x', 'web', 1, null, ['mcp']]) {
+    const res = await call('POST', '/api/tasks/t1', { values: { decision: 'duyet' }, troLy: { ...troLy, kenh } })
+    assert.equal(res.statusCode, 400)
+    assert.equal(res.json().message, 'Dấu của trợ lý không hợp lệ')
+  }
+  assert.equal(state.completes.length, before)
+})
+
+test('a decision confirmed through MCP is sealed with kenh mcp', async (t) => {
+  const { state, call } = await harness(t)
+  assert.equal((await call('POST', '/api/tasks/t1', { values: { decision: 'tu-choi', comment: 'Thiếu báo giá' }, troLy: { viec: 'soan-y-kien', cau: 'từ chối qua MCP', kenh: 'mcp' } })).statusCode, 200)
+  assert.deepEqual(state.seals[0].body.p.noi_dung.troLy, { viec: 'soan-y-kien', cau: 'từ chối qua MCP', kenh: 'mcp' })
+  assert.ok(state.completes.every((b) => !JSON.stringify(b).includes('mcp')))
+})
+
 test('the seal is read before the Flowable complete; a seal write that fails logs an error and a token failure after the complete never fails the decision', async (t) => {
   const lines = []
   const { state, call } = await harness(t, { sealDown: true, tokenDownAfterComplete: true,
