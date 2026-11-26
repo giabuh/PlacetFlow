@@ -21,8 +21,7 @@ export async function readJson(req, maxBytes) {
 }
 
 export function guardWrite(req) {
-  const ok = req.method === 'POST'
-    && (req.headers.get('content-type') ?? '').startsWith('application/json')
+  const ok = (req.method === 'DELETE' || (req.method === 'POST' && (req.headers.get('content-type') ?? '').startsWith('application/json')))
     && req.headers.get('origin') === new URL(req.url).origin
   if (!ok) throw new HubError(403, 'Yêu cầu không hợp lệ')
 }

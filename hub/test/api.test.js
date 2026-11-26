@@ -241,3 +241,34 @@ test('21: the review list gives the 50 latest decided by decision time, and /api
   assert.equal(r.decided.length, 1)
   assert.equal((await call(env, 'GET', '/api/items')).json[0].author, 'tacgia')
 })
+
+test('22: uploader can withdraw own pending or rejected entry and release its slug; approved and others are refused', async () => {
+  const env = await makeEnv()
+  const a = await login(env, 1, 'tacgia'), b = await login(env, 2, 'nguoikhac'), boss = await login(env, 9, 'duytri')
+  const up = await call(env, 'POST', '/api/upload', { cookie: a, body: packBody({ slug: 'goi-nham', version: '1.0.0' }) })
+  assert.equal(up.status, 201)
+
+  // Unauthenticated, cross-origin, missing, or wrong owner are refused
+  assert.equal((await call(env, 'DELETE', `/api/me/entries/${up.json.id}`)).status, 401)
+  assert.equal((await call(env, 'DELETE', `/api/me/entries/${up.json.id}`, { cookie: a, headers: { origin: 'https://evil.test' } })).status, 403)
+  assert.equal((await call(env, 'DELETE', `/api/me/entries/${up.json.id}`, { cookie: b })).status, 403)
+  assert.equal((await call(env, 'DELETE', '/api/me/entries/khong-ton-tai', { cookie: a })).status, 404)
+
+  // Owner withdraws pending entry -> removed and slug released for re-upload
+  const del = await call(env, 'DELETE', `/api/me/entries/${up.json.id}`, { cookie: a })
+  assert.equal(del.status, 200)
+  assert.equal((await call(env, 'GET', '/api/me/entries', { cookie: a })).json.length, 0)
+  assert.equal(await q.ownerOf(env.DB, 'pack', 'goi-nham'), null)
+
+  // Re-upload same slug & version, reject it, then owner deletes rejected entry
+  const up2 = await call(env, 'POST', '/api/upload', { cookie: a, body: packBody({ slug: 'goi-nham', version: '1.0.0' }) })
+  assert.equal(up2.status, 201)
+  assert.equal((await call(env, 'POST', `/api/review/${up2.json.id}/reject`, { cookie: boss, body: { reason: 'Thiếu hướng dẫn sử dụng' } })).status, 200)
+  assert.equal((await call(env, 'DELETE', `/api/me/entries/${up2.json.id}`, { cookie: a })).status, 200)
+
+  // Approved entry cannot be self-deleted
+  const { env: env2, author, id } = await approvedPlugin()
+  const nope = await call(env2, 'DELETE', `/api/me/entries/${id}`, { cookie: author })
+  assert.equal(nope.status, 409)
+  assert.match(nope.json.message, /không thể tự xoá/)
+})

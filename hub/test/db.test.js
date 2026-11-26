@@ -97,3 +97,31 @@ test('latestDecided orders by decision time and listEntries carries the author l
   assert.deepEqual((await q.latestDecided(db, 5)).map((r) => r.version), ['1.0.0', '1.1.0'])
   assert.equal((await q.listEntries(db, { status: 'approved' }))[0].author, 'tacgia')
 })
+
+test('deleteOwnEntry deletes pending/rejected entries, logs withdraw, and releases name only when last version is removed', async () => {
+  const db = fakeD1(); await q.upsertUser(db, user)
+  const v1 = entry({ version: '1.0.0' }), v2 = entry({ version: '1.1.0' })
+  await q.insertEntry(db, v1)
+  await q.insertEntry(db, v2)
+  await db.batch(q.decideStatements(db, { id: v1.id, status: 'approved', actorId: 9, at: '2026-11-26T00:00:00Z', action: 'approve' }))
+
+  // Cannot delete approved entry and writes no log row
+  const [noDel] = await q.deleteOwnEntry(db, { id: v1.id, uploaderId: 101, kind: 'plugin', slug: 'mst-check', at: 't0' })
+  assert.equal(noDel.meta.changes, 0)
+  assert.ok(await q.getEntry(db, v1.id))
+
+  // Deleting pending v2 leaves approved v1 and preserves name ownership
+  const [del2] = await q.deleteOwnEntry(db, { id: v2.id, uploaderId: 101, kind: 'plugin', slug: 'mst-check', at: 't1' })
+  assert.equal(del2.meta.changes, 1)
+  assert.equal(await q.getEntry(db, v2.id), null)
+  assert.equal(await q.ownerOf(db, 'plugin', 'mst-check'), 101)
+
+  // Deleting the sole pending entry of another slug releases name ownership
+  const sole = entry({ slug: 'chi-mot-ban', version: '1.0.0' })
+  await q.insertEntry(db, sole)
+  const [delSole] = await q.deleteOwnEntry(db, { id: sole.id, uploaderId: 101, kind: 'plugin', slug: 'chi-mot-ban', at: 't2' })
+  assert.equal(delSole.meta.changes, 1)
+  assert.equal(await q.ownerOf(db, 'plugin', 'chi-mot-ban'), null)
+  const logs = (await db.prepare("SELECT action, entry_id FROM log WHERE action = 'withdraw' ORDER BY id").all()).results
+  assert.deepEqual(logs.map((r) => r.entry_id), [v2.id, sole.id])
+})

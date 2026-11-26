@@ -143,6 +143,18 @@ async function me(req, env) {
   return json({ user: s && { id: s.id, login: s.login, maintainer: isMaintainer(env, s.id) } })
 }
 
+async function deleteMyEntry(req, env, { id }) {
+  guardWrite(req)
+  const user = await requireUser(req, env)
+  const e = await q.getEntry(env.DB, id)
+  if (!e) throw notFound()
+  if (e.uploader_id !== user.id) throw new HubError(403, 'Bạn chỉ có thể xoá mục do mình đăng')
+  if (!['pending', 'rejected'].includes(e.status)) throw new HubError(409, 'Mục đã được duyệt hoặc thu hồi không thể tự xoá')
+  const [del] = await q.deleteOwnEntry(env.DB, { id, uploaderId: user.id, kind: e.kind, slug: e.slug, at: new Date().toISOString() })
+  if (del.meta.changes === 0) throw new HubError(409, 'Mục đã được xử lý, không thể xoá')
+  return json({ ok: true })
+}
+
 async function review(req, env) {
   await requireMaintainer(req, env)
   return json({ pending: (await q.listEntries(env.DB, { status: 'pending' })).map(brief), decided: (await q.latestDecided(env.DB, 50)).map(brief) })
@@ -208,6 +220,7 @@ const ROUTES = [
   ['GET', /^\/api\/packs\/(?<slug>[^/]+)\/(?<version>[^/]+)\/download$/, packDownload],
   ['GET', /^\/api\/me$/, me],
   ['GET', /^\/api\/me\/entries$/, async (req, env) => json((await q.listEntries(env.DB, { uploaderId: (await requireUser(req, env)).id })).map(brief))],
+  ['DELETE', /^\/api\/me\/entries\/(?<id>[^/]+)$/, deleteMyEntry],
   ['POST', /^\/api\/upload\/check$/, post(check)],
   ['POST', /^\/api\/upload$/, post(upload)],
   ['GET', /^\/api\/review$/, review],
