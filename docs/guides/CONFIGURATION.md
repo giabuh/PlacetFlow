@@ -245,7 +245,7 @@ claude mcp add --transport http placetflow http://localhost:9080/mcp --client-id
 
 Rồi trong Claude Code dùng `/mcp`, chọn `placetflow` và đăng nhập bằng tài khoản PlacetFlow. Tên cờ có thể đổi theo phiên bản: kiểm bằng `claude mcp add --help`.
 
-**Kiểm.** `./scripts/smoke.sh` có thêm ba phép kiểm cửa khi `MCP_ENABLED=1` (`/mcp` không token trả `401`, đường dẫn metadata trả `200`, token web của người dùng trên `/mcp` trả `401`). `node --env-file=.env scripts/e2e-mcp.mjs [--tools=14]` chạy trọn đường đăng nhập (PKCE, qua màn hình đồng ý) bằng một tài khoản thử rồi gọi `tools/list` và `hom_nay`, và kiểm token MCP bị từ chối ở `/api/me`, `/data/*` và API tài khoản Keycloak; đổi tài khoản bằng biến `MCP_E2E_USER`.
+**Kiểm.** `./scripts/smoke.sh` có thêm ba phép kiểm cửa khi `MCP_ENABLED=1` (`/mcp` không token trả `401`, đường dẫn metadata trả `200`, token web của người dùng trên `/mcp` trả `401`). `node --env-file=.env scripts/e2e-mcp.mjs [--tools=21]` chạy trọn đường đăng nhập (PKCE, qua màn hình đồng ý) bằng một tài khoản thử rồi gọi `tools/list` và `hom_nay`, kiểm token MCP bị từ chối ở `/api/me`, `/data/*` và API tài khoản Keycloak, so danh sách công cụ của từng vai trò, và chạy một thẻ web (token MCP bị `403`, token web được `200`, rồi trả cấu hình về như cũ); đổi tài khoản bằng biến `MCP_E2E_USER`.
 
 ## Webhook ra
 
