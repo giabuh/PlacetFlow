@@ -27,9 +27,17 @@ Danh sách đủ các thư viện npm (kể cả gói phụ thuộc gián tiếp
 
 Dữ liệu icon trong `app/web/src/layout/NavIcon.vue`, `app/web/src/ui/file-kind.js`, `app/web/src/features/landing/landing.html` và sơ đồ `docs/design/so-do-kien-truc.svg` lấy từ Lucide (https://lucide.dev), giấy phép ISC (LICENSES/ISC.txt). Theo giấy phép của Lucide: bản quyền một phần thuộc Cole Bemis 2013-2022, thuộc dự án Feather (MIT); phần còn lại thuộc Lucide Contributors 2022. Các tệp này khai `Apache-2.0 AND ISC` trong header.
 
+Mẫu giao diện đăng nhập `platform/keycloak/themes/placetflow/login/login-oauth-grant.ftl` chép từ `login-oauth-grant.ftl` của theme `keycloak.v2` trong Keycloak 26.0 (bản quyền Red Hat, Inc. và các cộng tác viên, giấy phép Apache-2.0), chỉ sửa một chỗ: thêm liên kết đăng xuất để đổi tài khoản (`kc-oauth-switch`). Header của tệp ghi rõ nguồn và chỗ sửa. Theme `placetflow` kế thừa `keycloak.v2` qua `theme.properties`.
+
 Fonts:
 Giao diện dùng các font Inter (gói `@fontsource-variable/inter`, bản quyền The Inter Project Authors), Be Vietnam Pro (gói `@fontsource/be-vietnam-pro`, bản quyền 2021 The Be Vietnam Pro Project Authors) và Plus Jakarta Sans (gói `@fontsource-variable/plus-jakarta-sans`, bản quyền 2020 The Plus Jakarta Sans Project Authors), cùng giấy phép SIL OFL-1.1 (LICENSES/OFL-1.1.txt). Các font này cài qua npm và được Vite đóng vào bản build; không nằm trong kho mã nguồn và không tải từ máy chủ ngoài lúc chạy.
 
 Hai tệp font Inter của giao diện đăng nhập Keycloak nằm trong kho tại `platform/keycloak/themes/placetflow/login/resources/fonts/` (OFL-1.1, khai báo trong REUSE.toml). Sơ đồ `docs/design/so-do-kien-truc.svg` nhúng font Be Vietnam Pro (OFL-1.1) để hiển thị đúng ở mọi nơi.
 
 Giấy PDF nhúng font Noto Serif (Regular, Bold), giấy phép SIL OFL-1.1 (OSI phê duyệt), bản quyền The Noto Project Authors. Font không nằm trong kho mã nguồn: `app/Dockerfile` tải từ kho chính thức [notofonts/notofonts.github.io](https://github.com/notofonts/notofonts.github.io) theo commit cố định và kiểm tra `sha256sum -c`.
+
+Mô hình AI:
+Trọng số mô hình không nằm trong kho mã nguồn và bản phát hành. Các dịch vụ `ollama-pull` và `ollama-pull-embed` (`app/compose.yml`) tải chúng từ thư viện Ollama về máy người cài khi bật profile tương ứng; người cài chịu điều khoản của từng mô hình.
+- `qwen3:4b-instruct` (Qwen3 4B Instruct, đội Qwen của Alibaba Cloud), giấy phép Apache-2.0: mô hình ngôn ngữ mặc định của profile `ollama`.
+- `embeddinggemma` (EmbeddingGemma của Google), theo Gemma Terms of Use (https://ai.google.dev/gemma/terms), không phải giấy phép OSI: `ollama-pull-embed` tải nó khi bật profile `ollama` hoặc `embed` mà chưa đặt `EMBED_MODEL`; ứng dụng chỉ dùng tìm kiếm ngữ nghĩa khi `EMBED_MODEL` được đặt. Muốn mọi thành phần đều nguồn mở, đặt `EMBED_MODEL` sang một mô hình embedding có giấy phép OSI.
+- Claude (Anthropic) và các dịch vụ theo chuẩn OpenAI là dịch vụ ngoài, chỉ được gọi khi người cài tự bật bằng khóa API của mình.
