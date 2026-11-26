@@ -1,0 +1,116 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "chon-bao-gia",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Chọn báo giá thấp nhất",
+  "description": "Chọn báo giá rẻ nhất trong tối đa 3 báo giá (giá 0 hoặc thiếu tên nhà cung cấp là không có báo giá), tính độ chênh giữa cao nhất và thấp nhất. Báo cáo thiếu báo giá hoặc chênh quá mức cho phép. Ngoại tuyến.",
+  "config": [
+    {
+      "id": "soBaoGiaToiThieu",
+      "label": "Số báo giá tối thiểu",
+      "type": "enum",
+      "options": [
+        {
+          "value": "1",
+          "label": "1 báo giá"
+        },
+        {
+          "value": "2",
+          "label": "2 báo giá"
+        },
+        {
+          "value": "3",
+          "label": "3 báo giá"
+        }
+      ],
+      "required": true
+    },
+    {
+      "id": "chenhLechToiDa",
+      "label": "Chênh lệch tối đa giữa cao nhất và thấp nhất (%)",
+      "type": "long",
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "nhaCungCap1",
+      "label": "Nhà cung cấp 1",
+      "type": "string"
+    },
+    {
+      "id": "gia1",
+      "label": "Giá 1 (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "nhaCungCap2",
+      "label": "Nhà cung cấp 2",
+      "type": "string"
+    },
+    {
+      "id": "gia2",
+      "label": "Giá 2 (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "nhaCungCap3",
+      "label": "Nhà cung cấp 3",
+      "type": "string"
+    },
+    {
+      "id": "gia3",
+      "label": "Giá 3 (đồng)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "nhaCungCapChon",
+      "label": "Nhà cung cấp được chọn",
+      "type": "string"
+    },
+    {
+      "id": "giaChon",
+      "label": "Giá được chọn (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "chenhLechPhanTram",
+      "label": "Chênh lệch cao nhất so với thấp nhất (%)",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "chon",
+      "label": "Chọn được"
+    },
+    {
+      "id": "chenhLechLon",
+      "label": "Chênh lệch lớn"
+    },
+    {
+      "id": "thieuBaoGia",
+      "label": "Thiếu báo giá"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "chon",
+    "writes": {
+      "nhaCungCapChon": "Công ty An Phát",
+      "giaChon": 9500000,
+      "chenhLechPhanTram": 5
+    }
+  },
+  "egress": []
+}

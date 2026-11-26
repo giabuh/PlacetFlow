@@ -1,0 +1,55 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "kiem-tra-tuoi",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Kiểm tra tuổi",
+  "description": "Tính tuổi tròn năm từ ngày sinh đến hôm nay (giờ Việt Nam) và so với tuổi tối thiểu: đủ tuổi hoặc chưa đủ tuổi. Sinh ngày 29/2 thì năm không nhuận tính sinh nhật vào 1/3.",
+  "config": [
+    {
+      "id": "tuoiToiThieu",
+      "label": "Tuổi tối thiểu (năm)",
+      "type": "long",
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "ngaySinh",
+      "label": "Ngày sinh (YYYY-MM-DD)",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "tuoi",
+      "label": "Tuổi tròn năm",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "duTuoi",
+      "label": "Đủ tuổi"
+    },
+    {
+      "id": "chuaDuTuoi",
+      "label": "Chưa đủ tuổi"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "duTuoi",
+    "writes": {
+      "tuoi": 30
+    }
+  },
+  "egress": []
+}

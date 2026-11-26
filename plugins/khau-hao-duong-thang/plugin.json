@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "khau-hao-duong-thang",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Khấu hao đường thẳng",
+  "description": "Khấu hao tài sản theo đường thẳng, tính theo tháng: khấu hao mỗi tháng, hao mòn luỹ kế và giá trị còn lại đến tháng đang xét. Tháng cuối nhận phần dư để luỹ kế bằng nguyên giá. Để trống ngày tính thì lấy hôm nay.",
+  "config": [],
+  "reads": [
+    {
+      "id": "nguyenGia",
+      "label": "Nguyên giá (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "soThang",
+      "label": "Số tháng khấu hao (1 đến 600)",
+      "type": "long"
+    },
+    {
+      "id": "ngayBatDau",
+      "label": "Ngày bắt đầu khấu hao (YYYY-MM-DD)",
+      "type": "string"
+    },
+    {
+      "id": "ngayTinh",
+      "label": "Ngày tính (YYYY-MM-DD, để trống là hôm nay)",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "khauHaoThang",
+      "label": "Khấu hao mỗi tháng (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "soThangDaKhauHao",
+      "label": "Số tháng đã khấu hao",
+      "type": "long"
+    },
+    {
+      "id": "luyKe",
+      "label": "Hao mòn luỹ kế (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "conLai",
+      "label": "Giá trị còn lại (đồng)",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "dangKhauHao",
+      "label": "Đang khấu hao"
+    },
+    {
+      "id": "daHet",
+      "label": "Đã khấu hao hết"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "dangKhauHao",
+    "writes": {
+      "khauHaoThang": 833333,
+      "soThangDaKhauHao": 3,
+      "luyKe": 2499999,
+      "conLai": 7500001
+    }
+  },
+  "egress": []
+}
