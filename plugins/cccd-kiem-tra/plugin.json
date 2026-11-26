@@ -1,0 +1,56 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "cccd-kiem-tra",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Kiểm tra định dạng số CCCD",
+  "description": "Kiểm định dạng số căn cước công dân 12 số (mã tỉnh, mã giới tính và thế kỷ, năm sinh) và suy ra giới tính, năm sinh. Chỉ kiểm cấu trúc, không tra cứu cơ sở dữ liệu nào.",
+  "config": [],
+  "reads": [
+    {
+      "id": "soCccd",
+      "label": "Số CCCD",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "soChuan",
+      "label": "Số CCCD đã chuẩn hoá",
+      "type": "string"
+    },
+    {
+      "id": "gioiTinh",
+      "label": "Giới tính",
+      "type": "string"
+    },
+    {
+      "id": "namSinh",
+      "label": "Năm sinh",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "hopLe",
+      "label": "Đúng định dạng"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Sai định dạng"
+    }
+  ],
+  "tryResult": {
+    "port": "hopLe",
+    "writes": {
+      "soChuan": "079203012345",
+      "gioiTinh": "Nam",
+      "namSinh": 2003
+    }
+  },
+  "egress": []
+}

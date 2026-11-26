@@ -1,0 +1,65 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "duyet-theo-so-tien",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Duyệt theo số tiền",
+  "description": "Chọn cấp duyệt theo số tiền đề nghị: đến ngưỡng 1 là trưởng phòng, đến ngưỡng 2 là giám đốc, trên ngưỡng 2 là hội đồng. Hai ngưỡng do quản trị viên đặt. Chạy ngoại tuyến, không tra cứu gì.",
+  "config": [
+    {
+      "id": "nguong1",
+      "label": "Ngưỡng 1 (đồng), trưởng phòng duyệt đến mức này",
+      "type": "long",
+      "required": true
+    },
+    {
+      "id": "nguong2",
+      "label": "Ngưỡng 2 (đồng), giám đốc duyệt đến mức này",
+      "type": "long",
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "soTien",
+      "label": "Số tiền (đồng)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "capDuyet",
+      "label": "Cấp duyệt",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "capTruongPhong",
+      "label": "Trưởng phòng duyệt"
+    },
+    {
+      "id": "capGiamDoc",
+      "label": "Giám đốc duyệt"
+    },
+    {
+      "id": "capHoiDong",
+      "label": "Hội đồng duyệt"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "capGiamDoc",
+    "writes": {
+      "capDuyet": "Giám đốc"
+    }
+  },
+  "egress": []
+}

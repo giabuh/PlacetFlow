@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Seeds a hub with the two official plugins and the repo pack, then approves them.
+// Seeds a hub with every plugin under plugins/ and the repo pack, then approves them. Tags come from each README's "Thẻ:" line.
 // Usage: node hub/scripts/seed.mjs <hubUrl> <cookie of a maintainer>   e.g. http://localhost:8787 "hub_s=..."
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 
 const [hub, cookie] = process.argv.slice(2)
 if (!hub || !cookie) { console.error('Cách dùng: node hub/scripts/seed.mjs <địa chỉ hub> <cookie người duyệt>'); process.exit(2) }
@@ -19,7 +19,12 @@ function repoPack() {
 }
 
 const items = [
-  ...['mst-check', 'sdt-chuan-hoa'].map((id) => ({ kind: 'plugin', slug: id, version: '1.0.0', body: { kind: 'plugin', manifest: read(`catalog/plugins/${id}/1.0.0/plugin.json`), tags: ['kiem-tra-du-lieu'] } })),
+  ...readdirSync(new URL('plugins/', root)).filter((d) => existsSync(new URL(`plugins/${d}/plugin.json`, root))).sort().map((d) => {
+    const manifest = read(`plugins/${d}/plugin.json`), { id, version } = JSON.parse(manifest)
+    const line = existsSync(new URL(`plugins/${d}/README.md`, root)) ? read(`plugins/${d}/README.md`).match(/^Thẻ:(.*)$/m) : null
+    const tags = line ? line[1].replace(/`/g, '').split(',').map((t) => t.trim()).filter(Boolean) : ['kiem-tra-du-lieu']
+    return { kind: 'plugin', slug: id, version, body: { kind: 'plugin', manifest, tags } }
+  }),
   { kind: 'pack', slug: 'doanh-nghiep-thuong-mai', version: '1.0.0', body: { kind: 'pack', slug: 'doanh-nghiep-thuong-mai', version: '1.0.0', tags: ['mua-sam', 'ke-toan'], files: repoPack() } },
 ]
 
@@ -38,6 +43,7 @@ for (const it of items) {
     const up = await api('POST', '/api/upload', it.body)
     let id = up.json?.id
     if (up.status !== 201) {
+      if (up.status === 429) throw new Error(`${up.json?.message}: chạy lại sau 24 giờ, mục đã đăng sẽ được bỏ qua`)
       if (!/đã có/.test(up.json?.message ?? '')) throw new Error(`tải lên lỗi ${up.status}: ${up.json?.message ?? up.text.slice(0, 200)}`)
       // Already there: approve it only if an earlier run left it pending.
       const rv = await api('GET', '/api/review')

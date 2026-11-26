@@ -1,0 +1,61 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "vietqr-tao-ma",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Tạo mã VietQR chuyển khoản",
+  "description": "Dựng chuỗi VietQR (chuẩn NAPAS, EMVCo) cho chuyển khoản vào một tài khoản ngân hàng: mã BIN ngân hàng do quản trị viên đặt, số tiền và nội dung tuỳ chọn. Chỉ ra chuỗi, không vẽ ảnh. Ngoại tuyến.",
+  "config": [
+    {
+      "id": "maNganHang",
+      "label": "Mã BIN ngân hàng (6 chữ số của NAPAS, ví dụ 970436)",
+      "type": "string",
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "soTaiKhoan",
+      "label": "Số tài khoản nhận (6 đến 19 chữ số)",
+      "type": "string"
+    },
+    {
+      "id": "soTien",
+      "label": "Số tiền (đồng, 0 là để người chuyển tự nhập)",
+      "type": "long"
+    },
+    {
+      "id": "noiDung",
+      "label": "Nội dung chuyển khoản",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "chuoiQr",
+      "label": "Chuỗi VietQR",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Đã tạo"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "chuoiQr": "00020101021238540010A00000072701240006970436011012345678900208QRIBFTTA53037045405500005802VN62210817Thanh toan don 12630431E9"
+    }
+  },
+  "egress": []
+}

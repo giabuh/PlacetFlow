@@ -1,0 +1,101 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "quy-doi-ngoai-te",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Quy đổi ngoại tệ sang đồng",
+  "description": "Đổi số tiền ngoại tệ sang đồng theo tỷ giá do quản trị viên nhập ở khối, không phải tỷ giá trực tuyến, không gọi mạng. Ghi số đồng và câu giải thích phép tính.",
+  "config": [
+    {
+      "id": "maTienTe",
+      "label": "Loại tiền",
+      "type": "enum",
+      "options": [
+        {
+          "value": "USD",
+          "label": "USD"
+        },
+        {
+          "value": "EUR",
+          "label": "EUR"
+        },
+        {
+          "value": "JPY",
+          "label": "JPY"
+        },
+        {
+          "value": "CNY",
+          "label": "CNY"
+        },
+        {
+          "value": "KRW",
+          "label": "KRW"
+        },
+        {
+          "value": "SGD",
+          "label": "SGD"
+        },
+        {
+          "value": "THB",
+          "label": "THB"
+        },
+        {
+          "value": "AUD",
+          "label": "AUD"
+        },
+        {
+          "value": "GBP",
+          "label": "GBP"
+        }
+      ],
+      "required": true
+    },
+    {
+      "id": "tyGia",
+      "label": "Tỷ giá do quản trị viên nhập (đồng cho 1 đơn vị)",
+      "type": "long",
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "soTien",
+      "label": "Số tiền ngoại tệ (đơn vị nguyên)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "soTienVnd",
+      "label": "Số tiền quy đổi (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "dienGiai",
+      "label": "Diễn giải phép tính",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Đã quy đổi"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "soTienVnd": 25400000,
+      "dienGiai": "1.000 USD × 25.400 đ = 25.400.000 đ"
+    }
+  },
+  "egress": []
+}

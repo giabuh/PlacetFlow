@@ -1,0 +1,59 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "kiem-tra-han",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Kiểm tra hạn",
+  "description": "So ngày hạn chót với ngày hôm nay (giờ Việt Nam) và rẽ nhánh: còn hạn, sắp đến hạn (trong số ngày cảnh báo) hoặc quá hạn. Ghi số ngày còn lại, âm khi đã quá hạn.",
+  "config": [
+    {
+      "id": "soNgayCanhBao",
+      "label": "Số ngày cảnh báo trước hạn",
+      "type": "long",
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "hanChot",
+      "label": "Hạn chót (YYYY-MM-DD)",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "soNgayConLai",
+      "label": "Số ngày còn lại (âm nếu quá hạn)",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "conHan",
+      "label": "Còn hạn"
+    },
+    {
+      "id": "sapDenHan",
+      "label": "Sắp đến hạn"
+    },
+    {
+      "id": "quaHan",
+      "label": "Quá hạn"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "sapDenHan",
+    "writes": {
+      "soNgayConLai": 2
+    }
+  },
+  "egress": []
+}
