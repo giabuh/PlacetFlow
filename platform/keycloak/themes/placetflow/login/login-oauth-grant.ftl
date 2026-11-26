@@ -1,3 +1,5 @@
+<#-- SPDX-FileCopyrightText: Red Hat, Inc. and/or its affiliates and other contributors (Keycloak) -->
+<#-- SPDX-License-Identifier: Apache-2.0 -->
 <#-- Copy of keycloak.v2 26.0 login-oauth-grant.ftl; the only change is the switch link. -->
 <#import "template.ftl" as layout>
 <#import "buttons.ftl" as buttons>
