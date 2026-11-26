@@ -67,6 +67,9 @@ Bản cài mặc định là doanh nghiệp mẫu. Mật khẩu mọi tài kho�
 ### Hồi 3: Thủ tục mới, nói bằng lời
 `qt.quytrinh`, **Quản lý quy trình › Quy trình**, **Tạo quy trình**, mô tả thủ tục ở ô **Mô tả bằng lời, AI vẽ giúp**, **Vẽ giúp tôi**, bấm chip "Còn N việc trước khi triển khai" để mở **Việc cần làm** và sửa bằng **Đi tới** hoặc **Sửa giúp tôi** (nhóm được gửi: **Để mọi người cùng gửi**), **▶ Chạy thử**, **Triển khai bản mới**; rồi `nv.mkt` gửi một đề nghị và xem **Đề nghị của tôi** để thấy nó chờ nhóm duyệt nào (do khối **Duyệt** khai báo). Không viết mã.
 
+### Hồi 4: Kho cộng đồng
+Mở kho cộng đồng (`hub/README.md`), tìm "mua sắm" ở ô tìm kiếm, mở gói **Doanh nghiệp thương mại** (xem sơ đồ quy trình) rồi **Tải gói**; trong PlacetFlow, `quan.tri` mở **Gói ngành**, chọn các tệp đã giải nén để xem trước. Rồi thêm danh mục của kho vào `PLUGIN_CATALOGS` và khóa vào `PLUGIN_TRUSTED_KEYS` ([Cấu hình](CONFIGURATION.md)), mở trang **Plugin › Danh mục** và cài `mst-check` từ đó. Máy không ra mạng dùng `/catalog/bundle.json` của kho, nhập ở trang Plugin.
+
 ### Kịch bản phụ
 Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoản `2280600001`, `canbo.ctsv`), đồ thị tri thức, liên thông dữ liệu, bài học, tác động thay đổi, bản sao số: các mục "Kịch bản phụ" trong [DEMO_SCRIPT.md](../DEMO_SCRIPT.md).
 

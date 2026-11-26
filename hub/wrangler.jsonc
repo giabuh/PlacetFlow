@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+{
+  "name": "placetflow-hub",
+  "main": "src/worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/auth/*", "/catalog/*"] },
+  "workers_dev": true,
+  "d1_databases": [{ "binding": "DB", "database_name": "placetflow-hub", "database_id": "327273ec-c636-45b9-abce-a1049bbd81ce", "migrations_dir": "migrations" }],
+  // Bare imports inside ../app/server/** must resolve to this project's copies.
+  "alias": { "@xmldom/xmldom": "./node_modules/@xmldom/xmldom" },
+  "vars": { "HUB_NAME": "Kho cộng đồng PlacetFlow", "HUB_KEY_ID": "1c3b5beecc6f17b2", "HUB_MAINTAINERS": "151166969", "HUB_TEST_LOGIN": "" }
+}

@@ -3,7 +3,7 @@
 <script setup>
 import { ref, computed, inject, watch, onMounted } from 'vue'
 import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
+import { RUN, RELOAD, ROUTE } from '../../core/run.js'
 import { shortDateTime } from '../../core/format.js'
 import { toast } from '../../ui/toast.js'
 import { textarea } from '../../ui/classes.js'
@@ -14,7 +14,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
-import { permissionLines, installState, installOutcome } from './plugin-admin.js'
+import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.js'
 import { sourceLabel, sourceChanged, replaceContainerNote, revokedRunsInfo } from './plugin-catalog.js'
 import PluginCatalog from './PluginCatalog.vue'
 import { t, T } from '../../core/terms.js'
@@ -177,7 +177,8 @@ const doRemove = () => run('Đang gỡ plugin…', async () => {
   }
 })
 
-const tab = ref('installed')
+const link = deepLinkOf(inject(ROUTE, null)?.value?.query, [])
+const tab = ref(link.tab ?? 'installed')
 const TABS = [{ id: 'installed', name: 'Đã cài' }, { id: 'catalog', name: 'Danh mục' }]
 
 onMounted(load)
@@ -193,7 +194,7 @@ watch(inject(RELOAD), load)
     </button>
   </div>
   <div v-if="tab === 'catalog'" id="plugin-panel-catalog" role="tabpanel" aria-labelledby="plugin-tab-catalog">
-    <PluginCatalog :busy="busy" @changed="load" />
+    <PluginCatalog :busy="busy" :focus="link.plugin" @changed="load" />
   </div>
   <div id="plugin-panel-installed" role="tabpanel" aria-labelledby="plugin-tab-installed" :hidden="tab !== 'installed'" class="flex flex-col gap-4">
     <UiAlert v-if="pageError" tone="error">

@@ -140,6 +140,14 @@ Những gì bản hiện tại chưa làm hoặc làm có giới hạn. Giới h
 - Bảng thuộc tính của khối trên khung vẽ tràn ở chiều rộng 375 px (có từ trước, không riêng plugin).
 - Hệ số kiểm chữ số kiểm tra của plugin mẫu `mst-check` lấy từ nguồn bên thứ ba, không phải văn bản chính thức; "hợp lệ" không có nghĩa mã số thuế đang hoạt động.
 
+## Kho cộng đồng
+
+- Hub chỉ kiểm cấu trúc gói quy trình (tệp, cột, sơ đồ đọc được); nội dung nghiệp vụ và dữ liệu cá nhân do người duyệt đọc.
+- Chỉ có một khóa ký của kho; mất hay lộ khóa phải tạo khóa mới và doanh nghiệp tự cập nhật `PLUGIN_TRUSTED_KEYS`.
+- Kiểm duyệt là việc của con người: mỗi mục chờ một người duyệt đọc rồi duyệt hoặc từ chối.
+- `egress` của plugin cộng đồng chỉ là lời khai; không có gì ép plugin chỉ gửi dữ liệu tới các máy chủ đã khai.
+- Gói quy trình cài bằng tệp: người dùng tải về rồi chọn tệp ở trang Gói ngành; hub không cài hộ.
+
 ## Thiết bị và passkey
 
 - **Tệp tải lên trước khi có quyền đọc theo hồ sơ không ghi người tải.** Ảnh, nét ký và tệp đính kèm nay chỉ đọc được bởi người tải lên, hoặc qua một việc đang mở của hồ sơ chứa tệp đó. Tệp cũ không có người tải nên chỉ đọc được qua việc của hồ sơ, người tải lên không tự xem lại được, và không gắn mới vào đề nghị hay việc nào được (phải tải lại). Khi hồ sơ đã xong và không còn việc mở, người duyệt không xem lại ảnh qua trang Hộp việc được nữa.

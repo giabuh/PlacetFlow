@@ -7,6 +7,7 @@
 
 ### Added
 
+- **Kho cộng đồng PlacetFlow (`hub/`).** Cloudflare Worker, D1 và giao diện Vue cho cộng đồng đăng plugin và gói quy trình, doanh nghiệp tìm, xem và tải về. Đăng nhập bằng GitHub, kiểm bản kê khai và gói bằng đúng bộ kiểm của lõi, người duyệt duyệt hoặc từ chối, thu hồi được. Mục đã duyệt được ký Ed25519 thành `/catalog/index.json` mà lõi đọc sẵn (`PLUGIN_CATALOGS`, `PLUGIN_TRUSTED_KEYS`), kèm gói ngoại tuyến `/catalog/bundle.json`. Trang Plugin của lõi có nút mở kho. Hướng dẫn triển khai, đổi khóa và kiểm duyệt ở `hub/README.md`; `hub/scripts/seed.mjs` nạp dữ liệu mẫu, `hub/scripts/e2e-core.sh` kiểm với lõi đang chạy. Không đổi định dạng danh mục hay chữ ký của lõi, không có SQL mới cho lõi.
 - **Phóng to khung trợ lý web (`Mở rộng` / `Thu nhỏ`) và tinh chỉnh danh mục khả năng.** Khung trợ lý nổi có thêm nút **Mở rộng** cạnh nút đóng để mở hộp thoại căn giữa tối đa 860×760px (cột hội thoại tối đa 760px, `--container-chat-wide`) với nền tối mờ dịu, màn hình chào kèm lưới gợi ý khi hội thoại trống và khung nhập hợp nhất; nút đổi sang **Thu nhỏ** để quay lại đúng vị trí khung 384px trước đó.
   - Chuyển kích thước giữ nguyên cuộc trò chuyện, chữ đang gõ cùng vị trí con trỏ, và giữ đúng một luồng SSE đang chạy. Phím `Esc` thu nhỏ khi đang mở rộng, bấm lần hai mới đóng khung.
   - Các gợi ý câu hỏi tự xuống dòng ở cả khung nhỏ và khung lớn để đọc đủ nội dung; trên điện thoại khung bám `visualViewport` để ô nhập luôn nằm trên bàn phím ảo và chỉ vùng tin nhắn cuộn.
