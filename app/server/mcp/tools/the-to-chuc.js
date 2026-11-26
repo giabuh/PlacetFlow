@@ -179,7 +179,7 @@ const cauHinh = {
     // Show every term the card saves. GET /api/config gives no sign it fell back to defaults; then the saved custom words would be wiped unseen (LIMITATIONS).
     const shown = [...new Set([...changed.map(([k]) => k), ...Object.keys(body.terms)])]
     if (body.orgName === cur.orgName && !changed.length) return no('Không có gì thay đổi so với hiện tại.', 'không đổi', cau)
-    const lines = [{ field: 'orgName', label: 'Tên tổ chức', before: cur.orgName, after: body.orgName },
+    const lines = [body.orgName === cur.orgName ? { field: 'orgName', label: 'Tên tổ chức (không đổi)', after: body.orgName } : { field: 'orgName', label: 'Tên tổ chức', before: cur.orgName, after: body.orgName },
       ...shown.map((k) => ({ field: 'terms', label: `Từ thay cho "${DEFAULT_TERMS[k] ?? k}"`, before: cur.terms?.[k] ?? DEFAULT_TERMS[k], after: merged[k] })),
       { field: 'printNationalHeader', label: 'In quốc hiệu trên giấy (không đổi)', after: body.printNationalHeader ? 'Có' : 'Không' },
       ...(lyDo ? [{ field: 'lyDo', label: NOTE, after: String(lyDo).slice(0, 300) }] : [])]

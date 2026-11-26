@@ -39,7 +39,8 @@ const drop = () => run('Đang bỏ…', () => dropCard(s, props.callApi, props.i
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-2xl flex-col gap-4">
+  <!-- pb-24 below sm: the floating assistant button would cover Xác nhận -->
+  <div class="mx-auto flex w-full max-w-2xl flex-col gap-4 pb-24 sm:pb-0">
     <UiAlert v-if="s.phase === 'gone'" tone="info">{{ s.note || GONE }}</UiAlert>
     <div v-else-if="s.phase === 'failed'" class="flex flex-col items-start gap-3">
       <UiAlert tone="error">{{ s.error }}</UiAlert>

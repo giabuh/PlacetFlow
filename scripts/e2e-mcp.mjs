@@ -128,7 +128,7 @@ if (process.env.DEMO_DATA === 'false' || process.env.DEMO_ORG === 'truong') cons
 else {
   const ANYONE = ['hom_nay', 'danh_muc_de_nghi', 'ho_so_cua_toi', 'viec_cho_duyet', 'xem_ho_so', 'van_hanh', 'chuan_bi_gui', 'chuan_bi_duyet', 'chuan_bi_tra_lai', 'chuan_bi_bo_sung', 'xac_nhan',
     'da_duyet_dang_chay', 'van_ban_cua_toi', 'tong_quan', 'bai_hoc_quy_trinh', 'hop_den', 'do_thi', 'nguoi_va_don_vi', 'chuan_bi_van_ban', 'chuan_bi_lien_thong', 'ban_do_lien_thong']
-  const PERSONAS = { 'nv.mkt': [], giamdoc: ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'to_chuc_theo_ngay', 'quy_che', 'quy_trinh_quan_tri', 'chuan_bi_nhac_duyet', 'chuan_bi_xu_ly_ban_tin', 'chuan_bi_cau_hinh'],
+  const PERSONAS = { 'nv.mkt': [], 'tp.mkt': ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'chuan_bi_nhac_duyet'], giamdoc: ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'to_chuc_theo_ngay', 'quy_che', 'quy_trinh_quan_tri', 'chuan_bi_nhac_duyet', 'chuan_bi_xu_ly_ban_tin', 'chuan_bi_cau_hinh'],
     'qt.quytrinh': ['danh_muc_thiet_ke', 'soan_quy_trinh', 'chay_thu_quy_trinh', 'to_chuc_theo_ngay', 'quy_che', 'quy_trinh_quan_tri', 'mo_ta_quy_trinh', 'chuan_bi_quy_che', 'chuan_bi_quy_trinh'],
     'qt.hethong': ['nhat_ky_tro_ly', 'ban_tin_rui_ro', 'suc_khoe_he_thong', 'danh_muc_plugin', 'chuan_bi_plugin', 'chuan_bi_to_chuc'] }
   const mcpToken = async (user) => { const p = pkce(); const s = await signIn(newJar(), p, user); return (await tokenReq({ grant_type: 'authorization_code', code: s.code, redirect_uri: REDIRECT, code_verifier: p.verifier })).body.access_token }
@@ -144,7 +144,7 @@ else {
   }
 
   // One web card: giamdoc prepares an organization word through the door, then confirms it on the web (BFF) with the web token.
-  const prep = await call(tokens.giamdoc, 3, 'tools/call', { name: 'chuan_bi_cau_hinh', arguments: { tu: { hoSo: 'hồ sơ' }, lyDo: 'e2e' } })
+  const prep = await call(tokens.giamdoc, 3, 'tools/call', { name: 'chuan_bi_cau_hinh', arguments: { tu: { hoSo: 'hồ sơ e2e' }, lyDo: 'e2e' } })
   const cardText = prep.result?.content?.map((x) => x.text).join('\n') ?? ''
   const cardId = cardText.match(/#\/xac-nhan\/([\w-]+)/)?.[1]
   check('12 chuan_bi_cau_hinh returns a web card link', !!cardId && !prep.result?.isError, cardText.slice(0, 160))
@@ -157,6 +157,11 @@ else {
     const viaWeb = await confirm(webTok)
     const out = await viaWeb.json().catch(() => ({}))
     check('13b confirm with the person\'s web token: 200, every call 2xx', viaWeb.status === 200 && out.results?.length > 0 && out.results.every((r) => r.status >= 200 && r.status < 300), `${viaWeb.status} ${JSON.stringify(out).slice(0, 160)}`)
+    // Put the word back the same way, so the run leaves the configuration as it found it.
+    const back = await call(tokens.giamdoc, 4, 'tools/call', { name: 'chuan_bi_cau_hinh', arguments: { tu: { hoSo: 'hồ sơ' }, lyDo: 'e2e' } })
+    const backId = (back.result?.content?.map((x) => x.text).join('\n') ?? '').match(/#\/xac-nhan\/([\w-]+)/)?.[1]
+    const undone = backId && (await fetch(`${URL_}/api/the/${backId}/xac-nhan`, { method: 'POST', headers: { authorization: `Bearer ${webTok}`, accept: 'application/json' } })).status
+    check('13c the word is put back', undone === 200, undone)
   }
 }
 
