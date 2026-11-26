@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 // Masking of sensitive values on the chat side (see spec "Masking (D4)").
 import { CONTACT } from '../ekg/concepts.js'
 export const KIND = { A: 'A', B: 'B', D: 'D' }
