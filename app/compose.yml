@@ -82,6 +82,8 @@ services:
       DEMO_ORG: ${DEMO_ORG:-doanh-nghiep}
       ORG_NAME: ${ORG_NAME:-}
       # Team chat (profile chat): the bot token is written by scripts/setup-chat.sh; empty means chat is off.
+      # The MCP door (/mcp): 1 turns it on; empty = absent.
+      MCP_ENABLED: ${MCP_ENABLED:-}
       MATTERMOST_URL: http://mattermost:8065/chat
       MATTERMOST_BOT_TOKEN: ${MATTERMOST_BOT_TOKEN:-}
       # Outgoing webhook: on when both are set (docs/guides/CONFIGURATION.md, "Webhook ra").

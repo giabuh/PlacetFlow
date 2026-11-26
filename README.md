@@ -162,6 +162,8 @@ Mặc định chạy **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4
 
 Số đo tóm tắt — đánh giá hồ sơ: Ollama 20/22, Haiku 54/54; hỏi đáp: Ollama tập chỉnh 32/32, Haiku 10/12 (kèm bộ đối chiếu 12 tình huống Trợ lý web); AI vẽ quy trình: Ollama 9/10, Haiku 12/12. Chi tiết: [docs/guides/CONFIGURATION.md](docs/guides/CONFIGURATION.md) · [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
 
+**Làm việc qua Claude hoặc ChatGPT (tùy chọn):** bật `MCP_ENABLED=1`, người dùng nối trợ lý AI của mình vào PlacetFlow, đăng nhập bằng tài khoản của mình và xem việc, gửi, duyệt bằng lời dưới đúng quyền của họ; việc ghi chạy hai bước, việc tác động cao chỉ có đường dẫn sang web. [Cách nối →](docs/guides/CONFIGURATION.md#cửa-mcp-claude-chatgpt)
+
 ## Tài liệu, Đóng góp & Giấy phép
 
 Mục lục đầy đủ: [docs/README.md](docs/README.md).

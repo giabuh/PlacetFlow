@@ -54,7 +54,7 @@ import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
 import { cleanWhy, pathUpTo } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
-const props = defineProps({ processKey: String, describe: String, draft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
+const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const refresh = inject(REFRESH)
@@ -88,6 +88,10 @@ const renamed = shallowRef(null)
 const answeredOnce = ref(false)
 const checkFailed = ref(false)
 const offer = shallowRef(null)
+// A draft an AI assistant built on the server (?ban-nhap=): while it is fetched or the person is asked, the browser-draft offer stays hidden.
+const serverWait = ref(wide && !props.processKey && !!props.serverDraft)
+const serverAsk = shallowRef(null)
+const serverError = ref('')
 const conflict = shallowRef(null)
 const openNewerError = ref('')
 const overwrites = ref(null)
@@ -331,9 +335,16 @@ const open = () => {
       await convertOld()
       offerDraft()
     }
+    // Read before the board is held, so nothing can be edited in the meantime and then replaced by the hand-over.
+    let fetched = null
+    if (serverWait.value) {
+      try { fetched = await api(`/admin/canvas/nhap/${encodeURIComponent(props.serverDraft)}`) } catch (e) { serverError.value = e?.message || 'Lỗi không rõ'; serverWait.value = false }
+    }
+    if (!mounted) return
     held.value = true
     // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
-    if (props.draft === 'tiep' && offer.value) restore()
+    if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
+    else if (props.draft === 'tiep' && offer.value) restore()
     else if (!offer.value) { preview(); startDescribed() }
   }).finally(() => { loading = null })
   return loading
@@ -412,6 +423,17 @@ function restore() {
   startOver()
   startDescribed()
 }
+// Once answered, a reload must not hand the draft over again: the address loses ban-nhap (a replace, not a new entry).
+function answerServer(draft) {
+  serverAsk.value = null
+  serverWait.value = false
+  history.replaceState(null, '', routeOf('canvas'))
+  if (!draft) return restore()
+  started.value = true
+  preview()
+  handoff({ spec: draft.spec, notes: draft.notes, aiCriteria: draft.aiCriteria, ghi: draft.ghi, aiNgoai: true })
+}
+const replaceWithServer = () => { const draft = serverAsk.value; dropDraft(); offer.value = null; answerServer(draft) }
 function discard() {
   dropDraft()
   offer.value = null
@@ -828,6 +850,7 @@ const openNewer = () => run('Đang mở…', async () => {
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
+    <UiAlert v-if="serverError" tone="error">{{ serverError }}</UiAlert>
     <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, hệ thống sẽ triển khai phiên bản có sẵn mới đè lên bản bạn sửa.` }}</UiAlert>
     <UiAlert v-if="!wide && !processKey">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
 
@@ -964,7 +987,9 @@ const openNewer = () => run('Đang mở…', async () => {
       <p v-else>{{ busy ? 'Đang mở…' : `Không mở được ${t('quyTrinh')}.` }}</p>
     </UiPanel>
     <!-- Over whatever the page shows: closing is "keep drawing", so nothing is dropped by accident. -->
-    <UiDialog v-if="offer" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${offer.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
+    <UiDialog v-if="serverAsk" open title="Bản nháp từ trợ lý AI" description="Bảng đang có bản nháp chưa lưu. Thay bằng bản nháp từ trợ lý AI?"
+      confirm-label="Thay" extra-label="Giữ bản đang có" @close="answerServer(null)" @confirm="replaceWithServer" @extra="answerServer(null)" />
+    <UiDialog v-if="offer && !serverWait" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${offer.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
       confirm-label="Vẽ tiếp bản nháp" extra-label="Bỏ nháp, tạo mới" @close="restore" @confirm="restore" @extra="discard">
       <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
       <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>

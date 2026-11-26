@@ -29,3 +29,7 @@ test('a plugin token is refused and a token signed by another key is invalid', a
   const forged = await new SignJWT({}).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setSubject('u').setExpirationTime('5m').sign(other.privateKey)
   await assert.rejects(verifyUser(`Bearer ${forged}`, keys), (e) => e.status === 401)
 })
+
+test('verifyUser returns azp, which the /api hook needs to refuse MCP tokens', async () => {
+  assert.equal((await user({ azp: 'placetflow-mcp' })).azp, 'placetflow-mcp')
+})

@@ -9,7 +9,7 @@ const FRAME = [
   'Chỉ dùng điều mô tả nêu ra, không bịa thêm. Chỉ dùng tên có trong danh mục; không có gì phù hợp thì bỏ trống.',
   `Gọi ${TOOL_NAME} đúng một lần.`,
 ].join('\n')
-const PART_TEXT = {
+export const PART_TEXT = {
   1: ['Việc của bạn: đặt tên quy trình, một câu mô tả ngắn, tên bộ phận phụ trách nếu mô tả có nêu, và liệt kê các mục người gửi phải điền.',
     'Đặt mục chính lên đầu: mục này làm tiêu đề trong hộp việc, nên phải là chữ và bắt buộc.',
     'Kiểu của mục: string là chữ; long là số nguyên, ví dụ số tiền hay số lượng (không phải "chữ dài"); enum là chọn một trong vài giá trị, ghi giá trị vào values; file là tệp đính kèm, tối đa một mục.',
@@ -40,7 +40,7 @@ const CONDITION = { type: 'object', properties: { var: { type: 'string' }, op: {
   value: { type: ['string', 'number', 'boolean'], description: 'Số, chữ, true hoặc false' }, ref: { type: 'string' } }, required: ['var', 'op'] }
 const WHEN = { type: 'array', items: CONDITION }
 const object = (properties, required = []) => ({ type: 'object', properties, required })
-const PARAMETERS = {
+export const PARAMETERS = {
   1: object({ name: { type: 'string' }, description: { type: 'string' }, department: { type: 'string' },
     fields: { type: 'array', items: object({ name: { type: 'string' }, type: { type: 'string', enum: ['string', 'long', 'enum', 'file'] }, required: { type: 'boolean' }, values: { type: 'array', items: { type: 'string' } } }, ['name', 'type', 'required']) } }, ['name', 'fields']),
   2: object({ lookups: { type: 'array', items: object({ view: { type: 'string' }, from: { type: 'string' } }, ['view', 'from']) },
@@ -80,7 +80,7 @@ function sourceLine(source, { part = 2 } = {}) {
   return noTags(`- ${source.view}: ${source.nhan} (${source.ca_nhan === false ? 'dùng chung' : 'cá nhân'}). Cột: ${columns}`)
 }
 // §6.3: the two left-out roles are not offered. Lines are never cut in half: a half column would be a wrong name.
-function catalogLines(part, catalog, spec) {
+export function catalogLines(part, catalog, spec) {
   if (part === 1) return []
   if (part === 2) return ['Nguồn dữ liệu:', ...catalog.sources.map((s) => sourceLine(s, { part: 2 }))]
   const views = new Set(spec.lookups.map((l) => l.view))

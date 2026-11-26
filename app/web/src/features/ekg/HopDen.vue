@@ -16,7 +16,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { groupFactors, budgetBar } from './impact.js'
 import CanCu from './CanCu.vue'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines } from './hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote } from './hop-den.js'
 import { theoGoiY } from '../tro-ly/theo-goi-y.js'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
@@ -103,6 +103,7 @@ watch(inject(RELOAD), () => load())
       <UiPanel :title="record.title || record.process" :description="recordDesc(record)">
         <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
         <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
+        <p v-if="troLyNote(record.body)" class="mb-3 text-small font-semibold text-violet">{{ troLyNote(record.body) }}</p>
         <div v-if="record.body?.impact?.goiY" class="mb-4 flex flex-col gap-2">
           <GoiYTroLy :goi-y="record.body.impact.goiY" />
           <p v-if="theoGoiY(record.body.impact.goiY.muc, record.decision) !== null" class="text-small font-semibold"

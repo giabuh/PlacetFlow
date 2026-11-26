@@ -9,6 +9,8 @@ import Fastify from 'fastify'
 import fastifyStatic from '@fastify/static'
 import rateLimit from '@fastify/rate-limit'
 import { HttpError } from './errors.js'
+import { MCP_CLIENT } from './mcp/auth.js'
+import { mcpRoutes } from './mcp/routes.js'
 import * as platform from './infra/platform.js'
 import { authKind } from './infra/platform.js'
 import * as agent from './ai/agent.js'
@@ -41,6 +43,7 @@ import { loadSources, lookupHandler } from './sources/lookup.js'
 import { deployBundled, deploySystem } from './workflow/deploy.js'
 import { packageToGraph } from './canvas/codec.js'
 import { canvasRoutes } from './canvas/routes.js'
+import { nhapRoutes } from './canvas/nhap.js'
 import { clearOrgCache } from './canvas/org.js'
 import { checkGraph } from './canvas/check.js'
 import { suggestRoutes } from './builder/suggest.js'
@@ -116,7 +119,8 @@ const reviewContent = deps.reviewContent ?? (isolatedAi ? (input, opts) => scree
 // appended at the end of X-Forwarded-For, not an entry the client forged. (In Fastify 5 a numeric `trustProxy: 1`
 // returns `() => false` in lib/request.js, so the 1-hop predicate `(_ip, hop) => hop < 1` is required.)
 const app = Fastify({ logger: deps.logger ?? true, trustProxy: (_ip, hop) => hop < 1 })
-const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }
+// Per person (hook preHandler: after the one below sets req.user), so a shared address or a second door cannot pool or dodge it.
+const aiLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user?.username ?? req.ip } } }
 
 // global: false, so only routes that opt in with config.rateLimit are limited.
 await app.register(rateLimit, { global: false })
@@ -144,7 +148,11 @@ app.setErrorHandler((err, req, reply) => {
 app.addHook('preHandler', async (req) => {
   const kind = authKind(req.routeOptions.url ?? '') ?? authKind(req.url)
   if (kind === 'plugin') req.plugin = await verifyPlugin(req.headers.authorization)
-  else if (kind === 'user') req.user = await verifyUser(req.headers.authorization)
+  else if (kind === 'user') {
+    req.user = await verifyUser(req.headers.authorization)
+    // Whether or not the /mcp door is on: a token made for it must never open /api.
+    if (req.user.azp === MCP_CLIENT) throw new HttpError(403, 'Token của cửa MCP không dùng được ở đây')
+  }
 })
 
 app.get('/healthz', async () => ({ ok: true }))
@@ -199,7 +207,7 @@ const routeDeps = isolatedAi ? { ...deps, chat: deps.chat ?? systemAgent.chat, p
 const ctx = { gw, bffToken, idp, putFile, getFile, log: app.log, deps: routeDeps, aiLimit, words, w, W,
   draftForm, suggestClarification, webSuggestClarification, internalWebSurfaceToken, reviewContent, canvasRead, canvasCheck,
   onOrgChange: clearOrgCache, managersOf, bundledKeys, templatesDir: deps.templatesDir ?? bundledDir(ROOT), ekg, ekgSync, hopDenOutbox, live, liveTiming: deps.liveTiming, lienThong, phieu, nguonNgoai, mapper, embedder, narrateBulletin, hoiDap, troLy, troLyWeb, troLyChat, lamGiup, nhatKy, deNghi, deXuatBaiHoc,
-  reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields }
+  reissue: deps.reissue ?? reissue, reissueFields: deps.reissueFields ?? reissueFields, tokenFor, verifyUser }
 Object.assign(ctx, documentLabels(ctx), definitions(ctx))
 Object.assign(ctx, requestAccess(ctx), watching(ctx), processAdmin(ctx))
 orgConfigRoutes(app, ctx)
@@ -215,6 +223,7 @@ appRoutes(app, ctx)
 suggestRoutes(app, ctx)
 builderRoutes(app, ctx)
 canvasRoutes(app, ctx)
+nhapRoutes(app, ctx)
 goiRoutes(app, ctx)
 pluginRoutes(app, ctx)
 pluginBroker(app, ctx)
@@ -222,6 +231,7 @@ ekgRoutes(app, ctx)
 lienThongRoutes(app, ctx)
 hoiDapRoutes(app, ctx)
 troLyRoutes(app, ctx)
+mcpRoutes(app, ctx)
 quyCheRoutes(app, ctx)
 hopDenRoutes(app, ctx)
 thayDoiRoutes(app, ctx)

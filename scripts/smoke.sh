@@ -49,6 +49,10 @@ forge() { echo "$(cut -d. -f1 <<<"$user").$(base64 -d <<<"$claims" | jq -c "$1" 
 # and only the signature check stops it (401).
 check "gateway: user token with forged azp cannot call /workflow" 403 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-bff"')" "$GW/workflow/repository/deployments")"
 check "gateway: token forged as the service account fails its signature" 401 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-bff" | .preferred_username="service-account-placetflow-bff"')" "$GW/workflow/repository/deployments")"
+check "gateway: an MCP token cannot call /data" 403 "$(code -H "Authorization: Bearer $(forge '.azp="placetflow-mcp"')" "$GW/data/")"
+check "gateway: an MCP token with a lowercase bearer scheme cannot call /data" 403 "$(code -H "Authorization: bearer $(forge '.azp="placetflow-mcp"')" "$GW/data/")"
+check "gateway: an MCP token in X-Access-Token cannot call /data" 403 "$(code -H "X-Access-Token: $(forge '.azp="placetflow-mcp"')" "$GW/data/")"
+check "gateway: a user token in X-Access-Token cannot call /workflow" 403 "$(code -H "X-Access-Token: $user" "$GW/workflow/repository/deployments")"
 check "data: auto API (OpenAPI) via gateway" 200 "$(code -H "Authorization: Bearer $user" "$GW/data/")"
 check "data: platform service token is accepted by PostgREST (role app_service)" 200 \
   "$(code -H "Authorization: Bearer $svc" "$GW/data/")"
@@ -108,6 +112,12 @@ fi
 if docker compose ps --status running mattermost 2>/dev/null | grep -q mattermost; then
   check "chat: Mattermost answers behind /chat" 200 "$(code "$GW/chat/api/v4/system/ping")"
   check "chat: password sign-in is off" true "$(curl -s "$GW/chat/api/v4/config/client?format=old" | jq -r '.EnableSignInWithEmail == "false" and .EnableSignInWithUsername == "false"')"
+fi
+
+if [ "${MCP_ENABLED:-}" = 1 ]; then
+  check "mcp: /mcp without a token is rejected" 401 "$(code -X POST -H 'Content-Type: application/json' -d '{}' "$GW/mcp")"
+  check "mcp: the resource metadata is public" 200 "$(code "$GW/.well-known/oauth-protected-resource/mcp")"
+  check "mcp: a web-app token is rejected" 401 "$(code -X POST -H "Authorization: Bearer $user" -H 'Content-Type: application/json' -d '{}' "$GW/mcp")"
 fi
 
 exit $fail

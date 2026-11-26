@@ -35,7 +35,7 @@ export const SCENARIOS = [
   letter('2280600001', 'vay-von', 'Vay vốn ngân hàng chính sách xã hội học kỳ này', 'Nộp cho ngân hàng chính sách xã hội quận', [ok(CTSV)], 'da-duyet'),
   letter('2280600001', 'xe-buyt', 'Làm thẻ xe buýt sinh viên tuyến 08', '', [ok(CTSV)], 'da-duyet'),
   letter('2280600001', 'nvqs', 'Tạm hoãn nghĩa vụ quân sự năm 2026', 'Nộp cho ban chỉ huy quân sự phường', [], 'cho-duyet'),
-  letter('2280600001', 'xe-buyt', 'Gia hạn thẻ xe buýt sinh viên', '', [more(CTSV, 'Bổ sung ảnh thẻ 3x4 để gia hạn')], 'cho-bo-sung'),
+  letter('2280600001', 'xe-buyt', 'Gia hạn thẻ xe buýt sinh viên', '', [more(CTSV, 'Ghi rõ tuyến xe buýt và thời hạn thẻ cần gia hạn')], 'cho-bo-sung'),
   letter('2280600001', 'bo-sung', 'Bổ sung hồ sơ học bổng khuyến khích học tập', 'Cần giấy xác nhận đang học kèm bảng điểm',
     [more(CTSV, 'Ghi rõ học kỳ cần xác nhận'), again('2280600001', { note: 'Học kỳ 1 năm học 2026-2027' }), ok(CTSV)], 'da-duyet'),
   letter('2280600001', 'vay-von', 'Vay vốn lần hai trong cùng học kỳ', '', [no(CTSV, 'Đã có giấy vay vốn còn hiệu lực trong học kỳ')], 'tu-choi'),
