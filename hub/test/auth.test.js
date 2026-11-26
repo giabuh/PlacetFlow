@@ -45,11 +45,14 @@ test('callback with a wrong state is refused', async () => {
   assert.equal(res.status, 400)
 })
 
-test('guardWrite wants POST, JSON and the same origin', () => {
+test('guardWrite wants POST+JSON or DELETE, always from the same origin', () => {
   const r = (h, m = 'POST') => new Request('https://hub.test/api/x', { method: m, headers: h, body: m === 'POST' ? '{}' : undefined })
   assert.doesNotThrow(() => guardWrite(r({ origin: 'https://hub.test', 'content-type': 'application/json' })))
+  assert.doesNotThrow(() => guardWrite(r({ origin: 'https://hub.test' }, 'DELETE')))
   assert.throws(() => guardWrite(r({ origin: 'https://evil.test', 'content-type': 'application/json' })), /không hợp lệ/)
+  assert.throws(() => guardWrite(r({ origin: 'https://evil.test' }, 'DELETE')), /không hợp lệ/)
   assert.throws(() => guardWrite(r({ origin: 'https://hub.test', 'content-type': 'text/plain' })), /không hợp lệ/)
+  assert.throws(() => guardWrite(r({ origin: 'https://hub.test' }, 'GET')), /không hợp lệ/)
 })
 
 test('readJson refuses oversize and non-JSON bodies', async () => {

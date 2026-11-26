@@ -20,7 +20,12 @@ export async function login(env, id, name) {
 }
 
 export async function call(env, method, path, { cookie, body, headers = {} } = {}) {
-  const h = { ...(cookie && { cookie }), ...(method === 'POST' && { origin: 'http://localhost:8787', 'content-type': 'application/json' }), ...headers }
+  const h = {
+    ...(cookie && { cookie }),
+    ...(method === 'POST' && { origin: 'http://localhost:8787', 'content-type': 'application/json' }),
+    ...(method === 'DELETE' && { origin: 'http://localhost:8787' }),
+    ...headers,
+  }
   const res = await worker.fetch(new Request('http://localhost:8787' + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) }), env, {})
   const raw = new Uint8Array(await res.arrayBuffer())
   const text = new TextDecoder().decode(raw)

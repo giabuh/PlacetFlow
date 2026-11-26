@@ -26,6 +26,13 @@ export const insertEntry = (db, e) => db.batch([
 export const uploadsSince = async (db, userId, iso) =>
   (await db.prepare('SELECT COUNT(*) AS n FROM entries WHERE uploader_id = ? AND created_at >= ?').bind(userId, iso).first()).n
 
+// Deletes an uploader's own pending/rejected entry, logs only when deleted, and releases name ownership if no versions remain.
+export const deleteOwnEntry = (db, { id, uploaderId, kind, slug, at }) => db.batch([
+  db.prepare("DELETE FROM entries WHERE id = ? AND uploader_id = ? AND status IN ('pending', 'rejected')").bind(id, uploaderId),
+  db.prepare("INSERT INTO log (at, actor_id, action, entry_id, reason) SELECT ?, ?, 'withdraw', ?, NULL WHERE changes() > 0").bind(at, uploaderId, id),
+  db.prepare('DELETE FROM names WHERE kind = ? AND slug = ? AND owner_id = ? AND NOT EXISTS (SELECT 1 FROM entries WHERE kind = ? AND slug = ?)').bind(kind, slug, uploaderId, kind, slug),
+])
+
 export const getEntry = async (db, id) => parse(await db.prepare('SELECT * FROM entries WHERE id = ?').bind(id).first())
 
 export async function listEntries(db, { status, kind = null, uploaderId = null }) {
