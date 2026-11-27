@@ -5,7 +5,7 @@ import { ref, computed, inject, watch, onMounted } from 'vue'
 import { api } from '../../core/api.js'
 import { RUN, RELOAD } from '../../core/run.js'
 import { config, t, T } from '../../core/terms.js'
-import { routeOf } from '../../core/router.js'
+import { portalApps, portalDomainTools } from './portal.js'
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -13,7 +13,8 @@ import UiButton from '../../ui/UiButton.vue'
 import UiToastStack from '../../ui/UiToastStack.vue'
 import { card } from '../../ui/classes.js'
 
-defineProps({
+const props = defineProps({
+  navContext: { type: Object, required: true },
   user: { type: Object, required: true },
   taskCount: { type: Number, default: 0 },
   busy: String,
@@ -37,35 +38,8 @@ const ICON_TONE = {
 }
 const iconTone = (icon) => ICON_TONE[icon] ?? ICON_TONE.app
 
-const domainTools = computed(() => [
-  {
-    id: 'ekg',
-    name: 'Đồ thị Tri thức (EKG)',
-    description: `Liên thông dữ liệu các ${t('phongBan')}, phát hiện xung đột và Bản sao số tổ chức.`,
-    url: routeOf('banSao'),
-    displayUrl: '#/ban-sao · #/lien-thong',
-    icon: 'ekg',
-    badge: 'Bản sao số · EKG',
-  },
-  {
-    id: 'workflow',
-    name: `Khung vẽ & Quản lý ${T('quyTrinh')}`,
-    description: `Thiết kế ${t('quyTrinh')} kéo-thả, trợ lý AI gợi ý và chạy thử bảng luật DMN.`,
-    url: routeOf('admin'),
-    displayUrl: '#/quan-tri · #/khung-ve',
-    icon: 'workflow',
-    badge: 'BPMN 2.0 · DMN',
-  },
-  {
-    id: 'ledger',
-    name: 'Hộp đen & Kiểm chứng QR',
-    description: `Kiểm tra niêm phong quyết định và xác thực ${t('vanBan')} PDF qua chuỗi băm SHA-256.`,
-    url: routeOf('hopDen'),
-    displayUrl: '#/hop-den · /v/:id',
-    icon: 'ledger',
-    badge: 'Sổ cái SHA-256',
-  },
-])
+const visibleApps = computed(() => portalApps(apps.value, props.navContext))
+const domainTools = computed(() => portalDomainTools(props.navContext))
 
 const load = () => run('Đang tải…', async () => {
   loadError.value = ''
@@ -151,7 +125,7 @@ watch(inject(RELOAD), load)
         </div>
       </div>
 
-      <p v-else-if="loaded && !apps.length" class="text-center text-fog wrap-anywhere">Hiện chưa có ứng dụng nào khả dụng.</p>
+      <p v-else-if="loaded && !visibleApps.length" class="text-center text-fog wrap-anywhere">Hiện chưa có ứng dụng nào khả dụng.</p>
 
       <!-- 2 Separated Zones: Daily SSO Apps & Deep Domain / Governance Modules -->
       <div v-else-if="loaded" class="flex flex-col gap-6">
@@ -166,7 +140,7 @@ watch(inject(RELOAD), load)
           </div>
 
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <a v-for="a in apps" :key="a.id" :href="a.url"
+            <a v-for="a in visibleApps" :key="a.id" :href="a.url"
               :target="a.external ? '_blank' : undefined" :rel="a.external ? 'noopener' : undefined"
               class="group flex min-h-48 min-w-0 flex-col justify-between overflow-hidden transition hover:-translate-y-0.5 hover:border-blue wrap-anywhere"
               :class="[card, a.icon === 'workspace' ? 'border-blue' : '']">
@@ -203,8 +177,8 @@ watch(inject(RELOAD), load)
           </div>
         </section>
 
-        <!-- Zone 2: Knowledge Graph, Process Studio & Immutable Ledger -->
-        <section aria-labelledby="portal-zone-2" class="rounded-lg border-2 border-card-border bg-canvas/85 p-4 shadow-subtle sm:p-6">
+        <!-- Zone 2: Knowledge Graph, Process Studio & Immutable Ledger (only items permitted for this role) -->
+        <section v-if="domainTools.length" aria-labelledby="portal-zone-2" class="rounded-lg border-2 border-card-border bg-canvas/85 p-4 shadow-subtle sm:p-6">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-ash pb-3">
             <div class="flex items-center gap-2.5">
               <span class="rounded-input bg-slate px-2 py-0.5 font-mono text-label font-extrabold tracking-wider uppercase text-canvas shadow-press-neutral" aria-hidden="true">VÙNG 02</span>

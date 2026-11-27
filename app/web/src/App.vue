@@ -120,6 +120,17 @@ async function reloadAll() {
 const toKnown = () => { if (!knownRoute(location.hash)) location.replace(routeOf('home')) }
 toKnown()
 const route = ref(parseRoute(location.hash))
+const connectionAllowed = ref(false)
+watch(() => route.value.name, async (name, _, onCleanup) => {
+  connectionAllowed.value = false
+  if (name !== 'ketNoiAI') return
+  let active = true
+  onCleanup(() => { active = false })
+  const result = await api('/apps').catch(() => null)
+  if (!active) return
+  connectionAllowed.value = !!result?.apps?.some(a => a.id === 'mcp')
+  if (!connectionAllowed.value) location.replace(routeOf('home'))
+}, { immediate: true })
 const onHash = () => {
   toKnown()
   route.value = parseRoute(location.hash)
@@ -235,7 +246,7 @@ onBeforeUnmount(() => {
 
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
-  <Apps v-else-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
+  <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
@@ -261,7 +272,7 @@ onBeforeUnmount(() => {
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
     <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
-    <KetNoiAI v-if="route.name === 'ketNoiAI'" />
+    <KetNoiAI v-if="route.name === 'ketNoiAI' && connectionAllowed" />
     <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
