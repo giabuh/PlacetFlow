@@ -9,41 +9,31 @@ let copyTimer = null
 
 const CMDS = {
   demo: {
-    label: 'Bản Demo Doanh nghiệp (OLP)',
+    label: 'Bản Demo OLP',
     raw: [
       'git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow',
       './scripts/init-env.sh --doanh-nghiep',
       './scripts/up.sh',
     ].join('\n'),
     lines: [
-      { kind: 'comment', text: '# 1. Tải mã nguồn (Apache-2.0)' },
       { kind: 'cmd', text: 'git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow' },
-      { kind: 'blank', text: '' },
-      { kind: 'comment', text: '# 2. Khởi tạo cấu hình & bộ mẫu doanh nghiệp 4 phòng ban' },
       { kind: 'cmd', text: './scripts/init-env.sh --doanh-nghiep' },
-      { kind: 'blank', text: '' },
-      { kind: 'comment', text: '# 3. Dựng toàn bộ nền tảng trên 1 cổng duy nhất :9080' },
       { kind: 'cmd', text: './scripts/up.sh' },
-      { kind: 'ok', text: '✓ Sẵn sàng tại http://localhost:9080 (Keycloak · APISIX · Flowable · Postgres · Ollama)' },
+      { kind: 'ok', text: '✓ Sẵn sàng tại http://localhost:9080' },
     ],
   },
   clean: {
-    label: 'Bản Sạch triển khai tổ chức (--sach)',
+    label: 'Bản Sạch (--sach)',
     raw: [
       'git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow',
       './scripts/init-env.sh --sach "Công ty Cổ phần Minh Khang"',
       './scripts/up.sh',
     ].join('\n'),
     lines: [
-      { kind: 'comment', text: '# 1. Tải mã nguồn PlacetFlow' },
       { kind: 'cmd', text: 'git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow' },
-      { kind: 'blank', text: '' },
-      { kind: 'comment', text: '# 2. Khởi tạo bản sạch không dữ liệu mẫu cho tổ chức mới' },
       { kind: 'cmd', text: './scripts/init-env.sh --sach "Công ty Cổ phần Minh Khang"' },
-      { kind: 'blank', text: '' },
-      { kind: 'comment', text: '# 3. Dựng hệ thống sản xuất và nạp Gói ngành bằng tệp CSV / ZIP' },
       { kind: 'cmd', text: './scripts/up.sh' },
-      { kind: 'ok', text: '✓ Sẵn sàng với tài khoản quan.tri và giao diện nhập Gói ngành' },
+      { kind: 'ok', text: '✓ Bản sạch sẵn sàng nhập Gói ngành CSV / ZIP' },
     ],
   },
 }
@@ -75,40 +65,36 @@ const shotTabsRef = ref([])
 
 const SHOTS = [
   {
-    tab: '1. Duyệt hồ sơ & Tác động',
+    tab: 'Duyệt & Tác động',
     img: '/shots/duyet-ho-so.png',
-    alt: 'Màn hình Trưởng phòng duyệt Đề nghị mua sắm kèm bảng Tác động nếu duyệt trên PlacetFlow',
-    lead: 'Tác động nếu duyệt:',
-    caption: 'Ngân sách Marketing nhảy 96%, Kho vận giữ bản quyền sắp hết hạn và cảnh báo trùng đuôi SĐT …456 hiện sẵn trong 1 giây.',
+    alt: 'Màn hình Trưởng phòng duyệt Đề nghị mua sắm kèm bảng Tác động nếu duyệt',
+    caption: 'Ngân sách 96%, tài sản sắp hết hạn và cảnh báo trùng SĐT hiện sẵn trong 1 giây.',
     link: '/DEMO_SCRIPT',
-    linkText: 'Xem kịch bản demo',
+    linkText: 'Kịch bản demo',
   },
   {
-    tab: '2. Đồ thị EKG & Liên thông',
+    tab: 'Đồ thị EKG',
     img: '/shots/ekg-do-thi.png',
-    alt: 'Màn hình Đồ thị tổ chức EKG lọc theo quyền RLS và xuất chuẩn W3C JSON-LD 1.1 / ETSI NGSI-LD',
-    lead: 'Đồ thị tổ chức (EKG):',
-    caption: 'Lưu trên 2 bảng node/edge trong PostgreSQL, có lọc quyền tận dòng RLS, Xem tại ngày và xuất chuẩn W3C JSON-LD 1.1 / ETSI NGSI-LD.',
+    alt: 'Màn hình Đồ thị tổ chức EKG lọc quyền RLS và xuất W3C JSON-LD / NGSI-LD',
+    caption: 'Đồ thị tổ chức lọc quyền RLS, Xem tại ngày và xuất W3C JSON-LD / NGSI-LD.',
     link: '/adr/0010-ban-sao-so',
-    linkText: 'Đọc ADR 0010',
+    linkText: 'ADR 0010',
   },
   {
-    tab: '3. Khung vẽ BPMN / DMN',
+    tab: 'Khung vẽ BPMN',
     img: '/shots/khung-ve.png',
-    alt: 'Khung vẽ quy trình BPMN 2.0 và DMN 1.3 bằng tiếng Việt có nút Chạy thử và kho khối Plugin',
-    lead: 'Khung vẽ BPMN 2.0 / DMN 1.3:',
-    caption: 'Kéo thả tiếng Việt hoặc nhờ AI vẽ nháp, có nhánh Hết giờ an toàn, bấm Chạy thử tại chỗ và cắm khối Plugin ngoài lõi.',
+    alt: 'Khung vẽ quy trình BPMN 2.0 và DMN 1.3 bằng tiếng Việt',
+    caption: 'Kéo thả quy trình tiếng Việt, nhánh Hết giờ an toàn và Chạy thử tại chỗ.',
     link: '/adr/0011-khung-ve-tap-con-bpmn',
-    linkText: 'Đọc ADR 0011',
+    linkText: 'ADR 0011',
   },
   {
-    tab: '4. Hộp đen SHA-256',
+    tab: 'Hộp đen SHA-256',
     img: '/shots/hop-den-sha256.png',
-    alt: 'Màn hình Hộp đen quyết định niêm phong nguyên văn Điều quy chế và kiểm tra 3 dấu tích xanh SHA-256',
-    lead: 'Hộp đen quyết định:',
-    caption: 'Đóng băng nguyên văn Điều quy chế và ảnh chụp số liệu lúc ký với 3 dấu tích xanh SHA-256 kèm mã QR kiểm chứng công khai.',
+    alt: 'Màn hình Hộp đen quyết định niêm phong nguyên văn Điều quy chế và kiểm tra SHA-256',
+    caption: 'Nguyên văn Điều quy chế lúc ký và 3 dấu tích xanh kiểm chứng chuỗi băm SHA-256.',
     link: '/adr/0009-hop-den-quyet-dinh',
-    linkText: 'Đọc ADR 0009',
+    linkText: 'ADR 0009',
   },
 ]
 
@@ -136,7 +122,7 @@ function onShotKeydown(e) {
       <div class="pf-wrap">
         <div class="pf-eyebrow">
           <span class="pf-eyebrow-dot" aria-hidden="true"></span>
-          <span>OLP 2026 · DX-OS OPEN-CORE · 100% APACHE-2.0</span>
+          <span>OLP 2026 · DX-OS OPEN-CORE · APACHE-2.0</span>
         </div>
 
         <h1 class="pf-hero-title">
@@ -145,52 +131,52 @@ function onShotKeydown(e) {
         </h1>
 
         <p class="pf-hero-sub">
-          Hệ điều hành duyệt chi &amp; quy trình số nguồn mở đặt lên trên phần mềm doanh nghiệp đang dùng —
-          <strong>AI chuẩn bị, người quyết định, hộp đen SHA-256 ghi lại</strong>.
+          Lớp duyệt chi nguồn mở đặt lên phần mềm sẵn có —
+          <strong>AI chuẩn bị, người duyệt, hộp đen ghi lại</strong>.
         </p>
 
         <div class="pf-ctas">
           <a :href="withBase('/guides/JUDGING_GUIDE')" class="pf-btn pf-btn-primary">
-            Đọc tài liệu &amp; Chấm OLP
+            Đọc tài liệu
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
           </a>
           <a href="https://placetflow.hutech.online:8443" target="_blank" rel="noopener noreferrer" class="pf-btn pf-btn-secondary">
-            Dùng thử trực tuyến
+            Dùng thử live
           </a>
           <a href="https://placetflow-hub.baoluu674.workers.dev/" target="_blank" rel="noopener noreferrer" class="pf-btn pf-btn-secondary">
-            Mở PlacetFlow Hub
+            PlacetFlow Hub
           </a>
         </div>
 
-        <div class="pf-proof-strip" aria-label="Số liệu kiểm chứng chính">
-          <span class="pf-proof-item"><strong>4.535</strong> bài test tự động pass</span>
-          <span class="pf-proof-item"><strong>15</strong> tài liệu ADR mở</span>
-          <span class="pf-proof-item"><strong>20</strong> plugin ký số Ed25519</span>
-          <span class="pf-proof-item"><strong>100%</strong> REUSE 3.3 · OSI</span>
+        <div class="pf-proof-strip" aria-label="Số liệu kiểm chứng">
+          <span class="pf-proof-item"><strong>4.535</strong> test pass</span>
+          <span class="pf-proof-item"><strong>15</strong> ADR mở</span>
+          <span class="pf-proof-item"><strong>20</strong> plugin</span>
+          <span class="pf-proof-item"><strong>100%</strong> REUSE 3.3</span>
         </div>
       </div>
     </section>
 
-    <!-- KHỐI 2: DẢI CÔNG NGHỆ LÕI -->
+    <!-- KHỐI 2: LÕI MÃ NGUỒN MỞ -->
     <section class="pf-tech-band" aria-label="Thành phần mã nguồn mở chuẩn OSI">
       <div class="pf-wrap">
-        <p class="pf-band-kicker">Xây dựng trên 100% thành phần mã nguồn mở chuẩn OSI (không AGPL, không khóa hãng)</p>
+        <p class="pf-band-kicker">100% lõi mã nguồn mở chuẩn OSI</p>
         <div class="pf-tech-pills">
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" /></svg>
-            Keycloak 26 + Passkey
+            Keycloak + Passkey
           </span>
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-            Apache APISIX Zero-Trust
+            Apache APISIX
           </span>
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" /></svg>
-            PostgreSQL + RLS
+            PostgreSQL RLS
           </span>
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2" /><path d="M7 11v4a2 2 0 0 0 2 2h4" /><rect x="13" y="13" width="8" height="8" rx="2" /></svg>
-            Flowable BPMN 2.0 / DMN
+            Flowable BPMN/DMN
           </span>
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /></svg>
@@ -198,15 +184,15 @@ function onShotKeydown(e) {
           </span>
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="9" y="9" width="6" height="6" /></svg>
-            Ollama Qwen3-4B
+            Ollama Qwen3
           </span>
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98" /></svg>
-            W3C JSON-LD 1.1 &amp; NGSI-LD
+            JSON-LD / NGSI-LD
           </span>
           <span class="pf-tech-pill">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22v-5M9 8V2m6 6V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></svg>
-            MCP OAuth 2.1 (39 tools)
+            MCP (39 tools)
           </span>
         </div>
       </div>
@@ -216,11 +202,8 @@ function onShotKeydown(e) {
     <section class="pf-sec">
       <div class="pf-wrap">
         <div class="pf-sec-head">
-          <span class="pf-sec-kicker">Năng lực cốt lõi</span>
-          <h2 class="pf-sec-title">Đủ 4 không gian <span class="pf-nowrap">H · P · D · I</span> trên cùng lõi mở</h2>
-          <p class="pf-sec-desc">
-            Mỗi tính năng đều có kiểm chứng định lượng, giữ quyền quyết định ở con người và không bắt doanh nghiệp bỏ phần mềm cũ.
-          </p>
+          <h2 class="pf-sec-title">Đủ 4 không gian <span class="pf-nowrap">H · P · D · I</span></h2>
+          <p class="pf-sec-desc">Dữ liệu ở phòng ban, quyết định ở con người.</p>
         </div>
 
         <div class="pf-feat-grid">
@@ -229,11 +212,11 @@ function onShotKeydown(e) {
               <div class="pf-feat-icon pf-ic-blue">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" /><path d="m9 12 2 2 4-4" /></svg>
               </div>
-              <span class="pf-feat-chip">SQL + RLS + AI</span>
+              <span class="pf-feat-chip">SQL · RLS · AI</span>
             </div>
             <h3>Tác động nếu duyệt</h3>
-            <p>Tính ngân sách còn lại, tài sản Kho đang giữ, tiền lệ trả về và trùng SĐT liên phòng trong 1 giây — AI chỉ diễn đạt lại và bị máy chủ kiểm chéo từng số.</p>
-            <a :href="withBase('/PROBLEM')" class="pf-feat-link">Xem bài toán &amp; điểm mới →</a>
+            <p>Ngân sách, tài sản và cảnh báo liên phòng hiện trong 1 giây — kiểm chéo từng số.</p>
+            <a :href="withBase('/PROBLEM')" class="pf-feat-link">Chi tiết →</a>
           </article>
 
           <article class="pf-feat-card">
@@ -243,9 +226,9 @@ function onShotKeydown(e) {
               </div>
               <span class="pf-feat-chip">SHA-256 · QR</span>
             </div>
-            <h3>Hộp đen quyết định &amp; QR</h3>
-            <p>Đóng băng ảnh chụp số liệu &amp; nguyên văn Điều quy chế lúc ký vào chuỗi băm SHA-256 kèm mốc đầu sổ QR — kéo PDF vào bắt sửa lén dù chỉ 1 byte.</p>
-            <a :href="withBase('/adr/0009-hop-den-quyet-dinh')" class="pf-feat-link">Xem ADR 0009 →</a>
+            <h3>Hộp đen &amp; Mã QR</h3>
+            <p>Niêm phong số liệu và Điều quy chế lúc ký — phát hiện sửa lén từng byte.</p>
+            <a :href="withBase('/adr/0009-hop-den-quyet-dinh')" class="pf-feat-link">ADR 0009 →</a>
           </article>
 
           <article class="pf-feat-card">
@@ -253,11 +236,11 @@ function onShotKeydown(e) {
               <div class="pf-feat-icon pf-ic-violet">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="4.5" r="2.5" /><circle cx="4.5" cy="12" r="2.5" /><circle cx="19.5" cy="12" r="2.5" /><circle cx="12" cy="19.5" r="2.5" /><path d="m10.2 6.3-3.9 3.9M7 12h10m-3.2 5.7 3.9-3.9" /></svg>
               </div>
-              <span class="pf-feat-chip">JSON-LD 1.1 · NGSI-LD</span>
+              <span class="pf-feat-chip">JSON-LD · NGSI-LD</span>
             </div>
             <h3>Đồ thị tổ chức EKG</h3>
-            <p>Liên thông 3 mức (CSV · Tự đọc · Đọc/ghi không tự ghi đè), tua ngược theo ngày và xuất 24.054 N-Quads W3C JSON-LD ẩn danh HMAC-SHA256.</p>
-            <a :href="withBase('/adr/0010-ban-sao-so')" class="pf-feat-link">Xem Bản sao số →</a>
+            <p>Nối dữ liệu 3 mức không bỏ phần mềm cũ, tua theo ngày và xuất chuẩn W3C.</p>
+            <a :href="withBase('/adr/0010-ban-sao-so')" class="pf-feat-link">ADR 0010 →</a>
           </article>
 
           <article class="pf-feat-card">
@@ -265,11 +248,11 @@ function onShotKeydown(e) {
               <div class="pf-feat-icon pf-ic-amber">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2" /><path d="M7 11v4a2 2 0 0 0 2 2h4" /><rect x="13" y="13" width="8" height="8" rx="2" /></svg>
               </div>
-              <span class="pf-feat-chip">BPMN 2.0 · DMN 1.3</span>
+              <span class="pf-feat-chip">BPMN · DMN</span>
             </div>
-            <h3>Quy chế nối luật &amp; Khung vẽ</h3>
-            <p>Gắn từng Điều quy chế tiếng Việt vào dòng luật chạy thật, tự gom lỗi lặp thành Vướng mắc, kéo thả hoặc để AI vẽ nháp rồi Chạy thử ngay.</p>
-            <a :href="withBase('/adr/0011-khung-ve-tap-con-bpmn')" class="pf-feat-link">Xem Khung vẽ →</a>
+            <h3>Quy chế &amp; Khung vẽ</h3>
+            <p>Gắn Điều quy chế vào luật chạy thật, kéo thả hoặc để AI vẽ nháp rồi chạy thử.</p>
+            <a :href="withBase('/adr/0011-khung-ve-tap-con-bpmn')" class="pf-feat-link">ADR 0011 →</a>
           </article>
 
           <article class="pf-feat-card">
@@ -277,11 +260,11 @@ function onShotKeydown(e) {
               <div class="pf-feat-icon pf-ic-blue">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22v-5M9 8V2m6 6V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></svg>
               </div>
-              <span class="pf-feat-chip">20 Plugin Ed25519</span>
+              <span class="pf-feat-chip">20 Plugin</span>
             </div>
-            <h3>PlacetFlow Hub (Tầng 3)</h3>
-            <p>Kho cộng đồng chạy trực tuyến với 20 plugin ngoại tuyến ký số Ed25519 chạy tách container qua pluginBroker — lỗi không sập lõi, thu hồi tự tắt.</p>
-            <a :href="withBase('/guides/VIET_PLUGIN')" class="pf-feat-link">Viết &amp; cài Plugin →</a>
+            <h3>PlacetFlow Hub</h3>
+            <p>20 plugin ký số Ed25519 chạy tách container — lỗi không sập lõi, thu hồi tự tắt.</p>
+            <a :href="withBase('/guides/VIET_PLUGIN')" class="pf-feat-link">Viết plugin →</a>
           </article>
 
           <article class="pf-feat-card">
@@ -289,23 +272,22 @@ function onShotKeydown(e) {
               <div class="pf-feat-icon pf-ic-green">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
               </div>
-              <span class="pf-feat-chip">MCP 39 tools · Chat</span>
+              <span class="pf-feat-chip">39 tools · OAuth 2.1</span>
             </div>
-            <h3>Cổng MCP &amp; Mattermost Bot</h3>
-            <p>Nối Claude/Codex qua OAuth 2.1 + PKCE giữ đúng RLS, tự che SĐT/STK, duyệt việc nhạy cảm qua Thẻ web; kèm Bot Mattermost bản tin 7h30 &amp; outbox 8 lần.</p>
-            <a :href="withBase('/adr/0015-mcp')" class="pf-feat-link">Đọc ADR 0015 (MCP) →</a>
+            <h3>Cổng MCP &amp; Chat</h3>
+            <p>Nối Claude/Codex giữ đúng RLS và che PII; Bot Mattermost nhắc duyệt 1 chạm.</p>
+            <a :href="withBase('/adr/0015-mcp')" class="pf-feat-link">ADR 0015 →</a>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- KHỐI 4: DỰNG HỆ THỐNG TRONG 1 PHÚT (TERMINAL) -->
+    <!-- KHỐI 4: KHỞI CHẠY 1 LỆNH -->
     <section class="pf-term-sec">
       <div class="pf-wrap">
         <div class="pf-sec-head pf-sec-head-tight">
-          <span class="pf-sec-kicker">Khởi chạy nhanh</span>
-          <h2 class="pf-sec-title">Dựng trọn hệ thống chỉ bằng 1 lệnh Docker</h2>
-          <p class="pf-sec-desc">Chạy đủ 6 lõi mở, dữ liệu mẫu doanh nghiệp 4 phòng ban, đồ thị EKG và Hộp đen SHA-256 trên máy cục bộ.</p>
+          <h2 class="pf-sec-title">Chạy trọn bộ trong 1 lệnh</h2>
+          <p class="pf-sec-desc">Đủ 6 lõi mở, dữ liệu mẫu và Hộp đen SHA-256 tại cổng :9080.</p>
         </div>
 
         <div class="pf-term-tabs" role="tablist" aria-label="Chọn kịch bản khởi chạy">
@@ -337,29 +319,27 @@ function onShotKeydown(e) {
               <span class="pf-dot pf-dot-r"></span>
               <span class="pf-dot pf-dot-y"></span>
               <span class="pf-dot pf-dot-g"></span>
-              <span class="pf-term-title">bash · placetflow</span>
+              <span class="pf-term-title">bash</span>
             </div>
             <button type="button" class="pf-copy-btn" @click="copyCommand">
               <span aria-live="polite">{{ copied ? 'Đã chép ✓' : 'Sao chép' }}</span>
             </button>
           </div>
-          <pre class="pf-term-body"><code><template v-for="(line, i) in currentCmd.lines" :key="i"><span v-if="line.kind === 'comment'" class="pf-t-cm">{{ line.text }}</span><template v-else-if="line.kind === 'cmd'"><span class="pf-t-pr">$</span> <span class="pf-t-cmd">{{ line.text }}</span></template><span v-else-if="line.kind === 'ok'" class="pf-t-ok">{{ line.text }}</span><template v-if="i < currentCmd.lines.length - 1">{{ '\n' }}</template></template></code></pre>
+          <pre class="pf-term-body"><code><template v-for="(line, i) in currentCmd.lines" :key="i"><template v-if="line.kind === 'cmd'"><span class="pf-t-pr">$</span> <span class="pf-t-cmd">{{ line.text }}</span></template><span v-else-if="line.kind === 'ok'" class="pf-t-ok">{{ line.text }}</span><template v-if="i < currentCmd.lines.length - 1">{{ '\n' }}</template></template></code></pre>
         </div>
 
         <p class="pf-term-foot">
-          Cần bộ tài khoản thử nghiệm &amp; bảng đối chiếu 100 điểm? Xem ngay
-          <a :href="withBase('/guides/JUDGING_GUIDE')">Hướng dẫn chấm thi OLP 2026</a>.
+          Tài khoản mẫu &amp; bảng chấm 100 điểm →
+          <a :href="withBase('/guides/JUDGING_GUIDE')">Hướng dẫn chấm thi OLP</a>
         </p>
       </div>
     </section>
 
-    <!-- KHỐI 5: ẢNH CHỤP SẢN PHẨM THẬT (4 TAB TƯƠNG TÁC) -->
+    <!-- KHỐI 5: ẢNH CHỤP SẢN PHẨM THẬT -->
     <section class="pf-sec">
       <div class="pf-wrap">
         <div class="pf-sec-head pf-sec-head-tight">
-          <span class="pf-sec-kicker">Màn hình chạy thật</span>
-          <h2 class="pf-sec-title">Không phải bản vẽ mockup — 100% chạy thực tế</h2>
-          <p class="pf-sec-desc">Chuyển nhanh qua 4 màn hình cốt lõi được chụp trực tiếp từ bản dựng Docker của PlacetFlow.</p>
+          <h2 class="pf-sec-title">Màn hình chạy thật</h2>
         </div>
 
         <div class="pf-shot-tabs" role="tablist" aria-label="Chọn màn hình sản phẩm" @keydown="onShotKeydown">
@@ -389,7 +369,7 @@ function onShotKeydown(e) {
         >
           <img :src="withBase(currentShot.img)" :alt="currentShot.alt" />
           <div class="pf-shot-caption">
-            <span><strong>{{ currentShot.lead }}</strong> {{ currentShot.caption }}</span>
+            <span>{{ currentShot.caption }}</span>
             <a :href="withBase(currentShot.link)" class="pf-feat-link pf-feat-link-inline">
               {{ currentShot.linkText }} →
             </a>
@@ -401,10 +381,8 @@ function onShotKeydown(e) {
     <!-- KHỐI 6: HỆ SINH THÁI TẦNG 3 -->
     <section class="pf-sec pf-sec-soft">
       <div class="pf-wrap">
-        <div class="pf-sec-head pf-sec-head-mid">
-          <span class="pf-sec-kicker">Kiến trúc mở rộng Tầng 3</span>
-          <h2 class="pf-sec-title">Cắm – rút mở rộng mà không sửa một dòng mã lõi</h2>
-          <p class="pf-sec-desc">Đáp ứng trọn vẹn tinh thần hệ điều hành nền tảng mở DX-OS Open-Core.</p>
+        <div class="pf-sec-head pf-sec-head-tight">
+          <h2 class="pf-sec-title">Mở rộng không sửa mã lõi</h2>
         </div>
 
         <div class="pf-eco-grid">
@@ -412,72 +390,44 @@ function onShotKeydown(e) {
             <div class="pf-feat-icon pf-ic-blue">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" /></svg>
             </div>
-            <h3>Gói ngành (0 dòng SQL)</h3>
-            <p>Chuyển từ Doanh nghiệp sang Trường đại học chỉ bằng tệp dữ liệu chuẩn hóa.</p>
+            <h3>Gói ngành (0 SQL)</h3>
+            <p>Đổi ngành bằng tệp dữ liệu chuẩn hóa.</p>
           </a>
           <a href="https://placetflow-hub.baoluu674.workers.dev/" target="_blank" rel="noopener noreferrer" class="pf-eco-card">
             <div class="pf-feat-icon pf-ic-amber">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22v-5M9 8V2m6 6V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" /></svg>
             </div>
             <h3>PlacetFlow Hub</h3>
-            <p>20 plugin ngoại tuyến ký số Ed25519, kiểm tự động + duyệt tay + thu hồi từ xa.</p>
+            <p>20 plugin ký số Ed25519, thu hồi từ xa.</p>
           </a>
           <a :href="withBase('/adr/0015-mcp')" class="pf-eco-card">
             <div class="pf-feat-icon pf-ic-violet">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" /></svg>
             </div>
-            <h3>Cửa MCP (39 công cụ)</h3>
-            <p>Kết nối Claude / ChatGPT / Codex qua OAuth 2.1 + PKCE, giữ nguyên RLS &amp; che PII.</p>
+            <h3>Cửa MCP (39 tools)</h3>
+            <p>OAuth 2.1 + PKCE, giữ RLS và che PII.</p>
           </a>
           <a :href="withBase('/guides/CONFIGURATION')" class="pf-eco-card">
             <div class="pf-feat-icon pf-ic-green">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>
             </div>
             <h3>Mattermost &amp; Webhook</h3>
-            <p>Nhắc duyệt 1 chạm, Bản tin 7h30 sáng, outbox thử lại 8 lần, Webhook ký HMAC-SHA256.</p>
+            <p>Nhắc duyệt 1 chạm, Webhook ký HMAC.</p>
           </a>
         </div>
       </div>
     </section>
 
-    <!-- KHỐI 7: ĐỘI THI + CTA NỀN NAVY + FOOTER -->
-    <section class="pf-team-band">
-      <div class="pf-wrap">
-        <span class="pf-sec-kicker">Đơn vị thực hiện</span>
-        <h2 class="pf-sec-title pf-team-title">Đội thi HUTECH-AIDT · OLP 2026</h2>
-        <p class="pf-sec-desc">Khối Phần mềm Nguồn mở — Trường Đại học Công nghệ TP.HCM (HUTECH).</p>
-
-        <div class="pf-team-cards">
-          <div class="pf-team-badge">
-            <div class="pf-feat-icon pf-ic-blue">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z" /><path d="M6 12v5c3 3 9 3 12 0v-5" /></svg>
-            </div>
-            <div>
-              <strong>Đại học Công nghệ TP.HCM (HUTECH)</strong>
-              <span>Đội tuyển HUTECH-AIDT · Olympic Tin học SV 2026</span>
-            </div>
-          </div>
-          <div class="pf-team-badge">
-            <div class="pf-feat-icon pf-ic-green">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" /><path d="m9 12 2 2 4-4" /></svg>
-            </div>
-            <div>
-              <strong>Giấy phép Apache-2.0 · REUSE 3.3</strong>
-              <span>100% mã nguồn mở OSI · Kế thừa 4 mùa OLP (2023–2026)</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
+    <!-- KHỐI 7: CTA COBALT + FOOTER -->
     <section class="pf-cta-band">
       <div class="pf-wrap">
+        <p class="pf-cta-meta">HUTECH-AIDT · Đại học Công nghệ TP.HCM · OLP 2026</p>
         <h2>Sẵn sàng kiểm chứng <span class="pf-cta-hl">PlacetFlow</span>?</h2>
-        <p>Khám phá toàn bộ 15 tài liệu ADR, bảng đối chiếu chấm thi 100 điểm, tài liệu API BFF và kho 20 plugin mã nguồn mở.</p>
+        <p>15 ADR mở · Bảng chấm 100 điểm · API BFF · 20 plugin nguồn mở.</p>
         <div class="pf-ctas pf-ctas-flush">
           <a :href="withBase('/guides/JUDGING_GUIDE')" class="pf-btn pf-btn-white">Đọc tài liệu ngay →</a>
           <a href="https://github.com/giabuh/PlacetFlow" target="_blank" rel="noopener noreferrer" class="pf-btn pf-btn-ghost">
-            Xem kho mã nguồn GitHub
+            Mã nguồn GitHub
           </a>
         </div>
       </div>
@@ -494,40 +444,40 @@ function onShotKeydown(e) {
               <span>PlacetFlow Docs</span>
             </div>
             <p class="pf-footer-about">
-              Nền tảng quy trình số nguồn mở DX-OS Open-Core — AI chuẩn bị, người quyết định, hộp đen ghi lại.
+              AI chuẩn bị, người quyết định, hộp đen SHA-256 ghi lại.
             </p>
           </div>
           <div>
             <h4>Tài liệu</h4>
             <ul>
-              <li><a :href="withBase('/guides/JUDGING_GUIDE')">Hướng dẫn chấm thi OLP</a></li>
-              <li><a :href="withBase('/ARCHITECTURE')">Kiến trúc 3 tầng DX-OS</a></li>
+              <li><a :href="withBase('/guides/JUDGING_GUIDE')">Chấm thi OLP 2026</a></li>
+              <li><a :href="withBase('/ARCHITECTURE')">Kiến trúc 3 tầng</a></li>
               <li><a :href="withBase('/adr/0015-mcp')">Cửa MCP &amp; Plugin</a></li>
-              <li><a :href="withBase('/AI_EVALUATION')">Đánh giá AI &amp; Holdout</a></li>
+              <li><a :href="withBase('/AI_EVALUATION')">Đánh giá AI</a></li>
             </ul>
           </div>
           <div>
             <h4>Hệ sinh thái</h4>
             <ul>
-              <li><a href="https://placetflow.hutech.online:8443" target="_blank" rel="noopener noreferrer">Bản dùng thử trực tuyến</a></li>
-              <li><a href="https://placetflow-hub.baoluu674.workers.dev/" target="_blank" rel="noopener noreferrer">PlacetFlow Hub (20 Plugin)</a></li>
-              <li><a href="https://github.com/giabuh/PlacetFlow" target="_blank" rel="noopener noreferrer">Kho mã nguồn GitHub</a></li>
-              <li><a :href="withBase('/du-an/ROADMAP')">Lộ trình phát triển</a></li>
+              <li><a href="https://placetflow.hutech.online:8443" target="_blank" rel="noopener noreferrer">Bản dùng thử live</a></li>
+              <li><a href="https://placetflow-hub.baoluu674.workers.dev/" target="_blank" rel="noopener noreferrer">PlacetFlow Hub</a></li>
+              <li><a href="https://github.com/giabuh/PlacetFlow" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+              <li><a :href="withBase('/du-an/ROADMAP')">Lộ trình</a></li>
             </ul>
           </div>
           <div>
-            <h4>Chuẩn mở &amp; Pháp lý</h4>
+            <h4>Chuẩn mở</h4>
             <ul>
-              <li><a href="https://github.com/giabuh/PlacetFlow/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Giấy phép Apache-2.0</a></li>
-              <li><a href="https://github.com/giabuh/PlacetFlow/blob/main/REUSE.toml" target="_blank" rel="noopener noreferrer">Tuân thủ REUSE 3.3</a></li>
-              <li><a :href="withBase('/du-an/SECURITY')">Chính sách bảo mật</a></li>
-              <li><a :href="withBase('/THIRD_PARTY_LICENSES')">Giấy phép bên thứ ba</a></li>
+              <li><a href="https://github.com/giabuh/PlacetFlow/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache-2.0</a></li>
+              <li><a href="https://github.com/giabuh/PlacetFlow/blob/main/REUSE.toml" target="_blank" rel="noopener noreferrer">REUSE 3.3</a></li>
+              <li><a :href="withBase('/du-an/SECURITY')">Bảo mật</a></li>
+              <li><a :href="withBase('/THIRD_PARTY_LICENSES')">Giấy phép thứ ba</a></li>
             </ul>
           </div>
         </div>
         <div class="pf-footer-bottom">
-          <span>© 2026 PlacetFlow · Đội HUTECH-AIDT (Đại học Công nghệ TP.HCM)</span>
-          <span>Phát hành dưới giấy phép Apache-2.0 · Đồng bộ trực tiếp từ thư mục <code>docs/</code></span>
+          <span>© 2026 PlacetFlow · HUTECH-AIDT</span>
+          <span>Apache-2.0 · Đồng bộ từ <code>docs/</code></span>
         </div>
       </div>
     </footer>
@@ -563,7 +513,7 @@ function onShotKeydown(e) {
 }
 
 .pf-hero {
-  padding: 68px 0 64px;
+  padding: 64px 0 58px;
   text-align: center;
   border-bottom: 1.5px solid var(--pf-border);
 }
@@ -591,14 +541,14 @@ function onShotKeydown(e) {
 }
 
 .pf-hero-title {
-  margin: 26px auto 18px;
+  margin: 24px auto 16px;
   font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  font-size: clamp(38px, 5.8vw, 64px);
+  font-size: clamp(38px, 5.8vw, 62px);
   font-weight: 800;
   line-height: 1.12;
   letter-spacing: -0.03em;
   color: var(--pf-ink);
-  max-width: 900px;
+  max-width: 860px;
   text-wrap: balance;
 }
 
@@ -614,11 +564,11 @@ function onShotKeydown(e) {
 }
 
 .pf-hero-sub {
-  max-width: 680px;
-  margin: 0 auto 30px;
-  font-size: 17px;
+  max-width: 600px;
+  margin: 0 auto 28px;
+  font-size: 16.5px;
   color: var(--pf-slate);
-  line-height: 1.6;
+  line-height: 1.58;
 }
 
 .pf-hero-sub strong {
@@ -630,7 +580,7 @@ function onShotKeydown(e) {
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
-  margin-bottom: 34px;
+  margin-bottom: 30px;
 }
 
 .pf-ctas-flush {
@@ -692,7 +642,7 @@ function onShotKeydown(e) {
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px 24px;
-  padding: 12px 22px;
+  padding: 11px 22px;
   border-radius: 12px;
   border: 1.5px solid var(--pf-border);
   background: var(--pf-surface);
@@ -704,7 +654,7 @@ function onShotKeydown(e) {
 .pf-proof-item {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -718,7 +668,7 @@ function onShotKeydown(e) {
 .pf-tech-band {
   background: linear-gradient(135deg, #1d4ed8 0%, #1e3a8a 100%);
   color: #ffffff;
-  padding: 36px 0;
+  padding: 30px 0;
   border-bottom: 1.5px solid var(--pf-border);
 }
 
@@ -729,27 +679,27 @@ function onShotKeydown(e) {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  opacity: 0.92;
-  margin: 0 0 18px;
+  opacity: 0.9;
+  margin: 0 0 14px;
 }
 
 .pf-tech-pills {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .pf-tech-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 14px;
+  gap: 7px;
+  padding: 8px 13px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.96);
   color: #0f172a;
   border: 1.5px solid rgba(15, 23, 42, 0.14);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
 }
@@ -761,7 +711,7 @@ function onShotKeydown(e) {
 
 /* Shared section header */
 .pf-sec {
-  padding: 72px 0;
+  padding: 64px 0;
   border-bottom: 1.5px solid var(--pf-border);
 }
 
@@ -771,33 +721,18 @@ function onShotKeydown(e) {
 
 .pf-sec-head {
   text-align: center;
-  max-width: 720px;
-  margin: 0 auto 44px;
+  max-width: 640px;
+  margin: 0 auto 36px;
 }
 
 .pf-sec-head-tight {
-  margin-bottom: 26px;
-}
-
-.pf-sec-head-mid {
-  margin-bottom: 34px;
-}
-
-.pf-sec-kicker {
-  display: inline-block;
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pf-brand-deep);
-  margin-bottom: 8px;
+  margin-bottom: 24px;
 }
 
 .pf-sec-title {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  font-size: clamp(26px, 3.6vw, 38px);
+  font-size: clamp(25px, 3.4vw, 35px);
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.18;
@@ -807,7 +742,7 @@ function onShotKeydown(e) {
 
 .pf-sec-desc {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 15px;
   color: var(--pf-muted);
 }
 
@@ -815,17 +750,17 @@ function onShotKeydown(e) {
 .pf-feat-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 18px;
 }
 
 .pf-feat-card {
   background: var(--pf-surface);
   border: 1.5px solid var(--pf-border);
   border-radius: 12px;
-  padding: 24px;
+  padding: 20px 22px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   box-shadow: var(--pf-card-shadow);
   transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
 }
@@ -844,8 +779,8 @@ function onShotKeydown(e) {
 }
 
 .pf-feat-icon {
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   border: 1.5px solid var(--pf-border);
   display: grid;
@@ -872,16 +807,16 @@ function onShotKeydown(e) {
 .pf-feat-card h3 {
   margin: 2px 0 0;
   font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 800;
   color: var(--pf-ink);
 }
 
 .pf-feat-card p {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.8px;
   color: var(--pf-slate);
-  line-height: 1.58;
+  line-height: 1.55;
   flex: 1;
 }
 
@@ -890,8 +825,8 @@ function onShotKeydown(e) {
   align-items: center;
   gap: 6px;
   width: fit-content;
-  margin-top: 6px;
-  padding: 7px 12px;
+  margin-top: 4px;
+  padding: 6px 12px;
   border-radius: 8px;
   border: 1.5px solid var(--pf-border);
   background: var(--pf-surface-soft);
@@ -915,7 +850,7 @@ function onShotKeydown(e) {
 .pf-term-sec {
   background: var(--pf-term-band);
   border-bottom: 1.5px solid var(--pf-border);
-  padding: 72px 0;
+  padding: 64px 0;
 }
 
 .pf-term-tabs {
@@ -923,12 +858,12 @@ function onShotKeydown(e) {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .pf-term-tab {
-  min-height: 40px;
-  padding: 7px 14px;
+  min-height: 38px;
+  padding: 6px 14px;
   border-radius: 8px;
   border: 1.5px solid var(--pf-border);
   background: var(--pf-surface);
@@ -946,21 +881,21 @@ function onShotKeydown(e) {
 }
 
 .pf-terminal {
-  max-width: 780px;
+  max-width: 720px;
   margin: 0 auto;
   border-radius: 12px;
   border: 1.5px solid #0f172a;
   background: #0b1222;
   color: #e2e8f0;
   overflow: hidden;
-  box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.45);
+  box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.4);
 }
 
 .pf-term-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 11px 16px;
+  padding: 10px 16px;
   background: #131d33;
   border-bottom: 1px solid rgba(148, 163, 184, 0.2);
 }
@@ -1011,20 +946,19 @@ function onShotKeydown(e) {
 
 .pf-term-body {
   margin: 0;
-  padding: 22px 24px;
+  padding: 20px 22px;
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13.5px;
-  line-height: 1.75;
+  line-height: 1.85;
   overflow-x: auto;
 }
 
-.pf-t-cm { color: #94a3b8; }
 .pf-t-pr { color: #38bdf8; }
 .pf-t-cmd { color: #f8fafc; }
 .pf-t-ok { color: #34d399; }
 
 .pf-term-foot {
-  margin: 18px 0 0;
+  margin: 16px 0 0;
   text-align: center;
   font-size: 13.5px;
   color: var(--pf-slate);
@@ -1043,12 +977,12 @@ function onShotKeydown(e) {
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .pf-shot-tab {
-  min-height: 42px;
-  padding: 9px 16px;
+  min-height: 40px;
+  padding: 8px 16px;
   border-radius: 8px;
   border: 1.5px solid var(--pf-border);
   background: var(--pf-surface);
@@ -1075,7 +1009,7 @@ function onShotKeydown(e) {
   background: var(--pf-surface);
   border: 1.5px solid var(--pf-border);
   border-radius: 16px;
-  padding: 14px;
+  padding: 12px;
   box-shadow: var(--pf-card-shadow);
 }
 
@@ -1092,13 +1026,9 @@ function onShotKeydown(e) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 8px 4px;
-  font-size: 14px;
+  padding: 12px 8px 2px;
+  font-size: 13.8px;
   color: var(--pf-slate);
-}
-
-.pf-shot-caption strong {
-  color: var(--pf-ink);
 }
 
 /* Tier 3 Ecosystem */
@@ -1112,13 +1042,13 @@ function onShotKeydown(e) {
   background: var(--pf-surface);
   border: 1.5px solid var(--pf-border);
   border-radius: 12px;
-  padding: 22px 18px;
+  padding: 20px 16px;
   text-align: center;
   box-shadow: var(--pf-card-shadow);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
@@ -1130,7 +1060,7 @@ function onShotKeydown(e) {
 
 .pf-eco-card h3 {
   margin: 2px 0 0;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--pf-ink);
 }
@@ -1141,50 +1071,7 @@ function onShotKeydown(e) {
   color: var(--pf-muted);
 }
 
-/* Team + Final Navy CTA + 4-Col Footer */
-.pf-team-band {
-  background: var(--pf-surface-soft);
-  border-bottom: 1.5px solid var(--pf-border);
-  padding: 52px 0;
-  text-align: center;
-}
-
-.pf-team-title {
-  margin-bottom: 6px;
-}
-
-.pf-team-cards {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-  margin-top: 22px;
-}
-
-.pf-team-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 20px;
-  border-radius: 12px;
-  border: 1.5px solid var(--pf-border);
-  background: var(--pf-surface);
-  box-shadow: var(--pf-card-shadow);
-  text-align: left;
-}
-
-.pf-team-badge strong {
-  display: block;
-  font-size: 14.5px;
-  color: var(--pf-ink);
-}
-
-.pf-team-badge span {
-  display: block;
-  font-size: 12.5px;
-  color: var(--pf-muted);
-}
-
+/* Cobalt CTA Band + Footer */
 .pf-cta-band {
   background-color: #1d4ed8;
   background-image:
@@ -1194,14 +1081,24 @@ function onShotKeydown(e) {
     var(--pf-cta-bg);
   background-size: auto, 28px 28px, 28px 28px, auto;
   color: #ffffff;
-  padding: 68px 0;
+  padding: 60px 0;
   text-align: center;
 }
 
+.pf-cta-meta {
+  margin: 0 0 12px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.85);
+}
+
 .pf-cta-band h2 {
-  margin: 0 0 14px;
+  margin: 0 0 12px;
   font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  font-size: clamp(28px, 4vw, 40px);
+  font-size: clamp(26px, 3.8vw, 38px);
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.25;
@@ -1222,11 +1119,11 @@ function onShotKeydown(e) {
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
 }
 
-.pf-cta-band p {
-  max-width: 600px;
-  margin: 0 auto 28px;
+.pf-cta-band > .pf-wrap > p:not(.pf-cta-meta) {
+  max-width: 560px;
+  margin: 0 auto 24px;
   color: var(--pf-cta-sub);
-  font-size: 15.5px;
+  font-size: 15px;
 }
 
 .pf-btn-white {
@@ -1259,14 +1156,14 @@ function onShotKeydown(e) {
 .pf-footer {
   background: var(--pf-surface);
   border-top: 1.5px solid var(--pf-border);
-  padding: 48px 0 28px;
+  padding: 40px 0 24px;
 }
 
 .pf-footer-grid {
   display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr 1fr;
-  gap: 28px;
-  padding-bottom: 32px;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  gap: 24px;
+  padding-bottom: 24px;
   border-bottom: 1px solid var(--pf-border);
 }
 
@@ -1276,15 +1173,15 @@ function onShotKeydown(e) {
   gap: 10px;
   font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
   font-weight: 800;
-  font-size: 16px;
+  font-size: 15.5px;
   letter-spacing: -0.02em;
   color: var(--pf-ink);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .pf-footer-logo {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 8px;
   border: 1.5px solid var(--pf-border);
   background: #ffffff;
@@ -1302,13 +1199,13 @@ function onShotKeydown(e) {
   margin: 0;
   font-size: 13.5px;
   color: var(--pf-muted);
-  max-width: 290px;
+  max-width: 260px;
 }
 
 .pf-footer h4 {
-  margin: 0 0 12px;
+  margin: 0 0 10px;
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1321,7 +1218,7 @@ function onShotKeydown(e) {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 
 .pf-footer li a {
@@ -1335,7 +1232,7 @@ function onShotKeydown(e) {
 }
 
 .pf-footer-bottom {
-  padding-top: 20px;
+  padding-top: 18px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -1356,8 +1253,8 @@ function onShotKeydown(e) {
 }
 
 @media (max-width: 640px) {
-  .pf-hero { padding: 48px 0 44px; }
-  .pf-sec, .pf-term-sec { padding: 52px 0; }
+  .pf-hero { padding: 44px 0 40px; }
+  .pf-sec, .pf-term-sec { padding: 48px 0; }
   .pf-feat-grid, .pf-eco-grid, .pf-footer-grid { grid-template-columns: 1fr; }
 }
 
