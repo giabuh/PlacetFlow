@@ -11,3 +11,10 @@ docs/superpowers/
 app/sql/to-chuc/
 
 app/web/dev/freeze/
+sao-luu/
+.env.truoc-khoi-phuc
+__pycache__/
+*.key
+website/.src/
+website/.vitepress/cache/
+website/.vitepress/dist/

@@ -14,6 +14,7 @@ const name = { type: 'string', maxLength: 100 }
 const email = { type: 'string', maxLength: 254, pattern: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$' } // Keycloak's user profile requires it
 const roles = { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 100 } }
 const id = { type: 'object', properties: { id: { type: 'string', pattern: '^[0-9a-f-]{36}$' } } } // Keycloak ids are UUIDs
+const DANG_DUYET = 'DANG_DUYET'
 const body = (properties, optional = []) => ({ type: 'object', required: Object.keys(properties).filter((k) => !optional.includes(k)), properties })
 const staff = { unit: { type: ['string', 'null'], maxLength: 100 }, title: name } // optional: the staff record (nhan_su.can_bo)
 const NO_BLANK = 'Người đã có hồ sơ chỉ chuyển được sang đơn vị khác, không bỏ trống được'
@@ -41,7 +42,7 @@ export const keycloak = (idp) => async function kc(req, path, opts, { password =
   throw err
 }
 
-export function userRoutes(app, { idp, gw, bffToken, onOrgChange = () => {} }) {
+export function userRoutes(app, { idp, gw, bffToken, w, onOrgChange = () => {} }) {
   const guard = adminGuard
   const kc = keycloak(idp)
 
@@ -60,7 +61,7 @@ export function userRoutes(app, { idp, gw, bffToken, onOrgChange = () => {} }) {
     return u
   }
 
-  const readUnits = async () => gw(await bffToken(), '/data/ns_don_vi?select=ma_dv,nhom_truong')
+  const readUnits = async () => gw(await bffToken(), '/data/ns_don_vi?select=ma_dv,ten,nhom_truong')
   const staffOf = async (names) => (names.length ? gw(await bffToken(), `/data/ns_can_bo?select=ma_cb,don_vi,chuc_vu&ma_cb=in.(${enc(names.map(quote).join(','))})`) : [])
   const fullName = (username, first, last) => `${last} ${first}`.trim() || username
   const audit = (req, what, msg) => req.log.info({ by: req.user.username, ...what }, msg)
@@ -151,10 +152,37 @@ export function userRoutes(app, { idp, gw, bffToken, onOrgChange = () => {} }) {
     return row({ ...u, firstName, lastName, email: mail }, [...picked, ...have.filter((r) => managed.has(r) && known.has(r))])
   })
 
-  app.post('/api/users/:id/enabled', route({ params: id, body: body({ enabled: { type: 'boolean' } }) }), async (req) => {
+  // Open tasks that stop being seen when this user is disabled: assigned or offered to them, or offered to a head group no other enabled person holds.
+  async function openTasksOf(req, u, heads) {
+    const sole = []
+    for (const r of heads) {
+      const holders = (await kc(req, `/roles/${enc(r)}/users?max=1000`)).body
+      if (!holders.some((h) => h.id !== u.id && h.enabled !== false && !h.username?.startsWith(SERVICE))) sole.push(r)
+    }
+    const svc = await bffToken()
+    const ask = (q) => gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...q, size: 100 } })
+    const found = await Promise.all([ask({ assignee: u.username }), ask({ candidateUser: u.username }), ...(sole.length ? [ask({ candidateGroupIn: sole })] : [])])
+    // shortcut: each query reads 100 tasks; a full page is reported as "more than" (more: true), fine for a warning.
+    return { count: new Set(found.flatMap((r) => r.data.map((t) => t.id))).size, more: found.some((r) => r.data.length >= 100) }
+  }
+
+  app.post('/api/users/:id/enabled', route({ params: id, body: body({ enabled: { type: 'boolean' }, force: { type: 'boolean' } }, ['force']) }), async (req, reply) => {
     guard(req)
     const u = await target(req)
     if (u.id === req.user.id && !req.body.enabled) throw new HttpError(400, SELF)
+    if (!req.body.enabled && !req.body.force) {
+      const have = await rolesOf(req, u.id)
+      const units = (await readUnits()).filter((x) => x.nhom_truong && have.includes(x.nhom_truong))
+      let openTasks = null // counting failed: still warn rather than disable silently
+      let openTasksMore = false
+      try { ({ count: openTasks, more: openTasksMore } = await openTasksOf(req, u, [...new Set(units.map((x) => x.nhom_truong))])) } catch (e) { req.log.warn({ detail: e.detail ?? e.message }, 'open tasks not counted') }
+      if (units.length || openTasks !== 0) {
+        const left = openTasks === null ? 'chưa đếm được số việc đang chờ' : `còn ${openTasksMore ? 'hơn ' : ''}${openTasks} việc đang chờ`
+        const head = units.length ? `đang là ${await w('nguoiDuyet')} của ${units.length} ${await w('donVi')} và ` : ''
+        const message = `${u.username} ${head}${left}. Khóa xong sẽ không ai thấy các việc này. Hãy đổi ${await w('nguoiDuyet')} trước.`
+        return reply.code(409).send({ code: DANG_DUYET, message, units: units.map((x) => ({ id: x.ma_dv, name: x.ten })), openTasks, openTasksMore })
+      }
+    }
     await kc(req, `/users/${u.id}`, { method: 'PUT', body: { username: u.username, enabled: req.body.enabled } })
     audit(req, { id: u.id, enabled: req.body.enabled }, 'user enabled or disabled')
     onOrgChange()

@@ -13,6 +13,7 @@ import { portText } from './structure.js'
 import { HttpError } from '../errors.js'
 import { labelsOf, valueNamer, sourceLabel, UNNAMED_FIELD } from './labels.js'
 import { wordsFrom } from '../org/terms.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 
 export { OUTPUT_WORDS } from './labels.js'
 
@@ -21,6 +22,17 @@ export const MAX_VISITS = 3
 export const TOTAL_MS = 90 * 1000 // a whole try or batch, however many runs
 const MAX_DRAFTS = 9
 const startOf = (graph) => graph.nodes.find((n) => n.kind === 'start')
+
+// A try-run has no phone: device fields take these fixed sample values (device spec 1), as the plain strings they are stored as.
+const UUID0 = '00000000-0000-4000-8000-000000000000'
+const SAMPLES = {
+  photo: JSON.stringify([`${UUID0}/anh-mau.jpg`]), signature: `${UUID0}/chu-ky-mau.png`,
+  location: JSON.stringify({ lat: 10.7769, lng: 106.7009, acc: 20, at: '2026-01-01T00:00:00Z' }), scan: 'MA-THU-123',
+}
+const withSamples = (fields, values) => ({
+  fields: fields.map((f) => (DEVICE_KINDS.includes(f.type) ? { ...f, type: 'string' } : f)),
+  values: { ...values, ...Object.fromEntries(fields.filter((f) => DEVICE_KINDS.includes(f.type)).map((f) => [f.id, SAMPLES[f.type]])) },
+})
 
 // `looked` arrives nested by lookup; tryVariables reads it flat (<l>_found, <l>_<col>).
 export function canvasVariables(graph, sources, { values, looked, username, rows }) {
@@ -33,8 +45,9 @@ export function canvasVariables(graph, sources, { values, looked, username, rows
     if (!cols || typeof cols !== 'object') continue
     for (const col of Object.keys(sources[l.view].cot)) if (Object.hasOwn(cols, col)) flat[`${l.name}_${col}`] = cols[col]
   }
-  const spec = { fields: startOf(graph)?.props.fields ?? [], lookups: graph.lookups }
-  const r = tryVariables(spec, sources, { values, looked: flat, username, rows })
+  const sampled = withSamples(startOf(graph)?.props.fields ?? [], values)
+  const spec = { fields: sampled.fields, lookups: graph.lookups }
+  const r = tryVariables(spec, sources, { values: sampled.values, looked: flat, username, rows })
   // Lookup names are [a-z]+, so "<name>_" prefixes one lookup only.
   const defaults = r.defaults.map((d) => {
     const l = graph.lookups.find((x) => d.startsWith(`${x.name}_`))
@@ -114,10 +127,11 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
     const given = run.choices?.[node.id]
     const choice = (Array.isArray(given) ? given[Math.min(visit - 1, given.length - 1)] : given) ?? 'duyet'
     set(typed('decision', choice, 'text'))
-    return { port: kind === 'approval' ? choice : 'out', why: DEFAULT_LABELS[choice] }
+    return { port: kind === 'approval' ? choice : 'out', why: props.confirm === 'passkey' ? `${DEFAULT_LABELS[choice]}. Bước này cần passkey khi chạy thật` : DEFAULT_LABELS[choice] }
   }
   if (kind === 'staff') {
-    const r = tryVariables({ fields: props.fields, lookups: [] }, run.sources, { values: run.staffValues?.[node.id], looked: {}, username: '' })
+    const sampled = withSamples(props.fields, run.staffValues?.[node.id])
+    const r = tryVariables({ fields: sampled.fields, lookups: [] }, run.sources, { values: sampled.values, looked: {}, username: '' })
     if (r.errors.length) {
       // With lookups: [] every error is a field's own, named values.<id>.
       const field = props.fields.find((f) => `values.${f.id}` === r.errors[0].field)
@@ -129,7 +143,22 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
     for (const v of r.variables) if (v.name !== 'initiator') set(v)
     return { port: 'out', why: '' }
   }
-  if (kind === 'issue') return run.issueFails ? { port: 'failed', why: 'Cấp lỗi' } : { port: 'issued', why: 'Đã cấp' }
+  if (kind === 'plugin') {
+    // Never calls the plugin: the manifest's own tryResult stands in, and the designer may pick another port.
+    const result = run.plugins?.get(`plugin.${props.plugin}.v${props.major}`)?.tryResult
+    if (!result) return { stop: 'Plugin này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
+    const types = new Map(run.plugins.get(`plugin.${props.plugin}.v${props.major}`).writes.map((w) => [w.id, w.type]))
+    for (const [w, value] of Object.entries(result.writes)) set(typed(`pl_${node.id}_${w}`, value, types.get(w) === 'long' ? 'number' : 'text'))
+    const port = run.pluginPorts?.[node.id] ?? result.port
+    set(typed(`pl_${node.id}_port`, port, 'text'))
+    return { port, why: '' }
+  }
+  if (kind === 'issue') {
+    if (run.issueFails) return { port: 'failed', why: 'Cấp lỗi' }
+    // The real issue step refuses while a reason stands unless the approver wrote an exception note (issuing.js). The dry run
+    // cannot know the note, so it keeps the issued path (the web prediction walks the same) and says what it needs.
+    return { port: 'issued', why: reasons.length ? `Cần lý do duyệt ngoại lệ: ${reasons.join('; ')}` : 'Đã cấp' }
+  }
   return { port: 'out', why: '' }
 }
 

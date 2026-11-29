@@ -76,6 +76,15 @@ test('no declared context means no department data', async () => {
   assert.doesNotMatch(sent.system, /<ho_so> chỉ để đối chiếu/)
 })
 
+test('a device field never reaches the model, by its prop or by the deviceFields declaration', async () => {
+  const { sent, chat } = capture()
+  const objects = { ...OBJECTS, screeningFields: 'title,note,loc', deviceFields: JSON.stringify({ note: 'scan' }) }
+  const formProps = [...FORM, { id: 'loc', name: 'Vị trí', type: 'string', device: 'location' }]
+  await reviewContent({ ...INPUT, objects, formProps, vars: { ...VARS, loc: '{"lat":1,"lng":2}' } }, { chat })
+  assert.match(sent.user, /Mục đích/)
+  assert.doesNotMatch(sent.user, /Ghi chú|Em cảm ơn|Vị trí|"lat"/)
+})
+
 test('a field the form does not have is skipped', async () => {
   const { sent, chat } = capture()
   await reviewContent({ ...INPUT, objects: { screeningCriteria: 'Nhóm một' }, formProps: FORM.filter((f) => f.id !== 'note') }, { chat })

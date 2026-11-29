@@ -10,6 +10,7 @@ import { dateTime } from '../../core/format.js'
 import { t, T } from '../../core/terms.js'
 import { card, textarea } from '../../ui/classes.js'
 import { pathText } from './impact.js'
+import { nhacFeedback } from './nhac.js'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -18,8 +19,9 @@ import DauAi from '../../ui/DauAi.vue'
 import { vReveal } from '../../ui/reveal.js'
 
 // canAsk: the reader may ask the assistant; without it a card's "Hỏi trợ lý" would lead nowhere, so it is left out.
-const props = defineProps({ banTin: Object, callApi: { type: Function, default: api }, canAsk: { type: Boolean, default: true } })
-const emit = defineEmits(['open', 'hoi'])
+// hideEmpty: when the host shows its own header chip for an empty day, suppress the quiet box unless syncError or a check note needs the row.
+const props = defineProps({ banTin: Object, callApi: { type: Function, default: api }, canAsk: { type: Boolean, default: true }, hideEmpty: Boolean })
+const emit = defineEmits(['open', 'hoi', 'empty'])
 const navigate = inject(NAVIGATE, null)
 
 const MAX_CARDS = 5
@@ -28,6 +30,11 @@ const BUTTON = ['primary', 'secondary']
 const MUC = { chan: 'Cần xử lý', 'luu-y': 'Lưu ý', ok: 'Ổn' }
 const NUMBER = { chan: 'text-red-deep', 'luu-y': 'text-amber', ok: 'text-green' }
 const STRIPE = { chan: 'border-l-red', 'luu-y': 'border-l-amber', ok: 'border-l-green' }
+const FEEDBACK_TONE = {
+  ok: 'border-green/30 bg-green-tint text-green',
+  wait: 'border-amber/35 bg-amber-tint text-charcoal',
+  neutral: 'border-ash bg-paper-soft text-steel',
+}
 const clock = (at) => {
   const s = dateTime(at)
   return s === '—' ? '—' : s.slice(-5)
@@ -39,6 +46,7 @@ const expanded = ref(false)
 const detail = ref(null)
 const showSummary = ref(false)
 const note = ref('')
+const cardFeedback = ref({})
 watch(() => props.banTin, () => {
   expanded.value = false
   detail.value = null
@@ -51,6 +59,8 @@ const columns = computed(() => ({ 1: '', 2: 'md:grid-cols-2', 4: 'md:grid-cols-2
 const buttonsOf = (c) => (props.canAsk ? c.nut : c.nut.filter((n) => n.ma !== 'hoi'))
 const extraCount = computed(() => Math.max(0, cards.value.length - MAX_CARDS))
 const syncedClock = computed(() => clock(props.banTin?.syncedAt))
+const quiet = computed(() => Boolean(props.banTin?.syncedAt && !props.banTin.syncError && !cards.value.length))
+watch(quiet, (v) => emit('empty', v), { immediate: true })
 
 function openLink(link) {
   if (!link?.route) return
@@ -65,7 +75,7 @@ const dialogError = ref('')
 const TITLE = { nhac: `Nhắc ${t('nguoiDuyet')}?`, 'giao-tam': `Giao tạm ${t('hoSo')}`, 'da-kiem-tra': 'Đánh dấu đã kiểm tra' }
 const CONFIRM = { nhac: 'Gửi nhắc', 'giao-tam': 'Giao tạm', 'da-kiem-tra': 'Đánh dấu' }
 const DESCRIBE = {
-  nhac: `Gửi tin nhắn Chat cho những ${t('nguoiDuyet')} bước này. Mỗi người chỉ được nhắc tối đa một lần mỗi ngày.`,
+  nhac: `Xếp hàng tin nhắn riêng trên Mattermost cho những ${t('nguoiDuyet')} bước này (trừ bạn). Mỗi người chỉ được nhắc tối đa một lần mỗi ngày.`,
   'giao-tam': `Người được chọn sẽ thấy các ${t('hoSo')} này trong ${T('hopViec')} và quyết định thay. Trợ lý chỉ gợi ý người, anh/chị chọn.`,
   'da-kiem-tra': 'Mục này sẽ rời bản tin. Lý do được ghi lại.',
 }
@@ -111,7 +121,7 @@ async function confirm() {
   try {
     if (d.kind === 'nhac') {
       const r = await props.callApi('/ban-tin/nhac', { method: 'POST', body: { key: d.card.key } })
-      note.value = r.daGui ? `Đã nhắc ${r.daGui} người.` : 'Hôm nay những người này đã được nhắc rồi.'
+      cardFeedback.value = { ...cardFeedback.value, [d.card.key]: nhacFeedback(r) }
     } else if (d.kind === 'giao-tam') {
       const r = await props.callApi('/ban-tin/giao-tam', { method: 'POST', body: { key: d.card.key, viec: d.chon, username: d.nguoi, lyDo: d.lyDo.trim() } })
       note.value = `Đã giao ${r.daGiao} ${t('hoSo')} cho ${d.goiY.find((p) => p.username === d.nguoi)?.ten ?? d.nguoi}.`
@@ -135,15 +145,15 @@ const close = () => {
 </script>
 
 <template>
-  <div v-if="banTin?.syncedAt && !cards.length" class="flex flex-col gap-2">
+  <div v-if="banTin?.syncedAt && !cards.length && (!hideEmpty || banTin.syncError || note)" class="flex flex-col gap-2">
     <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
     <p v-if="note" role="status" class="text-small text-green">{{ note }}</p>
-    <p class="flex flex-wrap items-center justify-between gap-2 rounded-card border border-ash bg-canvas px-4.5 py-3 text-small text-fog">
+    <p v-if="!hideEmpty || banTin.syncError" class="flex flex-wrap items-center justify-between gap-2 rounded-card border border-ash bg-canvas px-4.5 py-3 text-small text-fog">
       <span>Hôm nay chưa có điều gì cần chú ý.</span>
       <span class="text-micro" :class="banTin.syncError ? 'text-amber' : 'text-fog'">Cập nhật lúc {{ syncedClock }}</span>
     </p>
   </div>
-  <section v-else-if="banTin?.syncedAt" aria-labelledby="ban-tin-tieu-de" class="flex flex-col gap-3">
+  <section v-else-if="banTin?.syncedAt && cards.length" aria-labelledby="ban-tin-tieu-de" class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h3 id="ban-tin-tieu-de" class="font-display text-title font-bold">Hôm nay anh/chị cần biết {{ cards.length }} việc</h3>
       <span class="flex flex-wrap items-center gap-3">
@@ -179,6 +189,14 @@ const close = () => {
         <!-- The first button leads; a third reads as a link, so three buttons still fit one row of a card. -->
         <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-ash pt-3">
           <UiButton v-for="(n, i) in buttonsOf(c)" :id="`the-${c.key}-${n.ma}`" :key="n.ma" size="sm" :variant="BUTTON[i] ?? 'link'" @click="press(c, n)">{{ n.nhan }}</UiButton>
+        </div>
+        <div v-if="cardFeedback[c.key]" :id="`the-${c.key}-phan-hoi`" role="status"
+          class="flex flex-col gap-0.5 rounded-input border px-3 py-2 text-micro"
+          :class="FEEDBACK_TONE[cardFeedback[c.key].tone] ?? FEEDBACK_TONE.neutral">
+          <p class="font-semibold wrap-anywhere">
+            <span v-if="cardFeedback[c.key].tone === 'ok'" aria-hidden="true">✓ </span>{{ cardFeedback[c.key].text }}
+          </p>
+          <p v-if="cardFeedback[c.key].detail" class="opacity-85 wrap-anywhere">{{ cardFeedback[c.key].detail }}</p>
         </div>
       </li>
     </ul>

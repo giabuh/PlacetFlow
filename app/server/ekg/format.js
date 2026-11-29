@@ -11,6 +11,8 @@ export function vnd(n) {
   const r = Math.round(n)
   return `${r < 0 ? '-' : ''}${String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')} đ`
 }
+// A list in an answer: each item on its own line under the sentence before it (the web bubble and the chat keep line breaks).
+export const dong = (items, mark = '•') => items.map((x) => `\n${mark ? `${mark} ` : ''}${x}`).join('')
 // Floored, so "92%" never claims more than was used; the epsilon keeps 1.2 from reading 119%.
 export const pct = (x) => `${Math.floor(x * 100 + 1e-9)}%`
 export const day = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`

@@ -20,7 +20,7 @@ import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.j
 import { build, packageFiles } from '../../../../../server/builder/build.js'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.js'
 import { availableTemplates } from '../../../../../server/workflow/templates.js'
-import { SOURCES } from '../../../../../test/support/test-sources.js'
+import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.js'
 
 const stub = new URL('./vue-flow-stub.js', import.meta.url).href
 register(`data:text/javascript,${encodeURIComponent(`export async function resolve(s, c, next) {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The app portal (Tier 3, the first page after sign-in): every app sits behind the one gateway and the one Keycloak sign-in. The list lives in apps.json
-// (docs/guides/CONFIGURATION.md); an entry with "needs": "chat" shows only while the team chat answers.
+// (docs/guides/CONFIGURATION.md); an entry with "needs": "chat" shows only while the team chat answers, "needs": "mcp" only while the MCP door is on.
 import { readFileSync } from 'node:fs'
 
 export const APPS = JSON.parse(readFileSync(new URL('./apps.json', import.meta.url), 'utf8'))
@@ -30,6 +30,6 @@ export async function chatRunning(env = process.env, fetcher = fetch) {
   return ok
 }
 
-export function appRoutes(app, { deps: { isChatRunning = chatRunning } = {} } = {}) {
-  app.get('/api/apps', async (req) => ({ apps: appsFor(APPS, req.user.roles, { chat: await isChatRunning() }) }))
+export function appRoutes(app, { deps: { isChatRunning = chatRunning, mcpEnabled = () => process.env.MCP_ENABLED === '1' } = {} } = {}) {
+  app.get('/api/apps', async (req) => ({ apps: appsFor(APPS, req.user.roles, { chat: await isChatRunning(), mcp: mcpEnabled() }) }))
 }

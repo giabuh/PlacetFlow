@@ -122,7 +122,7 @@ test('group-may-be-empty routes not-found to a fixed group, the rest to A; no ba
   const after = applyOps(g, f.fix.ops)
   const a2 = after.nodes.find((n) => n.name === 'Phòng A duyệt (không tìm thấy)')
   const b = after.nodes.find((n) => n.kind === 'branch')
-  assert.deepEqual(a2.props, { groups: ['ban-giam-doc'], groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: true })
+  assert.deepEqual(a2.props, { groups: ['ban-giam-doc'], groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: true, confirm: null })
   assert.deepEqual(b.props.rows, [{ id: 'r1', when: [{ var: 'cb_found', op: '==', value: false }], reason: '' }])
   const to = (s, p) => after.edges.find((e) => e.source === s && e.port === p)?.target
   assert.equal(to(b.id, 'r1'), a2.id)

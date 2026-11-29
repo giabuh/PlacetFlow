@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { HttpError } from '../errors.js'
 import { NS, parseXml, serializeXml, byTag, all } from './bpmn.js'
 import { validatePackage } from './validate.js'
+import { enabledPlugins } from '../plugins/registry.js'
 import { SYSTEM_PROCESSES } from './system.js'
 
 export const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
@@ -90,9 +91,13 @@ export function checkPackageFiles(files) {
   return { bpmn: bpmn[0], dmns }
 }
 
-export async function deployPackage(gw, svc, files, sources) {
+// The enabled plugins, read only when the file names a plugin topic (anything else cannot need them; an escaped spelling gets none and is refused).
+export const pluginsFor = async (gw, svc, xml) => xml.includes('plugin.') ? enabledPlugins({ gw, bffToken: async () => svc }) : new Map()
+
+// plugins: topic -> manifest of the enabled plugins; read from the platform when the caller has not.
+export async function deployPackage(gw, svc, files, sources, plugins) {
   const { bpmn: bpmnFile, dmns: dmnFiles } = checkPackageFiles(files)
-  const { key } = validatePackage({ bpmn: bpmnFile.xml, dmns: dmnFiles.map((f) => f.xml) }, sources)
+  const { key } = validatePackage({ bpmn: bpmnFile.xml, dmns: dmnFiles.map((f) => f.xml) }, sources, undefined, plugins ?? await pluginsFor(gw, svc, bpmnFile.xml))
   const out = pinDecisions(bpmnFile.xml, dmnFiles)
   // Decide for every file before uploading any. A file is all-or-nothing: uploading one whose keys partly exist
   // would add a version to an existing pinned key, which running instances would then pick up.
@@ -152,7 +157,8 @@ export async function deployBundled(gw, svc, dir, sources, log) {
       const existing = await platform('Không kiểm tra được gói trên nền tảng',
         () => gw(svc, `/workflow/repository/deployments?name=${enc(name)}`))
       if (existing.total > 0) continue
-      await deployPackage(gw, svc, files, sources)
+      // A bundled process never uses a plugin.
+      await deployPackage(gw, svc, files, sources, new Map())
       log.info({ key, bundle: name }, 'bundled process deployed')
     } catch (err) {
       if (!(err.status < 500)) throw err

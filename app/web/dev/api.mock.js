@@ -14,6 +14,7 @@ import { build, packageFiles } from '../../server/builder/build.js'
 import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.js'
 import { portText } from '../../server/canvas/structure.js'
 import { checkGraph, checkGraphShape } from '../../server/canvas/check.js'
+import { checkManifest, majorOf } from '../../server/plugins/manifest.js'
 import { prepareGraph } from '../../server/canvas/model.js'
 import { remapGraph } from '../../server/canvas/import.js'
 import { normalizeSpec } from '../../server/builder/spec-normalize.js'
@@ -32,7 +33,7 @@ export const kc = {
   realm: 'placetflow',
   tokenParsed: user,
   token: 'mock',
-  init: async () => true,
+  init: async () => !new URLSearchParams(location.search).has('khach'), // ?khach opens the public landing page
   updateToken: async () => true,
   logout: () => { location.search = '' },
 }
@@ -41,6 +42,7 @@ const state = {
   config: F.config(params.has('long')),
   tasks: list(F.tasks(who)),
   documents: list(F.documents(user.preferred_username)),
+  reminded: new Set(),
   staleForm: false,
   versions: {},
   baiHoc: {},
@@ -48,6 +50,7 @@ const state = {
   units: list(F.units()),
   roleAdmin: F.roleAdmin(),
   quyChe: F.quyCheSeed(),
+  plugins: params.has('khongPlugin') ? [] : [F.pluginMstCheck()],
   requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
 }
 
@@ -68,6 +71,30 @@ function quyCheRoute(route, method, body, query) {
   if (method === 'GET' && tail === 'mo-phong') return F.quyCheMoPhongForm(who, s, decodeURIComponent(ma), q.get('ref'))
   if (method === 'POST' && tail === 'mo-phong') return F.quyCheMoPhong(who, s, decodeURIComponent(ma), body)
   throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+
+// The plugin admin routes as server/plugins/routes.js answers them (400 problems, 409 usedBy); ?secretNull makes a new install come without a secret.
+function pluginRoute(route, method, body) {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  const find = (id) => state.plugins.find((p) => p.id === id)
+  if (method === 'GET') return state.plugins
+  if (route === '/admin/plugins/preview' || route === '/admin/plugins') {
+    const { manifest, problems } = checkManifest(body.manifest)
+    const old = manifest && find(manifest.id)
+    if (route.endsWith('preview')) return { manifest, problems, warnings: [], upgrade: old ? { from: old.version, major: majorOf(manifest.version) !== majorOf(old.version) } : null }
+    if (problems.length) throw apiError(400, { message: problems[0], problems })
+    if (old && majorOf(old.version) !== majorOf(manifest.version) && old.usedBy.length) throw apiError(409, { message: 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy: old.usedBy })
+    const plugin = { ...F.pluginMstCheck(), id: manifest.id, version: manifest.version, manifest, enabled: old ? old.enabled : true, usedBy: old?.usedBy ?? [], runs: old?.runs ?? [] }
+    state.plugins = old ? state.plugins.map((p) => (p.id === plugin.id ? plugin : p)) : [...state.plugins, plugin]
+    const keepOld = old || params.has('secretNull')
+    return { plugin, clientId: `plugin-${manifest.id}`, secret: keepOld ? null : F.pluginSecret(), ...(!old && params.has('secretNull') && { message: 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.' }) }
+  }
+  const [, , , id, action] = route.split('/')
+  const row = find(decodeURIComponent(id))
+  if (!row) throw apiError(404, { message: 'Không tìm thấy plugin' })
+  if (action === 'secret') return { clientId: `plugin-${row.id}`, secret: F.pluginSecret() }
+  row.enabled = action === 'enable'
+  return { plugin: row, usedBy: row.usedBy }
 }
 
 // Like a real response, every call returns a fresh copy, never the in-memory state itself.
@@ -106,7 +133,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     return F.lienThongBanDo()
   }
   if (get && route === '/lien-thong/cua-toi') return F.lienThongCuaToi()
-  if (get && route === '/admin/lien-thong/nguon') return F.lienThongRegistry()
+  if (get && route === '/admin/lien-thong/nguon') return F.lienThongNguon()
   if (get && route === '/lien-thong/phieu') return F.lienThongPhieu(who)
   if (method === 'PUT' && /^\/lien-thong\/nguon\/\w+\/ap-ngay$/.test(route)) return { view: route.split('/')[3], apNgay: body?.apNgay === true }
   if (method === 'PUT' && /^\/admin\/lien-thong\/nguon\/\w+\/dich$/.test(route)) return { view: route.split('/')[4], coDiaChi: Boolean(String(body?.diaChi ?? '').trim()) }
@@ -131,6 +158,7 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     if (who !== 'sv') throw new Error(F.NOT_OWNER)
     return timeline
   }
+  if (get && route === '/me/passkey') return { registered: true }
   if (get && route === '/hop-den') {
     const cursor = new URLSearchParams(query).get('cursor')
     if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })
@@ -188,6 +216,27 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
     if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
     return list(B.adminRows(who))
   }
+  if (get && /^\/admin\/processes\/[\w-]+\/deadletters$/.test(route)) {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    const key = route.split('/')[3]
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    const row = B.adminRows(who).find((r) => r.key === key)
+    if (!row?.health?.deadLetters) return []
+    return [
+      { id: `dl-${key}-1`, processKey: key, processInstanceId: 'pi-mock-dl-1', title: 'Đề nghị đang chờ cấp phiếu', elementId: 'issue', elementName: 'Cấp phiếu phê duyệt', handlerType: 'external-worker-complete', createTime: new Date(Date.now() - 300_000).toISOString(), error: 'Lỗi kỹ thuật khi thực hiện bước tự động (HTTP 503)' },
+      ...(row.health.deadLetters > 1 ? [{ id: `dl-${key}-2`, processKey: key, processInstanceId: 'pi-mock-dl-2', title: 'Đề nghị bổ sung thiết bị phòng họp', elementId: 'issue', elementName: 'Cấp phiếu phê duyệt', handlerType: 'external-worker-complete', createTime: new Date(Date.now() - 180_000).toISOString(), error: 'Lỗi kỹ thuật khi thực hiện bước tự động' }] : []),
+    ]
+  }
+  if (method === 'POST' && /^\/admin\/deadletters\/[\w-]+\/retry$/.test(route)) {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    const jobId = route.split('/')[3]
+    const key = jobId.match(/^dl-([\w-]+)-\d+$/)?.[1]
+    if (!key) throw apiError(403, { message: 'Không xác định được quy trình sở hữu việc tự động bị kẹt này' })
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    return { ok: true, id: jobId, processInstanceId: 'pi-mock-dl-1', elementId: 'issue' }
+  }
   if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
   if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
   if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
@@ -219,7 +268,8 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   }
   if (/^\/documents\/[\w-]+\/revoke$/.test(route)) {
     const doc = state.documents.find((d) => d.id === route.split('/')[2])
-    Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false })
+    Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false, can_reissue: true, revoked_at: new Date().toISOString(),
+      revoke_reason: `${body.loai}: ${body.ghiChu}`, revoked_by: user.preferred_username })
     return { ok: true }
   }
   if (route === '/admin/processes/preview') {
@@ -246,11 +296,14 @@ async function respond(path, { method = 'GET', body, raw = false } = {}) {
   if (get && route === '/admin/builder/catalog') return B.catalog()
   if (route === '/admin/builder/suggest') {
     if (params.has('llmDown')) throw apiError(503, { message: 'Trợ lý AI đang không khả dụng' })
+    // ?aiCham=<ms>: each part takes that long, as a real model does, to see the card while the AI works.
+    if (params.has('aiCham')) await new Promise((r) => setTimeout(r, Number(params.get('aiCham')) || 3000))
     return B.suggestAnswer(body.part)
   }
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body)
   if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body, query)
+  if (route === '/admin/plugins' || route.startsWith('/admin/plugins/')) return pluginRoute(route, method, body)
   if (get && route === '/admin/status') {
     if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
     return F.systemStatus()
@@ -273,7 +326,38 @@ function banTinRoute(route, method, query, body) {
   }
   if (route === '/ban-tin/nhac' && method === 'POST') {
     if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
-    return { daGui: 2 }
+    // Mock scenarios via query param (?nhac=mixed|none|multi7) for deterministic UI review without sending real DMs.
+    const mode = params.get('nhac')
+    if (mode === 'none' || (who === 'tp' && !mode)) {
+      return {
+        daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
+        nguoiNhan: [], daNhac: [], thongBao: 'Không có người duyệt nào khác để nhắc.',
+      }
+    }
+    const receivers = mode === 'multi7'
+      ? [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }]
+      : [{ username: 'tp.hcth', ten: 'Nguyễn Thị Minh', soHoSo: item.facts?.count ?? 2 }]
+    if (state.reminded.has(item.key)) {
+      return {
+        daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh: 'Mattermost',
+        nguoiNhan: [], daNhac: receivers, thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+      }
+    }
+    state.reminded.add(item.key)
+    if (mode === 'mixed') {
+      return {
+        daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
+        nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
+        daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+        thongBao: 'Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.',
+      }
+    }
+    const soHoSo = mode === 'multi7' ? 7 : (item.facts?.count ?? 2)
+    return {
+      daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh: 'Mattermost',
+      nguoiNhan: receivers, daNhac: [],
+      thongBao: `Đã xếp hàng nhắc ${receivers.length} người duyệt qua Mattermost · ${soHoSo} hồ sơ quá hạn.`,
+    }
   }
   if (route === '/ban-tin/giao-tam') {
     if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
@@ -485,7 +569,7 @@ function prepareCanvas(input, baseVersion) {
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
   const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
-  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.catalog().plugins.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p])), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
   if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
   return { graph, key, status, findings, dataMap }
 }
@@ -625,7 +709,10 @@ const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị củ
 // ?many=1: 400 tasks, to see paging with many pages.
 if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
 
-for (const d of state.documents) d.can_revoke = d.status !== 'da-thu-hoi' && user.realm_access.roles.includes(d.issuer_group)
+for (const d of state.documents) {
+  const issuer = user.realm_access.roles.includes(d.issuer_group)
+  Object.assign(d, { can_revoke: d.status !== 'da-thu-hoi' && issuer, can_reissue: d.status === 'da-thu-hoi' && issuer })
+}
 
 // The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
 // `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.

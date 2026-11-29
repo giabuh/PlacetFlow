@@ -11,8 +11,10 @@ const TASK = { id: ID, name: 'Trưởng phòng duyệt', process: 'Đề nghị 
     { name: 'dm', source: 'Định mức', department: 'Tài chính', found: false }] }
 const IMPACT = { budget: { limit: 400e6, approved: 338_736_000, pending: 3_121_000, amount: 5_200_000, remaining: 52_943_000, runOut: '2026-12-31', yearEnd: '2026-12-31' },
   factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, Ngân sách Kho vận 2026 đã dùng 86%.' },
-    { code: 'precedent.insufficient', dimension: 'precedent', level: null, text: 'Chỉ có 2 đề nghị tương tự trong 12 tháng.' }],
-  goiY: { ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', muc: 'luu-y', chips: [{ nhan: 'Ngân sách 86% sau khoản này' }] } }
+    { code: 'precedent.insufficient', dimension: 'precedent', level: null, text: 'Chỉ có 2 đề nghị tương tự trong 12 tháng.' },
+    { code: 'budget.runOut', dimension: 'budget', level: 'cao', text: 'Hết ngân sách vào khoảng 31/12/2026.' },
+    { code: 'anomaly.sharedContact', dimension: 'anomaly', level: 'cao', text: 'Trùng số điện thoại với một nhân viên.' }],
+  goiY: { ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', muc: 'luu-y', chips: [{ ma: 'budget.usage', nhan: 'Ngân sách 86% sau khoản này' }, { ma: 'anomaly.sharedContact', nhan: 'Trùng liên hệ' }] } }
 const SIMILAR = { search: 'semantic', items: [{ key: 'Request:pi:b6', label: 'Tạm ứng công tác phí', amount: 8e6, status: 'approved', statusLabel: 'Đã duyệt', submittedAt: '2026-10-16', similarity: 0.86 }] }
 
 test('only the two pages, a task id and a known period are taken from the query', () => {
@@ -34,16 +36,26 @@ test('a review task: the case, the suggestion, the budget, each factor, the simi
   assert.equal(by['trang:goi-y'].cho, 'goi-y-tro-ly')
   assert.ok(by['trang:ngan-sach'].chiTiet.includes('Còn lại: 52.943.000 đ'))
   assert.ok(by['trang:ngan-sach'].chiTiet.some((l) => l.startsWith('Cách tính:')))
-  assert.equal(by['trang:ngan-sach'].cho, 'tac-dong-ngan-sach')
-  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'tac-dong')
+  assert.equal(by['trang:ngan-sach'].cho, 'chuoi-budget.usage')
+  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'mo-yeu-to-khac', 'neither chain nor chip: under "Yếu tố khác"')
+  assert.equal(by['trang:yeu-to:budget.runOut'].cho, 'chuoi-budget.runOut')
+  assert.equal(by['trang:yeu-to:anomaly.sharedContact'].cho, 'goi-y-tro-ly')
   assert.ok(!by['trang:yeu-to:budget.usage'])
-  assert.equal(by['Request:pi:b6'].cho, 'tien-le-Request:pi:b6')
+  assert.equal(by['Request:pi:b6'].cho, 'mo-gan-giong')
   assert.ok(by['Request:pi:b6'].chiTiet.includes('Giống: 86%'))
   assert.equal(by['trang:luat'].ten, 'Đạt')
   assert.equal(by['trang:doi-chieu:cb'].cho, 'doi-chieu-cb')
   assert.equal(by['trang:doi-chieu:dm'].ten, 'Không tìm thấy')
   assert.equal(by['trang:ai'].ten, 'Hợp lệ')
   assert.ok(facts.every((f) => f.key && f.id && f.loai && typeof f.ten === 'string' && Array.isArray(f.chiTiet) && f.chiTiet.every((l) => typeof l === 'string')))
+})
+
+test('without a suggestion the facts point at the impact panel, as the review page shows it then', () => {
+  const { goiY, ...noSuggestion } = IMPACT
+  const by = Object.fromEntries(factsHoSo({ task: TASK, impact: noSuggestion, similar: SIMILAR }).map((f) => [f.id, f]))
+  assert.equal(by['trang:ngan-sach'].cho, 'tac-dong-ngan-sach')
+  assert.equal(by['trang:yeu-to:precedent.insufficient'].cho, 'tac-dong')
+  assert.equal(by['Request:pi:b6'].cho, 'tien-le-Request:pi:b6')
 })
 
 test('without an impact or with a keyword-only similar list, those facts are left out (the screen does not show them either)', () => {
@@ -101,12 +113,22 @@ test('Tổng quan quotas carry used % and run-out status from ekg_ngan_sach, sor
   assert.equal(reads, 1, 'non-leader overview has no quotas, so ekg_ngan_sach is not read')
 })
 
-test('docTrang reads the page through the given reader and says what is being viewed; a missing page is null', async () => {
+test('docTrang reads the page through the given reader (with gon=1 to skip unused AI summaries) and says what is being viewed; a missing page is null', async () => {
   const seen = []
-  const get = async (path) => { seen.push(path); return path.endsWith('/impact') ? IMPACT : path.endsWith('/tuong-tu') ? SIMILAR : path.startsWith('/api/tasks/') ? TASK : null }
+  const get = async (path) => {
+    seen.push(path)
+    return path.endsWith('/impact?gon=1') ? IMPACT : path.endsWith('/tuong-tu') ? SIMILAR : path.startsWith('/api/tasks/') ? TASK : null
+  }
   const p = await docTrang({ loai: 'ho-so', id: ID }, get)
   assert.match(p.moTa, /Sửa mái che/)
-  assert.deepEqual(seen, [`/api/tasks/${ID}`, `/api/tasks/${ID}/impact`, `/api/tasks/${ID}/tuong-tu`])
+  assert.deepEqual(seen, [`/api/tasks/${ID}`, `/api/tasks/${ID}/impact?gon=1`, `/api/tasks/${ID}/tuong-tu`])
+  const seenTq = []
+  const getTq = async (path) => {
+    seenTq.push(path)
+    return path.startsWith('/api/overview') ? { days: 7, quotas: [] } : { the: [] }
+  }
+  await docTrang({ loai: 'tong-quan', ky: 7 }, getTq)
+  assert.deepEqual(seenTq, ['/api/overview?days=7', '/api/ban-tin?gon=1'])
   assert.equal(await docTrang({ loai: 'ho-so', id: ID }, async () => null), null)
   assert.equal(await docTrang({ loai: 'tong-quan', ky: 7 }, async () => null), null)
   assert.equal(CHO.the('x'), 'the-x')

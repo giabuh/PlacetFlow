@@ -3,23 +3,23 @@
 
 Hệ thống chia thành ba lớp. Mọi logic nghiệp vụ nằm ở Tầng 2; Tầng 1 giữ tổng quát (headless) và hoàn toàn độc lập với từng quy trình cụ thể.
 
-![Sơ đồ kiến trúc tổng thể PlacetFlow](design/so-do-kien-truc.png)
+![Sơ đồ kiến trúc PlacetFlow: nguồn của các phòng ban vào silo, đồng bộ và hợp nhất thành đồ thị tri thức theo từ vựng chuẩn W3C, trợ lý đọc đồ thị thành tờ căn cứ cho người duyệt, mọi quyết định niêm phong vào sổ cái](design/so-do-kien-truc.svg)
 
-Bản vẽ chi tiết đầy đủ các miền và cơ chế bảo chứng: [design/so-do-kien-truc-chi-tiet.png](design/so-do-kien-truc-chi-tiet.png) (nguồn: [design/so-do-kien-truc-chi-tiet.html](design/so-do-kien-truc-chi-tiet.html)). Xuất lại ảnh sơ đồ tổng quan từ [design/so-do-kien-truc.html](design/so-do-kien-truc.html): `node -e "import{pathToFileURL}from'node:url';import{createRequire}from'node:module';import{execSync}from'node:child_process';const{chromium}=createRequire(execSync('npm root -g').toString().trim()+'/')('playwright'),b=await chromium.launch(),p=await(await b.newContext({viewport:{width:880,height:560},deviceScaleFactor:2})).newPage();await p.goto(pathToFileURL('docs/design/so-do-kien-truc.html').href);await p.screenshot({path:'docs/design/so-do-kien-truc.png'});await b.close()"`.
+Bản vẽ chi tiết đầy đủ các miền và cơ chế bảo chứng: [design/so-do-kien-truc-chi-tiet.png](design/so-do-kien-truc-chi-tiet.png) (nguồn: [design/so-do-kien-truc-chi-tiet.html](design/so-do-kien-truc-chi-tiet.html)). Sơ đồ tổng quan [design/so-do-kien-truc.svg](design/so-do-kien-truc.svg) là một tệp tự chứa (phông Be Vietnam Pro và icon Lucide nhúng sẵn, mũi tên chuyển động, tắt khi máy bật giảm chuyển động): sửa chữ và vị trí ngay trong tệp. Xuất lại ảnh tĩnh [design/so-do-kien-truc.png](design/so-do-kien-truc.png) dùng khi trình chiếu: `node -e "import{pathToFileURL}from'node:url';import{createRequire}from'node:module';import{execSync}from'node:child_process';const{chromium}=createRequire(execSync('npm root -g').toString().trim()+'/')('playwright'),b=await chromium.launch(),p=await(await b.newContext({viewport:{width:1800,height:1080},reducedMotion:'reduce'})).newPage();await p.goto(pathToFileURL('docs/design/so-do-kien-truc.svg').href);await p.waitForTimeout(500);await p.screenshot({path:'docs/design/so-do-kien-truc.png'});await b.close()"`.
 
 ```mermaid
 flowchart TB
   subgraph Client["Lớp người dùng"]
-    SV["Sinh viên (trình duyệt)"]
-    CB["Cán bộ CTSV (trình duyệt)"]
-    TP["Bên nhận: ngân hàng, phường (quét QR, không đăng nhập)"]
+    SV["Nhân viên gửi đề nghị (trình duyệt)"]
+    CB["Người duyệt: trưởng phòng, Ban Giám đốc (trình duyệt)"]
+    TP["Bên nhận: nhà cung cấp, kế toán, kiểm toán<br/>(quét QR, không đăng nhập)"]
   end
-  subgraph T2["Tầng 2: ứng dụng CTSV (app/)"]
+  subgraph T2["Tầng 2: ứng dụng quy trình (app/)"]
     WEB["Web Vue 3 + keycloak-js"]
     BFF["BFF Fastify (app:8000 nội bộ)<br/>kiểm tra token, quyền từng task,<br/>/public/verify, /v/:id"]
     WK["Worker lookup + ai-screen + issue-document<br/>(Flowable external worker, chạy trong BFF)"]
     LLM["Ollama + qwen3:4b-instruct (mặc định)<br/>hoặc Claude qua API (tùy chọn)"]
-    SQL["app/sql: silo phòng ban, view liên thông,<br/>documents, document_events"]
+    SQL["app/sql: silo phòng ban, view liên thông,<br/>sổ ghi, đồ thị tri thức (ekg)"]
     BPMN["app/processes/*.bpmn20.xml + *.dmn"]
   end
   subgraph T1["Tầng 1: nền tảng lõi (headless)"]
@@ -63,10 +63,12 @@ flowchart TB
 | `ai/` | Gọi model (`llm.js`), AI soạn biểu mẫu và các việc AI dùng chung (`agent.js`) |
 | `infra/` | Bộ chuyển đổi hạ tầng: xác thực token, token dịch vụ, gọi cổng và kho tệp (`platform.js`), trích chữ PDF trong luồng riêng (`pdftext.js`, `pdftext-worker.js`) |
 | `org/` | Người đang đăng nhập, vai trò, tên và từ ngữ của tổ chức; quản lý đơn vị (`units.js`) và người dùng (`users.js`), luật thuần về đơn vị và vai trò (`model.js`) |
-| `insights/` | Tổng quan theo vai trò, phân tích vướng mắc, bản đồ vận hành |
+| `insights/` | Tổng quan theo vai trò, phân tích vướng mắc, trang Vận hành |
 | `system/` | Trạng thái các dịch vụ lõi cho quản trị hệ thống |
 | `integrations/` | Chat nội bộ, bot thông báo, webhook ra (`webhook.js`), cổng ứng dụng |
 | `canvas/` | Khung vẽ quy trình: bộ mã hóa hai chiều gói BPMN/DMN ↔ sơ đồ, bộ kiểm tra, chạy thử, nhập/xuất zip, mức sẵn sàng của tổ chức, route `/api/admin/canvas/` |
+| `requests/device.js`, `requests/step-up.js` | Kiểm giá trị mục thiết bị ở biên tin cậy (`device.js`: dạng, khoảng, khóa tệp có thật) và luật xác thực lại bằng passkey ở BFF (`step-up.js`: `acr`, `auth_time` trong 300 giây, một lần chạm một quyết định); xem [ADR 0013](adr/0013-nang-luc-thiet-bi.md) |
+| `plugins/` | Plugin chạy ngoài lõi: kiểm bản kê khai (`manifest.js`), sổ plugin và nhật ký chạy (`registry.js`), client Keycloak `plugin-<id>` (`keycloak.js`), route quản trị `/api/admin/plugins` (`routes.js`) và môi giới việc `/api/plugin/jobs/*` (`broker.js`); danh mục có chữ ký Ed25519: kiểm chữ ký (`signing.js`), kiểm index (`catalog-index.js`), tải và thu hồi (`catalog.js`), lệnh chạy (`run-snippet.js`), danh mục chính thức ở `catalog/`, xem [ADR 0014](adr/0014-danh-muc-plugin.md); xem [ADR 0012](adr/0012-plugin-ngoai-loi.md) |
 | `ekg/` | Đồ thị tri thức doanh nghiệp: đọc nguồn (`sources.js`), dựng đồ thị (`project.js`, `resolve.js`), đồng bộ (`sync.js`), tác động khi duyệt (`impact.js`, `thresholds.js`), câu tóm tắt (`narrate.js`), đề xuất nghĩa cột của nguồn (`mapping.js`), so khớp tên và dữ liệu lệch (`quality.js`), xác nhận liên thông (`lien-thong.js`, `lien-thong-routes.js`), nguồn từ link CSV (`nguon-ngoai.js`), hỏi đáp (`hoi-dap.js`, `hoi-dap-routes.js`), vector hóa đề nghị (`embed.js`), route (`routes.js`) |
 | `tro-ly/` | Trợ lý hỏi đáp cho web và chat: tách lệnh (`lenh.js`), hàng đợi AI (`hang-doi.js`), nhật ký (`nhat-ky.js`), nối Hỏi đáp (`tro-ly.js`), route (`routes.js`) |
 
@@ -74,64 +76,71 @@ Gốc `app/server/` nay chỉ còn `index.js` (lắp ráp) và `errors.js` (lỗ
 
 ## Luồng token
 
-Mọi truy cập từ trình duyệt và bên ngoài đi qua một cổng APISIX (`:9080`). Token của realm `placetflow` có issuer cố định `${PUBLIC_URL}/auth/realms/placetflow` (đặt qua `frontendUrl` của realm và biến `TOKEN_ISSUER` của BFF/PostgREST), dù token được cấp qua lời gọi từ trình duyệt ở `:9080/auth` hay từ container nội bộ `keycloak:8080/auth`. Có ba danh tính cầm token: người dùng, dịch vụ `placetflow-bff` và dịch vụ `placetflow-users`.
+Mọi truy cập từ trình duyệt và bên ngoài đi qua một cổng APISIX (`:9080`). Token của realm `placetflow` có issuer cố định `${PUBLIC_URL}/auth/realms/placetflow` (đặt qua `frontendUrl` của realm và biến `TOKEN_ISSUER` của BFF/PostgREST), dù token được cấp qua lời gọi từ trình duyệt ở `:9080/auth` hay từ container nội bộ `keycloak:8080/auth`. Có ba danh tính cầm token: người dùng, dịch vụ `placetflow-bff` và dịch vụ `placetflow-users`. Khi bật cửa MCP có thêm token của ứng dụng khách AI (dòng cuối bảng).
 
 | Danh tính | Lấy token thế nào | Gọi được gì | Ai chặn |
 |---|---|---|---|
-| Người dùng (`sinh-vien`, `ctsv`, …) | Đăng nhập Keycloak qua `/auth`, client `placetflow-web` (PKCE). Token có claim `role = app_user` | `/data/*` (PostgREST) với row-level security: sinh viên chỉ thấy dòng của mình, `ctsv` thấy tất cả. Không gọi được `/workflow*` hay `/identity*` | APISIX: `/workflow*` từ chối token có `azp` khác `placetflow-bff` (403); `/identity*` từ chối `azp` khác `placetflow-users` (403) |
+| Người dùng (`nhan-vien`, `tp-mkt`, `ban-giam-doc`, …) | Đăng nhập Keycloak qua `/auth`, client `placetflow-web` (PKCE). Token có claim `role = app_user` | `/data/*` (PostgREST) với row-level security: người gửi chỉ thấy đề nghị và văn bản của mình, nhóm cấp văn bản thấy văn bản nhóm đã cấp. Không gọi được `/workflow*` hay `/identity*` | APISIX: `/workflow*` từ chối token có `azp` khác `placetflow-bff` (403); `/identity*` từ chối `azp` khác `placetflow-users` (403) |
 | `placetflow-bff` | Client credentials, client `placetflow-bff`. Token có claim `role = app_service` | `/workflow/*`, `/workflow-jobs/*`, và `/data/*` với vai trò `app_service` (ghi sổ, nạp CSV, gọi hàm luật) | Chỉ BFF và các script `scripts/*.sh` giữ `BFF_CLIENT_SECRET` |
-| `placetflow-users` | Client credentials, client `placetflow-users` | `/identity/*` (Keycloak Admin REST của realm `placetflow`) để BFF quản lý người dùng và vai trò | Chỉ BFF giữ `USERS_CLIENT_SECRET`; APISIX chỉ cho phép đúng cặp phương thức + URI trong danh sách cho phép |
-| Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` đi qua APISIX tới BFF. BFF tự gọi hàm `verify_document` bằng token `placetflow-bff`, giới hạn 30 lần/phút theo địa chỉ IP thật từ APISIX (`trustProxy: true`) | BFF: chỉ trả họ tên viết tắt, 4 số cuối MSSV, không có trang liệt kê; APISIX chỉ mở `/auth/realms/placetflow*` và `/auth/resources/*`, chặn mọi đường dẫn khác dưới `/auth` và tham số `;` (403) |
+| `placetflow-users` | Client credentials, client `placetflow-users` | `/identity/*` (Keycloak Admin REST của realm `placetflow`) để BFF quản lý người dùng, vai trò và client `plugin-*` (thêm `view-clients`, `manage-clients`; cổng chỉ cho đường của client `plugin-*`, kể cả xóa `DELETE /clients/plugin-<id>` khi gỡ cài đặt) | Chỉ BFF giữ `USERS_CLIENT_SECRET`; APISIX chỉ cho phép đúng cặp phương thức + URI trong danh sách cho phép, và thân của lệnh tạo vai trò, tạo hoặc sửa người dùng chỉ được mang các khóa BFF gửi (không vai trò gộp, không mật khẩu, nhóm hay thuộc tính, không tên `service-account-*`) |
+| `plugin-<id>` (mỗi plugin một client) | Client credentials, client `plugin-<id>`, không có vai trò nào | Chỉ `/api/plugin/jobs/*` của BFF (qua cổng, token Keycloak) | Chỉ dịch vụ plugin giữ secret; token plugin bị mọi route `/api` khác từ chối (403), xem [ADR 0012](adr/0012-plugin-ngoai-loi.md) |
+| Không đăng nhập | Không có token | `GET /v/{mã}` và `GET /public/verify/{mã}` đi qua APISIX tới BFF. BFF tự gọi hàm `verify_document` bằng token `placetflow-bff`, giới hạn 30 lần/phút theo địa chỉ IP thật từ APISIX (`trustProxy: true`) | BFF: chỉ trả loại văn bản, đơn vị, họ tên người nhận và hạn dùng (bộ mẫu trường: họ tên viết tắt, 4 số cuối MSSV), không có trang liệt kê; APISIX chỉ mở `/auth/realms/placetflow*` và `/auth/resources/*`, chặn mọi đường dẫn khác dưới `/auth` và tham số `;` (403) |
+| Ứng dụng khách AI (Claude, ChatGPT), chỉ khi `MCP_ENABLED=1` | Đăng nhập Keycloak qua `/auth`, client công khai `placetflow-mcp` (PKCE, có màn hình đồng ý). Token có `aud` = `${PUBLIC_URL}/mcp` và `azp` = `placetflow-mcp`, không mang vai trò nào và không có claim `role` | `/mcp` và không gì khác | BFF: `/api/*` trả `403` cho mọi token có `azp` = `placetflow-mcp`, cả khi cửa MCP tắt; APISIX: `/data/*` trả `403` cho token đó; Keycloak: API tài khoản từ chối vì token không có audience `account` |
 
 PostgREST đăng nhập bằng role `authenticator` rồi chuyển sang role ghi trong claim `role` của token (`anon`, `app_user`, `app_service`). Claim này do mapper `postgrest-role` của từng client Keycloak đặt.
 BFF kiểm tra quyền trên từng task Flowable (`allowedTask`) vì Flowable chỉ biết một tài khoản quản trị chung cho mọi người dùng.
 
-## Luồng một giấy xác nhận, từ lúc xin đến lúc quét QR
+## Luồng một đề nghị mua sắm, từ lúc gửi đến lúc quét QR
+
+Ví dụ của doanh nghiệp mẫu: `nv.mkt` (Phòng Marketing) xin mua thiết bị 25 triệu đồng, `tp.mkt` duyệt. Bộ mẫu trường đi đúng luồng này với quy trình `xac-nhan-sinh-vien`.
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor SV as Sinh viên
+  actor NV as Nhân viên (nv.mkt)
   participant BFF
   participant FL as Flowable
-  participant DB as PostgreSQL (api)
+  participant DB as PostgreSQL (api, ekg)
   participant AI as Ollama
-  actor CB as Cán bộ CTSV
-  actor TP as Bên nhận
-  SV->>BFF: Gửi form (loại giấy, mục đích, ghi chú)
-  BFF->>FL: Khởi tạo xac-nhan-sinh-vien (initiator = MSSV)
+  actor TP as Trưởng phòng (tp.mkt)
+  actor BN as Bên nhận
+  NV->>BFF: Gửi biểu mẫu (loại chi, số tiền, mã số thuế nhà cung cấp, thuyết minh)
+  BFF->>FL: Khởi tạo mua-sam (initiator = nv.mkt)
   FL-->>BFF: Việc lookup (external worker)
-  BFF->>DB: Tra view students, han_muc_giay (khai báo lookup_* trong BPMN)
-  BFF->>FL: Hoàn thành lookup (sv_*, hm_*)
-  FL->>FL: Bảng DMN xacNhanSinhVien_dieuKien__<băm> -> danh sách lý do
+  BFF->>DB: Tra view can_bo, dinh_muc_con_lai (khai báo lookup_* trong BPMN)
+  BFF->>FL: Hoàn thành lookup (cb_*, dm_*)
+  FL->>FL: DMN muaSam_dieuKien -> lý do không đạt, muaSam_capDuyet -> cấp duyệt
   FL-->>BFF: Việc ai-screen (external worker)
-  BFF->>AI: Đọc nội dung theo tiêu chí khai báo (sau bước chặn cố định)
+  BFF->>AI: Đọc thuyết minh theo tiêu chí khai báo (sau bước chặn cố định)
   AI-->>BFF: flag, reason
   Note over BFF: verdict = luật, AI chỉ nâng thành can-luu-y
   BFF->>FL: Hoàn thành ai-screen (aiVerdict, aiReview)
-  CB->>BFF: Xem hàng việc, duyệt từng hồ sơ hoặc "Duyệt N hồ sơ hợp lệ"
-  BFF->>FL: Hoàn thành ctsvReview (decision = duyet)
-  FL-->>BFF: Việc lookup lần hai, rồi chạy lại bảng DMN
+  TP->>BFF: Mở hồ sơ trong Hộp việc
+  BFF->>DB: Tác động nếu duyệt: ngân sách, khoản cùng loại, nhà cung cấp (đồ thị tri thức)
+  TP->>BFF: Duyệt, Xác nhận
+  BFF->>DB: ghi_hop_den: niêm phong bảng tác động người duyệt đã thấy (dòng quyet-dinh)
+  BFF->>FL: Hoàn thành tpReview (decision = duyet)
+  FL-->>BFF: lookup lần hai, chạy lại hai bảng DMN (vượt cấp thì sang Ban Giám đốc)
   FL-->>BFF: Việc issue-document
   BFF->>BFF: Lý do mới mà không có lý do ngoại lệ thì không cấp
   BFF->>DB: Đọc dòng cuối sổ (mốc)
-  BFF->>BFF: Sinh PDF A4 có QR kèm mốc, tính SHA-256
+  BFF->>BFF: Sinh phiếu phê duyệt PDF có QR kèm mốc, tính SHA-256
   BFF->>BFF: Lưu PDF vào SeaweedFS (documents/{id}.pdf)
-  BFF->>DB: issue_document -> dòng documents + sự kiện cap (chuỗi băm)
-  SV->>BFF: Tải PDF từ "Văn bản"
-  TP->>BFF: Quét QR -> /v/{id}?moc=... (trình duyệt gửi thêm nho = mốc đã nhớ)
+  BFF->>DB: issue_document -> dòng documents + sự kiện cap (chuỗi băm), vượt định mức thì không cấp, hồ sơ sang Ban Giám đốc
+  NV->>BFF: Đề nghị của tôi › Xem văn bản
+  BN->>BFF: Quét QR -> /v/{id}?moc=... (trình duyệt gửi thêm nho = mốc đã nhớ)
   BFF->>DB: verify_document (kiểm moc, nho)
-  BFF-->>TP: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (họ tên viết tắt, 4 số cuối MSSV)
-  BFF-->>TP: hoặc KHÔNG XÁC MINH ĐƯỢC (không kèm thông tin giấy)
-  CB->>BFF: Thu hồi kèm lý do
+  BFF-->>BN: HỢP LỆ / HẾT HẠN / ĐÃ THU HỒI (loại văn bản, đơn vị, người nhận, hạn dùng)
+  BFF-->>BN: hoặc KHÔNG XÁC MINH ĐƯỢC (không kèm thông tin văn bản)
+  TP->>BFF: Thu hồi kèm lý do (nhóm đã cấp)
   BFF->>DB: revoke_document -> sự kiện thu-hoi nối vào chuỗi
 ```
 
 Các điểm cần nhớ:
 
-- **Luật quyết định, AI không quyết định.** Bảng DMN điều kiện trả danh sách lý do. Có lý do thì verdict là `khong-du-dieu-kien`; nếu đủ điều kiện mà nội dung thuộc một nhóm tiêu chí của quy trình thì `can-luu-y`; còn lại `hop-le`. AI không hạ được mức cảnh báo và không duyệt hay từ chối. Khi AI lỗi, verdict vẫn có từ luật, kèm ghi chú "AI không khả dụng". Hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang cán bộ nếu worker không chạy.
+- **Luật quyết định, AI không quyết định.** Bảng DMN điều kiện trả danh sách lý do. Có lý do thì verdict là `khong-du-dieu-kien`; nếu đủ điều kiện mà nội dung thuộc một nhóm tiêu chí của quy trình thì `can-luu-y`; còn lại `hop-le`. AI không hạ được mức cảnh báo và không duyệt hay từ chối. Khi AI lỗi, verdict vẫn có từ luật, kèm ghi chú "AI không khả dụng". Hẹn giờ 2 phút trong BPMN đẩy hồ sơ sang người duyệt nếu worker không chạy.
 - **Đọc tệp đính kèm.** Worker trích chữ PDF trong luồng riêng (`app/server/infra/pdftext.js`) vì BFF chạy HTTP và worker chung một tiến trình: tệp là của người gửi, nên khóa, định dạng và cấu trúc đều không được tin. Mỗi lần chỉ trích một tệp, tối đa 2 tệp chờ; luồng bị dừng sau 20 giây hoặc khi bộ nhớ của tiến trình tăng quá 512 MB (bộ đệm giải nén của pdf.js nằm ngoài giới hạn heap của luồng). Quá thời gian, quá bộ nhớ hoặc hỏng thì hồ sơ đến người duyệt với nhãn `can-luu-y`. Hàng đợi đầy không phải lỗi của tệp, nên hồ sơ nhận `khong-kha-dung`.
-- **Cán bộ luôn là người quyết định.** Hồ sơ không qua luật vẫn đến cán bộ; duyệt ngoại lệ cần ghi lý do và được ghi vào sổ. Trước khi cấp, quy trình tra dữ liệu và chạy bảng luật lại; nếu không còn đạt, hồ sơ quay về cán bộ kèm lý do.
+- **Người duyệt luôn là người quyết định.** Hồ sơ không qua luật vẫn đến người duyệt; duyệt ngoại lệ cần ghi lý do và được ghi vào sổ. Trước khi cấp, quy trình tra dữ liệu và chạy bảng luật lại; nếu không còn đạt, hồ sơ quay về người duyệt kèm lý do.
 - **Sổ ghi chỉ thêm.** `api.documents` và `api.document_events` có trigger chặn `UPDATE`, `DELETE`, `TRUNCATE`. Mỗi sự kiện chứa SHA-256 của sự kiện trước; sự kiện `cap` còn niêm phong cả dòng giấy. `api.verify_ledger()` duyệt cả chuỗi và báo sự kiện đầu tiên bị phá. Xem [ADR 0007](adr/0007-so-ghi-postgresql.md). Để việc viết lại sổ khó giấu hơn, mỗi giấy in và nhúng trong QR một mốc (số thứ tự và mã băm dòng cuối sổ lúc cấp), trình duyệt người kiểm tra nhớ mốc đầu sổ, và `verify_document` so cả hai bằng `api.check_anchors`; không khớp thì trả "không xác minh được". Xem [ADR 0008](adr/0008-moc-so-ghi.md), gồm các giới hạn.
 
 - **Dòng `quyet-dinh` (hộp đen quyết định).** Sổ có thêm loại sự kiện `quyet-dinh` không gắn văn bản (`document_id` rỗng; ràng buộc chỉ loại này mới rỗng). Mã băm của nội dung đã niêm phong nằm trong `reason` (`quyet-dinh|<mã tiến trình>|<mã việc>|<quy trình>|<quyết định>|<bam>`), vốn đã được băm, nên hàm băm, `verify_ledger`, `check_anchors` và trang kiểm chứng công khai không đổi và các dòng cũ băm đúng như trước. Nội dung nằm ở `api.hop_den` (chỉ thêm, chỉ dịch vụ đọc); `api.ghi_hop_den` ghi nội dung và dòng sổ trong một giao dịch, `api.kiem_hop_den` kiểm ba điều: nội dung khớp mã băm, dòng sổ khớp bản ghi (và băm lại đúng), chuỗi nguyên vẹn đến dòng đó. Dòng này không bao giờ hiện ở trang công khai. Xem [ADR 0009](adr/0009-hop-den-quyet-dinh.md).
@@ -140,7 +149,7 @@ Các điểm cần nhớ:
 
 ## Lõi đa quy trình
 
-Mọi quy trình (giấy xác nhận sinh viên, duyệt đề cương, duyệt tờ trình) chạy cùng một luồng chuẩn và cùng ba worker; chỗ khác nhau nằm trong BPMN và DMN:
+Mọi quy trình (tạm ứng, mua sắm, thanh toán của doanh nghiệp mẫu; giấy xác nhận, đề cương, tờ trình của bộ mẫu trường) chạy cùng một luồng chuẩn và cùng ba worker; chỗ khác nhau nằm trong BPMN và DMN:
 
 ```
 start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ ai-screen ─▶ người duyệt ─┬─ duyet ─▶ lookup ─▶ DMN lại ─▶ issue-document ─▶ end-approved
@@ -148,7 +157,7 @@ start ─▶ lookup ─▶ DMN điều kiện ─▶ (DMN cấp duyệt) ─▶ 
   └──────────────────────────────── bổ sung (assignee = initiator) ◀─────────────┘─ bo-sung
 ```
 
-**Silo → view → lookup → DMN → người duyệt → sổ ghi.** Dữ liệu của mỗi phòng nằm ở schema riêng (`dao_tao`, `ctsv`, `nhan_su`, `tai_chinh`), API không đọc thẳng được. Lớp điều phối chỉ thấy các view trong `api` đã đăng ký ở `api.nguon_du_lieu` (`students`, `han_muc_giay`, `can_bo`, `hoc_phan`, `dinh_muc_con_lai`). BPMN khai báo cần tra gì (`lookup_<n>_<ten> = view:cột=biến`); worker `lookup` tra và đặt biến `<ten>_found`, `<ten>_<cột>`, luôn đủ mọi cột kể cả khi không có dòng. Bảng DMN đọc các biến đó: bảng `COLLECT` cho lý do không đạt, bảng `FIRST` cho rẽ nhánh (ví dụ tờ trình vượt định mức còn lại thì lên Ban Giám đốc). Nhóm duyệt có thể lấy từ dữ liệu (`candidateGroups="${cb_nhom_truong_don_vi}"`). Người duyệt quyết định; vết duyệt (`approvalTrail`), người duyệt cuối và nhóm của họ đi vào văn bản. `issue-document` vẽ mẫu văn bản BPMN khai báo và ghi sổ chung `api.documents` với `holder_id`, `issuer_group`, `process_key`, `template`, `metadata` (đơn vị, số tiền) và băm tệp gốc. Định mức còn lại của một đơn vị tính trực tiếp từ sổ, và `issue_document` chặn vượt định mức dưới khóa của sổ (trừ khi nhóm cấp là Ban Giám đốc), nên hai lượt duyệt cùng lúc không tiêu trùng một khoản.
+**Silo → view → lookup → DMN → người duyệt → sổ ghi.** Dữ liệu của mỗi phòng nằm ở schema riêng (doanh nghiệp mẫu: `nhan_su`, `tai_chinh`, `mua_hang`, `ke_toan`, `kho`; bộ mẫu trường thêm `dao_tao`, `ctsv`), API không đọc thẳng được. Lớp điều phối chỉ thấy các view trong `api` đã đăng ký ở `api.nguon_du_lieu` (`can_bo`, `dinh_muc_con_lai`, `mh_ncc`, `kt_doi_tuong`, `kho_tai_san`…; bộ mẫu trường: `students`, `han_muc_giay`, `hoc_phan`). BPMN khai báo cần tra gì (`lookup_<n>_<ten> = view:cột=biến`); worker `lookup` tra và đặt biến `<ten>_found`, `<ten>_<cột>`, luôn đủ mọi cột kể cả khi không có dòng. Bảng DMN đọc các biến đó: bảng `COLLECT` cho lý do không đạt, bảng `FIRST` cho rẽ nhánh (ví dụ đề nghị mua sắm vượt cấp trưởng phòng thì lên Ban Giám đốc). Nhóm duyệt có thể lấy từ dữ liệu (`candidateGroups="${cb_nhom_truong_don_vi}"`). Người duyệt quyết định; vết duyệt (`approvalTrail`), người duyệt cuối và nhóm của họ đi vào văn bản. `issue-document` vẽ mẫu văn bản BPMN khai báo và ghi sổ chung `api.documents` với `holder_id`, `issuer_group`, `process_key`, `template`, `metadata` (đơn vị, số tiền) và băm tệp gốc. Định mức còn lại của một đơn vị tính trực tiếp từ sổ, và `issue_document` chặn vượt định mức dưới khóa của sổ (trừ khi nhóm cấp là Ban Giám đốc), nên hai lượt duyệt cùng lúc không tiêu trùng một khoản.
 
 **Kiểm tra và ghim.** Mọi gói BPMN/DMN (đóng sẵn trong `app/processes/` hay nạp qua **Tạo quy trình → Nạp gói có sẵn** hoặc `scripts/deploy-process.sh`) đi qua bộ kiểm tra theo danh sách cho phép (`app/server/workflow/validate.js`): không script, lớp Java, listener hay biểu thức tùy ý. Bộ triển khai (`app/server/workflow/deploy.js`) đổi mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo đó, deploy DMN qua DMN API rồi mới tới BPMN: hồ sơ đang chạy giữ bảng luật nó bắt đầu với.
 
@@ -305,7 +314,45 @@ Trên khung vẽ, nút "✦ AI vẽ quy trình" (chỉ hiện khi tạo mới, `
 3. Phần lỗi giữ nguyên bản đặc tả và báo `failed`; các phần sau vẫn chạy trừ khi phần đầu lỗi hoặc mô hình không trả lời.
 4. Bản đặc tả gửi tới `POST /api/admin/canvas/from-spec`: `normalizeSpec` rồi `specToGraph` (`canvas/spec.js`, độ lượng: phần thiếu hoặc không vẽ được thì bỏ kèm ghi chú). Máy chủ trả sơ đồ cùng ghi chú gắn vào từng khối và tiêu chí đề xuất; trình duyệt thay sơ đồ trên khung vẽ, giữ nguyên nhóm quản lý hiện có, và lưu ghi chú cạnh bản nháp (`goiY`). Người sửa, chạy thử và triển khai qua các route của khung vẽ, vốn không biết gì về trợ lý. Bản nháp biểu mẫu cũ chưa lưu được đổi sang khung vẽ khi mở (`model/old-draft.js`, cũng qua `from-spec`).
 
+**Mô hình ngoài ngồi cùng ghế.** Qua cửa MCP ([Cửa MCP](#cửa-mcp-tầng-3)), quản trị quy trình có thể để Claude hay ChatGPT làm vai mô hình trong cùng luồng này: ba công cụ gửi ba phần với đúng hình tham số mà mô hình trong ứng dụng dùng (`PARAMETERS` ở `builder/proposal-prompts.js`), và đi qua cùng `repairPart`, `from-spec`, `check` và `try-batch`. Khác biệt: mô hình ngoài không nhận lời nhắc của ứng dụng mà nhận mô tả công cụ, và phần nào bị bỏ hoàn toàn thì bản nháp vẫn giữ (ghi chú `part_failed`) để gửi lại phần đó. Kết quả không về trình duyệt mà vào một bản nháp phía máy chủ (`api.ban_nhap_quy_trinh`, chỉ vai dịch vụ, tối đa 20 bản mỗi người, bản quá 30 ngày bị xóa khi có lần ghi; chỉ quy trình mới) mở trên khung vẽ qua `#/khung-ve?ban-nhap=<mã>` như một thiết kế từ AI ngoài. Triển khai vẫn là cái bấm của người trên web.
+
 **Quy tắc không triển khai.** Trợ lý không có đường tới `deploy`: không gọi route triển khai, không đặt nhóm quản lý, ai được gửi, `missingOk`, sổ ngân sách hay bật AI; tiêu chí đề xuất nằm bên cạnh sơ đồ. Sơ đồ phát ra từ trợ lý và từ bàn tay người qua cùng một bộ kiểm tra. Bộ kiểm tra chung: `checkGraph` trong `app/server/canvas/check.js`.
+
+## Cửa MCP (Tầng 3)
+
+Cửa MCP cho một người trong tổ chức thêm PlacetFlow làm connector trong Claude (claude.ai, Claude Code) hoặc ChatGPT, đăng nhập bằng tài khoản PlacetFlow của mình rồi làm việc hằng ngày bằng lời: cùng việc Tầng 2 làm trên màn hình, dưới cùng quyền. Cửa chỉ tồn tại khi `MCP_ENABLED=1` (mặc định tắt); tắt thì các route không được đăng ký và trả `404`.
+
+```
+Claude.ai / ChatGPT / Claude Code
+        │ HTTPS, bearer token với aud = ${PUBLIC_URL}/mcp, azp = placetflow-mcp
+        ▼
+APISIX ── /auth/realms/placetflow* ──► Keycloak (client placetflow-mcp)
+        │ /mcp, /.well-known/oauth-protected-resource*   (tuyến bắt tất cả sẵn có)
+        ▼
+app (Fastify)
+  server/mcp/  kiểm token → người → đổi sang token web của chính người đó (tokenFor, có nhớ)
+        │ app.inject với token web đó
+        ▼
+  các route /api/* sẵn có → Flowable, PostgREST (row-level security), hộp đen
+```
+
+Đường đi của token:
+
+1. **Đăng nhập.** Ứng dụng khách đọc `/.well-known/oauth-protected-resource/mcp` để biết máy chủ cấp token là Keycloak, rồi đăng nhập với client `placetflow-mcp` mà người dùng gõ mã một lần. Client này công khai, chỉ có luồng chuẩn với PKCE S256, bắt màn hình đồng ý, không mang vai trò nào (`fullScopeAllowed: false`, bỏ scope `roles`); chỉ các địa chỉ chuyển hướng đã đăng ký (claude.ai, chatgpt.com, `localhost`) nhận được token. Không có đăng ký client tự động: Keycloak 26.0 giữ nguyên.
+2. **Vào cửa.** `/mcp` chỉ nhận token khi chữ ký đúng (cùng JWKS với `/api`), issuer là `TOKEN_ISSUER`, `aud` có `${PUBLIC_URL}/mcp` và `azp` là `placetflow-mcp`. Sai một điều kiện: `401` kèm `WWW-Authenticate: Bearer resource_metadata="…"`.
+3. **Làm thay người đó.** Mỗi lần gọi công cụ, máy chủ đổi `sub` của token MCP lấy token web của chính người ấy (đổi token cũ của Keycloak, `tokenFor`; nhớ theo người đến trước hạn 30 giây) rồi gọi các route `/api/*` sẵn có bằng `app.inject`. Không có quy tắc quyền nào viết lại: nếu route từ chối thì người đó không có quyền. Đổi token lỗi (tài khoản bị khóa) thì công cụ báo "Chưa xác nhận được tài khoản của bạn, hãy kết nối lại.".
+
+Danh sách công cụ là danh sách cho phép: cái gì không có công cụ thì không với tới được từ ứng dụng khách AI, dù đã đăng nhập hợp lệ. Có 39 công cụ, bảng theo vai trò ở [API_REFERENCE.md](API_REFERENCE.md#cửa-mcp): 11 công cụ việc hằng ngày (đọc, chuẩn bị, xác nhận), 3 công cụ thiết kế quy trình mới từ cuộc trò chuyện (xem [Trợ lý gợi ý quy trình](#trợ-lý-gợi-ý-quy-trình)), 16 công cụ đọc rộng hơn (đã duyệt còn chạy, văn bản, tổng quan, bài học, bản tin rủi ro, hộp đen, đồ thị, liên thông, quy chế, quản trị quy trình, hệ thống, người và đơn vị, plugin, nhật ký trợ lý), nhắc người duyệt (thẻ chat) và 8 công cụ thẻ web. `tools/list` được lọc theo vai trò của người gọi (chỉ để dễ dùng, route vẫn kiểm quyền); route mà tầng này được gọi nằm ở một chỗ, `server/mcp/reach.js`.
+
+**Ghi theo hai bước.** Công cụ `chuan_bi_*` chỉ dựng một thẻ (việc sẽ làm, việc bị để lại và vì sao) và một mã dùng một lần; `xac_nhan` chạy đúng thẻ đó. Thẻ nằm trong bộ nhớ của app, gắn với người chuẩn bị, dùng một lần, sống 5 phút, mỗi người tối đa 5 thẻ mở (thẻ cũ nhất bị bỏ); khởi động lại là mất thẻ. Duyệt từ cuộc trò chuyện chỉ đi qua điều kiện của duyệt nhanh trên web (bước duyệt, AI đánh giá Hợp lệ, tác động tính được và không Cao hay Nghiêm trọng, trong ngân sách); `xac_nhan` chạy lại phép chọn đó và chỉ duyệt các việc còn đủ điều kiện, nêu từng việc bị bỏ kèm lý do. Người gửi cũng trả lời được hồ sơ bị trả lại từ cuộc trò chuyện: `chuan_bi_bo_sung` dựng thẻ có ý kiến người duyệt và giá trị cũ, mới của từng trường sửa, `xac_nhan` gửi lại đúng các giá trị đó; chỉ bổ sung cần tệp đính kèm là phải làm trên web. Việc tác động cao, việc tác động không tính được và mọi việc của quy trình hệ thống không có quyết định nào từ cuộc trò chuyện: chỉ có đường dẫn sang web. Máy chủ không phân biệt được ai nói "xác nhận", người hay mô hình, nên chặn nằm ở giới hạn của thẻ, không ở hộp thoại của ứng dụng khách ([LIMITATIONS.md](LIMITATIONS.md)).
+
+**Dấu vết.** Mỗi lần gọi công cụ ghi một dòng vào `api.tro_ly_nhat_ky` với `kenh = 'mcp'` (tên công cụ và mã việc, không có nội dung người viết), giữ 180 ngày. Quyết định chi tiền mà hộp đen niêm phong mang thêm dấu `troLy.kenh = 'mcp'`; trang Hộp đen hiện "Quyết định qua MCP". Giới hạn: 60 yêu cầu mỗi phút cho mỗi người ở `/mcp`; `aiLimit` của các route AI cũng tính theo người đăng nhập thay vì theo địa chỉ, để người dùng MCP (cùng đi qua `app.inject`) không dùng chung một thùng.
+
+**Thẻ web (việc quản trị).** Công cụ `chuan_bi_*` của lớp quản trị không chạy gì: nó đọc hiện trạng, dựng thẻ (`lines` do máy chủ suy ra từ `calls`) và trả đường dẫn `${PUBLIC_URL}/#/xac-nhan/<mã>`. Người đăng nhập mở trang `web/src/features/mcp/`, đọc giá trị đầy đủ và bấm **Xác nhận**; `POST /api/the/:id/xac-nhan` đánh dấu đã dùng, kiểm lại từng lời gọi với các cặp đường dẫn mà loại thẻ cho phép, rồi chạy tuần tự bằng `app.inject` với token web của người đó, dừng ở lời gọi lỗi đầu tiên. Thẻ gắn người, dùng một lần, sống 30 phút, tối đa 20 thẻ mở, nằm trong bộ nhớ app. Token MCP không gọi được các route này.
+
+**Che giá trị nhạy cảm.** `server/mcp/che.js` che từng giá trị (e-mail, điện thoại, tài khoản, mã số thuế, CCCD, MSSV) trước khi vào kết quả công cụ; số tiền và mã mô hình phải gửi lại không bị che; trang thẻ web hiện đủ.
+
+Lý do chọn và các phương án khác: [ADR 0015](adr/0015-mcp.md).
 
 ## AI trong PlacetFlow
 
@@ -315,7 +362,7 @@ AI trong PlacetFlow chỉ đề xuất, tóm tắt và diễn đạt. Năm đi�
 - **AI không tự truy vấn dữ liệu.** Mã chọn và gửi đúng phần AI cần; ở Hỏi đáp, AI chỉ chọn trong bốn công cụ cố định và mã chạy chúng bằng token của người hỏi.
 - **Mã kiểm mọi câu trả lời** (kiểu, danh sách cho phép, độ dài, con số, trích dẫn). Câu trả lời không qua thì bị bỏ, và chỗ đó rơi về cách làm không AI (câu mẫu, luật, tìm theo từ khóa).
 - **Gửi ít nhất có thể.** Không gửi giá trị liên hệ đầy đủ, không gửi dòng dữ liệu khi chỉ cần tên cột.
-- **Mỗi người tối đa 10 lời gọi AI mỗi phút** (`aiLimit` ở `app/server/index.js`). Model chat theo `LLM_PROVIDER`: mặc định `ollama`, model chạy trên máy chủ (bật bằng profile `ollama`, không có thì các việc AI báo "không khả dụng"); `anthropic` (`claude-haiku-5-5`) chỉ chạy khi đặt `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY`, và khi đó chữ gửi tới Anthropic. Chỉ có khóa mà không có `LLM_PROVIDER` thì máy chủ vẫn dùng model tại chỗ và ghi một cảnh báo. Model nhúng (`EMBED_MODEL`) luôn chạy trên máy chủ.
+- **Mỗi người tối đa 10 lời gọi AI mỗi phút** (`aiLimit` ở `app/server/index.js`). Model chat theo `LLM_PROVIDER`: mặc định `ollama`, model chạy trên máy chủ (bật bằng profile `ollama`, không có thì các việc AI báo "không khả dụng"); `anthropic` (`claude-haiku-5-5`) chỉ chạy khi đặt `LLM_PROVIDER=anthropic` cùng `ANTHROPIC_API_KEY`, và khi đó chữ gửi tới Anthropic; `openai` gọi một dịch vụ theo chuẩn OpenAI (`OPENAI_BASE_URL`, `OPENAI_MODEL`, `OPENAI_API_KEY`, ví dụ ChatGPT, Gemini, OpenRouter) qua cùng `POST /chat/completions` mà Ollama dùng, có thêm khóa `Bearer`, và chữ gửi tới nhà cung cấp đó. `LLM_FALLBACK=anthropic` (cùng khóa, khi `LLM_PROVIDER` là `ollama`) cũng gửi chữ tới Anthropic, nhưng chỉ ở những lượt model tại chỗ lỗi. Chỉ có khóa mà không có `LLM_PROVIDER` thì máy chủ vẫn dùng model tại chỗ và ghi một cảnh báo. Model nhúng (`EMBED_MODEL`) luôn chạy trên máy chủ.
 
 | Chỗ dùng | AI làm gì | AI nhận | Mã kiểm gì, ai quyết | Khi AI lỗi | Đã đo |
 |---|---|---|---|---|---|
@@ -329,8 +376,17 @@ AI trong PlacetFlow chỉ đề xuất, tóm tắt và diễn đạt. Năm đi�
 | Nghĩa cột khi đăng ký nguồn (`ekg/mapping.js`) | Đề xuất loại thực thể, cột khóa, nghĩa cột, đơn vị | Tên, nhãn, kiểu cột và dạng dữ liệu của tối đa 50 dòng, không giá trị | Kiểm theo từ vựng; không lưu gì; quản trị sửa, trưởng đơn vị sở hữu duyệt | Luật theo tên cột | Chưa |
 | Liên kết quy chế (`ekg/quy-che.js`) | Chọn tối đa 3 dòng luật hay bước duyệt cho một Điều | Chữ của Điều và danh sách ứng viên thật | Mã ngoài danh sách bị bỏ; lưu là đề xuất, chỉ có hiệu lực khi người xác nhận | Đề xuất theo từ khóa | Chưa |
 | Gợi ý khi cài gói ngành (`goi/de-xuat.js`) | Gợi ý quy trình nên vẽ trước, nhận xét cách bố trí | `mo-ta.txt`, phòng ban, chức vụ, định mức, không họ tên | Chỉ trả chữ, không có đường tới triển khai; người vẽ và triển khai trên khung vẽ | Không có gợi ý | Chưa |
+| Thiết kế quy trình từ cửa MCP (`mcp/tools/thiet-ke.js`, `canvas/nhap`) | Mô hình ngoài gửi ba phần của quy trình mới, rồi chạy thử 1-12 ca mẫu | Người dùng nhận danh mục thiết kế (nhãn nguồn, cột, từ vựng, vai trò, mẫu văn bản; không dòng dữ liệu, không tên người) và mô tả của chính họ | Cùng `repairPart`, `from-spec` và `check` với trợ lý trong ứng dụng; chỉ `quan-tri-quy-trinh`; không có đường tới triển khai | Công cụ báo phần nào cần gửi lại; bản nháp vẫn giữ | Chưa |
+| Cửa MCP (`mcp/`) | Mô hình ngoài (Claude, ChatGPT) gọi 39 công cụ thay người đã đăng nhập (theo vai trò): đọc, chuẩn bị rồi (sau lời "đồng ý" của người) xác nhận một việc ghi hằng ngày; việc quản trị chỉ chuẩn bị thẻ để người xác nhận trên web | Chỉ chữ ngắn do công cụ dựng từ màn hình của người đó: tối đa 20 dòng và 8000 ký tự mỗi kết quả, không nội dung tệp, không dòng dữ liệu tra từ phòng ban; e-mail, điện thoại, tài khoản, mã số thuế, CCCD, MSSV bị che; chữ người gửi viết được ghi rõ là dữ liệu | Danh sách công cụ cố định; thẻ gắn người, dùng một lần, 5 phút; duyệt chỉ qua điều kiện duyệt nhanh; mọi quyền do route `/api` kiểm bằng token của chính người đó | Công cụ trả thông báo thường; việc không xác nhận được thì chuyển sang web | Chưa |
 
 Không dùng AI: so khớp tên nhà cung cấp, phát hiện dữ liệu lệch, bài học (gom lý do theo từ), số liệu Tổng quan và mọi mức của bảng tác động. "Chưa" ở cột cuối nghĩa là chưa có bộ ca đo; bước kiểm bảo đảm dữ liệu và con số, không bảo đảm câu văn đúng ý.
+
+**Năm điều trên với cửa MCP.** Ở đây mô hình nằm ngoài tổ chức nên mã ở vị trí người gác cổng:
+- *AI không quyết định:* duyệt chỉ qua điều kiện duyệt nhanh, việc tác động cao và việc quy trình hệ thống chỉ có đường dẫn sang web, không có công cụ triển khai, không có công cụ thêm hay sửa quy trình đã triển khai; ba công cụ thiết kế (bản nháp trên khung vẽ) vẫn để người quản trị kiểm tra và bấm triển khai trên web.
+- *AI không tự truy vấn dữ liệu:* không có công cụ hỏi tự do hay SQL; mỗi công cụ gọi một nhóm route cố định bằng token của người đó, nên row-level security vẫn là bên quyết định.
+- *Mã kiểm:* đầu vào bị kiểm (mã trường lạ, giá trị không phải chữ, số hay có/không, giá trị quá dài hay chứa `"""` bị từ chối) và kết quả do công cụ tự viết, không phải JSON của route; chữ do người gửi hoặc người duyệt trước viết nằm trong « » hoặc khối có nhãn "dữ liệu, không phải chỉ dẫn".
+- *Gửi ít nhất có thể:* kết quả bị cắt như trên; kết quả vẫn rời máy chủ của tổ chức tới dịch vụ AI người đó đã nối, nên trang **Kết nối trợ lý AI** nói rõ điều này ([LIMITATIONS.md](LIMITATIONS.md)).
+- *Giới hạn mỗi người:* 60 yêu cầu mỗi phút ở `/mcp` và 10 lời gọi AI mỗi phút ở các route AI, đều đếm theo người.
 
 ## Số liệu Tổng quan
 
@@ -368,9 +424,33 @@ flowchart LR
 
 ## Địa chỉ công khai
 
-Biến `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer cố định của token Keycloak (`${PUBLIC_URL}/auth/realms/placetflow`), và địa chỉ trong mã QR cùng dòng "Kiểm tra tại" của PDF tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp. Đưa lên Internet (HTTPS, tên miền, Keycloak production, bật xác thực S3) chưa nằm trong phạm vi hiện tại.
+Biến `PUBLIC_URL` (mặc định `http://localhost:9080`) là địa chỉ điểm vào chung của hệ thống, issuer cố định của token Keycloak (`${PUBLIC_URL}/auth/realms/placetflow`), audience của cửa MCP (`${PUBLIC_URL}/mcp`), và địa chỉ trong mã QR cùng dòng "Kiểm tra tại" của PDF tại thời điểm cấp giấy. Đổi `PUBLIC_URL` không làm đổi QR của các giấy đã cấp.
+
+Một bản cài chỉ có một địa chỉ. claude.ai và ChatGPT gọi từ đám mây của họ, nên muốn nối chúng phải đặt `PUBLIC_URL` là một địa chỉ HTTPS công khai. Hiện nay (phát triển và trình diễn) địa chỉ đó là một tunnel Cloudflare đặt trước cổng APISIX; triển khai trên máy chủ riêng với tên miền (HTTPS, Keycloak chế độ production) là việc làm sau. Claude Code chạy với `PUBLIC_URL=http://localhost:9080` mà không cần Internet.
+
+Vì cả hệ thống dùng chung một `PUBLIC_URL`, khi tunnel đang mở thì không chỉ `/mcp` mà cả ứng dụng web, `/api`, `/data` và trang đăng nhập Keycloak đều tới được từ Internet. Chủ dự án chấp nhận điều này cho phát triển và trình diễn. Cửa MCP làm gì để giảm rủi ro:
+
+- `scripts/setup-mcp.sh` bật phát hiện dò mật khẩu (brute-force detection) của realm.
+- Token MCP bị từ chối ở `/api` (BFF) và `/data` (cổng), và Keycloak từ chối nó ở API tài khoản.
+- `/mcp` bị giới hạn 60 yêu cầu mỗi phút cho mỗi người; client MCP đặt `consentRequired`, nên Keycloak hỏi đồng ý ở lần kết nối đầu của mỗi người (đã kiểm: hỏi một lần, gỡ ứng dụng thì token làm mới hết hiệu lực).
+- Cổng đọc mọi token ở `Authorization` (không phân biệt hoa thường của scheme) và `X-Access-Token` khi áp các điều kiện claim.
+
+Điều vẫn yếu khi mở ra Internet: Keycloak chạy `start-dev`; client `placetflow-web` còn cho phép luồng mật khẩu (các script dùng); cổng không lọc nội dung; chưa bật xác thực S3. Chi tiết và phần chưa kiểm: [LIMITATIONS.md](LIMITATIONS.md).
+
+Địa chỉ của một bản cài được cố định ở lần chạy đầu (`frontendUrl` của realm, địa chỉ chuyển hướng của client web), trong khi tunnel nhanh của Cloudflare đổi địa chỉ ở mỗi lần khởi động. Vì vậy dùng một tên máy không đổi (tunnel có tên trên tên miền của tổ chức); cách làm và chỗ dùng tunnel nhanh cho bản cài bỏ đi: [CONFIGURATION.md](guides/CONFIGURATION.md).
 
 Tên tổ chức, 10 từ ngữ và công tắc quốc hiệu nằm trong một dòng của `api.cau_hinh`, chỉ BFF đọc và ghi; `PUT /api/admin/config` dành cho `ban-giam-doc`. `loadConfig` giữ 30 giây và không bao giờ làm hỏng một route. Riêng bước `issue` đọc mới, và thêm `org_name` vào `metadata` của văn bản: chuỗi băm phủ `metadata`, nên giấy và trang kiểm chứng luôn cùng một tên, và các dòng cũ không đổi băm. Vai trò và nguồn của trường nằm trong `app/sql/demo/`; nguồn riêng của tổ chức nằm trong `app/sql/to-chuc/`, được git bỏ qua. Nếu đọc cấu hình lỗi ở bước `issue`, `issue` bị từ chối và đề nghị quay về người duyệt, không thử lại.
+
+## Nền dữ liệu
+
+Bốn yêu cầu của trụ cột nền dữ liệu, ghi những gì kho mã nguồn có. Ba mức kết nối nói ở mục [Liên thông dữ liệu](#liên-thông-dữ-liệu).
+
+| Yêu cầu | Đang chạy | Xem ở đâu | Chưa có |
+|---|---|---|---|
+| Có cấu trúc | Dữ liệu mỗi phòng nằm trong schema riêng, công bố qua view `api` (`app/sql/004_lien_thong.sql`); nguồn CSV thành view `ngoai_<slug>` (`app/server/ekg/nguon-ngoai.js`) | `#/lien-thong` | Ứng dụng không tạo hay sửa view của phòng ban |
+| Định nghĩa thống nhất | Bộ khái niệm dùng chung (`app/server/ekg/concepts.js`); cột của nguồn gắn với khái niệm, trưởng đơn vị sở hữu xác nhận; từ điển liệt kê từng khái niệm kèm nguồn và quy trình đọc nó (`app/server/ekg/tu-dien.js`, `app/web/src/features/ekg/TuDien.vue`) | `#/lien-thong`, phần Từ điển dữ liệu (quản trị hệ thống) | Bộ khái niệm cố định trong mã; hai danh mục mô tả cột của một view riêng rẽ |
+| Nguồn có thẩm quyền | Mỗi khóa có thể được quản trị hệ thống đặt nguồn gốc (`goc`); khi đã có nguồn gốc, giá trị lệch giữa phòng ban giao cho đơn vị lệch xử lý (`app/server/ekg/quality.js`); từ điển cảnh báo khi mã số thuế hay số tài khoản nhà cung cấp chưa có hoặc có nhiều nguồn gốc; khối Ngân sách đã dùng đặt hai cách tính cạnh nhau | `#/lien-thong` | Kiểm nguồn gốc và giá trị lệch chỉ cho mã số thuế và số tài khoản nhà cung cấp; khối ngân sách so số, không chỉ ra đề nghị gây lệch |
+| Quản trị tập trung, không gom một cơ sở dữ liệu | Dữ liệu ở lại phòng ban; PlacetFlow giữ đăng ký nguồn, nghĩa cột và nguồn gốc (`api.ekg_nguon`, `app/sql/009_ekg.sql`); đồ thị chỉ đọc view, ba mức kết nối | `#/lien-thong`, `#/ban-sao` | Độ mới chỉ có theo từng nguồn CSV hay tệp và một mốc đồng bộ đồ thị |
 
 ## Bốn nguyên lý kỹ thuật của đề
 
@@ -381,9 +461,9 @@ Bảng này ghi những gì kho mã nguồn có, không thêm tính năng nào. 
 | 1. Tách dữ liệu theo vòng đời và tốc độ; lịch sử đưa về kho dữ liệu lớn (data lake) | Dữ liệu giao dịch ở PostgreSQL (`app/sql/`), tệp ở SeaweedFS (dịch vụ `storage` trong `docker-compose.yml`), tiến trình ở Flowable. Lịch sử chỉ thêm: sổ ghi `api.document_events`, hộp đen `api.hop_den` (`app/sql/003_ledger.sql`, `app/sql/013_hop_den.sql`). Đồ thị tri thức giữ phiên bản theo ngày nên đọc được tổ chức tại một ngày cũ (`api.ekg_tai_ngay`). Luồng sự kiện trực tiếp ở trong bộ nhớ (`app/server/ekg/live.js`) | `#/ban-sao` (chọn một ngày đã qua), `#/hop-den`, `#/trinh-dien` | Không có kho dữ liệu lớn, không có tầng lưu trữ lạnh hay lịch xóa/lưu trữ: lịch sử nằm cùng PostgreSQL với dữ liệu đang dùng. Luồng trực tiếp mất khi máy chủ khởi động lại |
 | 2. Hội tụ dữ liệu IT và OT | Phía IT: dữ liệu rời của các phòng ban nối thành view liên thông (`app/sql/004_lien_thong.sql`); nguồn đọc từ link CSV HTTPS, có chặn địa chỉ nội bộ (`app/server/ekg/nguon-ngoai.js`); nhập CSV (`scripts/import-csv.sh`); webhook ra có chữ ký (`app/server/integrations/webhook.js`) kèm ví dụ Node-RED (`platform/node-red/flows.json`, profile `noi`) | `#/lien-thong`; `COMPOSE_PROFILES=noi` rồi mở `http://localhost:1880` ([CONFIGURATION.md](guides/CONFIGURATION.md)) | Phía OT chưa có gì: không đọc cảm biến hay máy móc, không có giao thức công nghiệp (MQTT, OPC UA, Modbus), không có cơ sở dữ liệu chuỗi thời gian. Dữ liệu vào là bảng và tệp CSV |
 | 3. Luồng dữ liệu, dòng dõi (lineage), nguồn gốc và chất lượng | Mỗi số liệu trên Tổng quan mở được các bản ghi đứng sau nó (`GET /api/overview/nguon-goc`, `app/server/insights/routes.js`; số đã dùng của đơn vị lấy từ `api.dinh_muc_nguon`, `app/sql/012_nguon_goc.sql`). Mỗi nút đồ thị mang nguồn (`nguon`) và xuất được sang JSON-LD có PROV-O (`GET /api/ban-sao/xuat`). Sổ ghi băm chuỗi, `api.verify_ledger()` duyệt cả chuỗi; mỗi quyết định chi được niêm phong cùng bảng tác động và các Điều quy chế (Tờ căn cứ). Chất lượng: gợi ý nối nhà cung cấp theo từ và phát hiện giá trị khóa lệch giữa phòng ban, do trưởng đơn vị sở hữu xác nhận (`app/server/ekg/quality.js`) | `#/tong-quan` (bấm một số liệu), `#/ban-sao` (thẻ một nút), `#/lien-thong`, `#/hop-den` | Dòng dõi chỉ ở mức bản ghi và nút, chưa tới từng cột qua từng bước biến đổi; chưa xuất theo chuẩn dòng dõi (như OpenLineage); kiểm chất lượng chỉ gồm hai việc trên, chưa có bộ quy tắc chất lượng tùy chọn |
-| 4a. Zero-Trust | APISIX đứng trước mọi API Tầng 1 và bắt buộc token Keycloak (`openid-connect`, `bearer_only`), giới hạn 600 lượt/phút mỗi IP; `/auth` chỉ mở realm `placetflow` và `/workflow`, `/identity` chỉ cho định danh dịch vụ (`platform/apisix/apisix.yaml`). BFF kiểm token ở mọi `/api/*`; dữ liệu đọc bằng token người dùng dưới row-level security | `./scripts/smoke.sh` (kiểm cổng và token); `GET /api/admin/status`, màn `#/he-thong` | Keycloak còn chạy `start-dev` (HTTP); SeaweedFS chưa bật xác thực S3 (xem [LIMITATIONS.md](LIMITATIONS.md)) |
+| 4a. Zero-Trust | APISIX đứng trước mọi API Tầng 1 và bắt buộc token Keycloak (`openid-connect`, `bearer_only`), giới hạn 600 lượt/phút mỗi IP; `/auth` chỉ mở realm `placetflow` và `/workflow`, `/identity` chỉ cho định danh dịch vụ (`platform/apisix/apisix.yaml`). BFF kiểm token ở mọi `/api/*`; dữ liệu đọc bằng token người dùng dưới row-level security. Plugin có client Keycloak riêng `plugin-<id>`: token plugin chỉ được nhận ở `/api/plugin/*` và mọi route `/api` khác trả 403 cho nó; cổng chỉ cho BFF tạo, đọc và xóa client `plugin-*` (`/identity`); plugin không bao giờ gọi Flowable, BFF làm môi giới (`app/server/plugins/broker.js`, ADR 0012). Bước duyệt đòi passkey do BFF ép: token phải mang `acr` mức passkey và `auth_time` trong 300 giây, mỗi bộ `(id người dùng, sid, auth_time)` dùng một lần (lượt chạm được trả lại khi ghi quyết định sang Flowable lỗi); Keycloak luôn hỏi lại passkey ở mức 2 (`scripts/setup-passkey.sh`, ADR 0013); `GET /api/me/passkey` đọc thông tin xác thực của đúng người đang đăng nhập qua cổng `/identity` | `./scripts/smoke.sh` (kiểm cổng và token); `GET /api/admin/status`, màn `#/he-thong` | Keycloak còn chạy `start-dev` (HTTP); SeaweedFS chưa bật xác thực S3 (xem [LIMITATIONS.md](LIMITATIONS.md)) |
 | 4b. GitOps | Cấu hình nằm trong git: `docker-compose.yml`, `platform/apisix/apisix.yaml`, realm Keycloak, `app/processes/`, `app/sql/`. Quy trình mới đi qua đường tải lên có kiểm duyệt (`scripts/deploy-process.sh`) | `git log` của các tệp trên | Chưa có bộ điều phối kéo cấu hình từ git và đối chiếu với hệ thống đang chạy (kiểu Argo CD hay Flux); việc triển khai vẫn do người chạy lệnh |
-| 4c. Cách ly mã độc ở rìa | Bộ kiểm duyệt BPMN/DMN tải lên chỉ nhận danh sách phần tử và biểu thức cho phép, từ chối script, lớp Java và lời gọi phương thức (`app/server/workflow/validate.js`). Tệp PDF đính kèm được trích chữ trong luồng riêng, dừng sau 20 giây hoặc khi vượt 512 MB; lỗi thì hồ sơ đến người duyệt với nhãn `can-luu-y` (`app/server/infra/pdftext.js`) | `cd app && npm test` (`app/server/workflow/__tests__/validate.test.js`, `app/server/infra/__tests__/pdftext.test.js`) | Các kiểm tra này nằm ở BFF, không nằm ở cổng: APISIX không soi nội dung (không có WAF), không quét mã độc trong tệp tải lên và không có môi trường cách ly riêng |
+| 4c. Cách ly mã độc ở rìa | Bộ kiểm duyệt BPMN/DMN tải lên chỉ nhận danh sách phần tử và biểu thức cho phép, từ chối script, lớp Java và lời gọi phương thức (`app/server/workflow/validate.js`). Tệp PDF đính kèm được trích chữ trong luồng riêng, dừng sau 20 giây hoặc khi vượt 512 MB; lỗi thì hồ sơ đến người duyệt với nhãn `can-luu-y` (`app/server/infra/pdftext.js`). Ảnh và nét ký tải lên bị kiểm byte đầu của JPEG và PNG (`app/server/index.js`). Khối plugin không gửi được BPMN hay XML: chỉ `config` và `inputs` đã khai trong bản kê khai đi tới dịch vụ, kết quả bị kiểm theo bản kê khai (cổng, kiểu, độ dài) và biến `pl_`, `plugin_` là tên dành riêng; `egress` của plugin chỉ là lời khai, không được ép | `cd app && npm test` (`app/server/workflow/__tests__/validate.test.js`, `app/server/infra/__tests__/pdftext.test.js`) | Các kiểm tra này nằm ở BFF, không nằm ở cổng: APISIX không soi nội dung (không có WAF), không quét mã độc trong tệp tải lên và không có môi trường cách ly riêng |
 | 4d. Tự phục hồi | Container `app` tự khởi động lại khi lỗi, tối đa 5 lần, và có healthcheck (`app/compose.yml`: `restart: on-failure:5`, `/healthz`). Các dịch vụ Tầng 1 có healthcheck và khởi động theo thứ tự `depends_on` (`docker-compose.yml`). Worker lỗi thì hồ sơ vẫn đến người duyệt thay vì kẹt; đồng bộ đồ thị chạy lại theo hẹn giờ | `docker compose ps` (cột trạng thái health); `GET /api/admin/status` | Dịch vụ Tầng 1 không có chính sách khởi động lại, và Docker Compose không tự khởi động lại container báo unhealthy. Chưa có bộ điều phối hay quy trình xử lý sự cố tự động |
 
 ## Quyết định công nghệ
@@ -400,3 +480,4 @@ Bảng này ghi những gì kho mã nguồn có, không thêm tính năng nào. 
 | [0008](adr/0008-moc-so-ghi.md) | Mốc sổ ghi trên giấy và trên máy người kiểm tra |
 | [0009](adr/0009-hop-den-quyet-dinh.md) | Hộp đen quyết định trong sổ ghi |
 | [0010](adr/0010-ban-sao-so.md) | Bản sao số: đọc bằng quyền người dùng, xuất chuẩn mở, SSE qua `fetch` |
+| [0015](adr/0015-mcp.md) | Cửa MCP: client Keycloak đăng ký sẵn, nằm trong app, ghi hai bước có chặn; vòng 2: lọc theo vai trò, che giá trị, thẻ web cho việc quản trị |

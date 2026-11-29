@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mjs'
-import { labels, shown } from '../../canvas/__tests__/pick.js'
+import { labels, pick, shown } from '../../canvas/__tests__/pick.js'
 import { renderSfc } from '../../../../dev/render-sfc.mjs'
 import { impact, taskDetail } from '../../../../dev/fixtures.js'
 
@@ -44,22 +44,55 @@ test('a confirmation of the knowledge graph shows its panel in place of the impa
   assert.deepEqual(await labels(page, 'f-decision'), ['Chọn…', 'Đúng là nhà cung cấp này', 'Không phải'])
 })
 
-test('when impact.goiY is present, the case summary line sits above GoiYTroLy with budget bar, GiaDiem, ordered buttons and collapsed details', async () => {
+test('when impact.goiY is present, the suggestion carries the chain (no bar, no price strip, no impact panel) and its links', async () => {
   const task = taskDetail('task-tp1')
   const imp = impact('task-tp1')
   const warnImpact = { ...imp, goiY: { ...imp.goiY, muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', nut: 'duyet' } }
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: warnImpact, busy: '' })
   assert.match(html, /Tờ trình mua máy chiếu phòng B2\.04 · 12,5 tr · Đỗ Minh Hải · Phòng Hành chính - Tổng hợp/)
-  assert.ok(html.indexOf('Tờ trình mua máy chiếu phòng B2.04 · 12,5 tr') < html.indexOf('GỢI Ý CỦA TRỢ LÝ'))
-  assert.ok(html.indexOf('GỢI Ý CỦA TRỢ LÝ') < html.indexOf('▸ Chi tiết hồ sơ'))
-  assert.ok(html.indexOf('▸ Chi tiết hồ sơ') < html.indexOf('Quyết định'))
-  assert.match(html, /Nên duyệt, nhưng xem lại ngân sách/)
-  assert.match(html, /Đã dùng 18,5 tr · khoản này 12,5 tr · còn 19 tr/)
+  // The case is always open under the suggestion: no fold button, nothing hidden.
+  assert.ok(html.indexOf('GỢI Ý CỦA TRỢ LÝ') < html.indexOf('id="case-details"'))
+  assert.ok(html.indexOf('id="case-details"') < html.indexOf('Quyết định'))
+  assert.doesNotMatch(html, /Chi tiết hồ sơ/)
+  assert.doesNotMatch(html, /id="case-(details|aside)"[^>]*hidden/)
+  // One way to draft the question: the card's button, not a second one in the decision panel.
+  assert.doesNotMatch(html, /Soạn câu hỏi bổ sung/)
+  assert.match(html, /id="chuoi-budget\.usage"/)
+  assert.match(html, /<s[^>]*>18,5 tr<\/s>/)
+  assert.match(html, /31 tr · 62%/)
+  assert.doesNotMatch(html, /Đã dùng 18,5 tr/)
+  assert.doesNotMatch(html, /trung vị/)
+  assert.doesNotMatch(html, /id="tac-dong"/)
+  assert.doesNotMatch(html, /Ngân sách 62% sau khoản này/) // its chip is in the chain now
+  assert.match(html, /Giá \+108% so với thường lệ/)
+  assert.match(html, /Xem đồ thị/)
+  assert.match(html, /aria-label="Ghi chú"/)
   assert.ok(html.indexOf('>Duyệt<') < html.indexOf('>Trả lại kèm câu hỏi đã soạn<'))
 
   const blockImpact = { ...imp, goiY: { ...imp.goiY, muc: 'chan', ketLuan: 'Nên trả lại: vượt ngân sách', nut: 'tra-lai' } }
   const blockHtml = await renderSfc('features/requests/TaskDetail.vue', { task, impact: blockImpact, busy: '' })
   assert.ok(blockHtml.indexOf('>Trả lại kèm câu hỏi đã soạn<') < blockHtml.indexOf('>Duyệt<'))
+})
+
+test('without goiY the impact panel still shows beside the case', async () => {
+  const task = taskDetail('task-tp1')
+  const { goiY, ...noSuggestion } = impact('task-tp1')
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: noSuggestion, busy: '' })
+  assert.match(html, /id="tac-dong"/)
+  // No suggestion card, so the decision panel keeps the only "draft a question" button.
+  assert.match(html, /Soạn câu hỏi bổ sung/)
+})
+
+test('the AI summary and the graph open inside the suggestion card', async () => {
+  const task = taskDetail('task-tp1')
+  const imp = impact('task-tp1')
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: { ...imp, summary: { text: 'Tóm tắt thử của AI.', by: 'ai' } }, busy: '' })
+  assert.doesNotMatch(page.text, /Tóm tắt thử của AI\./)
+  await page.click('mo-ai-tom-tat')
+  assert.match(page.text, /Tóm tắt thử của AI\./)
+  await page.click('mo-do-thi')
+  assert.ok(page.el('goi-y-do-thi'))
+  page.unmount()
 })
 
 test('pressing "Duyệt" pre-selects approve and focuses the decision field without calling POST /tasks/:id', async () => {
@@ -82,10 +115,6 @@ test('pressing "Duyệt" pre-selects approve and focuses the decision field with
   assert.equal(calls.some(([m, u]) => m === 'POST' && u === `/tasks/${task.id}`), false)
   assert.equal(shown(page, 'f-decision'), 'Yêu cầu bổ sung')
   assert.equal(page.el('f-comment').value, 'Bạn bổ sung báo giá chi tiết.')
-
-  assert.equal(page.find((p) => p['aria-controls']?.startsWith('case-details'))?.props['aria-expanded'], false)
-  await page.press('▸ Chi tiết hồ sơ')
-  assert.equal(page.find((p) => p['aria-controls']?.startsWith('case-details'))?.props['aria-expanded'], true)
   page.unmount()
 })
 
@@ -130,7 +159,7 @@ test('when canAskBack is false, the return button is omitted; tra-lai uses "Xem 
 test('the review page marks the elements the assistant can point at and offers to ask about this case', async () => {
   const task = taskDetail('task-tp1')
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi: async () => ({}) })
-  for (const id of ['case-details', 'goi-y-tro-ly', 'tac-dong']) assert.match(html, new RegExp(`id="${id}"`), id)
+  for (const id of ['case-details', 'goi-y-tro-ly', 'chuoi-budget.usage']) assert.match(html, new RegExp(`id="${id}"`), id)
   assert.match(html, /Hỏi thêm về hồ sơ này/)
   assert.doesNotMatch(html, /Duyệt xong, hồ sơ sẽ/)
 })
@@ -196,4 +225,74 @@ test('a decision the assistant filled is framed, sent only by Xác nhận, with 
   assert.equal(dien.value.taskId, 'khac')
   dien.value = null
   other.unmount()
+})
+
+test('case details read as label · value pairs; the exception note shows only once approve is chosen', async () => {
+  const task = taskDetail('task-tp1')
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  assert.doesNotMatch(html, /rounded-button border border-ash bg-paper-soft px-3\.5 py-2\.5/)
+  assert.doesNotMatch(html, /<small[^>]*>Trợ lý điền ý kiến và chọn/) // the sentence moved to the button's title
+  assert.ok(task.form.some((f) => f.id === 'exceptionNote'), 'the fixture review form carries the exception note')
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  assert.doesNotMatch(page.text, /Lý do duyệt ngoại lệ/)
+  await page.press('Duyệt')
+  assert.match(page.text, /Lý do duyệt ngoại lệ/)
+  page.unmount()
+})
+
+test('the factors outside the chain and the chips, and the price strip, are one press away under "Yếu tố khác"', async () => {
+  const task = taskDetail('task-tp1')
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  assert.match(page.text, /Yếu tố khác \(2\)/) // precedent.insufficient + the price strip
+  assert.doesNotMatch(page.text, /Chỉ có 1 đề nghị tương tự/)
+  assert.equal(page.need('mo-yeu-to-khac').props['aria-expanded'], false)
+  await page.click('mo-yeu-to-khac')
+  assert.ok(page.el('goi-y-yeu-to-khac'))
+  assert.match(page.text, /Chỉ có 1 đề nghị tương tự trong 12 tháng/)
+  assert.match(page.text, /Chưa đủ dữ liệu/)
+  assert.match(page.text, /trung vị/)
+  page.unmount()
+
+  const imp = impact('task-tp1')
+  const bare = { ...imp, factors: imp.factors.filter((f) => f.code === 'budget.usage'), goiY: { ...imp.goiY, gia: null } }
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: bare, busy: '' })
+  assert.doesNotMatch(html, /id="mo-yeu-to-khac"/)
+})
+
+test('a staff step with a suggestion keeps the card links, without the decision buttons', async () => {
+  const base = taskDetail('task-tp1')
+  const task = { ...base, mode: 'staff', form: [{ id: 'ghiChuPhong', name: 'Ghi chú của phòng', type: 'string', writable: true, value: '' }] }
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  for (const id of ['mo-do-thi', 'mo-yeu-to-khac', 'goi-y-ghi-chu']) assert.match(html, new RegExp(`id="${id}"`), id)
+  assert.doesNotMatch(html, />Duyệt</)
+  assert.doesNotMatch(html, /Trả lại kèm câu hỏi đã soạn/)
+})
+
+test('an exception note typed and then left behind by another decision is not sent', async () => {
+  // The note arrives already written (a v-model textarea cannot be typed into in the fake DOM).
+  const base = taskDetail('task-tp1')
+  const task = { ...base, form: base.form.map((f) => (f.id === 'exceptionNote' ? { ...f, value: 'Thiết bị hỏng giữa học kỳ' } : f)) }
+  const posts = []
+  const callApi = async (path, init = {}) => { if (init.method === 'POST') posts.push(init.body.values); return {} }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi })
+  await page.press('Duyệt')
+  await page.press('Xác nhận')
+  assert.equal(posts[0].exceptionNote, 'Thiết bị hỏng giữa học kỳ')
+  await pick(page, 'f-decision', 'Từ chối')
+  await page.press('Xác nhận')
+  assert.equal(posts[1].decision, 'tu-choi')
+  assert.ok(!('exceptionNote' in posts[1]))
+  page.unmount()
+})
+
+test('a reviewer who sent the case sees a notice and cannot confirm', async () => {
+  const own = { ...taskDetail('task-1'), ownRequest: true }
+  const html = await renderSfc('features/requests/TaskDetail.vue', { task: own, busy: '' })
+  assert.match(html, /nên không tự duyệt được/)
+  assert.match(html, /<button[^>]*type="submit"[^>]*disabled/)
+  assert.match(html, /<fieldset[^>]*disabled[^>]*>[\s\S]*id="f-decision"/)
+  assert.doesNotMatch(html, /Soạn câu hỏi bổ sung|Trả lại kèm câu hỏi đã soạn/)
+  const other = await renderSfc('features/requests/TaskDetail.vue', { task: taskDetail('task-1'), busy: '' })
+  assert.doesNotMatch(other, /nên không tự duyệt được/)
+  assert.doesNotMatch(other, /<fieldset[^>]*disabled/)
 })

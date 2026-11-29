@@ -10,10 +10,11 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount, useId } from 'vue'
 import { input, control } from './classes.js'
 
-const props = defineProps({ modelValue: { default: '' }, options: { type: Array, default: () => [] }, disabled: Boolean, id: String, placeholder: String, compact: Boolean, required: Boolean, ariaLabel: String })
+const props = defineProps({ modelValue: { default: '' }, options: { type: Array, default: () => [] }, disabled: Boolean, id: String, placeholder: String, compact: Boolean, required: Boolean, ariaLabel: String, autofocus: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const uid = useId()
 const root = ref(null)
+const trigger = ref(null)
 const list = ref(null)
 const open = ref(false)
 const active = ref(-1)
@@ -76,12 +77,16 @@ function listen(on) {
 watch(open, listen)
 watch(() => props.disabled, (d) => { if (d) open.value = false })
 onBeforeUnmount(() => listen(false))
+defineExpose({
+  focus: () => trigger.value?.focus?.(),
+  scrollIntoView: (opts) => trigger.value?.scrollIntoView?.(opts),
+})
 </script>
 
 <template>
   <div ref="root" class="relative min-w-0">
     <input v-if="required" required :value="modelValue" tabindex="-1" aria-hidden="true" class="pointer-events-none absolute inset-0 size-full opacity-0" />
-    <button :id="id" :aria-label="ariaLabel" :aria-required="required || undefined" type="button" role="combobox" aria-haspopup="listbox" :aria-expanded="open" :aria-controls="open ? `${uid}-list` : undefined"
+    <button ref="trigger" :id="id" :data-autofocus="autofocus ? '' : undefined" :aria-label="ariaLabel" :aria-required="required || undefined" type="button" role="combobox" aria-haspopup="listbox" :aria-expanded="open" :aria-controls="open ? `${uid}-list` : undefined"
       :aria-activedescendant="open && active >= 0 ? optionId(active) : undefined" :disabled="disabled"
       :class="[compact ? control : input, 'flex cursor-pointer items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-55']"
       @click="open ? (open = false) : show()" @keydown="onKey">

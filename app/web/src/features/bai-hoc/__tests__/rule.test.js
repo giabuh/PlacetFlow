@@ -3,7 +3,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { markRaw, reactive } from 'vue'
+import { readFileSync } from 'node:fs'
 import { addReasonRow, ruleWords, fieldNames, parseMin } from '../rule.js'
+import { packageToGraph, graphToPackage } from '../../../../../server/canvas/codec.js'
+import { checkGraphShape, checkGraph, checkFiles } from '../../../../../server/canvas/check.js'
+import { prepareGraph } from '../../../../../server/canvas/model.js'
+import { packageFiles } from '../../../../../server/builder/build.js'
+import { validatePackage } from '../../../../../server/workflow/validate.js'
+import { availableTemplates } from '../../../../../server/workflow/templates.js'
+import { ruleInDmn } from '../../../../../server/ekg/bai-hoc.js'
+import { ENTERPRISE_SOURCES } from '../../../../../test/support/test-sources.js'
 
 const table = (extra = {}) => ({ key: 'lyDo', name: 'Lý do', hit: 'COLLECT', role: 'reasons', inputs: [], outputs: [{ name: 'reason', type: 'string', label: 'Lý do' }],
   rows: [{ id: 'r1', cells: [], out: ['"Thiếu báo giá"'], note: '' }], ...extra })
@@ -88,4 +97,32 @@ test('the dialog state holds the graph markRaw, so it still clones; a reactive g
   const state = reactive({ graph: markRaw(graph()) })
   assert.equal(addReasonRow(state.graph, args).error, undefined)
   assert.throws(() => addReasonRow(reactive({ graph: graph() }).graph, args), /could not be cloned/)
+})
+
+test('mua-sam end-to-end: open package -> add lesson rule -> canvas check -> export package -> ruleInDmn recognizes it', () => {
+  const dir = new URL('../../../../../processes/doanh-nghiep/', import.meta.url)
+  const bpmn = readFileSync(new URL('mua-sam.bpmn20.xml', dir), 'utf8')
+  const dmns = ['mua-sam.dieu-kien.dmn', 'mua-sam.cap-duyet.dmn'].map((name) => ({ name, xml: readFileSync(new URL(name, dir), 'utf8') }))
+  const templates = availableTemplates()
+  const sources = ENTERPRISE_SOURCES
+  const opened = packageToGraph({ bpmn, dmns }, { sources, templates }).graph
+  opened.process.keySource = 'deployed'
+
+  const q = { categoryField: 'loaiChi', category: 'thiet-bi', amountField: 'soTien', min: 21_000_000, text: 'Thiết bị cần báo giá hai nhà cung cấp' }
+  const patched = addReasonRow(opened, { ...q, labels: fieldNames(opened) })
+  assert.equal(patched.error, undefined)
+
+  assert.equal(checkGraphShape(patched.graph).ok, true)
+  const prepared = prepareGraph(patched.graph, { sources })
+  const checked = checkGraph(prepared, { sources, templates, roles: null, roleList: null, terms: null, callerGroups: ['tp-ktoan'], isNewKey: false })
+  assert.deepEqual(checked.findings.filter((f) => f.severity === 'error'), [])
+
+  const pkg = graphToPackage(prepared, { sources })
+  const files = packageFiles(prepared.process.key, pkg)
+  assert.deepEqual(checkFiles(files.map(({ name, xml }) => ({ name, xml }))).filter((f) => f.severity === 'error'), [])
+  validatePackage({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) }, sources, templates)
+
+  const reasonsXml = files.find((f) => f.name === 'mua-sam.dieu-kien.dmn')?.xml
+  assert.ok(reasonsXml)
+  assert.equal(ruleInDmn(reasonsXml, { ...q, decision: 'muaSam_dieuKien' }), true)
 })

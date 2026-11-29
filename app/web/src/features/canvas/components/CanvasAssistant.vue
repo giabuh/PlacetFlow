@@ -2,7 +2,8 @@
 <!-- The assistant that draws the process (spec §8.2): three parts run by the browser so that progress is real. The description
      stays in this component and is never written to localStorage. The parent swaps the graph on `handoff`. -->
 <script setup>
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { t } from '../../../core/terms.js'
 import { area } from '../../../ui/classes.js'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
@@ -13,8 +14,10 @@ import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
 import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.js'
 
 // `start`: a description typed on the start card (already cleaned there); the run starts with it at once, with no confirm.
-const props = defineProps({ send: { type: Function, required: true }, hasContent: Boolean, start: { type: String, default: '' } })
-const emit = defineEmits(['handoff', 'close'])
+// `handing`: the parent is placing the handed-off draft on the board; the card keeps its parts and glows until it closes.
+const props = defineProps({ send: { type: Function, required: true }, hasContent: Boolean, start: { type: String, default: '' }, handing: Boolean })
+// `phase`: 'idle' (the description form), 'working' (a part is running) or 'result' (finished, failed or stopped).
+const emit = defineEmits(['handoff', 'close', 'phase'])
 const MAX = 4000
 const description = ref('')
 const confirming = ref(false)
@@ -32,6 +35,9 @@ const waiting = computed(() => ['running', 'busy'].includes(status.value))
 const hasFailed = computed(() => status.value === 'finished' && view.value.parts.includes('failed'))
 const canOpen = computed(() => view.value?.parts?.[0] === 'done')
 const canRetry = computed(() => ['part1-failed', 'unavailable', 'limited', 'busy-timeout', 'failed-other', 'stopped'].includes(status.value) || hasFailed.value)
+const glowing = computed(() => waiting.value || props.handing)
+watch(() => (status.value === 'idle' ? 'idle' : waiting.value ? 'working' : 'result'), (p) => emit('phase', p), { immediate: true })
+const said = computed(() => { const d = description.value.trim(); return d.length > 90 ? `“${d.slice(0, 90)}…”` : `“${d}”` })
 const length = computed(() => description.value.trim().length)
 const outside = computed(() => length.value < 20 || length.value > MAX)
 const message = computed(() => ({
@@ -47,8 +53,8 @@ const message = computed(() => ({
 function handOff() {
   if (!run) return
   clearTimer()
+  // The parts stay on the card while the parent places the draft; if that fails, "Mở phần đã có" hands off again.
   emit('handoff', { spec: run.state.spec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria, ghi: run.state.ghi, ...(run.state.aiNgoai && { aiNgoai: true }) })
-  view.value = null
 }
 async function go(step) {
   const mine = ++goId
@@ -80,7 +86,9 @@ if (props.start) {
 </script>
 
 <template>
-  <UiPanel title="Vẽ giúp tôi" description="Mô tả bạn muốn vẽ gì, trợ lý vẽ sẵn bản nháp để bạn xem lại, sửa và chạy thử. Trợ lý không triển khai được.">
+  <div id="c-assistant-card" class="rounded-card" :class="glowing && 'ai-vien'">
+  <UiPanel :title="status === 'idle' ? 'Vẽ giúp tôi' : `✦ AI ${glowing ? 'đang vẽ' : 'vẽ'} ${t('quyTrinh')}`"
+    :description="status === 'idle' ? 'Mô tả bạn muốn vẽ gì, trợ lý vẽ sẵn bản nháp để bạn xem lại, sửa và chạy thử. Trợ lý không triển khai được.' : said">
     <div v-if="status === 'idle'" class="flex flex-col gap-3">
       <UiField id="c-assistant-text" label="Mô tả" hint="Mô tả được gửi tới mô hình AI mà tổ chức đã cấu hình. Đừng đưa họ tên hay thông tin cá nhân vào.">
         <textarea id="c-assistant-text" :value="description" :class="area" rows="5" :maxlength="MAX" @input="description = $event.target.value" />
@@ -95,14 +103,17 @@ if (props.start) {
     <div v-else class="flex flex-col gap-3">
       <ul aria-live="polite" class="flex flex-col gap-1 text-body">
         <li v-for="(label, i) in PART_LABELS()" :key="label" class="flex flex-wrap items-center gap-1.5">
+          <span aria-hidden="true" class="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-micro"
+            :class="{ done: 'bg-violet text-canvas', doing: 'bg-violet animate-pulse', failed: 'bg-red text-canvas', todo: 'border border-ash' }[view.parts[i]]">{{ { done: '✓', failed: '!' }[view.parts[i]] ?? '' }}</span>
           <span>{{ label }}: <strong>{{ STATE_LABEL[view.parts[i]] }}</strong></span>
           <NhanAiNgoai v-if="view.partsAiNgoai?.[i]" />
         </li>
       </ul>
       <p v-if="waiting" aria-live="polite" class="text-small text-fog">{{ waitingText(waited) }}</p>
       <p v-if="status === 'busy'" aria-live="polite" class="text-small text-fog">Trợ lý đang bận với một yêu cầu khác, đang chờ đến lượt.</p>
+      <p v-if="handing" aria-live="polite" class="text-small text-violet">✦ Đang đặt các khối lên khung vẽ…</p>
       <UiAlert v-if="message" :tone="status === 'stopped' ? 'info' : 'error'">{{ message }}</UiAlert>
-      <div class="flex flex-wrap items-center gap-2">
+      <div v-if="!handing" class="flex flex-wrap items-center gap-2">
         <UiButton v-if="waiting" id="c-assistant-stop" @click="stop">Dừng</UiButton>
         <UiButton v-if="canRetry" id="c-assistant-retry" @click="retry">Thử lại bước này</UiButton>
         <UiButton v-if="!waiting && canOpen" id="c-assistant-open" @click="handOff">Mở phần đã có</UiButton>
@@ -111,4 +122,5 @@ if (props.start) {
     </div>
     <UiDialog :open="confirming" title="Thay nội dung đang có?" description="Khi bản vẽ xong, nội dung đang có trên khung vẽ sẽ được thay. Dừng giữa chừng thì nội dung cũ vẫn còn." confirm-label="Vẽ" @close="confirming = false" @confirm="start" />
   </UiPanel>
+  </div>
 </template>

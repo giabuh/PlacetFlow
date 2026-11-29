@@ -10,15 +10,15 @@ import { routeOf } from '../src/core/router.js'
 
 // Playwright is not a project dependency: use a local or the global install.
 let chromium
-// Third place: a project of this machine whose playwright matches the installed Chromium build (same as canvas-freeze.mjs).
-for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, () => '/home/giabao/dev/hutech-admit/e2e/']) {
+// Third place: PLAYWRIGHT_DIR, a project whose playwright matches the installed Chromium build (same as canvas-freeze.mjs).
+for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, ...(process.env.PLAYWRIGHT_DIR ? [`${process.env.PLAYWRIGHT_DIR}/`] : [])]) {
   try {
     ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
     break
   } catch { /* try the next location */ }
 }
 if (!chromium) {
-  console.error('Cần Playwright (npm i -g playwright) để chụp ảnh.')
+  console.error('Cần Playwright (npm i -g playwright, hoặc đặt PLAYWRIGHT_DIR là thư mục dự án có playwright) để chụp ảnh.')
   process.exit(2)
 }
 

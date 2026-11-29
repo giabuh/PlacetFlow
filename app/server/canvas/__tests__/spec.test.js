@@ -8,7 +8,7 @@ import { build, packageFiles } from '../../builder/build.js'
 import { normalizeSpec } from '../../builder/spec-normalize.js'
 import { validateSpec } from '../../builder/spec.js'
 import { availableTemplates } from '../../workflow/templates.js'
-import { SOURCES } from '../../../test/support/test-sources.js'
+import { ENTERPRISE_SOURCES, SOURCES } from '../../../test/support/test-sources.js'
 
 const templates = availableTemplates()
 const ctx = { sources: SOURCES, templates, roles: null, callerGroups: [], isNewKey: true }
@@ -57,6 +57,14 @@ test('an approval with no group keeps groups null and the checks ask for one', (
   const a = g.nodes.find((n) => n.id === 'buoc1Review')
   assert.deepEqual([a.props.groups, a.props.groupFrom], [null, null])
   assert.ok(codes(g).includes('approval-group-missing'))
+})
+
+test('an approval named for a passkey gets the passkey box; other names do not', () => {
+  const spec = load('../../../examples/specs/minimal.json')
+  spec.approvals[0].name = 'Ban Giám đốc duyệt cuối cùng (xác nhận bằng vân tay / Face ID)'
+  assert.equal(lenient(spec).nodes.find((n) => n.id === 'buoc1Review').props.confirm, 'passkey')
+  spec.approvals[0].name = 'Trưởng đơn vị duyệt'
+  assert.equal(lenient(spec).nodes.find((n) => n.id === 'buoc1Review').props.confirm, null)
 })
 
 test('no template gives a null template and template-missing', () => {
@@ -160,8 +168,49 @@ test('the approval-level table declares its values: groups of a step, else custo
   const spec = load('../../../processes/doanh-nghiep/specs/mua-sam.json')
   const want = [{ from: 'group', code: 'ban-giam-doc', label: '' }, { from: 'custom', code: 'truong-phong', label: 'Trưởng phòng duyệt' }]
   const route = (g) => g.tables.find((t) => t.file === 'cap-duyet').outputs.find((o) => o.name === 'capDuyet')
-  assert.deepEqual(route(specToGraph(spec, { sources: SOURCES })).values, want)
-  const dmn = packageFiles(spec.key, build(spec, SOURCES)).find((f) => f.name.endsWith('.cap-duyet.dmn')).xml
+  assert.deepEqual(route(specToGraph(spec, { sources: ENTERPRISE_SOURCES })).values, want)
+  const pkg = build(spec, ENTERPRISE_SOURCES)
+  const dmn = packageFiles(spec.key, pkg).find((f) => f.name.endsWith('.cap-duyet.dmn')).xml
   assert.match(dmn, /<outputValues><text>&quot;ban-giam-doc&quot;,&quot;truong-phong&quot;<\/text><\/outputValues>/)
-  assert.deepEqual(route(readBuilt(spec)).values, want)
+  assert.deepEqual(route(packageToGraph({ bpmn: pkg.bpmn, dmns: packageFiles(spec.key, pkg).filter((f) => f.name.endsWith('.dmn')) }, { sources: ENTERPRISE_SOURCES, templates }).graph).values, want)
+})
+
+// T13: who a request at each level passes on the drawn graph, following "Duyệt" and the branch rows.
+const passedOnCanvas = (g, vars) => {
+  const byId = new Map(g.nodes.map((n) => [n.id, n]))
+  const next = (id, port) => g.edges.find((e) => e.source === id && e.port === port)?.target
+  const out = []
+  for (let at = 'start', n = 0; at && n < 60; n++) {
+    const node = byId.get(at)
+    if (node.kind === 'issue') return out
+    if (node.kind === 'approval') { out.push(node.id); at = next(at, 'duyet'); continue }
+    if (node.kind === 'branch') { const r = node.props.rows.find((x) => x.when.every((c) => vars[c.var] === c.value)); at = next(at, r ? r.id : 'otherwise'); continue }
+    at = next(at, 'out')
+  }
+  throw new Error('no issue reached')
+}
+const levelled = (approvals) => normalizeSpec({ ...load('../../../processes/specs/duyet-to-trinh.json'), lookups: [], rules: [], approvals, ai: undefined,
+  document: { template: load('../../../processes/specs/duyet-to-trinh.json').document.template },
+  routing: { cases: [{ when: [{ var: 'soTien', op: '>=', value: 30000000 }], value: 'cao', reason: 'Từ 30 triệu' }, { when: [{ var: 'soTien', op: '>=', value: 5000000 }], value: 'trung', reason: 'Từ 5 triệu' }], default: 'thap' } })
+const step = (id, group, gates = {}) => ({ id, name: id, group: [group], decisions: ['duyet', 'tu-choi'], ...gates })
+
+test('T13 a cumulative chain: a listed escalateIf gives one row per level, and the lowest level ends after the first step', () => {
+  const spec = levelled([step('tpReview', 'tp-x', { escalateIf: { var: 'capDuyet', value: ['cao', 'trung'] } }), step('ktReview', 'ke-toan', { escalateIf: { var: 'capDuyet', value: 'cao' } }), step('bgdReview', 'ban-giam-doc')])
+  assert.deepEqual(validateSpec(spec, { sources: SOURCES, templates }), [])
+  const g = lenient(spec)
+  assert.deepEqual(codes(g).filter((c) => c !== 'managers-not-mine'), [], 'managers-not-mine: this ctx is nobody')
+  assert.deepEqual(g.nodes.find((n) => n.id === 'gwAfterTp').props.rows.map((r) => r.when[0].value), ['cao', 'trung'])
+  assert.deepEqual(g.edges.filter((e) => e.source === 'gwAfterTp').map((e) => [e.id, e.port, e.target]), [['escalateTp', 'r1', 'ktReview'], ['escalateTpOr2', 'r2', 'ktReview'], ['issueAfterTp', 'otherwise', 'issue']])
+  for (const [capDuyet, want] of [['thap', ['tpReview']], ['trung', ['tpReview', 'ktReview']], ['cao', ['tpReview', 'ktReview', 'bgdReview']]]) assert.deepEqual(passedOnCanvas(g, { capDuyet }), want, capDuyet)
+  const read = canonGraph(readBuilt(spec), { sources: SOURCES })
+  read.nodes.find((n) => n.kind === 'start').name = 'Người gửi nộp hồ sơ'
+  assert.deepEqual(strip(g), strip(read), 'the built package reads back as the same graph')
+})
+
+test('T13 an exclusive 3-level chain: not escalating skips the gated steps after it, so the lowest level never reaches the last step', () => {
+  const spec = levelled([step('tpReview', 'tp-x', { onlyIf: { var: 'capDuyet', value: 'thap' }, escalateIf: { var: 'capDuyet', value: 'cao' } }),
+    step('ktReview', 'ke-toan', { onlyIf: { var: 'capDuyet', value: 'trung' }, escalateIf: { var: 'capDuyet', value: 'cao' } }), step('bgdReview', 'ban-giam-doc')])
+  assert.deepEqual(validateSpec(spec, { sources: SOURCES, templates }), [])
+  const g = lenient(spec)
+  for (const [capDuyet, want] of [['thap', ['tpReview']], ['trung', ['ktReview']], ['cao', ['bgdReview']]]) assert.deepEqual(passedOnCanvas(g, { capDuyet }), want, capDuyet)
 })

@@ -112,6 +112,7 @@ const STEPS_OF = (steps) => steps.join(' và ')
 const TEXT = {
   description_used: () => 'Mô tả này cũng được đưa vào câu lệnh của AI sàng lọc.',
   description_blanked: () => 'Mô tả trợ lý viết có câu nhắm vào hệ thống nên đã bị bỏ. Hãy tự viết lại.',
+  field_level_dropped: ({ name }) => `Đã bỏ mục ${quoted(name)}: cấp duyệt do quy trình tự tính, ${t('nguoiGui')} không tự chọn.`,
   field_type: ({ name }) => `Đã đổi kiểu của mục ${quoted(name)} cho phù hợp.`,
   field_type_unknown: ({ name }) => `Đã bỏ mục ${quoted(name)} vì kiểu không dùng được.`,
   field_file_second: ({ name }) => `Đã bỏ mục ${quoted(name)}: chỉ có một mục tệp đính kèm.`,
@@ -146,11 +147,19 @@ const TEXT = {
   no_approvals: () => 'Trợ lý chưa đề xuất được cấp duyệt nào. Hãy thêm ở bước 5.',
   no_template: () => `Hãy chọn mẫu ${t('vanBan')} ở bước 6.`,
   both_run: () => `Hai cấp đều duyệt mọi ${t('hoSo')}. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy bật "Duyệt xong là đủ".`,
-  fallback_added: () => 'Hãy chọn nhóm duyệt khi không tìm thấy dữ liệu.',
+  fallback_added: ({ group } = {}) => (group ? `Khi không tìm thấy dữ liệu của ${t('nguoiGui')}, bước "Khi không tìm thấy" do ${quoted(group)} duyệt. Hãy xem lại.` : 'Hãy chọn nhóm duyệt khi không tìm thấy dữ liệu.'),
   escalate_fixed: ({ level }) => `Sau các bước trước, chỉ cấp ${quoted(level)} mới đi tiếp tới bước cuối. Điều kiện chuyển này nằm ở các bước trước và chỉ xem được; muốn đổi thì xóa bước đó rồi thêm lại ở bước 5.`,
   routing_all_levels: () => `Bước cuối không gắn với cấp nào, nên mọi cấp đều đi qua bước cuối. Hãy xem lại ở bước 5.`,
   criteria_dropped: () => 'Đã bỏ một số tiêu chí AI trống hoặc quá dài.',
   write_dropped: () => 'Đã bỏ khối ghi dữ liệu trỏ tới nguồn, cột hoặc mục không có.',
+  rule_number_unstated: ({ reason }) => `Đã bỏ luật ${quoted(reason)} vì mô tả không nêu con số đó; cần thì thêm lại trong bảng điều kiện.`,
+  rule_restates_routing: ({ reason }) => `Đã bỏ luật ${quoted(reason)} vì nó chỉ nhắc lại ngưỡng chọn cấp duyệt, đã có ở phần phân cấp.`,
+  unsupported_ask: ({ what } = {}) => ({
+    parallel: 'Khung vẽ chưa hỗ trợ duyệt song song: các cấp duyệt được vẽ nối tiếp nhau. Hãy xem lại.',
+    subprocess: 'Khung vẽ chưa hỗ trợ quy trình con: phần này chưa được vẽ, hãy bổ sung bằng tay.',
+    notify: 'Khung vẽ chưa hỗ trợ gửi thông báo, nhắc việc hay email: phần này chưa được vẽ.',
+    timer: 'Bản gợi ý chưa vẽ được hẹn giờ kiểu "quá N ngày chưa duyệt thì...". Hãy thêm hẹn giờ vào khối duyệt trên khung vẽ.',
+  }[what] ?? 'Khung vẽ chưa hỗ trợ một điều trong mô tả: phần đó chưa được vẽ.'),
   catalog_cut: () => 'Danh mục quá dài nên trợ lý chưa đọc hết. Hãy xem lại các nguồn và vai trò.',
   part_failed: ({ steps }) => `Trợ lý chưa gợi ý được phần này. Hãy tự điền bước ${STEPS_OF(steps)}.`,
 }

@@ -234,10 +234,19 @@ test('§7.3 routed steps: the shape of duyet-to-trinh, per level', () => {
 })
 
 test('§7.3 the last step with no valid level: no escalateIf, every level runs every step, and it says so', () => {
-  const r = three({ routing: ROUTING, approvals: [{ name: 'Trưởng đơn vị', group: ['hanh-chinh'], when_level: 'truong-don-vi' }, { name: 'Ban Giám đốc', group: ['ban-giam-doc'], when_level: 'la' }] }, withCb)
+  // hanh-chinh, not ban-giam-doc: a step whose one group is a level's name takes that level (the test after this one).
+  const r = three({ routing: ROUTING, approvals: [{ name: 'Trưởng đơn vị', group: ['hanh-chinh'], when_level: 'truong-don-vi' }, { name: 'Ban Giám đốc', group: ['hanh-chinh'], when_level: 'la' }] }, withCb)
   assert.deepEqual(r.spec.approvals[0].onlyIf, { value: 'truong-don-vi', var: 'capDuyet' })
   assert.equal(r.spec.approvals[0].escalateIf, undefined)
   assert.ok(codes(r).includes('routing_all_levels') && codes(r).includes('level_unknown'))
+})
+
+test('T13 a step with no readable level whose one group is a case level\'s name takes that level (P3: "tp-kho" for Trưởng kho)', () => {
+  const r = three({ routing: ROUTING, approvals: [{ name: 'Trưởng đơn vị', group: ['hanh-chinh'], when_level: 'truong-don-vi' }, { name: 'Ban Giám đốc', group: ['ban-giam-doc'], when_level: 'la' }] }, withCb)
+  assert.deepEqual(r.spec.approvals[0].escalateIf, { value: 'ban-giam-doc', var: 'capDuyet' })
+  assert.deepEqual(path(r.spec, { capDuyet: 'truong-don-vi', cb_nhom_truong_don_vi: 'x' }), ['Trưởng đơn vị'])
+  assert.deepEqual(path(r.spec, { capDuyet: 'ban-giam-doc' }), ['Ban Giám đốc'])
+  assert.equal(codes(r).includes('routing_all_levels'), false)
 })
 
 test('§7.2 routing that reads a column with no earlier not-found case is left for the schema', () => {
@@ -353,9 +362,8 @@ test('review 1: escalateIf is written only if it can skip nobody; each shape pro
     [[stepAt('A'), stepAt('C', 'cao')], true, { thap: ['A'], trung: ['A'], cao: ['A', 'C'] }],
     [[stepAt('A', 'thap'), stepAt('B', 'trung'), stepAt('C', 'cao')], true, { thap: ['A'], trung: ['B'], cao: ['C'] }],
     [[stepAt('A'), stepAt('B', 'cao'), stepAt('C', 'cao')], true, { thap: ['A'], trung: ['A'], cao: ['A', 'B', 'C'] }],
-    [[stepAt('A'), stepAt('B', 'trung'), stepAt('C', 'cao')], false, { thap: ['A', 'C'], trung: ['A', 'B', 'C'], cao: ['A', 'C'] }],
+    // A level nobody but the last step can serve: no gates say it, so every step runs (more approval, never less).
     [[stepAt('A', 'trung'), stepAt('B', 'trung'), stepAt('C', 'cao')], false, { thap: ['C'], trung: ['A', 'B', 'C'], cao: ['C'] }],
-    [[stepAt('A'), stepAt('B'), stepAt('C', 'cao')], false, { thap: ['A', 'B', 'C'], trung: ['A', 'B', 'C'], cao: ['A', 'B', 'C'] }],
   ]
   for (const [approvals, keeps, expected] of shapes) {
     const label = JSON.stringify(approvals.map((a) => [a.name, a.when_level]))
@@ -367,9 +375,23 @@ test('review 1: escalateIf is written only if it can skip nobody; each shape pro
     assert.equal(note(r, 'routing_all_run')?.kind, keeps ? undefined : 'fill', label)
     for (const [level, steps] of Object.entries(expected)) assert.deepEqual(path(r.spec, { capDuyet: level }), steps, `${label} at ${level}`)
   }
+  // Shapes the single-level gates could not say before T13: now each level passes exactly the steps that serve it.
+  const planned = [
+    [[stepAt('A'), stepAt('B', 'trung'), stepAt('C', 'cao')], { thap: ['A'], trung: ['A', 'B'], cao: ['A', 'C'] }],
+    [[stepAt('A'), stepAt('B'), stepAt('C', 'cao')], { thap: ['A', 'B'], trung: ['A', 'B'], cao: ['A', 'B', 'C'] }],
+  ]
+  for (const [approvals, expected] of planned) {
+    const label = JSON.stringify(approvals.map((a) => [a.name, a.when_level]))
+    const r = three({ routing: LEVELS, approvals }, withCb)
+    assert.deepEqual(errorsOf(r.spec).filter((e) => e.step === 5), [], label)
+    assert.ok(codes(r).includes('escalate_fixed') && !codes(r).includes('routing_all_run'), label)
+    for (const [level, steps] of Object.entries(expected)) assert.deepEqual(path(r.spec, { capDuyet: level }), steps, `${label} at ${level}`)
+  }
   const marked = three({ routing: LEVELS, approvals: [{ name: 'T', from_column: 'can_bo.nhom_truong_don_vi' }, stepAt('B'), stepAt('C', 'cao')] }, withCb)
-  assert.ok(marked.spec.approvals.every((a) => !a.escalateIf), 'no other escalateIf comes in its place')
+  assert.deepEqual(marked.spec.approvals.map((a) => a.escalateIf), [undefined, { var: 'capDuyet', value: 'cao' }, undefined], 'only the step before the gated one goes on at cao')
   assert.equal(codes(marked).includes('both_run'), false)
+  for (const [level, steps] of Object.entries({ thap: ['T', 'B'], cao: ['T', 'B', 'C'] })) assert.deepEqual(path(marked.spec, { capDuyet: level }), steps, level)
+  assert.deepEqual(path(marked.spec, { capDuyet: 'thap', cb_found: false }), ['B'], 'no row: the next fixed step still approves')
 })
 
 test('review 2: the expression pass is linear, with the same fixed point', () => {
@@ -579,4 +601,221 @@ test('approver repairs: alias/bare from_column, enumerated column values in grou
   assert.equal(pair.spec.approvals[0].groupFrom, 'cb_nhom_truong_don_vi')
   assert.deepEqual(pair.spec.approvals[1].group, ['hanh-chinh'])
   assert.deepEqual(errorsOf(pair.spec).filter((e) => e.step === 5), [])
+})
+
+test('a number field cannot key a text column of a shared source: the source goes with a note', () => {
+  const r = two({ lookups: [{ view: 'dinh_muc_con_lai', from: 'muc1' }] }, first)
+  assert.deepEqual(r.spec.lookups, [])
+  assert.ok(codes(r).includes('source_no_key'))
+})
+
+test('one level above the default and none placed on a step: the last step is the one it gates ("thêm giám đốc từ 20 triệu")', () => {
+  const routing = { cases: [{ when: [{ var: 'muc1', op: '>=', value: 20000000 }], value: 'cap-cao', reason: 'Từ 20 triệu' }], default: 'cap-thuong' }
+  const r = three({ routing, approvals: [{ name: 'Trưởng phòng', group: ['hanh-chinh'] }, { name: 'Giám đốc', group: ['ban-giam-doc'], when_level: '20000000' }] }, withCb)
+  assert.deepEqual(r.spec.approvals[0].escalateIf, { value: 'cap-cao', var: 'capDuyet' })
+  assert.equal(r.spec.approvals[0].onlyIf, undefined)
+  assert.deepEqual(errorsOf(r.spec).filter((e) => e.step === 5), [])
+  assert.deepEqual(path(r.spec, { capDuyet: 'cap-thuong' }), ['Trưởng phòng'])
+  assert.deepEqual(path(r.spec, { capDuyet: 'cap-cao' }), ['Trưởng phòng', 'Giám đốc'])
+  assert.ok(codes(r).includes('escalate_fixed') && !codes(r).includes('level_unknown'))
+  // A level the model did place is kept, and two levels above the default are not guessed.
+  const placed = three({ routing, approvals: [{ name: 'Trưởng phòng', group: ['hanh-chinh'], when_level: 'cap-thuong' }, { name: 'Giám đốc', group: ['ban-giam-doc'] }] }, withCb)
+  assert.deepEqual(placed.spec.approvals[0].onlyIf, { value: 'cap-thuong', var: 'capDuyet' })
+  const two3 = { cases: [...routing.cases, { when: [{ var: 'muc1', op: '>=', value: 50000000 }], value: 'cap-rat-cao', reason: 'Từ 50 triệu' }], default: 'cap-thuong' }
+  const many = three({ routing: two3, approvals: [{ name: 'A', group: ['hanh-chinh'] }, { name: 'B', group: ['ban-giam-doc'] }] }, withCb)
+  assert.equal(many.spec.approvals[0].escalateIf, undefined)
+  assert.ok(codes(many).includes('routing_all_levels'))
+})
+
+const three2 = (description, args, spec = withCb) => repairPart(3, { template: 'phieu-phe-duyet', ...args }, { catalog: CATALOG, base: sanitizePartial(spec, 3), description })
+const STEPS2 = [{ name: 'Trưởng phòng', group: ['hanh-chinh'] }, { name: 'Giám đốc', group: ['ban-giam-doc'] }]
+const caseOf = (op, value) => ({ cases: [{ when: [{ var: 'muc1', op, value }], value: 'cap-cao', reason: 'R' }], default: 'cap-thuong' })
+
+test('boundary: the operator follows the words around the same number in the description, and is left alone when unsure', () => {
+  const leave = 'Đề nghị nghỉ phép: nhân viên nhập số ngày nghỉ và lý do; dưới 3 ngày trưởng phòng duyệt, từ 3 ngày trở lên thì thêm giám đốc duyệt'
+  assert.equal(three2(leave, { routing: caseOf('>', 3), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '>=')
+  assert.equal(three2(leave, { routing: caseOf('<=', 3), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '<')
+  const money = 'Mua văn phòng phẩm: dưới 20 triệu trưởng phòng duyệt, từ 20 triệu trở lên thì thêm giám đốc duyệt'
+  assert.equal(three2(money, { routing: caseOf('>', 20000000), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '>=')
+  assert.equal(three2('Trên 20.000.000 đồng thì thêm giám đốc duyệt', { routing: caseOf('>=', 20000000), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '>')
+  assert.equal(three2('Tối đa 4 giờ trưởng phòng, trên 4 giờ giám đốc', { routing: caseOf('<', 4), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '<=')
+  assert.equal(three2('Từ 5 triệu đến dưới 50 triệu kế toán duyệt', { routing: caseOf('>', 50000000), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '>', 'a direction with no mention of its own is not touched')
+  // Unsure: the number is not in the text, the text has two readings of the same direction, or there is no description.
+  assert.equal(three2('Từ 7 ngày trở lên thì giám đốc', { routing: caseOf('>', 3), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '>')
+  assert.equal(three2('Trên 3 ngày thì khác, từ 3 ngày trở lên thì giám đốc', { routing: caseOf('>', 3), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '>')
+  assert.equal(three2(undefined, { routing: caseOf('>', 3), approvals: STEPS2 }).spec.routing.cases[0].when[0].op, '>')
+})
+
+test('a rule that only repeats a routing threshold, on either side, is dropped, "20" counting as "20 triệu"; other rules stay', () => {
+  const base = two({ lookups: [], rules: [{ when: [{ var: 'muc1', op: '<', value: 20 }], reason: 'Dưới 20 triệu thì trưởng phòng duyệt' }, { when: [{ var: 'muc1', op: '>=', value: 20000000 }], reason: 'Từ 20 triệu thì giám đốc' }, { when: [{ var: 'muc1', op: '>', value: 999 }], reason: 'Lớn bất thường' }] }, first).spec
+  assert.equal(base.rules.length, 3)
+  const r = three2('Dưới 20 triệu trưởng phòng duyệt, từ 20 triệu trở lên thì thêm giám đốc duyệt; trên 999 thì lưu ý', { routing: caseOf('>=', 20000000), approvals: STEPS2 }, base)
+  assert.deepEqual(r.spec.rules.map((x) => x.reason), ['Lớn bất thường'], 'the other side of the threshold restates the routing too (B1b)')
+  assert.deepEqual(r.notes.filter((n) => n.code === 'rule_restates_routing').map((n) => n.params.reason), ['Dưới 20 triệu thì trưởng phòng duyệt', 'Từ 20 triệu thì giám đốc'])
+  // A threshold the description warns about stays, on either side; a rule at a number routing does not use stays anyway.
+  const warn = three2('Dưới 20 triệu trưởng phòng duyệt, từ 20 triệu trở lên thì thêm giám đốc duyệt; dưới 1 triệu thì báo không hợp lệ', { routing: caseOf('>=', 20000000), approvals: STEPS2 }, two({ lookups: [], rules: [{ when: [{ var: 'muc1', op: '<', value: 1000000 }], reason: 'Dưới 1 triệu' }, { when: [{ var: 'muc1', op: '<', value: 20 }], reason: 'Dưới 20 triệu' }] }, first).spec)
+  assert.deepEqual(warn.spec.rules.map((x) => x.reason), ['Dưới 1 triệu'])
+  const warnAtRouting = three2('Dưới 20 triệu trưởng phòng duyệt, từ 20 triệu trở lên thì thêm giám đốc duyệt. Dưới 20 triệu thì cảnh báo không được cấp', { routing: caseOf('>=', 20000000), approvals: STEPS2 }, two({ lookups: [], rules: [{ when: [{ var: 'muc1', op: '<', value: 20000000 }], reason: 'Dưới 20 triệu' }] }, first).spec)
+  assert.deepEqual(warnAtRouting.spec.rules.map((x) => x.reason), ['Dưới 20 triệu'])
+  const both = three2('Dưới 20 triệu trưởng phòng duyệt, từ 20 triệu trở lên thì thêm giám đốc duyệt; trên 999 thì lưu ý', { routing: { cases: [{ when: [{ var: 'muc1', op: '>=', value: 20000000 }], value: 'cap-cao', reason: 'R' }, { when: [{ var: 'muc1', op: '<', value: 20000000 }], value: 'cap-thuong', reason: 'R' }], default: 'cap-thuong' }, approvals: STEPS2 }, base)
+  assert.deepEqual(both.spec.rules.map((x) => x.reason), ['Lớn bất thường'])
+  const none = three2(undefined, { approvals: STEPS2 }, base)
+  assert.equal(none.spec.rules.length, 3, 'no routing, no dropping')
+})
+
+test('unsupported asks are told plainly: parallel, sub-process, notices and timers', () => {
+  const whats = (d) => three2(d, { approvals: STEPS2 }).notes.filter((n) => n.code === 'unsupported_ask').map((n) => n.params.what)
+  assert.deepEqual(whats('Kế toán trưởng và giám đốc duyệt song song cùng lúc, sau đó khởi chạy một quy trình con ký hợp đồng'), ['parallel', 'subprocess'])
+  assert.deepEqual(whats('Quá 2 ngày chưa duyệt thì nhắc, gửi email cho trưởng phòng'), ['notify', 'timer'])
+  assert.deepEqual(whats('Dưới 20 triệu trưởng phòng duyệt'), [])
+  assert.ok(NOTE_CODES.includes('unsupported_ask'))
+})
+
+test('boundary words: "không" turns a phrase around, and a unit word is not a unit inside another word', () => {
+  const op = (d, o, v) => three2(d, { routing: caseOf(o, v), approvals: STEPS2 }).spec.routing.cases[0].when[0].op
+  assert.equal(op('Không vượt quá 20 triệu thì trưởng phòng', '<', 20000000), '<=')
+  assert.equal(op('Không trên 4 giờ thì trưởng phòng', '<', 4), '<=')
+  assert.equal(op('Không dưới 3 ngày thì thêm giám đốc', '>', 3), '>=')
+  assert.equal(op('Tỷ lệ 5 ty le nghỉ trên 5 ngày', '>=', 5), '>', '"5 ty le" is not 5 billion, so 5 stays a plain number')
+  assert.equal(op('Ngân sách 2 ngan sach, trên 2 ngày thì giám đốc', '>=', 2), '>')
+  assert.equal(op('Trên 5 tỷ thì giám đốc', '>=', 5e9), '>')
+})
+
+test('unsupported notify only on a sending context, not on a field or a document that mentions notices', () => {
+  const whats = (d) => three2(d, { approvals: STEPS2 }).notes.filter((n) => n.code === 'unsupported_ask').map((n) => n.params.what)
+  assert.deepEqual(whats('Nhân viên nhập email người nộp và số điện thoại; trưởng phòng duyệt'), [])
+  assert.deepEqual(whats('Cấp giấy thông báo trúng thầu sau khi giám đốc duyệt, ghi nhạc nền buổi lễ'), [])
+  assert.deepEqual(whats('Duyệt xong thì gửi email cho người nộp'), ['notify'])
+  assert.deepEqual(whats('Duyệt xong thì thông báo cho người nộp'), ['notify'])
+  assert.deepEqual(whats('Chưa duyệt thì nhắc người duyệt'), ['notify'])
+})
+
+// --- T13 (2026-11-23): the sender's unit head, cumulative levels, a choice that picks the approver ---
+const twoD = (description, args, spec = first) => repairPart(2, args, { catalog: CATALOG, base: sanitizePartial(spec, 2), description })
+const P2_TEXT = 'Dưới 5 triệu chỉ cần trưởng phòng duyệt. Từ 5 triệu đến dưới 30 triệu thì sau trưởng phòng còn kế toán trưởng duyệt. Từ 30 triệu trở lên thì phải qua trưởng phòng, kế toán trưởng rồi giám đốc duyệt.'
+const ROLES3 = [...ROLES, { ma: 'tp-ktoan', ten: 'Kế toán trưởng', phong_ban: 'Phòng Kế toán' }, { ma: 'tp-mh', ten: 'Trưởng phòng Mua hàng', phong_ban: 'Phòng Mua hàng' }, { ma: 'tp-kho', ten: 'Trưởng Kho vận', phong_ban: 'Kho vận' }, { ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Phòng Kế toán' }]
+const threeR = (description, args, spec) => repairPart(3, { template: 'phieu-phe-duyet', ...args }, { catalog: { ...CATALOG, roles: ROLES3 }, base: sanitizePartial(spec, 3), description })
+
+test('T13 an unqualified "trưởng phòng" or "... của người gửi" adds the sender\'s personal source when the model left it out', () => {
+  for (const d of ['Trưởng phòng của người gửi duyệt', 'Dưới 5 triệu chỉ cần trưởng phòng duyệt', 'Trưởng đơn vị duyệt rồi Ban Giám đốc duyệt']) {
+    const r = twoD(d, { lookups: [], rules: [] })
+    assert.deepEqual(r.spec.lookups.map((l) => [l.view, l.from]), [['can_bo', 'initiator']], d)
+    assert.equal(note(r, 'source_personal').params.label, SOURCES.can_bo.nhan, d)
+  }
+  for (const d of ['Trưởng phòng Hành chính duyệt', 'Ban Giám đốc duyệt', undefined]) assert.deepEqual(twoD(d, { lookups: [], rules: [] }).spec.lookups, [], String(d))
+  assert.equal(twoD('Trưởng phòng duyệt', { lookups: [{ view: 'can_bo', from: 'initiator' }], rules: [] }).spec.lookups.length, 1, 'not twice')
+  const noSource = repairPart(2, { lookups: [], rules: [] }, { catalog: { ...CATALOG, sources: CATALOG.sources.filter((s) => s.view !== 'can_bo') }, base: sanitizePartial(first, 2), description: 'Trưởng phòng duyệt' })
+  assert.deepEqual(noSource.spec.lookups, [], 'no such source: as before')
+})
+
+test('T13 the unqualified unit head reads the marked column, with the director standing in when the sender has no row (P1)', () => {
+  const r = three2('Trưởng phòng của người gửi duyệt; đồng ý thì xong', { approvals: [{ name: 'Trưởng phòng của người gửi', group: [], from_column: 'tp-*.tp' }] })
+  assert.deepEqual(r.spec.approvals.map((a) => [a.name, a.groupFrom ?? a.group]), [['Trưởng phòng của người gửi', 'cb_nhom_truong_don_vi'], ['Khi không tìm thấy', ['ban-giam-doc']]])
+  assert.deepEqual([note(r, 'fallback_added').kind, note(r, 'fallback_added').params.group], ['check', 'Ban Giám đốc'])
+  assert.deepEqual(errorsOf(r.spec).filter((e) => e.step === 5), [])
+  assert.deepEqual(path(r.spec, { cb_found: true }), ['Trưởng phòng của người gửi'])
+  assert.deepEqual(path(r.spec, { cb_found: false }), ['Khi không tìm thấy'])
+  const named = threeR('Trưởng phòng Mua hàng kiểm tra trước', { approvals: [{ name: 'Trưởng phòng Mua hàng kiểm tra', from_column: 'can_bo.nhom_truong_don_vi' }, { name: 'Kế toán', group: ['ke-toan'] }] }, withCb)
+  assert.deepEqual(named.spec.approvals[0].group, ['tp-mh'], 'a named department is its role, not the sender\'s head, even with a column')
+  const anyHead = three2(P2_TEXT, { approvals: [{ name: 'Trưởng phòng duyệt', group: ['hanh-chinh', 'ban-giam-doc'] }, { name: 'Giám đốc', group: ['ban-giam-doc'] }] })
+  assert.equal(anyHead.spec.approvals[0].groupFrom, 'cb_nhom_truong_don_vi', 'every unit head listed is still the sender\'s own')
+})
+
+test('P3 a step named by the opening words of a role ("Trưởng kho" for "Trưởng Kho vận") gets that role; "Trưởng phòng" alone never does', () => {
+  const kho = threeR('Trưởng phòng Mua hàng kiểm tra trước. Hàng để bán thì chuyển Trưởng kho xác nhận; vật tư nội bộ thì chuyển Kế toán duyệt.', { approvals: [{ name: 'Trưởng phòng Mua hàng kiểm tra' }, { name: 'Trưởng kho xác nhận' }, { name: 'Kế toán duyệt' }] }, withCb)
+  assert.deepEqual(kho.spec.approvals.map((a) => a.group), [['tp-mh'], ['tp-kho'], ['ke-toan']])
+  const head = threeR('Trưởng phòng duyệt', { approvals: [{ name: 'Trưởng phòng duyệt' }] }, withCb)
+  assert.notDeepEqual(head.spec.approvals[0].group, ['tp-mh'])
+})
+
+test('T13 three cumulative levels with no level on any step: each level passes the steps up to its own (P2), and the range case is rewritten', () => {
+  const spec = threeR(P2_TEXT, { approvals: [{ name: 'Trưởng phòng duyệt', group: ['hanh-chinh'] }, { name: 'Kế toán trưởng duyệt', group: ['tp-ktoan'] }, { name: 'Ban Giám đốc duyệt', group: ['ban-giam-doc'] }],
+    routing: { cases: [{ when: [{ var: 'muc1', op: '<', value: 5000000 }], value: 'cap-thuong', reason: 'Dưới 5 triệu' }, { when: [{ var: 'muc1', op: '>=', value: 30000000 }], value: 'cap-cao', reason: 'Từ 30 triệu' },
+      { when: [{ var: 'muc1', op: '>=', value: 5000000 }, { var: 'muc1', op: '<', value: 30000000 }], value: 'cap-trung', reason: 'Từ 5 đến dưới 30 triệu' }], default: 'cap-thuong' } }, withCb)
+  const s = spec.spec
+  assert.deepEqual(s.routing.cases.map((c) => [c.when, c.value]), [[[{ var: 'muc1', op: '>=', value: 30000000 }], 'cap-cao'], [[{ var: 'muc1', op: '>=', value: 5000000 }], 'cap-trung']])
+  assert.equal(s.routing.default, 'cap-thuong')
+  assert.deepEqual(errorsOf(s), [])
+  assert.deepEqual(s.approvals[0].escalateIf, { var: 'capDuyet', value: ['cap-cao', 'cap-trung'] })
+  for (const [capDuyet, want] of [['cap-thuong', ['Trưởng phòng duyệt']], ['cap-trung', ['Trưởng phòng duyệt', 'Kế toán trưởng duyệt']], ['cap-cao', ['Trưởng phòng duyệt', 'Kế toán trưởng duyệt', 'Ban Giám đốc duyệt']]]) {
+    assert.deepEqual(path(s, { capDuyet }), want, capDuyet)
+  }
+  assert.equal(path(s, { capDuyet: 'cap-thuong', cb_found: false }).length, 1, 'no row: someone still approves')
+  assert.ok(codes(spec).includes('escalate_fixed') && !codes(spec).includes('routing_all_run') && !codes(spec).includes('routing_all_levels'))
+})
+
+test('T13 levels the model gave read as "from this level up" only when the description adds approvers; otherwise each level alone', () => {
+  const routing = { cases: [{ when: [{ var: 'muc1', op: '>=', value: 30000000 }], value: 'cao', reason: 'R' }, { when: [{ var: 'muc1', op: '>=', value: 5000000 }], value: 'trung', reason: 'R' }], default: 'thuong' }
+  const steps = [{ name: 'A', group: ['hanh-chinh'] }, { name: 'B', group: ['tp-ktoan'], when_level: 'trung' }, { name: 'C', group: ['ban-giam-doc'], when_level: 'cao' }]
+  const added = threeR(P2_TEXT, { routing, approvals: steps }, withCb).spec
+  assert.deepEqual(path(added, { capDuyet: 'cao' }), ['A', 'B', 'C'])
+  const alone = threeR('Dưới 5 triệu do A duyệt, từ 5 triệu đến dưới 30 triệu do B duyệt, từ 30 triệu trở lên do C duyệt', { routing, approvals: [{ ...steps[0], when_level: 'thuong' }, steps[1], steps[2]] }, withCb).spec
+  for (const [capDuyet, want] of [['thuong', ['A']], ['trung', ['B']], ['cao', ['C']]]) assert.deepEqual(path(alone, { capDuyet }), want, capDuyet)
+  const unlevelled = threeR('Dưới 5 triệu do A duyệt, từ 5 triệu do B duyệt, từ 30 triệu do C duyệt', { routing, approvals: steps.map(({ when_level, ...a }) => a) }, withCb).spec
+  for (const [capDuyet, want] of [['thuong', ['A']], ['trung', ['B']], ['cao', ['C']]]) assert.deepEqual(path(unlevelled, { capDuyet }), want, `in order, ${capDuyet}`)
+})
+
+test('T13 a choice item that picks the approver: the gated step stops after itself, the covered default is no level, and rules restating it go (P3)', () => {
+  const base = twoD('x', { lookups: [], rules: [{ when: [{ var: 'muc2', op: '==', value: 'Thiết bị' }], reason: 'Thiết bị thì chuyển kho' }, { when: [{ var: 'muc1', op: '>', value: 5 }], reason: 'Lớn' }] }).spec
+  const r = threeR('Trưởng phòng Mua hàng kiểm tra trước. Thiết bị thì chuyển Trưởng kho; dịch vụ thì chuyển Kế toán. Trên 5 thì lưu ý.', {
+    routing: { cases: [{ when: [{ var: 'muc2', op: '==', value: 'thiet-bi' }], value: 'tp-kho', reason: 'Thiết bị' }, { when: [{ var: 'muc2', op: '==', value: 'dich-vu' }], value: 'ke-toan', reason: 'Dịch vụ' }], default: 'tp-mh' },
+    approvals: [{ name: 'Trưởng phòng Mua hàng kiểm tra' }, { name: 'Trưởng kho', group: ['tp-kho'], when_level: 'Trưởng kho' }, { name: 'Kế toán', group: ['ke-toan'] }] }, base)
+  const s = r.spec
+  assert.deepEqual(s.approvals.map((a) => [a.group, a.onlyIf, a.escalateIf]), [[['tp-mh'], undefined, undefined], [['tp-kho'], { var: 'capDuyet', value: 'tp-kho' }, { var: 'capDuyet', value: 'ke-toan' }], [['ke-toan'], undefined, undefined]])
+  assert.deepEqual(path(s, { capDuyet: 'tp-kho' }), ['Trưởng phòng Mua hàng kiểm tra', 'Trưởng kho'])
+  assert.deepEqual(path(s, { capDuyet: 'ke-toan' }), ['Trưởng phòng Mua hàng kiểm tra', 'Kế toán'])
+  assert.deepEqual(s.rules.map((x) => x.reason), ['Lớn'], 'the choice rule restated a case; the other rule stays')
+  assert.deepEqual(errorsOf(s), [])
+})
+
+test('T13 a band rule between two routing thresholds is dropped, and so is a one-sided rule on the other side (B1b)', () => {
+  const base = twoD('x', { lookups: [], rules: [{ when: [{ var: 'muc1', op: '>=', value: 5000000 }, { var: 'muc1', op: '<', value: 30000000 }], reason: 'Từ 5 đến 30 triệu' }, { when: [{ var: 'muc1', op: '<', value: 5000000 }], reason: 'Dưới 5 triệu' }] }).spec
+  const r = threeR(P2_TEXT, { routing: { cases: [{ when: [{ var: 'muc1', op: '>=', value: 30000000 }], value: 'cao', reason: 'R' }, { when: [{ var: 'muc1', op: '>=', value: 5000000 }], value: 'trung', reason: 'R' }], default: 'thuong' },
+    approvals: [{ name: 'A', group: ['hanh-chinh'] }, { name: 'B', group: ['tp-ktoan'] }, { name: 'C', group: ['ban-giam-doc'] }] }, base)
+  assert.deepEqual(r.spec.rules.map((x) => x.reason), [])
+})
+
+test('T13 the sender\'s unit head at one level only (d-dev-13): a first "not found" case sends a sender with no row to the highest level', () => {
+  const routing = { cases: [{ when: [{ var: 'muc1', op: '>=', value: 50000000 }], value: 'cao', reason: 'R' }, { when: [{ var: 'muc1', op: '>=', value: 5000000 }], value: 'trung', reason: 'R' }], default: 'thuong' }
+  const r = threeR('Dưới 5 triệu do trưởng phòng duyệt, từ 5 triệu đến dưới 50 triệu do Phòng Kế toán duyệt, từ 50 triệu trở lên do Ban Giám đốc duyệt', { routing,
+    approvals: [{ name: 'Trưởng phòng', group: ['hanh-chinh'], when_level: 'thuong' }, { name: 'Kế toán', group: ['ke-toan'], when_level: 'trung' }, { name: 'Ban Giám đốc', group: ['ban-giam-doc'], when_level: 'cao' }] }, withCb)
+  const s = r.spec
+  assert.equal(s.approvals[0].groupFrom, 'cb_nhom_truong_don_vi')
+  assert.deepEqual(s.routing.cases[0], { when: [{ var: 'cb_found', op: '==', value: false }], value: 'cao', reason: 'Không tìm thấy dữ liệu của người gửi' })
+  assert.deepEqual(errorsOf(s), [])
+  for (const [capDuyet, want] of [['thuong', ['Trưởng phòng']], ['trung', ['Kế toán']], ['cao', ['Ban Giám đốc']]]) assert.deepEqual(path(s, { capDuyet }), want, capDuyet)
+})
+
+test('T13 routing the table could not mean is put right: a shadowed threshold, a blank default the cases already cover', () => {
+  const steps = [{ name: 'A', group: ['hanh-chinh'] }, { name: 'B', group: ['tp-ktoan'] }, { name: 'C', group: ['ban-giam-doc'] }]
+  const up = threeR(P2_TEXT, { approvals: steps, routing: { cases: [{ when: [{ var: 'muc1', op: '>=', value: 5000000 }], value: 'trung', reason: 'R5' }, { when: [{ var: 'muc1', op: '>=', value: 30000000 }], value: 'cao', reason: 'R30' }], default: 'thuong' } }, withCb).spec
+  assert.deepEqual(up.routing.cases.map((c) => c.value), ['cao', 'trung'], '"từ 5 triệu" no longer takes "từ 30 triệu" first')
+  assert.deepEqual(path(up, { capDuyet: 'cao' }).length, 3)
+  const blank = threeR('Dưới 50 triệu thì Phòng Kế toán duyệt; từ 50 triệu trở lên thì Ban Giám đốc duyệt', { approvals: [{ name: 'K', group: ['ke-toan'] }, { name: 'G', group: ['ban-giam-doc'] }],
+    routing: { cases: [{ when: [{ var: 'muc1', op: '>=', value: 50000000 }], value: 'ban-giam-doc', reason: 'Từ 50 triệu' }, { when: [{ var: 'muc1', op: '<', value: 50000000 }], value: 'ke-toan', reason: 'Dưới 50 triệu' }] } }, withCb).spec
+  assert.deepEqual(blank.routing, { cases: [{ when: [{ var: 'muc1', op: '>=', value: 50000000 }], value: 'ban-giam-doc', reason: 'Từ 50 triệu' }], default: 'ke-toan' })
+  assert.deepEqual(errorsOf(blank), [])
+  const choice = threeR('x', { approvals: [{ name: 'K', group: ['tp-kho'] }, { name: 'G', group: ['ke-toan'] }],
+    routing: { cases: [{ when: [{ var: 'muc2', op: '==', value: 'thiet-bi' }], value: 'tp-kho', reason: 'T' }, { when: [{ var: 'muc2', op: '==', value: 'dich-vu' }], value: 'ke-toan', reason: 'D' }] } }, withCb).spec
+  assert.equal(choice.routing.default, 'ke-toan')
+  assert.deepEqual(errorsOf(choice), [])
+})
+
+test('T13 a field for the sender to pick the approval level is dropped unless the description asks for it', () => {
+  const r = repairPart(1, { name: 'Tạm ứng', fields: [{ name: 'Lý do', type: 'string', required: true }, { name: 'Mức duyệt', type: 'enum', required: true, values: ['Dưới 5 triệu', 'Từ 5 triệu'] }] }, { catalog: CATALOG, base: {}, description: 'Dưới 5 triệu trưởng phòng duyệt' })
+  assert.deepEqual(r.spec.fields.map((f) => f.name), ['Lý do'])
+  assert.deepEqual(note(r, 'field_level_dropped').params, { name: 'Mức duyệt' })
+  const asked = repairPart(1, { name: 'X', fields: [{ name: 'Lý do', type: 'string', required: true }, { name: 'Mức duyệt', type: 'string', required: false }] }, { catalog: CATALOG, base: {}, description: 'Người gửi ghi mức duyệt mong muốn' })
+  assert.equal(asked.spec.fields.length, 2)
+})
+
+test('a rule comparing with a number the description never states is dropped as invented; 0, stated numbers and no description keep it', () => {
+  const base = two({ lookups: [], rules: [
+    { when: [{ var: 'muc1', op: '>', value: 20 }], reason: 'Trên 20 giờ' },
+    { when: [{ var: 'muc1', op: '<=', value: 0 }], reason: 'Số không hợp lệ' },
+    { when: [{ var: 'muc1', op: '>', value: 12 }], reason: 'Trên 12 giờ thì lưu ý' }] }).spec
+  const r = three2('Làm thêm giờ: nhân viên ghi số giờ; trên 12 giờ thì lưu ý. Trưởng phòng duyệt.', { approvals: STEPS2.slice(0, 1) }, base)
+  assert.deepEqual(r.spec.rules.map((x) => x.reason), ['Số không hợp lệ', 'Trên 12 giờ thì lưu ý'])
+  assert.deepEqual(r.notes.filter((n) => n.code === 'rule_number_unstated').map((n) => n.params.reason), ['Trên 20 giờ'])
+  assert.equal(three2(undefined, { approvals: STEPS2.slice(0, 1) }, base).spec.rules.length, 3, 'no description, no evidence to drop on')
 })

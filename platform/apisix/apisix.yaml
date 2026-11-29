@@ -36,42 +36,95 @@ plugin_configs:
           - |
             return function(conf, ctx)
               local core = require("apisix.core")
-              local auth = core.request.header(ctx, "Authorization") or ""
-              local body = auth:match("^Bearer%s+[^.]+%.([^.]+)%.")
-              if not body then return end -- no JWT at all: openid-connect answers 401
-              local b64 = body:gsub("%-", "+"):gsub("_", "/")
-              b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
-              local claims = core.json.decode(ngx.decode_base64(b64) or "null")
-              -- fail closed: a route that is not listed here admits no client
-              local rules = {
-                ["workflow"] = { "placetflow-bff", "workflow API is reserved for platform services" },
-                ["workflow-jobs"] = { "placetflow-bff", "workflow API is reserved for platform services" },
-                ["workflow-dmn"] = { "placetflow-bff", "workflow API is reserved for platform services" },
-                ["identity"] = { "placetflow-users", "identity API is reserved for user administration" },
-              }
-              local rule = rules[ctx.var.route_id]
-              if not rule then
-                return 403, { message = "no service client is allowed on this route" }
+              -- openid-connect reads the token from either header and the scheme is case-insensitive: gate every JWT sent
+              -- (keep in step with the other copy of this token-collecting code, in the other route's plugin)
+              local bodies = {}
+              for _, v in ipairs({ (core.request.header(ctx, "Authorization") or ""):match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(.*)$") or "",
+                                   core.request.header(ctx, "X-Access-Token") or "" }) do
+                local b = v:match("^[^.]+%.([^.]+)%.")
+                if b then bodies[#bodies + 1] = b end
               end
-              if type(claims) ~= "table" or claims.azp ~= rule[1] then
-                return 403, { message = rule[2] }
-              end
-              -- A person's token issued to the client by token exchange (the chat assistant) carries the same azp: only the
-              -- client's own service account passes.
-              if claims.preferred_username ~= "service-account-" .. rule[1] then
-                return 403, { message = rule[2] }
-              end
-              if ctx.var.route_id == "identity" then
-                local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
-                local uuid = "^/users/([0-9a-f%-]+)"
-                local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
-                local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
-                local ok = ((m == "GET" or m == "POST") and (u == "/users" or u == "/roles"))
-                  or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
-                  or ((m == "GET" or m == "PUT") and u:match(uuid .. "$") and id())
-                  or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
-                  or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
-                if not ok then return 403, { message = "identity path not allowed" } end
+              if #bodies == 0 then return end -- no JWT at all: openid-connect answers 401
+              for _, body in ipairs(bodies) do
+                local b64 = body:gsub("%-", "+"):gsub("_", "/")
+                b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
+                local claims = core.json.decode(ngx.decode_base64(b64) or "null")
+                -- fail closed: a route that is not listed here admits no client
+                local rules = {
+                  ["workflow"] = { "placetflow-bff", "workflow API is reserved for platform services" },
+                  ["workflow-jobs"] = { "placetflow-bff", "workflow API is reserved for platform services" },
+                  ["workflow-dmn"] = { "placetflow-bff", "workflow API is reserved for platform services" },
+                  ["identity"] = { "placetflow-users", "identity API is reserved for user administration" },
+                }
+                local rule = rules[ctx.var.route_id]
+                if not rule then
+                  return 403, { message = "no service client is allowed on this route" }
+                end
+                if type(claims) ~= "table" or claims.azp ~= rule[1] then
+                  return 403, { message = rule[2] }
+                end
+                -- A person's token issued to the client by token exchange (the chat assistant) carries the same azp: only the
+                -- client's own service account passes.
+                if claims.preferred_username ~= "service-account-" .. rule[1] then
+                  return 403, { message = rule[2] }
+                end
+                if ctx.var.route_id == "identity" then
+                  local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
+                  local uuid = "^/users/([0-9a-f%-]+)"
+                  local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
+                  -- A write carries only the keys the BFF sends (org/users.js, org/units.js, plugins/keycloak.js): Keycloak also
+                  -- honours composites on POST /roles (a role bundling this account's manage-realm/manage-users, mapped to anyone)
+                  -- and attributes, credentials or groups on users. Returns the decoded body, or nil.
+                  local function body_of(keys)
+                    local raw = core.request.get_body()
+                    local b = raw and core.json.decode(raw)
+                    if type(b) ~= "table" then return nil end
+                    for k in pairs(b) do if not keys[k] then return nil end end
+                    return b
+                  end
+                  local USER = { username = true, firstName = true, lastName = true, email = true, enabled = true, emailVerified = true }
+                  -- Never a service-account-* name (Keycloak lowercases it): the Users page hides those, so it would be an unseen account.
+                  local function user_body()
+                    local b = body_of(USER)
+                    return b ~= nil and type(b.username) == "string" and not b.username:lower():match("^%s*service%-account%-")
+                  end
+                  -- Plugin clients (BFF, plugins/keycloak.js): the gateway lets this token reach only clients named plugin-<id>.
+                  local pid = "^plugin%-[a-z0-9%-]+$"
+                  local function new_client()
+                    local b = body_of({ id = true, clientId = true, publicClient = true, serviceAccountsEnabled = true,
+                      standardFlowEnabled = true, directAccessGrantsEnabled = true, implicitFlowEnabled = true })
+                    if not b or type(b.clientId) ~= "string" or b.id ~= b.clientId or not b.clientId:match(pid) then return false end
+                    return b.publicClient == false and b.serviceAccountsEnabled == true and b.standardFlowEnabled == false
+                      and b.directAccessGrantsEnabled == false and b.implicitFlowEnabled == false
+                  end
+                  -- Keycloak reads the exact-case clientId while nginx $arg_ matches any case and takes the first one, so parse
+                  -- every arg: only one key, exactly clientId, one plugin-* value; refuse when get_uri_args truncates.
+                  local function plugin_query()
+                    local a, err = ngx.req.get_uri_args()
+                    if err or type(a.clientId) ~= "string" or not a.clientId:match(pid) then return false end
+                    for k in pairs(a) do if k ~= "clientId" then return false end end
+                    return true
+                  end
+                  local code = u:match("^/roles/([a-z0-9_%-]+)$") or u:match("^/roles/([a-z0-9_%-]+)/users$")
+                  local ok = (m == "GET" and (u == "/users" or u == "/roles"))
+                    or (m == "POST" and u == "/users" and user_body())
+                    or (m == "POST" and u == "/roles" and body_of({ name = true, description = true }))
+                    or (m == "GET" and (u == "/users/count" or (code and #code >= 1 and #code <= 60)))
+                    or (m == "GET" and u:match(uuid .. "$") and id())
+                    or (m == "GET" and u:match(uuid .. "/credentials$") and id()) -- read-only: whether a passkey is registered (BFF /api/me/passkey)
+                    or (m == "PUT" and u:match(uuid .. "$") and id() and user_body())
+                    or (m == "PUT" and u:match(uuid .. "/reset%-password$") and id())
+                    or ((m == "GET" or m == "POST" or m == "DELETE") and u:match(uuid .. "/role%-mappings/realm$") and id())
+                    or (m == "GET" and u == "/clients" and plugin_query())
+                    or (m == "POST" and u == "/clients" and new_client())
+                    or (m == "GET" and u:match("^/clients/plugin%-[a-z0-9%-]+/service%-account%-user$"))
+                    or ((m == "GET" or m == "POST") and u:match("^/clients/plugin%-[a-z0-9%-]+/client%-secret$"))
+                    -- Uninstall (plugins/keycloak.js remove): no body, and only a path named plugin-<id>, so realm-management, account and
+                    -- every other client are out of reach. The gateway cannot see the clientId of the client behind a path; the BFF's
+                    -- plugin- prefix check on the clientId it looked up is the real guard, and plugin clients use id = clientId.
+                    or (m == "DELETE" and u:match("^/clients/plugin%-[a-z0-9%-]+$") and (core.request.get_body() or "") == "")
+                  if not ok then return 403, { message = "identity path not allowed" } end
+                end
               end
             end
 
@@ -81,6 +134,32 @@ routes:
     priority: 10
     plugin_config_id: auth
     plugins:
+      # An MCP token reaches the data only through the BFF's tools, never directly. No token or an undecodable one:
+      # return nothing, openid-connect answers 401 (an unsigned look-alike is then stopped by its signature).
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - |
+            return function(conf, ctx)
+              local core = require("apisix.core")
+              -- openid-connect reads the token from either header and the scheme is case-insensitive: gate every JWT sent
+              -- (keep in step with the other copy of this token-collecting code, in the other route's plugin)
+              local bodies = {}
+              for _, v in ipairs({ (core.request.header(ctx, "Authorization") or ""):match("^[Bb][Ee][Aa][Rr][Ee][Rr]%s+(.*)$") or "",
+                                   core.request.header(ctx, "X-Access-Token") or "" }) do
+                local b = v:match("^[^.]+%.([^.]+)%.")
+                if b then bodies[#bodies + 1] = b end
+              end
+              if #bodies == 0 then return end -- no JWT at all: openid-connect answers 401
+              for _, body in ipairs(bodies) do
+                local b64 = body:gsub("%-", "+"):gsub("_", "/")
+                b64 = b64 .. string.rep("=", (4 - #b64 % 4) % 4)
+                local claims = core.json.decode(ngx.decode_base64(b64) or "null")
+                if type(claims) == "table" and claims.azp == "placetflow-mcp" then
+                  return 403, { message = "MCP tokens are not accepted here" }
+                end
+              end
+            end
       proxy-rewrite:
         regex_uri: ["^/data/(.*)", "/$1"]
     upstream:
@@ -168,13 +247,16 @@ routes:
               if u ~= "/auth/realms/placetflow" and not u:match("^/auth/realms/placetflow/") and not u:match("^/auth/resources/") then
                 return 403, { message = "only reachable on 127.0.0.1:8081" }
               end
+              -- behind a TLS terminator keep its https and port (443 when it sends none, e.g. cloudflared), else Keycloak advertises http://host:9080 endpoints
+              local core = require("apisix.core")
+              local https = (core.request.header(ctx, "X-Forwarded-Proto") or ""):lower() == "https"
+              core.request.set_header(ctx, "X-Forwarded-Proto", https and "https" or ctx.var.scheme)
+              core.request.set_header(ctx, "X-Forwarded-Port", https and (core.request.header(ctx, "X-Forwarded-Port") or "443") or ctx.var.server_port)
             end
       proxy-rewrite:
         headers:
           set:
-            X-Forwarded-Proto: $scheme
             X-Forwarded-Host: $http_host
-            X-Forwarded-Port: $server_port
     upstream: { type: roundrobin, pass_host: pass, nodes: { "keycloak:8080": 1 } }
 
   # Every other path under /auth (including /auth, /auth/, /auth/admin*, /auth/realms/master*, other realms and /auth;*) is 403.
@@ -189,10 +271,29 @@ routes:
     upstream: { type: roundrobin, nodes: { "keycloak:8080": 1 } }
 
   # Team chat (Mattermost, only with --profile chat). Mattermost signs users in itself through Keycloak.
+  # Its free edition shows no sign-in button for that ("no sign-in method is enabled"), so a page opened without a chat
+  # session (a bookmark, a link, after the 12-hour session or a logout) goes straight to the Keycloak sign-in instead.
   - id: chat
     uris: ["/chat", "/chat/*"]
     priority: 10
     enable_websocket: true
+    plugins:
+      serverless-pre-function:
+        phase: rewrite
+        functions:
+          - |
+            return function()
+              local uri = ngx.var.uri
+              if ngx.req.get_method() ~= "GET" or ngx.var.cookie_MMAUTHTOKEN then return end
+              if not (ngx.var.http_accept or ""):find("text/html", 1, true) then return end
+              for _, p in ipairs({ "^/chat/api/", "^/chat/oauth/", "^/chat/signup/", "^/chat/static/", "^/chat/plugins/" }) do
+                if uri:find(p) then return end
+              end
+              local back = uri:sub(6)
+              if back == "" or back == "/login" then back = "/" end
+              ngx.header["Location"] = "/chat/oauth/gitlab/login?redirect_to=" .. ngx.escape_uri(back)
+              return 302
+            end
     upstream: { type: roundrobin, nodes: { "mattermost:8065": 1 } }
 
   # The app's internal routes (Mattermost calls /noi-bo/* inside the Docker network, server/tro-ly/chat.js); never public.

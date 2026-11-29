@@ -17,6 +17,12 @@ const rows = [
   ['duyệt nhanh giúp tôi', H, { viec: 'duyet-nhanh', tien: {} }],
   ['duyệt các hồ sơ từ 2tr đến 5tr', H, { viec: 'duyet-nhanh', tien: { tren: 2e6, duoi: 5e6 } }],
   ['duyệt giúp mấy hồ sơ hợp lệ được không', H, { viec: 'duyet-nhanh' }],
+  ['duyệt giúp các hồ sơ hợp lệ dưới 5 triệu được không?', H, { viec: 'duyet-nhanh', tien: { duoi: 5e6 } }],
+  // capability and condition questions must never hijack into duyet-nhanh
+  ['Hiện tại bạn có thể giúp tôi duyệt đề nghị và tạo đề nghị được không?', H, { viec: 'hoi-dap' }],
+  ['Khi nào hồ sơ được duyệt nhanh?', H, { viec: 'hoi-dap' }],
+  ['Chỉ soạn đề nghị, không duyệt', H, { viec: 'hoi-dap' }],
+  ['Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu', H, { viec: 'hoi-dap' }],
   ['duyet giup ho so hop le duoi 5 trieu', H, { viec: 'duyet-nhanh', tien: { duoi: 5e6 } }],
   ['Duyệt tất cả hồ sơ hợp lệ không quá 3 triệu', H, { viec: 'duyet-nhanh', tien: { duoi: 3e6 } }],
   ['duyệt loạt các hồ sơ mua sắm', Q, { viec: 'duyet-nhanh' }],

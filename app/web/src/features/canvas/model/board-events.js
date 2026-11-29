@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure translation of Vue Flow change events and key presses into canvas graph ops. Never returns an empty op list.
-import { PALETTE, newBlockOps } from './blocks.js'
+import { PALETTE, blockToken, livePlugins, newBlockOps } from './blocks.js'
 import { NODE_SIZE } from './contract.js'
 import { insertOnEdgeOps, insertOnPortOps, nearestEdge, nearestFreePort } from './insert.js'
 import { connectOps, moveOps, removeOps } from './ops.js'
@@ -77,10 +77,18 @@ export function opsFromConnect(graph, { source, sourceHandle, target }) {
 
 export const asList = (selection) => (Array.isArray(selection) ? selection : selection ? [selection] : [])
 
+// Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y redo.
+const historyKey = (event) => {
+  if (!(event.ctrlKey || event.metaKey)) return null
+  const k = event.key?.toLowerCase()
+  return k === 'z' ? (event.shiftKey ? 'redo' : 'undo') : k === 'y' ? 'redo' : null
+}
+
 // `selection` is the store's list (one id also works). `copy` is the outcome copy last clicked: Delete on it removes only its edge.
 export function opsFromKey(graph, selection, event, copy = null) {
   const mod = event.ctrlKey || event.metaKey
-  if (mod && event.key.toLowerCase() === 'z') return event.shiftKey ? 'redo' : 'undo'
+  const h = historyKey(event)
+  if (h) return h
   const ids = expandGroups(graph, asList(selection))
   if (mod || !ids.length) return null
   if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -108,6 +116,13 @@ export function clipboardKey(event, doc = globalThis.document, picked = globalTh
   return action
 }
 
+// The undo/redo shortcut anywhere on the page (the board has its own handler and marks the event handled): not while typing in a
+// field (native undo there), with a dialog open, or after another handler took the key.
+export function historyShortcut(event, doc = globalThis.document) {
+  if (event.defaultPrevented || event.target?.closest?.(FIELD) || doc?.querySelector?.(DIALOG)) return null
+  return historyKey(event)
+}
+
 // Removals are left to the ops, so the graph stays the one source of truth; the rest goes to the Vue Flow store.
 export const withoutRemovals = (changes) => changes.filter((c) => c.type !== 'remove')
 
@@ -129,12 +144,12 @@ export function dropOps(graph, kind, point, { edgePaths = {}, portPoints = {}, t
   return newBlockOps(graph, kind, { x: Math.round(point.x - NODE_SIZE.w / 2), y: Math.round(point.y - NODE_SIZE.h / 2) }).ops
 }
 
-export const isBlockKind = (kind) => PALETTE().some((g) => !g.disabled && g.blocks.some((b) => b.kind === kind))
+export const isBlockKind = (kind) => PALETTE(undefined, livePlugins.value).some((g) => !g.disabled && g.blocks.some((b) => blockToken(b) === kind))
 
 // The flow coordinates of the middle of the visible board, rounded.
 export const viewCentre = (v, size) => ({ x: Math.round((size.width / 2 - v.x) / v.zoom), y: Math.round((size.height / 2 - v.y) / v.zoom) })
 
-export const READABLE_ZOOM = 0.8
+export const READABLE_ZOOM = 0.9 // 13px labels stay about 12px
 
 // Initial viewport when a process opens: fits the whole graph when it stays readable (>= minZoom), else clamps to minZoom
 // and frames from the Start block on the left so block labels stay >= 11px on screen. Bounds are the drawn boxes: outcome

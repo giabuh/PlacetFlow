@@ -58,6 +58,7 @@ const cases = {
   'value-hit': copy((g) => { g.tables[0].role = 'value' }),
   'table-row-size': copy((g) => { g.tables[0].rows[0].cells.push('-') }),
   'table-cell': copy((g) => { g.tables[0].rows[0].cells = ['abc'] }),
+  'table-empty': copy((g) => { g.tables[0].rows = [] }),
   'screening-config': copy((g) => { g.screening = { criteria: ['x'], normal: [], fields: ['zz'], context: [], attachment: false } }),
 }
 // An admin manager and a ledger without its lookup break a second rule by their nature.
@@ -216,4 +217,80 @@ test('lookup-duplicate: a source traced by its own key read back from an earlier
   assert.deepEqual(f.map((x) => [x.code, x.severity]), [['lookup-duplicate', 'warning']])
   assert.equal(f[0].var, 'cb2')
   assert.deepEqual(codes(copy((x) => x.lookups.push({ order: 2, name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi' }))), [])
+})
+
+test('rule-table findings carry actual table key, row id and rule node when two tables both have row r1', () => {
+  const g = copy((x) => {
+    const t2 = {
+      key: 'bangCap2', file: 'bang-cap-2', fileId: 'bangCap2', fileName: 'Bảng cấp 2', name: 'Bảng cấp 2', hit: 'FIRST', role: 'value',
+      inputs: [{ var: 'soTien', type: 'number', label: '' }],
+      outputs: [{ name: 'cap2', type: 'string', label: 'Cấp 2', values: [{ from: 'group', code: 'phong-a', label: 'Phòng A' }] }],
+      rows: [{ id: 'r1', cells: ['bad syntax'], out: ['"da-xoa"'], note: '' }],
+    }
+    x.tables.push(t2)
+    x.nodes.push({ id: 'rule2', kind: 'rule', name: 'Quy tắc 2', position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props: { table: 'bangCap2' }, parts: {}, timer: null })
+    x.tables[0].rows[0].cells = ['also bad']
+    x.tables[0].rows[0].out = ['"a; b"']
+  })
+  const fs = ruleFindings(g, ctx)
+  const cells = fs.filter((f) => f.code === 'table-cell')
+  assert.equal(cells.length, 2)
+  assert.deepEqual(cells.map((f) => ({ node: f.node, table: f.table, row: f.row })), [
+    { node: 'rule1', table: 'mauThu_dieuKien', row: 'r1' },
+    { node: 'rule2', table: 'bangCap2', row: 'r1' },
+  ])
+  const gone = fs.find((f) => f.code === 'cell-value-gone')
+  assert.equal(gone.node, 'rule2')
+  assert.equal(gone.table, 'bangCap2')
+  assert.equal(gone.row, 'r1')
+  const unsafe = fs.find((f) => f.code === 'text-unsafe')
+  assert.equal(unsafe.node, 'rule1')
+  assert.equal(unsafe.table, 'mauThu_dieuKien')
+  assert.equal(unsafe.row, 'r1')
+  // Table-level errors carry table key and node
+  const rowSize = ruleFindings(cases['table-row-size'], ctx)[0]
+  assert.equal(rowSize.node, 'rule1')
+  assert.equal(rowSize.table, 'mauThu_dieuKien')
+  assert.equal(rowSize.row, 'r1')
+  const shapeErr = ruleFindings(cases['reasons-shape'], ctx)[0]
+  assert.equal(shapeErr.node, 'rule1')
+  assert.equal(shapeErr.table, 'mauThu_dieuKien')
+  const hitErr = ruleFindings(cases['value-hit'], ctx)[0]
+  assert.equal(hitErr.node, 'rule1')
+  assert.equal(hitErr.table, 'mauThu_dieuKien')
+})
+
+test('field-meaning, ledger and screening-config findings carry exact draft locators (node, field, var)', () => {
+  // Two fields sharing the exact same display name "Số tiền": field-meaning-amount & duplicate carry exact field ids
+  const gDup = copy((x) => {
+    const start = node(x, 'start')
+    start.props.fields.push(
+      { id: 'st1', name: 'Số tiền', type: 'long', required: true, meaning: 'amount' },
+      { id: 'st2', name: 'Số tiền', type: 'string', required: false, meaning: 'amount' },
+    )
+    start.props.fields.find((f) => f.id === 'title').meaning = 'unit'
+  })
+  const fs = ruleFindings(gDup, ctx)
+  const dup = fs.find((f) => f.code === 'field-meaning-duplicate')
+  const amt = fs.find((f) => f.code === 'field-meaning-amount')
+  assert.deepEqual([dup.node, dup.field], ['start', 'st2'])
+  assert.deepEqual([amt.node, amt.field], ['start', 'st2'])
+
+  const [mType] = ruleFindings(cases['field-meaning-type'], ctx)
+  assert.deepEqual([mType.node, mType.field], ['start', 'soTien'])
+
+  const [lTpl] = ruleFindings(cases['ledger-template'], ctx)
+  assert.equal(lTpl.node, 'issue1')
+  const [lAmt] = ruleFindings(cases['ledger-amount'], ctx)
+  assert.deepEqual([lAmt.node, lAmt.field], ['start', 'note'])
+  const [lUnit] = ruleFindings(cases['ledger-unit'], ctx)
+  assert.deepEqual([lUnit.node, lUnit.var], ['issue1', 'cb_ma_cb'])
+  const [lBgd] = ruleFindings(cases['ledger-bgd'], ctx)
+  assert.equal(lBgd.node, 'issue1')
+
+  const [scField] = ruleFindings(cases['screening-config'], ctx)
+  assert.deepEqual([scField.node, scField.field], ['screen1', 'zz'])
+  const gScCtx = copy((x) => { x.screening = { criteria: ['x'], normal: [], fields: [], context: ['gone'], attachment: false } })
+  const [scCtx] = ruleFindings(gScCtx, ctx)
+  assert.deepEqual([scCtx.node, scCtx.var], ['screen1', 'gone'])
 })

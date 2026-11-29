@@ -11,6 +11,7 @@ import { createHmac } from 'node:crypto'
 import { BULLETIN_AT, MAX_ATTEMPTS, REMIND_DAYS, recentWork, retryDelay, vnMinutes } from './chat-notify.js'
 import { loadConfig } from '../org/config.js'
 import { outcomeOf } from '../workflow/progress.js'
+import { keyOf } from '../workflow/system.js'
 import { expenseConfig } from '../ekg/expense.js'
 import { LEADERS } from '../ekg/ban-tin.js'
 import { readBulletin } from '../ekg/ban-tin-routes.js'
@@ -51,13 +52,13 @@ export function eventsFor({ tasks = [], ended = [], names = new Map(), org, url,
   }
   for (const task of tasks) {
     const v = varsOf(task.variables)
-    const base = { ...request(v, String(task.processDefinitionId ?? '').split(':')[0]), step: String(task.name ?? '') }
+    const base = { ...request(v, keyOf(task.processDefinitionId)), step: String(task.name ?? '') }
     if (task.assignee && task.assignee === v.initiator) add('ho-so.can-bo-sung', task.id, { ...base, link: `${url}/#/de-nghi/${enc(task.processInstanceId)}` })
     else add('ho-so.can-duyet', task.id, { ...base, link: `${url}/#/viec/${enc(task.id)}` })
   }
   for (const h of ended) {
     const v = varsOf(h.variables)
-    const key = h.processDefinitionKey ?? String(h.processDefinitionId ?? '').split(':')[0]
+    const key = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
     add('ho-so.ket-thuc', h.id, { ...request(v, key), outcome: outcomeOf(h.endActivityId) === 'approved' ? 'approved' : 'rejected',
       link: `${url}/#/de-nghi/${enc(h.id)}` })
   }

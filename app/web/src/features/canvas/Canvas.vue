@@ -3,7 +3,7 @@
      through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
 <script setup>
-import { computed, inject, nextTick, provide, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, provide, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { api } from '../../core/api.js'
 import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.js'
 import { t, T } from '../../core/terms.js'
@@ -20,9 +20,10 @@ import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDr
 import { sameDraft } from './model/graph-equal.js'
 import DeployDialog from './components/DeployDialog.vue'
 import { createGraphState } from './model/graph-state.js'
-import { newGraph, titleOf } from './model/blocks.js'
+import { livePlugins, newGraph, titleOf } from './model/blocks.js'
 import { applyOps, moveOps } from './model/ops.js'
 import { autoLayout } from './model/layout.js'
+import { historyShortcut } from './model/board-events.js'
 import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.js'
 import { loadLayout, withLayout } from './model/group-actions.js'
 import { sizeOps } from './model/summary.js'
@@ -47,12 +48,13 @@ import { convertOldDraft } from './model/old-draft.js'
 import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.js'
 import { revealOrder } from './model/flow-view.js'
 import { ackKey } from './model/fixes.js'
+import { resolveFindingTarget } from './model/finding-guide.js'
 import { cleanText } from './model/text.js'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
 import { cleanWhy, pathUpTo } from './model/try-state.js'
 import { readPicked } from './model/zip-read.js'
 
-const props = defineProps({ processKey: String, describe: String, draft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
+const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)
 const navigate = inject(NAVIGATE)
 const refresh = inject(REFRESH)
@@ -62,8 +64,18 @@ provide('legacyTheme', true)
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)').matches : true
 
 const catalog = shallowRef(null)
+watch(catalog, (c) => { livePlugins.value = c?.plugins ?? [] }) // the palette and drops read the installed plugins
 const store = createGraphState({ graph: newGraph({ managers: [] }) })
 const state = shallowRef(store.get())
+// Undo and redo from the keyboard work wherever focus is on this page, not only inside the board.
+function onHistoryKey(e) {
+  const r = editable.value && historyShortcut(e)
+  if (!r) return
+  e.preventDefault()
+  store[r]()
+}
+onMounted(() => document.addEventListener('keydown', onHistoryKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onHistoryKey))
 const held = ref(false)
 const baseVersion = ref(null)
 const bundled = ref(false)
@@ -76,6 +88,10 @@ const renamed = shallowRef(null)
 const answeredOnce = ref(false)
 const checkFailed = ref(false)
 const offer = shallowRef(null)
+// A draft an AI assistant built on the server (?ban-nhap=): while it is fetched or the person is asked, the browser-draft offer stays hidden.
+const serverWait = ref(wide && !props.processKey && !!props.serverDraft)
+const serverAsk = shallowRef(null)
+const serverError = ref('')
 const conflict = shallowRef(null)
 const openNewerError = ref('')
 const overwrites = ref(null)
@@ -86,7 +102,9 @@ const deployError = ref('')
 const impact = shallowRef(null)
 const impactError = ref('')
 const listOpen = ref(false)
+const listNotice = ref('')
 const infoOpen = ref(false)
+const infoTarget = shallowRef(null)
 const saved = ref(false)
 const saveFailed = ref(false)
 const board = ref(null)
@@ -98,6 +116,12 @@ const side = ref(null) // the right-hand card: 'assistant' or 'try'
 const assistantText = ref('')
 const assistantRun = ref(0)
 const assistantError = ref('')
+// While the AI draws, its card leaves the corner for the middle of the board (dimmed behind it), glowing; it fades out once the
+// draft is placed. A failed or stopped run stays in the middle with its buttons until closed.
+const assistantPhase = ref('idle') // from CanvasAssistant: 'idle' | 'working' | 'result'
+const handingOff = ref(false)
+const fading = ref(false)
+const FADE_MS = 500
 const goiY = shallowRef(null)
 const dataOpen = ref(false)
 const dataVariable = ref(null)
@@ -236,6 +260,7 @@ store.onChange((snap, { committed }) => {
     else board.value?.revealNode?.(after)
   }
   if (!committed) return
+  listNotice.value = ''
   started.value = true // an edit under the start card shows the board it changed
   // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
   clearRun()
@@ -310,9 +335,16 @@ const open = () => {
       await convertOld()
       offerDraft()
     }
+    // Read before the board is held, so nothing can be edited in the meantime and then replaced by the hand-over.
+    let fetched = null
+    if (serverWait.value) {
+      try { fetched = await api(`/admin/canvas/nhap/${encodeURIComponent(props.serverDraft)}`) } catch (e) { serverError.value = e?.message || 'Lỗi không rõ'; serverWait.value = false }
+    }
+    if (!mounted) return
     held.value = true
     // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
-    if (props.draft === 'tiep' && offer.value) restore()
+    if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
+    else if (props.draft === 'tiep' && offer.value) restore()
     else if (!offer.value) { preview(); startDescribed() }
   }).finally(() => { loading = null })
   return loading
@@ -391,6 +423,17 @@ function restore() {
   startOver()
   startDescribed()
 }
+// Once answered, a reload must not hand the draft over again: the address loses ban-nhap (a replace, not a new entry).
+function answerServer(draft) {
+  serverAsk.value = null
+  serverWait.value = false
+  history.replaceState(null, '', routeOf('canvas'))
+  if (!draft) return restore()
+  started.value = true
+  preview()
+  handoff({ spec: draft.spec, notes: draft.notes, aiCriteria: draft.aiCriteria, ghi: draft.ghi, aiNgoai: true })
+}
+const replaceWithServer = () => { const draft = serverAsk.value; dropDraft(); offer.value = null; answerServer(draft) }
 function discard() {
   dropDraft()
   offer.value = null
@@ -494,7 +537,7 @@ function fix(ops) {
   }
 }
 const ack = (key) => { acknowledged.value.add(key) }
-const closeList = () => { listOpen.value = false; fixStale.value = false }
+const closeList = () => { listOpen.value = false; fixStale.value = false; listNotice.value = '' }
 
 // Decision 6: a note at the middle of the view, linked by setProps (the server fills linkId).
 function addNote() {
@@ -518,6 +561,7 @@ function graphHasContent(g) {
 }
 const hasContent = computed(() => graphHasContent(graph.value))
 const sendSuggest = (body) => api('/admin/builder/suggest', { method: 'POST', body })
+const aiCentred = computed(() => side.value === 'assistant' && isNew.value && (assistantPhase.value !== 'idle' || handingOff.value || fading.value))
 function openAssistant(text = '') {
   started.value = true
   assistantError.value = ''
@@ -530,12 +574,15 @@ function openAssistant(text = '') {
 }
 async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
   assistantError.value = ''
+  handingOff.value = true
   let answer
   try {
     answer = await api('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria, ghi } })
   } catch (e) {
     assistantError.value = e?.message || 'Lỗi không rõ'
     return
+  } finally {
+    handingOff.value = false
   }
   if (!mounted) return
   // The assistant never sets managers: the ones on the board stay. An 'auto' layout is part of the same undo entry.
@@ -545,7 +592,16 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
   if (!store.swap(next)) return
   goiY.value = { notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [], ...(aiNgoai && { aiNgoai: true }) }
   saveGoiY(storage, draftStoreKey, goiY.value)
-  side.value = null
+  // The card fades while the blocks come in (closed at once with reduced motion); a run opened meanwhile is not closed by this one.
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) side.value = null
+  else {
+    const run = assistantRun.value
+    fading.value = true
+    setTimeout(() => {
+      fading.value = false
+      if (mounted && assistantRun.value === run && side.value === 'assistant') side.value = null
+    }, FADE_MS)
+  }
   runReveal(next)
   listAfterDraw = true
   drawnFromPack = describedDone
@@ -565,7 +621,8 @@ function stopReveal() {
   revealShown.value = null
 }
 // A whole new graph is framed once it is all on the board.
-const fitBoard = () => nextTick(() => board.value?.fit?.())
+// It keeps the readable zoom and the start of the flow in view; the fit button still shows the whole graph.
+const fitBoard = () => nextTick(() => board.value?.start?.())
 function endReveal() {
   stopReveal()
   fitBoard()
@@ -663,13 +720,46 @@ function closeDeploy() {
   confirming.value = false
   deployError.value = ''
 }
-function pick(finding) {
-  listOpen.value = false
-  if (finding.node && board.value) {
-    focusing = true
-    try { board.value.focusNode(finding.node) } finally { focusing = false }
+let infoSeq = 0
+async function pick(finding) {
+  listNotice.value = ''
+  const target = resolveFindingTarget(finding, graph.value, catalog.value)
+  if (target.kind === 'missing' || target.kind === 'info') {
+    listNotice.value = target.message
+    listOpen.value = true
+    return
   }
-  else infoOpen.value = true
+  listOpen.value = false
+  if (target.kind === 'process') {
+    infoTarget.value = { ...target, _seq: ++infoSeq }
+    infoOpen.value = true
+    return
+  }
+  if (target.kind === 'import') {
+    openImport(target.entryId)
+    return
+  }
+  if (target.kind === 'edge') {
+    board.value?.run?.focusEdge?.(target.edgeId)
+    store.select(target.edgeId)
+    return
+  }
+  if (target.nodeId && board.value) {
+    focusing = true
+    try { await board.value.focusNode(target.nodeId) } finally { focusing = false }
+    if (finding.path) selectPath(finding.path)
+    if (target.edgeId) board.value.run?.focusEdge?.(target.edgeId)
+    if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'plugin', 'name', 'timer'].includes(target.kind)) {
+      await nextTick()
+      inspector.value?.openSetup(target)
+    }
+  }
+}
+async function recheckList() {
+  listNotice.value = ''
+  check.cancel()
+  preview.forget()
+  await preview()
 }
 const deploy = () => run('Đang triển khai…', async () => {
   deployError.value = ''
@@ -760,6 +850,7 @@ const openNewer = () => run('Đang mở…', async () => {
     </div>
 
     <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
+    <UiAlert v-if="serverError" tone="error">{{ serverError }}</UiAlert>
     <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, hệ thống sẽ triển khai phiên bản có sẵn mới đè lên bản bạn sửa.` }}</UiAlert>
     <UiAlert v-if="!wide && !processKey">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
 
@@ -780,10 +871,14 @@ const openNewer = () => run('Đang mở…', async () => {
       <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
       <div class="flex max-w-dialog min-w-0 items-center gap-2 px-1 py-1">
         <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
-        <button id="c-name" type="button" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="infoOpen = true"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
+        <button id="c-name" type="button" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
         <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
       </div>
       <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div class="flex items-center gap-1">
+          <UiButton id="c-undo" size="sm" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()">↶ Hoàn tác</UiButton>
+          <UiButton id="c-redo" size="sm" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()">↷ Làm lại</UiButton>
+        </div>
         <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
         <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
         <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
@@ -835,22 +930,25 @@ const openNewer = () => run('Đang mở…', async () => {
         </div>
         <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
         <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
-        <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" class="pointer-events-none absolute top-3 right-3 bottom-48 z-20 flex w-80 flex-col gap-3 overflow-auto">
-          <AssistantNotes v-if="looseNotes.length || goiY?.aiNgoai" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
-          <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2">
+        <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" :class="aiCentred
+          ? ['absolute inset-0 z-30 flex items-center justify-center overflow-auto bg-paper/70 p-4 transition-opacity duration-500', fading && 'pointer-events-none opacity-0']
+          : 'pointer-events-none absolute top-3 right-3 bottom-48 z-10 flex w-80 flex-col gap-3 overflow-auto'">
+          <AssistantNotes v-if="(looseNotes.length || goiY?.aiNgoai) && !aiCentred" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
+          <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2" :class="aiCentred && 'w-full max-w-md'">
             <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
-            <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" @handoff="handoff" @close="side = null" />
+            <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" :handing="handingOff || fading"
+              @handoff="handoff" @close="side = null" @phase="assistantPhase = $event" />
           </div>
         </div>
-        <div class="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
-          <p v-if="revealShown" class="flex items-center gap-3 rounded-pill border border-violet bg-canvas px-4 py-1.5 text-small shadow-pop" aria-live="polite">
+        <div class="pointer-events-none absolute inset-y-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center justify-end gap-2">
+          <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
             Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
             <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
           </p>
-          <DataPanel v-if="dataOpen" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
-          <FindingList v-if="listOpen" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale"
-            @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" />
-          <StatusBar v-if="!showStart" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+          <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
+          <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
+            @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
+          <StatusBar v-if="!showStart" class="pointer-events-auto shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
         </div>
         </div>
         <RunLog v-if="side === 'try'" :name="tryRun?.name ?? ''" :note="coverage?.note ?? ''" :lines="runLines" :current="runState?.index ?? 0" :has-run="!!tryRun" :paused="runState?.paused ?? false"
@@ -877,7 +975,7 @@ const openNewer = () => run('Đang mở…', async () => {
       </div>
       <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer"
         @open="onImportOpen" @close="closeImport" />
-      <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" @ops="dispatch" @close="infoOpen = false" />
+      <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
       <DeployDialog :open="confirming" :running="replaces?.running ?? 0" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
     </template>
 
@@ -889,7 +987,9 @@ const openNewer = () => run('Đang mở…', async () => {
       <p v-else>{{ busy ? 'Đang mở…' : `Không mở được ${t('quyTrinh')}.` }}</p>
     </UiPanel>
     <!-- Over whatever the page shows: closing is "keep drawing", so nothing is dropped by accident. -->
-    <UiDialog v-if="offer" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${offer.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
+    <UiDialog v-if="serverAsk" open title="Bản nháp từ trợ lý AI" description="Bảng đang có bản nháp chưa lưu. Thay bằng bản nháp từ trợ lý AI?"
+      confirm-label="Thay" extra-label="Giữ bản đang có" @close="answerServer(null)" @confirm="replaceWithServer" @extra="answerServer(null)" />
+    <UiDialog v-if="offer && !serverWait" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${offer.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
       confirm-label="Vẽ tiếp bản nháp" extra-label="Bỏ nháp, tạo mới" @close="restore" @confirm="restore" @extra="discard">
       <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
       <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>

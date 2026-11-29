@@ -3,7 +3,7 @@
 <script setup>
 import { ref } from 'vue'
 import Fields from '../../requests/Fields.vue'
-import { KIND_MIME, toFormFields } from '../model/form-fields.js'
+import { DEVICE_KINDS, KIND_MIME, isDeviceKind, toFormFields } from '../model/form-fields.js'
 
 defineProps({ fields: { type: Array, required: true }, selected: { type: String, default: null } })
 const emit = defineEmits(['select', 'drop', 'move'])
@@ -24,14 +24,18 @@ function drop(event, index) {
 
 <template>
   <div class="flex min-h-40 flex-col gap-2" @dragover.prevent @drop.prevent="drop($event, fields.length)">
-    <div v-for="(f, i) in fields" :key="f.id" :id="`fp-${f.id}`" role="button" tabindex="0" draggable="true" :aria-pressed="selected === f.id"
+    <div v-for="(f, i) in fields" :key="f.id" :id="`fp-${f.id}`" :data-field-id="f.id" role="button" tabindex="0" draggable="true" :aria-pressed="selected === f.id"
       :aria-label="`Chọn ô ${f.name || 'chưa đặt tên'}`"
       class="cursor-pointer rounded-card border p-3 focus-visible:shadow-ring"
       :class="[selected === f.id ? 'border-blue ring-2 ring-blue' : 'border-ash hover:bg-paper', over === i && 'border-t-4 border-t-blue']"
       @click="emit('select', f.id)" @keydown.enter.self.prevent="emit('select', f.id)" @keydown.space.self.prevent="emit('select', f.id)"
       @dragstart="start($event, i)" @dragover.prevent="over = i" @dragleave="over = null" @drop.prevent.stop="drop($event, i)">
       <fieldset inert class="m-0 grid min-w-0 gap-3 border-0 p-0">
-        <Fields v-model="values" :fields="toFormFields([f])" />
+        <p v-if="isDeviceKind(f.type)" class="text-body">
+          <span aria-hidden="true">{{ DEVICE_KINDS.find((k) => k.value === f.type).icon }}</span>
+          {{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ DEVICE_KINDS.find((k) => k.value === f.type).label }})</span>
+        </p>
+        <Fields v-else v-model="values" :fields="toFormFields([f])" />
       </fieldset>
     </div>
   </div>

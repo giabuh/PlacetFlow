@@ -28,11 +28,15 @@ export const PROPS = {
   Clause: ['policy', 'ref', 'title', 'version'],
 }
 export const EDGE_PROPS = { memberOf: ['position'], sameAs: ['via', 'confidence'], enforcedBy: ['rows'] }
+const DATE_PROPS = ['asOf', 'submittedAt', 'decidedAt', 'at', 'issuedAt', 'purchasedAt', 'expiresAt']
 export const CONTEXT = {
+  '@version': 1.1,
   org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', foaf: 'http://xmlns.com/foaf/0.1/',
   dct: 'http://purl.org/dc/terms/', dcat: 'http://www.w3.org/ns/dcat#', skos: 'http://www.w3.org/2004/02/skos/core#',
   owl: 'http://www.w3.org/2002/07/owl#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', xsd: 'http://www.w3.org/2001/XMLSchema#',
-  placetflow: 'urn:placetflow:ns:', 'prov:generatedAtTime': { '@type': 'xsd:dateTime' },
+  placetflow: 'urn:placetflow:ns:',
+  'dct:created': { '@type': 'xsd:dateTime' }, 'prov:generatedAtTime': { '@type': 'xsd:dateTime' },
+  ...Object.fromEntries(DATE_PROPS.map((p) => [`placetflow:${p}`, { '@type': 'xsd:date' }])),
 }
 const NGSI_CORE = 'https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld'
 
@@ -92,8 +96,10 @@ export function toJsonLd({ nodes, edges, ngay, at, limited }) {
     }
   }
   for (const o of out) for (const v of Object.values(o)) if (Array.isArray(v) && v[0]?.['@id']) v.sort((a, b) => (a['@id'] < b['@id'] ? -1 : a['@id'] > b['@id'] ? 1 : 0))
+  const snapshotId = iri(`Snapshot:${ngay ?? 'current'}${at ? `:${at}` : ''}`)
   return {
-    '@context': CONTEXT, 'dct:created': at, 'placetflow:asOf': ngay ?? null, 'placetflow:limited': Boolean(limited), '@graph': [...out, ...members],
+    '@context': CONTEXT, '@id': snapshotId, '@type': ['dcat:Dataset', 'prov:Entity'],
+    'dct:created': at, 'placetflow:asOf': ngay ?? null, 'placetflow:limited': Boolean(limited), '@graph': [...out, ...members],
   }
 }
 

@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Approval, single-gate approval and staff blocks: who acts, then the decisions (approval) or the fields to fill (staff). -->
 <script setup>
-import { computed, ref } from 'vue'
-import { t } from '../../../core/terms.js'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { T, t } from '../../../core/terms.js'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
@@ -21,9 +21,13 @@ import GroupPicker from './GroupPicker.vue'
 import VariablePicker from './VariablePicker.vue'
 import { formProps } from './form-props.js'
 
-const props = defineProps(formProps)
+const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])
 const builder = ref(false)
+const whoBox = ref(null)
+const whoFixed = ref(null)
+const groupPicker = ref(null)
+const resultSelect = ref(null)
 const sentence = computed(() => approvalSentence(props.node, props.graph, props.catalog))
 const id = computed(() => props.node.id)
 const eligible = computed(() => eligibleOutputs(props.graph, props.catalog, props.dataMap, props.node.id))
@@ -44,15 +48,35 @@ function decide(d, on) {
   const edges = on ? [] : props.graph.edges.filter((e) => e.source === id.value && e.port === d).map((e) => ({ op: 'removeEdge', id: e.id }))
   emit('ops', [...edges, set('decisions', decisions)])
 }
+
+const focusGroups = computed(() => props.focusTarget?.section === 'groups' && !fromColumn.value && !byResult.value)
+const focusWho = computed(() => Boolean(props.focusTarget?.section))
+
+async function applyFocus() {
+  const sec = props.focusTarget?.section
+  if (!sec) return
+  await nextTick()
+  await nextTick()
+  whoBox.value?.scrollIntoView?.({ block: 'center' })
+  if (sec === 'groups' && !fromColumn.value && !byResult.value) groupPicker.value?.focusFirst?.()
+  else if (sec === 'result' && byResult.value) resultSelect.value?.focus?.()
+  else whoFixed.value?.focus?.()
+}
+onMounted(applyFocus)
+watch(() => props.focusTarget, applyFocus)
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
+    <div v-if="focusTarget?.title" class="rounded-card border border-blue/30 bg-blue-tint px-3 py-2 text-small">
+      <p class="font-semibold text-blue-deep">{{ focusTarget.title }}</p>
+      <p v-if="focusTarget.detail" class="text-slate">{{ focusTarget.detail }}</p>
+    </div>
     <p v-if="node.kind !== 'staff'" id="i-appr-sentence" class="rounded-card bg-canvas p-3 text-body">{{ sentence }}</p>
-    <fieldset class="flex flex-col gap-2">
+    <fieldset ref="whoBox" class="flex flex-col gap-2" :class="focusWho && 'rounded-card border border-blue bg-blue-tint/35 p-3'">
       <legend class="text-small font-medium">Ai duyệt</legend>
       <label class="flex items-center gap-2 text-body">
-        <input id="i-who-fixed" type="radio" name="i-who" :checked="!fromColumn && !byResult" @change="emit('ops', [set('groupFrom', null)])" />
+        <input ref="whoFixed" id="i-who-fixed" :data-autofocus="focusWho && !focusGroups && !(focusTarget?.section === 'result' && byResult) ? '' : undefined" type="radio" name="i-who" :checked="!fromColumn && !byResult" @change="emit('ops', [set('groupFrom', null)])" />
         Nhóm cố định
       </label>
       <label class="flex items-center gap-2 text-body">
@@ -66,12 +90,12 @@ function decide(d, on) {
       </label>
       <template v-if="byResult">
         <UiField id="i-who-result-out" label="Kết quả Quy tắc tính">
-          <UiSelect id="i-who-result-out" compact aria-label="Kết quả Quy tắc tính" :options="resultOptions" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
+          <UiSelect ref="resultSelect" id="i-who-result-out" compact :autofocus="focusTarget?.section === 'result'" aria-label="Kết quả Quy tắc tính" :options="resultOptions" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
         </UiField>
         <p v-if="!usable" id="i-who-result-bad" class="text-small text-red-deep">{{ `Kết quả này không còn dùng được để chọn ${t('nguoiDuyet')}.` }}</p>
         <ApprovalValues :output="resultOut" :graph="graph" :catalog="catalog" />
       </template>
-      <GroupPicker v-else-if="!fromColumn" id-prefix="i-grp" legend="Nhóm" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
+      <GroupPicker v-else-if="!fromColumn" ref="groupPicker" id-prefix="i-grp" legend="Nhóm" :autofocus-first="focusGroups" :choices="roleChoices(catalog.roles)" :model-value="node.props.groups ?? []"
         @change="emit('ops', [set('groups', $event.length ? $event : null)])" />
       <UiField v-else id="i-from" label="Cột dữ liệu">
         <VariablePicker id="i-from" label="Cột dữ liệu" :vars="columns" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
@@ -87,6 +111,13 @@ function decide(d, on) {
         Cho phép yêu cầu bổ sung
       </label>
     </template>
+    <div v-if="node.kind !== 'staff'" class="flex flex-col gap-1">
+      <label class="flex items-center gap-2 text-body">
+        <input id="i-confirm" type="checkbox" :checked="node.props.confirm === 'passkey'" @change="emit('ops', [set('confirm', $event.target.checked ? 'passkey' : null)])" />
+        Yêu cầu xác nhận bằng vân tay / Face ID (passkey)
+      </label>
+      <small class="text-micro text-fog">{{ T('nguoiDuyet') }} cần đăng ký passkey trên thiết bị của mình.</small>
+    </div>
     <label v-if="node.kind !== 'staff'" class="flex items-center gap-2 text-body">
       <input id="i-exc" type="checkbox" :checked="node.props.exceptionNote" @change="emit('ops', [set('exceptionNote', $event.target.checked)])" />
       Ghi lý do khi duyệt ngoại lệ

@@ -6,7 +6,9 @@ import { expenseConfig, requestFacts } from './expense.js'
 import { impactOf } from './impact.js'
 import { vnToday } from './dates.js'
 import { varsOf } from '../requests/instances.js'
+import { keyOf } from '../workflow/system.js'
 import { goiYOf } from '../tro-ly/goi-y.js'
+import { nguonCu } from './nguon-cu.js'
 // The suggestion as the reviewer saw it, kept with the decision (Hộp đen counts how often it was followed).
 const sealedGoiY = ({ muc, ketLuan, chips }) => ({ muc, ketLuan, chips: chips.map(({ ma, muc: m, nhan }) => ({ ma, muc: m, nhan })) })
 
@@ -17,6 +19,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
   const starts = new Map()
   const slices = new Map()
   let version = null
+  let nguonRows = null
   const remember = (map, key, value) => {
     if (map.size >= CACHE) map.delete(map.keys().next().value)
     map.set(key, value)
@@ -36,6 +39,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     if ((state?.version ?? null) !== version) {
       version = state?.version ?? null
       slices.clear()
+      nguonRows = null
     }
     return state
   }
@@ -49,8 +53,20 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     return slice?.state?.version === version ? remember(slices, key, slice) : slice
   }
 
+  // shortcut: rows cached per graph version, so a read failure that changes no data shows after the next sync that does.
+  async function nguonCuFor(svc) {
+    try {
+      nguonRows ??= await Promise.all([gw(svc, '/data/nguon_ngoai?select=slug,ten,phong_ban,doc_luc,loi,loi_luc'),
+        gw(svc, '/data/ekg_nguon?view=like.ngoai_*&trang_thai=eq.hoat-dong&select=view')])
+      return nguonCu({ nguon: nguonRows[0], dangKy: nguonRows[1].map((r) => r.view), today: today() })
+    } catch (e) {
+      log.warn({ err: e, detail: e.detail }, 'stale sources unreadable')
+      return []
+    }
+  }
+
   async function factsOf(svc, task, vars) {
-    return requestFacts({ pid: task.processInstanceId, processKey: String(task.processDefinitionId ?? '').split(':')[0], vars,
+    return requestFacts({ pid: task.processInstanceId, processKey: keyOf(task.processDefinitionId), vars,
       startedAt: await startOf(svc, task.processInstanceId) })
   }
 
@@ -68,12 +84,13 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     const impact = await compute(svc, user, task, vars, state)
     if (!impact) return null
     return { level: impact.level, summary: tomTat ? await narrate(impact) : null, budget: impact.budget, factors: impact.factors, graph: impact.graph,
-      goiY: goiYOf(impact), syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+      goiY: goiYOf(impact, await nguonCuFor(svc)), syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
   }
 
   // What the reviewer was shown, for the decision black box (spec 3): the same facts and factors as impactFor, without the
   // narration. Never throws: a graph that cannot be read is recorded as such.
-  async function sealFor(user, task, vars) {
+  // extra: the device evidence of the decision ({ xacThuc, thietBi }), merged into the body as is.
+  async function sealFor(user, task, vars, extra = {}) {
     if (!expenseConfig(vars)) return null
     const decider = { username: user.username, name: user.name ?? user.username }
     // Its own read, independent of the impact: a failure here only marks the clauses as unreadable.
@@ -92,15 +109,16 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       const request = await factsOf(svc, task, vars)
       const impact = request && await compute(svc, user, task, vars, state, request)
       if (!impact) throw new Error('request facts unreadable')
+      const cu = await nguonCuFor(svc)
       return { v: 1, request: { pid: task.processInstanceId, key: request.key, title: request.label, amount: request.amount, unit: request.unit, category: request.category },
-        decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) },
+        decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error), ...(cu.length && { nguonCu: cu }) },
         impact: { level: impact.level, budget: impact.budget,
           factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })),
-          goiY: sealedGoiY(goiYOf(impact)) },
-        ...clauses }
+          goiY: sealedGoiY(goiYOf(impact, cu)) },
+        ...clauses, ...extra }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
-      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định', ...clauses }
+      return { v: 1, request: { pid: task.processInstanceId }, decider, step: task.name, graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định', ...clauses, ...extra }
     }
   }
 

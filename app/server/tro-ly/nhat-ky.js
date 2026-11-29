@@ -5,7 +5,7 @@
 export const KEEP_DAYS = 180
 const DAY = 86_400_000
 const WEEK_ROWS = 2000
-export const KENH = ['web', 'rieng', 'kenh', 'lenh']
+export const KENH = ['web', 'rieng', 'kenh', 'lenh', 'mcp']
 export const KET_QUA = ['tra-loi', 'khong-du', 'gioi-han', 'ban', 'loi', 'chua-lien-ket']
 
 export function createNhatKy({ gw, bffToken, log, now = Date.now }) {
@@ -40,7 +40,7 @@ export function createNhatKy({ gw, bffToken, log, now = Date.now }) {
 
   // shortcut: the week's figures come from at most WEEK_ROWS rows; compute them in SQL if an organization asks more than that.
   function tuan(user) {
-    const q = new URLSearchParams({ select: 'lenh,cach,ket_qua,ms', at: `gte.${new Date(now() - 7 * DAY).toISOString()}`, limit: String(WEEK_ROWS) })
+    const q = new URLSearchParams({ select: 'lenh,cach,ket_qua,ms', kenh: 'neq.mcp', at: `gte.${new Date(now() - 7 * DAY).toISOString()}`, limit: String(WEEK_ROWS) })
     return gw(user.token, `/data/tro_ly_nhat_ky_xem?${q}`)
   }
 

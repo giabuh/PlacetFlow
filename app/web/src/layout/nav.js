@@ -20,14 +20,19 @@ export const pages = (reviewer = true) => ({
   hopDen: { title: 'Hộp đen quyết định', desc: `Mỗi quyết định duyệt, từ chối hay yêu cầu bổ sung được niêm phong cùng tác động lúc đó, để kiểm tra lại về sau.` },
   theoNgay: { title: 'Tổ chức theo ngày', desc: `Xem ${t('donVi')}, người đứng đầu, hạn mức và số liệu chi tiêu như tại một ngày trong quá khứ.` },
   banSao: { title: 'Bản sao số', desc: 'Toàn cảnh tổ chức như đồ thị tri thức đang giữ: tìm, mở từng mục, xem như tại một ngày và xuất theo chuẩn mở.' },
+  xemTep: { title: 'Xem tệp dữ liệu liên kết', desc: 'Mở tệp JSON-LD hoặc NGSI-LD ngay trong trình duyệt: kiểm tra tệp, xem từng mục và các liên kết của nó.' },
   // alias: the page's older name, still found by the quick search.
   quyChe: { title: 'Quy chế', desc: `Quy chế nội bộ tách thành các Điều, điều nào đã có luật thực thi và phiên bản mới ảnh hưởng ${t('quyTrinh')} nào.` },
   thayDoi: { title: 'Tác động thay đổi', desc: `Một thay đổi của ${t('quyTrinh')} chạm bước, luật, quy chế và ${t('hoSo')} đang chạy nào; đường đi thực tế so với thiết kế.` },
   insights: { title: 'Vướng mắc', desc: `Lý do ${t('hoSo')} bị trả về hoặc từ chối lặp lại nhiều lần, và luật có thể rút ra từ đó.` },
+  xacNhan: { title: 'Xác nhận việc trợ lý AI chuẩn bị', desc: 'Xem việc trợ lý AI bên ngoài đã chuẩn bị, rồi xác nhận hoặc bỏ.' },
+  ketNoiAI: { title: 'Kết nối trợ lý AI', desc: 'Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn.' },
   settings: { title: 'Cài đặt', desc: 'Tên tổ chức, từ ngữ dùng trên giao diện và cài gói ngành.' },
   admin: { title: `Quản lý ${t('quyTrinh')}`, desc: `Tạo ${t('quyTrinh')} trên khung vẽ, sửa ${t('quyTrinh')} đã có và theo dõi tình trạng các ${t('quyTrinh')} đang chạy.` },
   users: { title: 'Người dùng', desc: 'Tài khoản, vai trò và trạng thái đăng nhập.' },
   units: { title: T('donVi'), desc: `Các ${t('donVi')}, ${t('nguoiDuyet')} và số người.` },
+  passkey: { title: 'Passkey của tôi', desc: 'Đăng ký vân tay hoặc Face ID để xác nhận các bước quan trọng.' },
+  plugins: { title: 'Plugin', desc: 'Cài, bật, tắt plugin và cấp secret cho dịch vụ plugin.' },
   roles: { title: 'Vai trò', desc: 'Nhóm duyệt và tên hiển thị của vai trò.' },
   system: { title: 'Trạng thái hệ thống', desc: 'Sức khỏe các dịch vụ lõi, đo lúc bạn mở trang.' },
   canvas: { title: `Khung vẽ ${t('quyTrinh')}`, desc: `Vẽ và sửa ${t('quyTrinh')} bằng các khối.` },
@@ -54,7 +59,7 @@ export function canReview(roles, catalog) {
 export const tasksTitle = (reviewer = true) => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
 // Lucide icon name of each sidebar item (drawn by NavIcon.vue).
-const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
+const ICON = { overview: 'layout-dashboard', tasks: 'inbox', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id, extra = {}, reviewer) => ({ id, title: pages(reviewer)[id].title, icon: ICON[id], ...extra })
 const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, reviewer)
 
@@ -63,7 +68,7 @@ const withCount = (id, n, reviewer) => item(id, n > 0 ? { count: n } : {}, revie
 export const hubs = () => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
   operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc']] },
-  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['lienThong', 'Liên thông dữ liệu']] },
+  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['lienThong', 'Liên thông dữ liệu'], ['xemTep', 'Xem tệp']] },
   users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name) => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0]
@@ -82,13 +87,13 @@ export function shown(id, { roles, reviewer, hasInsights, lienThong = false, cap
     // Vướng mắc reads the lessons of a process: its admins act on them, its reviewers read them. #/bai-hoc is the old address.
     case 'insights': case 'baiHoc': return admin || !!hasInsights
     case 'overview': return leaders || reviewer !== false
-    case 'docs': return capPhat === true
+    case 'docs': return board || capPhat === true
     // The black box answers leaders and process admins only (hop-den-routes.js).
     case 'hopDen': return leaders
-    case 'banSao': case 'quyChe': return leaders
+    case 'banSao': case 'xemTep': case 'quyChe': return leaders
     case 'lienThong': return !!lienThong
     case 'settings': return board
-    case 'users': case 'units': case 'roles': case 'system': return roles.includes('quan-tri-he-thong')
+    case 'users': case 'units': case 'roles': case 'system': case 'plugins': return roles.includes('quan-tri-he-thong')
     default: return false
   }
 }
@@ -109,7 +114,7 @@ export function navGroups(ctx) {
   const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), processes.length && withCount('catalog', processes.length), item('mine'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub) => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub] }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
-  const system = [hubItem('users'), ...['units', 'system', 'settings'].filter((id) => shown(id, ctx)).map((id) => item(id))]
+  const system = [hubItem('users'), ...['units', 'system', 'plugins', 'settings'].filter((id) => shown(id, ctx)).map((id) => item(id))]
   return [[WORK, work], [DESIGN, design], [SYSTEM, system]]
     .map(([label, items]) => ({ label, items: items.filter(Boolean) }))
     .filter((g) => g.items.length)
@@ -140,7 +145,7 @@ export function routeOfItem(id, ctx) {
 }
 
 // "Group / page"; on a task, a started process or a tracked request, `extra` (its name) replaces the group.
-const GROUP_OF = { hopDen: DESIGN, hopDenChiTiet: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, settings: SYSTEM, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM }
+const GROUP_OF = { hopDen: DESIGN, hopDenChiTiet: DESIGN, canvas: DESIGN, canvasOpen: DESIGN, settings: SYSTEM, users: SYSTEM, units: SYSTEM, roles: SYSTEM, system: SYSTEM, plugins: SYSTEM }
 export function crumbOf(route, extra, reviewer) {
   const map = pages(reviewer)
   const page = map[pageOf(route)].title

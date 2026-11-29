@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The branch block's Tổng quan: a read-only sentence per branch, and the editor (BranchForm) dialog, opened by openSetup. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import { branchWord, valueNamer } from '../model/labels.js'
 import { labelsFor, labelCtx } from '../model/label-ctx.js'
@@ -13,7 +13,13 @@ const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 // Opens only through openSetup, never on selecting the block.
 const open = ref(false)
-defineExpose({ openSetup: () => { open.value = true } })
+const target = shallowRef(null)
+let seq = 0
+function openSetup(focus = null) {
+  target.value = focus ? { ...focus, _seq: ++seq } : null
+  open.value = true
+}
+defineExpose({ openSetup })
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const valueOf = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
 const rows = computed(() => props.node.props.rows)
@@ -31,8 +37,8 @@ const sentence = (r) => r.when.map((c) => sentenceOf(c, labelOf.value, valueOf.v
     <section v-if="node.props.otherwise" class="flex flex-col gap-1">
       <h3 id="i-bs-otherwise" class="text-label font-semibold uppercase tracking-wider text-fog">Còn lại</h3>
     </section>
-    <UiDialog full info :open="open" title="Điều kiện chuyển nhánh" @close="open = false">
-      <BranchForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />
+    <UiDialog full info :open="open" title="Điều kiện chuyển nhánh" @close="(open = false, target = null)">
+      <BranchForm v-if="open" v-bind="props" :focus-target="target" @ops="emit('ops', $event)" />
     </UiDialog>
   </div>
 </template>

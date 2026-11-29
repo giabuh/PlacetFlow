@@ -1,0 +1,104 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup>
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import UiAlert from '../../../ui/UiAlert.vue'
+import UiButton from '../../../ui/UiButton.vue'
+import { api } from '../../../core/api.js'
+import FileImage from './FileImage.vue'
+
+const props = defineProps({ id: String, task: { type: String, default: '' } })
+const value = defineModel({ type: String, default: '' })
+const canvas = ref(null)
+const drawn = ref(false)
+const busy = ref(false)
+const error = ref('')
+let ctx = null
+let last = null
+let timer = null
+let strokes = 0
+
+// The stored PNG is evidence: paper and ink stay the same whatever theme the signer uses.
+const PAPER = 'white'
+const INK = 'black'
+function reset() {
+  ctx.fillStyle = PAPER
+  ctx.fillRect(0, 0, canvas.value.width, canvas.value.height)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 3
+  ctx.lineCap = ctx.lineJoin = 'round'
+  drawn.value = false
+}
+onBeforeUnmount(() => clearTimeout(timer))
+onMounted(() => {
+  ctx = canvas.value.getContext('2d')
+  reset()
+})
+const at = (e) => {
+  const r = canvas.value.getBoundingClientRect()
+  return [((e.clientX - r.left) * canvas.value.width) / r.width, ((e.clientY - r.top) * canvas.value.height) / r.height]
+}
+function down(e) {
+  canvas.value.setPointerCapture(e.pointerId)
+  last = at(e)
+  ctx.beginPath()
+  ctx.fillStyle = INK
+  ctx.arc(...last, 1.5, 0, 7)
+  ctx.fill()
+  drawn.value = true
+}
+function move(e) {
+  if (!last) return
+  const p = at(e)
+  ctx.beginPath()
+  ctx.moveTo(...last)
+  ctx.lineTo(...p)
+  ctx.stroke()
+  last = p
+  drawn.value = true
+}
+const up = () => {
+  if (!last) return
+  last = null
+  strokes++
+  clearTimeout(timer)
+  timer = setTimeout(save, 600) // upload when the stroke settles, so the value is always current
+}
+
+async function save() {
+  if (!drawn.value || busy.value) return
+  error.value = ''
+  busy.value = true
+  const seen = strokes
+  try {
+    const blob = await new Promise((ok) => canvas.value.toBlob(ok, 'image/png'))
+    const { key } = await api('/files', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/png', 'X-File-Name': 'ky-tay.png' } })
+    value.value = key
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    busy.value = false
+  }
+  if (strokes !== seen && !error.value) save() // drawn during the upload: send the newer picture
+}
+function clear() {
+  strokes++
+  clearTimeout(timer)
+  reset()
+  value.value = ''
+  error.value = ''
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-2">
+    <canvas v-show="!value" :id="props.id" ref="canvas" width="600" height="240" aria-label="Khung ký tay: dùng ngón tay hoặc bút để ký"
+      class="aspect-5/2 w-full touch-none rounded-md border border-ash bg-canvas" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"></canvas>
+    <FileImage v-if="value" :file-key="value" :task="task" alt="Chữ ký tay đã lưu" />
+    <p v-if="busy" class="text-small text-fog" role="status">Đang lưu chữ ký…</p>
+    <p v-else-if="!value" class="text-small text-fog">Đây là bằng chứng xác nhận bằng nét ký tay, không phải chữ ký số.</p>
+    <UiAlert v-if="error" tone="error">{{ error }}</UiAlert>
+    <div class="flex flex-wrap gap-2">
+      <UiButton :disabled="busy" class="min-h-11" @click="clear">{{ value ? 'Ký lại' : 'Xóa nét ký' }}</UiButton>
+    </div>
+  </div>
+</template>

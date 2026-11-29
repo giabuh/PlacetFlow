@@ -79,7 +79,8 @@ test('both realms use the Vietnamese login theme, which names no organization', 
   // The realm is imported once: a name changed in the app could not follow it here.
   const messages = readFileSync(new URL('themes/placetflow/login/messages/messages_vi.properties', dir), 'utf8')
   for (const line of ['loginTitle=Đăng nhập', 'loginTitleHtml=Đăng nhập', 'loginAccountTitle=Đăng nhập']) assert.ok(messages.includes(line), line)
-  assert.ok(!messages.includes('{0}'))
+  // {0} is the client name on the consent page (or the account in differentUserAuthenticated); the login titles must not take any.
+  assert.ok(!messages.split('\n').some(l => l.includes('{0}') && !/^(oauthGrant|differentUserAuthenticated)/.test(l)))
 })
 
 const saUser = (realm, client) => realm.users.find(u => u.serviceAccountClientId === client)
@@ -117,8 +118,9 @@ test('placetflow-users is a service client only', { skip }, () => {
 test('placetflow-users service account has user rights and manage-realm', { skip }, () => {
   for (const realm of [demo, sach]) {
     const roles = saUser(realm, 'placetflow-users').clientRoles['realm-management']
-    assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm', 'manage-realm'].includes(r)), roles.join())
-    for (const r of ['view-users', 'query-users', 'manage-users', 'manage-realm']) assert.ok(roles.includes(r), r)
+    // view-clients/manage-clients: plugin clients (the gateway keeps them to plugin-* clients, platform/apisix/apisix.yaml).
+    assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm', 'manage-realm', 'view-clients', 'manage-clients'].includes(r)), roles.join())
+    for (const r of ['view-users', 'query-users', 'manage-users', 'manage-realm', 'view-clients', 'manage-clients']) assert.ok(roles.includes(r), r)
   }
 })
 

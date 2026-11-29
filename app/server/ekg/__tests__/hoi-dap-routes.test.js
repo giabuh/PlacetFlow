@@ -11,7 +11,8 @@ const list = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
 async function harness(t) {
   const state = { review: true, vars: VARS, seen: [],
     task: { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null } }
-  const gw = async (_token, path) => {
+  const gw = async (_token, path, opts = {}) => {
+    if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
     if (path === '/workflow/runtime/tasks/t1') return state.task
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-mkt' }]
     if (path.startsWith('/workflow/form/form-data?taskId=')) {

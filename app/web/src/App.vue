@@ -27,15 +27,20 @@ import Users from './features/org/Users.vue'
 import Units from './features/org/Units.vue'
 import Roles from './features/org/Roles.vue'
 import SystemStatus from './features/system/SystemStatus.vue'
+import PluginAdmin from './features/system/PluginAdmin.vue'
 import Settings from './features/org/Settings.vue'
 import BanDo from './features/ekg/BanDo.vue'
 import BaiHoc from './features/bai-hoc/BaiHoc.vue'
+import Passkey from './features/account/Passkey.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
+import XemTep from './features/ban-sao/XemTep.vue'
 import QuyChe from './features/quy-che/QuyChe.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
 import Apps from './features/integrations/Apps.vue'
+import KetNoiAI from './features/integrations/KetNoiAI.vue'
+import XacNhan from './features/mcp/XacNhan.vue'
 import TrinhDien from './features/ban-sao/TrinhDien.vue'
 import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
@@ -58,8 +63,9 @@ const searchDocs = ref(null)
 const searchDocsError = ref(false)
 // The shared lists arrived once: until then an empty list means "not loaded yet", not "nothing there".
 const loaded = ref(false)
-// Whether the user's group issued papers: only then the Văn bản page (and documents in the quick search).
+// Whether the user gets the Văn bản page (and documents in quick search): Ban Giám đốc or a group that issued papers.
 const issuing = ref({ capPhat: false })
+const canSeeDocs = computed(() => roles.includes('ban-giam-doc') || issuing.value.capPhat)
 
 const run = createRun({ busy, error })
 provide(RUN, run)
@@ -80,7 +86,7 @@ provide(REFRESH, refresh)
 
 async function loadSearchDocs() {
   searchDocsError.value = false
-  if (!issuing.value.capPhat) return
+  if (!canSeeDocs.value) return
   try {
     searchDocs.value = await api('/documents')
   } catch {
@@ -115,6 +121,17 @@ async function reloadAll() {
 const toKnown = () => { if (!knownRoute(location.hash)) location.replace(routeOf('home')) }
 toKnown()
 const route = ref(parseRoute(location.hash))
+const connectionAllowed = ref(false)
+watch(() => route.value.name, async (name, _, onCleanup) => {
+  connectionAllowed.value = false
+  if (name !== 'ketNoiAI') return
+  let active = true
+  onCleanup(() => { active = false })
+  const result = await api('/apps').catch(() => null)
+  if (!active) return
+  connectionAllowed.value = !!result?.apps?.some(a => a.id === 'mcp')
+  if (!connectionAllowed.value) location.replace(routeOf('home'))
+}, { immediate: true })
 const onHash = () => {
   toKnown()
   route.value = parseRoute(location.hash)
@@ -167,17 +184,17 @@ const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tas
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.js shown).
 const allowed = computed(() => {
   if (route.value.name === 'admin') return roles.includes('quan-tri-quy-trinh')
-  if (['users', 'units', 'roles', 'system'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
+  if (['users', 'units', 'roles', 'system', 'plugins'].includes(route.value.name)) return roles.includes('quan-tri-he-thong')
   if (route.value.name === 'settings') return roles.includes('ban-giam-doc')
   if (['canvas', 'canvasOpen'].includes(route.value.name)) return roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
-  if (['banSao', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
-  if (route.value.name === 'docs') return !loaded.value || issuing.value.capPhat
+  if (route.value.name === 'docs') return !loaded.value || canSeeDocs.value
   return true
 })
 watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 'overview' ? 'mine' : 'home')) }, { immediate: true })
@@ -230,8 +247,8 @@ onBeforeUnmount(() => {
 
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
-  <Apps v-else-if="route.name === 'home'" :user="user" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
-  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
+  <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
+  <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="hubTabs?.tabs.length > 1" :tabs="hubTabs.tabs" :current="route.name" />
@@ -254,19 +271,24 @@ onBeforeUnmount(() => {
     <Documents v-if="route.name === 'docs'" :busy="busy" />
     <Operations v-if="route.name === 'operations' && allowed" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <BanDo v-if="route.name === 'lienThong' && loaded && allowed" :quan-tri="lienThong.quanTri" :ban-do="lienThong.banDo !== false" :busy="busy" />
+    <Passkey v-if="route.name === 'passkey'" />
     <HopDen v-if="['hopDen', 'hopDenChiTiet'].includes(route.name) && allowed" :seq="route.params.seq" :username="user.username" :busy="busy" />
+    <KetNoiAI v-if="route.name === 'ketNoiAI' && connectionAllowed" />
+    <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
+    <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
-    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :draft="route.query.nhap" :user-roles="roles" :username="user.username" :busy="busy" />
+    <Canvas v-if="['canvas', 'canvasOpen'].includes(route.name) && allowed" :key="route.params.key ?? 'moi'" :process-key="route.params.key" :describe="route.query['mo-ta']" :draft="route.query.nhap" :server-draft="route.query['ban-nhap']" :user-roles="roles" :username="user.username" :busy="busy" />
     <Users v-if="route.name === 'users' && allowed" :roles="roleCatalog" :busy="busy" />
     <Units v-if="route.name === 'units' && allowed" :roles="roleCatalog" :busy="busy" />
     <Roles v-if="route.name === 'roles' && allowed" :busy="busy" />
     <SystemStatus v-if="route.name === 'system' && allowed" :user-roles="roles" :busy="busy" />
+    <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
-    :handled="handled" :documents="issuing.capPhat ? searchDocs : []" :documents-error="searchDocsError"
+    :handled="handled" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
 </template>

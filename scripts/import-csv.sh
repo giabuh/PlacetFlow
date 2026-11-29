@@ -10,7 +10,10 @@ file=${2:?usage: $0 <table> <file.csv>}
 [ -f "$file" ] || { echo "No such file: $file" >&2; exit 1; }
 set -a; . ./.env; set +a
 
-BASE=${PLACETFLOW_URL:-http://localhost:9080}
+BASE=${PLACETFLOW_URL:-${PUBLIC_URL:-http://localhost:${GATEWAY_PORT:-9080}}}
+# A wrong address used to end the script with no word (curl -f under set -e), or reach another stack on 9080.
+[ "$(curl -s -o /dev/null --connect-timeout 5 -w '%{http_code}' "$BASE/auth/realms/placetflow")" = 200 ] || {
+  echo "Không gọi được PlacetFlow ở $BASE: đặt PLACETFLOW_URL (hoặc PUBLIC_URL) trong .env thành địa chỉ cổng, ví dụ http://localhost:9080." >&2; exit 1; }
 token=$(curl -sf "$BASE/auth/realms/placetflow/protocol/openid-connect/token" \
   -d grant_type=client_credentials -d client_id=placetflow-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token) \

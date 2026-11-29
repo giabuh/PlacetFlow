@@ -147,10 +147,12 @@ test('the categories of a warning come from the lessons, not only the top three'
 
 test('ruleInDmn finds the added row on the right inputs', () => {
   const base = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.dieu-kien.dmn', import.meta.url), 'utf8')
-  const rule = (cat, amt, out) => `<rule id="r3"><inputEntry id="r3i1"><text>-</text></inputEntry><inputEntry id="r3i2"><text>-</text></inputEntry>` +
-    `<inputEntry id="r3i3"><text>${cat}</text></inputEntry><inputEntry id="r3i4"><text>${amt}</text></inputEntry><outputEntry id="r3o1"><text>${out}</text></outputEntry></rule>`
-  const withRow = (r) => base.replace('<output ', '<input id="i3" label="Loại chi"><inputExpression id="e3" typeRef="string"><text>loaiChi</text></inputExpression></input>' +
-    '<input id="i4" label="Số tiền"><inputExpression id="e4" typeRef="number"><text>soTien</text></inputExpression></input><output ').replace('</decisionTable>', `${r}</decisionTable>`)
+  const n = (base.match(/<input /g) ?? []).length
+  const pad = Array.from({ length: n }, (_, i) => `<inputEntry id="r9i${i + 1}"><text>-</text></inputEntry>`).join('')
+  const rule = (cat, amt, out) => `<rule id="r9">${pad}` +
+    `<inputEntry id="r9i${n + 1}"><text>${cat}</text></inputEntry><inputEntry id="r9i${n + 2}"><text>${amt}</text></inputEntry><outputEntry id="r9o1"><text>${out}</text></outputEntry></rule>`
+  const withRow = (r) => base.replace('<output ', `<input id="i${n + 1}" label="Loại chi"><inputExpression id="e${n + 1}" typeRef="string"><text>loaiChi</text></inputExpression></input>` +
+    `<input id="i${n + 2}" label="Số tiền"><inputExpression id="e${n + 2}" typeRef="number"><text>soTien</text></inputExpression></input><output `).replace('</decisionTable>', `${r}</decisionTable>`)
   const q = { categoryField: 'loaiChi', category: 'thiet-bi', amountField: 'soTien', min: 21_000_000, text: 'Cần báo giá' }
   const ok = withRow(rule('== &quot;thiet-bi&quot;', '&gt;= 21000000', '&quot;Cần báo giá&quot;'))
   assert.equal(ruleInDmn(ok, q), true)

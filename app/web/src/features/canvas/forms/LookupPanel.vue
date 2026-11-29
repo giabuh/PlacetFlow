@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The lookup block's Tổng quan: what each source is looked up by (the sources and columns themselves are the facts rows), and the editor (LookupForm) dialog, opened by openSetup. -->
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { t } from '../../../core/terms.js'
 import { GUIDE_URL } from '../model/guide.js'
 import UiDialog from '../../../ui/UiDialog.vue'
@@ -16,7 +16,17 @@ const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 // Opens only through openSetup, never on selecting the block.
 const open = ref(false)
-defineExpose({ openSetup: () => { open.value = true } })
+const focusTarget = shallowRef(null)
+let seq = 0
+function openSetup(target = null) {
+  focusTarget.value = target ? { ...target, _seq: ++seq } : null
+  open.value = true
+}
+function close() {
+  open.value = false
+  focusTarget.value = null
+}
+defineExpose({ openSetup })
 const ctx = computed(() => labelCtx(props.catalog))
 const sorted = computed(() => byOrder(props.graph.lookups))
 // The label the editor's "Tra theo" shows for this lookup, a stale value included.
@@ -33,8 +43,8 @@ const fromLabel = (i, l) => fromChoices(props.graph, props.catalog, i, l.from).f
       <p :id="`i-lks-${i}-from`" class="text-body">Tra theo: {{ fromLabel(i, l) }}</p>
       <p :id="`i-lks-${i}-col`" class="text-body">Dò cột: {{ columnLabel(ctx, l.view, l.column) }}</p>
     </section>
-    <UiDialog full info :open="open" title="Nguồn dữ liệu" @close="open = false">
-      <LookupForm v-if="open" v-bind="props" @ops="emit('ops', $event)" />
+    <UiDialog full info :open="open" title="Nguồn dữ liệu" @close="close">
+      <LookupForm v-if="open" v-bind="props" :focus-target="focusTarget" @ops="emit('ops', $event)" />
     </UiDialog>
   </div>
 </template>

@@ -2,7 +2,7 @@
 <!-- The selected block's panel: its name and one Thiết lập button on top, then Tổng quan, Dữ liệu and Lỗi. The kind's dialog opens from the button
      or from outside (openSetup). Changes leave as graph ops. -->
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { T, t } from '../../../core/terms.js'
 import { canvasNoteText } from '../model/assistant.js'
 import { blockFacts } from '../model/block-facts.js'
@@ -28,6 +28,7 @@ import FactRow from './FactRow.vue'
 import RuleForm from '../forms/RuleForm.vue'
 import ScreeningPanel from '../forms/ScreeningPanel.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
+import PluginPanel from '../forms/PluginPanel.vue'
 import WritePanel from '../forms/WritePanel.vue'
 import { formProps } from '../forms/form-props.js'
 import FindingActions from './FindingActions.vue'
@@ -40,10 +41,12 @@ const props = defineProps({ ...formProps, assistantNotes: { type: Array, default
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable'])
 const FORM = {
   approval: ApprovalPanel, approvalTask: ApprovalPanel, staff: ApprovalPanel, revise: RevisePanel, end: EndForm,
-  lookup: LookupPanel, screening: ScreeningPanel, issue: IssuePanel, issueTask: IssuePanel, rule: RuleForm, branch: BranchPanel, write: WritePanel,
+  lookup: LookupPanel, screening: ScreeningPanel, issue: IssuePanel, issueTask: IssuePanel, rule: RuleForm, branch: BranchPanel, write: WritePanel, plugin: PluginPanel,
 }
 // The rule block's popup (its first rules are read in the panel).
 const expanded = ref(false)
+const ruleTarget = shallowRef(null)
+let ruleSeq = 0
 // The name reads as text until the pencil is pressed.
 const naming = ref(false)
 const nameBox = ref(null)
@@ -56,17 +59,27 @@ const labelFor = computed(() => labelsFor(props.graph, props.catalog))
 const valueFor = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
 // The kind's own dialog opens only from the Thiết lập button or the screen's double-click, never on a plain selection.
 const builder = ref(false)
+const builderTarget = shallowRef(null)
+let builderSeq = 0
 const form = ref(null)
+const timerEditor = ref(null)
 const SETUP_ID = { rule: 'i-edit-rule', approval: 'i-open-approval', approvalTask: 'i-open-approval', staff: 'i-open-approval', start: 'i-open-builder',
   branch: 'i-open-branch', lookup: 'i-open-lookups', screening: 'i-open-screening', issue: 'i-open-issue', issueTask: 'i-open-issue', revise: 'i-open-revise' }
 const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
 // A revise block with no start field has nothing to pick, as its old button was hidden.
 const canSetup = computed(() => props.node.kind in SETUP_ID && !(props.node.kind === 'revise' && !startFields.value.length))
-function openSetup() {
+async function openSetup(target = null) {
+  if (target?.kind === 'name') { tab.value = 'set'; await editName(); return }
+  if (target?.kind === 'timer') { tab.value = 'set'; await nextTick(); timerEditor.value?.focus?.(target.focusPart); return }
+  if (target?.kind === 'write' || target?.kind === 'plugin') { tab.value = 'set'; await nextTick(); form.value?.openSetup?.(target); return }
   if (!canSetup.value) return
-  if (props.node.kind === 'rule') expanded.value = true
-  else if (props.node.kind === 'start') builder.value = true
-  else form.value?.openSetup?.()
+  if (props.node.kind === 'rule') {
+    ruleTarget.value = target ? { ...target, _seq: ++ruleSeq } : null
+    expanded.value = true
+  } else if (props.node.kind === 'start') {
+    builderTarget.value = target ? { ...target, _seq: ++builderSeq } : null
+    builder.value = true
+  } else form.value?.openSetup?.(target)
 }
 defineExpose({ openSetup })
 // The note shows as text; the pencil or "+ Thêm ghi chú" turns it into a box.
@@ -134,14 +147,14 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
       </div>
       <div v-if="TIMER_KINDS.has(node.kind)" class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">Hạn xử lý</h3>
-        <TimerEditor :graph="graph" :node="node" @ops="out($event)" />
+        <TimerEditor ref="timerEditor" :graph="graph" :node="node" @ops="out($event)" />
       </div>
       <div v-if="node.kind === 'start'" class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ `Biểu mẫu ${t('nguoiGui')}` }}</h3>
         <ul class="flex flex-col gap-1 text-body">
           <li v-for="f in node.props.fields" :key="f.id">{{ f.name?.trim() ? f.name : UNNAMED_FIELD }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
         </ul>
-        <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" @ops="out($event)" @close="builder = false" />
+        <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" :focus-target="builderTarget" @ops="out($event)" @close="(builder = false, builderTarget = null)" />
       </div>
       <template v-else-if="node.kind === 'rule'">
         <template v-if="ruleTable">
@@ -211,8 +224,8 @@ const setProps = (path, value) => out([{ op: 'setProps', id: props.node.id, path
         <ul class="mt-1 flex flex-col gap-1"><li v-for="(n, i) in notes" :key="i" class="text-body">{{ canvasNoteText(n) }}</li></ul>
       </section>
     </div>
-    <UiDialog full info :open="expanded" :title="node.name || titleOf(node.kind)" @close="expanded = false">
-      <RuleForm v-if="expanded" v-bind="bodyProps" @ops="out($event)" />
+    <UiDialog full info :open="expanded" :title="node.name || titleOf(node.kind)" @close="(expanded = false, ruleTarget = null)">
+      <RuleForm v-if="expanded" v-bind="bodyProps" :focus-target="ruleTarget" @ops="out($event)" />
     </UiDialog>
   </aside>
 </template>

@@ -3,12 +3,12 @@
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from '../errors.js'
 import { parseMeanings } from '../workflow/meanings.js'
-import { NS, parseXml, serializeXml, all, byTag, walk, dataObjects, processMeta, parseLookups, parseWrites, fieldHints } from '../workflow/bpmn.js'
+import { NS, DEVICE_KINDS, parseXml, serializeXml, all, byTag, walk, dataObjects, deviceFieldsOf, passkeyStepsOf, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints } from '../workflow/bpmn.js'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.js'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.js'
 import { DEFAULT_LABELS } from '../builder/build.js'
 import { CODE } from './output-values.js'
-import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable, writeProps } from './model.js'
+import { FORMAT, DECISION_ORDER, NODE_SIZE, NOTE_SIZE, FILE_PART, TIMER_KINDS, sortCanonical, hiddenRows, litValue, hiddenPlan, hiddenTable, writeProps, pluginProps } from './model.js'
 
 const PIN = /__[0-9a-f]{32}$/
 const BPMNDI = 'http://www.omg.org/spec/BPMN/20100524/DI'
@@ -17,6 +17,7 @@ const SPDX = /^SPDX-(License-Identifier|FileCopyrightText):\s*(.*)$/
 // COMPARE (validate.js) checks the shape; this reads its parts.
 const PARTS = /^\$\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*(==|!=|<=|>=|<|>)\s*('[^']*'|-?\d+|true|false)\s*\}$/
 const GROUP_VAR = /^\$\{([a-zA-Z_][a-zA-Z0-9_]*)\}$/
+const PORT_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
 const FORM_LABELS = { decision: 'Quyết định', comment: 'Ý kiến', exceptionNote: 'Lý do duyệt ngoại lệ' }
 
 const kids = (el, ns, name) => all(el?.childNodes).filter((c) => c.nodeType === 1 && (!ns || (c.namespaceURI === ns && c.localName === name)))
@@ -46,7 +47,31 @@ const fieldsOf = (el) => byTag(el, NS.flowable, 'formProperty').map((p) => {
   return { id: attr(p, 'id'), name: attr(p, 'name'), type, required: attr(p, 'required') === 'true',
     ...(type === 'enum' && { values: byTag(p, NS.flowable, 'value').map((v) => ({ id: attr(v, 'id'), name: attr(v, 'name') })) }) }
 })
-const canvasFields = (fields) => fields.map((f) => (f.id === 'attachment' && f.type === 'string' ? { ...f, type: 'file' } : f))
+// A string form property reads back as the system attachment, or as the device kind deviceFields gives its id.
+const canvasFields = (fields, kinds) => fields.map((f) => (f.type !== 'string' ? f : f.id === 'attachment' ? { ...f, type: 'file' } : kinds[f.id] ? { ...f, type: kinds[f.id] } : f))
+
+// Why deviceFields / passkeySteps cannot be drawn (the spec's read problems); passkey ids are checked once the blocks are known.
+function deviceReasons(objects, doc, nodes) {
+  const out = []
+  const parse = (name) => { try { return JSON.parse(objects[name]) } catch { return undefined } }
+  if (objects.deviceFields !== undefined) {
+    const o = parse('deviceFields')
+    if (o === null || typeof o !== 'object' || Array.isArray(o)) out.push('Khai báo mục thiết bị (deviceFields) không đọc được')
+    else {
+      const strings = new Set(byTag(doc, NS.flowable, 'formProperty').filter((p) => (attr(p, 'type') || 'string') === 'string').map((p) => attr(p, 'id')))
+      for (const [id, k] of Object.entries(o)) {
+        if (!DEVICE_KINDS.includes(k)) out.push(`Mục thiết bị "${id}" có kiểu "${String(k)}" chưa được hỗ trợ`)
+        else if (!strings.has(id)) out.push(`Khai báo mục thiết bị "${id}" không có mục chữ nào trong biểu mẫu`)
+      }
+    }
+  }
+  if (objects.passkeySteps !== undefined) {
+    const a = parse('passkeySteps')
+    if (!Array.isArray(a)) out.push('Khai báo bước cần passkey (passkeySteps) không đọc được')
+    else for (const id of a) if (!nodes.some((n) => n.id === id && (n.kind === 'approval' || n.kind === 'approvalTask'))) out.push(`Bước cần passkey "${String(id)}" không phải một bước duyệt`)
+  }
+  return out
+}
 
 // The approval form exactly as builder writes it, labels aside: null when it is anything else.
 function approvalForm(fields) {
@@ -169,7 +194,7 @@ function unresolvedOf(refs, lookups, owner) {
 }
 
 // The flow part of the graph: nodes, edges and notes, or the reasons the graph cannot hold them.
-function readFlow(proc, tables, lookups, screeningRule, dropped) {
+function readFlow(proc, tables, lookups, screeningRule, dropped, kinds, passkeys) {
   const els = kids(proc).filter((e) => e.namespaceURI === NS.bpmn)
   const FLOW_NODE = new Set(['startEvent', 'endEvent', 'userTask', 'serviceTask', 'exclusiveGateway', 'boundaryEvent'])
   const byId = new Map(els.filter((e) => FLOW_NODE.has(e.localName)).map((e) => [attr(e, 'id'), e]))
@@ -225,21 +250,21 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
 
   // Pass 1: the tasks and their folded gateways.
   for (const [id, el] of byId) {
-    if (is(el, 'startEvent')) add(el, 'start', { fields: canvasFields(fieldsOf(el)) })
+    if (is(el, 'startEvent')) add(el, 'start', { fields: canvasFields(fieldsOf(el), kinds) })
     else if (is(el, 'endEvent')) add(el, 'end', { outcome: outcomeOf(id) === 'approved' ? 'approved' : 'rejected' })
     else if (is(el, 'userTask')) {
       const fields = fieldsOf(el)
       // The writer gives a requester's step no candidate groups.
       if (fattr(el, 'assignee') && fattr(el, 'candidateGroups')) reasons.add(`${cap(stepRef(el))} chưa có loại khối tương ứng`)
       else if (fattr(el, 'assignee')) {
-        if (fields.every((f) => start.some((s) => s.id === f.id && s.type === f.type))) add(el, 'revise', { fields: canvasFields(fields) })
+        if (fields.every((f) => start.some((s) => s.id === f.id && s.type === f.type))) add(el, 'revise', { fields: canvasFields(fields, kinds) })
         else reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
       } else if (!fattr(el, 'candidateGroups')) reasons.add(`${cap(stepRef(el))} chưa có loại khối tương ứng`)
       else if (fields.some((f) => f.id === 'decision')) {
         const form = approvalForm(fields)
         if (!form) { reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`); continue }
         if (form.relabelled) relabelled.push(el)
-        const props = { ...groupsOf(el), decisions: form.decisions, exceptionNote: form.exceptionNote }
+        const props = { ...groupsOf(el), decisions: form.decisions, exceptionNote: form.exceptionNote, confirm: passkeys.has(id) ? 'passkey' : null }
         const [done] = out(id)
         const gw = out(id).length === 1 && done.cond === null ? byId.get(done.to) : null
         const gOut = gw ? out(attr(gw, 'id')) : []
@@ -253,7 +278,7 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
         internal.add(done.id)
         for (const [fid, c] of want) ports.set(fid, c.value)
       } else {
-        const staff = canvasFields(fields)
+        const staff = canvasFields(fields, kinds)
         if (staff.some((f) => f.type === 'file')) reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
         else add(el, 'staff', { ...groupsOf(el), fields: staff })
       }
@@ -263,7 +288,21 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
       else if (topic === 'lookup') add(el, 'lookup', {})
       else if (topic === 'ai-screen') add(el, 'screening', {})
       else if (topic === 'ghi-du-lieu') add(el, 'write', {})
-      else if (topic === 'issue-document') {
+      else if (topic.startsWith('plugin.')) {
+        const [to] = out(id)
+        const gw = out(id).length === 1 && to.cond === null ? byId.get(to.to) : null
+        const gid = attr(gw, 'id')
+        const gOut = gw ? out(gid) : []
+        const conds = gOut.map((f) => condOf(f.cond))
+        const folds = is(gw, 'exclusiveGateway') && inc(gid).length === 1 && !attr(gw, 'default')
+          && conds.every((c) => c?.var === `pl_${id}_port` && c.op === '==' && typeof c.value === 'string' && PORT_ID.test(c.value))
+          && new Set(conds.map((c) => c?.value)).size === gOut.length
+        if (!folds) { reasons.add(`${cap(stepRef(el))} có khối plugin chưa đọc được`); continue }
+        add(el, 'plugin', {}, { gateway: gid, toFlow: to.id, ports: conds.map((c) => c.value) })
+        claim(gid, id)
+        internal.add(to.id)
+        gOut.forEach((f, i) => ports.set(f.id, conds[i].value))
+      } else if (topic === 'issue-document') {
         const [to] = out(id)
         const gw = out(id).length === 1 && to.cond === null ? byId.get(to.to) : null
         const gid = attr(gw, 'id')
@@ -363,7 +402,7 @@ function readFlow(proc, tables, lookups, screeningRule, dropped) {
   return { reasons: [], nodes: [...nodes.values()], edges, notes, owner }
 }
 
-export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
+export function packageToGraph({ bpmn, dmns }, { sources, templates, plugins: installed }) {
   const doc = parse('BPMN', bpmn)
   const dmnDocs = dmns.map(({ name, xml }) => parse(name, xml))
   const unpin = (node) => { const t = node.textContent.trim(); if (PIN.test(t)) node.textContent = t.replace(PIN, '') }
@@ -384,14 +423,32 @@ export function packageToGraph({ bpmn, dmns }, { sources, templates }) {
   try { lookups = parseLookups(objects) } catch { /* a language failure already says why */ }
   let writes = []
   try { writes = parseWrites(objects) } catch { /* a language failure already says why */ }
+  let plugins = []
+  let pluginBad = null
+  try { plugins = parsePlugins(objects) } catch (e) { pluginBad = e.message }
   const has = (name) => objects[name] !== undefined
   const lines = (name) => String(objects[name] ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   const list = (name) => String(objects[name] ?? '').split(',').map((s) => s.trim()).filter(Boolean)
   const tables = readTables(dmnDocs, dmns, key)
   for (const t of tables) if (has('screeningRule') && t.key === objects.screeningRule) t.role = 'reasons'
 
-  const flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
-    : readFlow(proc, tables, lookups, objects.screeningRule, dropped)
+  let flow = language.length ? { reasons: language, nodes: [], edges: [], notes: [], owner: new Map() }
+    : readFlow(proc, tables, lookups, objects.screeningRule, dropped, deviceFieldsOf(doc), new Set(passkeyStepsOf(doc)))
+  const deviceBad = flow.reasons.length ? [] : deviceReasons(objects, doc, flow.nodes)
+  if (deviceBad.length) flow = { reasons: deviceBad, nodes: [], edges: [], notes: [], owner: new Map() }
+  // A plugin block with no readable declaration cannot be drawn: written back it would run another plugin or none.
+  const lost = flow.nodes.filter((n) => n.kind === 'plugin' && !plugins.some((x) => x.task === n.id)).map((n) => n.id)
+  if (!flow.reasons.length && (pluginBad || lost.length)) {
+    flow = { reasons: [pluginBad ?? 'Có khối plugin thiếu khai báo plugin_<mã bước>'], nodes: [], edges: [], notes: [], owner: new Map() }
+  }
+  for (const n of flow.nodes) if (n.kind === 'plugin') {
+    const p = plugins.find((x) => x.task === n.id)
+    n.props = pluginProps(p)
+    // An installed plugin of that topic names its ports, and the gateway's stay too: a same-major manifest that dropped a
+    // port must not make a deployed process unreadable.
+    const m = installed?.get(`plugin.${p.plugin}.v${p.major}`)
+    if (m) n.parts.ports = [...new Set([...m.ports.map((x) => x.id), ...n.parts.ports])]
+  }
   for (const n of flow.nodes) if (n.kind === 'write') {
     const w = writes.find((x) => x.task === n.id)
     n.props = w ? writeProps(w) : { view: '', op: 'them', key: { column: '', from: '' }, fields: [] }

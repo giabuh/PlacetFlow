@@ -7,12 +7,13 @@ import { describe, shownValue } from '../../server/workflow/forms.js'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.js'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.js'
 import { SOURCES } from '../../test/support/test-sources.js'
-import { chooseView, trailLine } from '../../server/insights/overview.js'
+import { chooseView, decisionVerb, trailLine } from '../../server/insights/overview.js'
 import { DEFAULT_TERMS } from '../../server/org/terms.js'
 import { canStart } from '../../server/requests/catalog.js'
 import { ADMIN_ROLE, NOT_ADMIN, manages as ownerOf, uploadRefusal as refusalOf } from '../../server/workflow/ownership.js'
 import { parseXml, byTag, NS, dataObjects, processMeta } from '../../server/workflow/bpmn.js'
 import { impactOf } from '../../server/ekg/impact.js'
+import { khaiNiemOf, soSanhNganSach } from '../../server/ekg/tu-dien.js'
 import { goiYOf } from '../../server/tro-ly/goi-y.js'
 import { LEVEL_LABEL } from '../../server/ekg/format.js'
 import { vnToday, addDays } from '../../server/ekg/dates.js'
@@ -83,6 +84,7 @@ export const systemStatus = () => ({
     { id: 'ai', label: 'AI', ok: true, ms: 24 },
   ],
   webhook: { on: true, lastSent: new Date(Date.now() - 4 * 60_000).toISOString(), pending: 0, failed: 1 },
+  hopDen: { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null },
 })
 
 // The BFF's /api/apps (server/integrations/apps.json): filtered by the viewer's roles; the mock keeps Chat enabled so every tile is visible.
@@ -304,10 +306,13 @@ export function timeline(pid) {
     ...(documentId ? [{ at: p.ended, text: 'Đã cấp văn bản' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   // Spec 3: each decision of the trail was sealed a few seconds after it.
+  const waiting = !r.done && !r.running ? (events.at(-1)?.at ?? null) : null
   const seals = p.trail.map((s, k) => ({ seq: 100 + i * 10 + k, at: new Date(Date.parse(s.at) + 3000).toISOString(), decision: s.decision, ok: true }))
   return {
     processInstanceId: pid, process: r.process, title: r.title, status: r.status, done: r.done, running: r.running, taskId: r.taskId ?? null,
     documentId, steps, progress: progressOf(steps), events, seals,
+    // The open step has waited since the last thing that happened (the BFF reads the task's createTime).
+    waitingSince: waiting, overdue: waiting !== null && Date.now() - Date.parse(waiting) >= 72 * 3600e3,
   }
 }
 
@@ -321,7 +326,7 @@ const PEOPLE = {
   ...Object.fromEntries(CTSV_QUEUE.map((person, i) => [`22806000${10 + i}`, person])),
   'nv.hcth': 'Đỗ Minh Hải', 'nv.qtvt': 'Vũ Thu Trang', 'gv.an': 'Nguyễn Văn An', 'gv.binh': 'Lê Thị Bình',
 }
-const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, impactLevel: null, impactFailed: false, ...rest })
+const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: true, ...rest })
 
 // GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
 // chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
@@ -448,10 +453,9 @@ export const banTinGiaoTam = () => ({
   goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
-export function banTin(who) {
+export function banTin(who, { today = vnToday() } = {}) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
   if (!viewer.leader && !viewer.heads.length && !viewer.admin) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
-  const today = vnToday()
   // The tickets as server/ekg/ban-tin-routes.js readBulletin maps its phieu_du_lieu rows.
   const refusedBy = new Map(phieuHistory().filter((h) => h.trang_thai === 'tu-choi').map((h) => [h.phieu_id, h.boi]))
   const tickets = phieuRows().map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
@@ -539,14 +543,13 @@ export const lienThongBanDo = () => ({
 })
 // GET /api/lien-thong/cua-toi for a viewer who uploads no file here; GET /api/admin/lien-thong/nguon with nothing left to register.
 export const lienThongCuaToi = () => ({ nguon: [], donVi: [], nhanSu: [], concepts: {} })
-export const lienThongRegistry = () => ({ sources: [], candidates: [], units: [], links: [], concepts: {} })
 
 const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
 
 export function tasks(who = 'ctsv') {
   if (who === 'sv') {
     return [{ id: 'task-supp', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
-      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, impactLevel: null, impactFailed: false,
+      title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
       processKey: 'xac-nhan-sinh-vien', process: NAME['xac-nhan-sinh-vien'] }]
   }
   if (who === 'tp') {
@@ -658,7 +661,7 @@ export function taskDetail(id) {
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator,
+    id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator, ownRequest: false,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
@@ -671,10 +674,11 @@ export function taskDetail(id) {
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
     mode: review ? 'review' : 'supplement', staffData: [], ghi: [],
+    needsPasskey: false,
   }
 }
 
-// api.document_list rows plus doc_type_label and can_revoke (set in api.mock.js). doc_type is the docType variable, or the
+// api.document_list rows plus doc_type_label, can_revoke and can_reissue (set in api.mock.js). doc_type is the docType variable, or the
 // process key for a process without one (server/documents/issuing.js); the label is that docType's enum name, else the process name.
 const docLabel = (key, type) => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
 const TEMPLATE = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }
@@ -711,9 +715,11 @@ export function batch(open, ids) {
   const skipped = []
   for (const id of new Set(ids)) {
     const t = open.find((x) => x.id === id)
-    const high = t?.impactLevel === 'cao' || t?.impactLevel === 'nghiem-trong'
-    if (t && t.taskDefinitionKey !== 'supplement' && t.aiVerdict === 'hop-le' && !high) done.push(id)
-    else skipped.push({ id, message: t?.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+    if (!t) { skipped.push({ id, closed: true, message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' }); continue }
+    const high = t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong'
+    if (t.review === true && t.aiVerdict === 'hop-le' && !high) done.push(id)
+    else skipped.push({ id, message: t.review !== true ? 'Đây không phải bước duyệt'
+      : t.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
   }
   return { done, skipped }
 }
@@ -846,34 +852,39 @@ const PER_PROCESS = {
 const XN = 'xac-nhan-sinh-vien'
 const DC = 'duyet-de-cuong'
 const TT = 'duyet-to-trinh'
+// [hours ago, process, kind, decision, who, title]; the sentence is built the way overview.js activityOf words it.
 const ACTIVITY = [
-  [1, TT, 'Phạm Trưởng Phòng đã duyệt "Tờ trình mua văn phòng phẩm quý 3"'],
-  [1.5, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận vay vốn ngân hàng chính sách"'],
-  [3, XN, `Đã cấp văn bản "${docLabel(XN, 'vay-von')}"`],
-  [4, TT, `Đã cấp văn bản "${docLabel(TT, TT)}"`],
-  [6, XN, 'Trần Thị Bình yêu cầu bổ sung "Giấy xác nhận để hoãn nghĩa vụ quân sự"'],
-  [7, DC, 'Quản trị Đào tạo đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
-  [9, DC, `Đã cấp văn bản "${docLabel(DC, DC)}"`],
-  [12, DC, 'Lê Văn Cường đã duyệt "Đề cương học phần Cơ sở dữ liệu (INT2211)"'],
-  [15, TT, 'Nguyễn Hiệu Trưởng đã từ chối "Tờ trình thuê xe đưa đón hội thảo"'],
-  [20, XN, 'Trần Thị Bình đã từ chối "Giấy xác nhận vay vốn học kỳ 1"'],
-  [24, TT, 'Phạm Trưởng Phòng yêu cầu bổ sung "Tờ trình sửa điều hòa phòng họp tầng 3"'],
-  [26, XN, `Đã thu hồi văn bản "${docLabel(XN, 'vay-von')}"`],
-  [30, DC, 'Quản trị Đào tạo yêu cầu bổ sung "Đề cương học phần Quản trị dự án phần mềm (INT3117)"'],
-  [40, XN, 'Trần Thị Bình đã duyệt "Giấy xác nhận đi xe buýt"'],
+  [1, TT, 'quyet-dinh', 'duyet', 'Phạm Trưởng Phòng', 'Tờ trình mua văn phòng phẩm quý 3'],
+  [1.5, XN, 'quyet-dinh', 'duyet', 'Trần Thị Bình', 'Giấy xác nhận vay vốn ngân hàng chính sách'],
+  [3, XN, 'cap', null, null, docLabel(XN, 'vay-von')],
+  [4, TT, 'cap', null, null, docLabel(TT, TT)],
+  [6, XN, 'quyet-dinh', 'bo-sung', 'Trần Thị Bình', 'Giấy xác nhận để hoãn nghĩa vụ quân sự'],
+  [7, DC, 'quyet-dinh', 'duyet', 'Quản trị Đào tạo', 'Đề cương học phần Cơ sở dữ liệu (INT2211)'],
+  [9, DC, 'cap', null, null, docLabel(DC, DC)],
+  [12, DC, 'quyet-dinh', 'duyet', 'Lê Văn Cường', 'Đề cương học phần Cơ sở dữ liệu (INT2211)'],
+  [15, TT, 'quyet-dinh', 'tu-choi', 'Nguyễn Hiệu Trưởng', 'Tờ trình thuê xe đưa đón hội thảo'],
+  [20, XN, 'quyet-dinh', 'tu-choi', 'Trần Thị Bình', 'Giấy xác nhận vay vốn học kỳ 1'],
+  [24, TT, 'quyet-dinh', 'bo-sung', 'Phạm Trưởng Phòng', 'Tờ trình sửa điều hòa phòng họp tầng 3'],
+  [26, XN, 'thu-hoi', null, null, docLabel(XN, 'vay-von')],
+  [30, DC, 'quyet-dinh', 'bo-sung', 'Quản trị Đào tạo', 'Đề cương học phần Quản trị dự án phần mềm (INT3117)'],
+  [40, XN, 'quyet-dinh', 'duyet', 'Trần Thị Bình', 'Giấy xác nhận đi xe buýt'],
 ]
-const scopedActivity = (scope) => ACTIVITY.filter(([, key]) => scope.includes(key)).slice(0, 8).map(([h, , text]) => ({ at: ago(h), text }))
+const activityText = (kind, decision, who, title) => (kind === 'quyet-dinh' ? `${who} ${decisionVerb(decision)} "${title}"`
+  : `Đã ${kind === 'cap' ? 'cấp' : 'thu hồi'} văn bản "${title}"`)
+const scopedActivity = (scope) => ACTIVITY.filter(([, key]) => scope.includes(key)).slice(0, 8)
+  .map(([h, , kind, decision, who, title]) => ({ at: ago(h), text: activityText(kind, decision, who, title), kind, decision, who, title, count: 1 }))
 
 // The requester's milestones, worded like overview.js activityOf, from the same timelines the tracking page shows.
 function requesterActivity() {
   const items = requests().flatMap((r) => {
     const t = timeline(r.process_instance_id)
     const steps = t.steps.filter((st) => st.state === 'done' && st.at)
+    const item = (at, kind, text, decided) => ({ at, text, kind, decision: decided?.decision ?? null, who: decided ? decided.byName || decided.by : null, title: r.title, count: 1 })
     return [
-      { at: r.created_at, text: `Bạn gửi "${r.title}"` },
-      ...steps.map((st) => ({ at: st.at, text: trailLine({ ...st, step: st.name }) })),
-      ...r.revisions.map((rev) => ({ at: rev.at, text: `Bạn bổ sung "${r.title}"` })),
-      ...(r.done && steps.length ? [{ at: new Date(Date.parse(steps.at(-1).at) + 36e4).toISOString(), text: `"${r.title}" đã kết thúc` }] : []),
+      item(r.created_at, 'gui', `Bạn gửi "${r.title}"`),
+      ...steps.map((st) => item(st.at, 'quyet-dinh', trailLine({ ...st, step: st.name }), st)),
+      ...r.revisions.map((rev) => item(rev.at, 'bo-sung-lai', `Bạn bổ sung "${r.title}"`)),
+      ...(r.done && steps.length ? [item(new Date(Date.parse(steps.at(-1).at) + 36e4).toISOString(), 'ket-thuc', `"${r.title}" đã kết thúc`)] : []),
     ]
   })
   return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).slice(0, 8)
@@ -1214,7 +1225,7 @@ export const hopDenRecord = (who, seq) => {
   const limit = 50_000_000
   const { level, ...row } = boxRow(b) // the record has no top-level level: it lives in the sealed body
   return {
-    ...row, step: 'tpReview', qr: QR_PNG,
+    ...row, decidedAt: row.at, step: 'tpReview', xacThuc: null, thietBi: null, qr: QR_PNG,
     body: {
       v: 1, quyChe: QUY_CHE, request: { pid: `pi-${b.seq}`, key: `Request:pi:pi-${b.seq}`, title: b.title, amount: b.amount, unit: 'hcth', category: 'van-phong-pham' },
       decider: boxWho(b.who), step: 'tpReview', graph: { version: 7, syncedAt: ago(b.ago + 0.1), syncError: false },
@@ -1266,7 +1277,11 @@ export const theoNgay = (who, ngay) => {
 const TWIN_UNITS = [['bgd', 'Ban Giám đốc'], ['mkt', 'Phòng Marketing'], ['kd', 'Phòng Kinh doanh'], ['kho', 'Kho vận'], ['ktoan', 'Phòng Kế toán'], ['ns', 'Phòng Nhân sự'], ['mh', 'Phòng Mua hàng']]
 const TWIN_CATEGORIES = [['phan-mem', 'Phần mềm, bản quyền'], ['thiet-bi', 'Thiết bị'], ['quang-cao', 'Quảng cáo'], ['su-kien', 'Sự kiện'], ['van-phong-pham', 'Văn phòng phẩm'], ['van-chuyen', 'Vận chuyển'], ['cong-tac-phi', 'Công tác phí']]
 const TWIN_VENDORS = [['NCC-01', 'Công ty TNHH Phần mềm Vân Khê (mẫu)', 'phan-mem'], ['NCC-02', 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)', 'van-phong-pham'], ['NCC-03', 'Công ty CP Thiết bị An Phát (mẫu)', 'thiet-bi'],
-  ['NCC-04', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)', 'quang-cao'], ['NCC-05', 'Công ty TNHH Vận tải Hòa Bình (mẫu)', 'van-chuyen'], ['NCC-06', 'Công ty CP Sự kiện Mặt Trời (mẫu)', 'su-kien'], ['NCC-07', 'Công ty TNHH Giải pháp Kế toán Lam Sơn (mẫu)', 'phan-mem']]
+  ['NCC-04', 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)', 'quang-cao'], ['NCC-05', 'Công ty TNHH Vận tải Hòa Bình (mẫu)', 'van-chuyen'], ['NCC-06', 'Công ty CP Sự kiện Mặt Trời (mẫu)', 'su-kien'], ['NCC-07', 'Công ty TNHH Giải pháp Kế toán Lam Sơn (mẫu)', 'phan-mem'],
+  ['NCC-08', 'Công ty TNHH Văn phòng phẩm Đại Phát (mẫu)', 'van-phong-pham'], ['NCC-09', 'Công ty CP In ấn Hoàng Long (mẫu)', 'quang-cao'], ['NCC-10', 'Công ty TNHH Giấy Tân Tiến (mẫu)', 'van-phong-pham'],
+  ['NCC-11', 'Công ty TNHH Giao nhận Nhanh Việt (mẫu)', 'van-chuyen'], ['NCC-12', 'Công ty TNHH Tổ chức Sự kiện Hợp Nhất (mẫu)', 'su-kien'], ['NCC-13', 'Công ty CP Du lịch Lữ hành Biển Xanh (mẫu)', 'cong-tac-phi'],
+  ['NCC-14', 'Công ty TNHH Phần mềm Kế toán Thành Công (mẫu)', 'phan-mem'], ['NCC-15', 'Công ty TNHH Dịch vụ Vệ sinh Sạch Xanh (mẫu)', 'van-phong-pham'], ['NCC-16', 'Công ty CP Bao bì Đông Nam (mẫu)', 'van-chuyen'],
+  ['NCC-17', 'Công ty TNHH Thiết bị Văn phòng Hải Âu (mẫu)', 'thiet-bi']]
 const TWIN_BUDGETS = { mkt: [600, 50], kd: [800, 60], kho: [400, 30], ktoan: [150, 20], ns: [200, 20], mh: [300, 40] }
 const TWIN_PROCESSES = [['mua-sam', 'Đề nghị mua sắm', 'Bổ sung đề nghị'], ['thanh-toan', 'Đề nghị thanh toán', 'Bổ sung đề nghị thanh toán'], ['tam-ung', 'Đề nghị tạm ứng', 'Bổ sung đề nghị tạm ứng']]
 const TWIN_PEOPLE = [['giamdoc', 'Đỗ Minh Quân', 'bgd', 'Giám đốc'], ['tp.mkt', 'Hoàng Thu Hà', 'mkt', 'Trưởng phòng'], ['nv.mkt', 'Vũ Đức Long', 'mkt', 'Nhân viên'], ['nv.kho', 'Bùi Văn Tài', 'kho', 'Nhân viên kho'], ['ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán trưởng'], ['tp.kho', 'Ngô Thị Lan', 'mh', 'Trưởng phòng']]
@@ -1369,7 +1384,8 @@ export const banSaoXuat = (who, dang, ngay) => {
   if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:placetflow', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN PLACETFLOW' } }]
   if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
   return {
-    '@context': { org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', placetflow: 'urn:placetflow:ns:' },
+    '@context': { '@version': 1.1, org: 'http://www.w3.org/ns/org#', prov: 'http://www.w3.org/ns/prov#', dcat: 'http://www.w3.org/ns/dcat#', rdfs: 'http://www.w3.org/2000/01/rdf-schema#', dct: 'http://purl.org/dc/terms/', xsd: 'http://www.w3.org/2001/XMLSchema#', placetflow: 'urn:placetflow:ns:', 'dct:created': { '@type': 'xsd:dateTime' }, 'placetflow:asOf': { '@type': 'xsd:date' } },
+    '@id': `urn:placetflow:Snapshot:${ngay ?? 'current'}`, '@type': ['dcat:Dataset', 'prov:Entity'],
     'dct:created': new Date().toISOString(), 'placetflow:asOf': ngay ?? null, 'placetflow:limited': false,
     '@graph': [{ '@id': 'urn:placetflow:Organization:placetflow', '@type': ['org:FormalOrganization'], 'rdfs:label': 'CÔNG TY CỔ PHẦN PLACETFLOW' }],
   }
@@ -1697,3 +1713,43 @@ export const suyLuanKetQua = () => ({
     conThieu: [], buocDuyet: ['Phòng Hành chính - Tổng hợp duyệt'],
     dieu: [{ ma: 'quy-che-chi', ref: 'Điều 5', tieuDe: 'Thẩm quyền duyệt chi' }], boi: 'ai' },
 })
+
+// GET /api/admin/lien-thong/nguon: two active vendor sources (only one is master), a waiting one and a CSV link; one budget unit is off.
+export const lienThongNguon = () => {
+  const reg = (view, nhan, extra) => ({ view, nhan, phong_ban: 'Phòng Tài chính', thuc_the: 'Vendor', khoa: null, don_vi: 'TC', ca_nhan: false, goc: [], ...extra })
+  const sources = [
+    reg('ncc_hop_dong', 'Hợp đồng nhà cung cấp', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode' }, goc: ['Vendor.taxCode'], trang_thai: 'hoat-dong' }),
+    reg('ncc_thanh_toan', 'Thanh toán nhà cung cấp', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', stk: 'Vendor.bankAccount' }, trang_thai: 'hoat-dong' }),
+    reg('ncc_moi', 'Nhà cung cấp mới', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode' }, trang_thai: 'cho-xac-nhan', returned: null }),
+    reg('ngoai_ncc_sheet', 'Nhà cung cấp trên bảng tính', { khoa: 'mst', khai_niem: { stk: 'Vendor.bankAccount' }, trang_thai: 'hoat-dong' }),
+  ]
+  const links = [{ slug: 'ncc_sheet', view: 'ngoai_ncc_sheet', ten: 'Nhà cung cấp trên bảng tính', phong_ban: 'Phòng Tài chính', url: 'https://example.org/ncc.csv', coToken: false, docLuc: '2026-11-10T01:00:00Z', soDong: 42, loi: null, loiLuc: null }]
+  const catalog = sources.map((s) => ({ view: s.view, nhan: s.nhan, cot: { mst: { nhan: 'Mã số thuế' }, stk: { nhan: 'Số tài khoản' } } }))
+  const processes = [{ key: 'thanh-toan-ncc', name: 'Thanh toán nhà cung cấp', lookups: ['ncc_thanh_toan'] }]
+  const units = [{ ma_dv: 'TC', ten: 'Phòng Tài chính' }, { ma_dv: 'DT', ten: 'Phòng Đào tạo' }]
+  return {
+    sources,
+    candidates: [{ view: 'tai_san', nhan: 'Tài sản', phong_ban: 'Phòng Hành chính', ca_nhan: false, columns: [{ name: 'ten', type: 'text' }] }],
+    units: units.map((u) => ({ code: u.ma_dv, name: u.ten, coTruong: true })),
+    links,
+    concepts: { Vendor: { label: 'Nhà cung cấp', concepts: [{ value: 'Vendor.taxCode', label: 'Mã số thuế' }, { value: 'Vendor.bankAccount', label: 'Số tài khoản' }] } },
+    tuDien: {
+      khaiNiem: khaiNiemOf({ registry: sources, catalog, links, processes }),
+      nganSach: soSanhNganSach([{ don_vi: 'TC', da_duyet: 5000000 }, { don_vi: 'DT', da_duyet: 2000000 }], [{ don_vi: 'TC', da_duyet: 5000000 }, { don_vi: 'DT', da_duyet: 1500000 }], units),
+      dongBoLuc: '2026-11-10T02:30:00Z',
+    },
+  }
+}
+
+// --- Plugins (admin page "Plugin"): the rows of GET /api/admin/plugins, in the shape of server/plugins/routes.js. ---
+export const pluginMstCheck = () => ({
+  id: 'mst-check', version: '1.0.0', enabled: true, installed_by: 'admin', updated_at: new Date(Date.now() - 86_400_000).toISOString(),
+  manifest: {
+    schema: 1, id: 'mst-check', version: '1.0.0', license: 'Apache-2.0', title: 'Kiểm tra mã số thuế', description: 'Kiểm chữ số kiểm tra của mã số thuế doanh nghiệp',
+    config: [], reads: [{ id: 'taxCode', label: 'Mã số thuế', type: 'string' }], writes: [{ id: 'normalized', label: 'Mã số thuế đã chuẩn hoá', type: 'string' }],
+    ports: [{ id: 'valid', label: 'Hợp lệ' }, { id: 'invalid', label: 'Không hợp lệ' }], tryResult: { port: 'valid', writes: { normalized: '0101234567' } }, egress: [],
+  },
+  usedBy: [{ key: 'kiem-tra-doanh-nghiep', name: 'Kiểm tra doanh nghiệp' }],
+  runs: [{ id: 2, plugin_id: 'mst-check', version: '1.0.0', job_id: 'j2', outcome: 'done', port: 'valid', message: null, at: new Date(Date.now() - 3_600_000).toISOString() }],
+})
+export const pluginSecret = () => `mock-${'x7Kq2'.repeat(6)}`

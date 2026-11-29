@@ -5,8 +5,7 @@
 #     the realm is imported only once, so this also reaches installations made before the chat existed.
 #  2. A Mattermost system administrator nobody signs in as (sign-in by password is off), created first so that the
 #     first person to sign in does not become administrator.
-#  1b. Keycloak lets the client placetflow-bff get an access token for a person (token exchange, audience placetflow-web), so the chat
-#     assistant reads data as the person who asked. Only placetflow-bff gets the grant.
+#  1b. The token exchange for placetflow-bff, in scripts/kc-token-exchange.sh (shared with setup-mcp.sh).
 #  3. The bot "placetflow" (system administrator: it creates the channels and adds people to them) and its token in .env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,7 +23,7 @@ public=${PUBLIC_URL:-http://localhost:9080}
 docker compose up -d --wait mattermost >/dev/null 2>&1
 
 # 1. Keycloak client (admin console port, this machine only)
-kc=http://127.0.0.1:8081/auth
+kc=${KC_ADMIN_URL:-http://127.0.0.1:8081/auth}
 kc_token=$(curl -sf -d grant_type=password -d client_id=admin-cli -d username=admin \
   --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" "$kc/realms/master/protocol/openid-connect/token" | jq -r .access_token)
 client=$(jq -n --arg secret "$CHAT_CLIENT_SECRET" --arg url "$public" '{
@@ -40,26 +39,8 @@ else
     --data-binary @- "$kc/admin/realms/placetflow/clients/$id" >/dev/null
 fi
 
-# 1b. Token exchange for the chat assistant (preview feature, enabled in docker-compose.yml). Safe to run again.
-A=(-H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json')
-R=$kc/admin/realms/placetflow
-cid() { curl -sf "${A[@]}" "$R/clients?clientId=$1" | jq -r '.[0].id'; }
-rm_id=$(cid realm-management); bff_id=$(cid placetflow-bff); web_id=$(cid placetflow-web)
-# Turning the permissions on first creates the authorization server of realm-management: on a fresh realm it does not exist
-# before, and asking it for the policy would be a 404.
-imp=$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/users-management-permissions" | jq -r '.scopePermissions.impersonate')
-tx=$(curl -sf -X PUT "${A[@]}" -d '{"enabled":true}' "$R/clients/$web_id/management/permissions" | jq -r '.scopePermissions["token-exchange"]')
-AZ=$R/clients/$rm_id/authz/resource-server
-pol=$(curl -sf "${A[@]}" "$AZ/policy?name=tro-ly-bff" | jq -r '.[0].id // empty')
-if [ -z "$pol" ]; then
-  pol=$(curl -sf -X POST "${A[@]}" -d "{\"name\":\"tro-ly-bff\",\"clients\":[\"$bff_id\"],\"logic\":\"POSITIVE\"}" "$AZ/policy/client" | jq -r .id)
-fi
-grant() { # the scope permission id: only the policy tro-ly-bff decides it
-  local body; body=$(curl -sf "${A[@]}" "$AZ/permission/scope/$1" | jq --arg p "$pol" '. + {policies: [$p], decisionStrategy: "UNANIMOUS"}')
-  printf '%s' "$body" | curl -sf -X PUT "${A[@]}" --data-binary @- "$AZ/permission/scope/$1" >/dev/null
-}
-grant "$imp"
-grant "$tx"
+# 1b. Token exchange for the chat assistant (moved out so the MCP door works with the chat profile off).
+. ./scripts/kc-token-exchange.sh
 
 # 2 and 3. Mattermost, through its local socket inside the container (no password or token needed)
 mm() { docker compose exec -T mattermost mmctl --local "$@"; }

@@ -86,3 +86,34 @@ test('following the suggestion: ok and luu-y mean approve, chan means send back 
   assert.equal(theoGoiY('chua-kiem-tra', 'duyet'), null)
   assert.equal(theoGoiY(undefined, 'duyet'), null)
 })
+
+const CU = [{ ten: 'Danh sách cán bộ', phongBan: 'HCTH', ngay: 60, loiTu: null }, { ten: 'Danh bạ NCC', phongBan: 'QTVT', ngay: 2, loiTu: '2026-11-11' }]
+
+test('stale sources: "Có thể duyệt" becomes a second look, the chip lists each source, last', () => {
+  const g = goiYOf({ budget: BUDGET, price: null, factors: [f('budget.usage', 'budget', 'thap', { used: 85 })] }, CU)
+  assert.equal(g.muc, 'luu-y')
+  assert.equal(g.ketLuan, 'Nên duyệt, nhưng xem lại dữ liệu nguồn')
+  assert.equal(g.nut, 'duyet')
+  assert.deepEqual(g.chips.at(-1), { ma: 'nguon.cu', chieu: 'du-lieu', muc: 'luu-y', nhan: '2 nguồn dữ liệu cũ',
+    canCu: [[{ fact: 'Danh sách cán bộ (HCTH): 60 ngày chưa cập nhật' }], [{ fact: 'Danh bạ NCC (QTVT): đọc lỗi từ 11/11/2026' }]], lienQuan: [] })
+  assert.equal(goiYOf({ budget: null, price: null, factors: [] }, [{ ten: 'X', phongBan: 'Y', ngay: null, loiTu: null }]).chips[0].canCu[0][0].fact,
+    'X (Y): chưa đọc được lần nào')
+})
+
+test('stale sources keep a block, a warning and "no data" as they are, and come on top of four chips', () => {
+  const four = { budget: BUDGET, price: null, factors: [f('anomaly.split', 'anomaly', 'nghiem-trong', { total: 90e6 }),
+    f('budget.usage', 'budget', 'thap', { used: 85 }), f('precedent.similar', 'precedent', 'thap', { similar: 4, bad: 0 }), f('knockon.recurring', 'knockon', null)] }
+  const g = goiYOf(four, CU)
+  assert.equal(g.muc, 'chan')
+  assert.equal(g.ketLuan, goiYOf(four).ketLuan)
+  assert.equal(g.chips.length, 5)
+  const warn = { budget: BUDGET, price: null, factors: [f('anomaly.newVendor', 'anomaly', 'trung-binh')] }
+  assert.equal(goiYOf(warn, CU).ketLuan, goiYOf(warn).ketLuan)
+  const none = goiYOf({ budget: null, price: null, factors: [] }, CU)
+  assert.deepEqual([none.muc, none.ketLuan, none.chips.length], ['chua-kiem-tra', 'Chưa đủ dữ liệu để gợi ý', 1])
+})
+
+test('no stale source: the same suggestion as before', () => {
+  const i = { budget: BUDGET, price: null, factors: [f('budget.usage', 'budget', 'thap', { used: 85 })] }
+  assert.deepEqual(goiYOf(i, []), goiYOf(i))
+})

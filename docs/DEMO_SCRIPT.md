@@ -12,7 +12,7 @@ Trước giờ demo, không tính vào 15 phút. Laptop và điện thoại củ
 ```bash
 hostname -I | awk '{print $1}'                         # IP LAN của laptop, ví dụ 192.168.1.20
 echo 'PUBLIC_URL=http://192.168.1.20:9080' >> .env    # địa chỉ điểm vào chung, in vào mã QR của giấy và của Tờ căn cứ (bỏ dòng cũ nếu đã có)
-echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trên máy chủ (bỏ qua nếu .env đã có dòng này; nối bằng dấu phẩy với profile khác)
+# Chọn AI ở mục 3 của .env (khối A: model trên máy chủ, B: Claude, C: dịch vụ chuẩn OpenAI), bỏ dấu # của đúng một khối
 ./scripts/reset-demo.sh --yes                          # dữ liệu demo như mới cài, giữ .env và model AI, áp dụng PUBLIC_URL
 ./scripts/smoke.sh                                     # dịch vụ lõi và quy tắc chặn của cổng
 ```
@@ -26,7 +26,7 @@ echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trê
   - **Cửa sổ 2, người duyệt:** `tp.mkt` (Hoàng Thu Hà, Trưởng phòng Marketing).
   - **Cửa sổ 3, lãnh đạo:** `giamdoc` (Ban Giám đốc).
   - **Cửa sổ 4, vận hành quy trình:** `qt.quytrinh` (quản trị quy trình, giữ vai trò `qt-tai-chinh` nên quản lý được ba quy trình chi).
-- Khởi động model AI: ở cửa sổ 4 mở **Quản lý quy trình › Quy trình**, **Tạo quy trình**, bấm **Vẽ giúp tôi** một lần với một câu bất kỳ rồi bỏ bản nháp. Lần đầu sau khi bật profile `ollama` còn phải đợi tải model (khoảng 2,5 GB).
+- Khởi động model AI: ở cửa sổ 4 mở **Quản lý quy trình › Quy trình**, **Tạo quy trình**, bấm **Vẽ giúp tôi** một lần với một câu bất kỳ rồi bỏ bản nháp. Với khối A, lần đầu sau khi bật profile `ollama` còn phải đợi tải model (khoảng 2,5 GB). Với khối B hoặc C, bước này kiểm luôn khóa API và mạng; trang **Trạng thái hệ thống** chỉ kiểm có khóa, không gọi thử.
 - Phiếu dự phòng: sau `reset-demo.sh`, cho `nv.mkt` gửi một đề nghị mua sắm nhỏ (ví dụ văn phòng phẩm 2 triệu), `tp.mkt` duyệt, rồi ghi lại mã phiếu (cuối địa chỉ in dưới mã QR). Không thu hồi phiếu này. Làm xong trước giờ demo để nó không nằm trong Hộp việc.
 - Mỗi lần duyệt thật làm giảm định mức còn lại của Phòng Marketing; chỉ diễn tập một lần rồi chạy lại `reset-demo.sh --yes`.
 
@@ -39,7 +39,7 @@ echo 'COMPOSE_PROFILES=ollama' >> .env                # mô hình AI chạy trê
 | 1:30–3:00 | **Cửa sổ 1** (`nv.mkt`): **Tạo đề nghị**, chọn **Đề nghị mua sắm**. Nội dung đề nghị "Mua máy in màu cho phòng Marketing", Loại chi **Thiết bị**, Số tiền `25000000`, Mã số thuế nhà cung cấp `9900100003`. Bấm **Kiểm tra trước khi gửi**, rồi **Gửi đề nghị**. | Biểu mẫu sinh từ quy trình. Số tiền nằm dưới ngưỡng Trưởng phòng của Marketing (50 triệu đồng) nên đề nghị đi tới `tp.mkt`, không tới Ban Giám đốc. Người gửi thấy các bước đã qua, đang chờ ai, bước còn lại; không thấy luồng nội bộ. |
 | 3:00–4:30 | **Cửa sổ 2** (`tp.mkt`), **Hộp việc**, mở đề nghị. Đọc bảng **Tác động nếu duyệt**: mức tác động, ngân sách Marketing đã dùng và đang chờ, các yếu tố kèm căn cứ; bấm một yếu tố để căn cứ sáng lên trong đồ thị. Chọn **Duyệt**, ghi ý kiến, bấm **Xác nhận**. | Người duyệt quyết định với số liệu tra từ các phòng ban trước mặt. Mọi con số là số thật của bản cài này, đọc trên màn hình. Cửa sổ 1: người gửi không thấy bảng tác động. |
 | 4:30–6:30 | **Cửa sổ 3** (`giamdoc`): thanh bên, nhóm **Thiết kế & vận hành**, **Hộp đen quyết định**; mở dòng vừa có. Đọc từ trên xuống: mức tác động, ngân sách lúc đó, mục **Căn cứ quy chế** (các Điều của "Quy chế chi tiêu nội bộ" mà quy trình mua sắm thực thi, mỗi Điều kèm bước hoặc dòng luật; bước vừa quyết định mang nhãn **Bước này**), rồi **Kiểm tra với sổ ghi**. Bấm **In tờ căn cứ**, mở bản xem trước khi in. | Hồ sơ trả lời ba câu: ai duyệt, theo Điều nào, trên số liệu nào. Ba dòng kiểm đều **Đạt** (nội dung khớp mã băm, khớp sổ ghi, chuỗi sổ ghi nguyên vẹn). Bản in có tiêu đề **Tờ căn cứ quyết định**, mã QR kèm dòng "Quét để mở hồ sơ này trong hệ thống (cần đăng nhập)" và mã ghi nhớ. Nói rõ: tờ này liệt kê các Điều khoản mà quy trình thực thi, không nói dòng luật nào đã khớp với riêng đề nghị này; sổ ghi cho thấy hồ sơ không bị sửa, không cho thấy quyết định đúng. |
-| 6:30–7:30 | **Cửa sổ 1**, mục **Văn bản**, **Tải PDF** ở phiếu phê duyệt vừa cấp. Mời người xem quét QR trên phiếu bằng điện thoại, hoặc mở `http://localhost:9080/v/<mã phiếu>` trên laptop và thả file PDF vào trang. | Điện thoại: **HỢP LỆ**, ngày cấp, hạn dùng, họ tên viết tắt của người nhận. Laptop: "Khớp với bản gốc". Phiếu chưa có chữ ký số ([LIMITATIONS.md](LIMITATIONS.md)). |
+| 6:30–7:30 | **Cửa sổ 1**, **Đề nghị của tôi**, mở đề nghị vừa duyệt, bấm **Xem văn bản** để mở phiếu phê duyệt vừa cấp. Mời người xem quét QR trên phiếu bằng điện thoại, hoặc mở `http://localhost:9080/v/<mã phiếu>` trên laptop và thả file PDF vào trang. | Điện thoại: **HỢP LỆ**, ngày cấp, hạn dùng, họ tên viết tắt của người nhận. Laptop: "Khớp với bản gốc". Phiếu chưa có chữ ký số ([LIMITATIONS.md](LIMITATIONS.md)). |
 | **Hồi 2: Quy chế đổi, hệ thống báo trước** | | |
 | 7:30–9:30 | **Cửa sổ 4** (`qt.quytrinh`): **Quản lý quy trình › Quy chế**, mở "Quy chế chi tiêu nội bộ" (bản 1, 6 Điều; Điều 2, 3, 4 và 6 đã nối với dòng luật hoặc bước duyệt). **Đăng phiên bản mới**, dán nội dung `app/data/doanh-nghiep/quy-che-chi-tieu-v2.txt`, bấm **Đăng**. Bấm **So sánh với bản trước**; rồi **Xem quy chế**. | Điều 4 "đổi", Điều 7 "thêm"; dưới Điều 4 là các quy trình bị ảnh hưởng (mua sắm, tạm ứng, thanh toán) kèm số đề nghị đang chạy. Các liên kết của Điều 4 hiện **Cần xem lại**. |
 | 9:30–11:00 | Cùng màn hình, ở Điều 4 bấm **Mô phỏng thay đổi**. Đọc ô đã điền sẵn (ngưỡng Trưởng phòng và hạn mức năm của từng phòng), sửa nếu muốn, bấm **Chạy mô phỏng**. Đọc dòng tóm tắt và bảng các đề nghị đổi cấp duyệt. | Trên các đề nghị năm nay, hệ thống chạy lại bảng luật đang triển khai hai lần và cho biết bao nhiêu đề nghị sẽ đổi người duyệt, theo tháng. Mô phỏng chỉ cho biết ai sẽ duyệt theo luật mới, không đoán họ có duyệt hay không; không có gì được ghi lại hay thay đổi. Chưa triển khai gì. |
@@ -178,7 +178,7 @@ Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật 
 
 ## Kịch bản phụ: liên thông dữ liệu
 
-Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Muốn bảng tác động có yếu tố tài sản thì làm kịch bản này trước. Tài sản TS-003 còn hạn đến 25/11/2026; sau ngày đó yếu tố "đang giữ tài sản" không còn hiện.
+Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Muốn bảng tác động có yếu tố tài sản thì làm kịch bản này trước. Tài sản TS-003 hết hạn 24 ngày sau ngày cài dữ liệu mẫu; trên bản cài cũ hơn thế, yếu tố "đang giữ tài sản" không còn hiện (đặt lại bằng `./scripts/reset-demo.sh`).
 
 1. **Đăng ký nguồn.** `qt.hethong` mở **Đồ thị tổ chức › Liên thông dữ liệu** và bấm **Đăng ký nguồn**. Chọn "Tài sản · Kho vận", bấm **Đề xuất bằng AI**.
    - Đề xuất: loại Tài sản, khóa `ma_ts`, `ten` → Tên, `ncc_ghi_tay` → Tên nhà cung cấp (ghi tay), `ngay_mua` → Ngày mua, `het_bao_hanh` → Ngày hết hạn. Đơn vị Kho vận chỉ do AI đề xuất; nếu đề xuất để trống đơn vị thì quản trị viên chọn "Kho vận".
@@ -188,7 +188,7 @@ Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ li�
 3. **Nối tên gõ tay.** Đồng bộ sau đó chạy tự động; muốn nhanh thì `qt.hethong` gọi `POST /api/admin/ekg/sync`. `tp.kho` có ba việc "Xác nhận nhà cung cấp": "An Phat" và "Thiet bi An Phat" là Thiết bị An Phát, "Phan mem Van Khe" là Phần mềm Vân Khê.
    - Mở việc của Vân Khê. Cho xem lý do "Trùng 4/4 từ …" và các hồ sơ Mua hàng, Kế toán đứng sau ứng viên.
    - Chọn ứng viên rồi Đồng ý.
-4. **Yếu tố mới khi duyệt.** Đồng bộ lại, rồi làm bước 2 và 3 của kịch bản trên. Bảng **Tác động nếu duyệt** có thêm dòng: "Kho vận đang giữ tài sản “Bản quyền phần mềm thiết kế (12 tháng)” của nhà cung cấp này, còn hạn đến 25/11/2026 (TS-003): sắp hết hạn, nhiều khả năng đây là gia hạn."
+4. **Yếu tố mới khi duyệt.** Đồng bộ lại, rồi làm bước 2 và 3 của kịch bản trên. Bảng **Tác động nếu duyệt** có thêm dòng: "Kho vận đang giữ tài sản “Bản quyền phần mềm thiết kế (12 tháng)” của nhà cung cấp này, còn hạn đến <ngày cài + 24 ngày> (TS-003): sắp hết hạn, nhiều khả năng đây là gia hạn."
 5. **Dữ liệu lệch.** `ketoan` (Kế toán trưởng) có việc "Dữ liệu lệch: Số tài khoản của Quảng cáo Ánh Dương (mẫu)".
    - Mua hàng là nguồn gốc; số tài khoản Kế toán ghi khác.
    - Một đề nghị mua sắm với mã số thuế của Ánh Dương hiện "Số tài khoản của Quảng cáo Ánh Dương (mẫu) khác nhau giữa Phòng Mua hàng và Phòng Kế toán; Phòng Kế toán đang được giao xử lý." cho tới khi việc này được xử lý.
@@ -213,7 +213,7 @@ Chạy lại: đăng cùng nội dung bản 2 lần thứ hai báo "Nội dung k
 
 Dùng cùng bản cài doanh nghiệp mới. Sổ chi cũ có sẵn một bài học (SC-0571…SC-0580, mua sắm thiết bị 21–45 triệu).
 
-1. **Bài học.** `qt.quytrinh` mở **Bản đồ vận hành › Bài học**, chọn Mua sắm. Trong danh sách có "Thiếu báo giá" (38 lần) và "Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp" (10 lần). Dòng sau có luật đề xuất: Loại chi = Thiết bị và Số tiền ≥ 21.000.000 đ, "10 trong 16 đề nghị như vậy trong 12 tháng đã bị trả về vì lý do này". "Thiếu báo giá" không có đề xuất vì không gắn với loại chi hay mức tiền.
+1. **Bài học.** `qt.quytrinh` mở **Vận hành › Vướng mắc**, chọn Mua sắm. Trong danh sách có "Thiếu báo giá" (38 lần) và "Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp" (10 lần). Dòng sau có luật đề xuất: Loại chi = Thiết bị và Số tiền ≥ 21.000.000 đ, "10 trong 16 đề nghị như vậy trong 12 tháng đã bị trả về vì lý do này". "Thiếu báo giá" không có đề xuất vì không gắn với loại chi hay mức tiền.
 2. **Đưa vào luật.** Bấm **Đưa vào luật**, đọc luật bằng lời và bằng chứng, bấm **Kiểm tra**, rồi **Triển khai phiên bản mới**. Dòng đó có trạng thái đã áp dụng ở phiên bản mới.
 3. **Người gửi.** `nv.mkt` mở **Đề nghị mua sắm**, chọn loại chi Thiết bị: khung "Lưu ý từ các lần trước" nêu bài học. Nhập số tiền từ 21 triệu rồi **Kiểm tra trước khi gửi**: danh sách có lý do mới. Hệ thống không chặn gửi; người duyệt quyết định.
 4. **Ẩn.** `qt.quytrinh` bấm **Ẩn với người gửi** ở một bài học; tải lại biểu mẫu của `nv.mkt` thì lưu ý đó mất.

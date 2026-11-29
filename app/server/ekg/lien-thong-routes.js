@@ -9,9 +9,14 @@ import { ADMIN_ROLE } from '../workflow/ownership.js'
 import { isSystemProcess } from '../workflow/system.js'
 import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './concepts.js'
 import { columnsOf, shapesOf } from './mapping.js'
+import { kiemTep, motLoi } from './nguon-tep.js'
+import { LIMITS } from './nguon-ngoai.js'
 import { viewerOf } from './ban-tin.js'
 import { ADMIN_UNIT } from './quality.js'
 import { maPhieu, quaHan } from './phieu.js'
+import { latestDefinitions } from './hop-den-routes.js'
+import { processOf } from './sources.js'
+import { khaiNiemOf, soSanhNganSach } from './tu-dien.js'
 
 const enc = encodeURIComponent
 // A department view of the catalog: also the path of /data/<view>, so nothing else gets through.
@@ -144,7 +149,21 @@ app.get('/api/admin/lien-thong/nguon', async (req) => {
   const last = new Map(decided.map((d) => [d.khoa_van_tay.slice('nguon:'.length), d.ket_qua]))
   // A pending or returned registration stays a candidate: the administrator edits it and sends it again.
   const active = new Set(registry.filter((r) => r.trang_thai === 'hoat-dong').map((r) => r.view))
+  let tuDien = null
+  try {
+    // ctx.rawXml is assigned after the routes are registered, so it is read here, at request time.
+    const processes = await Promise.all((await latestDefinitions(gw, svc)).map(async (d) => processOf(d, await ctx.rawXml(svc, d.id))))
+    const [nganSach, dongBoLuc] = await Promise.all([
+      Promise.all([gw(svc, '/data/dinh_muc_con_lai?select=don_vi,da_duyet'), gw(svc, '/data/ekg_ngan_sach?select=don_vi,da_duyet')])
+        .then(([soGhi, doThi]) => soSanhNganSach(soGhi, doThi, units), () => null),
+      gw(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} }).then((state) => state?.syncedAt ?? null, () => null),
+    ])
+    tuDien = { khaiNiem: khaiNiemOf({ registry, catalog, links, processes }), nganSach, dongBoLuc }
+  } catch (err) {
+    app.log.warn({ err }, 'data dictionary could not be built')
+  }
   return {
+    tuDien,
     sources: registry.map((r) => {
       const k = last.get(r.view)
       return { ...r, returned: k?.decision === 'tra-lai' ? { by: k.by, note: k.note, at: k.at } : null }
@@ -176,7 +195,11 @@ app.post('/api/admin/lien-thong/nguon', async (req) => {
   // A head registers a file of their own unit: the owner is that unit, whatever the form says.
   const entry = checkEntry(owned ? { ...req.body, don_vi: owned } : req.body, { source, units })
   const columns = columnsOf(source.cot)
-  const shapes = shapesOf(await sample(svc, source.view), columns.map((c) => c.name))
+  // Every row, read as the sync will read it under this mapping: a value it would drop is refused now, not lost later.
+  const rows = await gw(svc, `/data/${source.view}?limit=${LIMITS.rows}`)
+  const problems = kiemTep({ columns, rows: rows.map((r) => columns.map((c) => r[c.name] ?? '')) }, entry)
+  if (problems.length) throw new HttpError(400, `Dữ liệu chưa đăng ký được: ${motLoi(problems)}`)
+  const shapes = shapesOf(rows, columns.map((c) => c.name))
   // What the head reads before approving (GET /api/tasks/:id/lien-thong): labels and shapes, never a value.
   const noi_dung = {
     title: `Xác nhận nguồn dữ liệu: ${source.nhan} (${source.phong_ban})`,

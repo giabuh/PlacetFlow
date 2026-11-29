@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas block catalog: palette, titles, icons, port labels, and the ops that add a new block or start a new graph.
+import { shallowRef } from 'vue'
 import { words } from '../../../core/terms.js'
 import { FORMAT, NODE_SIZE, PREFIX, baseOf, nextId, partId, portsOf, usedIds } from './contract.js'
 import { branchWord, kindTitle } from './labels.js'
@@ -7,7 +8,14 @@ import { branchWord, kindTitle } from './labels.js'
 // The plain title of a step kind, with the org's words (model/labels.js). `w` defaults to the current org's words.
 export const titleOf = (kind, w = words) => kindTitle({ words: w }, kind)
 
-export const PALETTE = (w = words) => [
+// The installed plugins the palette offers (catalog.plugins), set by the canvas screen once the catalog is read.
+export const livePlugins = shallowRef([])
+// A plugin block travels through drag, pick and insert as the string "plugin:<id>", so those paths need no second argument.
+export const PLUGIN_TOKEN = 'plugin:'
+export const blockToken = (b) => (b.kind === 'plugin' ? `${PLUGIN_TOKEN}${b.plugin}` : b.kind)
+const pluginOf = (token) => livePlugins.value.find((p) => `${PLUGIN_TOKEN}${p.id}` === token)
+
+export const PALETTE = (w = words, plugins = []) => [
   { group: 'Dữ liệu & luật', blocks: [
     { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
     { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng` },
@@ -23,6 +31,7 @@ export const PALETTE = (w = words) => [
     { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí` },
     { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}` },
   ] },
+  ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p) => ({ kind: 'plugin', plugin: p.id, title: p.title, desc: p.description, tag: `${p.id}@${p.version}` })) }] : []),
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
 ]
 
@@ -30,7 +39,7 @@ export const PALETTE = (w = words) => [
 export const END_ITEM = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
 
 export const KIND_ICON = {
-  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', end: '■',
+  start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', plugin: '⧉', end: '■',
 }
 
 // Lucide-style icon bodies (24x24 viewBox, stroke-based), one per kind; `approved` and `rejected` are the end marks.
@@ -47,12 +56,13 @@ export const KIND_SVG = {
   approved: '<path d="M20 6 9 17l-5-5"/>',
   rejected: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 }
+KIND_SVG.plugin = '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>'
 KIND_SVG.approvalTask = KIND_SVG.approval
 KIND_SVG.issueTask = KIND_SVG.issue
 
 // The tint family of a kind's icon tile: data & rules (slate), people (blue), system/AI (violet).
 export const KIND_FAMILY = {
-  lookup: 'data', rule: 'data', branch: 'data', approval: 'people', approvalTask: 'people', staff: 'people', revise: 'people', screening: 'system', issue: 'system', issueTask: 'system',
+  lookup: 'data', rule: 'data', branch: 'data', approval: 'people', approvalTask: 'people', staff: 'people', revise: 'people', screening: 'system', issue: 'system', issueTask: 'system', plugin: 'system',
 }
 
 const FIXED_LABEL = {
@@ -62,9 +72,11 @@ const FIXED_LABEL = {
 // A branch row reads "Nhánh N" here; flow-view.js swaps in the row's sentence where it has the labels to write it.
 export function PORT_LABEL(node) {
   const label = {}
+  // A plugin's ports are named by its manifest (the live catalog), so the edge reads "Hợp lệ", not "Một đường ra".
+  const named = node.kind === 'plugin' ? livePlugins.value.find((p) => p.id === node.props.plugin && Number(p.version.split('.')[0]) === node.props.major)?.ports ?? [] : []
   for (const port of portsOf(node)) {
     const at = node.kind === 'branch' ? node.props.rows.findIndex((r) => r.id === port) : -1
-    label[port] = at >= 0 ? branchWord(at) : FIXED_LABEL[port] ?? 'Một đường ra'
+    label[port] = at >= 0 ? branchWord(at) : named.find((p) => p.id === port)?.label ?? FIXED_LABEL[port] ?? 'Một đường ra'
   }
   return label
 }
@@ -73,12 +85,13 @@ const PROPS = {
   lookup: () => ({}),
   rule: (table) => ({ table }),
   branch: () => ({ rows: [], otherwise: true }),
-  approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false }),
+  approval: () => ({ groups: null, groupFrom: null, decisions: ['duyet', 'tu-choi'], exceptionNote: false, confirm: null }),
   staff: () => ({ groups: null, groupFrom: null, fields: [] }),
   revise: () => ({ fields: [] }),
   screening: () => ({}),
   issue: () => ({}),
   write: () => ({ view: '', op: 'them', key: { column: '', from: '' }, fields: [] }),
+  plugin: () => ({ plugin: '', major: 1, config: {}, inputs: {} }),
   end: () => ({ outcome: 'approved' }),
 }
 
@@ -90,12 +103,18 @@ function defaultName(graph, kind) {
   return name
 }
 
-export function newBlockOps(graph, kind, position) {
+// extra (plugin only): { plugin, major, ports, title }; a "plugin:<id>" kind fills it from extra.catalog.plugins or the live list.
+export function newBlockOps(graph, kind, position, extra = {}) {
+  if (kind.startsWith(PLUGIN_TOKEN)) {
+    const m = (extra.catalog?.plugins ? extra.catalog.plugins.find((p) => `${PLUGIN_TOKEN}${p.id}` === kind) : pluginOf(kind))
+    if (!m) throw new Error(`block: plugin ${kind.slice(PLUGIN_TOKEN.length)} is not installed`)
+    return newBlockOps(graph, 'plugin', position, { plugin: m.id, major: Number(m.version.split('.')[0]), ports: m.ports.map((x) => x.id), title: m.title })
+  }
   if (!Object.hasOwn(PROPS, kind)) throw new Error(`block: unknown kind ${kind}`)
   const used = usedIds(graph)
   const id = nextId(used, PREFIX[kind])
   used.add(id)
-  const name = defaultName(graph, kind)
+  const name = kind === 'plugin' && extra.title ? extra.title : defaultName(graph, kind)
   const side = []
   let table = ''
   if (kind === 'rule') {
@@ -114,8 +133,11 @@ export function newBlockOps(graph, kind, position) {
   }
   if (kind === 'issue' && graph.document === null) side.push({ op: 'setProcess', path: 'document', value: { template: null, ledger: null } })
   const parts = kind === 'approval' ? { gateway: partId(id, 'Gw', used), doneFlow: partId(id, 'Done', used) }
-    : kind === 'issue' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used) } : {}
-  const node = { id, kind, name, position: { ...position }, size: { ...NODE_SIZE }, doc: '', props: PROPS[kind](table), parts,
+    : kind === 'issue' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used) }
+      : kind === 'plugin' ? { gateway: partId(id, 'Gw', used), toFlow: partId(id, 'Done', used), ports: [...(extra.ports ?? [])] } : {}
+  const props = PROPS[kind](table)
+  if (kind === 'plugin') Object.assign(props, { plugin: extra.plugin ?? '', major: extra.major ?? 1 })
+  const node = { id, kind, name, position: { ...position }, size: { ...NODE_SIZE }, doc: '', props, parts,
     timer: kind === 'screening' ? { id: partId(id, 'Timer', used), duration: 'PT2M', edge: null } : null }
   return { id, ops: [{ op: 'addNode', node }, ...side] }
 }

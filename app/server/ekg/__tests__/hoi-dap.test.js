@@ -73,7 +73,7 @@ test('the plan is checked again in code: unknown codes, unknown tools, extra ste
   out = await h.hoiDap.ask(USER, 'Phòng khác thế nào?')
   assert.equal(out.answer.by, 'mau', 'zero valid steps')
   assert.equal(h.rpcs('ekg_hoi_nut').length, 0)
-  assert.equal(out.answer.text, 'Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.')
+  assert.equal(out.answer.text, 'Trợ lý chưa hiểu rõ câu này. Đây là các đề nghị có chữ trùng với câu hỏi, có thể chưa đúng ý anh/chị.')
 })
 
 test('each tool maps to its function and parameters', async () => {
@@ -191,7 +191,7 @@ test('an empty plan is outside the data: plain answer, no rows, no citations; on
   assert.equal(out.search, null)
   assert.equal(h.rpcs('ekg_hoi_ho_so').length, 0)
   const bad = await harness({ plan: { buoc: [{ cong_cu: 'xoa' }] }, answer: GOOD }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.match(bad.answer.text, /^Chưa có câu trả lời của AI/)
+  assert.match(bad.answer.text, /^Trợ lý chưa hiểu rõ câu này/)
   assert.equal(bad.citations.length, 1)
 })
 test('the model failing falls back with one warning, never a throw; a graph failure is a 502', async () => {
@@ -202,7 +202,7 @@ test('the model failing falls back with one warning, never a throw; a graph fail
     assert.equal(h.warns.length, 1)
   }
   const none = await harness({ plan: new Error('down'), rows: [] }).hoiDap.ask(USER, 'Chi quảng cáo')
-  assert.deepEqual(none.answer, { text: 'Không tìm thấy dữ liệu bạn được xem khớp với câu hỏi.', by: 'mau' })
+  assert.deepEqual(none.answer, { text: 'Trợ lý chưa trả lời được câu này.', by: 'mau' })
   assert.deepEqual(none.citations, [])
   assert.equal(none.search, 'keyword')
 
@@ -301,12 +301,39 @@ test('fix round 1: the node card survives a catalog failure; a capped link count
   assert.deepEqual(card.facts, [{ name: 'Tên', value: 'Quảng cáo' }, { name: 'Liên kết', value: 'từ 30 Đề nghị trở lên' }])
 })
 
-test('fix round 1: a failed guard then a failed fallback runs the fallback once and logs the guard reason', async () => {
+test('a failed guard shows the facts the steps read, not requests searched again by the words; a made-up citation is dropped', async () => {
   let n = 0
-  const h = harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['khac'] }, rows: () => { if (++n > 1) throw Object.assign(new Error('down'), { detail: 'x' }); return { total: 1, rows: [REQ] } } })
-  await assert.rejects(h.hoiDap.ask(USER, 'Chi quảng cáo'), (e) => e.status === 502)
-  assert.equal(n, 2)
-  assert.deepEqual(h.warns.map((w) => w[0]?.reason), ['citation is not a fact'])
+  const h = harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['khac'] }, rows: () => { n += 1; return { total: 1, rows: [REQ] } } })
+  const out = await h.hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.equal(n, 1, 'no second search')
+  assert.deepEqual(h.warns.map((w) => w[0]?.reason), ['answer without citation'])
+  assert.equal(out.answer.text, 'AI chưa viết được câu trả lời khớp với dữ liệu. Đây là dữ liệu trợ lý đã tra cho câu hỏi.')
+  assert.deepEqual(out.citations.map((c) => c.key), ['Request:pi:p1'])
+
+  const extra = await harness({ plan: FIND, answer: { ...GOOD, trich_dan: ['Request:pi:p1', 'khac'] } }).hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.equal(extra.answer.by, 'ai', 'one made-up id beside a right one')
+  assert.deepEqual(extra.citations.map((c) => c.key), ['Request:pi:p1'])
+})
+
+test('a budget with no line is said plainly; the prompt words for "not enough data" become one sentence', async () => {
+  const h = harness({ plan: { buoc: [{ cong_cu: 'ngan_sach', don_vi: 'kd' }] }, budget: [], answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Ngân sách Phòng Kinh doanh còn bao nhiêu?')
+  assert.deepEqual(out.answer, { text: 'Chưa có ngân sách của Phòng Kinh doanh năm 2027 trong dữ liệu anh/chị được xem.', by: 'tra-thang' })
+  assert.equal(h.prompts.length, 1, 'no answer call')
+
+  const jargon = await harness({ plan: FIND, answer: { cau_tra_loi: 'Du_du_lieu: false', trich_dan: [], du_du_lieu: false } }).hoiDap.ask(USER, 'Chi quảng cáo')
+  assert.deepEqual(jargon.answer, { text: 'Dữ liệu anh/chị được xem chưa trả lời được câu này.', by: 'mau' })
+  assert.ok(jargon.goiY.length >= 1)
+})
+
+test('suggestions name only the unit the asker heads', async () => {
+  const catalog = { ...CATALOG, units: [{ code: 'bgd', name: 'Ban Giám đốc' }, { code: 'mkt', name: 'Phòng Marketing', head: 'truong-phong-mkt' }] }
+  const ask = (roles) => harness({ catalog, plan: new Error('down') }).hoiDap.ask({ ...USER, roles }, 'ngân sách thế nào')
+  const head = await ask(['truong-phong-mkt'])
+  assert.ok(head.goiY.some((q) => q.includes('Phòng Marketing')))
+  const other = await ask([])
+  assert.ok(other.goiY.every((q) => !q.includes('Ban Giám đốc') && !q.includes('Phòng Marketing')))
+  assert.ok(other.goiY.includes('Phòng nào hết ngân sách sớm nhất?'))
 })
 
 test('the current year is allowed in an answer even when no fact carries it; another year is not', async () => {
@@ -446,7 +473,8 @@ test('a spending question: three fixed reads, the reading of the rules first, li
   assert.equal(out.chi.goiY.ketLuan, out.answer.text.replace(/\.$/, ''))
   assert.ok(out.chi.goiY.chips.some((c) => c.ma === 'gia'))
   assert.deepEqual(steps.map((e) => `${e.ma}:${e.trangThai}`).filter((x) => !x.startsWith('buoc')),
-    ['hieu:dang', 'hieu:xong', 'viet:dang', 'viet:xong'])
+    ['hieu:dang', 'hieu:xong'], 'the verdict is the answer: no model writes it')
+  assert.equal(out.answer.by, 'tra-thang')
   assert.equal(steps.filter((e) => e.trangThai === 'xong' && e.ma.startsWith('buoc')).length, 3)
   assert.deepEqual(steps[1].nut, [{ key: 'Unit:mkt', kind: 'Unit', nhan: 'Phòng Marketing' }])
   assert.deepEqual(steps.find((e) => e.loai === 'tim_ho_so' && e.trangThai === 'xong').nut.map((n) => n.nhan), ['69 tr · 05/03/2026', '71 tr · 05/03/2026', '72 tr · 05/03/2026'])
@@ -732,4 +760,780 @@ test('the fast path reads "phòng mình" as the unit the asker heads, from their
   await h.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'Năm nay phòng mình đã chi bao nhiêu?')
   assert.equal(h.prompts.length, 0, 'the model is never called')
   assert.equal(h.rpcs('ekg_hoi_tong_hop')[0].p.unit, 'mkt')
+  // Asked on an open page, a question that is not about the page still takes the fast path; one about the page does not.
+  const onPage = harness({ plan: new Error('no model'), answer: new Error('no model'), duongTat: true, catalog })
+  await onPage.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'phòng mình còn bao nhiêu ngân sách?', { nguCanh: PAGE })
+  assert.equal(onPage.prompts.length, 0, 'not about the page: no model call')
+  assert.equal(onPage.rpcs('ekg_hoi_ngan_sach')[0].p.unit, 'mkt')
+  const aboutPage = harness({ plan: { buoc: [] }, answer: GOOD, duongTat: true, catalog })
+  await aboutPage.hoiDap.ask({ ...USER, roles: ['tp-mkt'] }, 'hồ sơ này còn bao nhiêu ngân sách?', { nguCanh: PAGE })
+  assert.ok(aboutPage.prompts.length > 0, 'about the page: the model reads the page')
+})
+
+test('a how-to question is answered with steps and page links, before any model call or search', async () => {
+  const h = harness({ plan: FIND, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'tôi muốn tạo đơn thì làm sao')
+  assert.match(out.answer.text, /^Để tạo đề nghị:/)
+  assert.deepEqual(out.citations.map((c) => c.href), ['#/quy-trinh', '#/de-nghi'])
+  assert.equal(h.prompts.length, 0)
+  assert.equal(h.rpcs('ekg_hoi_ho_so').length, 0)
+})
+
+test('a question the open page answers is said from its facts, no model call', async () => {
+  const ns = { key: 'trang:ngan-sach', id: 'trang:ngan-sach', kind: 'Trang', loai: 'Ngân sách nếu duyệt', ten: 'Ngân sách của đơn vị chịu chi', cho: 'tac-dong-ngan-sach',
+    chiTiet: ['Hạn mức năm: 600.000.000 đ', 'Đã duyệt: 500.000.000 đ', 'Đang chờ duyệt: 20.000.000 đ', 'Hồ sơ này: 45.000.000 đ', 'Còn lại: 35.000.000 đ'] }
+  const h = harness({ plan: FIND, answer: GOOD })
+  const out = await h.hoiDap.ask(USER, 'Hồ sơ này có vượt ngân sách không?', { nguCanh: { moTa: 'Hồ sơ', facts: [ns] } })
+  assert.equal(out.answer.by, 'tra-thang')
+  assert.match(out.answer.text, /^Không\./)
+  assert.deepEqual(out.citations.map((c) => [c.key, c.cho]), [['trang:ngan-sach', 'tac-dong-ngan-sach']])
+  assert.equal(h.prompts.length, 0)
+})
+
+test('"phòng mình" from someone who heads no unit asks which, and each choice names the unit in the question', async () => {
+  const h = harness({ plan: FIND, answer: GOOD, duongTat: true })
+  const out = await h.hoiDap.ask({ ...USER, roles: [] }, 'Năm nay phòng mình đã chi bao nhiêu?')
+  assert.equal(out.answer.by, 'hoi-lai')
+  assert.deepEqual(out.luaChon.map((c) => c.cau), ['Năm nay Phòng Marketing đã chi bao nhiêu?', 'Năm nay Phòng Kinh doanh đã chi bao nhiêu?'])
+  assert.equal(h.prompts.length, 0)
+})
+
+test('a direct spending need like "Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu" on Hộp việc still yields chi even when the model is cold', async () => {
+  const catalog = { ...CATALOG, units: [...CATALOG.units, { code: 'kho', name: 'Phòng Kho vận' }] }
+  const hopViec = { moTa: 'Hộp việc: 2 việc đang chờ', facts: [{ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', loai: 'Việc đang chờ', ten: 'Hộp việc của bạn', chiTiet: ['Số việc: 2'] }] }
+  const cold = harness({ plan: new Error('model cold'), answer: new Error('model cold'), catalog })
+  const out = await cold.hoiDap.ask(USER, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu', { nguCanh: hopViec })
+  assert.equal(out.chi?.soTien, 1_500_000)
+  assert.equal(out.answer.by, 'tra-thang')
+})
+
+test('W06: partial-visibility user seeing 0 rows for another unit never concludes "0 đ" and answers strictly within visible scope', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [
+      { code: 'mh', name: 'Phòng Mua hàng', head: 'tp-mh' },
+      { code: 'ns', name: 'Phòng Nhân sự', head: 'tp-ns' },
+    ],
+  }
+  const tpMh = { username: 'tp.mh', roles: ['nhan-vien', 'tp-mh'], token: 'tp-mh-token' }
+  const h = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'ns', trang_thai: 'da-duyet', nam: 2026 }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: [],
+    // Even if a model wanted to answer "0 đ", it must never get a "Tổng tiền: 0 đ" fact or emit "0 đ".
+    answer: { cau_tra_loi: 'Tổng chi đã duyệt năm 2026 của Phòng Nhân sự là 0 đ, với 0 đề nghị.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const out = await h.hoiDap.ask(tpMh, 'Tổng chi đã duyệt năm 2026 của Phòng Nhân sự là bao nhiêu?')
+  assert.doesNotMatch(out.answer.text, /\b0\s*(?:đ|đồng)\b/i)
+  assert.match(out.answer.text, /trong (?:các hồ sơ|phạm vi dữ liệu|dữ liệu) anh\/chị được xem/i)
+  assert.equal(h.prompts.length, 1, 'unconfirmed zero sum short-circuits before the answer LLM')
+})
+
+test('W06: multi-step comparison mixing a visible unit and an unreadable unit renders structured per-unit scope without "0 đ" and blocks model from claiming "0 đ"', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [
+      { code: 'mh', name: 'Phòng Mua hàng', head: 'tp-mh' },
+      { code: 'ns', name: 'Phòng Nhân sự', head: 'tp-ns' },
+    ],
+  }
+  const tpMh = { username: 'tp.mh', roles: ['nhan-vien', 'tp-mh'], token: 'tp-mh-token' }
+  let callIdx = 0
+  const makeGw = () => async (_token, path, opts = {}) => {
+    const name = path.slice('/data/rpc/'.length)
+    if (name === 'ekg_hoi_danh_muc') return catalog
+    if (name === 'ekg_hoi_tong_hop') {
+      callIdx++
+      return opts.body?.p?.unit === 'mh'
+        ? { count: 4, amount: 40_000_000, groups: [{ group: 'mh', label: 'Phòng Mua hàng', count: 4, amount: 40_000_000 }] }
+        : { count: 0, amount: 0, groups: [] }
+    }
+    if (name === 'ekg_hoi_ho_so') return { total: 1, rows: [REQ] }
+    if (name === 'ekg_hoi_ngan_sach') return []
+    throw new Error(`Unexpected ${path}`)
+  }
+
+  // (a) Pure 2-step tong_hop comparison: rendered directly from structured aggregates (0 answer LLM calls, no "0 đ")
+  const promptsDirect = []
+  const chatDirect = async (messages, tools) => {
+    promptsDirect.push(messages)
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') {
+      return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc: [
+        { cong_cu: 'tong_hop', don_vi: 'mh', trang_thai: 'da-duyet', nam: 2026 },
+        { cong_cu: 'tong_hop', don_vi: 'ns', trang_thai: 'da-duyet', nam: 2026 },
+      ] }) } }] }
+    }
+    throw new Error('answer LLM should not be called for pure structured multi-unit comparison')
+  }
+  const hdDirect = createHoiDap({ gw: makeGw(), chat: chatDirect, log: { warn() {}, info() {}, error() {} }, duongTat: false })
+  const outDirect = await hdDirect.ask(tpMh, 'So sánh chi đã duyệt năm 2026 của Phòng Mua hàng và Phòng Nhân sự')
+  assert.equal(callIdx, 2)
+  assert.equal(promptsDirect.length, 1)
+  assert.equal(outDirect.answer.by, 'tra-thang')
+  assert.doesNotMatch(outDirect.answer.text, /(?<!\d)0\s*(?:đ|đồng)(?!\p{L})/iu)
+  assert.match(outDirect.answer.text, /Phòng Mua hàng.*toàn bộ hồ sơ của đơn vị.*40\.000\.000 đ/)
+  assert.match(outDirect.answer.text, /Phòng Nhân sự.*trong các hồ sơ anh\/chị được xem không có đề nghị nào khớp/i)
+  assert.ok(outDirect.citations.some((c) => c.key === 'Unit:mh' && /40\.000\.000 đ/.test(c.line)))
+  assert.ok(outDirect.citations.some((c) => c.key === 'tong-hop:2:tat-ca'))
+
+  // (b) Mixed-tool plan (tim_ho_so + unreadable tong_hop) reaches the answer LLM: fact omits "0 đ" and number guard refuses hallucinated "0 đ"
+  const promptsMixed = []
+  const chatMixed = async (messages, tools) => {
+    promptsMixed.push(messages)
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') {
+      return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc: [
+        { cong_cu: 'tim_ho_so', don_vi: 'mh' },
+        { cong_cu: 'tong_hop', don_vi: 'ns', trang_thai: 'da-duyet', nam: 2026 },
+      ] }) } }] }
+    }
+    return { tool_calls: [{ function: { name, arguments: JSON.stringify({
+      cau_tra_loi: 'Phòng Mua hàng có hồ sơ 12.000.000 đ; Phòng Nhân sự đã chi 0 đ.',
+      trich_dan: ['Request:pi:p1', 'tong-hop:2:tat-ca'],
+      du_du_lieu: true,
+    }) } }] }
+  }
+  const hdMixed = createHoiDap({ gw: makeGw(), chat: chatMixed, log: { warn() {}, info() {}, error() {} }, duongTat: false })
+  const outMixed = await hdMixed.ask(tpMh, 'Xem hồ sơ Phòng Mua hàng và tổng chi năm 2026 của Phòng Nhân sự')
+  const answerFacts = JSON.parse(promptsMixed[1][1].content).facts
+  const nsFact = answerFacts.find((f) => f.id === 'tong-hop:2:tat-ca')
+  assert.ok(nsFact)
+  assert.doesNotMatch(nsFact.chiTiet.join(' '), /0 đ|Số đề nghị: 0/)
+  assert.match(nsFact.chiTiet.join(' '), /các hồ sơ anh\/chị được xem/i)
+  assert.equal(outMixed.answer.by, 'mau', 'number guard refuses hallucinated "0 đ" when unconfirmed')
+})
+
+test('W06: confirmed zero spend IS allowed when user heads that unit or when Budget confirms approved === 0', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [{ code: 'cskh', name: 'Phòng CSKH', head: 'tp-cskh' }],
+  }
+  // 1) Leader (giamdoc) queries cskh and readable Budget:cskh:2026 confirms approved: 0
+  const giamdoc = { username: 'giamdoc', roles: ['ban-giam-doc'], token: 'gd-token' }
+  const hLeader = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'cskh', trang_thai: 'da-duyet', nam: 2026 }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: [{ key: 'Budget:cskh:2026', label: 'Ngân sách Phòng CSKH 2026', unit: 'cskh', year: 2026, limit: 150_000_000, headThreshold: 20_000_000, approved: 0, pending: 0 }],
+    answer: { cau_tra_loi: 'Năm 2026 Phòng CSKH đã duyệt 0 đ (0 đề nghị, theo sổ ngân sách).', trich_dan: ['tong-hop:1:tat-ca', 'Budget:cskh:2026'], du_du_lieu: true },
+  })
+  const outLeader = await hLeader.hoiDap.ask(giamdoc, 'Tổng chi đã duyệt năm 2026 của Phòng CSKH là bao nhiêu?')
+  assert.equal(outLeader.answer.by, 'ai')
+  assert.match(outLeader.answer.text, /0 đ/)
+  assert.ok(outLeader.citations.some((c) => c.key === 'Budget:cskh:2026'))
+
+  // 2) Unit head (tp.cskh) queries their own unit -> full visibility via heads_unit
+  const tpCskh = { username: 'tp.cskh', roles: ['nhan-vien', 'tp-cskh'], token: 'cskh-token' }
+  const hHead = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'cskh', trang_thai: 'da-duyet', nam: 2026 }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: [],
+    answer: { cau_tra_loi: 'Năm 2026 Phòng CSKH có 0 đề nghị đã duyệt, tổng 0 đ.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outHead = await hHead.hoiDap.ask(tpCskh, 'Tổng chi đã duyệt năm 2026 của Phòng CSKH là bao nhiêu?')
+  assert.equal(outHead.answer.by, 'ai')
+  assert.match(outHead.answer.text, /0 đ/)
+})
+
+test('W06: partial-visibility user seeing non-zero rows gets an explicit visible-scope note in facts and fast path', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [{ code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' }],
+  }
+  const nvMkt = { username: 'nv.mkt', roles: ['nhan-vien'], token: 'nv-token' }
+  const h = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 }] },
+    tongHop: { count: 2, amount: 3_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 2, amount: 3_000_000 }] },
+    answer: { cau_tra_loi: 'Trong phạm vi dữ liệu anh/chị được xem, Phòng Marketing có 2 đề nghị đã duyệt, tổng 3.000.000 đ.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const out = await h.hoiDap.ask(nvMkt, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
+  assert.equal(out.answer.by, 'ai')
+  const facts = JSON.parse(h.prompts[1][1].content).facts
+  assert.match(facts[0].chiTiet.join(' '), /các hồ sơ anh\/chị được xem/i)
+  assert.match(h.prompts[1][0].content, /Lưu ý phạm vi/i)
+
+  const hFast = harness({
+    catalog,
+    duongTat: true,
+    plan: new Error('no model'),
+    answer: new Error('no model'),
+    tongHop: { count: 2, amount: 3_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 2, amount: 3_000_000 }] },
+  })
+  const outFast = await hFast.hoiDap.ask(nvMkt, 'Năm nay Phòng Marketing đã chi bao nhiêu?')
+  assert.equal(outFast.answer.by, 'tra-thang')
+  assert.match(outFast.answer.text, /trong các hồ sơ anh\/chị được xem, tổng là 3\.000\.000 đ/i)
+})
+
+test('W06: budget approved=0 must NOT confirm 0 đ when period or time-basis mismatches (submittedAt filter vs decidedAt budget, or all-time with only one year budget)', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [{ code: 'cskh', name: 'Phòng CSKH', head: 'tp-cskh' }],
+  }
+  const budget2026Zero = [{
+    key: 'Budget:cskh:2026', label: 'Ngân sách Phòng CSKH 2026', unit: 'cskh', year: 2026,
+    limit: 150_000_000, headThreshold: 20_000_000, approved: 0, pending: 0,
+  }]
+  const ketoan = { username: 'ketoan', roles: ['nhan-vien', 'ke-toan'], token: 'kt-token' }
+  const giamdoc = { username: 'giamdoc', roles: ['ban-giam-doc'], token: 'gd-token' }
+
+  // 1) All-time ("từ trước đến nay"): no year filter, only 2026 budget exists -> MUST NOT conclude 0 đ
+  const allTime = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'cskh', trang_thai: 'da-duyet' }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: budget2026Zero,
+    answer: { cau_tra_loi: 'Từ trước đến nay Phòng CSKH đã chi 0 đ.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outAllTime = await allTime.hoiDap.ask(giamdoc, 'Từ trước đến nay Phòng CSKH đã chi bao nhiêu?')
+  assert.doesNotMatch(outAllTime.answer.text, /\b0\s*(?:đ|đồng)\b/i)
+  assert.match(outAllTime.answer.text, /trong các hồ sơ anh\/chị được xem/i)
+  assert.equal(allTime.rpcs('ekg_hoi_ngan_sach').length, 0, 'all-time query must not probe single-year budget to confirm 0')
+
+  // 2) thoi_gian="2026" (filters by submittedAt / ngày gửi) vs Budget (sums by decidedAt / ngày quyết định) -> MUST NOT conclude 0 đ
+  const bySubYear = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'cskh', trang_thai: 'da-duyet', thoi_gian: '2026' }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: budget2026Zero,
+    answer: { cau_tra_loi: 'Năm 2026 (theo ngày gửi) Phòng CSKH đã chi 0 đ.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outBySubYear = await bySubYear.hoiDap.ask(ketoan, 'Năm 2026 theo ngày gửi Phòng CSKH đã duyệt bao nhiêu?')
+  assert.doesNotMatch(outBySubYear.answer.text, /\b0\s*(?:đ|đồng)\b/i)
+  assert.match(outBySubYear.answer.text, /trong các hồ sơ anh\/chị được xem/i)
+  assert.equal(bySubYear.rpcs('ekg_hoi_ngan_sach').length, 0, 'submittedAt range query must not use decidedAt budget to confirm 0')
+
+  // 3) thoi_gian="2026-Q1" (sub-year + submittedAt) -> MUST NOT conclude 0 đ
+  const byQuarter = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'cskh', trang_thai: 'da-duyet', thoi_gian: '2026-Q1' }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: budget2026Zero,
+    answer: { cau_tra_loi: 'Quý 1/2026 Phòng CSKH đã chi 0 đ.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outByQuarter = await byQuarter.hoiDap.ask(ketoan, 'Quý 1 năm 2026 Phòng CSKH đã chi bao nhiêu?')
+  assert.doesNotMatch(outByQuarter.answer.text, /\b0\s*(?:đ|đồng)\b/i)
+  assert.equal(byQuarter.rpcs('ekg_hoi_ngan_sach').length, 0)
+
+  // 4) nam=2026 when question explicitly asks by ngày gửi -> MUST NOT conclude 0 đ from decidedAt budget
+  const explicitSub = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'cskh', trang_thai: 'da-duyet', nam: 2026 }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: budget2026Zero,
+    answer: { cau_tra_loi: 'Các hồ sơ gửi năm 2026 của Phòng CSKH đã duyệt 0 đ.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outExplicitSub = await explicitSub.hoiDap.ask(ketoan, 'Các hồ sơ gửi trong năm 2026 của Phòng CSKH đã duyệt bao nhiêu?')
+  assert.doesNotMatch(outExplicitSub.answer.text, /\b0\s*(?:đ|đồng)\b/i)
+  assert.equal(explicitSub.rpcs('ekg_hoi_ngan_sach').length, 0)
+
+  // 5) Control: unit head (tp.cskh) sees the complete request set of cskh via heads_unit -> CAN confirm 0 đ even for all-time
+  const tpCskh = { username: 'tp.cskh', roles: ['nhan-vien', 'tp-cskh'], token: 'tp-cskh-token' }
+  const headAllTime = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'cskh', trang_thai: 'da-duyet' }] },
+    tongHop: { count: 0, amount: 0, groups: [] },
+    budget: [],
+    answer: { cau_tra_loi: 'Từ trước đến nay Phòng CSKH có 0 đề nghị đã duyệt, tổng 0 đ.', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outHeadAllTime = await headAllTime.hoiDap.ask(tpCskh, 'Từ trước đến nay Phòng CSKH đã chi bao nhiêu?')
+  assert.equal(outHeadAllTime.answer.by, 'ai')
+  assert.match(outHeadAllTime.answer.text, /0 đ/)
+})
+
+test('W06: full request visibility is independent of budget-reading roles; partial view enforces "Trong các hồ sơ anh/chị được xem, tổng là 900.000 đ" even when model drops scope qualifier', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [{ code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' }],
+  }
+  const tong900k = { count: 1, amount: 900_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 1, amount: 900_000 }] }
+  // ketoan has a BUDGET_READERS role ('ke-toan') yet does NOT automatically see every process's requests!
+  const ketoan = { username: 'ketoan', roles: ['nhan-vien', 'ke-toan'], token: 'kt-token' }
+  const planMkt = { buoc: [{ cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 }] }
+
+  // 1) Model returns right figure 900.000 đ BUT OMITS the visible-scope qualifier -> code enforces visible-scope wording!
+  const hOmit = harness({
+    catalog,
+    plan: planMkt,
+    tongHop: tong900k,
+    answer: { cau_tra_loi: 'Năm 2026 Phòng Marketing đã chi 900.000 đ (1 đề nghị).', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outOmit = await hOmit.hoiDap.ask(ketoan, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
+  assert.match(outOmit.answer.text, /^Trong các hồ sơ anh\/chị được xem, tổng là 900\.000 đ(?![\p{L}\d])/u)
+  assert.ok(outOmit.citations.some((c) => c.key === 'tong-hop:1:tat-ca'))
+  assert.equal(hOmit.warns.length, 1, 'omitted visible-scope qualifier is logged')
+
+  // 2) Model returns right figure WITH visible-scope qualifier -> accepted as AI answer
+  const hScoped = harness({
+    catalog,
+    plan: planMkt,
+    tongHop: tong900k,
+    answer: { cau_tra_loi: 'Trong các hồ sơ anh/chị được xem, tổng là 900.000 đ (1 đề nghị của Phòng Marketing năm 2026).', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outScoped = await hScoped.hoiDap.ask(ketoan, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
+  assert.equal(outScoped.answer.by, 'ai')
+  assert.match(outScoped.answer.text, /Trong các hồ sơ anh\/chị được xem, tổng là 900\.000 đ/)
+
+  // 3) Fixed / fast path (duongTat: true) for ketoan (budget reader without full request scope) -> explicit visible-scope wording
+  const hFast = harness({
+    catalog,
+    duongTat: true,
+    now: new Date('2026-06-01T05:00:00Z'),
+    plan: new Error('no model'),
+    answer: new Error('no model'),
+    tongHop: tong900k,
+  })
+  const outFast = await hFast.hoiDap.ask(ketoan, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
+  assert.equal(outFast.answer.by, 'tra-thang')
+  assert.match(outFast.answer.text, /^Trong các hồ sơ anh\/chị được xem, tổng là 900\.000 đ(?![\p{L}\d])/u)
+
+  // 3b) Also verify tai-chinh (another BUDGET_READERS role) and mixed-plan model omission are both qualified
+  const taichinh = { username: 'tc.user', roles: ['nhan-vien', 'tai-chinh'], token: 'tc-token' }
+  const hTcOmit = harness({
+    catalog,
+    plan: { buoc: [{ cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 }, { cong_cu: 'tim_ho_so', don_vi: 'mkt' }] },
+    tongHop: tong900k,
+    answer: { cau_tra_loi: 'Tổng là 900.000 đ (1 đề nghị).', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outTcOmit = await hTcOmit.hoiDap.ask(taichinh, 'Năm 2026 Phòng Marketing đã chi bao nhiêu và gồm hồ sơ nào?')
+  assert.match(outTcOmit.answer.text, /^Trong các hồ sơ anh\/chị được xem: Tổng là 900\.000 đ/)
+
+  // 4) Control: unit head (tp.mkt) asking about their OWN unit mkt has full request visibility -> NOT rewritten as partial
+  const tpMkt = { username: 'tp.mkt', roles: ['nhan-vien', 'tp-mkt'], token: 'tp-mkt-token' }
+  const hHeadModel = harness({
+    catalog,
+    plan: planMkt,
+    tongHop: { count: 5, amount: 510_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 5, amount: 510_000_000 }] },
+    answer: { cau_tra_loi: 'Năm 2026 Phòng Marketing đã chi 510.000.000 đ (5 đề nghị).', trich_dan: ['tong-hop:1:tat-ca'], du_du_lieu: true },
+  })
+  const outHeadModel = await hHeadModel.hoiDap.ask(tpMkt, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
+  assert.equal(outHeadModel.answer.by, 'ai')
+  assert.equal(outHeadModel.answer.text, 'Năm 2026 Phòng Marketing đã chi 510.000.000 đ (5 đề nghị).')
+
+  const hHeadFast = harness({
+    catalog,
+    duongTat: true,
+    now: new Date('2026-06-01T05:00:00Z'),
+    plan: new Error('no model'),
+    answer: new Error('no model'),
+    tongHop: { count: 5, amount: 510_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 5, amount: 510_000_000 }] },
+  })
+  const outHeadFast = await hHeadFast.hoiDap.ask(tpMkt, 'Năm 2026 Phòng Marketing đã chi bao nhiêu?')
+  assert.equal(outHeadFast.answer.by, 'tra-thang')
+  assert.equal(outHeadFast.answer.text, 'Phòng Marketing, đã duyệt, năm 2026: 5 đề nghị, tổng 510.000.000 đ.')
+})
+
+test('W06 comparison (1): ketoan partial on BOTH units prevents model overclaim ("toàn bộ" on second unit) and binds amount, period, scope and source per unit on both model and fixed paths', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [
+      { code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' },
+      { code: 'kho', name: 'Phòng Kho vận', head: 'tp-kho' },
+    ],
+  }
+  const ketoan = { username: 'ketoan', roles: ['nhan-vien', 'ke-toan'], token: 'kt-token' }
+  const makeGw = () => async (_token, path, opts = {}) => {
+    const name = path.slice('/data/rpc/'.length)
+    if (name === 'ekg_hoi_danh_muc') return catalog
+    if (name === 'ekg_hoi_tong_hop') {
+      const u = opts.body?.p?.unit
+      if (u === 'mkt') return { count: 1, amount: 900_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 1, amount: 900_000 }] }
+      if (u === 'kho') return { count: 2, amount: 2_400_000, groups: [{ group: 'kho', label: 'Phòng Kho vận', count: 2, amount: 2_400_000 }] }
+    }
+    if (name === 'ekg_hoi_ho_so') return { total: 1, rows: [REQ] }
+    if (name === 'ekg_hoi_ngan_sach') return []
+    throw new Error(`Unexpected ${path}`)
+  }
+
+  const assertBothPartial = (out) => {
+    const text = out.answer.text
+    assert.doesNotMatch(text, /toàn bộ/i, 'must never claim "toàn bộ" for either partial-visibility unit')
+    const lines = text.split('\n').filter((l) => l.startsWith('• '))
+    assert.equal(lines.length, 2, `expected 2 per-unit comparison lines, got:\n${text}`)
+    const mktLine = lines.find((l) => l.includes('Phòng Marketing'))
+    const khoLine = lines.find((l) => l.includes('Phòng Kho vận'))
+    assert.ok(mktLine && khoLine)
+    // Marketing line binds 900.000 đ, year 2026, and visible-scope boundary (never 2.400.000 đ)
+    assert.match(mktLine, /năm 2026/)
+    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(mktLine, /900\.000 đ/)
+    assert.doesNotMatch(mktLine, /2\.400\.000 đ/)
+    // Kho vận line binds 2.400.000 đ, year 2026, and visible-scope boundary (never 900.000 đ or "toàn bộ")
+    assert.match(khoLine, /năm 2026/)
+    assert.match(khoLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(khoLine, /2\.400\.000 đ/)
+    assert.doesNotMatch(khoLine, /900\.000 đ/)
+    // Citations bind exact source and exact amount per unit
+    const mktCit = out.citations.find((c) => c.key === 'Unit:mkt')
+    const khoCit = out.citations.find((c) => c.key === 'Unit:kho')
+    assert.ok(mktCit, `missing Unit:mkt citation: ${JSON.stringify(out.citations)}`)
+    assert.ok(khoCit, `missing Unit:kho citation: ${JSON.stringify(out.citations)}`)
+    assert.match(mktCit.line, /900\.000 đ/)
+    assert.doesNotMatch(mktCit.line, /2\.400\.000 đ/)
+    assert.match(khoCit.line, /2\.400\.000 đ/)
+    assert.doesNotMatch(khoCit.line, /900\.000 đ/)
+  }
+
+  // 1a) Model path (duongTat: false): mock answer model qualifies unit 1 then overclaims "toàn bộ" on unit 2
+  const chatTrap = async (_m, tools) => {
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') {
+      return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc: [
+        { cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 },
+        { cong_cu: 'tong_hop', don_vi: 'kho', trang_thai: 'da-duyet', nam: 2026 },
+      ] }) } }] }
+    }
+    return { tool_calls: [{ function: { name, arguments: JSON.stringify({
+      cau_tra_loi: 'Trong các hồ sơ anh/chị được xem, Phòng Marketing có tổng là 900.000 đ; còn toàn bộ Phòng Kho vận đã chi 2.400.000 đ.',
+      trich_dan: ['tong-hop:1:mkt', 'tong-hop:2:kho'],
+      du_du_lieu: true,
+    }) } }] }
+  }
+  const hdModel = createHoiDap({ gw: makeGw(), chat: chatTrap, log: { warn() {}, info() {}, error() {} }, now: () => new Date('2026-06-01T05:00:00Z'), duongTat: false })
+  assertBothPartial(await hdModel.ask(ketoan, 'So sánh chi tiêu năm 2026 của Phòng Marketing và Phòng Kho vận'))
+
+  // 1b) Mixed-tool model path (2 tong_hop + 1 tim_ho_so -> reaches answer LLM): overclaim on unit 2 is still blocked!
+  const chatMixedTrap = async (_m, tools) => {
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') {
+      return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc: [
+        { cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 },
+        { cong_cu: 'tong_hop', don_vi: 'kho', trang_thai: 'da-duyet', nam: 2026 },
+        { cong_cu: 'tim_ho_so', don_vi: 'mkt' },
+      ] }) } }] }
+    }
+    return { tool_calls: [{ function: { name, arguments: JSON.stringify({
+      cau_tra_loi: 'Trong các hồ sơ anh/chị được xem, Phòng Marketing có tổng là 900.000 đ; còn toàn bộ Phòng Kho vận đã chi 2.400.000 đ.',
+      trich_dan: ['tong-hop:1:mkt', 'tong-hop:2:kho'],
+      du_du_lieu: true,
+    }) } }] }
+  }
+  const hdMixed = createHoiDap({ gw: makeGw(), chat: chatMixedTrap, log: { warn() {}, info() {}, error() {} }, now: () => new Date('2026-06-01T05:00:00Z'), duongTat: false })
+  assertBothPartial(await hdMixed.ask(ketoan, 'So sánh chi tiêu năm 2026 của Phòng Marketing và Phòng Kho vận kèm hồ sơ tiêu biểu'))
+
+  // 1c) Fixed / fast path (duongTat: true, 0 LLM calls)
+  const noModel = async () => { throw new Error('no model') }
+  const hdFast = createHoiDap({ gw: makeGw(), chat: noModel, log: { warn() {}, info() {}, error() {} }, now: () => new Date('2026-06-01T05:00:00Z'), duongTat: true })
+  assertBothPartial(await hdFast.ask(ketoan, 'So sánh chi tiêu năm 2026 của Phòng Marketing và Phòng Kho vận'))
+})
+
+test('W06 comparison (2): unit head (tp.mkt) sees full own unit (510.000.000 đ) and partial other unit (1.800.000 đ) with exact per-unit scope, amount, period and source on both model and fixed paths', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [
+      { code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' },
+      { code: 'kho', name: 'Phòng Kho vận', head: 'tp-kho' },
+    ],
+  }
+  const tpMkt = { username: 'tp.mkt', roles: ['nhan-vien', 'tp-mkt'], token: 'tp-mkt-token' }
+  const makeGw = () => async (_token, path, opts = {}) => {
+    const name = path.slice('/data/rpc/'.length)
+    if (name === 'ekg_hoi_danh_muc') return catalog
+    if (name === 'ekg_hoi_tong_hop') {
+      const u = opts.body?.p?.unit
+      if (u === 'mkt') return { count: 5, amount: 510_000_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 5, amount: 510_000_000 }] }
+      if (u === 'kho') return { count: 1, amount: 1_800_000, groups: [{ group: 'kho', label: 'Phòng Kho vận', count: 1, amount: 1_800_000 }] }
+      return {
+        count: 6,
+        amount: 511_800_000,
+        groups: [
+          { group: 'mkt', label: 'Phòng Marketing', count: 5, amount: 510_000_000 },
+          { group: 'kho', label: 'Phòng Kho vận', count: 1, amount: 1_800_000 },
+        ],
+      }
+    }
+    if (name === 'ekg_hoi_ho_so') return { total: 1, rows: [REQ] }
+    if (name === 'ekg_hoi_ngan_sach') return []
+    throw new Error(`Unexpected ${path}`)
+  }
+
+  const assertMixedHead = (out) => {
+    const text = out.answer.text
+    const lines = text.split('\n').filter((l) => l.startsWith('• '))
+    assert.equal(lines.length, 2, `expected 2 per-unit comparison lines, got:\n${text}`)
+    const mktLine = lines.find((l) => l.includes('Phòng Marketing'))
+    const khoLine = lines.find((l) => l.includes('Phòng Kho vận'))
+    assert.ok(mktLine && khoLine)
+    // Own unit (Phòng Marketing): full unit scope, 510.000.000 đ, year 2026 (NOT 1.800.000 đ, NOT partial)
+    assert.match(mktLine, /năm 2026/)
+    assert.match(mktLine, /toàn bộ hồ sơ của đơn vị/i)
+    assert.match(mktLine, /510\.000\.000 đ/)
+    assert.doesNotMatch(mktLine, /1\.800\.000 đ/)
+    assert.doesNotMatch(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    // Other unit (Phòng Kho vận): partial visible scope, 1.800.000 đ, year 2026 (NOT 510.000.000 đ, NOT full)
+    assert.match(khoLine, /năm 2026/)
+    assert.match(khoLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(khoLine, /1\.800\.000 đ/)
+    assert.doesNotMatch(khoLine, /510\.000\.000 đ/)
+    assert.doesNotMatch(khoLine, /toàn bộ/i)
+    // Citations bind exact source and exact amount per unit (catches swapped amounts or sources)
+    const mktCit = out.citations.find((c) => c.key === 'Unit:mkt')
+    const khoCit = out.citations.find((c) => c.key === 'Unit:kho')
+    assert.ok(mktCit && khoCit)
+    assert.match(mktCit.line, /510\.000\.000 đ/)
+    assert.doesNotMatch(mktCit.line, /1\.800\.000 đ/)
+    assert.match(khoCit.line, /1\.800\.000 đ/)
+    assert.doesNotMatch(khoCit.line, /510\.000\.000 đ/)
+  }
+
+  // 2a) Model path (duongTat: false): even if mock answer model swaps amounts or blurs scope, direct structured rendering wins!
+  const chatSwap = async (_m, tools) => {
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') {
+      return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc: [
+        { cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 },
+        { cong_cu: 'tong_hop', don_vi: 'kho', trang_thai: 'da-duyet', nam: 2026 },
+      ] }) } }] }
+    }
+    return { tool_calls: [{ function: { name, arguments: JSON.stringify({
+      cau_tra_loi: 'Phòng Marketing đã chi 1.800.000 đ; toàn bộ Phòng Kho vận đã chi 510.000.000 đ.',
+      trich_dan: ['tong-hop:2:kho', 'tong-hop:1:mkt'],
+      du_du_lieu: true,
+    }) } }] }
+  }
+  const hdModel = createHoiDap({ gw: makeGw(), chat: chatSwap, log: { warn() {}, info() {}, error() {} }, now: () => new Date('2026-06-01T05:00:00Z'), duongTat: false })
+  assertMixedHead(await hdModel.ask(tpMkt, 'So sánh chi tiêu năm 2026 của Phòng Marketing và Phòng Kho vận'))
+
+  // 2b) Fixed / fast path (duongTat: true, 0 LLM calls)
+  const noModel = async () => { throw new Error('no model') }
+  const hdFast = createHoiDap({ gw: makeGw(), chat: noModel, log: { warn() {}, info() {}, error() {} }, now: () => new Date('2026-06-01T05:00:00Z'), duongTat: true })
+  assertMixedHead(await hdFast.ask(tpMkt, 'So sánh chi tiêu năm 2026 của Phòng Marketing và Phòng Kho vận'))
+
+  // 2c) Single-step tong_hop grouped by unit (nhom_theo: 'don_vi') with mixed scope (full mkt vs partial kho)
+  const chatGrouped = async (_m, tools) => {
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') {
+      return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc: [
+        { cong_cu: 'tong_hop', nhom_theo: 'don_vi', trang_thai: 'da-duyet', nam: 2026 },
+      ] }) } }] }
+    }
+    return { tool_calls: [{ function: { name, arguments: JSON.stringify({
+      cau_tra_loi: 'Phòng Marketing chi 510.000.000 đ, Phòng Kho vận chi 1.800.000 đ.',
+      trich_dan: ['tong-hop:1:mkt', 'tong-hop:1:kho'],
+      du_du_lieu: true,
+    }) } }] }
+  }
+  const hdGrouped = createHoiDap({ gw: makeGw(), chat: chatGrouped, log: { warn() {}, info() {}, error() {} }, now: () => new Date('2026-06-01T05:00:00Z'), duongTat: false })
+  assertMixedHead(await hdGrouped.ask(tpMkt, 'So sánh chi đã duyệt năm 2026 giữa các phòng'))
+
+  // 2d) Mixed-tool model path (2 tong_hop + 1 tim_ho_so -> reaches answer LLM): swapped amounts / wrong scope is blocked!
+  const chatMixedSwap = async (_m, tools) => {
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') {
+      return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc: [
+        { cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 },
+        { cong_cu: 'tong_hop', don_vi: 'kho', trang_thai: 'da-duyet', nam: 2026 },
+        { cong_cu: 'tim_ho_so', don_vi: 'mkt' },
+      ] }) } }] }
+    }
+    return { tool_calls: [{ function: { name, arguments: JSON.stringify({
+      cau_tra_loi: 'Trong các hồ sơ anh/chị được xem, Phòng Marketing có 1.800.000 đ; còn toàn bộ Phòng Kho vận đã chi 510.000.000 đ.',
+      trich_dan: ['tong-hop:2:kho', 'tong-hop:1:mkt'],
+      du_du_lieu: true,
+    }) } }] }
+  }
+  const hdMixedSwap = createHoiDap({ gw: makeGw(), chat: chatMixedSwap, log: { warn() {}, info() {}, error() {} }, now: () => new Date('2026-06-01T05:00:00Z'), duongTat: false })
+  assertMixedHead(await hdMixedSwap.ask(tpMkt, 'So sánh chi tiêu năm 2026 của Phòng Marketing và Phòng Kho vận kèm hồ sơ tiêu biểu'))
+})
+
+test('W06 default by=unit fix: same fixture answers total-only, unit comparison, and total+breakdown cleanly on both model and fixed paths', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [
+      { code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' },
+      { code: 'kd', name: 'Phòng Kinh doanh', head: 'tp-kd' },
+    ],
+  }
+  const ketoan = { username: 'ketoan', roles: ['nhan-vien', 'ke-toan'], token: 'kt-token' }
+  const makeGw = ({ capped = false } = {}) => async (_token, path, opts = {}) => {
+    const name = path.slice('/data/rpc/'.length)
+    if (name === 'ekg_hoi_danh_muc') return catalog
+    if (name === 'ekg_hoi_tong_hop') {
+      const u = opts.body?.p?.unit
+      if (u === 'mkt') return { count: 1, amount: 900_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 1, amount: 900_000 }] }
+      if (u === 'kd') return { count: 2, amount: 2_400_000, groups: [{ group: 'kd', label: 'Phòng Kinh doanh', count: 2, amount: 2_400_000 }] }
+      return {
+        count: capped ? 25 : 3,
+        amount: capped ? 10_000_000 : 3_300_000,
+        groups: [
+          { group: 'mkt', label: 'Phòng Marketing', count: 1, amount: 900_000 },
+          { group: 'kd', label: 'Phòng Kinh doanh', count: 2, amount: 2_400_000 },
+        ],
+      }
+    }
+    if (name === 'ekg_hoi_ngan_sach') return []
+    throw new Error(`Unexpected ${path}`)
+  }
+  const noModel = async () => { throw new Error('no model') }
+  const now = () => new Date('2026-06-01T05:00:00Z')
+  const log = { warn() {}, info() {}, error() {} }
+  const planChat = (buoc) => async (_m, tools) => {
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc }) } }] }
+    return { tool_calls: [{ function: { name, arguments: JSON.stringify({
+      cau_tra_loi: 'Toàn bộ chi năm 2026 là 3.300.000 đ.',
+      trich_dan: ['tong-hop:1:tat-ca'],
+      du_du_lieu: true,
+    }) } }] }
+  }
+
+  // 1) "Tổng chi đã duyệt năm 2026 là bao nhiêu?" -> direct total from RPC + total source only (never hijacked by default by=unit)
+  const q1 = 'Tổng chi đã duyệt năm 2026 là bao nhiêu?'
+  const assertQ1 = (out) => {
+    assert.equal(out.answer.text, 'Trong các hồ sơ anh/chị được xem, tổng chi đã duyệt năm 2026 là 3.300.000 đ từ 3 đề nghị.')
+    assert.equal(out.citations.length, 1, `expected only RPC total citation, got: ${JSON.stringify(out.citations)}`)
+    assert.equal(out.citations[0].key, 'tong-hop:1:tat-ca')
+    assert.match(out.citations[0].line, /Số đề nghị: 3 · Tổng tiền: 3\.300\.000 đ/)
+  }
+  assertQ1(await createHoiDap({ gw: makeGw(), chat: planChat([{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }]), log, now, duongTat: false }).ask(ketoan, q1))
+  assertQ1(await createHoiDap({ gw: makeGw(), chat: planChat([{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026, nhom_theo: 'don_vi' }]), log, now, duongTat: false }).ask(ketoan, q1))
+  assertQ1(await createHoiDap({ gw: makeGw(), chat: noModel, log, now, duongTat: true }).ask(ketoan, q1))
+
+  // 2) "So sánh chi đã duyệt của Marketing và Kinh doanh năm 2026." -> keeps W06 two-unit lines, per-unit scope & sources on both paths
+  const q2 = 'So sánh chi đã duyệt của Marketing và Kinh doanh năm 2026.'
+  const assertQ2 = (out) => {
+    assert.doesNotMatch(out.answer.text, /toàn bộ/i)
+    const lines = out.answer.text.split('\n').filter((l) => l.startsWith('• '))
+    assert.equal(lines.length, 2, `expected 2 per-unit lines, got:\n${out.answer.text}`)
+    const mktLine = lines.find((l) => l.includes('Phòng Marketing'))
+    const kdLine = lines.find((l) => l.includes('Phòng Kinh doanh'))
+    assert.ok(mktLine && kdLine)
+    assert.match(mktLine, /năm 2026/)
+    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(mktLine, /900\.000 đ/)
+    assert.doesNotMatch(mktLine, /2\.400\.000 đ/)
+    assert.match(kdLine, /năm 2026/)
+    assert.match(kdLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(kdLine, /2\.400\.000 đ/)
+    assert.doesNotMatch(kdLine, /900\.000 đ/)
+    const mktCit = out.citations.find((c) => c.key === 'Unit:mkt')
+    const kdCit = out.citations.find((c) => c.key === 'Unit:kd')
+    assert.ok(mktCit && kdCit)
+    assert.match(mktCit.line, /900\.000 đ/)
+    assert.match(kdCit.line, /2\.400\.000 đ/)
+  }
+  assertQ2(await createHoiDap({ gw: makeGw(), chat: planChat([
+    { cong_cu: 'tong_hop', don_vi: 'mkt', trang_thai: 'da-duyet', nam: 2026 },
+    { cong_cu: 'tong_hop', don_vi: 'kd', trang_thai: 'da-duyet', nam: 2026 },
+  ]), log, now, duongTat: false }).ask(ketoan, q2))
+  assertQ2(await createHoiDap({ gw: makeGw(), chat: noModel, log, now, duongTat: true }).ask(ketoan, q2))
+
+  // 3) "Tổng là bao nhiêu, chia theo từng phòng thế nào?" -> RPC total first, per-unit details after (both paths)
+  const q3 = 'Tổng là bao nhiêu, chia theo từng phòng thế nào?'
+  const assertQ3 = (out, { wantTotal = '3.300.000 đ', wantCount = 3, expectCapped = false } = {}) => {
+    const text = out.answer.text
+    assert.doesNotMatch(text, /toàn bộ/i)
+    const [headLine, ...bulletLines] = text.split('\n')
+    assert.match(headLine, /Trong các hồ sơ anh\/chị được xem/i)
+    assert.ok(headLine.includes(wantTotal), `total line must state RPC total ${wantTotal}, got: ${headLine}`)
+    assert.ok(headLine.includes(`${wantCount} đề nghị`), `total line must state RPC count ${wantCount}, got: ${headLine}`)
+    if (expectCapped) {
+      assert.match(headLine, /giới hạn/i, `capped group list should be noted, got: ${headLine}`)
+      assert.ok(!headLine.includes('3.300.000 đ'), 'must take RPC total directly, never sum capped groups')
+    }
+    const bullets = bulletLines.filter((l) => l.startsWith('• '))
+    assert.equal(bullets.length, 2, `expected 2 per-unit breakdown lines, got:\n${text}`)
+    const mktLine = bullets.find((l) => l.includes('Phòng Marketing'))
+    const kdLine = bullets.find((l) => l.includes('Phòng Kinh doanh'))
+    assert.ok(mktLine && kdLine)
+    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem.*900\.000 đ/i)
+    assert.match(kdLine, /trong các hồ sơ anh\/chị được xem.*2\.400\.000 đ/i)
+    // Total source first, then each unit source
+    assert.equal(out.citations[0]?.key, 'tong-hop:1:tat-ca')
+    assert.ok(out.citations[0].line.includes(wantTotal))
+    assert.ok(out.citations.some((c) => c.key === 'Unit:mkt' && /900\.000 đ/.test(c.line)))
+    assert.ok(out.citations.some((c) => c.key === 'Unit:kd' && /2\.400\.000 đ/.test(c.line)))
+  }
+  assertQ3(await createHoiDap({ gw: makeGw(), chat: planChat([{ cong_cu: 'tong_hop', nhom_theo: 'don_vi' }]), log, now, duongTat: false }).ask(ketoan, q3))
+  assertQ3(await createHoiDap({ gw: makeGw(), chat: noModel, log, now, duongTat: true }).ask(ketoan, q3))
+
+  // 3b) Capped groups proof: RPC total (10.000.000 đ, 25 đề nghị) > sum of returned groups (3.300.000 đ, 3 đề nghị)
+  assertQ3(await createHoiDap({ gw: makeGw({ capped: true }), chat: planChat([{ cong_cu: 'tong_hop', nhom_theo: 'don_vi' }]), log, now, duongTat: false }).ask(ketoan, q3),
+    { wantTotal: '10.000.000 đ', wantCount: 25, expectCapped: true })
+  assertQ3(await createHoiDap({ gw: makeGw({ capped: true }), chat: noModel, log, now, duongTat: true }).ask(ketoan, q3),
+    { wantTotal: '10.000.000 đ', wantCount: 25, expectCapped: true })
+})
+
+test('W06 regression: pair differing only by "theo phòng" / "theo đơn vị" keeps total-only vs per-unit breakdown on both model and fixed paths', async () => {
+  const catalog = {
+    ...CATALOG,
+    units: [
+      { code: 'mkt', name: 'Phòng Marketing', head: 'tp-mkt' },
+      { code: 'kd', name: 'Phòng Kinh doanh', head: 'tp-kd' },
+    ],
+  }
+  const ketoan = { username: 'ketoan', roles: ['nhan-vien', 'ke-toan'], token: 'kt-token' }
+  const gw = async (_token, path, opts = {}) => {
+    const name = path.slice('/data/rpc/'.length)
+    if (name === 'ekg_hoi_danh_muc') return catalog
+    if (name === 'ekg_hoi_tong_hop') {
+      const u = opts.body?.p?.unit
+      if (u === 'mkt') return { count: 1, amount: 900_000, groups: [{ group: 'mkt', label: 'Phòng Marketing', count: 1, amount: 900_000 }] }
+      if (u === 'kd') return { count: 2, amount: 2_400_000, groups: [{ group: 'kd', label: 'Phòng Kinh doanh', count: 2, amount: 2_400_000 }] }
+      return {
+        count: 3,
+        amount: 3_300_000,
+        groups: [
+          { group: 'mkt', label: 'Phòng Marketing', count: 1, amount: 900_000 },
+          { group: 'kd', label: 'Phòng Kinh doanh', count: 2, amount: 2_400_000 },
+        ],
+      }
+    }
+    if (name === 'ekg_hoi_ngan_sach') return []
+    throw new Error(`Unexpected ${path}`)
+  }
+  const noModel = async () => { throw new Error('no model') }
+  const now = () => new Date('2026-06-01T05:00:00Z')
+  const log = { warn() {}, info() {}, error() {} }
+  const planChat = (buoc) => async (_m, tools) => {
+    const name = tools[0].function.name
+    if (name === 'lap_ke_hoach') return { tool_calls: [{ function: { name, arguments: JSON.stringify({ buoc }) } }] }
+    throw new Error('answer LLM should not run when structured aggregate answers directly')
+  }
+
+  // Pair A: without "theo phòng" -> keeps total-only 3.300.000 đ + total citation only (by=unit is only RPC default)
+  const qTotal = 'Tổng chi đã duyệt năm 2026 là bao nhiêu?'
+  const assertTotalOnly = (out) => {
+    assert.equal(out.answer.text, 'Trong các hồ sơ anh/chị được xem, tổng chi đã duyệt năm 2026 là 3.300.000 đ từ 3 đề nghị.')
+    assert.deepEqual(out.citations.map((c) => c.key), ['tong-hop:1:tat-ca'])
+  }
+  assertTotalOnly(await createHoiDap({ gw, chat: planChat([{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }]), log, now, duongTat: false }).ask(ketoan, qTotal))
+  assertTotalOnly(await createHoiDap({ gw, chat: noModel, log, now, duongTat: true }).ask(ketoan, qTotal))
+
+  // Pair B: identical except for "theo phòng" (and "theo đơn vị") -> shows RPC total + Marketing 900.000 đ + Kinh doanh 2.400.000 đ with per-unit scope & sources
+  const assertByUnit = (out) => {
+    const text = out.answer.text
+    assert.doesNotMatch(text, /toàn bộ/i)
+    const [headLine, ...restLines] = text.split('\n')
+    assert.match(headLine, /Trong các hồ sơ anh\/chị được xem, tổng chi đã duyệt năm 2026 là 3\.300\.000 đ từ 3 đề nghị\./)
+    const bullets = restLines.filter((l) => l.startsWith('• '))
+    assert.equal(bullets.length, 2, `expected 2 per-unit lines, got:\n${text}`)
+    const mktLine = bullets.find((l) => l.includes('Phòng Marketing'))
+    const kdLine = bullets.find((l) => l.includes('Phòng Kinh doanh'))
+    assert.ok(mktLine && kdLine)
+    assert.match(mktLine, /năm 2026/)
+    assert.match(mktLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(mktLine, /900\.000 đ/)
+    assert.doesNotMatch(mktLine, /2\.400\.000 đ/)
+    assert.match(kdLine, /năm 2026/)
+    assert.match(kdLine, /trong các hồ sơ anh\/chị được xem/i)
+    assert.match(kdLine, /2\.400\.000 đ/)
+    assert.doesNotMatch(kdLine, /900\.000 đ/)
+    assert.equal(out.citations[0]?.key, 'tong-hop:1:tat-ca')
+    assert.ok(out.citations.some((c) => c.key === 'Unit:mkt' && /900\.000 đ/.test(c.line)))
+    assert.ok(out.citations.some((c) => c.key === 'Unit:kd' && /2\.400\.000 đ/.test(c.line)))
+  }
+  for (const qUnit of [
+    'Tổng chi đã duyệt năm 2026 theo phòng là bao nhiêu?',
+    'Tổng chi đã duyệt năm 2026 theo đơn vị là bao nhiêu?',
+  ]) {
+    // Model path (explicit nhom_theo: 'don_vi' AND even if model omitted nhom_theo)
+    assertByUnit(await createHoiDap({ gw, chat: planChat([{ cong_cu: 'tong_hop', nhom_theo: 'don_vi', trang_thai: 'da-duyet', nam: 2026 }]), log, now, duongTat: false }).ask(ketoan, qUnit))
+    assertByUnit(await createHoiDap({ gw, chat: planChat([{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }]), log, now, duongTat: false }).ask(ketoan, qUnit))
+    // Fixed path (0 LLM calls)
+    assertByUnit(await createHoiDap({ gw, chat: noModel, log, now, duongTat: true }).ask(ketoan, qUnit))
+  }
 })

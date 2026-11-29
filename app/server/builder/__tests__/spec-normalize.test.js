@@ -2,7 +2,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { normalizeSpec, keyFromName, camel, canonical } from '../spec-normalize.js'
+import { normalizeSpec, keyFromName, camel, canonical, processKeyFromName, MAX_PROCESS_KEY } from '../spec-normalize.js'
+import { MAX_PROCESS_KEY as VALIDATOR_MAX } from '../../workflow/validate.js'
+
+test('a process key from a long Vietnamese name fits the cap, stays valid and differs per name', () => {
+  assert.equal(MAX_PROCESS_KEY, VALIDATOR_MAX)
+  const a = processKeyFromName('Đề nghị thuê dịch vụ ngoài')
+  const b = processKeyFromName('Đề nghị thuê dịch vụ ngoài trường')
+  for (const k of [a, b]) assert.ok(k.length <= MAX_PROCESS_KEY && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(k), k)
+  assert.match(a, /^de-nghi-thue(-[a-z0-9]+)?-[a-z0-9]{4}$/)
+  assert.notEqual(a, b)
+  assert.equal(a, processKeyFromName('Đề nghị thuê dịch vụ ngoài'))
+})
 
 const base = (over = {}) => ({ name: 'Đề nghị', fields: [], approvals: [], lookups: [], ...over })
 const field = (over) => ({ name: 'Mục', type: 'string', required: false, ...over })

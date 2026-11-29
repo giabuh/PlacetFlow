@@ -83,7 +83,7 @@ export const latestOf = async (gw, svc, key) => (await gw(svc, `/workflow/reposi
 
 // After the caller's own checks: ownership on the files that will deploy, then the version the author started from,
 // then the deploy. Returns { conflict } without deploying; throws 403 when ownership refuses.
-export async function deployChecked({ gw, svc, user, key, files, sources, current, baseVersion, ownershipRefusal, log, from = 'designer' }) {
+export async function deployChecked({ gw, svc, user, key, files, sources, plugins, current, baseVersion, ownershipRefusal, log, from = 'designer' }) {
   const refusal = await ownershipRefusal(svc, user, files.map((f) => ({ name: f.name, content: f.xml })))
   if (refusal) throw new HttpError(403, refusal)
   // Not atomic with the deploy: two deploys in the same moment are accepted as rare, and the later one is still a
@@ -96,7 +96,7 @@ export async function deployChecked({ gw, svc, user, key, files, sources, curren
         : `Quy trình đã có phiên bản ${current.version} mới hơn bản bạn đang sửa`
     return { conflict: { message, version: current?.version ?? null } }
   }
-  await deployPackage(gw, svc, files, sources)
+  await deployPackage(gw, svc, files, sources, plugins)
   // The version is live: a failed read of its number must not tell the author the deploy failed.
   const latest = await latestOf(gw, svc, key).catch((err) => { log.warn({ err, detail: err.detail, key }, 'deployed version unavailable'); return null })
   log.info({ key, by: user.username, version: latest?.version, from }, 'process deployed')

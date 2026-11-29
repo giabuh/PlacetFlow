@@ -21,6 +21,7 @@ export const ROUTES = {
   theoNgay: 'theo-ngay',
   banSao: 'ban-sao',
   trinhDien: 'trinh-dien',
+  xemTep: 'xem-tep',
   quyChe: 'quy-che',
   thayDoi: 'thay-doi',
   admin: 'quan-ly',
@@ -31,6 +32,10 @@ export const ROUTES = {
   units: 'don-vi',
   roles: 'vai-tro',
   system: 'he-thong',
+  plugins: 'plugin',
+  passkey: 'passkey',
+  ketNoiAI: 'ket-noi-ai',
+  xacNhan: 'xac-nhan/:id',
 }
 
 // A description waiting for the canvas in localStorage; the address only names it (?mo-ta=<id>).

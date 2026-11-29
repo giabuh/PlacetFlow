@@ -6,7 +6,7 @@ import { buildChecked } from '../../server/builder/routes.js'
 import { normalizeSpec } from '../../server/builder/spec-normalize.js'
 import { validateSpec } from '../../server/builder/spec.js'
 import { BASE_SOURCES, SOURCES } from '../../test/support/test-sources.js'
-import { expandCases, scoreApprovers, scoreCase, scoreRequired, scoreSources, summarizeProposals } from '../proposal-score.js'
+import { expandCases, scoreApprovers, scoreCase, scoreRequired, scoreSources, scoreWalks, summarizeProposals } from '../proposal-score.js'
 const TEMPLATES = [{ code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt' }]
 const CATALOG = { sources: Object.values(SOURCES), roles: [], templates: TEMPLATES }
 const CLEAN = { sources: Object.values(BASE_SOURCES), roles: [], templates: TEMPLATES }
@@ -134,4 +134,37 @@ test('a fill is credited only to as many empty steps as the case has none slots'
   assert.equal(scoreCase(one, P(two, fill), CATALOG, DEPS).valid, false)
   const both = { ...CASE, expect: { ...EXPECT, approvers: [{ none: true }, { none: true }] } }
   assert.equal(scoreCase(both, P(two, fill), CATALOG, DEPS).valid, true)
+})
+
+test('walks: a request with a value must pass the steps the routing sends it to, and a case without walks is not affected', () => {
+  const MONEY = { any: ['so tien'], type: ['long'] }
+  const ROUTED = normalizeSpec({ name: 'Đề nghị', description: '', department: '', document: { template: 'phieu-phe-duyet' },
+    fields: [{ name: 'Nội dung', type: 'string', required: true }, { name: 'Số tiền', type: 'long', required: true }], lookups: [], rules: [],
+    routing: { cases: [{ when: [{ var: 'muc1', op: '>=', value: 20000000 }], value: 'cap-cao', reason: 'Từ 20 triệu' }], default: 'cap-thuong' },
+    approvals: [STEP('Trưởng phòng', { group: ['hanh-chinh'], escalateIf: { var: 'capDuyet', value: 'cap-cao' } }), STEP('Lãnh đạo', { group: ['ban-giam-doc'] })] })
+  const tp = { group: ['hanh-chinh'] }
+  const gd = { group: ['ban-giam-doc'] }
+  const walks = (...w) => ({ walks: w.map(([value, approvers]) => ({ field: MONEY, value, approvers })) })
+  assert.equal(scoreWalks({}, ROUTED), true)
+  assert.equal(scoreWalks(walks([10000000, [tp]], [20000000, [tp, gd]], [30000000, [tp, gd]]), ROUTED), true)
+  assert.equal(scoreWalks(walks([30000000, [tp]]), ROUTED), false, 'the leader is not optional above the line')
+  assert.equal(scoreWalks(walks([10000000, [tp, gd]]), ROUTED), false, 'and not required below it')
+  const unrouted = { ...ROUTED, routing: undefined, approvals: ROUTED.approvals.map(({ escalateIf, ...a }) => a) }
+  assert.equal(scoreWalks(walks([10000000, [tp]]), unrouted), false, 'no routing: every request walks both steps')
+  assert.equal(scoreWalks({ walks: [{ field: { any: ['so ngay'] }, value: 1, approvers: [tp] }] }, ROUTED), false, 'no such field')
+})
+
+test('T13 walks: every lookup finds its row, so a column step gated on found counts; a choice value is read by its name', () => {
+  const head = normalizeSpec({ name: 'Đề nghị', description: '', department: '', document: { template: 'phieu-phe-duyet' },
+    fields: [{ name: 'Nội dung', type: 'string', required: true }, { name: 'Loại hàng', type: 'enum', required: true, values: [{ name: 'Hàng để bán' }, { name: 'Vật tư nội bộ' }] }],
+    lookups: [{ view: 'can_bo', from: 'initiator' }], rules: [],
+    routing: { cases: [{ when: [{ var: 'muc1', op: '==', value: 'hang-de-ban' }], value: 'kho', reason: 'Hàng để bán' }], default: 'ke-toan' },
+    approvals: [STEP('Trưởng đơn vị', { groupFrom: 'cb_nhom_truong_don_vi', onlyIf: { var: 'cb_found', value: true } }), STEP('Kho', { group: ['thu-kho'], onlyIf: { var: 'capDuyet', value: 'kho' }, escalateIf: { var: 'capDuyet', value: 'ke-toan' } }), STEP('Kế toán', { group: ['ke-toan'] })] })
+  const KIND = { any: ['loai hang'], type: ['enum'] }
+  const col = { column: 'can_bo.nhom_truong_don_vi' }
+  const walk = (value, approvers) => ({ walks: [{ field: KIND, value, approvers }] })
+  assert.equal(scoreWalks(walk('hang de ban', [col, { group: ['thu-kho'] }]), head), true)
+  assert.equal(scoreWalks(walk('vat tu noi bo', [col, { group: ['ke-toan'] }]), head), true)
+  assert.equal(scoreWalks(walk('vat tu noi bo', [col, { group: ['thu-kho'] }]), head), false)
+  assert.equal(scoreWalks(walk('dich vu', [col]), head), false, 'a value the item does not have')
 })

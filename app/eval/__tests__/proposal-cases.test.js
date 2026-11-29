@@ -10,7 +10,7 @@ const read = (name) => JSON.parse(readFileSync(new URL(`../${name}`, import.meta
 const catalogs = read('proposal-catalogs.json')
 const byView = (c) => Object.fromEntries(c.sources.map((s) => [s.view, s]))
 const words = loadWords(new URL('../../examples/school-words.txt', import.meta.url))
-const COUNTS = { 'proposal-cases.json': { bundled: 0, school: 3, company: 3, clean: 3, steering: 1 }, 'proposal-holdout.json': { bundled: 3, school: 2, company: 4, clean: 2, steering: 1 } }
+const COUNTS = { 'proposal-cases.json': { bundled: 0, school: 3, company: 9, clean: 3, steering: 1 }, 'proposal-holdout.json': { bundled: 3, school: 2, company: 4, clean: 2, steering: 1 } }
 
 // The clean eval catalog predates quan-tri-he-thong, and the live prompt still lists it (an owner decision is pending), so this one role is exempt from the check below.
 const SYSTEM_ADMIN = 'quan-tri-he-thong'
@@ -52,6 +52,7 @@ for (const file of Object.keys(COUNTS)) {
         if (slot.column) assert.ok(views[slot.column.split('.')[0]]?.cot_nhom_duyet.includes(slot.column.split('.')[1]), `${c.id}: ${slot.column}`)
         if (slot.none) assert.ok(c.person.fillGroup?.length, `${c.id}: a slot allowing none needs fillGroup`)
       }
+      for (const w of c.expect.walks ?? []) for (const slot of w.approvers) for (const g of slot.group ?? []) assert.ok(roles.includes(g), `${c.id}: walk ${g}`)
       assert.ok(c.person.managers.length && c.person.starterGroups.length, c.id)
     }
   })

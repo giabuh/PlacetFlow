@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { canvasVariables, walkGraph, tryGraph, tryGraphs, sentenceOf, OUTPUT_WORDS } from '../try.js'
 import { labelsOf, valueNamer } from '../labels.js'
 import { wordsFrom } from '../../org/terms.js'
@@ -176,6 +177,17 @@ test('an issue block is issued, or failed when asked', async () => {
   const failed = await walk(g, { issueFails: true })
   assert.deepEqual(failed.path[1], { node: 'i', port: 'failed', edge: 'i-failed', why: 'Cấp lỗi' })
   assert.equal(failed.outcome, 'rejected')
+})
+
+test('the issue step warns that it needs an exception note while a rule table matches, and keeps the issued path', async () => {
+  const t = { key: 'dk', role: 'reasons', outputs: [{ name: 'reason', type: 'string' }] }
+  const g = G([N('start', 'start'), N('r', 'rule', { table: 'dk' }), N('i', 'issue'), END, NO],
+    [E('start', 'out', 'r'), E('r', 'out', 'i'), E('i', 'issued', 'end'), E('i', 'failed', 'no')], { tables: [t] })
+  const hit = await walk(g, {}, [], async () => [{ reason: 'Dưới 5 triệu' }])
+  assert.equal(hit.outcome, 'approved')
+  assert.equal(hit.path.find((p) => p.node === 'i').why,
+    'Cần lý do duyệt ngoại lệ: Dưới 5 triệu')
+  assert.equal((await walk(g, {}, [], async () => [])).outcome, 'approved')
 })
 
 test('a timed-out block takes its timer edge before anything else', async () => {
@@ -489,7 +501,7 @@ test('no server file imports from web/ (the production image has none)', () => {
       else if (e.name.endsWith('.js') && /^\s*(import|export)\b[^\n]*['"][^'"\n]*\/web\//m.test(readFileSync(path, 'utf8'))) bad.push(path)
     }
   }
-  scan(new URL('../../', import.meta.url).pathname)
+  scan(fileURLToPath(new URL('../../', import.meta.url)))
   assert.deepEqual(bad, [])
 })
 

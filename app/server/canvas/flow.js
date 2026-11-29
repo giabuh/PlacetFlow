@@ -81,6 +81,9 @@ export function genOf(graph, node, port, ctx) {
     case 'issueTask':
       add('issued')
       break
+    case 'plugin':
+      add(`pl_${node.id}_port`, ...(ctx?.plugins?.get(`plugin.${props.plugin}.v${props.major}`)?.writes ?? []).map((w) => `pl_${node.id}_${w.id}`))
+      break
   }
   return gen
 }
@@ -112,6 +115,9 @@ export function usesOf(graph, node, ctx) {
       use(props.key.from)
       // A new row may leave a column empty; an edit with no value would clear the department's.
       for (const f of props.fields) use(f.from, props.op === 'them')
+      break
+    case 'plugin':
+      for (const v of Object.values(props.inputs)) use(v)
       break
     case 'issue': case 'issueTask':
       use(reasons?.key)

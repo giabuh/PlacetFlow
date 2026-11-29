@@ -9,8 +9,9 @@ import { mountSfc } from '../../../../dev/mount-sfc.mjs'
 import { banTin, banTinGiaoTam } from '../../../../dev/fixtures.js'
 
 const SYNCED = '2026-11-07T07:29:47Z'
+const TODAY = SYNCED.slice(0, 10)
 const OVERDUE = 'overdue:duyet-to-trinh:tpReview'
-const leader = () => ({ ...banTin('lead'), syncedAt: SYNCED })
+const leader = () => ({ ...banTin('lead', { today: TODAY }), syncedAt: SYNCED })
 
 // A fake server that records every call and answers as the BFF does.
 function server() {
@@ -42,21 +43,73 @@ test('the leader sees one card per item: a number, a verdict, the buttons; the s
 })
 
 test('a unit head has no hand-over and no "Đã kiểm tra"', async () => {
-  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp'), syncedAt: SYNCED } })
+  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp', { today: TODAY }), syncedAt: SYNCED } })
   assert.match(html, /Nhắc người duyệt/)
   assert.doesNotMatch(html, /Giao tạm cho…/)
   assert.doesNotMatch(html, /Đã kiểm tra/)
 })
 
-test('Nhắc asks first and sends only on confirm', async () => {
-  const { calls, callApi } = server()
+test('Nhắc asks first and renders queued, repeat, mixed, and no-recipient feedback directly under the card button', async () => {
+  const replies = [
+    {
+      daGui: 2, trangThai: 'da-xep-hang', soHoSo: 7, daNhacTruocDo: 0, kenh: 'Mattermost',
+      nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+      daNhac: [],
+      thongBao: 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.',
+    },
+    {
+      daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: 2, kenh: 'Mattermost',
+      nguoiNhan: [],
+      daNhac: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+      thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+    },
+    {
+      daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
+      nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
+      daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+      thongBao: 'Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.',
+    },
+    {
+      daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
+      nguoiNhan: [], daNhac: [],
+      thongBao: 'Không có người duyệt nào khác để nhắc.',
+    },
+  ]
+  const calls = []
+  const callApi = async (path, opts = {}) => {
+    calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
+    return replies.shift()
+  }
   const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: leader(), callApi })
+
+  const textOf = (n) => (n ? n.text + n.children.map(textOf).join('') : '')
+  // 1) Confirmation required before POST; first press shows queued status inside the clicked card
   await page.click(`the-${OVERDUE}-nhac`)
   assert.equal(calls.length, 0)
-  assert.match(page.text, /Gửi tin nhắn Chat cho những người duyệt bước này/)
+  assert.match(page.text, /Xếp hàng tin nhắn riêng trên Mattermost cho những người duyệt bước này/)
   await page.press('Gửi nhắc')
   assert.deepEqual(calls, [{ path: '/ban-tin/nhac', method: 'POST', body: { key: OVERDUE } }])
-  assert.match(page.text, /Đã nhắc 2 người\./)
+  const fb1 = page.el(`the-${OVERDUE}-phan-hoi`)
+  assert.ok(fb1, 'feedback must render directly on the clicked card')
+  assert.match(textOf(fb1), /Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn\./)
+  assert.match(textOf(fb1), /Hoàng Thu Hà \(tp\.mkt\) · 5 hồ sơ/)
+  assert.match(textOf(fb1), /Ngô Thị Lan \(tp\.kho\) · 2 hồ sơ/)
+  assert.doesNotMatch(textOf(fb1), /Đã gửi/)
+
+  // 2) Repeat press same day
+  await page.click(`the-${OVERDUE}-nhac`)
+  await page.press('Gửi nhắc')
+  assert.match(textOf(page.el(`the-${OVERDUE}-phan-hoi`)), /Lời nhắc cho mục này đã được xếp hàng hôm nay\./)
+
+  // 3) Mixed new + already reminded
+  await page.click(`the-${OVERDUE}-nhac`)
+  await page.press('Gửi nhắc')
+  assert.match(textOf(page.el(`the-${OVERDUE}-phan-hoi`)), /Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay\./)
+
+  // 4) No other approver
+  await page.click(`the-${OVERDUE}-nhac`)
+  await page.press('Gửi nhắc')
+  assert.match(textOf(page.el(`the-${OVERDUE}-phan-hoi`)), /Không có người duyệt nào khác để nhắc\./)
 })
 
 test('Giao tạm: the suggestions load, nothing is sent without a person and a reason, then the choice goes as made', async () => {
@@ -112,12 +165,33 @@ test('empty items with syncedAt renders the quiet line and clock; non-viewer res
   })
   assert.match(emptyDay, /Hôm nay chưa có điều gì cần chú ý\./)
   assert.match(emptyDay, /Cập nhật lúc 14:29/)
-  assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: banTin('ctsv') })).trim(), '')
+  assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: banTin('ctsv', { today: TODAY }) })).trim(), '')
   assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: null })).trim(), '')
 })
 
 test('syncError shows the warning alert and the last synced clock', async () => {
-  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp'), syncedAt: SYNCED, syncError: true } })
+  const html = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...banTin('tp', { today: TODAY }), syncedAt: SYNCED, syncError: true } })
   assert.match(html, /Đồ thị chưa đồng bộ được, bản tin có thể đã cũ\./)
   assert.match(html, /Cập nhật lúc 14:29/)
+})
+
+test('hideEmpty suppresses the quiet empty card and emits empty, while keeping syncError and check notes visible', async () => {
+  const empty = { level: null, items: [], the: [], summary: null, syncedAt: SYNCED, syncError: false }
+  assert.equal((await renderSfc('features/ekg/BanTinPanel.vue', { banTin: empty, hideEmpty: true })).trim(), '')
+
+  const withErr = await renderSfc('features/ekg/BanTinPanel.vue', { banTin: { ...empty, syncError: true }, hideEmpty: true })
+  assert.match(withErr, /Đồ thị chưa đồng bộ được/)
+  assert.match(withErr, /Cập nhật lúc 14:29/)
+
+  const states = []
+  const { callApi } = server()
+  const oneCard = { ...leader(), the: [leader().the.find((c) => c.code === 'sharedContact')] }
+  const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: oneCard, callApi, hideEmpty: true, onEmpty: (v) => states.push(v) })
+  assert.deepEqual(states, [false])
+  await page.click(`the-${oneCard.the[0].key}-da-kiem-tra`)
+  await page.input('ban-tin-ly-do', 'Đã gọi xác minh')
+  await page.press('Đánh dấu')
+  assert.deepEqual(states, [false, true])
+  assert.match(page.text, /Đã ghi nhận, mục này rời bản tin\./)
+  assert.doesNotMatch(page.text, /Hôm nay chưa có điều gì cần chú ý/)
 })

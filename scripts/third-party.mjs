@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Writes docs/THIRD_PARTY_LICENSES.md from app/package-lock.json and the images the compose files and app/Dockerfile name.
+// Writes docs/THIRD_PARTY_LICENSES.md from app/ and hub/ package-lock.json and the images the compose files and app/Dockerfile name.
 //   node scripts/third-party.mjs           rewrite the file
 //   node scripts/third-party.mjs --check   exit 1 when the file is not what this script writes (run by CI)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ const IMAGE_LICENSES = {
   'flowable/flowable-rest': 'Apache-2.0',
   'chrislusf/seaweedfs': 'Apache-2.0',
   'apache/apisix': 'Apache-2.0',
-  'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn)',
+  'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0)',
   'nodered/node-red': 'Apache-2.0',
   'ollama/ollama': 'MIT',
   node: 'MIT',
@@ -28,8 +28,8 @@ const by = (key) => (a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
 const read = (rel) => readFileSync(at(rel), 'utf8')
 
 const packages = new Map()
-for (const [path, p] of Object.entries(JSON.parse(read('app/package-lock.json')).packages)) {
-  if (!path) continue
+for (const [path, p] of ['app', 'hub'].flatMap((dir) => Object.entries(JSON.parse(read(`${dir}/package-lock.json`)).packages))) {
+  if (!path || packages.has(`${path.slice(path.lastIndexOf('node_modules/') + 13)}@${p.version}`)) continue
   const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
   packages.set(`${name}@${p.version}`, { name, version: p.version, license: p.license ?? UNDECLARED, dev: p.dev === true })
 }
@@ -49,7 +49,7 @@ const text = [
   // REUSE-IgnoreEnd
   '# Giấy phép của thành phần bên thứ ba',
   '',
-  'Tệp do `node scripts/third-party.mjs` sinh từ `app/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mjs --check` để tệp luôn khớp với các gói đang dùng.',
+  'Tệp do `node scripts/third-party.mjs` sinh từ `app/package-lock.json`, `hub/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mjs --check` để tệp luôn khớp với các gói đang dùng.',
   '',
   'Kho mã không chứa mã nguồn của các thành phần này: thư viện cài qua npm khi build, dịch vụ chạy từ image Docker chính thức. Font và icon: [NOTICE](../NOTICE).',
   '',

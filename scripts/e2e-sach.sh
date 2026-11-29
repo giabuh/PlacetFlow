@@ -31,8 +31,10 @@ ORG=$(docker compose exec -T app printenv ORG_NAME | tr -d '\r')
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
+  local pw=$DEMO_USER_PASSWORD
+  [ "$1" != quan.tri ] || pw=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}
   curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=password \
-    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
+    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$pw" | jq -r '.access_token // empty'
 }
 api() { # user method path [body] [curl options...]
   curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
@@ -67,7 +69,7 @@ admin_ready() {
 }
 POLL_TRIES=60 poll admin_ready >/dev/null
 tokens[admin]=$(token quan.tri)
-present "quan.tri signs in with DEMO_USER_PASSWORD" "${tokens[admin]}"
+present "quan.tri signs in with QUAN_TRI_PASSWORD" "${tokens[admin]}"
 # The stored name and words persist in the volume and this script promises to be safe to rerun: start from the defaults.
 restore() { status admin PUT /admin/config '{"orgName":null,"terms":{},"printNationalHeader":true}'; }
 check "settings: back to the defaults" 200 "$(restore)"
@@ -81,7 +83,7 @@ master_token() { # a fresh master admin-cli token: they live about a minute, so 
 }
 drop_roles() {
   local r
-  for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan; do
+  for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan e2e-gop; do
     curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(master_token)" "$KC_ADMIN_URL/admin/realms/placetflow/roles/$r"
   done
   sql "DELETE FROM api.vai_tro WHERE ma LIKE 'e2e-%'" >/dev/null
@@ -89,7 +91,7 @@ drop_roles() {
 drop_roles
 check "registry: 4 roles on a clean deployment, plus the unit's head role" true \
   "$(sql "SELECT string_agg(ma, ',' ORDER BY ma) FROM api.vai_tro" | grep -qE '^ban-giam-doc,nhan-vien,quan-tri-he-thong,quan-tri-quy-trinh(,(tp|truong)-hanh-chinh)?$' && echo true || echo false)"
-check "registry: 2 sources on a clean deployment" can_bo,dinh_muc_con_lai "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
+check "registry: 3 sources on a clean deployment" can_bo,dinh_muc_con_lai,ekg_ngan_sach "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
 
 # --- 1. Nothing of the demo.
 first=$([ "$(sql 'SELECT (SELECT count(*) FROM nhan_su.don_vi) + (SELECT count(*) FROM nhan_su.can_bo)')" = 0 ] && echo 1 || echo 0)
@@ -212,6 +214,12 @@ task2=$(wait_task admin "$title2")
 present "a unit without a head: ban-giam-doc gets the task" "$task2"
 check "ban-giam-doc rejects it" 200 "$(status admin POST "/tasks/$task2" '{"values":{"decision":"tu-choi","comment":"Chưa cần"}}')"
 
+# Nobody decides on their own request, so a second Ban Giám đốc member (no unit, no staff row) decides what quan.tri sends.
+c=$(status admin POST /users '{"username":"bgd.an","firstName":"An","lastName":"Ban Giám đốc","email":"bgd.an@example.org","roles":["ban-giam-doc"]}')
+check "users: a second ban-giam-doc member is saved" true "$([ "$c" = 201 ] || [ "$c" = 200 ] || [ "$c" = 409 ] && echo true || echo false)"
+kc -o /dev/null -X PUT "$KR/users/$(uid_of bgd.an)/reset-password" -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password", value:$p, temporary:false}')"
+tokens[bgd.an]=$(token bgd.an)
+present "Keycloak user bgd.an signs in" "${tokens[bgd.an]}"
 # A sender missing from the staff list (quan.tri has no row in can_bo): Ban Giám đốc decides, with the reason shown.
 title3="Đề nghị của người ngoài danh sách ($run)"
 docs_admin=$(call admin GET /documents | jq length)
@@ -222,12 +230,13 @@ present "sender not in the staff list: the task is in ban-giam-doc's inbox" "$ta
 check "sender not in the staff list: the reason is shown" 1 "$(screening "$pi3" aiReview | grep -cF 'Người gửi chưa có trong danh sách nhân sự')"
 # The note is enforced when the paper is issued: without it the approval is accepted, nothing is issued, and the task
 # comes back to the approvers.
-check "approving without an exception note issues nothing" 200 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
+check "the sender may not decide on their own request" 403 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
+check "approving without an exception note issues nothing" 200 "$(status bgd.an POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
 returned_task() { local id; id=$(task_titled admin "$title3"); [ "$id" != "$task3" ] && echo "$id"; }
 task3b=$(POLL_TRIES=20 poll returned_task)
 present "without the note the task returns to ban-giam-doc" "$task3b"
 check "without the note no paper is issued" "$docs_admin" "$(call admin GET /documents | jq length)"
-check "approving with an exception note" 200 "$(status admin POST "/tasks/$task3b" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
+check "approving with an exception note" 200 "$(status bgd.an POST "/tasks/$task3b" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
 doc3=$(newest_doc admin "$docs_admin")
 present "the exception approval issues a paper" "$doc3"
 v3=$(curl -s "$PUB/public/verify/$doc3")
@@ -315,7 +324,7 @@ pi6=$(call admin POST /requests "$(jq -nc --arg p "$d5" --arg t "$title6" '{proc
 check "canvas, company: not in the staff list reads khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict admin "$pi6")"
 t6=$(wait_task admin "$title6")
 present "canvas, company: not in the staff list goes to ban-giam-doc" "$t6"
-check "canvas, company: ban-giam-doc approves with a note" 200 "$(status admin POST "/tasks/$t6" '{"values":{"decision":"duyet","exceptionNote":"Gửi thay"}}')"
+check "canvas, company: ban-giam-doc approves with a note" 200 "$(status bgd.an POST "/tasks/$t6" '{"values":{"decision":"duyet","exceptionNote":"Gửi thay"}}')"
 present "canvas, company: the exception issues a paper" "$(newest_doc admin "$before6")"
 
 # Try-out: typed values, own record, nothing left on the platform, and a personal source never read by a typed key.
@@ -399,7 +408,7 @@ present "users: the Keycloak master admin signs in" "$KC_ADMIN"
 kca() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
 drop_users() { # the e2e.* accounts may be left by an earlier run or a failed one
   local n id
-  for n in e2e.tam e2e.tam2 e2e.x; do
+  for n in e2e.tam e2e.tam2 e2e.x service-account-e2e; do
     id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=$n&exact=true" | jq -r '.[0].id // empty')
     [ -z "$id" ] || kca -X DELETE "$KC_ADMIN_URL/admin/realms/placetflow/users/$id" -o /dev/null
   done
@@ -462,8 +471,8 @@ USERS_TOKEN=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d gra
   --data-urlencode "client_secret=$USERS_CLIENT_SECRET" | jq -r '.access_token // empty')
 present "identity: the placetflow-users service token" "$USERS_TOKEN"
 gw() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2"; }
-gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it
-  local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2")
+gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it; $3 is an optional JSON body
+  local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" ${3:+-H 'Content-Type: application/json' -d "$3"} "$GW/identity$2")
   [ "${out##*$'\n'}" = 403 ] && grep -qF 'identity path not allowed' <<<"$out" && echo 403 || echo "not refused by the gateway: ${out//$'\n'/ }"
 }
 minh_id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=nv.minh&exact=true" | jq -r '.[0].id')
@@ -478,6 +487,12 @@ check "identity: DELETE on a user is refused" 403 "$(gwx DELETE "/users/$minh_id
 check "identity: an extra path segment is refused" 403 "$(gwx GET "/users/$minh_id/groups")"
 check "identity: a non-uuid id is refused" 403 "$(gwx GET /users/abc)"
 check "identity: a 61-character role code is refused" 403 "$(gwx GET "/roles/$(printf 'a%.0s' $(seq 61))")"
+check "identity: a new role bundling admin roles is refused" 403 \
+  "$(gwx POST /roles '{"name":"e2e-gop","composite":true,"composites":{"client":{"realm-management":["manage-users"]}}}')"
+check "identity: a new user carrying a password is refused" 403 "$(gwx POST /users '{"username":"e2e.x","credentials":[{"type":"password","value":"x"}]}')"
+check "identity: a user update with attributes is refused" 403 "$(gwx PUT "/users/$minh_id" '{"username":"nv.minh","attributes":{"x":["y"]}}')"
+check "identity: a role body that is not JSON is refused" 403 "$(gwx POST /roles 'name=e2e-x')"
+check "identity: a service-account-* user is refused" 403 "$(gwx POST /users '{"username":"Service-Account-e2e"}')"
 
 rr=$(call admin POST /role-admin '{"ten":"E2E Kế toán","phong_ban":"E2E"}')
 check "roles: creating E2E Kế toán gives the code e2e-ke-toan" e2e-ke-toan "$(jq -r .ma <<<"$rr")"

@@ -2,7 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
-import { providerOf, fallbackOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat } from '../llm.js'
+import {
+  providerOf, fallbackOf, modelOf, providerNote, toClaudeRequest, fromClaudeResponse, claudeChat, openaiChat,
+  webProviderOf, webModelOf, webEffortOf, webFallbackOf, webConfigOf, createChat,
+} from '../llm.js'
 import { toolArgs } from '../agent.js'
 
 const TOOL = { type: 'function', function: {
@@ -35,11 +38,45 @@ function recordingClient(answer = ANSWER) {
   return { client, seen }
 }
 
-test('the local model is the default; Claude is opt-in and anything else is refused', () => {
+test('the local model is the default; Claude and OpenAI-compatible services are opt-in and anything else is refused', () => {
   assert.equal(providerOf({}), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'ollama' }), 'ollama')
   assert.equal(providerOf({ LLM_PROVIDER: 'anthropic' }), 'anthropic')
-  assert.throws(() => providerOf({ LLM_PROVIDER: 'openai' }), /LLM_PROVIDER/)
+  assert.equal(providerOf({ LLM_PROVIDER: 'openai' }), 'openai')
+  assert.throws(() => providerOf({ LLM_PROVIDER: 'gemini' }), /LLM_PROVIDER/)
+})
+
+test('openai: model from OPENAI_MODEL only, and a missing key or model is noted at startup', () => {
+  assert.equal(modelOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x', LLM_MODEL: 'qwen' }), 'gpt-x')
+  assert.equal(modelOf({ LLM_PROVIDER: 'openai' }), '')
+  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x' }), /OPENAI_API_KEY and OPENAI_MODEL/)
+  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k' }), /OPENAI_API_KEY and OPENAI_MODEL/)
+  assert.equal(providerNote({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k', OPENAI_MODEL: 'gpt-x' }), null)
+  assert.equal(fallbackOf({ LLM_PROVIDER: 'openai', LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }), null)
+})
+
+test('openai: bearer key, base URL without trailing slash, no temperature, no empty tools; the answer reads as a chat message', async (t) => {
+  const seen = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    seen.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) })
+    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: null,
+      tool_calls: [{ id: 'c1', type: 'function', function: { name: 'submit_note_review', arguments: '{"flag":false,"reason":"ổn"}' } }] } }] }), { status: 200 })
+  })
+  const env = { OPENAI_API_KEY: 'sk-test', OPENAI_MODEL: 'gemini-x', OPENAI_BASE_URL: 'https://example.test/v1beta/openai/' }
+  const msg = await openaiChat(MESSAGES, [TOOL], { env })
+  assert.equal(seen[0].url, 'https://example.test/v1beta/openai/chat/completions')
+  assert.equal(seen[0].headers.Authorization, 'Bearer sk-test')
+  assert.deepEqual(seen[0].body, { model: 'gemini-x', messages: MESSAGES, tools: [TOOL] })
+  assert.deepEqual(toolArgs(msg, 'submit_note_review'), { flag: false, reason: 'ổn' })
+  await openaiChat(MESSAGES, [], { env: { OPENAI_API_KEY: 'k', OPENAI_MODEL: 'm' } })
+  assert.equal(seen[1].url, 'https://api.openai.com/v1/chat/completions')
+  assert.equal('tools' in seen[1].body, false)
+})
+
+test('openai: a missing key or model, or an HTTP error, is an error so the step reports "AI không khả dụng"', async (t) => {
+  await assert.rejects(openaiChat(MESSAGES, [TOOL], { env: { OPENAI_MODEL: 'm' } }), /OPENAI_API_KEY/)
+  t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 401 }))
+  await assert.rejects(openaiChat(MESSAGES, [TOOL], { env: { OPENAI_API_KEY: 'k', OPENAI_MODEL: 'm' } }), /LLM HTTP 401/)
 })
 
 test('a key without LLM_PROVIDER is noted, not silently used; LLM_FALLBACK needs ollama and a key', () => {
@@ -112,4 +149,57 @@ test('a model without server-side fallback gets no fallback parameter; model and
   assert.equal(body.fallbacks, undefined)
   assert.equal(seen[0].headers.get('anthropic-beta'), null)
   assert.deepEqual(body.output_config, { effort: 'medium' })
+})
+
+test('web assistant provider/model/effort inherit system config when unset and override independently when set', () => {
+  // Empty / unset -> inherits system config
+  assert.deepEqual(webConfigOf({}), { provider: 'ollama', model: 'qwen3:4b-instruct', effort: 'low', fallback: null, inherited: true })
+  assert.deepEqual(webConfigOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-opus-5-5', ANTHROPIC_EFFORT: 'medium' }),
+    { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium', fallback: null, inherited: true })
+  assert.deepEqual(webConfigOf({ LLM_PROVIDER: 'ollama', LLM_MODEL: 'custom-local', LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }),
+    { provider: 'ollama', model: 'custom-local', effort: 'low', fallback: 'anthropic', inherited: true })
+
+  // Dedicated web Haiku while system stays on Ollama
+  const hybrid = { LLM_PROVIDER: 'ollama', LLM_MODEL: 'qwen3:4b-instruct', WEB_ASSISTANT_LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'k' }
+  assert.equal(providerOf(hybrid), 'ollama')
+  assert.equal(webProviderOf(hybrid), 'anthropic')
+  assert.equal(webModelOf(hybrid), 'claude-haiku-5-5')
+  assert.equal(webEffortOf(hybrid), 'low')
+  assert.equal(webFallbackOf(hybrid), null)
+  assert.equal(webConfigOf(hybrid).inherited, false)
+  assert.equal(providerNote(hybrid), null, 'key used by WEB_ASSISTANT_LLM_PROVIDER does not trigger unused-key warning')
+
+  // Custom web model & effort
+  const custom = { ...hybrid, WEB_ASSISTANT_LLM_MODEL: 'claude-haiku-5-5', WEB_ASSISTANT_ANTHROPIC_EFFORT: 'medium' }
+  assert.equal(webModelOf(custom), 'claude-haiku-5-5')
+  assert.equal(webEffortOf(custom), 'medium')
+
+  // Missing key note when web assistant is set to anthropic without key
+  assert.match(providerNote({ WEB_ASSISTANT_LLM_PROVIDER: 'anthropic' }), /WEB_ASSISTANT_LLM_PROVIDER=anthropic.*ANTHROPIC_API_KEY/)
+
+  // Inherits openai system config when unset
+  assert.deepEqual(webConfigOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x', OPENAI_API_KEY: 'k' }),
+    { provider: 'openai', model: 'gpt-x', effort: 'low', fallback: null, inherited: true })
+
+  // Invalid web provider rejected
+  assert.throws(() => webProviderOf({ WEB_ASSISTANT_LLM_PROVIDER: 'gemini' }), /WEB_ASSISTANT_LLM_PROVIDER/)
+})
+
+test('claudeChat fails fast without network call when ANTHROPIC_API_KEY is missing, and createChat routes by configured provider', async () => {
+  await assert.rejects(
+    claudeChat(MESSAGES, [TOOL], { env: {} }),
+    (err) => err.name === 'MissingAnthropicKey' && /ANTHROPIC_API_KEY/.test(err.message),
+  )
+
+  const seen = []
+  const fakeOllama = async (_m, _t, opts) => { seen.push(['ollama', opts.model]); return { role: 'assistant', content: 'from-ollama' } }
+  const fakeClaude = async (_m, _t, opts) => { seen.push(['anthropic', opts.model, opts.effort]); return { role: 'assistant', content: 'from-claude' } }
+  const sysChat = createChat({ env: { LLM_PROVIDER: 'ollama', LLM_MODEL: 'qwen3:4b-instruct' }, ollama: fakeOllama, claude: fakeClaude })
+  const webChat = createChat({
+    env: { LLM_PROVIDER: 'ollama', WEB_ASSISTANT_LLM_PROVIDER: 'anthropic', WEB_ASSISTANT_LLM_MODEL: 'claude-haiku-5-5', WEB_ASSISTANT_ANTHROPIC_EFFORT: 'low', ANTHROPIC_API_KEY: 'k' },
+    provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low', ollama: fakeOllama, claude: fakeClaude,
+  })
+  assert.equal((await sysChat(MESSAGES, [])).content, 'from-ollama')
+  assert.equal((await webChat(MESSAGES, [])).content, 'from-claude')
+  assert.deepEqual(seen, [['ollama', 'qwen3:4b-instruct'], ['anthropic', 'claude-haiku-5-5', 'low']])
 })

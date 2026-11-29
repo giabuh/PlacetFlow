@@ -95,7 +95,9 @@ test('DMN tables: allowed inputs, plain entries, and a found-guard on every look
   // The pinned key (<id>__<32 hex>) must fit Flowable's varchar(255) key column with room to spare.
   assert.doesNotThrow(() => validateDmn(goodDmn.replace('thu_dieuKien', `k${'a'.repeat(63)}`), ctx))
   rejects(() => validateDmn(goodDmn.replace('thu_dieuKien', `k${'a'.repeat(64)}`), ctx), /Khóa DMN .*64/)
-  rejects(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', `id="k${'a'.repeat(64)}"`), SOURCES), /Khóa quy trình .*64/)
+  // key:version:uuid must fit Flowable's 64 characters or the definition id loses its key (22 holds up to version 9999).
+  rejects(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', `id="k${'a'.repeat(22)}"`), SOURCES), /Khóa quy trình .*22/)
+  assert.doesNotThrow(() => validateBpmn(bpmn('').replace('id="thu-nghiem"', `id="k${'a'.repeat(21)}"`), SOURCES))
   rejects(() => validateDmn(goodDmn.replace('<decisionTable', '<decisionService id="z"/><decisionTable'), ctx), /decisionService/)
   rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [] }, SOURCES), /Thiếu tệp DMN/)
   rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [goodDmn, goodDmn] }, SOURCES), /trùng/)
@@ -786,4 +788,52 @@ test('an uploaded write block needs a valid declaration and must sit after an ap
 test('a form field may not take a canvas write block\'s declaration name; "ghi_chu" stays a field like any other', () => {
   rejects(() => validateBpmn(bpmn('').replace('id="note" name="Ghi chú"', 'id="ghi_write2" name="Ghi chú"'), SOURCES), /ghi_write2/)
   assert.doesNotThrow(() => validateBpmn(bpmn('').replace('id="note" name="Ghi chú"', 'id="ghi_chu" name="Ghi chú"'), SOURCES))
+})
+
+// Plugin blocks: a plugin topic and its plugin_<task> declaration pass only for an enabled plugin.
+const PLUGIN = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
+const PLUGINS = new Map([['plugin.mst-check.v1', PLUGIN]])
+const decl = (o = {}, task = 'px') => `<dataObject id="plugin_${task}" name="plugin_${task}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${
+  JSON.stringify({ plugin: 'mst-check', major: 1, config: {}, inputs: { taxCode: 'title' }, ...o }).replace(/"/g, '&quot;')}</flowable:value></extensionElements></dataObject>`
+const ptask = (topic = 'plugin.mst-check.v1', id = 'px') => `<serviceTask id="${id}" flowable:type="external-worker" flowable:topic="${topic}"/>`
+const plug = (body, objects, plugins = PLUGINS) => () => validateBpmn(bpmn(body, { objects }), SOURCES, undefined, undefined, plugins)
+
+test('a plugin topic and its declaration pass only for an enabled plugin', () => {
+  assert.doesNotThrow(plug(ptask(), decl()))
+  assert.throws(plug(ptask(), decl(), new Map()), /Plugin của .* chưa được cài hoặc đang tắt/)
+  assert.throws(plug(ptask('plugin.other.v1'), decl({ plugin: 'other' })), /chưa được cài hoặc đang tắt/)
+  assert.throws(plug(ptask('plugin.mst-check.v2'), decl({ major: 2 })), /chưa được cài hoặc đang tắt/)
+  assert.throws(plug(ptask('nope')), /plugin/)
+  assert.throws(plug(ptask(`plugin.${'a'.repeat(30)}.v1`), decl({ plugin: 'a'.repeat(30) }), new Map([[`plugin.${'a'.repeat(30)}.v1`, PLUGIN]])), /topic/)
+})
+
+test('a plugin task and its plugin_ object must agree', () => {
+  assert.throws(plug(ptask(), ''), /plugin_px/)
+  assert.throws(plug('', decl()), /không thuộc bước plugin nào/)
+  assert.throws(plug(ptask(), decl({ plugin: 'other' })), /không khớp topic/)
+  assert.throws(plug(ptask(), decl({ major: 2 })), /không khớp topic/)
+  assert.throws(plug(ptask(), decl({ config: { nope: 'x' } })), /thiết lập "nope"/)
+  assert.throws(plug(ptask(), decl({ inputs: { nope: 'title' } })), /dữ liệu "nope"/)
+  assert.throws(plug(ptask(), decl({ inputs: { taxCode: 'decision' } })), /biểu mẫu/)
+  assert.throws(plug(ptask(), decl().replace('mst-check', 'x').replace('major', 'mj')), /plugin_px/)
+  assert.throws(plug(ptask(), decl().replace(/\{.*\}/, 'khong-json')), /JSON/)
+  assert.throws(plug(ptask(), decl({ extra: 1 })), /plugin_px|plugin, major/)
+})
+
+test('a plugin task id is a plain name and a start field may not take a result name', () => {
+  assert.throws(plug(ptask('plugin.mst-check.v1', 'a-b'), decl({}, 'a-b')), /không được hỗ trợ|mã/)
+  for (const id of ['pl_x_port', 'plugin_x']) {
+    const xml = bpmn('', {}).replace('<flowable:formProperty id="note"', `<flowable:formProperty id="${id}"`)
+    assert.throws(() => validateBpmn(xml, SOURCES), /dành riêng/)
+  }
+})
+
+test('a plugin result may be compared in a condition', () => {
+  assert.doesNotThrow(() => validateBpmn(bpmn('').replace("${decision == 'duyet'}", "${pl_plugin1_port == 'valid'}"), SOURCES))
+})
+
+test('a package validates plugins through validatePackage too', () => {
+  const pkg = { bpmn: bpmn(ptask(), { objects: decl() }), dmns: [goodDmn] }
+  assert.throws(() => validatePackage(pkg, SOURCES), /chưa được cài hoặc đang tắt/)
+  assert.doesNotThrow(() => validatePackage(pkg, SOURCES, undefined, PLUGINS))
 })

@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Cảm ơn bạn đã báo lỗi. Đừng dán nội dung `.env`, mật khẩu, token hay dữ liệu cá nhân thật.
-        Lỗ hổng bảo mật: không đăng ở đây, hãy báo riêng tư theo [SECURITY.md](https://github.com/giabuh/CORE-DX/blob/main/SECURITY.md).
+        Lỗ hổng bảo mật: không đăng ở đây, hãy báo riêng tư theo [SECURITY.md](https://github.com/giabuh/PlacetFlow/blob/main/SECURITY.md).
   - type: textarea
     id: summary
     attributes:

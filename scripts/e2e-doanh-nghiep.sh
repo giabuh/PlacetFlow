@@ -83,7 +83,7 @@ check "the head of Kho approves" 200 "$(status tp.kho POST "/tasks/$t_ok" '{"val
 ms_doc=$(wait_new_doc nv.kho mua-sam "$ms_seen")
 check "the approval slip is issued to the requester" true "$([ -n "$ms_doc" ] && echo true)"
 check "the slip lowered Kho's budget by 1 000 000 đ" "$((left_before - 1000000))" "$(kho_left)"
-check "the head of Kho revokes the slip" 200 "$(status tp.kho POST "/documents/$ms_doc/revoke" '{"reason":"Kiểm thử e2e"}')"
+check "the head of Kho revokes the slip" 200 "$(status tp.kho POST "/documents/$ms_doc/revoke" '{"loai":"Lý do khác","ghiChu":"Kiểm thử e2e"}')"
 check "revoking gives the budget back" "$left_before" "$(kho_left)"
 
 # Fresh tokens: the ones fetched at the start may have expired (300 s) during the long waits above.
@@ -115,7 +115,7 @@ check "registration: the head of Kho gets the confirmation" true "$([ -n "$t_src
 src_panel=$(call tp.kho GET "/tasks/$t_src/lien-thong")
 check "registration: the head reads the meaning of each column" "Ngày hết hạn" \
   "$(echo "$src_panel" | jq -r '.mapping[] | select(.column=="het_bao_hanh") | .conceptLabel')"
-check "registration: shapes, never a value" false "$(echo "$src_panel" | jq 'tostring | test("2026-11-25|Phan mem Van Khe")')"
+check "registration: shapes, never a value" false "$(echo "$src_panel" | jq 'tostring | test("Phan mem Van Khe|Máy in màu A3")')"
 check "registration: the head approves" 200 "$(status tp.kho POST "/tasks/$t_src" '{"values":{"decision":"duyet"}}')"
 src_state=
 for _ in $(seq 40); do
@@ -163,8 +163,8 @@ ekg_task=$(wait_task tp.mkt "$ekg_title")
 check "impact: the staged request reaches the head of Marketing" true "$([ -n "$ekg_task" ] && echo true)"
 impact=$(call tp.mkt GET "/tasks/$ekg_task/impact")
 check "impact: Cao" cao "$(echo "$impact" | jq -r .level)"
-# TS-003 is valid until 25/11/2026: after that day the factor is rightly gone (docs/LIMITATIONS.md).
-if [[ "$(TZ=Asia/Ho_Chi_Minh date +%F)" < 2026-11-26 ]]; then
+# TS-003 expires 24 days after the demo was installed: on an older install the factor is rightly gone (docs/LIMITATIONS.md).
+if [ "$(sql "SELECT het_bao_hanh >= current_date FROM kho.tai_san WHERE ma_ts = 'TS-003'" | tr -d '\r')" = t ]; then
   check "impact: Kho holds the licence bought from Vân Khê" TS-003 \
     "$(echo "$impact" | jq -r '.factors[] | select(.code=="anomaly.assetHeld") | .facts.asset')"
 fi

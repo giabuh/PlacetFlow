@@ -62,6 +62,20 @@ export function* walk(root) {
 export const dataObjects = (doc) => Object.fromEntries(byTag(doc, NS.bpmn, 'dataObject')
   .map((d) => [d.getAttribute('id'), byTag(d, NS.flowable, 'value')[0]?.textContent.trim() ?? '']))
 
+// Device fields (photo, signature, location, scan) and passkey approval steps ride as two data objects (spec B 1, 4.1).
+// Like every reader here these never throw: a missing or unreadable object is none, and the canvas read and validatePackage say why.
+export const DEVICE_KINDS = ['photo', 'signature', 'location', 'scan']
+const jsonOf = (text) => { try { return JSON.parse(String(text ?? '')) } catch { return null } }
+export const deviceFieldsOf = (doc) => {
+  const o = jsonOf(dataObjects(doc).deviceFields)
+  return o && typeof o === 'object' && !Array.isArray(o)
+    ? Object.fromEntries(Object.entries(o).filter(([, k]) => DEVICE_KINDS.includes(k))) : {}
+}
+export const passkeyStepsOf = (doc) => {
+  const a = jsonOf(dataObjects(doc).passkeySteps)
+  return Array.isArray(a) ? [...new Set(a.filter((s) => typeof s === 'string'))] : []
+}
+
 // What a process says about itself: moTa (description), phongBan (owning office), quanLyNhom (comma-separated groups
 // that manage it). An undeclared entry reads as '' / [].
 export const processMeta = (objects) => ({
@@ -161,6 +175,32 @@ export function parseWrite(text) {
 export const parseWrites = (objects) => Object.entries(objects).flatMap(([id, value]) => {
   const m = WRITE_OBJECT.exec(id)
   return m ? [{ task: m[1], ...parseWrite(value) }] : []
+})
+
+const PLUGIN_OBJECT = /^plugin_([A-Za-z_][A-Za-z0-9_]{0,40})$/
+const PLUGIN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/
+export const PLUGIN_VALUES_MAX = 20
+const valuesOf = (o) => isPlainObject(o) && Object.keys(o).length <= PLUGIN_VALUES_MAX
+  && Object.values(o).every((v) => (typeof v === 'string' && v.length <= 2000) || Number.isSafeInteger(v))
+const isPlainObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o)
+
+// plugin_<task id> = the JSON of a plugin block: which plugin and major, its config values, and the form field each read comes from.
+export function parsePlugin(text) {
+  const bad = (why) => { throw new HttpError(400, `Khai báo khối plugin không hợp lệ: ${why}`) }
+  let p = null
+  try { p = JSON.parse(String(text ?? '')) } catch { bad('không đọc được JSON') }
+  if (!exactly(p, ['plugin', 'major', 'config', 'inputs'])) bad('cần đúng các mục plugin, major, config, inputs')
+  if (typeof p.plugin !== 'string' || p.plugin.length > 29 || !PLUGIN_ID.test(p.plugin)) bad('mã plugin')
+  if (!Number.isSafeInteger(p.major) || p.major < 1) bad('major phải là số nguyên dương')
+  if (!valuesOf(p.config)) bad(`config là một đối tượng tối đa ${PLUGIN_VALUES_MAX} giá trị chữ hoặc số`)
+  if (!valuesOf(p.inputs) || !Object.values(p.inputs).every((v) => typeof v === 'string')) bad(`inputs là một đối tượng tối đa ${PLUGIN_VALUES_MAX} mục, mỗi mục trỏ tới một mã dữ liệu`)
+  return { plugin: p.plugin, major: p.major, config: { ...p.config }, inputs: { ...p.inputs } }
+}
+
+// Every plugin_<task id> of a process with the task it belongs to; the first bad one throws.
+export const parsePlugins = (objects) => Object.entries(objects).flatMap(([id, value]) => {
+  const m = PLUGIN_OBJECT.exec(id)
+  return m ? [{ task: m[1], ...parsePlugin(value) }] : []
 })
 
 export async function definitionConfig(gw, svc, definitionId) {

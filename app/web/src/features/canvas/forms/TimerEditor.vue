@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Time limit of a block: off, or a whole number of minutes, hours or days written as an ISO duration. -->
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.js'
@@ -10,6 +10,14 @@ import { setTimerOps } from '../model/ops.js'
 
 const props = defineProps({ graph: { type: Object, required: true }, node: { type: Object, required: true } })
 const emit = defineEmits(['ops'])
+const toggleRef = ref(null)
+const numRef = ref(null)
+function focus(part = 'duration') {
+  const el = part === 'toggle' || !props.node.timer ? toggleRef.value : (numRef.value ?? toggleRef.value)
+  el?.scrollIntoView?.({ block: 'center' })
+  el?.focus?.()
+}
+defineExpose({ focus })
 const UNITS = [{ value: 'M', label: 'phút' }, { value: 'H', label: 'giờ' }, { value: 'D', label: 'ngày' }]
 const iso = (n, unit) => (unit === 'D' ? `P${n}D` : `PT${n}${unit}`)
 // shortcut: an imported duration like PT1H30M reads as empty here, and is replaced on the next edit; upgrade when imports need it kept.
@@ -31,12 +39,12 @@ function toggle(on) {
 <template>
   <div class="flex flex-col gap-3">
     <label class="flex items-center gap-2 text-body">
-      <input id="i-timer-on" type="checkbox" :checked="node.timer !== null" @change="toggle($event.target.checked)" />
+      <input ref="toggleRef" id="i-timer-on" type="checkbox" :checked="node.timer !== null" @change="toggle($event.target.checked)" />
       Giới hạn thời gian
     </label>
     <div v-if="node.timer" class="grid grid-cols-2 gap-3">
       <UiField id="i-timer-n" label="Số">
-        <input id="i-timer-n" type="number" min="1" step="1" :class="control" :value="parsed.n" @change="set($event.target.value, parsed.unit, $event.target)" />
+        <input ref="numRef" id="i-timer-n" type="number" min="1" step="1" :class="control" :value="parsed.n" @change="set($event.target.value, parsed.unit, $event.target)" />
       </UiField>
       <UiField id="i-timer-unit" label="Tính theo">
         <UiSelect id="i-timer-unit" compact :options="UNITS" :model-value="parsed.unit" @update:model-value="set(parsed.n, $event)" />

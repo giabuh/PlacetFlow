@@ -48,7 +48,7 @@ const zipNames = (buf) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, bundledKeys, executeOk = Infinity } = {}) {
+async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, pluginRows = [], bundledKeys, executeOk = Infinity } = {}) {
   let executed = 0
   const calls = []
   const lines = []
@@ -64,6 +64,7 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDm
       if (opts.method === 'POST') { added.push({ ma_dv: opts.body.ma_dv, ten: opts.body.ten, nhom_truong: null }); return null }
       return [{ ma_dv: 'dv1', ten: 'Đơn vị 1', nhom_truong: 'ctsv' }, { ma_dv: 'dv2', ten: 'Đơn vị 2', nhom_truong: null }, ...added]
     }
+    if (path.startsWith('/data/plugin?')) return pluginRows
     if (path.startsWith('/data/ns_can_bo')) return [{ ma_cb: 'alice', don_vi: 'dv1' }]
     const view = /^\/data\/(\w+)\?/.exec(path)?.[1]
     if (view && Object.hasOwn(SOURCES, view)) return rows[view] ?? []
@@ -249,6 +250,18 @@ test('check: key-taken when creating over an existing key, by name or over anoth
   const skipped = (await call('/api/admin/canvas/check', { graph: unresolved, baseVersion: null })).json()
   assert.equal(skipped.findings.some((f) => f.code === 'key-taken'), false)
   assert.ok(skipped.findings.some((f) => f.code === 'unresolved'))
+})
+
+test('a key over 22 characters is an error finding on check and a 400 on deploy, new or existing, never a codec bug', async (t) => {
+  const { call } = await harness(t)
+  const graph = graphOf('xac-nhan-sinh-vien')
+  graph.process.key = 'de-nghi-thue-dich-vu-ngoai'
+  graph.process.keySource = 'imported'
+  for (const baseVersion of [null, 1]) {
+    const checked = (await call('/api/admin/canvas/check', { graph, baseVersion })).json()
+    assert.ok(errors(checked.findings).some((f) => f.code === 'key-too-long' && /22 ký tự/.test(f.message)), JSON.stringify(checked.findings))
+    assert.equal((await call('/api/admin/canvas/deploy', { graph, baseVersion })).statusCode, 400)
+  }
 })
 
 test('a graph keyed like a system process is refused with a finding, on check and on deploy, never as a codec bug', async (t) => {
@@ -880,3 +893,31 @@ test('from-spec: proposed writes are drawn before the approved result; a bad lis
     assert.deepEqual(r.json(), { message: 'Khối ghi đề xuất không hợp lệ' })
   }
 })
+
+// A plugin block's try: the enabled plugin passes the validator on single and batch try; a disabled one is refused.
+const PLUGIN = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
+function pluginGraph() {
+  const g = JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+  g.process.managers = ['ctsv']
+  g.nodes.find((n) => n.id === 'approval1').props.groups = ['ctsv']
+  g.nodes[0].props.fields.push({ id: 'mst', name: 'Mã số thuế', type: 'string', required: true })
+  g.nodes.push({ id: 'plugin1', kind: 'plugin', name: 'Kiểm tra mã số thuế', position: { x: 0, y: 200 }, size: { w: 240, h: 96 }, doc: '',
+    props: { plugin: 'mst-check', major: 1, config: { allowBranch: 'yes' }, inputs: { taxCode: 'mst' } },
+    parts: { gateway: 'plugin1Gw', toFlow: 'plugin1Done', ports: ['valid', 'invalid'] }, timer: null })
+  g.edges.find((e) => e.id === 'f5').target = 'plugin1'
+  g.edges.push({ id: 'fp1', source: 'plugin1', port: 'valid', target: 'approval1', label: '' }, { id: 'fp2', source: 'plugin1', port: 'invalid', target: 'end-rejected', label: '' })
+  return g
+}
+test('try and try-batch accept a plugin block of an enabled plugin and refuse a disabled one', async (t) => {
+  const on = await harness(t, { pluginRows: [{ id: PLUGIN.id, manifest: PLUGIN, enabled: true }] })
+  const body = { graph: pluginGraph(), values: { mst: '0123456789', title: 'x', soTien: 1 }, looked: { cb: { found: false, columns: {} } }, choices: { approval1: 'duyet' } }
+  const one = await on.call('/api/admin/canvas/try', body)
+  assert.equal(one.statusCode, 200, one.body)
+  assert.doesNotMatch(one.body, /chưa được cài hoặc đang tắt/)
+  const batch = await on.call('/api/admin/canvas/try-batch', { graph: body.graph, baseVersion: null, runs: [{ values: body.values, looked: body.looked, choices: body.choices }] })
+  assert.equal(batch.statusCode, 200, batch.body)
+  assert.doesNotMatch(batch.body, /chưa được cài hoặc đang tắt/)
+  const off = await harness(t)
+  const refused = await off.call('/api/admin/canvas/try', body)
+  assert.equal(refused.statusCode >= 400, true)
+}) 

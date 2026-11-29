@@ -3,6 +3,7 @@
 // read the clock, the registry's labels or the order of an object's keys. Only a column's kind comes from `sources`,
 // because an edited label (§4.2) must not change the output.
 import { camel, canonical } from './spec-normalize.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 import { cellOf, CODE } from '../canvas/output-values.js'
 
 const REF_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\t': '&#9;', '\n': '&#10;', '\r': '&#13;' }
@@ -41,7 +42,7 @@ export function withGuards(spec, when) {
 }
 
 export const formXml = (fields) => fields.map((f) => {
-  const t = f.type === 'file' ? 'string' : f.type
+  const t = f.type === 'file' || DEVICE_KINDS.includes(f.type) ? 'string' : f.type
   const req = f.required ? ' required="true"' : ''
   if (t !== 'enum') return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="${esc(t)}"${req}/>`
   return `        <flowable:formProperty id="${esc(f.id)}" name="${esc(f.name)}" type="enum"${req}>\n${f.values.map((v) => `          <flowable:value id="${esc(v.id)}" name="${esc(v.name)}"/>`).join('\n')}\n        </flowable:formProperty>`
@@ -83,7 +84,9 @@ ${[...ins, ...outs, ...body].join('\n')}
 }
 
 // Callers own decision ids: they must not collide with the generated inner ids (i<n>, e<n>, o<n>, r<n>, r<n>i<m>, r<n>o<m>, each optionally prefixed d<k>).
+// REUSE-IgnoreStart
 export function dmnFile({ id, name, licence = ['SPDX-License-Identifier: Apache-2.0'], decisions }) {
+// REUSE-IgnoreEnd
   return `<?xml version="1.0" encoding="UTF-8"?>
 ${licence.map((l) => `<!-- ${l} -->\n`).join('')}<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="${esc(id)}" name="${esc(name)}" namespace="https://placetflow.local/dmn"${decisions.some((d) => d.outputs.some((o) => o.values)) ? ` xmlns:placetflow="${PLACETFLOW_VALUES}"` : ''}>
 ${decisions.map((d, i) => decisionXml(d, i + 1)).join('')}</definitions>
@@ -210,7 +213,9 @@ function flowXml(spec, ruleKey, routeKey) {
       const r = recheck(s, S, a.escalateIf.var === 'capDuyet', `gwAfter${S}`, `toAfter${S}`)
       approved = r.target
       after = [...r.xml, gateway(`gwAfter${S}`, `issueAfter${S}`, 'Cần chuyển cấp?'),
-        flow(`escalate${S}`, `gwAfter${S}`, entry(i + 1), `${a.escalateIf.var} == ${litFlow(a.escalateIf.value)}`, 'Có'), flow(`issueAfter${S}`, `gwAfter${S}`, 'issue', undefined, 'Không')]
+        // One flow per level of a listed escalateIf, so each condition stays one comparison (validate.js COMPARE).
+        ...[a.escalateIf.value].flat().map((v, n) => flow(`escalate${S}${n ? `Or${n + 1}` : ''}`, `gwAfter${S}`, entry(i + 1), `${a.escalateIf.var} == ${litFlow(v)}`, 'Có')),
+        flow(`issueAfter${S}`, `gwAfter${S}`, 'issue', undefined, 'Không')]
     } else approved = entry(i + 1)
     p.push(flow(`approved${S}`, `gwDecision${S}`, approved, "decision == 'duyet'", 'Duyệt'))
     p.push(flow(`rejected${S}`, `gwDecision${S}`, 'end-rejected', "decision == 'tu-choi'", 'Từ chối'))

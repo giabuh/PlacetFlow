@@ -2,6 +2,7 @@
 // The graph-structure rules of the graph checks (spec §6.1): ports, reachability, cycles, branches, fields and counts.
 import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnReadable, varKind, hiddenPlan } from './model.js'
 import { DURATION, RESERVED } from '../workflow/validate.js'
+import { DEVICE_KINDS } from '../workflow/bpmn.js'
 import { NOT_FIELD_IDS } from '../builder/spec.js'
 import { wordsFrom } from '../org/terms.js'
 import { isChoiceOutput, hasCatchAll, valueOfCell } from './output-values.js'
@@ -174,17 +175,21 @@ export function structureFindings(graph, ctx) {
       if (known && !known.has(c.value)) err('choice-gone', `Nhánh "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}".`, { node: n.id, row: r.id, var: c.var })
     }
   })
+  const tableAt = (t) => {
+    const n = nodes.find((x) => (x.kind === 'rule' && x.props.table === t.key) || (x.kind === 'branch' && x.parts?.dmn?.table === t.key))
+    return { ...(n ? { node: n.id } : {}), table: t.key }
+  }
   for (const t of g.tables.filter((x) => x.role !== 'branch')) t.inputs.forEach((i, col) => {
     const known = choicesOf(i.var)
     if (!known) return
     t.rows.forEach((r, k) => {
       const m = /^(?:==|!=)\s*"(.*)"$/.exec(r.cells[col] ?? '')
-      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}".`, { row: r.id, var: i.var })
+      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}".`, { ...tableAt(t), row: r.id, var: i.var })
     })
   })
   for (const t of g.tables) for (const i of t.inputs) {
     const k = kind(i.var)
-    if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" khai báo kiểu ${kindWord(i.type)} nhưng dữ liệu có kiểu ${kindWord(k)}`, { var: i.var })
+    if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" khai báo kiểu ${kindWord(i.type)} nhưng dữ liệu có kiểu ${kindWord(k)}`, { ...tableAt(t), var: i.var })
   }
 
   const plan = hiddenPlan(g)
@@ -218,6 +223,14 @@ export function structureFindings(graph, ctx) {
     if (f.id === 'title' && (f.type !== 'string' || f.required !== true)) err('title-field', 'Mục tiêu đề phải là chữ và bắt buộc', at)
     if (f.type === 'file' && f.id !== 'attachment') err('file-field-id', `Mục tệp "${fieldName(f)}" không phải mục tệp đính kèm của hệ thống: hãy xoá rồi thêm lại mục Tệp đính kèm`, at)
     if (f.id === 'attachment' && f.type !== 'file') err('attachment-field-type', `Mục "${fieldName(f)}" là mục tệp đính kèm của hệ thống nên phải thuộc loại Tệp`, at)
+  }
+  // A device field keeps one kind per id across the start, revise and staff forms, and never takes the attachment's id.
+  const kindsOf = new Map()
+  for (const n of nodes.filter((x) => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
+    if (DEVICE_KINDS.includes(f.type) && f.id === 'attachment') err('device-field-id', `Mục "${fieldName(f)}" không được dùng mã attachment, mã này dành cho mục tệp đính kèm`, { node: n.id, field: f.id })
+    const seen = kindsOf.get(f.id) ?? new Set()
+    kindsOf.set(f.id, seen.add(f.type))
+    if (seen.size > 1 && [...seen].some((t) => DEVICE_KINDS.includes(t))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng mã đã có kiểu khác ở một biểu mẫu khác: một mã chỉ có một kiểu`, { node: n.id, field: f.id })
   }
   const lookupNames = g.lookups.map((l) => l.name)
   const staffRevise = new Set(['decision', 'comment', 'exceptionNote'])
@@ -270,9 +283,39 @@ export function structureFindings(graph, ctx) {
   const tables = new Map(g.tables.map((t) => [t.key, t]))
   for (const n of of('rule')) {
     const t = tables.get(n.props.table)
-    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id })
+    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
+  }
+  // A plugin block against the enabled manifests (ctx.plugins: topic → manifest). Draft saves; the codes below block deploy.
+  const installed = [...(ctx?.plugins ?? new Map()).values()]
+  const formFields = [...startFields, ...of('staff').flatMap((n) => n.props.fields)]
+  const asLong = (f) => f.type === 'long'
+  for (const n of of('plugin')) {
+    const { plugin: id, major, config, inputs } = n.props
+    const m = (ctx?.plugins ?? new Map()).get(`plugin.${id}.v${major}`)
+    const at = { node: n.id }
+    if (!m) {
+      const other = installed.find((x) => x.id === id)
+      if (other) err('plugin-major', `Bước "${nameOf(n)}" dùng plugin "${id}" bản ${major}, nhưng hệ thống đang cài bản ${Number(other.version.split('.')[0])}: hãy thay khối này bằng khối của bản đang cài`, at)
+      else err('plugin-missing', `Bước "${nameOf(n)}" dùng plugin "${id}" chưa được cài hoặc đã bị tắt: bản nháp vẫn lưu được nhưng chưa phát hành được`, at)
+      continue
+    }
+    for (const r of m.reads) {
+      const f = formFields.find((x) => x.id === inputs[r.id])
+      if (!Object.hasOwn(inputs, r.id)) err('plugin-input', `Bước "${nameOf(n)}" chưa chọn dữ liệu gửi đi cho "${r.label}"`, { ...at, input: r.id })
+      else if (f && DEVICE_KINDS.includes(f.type)) err('plugin-input-device', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" không được lấy từ mục ảnh, chữ ký, vị trí hay mã quét "${fieldName(f)}"`, { ...at, input: r.id })
+      else if (!f) err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" đang lấy từ một mục không còn trong biểu mẫu`, { ...at, input: r.id })
+      else if (asLong(f) !== (r.type === 'long') || f.type === 'file') err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" cần kiểu ${r.type === 'long' ? 'số' : 'chữ'} nhưng mục "${fieldName(f)}" khác kiểu`, { ...at, input: r.id })
+    }
+    for (const k of Object.keys(inputs)) if (!m.reads.some((r) => r.id === k)) err('plugin-input', `Bước "${nameOf(n)}" gửi một dữ liệu "${k}" mà plugin không đọc`, { ...at, input: k })
+    for (const c of m.config) {
+      const v = Object.hasOwn(config, c.id) ? config[c.id] : undefined
+      const none = v === undefined || v === ''
+      const ok = c.type === 'long' ? Number.isSafeInteger(v) : c.type === 'enum' ? c.options.some((o) => o.value === v) : typeof v === 'string'
+      if (none ? c.required === true : !ok) err('plugin-config', `Thiết lập "${c.label}" của bước "${nameOf(n)}" ${none ? 'còn trống' : 'không hợp lệ'}`, { ...at, config: c.id })
+    }
+    for (const k of Object.keys(config)) if (!m.config.some((c) => c.id === k)) err('plugin-config', `Bước "${nameOf(n)}" có thiết lập "${k}" mà plugin không có`, { ...at, config: k })
   }
   for (const u of g.imports?.unresolved ?? []) if (u.mappedTo === null) err('unresolved', u.kind === 'group' ? `Nhóm duyệt "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn nhóm thay thế`
-    : `${kindText(u.kind)} "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn ${kindText(u.kind).toLowerCase()} thay thế`)
+    : `${kindText(u.kind)} "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn ${kindText(u.kind).toLowerCase()} thay thế`, { entryId: u.id })
   return out
 }

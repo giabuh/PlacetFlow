@@ -5,11 +5,13 @@ import { ORG_NAME, loadConfig, clearConfigCache, CONFIG_ROLE } from './config.js
 import { validateConfig, configFrom } from './terms.js'
 import { publicOrg } from './public.js'
 import { DEMO_ORG } from './demo.js'
+import { coreVersion } from '../version.js'
 import { DEMO_DATA } from '../workflow/templates.js'
 
 export function orgConfigRoutes(app, ctx) {
 const { gw, bffToken } = ctx
 
+app.get('/api/version', async () => ({ version: coreVersion() }))
 app.get('/api/me', async (req) => ({ username: req.user.username, roles: req.user.roles }))
 
 app.get('/api/roles', async () => gw(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban&order=ma'))

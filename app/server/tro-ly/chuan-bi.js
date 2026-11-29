@@ -5,9 +5,9 @@
 // screen shows under the asker's rights. Nothing here approves, sends or hands over: the person's confirmation does, through
 // routes that check everything again.
 import { isSystemProcess } from '../workflow/system.js'
-import { vnd, LEVEL_LABEL } from '../ekg/format.js'
+import { vnd, LEVEL_LABEL, dong } from '../ekg/format.js'
 import { fold } from './so-tien.js'
-import { docViecCho } from './viec-cho.js'
+import { docViecCho, reviewStatusOf, danhGiaDuyetNhanh } from './viec-cho.js'
 
 const SHOWN = 20
 const READ = 40
@@ -30,35 +30,56 @@ const inRange = (n, { duoi, tren } = {}) => (!duoi || n <= duoi) && (!tren || n 
 export function createChuanBi({ get, post, now = Date.now }) {
   // ① A quick approval of the valid requests the sentence names. The same conditions as POST /api/tasks/batch (valid, rated, not
   // high), plus within budget; the batch route checks them again when the person confirms.
-  async function duyetNhanh({ text, tien = {} }) {
+  // ids / processKey (the chat door) narrow the tasks first; every check below then runs on those only.
+  async function duyetNhanh({ text, tien = {}, ids, processKey }) {
     const tasks = await get('/api/tasks')
     if (!Array.isArray(tasks)) throw new Error('the task list could not be read')
-    const own = tasks.filter((t) => !isSystemProcess(t.processKey))
+    const own = tasks.filter((t) => !isSystemProcess(t.processKey) && (!ids || ids.includes(t.id)) && (!processKey || t.processKey === processKey))
     const process = namedProcess(text, own.map((t) => t.process))
     const asked = own.filter((t) => !process || t.process === process).slice(0, READ)
-    const impacts = await Promise.all(asked.map((t) => Promise.resolve(get(`/api/tasks/${encodeURIComponent(t.id)}/impact?gon=1`)).catch(() => null)))
+    // Reuse precomputed `review` (from GET /api/tasks via isReview(form)) or inline `form`; only read /api/tasks/:id
+    // for candidates lacking form/review data, and skip /impact for non-review/unconfirmed tasks.
+    const reviews = await Promise.all(asked.map(async (t) => {
+      const known = await reviewStatusOf(t, get, { readDetail: false })
+      if (known !== null) return known
+      const maybeEligible = !t.impactFailed && t.aiVerdict === 'hop-le' && !HIGH.has(t.impactLevel)
+      return maybeEligible ? reviewStatusOf(t, get, { readDetail: true }) : null
+    }))
+    const impacts = await Promise.all(asked.map((t, i) => (reviews[i] === true && !t.impactFailed
+      ? Promise.resolve(get(`/api/tasks/${encodeURIComponent(t.id)}/impact?gon=1`)).catch(() => null)
+      : null)))
     const ranged = Boolean(tien.duoi || tien.tren)
     const muc = []
     const boQua = []
     asked.forEach((t, i) => {
+      const review = reviews[i]
       const b = impacts[i]?.budget
       const amount = Number.isFinite(b?.amount) ? b.amount : null
       const dong = [t.title ?? t.name, t.initiator, amount !== null && vnd(amount)].filter(Boolean).join(' · ')
       const leave = (lyDo) => boQua.push({ id: t.id, dong, lyDo })
-      if (t.impactFailed) return leave('Chưa tính được tác động, hãy xem riêng')
+      const dg = danhGiaDuyetNhanh(t, { review, budget: b })
+      if (review === false) {
+        if (!ranged) leave(dg.lyDo)
+        return
+      }
+      if (t.ownRequest) return leave('Hồ sơ do bạn gửi')
+      if (review === null || t.impactFailed) return leave(dg.lyDo)
       // A range asked for: a request outside it, or of unknown amount, was not named, so it is not listed at all.
       if (ranged && (amount === null || !inRange(amount, tien))) return
-      if (t.aiVerdict !== 'hop-le') return leave('AI chưa đánh giá Hợp lệ')
-      if (HIGH.has(t.impactLevel)) return leave(`Tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem riêng`)
-      if (Number.isFinite(b?.remaining) && b.remaining < 0) return leave(`Vượt ngân sách ${vnd(-b.remaining)}, hãy xem riêng`)
+      if (!dg.ok) return leave(dg.lyDo)
+      // A rated process (it has a level) has a budget; one the graph does not rate has none and is not "failed".
+      if (!impacts[i] && t.impactLevel) return leave('Chưa đọc được ngân sách, hãy xem riêng')
+      const levelPart = t.impactLevel ? `, tác động ${LEVEL_LABEL[t.impactLevel] ?? t.impactLevel}` : ''
+      const budgetPart = Number.isFinite(b?.remaining) ? `, còn ${vnd(b.remaining)} sau khoản này` : ''
       muc.push({ id: t.id, dong, amount, chon: true, href: `#/viec/${t.id}`,
-        lyDo: `Hợp lệ, tác động ${LEVEL_LABEL[t.impactLevel] ?? 'chưa xếp'}${Number.isFinite(b?.remaining) ? `, còn ${vnd(b.remaining)} sau khoản này` : ''}` })
+        lyDo: `Hợp lệ${levelPart}${budgetPart}` })
     })
     const scope = `${rangeWords(tien)}${process ? ` của quy trình "${process}"` : ''}`
     if (!muc.length && boQua.length) {
       // Saying why beats "nothing": the reviewer sees which ones wait for them and for what.
-      const why = boQua.slice(0, 3).map((b) => `${b.dong} (${b.lyDo.replace(/, hãy xem riêng$/, '')})`).join('; ')
-      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng: ${why}${boQua.length > 3 ? '; …' : ''}.` }
+      const why = boQua.slice(0, 3).map((b) => `${b.dong} (${b.lyDo.replace(/, hãy xem riêng$/, '')})`)
+      if (boQua.length > 3) why.push(`… và ${boQua.length - 3} hồ sơ khác`)
+      return { khongCo: `Chưa có hồ sơ nào${scope} duyệt nhanh được. ${boQua.length} hồ sơ cần anh/chị xem riêng:${dong(why)}`, boQua: boQua.slice(0, LEFT_OUT), boQuaTong: boQua.length }
     }
     if (!muc.length) return { khongCo: `Không có hồ sơ hợp lệ${scope} duyệt nhanh được trong hộp việc của anh/chị.` }
     // soTien lets the card recount the total when the person unticks a row.
@@ -70,6 +91,7 @@ export function createChuanBi({ get, post, now = Date.now }) {
       tieuDe: `Duyệt nhanh ${shown.length} hồ sơ hợp lệ${scope}${more ? ` (còn ${more} hồ sơ, nói lại để duyệt tiếp)` : ''}`,
       muc: shown,
       boQua: boQua.slice(0, LEFT_OUT),
+      boQuaTong: boQua.length,
       tong,
       xacNhan: { nhan: `Duyệt ${shown.length} hồ sơ (tổng ${vnd(tong)})`, cach: 'mot-lan', url: '/api/tasks/batch', truongId: 'ids', body: { values: { decision: 'duyet' } } },
     }

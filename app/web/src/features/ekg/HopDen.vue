@@ -16,7 +16,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import { groupFactors, budgetBar } from './impact.js'
 import CanCu from './CanCu.vue'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote } from './hop-den.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote } from './hop-den.js'
 import { theoGoiY } from '../tro-ly/theo-goi-y.js'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
@@ -72,6 +72,12 @@ function load(more = false) {
     }
   })
 }
+const recordDesc = (r) => {
+  const decided = r.decidedAt || r.at
+  const base = `${r.process} · ${decisionLabel(r.decision)} bởi ${r.by?.name || r.by?.username} lúc ${dateTime(decided)}`
+  const lag = r.decidedAt && r.at ? Math.abs(Date.parse(r.at) - Date.parse(r.decidedAt)) : 0
+  return lag >= 60_000 ? `${base} · niêm phong lúc ${dateTime(r.at)}` : base
+}
 watch(() => props.seq, () => load(), { immediate: true })
 watch(inject(RELOAD), () => load())
 </script>
@@ -94,9 +100,10 @@ watch(inject(RELOAD), () => load())
     </UiPanel>
 
     <template v-else-if="record">
-      <UiPanel :title="record.title || record.process" :description="`${record.process} · ${decisionLabel(record.decision)} bởi ${record.by?.name || record.by?.username} lúc ${dateTime(record.at)}`">
+      <UiPanel :title="record.title || record.process" :description="recordDesc(record)">
         <template v-if="record.body?.impact" #actions><UiBadge :tone="levelTone(record.body.impact.level)">{{ levelText(record.body.impact.level) }}</UiBadge></template>
         <UiAlert v-if="record.body?.loi" tone="wait">{{ record.body.loi }}</UiAlert>
+        <p v-if="troLyNote(record.body)" class="mb-3 text-small font-semibold text-violet">{{ troLyNote(record.body) }}</p>
         <div v-if="record.body?.impact?.goiY" class="mb-4 flex flex-col gap-2">
           <GoiYTroLy :goi-y="record.body.impact.goiY" />
           <p v-if="theoGoiY(record.body.impact.goiY.muc, record.decision) !== null" class="text-small font-semibold"
@@ -126,6 +133,10 @@ watch(inject(RELOAD), () => load())
             </ul>
           </section>
         </div>
+        <p v-if="passkeyAt(record.body?.xacThuc)" class="mt-4 text-body font-medium text-green">Đã xác nhận bằng passkey lúc {{ dateTime(passkeyAt(record.body.xacThuc)) }}</p>
+        <ul v-if="deviceLines(record.body?.thietBi).length" class="mt-3 flex flex-col gap-1.5 text-body">
+          <li v-for="l in deviceLines(record.body.thietBi)" :key="l.id"><span class="font-mono text-small text-fog">{{ l.id }}</span> · {{ l.text }}</li>
+        </ul>
         <p v-if="record.body?.graph" class="mt-4 text-small text-fog print:mt-1.5">
           Đồ thị phiên bản {{ record.body.graph.version }}<template v-if="record.body.graph.syncedAt">, đồng bộ lúc {{ dateTime(record.body.graph.syncedAt) }}</template>.
           <span v-if="record.body.graph.syncError" class="text-amber"> Lần đồng bộ gần nhất bị lỗi.</span>

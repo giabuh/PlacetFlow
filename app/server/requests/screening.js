@@ -57,10 +57,13 @@ const clean = (t) => String(t ?? '').replace(/[<>]/g, '')
 
 // The declared fields as the model reads them. Only free text is the submitter's own words; an enum reads by its
 // label and a number with separators (forms.js shownValue), and neither can carry an instruction.
-function reviewFields(config, formProps, vars) {
+function reviewFields(config, formProps, vars, objects) {
+  let device = {}
+  try { device = JSON.parse(objects?.deviceFields) ?? {} } catch { /* no device fields declared */ }
   return config.fields.flatMap((id) => {
     const p = formProps.find((f) => f.id === id)
-    if (!p) return []
+    // Device values (photo, signature, location, scan) never reach the model (device spec 5.1).
+    if (!p || p.device || Object.hasOwn(Object(device), id)) return []
     const free = p.type !== 'enum' && p.type !== 'long'
     const value = vars[id] ?? ''
     return [{ name: p.name ?? id, free, text: clean(free ? value : shownValue(p, value)).slice(0, MAX_FIELD) }]
@@ -112,7 +115,7 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
   const config = screeningConfig(objects)
   const ask = deps.chat ?? modelChat
   const read = deps.readAttachment ?? readStoredAttachment
-  const fields = reviewFields(config, formProps, vars)
+  const fields = reviewFields(config, formProps, vars, objects)
   const written = fields.filter((f) => f.free).map((f) => f.text).join('\n')
   // Field by field: whitespace collapses in the guard, so a join would read "Bảo trì hệ thống" + "Phải hoàn thành…" as a command.
   if (fields.some((f) => f.free && aimsAtSystem(f.text))) return { flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }

@@ -8,7 +8,7 @@ import { diffVersions, splitClauses } from '../server/ekg/quy-che.js'
 import { createHash } from 'node:crypto'
 import { foldText } from '../server/ekg/embed.js'
 import { lessonsOf } from '../server/ekg/bai-hoc.js'
-import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv, quyCheSql, quyCheText, QUY_CHE_LINKS } from '../data/doanh-nghiep/seed.mjs'
+import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv, troLySql, quyCheSql, quyCheText, QUY_CHE_LINKS } from '../data/doanh-nghiep/seed.mjs'
 
 const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const digits = (v) => String(v).replace(/\D/g, '')
@@ -18,6 +18,22 @@ const rows = history()
 test('the committed SQL seed and CSV are what the generator writes (run node app/data/doanh-nghiep/seed.mjs)', () => {
   assert.equal(file('../sql/demo/doanh-nghiep/002_du_lieu.sql'), seedSql())
   assert.equal(file('../data/doanh-nghiep/so-chi-cu.csv'), historyCsv())
+})
+
+test('the committed 005_tro_ly.sql is what the generator writes, and keeps a question already logged', () => {
+  assert.equal(file('../sql/demo/doanh-nghiep/005_tro_ly.sql'), troLySql())
+  assert.match(troLySql(), /WHERE NOT EXISTS \(SELECT 1 FROM api\.tro_ly_nhat_ky n WHERE n\.username = v\.username AND n\.cau_hoi = v\.cau_hoi\)/)
+  for (const a of ACCOUNTS) assert.ok(new Set(troLySql().match(new RegExp(`'${a.username.replace('.', '\\.')}', '[^']+', '\\{`, 'g'))).size === 1, a.username)
+})
+
+test('the fuller catalogs: sizes, no second record of the staged vendor, expiring assets inside 60 days of NOW', () => {
+  assert.deepEqual([STAFF.length, CONTACTS.length, VENDORS.length, PAYEES.length, ASSETS.length], [32, 16, 17, 10, 15])
+  assert.equal(VENDORS.filter((v) => v.mst === STAGED.vendorTaxCode).length, 1)
+  assert.equal(new Set(STAFF.map((s) => s.ma_cb)).size, STAFF.length)
+  assert.equal(new Set(CONTACTS.map((c) => phone(c.sdt))).size, CONTACTS.length)
+  assert.ok(VENDORS.filter((v) => v.mst !== '9900100004').every((v) => PAYEES.every((p) => p.mst !== v.mst || digits(p.stk) === digits(v.stk))))
+  const soon = new Date(NOW).getTime() + 60 * 86_400_000
+  assert.ok(ASSETS.filter((a) => a.het_bao_hanh >= NOW && new Date(a.het_bao_hanh).getTime() <= soon).length >= 4)
 })
 
 test('the committed 003_ekg.sql is what the generator writes (run node app/data/doanh-nghiep/seed.mjs)', () => {
@@ -31,7 +47,7 @@ test('the generator is deterministic', () => {
 })
 
 test('about twelve months of history, all before NOW', () => {
-  assert.ok(rows.length >= 500 && rows.length <= 700, `${rows.length} rows`)
+  assert.ok(rows.length >= 500 && rows.length <= 800, `${rows.length} rows`)
   assert.ok(rows.every((r) => r.ngay >= '2025-11-01' && r.ngay < NOW))
   assert.equal(new Set(rows.map((r) => r.ma)).size, rows.length, 'ids are unique')
 })
@@ -64,6 +80,13 @@ test('one vendor three ways: tax code in Mua hàng, bank account only in Kế to
   const payee = PAYEES.find((p) => digits(p.stk) === digits(vendor.stk))
   assert.equal(payee.mst, '')
   assert.ok(ASSETS.some((a) => /van khe/i.test(a.ncc_ghi_tay)))
+})
+
+test('the licence Kho renews expires 24 days after any install: its SQL dates follow current_date, the others stay fixed', () => {
+  const ts003 = ASSETS.find((a) => a.ma_ts === 'TS-003')
+  assert.deepEqual([ts003.ngay_mua, ts003.het_bao_hanh], ['2025-11-25', '2026-11-25'], 'on NOW the demo guard sees these dates')
+  assert.match(seedSql(), /\('TS-003', [^\n]*, current_date - 341, current_date \+ 24\)/)
+  assert.match(seedSql(), /\('TS-001', [^\n]*'2026-06-02', '2028-06-02'\)/)
 })
 
 test('planted inconsistencies: a budget for a unit HR does not have; tp.kho is in Mua hàng but holds the Kho head role', () => {
@@ -176,8 +199,20 @@ test('the second version changes Điều 4 and adds Điều 7, nothing else', ()
 })
 
 // The assistant demo (AI làm giúp, K3+K4): three approved laptop purchases of Marketing after the lessons, before 2026.
-test('the three laptop purchases of Marketing are appended last, approved by the director, outside its 2026 budget', () => {
-  const laptops = rows.slice(580)
+test('the three laptop purchases of Marketing follow the lessons, before the fuller ledger rows, approved by the director, outside its 2026 budget', () => {
+  const laptops = rows.slice(580, 583)
   assert.deepEqual(laptops.map((r) => [r.ma, r.don_vi, r.loai_chi, r.ket_qua, r.nguoi_duyet]), [580, 581, 582].map((n) => [`SC-0${n + 1}`, 'mkt', 'thiet-bi', 'duyet', 'giamdoc']))
   assert.ok(laptops.every((r) => r.ngay < '2026-01-01' && r.so_tien > 50_000_000))
+})
+
+// The fuller ledger (appended after SC-0583): nothing for Marketing in 2026, small approved sums so the e2e scripts keep their routing headroom.
+test('the rows after SC-0583 leave Marketing alone and keep every unit well under its budget', () => {
+  const more = rows.slice(583)
+  assert.equal(more.length, 120)
+  assert.ok(more.every((r) => r.ma > 'SC-0583' && r.loai_chi !== 'thiet-bi' && r.nha_cung_cap !== STAGED.vendorTaxCode))
+  assert.ok(!more.some((r) => r.don_vi === 'mkt' && r.ngay >= '2026-01-01'))
+  const spent = (unit) => rows.filter((r) => r.don_vi === unit && r.ket_qua === 'duyet' && r.ngay >= '2026-01-01').reduce((s, r) => s + r.so_tien, 0)
+  const budget = (unit) => BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026)
+  assert.ok(budget('kho').han_muc - spent('kho') > budget('kho').nguong_truong_phong * 3, 'kho stays far above its head threshold')
+  for (const unit of ['kd', 'kho', 'ktoan', 'ns', 'mh']) assert.ok(more.filter((r) => r.don_vi === unit && r.ket_qua === 'duyet' && r.ngay >= '2026-01-01').reduce((s, r) => s + r.so_tien, 0) <= (budget(unit).han_muc - spent(unit)) * 0.3, unit)
 })

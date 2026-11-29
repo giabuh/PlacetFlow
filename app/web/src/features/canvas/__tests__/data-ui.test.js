@@ -132,6 +132,8 @@ test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden,
   assert.equal(page.need('c-list-close').props['aria-label'], 'Đóng danh sách')
   await page.click('c-finding-1')
   await page.click('c-finding-0-fix')
+  assert.ok(!page.el('c-finding-1-ack'), 'collapsed warning hides Đã hiểu until expanded')
+  await page.click('c-finding-1-toggle')
   await page.click('c-finding-1-ack')
   assert.deepEqual(ev, [['pick', 'Cảnh báo'], ['path', ['a', 'b']], ['fix', [{ op: 'removeEdge', id: 'f1' }]], ['ack', ackKey(warn)]])
   const hidden = await mountSfc('features/canvas/components/FindingList.vue', { ...props, acknowledged: new Set([ackKey(warn)]) })

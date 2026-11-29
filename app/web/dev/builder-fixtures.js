@@ -5,6 +5,7 @@ import { normalizeSpec } from '../../server/builder/spec-normalize.js'
 import { SOURCES } from '../../test/support/test-sources.js'
 import { apiError } from '../src/core/api-error.js'
 import { adminProcess, adminProcesses, manages, roles } from './fixtures.js'
+import MST_CHECK from '../../server/plugins/__tests__/fixtures/mst-check.json' with { type: 'json' }
 import XAC_NHAN from '../../processes/specs/xac-nhan-sinh-vien.json' with { type: 'json' }
 import DE_CUONG from '../../processes/specs/duyet-de-cuong.json' with { type: 'json' }
 import TO_TRINH from '../../processes/specs/duyet-to-trinh.json' with { type: 'json' }
@@ -27,7 +28,9 @@ const VIEW_ONLY_KEY = 'de-nghi-chung'
 const OTHER_GROUP = 'Quy trình này do nhóm khác quản lý'
 const row = (key, name, hasSpec, health) => ({ key, name, version: 4, deployedAt: new Date(Date.now() - 864e5).toISOString(), running: 3, managers: ['ctsv'], hasSpec, health })
 
-export const catalog = () => ({ sources: Object.values(SOURCES), roles: roles().filter((r) => r.ma !== 'admin'), templates: [{ code: 'phieu-xac-nhan-chung', label: 'Phiếu xác nhận', title: 'PHIẾU XÁC NHẬN' }, { code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt', title: 'PHIẾU PHÊ DUYỆT' }] })
+// The enabled plugins, picked as server/builder/catalog.js picks them.
+const plugins = () => [MST_CHECK].map(({ id, version, title, description, config, reads, writes, ports, tryResult, egress }) => ({ id, version, title, description, config, reads, writes, ports, tryResult, egress }))
+export const catalog = () => ({ plugins: plugins(), sources: Object.values(SOURCES), roles: roles().filter((r) => r.ma !== 'admin'), templates: [{ code: 'phieu-xac-nhan-chung', label: 'Phiếu xác nhận', title: 'PHIẾU XÁC NHẬN' }, { code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt', title: 'PHIẾU PHÊ DUYỆT' }] })
 
 // A bundled process has its own version and count; the two below stand for processes made in the designer.
 const facts = (key) => ({ version: adminProcess(key)?.version ?? 4, running: adminProcess(key)?.running ?? 3 })

@@ -7,8 +7,8 @@ import { claudeChat, fallbackOf } from '../ai/llm.js'
 import { validateSpec } from './spec.js'
 import { buildMessages, TOOL_NAME, toolOf } from './proposal-prompts.js'
 import { finishSpec, repairPart, sanitizePartial } from './proposal-repair.js'
-const PART_STEPS = { 1: [1, 2], 2: [3, 4], 3: [5, 6] }
-const FIRST_STEP = { 1: 1, 2: 3, 3: 5 }
+export const PART_STEPS = { 1: [1, 2], 2: [3, 4], 3: [5, 6] }
+export const FIRST_STEP = { 1: 1, 2: 3, 3: 5 }
 const openErrors = (spec, part, catalog) => validateSpec(spec, { sources: Object.fromEntries(catalog.sources.map((s) => [s.view, s])), templates: catalog.templates.map((t) => t.code) })
   .filter((e) => PART_STEPS[part].includes(e.step)).length
 // input: { description, part, partial, catalog }. deps.chat replaces the model. Throws HttpError 503 when the model cannot be
@@ -31,7 +31,7 @@ export async function proposePart({ description, part, partial, catalog }, deps 
   }
   let aiNgoai = Boolean(message?.fallback)
   const parseAndRepair = (msg) => {
-    try { return repairPart(part, toolArgs(msg, TOOL_NAME), { catalog, base }) } catch { return null }
+    try { return repairPart(part, toolArgs(msg, TOOL_NAME), { catalog, base, description }) } catch { return null }
   }
   let repaired = parseAndRepair(message)
   // When repair drops the whole part on a local call and LLM_FALLBACK=anthropic is set, retry that part once on Claude.

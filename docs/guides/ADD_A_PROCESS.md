@@ -96,6 +96,8 @@ Mọi thứ khác nhau giữa các quy trình nằm trong `dataObject` của BPM
 | `phongBan` | Phòng ban phụ trách, dùng để nhóm quy trình trong danh mục, tối đa 80 ký tự. Bỏ trống thì quy trình vào nhóm "Khác" | `Phòng Kế hoạch - Tài chính` |
 | `quanLyNhom` | Các nhóm (vai trò Keycloak) quản lý quy trình, cách nhau bằng dấu phẩy, chữ thường, số và `-` (`ctsv`, `phong-dao-tao,ban-giam-doc`). Xem [Ai được tải lên](#ai-được-tải-lên) | `ban-giam-doc` |
 | `goiYMuc` | Gợi ý hiện dưới ô nhập của một trường, mỗi dòng `mã_trường = gợi ý`, mỗi gợi ý tối đa 200 ký tự (tùy chọn). Bước bổ sung của người gửi và bước nhân viên dùng cùng gợi ý theo mã trường | `soTien = Số tiền trước VAT, đơn vị đồng` |
+| `deviceFields` | Loại thiết bị của các mục `string`, JSON `{"<mã mục>":"photo\|signature\|location\|scan"}`, tối đa 50 mục, mỗi khóa là một mục chữ của quy trình. Khung vẽ tự ghi; xem [Mục thiết bị](#mục-thiết-bị-ảnh-chữ-ký-tay-vị-trí-quét-mã) | `{"anhHoaDon":"photo","viTri":"location"}` |
+| `passkeySteps` | Mã các bước duyệt đòi xác nhận bằng passkey, mảng JSON. Khung vẽ tự ghi khi bật ô "Yêu cầu xác nhận bằng vân tay / Face ID (passkey)" | `["duyet_truong_phong"]` |
 
 Độ dài của `moTa` và `phongBan` tính theo ký tự (chữ có dấu tính là một ký tự), không theo byte. `<ten>` chỉ gồm chữ thường `a-z`. Tra cứu sau dùng được cột của tra cứu trước (`lookup_2_dm` dùng `cb_don_vi`). Không có dòng nào khớp thì `<ten>_found = false` và mọi cột nhận giá trị mặc định (`''`, `0`, `false`).
 
@@ -130,6 +132,45 @@ Bước `ai-screen` luôn có (nó gắn nhãn `hop-le` / `khong-du-dieu-kien` t
 - Chỉ khai trong `screeningContext` dữ liệu tiêu chí thực sự cần: khi bật Claude, dữ liệu này rời khỏi máy chủ.
 - Đo trước khi dùng: thêm ca vào `app/eval/screening-cases.json` rồi chạy `./scripts/eval-screening.sh screening-cases.json <khóa quy trình>`.
 
+### Mục thiết bị: ảnh, chữ ký tay, vị trí, quét mã
+
+Trong bộ soạn biểu mẫu của khung vẽ, mỗi mục chọn thêm một trong bốn kiểu dưới đây. BPMN vẫn ghi `type="string"`; loại thiết bị nằm trong `dataObject` `deviceFields`, nên Flowable không thấy kiểu lạ.
+
+| Kiểu | Người điền làm gì | Lưu trong biến quy trình (tối đa 2000 ký tự) |
+|---|---|---|
+| `photo` Ảnh chụp | Chụp bằng camera hoặc chọn ảnh từ máy, 1 đến 5 ảnh. Trình duyệt nén lại thành JPEG (cạnh dài tối đa 2560 px, chất lượng 0,85; xóa EXIF) rồi tải lên | Mảng JSON các khóa tệp, ví dụ `["<uuid>/anh-1.jpg"]` |
+| `signature` Chữ ký tay | Vẽ trên ô ký bằng ngón tay hoặc chuột, tải lên dạng PNG; ô trống không phải giá trị | Một khóa tệp PNG |
+| `location` Vị trí | Bấm "Lấy vị trí hiện tại"; không nhập tay được | JSON `{"lat":10.7769,"lng":106.7009,"acc":18,"at":"2026-11-23T08:00:00Z"}` (`acc` là sai số, mét) |
+| `scan` Quét mã | Quét mã QR hoặc mã vạch bằng camera, hoặc gõ mã vào ô "Nhập mã" | Chuỗi đã giải mã, 1 đến 500 ký tự, không ký tự điều khiển |
+
+Quy tắc:
+
+- Mục thiết bị chỉ đặt được ở biểu mẫu bắt đầu, bước người gửi sửa lại và bước nhân viên ("Nhập thông tin"), không ở bước duyệt. Người duyệt cần chụp gì thì thêm một bước nhân viên trước bước duyệt. Người duyệt xem giá trị ngay trong màn hình duyệt: ảnh nhỏ bấm để xem đủ, nét ký, vị trí kèm sai số, thời điểm và liên kết bản đồ, mã đã quét.
+- Một mã mục chỉ có một kiểu trong cả quy trình (hai biểu mẫu cùng dùng `anh` thì cùng là `photo`), và không được là `attachment`. Sai thì khung vẽ báo lỗi cấu trúc.
+- BFF kiểm lại mọi giá trị: ảnh phải là tệp đã tải lên thật, vị trí nằm trong khoảng hợp lệ và mới lấy trong 24 giờ qua (giá trị cũ mang sang bước sau thì giữ nguyên), mã quét đúng độ dài.
+- Giá trị thiết bị không tới AI, webhook, plugin hay văn bản đã cấp. Mục thiết bị không chọn được vào `screeningFields` hay `reads` của plugin; khung vẽ báo lỗi nếu cố gắn. AI vẽ quy trình không đề xuất mục thiết bị nhưng giữ nguyên mục có sẵn khi sửa.
+- Hộp đen ghi cho quyết định ở bước duyệt: mã băm SHA-256 của từng ảnh và nét ký, giá trị của vị trí và mã quét. Ảnh không nằm trong niêm phong.
+- **HTTPS:** chụp ảnh bằng "Chọn ảnh" và "Chụp ảnh" chạy cả qua HTTP. Xem trước camera khi quét mã, lấy vị trí và passkey cần HTTPS hoặc `localhost`: xem [Bật HTTPS](DEPLOY_FOR_ORGANIZATION.md#bật-https). Không có HTTPS thì quét mã chuyển sang ô nhập tay, vị trí báo "Cần mở hệ thống bằng HTTPS để lấy vị trí."
+- **Dữ liệu cá nhân:** vị trí và ảnh có thể là dữ liệu cá nhân (xem [ADR 0013](../adr/0013-nang-luc-thiet-bi.md#nguồn)). Chỉ lấy khi người dùng bấm nút; hãy ghi mục đích thu thập trong mô tả quy trình (`moTa`).
+
+### Bước duyệt cần xác nhận bằng passkey
+
+Ở khối duyệt, chọn ô **Yêu cầu xác nhận bằng vân tay / Face ID (passkey)**; khung vẽ ghi mã bước vào `passkeySteps`. Điều kiện:
+
+1. Cài đặt Keycloak đã chạy `scripts/setup-passkey.sh` (do `up.sh` tự chạy; xem [CONFIGURATION.md](CONFIGURATION.md#xác-thực-bằng-passkey-vân-tay--face-id)).
+2. Mỗi người duyệt đăng ký passkey một lần ở mục **Passkey của tôi** trong menu tài khoản, trên thiết bị họ dùng để duyệt. Vân tay hay khuôn mặt không rời khỏi thiết bị; hệ thống chỉ nhận một chữ ký của thiết bị trả lời thách thức.
+3. Khi duyệt, từ chối hoặc yêu cầu bổ sung ở bước này, trình duyệt chuyển sang trang xác nhận của Keycloak rồi quay lại đúng việc và gửi quyết định. Chưa có passkey thì hiện hộp thoại mời đăng ký.
+
+Cần biết thêm:
+
+- BFF kiểm lại: token phải do passkey cấp trong 5 phút qua, và một lần chạm chỉ quyết định một lần. Không qua được thì trả `401` mã `CAN_XAC_THUC_PASSKEY` và không ghi gì.
+- Duyệt nhanh nhiều hồ sơ và trợ lý không duyệt thay được bước này; người duyệt mở từng hồ sơ.
+- Bước passkey luôn được niêm phong trong hộp đen (mức xác thực, thời điểm), kể cả quy trình không có tiền.
+- Nét ký tay và xác nhận bằng passkey là "bằng chứng xác nhận", không phải chữ ký số có giá trị như chữ ký trên giấy.
+- Đổi tên miền hệ thống thì passkey đã đăng ký mất tác dụng. Hạn chế khác ở [LIMITATIONS.md](../LIMITATIONS.md#thiết-bị-và-passkey).
+- Người duyệt mất hoặc đổi thiết bị phải nhờ quản trị viên xóa passkey cũ rồi đăng ký lại: xem [Người dùng mất thiết bị passkey](CONFIGURATION.md#người-dùng-mất-thiết-bị-passkey).
+- Hoàn tác phía Keycloak: `./scripts/setup-passkey.sh --undo`. Quy trình đã có bước passkey khi đó vẫn đòi passkey nên không duyệt được cho đến khi chạy lại script.
+
 ## Bước 3. Viết bảng luật DMN
 
 - **Điều kiện:** hit policy `COLLECT`, một kết quả tên `reason` (chuỗi). Mỗi dòng khớp là một lý do không đạt; hồ sơ vẫn đến người duyệt, luật không tự từ chối thay người.
@@ -158,6 +199,8 @@ ADMIN_USER=qt.daotao ./scripts/deploy-process.sh app/processes/duyet-de-cuong.bp
 ```
 
 Lệnh đăng nhập bằng `ADMIN_USER` (mặc định `qt.quytrinh`), mật khẩu `ADMIN_PASSWORD` (mặc định `DEMO_USER_PASSWORD`).
+
+Khóa quy trình (`<process id>`) chỉ gồm chữ thường, số và `-`, dài tối đa **22 ký tự**: Flowable đặt mã định nghĩa là `khóa:phiên bản:uuid` và nếu dài quá 64 ký tự thì bỏ hẳn khóa, hộp việc và cây tri thức không nhận ra quy trình. Khung vẽ tự rút gọn khóa sinh từ tên dài (cắt theo từ, thêm 4 ký tự băm để hai tên dài không trùng khóa).
 
 Hệ thống kiểm tra quyền tải lên, kiểm tra gói, rồi **ghim** mỗi khóa DMN thành `<khóa>__<băm nội dung>` và sửa BPMN theo khóa đã ghim trước khi triển khai (DMN trước, BPMN sau). Hồ sơ đang chạy giữ luật nó bắt đầu với; tải bảng luật mới chỉ áp dụng cho hồ sơ mới. Tệp đặt trong `app/processes/` (tên `<khóa>.bpmn20.xml`, `<khóa>.<tên>.dmn`) được ứng dụng tự triển khai khi khởi động nếu nội dung đổi.
 
@@ -198,11 +241,13 @@ Tệp do bộ sinh viết mang bản thiết kế trong `process/extensionElemen
 Có thể gửi thẳng một bản thiết kế, không cần XML: `from-spec` đổi bản thiết kế thành sơ đồ khối, `deploy` kiểm tra rồi triển khai sơ đồ đó.
 
 ```bash
-token=$(curl -s http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token -d grant_type=password -d client_id=placetflow-web -d username=quan.tri --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r .access_token)
+token=$(curl -s http://localhost:9080/auth/realms/placetflow/protocol/openid-connect/token -d grant_type=password -d client_id=placetflow-web -d username=quan.tri --data-urlencode "password=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}" | jq -r .access_token)
 api=http://localhost:9080/api/admin/canvas
 graph=$(jq -c '{spec: .}' app/examples/specs/minimal.json | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/from-spec | jq -c .graph)
 jq -nc --argjson graph "$graph" '{graph: $graph, baseVersion: null}' | curl -s -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data-binary @- $api/deploy | jq .
 ```
+
+Mật khẩu `quan.tri` là `QUAN_TRI_PASSWORD` trong `.env` (nạp `.env` trước: `set -a; . ./.env; set +a`); `.env` tạo trước khi có dòng này thì lệnh tự dùng `DEMO_USER_PASSWORD`.
 
 `baseVersion` là phiên bản đang sửa, `null` khi tạo mới; lệch phiên bản trả 409 kèm phiên bản mới hơn. Sơ đồ còn lỗi thì `deploy` từ chối và nêu lỗi.
 

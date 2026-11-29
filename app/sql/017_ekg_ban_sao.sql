@@ -52,11 +52,21 @@ BEGIN
     WHERE n.kind = ANY (fill) AND n.valid_from < e AND (n.valid_to IS NULL OR n.valid_to >= e)
     ORDER BY array_position(fill, n.kind), n.label, n.key LIMIT 151),
   ch AS MATERIALIZED (SELECT * FROM el ORDER BY array_position(fill, kind), label, key LIMIT 150),
-  ed AS (
+  ed0 AS (
     SELECT x.src, x.dst, x.kind FROM ekg.edge x
     WHERE x.kind <> 'sharesContact' AND x.valid_from < e AND (x.valid_to IS NULL OR x.valid_to >= e)
       AND x.src IN (SELECT key FROM ch) AND x.dst IN (SELECT key FROM ch)
     ORDER BY x.src, x.dst, x.kind LIMIT 2000),
+  -- Vendors and spending categories touch only requests, which the skeleton leaves out: draw them from the unit whose
+  -- budget the requests were charged to (Unit "pays" Vendor, Unit "inCategory" Category), so they hang off the tree.
+  qua AS (
+    SELECT DISTINCT u.dst AS src, v.dst, v.kind FROM ekg.edge v
+    JOIN ekg.edge c ON c.src = v.src AND c.kind = 'chargedTo' AND c.valid_from < e AND (c.valid_to IS NULL OR c.valid_to >= e)
+    JOIN ekg.edge u ON u.src = c.dst AND u.kind = 'ofUnit' AND u.valid_from < e AND (u.valid_to IS NULL OR u.valid_to >= e)
+    WHERE v.kind IN ('pays', 'inCategory') AND v.valid_from < e AND (v.valid_to IS NULL OR v.valid_to >= e)
+      AND u.dst IN (SELECT key FROM ch) AND v.dst IN (SELECT key FROM ch)
+    ORDER BY 1, 2, 3 LIMIT 1000),
+  ed AS (SELECT * FROM ed0 UNION SELECT * FROM qua),
   -- 'an' in one pass: visible links from a drawn node to a visible node that is not drawn, one arm per end so each uses its index.
   an AS (
     SELECT t.k, count(*) AS n FROM (

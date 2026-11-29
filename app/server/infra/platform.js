@@ -8,18 +8,36 @@ const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms
 const S3 = process.env.S3_URL ?? 'http://storage:8333'
 const BUCKET = 'attachments'
 
-const jwks = createRemoteJWKSet(new URL(`${REALM}/protocol/openid-connect/certs`))
+export const jwks = createRemoteJWKSet(new URL(`${REALM}/protocol/openid-connect/certs`))
 
-export async function verifyUser(header) {
+// Plugin clients (Keycloak client ids "plugin-*") may only call /api/plugin/; user tokens may not call it.
+export const classifyAzp = (payload) => (typeof payload?.azp === 'string' && payload.azp.startsWith('plugin-') ? 'plugin' : 'user')
+export const authKind = (url) => (url.startsWith('/api/plugin/') ? 'plugin' : url.startsWith('/api/') ? 'user' : null)
+
+async function verifyToken(header, keys = jwks) {
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null
   if (!token) throw new HttpError(401, 'Chưa đăng nhập')
   try {
-    const { payload } = await jwtVerify(token, jwks, { issuer: process.env.TOKEN_ISSUER })
-    // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
-    return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name }
+    return { token, payload: (await jwtVerify(token, keys, { issuer: process.env.TOKEN_ISSUER })).payload }
   } catch {
     throw new HttpError(401, 'Phiên đăng nhập không hợp lệ')
   }
+}
+
+// keys: the signing keys to verify against (a test passes a local set).
+export async function verifyUser(header, keys) {
+  const { token, payload } = await verifyToken(header, keys)
+  if (classifyAzp(payload) === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này')
+  // Family name first, as Vietnamese is written: Keycloak's own name claim is "given family".
+  return { token, id: payload.sub, username: payload.preferred_username, name: [payload.family_name, payload.given_name].filter(Boolean).join(' ') || payload.name || payload.preferred_username, exp: payload.exp, azp: payload.azp, roles: payload.realm_access?.roles ?? [], email: payload.email, firstName: payload.given_name, lastName: payload.family_name,
+    // Step-up evidence (device spec 4.2): Keycloak sets acr "passkey" and a fresh auth_time (seconds) after the passkey prompt.
+    acr: typeof payload.acr === 'string' ? payload.acr : null, authTime: Number.isFinite(payload.auth_time) ? payload.auth_time : null, sid: typeof payload.sid === 'string' ? payload.sid : null }
+}
+
+export async function verifyPlugin(header) {
+  const { token, payload } = await verifyToken(header)
+  if (classifyAzp(payload) !== 'plugin') throw new HttpError(403, 'Chỉ plugin mới được gọi API này')
+  return { token, clientId: payload.azp, pluginId: payload.azp.slice('plugin-'.length) }
 }
 
 // Client-credentials tokens for the BFF (workflow), cached until near expiry.
@@ -95,9 +113,21 @@ export async function ensureBucket() {
   if (!res.ok && res.status !== 409) throw new Error(`create bucket: HTTP ${res.status}`)
 }
 
-export async function putFile(key, body, type) {
-  const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers: { 'Content-Type': type } })
+// owner: the uploader's username, kept as object metadata (URI-encoded: fetch refuses header values outside Latin-1).
+export async function putFile(key, body, type, owner) {
+  const headers = { 'Content-Type': type, ...(owner && { [OWNER]: encodeURIComponent(owner) }) }
+  const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers })
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
+}
+
+const OWNER = 'x-amz-meta-owner'
+// A stored file (a getFile response) uploaded by this user; a file stored before owners were recorded belongs to nobody.
+export const ownedBy = (res, username) => Boolean(username) && res?.headers?.get?.(OWNER) === encodeURIComponent(username)
+// getFile for a key the caller typed or sent: someone else's file reads as missing.
+export const ownFile = (getFile, username) => async (key) => {
+  const res = await getFile(key)
+  if (!ownedBy(res, username)) { await res?.body?.cancel?.(); throw new HttpError(404, 'Không tìm thấy tệp') }
+  return res
 }
 
 export async function getFile(key) {

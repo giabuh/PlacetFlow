@@ -28,6 +28,7 @@ export const ALLOWED_NOTES = [
   'Lưu trữ tệp báo lỗi máy chủ',
   'Cấu hình có khóa, chưa gọi thử',
   'Chưa cấu hình khóa API',
+  'Chưa cấu hình tên model (OPENAI_MODEL)',
   'Dịch vụ AI trả mã trạng thái bất thường',
 ]
 
@@ -150,6 +151,12 @@ export function createChecks({
           ? { ok: true, note: 'Cấu hình có khóa, chưa gọi thử' }
           : { ok: false, note: 'Chưa cấu hình khóa API' }
       }
+      if (provider === 'openai') {
+        if (!String(env.OPENAI_API_KEY ?? process.env.OPENAI_API_KEY ?? '').trim()) return { ok: false, note: 'Chưa cấu hình khóa API' }
+        return String(env.OPENAI_MODEL ?? process.env.OPENAI_MODEL ?? '').trim()
+          ? { ok: true, note: 'Cấu hình có khóa, chưa gọi thử' }
+          : { ok: false, note: 'Chưa cấu hình tên model (OPENAI_MODEL)' }
+      }
       const res = await fetchFn(`${llmUrl}/models`, { signal })
       if (res.status !== 200) {
         return { ok: false, note: 'Dịch vụ AI trả mã trạng thái bất thường' }
@@ -180,9 +187,10 @@ export function clearStatusCache() {
 }
 
 export async function measureStatus(deps = {}) {
+  const readHopDen = async () => (deps.hopDenStatus ? deps.hopDenStatus() : { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null })
   const now = Date.now()
-  if (cached && now < cachedUntil) return cached
-  if (inFlight) return inFlight
+  if (cached && now < cachedUntil) return { ...cached, hopDen: await readHopDen() }
+  if (inFlight) return { ...(await inFlight), hopDen: await readHopDen() }
 
   inFlight = (async () => {
     try {
@@ -196,5 +204,5 @@ export async function measureStatus(deps = {}) {
       inFlight = null
     }
   })()
-  return inFlight
+  return { ...(await inFlight), hopDen: await readHopDen() }
 }

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Hướng dẫn Cài đặt & Môi trường Phát triển (Development Setup)
 
-Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **PlacetFlow (CORE-DX)** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
+Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **PlacetFlow** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
 
 ## 1. Yêu cầu Hệ thống
 
@@ -41,7 +41,7 @@ COMPOSE_PATH_SEPARATOR=:
 ./scripts/up.sh
 
 # Hoặc chạy từng bước:
-# 1. Sinh tệp .env chứa khóa mật khẩu ngẫu nhiên và cặp khóa RSA cho dịch vụ cấp văn bản
+# 1. Sinh tệp .env chứa mật khẩu và khóa bí mật ngẫu nhiên
 ./scripts/init-env.sh
 
 # 2. Khởi động toàn bộ các container và chờ mọi dịch vụ healthy
@@ -57,11 +57,7 @@ docker compose up -d --build --wait
 ./scripts/reset-demo.sh --yes
 ```
 
-> **Lưu ý cho máy không có GPU rời NVIDIA:**
-> Mặc định `.env` nạp cả `app/compose.gpu.yml`. Nếu máy bạn chỉ dùng CPU, sửa dòng `COMPOSE_FILE` trong `.env` thành:
-> ```ini
-> COMPOSE_FILE=docker-compose.yml:app/compose.yml
-> ```
+> `init-env.sh` tự thêm `app/compose.gpu.yml` vào `COMPOSE_FILE` khi Docker có runtime NVIDIA; máy chỉ có CPU không cần sửa gì.
 
 ## 4. Các Điểm Truy cập & Tài khoản Thử nghiệm
 
