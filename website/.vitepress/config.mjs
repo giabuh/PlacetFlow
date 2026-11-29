@@ -25,7 +25,7 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/PlacetFlow/logo.svg' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
-    ['link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap' }],
+    ['link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap' }],
   ],
 
   themeConfig: {
@@ -33,12 +33,12 @@ export default defineConfig({
     siteTitle: 'PlacetFlow Docs',
 
     nav: [
-      { text: 'Tổng quan', link: '/README' },
+      { text: 'Tài liệu', link: '/README' },
       { text: 'Chấm thi OLP', link: '/guides/JUDGING_GUIDE' },
       { text: 'Kiến trúc', link: '/ARCHITECTURE' },
-      { text: 'Lộ trình', link: '/du-an/ROADMAP' },
+      { text: '15 ADR', link: '/adr/0001-keycloak' },
+      { text: 'PlacetFlow Hub', link: 'https://placetflow-hub.baoluu674.workers.dev/' },
       { text: 'Dùng thử', link: 'https://placetflow.hutech.online:8443' },
-      { text: 'Releases', link: 'https://github.com/giabuh/PlacetFlow/releases' },
     ],
 
     sidebar: [
@@ -95,6 +95,7 @@ export default defineConfig({
           { text: '0012 · Plugin chạy ngoài lõi', link: '/adr/0012-plugin-ngoai-loi' },
           { text: '0013 · Năng lực thiết bị & Passkey', link: '/adr/0013-nang-luc-thiet-bi' },
           { text: '0014 · Danh mục plugin ký số', link: '/adr/0014-danh-muc-plugin' },
+          { text: '0015 · Cổng MCP OAuth 2.1', link: '/adr/0015-mcp' },
         ],
       },
       {

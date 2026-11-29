@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import DefaultTheme from 'vitepress/theme'
+import DocsHome from './DocsHome.vue'
 import './custom.css'
 
-export default DefaultTheme
+export default {
+  extends: DefaultTheme,
+  enhanceApp({ app }) {
+    app.component('DocsHome', DocsHome)
+  },
+}
