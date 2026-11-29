@@ -87,7 +87,7 @@ export function shown(id, { roles, reviewer, hasInsights, lienThong = false, cap
     // Vướng mắc reads the lessons of a process: its admins act on them, its reviewers read them. #/bai-hoc is the old address.
     case 'insights': case 'baiHoc': return admin || !!hasInsights
     case 'overview': return leaders || reviewer !== false
-    case 'docs': return capPhat === true
+    case 'docs': return board || capPhat === true
     // The black box answers leaders and process admins only (hop-den-routes.js).
     case 'hopDen': return leaders
     case 'banSao': case 'xemTep': case 'quyChe': return leaders

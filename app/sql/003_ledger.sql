@@ -403,8 +403,9 @@ LEFT JOIN nhan_su.can_bo c ON c.ma_cb = d.holder_id
 LEFT JOIN api.document_events r ON r.document_id = d.id AND r.kind = 'thu-hoi'
 LEFT JOIN api.document_events cap ON cap.document_id = d.id AND cap.kind = 'cap'
 WHERE d.holder_id = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username'
-   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? coalesce(d.issuer_group, 'ctsv');
-COMMENT ON VIEW api.document_list IS 'Văn bản đã phát hành; người giữ thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp';
+   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? coalesce(d.issuer_group, 'ctsv')
+   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? 'ban-giam-doc';
+COMMENT ON VIEW api.document_list IS 'Văn bản đã phát hành; người giữ thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp, Ban Giám đốc xem toàn tổ chức';
 
 REVOKE ALL ON api.documents, api.document_events, api.document_list FROM app_user;
 REVOKE ALL ON SEQUENCE api.document_events_seq_seq FROM app_user;
