@@ -4,10 +4,11 @@
 <script setup>
 import { computed } from 'vue'
 import UiButton from '../ui/UiButton.vue'
+import NavIcon from './NavIcon.vue'
 import { t } from '../core/terms.js'
 
-const props = defineProps({ crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean })
-const emit = defineEmits(['menu', 'apps', 'search', 'refresh', 'create'])
+const props = defineProps({ crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean, sidebarCollapsed: Boolean })
+const emit = defineEmits(['menu', 'toggle-sidebar', 'apps', 'search', 'refresh', 'create'])
 const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boolean))
 </script>
 
@@ -16,6 +17,14 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boole
     <div class="flex min-w-0 items-center gap-3">
       <button type="button" class="grid size-9 shrink-0 cursor-pointer place-items-center rounded-input border border-ash bg-canvas md:hidden"
         aria-label="Mở menu" aria-controls="sidebar" :aria-expanded="menuOpen" @click="emit('menu', $event)">☰</button>
+      <button type="button"
+        class="hidden size-9 shrink-0 cursor-pointer place-items-center rounded-input border border-smoke bg-paper-soft text-slate shadow-subtle transition hover:border-blue hover:bg-blue-tint hover:text-blue-deep md:grid"
+        :aria-label="sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'"
+        :title="sidebarCollapsed ? 'Mở rộng thanh bên (Ctrl+B)' : 'Thu gọn thanh bên (Ctrl+B)'"
+        aria-controls="sidebar" :aria-expanded="!sidebarCollapsed" aria-keyshortcuts="Control+B Meta+B"
+        @click="emit('toggle-sidebar')">
+        <NavIcon :name="sidebarCollapsed ? 'panel-left-open' : 'panel-left-close'" />
+      </button>
       <nav aria-label="Vị trí" class="min-w-0 truncate text-small text-fog">
         <template v-for="(c, i) in trail" :key="i">
           <span v-if="i" class="px-1 text-silver" aria-hidden="true">/</span>

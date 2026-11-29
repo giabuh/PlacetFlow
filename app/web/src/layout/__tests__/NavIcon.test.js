@@ -27,3 +27,10 @@ test('git-compare is the Lucide drawing: two circles and two paths', async () =>
   assert.equal(html.match(/<circle/g).length, 2)
   assert.ok(html.includes('M13 6h3a2 2 0 0 1 2 2v7') && html.includes('M11 18H8a2 2 0 0 1-2-2V9'))
 })
+
+test('panel-left-close and panel-left-open draw the Lucide sidebar toggle icons', async () => {
+  const close = await renderSfc('layout/NavIcon.vue', { name: 'panel-left-close' })
+  const open = await renderSfc('layout/NavIcon.vue', { name: 'panel-left-open' })
+  assert.ok(close.includes('M9 3v18') && close.includes('m16 15-3-3 3-3'))
+  assert.ok(open.includes('M9 3v18') && open.includes('m14 9 3 3-3 3'))
+})
