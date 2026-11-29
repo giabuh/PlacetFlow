@@ -470,12 +470,12 @@ function onShotKeydown(e) {
       </div>
     </section>
 
-    <section class="pf-cta-dark">
+    <section class="pf-cta-band">
       <div class="pf-wrap">
         <h2>Sẵn sàng kiểm chứng <span class="pf-cta-hl">PlacetFlow</span>?</h2>
         <p>Khám phá toàn bộ 15 tài liệu ADR, bảng đối chiếu chấm thi 100 điểm, tài liệu API BFF và kho 20 plugin mã nguồn mở.</p>
         <div class="pf-ctas pf-ctas-flush">
-          <a :href="withBase('/guides/JUDGING_GUIDE')" class="pf-btn pf-btn-amber">Đọc tài liệu ngay →</a>
+          <a :href="withBase('/guides/JUDGING_GUIDE')" class="pf-btn pf-btn-white">Đọc tài liệu ngay →</a>
           <a href="https://github.com/giabuh/PlacetFlow" target="_blank" rel="noopener noreferrer" class="pf-btn pf-btn-ghost">
             Xem kho mã nguồn GitHub
           </a>
@@ -1185,19 +1185,26 @@ function onShotKeydown(e) {
   color: var(--pf-muted);
 }
 
-.pf-cta-dark {
-  background: var(--pf-navy);
+.pf-cta-band {
+  background-color: #1d4ed8;
+  background-image:
+    radial-gradient(760px 280px at 50% 0%, rgba(255, 255, 255, 0.14), transparent 70%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    var(--pf-cta-bg);
+  background-size: auto, 28px 28px, 28px 28px, auto;
   color: #ffffff;
-  padding: 72px 0;
+  padding: 68px 0;
   text-align: center;
 }
 
-.pf-cta-dark h2 {
+.pf-cta-band h2 {
   margin: 0 0 14px;
   font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  font-size: clamp(28px, 4vw, 42px);
+  font-size: clamp(28px, 4vw, 40px);
   font-weight: 800;
   letter-spacing: -0.025em;
+  line-height: 1.25;
   color: #ffffff;
 }
 
@@ -1207,41 +1214,44 @@ function onShotKeydown(e) {
 
 .pf-cta-hl {
   display: inline-block;
-  background: #f5b800;
-  color: #0f172a;
-  padding: 4px 16px 6px;
+  background: #ffffff;
+  color: #1d4ed8;
+  padding: 3px 16px 5px;
   line-height: 1.15;
-  border-radius: 8px;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
 }
 
-.pf-cta-dark p {
+.pf-cta-band p {
   max-width: 600px;
   margin: 0 auto 28px;
-  color: #cbd5e1;
+  color: var(--pf-cta-sub);
   font-size: 15.5px;
 }
 
-.pf-btn-amber {
-  background: #f5b800;
-  border-color: #f5b800;
-  color: #0f172a;
+.pf-btn-white {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #1d4ed8;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
 }
 
-.pf-btn-amber:hover {
-  background: #fbbf24;
-  color: #0f172a;
+.pf-btn-white:hover {
+  background: #eff6ff;
+  border-color: #eff6ff;
+  color: #1e40af;
   transform: translateY(-2px);
 }
 
 .pf-btn-ghost {
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.45);
   color: #ffffff;
 }
 
 .pf-btn-ghost:hover {
   border-color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
   transform: translateY(-2px);
 }
