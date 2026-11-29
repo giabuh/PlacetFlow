@@ -83,6 +83,11 @@ SELECT set_config('request.jwt.claims', '{"preferred_username":"canbo.ctsv","rea
 DO $$ BEGIN
   ASSERT (SELECT count(*) FROM api.document_list WHERE holder_id = '2280600003') >= 1;
 END $$;
+SELECT set_config('request.jwt.claims', '{"preferred_username":"giamdoc","realm_access":{"roles":["ban-giam-doc"]}}', true);
+DO $$ BEGIN
+  ASSERT (SELECT count(*) FROM api.document_list WHERE holder_id = '2280600001') >= 2, 'board sees organization-wide issued documents';
+  ASSERT (SELECT count(*) FROM api.document_list WHERE holder_id = '2280600003') >= 1;
+END $$;
 
 -- Owner level: the trigger itself blocks UPDATE/DELETE; tampering breaks the chain.
 RESET ROLE;

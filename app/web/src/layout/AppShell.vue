@@ -1,12 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Page frame: sidebar, top bar, the page heading row, the shared error, then the screen. -->
 <script setup>
-import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Sidebar from './Sidebar.vue'
 import Topbar from './Topbar.vue'
 import UiAlert from '../ui/UiAlert.vue'
 import UiToastStack from '../ui/UiToastStack.vue'
 import { vVaoTrang } from '../ui/reveal.js'
+
+const SIDEBAR_KEY = 'placetflow-sidebar-collapsed'
+const readCollapsed = () => {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(SIDEBAR_KEY) === '1' } catch { return false }
+}
+const writeCollapsed = (value) => {
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0') } catch {}
+}
 
 defineProps({
   groups: { type: Array, required: true },
@@ -31,6 +39,8 @@ const emit = defineEmits(['navigate', 'search', 'refresh', 'create', 'logout'])
 // opening moves focus into it and closing gives focus back to the ☰ button.
 const drawer = ref(false)
 const desktop = ref(true)
+const collapsed = ref(readCollapsed())
+const rail = computed(() => desktop.value && collapsed.value)
 const sidebar = ref(null)
 let opener = null
 let wide = null
@@ -45,11 +55,24 @@ function closeDrawer() {
   drawer.value = false
   opener?.focus()
 }
+function toggleSidebar() {
+  collapsed.value = !collapsed.value
+  writeCollapsed(collapsed.value)
+}
 function navigate(id) {
   closeDrawer()
   emit('navigate', id)
 }
-const escape = (event) => { if (event.key === 'Escape') closeDrawer() }
+const onKeydown = (event) => {
+  if (event.key === 'Escape') { closeDrawer(); return }
+  if (!desktop.value || event.altKey || event.shiftKey) return
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'b') return
+  const target = event.target
+  if (target?.closest?.('input, textarea, select, [contenteditable]')) return
+  if (document.querySelector('[role="dialog"], dialog[open]')) return
+  event.preventDefault()
+  toggleSidebar()
+}
 const resize = (event) => {
   desktop.value = event.matches
   if (event.matches) drawer.value = false
@@ -58,21 +81,23 @@ onMounted(() => {
   wide = matchMedia('(min-width: 760px)')
   desktop.value = wide.matches
   wide.addEventListener('change', resize)
-  document.addEventListener('keydown', escape)
+  document.addEventListener('keydown', onKeydown)
 })
 onBeforeUnmount(() => {
   wide?.removeEventListener('change', resize)
-  document.removeEventListener('keydown', escape)
+  document.removeEventListener('keydown', onKeydown)
 })
 </script>
 
 <template>
   <div class="min-h-screen bg-ledger">
     <div v-if="drawer" class="fixed inset-0 z-30 bg-ink/45 md:hidden" aria-hidden="true" @click="closeDrawer"></div>
-    <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :inert="(!drawer && !desktop) || undefined"
+    <Sidebar ref="sidebar" :groups="groups" :current="current" :user="user" :unit="unit" :open="drawer" :collapsed="rail" :inert="(!drawer && !desktop) || undefined"
       @navigate="navigate" @logout="emit('logout')" @close="closeDrawer" />
-    <div class="min-w-0 md:ml-68 md:min-h-screen print:ml-0">
-      <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" @menu="openDrawer" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
+    <div class="shell-slide min-w-0 motion-reduce:transition-none md:min-h-screen print:ml-0"
+      :class="rail ? 'md:ml-18' : 'md:ml-68'">
+      <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" :sidebar-collapsed="rail"
+        @menu="openDrawer" @toggle-sidebar="toggleSidebar" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
       <!-- The page name is the one h1, here; the top bar keeps the breadcrumb and the buttons. -->
       <main :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
         <h1 v-if="bleed || noHeader" class="sr-only">{{ heading || title }}</h1>

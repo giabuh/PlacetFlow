@@ -63,8 +63,9 @@ const searchDocs = ref(null)
 const searchDocsError = ref(false)
 // The shared lists arrived once: until then an empty list means "not loaded yet", not "nothing there".
 const loaded = ref(false)
-// Whether the user's group issued papers: only then the Văn bản page (and documents in the quick search).
+// Whether the user gets the Văn bản page (and documents in quick search): Ban Giám đốc or a group that issued papers.
 const issuing = ref({ capPhat: false })
+const canSeeDocs = computed(() => roles.includes('ban-giam-doc') || issuing.value.capPhat)
 
 const run = createRun({ busy, error })
 provide(RUN, run)
@@ -85,7 +86,7 @@ provide(REFRESH, refresh)
 
 async function loadSearchDocs() {
   searchDocsError.value = false
-  if (!issuing.value.capPhat) return
+  if (!canSeeDocs.value) return
   try {
     searchDocs.value = await api('/documents')
   } catch {
@@ -193,7 +194,7 @@ const allowed = computed(() => {
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
-  if (route.value.name === 'docs') return !loaded.value || issuing.value.capPhat
+  if (route.value.name === 'docs') return !loaded.value || canSeeDocs.value
   return true
 })
 watch(allowed, (ok) => { if (!ok) location.replace(routeOf(route.value.name === 'overview' ? 'mine' : 'home')) }, { immediate: true })
@@ -288,6 +289,6 @@ onBeforeUnmount(() => {
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
   <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
-    :handled="handled" :documents="issuing.capPhat ? searchDocs : []" :documents-error="searchDocsError"
+    :handled="handled" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
 </template>

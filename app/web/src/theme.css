@@ -261,6 +261,17 @@ main > [data-theme-legacy] {
 @utility sidebar-focus {
   & :focus-visible { outline-color: var(--color-sidebar-focus); }
 }
+/* Smooth width/transform/margin transitions for the collapsible desktop sidebar rail. */
+@utility sidebar-slide {
+  transition-property: transform, width;
+  transition-duration: 200ms;
+  transition-timing-function: var(--default-transition-timing-function);
+}
+@utility shell-slide {
+  transition-property: margin-left;
+  transition-duration: 200ms;
+  transition-timing-function: var(--default-transition-timing-function);
+}
 
 /* A dialog never outgrows the screen; its body scrolls inside it. */
 @utility max-h-dialog {

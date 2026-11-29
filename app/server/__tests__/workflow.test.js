@@ -462,6 +462,10 @@ test('documents/quyen: only a group that issued papers gets the Văn bản page'
   const before = state.paths.length
   assert.deepEqual((await call('/api/documents/quyen', undefined, 'GET')).json(), { capPhat: false })
   assert.equal(state.paths.length, before, 'no role that can issue, no query')
+  state.user = { username: 'giamdoc', roles: ['ban-giam-doc', 'nhan-vien'], token: 'user' }
+  const beforeBoard = state.paths.length
+  assert.deepEqual((await call('/api/documents/quyen', undefined, 'GET')).json(), { capPhat: true })
+  assert.equal(state.paths.length, beforeBoard, 'board always sees the Văn bản page without waiting to issue one')
 })
 
 test('the AI-grouped obstacles report is gone: Vướng mắc reads the lessons (GET /api/bai-hoc)', async (t) => {
