@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-11-30
+
 ### Added
 
 - **Kho cộng đồng PlacetFlow (`hub/`).** Cloudflare Worker, D1 và giao diện Vue cho cộng đồng đăng plugin và gói quy trình, doanh nghiệp tìm, xem và tải về. Đăng nhập bằng GitHub, kiểm bản kê khai và gói bằng đúng bộ kiểm của lõi, người duyệt duyệt hoặc từ chối, thu hồi được. Mục đã duyệt được ký Ed25519 thành `/catalog/index.json` mà lõi đọc sẵn (`PLUGIN_CATALOGS`, `PLUGIN_TRUSTED_KEYS`), kèm gói ngoại tuyến `/catalog/bundle.json`. Trang Plugin của lõi có nút mở kho. Hướng dẫn triển khai, đổi khóa và kiểm duyệt ở `hub/README.md`; `hub/scripts/seed.mjs` nạp dữ liệu mẫu, `hub/scripts/e2e-core.sh` kiểm với lõi đang chạy. Không đổi định dạng danh mục hay chữ ký của lõi, không có SQL mới cho lõi.
@@ -403,7 +405,8 @@
 
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
 
-[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...v2.0.1
 [1.1.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/giabuh/PlacetFlow/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/giabuh/PlacetFlow/releases/tag/v1.0.0
