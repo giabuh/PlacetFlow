@@ -1,0 +1,59 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "kiem-tra-han-muc",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Kiểm tra hạn mức còn lại",
+  "description": "So số tiền đề nghị chi với hạn mức còn lại: tính số còn lại sau khi chi (có thể âm) và số tiền vượt. Rẽ nhánh trong hạn mức hoặc vượt hạn mức. Chạy ngoại tuyến, hạn mức do quy trình cung cấp.",
+  "config": [],
+  "reads": [
+    {
+      "id": "soTienDeNghi",
+      "label": "Số tiền đề nghị (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "hanMucConLai",
+      "label": "Hạn mức còn lại (đồng)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "conLaiSauChi",
+      "label": "Còn lại sau khi chi (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "soTienVuot",
+      "label": "Số tiền vượt hạn mức (đồng)",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "trongHanMuc",
+      "label": "Trong hạn mức"
+    },
+    {
+      "id": "vuotHanMuc",
+      "label": "Vượt hạn mức"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "trongHanMuc",
+    "writes": {
+      "conLaiSauChi": 7000000,
+      "soTienVuot": 0
+    }
+  },
+  "egress": []
+}

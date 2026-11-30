@@ -1,0 +1,77 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "tinh-phep-nam",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Tính ngày phép năm",
+  "description": "Tính số ngày phép năm theo Điều 113-114 Bộ luật Lao động 2019: đủ 12 tháng thì số ngày cơ bản cộng 1 ngày cho mỗi 5 năm thâm niên; chưa đủ 12 tháng thì tính theo số tháng làm việc. Quy chế nội bộ hoặc hợp đồng có thể cho nhiều hơn.",
+  "config": [
+    {
+      "id": "soNgayCoBan",
+      "label": "Số ngày phép cơ bản",
+      "type": "enum",
+      "options": [
+        {
+          "value": "12",
+          "label": "12 ngày (điều kiện bình thường)"
+        },
+        {
+          "value": "14",
+          "label": "14 ngày (nặng nhọc, độc hại, chưa thành niên, khuyết tật)"
+        },
+        {
+          "value": "16",
+          "label": "16 ngày (đặc biệt nặng nhọc, độc hại)"
+        }
+      ],
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "ngayVaoLam",
+      "label": "Ngày vào làm (YYYY-MM-DD)",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "thamNienNam",
+      "label": "Thâm niên (năm tròn)",
+      "type": "long"
+    },
+    {
+      "id": "soThangLamViec",
+      "label": "Số tháng làm việc (tháng tròn)",
+      "type": "long"
+    },
+    {
+      "id": "soNgayPhep",
+      "label": "Số ngày phép năm",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Đã tính"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "thamNienNam": 6,
+      "soThangLamViec": 72,
+      "soNgayPhep": 13
+    }
+  },
+  "egress": []
+}

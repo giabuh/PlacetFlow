@@ -629,5 +629,385 @@
     "label": "Phiếu phê duyệt"
    }
   ]
+ },
+ "enterprise": {
+  "sources": [
+   {
+    "view": "ekg_ngan_sach",
+    "nhan": "Chỉ số ngân sách từ đồ thị",
+    "phong_ban": "Tài chính",
+    "cot": {
+     "don_vi": {
+      "kieu": "text",
+      "nhan": "Đơn vị",
+      "thu_tu": 1
+     },
+     "han_muc": {
+      "kieu": "number",
+      "nhan": "Hạn mức năm",
+      "thu_tu": 2
+     },
+     "da_duyet": {
+      "kieu": "number",
+      "nhan": "Đã duyệt",
+      "thu_tu": 3
+     },
+     "ti_le_da_dung": {
+      "kieu": "number",
+      "nhan": "Tỉ lệ đã dùng (%)",
+      "thu_tu": 4
+     },
+     "toc_do_chi_thang": {
+      "kieu": "number",
+      "nhan": "Tốc độ chi mỗi tháng",
+      "thu_tu": 5
+     },
+     "can_truoc_cuoi_nam": {
+      "kieu": "boolean",
+      "nhan": "Cạn trước cuối năm",
+      "thu_tu": 7
+     },
+     "so_ngay_den_khi_can": {
+      "kieu": "number",
+      "nhan": "Số ngày đến khi cạn (-1: chưa chi)",
+      "thu_tu": 6
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "kt_loai_chi",
+    "nhan": "Loại chi",
+    "phong_ban": "Phòng Kế toán",
+    "cot": {
+     "ma": {
+      "kieu": "text",
+      "nhan": "Mã loại chi",
+      "thu_tu": 1
+     },
+     "ten": {
+      "kieu": "text",
+      "nhan": "Tên loại chi",
+      "thu_tu": 2
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "mh_ncc",
+    "nhan": "Nhà cung cấp",
+    "phong_ban": "Phòng Mua hàng",
+    "cot": {
+     "mst": {
+      "kieu": "text",
+      "nhan": "Mã số thuế",
+      "thu_tu": 2
+     },
+     "sdt": {
+      "kieu": "text",
+      "nhan": "Số điện thoại",
+      "thu_tu": 4
+     },
+     "stk": {
+      "kieu": "text",
+      "nhan": "Số tài khoản",
+      "thu_tu": 6
+     },
+     "ten": {
+      "kieu": "text",
+      "nhan": "Tên nhà cung cấp",
+      "thu_tu": 3
+     },
+     "email": {
+      "kieu": "text",
+      "nhan": "Email",
+      "thu_tu": 5
+     },
+     "ma_ncc": {
+      "kieu": "text",
+      "nhan": "Mã nhà cung cấp",
+      "thu_tu": 1
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "mh_ncc_mst",
+    "nhan": "Nhà cung cấp theo mã số thuế",
+    "phong_ban": "Phòng Mua hàng",
+    "cot": {
+     "mst": {
+      "kieu": "text",
+      "nhan": "Mã số thuế",
+      "thu_tu": 1
+     },
+     "ten": {
+      "kieu": "text",
+      "nhan": "Tên nhà cung cấp",
+      "thu_tu": 3
+     },
+     "ma_ncc": {
+      "kieu": "text",
+      "nhan": "Mã nhà cung cấp",
+      "thu_tu": 2
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "kt_doi_tuong",
+    "nhan": "Đối tượng thanh toán",
+    "phong_ban": "Phòng Kế toán",
+    "cot": {
+     "mst": {
+      "kieu": "text",
+      "nhan": "Mã số thuế",
+      "thu_tu": 3
+     },
+     "stk": {
+      "kieu": "text",
+      "nhan": "Số tài khoản",
+      "thu_tu": 4
+     },
+     "ten": {
+      "kieu": "text",
+      "nhan": "Tên đối tượng",
+      "thu_tu": 2
+     },
+     "ma_dt": {
+      "kieu": "text",
+      "nhan": "Mã đối tượng",
+      "thu_tu": 1
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "dinh_muc_con_lai",
+    "nhan": "Định mức ngân sách còn lại",
+    "phong_ban": "Tài chính",
+    "cot": {
+     "don_vi": {
+      "kieu": "text",
+      "nhan": "Đơn vị",
+      "thu_tu": 1
+     },
+     "con_lai": {
+      "kieu": "number",
+      "nhan": "Còn lại",
+      "thu_tu": 5
+     },
+     "han_muc": {
+      "kieu": "number",
+      "nhan": "Hạn mức năm",
+      "thu_tu": 2
+     },
+     "da_duyet": {
+      "kieu": "number",
+      "nhan": "Đã duyệt",
+      "thu_tu": 4
+     },
+     "nguong_truong_phong": {
+      "kieu": "number",
+      "nhan": "Ngưỡng trưởng đơn vị duyệt",
+      "thu_tu": 3
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "can_bo",
+    "nhan": "Hồ sơ nhân viên",
+    "phong_ban": "Nhân sự",
+    "cot": {
+     "ma_cb": {
+      "kieu": "text",
+      "nhan": "Mã nhân viên",
+      "thu_tu": 1
+     },
+     "bo_mon": {
+      "kieu": "text",
+      "nhan": "Bộ phận",
+      "thu_tu": 4
+     },
+     "don_vi": {
+      "kieu": "text",
+      "nhan": "Đơn vị",
+      "thu_tu": 3
+     },
+     "ho_ten": {
+      "kieu": "text",
+      "nhan": "Họ tên",
+      "thu_tu": 2
+     },
+     "chuc_vu": {
+      "kieu": "text",
+      "nhan": "Chức vụ",
+      "thu_tu": 5
+     },
+     "nhom_truong_don_vi": {
+      "kieu": "text",
+      "nhan": "Nhóm duyệt của đơn vị",
+      "thu_tu": 6,
+      "gia_tri": {
+       "ban-giam-doc": "Ban Giám đốc"
+      }
+     }
+    },
+    "ca_nhan": true,
+    "cot_nhom_duyet": [
+     "nhom_truong_don_vi"
+    ]
+   },
+   {
+    "view": "ns_lien_he",
+    "nhan": "Liên hệ cá nhân",
+    "phong_ban": "Phòng Nhân sự",
+    "cot": {
+     "sdt": {
+      "kieu": "text",
+      "nhan": "Số điện thoại",
+      "thu_tu": 2
+     },
+     "stk": {
+      "kieu": "text",
+      "nhan": "Số tài khoản",
+      "thu_tu": 4
+     },
+     "email": {
+      "kieu": "text",
+      "nhan": "Email",
+      "thu_tu": 3
+     },
+     "ma_cb": {
+      "kieu": "text",
+      "nhan": "Mã nhân viên",
+      "thu_tu": 1
+     }
+    },
+    "ca_nhan": true,
+    "cot_nhom_duyet": []
+   },
+   {
+    "view": "kho_tai_san",
+    "nhan": "Tài sản",
+    "phong_ban": "Kho vận",
+    "cot": {
+     "ten": {
+      "kieu": "text",
+      "nhan": "Tên tài sản",
+      "thu_tu": 2
+     },
+     "ma_ts": {
+      "kieu": "text",
+      "nhan": "Mã tài sản",
+      "thu_tu": 1
+     },
+     "ngay_mua": {
+      "kieu": "text",
+      "nhan": "Ngày mua",
+      "thu_tu": 4
+     },
+     "ncc_ghi_tay": {
+      "kieu": "text",
+      "nhan": "Nhà cung cấp (ghi tay)",
+      "thu_tu": 3
+     },
+     "het_bao_hanh": {
+      "kieu": "text",
+      "nhan": "Hết bảo hành",
+      "thu_tu": 5
+     }
+    },
+    "ca_nhan": false,
+    "cot_nhom_duyet": []
+   }
+  ],
+  "roles": [
+   {
+    "ma": "ban-giam-doc",
+    "ten": "Ban Giám đốc",
+    "phong_ban": "Ban Giám đốc"
+   },
+   {
+    "ma": "ke-toan",
+    "ten": "Kế toán",
+    "phong_ban": "Phòng Kế toán"
+   },
+   {
+    "ma": "nhan-vien",
+    "ten": "Nhân viên",
+    "phong_ban": ""
+   },
+   {
+    "ma": "qt-tai-chinh",
+    "ten": "Quản trị quy trình tài chính",
+    "phong_ban": "Phòng Kế toán"
+   },
+   {
+    "ma": "quan-tri-he-thong",
+    "ten": "Quản trị hệ thống",
+    "phong_ban": ""
+   },
+   {
+    "ma": "quan-tri-quy-trinh",
+    "ten": "Quản trị quy trình (tải BPMN/DMN)",
+    "phong_ban": ""
+   },
+   {
+    "ma": "tp-kd",
+    "ten": "Trưởng phòng Kinh doanh",
+    "phong_ban": "Phòng Kinh doanh"
+   },
+   {
+    "ma": "tp-kho",
+    "ten": "Trưởng Kho vận",
+    "phong_ban": "Kho vận"
+   },
+   {
+    "ma": "tp-ktoan",
+    "ten": "Kế toán trưởng",
+    "phong_ban": "Phòng Kế toán"
+   },
+   {
+    "ma": "tp-mh",
+    "ten": "Trưởng phòng Mua hàng",
+    "phong_ban": "Phòng Mua hàng"
+   },
+   {
+    "ma": "tp-mkt",
+    "ten": "Trưởng phòng Marketing",
+    "phong_ban": "Phòng Marketing"
+   },
+   {
+    "ma": "tp-ns",
+    "ten": "Trưởng phòng Nhân sự",
+    "phong_ban": "Phòng Nhân sự"
+   }
+  ],
+  "templates": [
+   {
+    "code": "giay-xac-nhan",
+    "label": "Giấy xác nhận sinh viên"
+   },
+   {
+    "code": "phieu-xac-nhan-chung",
+    "label": "Phiếu xác nhận kết quả xử lý"
+   },
+   {
+    "code": "ban-hanh-de-cuong",
+    "label": "Phiếu ban hành đề cương học phần"
+   },
+   {
+    "code": "phieu-phe-duyet",
+    "label": "Phiếu phê duyệt"
+   }
+  ]
  }
 }

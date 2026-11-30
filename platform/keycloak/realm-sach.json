@@ -1,8 +1,17 @@
 {
-  "realm": "dxos",
+  "realm": "placetflow",
   "enabled": true,
   "registrationAllowed": false,
-  "loginTheme": "dxos",
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 10,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "quickLoginCheckMilliSeconds": 1000,
+  "minimumQuickLoginWaitSeconds": 60,
+  "passwordPolicy": "length(8) and notUsername and notEmail",
+  "loginTheme": "placetflow",
   "internationalizationEnabled": true,
   "defaultLocale": "vi",
   "supportedLocales": ["vi"],
@@ -13,7 +22,7 @@
   },
   "clients": [
     {
-      "clientId": "dxos-web",
+      "clientId": "placetflow-web",
       "publicClient": true,
       "directAccessGrantsEnabled": true,
       "standardFlowEnabled": true,
@@ -49,7 +58,7 @@
       ]
     },
     {
-      "clientId": "dxos-gateway",
+      "clientId": "placetflow-gateway",
       "publicClient": false,
       "secret": "${GATEWAY_CLIENT_SECRET}",
       "standardFlowEnabled": false,
@@ -57,7 +66,7 @@
       "serviceAccountsEnabled": false
     },
     {
-      "clientId": "dxos-bff",
+      "clientId": "placetflow-bff",
       "description": "Platform service identity: the only caller allowed on /workflow",
       "publicClient": false,
       "secret": "${BFF_CLIENT_SECRET}",
@@ -81,8 +90,8 @@
       ]
     },
     {
-      "clientId": "dxos-users",
-      "description": "Service identity for user administration (the only caller allowed on /identity). Needs realm-management roles to manage users and to create roles from the Units and Roles pages.",
+      "clientId": "placetflow-users",
+      "description": "Service identity for user administration (the only caller allowed on /identity). Needs realm-management roles to manage users and to create roles from the Units and Roles pages and, for the plugin framework, to create and read the plugin-* clients.",
       "publicClient": false,
       "secret": "${USERS_CLIENT_SECRET}",
       "standardFlowEnabled": false,
@@ -113,13 +122,13 @@
   "users": [
     {
       "username": "quan.tri",
-      "email": "quan.tri@dxos.local",
-      "firstName": "Quản trị",
-      "lastName": "Hệ thống",
+      "email": "quan.tri@placetflow.local",
+      "firstName": "Hệ thống",
+      "lastName": "Quản trị",
       "enabled": true,
       "emailVerified": true,
       "realmRoles": [
-        "default-roles-dxos",
+        "default-roles-placetflow",
         "quan-tri-quy-trinh",
         "quan-tri-he-thong",
         "ban-giam-doc",
@@ -128,17 +137,17 @@
       "credentials": [
         {
           "type": "password",
-          "value": "${DEMO_USER_PASSWORD}",
+          "value": "${QUAN_TRI_PASSWORD}",
           "temporary": false
         }
       ]
     },
     {
-      "username": "service-account-dxos-users",
+      "username": "service-account-placetflow-users",
       "enabled": true,
-      "serviceAccountClientId": "dxos-users",
-      "realmRoles": ["default-roles-dxos"],
-      "clientRoles": { "realm-management": ["view-users", "query-users", "manage-users", "view-realm", "manage-realm"] }
+      "serviceAccountClientId": "placetflow-users",
+      "realmRoles": ["default-roles-placetflow"],
+      "clientRoles": { "realm-management": ["view-users", "query-users", "manage-users", "view-realm", "manage-realm", "view-clients", "manage-clients"] }
     }
   ]
 }

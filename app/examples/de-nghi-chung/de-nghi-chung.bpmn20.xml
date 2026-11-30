@@ -8,7 +8,7 @@
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:xsd="http://www.w3.org/2001/XMLSchema"
              xmlns:flowable="http://flowable.org/bpmn"
-             targetNamespace="https://dxos.local/processes">
+             targetNamespace="https://placetflow.local/processes">
   <process id="de-nghi-chung" name="Đề nghị chung" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
 
     <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">

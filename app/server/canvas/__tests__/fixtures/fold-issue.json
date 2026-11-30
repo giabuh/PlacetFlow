@@ -1,0 +1,358 @@
+{
+  "format": "placetflow-canvas/1",
+  "process": {
+    "key": "mau-thu",
+    "keySource": "imported",
+    "name": "Mẫu thử",
+    "description": "",
+    "department": "",
+    "managers": [
+      "phong-a"
+    ],
+    "starters": null,
+    "licence": null,
+    "doc": ""
+  },
+  "layout": "di",
+  "viewOnly": null,
+  "lookups": [
+    {
+      "order": 1,
+      "name": "cb",
+      "view": "can_bo",
+      "column": "ma_cb",
+      "from": "initiator"
+    }
+  ],
+  "tables": [
+    {
+      "key": "mauThu_dieuKien",
+      "file": "dieu-kien",
+      "fileId": "mauThuDk",
+      "fileName": "Mẫu thử: điều kiện",
+      "name": "Mẫu thử: điều kiện",
+      "hit": "COLLECT",
+      "role": "reasons",
+      "inputs": [
+        {
+          "var": "cb_found",
+          "type": "boolean",
+          "label": "Tìm thấy cb"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "reason",
+          "type": "string",
+          "label": ""
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "cells": [
+            "== false"
+          ],
+          "out": [
+            "\"Không tìm thấy người gửi\""
+          ],
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "screening": null,
+  "document": {
+    "template": "phieu-xac-nhan-chung",
+    "ledger": null
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "name": "Bắt đầu",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "fields": [
+          {
+            "id": "title",
+            "name": "Nội dung",
+            "type": "string",
+            "required": true
+          },
+          {
+            "id": "soTien",
+            "name": "Số tiền",
+            "type": "long",
+            "required": true
+          },
+          {
+            "id": "note",
+            "name": "Ghi chú",
+            "type": "string",
+            "required": false
+          }
+        ]
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "approval1",
+      "kind": "approval",
+      "name": "Phòng A duyệt",
+      "position": {
+        "x": 280,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "groups": [
+          "phong-a"
+        ],
+        "groupFrom": null,
+        "decisions": [
+          "duyet",
+          "tu-choi"
+        ],
+        "exceptionNote": true
+      },
+      "parts": {
+        "gateway": "approval1Gw",
+        "doneFlow": "approval1Done"
+      },
+      "timer": null
+    },
+    {
+      "id": "end-approved",
+      "kind": "end",
+      "name": "Đã duyệt",
+      "position": {
+        "x": 560,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "outcome": "approved"
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "end-rejected",
+      "kind": "end",
+      "name": "Từ chối",
+      "position": {
+        "x": 840,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "outcome": "rejected"
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "issue1",
+      "kind": "issueTask",
+      "name": "Cấp phiếu",
+      "position": {
+        "x": 1120,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {},
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "lookup1",
+      "kind": "lookup",
+      "name": "Tra dữ liệu",
+      "position": {
+        "x": 1400,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {},
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "rule1",
+      "kind": "rule",
+      "name": "Điều kiện",
+      "position": {
+        "x": 1680,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "table": "mauThu_dieuKien"
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "screen1",
+      "kind": "screening",
+      "name": "Sàng lọc",
+      "position": {
+        "x": 1960,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {},
+      "parts": {},
+      "timer": {
+        "id": "screen1Timer",
+        "duration": "PT2M",
+        "edge": "f4"
+      }
+    },
+    {
+      "id": "issue1Gw",
+      "kind": "branch",
+      "name": "",
+      "position": {
+        "x": 2240,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "rows": [
+          {
+            "id": "r1",
+            "when": [
+              {
+                "var": "issued",
+                "op": "==",
+                "value": true
+              }
+            ],
+            "reason": ""
+          }
+        ],
+        "otherwise": true
+      },
+      "parts": {},
+      "timer": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "f1",
+      "source": "start",
+      "port": "out",
+      "target": "lookup1",
+      "label": ""
+    },
+    {
+      "id": "f6",
+      "source": "approval1",
+      "port": "duyet",
+      "target": "issue1",
+      "label": ""
+    },
+    {
+      "id": "f7",
+      "source": "approval1",
+      "port": "tu-choi",
+      "target": "end-rejected",
+      "label": ""
+    },
+    {
+      "id": "f8",
+      "source": "issue1Gw",
+      "port": "r1",
+      "target": "end-approved",
+      "label": ""
+    },
+    {
+      "id": "f9",
+      "source": "issue1Gw",
+      "port": "otherwise",
+      "target": "approval1",
+      "label": ""
+    },
+    {
+      "id": "f2",
+      "source": "lookup1",
+      "port": "out",
+      "target": "rule1",
+      "label": ""
+    },
+    {
+      "id": "f3",
+      "source": "rule1",
+      "port": "out",
+      "target": "screen1",
+      "label": ""
+    },
+    {
+      "id": "f5",
+      "source": "screen1",
+      "port": "out",
+      "target": "approval1",
+      "label": ""
+    },
+    {
+      "id": "f4",
+      "source": "screen1",
+      "port": "timer",
+      "target": "approval1",
+      "label": ""
+    },
+    {
+      "id": "issue1Done",
+      "source": "issue1",
+      "port": "out",
+      "target": "issue1Gw",
+      "label": ""
+    }
+  ],
+  "notes": [],
+  "imports": null,
+  "dropped": []
+}

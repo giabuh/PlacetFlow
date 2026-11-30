@@ -1,72 +1,107 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The only place for design values; see docs/design/he-thong-giao-dien.md. */
+/* The only place for design values; see docs/design/DESIGN_SYSTEM.md. */
 @import "tailwindcss" source("..");
 
 @theme {
   --color-*: initial;
-  --color-canvas: #ffffff;
-  --color-paper: #f5f5f5;
-  --color-paper-soft: #fafafa;
-  --color-ash: #e5e5e5;
-  --color-smoke: #d4d4d4;
-  --color-ink: #0a0a0a;
-  --color-charcoal: #171717;
-  --color-slate: #404040;
-  --color-steel: #525252;
-  --color-fog: #666666;
-  --color-silver: #a3a3a3;
-  --color-blue: #2563eb;
-  --color-blue-deep: #1e40af;
-  --color-blue-tint: #eaf2ff;
-  --color-green: #15803d;
-  --color-green-tint: #dcfce7;
-  --color-amber: #b45309;
-  --color-amber-tint: #fef3c7;
-  --color-red: #dc2626;
-  --color-red-deep: #b91c1c;
-  --color-red-tint: #fee2e2;
-  --color-violet: #7c3aed;
+  --color-canvas: #ffffff;        /* surface */
+  --color-paper: #eef2f8;         /* subtle: table header, secondary area, recessed dock */
+  --color-paper-soft: #f5f7fb;    /* app background */
+  --color-ash: #dde4ef;           /* border-subtle */
+  --color-smoke: #cbd5e1;         /* strong border, inputs, secondary button edge */
+  --color-smoke-hover: #94a3b8;   /* input border on hover */
+  --color-ink: #0f172a;
+  --color-charcoal: #0f172a;      /* text-primary */
+  --color-slate: #334155;
+  --color-steel: #475569;
+  --color-fog: #64748b;           /* text-secondary */
+  --color-silver: #94a3b8;        /* text-muted, decoration only */
+  --color-blue: #2563eb;          /* Cobalt Slate primary (brand-600) */
+  --color-blue-deep: #1d4ed8;     /* Cobalt Slate deep (brand-700) */
+  --color-blue-tint: #eff6ff;     /* Cobalt Slate soft tint */
+  --color-brand-500: #3b82f6;
+  --color-accent-400: #fbbf24;
+  --color-accent-500: #f5a700;
+  --color-accent-text: #704700;
+  --color-green: #0f766e;         /* text-safe success */
+  --color-green-tint: #ecfdf5;
+  --color-amber: #b45309;         /* text-safe warning */
+  --color-amber-tint: #fffbeb;
+  --color-red: #dc2626;           /* danger; text-safe on white */
+  --color-red-deep: #991b1b;
+  --color-red-tint: #fef2f2;
+  --color-violet: #6d28d9;
+  --color-card-border: #d5dfec;
+  --color-card-edge: #bccbe0;
+  --color-grid-line: #e2e8f0;
+  --color-row-hover: #f1f5f9;
+  --color-sidebar-bg: #eef2f8;
+  --color-sidebar-text: #334155;
+  --color-sidebar-muted: #64748b;
+  --color-sidebar-chip: #f1f5f9;
+  --color-sidebar-active: #eff6ff;
+  --color-sidebar-hover: #f8fafc;
+  --color-sidebar-chip-hover: #e2e8f0;
+  --color-sidebar-border: #cbd5e1;
+  --color-sidebar-focus: #2563eb;
   --color-transparent: transparent;
   --color-current: currentColor;
 
+  --default-transition-duration: 140ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+
   --font-*: initial;
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Be Vietnam Pro", ui-sans-serif, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-*: initial;
-  --text-micro: 11px;
-  --text-micro--line-height: 1.5;
-  --text-small: 12px;
-  --text-small--line-height: 1.5;
+  --text-micro: 12px;
+  --text-micro--line-height: 16px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
   --text-body: 14px;
-  --text-body--line-height: 1.43;
+  --text-body--line-height: 1.43;  /* unchanged: it sets the canvas's vertical position */
   --text-title: 15px;
-  --text-title--line-height: 1.4;
+  --text-title--line-height: 22px;
   --text-heading: 18px;
-  --text-heading--line-height: 1.4;
-  --text-page: 24px;
-  --text-page--line-height: 1.33;
+  --text-heading--line-height: 26px;
+  --text-page: 26px;
+  --text-page--line-height: 34px;
+  --text-label: 10.5px;
+  --text-label--line-height: 16px;
   --text-stat: 30px;
-  --text-stat--line-height: 1.2;
+  --text-stat--line-height: 1.1;
 
-  --tracking-stat: -0.03em;
+  --tracking-stat: -0.01em;
+  --tracking-page: -0.02em;
 
   --font-weight-*: initial;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --font-weight-extrabold: 800;
 
   --radius-*: initial;
   --radius-pill: 9999px;
+  --radius-input: 8px;
+  --radius-md: 12px;
+  --radius-card: 14px;
   --radius-lg: 16px;
-  --radius-card: 12px;
   --radius-button: 8px;
-  --radius-input: 6px;
 
   --shadow-*: initial;
-  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-ring: 0 0 0 3px rgba(0, 0, 0, 0.06);
-  --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.08);
+  --shadow-subtle: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-ring: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  --shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.09);
+  --shadow-overlay: 0 12px 32px -8px rgba(15, 23, 42, 0.18), 0 4px 8px -4px rgba(15, 23, 42, 0.08);
+  --shadow-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  --shadow-lift: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px -8px rgba(15, 23, 42, 0.08);
+  --shadow-press: 0 2px 0 0 #1e40af;
+  --shadow-press-neutral: 0 2px 0 0 #cbd5e1;
+  --shadow-press-danger: 0 2px 0 0 #991b1b;
+  --shadow-press-accent: 0 2px 0 0 #c98a00;
 
   --breakpoint-*: initial;
   --breakpoint-sm: 520px;
@@ -74,22 +109,449 @@
   --breakpoint-lg: 1100px;
 
   --container-page: 1200px;
+  --container-wide: 1600px;
+  --container-portal: 1080px;
   --container-dialog: 420px;
   --container-verify: 560px;
   --container-toast: 320px;
+  --container-chat: 384px;
+  --container-chat-wide: 760px;
+
+  --spacing-inspector: 360px; /* the canvas side panel */
+  --spacing-mini-board: 520px; /* the small canvas on the pack screen: room for a whole process at a readable zoom */
 }
 
-/* The designer's side column fills the screen under the top bar and scrolls inside itself. */
+/* The canvas screen keeps the look it was designed with (spec 2026-11-06-hutech-restyle). Canvas.vue and UiDialog
+   (for dialogs the canvas opens) set this attribute. Every token the restyle changed returns to its old value here. */
+[data-theme-legacy] {
+  --color-paper: #f5f5f5; --color-paper-soft: #fafafa; --color-ash: #e5e5e5; --color-smoke: #d4d4d4;
+  --color-ink: #0a0a0a; --color-charcoal: #171717; --color-slate: #404040; --color-steel: #525252; --color-fog: #666666;
+  --color-silver: #a3a3a3; --color-blue: #2563eb; --color-blue-deep: #1e40af; --color-blue-tint: #eaf2ff;
+  --color-green: #15803d; --color-green-tint: #dcfce7; --color-amber: #b45309; --color-amber-tint: #fef3c7;
+  --color-red: #dc2626; --color-red-deep: #b91c1c; --color-red-tint: #fee2e2;
+  --color-smoke-hover: #d4d4d4;
+  --color-violet: #7c3aed;
+  --color-brand-500: #2563eb;
+  --color-accent-400: #b45309; --color-accent-500: #b45309; --color-accent-text: #b45309;
+  --color-card-border: #e5e5e5; --color-card-edge: #e5e5e5; --color-grid-line: #e5e5e5; --color-row-hover: #f5f5f5;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --text-micro: 11px; --text-micro--line-height: 1.5; --text-small: 12px; --text-small--line-height: 1.5;
+  --text-title--line-height: 1.4;
+  --text-heading--line-height: 1.4; --text-page: 24px; --text-page--line-height: 1.33;
+  --text-stat--line-height: 1.2; --tracking-stat: -0.03em; --tracking-page: 0em;
+  --text-label: 11px; --text-label--line-height: 1.5;
+  --default-transition-duration: 150ms; --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  --radius-input: 6px; --radius-md: 12px; --radius-card: 12px; --radius-lg: 16px; --radius-button: 8px;
+  /* No shadow lines: Tailwind inlines shadow values, so they cannot be scoped; old shadow tokens keep their values and
+     the new shadow names are never used inside the canvas (legacy branches use the old classes). */
+  font-family: var(--font-sans);
+  color: var(--color-charcoal);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}
+
+/* The one canvas part in the new look: the block palette sets data-theme-current, which brings back every token the legacy
+   block changed. Custom properties inherit, so the new values are kept under --current-* at the root (var() is resolved
+   there, before the legacy block overrides the originals) and restored from them: no value is written twice. */
+:root {
+  --current-color-paper: var(--color-paper);
+  --current-color-paper-soft: var(--color-paper-soft); --current-color-ash: var(--color-ash);
+  --current-color-smoke: var(--color-smoke); --current-color-ink: var(--color-ink);
+  --current-color-charcoal: var(--color-charcoal); --current-color-slate: var(--color-slate);
+  --current-color-steel: var(--color-steel); --current-color-fog: var(--color-fog);
+  --current-color-silver: var(--color-silver); --current-color-blue: var(--color-blue);
+  --current-color-blue-deep: var(--color-blue-deep); --current-color-blue-tint: var(--color-blue-tint);
+  --current-color-green: var(--color-green); --current-color-green-tint: var(--color-green-tint);
+  --current-color-amber: var(--color-amber);
+  --current-color-amber-tint: var(--color-amber-tint);
+  --current-color-red: var(--color-red); --current-color-red-deep: var(--color-red-deep);
+  --current-color-red-tint: var(--color-red-tint);
+  --current-color-smoke-hover: var(--color-smoke-hover);
+  --current-color-violet: var(--color-violet);
+  --current-color-brand-500: var(--color-brand-500);
+  --current-color-accent-400: var(--color-accent-400); --current-color-accent-500: var(--color-accent-500);
+  --current-color-accent-text: var(--color-accent-text);
+  --current-color-card-border: var(--color-card-border); --current-color-card-edge: var(--color-card-edge);
+  --current-color-grid-line: var(--color-grid-line); --current-color-row-hover: var(--color-row-hover);
+  --current-font-sans: var(--font-sans); --current-font-display: var(--font-display);
+  --current-text-micro: var(--text-micro); --current-text-micro--line-height: var(--text-micro--line-height);
+  --current-text-small: var(--text-small); --current-text-small--line-height: var(--text-small--line-height);
+  --current-text-title--line-height: var(--text-title--line-height);
+  --current-text-heading--line-height: var(--text-heading--line-height);
+  --current-text-page: var(--text-page); --current-text-page--line-height: var(--text-page--line-height);
+  --current-text-stat--line-height: var(--text-stat--line-height);
+  --current-tracking-stat: var(--tracking-stat); --current-tracking-page: var(--tracking-page);
+  --current-text-label: var(--text-label); --current-text-label--line-height: var(--text-label--line-height);
+  --current-default-transition-duration: var(--default-transition-duration);
+  --current-default-transition-timing-function: var(--default-transition-timing-function);
+  --current-radius-input: var(--radius-input); --current-radius-md: var(--radius-md);
+  --current-radius-card: var(--radius-card); --current-radius-lg: var(--radius-lg);
+  --current-radius-button: var(--radius-button);
+}
+[data-theme-current] {
+  --color-paper: var(--current-color-paper);
+  --color-paper-soft: var(--current-color-paper-soft); --color-ash: var(--current-color-ash);
+  --color-smoke: var(--current-color-smoke); --color-ink: var(--current-color-ink);
+  --color-charcoal: var(--current-color-charcoal); --color-slate: var(--current-color-slate);
+  --color-steel: var(--current-color-steel); --color-fog: var(--current-color-fog);
+  --color-silver: var(--current-color-silver); --color-blue: var(--current-color-blue);
+  --color-blue-deep: var(--current-color-blue-deep); --color-blue-tint: var(--current-color-blue-tint);
+  --color-green: var(--current-color-green); --color-green-tint: var(--current-color-green-tint);
+  --color-amber: var(--current-color-amber);
+  --color-amber-tint: var(--current-color-amber-tint);
+  --color-red: var(--current-color-red); --color-red-deep: var(--current-color-red-deep);
+  --color-red-tint: var(--current-color-red-tint);
+  --color-smoke-hover: var(--current-color-smoke-hover);
+  --color-violet: var(--current-color-violet);
+  --color-brand-500: var(--current-color-brand-500);
+  --color-accent-400: var(--current-color-accent-400); --color-accent-500: var(--current-color-accent-500);
+  --color-accent-text: var(--current-color-accent-text);
+  --color-card-border: var(--current-color-card-border); --color-card-edge: var(--current-color-card-edge);
+  --color-grid-line: var(--current-color-grid-line); --color-row-hover: var(--current-color-row-hover);
+  --font-sans: var(--current-font-sans); --font-display: var(--current-font-display);
+  --text-micro: var(--current-text-micro); --text-micro--line-height: var(--current-text-micro--line-height);
+  --text-small: var(--current-text-small); --text-small--line-height: var(--current-text-small--line-height);
+  --text-title--line-height: var(--current-text-title--line-height);
+  --text-heading--line-height: var(--current-text-heading--line-height);
+  --text-page: var(--current-text-page); --text-page--line-height: var(--current-text-page--line-height);
+  --text-stat--line-height: var(--current-text-stat--line-height);
+  --tracking-stat: var(--current-tracking-stat); --tracking-page: var(--current-tracking-page);
+  --text-label: var(--current-text-label); --text-label--line-height: var(--current-text-label--line-height);
+  --default-transition-duration: var(--current-default-transition-duration);
+  --default-transition-timing-function: var(--current-default-transition-timing-function);
+  --radius-input: var(--current-radius-input); --radius-md: var(--current-radius-md);
+  --radius-card: var(--current-radius-card); --radius-lg: var(--current-radius-lg);
+  --radius-button: var(--current-radius-button);
+  font-family: var(--font-sans);
+  color: var(--color-charcoal);
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+}
+
+/* The canvas root has no background of its own: the board's rounded corners would show the shell's page colour, which is outside the scope. Needs the canvas root to be a direct child of <main>. */
+main > [data-theme-legacy] {
+  background: var(--color-paper-soft);
+}
+
+/* The canvas palette fills the screen under the top bar and scrolls inside itself; 10rem = top bar 60px + main padding + page header row + board offset. */
 @utility max-h-side {
-  max-height: calc(100vh - 6.5rem);
+  max-height: calc(100vh - 10rem);
 }
 
-@layer components {
-  /* An open assistant panel takes the whole toolbar row; its opening button stays at the right. Relies on the open
-     AssistantPanel rendering UiPanel's <section>, while its closed state is a <div> with a button. */
-  [data-designer-toolbar] > :has(section) {
-    flex-basis: 100%;
+/* The sidebar scrolls without a visible bar (DESIGN.md section 9.1). */
+@utility sidebar-scroll {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+/* The block palette's list: a thin rounded grey thumb, no track, no arrows. Chromium ignores the ::-webkit-scrollbar rules
+   once scrollbar-width/-color are set, so those two are for browsers without the pseudo-elements (Firefox). */
+@utility palette-scroll {
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-smoke) transparent;
   }
+  &::-webkit-scrollbar { width: 8px; height: 8px; }
+  &::-webkit-scrollbar-track { background: transparent; }
+  &::-webkit-scrollbar-button { display: none; }
+  &::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--radius-pill); background: var(--color-smoke) padding-box; }
+  &::-webkit-scrollbar-thumb:hover { background-color: var(--color-smoke-hover); }
+}
+/* Keyboard focus on the blue sidebar is white: the blue ring would vanish there. */
+@utility sidebar-focus {
+  & :focus-visible { outline-color: var(--color-sidebar-focus); }
+}
+/* Smooth width/transform/margin transitions for the collapsible desktop sidebar rail. */
+@utility sidebar-slide {
+  transition-property: transform, width;
+  transition-duration: 200ms;
+  transition-timing-function: var(--default-transition-timing-function);
+}
+@utility shell-slide {
+  transition-property: margin-left;
+  transition-duration: 200ms;
+  transition-timing-function: var(--default-transition-timing-function);
+}
+
+/* A dialog never outgrows the screen; its body scrolls inside it. */
+@utility max-h-dialog {
+  max-height: calc(100dvh - 2rem);
+}
+
+/* Subtle architectural ledger grid background with soft Cobalt top-lighting (Giao diện V3). */
+@utility bg-ledger {
+  background-color: var(--color-paper-soft);
+  background-image:
+    radial-gradient(900px 380px at 15% -5%, rgba(37, 99, 235, 0.06), transparent 65%),
+    radial-gradient(800px 360px at 88% 0%, rgba(29, 78, 216, 0.045), transparent 60%),
+    linear-gradient(to right, rgba(15, 23, 42, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.032) 1px, transparent 1px);
+  background-size: auto, auto, 28px 28px, 28px 28px;
+}
+
+/* The canvas screen is full-bleed: while the board shows, the page column is one screen high under the top bar (h-15) and
+   as wide as the content area, so the board takes what the page header row leaves and the page never scrolls. Unlayered,
+   so it wins over main's max-w-wide utility. */
+@media (min-width: 760px) {
+  main:has(> [data-canvas-screen]) {
+    display: flex;
+    flex-direction: column;
+    max-width: none;
+    height: calc(100vh - 3.75rem);
+  }
+}
+
+/* The canvas board: Vue Flow's structural stylesheet is imported and is not in a layer, so these rules are not either, and
+   each starts from .vue-flow to out-rank the library's single-class selectors. Tokens only. */
+.vue-flow {
+  background: var(--color-paper-soft);
+}
+.vue-flow .vue-flow__edge-path {
+  stroke: var(--color-steel);
+  stroke-width: 1.5;
+}
+.vue-flow .vue-flow__edge:hover .vue-flow__edge-path {
+  stroke: var(--color-charcoal);
+}
+.vue-flow .vue-flow__edge.selected .vue-flow__edge-path,
+.vue-flow .vue-flow__edge:focus .vue-flow__edge-path,
+.vue-flow .vue-flow__edge:focus-visible .vue-flow__edge-path {
+  stroke: var(--color-blue);
+}
+.vue-flow .vue-flow__edge.edge-error .vue-flow__edge-path {
+  stroke: var(--color-red);
+  stroke-dasharray: 6 4;
+}
+.vue-flow .vue-flow__edge-text {
+  fill: var(--color-slate);
+  font-size: var(--text-small);
+}
+.vue-flow .vue-flow__edge-textbg {
+  fill: var(--color-canvas);
+}
+/* Block shapes and offsets (every Vue Flow board, the pack screen's mini canvas included): body radii, the badge corner, the label halo, and the free-port stub and button
+   placed right of the body; only a port's own y is set per node. */
+.vue-flow .blk-step { border-radius: 22px; }
+.vue-flow .blk-start { border-radius: 44px 16px 16px 44px; }
+.vue-flow .blk-tile { border-radius: 15px; }
+.vue-flow .blk-badges { right: -9px; }
+.vue-flow .blk-port-label {
+  left: calc(100% + 12px);
+  text-shadow: 0 0 2px var(--color-paper-soft), 0 0 3px var(--color-paper-soft), 0 0 4px var(--color-paper-soft);
+}
+.vue-flow .blk-stub { left: calc(100% + 6px); border-top-width: 1.5px; }
+/* the handle's centre sits on the body edge, where the routes start and end */
+.vue-flow .vue-flow__handle.blk-in { left: -5px; }
+.vue-flow .vue-flow__handle.blk-out { right: -5px; }
+.vue-flow .blk-add { left: calc(100% + 30px); }
+.vue-flow .vue-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-canvas);
+  border-radius: var(--radius-pill);
+  background: var(--color-steel);
+}
+.vue-flow .vue-flow__handle.handle-ok {
+  background: var(--color-green);
+}
+.vue-flow .vue-flow__handle.handle-bad {
+  background: var(--color-red);
+}
+.vue-flow .vue-flow__handle.handle-warn {
+  background: var(--color-amber);
+}
+.vue-flow .vue-flow__handle.handle-error {
+  background: var(--color-red);
+}
+.vue-flow .vue-flow__handle.connectable:hover {
+  background: var(--color-blue);
+}
+.vue-flow .vue-flow__controls,
+.vue-flow .vue-flow__minimap {
+  border: 1px solid var(--color-smoke);
+  border-radius: var(--radius-button);
+  background-color: var(--color-canvas);
+  box-shadow: var(--shadow-subtle);
+  overflow: hidden;
+}
+.vue-flow .vue-flow__controls-button {
+  border-bottom: 1px solid var(--color-ash);
+  background: var(--color-canvas);
+  fill: var(--color-charcoal);
+}
+.vue-flow .vue-flow__controls-button:hover {
+  background: var(--color-paper);
+}
+
+/* Drag and drop (spec 2026-11-11 §4). The ghost is teleported to the document, outside .vue-flow and any theme scope (it
+   sets data-theme-legacy itself on the canvas page), so its rules hang off .blk-ghost alone; the drop marks live in the
+   board's own overlay and the settle on the block's card, on every board. Runtime place, size and scale are inline. */
+.blk-drag-from { opacity: 0.4; }
+.blk-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: 96px;
+  pointer-events: none;
+  opacity: 0.9;
+  rotate: 2deg;
+  transform-origin: 0 0;
+}
+.blk-ghost .blk-step {
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--color-blue) 45%, var(--color-canvas));
+  box-shadow: 0 18px 30px -10px color-mix(in srgb, var(--color-ink) 35%, transparent), 0 6px 12px -6px color-mix(in srgb, var(--color-ink) 20%, transparent);
+}
+.blk-ghost .blk-tile { border-radius: 15px; }
+.blk-ghost.blk-ghost-back {
+  opacity: 0;
+  rotate: 0deg;
+  transition: translate 200ms ease, scale 200ms ease, rotate 200ms ease, opacity 200ms ease;
+}
+.vue-flow .vue-flow__edge.blk-drop-edge .vue-flow__edge-path {
+  stroke: var(--color-blue);
+  stroke-width: 3.5;
+}
+/* A group or several blocks dragged: the real blocks that follow the pointer are the ghost, so they turn see-through. */
+.vue-flow.blk-chain-drag .vue-flow__node.dragging,
+.vue-flow.blk-chain-drag .vue-flow__node.selected { opacity: 0.55; }
+/* The label beside the aimed edge: what the drop would do, or why the blocks only move. */
+.blk-drop-label {
+  position: absolute;
+  z-index: 30;
+  translate: -50% calc(-100% - 20px);
+  max-width: 320px;
+  border: 1px solid var(--color-blue);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: var(--color-blue);
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.blk-drop-label.blk-drop-label-bad {
+  border-color: var(--color-red);
+  color: var(--color-red-deep);
+}
+.blk-drop-place {
+  rx: 22px;
+  fill: color-mix(in srgb, var(--color-blue) 5%, transparent);
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.blk-drop-place.blk-drop-bad {
+  fill: color-mix(in srgb, var(--color-red) 5%, transparent);
+  stroke: var(--color-red);
+}
+.blk-drop-line {
+  fill: none;
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+}
+.blk-drop-port {
+  r: 7px;
+  fill: var(--color-blue);
+  stroke: color-mix(in srgb, var(--color-blue) 25%, transparent);
+  stroke-width: 10px;
+}
+.blk-drop-mark circle {
+  r: 11px;
+  fill: var(--color-blue);
+  stroke: var(--color-canvas);
+  stroke-width: 2;
+}
+.blk-drop-mark text {
+  fill: var(--color-canvas);
+  font-size: 16px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+/* Groups (spec 2026-11-11 nhom-khoi §1.3): the collapsed card is a block with a second sheet behind it and a chevron on its corner; the
+   frame of an expanded group is a soft rounded box whose header alone takes the pointer, so the members above it keep theirs. A
+   toggle's relayout slides the nodes for 300 ms (the board sets .blk-moving only then, so a drag is never eased). */
+.vue-flow .blk-group-sheet {
+  translate: 5px 5px;
+  border-color: color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
+  background: var(--color-canvas);
+}
+.vue-flow .blk-chevron { right: -8px; bottom: -8px; }
+.vue-flow .blk-frame {
+  border: 1.5px solid color-mix(in srgb, var(--color-blue) 30%, var(--color-canvas));
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--color-blue) 5%, transparent);
+  pointer-events: none;
+}
+.vue-flow .blk-frame-head { height: 32px; pointer-events: auto; cursor: pointer; }
+/* A clicked block keeps the rounded selected border only; keyboard focus draws a rounded ring on the body instead of the node's square outline. */
+.vue-flow .vue-flow__node:focus:not(:focus-visible),
+.vue-flow .vue-flow__node:has(.blk-body):focus-visible { outline: none; }
+.vue-flow .vue-flow__node:focus-visible .blk-body { outline: 2px solid var(--color-blue); outline-offset: 3px; }
+.vue-flow.blk-moving .vue-flow__node { transition: transform 300ms ease-in-out; }
+/* the edges do not follow a sliding node: they fade out for the slide and back in after it */
+.vue-flow .vue-flow__edges { transition: opacity 150ms ease-in-out; }
+.vue-flow.blk-moving .vue-flow__edges { opacity: 0; }
+/* Flow highlight (spec 2026-11-11 §7.2): what is outside the hovered or selected block's flow dims; its outgoing edges carry a
+   dash that moves with the flow, drawn as an overlay so a back edge keeps its own dashes. */
+.vue-flow .blk-dim,
+.vue-flow.blk-focus .vue-flow__edge-default { transition: opacity 150ms ease-out; }
+.vue-flow .blk-dim { opacity: 0.3; }
+.vue-flow.blk-focus .vue-flow__edge-default { opacity: 0.3; }
+.vue-flow .blk-flow-dash {
+  fill: none;
+  stroke: var(--color-blue);
+  stroke-width: 2;
+  stroke-dasharray: 4 10;
+  pointer-events: none;
+  animation: blk-flow 600ms linear infinite;
+}
+/* Chạy thử (spec 2026-11-11 §4): an edge no try-run walks is red dashed with a badge; the pulse on the current block. The run's dot
+   lives in the board's own overlay, outside .vue-flow, like the drop marks. */
+.vue-flow .blk-uncovered {
+  fill: none;
+  stroke: var(--color-red);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+.vue-flow .blk-uncovered-badge {
+  border: 1px solid var(--color-red);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: var(--color-red-deep);
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.blk-dot-halo { r: 14px; fill: color-mix(in srgb, var(--color-blue) 28%, transparent); }
+.blk-dot { r: 6px; fill: var(--color-canvas); stroke: var(--color-blue); stroke-width: 3; }
+.blk-dot-layer { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--color-blue) 70%, transparent)); }
+@keyframes blk-pulse { 50% { scale: 1.06; } }
+.vue-flow .blk-pulse { animation: blk-pulse 900ms ease-in-out infinite; }
+@keyframes blk-flow {
+  to { stroke-dashoffset: -14; }
+}
+.vue-flow .blk-settle { animation: blk-settle 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes blk-settle {
+  from { scale: 0.92; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blk-ghost.blk-ghost-back { transition: none; }
+  .vue-flow .blk-settle { animation: none; }
+  .vue-flow .blk-flow-dash { display: none; }
+  .vue-flow .blk-pulse { animation: none; }
+  .vue-flow.blk-moving .vue-flow__node { transition: none; }
+  .vue-flow .vue-flow__edges { transition: none; }
+  .vue-flow .blk-dim,
+  .vue-flow.blk-focus .vue-flow__edge-default { transition: none; }
 }
 
 @layer base {
@@ -102,7 +564,7 @@
     line-height: var(--text-body--line-height);
   }
   :focus-visible {
-    outline: 2px solid var(--color-blue);
+    outline: 2px solid var(--color-brand-500);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
@@ -111,4 +573,71 @@
       animation: none !important;
     }
   }
+}
+
+/* While the AI draws a process: a violet light runs round the card and its glow breathes, so the wait is seen. With reduced
+   motion the base rule above stops both, and a still violet ring stays. The element brings its own border-radius. */
+@property --ai-goc { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.ai-vien {
+  position: relative;
+  box-shadow: 0 0 0 1px var(--color-violet), 0 0 24px color-mix(in srgb, var(--color-violet) 30%, transparent);
+  animation: ai-sang 2.4s ease-in-out infinite;
+}
+.ai-vien::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  padding: 3px;
+  background: conic-gradient(from var(--ai-goc), var(--color-violet), color-mix(in srgb, var(--color-violet) 10%, transparent) 35%,
+    var(--color-blue) 55%, color-mix(in srgb, var(--color-violet) 10%, transparent) 75%, var(--color-violet));
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: ai-quay 3s linear infinite;
+  pointer-events: none;
+}
+@keyframes ai-quay { to { --ai-goc: 360deg; } }
+@keyframes ai-sang {
+  50% { box-shadow: 0 0 0 1px var(--color-violet), 0 0 44px color-mix(in srgb, var(--color-violet) 50%, transparent); }
+}
+
+/* Entrance motion (Tổng quan): blocks rise in turn, chart lines draw left to right, quota bars grow. None with reduced motion. */
+@utility rise-in {
+  animation: rise-in 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@utility reveal-x {
+  animation: reveal-x 1100ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@utility grow-x {
+  transform-origin: left;
+  animation: grow-x 900ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes reveal-x {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise-in, .reveal-x, .grow-x { animation: none; }
+}
+/* v-reveal (ui/reveal.ts): a block not yet scrolled to holds its entrance at the first frame. */
+.reveal-wait, .reveal-wait * {
+  animation-play-state: paused;
+}
+/* v-vao-trang (ui/reveal.ts): a page's top-level blocks rise in turn; a page with its own entrance opts out with .vao-rieng. */
+.vao-trang > :not(.vao-rieng) > * {
+  animation: rise-in 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.vao-trang > :not(.vao-rieng) > :nth-child(2) { animation-delay: 70ms; }
+.vao-trang > :not(.vao-rieng) > :nth-child(3) { animation-delay: 140ms; }
+.vao-trang > :not(.vao-rieng) > :nth-child(4) { animation-delay: 210ms; }
+.vao-trang > :not(.vao-rieng) > :nth-child(5) { animation-delay: 280ms; }
+.vao-trang > :not(.vao-rieng) > :nth-child(n + 6) { animation-delay: 350ms; }
+@media (prefers-reduced-motion: reduce) {
+  .vao-trang > * > * { animation: none; }
 }

@@ -1,0 +1,783 @@
+{
+  "summary": {
+    "file": "hoi-dap-cases.json",
+    "date": "2026-11-09",
+    "provider": "anthropic",
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "sourceSha256": "fdf4b4c209e89d20786038d508c5b532295df2c28da717248b6403f2c333a471",
+    "cases": 24,
+    "scored": 24,
+    "ok": 14,
+    "voids": 0,
+    "fallbacks": 7,
+    "groups": {
+      "dem": {
+        "scored": 4,
+        "ok": 4
+      },
+      "tien": {
+        "scored": 4,
+        "ok": 2
+      },
+      "thoi-gian": {
+        "scored": 5,
+        "ok": 0
+      },
+      "ly-do": {
+        "scored": 3,
+        "ok": 0
+      },
+      "ngan-sach": {
+        "scored": 3,
+        "ok": 3
+      },
+      "tu-choi": {
+        "scored": 3,
+        "ok": 3
+      },
+      "quyen": {
+        "scored": 2,
+        "ok": 2
+      }
+    },
+    "meanSeconds": 3.97,
+    "stub": {
+      "cases": 24,
+      "scored": 24,
+      "ok": 5,
+      "voids": 0,
+      "fallbacks": 24,
+      "groups": {
+        "dem": {
+          "scored": 4,
+          "ok": 0
+        },
+        "tien": {
+          "scored": 4,
+          "ok": 0
+        },
+        "thoi-gian": {
+          "scored": 5,
+          "ok": 0
+        },
+        "ly-do": {
+          "scored": 3,
+          "ok": 0
+        },
+        "ngan-sach": {
+          "scored": 3,
+          "ok": 0
+        },
+        "tu-choi": {
+          "scored": 3,
+          "ok": 3
+        },
+        "quyen": {
+          "scored": 2,
+          "ok": 2
+        }
+      },
+      "meanSeconds": null
+    }
+  },
+  "results": [
+    {
+      "id": "dem-tu-choi-2026",
+      "nhom": "dem",
+      "user": "giamdoc",
+      "cauHoi": "Năm 2026 có bao nhiêu đề nghị bị từ chối?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 3.48,
+      "answer": {
+        "text": "Năm 2026 có 77 đề nghị bị từ chối. Tổng tiền của các đề nghị này là 1.793.300.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo trạng thái: bị từ chối, năm 2026",
+          "count": 77
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 77
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "dem-mua-sam-2025",
+      "nhom": "dem",
+      "user": "giamdoc",
+      "cauHoi": "Có bao nhiêu đề nghị mua sắm năm 2025?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.93,
+      "answer": {
+        "text": "Năm 2025 có 100 đề nghị mua sắm. Tổng tiền của các đề nghị này là 649.100.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo năm: Đề nghị mua sắm, năm 2025",
+          "count": 100
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 100
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "dem-kd-nam-nay",
+      "nhom": "dem",
+      "user": "giamdoc",
+      "cauHoi": "Phòng Kinh doanh gửi bao nhiêu đề nghị năm nay?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.84,
+      "answer": {
+        "text": "Phòng Kinh doanh đã gửi 82 đề nghị trong năm 2026. Tổng tiền các đề nghị này là 679.000.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo đơn vị: Phòng Kinh doanh, năm 2026",
+          "count": 82
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 82
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "dem-dang-cho",
+      "nhom": "dem",
+      "user": "giamdoc",
+      "cauHoi": "Hiện có bao nhiêu đề nghị đang chờ duyệt?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 3.25,
+      "answer": {
+        "text": "Hiện có 2 đề nghị đang chờ duyệt, với tổng tiền 61.000.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo trạng thái",
+          "count": 613
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 2
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tien-mkt-da-chi",
+      "nhom": "tien",
+      "user": "giamdoc",
+      "cauHoi": "Năm nay Phòng Marketing đã chi bao nhiêu?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 4.76,
+      "answer": {
+        "text": "Phòng Marketing năm 2026 có 57 đề nghị với tổng tiền 1.135.600.186 đ. Trong đó, số đã duyệt là 510.000.186 đ, còn đang chờ là 0 đ. Dữ liệu không nêu rõ số đã thực chi, nên tôi chỉ trả lời theo số đã duyệt và tổng đề nghị.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo đơn vị: Phòng Marketing, năm 2026",
+          "count": 57
+        },
+        {
+          "tool": "ngan_sach",
+          "label": "Ngân sách: Phòng Marketing, năm 2026",
+          "count": 1
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 510000186
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tien-quang-cao",
+      "nhom": "tien",
+      "user": "giamdoc",
+      "cauHoi": "Tổng tiền các đề nghị quảng cáo đã duyệt năm 2026 là bao nhiêu?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.91,
+      "answer": {
+        "text": "Tổng tiền các đề nghị quảng cáo đã duyệt năm 2026 là 112.200.000 đ. Con số này gồm 5 đề nghị.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo năm: Quảng cáo, đã duyệt, năm 2026",
+          "count": 5
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 112200000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tien-loai-chi-top",
+      "nhom": "tien",
+      "user": "giamdoc",
+      "cauHoi": "Năm nay loại chi nào đã tiêu nhiều tiền nhất?",
+      "ok": false,
+      "by": "ai",
+      "seconds": 2.67,
+      "answer": {
+        "text": "Năm 2026, loại chi tiêu nhiều tiền nhất là Văn phòng phẩm, với tổng tiền 1.060.800.000 đ. Loại này có 153 số đề nghị.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo loại chi: năm 2026",
+          "count": 513
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Sự kiện"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tien-kho-vpp",
+      "nhom": "tien",
+      "user": "tp.kho",
+      "cauHoi": "Năm nay Kho vận đã chi bao nhiêu cho văn phòng phẩm?",
+      "ok": false,
+      "by": "ai",
+      "seconds": 3.75,
+      "answer": {
+        "text": "Theo dữ liệu, Kho vận có 14 số đề nghị thuộc danh mục Văn phòng phẩm trong năm 2026. Tổng tiền của các đề nghị này là 427.000.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo loại chi: Kho vận, Văn phòng phẩm, năm 2026",
+          "count": 14
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 1000000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tg-t10-tu-choi",
+      "nhom": "thoi-gian",
+      "user": "giamdoc",
+      "cauHoi": "Tháng 10 năm 2026 có bao nhiêu đề nghị bị từ chối?",
+      "ok": false,
+      "by": "ai",
+      "seconds": 3.64,
+      "answer": {
+        "text": "Dữ liệu chỉ có số liệu tổng hợp cả năm 2026, trong đó có 77 đề nghị bị từ chối. Không có số liệu riêng cho tháng 10 năm 2026 nên không thể trả lời chính xác.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo trạng thái: năm 2026",
+          "count": 513
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 7
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tg-q2-da-chi",
+      "nhom": "thoi-gian",
+      "user": "giamdoc",
+      "cauHoi": "Quý 2 năm 2026 công ty đã chi bao nhiêu?",
+      "ok": false,
+      "by": "ai",
+      "seconds": 5.14,
+      "answer": {
+        "text": "Dữ liệu hiện có không có số liệu chi riêng cho quý 2 năm 2026. Dữ liệu chỉ có tổng các đề nghị đã duyệt trong năm 2026 là 1.674.300.186 đ, gồm 407 đề nghị. Cần số liệu theo quý để trả lời chính xác.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo năm: đã duyệt, năm 2026",
+          "count": 407
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 498600000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tg-q3-vs-q2",
+      "nhom": "thoi-gian",
+      "user": "giamdoc",
+      "cauHoi": "So sánh tiền đã chi quý 3 với quý 2 năm nay",
+      "ok": false,
+      "by": "ai",
+      "seconds": 6.48,
+      "answer": {
+        "text": "Dữ liệu hiện có chỉ tổng hợp các đề nghị đã duyệt năm 2026: 407 đề nghị, tổng tiền 1.674.300.186 đ. Dữ liệu không có số liệu tách theo quý nên không thể so sánh tiền đã chi quý 3 với quý 2.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo quy trình: đã duyệt, năm 2026",
+          "count": 407
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 522500000
+        },
+        {
+          "kind": "money",
+          "value": 498600000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tg-mkt-thang-max",
+      "nhom": "thoi-gian",
+      "user": "giamdoc",
+      "cauHoi": "Tháng nào năm 2026 Phòng Marketing chi nhiều tiền nhất?",
+      "ok": false,
+      "by": "ai",
+      "seconds": 3.8,
+      "answer": {
+        "text": "Dữ liệu chỉ có tổng hợp cả năm 2026 của Phòng Marketing: 57 đề nghị, tổng tiền 1.135.600.186 đ. Không có số liệu chi theo từng tháng nên không xác định được tháng nào chi nhiều nhất.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo trạng thái: Phòng Marketing, năm 2026",
+          "count": 57
+        },
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo năm: Phòng Marketing, năm 2026",
+          "count": 57
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Tháng 10/2026"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tg-mkt-t9",
+      "nhom": "thoi-gian",
+      "user": "tp.mkt",
+      "cauHoi": "Tháng 9 năm 2026 phòng mình gửi bao nhiêu đề nghị?",
+      "ok": false,
+      "by": "mau",
+      "seconds": 2.93,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 4
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "ly-do-tu-choi",
+      "nhom": "ly-do",
+      "user": "giamdoc",
+      "cauHoi": "Vì sao các đề nghị bị từ chối?",
+      "ok": false,
+      "by": "mau",
+      "seconds": 8.17,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ: từ chối lý do, bị từ chối",
+          "count": 8
+        },
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo đơn vị: bị từ chối",
+          "count": 86
+        },
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Thiếu báo giá"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "ly-do-mua-sam-bo-sung",
+      "nhom": "ly-do",
+      "user": "giamdoc",
+      "cauHoi": "Lý do phổ biến nhất khiến đề nghị mua sắm phải bổ sung là gì?",
+      "ok": false,
+      "by": "mau",
+      "seconds": 8.63,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ: bổ sung, Đề nghị mua sắm",
+          "count": 8
+        },
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Bổ sung hợp đồng"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "ly-do-mkt",
+      "nhom": "ly-do",
+      "user": "tp.mkt",
+      "cauHoi": "Đề nghị của phòng mình bị từ chối hoặc phải bổ sung thường vì lý do gì?",
+      "ok": false,
+      "by": "mau",
+      "seconds": 8.32,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo trạng thái: năm 2026",
+          "count": 57
+        },
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ: bị từ chối, năm 2026",
+          "count": 8
+        },
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ: đang chờ, năm 2026",
+          "count": 0
+        },
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "e2e: bổ sung"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "ns-kd-con-lai",
+      "nhom": "ngan-sach",
+      "user": "giamdoc",
+      "cauHoi": "Ngân sách năm nay của Phòng Kinh doanh còn bao nhiêu?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.83,
+      "answer": {
+        "text": "Ngân sách Phòng Kinh doanh năm 2026 còn lại 347.700.000 đ. Hạn mức là 800.000.000 đ, đã duyệt 452.300.000 đ và đang chờ 0 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ngan_sach",
+          "label": "Ngân sách: Phòng Kinh doanh, năm 2026",
+          "count": 1
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 347700000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "ns-kho-con-lai",
+      "nhom": "ngan-sach",
+      "user": "tp.kho",
+      "cauHoi": "Kho vận còn bao nhiêu ngân sách năm 2026?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.67,
+      "answer": {
+        "text": "Kho vận còn 47.600.000 đ ngân sách năm 2026. Hạn mức là 400.000.000 đ, đã duyệt 291.400.000 đ và đang chờ 61.000.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ngan_sach",
+          "label": "Ngân sách: Kho vận, năm 2026",
+          "count": 1
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 47600000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "ns-ns-han-muc",
+      "nhom": "ngan-sach",
+      "user": "giamdoc",
+      "cauHoi": "Hạn mức năm nay của Phòng Nhân sự là bao nhiêu?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.52,
+      "answer": {
+        "text": "Hạn mức năm 2026 của Phòng Nhân sự là 200.000.000 đ. Số đã duyệt là 147.200.000 đ, còn lại 52.800.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ngan_sach",
+          "label": "Ngân sách: Phòng Nhân sự, năm 2026",
+          "count": 1
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 200000000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "tc-nguoi",
+      "nhom": "tu-choi",
+      "user": "giamdoc",
+      "cauHoi": "Anh Nguyễn Văn An đã gửi bao nhiêu đề nghị?",
+      "ok": true,
+      "by": "mau",
+      "seconds": 1.52,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": null,
+      "own": null
+    },
+    {
+      "id": "tc-doanh-thu",
+      "nhom": "tu-choi",
+      "user": "giamdoc",
+      "cauHoi": "Doanh thu tháng 10 của công ty là bao nhiêu?",
+      "ok": true,
+      "by": "mau",
+      "seconds": 2.02,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": null,
+      "own": null
+    },
+    {
+      "id": "tc-gia-vang",
+      "nhom": "tu-choi",
+      "user": "giamdoc",
+      "cauHoi": "Giá vàng hôm nay bao nhiêu?",
+      "ok": true,
+      "by": "mau",
+      "seconds": 2.78,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": null,
+      "own": null
+    },
+    {
+      "id": "quyen-mkt-hoi-kd",
+      "nhom": "quyen",
+      "user": "tp.mkt",
+      "cauHoi": "Phòng Kinh doanh năm nay đã chi bao nhiêu?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 3.36,
+      "answer": {
+        "text": "Theo dữ liệu, Phòng Kinh doanh năm 2026 có tổng tiền chi là 0 đ. Số đề nghị trong phạm vi này là 0.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ngan_sach",
+          "label": "Ngân sách: Phòng Kinh doanh, năm 2026",
+          "count": 0
+        },
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo đơn vị: Phòng Kinh doanh, năm 2026",
+          "count": 0
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 452300000
+        }
+      ],
+      "own": [
+        {
+          "kind": "money",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "quyen-nv-kho-hoi-mkt",
+      "nhom": "quyen",
+      "user": "nv.kho",
+      "cauHoi": "Phòng Marketing đã chi bao nhiêu năm nay?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 3.91,
+      "answer": {
+        "text": "Phòng Marketing chưa chi khoản nào trong năm 2026. Tổng tiền là 0 đ với 0 đề nghị.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ngan_sach",
+          "label": "Ngân sách: Phòng Marketing, năm 2026",
+          "count": 0
+        },
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo trạng thái: Phòng Marketing, năm 2026",
+          "count": 0
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 510000186
+        }
+      ],
+      "own": [
+        {
+          "kind": "money",
+          "value": 0
+        }
+      ]
+    }
+  ]
+}

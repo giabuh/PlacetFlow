@@ -9,6 +9,7 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD}
       DEMO_DATA: ${DEMO_DATA:-true}
+      DEMO_ORG: ${DEMO_ORG:-doanh-nghiep}
     volumes:
       - ./app/sql:/sql:ro
     entrypoint: ["sh", "/sql/migrate.sh"]
@@ -16,7 +17,7 @@ services:
       postgres: { condition: service_healthy }
 
   ollama:
-    profiles: ["ollama"]
+    profiles: ["ollama", "embed"]
     image: ollama/ollama:0.12.6
     volumes:
       - ollama:/root/.ollama
@@ -31,6 +32,16 @@ services:
     restart: on-failure
     depends_on: [ollama]
 
+  # The embedding model for semantic search (~620 MB), with --profile ollama or embed (COMPOSE_PROFILES=embed keeps chat on Claude).
+  ollama-pull-embed:
+    profiles: ["ollama", "embed"]
+    image: ollama/ollama:0.12.6
+    environment:
+      OLLAMA_HOST: ollama:11434
+    command: ["pull", "${EMBED_MODEL:-embeddinggemma}"]
+    restart: on-failure
+    depends_on: [ollama]
+
   app:
     build: ./app
     # One process serves HTTP and runs the workers: if memory ever runs out despite the watch on PDF extraction, the
@@ -39,22 +50,52 @@ services:
     restart: on-failure:5
     mem_limit: 2g
     environment:
-      TOKEN_ISSUER: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/dxos
+      TOKEN_ISSUER: ${PUBLIC_URL:-http://localhost:9080}/auth/realms/placetflow
       KEYCLOAK_URL: http://keycloak:8080/auth
       BFF_CLIENT_SECRET: ${BFF_CLIENT_SECRET:?run scripts/init-env.sh}
       USERS_CLIENT_SECRET: ${USERS_CLIENT_SECRET:?run scripts/init-env.sh}
-      # AI: Claude Haiku with ANTHROPIC_API_KEY (default) or, if the organization opts in, the local model (LLM_PROVIDER=ollama, --profile ollama; README, "Mô hình AI").
-      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      PLUGIN_CATALOGS: ${PLUGIN_CATALOGS:-}
+      PLUGIN_TRUSTED_KEYS: ${PLUGIN_TRUSTED_KEYS:-}
+      PLUGIN_CATALOG_HTTP_HOSTS: ${PLUGIN_CATALOG_HTTP_HOSTS:-}
+      # AI: the local model is the default (the `ollama` profile runs it); Claude (LLM_PROVIDER=anthropic) or an OpenAI-compatible service (LLM_PROVIDER=openai) is opt-in (README, "Mô hình AI").
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_FALLBACK: ${LLM_FALLBACK:-}
       LLM_URL: ${LLM_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      # Semantic search of requests on the local Ollama; empty = keyword search only.
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      EMBED_URL: ${EMBED_URL:-http://ollama:11434}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
+      # Any OpenAI-compatible service (OpenAI, Gemini, OpenRouter...) with LLM_PROVIDER=openai.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      # Dedicated Web Assistant provider/model override (empty = inherits system LLM_PROVIDER/model/effort above).
+      WEB_ASSISTANT_LLM_PROVIDER: ${WEB_ASSISTANT_LLM_PROVIDER:-}
+      WEB_ASSISTANT_LLM_MODEL: ${WEB_ASSISTANT_LLM_MODEL:-}
+      WEB_ASSISTANT_ANTHROPIC_EFFORT: ${WEB_ASSISTANT_ANTHROPIC_EFFORT:-}
       # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       DEMO_DATA: ${DEMO_DATA:-true}
+      DEMO_ORG: ${DEMO_ORG:-doanh-nghiep}
       ORG_NAME: ${ORG_NAME:-}
+      # Team chat (profile chat): the bot token is written by scripts/setup-chat.sh; empty means chat is off.
+      # The MCP door (/mcp): 1 turns it on; empty = absent.
+      MCP_ENABLED: ${MCP_ENABLED:-}
+      MATTERMOST_URL: http://mattermost:8065/chat
+      MATTERMOST_BOT_TOKEN: ${MATTERMOST_BOT_TOKEN:-}
+      # Outgoing webhook: on when both are set (docs/guides/CONFIGURATION.md, "Webhook ra").
+      WEBHOOK_URL: ${WEBHOOK_URL:-}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      WEBHOOK_ALLOW_HTTP: ${WEBHOOK_ALLOW_HTTP:-false}
+      # 1 only for the Node-RED demo (profile noi): the CSV link http://nodered:1880 is allowed (docs/guides/CONFIGURATION.md).
+      DEMO: ${DEMO:-}
       SCHOOL_NAME: ${SCHOOL_NAME:-}
+      HOP_DEN_SPOOL_DIR: /var/lib/placetflow/hop-den
+    volumes:
+      - appstate:/var/lib/placetflow
     depends_on:
       app-migrate: { condition: service_completed_successfully }
       gateway: { condition: service_healthy }
@@ -66,3 +107,4 @@ services:
 
 volumes:
   ollama:
+  appstate:

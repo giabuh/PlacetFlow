@@ -24,6 +24,13 @@ DO $$ BEGIN
   INSERT INTO api.dt_sinh_vien (student_id, full_name, status) VALUES ('test-import-1', 'Nhập Thử', 'dang-hoc');
   ASSERT (SELECT full_name FROM api.students WHERE student_id = 'test-import-1') = 'Nhập Thử';
 END $$;
+-- A budget limit or threshold below zero is refused at the import gate.
+DO $$ BEGIN
+  BEGIN INSERT INTO api.tc_dinh_muc (don_vi, nam, han_muc, nguong_truong_phong) VALUES ('test-am', 2026, -1, 0); ASSERT false, 'negative limit';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+  BEGIN INSERT INTO api.tc_dinh_muc (don_vi, nam, han_muc, nguong_truong_phong) VALUES ('test-am', 2026, 0, -5); ASSERT false, 'negative threshold';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
 -- A student sees only their own row; ctsv sees all.
 SET LOCAL ROLE app_user;
 SELECT set_config('request.jwt.claims', '{"preferred_username":"2280600001"}', true);

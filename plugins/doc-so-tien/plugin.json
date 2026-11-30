@@ -1,0 +1,61 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "doc-so-tien",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Đọc số tiền bằng chữ",
+  "description": "Đổi số tiền đồng (số nguyên từ 0 đến 999.999.999.999.999) thành chữ tiếng Việt, ví dụ 1.200.000 thành \"Một triệu hai trăm nghìn đồng\". Chọn đọc \"linh\" hay \"lẻ\".",
+  "config": [
+    {
+      "id": "cachDocLinh",
+      "label": "Cách đọc số 0 hàng chục",
+      "type": "enum",
+      "options": [
+        {
+          "value": "linh",
+          "label": "linh"
+        },
+        {
+          "value": "le",
+          "label": "lẻ"
+        }
+      ],
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "soTien",
+      "label": "Số tiền (đồng)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "bangChu",
+      "label": "Số tiền bằng chữ",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Xong"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Số tiền không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "bangChu": "Một triệu hai trăm nghìn đồng"
+    }
+  },
+  "egress": []
+}

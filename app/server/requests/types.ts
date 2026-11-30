@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { FastifyBaseLogger } from 'fastify'
+import type * as platform from '../infra/platform.ts'
+import type { AuthUser } from '../infra/platform.ts'
+import type { AiLogger, ChatFn, ChatMessage } from '../ai/types.ts'
+import type { DeviceKind } from '../canvas/types.ts'
+import type { createHopDenOutbox } from '../ekg/hop-den-outbox.ts'
+import type { createImpactService } from '../ekg/service.ts'
+import type { createSync } from '../ekg/sync.ts'
+import type { LiveHub, RequestSeal } from '../ekg/types.ts'
+import type { TermKey, Terms } from '../org/types.ts'
+import type { LinkedBlock, RuleResult, SourceRegistry, StaffStep } from '../sources/types.ts'
+import type { ApprovalTrailRow, DescribedField, DeviceInfo, FlowableProcessDefinition, FlowableVariable, FormProperty, PlannedStep, ScreeningConfig, StepProgress, TypedFlowableVariable } from '../workflow/types.ts'
+
+export type IdentityLink = {
+  type: string
+  group?: string | null
+  user?: string | null
+}
+
+export type FlowableTask = {
+  id: string
+  name: string
+  taskDefinitionKey: string
+  processInstanceId: string
+  processDefinitionId: string
+  assignee: string | null
+  createTime?: string
+  variables?: FlowableVariable[]
+  groups?: string[]
+  users?: string[]
+}
+
+export type FlowableProcessInstance = {
+  id: string
+  processDefinitionId: string
+  processDefinitionKey?: string
+  processDefinitionName?: string | null
+}
+
+export type FlowableHistoricInstance = {
+  id?: string
+  processDefinitionId: string
+  processDefinitionKey?: string
+  processDefinitionName?: string | null
+  startTime?: string
+  endTime?: string | null
+  endActivityId?: string | null
+  variables?: FlowableVariable[]
+}
+
+export type FlowableHistoricVarItem = {
+  variable: {
+    name: string
+    value: unknown
+  }
+}
+
+export type RevisionChange = {
+  id: string
+  name?: string
+  before: unknown
+  after: unknown
+}
+
+export type RevisionEntry = {
+  at: string
+  actor: string
+  question: string
+  comment: string
+  changes: RevisionChange[]
+}
+
+export type MissingField = {
+  id: string
+  name: string | undefined
+}
+
+export type DraftValidation = {
+  values: Record<string, unknown>
+  missing: MissingField[]
+}
+
+export type RequestGuidance = {
+  summary: string
+  nextAction: 'supplement' | 'documents' | 'done' | 'contact' | 'wait'
+  label: string
+}
+
+export type TroLyViec = 'duyet-nhanh' | 'soan-y-kien' | 'xep-viec' | 'nhac' | 'giao-tam'
+
+export type TroLyMark = {
+  viec: TroLyViec
+  cau: string
+  kenh?: 'mcp'
+}
+
+export type ScreeningVerdict = 'khong-du-dieu-kien' | 'khong-kha-dung' | 'can-luu-y' | 'hop-le'
+
+export type ScreeningAiResult = {
+  flag: boolean
+  reason?: string
+  aiNgoai?: boolean
+}
+
+export type ScreeningVerdictResult = {
+  verdict: ScreeningVerdict
+  review: string
+}
+
+export type ReviewField = {
+  name: string
+  free: boolean
+  text: string
+}
+
+export type ReadAttachmentResult = { text: string; unreadable?: undefined } | { unreadable: string; text?: undefined }
+
+export type ReviewInput = {
+  objects: Record<string, unknown>
+  vars: Record<string, unknown>
+  formProps: FormProperty[]
+  sources: SourceRegistry
+}
+
+export type ReviewDeps = {
+  chat?: ChatFn
+  readAttachment?: (key: string) => Promise<ReadAttachmentResult>
+  log?: AiLogger
+}
+
+export type ScreeningLog = AiLogger & {
+  info: (obj: Record<string, unknown>, msg?: string) => void
+  error: (obj: Record<string, unknown>, msg?: string) => void
+}
+
+export type DeviceHeadResult = { mine: boolean } | false
+export type DeviceGetHead = (key: string) => Promise<DeviceHeadResult>
+
+export type DeviceEvidenceEntry =
+  | { kind: 'photo' | 'signature'; sha256: string[] }
+  | { kind: 'photo' | 'signature'; loi: string }
+  | { kind: DeviceKind; value: unknown }
+
+export type StepUpUser = {
+  id?: string
+  acr?: string | null
+  authTime?: number | null
+  sid?: string | null
+}
+
+export type RequestRow = {
+  id?: number
+  owner?: string
+  process_instance_id: string
+  process_key?: string
+  title: string
+  created_at?: string
+  [key: string]: unknown
+}
+
+export type ProcessCatalogStep = {
+  id: string
+  name: string
+  state: string
+}
+
+export type ProcessCatalogField = FormProperty & {
+  hint?: string
+}
+
+export type ProcessCatalogItem = {
+  id: string
+  key: string
+  name: string | null
+  fields: ProcessCatalogField[]
+  description: string
+  department: string
+  starters: string[]
+  steps: ProcessCatalogStep[]
+  document: string | null
+}
+
+export type ProcessCatalogResponse = ProcessCatalogItem[]
+
+export type PreflightResponse = {
+  missing: MissingField[]
+  rule: RuleResult | null
+  ai: ScreeningAiResult | null | undefined
+  verdict: ScreeningVerdict
+  review: string
+  nextSteps: string[]
+}
+
+export type CreateRequestResponse = RequestRow
+
+export type RequestListItem = RequestRow & {
+  process: string | null
+  status: string
+  done: boolean
+  running: boolean
+  comment: unknown
+  taskId: string | null
+  escalation: string | null
+  guidance: RequestGuidance
+  revisions: RevisionEntry[]
+}
+
+export type RequestsResponse = RequestListItem[]
+
+export type TimelineSeal = RequestSeal
+
+export type TimelineEvent = {
+  at: string
+  text: string
+}
+
+export type RequestTimelineResponse = {
+  processInstanceId: string
+  process: string | null
+  title: unknown
+  status: string
+  done: boolean
+  running: boolean
+  waitingSince: string | null
+  overdue: boolean
+  taskId: string | null
+  documentId: string | null
+  steps: PlannedStep[]
+  progress: StepProgress | null
+  events: TimelineEvent[]
+  seals: TimelineSeal[]
+}
+
+export type TaskSummary = {
+  id: string
+  name: string
+  taskDefinitionKey: string
+  createTime: string | undefined
+  title: unknown
+  initiator: unknown
+  aiVerdict: unknown
+  ownRequest: boolean
+  escalation: string | null
+  processKey: string | null
+  process: string | null
+  impactLevel: string | null
+  impactFailed: boolean
+  review: boolean | null
+}
+
+export type TasksResponse = TaskSummary[]
+
+export type TaskWriteSummary = {
+  nguon: string
+  phongBan: string
+  thaoTac: string
+}
+
+export type TaskStaffStep = {
+  step: string | null
+  fields: Array<{ id: string | null; name: string | null; value: unknown; device?: DeviceKind }>
+}
+
+export type TaskDetailResponse = {
+  id: string
+  taskDefinitionKey: string
+  name: string
+  process: string | null
+  processKey: string | null
+  initiator: unknown
+  ownRequest: boolean
+  form: ProcessCatalogField[]
+  details: DescribedField[]
+  ai: { verdict: unknown; review: unknown; aiNgoai?: true } | null
+  ruleReasons: unknown
+  issueError: unknown
+  escalation: string | null
+  lastComment: unknown
+  changes: RevisionChange[]
+  revisions: RevisionEntry[]
+  linked: LinkedBlock[]
+  rule: RuleResult | null
+  mode: 'review' | 'staff' | 'supplement'
+  staffData: TaskStaffStep[]
+  ghi: TaskWriteSummary[]
+  needsPasskey: boolean
+}
+
+export type PasskeyStatusResponse = {
+  registered: boolean
+}
+
+export type TaskCompleteResponse = {
+  ok: true
+}
+
+export type BatchSkippedItem = {
+  id: string
+  message: string
+  closed?: true
+  refresh?: true
+}
+
+export type BatchUnconfirmedItem = {
+  id: string
+  message: string
+}
+
+export type TaskBatchResponse = {
+  done: string[]
+  skipped: BatchSkippedItem[]
+  unconfirmed?: BatchUnconfirmedItem[]
+}
+
+export type HandledRequestItem = {
+  processInstanceId: string
+  process: string | null
+  title: unknown
+  waitingFor: string
+  escalation: string | null
+  issueError: unknown
+}
+
+export type HandledResponse = HandledRequestItem[]
+
+export type UploadFileResponse = {
+  key: string
+}
+
+export type FlowableTaskVariable = FlowableVariable & {
+  scope?: string
+}
+
+export type RequestAccessCtx = {
+  gw: typeof platform.gw
+  bffToken: typeof platform.bffToken
+  getFile: typeof platform.getFile
+  log: FastifyBaseLogger
+  words: () => Promise<Terms>
+  w: (key: TermKey) => Promise<string>
+  W: (key: TermKey) => Promise<string>
+  taskForm: (svc: string, taskId: string) => Promise<FormProperty[]>
+  startForm: (svc: string, processId: string) => Promise<FormProperty[]>
+  deviceInfoOf: (svc: string, definitionId: string) => Promise<DeviceInfo>
+  ekg?: ReturnType<typeof createImpactService> | null
+  ekgSync?: ReturnType<typeof createSync> | null
+  hopDenOutbox?: ReturnType<typeof createHopDenOutbox> | null
+  live?: LiveHub | null
+  deps?: { evidenceMs?: number; [key: string]: unknown }
+}
+
+export type RequestAccess = {
+  allowedTask: (svc: string, user: AuthUser, taskId: string) => Promise<FlowableTask>
+  readTaskForm: (svc: string, taskId: string) => Promise<FormProperty[]>
+  startableDefinition: (svc: string, user: AuthUser, processId: unknown) => Promise<FlowableProcessDefinition>
+  requireLatest: (svc: string, def: Pick<FlowableProcessDefinition, 'id' | 'key'>) => Promise<void>
+  completeTask: (svc: string, user: AuthUser, task: FlowableTask, values: unknown, opts?: { troLy?: TroLyMark }) => Promise<void>
+  checkAttachment: (values: Record<string, unknown>) => void
+  passkeyTask: (svc: string, task: Pick<FlowableTask, 'processDefinitionId' | 'taskDefinitionKey'>) => Promise<boolean>
+  taskHasFile: (svc: string, user: AuthUser, taskId: unknown, key: string) => Promise<boolean>
+}
+
+export type { ApprovalTrailRow, ChatMessage, FlowableProcessDefinition, FlowableVariable, FormProperty, ScreeningConfig, StaffStep, TypedFlowableVariable }

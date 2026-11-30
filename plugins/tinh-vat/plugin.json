@@ -1,0 +1,97 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "tinh-vat",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Tính thuế GTGT từ số tiền",
+  "description": "Tách hoặc cộng thuế giá trị gia tăng: từ số tiền chưa gồm thuế hoặc đã gồm thuế và thuế suất (0%, 5%, 8%, 10%) tính giá chưa thuế, tiền thuế và tổng cộng, làm tròn đến đồng.",
+  "config": [
+    {
+      "id": "cachTinh",
+      "label": "Cách tính",
+      "type": "enum",
+      "options": [
+        {
+          "value": "chuaThue",
+          "label": "Số tiền chưa gồm thuế"
+        },
+        {
+          "value": "daGomThue",
+          "label": "Số tiền đã gồm thuế"
+        }
+      ],
+      "required": true
+    },
+    {
+      "id": "thueSuat",
+      "label": "Thuế suất",
+      "type": "enum",
+      "options": [
+        {
+          "value": "0",
+          "label": "0%"
+        },
+        {
+          "value": "5",
+          "label": "5%"
+        },
+        {
+          "value": "8",
+          "label": "8%"
+        },
+        {
+          "value": "10",
+          "label": "10%"
+        }
+      ],
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "soTien",
+      "label": "Số tiền (đồng)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "giaChuaThue",
+      "label": "Giá chưa thuế",
+      "type": "long"
+    },
+    {
+      "id": "tienThue",
+      "label": "Tiền thuế",
+      "type": "long"
+    },
+    {
+      "id": "tongCong",
+      "label": "Tổng cộng",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Xong"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Số tiền không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "giaChuaThue": 1000000,
+      "tienThue": 100000,
+      "tongCong": 1100000
+    }
+  },
+  "egress": []
+}

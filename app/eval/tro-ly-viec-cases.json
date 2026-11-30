@@ -1,0 +1,233 @@
+[
+ {
+  "id": "d01",
+  "cau": "duyệt giúp tôi mấy hồ sơ hợp lệ dưới 3 triệu",
+  "trang": "hop-viec",
+  "viec": "duyet-nhanh",
+  "slots": {
+   "tien": {
+    "duoi": 3000000
+   }
+  }
+ },
+ {
+  "id": "d02",
+  "cau": "duyệt hết mấy đề nghị tạm ứng hợp lệ đi",
+  "trang": "hop-viec",
+  "viec": "duyet-nhanh"
+ },
+ {
+  "id": "d03",
+  "cau": "cho qua hết mấy hồ sơ hợp lệ nhỏ hơn 2tr",
+  "trang": "hop-viec",
+  "viec": "duyet-nhanh",
+  "slots": {
+   "tien": {
+    "duoi": 2000000
+   }
+  }
+ },
+ {
+  "id": "d04",
+  "cau": "duyệt loạt hồ sơ từ 1tr đến 4tr",
+  "trang": "hop-viec",
+  "viec": "duyet-nhanh",
+  "slots": {
+   "tien": {
+    "tren": 1000000,
+    "duoi": 4000000
+   }
+  }
+ },
+ {
+  "id": "d05",
+  "cau": "hồ sơ nào được duyệt rồi?",
+  "trang": "hop-viec",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d06",
+  "cau": "tháng này đã duyệt bao nhiêu hồ sơ?",
+  "trang": "hop-viec",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d07",
+  "cau": "mua máy chiếu 30tr được không",
+  "trang": "hop-viec",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d08",
+  "cau": "nên xử lý cái nào trước?",
+  "trang": "hop-viec",
+  "viec": "xep-viec"
+ },
+ {
+  "id": "d09",
+  "cau": "sắp xếp giúp tôi việc theo mức gấp",
+  "trang": "hop-viec",
+  "viec": "xep-viec"
+ },
+ {
+  "id": "d10",
+  "cau": "cái gì gấp thì làm trước",
+  "trang": "hop-viec",
+  "viec": "xep-viec"
+ },
+ {
+  "id": "d11",
+  "cau": "nhắc trưởng phòng duyệt giúp",
+  "trang": "hop-viec",
+  "viec": "nhac"
+ },
+ {
+  "id": "d12",
+  "cau": "nhắc mấy bước đang kẹt quá hạn",
+  "trang": "tong-quan",
+  "viec": "nhac"
+ },
+ {
+  "id": "d13",
+  "cau": "réo mấy người đang ngâm hồ sơ",
+  "trang": "tong-quan",
+  "viec": "nhac"
+ },
+ {
+  "id": "d14",
+  "cau": "giao tạm hồ sơ kẹt cho Quân vì trưởng phòng nghỉ phép",
+  "trang": "tong-quan",
+  "viec": "giao-tam",
+  "slots": {
+   "nguoi": "Quân",
+   "lyDo": "trưởng phòng nghỉ phép"
+  }
+ },
+ {
+  "id": "d15",
+  "cau": "giao tạm mấy hồ sơ mua sắm cho Hoàng Thu Hà",
+  "trang": "tong-quan",
+  "viec": "giao-tam",
+  "slots": {
+   "nguoi": "Hoàng Thu Hà"
+  }
+ },
+ {
+  "id": "d16",
+  "cau": "phòng nào đang chi nhiều nhất?",
+  "trang": "tong-quan",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d17",
+  "cau": "hồ sơ nào đang kẹt lâu nhất?",
+  "trang": "tong-quan",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d18",
+  "cau": "trả lại, thiếu hợp đồng",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "bo-sung",
+   "lyDo": "thiếu hợp đồng"
+  }
+ },
+ {
+  "id": "d19",
+  "cau": "yêu cầu bổ sung báo giá thứ hai",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "bo-sung",
+   "lyDo": "báo giá thứ hai"
+  }
+ },
+ {
+  "id": "d20",
+  "cau": "từ chối vì không có trong kế hoạch năm",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "tu-choi",
+   "lyDo": "không có trong kế hoạch năm"
+  }
+ },
+ {
+  "id": "d21",
+  "cau": "không duyệt, giá cao hơn thị trường",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "tu-choi",
+   "lyDo": "giá cao hơn thị trường"
+  }
+ },
+ {
+  "id": "d22",
+  "cau": "gạch hồ sơ này, trùng với đề nghị tuần trước",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "tu-choi"
+  }
+ },
+ {
+  "id": "d23",
+  "cau": "hồ sơ này có vượt ngân sách không?",
+  "trang": "ho-so",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d24",
+  "cau": "người gửi đã từng bị trả lại chưa?",
+  "trang": "ho-so",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d25",
+  "cau": "thiếu hóa đơn, trả lại giúp tôi",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "bo-sung",
+   "lyDo": "thiếu hóa đơn"
+  }
+ },
+ {
+  "id": "d26",
+  "cau": "duyệt hồ sơ này",
+  "trang": "ho-so",
+  "viec": "khong-ro"
+ },
+ {
+  "id": "d27",
+  "cau": "trả lại thiếu báo giá",
+  "trang": "hop-viec",
+  "viec": "khong-ro"
+ },
+ {
+  "id": "d28",
+  "cau": "xin chào",
+  "trang": "hop-viec",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "d29",
+  "cau": "ưu tiên giúp tôi mấy hồ sơ",
+  "trang": "hop-viec",
+  "viec": "xep-viec"
+ },
+ {
+  "id": "d30",
+  "cau": "duyệt tất cả hồ sơ hợp lệ trên 10 triệu",
+  "trang": "hop-viec",
+  "viec": "duyet-nhanh",
+  "slots": {
+   "tien": {
+    "tren": 10000000
+   }
+  }
+ }
+]

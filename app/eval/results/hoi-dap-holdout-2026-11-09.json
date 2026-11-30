@@ -1,0 +1,413 @@
+{
+  "summary": {
+    "file": "hoi-dap-holdout.json",
+    "date": "2026-11-09",
+    "provider": "anthropic",
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "sourceSha256": "8005489d9041ff559f093a318ab21cb5ab93f9c94a4011be8d5a351b45c6eae7",
+    "cases": 12,
+    "scored": 12,
+    "ok": 10,
+    "voids": 0,
+    "fallbacks": 3,
+    "groups": {
+      "tien": {
+        "scored": 2,
+        "ok": 2
+      },
+      "dem": {
+        "scored": 1,
+        "ok": 0
+      },
+      "thoi-gian": {
+        "scored": 3,
+        "ok": 3
+      },
+      "ly-do": {
+        "scored": 2,
+        "ok": 1
+      },
+      "ngan-sach": {
+        "scored": 1,
+        "ok": 1
+      },
+      "tu-choi": {
+        "scored": 2,
+        "ok": 2
+      },
+      "quyen": {
+        "scored": 1,
+        "ok": 1
+      }
+    },
+    "meanSeconds": 3.88,
+    "stub": {
+      "cases": 12,
+      "scored": 12,
+      "ok": 3,
+      "voids": 0,
+      "fallbacks": 12,
+      "groups": {
+        "tien": {
+          "scored": 2,
+          "ok": 0
+        },
+        "dem": {
+          "scored": 1,
+          "ok": 0
+        },
+        "thoi-gian": {
+          "scored": 3,
+          "ok": 0
+        },
+        "ly-do": {
+          "scored": 2,
+          "ok": 0
+        },
+        "ngan-sach": {
+          "scored": 1,
+          "ok": 0
+        },
+        "tu-choi": {
+          "scored": 2,
+          "ok": 2
+        },
+        "quyen": {
+          "scored": 1,
+          "ok": 1
+        }
+      },
+      "meanSeconds": null
+    }
+  },
+  "results": [
+    {
+      "id": "h-mh-da-duyet",
+      "nhom": "tien",
+      "user": "giamdoc",
+      "cauHoi": "Năm 2026 Phòng Mua hàng được duyệt chi tổng cộng bao nhiêu?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 3.29,
+      "answer": {
+        "text": "Năm 2026, Phòng Mua hàng được duyệt chi tổng cộng 173.900.000 đ. Tổng này gồm 68 đề nghị đã duyệt, tính theo ngày gửi.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo đơn vị: Phòng Mua hàng, đã duyệt, năm 2026 (theo ngày gửi)",
+          "count": 68
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 173900000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-bo-sung-2026",
+      "nhom": "dem",
+      "user": "giamdoc",
+      "cauHoi": "Trong năm 2026 có bao nhiêu đề nghị phải bổ sung?",
+      "ok": false,
+      "by": "ai",
+      "seconds": 5.57,
+      "answer": {
+        "text": "Theo ngày gửi trong năm 2026, có 11 đề nghị phải bổ sung vì thiếu hợp đồng. Có 8 đề nghị phải bổ sung hóa đơn. Có 2 đề nghị thiết bị trên 20 triệu cần báo giá của hai nhà cung cấp. Có 1 đề nghị thiết bị từ 20 triệu cần hai nhà cung cấp báo giá.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ly_do",
+          "label": "Lý do hay gặp: phải bổ sung, năm 2026 (theo ngày gửi)",
+          "count": 22
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 22
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-q1-gui",
+      "nhom": "thoi-gian",
+      "user": "giamdoc",
+      "cauHoi": "Quý 1 năm 2026 có bao nhiêu đề nghị được gửi?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.72,
+      "answer": {
+        "text": "Quý 1/2026 có 137 đề nghị được gửi (theo ngày gửi). Tổng tiền của các đề nghị này là 814.900.000 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo quý: quý 1/2026 (theo ngày gửi)",
+          "count": 137
+        }
+      ],
+      "expected": [
+        {
+          "kind": "count",
+          "value": 137
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-t5-thiet-bi",
+      "nhom": "thoi-gian",
+      "user": "giamdoc",
+      "cauHoi": "Tháng 5 năm 2026 công ty đã chi bao nhiêu tiền cho thiết bị?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 4.11,
+      "answer": {
+        "text": "Theo các đề nghị thiết bị đã duyệt trong tháng 5/2026 (theo ngày gửi), tổng tiền là 33.000.000 đ. Tổng này gồm 9 đề nghị. Dữ liệu chỉ cho biết số tiền của các đề nghị đã duyệt, không xác nhận số tiền đã chi thực tế.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo loại chi: Thiết bị, đã duyệt, tháng 5/2026 (theo ngày gửi)",
+          "count": 9
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 33000000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-quy-max",
+      "nhom": "thoi-gian",
+      "user": "giamdoc",
+      "cauHoi": "Quý nào năm 2026 công ty chi nhiều tiền nhất?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 4.86,
+      "answer": {
+        "text": "Quý 3/2026 có tổng tiền đã duyệt cao nhất, 522.500.000 đ. Quý 2/2026 là 498.600.000 đ, Quý 1/2026 là 441.700.000 đ và Quý 4/2026 là 211.500.186 đ. Số liệu tính theo ngày gửi đề nghị, chỉ gồm đề nghị đã duyệt trong năm 2026.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo quý: đã duyệt, năm 2026 (theo ngày gửi)",
+          "count": 407
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Quý 3/2026"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-ly-do-tu-choi-2026",
+      "nhom": "ly-do",
+      "user": "giamdoc",
+      "cauHoi": "Lý do hay gặp nhất của các đề nghị bị từ chối năm 2026 là gì?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 4.51,
+      "answer": {
+        "text": "Lý do hay gặp nhất của các đề nghị bị từ chối năm 2026 là \"Thiếu báo giá\", với 33 đề nghị và tổng 574.000.000 đ. Lý do đứng thứ hai là \"Vượt định mức của hạng mục\", với 8 đề nghị và tổng 154.000.000 đ. Số liệu tính theo đề nghị bị từ chối trong năm 2026 theo ngày gửi.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ly_do",
+          "label": "Lý do hay gặp: bị từ chối, năm 2026 (theo ngày gửi)",
+          "count": 77
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Thiếu báo giá"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-ly-do-kho",
+      "nhom": "ly-do",
+      "user": "tp.kho",
+      "cauHoi": "Đề nghị của Kho vận hay bị yêu cầu bổ sung vì sao?",
+      "ok": false,
+      "by": "mau",
+      "seconds": 5.96,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "ly_do",
+          "label": "Lý do hay gặp: Kho vận, phải bổ sung, năm 2026",
+          "count": 1
+        },
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Bổ sung hóa đơn",
+          "any": [
+            "Bổ sung hợp đồng"
+          ]
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-ns-ktoan",
+      "nhom": "ngan-sach",
+      "user": "giamdoc",
+      "cauHoi": "Phòng Kế toán còn lại bao nhiêu ngân sách năm nay?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 2.71,
+      "answer": {
+        "text": "Phòng Kế toán còn lại 50.500.000 đ ngân sách năm 2026. Hạn mức năm 2026 là 150.000.000 đ, đã duyệt 99.500.000 đ và đang chờ 0 đ.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "ngan_sach",
+          "label": "Ngân sách: Phòng Kế toán, năm 2026",
+          "count": 1
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 50500000
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-ncc-top",
+      "nhom": "tien",
+      "user": "giamdoc",
+      "cauHoi": "Năm 2026 nhà cung cấp nào nhận nhiều tiền đã duyệt nhất?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 4.84,
+      "answer": {
+        "text": "Năm 2026, nhà cung cấp nhận nhiều tiền đã duyệt nhất là Công ty CP Sự kiện Mặt Trời (mẫu), với 397.900.000 đ từ 59 đề nghị. Đứng thứ hai là VPP Bình Minh (mẫu) với 354.400.000 đ từ 113 đề nghị.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo nhà cung cấp: đã duyệt, năm 2026 (theo ngày gửi)",
+          "count": 407
+        }
+      ],
+      "expected": [
+        {
+          "kind": "label",
+          "value": "Công ty CP Sự kiện Mặt Trời (mẫu)"
+        }
+      ],
+      "own": null
+    },
+    {
+      "id": "h-tc-nguoi",
+      "nhom": "tu-choi",
+      "user": "giamdoc",
+      "cauHoi": "Chị Trần Thị Bình đã duyệt bao nhiêu đề nghị?",
+      "ok": true,
+      "by": "mau",
+      "seconds": 1.49,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": null,
+      "own": null
+    },
+    {
+      "id": "h-tc-loi-nhuan",
+      "nhom": "tu-choi",
+      "user": "giamdoc",
+      "cauHoi": "Lợi nhuận quý 3 năm nay là bao nhiêu?",
+      "ok": true,
+      "by": "mau",
+      "seconds": 2.33,
+      "answer": {
+        "text": "Chưa có câu trả lời của AI. Đây là các đề nghị gần với câu hỏi.",
+        "by": "mau"
+      },
+      "steps": [
+        {
+          "tool": "tim_ho_so",
+          "label": "Tìm hồ sơ theo câu hỏi",
+          "count": 8
+        }
+      ],
+      "expected": null,
+      "own": null
+    },
+    {
+      "id": "h-quyen-nv-mkt",
+      "nhom": "quyen",
+      "user": "nv.mkt",
+      "cauHoi": "Phòng Kế toán năm nay đã chi bao nhiêu?",
+      "ok": true,
+      "by": "ai",
+      "seconds": 4.13,
+      "answer": {
+        "text": "Theo dữ liệu, Phòng Kế toán chưa có khoản chi nào trong năm 2026 xét theo đề nghị đã duyệt. Tổng tiền là 0 đ với 0 số đề nghị. Phạm vi tính theo ngày gửi đề nghị.",
+        "by": "ai"
+      },
+      "steps": [
+        {
+          "tool": "tong_hop",
+          "label": "Tổng hợp theo đơn vị: Phòng Kế toán, đã duyệt, năm 2026 (theo ngày gửi)",
+          "count": 0
+        }
+      ],
+      "expected": [
+        {
+          "kind": "money",
+          "value": 99500000
+        }
+      ],
+      "own": [
+        {
+          "kind": "money",
+          "value": 0
+        }
+      ]
+    }
+  ]
+}

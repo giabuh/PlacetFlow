@@ -17,13 +17,37 @@ jobs:
           cache-dependency-path: app/package-lock.json
       # Vietnamese TTF for the PDF render test (otherwise it is skipped).
       - run: sudo apt-get update && sudo apt-get install -y fonts-noto-core
-      - run: cd app && npm ci && npm test && npm run build
+      - run: node scripts/third-party.mts --check
+      - run: cd app && npm ci && npm test && npm run typecheck && npm run build
+      - run: node --test "plugins/**/*.test.mts"
+      - run: cd website && npm ci && npm run typecheck
+
+  hub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            hub/package-lock.json
+      - run: cd app && npm ci
+      - run: cd hub && npm ci && npm run typecheck && npm test && npm run build && npx wrangler deploy --dry-run --outdir /tmp/hub-dry
 
   reuse:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: fsfe/reuse-action@v5
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan for leaked secrets (Gitleaks)
+        run: docker run --rm -v "${{ github.workspace }}:/repo:ro" zricethezav/gitleaks:v8.24.2 detect --source=/repo --config=/repo/.gitleaks.toml --redact --no-git
 
   platform:
     runs-on: ubuntu-latest
@@ -32,7 +56,8 @@ jobs:
       COMPOSE_FILE: docker-compose.yml
     steps:
       - uses: actions/checkout@v4
-      - run: ./scripts/init-env.sh
+      # The school demo: app/sql/tests rely on its sample data; the enterprise's are in scripts/test-sql-local.sh.
+      - run: ./scripts/init-env.sh --truong
       - run: docker compose up -d --wait
       - run: ./scripts/smoke.sh
       - run: docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "tinh-bao-hiem-nld",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Tính bảo hiểm người lao động đóng",
+  "description": "Tính phần bảo hiểm xã hội, y tế, thất nghiệp trừ vào lương của người lao động. Tỷ lệ và mức trần do quản trị viên đặt theo quy định hiện hành, plugin không giữ con số pháp lý nào. Ngoại tuyến.",
+  "config": [
+    {
+      "id": "tyLeBhxh",
+      "label": "Tỷ lệ BHXH (‱, 800 = 8%)",
+      "type": "long",
+      "required": true
+    },
+    {
+      "id": "tyLeBhyt",
+      "label": "Tỷ lệ BHYT (‱, 150 = 1,5%)",
+      "type": "long",
+      "required": true
+    },
+    {
+      "id": "tyLeBhtn",
+      "label": "Tỷ lệ BHTN (‱, 100 = 1%)",
+      "type": "long",
+      "required": true
+    },
+    {
+      "id": "mucTranBhxhBhyt",
+      "label": "Mức trần lương đóng BHXH và BHYT (đồng)",
+      "type": "long",
+      "required": true
+    },
+    {
+      "id": "mucTranBhtn",
+      "label": "Mức trần lương đóng BHTN (đồng)",
+      "type": "long",
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "luongDongBh",
+      "label": "Lương đóng bảo hiểm (đồng)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "bhxh",
+      "label": "BHXH người lao động đóng (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "bhyt",
+      "label": "BHYT người lao động đóng (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "bhtn",
+      "label": "BHTN người lao động đóng (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "tongTru",
+      "label": "Tổng trừ vào lương (đồng)",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Đã tính"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "bhxh": 800000,
+      "bhyt": 150000,
+      "bhtn": 100000,
+      "tongTru": 1050000
+    }
+  },
+  "egress": []
+}

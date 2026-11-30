@@ -28,6 +28,7 @@ COPY package.json package-lock.json ./
 COPY server ./server
 COPY processes ./processes
 COPY eval ./eval
+RUN mkdir -p /var/lib/placetflow/hop-den && chown -R node:node /var/lib/placetflow
 USER node
 EXPOSE 8000
-CMD ["node", "server/index.js"]
+CMD ["node", "server/index.ts"]

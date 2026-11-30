@@ -1,0 +1,38 @@
+[
+  {
+    "id": "placetflow",
+    "name": "Đề nghị và phê duyệt",
+    "description": "Gửi đề nghị, duyệt hồ sơ và tải kết quả có mã QR",
+    "url": "#/tong-quan",
+    "icon": "workspace",
+    "roles": ["*"]
+  },
+  {
+    "id": "chat",
+    "name": "Chat",
+    "description": "Trao đổi theo phòng ban và nhận thông báo việc từ bot PlacetFlow",
+    "url": "/chat/oauth/gitlab/login",
+    "icon": "chat",
+    "external": true,
+    "needs": "chat",
+    "roles": ["*"]
+  },
+  {
+    "id": "mcp",
+    "name": "Kết nối trợ lý AI",
+    "description": "Dùng PlacetFlow từ Claude hoặc ChatGPT bằng tài khoản của bạn",
+    "url": "#/ket-noi-ai",
+    "icon": "app",
+    "needs": "mcp",
+    "roles": ["*"]
+  },
+  {
+    "id": "tai-khoan",
+    "name": "Tài khoản của tôi",
+    "description": "Đổi mật khẩu và xem các phiên đăng nhập một lần đang mở",
+    "url": "/auth/realms/placetflow/account/",
+    "icon": "account",
+    "external": true,
+    "roles": ["*"]
+  }
+]

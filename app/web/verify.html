@@ -5,15 +5,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <link rel="icon" href="data:," />
-    <title>Kiểm tra văn bản · DX-OS</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <title>Kiểm tra văn bản · PlacetFlow</title>
   </head>
   <body class="min-h-screen bg-paper-soft">
     <main id="app" class="mx-auto flex max-w-verify flex-col gap-5 px-4 pt-12 pb-16">
       <header class="flex flex-col gap-3">
         <span class="flex items-center gap-2.25">
-          <span class="grid size-7 place-items-center rounded-button bg-blue text-micro font-semibold text-canvas" aria-hidden="true">DX</span>
-          <span class="text-heading font-semibold">DX-OS</span>
+          <img src="/logo.svg" alt="" class="size-7" />
+          <span class="text-heading font-semibold">PlacetFlow</span>
         </span>
         <p class="text-micro uppercase text-fog">Kiểm tra tính xác thực</p>
         <h1 class="text-page font-semibold">Kiểm tra văn bản</h1>
@@ -21,6 +21,6 @@
       <div id="result" aria-live="polite"><p class="text-fog">Đang kiểm tra…</p></div>
       <noscript><p class="rounded-button border-l-3 border-red bg-red-tint px-3.5 py-2.5 text-red-deep">Trang này cần bật JavaScript để kiểm tra văn bản.</p></noscript>
     </main>
-    <script type="module" src="/src/verify.js"></script>
+    <script type="module" src="/src/features/documents/verify.ts"></script>
   </body>
 </html>

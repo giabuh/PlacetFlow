@@ -1,0 +1,62 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "chuan-hoa-ho-ten",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Chuẩn hoá họ và tên",
+  "description": "Chuẩn hoá họ tên: gộp khoảng trắng, viết hoa chữ đầu mỗi từ theo tiếng Việt, tách họ, tên đệm và tên. Họ tên rỗng, có chữ số, ký hiệu lạ hoặc chỉ một từ thì đi cổng không hợp lệ.",
+  "config": [],
+  "reads": [
+    {
+      "id": "hoTen",
+      "label": "Họ và tên",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "hoTenChuan",
+      "label": "Họ tên đã chuẩn hoá",
+      "type": "string"
+    },
+    {
+      "id": "ho",
+      "label": "Họ",
+      "type": "string"
+    },
+    {
+      "id": "tenDem",
+      "label": "Tên đệm",
+      "type": "string"
+    },
+    {
+      "id": "ten",
+      "label": "Tên",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "hopLe",
+      "label": "Hợp lệ"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "hopLe",
+    "writes": {
+      "hoTenChuan": "Nguyễn Văn An",
+      "ho": "Nguyễn",
+      "tenDem": "Văn",
+      "ten": "An"
+    }
+  },
+  "egress": []
+}

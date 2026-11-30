@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             targetNamespace="https://placetflow.local/processes">
+  <process id="dang-ky-nha-cung-cap" name="Đăng ký nhà cung cấp mới" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Nhân viên đề nghị thêm một nhà cung cấp. Trưởng phòng Mua hàng duyệt thì nhà cung cấp được ghi vào danh sách của Phòng Mua hàng.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Phòng Mua hàng</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>tp-mh</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="ghi_write1" name="ghi_write1" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>{&quot;view&quot;:&quot;ngoai_nha_cung_cap&quot;,&quot;op&quot;:&quot;them&quot;,&quot;key&quot;:{&quot;column&quot;:&quot;ma_so_thue&quot;,&quot;from&quot;:&quot;maSoThue&quot;},&quot;fields&quot;:[{&quot;column&quot;:&quot;ten_nha_cung_cap&quot;,&quot;from&quot;:&quot;title&quot;},{&quot;column&quot;:&quot;so_tai_khoan&quot;,&quot;from&quot;:&quot;soTaiKhoan&quot;},{&quot;column&quot;:&quot;ngan_hang&quot;,&quot;from&quot;:&quot;nganHang&quot;}]}</flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start" name="Nhân viên đề nghị">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Tên nhà cung cấp" type="string" required="true"/>
+        <flowable:formProperty id="maSoThue" name="Mã số thuế" type="string" required="true"/>
+        <flowable:formProperty id="soTaiKhoan" name="Số tài khoản" type="string" required="true"/>
+        <flowable:formProperty id="nganHang" name="Ngân hàng" type="string"/>
+      </extensionElements>
+    </startEvent>
+    <userTask id="approval1" name="Trưởng phòng Mua hàng duyệt" flowable:candidateGroups="tp-mh">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="approval1Gw"/>
+    <endEvent id="end-approved" name="Được duyệt"/>
+    <endEvent id="end-rejected" name="Bị từ chối"/>
+    <serviceTask id="write1" name="Ghi vào danh sách nhà cung cấp" flowable:type="external-worker" flowable:topic="ghi-du-lieu"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="approval1"/>
+    <sequenceFlow id="approval1Done" sourceRef="approval1" targetRef="approval1Gw"/>
+    <sequenceFlow id="f2" sourceRef="approval1Gw" targetRef="write1"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f3" sourceRef="approval1Gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f4" sourceRef="write1" targetRef="end-approved"/>
+  </process>
+  <bpmndi:BPMNDiagram id="dang-ky-nha-cung-cap_di">
+    <bpmndi:BPMNPlane id="dang-ky-nha-cung-cap_plane" bpmnElement="dang-ky-nha-cung-cap">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="0" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approval1_di" bpmnElement="approval1"><dc:Bounds x="280" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approval1Gw_di" bpmnElement="approval1Gw"><dc:Bounds x="480" y="28" width="40" height="40"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-approved_di" bpmnElement="end-approved"><dc:Bounds x="840" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-rejected_di" bpmnElement="end-rejected"><dc:Bounds x="560" y="240" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="write1_di" bpmnElement="write1"><dc:Bounds x="560" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="240" y="48"/><di:waypoint x="280" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="approval1Done_di" bpmnElement="approval1Done"><di:waypoint x="520" y="48"/><di:waypoint x="280" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="520" y="48"/><di:waypoint x="560" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="520" y="48"/><di:waypoint x="560" y="288"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="800" y="48"/><di:waypoint x="840" y="48"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

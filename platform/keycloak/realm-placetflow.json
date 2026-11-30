@@ -1,0 +1,306 @@
+{
+  "realm": "placetflow",
+  "enabled": true,
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 10,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "quickLoginCheckMilliSeconds": 1000,
+  "minimumQuickLoginWaitSeconds": 60,
+  "passwordPolicy": "length(8) and notUsername and notEmail",
+  "loginTheme": "placetflow",
+  "internationalizationEnabled": true,
+  "defaultLocale": "vi",
+  "supportedLocales": ["vi"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "attributes": {
+    "frontendUrl": "${PUBLIC_URL}/auth"
+  },
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Quản trị toàn quyền hệ thống",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "quan-tri-he-thong",
+            "quan-tri-quy-trinh",
+            "ban-giam-doc",
+            "nhan-vien",
+            "ctsv",
+            "phong-dao-tao",
+            "giang-vien",
+            "sinh-vien",
+            "tbm-cntt",
+            "tbm-qtkd",
+            "tp-hcth",
+            "tp-qtvt"
+          ]
+        }
+      },
+      { "name": "sinh-vien", "description": "Sinh viên" },
+      { "name": "ctsv", "description": "Cán bộ Công tác sinh viên" },
+      { "name": "giang-vien", "description": "Giảng viên" },
+      { "name": "phong-dao-tao", "description": "Chuyên viên Phòng Đào tạo" },
+      { "name": "nhan-vien", "description": "Nhân viên" },
+      { "name": "ban-giam-doc", "description": "Ban Giám đốc" },
+      { "name": "quan-tri-quy-trinh", "description": "Quản trị quy trình (tải BPMN/DMN)" },
+      { "name": "quan-tri-he-thong", "description": "Quản trị người dùng và phân quyền" },
+      { "name": "tbm-cntt", "description": "Trưởng bộ môn Công nghệ phần mềm" },
+      { "name": "tbm-qtkd", "description": "Trưởng bộ môn Quản trị kinh doanh" },
+      { "name": "tp-hcth", "description": "Trưởng phòng Hành chính - Tổng hợp" },
+      { "name": "tp-qtvt", "description": "Trưởng phòng Quản trị - Vật tư" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "placetflow-web",
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": ["${PUBLIC_URL}/*", "http://localhost:9080/*", "http://127.0.0.1:9080/*", "http://localhost:5173/*"],
+      "webOrigins": ["${PUBLIC_URL}", "http://localhost:9080", "http://127.0.0.1:9080", "http://localhost:5173"],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "protocolMappers": [
+        {
+          "name": "postgrest-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "role",
+            "claim.value": "app_user",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "placetflow-gateway",
+      "publicClient": false,
+      "secret": "${GATEWAY_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "placetflow-bff",
+      "description": "Platform service identity: the only caller allowed on /workflow",
+      "publicClient": false,
+      "secret": "${BFF_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "postgrest-role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {
+            "claim.name": "role",
+            "claim.value": "app_service",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "placetflow-users",
+      "description": "Service identity for user administration (the only caller allowed on /identity). Needs realm-management roles to manage users and to create roles from the Units and Roles pages and, for the plugin framework, to create and read the plugin-* clients.",
+      "publicClient": false,
+      "secret": "${USERS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@placetflow.local",
+      "firstName": "Toàn quyền",
+      "lastName": "Quản trị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "admin"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "qt.hethong",
+      "email": "qt.hethong@placetflow.local",
+      "firstName": "Hệ thống",
+      "lastName": "Quản trị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "quan-tri-he-thong"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "2280600001",
+      "email": "2280600001@placetflow.local",
+      "firstName": "Văn An",
+      "lastName": "Nguyễn",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "sinh-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "2280600002",
+      "email": "2280600002@placetflow.local",
+      "firstName": "Thị Bình",
+      "lastName": "Trần",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "sinh-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "2280600003",
+      "email": "2280600003@placetflow.local",
+      "firstName": "Minh Châu",
+      "lastName": "Lê",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "sinh-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "canbo.ctsv",
+      "email": "canbo.ctsv@placetflow.local",
+      "firstName": "Hoa",
+      "lastName": "Phạm",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "ctsv"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "gv.an",
+      "email": "gv.an@placetflow.local",
+      "firstName": "An",
+      "lastName": "Nguyễn Văn",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "giang-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "gv.binh",
+      "email": "gv.binh@placetflow.local",
+      "firstName": "Bình",
+      "lastName": "Lê Thị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "giang-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "tbm.cntt",
+      "email": "tbm.cntt@placetflow.local",
+      "firstName": "Cường",
+      "lastName": "Trần Quốc",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "giang-vien", "tbm-cntt"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "pdt.lan",
+      "email": "pdt.lan@placetflow.local",
+      "firstName": "Lan",
+      "lastName": "Phạm Thị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "phong-dao-tao"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "nv.hcth",
+      "email": "nv.hcth@placetflow.local",
+      "firstName": "Hải",
+      "lastName": "Đỗ Minh",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "nhan-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "nv.qtvt",
+      "email": "nv.qtvt@placetflow.local",
+      "firstName": "Trang",
+      "lastName": "Vũ Thu",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "nhan-vien"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "tp.hcth",
+      "email": "tp.hcth@placetflow.local",
+      "firstName": "Dũng",
+      "lastName": "Hoàng Văn",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "nhan-vien", "tp-hcth"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "tp.qtvt",
+      "email": "tp.qtvt@placetflow.local",
+      "firstName": "Mai",
+      "lastName": "Ngô Thị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "nhan-vien", "tp-qtvt"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "bgd.hieutruong",
+      "email": "bgd.hieutruong@placetflow.local",
+      "firstName": "Thắng",
+      "lastName": "Bùi Đức",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "ban-giam-doc"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "qt.quytrinh",
+      "email": "qt.quytrinh@placetflow.local",
+      "firstName": "Tùng",
+      "lastName": "Đặng Thanh",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "quan-tri-quy-trinh", "ctsv"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "qt.daotao",
+      "email": "qt.daotao@placetflow.local",
+      "firstName": "Đào tạo",
+      "lastName": "Quản trị",
+      "enabled": true,
+      "emailVerified": true,
+      "realmRoles": ["default-roles-placetflow", "quan-tri-quy-trinh", "phong-dao-tao"],
+      "credentials": [{ "type": "password", "value": "${DEMO_USER_PASSWORD}", "temporary": false }]
+    },
+    {
+      "username": "service-account-placetflow-users",
+      "enabled": true,
+      "serviceAccountClientId": "placetflow-users",
+      "realmRoles": ["default-roles-placetflow"],
+      "clientRoles": { "realm-management": ["view-users", "query-users", "manage-users", "view-realm", "manage-realm", "view-clients", "manage-clients"] }
+    }
+  ]
+}

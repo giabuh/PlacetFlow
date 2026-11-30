@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="nghiPhepDk" name="Đơn xin nghỉ phép: điều kiện" namespace="https://placetflow.local/dmn">
+  <decision id="nghiPhep_dieuKien" name="Đơn xin nghỉ phép: điều kiện">
+    <decisionTable id="nghiPhep_dieuKien_bang" hitPolicy="COLLECT">
+      <input id="i1" label="Tìm thấy cb"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input>
+      <input id="i2" label="Số ngày nghỉ"><inputExpression id="e2" typeRef="number"><text>soNgay</text></inputExpression></input>
+      <output id="o1" name="reason" typeRef="string"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>== false</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><outputEntry id="r1o1"><text>&quot;Người gửi chưa có trong danh sách nhân viên&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>&lt;= 0</text></inputEntry><outputEntry id="r2o1"><text>&quot;Số ngày nghỉ phải lớn hơn 0&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

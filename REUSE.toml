@@ -6,19 +6,20 @@ version = 1
 [[annotations]]
 path = "**"
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 
 [[annotations]]
-path = ["**/*.json", "**/*.csv", ".gitignore", "**/.dockerignore", "NOTICE"]
-SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
+# A pack's mo-ta.txt is read whole by the AI, and catalog/index.json.sig is a one-line Ed25519 signature, so neither carries a header.
+path = ["**/*.json", "**/*.csv", "catalog/index.json.sig", "app/examples/**/*.txt", "app/data/**/*.txt", ".gitignore", "**/.dockerignore", "NOTICE"]
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = ["app/eval/fixtures/**", "docs/design/*.png"]
-SPDX-FileCopyrightText = "2026 DX-OS Open-Core contributors"
+path = ["app/eval/fixtures/**", "docs/design/*.png", "docs/brand/*.png", "app/web/public/landing/*.png"]
+SPDX-FileCopyrightText = "2026 PlacetFlow contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = "platform/keycloak/themes/dxos/login/resources/fonts/**"
+path = "platform/keycloak/themes/placetflow/login/resources/fonts/**"
 SPDX-FileCopyrightText = "2016 The Inter Project Authors"
 SPDX-License-Identifier = "OFL-1.1"

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "ngay-lam-viec-cong",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Cộng ngày làm việc",
+  "description": "Cộng thêm số ngày làm việc vào một ngày bắt đầu để ra ngày đến hạn (ngày bắt đầu không tính). Bỏ Chủ nhật, tuỳ chọn bỏ thứ Bảy, các ngày lễ dương lịch cố định (1/1, 30/4, 1/5, 2/9) và các ngày nghỉ thêm do quản trị viên khai.",
+  "config": [
+    {
+      "id": "nghiThuBay",
+      "label": "Thứ Bảy có nghỉ không",
+      "type": "enum",
+      "options": [
+        {
+          "value": "co",
+          "label": "Có, thứ Bảy là ngày nghỉ"
+        },
+        {
+          "value": "khong",
+          "label": "Không, thứ Bảy vẫn làm việc"
+        }
+      ],
+      "required": true
+    },
+    {
+      "id": "ngayNghiThem",
+      "label": "Ngày nghỉ thêm (YYYY-MM-DD, cách nhau dấu phẩy)",
+      "type": "string",
+      "required": false
+    }
+  ],
+  "reads": [
+    {
+      "id": "ngayBatDau",
+      "label": "Ngày bắt đầu (YYYY-MM-DD)",
+      "type": "string"
+    },
+    {
+      "id": "soNgay",
+      "label": "Số ngày làm việc cần cộng (1 đến 366)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "ngayDenHan",
+      "label": "Ngày đến hạn (YYYY-MM-DD)",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Đã tính"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "ngayDenHan": "2026-12-02"
+    }
+  },
+  "egress": []
+}

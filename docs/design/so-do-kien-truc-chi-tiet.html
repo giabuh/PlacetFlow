@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<title>Kiến trúc Hệ thống PlacetFlow</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    width: 2560px;
+    height: 1680px;
+    background: #f4f7f6;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: #0f172a;
+    overflow: hidden;
+    position: relative;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .canvas {
+    position: relative;
+    width: 2560px;
+    height: 1680px;
+    background:
+      radial-gradient(circle at 1280px 720px, rgba(13, 110, 91, 0.05) 0%, transparent 65%),
+      linear-gradient(180deg, #f8faf9 0%, #eef2f1 100%);
+  }
+
+  /* Top Header Bar */
+  .arch-header {
+    position: absolute;
+    left: 24px;
+    top: 16px;
+    width: 2512px;
+    height: 58px;
+    background: #0f1f1c;
+    color: #f8fafc;
+    border-radius: 14px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 6;
+    box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.18);
+  }
+  .arch-header__left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .arch-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #10b981 0%, #0d6e5b 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 800;
+    font-size: 15px;
+    color: #fff;
+    letter-spacing: -0.03em;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+  }
+  .arch-title {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+  }
+  .arch-subtitle {
+    font-size: 12.5px;
+    color: #94a3b8;
+    font-weight: 500;
+    margin-left: 6px;
+    padding-left: 14px;
+    border-left: 1px solid rgba(255,255,255,0.16);
+  }
+  .arch-legend-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e2e8f0;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  /* Center Architectural Blueprint Zone */
+  .blueprint-zone {
+    position: absolute;
+    left: 636px;
+    top: 86px;
+    width: 1288px;
+    height: 1272px;
+    background-color: rgba(255, 255, 255, 0.82);
+    background-image:
+      linear-gradient(to right, rgba(15, 23, 42, 0.038) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(15, 23, 42, 0.038) 1px, transparent 1px);
+    background-size: 24px 24px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 18px;
+    box-shadow: inset 0 1px 0 #ffffff, 0 10px 30px -10px rgba(15, 23, 42, 0.06);
+    z-index: 1;
+  }
+
+  /* Tier Swimlane Backgrounds inside Blueprint Zone */
+  .tier-band {
+    position: absolute;
+    border-radius: 14px;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .tier-band-label {
+    position: absolute;
+    top: -11px;
+    right: 16px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 99px;
+    box-shadow: 0 2px 4px rgba(15, 23, 42, 0.06);
+  }
+
+  /* Left, Right, and Bottom Spec Card Columns (Flex/Grid = Zero Overlap Ever) */
+  .col-left {
+    position: absolute;
+    left: 24px;
+    top: 86px;
+    width: 596px;
+    height: 1272px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    z-index: 4;
+  }
+  .col-right {
+    position: absolute;
+    left: 1940px;
+    top: 86px;
+    width: 596px;
+    height: 1272px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    z-index: 4;
+  }
+  .row-bottom {
+    position: absolute;
+    left: 24px;
+    top: 1374px;
+    width: 2512px;
+    height: 288px;
+    display: grid;
+    grid-template-columns: 0.92fr 1.16fr 1.12fr;
+    gap: 16px;
+    z-index: 4;
+  }
+
+  /* Spec Card Styling */
+  .spec-card {
+    position: relative;
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+    padding: 13px 16px 13px 18px;
+    font-size: 12.6px;
+    line-height: 1.42;
+    color: #1e293b;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .spec-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 5px;
+    border-radius: 14px 0 0 14px;
+    background: #0d6e5b;
+  }
+  .spec-card--blue::before { background: #2563eb; }
+  .spec-card--emerald::before { background: #0d9488; }
+  .spec-card--rose::before { background: #e11d48; }
+  .spec-card--purple::before { background: #7c3aed; }
+  .spec-card--amber::before { background: #d97706; }
+  .spec-card--cyan::before { background: #0891b2; }
+  .spec-card--indigo::before { background: #4f46e5; }
+
+  .spec-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+  .spec-card__title {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 800;
+    font-size: 13.8px;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+  }
+  .spec-card__badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    color: #334155;
+    white-space: nowrap;
+  }
+  .spec-card__subhead {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 800;
+    font-size: 12.2px;
+    color: #0f172a;
+    margin-top: 7px;
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .spec-card ul {
+    padding-left: 16px;
+  }
+  .spec-card li {
+    margin-bottom: 3.5px;
+  }
+  .spec-card li:last-child {
+    margin-bottom: 0;
+  }
+  .spec-card code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.2px;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .hl-rule {
+    color: #b91c1c;
+    font-weight: 700;
+    background: #fef2f2;
+    padding: 0.5px 5px;
+    border-radius: 4px;
+    border-left: 2.5px solid #ef4444;
+  }
+  .hl-emerald {
+    color: #065f46;
+    font-weight: 700;
+    background: #ecfdf5;
+    padding: 0.5px 5px;
+    border-radius: 4px;
+    border-left: 2.5px solid #10b981;
+  }
+
+  /* Component Nodes inside Center Blueprint */
+  .node {
+    position: absolute;
+    z-index: 4;
+    background: #ffffff;
+    border-radius: 13px;
+    border: 1.5px solid #cbd5e1;
+    box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.1), 0 2px 6px -1px rgba(15, 23, 42, 0.05);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .node__header {
+    padding: 6px 12px;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    white-space: nowrap;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  }
+  .node__tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1.5px 6px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.82);
+    color: #0f172a;
+    flex-shrink: 0;
+  }
+  .node__body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 10px 14px;
+  }
+  .node__title {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 17.5px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .node__sub {
+    font-size: 11.8px;
+    font-weight: 600;
+    color: #475569;
+    margin-top: 2px;
+    line-height: 1.3;
+  }
+
+  /* Node Color Variants */
+  .node--slate { border-color: #64748b; }
+  .node--slate .node__header { background: #f1f5f9; color: #1e293b; }
+
+  .node--blue { border-color: #2563eb; }
+  .node--blue .node__header { background: #dbeafe; color: #1e40af; }
+
+  .node--emerald { border-color: #0d9488; }
+  .node--emerald .node__header { background: #ccfbf1; color: #115e59; }
+
+  .node--rose { border-color: #e11d48; }
+  .node--rose .node__header { background: #ffe4e6; color: #9f1239; }
+
+  .node--purple { border-color: #7c3aed; }
+  .node--purple .node__header { background: #ede9fe; color: #5b21b6; }
+
+  .node--gateway {
+    border: 2px solid #059669;
+    background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 65%);
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.13), 0 12px 24px -6px rgba(5, 150, 105, 0.18);
+  }
+
+  .node--amber { border-color: #d97706; }
+  .node--amber .node__header { background: #fef3c7; color: #92400e; }
+
+  .node--cyan { border-color: #0891b2; }
+  .node--cyan .node__header { background: #cffafe; color: #155e75; }
+
+  /* Pill Event Labels on Arrows */
+  .edge-pill {
+    position: absolute;
+    z-index: 5;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2.5px 8px;
+    border-radius: 99px;
+    background: #ffffff;
+    color: #be123c;
+    border: 1.5px solid #fda4af;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    white-space: nowrap;
+  }
+  .edge-pill--emerald {
+    color: #047857;
+    border-color: #6ee7b7;
+  }
+
+  /* Dark IDE Card for JSON Payload */
+  .json-card {
+    position: absolute;
+    z-index: 5;
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 11px;
+    border: 1px solid #334155;
+    padding: 9px 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    line-height: 1.35;
+    box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.25);
+  }
+  .json-card__head {
+    font-size: 10px;
+    font-weight: 700;
+    color: #38bdf8;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.12);
+    padding-bottom: 4px;
+  }
+  .json-card pre {
+    margin: 0;
+    font-family: inherit;
+    white-space: pre;
+  }
+
+  /* SVG Connection Layer */
+  svg.connections {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 2560px;
+    height: 1680px;
+    pointer-events: none;
+    z-index: 3;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+
+  <!-- ==================== 0. TOP ARCHITECTURAL HEADER BAR ==================== -->
+  <header class="arch-header">
+    <div class="arch-header__left">
+      <div class="arch-logo">PF</div>
+      <div class="arch-title">KIẾN TRÚC HỆ ĐIỀU HÀNH CHUYỂN ĐỔI SỐ PLACETFLOW</div>
+      <div class="arch-subtitle">Tầng 1 Headless Open-Source Core · Tầng 2 Quy trình BPMN/DMN, Đồ thị Tri thức EKG, AI Chịu Quản trị &amp; Sổ cái Bất biến SHA-256</div>
+    </div>
+    <div class="arch-legend-bar">
+      <div class="legend-item">
+        <span style="width:22px;height:2.5px;background:#1d4ed8;display:inline-block;"></span>
+        <span>Luồng gọi API &amp; RLS</span>
+      </div>
+      <div class="legend-item">
+        <span style="width:22px;height:0;border-top:2.5px dashed #e11d48;display:inline-block;"></span>
+        <span>Sự kiện Quy trình &amp; Worker Job</span>
+      </div>
+      <div class="legend-item">
+        <span style="width:22px;height:0;border-top:2.5px dotted #059669;display:inline-block;"></span>
+        <span>Niêm phong SHA-256 &amp; Kiểm chứng QR</span>
+      </div>
+      <div class="legend-item">
+        <span style="width:22px;height:0;border-top:2.5px dashed #4f46e5;display:inline-block;"></span>
+        <span>Đồng bộ Đồ thị Tri thức (EKG)</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 1. CENTER BLUEPRINT ZONE & TIER BANDS ==================== -->
+  <div class="blueprint-zone">
+    <!-- Band: Zero-Trust Boundary -->
+    <div class="tier-band" style="left: 515px; top: 308px; width: 515px; height: 132px; background: rgba(16, 185, 129, 0.055); border: 1.5px dashed #34d399;"></div>
+
+    <!-- Band: Tier 1 Core Storage & Workflow Engine -->
+    <div class="tier-band" style="left: 515px; top: 478px; width: 515px; height: 522px; background: rgba(245, 158, 11, 0.045); border: 1.5px dashed #fbbf24;"></div>
+
+    <!-- Band: Tier 2 AI & Process Workers (Left inside blueprint) -->
+    <div class="tier-band" style="left: 24px; top: 435px; width: 375px; height: 695px; background: rgba(225, 29, 72, 0.03); border: 1.5px dashed #fda4af;"></div>
+  </div>
+
+  <!-- Top-level Tier Band Labels (z-index: 5 so lines never cross over text) -->
+  <span class="tier-band-label" style="left: 1272px; top: 382px; right: auto; z-index: 5; background:#d1fae5;color:#065f46;border:1px solid #6ee7b7;">BIÊN ZERO-TRUST (:9080)</span>
+  <span class="tier-band-label" style="left: 1172px; top: 552px; right: auto; z-index: 5; background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">TẦNG 1 · DỊCH VỤ LÕI HEADLESS</span>
+  <span class="tier-band-label" style="left: 682px; top: 509px; right: auto; z-index: 5; background:#ffe4e6;color:#9f1239;border:1px solid #fda4af;">KHUNG VẼ, AI WORKER &amp; LOCAL LLM</span>
+
+
+  <!-- ==================== 2. LEFT COLUMN SPECIFICATION CARDS ==================== -->
+  <div class="col-left">
+    <!-- Card L1: Keycloak 26 -->
+    <div class="spec-card spec-card--blue">
+      <div class="spec-card__head">
+        <div class="spec-card__title">1. Định danh, SSO &amp; Quản trị Tổ chức (Keycloak 26)</div>
+        <span class="spec-card__badge">Tầng 1 · OIDC / PKCE</span>
+      </div>
+      <ul>
+        <li>Đăng nhập một lần (SSO) chuẩn OpenID Connect cho Web PlacetFlow và Chat nội bộ (Mattermost).</li>
+        <li>Cấp JWT access token chứa danh tính, đơn vị và vai trò (<code>realm_access.roles</code>, <code>postgrest-role</code>).</li>
+        <li>Tách biệt <b>3 danh tính cầm token</b>: người dùng (<code>app_user</code>), dịch vụ điều phối (<code>placetflow-bff</code>) và dịch vụ quản trị định danh (<code>placetflow-users</code>).</li>
+        <li>Hỗ trợ chế độ triển khai sạch (<code>--sach</code>) hoặc nạp gói ngành (<code>doanh-nghiep</code> / <code>truong</code>) không cần viết SQL.</li>
+        <li><span class="hl-rule">Quản trị Đơn vị, Vai trò và Người dùng trực tiếp trên Web (đồng bộ Keycloak &amp; PostgreSQL).</span></li>
+      </ul>
+    </div>
+
+    <!-- Card L2: Process Compiler & Canvas -->
+    <div class="spec-card spec-card--emerald">
+      <div class="spec-card__head">
+        <div class="spec-card__title">2. Khung vẽ &amp; Trình biên dịch Quy trình (Canvas &amp; Validator)</div>
+        <span class="spec-card__badge">Tầng 2 · BPMN 2.0 + DMN 1.3</span>
+      </div>
+      <ul>
+        <li>Khung vẽ quy trình 2 chiều trên Web (<code>Canvas.vue</code>, <code>codec.ts</code>): gói BPMN 2.0 + DMN 1.3 là nguồn sự thật duy nhất.</li>
+        <li>Hỗ trợ <b>▶ Chạy thử (Dry-run)</b> bảng luật và luồng duyệt, tô sáng đường đi trực tiếp trên sơ đồ trước khi triển khai.</li>
+        <li>Bộ kiểm duyệt tĩnh (<code>validate.ts</code>) theo danh sách cho phép: chặn <code>&lt;scriptTask&gt;</code>, lớp Java, XXE và biểu thức JUEL tùy ý.</li>
+        <li><span class="hl-rule">Ghim phiên bản bảng luật DMN theo mã băm SHA-256 (<code>&lt;key&gt;__&lt;hash&gt;</code>) để hồ sơ đang chạy giữ nguyên luật cũ.</span></li>
+        <li><span class="hl-emerald">Một gói BPMN + DMN là một dịch vụ mới: tự sinh biểu mẫu, danh mục, quyền khởi tạo và công cụ cho AI.</span></li>
+      </ul>
+    </div>
+
+    <!-- Card L3: Governed AI Workers & Screening/Assistant -->
+    <div class="spec-card spec-card--rose">
+      <div class="spec-card__head">
+        <div class="spec-card__title">3. Hệ thống AI Chịu Quản trị (Governed AI Workers)</div>
+        <span class="spec-card__badge">Tầng 2 · External Worker</span>
+      </div>
+      <ul>
+        <li>Nhận việc bất đồng bộ từ bước <code>external-worker</code> của Flowable; chỉ đọc đúng các trường biểu mẫu và view mà BPMN khai báo.</li>
+        <li>Chạy <b>Claude Haiku</b> qua API hoặc bật <b>Ollama nội bộ</b> (<code>qwen3:4b-instruct</code> + <code>pgvector</code>) để dữ liệu không rời máy chủ.</li>
+      </ul>
+
+      <div class="spec-card__subhead">🛡️ Worker Sàng lọc Hồ sơ &amp; Tệp PDF (Screening Service)</div>
+      <ul>
+        <li>Trích chữ PDF đính kèm trong luồng cô lập (<code>pdftext-worker.ts</code>, giới hạn 20s / 512 MB RAM).</li>
+        <li>Lọc ký tự độ rộng bằng 0 và ẩn câu tấn công Prompt Injection thành <code>[đã ẩn]</code> trước khi gọi LLM.</li>
+        <li><span class="hl-rule">Luật DMN quyết định đủ điều kiện; AI chỉ nâng mức cảnh báo (<code>can-luu-y</code>), tuyệt đối không tự duyệt hay từ chối.</span></li>
+        <li><span class="hl-rule">Nếu AI tắt hoặc quá hạn 2 phút, bộ hẹn giờ BPMN (<code>boundaryTimer</code>) tự đẩy hồ sơ sang người duyệt.</span></li>
+      </ul>
+
+      <div class="spec-card__subhead">✦ Trợ lý Điền biểu mẫu, Vẽ quy trình &amp; Bài học (Assistant Service)</div>
+      <ul>
+        <li>Điền nháp biểu mẫu từ lời mô tả, kiểm tra thiếu sót trước khi gửi (<code>preflight</code>) và gợi ý câu hỏi bổ sung (<code>clarification</code>).</li>
+        <li>AI vẽ quy trình lên khung vẽ kèm bộ tự sửa lỗi (<code>proposal-repair.ts</code>), không có quyền gọi đường triển khai (<code>deploy</code>).</li>
+        <li><span class="hl-emerald">Kiểm định 54/54 ca sàng lọc &amp; 12/12 ca vẽ quy trình trên bộ đối chứng độc lập khóa băm <code>prompt-freeze.json</code>.</span></li>
+      </ul>
+    </div>
+
+    <!-- Card L4: Bottom-Left Legend (Packages & Verdicts) -->
+    <div class="spec-card spec-card--amber">
+      <div class="spec-card__head">
+        <div class="spec-card__title">Gói ngành không mã nguồn &amp; Nhãn điều hành</div>
+        <span class="spec-card__badge">app/goi/ · Plug-and-Play</span>
+      </div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:12px;">
+        <div>
+          <div style="font-weight:700;font-size:11.8px;color:#92400e;margin-bottom:3px;">Gói quy trình đóng sẵn &amp; Tự thiết kế:</div>
+          <ul>
+            <li><b>Gói Doanh nghiệp:</b> Đề nghị mua sắm, Tạm ứng, Nghỉ phép (7 phòng ban, dữ liệu lệch cố ý để đối chiếu).</li>
+            <li><b>Gói Trường ĐH:</b> Giấy xác nhận SV (CTSV), Duyệt đề cương (Đào tạo), Duyệt tờ trình định mức.</li>
+            <li><b>Chế độ sạch (<code>--sach</code>):</b> Khởi tạo đơn vị mới + tự vẽ trên Khung vẽ Web.</li>
+          </ul>
+        </div>
+        <div style="border-left:1px solid #e2e8f0;padding-left:12px;">
+          <div style="font-weight:700;font-size:11.8px;color:#0f172a;margin-bottom:3px;">Nhãn AI, Luật DMN &amp; Kiểm chứng QR:</div>
+          <ul>
+            <li>Luật &amp; AI: <code>hop-le</code> · <code>can-luu-y</code> · <code>khong-du-dieu-kien</code></li>
+            <li>Tác động EKG: <code>Thấp</code> · <code>Trung bình</code> · <code>Cao</code> · <code>Nghiêm trọng</code></li>
+            <li>Kiểm chứng QR: <code>HỢP LỆ</code> · <code>HẾT HẠN</code> · <code>ĐÃ THU HỒI</code></li>
+            <li>Cảnh báo sổ cái: <code>KHÔNG XÁC MINH ĐƯỢC</code></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== 3. RIGHT COLUMN SPECIFICATION CARDS ==================== -->
+  <div class="col-right">
+    <!-- Card R1: Apache APISIX Zero-Trust Gateway -->
+    <div class="spec-card spec-card--emerald">
+      <div class="spec-card__head">
+        <div class="spec-card__title">4. Cổng API Zero-Trust Duy nhất (Apache APISIX :9080)</div>
+        <span class="spec-card__badge">Tầng 1 · Single Entrypoint</span>
+      </div>
+      <ul>
+        <li>Mọi truy cập từ trình duyệt và bên ngoài đều đi qua cổng <code>:9080</code>; cổng nội bộ của BFF, Keycloak, Flowable và CSDL không mở ra ngoài.</li>
+        <li>Xác thực chữ ký JWT (JWKS) của Keycloak ngay tại biên trước khi chuyển tiếp yêu cầu.</li>
+        <li>Tuyến <code>/data/*</code> chuyển tới PostgREST kèm JWT người dùng để cưỡng chế <b>Row-Level Security (RLS)</b> tại PostgreSQL.</li>
+        <li><span class="hl-rule">Tuyến <code>/workflow*</code> chỉ nhận token <code>azp = placetflow-bff</code> (403 nếu người dùng gọi thẳng); <code>/identity*</code> chỉ nhận <code>placetflow-users</code>.</span></li>
+        <li>Mở tuyến công khai có kiểm soát <code>GET /v/:id</code> và <code>/public/verify/:id</code> (giới hạn 30 lượt/phút theo IP thật).</li>
+      </ul>
+    </div>
+
+    <!-- Card R2: Vue 3 Web UI -->
+    <div class="spec-card spec-card--amber">
+      <div class="spec-card__head">
+        <div class="spec-card__title">5. Giao diện Web Đa Vai trò &amp; Cổng Ứng dụng (Vue 3 + Tailwind v4)</div>
+        <span class="spec-card__badge">Tầng 2 · Role-Adaptive UI</span>
+      </div>
+      <ul>
+        <li>Tự động thích ứng theo vai trò: <b>Cổng ứng dụng SSO</b>, <b>Tổng quan &amp; Bản tin rủi ro</b>, <b>Hộp việc 2 cột</b>, <b>Khung vẽ BPMN</b>, <b>Đồ thị EKG</b>.</li>
+        <li>Biểu mẫu đề nghị tự dựng từ khai báo <code>flowable:formProperty</code>; cảnh báo sớm các lỗi thường bị trả về từ <b>Bài học quy trình</b>.</li>
+        <li>Sơ đồ quy trình tự động xếp lớp (<code>flow-layout.ts</code> + <code>FlowDiagram.vue</code>), hiển thị rõ bước hiện tại, nhánh điều kiện và dấu niêm phong.</li>
+        <li>Hộp việc lọc theo quy trình, nhãn AI, mức tác động EKG và hỗ trợ <b>Duyệt hàng loạt</b> các hồ sơ <code>Hợp lệ</code>.</li>
+        <li>Trang kiểm chứng công khai <code>/v/:id</code> cho phép <b>kéo-thả tệp PDF để băm SHA-256 ngay trên trình duyệt</b> (tệp không rời máy người kiểm tra).</li>
+      </ul>
+    </div>
+
+    <!-- Card R3: BFF & Domain Orchestrator -->
+    <div class="spec-card spec-card--blue">
+      <div class="spec-card__head">
+        <div class="spec-card__title">6. BFF Điều phối Miền &amp; Cấp phát Văn bản (Node.js 22 / Fastify)</div>
+        <span class="spec-card__badge">Tầng 2 · app/server/ (:8000)</span>
+      </div>
+      <ul>
+        <li>Kiến trúc chia theo 12 miền độc lập (<code>requests</code>, <code>documents</code>, <code>workflow</code>, <code>canvas</code>, <code>ekg</code>, <code>insights</code>, <code>org</code>, <code>ai</code>…).</li>
+        <li>Kiểm tra quyền người dùng trên từng <code>userTask</code> (<code>allowedTask</code>: <code>assignee</code> / <code>candidateGroups</code>) trước khi gọi Flowable.</li>
+        <li>Worker <code>lookup</code> tự động tra cứu các view liên thông (<code>api.nguon_du_lieu</code>) theo khai báo BPMN và nạp biến vào bảng luật DMN.</li>
+        <li><span class="hl-rule">Bảo mật hiển thị theo vai trò: chỉ người duyệt mới nhận dữ liệu liên thông phòng ban, kết quả luật DMN và mức tác động EKG.</span></li>
+        <li><span class="hl-emerald">Worker <code>issue-document</code> chạy lại lookup + DMN lần 2 dưới khóa sổ cái để chống duyệt trùng định mức, sinh PDF A4 + mã QR Mốc sổ ghi.</span></li>
+      </ul>
+    </div>
+
+    <!-- Card R4: Flowable 7.1 Engine -->
+    <div class="spec-card spec-card--amber">
+      <div class="spec-card__head">
+        <div class="spec-card__title">7. Động cơ Quy trình &amp; Bảng quyết định (Flowable REST 7.1)</div>
+        <span class="spec-card__badge">Tầng 1 · BPMN 2.0 + DMN 1.3</span>
+      </div>
+      <ul>
+        <li>Thực thi luồng chuẩn đa quy trình: <code>start &rarr; lookup &rarr; DMN điều kiện &rarr; DMN cấp duyệt &rarr; ai-screen &rarr; người duyệt &rarr; issue-document</code>.</li>
+        <li>Bảng DMN <code>COLLECT</code> gom đủ mọi lý do không đạt; bảng DMN <code>FIRST</code> tự động rẽ nhánh cấp duyệt (ví dụ vượt hạn mức thì trình Ban Giám đốc).</li>
+        <li>Hỗ trợ vòng lặp yêu cầu người gửi <b>Bổ sung hồ sơ</b> (quay lại đúng <code>initiator</code>) và tự động tra cứu + chấm lại luật khi nộp lại.</li>
+        <li>Cung cấp lịch sử thực thi chuẩn xác cho <b>Tổng quan có Nguồn số liệu</b>, <b>Bản đồ vận hành</b> và <b>Tác động thay đổi</b>.</li>
+      </ul>
+    </div>
+  </div>
+
+
+  <!-- ==================== 4. BOTTOM ROW SPECIFICATION CARDS (3 CARDS) ==================== -->
+  <div class="row-bottom">
+    <!-- Bottom Card B1: Ollama Local LLM & Embeddings -->
+    <div class="spec-card spec-card--purple">
+      <div class="spec-card__head">
+        <div class="spec-card__title">8. Máy chủ Mô hình Ngôn ngữ &amp; Vector Nội bộ (Ollama + pgvector)</div>
+        <span class="spec-card__badge">ADR 0006 · Air-Gapped AI</span>
+      </div>
+      <ul>
+        <li>Chạy mô hình nguồn mở <code>qwen3:4b-instruct</code> (Apache-2.0) và mô hình nhúng <code>EMBED_MODEL</code> ngay trên máy chủ đơn vị.</li>
+        <li>Nhận dữ liệu có cấu trúc (JSON Schema) từ AI Workers; trả về nhận xét sàng lọc, bản nháp biểu mẫu và bản đặc tả quy trình.</li>
+        <li>Tự động vector hóa đề nghị vào <code>ekg.van_ban</code> (<code>pgvector</code>) sau mỗi lần đồng bộ để tìm đề nghị tương tự theo ngữ nghĩa.</li>
+        <li>Hỏi đáp đồ thị (câu hỏi đi qua trợ lý <code>POST /api/tro-ly</code>: hàng đợi, giới hạn theo người, nhật ký): LLM chỉ chọn tối đa 3 công cụ cố định (<code>tim_ho_so</code>, <code>tong_hop</code>, <code>ngan_sach</code>, <code>xem</code>) chạy bằng JWT người hỏi dưới RLS; <span class="hl-rule">LLM tuyệt đối không tự viết câu truy vấn SQL và mọi con số trong câu trả lời đều bị đối chiếu với dữ kiện gốc.</span></li>
+      </ul>
+    </div>
+
+    <!-- Bottom Card B2: Enterprise Knowledge Graph (EKG) & Digital Twin -->
+    <div class="spec-card spec-card--indigo">
+      <div class="spec-card__head">
+        <div class="spec-card__title">9. Đồ thị Tri thức Doanh nghiệp (EKG), Quy chế &amp; Bản sao số (ADR 0009, 0010)</div>
+        <span class="spec-card__badge">Schema ekg · JSON-LD / NGSI-LD</span>
+      </div>
+      <ul>
+        <li><b>Hợp nhất Liên thông Có Kiểm soát:</b> Nối các silo phòng ban (<code>dao_tao</code>, <code>ctsv</code>, <code>nhan_su</code>, <code>tai_chinh</code>, <code>mua_hang</code>, <code>ke_toan</code>, <code>kho_van</code>) vào <code>schema ekg</code> có hiệu lực thời gian (<code>valid_from/to</code>). Chỉ tự nối theo khóa chính xác (MST, STK, Mã NV); tên gõ tay hoặc dữ liệu lệch phải qua quy trình <code>xac-nhan-lien-thong</code> do trưởng đơn vị duyệt.</li>
+        <li><b>Bảng Tác động 4 Chiều &amp; Bản tin Rủi ro:</b> Khi người duyệt mở hồ sơ, <code>impact.ts</code> cắt lát đồ thị (<code>api.ekg_slice</code>) tính tức thời: (1) Ngân sách &amp; tốc độ cạn quỹ, (2) Tiền lệ duyệt, (3) Dấu hiệu trùng SĐT liên hệ / lệch STK / tài sản đang giữ, (4) Ảnh hưởng về sau.</li>
+        <li><b>Quy chế ↔ Luật DMN &amp; Bản sao số:</b> Gắn từng Điều quy chế (<code>api.quy_che_dieu</code>) với dòng luật DMN/bước BPMN, tự báo <code>Cần xem lại</code> khi sửa quy chế; phát luồng thời gian thực SSE (<code>/api/ban-sao/truc-tiep</code>) và xuất chuẩn quốc tế <b>JSON-LD / NGSI-LD</b> có băm ẩn danh khóa nhạy cảm.</li>
+      </ul>
+    </div>
+
+    <!-- Bottom Card B3: Immutable SHA-256 Ledger, Anchor & Decision Blackbox -->
+    <div class="spec-card spec-card--cyan">
+      <div class="spec-card__head">
+        <div class="spec-card__title">10. Sổ cái Bất biến SHA-256, Mốc Sổ ghi &amp; Hộp đen Quyết định (ADR 0007, 0008, 0009)</div>
+        <span class="spec-card__badge">Tamper-Evident Ledger</span>
+      </div>
+      <ul>
+        <li><b>Sổ cái chỉ thêm (Append-Only):</b> Bảng <code>api.documents</code>, <code>api.document_events</code> và <code>api.hop_den</code> có trigger chặn <code>UPDATE / DELETE / TRUNCATE</code>; mỗi sự kiện (<code>cap</code>, <code>thu-hoi</code>, <code>quyet-dinh</code>) băm nối chuỗi <code>SHA-256</code> với sự kiện liền trước.</li>
+        <li><b>Hộp đen Quyết định (<code>api.ghi_hop_den</code>):</b> Ngay giây phút người duyệt bấm nút, hệ thống niêm phong toàn bộ bối cảnh đồ thị EKG, hạn mức ngân sách và kết quả luật DMN mà người duyệt nhìn thấy lúc đó vào chuỗi băm sổ cái.</li>
+        <li><b>Mốc Sổ ghi Kép (Dual-Anchor Verification):</b> Mỗi văn bản PDF nhúng mã QR chứa <b>Mốc trên giấy (<code>&lt;seq&gt;.&lt;hash32&gt;</code>)</b> của dòng cuối sổ lúc cấp; trình duyệt người kiểm tra tự nhớ <b>Mốc trên máy</b> trong <code>localStorage</code>.</li>
+        <li><span class="hl-rule">Hàm <code>api.check_anchors</code> đối chiếu cả 2 mốc: phát hiện ngay cả khi Quản trị viên CSDL tắt trigger, xóa dòng thu hồi và tính lại toàn bộ chuỗi băm (<code>demo-sua-so.sh</code>).</span></li>
+      </ul>
+    </div>
+  </div>
+
+
+  <!-- ==================== 5. CENTER ARCHITECTURE COMPONENT NODES ==================== -->
+
+  <!-- Entry Node: Users & Verifiers -->
+  <div style="position:absolute;left:782px;top:114px;width:54px;height:54px;z-index:5;border-radius:14px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(37,99,235,0.28);">
+    SSO
+  </div>
+  <div class="node node--slate" style="left: 848px; top: 102px; width: 392px; height: 78px;">
+    <div class="node__header">
+      <span>NGƯỜI DÙNG &amp; ĐỐI TÁC KIỂM CHỨNG</span>
+      <span class="node__tag">HTTPS :9080</span>
+    </div>
+    <div class="node__body" style="padding:6px 12px;">
+      <div style="text-align:center;font-size:12.8px;font-weight:700;color:#0f172a;">
+        Người gửi · Người duyệt · Quản trị · Lãnh đạo · Quét QR
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 1: Keycloak 26 -->
+  <div class="node node--blue" style="left: 780px; top: 245px; width: 325px; height: 108px;">
+    <div class="node__header">
+      <span>Định danh &amp; SSO (Tầng 1)</span>
+      <span class="node__tag">/auth · OIDC</span>
+    </div>
+    <div class="node__body">
+      <svg width="38" height="38" viewBox="0 0 64 64">
+        <polygon points="32,4 58,19 58,45 32,60 6,45 6,19" fill="#0284c7" stroke="#0369a1" stroke-width="3"/>
+        <path d="M22 24h20l-10 8 10 8H22z" fill="#ffffff"/>
+      </svg>
+      <div>
+        <div class="node__title" style="color:#1e3a8a;">Keycloak 26</div>
+        <div class="node__sub">3 Client Identities · JWKS</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 2: Process Compiler & Canvas -->
+  <div class="node node--emerald" style="left: 682px; top: 555px; width: 318px; height: 112px;">
+    <div class="node__header">
+      <span>Khung vẽ &amp; Biên dịch Quy trình</span>
+      <span class="node__tag">placetflow-canvas/1</span>
+    </div>
+    <div class="node__body">
+      <svg width="36" height="36" viewBox="0 0 48 48">
+        <rect x="4" y="4" width="40" height="40" rx="10" fill="#0d9488"/>
+        <path d="M26 12L14 26h10l-2 10 12-14H24z" fill="#fff"/>
+      </svg>
+      <div>
+        <div class="node__title" style="color:#115e59;">ProcessSpec &amp; Canvas</div>
+        <div class="node__sub">BPMN 2.0 + DMN 1.3 (SHA-256 Pin)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 3: Governed AI Workers -->
+  <div class="node node--rose" style="left: 682px; top: 765px; width: 318px; height: 114px;">
+    <div class="node__header">
+      <span>AI Workers (Sàng lọc &amp; Trợ lý)</span>
+      <span class="node__tag">external-worker</span>
+    </div>
+    <div class="node__body">
+      <svg width="36" height="36" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="20" fill="#e11d48"/>
+        <path d="M24 12l3.2 7.8L35 23l-7.8 3.2L24 34l-3.2-7.8L13 23l7.8-3.2z" fill="#fff"/>
+      </svg>
+      <div>
+        <div class="node__title" style="color:#9f1239;">AI Worker + PDF Guard</div>
+        <div class="node__sub">Worker Thread 512MB · Prompt Freeze</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 4: Ollama Local LLM + pgvector -->
+  <div class="node node--purple" style="left: 682px; top: 965px; width: 318px; height: 132px;">
+    <div class="node__header">
+      <span>Local LLM &amp; Embedding Server</span>
+      <span class="node__tag">Apache-2.0</span>
+    </div>
+    <div class="node__body">
+      <svg width="42" height="50" viewBox="0 0 64 76">
+        <path d="M20 26v-10c0-5 8-5 8 0v6h8v-6c0-5 8-5 8 0v10c5 4 7 11 7 19v18c0 4-3 7-7 7H20c-4 0-7-3-7-7V45c0-8 2-15 7-19z" fill="#f5f3ff" stroke="#5b21b6" stroke-width="3.5"/>
+        <circle cx="25" cy="38" r="2.8" fill="#5b21b6"/>
+        <circle cx="39" cy="38" r="2.8" fill="#5b21b6"/>
+        <path d="M28 45c2 2 6 2 8 0" fill="none" stroke="#5b21b6" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="node__title" style="font-size:21px;color:#4c1d95;">Ollama Local LLM</div>
+        <div class="node__sub">qwen3:4b-instruct · Embed Model</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 5: Center Spine — Apache APISIX Zero-Trust Gateway -->
+  <div class="node node--gateway" style="left: 1170px; top: 408px; width: 478px; height: 98px; flex-direction: row; align-items: center; justify-content: center; gap: 16px; padding: 10px 20px;">
+    <svg width="44" height="44" viewBox="0 0 64 64">
+      <polygon points="32,6 58,54 44,54 32,30 20,54 6,54" fill="#e11d48"/>
+      <polygon points="32,30 44,54 20,54" fill="#f59e0b"/>
+    </svg>
+    <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:23px;font-weight:800;color:#be123c;letter-spacing:-0.02em;">APISIX 3.11</div>
+    <div style="border-left: 2px solid #10b981; padding-left: 14px; text-align: left;">
+      <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:15.5px;font-weight:800;color:#064e3b;">Zero-Trust API Gateway (:9080)</div>
+      <div style="font-family:'JetBrains Mono',monospace;font-size:11.5px;font-weight:700;color:#047857;margin-top:2px;">/auth/* · /data/* (RLS) · /workflow/* · /v/:id</div>
+    </div>
+  </div>
+
+  <!-- Node 6: Center Storage & EKG Container -->
+  <div class="node node--amber" style="left: 1170px; top: 585px; width: 478px; height: 222px;">
+    <div class="node__header">
+      <span>Kho Dữ liệu Liên thông, Đồ thị EKG &amp; Lưu trữ S3</span>
+      <span class="node__tag">PG 17 + SeaweedFS</span>
+    </div>
+    <div class="node__body" style="flex-direction:column;gap:10px;padding:10px 14px;">
+      <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:10px;width:100%;">
+        <!-- Sub-box 1: PostgreSQL + PostgREST -->
+        <div style="background:#eff6ff;border:1.5px solid #60a5fa;border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:10px;">
+          <svg width="34" height="34" viewBox="0 0 64 64">
+            <ellipse cx="32" cy="16" rx="20" ry="8" fill="#1d4ed8"/>
+            <path d="M12 16v30c0 5 9 9 20 9s20-4 20-9V16" fill="#1e40af"/>
+            <ellipse cx="32" cy="16" rx="20" ry="8" fill="#3b82f6" stroke="#fff" stroke-width="1.5"/>
+            <text x="32" y="42" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">PG 17</text>
+          </svg>
+          <div>
+            <div style="font-weight:800;font-size:13.2px;color:#1e3a8a;">PostgreSQL 17 + PostgREST</div>
+            <div style="font-size:11px;font-weight:600;color:#334155;">Silo Phòng ban · RLS · pgvector</div>
+            <div style="font-size:11px;font-weight:700;color:#b91c1c;">Sổ ghi SHA-256 &amp; Hộp đen</div>
+          </div>
+        </div>
+        <!-- Sub-box 2: SeaweedFS S3 -->
+        <div style="background:#fffbeb;border:1.5px solid #fbbf24;border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:10px;">
+          <svg width="32" height="32" viewBox="0 0 48 48">
+            <rect x="6" y="22" width="6" height="18" rx="2" fill="#ea580c"/>
+            <rect x="16" y="12" width="6" height="28" rx="2" fill="#f59e0b"/>
+            <rect x="26" y="17" width="6" height="23" rx="2" fill="#10b981"/>
+            <rect x="36" y="8" width="6" height="32" rx="2" fill="#059669"/>
+          </svg>
+          <div>
+            <div style="font-weight:800;font-size:13.2px;color:#92400e;">SeaweedFS 3.80</div>
+            <div style="font-size:11px;font-weight:600;color:#334155;">Chuẩn S3 Object Store</div>
+            <div style="font-size:11px;font-weight:700;color:#047857;">PDF A4 &amp; Minh chứng</div>
+          </div>
+        </div>
+      </div>
+      <!-- Sub-box 3: Enterprise Knowledge Graph (EKG) & Digital Twin Bar -->
+      <div style="width:100%;background:#eef2ff;border:1.5px solid #818cf8;border-radius:10px;padding:7px 12px;display:flex;align-items:center;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="width:8px;height:8px;border-radius:99px;background:#4f46e5;display:inline-block;"></span>
+          <span style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:12px;color:#312e81;">Đồ thị Tri thức Doanh nghiệp (schema ekg) &amp; Bản sao số</span>
+        </div>
+        <span style="font-family:'JetBrains Mono',monospace;font-size:10.5px;font-weight:700;color:#4338ca;">impact · hop_den · JSON-LD</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 7: Top-Right — Vue 3 Web UI + Mattermost SSO -->
+  <div class="node node--amber" style="left: 1682px; top: 245px; width: 220px; height: 120px;">
+    <div class="node__header">
+      <span>Giao diện Web (Tầng 2)</span>
+      <span class="node__tag">SPA</span>
+    </div>
+    <div class="node__body" style="gap:10px;">
+      <svg width="38" height="34" viewBox="0 0 64 56">
+        <polygon points="0,0 32,56 64,0 51,0 32,33 13,0" fill="#10b981"/>
+        <polygon points="13,0 32,33 51,0 39,0 32,13 25,0" fill="#0f172a"/>
+      </svg>
+      <div>
+        <div class="node__title" style="color:#0f172a;">Vue 3</div>
+        <div class="node__sub">Tailwind CSS v4<br/>+ Mattermost Chat</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 8: Middle-Right — Fastify BFF (:8000) -->
+  <div class="node node--blue" style="left: 1682px; top: 440px; width: 220px; height: 124px;">
+    <div class="node__header">
+      <span>BFF &amp; Điều phối (:8000)</span>
+      <span class="node__tag">Tầng 2</span>
+    </div>
+    <div class="node__body" style="gap:10px;">
+      <svg width="36" height="36" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="20" fill="#1d4ed8"/>
+        <path d="M26 12L14 26h10l-2 10 12-14H24z" fill="#fff"/>
+      </svg>
+      <div>
+        <div class="node__title" style="color:#1e3a8a;">Fastify BFF</div>
+        <div class="node__sub">Node.js 22 · 12 Miền<br/>EKG Sync · PDF/QR</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 9: Flowable 7.1 Engine -->
+  <div class="node node--amber" style="left: 1348px; top: 885px; width: 300px; height: 122px;">
+    <div class="node__header">
+      <span>Động cơ Quy trình &amp; Luật</span>
+      <span class="node__tag">Tầng 1 · 7.1</span>
+    </div>
+    <div class="node__body">
+      <svg width="38" height="38" viewBox="0 0 48 48">
+        <rect x="4" y="4" width="40" height="40" rx="10" fill="#0d9488"/>
+        <path d="M14 17h20v4H14zm0 10h14v4H14z" fill="#fff"/>
+      </svg>
+      <div>
+        <div class="node__title" style="color:#0f172a;">Flowable 7.1</div>
+        <div class="node__sub">BPMN 2.0 · DMN 1.3 Engine</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Node 10: Public QR Verification & Dual-Anchor Seal -->
+  <div style="position: absolute; left: 1125px; top: 1098px; width: 64px; height: 80px; z-index: 5;">
+    <svg width="64" height="80" viewBox="0 0 66 78">
+      <path d="M5 16v46c0 7 12 12 28 12s28-5 28-12V16" fill="#ffe4e6" stroke="#e11d48" stroke-width="2.2"/>
+      <ellipse cx="33" cy="16" rx="28" ry="11" fill="#fecdd3" stroke="#e11d48" stroke-width="2.2"/>
+      <text x="33" y="44" text-anchor="middle" fill="#881337" font-size="12" font-weight="800">MỐC</text>
+      <text x="33" y="59" text-anchor="middle" fill="#be123c" font-size="10.5" font-weight="800">SỔ GHI</text>
+    </svg>
+  </div>
+  <div class="node node--cyan" style="left: 1204px; top: 1092px; width: 444px; height: 92px;">
+    <div class="node__header">
+      <span>Kiểm chứng QR Công khai &amp; Niêm phong Sổ cái</span>
+      <span class="node__tag">ADR 0007–0009</span>
+    </div>
+    <div class="node__body" style="padding:8px 14px;">
+      <div style="text-align:center;font-size:12.6px;font-weight:700;color:#0f172a;line-height:1.38;">
+        Trang <code>/v/:id</code> + Đối chiếu Mốc Kép (<code>api.check_anchors</code>)<br/>+ Kiểm chứng Hộp đen Quyết định (<code>api.kiem_hop_den</code>)
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ==================== 6. JSON PAYLOAD & EVENT PILLS ==================== -->
+
+  <div class="json-card" style="left: 1138px; top: 192px;">
+    <div class="json-card__head">
+      <span>NIÊM PHONG HỒ SƠ &amp; MỐC SỔ GHI</span>
+      <span style="color:#34d399;">SHA-256 SEALED</span>
+    </div>
+    <pre>{
+  "processKey": "duyet-to-trinh",
+  "dmnVerdict": "du-dieu-kien",
+  "aiScreening": "can-luu-y",
+  "ekgImpact": "cao (vuot-han-muc)",
+  "anchor": "128.9f8e1a2b3c4d5e6f"
+}</pre>
+  </div>
+
+  <div class="edge-pill" style="left: 1018px; top: 368px;">oidc.token.issued</div>
+  <div class="edge-pill" style="left: 1018px; top: 462px;">oidc.jwt.verified</div>
+  <div class="edge-pill" style="left: 1012px; top: 575px;">bpmn.dmn.deployed</div>
+  <div class="edge-pill" style="left: 1012px; top: 722px;">job:ai-screening</div>
+  <div class="edge-pill" style="left: 1012px; top: 848px;">screening.completed</div>
+  <div class="edge-pill" style="left: 1478px; top: 348px;">task.review.requested</div>
+  <div class="edge-pill edge-pill--emerald" style="left: 1665px; top: 712px;">ekg.impact.sealed</div>
+  <div class="edge-pill" style="left: 1665px; top: 830px;">document.issued</div>
+
+
+  <!-- ==================== 7. SVG ARROWS, FLOW LINES & CALLOUT POINTERS ==================== -->
+  <svg class="connections" viewBox="0 0 2560 1680">
+    <defs>
+      <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+      </marker>
+      <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#1d4ed8"/>
+      </marker>
+      <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#e11d48"/>
+      </marker>
+      <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+      </marker>
+      <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5"/>
+      </marker>
+    </defs>
+
+    <!-- A. Solid Data / Control Flow Arrows -->
+    <!-- Entry Users -> Keycloak -->
+    <line x1="942" y1="180" x2="942" y2="241" stroke="#334155" stroke-width="2.2" marker-end="url(#arrow-slate)"/>
+    <!-- Entry Users -> APISIX Gateway (:9080) -->
+    <path d="M 1240 148 L 1465 148 L 1465 404" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+    <!-- Entry Users -> Vue 3 Web UI -->
+    <path d="M 1240 128 L 1792 128 L 1792 241" fill="none" stroke="#334155" stroke-width="2" marker-end="url(#arrow-slate)"/>
+
+    <!-- Vue 3 Web UI <-> Fastify BFF -->
+    <line x1="1792" y1="365" x2="1792" y2="436" stroke="#334155" stroke-width="2.2" marker-start="url(#arrow-slate)" marker-end="url(#arrow-slate)"/>
+
+    <!-- Fastify BFF <-> APISIX Gateway -->
+    <line x1="1682" y1="470" x2="1652" y2="470" stroke="#1d4ed8" stroke-width="2.4" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
+
+    <!-- Keycloak -> APISIX Gateway -->
+    <path d="M 942 353 L 942 436 L 1166 436" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+
+    <!-- Process Compiler -> APISIX Gateway -->
+    <path d="M 1000 612 L 1135 612 L 1135 478 L 1166 478" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+
+    <!-- APISIX Gateway -> PostgreSQL / PostgREST & SeaweedFS -->
+    <line x1="1335" y1="506" x2="1335" y2="581" stroke="#1d4ed8" stroke-width="2.4" marker-end="url(#arrow-blue)"/>
+    <line x1="1525" y1="506" x2="1525" y2="581" stroke="#1d4ed8" stroke-width="2.4" marker-end="url(#arrow-blue)"/>
+
+    <!-- Fastify BFF -> Storage & EKG (Sync & Seal) -->
+    <path d="M 1765 564 L 1765 685 L 1652 685" fill="none" stroke="#4f46e5" stroke-width="2.2" stroke-dasharray="7,4" marker-end="url(#arrow-indigo)"/>
+
+    <!-- APISIX Gateway -> Flowable 7.1 -->
+    <path d="M 1235 506 L 1235 945 L 1344 945" fill="none" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+
+    <!-- AI Workers <-> Storage (lookup & PDF attachment read) -->
+    <path d="M 1000 805 L 1120 805 L 1120 670 L 1166 670" fill="none" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arrow-blue)"/>
+
+    <!-- AI Workers <-> Ollama Local LLM -->
+    <line x1="841" y1="879" x2="841" y2="961" stroke="#334155" stroke-width="2.2" marker-start="url(#arrow-slate)" marker-end="url(#arrow-slate)"/>
+
+    <!-- Ollama Embed <-> PostgreSQL pgvector -->
+    <path d="M 1000 1030 L 1095 1030 L 1095 760 L 1166 760" fill="none" stroke="#4f46e5" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow-indigo)"/>
+
+    <!-- Flowable 7.1 <-> PostgreSQL -->
+    <line x1="1455" y1="885" x2="1455" y2="811" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+    <line x1="1555" y1="807" x2="1555" y2="881" stroke="#1d4ed8" stroke-width="2.2" marker-end="url(#arrow-blue)"/>
+
+
+    <!-- B. Red Dashed Event / Workflow Job Lines -->
+    <!-- Keycloak -> APISIX (oidc.token.issued) -->
+    <path d="M 1105 298 L 1225 298 L 1225 404" fill="none" stroke="#e11d48" stroke-width="2" stroke-dasharray="6,5" marker-end="url(#arrow-red)"/>
+
+    <!-- Process Compiler -> APISIX (bpmn.dmn.deployed) -->
+    <path d="M 1000 578 L 1110 578 L 1110 456 L 1166 456" fill="none" stroke="#e11d48" stroke-width="2" stroke-dasharray="6,5" marker-end="url(#arrow-red)"/>
+
+    <!-- APISIX -> AI Workers (job:ai-screening) -->
+    <path d="M 1170 494 L 1065 494 L 1065 785 L 1004 785" fill="none" stroke="#e11d48" stroke-width="2" stroke-dasharray="6,5" marker-end="url(#arrow-red)"/>
+
+    <!-- AI Workers -> APISIX (screening.completed) -->
+    <path d="M 1000 842 L 1205 842 L 1205 510" fill="none" stroke="#e11d48" stroke-width="2" stroke-dasharray="6,5" marker-end="url(#arrow-red)"/>
+
+    <!-- APISIX -> Fastify BFF (task.review.requested) -->
+    <path d="M 1545 408 L 1545 372 L 1678 452" fill="none" stroke="#e11d48" stroke-width="2" stroke-dasharray="6,5" marker-end="url(#arrow-red)"/>
+
+    <!-- Flowable -> Fastify BFF (document.issued) -->
+    <path d="M 1648 945 L 1825 945 L 1825 568" fill="none" stroke="#e11d48" stroke-width="2" stroke-dasharray="6,5" marker-end="url(#arrow-red)"/>
+
+
+    <!-- C. Green Dotted Verification & Audit Trail Lines -->
+    <path d="M 1315 807 L 1315 1088" fill="none" stroke="#059669" stroke-width="2.2" stroke-dasharray="4,4" marker-end="url(#arrow-green)"/>
+    <path d="M 1495 1007 L 1495 1088" fill="none" stroke="#059669" stroke-width="2.2" stroke-dasharray="4,4" marker-end="url(#arrow-green)"/>
+    <path d="M 1865 564 L 1865 1138 L 1652 1138" fill="none" stroke="#059669" stroke-width="2.2" stroke-dasharray="4,4" marker-end="url(#arrow-green)"/>
+
+
+    <!-- D. Subtle Callout Pointers (Connecting Spec Cards to Nodes) -->
+    <!-- Card L1 -> Keycloak -->
+    <line x1="620" y1="275" x2="776" y2="275" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-blue)"/>
+    <!-- Card L2 -> ProcessSpec -->
+    <line x1="620" y1="595" x2="678" y2="595" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-green)"/>
+    <!-- Card L3 -> AI Workers -->
+    <line x1="620" y1="815" x2="678" y2="815" stroke="#e11d48" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-red)"/>
+    <!-- Card B1 -> Ollama -->
+    <path d="M 520 1374 L 520 1295 L 841 1295 L 841 1101" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-indigo)"/>
+    <!-- Card B2 -> EKG Storage -->
+    <path d="M 1080 1374 L 1080 785 L 1166 785" fill="none" stroke="#4f46e5" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-indigo)"/>
+    <!-- Card B3 -> Public QR Verification -->
+    <path d="M 1760 1374 L 1760 1160 L 1652 1160" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-green)"/>
+    <!-- Card R1 -> APISIX -->
+    <path d="M 1940 215 L 1615 215 L 1615 404" fill="none" stroke="#059669" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-green)"/>
+    <!-- Card R2 -> Vue 3 -->
+    <line x1="1940" y1="325" x2="1906" y2="325" stroke="#334155" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-slate)"/>
+    <!-- Card R3 -> Fastify BFF -->
+    <line x1="1940" y1="525" x2="1906" y2="525" stroke="#1d4ed8" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-blue)"/>
+    <!-- Card R4 -> Flowable -->
+    <line x1="1940" y1="965" x2="1652" y2="965" stroke="#334155" stroke-width="1.6" stroke-dasharray="4,4" marker-end="url(#arrow-slate)"/>
+  </svg>
+
+</div>
+</body>
+</html>

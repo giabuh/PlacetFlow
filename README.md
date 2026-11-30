@@ -1,188 +1,181 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<h1 align="center">DX-OS Open-Core</h1>
+<p align="center"><img src="docs/brand/logo.svg" width="96" alt="Logo PlacetFlow"/></p>
+
+<h1 align="center">PlacetFlow</h1>
 
 <p align="center">
-  Hệ điều hành chuyển đổi số trên lõi nguồn mở: nộp đề nghị, duyệt theo luật, cấp văn bản có mã QR mà bên thứ ba tự kiểm chứng được.
+  🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/giabuh/CORE-DX/issues/new?template=bug_report.yml">Báo lỗi</a>
-  ·
-  <a href="https://github.com/giabuh/CORE-DX/issues/new?template=feature_request.yml">Đề xuất tính năng</a>
-  ·
-  <a href="./docs/">Tài liệu</a>
-  ·
-  <a href="./docs/guides/huong-dan-cham-thi.md">Hướng dẫn chấm thi</a>
+  PlacetFlow cho người duyệt xem trước tác động ngân sách và tiền lệ của một đề nghị, rồi lưu lại căn cứ tại thời điểm họ quyết định.
 </p>
 
 <p align="center">
-  <a href="https://github.com/giabuh/CORE-DX/actions/workflows/ci.yml"><img src="https://github.com/giabuh/CORE-DX/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI"/></a>
+  <a href="https://placetflow.hutech.online:8443">Dùng thử trực tuyến</a> ·
+  <a href="#chạy-nhanh">Chạy nhanh</a> ·
+  <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
+  <a href="./docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a> ·
+  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a>
+</p>
+
+<p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"/></a>
-  <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE"/></a>
+  <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE 3.3"/></a>
   <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d" alt="Keycloak 26"/>
   <img src="https://img.shields.io/badge/Flowable-7.1-4d4d4d" alt="Flowable 7.1"/>
   <img src="https://img.shields.io/badge/Vue-3-42b883" alt="Vue 3"/>
 </p>
 
-Bài dự thi OLP Phần mềm Nguồn mở 2026: *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở*.
+Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (DX-OS Open-Core)*.
 
-## Điểm nổi bật
+- **Dùng thử trực tuyến:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Trang tài liệu:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(hoặc tự cài bằng 1 lệnh Docker ở mục [Chạy nhanh](#chạy-nhanh))*.
 
-- **Văn bản kiểm chứng được:** PDF có mã QR; quét là biết *Hợp lệ*, *Hết hạn* hay *Đã thu hồi*. Sổ ghi nối chuỗi băm SHA-256, sửa sổ là bị phát hiện.
-- **AI chịu quản trị:** luật DMN quyết định đủ điều kiện; AI chỉ nâng cảnh báo, không bao giờ tự duyệt hay từ chối.
-- **Quy trình mới không viết mã:** trình thiết kế sáu bước, chạy thử ngay trên sơ đồ, hoặc tải tệp BPMN/DMN.
-- **Dữ liệu liên thông có phân quyền:** người duyệt thấy dữ liệu tra từ các phòng ban; người gửi không bao giờ thấy.
-- **Một cổng vào zero-trust:** mọi truy cập qua APISIX `:9080`, kiểm token Keycloak trước khi tới dữ liệu và quy trình.
-- **Một lệnh là chạy:** `./scripts/up.sh` dựng cả hai tầng và chờ đến khi sẵn sàng.
-- **Dùng được ngoài trường học:** chế độ sạch cho mọi tổ chức, tự đổi tên và từ ngữ.
+<p align="center">
+  <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm bảng tác động ngân sách và tiền lệ"/>
+  <br/>
+  <sub>Luồng mua sắm: xem trước tác động ngân sách, tiền lệ chi tiêu và dữ liệu phòng ban trước khi ký duyệt</sub>
+</p>
+
+<details>
+<summary><b>Xem thêm 4 màn hình chính</b></summary>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan lãnh đạo"/><br/><sub>Tổng quan lãnh đạo: số liệu 30 ngày và việc cần xử lý</sub></td>
+    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="Khung vẽ quy trình"/><br/><sub>Khung vẽ không viết mã: mô tả thành BPMN/DMN chạy thử được</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Liên thông hai chiều"/><br/><sub>Liên thông hai chiều: phiếu thay đổi dữ liệu giữa các phòng</sub></td>
+    <td width="50%"><img src="docs/design/anh-tro-ly.png" alt="Trợ lý hỏi đáp"/><br/><sub>Trợ lý hỏi đáp theo quyền xem, kèm trích dẫn tới từng hồ sơ</sub></td>
+  </tr>
+</table>
+
+</details>
 
 <details>
 <summary><b>Mục lục</b></summary>
 
-- [DX-OS là gì?](#dx-os-là-gì)
+- [Bản đồ DX-OS & Plugin cắm/rút](#bản-đồ-dx-os--plugin-cắmrút)
 - [Chạy nhanh](#chạy-nhanh)
-- [Công nghệ](#công-nghệ)
-- [Kiến trúc](#kiến-trúc)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-- [Lệnh thường dùng](#lệnh-thường-dùng)
-- [Dùng cho ai](#dùng-cho-ai)
+- [Kiến trúc & Công nghệ](#kiến-trúc--công-nghệ)
+- [Cấu trúc thư mục & Lệnh thường dùng](#cấu-trúc-thư-mục--lệnh-thường-dùng)
 - [Mô hình AI](#mô-hình-ai)
-- [Tài liệu](#tài-liệu)
-- [Đóng góp](#đóng-góp)
-- [Giấy phép](#giấy-phép)
+- [Tài liệu, Đóng góp & Giấy phép](#tài-liệu-đóng-góp--giấy-phép)
 
 </details>
 
-## DX-OS là gì?
+## Bản đồ DX-OS & Plugin cắm/rút
 
-Ở nhiều trường, đăng ký giấy xác nhận đã trực tuyến nhưng sinh viên vẫn phải đến nhận bản in, và bên nhận (ngân hàng chính sách, Ban Chỉ huy quân sự phường) không có cách tự kiểm tra giấy thật hay giả. DX-OS cấp văn bản PDF có mã QR mà ai cũng quét để kiểm chứng, và để mỗi phòng ban tự dựng quy trình duyệt của mình trên cùng một lõi.
+PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **Tầng 2** (4 không gian **H–P–D–I**) và mở rộng nghiệp vụ ở **Tầng 3** bằng gói ngành (`app/goi/`) cùng plugin ngoài lõi (`plugins/`).
 
-- **Tầng 1, nền tảng dịch vụ lõi (không có giao diện):** định danh/SSO, cổng API, dữ liệu có cấu trúc và phi cấu trúc, động cơ quy trình.
-- **Tầng 2, ứng dụng duyệt và cấp văn bản:** giao diện web, BFF, worker AI và trang kiểm chứng công khai.
+| Không gian | PlacetFlow thể hiện |
+|---|---|
+| **[H] Con người số** | SSO Keycloak, xác nhận passkey, cổng ứng dụng và Chat Mattermost tùy chọn (nhắc quá hạn theo quyền xử lý, trợ lý chat). |
+| **[P] Quy trình số** | Khung vẽ BPMN 2.0 / DMN 1.3 không viết mã, chạy thử tại chỗ, chặn tự duyệt, và **Quy chế nối luật** (đổi Điều → báo *Cần xem lại* + mô phỏng). |
+| **[D] Dữ liệu số** | Đồ thị EKG phân quyền tận dòng (RLS), xuất **W3C JSON-LD 1.1** và **ETSI NGSI-LD**; **Hộp đen quyết định** (có outbox phục hồi) niêm phong **SHA-256** và cấp PDF có mã **QR**. |
+| **[I] Trí tuệ số** | Trợ lý AI *Human-in-the-loop*: suy luận trên dữ liệu được xem, soạn/sửa nháp nhiều lượt, duyệt nhanh 3 trạng thái, đề xuất sửa biểu mẫu — không tự duyệt hay triển khai. |
 
-Bài toán, điểm mới và nguồn trích dẫn: [docs/bai-toan.md](docs/bai-toan.md).
+**Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Quản trị › Plugin** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, khung vẽ tự ẩn khối và chặn triển khai.
+
+Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0014](docs/adr/).
 
 ## Chạy nhanh
 
-Cần Docker 24+, Docker Compose v2.20+, khoảng 10 GB RAM trống, `curl` và `jq`.
+**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22.18+. Kiểm máy trước bằng `./scripts/doctor.sh`.
 
 ```bash
-git clone https://github.com/giabuh/CORE-DX.git && cd CORE-DX
-./scripts/up.sh                  # sinh .env, kiểm tra máy, dựng và chờ healthy, in địa chỉ và tài khoản
+git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
+./scripts/up.sh       # sinh .env, dựng từ mã nguồn Tầng 1 + Tầng 2, nạp doanh nghiệp mẫu
+./scripts/smoke.sh    # kiểm dịch vụ lõi và quy tắc chặn zero-trust
 ```
 
-Để bật AI, điền `ANTHROPIC_API_KEY` vào `.env` rồi chạy `docker compose up -d` (hoặc dùng model tại chỗ, xem [Mô hình AI](#mô-hình-ai)). Mở **http://localhost:9080**, mật khẩu mọi tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`:
+Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`).
 
-| Tài khoản | Thử gì |
-|---|---|
-| `2280600001` | Sinh viên: xin giấy xác nhận, nhờ AI điền giúp, tải PDF có QR |
-| `canbo.ctsv` | Cán bộ CTSV: hộp việc, dữ liệu liên thông, duyệt và thu hồi giấy |
-| `qt.quytrinh` | Quản trị quy trình: trình thiết kế sáu bước, chạy thử, triển khai |
-| `qt.hethong` | Quản trị hệ thống: người dùng, đơn vị, vai trò, trạng thái hệ thống |
-| `admin` | Mọi chức năng trên một tài khoản |
+**Thử luồng mua sắm (2 phút):** `nv.mkt` gửi **Đề nghị mua sắm** → `tp.mkt` xem **Tác động nếu duyệt** và duyệt → `giamdoc` mở **Hộp đen quyết định** và bấm **In tờ căn cứ**.
 
-Danh sách đủ các tài khoản và môi trường phát triển: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md). Máy đã cài bản cũ: [docs/guides/nang-cap.md](docs/guides/nang-cap.md).
-
-## Công nghệ
-
-**Tầng 1**
-
-| Dịch vụ lõi | Thành phần | Giấy phép |
+| Tài khoản | Vai trò | Thử nhanh |
 |---|---|---|
-| Định danh, SSO | Keycloak 26 | Apache-2.0 |
-| Cổng API zero-trust | Apache APISIX 3.11 | Apache-2.0 |
-| Dữ liệu có cấu trúc + API tự sinh | PostgreSQL 17 + pgvector, PostgREST 12 | PostgreSQL, MIT |
-| Dữ liệu phi cấu trúc (S3) | SeaweedFS 3.80 | Apache-2.0 |
-| Quy trình BPMN, luật DMN | Flowable REST 7.1 | Apache-2.0 |
+| `nv.mkt` | Nhân viên Marketing | Gửi đề nghị mua sắm, nhờ trợ lý soạn nháp |
+| `tp.mkt` | Trưởng phòng Marketing | Xem tác động ngân sách, duyệt hoặc duyệt nhanh |
+| `giamdoc` | Ban Giám đốc | Duyệt vượt cấp, mở Hộp đen, đồ thị EKG, JSON-LD |
+| `qt.quytrinh` | Quản trị quy trình | Quy chế nối luật, Khung vẽ, **▶ Chạy thử** |
+| `qt.hethong` | Quản trị hệ thống | Người dùng, đơn vị, vai trò, **Plugin**, trạng thái lõi |
 
-**Tầng 2**
+<details>
+<summary><b>Tài khoản khác, bộ mẫu trường đại học và cài sạch</b></summary>
 
-| Thành phần | Dùng để |
-|---|---|
-| Vue 3, Tailwind CSS 4, keycloak-js | Giao diện web |
-| Node.js, Fastify | BFF: kiểm quyền từng việc, gọi Tầng 1, sinh PDF và QR (pdf-lib, qrcode) |
-| Claude Haiku hoặc Ollama `qwen3:4b-instruct` | Điền giúp, sàng lọc, gợi ý quy trình |
+- Tài khoản doanh nghiệp khác: `nv.kho`, `tp.kho`, `nv.mh`, `tp.mh` (xác nhận phiếu thay đổi nhà cung cấp), `ketoan`, `admin`.
+- Đổi bộ mẫu hoặc cài sạch: `./scripts/reset-demo.sh --goi doanh-nghiep`, `./scripts/reset-demo.sh --goi truong` (`2280600001`, `canbo.ctsv`, `bgd.hieutruong`), hoặc `./scripts/init-env.sh --sach "<Tên đơn vị>"`.
+- Bật Chat nội bộ Mattermost (~1 GB RAM): thêm `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`.
+- Chi tiết: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md) · [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md).
 
-## Kiến trúc
+</details>
 
-<img src="docs/design/so-do-kien-truc-dxos.png" alt="Sơ đồ kiến trúc hệ thống DX-OS: Tầng 1 Keycloak, APISIX, PostgreSQL, SeaweedFS, Flowable; Tầng 2 Vue, BFF Fastify, worker AI, trang kiểm chứng QR" width="100%">
+## Kiến trúc & Công nghệ
 
-Mọi lời gọi từ bên ngoài đi qua cổng `:9080`; cổng của ứng dụng và Keycloak không mở ra ngoài. Luồng token, đường đi của một văn bản từ lúc xin đến lúc quét QR: [docs/architecture.md](docs/architecture.md). Lý do chọn từng thành phần: [docs/adr/](docs/adr/).
+![Sơ đồ kiến trúc PlacetFlow](docs/design/so-do-kien-truc.svg)
 
-## Cấu trúc thư mục
+*Mọi truy cập qua cổng APISIX `:9080`; dữ liệu và AI mặc định ở lại trên máy chủ. [Kiến trúc chi tiết →](docs/ARCHITECTURE.md) · [ADR →](docs/adr/)*
 
+| Tầng | Thành phần nguồn mở | Vai trò |
+|---|---|---|
+| **Tầng 1 — Định danh & Cổng** | Keycloak 26, Apache APISIX 3.11 | SSO, passkey, kiểm JWT zero-trust, tách danh tính người / dịch vụ / plugin ([0001](docs/adr/0001-keycloak.md), [0002](docs/adr/0002-apisix.md)) |
+| **Tầng 1 — Dữ liệu & Tệp** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, RLS tận dòng, sổ cái SHA-256, S3 ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
+| **Tầng 1 — Quy trình & Chat** | Flowable 7.1, Mattermost 12.0.2 (`chat`) | BPMN 2.0 / DMN 1.3, external-worker cho plugin, nhắc việc ([0005](docs/adr/0005-flowable.md)) |
+| **Tầng 2 — Ứng dụng & AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web, khung vẽ, BFF chạy `.ts`/`.mts` trực tiếp trên Node 22.18+, Hộp đen, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
+
+## Cấu trúc thư mục & Lệnh thường dùng
+
+```text
+PlacetFlow/
+├── app/               # Tầng 2: BFF (server/), Vue 3 (web/), gói ngành (goi/), BPMN/DMN (processes/), SQL (sql/), bộ đo AI (eval/)
+├── platform/          # Tầng 1: Keycloak, APISIX, PostgreSQL
+├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js / TypeScript)
+├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
+├── website/           # Trang tài liệu VitePress (GitHub Pages)
+├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mts, third-party.mts
+├── docs/              # Tài liệu, ADR (0001–0014), JSON Schema & OpenAPI (schema/)
+└── docker-compose.yml # Dựng Tầng 1 (app/compose.yml thêm Tầng 2)
 ```
-CORE-DX/
-├── app/
-│   ├── server/        # BFF Fastify: API, worker AI, sinh PDF, trình thiết kế quy trình
-│   ├── web/           # Giao diện Vue 3 (src/), dữ liệu giả và script chụp ảnh (dev/)
-│   ├── processes/     # Quy trình mẫu BPMN + DMN, triển khai lúc khởi động
-│   ├── sql/           # Bảng, view và RLS (demo/: dữ liệu mẫu của trường)
-│   └── eval/          # Bộ đo sàng lọc AI và trợ lý gợi ý quy trình
-├── platform/          # Cấu hình Keycloak, APISIX, PostgreSQL
-├── scripts/           # up.sh, reset-demo.sh, smoke.sh, e2e.sh, import-csv.sh…
-├── docs/              # Kiến trúc, ADR, hướng dẫn, thiết kế giao diện
-└── docker-compose.yml # Tầng 1 (app/compose.yml thêm Tầng 2)
-```
-
-## Lệnh thường dùng
 
 ```bash
-./scripts/up.sh                 # dựng cả hệ thống
-./scripts/smoke.sh              # kiểm tra dịch vụ lõi và quy tắc chặn của cổng
-./scripts/e2e.sh                # chạy trọn luồng qua API
-node scripts/e2e-ui.mjs         # mở mọi màn ở 1440 và 390 px, kèm kiểm tra trợ năng axe (cần Playwright)
-./scripts/reset-demo.sh         # đưa dữ liệu demo về như mới cài (xóa mọi hồ sơ; giữ .env và model AI)
-./scripts/import-csv.sh dt_sinh_vien app/data/students-sample.csv   # nạp danh sách sinh viên
-cd app && npm test              # unit test
-docker compose down             # dừng
+./scripts/up.sh                 # dựng hệ thống từ mã nguồn
+./scripts/smoke.sh              # kiểm dịch vụ lõi và cổng zero-trust
+./scripts/e2e-doanh-nghiep.sh   # e2e doanh nghiệp mẫu
+./scripts/e2e-plugin.sh         # e2e vòng đời và môi giới plugin
+./scripts/reset-demo.sh         # đặt lại dữ liệu demo (giữ model AI)
+cd app && npm test              # unit, parity, design và governance test
+cd app && npm run typecheck     # kiểm tra kiểu TypeScript (app, scripts, plugins)
+docker compose down             # dừng hệ thống
 ```
-
-## Dùng cho ai
-
-**Người gửi**
-- Xem danh mục quy trình theo phòng ban, có chuỗi bước và văn bản sẽ nhận.
-- Mô tả bằng lời để AI điền biểu mẫu, kiểm tra rồi mới gửi.
-- Theo dõi hồ sơ: ai duyệt, lúc nào, đang chờ bước nào.
-
-**Người duyệt**
-- Hộp việc lọc theo quy trình và nhãn AI; duyệt hàng loạt chỉ áp cho hồ sơ "Hợp lệ".
-- Thấy dữ liệu tra từ các phòng ban và kết quả luật ngay trong hồ sơ.
-- Thu hồi văn bản kèm lý do.
-
-**Quản trị**
-- Tạo quy trình bằng trình thiết kế sáu bước, chạy thử trên sơ đồ, triển khai có kiểm tra phiên bản.
-- Quản lý người dùng, đơn vị, vai trò; đổi tên và từ ngữ của tổ chức; xem trạng thái sáu dịch vụ lõi.
-
-**Bên nhận văn bản**
-- Quét QR là mở trang công khai, không cần đăng nhập; thả tệp PDF để đối chiếu với sổ.
 
 ## Mô hình AI
 
-Mặc định là **Claude Haiku 5.5** qua API của Anthropic. **Khi đó dữ liệu rời máy chủ:** mô tả, mục đích, ghi chú, dữ liệu phòng ban mà bước sàng lọc tra được và chữ trong tệp PDF được gửi tới Anthropic. Muốn mọi thứ ở lại máy chủ: đặt `LLM_PROVIDER=ollama` và chạy `docker compose --profile ollama up -d` (nên có GPU NVIDIA từ 4 GB VRAM).
+Mặc định chạy **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2,5 GB lần đầu): không cần khóa API và không gửi dữ liệu ra ngoài. Chưa bật profile `ollama` thì tính năng AI báo "không khả dụng", luật DMN vẫn chạy bình thường. Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
 
-Trên bộ đối chứng chưa dùng để chỉnh prompt, sàng lọc đúng 54/54 ca và trợ lý gợi ý quy trình hợp lệ 12/12 ca. Cách đo và giới hạn: [docs/danh-gia-ai.md](docs/danh-gia-ai.md).
+| Chế độ | Biến trong `.env` | Phạm vi |
+|---|---|---|
+| **Tại chỗ (mặc định)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Mọi tác vụ chạy trên máy chủ; thêm `COMPOSE_PROFILES=embed` + `EMBED_MODEL` cho `pgvector` nội bộ |
+| **Haiku riêng cho Trợ lý web** | Giữ `LLM_PROVIDER=ollama`, thêm `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` (tùy chọn `WEB_ASSISTANT_ANTHROPIC_EFFORT`) | Chỉ Trợ lý web (hỏi đáp, soạn/sửa nháp, phân loại việc, soạn yêu cầu bổ sung) dùng Haiku; sàng lọc, AI vẽ, bản tin và Mattermost vẫn chạy Ollama. Bỏ trống `WEB_ASSISTANT_LLM_*` để kế thừa hệ thống |
+| **Dự phòng / toàn bộ Claude** | `LLM_FALLBACK=anthropic` (chỉ gọi khi Ollama lỗi, gắn nhãn **Dùng AI ngoài**) hoặc `LLM_PROVIDER=anthropic` | Gửi ngữ cảnh tới Anthropic ở các lượt dùng Claude |
+| **Chuẩn OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | OpenAI, Gemini, OpenRouter, Groq… (chưa có bộ số đo riêng) |
 
-## Tài liệu
+Số đo tóm tắt — đánh giá hồ sơ: Ollama 20/22, Haiku 54/54; hỏi đáp: Ollama tập chỉnh 32/32, Haiku 10/12 (kèm bộ đối chiếu 12 tình huống Trợ lý web); AI vẽ quy trình: Ollama 9/10, Haiku 12/12. Chi tiết: [docs/guides/CONFIGURATION.md](docs/guides/CONFIGURATION.md) · [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
+
+**Làm việc qua Claude hoặc ChatGPT (tùy chọn):** bật `MCP_ENABLED=1`, người dùng nối trợ lý AI của mình vào PlacetFlow, đăng nhập bằng tài khoản của mình và xem việc, gửi, duyệt bằng lời dưới đúng quyền của họ; việc ghi chạy hai bước, việc tác động cao chỉ có đường dẫn sang web. [Cách nối →](docs/guides/CONFIGURATION.md#cửa-mcp-claude-chatgpt)
+
+## Tài liệu, Đóng góp & Giấy phép
+
+Mục lục đầy đủ: [docs/README.md](docs/README.md).
 
 | Tài liệu | Nội dung |
 |---|---|
-| [Hướng dẫn chấm thi](docs/guides/huong-dan-cham-thi.md) | Dành cho Ban giám khảo: chạy, trình diễn, kiểm thử |
-| [Kịch bản demo 10 phút](docs/demo-script.md), [15 phút](docs/guides/kich-ban-demo-15-phut.md) | Thuyết trình; đứng máy kèm đường lui |
-| [Kiến trúc](docs/architecture.md), [ADR](docs/adr/) | Luồng token, luồng một văn bản; quyết định công nghệ |
-| [Cấu hình](docs/guides/cau-hinh.md) | Tệp cấu hình, tên và từ ngữ, vai trò, nạp dữ liệu |
-| [Thêm quy trình](docs/guides/them-quy-trinh.md) | Tệp BPMN + bảng luật DMN |
-| [Dùng cho tổ chức khác](docs/guides/dung-cho-to-chuc.md) | Triển khai sạch, không dữ liệu mẫu |
-| [Đăng nhập Google](docs/guides/sso-google.md) | SSO bằng Google Workspace |
-| [Mô hình AI và kết quả đo](docs/danh-gia-ai.md) | Dữ liệu gửi đi, bộ đo, giới hạn |
-| [Hạn chế đã biết](docs/han-che.md) | Những gì bản hiện tại chưa làm |
-| [Hệ thống giao diện](docs/design/he-thong-giao-dien.md) | Token, component, cách xem thử |
-| [Môi trường phát triển](docs/DEVELOPMENT_SETUP.md), [Quy ước mã](docs/CODE_STYLE_GUIDE.md) | Cài đặt, test, quy ước |
+| [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Bảng điểm BTC, chạy nhanh, kiểm thử |
+| [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md) | Đi trọn một luồng mua sắm từ gửi đến đối chiếu QR |
+| [Kiến trúc](docs/ARCHITECTURE.md) & [ADR](docs/adr/) | Luồng token, Hộp đen, EKG, plugin ngoài lõi |
+| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) & [Viết plugin](docs/guides/VIET_PLUGIN.md) | Vai trò người dùng và phát triển plugin |
+| [Tài liệu API](docs/API_REFERENCE.md) & [Triển khai sạch](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Route BFF, cài `--sach` và HTTPS |
 
-## Đóng góp
-
-Báo lỗi và đề xuất qua [Issues](https://github.com/giabuh/CORE-DX/issues) (có mẫu sẵn). Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi pull request. Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md).
-
-## Giấy phép
-
-[Apache License 2.0](LICENSE). Thư viện và font của bên thứ ba (đều là giấy phép nguồn mở được OSI phê duyệt) ghi trong [NOTICE](NOTICE); các dịch vụ Tầng 1 chạy từ image Docker chính thức của từng dự án.
+- **Đóng góp, Lộ trình & Bảo mật:** [Issues](https://github.com/giabuh/PlacetFlow/issues) · [ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md).
+- **Giấy phép:** **[Apache License 2.0](LICENSE)**, tuân thủ **[REUSE 3.3](REUSE.toml)** ([LICENSES/](LICENSES/)). Phần chép ngoài: `CC-BY-4.0` (`CODE_OF_CONDUCT.md`), `OFL-1.1` (font Inter / Be Vietnam Pro), `ISC` (icon Lucide). Thư viện & image Docker: [NOTICE](NOTICE) · [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).

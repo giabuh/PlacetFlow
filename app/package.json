@@ -1,21 +1,27 @@
 {
-  "name": "dxos-approvals",
+  "name": "placetflow-approvals",
   "version": "0.1.0",
   "private": true,
-  "description": "Tier 2 demo app: approvals with an AI review agent, on top of the DX-OS Open-Core platform",
+  "description": "Tier 2 demo app: approvals with an AI review agent, on top of the PlacetFlow platform",
   "license": "Apache-2.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
     "build": "vite build",
-    "start": "node server/index.js",
-    "test": "node --test server/*.test.js web/src/*.test.js web/src/*/*.test.js web/src/*/*/*.test.js web/dev/*.test.js"
+    "start": "node server/index.ts",
+    "typecheck": "vue-tsc --noEmit -p . && tsc --noEmit -p ..",
+    "test": "node --test \"server/**/*.test.ts\" \"web/**/*.test.ts\" \"eval/**/*.test.ts\" \"test/**/*.test.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.3.0",
     "@fastify/rate-limit": "10.3.0",
     "@fastify/static": "^10.1.7",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@pdf-lib/fontkit": "1.1.1",
     "@xmldom/xmldom": "0.8.15",
     "fastify": "^5.6.1",
@@ -25,12 +31,23 @@
     "qrcode": "1.5.4"
   },
   "devDependencies": {
+    "@dagrejs/dagre": "3.1.3",
     "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.0",
+    "@fontsource/be-vietnam-pro": "5.3.0",
     "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.20.7",
+    "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6.0.1",
+    "@vue-flow/background": "1.3.2",
+    "@vue-flow/controls": "1.1.3",
+    "@vue-flow/core": "1.48.2",
+    "@vue-flow/minimap": "1.5.4",
     "keycloak-js": "^26.2.0",
     "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.3",
     "vite": "^7.1.7",
-    "vue": "^3.5.22"
+    "vue": "^3.5.22",
+    "vue-tsc": "^3.3.14"
   }
 }

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             targetNamespace="https://placetflow.local/processes">
+  <process id="kiem-tra-nha-cung-cap" name="Kiểm tra nhà cung cấp" isExecutable="true">
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Kiểm tra mã số thuế của nhà cung cấp bằng plugin mst-check trước khi duyệt</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>phong-a</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>phieu-xac-nhan-chung</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="plugin_plugin1" name="plugin_plugin1" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>{&quot;plugin&quot;:&quot;mst-check&quot;,&quot;major&quot;:1,&quot;config&quot;:{&quot;allowBranch&quot;:&quot;yes&quot;},&quot;inputs&quot;:{&quot;taxCode&quot;:&quot;mst&quot;}}</flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start" name="Bắt đầu">
+      <extensionElements>
+        <flowable:formProperty id="tenNcc" name="Tên nhà cung cấp" type="string" required="true"/>
+        <flowable:formProperty id="mst" name="Mã số thuế" type="string" required="true"/>
+      </extensionElements>
+    </startEvent>
+    <userTask id="approval1" name="Phòng A duyệt" flowable:candidateGroups="phong-a">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <exclusiveGateway id="approval1Gw"/>
+    <endEvent id="end-approved" name="Đã duyệt"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+    <serviceTask id="plugin1" name="Kiểm tra mã số thuế" flowable:type="external-worker" flowable:topic="plugin.mst-check.v1"/>
+    <exclusiveGateway id="plugin1Gw"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="plugin1"/>
+    <sequenceFlow id="approval1Done" sourceRef="approval1" targetRef="approval1Gw"/>
+    <sequenceFlow id="f6" sourceRef="approval1Gw" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f7" sourceRef="approval1Gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="plugin1Done" sourceRef="plugin1" targetRef="plugin1Gw"/>
+    <sequenceFlow id="fp1" sourceRef="plugin1Gw" targetRef="approval1"><conditionExpression xsi:type="tFormalExpression">${pl_plugin1_port == 'valid'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="fp2" sourceRef="plugin1Gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${pl_plugin1_port == 'invalid'}</conditionExpression></sequenceFlow>
+  </process>
+  <bpmndi:BPMNDiagram id="kiem-tra-nha-cung-cap_di">
+    <bpmndi:BPMNPlane id="kiem-tra-nha-cung-cap_plane" bpmnElement="kiem-tra-nha-cung-cap">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="0" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approval1_di" bpmnElement="approval1"><dc:Bounds x="280" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approval1Gw_di" bpmnElement="approval1Gw"><dc:Bounds x="480" y="28" width="40" height="40"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-approved_di" bpmnElement="end-approved"><dc:Bounds x="560" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-rejected_di" bpmnElement="end-rejected"><dc:Bounds x="840" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="plugin1_di" bpmnElement="plugin1"><dc:Bounds x="300" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="plugin1Gw_di" bpmnElement="plugin1Gw"><dc:Bounds x="500" y="28" width="40" height="40"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="240" y="48"/><di:waypoint x="300" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="approval1Done_di" bpmnElement="approval1Done"><di:waypoint x="520" y="48"/><di:waypoint x="280" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6"><di:waypoint x="520" y="48"/><di:waypoint x="560" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7"><di:waypoint x="520" y="48"/><di:waypoint x="840" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="plugin1Done_di" bpmnElement="plugin1Done"><di:waypoint x="540" y="48"/><di:waypoint x="300" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="fp1_di" bpmnElement="fp1"><di:waypoint x="540" y="48"/><di:waypoint x="280" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="fp2_di" bpmnElement="fp2"><di:waypoint x="540" y="48"/><di:waypoint x="840" y="48"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

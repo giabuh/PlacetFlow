@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:placetflow="https://placetflow.local/spec"
+             targetNamespace="https://placetflow.local/processes">
+  <process id="nghi-phep" name="Đơn xin nghỉ phép" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
+    <extensionElements><placetflow:spec>{&quot;approvals&quot;:[{&quot;decisions&quot;:[&quot;duyet&quot;,&quot;tu-choi&quot;,&quot;bo-sung&quot;],&quot;escalateIf&quot;:{&quot;value&quot;:false,&quot;var&quot;:&quot;cb_found&quot;},&quot;groupFrom&quot;:&quot;cb_nhom_truong_don_vi&quot;,&quot;id&quot;:&quot;tpReview&quot;,&quot;name&quot;:&quot;Trưởng phòng duyệt&quot;,&quot;onlyIf&quot;:{&quot;value&quot;:true,&quot;var&quot;:&quot;cb_found&quot;}},{&quot;decisions&quot;:[&quot;duyet&quot;,&quot;tu-choi&quot;,&quot;bo-sung&quot;],&quot;group&quot;:[&quot;ban-giam-doc&quot;],&quot;id&quot;:&quot;bgdReview&quot;,&quot;name&quot;:&quot;Ban Giám đốc duyệt&quot;}],&quot;department&quot;:&quot;Nhân sự&quot;,&quot;description&quot;:&quot;Nhân viên gửi đơn nghỉ phép, trưởng phòng duyệt; người chưa có trong danh sách nhân viên do Ban Giám đốc duyệt. Duyệt xong có phiếu xác nhận.&quot;,&quot;document&quot;:{&quot;stepName&quot;:&quot;Cấp phiếu xác nhận&quot;,&quot;template&quot;:&quot;phieu-xac-nhan-chung&quot;},&quot;fields&quot;:[{&quot;id&quot;:&quot;title&quot;,&quot;name&quot;:&quot;Lý do nghỉ&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;loaiNghi&quot;,&quot;name&quot;:&quot;Loại nghỉ&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;enum&quot;,&quot;values&quot;:[{&quot;id&quot;:&quot;phep-nam&quot;,&quot;name&quot;:&quot;Nghỉ phép năm&quot;},{&quot;id&quot;:&quot;om&quot;,&quot;name&quot;:&quot;Nghỉ ốm&quot;},{&quot;id&quot;:&quot;viec-rieng&quot;,&quot;name&quot;:&quot;Việc riêng&quot;}]},{&quot;id&quot;:&quot;soNgay&quot;,&quot;name&quot;:&quot;Số ngày nghỉ&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;long&quot;},{&quot;id&quot;:&quot;note&quot;,&quot;name&quot;:&quot;Từ ngày, người nhận bàn giao việc&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;}],&quot;key&quot;:&quot;nghi-phep&quot;,&quot;lookups&quot;:[{&quot;column&quot;:&quot;ma_cb&quot;,&quot;from&quot;:&quot;initiator&quot;,&quot;name&quot;:&quot;cb&quot;,&quot;view&quot;:&quot;can_bo&quot;}],&quot;managers&quot;:[&quot;ban-giam-doc&quot;],&quot;name&quot;:&quot;Đơn xin nghỉ phép&quot;,&quot;nextFieldNo&quot;:1,&quot;nextStepNo&quot;:1,&quot;rules&quot;:[{&quot;reason&quot;:&quot;Người gửi chưa có trong danh sách nhân viên&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;==&quot;,&quot;value&quot;:false,&quot;var&quot;:&quot;cb_found&quot;}]},{&quot;reason&quot;:&quot;Số ngày nghỉ phải lớn hơn 0&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;&lt;=&quot;,&quot;value&quot;:0,&quot;var&quot;:&quot;soNgay&quot;}]}],&quot;specVersion&quot;:1,&quot;starterGroups&quot;:[&quot;nhan-vien&quot;]}</placetflow:spec></extensionElements>
+
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Nhân viên gửi đơn nghỉ phép, trưởng phòng duyệt; người chưa có trong danh sách nhân viên do Ban Giám đốc duyệt. Duyệt xong có phiếu xác nhận.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Nhân sự</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>ban-giam-doc</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>nghiPhep_dieuKien</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>phieu-xac-nhan-chung</flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Lý do nghỉ" type="string" required="true"/>
+        <flowable:formProperty id="loaiNghi" name="Loại nghỉ" type="enum" required="true">
+          <flowable:value id="phep-nam" name="Nghỉ phép năm"/>
+          <flowable:value id="om" name="Nghỉ ốm"/>
+          <flowable:value id="viec-rieng" name="Việc riêng"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="soNgay" name="Số ngày nghỉ" type="long" required="true"/>
+        <flowable:formProperty id="note" name="Từ ngày, người nhận bàn giao việc" type="string"/>
+      </extensionElements>
+    </startEvent>
+    <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
+    <serviceTask id="lookup" name="Tra dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
+    <serviceTask id="rule" name="Luật điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>nghiPhep_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toScreen" sourceRef="rule" targetRef="screen"/>
+    <serviceTask id="screen" name="Sàng lọc" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="screenDone" sourceRef="screen" targetRef="gwEntryTp"/>
+    <sequenceFlow id="screenLate" sourceRef="screenTimeout" targetRef="gwEntryTp"/>
+    <exclusiveGateway id="gwEntryTp" name="Cần Trưởng phòng duyệt?" default="skipTp"/>
+    <sequenceFlow id="enterTp" name="Có" sourceRef="gwEntryTp" targetRef="tpReview"><conditionExpression xsi:type="tFormalExpression">${cb_found == true}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="skipTp" name="Không" sourceRef="gwEntryTp" targetRef="bgdReview"/>
+    <userTask id="tpReview" name="Trưởng phòng duyệt" flowable:candidateGroups="${cb_nhom_truong_don_vi}">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+          <flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="doneTp" sourceRef="tpReview" targetRef="gwDecisionTp"/>
+    <exclusiveGateway id="gwDecisionTp"/>
+    <sequenceFlow id="approvedTp" name="Duyệt" sourceRef="gwDecisionTp" targetRef="recheckLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejectedTp" name="Từ chối" sourceRef="gwDecisionTp" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="moreTp" name="Bổ sung" sourceRef="gwDecisionTp" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+    <serviceTask id="recheckLookup" name="Tra lại dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="recheckRuleTp" sourceRef="recheckLookup" targetRef="recheckRule"/>
+    <serviceTask id="recheckRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>nghiPhep_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toAfterTp" sourceRef="recheckRule" targetRef="gwAfterTp"/>
+    <exclusiveGateway id="gwAfterTp" name="Cần chuyển cấp?" default="issueAfterTp"/>
+    <sequenceFlow id="escalateTp" name="Có" sourceRef="gwAfterTp" targetRef="bgdReview"><conditionExpression xsi:type="tFormalExpression">${cb_found == false}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="issueAfterTp" name="Không" sourceRef="gwAfterTp" targetRef="issue"/>
+    <userTask id="bgdReview" name="Ban Giám đốc duyệt" flowable:candidateGroups="ban-giam-doc">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
+          <flowable:value id="bo-sung" name="Yêu cầu bổ sung"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
+        <flowable:formProperty id="exceptionNote" name="Lý do duyệt ngoại lệ" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="doneBgd" sourceRef="bgdReview" targetRef="gwDecisionBgd"/>
+    <exclusiveGateway id="gwDecisionBgd"/>
+    <sequenceFlow id="approvedBgd" name="Duyệt" sourceRef="gwDecisionBgd" targetRef="bgdLookup"><conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="rejectedBgd" name="Từ chối" sourceRef="gwDecisionBgd" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="moreBgd" name="Bổ sung" sourceRef="gwDecisionBgd" targetRef="supplement"><conditionExpression xsi:type="tFormalExpression">${decision == 'bo-sung'}</conditionExpression></sequenceFlow>
+    <serviceTask id="bgdLookup" name="Tra lại dữ liệu" flowable:type="external-worker" flowable:topic="lookup"/>
+    <sequenceFlow id="recheckRuleBgd" sourceRef="bgdLookup" targetRef="bgdRule"/>
+    <serviceTask id="bgdRule" name="Kiểm tra lại điều kiện" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>nghiPhep_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="issueAfterBgd" sourceRef="bgdRule" targetRef="issue"/>
+    <userTask id="supplement" name="Bổ sung thông tin" flowable:assignee="${initiator}">
+      <extensionElements>
+        <flowable:formProperty id="title" name="Lý do nghỉ" type="string" required="true"/>
+        <flowable:formProperty id="loaiNghi" name="Loại nghỉ" type="enum" required="true">
+          <flowable:value id="phep-nam" name="Nghỉ phép năm"/>
+          <flowable:value id="om" name="Nghỉ ốm"/>
+          <flowable:value id="viec-rieng" name="Việc riêng"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="soNgay" name="Số ngày nghỉ" type="long" required="true"/>
+        <flowable:formProperty id="note" name="Từ ngày, người nhận bàn giao việc" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="lookup"/>
+    <serviceTask id="issue" name="Cấp phiếu xác nhận" flowable:type="external-worker" flowable:topic="issue-document"/>
+    <sequenceFlow id="toIssued" sourceRef="issue" targetRef="gwIssued"/>
+    <exclusiveGateway id="gwIssued" default="notIssued"/>
+    <sequenceFlow id="issuedOk" name="Đã cấp" sourceRef="gwIssued" targetRef="end-approved"><conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="notIssued" name="Cấp lỗi" sourceRef="gwIssued" targetRef="bgdReview"/>
+    <endEvent id="end-approved" name="Đã cấp văn bản"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
+  </process>
+</definitions>

@@ -12,6 +12,6 @@ base="app/eval/results/$(basename "${cases/-cases/}" .json)${only:+-$only}-$(dat
 # A result is evidence: a second run on one day gets its own file.
 out="$base.json"; n=2
 while [[ -e $out ]]; do out="$base-$n.json"; n=$((n + 1)); done
-docker compose exec -T app node eval/screening.js "$cases" ${only:+"$only"} >"$out.tmp"
+docker compose exec -T app node eval/screening.ts "$cases" ${only:+"$only"} >"$out.tmp"
 mv "$out.tmp" "$out"
 echo "Result saved to $out" >&2

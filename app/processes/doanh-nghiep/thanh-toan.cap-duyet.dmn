@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="thanhToanCd" name="Đề nghị thanh toán: cấp duyệt" namespace="https://placetflow.local/dmn" xmlns:placetflow="https://placetflow.local/values">
+  <decision id="thanhToan_capDuyet" name="Đề nghị thanh toán: cấp duyệt">
+    <decisionTable id="thanhToan_capDuyet_bang" hitPolicy="FIRST">
+      <input id="i1" label="Tìm thấy cb"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input>
+      <input id="i2" label="Tìm thấy dm"><inputExpression id="e2" typeRef="boolean"><text>dm_found</text></inputExpression></input>
+      <input id="i3" label="con_lai"><inputExpression id="e3" typeRef="number"><text>dm_con_lai</text></inputExpression></input>
+      <input id="i4" label="nguong_truong_phong"><inputExpression id="e4" typeRef="number"><text>dm_nguong_truong_phong</text></inputExpression></input>
+      <output id="o1" name="capDuyet" typeRef="string">
+        <extensionElements><placetflow:values><placetflow:value from="group" code="ban-giam-doc" label=""/><placetflow:value from="custom" code="truong-phong" label="Trưởng phòng duyệt"/></placetflow:values></extensionElements>
+        <outputValues><text>&quot;ban-giam-doc&quot;,&quot;truong-phong&quot;</text></outputValues>
+      </output>
+      <output id="o2" name="lyDoChuyenCap" typeRef="string"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>== false</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><inputEntry id="r1i3"><text>-</text></inputEntry><inputEntry id="r1i4"><text>-</text></inputEntry><outputEntry id="r1o1"><text>&quot;ban-giam-doc&quot;</text></outputEntry><outputEntry id="r1o2"><text>&quot;Không xác định được đơn vị của người gửi&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>== false</text></inputEntry><inputEntry id="r2i3"><text>-</text></inputEntry><inputEntry id="r2i4"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;ban-giam-doc&quot;</text></outputEntry><outputEntry id="r2o2"><text>&quot;Đơn vị chưa có định mức năm nay&quot;</text></outputEntry></rule>
+      <rule id="r3"><inputEntry id="r3i1"><text>-</text></inputEntry><inputEntry id="r3i2"><text>== true</text></inputEntry><inputEntry id="r3i3"><text>&lt; soTien</text></inputEntry><inputEntry id="r3i4"><text>-</text></inputEntry><outputEntry id="r3o1"><text>&quot;ban-giam-doc&quot;</text></outputEntry><outputEntry id="r3o2"><text>&quot;Vượt định mức còn lại của đơn vị&quot;</text></outputEntry></rule>
+      <rule id="r4"><inputEntry id="r4i1"><text>-</text></inputEntry><inputEntry id="r4i2"><text>== true</text></inputEntry><inputEntry id="r4i3"><text>-</text></inputEntry><inputEntry id="r4i4"><text>&lt; soTien</text></inputEntry><outputEntry id="r4o1"><text>&quot;ban-giam-doc&quot;</text></outputEntry><outputEntry id="r4o2"><text>&quot;Vượt ngưỡng Trưởng phòng được duyệt&quot;</text></outputEntry></rule>
+      <rule id="r5"><inputEntry id="r5i1"><text>-</text></inputEntry><inputEntry id="r5i2"><text>-</text></inputEntry><inputEntry id="r5i3"><text>-</text></inputEntry><inputEntry id="r5i4"><text>-</text></inputEntry><outputEntry id="r5o1"><text>&quot;truong-phong&quot;</text></outputEntry><outputEntry id="r5o2"><text>&quot;&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

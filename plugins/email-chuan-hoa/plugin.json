@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "email-chuan-hoa",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Chuẩn hoá và kiểm email",
+  "description": "Cắt khoảng trắng, viết thường địa chỉ email, kiểm cấu trúc (một dấu @, phần tên, tên miền có dấu chấm, đuôi chữ cái) và tách tên miền. Chỉ kiểm định dạng, không gửi thử thư.",
+  "config": [],
+  "reads": [
+    {
+      "id": "email",
+      "label": "Địa chỉ email",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "emailChuan",
+      "label": "Email đã chuẩn hoá",
+      "type": "string"
+    },
+    {
+      "id": "tenMien",
+      "label": "Tên miền",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "hopLe",
+      "label": "Hợp lệ"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "hopLe",
+    "writes": {
+      "emailChuan": "nguyen.van@example.com",
+      "tenMien": "example.com"
+    }
+  },
+  "egress": []
+}

@@ -9,7 +9,7 @@ Mọi lời gọi vào dữ liệu và quy trình phải đi qua một điểm d
 
 ## Quyết định
 
-Dùng APISIX 3.11 ở chế độ standalone: tuyến đường nằm trong `platform/apisix/apisix.yaml`, không cần etcd và không bật Admin API. Plugin `openid-connect` (`bearer_only`, kiểm tra chữ ký bằng JWKS của Keycloak) bảo vệ cả ba tuyến `/data`, `/workflow`, `/workflow-jobs`. Hai tuyến Flowable thêm một hàm kiểm tra claim `azp = dxos-bff` rồi mới đổi header `Authorization` sang tài khoản quản trị Flowable. `limit-count` giới hạn 600 yêu cầu mỗi phút theo địa chỉ nguồn.
+Dùng APISIX 3.11 ở chế độ standalone: tuyến đường nằm trong `platform/apisix/apisix.yaml`, không cần etcd và không bật Admin API. Plugin `openid-connect` (`bearer_only`, kiểm tra chữ ký bằng JWKS của Keycloak) bảo vệ cả ba tuyến `/data`, `/workflow`, `/workflow-jobs`. Hai tuyến Flowable thêm một hàm kiểm tra claim `azp = placetflow-bff` rồi mới đổi header `Authorization` sang tài khoản quản trị Flowable. `limit-count` giới hạn 600 yêu cầu mỗi phút theo địa chỉ nguồn.
 
 ## Phương án đã cân nhắc
 

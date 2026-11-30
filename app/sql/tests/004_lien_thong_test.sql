@@ -11,9 +11,9 @@ DO $$ DECLARE left_before bigint; a uuid; BEGIN
   ASSERT (SELECT so_giay_vay_von FROM api.han_muc_giay WHERE student_id = '2280600003') >= 1, 'seeded letter';
   ASSERT (SELECT so_giay_vay_von FROM api.han_muc_giay WHERE student_id = '2280600001') = 0;
   ASSERT (SELECT count(*) FROM api.dinh_muc_con_lai WHERE don_vi IN ('hcth', 'qtvt')) = 2;
-  ASSERT (SELECT count(*) FROM api.nguon_du_lieu) = 5;
+  ASSERT (SELECT count(*) FROM api.nguon_du_lieu) = 6;
   -- The demo reads exactly as the eval measured (spec §4.1): these rows enter the prompt or the review card.
-  ASSERT (SELECT string_agg(concat_ws('|', view, nhan, phong_ban, md5(cot::text)), E'\n' ORDER BY view) FROM api.nguon_du_lieu) = concat_ws(E'\n',
+  ASSERT (SELECT string_agg(concat_ws('|', view, nhan, phong_ban, md5(cot::text)), E'\n' ORDER BY view) FROM api.nguon_du_lieu WHERE view <> 'ekg_ngan_sach') = concat_ws(E'\n',
     'can_bo|Hồ sơ cán bộ|Phòng Tổ chức - Nhân sự|7a0657b083018545f9d42a4f19bbc319',
     'dinh_muc_con_lai|Định mức ngân sách còn lại|Phòng Kế hoạch - Tài chính|efca82d983b25cb325d78ef369465a8d',
     'han_muc_giay|Giấy xác nhận còn hiệu lực trong học kỳ|Sổ văn bản|9e6eaa187cb5abd9ae1307843e2fd86f',
@@ -110,7 +110,7 @@ END $$;
 -- Registry flags on the demo (spec §7.3).
 DO $$ BEGIN
   ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu WHERE ca_nhan) = ARRAY['can_bo', 'han_muc_giay', 'students'], 'personal sources on the demo';
-  ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu WHERE NOT ca_nhan) = ARRAY['dinh_muc_con_lai', 'hoc_phan'], 'non-personal sources on the demo';
+  ASSERT (SELECT array_agg(view ORDER BY view) FROM api.nguon_du_lieu WHERE NOT ca_nhan) = ARRAY['dinh_muc_con_lai', 'ekg_ngan_sach', 'hoc_phan'], 'non-personal sources on the demo';
   ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'can_bo') = ARRAY['nhom_truong_don_vi'], 'can_bo approver column';
   ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'hoc_phan') = ARRAY['nhom_truong_bo_mon'], 'hoc_phan approver column';
   ASSERT (SELECT cot_nhom_duyet FROM api.nguon_du_lieu WHERE view = 'students') = '{}', 'no approver column on students';
@@ -122,6 +122,30 @@ DO $$ BEGIN
   BEGIN PERFORM 1 FROM api.dinh_muc_con_lai; ASSERT false, 'budget view is service-only';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN PERFORM 1 FROM api.nguon_du_lieu; ASSERT false, 'source registry is service-only';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+-- The old spending ledger counts its approved rows of this year against the live budget; rejected rows and other years do not.
+SET LOCAL ROLE app_service;
+DO $$
+DECLARE today date := (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date;
+BEGIN
+  INSERT INTO api.tc_dinh_muc (don_vi, nam, han_muc, nguong_truong_phong) VALUES ('test-cu', extract(year FROM today)::int, 100000000, 10000000);
+  INSERT INTO api.tc_so_chi_cu (ma, ngay, don_vi, nguoi_gui, so_tien, ket_qua) VALUES
+    ('test-cu-1', today, 'test-cu', 'x', 30000000, 'duyet'),
+    ('test-cu-2', today, 'test-cu', 'x', 5000000, 'tu-choi'),
+    ('test-cu-3', make_date(extract(year FROM today)::int - 1, 6, 1), 'test-cu', 'x', 7000000, 'duyet');
+  ASSERT (SELECT da_duyet FROM api.dinh_muc_con_lai WHERE don_vi = 'test-cu') = 30000000, 'only approved rows of this year count';
+  ASSERT (SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'test-cu') = 70000000, 'the old ledger lowers what is left';
+  -- A re-import of the same row updates it (what import-csv.sh's merge-duplicates does).
+  INSERT INTO api.tc_so_chi_cu (ma, ngay, don_vi, nguoi_gui, so_tien, ket_qua) VALUES ('test-cu-1', today, 'test-cu', 'x', 20000000, 'duyet')
+    ON CONFLICT (ma) DO UPDATE SET so_tien = excluded.so_tien;
+  ASSERT (SELECT con_lai FROM api.dinh_muc_con_lai WHERE don_vi = 'test-cu') = 80000000, 're-import updates, never duplicates';
+  BEGIN INSERT INTO api.tc_so_chi_cu (ma, ngay, don_vi, nguoi_gui, so_tien, ket_qua) VALUES ('test-cu-4', today, 'test-cu', 'x', 0, 'duyet'); ASSERT false, 'an amount must be positive';
+  EXCEPTION WHEN check_violation THEN NULL; END;
+END $$;
+SET LOCAL ROLE app_user;
+DO $$ BEGIN
+  BEGIN PERFORM 1 FROM api.tc_so_chi_cu; ASSERT false, 'the old ledger gate is service-only';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 ROLLBACK;

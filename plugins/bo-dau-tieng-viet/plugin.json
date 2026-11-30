@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "bo-dau-tieng-viet",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Bỏ dấu tiếng Việt và tạo slug",
+  "description": "Bỏ dấu tiếng Việt khỏi văn bản (đ thành d) và tạo slug chữ thường a-z, 0-9 nối bằng dấu gạch ngang, tối đa 100 ký tự. Văn bản rỗng đi cổng \"Rỗng\".",
+  "config": [],
+  "reads": [
+    {
+      "id": "vanBan",
+      "label": "Văn bản",
+      "type": "string"
+    }
+  ],
+  "writes": [
+    {
+      "id": "khongDau",
+      "label": "Văn bản không dấu",
+      "type": "string"
+    },
+    {
+      "id": "slug",
+      "label": "Slug",
+      "type": "string"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Xong"
+    },
+    {
+      "id": "rong",
+      "label": "Văn bản rỗng"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "khongDau": "Duong Nguyen Hue, Quan 1",
+      "slug": "duong-nguyen-hue-quan-1"
+    }
+  },
+  "egress": []
+}

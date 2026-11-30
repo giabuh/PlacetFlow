@@ -9,7 +9,7 @@ Cần chỗ lưu tệp: PDF giấy xác nhận đã cấp và tệp đính kèm 
 
 ## Quyết định
 
-Dùng SeaweedFS 3.80 chạy `server -s3` với một volume `dxos_s3data`. BFF ghi và đọc trực tiếp qua API S3 (cổng 8333, chỉ mở trên `127.0.0.1` của máy chủ). PDF giấy lưu ở khóa `documents/<mã giấy>.pdf` và chỉ được phát qua `/api/documents/:id/pdf` sau khi kiểm tra quyền xem giấy.
+Dùng SeaweedFS 3.80 chạy `server -s3` với một volume `placetflow_s3data`. BFF ghi và đọc trực tiếp qua API S3 (cổng 8333, chỉ mở trên `127.0.0.1` của máy chủ). PDF giấy lưu ở khóa `documents/<mã giấy>.pdf` và chỉ được phát qua `/api/documents/:id/pdf` sau khi kiểm tra quyền xem giấy.
 
 ## Phương án đã cân nhắc
 

@@ -1,12 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Living style guide: every token and shared component in one page. Add each new component here. -->
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue'
 import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
 import UiStatCard from '../src/ui/UiStatCard.vue'
+import UiStatStrip from '../src/ui/UiStatStrip.vue'
 import UiBadge from '../src/ui/UiBadge.vue'
+import ChuoiHeQua from '../src/ui/ChuoiHeQua.vue'
 import UiTable from '../src/ui/UiTable.vue'
+import LegacyDemo from './LegacyDemo.vue'
+import Sidebar from '../src/layout/Sidebar.vue'
 import UiField from '../src/ui/UiField.vue'
 import UiAlert from '../src/ui/UiAlert.vue'
 import UiDialog from '../src/ui/UiDialog.vue'
@@ -18,14 +22,18 @@ import UiStepCards from '../src/ui/UiStepCards.vue'
 import UiStepper from '../src/ui/UiStepper.vue'
 import UiFormSteps from '../src/ui/UiFormSteps.vue'
 import FlowDiagram from '../src/ui/FlowDiagram.vue'
-import AssistantPanel from '../src/screens/designer/AssistantPanel.vue'
-import AssistantNotes from '../src/screens/designer/AssistantNotes.vue'
-import AssistantCriteria from '../src/screens/designer/AssistantCriteria.vue'
-import { emptySpec } from '../src/screens/designer/form-state.js'
-import { control, area } from '../src/ui/classes.js'
-import { TONES } from '../src/ui/status.js'
-import { toast } from '../src/ui/toast.js'
+import CanvasAssistant from '../src/features/canvas/components/CanvasAssistant.vue'
+import AssistantNotes from '../src/features/canvas/components/AssistantNotes.vue'
+import StartCard from '../src/features/canvas/components/StartCard.vue'
+import { control, input, textarea } from '../src/ui/classes.ts'
+import { TONES, type Tone } from '../src/ui/status.ts'
+import { toast } from '../src/ui/toast.ts'
+import type { SuggestResponse } from '../src/features/canvas/model/types.ts'
 
+const chuoiMat = [
+  { ma: 'ho-so', icon: 'ho-so', nhan: 'Mua xe nâng tay', sau: '+12 tr', muc: 'trung-tinh', day: '', canCu: [] },
+  { ma: 'budget.usage', icon: 'tien', nhan: 'Ngân sách QTVT', phu: '/ 30 tr', truoc: '20,7 tr', sau: '32,7 tr · 109%', muc: 'chan', day: 'Nếu duyệt, vượt ngân sách 109%', canCu: [{ node: 'Request:x', label: 'Hồ sơ này' }, { edge: 'chargedTo' }, { node: 'Budget:q', label: 'Ngân sách QTVT' }] },
+]
 const variants = ['primary', 'secondary', 'danger', 'link', 'link-danger']
 const tones = TONES
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được xem xét sớm'
@@ -37,7 +45,7 @@ const incoming = days.map((_, i) => 6 + ((i * 7) % 11) + (i > 20 ? i - 20 : 0))
 const handled = days.map((_, i) => 4 + ((i * 5) % 9))
 const lineSeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: incoming }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: handled }]
 const emptySeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: days.map(() => 0) }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: days.map(() => 0) }]
-const segment = (tone, label) => (value) => ({ value, tone, label })
+const segment = (tone: Tone, label: string) => (value: number) => ({ value, tone, label })
 const approved = segment('good', 'Đã duyệt')
 const rejected = segment('bad', 'Từ chối')
 const running = segment('wait', 'Đang chạy')
@@ -65,23 +73,24 @@ const flowGraph = {
   edges: [{ from: 'start', to: 'lookup' }, { from: 'lookup', to: 'lookupTimeout' }, { from: 'lookupTimeout', to: 'reject', label: 'Hết giờ' }, { from: 'lookup', to: 'rev1' }, { from: 'rev1', to: 'gw', label: 'Duyệt' },
     { from: 'rev1', to: 'reject', label: 'Từ chối' }, { from: 'gw', to: 'rev2', label: 'Có' }, { from: 'gw', to: 'issue', label: 'Không' }, { from: 'rev2', to: 'issue', label: 'Duyệt' }, { from: 'issue', to: 'end' }, { from: 'issue', to: 'rev2', label: 'Cấp phiếu lỗi' }],
 }
-const steps = [
+type GalleryStep = { id: string; name: string; state: 'done' | 'current' | 'next' | 'maybe'; by?: string; byName?: string; at?: string; decision?: 'duyet' | 'tu-choi' | 'bo-sung'; issue?: boolean }
+const steps: GalleryStep[] = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-28T02:15:00Z' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-28T08:40:00Z', decision: 'bo-sung' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', at: '2026-10-29T03:05:00Z', decision: 'duyet' },
   { id: 'bgh', name: 'Ban giám hiệu ký', state: 'current' },
-  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
   { id: 'luu', name: 'Bổ sung hồ sơ lưu trữ', state: 'maybe' },
 ]
-const rejectedSteps = [
+const rejectedSteps: GalleryStep[] = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-30T01:00:00Z' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-30T09:20:00Z', decision: 'tu-choi' },
-  { id: 'cap', name: 'Cấp văn bản', state: 'next' },
+  { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
 ]
 const open = ref(false)
-// The assistant's views, from `show`: nothing is sent from here.
-const noSend = async () => ({})
-const assistantNotes = [{ step: 3, kind: 'check', code: 'source_personal', params: { label: 'Hồ sơ nhân viên' } }, { step: 5, kind: 'fill', code: 'approver_missing', params: { name: 'Bước cuối', unmatched: 'trưởng ca' } }]
+// The canvas assistant's views: nothing is sent from here.
+const noSend = async () => ({} as SuggestResponse)
+const assistantNotes = [{ node: null, code: 'source_repeated', params: { label: 'Hồ sơ nhân viên' } }]
 const reason = ref('')
 const choice = ref('')
 const colors = [
@@ -90,13 +99,18 @@ const colors = [
   ['bg-blue', 'blue'], ['bg-blue-deep', 'blue-deep'], ['bg-blue-tint', 'blue-tint'], ['bg-green', 'green'], ['bg-green-tint', 'green-tint'],
   ['bg-amber', 'amber'], ['bg-amber-tint', 'amber-tint'], ['bg-red', 'red'], ['bg-red-deep', 'red-deep'], ['bg-red-tint', 'red-tint'], ['bg-violet', 'violet'],
 ]
-const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '24px'], ['text-stat', '30px']]
+const sizes = [['text-micro', '12px'], ['text-small', '13px'], ['text-body', '14px'], ['text-title', '15px'], ['text-heading', '18px'], ['text-page', '26px'], ['text-stat', '30px']]
+const navGroups = [
+  { label: 'Việc của tôi', items: [{ id: 'home', title: 'Trang chủ', icon: 'layout-dashboard' }, { id: 'tasks', title: 'Việc cần xử lý', icon: 'inbox', count: 4 }, { id: 'mine', title: 'Đề nghị của tôi', icon: 'file-text' }] },
+  { label: 'Quản trị', items: [{ id: 'users', title: 'Người dùng', icon: 'user-cog' }, { id: 'system', title: 'Hệ thống với một tên rất dài để thử cắt dòng', icon: 'heart-pulse' }] },
+]
+const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
 </script>
 
 <template>
   <main class="mx-auto flex max-w-page flex-col gap-10 p-4 md:p-7">
     <header>
-      <p class="text-micro uppercase text-fog">DX-OS · hệ thống giao diện</p>
+      <p class="text-micro uppercase text-fog">PlacetFlow · hệ thống giao diện</p>
       <h1 class="text-page font-semibold">Trưng bày giao diện</h1>
     </header>
 
@@ -124,6 +138,11 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
     </section>
 
     <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Chuỗi hệ quả (ChuoiHeQua)</h2>
+      <ChuoiHeQua :mat="chuoiMat" />
+    </section>
+
+    <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Nhãn (UiBadge) và thẻ số liệu (UiStatCard)</h2>
       <div class="flex flex-wrap gap-2"><UiBadge v-for="t in tones" :key="t" :tone="t">{{ t }}</UiBadge></div>
       <div class="grid gap-3 md:grid-cols-3">
@@ -142,15 +161,23 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
         <UiStatCard label="Hồ sơ kết thúc trong kỳ" :value="6" :trend="{ pct: null, prev: 0 }" />
       </div>
       <UiStatCard label="Nhãn so sánh khác" :value="9" :trend="{ pct: 50, prev: 6 }" compare-label="so với 7 ngày trước" />
+      <UiStatStrip :items="[
+        { id: 'g-run', label: 'Hồ sơ đang chạy', mobileLabel: 'Đang chạy', value: 4 },
+        { id: 'g-stale', label: 'Hồ sơ chờ quá 3 ngày', shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày', value: 0 },
+        { id: 'g-fin', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } as { prev: number } },
+        { id: 'g-doc', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } as { prev: number } },
+      ]" :on-source="() => {}" />
     </section>
 
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Biểu đồ đường (UiLineChart)</h2>
       <div class="grid gap-3 lg:grid-cols-2">
         <UiPanel title="Hồ sơ đến và đã xử lý" description="30 ngày gần nhất">
+          <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
           <UiLineChart :labels="days" :series="lineSeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày trong 30 ngày" />
         </UiPanel>
         <UiPanel title="Chưa có dữ liệu" description="Toàn số 0">
+          <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
           <UiLineChart :labels="days" :series="emptySeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày" />
         </UiPanel>
       </div>
@@ -166,8 +193,8 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
 
     <section class="flex flex-col gap-3">
       <h2 class="text-title font-semibold">Thẻ bước (UiStepCards) và thanh tiến trình (UiStepper)</h2>
-      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" :nodes="flowGraph.nodes" /></UiPanel>
-      <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" :nodes="flowGraph.nodes" /></UiPanel>
+      <UiPanel title="Thẻ bước V2" description="Dãy thẻ ngang trên màn rộng, dọc ở 390px"><UiStepCards :steps="steps" /></UiPanel>
+      <UiPanel title="Đề nghị bị từ chối (UiStepCards)"><UiStepCards :steps="rejectedSteps" /></UiPanel>
       <UiPanel title="Xin giấy xác nhận sinh viên (UiStepper)" description="Đã xong, đang chờ, sắp tới, nếu cần; bước CTSV xem xét xong hai lần"><UiStepper :steps="steps" /></UiPanel>
       <UiPanel title="Đề nghị bị từ chối (UiStepper)"><UiStepper :steps="rejectedSteps" /></UiPanel>
     </section>
@@ -188,11 +215,10 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
     </section>
 
     <section class="flex flex-col gap-3">
-      <h2 class="text-title font-semibold">Trợ lý gợi ý quy trình (AssistantPanel, AssistantNotes, AssistantCriteria)</h2>
-      <AssistantPanel :spec="emptySpec()" :send="noSend" :show="{ status: 'running', parts: ['done', 'doing', 'todo'], waited: 15 }" />
-      <AssistantPanel :spec="emptySpec()" :send="noSend" :show="{ status: 'unavailable', parts: ['done', 'failed', 'todo'] }" />
+      <h2 class="text-title font-semibold">Khung vẽ: thẻ bắt đầu, trợ lý vẽ giúp và ghi chú (StartCard, CanvasAssistant, AssistantNotes)</h2>
+      <StartCard />
+      <CanvasAssistant :send="noSend" />
       <AssistantNotes :notes="assistantNotes" />
-      <AssistantCriteria :criteria="['Số tiền cao bất thường so với nội dung']" />
     </section>
 
     <section class="flex flex-col gap-3">
@@ -212,11 +238,11 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
       <UiPanel>
         <div class="grid gap-4 md:grid-cols-2">
           <UiField id="g-type" label="Loại giấy" required>
-            <select id="g-type" v-model="choice" :class="control"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
+            <select id="g-type" v-model="choice" :class="input"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
           </UiField>
-          <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="control" inputmode="numeric" /></UiField>
-          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs" :class="control" /></UiField>
-          <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="area"></textarea></UiField>
+          <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="input" inputmode="numeric" /></UiField>
+          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs as Record<string, never>" :class="input" /></UiField>
+          <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="textarea"></textarea></UiField>
         </div>
       </UiPanel>
     </section>
@@ -230,6 +256,25 @@ const sizes = [['text-micro', '11px'], ['text-small', '12px'], ['text-body', '14
           <template #cell-act><UiButton size="sm">Mở</UiButton></template>
         </UiTable>
       </UiPanel>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Thanh bên (Sidebar): mục đang chọn, mục thường, số đếm, tên dài</h2>
+      <div class="flex flex-wrap gap-6">
+        <div v-for="cur in ['tasks', 'system']" :key="cur" class="relative h-80 w-58 transform overflow-hidden rounded-card">
+          <Sidebar :groups="navGroups" :current="cur" :user="galleryUser" unit="Quản trị viên" open />
+        </div>
+      </div>
+    </section>
+
+    <section class="flex flex-col gap-3">
+      <h2 class="text-title font-semibold">Giao diện cũ của khung vẽ (data-theme-legacy), cạnh giao diện mới</h2>
+      <div class="grid gap-4 md:grid-cols-2">
+        <UiPanel title="Mới" description="Thẻ nổi, nút tròn."><UiAlert tone="error">Không tải được.</UiAlert><div class="mt-3 flex gap-2"><UiButton>Phụ</UiButton><UiButton variant="primary">Chính</UiButton></div></UiPanel>
+        <LegacyDemo>
+          <UiPanel title="Cũ" description="Viền phẳng, nút vuông."><UiAlert tone="error">Không tải được.</UiAlert><div class="mt-3 flex gap-2"><UiButton>Phụ</UiButton><UiButton variant="primary">Chính</UiButton></div></UiPanel>
+        </LegacyDemo>
+      </div>
     </section>
 
     <section class="flex flex-wrap gap-3">

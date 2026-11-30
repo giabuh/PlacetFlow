@@ -1,0 +1,45 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Đường đi thực tế: the paths the requests of one version really took beside its design (GET /api/thay-doi/:key/duong-di).
+     Shown on Hồ sơ đang chạy and on Tác động thay đổi. -->
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import type { PathEdgeBase, ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
+import { t } from '../../core/terms.ts'
+import UiTable from '../../ui/UiTable.vue'
+import UiBadge from '../../ui/UiBadge.vue'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiBarList from '../../ui/UiBarList.vue'
+import { pathSummary } from './thay-doi.ts'
+
+const props = defineProps({ paths: { type: Object as PropType<ThayDoiDuongDiResponse>, required: true } })
+const pathCols = [
+  { key: 'tuTen', label: 'Từ', primary: true },
+  { key: 'denTen', label: 'Đến' },
+  { key: 'so', label: 'Số lần' },
+  { key: 'thietKe', label: 'So với thiết kế' },
+]
+const hours = computed(() => (props.paths.thoiGian ?? []).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt)`, segments: [{ label: 'Giờ trung bình', value: s.gioTrungBinh, tone: 'info' }] })))
+const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <p class="text-body font-medium">Phiên bản {{ paths.phienBan }}: {{ pathSummary(paths) }}</p>
+    <UiAlert v-if="paths.limited" tone="wait">Lịch sử quá dài nên chỉ tính một phần.</UiAlert>
+    <UiTable v-if="paths.canh.length" :columns="pathCols" :rows="paths.canh" :row-key="edgeName" :page-size="10">
+      <template #cell-thietKe="{ row }"><UiBadge :tone="row.thietKe ? 'good' : 'wait'">{{ row.thietKe ? 'Theo thiết kế' : 'Ngoài thiết kế' }}</UiBadge></template>
+    </UiTable>
+    <div v-if="paths.chuaDi.length">
+      <h4 class="text-small font-semibold">Chưa ai đi qua</h4>
+      <ul class="mt-1 list-disc pl-5 text-body"><li v-for="e in paths.chuaDi" :key="edgeName(e)" class="wrap-anywhere">{{ edgeName(e) }}</li></ul>
+    </div>
+    <div v-if="paths.lapLai.length">
+      <h4 class="text-small font-semibold">Lặp lại</h4>
+      <ul class="mt-1 list-disc pl-5 text-body"><li v-for="s in paths.lapLai" :key="s.buoc" class="wrap-anywhere">{{ s.ten }}: {{ s.soHoSo }} {{ t('hoSo') }} vào bước này từ hai lần</li></ul>
+    </div>
+    <div v-if="hours.length">
+      <h4 class="mb-2 text-small font-semibold">Giờ trung bình ở mỗi bước</h4>
+      <UiBarList :rows="hours" :format="(v) => `${v} giờ`" />
+    </div>
+  </div>
+</template>

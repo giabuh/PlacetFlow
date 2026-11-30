@@ -10,14 +10,14 @@ SELECT c.ma_cb, c.ho_ten, c.don_vi, coalesce(c.bo_mon, '') AS bo_mon, c.chuc_vu,
 FROM nhan_su.can_bo c JOIN nhan_su.don_vi dv ON dv.ma_dv = c.don_vi;
 COMMENT ON VIEW api.can_bo IS 'Nhân sự; đơn vị không có trưởng thì Ban Giám đốc duyệt';
 
--- Live budget: spent = amounts of this year's unrevoked approval slips in the ledger. No second spending table.
+-- Live budget: spent = amounts of this year's unrevoked approval slips in the ledger plus approved rows of the old spending ledger for the year.
 -- The recent-request columns read api.requests, not the ledger: requests sent in a row are all pending, and the
 -- ledger would show none of them. Pending requests have no amount in SQL, so the list holds titles only.
 -- Whitespace collapses so a title cannot forge a new line in the list the AI reads as reference data.
 CREATE OR REPLACE VIEW api.dinh_muc_con_lai AS
 SELECT m.don_vi, m.nam, m.han_muc, m.nguong_truong_phong,
-       coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0)::bigint AS da_duyet,
-       (m.han_muc - coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0))::bigint AS con_lai,
+       (coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0) + cu.da_duyet)::bigint AS da_duyet,
+       (m.han_muc - coalesce(sum((d.metadata ->> 'so_tien')::bigint), 0) - cu.da_duyet)::bigint AS con_lai,
        (SELECT count(*) FROM api.requests r JOIN nhan_su.can_bo c ON c.ma_cb = r.owner
         WHERE c.don_vi = m.don_vi AND r.process_key = 'duyet-to-trinh' AND r.created_at >= now() - interval '7 days')::int AS so_to_trinh_7_ngay,
        coalesce(left((SELECT string_agg(regexp_replace(g.title, '\s+', ' ', 'g'), '; ' ORDER BY g.created_at DESC)
@@ -25,12 +25,15 @@ SELECT m.don_vi, m.nam, m.han_muc, m.nguong_truong_phong,
                             WHERE c.don_vi = m.don_vi AND r.process_key = 'duyet-to-trinh' AND r.created_at >= now() - interval '7 days'
                             ORDER BY r.created_at DESC LIMIT 10) g), 1000), '') AS to_trinh_7_ngay
 FROM tai_chinh.dinh_muc m
+-- Approved rows of the old ledger for the same year: spending from before this system still used the budget.
+CROSS JOIN LATERAL (SELECT coalesce(sum(s.so_tien), 0) AS da_duyet FROM tai_chinh.so_chi_cu s
+                    WHERE s.don_vi = m.don_vi AND s.ket_qua = 'duyet' AND extract(year FROM s.ngay) = m.nam) cu
 LEFT JOIN api.documents d ON d.template = 'phieu-phe-duyet' AND d.metadata ->> 'don_vi' = m.don_vi
   AND extract(year FROM d.issued_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = m.nam
   AND NOT EXISTS (SELECT 1 FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi')
 WHERE m.nam = extract(year FROM now() AT TIME ZONE 'Asia/Ho_Chi_Minh')
-GROUP BY m.don_vi, m.nam, m.han_muc, m.nguong_truong_phong;
-COMMENT ON VIEW api.dinh_muc_con_lai IS 'Định mức năm nay (Phòng Tài chính) trừ các phiếu phê duyệt còn hiệu lực trong sổ ghi';
+GROUP BY m.don_vi, m.nam, m.han_muc, m.nguong_truong_phong, cu.da_duyet;
+COMMENT ON VIEW api.dinh_muc_con_lai IS 'Định mức năm nay (Phòng Tài chính) trừ các phiếu phê duyệt còn hiệu lực trong sổ ghi và các dòng đã duyệt của sổ chi cũ trong năm';
 
 CREATE TABLE IF NOT EXISTS api.nguon_du_lieu (
   view text PRIMARY KEY,

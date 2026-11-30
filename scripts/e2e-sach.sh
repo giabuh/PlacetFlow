@@ -7,10 +7,14 @@
 # Safe to run again on the same stack: imports are upserts and the Keycloak users and roles may already exist.
 # Run it with the same environment as `docker compose` (COMPOSE_PROJECT_NAME, DEMO_DATA=false, KEYCLOAK_REALM_FILE, ORG_NAME).
 set -euo pipefail
+# Also on Git Bash for Windows: jq.exe ends lines with CRLF, which breaks exact matches of what it prints.
+jq() { command jq "$@" | tr -d '\r'; }
+# /proc/sys/kernel/random/uuid exists on Linux only.
+uuid() { local h; h=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n'); echo "${h:0:8}-${h:8:4}-4${h:13:3}-a${h:17:3}-${h:20:12}"; }
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
-PUB=${DXOS_URL:-http://localhost:9080}
+PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 KC=$PUB/auth
 KC_ADMIN_URL=${KC_ADMIN_URL:-http://127.0.0.1:8081/auth}
@@ -18,7 +22,7 @@ EX=app/examples/de-nghi-chung
 
 if [ "$(docker compose exec -T app printenv DEMO_DATA 2>/dev/null | tr -d '\r')" != false ]; then
   echo "Refusing to run: the running app container does not have DEMO_DATA=false (start it with DEMO_DATA=false," >&2
-  echo "KEYCLOAK_REALM_FILE=./platform/keycloak/realm-sach.json and ORG_NAME, on empty volumes; see docs/guides/dung-cho-to-chuc.md)." >&2
+  echo "KEYCLOAK_REALM_FILE=./platform/keycloak/realm-sach.json and ORG_NAME, on empty volumes; see docs/guides/DEPLOY_FOR_ORGANIZATION.md)." >&2
   exit 2
 fi
 ORG=$(docker compose exec -T app printenv ORG_NAME | tr -d '\r')
@@ -27,11 +31,13 @@ ORG=$(docker compose exec -T app printenv ORG_NAME | tr -d '\r')
 fail=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (expected $2, got $3)"; fail=1; fi; }
 token() {
-  curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=password \
-    -d client_id=dxos-web -d "username=$1" --data-urlencode "password=$DEMO_USER_PASSWORD" | jq -r '.access_token // empty'
+  local pw=$DEMO_USER_PASSWORD
+  [ "$1" != quan.tri ] || pw=${QUAN_TRI_PASSWORD:-$DEMO_USER_PASSWORD}
+  curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=password \
+    -d client_id=placetflow-web -d "username=$1" --data-urlencode "password=$pw" | jq -r '.access_token // empty'
 }
 api() { # user method path [body] [curl options...]
-  curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+-d "$4"} "$APP$3"
+  curl -s "${@:5}" -X "$2" -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/json' ${4:+--data-binary @-} "$APP$3" <<<"${4:-}"
 }
 call() { api "$1" "$2" "$3" "${4-}"; }
 status() { api "$1" "$2" "$3" "${4-}" -o /dev/null -w '%{http_code}'; }
@@ -63,7 +69,7 @@ admin_ready() {
 }
 POLL_TRIES=60 poll admin_ready >/dev/null
 tokens[admin]=$(token quan.tri)
-present "quan.tri signs in with DEMO_USER_PASSWORD" "${tokens[admin]}"
+present "quan.tri signs in with QUAN_TRI_PASSWORD" "${tokens[admin]}"
 # The stored name and words persist in the volume and this script promises to be safe to rerun: start from the defaults.
 restore() { status admin PUT /admin/config '{"orgName":null,"terms":{},"printNationalHeader":true}'; }
 check "settings: back to the defaults" 200 "$(restore)"
@@ -77,15 +83,15 @@ master_token() { # a fresh master admin-cli token: they live about a minute, so 
 }
 drop_roles() {
   local r
-  for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan; do
-    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(master_token)" "$KC_ADMIN_URL/admin/realms/dxos/roles/$r"
+  for r in $(sql "SELECT ma FROM api.vai_tro WHERE ma LIKE 'e2e-%'") e2e-ke-toan e2e-gop; do
+    curl -s -o /dev/null -X DELETE -H "Authorization: Bearer $(master_token)" "$KC_ADMIN_URL/admin/realms/placetflow/roles/$r"
   done
   sql "DELETE FROM api.vai_tro WHERE ma LIKE 'e2e-%'" >/dev/null
 }
 drop_roles
 check "registry: 4 roles on a clean deployment, plus the unit's head role" true \
   "$(sql "SELECT string_agg(ma, ',' ORDER BY ma) FROM api.vai_tro" | grep -qE '^ban-giam-doc,nhan-vien,quan-tri-he-thong,quan-tri-quy-trinh(,(tp|truong)-hanh-chinh)?$' && echo true || echo false)"
-check "registry: 2 sources on a clean deployment" can_bo,dinh_muc_con_lai "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
+check "registry: 3 sources on a clean deployment" can_bo,dinh_muc_con_lai,ekg_ngan_sach "$(sql "SELECT string_agg(view, ',' ORDER BY view) FROM api.nguon_du_lieu")"
 
 # --- 1. Nothing of the demo.
 first=$([ "$(sql 'SELECT (SELECT count(*) FROM nhan_su.don_vi) + (SELECT count(*) FROM nhan_su.can_bo)')" = 0 ] && echo 1 || echo 0)
@@ -142,7 +148,7 @@ check "the admin lists the example" 1 "$(call admin GET /admin/processes | jq '[
 kc_admin=$KC_ADMIN
 present "Keycloak admin signs in" "$kc_admin"
 kc() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
-KR=$KC_ADMIN_URL/admin/realms/dxos
+KR=$KC_ADMIN_URL/admin/realms/placetflow
 while IFS=, read -r ma _; do
   id=$(kc "$KR/users?username=$ma&exact=true" | jq -r '.[0].id // empty')
   kc -o /dev/null -X PUT "$KR/users/$id/reset-password" -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password", value:$p, temporary:false}')"
@@ -162,7 +168,9 @@ run=$(date +%s)
 def=$(call nv.minh GET /processes | jq -r '.[] | select(.key=="de-nghi-chung") | .id')
 present "staff member sees de-nghi-chung" "$def"
 check "the head of another unit does not decide for this unit" 0 "$(call nv.lan GET /tasks | jq length)"
-verdict_of() { call "$1" GET /requests | jq -r --arg pi "$2" '.[] | select(.process_instance_id==$pi) | .aiVerdict'; }
+# A request's screening variable as Flowable keeps it: the requester's own list does not carry the AI label.
+screening() { docker compose exec -T postgres psql -U postgres -d flowable -Atc "SELECT text_ FROM act_hi_varinst WHERE proc_inst_id_='$1' AND name_='$2'" | tr -d '\r'; } # instance variable
+verdict_of() { screening "$2" aiVerdict; } # user process-instance (the user is kept for the callers)
 task_titled() { call "$1" GET /tasks | jq -r --arg t "$2" '[.[] | select(.title==$t)][0].id // empty'; }
 wait_verdict() { poll verdict_of "$@"; } # user process-instance
 wait_task() { poll task_titled "$@"; } # user title -> task id
@@ -206,6 +214,12 @@ task2=$(wait_task admin "$title2")
 present "a unit without a head: ban-giam-doc gets the task" "$task2"
 check "ban-giam-doc rejects it" 200 "$(status admin POST "/tasks/$task2" '{"values":{"decision":"tu-choi","comment":"Chưa cần"}}')"
 
+# Nobody decides on their own request, so a second Ban Giám đốc member (no unit, no staff row) decides what quan.tri sends.
+c=$(status admin POST /users '{"username":"bgd.an","firstName":"An","lastName":"Ban Giám đốc","email":"bgd.an@example.org","roles":["ban-giam-doc"]}')
+check "users: a second ban-giam-doc member is saved" true "$([ "$c" = 201 ] || [ "$c" = 200 ] || [ "$c" = 409 ] && echo true || echo false)"
+kc -o /dev/null -X PUT "$KR/users/$(uid_of bgd.an)/reset-password" -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password", value:$p, temporary:false}')"
+tokens[bgd.an]=$(token bgd.an)
+present "Keycloak user bgd.an signs in" "${tokens[bgd.an]}"
 # A sender missing from the staff list (quan.tri has no row in can_bo): Ban Giám đốc decides, with the reason shown.
 title3="Đề nghị của người ngoài danh sách ($run)"
 docs_admin=$(call admin GET /documents | jq length)
@@ -213,15 +227,16 @@ pi3=$(call admin POST /requests "$(jq -nc --arg p "$def" --arg t "$title3" '{pro
 check "sender not in the staff list: khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict admin "$pi3")"
 task3=$(wait_task admin "$title3")
 present "sender not in the staff list: the task is in ban-giam-doc's inbox" "$task3"
-check "sender not in the staff list: the reason is shown" 1 "$(call admin GET /requests | jq -r --arg pi "$pi3" '.[] | select(.process_instance_id==$pi) | .aiReview' | grep -cF 'Người gửi chưa có trong danh sách nhân sự')"
+check "sender not in the staff list: the reason is shown" 1 "$(screening "$pi3" aiReview | grep -cF 'Người gửi chưa có trong danh sách nhân sự')"
 # The note is enforced when the paper is issued: without it the approval is accepted, nothing is issued, and the task
 # comes back to the approvers.
-check "approving without an exception note issues nothing" 200 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
+check "the sender may not decide on their own request" 403 "$(status admin POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
+check "approving without an exception note issues nothing" 200 "$(status bgd.an POST "/tasks/$task3" '{"values":{"decision":"duyet"}}')"
 returned_task() { local id; id=$(task_titled admin "$title3"); [ "$id" != "$task3" ] && echo "$id"; }
 task3b=$(POLL_TRIES=20 poll returned_task)
 present "without the note the task returns to ban-giam-doc" "$task3b"
 check "without the note no paper is issued" "$docs_admin" "$(call admin GET /documents | jq length)"
-check "approving with an exception note" 200 "$(status admin POST "/tasks/$task3b" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
+check "approving with an exception note" 200 "$(status bgd.an POST "/tasks/$task3b" '{"values":{"decision":"duyet","exceptionNote":"Quản trị viên gửi thay, đã kiểm tra"}}')"
 doc3=$(newest_doc admin "$docs_admin")
 present "the exception approval issues a paper" "$doc3"
 v3=$(curl -s "$PUB/public/verify/$doc3")
@@ -235,7 +250,7 @@ echo "     paper (staff): $doc_id    paper (not in the staff list): $doc3 moc=$a
 # --- 6. The paper.
 pdf=$(mktemp)
 check "the holder downloads the PDF" 200 "$(curl -s -o "$pdf" -w '%{http_code}' -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc_id/pdf")"
-text=$(pdftotext -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
+text=$(pdftotext -enc UTF-8 -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
 rm -f "$pdf"
 check "the paper names the organization" true "$(grep -qF "$ORG" <<<"$text" && echo true || echo false)"
 check "the paper carries the ledger anchor (Mốc sổ ghi)" true "$(grep -qF 'Mốc sổ ghi' <<<"$text" && echo true || echo false)"
@@ -253,70 +268,73 @@ check "verify: the paper's anchor matches" true "$(curl -s "$PUB/public/verify/$
 if [ "${paper: -1}" = 0 ]; then bad="${paper%?}1"; else bad="${paper%?}0"; fi
 check "verify: a changed anchor is not verifiable" khong-xac-minh "$(curl -s "$PUB/public/verify/$doc_id?moc=$bad" | jq -r .status)"
 
-# --- 7b. Processes made with the designer's routes: no XML from the browser, run on Flowable to a paper.
+# --- 7b. Processes made with the canvas routes: no XML from the browser, run on Flowable to a paper.
 GW=$PUB
-svc=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff \
+svc=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 SPECS=app/examples/specs
+graph_of() { call admin POST /admin/canvas/from-spec "$(jq -c '{spec: .}' "$1")" | jq -c .graph; }
 design() { # spec-file: deploys over the version now live, so the script stays safe to rerun
-  local base; base=$(call admin GET "/admin/builder/spec/$(jq -r .key "$1")" | jq '.version // null')
-  call admin POST /admin/builder/deploy "$(jq -c --argjson b "$base" '{spec: ., baseVersion: $b}' "$1")"
+  local base; base=$(call admin GET "/admin/canvas/process/$(jq -r .key "$1")" | jq '.version // null')
+  call admin POST /admin/canvas/deploy "$(jq -c --argjson g "$(graph_of "$1")" --argjson b "$base" -n '{graph: $g, baseVersion: $b}')"
 }
 def_of() { call "$1" GET /processes | jq -r --arg k "$2" '.[] | select(.key==$k) | .id'; }
 docs_of() { call "$1" GET /documents | jq length; }
 
-check "designer: the catalog offers the staff source with its approver column" nhom_truong_don_vi "$(call admin GET /admin/builder/catalog | jq -r '.sources[] | select(.view=="can_bo") | .cot_nhom_duyet[0]')"
-check "designer: the minimal spec previews with no error" 0 "$(call admin POST /admin/builder/preview "$(jq -c '{spec: .}' $SPECS/minimal.json)" | jq '.errors | length')"
-check "designer: the minimal spec deploys" de-nghi-toi-gian "$(design $SPECS/minimal.json | jq -r .key)"
-check "designer: a stale base version answers 409" 409 "$(status admin POST /admin/builder/deploy "$(jq -c '{spec: ., baseVersion: 0}' $SPECS/minimal.json)")"
-check "designer: the deployed process opens in the form" null "$(call admin GET /admin/builder/spec/de-nghi-toi-gian | jq -r .viewOnlyReason)"
-check "designer: the admin list says it has a spec" true "$(call admin GET /admin/processes | jq -r '.[] | select(.key=="de-nghi-toi-gian") | .hasSpec')"
+check "canvas: the catalog offers the staff source with its approver column" nhom_truong_don_vi "$(call admin GET /admin/builder/catalog | jq -r '.sources[] | select(.view=="can_bo") | .cot_nhom_duyet[0]')"
+check "canvas: the minimal spec checks with no error" 0 "$(call admin POST /admin/canvas/check "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: null}')" | jq '[.findings[] | select(.severity=="error")] | length')"
+check "canvas: the minimal spec deploys" de-nghi-toi-gian "$(design $SPECS/minimal.json | jq -r .key)"
+check "canvas: a stale base version answers 409" 409 "$(status admin POST /admin/canvas/deploy "$(jq -c --argjson g "$(graph_of $SPECS/minimal.json)" -n '{graph: $g, baseVersion: 0}')")"
+check "canvas: the deployed process opens on the canvas" true "$(call admin GET /admin/canvas/process/de-nghi-toi-gian | jq '.graph != null and .graph.viewOnly == null')"
+check "canvas: a canvas package carries no spec tag" false "$(call admin GET /admin/processes | jq -r '.[] | select(.key=="de-nghi-toi-gian") | .hasSpec')"
 
 # Minimal: form, one approver, paper; a supplement round returns to screening, since there is no lookup step.
 title4="Đề nghị tối giản ($run)"
 d4=$(def_of nv.minh de-nghi-toi-gian)
 before4=$(docs_of nv.minh)
 pi4=$(call nv.minh POST /requests "$(jq -nc --arg p "$d4" --arg t "$title4" '{processId:$p, values:{title:$t}}')" | jq -r .process_instance_id)
-present "designer, minimal: the request is started" "$pi4"
-check "designer, minimal: screened with no rule and no AI" hop-le "$(wait_verdict nv.minh "$pi4")"
+present "canvas, minimal: the request is started" "$pi4"
+check "canvas, minimal: screened with no rule and no AI" hop-le "$(wait_verdict nv.minh "$pi4")"
 t4=$(wait_task admin "$title4")
-present "designer, minimal: ban-giam-doc gets the task" "$t4"
-check "designer, minimal: asks for a supplement" 200 "$(status admin POST "/tasks/$t4" '{"values":{"decision":"bo-sung","comment":"Ghi rõ hơn"}}')"
+present "canvas, minimal: ban-giam-doc gets the task" "$t4"
+check "canvas, minimal: asks for a supplement" 200 "$(status admin POST "/tasks/$t4" '{"values":{"decision":"bo-sung","comment":"Ghi rõ hơn"}}')"
 supplement_of() { call nv.minh GET /requests | jq -r --arg pi "$pi4" '.[] | select(.process_instance_id==$pi) | .taskId // empty'; }
 s4=$(poll supplement_of)
-present "designer, minimal: the requester gets the supplement" "$s4"
-check "designer, minimal: resubmits" 200 "$(status nv.minh POST "/tasks/$s4" "$(jq -nc --arg t "$title4" '{values:{title:$t}}')")"
+present "canvas, minimal: the requester gets the supplement" "$s4"
+check "canvas, minimal: resubmits" 200 "$(status nv.minh POST "/tasks/$s4" "$(jq -nc --arg t "$title4" '{values:{title:$t}}')")"
 next_task() { local id; id=$(task_titled admin "$title4"); [ "$id" != "$t4" ] && echo "$id"; }
 t4b=$(poll next_task)
-present "designer, minimal: back at the approver after screening" "$t4b"
-check "designer, minimal: approves" 200 "$(status admin POST "/tasks/$t4b" '{"values":{"decision":"duyet"}}')"
-present "designer, minimal: a paper is issued" "$(newest_doc nv.minh "$before4")"
+present "canvas, minimal: back at the approver after screening" "$t4b"
+check "canvas, minimal: approves" 200 "$(status admin POST "/tasks/$t4b" '{"values":{"decision":"duyet"}}')"
+present "canvas, minimal: a paper is issued" "$(newest_doc nv.minh "$before4")"
 
 # Company shape: the staff member's unit head, or Ban Giám đốc for a person not in the staff list.
-check "designer: the company spec deploys" de-nghi-cong-ty "$(design $SPECS/company.json | jq -r .key)"
+check "canvas: the company spec deploys" de-nghi-cong-ty "$(design $SPECS/company.json | jq -r .key)"
 title5="Đề nghị công ty ($run)"
 d5=$(def_of nv.minh de-nghi-cong-ty)
 before5=$(docs_of nv.minh)
 pi5=$(call nv.minh POST /requests "$(jq -nc --arg p "$d5" --arg t "$title5" '{processId:$p, values:{title:$t, muc1:1000}}')" | jq -r .process_instance_id)
 t5=$(wait_task tp.hung "$title5")
-present "designer, company: the head of the unit gets the task" "$t5"
-check "designer, company: the head approves" 200 "$(status tp.hung POST "/tasks/$t5" '{"values":{"decision":"duyet"}}')"
-present "designer, company: approved by the head is enough for a paper" "$(newest_doc nv.minh "$before5")"
+present "canvas, company: the head of the unit gets the task" "$t5"
+check "canvas, company: the head approves" 200 "$(status tp.hung POST "/tasks/$t5" '{"values":{"decision":"duyet"}}')"
+present "canvas, company: approved by the head is enough for a paper" "$(newest_doc nv.minh "$before5")"
 title6="Đề nghị người ngoài danh sách ($run)"
 before6=$(docs_of admin)
 pi6=$(call admin POST /requests "$(jq -nc --arg p "$d5" --arg t "$title6" '{processId:$p, values:{title:$t, muc1:1000}}')" | jq -r .process_instance_id)
-check "designer, company: not in the staff list reads khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict admin "$pi6")"
+check "canvas, company: not in the staff list reads khong-du-dieu-kien" khong-du-dieu-kien "$(wait_verdict admin "$pi6")"
 t6=$(wait_task admin "$title6")
-present "designer, company: not in the staff list goes to ban-giam-doc" "$t6"
-check "designer, company: ban-giam-doc approves with a note" 200 "$(status admin POST "/tasks/$t6" '{"values":{"decision":"duyet","exceptionNote":"Gửi thay"}}')"
-present "designer, company: the exception issues a paper" "$(newest_doc admin "$before6")"
+present "canvas, company: not in the staff list goes to ban-giam-doc" "$t6"
+check "canvas, company: ban-giam-doc approves with a note" 200 "$(status bgd.an POST "/tasks/$t6" '{"values":{"decision":"duyet","exceptionNote":"Gửi thay"}}')"
+present "canvas, company: the exception issues a paper" "$(newest_doc admin "$before6")"
 
 # Try-out: typed values, own record, nothing left on the platform, and a personal source never read by a typed key.
-try5() { jq -c --argjson rest "$1" '{spec: .} + $rest' $SPECS/company.json; }
+try5() { jq -c --argjson g "$(graph_of $SPECS/company.json)" --argjson rest "$1" -n '{graph: $g, baseVersion: null} + $rest'; }
 values5='{"title":"x","muc1":1}'
-check "try: typed found goes to the head" buoc1Review "$(call admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{\"cb_found\":true,\"cb_nhom_truong_don_vi\":\"tp-x\"}}")" | jq -r '.steps[0].id')"
-check "try: my own record (none) goes to ban-giam-doc" buoc2Review "$(call admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{},\"useOwnRecord\":true}")" | jq -r '.steps[0].id')"
-check "try: a personal source is not read by a typed key" 400 "$(status admin POST /admin/builder/try "$(try5 "{\"values\":$values5,\"looked\":{},\"readKeys\":{\"cb\":\"nv.minh\"}}")")"
+walks() { jq -r '[.path[].node] | join(" ")'; }
+check "try: typed found goes to the head" true "$(call admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{\"cb\":{\"found\":true,\"columns\":{\"nhom_truong_don_vi\":\"tp-x\"}}}}")" | walks | grep -q buoc1Review && echo true || echo false)"
+own_walk=$(call admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{},\"useOwnRecord\":true}")" | walks)
+check "try: my own record (none) goes to ban-giam-doc" true "$(grep -q buoc2Review <<<"$own_walk" && ! grep -q buoc1Review <<<"$own_walk" && echo true || echo false)"
+check "try: a personal source is not read by a typed key" 400 "$(status admin POST /admin/canvas/try "$(try5 "{\"values\":$values5,\"looked\":{},\"readKeys\":{\"cb\":\"nv.minh\"}}")")"
 check "try: no draft table stays behind" 0 "$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow-dmn/dmn-repository/deployments?nameLike=nhap%25&size=100" | jq .total)"
 
 # A source unregistered under a running process: three failed lookups, one dead-letter job, the list says so, and moving
@@ -332,7 +350,7 @@ check "dead letter: the admin list marks the process with one job" 1 "$(POLL_TRI
 restore_source
 # Everyone the rest of the script calls: their tokens may have expired during the wait.
 tokens[admin]=$(token quan.tri); tokens[tp.hung]=$(token tp.hung); tokens[nv.minh]=$(token nv.minh)
-svc=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
+svc=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-bff --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r .access_token)
 job=$(curl -s -H "Authorization: Bearer $svc" "$GW/workflow/management/deadletter-jobs?processInstanceId=$pi7" | jq -r '.data[0].id // empty')
 present "dead letter: the job is found by its instance" "$job"
 check "dead letter: the job moves back" 204 "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $svc" -H 'Content-Type: application/json' -d '{"action":"move"}' "$GW/workflow/management/deadletter-jobs/$job")"
@@ -350,7 +368,7 @@ task4=$(wait_task tp.hung "$title4")
 present "the guard has an open task to read" "$task4"
 pdf=$(mktemp)
 curl -s -o "$pdf" -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc_id/pdf"
-if ADMIN_TOKEN=${tokens[admin]} STAFF_TOKEN=${tokens[nv.minh]} TASK_TOKEN=${tokens[tp.hung]} TASK_ID=$task4 DOC_ID=$doc_id PDF_FILE=$pdf node scripts/wording-guard.mjs; then
+if ADMIN_TOKEN=${tokens[admin]} STAFF_TOKEN=${tokens[nv.minh]} TASK_TOKEN=${tokens[tp.hung]} TASK_ID=$task4 DOC_ID=$doc_id PDF_FILE=$pdf node scripts/wording-guard.mts; then
   check "no school word anywhere" true true
 else
   check "no school word anywhere" true false
@@ -372,7 +390,7 @@ doc5=$(newest_doc nv.minh "$docs_now")
 present "the paper after the rename" "$doc5"
 pdf=$(mktemp)
 curl -s -o "$pdf" -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc5/pdf"
-text5=$(pdftotext -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
+text5=$(pdftotext -enc UTF-8 -layout "$pdf" - 2>/dev/null | tr '\n' ' ' | tr -s ' ')
 rm -f "$pdf"
 check "the new paper shows the new name" true "$(grep -qF "$NEW_ORG" <<<"$text5" && echo true || echo false)"
 check "the new paper shows the new word" true "$(grep -qF 'Nội dung phiếu yêu cầu' <<<"$text5" && echo true || echo false)"
@@ -382,7 +400,7 @@ check "the older paper keeps its name" "$ORG" "$(curl -s "$PUB/public/verify/$do
 check "the ledger still verifies" true "$(sql 'SELECT api.verify_ledger()' | jq -r .ok)"
 check "settings: restored at the end" 200 "$(restore)"
 check "settings: the name is ORG_NAME after the restore" "$ORG" "$(call admin GET /config | jq -r .orgName)"
-# --- 11. User administration: BFF /api/users* and the gateway's /identity/* (realm dxos only, dxos-users only).
+# --- 11. User administration: BFF /api/users* and the gateway's /identity/* (realm placetflow only, placetflow-users only).
 GW=$PUB
 KC_ADMIN=$(curl -s "$KC_ADMIN_URL/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli \
   -d username=admin --data-urlencode "password=$KEYCLOAK_ADMIN_PASSWORD" | jq -r '.access_token // empty')
@@ -390,18 +408,18 @@ present "users: the Keycloak master admin signs in" "$KC_ADMIN"
 kca() { curl -s -H "Authorization: Bearer $(master_token)" -H 'Content-Type: application/json' "$@"; }
 drop_users() { # the e2e.* accounts may be left by an earlier run or a failed one
   local n id
-  for n in e2e.tam e2e.tam2 e2e.x; do
-    id=$(kca "$KC_ADMIN_URL/admin/realms/dxos/users?username=$n&exact=true" | jq -r '.[0].id // empty')
-    [ -z "$id" ] || kca -X DELETE "$KC_ADMIN_URL/admin/realms/dxos/users/$id" -o /dev/null
+  for n in e2e.tam e2e.tam2 e2e.x service-account-e2e; do
+    id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=$n&exact=true" | jq -r '.[0].id // empty')
+    [ -z "$id" ] || kca -X DELETE "$KC_ADMIN_URL/admin/realms/placetflow/users/$id" -o /dev/null
   done
 }
 drop_users
 trap drop_users EXIT
-BFF_TOKEN=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-bff \
+BFF_TOKEN=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-bff \
   --data-urlencode "client_secret=$BFF_CLIENT_SECRET" | jq -r '.access_token // empty')
-present "users: the dxos-bff service token" "$BFF_TOKEN"
+present "users: the placetflow-bff service token" "$BFF_TOKEN"
 idstatus() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $1" "$GW/identity/users"; }
-check "users: gateway /identity refuses the dxos-bff token" 403 "$(idstatus "$BFF_TOKEN")"
+check "users: gateway /identity refuses the placetflow-bff token" 403 "$(idstatus "$BFF_TOKEN")"
 check "users: gateway /identity refuses a normal user token" 403 "$(idstatus "${tokens[nv.minh]}")"
 master=$(idstatus "$KC_ADMIN")
 check "users: gateway /identity refuses the master admin token" true "$([ "$master" = 401 ] || [ "$master" = 403 ] && echo true || echo false)"
@@ -416,7 +434,7 @@ check "users: an unknown role is refused" 400 "$(status admin POST /users '{"use
 check "users: a bad username is refused" 400 "$(status admin POST /users '{"username":"A B","firstName":"T","lastName":"E","email":"e2e.tam2@example.org","roles":[]}')"
 check "users: an account without an email is refused" 400 "$(status admin POST /users '{"username":"e2e.tam2","firstName":"T","lastName":"E","email":"","roles":[]}')"
 # A permanent password through the admin API, so the account can get a token like any other user.
-kca -X PUT "$KC_ADMIN_URL/admin/realms/dxos/users/$tam_id/reset-password" -o /dev/null \
+kca -X PUT "$KC_ADMIN_URL/admin/realms/placetflow/users/$tam_id/reset-password" -o /dev/null \
   -d "$(jq -nc --arg p "$DEMO_USER_PASSWORD" '{type:"password",value:$p,temporary:false}')"
 tokens[e2e.tam]=$(token e2e.tam)
 present "users: e2e.tam signs in" "${tokens[e2e.tam]}"
@@ -441,23 +459,23 @@ check "users: search shows only the nhan-vien role" '["nhan-vien"]' "$(jq -c '.r
 check "users: no service account in the list" 0 "$(call admin GET '/users?q=service-account' | jq '.rows | length')"
 qt_id=$(call admin GET '/users?q=quan.tri' | jq -r '[.rows[]|select(.username=="quan.tri")][0].id')
 check "users: quan.tri cannot lock themselves" 400 "$(status admin POST "/users/$qt_id/enabled" '{"enabled":false}')"
-qt_on=$(kca "$KC_ADMIN_URL/admin/realms/dxos/users/$qt_id" | jq -r '.enabled')
-[ "$qt_on" = true ] || kca -X PUT "$KC_ADMIN_URL/admin/realms/dxos/users/$qt_id" -o /dev/null -d '{"enabled":true}'
+qt_on=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users/$qt_id" | jq -r '.enabled')
+[ "$qt_on" = true ] || kca -X PUT "$KC_ADMIN_URL/admin/realms/placetflow/users/$qt_id" -o /dev/null -d '{"enabled":true}'
 check "users: quan.tri is still enabled after the self-lock probe" true "$qt_on"
 drop_users
 trap 'drop_users; drop_roles' EXIT
 check "users: e2e.tam is removed at the end" 0 "$(call admin GET '/users?q=e2e.tam' | jq '.rows | length')"
 
-# The identity allowlist for the account that runs the screens (dxos-users), and the role admin through the BFF.
-USERS_TOKEN=$(curl -s $KC/realms/dxos/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=dxos-users \
+# The identity allowlist for the account that runs the screens (placetflow-users), and the role admin through the BFF.
+USERS_TOKEN=$(curl -s $KC/realms/placetflow/protocol/openid-connect/token -d grant_type=client_credentials -d client_id=placetflow-users \
   --data-urlencode "client_secret=$USERS_CLIENT_SECRET" | jq -r '.access_token // empty')
-present "identity: the dxos-users service token" "$USERS_TOKEN"
+present "identity: the placetflow-users service token" "$USERS_TOKEN"
 gw() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2"; }
-gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it
-  local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" "$GW/identity$2")
+gwx() { # refused by the gateway itself (403 and its own message), not by Keycloak behind it; $3 is an optional JSON body
+  local out; out=$(curl -s -w '\n%{http_code}' -X "$1" -H "Authorization: Bearer $USERS_TOKEN" ${3:+-H 'Content-Type: application/json' -d "$3"} "$GW/identity$2")
   [ "${out##*$'\n'}" = 403 ] && grep -qF 'identity path not allowed' <<<"$out" && echo 403 || echo "not refused by the gateway: ${out//$'\n'/ }"
 }
-minh_id=$(kca "$KC_ADMIN_URL/admin/realms/dxos/users?username=nv.minh&exact=true" | jq -r '.[0].id')
+minh_id=$(kca "$KC_ADMIN_URL/admin/realms/placetflow/users?username=nv.minh&exact=true" | jq -r '.[0].id')
 check "identity: GET /users" 200 "$(gw GET /users)"
 check "identity: GET /roles" 200 "$(gw GET /roles)"
 check "identity: GET /roles/nhan-vien/users" 200 "$(gw GET /roles/nhan-vien/users)"
@@ -469,10 +487,16 @@ check "identity: DELETE on a user is refused" 403 "$(gwx DELETE "/users/$minh_id
 check "identity: an extra path segment is refused" 403 "$(gwx GET "/users/$minh_id/groups")"
 check "identity: a non-uuid id is refused" 403 "$(gwx GET /users/abc)"
 check "identity: a 61-character role code is refused" 403 "$(gwx GET "/roles/$(printf 'a%.0s' $(seq 61))")"
+check "identity: a new role bundling admin roles is refused" 403 \
+  "$(gwx POST /roles '{"name":"e2e-gop","composite":true,"composites":{"client":{"realm-management":["manage-users"]}}}')"
+check "identity: a new user carrying a password is refused" 403 "$(gwx POST /users '{"username":"e2e.x","credentials":[{"type":"password","value":"x"}]}')"
+check "identity: a user update with attributes is refused" 403 "$(gwx PUT "/users/$minh_id" '{"username":"nv.minh","attributes":{"x":["y"]}}')"
+check "identity: a role body that is not JSON is refused" 403 "$(gwx POST /roles 'name=e2e-x')"
+check "identity: a service-account-* user is refused" 403 "$(gwx POST /users '{"username":"Service-Account-e2e"}')"
 
 rr=$(call admin POST /role-admin '{"ten":"E2E Kế toán","phong_ban":"E2E"}')
 check "roles: creating E2E Kế toán gives the code e2e-ke-toan" e2e-ke-toan "$(jq -r .ma <<<"$rr")"
-check "roles: it exists in Keycloak" 200 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/dxos/roles/e2e-ke-toan")"
+check "roles: it exists in Keycloak" 200 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/placetflow/roles/e2e-ke-toan")"
 check "roles: the list shows it as custom" custom "$(call admin GET /role-admin | jq -r '.rows[]|select(.ma=="e2e-ke-toan")|.kind')"
 check "roles: renaming it" 200 "$(status admin PUT /role-admin/e2e-ke-toan '{"ten":"E2E Kế toán trưởng","phong_ban":"E2E"}')"
 check "roles: the new name is stored" "E2E Kế toán trưởng" "$(sql "SELECT ten FROM api.vai_tro WHERE ma='e2e-ke-toan'")"
@@ -481,7 +505,7 @@ check "roles: a unit's role is renamed on the Units page" 400 "$(status admin PU
 check "roles: staff may not use role admin" 403 "$(status nv.minh GET /role-admin)"
 drop_roles
 check "roles: e2e-ke-toan is removed at the end" 0 "$(sql "SELECT count(*) FROM api.vai_tro WHERE ma LIKE 'e2e-%'")"
-check "roles: and gone from Keycloak" 404 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/dxos/roles/e2e-ke-toan")"
+check "roles: and gone from Keycloak" 404 "$(kca -o /dev/null -w '%{http_code}' "$KC_ADMIN_URL/admin/realms/placetflow/roles/e2e-ke-toan")"
 
 [ "$fail" = 0 ] && echo "All checks passed" || echo "Some checks FAILED"
 exit $fail

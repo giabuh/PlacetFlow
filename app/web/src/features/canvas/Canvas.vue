@@ -1,0 +1,1011 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The canvas designer screen: one graph in model/graph-state.ts, edited by the board, the inspector and the process dialog
+     through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
+     POST …/canvas/check, since web code does not import from app/server at run time. -->
+<script setup lang="ts">
+import { computed, inject, nextTick, provide, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType, type Ref } from 'vue'
+import type { CanvasAssistantNote, CanvasCheckResponse, CanvasFromSpecResponse, CanvasOpenResponse, CanvasProcessResponse, CanvasReadinessResponse, CanvasTemplateItem, CanvasTemplatesResponse, CanvasTryBatchResponse, CanvasTryResponse, NhapDetailResponse } from '../../../../server/canvas/types.ts'
+import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
+import { api } from '../../core/api.ts'
+import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
+import UiAlert from '../../ui/UiAlert.vue'
+import UiButton from '../../ui/UiButton.vue'
+import UiDialog from '../../ui/UiDialog.vue'
+import UiPanel from '../../ui/UiPanel.vue'
+import FlowDiagram from '../../ui/FlowDiagram.vue'
+import { defaultManager } from './model/managers.ts'
+import { CHECK_AFTER_MS, debounce } from '../../core/debounce.ts'
+import { createPreview } from './model/preview-state.ts'
+import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer, type DeployConflict, type DraftRecord, type RestoreOffer } from './model/session.ts'
+import { sameDraft } from './model/graph-equal.ts'
+import DeployDialog from './components/DeployDialog.vue'
+import { createGraphState } from './model/graph-state.ts'
+import { livePlugins, newGraph, titleOf } from './model/blocks.ts'
+import { applyOps, moveOps } from './model/ops.ts'
+import { autoLayout } from './model/layout.ts'
+import { historyShortcut } from './model/board-events.ts'
+import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps, type FoldedStep } from './model/groups.ts'
+import { loadLayout, withLayout } from './model/group-actions.ts'
+import { sizeOps } from './model/summary.ts'
+import CanvasBoard from './components/CanvasBoard.vue'
+import Palette from './components/Palette.vue'
+import Inspector from './components/Inspector.vue'
+import GroupPanel from './components/GroupPanel.vue'
+import ProcessInfoDialog from './components/ProcessInfoDialog.vue'
+import StatusBar from './components/StatusBar.vue'
+import FindingList from './components/FindingList.vue'
+import RunLog from './components/RunLog.vue'
+import RunResultCard from './components/RunResultCard.vue'
+import StartCard from './components/StartCard.vue'
+import ReadinessCard from './components/ReadinessCard.vue'
+import CanvasAssistant from './components/CanvasAssistant.vue'
+import AssistantNotes from './components/AssistantNotes.vue'
+import TryPanel from './components/TryPanel.vue'
+import DataPanel from './components/DataPanel.vue'
+import ImportDialog from './components/ImportDialog.vue'
+import { clearGoiY, readGoiY, saveGoiY } from './model/assistant.ts'
+import { convertOldDraft } from './model/old-draft.ts'
+import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.ts'
+import { revealOrder } from './model/flow-view.ts'
+import { ackKey } from './model/fixes.ts'
+import { resolveFindingTarget } from './model/finding-guide.ts'
+import { cleanText } from './model/text.ts'
+import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.ts'
+import { cleanWhy, pathUpTo } from './model/try-state.ts'
+import { readPicked } from './model/zip-read.ts'
+import type { BoardOverlay, CanvasCatalog, CanvasCatalogRole, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasProcessMeta, GraphOp, PathView, PathViewStep, StorageLike, SuggestResponse } from './model/types.ts'
+import type { CanvasBoardExpose, HandoffPayload, ImportAnswer, RunLine, RunState, TryCoverageEvent, TryPlayEvent } from './components/types.ts'
+import type { FocusTarget } from './forms/form-props.ts'
+
+type LiveCatalog = CanvasCatalog & { roles: CanvasCatalogRole[] }
+type CanvasOffer = RestoreOffer & { draft: DraftRecord & { graph: CanvasGraph } }
+type CanvasGoiY = { notes: CanvasAssistantNote[]; aiCriteria: string[]; aiNgoai?: boolean }
+type ActiveTryRun = Omit<TryPlayEvent, 'view'> & { view: Omit<PathView, 'steps'> & { steps: FoldedStep<PathViewStep>[] }; total: number }
+type ApiErrorLike = { message?: string; status?: number; body?: { findings?: CanvasFinding[] } }
+
+const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, userRoles: { type: Array as PropType<string[]>, required: true }, username: { type: String, required: true }, busy: String })
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
+const refresh = inject(REFRESH)!
+provide('legacyTheme', true)
+
+// Read once: a window widened later must not turn a phone's read-only page into a board that skipped the draft offer.
+const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)').matches : true
+
+const catalog = shallowRef<LiveCatalog | null>(null)
+watch(catalog, (c) => { livePlugins.value = c?.plugins ?? [] }) // the palette and drops read the installed plugins
+const store = createGraphState({ graph: newGraph({ managers: [] }) })
+const state = shallowRef(store.get())
+// Undo and redo from the keyboard work wherever focus is on this page, not only inside the board.
+function onHistoryKey(e: KeyboardEvent) {
+  const r = editable.value && historyShortcut(e)
+  if (!r) return
+  e.preventDefault()
+  store[r]()
+}
+onMounted(() => document.addEventListener('keydown', onHistoryKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onHistoryKey))
+const held = ref(false)
+const baseVersion = ref<number | null>(null)
+const bundled = ref(false)
+const originalName = ref('')
+const running = ref(0)
+const loadError = ref('')
+const keyStatus = ref('new')
+const replaces = shallowRef<{ version: number; running: number } | null>(null)
+const renamed = shallowRef<{ from: string; to: string } | null>(null)
+const answeredOnce = ref(false)
+const checkFailed = ref(false)
+const offer = shallowRef<CanvasOffer | null>(null)
+// A draft an AI assistant built on the server (?ban-nhap=): while it is fetched or the person is asked, the browser-draft offer stays hidden.
+const serverWait = ref(wide && !props.processKey && !!props.serverDraft)
+const serverAsk = shallowRef<NhapDetailResponse | null>(null)
+const serverError = ref('')
+const conflict = shallowRef<DeployConflict | null>(null)
+const openNewerError = ref('')
+const overwrites = ref<number | null>(null)
+const confirming = ref(false)
+const deployError = ref('')
+// What the draft changes for a process already deployed (POST /api/thay-doi/:key/nhap), shown in the deploy confirm. A failure
+// is said there and does not block the deploy.
+const impact = shallowRef<ThayDoiImpactResponse | null>(null)
+const impactError = ref('')
+const listOpen = ref(false)
+const listNotice = ref('')
+const infoOpen = ref(false)
+const infoTarget = shallowRef<FocusTarget | null>(null)
+const saved = ref(false)
+const saveFailed = ref(false)
+const board = ref<CanvasBoardExpose>(null!)
+// P5: the start card, the assistant, the modes (try, data, path: at most one), the reveal, fixes, notes and import.
+const started = ref(false)
+const startError = ref('')
+const readiness = shallowRef<CanvasReadinessResponse | null | undefined>(undefined) // undefined until answered; null when the read failed
+const side = ref<'assistant' | 'try' | null>(null) // the right-hand card: 'assistant' or 'try'
+const assistantText = ref('')
+const assistantRun = ref(0)
+const assistantError = ref('')
+// While the AI draws, its card leaves the corner for the middle of the board (dimmed behind it), glowing; it fades out once the
+// draft is placed. A failed or stopped run stays in the middle with its buttons until closed.
+const assistantPhase = ref('idle') // from CanvasAssistant: 'idle' | 'working' | 'result'
+const handingOff = ref(false)
+const fading = ref(false)
+const FADE_MS = 500
+const goiY = shallowRef<CanvasGoiY | null>(null)
+const dataOpen = ref(false)
+const dataVariable = ref<string | null>(null)
+const tryRun = shallowRef<ActiveTryRun | null>(null) // the run on the board: { name, answer, view, ok } from the try panel
+const runState = ref<RunState | null>(null) // the player's { index, phase, paused, stepMode, done, speed }, from the board
+const coverage = shallowRef<TryCoverageEvent | null>(null) // { uncovered: edge ids, note } after "Chạy hết"
+const wantStep = ref(false) // "Từng bước" stays on from one run to the next
+const pathMark = shallowRef<{ path: string[]; selection: string | null } | null>(null) // { path, selection }: cleared when the selection moves from where it was set, or on an edit
+const revealShown = shallowRef<Set<string> | null>(null)
+const revealCount = ref(0)
+const acknowledged = ref(new Set<string>()) // this session only: never saved, reset on every open
+const fixStale = ref(false)
+const importOpen = ref(false)
+const importEntry = ref('')
+const importAnswer = shallowRef<ImportAnswer | null>(null)
+// The graph the last check answer was adopted as: a fix is ops against that graph only (Decision 2).
+let answered: CanvasGraph | null = null
+// focusNode already centres the block it selects; a reveal pan then would cut its zoom short.
+let focusing = false
+// A pointer click may be the first half of a double-click: its reveal pan waits so the second click still lands on the block.
+let clickPanTimer: ReturnType<typeof setTimeout> | null = null
+let byPointer = false
+const pickBlock = (id: string | null) => { byPointer = true; store.select(id); byPointer = false }
+
+// Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
+const DRAFT = { payloadKey: 'graph', same: sameDraft as (a: unknown, b: unknown) => boolean }
+const draftStoreKey = draftKey(props.username, props.processKey, 'canvas')
+// Merely reading localStorage throws where the browser blocks it. Every use below is guarded, so a blocked one acts as a full one.
+const storage = (() => { try { return localStorage } catch { return null } })() as StorageLike
+const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { saveFailed.value = false; saved.value = true } })
+let autosave = makeAutosave()
+// The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
+const describedKey = `${DESCRIBE_KEY}${props.describe}`
+const describedRaw = (() => {
+  if (!wide || props.processKey || !props.describe) return ''
+  try { return storage?.getItem(describedKey) ?? '' } catch { return '' }
+})()
+// What the pack page's small canvas already drew (the assistant's answer): drawn the same again, with no new AI call.
+const handed: HandoffPayload | null = (() => {
+  try { const v = JSON.parse(describedRaw); return v && typeof v === 'object' && v.spec && typeof v.spec === 'object' ? v : null } catch { return null }
+})()
+const described = handed ? '' : cleanText(describedRaw).trim()
+const forgetGoiY = () => { clearGoiY(storage!, draftStoreKey); goiY.value = null }
+const dropDraft = () => { dropStored(storage!, draftStoreKey); goiY.value = null }
+let mounted = true
+onBeforeUnmount(() => { mounted = false; stopReveal() })
+
+const graph = computed(() => state.value.graph)
+const viewOnly = computed(() => state.value.viewOnly)
+const editable = computed(() => held.value && wide && viewOnly.value === null)
+const creating = computed(() => baseVersion.value === null)
+const errors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
+const warnings = computed(() => state.value.findings.filter((f) => f.severity === 'warning').map((f) => f.message))
+const inspector = ref<{ openSetup: (target?: FocusTarget | null) => void } | null>(null)
+// A double-click on a block: select it, then open its setup dialog once the panel is there.
+async function openSetup(id: string) {
+  clearTimeout(clickPanTimer!)
+  store.select(id)
+  await nextTick()
+  inspector.value?.openSetup()
+  board.value?.revealNode?.(id)
+}
+// Single-item behaviour (inspector, reveal, path marks) applies only when exactly one thing is selected.
+const single = computed(() => (state.value.selection.length === 1 ? state.value.selection[0] : null))
+const selected = computed(() => graph.value.nodes.find((n) => n.id === single.value) ?? null)
+// A selected collapsed group (`group:<id>`) has its own panel, in the inspector's place.
+const selectedGroup = computed(() => groupsOf(graph.value).find((g) => g.collapsed && groupNodeId(g.id) === single.value) ?? null)
+const panelOpen = computed(() => !!(selected.value || selectedGroup.value))
+// Group edits lay the graph out again in the same undo step; "open the group and pick a member" ends with the member selected.
+const groupEdit = (ops: GraphOp[]) => dispatch(withLayout(graph.value, ops))
+// The members are board nodes, which take no focus, so after the panel goes the board does.
+async function openGroup() {
+  groupEdit(toggleGroupOps(graph.value, selectedGroup.value!.id))
+  await nextTick()
+  board.value?.focus?.()
+}
+async function pickMember(id: string) {
+  const gid = selectedGroup.value?.id
+  if (gid) groupEdit(toggleGroupOps(graph.value, gid))
+  store.select(id)
+  await nextTick()
+  board.value?.focus?.()
+}
+function closeGroup() {
+  store.select(null)
+  board.value?.focus?.()
+}
+const conflictIs = computed(() => (conflict.value ? conflictKind(conflict.value, baseVersion.value) : ''))
+const processName = computed(() => graph.value.process.name || `${T('quyTrinh')} chưa đặt tên`)
+const isNew = computed(() => baseVersion.value === null && !props.processKey)
+const showStart = computed(() => isNew.value && !started.value)
+const visibleFindings = computed(() => state.value.findings.filter((f) => !acknowledged.value.has(ackKey(f))))
+const blockNotes = computed(() => {
+  const out: Record<string, number> = {}
+  for (const n of goiY.value?.notes ?? []) if (n.node != null) out[n.node] = (out[n.node] ?? 0) + 1
+  return out
+})
+const looseNotes = computed(() => (goiY.value?.notes ?? []).filter((n) => n.node == null))
+const blockTotal = computed(() => graph.value.nodes.length)
+// The board takes one overlay; the reveal wins while it runs.
+const overlay = computed((): BoardOverlay | null => {
+  if (revealShown.value) return { mode: 'reveal', shown: revealShown.value }
+  if (side.value === 'try' && tryRun.value) {
+    const { index = 0, phase = 'pulse', done = false } = runState.value ?? {}
+    const up = pathUpTo(tryRun.value.view, done ? null : index)
+    // The way out of the block the dot is on is taken only once the dot is on it.
+    const out = tryRun.value.view.steps[index]?.edge
+    if (!done && phase !== 'travel' && out) { up.edges = new Set(up.edges); up.edges.delete(out) }
+    return { mode: 'try', ...up, current: done ? null : tryRun.value.view.steps[index]?.node ?? null }
+  }
+  if (side.value === 'try' && coverage.value) return { mode: 'coverage', uncovered: coverage.value.uncovered }
+  if (dataOpen.value && dataVariable.value) return { mode: 'data', variable: dataVariable.value }
+  if (pathMark.value) return { mode: 'path', path: pathMark.value.path }
+  return null
+})
+const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : saved.value ? 'Bản nháp · đã lưu' : ''))
+const conflictBox = ref<HTMLElement | null>(null)
+const checkFailedBox = ref<HTMLElement | null>(null)
+async function reveal(box: Ref<HTMLElement | null>) {
+  await nextTick()
+  box.value?.scrollIntoView({ block: 'start' })
+  box.value?.focus({ preventScroll: true })
+}
+watch(conflict, (found) => { if (found) reveal(conflictBox) }, { flush: 'post' })
+
+// Only an edit (an op, undo or redo) writes a draft and asks the server; opening, a check's answer and a restore do neither.
+store.onChange((snap, { committed }) => {
+  const after = snap.selection.length === 1 ? snap.selection[0] : null
+  const moved = snap.selection.join() !== state.value.selection.join()
+  state.value = snap
+  if (pathMark.value && (committed || after !== pathMark.value.selection)) pathMark.value = null
+  // Spec §4: the board pans so a block just selected stays in view beside the inspector (a no-op for an edge or a note).
+  if (moved) clearTimeout(clickPanTimer!)
+  if (moved && after && !focusing) {
+    if (byPointer) clickPanTimer = setTimeout(() => board.value?.revealNode?.(after), 300)
+    else board.value?.revealNode?.(after)
+  }
+  if (!committed) return
+  listNotice.value = ''
+  started.value = true // an edit under the start card shows the board it changed
+  // The dry-run answered about the graph before this edit; the reveal showed a graph an undo may have taken back.
+  clearRun()
+  stopReveal()
+  saveDraft()
+  check.schedule()
+})
+// Card sizes follow the summary, so the same undo step carries the size changes of the blocks it touched.
+const withSizes = (ops: GraphOp[]): GraphOp[] => { try { return catalog.value ? [...ops, ...sizeOps(applyOps(graph.value, ops), catalog.value)] : ops } catch (err) { console.warn('canvas: card sizes not synced', (err as Error).message); return ops } }
+const dispatch = (ops: GraphOp[] | null | undefined) => { if (ops?.length) store.dispatch(withSizes(ops)) }
+
+const readProcess = (key: string) => api<CanvasProcessResponse>(`/admin/canvas/process/${encodeURIComponent(key)}`)
+const viewOnlyReasonOf = (answer: CanvasProcessResponse) => answer.graph.viewOnly!.reasons.join(' ')
+function holdProcess(answer: CanvasProcessResponse) {
+  baseVersion.value = answer.version
+  bundled.value = answer.bundled === true
+  running.value = answer.running
+  originalName.value = answer.graph.process.name
+  store.replace({ graph: answer.graph, viewOnly: answer.graph.viewOnly, diagram: answer.diagram })
+  // A package with no diagram positions is laid out once; that is no edit, so it is neither an undo step nor a draft.
+  layoutOnce(answer.graph)
+}
+// Groups too: a collapsed one sits at its first member's stored place, which leaves a gap in a bundled process's row.
+function layoutOnce(g: CanvasGraph) {
+  const laid = loadLayout(g)
+  if (laid) store.adopt(laid)
+}
+async function load() {
+  catalog.value = await api<LiveCatalog>('/admin/builder/catalog')
+  if (!props.processKey) {
+    const manager = defaultManager(props.userRoles, catalog.value.roles)
+    store.replace({ graph: newGraph({ managers: manager ? [manager] : [] }) })
+    if (readiness.value === undefined) api<CanvasReadinessResponse>('/admin/canvas-readiness').then((d) => { readiness.value = d }, () => { readiness.value = null })
+    return
+  }
+  holdProcess(await readProcess(props.processKey))
+}
+// Only on opening. A draft that is not a canvas graph is dropped, not offered.
+const usableDraft = () => readDraft(storage!, draftStoreKey, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
+function offerDraft() {
+  if (viewOnly.value !== null) return
+  offer.value = restoreOffer(usableDraft(), props.processKey ? { graph: graph.value, version: baseVersion.value! } : null, DRAFT) as CanvasOffer | null
+  if (!offer.value && props.processKey) dropDraft()
+}
+// The retired form's draft becomes a canvas draft before the offer. Only an editable board on a computer: nothing is read or dropped elsewhere.
+const convertError = ref('')
+async function convertOld() {
+  if (!wide || viewOnly.value !== null) return
+  const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: draftStoreKey, ask: (body) => api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body }) })
+  convertError.value = (done as { failed?: string })?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${(done as { failed?: string }).failed}` : ''
+}
+const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
+// One load at a time: a second answer arriving after the person began drawing would overwrite what was drawn.
+let loading: Promise<void> | null = null
+const open = () => {
+  loading ??= run('Đang mở…', async () => {
+    loadError.value = ''
+    try {
+      await load()
+    } catch (e) {
+      loadError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
+      // The process is gone, and the draft may be all that is left of it. Any other failure may pass, so the draft just waits.
+      if ((e as ApiErrorLike)?.status === 404 && catalog.value && wide) {
+        await convertOld()
+        offer.value = restoreOffer(usableDraft(), null, DRAFT) as CanvasOffer | null
+      }
+      return
+    }
+    // Held only once the offer is decided, so the board never shows the server graph for a moment before the offer.
+    // A phone only shows the diagram, so a draft is neither offered nor dropped there.
+    if (wide) {
+      await convertOld()
+      offerDraft()
+    }
+    // Read before the board is held, so nothing can be edited in the meantime and then replaced by the hand-over.
+    let fetched: NhapDetailResponse | null = null
+    if (serverWait.value) {
+      try { fetched = await api<NhapDetailResponse>(`/admin/canvas/nhap/${encodeURIComponent(props.serverDraft!)}`) } catch (e) { serverError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'; serverWait.value = false }
+    }
+    if (!mounted) return
+    held.value = true
+    // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
+    if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
+    else if (props.draft === 'tiep' && offer.value) restore()
+    else if (!offer.value) { preview(); startDescribed() }
+  }).finally(() => { loading = null })
+  return loading
+}
+
+// The race is in model/preview-state.ts: an answer applies only to the graph it was asked about, else the current one is asked.
+let listAfterDraw = false
+let drawnFromPack = false
+const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }, CanvasCheckResponse>({
+  wireOf: () => (editable.value ? { graph: graph.value, baseVersion: baseVersion.value } : null),
+  ask: (wire) => api<CanvasCheckResponse>('/admin/canvas/check', { method: 'POST', body: wire }),
+  onAnswer(answer) {
+    checkFailed.value = false
+    answeredOnce.value = true
+    keyStatus.value = answer.keyStatus
+    replaces.value = answer.replaces
+    renamed.value = answer.renamed
+    store.adopt(answer.graph)
+    answered = store.get().graph
+    fixStale.value = false
+    store.setAnswer(answer)
+    // After an AI drawing the errors are what is left to do: shown at once, and told to the pack card it came from.
+    if (listAfterDraw) { listAfterDraw = false; if (errors.value.length) listOpen.value = true }
+    if (drawnFromPack) tellPack('drawn', graph.value.process, [...new Set(errors.value.map((f) => f.message))])
+  },
+  onFail() { checkFailed.value = true },
+  alive: () => mounted,
+})
+// What is stored carries what the confirm screen must still say: the version this draft was told it replaces.
+const saveDraft = () => {
+  // Not saved again until this write lands.
+  saved.value = false
+  autosave.schedule({ graph: graph.value, baseVersion: baseVersion.value, ...(overwrites.value !== null && { overwrites: overwrites.value }) })
+}
+const check = debounce(() => preview(), CHECK_AFTER_MS)
+const leave = () => autosave.flush()
+addEventListener('pagehide', leave)
+onBeforeUnmount(() => {
+  removeEventListener('pagehide', leave)
+  check.cancel()
+  leave()
+})
+// A phone cannot draw: creating there has nothing to show.
+if (wide || props.processKey) open()
+// "Làm mới" must not throw away what is drawn: with a graph open only the catalog is read again.
+watch(inject(RELOAD)!, () => (held.value ? reloadCatalog() : open()))
+// The graph was replaced wholesale: what the server said belongs to the old one.
+function startOver() {
+  check.cancel()
+  preview.forget()
+  answeredOnce.value = false
+  checkFailed.value = false
+  keyStatus.value = 'new'
+  replaces.value = null
+  renamed.value = null
+  listOpen.value = false
+  saved.value = false
+  saveFailed.value = false
+  answered = null
+  fixStale.value = false
+  acknowledged.value = new Set()
+  stopReveal()
+  setMode(null)
+  side.value = null
+  preview()
+}
+function restore() {
+  started.value = true
+  goiY.value = readGoiY(storage!, draftStoreKey) as CanvasGoiY | null
+  store.replace({ graph: offer.value!.draft.graph })
+  held.value = true
+  baseVersion.value = offer.value!.draft.baseVersion
+  overwrites.value = offer.value!.overwrites
+  offer.value = null
+  loadError.value = ''
+  startOver()
+  startDescribed()
+}
+// Once answered, a reload must not hand the draft over again: the address loses ban-nhap (a replace, not a new entry).
+function answerServer(draft: NhapDetailResponse | null) {
+  serverAsk.value = null
+  serverWait.value = false
+  history.replaceState(null, '', routeOf('canvas'))
+  if (!draft) return restore()
+  started.value = true
+  preview()
+  handoff({ spec: draft.spec, notes: draft.notes, aiCriteria: draft.aiCriteria, ghi: draft.ghi, aiNgoai: true })
+}
+const replaceWithServer = () => { const draft = serverAsk.value; dropDraft(); offer.value = null; answerServer(draft) }
+function discard() {
+  dropDraft()
+  offer.value = null
+  preview()
+  startDescribed()
+}
+// A link from the pack's AI suggestions: the description runs once, so a reload does not draw it again.
+let describedDone = false
+// Opened from the pack's suggestions: back and a deploy lead there, to draw the next one.
+const back = described || handed ? { to: 'settings', name: 'Cài đặt', label: 'Về Cài đặt' } : { to: 'admin', name: `Quản lý ${t('quyTrinh')}`, label: `Về danh sách ${t('quyTrinh')}` }
+// Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
+function tellPack(state: string, process: CanvasProcessMeta, todo?: string[]) {
+  if (!describedDone) return
+  try {
+    const c = new BroadcastChannel(DRAW_CHANNEL)
+    c.postMessage({ id: props.describe, state, name: process.name, key: process.key, ...(todo && { todo }) })
+    c.close()
+  } catch { /* an old browser: the card just keeps its state */ }
+}
+function startDescribed() {
+  if ((!described && !handed) || describedDone) return
+  describedDone = true
+  try { storage?.removeItem(describedKey) } catch { /* it is only read once per page anyway */ }
+  history.replaceState(null, '', routeOf('canvas'))
+  if (!handed) return openAssistant(described)
+  started.value = true
+  handoff(handed)
+}
+
+// The modes that colour the board: opening one closes the others.
+function setMode(mode: 'try' | 'data' | 'path' | null) {
+  if (mode !== 'try' && side.value === 'try') side.value = null
+  if (mode !== 'try') clearRun()
+  if (mode !== 'data') { dataOpen.value = false; dataVariable.value = null }
+  if (mode !== 'path') pathMark.value = null
+}
+function toggleTry() {
+  if (side.value === 'try') { setMode(null); return }
+  setMode('try')
+  listOpen.value = false
+  side.value = 'try'
+  store.select(null) // the inspector covers the right-hand card
+}
+const askTry = (body: unknown) => api<CanvasTryResponse>('/admin/canvas/try', { method: 'POST', body })
+const askBatch = (body: unknown) => api<CanvasTryBatchResponse>('/admin/canvas/try-batch', { method: 'POST', body })
+function clearRun() {
+  board.value?.run?.stop()
+  tryRun.value = null
+  runState.value = null
+  coverage.value = null
+}
+async function onPlay(info: TryPlayEvent | null) {
+  clearRun()
+  if (!info) return
+  // The dot and the log see a collapsed group as one block: its consecutive steps are folded into one.
+  const view = { ...info.view, steps: foldSteps(graph.value, info.view.steps) }
+  tryRun.value = { ...info, view, total: info.view.steps.length }
+  await nextTick()
+  board.value?.startRun?.(view.steps, { step: wantStep.value })
+}
+const onCoverage = (c: TryCoverageEvent | null) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c) board.value?.fit?.() }
+const nameOfBlock = (id: string | undefined) => { const n = graph.value.nodes.find((x) => x.id === id); return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : '' }
+const lineOf = (s: PathViewStep): RunLine => {
+  const why = cleanWhy(s.why)
+  return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port! }
+}
+// A folded group is one line, "↻ Kiểm tra lại", with its member steps indented under it.
+const runLines = computed((): RunLine[] => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
+  if (!s.members) return lineOf(s)
+  const auto = groupsOf(graph.value).find((g) => g.id === s.group)?.auto
+  return { name: `${auto ? '↻' : '▣'} ${s.name}`, why: '', portLabel: '', port: s.port!, children: s.members.map(lineOf) }
+}))
+const cardText = computed(() => {
+  const a = tryRun.value?.answer
+  if (!a) return ''
+  return a.outcome === 'stopped' ? `Dừng ở ${nameOfBlock(a.stoppedAt?.node)}: ${a.stoppedAt?.message ?? ''}` : `Kết thúc: ${nameOfBlock(tryRun.value!.view.steps.at(-1)?.node)}`
+})
+function setStepMode(on: boolean) { wantStep.value = on; board.value?.run?.setStep(on) }
+function toggleData() {
+  if (dataOpen.value) { setMode(null); return }
+  setMode('data')
+  dataOpen.value = true
+}
+function openData(name: string) {
+  setMode('data')
+  dataOpen.value = true
+  dataVariable.value = name
+}
+function selectPath(path: string[]) {
+  setMode('path')
+  pathMark.value = { path, selection: single.value }
+}
+
+// Decision 2: a fix is ops against the graph its check answered. Anything drawn since makes it stale.
+function fix(ops: GraphOp[] | null | undefined) {
+  fixStale.value = false
+  if (!ops?.length) return
+  if (graph.value !== answered || !store.dispatch(ops)) {
+    fixStale.value = true
+    listOpen.value = true
+  }
+}
+const ack = (key: string) => { acknowledged.value.add(key) }
+const closeList = () => { listOpen.value = false; fixStale.value = false; listNotice.value = '' }
+
+// Decision 6: a note at the middle of the view, linked by setProps (the server fills linkId).
+function addNote() {
+  const c = board.value?.viewCentre?.() ?? { x: 0, y: 0 }
+  const note = { id: nextId(usedIds(graph.value), PREFIX.note), text: '', position: { x: Math.round(c.x - NOTE_SIZE.w / 2), y: Math.round(c.y - NOTE_SIZE.h / 2) },
+    size: { ...NOTE_SIZE }, attachedTo: null, linkId: null }
+  dispatch([{ op: 'setProcess', path: 'notes', value: [...graph.value.notes, note] }])
+}
+const noteText = ({ id, text }: { id: string; text: string }) => dispatch([{ op: 'setProps', id, path: 'text', value: cleanText(text) }])
+// A linked note needs its link's id now: the shape check refuses an attached note without one (the server's fillIds names it the same way).
+function noteLink({ id, target }: { id: string; target: string | null }) {
+  const note = graph.value.notes.find((n) => n.id === id)
+  if (!note) return
+  const linkId = target === null ? null : (note.linkId ?? partId(id, 'Link', usedIds(graph.value)))
+  dispatch([{ op: 'setProps', id, path: 'attachedTo', value: target }, { op: 'setProps', id, path: 'linkId', value: linkId }])
+}
+
+// The assistant (Decisions 7–9). Content is anything beyond the Start and the default End blocks, a lookup, a table, a name or a description.
+function graphHasContent(g: CanvasGraph) {
+  return g.nodes.some((n) => n.kind !== 'start' && n.kind !== 'end') || g.lookups.length > 0 || g.tables.length > 0 || !!g.process.name?.trim() || !!g.process.description?.trim()
+}
+const hasContent = computed(() => graphHasContent(graph.value))
+const sendSuggest = (body: unknown) => api<SuggestResponse>('/admin/builder/suggest', { method: 'POST', body })
+const aiCentred = computed(() => side.value === 'assistant' && isNew.value && (assistantPhase.value !== 'idle' || handingOff.value || fading.value))
+function openAssistant(text = '') {
+  started.value = true
+  assistantError.value = ''
+  if (side.value === 'assistant' && !text) { side.value = null; return }
+  if (side.value === 'try') setMode(null)
+  assistantText.value = text
+  assistantRun.value++
+  side.value = 'assistant'
+  store.select(null)
+}
+async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }: HandoffPayload) {
+  assistantError.value = ''
+  handingOff.value = true
+  let answer: CanvasFromSpecResponse
+  try {
+    answer = await api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria, ghi } })
+  } catch (e) {
+    assistantError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
+    return
+  } finally {
+    handingOff.value = false
+  }
+  if (!mounted) return
+  // The assistant never sets managers: the ones on the board stay. An 'auto' layout is part of the same undo entry.
+  let next = { ...answer.graph, process: { ...answer.graph.process, managers: graph.value.process.managers } }
+  if (next.layout === 'auto') next = applyOps(next, moveOps(autoLayout(next)))
+  // The swap is a committed edit: it writes the draft and schedules the check.
+  if (!store.swap(next)) return
+  goiY.value = { notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [], ...(aiNgoai && { aiNgoai: true }) }
+  saveGoiY(storage!, draftStoreKey, goiY.value)
+  // The card fades while the blocks come in (closed at once with reduced motion); a run opened meanwhile is not closed by this one.
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) side.value = null
+  else {
+    const run = assistantRun.value
+    fading.value = true
+    setTimeout(() => {
+      fading.value = false
+      if (mounted && assistantRun.value === run && side.value === 'assistant') side.value = null
+    }, FADE_MS)
+  }
+  runReveal(next)
+  listAfterDraw = true
+  drawnFromPack = describedDone
+  tellPack('drawn', next.process)
+}
+function readNotes() {
+  const { aiNgoai: _, ...rest } = goiY.value!
+  goiY.value = { ...rest, notes: goiY.value!.notes.filter((n) => n.node != null) }
+  saveGoiY(storage!, draftStoreKey, goiY.value)
+}
+// Decision 8: display only, one block every 150 ms breadth-first from Start, notes at the end; reduced motion shows all at once.
+const REVEAL_MS = 150
+let revealTimer: ReturnType<typeof setInterval> | null = null
+function stopReveal() {
+  clearInterval(revealTimer!)
+  revealTimer = null
+  revealShown.value = null
+}
+// A whole new graph is framed once it is all on the board.
+// It keeps the readable zoom and the start of the flow in view; the fit button still shows the whole graph.
+const fitBoard = () => nextTick(() => board.value?.start?.())
+function endReveal() {
+  stopReveal()
+  fitBoard()
+}
+function runReveal(g: CanvasGraph) {
+  stopReveal()
+  const order = revealOrder(g)
+  if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches || order.length < 2) return fitBoard()
+  const show = (k: number) => { revealCount.value = k; revealShown.value = new Set(order.slice(0, k)) }
+  show(1)
+  revealTimer = setInterval(() => (revealCount.value >= order.length ? endReveal() : show(revealCount.value + 1)), REVEAL_MS)
+}
+
+// Decision 11: an import opens a new canvas state; the draft is written only by the next edit.
+const askPost = (path: string, body: unknown) => api(path, { method: 'POST', body })
+function openImport(entry = '', answer: ImportAnswer | null = null) {
+  importEntry.value = entry
+  importAnswer.value = answer
+  importOpen.value = true
+}
+const closeImport = () => { importOpen.value = false; importAnswer.value = null }
+function onImportOpen({ graph: next, diagram }: ImportAnswer) {
+  const entry = importEntry.value
+  closeImport()
+  if (entry) store.swap(next)
+  else openGraph(next, diagram)
+}
+function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
+  started.value = true
+  baseVersion.value = null
+  bundled.value = false
+  overwrites.value = null
+  running.value = 0
+  originalName.value = ''
+  conflict.value = null
+  forgetGoiY()
+  store.replace({ graph: next, viewOnly: next.viewOnly, diagram })
+  layoutOnce(next)
+  startOver()
+  fitBoard()
+}
+// The bundled templates for the start card; a failed read only hides the tile.
+const templates = ref<CanvasTemplateItem[]>([])
+watch(showStart, (start) => {
+  if (start && wide && !templates.value.length) api<CanvasTemplatesResponse>('/admin/canvas/templates').then((list) => { templates.value = list }, () => {})
+}, { immediate: true })
+const startTemplate = (id: string) => run('Đang mở mẫu…', async () => {
+  startError.value = ''
+  try {
+    const { graph: next, diagram } = await api<CanvasOpenResponse>(`/admin/canvas/templates/${encodeURIComponent(id)}`)
+    openGraph(next, diagram ?? null)
+  } catch (e) {
+    startError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
+  }
+})
+const startFiles = (files: FileList | File[]) => run('Đang nạp…', async () => {
+  startError.value = ''
+  let out: CanvasOpenResponse
+  try {
+    out = await api<CanvasOpenResponse>('/admin/canvas/import', { method: 'POST', body: { files: await readPicked(Array.from(files)) } })
+  } catch (e) {
+    startError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
+    return
+  }
+  const answer: ImportAnswer = { graph: out.graph, diagram: out.diagram ?? null }
+  if ((out.graph.imports?.unresolved ?? []).some((u) => u.mappedTo === null)) openImport('', answer)
+  else openGraph(answer.graph, answer.diagram)
+})
+
+// Deploy is blocked while any error remains; the check runs on what is on the board now.
+async function askDeploy() {
+  await preview()
+  if (checkFailed.value) {
+    reveal(checkFailedBox)
+    return
+  }
+  if (errors.value.length) {
+    listOpen.value = true
+    return
+  }
+  deployError.value = ''
+  impact.value = null
+  impactError.value = ''
+  if (baseVersion.value !== null) {
+    const key = props.processKey ?? graph.value.process.key
+    try {
+      impact.value = await api<ThayDoiImpactResponse>(`/thay-doi/${encodeURIComponent(key)}/nhap`, { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
+    } catch (e) {
+      impactError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
+    }
+  }
+  confirming.value = true
+}
+function closeDeploy() {
+  confirming.value = false
+  deployError.value = ''
+}
+let infoSeq = 0
+async function pick(finding: CanvasFinding) {
+  listNotice.value = ''
+  const target = resolveFindingTarget(finding, graph.value, catalog.value)
+  if (target.kind === 'missing' || target.kind === 'info') {
+    listNotice.value = target.message
+    listOpen.value = true
+    return
+  }
+  listOpen.value = false
+  if (target.kind === 'process') {
+    infoTarget.value = { ...target, _seq: ++infoSeq }
+    infoOpen.value = true
+    return
+  }
+  if (target.kind === 'import') {
+    openImport(target.entryId)
+    return
+  }
+  if (target.kind === 'edge') {
+    board.value?.run?.focusEdge?.(target.edgeId)
+    store.select(target.edgeId)
+    return
+  }
+  if (target.nodeId && board.value) {
+    focusing = true
+    try { await board.value.focusNode(target.nodeId) } finally { focusing = false }
+    if (finding.path) selectPath(finding.path)
+    if ((target as { edgeId?: string }).edgeId) board.value.run?.focusEdge?.((target as { edgeId?: string }).edgeId!)
+    if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'plugin', 'name', 'timer'].includes(target.kind)) {
+      await nextTick()
+      inspector.value?.openSetup(target)
+    }
+  }
+}
+async function recheckList() {
+  listNotice.value = ''
+  check.cancel()
+  preview.forget()
+  await preview()
+}
+const deploy = () => run('Đang triển khai…', async () => {
+  deployError.value = ''
+  let answer: { version?: number }
+  try {
+    answer = await api<{ version?: number }>('/admin/canvas/deploy', { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
+  } catch (e) {
+    const found = conflictFrom(e as Parameters<typeof conflictFrom>[0])
+    if (found) {
+      conflict.value = found
+      openNewerError.value = ''
+      confirming.value = false
+      return
+    }
+    // Refused for what the board holds: the findings show as a check's would, and the list opens on them.
+    if ((e as ApiErrorLike).body?.findings?.length) {
+      store.setAnswer({ findings: (e as ApiErrorLike).body!.findings!, dataMap: state.value.dataMap })
+      closeDeploy()
+      listOpen.value = true
+      return
+    }
+    deployError.value = (e as Error).message
+    return
+  }
+  autosave.clear()
+  forgetGoiY()
+  confirming.value = false
+  drawnFromPack = false
+  tellPack('deployed', graph.value.process)
+  toast({ title: `Đã triển khai ${graph.value.process.name}`, message: answer.version ? `Phiên bản ${answer.version}` : '' })
+  await refresh()
+  navigate(back.to)
+})
+// §9.3: "Giữ bản của tôi" takes the newer version as the base and asks again, naming what it overwrites. With no version the process
+// is gone: the base becomes null, so this is a new process again. A failed read of the newer figures only leaves the older ones.
+const keepMine = () => run('Đang mở…', async () => {
+  const { version } = conflict.value!
+  baseVersion.value = version
+  overwrites.value = version
+  conflict.value = null
+  saveDraft()
+  if (version === null) {
+    running.value = 0
+    originalName.value = ''
+  } else {
+    try {
+      const answer = await readProcess(props.processKey ?? graph.value.process.key)
+      running.value = answer.running
+      originalName.value = answer.graph.process.name
+    } catch { /* see above */ }
+  }
+  await askDeploy()
+})
+// "Mở bản mới" discards the draft, but only once the newer version was read and the board can show it: until then the draft is all
+// there is. A process being created moves to the address of the one that now exists.
+const openNewer = () => run('Đang mở…', async () => {
+  const existing = props.processKey ?? graph.value.process.key
+  openNewerError.value = ''
+  let answer: CanvasProcessResponse
+  try {
+    answer = await readProcess(existing)
+  } catch (e) {
+    openNewerError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
+    return
+  }
+  if (answer.graph.viewOnly !== null) {
+    openNewerError.value = viewOnlyReasonOf(answer)
+    return
+  }
+  if (props.processKey) {
+    await reloadCatalog()
+    holdProcess(answer)
+  }
+  autosave.clear()
+  forgetGoiY()
+  conflict.value = null
+  if (!props.processKey) return navigate('canvasOpen', { key: existing })
+  autosave = makeAutosave()
+  overwrites.value = null
+  startOver()
+})
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col" :class="editable && catalog ? '' : 'gap-4 p-4 sm:p-6'" data-theme-legacy :data-canvas-screen="editable && catalog ? '' : undefined">
+    <div v-if="!(editable && catalog)">
+      <button id="c-back" type="button" :aria-label="back.label" class="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg><span class="min-w-0 truncate">{{ back.name }}</span></button>
+    </div>
+
+    <UiAlert v-if="convertError" tone="error">{{ convertError }}</UiAlert>
+    <UiAlert v-if="serverError" tone="error">{{ serverError }}</UiAlert>
+    <UiAlert v-if="bundled" tone="info">{{ `Đây là ${t('quyTrinh')} có sẵn của hệ thống. Nếu bản cài đặt được cập nhật mà gói có sẵn này đổi, hệ thống sẽ triển khai phiên bản có sẵn mới đè lên bản bạn sửa.` }}</UiAlert>
+    <UiAlert v-if="!wide && !processKey">{{ `Hãy mở trên máy tính để vẽ ${t('quyTrinh')}.` }}</UiAlert>
+
+    <template v-else-if="held && (viewOnly !== null || !wide)">
+      <UiAlert v-if="viewOnly">
+        <ul class="flex flex-col gap-1">
+          <li v-for="(r, i) in viewOnly.reasons" :key="i">{{ r }}</li>
+        </ul>
+      </UiAlert>
+      <UiPanel title="Sơ đồ các bước">
+        <FlowDiagram v-if="state.diagram" :graph="state.diagram" direction="right" toggle />
+      </UiPanel>
+    </template>
+
+    <template v-else-if="editable && catalog">
+      <!-- The toolbar is the first row; under it the palette, the board and the inspector sit side by side. -->
+      <div class="flex min-h-0 flex-1 flex-col">
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ash bg-canvas px-3 py-2">
+      <div class="flex max-w-dialog min-w-0 items-center gap-2 px-1 py-1">
+        <button id="c-back" type="button" :aria-label="back.label" class="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-charcoal transition-colors hover:bg-paper hover:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="navigate(back.to)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4 shrink-0"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></svg></button>
+        <button id="c-name" type="button" class="flex min-w-0 cursor-pointer items-center gap-1 rounded-button text-body font-medium text-charcoal transition-colors hover:text-blue focus-visible:text-blue focus-visible:outline-2 focus-visible:outline-blue" @click="(infoTarget = null, infoOpen = true)"><span class="min-w-0 truncate">{{ processName }}</span><span class="shrink-0 text-small text-fog" aria-hidden="true">✎</span></button>
+        <span v-if="draftStatus" class="shrink-0 text-small" :class="saveFailed ? 'text-red-deep' : 'text-fog'">{{ draftStatus }}</span>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+        <div class="flex items-center gap-1">
+          <UiButton id="c-undo" size="sm" aria-label="Hoàn tác" title="Hoàn tác (Ctrl+Z)" :disabled="!state.canUndo" @click="store.undo()">↶ Hoàn tác</UiButton>
+          <UiButton id="c-redo" size="sm" aria-label="Làm lại" title="Làm lại (Ctrl+Shift+Z)" :disabled="!state.canRedo" @click="store.redo()">↷ Làm lại</UiButton>
+        </div>
+        <UiButton v-if="isNew" id="c-ai" :aria-label="`AI vẽ ${t('quyTrinh')}`" :aria-pressed="side === 'assistant'" @click="openAssistant()">{{ `✦ AI vẽ ${t('quyTrinh')}` }}</UiButton>
+        <UiButton v-if="!showStart" id="c-try" aria-label="Chạy thử" :aria-pressed="side === 'try'" @click="toggleTry">▶ Chạy thử</UiButton>
+        <UiButton id="c-import" aria-label="Nạp / Xuất gói" @click="openImport()">⇅ Nạp / Xuất</UiButton>
+        <UiButton id="c-deploy" variant="primary" :disabled="!!busy || !!offer || errors.length > 0 || checkFailed || !!conflict || viewOnly !== null" @click="askDeploy">Triển khai bản mới</UiButton>
+      </div>
+      </div>
+      <div class="flex min-h-0 flex-1">
+        <Palette :away="side === 'try'" @pick="board.pick($event)" @drag="board.drag($event)" />
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div class="@container relative min-h-80 min-w-0 flex-1 overflow-hidden">
+        <CanvasBoard ref="board" :graph="graph" :findings="visibleFindings" :data-map="state.dataMap ?? {}" :selection="state.selection" :editing="!!selected"
+          :overlay="overlay" :assistant-notes="blockNotes" :catalog="catalog" :try-open="side === 'try'" @run-state="runState = $event"
+          @ops="dispatch" @select="pickBlock($event)" @toggle="store.toggle($event)" @select-many="store.selectMany($event)" @open-setup="openSetup" @undo="store.undo()" @redo="store.redo()"
+          @unresolved="openImport($event)" @note-text="noteText" @note-link="noteLink">
+          <template #card>
+            <RunResultCard v-if="tryRun && runState?.done" :text="cardText" :steps="tryRun.total" :ok="tryRun.ok" @path="board.run.viewPath()" @all="board.fit()" />
+          </template>
+        </CanvasBoard>
+        <!-- §8.1: a new, empty canvas starts here. The pill and the buttons stay above it. -->
+        <div v-if="showStart" class="absolute inset-0 z-10 overflow-auto bg-paper p-4">
+          <div class="flex flex-col gap-4">
+            <UiAlert v-if="startError" tone="error">{{ startError }}</UiAlert>
+            <div class="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-4">
+              <StartCard @describe="openAssistant" @blank="started = true" @files="startFiles" :templates="templates" @template="startTemplate" />
+              <ReadinessCard v-if="readiness !== undefined" class="min-w-0" :data="readiness" :catalog="catalog" :user-roles="userRoles" @go="navigate" />
+            </div>
+          </div>
+        </div>
+        <!-- Alerts stack at the top centre, under the pill and the buttons, above the inspector so they stay readable. -->
+        <div v-if="saveFailed || conflict || checkFailed" class="absolute top-3 left-1/2 z-30 flex w-full max-w-dialog -translate-x-1/2 flex-col gap-2 px-3">
+          <UiAlert v-if="saveFailed">Trình duyệt không lưu được bản nháp. Đừng đóng trang trước khi triển khai.</UiAlert>
+          <div v-if="conflict" id="c-conflict" ref="conflictBox" tabindex="-1" class="flex scroll-mt-24 flex-col gap-2">
+            <UiAlert tone="error">
+              <template v-if="conflictIs === 'gone'">{{ conflict.message }}.</template>
+              <template v-else-if="conflictIs === 'ahead'">Máy chủ không có phiên bản {{ baseVersion }} mà bản này dựa trên; mới nhất là phiên bản {{ conflict.version }}.</template>
+              <template v-else-if="conflictIs === 'taken'">{{ `${T('quyTrinh')} trùng tên này đã có trên máy chủ, phiên bản ${conflict.version}.` }}</template>
+              <template v-else>Đã có phiên bản {{ conflict.version }} mới hơn.</template>
+              Bản của bạn vẫn còn đây.
+            </UiAlert>
+            <UiAlert v-if="openNewerError" tone="error">Chưa mở được bản mới: {{ openNewerError }}</UiAlert>
+            <div class="flex flex-wrap gap-2">
+              <UiButton v-if="conflict.version !== null" :disabled="!!busy" @click="openNewer">Mở bản mới</UiButton>
+              <UiButton :disabled="!!busy" @click="keepMine">Giữ bản của tôi</UiButton>
+            </div>
+          </div>
+          <div v-if="checkFailed" id="c-check-failed" ref="checkFailedBox" tabindex="-1" class="scroll-mt-24">
+            <UiAlert>Chưa kiểm tra được với máy chủ. Bản nháp vẫn còn, hệ thống sẽ kiểm tra lại khi bạn sửa.</UiAlert>
+          </div>
+        </div>
+        <!-- The right-hand card (the assistant or the dry-run) and the assistant's notes that belong to no block. -->
+        <!-- v-show, not v-if: under the inspector the cards keep their state (a dry-run answer, a running assistant). -->
+        <div v-if="(side && side !== 'try') || looseNotes.length || goiY?.aiNgoai" v-show="!panelOpen" :class="aiCentred
+          ? ['absolute inset-0 z-30 flex items-center justify-center overflow-auto bg-paper/70 p-4 transition-opacity duration-500', fading && 'pointer-events-none opacity-0']
+          : 'pointer-events-none absolute top-3 right-3 bottom-48 z-10 flex w-80 flex-col gap-3 overflow-auto'">
+          <AssistantNotes v-if="(looseNotes.length || goiY?.aiNgoai) && !aiCentred" class="pointer-events-auto" :notes="looseNotes" :ai-ngoai="!!goiY?.aiNgoai" @read="readNotes" />
+          <div v-if="side === 'assistant' && isNew" class="pointer-events-auto flex flex-col gap-2" :class="aiCentred && 'w-full max-w-md'">
+            <UiAlert v-if="assistantError" tone="error">{{ assistantError }}</UiAlert>
+            <CanvasAssistant :key="assistantRun" :send="sendSuggest" :has-content="hasContent" :start="assistantText" :handing="handingOff || fading"
+              @handoff="handoff" @close="side = null" @phase="assistantPhase = $event" />
+          </div>
+        </div>
+        <div class="pointer-events-none absolute inset-y-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center justify-end gap-2">
+          <p v-if="revealShown" class="ai-vien pointer-events-auto flex items-center gap-3 rounded-pill bg-canvas px-4 py-1.5 text-small" aria-live="polite">
+            Đang vẽ {{ Math.min(revealCount, blockTotal) }} / {{ blockTotal }} khối
+            <UiButton id="c-reveal-stop" size="sm" @click="endReveal">Dừng</UiButton>
+          </p>
+          <DataPanel v-if="dataOpen" class="pointer-events-auto" :data-map="state.dataMap ?? {}" :graph="graph" :catalog="catalog" :variable="dataVariable" @pick="dataVariable = $event" @close="setMode(null)" />
+          <FindingList v-if="listOpen" class="pointer-events-auto min-h-0" :findings="state.findings" :acknowledged="acknowledged" :user-roles="userRoles" :catalog="catalog" :graph="graph" :stale="fixStale" :notice="listNotice"
+            @pick="pick" @close="closeList" @fix="fix" @ack="ack" @select-path="selectPath" @recheck="recheckList" />
+          <StatusBar v-if="!showStart" class="pointer-events-auto shrink-0" :findings="visibleFindings" :answered="answeredOnce" :failed="checkFailed" :data-on="dataOpen" @open="listOpen = !listOpen" @data="toggleData" @note="addNote" />
+        </div>
+        </div>
+        <RunLog v-if="side === 'try'" :name="tryRun?.name ?? ''" :note="coverage?.note ?? ''" :lines="runLines" :current="runState?.index ?? 0" :has-run="!!tryRun" :paused="runState?.paused ?? false"
+          :step-mode="wantStep" :done="runState?.done ?? false" :speed="runState?.speed ?? 1"
+          @pause="board.run.pause()" @resume="board.run.resume()" @step-mode="setStepMode" @next="board.run.next()" @speed="board.run.setSpeed($event)"
+          @restart="board.run.restart()" @pick="board.run.focusNode(tryRun!.view.steps[$event].node)" />
+        </div>
+        <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
+        <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">
+          <TryPanel :graph="graph" :base-version="baseVersion" :catalog="catalog" :error-count="errors.length" :ask="askTry" :ask-batch="askBatch" @play="onPlay" @coverage="onCoverage" @focus-edge="board.run.focusEdge($event)" />
+          <div class="shrink-0 border-t border-ash px-4 py-2"><UiButton id="c-try-close" variant="link" @click="setMode(null)">Đóng chạy thử</UiButton></div>
+        </aside>
+        <aside v-if="selectedGroup" aria-label="Nhóm khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+          <GroupPanel :key="selectedGroup.id" :group="selectedGroup" :graph="graph" @open="openGroup" @ungroup="groupEdit(ungroupOps(graph, selectedGroup.id))"
+            @rename="dispatch(renameGroupOps(graph, selectedGroup.id, $event))" @pick="pickMember" @close="closeGroup" />
+        </aside>
+        <!-- Docked on the right, only while a block, edge or note is selected. -->
+        <aside v-if="selected" aria-label="Chi tiết khối" class="w-inspector shrink-0 overflow-auto border-l border-ash bg-canvas p-4">
+          <Inspector ref="inspector" :key="selected.id" :graph="graph" :node="selected" :catalog="catalog" :findings="state.findings" :data-map="state.dataMap ?? {}"
+            :user-roles="userRoles" :assistant-notes="goiY?.notes ?? []" :acknowledged="acknowledged" :ai-criteria="goiY?.aiCriteria ?? []"
+            @ops="dispatch" @close="store.select(null)" @fix="fix" @ack="ack" @pick-variable="openData" />
+        </aside>
+      </div>
+      </div>
+      <ImportDialog v-if="importOpen" :key="importEntry" open :graph="graph" :catalog="catalog" :ask="askPost" :entry-id="importEntry" :answer="importAnswer"
+        @open="onImportOpen" @close="closeImport" />
+      <ProcessInfoDialog :open="infoOpen" :graph="graph" :catalog="catalog" :server-name="originalName" :focus-target="infoTarget" @ops="dispatch" @close="(infoOpen = false, infoTarget = null)" />
+      <DeployDialog :open="confirming" :running="replaces?.running ?? 0" :renamed="!!renamed" :overwrites="overwrites" :warnings="warnings" :impact="impact" :impact-error="impactError" :error="deployError" :busy="!!busy" @close="closeDeploy" @confirm="deploy" />
+    </template>
+
+    <UiPanel v-else>
+      <template v-if="loadError">
+        <UiAlert tone="error">{{ `Không mở được ${t('quyTrinh')}: ${loadError}` }}</UiAlert>
+        <UiButton class="mt-4" :disabled="!!busy" @click="open">Thử lại</UiButton>
+      </template>
+      <p v-else>{{ busy ? 'Đang mở…' : `Không mở được ${t('quyTrinh')}.` }}</p>
+    </UiPanel>
+    <!-- Over whatever the page shows: closing is "keep drawing", so nothing is dropped by accident. -->
+    <UiDialog v-if="serverAsk" open title="Bản nháp từ trợ lý AI" description="Bảng đang có bản nháp chưa lưu. Thay bằng bản nháp từ trợ lý AI?"
+      confirm-label="Thay" extra-label="Giữ bản đang có" @close="answerServer(null)" @confirm="replaceWithServer" @extra="answerServer(null)" />
+    <UiDialog v-if="offer && !serverWait" open title="Có bản nháp chưa triển khai" :description="`Bản nháp “${offer.draft.graph.process.name || `${T('quyTrinh')} chưa đặt tên`}” vẽ dở chưa triển khai. Bỏ bản nháp thì không lấy lại được.`"
+      confirm-label="Vẽ tiếp bản nháp" extra-label="Bỏ nháp, tạo mới" @close="restore" @confirm="restore" @extra="discard">
+      <UiAlert v-if="loadError" tone="error">{{ `Không mở được ${t('quyTrinh')} trên máy chủ: ${loadError}` }}</UiAlert>
+      <UiAlert v-if="offer.moved && offer.from === null">{{ `Khi lưu bản nháp, ${t('quyTrinh')} này chưa có trên máy chủ; giờ đã có phiên bản ${offer.to}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.` }}</UiAlert>
+      <UiAlert v-else-if="offer.moved">Phiên bản trên máy chủ đã đổi từ {{ offer.from }} sang {{ offer.to }}. Khôi phục thì khi triển khai hệ thống sẽ hỏi lại.</UiAlert>
+      <UiAlert v-if="offer.overwrites !== null">Bản nháp này sẽ thay thế phiên bản {{ offer.overwrites }} mà người khác đã triển khai.</UiAlert>
+    </UiDialog>
+  </div>
+</template>

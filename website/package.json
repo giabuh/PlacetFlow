@@ -1,0 +1,23 @@
+{
+  "name": "placetflow-docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "prepare:docs": "node prepare.mts",
+    "dev": "node prepare.mts && vitepress dev",
+    "build": "node prepare.mts && vitepress build",
+    "preview": "vitepress preview",
+    "typecheck": "vue-tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "~6.0.3",
+    "vitepress": "^1.6.3",
+    "vue-tsc": "^3.3.14"
+  }
+}

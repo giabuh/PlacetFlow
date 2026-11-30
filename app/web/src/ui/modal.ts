@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+// Modal layer shared by UiDialog and QuickSearch: while open, the page behind (#app; the modal is teleported outside it)
+// is inert so Tab cannot leave the modal, Esc is caught on the document before any other layer sees it, and closing
+// gives focus back to the element that opened it (or the first control left in its row).
+import { watch, nextTick, onBeforeUnmount, type Ref, type WatchSource } from 'vue'
+
+export function useModal(open: WatchSource<boolean | undefined>, { box, close }: { box: Ref<HTMLElement | null>; close: () => void }): void {
+  let active = false
+  let opener: HTMLElement | null = null
+  let openerRow: Element | null = null
+
+  function onKey(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return
+    // An open dropdown/popup inside the dialog gets this Esc first (its own handler closes it); the next one closes the dialog.
+    if (document.querySelector?.('[aria-haspopup][aria-expanded="true"]')) return
+    event.stopPropagation()
+    event.preventDefault()
+    close()
+  }
+  function release() {
+    if (!active) return
+    active = false
+    const app = document.getElementById?.('app')
+    if (app) app.inert = false
+    document.removeEventListener?.('keydown', onKey, true)
+  }
+  function giveFocusBack() {
+    if (opener?.isConnected) return opener.focus()
+    if (openerRow?.isConnected) openerRow.querySelector<HTMLElement>('button, a[href], input')?.focus()
+  }
+
+  watch(open, async (isOpen) => {
+    if (!isOpen) {
+      if (!active) return
+      release()
+      return giveFocusBack()
+    }
+    active = true
+    opener = document.activeElement as HTMLElement | null ?? null
+    openerRow = opener?.closest?.('tr, li') ?? null
+    const app = document.getElementById?.('app')
+    if (app) app.inert = true
+    document.addEventListener?.('keydown', onKey, true)
+    await nextTick()
+    ;(box.value?.querySelector?.<HTMLElement>('[data-autofocus]') ?? box.value?.querySelector?.<HTMLElement>('input, textarea, select') ?? box.value?.querySelector?.<HTMLElement>('[data-confirm]'))?.focus()
+  }, { immediate: true, flush: 'post' })
+  onBeforeUnmount(release)
+}

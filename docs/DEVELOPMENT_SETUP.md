@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Hướng dẫn Cài đặt & Môi trường Phát triển (Development Setup)
 
-Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **DX-OS Open-Core (CORE-DX)** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
+Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát triển, chạy ứng dụng và thực thi bộ kiểm thử cho **PlacetFlow** trên cả **Linux** và **Windows (PowerShell + Git Bash)**.
 
 ## 1. Yêu cầu Hệ thống
 
@@ -9,7 +9,7 @@ Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát tri
 |---|---|---|
 | **Docker Engine / Desktop** | `>= 24.0` | `docker version` |
 | **Docker Compose** | `>= v2.20` | `docker compose version` |
-| **Node.js & npm** | `>= 22.0` | `node -v && npm -v` |
+| **Node.js & npm** | `>= 22.18` | `node -v && npm -v` |
 | **RAM khả dụng** | `>= 4 GB` (khuyến nghị `8 GB` khi bật Ollama) | `./scripts/doctor.sh` |
 | **Ổ đĩa trống** | `>= 5 GB` | `./scripts/doctor.sh` |
 | **Công cụ dòng lệnh** | `git`, `curl`, `jq`, `bash` (Git Bash trên Windows) | `jq --version` |
@@ -41,7 +41,7 @@ COMPOSE_PATH_SEPARATOR=:
 ./scripts/up.sh
 
 # Hoặc chạy từng bước:
-# 1. Sinh tệp .env chứa khóa mật khẩu ngẫu nhiên và cặp khóa RSA cho dịch vụ cấp văn bản
+# 1. Sinh tệp .env chứa mật khẩu và khóa bí mật ngẫu nhiên
 ./scripts/init-env.sh
 
 # 2. Khởi động toàn bộ các container và chờ mọi dịch vụ healthy
@@ -51,17 +51,13 @@ docker compose up -d --build --wait
 ./scripts/smoke.sh
 ```
 
-Đặt lại dữ liệu demo về như mới cài trước buổi trình bày (giữ nguyên `.env` và volume mô hình AI `dxos_ollama`, xóa mọi hồ sơ, văn bản đã cấp và tài khoản tạo thêm sau khi cài):
+Đặt lại dữ liệu demo về như mới cài trước buổi trình bày (giữ nguyên `.env` và volume mô hình AI `placetflow_ollama`, xóa mọi hồ sơ, văn bản đã cấp và tài khoản tạo thêm sau khi cài):
 
 ```bash
 ./scripts/reset-demo.sh --yes
 ```
 
-> **Lưu ý cho máy không có GPU rời NVIDIA:**
-> Mặc định `.env` nạp cả `app/compose.gpu.yml`. Nếu máy bạn chỉ dùng CPU, sửa dòng `COMPOSE_FILE` trong `.env` thành:
-> ```ini
-> COMPOSE_FILE=docker-compose.yml:app/compose.yml
-> ```
+> `init-env.sh` tự thêm `app/compose.gpu.yml` vào `COMPOSE_FILE` khi Docker có runtime NVIDIA; máy chỉ có CPU không cần sửa gì.
 
 ## 4. Các Điểm Truy cập & Tài khoản Thử nghiệm
 
@@ -71,6 +67,24 @@ Sau khi `docker compose up -d --wait` hoàn tất:
 
 Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASSWORD` trong tệp `.env` (hoặc xem nhanh bằng lệnh `grep DEMO_USER_PASSWORD .env`):
 
+Bản demo mặc định là doanh nghiệp mẫu (`DEMO_ORG=doanh-nghiep`, realm `realm-doanh-nghiep.json`):
+
+| Tài khoản | Vai trò | Dùng để thử nghiệm |
+|---|---|---|
+| `giamdoc` | Ban Giám đốc (`ban-giam-doc`, `nhan-vien`) | Duyệt chi vượt cấp trưởng phòng, xem bản đồ vận hành và đồ thị tri thức |
+| `tp.mkt` | Trưởng phòng Marketing (`nhan-vien`, `tp-mkt`) | Duyệt tạm ứng, mua sắm của phòng mình |
+| `nv.mkt` | Nhân viên Marketing (`nhan-vien`) | Gửi tạm ứng, mua sắm, thanh toán |
+| `nv.kho` | Nhân viên Kho vận (`nhan-vien`) | Gửi đề nghị của Kho vận |
+| `tp.kho` | Trưởng Kho vận (`nhan-vien`, `tp-kho`) | Duyệt đề nghị của Kho vận (Nhân sự xếp người này vào Mua hàng, cố ý lệch) |
+| `nv.mh` | Nhân viên Mua hàng (`nhan-vien`) | Gửi đăng ký nhà cung cấp mới |
+| `tp.mh` | Trưởng phòng Mua hàng (`nhan-vien`, `tp-mh`) | Duyệt đăng ký nhà cung cấp; xác nhận phiếu thay đổi dữ liệu và xử lý dữ liệu lệch của Phòng Mua hàng |
+| `ketoan` | Kế toán trưởng (`nhan-vien`, `ke-toan`, `tp-ktoan`) | Đối chiếu sổ chi cũ và hạn mức; xử lý dữ liệu lệch của Phòng Kế toán |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `nhan-vien`, `qt-tai-chinh`) | Khung vẽ, triển khai, chạy thử ba quy trình chi; tab **Vướng mắc** |
+| `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Người dùng, đơn vị, vai trò, trạng thái hệ thống |
+| `admin` | Toàn quyền (`admin`) | Mọi chức năng trên một tài khoản |
+
+Demo trường học (`./scripts/init-env.sh --truong` trên bản cài mới, `DEMO_ORG=truong`) có bộ tài khoản riêng, cùng mật khẩu `DEMO_USER_PASSWORD`:
+
 | Tài khoản | Vai trò | Dùng để thử nghiệm |
 |---|---|---|
 | `2280600001` | Sinh viên (`sinh-vien`) | Gửi đề nghị cấp Giấy xác nhận sinh viên, nhờ AI điền nháp, bổ sung hồ sơ |
@@ -79,9 +93,16 @@ Mật khẩu của tất cả tài khoản demo nằm ở biến `DEMO_USER_PASS
 | `qt.daotao` | Phòng Đào tạo (`phong-dao-tao`, `quan-tri-quy-trinh`) | Duyệt đề cương học phần, quản lý quy trình của Phòng Đào tạo |
 | `nv.hcth` / `tp.hcth` | Nhân viên / Trưởng phòng HC-TH | Gửi và duyệt tờ trình theo hạn mức ngân sách đơn vị |
 | `bgd.hieutruong` | Ban Giám đốc (`ban-giam-doc`) | Duyệt tờ trình vượt ngưỡng, xem Tổng quan toàn trường, cài đặt tên & thuật ngữ tổ chức |
-| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **Trình thiết kế quy trình 6 bước**, nhờ AI gợi ý quy trình, chạy thử luật DMN và triển khai |
+| `qt.quytrinh` | Quản trị quy trình (`quan-tri-quy-trinh`, `ctsv`) | Mở **khung vẽ quy trình**, nhờ **✦ AI vẽ quy trình**, **▶ Chạy thử** luật DMN và triển khai |
 | `qt.hethong` | Quản trị hệ thống (`quan-tri-he-thong`) | Quản lý Đơn vị, Người dùng đồng bộ Keycloak + PostgreSQL, Vai trò và xem **Trạng thái hệ thống** (`#/he-thong`) |
 | `admin` | Tài khoản thử tổng hợp (`admin` composite) | Trải nghiệm nhanh mọi chức năng quản trị và nghiệp vụ của bản demo trên một tài khoản |
+
+Sinh lại dữ liệu mẫu và quy trình của doanh nghiệp:
+
+```bash
+node app/data/doanh-nghiep/seed.mts
+node scripts/build-bundled.mts app/processes/doanh-nghiep/
+```
 
 ## 5. Phát triển Nhanh Giao diện với Chế độ Mock (`dev:mock`)
 
@@ -98,21 +119,27 @@ Mở trình duyệt tại địa chỉ Vite in ra (thường là `http://localho
 ## 6. Chạy Bộ Kiểm thử 5 Tầng Trước Khi Mở Pull Request
 
 ```bash
-# Tầng 1: Chạy >1.300 bài test (Unit, Parity, Prompt Freeze, Design Tokens, Governance) + Build
-cd app && npm test && npm run build
+# Tầng 1: Kiểm tra kiểu TypeScript (app/, scripts/, plugins/, hub/, website/), chạy bộ test (Unit, Parity, Prompt Freeze, Design Tokens, TypeScript Guard, Governance) + Build
+(cd app && npm test && npm run typecheck && npm run build)
+(cd hub && npm run typecheck)
+(cd website && npm run typecheck)
 
 # Tầng 2: Kiểm tra SQL Migration chạy lặp 2 lần & 6 bộ test SQL RLS
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 ./scripts/test-sql.sh
+# Không cần compose: CSDL tạm, migration chạy 2 lần, rồi app/sql/tests/, app/sql/tests-sach/ (CSDL sạch) và app/sql/tests-doanh-nghiep/ (CSDL doanh nghiệp mẫu)
+./scripts/test-sql-local.sh
 
 # Tầng 3: Kiểm tra khói Tầng 1 Zero-Trust (40 checks)
 ./scripts/smoke.sh
 
 # Tầng 4: Kiểm thử đầu-cuối (E2E API + Giao diện Playwright + Chế độ sạch --sach)
-./scripts/e2e.sh
-node ./scripts/e2e-ui.mjs
+./scripts/e2e.sh                # demo trường học (DEMO_ORG=truong)
+node ./scripts/e2e-ui.mts
 ./scripts/e2e-sach.sh
+./scripts/e2e-doanh-nghiep.sh   # doanh nghiệp mẫu (mặc định)
+./scripts/e2e-tro-ly-chat.sh    # trợ lý trong Chat (cần COMPOSE_PROFILES=chat; chạy cách nhau ít nhất 1 phút)
 ```
 
 ## Font của giấy PDF khi chạy test ngoài Docker

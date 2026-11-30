@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
+  "schema": 1,
+  "id": "tinh-tra-gop",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "PlacetFlow contributors"
+  },
+  "title": "Tính trả góp",
+  "description": "Tính khoản vay trả góp theo tháng: số tiền trả tháng đầu, tổng lãi và tổng phải trả. Chọn gốc đều (lãi trên dư nợ giảm dần) hoặc trả đều hằng tháng (niên kim). Lãi suất nhập theo điểm cơ bản (1050 = 10,5%/năm).",
+  "config": [
+    {
+      "id": "cachTinh",
+      "label": "Cách tính",
+      "type": "enum",
+      "options": [
+        {
+          "value": "goc-deu",
+          "label": "Gốc đều, lãi trên dư nợ giảm dần"
+        },
+        {
+          "value": "tra-deu",
+          "label": "Trả đều hằng tháng (niên kim)"
+        }
+      ],
+      "required": true
+    }
+  ],
+  "reads": [
+    {
+      "id": "soTienVay",
+      "label": "Số tiền vay (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "laiSuatNam",
+      "label": "Lãi suất năm (điểm cơ bản, 1050 = 10,5%)",
+      "type": "long"
+    },
+    {
+      "id": "soThang",
+      "label": "Số tháng vay (1 đến 600)",
+      "type": "long"
+    }
+  ],
+  "writes": [
+    {
+      "id": "traThangDau",
+      "label": "Số tiền trả tháng đầu (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "tongLai",
+      "label": "Tổng lãi (đồng)",
+      "type": "long"
+    },
+    {
+      "id": "tongPhaiTra",
+      "label": "Tổng phải trả (đồng)",
+      "type": "long"
+    }
+  ],
+  "ports": [
+    {
+      "id": "xong",
+      "label": "Đã tính"
+    },
+    {
+      "id": "khongHopLe",
+      "label": "Không hợp lệ"
+    }
+  ],
+  "tryResult": {
+    "port": "xong",
+    "writes": {
+      "traThangDau": 1120000,
+      "tongLai": 780000,
+      "tongPhaiTra": 12780000
+    }
+  },
+  "egress": []
+}

@@ -4,7 +4,7 @@
 
 CREATE TABLE IF NOT EXISTS api.documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  process_instance_id text NOT NULL UNIQUE,
+  process_instance_id text NOT NULL,
   holder_id text NOT NULL,
   doc_type text NOT NULL CONSTRAINT documents_doc_type_nonempty CHECK (doc_type <> ''),
   issued_at timestamptz NOT NULL,
@@ -35,6 +35,12 @@ END $$;
 ALTER TABLE api.documents DROP CONSTRAINT IF EXISTS documents_student_id_fkey;
 ALTER TABLE api.documents ADD COLUMN IF NOT EXISTS process_key text, ADD COLUMN IF NOT EXISTS template text,
   ADD COLUMN IF NOT EXISTS issuer_group text, ADD COLUMN IF NOT EXISTS metadata jsonb, ADD COLUMN IF NOT EXISTS source_sha256 text;
+-- A re-issue (reissue_document) is a new row naming the revoked one it replaces: one first document per process, and
+-- each document replaced at most once.
+ALTER TABLE api.documents ADD COLUMN IF NOT EXISTS replaces uuid REFERENCES api.documents;
+ALTER TABLE api.documents DROP CONSTRAINT IF EXISTS documents_process_instance_id_key;
+CREATE UNIQUE INDEX IF NOT EXISTS documents_first_per_process ON api.documents (process_instance_id) WHERE replaces IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS documents_replaced_once ON api.documents (replaces) WHERE replaces IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS api.document_events (
   seq bigserial PRIMARY KEY,
@@ -96,7 +102,8 @@ RETURNS text LANGUAGE sql STABLE AS $$
         to_char(d.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US'),
         d.is_exception, d.approved_by, coalesce(d.exception_note, ''),
         (SELECT jsonb_object_agg(k, v)::text FROM jsonb_each(jsonb_build_object('process_key', d.process_key,
-          'template', d.template, 'issuer_group', d.issuer_group, 'metadata', d.metadata, 'source_sha256', d.source_sha256)) e(k, v)
+          'template', d.template, 'issuer_group', d.issuer_group, 'metadata', d.metadata, 'source_sha256', d.source_sha256,
+          'replaces', d.replaces)) e(k, v)
          WHERE v <> 'null'::jsonb)), 'UTF8')), 'hex')
       FROM api.documents d WHERE d.id = document_event_hash.document_id) END), 'UTF8')), 'hex')
 $$;
@@ -127,6 +134,24 @@ BEGIN
           api.document_event_hash(prev, doc, ev_kind, ev_reason, ev_actor, ev_at));
 END $$;
 
+-- The only business rule in the ledger: called under the ledger lock, so two approvals at the same moment cannot both
+-- spend the same budget. Above the remaining budget only Ban Giám đốc may approve; the BPMN re-routes otherwise.
+CREATE OR REPLACE FUNCTION api.budget_guard(amount bigint, unit text, issuer text) RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  left_amount bigint;
+BEGIN
+  IF amount IS NOT NULL AND amount <= 0 THEN  -- a negative amount would grow the remaining budget
+    RAISE EXCEPTION 'dinh-muc: số tiền phải lớn hơn 0';
+  END IF;
+  IF amount IS NOT NULL AND coalesce(issuer, '') <> 'ban-giam-doc' THEN
+    SELECT m.con_lai INTO left_amount FROM api.dinh_muc_con_lai m WHERE m.don_vi = unit;
+    IF left_amount IS NULL OR amount > left_amount THEN
+      RAISE EXCEPTION 'dinh-muc: đơn vị % còn % đ, tờ trình % đ', unit, coalesce(left_amount, 0), amount;
+    END IF;
+  END IF;
+END $$;
+
 CREATE OR REPLACE FUNCTION api.issue_document(p jsonb) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
@@ -135,29 +160,18 @@ DECLARE
   holder text := p ->> 'holder_id';
   tmpl text := coalesce(p ->> 'template', 'giay-xac-nhan');
   amount bigint := (p -> 'metadata' ->> 'so_tien')::bigint;
-  left_amount bigint;
   ts timestamptz;
 BEGIN
   -- Lock before the idempotency check so concurrent retries of one process see each other.
   PERFORM pg_advisory_xact_lock(hashtext('document_events'));
-  SELECT d.id INTO existing FROM api.documents d WHERE d.process_instance_id = p ->> 'process_instance_id';
+  SELECT d.id INTO existing FROM api.documents d WHERE d.process_instance_id = p ->> 'process_instance_id' AND d.replaces IS NULL;
   IF FOUND THEN
     RETURN existing;
   END IF;
   IF tmpl = 'giay-xac-nhan' AND NOT coalesce((p ->> 'is_exception')::boolean, false) AND api.quota_used(holder, p ->> 'doc_type') THEN
     RAISE EXCEPTION 'quota: sinh viên % đã có giấy % còn hiệu lực trong học kỳ', holder, p ->> 'doc_type';
   END IF;
-  -- The only business rule in the ledger: under the ledger lock, so two approvals at the same moment cannot both
-  -- spend the same budget. Above the remaining budget only Ban Giám đốc may approve; the BPMN re-routes otherwise.
-  IF amount IS NOT NULL AND amount <= 0 THEN  -- a negative amount would grow the remaining budget
-    RAISE EXCEPTION 'dinh-muc: số tiền phải lớn hơn 0';
-  END IF;
-  IF amount IS NOT NULL AND coalesce(p ->> 'issuer_group', '') <> 'ban-giam-doc' THEN
-    SELECT m.con_lai INTO left_amount FROM api.dinh_muc_con_lai m WHERE m.don_vi = p -> 'metadata' ->> 'don_vi';
-    IF left_amount IS NULL OR amount > left_amount THEN
-      RAISE EXCEPTION 'dinh-muc: đơn vị % còn % đ, tờ trình % đ', p -> 'metadata' ->> 'don_vi', coalesce(left_amount, 0), amount;
-    END IF;
-  END IF;
+  PERFORM api.budget_guard(amount, p -> 'metadata' ->> 'don_vi', p ->> 'issuer_group');
   ts := clock_timestamp();
   INSERT INTO api.documents (id, process_instance_id, holder_id, doc_type, issued_at, expires_at, pdf_sha256, approved_by,
                              is_exception, exception_note, process_key, template, issuer_group, metadata, source_sha256)
@@ -186,6 +200,61 @@ BEGIN
   PERFORM api.append_document_event(doc, 'thu-hoi', p ->> 'reason', p ->> 'actor', clock_timestamp());
 END $$;
 
+-- The kind of a revocation, the only part of its reason the public page shows: the reason is "<kind>: <note>" (the BFF's
+-- LOAI_THU_HOI, server/documents/routes.ts, must list the same words). A reason written before kinds existed has none.
+CREATE OR REPLACE FUNCTION api.revoke_kind(reason text) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT k FROM unnest(ARRAY['Cấp nhầm', 'Thông tin trên văn bản sai', 'Hết nhu cầu sử dụng', 'Lý do khác']) k
+  WHERE reason = k OR reason LIKE k || ': %' LIMIT 1
+$$;
+
+-- Re-issuing a revoked document: a new row with the old one's holder, type, approval and process, a new PDF and the
+-- corrected metadata, naming the one it replaces. The approval stands, so the amount may not grow nor the unit change, and
+-- the budget is checked again (the revocation gave the amount back). The 'cap' event seals who re-issued it and why.
+CREATE OR REPLACE FUNCTION api.reissue_document(p jsonb) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  old api.documents;
+  orig_meta jsonb;
+  new_id uuid := coalesce((p ->> 'id')::uuid, gen_random_uuid());
+  amount bigint := (p -> 'metadata' ->> 'so_tien')::bigint;
+  ts timestamptz;
+BEGIN
+  IF coalesce(p ->> 'note', '') = '' OR coalesce(p ->> 'actor', '') = '' THEN
+    RAISE EXCEPTION 'Thiếu lý do hoặc người cấp lại';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('document_events'));
+  SELECT * INTO old FROM api.documents d WHERE d.id = (p ->> 'replaces')::uuid;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Không tìm thấy giấy %', p ->> 'replaces';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM api.document_events e WHERE e.document_id = old.id AND e.kind = 'thu-hoi') THEN
+    RAISE EXCEPTION 'cap-lai: giấy % chưa bị thu hồi', old.id;
+  END IF;
+  IF EXISTS (SELECT 1 FROM api.documents d WHERE d.replaces = old.id) THEN
+    RAISE EXCEPTION 'cap-lai: giấy % đã được cấp lại', old.id;
+  END IF;
+  SELECT coalesce((SELECT f.metadata FROM api.documents f
+                   WHERE f.process_instance_id = old.process_instance_id AND f.replaces IS NULL), old.metadata)
+    INTO orig_meta;
+  IF (orig_meta ->> 'so_tien') IS NOT NULL AND (amount IS NULL OR amount > (orig_meta ->> 'so_tien')::bigint
+      OR (p -> 'metadata' ->> 'don_vi') IS DISTINCT FROM (orig_meta ->> 'don_vi')) THEN
+    RAISE EXCEPTION 'cap-lai: số tiền không được tăng, đơn vị không được đổi';
+  END IF;
+  IF coalesce(old.template, 'giay-xac-nhan') = 'giay-xac-nhan' AND NOT old.is_exception AND api.quota_used(old.holder_id, old.doc_type) THEN
+    RAISE EXCEPTION 'quota: sinh viên % đã có giấy % còn hiệu lực trong học kỳ', old.holder_id, old.doc_type;
+  END IF;
+  PERFORM api.budget_guard(amount, p -> 'metadata' ->> 'don_vi', old.issuer_group);
+  ts := clock_timestamp();
+  INSERT INTO api.documents (id, process_instance_id, holder_id, doc_type, issued_at, expires_at, pdf_sha256, approved_by,
+                             is_exception, exception_note, process_key, template, issuer_group, metadata, source_sha256, replaces)
+  VALUES (new_id, old.process_instance_id, old.holder_id, old.doc_type, ts, api.document_expiry(ts, coalesce(old.template, 'giay-xac-nhan')),
+          p ->> 'pdf_sha256', old.approved_by, old.is_exception, old.exception_note, old.process_key, old.template, old.issuer_group,
+          p -> 'metadata', p ->> 'source_sha256', old.id);
+  PERFORM api.append_document_event(new_id, 'cap', p ->> 'note', p ->> 'actor', ts);
+  RETURN new_id;
+END $$;
+
 -- Public verification: students appear abbreviated with the last 4 digits only; staff by full name (their name is
 -- printed on what they issue anyway). Of the metadata it returns only the sealed org_name (amounts stay inside the document itself).
 -- p.moc (printed on the paper) and p.nho (remembered by the verifier's browser) are ledger anchors, see check_anchors.
@@ -197,6 +266,8 @@ DECLARE
   names text[];
   staff text;
   revoked timestamptz;
+  revoke_kind text;
+  replaced_by uuid;
   as_of timestamptz := coalesce((p ->> 'at')::timestamptz, now());
   mismatched text[];
   head jsonb;
@@ -214,7 +285,9 @@ BEGIN
   IF NOT FOUND THEN
     RETURN jsonb_build_object('status', 'khong-ton-tai', 'dau_so', head);
   END IF;
-  SELECT e.at INTO revoked FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi';
+  -- Of the revocation's reason only its kind: the note may name people or internal matters.
+  SELECT e.at, api.revoke_kind(e.reason) INTO revoked, revoke_kind FROM api.document_events e WHERE e.document_id = d.id AND e.kind = 'thu-hoi';
+  SELECT x.id INTO replaced_by FROM api.documents x WHERE x.replaces = d.id;
   SELECT c.ho_ten INTO staff FROM nhan_su.can_bo c WHERE c.ma_cb = d.holder_id;
   IF staff IS NULL THEN
     SELECT regexp_split_to_array(trim(s.ho_ten), '\s+') INTO names FROM dao_tao.sinh_vien s WHERE s.mssv = d.holder_id;
@@ -234,6 +307,9 @@ BEGIN
     'pdf_sha256', d.pdf_sha256,
     'source_sha256', d.source_sha256,
     'dau_so', head,
+    'revoke_kind', revoke_kind,
+    'replaced_by', replaced_by,
+    'replaces', d.replaces,
     'moc_khop', CASE WHEN p ? 'moc' THEN true END,
     'nho_khop', CASE WHEN p ? 'nho' THEN true END)) || jsonb_build_object('revoked_at', revoked);
 END $$;
@@ -315,15 +391,21 @@ SELECT d.id, d.holder_id, coalesce(c.ho_ten, s.ho_ten) AS full_name, d.doc_type,
        CASE WHEN r.at IS NOT NULL THEN 'da-thu-hoi' WHEN now() > d.expires_at THEN 'het-han' ELSE 'hop-le' END AS status,
        (r.at IS NULL AND now() <= d.expires_at AND s.mssv IS NOT NULL
         AND (s.tinh_trang <> 'dang-hoc' OR coalesce(h.bi_ky_luat, false))) AS student_changed,
-       coalesce(d.issuer_group, 'ctsv') AS issuer_group
+       coalesce(d.issuer_group, 'ctsv') AS issuer_group,
+       -- Inside only (the holder and the issuing group): the revocation's full reason and who did it, the re-issue's note.
+       r.at AS revoked_at, r.reason AS revoke_reason, r.actor AS revoked_by,
+       d.replaces, (SELECT x.id FROM api.documents x WHERE x.replaces = d.id) AS replaced_by,
+       CASE WHEN d.replaces IS NOT NULL THEN cap.reason END AS reissue_note
 FROM api.documents d
 LEFT JOIN dao_tao.sinh_vien s ON s.mssv = d.holder_id
 LEFT JOIN ctsv.ho_so h ON h.mssv = d.holder_id
 LEFT JOIN nhan_su.can_bo c ON c.ma_cb = d.holder_id
 LEFT JOIN api.document_events r ON r.document_id = d.id AND r.kind = 'thu-hoi'
+LEFT JOIN api.document_events cap ON cap.document_id = d.id AND cap.kind = 'cap'
 WHERE d.holder_id = current_setting('request.jwt.claims', true)::jsonb ->> 'preferred_username'
-   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? coalesce(d.issuer_group, 'ctsv');
-COMMENT ON VIEW api.document_list IS 'Văn bản đã phát hành; người giữ thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp';
+   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? coalesce(d.issuer_group, 'ctsv')
+   OR (current_setting('request.jwt.claims', true)::jsonb -> 'realm_access' -> 'roles') ? 'ban-giam-doc';
+COMMENT ON VIEW api.document_list IS 'Văn bản đã phát hành; người giữ thấy văn bản của mình, nhóm đã cấp thấy văn bản nhóm mình cấp, Ban Giám đốc xem toàn tổ chức';
 
 REVOKE ALL ON api.documents, api.document_events, api.document_list FROM app_user;
 REVOKE ALL ON SEQUENCE api.document_events_seq_seq FROM app_user;
@@ -334,8 +416,8 @@ REVOKE EXECUTE ON FUNCTION api.forbid_change(), api.document_expiry(timestamptz,
   api.document_event_hash(text, uuid, text, text, text, timestamptz),
   api.append_document_event(uuid, text, text, text, timestamptz),
   api.issue_document(jsonb), api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(),
-  api.check_anchors(jsonb) FROM PUBLIC;
+  api.check_anchors(jsonb), api.budget_guard(bigint, text, text), api.revoke_kind(text), api.reissue_document(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.document_expiry(timestamptz, text), api.quota_used(text, text), api.issue_document(jsonb),
-  api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(), api.check_anchors(jsonb) TO app_service;
+  api.revoke_document(jsonb), api.verify_document(jsonb), api.verify_ledger(), api.check_anchors(jsonb), api.reissue_document(jsonb) TO app_service;
 
 NOTIFY pgrst, 'reload schema';

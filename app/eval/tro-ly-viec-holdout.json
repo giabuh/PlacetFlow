@@ -1,0 +1,112 @@
+[
+ {
+  "id": "h01",
+  "cau": "duyệt nhanh các đề nghị mua sắm hợp lệ không quá 4 triệu",
+  "trang": "hop-viec",
+  "viec": "duyet-nhanh",
+  "slots": {
+   "tien": {
+    "duoi": 4000000
+   }
+  }
+ },
+ {
+  "id": "h02",
+  "cau": "phê duyệt hàng loạt mấy hồ sơ hợp lệ",
+  "trang": "hop-viec",
+  "viec": "duyet-nhanh"
+ },
+ {
+  "id": "h03",
+  "cau": "giải quyết cái nào trước đây?",
+  "trang": "hop-viec",
+  "viec": "xep-viec"
+ },
+ {
+  "id": "h04",
+  "cau": "hôm qua tôi đã duyệt mấy hồ sơ?",
+  "trang": "hop-viec",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "h05",
+  "cau": "nhắc giùm người giữ hồ sơ tạm ứng",
+  "trang": "hop-viec",
+  "viec": "nhac"
+ },
+ {
+  "id": "h06",
+  "cau": "giao tạm việc kẹt cho Đỗ Minh Quân do chị Hà đi công tác",
+  "trang": "tong-quan",
+  "viec": "giao-tam",
+  "slots": {
+   "nguoi": "Đỗ Minh Quân",
+   "lyDo": "chị Hà đi công tác"
+  }
+ },
+ {
+  "id": "h07",
+  "cau": "phòng kế toán còn bao nhiêu ngân sách?",
+  "trang": "tong-quan",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "h08",
+  "cau": "đôn đốc mấy người đang giữ hồ sơ quá hạn",
+  "trang": "tong-quan",
+  "viec": "nhac"
+ },
+ {
+  "id": "h09",
+  "cau": "trả về bổ sung bảng dự toán",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "bo-sung",
+   "lyDo": "bảng dự toán"
+  }
+ },
+ {
+  "id": "h10",
+  "cau": "từ chối, nhà cung cấp không có trong danh sách",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "tu-choi",
+   "lyDo": "nhà cung cấp không có trong danh sách"
+  }
+ },
+ {
+  "id": "h11",
+  "cau": "bác hồ sơ này vì đã mua tháng trước",
+  "trang": "ho-so",
+  "viec": "soan-y-kien",
+  "slots": {
+   "quyetDinh": "tu-choi"
+  }
+ },
+ {
+  "id": "h12",
+  "cau": "hồ sơ này được duyệt chưa?",
+  "trang": "ho-so",
+  "viec": "hoi-dap"
+ },
+ {
+  "id": "h13",
+  "cau": "phê duyệt luôn hồ sơ này",
+  "trang": "ho-so",
+  "viec": "khong-ro"
+ },
+ {
+  "id": "h14",
+  "cau": "bổ sung giúp hợp đồng",
+  "trang": "hop-viec",
+  "viec": "khong-ro"
+ },
+ {
+  "id": "h15",
+  "cau": "quy trình nào hay bị trễ nhất?",
+  "trang": "tong-quan",
+  "viec": "hoi-dap"
+ }
+]
