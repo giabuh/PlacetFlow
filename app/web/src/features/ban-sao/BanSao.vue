@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Bản sao số (spec 10, C4): the knowledge graph as the organization's digital twin. A dagre-laid skeleton, search, a panel
      for the selected node, an as-of date, downloads in open formats, and a list (the only view on a phone). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { showTarget } from '../../core/target.js'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD, ROUTE } from '../../core/run.js'
-import { debounce } from '../../core/debounce.js'
-import { date } from '../../core/format.js'
-import { input } from '../../ui/classes.js'
+import { showTarget } from '../../core/target.ts'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
+import { debounce } from '../../core/debounce.ts'
+import { date } from '../../core/format.ts'
+import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -16,7 +17,7 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
 import ToChucTaiNgay from '../ekg/ToChucTaiNgay.vue'
-import { GROUPS, DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, propLabel, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts } from './ban-sao.js'
+import { GROUPS, DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, propLabel, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts } from './ban-sao.ts'
 
 defineProps({ busy: String })
 const run = inject(RUN)

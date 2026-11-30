@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Process administration: deployed processes, their impact, and the way to the canvas. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { NAVIGATE, RUN, RELOAD } from '../../core/run.js'
-import { date, dateTime } from '../../core/format.js'
+import { api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { NAVIGATE, RUN, RELOAD } from '../../core/run.ts'
+import { date, dateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -13,9 +14,9 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import TacDong from '../thay-doi/TacDong.vue'
-import { processTitle, roleName } from '../../layout/nav.js'
-import { processHealth } from './admin-health.js'
-import { newDraft, dropNewDraft } from '../canvas/model/session.js'
+import { processTitle, roleName } from '../../layout/nav.ts'
+import { processHealth } from './admin-health.ts'
+import { newDraft, dropNewDraft } from '../canvas/model/session.ts'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
 const props = defineProps({ roles: Array, username: { type: String, required: true }, busy: String })

@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The sender form builder: field kinds on the left, the live form in the middle, the selected field's settings on the right. One setProps op per change. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { t } from '../../../core/terms.js'
+import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { newEnumId } from '../model/blocks.js'
-import { MEANING_LABEL } from '../model/contract.js'
-import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings } from '../model/form-fields.js'
+import { control } from '../../../ui/classes.ts'
+import { newEnumId } from '../model/blocks.ts'
+import { MEANING_LABEL } from '../model/contract.ts'
+import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings } from '../model/form-fields.ts'
 import FieldPreview from './FieldPreview.vue'
 
 const props = defineProps({

@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The plugin block's Thiết lập tab: which plugin it is, its settings, the form field each read takes, and where the data goes. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick } from 'vue'
 import UiBadge from '../../../ui/UiBadge.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { formProps } from './form-props.js'
-import { manifestOf, pluginChoices } from './plugin-options.js'
+import { control } from '../../../ui/classes.ts'
+import { formProps } from './form-props.ts'
+import { manifestOf, pluginChoices } from './plugin-options.ts'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])

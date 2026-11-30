@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Shared "Gợi ý của trợ lý" block (spec AI làm giúp, K1+): the small label, the verdict coloured by goiY.muc, the row of
      rounded chips (each opens a popover with its evidence path), and slots for visuals ("hinh") and action buttons ("nut"). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { card } from '../../ui/classes.js'
-import { pathText } from '../ekg/impact.js'
+import { card } from '../../ui/classes.ts'
+import { pathText } from '../ekg/impact.ts'
 
 const props = defineProps({ goiY: Object, loading: Boolean })
 

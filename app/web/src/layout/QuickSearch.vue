@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Quick search palette (Ctrl+K): searches only what the BFF already answered for the signed-in viewer. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, watch, nextTick, Teleport } from 'vue'
-import { quickItems, quickSearch } from '../ui/quick-search.js'
-import { useModal } from '../ui/modal.js'
-import { input } from '../ui/classes.js'
-import { t, T } from '../core/terms.js'
+import { quickItems, quickSearch } from '../ui/quick-search.ts'
+import { useModal } from '../ui/modal.ts'
+import { input } from '../ui/classes.ts'
+import { t, T } from '../core/terms.ts'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({

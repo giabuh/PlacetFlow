@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "target": "es2022",
+    "module": "nodenext",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "server/**/*.ts",
+    "server/**/*.mts",
+    "web/**/*.ts",
+    "web/**/*.mts",
+    "web/**/*.vue",
+    "eval/**/*.ts",
+    "eval/**/*.mts",
+    "test/**/*.ts",
+    "test/**/*.mts",
+    "data/**/*.ts",
+    "data/**/*.mts",
+    "vite.config.ts"
+  ]
+}

@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The block picker that opens at a + button: search, then the block list; Esc or a click outside closes it. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import BlockList from './BlockList.vue'
-import { input } from '../../../ui/classes.js'
+import { input } from '../../../ui/classes.ts'
 
 defineProps({ at: { type: Object, required: true }, withEnd: Boolean })
 const emit = defineEmits(['pick', 'close'])

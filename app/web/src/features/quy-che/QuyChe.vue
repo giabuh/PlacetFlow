@@ -2,14 +2,15 @@
 <!-- Quy chế (spec 4, C5): the internal regulations, split into Điều; each Điều with the rules and steps that enforce it, a
      person confirming every link; the Điều nobody enforces; and "Đăng phiên bản mới", which ends on the comparison with
      the processes the change affects. The leadership sees the same page read-only. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
-import { date } from '../../core/format.js'
-import { t, T } from '../../core/terms.js'
-import { toast } from '../../ui/toast.js'
-import { input, textarea } from '../../ui/classes.js'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD } from '../../core/run.ts'
+import { date } from '../../core/format.ts'
+import { t, T } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
+import { input, textarea } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -19,7 +20,7 @@ import UiField from '../../ui/UiField.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import MoPhong from './MoPhong.vue'
-import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.js'
+import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.ts'
 
 // `start` opens the page on a regulation at once (the page's tests; a screen opens one with a click).
 const props = defineProps({ userRoles: { type: Array, default: () => [] }, busy: String, start: Object })

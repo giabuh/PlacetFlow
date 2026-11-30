@@ -1,32 +1,33 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The canvas designer screen: one graph in model/graph-state.js, edited by the board, the inspector and the process dialog
+<!-- The canvas designer screen: one graph in model/graph-state.ts, edited by the board, the inspector and the process dialog
      through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject, nextTick, provide, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { api } from '../../core/api.js'
-import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.js'
-import { t, T } from '../../core/terms.js'
-import { toast } from '../../ui/toast.js'
+import { api } from '../../core/api.ts'
+import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import FlowDiagram from '../../ui/FlowDiagram.vue'
-import { defaultManager } from './model/managers.js'
-import { CHECK_AFTER_MS, debounce } from '../../core/debounce.js'
-import { createPreview } from './model/preview-state.js'
-import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer } from './model/session.js'
-import { sameDraft } from './model/graph-equal.js'
+import { defaultManager } from './model/managers.ts'
+import { CHECK_AFTER_MS, debounce } from '../../core/debounce.ts'
+import { createPreview } from './model/preview-state.ts'
+import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer } from './model/session.ts'
+import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
-import { createGraphState } from './model/graph-state.js'
-import { livePlugins, newGraph, titleOf } from './model/blocks.js'
-import { applyOps, moveOps } from './model/ops.js'
-import { autoLayout } from './model/layout.js'
-import { historyShortcut } from './model/board-events.js'
-import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.js'
-import { loadLayout, withLayout } from './model/group-actions.js'
-import { sizeOps } from './model/summary.js'
+import { createGraphState } from './model/graph-state.ts'
+import { livePlugins, newGraph, titleOf } from './model/blocks.ts'
+import { applyOps, moveOps } from './model/ops.ts'
+import { autoLayout } from './model/layout.ts'
+import { historyShortcut } from './model/board-events.ts'
+import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.ts'
+import { loadLayout, withLayout } from './model/group-actions.ts'
+import { sizeOps } from './model/summary.ts'
 import CanvasBoard from './components/CanvasBoard.vue'
 import Palette from './components/Palette.vue'
 import Inspector from './components/Inspector.vue'
@@ -43,16 +44,16 @@ import AssistantNotes from './components/AssistantNotes.vue'
 import TryPanel from './components/TryPanel.vue'
 import DataPanel from './components/DataPanel.vue'
 import ImportDialog from './components/ImportDialog.vue'
-import { clearGoiY, readGoiY, saveGoiY } from './model/assistant.js'
-import { convertOldDraft } from './model/old-draft.js'
-import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.js'
-import { revealOrder } from './model/flow-view.js'
-import { ackKey } from './model/fixes.js'
-import { resolveFindingTarget } from './model/finding-guide.js'
-import { cleanText } from './model/text.js'
-import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
-import { cleanWhy, pathUpTo } from './model/try-state.js'
-import { readPicked } from './model/zip-read.js'
+import { clearGoiY, readGoiY, saveGoiY } from './model/assistant.ts'
+import { convertOldDraft } from './model/old-draft.ts'
+import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.ts'
+import { revealOrder } from './model/flow-view.ts'
+import { ackKey } from './model/fixes.ts'
+import { resolveFindingTarget } from './model/finding-guide.ts'
+import { cleanText } from './model/text.ts'
+import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.ts'
+import { cleanWhy, pathUpTo } from './model/try-state.ts'
+import { readPicked } from './model/zip-read.ts'
 
 const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)
@@ -350,7 +351,7 @@ const open = () => {
   return loading
 }
 
-// The race is in model/preview-state.js: an answer applies only to the graph it was asked about, else the current one is asked.
+// The race is in model/preview-state.ts: an answer applies only to the graph it was asked about, else the current one is asked.
 let listAfterDraw = false
 let drawnFromPack = false
 const preview = createPreview({

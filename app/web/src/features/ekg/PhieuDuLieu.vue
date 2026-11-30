@@ -2,16 +2,17 @@
 <!-- "Phiếu thay đổi dữ liệu" (Liên thông, luồng ghi), as GET /api/lien-thong/phieu gives it: per source the viewer answers for,
      how it takes changes and its tickets with their history. The owner's head switches "áp ngay"; the system administrator sets
      where a mức 3 source takes changes and the secret it checks, which is sent once and never shown back. ?phieu=<id> opens one. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, ROUTE } from '../../core/run.js'
-import { date, dateTime } from '../../core/format.js'
-import { t } from '../../core/terms.js'
-import { showTarget } from '../../core/target.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
-import { STATE, LEVEL, stateOf, changeLines, rowOf, actorOf } from './phieu.js'
+import { api } from '../../core/api.ts'
+import { RUN, ROUTE } from '../../core/run.ts'
+import { date, dateTime } from '../../core/format.ts'
+import { t } from '../../core/terms.ts'
+import { showTarget } from '../../core/target.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
+import { STATE, LEVEL, stateOf, changeLines, rowOf, actorOf } from './phieu.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'

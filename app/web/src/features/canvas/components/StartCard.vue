@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The three ways to start a process: describe it to the assistant, draw it, or load a package. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { area } from '../../../ui/classes.js'
-import { t } from '../../../core/terms.js'
-import { cleanText } from '../model/text.js'
+import { area } from '../../../ui/classes.ts'
+import { t } from '../../../core/terms.ts'
+import { cleanText } from '../model/text.ts'
 
 const emit = defineEmits(['describe', 'blank', 'files', 'template'])
 defineProps({ templates: { type: Array, default: () => [] } })

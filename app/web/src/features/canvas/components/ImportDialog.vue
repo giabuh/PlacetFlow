@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Nạp / Xuất gói" (spec §5.9, §8.5). `ask(path, body)` does the call (api.js cannot load in a test). With `entryId` it is the picker of one
      "?" chip. `inline` is for a test, as in DeployDialog. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { t } from '../../../core/terms.js'
-import { control } from '../../../ui/classes.js'
-import { readPicked } from '../model/zip-read.js'
-import { choicesFor, labelOfKind, mappingOf, validKey } from '../model/import-state.js'
+import { t } from '../../../core/terms.ts'
+import { control } from '../../../ui/classes.ts'
+import { readPicked } from '../model/zip-read.ts'
+import { choicesFor, labelOfKind, mappingOf, validKey } from '../model/import-state.ts'
 
 const props = defineProps({
   open: Boolean, graph: { type: Object, required: true }, catalog: { type: Object, required: true },

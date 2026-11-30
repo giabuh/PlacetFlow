@@ -2,7 +2,8 @@
 <!-- Steps of a long form, free to move between: each is a real button with its error count as text. Not UiStepper, which is
      a read-only list whose spoken states ("Đã xong") would be false here. Below 760px a one-row strip that scrolls inside
      its own frame, so the page never scrolls sideways. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, watch, nextTick } from 'vue'
 
 const props = defineProps({ steps: { type: Array, required: true }, current: { type: String, required: true },

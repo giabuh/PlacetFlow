@@ -1,23 +1,24 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Hộp đen quyết định (spec 3, C5): the list of sealed decisions (`seq` empty) and one record (`seq` = its ledger line).
      The record shows what the decider saw (level, budget, factors, graph version) and the check against the ledger. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, inject, watch, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
-import { routeOf } from '../../core/router.js'
-import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
-import { dateTime, money } from '../../core/format.js'
-import { T, t } from '../../core/terms.js'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { routeOf } from '../../core/router.ts'
+import { IMPACT_LABEL, toneOf } from '../../ui/status.ts'
+import { dateTime, money } from '../../core/format.ts'
+import { T, t } from '../../core/terms.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { groupFactors, budgetBar } from './impact.js'
+import { groupFactors, budgetBar } from './impact.ts'
 import CanCu from './CanCu.vue'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote } from './hop-den.js'
-import { theoGoiY } from '../tro-ly/theo-goi-y.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote } from './hop-den.ts'
+import { theoGoiY } from '../tro-ly/theo-goi-y.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
 const props = defineProps({ seq: String, busy: String, username: String })

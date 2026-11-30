@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 AND ISC -->
 <!-- SPDX-FileCopyrightText: Lucide Contributors (icon data, https://lucide.dev) -->
 <!-- Sidebar nav icons: element data copied from Lucide (ISC license), keyed by Lucide name. An unknown name shows a plain square. -->
-<script>
+<script lang="ts">
+// @ts-nocheck
 const SQUARE = [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]]
 const ICONS = {
   'layout-dashboard': [["rect", {"width":"7","height":"9","x":"3","y":"3","rx":"1"}], ["rect", {"width":"7","height":"5","x":"14","y":"3","rx":"1"}], ["rect", {"width":"7","height":"9","x":"14","y":"12","rx":"1"}], ["rect", {"width":"7","height":"5","x":"3","y":"16","rx":"1"}]],
@@ -32,7 +33,8 @@ const ICONS = {
 }
 </script>
 
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 defineProps({ name: String })
 </script>
 

@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Requests the signed-in user started, with what happens next; a title opens the request's tracking page. Every way
      out goes through NAVIGATE and is disabled while something runs, like the tracking page's "Quay lại". -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject } from 'vue'
-import { NAVIGATE } from '../../core/run.js'
-import { t, T } from '../../core/terms.js'
-import { VERDICT_LABEL, toneOf, requestStatus } from '../../ui/status.js'
-import { shortDateTime } from '../../core/format.js'
+import { NAVIGATE } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
+import { VERDICT_LABEL, toneOf, requestStatus } from '../../ui/status.ts'
+import { shortDateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'

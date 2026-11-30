@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Living style guide: every token and shared component in one page. Add each new component here. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref } from 'vue'
 import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
@@ -25,9 +26,9 @@ import FlowDiagram from '../src/ui/FlowDiagram.vue'
 import CanvasAssistant from '../src/features/canvas/components/CanvasAssistant.vue'
 import AssistantNotes from '../src/features/canvas/components/AssistantNotes.vue'
 import StartCard from '../src/features/canvas/components/StartCard.vue'
-import { control, input, textarea } from '../src/ui/classes.js'
-import { TONES } from '../src/ui/status.js'
-import { toast } from '../src/ui/toast.js'
+import { control, input, textarea } from '../src/ui/classes.ts'
+import { TONES } from '../src/ui/status.ts'
+import { toast } from '../src/ui/toast.ts'
 
 const chuoiMat = [
   { ma: 'ho-so', icon: 'ho-so', nhan: 'Mua xe nâng tay', sau: '+12 tr', muc: 'trung-tinh', day: '', canCu: [] },

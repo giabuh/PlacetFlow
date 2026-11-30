@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A checkbox list of groups. Emits the new list of codes in the order of `choices`. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref } from 'vue'
 
 const props = defineProps({

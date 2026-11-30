@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Why some data is missing from the condition pickers: free text cannot be compared reliably. Shown only when something is hidden. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
-import { T, t } from '../../../core/terms.js'
-import { comparable } from '../model/sentences.js'
+import { T, t } from '../../../core/terms.ts'
+import { comparable } from '../model/sentences.ts'
 
 const props = defineProps({ id: { type: String, required: true }, vars: { type: Array, required: true } })
 const hidden = computed(() => [...new Set(props.vars.filter((v) => !comparable(v)).map((v) => v.label))])

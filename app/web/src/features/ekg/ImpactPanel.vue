@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Tác động nếu duyệt" beside a review: the level, the summary (worded by the AI or the fixed sentence, and labelled so),
      the budget bar, the factors by dimension and the small graph; choosing a factor lights its evidence in the graph. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, watch } from 'vue'
-import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
-import { date, dateTime, money } from '../../core/format.js'
-import { T, t } from '../../core/terms.js'
-import { budgetBar, groupFactors, lit, pathText, stale } from './impact.js'
+import { IMPACT_LABEL, toneOf } from '../../ui/status.ts'
+import { date, dateTime, money } from '../../core/format.ts'
+import { T, t } from '../../core/terms.ts'
+import { budgetBar, groupFactors, lit, pathText, stale } from './impact.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'

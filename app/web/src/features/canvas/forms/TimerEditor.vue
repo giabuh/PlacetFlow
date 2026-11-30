@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Time limit of a block: off, or a whole number of minutes, hours or days written as an ISO duration. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { partId, usedIds } from '../model/contract.js'
-import { setTimerOps } from '../model/ops.js'
+import { control } from '../../../ui/classes.ts'
+import { partId, usedIds } from '../model/contract.ts'
+import { setTimerOps } from '../model/ops.ts'
 
 const props = defineProps({ graph: { type: Object, required: true }, node: { type: Object, required: true } })
 const emit = defineEmits(['ops'])

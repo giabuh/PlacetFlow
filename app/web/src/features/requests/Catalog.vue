@@ -2,13 +2,14 @@
 <!-- Catalog of the processes the user may start (the BFF lists only those), grouped by the office that owns them.
      Giao diện V2: one card per process with its steps as a row of chips (a step that may be skipped is dashed, the
      issuing step green), who may send it and the paper it gives. A process opens with NAVIGATE('start', { key }). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject } from 'vue'
-import { NAVIGATE } from '../../core/run.js'
-import { t, T } from '../../core/terms.js'
-import { processTitle, roleName } from '../../layout/nav.js'
+import { NAVIGATE } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
+import { processTitle, roleName } from '../../layout/nav.ts'
 import UiButton from '../../ui/UiButton.vue'
-import { card } from '../../ui/classes.js'
+import { card } from '../../ui/classes.ts'
 
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
 // `roles`: /api/roles as App.vue loaded it, null until it arrives ([] when it failed: role codes are shown then).

@@ -1,18 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Tasks waiting for the user, filtered by process, AI label and impact level (kept in the route query), bulk approval of the AI-valid
      ones shown, and requests they already passed on. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
-import { askAssistant } from '../tro-ly/ask.js'
-import { sapXep, theoThuTu } from '../tro-ly/lam-giup.js'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.js'
-import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter, senderName } from './inbox.js'
-import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.js'
-import { filterRows } from '../../ui/table.js'
-import { toast } from '../../ui/toast.js'
+import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
+import { askAssistant } from '../tro-ly/ask.ts'
+import { sapXep, theoThuTu } from '../tro-ly/lam-giup.ts'
+import { api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter, senderName } from './inbox.ts'
+import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
+import { filterRows } from '../../ui/table.ts'
+import { toast } from '../../ui/toast.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'

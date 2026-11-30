@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The issued document as a white page, laid out like the PDF (server/documents/documents.js renderRecord); «» marks a value no request has yet. -->
-<script setup>
+<!-- The issued document as a white page, laid out like the PDF (server/documents/documents.ts renderRecord); «» marks a value no request has yet. -->
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { config, t } from '../../../core/terms.js'
+import { config, t } from '../../../core/terms.ts'
 
 const props = defineProps({ preview: { type: Object, required: true } })
 const org = computed(() => config.value.orgName || `«Tên ${t('donVi')}»`)

@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A rule table to read, not to edit: its name, what it works out, and one row per rule. Clickable in the popup (a row picks that rule). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { rulesOf } from '../model/sentences.js'
-import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.js'
+import { rulesOf } from '../model/sentences.ts'
+import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.ts'
 
 const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, default: null }, clickable: { type: Boolean, default: false }, nameOf: { type: Function, default: null } })
 const emit = defineEmits(['pick'])

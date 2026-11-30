@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Is the organization ready for a process to run: units, heads, people without a unit, roles nobody holds. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { T, t } from '../../../core/terms.js'
-import { defaultManager } from '../model/managers.js'
+import { T, t } from '../../../core/terms.ts'
+import { defaultManager } from '../model/managers.ts'
 
 const props = defineProps({ data: Object, catalog: { type: Object, default: () => ({ roles: [] }) }, userRoles: { type: Array, default: () => [] } })
 const emit = defineEmits(['go'])

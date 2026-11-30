@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The sender form as a preview where each field is a toggle: the ones the sender may change get a ring and a chip. Inputs are inert. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { nextTick, ref, watch } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import Fields from '../../requests/Fields.vue'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { toFormFields } from '../model/form-fields.js'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import { toFormFields } from '../model/form-fields.ts'
 
 const props = defineProps({
   open: Boolean,

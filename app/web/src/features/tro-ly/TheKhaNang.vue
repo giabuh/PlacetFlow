@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Capability list and quick-approval condition card inside TroLyNoi.vue (fits both 384px compact and expanded chat panel). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
 import UiButton from '../../ui/UiButton.vue'
 

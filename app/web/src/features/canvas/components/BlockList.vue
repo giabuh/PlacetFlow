@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The grouped, searchable list of block kinds, shared by the docked palette and the insert picker; a block is picked by click or, in the palette, dragged. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { END_ITEM, PALETTE, blockToken, livePlugins } from '../model/blocks.js'
+import { END_ITEM, PALETTE, blockToken, livePlugins } from '../model/blocks.ts'
 
 const props = defineProps({ query: { type: String, default: '' }, withEnd: Boolean, drags: Boolean })
 const emit = defineEmits(['pick', 'drag'])

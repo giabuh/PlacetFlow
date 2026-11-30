@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Renders any Flowable form definition: the app has no hard-coded forms. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
-import { input, textarea } from '../../ui/classes.js'
+import { input, textarea } from '../../ui/classes.ts'
 import PhotoInput from './device/PhotoInput.vue'
 import SignaturePad from './device/SignaturePad.vue'
 import LocationInput from './device/LocationInput.vue'

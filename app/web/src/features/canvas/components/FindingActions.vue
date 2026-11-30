@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The buttons under one finding: its quick fix (by real action name, plus deploy permission consequence paired beside it when permissions change) and, for a warning the person may accept, "Đã hiểu". -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { ACK_CODES, ackKey, browserFix } from '../model/fixes.js'
-import { fixImpact } from '../model/finding-guide.js'
+import { ACK_CODES, ackKey, browserFix } from '../model/fixes.ts'
+import { fixImpact } from '../model/finding-guide.ts'
 
 const props = defineProps({
   finding: { type: Object, required: true },

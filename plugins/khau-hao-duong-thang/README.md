@@ -22,8 +22,8 @@ Khấu hao đường thẳng theo tháng. Số tháng đã khấu hao tính theo
 ## Chạy thử
 
 ```
-node --test plugins/khau-hao-duong-thang/logic.test.mjs
-node scripts/plugin-thu.mjs plugins/khau-hao-duong-thang/plugin.json --port 18802 --input '{"nguyenGia":10000000,"soThang":12,"ngayBatDau":"2026-01-15","ngayTinh":"2026-03-01"}'
+node --test plugins/khau-hao-duong-thang/logic.test.mts
+node scripts/plugin-thu.mts plugins/khau-hao-duong-thang/plugin.json --port 18802 --input '{"nguyenGia":10000000,"soThang":12,"ngayBatDau":"2026-01-15","ngayTinh":"2026-03-01"}'
 ```
 
 Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

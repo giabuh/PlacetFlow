@@ -7,7 +7,7 @@ Sau khi đăng nhập, trang **Ứng dụng** mở PlacetFlow, Chat nội bộ (
 
 ## Vai trò và màn hình
 
-Quy tắc lấy từ `app/web/src/layout/nav.js` và `app/web/src/App.vue`; server kiểm lại quyền ở từng route ([API_REFERENCE.md](API_REFERENCE.md)).
+Quy tắc lấy từ `app/web/src/layout/nav.ts` và `app/web/src/App.vue`; server kiểm lại quyền ở từng route ([API_REFERENCE.md](API_REFERENCE.md)).
 
 | Màn hình | Địa chỉ | Ai thấy |
 |---|---|---|

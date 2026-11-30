@@ -20,5 +20,5 @@ Chọn báo giá rẻ nhất trong tối đa 3 báo giá. Giá bằng 0 hoặc t
 ## Chạy thử
 
 ```
-node scripts/plugin-thu.mjs plugins/chon-bao-gia/plugin.json --input '{"nhaCungCap1":"Công ty An Phát","gia1":9500000,"nhaCungCap2":"Công ty Bình Minh","gia2":9975000,"nhaCungCap3":"","gia3":0}' --config soBaoGiaToiThieu=2 --config chenhLechToiDa=20
+node scripts/plugin-thu.mts plugins/chon-bao-gia/plugin.json --input '{"nhaCungCap1":"Công ty An Phát","gia1":9500000,"nhaCungCap2":"Công ty Bình Minh","gia2":9975000,"nhaCungCap3":"","gia3":0}' --config soBaoGiaToiThieu=2 --config chenhLechToiDa=20
 ```

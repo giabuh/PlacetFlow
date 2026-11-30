@@ -2,14 +2,15 @@
 <!-- The integration map (spec 2, C9) for its viewers: a frame per department with a card per source, curved lines that light
      up on hover labelled with the number of entities two sources share, the same numbers in a table, then the open confirmations by owner. Plain SVG like the
      impact panel's graph; the tables carry every number, so the drawing is never the only way to read them. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
-import { t, T } from '../../core/terms.js'
-import { dateTime } from '../../core/format.js'
-import { focusSet } from '../../ui/graph-draw.js'
-import { routeOf } from '../../core/router.js'
-import { stateOf } from './phieu.js'
-import { CARD, OPEN_STATE, linkedShare, departmentLayout, openCounts, openTotal, openText, openRows } from './ban-do.js'
+import { t, T } from '../../core/terms.ts'
+import { dateTime } from '../../core/format.ts'
+import { focusSet } from '../../ui/graph-draw.ts'
+import { routeOf } from '../../core/router.ts'
+import { stateOf } from './phieu.ts'
+import { CARD, OPEN_STATE, linkedShare, departmentLayout, openCounts, openTotal, openText, openRows } from './ban-do.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'

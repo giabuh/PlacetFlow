@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The block palette: a searchable card of block kinds to drag onto the board or pick, docked left of the board, collapsible to a + rail that is remembered per browser. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref } from 'vue'
 import BlockList from './BlockList.vue'
-import { input } from '../../../ui/classes.js'
+import { input } from '../../../ui/classes.ts'
 
 const emit = defineEmits(['pick', 'drag'])
 // The try panel needs the room: `away` hides the palette without touching the remembered choice.

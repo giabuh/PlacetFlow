@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A rule table as short sentence cards for the side panel: the first `limit` rules, "Còn lại" for the fallback. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { rulesOf, sentenceOf } from '../model/sentences.js'
-import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.js'
+import { rulesOf, sentenceOf } from '../model/sentences.ts'
+import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.ts'
 
 const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, required: true }, nameOf: { type: Function, required: true }, limit: { type: Number, default: 3 } })
 const reasons = computed(() => isReasons(props.table))

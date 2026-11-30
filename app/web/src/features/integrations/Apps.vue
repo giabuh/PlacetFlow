@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Tier 3 app portal (#/): full-screen landing page after sign-in, rendered outside AppShell (Giao diện V3 Cobalt Slate). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
-import { config, t, T } from '../../core/terms.js'
-import { portalApps, portalDomainTools } from './portal.js'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD } from '../../core/run.ts'
+import { config, t, T } from '../../core/terms.ts'
+import { portalApps, portalDomainTools } from './portal.ts'
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiToastStack from '../../ui/UiToastStack.vue'
-import { card } from '../../ui/classes.js'
+import { card } from '../../ui/classes.ts'
 
 const props = defineProps({
   navContext: { type: Object, required: true },

@@ -37,7 +37,7 @@ base="$results/$(basename "${cases/-cases/}" .json)$tag-$(date +%F)"
 out="$base.json"; n=2
 while [[ -e $out || -e $out.tmp ]]; do out="$base-$n.json"; n=$((n + 1)); done
 status=0
-compose exec -T ${env[@]+"${env[@]}"} app node eval/tro-ly-viec.js "$cases" ${flags[@]+"${flags[@]}"} >"$out.tmp" || status=$?
+compose exec -T ${env[@]+"${env[@]}"} app node eval/tro-ly-viec.ts "$cases" ${flags[@]+"${flags[@]}"} >"$out.tmp" || status=$?
 ((status == 0)) || { echo "The run failed (status $status); $out.tmp is kept and counts as the claim." >&2; exit "$status"; }
 mv "$out.tmp" "$out"
 echo "Result saved to $out" >&2

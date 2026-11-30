@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Label, required mark, hint and error around one form control (passed in the slot, styled with ui/classes.js). With an
+<!-- Label, required mark, hint and error around one form control (passed in the slot, styled with ui/classes.ts). With an
      error, a consumer binds the slot prop on its control: <UiField v-slot="{ attrs }"><input v-bind="attrs" /></UiField>. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject } from 'vue'
 
 const props = defineProps({ id: { type: String, required: true }, label: { type: String, required: true }, required: Boolean, hint: String, error: String, wide: Boolean })

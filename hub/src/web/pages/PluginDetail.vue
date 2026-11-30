@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, watch } from 'vue'
-import { api } from '../lib/api.js'
+import { api } from '../lib/api.ts'
 import CopyLine from '../components/CopyLine.vue'
 import OpenInPlacetFlow from '../components/OpenInPlacetFlow.vue'
 

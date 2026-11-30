@@ -1,22 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Tracking of one request (`id` is its processInstanceId): steps done, the current one and those left, and the
      milestones so far. Loads its own timeline; a refusal (403) or an unknown id (404) shows in the shared error. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, inject, watch, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
-import { toneOf, requestStatus } from '../../ui/status.js'
-import { dateTime } from '../../core/format.js'
-import { routeOf } from '../../core/router.js'
+import { api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { toneOf, requestStatus } from '../../ui/status.ts'
+import { dateTime } from '../../core/format.ts'
+import { routeOf } from '../../core/router.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStepCards from '../../ui/UiStepCards.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { waitingLine } from './waiting.js'
-import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.js'
-import { openBlob, pdfFilename, saveBlob } from '../documents/pdf.js'
+import { waitingLine } from './waiting.ts'
+import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.ts'
+import { openBlob, pdfFilename, saveBlob } from '../documents/pdf.ts'
 
 // leader: the black box answers leaders and process admins only, so only they get the link to a seal.
 const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function, default: api } })

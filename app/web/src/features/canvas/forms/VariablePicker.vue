@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Picks one variable from those available at a block, listed under their source's heading; the headings cannot be chosen. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { STALE } from '../model/labels.js'
+import { STALE } from '../model/labels.ts'
 
 const props = defineProps({
   id: { type: String, required: true },

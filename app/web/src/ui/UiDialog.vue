@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Modal confirmation. Focus moves in on open and back to the opener on close; Esc closes this layer only. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, useId, inject } from 'vue'
 import UiButton from './UiButton.vue'
-import { useModal } from './modal.js'
+import { useModal } from './modal.ts'
 
 const props = defineProps({
   open: Boolean,

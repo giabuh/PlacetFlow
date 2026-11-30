@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+// The flow rules of the graph checks (spec §6.2, §6.3) and the data map (§6.5): must-analyses over the edges, solved
+// to a fixpoint, with witness paths for what may be undefined or stale.
+import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, sortCanonical } from './model.ts'
+import { labelCtx, tableLabel } from './structure.ts'
+import { hasCatchAll } from './output-values.ts'
+import { labelsOf, nodeLabel, kindTitle, sourceLabel } from './labels.ts'
+
+const APPROVALS = new Set(['approval', 'approvalTask'])
+const REVISE_GEN = ['revisionHistory', 'supplementChanges', 'decision', 'exceptionNote', 'aiVerdict', 'aiReview', 'ruleReasons',
+  'issueError', 'workerError', 'ruleOk']
+const CODES = ['undefined-var', 'table-no-otherwise', 'stale-screening', 'issue-stale-note', 'no-recheck', 'group-may-be-empty', 'not-found-unhandled']
+// Freshness facts share the variable lattice; '#' never appears in a variable name.
+const R = '#R', F = '#F', L = '#L', LK = '#LK', RK = '#RK', G = (l) => `#G:${l}`
+
+const reasonsOf = (graph) => graph.tables.find((t) => t.role === 'reasons') ?? null
+const startOf = (graph) => graph.nodes.find((n) => n.kind === 'start')
+const tableOf = (graph, node) => graph.tables.find((t) => t.key === node.props.table)
+const lookupGen = (l, sources) => [`${l.name}_found`, ...Object.keys(sources[l.view]?.cot ?? {}).map((c) => `${l.name}_${c}`)]
+const isFound = (c, l, value) => c.var === `${l}_found` && c.op === '==' && c.value === value
+// The lookup whose source column `v` is (`<l>_<c>`, c a column of the source, not `found`); the longest name wins.
+const columnLookup = (graph, v, sources) => graph.lookups
+  .filter((l) => v.startsWith(`${l.name}_`) && Object.hasOwn(sources[l.view]?.cot ?? {}, v.slice(l.name.length + 1)))
+  .sort((a, b) => b.name.length - a.name.length)[0]
+
+export function genOf(graph, node, port, ctx) {
+  const gen = new Set()
+  if (port === 'timer') return gen
+  const add = (...vars) => { for (const v of vars) gen.add(v) }
+  const { props } = node
+  switch (node.kind) {
+    case 'start': {
+      add('initiator', ...props.fields.filter((f) => f.required).map((f) => f.id), 'quanLyNhom')
+      if (graph.process.description) add('moTa')
+      if (graph.process.department) add('phongBan')
+      for (const l of graph.lookups) add(`lookup_${l.order}_${l.name}`)
+      if (reasonsOf(graph)) add('screeningRule')
+      const { document: doc, screening: s } = graph
+      if (doc) add('documentTemplate', ...(doc.ledger ? ['ledgerAmount', 'ledgerUnit'] : []))
+      if (s) {
+        add('screeningCriteria')
+        if (s.normal.length) add('screeningNormal')
+        if (s.fields.length) add('screeningFields')
+        if (s.context.length) add('screeningContext')
+        if (s.attachment) add('screeningAttachment')
+      }
+      break
+    }
+    case 'lookup':
+      for (const l of graph.lookups) add(...lookupGen(l, ctx?.sources ?? {}))
+      break
+    case 'rule': {
+      const t = tableOf(graph, node)
+      if (t?.hit === 'COLLECT') add(t.key)
+      else if (t && hasCatchAll(t)) add(...t.outputs.map((o) => o.name))
+      break
+    }
+    case 'branch': {
+      const entry = hiddenPlan(graph).branches[node.id]
+      if (entry) add(entry.output, ...(entry.reason ? ['lyDoChuyenCap'] : []))
+      break
+    }
+    case 'approval': case 'approvalTask':
+      add('decision', 'comment', 'lastApprover', 'lastApproverGroup', 'approvalTrail', 'approvers', `${node.id}_by`)
+      if (effectiveExceptionNote(graph, node.id)) add('exceptionNote')
+      if (port === 'bo-sung') add('supplementBefore')
+      break
+    case 'staff':
+      add(...props.fields.filter((f) => f.required).map((f) => f.id), `${node.id}_by`)
+      break
+    case 'revise':
+      add(...props.fields.map((f) => f.id), `${node.id}_by`, ...REVISE_GEN)
+      break
+    case 'screening':
+      add('ruleOk', 'ruleReasons', 'aiVerdict', 'aiReview')
+      break
+    case 'issue':
+      if (port === 'issued') add('issued', 'documentId')
+      else if (port === 'failed') add('issued', 'issueError')
+      break
+    case 'issueTask':
+      add('issued')
+      break
+    case 'plugin':
+      add(`pl_${node.id}_port`, ...(ctx?.plugins?.get(`plugin.${props.plugin}.v${props.major}`)?.writes ?? []).map((w) => `pl_${node.id}_${w.id}`))
+      break
+  }
+  return gen
+}
+
+export function usesOf(graph, node, ctx) {
+  const uses = new Map()
+  const use = (v, optionalOk = false) => { if (typeof v === 'string' && v && !uses.has(v)) uses.set(v, optionalOk) }
+  const reasons = reasonsOf(graph)
+  const { props } = node
+  switch (node.kind) {
+    case 'branch':
+      for (const r of props.rows) for (const c of r.when) { use(c.var); use(c.ref) }
+      break
+    case 'rule':
+      for (const i of tableOf(graph, node)?.inputs ?? []) use(i.var)
+      break
+    case 'lookup':
+      for (const l of graph.lookups) use(l.from)
+      break
+    case 'approval': case 'approvalTask': case 'staff':
+      use(props.groupFrom)
+      break
+    case 'screening':
+      for (const f of graph.screening?.fields ?? []) use(f, true)
+      for (const l of graph.screening?.context ?? []) use(`${l}_found`)
+      use(reasons?.key)
+      break
+    case 'write':
+      use(props.key.from)
+      // A new row may leave a column empty; an edit with no value would clear the department's.
+      for (const f of props.fields) use(f.from, props.op === 'them')
+      break
+    case 'plugin':
+      for (const v of Object.values(props.inputs)) use(v)
+      break
+    case 'issue': case 'issueTask':
+      use(reasons?.key)
+      use('lastApprover')
+      use(graph.document?.ledger?.amount)
+      use(graph.document?.ledger?.unit)
+      break
+  }
+  return [...uses].map(([v, optionalOk]) => ({ var: v, optionalOk }))
+}
+
+// Greatest fixpoint of IN(n) = ∩ transfer(IN(source), source, port) over incoming edges. An unreached node has no
+// entry, which stands for ⊤. Transfers only remove facts as their input shrinks, so the worklist terminates.
+function solve(g, transfer) {
+  const start = startOf(g)
+  const IN = new Map()
+  if (!start) return IN
+  const byId = new Map(g.nodes.map((n) => [n.id, n]))
+  IN.set(start.id, new Set())
+  const queue = [start.id]
+  while (queue.length) {
+    const id = queue.shift()
+    for (const e of g.edges) {
+      if (e.source !== id || e.target === start.id || !byId.has(e.target)) continue
+      const out = transfer(IN.get(id), byId.get(id), e.port)
+      const cur = IN.get(e.target)
+      const next = cur ? new Set([...cur].filter((x) => out.has(x))) : out
+      if (cur && next.size === cur.size) continue
+      IN.set(e.target, next)
+      if (!queue.includes(e.target)) queue.push(e.target)
+    }
+  }
+  return IN
+}
+
+// Shortest path from any of `from` to `to` over the edges `follow` allows; node ids, the source first.
+function witness(g, from, to, follow) {
+  const parent = new Map(from.map((id) => [id, null]))
+  const queue = [...from]
+  while (queue.length) {
+    const id = queue.shift()
+    for (const e of g.edges) {
+      if (e.source !== id || !follow(e)) continue
+      if (e.target === to) {
+        const path = [to]
+        for (let at = id; at !== null; at = parent.get(at)) path.unshift(at)
+        return path
+      }
+      if (parent.has(e.target)) continue
+      parent.set(e.target, id)
+      queue.push(e.target)
+    }
+  }
+  return null
+}
+
+function freshness(g) {
+  const reasons = reasonsOf(g)
+  const notes = new Map(g.nodes.filter((n) => APPROVALS.has(n.kind)).map((n) => [n.id, effectiveExceptionNote(g, n.id)]))
+  return (IN, n, port) => {
+    const s = new Set(IN)
+    const set = (k, v) => { if (v) s.add(k); else s.delete(k) }
+    if (n.kind === 'start') return new Set([R, F])
+    if (n.kind === 'revise') { set(R, false); set(F, false) }
+    if (n.kind === 'rule' && reasons && n.props.table === reasons.key) { set(R, true); set(RK, true) }
+    if (n.kind === 'screening') set(F, reasons ? IN.has(R) : true)
+    if (HUMAN.has(n.kind)) set(L, port !== 'timer' && notes.get(n.id) === true)
+    if (APPROVALS.has(n.kind)) { set(LK, false); set(RK, false) }
+    if (n.kind === 'lookup') { set(LK, true); for (const l of g.lookups) set(G(l.name), false) }
+    if (n.kind === 'branch') {
+      const { rows } = n.props
+      const row = rows.find((r) => r.id === port)
+      for (const l of g.lookups) {
+        if (row?.when.some((c) => isFound(c, l.name, true))) set(G(l.name), true)
+        if (port === 'otherwise' && rows.length === 1 && rows[0].when.length === 1 && isFound(rows[0].when[0], l.name, false)) set(G(l.name), true)
+      }
+    }
+    return s
+  }
+}
+
+function handlesNotFound(g, node, l) {
+  if (node.kind === 'branch') return node.props.rows.some((r) => r.when.some((c) => isFound(c, l, false)))
+  if (node.kind !== 'rule') return false
+  const t = tableOf(g, node)
+  const i = t?.inputs.findIndex((x) => x.var === `${l}_found`) ?? -1
+  return i >= 0 && t.rows.some((r) => r.cells[i]?.trim() === '== false')
+}
+
+function ancestors(g, id) {
+  const seen = new Set()
+  const queue = [id]
+  while (queue.length) {
+    const at = queue.shift()
+    for (const e of g.edges) if (e.target === at && !seen.has(e.source)) { seen.add(e.source); queue.push(e.source) }
+  }
+  return seen
+}
+
+export function flowFindings(graph, ctx) {
+  const g = sortCanonical(graph)
+  const sources = ctx?.sources ?? {}
+  const byId = new Map(g.nodes.map((n) => [n.id, n]))
+  const at = new Map(g.nodes.map((n, i) => [n.id, i]))
+  const start = startOf(g)
+  const reasons = reasonsOf(g)
+  const findings = []
+  const report = (severity, code, node, message, extra = {}) => findings.push({ severity, code, message, node: node.id, ...extra })
+  const lc = labelCtx(ctx)
+  const label = labelsOf(g, lc)
+  const nameOf = (n) => nodeLabel(g, lc, n.id)
+
+  const defined = solve(g, (IN, n, port) => new Set([...IN, ...genOf(g, n, port, ctx)]))
+  const noOtherwise = new Set()
+  const optional = new Set((start?.props.fields ?? []).map((f) => f.id))
+  for (const n of g.nodes) {
+    const IN = defined.get(n.id)
+    if (!IN) continue
+    const missing = new Set()
+    if (n.kind === 'lookup') {
+      const known = new Set(IN)
+      for (const l of g.lookups) {
+        if (typeof l.from === 'string' && l.from && !known.has(l.from)) missing.add(l.from)
+        for (const v of lookupGen(l, sources)) known.add(v)
+      }
+    } else {
+      for (const u of usesOf(g, n, ctx)) if (!IN.has(u.var) && !(u.optionalOk && optional.has(u.var))) missing.add(u.var)
+    }
+    for (const v of missing) {
+      // A value table that can fall through without a "Còn lại" row: say that, not just that the output is missing.
+      const t = g.tables.find((x) => x.role === 'value' && x.hit !== 'COLLECT' && !hasCatchAll(x) && x.outputs.some((o) => o.name === v) && g.nodes.some((r) => r.kind === 'rule' && r.props.table === x.key))
+      if (t) {
+        if (!noOtherwise.has(`${t.key}:${v}`)) {
+          noOtherwise.add(`${t.key}:${v}`)
+          report('error', 'table-no-otherwise', n, `Bảng "${tableLabel(t)}" chưa có dòng Còn lại: ${lc.words.t('hoSo')} không khớp quy tắc nào sẽ không có "${label(v)}".`, { var: v, table: t.key })
+        }
+        continue
+      }
+      const path = witness(g, [start.id], n.id, (e) => byId.has(e.source) && !genOf(g, byId.get(e.source), e.port, ctx).has(v))
+      report('error', 'undefined-var', n, `"${label(v)}" có thể chưa có giá trị khi tới bước "${nameOf(n)}"`, { var: v, ...(path ? { path } : {}) })
+    }
+  }
+
+  const transfer = freshness(g)
+  const fresh = solve(g, transfer)
+  const revises = g.nodes.filter((n) => n.kind === 'revise' && fresh.has(n.id)).map((n) => n.id)
+  const staleEdge = (e) => byId.has(e.source) && fresh.has(e.source) && !transfer(fresh.get(e.source), byId.get(e.source), e.port).has(F)
+  for (const n of g.nodes) {
+    const IN = fresh.get(n.id)
+    if (!IN) continue
+    const isIssue = ISSUE.has(n.kind)
+    if ((APPROVALS.has(n.kind) || isIssue) && !IN.has(F)) {
+      // A screening reached with a stale rule leaves no screening-free path, so fall back to any stale edges.
+      const path = witness(g, revises, n.id, (e) => byId.get(e.source)?.kind !== 'screening')
+        ?? witness(g, revises, n.id, staleEdge)
+      report('error', 'stale-screening', n, `Sau bước "${kindTitle(lc, 'revise')}", "${nameOf(n)}" cần được sàng lọc lại: tra dữ liệu, kiểm tra luật rồi sàng lọc`,
+        path ? { path } : {})
+    }
+    if (isIssue && !IN.has(L)) report('error', 'issue-stale-note', n, `Bước duyệt cuối cùng trước "${nameOf(n)}" phải có ô "Ghi lý do khi duyệt ngoại lệ"`)
+    if (isIssue && ((g.lookups.length && !IN.has(LK)) || (reasons && !IN.has(RK)))) {
+      report('warning', 'no-recheck', n, `Chưa tra lại dữ liệu và kiểm tra lại luật giữa bước duyệt cuối cùng và "${nameOf(n)}"`)
+    }
+    const from = (APPROVALS.has(n.kind) || n.kind === 'staff') && typeof n.props.groupFrom === 'string' ? columnLookup(g, n.props.groupFrom, sources) : null
+    if (from && !IN.has(G(from.name))) {
+      report('warning', 'group-may-be-empty', n, `Nhóm duyệt của "${nameOf(n)}" lấy từ dữ liệu "${sourceLabel(lc, from.view)}" có thể trống: không ai nhận được việc`,
+        { var: `${from.name}_found` })
+    }
+  }
+
+  for (const n of g.nodes) {
+    if (!defined.has(n.id)) continue
+    if (n.kind !== 'branch' && !(n.kind === 'rule' && reasons && n.props.table === reasons.key)) continue
+    const reads = usesOf(g, n, ctx).map((u) => u.var)
+    const before = [...ancestors(g, n.id)].filter((id) => id !== n.id && byId.has(id)).map((id) => byId.get(id))
+    for (const l of g.lookups) {
+      if (!reads.some((v) => columnLookup(g, v, sources) === l)) continue
+      if (handlesNotFound(g, n, l.name) || before.some((b) => handlesNotFound(g, b, l.name))) continue
+      report('warning', 'not-found-unhandled', n, `Chưa xử lý trường hợp không tìm thấy dữ liệu "${sourceLabel(lc, l.view)}" trước bước "${nameOf(n)}"`,
+        { var: `${l.name}_found` })
+    }
+  }
+
+  const rank = (f) => [CODES.indexOf(f.code), at.get(f.node), f.var ?? '']
+  return findings.sort((a, b) => {
+    const [x, y] = [rank(a), rank(b)]
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
+    return 0
+  })
+}
+
+export function dataMapOf(graph, ctx) {
+  const g = sortCanonical(graph)
+  const map = new Map()
+  const entry = (v) => {
+    if (!map.has(v)) map.set(v, { producers: new Set(), users: new Set() })
+    return map.get(v)
+  }
+  for (const n of g.nodes) {
+    for (const port of portsOf(n)) for (const v of genOf(g, n, port, ctx)) entry(v).producers.add(n.id)
+    for (const u of usesOf(g, n, ctx)) entry(u.var).users.add(n.id)
+  }
+  const sources = ctx?.sources ?? {}
+  const out = {}
+  for (const v of [...map.keys()].sort()) {
+    const l = columnLookup(g, v, sources)
+    out[v] = { producers: [...map.get(v).producers], users: [...map.get(v).users], personal: Boolean(l) && sources[l.view]?.ca_nhan !== false }
+  }
+  return out
+}

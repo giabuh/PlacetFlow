@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ROUTES, knownRoute, parseRoute, routeOf } from '../router.ts'
+
+test('parseRoute reads the name, path params and query', () => {
+  assert.deepEqual(parseRoute('#/viec?quy-trinh=duyet-to-trinh&ai=hop-le'), { name: 'tasks', params: {}, query: { 'quy-trinh': 'duyet-to-trinh', ai: 'hop-le' } })
+  assert.deepEqual(parseRoute('#/viec/abc%2F1'), { name: 'task', params: { id: 'abc/1' }, query: {} })
+  assert.deepEqual(parseRoute('#/de-nghi/pi-1'), { name: 'track', params: { id: 'pi-1' }, query: {} })
+})
+
+test('parseRoute falls back to home', () => {
+  assert.deepEqual(parseRoute(''), { name: 'home', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/'), { name: 'home', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/khong-co'), { name: 'home', params: {}, query: {} })
+})
+
+test('routeOf builds the hash and encodes params', () => {
+  assert.equal(routeOf('task', { id: 'abc/1' }), '#/viec/abc%2F1')
+  assert.equal(routeOf('tasks', {}, { 'quy-trinh': 'x', ai: '' }), '#/viec?quy-trinh=x')
+})
+
+test('routeOf and parseRoute round-trip', () => {
+  for (const h of ['#/tong-quan', '#/quy-trinh/duyet-de-cuong', '#/viec?ai=can-luu-y']) assert.equal(routeOf(...Object.values(parseRoute(h))), h)
+})
+
+test('every route round-trips through its own path', () => {
+  for (const [name, path] of Object.entries(ROUTES)) {
+    const params = path.includes(':') ? { [path.split(':')[1]]: 'a b/ê' } : {}
+    assert.deepEqual(parseRoute(routeOf(name, params)), { name, params, query: {} }, name)
+  }
+})
+
+test('parseRoute treats a malformed or unusable hash as home', () => {
+  const home = { name: 'home', params: {}, query: {} }
+  assert.deepEqual(parseRoute('#/viec/%E0%A4%A'), home)
+  assert.deepEqual(parseRoute('#/viec/a/b'), home)
+  assert.deepEqual(parseRoute(undefined), home)
+  assert.deepEqual(parseRoute('#/khong-co?ai=hop-le'), home)
+})
+
+test('parseRoute ignores a trailing slash', () => {
+  assert.deepEqual(parseRoute('#/viec/'), { name: 'tasks', params: {}, query: {} })
+})
+
+test('routeOf refuses an unknown route or a missing param', () => {
+  assert.throws(() => routeOf('khong-co'), /route/)
+  assert.throws(() => routeOf('task'), /id/)
+  assert.throws(() => routeOf('task', { id: '' }), /id/)
+})
+
+test('knownRoute tells a page of the app from an address that leads nowhere', () => {
+  for (const h of ['', '#', '#/', '#/tong-quan', '#/viec?ai=hop-le', '#/viec/', '#/de-nghi/pi-1', undefined]) assert.equal(knownRoute(h), true, String(h))
+  for (const h of ['#/khong-co', '#/khong-co?ai=hop-le', '#/viec/a/b', '#/viec/%E0%A4%A', '#/tong-quan/x']) assert.equal(knownRoute(h), false, h)
+})
+
+test('the old form addresses are aliases of the canvas, and links are built to the canvas', () => {
+  assert.deepEqual(parseRoute('#/thiet-ke'), { name: 'canvas', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/thiet-ke/de-nghi-mua-sam'), { name: 'canvasOpen', params: { key: 'de-nghi-mua-sam' }, query: {} })
+  assert.equal(routeOf('canvasOpen', { key: 'a' }), '#/khung-ve/a')
+  assert.equal(knownRoute('#/thiet-ke/a'), true)
+})
+
+test('the canvas routes', () => {
+  assert.deepEqual(parseRoute('#/khung-ve'), { name: 'canvas', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/khung-ve/de-nghi-mua-sam'), { name: 'canvasOpen', params: { key: 'de-nghi-mua-sam' }, query: {} })
+  assert.equal(routeOf('canvasOpen', { key: 'a' }), '#/khung-ve/a')
+})
+
+test('the user administration page lives at #/nguoi-dung', () => {
+  assert.deepEqual(parseRoute('#/nguoi-dung'), { name: 'users', params: {}, query: {} })
+  assert.equal(routeOf('users'), '#/nguoi-dung')
+})
+
+test('units and roles pages', () => {
+  assert.deepEqual(parseRoute('#/don-vi'), { name: 'units', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/vai-tro'), { name: 'roles', params: {}, query: {} })
+  assert.equal(routeOf('units'), '#/don-vi')
+  assert.equal(routeOf('roles'), '#/vai-tro')
+})
+
+test('the system status page lives at #/he-thong', () => {
+  assert.deepEqual(parseRoute('#/he-thong'), { name: 'system', params: {}, query: {} })
+  assert.equal(routeOf('system'), '#/he-thong')
+})
+
+test('the app portal lives at #/, and #/ung-dung falls back to home', () => {
+  assert.deepEqual(parseRoute('#/'), { name: 'home', params: {}, query: {} })
+  assert.deepEqual(parseRoute('#/ung-dung'), { name: 'home', params: {}, query: {} })
+  assert.equal(routeOf('home'), '#/')
+})
+
+test('the operations board lives at #/van-hanh', () => {
+  assert.deepEqual(parseRoute('#/van-hanh?quy-trinh=duyet-to-trinh'), { name: 'operations', params: {}, query: { 'quy-trinh': 'duyet-to-trinh' } })
+  assert.equal(routeOf('operations', {}, { 'quy-trinh': 'xac-nhan-sinh-vien' }), '#/van-hanh?quy-trinh=xac-nhan-sinh-vien')
+})
+

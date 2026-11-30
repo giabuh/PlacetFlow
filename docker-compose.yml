@@ -196,7 +196,7 @@ services:
       MM_LOCALIZATIONSETTINGS_DEFAULTSERVERLOCALE: vi
       MM_LOCALIZATIONSETTINGS_DEFAULTCLIENTLOCALE: vi
       # "GitLab" is the only SSO in the free edition; it points at Keycloak. Scope stays empty: a scope with
-      # openid switches Mattermost to its paid OpenID provider. The user lookup is the BFF (app/server/integrations/chat.js).
+      # openid switches Mattermost to its paid OpenID provider. The user lookup is the BFF (app/server/integrations/chat.ts).
       MM_GITLABSETTINGS_ENABLE: "true"
       MM_GITLABSETTINGS_ID: placetflow-chat
       MM_GITLABSETTINGS_SECRET: ${CHAT_CLIENT_SECRET:-}
@@ -214,7 +214,7 @@ services:
       interval: 5s
       retries: 40
 
-  # Demo of the outgoing webhook (profile noi; app/server/integrations/webhook.js): Node-RED takes PlacetFlow events at
+  # Demo of the outgoing webhook (profile noi; app/server/integrations/webhook.ts): Node-RED takes PlacetFlow events at
   # /placetflow, checks their signature with WEBHOOK_SECRET and appends one line per event to /data/du-lieu/nhat-ky.csv.
   # The app sends there with WEBHOOK_URL=http://nodered:1880/placetflow and WEBHOOK_ALLOW_HTTP=true. The editor listens on
   # this machine only (http://localhost:1880) and has no sign-in; its flow file is read-only.

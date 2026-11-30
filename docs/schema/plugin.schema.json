@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/giabuh/PlacetFlow/main/docs/schema/plugin.schema.json",
-  "$comment": "Cross-field rules are checked by the core (app/server/plugins/manifest.js): unique ids per list, tryResult.port must be one of ports, tryResult.writes must hold exactly the writes ids with values of the declared type, whole file <= 64 KB.",
+  "$comment": "Cross-field rules are checked by the core (app/server/plugins/manifest.ts): unique ids per list, tryResult.port must be one of ports, tryResult.writes must hold exactly the writes ids with values of the declared type, whole file <= 64 KB.",
   "title": "Placet plugin manifest",
   "type": "object",
   "additionalProperties": false,

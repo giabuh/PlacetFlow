@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The confirm screen of a deploy (§9.3). `inline` is for a test: it renders the body without UiDialog, because a teleport leaves
      no text in a server render. -->
-<script setup>
-import { t } from '../../../core/terms.js'
-import { summary } from '../../thay-doi/thay-doi.js'
+<script setup lang="ts">
+// @ts-nocheck
+import { t } from '../../../core/terms.ts'
+import { summary } from '../../thay-doi/thay-doi.ts'
 import TacDong from '../../thay-doi/TacDong.vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiDialog from '../../../ui/UiDialog.vue'

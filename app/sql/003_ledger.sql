@@ -201,7 +201,7 @@ BEGIN
 END $$;
 
 -- The kind of a revocation, the only part of its reason the public page shows: the reason is "<kind>: <note>" (the BFF's
--- LOAI_THU_HOI, server/documents/routes.js, must list the same words). A reason written before kinds existed has none.
+-- LOAI_THU_HOI, server/documents/routes.ts, must list the same words). A reason written before kinds existed has none.
 CREATE OR REPLACE FUNCTION api.revoke_kind(reason text) RETURNS text
 LANGUAGE sql IMMUTABLE AS $$
   SELECT k FROM unnest(ARRAY['Cấp nhầm', 'Thông tin trên văn bản sai', 'Hết nhu cầu sử dụng', 'Lý do khác']) k

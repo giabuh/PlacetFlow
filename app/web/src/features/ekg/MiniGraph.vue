@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The small graph of the impact panel: the request in the middle, what it touches around it, the department records and
      precedents behind those. Plain SVG; every node is a button that says where it comes from. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, watch } from 'vue'
-import { ringLayout } from './impact.js'
-import { t, T } from '../../core/terms.js'
+import { ringLayout } from './impact.ts'
+import { t, T } from '../../core/terms.ts'
 
 const props = defineProps({ graph: { type: Object, required: true }, lit: { type: Array, default: () => [] } })
 const KIND = computed(() => ({ Request: T('hoSo'), Budget: 'Ngân sách', Unit: T('donVi'), Person: 'Người', Vendor: 'Nhà cung cấp', Category: 'Loại chi', Record: `${T('hoSo')} ${t('phongBan')}` }))

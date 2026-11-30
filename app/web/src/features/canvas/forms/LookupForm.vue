@@ -1,18 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The editable list of the process's data sources (graph.lookups), shown in LookupPanel's dialog. The key column is the source's own. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.js'
-import { newLookupName } from '../model/blocks.js'
-import { LOOKUP_LIMIT } from '../model/contract.js'
-import { byOrder, columnsIn } from './lookup-columns.js'
-import { defaultFrom as defaultFrom_, fromChoices as fromChoices_, keyOf as keyOf_, newFromOptions, sourceIn } from './lookup-options.js'
-import { formProps } from './form-props.js'
-import { columnLabel, sourceLabel } from '../model/labels.js'
-import { labelCtx } from '../model/label-ctx.js'
+import { control } from '../../../ui/classes.ts'
+import { newLookupName } from '../model/blocks.ts'
+import { LOOKUP_LIMIT } from '../model/contract.ts'
+import { byOrder, columnsIn } from './lookup-columns.ts'
+import { defaultFrom as defaultFrom_, fromChoices as fromChoices_, keyOf as keyOf_, newFromOptions, sourceIn } from './lookup-options.ts'
+import { formProps } from './form-props.ts'
+import { columnLabel, sourceLabel } from '../model/labels.ts'
+import { labelCtx } from '../model/label-ctx.ts'
 
 const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])

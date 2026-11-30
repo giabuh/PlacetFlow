@@ -2,14 +2,15 @@
 <!-- "Dữ liệu của phòng tôi" (Liên thông mức 1): the files a unit's head or the person they named answers for, as
      GET /api/lien-thong/cua-toi gives them. Each card says whether reviewers use it, how old it is, the last uploads, who
      uploads; the head registers it here with the form the administrator uses, the AI proposing the columns' meaning. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, onMounted, nextTick } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, ROUTE } from '../../core/run.js'
-import { date, number } from '../../core/format.js'
-import { toast } from '../../ui/toast.js'
-import { t, T } from '../../core/terms.js'
-import { stateOf, age, changeText } from './tep.js'
+import { api } from '../../core/api.ts'
+import { RUN, ROUTE } from '../../core/run.ts'
+import { date, number } from '../../core/format.ts'
+import { toast } from '../../ui/toast.ts'
+import { t, T } from '../../core/terms.ts'
+import { stateOf, age, changeText } from './tep.ts'
 import ThaTep from './ThaTep.vue'
 import DangKyNguon from './DangKyNguon.vue'
 import UiPanel from '../../ui/UiPanel.vue'

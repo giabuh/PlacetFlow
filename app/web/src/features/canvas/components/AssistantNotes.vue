@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The notes that belong to no block (spec §8.2): what the assistant asks the person to read before deploying. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import UiButton from '../../../ui/UiButton.vue'
 import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
-import { canvasNoteText } from '../model/assistant.js'
+import { canvasNoteText } from '../model/assistant.ts'
 
 defineProps({ notes: { type: Array, required: true }, aiNgoai: Boolean })
 const emit = defineEmits(['read'])

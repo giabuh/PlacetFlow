@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Operations board (K15, #/van-hanh): Kanban columns of open cases per process. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
-import { showTarget } from '../../core/target.js'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
-import { card } from '../../ui/classes.js'
-import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
-import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.js'
+import { showTarget } from '../../core/target.ts'
+import { api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
+import { card } from '../../ui/classes.ts'
+import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
+import { waitText, overdueDays, overdueText, pickProcessKey } from './operations-view.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'

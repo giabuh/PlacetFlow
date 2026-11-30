@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A flow edge: its live route (bezier, lane around blocks, or dashed back edge) with a small open arrowhead, a tag for a label the user set, a ⊕ insert button at the middle of the path shown on hover, and a red dashed mark with a badge when the coverage view says no try-run goes through it. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject } from 'vue'
 import { BaseEdge, getBezierPath } from '@vue-flow/core'
-import { insertSpot, routeOf } from '../model/edge-route.js'
+import { insertSpot, routeOf } from '../model/edge-route.ts'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({

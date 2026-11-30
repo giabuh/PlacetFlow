@@ -6,7 +6,7 @@
 #   don-vi.csv      ma_dv,ten,truong            (truong: the username of the unit's head, may be empty)
 #   nhan-vien.csv   ma,ho_ten,don_vi,chuc_vu,vai_tro   (vai_tro: roles separated by spaces)
 #   dinh-muc.csv    don_vi,han_muc,nguong_truong_phong (for the current year)
-#   processes/      <key>.bpmn20.xml and <key>.*.dmn (scripts/build-bundled.mjs builds them from processes/specs/)
+#   processes/      <key>.bpmn20.xml and <key>.*.dmn (scripts/build-bundled.mts builds them from processes/specs/)
 # Safe to run again: everything is created or updated. With --mat-khau-demo every person of the pack gets
 # DEMO_USER_PASSWORD (demo stacks only); without it they get no password and the administrator gives one on the
 # Users screen. Never prints a secret.

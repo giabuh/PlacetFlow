@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { api } from '../../../core/api.js'
+import { api } from '../../../core/api.ts'
 import FileImage from './FileImage.vue'
-import { MAX_PHOTOS, photoKeys, toJpeg } from './capture.js'
+import { MAX_PHOTOS, photoKeys, toJpeg } from './capture.ts'
 
 const props = defineProps({ id: String, task: { type: String, default: '' } })
 const value = defineModel({ type: String, default: '' })

@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Units and their approvers for quan-tri-he-thong (App.vue, and the BFF again): list, add, rename, pick 0 to 10 approvers. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
-import { toneOf } from '../../ui/status.js'
-import { t, T } from '../../core/terms.js'
-import { debounce } from '../../core/debounce.js'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD } from '../../core/run.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
+import { toneOf } from '../../ui/status.ts'
+import { t, T } from '../../core/terms.ts'
+import { debounce } from '../../core/debounce.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'

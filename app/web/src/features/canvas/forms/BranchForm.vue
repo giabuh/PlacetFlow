@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Branch block: rows of conditions, each leading to its own exit, and the optional exit for everything else. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.js'
-import { nextId } from '../model/contract.js'
-import { branchWord } from '../model/labels.js'
-import { labelsFor } from '../model/label-ctx.js'
-import { availableVars, comparable } from '../model/sentences.js'
+import { control } from '../../../ui/classes.ts'
+import { nextId } from '../model/contract.ts'
+import { branchWord } from '../model/labels.ts'
+import { labelsFor } from '../model/label-ctx.ts'
+import { availableVars, comparable } from '../model/sentences.ts'
 import CondEditor from './CondEditor.vue'
 import FreeTextTip from './FreeTextTip.vue'
-import { formProps } from './form-props.js'
+import { formProps } from './form-props.ts'
 
 const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])

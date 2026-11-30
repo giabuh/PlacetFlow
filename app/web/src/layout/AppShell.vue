@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Page frame: sidebar, top bar, the page heading row, the shared error, then the screen. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import Sidebar from './Sidebar.vue'
 import Topbar from './Topbar.vue'
 import UiAlert from '../ui/UiAlert.vue'
 import UiToastStack from '../ui/UiToastStack.vue'
-import { vVaoTrang } from '../ui/reveal.js'
+import { vVaoTrang } from '../ui/reveal.ts'
 
 const SIDEBAR_KEY = 'placetflow-sidebar-collapsed'
 const readCollapsed = () => {
@@ -109,7 +110,7 @@ onBeforeUnmount(() => {
           <div class="flex flex-wrap items-center gap-2"><slot name="page-actions" /></div>
         </header>
         <UiAlert v-if="error" tone="error" :class="bleed ? 'm-4' : 'mb-5'">{{ error }}</UiAlert>
-        <!-- Every page's blocks arrive in turn (ui/reveal.js); the full-screen canvas keeps still. -->
+        <!-- Every page's blocks arrive in turn (ui/reveal.ts); the full-screen canvas keeps still. -->
         <div v-if="!bleed" v-vao-trang class="vao-trang"><slot /></div>
         <slot v-else />
       </main>

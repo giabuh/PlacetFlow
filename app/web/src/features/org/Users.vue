@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- User administration for quan-tri-he-thong (App.vue, and the BFF again): list, add, edit, lock, temporary password. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { api, kc } from '../../core/api.js'
-import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
-import { toneOf } from '../../ui/status.js'
-import { roleName } from '../../layout/nav.js'
-import { t, T } from '../../core/terms.js'
-import { debounce } from '../../core/debounce.js'
-import { dangDuyet, lockWarning } from './lock.js'
+import { api, kc } from '../../core/api.ts'
+import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
+import { toneOf } from '../../ui/status.ts'
+import { roleName } from '../../layout/nav.ts'
+import { t, T } from '../../core/terms.ts'
+import { debounce } from '../../core/debounce.ts'
+import { dangDuyet, lockWarning } from './lock.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'

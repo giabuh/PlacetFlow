@@ -1,18 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- New request for the process `processKey` (route #/quy-trinh/:key); its form comes from the BPMN file. Kept alive by App.vue,
      so a half-filled form survives a visit to another page and is reset only when another process is opened or it is sent. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, watch, inject, nextTick, onActivated } from 'vue'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { mergeDraft, keepValues } from './assistance.js'
-import { layNhap, nhapMoi } from '../tro-ly/nhap.js'
-import { RUN, REFRESH, NAVIGATE } from '../../core/run.js'
-import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
-import { textarea } from '../../ui/classes.js'
-import { processTitle } from '../../layout/nav.js'
-import { toast } from '../../ui/toast.js'
-import { matchingWarnings } from '../bai-hoc/lessons.js'
+import { api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { mergeDraft, keepValues } from './assistance.ts'
+import { layNhap, nhapMoi } from '../tro-ly/nhap.ts'
+import { RUN, REFRESH, NAVIGATE } from '../../core/run.ts'
+import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
+import { textarea } from '../../ui/classes.ts'
+import { processTitle } from '../../layout/nav.ts'
+import { toast } from '../../ui/toast.ts'
+import { matchingWarnings } from '../bai-hoc/lessons.ts'
 import Fields from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'

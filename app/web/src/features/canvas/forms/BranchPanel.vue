@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The branch block's Tổng quan: a read-only sentence per branch, and the editor (BranchForm) dialog, opened by openSetup. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { branchWord, valueNamer } from '../model/labels.js'
-import { labelsFor, labelCtx } from '../model/label-ctx.js'
-import { sentenceOf } from '../model/sentences.js'
-import { formProps } from './form-props.js'
+import { branchWord, valueNamer } from '../model/labels.ts'
+import { labelsFor, labelCtx } from '../model/label-ctx.ts'
+import { sentenceOf } from '../model/sentences.ts'
+import { formProps } from './form-props.ts'
 import BranchForm from './BranchForm.vue'
 
 const props = defineProps(formProps)

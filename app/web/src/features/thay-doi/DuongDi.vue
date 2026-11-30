@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Đường đi thực tế: the paths the requests of one version really took beside its design (GET /api/thay-doi/:key/duong-di).
      Shown on Hồ sơ đang chạy and on Tác động thay đổi. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { t } from '../../core/terms.js'
+import { t } from '../../core/terms.ts'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBarList from '../../ui/UiBarList.vue'
-import { pathSummary } from './thay-doi.js'
+import { pathSummary } from './thay-doi.ts'
 
 const props = defineProps({ paths: { type: Object, required: true } })
 const pathCols = [

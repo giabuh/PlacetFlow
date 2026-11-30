@@ -3,7 +3,8 @@
      are sized by value. Colour is the tone (good green, bad red, wait amber, info blue); each segment carries a
      `title` and the numbers are repeated as text for screen readers, so colour is never the only carrier.
      `format` writes a total or a segment value (for example money from format.js); the bar widths use the raw numbers. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 
 const props = defineProps({

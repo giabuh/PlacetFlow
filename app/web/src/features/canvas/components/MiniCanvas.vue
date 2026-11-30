@@ -3,17 +3,18 @@
      one by one on the same board, read only. `drawn` ({ input, graph }) is what an earlier run left, shown at once.
      Emits `drawn` with the assistant's answer as sent to from-spec (`input`, so the canvas can draw the same again) and the
      laid-out graph; `close` when the person closes the assistant before it finished. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, onBeforeUnmount, provide, ref, shallowRef } from 'vue'
-import { api } from '../../../core/api.js'
+import { api } from '../../../core/api.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import DauAi from '../../../ui/DauAi.vue'
 import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
 import CanvasAssistant from './CanvasAssistant.vue'
 import CanvasBoard from './CanvasBoard.vue'
-import { applyOps, moveOps } from '../model/ops.js'
-import { autoLayout } from '../model/layout.js'
-import { revealOrder } from '../model/flow-view.js'
+import { applyOps, moveOps } from '../model/ops.ts'
+import { autoLayout } from '../model/layout.ts'
+import { revealOrder } from '../model/flow-view.ts'
 
 const props = defineProps({ description: { type: String, required: true }, drawn: { type: Object, default: null } })
 const emit = defineEmits(['drawn', 'close'])

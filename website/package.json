@@ -4,13 +4,19 @@
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "prepare:docs": "node prepare.mjs",
-    "dev": "node prepare.mjs && vitepress dev",
-    "build": "node prepare.mjs && vitepress build",
-    "preview": "vitepress preview"
+    "prepare:docs": "node prepare.mts",
+    "dev": "node prepare.mts && vitepress dev",
+    "build": "node prepare.mts && vitepress build",
+    "preview": "vitepress preview",
+    "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "~6.0.3",
     "vitepress": "^1.6.3"
   }
 }

@@ -1,15 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The write block's Thiết lập tab (Liên thông, luồng ghi): the source, add or change a row, the key column with the form field
      holding its value, and each column from a field or a fixed value. The step makes a ticket for the owner; it writes nothing. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, ref } from 'vue'
-import { t } from '../../../core/terms.js'
+import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { formProps } from './form-props.js'
-import { columnChoices, fieldChoices, writableSources } from './write-options.js'
+import { control } from '../../../ui/classes.ts'
+import { formProps } from './form-props.ts'
+import { columnChoices, fieldChoices, writableSources } from './write-options.ts'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])

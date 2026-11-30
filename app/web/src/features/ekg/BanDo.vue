@@ -2,19 +2,20 @@
 <!-- The integration map page (spec 2, C9; App.vue opens it for whoever GET /api/lien-thong/quyen lets see it): the three
      connection levels, the files of the viewer's unit, the data change tickets and the map for whoever may see it, the registration for the system
      administrator. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
-import { showTarget } from '../../core/target.js'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD, ROUTE } from '../../core/run.js'
+import { showTarget } from '../../core/target.ts'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
 import BanDoMap from './BanDoMap.vue'
 import DangKyNguon from './DangKyNguon.vue'
 import TuDien from './TuDien.vue'
 import MucKetNoi from './MucKetNoi.vue'
 import DuLieuPhong from './DuLieuPhong.vue'
 import PhieuDuLieu from './PhieuDuLieu.vue'
-import { levelCount, readCount } from './phieu.js'
-import { isCsv } from './ban-do.js'
+import { levelCount, readCount } from './phieu.ts'
+import { isCsv } from './ban-do.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 

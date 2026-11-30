@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Approval, approvalTask and staff blocks in the sidebar: what the facts rows do not say (the staff fields, who each result value goes to) and the dialog ApprovalForm, opened by openSetup. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import FormBuilder from '../components/FormBuilder.vue'
-import { titleOf } from '../model/blocks.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { KINDS } from '../model/form-fields.js'
-import { formProps } from './form-props.js'
+import { titleOf } from '../model/blocks.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import { KINDS } from '../model/form-fields.ts'
+import { formProps } from './form-props.ts'
 import ApprovalForm from './ApprovalForm.vue'
 import ApprovalValues from './ApprovalValues.vue'
-import { resultOutput } from './approval-result.js'
+import { resultOutput } from './approval-result.ts'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])

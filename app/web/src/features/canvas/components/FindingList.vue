@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The readiness checklist: what is left before deploying, errors first. First required item opens with plain-language guidance and draft-derived suggestions; collapsed items keep only the title and open button until expanded. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import FindingActions from './FindingActions.vue'
-import { ackKey } from '../model/fixes.js'
-import { describeFinding, findingKey } from '../model/finding-guide.js'
+import { ackKey } from '../model/fixes.ts'
+import { describeFinding, findingKey } from '../model/finding-guide.ts'
 
 const props = defineProps({
   findings: { type: Array, default: () => [] },

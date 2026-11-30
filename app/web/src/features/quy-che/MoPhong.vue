@@ -2,16 +2,17 @@
 <!-- A regulation change tried on this year's requests: each unit's head threshold and yearly limit, in millions, the
      clause's changed amount filled in; the server runs the deployed table twice per request and answers how many change
      level. Nothing is written. `start` and `result` skip the calls (the page's tests). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { money } from '../../core/format.js'
-import { t, T } from '../../core/terms.js'
-import { input } from '../../ui/classes.js'
+import { api } from '../../core/api.ts'
+import { money } from '../../core/format.ts'
+import { t, T } from '../../core/terms.ts'
+import { input } from '../../ui/classes.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiTable from '../../ui/UiTable.vue'
-import { simForm, simChanges, simHeadline, levelLabel, monthLabel, SIM_NOTE } from './quy-che.js'
+import { simForm, simChanges, simHeadline, levelLabel, monthLabel, SIM_NOTE } from './quy-che.ts'
 
 const props = defineProps({ ma: { type: String, required: true }, dieuRef: { type: String, required: true }, start: Object, result: Object })
 const emit = defineEmits(['close'])

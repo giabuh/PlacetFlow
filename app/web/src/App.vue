@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, provide, watch, watchEffect, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
-import { kc, api } from './core/api.js'
-import { personName } from './core/format.js'
-import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.js'
-import { knownRoute, parseRoute, routeOf } from './core/router.js'
-import { pages, navGroups, crumbOf, canReview, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems } from './layout/nav.js'
-import { config, t, T } from './core/terms.js'
+import { kc, api } from './core/api.ts'
+import { personName } from './core/format.ts'
+import { RUN, REFRESH, RELOAD, NAVIGATE, ROUTE, createRun } from './core/run.ts'
+import { knownRoute, parseRoute, routeOf } from './core/router.ts'
+import { pages, navGroups, crumbOf, canReview, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems } from './layout/nav.ts'
+import { config, t, T } from './core/terms.ts'
 import AppShell from './layout/AppShell.vue'
 import PageTabs from './layout/PageTabs.vue'
 import QuickSearch from './layout/QuickSearch.vue'

@@ -2,26 +2,27 @@
 <!-- Hỏi đáp (spec 9, D5): ask in plain words, read the answer with its sources; a chip opens the node it cites in a dialog.
      `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty).
      `compact`: the box on Tổng quan, with no empty-answer card. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { stream } from '../../core/api.js'
-import { NAVIGATE } from '../../core/run.js'
-import { gon } from '../tro-ly/gon.js'
-import { budgetBar } from './impact.js'
-import { apBuoc, docSuyLuan } from '../tro-ly/suy-luan.js'
-import { giuNhap } from '../tro-ly/nhap.js'
+import { stream } from '../../core/api.ts'
+import { NAVIGATE } from '../../core/run.ts'
+import { gon } from '../tro-ly/gon.ts'
+import { budgetBar } from './impact.ts'
+import { apBuoc, docSuyLuan } from '../tro-ly/suy-luan.ts'
+import { giuNhap } from '../tro-ly/nhap.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
 import BuocSuyLuan from '../tro-ly/BuocSuyLuan.vue'
-import { t } from '../../core/terms.js'
-import { textarea } from '../../ui/classes.js'
+import { t } from '../../core/terms.ts'
+import { textarea } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import NutDoThi from './NutDoThi.vue'
-import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.js'
+import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from './hoi-dap.ts'
 import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 

@@ -3,13 +3,14 @@
      of the process read them. The administrator hides a lesson from
      requesters, or turns a lesson that tracks the category and amount fields into a row of the reasons table through the
      canvas check and deploy routes. `initial` is a loaded answer to show first (the render tests feed it). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject, markRaw, onMounted, ref, useId } from 'vue'
-import { api } from '../../core/api.js'
-import { NAVIGATE } from '../../core/run.js'
-import { date } from '../../core/format.js'
-import { t, T } from '../../core/terms.js'
-import { input } from '../../ui/classes.js'
+import { api } from '../../core/api.ts'
+import { NAVIGATE } from '../../core/run.ts'
+import { date } from '../../core/format.ts'
+import { t, T } from '../../core/terms.ts'
+import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -18,9 +19,9 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 import UiDialog from '../../ui/UiDialog.vue'
-import { countLine, evidenceLine, ruleState, topLine } from './lessons.js'
-import { addReasonRow, fieldNames, parseMin, ruleWords } from './rule.js'
-import { apDeXuat, deXuatChu, deLaiNhapKhung } from './de-xuat.js'
+import { countLine, evidenceLine, ruleState, topLine } from './lessons.ts'
+import { addReasonRow, fieldNames, parseMin, ruleWords } from './rule.ts'
+import { apDeXuat, deXuatChu, deLaiNhapKhung } from './de-xuat.ts'
 import DauAi from '../../ui/DauAi.vue'
 
 const props = defineProps({ busy: String, initial: Object, username: String })

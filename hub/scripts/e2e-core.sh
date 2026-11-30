@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # End-to-end check of the community hub against the running core stack (never touches Cloudflare). Run by the maintainer, with:
 #   - the core stack up (docker compose, gateway :9080) and ./.env of that checkout readable;
-#   - `wrangler dev` of this hub on 0.0.0.0:8787 with the seed loaded (hub/scripts/seed.mjs).
+#   - `wrangler dev` of this hub on 0.0.0.0:8787 with the seed loaded (hub/scripts/seed.mts).
 # It points the core at the hub catalog and trusts the hub key through ./.env (restored on exit), then checks that mst-check is listed
 # and previews without problems, and that the seeded pack zip passes the core's pack preview. Local only.
 # Usage: CORE_DIR=/path/to/running/core-checkout hub/scripts/e2e-core.sh
@@ -18,7 +18,7 @@ set -a; . ./.env; set +a
 PUB=${PLACETFLOW_URL:-http://localhost:9080}
 APP=$PUB/api
 ADMIN_USER=${E2E_ADMIN_USER:-qt.hethong}
-# The pack preview needs quan-tri-he-thong, ban-giam-doc and quan-tri-quy-trinh at once (app/server/goi/routes.js NEEDS). In the demo realms
+# The pack preview needs quan-tri-he-thong, ban-giam-doc and quan-tri-quy-trinh at once (app/server/goi/routes.ts NEEDS). In the demo realms
 # only `admin` has them (a composite role); a clean stack (--sach) uses quan.tri instead: set E2E_PACK_USER and E2E_PACK_PASSWORD.
 PACK_USER=${E2E_PACK_USER:-admin}
 PACK_PASS=${E2E_PACK_PASSWORD:-$DEMO_USER_PASSWORD}

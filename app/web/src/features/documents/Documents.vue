@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Issued documents: holders see and download their own; the issuing group sees what it issued and may revoke. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { RUN, RELOAD, ROUTE } from '../../core/run.js'
-import { DOCUMENT_LABEL as STATUS, toneOf } from '../../ui/status.js'
-import { input, card } from '../../ui/classes.js'
-import { filterRows } from '../../ui/table.js'
-import { toast } from '../../ui/toast.js'
-import { date, shortDateTime, dateTime } from '../../core/format.js'
-import { LOAI_THU_HOI, docCode as codeFor } from './thu-hoi.js'
-import { openBlob, pdfFilename, saveBlob } from './pdf.js'
+import { api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
+import { DOCUMENT_LABEL as STATUS, toneOf } from '../../ui/status.ts'
+import { input, card } from '../../ui/classes.ts'
+import { filterRows } from '../../ui/table.ts'
+import { toast } from '../../ui/toast.ts'
+import { date, shortDateTime, dateTime } from '../../core/format.ts'
+import { LOAI_THU_HOI, docCode as codeFor } from './thu-hoi.ts'
+import { openBlob, pdfFilename, saveBlob } from './pdf.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'

@@ -10,7 +10,7 @@ Người dựng quy trình là quản trị quy trình của một phòng ban, k
 ## Quyết định
 
 - **Gói BPMN/DMN là nguồn sự thật.** Khung vẽ giữ một sơ đồ khối (`placetflow-canvas/1`), nhưng sơ đồ đó luôn được đọc ra từ gói (`packageToGraph`) và ghi lại thành gói (`graphToPackage`). Không có bản lưu thứ hai. Vị trí khối nằm trong BPMN DI, nên gói xuất ra vẫn là BPMN 2.0 và DMN 1.3 chuẩn, có thêm phần mở rộng `flowable:` và `placetflow:`.
-- **Chỉ một tập con BPMN.** Khung vẽ có 13 loại khối nghiệp vụ (`KINDS` trong `app/server/canvas/model.js`: duyệt, người xử lý, rẽ nhánh, quy tắc tính, tra dữ liệu, ghi dữ liệu, cấp văn bản, sàng lọc AI, trả lại người gửi, kết quả…); khối có người làm gắn được hẹn giờ. Mỗi khối thành `userTask`, `serviceTask`, `exclusiveGateway`, `boundaryEvent` có hẹn giờ hoặc bảng DMN. `workflow/validate.js` là danh sách cho phép thẻ, thuộc tính và biểu thức. Mọi gói, dù vẽ, tải lên hay do AI vẽ, đều qua bộ kiểm này trước khi triển khai.
+- **Chỉ một tập con BPMN.** Khung vẽ có 13 loại khối nghiệp vụ (`KINDS` trong `app/server/canvas/model.ts`: duyệt, người xử lý, rẽ nhánh, quy tắc tính, tra dữ liệu, ghi dữ liệu, cấp văn bản, sàng lọc AI, trả lại người gửi, kết quả…); khối có người làm gắn được hẹn giờ. Mỗi khối thành `userTask`, `serviceTask`, `exclusiveGateway`, `boundaryEvent` có hẹn giờ hoặc bảng DMN. `workflow/validate.ts` là danh sách cho phép thẻ, thuộc tính và biểu thức. Mọi gói, dù vẽ, tải lên hay do AI vẽ, đều qua bộ kiểm này trước khi triển khai.
 - **AI chỉ vẽ nháp.** `from-spec` đổi bản đặc tả của model thành sơ đồ rồi đi qua đúng các bước kiểm tra như sơ đồ người vẽ. Không có đường nào để AI triển khai.
 
 ## Phương án đã cân nhắc

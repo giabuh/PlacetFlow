@@ -6,9 +6,10 @@
      empty submit), placeholder, disabled, id (on the button, so <label for> names it), ariaLabel (on the button).
      Attrs: inheritAttrs stays on, so `class` (w-auto, sm:w-40, ...) lands on the ROOT div; aria-label is a prop because it
      must name the button, not the div. The list is teleported to body: a dialog's translate would otherwise become its fixed containing block. The root is block-level: add `inline-block` in class for a shrink-to-fit select. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, watch, nextTick, onBeforeUnmount, useId } from 'vue'
-import { input, control } from './classes.js'
+import { input, control } from './classes.ts'
 
 const props = defineProps({ modelValue: { default: '' }, options: { type: Array, default: () => [] }, disabled: Boolean, id: String, placeholder: String, compact: Boolean, required: Boolean, ariaLabel: String, autofocus: Boolean })
 const emit = defineEmits(['update:modelValue'])

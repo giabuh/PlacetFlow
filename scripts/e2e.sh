@@ -196,7 +196,7 @@ wait_new_doc() { # user key earlier-ids -> the id of a document not in earlier-i
 dc_def=$(call gv.an GET /processes | jq -r '.[] | select(.key=="duyet-de-cuong") | .id')
 check "lecturer sees duyet-de-cuong" true "$([ -n "$dc_def" ] && echo true)"
 check "student does not see duyet-de-cuong" 0 "$(call sv1 GET /processes | jq '[.[] | select(.key=="duyet-de-cuong")] | length')"
-syllabus=$(mktemp --suffix=.pdf); docker compose exec -T app node eval/make-pdf.js eval/fixtures/dev/de-cuong-tot.txt >"$syllabus"
+syllabus=$(mktemp --suffix=.pdf); docker compose exec -T app node eval/make-pdf.ts eval/fixtures/dev/de-cuong-tot.txt >"$syllabus"
 upload() { curl -s -H "Authorization: Bearer ${tokens[$1]}" -H 'Content-Type: application/pdf' -H 'X-File-Name: de-cuong.pdf' --data-binary "@$2" "$APP/files" | jq -r .key; }
 dc_key=$(upload gv.an "$syllabus")
 dc_ok="Đề cương INT3306 ($run)"

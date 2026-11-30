@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One blockFacts row in the side panel: a flow row (word → target) or a small grey label over chips or text. -->
-<script setup>
-import { TONE } from '../model/tile-tones.js'
+<script setup lang="ts">
+// @ts-nocheck
+import { TONE } from '../model/tile-tones.ts'
 
 defineProps({ row: { type: Object, required: true } })
 </script>

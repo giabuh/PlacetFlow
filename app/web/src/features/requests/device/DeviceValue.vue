@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Read-only view of a captured value: photos, signature, location or scanned code. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 import FileImage from './FileImage.vue'
-import { mapLink, parseLocation, photoKeys } from './capture.js'
+import { mapLink, parseLocation, photoKeys } from './capture.ts'
 
 const props = defineProps({ kind: { type: String, required: true }, value: { type: String, default: '' }, task: { type: String, default: '' } })
 const keys = computed(() => photoKeys(props.value))

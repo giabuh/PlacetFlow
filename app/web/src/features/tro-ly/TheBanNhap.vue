@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Compact draft summary card inside TroLyNoi.vue (fits 384px chat panel): shows filled fields, updated highlight, missing fields, and "Mở bản nháp". -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 import UiButton from '../../ui/UiButton.vue'
 

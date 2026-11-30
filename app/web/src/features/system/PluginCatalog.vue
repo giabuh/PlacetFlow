@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Plugin catalog tab: signed catalogs, install from a catalog or a URL, offline bundle. The server does every check; this page only shows its answers. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, onMounted, nextTick } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { shortDateTime } from '../../core/format.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
+import { api } from '../../core/api.ts'
+import { RUN } from '../../core/run.ts'
+import { shortDateTime } from '../../core/format.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -14,9 +15,9 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
-import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.js'
-import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged, replaceContainerNote } from './plugin-catalog.js'
-import { t } from '../../core/terms.js'
+import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.ts'
+import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged, replaceContainerNote } from './plugin-catalog.ts'
+import { t } from '../../core/terms.ts'
 
 const props = defineProps({ busy: String, focus: String })
 const emit = defineEmits(['changed'])

@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Compact stat strip: four figures in one card (1x4 on wide screens, 2x2 below lg). Pressing a figure opens its source
      dialog; trend against the previous period is a compact +N / −N chip with the previous count in title. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { onBeforeUnmount, reactive, watch } from 'vue'
-import { number } from '../core/format.js'
-import { card } from './classes.js'
-import { countUp } from './count-up.js'
+import { number } from '../core/format.ts'
+import { card } from './classes.ts'
+import { countUp } from './count-up.ts'
 
 const props = defineProps({
   items: { type: Array, required: true },

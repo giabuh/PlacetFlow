@@ -66,7 +66,7 @@ cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test 
 
 Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các nguyên tắc bắt buộc:
 - **Định danh** (biến, hàm, bảng, cột, id BPMN) viết bằng tiếng Anh hoặc không dấu theo quy ước của module; **nội dung hiển thị** cho người dùng và tài liệu viết bằng tiếng Việt trang trọng, ngắn gọn.
-- **Từ điển thuật ngữ tổ chức (`useTerms()`):** Trên các màn hình `.vue`, không viết cứng các từ trong từ điển (`hồ sơ`, `đề nghị`, `văn bản`, `quy trình`, `người gửi`, `người duyệt`, `người nhận`, `đơn vị`, `phòng ban`, `hộp việc`); phải gọi qua helper từ điển để mọi tổ chức đổi nhãn được (`app/web/src/__tests__/design.test.js` kiểm tra tự động).
+- **Từ điển thuật ngữ tổ chức (`useTerms()`):** Trên các màn hình `.vue`, không viết cứng các từ trong từ điển (`hồ sơ`, `đề nghị`, `văn bản`, `quy trình`, `người gửi`, `người duyệt`, `người nhận`, `đơn vị`, `phòng ban`, `hộp việc`); phải gọi qua helper từ điển để mọi tổ chức đổi nhãn được (`app/web/src/__tests__/design.test.ts` kiểm tra tự động).
 - **Hệ thống giao diện (`theme.css`):** Mọi màn hình và component dùng token của Tailwind v4 trong `app/web/src/theme.css`; không dùng mã màu `#hex`, `rgb()` hay class tùy ý `[...]` trong template.
 - **Giấy phép REUSE/SPDX:** Mỗi tệp mới phải có dòng <!-- REUSE-IgnoreStart -->`SPDX-License-Identifier: Apache-2.0` ở đầu tệp<!-- REUSE-IgnoreEnd --> (`<!-- -->` trong `.md`/`.vue`, `#` trong `.yml`/`.sh`, `--` trong `.sql`, `//` trong `.js`) và dùng ký tự xuống dòng **LF (`\n`)**.
 - **SQL Migration:** Các tệp trong `app/sql/NNN_*.sql` phải chạy lại được nhiều lần (idempotent) và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
@@ -83,13 +83,13 @@ Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các 
 | `nhan-vien.csv` | `ma,ho_ten,don_vi,chuc_vu,vai_tro` (vai trò cách nhau bằng dấu cách) |
 | `dinh-muc.csv` | `don_vi,han_muc,nguong_truong_phong` (hạn mức của năm hiện tại; không bắt buộc) |
 | `mo-ta.txt` | tổ chức bằng lời của bạn, để AI gợi ý quy trình nên vẽ trước (không bắt buộc) |
-| `processes/` | quy trình dạng `<khóa>.bpmn20.xml` và các `<khóa>.*.dmn`; `processes/specs/` giữ bản đặc tả để `scripts/build-bundled.mjs` dựng lại (không bắt buộc) |
+| `processes/` | quy trình dạng `<khóa>.bpmn20.xml` và các `<khóa>.*.dmn`; `processes/specs/` giữ bản đặc tả để `scripts/build-bundled.mts` dựng lại (không bắt buộc) |
 
-Các cột và quy tắc chi tiết nằm ở đầu `scripts/cai-goi.sh` và `app/server/goi/parse.js`. Không đưa mật khẩu hay khóa vào gói; test bắt chữ của trường học lẫn vào gói.
+Các cột và quy tắc chi tiết nằm ở đầu `scripts/cai-goi.sh` và `app/server/goi/parse.ts`. Không đưa mật khẩu hay khóa vào gói; test bắt chữ của trường học lẫn vào gói.
 
 Kiểm gói trước khi gửi PR:
 
-1. `cd app && npm test`: `app/test/goi.test.js` chạy cho mọi thư mục trong `app/goi/` (tiêu đề cột đúng, quy trình qua bộ kiểm duyệt, BPMN khớp bản đặc tả, không lẫn chữ của trường học).
+1. `cd app && npm test`: `app/test/goi.test.ts` chạy cho mọi thư mục trong `app/goi/` (tiêu đề cột đúng, quy trình qua bộ kiểm duyệt, BPMN khớp bản đặc tả, không lẫn chữ của trường học).
 2. Cài thử trên bản sạch: `./scripts/reset-demo.sh --goi <tên>` dựng bản cài sạch (xóa hồ sơ và tài khoản thêm sau khi cài) rồi cài gói bằng `scripts/cai-goi.sh app/goi/<tên>` (cần Docker đang chạy; `cai-goi.sh` chạy lại an toàn).
 3. `./scripts/e2e-goi.sh` kiểm gói doanh nghiệp từ đầu đến cuối; kịch bản này đang trỏ cố định tới `app/goi/doanh-nghiep`, nên gói mới được kiểm bằng hai bước trên.
 
@@ -104,7 +104,7 @@ Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, 
 | `pipx run reuse lint` (hoặc job `reuse` trên CI) | **Luôn luôn** khi thêm tệp mới |
 | `./scripts/test-sql.sh` | Khi thay đổi `app/sql/` (cần container `postgres` đang chạy) |
 | `./scripts/smoke.sh` | Khi thay đổi Tầng 1 (`docker-compose.yml`, `platform/`) |
-| `./scripts/e2e.sh` & `node ./scripts/e2e-ui.mjs` | Khi thay đổi BFF, BPMN/DMN, luồng cấp văn bản hoặc giao diện Web |
+| `./scripts/e2e.sh` & `node ./scripts/e2e-ui.mts` | Khi thay đổi BFF, BPMN/DMN, luồng cấp văn bản hoặc giao diện Web |
 
 ## Phát hành (Release)
 

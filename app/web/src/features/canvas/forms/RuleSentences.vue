@@ -1,22 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A decision table as rules in words, one line per part: Nếu [data] [compare] [value] và … thì [result] = [value]. Each edit is one setTable op built by tableFromRules. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { T, t } from '../../../core/terms.js'
+import { T, t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { comparable, rulesOf, tableFromRules } from '../model/sentences.js'
-import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.js'
-import { roleChoices } from '../model/managers.js'
-import { cellOf, choicesFromCells, isChoiceOutput, usage, valueKey, valueLabel, valueOfCell } from '../model/output-values.js'
+import { control } from '../../../ui/classes.ts'
+import { comparable, rulesOf, tableFromRules } from '../model/sentences.ts'
+import { OUTPUT_WORDS, UNNAMED_OUTPUT } from '../model/labels.ts'
+import { roleChoices } from '../model/managers.ts'
+import { cellOf, choicesFromCells, isChoiceOutput, usage, valueKey, valueLabel, valueOfCell } from '../model/output-values.ts'
 import CondEditor from './CondEditor.vue'
 import FreeTextTip from './FreeTextTip.vue'
 import RemoveButton from './RemoveButton.vue'
 import ValueListDialog from './ValueListDialog.vue'
 import ValuePicker from './ValuePicker.vue'
-import { renumber } from './table-vars.js'
+import { renumber } from './table-vars.ts'
 
 const props = defineProps({
   table: { type: Object, required: true },

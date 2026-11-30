@@ -8,26 +8,26 @@ Một Cloudflare Worker cùng D1 và giao diện Vue: cộng đồng đăng plug
 ```bash
 cd hub
 npm install
-node ../scripts/plugin-ky.mjs keygen ~/khoa-hub          # thư mục phải nằm ngoài kho git; in dòng PLUGIN_TRUSTED_KEYS=<keyId>:<khóa công khai>
+node ../scripts/plugin-ky.mts keygen ~/khoa-hub          # thư mục phải nằm ngoài kho git; in dòng PLUGIN_TRUSTED_KEYS=<keyId>:<khóa công khai>
 cp .dev.vars.example .dev.vars                           # điền SESSION_SECRET, HUB_KEY_ID (keyId vừa in), HUB_MAINTAINERS (id GitHub, cách nhau bằng dấu phẩy), HUB_SIGNING_KEY (nội dung tệp .key, xuống dòng viết thành \n)
 npx wrangler d1 migrations apply placetflow-hub --local
 npm run dev                                              # build giao diện rồi chạy wrangler dev tại http://localhost:8787
 ```
 
-Với `HUB_TEST_LOGIN=1`, mở `http://localhost:8787/auth/test?id=<id>&login=<tên>` để đăng nhập không cần GitHub (chỉ nhận máy `localhost`). Dữ liệu mẫu: `node scripts/seed.mjs http://localhost:8787 "hub_s=<cookie>"` với cookie của một id trong `HUB_MAINTAINERS` (lấy từ phản hồi của `/auth/test`); chạy lại không đăng trùng.
+Với `HUB_TEST_LOGIN=1`, mở `http://localhost:8787/auth/test?id=<id>&login=<tên>` để đăng nhập không cần GitHub (chỉ nhận máy `localhost`). Dữ liệu mẫu: `node scripts/seed.mts http://localhost:8787 "hub_s=<cookie>"` với cookie của một id trong `HUB_MAINTAINERS` (lấy từ phản hồi của `/auth/test`); chạy lại không đăng trùng.
 
 ## Triển khai lần đầu (người chủ làm, không có gì tự triển khai)
 
 1. `npx wrangler login`; `npx wrangler d1 create placetflow-hub` rồi ghi `database_id` vào `wrangler.jsonc`; `npx wrangler d1 migrations apply placetflow-hub --remote`.
 2. Tạo GitHub OAuth app với callback `https://<worker>.workers.dev/auth/callback`.
 3. `wrangler secret put` cho `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET`, `HUB_SIGNING_KEY`; đặt biến `HUB_KEY_ID`, `HUB_MAINTAINERS`, `HUB_NAME` trong `wrangler.jsonc`. Để `HUB_TEST_LOGIN` trống.
-4. `npm run deploy` (= `vite build && wrangler deploy`), rồi chạy `node scripts/seed.mjs https://<worker>.workers.dev "hub_s=<cookie người duyệt>"`.
+4. `npm run deploy` (= `vite build && wrangler deploy`), rồi chạy `node scripts/seed.mts https://<worker>.workers.dev "hub_s=<cookie người duyệt>"`.
 
 Doanh nghiệp muốn tin kho này thì thêm vào `.env` của lõi: `PLUGIN_CATALOGS=https://<worker>.workers.dev/catalog/index.json` và dòng `<keyId>:<khóa công khai>` (lấy ở `/api/trust`) vào `PLUGIN_TRUSTED_KEYS`.
 
 ## Đổi khóa ký
 
-1. `node ../scripts/plugin-ky.mjs keygen <thư mục ngoài kho>`.
+1. `node ../scripts/plugin-ky.mts keygen <thư mục ngoài kho>`.
 2. `wrangler secret put HUB_SIGNING_KEY` với khóa mới, đổi `HUB_KEY_ID` rồi triển khai lại.
 3. Đăng nhập bằng tài khoản người duyệt và bấm **Ký lại danh mục** ở trang Kiểm duyệt (`POST /api/review/resign` bên dưới).
 4. Doanh nghiệp thêm khóa mới vào `PLUGIN_TRUSTED_KEYS` rồi khởi động lại BFF; khóa cũ bỏ đi khi không còn dùng.

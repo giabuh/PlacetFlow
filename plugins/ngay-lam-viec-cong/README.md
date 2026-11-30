@@ -18,8 +18,8 @@ Cộng thêm số ngày làm việc vào một ngày để ra ngày đến hạn
 ## Chạy thử
 
 ```
-node --test plugins/ngay-lam-viec-cong/logic.test.mjs
-node scripts/plugin-thu.mjs plugins/ngay-lam-viec-cong/plugin.json --port 18802 --input '{"ngayBatDau":"2026-11-26","soNgay":4}' --config nghiThuBay=co
+node --test plugins/ngay-lam-viec-cong/logic.test.mts
+node scripts/plugin-thu.mts plugins/ngay-lam-viec-cong/plugin.json --port 18802 --input '{"ngayBatDau":"2026-11-26","soNgay":4}' --config nghiThuBay=co
 ```
 
 Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
-import { api } from '../lib/api.js'
-import { readPicked, mergePicked } from '../lib/files.js'
+import { api } from '../lib/api.ts'
+import { readPicked, mergePicked } from '../lib/files.ts'
 import SignIn from '../components/SignIn.vue'
 
 const route = useRoute()

@@ -2,13 +2,14 @@
 <!-- A small SVG diagram of a process graph ({ start, nodes, edges }, the wire shape of the graph answer). `current` is the id
      of the step to mark and scroll to; `direction` is 'down' or 'right'. The frame scrolls inside itself, so the page never
      scrolls sideways, and a text list of the steps follows for screen readers. `toggle` adds the button that shows the automatic
-     steps one by one (otherwise they are always shown). Reduction lives in flow-simplify.js, layout in
+     steps one by one (otherwise they are always shown). Reduction lives in flow-simplify.ts, layout in
      flow-layout.js. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, onMounted, watch, useId, inject } from 'vue'
 import UiButton from './UiButton.vue'
-import { simplifyGraph } from './flow-simplify.js'
-import { layoutGraph, stepList, wrapLabel, scrollFor, nodeLabel, NAME_CHARS } from './flow-layout.js'
+import { simplifyGraph } from './flow-simplify.ts'
+import { layoutGraph, stepList, wrapLabel, scrollFor, nodeLabel, NAME_CHARS } from './flow-layout.ts'
 
 const props = defineProps({
   graph: { type: Object, required: true },

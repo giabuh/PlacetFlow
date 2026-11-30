@@ -1,18 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The organization's name, its words and the national header. Only ban-giam-doc reaches this (App.vue, and the BFF again). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { reactive, ref, computed, inject, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { DEFAULT_TERMS, config, applyConfig, capitalize, t } from '../../core/terms.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
+import { api } from '../../core/api.ts'
+import { RUN } from '../../core/run.ts'
+import { DEFAULT_TERMS, config, applyConfig, capitalize, t } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import PackInstall from './PackInstall.vue'
-import { kept } from './pack.js'
+import { kept } from './pack.ts'
 const props = defineProps({ busy: String, roles: { type: Array, default: () => [] } })
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']

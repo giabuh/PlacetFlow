@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Passkey của tôi": whether this person has a passkey, and the way to register one (Keycloak's own page, then back here). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, onMounted } from 'vue'
-import { api, kc } from '../../core/api.js'
+import { api, kc } from '../../core/api.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'

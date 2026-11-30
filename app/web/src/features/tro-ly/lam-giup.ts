@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+// The assistant's prepared actions on the web (the card TheLamGiup.vue): which rows are ticked, what the confirm button says,
+// the call it makes, and the two hand-offs to pages (fill an open task's decision; sort the inbox). The server prepared the card
+// (hanhDong) and checks everything again when the person confirms; nothing here runs without that press.
+import { ref } from 'vue'
+import { money } from '../../core/format.ts'
+import { t, T } from '../../core/terms.ts'
+
+// An open task's decision filled by the card: { taskId, decision, comment, troLy, at }. TaskDetail takes it when it shows that task.
+export const dien = ref(null)
+// The inbox order the card suggested: { ids, at }, or null for the usual order. Only the view changes.
+export const sapXep = ref(null)
+
+// chon: { [id]: false } for the rows the person unticked; every other row stays ticked.
+export const daChon = (h, chon = {}) => (h?.muc ?? []).filter((m) => chon[m.id] !== false)
+
+// The confirm button's words, recounted when rows are unticked.
+export function nhanXacNhan(h, chon = {}) {
+  const rows = daChon(h, chon)
+  if (h.viec === 'duyet-nhanh') {
+    const tong = rows.reduce((s, m) => s + (Number.isFinite(m.soTien) ? m.soTien : 0), 0)
+    return `Duyệt ${rows.length} ${t('hoSo')}${tong ? ` (tổng ${money(tong)})` : ''}`
+  }
+  if (h.viec === 'giao-tam') return `Giao tạm ${rows.length} ${t('hoSo')}`
+  return h.xacNhan?.nhan ?? 'Xác nhận'
+}
+
+const LY_DO_MIN = 3
+const LY_DO_MAX = 500
+// A one-press confirmation: the path for api() (without /api), its body, or { loi } when it cannot be sent yet.
+export function yeuCau(h, chon = {}, lyDo = '') {
+  const x = h.xacNhan
+  const ids = daChon(h, chon).map((m) => m.id)
+  if (!ids.length) return { loi: `Hãy chọn ít nhất một ${t('hoSo')}.` }
+  const reason = String(lyDo ?? '').trim()
+  if (x.canLyDo && (reason.length < LY_DO_MIN || reason.length > LY_DO_MAX)) return { loi: `Hãy nêu lý do (${LY_DO_MIN}–${LY_DO_MAX} ký tự).` }
+  const body = { ...x.body, ...(x.truongId && { [x.truongId]: ids }), ...(x.canLyDo && { lyDo: reason }) }
+  // The black box records that the assistant prepared a decision; other routes take no such mark.
+  if (x.url.startsWith('/api/tasks')) body.troLy = h.troLy
+  return { path: x.url.replace(/^\/api/, ''), body }
+}
+
+export const KET_QUA_CHUA_RO = 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.'
+
+// Structured outcome for quick-approval cards (persisted in talk history so reopening chat restores exact state).
+// `selectedRows`: the exact rows ticked by the user at confirmation time (denominator).
+export function ketQuaDuyetNhanh(h, selectedRows, r) {
+  const rows = Array.isArray(selectedRows) ? selectedRows : []
+  const total = rows.length
+  if (!r || !Array.isArray(r.done) || !Array.isArray(r.skipped)) {
+    return { loai: 'duyet-nhanh', trangThai: 'chua-ro', daDuyet: 0, daChon: total, doneIds: [], chuaRoIds: rows.map((x) => x.id), chuaRoChiTiet: [], boQuaChiTiet: [], canLamMoi: true, text: KET_QUA_CHUA_RO }
+  }
+  const byId = new Map((h?.muc ?? []).map((m) => [m.id, m]))
+  const doneIds = r.done.filter((id) => typeof id === 'string')
+  const doneCount = doneIds.length
+  const unconfirmedList = Array.isArray(r.unconfirmed) ? r.unconfirmed : []
+  const chuaRoChiTiet = unconfirmedList.map((u) => {
+    const row = byId.get(u.id)
+    return {
+      id: u.id,
+      ten: row?.dong ?? u.id,
+      lyDo: u?.message || KET_QUA_CHUA_RO,
+    }
+  })
+  const chuaRoIds = chuaRoChiTiet.map((u) => u.id)
+  const boQuaChiTiet = r.skipped.map((s) => {
+    const row = byId.get(s.id)
+    const daXuLy = s?.closed === true
+    return {
+      id: s.id,
+      ten: row?.dong ?? s.id,
+      lyDo: s?.message || 'Không duyệt được, hãy mở hồ sơ để kiểm tra',
+      daXuLy,
+      ...(s?.refresh === true && { canLamMoi: true }),
+      href: daXuLy ? null : (row?.href ?? null),
+    }
+  })
+  const hasUnconfirmed = chuaRoChiTiet.length > 0
+  const canLamMoi = hasUnconfirmed || boQuaChiTiet.some((b) => b.daXuLy || b.canLamMoi)
+  if (hasUnconfirmed) {
+    const countLabel = chuaRoChiTiet.length === 1 ? `Một ${t('hoSo')}` : `${chuaRoChiTiet.length} ${t('hoSo')}`
+    const text = doneCount > 0
+      ? `Đã xác nhận duyệt ${doneCount}/${total} ${t('hoSo')}. ${countLabel} cần làm mới ${T('hopViec')} để kiểm tra.`
+      : boQuaChiTiet.length > 0
+        ? `Chưa xác nhận được kết quả. ${countLabel} cần làm mới ${T('hopViec')} để kiểm tra.`
+        : KET_QUA_CHUA_RO
+    return { loai: 'duyet-nhanh', trangThai: 'chua-ro', daDuyet: doneCount, daChon: total, doneIds, chuaRoIds, chuaRoChiTiet, boQuaChiTiet, canLamMoi: true, text }
+  }
+  const trangThai = doneCount === total && total > 0 && boQuaChiTiet.length === 0
+    ? 'het'
+    : doneCount > 0 ? 'mot-phan' : 'khong'
+  const text = trangThai === 'khong'
+    ? `Chưa duyệt được ${t('hoSo')} nào.`
+    : `Đã duyệt ${doneCount}/${total} ${t('hoSo')}.`
+  return { loai: 'duyet-nhanh', trangThai, daDuyet: doneCount, daChon: total, doneIds, chuaRoIds: [], chuaRoChiTiet: [], boQuaChiTiet, canLamMoi, text }
+}
+
+// What the person sees once the server answered a one-press confirmation.
+export function ketQuaText(h, r, selectedRows) {
+  if (h.viec === 'duyet-nhanh') {
+    const kq = ketQuaDuyetNhanh(h, selectedRows ?? h.muc ?? [], r)
+    if (!kq.boQuaChiTiet.length) return kq.text
+    const reasons = kq.boQuaChiTiet.map((b) => `${b.ten}: ${b.lyDo}`).join('; ')
+    return `${kq.text} ${reasons}.`
+  }
+  if (h.viec === 'giao-tam') return `Đã giao tạm. ${T('nguoiNhan')} thấy ${t('hoSo')} trong ${T('hopViec')} của họ.`
+  return 'Đã xong.'
+}
+
+// The inbox in the suggested order: the suggested ids first, in that order, then any other task as it was.
+export function theoThuTu(tasks, ids) {
+  if (!ids?.length) return tasks
+  const at = new Map(ids.map((id, i) => [id, i]))
+  return [...tasks].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity))
+}

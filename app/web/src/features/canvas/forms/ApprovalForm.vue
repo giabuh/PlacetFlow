@@ -1,25 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Approval, single-gate approval and staff blocks: who acts, then the decisions (approval) or the fields to fill (staff). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { T, t } from '../../../core/terms.js'
+import { T, t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { availableVars } from '../model/sentences.js'
-import { roleChoices } from '../model/managers.js'
-import { DECISION_ORDER } from '../model/contract.js'
+import { availableVars } from '../model/sentences.ts'
+import { roleChoices } from '../model/managers.ts'
+import { DECISION_ORDER } from '../model/contract.ts'
 import FormBuilder from '../components/FormBuilder.vue'
-import { KINDS } from '../model/form-fields.js'
-import { titleOf } from '../model/blocks.js'
-import { approvalSentence } from '../model/summary.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
+import { KINDS } from '../model/form-fields.ts'
+import { titleOf } from '../model/blocks.ts'
+import { approvalSentence } from '../model/summary.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
 import ApprovalValues from './ApprovalValues.vue'
-import { labelsFor } from '../model/label-ctx.js'
-import { eligibleOutputs, resultOutput } from './approval-result.js'
+import { labelsFor } from '../model/label-ctx.ts'
+import { eligibleOutputs, resultOutput } from './approval-result.ts'
 import GroupPicker from './GroupPicker.vue'
 import VariablePicker from './VariablePicker.vue'
-import { formProps } from './form-props.js'
+import { formProps } from './form-props.ts'
 
 const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])

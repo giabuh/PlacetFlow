@@ -18,22 +18,22 @@ Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện,
 ## 2. Phía Máy chủ BFF (`app/server/`)
 
 - **Môi trường:** Node.js 22, chuẩn ES Modules (`import` / `export`), không dùng dấu chấm phẩy (`;`), dùng nháy đơn (`'...'`), thụt lề 2 dấu cách.
-- **Kích thước & độ phức tạp hàm:** Ưu tiên hàm thuần (pure function) ngắn gọn, mỗi hàm làm một việc. Tách riêng phần tính toán mô hình (ví dụ `org/model.js`, `builder/spec-normalize.js`, `builder/build.js`) khỏi phần gọi mạng và đăng ký route Fastify (`org/units.js`, `builder/routes.js`, `requests/routes.js`).
-- **Chia theo miền:** Route mới đặt vào thư mục miền của nó (`requests/`, `documents/`, `workflow/`, `org/`, `insights/`, `system/`, `integrations/`, `canvas/`), trong một hàm `xxxRoutes(app, ctx)`, thường đặt ở `routes.js`; miền lớn có thể tách route theo từng mảng con sang các tệp khác (ví dụ `org/units.js`, `org/users.js`). `index.js` chỉ lắp ráp, không chứa route. Hàm cần nhiều miền dùng (ví dụ `definitionXml`, `allowedTask`) viết thành hàm tạo nhận `ctx` và gắn vào `ctx` trong `index.js`; hàm thuần không cần `ctx` thì export thẳng.
-- **Xử lý lỗi thống nhất:** Dùng `throw new HttpError(statusCode, message)` từ `app/server/errors.js`. Không bao giờ để lộ stack trace, chuỗi kết nối hay khóa API trong thông báo lỗi trả về trình duyệt.
-- **Không gắn cứng tên quy trình:** Tuyệt đối không viết `if (processKey === '...')` trong mã điều phối chung. Mọi hành vi của quy trình (nguồn dữ liệu liên thông `lookup_<n>_<id>`, tiêu chí sàng lọc AI `screening*`, mẫu văn bản `documentTemplate`, đơn vị phụ trách `phongBan`) phải được đọc động từ khai báo `dataObject` trong tệp BPMN thông qua `app/server/workflow/bpmn.js`.
+- **Kích thước & độ phức tạp hàm:** Ưu tiên hàm thuần (pure function) ngắn gọn, mỗi hàm làm một việc. Tách riêng phần tính toán mô hình (ví dụ `org/model.ts`, `builder/spec-normalize.ts`, `builder/build.ts`) khỏi phần gọi mạng và đăng ký route Fastify (`org/units.ts`, `builder/routes.ts`, `requests/routes.ts`).
+- **Chia theo miền:** Route mới đặt vào thư mục miền của nó (`requests/`, `documents/`, `workflow/`, `org/`, `insights/`, `system/`, `integrations/`, `canvas/`), trong một hàm `xxxRoutes(app, ctx)`, thường đặt ở `routes.js`; miền lớn có thể tách route theo từng mảng con sang các tệp khác (ví dụ `org/units.ts`, `org/users.ts`). `index.js` chỉ lắp ráp, không chứa route. Hàm cần nhiều miền dùng (ví dụ `definitionXml`, `allowedTask`) viết thành hàm tạo nhận `ctx` và gắn vào `ctx` trong `index.js`; hàm thuần không cần `ctx` thì export thẳng.
+- **Xử lý lỗi thống nhất:** Dùng `throw new HttpError(statusCode, message)` từ `app/server/errors.ts`. Không bao giờ để lộ stack trace, chuỗi kết nối hay khóa API trong thông báo lỗi trả về trình duyệt.
+- **Không gắn cứng tên quy trình:** Tuyệt đối không viết `if (processKey === '...')` trong mã điều phối chung. Mọi hành vi của quy trình (nguồn dữ liệu liên thông `lookup_<n>_<id>`, tiêu chí sàng lọc AI `screening*`, mẫu văn bản `documentTemplate`, đơn vị phụ trách `phongBan`) phải được đọc động từ khai báo `dataObject` trong tệp BPMN thông qua `app/server/workflow/bpmn.ts`.
 
 ## 3. Phía Giao diện Web (`app/web/src/`)
 
 - **Design Tokens (`app/web/src/theme.css`):**
   - Toàn bộ màu sắc, bo góc, đổ bóng và cỡ chữ được định nghĩa tại `@theme` trong `app/web/src/theme.css` (và đồng bộ sang `platform/keycloak/themes/placetflow/login/resources/css/placetflow.css`).
-  - **Cấm** viết mã màu `#hex`, `rgb(...)`, biến CSS tắt `text-(--var)`, class tùy ý `w-[...]` hoặc cỡ số `> 80` trong các tệp `.vue` / `.js` (`app/web/src/__tests__/design.test.js` kiểm tra tự động).
-- **Từ điển Thuật ngữ Tổ chức (`app/web/src/core/terms.js`):**
-  - Để cùng một phần mềm triển khai được cho cả Trường Đại học lẫn Doanh nghiệp/Cơ quan (chế độ `--sach`), **cấm viết trực tiếp** 10 từ khóa sau trong các tệp `.vue`, `layout/nav.js`, `features/requests/inbox.js`, `ui/status.js`:
+  - **Cấm** viết mã màu `#hex`, `rgb(...)`, biến CSS tắt `text-(--var)`, class tùy ý `w-[...]` hoặc cỡ số `> 80` trong các tệp `.vue` / `.js` (`app/web/src/__tests__/design.test.ts` kiểm tra tự động).
+- **Từ điển Thuật ngữ Tổ chức (`app/web/src/core/terms.ts`):**
+  - Để cùng một phần mềm triển khai được cho cả Trường Đại học lẫn Doanh nghiệp/Cơ quan (chế độ `--sach`), **cấm viết trực tiếp** 10 từ khóa sau trong các tệp `.vue`, `layout/nav.ts`, `features/requests/inbox.ts`, `ui/status.ts`:
     `hồ sơ`, `đề nghị`, `văn bản`, `quy trình`, `người gửi`, `người duyệt`, `người nhận`, `đơn vị`, `phòng ban`, `hộp việc`.
   - Thay vào đó, luôn dùng hàm `t('hoSo')`, `T('deNghi')`, `t('donVi')`... từ `terms.js`.
-- **Đối xứng với Chế độ Mock (`app/web/dev/__tests__/parity.test.js`):**
-  - Khi thêm hoặc sửa cấu trúc JSON trả về của một API trên BFF, phải cập nhật tương ứng trong `app/web/dev/fixtures.js` (hoặc `builder-fixtures.js`) để `parity.test.js` đảm bảo chế độ chạy thử `npm run dev:mock` luôn khớp 100% với BFF thật.
+- **Đối xứng với Chế độ Mock (`app/web/dev/__tests__/parity.test.ts`):**
+  - Khi thêm hoặc sửa cấu trúc JSON trả về của một API trên BFF, phải cập nhật tương ứng trong `app/web/dev/fixtures.ts` (hoặc `builder-fixtures.js`) để `parity.test.js` đảm bảo chế độ chạy thử `npm run dev:mock` luôn khớp 100% với BFF thật.
 
 ## 4. Cơ sở Dữ liệu & SQL Migration (`app/sql/`)
 
@@ -45,7 +45,7 @@ Tài liệu này quy định các nguyên tắc viết mã nguồn, giao diện,
 
 ## 5. Kiểm thử & Tệp Đóng băng Đánh giá AI (`app/eval/`)
 
-- Khi sửa hay dời bất kỳ tệp nào trong danh sách `FROZEN_FILES` của `app/eval/proposal.js` (phần lớn nằm trong `app/server/builder/`, `app/server/ai/`, `app/server/workflow/`), bài kiểm thử `app/eval/__tests__/proposal.test.js` sẽ nhắc cập nhật lại mã băm nguồn trong `app/eval/proposal-freeze.json`.
+- Khi sửa hay dời bất kỳ tệp nào trong danh sách `FROZEN_FILES` của `app/eval/proposal.ts` (phần lớn nằm trong `app/server/builder/`, `app/server/ai/`, `app/server/workflow/`), bài kiểm thử `app/eval/__tests__/proposal.test.ts` sẽ nhắc cập nhật lại mã băm nguồn trong `app/eval/proposal-freeze.json`.
 - Trước khi tạo commit hoặc mở Pull Request, luôn chạy:
   ```bash
   cd app && npm test && npm run build

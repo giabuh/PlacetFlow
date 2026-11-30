@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A collapsed group on the board (spec 2026-11-11 nhom-khoi §1.3): one block-sized card with the group's icon (↻ auto, ▣ manual), its name,
      "N luật" or "N khối" under it, a chip, and a chevron that opens it. Its input is the first member's, its ports the last member's. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 

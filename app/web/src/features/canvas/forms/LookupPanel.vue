@@ -1,15 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The lookup block's Tổng quan: what each source is looked up by (the sources and columns themselves are the facts rows), and the editor (LookupForm) dialog, opened by openSetup. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, shallowRef } from 'vue'
-import { t } from '../../../core/terms.js'
-import { GUIDE_URL } from '../model/guide.js'
+import { t } from '../../../core/terms.ts'
+import { GUIDE_URL } from '../model/guide.ts'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { byOrder } from './lookup-columns.js'
-import { fromChoices } from './lookup-options.js'
-import { columnLabel, sourceLabel } from '../model/labels.js'
-import { labelCtx } from '../model/label-ctx.js'
-import { formProps } from './form-props.js'
+import { byOrder } from './lookup-columns.ts'
+import { fromChoices } from './lookup-options.ts'
+import { columnLabel, sourceLabel } from '../model/labels.ts'
+import { labelCtx } from '../model/label-ctx.ts'
+import { formProps } from './form-props.ts'
 import LookupForm from './LookupForm.vue'
 
 const props = defineProps(formProps)

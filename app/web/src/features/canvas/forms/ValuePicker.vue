@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The cell of a Lựa chọn column: a search combobox over the column's own values, org groups and other sources. Typing a new name offers "Tạo"; the parent adds the picked entry to the column's list. No code is ever shown.
      The popup is teleported to body as position:fixed from the button's rect (as UiSelect does), so an overflow-x-auto row or a dialog never clips it; flipped above when there is no room below. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { t } from '../../../core/terms.js'
-import { control } from '../../../ui/classes.js'
+import { t } from '../../../core/terms.ts'
+import { control } from '../../../ui/classes.ts'
 import ValueIcon from './ValueIcon.vue'
-import { sameName, slugCode, valueLabel, valueOfCell } from '../model/output-values.js'
+import { sameName, slugCode, valueLabel, valueOfCell } from '../model/output-values.ts'
 
 const props = defineProps({
   id: { type: String, required: true },

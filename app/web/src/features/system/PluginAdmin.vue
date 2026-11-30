@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Plugins for quan-tri-he-thong: install from plugin.json after a preview of what it may read and write, turn on or off, new secret. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD, ROUTE } from '../../core/run.js'
-import { shortDateTime } from '../../core/format.js'
-import { toast } from '../../ui/toast.js'
-import { textarea } from '../../ui/classes.js'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
+import { shortDateTime } from '../../core/format.ts'
+import { toast } from '../../ui/toast.ts'
+import { textarea } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -14,10 +15,10 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
-import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.js'
-import { sourceLabel, sourceChanged, replaceContainerNote, revokedRunsInfo } from './plugin-catalog.js'
+import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.ts'
+import { sourceLabel, sourceChanged, replaceContainerNote, revokedRunsInfo } from './plugin-catalog.ts'
 import PluginCatalog from './PluginCatalog.vue'
-import { t, T } from '../../core/terms.js'
+import { t, T } from '../../core/terms.ts'
 
 defineProps({ busy: String })
 const run = inject(RUN)

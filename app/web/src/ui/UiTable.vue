@@ -4,9 +4,10 @@
      `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
      rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search. When the table is wider than
      its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
-import { filterRows, pageOf, pageWindow } from './table.js'
+import { filterRows, pageOf, pageWindow } from './table.ts'
 
 const props = defineProps({
   columns: { type: Array, required: true },

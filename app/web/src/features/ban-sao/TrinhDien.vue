@@ -1,15 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Bản sao số, trực tiếp (spec 10, C4): the full-screen showcase, outside AppShell. The read-only twin lights up as requests
      move; a ticker keeps the last 8 events. Needs no `busy` lock: it loads and listens on its own. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, shallowRef, onMounted, onBeforeUnmount } from 'vue'
-import { api, stream } from '../../core/api.js'
-import { config } from '../../core/terms.js'
+import { api, stream } from '../../core/api.ts'
+import { config } from '../../core/terms.ts'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
-import { connect } from './stream.js'
-import { PULSE_MS, newCounters, pulseKeys, count, tickerText, pushLine, throttle } from './live-page.js'
+import { connect } from './stream.ts'
+import { PULSE_MS, newCounters, pulseKeys, count, tickerText, pushLine, throttle } from './live-page.ts'
 
 const root = ref(null)
 const nodes = ref([])

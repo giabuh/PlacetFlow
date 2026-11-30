@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+process.env.LLM_PROVIDER = 'ollama' // these tests mock the Ollama endpoint
+import * as agent from '../agent.ts'
+
+const fields = [
+  { id: 'docType', name: 'Loại giấy', type: 'enum', writable: true, required: true, enumValues: [{ id: 'xe-buyt', name: 'Đi xe buýt' }] },
+  { id: 'title', name: 'Mục đích', type: 'string', writable: true, required: true },
+  { id: 'copies', name: 'Số bản', type: 'long', writable: true },
+  { id: 'attachment', name: 'Tệp', type: 'string', writable: true },
+  { id: 'initiator', name: 'Người gửi', type: 'string', writable: false },
+]
+
+function respond(t, name, value) {
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
+    choices: [{ message: { tool_calls: [{ function: { name, arguments: JSON.stringify(value) } }] } }],
+  })))
+}
+
+test('draft keeps known fields only, without forcing unknown required answers', async (t) => {
+  let sent
+  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
+    sent = JSON.parse(opts.body)
+    return new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: {
+      name: 'fill_form', arguments: JSON.stringify({ title: ' Đi xe buýt ', attachment: 'invented', initiator: 'other', extra: 'x' }),
+    } }] } }] }))
+  })
+  assert.deepEqual(await agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), { title: 'Đi xe buýt' })
+  assert.deepEqual(sent.tools[0].function.parameters.required, [])
+})
+
+test('draft rejects a wrong tool instead of applying its arguments', async (t) => {
+  respond(t, 'approve_request', { title: 'Đi xe buýt' })
+  await assert.rejects(agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), { status: 422 })
+})
+
+test('draft rejects invalid model field types and enum values', async (t) => {
+  for (const invalid of [{ docType: 'unknown' }, { title: { text: 'x' } }, { copies: 1.5 }, { copies: '2' }, { title: 'x'.repeat(2001) }]) {
+    respond(t, 'fill_form', invalid)
+    await assert.rejects(agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), { status: 422 })
+    t.mock.restoreAll()
+  }
+})
+
+test('malformed model JSON is a user-safe draft error', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ choices: [{ message: { tool_calls: [
+    { function: { name: 'fill_form', arguments: '{broken' } },
+  ] } }] })))
+  await assert.rejects(agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), { status: 422 })
+})
+
+test('draft reports unavailable model without leaking transport errors', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('private upstream address') })
+  await assert.rejects(agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), (e) => e.status === 503 && !e.message.includes('private'))
+})
+
+test('clarification returns an editable question based on supplied details', async (t) => {
+  respond(t, 'suggest_clarification', { comment: ' Em xác nhận lại mục đích sử dụng giấy giúp phòng. ' })
+  assert.deepEqual(await agent.suggestClarification([{ name: 'Mục đích', value: 'Vay vốn' }], 'Loại giấy không khớp'), {
+    comment: 'Em xác nhận lại mục đích sử dụng giấy giúp phòng.',
+  })
+})
+
+test('clarification follows the reviewer direction when one is given', async (t) => {
+  const bodies = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: 'suggest_clarification', arguments: JSON.stringify({ comment: 'Bổ sung báo giá.' }) } }] } }] }))
+  })
+  await agent.suggestClarification([{ name: 'Nội dung', value: 'Mua máy in' }], '', { huong: 'thiếu báo giá' })
+  const sent = bodies[0].messages.map((m) => m.content).join(' ')
+  assert.match(sent, /thiếu báo giá/)
+  assert.match(sent, /huong/)
+})
+
+test('clarification rejects empty, oversized, or wrong tool results', async (t) => {
+  for (const [name, value] of [['suggest_clarification', { comment: '' }], ['suggest_clarification', { comment: 'x'.repeat(2001) }], ['approve', { comment: 'x' }]]) {
+    respond(t, name, value)
+    await assert.rejects(agent.suggestClarification([], ''), { status: 422 })
+    t.mock.restoreAll()
+  }
+})
+
+test('clarification reports model unavailability with a safe error', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response('private error', { status: 503 }))
+  await assert.rejects(agent.suggestClarification([], ''), { status: 503 })
+})
+
+const cases = [
+  { id: 'r1', title: 'Đi xe buýt', note: 'Để vay vốn', comment: 'Làm rõ mục đích', ruleReasons: '', aiReview: 'Mục đích không khớp' },
+  { id: 'r2', title: 'Vay vốn', note: '', comment: 'Làm rõ mục đích', ruleReasons: '', aiReview: '' },
+]
+
+test('obstacle groups deduplicate real evidence ids and preserve suggestions', async (t) => {
+  respond(t, 'summarize_obstacles', { groups: [{ title: ' Mục đích chưa rõ ', requestIds: ['r1', 'r1', 'r2'], suggestion: ' Thêm ví dụ cho mục đích. ' }] })
+  assert.deepEqual(await agent.summarizeObstacles(cases), { groups: [
+    { title: 'Mục đích chưa rõ', requestIds: ['r1', 'r2'], suggestion: 'Thêm ví dụ cho mục đích.' },
+  ] })
+})
+
+test('obstacle groups reject fabricated evidence and malformed groups', async (t) => {
+  for (const group of [
+    { title: 'x', requestIds: ['not-real'], suggestion: 'x' },
+    { title: 'x', requestIds: [], suggestion: 'x' },
+    { title: '', requestIds: ['r1'], suggestion: 'x' },
+    { title: 'x', requestIds: ['r1'], suggestion: {} },
+  ]) {
+    respond(t, 'summarize_obstacles', { groups: [group] })
+    await assert.rejects(agent.summarizeObstacles(cases), { status: 422 })
+    t.mock.restoreAll()
+  }
+})
+
+test('an empty set of obstacles returns immediately without a model call', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('must not call model') })
+  assert.deepEqual(await agent.summarizeObstacles([]), { groups: [] })
+})

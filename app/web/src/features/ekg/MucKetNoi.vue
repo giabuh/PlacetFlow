@@ -2,9 +2,10 @@
 <!-- The three ways a department's data comes in, with how many sources use each: a file it uploads (mức 1), its own
      software read by a link or connector IT sets up once (mức 2), and software that also takes writes (mức 3, through
      the department's own software: PlacetFlow never writes into it by itself). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { t, T } from '../../core/terms.js'
+import { t, T } from '../../core/terms.ts'
 
 // ghi: null while the tickets are not loaded (a viewer without the map), so the card says nothing rather than none.
 const props = defineProps({ tep: Number, tuDoc: Number, ghi: { type: Number, default: null } })

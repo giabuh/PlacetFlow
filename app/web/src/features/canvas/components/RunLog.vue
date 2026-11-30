@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Nhật ký chạy" under the board (spec 2026-11-11 §4.5): the run's controls and one line per step reached. Props and events only;
      the board owns the player. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { nextTick, ref, watch } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiBadge from '../../../ui/UiBadge.vue'

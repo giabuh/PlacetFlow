@@ -17,8 +17,8 @@ Tính tuổi tròn năm từ ngày sinh đến hôm nay (giờ Việt Nam) rồi
 ## Chạy thử
 
 ```
-node --test plugins/kiem-tra-tuoi/logic.test.mjs
-node scripts/plugin-thu.mjs plugins/kiem-tra-tuoi/plugin.json --port 18802 --input '{"ngaySinh":"2000-05-20"}' --config tuoiToiThieu=18
+node --test plugins/kiem-tra-tuoi/logic.test.mts
+node scripts/plugin-thu.mts plugins/kiem-tra-tuoi/plugin.json --port 18802 --input '{"ngaySinh":"2000-05-20"}' --config tuoiToiThieu=18
 ```
 
 Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

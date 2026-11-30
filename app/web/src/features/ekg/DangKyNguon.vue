@@ -4,16 +4,17 @@
      pick a catalog view, ask the AI, check each column's meaning, the key and the master values, pick the owner, and send it
      for the owner's head to confirm. Nothing reaches the graph before that confirmation. Above it, "Thêm nguồn từ link CSV"
      turns a CSV link into a catalog view (read now, then every 30 minutes), which is then registered like any other. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { shortDateTime, number } from '../../core/format.js'
-import { input } from '../../ui/classes.js'
-import { toast } from '../../ui/toast.js'
-import { t, T } from '../../core/terms.js'
-import { KEY, sourceState, formOf, setKind, setMeaning, formGap } from './ban-do.js'
-import { shapeText } from './lien-thong.js'
+import { api } from '../../core/api.ts'
+import { RUN } from '../../core/run.ts'
+import { shortDateTime, number } from '../../core/format.ts'
+import { input } from '../../ui/classes.ts'
+import { toast } from '../../ui/toast.ts'
+import { t, T } from '../../core/terms.ts'
+import { KEY, sourceState, formOf, setKind, setMeaning, formGap } from './ban-do.ts'
+import { shapeText } from './lien-thong.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'

@@ -3,23 +3,24 @@
      over the chosen period. Everything comes from GET /api/overview and GET /api/ban-tin; hidden details open in one
      press (UiInfo, Nguồn dialog, Xem thêm, folded zero-activity processes) or on hover (title), with full labels and
      numbers kept in aria-label for screen readers. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { revealTarget, showTarget } from '../../core/target.js'
-import { kc, api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
-import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
-import { itemTime, sourceQuery, sourceText } from './source.js'
+import { revealTarget, showTarget } from '../../core/target.ts'
+import { kc, api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
+import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.ts'
+import { itemTime, sourceQuery, sourceText } from './source.ts'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
-import { askAssistant } from '../tro-ly/ask.js'
-import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
-import { card } from '../../ui/classes.js'
-import { countUp } from '../../ui/count-up.js'
+import { askAssistant } from '../tro-ly/ask.ts'
+import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
+import { card } from '../../ui/classes.ts'
+import { countUp } from '../../ui/count-up.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatStrip from '../../ui/UiStatStrip.vue'
 import UiInfo from '../../ui/UiInfo.vue'
-import { vReveal } from '../../ui/reveal.js'
+import { vReveal } from '../../ui/reveal.ts'
 import UiLineChart from '../../ui/UiLineChart.vue'
 import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'

@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The sender form as the sender sees it (the real Fields.vue, inputs inert): click or Enter selects a field, drag reorders or drops a new kind. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref } from 'vue'
 import Fields from '../../requests/Fields.vue'
-import { DEVICE_KINDS, KIND_MIME, isDeviceKind, toFormFields } from '../model/form-fields.js'
+import { DEVICE_KINDS, KIND_MIME, isDeviceKind, toFormFields } from '../model/form-fields.ts'
 
 defineProps({ fields: { type: Array, required: true }, selected: { type: String, default: null } })
 const emit = defineEmits(['select', 'drop', 'move'])

@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Installs a domain pack from files, one step per screen: choose, check, review a summary and install, then the AI proposes
      processes and draws each on a small canvas right here. A failure shows in the step it belongs to.
-     The canvas opens in this tab and leads back here; the work waits in pack.js, the first-time passwords in this tab's memory. -->
-<script setup>
+     The canvas opens in this tab and leads back here; the work waits in pack.ts, the first-time passwords in this tab's memory. -->
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, nextTick } from 'vue'
-import { api, kc } from '../../core/api.js'
-import { RUN, NAVIGATE } from '../../core/run.js'
-import { DESCRIBE_KEY } from '../../core/router.js'
-import { t, capitalize } from '../../core/terms.js'
-import { toast } from '../../ui/toast.js'
+import { api, kc } from '../../core/api.ts'
+import { RUN, NAVIGATE } from '../../core/run.ts'
+import { DESCRIBE_KEY } from '../../core/router.ts'
+import { t, capitalize } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -16,7 +17,7 @@ import UiButton from '../../ui/UiButton.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiTable from '../../ui/UiTable.vue'
 import MiniCanvas from '../canvas/components/MiniCanvas.vue'
-import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, reach, REQUIRED_FILES, kept, DRAW_STATE, hearDrawing, keepInBrowser } from './pack.js'
+import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, reach, REQUIRED_FILES, kept, DRAW_STATE, hearDrawing, keepInBrowser } from './pack.ts'
 
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])

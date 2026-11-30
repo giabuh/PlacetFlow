@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The process's own settings: name, description, department, who manages it and who may start it. `inline` is for a test, as in DeployDialog. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, ref, watch } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
-import { control, area } from '../../../ui/classes.js'
-import { T, t } from '../../../core/terms.js'
-import { cleanOps } from '../model/text.js'
-import { roleChoices } from '../model/managers.js'
+import { control, area } from '../../../ui/classes.ts'
+import { T, t } from '../../../core/terms.ts'
+import { cleanOps } from '../model/text.ts'
+import { roleChoices } from '../model/managers.ts'
 import GroupPicker from '../forms/GroupPicker.vue'
 
 const props = defineProps({

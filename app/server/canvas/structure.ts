@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+// The graph-structure rules of the graph checks (spec §6.1): ports, reachability, cycles, branches, fields and counts.
+import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnReadable, varKind, hiddenPlan } from './model.ts'
+import { DURATION, RESERVED } from '../workflow/validate.ts'
+import { DEVICE_KINDS } from '../workflow/bpmn.ts'
+import { NOT_FIELD_IDS } from '../builder/spec.ts'
+import { wordsFrom } from '../org/terms.ts'
+import { isChoiceOutput, hasCatchAll, valueOfCell } from './output-values.ts'
+import { labelsOf, nodeLabel, kindTitle, kindWord, branchWord, UNNAMED_FIELD } from './labels.ts'
+
+// The label ctx labels.ts reads, from a check ctx: sources, the org's role objects (roleList, null when unknown) and its terms.
+export const labelCtx = (ctx) => ({ sources: ctx?.sources ?? {}, roles: ctx?.roleList ?? null, words: wordsFrom(ctx?.terms) })
+// The name of a table a designer sees: its own name, else a plain phrase. Never its key.
+export const tableLabel = (t) => (t.name?.trim() ? t.name : 'Bảng luật chưa đặt tên')
+const PORT_NAME = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại' }
+// Findings name a port the way the card shows it, never by its internal id.
+export const portText = (graph, lc, n, port, text) => {
+  const name = nodeLabel(graph, lc, n.id)
+  if (port === 'out') return `Bước "${name}" ${text.startsWith('chưa') ? 'chưa nối tới bước tiếp theo' : 'nối tới nhiều bước'}`
+  const row = n.kind === 'branch' ? n.props.rows.findIndex((r) => r.id === port) : -1
+  return `${row >= 0 ? branchWord(row) : PORT_NAME[port] ? `Cổng "${PORT_NAME[port]}"` : 'Một đường ra'} của bước "${name}" ${text}`
+}
+export const condEq = (a, b) => a.var === b.var && a.op === b.op && a.value === b.value && a.ref === b.ref
+const kindOfValue = (v) => typeof v
+const UNRESOLVED_KIND = (word) => ({ source: 'Nguồn dữ liệu', column: 'Cột dữ liệu', template: `Mẫu ${word('vanBan')}`, key: `Tên ${word('quyTrinh')}`, managers: 'Nhóm quản lý' })
+
+// Strongly connected components (Tarjan) over node ids; `succ` maps id -> [id].
+function components(ids, succ) {
+  const index = new Map(), low = new Map(), onStack = new Set(), stack = [], out = []
+  const visit = (v) => {
+    index.set(v, index.size); low.set(v, index.get(v)); stack.push(v); onStack.add(v)
+    for (const w of succ.get(v) ?? []) {
+      if (!index.has(w)) { visit(w); low.set(v, Math.min(low.get(v), low.get(w))) }
+      else if (onStack.has(w)) low.set(v, Math.min(low.get(v), index.get(w)))
+    }
+    if (low.get(v) !== index.get(v)) return
+    const comp = []
+    let w
+    do { w = stack.pop(); onStack.delete(w); comp.push(w) } while (w !== v)
+    out.push(comp)
+  }
+  for (const v of ids) if (!index.has(v)) visit(v)
+  return out
+}
+
+export function structureFindings(graph, ctx) {
+  const g = sortCanonical(graph)
+  const { nodes, edges } = g
+  const out = []
+  const lc = labelCtx(ctx)
+  const label = labelsOf(g, lc)
+  const nameOf = (n) => nodeLabel(g, lc, n.id)
+  const word = (key) => lc.words.t(key)
+  const startTitle = kindTitle(lc, 'start')
+  const kindText = (kind) => UNRESOLVED_KIND(word)[kind] ?? 'Giá trị'
+  const fieldName = (f) => (f.name?.trim() ? f.name : UNNAMED_FIELD)
+  const add = (severity, code, message, keys = {}) => out.push({ severity, code, message, ...keys })
+  const err = (code, message, keys) => add('error', code, message, keys)
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const order = new Map(nodes.map((n, i) => [n.id, i]))
+  const of = (kind) => nodes.filter((n) => n.kind === kind)
+  const starts = of('start')
+  const start = starts[0]
+  const outEdges = new Map(nodes.map((n) => [n.id, edges.filter((e) => e.source === n.id)]))
+  const next = (id) => (outEdges.get(id) ?? []).map((e) => e.target).filter((t) => byId.has(t))
+
+  if (starts.length !== 1) {
+    const one = `${lc.words.T('quyTrinh')} cần đúng một bước "${startTitle}"`
+    if (starts.length === 0) err('start-count', one)
+    for (const n of starts.slice(1)) err('start-count', one, { node: n.id })
+  }
+  for (const e of edges) if (byId.get(e.target)?.kind === 'start') err('start-incoming', `Bước "${startTitle}" không được có luồng vào`, { edge: e.id })
+
+  for (const [code, bad, text] of [['port-open', (c) => c === 0, 'chưa nối tới đâu'], ['port-multi', (c) => c > 1, 'nối tới nhiều nơi']]) {
+    for (const n of nodes) for (const port of portsOf(n)) {
+      if (bad(outEdges.get(n.id).filter((e) => e.port === port).length)) err(code, portText(g, lc, n, port, text), { node: n.id, port })
+    }
+  }
+
+  // BFS from the start, keeping parents so the issue-path finding can show the way.
+  const bfs = (stopAt) => {
+    const parent = new Map([[start.id, null]])
+    const queue = [start.id]
+    while (queue.length) {
+      const id = queue.shift()
+      if (id !== start.id && stopAt?.(byId.get(id))) continue
+      for (const t of next(id)) if (!parent.has(t)) { parent.set(t, id); queue.push(t) }
+    }
+    return parent
+  }
+  // The end steps a step leads to, whatever the way.
+  const endsFrom = (id) => {
+    const seen = new Set([id])
+    const queue = [id]
+    while (queue.length) for (const t of next(queue.shift())) if (!seen.has(t)) { seen.add(t); queue.push(t) }
+    return [...seen].map((x) => byId.get(x)).filter((n) => n.kind === 'end')
+  }
+  if (start) {
+    const seen = bfs()
+    for (const n of nodes) if (!seen.has(n.id)) err('unreachable', `Bước "${nameOf(n)}" không đi tới được từ bước "${startTitle}"`, { node: n.id })
+  }
+  const toEnd = new Set(of('end').map((n) => n.id))
+  for (let changed = true; changed;) {
+    changed = false
+    for (const n of nodes) if (!toEnd.has(n.id) && next(n.id).some((t) => toEnd.has(t))) { toEnd.add(n.id); changed = true }
+  }
+  for (const n of nodes) if (n.kind !== 'end' && !toEnd.has(n.id)) err('dead-end', `Bước "${nameOf(n)}" không đi tới được bước "${kindTitle(lc, 'end')}" nào`, { node: n.id })
+
+  const auto = nodes.filter((n) => AUTOMATIC.has(n.kind) || ISSUE.has(n.kind)).map((n) => n.id)
+  const autoSet = new Set(auto)
+  const succ = new Map(auto.map((id) => [id, next(id).filter((t) => autoSet.has(t))]))
+  const cycles = components(auto, succ)
+    .filter((c) => c.length > 1 || succ.get(c[0]).includes(c[0]))
+    .map((c) => c.sort((a, b) => order.get(a) - order.get(b)))
+    .sort((a, b) => order.get(a[0]) - order.get(b[0]))
+  for (const c of cycles) err('auto-cycle', `Vòng lặp chỉ gồm các bước tự động: ${c.map((id) => nameOf(byId.get(id))).join(' → ')}`, { node: c[0], path: c })
+
+  const branches = of('branch')
+  const startFields = start?.props.fields ?? []
+  const requiredEnum = (f) => f.type === 'enum' && f.required
+  // Every row of the producing table picks a listed value and a catch-all exists, so no other value can come out.
+  const closedCells = (o) => {
+    const t = g.tables.find((x) => x.role === 'value' && x.outputs.includes(o))
+    const i = t.outputs.indexOf(o)
+    return hasCatchAll(t) && t.rows.every((r) => valueOfCell(o, r.out[i]) !== null)
+  }
+  const domainOf = (branch, x) => {
+    const sf = startFields.find((f) => f.id === x)
+    if (sf) return requiredEnum(sf) ? sf.values.map((v) => v.id) : null
+    if (x === 'decision') {
+      const from = [...new Set(edges.filter((e) => e.target === branch.id).map((e) => e.source))].map((id) => byId.get(id))
+      return from.length && from.every((n) => n?.kind === 'approvalTask') ? from.flatMap((n) => n.props.decisions) : null
+    }
+    // A Lựa chọn output with only fixed values; a data value can be any group, so it has no closed list.
+    const out = g.tables.filter((t) => t.role === 'value').flatMap((t) => t.outputs).find((o) => o.name === x && isChoiceOutput(o))
+    if (out) return out.values.length && out.values.every((v) => v.from !== 'data') && closedCells(out) ? out.values.map((v) => v.code) : null
+    const decl = of('staff').flatMap((n) => n.props.fields).filter((f) => f.id === x)
+    return decl.length && decl.every(requiredEnum) ? decl.flatMap((f) => f.values.map((v) => v.id)) : null
+  }
+  const covered = (n) => {
+    const { rows } = n.props
+    const x = rows[0]?.when[0]?.var
+    if (!rows.every((r) => r.when.length === 1 && r.when[0].var === x && r.when[0].op === '==' && typeof r.when[0].value === 'string')) return false
+    const domain = domainOf(n, x)
+    const lits = new Set(rows.map((r) => r.when[0].value))
+    return !!domain?.length && domain.every((v) => lits.has(v))
+  }
+  for (const n of branches) if (!n.props.otherwise && !covered(n)) err('branch-otherwise', `Rẽ nhánh "${nameOf(n)}" cần dòng "Còn lại"`, { node: n.id })
+
+  for (const n of branches) n.props.rows.forEach((r, j) => {
+    const at = n.props.rows.slice(0, j).findIndex((p) => p.when.every((c) => r.when.some((d) => condEq(c, d))))
+    if (at >= 0) add('warning', 'row-shadowed', `${branchWord(j)} của rẽ nhánh "${nameOf(n)}" không bao giờ được chọn vì ${branchWord(at).toLowerCase()} phía trên khớp trước`, { node: n.id, row: r.id })
+  })
+
+  const kind = (v) => varKind(g, ctx.sources, v)
+  for (const n of branches) for (const r of n.props.rows) {
+    const bad = new Set()
+    for (const c of r.when) {
+    const k = kind(c.var)
+    const other = 'ref' in c ? kind(c.ref) : kindOfValue(c.value)
+    const ordered = c.op !== '==' && c.op !== '!='
+    if ((k && other && k !== other) || (ordered && (k === 'boolean' || other === 'boolean'))) bad.add(c.var)
+    }
+    for (const v of bad) err('kind-mismatch', `So sánh "${label(v)}" với giá trị sai kiểu`, { node: n.id, row: r.id, var: v })
+  }
+  // The choices a variable can hold, when closed: an enum field's, or a Lựa chọn output's fixed values.
+  const choicesOf = (v) => {
+    const sets = [...startFields, ...of('staff').flatMap((n) => n.props.fields)].filter((f) => f.id === v && f.type === 'enum').map((f) => f.values.map((x) => x.id))
+    for (const o of g.tables.filter((t) => t.role === 'value').flatMap((t) => t.outputs)) if (o.name === v && isChoiceOutput(o)) sets.push(o.values.some((x) => x.from === 'data') ? null : o.values.map((x) => x.code))
+    return sets.length && !sets.includes(null) ? new Set(sets.flat()) : null
+  }
+  for (const n of branches) n.props.rows.forEach((r) => {
+    for (const c of r.when) {
+      const known = (c.op === '==' || c.op === '!=') && typeof c.value === 'string' && c.value !== '' ? choicesOf(c.var) : null
+      if (known && !known.has(c.value)) err('choice-gone', `Nhánh "${nameOf(n)}" đang chọn một giá trị đã bị xoá khỏi "${label(c.var)}".`, { node: n.id, row: r.id, var: c.var })
+    }
+  })
+  const tableAt = (t) => {
+    const n = nodes.find((x) => (x.kind === 'rule' && x.props.table === t.key) || (x.kind === 'branch' && x.parts?.dmn?.table === t.key))
+    return { ...(n ? { node: n.id } : {}), table: t.key }
+  }
+  for (const t of g.tables.filter((x) => x.role !== 'branch')) t.inputs.forEach((i, col) => {
+    const known = choicesOf(i.var)
+    if (!known) return
+    t.rows.forEach((r, k) => {
+      const m = /^(?:==|!=)\s*"(.*)"$/.exec(r.cells[col] ?? '')
+      if (m && !known.has(m[1])) err('choice-gone', `Quy tắc ${k + 1} của bảng "${tableLabel(t)}" so với một lựa chọn đã bị xoá khỏi "${label(i.var)}".`, { ...tableAt(t), row: r.id, var: i.var })
+    })
+  })
+  for (const t of g.tables) for (const i of t.inputs) {
+    const k = kind(i.var)
+    if (k && k !== i.type) err('kind-mismatch', `Cột "${label(i.var)}" của bảng "${tableLabel(t)}" khai báo kiểu ${kindWord(i.type)} nhưng dữ liệu có kiểu ${kindWord(k)}`, { ...tableAt(t), var: i.var })
+  }
+
+  const plan = hiddenPlan(g)
+  const hidden = branches.filter((n) => plan.branches[n.id])
+  for (const n of hidden) n.props.rows.forEach((r, j) => {
+    const vars = [...new Set(r.when.flatMap((c) => ('ref' in c ? [c.var, c.ref] : [c.var])))]
+    for (const v of vars) if (!isDmnReadable(g, v)) err('branch-not-compilable', `${branchWord(j)} của rẽ nhánh "${nameOf(n)}" có nhiều điều kiện nên cần so sánh "${label(v)}", nhưng dữ liệu này không dùng được ở đây`, { node: n.id, row: r.id, var: v })
+  })
+  for (const n of hidden) n.props.rows.forEach((r, j) => {
+    const vars = r.when.map((c) => c.var)
+    for (const v of new Set(vars.filter((x, i) => vars.indexOf(x) !== i))) err('row-repeat-var', `${branchWord(j)} của rẽ nhánh "${nameOf(n)}" so sánh "${label(v)}" hai lần`, { node: n.id, row: r.id, var: v })
+  })
+
+  const names = new Set()
+  for (const n of nodes.filter((x) => HUMAN.has(x.kind))) {
+    const name = n.name.trim()
+    if (names.has(name)) err('human-name-dup', `Tên bước "${nameOf(n)}" bị trùng`, { node: n.id })
+    names.add(name)
+  }
+  for (const [code, kinds, text] of [['issue-count', ISSUE, kindTitle(lc, 'issue')], ['screening-count', new Set(['screening']), kindTitle(lc, 'screening')]]) {
+    for (const n of nodes.filter((x) => kinds.has(x.kind)).slice(1)) err(code, `Chỉ được có một bước "${text}"`, { node: n.id })
+  }
+  for (const n of nodes) if (n.timer && !TIMER_KINDS.has(n.kind)) err('timer-kind', `Bước "${nameOf(n)}" không đặt hẹn giờ được`, { node: n.id })
+  for (const n of nodes) if (n.timer && !DURATION.test(n.timer.duration)) err('timer-duration', `Thời hạn hẹn giờ của bước "${nameOf(n)}" không hợp lệ`, { node: n.id })
+
+  const startIds = new Map(startFields.map((f) => [f.id, f]))
+  for (const n of of('staff')) for (const f of n.props.fields) if (startIds.has(f.id)) err('staff-field-start', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" trùng với một mục của biểu mẫu nộp ${word('hoSo')}`, { node: n.id, field: f.id })
+  for (const n of of('revise')) for (const f of n.props.fields) if (startIds.get(f.id)?.type !== f.type) err('revise-field', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" phải là một mục của biểu mẫu nộp ${word('hoSo')}, cùng kiểu`, { node: n.id, field: f.id })
+  for (const f of startFields) {
+    const at = { node: start.id, field: f.id }
+    if (f.id === 'title' && (f.type !== 'string' || f.required !== true)) err('title-field', 'Mục tiêu đề phải là chữ và bắt buộc', at)
+    if (f.type === 'file' && f.id !== 'attachment') err('file-field-id', `Mục tệp "${fieldName(f)}" không phải mục tệp đính kèm của hệ thống: hãy xoá rồi thêm lại mục Tệp đính kèm`, at)
+    if (f.id === 'attachment' && f.type !== 'file') err('attachment-field-type', `Mục "${fieldName(f)}" là mục tệp đính kèm của hệ thống nên phải thuộc loại Tệp`, at)
+  }
+  // A device field keeps one kind per id across the start, revise and staff forms, and never takes the attachment's id.
+  const kindsOf = new Map()
+  for (const n of nodes.filter((x) => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
+    if (DEVICE_KINDS.includes(f.type) && f.id === 'attachment') err('device-field-id', `Mục "${fieldName(f)}" không được dùng mã attachment, mã này dành cho mục tệp đính kèm`, { node: n.id, field: f.id })
+    const seen = kindsOf.get(f.id) ?? new Set()
+    kindsOf.set(f.id, seen.add(f.type))
+    if (seen.size > 1 && [...seen].some((t) => DEVICE_KINDS.includes(t))) err('device-field-kind', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng mã đã có kiểu khác ở một biểu mẫu khác: một mã chỉ có một kiểu`, { node: n.id, field: f.id })
+  }
+  const lookupNames = g.lookups.map((l) => l.name)
+  const staffRevise = new Set(['decision', 'comment', 'exceptionNote'])
+  for (const n of nodes.filter((x) => x.kind === 'start' || x.kind === 'staff' || x.kind === 'revise')) for (const f of n.props.fields) {
+    const bad = RESERVED.test(f.id) || NOT_FIELD_IDS.has(f.id) || lookupNames.some((l) => f.id.startsWith(`${l}_`)) || (n.kind !== 'start' && staffRevise.has(f.id))
+    if (bad) err('reserved-field', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng tên dành riêng của hệ thống`, { node: n.id, field: f.id })
+  }
+
+  if (g.tables.filter((t) => t.role !== 'branch').length + Object.keys(plan.branches).length > 9) err('table-count', 'Tối đa 9 bảng luật, kể cả bảng luật tự tạo cho các bước rẽ nhánh nhiều điều kiện')
+
+  const fieldIds = new Set(nodes.flatMap((n) => n.props.fields ?? []).map((f) => f.id))
+  for (const n of nodes.filter((x) => HUMAN.has(x.kind))) {
+    if (lookupNames.includes(n.id) || fieldIds.has(n.id) || lookupNames.some((l) => n.id.startsWith(`${l}_`))) err('id-collision', `Bước "${nameOf(n)}" có mã nội bộ trùng với một dữ liệu khác: hãy dùng gợi ý sửa để đổi`, { node: n.id })
+  }
+
+  if (!of('screening').length) add('warning', 'no-screening', `${lc.words.T('quyTrinh')} chưa có bước "${kindTitle(lc, 'screening')}": ${word('nguoiDuyet')} sẽ không thấy lý do cần xem xét và không duyệt hàng loạt được`)
+
+  for (const t of of('revise')) {
+    const e = edges.find((x) => {
+      const src = byId.get(x.source)
+      if (x.target !== t.id || !src) return false
+      const row = src.kind === 'branch' ? src.props.rows.find((r) => r.id === x.port) : null
+      const viaRow = row && row.when.length === 1 && condEq(row.when[0], { var: 'decision', op: '==', value: 'bo-sung', ref: undefined })
+      return !(src.kind === 'approval' && x.port === 'bo-sung') && !viaRow
+    })
+    if (e) add('warning', 'revise-entry', `Bước "${nameOf(t)}" nên được nối từ cổng "Yêu cầu bổ sung" của bước duyệt, nhưng đang nối từ cổng khác`, { node: t.id, edge: e.id })
+  }
+
+  if (start) {
+    const parent = bfs((n) => n.kind === 'approval' || n.kind === 'approvalTask')
+    for (const n of nodes) {
+      if (!ISSUE.has(n.kind) || !parent.has(n.id)) continue
+      const path = []
+      for (let id = n.id; id !== null; id = parent.get(id)) path.unshift(id)
+      err('issue-path', `Có đường tới bước "${kindTitle(lc, 'issue')}" mà không qua bước duyệt nào`, { node: n.id, path })
+    }
+    // A write block changes a department's data: after an approval, and leading only to "Được duyệt" (spec luồng ghi §4).
+    for (const n of of('write')) {
+      if (parent.has(n.id) || endsFrom(n.id).some((e) => e.props.outcome !== 'approved')) {
+        err('write-path', `Bước "${nameOf(n)}" phải nằm sau bước duyệt và chỉ dẫn tới kết quả được duyệt`, { node: n.id })
+      }
+    }
+  }
+
+  for (const n of nodes) {
+    if (!['approval', 'approvalTask', 'staff'].includes(n.kind)) continue
+    if (n.props.groupFrom === null && !n.props.groups?.length) err('approval-group-missing', `Bước "${nameOf(n)}" chưa chọn nhóm`, { node: n.id })
+    if (n.props.groupFrom !== null && n.props.groups?.length) err('approval-group-both', `Bước "${nameOf(n)}" chọn cả nhóm cố định lẫn nhóm theo dữ liệu: hãy chọn một`, { node: n.id })
+  }
+  const tables = new Map(g.tables.map((t) => [t.key, t]))
+  for (const n of of('rule')) {
+    const t = tables.get(n.props.table)
+    if (!t || t.role === 'branch') err('rule-table', `Bước "${nameOf(n)}" trỏ tới bảng luật không có`, { node: n.id, ...(n.props.table ? { table: n.props.table } : {}) })
+  }
+  // A plugin block against the enabled manifests (ctx.plugins: topic → manifest). Draft saves; the codes below block deploy.
+  const installed = [...(ctx?.plugins ?? new Map()).values()]
+  const formFields = [...startFields, ...of('staff').flatMap((n) => n.props.fields)]
+  const asLong = (f) => f.type === 'long'
+  for (const n of of('plugin')) {
+    const { plugin: id, major, config, inputs } = n.props
+    const m = (ctx?.plugins ?? new Map()).get(`plugin.${id}.v${major}`)
+    const at = { node: n.id }
+    if (!m) {
+      const other = installed.find((x) => x.id === id)
+      if (other) err('plugin-major', `Bước "${nameOf(n)}" dùng plugin "${id}" bản ${major}, nhưng hệ thống đang cài bản ${Number(other.version.split('.')[0])}: hãy thay khối này bằng khối của bản đang cài`, at)
+      else err('plugin-missing', `Bước "${nameOf(n)}" dùng plugin "${id}" chưa được cài hoặc đã bị tắt: bản nháp vẫn lưu được nhưng chưa phát hành được`, at)
+      continue
+    }
+    for (const r of m.reads) {
+      const f = formFields.find((x) => x.id === inputs[r.id])
+      if (!Object.hasOwn(inputs, r.id)) err('plugin-input', `Bước "${nameOf(n)}" chưa chọn dữ liệu gửi đi cho "${r.label}"`, { ...at, input: r.id })
+      else if (f && DEVICE_KINDS.includes(f.type)) err('plugin-input-device', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" không được lấy từ mục ảnh, chữ ký, vị trí hay mã quét "${fieldName(f)}"`, { ...at, input: r.id })
+      else if (!f) err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" đang lấy từ một mục không còn trong biểu mẫu`, { ...at, input: r.id })
+      else if (asLong(f) !== (r.type === 'long') || f.type === 'file') err('plugin-input', `Dữ liệu "${r.label}" của bước "${nameOf(n)}" cần kiểu ${r.type === 'long' ? 'số' : 'chữ'} nhưng mục "${fieldName(f)}" khác kiểu`, { ...at, input: r.id })
+    }
+    for (const k of Object.keys(inputs)) if (!m.reads.some((r) => r.id === k)) err('plugin-input', `Bước "${nameOf(n)}" gửi một dữ liệu "${k}" mà plugin không đọc`, { ...at, input: k })
+    for (const c of m.config) {
+      const v = Object.hasOwn(config, c.id) ? config[c.id] : undefined
+      const none = v === undefined || v === ''
+      const ok = c.type === 'long' ? Number.isSafeInteger(v) : c.type === 'enum' ? c.options.some((o) => o.value === v) : typeof v === 'string'
+      if (none ? c.required === true : !ok) err('plugin-config', `Thiết lập "${c.label}" của bước "${nameOf(n)}" ${none ? 'còn trống' : 'không hợp lệ'}`, { ...at, config: c.id })
+    }
+    for (const k of Object.keys(config)) if (!m.config.some((c) => c.id === k)) err('plugin-config', `Bước "${nameOf(n)}" có thiết lập "${k}" mà plugin không có`, { ...at, config: k })
+  }
+  for (const u of g.imports?.unresolved ?? []) if (u.mappedTo === null) err('unresolved', u.kind === 'group' ? `Nhóm duyệt "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn nhóm thay thế`
+    : `${kindText(u.kind)} "${u.value}" của gói đã nạp chưa có trong ${word('donVi')} này: hãy chọn ${kindText(u.kind).toLowerCase()} thay thế`, { entryId: u.id })
+  return out
+}

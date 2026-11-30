@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, watch, nextTick, onErrorCaptured } from 'vue'
 import FlowDiagram from '@core-ui/FlowDiagram.vue'
 

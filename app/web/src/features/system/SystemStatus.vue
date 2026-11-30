@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Core service health for quan-tri-he-thong: measured on open and on demand (at most once every 5s), and the webhook line. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { NAVIGATE, RUN, RELOAD } from '../../core/run.js'
-import { t } from '../../core/terms.js'
-import { number, shortDateTime } from '../../core/format.js'
-import { toneOf } from '../../ui/status.js'
+import { api } from '../../core/api.ts'
+import { NAVIGATE, RUN, RELOAD } from '../../core/run.ts'
+import { t } from '../../core/terms.ts'
+import { number, shortDateTime } from '../../core/format.ts'
+import { toneOf } from '../../ui/status.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'

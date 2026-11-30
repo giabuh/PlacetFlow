@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The AI screening step (graph.screening): what to check, what is normal, and what the AI may read. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import UiField from '../../../ui/UiField.vue'
-import { area } from '../../../ui/classes.js'
-import { availableVars } from '../model/sentences.js'
-import { formProps } from './form-props.js'
-import { STALE, UNNAMED_FIELD } from '../model/labels.js'
-import { cleanOps } from '../model/text.js'
+import { area } from '../../../ui/classes.ts'
+import { availableVars } from '../model/sentences.ts'
+import { formProps } from './form-props.ts'
+import { STALE, UNNAMED_FIELD } from '../model/labels.ts'
+import { cleanOps } from '../model/text.ts'
 import UiButton from '../../../ui/UiButton.vue'
 
 const props = defineProps({ ...formProps, aiCriteria: { type: Array, default: () => [] }, focusTarget: { type: Object, default: null } })

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The small bar above a selection of two or more blocks: copy, group, delete. The board decides what each button does. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import UiButton from '../../../ui/UiButton.vue'
 
 defineProps({

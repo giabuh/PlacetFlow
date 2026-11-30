@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Sticky top bar: where you are (breadcrumb), what is loading, refresh, and a shortcut to the catalog. The shortcut is secondary:
      each screen keeps its one primary button for its own decisive action. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import NavIcon from './NavIcon.vue'
-import { t } from '../core/terms.js'
+import { t } from '../core/terms.ts'
 
 const props = defineProps({ crumb: String, busy: String, canStart: Boolean, menuOpen: Boolean, sidebarCollapsed: Boolean })
 const emit = defineEmits(['menu', 'toggle-sidebar', 'apps', 'search', 'refresh', 'create'])

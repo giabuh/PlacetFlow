@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- ⓘ: the small print of a card (who wrote it, how fresh, that the reviewer decides), one press away instead of always shown. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, watch, onBeforeUnmount } from 'vue'
 
 defineProps({ id: { type: String, required: true }, lines: { type: Array, required: true }, down: Boolean })

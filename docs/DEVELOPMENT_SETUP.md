@@ -100,8 +100,8 @@ Demo trường học (`./scripts/init-env.sh --truong` trên bản cài mới, `
 Sinh lại dữ liệu mẫu và quy trình của doanh nghiệp:
 
 ```bash
-node app/data/doanh-nghiep/seed.mjs
-node scripts/build-bundled.mjs app/processes/doanh-nghiep/
+node app/data/doanh-nghiep/seed.mts
+node scripts/build-bundled.mts app/processes/doanh-nghiep/
 ```
 
 ## 5. Phát triển Nhanh Giao diện với Chế độ Mock (`dev:mock`)
@@ -134,7 +134,7 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 
 # Tầng 4: Kiểm thử đầu-cuối (E2E API + Giao diện Playwright + Chế độ sạch --sach)
 ./scripts/e2e.sh                # demo trường học (DEMO_ORG=truong)
-node ./scripts/e2e-ui.mjs
+node ./scripts/e2e-ui.mts
 ./scripts/e2e-sach.sh
 ./scripts/e2e-doanh-nghiep.sh   # doanh nghiệp mẫu (mặc định)
 ./scripts/e2e-tro-ly-chat.sh    # trợ lý trong Chat (cần COMPOSE_PROFILES=chat; chạy cách nhau ít nhất 1 phút)

@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The side panel of a selected collapsed group (spec 2026-11-11 nhom-khoi §1.4): its members (click one to open the group and select
      it) and the buttons "Mở nhóm", "Đổi tên" (manual groups) and "Bỏ nhóm". Props and events only; the screen turns them into ops. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
-import { titleOf } from '../model/blocks.js'
-import { control } from '../../../ui/classes.js'
+import { titleOf } from '../model/blocks.ts'
+import { control } from '../../../ui/classes.ts'
 
 const props = defineProps({
   group: { type: Object, required: true }, // { id, name, auto, nodes }

@@ -1,16 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Rule block: the table's kind (a value or the reasons to escalate), its name, what it works out and hit policy, then its rules in words and the table to read. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { availableVars } from '../model/sentences.js'
-import { labelsFor, labelCtx } from '../model/label-ctx.js'
-import { valueNamer } from '../model/labels.js'
+import { control } from '../../../ui/classes.ts'
+import { availableVars } from '../model/sentences.ts'
+import { labelsFor, labelCtx } from '../model/label-ctx.ts'
+import { valueNamer } from '../model/labels.ts'
 import RuleOverview from './RuleOverview.vue'
 import RuleSentences from './RuleSentences.vue'
-import { formProps } from './form-props.js'
+import { formProps } from './form-props.ts'
 
 const ROLES = [{ value: 'value', label: 'Tính ra một giá trị' }, { value: 'reasons', label: 'Liệt kê lý do' }]
 const HITS = [{ value: 'FIRST', label: 'Khi nhiều quy tắc cùng đúng: dùng quy tắc đầu tiên' }, { value: 'UNIQUE', label: 'Khi nhiều quy tắc cùng đúng: chỉ được một quy tắc đúng' }]

@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One condition as words: [variable] [operator] [value or another variable]. Shared by branch rows and rule sentences. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { OP_WORDS, comparable } from '../model/sentences.js'
+import { control } from '../../../ui/classes.ts'
+import { OP_WORDS, comparable } from '../model/sentences.ts'
 import VariablePicker from './VariablePicker.vue'
 
 // `inline` keeps the whole condition on one line (no wrapping) for the rule popup; the before and after slots sit on that line.

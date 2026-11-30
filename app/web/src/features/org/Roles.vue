@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Role labels for quan-tri-he-thong (App.vue, and the BFF again): holder counts, add, rename, name roles that have no label. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, reactive, computed, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
-import { t } from '../../core/terms.js'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD } from '../../core/run.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
+import { t } from '../../core/terms.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'

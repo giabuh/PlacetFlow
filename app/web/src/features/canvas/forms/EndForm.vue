@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The end block: approved or rejected. -->
-<script setup>
-import { formProps } from './form-props.js'
+<script setup lang="ts">
+// @ts-nocheck
+import { formProps } from './form-props.ts'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])

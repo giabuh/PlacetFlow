@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+// Copy and paste of blocks (spec 2026-11-11 §3). copyOf and pasteOps are pure; the clipboard itself is module state backed by
+// localStorage, so a copy survives switching process in the same browser. Not the system clipboard.
+import { groupsOf } from './groups.ts'
+import { KINDS, NODE_SIZE, PREFIX, baseOf, nextId, partId, usedIds } from './contract.ts'
+
+export const KEY = 'placetflow.canvas.clipboard'
+export const START_NOTICE = 'Không sao chép được khối bắt đầu'
+const PUSH = 40
+let held = null
+
+// The stored value is untrusted (another tab, an old build, a hand edit): anything off the shape is dropped.
+const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x)
+const text = (x) => typeof x === 'string'
+const list = (x, max) => Array.isArray(x) && x.length <= max
+export function valid(p) {
+  if (!obj(p) || p.v !== 1 || !list(p.nodes, 500) || !p.nodes.length || !list(p.edges, 2000) || !list(p.tables, 200)) return false
+  const ids = new Set()
+  for (const n of p.nodes) {
+    if (!obj(n) || !text(n.id) || ids.has(n.id) || !KINDS.includes(n.kind) || n.kind === 'start' || !obj(n.props) || !obj(n.parts)) return false
+    if (!obj(n.position) || !Number.isFinite(n.position.x) || !Number.isFinite(n.position.y)) return false
+    if (n.size !== undefined && !(obj(n.size) && Number.isFinite(n.size.w) && Number.isFinite(n.size.h))) return false
+    if (n.timer !== null && !obj(n.timer)) return false
+    ids.add(n.id)
+  }
+  if (!p.edges.every((e) => obj(e) && text(e.id) && text(e.port) && ids.has(e.source) && ids.has(e.target))) return false
+  if (!p.tables.every((t) => obj(t) && text(t.key))) return false
+  if (p.lookups !== undefined && !(list(p.lookups, 200) && p.lookups.every((l) => obj(l) && text(l.name)))) return false
+  return p.groups === undefined || (list(p.groups, 200) && p.groups.every((g) => obj(g) && Array.isArray(g.nodes) && g.nodes.every((m) => ids.has(m))))
+}
+
+export function setClipboard(payload) {
+  held = payload
+  try { localStorage.setItem(KEY, JSON.stringify(payload)) } catch { /* private window or no storage: the in-app copy still works */ }
+}
+export function getClipboard() {
+  if (held) return held
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY))
+    if (valid(p)) held = p
+    else if (p !== null) localStorage.removeItem(KEY)
+  } catch {
+    try { localStorage.removeItem(KEY) } catch { /* nothing to drop */ }
+  }
+  return held
+}
+export const clearClipboard = () => {
+  held = null
+  try { localStorage.removeItem(KEY) } catch { /* nothing to clear */ }
+}
+
+// The payload for the blocks in `ids`, or null when none can be copied (the start block never is).
+export function copyOf(graph, ids) {
+  const want = new Set(ids)
+  const nodes = graph.nodes.filter((n) => want.has(n.id) && n.kind !== 'start')
+  if (!nodes.length) return null
+  const have = new Set(nodes.map((n) => n.id))
+  const tables = new Set(nodes.filter((n) => n.kind === 'rule').map((n) => n.props.table))
+  const groups = groupsOf(graph).filter((g) => !g.auto && g.nodes.every((m) => have.has(m)))
+  return structuredClone({
+    v: 1, from: graph.process.key, nodes,
+    edges: graph.edges.filter((e) => have.has(e.source) && have.has(e.target)),
+    tables: graph.tables.filter((t) => tables.has(t.key)),
+    ...(nodes.some((n) => n.kind === 'lookup') && { lookups: graph.lookups }),
+    ...(groups.length && { groups }),
+  })
+}
+
+const flat = (l) => JSON.stringify({ ...l, order: 0 })
+const reads = (payload, name) => JSON.stringify([payload.tables, payload.nodes]).includes(`${name}_`) // variables read `<lookup>_<column>`
+
+// Ops that paste the payload with its top-left corner at `at`: { ops, ids } (ids are the new blocks, for the selection), or
+// { ops: [], ids: [], error } when the paste is refused. One op list, so one undo step.
+export function pasteOps(graph, payload, at) {
+  const used = usedIds(graph)
+  const ops = []
+
+  // Another process: the lookups the copied blocks read are added when missing, refused when the name exists with another
+  // configuration. The same process already has them.
+  const same = !!graph.process.key && payload.from === graph.process.key
+  const lookups = [...graph.lookups]
+  let order = Math.max(0, ...graph.lookups.map((l) => l.order ?? 0))
+  for (const l of same ? [] : (payload.lookups ?? []).filter((x) => reads(payload, x.name))) {
+    const mine = graph.lookups.find((x) => x.name === l.name)
+    if (!mine) lookups.push({ ...structuredClone(l), order: ++order })
+    else if (flat(mine) !== flat(l)) return { ops: [], ids: [], error: `Quy trình này đã có nguồn tra "${l.name}" khác cấu hình` }
+  }
+  if (lookups.length > graph.lookups.length) ops.push({ op: 'setProcess', path: 'lookups', value: lookups })
+
+  // Same process: a rule block keeps its table, so a pasted chain shares it. Otherwise (or when the table is gone) the table
+  // is added under a new key, renamed on a name clash.
+  const keyOf = new Map()
+  const keys = new Set(graph.tables.map((t) => t.key))
+  const files = new Set(graph.tables.map((t) => t.file))
+  const names = new Set(graph.tables.map((t) => t.name))
+  const base = baseOf(graph.process.key || 'moi')
+  for (const t of payload.tables) {
+    if (same && keys.has(t.key)) continue
+    let m = 1
+    while (files.has(`t${m}`) || keys.has(`${base}_t${m}`)) m++
+    const key = `${base}_t${m}`
+    keys.add(key)
+    files.add(`t${m}`)
+    const name = names.has(t.name) ? `${t.name} (bản sao)` : t.name
+    names.add(name)
+    keyOf.set(t.key, key)
+    ops.push({ op: 'setTable', key, path: '', value: { ...structuredClone(t), key, file: `t${m}`, fileId: `${base}T${m}`, name, fileName: t.fileName === t.name ? name : t.fileName } })
+  }
+
+  // Placement: relative layout kept, top-left at `at`, pushed right and down while it covers a block.
+  const size = (n) => n.size ?? NODE_SIZE
+  const minX = Math.min(...payload.nodes.map((n) => n.position.x))
+  const minY = Math.min(...payload.nodes.map((n) => n.position.y))
+  const covers = (dx, dy) => payload.nodes.some((n) => graph.nodes.some((b) => n.position.x + dx < b.position.x + size(b).w && n.position.x + dx + size(n).w > b.position.x
+    && n.position.y + dy < b.position.y + size(b).h && n.position.y + dy + size(n).h > b.position.y))
+  let dx = Math.round(at.x - minX)
+  let dy = Math.round(at.y - minY)
+  for (let i = 0; i < 200 && covers(dx, dy); i++) { dx += PUSH; dy += PUSH }
+
+  const idOf = new Map()
+  const nodeOps = payload.nodes.map((src) => {
+    const node = structuredClone(src)
+    node.id = nextId(used, PREFIX[src.kind])
+    used.add(node.id)
+    idOf.set(src.id, node.id)
+    node.position = { x: src.position.x + dx, y: src.position.y + dy }
+    for (const k of ['gateway', 'doneFlow', 'toFlow']) if (node.parts?.[k]) node.parts[k] = partId(node.id, k === 'gateway' ? 'Gw' : 'Done', used)
+    // A branch's hidden decision table is rebuilt from its rows when the process is saved.
+    if (node.parts) delete node.parts.dmn
+    // The timer's edge comes back only if that edge was copied (addEdge sets it).
+    if (node.timer) node.timer = { ...node.timer, id: partId(node.id, 'Timer', used), edge: null }
+    if (node.kind === 'rule' && keyOf.has(node.props.table)) node.props.table = keyOf.get(node.props.table)
+    return { op: 'addNode', node }
+  })
+  const edgeOps = payload.edges.map((e) => {
+    const id = nextId(used, PREFIX.edge)
+    used.add(id)
+    return { op: 'addEdge', edge: { ...structuredClone(e), id, source: idOf.get(e.source), target: idOf.get(e.target) } }
+  })
+
+  // A copied manual group comes back as a group of the pasted blocks.
+  const taken = new Set((graph.groups ?? []).map((x) => x.id))
+  const groups = (payload.groups ?? []).map((g) => { const id = nextId(taken, 'nhom'); taken.add(id); return { ...structuredClone(g), id, nodes: g.nodes.map((m) => idOf.get(m)) } })
+  const groupOps = groups.length ? [{ op: 'setProcess', path: 'groups', value: [...(graph.groups ?? []), ...groups] }] : []
+
+  return { ops: [...nodeOps, ...ops, ...edgeOps, ...groupOps], ids: nodeOps.map((o) => o.node.id) }
+}
+
+// Ctrl+D: copy and paste in one go, beside the blocks, without touching the clipboard. null when nothing can be copied.
+export function duplicateOps(graph, ids) {
+  const payload = copyOf(graph, ids)
+  if (!payload) return null
+  const w = (n) => n.size?.w ?? NODE_SIZE.w
+  return pasteOps(graph, payload, { x: Math.max(...payload.nodes.map((n) => n.position.x + w(n))) + PUSH, y: Math.min(...payload.nodes.map((n) => n.position.y)) })
+}

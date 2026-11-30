@@ -6,18 +6,18 @@ Plugin Node 20 chỉ dùng thư viện chuẩn (`fetch`). Ví dụ làm sẵn: c
 | Tệp | Việc |
 |---|---|
 | `plugin.json` | Bản kê khai: dữ liệu nhận, dữ liệu ghi, cổng. Sửa theo plugin của bạn. |
-| `logic.mjs` | Phần thuần, không mạng: hàm `handle(job)`. Đây là chỗ bạn sửa. |
-| `logic.test.mjs` | Kiểm thử cho `logic.mjs`. |
-| `main.mjs` | Vòng nhận việc (token, nhận, hoàn thành, báo lỗi, chờ 6/12/24/30 giây khi lỗi). Thường không cần sửa. |
+| `logic.mts` | Phần thuần, không mạng: hàm `handle(job)`. Đây là chỗ bạn sửa. |
+| `logic.test.mts` | Kiểm thử cho `logic.mts`. |
+| `main.mts` | Vòng nhận việc (token, nhận, hoàn thành, báo lỗi, chờ 6/12/24/30 giây khi lỗi). Thường không cần sửa. |
 | `Dockerfile` | Ảnh `node:20-alpine`, chạy không phải root. |
 
 ## Làm theo
 
 ```
 cp -r plugins/mau-node plugins/ten-cua-ban      # đổi id trong plugin.json
-node scripts/plugin-kiem.mjs plugins/ten-cua-ban/plugin.json
+node scripts/plugin-kiem.mts plugins/ten-cua-ban/plugin.json
 node --test plugins/ten-cua-ban/logic.test.mjs
-node scripts/plugin-thu.mjs plugins/ten-cua-ban/plugin.json --input '{"soDienThoai":"0912 345 678"}'
+node scripts/plugin-thu.mts plugins/ten-cua-ban/plugin.json --input '{"soDienThoai":"0912 345 678"}'
 docker build -t ten-cua-ban plugins/ten-cua-ban
 ```
 

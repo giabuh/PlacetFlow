@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, onMounted } from 'vue'
-import { api } from '../lib/api.js'
-import { statusLabel } from '../lib/files.js'
+import { api } from '../lib/api.ts'
+import { statusLabel } from '../lib/files.ts'
 import SignIn from '../components/SignIn.vue'
 
 const state = ref('loading') // loading | signedout | ok | error

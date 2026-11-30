@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The system administrator's data dictionary on the integration map (spec D2): per shared concept the sources that carry it,
      its master and the processes that read it, then the spent-budget check between the ledger and the graph. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { shortDateTime, number } from '../../core/format.js'
-import { t, T } from '../../core/terms.js'
-import { sourceState } from './ban-do.js'
-import { tuDienView } from './tu-dien.js'
+import { shortDateTime, number } from '../../core/format.ts'
+import { t, T } from '../../core/terms.ts'
+import { sourceState } from './ban-do.ts'
+import { tuDienView } from './tu-dien.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'

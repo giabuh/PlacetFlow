@@ -2,9 +2,10 @@
 <!-- Progress of one request through its steps: horizontal from 760px up, vertical below. A step is
      { id, name, state: 'done'|'current'|'next'|'maybe', by?, byName?, at?, decision?: 'duyet'|'tu-choi'|'bo-sung' }.
      The same step may be `done` more than once (a request sent back for more information). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import UiBadge from './UiBadge.vue'
-import { shortDateTime } from '../core/format.js'
+import { shortDateTime } from '../core/format.ts'
 
 defineProps({ steps: { type: Array, required: true } })
 

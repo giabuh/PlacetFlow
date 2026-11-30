@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The AI screening block's Tổng quan: what the AI checks and reads as label/value rows, and the editor (ScreeningForm) dialog, opened by openSetup. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { labelsFor } from '../model/label-ctx.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { formProps } from './form-props.js'
+import { labelsFor } from '../model/label-ctx.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import { formProps } from './form-props.ts'
 import ScreeningForm from './ScreeningForm.vue'
 
 const props = defineProps({ ...formProps, aiCriteria: { type: Array, default: () => [] } })

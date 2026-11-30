@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+// Domain packs from the browser: read the files and show what would change, install them, ask the AI what to draw.
+// The install goes through the existing routes with the caller's own token, so their checks and audit lines still apply.
+import { createHash } from 'node:crypto'
+import { HttpError } from '../errors.ts'
+import { chat as realChat } from '../ai/agent.ts'
+import { providerOf } from '../ai/llm.ts'
+import { loadConfig } from '../org/config.ts'
+import { BUSY_MESSAGE } from '../builder/suggest.ts'
+import { parsePack } from './parse.ts'
+import { listPlugins } from '../plugins/registry.ts'
+import { installPack } from './install.ts'
+import { suggestProcesses, promptData } from './de-xuat.ts'
+
+const NEEDS = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
+const BODY = { bodyLimit: 3 * 1024 * 1024 }
+const CACHE_SIZE = 20
+const TZ = 'Asia/Ho_Chi_Minh'
+
+function readBody(req) {
+  if (!NEEDS.every((r) => req.user.roles.includes(r))) throw new HttpError(403, 'Cần đủ quyền quản trị hệ thống, Ban Giám đốc và quản trị quy trình để cài gói')
+  const files = req.body?.files
+  if (!Array.isArray(files) || !files.length || files.length > 40 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string')) {
+    throw new HttpError(400, 'Hãy chọn các tệp của gói')
+  }
+  return files
+}
+
+// SemVer precedence (a prerelease is below its release); build metadata does not count.
+function cmpVersion(a, b) {
+  const [na, pa] = a.split('+')[0].split(/-(.*)/s), [nb, pb] = b.split('+')[0].split(/-(.*)/s)
+  const x = na.split('.').map(Number), y = nb.split('.').map(Number)
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
+  if (!pa || !pb) return pa ? -1 : pb ? 1 : 0
+  const ia = pa.split('.'), ib = pb.split('.')
+  for (let i = 0; i < Math.min(ia.length, ib.length); i++) {
+    if (ia[i] === ib[i]) continue
+    const da = /^\d+$/.test(ia[i]), db = /^\d+$/.test(ib[i])
+    if (da && db) return Number(ia[i]) < Number(ib[i]) ? -1 : 1
+    if (da !== db) return da ? -1 : 1
+    return ia[i] < ib[i] ? -1 : 1
+  }
+  return Math.sign(ia.length - ib.length)
+}
+
+export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider } = {} }) {
+  const readPack = async (files) => {
+    const svc = await bffToken()
+    const [roles, units] = await Promise.all([gw(svc, '/data/vai_tro?select=ma'), gw(svc, '/data/ns_don_vi?select=ma_dv')])
+    return parsePack(files, { roles: roles.map((r) => r.ma), unitsNow: units.map((u) => u.ma_dv) })
+  }
+  // A failing listPlugins throws, so an install never goes through on a guess.
+  const checkPlugins = async (pack) => {
+    if (!pack.plugins.length) return
+    const have = new Map((await listPlugins({ gw, bffToken })).map((p) => [p.id, p]))
+    for (const { id, minVersion } of pack.plugins) {
+      const p = have.get(id)
+      const why = !p ? 'chưa cài' : !p.enabled ? 'đang tắt' : cmpVersion(p.version, minVersion) < 0 ? `đang là ${p.version}` : null
+      if (why) pack.problems.push(`Gói cần plugin ${id} từ ${minVersion}: ${why}`)
+    }
+  }
+  // The caller's token, so the inner route decides exactly as it would for them.
+  const asCaller = (req) => async (method, url, body) => {
+    const res = await app.inject({ method, url, headers: { authorization: req.headers.authorization }, ...(body === undefined ? {} : { payload: body }) })
+    let json = null
+    try { json = JSON.parse(res.body) } catch { /* an empty answer */ }
+    return { status: res.statusCode, body: json }
+  }
+
+  // Reads and reports; writes nothing.
+  app.post('/api/admin/goi/xem-truoc', BODY, async (req) => {
+    const pack = await readPack(readBody(req))
+    await checkPlugins(pack)
+    const svc = await bffToken()
+    const [{ orgName }, unitsNow, staffNow] = await Promise.all([loadConfig(gw, svc, req.log), gw(svc, '/data/ns_don_vi?select=ma_dv'), gw(svc, '/data/ns_can_bo?select=ma_cb')])
+    const units = new Set(unitsNow.map((u) => u.ma_dv)), staff = new Set(staffNow.map((s) => s.ma_cb))
+    const call = asCaller(req)
+    const processes = []
+    for (const p of pack.packages) {
+      const r = await call('POST', '/api/admin/processes/preview', { files: p.files })
+      if (r.status === 200 && r.body.ok) processes.push({ key: p.key, name: r.body.name, status: r.body.replaces ? 'update' : 'new' })
+      else {
+        // A group of a unit this same pack creates does not exist yet: the real upload checks it again at the end.
+        const said = r.body?.problems ?? [r.body?.message ?? `lỗi ${r.status}`]
+        const real = said.filter((m) => !m.startsWith('Nhóm duyệt chưa có'))
+        pack.problems.push(...real.map((m) => `Quy trình ${p.key}: ${m}`))
+        pack.warnings.push(...said.filter((m) => !real.includes(m)).map((m) => `Quy trình ${p.key}: ${m}`))
+        processes.push({ key: p.key, name: p.key, status: 'new' })
+      }
+    }
+    return { ok: pack.problems.length === 0, problems: pack.problems, warnings: pack.warnings,
+      org: pack.org && { orgName: pack.org.orgName, current: orgName },
+      units: pack.units.map((u) => ({ ma: u.ma, ten: u.ten, truong: u.truong, status: units.has(u.ma) ? 'update' : 'new' })),
+      people: pack.people.map((p) => ({ ma: p.ma, hoTen: p.hoTen, donVi: p.donVi, chucVu: p.chucVu, roles: p.roles, status: staff.has(p.ma) ? 'update' : 'new' })),
+      budgets: pack.budgets.map((b) => ({ donVi: b.donVi, hanMuc: b.hanMuc, nguong: b.nguong })),
+      sources: pack.sources.map((s) => ({ ten: s.ten, donVi: s.donVi, soDong: s.soDong })),
+      processes, hasDescription: !!pack.description }
+  })
+
+  // The files are read again here: what the browser previewed earlier proves nothing.
+  app.post('/api/admin/goi/cai', BODY, async (req) => {
+    const pack = await readPack(readBody(req))
+    await checkPlugins(pack)
+    if (pack.problems.length) throw new HttpError(400, `Gói còn ${pack.problems.length} lỗi, hãy xem trước để sửa: ${pack.problems[0]}`)
+    const svc = await bffToken()
+    const nam = Number(new Intl.DateTimeFormat('en', { timeZone: TZ, year: 'numeric' }).format())
+    const result = await installPack(pack, {
+      call: asCaller(req),
+      writeBudgets: (rows) => gw(svc, '/data/tc_dinh_muc', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
+        body: rows.map((b) => ({ don_vi: b.donVi, nam, han_muc: b.hanMuc, nguong_truong_phong: b.nguong })) }),
+      log: req.log,
+    })
+    // The counts only: the answer holds first-time passwords.
+    req.log.info({ by: req.user.username, ok: result.ok, units: pack.units.length, people: pack.people.length, created: result.accounts.length, processes: pack.packages.length }, 'pack installed')
+    return result
+  })
+
+  // The same files answer from memory, so looking again costs nothing.
+  const cache = new Map()
+  let inFlight = false
+  const LIMIT = { max: 6, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username }
+  app.post('/api/admin/goi/de-xuat', { ...BODY, config: { rateLimit: LIMIT } }, async (req, reply) => {
+    const pack = await readPack(readBody(req))
+    if (pack.problems.length) throw new HttpError(400, `Gói còn ${pack.problems.length} lỗi, hãy xem trước để sửa: ${pack.problems[0]}`)
+    const defs = await gw(await bffToken(), '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
+    const names = defs.data.map((d) => d.name).filter(Boolean)
+    const hash = createHash('sha256').update(promptData(pack, names)).digest('hex')
+    if (cache.has(hash)) return cache.get(hash)
+    // One model on Ollama, shared with the screening worker.
+    const gated = (provider || providerOf)() === 'ollama'
+    if (gated && inFlight) return reply.code(429).send({ code: 'busy', message: BUSY_MESSAGE })
+    if (gated) inFlight = true
+    const t0 = Date.now()
+    try {
+      const answer = await suggestProcesses(chat, pack, names, { log: req.log })
+      // Never the description or the answer: they may hold personal data.
+      req.log.info({ by: req.user.username, ms: Date.now() - t0, proposed: answer.processes.length, notes: answer.notes.length, descriptionLength: pack.description.length }, 'pack suggestion')
+      if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value)
+      cache.set(hash, answer)
+      return answer
+    } finally {
+      if (gated) inFlight = false
+    }
+  })
+}

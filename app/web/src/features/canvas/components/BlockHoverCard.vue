@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The card a block shows after a short hover: what it uses, makes and where it goes next (spec 2026-11-11 §2.3). A fixed screen size
      over the board root; `at` ({ left, top, arrow, up }) is where the board put it. Pointer only, so it takes no pointer events. -->
-<script setup>
-import { KIND_SVG } from '../model/blocks.js'
-import { TILE, TONE } from '../model/tile-tones.js'
+<script setup lang="ts">
+// @ts-nocheck
+import { KIND_SVG } from '../model/blocks.ts'
+import { TILE, TONE } from '../model/tile-tones.ts'
 
 defineProps({ facts: { type: Object, required: true }, at: { type: Object, required: true } })
 </script>

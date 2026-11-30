@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The "Sửa" dialog of a Lựa chọn column: rename the values the designer typed, remove values, see where each is used. A rename changes the label only, so no rule or branch breaks. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref } from 'vue'
-import { control } from '../../../ui/classes.js'
+import { control } from '../../../ui/classes.ts'
 import UiDialog from '../../../ui/UiDialog.vue'
 import RemoveButton from './RemoveButton.vue'
 import ValueIcon from './ValueIcon.vue'
-import { sameName, valueKey, valueLabel } from '../model/output-values.js'
+import { sameName, valueKey, valueLabel } from '../model/output-values.ts'
 
 const props = defineProps({ open: Boolean, output: { type: Object, required: true }, usage: { type: Map, default: () => new Map() }, roles: { type: Array, default: () => [] } })
 const emit = defineEmits(['update', 'close'])

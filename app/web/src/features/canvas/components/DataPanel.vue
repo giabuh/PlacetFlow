@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The data map: every variable, searchable, and for the picked one the blocks that make it and the blocks that read it. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.js'
-import { nodeLabel } from '../model/labels.js'
-import { labelCtx } from '../model/label-ctx.js'
-import { isSystem, labelOf, variablesOf } from '../model/data-view.js'
+import { control } from '../../../ui/classes.ts'
+import { nodeLabel } from '../model/labels.ts'
+import { labelCtx } from '../model/label-ctx.ts'
+import { isSystem, labelOf, variablesOf } from '../model/data-view.ts'
 
 const props = defineProps({
   dataMap: { type: Object, default: () => ({}) },

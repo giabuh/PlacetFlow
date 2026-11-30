@@ -3,9 +3,10 @@
      (an animated run on the board) or all at once with a coverage summary. "Sửa giá trị" opens the old form on a scenario.
      `ask` / `askBatch` do the calls (api.js cannot load in a test). A read key rides on one request only. An answer about a graph
      that changed meanwhile is dropped. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
-import { t } from '../../../core/terms.js'
+import { t } from '../../../core/terms.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
 import UiButton from '../../../ui/UiButton.vue'
@@ -13,12 +14,12 @@ import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import Fields from '../../requests/Fields.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { sameGraph } from '../model/graph-equal.js'
-import { PORT_LABEL, titleOf } from '../model/blocks.js'
-import { toFormFields } from '../model/form-fields.js'
-import { generateScenarios, predictPath } from '../model/scenarios.js'
-import { answeredEdges, emptyTry, lookedOf, matchOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.js'
+import { control } from '../../../ui/classes.ts'
+import { sameGraph } from '../model/graph-equal.ts'
+import { PORT_LABEL, titleOf } from '../model/blocks.ts'
+import { toFormFields } from '../model/form-fields.ts'
+import { generateScenarios, predictPath } from '../model/scenarios.ts'
+import { answeredEdges, emptyTry, lookedOf, matchOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.ts'
 
 const props = defineProps({
   graph: { type: Object, required: true },

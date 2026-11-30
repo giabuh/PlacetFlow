@@ -1,19 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Đồ thị tổ chức › Xem tệp (#/xem-tep): opens a JSON-LD or NGSI-LD file in the browser (nothing is uploaded), checks it
      and lets the reader walk it item by item. ?xuat=jsonld|ngsi (the "Xem trước" button of Toàn cảnh) loads the current export. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, ROUTE } from '../../core/run.js'
-import { input } from '../../ui/classes.js'
+import { api } from '../../core/api.ts'
+import { RUN, ROUTE } from '../../core/run.ts'
+import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
-import { kindLabel, exportName } from './ban-sao.js'
-import { MAX_BYTES, readLinkedData, termHint, neighbourhood, filterItems } from './xem-tep.js'
+import { kindLabel, exportName } from './ban-sao.ts'
+import { MAX_BYTES, readLinkedData, termHint, neighbourhood, filterItems } from './xem-tep.ts'
 
 defineProps({ busy: String })
 const run = inject(RUN)

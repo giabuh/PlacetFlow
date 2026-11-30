@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The canvas's bottom-centre status: how many jobs are left before deploying (errors and warnings not yet understood),
      (errors only; warnings alone show as "N lưu ý" beside the ready mark), which opens the checklist, and "Sẵn sàng triển khai" when no error is left, then the data map toggle and "✎ Ghi chú". -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 
 const props = defineProps({ findings: { type: Array, default: () => [] }, answered: Boolean, failed: Boolean, dataOn: Boolean })

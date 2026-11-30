@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Mỗi giá trị giao cho": what each value of the rule result hands the task to (a group or the data's own approvers). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { valueLabel } from '../model/output-values.js'
-import { labelsFor } from '../model/label-ctx.js'
+import { valueLabel } from '../model/output-values.ts'
+import { labelsFor } from '../model/label-ctx.ts'
 import ValueIcon from './ValueIcon.vue'
 
 const props = defineProps({ output: { type: Object, required: true }, graph: { type: Object, required: true }, catalog: { type: Object, required: true } })

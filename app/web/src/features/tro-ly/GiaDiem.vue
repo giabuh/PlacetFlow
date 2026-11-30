@@ -2,9 +2,10 @@
 <!-- Horizontal price strip for the reviewer's suggestion: past approved amounts as grey dots, this request's amount as a
      larger coloured dot by diff (≥0.3 red, ≥0.1 amber, else green), with short money at both ends, a grey median label
      and a coloured current-amount label (pushed apart vertically when too close), plus a spoken aria-label. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { gon } from './gon.js'
+import { gon } from './gon.ts'
 
 const props = defineProps({ gia: { type: Object, required: true } })
 

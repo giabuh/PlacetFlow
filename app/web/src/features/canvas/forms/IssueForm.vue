@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The issuing step: the document template, and the quota ledger it reads (shown only). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { t } from '../../../core/terms.js'
+import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import DocPreview from '../components/DocPreview.vue'
-import { docPreviewOf } from '../model/doc-preview.js'
+import { docPreviewOf } from '../model/doc-preview.ts'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { formProps } from './form-props.js'
-import { MISSING_TEMPLATE } from '../model/labels.js'
-import { labelsFor } from '../model/label-ctx.js'
+import { formProps } from './form-props.ts'
+import { MISSING_TEMPLATE } from '../model/labels.ts'
+import { labelsFor } from '../model/label-ctx.ts'
 
 const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
 const emit = defineEmits(['ops'])

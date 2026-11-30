@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Compact quota bars: each item shows the name on the left and short money ("1,8 tr / 50 tr · 4%") on the right, with
      full money in title and aria-label. When `onSource` is given, pressing the figure opens its source dialog. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { money } from '../core/format.js'
-import { gon } from '../features/tro-ly/gon.js'
+import { money } from '../core/format.ts'
+import { gon } from '../features/tro-ly/gon.ts'
 
 const props = defineProps({
   quotas: { type: Array, required: true },

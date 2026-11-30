@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Tờ căn cứ: the regulation clauses sealed with a decision record, and the printed header (heading, QR) of the one-page sheet.
      The clauses are the ones the process enforces, never "the DMN row that fired" (the app keeps no match history). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { T, t } from '../../core/terms.js'
-import { canCuView } from './hop-den.js'
+import { T, t } from '../../core/terms.ts'
+import { canCuView } from './hop-den.ts'
 
 const props = defineProps({ record: { type: Object, required: true } })
 const view = computed(() => canCuView(props.record.body))

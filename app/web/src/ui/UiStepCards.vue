@@ -2,10 +2,11 @@
 <!-- Giao diện V2: the steps of one request as a horizontal stepper with arrows from 768px up, and a vertical stack with
      downward arrows below. A step is { id, name, state: 'done'|'current'|'next'|'maybe', by?, byName?, at?, decision?,
      comment?, issue?: true, supplement?: true }. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed } from 'vue'
-import { stepTone } from './status.js'
-import { shortDateTime } from '../core/format.js'
+import { stepTone } from './status.ts'
+import { shortDateTime } from '../core/format.ts'
 import UiButton from './UiButton.vue'
 
 const props = defineProps({

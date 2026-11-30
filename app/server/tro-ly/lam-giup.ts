@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+// The assistant's actions (spec .ke-hoach/2026-11-12-tro-ly-lam-giup-thiet-ke.md): a reviewer's sentence on Hộp việc, an open task
+// or Tổng quan → which action (code first, then the model) → the card the preparer lays out (hanhDong). Nothing runs here: the
+// card names the existing route the person's confirmation calls. Not an action → null, and Hỏi đáp answers as before.
+import { nhanViec } from './dan-duong.ts'
+import { phanLoai } from './phan-loai.ts'
+import { createChuanBi } from './chuan-bi.ts'
+import { Busy } from './hang-doi.ts'
+import { TEXT } from './tro-ly.ts'
+
+const MAU = {
+  'hop-viec': ['duyệt giúp các hồ sơ hợp lệ dưới 5tr', 'hôm nay tôi nên duyệt gì trước?', 'nhắc người duyệt các hồ sơ kẹt'],
+  'ho-so': ['trả lại, thiếu báo giá', 'từ chối vì vượt ngân sách', 'hồ sơ này có vượt ngân sách không?'],
+  'tong-quan': ['nhắc người duyệt các hồ sơ kẹt', 'giao tạm hồ sơ kẹt cho Hà vì trưởng phòng đi công tác', 'phòng nào sắp hết ngân sách?'],
+}
+const khongLamDuoc = (loai) => `Trợ lý chưa hiểu việc anh/chị muốn làm. Ở trang này anh/chị có thể nói: ${(MAU[loai] ?? MAU['hop-viec']).map((c) => `"${c}"`).join(', ')}.`
+const QUICK = 'duyệt giúp các hồ sơ hợp lệ'
+
+// queue: the assistant's AI queue (hang-doi.ts), shared with Hỏi đáp so the model's load and each person's rate stay bounded.
+export function createLamGiup({ chat, claude = null, log, queue = null }) {
+  // get/post: the app's own routes with the asker's authorization (routes.ts getAs/postAs); user: the asker.
+  async function thu({ text, trang, get, post, user }) {
+    let r = nhanViec(text, trang)
+    if (r.viec === 'khong-ro') {
+      const pick = () => phanLoai({ text, trang, chat, claude, log })
+      try {
+        r = queue && user ? await queue.run(user.username, pick) : await pick()
+      } catch (err) {
+        if (!(err instanceof Busy)) throw err
+        return { answer: { text: err.code === 'gioi-han' ? TEXT.gioiHan(err.retrySec) : TEXT.ban, by: 'mau' } }
+      }
+    }
+    if (r.viec === 'hoi-dap') return null
+    if (r.viec === 'khong-ro') return { answer: { text: khongLamDuoc(trang?.loai), by: 'mau' } }
+    const aiNgoai = r.aiNgoai ? { aiNgoai: true } : {}
+    const cb = createChuanBi({ get, post })
+    let h
+    try {
+      h = r.viec === 'duyet-nhanh' ? await cb.duyetNhanh({ text, tien: r.tien })
+        : r.viec === 'soan-y-kien' ? await cb.soanYKien({ taskId: trang.id, quyetDinh: r.quyetDinh, lyDo: r.lyDo })
+          : r.viec === 'xep-viec' ? await cb.xepViec()
+            : r.viec === 'nhac' ? await cb.nhac({ text })
+              : await cb.giaoTam({ text, nguoi: r.nguoi, lyDo: r.lyDo })
+    } catch (err) {
+      log?.warn?.({ err }, 'tro ly: an action could not be prepared')
+      return { answer: { text: 'Chưa chuẩn bị được việc này, hãy thử lại.', by: 'mau' }, ...aiNgoai }
+    }
+    if (h.khongCo) return { answer: { text: h.khongCo, by: 'tro-ly' }, ...aiNgoai }
+    return { answer: { text: `${h.tieuDe}. Anh/chị xem lại rồi bấm xác nhận.`, by: 'tro-ly' },
+      hanhDong: { ...h, troLy: { viec: r.viec, cau: String(text).slice(0, 300) } }, ...aiNgoai }
+  }
+
+  // A hint for Hộp việc: how many requests a quick approval would take now. Errors are no hint.
+  async function goiY({ get }) {
+    const h = await createChuanBi({ get, post: async () => null }).duyetNhanh({ text: '', tien: {} }).catch(() => null)
+    return h?.muc?.length >= 2 ? { cau: QUICK, nhan: `Có ${h.muc.length} hồ sơ duyệt nhanh được, xem?` } : null
+  }
+
+  return { thu, goiY }
+}

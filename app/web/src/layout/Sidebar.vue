@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Left navigation: 272px expanded or 72px icon rail on desktop when collapsed. Below 760px it is a full drawer the shell opens and closes. `unit` is the user's role label. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
-import { routeOf } from '../core/router.js'
-import { initials } from './nav.js'
-import { config } from '../core/terms.js'
+import { routeOf } from '../core/router.ts'
+import { initials } from './nav.ts'
+import { config } from '../core/terms.ts'
 import NavIcon from './NavIcon.vue'
 
 defineProps({ groups: { type: Array, required: true }, current: String, user: { type: Object, required: true }, unit: String, open: Boolean, collapsed: Boolean })

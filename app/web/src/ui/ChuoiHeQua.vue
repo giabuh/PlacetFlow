@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The chain of what approving pulls along (spec giao diện gọn): one row per link, icon · name · before ➜ after, joined by ↓.
      A row with evidence is a button; pressing it opens "Căn cứ" right under it and tells the parent (to light the graph). -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, watch } from 'vue'
-import { pathText } from '../features/ekg/impact.js'
+import { pathText } from '../features/ekg/impact.ts'
 
 const props = defineProps({ mat: { type: Array, required: true } })
 const emit = defineEmits(['chon'])

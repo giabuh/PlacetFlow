@@ -1,22 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The selected block's panel: its name and one Thiết lập button on top, then Tổng quan, Dữ liệu and Lỗi. The kind's dialog opens from the button
      or from outside (openSetup). Changes leave as graph ops. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, ref, shallowRef } from 'vue'
-import { T, t } from '../../../core/terms.js'
-import { canvasNoteText } from '../model/assistant.js'
-import { blockFacts } from '../model/block-facts.js'
-import { TILE } from '../model/tile-tones.js'
+import { T, t } from '../../../core/terms.ts'
+import { canvasNoteText } from '../model/assistant.ts'
+import { blockFacts } from '../model/block-facts.ts'
+import { TILE } from '../model/tile-tones.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
-import { control, area } from '../../../ui/classes.js'
-import { KIND_SVG, titleOf } from '../model/blocks.js'
-import { UNNAMED_FIELD, valueNamer } from '../model/labels.js'
-import { KINDS } from '../model/form-fields.js'
-import { cleanOps } from '../model/text.js'
-import { rulesOf } from '../model/sentences.js'
-import { TIMER_KINDS } from '../model/contract.js'
+import { control, area } from '../../../ui/classes.ts'
+import { KIND_SVG, titleOf } from '../model/blocks.ts'
+import { UNNAMED_FIELD, valueNamer } from '../model/labels.ts'
+import { KINDS } from '../model/form-fields.ts'
+import { cleanOps } from '../model/text.ts'
+import { rulesOf } from '../model/sentences.ts'
+import { TIMER_KINDS } from '../model/contract.ts'
 import ApprovalPanel from '../forms/ApprovalPanel.vue'
 import BranchPanel from '../forms/BranchPanel.vue'
 import EndForm from '../forms/EndForm.vue'
@@ -30,12 +31,12 @@ import ScreeningPanel from '../forms/ScreeningPanel.vue'
 import TimerEditor from '../forms/TimerEditor.vue'
 import PluginPanel from '../forms/PluginPanel.vue'
 import WritePanel from '../forms/WritePanel.vue'
-import { formProps } from '../forms/form-props.js'
+import { formProps } from '../forms/form-props.ts'
 import FindingActions from './FindingActions.vue'
 import FormBuilder from './FormBuilder.vue'
-import { ackKey } from '../model/fixes.js'
-import { labelsFor, labelCtx } from '../model/label-ctx.js'
-import { blockData, isSystem, labelOf, reviewerSees } from '../model/data-view.js'
+import { ackKey } from '../model/fixes.ts'
+import { labelsFor, labelCtx } from '../model/label-ctx.ts'
+import { blockData, isSystem, labelOf, reviewerSees } from '../model/data-view.ts'
 
 const props = defineProps({ ...formProps, assistantNotes: { type: Array, default: () => [] }, acknowledged: { type: Object, default: () => new Set() }, aiCriteria: { type: Array, default: () => [] } })
 const emit = defineEmits(['ops', 'close', 'fix', 'ack', 'pick-variable'])

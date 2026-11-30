@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The frame of an expanded group (spec 2026-11-11 nhom-khoi §1.3): a soft rounded background behind its members, a header with the
      group's name and a chevron that collapses it. Only the header takes the pointer; the members above it keep theirs. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { inject } from 'vue'
 
 defineOptions({ inheritAttrs: false })

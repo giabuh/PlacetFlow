@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The twin as a Neo4j-style circular graph with spring motion (spec 10, C4). Shared by the explorer and the showcase.
      `readonly` (showcase): fitted, no pan, zoom, hover, drag or selection. `pulsing` is a Set of node keys that glow. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { layoutRadial, circleEdge, LINK_DIST } from './layout.js'
-import { nodeClasses, kindLabel, edgeLabel, groupOf } from './ban-sao.js'
-import { focusSet } from '../../ui/graph-draw.js'
-import { createDrag } from './drag.js'
+import { layoutRadial, circleEdge, LINK_DIST } from './layout.ts'
+import { nodeClasses, kindLabel, edgeLabel, groupOf } from './ban-sao.ts'
+import { focusSet } from '../../ui/graph-draw.ts'
+import { createDrag } from './drag.ts'
 import UiButton from '../../ui/UiButton.vue'
 
 const props = defineProps({

@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The assistant that draws the process (spec §8.2): three parts run by the browser so that progress is real. The description
      stays in this component and is never written to localStorage. The parent swaps the graph on `handoff`. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { t } from '../../../core/terms.js'
-import { area } from '../../../ui/classes.js'
+import { t } from '../../../core/terms.ts'
+import { area } from '../../../ui/classes.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiPanel from '../../../ui/UiPanel.vue'
 import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
-import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.js'
+import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.ts'
 
 // `start`: a description typed on the start card (already cleaned there); the run starts with it at once, with no confirm.
 // `handing`: the parent is placing the handed-off draft on the board; the card keeps its parts and glows until it closes.

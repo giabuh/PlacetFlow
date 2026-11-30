@@ -6,10 +6,11 @@
      A screen reader gets the `ariaLabel` plus a table with every day. The table sits in an sr-only box, not sr-only
      itself: a table never shrinks below its content, so on its own it would widen a narrow page.
      All zeros: a sentence replaces the chart. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref } from 'vue'
-import { date } from '../core/format.js'
-import { valueTicks, dayTicks } from './chart-scale.js'
+import { date } from '../core/format.ts'
+import { valueTicks, dayTicks } from './chart-scale.ts'
 
 const props = defineProps({
   labels: { type: Array, required: true },

@@ -1,15 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Drop a department's CSV (Liên thông mức 1): the server reads it and answers what would change, nothing is stored until
      the button. `nguon` is the source a new version is for; without it the file becomes a new source of one of `donVi`. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed, inject } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { number } from '../../core/format.js'
-import { input } from '../../ui/classes.js'
-import { toast } from '../../ui/toast.js'
-import { t, T } from '../../core/terms.js'
-import { fileProblem, changeText } from './tep.js'
+import { api } from '../../core/api.ts'
+import { RUN } from '../../core/run.ts'
+import { number } from '../../core/format.ts'
+import { input } from '../../ui/classes.ts'
+import { toast } from '../../ui/toast.ts'
+import { t, T } from '../../core/terms.ts'
+import { fileProblem, changeText } from './tep.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'

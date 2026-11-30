@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, onBeforeUnmount } from 'vue'
 const props = defineProps({ text: { type: String, required: true }, label: { type: String, default: 'Chép dòng này' } })
 const done = ref(false)

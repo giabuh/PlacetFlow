@@ -1,11 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The revise block in the sidebar: the chosen start fields as a read-only list; openSetup opens the field picker. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, shallowRef } from 'vue'
-import { formProps } from './form-props.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { T, t } from '../../../core/terms.js'
-import { titleOf } from '../model/blocks.js'
+import { formProps } from './form-props.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import { T, t } from '../../../core/terms.ts'
+import { titleOf } from '../model/blocks.ts'
 import ReviseFieldPicker from '../components/ReviseFieldPicker.vue'
 
 const props = defineProps(formProps)

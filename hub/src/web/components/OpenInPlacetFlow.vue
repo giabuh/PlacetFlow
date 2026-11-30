@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { ref, computed } from 'vue'
-import { BASE_KEY, validBase, pluginLink, packLink } from '../lib/deeplink.js'
+import { BASE_KEY, validBase, pluginLink, packLink } from '../lib/deeplink.ts'
 
 const props = defineProps({ kind: { type: String, required: true }, id: { type: String, default: '' } })
 

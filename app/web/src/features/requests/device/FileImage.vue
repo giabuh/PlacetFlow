@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- An uploaded image. /api/files needs the bearer token, so the bytes are fetched and shown from an object URL. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { onBeforeUnmount, ref, watchEffect } from 'vue'
-import { api } from '../../../core/api.js'
-import { fileUrl } from './capture.js'
+import { api } from '../../../core/api.ts'
+import { fileUrl } from './capture.ts'
 
 const props = defineProps({ fileKey: { type: String, required: true }, alt: { type: String, default: 'Ảnh đã tải lên' }, thumb: Boolean, task: { type: String, default: '' } })
 const url = ref('')

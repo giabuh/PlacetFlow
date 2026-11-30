@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One block on the board, n8n style: a compact body with the kind's icon, the name and kind under it, an output handle per port with its short label beside it, and the error, warning and data badges. Start and outcomes are shaped milestones; an outcome copy is a small circle with the end's name to its right. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
-import { KIND_FAMILY, KIND_SVG } from '../model/blocks.js'
+import { KIND_FAMILY, KIND_SVG } from '../model/blocks.ts'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({ id: String, data: { type: Object, required: true }, selected: Boolean })

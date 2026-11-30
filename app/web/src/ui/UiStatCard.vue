@@ -2,10 +2,11 @@
 <!-- One real number with its label (Giao diện V2: small label, big number, the comparison in one bordered pill). `trend` ({ pct, prev }) adds the change against the previous period;
      `pct` is null when the previous period had nothing to compare with, and then only the old number is shown. A numeric `value` counts up when it
      arrives or changes, shown through `format`; `tone` and `icon` give the card its coloured mark; the default slot (e.g. "Nguồn") sits bottom right. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { card } from './classes.js'
-import { countUp } from './count-up.js'
+import { card } from './classes.ts'
+import { countUp } from './count-up.ts'
 
 const props = defineProps({
   label: { type: String, required: true },

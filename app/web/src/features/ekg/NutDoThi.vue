@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The source a Hỏi đáp answer cites, opened in a dialog: its facts and the nodes it links to, which open on top
      ("Quay lại" pops one). Shared by the Hỏi đáp page and the floating assistant: call open(key) through a ref. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { api } from '../../core/api.js'
+import { api } from '../../core/api.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
-import { errorText } from './hoi-dap.js'
+import { errorText } from './hoi-dap.ts'
 
 const props = defineProps({ initialError: String })
 const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'

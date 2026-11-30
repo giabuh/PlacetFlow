@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One mark wherever the AI wrote something for the reader (spec AI làm giúp): the same violet ✦ everywhere, so it is
      plain how much the assistant did and that a person still decides. `nhan` names what it did. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 defineProps({ nhan: { type: String, default: 'AI làm giúp' } })
 </script>
 

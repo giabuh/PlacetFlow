@@ -3,13 +3,14 @@
      of a department source's columns, the vendor a hand-typed name may be (the choice fills ungVien), the values the
      departments record differently (with no master, the right one fills giaTriDung), or a data change ticket to agree to or
      apply (Liên thông, luồng ghi). Values are shown in full only here, to the head who must fix them. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, watch } from 'vue'
-import { api } from '../../core/api.js'
-import { routeOf } from '../../core/router.js'
-import { t, T } from '../../core/terms.js'
-import { KIND_TITLE, shapeText } from './lien-thong.js'
-import { changeLines, rowOf } from './phieu.js'
+import { api } from '../../core/api.ts'
+import { routeOf } from '../../core/router.ts'
+import { t, T } from '../../core/terms.ts'
+import { KIND_TITLE, shapeText } from './lien-thong.ts'
+import { changeLines, rowOf } from './phieu.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'

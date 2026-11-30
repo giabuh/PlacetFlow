@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A sticky note: free text committed on blur, and a link to one block. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { inject, ref, watch } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
-import { cleanText } from '../model/text.js'
+import { cleanText } from '../model/text.ts'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({ id: String, data: { type: Object, required: true }, selected: Boolean })

@@ -1,13 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The list of fields of a start, staff or revise block: name, kind, required, the values of a choice and, on the start block, what the field means to the knowledge graph. One setProps op per change. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { newFieldId, newEnumId } from '../model/blocks.js'
-import { MEANING_LABEL } from '../model/contract.js'
-import { DEVICE_KINDS, KINDS, isDeviceKind, meaningsOf, retypeField } from '../model/form-fields.js'
+import { control } from '../../../ui/classes.ts'
+import { newFieldId, newEnumId } from '../model/blocks.ts'
+import { MEANING_LABEL } from '../model/contract.ts'
+import { DEVICE_KINDS, KINDS, isDeviceKind, meaningsOf, retypeField } from '../model/form-fields.ts'
 
 const props = defineProps({ graph: { type: Object, required: true }, node: { type: Object, required: true }, noFile: Boolean })
 const emit = defineEmits(['ops'])

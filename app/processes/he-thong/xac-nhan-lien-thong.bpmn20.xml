@@ -5,7 +5,7 @@
      the decision (api.ekg_quyet_dinh, or the ticket service). Then the task that applies an agreed ticket by its source's level:
      applyFile for a file, applyOwn for the unit's software; mức 3 needs none (Liên thông, luồng ghi).
      Deployed by deploySystem in every mode, never through package validation; hidden from every catalog
-     (server/workflow/system.js) and started only by the BFF (server/ekg/lien-thong.js). -->
+     (server/workflow/system.ts) and started only by the BFF (server/ekg/lien-thong.ts). -->
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:flowable="http://flowable.org/bpmn"

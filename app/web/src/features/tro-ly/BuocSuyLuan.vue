@@ -2,9 +2,10 @@
 <!-- The assistant's reading as a process line (spec AI làm giúp, K3+K4): one circle per step, joined by a track the colour
      line runs along to the step being worked on; a running circle pulses, a finished one fills with the colour of what it
      reads, the answer is the last circle. A circle opens what that step found, under the line. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, ref, watch } from 'vue'
-import { LOAI, nutCua, tienDo } from './suy-luan.js'
+import { LOAI, nutCua, tienDo } from './suy-luan.ts'
 
 const props = defineProps({ buoc: { type: Array, required: true }, xong: Boolean })
 const td = computed(() => tienDo(props.buoc, props.xong))

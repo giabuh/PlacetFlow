@@ -2,21 +2,22 @@
 <!-- "Hôm nay anh/chị cần biết" on the overview (spec AI làm giúp, K2): up to 5 cards, each a level tag with its number, a
      short verdict, the detail in two lines and the buttons the reader presses. Nothing is sent before the reader confirms in a dialog; "Giao tạm" and
      "Đã kiểm tra" need a reason. The assistant's summary opens from the heading; a quiet line when nothing needs attention. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject, ref, watch } from 'vue'
-import { api } from '../../core/api.js'
-import { NAVIGATE } from '../../core/run.js'
-import { dateTime } from '../../core/format.js'
-import { t, T } from '../../core/terms.js'
-import { card, textarea } from '../../ui/classes.js'
-import { pathText } from './impact.js'
-import { nhacFeedback } from './nhac.js'
+import { api } from '../../core/api.ts'
+import { NAVIGATE } from '../../core/run.ts'
+import { dateTime } from '../../core/format.ts'
+import { t, T } from '../../core/terms.ts'
+import { card, textarea } from '../../ui/classes.ts'
+import { pathText } from './impact.ts'
+import { nhacFeedback } from './nhac.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import DauAi from '../../ui/DauAi.vue'
-import { vReveal } from '../../ui/reveal.js'
+import { vReveal } from '../../ui/reveal.ts'
 
 // canAsk: the reader may ask the assistant; without it a card's "Hỏi trợ lý" would lead nowhere, so it is left out.
 // hideEmpty: when the host shows its own header chip for an empty day, suppress the quiet box unless syncError or a check note needs the row.

@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The one button: primary once per surface, secondary for the rest, danger for destructive steps. -->
-<script>
+<script lang="ts">
+// @ts-nocheck
 const OLD_VARIANT = {
   primary: 'border-blue bg-blue text-canvas shadow-subtle hover:border-blue-deep hover:bg-blue-deep',
   secondary: 'border-smoke bg-canvas text-charcoal hover:bg-paper',
@@ -22,7 +23,8 @@ const NEW_PRESS = ' active:translate-y-0.75 active:shadow-none'
 const SIZE = { md: 'h-9 px-3.5', sm: 'h-8 px-3' }
 </script>
 
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { inject } from 'vue'
 
 defineProps({

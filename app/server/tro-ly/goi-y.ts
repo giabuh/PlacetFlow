@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: Apache-2.0
+// @ts-nocheck
+// "Gợi ý của trợ lý" for whoever reviews a request (spec AI làm giúp, K1): the impact of approving (ekg/impact.ts) read as
+// one verdict of at most 12 words, at most 4 chips (the worst signal of each dimension) plus one for stale sources, and the two pictures (budget, price).
+// Rules only, no AI: every word traces back to a factor the reviewer can open. The reviewer decides; nut only says which
+// button goes first.
+import { T } from '../ekg/thresholds.ts'
+import { day } from '../ekg/format.ts'
+
+const MUC = { thap: 'ok', 'trung-binh': 'luu-y', cao: 'luu-y', 'nghiem-trong': 'chan' }
+const ORDER = ['chan', 'luu-y', 'ok', 'chua-kiem-tra']
+const worse = (a, b) => ORDER.indexOf(a.muc) <= ORDER.indexOf(b.muc)
+const one = (x) => String(Math.round(x * 10) / 10).replace('.', ',')
+// 9,9 tr · 1,1 tỷ · 850 nghìn: the suggestion's short money; the proof keeps the full amount.
+export function gon(n) {
+  const a = Math.abs(n)
+  const s = n < 0 ? '-' : ''
+  return a >= 1e9 ? `${s}${one(a / 1e9)} tỷ` : a >= 1e6 ? `${s}${one(a / 1e6)} tr` : `${s}${Math.round(a / 1e3)} nghìn`
+}
+const pct = (x) => `${Math.round(x * 100)}%`
+
+// A chip's words (≤ 40 characters) from the factor's own numbers.
+const NHAN = {
+  'budget.usage': (x) => `Ngân sách ${x.facts.used}% sau khoản này`,
+  'budget.none': () => 'Chưa có định mức ngân sách',
+  'budget.runOut': () => 'Ngân sách hết trước cuối năm',
+  'budget.nearThreshold': (x) => `Sát ngưỡng trưởng phòng ${gon(x.facts.headThreshold)}`,
+  'knockon.pendingShortfall': (x) => `Thiếu tiền cho ${x.facts.count} đề nghị đang chờ`,
+  'knockon.recurring': () => 'Sắp có khoản tiếp theo',
+  'precedent.insufficient': () => 'Chưa đủ tiền lệ',
+  'precedent.similar': (x) => (x.level === 'cao' ? `${x.facts.bad}/${x.facts.similar} khoản tương tự bị trả`
+    : `${x.facts.similar - x.facts.bad}/${x.facts.similar} khoản tương tự duyệt ngay`),
+  'precedent.highAmount': () => 'Cao hơn 90% khoản cùng loại',
+  'anomaly.split': (x) => `Có thể chia nhỏ, cộng lại ${gon(x.facts.total)}`,
+  'anomaly.sharedContact': () => 'NCC trùng liên hệ nội bộ',
+  'anomaly.selfReview': () => 'Bạn tự duyệt đề nghị của mình',
+  'anomaly.newVendor': () => 'Nhà cung cấp mới',
+  'anomaly.assetHeld': () => 'Phòng khác đang có tài sản này',
+  'anomaly.dataConflict': () => 'Dữ liệu NCC lệch giữa các phòng',
+}
+const DIM = { budget: 'Ngân sách', precedent: 'Tiền lệ', anomaly: 'Bất thường', knockon: 'Ảnh hưởng' }
+// What "xem lại …" names for a warning.
+const CHU_DE = { gia: 'giá', 'precedent.highAmount': 'giá', 'anomaly.split': 'việc chia nhỏ', 'anomaly.newVendor': 'nhà cung cấp',
+  'anomaly.sharedContact': 'nhà cung cấp', 'anomaly.dataConflict': 'dữ liệu nhà cung cấp', 'anomaly.assetHeld': 'tài sản đang có',
+  'budget.nearThreshold': 'thẩm quyền', 'knockon.pendingShortfall': 'các đề nghị đang chờ', 'precedent.similar': 'lý do hay bị trả' }
+const TOPIC = { budget: 'ngân sách', precedent: 'tiền lệ', anomaly: 'điểm bất thường', knockon: 'ảnh hưởng' }
+
+function chipOf(x) {
+  return { ma: x.code, chieu: x.dimension, muc: x.level ? MUC[x.level] : 'chua-kiem-tra',
+    nhan: (NHAN[x.code] ?? (() => DIM[x.dimension] ?? 'Tín hiệu khác'))(x), canCu: x.path ?? [], lienQuan: x.related ?? [] }
+}
+function priceChip(p) {
+  const muc = p.diff >= T.priceBlock ? 'chan' : p.diff >= T.priceWarn ? 'luu-y' : 'ok'
+  const nhan = muc === 'ok' ? 'Giá đúng mức thường lệ' : `Giá +${pct(p.diff)} so với thường lệ`
+  return { ma: 'gia', chieu: 'precedent', muc, nhan, canCu: [{ fact: `trung vị ${gon(p.median)} của ${p.amounts.length} khoản cùng loại đã duyệt` }], lienQuan: [] }
+}
+
+// One chip for every stale source (spec nguồn cũ): the checks above may have missed what those sources would have shown.
+const nguonFact = (n) => `${n.ten} (${n.phongBan}): ${n.loiTu ? `đọc lỗi từ ${day(n.loiTu)}`
+  : n.ngay === null ? 'chưa đọc được lần nào' : `${n.ngay} ngày chưa cập nhật`}`
+const nguonChip = (cu) => ({ ma: 'nguon.cu', chieu: 'du-lieu', muc: 'luu-y', nhan: `${cu.length} nguồn dữ liệu cũ`,
+  canCu: cu.map((n) => [{ fact: nguonFact(n) }]), lienQuan: [] })
+
+export function goiYOf(impact, nguonCu = []) {
+  const all = [...(impact.factors ?? []).map(chipOf), ...(impact.price ? [priceChip(impact.price)] : [])]
+  // The worst chip of each dimension, the worst dimensions first.
+  const best = new Map()
+  for (const c of all) if (!best.has(c.chieu) || (worse(c, best.get(c.chieu)) && c.muc !== best.get(c.chieu).muc)) best.set(c.chieu, c)
+  const chips = [...best.values()].sort((a, b) => ORDER.indexOf(a.muc) - ORDER.indexOf(b.muc)).slice(0, 4)
+  const top = chips[0]
+  let muc = top?.muc ?? 'chua-kiem-tra'
+  const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1)
+  let ketLuan = muc === 'chan' ? `Nên trả lại: ${lower(top.nhan)}`
+    : muc === 'luu-y' ? `Nên duyệt, nhưng xem lại ${CHU_DE[top.ma] ?? TOPIC[top.chieu] ?? 'hồ sơ'}`
+      : muc === 'ok' ? 'Có thể duyệt' : 'Chưa đủ dữ liệu để gợi ý'
+  // Stale sources only lower "Có thể duyệt": a warning or a block already asks for a second look. Their chip is never cut.
+  if (nguonCu.length) {
+    chips.push(nguonChip(nguonCu))
+    if (muc === 'ok') [muc, ketLuan] = ['luu-y', 'Nên duyệt, nhưng xem lại dữ liệu nguồn']
+  }
+  const b = impact.budget
+  const p = impact.price
+  return { muc, ketLuan, nut: muc === 'chan' ? 'tra-lai' : 'duyet', chips,
+    nganSach: b ? { han: b.limit, daDung: b.approved + b.pending, khoanNay: b.amount, con: b.remaining } : null,
+    gia: p ? { diem: p.amounts, trungVi: p.median, khoanNay: p.amount, chenh: p.diff } : null }
+}
+
+// Did the reviewer follow the suggestion? null when there was none to follow (grey, or a decision sealed before suggestions).
+export function theoGoiY(muc, quyetDinh) {
+  if (muc === 'ok' || muc === 'luu-y') return quyetDinh === 'duyet'
+  if (muc === 'chan') return quyetDinh === 'bo-sung' || quyetDinh === 'tu-choi'
+  return null
+}

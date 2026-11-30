@@ -2,19 +2,20 @@
 <!-- The card of a prepared action in the assistant's answer (hanhDong from GET /api/tro-ly/suy-luan): the rows it would act on with
      why, the rows it left out with why, and one button that says what it does. Nothing happens before that press; the server
      checks everything again. The outcome (ketQua) is kept by the talk, so a reopened window shows the card as done. -->
-<script setup>
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject, ref } from 'vue'
-import { api } from '../../core/api.js'
-import { NAVIGATE, REFRESH } from '../../core/run.js'
-import { t, T } from '../../core/terms.js'
-import { dien, sapXep, daChon, nhanXacNhan, yeuCau, ketQuaDuyetNhanh, ketQuaText, KET_QUA_CHUA_RO } from './lam-giup.js'
-import { nhacFeedback } from '../ekg/nhac.js'
+import { api } from '../../core/api.ts'
+import { NAVIGATE, REFRESH } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
+import { dien, sapXep, daChon, nhanXacNhan, yeuCau, ketQuaDuyetNhanh, ketQuaText, KET_QUA_CHUA_RO } from './lam-giup.ts'
+import { nhacFeedback } from '../ekg/nhac.ts'
 import UiButton from '../../ui/UiButton.vue'
 
 const props = defineProps({
   h: { type: Object, required: true },
   ketQua: { type: Object, default: null },
-  // The page being viewed (ngu-canh.js trang), to fill a decision in place or go to its task first.
+  // The page being viewed (ngu-canh.ts trang), to fill a decision in place or go to its task first.
   trang: { type: Object, default: null },
   callApi: { type: Function, default: api },
 })

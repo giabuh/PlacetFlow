@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- The organization's knowledge graph (spec 1, docs/ARCHITECTURE.md "Đồ thị tri thức"). Nodes and edges are versioned rows: a
 -- change closes the open row (valid_to) and inserts the new one, nothing is deleted, so the graph can be read as of any time.
--- Only api.ekg_sync writes, under an advisory lock, from the whole graph the BFF projects from the sources (ekg/project.js).
+-- Only api.ekg_sync writes, under an advisory lock, from the whole graph the BFF projects from the sources (ekg/project.ts).
 -- PostgREST does not expose this schema; app_user reads it under row-level security by scope, for the queries of spec 9.
 CREATE SCHEMA IF NOT EXISTS ekg;
 
@@ -186,7 +186,7 @@ $$;
 REVOKE ALL ON FUNCTION api.ekg_sync(jsonb), api.ekg_sync_error(jsonb), api.ekg_state() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.ekg_sync(jsonb), api.ekg_sync_error(jsonb), api.ekg_state() TO app_service;
 
--- Department views the graph links, with what their columns mean (concepts of server/ekg/concepts.js). Separate from
+-- Department views the graph links, with what their columns mean (concepts of server/ekg/concepts.ts). Separate from
 -- api.nguon_du_lieu, whose rows are lookup sources a process reads and whose `cot` is pinned by the AI evaluation.
 CREATE TABLE IF NOT EXISTS api.ekg_nguon (
   view text PRIMARY KEY CHECK (view ~ '^[a-z_]+$'),

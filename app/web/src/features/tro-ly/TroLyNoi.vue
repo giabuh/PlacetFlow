@@ -2,21 +2,22 @@
 <!-- One assistant on every page but the canvas (spec AI làm giúp, K3+K4), as a chat: a round button that can be dragged
      anywhere opens a messenger-style window beside it. The person's messages are blue on the right, the assistant's grey
      on the left with the sources it read; suggestion bubbles float above the box. The talk is kept for this sign-in
-     (hoi-thoai.js): closing the window, a reload or another page keeps it. Esc closes the window. -->
-<script setup>
+     (hoi-thoai.ts): closing the window, a reload or another page keeps it. Esc closes the window. -->
+<script setup lang="ts">
+// @ts-nocheck
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { kc, stream } from '../../core/api.js'
-import { NAVIGATE } from '../../core/run.js'
-import { t } from '../../core/terms.js'
-import { asked } from './ask.js'
-import { apBuoc, docSuyLuan } from './suy-luan.js'
-import { giuNhap } from './nhap.js'
-import { gon } from './gon.js'
-import { budgetBar } from '../ekg/impact.js'
-import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.js'
-import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu } from './hoi-thoai.js'
-import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG } from './ngu-canh.js'
-import { revealTarget } from '../../core/target.js'
+import { kc, stream } from '../../core/api.ts'
+import { NAVIGATE } from '../../core/run.ts'
+import { t } from '../../core/terms.ts'
+import { asked } from './ask.ts'
+import { apBuoc, docSuyLuan } from './suy-luan.ts'
+import { giuNhap } from './nhap.ts'
+import { gon } from './gon.ts'
+import { budgetBar } from '../ekg/impact.ts'
+import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.ts'
+import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu } from './hoi-thoai.ts'
+import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG } from './ngu-canh.ts'
+import { revealTarget } from '../../core/target.ts'
 import BuocSuyLuan from './BuocSuyLuan.vue'
 import GoiYTroLy from './GoiYTroLy.vue'
 import GiaDiem from './GiaDiem.vue'
@@ -45,7 +46,7 @@ const list = ref(null)
 const box = ref(null)
 const navigate = inject(NAVIGATE, null)
 
-// A question a page handed over (see ask.js) opens the window with it typed in; the person still sends it.
+// A question a page handed over (see ask.ts) opens the window with it typed in; the person still sends it.
 // No text ("Hỏi thêm về hồ sơ này") only opens it.
 watch(asked, (a) => {
   if (!a) return
