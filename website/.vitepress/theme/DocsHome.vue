@@ -541,12 +541,12 @@ function onShotKeydown(e) {
 }
 
 .pf-hero-title {
-  margin: 24px auto 16px;
+  margin: 24px auto 18px;
   font-family: 'Plus Jakarta Sans', 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
-  font-size: clamp(38px, 5.8vw, 62px);
+  font-size: clamp(36px, 5.4vw, 60px);
   font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: -0.03em;
+  line-height: 1.18;
+  letter-spacing: -0.028em;
   color: var(--pf-ink);
   max-width: 860px;
   text-wrap: balance;
@@ -554,9 +554,10 @@ function onShotKeydown(e) {
 
 .pf-hero-hl {
   display: inline-block;
-  margin-top: 8px;
-  padding: 4px 20px 8px;
-  border-radius: 12px;
+  margin-top: 14px;
+  padding: 18px 30px 14px;
+  line-height: 1.06;
+  border-radius: 14px;
   background: #2563eb;
   color: #ffffff;
   border: 1.5px solid #1e40af;
@@ -1113,8 +1114,8 @@ function onShotKeydown(e) {
   display: inline-block;
   background: #ffffff;
   color: #1d4ed8;
-  padding: 3px 16px 5px;
-  line-height: 1.15;
+  padding: 8px 18px 7px;
+  line-height: 1.12;
   border-radius: 10px;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
 }
