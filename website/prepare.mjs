@@ -66,7 +66,14 @@ function copyMdTree(srcDir, destDir, depth = 0) {
       if (['thuyet_trinh', 'notes', 'superpowers', 'phac-thao', 'logos', 'logos-chi-tiet', 'qa'].includes(ent.name)) continue
       copyMdTree(from, to, depth + 1)
     } else if (ent.name.endsWith('.md')) {
-      const content = readFileSync(from, 'utf8')
+      let content = readFileSync(from, 'utf8')
+      // Tuck the long one-liner SVG->PNG Playwright export command into a collapsible block on the web portal.
+      if (ent.name === 'ARCHITECTURE.md') {
+        content = content.replace(
+          / Xuất lại ảnh tĩnh \[design\/so-do-kien-truc\.png\]\(design\/so-do-kien-truc\.png\) dùng khi trình chiếu: `([^`]+)`\./,
+          '\n\n<details>\n<summary>Lệnh xuất lại ảnh tĩnh PNG từ sơ đồ SVG (dành cho người bảo trì)</summary>\n\n```bash\n$1\n```\n\n</details>',
+        )
+      }
       writeFileSync(to, rewriteDocLinks(content, depth), 'utf8')
     } else if (/\.(png|svg|jpg|jpeg|webp)$/i.test(ent.name) && (srcDir.endsWith('brand') || /^(anh-|so-do-kien-truc|giao-dien-v2)/.test(ent.name))) {
       cpSync(from, to)

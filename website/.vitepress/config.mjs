@@ -18,6 +18,14 @@ export default defineConfig({
         tokens[idx].attrSet('v-pre', '')
         return orig ? orig(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options)
       }
+      const origFence = md.renderer.rules.fence
+      md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+        const token = tokens[idx]
+        if (token.info.trim() === 'mermaid') {
+          return `<MermaidDiagram encoded="${encodeURIComponent(token.content)}" />\n`
+        }
+        return origFence ? origFence(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options)
+      }
     },
   },
 
