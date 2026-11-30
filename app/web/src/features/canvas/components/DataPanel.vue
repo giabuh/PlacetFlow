@@ -1,36 +1,39 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The data map: every variable, searchable, and for the picked one the blocks that make it and the blocks that read it. -->
-<script setup>
-import { computed, ref } from 'vue'
+<script setup lang="ts">
+import { computed, ref, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.js'
-import { nodeLabel } from '../model/labels.js'
-import { labelCtx } from '../model/label-ctx.js'
-import { isSystem, labelOf, variablesOf } from '../model/data-view.js'
+import { control } from '../../../ui/classes.ts'
+import { nodeLabel } from '../model/labels.ts'
+import { labelCtx } from '../model/label-ctx.ts'
+import { isSystem, labelOf, variablesOf } from '../model/data-view.ts'
+import type { CanvasCatalog, CanvasDataMap, CanvasGraph } from '../model/types.ts'
+
+type DataRow = { name: string; personal: boolean; label: string; system: boolean }
 
 const props = defineProps({
-  dataMap: { type: Object, default: () => ({}) },
-  graph: { type: Object, required: true },
-  catalog: { type: Object, default: () => ({ sources: [] }) },
-  variable: { type: String, default: null },
+  dataMap: { type: Object as PropType<CanvasDataMap>, default: () => ({}) },
+  graph: { type: Object as PropType<CanvasGraph>, required: true },
+  catalog: { type: Object as PropType<CanvasCatalog>, default: () => ({ sources: [] }) },
+  variable: { type: String as PropType<string | null>, default: null },
 })
 const emit = defineEmits(['pick', 'close'])
 const q = ref('')
-const rows = computed(() => variablesOf(props.dataMap).map((v) => ({ ...v, label: labelOf(props.graph, props.catalog, v.name), system: isSystem(props.graph, v.name) }))
-  .sort((a, b) => a.system - b.system)
-  .filter((v) => v.label.toLowerCase().includes(q.value.trim().toLowerCase())))
+const rows = computed((): DataRow[] => variablesOf(props.dataMap).map((v) => ({ ...v, label: labelOf(props.graph, props.catalog, v.name), system: isSystem(props.graph, v.name) }))
+  .sort((a: DataRow, b: DataRow) => (a.system as unknown as number) - (b.system as unknown as number))
+  .filter((v: DataRow) => v.label.toLowerCase().includes(q.value.trim().toLowerCase())))
 // One running index across both groups keeps the d-var-N ids unique: user variables first, then the system ones.
 const mine = computed(() => rows.value.filter((v) => !v.system))
 const system = computed(() => rows.value.filter((v) => v.system))
-const indexOf = (v) => rows.value.indexOf(v)
+const indexOf = (v: DataRow) => rows.value.indexOf(v)
 const pickedSystem = computed(() => rows.value.some((v) => v.system && v.name === props.variable))
 const openSystem = ref(false)
 // A search or a picked system item opens the group by itself; only the person's own toggle is remembered, so clearing the search closes it again.
 const forcedOpen = computed(() => pickedSystem.value || (q.value.trim() !== '' && system.value.length > 0))
 const systemOpen = computed(() => openSystem.value || forcedOpen.value)
-const onToggle = (e) => { if (e.target.open !== forcedOpen.value) openSystem.value = e.target.open }
-const nameOf = (id) => nodeLabel(props.graph, labelCtx(props.catalog), id)
-const picked = computed(() => props.dataMap[props.variable] ?? null)
+const onToggle = (e: Event) => { if ((e.target as HTMLDetailsElement).open !== forcedOpen.value) openSystem.value = (e.target as HTMLDetailsElement).open }
+const nameOf = (id: string) => nodeLabel(props.graph, labelCtx(props.catalog), id)
+const picked = computed(() => props.dataMap[props.variable!] ?? null)
 </script>
 
 <template>
@@ -39,7 +42,7 @@ const picked = computed(() => props.dataMap[props.variable] ?? null)
       <h2 class="text-title font-semibold">Bản đồ dữ liệu</h2>
       <UiButton id="d-close" size="sm" aria-label="Đóng bản đồ dữ liệu" @click="emit('close')">×</UiButton>
     </div>
-    <input id="d-search" :class="[control, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm dữ liệu" aria-label="Tìm dữ liệu" :value="q" @input="q = $event.target.value" />
+    <input id="d-search" :class="[control, 'shrink-0']" type="search" maxlength="200" placeholder="Tìm dữ liệu" aria-label="Tìm dữ liệu" :value="q" @input="q = ($event.target as HTMLInputElement).value" />
     <p class="flex gap-3 text-small"><span class="text-green">● Tạo ra</span><span class="text-blue">● Dùng</span></p>
     <div class="flex flex-col overflow-auto">
       <ul class="flex flex-col">

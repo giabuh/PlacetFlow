@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Outgoing webhook (app/server/integrations/webhook.js). One row is one event, written before it is sent: it survives the
+-- Outgoing webhook (app/server/integrations/webhook.ts). One row is one event, written before it is sent: it survives the
 -- receiver being down and goes out at most once (the key, "<event>:<id>", is unique). body is the exact JSON that is
 -- signed, so a retry sends the same bytes. webhook_trang_thai is the line on the system status page.
 -- Only the BFF (app_service) reads and writes them. Safe to run many times.

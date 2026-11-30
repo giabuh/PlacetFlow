@@ -4,16 +4,17 @@
      pick a catalog view, ask the AI, check each column's meaning, the key and the master values, pick the owner, and send it
      for the owner's head to confirm. Nothing reaches the graph before that confirmation. Above it, "Thêm nguồn từ link CSV"
      turns a CSV link into a catalog view (read now, then every 30 minutes), which is then registered like any other. -->
-<script setup>
-import { ref, computed, inject } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { shortDateTime, number } from '../../core/format.js'
-import { input } from '../../ui/classes.js'
-import { toast } from '../../ui/toast.js'
-import { t, T } from '../../core/terms.js'
-import { KEY, sourceState, formOf, setKind, setMeaning, formGap } from './ban-do.js'
-import { shapeText } from './lien-thong.js'
+<script setup lang="ts">
+import { ref, computed, inject, type PropType } from 'vue'
+import type { AdminLienThongNguonResponse, ColumnShapes, CsvAddResponse, CsvRefreshResponse, MappingGoiYResponse, NguonNgoaiListItem } from '../../../../server/ekg/types.ts'
+import { api } from '../../core/api.ts'
+import { RUN } from '../../core/run.ts'
+import { shortDateTime, number } from '../../core/format.ts'
+import { input } from '../../ui/classes.ts'
+import { toast } from '../../ui/toast.ts'
+import { t, T } from '../../core/terms.ts'
+import { KEY, sourceState, formOf, setKind, setMeaning, formGap, type SourceForm, type SourceFormInput } from './ban-do.ts'
+import { shapeText } from './lien-thong.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -23,13 +24,18 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
-// `onlyForm`: the form alone, for a unit's head registering their own file (DuLieuPhong.vue).
-const props = defineProps({ registry: { type: Object, required: true }, busy: String, start: [Object, Boolean], onlyForm: Boolean })
-const emit = defineEmits(['changed', 'huy'])
-const run = inject(RUN)
+type RegistrySource = AdminLienThongNguonResponse['sources'][number]
+type RegistryProp = Omit<AdminLienThongNguonResponse, 'tuDien' | 'links'> & { links?: NguonNgoaiListItem[] }
+type CsvLinkDraft = { ten: string; phong_ban: string; url: string; token: string }
+type MasterDraft = { source: RegistrySource; goc: string[] }
 
-const unitName = (code) => props.registry.units.find((u) => u.code === code)?.name ?? code
-const conceptLabel = (value) => props.registry.concepts[String(value).split('.')[0]]?.concepts.find((c) => c.value === value)?.label ?? value
+// `onlyForm`: the form alone, for a unit's head registering their own file (DuLieuPhong.vue).
+const props = defineProps({ registry: { type: Object as PropType<RegistryProp>, required: true }, busy: String, start: [Object, Boolean] as PropType<SourceFormInput | boolean | null>, onlyForm: Boolean })
+const emit = defineEmits(['changed', 'huy'])
+const run = inject(RUN)!
+
+const unitName = (code: string | null | undefined) => props.registry.units.find((u) => u.code === code)?.name ?? code
+const conceptLabel = (value: string) => props.registry.concepts[String(value).split('.')[0]]?.concepts.find((c) => c.value === value)?.label ?? value
 
 const sourceColumns = computed(() => [
   { key: 'nhan', label: 'Nguồn', primary: true },
@@ -45,36 +51,36 @@ const linkColumns = [
   { key: 'state', label: 'Lần đọc' },
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
-const adding = ref(null) // { ten, phong_ban, url, token }
+const adding = ref<CsvLinkDraft | null>(null) // { ten, phong_ban, url, token }
 const addError = ref('')
 const openAdd = () => { adding.value = { ten: '', phong_ban: '', url: '', token: '' }; addError.value = '' }
 const addLink = () => run('Đang đọc link…', async () => {
   addError.value = ''
-  let added
+  let added: CsvAddResponse
   try {
-    added = await api('/admin/lien-thong/csv', { method: 'POST', body: adding.value })
+    added = await api<CsvAddResponse>('/admin/lien-thong/csv', { method: 'POST', body: adding.value })
   } catch (e) {
-    addError.value = e.message
+    addError.value = (e as Error).message
     return
   }
-  toast({ title: `Đã đọc ${number(added.rows, 0)} dòng của ${adding.value.ten}`, message: 'Bấm "Đăng ký nguồn" và chọn nguồn này để gán nghĩa cho từng cột.' })
+  toast({ title: `Đã đọc ${number(added.rows, 0)} dòng của ${adding.value!.ten}`, message: 'Bấm "Đăng ký nguồn" và chọn nguồn này để gán nghĩa cho từng cột.' })
   adding.value = null
   emit('changed')
 })
-const refresh = (link) => run('Đang đọc lại…', async () => {
-  const answer = await api(`/admin/lien-thong/csv/${encodeURIComponent(link.slug)}/lam-moi`, { method: 'POST', body: {} })
+const refresh = (link: NguonNgoaiListItem) => run('Đang đọc lại…', async () => {
+  const answer = await api<CsvRefreshResponse>(`/admin/lien-thong/csv/${encodeURIComponent(link.slug)}/lam-moi`, { method: 'POST', body: {} })
   toast(answer.error ? { title: `Không đọc được ${link.ten}`, message: `${answer.error}. Dữ liệu lần đọc trước được giữ nguyên.`, tone: 'bad' }
     : { title: `Đã đọc lại ${number(answer.rows, 0)} dòng của ${link.ten}` })
   emit('changed')
 })
 
 // --- register, or send a waiting or returned registration again ---
-const form = ref(null)
+const form = ref<SourceForm | null>(null)
 const resend = ref(false)
-const shapes = ref({})
+const shapes = ref<ColumnShapes>({})
 const formError = ref('')
 const candidate = computed(() => props.registry.candidates.find((c) => c.view === form.value?.view) ?? null)
-const meanings = computed(() => props.registry.concepts[form.value?.thuc_the]?.concepts ?? [])
+const meanings = computed(() => props.registry.concepts[form.value?.thuc_the as string]?.concepts ?? [])
 const meaningOptions = computed(() => [{ value: '', label: 'Không dùng' }, ...meanings.value.map((c) => ({ value: c.value, label: c.label }))])
 const viewOptions = computed(() => [{ value: '', label: 'Chọn nguồn trong danh mục dữ liệu', disabled: true }, ...props.registry.candidates.map((c) => ({ value: c.view, label: `${c.nhan} · ${c.phong_ban}${c.ca_nhan ? ' · dữ liệu cá nhân' : ''}` }))])
 const kindOptions = computed(() => [{ value: '', label: 'Chọn loại', disabled: true }, ...Object.entries(props.registry.concepts).map(([kind, k]) => ({ value: kind, label: k.label }))])
@@ -88,7 +94,7 @@ const mappingColumns = [
   { key: 'shape', label: 'Dạng dữ liệu' },
 ]
 
-function openForm(source = null) {
+function openForm(source: SourceFormInput | null = null) {
   resend.value = !!source?.trang_thai
   form.value = formOf(source?.view ?? '', source)
   shapes.value = {}
@@ -96,19 +102,19 @@ function openForm(source = null) {
 }
 // A source given as `start` opens the form on it at once, `true` an empty one (the page's tests; a screen opens it with a click).
 if (props.start) openForm(props.start === true ? null : props.start)
-const pick = (view) => { form.value = formOf(view, null); shapes.value = {}; formError.value = '' }
-const patch = (fields) => { form.value = { ...form.value, ...fields } }
-const toggleMaster = (value, on) => patch({ goc: on ? [...form.value.goc, value] : form.value.goc.filter((g) => g !== value) })
+const pick = (view: string) => { form.value = formOf(view, null); shapes.value = {}; formError.value = '' }
+const patch = (fields: Partial<SourceForm>) => { form.value = { ...form.value!, ...fields } }
+const toggleMaster = (value: string, on: boolean) => patch({ goc: on ? [...form.value!.goc, value] : form.value!.goc.filter((g) => g !== value) })
 
 // The proposal fills the form; nothing is saved until "Gửi xác nhận".
 const propose = () => run('Đang đề xuất…', async () => {
   formError.value = ''
   try {
-    const answer = await api('/admin/lien-thong/goi-y', { method: 'POST', body: { view: form.value.view } })
-    form.value = formOf(form.value.view, answer)
+    const answer = await api<MappingGoiYResponse>('/admin/lien-thong/goi-y', { method: 'POST', body: { view: form.value!.view } })
+    form.value = formOf(form.value!.view, answer)
     shapes.value = answer.shapes ?? {}
   } catch (e) {
-    formError.value = e.message
+    formError.value = (e as Error).message
   }
 })
 
@@ -117,25 +123,25 @@ const send = () => run('Đang gửi…', async () => {
   try {
     await api('/admin/lien-thong/nguon', { method: 'POST', body: form.value })
   } catch (e) {
-    formError.value = e.message
+    formError.value = (e as Error).message
     return
   }
-  toast({ title: `Đã gửi ${unitName(form.value.don_vi)} xác nhận`, message: 'Nguồn vào đồ thị tri thức sau khi được xác nhận.' })
+  toast({ title: `Đã gửi ${unitName(form.value!.don_vi)} xác nhận`, message: 'Nguồn vào đồ thị tri thức sau khi được xác nhận.' })
   form.value = null
   emit('changed')
 })
 
 // --- the master values of an active source (no confirmation: spec 2, C3) ---
-const master = ref(null) // { source, goc }
+const master = ref<MasterDraft | null>(null) // { source, goc }
 const masterError = ref('')
-const openMaster = (source) => { master.value = { source, goc: [...(source.goc ?? [])] }; masterError.value = '' }
-const toggleOwn = (value, on) => { master.value.goc = on ? [...master.value.goc, value] : master.value.goc.filter((g) => g !== value) }
+const openMaster = (source: RegistrySource) => { master.value = { source, goc: [...(source.goc ?? [])] }; masterError.value = '' }
+const toggleOwn = (value: string, on: boolean) => { master.value!.goc = on ? [...master.value!.goc, value] : master.value!.goc.filter((g) => g !== value) }
 const saveMaster = () => run('Đang lưu…', async () => {
   masterError.value = ''
   try {
-    await api(`/admin/lien-thong/nguon/${encodeURIComponent(master.value.source.view)}`, { method: 'PATCH', body: { goc: master.value.goc } })
+    await api(`/admin/lien-thong/nguon/${encodeURIComponent(master.value!.source.view)}`, { method: 'PATCH', body: { goc: master.value!.goc } })
   } catch (e) {
-    masterError.value = e.message
+    masterError.value = (e as Error).message
     return
   }
   master.value = null
@@ -144,14 +150,14 @@ const saveMaster = () => run('Đang lưu…', async () => {
 })
 
 // --- undo a registration ---
-const removing = ref(null)
+const removing = ref<RegistrySource | null>(null)
 const remove = () => run('Đang bỏ đăng ký…', async () => {
-  const source = removing.value
+  const source = removing.value!
   try {
     await api(`/admin/lien-thong/nguon/${encodeURIComponent(source.view)}`, { method: 'DELETE' })
   } catch (e) {
     removing.value = null
-    toast({ title: e.message, tone: 'bad' })
+    toast({ title: (e as Error).message, tone: 'bad' })
     return
   }
   removing.value = null
@@ -195,7 +201,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
     <UiTable :columns="linkColumns" :rows="registry.links ?? []" row-key="slug" :page-size="20" empty="Chưa có nguồn nào từ link CSV.">
       <template #cell-ten="{ row }">
         <span class="font-medium">{{ row.ten }}</span> · {{ row.phong_ban }} <span class="font-mono text-micro text-fog">{{ row.view }}</span>
-        <small class="block truncate text-micro text-steel" :title="row.url">{{ row.url }}{{ row.coToken ? ' · có token' : '' }}</small>
+        <small class="block truncate text-micro text-steel" :title="row.url as string | undefined">{{ row.url }}{{ row.coToken ? ' · có token' : '' }}</small>
       </template>
       <template #cell-state="{ row }">
         <UiBadge v-if="row.loi" tone="bad">Lỗi {{ shortDateTime(row.loiLuc) }}</UiBadge>
@@ -227,7 +233,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
       <template v-if="candidate">
         <div class="grid gap-3 md:grid-cols-2">
           <UiField id="lt-kind" label="Loại thực thể" required>
-            <UiSelect id="lt-kind" :model-value="form.thuc_the" :options="kindOptions" required @update:model-value="(v) => (form = setKind(form, v))" />
+            <UiSelect id="lt-kind" :model-value="form.thuc_the" :options="kindOptions" required @update:model-value="(v) => (form = setKind(form as SourceForm, v))" />
           </UiField>
           <UiField id="lt-unit" :label="`${T('donVi')} sở hữu`" required :hint="`Chỉ ${t('donVi')} có trưởng mới xác nhận được.`">
             <UiSelect id="lt-unit" :model-value="form.don_vi" :options="unitOptions" required @update:model-value="(v) => patch({ don_vi: v })" />
@@ -243,11 +249,11 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
           </template>
           <template #cell-meaning="{ row }">
             <UiSelect :model-value="form.khai_niem[row.name] ?? ''" :options="meaningOptions" :disabled="!form.thuc_the" :aria-label="`Nghĩa của cột ${row.label}`"
-              @update:model-value="(v) => (form = setMeaning(form, row.name, v))" />
+              @update:model-value="(v) => (form = setMeaning(form as SourceForm, row.name, v))" />
           </template>
           <template #cell-master="{ row }">
             <input type="checkbox" :disabled="!form.khai_niem[row.name]" :checked="form.goc.includes(form.khai_niem[row.name])"
-              :aria-label="`Nguồn này là gốc của cột ${row.label}`" @change="toggleMaster(form.khai_niem[row.name], $event.target.checked)" />
+              :aria-label="`Nguồn này là gốc của cột ${row.label}`" @change="toggleMaster(form.khai_niem[row.name], ($event.target as HTMLInputElement).checked)" />
           </template>
           <template #cell-shape="{ row }">
             <span class="whitespace-normal text-steel">{{ shapes[row.name] ? shapeText(shapes[row.name]) : '—' }}</span>
@@ -272,7 +278,7 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
       <fieldset class="flex flex-col gap-2">
         <legend class="mb-1 text-small font-medium">Nguồn này là gốc của</legend>
         <label v-for="v in Object.values(master.source.khai_niem ?? {})" :key="v" class="flex items-center gap-2 text-body">
-          <input type="checkbox" :checked="master.goc.includes(v)" @change="toggleOwn(v, $event.target.checked)" />
+          <input type="checkbox" :checked="master.goc.includes(v)" @change="toggleOwn(v, ($event.target as HTMLInputElement).checked)" />
           {{ conceptLabel(v) }}
         </label>
       </fieldset>

@@ -68,7 +68,7 @@ REVOKE ALL ON FUNCTION api.tro_ly_xem_duoc() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION api.tro_ly_xem_duoc() TO app_user;
 
 REVOKE ALL ON api.tro_ly_nhat_ky, api.tro_ly_nhat_ky_xem FROM PUBLIC, anon, app_user, app_service;
--- SELECT for the 180-day clean-up's filter, DELETE for the clean-up itself (server/tro-ly/nhat-ky.js).
+-- SELECT for the 180-day clean-up's filter, DELETE for the clean-up itself (server/tro-ly/nhat-ky.ts).
 GRANT SELECT, DELETE ON api.tro_ly_nhat_ky TO app_service;
 GRANT SELECT ON api.tro_ly_nhat_ky_xem TO app_user;
 

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Questions by time and by reason (app/server/ekg/hoi-dap.js): a from/to range on the sending date shared by every question
+-- Questions by time and by reason (app/server/ekg/hoi-dap.ts): a from/to range on the sending date shared by every question
 -- tool, totals by month and by quarter, and the reasons requests were refused or sent back. Same rights as 011: every read
 -- runs as the asking user, so row-level security decides each row. Safe to run many times.
 

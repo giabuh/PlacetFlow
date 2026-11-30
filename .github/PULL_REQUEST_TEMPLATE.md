@@ -17,7 +17,7 @@ Closes #
 
 - [ ] `cd app && npm test && npm run build` (1.314+ unit, parity & design tests)
 - [ ] `./scripts/smoke.sh` và `./scripts/test-sql.sh` (nếu sửa Tầng 1 hoặc `app/sql/`)
-- [ ] `./scripts/e2e.sh` hoặc `node ./scripts/e2e-ui.mjs` (nếu sửa luồng nghiệp vụ hoặc giao diện)
+- [ ] `./scripts/e2e.sh` hoặc `node ./scripts/e2e-ui.mts` (nếu sửa luồng nghiệp vụ hoặc giao diện)
 
 ## Checklist Nguồn mở (PoF)
 

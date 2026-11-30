@@ -1,22 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api } from '../lib/api.js'
+import { api } from '../lib/api.ts'
+import type { ItemSummary, Tag } from '../../worker/types.ts'
 
 const route = useRoute(), router = useRouter()
 const q = ref(String(route.query.q ?? ''))
-const kind = ref(['plugin', 'pack'].includes(route.query.kind) ? route.query.kind : '')
+const kind = ref<string>(['plugin', 'pack'].includes(route.query.kind as string) ? route.query.kind as string : '')
 const tag = ref(String(route.query.tag ?? ''))
-const tags = ref([])
-const items = ref([])
-const counts = ref(null) // { all, plugin, pack } from unfiltered catalog
+const tags = ref<Tag[]>([])
+const items = ref<ItemSummary[]>([])
+const counts = ref<{ all: number; plugin: number; pack: number } | null>(null) // { all, plugin, pack } from unfiltered catalog
 const state = ref('loading') // loading | ok | error
 const error = ref('')
-const searchEl = ref(null)
-let timer, seq = 0
+const searchEl = ref<HTMLInputElement | null>(null)
+let timer: ReturnType<typeof setTimeout> | undefined, seq = 0
 
-function setCounts(rows) {
+function setCounts(rows: ItemSummary[]) {
   let plugin = 0, pack = 0
   for (const r of rows) {
     if (r.kind === 'plugin') plugin++
@@ -33,14 +34,14 @@ async function load() {
   if (kind.value) p.set('kind', kind.value)
   if (tag.value) p.set('tag', tag.value)
   try {
-    const rows = await api.get('/api/items' + (p.size ? '?' + p : ''))
+    const rows = await api.get<ItemSummary[]>('/api/items' + (p.size ? '?' + p : ''))
     if (my !== seq) return // a newer search already started
     items.value = rows
     if (!p.size) setCounts(rows)
     state.value = 'ok'
   } catch (e) {
     if (my !== seq) return
-    error.value = e.message; state.value = 'error'
+    error.value = (e as Error).message; state.value = 'error'
   }
 }
 
@@ -54,12 +55,12 @@ function sync() {
   })
 }
 function onInput() { clearTimeout(timer); timer = setTimeout(() => { sync(); load() }, 220) }
-function pick(setter) { setter(); clearTimeout(timer); sync(); load() }
+function pick(setter: () => void) { setter(); clearTimeout(timer); sync(); load() }
 function clearSearch() { pick(() => { q.value = '' }); searchEl.value?.focus() }
 function resetAll() { pick(() => { q.value = ''; kind.value = ''; tag.value = '' }) }
 
-function onKeydown(e) {
-  if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName as string)) {
     e.preventDefault()
     searchEl.value?.focus()
   }
@@ -69,9 +70,9 @@ onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
   load()
   if (q.value.trim() || kind.value || tag.value) {
-    api.get('/api/items').then(setCounts).catch(() => {})
+    api.get<ItemSummary[]>('/api/items').then(setCounts).catch(() => {})
   }
-  try { tags.value = await api.get('/api/tags') } catch { tags.value = [] }
+  try { tags.value = await api.get<Tag[]>('/api/tags') } catch { tags.value = [] }
 })
 onBeforeUnmount(() => {
   clearTimeout(timer)
@@ -79,13 +80,13 @@ onBeforeUnmount(() => {
 })
 
 const hasFilters = computed(() => Boolean(q.value.trim() || kind.value || tag.value))
-const KINDS = [
+const KINDS: readonly (readonly [string, string, 'all' | 'plugin' | 'pack'])[] = [
   ['', 'Tất cả', 'all'],
   ['plugin', 'Plugin', 'plugin'],
   ['pack', 'Gói quy trình', 'pack'],
 ]
-const to = (it) => (it.kind === 'plugin' ? '/plugin/' : '/goi/') + encodeURIComponent(it.slug)
-const tagLabel = (id) => tags.value.find((t) => t.id === id)?.label ?? id
+const to = (it: ItemSummary) => (it.kind === 'plugin' ? '/plugin/' : '/goi/') + encodeURIComponent(it.slug)
+const tagLabel = (id: string) => tags.value.find((t) => t.id === id)?.label ?? id
 </script>
 
 <template>

@@ -502,9 +502,9 @@
         <span class="spec-card__badge">Tầng 2 · BPMN 2.0 + DMN 1.3</span>
       </div>
       <ul>
-        <li>Khung vẽ quy trình 2 chiều trên Web (<code>Canvas.vue</code>, <code>codec.js</code>): gói BPMN 2.0 + DMN 1.3 là nguồn sự thật duy nhất.</li>
+        <li>Khung vẽ quy trình 2 chiều trên Web (<code>Canvas.vue</code>, <code>codec.ts</code>): gói BPMN 2.0 + DMN 1.3 là nguồn sự thật duy nhất.</li>
         <li>Hỗ trợ <b>▶ Chạy thử (Dry-run)</b> bảng luật và luồng duyệt, tô sáng đường đi trực tiếp trên sơ đồ trước khi triển khai.</li>
-        <li>Bộ kiểm duyệt tĩnh (<code>validate.js</code>) theo danh sách cho phép: chặn <code>&lt;scriptTask&gt;</code>, lớp Java, XXE và biểu thức JUEL tùy ý.</li>
+        <li>Bộ kiểm duyệt tĩnh (<code>validate.ts</code>) theo danh sách cho phép: chặn <code>&lt;scriptTask&gt;</code>, lớp Java, XXE và biểu thức JUEL tùy ý.</li>
         <li><span class="hl-rule">Ghim phiên bản bảng luật DMN theo mã băm SHA-256 (<code>&lt;key&gt;__&lt;hash&gt;</code>) để hồ sơ đang chạy giữ nguyên luật cũ.</span></li>
         <li><span class="hl-emerald">Một gói BPMN + DMN là một dịch vụ mới: tự sinh biểu mẫu, danh mục, quyền khởi tạo và công cụ cho AI.</span></li>
       </ul>
@@ -523,7 +523,7 @@
 
       <div class="spec-card__subhead">🛡️ Worker Sàng lọc Hồ sơ &amp; Tệp PDF (Screening Service)</div>
       <ul>
-        <li>Trích chữ PDF đính kèm trong luồng cô lập (<code>pdftext-worker.js</code>, giới hạn 20s / 512 MB RAM).</li>
+        <li>Trích chữ PDF đính kèm trong luồng cô lập (<code>pdftext-worker.ts</code>, giới hạn 20s / 512 MB RAM).</li>
         <li>Lọc ký tự độ rộng bằng 0 và ẩn câu tấn công Prompt Injection thành <code>[đã ẩn]</code> trước khi gọi LLM.</li>
         <li><span class="hl-rule">Luật DMN quyết định đủ điều kiện; AI chỉ nâng mức cảnh báo (<code>can-luu-y</code>), tuyệt đối không tự duyệt hay từ chối.</span></li>
         <li><span class="hl-rule">Nếu AI tắt hoặc quá hạn 2 phút, bộ hẹn giờ BPMN (<code>boundaryTimer</code>) tự đẩy hồ sơ sang người duyệt.</span></li>
@@ -532,7 +532,7 @@
       <div class="spec-card__subhead">✦ Trợ lý Điền biểu mẫu, Vẽ quy trình &amp; Bài học (Assistant Service)</div>
       <ul>
         <li>Điền nháp biểu mẫu từ lời mô tả, kiểm tra thiếu sót trước khi gửi (<code>preflight</code>) và gợi ý câu hỏi bổ sung (<code>clarification</code>).</li>
-        <li>AI vẽ quy trình lên khung vẽ kèm bộ tự sửa lỗi (<code>proposal-repair.js</code>), không có quyền gọi đường triển khai (<code>deploy</code>).</li>
+        <li>AI vẽ quy trình lên khung vẽ kèm bộ tự sửa lỗi (<code>proposal-repair.ts</code>), không có quyền gọi đường triển khai (<code>deploy</code>).</li>
         <li><span class="hl-emerald">Kiểm định 54/54 ca sàng lọc &amp; 12/12 ca vẽ quy trình trên bộ đối chứng độc lập khóa băm <code>prompt-freeze.json</code>.</span></li>
       </ul>
     </div>
@@ -592,7 +592,7 @@
       <ul>
         <li>Tự động thích ứng theo vai trò: <b>Cổng ứng dụng SSO</b>, <b>Tổng quan &amp; Bản tin rủi ro</b>, <b>Hộp việc 2 cột</b>, <b>Khung vẽ BPMN</b>, <b>Đồ thị EKG</b>.</li>
         <li>Biểu mẫu đề nghị tự dựng từ khai báo <code>flowable:formProperty</code>; cảnh báo sớm các lỗi thường bị trả về từ <b>Bài học quy trình</b>.</li>
-        <li>Sơ đồ quy trình tự động xếp lớp (<code>flow-layout.js</code> + <code>FlowDiagram.vue</code>), hiển thị rõ bước hiện tại, nhánh điều kiện và dấu niêm phong.</li>
+        <li>Sơ đồ quy trình tự động xếp lớp (<code>flow-layout.ts</code> + <code>FlowDiagram.vue</code>), hiển thị rõ bước hiện tại, nhánh điều kiện và dấu niêm phong.</li>
         <li>Hộp việc lọc theo quy trình, nhãn AI, mức tác động EKG và hỗ trợ <b>Duyệt hàng loạt</b> các hồ sơ <code>Hợp lệ</code>.</li>
         <li>Trang kiểm chứng công khai <code>/v/:id</code> cho phép <b>kéo-thả tệp PDF để băm SHA-256 ngay trên trình duyệt</b> (tệp không rời máy người kiểm tra).</li>
       </ul>
@@ -653,7 +653,7 @@
       </div>
       <ul>
         <li><b>Hợp nhất Liên thông Có Kiểm soát:</b> Nối các silo phòng ban (<code>dao_tao</code>, <code>ctsv</code>, <code>nhan_su</code>, <code>tai_chinh</code>, <code>mua_hang</code>, <code>ke_toan</code>, <code>kho_van</code>) vào <code>schema ekg</code> có hiệu lực thời gian (<code>valid_from/to</code>). Chỉ tự nối theo khóa chính xác (MST, STK, Mã NV); tên gõ tay hoặc dữ liệu lệch phải qua quy trình <code>xac-nhan-lien-thong</code> do trưởng đơn vị duyệt.</li>
-        <li><b>Bảng Tác động 4 Chiều &amp; Bản tin Rủi ro:</b> Khi người duyệt mở hồ sơ, <code>impact.js</code> cắt lát đồ thị (<code>api.ekg_slice</code>) tính tức thời: (1) Ngân sách &amp; tốc độ cạn quỹ, (2) Tiền lệ duyệt, (3) Dấu hiệu trùng SĐT liên hệ / lệch STK / tài sản đang giữ, (4) Ảnh hưởng về sau.</li>
+        <li><b>Bảng Tác động 4 Chiều &amp; Bản tin Rủi ro:</b> Khi người duyệt mở hồ sơ, <code>impact.ts</code> cắt lát đồ thị (<code>api.ekg_slice</code>) tính tức thời: (1) Ngân sách &amp; tốc độ cạn quỹ, (2) Tiền lệ duyệt, (3) Dấu hiệu trùng SĐT liên hệ / lệch STK / tài sản đang giữ, (4) Ảnh hưởng về sau.</li>
         <li><b>Quy chế ↔ Luật DMN &amp; Bản sao số:</b> Gắn từng Điều quy chế (<code>api.quy_che_dieu</code>) với dòng luật DMN/bước BPMN, tự báo <code>Cần xem lại</code> khi sửa quy chế; phát luồng thời gian thực SSE (<code>/api/ban-sao/truc-tiep</code>) và xuất chuẩn quốc tế <b>JSON-LD / NGSI-LD</b> có băm ẩn danh khóa nhạy cảm.</li>
       </ul>
     </div>

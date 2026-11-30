@@ -7,7 +7,7 @@
 # Leaves behind: Mattermost accounts for tp.mkt and nv.kho (as their first sign-in would make them), the private channel
 # e2e-tro-ly and the test posts. Never prints a secret.
 # Run it at most once a minute: one run asks the AI 4 times as tp.mkt, and the assistant allows 5 a minute per person
-# (tro-ly/hang-doi.js), so a second run within the minute gets "Bạn hỏi hơi nhanh" and ⚠️.
+# (tro-ly/hang-doi.ts), so a second run within the minute gets "Bạn hỏi hơi nhanh" and ⚠️.
 set -euo pipefail
 # jq.exe on Git Bash for Windows ends lines with CRLF.
 jq() { command jq "$@" | tr -d '\r'; }
@@ -44,7 +44,7 @@ kc_user() { # Keycloak username -> its admin-API record
 start=$(date -u +%Y-%m-%dT%H:%M:%S)
 
 # --- 1. Chat accounts for tp.mkt and nv.kho, linked as their first sign-in through Keycloak would make them
-# (integrations/chat.js gitlabUser): SSO "gitlab", auth_data = the first 13 hex digits of the Keycloak id in decimal, the same
+# (integrations/chat.ts gitlabUser): SSO "gitlab", auth_data = the first 13 hex digits of the Keycloak id in decimal, the same
 # username and email. The app has no function that creates Mattermost accounts (the notifier only adds existing ones to the
 # team and channels), and an OAuth sign-in by curl would depend on Keycloak's login page, so a system administrator creates
 # the account through the API; a real sign-in later finds it by auth_data. Both usernames are already valid Mattermost

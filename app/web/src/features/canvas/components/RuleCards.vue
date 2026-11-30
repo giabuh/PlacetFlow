@@ -1,23 +1,29 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A rule table as short sentence cards for the side panel: the first `limit` rules, "Còn lại" for the fallback. -->
-<script setup>
-import { computed } from 'vue'
-import { rulesOf, sentenceOf } from '../model/sentences.js'
-import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.js'
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import { rulesOf, sentenceOf } from '../model/sentences.ts'
+import { isReasons, outLabel, outputsOf, restIndex, resultOf, type RuleViewOutput } from '../model/rule-view.ts'
+import type { CanvasTable, PlainRule } from '../model/types.ts'
 
-const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, required: true }, nameOf: { type: Function, required: true }, limit: { type: Number, default: 3 } })
+const props = defineProps({
+  table: { type: Object as PropType<CanvasTable>, required: true },
+  labelOf: { type: Function as PropType<(id: string) => string>, required: true },
+  nameOf: { type: Function as PropType<(varId: string, code: unknown) => string>, required: true },
+  limit: { type: Number, default: 3 }
+})
 const reasons = computed(() => isReasons(props.table))
 const rules = computed(() => rulesOf(props.table))
 const outs = computed(() => outputsOf(props.table))
 const restAt = computed(() => restIndex(props.table, rules.value))
 // The dialog's table shows raw values; a card reads a number or true/false the way a person says it (a text output stays as typed).
 const NUMBER = /^-?\d+(\.\d+)?$/
-const result = (rule, o) => {
-  let v = resultOf(rule, o, props.labelOf, props.nameOf)
+const result = (rule: PlainRule, o: RuleViewOutput) => {
+  let v: string | number | boolean = resultOf(rule, o, props.labelOf, props.nameOf)
   if (typeof v === 'string' && o.type !== 'string') v = NUMBER.test(v) ? Number(v) : v === 'true' ? true : v === 'false' ? false : v
   return typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'Đúng' : v === false ? 'Sai' : v
 }
-const when = (rule) => rule.when.map((c) => ('raw' in c ? `${props.labelOf(c.var)} ${c.raw}` : sentenceOf(c, props.labelOf, props.nameOf)))
+const when = (rule: PlainRule) => rule.when.map((c) => ('raw' in c ? `${props.labelOf(c.var)} ${c.raw}` : sentenceOf(c, props.labelOf, props.nameOf)))
 </script>
 
 <template>

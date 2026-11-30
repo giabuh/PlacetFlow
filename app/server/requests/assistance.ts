@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+import { HttpError } from '../errors.ts'
+import { toVariables } from '../workflow/forms.ts'
+import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
+import type { Terms } from '../org/types.ts'
+import { outcomeOf } from '../workflow/progress.ts'
+import type { DraftValidation, FlowableVariable, FormProperty, RequestGuidance, RevisionEntry } from './types.ts'
+
+// previous: the stored variables of the request ({ id: value }), read server-side, never from the client; an unchanged
+// location in it skips the 24 h window.
+export function validateDraft(props: FormProperty[], raw: unknown, partial = true, { previous }: { previous?: Record<string, unknown> } = {}): DraftValidation {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'Biểu mẫu không hợp lệ')
+  const fields = props.filter((p) => p.writable)
+  for (const p of fields) {
+    const value = (raw as Record<string, unknown>)[p.id]
+    if (value != null && typeof value !== 'string' && !(p.type === 'long' && typeof value === 'number') && !(p.device && typeof value === 'object')) {
+      throw new HttpError(400, `"${p.name}" không hợp lệ`)
+    }
+    if (p.id === 'title' && typeof value === 'string' && value.trim().length > 200) {
+      throw new HttpError(400, `"${p.name}" tối đa 200 ký tự`)
+    }
+  }
+  const values = Object.fromEntries(toVariables(fields.map((p) => ({ ...p, required: false })), raw as Record<string, unknown>, { previous }).map((v: FlowableVariable) => [v.name, v.value]))
+  const missing = fields.filter((p) => p.required && (values[p.id] === undefined || values[p.id] === '')).map(({ id, name }) => ({ id, name }))
+  if (!partial && missing.length) throw new HttpError(400, `Thiếu "${missing[0].name}"`)
+  return { values, missing }
+}
+
+// The submitter's own task (assigned to the initiator) is the only thing a requester can act on.
+export function requestGuidance(history: { endTime?: string | null; endActivityId?: string | null }, vars: Record<string, unknown>, task: { assignee?: string | null; name?: string } | null, terms: Partial<Terms> = DEFAULT_TERMS, { hasIssue = true }: { hasIssue?: boolean } = {}): RequestGuidance {
+  if (task && task.assignee && task.assignee === vars.initiator) return {
+    summary: `${T(terms, 'hoSo')} đang chờ bạn: ${task.name}.`, nextAction: 'supplement', label: task.name!,
+  }
+  if (history.endTime) {
+    const outcome = outcomeOf(history.endActivityId)
+    if (outcome === 'approved' && vars.documentId) return {
+      summary: `${T(terms, 'vanBan')} đã được cấp. Bạn có thể xem và tải trên trang theo dõi ${t(terms, 'hoSo')}.`, nextAction: 'documents', label: `Xem ${t(terms, 'vanBan')}`,
+    }
+    // A process with no issuing step ends approved with no document, and that is the whole answer.
+    if (outcome === 'approved' && !hasIssue) return { summary: `${T(terms, 'hoSo')} đã được duyệt.`, nextAction: 'done', label: 'Đã duyệt' }
+    return {
+      summary: outcome === 'rejected' ? `${T(terms, 'hoSo')} đã bị từ chối. Hãy đọc ý kiến ${t(terms, 'nguoiDuyet')}; liên hệ ${t(terms, 'donVi')} xử lý nếu cần làm rõ.` : `${T(terms, 'quyTrinh')} đã kết thúc nhưng chưa ghi nhận ${t(terms, 'vanBan')} được cấp. Hãy liên hệ ${t(terms, 'donVi')} xử lý.`,
+      nextAction: 'contact', label: `Xem ý kiến ${t(terms, 'nguoiDuyet')}`,
+    }
+  }
+  return {
+    summary: vars.issueError ? `Chưa cấp được ${t(terms, 'vanBan')}; ${t(terms, 'nguoiDuyet')} đang kiểm tra lại. Hiện bạn chưa cần bổ sung thông tin.`
+      : task ? `${T(terms, 'hoSo')} đang chờ: ${task.name}. Hiện bạn chưa cần bổ sung thông tin.` : `${T(terms, 'hoSo')} đang được kiểm tra và xử lý. Hiện bạn chưa cần bổ sung thông tin.`,
+    nextAction: 'wait', label: 'Đang xử lý',
+  }
+}
+
+export function parseRevisions(value: unknown, terms: Partial<Terms> = DEFAULT_TERMS): RevisionEntry[] {
+  if (!value) return []
+  try {
+    const rows = JSON.parse(value as string)
+    if (!Array.isArray(rows)) throw new Error('not array')
+    return rows as RevisionEntry[]
+  } catch {
+    throw new HttpError(409, `Không đọc được lịch sử bổ sung; hãy liên hệ ${t(terms, 'donVi')} xử lý ${t(terms, 'hoSo')}`)
+  }
+}
+
+export function revisionVariables(props: FormProperty[], previous: Record<string, unknown>, next: Record<string, unknown>, actor: string, terms: Partial<Terms> = DEFAULT_TERMS): FlowableVariable[] {
+  const revisions = parseRevisions(previous.revisionHistory, terms)
+  if (revisions.length >= 50) throw new HttpError(409, `${T(terms, 'hoSo')} đã bổ sung 50 lần; hãy liên hệ ${t(terms, 'donVi')} xử lý ${t(terms, 'hoSo')}`)
+  const fields = props.filter((p) => p.writable)
+  // Only a "bo-sung" decision takes the snapshot (index.ts); a revise step reached any other way compares with the values
+  // as they stand, not with a snapshot left from an earlier round.
+  let before: Record<string, unknown> = Object.fromEntries(fields.map((p) => [p.id, previous[p.id] ?? '']))
+  if (previous.decision === 'bo-sung' && previous.supplementBefore) {
+    try { before = JSON.parse(previous.supplementBefore as string) as Record<string, unknown> } catch { throw new HttpError(409, 'Không đọc được bản trước khi bổ sung') }
+  }
+  const changes = fields.filter((p) => (before[p.id] ?? '') !== (next[p.id] ?? '')).map((p) => ({
+    id: p.id, name: p.name, before: before[p.id] ?? '', after: next[p.id] ?? '',
+  }))
+  const history = [...revisions, { at: new Date().toISOString(), actor, question: previous.comment ?? '', comment: previous.comment ?? '', changes }]
+  // Typed as the start form types them: a long written as text would compare as text in a gateway or a table.
+  const typed = new Map<string, FlowableVariable>(toVariables(fields.map((p) => ({ ...p, required: false })), next).map((v: FlowableVariable) => [v.name, v]))
+  const strings = {
+    revisionHistory: JSON.stringify(history), supplementChanges: JSON.stringify(changes),
+    aiVerdict: '', aiReview: '', ruleReasons: '', exceptionNote: '', issueError: '', workerError: '', decision: '',
+  }
+  return [
+    ...fields.map((p) => typed.get(p.id) ?? { name: p.id, type: 'string', value: '' }),
+    ...Object.entries(strings).map(([name, value]) => ({ name, type: 'string', value })),
+    { name: 'ruleOk', type: 'boolean', value: false },
+    ...(previous.aiNgoai ? [{ name: 'aiNgoai', type: 'boolean', value: false }] : []),
+  ]
+}

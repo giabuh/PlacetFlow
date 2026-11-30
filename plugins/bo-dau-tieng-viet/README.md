@@ -15,7 +15,7 @@ Bỏ dấu tiếng Việt (đ thành d, Đ thành D, giữ nguyên khoảng tr�
 Chạy thử tại chỗ (cổng riêng của bạn):
 
 ```
-node scripts/plugin-thu.mjs plugins/bo-dau-tieng-viet/plugin.json --port 18801 --input '{"vanBan":"Đường Nguyễn Huệ, Quận 1"}'
+node scripts/plugin-thu.mts plugins/bo-dau-tieng-viet/plugin.json --port 18801 --input '{"vanBan":"Đường Nguyễn Huệ, Quận 1"}'
 ```
 
 Plugin chạy hoàn toàn ngoại tuyến, không gọi mạng (`egress` rỗng). Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

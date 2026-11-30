@@ -1,11 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Process administration: deployed processes, their impact, and the way to the canvas. -->
-<script setup>
-import { ref, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { NAVIGATE, RUN, RELOAD } from '../../core/run.js'
-import { date, dateTime } from '../../core/format.js'
+<script setup lang="ts">
+import { ref, inject, watch, onMounted, type PropType } from 'vue'
+import type { NhapListResponse } from '../../../../server/canvas/types.ts'
+import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
+import type { AdminProcessesResponse, AdminProcessRow, DeadLetterJob, DeadLettersResponse } from '../../../../server/workflow/types.ts'
+import { api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { NAVIGATE, RUN, RELOAD } from '../../core/run.ts'
+import { date, dateTime } from '../../core/format.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -13,72 +16,78 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import TacDong from '../thay-doi/TacDong.vue'
-import { processTitle, roleName } from '../../layout/nav.js'
-import { processHealth } from './admin-health.js'
-import { newDraft, dropNewDraft } from '../canvas/model/session.js'
+import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
+import { processHealth } from './admin-health.ts'
+import { newDraft, dropNewDraft } from '../canvas/model/session.ts'
+
+type AdminRow = Omit<AdminProcessRow, 'name'> & { name?: string }
+type LeftoverDraft = { graph: { process: { name?: string } } }
+type ServerDraft = NhapListResponse['items'][number]
+type ImpactModal = { name: string; result: ThayDoiImpactResponse | null; error: string }
+type StuckModal = { key: string; name: string; items: DeadLettersResponse | null; error: string }
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
-const props = defineProps({ roles: Array, username: { type: String, required: true }, busy: String })
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
+const props = defineProps({ roles: Array as PropType<RoleCatalogItem[] | null>, username: { type: String, required: true }, busy: String })
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
 
-const list = ref([])
+const list = ref<AdminRow[]>([])
 
 // A leftover canvas draft is asked about here, before the canvas opens. Closing the dialog stays on the list.
-const leftover = ref(null)
+const leftover = ref<LeftoverDraft | null>(null)
 const storage = (() => { try { return localStorage } catch { return null } })()
 const create = () => {
-  const draft = newDraft(storage, props.username)
+  const draft = newDraft(storage!, props.username) as LeftoverDraft | null
   if (draft) leftover.value = draft
   else navigate('canvas')
 }
 const resume = () => { leftover.value = null; navigate('canvas', {}, { nhap: 'tiep' }) }
-const discard = () => { dropNewDraft(storage, props.username); leftover.value = null; navigate('canvas') }
+const discard = () => { dropNewDraft(storage!, props.username); leftover.value = null; navigate('canvas') }
 
 // A process that declares no managing group (quanLyNhom) can be changed by every process administrator. Until the role
 // list arrives the cell stays empty, so a role code never shows before its label.
-const managersOf = (row) => {
+const managersOf = (row: AdminRow) => {
   if (!row.managers?.length) return 'Mọi quản trị'
   return props.roles ? row.managers.map((r) => roleName(r, props.roles)).join(', ') : ''
 }
 
 // Drafts an AI assistant built on the server (Task 13's routes); a failed call just leaves the block out.
-const serverDrafts = ref([])
-const loadDrafts = async () => { try { serverDrafts.value = (await api('/admin/canvas/nhap')).items ?? [] } catch { serverDrafts.value = [] } }
-const dropServerDraft = (row) => run('Đang xóa…', async () => {
+const serverDrafts = ref<ServerDraft[]>([])
+const loadDrafts = async () => { try { serverDrafts.value = (await api<NhapListResponse>('/admin/canvas/nhap')).items ?? [] } catch { serverDrafts.value = [] } }
+const dropServerDraft = (row: ServerDraft) => run('Đang xóa…', async () => {
   try { await api(`/admin/canvas/nhap/${encodeURIComponent(row.id)}`, { method: 'DELETE' }) } finally { await loadDrafts() }
 })
 
-const load = () => Promise.all([loadDrafts(), run('Đang tải…', async () => { list.value = await api('/admin/processes') })])
+const load = () => Promise.all([loadDrafts(), run('Đang tải…', async () => { list.value = await api<AdminProcessesResponse>('/admin/processes') as AdminRow[] })])
 
 // "Tác động" of a row: the running version against the one before (GET /api/thay-doi/:key), in a dialog on this page.
 // A process with one version answers 400 with the sentence to show.
-const impact = ref(null) // { name, result, error }
-const openImpact = (row) => run('Đang tải…', async () => {
+const impact = ref<ImpactModal | null>(null) // { name, result, error }
+const openImpact = (row: AdminRow) => run('Đang tải…', async () => {
   impact.value = { name: processTitle(row), result: null, error: '' }
   try {
-    impact.value = { ...impact.value, result: await api(`/thay-doi/${encodeURIComponent(row.key)}`) }
+    impact.value = { ...impact.value!, result: await api<ThayDoiImpactResponse>(`/thay-doi/${encodeURIComponent(row.key)}`) }
   } catch (e) {
-    impact.value = { ...impact.value, error: e?.message || 'Chưa tính được tác động.' }
+    impact.value = { ...impact.value!, error: (e as Error)?.message || 'Chưa tính được tác động.' }
   }
 })
 
 // Stuck automated steps (Flowable dead-letter jobs) of one process: inspect failing step and retry it.
-const stuck = ref(null) // { key, name, items, error }
-const openStuck = (row) => run('Đang tải…', async () => {
+const stuck = ref<StuckModal | null>(null) // { key, name, items, error }
+const openStuck = (row: AdminRow) => run('Đang tải…', async () => {
   stuck.value = { key: row.key, name: processTitle(row), items: null, error: '' }
   try {
-    stuck.value = { ...stuck.value, items: await api(`/admin/processes/${encodeURIComponent(row.key)}/deadletters`) }
+    stuck.value = { ...stuck.value!, items: await api<DeadLettersResponse>(`/admin/processes/${encodeURIComponent(row.key)}/deadletters`) }
   } catch (e) {
-    stuck.value = { ...stuck.value, error: e?.message || 'Chưa đọc được danh sách việc bị kẹt.' }
+    stuck.value = { ...stuck.value!, error: (e as Error)?.message || 'Chưa đọc được danh sách việc bị kẹt.' }
   }
 })
-const retryStuck = (job) => run('Đang thử chạy lại…', async () => {
+const retryStuck = (job: DeadLetterJob) => run('Đang thử chạy lại…', async () => {
   await api(`/admin/deadletters/${encodeURIComponent(job.id)}/retry`, { method: 'POST', body: {} })
   if (stuck.value) {
-    stuck.value = { ...stuck.value, items: await api(`/admin/processes/${encodeURIComponent(stuck.value.key)}/deadletters`) }
+    stuck.value = { ...stuck.value, items: await api<DeadLettersResponse>(`/admin/processes/${encodeURIComponent(stuck.value.key)}/deadletters`) }
   }
-  list.value = await api('/admin/processes')
+  list.value = await api<AdminProcessesResponse>('/admin/processes') as AdminRow[]
 })
 
 const columns = [
@@ -99,7 +108,7 @@ const draftColumns = [
 ]
 
 onMounted(load)
-watch(inject(RELOAD), load)
+watch(inject(RELOAD)!, load)
 </script>
 
 <template>
@@ -116,7 +125,7 @@ watch(inject(RELOAD), load)
         <template #cell-health="{ row }"><UiBadge :tone="processHealth(row).tone">{{ processHealth(row).text }}</UiBadge></template>
         <template #cell-open="{ row }">
           <span class="flex gap-3">
-            <UiButton v-if="row.health?.deadLetters > 0" variant="link" :disabled="!!busy" @click="openStuck(row)">Việc bị kẹt<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
+            <UiButton v-if="(row.health?.deadLetters as number) > 0" variant="link" :disabled="!!busy" @click="openStuck(row)">Việc bị kẹt<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton variant="link" @click="navigate('canvasOpen', { key: row.key })">Mở<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
             <UiButton variant="link" :disabled="!!busy" @click="openImpact(row)">Tác động<span class="sr-only"> {{ processTitle(row) }}</span></UiButton>
           </span>

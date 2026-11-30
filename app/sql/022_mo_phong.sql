@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Policy simulation (app/server/ekg/mo-phong.js): every open request of one budget year and the budgets of that year, read
+-- Policy simulation (app/server/ekg/mo-phong.ts): every open request of one budget year and the budgets of that year, read
 -- from the current graph, for the BFF to run the approval-level tables again with other thresholds and limits. Read only;
 -- the service only, like api.ekg_slice. Safe to run many times.
 

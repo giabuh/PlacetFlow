@@ -43,7 +43,7 @@ if [ "${MCP_ENABLED:-}" = 1 ]; then ./scripts/setup-mcp.sh; fi
 
 # Sample requests for every demo account, once per fresh database; a failed seed leaves the system running.
 if command -v node >/dev/null; then
-  node --env-file=.env scripts/seed-demo.mjs || echo "Cảnh báo: seed dữ liệu mẫu chưa xong; chạy lại: node --env-file=.env scripts/seed-demo.mjs --force" >&2
+  node --env-file=.env scripts/seed-demo.mts || echo "Cảnh báo: seed dữ liệu mẫu chưa xong; chạy lại: node --env-file=.env scripts/seed-demo.mts --force" >&2
 else
   echo "Bỏ qua seed dữ liệu mẫu: chưa cài node." >&2
 fi

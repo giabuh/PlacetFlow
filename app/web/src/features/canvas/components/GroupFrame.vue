@@ -1,12 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The frame of an expanded group (spec 2026-11-11 nhom-khoi §1.3): a soft rounded background behind its members, a header with the
      group's name and a chevron that collapses it. Only the header takes the pointer; the members above it keep theirs. -->
-<script setup>
-import { inject } from 'vue'
+<script setup lang="ts">
+import { inject, type PropType } from 'vue'
+import type { GroupFrameNodeData } from '../model/flow-view.ts'
+import type { CanvasBoardCtx } from './types.ts'
 
 defineOptions({ inheritAttrs: false })
-defineProps({ id: String, data: { type: Object, required: true } })
-const board = inject('canvas-board', null)
+defineProps({ id: String, data: { type: Object as PropType<GroupFrameNodeData>, required: true } })
+const board = inject<CanvasBoardCtx | null>('canvas-board', null)
 </script>
 
 <template>

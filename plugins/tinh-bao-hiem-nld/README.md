@@ -18,5 +18,5 @@ Cơ sở tính BHXH và BHYT là `min(lương, mucTranBhxhBhyt)`; cơ sở tính
 ## Chạy thử
 
 ```
-node scripts/plugin-thu.mjs plugins/tinh-bao-hiem-nld/plugin.json --input '{"luongDongBh":10000000}' --config tyLeBhxh=800 --config tyLeBhyt=150 --config tyLeBhtn=100 --config mucTranBhxhBhyt=36000000 --config mucTranBhtn=90000000
+node scripts/plugin-thu.mts plugins/tinh-bao-hiem-nld/plugin.json --input '{"luongDongBh":10000000}' --config tyLeBhxh=800 --config tyLeBhyt=150 --config tyLeBhtn=100 --config mucTranBhxhBhyt=36000000 --config mucTranBhtn=90000000
 ```

@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The notes that belong to no block (spec §8.2): what the assistant asks the person to read before deploying. -->
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
-import { canvasNoteText } from '../model/assistant.js'
+import { canvasNoteText } from '../model/assistant.ts'
+import type { CanvasAssistantNote } from '../model/types.ts'
 
-defineProps({ notes: { type: Array, required: true }, aiNgoai: Boolean })
+defineProps({ notes: { type: Array as PropType<CanvasAssistantNote[]>, required: true }, aiNgoai: Boolean })
 const emit = defineEmits(['read'])
 </script>
 

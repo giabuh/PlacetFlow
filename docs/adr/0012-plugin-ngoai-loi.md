@@ -5,7 +5,7 @@ Trạng thái: chấp nhận. Sửa đổi ADR [0005](0005-flowable.md): worker 
 
 ## Bối cảnh
 
-Cộng đồng cần thêm khối mới cho khung vẽ (gửi Zalo, đồng bộ kế toán, kiểm mã số thuế, đọc máy vân tay cắm USB) mà không phải tách nhánh mã lõi và không làm yếu những gì lõi cam kết. Trước đây một loại khối nằm cứng ở khoảng 20 chỗ (bảng khối, hình dạng, bộ mã hóa, kiểm tra, chạy thử, kiểm duyệt) và `TOPICS` trong `app/server/workflow/validate.js` là tập cố định, nên người ngoài không thêm được.
+Cộng đồng cần thêm khối mới cho khung vẽ (gửi Zalo, đồng bộ kế toán, kiểm mã số thuế, đọc máy vân tay cắm USB) mà không phải tách nhánh mã lõi và không làm yếu những gì lõi cam kết. Trước đây một loại khối nằm cứng ở khoảng 20 chỗ (bảng khối, hình dạng, bộ mã hóa, kiểm tra, chạy thử, kiểm duyệt) và `TOPICS` trong `app/server/workflow/validate.ts` là tập cố định, nên người ngoài không thêm được.
 
 Hai ràng buộc cũ vẫn đúng: Flowable chỉ BFF được gọi (ADR 0002, 0005; `/workflow-jobs` của cổng không lọc theo topic và lộ mọi biến của quy trình), và danh sách phần tử và biểu thức được phép của bộ kiểm duyệt BPMN không nới ra.
 

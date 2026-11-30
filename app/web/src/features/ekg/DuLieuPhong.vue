@@ -2,14 +2,15 @@
 <!-- "Dữ liệu của phòng tôi" (Liên thông mức 1): the files a unit's head or the person they named answers for, as
      GET /api/lien-thong/cua-toi gives them. Each card says whether reviewers use it, how old it is, the last uploads, who
      uploads; the head registers it here with the form the administrator uses, the AI proposing the columns' meaning. -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed, inject, onMounted, nextTick } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, ROUTE } from '../../core/run.js'
-import { date, number } from '../../core/format.js'
-import { toast } from '../../ui/toast.js'
-import { t, T } from '../../core/terms.js'
-import { stateOf, age, changeText } from './tep.js'
+import type { LienThongCuaToiResponse } from '../../../../server/ekg/types.ts'
+import { api } from '../../core/api.ts'
+import { RUN, ROUTE } from '../../core/run.ts'
+import { date, number } from '../../core/format.ts'
+import { toast } from '../../ui/toast.ts'
+import { t, T } from '../../core/terms.ts'
+import { stateOf, age, changeText } from './tep.ts'
 import ThaTep from './ThaTep.vue'
 import DangKyNguon from './DangKyNguon.vue'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -18,23 +19,25 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
+type MineSource = LienThongCuaToiResponse['nguon'][number]
+
 defineProps({ busy: String })
 const emit = defineEmits(['loaded'])
-const run = inject(RUN)
+const run = inject(RUN)!
 const route = inject(ROUTE, null)
 
-const mine = ref(null)
+const mine = ref<LienThongCuaToiResponse | null>(null)
 const error = ref('')
-const upload = ref(null) // { nguon } or { nguon: null } for a new source
-const registering = ref(null)
+const upload = ref<{ nguon: MineSource | null } | null>(null) // { nguon } or { nguon: null } for a new source
+const registering = ref<MineSource | null>(null)
 
 const load = () => run('Đang tải…', async () => {
   error.value = ''
   try {
-    mine.value = await api('/lien-thong/cua-toi')
+    mine.value = await api<LienThongCuaToiResponse>('/lien-thong/cua-toi')
     emit('loaded', mine.value)
   } catch (e) {
-    error.value = e.message || 'Chưa tải được dữ liệu của phòng.'
+    error.value = (e as Error).message || 'Chưa tải được dữ liệu của phòng.'
   }
 })
 
@@ -49,31 +52,31 @@ onMounted(async () => {
   if (n && n.dangKy !== 'chua-dang-ky') upload.value = { nguon: n }
 })
 
-const staffOf = (unit) => (mine.value?.nhanSu ?? []).filter((s) => s.donVi === unit).map((s) => ({ value: s.ma, label: s.ten }))
-const ownerOptions = (n) => [{ value: '', label: 'Chỉ trưởng phòng', disabled: true }, ...staffOf(n.donVi)]
-const setOwner = (n, username) => run('Đang lưu…', async () => {
+const staffOf = (unit: string) => (mine.value?.nhanSu ?? []).filter((s) => s.donVi === unit).map((s) => ({ value: s.ma, label: s.ten }))
+const ownerOptions = (n: MineSource) => [{ value: '', label: 'Chỉ trưởng phòng', disabled: true }, ...staffOf(n.donVi)]
+const setOwner = (n: MineSource, username: string) => run('Đang lưu…', async () => {
   try {
     await api(`/lien-thong/tep/${encodeURIComponent(n.slug)}/phu-trach`, { method: 'PUT', body: { username } })
   } catch (e) {
-    toast({ title: e.message, tone: 'bad' })
+    toast({ title: (e as Error).message, tone: 'bad' })
     return
   }
   toast({ title: `Đã giao ${staffOf(n.donVi).find((s) => s.value === username)?.label ?? username} phụ trách ${n.ten}` })
   await load()
 })
 
-const template = (n) => run('Đang tải tệp mẫu…', async () => {
-  const blob = await api(`/lien-thong/tep/${encodeURIComponent(n.slug)}/mau`, { raw: true })
+const template = (n: MineSource) => run('Đang tải tệp mẫu…', async () => {
+  const blob = await api<Blob>(`/lien-thong/tep/${encodeURIComponent(n.slug)}/mau`, { raw: true })
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${n.ten}.csv` })
   a.click()
   URL.revokeObjectURL(a.href)
 })
 
 // The registration form of the administrator, given only this source, the units this person heads and the meanings.
-const registry = computed(() => registering.value && {
-  sources: [], links: [], concepts: mine.value.concepts,
-  candidates: [{ view: registering.value.view, nhan: registering.value.ten, phong_ban: registering.value.phongBan, ca_nhan: false, columns: registering.value.columns }],
-  units: mine.value.donVi.map((u) => ({ ...u, coTruong: true })),
+const registry = computed(() => registering.value! && {
+  sources: [], links: [], concepts: mine.value!.concepts,
+  candidates: [{ view: registering.value!.view, nhan: registering.value!.ten, phong_ban: registering.value!.phongBan, ca_nhan: false, columns: registering.value!.columns }],
+  units: mine.value!.donVi.map((u) => ({ ...u, coTruong: true })),
 })
 const done = async () => { upload.value = null; registering.value = null; await load() }
 const heads = computed(() => (mine.value?.donVi ?? []).length > 0)

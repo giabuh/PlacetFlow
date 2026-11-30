@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- The risk bulletin in the team chat (app/server/integrations/chat-notify.js): which item went to which channel and when,
+-- The risk bulletin in the team chat (app/server/integrations/chat-notify.ts): which item went to which channel and when,
 -- so the morning post carries only items that channel has not been told about lately. Only the BFF (app_service) reads
 -- and writes it. Safe to run many times.
 

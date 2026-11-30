@@ -368,7 +368,7 @@ task4=$(wait_task tp.hung "$title4")
 present "the guard has an open task to read" "$task4"
 pdf=$(mktemp)
 curl -s -o "$pdf" -H "Authorization: Bearer ${tokens[nv.minh]}" "$APP/documents/$doc_id/pdf"
-if ADMIN_TOKEN=${tokens[admin]} STAFF_TOKEN=${tokens[nv.minh]} TASK_TOKEN=${tokens[tp.hung]} TASK_ID=$task4 DOC_ID=$doc_id PDF_FILE=$pdf node scripts/wording-guard.mjs; then
+if ADMIN_TOKEN=${tokens[admin]} STAFF_TOKEN=${tokens[nv.minh]} TASK_TOKEN=${tokens[tp.hung]} TASK_ID=$task4 DOC_ID=$doc_id PDF_FILE=$pdf node scripts/wording-guard.mts; then
   check "no school word anywhere" true true
 else
   check "no school word anywhere" true false

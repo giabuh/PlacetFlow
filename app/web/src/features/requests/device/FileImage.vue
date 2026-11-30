@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- An uploaded image. /api/files needs the bearer token, so the bytes are fetched and shown from an object URL. -->
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, ref, watchEffect } from 'vue'
-import { api } from '../../../core/api.js'
-import { fileUrl } from './capture.js'
+import { api } from '../../../core/api.ts'
+import { fileUrl } from './capture.ts'
 
 const props = defineProps({ fileKey: { type: String, required: true }, alt: { type: String, default: 'Ảnh đã tải lên' }, thumb: Boolean, task: { type: String, default: '' } })
 const url = ref('')
@@ -15,7 +15,7 @@ watchEffect(async () => {
   const path = fileUrl(key, props.task)
   failed.value = false
   try {
-    const blob = await api(path)
+    const blob = await api<Blob>(path)
     if (key !== props.fileKey || gone) return
     if (live) URL.revokeObjectURL(live)
     live = url.value = URL.createObjectURL(blob)

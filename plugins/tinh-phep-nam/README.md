@@ -18,8 +18,8 @@ Tính số ngày phép năm theo Điều 113-114 Bộ luật Lao động 2019. �
 ## Chạy thử
 
 ```
-node --test plugins/tinh-phep-nam/logic.test.mjs
-node scripts/plugin-thu.mjs plugins/tinh-phep-nam/plugin.json --port 18802 --input '{"ngayVaoLam":"2019-03-15"}' --config soNgayCoBan=12
+node --test plugins/tinh-phep-nam/logic.test.mts
+node scripts/plugin-thu.mts plugins/tinh-phep-nam/plugin.json --port 18802 --input '{"ngayVaoLam":"2019-03-15"}' --config soNgayCoBan=12
 ```
 
 Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

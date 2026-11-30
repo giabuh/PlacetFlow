@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "target": "es2022",
+    "module": "nodenext",
+    "lib": ["es2024"],
+    "typeRoots": ["./app/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["scripts/**/*.mts", "plugins/**/*.mts"]
+}

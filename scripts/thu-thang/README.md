@@ -9,22 +9,22 @@ Công cụ cho đợt thử vận hành của "Công ty TNHH Thương mại An P
 ```bash
 OUT=/đường/dẫn/thư-mục-kết-quả
 # 1. Công ty giả: nhan-vien.csv (cột của `import-csv.sh ns_can_bo`), don-vi.csv (`ns_don_vi`), cong-ty.json
-node scripts/thu-thang/cong-ty.mjs --seed 2411 --out $OUT
+node scripts/thu-thang/cong-ty.mts --seed 2411 --out $OUT
 scripts/import-csv.sh ns_don_vi $OUT/don-vi.csv && scripts/import-csv.sh ns_can_bo $OUT/nhan-vien.csv
 # Tài khoản đăng nhập vẫn phải tạo ở trang Người dùng (mật khẩu = DEMO_USER_PASSWORD).
 
 # 2. Xem kế hoạch của một ngày (không gọi API)
-node scripts/thu-thang/ke-hoach.mjs --seed 2411 --ngay 4 --cong-ty $OUT/cong-ty.json
+node scripts/thu-thang/ke-hoach.mts --seed 2411 --ngay 4 --cong-ty $OUT/cong-ty.json
 
 # 3. Chạy khô: lấy token của nv.mkt và tp.mkt, đọc danh mục quy trình và hộp việc, in kế hoạch; không ghi gì
-node scripts/thu-thang/chay-ngay.mjs --ngay 4 --kho --out $OUT
+node scripts/thu-thang/chay-ngay.mts --ngay 4 --kho --out $OUT
 
 # 4. Chạy thật một ngày
-node scripts/thu-thang/chay-ngay.mjs --ngay 4 --seed 2411 --base http://localhost:19080 --cong-ty $OUT/cong-ty.json --out $OUT
+node scripts/thu-thang/chay-ngay.mts --ngay 4 --seed 2411 --base http://localhost:19080 --cong-ty $OUT/cong-ty.json --out $OUT
 
 # 5. Tổng hợp
-node scripts/thu-thang/tong-hop.mjs --out $OUT --ngay 4     # tong-hop-ngay-4.md
-node scripts/thu-thang/tong-hop.mjs --out $OUT              # mọi ngày + tong-hop-thang.md
+node scripts/thu-thang/tong-hop.mts --out $OUT --ngay 4     # tong-hop-ngay-4.md
+node scripts/thu-thang/tong-hop.mts --out $OUT              # mọi ngày + tong-hop-thang.md
 ```
 
 Mật khẩu lấy từ biến môi trường `DEMO_USER_PASSWORD`, không có thì đọc `.env` của worktree; không bao giờ in ra hay ghi vào nhật ký.
@@ -48,7 +48,7 @@ Việc không làm được (người đó không được bắt đầu quy trì
 
 ## Bước cần passkey
 
-Khi `GET /api/tasks/:id` báo `needsPasskey: true`, `chay-ngay.mjs` gọi `passkey.mjs`: một trình duyệt Playwright (một ngữ cảnh một lúc) với
+Khi `GET /api/tasks/:id` báo `needsPasskey: true`, `chay-ngay.mts` gọi `passkey.mts`: một trình duyệt Playwright (một ngữ cảnh một lúc) với
 bộ xác thực ảo CDP (`WebAuthn.addVirtualAuthenticator`, ctap2/internal, khóa thường trú, đã xác minh người dùng), đăng nhập, lần đầu thì đăng ký
 passkey ở trang "Passkey của tôi", rồi quyết định ngay trên giao diện để web tự xác thực lại (step-up). Khóa ảo của mỗi người lưu ở
 `<out>/passkey/<người>.json` và nạp lại ở lần sau. Playwright lấy từ `PLAYWRIGHT_DIR` (bắt buộc: một thư mục ngoài repo đã chạy `npm i playwright && npx playwright install chromium`), không nằm trong repo.
@@ -61,5 +61,5 @@ passkey ở trang "Passkey của tôi", rồi quyết định ngay trên giao di
 ## Kiểm thử
 
 ```bash
-cd app && node --test '../scripts/thu-thang/__tests__/*.test.mjs'
+cd app && node --test '../scripts/thu-thang/__tests__/*.test.mts'
 ```

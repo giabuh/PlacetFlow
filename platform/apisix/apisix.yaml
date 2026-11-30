@@ -72,7 +72,7 @@ plugin_configs:
                   local m, u = ctx.var.request_method, ctx.var.uri:gsub("^/identity", "")
                   local uuid = "^/users/([0-9a-f%-]+)"
                   local function id() local c = u:match(uuid .. "$") or u:match(uuid .. "/"); return c and #c == 36 end
-                  -- A write carries only the keys the BFF sends (org/users.js, org/units.js, plugins/keycloak.js): Keycloak also
+                  -- A write carries only the keys the BFF sends (org/users.ts, org/units.ts, plugins/keycloak.ts): Keycloak also
                   -- honours composites on POST /roles (a role bundling this account's manage-realm/manage-users, mapped to anyone)
                   -- and attributes, credentials or groups on users. Returns the decoded body, or nil.
                   local function body_of(keys)
@@ -88,7 +88,7 @@ plugin_configs:
                     local b = body_of(USER)
                     return b ~= nil and type(b.username) == "string" and not b.username:lower():match("^%s*service%-account%-")
                   end
-                  -- Plugin clients (BFF, plugins/keycloak.js): the gateway lets this token reach only clients named plugin-<id>.
+                  -- Plugin clients (BFF, plugins/keycloak.ts): the gateway lets this token reach only clients named plugin-<id>.
                   local pid = "^plugin%-[a-z0-9%-]+$"
                   local function new_client()
                     local b = body_of({ id = true, clientId = true, publicClient = true, serviceAccountsEnabled = true,
@@ -119,7 +119,7 @@ plugin_configs:
                     or (m == "POST" and u == "/clients" and new_client())
                     or (m == "GET" and u:match("^/clients/plugin%-[a-z0-9%-]+/service%-account%-user$"))
                     or ((m == "GET" or m == "POST") and u:match("^/clients/plugin%-[a-z0-9%-]+/client%-secret$"))
-                    -- Uninstall (plugins/keycloak.js remove): no body, and only a path named plugin-<id>, so realm-management, account and
+                    -- Uninstall (plugins/keycloak.ts remove): no body, and only a path named plugin-<id>, so realm-management, account and
                     -- every other client are out of reach. The gateway cannot see the clientId of the client behind a path; the BFF's
                     -- plugin- prefix check on the clientId it looked up is the real guard, and plugin clients use id = clientId.
                     or (m == "DELETE" and u:match("^/clients/plugin%-[a-z0-9%-]+$") and (core.request.get_body() or "") == "")
@@ -296,7 +296,7 @@ routes:
             end
     upstream: { type: roundrobin, nodes: { "mattermost:8065": 1 } }
 
-  # The app's internal routes (Mattermost calls /noi-bo/* inside the Docker network, server/tro-ly/chat.js); never public.
+  # The app's internal routes (Mattermost calls /noi-bo/* inside the Docker network, server/tro-ly/chat.ts); never public.
   - id: noi-bo-blocked
     uris: ["/noi-bo", "/noi-bo/*"]
     priority: 10

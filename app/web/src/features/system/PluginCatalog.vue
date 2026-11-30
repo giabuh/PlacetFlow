@@ -1,12 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Plugin catalog tab: signed catalogs, install from a catalog or a URL, offline bundle. The server does every check; this page only shows its answers. -->
-<script setup>
-import { ref, computed, inject, onMounted, nextTick } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { shortDateTime } from '../../core/format.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
+<script setup lang="ts">
+import { ref, computed, inject, onMounted, nextTick, type PropType } from 'vue'
+import type { CatalogListedEntry, CatalogSummary, PluginCatalogImportResponse, PluginCatalogRefreshResponse, PluginCatalogResponse, PluginInstallResponse, PluginManifest, PluginPreviewResponse, PluginUsedProcess, RunSnippetResult } from '../../../../server/plugins/types.ts'
+import { api } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
+import { RUN } from '../../core/run.ts'
+import { shortDateTime } from '../../core/format.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -14,16 +16,30 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
-import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.js'
-import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged, replaceContainerNote } from './plugin-catalog.js'
-import { t } from '../../core/terms.js'
+import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.ts'
+import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, shortSha, sourceChanged, replaceContainerNote } from './plugin-catalog.ts'
+import { t } from '../../core/terms.ts'
 
-const props = defineProps({ busy: String, focus: String })
+type FailureView = { message: string; code?: string; list: string[] }
+type CatalogTarget = { mode: 'catalog'; entry: CatalogListedEntry }
+type InstallTarget = CatalogTarget | { mode: 'url'; entry?: CatalogListedEntry }
+type ValidPreview = PluginPreviewResponse & { manifest: PluginManifest; upgrade: NonNullable<PluginPreviewResponse['upgrade']> }
+type InstallResultView = {
+  id: string
+  clientId: string
+  secret?: string | null
+  message?: string
+  run?: RunSnippetResult & Record<string, string | null | undefined>
+  upgrade: boolean
+  replaceContainer?: true
+}
+
+const props = defineProps({ busy: String, focus: String as PropType<string | null> })
 const emit = defineEmits(['changed'])
-const run = inject(RUN)
+const run = inject(RUN)!
 
-const entries = ref([])
-const catalogs = ref([])
+const entries = ref<CatalogListedEntry[]>([])
+const catalogs = ref<CatalogSummary[]>([])
 const loaded = ref(false)
 const pageError = ref('')
 const q = ref('')
@@ -40,21 +56,21 @@ async function showFocus() {
   if (!l.plugin || l.missing) return
   q.value = l.plugin
   await nextTick()
-  ;[...document.querySelectorAll('[data-plugin-entry]')].find((el) => el.dataset.pluginEntry === l.plugin && el.offsetParent)?.scrollIntoView({ block: 'center' })
+  ;[...document.querySelectorAll<HTMLElement>('[data-plugin-entry]')].find((el) => el.dataset.pluginEntry === l.plugin && el.offsetParent)?.scrollIntoView({ block: 'center' })
 }
-const take = (r) => { entries.value = r.entries; catalogs.value = r.catalogs; loaded.value = true; pageError.value = ''; showFocus() }
+const take = (r: PluginCatalogResponse) => { entries.value = r.entries; catalogs.value = r.catalogs; loaded.value = true; pageError.value = ''; showFocus() }
 const load = () => run('Đang tải danh mục…', async () => {
   importError.value = ''
-  try { take(await api('/admin/plugins/catalog')) } catch (e) { pageError.value = e.message }
+  try { take(await api<PluginCatalogResponse>('/admin/plugins/catalog')) } catch (e) { pageError.value = (e as Error).message }
 })
 const refresh = () => run('Đang làm mới danh mục…', async () => {
   importError.value = ''
   try {
-    const r = await api('/admin/plugins/catalog/refresh', { method: 'POST' })
+    const r = await api<PluginCatalogRefreshResponse>('/admin/plugins/catalog/refresh', { method: 'POST' })
     take(r)
     const bad = (r.results ?? []).filter((x) => x.ok === false)
     toast(bad.length ? { title: 'Có danh mục chưa làm mới được', message: bad.map((x) => x.error).join('; '), tone: 'bad' } : { title: 'Đã làm mới danh mục' })
-  } catch (e) { pageError.value = e.message }
+  } catch (e) { pageError.value = (e as Error).message }
 })
 
 const columns = [
@@ -66,49 +82,49 @@ const columns = [
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
 
-const failure = (e) => ({ message: e.message, code: e.body?.code, list: e.body?.problems ?? (e.body?.usedBy ?? []).map((p) => p.name || p.key) })
+const failure = (e: ApiError): FailureView => ({ message: e.message, code: e.body?.code, list: (e.body?.problems as string[] | undefined) ?? ((e.body?.usedBy as PluginUsedProcess[] | undefined) ?? []).map((p) => p.name || p.key) })
 
 // --- install dialog: target is { mode: 'catalog', entry } or { mode: 'url' } ---
-const target = ref(null)
+const target = ref<InstallTarget | null>(null)
 const url = ref('')
-const preview = ref(null)
+const preview = ref<PluginPreviewResponse | null>(null)
 const confirmUnsigned = ref(false)
 const replaceSource = ref(false)
-const installError = ref(null)
+const installError = ref<FailureView | null>(null)
 const state = computed(() => (preview.value ? installState(preview.value) : null))
-const lines = computed(() => (state.value && state.value !== 'invalid' ? permissionLines(preview.value.manifest) : []))
+const lines = computed(() => (state.value && state.value !== 'invalid' ? permissionLines(preview.value!.manifest!) : []))
 const isUrl = computed(() => target.value?.mode === 'url')
 const needsReplace = computed(() => (target.value?.entry && actionOf(target.value.entry) === 'thay-nguon') || sourceChanged(preview.value, installError.value))
 
-function openCatalog(entry) { target.value = { mode: 'catalog', entry }; preview.value = null; installError.value = null; confirmUnsigned.value = false; replaceSource.value = false; previewNow() }
+function openCatalog(entry: CatalogListedEntry) { target.value = { mode: 'catalog', entry }; preview.value = null; installError.value = null; confirmUnsigned.value = false; replaceSource.value = false; previewNow() }
 function openUrl() { target.value = { mode: 'url' }; url.value = ''; preview.value = null; installError.value = null; confirmUnsigned.value = false; replaceSource.value = false }
 const closeInstall = () => { target.value = null }
 const edited = () => { preview.value = null; installError.value = null; confirmUnsigned.value = false }
 
-const idVersion = () => ({ id: target.value.entry.id, version: target.value.entry.version, catalog: target.value.entry.catalog.url })
+const idVersion = () => ({ id: target.value!.entry!.id, version: target.value!.entry!.version, catalog: target.value!.entry!.catalog.url })
 const previewNow = () => run('Đang xem trước…', async () => {
   installError.value = null
   try {
     preview.value = isUrl.value
-      ? await api('/admin/plugins/url/preview', { method: 'POST', body: { url: url.value.trim() } })
-      : await api('/admin/plugins/catalog/preview', { method: 'POST', body: idVersion() })
-  } catch (e) { installError.value = failure(e) }
+      ? await api<PluginPreviewResponse>('/admin/plugins/url/preview', { method: 'POST', body: { url: url.value.trim() } })
+      : await api<PluginPreviewResponse>('/admin/plugins/catalog/preview', { method: 'POST', body: idVersion() })
+  } catch (e) { installError.value = failure(e as ApiError) }
 })
 
-const result = ref(null) // { id, clientId, secret, message, run }
+const result = ref<InstallResultView | null>(null) // { id, clientId, secret, message, run }
 const doInstall = () => run('Đang cài…', async () => {
   installError.value = null
   try {
     const done = isUrl.value
-      ? await api('/admin/plugins/url/install', { method: 'POST', body: { url: url.value.trim(), confirmUnsigned: confirmUnsigned.value, ...(replaceSource.value ? { replaceSource: true } : {}) } })
-      : await api('/admin/plugins/catalog/install', { method: 'POST', body: { ...idVersion(), ...(replaceSource.value ? { replaceSource: true } : {}) } })
+      ? await api<PluginInstallResponse>('/admin/plugins/url/install', { method: 'POST', body: { url: url.value.trim(), confirmUnsigned: confirmUnsigned.value, ...(replaceSource.value ? { replaceSource: true } : {}) } })
+      : await api<PluginInstallResponse>('/admin/plugins/catalog/install', { method: 'POST', body: { ...idVersion(), ...(replaceSource.value ? { replaceSource: true } : {}) } })
     target.value = null
     if (installOutcome(done) === 'upgrade') toast({ title: `Đã cập nhật ${done.plugin.id} lên ${done.plugin.version}`, message: 'Secret hiện tại vẫn dùng được.' })
     const upgrade = installOutcome(done) === 'upgrade'
     result.value = upgrade && !done.run?.docker && !done.replaceContainer ? null : { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message, run: done.run, upgrade, replaceContainer: done.replaceContainer }
     emit('changed')
     await load()
-  } catch (e) { installError.value = failure(e) }
+  } catch (e) { installError.value = failure(e as ApiError) }
 })
 const onConfirm = () => (preview.value ? doInstall() : previewNow())
 
@@ -119,27 +135,27 @@ const confirmDisabled = computed(() => {
 })
 
 // --- after install: secret once + run snippet, copy buttons ---
-async function copy(text, what) {
-  try { await navigator.clipboard.writeText(text); toast({ title: `Đã sao chép ${what}` }) } catch {
+async function copy(text: string | null | undefined, what: string) {
+  try { await navigator.clipboard.writeText(text!); toast({ title: `Đã sao chép ${what}` }) } catch {
     toast({ title: 'Không sao chép được', message: 'Hãy chọn nội dung và sao chép bằng tay.', tone: 'bad' })
   }
 }
 
 // --- offline bundle ---
 const importError = ref('')
-async function importBundle(e) {
-  const file = e.target.files?.[0]
-  e.target.value = ''
+async function importBundle(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  ;(e.target as HTMLInputElement).value = ''
   if (!file) return
   importError.value = ''
   await run('Đang nhập gói…', async () => {
-    let bundle
+    let bundle: unknown
     try { bundle = JSON.parse(await file.text()) } catch { importError.value = 'Tệp không phải JSON hợp lệ. Hãy chọn đúng gói danh mục ngoại tuyến.'; return }
     try {
-      const r = await api('/admin/plugins/catalog/import', { method: 'POST', body: bundle })
+      const r = await api<PluginCatalogImportResponse>('/admin/plugins/catalog/import', { method: 'POST', body: bundle })
       toast({ title: 'Đã nhập gói ngoại tuyến', message: r.catalog?.name ? `Danh mục: ${r.catalog.name}` : undefined })
-      take(await api('/admin/plugins/catalog'))
-    } catch (err) { importError.value = err.message }
+      take(await api<PluginCatalogResponse>('/admin/plugins/catalog'))
+    } catch (err) { importError.value = (err as Error).message }
   })
 }
 
@@ -200,7 +216,7 @@ onMounted(load)
     </UiPanel>
   </div>
 
-  <UiDialog :open="!!target" wide :title="isUrl ? 'Cài từ đường dẫn' : `${target?.entry.title ?? ''}`"
+  <UiDialog :open="!!target" wide :title="isUrl ? 'Cài từ đường dẫn' : `${(target as CatalogTarget | null)?.entry.title ?? ''}`"
     :confirm-label="preview ? (state === 'upgrade' || state === 'major-blocked' ? 'Cập nhật' : 'Cài') : 'Xem trước'"
     :confirm-disabled="confirmDisabled" :busy="!!busy" @close="closeInstall" @confirm="onConfirm">
     <div class="flex flex-col gap-3">
@@ -218,19 +234,19 @@ onMounted(load)
       <UiAlert v-if="state === 'invalid'" tone="error">
         <p class="font-medium">Bản kê khai chưa hợp lệ:</p>
         <ul class="mt-1.5 list-disc pl-5">
-          <li v-for="p in preview.problems" :key="p">{{ p }}</li>
+          <li v-for="p in (preview as PluginPreviewResponse).problems" :key="p">{{ p }}</li>
         </ul>
       </UiAlert>
       <template v-else-if="state">
         <div class="rounded-card border border-ash px-3.5 py-3">
           <p class="flex flex-wrap items-center gap-2 font-medium">
-            {{ preview.manifest.title }}
-            <span class="font-mono text-small text-fog">{{ preview.manifest.id }}@{{ preview.manifest.version }}</span>
-            <UiBadge :tone="state === 'new' ? 'good' : 'wait'">{{ state === 'new' ? 'Cài mới' : `Cập nhật từ ${preview.upgrade.from}` }}</UiBadge>
+            {{ (preview as ValidPreview).manifest.title }}
+            <span class="font-mono text-small text-fog">{{ (preview as ValidPreview).manifest.id }}@{{ (preview as ValidPreview).manifest.version }}</span>
+            <UiBadge :tone="state === 'new' ? 'good' : 'wait'">{{ state === 'new' ? 'Cài mới' : `Cập nhật từ ${(preview as ValidPreview).upgrade.from}` }}</UiBadge>
           </p>
-          <p v-if="preview.manifest.description" class="mt-1 text-small text-fog">{{ preview.manifest.description }}</p>
-          <p v-if="preview.catalog" class="mt-2 text-small text-fog">
-            Danh mục <b>{{ preview.catalog.name }}</b> · khoá ký <span class="font-mono">{{ preview.catalog.keyId }}</span> · sha256 <span class="font-mono">{{ shortSha(preview.catalog.sha256) }}</span>
+          <p v-if="(preview as ValidPreview).manifest.description" class="mt-1 text-small text-fog">{{ (preview as ValidPreview).manifest.description }}</p>
+          <p v-if="(preview as ValidPreview).catalog" class="mt-2 text-small text-fog">
+            Danh mục <b>{{ ((preview as ValidPreview).catalog as NonNullable<PluginPreviewResponse['catalog']>).name }}</b> · khoá ký <span class="font-mono">{{ ((preview as ValidPreview).catalog as NonNullable<PluginPreviewResponse['catalog']>).keyId }}</span> · sha256 <span class="font-mono">{{ shortSha(((preview as ValidPreview).catalog as NonNullable<PluginPreviewResponse['catalog']>).sha256) }}</span>
           </p>
           <p class="mt-2.5 text-small font-semibold">Plugin này được phép:</p>
           <ul class="mt-1 list-disc pl-5 text-body">
@@ -240,7 +256,7 @@ onMounted(load)
         <UiAlert v-if="state === 'major-blocked'" tone="wait">
           Đây là phiên bản lớn mới. Nếu còn {{ t('quyTrinh') }} đang dùng phiên bản lớn cũ, việc cập nhật sẽ bị từ chối cho tới khi chúng được chuyển sang phiên bản mới.
         </UiAlert>
-        <UiAlert v-for="w in preview.warnings ?? []" :key="w" tone="wait">{{ w }}</UiAlert>
+        <UiAlert v-for="w in (preview as PluginPreviewResponse).warnings ?? []" :key="w" tone="wait">{{ w }}</UiAlert>
         <label v-if="needsReplace" class="flex items-start gap-2 text-body">
           <input v-model="replaceSource" type="checkbox" class="mt-1 size-4" />
           <span>Thay nguồn cài đặt</span>

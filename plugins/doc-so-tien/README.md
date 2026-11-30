@@ -15,7 +15,7 @@ Thẻ: ke-toan
 Chạy thử tại chỗ (cổng riêng của bạn):
 
 ```
-node scripts/plugin-thu.mjs plugins/doc-so-tien/plugin.json --port 18801 --input '{"soTien":1200000}' --config cachDocLinh=linh
+node scripts/plugin-thu.mts plugins/doc-so-tien/plugin.json --port 18801 --input '{"soTien":1200000}' --config cachDocLinh=linh
 ```
 
 Plugin chạy hoàn toàn ngoại tuyến, không gọi mạng (`egress` rỗng). Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

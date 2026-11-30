@@ -47,22 +47,22 @@ Xóa hoặc để trống cả ba biến `WEB_ASSISTANT_LLM_PROVIDER`, `WEB_ASSI
 
 | Luồng / Lời gọi | Provider thực thi | Ghi chú bộ nhớ đệm & quyền |
 |---|---|---|
-| Trợ lý web — câu chức năng, quyền, điều kiện duyệt nhanh (`kha-nang.js`) | **Luật (0 lượt AI)** | Không gọi model, không quét `/api/tasks` |
+| Trợ lý web — câu chức năng, quyền, điều kiện duyệt nhanh (`kha-nang.ts`) | **Luật (0 lượt AI)** | Không gọi model, không quét `/api/tasks` |
 | Trợ lý web — chuẩn bị ngữ cảnh trang (`docTrang`: `hop-viec`, `ho-so`, `tong-quan`) | **Không gọi AI (0 lượt AI)** | Đọc `/api/tasks/:id/impact?gon=1` và `/api/ban-tin?gon=1` nên bỏ qua tóm tắt AI thừa; `readAs` nhớ đệm trong cùng lượt |
 | Trợ lý web — hỏi đáp (`hoi-dap-plan`, `hoi-dap-answer`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Dữ liệu vẫn đọc theo quyền RLS của người hỏi; không dùng cache kết quả hỏi đáp |
 | Trợ lý web — soạn/sửa nháp (`chon_quy_trinh`, `draftForm`, `cap_nhat_nhap`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Chỉ tạo/cập nhật bản nháp; sửa 1 mục rõ ràng chạy bằng luật (0 AI); người dùng tự kiểm và bấm Gửi |
-| Trợ lý web — phân loại việc (`phan-loai.js`) và soạn yêu cầu bổ sung (`soan-y-kien`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Gọi nội bộ `/api/tasks/:id/clarification` kèm token tiến trình không giả mạo được; vẫn kiểm quyền `allowedTask` + `isReview` |
+| Trợ lý web — phân loại việc (`phan-loai.ts`) và soạn yêu cầu bổ sung (`soan-y-kien`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Gọi nội bộ `/api/tasks/:id/clarification` kèm token tiến trình không giả mạo được; vẫn kiểm quyền `allowedTask` + `isReview` |
 | Tìm kiếm ngữ nghĩa (`EMBED_MODEL`, `embeddinggemma`) | **Ollama tại chỗ (`EMBED_URL`)** | Vector hóa không gửi văn bản ra ngoài |
 | Trợ lý trên Chat nội bộ (Mattermost `troLyChat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Tách khỏi cấu hình Trợ lý web |
 | Sàng lọc hồ sơ (`ai-screen`, `POST /api/agent/preflight`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Toàn bộ chữ hồ sơ và chữ PDF ở lại máy chủ |
 | AI vẽ quy trình (`POST /api/admin/builder/suggest`) & gợi ý gói (`goi/de-xuat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | `goi/de-xuat` có cache SHA-256 trong bộ nhớ (lần 2 trùng tệp = 0 lượt AI) |
 | Nút **Điền giúp** trên biểu mẫu (`POST /api/processes/:id/draft`) & nút **Gợi ý câu hỏi** trên trang duyệt (`POST /api/tasks/:id/clarification` trực tiếp) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Không bị ảnh hưởng bởi cấu hình Trợ lý web |
-| Tóm tắt bảng tác động (`GET /api/tasks/:id/impact`) & bản tin (`GET /api/ban-tin`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Có bộ nhớ đệm trong `narrate.js` (tối đa 200 mục): lần đầu gọi Ollama, lần sau trùng yếu tố trả từ cache (**0 lượt AI**) |
+| Tóm tắt bảng tác động (`GET /api/tasks/:id/impact`) & bản tin (`GET /api/ban-tin`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Có bộ nhớ đệm trong `narrate.ts` (tối đa 200 mục): lần đầu gọi Ollama, lần sau trùng yếu tố trả từ cache (**0 lượt AI**) |
 
 ### Phạm vi dữ liệu gửi ra ngoài khi chỉ bật Haiku cho Trợ lý web
 
 - **Có gửi tới Anthropic:** câu hỏi của người dùng trên Trợ lý web và lượt hội thoại trước (`truoc`), danh mục tên/mã đơn vị–quy trình–loại chi–nhà cung cấp người đó được xem (khóa nhà cung cấp đã ẩn thành `ncc-<n>`), các dữ kiện đồ thị/trang đã lọc qua danh sách trắng theo quyền RLS của người hỏi, tên/mô tả/biểu mẫu các quy trình người đó được phép gửi (khi soạn/sửa nháp), và các trường hồ sơ đã lọc danh sách trắng cùng ý hướng của người duyệt (khi dùng Trợ lý web soạn yêu cầu bổ sung).
-- **Không gửi tới Anthropic (ở lại máy chủ):** nội dung tệp PDF đính kèm và bước sàng lọc `ai-screen`, toàn bộ hội thoại Mattermost, mô tả quy trình trong AI vẽ quy trình và gói cài đặt, văn bản dùng để vector hóa (`EMBED_MODEL`), tóm tắt tác động/bản tin của màn hình, mật khẩu/khóa API/số tài khoản gốc của nhà cung cấp/tên đăng nhập người gửi, và mọi câu trả lời bằng luật (`kha-nang.js`).
+- **Không gửi tới Anthropic (ở lại máy chủ):** nội dung tệp PDF đính kèm và bước sàng lọc `ai-screen`, toàn bộ hội thoại Mattermost, mô tả quy trình trong AI vẽ quy trình và gói cài đặt, văn bản dùng để vector hóa (`EMBED_MODEL`), tóm tắt tác động/bản tin của màn hình, mật khẩu/khóa API/số tài khoản gốc của nhà cung cấp/tên đăng nhập người gửi, và mọi câu trả lời bằng luật (`kha-nang.ts`).
 - **Xử lý sự cố khóa/mạng:** nếu đặt `WEB_ASSISTANT_LLM_PROVIDER=anthropic` nhưng thiếu `ANTHROPIC_API_KEY`, máy chủ từ chối ngay trong bộ nhớ (không mở kết nối mạng ra ngoài, ghi một cảnh báo khởi động), Trợ lý web hạ về câu mẫu/biểu mẫu trống an toàn; mất mạng tới Anthropic xử lý tương tự. Trong cả hai tình huống, các câu luật của Trợ lý web và toàn bộ tính năng hệ thống trên Ollama (Mattermost, sàng lọc, AI vẽ quy trình) vẫn chạy bình thường.
 
 ## Tên và từ ngữ của tổ chức
@@ -71,7 +71,7 @@ Dùng được ngay với các từ chuẩn, không cần cấu hình gì trư�
 
 - Văn bản do AI viết không đổi theo từ ngữ: màn hình có thể ghi "phiếu yêu cầu" trong khi lý do của AI ghi "hồ sơ"; lời nhắc của AI được giữ nguyên như đã đo.
 - Trang đăng nhập không hiện tên tổ chức.
-- Trang kiểm chứng công khai và các thông báo chỉ dành cho quản trị (`validate.js`, `ownership.js`, `deploy.js`) giữ từ mặc định.
+- Trang kiểm chứng công khai và các thông báo chỉ dành cho quản trị (`validate.ts`, `ownership.ts`, `deploy.ts`) giữ từ mặc định.
 - Ai giữ vai trò `ban-giam-doc` cũng điều khiển màn hình này, tức tên được niêm phong trên giấy mới.
 - Nếu đọc cấu hình lỗi đúng lúc cấp giấy, bước `issue` bị từ chối và đề nghị quay về người duyệt; không có thử lại tự động.
 - Hai cột "trong 7 ngày" của `dinh_muc_con_lai` chỉ đếm `duyet-to-trinh`, nên không được đăng ký cho tổ chức khác.
@@ -252,7 +252,7 @@ claude mcp add --transport http placetflow http://localhost:9080/mcp --client-id
 
 Rồi trong Claude Code dùng `/mcp`, chọn `placetflow` và đăng nhập bằng tài khoản PlacetFlow. Tên cờ có thể đổi theo phiên bản: kiểm bằng `claude mcp add --help`.
 
-**Kiểm.** `./scripts/smoke.sh` có thêm ba phép kiểm cửa khi `MCP_ENABLED=1` (`/mcp` không token trả `401`, đường dẫn metadata trả `200`, token web của người dùng trên `/mcp` trả `401`). `node --env-file=.env scripts/e2e-mcp.mjs [--tools=21]` chạy trọn đường đăng nhập (PKCE, qua màn hình đồng ý) bằng một tài khoản thử rồi gọi `tools/list` và `hom_nay`, kiểm token MCP bị từ chối ở `/api/me`, `/data/*` và API tài khoản Keycloak, so danh sách công cụ của từng vai trò, và chạy một thẻ web (token MCP bị `403`, token web được `200`, rồi trả cấu hình về như cũ); đổi tài khoản bằng biến `MCP_E2E_USER`.
+**Kiểm.** `./scripts/smoke.sh` có thêm ba phép kiểm cửa khi `MCP_ENABLED=1` (`/mcp` không token trả `401`, đường dẫn metadata trả `200`, token web của người dùng trên `/mcp` trả `401`). `node --env-file=.env scripts/e2e-mcp.mts [--tools=21]` chạy trọn đường đăng nhập (PKCE, qua màn hình đồng ý) bằng một tài khoản thử rồi gọi `tools/list` và `hom_nay`, kiểm token MCP bị từ chối ở `/api/me`, `/data/*` và API tài khoản Keycloak, so danh sách công cụ của từng vai trò, và chạy một thẻ web (token MCP bị `403`, token web được `200`, rồi trả cấu hình về như cũ); đổi tài khoản bằng biến `MCP_E2E_USER`.
 
 ## Webhook ra
 

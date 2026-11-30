@@ -15,7 +15,7 @@ Cắt khoảng trắng, viết thường toàn bộ địa chỉ email và kiể
 Chạy thử tại chỗ (cổng riêng của bạn):
 
 ```
-node scripts/plugin-thu.mjs plugins/email-chuan-hoa/plugin.json --port 18801 --input '{"email":" Nguyen.Van@Example.COM "}'
+node scripts/plugin-thu.mts plugins/email-chuan-hoa/plugin.json --port 18801 --input '{"email":" Nguyen.Van@Example.COM "}'
 ```
 
 Plugin chạy hoàn toàn ngoại tuyến, không gọi mạng (`egress` rỗng). Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

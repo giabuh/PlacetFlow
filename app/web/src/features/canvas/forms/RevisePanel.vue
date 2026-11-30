@@ -1,25 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The revise block in the sidebar: the chosen start fields as a read-only list; openSetup opens the field picker. -->
-<script setup>
+<script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
-import { formProps } from './form-props.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { T, t } from '../../../core/terms.js'
-import { titleOf } from '../model/blocks.js'
+import type { ReviseNode, StartNode } from '../model/types.ts'
+import { formProps, type FocusTarget, type FormProps } from './form-props.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import { T, t } from '../../../core/terms.ts'
+import { titleOf } from '../model/blocks.ts'
 import ReviseFieldPicker from '../components/ReviseFieldPicker.vue'
 
-const props = defineProps(formProps)
+const props = defineProps(formProps as FormProps<ReviseNode>)
 const emit = defineEmits(['ops'])
-const startFields = computed(() => props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? [])
+const startFields = computed(() => props.graph.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? [])
 const picking = ref(false)
-const target = shallowRef(null)
+const target = shallowRef<FocusTarget | null>(null)
 let seq = 0
-function openSetup(focus = null) {
+function openSetup(focus: FocusTarget | null = null) {
   target.value = focus ? { ...focus, _seq: ++seq } : null
   picking.value = true
 }
 defineExpose({ openSetup })
-function toggle(id, on) {
+function toggle(id: string, on: boolean) {
   const value = startFields.value.filter((f) => (f.id === id ? on : props.node.props.fields.some((x) => x.id === f.id))).map(({ meaning, ...f }) => structuredClone(f))
   emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.fields', value }])
 }

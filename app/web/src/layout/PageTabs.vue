@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The tabs of a hub page (nav.js hubs()): plain links, so each tab keeps its own address and Back works. -->
-<script setup>
-import { routeOf } from '../core/router.js'
+<!-- The tabs of a hub page (nav.ts hubs()): plain links, so each tab keeps its own address and Back works. -->
+<script setup lang="ts">
+import type { PropType } from 'vue'
+import { routeOf } from '../core/router.ts'
+import type { TabItem } from './nav.ts'
 
-defineProps({ tabs: { type: Array, required: true }, current: String })
+defineProps({ tabs: { type: Array as PropType<TabItem[]>, required: true }, current: String })
 </script>
 
 <template>

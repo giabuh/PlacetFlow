@@ -2,7 +2,7 @@
 -- The risk bulletin's read (docs/ARCHITECTURE.md "Bản tin rủi ro"), in one bounded read: every vendor whose phone, email or
 -- bank account a staff record shares (the tail only, as the slice masks it), the open data conflicts (departments, no values),
 -- this year's budget indicators (api.ekg_ngan_sach) and the assets whose term ends from p.from to p.until (ISO dates; never a
--- restricted record). Only app_service calls it; the BFF picks the items and filters them by viewer (server/ekg/ban-tin.js).
+-- restricted record). Only app_service calls it; the BFF picks the items and filters them by viewer (server/ekg/ban-tin.ts).
 CREATE OR REPLACE FUNCTION api.ekg_ban_tin(p jsonb) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
   WITH live AS NOT MATERIALIZED (SELECT key, kind, label, scope, props FROM ekg.node WHERE valid_to IS NULL),

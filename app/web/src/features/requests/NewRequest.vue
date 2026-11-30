@@ -1,19 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- New request for the process `processKey` (route #/quy-trinh/:key); its form comes from the BPMN file. Kept alive by App.vue,
      so a half-filled form survives a visit to another page and is reset only when another process is opened or it is sent. -->
-<script setup>
-import { ref, computed, watch, inject, nextTick, onActivated } from 'vue'
-import { api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { mergeDraft, keepValues } from './assistance.js'
-import { layNhap, nhapMoi } from '../tro-ly/nhap.js'
-import { RUN, REFRESH, NAVIGATE } from '../../core/run.js'
-import { VERDICT_LABEL, toneOf } from '../../ui/status.js'
-import { textarea } from '../../ui/classes.js'
-import { processTitle } from '../../layout/nav.js'
-import { toast } from '../../ui/toast.js'
-import { matchingWarnings } from '../bai-hoc/lessons.js'
+<script setup lang="ts">
+import { ref, computed, watch, inject, nextTick, onActivated, type PropType } from 'vue'
+import type { BaiHocCanhBaoResponse } from '../../../../server/ekg/types.ts'
+import type { PreflightResponse, ProcessCatalogItem, UploadFileResponse } from '../../../../server/requests/types.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
+import { t, T } from '../../core/terms.ts'
+import { mergeDraft, keepValues } from './assistance.ts'
+import { layNhap, nhapMoi, type KeptDraft } from '../tro-ly/nhap.ts'
+import { RUN, REFRESH, NAVIGATE } from '../../core/run.ts'
+import { VERDICT_LABEL, toneOf } from '../../ui/status.ts'
+import { textarea } from '../../ui/classes.ts'
+import { processTitle } from '../../layout/nav.ts'
+import { toast } from '../../ui/toast.ts'
+import { matchingWarnings } from '../bai-hoc/lessons.ts'
 import Fields from './Fields.vue'
+import type { FormFieldView } from './Fields.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -21,22 +25,25 @@ import UiAlert from '../../ui/UiAlert.vue'
 import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
+type ProcessOption = Omit<ProcessCatalogItem, 'name' | 'fields'> & { name?: string; fields: FormFieldView[] }
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+
 // `loaded`: the process list has arrived, so a key missing from it means the user may not start that process.
-const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array, required: true }, loaded: Boolean, busy: String, callApi: { type: Function, default: api } })
+const props = defineProps({ processKey: { type: String, required: true }, processes: { type: Array as PropType<ProcessOption[]>, required: true }, loaded: Boolean, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 // A missing field's link: the app routes on the hash, so a plain #f-<id> would read as an unknown page and leave the form.
-function toField(id) {
+function toField(id: string) {
   const el = document.getElementById(`f-${id}`)
   el?.scrollIntoView({ block: 'center' })
   el?.focus({ preventScroll: true })
 }
-const run = inject(RUN)
-const refresh = inject(REFRESH)
-const navigate = inject(NAVIGATE)
+const run = inject(RUN)!
+const refresh = inject(REFRESH)!
+const navigate = inject(NAVIGATE)!
 
-const selected = ref(null)
-const values = ref({})
+const selected = ref<ProcessOption | null>(null)
+const values = ref<Record<string, string>>({})
 const prompt = ref('')
-const preflight = ref(null)
+const preflight = ref<PreflightResponse | null>(null)
 const notice = ref('')
 // The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
 const tuTroLy = ref(false)
@@ -45,18 +52,18 @@ const tuTroLyNgoai = ref(false)
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
 // "Lưu ý từ các lần trước": loaded once when the form opens; a failed load shows nothing, and nothing blocks sending.
-const lessons = ref(null)
+const lessons = ref<BaiHocCanhBaoResponse | null>(null)
 const warnings = computed(() => (lessons.value ? matchingWarnings(lessons.value.items, values.value, lessons.value.fields) : []))
-async function loadLessons(processId, key) {
+async function loadLessons(processId: string, key: string) {
   lessons.value = null
   try {
-    const answer = await api(`/bai-hoc/canh-bao?processId=${encodeURIComponent(processId)}`)
+    const answer = await api<BaiHocCanhBaoResponse>(`/bai-hoc/canh-bao?processId=${encodeURIComponent(processId)}`)
     if (selected.value?.key === key && Array.isArray(answer?.items)) lessons.value = answer
   } catch { /* advisory only */ }
 }
 
-function applyNhap(nhap) {
-  values.value = nhap ? mergeDraft({}, nhap.values) : {}
+function applyNhap(nhap: KeptDraft | null) {
+  values.value = nhap ? mergeDraft({}, nhap.values) as Record<string, string> : {}
   prompt.value = nhap?.cau ?? ''
   preflight.value = null
   notice.value = nhap ? 'Trợ lý đã điền sẵn từ bản nháp. Hãy kiểm tra từng ô trước khi gửi.' : ''
@@ -64,7 +71,7 @@ function applyNhap(nhap) {
   tuTroLyNgoai.value = !!nhap?.aiNgoai
 }
 
-function pick(p) {
+function pick(p: ProcessOption) {
   selected.value = p
   loadLessons(p.id, p.key)
   // A draft the assistant made for this process opens filled once; the person checks it before Gửi.
@@ -81,7 +88,7 @@ watch(nhapMoi, loadPendingNhap)
 onActivated(loadPendingNhap)
 
 // Every refresh brings new process objects: compare by key so the form is kept unless another process is opened.
-watch(() => [props.processKey, props.processes], ([key, list]) => {
+watch(() => [props.processKey, props.processes] as const, ([key, list]) => {
   const found = list.find((p) => p.key === key)
   if (selected.value?.key === key) {
     if (found && found.id !== selected.value.id) adopt(found)
@@ -91,10 +98,10 @@ watch(() => [props.processKey, props.processes], ([key, list]) => {
   else selected.value = null
 }, { immediate: true })
 
-function adopt(fresh) {
-  const { values: kept, dropped } = keepValues(values.value, selected.value.fields, fresh.fields)
+function adopt(fresh: ProcessOption) {
+  const { values: kept, dropped } = keepValues(values.value, selected.value!.fields, fresh.fields)
   selected.value = fresh
-  values.value = kept
+  values.value = kept as Record<string, string>
   tuTroLy.value = false
   tuTroLyNgoai.value = false
   notice.value = dropped.length ? `Biểu mẫu vừa được cập nhật, các mục sau đã thay đổi nên cần điền lại: ${dropped.join(', ')}` : 'Biểu mẫu vừa được cập nhật. Những gì bạn đã điền vẫn còn.'
@@ -102,29 +109,29 @@ function adopt(fresh) {
 
 // A 409 reloads the list, and the watch above adopts the new version. The request is not resent: the person reads the
 // form first. If the list still has the old id, the refusal shows as it is.
-async function onStale(e, processId) {
-  if (e.status !== 409) throw e
+async function onStale(e: unknown, processId: string) {
+  if ((e as ApiError).status !== 409) throw e
   await refresh()
   await nextTick()
   if (selected.value?.id === processId) throw e
 }
 
-function sendValues(fields, raw) {
-  const out = { ...raw }
+function sendValues(fields: FormFieldView[] | undefined, raw: Record<string, unknown>) {
+  const out: Record<string, unknown> = { ...raw }
   for (const f of fields ?? []) {
     if (f.type !== 'long' || typeof out[f.id] !== 'string') continue
-    const s = out[f.id].trim().replace(/\s*(?:đ|₫|vnđ|vnd)\s*$/i, '').trim()
+    const s = (out[f.id] as string).trim().replace(/\s*(?:đ|₫|vnđ|vnd)\s*$/i, '').trim()
     out[f.id] = /^-?\d{1,3}([.,\s]\d{3})+$/.test(s) ? s.replace(/[.,\s]/g, '') : s
   }
   return out
 }
 
 async function checkDraft() {
-  const processId = selected.value.id
+  const processId = selected.value!.id
   const snapshot = JSON.stringify(values.value)
-  let result
+  let result: PreflightResponse
   try {
-    result = await api('/agent/preflight', { method: 'POST', body: { processId, values: sendValues(selected.value.fields, JSON.parse(snapshot)) } })
+    result = await api<PreflightResponse>('/agent/preflight', { method: 'POST', body: { processId, values: sendValues(selected.value!.fields, JSON.parse(snapshot)) } })
   } catch (e) {
     await onStale(e, processId)
     return
@@ -135,30 +142,30 @@ async function checkDraft() {
 const check = () => run(`Đang kiểm tra ${t('hoSo')}…`, checkDraft)
 
 const draft = () => run('Trợ lý AI đang điền…', async () => {
-  const processId = selected.value.id
-  const filled = await api('/agent/draft', { method: 'POST', body: { processId, text: prompt.value } })
+  const processId = selected.value!.id
+  const filled = await api<Record<string, unknown>>('/agent/draft', { method: 'POST', body: { processId, text: prompt.value } })
   if (selected.value?.id !== processId) return
-  values.value = mergeDraft(values.value, filled)
+  values.value = mergeDraft(values.value, filled) as Record<string, string>
   await checkDraft()
 })
 
-const upload = (event, id) => run('Đang tải tệp…', async () => {
-  const file = event.target.files[0]
+const upload = (event: Event, id: string) => run('Đang tải tệp…', async () => {
+  const file = (event.target as HTMLInputElement).files![0]
   if (!file) return
-  const { key } = await api('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
+  const { key } = await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
   values.value = { ...values.value, [id]: key }
 })
 
 const submit = () => run('Đang gửi…', async () => {
-  const processId = selected.value.id
+  const processId = selected.value!.id
   try {
-    await props.callApi('/requests', { method: 'POST', body: { processId, values: sendValues(selected.value.fields, values.value) } })
+    await props.callApi('/requests', { method: 'POST', body: { processId, values: sendValues(selected.value!.fields, values.value) } })
   } catch (e) {
     await onStale(e, processId)
     return
   }
-  const name = processTitle(selected.value)
-  pick(selected.value)
+  const name = processTitle(selected.value!)
+  pick(selected.value!)
   await refresh()
   navigate('mine')
   toast({ title: `Đã gửi ${t('deNghi')} ${name}`, message: `Hệ thống đang kiểm tra ${t('hoSo')}, bạn theo dõi ở danh sách.` })

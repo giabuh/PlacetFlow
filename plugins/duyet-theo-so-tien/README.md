@@ -18,5 +18,5 @@ Chọn cấp duyệt theo số tiền đề nghị, dựa trên hai ngưỡng do
 ## Chạy thử
 
 ```
-node scripts/plugin-thu.mjs plugins/duyet-theo-so-tien/plugin.json --input '{"soTien":12000000}' --config nguong1=5000000 --config nguong2=20000000
+node scripts/plugin-thu.mts plugins/duyet-theo-so-tien/plugin.json --input '{"soTien":12000000}' --config nguong1=5000000 --config nguong2=20000000
 ```

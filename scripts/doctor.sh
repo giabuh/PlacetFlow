@@ -98,10 +98,14 @@ for tool in curl jq; do
 done
 nver=$(node --version 2>/dev/null || true)
 nver=${nver#v}
-if [ -n "$nver" ] && [ "${nver%%.*}" -ge 22 ] 2>/dev/null; then
+nmaj=${nver%%.*}
+nrest=${nver#*.}
+nmin=${nrest%%.*}
+if [ -n "$nver" ] && { [ "${nmaj:-0}" -gt 22 ] || { [ "${nmaj:-0}" -eq 22 ] && [ "${nmin:-0}" -ge 18 ]; }; } 2>/dev/null; then
   ok "Node.js: v$nver"
 else
-  bad "Node.js: ${nver:-chưa cài} (cần >= 22 để nạp dữ liệu mẫu)" "Cài Node.js 22 LTS từ https://nodejs.org"
+  nlabel=${nver:+v$nver}
+  bad "Node.js: ${nlabel:-chưa cài} (cần >= 22.18 để chạy mã TypeScript)" "Cài Node.js 22 LTS bản mới nhất từ https://nodejs.org"
 fi
 
 # 8. Running stack (only when it is up). Warn only, never sets fail: up.sh runs this script first, and it must still start to recover a sick stack.

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Living style guide: every token and shared component in one page. Add each new component here. -->
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue'
 import UiButton from '../src/ui/UiButton.vue'
 import UiPanel from '../src/ui/UiPanel.vue'
@@ -25,9 +25,10 @@ import FlowDiagram from '../src/ui/FlowDiagram.vue'
 import CanvasAssistant from '../src/features/canvas/components/CanvasAssistant.vue'
 import AssistantNotes from '../src/features/canvas/components/AssistantNotes.vue'
 import StartCard from '../src/features/canvas/components/StartCard.vue'
-import { control, input, textarea } from '../src/ui/classes.js'
-import { TONES } from '../src/ui/status.js'
-import { toast } from '../src/ui/toast.js'
+import { control, input, textarea } from '../src/ui/classes.ts'
+import { TONES, type Tone } from '../src/ui/status.ts'
+import { toast } from '../src/ui/toast.ts'
+import type { SuggestResponse } from '../src/features/canvas/model/types.ts'
 
 const chuoiMat = [
   { ma: 'ho-so', icon: 'ho-so', nhan: 'Mua xe nâng tay', sau: '+12 tr', muc: 'trung-tinh', day: '', canCu: [] },
@@ -44,7 +45,7 @@ const incoming = days.map((_, i) => 6 + ((i * 7) % 11) + (i > 20 ? i - 20 : 0))
 const handled = days.map((_, i) => 4 + ((i * 5) % 9))
 const lineSeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: incoming }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: handled }]
 const emptySeries = [{ id: 'incoming', label: 'Hồ sơ đến', values: days.map(() => 0) }, { id: 'handled', label: 'Hồ sơ đã xử lý', values: days.map(() => 0) }]
-const segment = (tone, label) => (value) => ({ value, tone, label })
+const segment = (tone: Tone, label: string) => (value: number) => ({ value, tone, label })
 const approved = segment('good', 'Đã duyệt')
 const rejected = segment('bad', 'Từ chối')
 const running = segment('wait', 'Đang chạy')
@@ -72,7 +73,8 @@ const flowGraph = {
   edges: [{ from: 'start', to: 'lookup' }, { from: 'lookup', to: 'lookupTimeout' }, { from: 'lookupTimeout', to: 'reject', label: 'Hết giờ' }, { from: 'lookup', to: 'rev1' }, { from: 'rev1', to: 'gw', label: 'Duyệt' },
     { from: 'rev1', to: 'reject', label: 'Từ chối' }, { from: 'gw', to: 'rev2', label: 'Có' }, { from: 'gw', to: 'issue', label: 'Không' }, { from: 'rev2', to: 'issue', label: 'Duyệt' }, { from: 'issue', to: 'end' }, { from: 'issue', to: 'rev2', label: 'Cấp phiếu lỗi' }],
 }
-const steps = [
+type GalleryStep = { id: string; name: string; state: 'done' | 'current' | 'next' | 'maybe'; by?: string; byName?: string; at?: string; decision?: 'duyet' | 'tu-choi' | 'bo-sung'; issue?: boolean }
+const steps: GalleryStep[] = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-28T02:15:00Z' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-28T08:40:00Z', decision: 'bo-sung' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', at: '2026-10-29T03:05:00Z', decision: 'duyet' },
@@ -80,14 +82,14 @@ const steps = [
   { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
   { id: 'luu', name: 'Bổ sung hồ sơ lưu trữ', state: 'maybe' },
 ]
-const rejectedSteps = [
+const rejectedSteps: GalleryStep[] = [
   { id: 'nop', name: 'Nộp đề nghị', state: 'done', by: '2280600001', byName: 'Nguyễn Văn An', at: '2026-10-30T01:00:00Z' },
   { id: 'ctsv', name: 'CTSV xem xét', state: 'done', by: 'canbo.ctsv', byName: 'Trần Thị Bích', at: '2026-10-30T09:20:00Z', decision: 'tu-choi' },
   { id: 'cap', name: 'Cấp văn bản', state: 'next', issue: true },
 ]
 const open = ref(false)
 // The canvas assistant's views: nothing is sent from here.
-const noSend = async () => ({})
+const noSend = async () => ({} as SuggestResponse)
 const assistantNotes = [{ node: null, code: 'source_repeated', params: { label: 'Hồ sơ nhân viên' } }]
 const reason = ref('')
 const choice = ref('')
@@ -162,8 +164,8 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
       <UiStatStrip :items="[
         { id: 'g-run', label: 'Hồ sơ đang chạy', mobileLabel: 'Đang chạy', value: 4 },
         { id: 'g-stale', label: 'Hồ sơ chờ quá 3 ngày', shortLabel: 'Chờ quá 3 ngày', mobileLabel: 'Quá 3 ngày', value: 0 },
-        { id: 'g-fin', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } },
-        { id: 'g-doc', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } },
+        { id: 'g-fin', label: 'Hồ sơ kết thúc trong kỳ', shortLabel: 'Kết thúc trong kỳ', mobileLabel: 'Kết thúc', value: 7, trend: { prev: 0, pct: null } as { prev: number } },
+        { id: 'g-doc', label: 'Văn bản đã cấp trong kỳ', shortLabel: 'Văn bản đã cấp', mobileLabel: 'Văn bản', value: 6, trend: { prev: 8, pct: -25 } as { prev: number } },
       ]" :on-source="() => {}" />
     </section>
 
@@ -171,9 +173,11 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
       <h2 class="text-title font-semibold">Biểu đồ đường (UiLineChart)</h2>
       <div class="grid gap-3 lg:grid-cols-2">
         <UiPanel title="Hồ sơ đến và đã xử lý" description="30 ngày gần nhất">
+          <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
           <UiLineChart :labels="days" :series="lineSeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày trong 30 ngày" />
         </UiPanel>
         <UiPanel title="Chưa có dữ liệu" description="Toàn số 0">
+          <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
           <UiLineChart :labels="days" :series="emptySeries" aria-label="Số hồ sơ đến và đã xử lý mỗi ngày" />
         </UiPanel>
       </div>
@@ -237,7 +241,7 @@ const galleryUser = { name: 'Nguyễn Văn An', username: 'an.nguyen' }
             <select id="g-type" v-model="choice" :class="input"><option value="" disabled>Chọn…</option><option>Vay vốn</option></select>
           </UiField>
           <UiField id="g-money" label="Số tiền (đồng)" hint="Chỉ nhập số."><input id="g-money" :class="input" inputmode="numeric" /></UiField>
-          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs" :class="input" /></UiField>
+          <UiField id="g-name" label="Tên" required error="Hãy đặt tên" v-slot="{ attrs }"><input id="g-name" v-bind="attrs as Record<string, never>" :class="input" /></UiField>
           <UiField id="g-note" label="Ghi chú" wide><textarea id="g-note" rows="3" :class="textarea"></textarea></UiField>
         </div>
       </UiPanel>

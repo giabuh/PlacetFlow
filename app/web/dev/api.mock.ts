@@ -1,0 +1,782 @@
+// SPDX-License-Identifier: Apache-2.0
+// Stand-in for web/src/core/api.ts under `vite --mode mock`: no Keycloak, no BFF. ?as=sv|ctsv|admin|qtdt|lead|tp picks the user,
+// ?empty=1 empties every list, ?many=1 gives 400 tasks, ?long=1 gives the longest name and words, ?fail=<path> makes that path fail,
+// ?slow=1 answers in 1 s, ?stale=1 makes a deploy on the current version answer 409, ?stripped=1 makes an upload lose its spec,
+// ?limited=1 makes the change-impact answers say they were cut short, ?slowPreview=1 answers an upload preview after 1.5 s, ?llmDown=1 makes the assistant answer 503. The canvas routes run the
+// server's own codec and checks on the designer's sample processes.
+import './node-shim.ts'
+import * as F from './fixtures.ts'
+import * as B from './builder-fixtures.ts'
+import { apiError } from '../src/core/api-error.ts'
+import type { ApiOptions } from '../src/core/api.ts'
+import { validateConfig, configFrom } from '../../server/org/terms.ts'
+import { DAYS } from '../../server/insights/overview.ts'
+import { build, packageFiles } from '../../server/builder/build.ts'
+import { graphToPackage, packageToGraph, specToGraph } from '../../server/canvas/codec.ts'
+import { portText } from '../../server/canvas/structure.ts'
+import { checkGraph, checkGraphShape } from '../../server/canvas/check.ts'
+import { checkManifest, majorOf } from '../../server/plugins/manifest.ts'
+import { prepareGraph } from '../../server/canvas/model.ts'
+import { remapGraph } from '../../server/canvas/import.ts'
+import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
+import { portsOf } from '../src/features/canvas/model/contract.ts'
+import { availableTemplates } from '../../server/workflow/templates.ts'
+import { SOURCES } from '../../test/support/test-sources.ts'
+import type { CanvasGraph, CanvasNode } from '../../server/canvas/types.ts'
+import type { PluginManifest } from '../../server/plugins/types.ts'
+import type { UnitApprover, UnitSummary } from '../../server/org/types.ts'
+import type { ProcessSpec } from '../../server/builder/types.ts'
+
+const params = new URLSearchParams(location.search)
+const who: string = F.USERS[params.get('as')!] ? params.get('as')! : 'ctsv'
+const empty = params.has('empty')
+const user = F.USERS[who]
+const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
+
+export const kc = {
+  authServerUrl: import.meta.env.VITE_KEYCLOAK_URL ?? `${location.origin}/auth`,
+  realm: 'placetflow',
+  tokenParsed: user,
+  token: 'mock',
+  init: async () => !new URLSearchParams(location.search).has('khach'), // ?khach opens the public landing page
+  updateToken: async () => true,
+  logout: () => { location.search = '' },
+}
+
+type BaiHocOverride = { hidden?: boolean; rule?: F.MockBaiHocRule }
+const state = {
+  config: F.config(params.has('long')),
+  tasks: list(F.tasks(who)),
+  documents: list(F.documents(user.preferred_username)),
+  reminded: new Set<string>(),
+  staleForm: false,
+  versions: {} as Record<string, number>,
+  baiHoc: {} as Record<string, Record<string, BaiHocOverride>>,
+  users: list(F.managedUsers()),
+  units: list(F.units()),
+  roleAdmin: F.roleAdmin(),
+  quyChe: F.quyCheSeed(),
+  plugins: params.has('khongPlugin') ? [] as F.MockPluginItem[] : [F.pluginMstCheck()],
+  requests: list(who === 'sv' ? F.requests() : F.requests().slice(0, 3)),
+}
+
+const pause = () => new Promise((r) => setTimeout(r, params.has('slow') ? 1000 : 150))
+const pdf = () => new Blob(['%PDF-1.7 mock'], { type: 'application/pdf' })
+
+// Spec 4: the regulation pages, in the shapes of the BFF (spec C3); one regulation held in `state.quyChe`.
+function quyCheRoute(route: string, method: string, body: Record<string, unknown>, query: string): unknown {
+  const q = new URLSearchParams(query)
+  const s = state.quyChe
+  if (route === '/quy-che') return method === 'GET' ? F.quyCheList(who, s) : F.quyCheRegister(who, s, body)
+  if (route === '/quy-che/ung-vien') return F.quyCheUngVien(who, q.get('quyTrinh'))
+  const [, , ma, tail] = route.split('/')
+  if (method === 'GET' && !tail) return F.quyCheDetail(who, s, decodeURIComponent(ma), q.get('phienBan'))
+  if (method === 'GET' && tail === 'so-sanh') return F.quyCheCompare(who, s, decodeURIComponent(ma), q.get('tu'))
+  if (method === 'POST' && tail === 'de-xuat') return F.quyCheDeXuat(who, s, decodeURIComponent(ma), body)
+  if (method === 'POST' && tail === 'lien-ket') return F.quyCheLink(who, s, decodeURIComponent(ma), body)
+  if (method === 'GET' && tail === 'mo-phong') return F.quyCheMoPhongForm(who, s, decodeURIComponent(ma), q.get('ref'))
+  if (method === 'POST' && tail === 'mo-phong') return F.quyCheMoPhong(who, s, decodeURIComponent(ma), body)
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+
+// The plugin admin routes as server/plugins/routes.ts answers them (400 problems, 409 usedBy); ?secretNull makes a new install come without a secret.
+function pluginRoute(route: string, method: string, body: Record<string, unknown>): unknown {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  const find = (id: string) => state.plugins.find((p) => p.id === id)
+  if (method === 'GET') return state.plugins
+  if (route === '/admin/plugins/preview' || route === '/admin/plugins') {
+    const { manifest, problems } = checkManifest(body.manifest)
+    const old = manifest && find(manifest.id)
+    if (route.endsWith('preview')) return { manifest, problems, warnings: [], upgrade: old ? { from: old.version, major: majorOf(manifest!.version) !== majorOf(old.version) } : null }
+    if (problems.length) throw apiError(400, { message: problems[0], problems })
+    if (old && majorOf(old.version) !== majorOf(manifest!.version) && old.usedBy.length) throw apiError(409, { message: 'Còn quy trình đang dùng phiên bản lớn cũ', usedBy: old.usedBy })
+    const plugin = { ...F.pluginMstCheck(), id: manifest!.id, version: manifest!.version, manifest, enabled: old ? old.enabled : true, usedBy: old?.usedBy ?? [], runs: old?.runs ?? [] } as F.MockPluginItem
+    state.plugins = old ? state.plugins.map((p) => (p.id === plugin.id ? plugin : p)) : [...state.plugins, plugin]
+    const keepOld = old || params.has('secretNull')
+    return { plugin, clientId: `plugin-${manifest!.id}`, secret: keepOld ? null : F.pluginSecret(), ...(!old && params.has('secretNull') && { message: 'Client Keycloak đã có sẵn nên chưa có mật khẩu; hãy tạo mật khẩu mới cho plugin.' }) }
+  }
+  const [, , , id, action] = route.split('/')
+  const row = find(decodeURIComponent(id))
+  if (!row) throw apiError(404, { message: 'Không tìm thấy plugin' })
+  if (action === 'secret') return { clientId: `plugin-${row.id}`, secret: F.pluginSecret() }
+  row.enabled = action === 'enable'
+  return { plugin: row, usedBy: row.usedBy }
+}
+
+// Like a real response, every call returns a fresh copy, never the in-memory state itself.
+export async function api<T = unknown>(path: string, options?: ApiOptions): Promise<T> {
+  const result = await respond(path, options)
+  return result instanceof Blob ? result as T : structuredClone(result) as T
+}
+
+async function respond(path: string, { method = 'GET', body, raw = false }: ApiOptions = {}): Promise<unknown> {
+  await pause()
+  console.info('[mock]', method, path)
+  if (params.get('fail') === path.split('?')[0]) throw new Error('Lỗi thử nghiệm')
+  const [route, query = ''] = path.split('?')
+  const get = method === 'GET'
+  // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
+  if (get && route === '/processes') {
+    const rows = list(F.startable(who))
+    return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
+  }
+  if (get && route === '/roles') return F.roles()
+  if (get && route === '/apps') return { apps: list(F.apps(who).apps) }
+  if (get && route === '/config') return state.config
+  if (method === 'PUT' && route === '/admin/config') {
+    if (!F.canConfigure(who)) throw new Error('Bạn không có quyền đổi cài đặt của tổ chức')
+    const f = validateConfig(body, F.config().orgName)
+    state.config = configFrom(f, F.config().orgName)
+    return state.config
+  }
+  if (get && route === '/ban-tin') return F.banTin(who)
+  // The bulletin's buttons, as the BFF answers them (server/ekg/ban-tin-routes.ts); the mock keeps nothing.
+  if (route.startsWith('/ban-tin/')) return banTinRoute(route, method, query, body as Record<string, unknown> | undefined)
+  // Liên thông with the data change tickets (luồng ghi); the owner's switch and the receive address answer as the BFF and keep nothing.
+  if (get && route === '/lien-thong/quyen') return F.lienThongQuyen(who)
+  if (get && route === '/lien-thong/ban-do') {
+    if (!F.lienThongQuyen(who).banDo) throw apiError(403, { message: 'Bạn không có quyền xem bản đồ liên thông' })
+    return F.lienThongBanDo()
+  }
+  if (get && route === '/lien-thong/cua-toi') return F.lienThongCuaToi()
+  if (get && route === '/admin/lien-thong/nguon') return F.lienThongNguon()
+  if (get && route === '/lien-thong/phieu') return F.lienThongPhieu(who)
+  if (method === 'PUT' && /^\/lien-thong\/nguon\/\w+\/ap-ngay$/.test(route)) return { view: route.split('/')[3], apNgay: (body as Record<string, unknown> | undefined)?.apNgay === true }
+  if (method === 'PUT' && /^\/admin\/lien-thong\/nguon\/\w+\/dich$/.test(route)) return { view: route.split('/')[4], coDiaChi: Boolean(String((body as Record<string, unknown> | undefined)?.diaChi ?? '').trim()) }
+  if (get && route === '/overview') {
+    // As the BFF: days defaults to 30; anything but 7, 30 or 90 is a 400 with this message.
+    const days = DAYS.find((d) => String(d) === (new URLSearchParams(query).get('days') ?? '30'))
+    if (!days) throw new Error(`Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
+    return F.overview(who, days, empty)
+  }
+  if (get && route === '/overview/nguon-goc') {
+    const q = new URLSearchParams(query)
+    const days = DAYS.find((d) => String(d) === (q.get('days') ?? '30'))
+    if (!days) throw apiError(400, { message: `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày` })
+    const answer = F.lineage(who, days, q.get('so'), { quyTrinh: q.get('quyTrinh'), donVi: q.get('donVi') }, empty)
+    if (!answer) throw apiError(404, { message: 'Không có số liệu này trên trang tổng quan của bạn' })
+    return answer
+  }
+  if (get && /^\/requests\/[\w-]+\/timeline$/.test(route)) {
+    const timeline = F.timeline(route.split('/')[2])
+    // As the BFF: an unknown id is a 404, someone else's request a 403.
+    if (!timeline) throw new Error(F.NO_REQUEST)
+    if (who !== 'sv') throw new Error(F.NOT_OWNER)
+    return timeline
+  }
+  if (get && route === '/me/passkey') return { registered: true }
+  if (get && route === '/hop-den') {
+    const cursor = new URLSearchParams(query).get('cursor')
+    if (cursor !== null && !/^\d+$/.test(cursor)) throw apiError(400, { message: F.NO_CURSOR })
+    return F.hopDenList(who, cursor)
+  }
+  if (get && route === '/hop-den/theo-goi-y') return F.hopDenTheoGoiY(who)
+  if (get && /^\/hop-den\/\d+$/.test(route)) {
+    const record = F.hopDenRecord(who, route.split('/')[2])
+    if (!record) throw apiError(404, { message: F.NO_RECORD })
+    return record
+  }
+  if (get && route === '/theo-ngay') {
+    const ngay = new URLSearchParams(query).get('ngay') ?? ''
+    if (!F.validNgay(ngay)) throw apiError(400, { message: F.NO_DATE })
+    return F.theoNgay(who, ngay)
+  }
+  if (get && route.startsWith('/ban-sao/')) {
+    const q = new URLSearchParams(query)
+    const day = q.get('ngay') ?? undefined
+    if (route === '/ban-sao/khung') { const r = F.banSaoKhung(who, day); return empty ? { ...r, nodes: [], edges: [], limited: false } : r }
+    if (route === '/ban-sao/tim') { const r = F.banSaoTim(who, q.get('q') ?? '', q.get('loai') ?? undefined); return empty ? { items: [] } : r }
+    if (route === '/ban-sao/nut') {
+      if (empty) throw apiError(404, { message: 'Không tìm thấy mục này trong bản sao số' })
+      return F.banSaoNut(who, q.get('key') ?? '', day)
+    }
+    if (route === '/ban-sao/xuat') {
+      const doc = F.banSaoXuat(who, q.get('dang'), day)
+      return raw ? new Blob([JSON.stringify(doc)], { type: 'application/ld+json' }) : doc
+    }
+  }
+  if (route === '/thay-doi' || route.startsWith('/thay-doi/')) {
+    const q = new URLSearchParams(query)
+    const limited = params.has('limited')
+    if (get && route === '/thay-doi') { const all = F.thayDoiList(who); return empty ? { processes: [] } : all }
+    const [, , key, tail] = route.split('/')
+    if (get && !tail) return F.thayDoiCompare(who, decodeURIComponent(key), { tu: q.get('tu'), den: q.get('den'), limited })
+    if (method === 'POST' && tail === 'nhap') return F.thayDoiCompare(who, decodeURIComponent(key), { draft: body as { baseVersion?: number; graph?: CanvasGraph }, limited })
+    if (get && tail === 'duong-di') return F.thayDoiPaths(who, decodeURIComponent(key), q.get('phienBan'), { limited })
+    throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+  }
+  if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body as Record<string, unknown>, query)
+  if (get && route === '/requests') return state.requests
+  if (get && route === '/tasks') return state.tasks
+  if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
+  if (get && route === '/insights/processes') return list(F.insightProcesses(who))
+  if (get && route === '/operations') return list(F.operations(who))
+  if (get && /^\/operations\/[\w-]+$/.test(route)) {
+    const key = route.split('/')[2]
+    if (!F.operations(who).some((p) => p.key === key)) throw apiError(403, { message: F.NOT_WATCHING })
+    return F.operationsBoard(key, empty)
+  }
+  if (get && route === '/documents') return state.documents
+  if (get && route === '/documents/quyen') return { capPhat: state.documents.some((d) => user.realm_access.roles.includes(d.issuer_group)) }
+  if (get && route === '/admin/processes') {
+    if (!F.isAdmin(who)) throw new Error(F.NOT_ADMIN)
+    return list(B.adminRows(who))
+  }
+  if (get && /^\/admin\/processes\/[\w-]+\/deadletters$/.test(route)) {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    const key = route.split('/')[3]
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    const row = B.adminRows(who).find((r) => r.key === key)
+    if (!row?.health?.deadLetters) return []
+    return [
+      { id: `dl-${key}-1`, processKey: key, processInstanceId: 'pi-mock-dl-1', title: 'Đề nghị đang chờ cấp phiếu', elementId: 'issue', elementName: 'Cấp phiếu phê duyệt', handlerType: 'external-worker-complete', createTime: new Date(Date.now() - 300_000).toISOString(), error: 'Lỗi kỹ thuật khi thực hiện bước tự động (HTTP 503)' },
+      ...(row.health.deadLetters > 1 ? [{ id: `dl-${key}-2`, processKey: key, processInstanceId: 'pi-mock-dl-2', title: 'Đề nghị bổ sung thiết bị phòng họp', elementId: 'issue', elementName: 'Cấp phiếu phê duyệt', handlerType: 'external-worker-complete', createTime: new Date(Date.now() - 180_000).toISOString(), error: 'Lỗi kỹ thuật khi thực hiện bước tự động' }] : []),
+    ]
+  }
+  if (method === 'POST' && /^\/admin\/deadletters\/[\w-]+\/retry$/.test(route)) {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    const jobId = route.split('/')[3]
+    const key = jobId.match(/^dl-([\w-]+)-\d+$/)?.[1]
+    if (!key) throw apiError(403, { message: 'Không xác định được quy trình sở hữu việc tự động bị kẹt này' })
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    return { ok: true, id: jobId, processInstanceId: 'pi-mock-dl-1', elementId: 'issue' }
+  }
+  if (get && /^\/tasks\/[\w-]+\/impact$/.test(route)) return F.impact(route.split('/')[2])
+  if (get && /^\/tasks\/[\w-]+\/tuong-tu$/.test(route)) return F.similarRequests()
+  if (get && route === '/hoi-dap/quyen') return F.hoiDapQuyen()
+  if (route === '/tro-ly' && !get) return F.hoiDapAnswer()
+  if (get && route.startsWith('/hoi-dap/nut/')) return F.hoiDapNode(decodeURIComponent(route.slice('/hoi-dap/nut/'.length)))
+  if (route.startsWith('/bai-hoc')) return baiHocRoute(route, method, query, body as Record<string, unknown> | undefined)
+  if (get && /^\/tasks\/[\w-]+$/.test(route)) return F.taskDetail(route.split('/')[2])
+  if (get && (route.startsWith('/files/') || /^\/documents\/[\w-]+\/pdf$/.test(route))) return pdf()
+  if (params.has('staleForm') && !state.staleForm && ['/agent/preflight', '/requests'].includes(route)) {
+    state.staleForm = true
+    throw apiError(409, { message: 'Quy trình vừa được cập nhật, hãy tải lại biểu mẫu' })
+  }
+  if (route === '/agent/preflight') return F.preflight((body as { processId: string; values: Record<string, unknown> }).processId, (body as { processId: string; values: Record<string, unknown> }).values)
+  if (route === '/agent/draft') {
+    if (typeof (body as { text?: unknown }).text !== 'string' || !(body as { text: string }).text.trim() || (body as { text: string }).text.length > 2000) throw new Error('Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
+    return F.draft((body as { processId: string }).processId)
+  }
+  if (route === '/files') return { key: `mock/${crypto.randomUUID()}/tep-dinh-kem.pdf` }
+  if (route === '/requests') return F.created((body as { processId: string; values: Record<string, unknown> }).processId, (body as { processId: string; values: Record<string, unknown> }).values)
+  if (route === '/tasks/batch') {
+    const result = F.batch(state.tasks, (body as { ids: string[] }).ids)
+    state.tasks = state.tasks.filter((t) => !result.done.includes(t.id))
+    return result
+  }
+  if (/^\/tasks\/[\w-]+\/clarification$/.test(route)) return F.clarification(route.split('/')[2])
+  if (/^\/tasks\/[\w-]+$/.test(route)) {
+    state.tasks = state.tasks.filter((t) => t.id !== route.split('/')[2])
+    return { ok: true }
+  }
+  if (/^\/documents\/[\w-]+\/revoke$/.test(route)) {
+    const doc = state.documents.find((d) => d.id === route.split('/')[2])!
+    Object.assign(doc, { status: 'da-thu-hoi', can_revoke: false, can_reissue: true, revoked_at: new Date().toISOString(),
+      revoke_reason: `${(body as { loai: string; ghiChu: string }).loai}: ${(body as { loai: string; ghiChu: string }).ghiChu}`, revoked_by: user.preferred_username })
+    return { ok: true }
+  }
+  if (route === '/admin/processes/preview') {
+    if (params.has('slowPreview')) await new Promise((r) => setTimeout(r, 1500))
+    const refusal = F.uploadRefusal(who, (body as { files: { name: string; content: string }[] }).files)
+    if (refusal) throw new Error(refusal)
+    if ((body as { files: { name: string; content: string }[] }).files.some((f) => f.content.includes('<scriptTask'))) return F.uploadPreviewInvalid()
+    const key = F.uploadedKey((body as { files: { name: string; content: string }[] }).files)
+    const version = state.versions[key] ?? B.adminRows(who).find((r) => r.key === key)?.version
+    return { ...F.uploadPreview(key), replaces: version ? { version, running: 0 } : null }
+  }
+  if (route === '/admin/processes') {
+    const refusal = F.uploadRefusal(who, (body as { files: { name: string; content: string }[] }).files)
+    if (refusal) throw new Error(refusal)
+    if (params.has('deployFail')) throw new Error('Flowable từ chối BPMN: thử nghiệm')
+    return { key: F.uploadedKey((body as { files: { name: string; content: string }[] }).files), deploymentId: 'dep-1', decisions: ['quyTrinhMoi_dieuKien__0123456789abcdef0123456789abcdef'], specStripped: params.has('stripped') ? B.STRIPPED : null }
+  }
+  if ((route.startsWith('/admin/builder/') || route.startsWith('/admin/canvas/')) && !F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+  if (route.startsWith('/admin/canvas/')) return canvasRoute(route, method, body as Record<string, unknown> | undefined)
+  if (get && route === '/admin/canvas-readiness') {
+    if (!F.isAdmin(who)) throw apiError(403, { message: F.NOT_ADMIN })
+    return readiness()
+  }
+  if (get && route === '/admin/builder/catalog') return B.catalog()
+  if (route === '/admin/builder/suggest') {
+    if (params.has('llmDown')) throw apiError(503, { message: 'Trợ lý AI đang không khả dụng' })
+    // ?aiCham=<ms>: each part takes that long, as a real model does, to see the card while the AI works.
+    if (params.has('aiCham')) await new Promise((r) => setTimeout(r, Number(params.get('aiCham')) || 3000))
+    return B.suggestAnswer((body as { part: number }).part)
+  }
+  if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body as Record<string, unknown>)
+  if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body as Record<string, unknown>)
+  if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body as Record<string, unknown>, query)
+  if (route === '/admin/plugins' || route.startsWith('/admin/plugins/')) return pluginRoute(route, method, body as Record<string, unknown>)
+  if (get && route === '/admin/status') {
+    if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+    return F.systemStatus()
+  }
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${path}`)
+}
+
+// As server/ekg/bai-hoc-routes.ts: the administrator's choices (hide, applied rule) are kept per process in `state`. A
+// reviewer of a process reads its lessons (Vướng mắc); only an administrator acts on them.
+// The bulletin's buttons as the BFF checks them: the item must be in the reader's bulletin, hand-over and "đã kiểm tra" are
+// for the leaders, a reason is 3 to 500 characters, the person handed to is one of the suggested.
+function banTinRoute(route: string, method: string, query: string, body: Record<string, unknown> | undefined): unknown {
+  const key = method === 'GET' ? new URLSearchParams(query).get('key') : body?.key
+  const item = F.banTin(who).items.find((i) => i.key === key)
+  if (!item) throw apiError(404, { message: 'Mục này không còn trong bản tin của bạn' })
+  const leader = F.USERS[who].realm_access.roles.includes('ban-giam-doc')
+  const reason = () => {
+    const n = String(body?.lyDo ?? '').trim().length
+    if (n < 3 || n > 500) throw apiError(422, { message: 'Hãy ghi lý do (3 đến 500 ký tự)' })
+  }
+  if (route === '/ban-tin/nhac' && method === 'POST') {
+    if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    // Mock scenarios via query param (?nhac=mixed|none|multi7) for deterministic UI review without sending real DMs.
+    const mode = params.get('nhac')
+    if (mode === 'none' || (who === 'tp' && !mode)) {
+      return {
+        daGui: 0, trangThai: 'khong-co-nguoi-nhan', soHoSo: 0, daNhacTruocDo: 0, kenh: 'Mattermost',
+        nguoiNhan: [], daNhac: [], thongBao: 'Không có người duyệt nào khác để nhắc.',
+      }
+    }
+    const receivers = mode === 'multi7'
+      ? [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }, { username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }]
+      : [{ username: 'tp.hcth', ten: 'Nguyễn Thị Minh', soHoSo: item.facts?.count as number ?? 2 }]
+    if (state.reminded.has(item.key)) {
+      return {
+        daGui: 0, trangThai: 'da-nhac-hom-nay', soHoSo: 0, daNhacTruocDo: receivers.length, kenh: 'Mattermost',
+        nguoiNhan: [], daNhac: receivers, thongBao: 'Lời nhắc cho mục này đã được xếp hàng hôm nay.',
+      }
+    }
+    state.reminded.add(item.key)
+    if (mode === 'mixed') {
+      return {
+        daGui: 1, trangThai: 'da-xep-hang-mot-phan', soHoSo: 5, daNhacTruocDo: 1, kenh: 'Mattermost',
+        nguoiNhan: [{ username: 'tp.mkt', ten: 'Hoàng Thu Hà', soHoSo: 5 }],
+        daNhac: [{ username: 'tp.kho', ten: 'Ngô Thị Lan', soHoSo: 2 }],
+        thongBao: 'Đã xếp hàng nhắc 1 người duyệt mới qua Mattermost · 5 hồ sơ quá hạn · 1 người duyệt khác đã được nhắc hôm nay.',
+      }
+    }
+    const soHoSo = mode === 'multi7' ? 7 : (item.facts?.count as number ?? 2)
+    return {
+      daGui: receivers.length, trangThai: 'da-xep-hang', soHoSo, daNhacTruocDo: 0, kenh: 'Mattermost',
+      nguoiNhan: receivers, daNhac: [],
+      thongBao: `Đã xếp hàng nhắc ${receivers.length} người duyệt qua Mattermost · ${soHoSo} hồ sơ quá hạn.`,
+    }
+  }
+  if (route === '/ban-tin/giao-tam') {
+    if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được giao tạm' })
+    if (item.code !== 'overdue') throw apiError(422, { message: 'Mục này không có hồ sơ đang chờ' })
+    const found = F.banTinGiaoTam()
+    if (method === 'GET') return found
+    reason()
+    if (!found.goiY.some((p) => p.username === body!.username)) throw apiError(422, { message: 'Hãy chọn một người trong danh sách gợi ý' })
+    const ids = new Set<string>(body!.viec as string[] ?? [])
+    if (!ids.size || [...ids].some((id) => !found.viec.some((v) => v.id === id))) throw apiError(422, { message: 'Hãy chọn hồ sơ trong mục này' })
+    return { daGiao: ids.size }
+  }
+  if (route === '/ban-tin/da-kiem-tra' && method === 'POST') {
+    if (!leader) throw apiError(403, { message: 'Chỉ Ban Giám đốc được đánh dấu đã kiểm tra' })
+    reason()
+    if (!item.leadersOnly) throw apiError(422, { message: 'Chỉ đánh dấu được mục dành riêng cho Ban Giám đốc' })
+    return { ok: true }
+  }
+  throw apiError(404, { message: 'Không tìm thấy' })
+}
+
+function baiHocRoute(route: string, method: string, query: string, body: Record<string, unknown> | undefined): unknown {
+  if (route === '/bai-hoc/canh-bao') return F.canhBao(new URLSearchParams(query).get('processId') ?? '')
+  if (!F.isAdmin(who) && (method !== 'GET' || !F.insightProcesses(who).length)) throw apiError(403, { message: F.NOT_ADMIN })
+  const view = (key: string | null | undefined) => {
+    const answer = F.baiHoc(key, F.isAdmin(who))
+    const mine = state.baiHoc[answer.quyTrinh] ?? {}
+    return { ...answer, items: answer.items.map((l) => ({ ...l, ...mine[l.ma] })) }
+  }
+  if (method === 'GET') {
+    const key = new URLSearchParams(query).get('quyTrinh')
+    if (key && !F.BAI_HOC_PROCESSES.some((p) => p.key === key)) throw apiError(404, { message: 'Không tìm thấy quy trình này' })
+    return empty ? { processes: [], quyTrinh: null, quanTri: false, fields: null, reasonsTable: false, items: [] } : view(key)
+  }
+  const item = view(body?.quyTrinh as string | undefined).items.find((l) => l.ma === body?.ma)
+  if (!F.BAI_HOC_PROCESSES.some((p) => p.key === body?.quyTrinh) || !item) throw apiError(404, { message: 'Không tìm thấy bài học này' })
+  // K5: the assistant's change; the attachment made required, since every sample start form has one or may add one.
+  if (route === '/bai-hoc/de-xuat') return { deXuat: { loai: 'sua_muc', muc: 'attachment', ten: 'Tệp đính kèm', batBuoc: true,
+    goiY: 'Kèm báo giá của ít nhất hai nhà cung cấp', lyDo: `${item.requests} đề nghị trong 12 tháng bị trả lại vì "${item.text}". Bắt buộc kèm báo giá ngay từ lúc gửi thì người duyệt không phải trả lại.`, boi: 'ai' },
+    version: state.versions[body!.quyTrinh as string] ?? 1 }
+  const mine = (state.baiHoc[body!.quyTrinh as string] ??= {})
+  if (route === '/bai-hoc/an') mine[body!.ma as string] = { ...mine[body!.ma as string], hidden: body!.an === true }
+  else if (route === '/bai-hoc/luat') {
+    if (state.versions[body!.quyTrinh as string] !== undefined && state.versions[body!.quyTrinh as string] !== body!.version) throw apiError(409, { message: 'Phiên bản đang chạy chưa có luật này' })
+    mine[body!.ma as string] = { ...mine[body!.ma as string], rule: { text: body!.text as string, category: body!.category as string | null, min: body!.min as number | null, version: body!.version as number, by: user.preferred_username, at: new Date().toISOString() } }
+  } else throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+  return { item: view(body!.quyTrinh as string).items.find((l) => l.ma === body!.ma) }
+}
+
+// As server/canvas/routes.ts, on the designer's sample specs written by the builder. The view-only sample stays view-only.
+function canvasRoute(route: string, method: string, body?: Record<string, unknown>): unknown {
+  const latest = (key: string): number | null => state.versions[key] ?? (B.specRefusal(key, who) ? null : B.specAnswer(key)?.version ?? null)
+  if (method === 'GET' && route.startsWith('/admin/canvas/process/')) {
+    const key = decodeURIComponent(route.split('/')[4])
+    const refusal = B.specRefusal(key, who)
+    if (refusal) throw refusal
+    const answer = B.specAnswer(key)!
+    const spec = answer.spec ?? B.specAnswer('de-nghi-mua-sam')!.spec!
+    const pkg = build({ ...spec, key }, SOURCES)
+    const [bpmn, ...dmns] = packageFiles(key, pkg)
+    const { graph, diagram } = packageToGraph({ bpmn: bpmn.xml, dmns }, { sources: SOURCES, templates: availableTemplates() })
+    graph.process.keySource = 'deployed'
+    if (!answer.spec) graph.viewOnly = { reasons: [answer.viewOnlyReason!] }
+    return { graph, diagram, version: latest(key), running: answer.running }
+  }
+  // As the server: from-spec writes the graph from the assistant's spec, and maps each note to its block.
+  if (route === '/admin/canvas/from-spec') {
+    const graph = specToGraph(normalizeSpec(body!.spec as Partial<ProcessSpec>), { sources: SOURCES, skip: [] })
+    const shape = checkGraphShape(graph)
+    if (!shape.ok) throw apiError(400, { message: 'Quy trình này vượt giới hạn của khung vẽ', findings: shape.findings })
+    return { graph, notes: (body!.notes as { step: number; code: string; params: Record<string, unknown> }[] ?? []).map((n) => ({ node: blockOf(graph, n), code: n.code, params: n.params })), aiCriteria: body!.aiCriteria ?? [] }
+  }
+  // As the server: a template opens as a new draft, so its process key is empty.
+  if (method === 'GET' && route === '/admin/canvas/templates') return [{ id: 'de-nghi-mua-sam', name: 'Mua sắm', description: 'Đề nghị mua hàng, trưởng nhóm duyệt rồi mới đặt.' }]
+  if (method === 'GET' && route.startsWith('/admin/canvas/templates/')) {
+    if (decodeURIComponent(route.split('/')[4]) !== 'de-nghi-mua-sam') throw apiError(404, { message: 'Không tìm thấy mẫu' })
+    const out = canvasRoute('/admin/canvas/process/de-nghi-mua-sam', 'GET') as { graph: CanvasGraph; diagram: unknown }
+    out.graph.process.key = ''
+    out.graph.process.keySource = 'name'
+    return { graph: out.graph, diagram: out.diagram }
+  }
+  if (route === '/admin/canvas/import') return importRoute(body!.files as { name: string; content: string }[])
+  if (route === '/admin/canvas/remap') return { graph: remapGraph(body!.graph as CanvasGraph, body!.mapping as Record<string, string | null>) }
+  const p = prepareCanvas(body!.graph as CanvasGraph, body!.baseVersion as number | null ?? null)
+  if (route === '/admin/canvas/try') {
+    if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
+    return tryWalk(p.graph)
+  }
+  if (route === '/admin/canvas/export') {
+    if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
+    const files = packageFiles(p.key, graphToPackage(p.graph, { sources: SOURCES }))
+    return new Blob([zipStore(files.map((f) => ({ name: f.name, data: f.xml }))) as BlobPart], { type: 'application/zip' })
+  }
+  if (route === '/admin/canvas/check') {
+    const yours = p.status === 'yours'
+    const version = latest(p.key)
+    return { graph: p.graph, findings: p.findings, dataMap: p.dataMap, keyStatus: p.status, replaces: yours ? { version, running: 3 } : null, renamed: null }
+  }
+  if (route === '/admin/canvas/deploy') {
+    if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
+    if (p.status === 'other') throw apiError(403, { message: 'Quy trình này do nhóm khác quản lý' })
+    const deployed = latest(p.key)
+    if (params.has('stale') && state.versions[p.key] === undefined && deployed !== null) state.versions[p.key] = deployed + 1
+    if (latest(p.key) !== body!.baseVersion) throw apiError(409, B.conflictBody(latest(p.key)))
+    state.versions[p.key] = (body!.baseVersion as number ?? 0) + 1
+    return { key: p.key, version: state.versions[p.key] }
+  }
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+// shortcut: copies of server/canvas/routes.ts blockOf and server/canvas/zip.ts zipStore. Both modules reach server/workflow/deploy.ts, which imports
+// node:fs and node:crypto at load, so it cannot load in the browser; import them instead once blockOf and FILE_NAME live in node-free modules.
+function blockOf(graph: CanvasGraph, { step, code, params }: { step: number; code: string; params: Record<string, unknown> }): string | null {
+  const first = (pred: (x: CanvasNode) => boolean): string | null => graph.nodes.find(pred)?.id ?? null
+  if (step === 2) return first((x) => x.kind === 'start')
+  if (step === 3) return first((x) => x.kind === 'lookup')
+  if (step === 4) {
+    const byId = new Map(graph.nodes.map((n) => [n.id, n]))
+    const reasons = (n: CanvasNode) => n.kind === 'rule' && graph.tables.find((t) => t.key === n.props.table)?.role === 'reasons'
+    const seen = new Set<string>()
+    for (const queue = [graph.nodes.find((n) => n.kind === 'start')?.id]; queue.length;) {
+      const id = queue.shift()
+      if (id === undefined || seen.has(id)) continue
+      seen.add(id)
+      if (byId.get(id) && reasons(byId.get(id)!)) return id
+      queue.push(...graph.edges.filter((e) => e.source === id).map((e) => e.target))
+    }
+    return null
+  }
+  if (step === 5) return typeof params.name === 'string' ? first((x) => (x.kind === 'approval' || x.kind === 'approvalTask') && x.name === params.name) : null
+  if (step === 6) return first((x) => (code === 'no_template' ? x.kind === 'issue' || x.kind === 'issueTask' : x.kind === 'screening'))
+  return null
+}
+const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+const crc32 = (bytes: Uint8Array): number => { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+function zipStore(files: { name: string; data: string }[]): Uint8Array {
+  const enc = new TextEncoder()
+  const entries = files.map(({ name, data }) => { const bytes = enc.encode(data); return { name: enc.encode(name), bytes, crc: crc32(bytes) } })
+  const out = new Uint8Array(entries.reduce((n, e) => n + e.bytes.length + 2 * e.name.length + 76, 22))
+  const v = new DataView(out.buffer)
+  let p = 0
+  const u16 = (x: number) => { v.setUint16(p, x, true); p += 2 }
+  const u32 = (x: number) => { v.setUint32(p, x, true); p += 4 }
+  const put = (b: Uint8Array) => { out.set(b, p); p += b.length }
+  const offsets = entries.map((e) => {
+    const off = p
+    u32(0x04034b50); u16(20); u16(0x0800); u16(0); u16(0); u16(0x0021)
+    u32(e.crc); u32(e.bytes.length); u32(e.bytes.length); u16(e.name.length); u16(0)
+    put(e.name); put(e.bytes)
+    return off
+  })
+  const cdStart = p
+  entries.forEach((e, i) => {
+    u32(0x02014b50); u16(20); u16(20); u16(0x0800); u16(0); u16(0); u16(0x0021)
+    u32(e.crc); u32(e.bytes.length); u32(e.bytes.length); u16(e.name.length)
+    u16(0); u16(0); u16(0); u16(0); u32(0); u32(offsets[i])
+    put(e.name)
+  })
+  const cdSize = p - cdStart
+  u32(0x06054b50); u16(0); u16(0); u16(entries.length); u16(entries.length); u32(cdSize); u32(cdStart); u16(0)
+  return out
+}
+
+// Fixed numbers with one ⚠ of each kind the card can show (a unit with no head, people with no unit, a role nobody holds).
+function readiness() {
+  const roles = B.catalog().roles
+  return {
+    units: 5, unitsWithoutHead: [{ ma: 'kho', ten: 'Kho' }], usersWithoutUnit: 2, rolesWithoutHolder: [{ ma: 'thu-quy', ten: 'Thủ quỹ' }],
+    myGroups: roles.filter((r) => r.ma !== 'quan-tri-quy-trinh' && user.realm_access.roles.includes(r.ma)).map((r) => r.ma),
+    canManageOrg: user.realm_access.roles.includes('quan-tri-he-thong'),
+  }
+}
+// A canned dry-run: the first port of each block from Start until an End, at most 30 steps.
+function tryWalk(graph: CanvasGraph) {
+  const path: { node: string; port: string | null; edge: string | null; why: string }[] = []
+  const answer = (outcome: string, stoppedAt: { node: string | null; message: string } | null = null) => ({ path, reasons: [], outcome, stoppedAt, defaults: [] })
+  let node: CanvasNode | undefined = graph.nodes.find((n) => n.kind === 'start')
+  while (node && path.length < 30) {
+    if (node.kind === 'end') {
+      path.push({ node: node.id, port: null, edge: null, why: '' })
+      return answer(node.props.outcome)
+    }
+    const port: string = portsOf(node)[0]
+    const edge: CanvasGraph['edges'][number] | undefined = graph.edges.find((e) => e.source === node!.id && e.port === port)
+    path.push({ node: node.id, port, edge: edge?.id ?? null, why: '' })
+    // @ts-expect-error pre-existing 3-arg call to 5-arg portText; keep runtime unchanged in types-only migration
+    if (!edge) return answer('stopped', { node: node.id, message: portText(node, port, 'chưa nối tới bước nào') })
+    node = graph.nodes.find((n) => n.id === edge.target)
+  }
+  return answer('stopped', { node: path.at(-1)?.node ?? null, message: 'Quy trình sẽ lặp lại ở bước này' })
+}
+// The real reader on the files; nothing is unresolved except one made-up group when a file name holds "lien-truong".
+function importRoute(files: { name: string; content: string }[]) {
+  const bpmn = files.find((f) => f.name.endsWith('.bpmn20.xml'))
+  if (!bpmn) throw apiError(400, { message: 'Gói cần đúng một tệp .bpmn20.xml' })
+  const dmns = files.filter((f) => f.name.endsWith('.dmn')).map((f) => ({ name: f.name, xml: f.content }))
+  const { graph: read, diagram } = packageToGraph({ bpmn: bpmn.content, dmns }, { sources: SOURCES, templates: availableTemplates() })
+  if (read.viewOnly) return { graph: read, diagram }
+  const graph = prepareGraph(read, { sources: SOURCES })
+  const human = graph.nodes.find((n) => ['approval', 'approvalTask', 'staff'].includes(n.kind) && (n.props as { groups?: string[] }).groups?.length) as (CanvasNode & { props: { groups: string[] } }) | undefined
+  if (human && files.some((f) => f.name.includes('lien-truong'))) {
+    human.props.groups = ['nhom-lien-truong', ...human.props.groups.slice(1)]
+    graph.imports = { unresolved: [{ id: 'u1', kind: 'group', value: 'nhom-lien-truong', lookup: null, uses: [{ node: human.id, path: 'props.groups' }], mappedTo: null }] }
+  }
+  return { graph, diagram }
+}
+function prepareCanvas(input: CanvasGraph, baseVersion: number | null) {
+  const shape = checkGraphShape(input)
+  if (!shape.ok) throw apiError(400, { message: 'Bản thiết kế không đúng định dạng khung vẽ', findings: shape.findings })
+  const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources: SOURCES })
+  const key = graph.process.key
+  const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
+  const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.catalog().plugins.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p as PluginManifest])), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
+  return { graph, key, status, findings, dataMap }
+}
+
+// As the BFF: 20 a page, q matches username, name or email; only quan-tri-he-thong; own lock and own admin role are refused.
+function usersRoute(route: string, method: string, body: Record<string, unknown>, query: string): unknown {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  const [, , id, action] = route.split('/')
+  if (method === 'GET') {
+    const sp = new URLSearchParams(query)
+    const q = (sp.get('q') ?? '').toLowerCase()
+    const all = state.users.filter((u) => `${u.username} ${u.lastName} ${u.firstName} ${u.email}`.toLowerCase().includes(q))
+    const from = ((Number(sp.get('page')) || 1) - 1) * 20
+    return { rows: all.slice(from, from + 20), total: all.length }
+  }
+  if (method !== 'GET' && action !== 'enabled' && action !== 'password' && !(body.email as string | undefined)?.trim()) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' }) // the BFF requires an email
+  // As the BFF: unit/title are checked before anything is written; managed unit roles in the body are ignored.
+  const managed = new Set(state.units.filter((u) => !u.locked && u.role).map((u) => u.role))
+  const staff = (current: boolean): Partial<Pick<F.MockManagedUser, 'unit' | 'title'>> => {
+    if (body.unit === undefined) return {}
+    if (body.unit === null) {
+      if (current) throw apiError(400, { message: 'Người đã có hồ sơ chỉ chuyển được sang đơn vị khác, không bỏ trống được' })
+      return {}
+    }
+    if (!state.units.some((u) => u.ma === body.unit)) throw apiError(400, { message: 'Đơn vị không tồn tại' })
+    if (!(body.title as string | undefined)?.trim() || (body.title as string).length > 100) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+    return { unit: body.unit as string, title: (body.title as string).trim() }
+  }
+  if (method === 'POST' && !id) {
+    if (state.users.some((u) => u.username === body.username || u.email === body.email)) throw apiError(409, { message: 'Tên đăng nhập hoặc email đã được dùng' })
+    const { unit, title, ...rest } = body
+    const user: F.MockManagedUser = { id: `u-${crypto.randomUUID()}`, enabled: true, ...rest as { username: string; firstName: string; lastName: string; email: string }, roles: (body.roles as string[]).filter((r) => !managed.has(r)), unit: null, title: '', ...staff(false) }
+    state.users.push(user)
+    return user
+  }
+  const user = state.users.find((u) => u.id === id)
+  if (!user) throw apiError(404, { message: 'Không tìm thấy người dùng' })
+  const self = user.id === userSub
+  if (method === 'PUT') {
+    if (self && !(body.roles as string[]).includes('quan-tri-he-thong')) throw apiError(400, { message: SELF })
+    const rec = staff(!!user.unit)
+    const kept = user.roles.filter((r) => managed.has(r))
+    return Object.assign(user, { firstName: body.firstName as string, lastName: body.lastName as string, email: body.email as string, roles: [...(body.roles as string[]).filter((r) => !managed.has(r)), ...kept], ...rec })
+  }
+  if (action === 'enabled') {
+    if (self && !body.enabled) throw apiError(400, { message: SELF })
+    user.enabled = body.enabled as boolean
+    return { ok: true }
+  }
+  if (action === 'password') {
+    if ((body.password as string).length < 8) throw apiError(400, { message: 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email' })
+    return { ok: true }
+  }
+  throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
+}
+const userSub = user.sub
+
+// As the BFF (spec 5.1, 5.2): only quan-tri-he-thong; a locked unit keeps its approvers; an account that is locked cannot approve;
+// emptying a unit that has pending tasks (?pending=1) is a 409; more than 10 approvers is a 400.
+const slug = (text: string, none = 'don-vi'): string => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || none
+const WHY: Record<string, string> = { system: 'là vai trò hệ thống', unsupported: 'có mã không hỗ trợ' }
+function unitsRoute(route: string, method: string, body: Record<string, unknown>): unknown {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  const word = state.config.terms?.donVi ?? 'đơn vị'
+  if (method === 'GET') return { rows: state.units, fallback: F.FALLBACK_ROLE }
+  const ten = String(body.ten ?? '').trim()
+  if (!ten || ten.length > 100 || (body.approvers as string[] ?? []).length > 10) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+  const unit = method === 'PUT' ? state.units.find((u) => u.ma === route.split('/')[2]) : null
+  if (method === 'PUT' && !unit) throw apiError(404, { message: `Không tìm thấy ${word}` })
+  if (method === 'POST' && body.ma && (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(body.ma as string) || (body.ma as string).length > 40)) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+  if (method === 'POST' && state.units.some((u) => u.ma === body.ma)) throw apiError(409, { message: `Mã ${word} đã được dùng` })
+  if (unit?.locked && body.approvers) {
+    const shared = unit.locked === 'shared' ? `dùng chung với ${word} ${state.units.find((u) => u !== unit && u.role === unit.role)?.ten}` : WHY[unit.locked]
+    throw apiError(400, { message: `Vai trò duyệt của ${word} này ${shared}; đổi người giữ vai trò này ở trang Người dùng` })
+  }
+  const current = unit?.approvers.map((a) => a.id) ?? []
+  // As the BFF: the approver checks run only when the list differs from the current holders.
+  const changed = !unit || (body.approvers && JSON.stringify([...body.approvers as string[]].sort()) !== JSON.stringify([...current].sort()))
+  const wanted: UnitApprover[] = !changed ? unit.approvers : (body.approvers as string[] ?? []).map((id) => {
+    const u = state.users.find((x) => x.id === id)
+    if (!u) throw apiError(404, { message: 'Không tìm thấy người dùng' })
+    if (!u.enabled) throw apiError(400, { message: 'Tài khoản đã khóa không thể làm người duyệt' })
+    return F.approver(id) ?? { id, username: u.username, name: `${u.lastName} ${u.firstName}`.trim(), enabled: true }
+  })
+  if (unit && body.approvers && !wanted.length && unit.role && params.has('pending')) {
+    throw apiError(409, { message: `Còn 3 việc đang chờ người duyệt của ${word} này. Hãy chọn người duyệt mới, hoặc đợi xử lý xong rồi bỏ trống.` })
+  }
+  const row: UnitSummary = unit ?? { ma: body.ma as string || slug(ten), role: null, members: 0, locked: null, roleMissing: false } as unknown as UnitSummary
+  if (!unit) {
+    const base = row.ma
+    for (let n = 2; state.units.some((u) => u.ma === row.ma); n++) row.ma = `${base}-${n}`
+    state.units.push(row)
+    // ?fail=create-approvers: the unit is inserted, then setting its approvers fails (a second save would make a duplicate).
+    if (params.get('fail') === 'create-approvers' && wanted.length) {
+      row.ten = ten
+      row.approvers = []
+      throw apiError(502, { message: `Đã tạo ${word} nhưng chưa lưu xong người duyệt, hãy mở Sửa để lưu lại` })
+    }
+  }
+  row.ten = ten
+  if (body.approvers || !unit) {
+    row.approvers = wanted
+    if (wanted.length && !row.role) row.role = `truong-${row.ma}`
+    if (wanted.length) row.roleMissing = false
+  }
+  return row
+}
+
+// As the BFF: a role of a unit is renamed on the units page; a missing role is a 404.
+function roleAdminRoute(route: string, method: string, body: Record<string, unknown>): unknown {
+  if (!F.USERS[who].realm_access.roles.includes('quan-tri-he-thong')) throw apiError(403, { message: F.NOT_SYSTEM_ADMIN })
+  if (method === 'GET') return empty ? { rows: state.roleAdmin.rows.filter((r) => r.kind === 'system'), unlabeled: [] } : state.roleAdmin
+  const ten = String(body.ten ?? '').trim()
+  const phong_ban = String(body.phong_ban ?? '').trim()
+  if (!ten || ten.length > 100 || phong_ban.length > 80) throw apiError(400, { message: 'Dữ liệu chưa hợp lệ' })
+  const { rows, unlabeled } = state.roleAdmin
+  if (method === 'POST') {
+    const base = slug(ten, 'vai-tro')
+    let ma = base
+    for (let n = 2; rows.some((r) => r.ma === ma) || unlabeled.includes(ma); n++) ma = `${base}-${n}`
+    const row = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+    rows.push(row)
+    return row
+  }
+  const ma = decodeURIComponent(route.split('/')[2])
+  const row = rows.find((r) => r.ma === ma)
+  if (!row && !unlabeled.includes(ma)) throw apiError(404, { message: 'Không tìm thấy vai trò' })
+  if (row?.kind === 'unit') throw apiError(400, { message: 'Vai trò của đơn vị đổi tên ở trang Đơn vị' })
+  if (row) return Object.assign(row, { ten, phong_ban })
+  unlabeled.splice(unlabeled.indexOf(ma), 1)
+  const made = { ma, ten, phong_ban, holders: 0, kind: 'custom' as const }
+  rows.push(made)
+  return made
+}
+const SELF = 'Không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
+
+// ?many=1: 400 tasks, to see paging with many pages.
+if (params.has('many')) state.tasks = Array.from({ length: 400 }, (_, i) => ({ ...state.tasks[i % state.tasks.length], id: `task-m${i}` }))
+
+for (const d of state.documents) {
+  const issuer = user.realm_access.roles.includes(d.issuer_group)
+  Object.assign(d, { can_revoke: d.status !== 'da-thu-hoi' && issuer, can_reissue: d.status === 'da-thu-hoi' && issuer })
+}
+
+// The live screen's push: `chao`, then every 3 s one scripted event over the mock graph's own processes and steps, with a
+// `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
+export async function stream(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<ReadableStream<Uint8Array>> {
+  if (path.startsWith('/tro-ly/suy-luan?')) return suyLuan(signal)
+  if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
+  const { nodes } = F.banSaoKhung(who)
+  const processes = nodes.filter((n) => n.kind === 'Process')
+  const steps = nodes.filter((n) => n.kind === 'Step')
+  const part = (key: string) => key.split(':').slice(1)
+  const script: Record<string, unknown>[] = []
+  for (const p of processes) {
+    script.push({ loai: 'gui', quyTrinh: p.key.slice('Process:'.length) })
+    for (const s of steps.filter((x) => x.key.startsWith(`Step:${part(p.key)[0]}:`))) {
+      const [quyTrinh, buoc] = part(s.key)
+      script.push({ loai: 'quyet-dinh', quyTrinh, buoc, ketQua: ['duyet', 'tu-choi', 'bo-sung'][script.length % 3] })
+    }
+    script.push({ loai: 'dong-bo', version: script.length })
+  }
+  if (!script.length) script.push({ loai: 'dong-bo', version: 1 })
+  const enc = new TextEncoder()
+  let timer: ReturnType<typeof setInterval> | undefined
+  let first: ReturnType<typeof setTimeout> | undefined
+  let i = 0
+  const send = (c: ReadableStreamDefaultController<Uint8Array>, text: string) => { try { c.enqueue(enc.encode(text)) } catch { /* closed */ } }
+  return new ReadableStream<Uint8Array>({
+    start(c) {
+      send(c, 'event: chao\ndata: {"version":1,"syncedAt":null}\n\n')
+      const beat = () => {
+        const e = script[i++ % script.length]
+        send(c, `: ping\n\nevent: ${e.loai}\ndata: ${JSON.stringify({ ...e, at: new Date().toISOString() })}\n\n`)
+      }
+      first = setTimeout(beat, 800)
+      timer = setInterval(beat, 3000)
+      signal?.addEventListener('abort', () => { clearTimeout(first); clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+    },
+    cancel() { clearTimeout(first); clearInterval(timer) },
+  })
+}
+
+// The assistant's live reading, one step every 450 ms, then the answer.
+function suyLuan(signal: AbortSignal | undefined): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder()
+  const events: [string, unknown][] = [...F.suyLuanBuoc().map((e): [string, unknown] => ['buoc', e]), ['ket-qua', F.suyLuanKetQua()]]
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return new ReadableStream<Uint8Array>({
+    start(c) {
+      let i = 0
+      const next = () => {
+        if (i === events.length) { try { c.close() } catch { /* closed */ } return }
+        const [event, data] = events[i++]
+        try { c.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)) } catch { return }
+        timer = setTimeout(next, 450)
+      }
+      next()
+      signal?.addEventListener('abort', () => { clearTimeout(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+    },
+    cancel() { clearTimeout(timer) },
+  })
+}

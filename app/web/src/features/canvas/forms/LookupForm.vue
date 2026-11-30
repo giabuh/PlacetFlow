@@ -1,35 +1,36 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The editable list of the process's data sources (graph.lookups), shown in LookupPanel's dialog. The key column is the source's own. -->
-<script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.js'
-import { newLookupName } from '../model/blocks.js'
-import { LOOKUP_LIMIT } from '../model/contract.js'
-import { byOrder, columnsIn } from './lookup-columns.js'
-import { defaultFrom as defaultFrom_, fromChoices as fromChoices_, keyOf as keyOf_, newFromOptions, sourceIn } from './lookup-options.js'
-import { formProps } from './form-props.js'
-import { columnLabel, sourceLabel } from '../model/labels.js'
-import { labelCtx } from '../model/label-ctx.js'
+import { control } from '../../../ui/classes.ts'
+import { newLookupName } from '../model/blocks.ts'
+import { LOOKUP_LIMIT } from '../model/contract.ts'
+import { byOrder, columnsIn } from './lookup-columns.ts'
+import { defaultFrom as defaultFrom_, fromChoices as fromChoices_, keyOf as keyOf_, newFromOptions, sourceIn } from './lookup-options.ts'
+import type { CanvasLookup, GraphOp } from '../model/types.ts'
+import { formProps, type FocusableEl, type FocusTarget } from './form-props.ts'
+import { columnLabel, sourceLabel } from '../model/labels.ts'
+import { labelCtx } from '../model/label-ctx.ts'
 
-const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
+const props = defineProps({ ...formProps, focusTarget: { type: Object as PropType<FocusTarget | null>, default: null } })
 const emit = defineEmits(['ops'])
 const ctx = computed(() => labelCtx(props.catalog))
-const sourceOf = (view) => sourceIn(props.catalog, view)
+const sourceOf = (view: string) => sourceIn(props.catalog, view)
 const sorted = computed(() => byOrder(props.graph.lookups))
 
 // Data-identity ref maps keyed strictly by `l.name` (never array index or Vietnamese label).
-const sectionRefs = new Map()
-const viewRefs = new Map()
-const fromRefs = new Map()
-const delRefs = new Map()
-const addRef = ref(null)
-const bindRef = (map, key, el) => { if (el) map.set(key, el); else map.delete(key) }
-const isTargeted = (l) => Boolean(props.focusTarget?.lookupName && props.focusTarget.lookupName === l.name)
-const isControlTarget = (l, kind) => isTargeted(l) && (props.focusTarget?.control ?? 'from') === kind
-const missingTarget = computed(() => Boolean(props.focusTarget?.lookupName && !sorted.value.some((l) => l.name === props.focusTarget.lookupName)))
+const sectionRefs = new Map<string, HTMLElement>()
+const viewRefs = new Map<string, FocusableEl>()
+const fromRefs = new Map<string, FocusableEl>()
+const delRefs = new Map<string, FocusableEl>()
+const addRef = ref<FocusableEl | null>(null)
+const bindRef = <T>(map: Map<string, T>, key: string, el: unknown) => { if (el) map.set(key, el as T); else map.delete(key) }
+const isTargeted = (l: CanvasLookup) => Boolean(props.focusTarget?.lookupName && props.focusTarget.lookupName === l.name)
+const isControlTarget = (l: CanvasLookup, kind: string) => isTargeted(l) && (props.focusTarget?.control ?? 'from') === kind
+const missingTarget = computed(() => Boolean(props.focusTarget?.lookupName && !sorted.value.some((l) => l.name === props.focusTarget!.lookupName)))
 
 async function applyFocus() {
   const target = props.focusTarget
@@ -54,33 +55,33 @@ async function applyFocus() {
 onMounted(applyFocus)
 watch(() => props.focusTarget, applyFocus)
 
-const viewOptions = (cur) => [...props.catalog.sources.map((s) => ({ value: s.view, label: s.nhan })), ...(sourceOf(cur) ? [] : [{ value: cur, label: sourceLabel(ctx.value, cur) }])]
+const viewOptions = (cur: string) => [...props.catalog.sources!.map((s) => ({ value: s.view, label: s.nhan as string })), ...(sourceOf(cur) ? [] : [{ value: cur, label: sourceLabel(ctx.value, cur) }])]
 // A source whose every "Tra theo" value is already used by an earlier lookup of it has nothing new to add.
-const addOptions = computed(() => props.catalog.sources.filter((s) => newFromOptions(props.graph, props.catalog, s.view).length > 0).map((s) => ({ value: s.view, label: s.nhan })))
-const keyOf = (view) => keyOf_(props.catalog, view)
-const fromChoices = (i, cur) => fromChoices_(props.graph, props.catalog, i, cur)
-const defaultFrom = (view) => defaultFrom_(props.graph, props.catalog, view)
+const addOptions = computed(() => props.catalog.sources!.filter((s) => newFromOptions(props.graph, props.catalog, s.view).length > 0).map((s) => ({ value: s.view, label: s.nhan as string })))
+const keyOf = (view: string) => keyOf_(props.catalog, view)
+const fromChoices = (i: number, cur: string) => fromChoices_(props.graph, props.catalog, i, cur)
+const defaultFrom = (view: string) => defaultFrom_(props.graph, props.catalog, view)
 const full = computed(() => props.graph.lookups.length >= LOOKUP_LIMIT)
-const label = (l) => sourceLabel(ctx.value, l.view)
+const label = (l: CanvasLookup) => sourceLabel(ctx.value, l.view)
 
-const save = (lookups, extra = []) => emit('ops', [{ op: 'setProcess', path: 'lookups', value: lookups }, ...extra])
-function add(view) {
+const save = (lookups: CanvasLookup[], extra: GraphOp[] = []) => emit('ops', [{ op: 'setProcess', path: 'lookups', value: lookups }, ...extra])
+function add(view: string) {
   if (!view || full.value) return
   const order = Math.max(0, ...props.graph.lookups.map((l) => l.order)) + 1
   save([...props.graph.lookups, { order, name: newLookupName(props.graph, view), view, column: keyOf(view)?.id ?? '', from: defaultFrom(view) }])
 }
 // The name stays when the source changes: other blocks may already read `<name>_<column>`.
-const change = (l, patch) => save(props.graph.lookups.map((x) => (x === l ? { ...x, ...patch } : x)))
+const change = (l: CanvasLookup, patch: Partial<CanvasLookup>) => save(props.graph.lookups.map((x) => (x === l ? { ...x, ...patch } : x)))
 // The lookup's columns leave screening.context in the same list.
-function dropContext(l) {
+function dropContext(l: CanvasLookup): GraphOp[] {
   const sc = props.graph.screening
   const context = sc?.context.filter((c) => !c.startsWith(`${l.name}_`))
-  return sc && context.length !== sc.context.length ? [{ op: 'setProcess', path: 'screening.context', value: context }] : []
+  return sc && context!.length !== sc.context.length ? [{ op: 'setProcess', path: 'screening.context', value: context }] : []
 }
-function setView(l, view) {
+function setView(l: CanvasLookup, view: string) {
   save(props.graph.lookups.map((x) => (x === l ? { ...x, view, column: keyOf(view)?.id ?? '', from: defaultFrom(view) } : x)), dropContext(l))
 }
-const remove = (l) => save(props.graph.lookups.filter((x) => x !== l), dropContext(l))
+const remove = (l: CanvasLookup) => save(props.graph.lookups.filter((x) => x !== l), dropContext(l))
 </script>
 
 <template>

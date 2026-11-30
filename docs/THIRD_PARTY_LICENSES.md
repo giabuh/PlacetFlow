@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Giấy phép của thành phần bên thứ ba
 
-Tệp do `node scripts/third-party.mjs` sinh từ `app/package-lock.json`, `hub/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mjs --check` để tệp luôn khớp với các gói đang dùng.
+Tệp do `node scripts/third-party.mts` sinh từ `app/package-lock.json`, `hub/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mts --check` để tệp luôn khớp với các gói đang dùng.
 
 Kho mã không chứa mã nguồn của các thành phần này: thư viện cài qua npm khi build, dịch vụ chạy từ image Docker chính thức. Font và icon: [NOTICE](../NOTICE).
 
@@ -22,18 +22,18 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |
 | `quay.io/keycloak/keycloak:26.0` | `docker-compose.yml` | Apache-2.0 |
 
-## Thư viện npm theo giấy phép (508 gói)
+## Thư viện npm theo giấy phép (524 gói)
 
 | Giấy phép | Số gói |
 |---|---|
-| MIT | 389 |
-| Apache-2.0 | 28 |
+| MIT | 403 |
+| Apache-2.0 | 29 |
 | MPL-2.0 | 24 |
 | ISC | 23 |
 | LGPL-3.0-or-later | 10 |
 | BSD-3-Clause | 8 |
 | BlueOak-1.0.0 | 6 |
-| MIT OR Apache-2.0 | 4 |
+| MIT OR Apache-2.0 | 5 |
 | 0BSD | 3 |
 | Apache-2.0 AND LGPL-3.0-or-later | 3 |
 | BSD-2-Clause | 3 |
@@ -93,35 +93,8 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @pdf-lib/upng | 1.0.1 | MIT |
 | @pinojs/redact | 0.4.0 | MIT |
 | @rolldown/pluginutils | 1.1.1 | MIT |
-| @rollup/rollup-android-arm-eabi | 4.68.8 | MIT |
-| @rollup/rollup-android-arm64 | 4.68.8 | MIT |
-| @rollup/rollup-android-x64 | 4.68.8 | MIT |
-| @rollup/rollup-darwin-arm64 | 4.68.8 | MIT |
-| @rollup/rollup-darwin-x64 | 4.68.8 | MIT |
-| @rollup/rollup-freebsd-arm64 | 4.68.8 | MIT |
-| @rollup/rollup-freebsd-x64 | 4.68.8 | MIT |
-| @rollup/rollup-linux-arm-gnueabihf | 4.68.8 | MIT |
-| @rollup/rollup-linux-arm-musleabihf | 4.68.8 | MIT |
-| @rollup/rollup-linux-arm64-gnu | 4.68.8 | MIT |
-| @rollup/rollup-linux-arm64-musl | 4.68.8 | MIT |
-| @rollup/rollup-linux-loong64-gnu | 4.68.8 | MIT |
-| @rollup/rollup-linux-loong64-musl | 4.68.8 | MIT |
-| @rollup/rollup-linux-ppc64-gnu | 4.68.8 | MIT |
-| @rollup/rollup-linux-ppc64-musl | 4.68.8 | MIT |
-| @rollup/rollup-linux-riscv64-gnu | 4.68.8 | MIT |
-| @rollup/rollup-linux-riscv64-musl | 4.68.8 | MIT |
-| @rollup/rollup-linux-s390x-gnu | 4.68.8 | MIT |
-| @rollup/rollup-linux-x64-gnu | 4.68.8 | MIT |
-| @rollup/rollup-linux-x64-musl | 4.68.8 | MIT |
-| @rollup/rollup-openbsd-x64 | 4.68.8 | MIT |
-| @rollup/rollup-openharmony-arm64 | 4.68.8 | MIT |
-| @rollup/rollup-win32-arm64-msvc | 4.68.8 | MIT |
-| @rollup/rollup-win32-ia32-msvc | 4.68.8 | MIT |
-| @rollup/rollup-win32-x64-gnu | 4.68.8 | MIT |
-| @rollup/rollup-win32-x64-msvc | 4.68.8 | MIT |
 | @stablelib/base64 | 1.0.1 | MIT |
 | @types/estree | 1.0.11 | MIT |
-| @types/node | 26.6.10 | MIT |
 | @vue-macros/common | 3.1.4 | MIT |
 | @vue/compiler-core | 3.5.46 | MIT |
 | @vue/compiler-dom | 3.5.46 | MIT |
@@ -195,18 +168,6 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | json-schema-to-ts | 3.1.1 | MIT |
 | json-schema-traverse | 1.0.0 | MIT |
 | light-my-request | 6.8.0 | BSD-3-Clause |
-| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 |
-| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 |
-| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 |
-| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 |
-| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 |
-| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 |
-| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 |
-| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 |
-| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 |
-| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 |
-| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 |
-| lightningcss | 1.33.0 | MPL-2.0 |
 | local-pkg | 1.2.1 | MIT |
 | local-pkg | 2.0.0 | MIT |
 | locate-path | 5.0.0 | MIT |
@@ -217,7 +178,6 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | minimatch | 10.2.6 | BlueOak-1.0.0 |
 | minipass | 7.1.3 | BlueOak-1.0.0 |
 | mlly | 1.8.2 | MIT |
-| muggle-string | 0.4.1 | MIT |
 | nostics | 1.4.0 | MIT |
 | on-exit-leak-free | 2.1.2 | MIT |
 | p-limit | 2.3.0 | MIT |
@@ -272,7 +232,6 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | ts-algebra | 2.0.0 | MIT |
 | tslib | 1.14.1 | 0BSD |
 | ufo | 1.6.4 | MIT |
-| undici-types | 8.9.0 | MIT |
 | unplugin-utils | 0.3.2 | MIT |
 | unplugin | 3.7.0 | MIT |
 | vite | 7.3.8 | MIT |
@@ -303,6 +262,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @cloudflare/workerd-linux-64 | 1.20261123.1 | Apache-2.0 |
 | @cloudflare/workerd-linux-arm64 | 1.20261123.1 | Apache-2.0 |
 | @cloudflare/workerd-windows-64 | 1.20261123.1 | Apache-2.0 |
+| @cloudflare/workers-types | 5.20261129.1 | MIT OR Apache-2.0 |
 | @cloudflare/workers-utils | 0.57.0 | MIT OR Apache-2.0 |
 | @cspotcode/source-map-support | 0.8.1 | MIT |
 | @dagrejs/dagre | 3.1.3 | MIT |
@@ -379,30 +339,56 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @poppinss/exception | 1.2.3 | MIT |
 | @rolldown/pluginutils | 1.0.1 | MIT |
 | @rollup/rollup-android-arm-eabi | 4.65.0 | MIT |
+| @rollup/rollup-android-arm-eabi | 4.68.8 | MIT |
 | @rollup/rollup-android-arm64 | 4.65.0 | MIT |
+| @rollup/rollup-android-arm64 | 4.68.8 | MIT |
+| @rollup/rollup-android-x64 | 4.68.8 | MIT |
 | @rollup/rollup-darwin-arm64 | 4.65.0 | MIT |
+| @rollup/rollup-darwin-arm64 | 4.68.8 | MIT |
 | @rollup/rollup-darwin-x64 | 4.65.0 | MIT |
+| @rollup/rollup-darwin-x64 | 4.68.8 | MIT |
 | @rollup/rollup-freebsd-arm64 | 4.65.0 | MIT |
+| @rollup/rollup-freebsd-arm64 | 4.68.8 | MIT |
 | @rollup/rollup-freebsd-x64 | 4.65.0 | MIT |
+| @rollup/rollup-freebsd-x64 | 4.68.8 | MIT |
 | @rollup/rollup-linux-arm-gnueabihf | 4.65.0 | MIT |
+| @rollup/rollup-linux-arm-gnueabihf | 4.68.8 | MIT |
 | @rollup/rollup-linux-arm-musleabihf | 4.65.0 | MIT |
+| @rollup/rollup-linux-arm-musleabihf | 4.68.8 | MIT |
 | @rollup/rollup-linux-arm64-gnu | 4.65.0 | MIT |
+| @rollup/rollup-linux-arm64-gnu | 4.68.8 | MIT |
 | @rollup/rollup-linux-arm64-musl | 4.65.0 | MIT |
+| @rollup/rollup-linux-arm64-musl | 4.68.8 | MIT |
 | @rollup/rollup-linux-loong64-gnu | 4.65.0 | MIT |
+| @rollup/rollup-linux-loong64-gnu | 4.68.8 | MIT |
 | @rollup/rollup-linux-loong64-musl | 4.65.0 | MIT |
+| @rollup/rollup-linux-loong64-musl | 4.68.8 | MIT |
 | @rollup/rollup-linux-ppc64-gnu | 4.65.0 | MIT |
+| @rollup/rollup-linux-ppc64-gnu | 4.68.8 | MIT |
 | @rollup/rollup-linux-ppc64-musl | 4.65.0 | MIT |
+| @rollup/rollup-linux-ppc64-musl | 4.68.8 | MIT |
 | @rollup/rollup-linux-riscv64-gnu | 4.65.0 | MIT |
+| @rollup/rollup-linux-riscv64-gnu | 4.68.8 | MIT |
 | @rollup/rollup-linux-riscv64-musl | 4.65.0 | MIT |
+| @rollup/rollup-linux-riscv64-musl | 4.68.8 | MIT |
 | @rollup/rollup-linux-s390x-gnu | 4.65.0 | MIT |
+| @rollup/rollup-linux-s390x-gnu | 4.68.8 | MIT |
 | @rollup/rollup-linux-x64-gnu | 4.65.0 | MIT |
+| @rollup/rollup-linux-x64-gnu | 4.68.8 | MIT |
 | @rollup/rollup-linux-x64-musl | 4.65.0 | MIT |
+| @rollup/rollup-linux-x64-musl | 4.68.8 | MIT |
 | @rollup/rollup-openbsd-x64 | 4.65.0 | MIT |
+| @rollup/rollup-openbsd-x64 | 4.68.8 | MIT |
 | @rollup/rollup-openharmony-arm64 | 4.65.0 | MIT |
+| @rollup/rollup-openharmony-arm64 | 4.68.8 | MIT |
 | @rollup/rollup-win32-arm64-msvc | 4.65.0 | MIT |
+| @rollup/rollup-win32-arm64-msvc | 4.68.8 | MIT |
 | @rollup/rollup-win32-ia32-msvc | 4.65.0 | MIT |
+| @rollup/rollup-win32-ia32-msvc | 4.68.8 | MIT |
 | @rollup/rollup-win32-x64-gnu | 4.65.0 | MIT |
+| @rollup/rollup-win32-x64-gnu | 4.68.8 | MIT |
 | @rollup/rollup-win32-x64-msvc | 4.65.0 | MIT |
+| @rollup/rollup-win32-x64-msvc | 4.68.8 | MIT |
 | @sindresorhus/is | 7.2.0 | MIT |
 | @speed-highlight/core | 1.2.24 | CC0-1.0 |
 | @tailwindcss/node | 4.3.3 | MIT |
@@ -439,11 +425,17 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @types/estree | 1.0.9 | MIT |
 | @types/node-fetch | 2.6.13 | MIT |
 | @types/node | 18.19.130 | MIT |
+| @types/node | 22.20.7 | MIT |
+| @types/qrcode | 1.5.6 | MIT |
 | @types/web-bluetooth | 0.0.20 | MIT |
 | @types/yargs-parser | 21.0.3 | MIT |
 | @types/yargs | 17.0.24 | MIT |
 | @vitejs/plugin-vue | 6.0.10 | MIT |
 | @vitejs/plugin-vue | 6.0.11 | MIT |
+| @volar/language-core | 2.4.30 | MIT |
+| @volar/language-service | 2.4.30 | MIT |
+| @volar/source-map | 2.4.30 | MIT |
+| @volar/typescript | 2.4.30 | MIT |
 | @vue-flow/background | 1.3.2 | MIT |
 | @vue-flow/controls | 1.1.3 | MIT |
 | @vue-flow/core | 1.48.2 | MIT |
@@ -452,6 +444,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @vue/compiler-dom | 3.5.44 | MIT |
 | @vue/compiler-sfc | 3.5.44 | MIT |
 | @vue/compiler-ssr | 3.5.44 | MIT |
+| @vue/language-core | 3.3.14 | MIT |
 | @vue/reactivity | 3.5.44 | MIT |
 | @vue/runtime-core | 3.5.44 | MIT |
 | @vue/runtime-dom | 3.5.44 | MIT |
@@ -462,6 +455,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @vueuse/shared | 10.11.1 | MIT |
 | abort-controller | 3.0.0 | MIT |
 | agentkeepalive | 4.6.0 | MIT |
+| alien-signals | 3.2.1 | MIT |
 | asynckit | 0.4.0 | MIT |
 | call-bind-apply-helpers | 1.0.2 | MIT |
 | chalk | 5.3.0 | MIT |
@@ -513,26 +507,40 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | keycloak-js | 26.2.4 | Apache-2.0 |
 | kleur | 4.1.5 | MIT |
 | lightningcss-android-arm64 | 1.32.0 | MPL-2.0 |
+| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 |
 | lightningcss-darwin-arm64 | 1.32.0 | MPL-2.0 |
+| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 |
 | lightningcss-darwin-x64 | 1.32.0 | MPL-2.0 |
+| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 |
 | lightningcss-freebsd-x64 | 1.32.0 | MPL-2.0 |
+| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 |
 | lightningcss-linux-arm-gnueabihf | 1.32.0 | MPL-2.0 |
+| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 |
 | lightningcss-linux-arm64-gnu | 1.32.0 | MPL-2.0 |
+| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 |
 | lightningcss-linux-arm64-musl | 1.32.0 | MPL-2.0 |
+| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 |
 | lightningcss-linux-x64-gnu | 1.32.0 | MPL-2.0 |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 |
 | lightningcss-linux-x64-musl | 1.32.0 | MPL-2.0 |
+| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 |
 | lightningcss-win32-arm64-msvc | 1.32.0 | MPL-2.0 |
+| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 |
 | lightningcss-win32-x64-msvc | 1.32.0 | MPL-2.0 |
+| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 |
 | lightningcss | 1.32.0 | MPL-2.0 |
+| lightningcss | 1.33.0 | MPL-2.0 |
 | magic-string | 0.30.21 | MIT |
 | math-intrinsics | 1.1.0 | MIT |
 | mime-db | 1.52.0 | MIT |
 | mime-types | 2.1.35 | MIT |
 | miniflare | 5.20261123.1-beta | MIT |
 | ms | 2.1.3 | MIT |
+| muggle-string | 0.4.1 | MIT |
 | nanoid | 3.3.20 | MIT |
 | node-domexception | 1.0.0 | MIT |
 | node-fetch | 2.7.0 | MIT |
+| path-browserify | 1.0.1 | MIT |
 | path-to-regexp | 6.3.0 | MIT |
 | picocolors | 1.1.1 | ISC |
 | picomatch | 4.0.7 | MIT |
@@ -550,11 +558,19 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | tr46 | 0.0.3 | MIT |
 | tslib | 2.8.1 | 0BSD |
 | tslib | 2.9.1 | 0BSD |
+| typescript | 6.0.3 | Apache-2.0 |
 | undici-types | 5.26.5 | MIT |
+| undici-types | 6.21.0 | MIT |
 | undici | 7.30.2 | MIT |
 | unenv | 2.0.0-rc.24 | MIT |
 | vite | 7.3.7 | MIT |
+| vscode-jsonrpc | 10.0.2 | MIT |
+| vscode-languageserver-protocol | 3.18.7 | MIT |
+| vscode-languageserver-textdocument | 1.0.16 | MIT |
+| vscode-languageserver-types | 3.18.6 | MIT |
+| vscode-uri | 3.2.0 | MIT |
 | vue-demi | 0.14.10 | MIT |
+| vue-tsc | 3.3.14 | MIT |
 | vue | 3.5.44 | MIT |
 | web-streams-polyfill | 4.0.0-beta.3 | MIT |
 | webidl-conversions | 3.0.1 | BSD-2-Clause |

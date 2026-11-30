@@ -37,7 +37,7 @@ if [[ $cases == proposal-holdout.json ]]; then
   [[ -z $dirty ]] || refuse "commit the prompts, repairs, scorer and cases first, so the result can be tied to their text."
   holdout=(-e PROPOSAL_HOLDOUT=once)
 fi
-run=(docker compose exec -T -e DEMO_DATA=true -e "RUN_DATE=$date" ${holdout[@]+"${holdout[@]}"} ${provider[@]+"${provider[@]}"} app node eval/proposal.js "$cases")
+run=(docker compose exec -T -e DEMO_DATA=true -e "RUN_DATE=$date" ${holdout[@]+"${holdout[@]}"} ${provider[@]+"${provider[@]}"} app node eval/proposal.ts "$cases")
 if [[ $cases == proposal-holdout.json ]]; then
   # The container's own freeze must be the tree's, or its code is not the code that was committed.
   inside=$(docker compose exec -T app cat eval/proposal-freeze.json) || refuse "the app container does not answer: is the stack up?"

@@ -1,12 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The end block: approved or rejected. -->
-<script setup>
-import { formProps } from './form-props.js'
+<script setup lang="ts">
+import type { EndNode } from '../model/types.ts'
+import { formProps, type FormProps } from './form-props.ts'
 
-const props = defineProps(formProps)
+const props = defineProps(formProps as FormProps<EndNode>)
 const emit = defineEmits(['ops'])
 const OUTCOMES = [{ value: 'approved', label: 'Được duyệt' }, { value: 'rejected', label: 'Bị từ chối' }]
-const set = (value) => emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.outcome', value }])
+const set = (value: string) => emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.outcome', value }])
 </script>
 
 <template>

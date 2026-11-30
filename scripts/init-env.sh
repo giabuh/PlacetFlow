@@ -107,7 +107,7 @@ if [ -n "$pack" ]; then
   else
     set_mode DEMO_DATA false
     set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-sach.json
-    # A clean deployment refuses to start without a name; goi.test.js keeps it free of " $ ` \ and |.
+    # A clean deployment refuses to start without a name; goi.test.ts keeps it free of " $ ` \ and |.
     org=$(jq -r '.orgName // empty' "app/goi/$pack/goi.json" | tr -d '\r')
     [ -n "$org" ] || { echo "error: app/goi/$pack/goi.json has no orgName" >&2; exit 1; }
     set_mode ORG_NAME "\"$org\""

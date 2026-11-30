@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed } from 'vue'
 import { withBase } from 'vitepress'
 
-const activeCmd = ref('demo')
+const activeCmd = ref<keyof typeof CMDS>('demo')
 const copied = ref(false)
-let copyTimer = null
+let copyTimer: ReturnType<typeof setTimeout> | null = null
 
 const CMDS = {
   demo: {
@@ -56,12 +56,12 @@ async function copyCommand() {
     document.body.removeChild(ta)
   }
   copied.value = true
-  clearTimeout(copyTimer)
+  clearTimeout(copyTimer as ReturnType<typeof setTimeout>)
   copyTimer = setTimeout(() => { copied.value = false }, 1800)
 }
 
 const activeShot = ref(0)
-const shotTabsRef = ref([])
+const shotTabsRef = ref<HTMLElement[]>([])
 
 const SHOTS = [
   {
@@ -100,14 +100,14 @@ const SHOTS = [
 
 const currentShot = computed(() => SHOTS[activeShot.value])
 
-function onShotKeydown(e) {
+function onShotKeydown(e: KeyboardEvent) {
   const n = SHOTS.length
-  const next = {
+  const next = ({
     ArrowRight: (activeShot.value + 1) % n,
     ArrowLeft: (activeShot.value - 1 + n) % n,
     Home: 0,
     End: n - 1,
-  }[e.key]
+  } as Record<string, number | undefined>)[e.key]
   if (next === undefined) return
   e.preventDefault()
   activeShot.value = next
@@ -346,7 +346,7 @@ function onShotKeydown(e) {
           <button
             v-for="(shot, i) in SHOTS"
             :key="shot.tab"
-            :ref="(el) => (shotTabsRef[i] = el)"
+            :ref="(el) => (shotTabsRef[i] = el as HTMLElement)"
             type="button"
             role="tab"
             :id="'pf-shot-tab-' + i"

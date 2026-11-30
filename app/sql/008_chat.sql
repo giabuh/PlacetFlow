@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Team chat notifications (app/server/integrations/chat-notify.js). One row is one message to one channel or one person, written
+-- Team chat notifications (app/server/integrations/chat-notify.ts). One row is one message to one channel or one person, written
 -- before it is sent: a message survives Mattermost being down or off and goes out at most once (the key is unique).
 -- chat_threads keeps the first post of a request in a channel, so later messages about it reply in that thread.
 -- Only the BFF (app_service) reads and writes them. Safe to run many times.

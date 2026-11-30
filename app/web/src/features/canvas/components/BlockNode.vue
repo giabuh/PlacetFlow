@@ -1,30 +1,32 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One block on the board, n8n style: a compact body with the kind's icon, the name and kind under it, an output handle per port with its short label beside it, and the error, warning and data badges. Start and outcomes are shaped milestones; an outcome copy is a small circle with the end's name to its right. -->
-<script setup>
-import { computed, inject } from 'vue'
+<script setup lang="ts">
+import { computed, inject, type PropType } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
-import { KIND_FAMILY, KIND_SVG } from '../model/blocks.js'
+import { KIND_FAMILY, KIND_SVG } from '../model/blocks.ts'
+import type { BlockNodeData, FlowPortRow } from '../model/flow-view.ts'
+import type { CanvasBoardCtx } from './types.ts'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps({ id: String, data: { type: Object, required: true }, selected: Boolean })
-const board = inject('canvas-board', null)
-const RING = { producer: 'ring-2 ring-green', user: 'ring-2 ring-blue', path: 'ring-2 ring-blue', dim: 'opacity-40' }
+const props = defineProps({ id: String, data: { type: Object as PropType<BlockNodeData & { settle?: boolean }>, required: true }, selected: Boolean })
+const board = inject<CanvasBoardCtx | null>('canvas-board', null)
+const RING: Record<string, string> = { producer: 'ring-2 ring-green', user: 'ring-2 ring-blue', path: 'ring-2 ring-blue', dim: 'opacity-40' }
 // A reached outcome lights up by what it is, beyond its static tint.
-const reached = () => (props.data.milestone === 'end' ? { approved: 'ring-4 ring-green', rejected: 'ring-4 ring-red' }[props.data.outcome] : null)
+const reached = () => (props.data.milestone === 'end' ? { approved: 'ring-4 ring-green', rejected: 'ring-4 ring-red' }[props.data.outcome!] : null)
 const original = computed(() => !!board?.originals?.value?.has(props.id)) // a block the hovered group repeats
-const ring = () => [original.value ? 'ring-2 ring-blue' : '', RING[props.data.role], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? reached() ?? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4 blk-pulse' : '']
-const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
-const DOT = { ok: 'handle-ok', bad: 'handle-bad', warn: 'handle-warn' }
-const OUTCOME = { approved: 'border-green bg-green-tint text-green', rejected: 'border-red bg-red-tint text-red-deep' }
-const TILE = { data: 'bg-paper text-steel', people: 'bg-blue-tint text-blue', system: 'bg-violet/10 text-violet' }
+const ring = () => [original.value ? 'ring-2 ring-blue' : '', RING[props.data.role!], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? reached() ?? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4 blk-pulse' : '']
+const TONE: Record<string, string> = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
+const DOT: Record<string, string> = { ok: 'handle-ok', bad: 'handle-bad', warn: 'handle-warn' }
+const OUTCOME: Record<string, string> = { approved: 'border-green bg-green-tint text-green', rejected: 'border-red bg-red-tint text-red-deep' }
+const TILE: Record<string, string> = { data: 'bg-paper text-steel', people: 'bg-blue-tint text-blue', system: 'bg-violet/10 text-violet' }
 const end = computed(() => props.data.milestone === 'end')
 const copy = computed(() => !!props.data.copyOf)
-const icon = computed(() => (end.value ? KIND_SVG[props.data.outcome] : KIND_SVG[props.data.kind]))
+const icon = computed(() => (end.value ? KIND_SVG[props.data.outcome!] : KIND_SVG[props.data.kind]))
 // Outcomes are circles, the start has a large left radius, steps are rounded squares.
-const shape = () => [end.value ? `rounded-pill ${OUTCOME[props.data.outcome] ?? 'bg-canvas'}` : props.data.milestone === 'start' ? 'blk-start bg-blue-tint text-blue' : 'blk-step bg-canvas',
+const shape = () => [end.value ? `rounded-pill ${OUTCOME[props.data.outcome!] ?? 'bg-canvas'}` : props.data.milestone === 'start' ? 'blk-start bg-blue-tint text-blue' : 'blk-step bg-canvas',
   props.data.unconnected ? 'border-dashed' : '']
 const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-blue shadow-ring' : end.value ? '' : props.data.milestone === 'start' ? 'border-blue' : 'border-smoke group-hover:border-silver')
-const addAfter = (row, e) => board?.insertPort(props.id, row.port, e.currentTarget)
+const addAfter = (row: FlowPortRow, e: MouseEvent) => board?.insertPort(props.id, row.port, e.currentTarget)
 const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
 </script>
 

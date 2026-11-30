@@ -1,19 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The twin as a Neo4j-style circular graph with spring motion (spec 10, C4). Shared by the explorer and the showcase.
      `readonly` (showcase): fitted, no pan, zoom, hover, drag or selection. `pulsing` is a Set of node keys that glow. -->
-<script setup>
-import { computed, ref, watch, onBeforeUnmount } from 'vue'
-import { layoutRadial, circleEdge, LINK_DIST } from './layout.js'
-import { nodeClasses, kindLabel, edgeLabel, groupOf } from './ban-sao.js'
-import { focusSet } from '../../ui/graph-draw.js'
-import { createDrag } from './drag.js'
+<script setup lang="ts">
+import { computed, ref, watch, onBeforeUnmount, type PropType } from 'vue'
+import { layoutRadial, circleEdge, LINK_DIST, type RadialEdge } from './layout.ts'
+import { nodeClasses, kindLabel, edgeLabel, groupOf, type TwinEdge } from './ban-sao.ts'
+import { focusSet } from '../../ui/graph-draw.ts'
+import { createDrag } from './drag.ts'
 import UiButton from '../../ui/UiButton.vue'
 
+type GraphViewNode = { key: string; kind: string; label: string; an?: number }
+type LivePos = { cx: number; cy: number; vx?: number; vy?: number; pinned: boolean }
+type LiveEdge = RadialEdge & { relLabel: string }
+
 const props = defineProps({
-  nodes: { type: Array, default: () => [] },
-  edges: { type: Array, default: () => [] },
-  selected: { type: String, default: null },
-  pulsing: { type: Set, default: () => new Set() },
+  nodes: { type: Array as PropType<GraphViewNode[]>, default: () => [] },
+  edges: { type: Array as PropType<TwinEdge[]>, default: () => [] },
+  selected: { type: String as PropType<string | null>, default: null },
+  pulsing: { type: Set as PropType<Set<string>>, default: () => new Set<string>() },
   readonly: Boolean,
 })
 const emit = defineEmits(['select'])
@@ -22,7 +26,7 @@ const laid = computed(() => layoutRadial(props.nodes, props.edges))
 const byKey = computed(() => new Map(props.nodes.map((n) => [n.key, n])))
 
 // Live animated/dragged positions: { [key]: { cx, cy, vx, vy, pinned } }.
-const livePos = ref({})
+const livePos = ref<Record<string, LivePos>>({})
 let rafId = 0
 
 function stopMotion() {
@@ -107,7 +111,7 @@ const items = computed(() => laid.value.nodes.map((p) => {
   const moved = livePos.value[p.key]
   const cx = moved ? moved.cx : p.cx
   const cy = moved ? moved.cy : p.cy
-  const node = byKey.value.get(p.key)
+  const node = byKey.value.get(p.key)! as GraphViewNode & { an: number }
   return {
     ...p,
     cx,
@@ -119,7 +123,7 @@ const items = computed(() => laid.value.nodes.map((p) => {
   }
 }))
 const itemByKey = computed(() => new Map(items.value.map((i) => [i.key, i])))
-const liveEdges = computed(() => laid.value.edges.map((e) => {
+const liveEdges = computed((): LiveEdge[] => laid.value.edges.map((e) => {
   const s = itemByKey.value.get(e.src)
   const d = itemByKey.value.get(e.dst)
   if (!s || !d) return { ...e, relLabel: e.kind ? edgeLabel(e.kind) : '' }
@@ -129,7 +133,7 @@ const liveEdges = computed(() => laid.value.edges.map((e) => {
 
 // About 7.5 px a character at 14 px: 24 fit the caption pill below a circle.
 const LABEL_CHARS = 24
-const short = (s) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s)
+const short = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s)
 
 // View: zoom k around the centre, pan in drawing units.
 const k = ref(1)
@@ -153,37 +157,37 @@ const box = computed(() => {
   const h = H.value / k.value
   return `${(W.value - w) / 2 - pan.value.x} ${(H.value - h) / 2 - pan.value.y} ${w} ${h}`
 })
-const zoom = (f) => { k.value = Math.min(32, Math.max(0.25, k.value * f)) }
+const zoom = (f: number) => { k.value = Math.min(32, Math.max(0.25, k.value * f)) }
 const fit = () => {
   k.value = 1
   pan.value = { x: 0, y: 0 }
-  const resetPos = {}
+  const resetPos: Record<string, LivePos> = {}
   for (const n of laid.value.nodes) resetPos[n.key] = { ...(livePos.value[n.key] ?? n), pinned: false }
   livePos.value = resetPos
   startSpring()
 }
-function onWheel(e) {
+function onWheel(e: WheelEvent) {
   if (props.readonly || e.deltaY === 0) return
   e.preventDefault()
   zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2)
 }
 
 const drag = createDrag()
-const draggingNodeKey = ref(null)
-function downCanvas(e) {
+const draggingNodeKey = ref<string | null>(null)
+function downCanvas(e: PointerEvent) {
   if (props.readonly) return
   draggingNodeKey.value = null
   drag.down(e.clientX, e.clientY, { ...pan.value })
 }
-function downNode(item, e) {
+function downNode(item: { key: string; cx: number; cy: number }, e: PointerEvent) {
   if (props.readonly) return
   draggingNodeKey.value = item.key
   drag.down(e.clientX, e.clientY, { cx: item.cx, cy: item.cy })
 }
-function move(e) {
+function move(e: PointerEvent) {
   const d = drag.move(e.clientX, e.clientY)
   if (!d) return
-  const rect = e.currentTarget.getBoundingClientRect()
+  const rect = (e.currentTarget as Element).getBoundingClientRect()
   const unit = Math.max(W.value / k.value / Math.max(rect.width, 1), H.value / k.value / Math.max(rect.height, 1))
   if (draggingNodeKey.value) {
     const key = draggingNodeKey.value
@@ -208,28 +212,28 @@ const up = () => {
   drag.up()
   setTimeout(drag.settle, 0)
 }
-const click = (key) => { if (!props.readonly && !drag.moved) emit('select', key) }
-const press = (key) => { if (!props.readonly) emit('select', key) }
-const label = (n) => `${kindLabel(n.kind)}: ${n.label}`
+const click = (key: string) => { if (!props.readonly && !drag.moved) emit('select', key) }
+const press = (key: string) => { if (!props.readonly) emit('select', key) }
+const label = (n: GraphViewNode) => `${kindLabel(n.kind)}: ${n.label}`
 
 // Focus: the hovered node, else the selected one, if it is drawn.
-const hovered = ref(null)
-const hover = (key) => { if (!props.readonly) hovered.value = key }
+const hovered = ref<string | null>(null)
+const hover = (key: string | null) => { if (!props.readonly) hovered.value = key }
 const focusKey = computed(() => [hovered.value, props.selected].find((key) => key && byKey.value.has(key)) ?? null)
 const focus = computed(() => focusSet(laid.value.edges, focusKey.value))
-const faded = (key) => !!focus.value && !focus.value.has(key)
-const edgeActive = (e) => !!focusKey.value && (e.src === focusKey.value || e.dst === focusKey.value)
-const edgeFaded = (e) => !!focus.value && !edgeActive(e)
-const edgeClass = (e) => {
+const faded = (key: string) => !!focus.value && !focus.value.has(key)
+const edgeActive = (e: LiveEdge) => !!focusKey.value && (e.src === focusKey.value || e.dst === focusKey.value)
+const edgeFaded = (e: LiveEdge) => !!focus.value && !edgeActive(e)
+const edgeClass = (e: LiveEdge) => {
   if (!focus.value) return 'stroke-smoke stroke-1'
   return edgeActive(e) ? 'stroke-blue stroke-2' : 'stroke-smoke stroke-1 opacity-30'
 }
-const edgeFlowClass = (e) => (edgeActive(e) ? 'stroke-blue stroke-2' : 'stroke-steel stroke-1.5')
-const arrowClass = (e) => {
+const edgeFlowClass = (e: LiveEdge) => (edgeActive(e) ? 'stroke-blue stroke-2' : 'stroke-steel stroke-1.5')
+const arrowClass = (e: LiveEdge) => {
   if (!focus.value) return 'fill-steel'
   return edgeActive(e) ? 'fill-blue' : 'fill-smoke opacity-30'
 }
-const edgeLabelShown = (e) => {
+const edgeLabelShown = (e: LiveEdge) => {
   if (!e.relLabel) return false
   if (focusKey.value) return e.src === focusKey.value || e.dst === focusKey.value
   return items.value.length <= 36

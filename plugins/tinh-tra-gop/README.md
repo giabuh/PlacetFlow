@@ -20,8 +20,8 @@ Tính khoản vay trả góp theo tháng. Lãi suất năm nhập theo điểm c
 ## Chạy thử
 
 ```
-node --test plugins/tinh-tra-gop/logic.test.mjs
-node scripts/plugin-thu.mjs plugins/tinh-tra-gop/plugin.json --port 18802 --input '{"soTienVay":12000000,"laiSuatNam":1200,"soThang":12}' --config cachTinh=goc-deu
+node --test plugins/tinh-tra-gop/logic.test.mts
+node scripts/plugin-thu.mts plugins/tinh-tra-gop/plugin.json --port 18802 --input '{"soTienVay":12000000,"laiSuatNam":1200,"soThang":12}' --config cachTinh=goc-deu
 ```
 
 Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

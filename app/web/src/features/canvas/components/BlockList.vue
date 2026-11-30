@@ -1,34 +1,34 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The grouped, searchable list of block kinds, shared by the docked palette and the insert picker; a block is picked by click or, in the palette, dragged. -->
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
-import { END_ITEM, PALETTE, blockToken, livePlugins } from '../model/blocks.js'
+import { END_ITEM, PALETTE, blockToken, livePlugins, type PaletteGroup } from '../model/blocks.ts'
 
 const props = defineProps({ query: { type: String, default: '' }, withEnd: Boolean, drags: Boolean })
 const emit = defineEmits(['pick', 'drag'])
 const groups = computed(() => {
   const needle = props.query.trim().toLowerCase()
-  const all = [...PALETTE(undefined, livePlugins.value), ...(props.withEnd ? [{ group: END_ITEM.title, blocks: [END_ITEM] }] : [])]
+  const all: PaletteGroup[] = [...PALETTE(undefined, livePlugins.value), ...(props.withEnd ? [{ group: END_ITEM.title, blocks: [END_ITEM] }] : [])]
   return all
     .map((g) => ({ ...g, blocks: g.blocks.filter((b) => !needle || `${b.title} ${b.desc}`.toLowerCase().includes(needle)) }))
     .filter((g) => g.blocks.length)
 })
 // A press that moves more than 4px hands the drag to the board (`drag`); the click that ends it then picks nothing.
-let press = null
+let press: { kind: string | null; x: number; y: number; card: HTMLElement | null } | null = null
 let dragged = false
-function down(e, kind) {
+function down(e: PointerEvent, kind: string | null) {
   if (!props.drags || e.button !== 0) return
-  press = { kind, x: e.clientX, y: e.clientY, card: e.currentTarget }
+  press = { kind, x: e.clientX, y: e.clientY, card: e.currentTarget as HTMLElement | null }
   dragged = false
   try { press.card?.setPointerCapture?.(e.pointerId) } catch { /* the pointer is gone already */ }
 }
-function move(e) {
+function move(e: PointerEvent) {
   if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) <= 4) return
   dragged = true
   emit('drag', { kind: press.kind, event: e, card: press.card })
   press = null
 }
-const click = (kind) => { if (dragged) dragged = false; else emit('pick', kind) }
+const click = (kind: string | null) => { if (dragged) dragged = false; else emit('pick', kind) }
 </script>
 
 <template>

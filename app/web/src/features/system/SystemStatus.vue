@@ -1,24 +1,25 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Core service health for quan-tri-he-thong: measured on open and on demand (at most once every 5s), and the webhook line. -->
-<script setup>
-import { ref, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { NAVIGATE, RUN, RELOAD } from '../../core/run.js'
-import { t } from '../../core/terms.js'
-import { number, shortDateTime } from '../../core/format.js'
-import { toneOf } from '../../ui/status.js'
+<script setup lang="ts">
+import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import type { HopDenStatus, ServiceStatus, SystemStatusResponse, WebhookStatus } from '../../../../server/system/types.ts'
+import { api } from '../../core/api.ts'
+import { NAVIGATE, RUN, RELOAD } from '../../core/run.ts'
+import { t } from '../../core/terms.ts'
+import { number, shortDateTime } from '../../core/format.ts'
+import { toneOf } from '../../ui/status.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 
 const props = defineProps({
-  userRoles: { type: Array, default: () => [] },
+  userRoles: { type: Array as PropType<string[]>, default: () => [] },
   busy: String,
 })
 
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
 
 const COOLDOWN_MS = 5000
 const TIME = new Intl.DateTimeFormat('en-GB', {
@@ -29,15 +30,15 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 })
 
-const services = ref([])
-const webhook = ref(null)
-const hopDen = ref(null)
+const services = ref<ServiceStatus[]>([])
+const webhook = ref<WebhookStatus | null>(null)
+const hopDen = ref<HopDenStatus | null>(null)
 const checkedAt = ref('')
 const loaded = ref(false)
 const cooling = ref(false)
-let timer = null
+let timer: ReturnType<typeof setTimeout> | null = null
 
-function clockTime(iso) {
+function clockTime(iso: string) {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
@@ -47,12 +48,12 @@ function clockTime(iso) {
 
 function startCooldown() {
   cooling.value = true
-  clearTimeout(timer)
+  clearTimeout(timer!)
   timer = setTimeout(() => { cooling.value = false }, COOLDOWN_MS)
 }
 
 const load = () => run('Đang đo…', async () => {
-  const answer = await api('/admin/status')
+  const answer = await api<SystemStatusResponse>('/admin/status')
   services.value = answer.services ?? []
   webhook.value = answer.webhook ?? null
   hopDen.value = answer.hopDen ?? null
@@ -76,7 +77,7 @@ const webhookLine = computed(() => {
   const last = w.lastSent ? `gửi gần nhất ${shortDateTime(w.lastSent)}` : 'chưa gửi tin nào'
   return [last, w.pending !== undefined && `${number(w.pending, 0)} tin chờ`, w.failed !== undefined && `${number(w.failed, 0)} tin lỗi`].filter(Boolean).join(' · ')
 })
-function ageLabel(ms) {
+function ageLabel(ms: number | null | undefined) {
   if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 60_000) return ''
   const mins = Math.floor(ms / 60_000)
   if (mins < 60) return `${number(mins, 0)} phút`
@@ -111,8 +112,8 @@ const columns = [
 ]
 
 onMounted(load)
-onBeforeUnmount(() => clearTimeout(timer))
-watch(inject(RELOAD), load)
+onBeforeUnmount(() => clearTimeout(timer!))
+watch(inject(RELOAD)!, load)
 </script>
 
 <template>

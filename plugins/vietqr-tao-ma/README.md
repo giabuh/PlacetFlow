@@ -17,5 +17,5 @@ Dựng chuỗi VietQR (chuẩn NAPAS, EMVCo, người bán trưng mã) cho chuy�
 ## Chạy thử
 
 ```
-node scripts/plugin-thu.mjs plugins/vietqr-tao-ma/plugin.json --input '{"soTaiKhoan":"1234567890","soTien":50000,"noiDung":"Thanh toán đơn 12"}' --config maNganHang=970436
+node scripts/plugin-thu.mts plugins/vietqr-tao-ma/plugin.json --input '{"soTaiKhoan":"1234567890","soTien":50000,"noiDung":"Thanh toán đơn 12"}' --config maNganHang=970436
 ```

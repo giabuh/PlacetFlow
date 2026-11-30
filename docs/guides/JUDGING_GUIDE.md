@@ -26,7 +26,7 @@ Tài liệu đối chiếu nhanh cho Hội đồng Chấm thi **Olympic Tin họ
 | Thành phần | Yêu cầu | Kiểm tra nhanh |
 |---|---|---|
 | **Hệ điều hành** | Linux (Ubuntu 22.04+), macOS, hoặc Windows (Git Bash / WSL2) | `./scripts/doctor.sh` |
-| **Công cụ** | `docker` 24+, `docker compose` v2.20+, `bash`, `curl`, `jq`, Node.js 22+ | `./scripts/doctor.sh` |
+| **Công cụ** | `docker` 24+, `docker compose` v2.20+, `bash`, `curl`, `jq`, Node.js 22.18+ | `./scripts/doctor.sh` |
 | **Phần cứng** | Tối thiểu **4 GB RAM** *(khuyến nghị 8 GB nếu bật Ollama)*, trống **5 GB** đĩa | `./scripts/doctor.sh` |
 
 ---
@@ -120,14 +120,14 @@ Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoả
 | Hạng mục (điểm) | Xem ở | Lệnh hoặc tệp kiểm tra |
 |---|---|---|
 | Vòng bán kết: kho mã nguồn công khai (5) | Kho GitHub `giabuh/PlacetFlow` | `git log --oneline`; [README.md](../../README.md) |
-| Giấy phép OSI (10) | [LICENSE](../../LICENSE) (Apache-2.0), [NOTICE](../../NOTICE), [REUSE.toml](../../REUSE.toml), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) | `node scripts/third-party.mjs --check` |
+| Giấy phép OSI (10) | [LICENSE](../../LICENSE) (Apache-2.0), [NOTICE](../../NOTICE), [REUSE.toml](../../REUSE.toml), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) | `node scripts/third-party.mts --check` |
 | Bản phát hành (5) | [CHANGELOG.md](../../CHANGELOG.md), thẻ phát hành trên GitHub | `git tag` |
 | Dựng từ mã nguồn (10) | Mục 3 của tài liệu này | `./scripts/up.sh`, rồi `./scripts/smoke.sh` |
 | Thư viện nguồn mở (10) | [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md), bảng Công nghệ trong [README.md](../../README.md) | `app/package.json`, `docker-compose.yml` |
-| Tài liệu (10) | [Mục lục tài liệu](../README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [ADR](../adr/) | `npm --prefix app test` (`app/test/governance.test.js` kiểm tra SPDX, liên kết & `API_REFERENCE.md`) |
+| Tài liệu (10) | [Mục lục tài liệu](../README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [ADR](../adr/) | `npm --prefix app test` (`app/test/governance.test.ts` kiểm tra SPDX, liên kết & `API_REFERENCE.md`) |
 | Chung kết: độc đáo (10) | [PROBLEM.md](../PROBLEM.md), Hồi 1 và 2 ở trên | Hộp đen quyết định, Quy chế nối luật |
 | Chung kết: hoàn thiện (10) | Mục 5 bên dưới, [LIMITATIONS.md](../LIMITATIONS.md) | `npm --prefix app test`, `./scripts/e2e-doanh-nghiep.sh` |
-| Chung kết: thân thiện (10) | [USER_GUIDE.md](../USER_GUIDE.md), Hồi 3 ở trên | `node scripts/e2e-ui.mjs` (1440px & 390px, kiểm tra trợ năng) |
+| Chung kết: thân thiện (10) | [USER_GUIDE.md](../USER_GUIDE.md), Hồi 3 ở trên | `node scripts/e2e-ui.mts` (1440px & 390px, kiểm tra trợ năng) |
 | Chung kết: bền vững (10) | [CONFIGURATION.md](CONFIGURATION.md), [UPGRADING.md](UPGRADING.md), [DEPLOY_FOR_ORGANIZATION.md](DEPLOY_FOR_ORGANIZATION.md) | `./scripts/init-env.sh --sach "<Tên đơn vị>"` |
 | Chung kết: trình diễn và cộng đồng (10) | [DEMO_SCRIPT.md](../DEMO_SCRIPT.md), [CONTRIBUTING.md](../../CONTRIBUTING.md), [.github/](../../.github/) | Mẫu Issues; đóng góp gói ngành & PlacetFlow Hub |
 
@@ -145,7 +145,7 @@ npm --prefix app test
 ./scripts/test-sql.sh
 
 # 3. Kiểm thử toàn trình E2E doanh nghiệp mẫu & đồ thị tri thức
-node --test app/test/ekg-demo.test.js
+node --test app/test/ekg-demo.test.ts
 ./scripts/e2e-doanh-nghiep.sh
 
 # 4. Kiểm thử E2E bộ mẫu trường (khi cài --truong) và Chat nội bộ (COMPOSE_PROFILES=chat)

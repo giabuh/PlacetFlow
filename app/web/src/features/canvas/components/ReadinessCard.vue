@@ -1,21 +1,25 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Is the organization ready for a process to run: units, heads, people without a unit, roles nobody holds. -->
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import type { CanvasReadinessResponse, CanvasRole } from '../../../../../server/canvas/types.ts'
 import UiButton from '../../../ui/UiButton.vue'
-import { T, t } from '../../../core/terms.js'
-import { defaultManager } from '../model/managers.js'
+import { T, t } from '../../../core/terms.ts'
+import { defaultManager } from '../model/managers.ts'
+import type { CanvasCatalog } from '../model/types.ts'
 
-const props = defineProps({ data: Object, catalog: { type: Object, default: () => ({ roles: [] }) }, userRoles: { type: Array, default: () => [] } })
+type ReadinessLine = { ok: boolean; text: string; go?: string; label?: string; aria?: string }
+
+const props = defineProps({ data: Object as PropType<CanvasReadinessResponse | null>, catalog: { type: Object as PropType<CanvasCatalog>, default: () => ({ roles: [] }) }, userRoles: { type: Array as PropType<string[]>, default: () => [] } })
 const emit = defineEmits(['go'])
 
-const names = (list) => list.slice(0, 3).map((x) => x.ten).join(', ') + (list.length > 3 ? ', …' : '')
+const names = (list: CanvasRole[]) => list.slice(0, 3).map((x) => x.ten).join(', ') + (list.length > 3 ? ', …' : '')
 // Each line: ok, text, and the page that fixes it. A roles problem is one line per role, at most 5.
 const lines = computed(() => {
   const d = props.data
   if (!d) return []
-  const out = []
-  const line = (ok, text, go, label, aria) => out.push({ ok, text, go, label, aria })
+  const out: ReadinessLine[] = []
+  const line = (ok: boolean, text: string, go?: string, label?: string, aria?: string) => out.push({ ok, text, go, label, aria })
   line(d.units > 0, d.units > 0 ? `Có ${d.units} ${t('donVi')}` : `Chưa có ${t('donVi')} nào`, 'units', `Mở ${T('donVi')}`)
   const heads = d.unitsWithoutHead
   line(!heads.length, heads.length ? `${heads.length} ${t('donVi')} chưa có trưởng: ${names(heads)}` : `Mọi ${t('donVi')} đều có trưởng`, 'units', `Mở ${T('donVi')}`)
@@ -26,8 +30,8 @@ const lines = computed(() => {
   return out
 })
 const manager = computed(() => {
-  const ma = props.data && defaultManager(props.data.myGroups, props.catalog.roles)
-  return ma && (props.catalog.roles.find((r) => r.ma === ma)?.ten ?? ma)
+  const ma = props.data && defaultManager(props.data.myGroups, props.catalog.roles!)
+  return ma && (props.catalog.roles!.find((r) => r.ma === ma)?.ten ?? ma)
 })
 </script>
 

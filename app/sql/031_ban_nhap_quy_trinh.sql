@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Drafts of a new process designed part by part from the chat (Cửa MCP, server/canvas/nhap.js): one row per draft, holding the
+-- Drafts of a new process designed part by part from the chat (Cửa MCP, server/canvas/nhap.ts): one row per draft, holding the
 -- spec so far and each part's notes. Closed to people; the BFF reads and writes it with the service token and checks the owner
 -- itself. Safe to run many times.
 CREATE TABLE IF NOT EXISTS api.ban_nhap_quy_trinh (

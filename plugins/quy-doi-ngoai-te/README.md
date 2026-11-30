@@ -17,5 +17,5 @@ Thẻ: ke-toan, mua-sam
 ## Chạy thử
 
 ```
-node scripts/plugin-thu.mjs plugins/quy-doi-ngoai-te/plugin.json --input '{"soTien":1000}' --config maTienTe=USD --config tyGia=25400
+node scripts/plugin-thu.mts plugins/quy-doi-ngoai-te/plugin.json --input '{"soTien":1000}' --config maTienTe=USD --config tyGia=25400
 ```

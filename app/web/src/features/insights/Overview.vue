@@ -3,23 +3,25 @@
      over the chosen period. Everything comes from GET /api/overview and GET /api/ban-tin; hidden details open in one
      press (UiInfo, Nguồn dialog, Xem thêm, folded zero-activity processes) or on hover (title), with full labels and
      numbers kept in aria-label for screen readers. -->
-<script setup>
-import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { revealTarget, showTarget } from '../../core/target.js'
-import { kc, api } from '../../core/api.js'
-import { t, T } from '../../core/terms.js'
-import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.js'
-import { ago, dateTime, hours, number, personName, vietnamHour } from '../../core/format.js'
-import { itemTime, sourceQuery, sourceText } from './source.js'
+<script setup lang="ts">
+import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick, type PropType } from 'vue'
+import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgressItem, OverviewResponse, OverviewTableRow, OverviewView } from '../../../../server/insights/types.ts'
+import type { BanTinResponse, BulletinLink } from '../../../../server/ekg/types.ts'
+import { revealTarget, showTarget } from '../../core/target.ts'
+import { kc, api } from '../../core/api.ts'
+import { t, T } from '../../core/terms.ts'
+import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
+import { ago, dateTime, hours, number, personName, vietnamHour, type PersonClaims } from '../../core/format.ts'
+import { itemTime, sourceQuery, sourceText, type SourceParams, type SourceText } from './source.ts'
 import BanTinPanel from '../ekg/BanTinPanel.vue'
-import { askAssistant } from '../tro-ly/ask.js'
-import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
-import { card } from '../../ui/classes.js'
-import { countUp } from '../../ui/count-up.js'
+import { askAssistant } from '../tro-ly/ask.ts'
+import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
+import { card } from '../../ui/classes.ts'
+import { countUp } from '../../ui/count-up.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiStatStrip from '../../ui/UiStatStrip.vue'
 import UiInfo from '../../ui/UiInfo.vue'
-import { vReveal } from '../../ui/reveal.js'
+import { vReveal } from '../../ui/reveal.ts'
 import UiLineChart from '../../ui/UiLineChart.vue'
 import UiQuotaList from '../../ui/UiQuotaList.vue'
 import UiTable from '../../ui/UiTable.vue'
@@ -27,27 +29,40 @@ import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 
+type ApiCall = <T = unknown>(path: string) => Promise<T>
+type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
+type CardDelta = { text: string; cls: string; title: string }
+type QuotaRow = { code?: string; unit: string; used: number; limit: number; left: number }
+type ActivityIcon = { mark: string; cls: string }
+type ActivityRow = OverviewActivityItem & { index: number; item: { icon: ActivityIcon | null; line: string } }
+type SourceLoaded = { label: string; loading: false; error: null; answer: LineageResponse; text: SourceText }
+type LineageCheck = NonNullable<LineageResponse['check']>
+type SourceState =
+  | { label: string; loading: true; error: null; answer: null }
+  | { label: string; loading: false; error: string; answer: null }
+  | SourceLoaded
+
 // hoiDap: GET /api/hoi-dap/quyen lets the user ask the assistant (the graph has an expense process).
 const props = defineProps({
   busy: String,
   hoiDap: Boolean,
-  callApi: { type: Function, default: api },
-  user: { type: Object, default: null },
-  initialData: { type: Object, default: null },
-  initialBanTin: { type: Object, default: null },
+  callApi: { type: Function as PropType<ApiCall>, default: api },
+  user: { type: Object as PropType<PersonClaims>, default: null },
+  initialData: { type: Object as PropType<OverviewResponse | null>, default: null },
+  initialBanTin: { type: Object as PropType<BanTinResponse | null>, default: null },
 })
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
-const me = computed(() => props.user ?? kc.tokenParsed ?? {})
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
+const me = computed<NonNullable<PersonClaims>>(() => props.user ?? (kc.tokenParsed as NonNullable<PersonClaims> | undefined) ?? {})
 
-const banTin = ref(props.initialBanTin)
+const banTin = ref<BanTinResponse | null>(props.initialBanTin)
 const allChecked = ref(false)
 watch(banTin, () => { allChecked.value = false })
 
 // The period is remembered for the tab; storage may be unavailable (private mode, blocked), then it is just not kept.
 const PERIODS = [7, 30, 90]
 const STORE = 'placetflow.overview.days'
-function readDays() {
+function readDays(): number {
   try {
     const n = Number(sessionStorage.getItem(STORE))
     return PERIODS.includes(n) ? n : 30
@@ -55,7 +70,7 @@ function readDays() {
     return 30
   }
 }
-function keepDays(n) {
+function keepDays(n: number) {
   try {
     sessionStorage.setItem(STORE, String(n))
   } catch {
@@ -64,21 +79,21 @@ function keepDays(n) {
 }
 const days = ref(props.initialData?.days ?? readDays())
 // The assistant answers about this overview and period while it is open.
-const pageCtx = computed(() => ({ loai: 'tong-quan', ky: days.value }))
+const pageCtx = computed(() => ({ loai: 'tong-quan' as const, ky: days.value }))
 watch(pageCtx, (now, before) => { if (before) roiTrang(before); datTrang(now) }, { immediate: true })
 onBeforeUnmount(() => roiTrang(pageCtx.value))
 
 // A card's "Hỏi trợ lý" opens the floating assistant with the question filled in; the reader still presses "Hỏi".
-const askFromCard = (cau) => askAssistant(cau)
+const askFromCard = (cau: string) => askAssistant(cau)
 
-const data = ref(props.initialData)
+const data = ref<OverviewResponse | null>(props.initialData)
 const showAllActivity = ref(false)
 const showZeroProcesses = ref(false)
 
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
 // it, and a failure hides the block without interrupting the overview figures.
 const loadBanTin = () => {
-  props.callApi('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
+  props.callApi<BanTinResponse>('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
 }
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
 // period fails, the period buttons go back to the figures on screen, so they never name figures that are not shown.
@@ -86,9 +101,9 @@ let latest = 0
 let reverting = false
 const load = () => run('Đang tải…', async () => {
   const token = ++latest
-  let answer
+  let answer: OverviewResponse
   try {
-    answer = await props.callApi(`/overview?days=${days.value}`)
+    answer = await props.callApi<OverviewResponse>(`/overview?days=${days.value}`)
   } catch (e) {
     if (token === latest && data.value && days.value !== data.value.days) {
       reverting = true
@@ -139,10 +154,10 @@ const banTinClock = computed(() => {
 const banTinEmpty = computed(() => Boolean(banTin.value?.syncedAt && !banTin.value.syncError && (!banTin.value.the?.length || allChecked.value)))
 const showBanTinRow = computed(() => Boolean(banTin.value?.syncedAt && (!banTinEmpty.value || banTin.value.syncError || allChecked.value)))
 
-const delay = (ms) => ({ animationDelay: `${ms}ms` })
+const delay = (ms: number) => ({ animationDelay: `${ms}ms` })
 
 // Shortened display labels per view; c.label stays intact for aria-label and the source dialog.
-const stripLabels = (c, view) => {
+const stripLabels = (c: OverviewCard, view: OverviewView | undefined): { shortLabel?: string; mobileLabel?: string } => {
   if (view === 'requester') {
     if (c.id === 'running') return { mobileLabel: 'Đang xử lý' }
     if (c.id === 'supplement') return { mobileLabel: 'Cần bổ sung' }
@@ -156,7 +171,7 @@ const stripLabels = (c, view) => {
   if (c.id === 'issued') return { shortLabel: `${T('vanBan')} đã cấp`, mobileLabel: T('vanBan') }
   return {}
 }
-const stripItems = computed(() => (data.value?.cards ?? []).map((c) => ({ ...c, ...stripLabels(c, data.value?.view) })))
+const stripItems = computed(() => (data.value?.cards ?? []).map((c) => ({ ...c, ...stripLabels(c, data.value?.view) })) as StripCard[])
 
 // Reviewer view merges `waiting` + `quick` into one action card, with shortened labels on the remaining cards.
 const waitingCard = computed(() => data.value?.cards?.find((c) => c.id === 'waiting') ?? null)
@@ -168,53 +183,53 @@ const reviewerSideCards = computed(() => (data.value?.cards ?? [])
     shortLabel: c.id === 'handled' ? 'Tôi đã xử lý' : c.id === 'issued' ? `${T('vanBan')} phòng cấp` : c.label,
   })))
 
-const reviewerShown = reactive({})
-const reviewerStops = new Map()
-watch(() => (data.value?.view === 'reviewer' ? (data.value.cards ?? []).map((c) => [c.id, c.value]) : []), (next, prev = []) => {
+const reviewerShown = reactive<Record<string, number | string>>({})
+const reviewerStops = new Map<string, () => void>()
+watch(() => (data.value?.view === 'reviewer' ? (data.value.cards ?? []).map((c) => [c.id, c.value] as [string, number | string]) : [] as [string, number | string][]), (next, prev = []) => {
   const old = new Map(prev)
   for (const [id, to] of next) {
     reviewerStops.get(id)?.()
     if (typeof to !== 'number') { reviewerShown[id] = to; continue }
-    const from = old.has(id) && typeof old.get(id) === 'number' ? old.get(id) : 0
+    const from = old.has(id) && typeof old.get(id) === 'number' ? old.get(id) as number : 0
     reviewerStops.set(id, countUp(from, to, (n) => { reviewerShown[id] = n }))
   }
 }, { immediate: true })
 onBeforeUnmount(() => { for (const stop of reviewerStops.values()) stop() })
-const reviewerDisplay = (c) => {
+const reviewerDisplay = (c: OverviewCard) => {
   const v = Object.hasOwn(reviewerShown, c.id) ? reviewerShown[c.id] : c.value
   return typeof v === 'number' ? number(Math.round(v)) : String(v ?? '')
 }
 
-const deltaOf = (c) => {
+const deltaOf = (c: OverviewCard): CardDelta | null => {
   if (typeof c.value !== 'number' || !Number.isFinite(c.trend?.prev)) return null
-  const d = c.value - c.trend.prev
+  const d = c.value - c.trend!.prev
   if (d === 0) return null
   return {
     text: d > 0 ? `+${number(d)}` : `\u2212${number(Math.abs(d))}`,
     cls: d > 0 ? 'bg-blue-tint text-blue' : 'bg-paper text-steel',
-    title: `Kỳ trước: ${number(c.trend.prev)}`,
+    title: `Kỳ trước: ${number(c.trend!.prev)}`,
   }
 }
-const cardSourceAria = (c) => {
-  const prev = Number.isFinite(c.trend?.prev) ? `, kỳ trước ${number(c.trend.prev)}` : ''
+const cardSourceAria = (c: OverviewCard) => {
+  const prev = Number.isFinite(c.trend?.prev) ? `, kỳ trước ${number(c.trend!.prev)}` : ''
   return `Nguồn của ${c.label}: ${number(c.value)}${prev}`
 }
 
 const chart = computed(() => data.value?.chart ?? null)
-const sum = (values) => (values ?? []).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
+const sum = (values: number[] | null | undefined) => (values ?? []).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0)
 const chartSeries = computed(() => (chart.value?.kind === 'lines'
   ? chart.value.series.map((s) => (s.id === 'incoming' ? { ...s, label: 'Đến' } : s))
   : []))
 const lineLabel = computed(() => {
   const series = chart.value?.kind === 'lines' ? chart.value.series : []
-  return `${T('hoSo')} đến và đã xử lý mỗi ngày trong ${data.value.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
+  return `${T('hoSo')} đến và đã xử lý mỗi ngày trong ${data.value!.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
 })
 
 const hasQuotas = computed(() => Array.isArray(data.value?.quotas))
 
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
-const DECISION_ICON = {
+const DECISION_ICON: Record<string, ActivityIcon> = {
   duyet: { mark: '✓', cls: 'bg-green-tint text-green' },
   'dong-y': { mark: '✓', cls: 'bg-green-tint text-green' },
   'chap-nhan': { mark: '✓', cls: 'bg-green-tint text-green' },
@@ -225,22 +240,22 @@ const DECISION_ICON = {
   'tra-lai': { mark: '↩', cls: 'bg-amber-tint text-amber' },
   'da-sua': { mark: '✎', cls: 'bg-paper text-steel' },
 }
-const KIND_ICON = {
+const KIND_ICON: Record<string, ActivityIcon> = {
   cap: { mark: '▤', cls: 'bg-blue-tint text-blue' },
   'thu-hoi': { mark: '⊘', cls: 'bg-red-tint text-red-deep' },
   gui: { mark: '→', cls: 'bg-paper text-steel' },
   'bo-sung-lai': { mark: '↻', cls: 'bg-paper text-steel' },
   'ket-thuc': { mark: '•', cls: 'bg-paper text-steel' },
 }
-function whoShort(who) {
+function whoShort(who: string | null | undefined) {
   if (!who) return ''
   const selfName = personName(me.value)
   if ((selfName && who === selfName) || (me.value.preferred_username && who === me.value.preferred_username)) return 'Bạn'
   return who
 }
-function activityView(a) {
+function activityView(a: OverviewActivityItem): { icon: ActivityIcon | null; line: string } {
   if (a.kind === 'quyet-dinh') {
-    const icon = DECISION_ICON[a.decision]
+    const icon = DECISION_ICON[a.decision!]
     if (!icon || (!a.who && !a.title)) return { icon: null, line: a.text }
     return { icon, line: [whoShort(a.who), a.title].filter(Boolean).join(' · ') }
   }
@@ -261,10 +276,10 @@ const shownActivity = computed(() => {
 })
 const extraActivity = computed(() => Math.max(0, (data.value?.activity?.length ?? 0) - ACTIVITY_PAGE))
 const activityGroups = computed(() => {
-  const groups = []
+  const groups: { when: string; rows: ActivityRow[] }[] = []
   for (const [index, a] of shownActivity.value.entries()) {
     const when = ago(a.at)
-    const row = { ...a, index, item: activityView(a) }
+    const row: ActivityRow = { ...a, index, item: activityView(a) }
     const last = groups.at(-1)
     if (last && last.when === when) last.rows.push(row)
     else groups.push({ when, rows: [row] })
@@ -278,32 +293,32 @@ const progressColumns = computed(() => [
   { key: 'current', label: 'Bước hiện tại' },
   { key: 'step', label: 'Tiến độ' },
 ])
-const stepOf = (p) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of > 0 ? `bước ${p.at}/${p.of}` : null)
-const openTrack = (id) => { if (id) navigate('track', { id }) }
+const stepOf = (p: OverviewProgressItem) => (Number.isFinite(p.at) && Number.isFinite(p.of) && p.of! > 0 ? `bước ${p.at}/${p.of}` : null)
+const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 
 // By process: merge approval columns into one 2-colour bar + ✓ / ✕ source buttons; fold rows with all-zero activity.
-const rateOf = (r) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
-const percent = (n) => (Number.isFinite(n) ? `${number(n)}%` : '—')
-const isZeroProcess = (r) => r.running === 0 && r.approved === 0 && r.rejected === 0
+const rateOf = (r: OverviewTableRow) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
+const percent = (n: number | null | undefined) => (Number.isFinite(n) ? `${number(n as number)}%` : '—')
+const isZeroProcess = (r: OverviewTableRow) => r.running === 0 && r.approved === 0 && r.rejected === 0
 const activeProcesses = computed(() => (data.value?.table ?? []).filter((r) => !isZeroProcess(r)))
 const zeroProcesses = computed(() => (data.value?.table ?? []).filter(isZeroProcess))
 
 // "Nguồn": where one figure comes from. Loaded apart from the page (own loading and error), and only the latest request's answer is shown.
-const source = ref(null)
+const source = ref<SourceState | null>(null)
 let sourceToken = 0
-async function openSource(params, label) {
+async function openSource(params: SourceParams, label: string) {
   const token = ++sourceToken
   source.value = { label, loading: true, error: null, answer: null }
   try {
-    const answer = await props.callApi(sourceQuery(params, data.value.days))
+    const answer = await props.callApi<LineageResponse>(sourceQuery(params, data.value!.days))
     if (token === sourceToken) source.value = { label, loading: false, error: null, answer, text: sourceText(answer) }
   } catch (e) {
-    if (token === sourceToken) source.value = { label, loading: false, error: e.message, answer: null }
+    if (token === sourceToken) source.value = { label, loading: false, error: (e as Error).message, answer: null }
   }
 }
 const closeSource = () => { sourceToken++; source.value = null }
 
-function onBulletinOpen(l) {
+function onBulletinOpen(l: BulletinLink) {
   if (l.query?.['dinh-muc']) nextTick(() => showTarget(`dinh-muc-${l.query['dinh-muc']}`))
   else if (l.query?.['quy-trinh']) nextTick(() => revealTarget(`quy-trinh-${l.query['quy-trinh']}`))
 }
@@ -332,7 +347,7 @@ function onBulletinOpen(l) {
     </div>
 
     <div v-if="showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
-      <BanTinPanel :ban-tin="banTin" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
+      <BanTinPanel :ban-tin="(banTin as BanTinResponse)" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
     </div>
 
     <template v-if="data">
@@ -366,8 +381,8 @@ function onBulletinOpen(l) {
             @click="openSource({ so: c.id }, c.label)">{{ reviewerDisplay(c) }}</button>
           <p class="flex flex-wrap items-center gap-1.5 text-small text-fog wrap-anywhere" :title="c.label">
             <span>{{ c.shortLabel }}</span>
-            <span v-if="deltaOf(c)" :title="deltaOf(c).title" class="rounded-pill px-2 py-0.5 text-micro font-semibold tabular-nums"
-              :class="deltaOf(c).cls">{{ deltaOf(c).text }}</span>
+            <span v-if="deltaOf(c)" :title="(deltaOf(c) as CardDelta).title" class="rounded-pill px-2 py-0.5 text-micro font-semibold tabular-nums"
+              :class="(deltaOf(c) as CardDelta).cls">{{ (deltaOf(c) as CardDelta).text }}</span>
           </p>
         </div>
       </div>
@@ -379,6 +394,7 @@ function onBulletinOpen(l) {
       <div class="grid gap-3 lg:grid-cols-5 lg:items-start">
         <div v-reveal class="rise-in min-w-0 lg:order-1 lg:col-span-3" :style="delay(220)">
           <UiPanel v-if="chart?.kind === 'lines'" id="luu-luong" :title="`Lưu lượng ${t('hoSo')}`">
+            <!-- @vue-expect-error Volar keeps aria-label kebab-cased; UiLineChart.vue (outside scope) declares required ariaLabel prop -->
             <UiLineChart :labels="chart.labels" :series="chartSeries" :aria-label="lineLabel" />
           </UiPanel>
           <UiPanel v-else-if="Array.isArray(data.progress)" :title="`${T('deNghi')} đang chạy`" flush>
@@ -399,7 +415,7 @@ function onBulletinOpen(l) {
           <template #actions>
             <UiInfo id="dinh-muc-ghi-chu" :lines="['Đã dùng so với hạn mức năm.', 'Bấm vào số để xem nguồn.']" />
           </template>
-          <UiQuotaList :quotas="data.quotas" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Định mức ${q.unit}`)" />
+          <UiQuotaList :quotas="(data.quotas as QuotaRow[])" :on-source="(q) => openSource({ so: 'quota.used', donVi: q.code }, `Định mức ${q.unit}`)" />
         </UiPanel>
 
         <UiPanel v-reveal class="rise-in min-w-0 lg:col-span-2" :class="hasQuotas ? 'lg:order-4' : 'lg:order-2'" :style="delay(320)" title="Vừa diễn ra">
@@ -584,31 +600,31 @@ function onBulletinOpen(l) {
         <UiAlert v-else-if="source.error" tone="error">{{ source.error }}</UiAlert>
         <template v-else>
           <div>
-            <p class="text-small text-fog">{{ source.answer.label }}</p>
-            <p class="font-display text-heading font-bold tabular-nums">{{ source.text.value }}</p>
-            <p v-if="source.text.ratio" class="text-small text-fog">{{ source.text.ratio }}</p>
-            <p v-if="source.text.previous" class="text-small text-fog">{{ source.text.previous }}</p>
+            <p class="text-small text-fog">{{ (source as SourceLoaded).answer.label }}</p>
+            <p class="font-display text-heading font-bold tabular-nums">{{ (source as SourceLoaded).text.value }}</p>
+            <p v-if="(source as SourceLoaded).text.ratio" class="text-small text-fog">{{ (source as SourceLoaded).text.ratio }}</p>
+            <p v-if="(source as SourceLoaded).text.previous" class="text-small text-fog">{{ (source as SourceLoaded).text.previous }}</p>
           </div>
-          <p>{{ source.answer.rule }}</p>
-          <p v-if="source.text.period" class="text-small text-fog">{{ source.text.period }}</p>
-          <div v-if="source.answer.sources?.length">
+          <p>{{ (source as SourceLoaded).answer.rule }}</p>
+          <p v-if="(source as SourceLoaded).text.period" class="text-small text-fog">{{ (source as SourceLoaded).text.period }}</p>
+          <div v-if="(source as SourceLoaded).answer.sources?.length">
             <p class="text-small font-semibold">Lấy từ</p>
             <ul class="list-disc pl-5 text-small">
-              <li v-for="s in source.answer.sources" :key="s.name">{{ s.name }}<template v-if="s.detail"> — {{ s.detail }}</template></li>
+              <li v-for="s in (source as SourceLoaded).answer.sources" :key="s.name">{{ s.name }}<template v-if="s.detail"> — {{ s.detail }}</template></li>
             </ul>
           </div>
-          <p class="text-small text-fog">{{ source.text.computed }}</p>
-          <UiAlert v-if="source.text.limited" tone="wait">{{ source.text.limited }}</UiAlert>
-          <ul v-if="source.answer.items?.length" class="flex flex-col gap-2 border-t border-ash pt-3">
-            <li v-for="(it, i) in source.answer.items" :key="i" class="flex flex-col gap-0.5 text-small">
+          <p class="text-small text-fog">{{ (source as SourceLoaded).text.computed }}</p>
+          <UiAlert v-if="(source as SourceLoaded).text.limited" tone="wait">{{ (source as SourceLoaded).text.limited }}</UiAlert>
+          <ul v-if="(source as SourceLoaded).answer.items?.length" class="flex flex-col gap-2 border-t border-ash pt-3">
+            <li v-for="(it, i) in (source as SourceLoaded).answer.items" :key="i" class="flex flex-col gap-0.5 text-small">
               <a v-if="it.href" :href="it.href" class="font-medium text-blue underline" @click="closeSource">{{ it.title }}</a>
               <span v-else class="font-medium">{{ it.title }}</span>
               <span class="text-micro text-fog">{{ itemTime(it.at) }}<template v-if="it.note"> · {{ it.note }}</template></span>
             </li>
           </ul>
-          <p v-if="source.text.more" class="text-small text-fog">{{ source.text.more }}</p>
-          <UiAlert v-if="source.text.check && source.answer.check.matches === false" tone="wait">{{ source.text.check }}</UiAlert>
-          <p v-else-if="source.text.check" class="text-small text-fog">{{ source.text.check }}</p>
+          <p v-if="(source as SourceLoaded).text.more" class="text-small text-fog">{{ (source as SourceLoaded).text.more }}</p>
+          <UiAlert v-if="(source as SourceLoaded).text.check && ((source as SourceLoaded).answer.check as LineageCheck).matches === false" tone="wait">{{ (source as SourceLoaded).text.check }}</UiAlert>
+          <p v-else-if="(source as SourceLoaded).text.check" class="text-small text-fog">{{ (source as SourceLoaded).text.check }}</p>
         </template>
       </div>
     </UiDialog>
