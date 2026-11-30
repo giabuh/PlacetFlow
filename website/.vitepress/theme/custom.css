@@ -17,18 +17,19 @@
   --vp-c-text-2: #334155;
   --vp-c-text-3: #64748b;
 
-  /* Light-mode code blocks: calm light slate surface so Shiki light syntax stays crisp */
-  --vp-code-block-bg: #f4f7fc;
-  --vp-code-tab-bg: #e8eef7;
-  --vp-code-tab-text-color: #475569;
-  --vp-code-tab-active-text-color: #0f172a;
-  --vp-code-line-highlight-color: rgba(37, 99, 235, 0.08);
-  --vp-code-copy-code-bg: #ffffff;
-  --vp-code-copy-code-hover-bg: #eff6ff;
-  --vp-code-copy-code-border-color: #cbd5e1;
-  --vp-code-copy-code-hover-border-color: #2563eb;
-  --vp-code-lang-color: #64748b;
-  --vp-code-bg: #f1f5f9;
+  /* High-contrast Cobalt Navy code blocks (always paired with --shiki-dark tokens below) */
+  --vp-code-block-bg: #0f172a;
+  --vp-code-tab-bg: #162036;
+  --vp-code-tab-text-color: #94a3b8;
+  --vp-code-tab-active-text-color: #ffffff;
+  --vp-code-line-highlight-color: rgba(59, 130, 246, 0.22);
+  --vp-code-copy-code-bg: rgba(255, 255, 255, 0.08);
+  --vp-code-copy-code-hover-bg: rgba(37, 99, 235, 0.35);
+  --vp-code-copy-code-border-color: rgba(148, 163, 184, 0.32);
+  --vp-code-copy-code-hover-border-color: #60a5fa;
+  --vp-code-copy-code-active-text: #f8fafc;
+  --vp-code-lang-color: #94a3b8;
+  --vp-code-bg: #eef2f8;
   --vp-code-color: #1e293b;
 
   --vp-custom-block-tip-border: rgba(37, 99, 235, 0.35);
@@ -245,29 +246,43 @@
   word-break: break-word;
 }
 
-/* Crisp light-mode & dark-mode fenced code blocks */
+/* Prominent Cobalt Navy fenced code blocks with guaranteed bright dark-theme syntax */
 .vp-doc div[class*='language-'] {
   border-radius: 10px;
-  border: 1.5px solid var(--vp-c-divider);
-  margin: 18px 0;
+  border: 1px solid #1e293b;
+  border-top: 3px solid #2563eb;
+  box-shadow: 0 10px 24px -14px rgba(15, 23, 42, 0.42);
+  margin: 20px 0;
 }
 
 .vp-doc div[class*='language-'] pre {
-  padding: 18px 0;
+  padding: 20px 0;
 }
 
-/* Roomy, clean scannable tables */
+.vp-doc div[class*='language-'] code {
+  color: #e2e8f0;
+}
+
+.vp-doc div[class*='language-'] .shiki span {
+  color: var(--shiki-dark, #e2e8f0) !important;
+}
+
+.vp-doc div[class*='language-'] button.copy {
+  color: #cbd5e1;
+}
+
+/* Roomy, clean scannable tables (horizontally scrollable so wide tables never overlap right TOC) */
 .vp-doc table {
-  display: table;
-  width: 100%;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
   margin: 20px 0;
-  border-collapse: separate;
-  border-spacing: 0;
+  border-collapse: collapse;
   border-radius: 10px;
-  overflow: hidden;
   border: 1.5px solid var(--vp-c-divider);
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.55;
 }
 
 .vp-doc th {
@@ -275,14 +290,20 @@
   color: var(--vp-c-text-1);
   font-weight: 700;
   text-align: left;
-  padding: 11px 14px;
+  padding: 10px 13px;
   border-bottom: 1.5px solid var(--vp-c-divider);
+  white-space: nowrap;
 }
 
 .vp-doc td {
-  padding: 10px 14px;
+  padding: 10px 13px;
   border-bottom: 1px solid var(--vp-c-divider);
   vertical-align: top;
+}
+
+.vp-doc td code {
+  word-break: normal;
+  white-space: nowrap;
 }
 
 .vp-doc tr:last-child td {
