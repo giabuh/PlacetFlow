@@ -1,36 +1,56 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Spec 10 (C3): the digital twin routes through the real app with a fake gateway; the stream on a real listening server.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
+import type { AddressInfo } from 'node:net'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { createLive } from '../live.ts'
 import { HttpError } from '../../errors.ts'
 import { vnToday } from '../dates.ts'
 process.env.BFF_CLIENT_SECRET ??= 'test-secret'
 
-const BOSS = { username: 'giam.doc', roles: ['ban-giam-doc'], token: 'user' }
-const bpmn = (managers) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true"><dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject><startEvent id="s"/></process></definitions>`
-const XML = { 'mua-sam:1:1': bpmn('qt-mua'), 'cong-tac:1:1': bpmn('qt-ct') }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const down = (code) => Object.assign(new HttpError(502, 'x'), { detail: `POST /data/rpc/f -> 400 {"code":"${code}"}` })
+type MockUser = { username: string; roles: string[]; token: string; exp?: number }
+type RpcParam = { phan?: string; sau?: number; gioiHan?: number; [key: string]: unknown }
 
-async function harness(t, { user = BOSS, live = createLive(), liveTiming, rpc } = {}) {
-  const state = { user, seen: [], rpc }
-  const gw = async (token, path, opts = {}) => {
-    state.seen.push({ token, path, p: opts.body?.p })
+const BOSS: MockUser = { username: 'giam.doc', roles: ['ban-giam-doc'], token: 'user' }
+const bpmn = (managers: string) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true"><dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject><startEvent id="s"/></process></definitions>`
+const XML: Record<string, string> = { 'mua-sam:1:1': bpmn('qt-mua'), 'cong-tac:1:1': bpmn('qt-ct') }
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const down = (code: string) => Object.assign(new HttpError(502, 'x'), { detail: `POST /data/rpc/f -> 400 {"code":"${code}"}` })
+
+type HarnessOpts = {
+  user?: MockUser
+  live?: ReturnType<typeof createLive>
+  liveTiming?: Record<string, unknown>
+  rpc?: (fn: string, p: RpcParam | undefined) => unknown
+}
+
+async function harness(t: TestContext, { user = BOSS, live = createLive(), liveTiming, rpc }: HarnessOpts = {}) {
+  const state: {
+    user: MockUser
+    seen: Array<{ token: string; path: string; p: RpcParam | undefined }>
+    rpc: HarnessOpts['rpc']
+    stateDelay?: number
+    node?: unknown
+    err?: unknown
+  } = { user, seen: [], rpc }
+  const gw = async (token: string, path: string, opts: GwOptions = {}) => {
+    state.seen.push({ token, path, p: (opts.body as { p?: RpcParam } | undefined)?.p })
     const fn = path.replace('/data/rpc/', '')
     if (opts.raw) return XML[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0])]
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'cong-tac:1:1', key: 'cong-tac', name: 'Công tác' }] }
     if (fn === 'ekg_state') { await wait(state.stateDelay ?? 0); return { version: 7, syncedAt: '2026-11-07T01:00:00Z' } }
-    if (state.rpc) return state.rpc(fn, opts.body?.p)
+    if (state.rpc) return state.rpc(fn, (opts.body as { p?: RpcParam } | undefined)?.p)
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', live, liveTiming: liveTiming ?? { heartbeatMs: 50, maxMs: 400 },
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user } })
+    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user as AuthUser } } as AppDeps)
   t.after(() => app.close())
-  const call = (url) => app.inject({ method: 'GET', url, headers: { authorization: 'Bearer test' } })
+  const call = (url: string) => app.inject({ method: 'GET', url, headers: { authorization: 'Bearer test' } })
   return { state, app, call, live }
 }
 
@@ -56,10 +76,10 @@ test('graph reads use the user token, never the service token', async (t) => {
 test('khung returns the shape with the date; a bad date is 400', async (t) => {
   const { call, state } = await harness(t, { rpc: () => ({ nodes: [{ key: 'a' }], edges: [], limited: true }) })
   assert.deepEqual((await call('/api/ban-sao/khung')).json(), { ngay: null, nodes: [{ key: 'a' }], edges: [], limited: true })
-  assert.deepEqual(state.seen.at(-1).p, {})
+  assert.deepEqual(state.seen.at(-1)!.p, {})
   const today = vnToday()
   assert.equal((await call(`/api/ban-sao/khung?ngay=${today}`)).json().ngay, today)
-  assert.deepEqual(state.seen.at(-1).p, { ngay: today })
+  assert.deepEqual(state.seen.at(-1)!.p, { ngay: today })
   for (const ngay of ['2026-02-30', '1999-12-31', '2999-01-01', 'abc']) {
     const res = await call(`/api/ban-sao/khung?ngay=${ngay}`)
     assert.equal(res.statusCode, 400, ngay)
@@ -76,7 +96,7 @@ test('tim checks q and loai; q reaches the SQL trimmed and in NFC', async (t) =>
   const res = await call(`/api/ban-sao/tim?q=${encodeURIComponent('  Mua sắm'.normalize('NFD'))}&loai=Unit`)
   assert.equal(res.statusCode, 200)
   assert.equal(res.json().items.length, 1)
-  assert.deepEqual(state.seen.at(-1).p, { q: 'Mua sắm', loai: 'Unit' })
+  assert.deepEqual(state.seen.at(-1)!.p, { q: 'Mua sắm', loai: 'Unit' })
 })
 
 test('nut: key length, 404 on null, public props only, links total', async (t) => {
@@ -116,9 +136,9 @@ test('SQL 22023 is 400; any other gateway failure is 502', async (t) => {
 
 test('export: dang is required, pages stop at the caps and say limited, with type and file name', async (t) => {
   const { call, state } = await harness(t, { rpc: (fn, p) => {
-    const n = p.phan === 'nut'
-    const start = p.sau ?? 0
-    const rows = Array.from({ length: p.gioiHan }, (_, i) => n
+    const n = p!.phan === 'nut'
+    const start = p!.sau ?? 0
+    const rows = Array.from({ length: p!.gioiHan! }, (_, i) => n
       ? { id: start + i + 1, key: `Unit:u${start + i + 1}`, kind: 'Unit', label: `U${start + i + 1}`, props: {}, source: { kind: 'view' }, tu: '2026-01-01' }
       : { id: start + i + 1, src: 'Unit:u1', dst: 'Unit:u2', kind: 'subOrganizationOf', props: {}, tu: '2026-01-01' })
     return { rows, sau: start + rows.length }
@@ -131,12 +151,12 @@ test('export: dang is required, pages stop at the caps and say limited, with typ
   assert.equal(res.headers['content-type'], 'application/ld+json; charset=utf-8')
   assert.equal(res.headers['content-disposition'], `attachment; filename="ban-sao-${vnToday()}.jsonld"`)
   const calls = state.seen.filter((s) => s.path.endsWith('ekg_ban_sao_xuat'))
-  const main = calls.filter((c) => c.p.gioiHan > 1)
-  assert.equal(main.filter((c) => c.p.phan === 'nut').reduce((a, c) => a + c.p.gioiHan, 0), 5000)
-  assert.equal(main.filter((c) => c.p.phan === 'canh').reduce((a, c) => a + c.p.gioiHan, 0), 20000)
-  assert.ok(calls.every((c) => c.p.gioiHan <= 5000))
-  assert.equal(main.filter((c) => c.p.phan === 'nut').length, 1) // 5000 nodes = one page
-  assert.equal(main.filter((c) => c.p.phan === 'canh').length, 4) // 20000 edges = four pages
+  const main = calls.filter((c) => c.p!.gioiHan! > 1)
+  assert.equal(main.filter((c) => c.p!.phan === 'nut').reduce((a, c) => a + c.p!.gioiHan!, 0), 5000)
+  assert.equal(main.filter((c) => c.p!.phan === 'canh').reduce((a, c) => a + c.p!.gioiHan!, 0), 20000)
+  assert.ok(calls.every((c) => c.p!.gioiHan! <= 5000))
+  assert.equal(main.filter((c) => c.p!.phan === 'nut').length, 1) // 5000 nodes = one page
+  assert.equal(main.filter((c) => c.p!.phan === 'canh').length, 4) // 20000 edges = four pages
   assert.match(res.body, /limited/)
   const ngsi = await call('/api/ban-sao/xuat?dang=ngsi&ngay=2026-01-05')
   assert.equal(ngsi.statusCode, 200)
@@ -145,9 +165,9 @@ test('export: dang is required, pages stop at the caps and say limited, with typ
 
 test('export at exactly the cap is not limited', async (t) => {
   const { call } = await harness(t, { rpc: (fn, p) => {
-    const total = p.phan === 'nut' ? 5000 : 20000
-    const start = p.sau ?? 0
-    const rows = Array.from({ length: Math.min(p.gioiHan, total - start) }, (_, i) => p.phan === 'nut'
+    const total = p!.phan === 'nut' ? 5000 : 20000
+    const start = p!.sau ?? 0
+    const rows = Array.from({ length: Math.min(p!.gioiHan!, total - start) }, (_, i) => p!.phan === 'nut'
       ? { id: start + i + 1, key: `Unit:u${start + i + 1}`, kind: 'Unit', label: `U${start + i + 1}`, props: {}, source: { kind: 'view' }, tu: 't' }
       : { id: start + i + 1, src: 'Unit:u1', dst: 'Unit:u2', kind: 'subOrganizationOf', props: {}, tu: 't' })
     return { rows, sau: rows.length ? start + rows.length : null }
@@ -158,7 +178,7 @@ test('export at exactly the cap is not limited', async (t) => {
 })
 
 test('export ends when the SQL has no more rows, and is rate limited to 6 a minute', async (t) => {
-  const { call, state } = await harness(t, { rpc: (fn, p) => ({ rows: p.phan === 'nut' ? [{ id: 1, key: 'Unit:a', kind: 'Unit', label: 'A', props: {}, source: { kind: 'view' }, tu: 't' }] : [], sau: null }) })
+  const { call, state } = await harness(t, { rpc: (fn, p) => ({ rows: p!.phan === 'nut' ? [{ id: 1, key: 'Unit:a', kind: 'Unit', label: 'A', props: {}, source: { kind: 'view' }, tu: 't' }] : [], sau: null }) })
   for (let i = 0; i < 6; i++) assert.equal((await call('/api/ban-sao/xuat?dang=jsonld')).statusCode, 200)
   assert.equal(state.seen.filter((s) => s.path.endsWith('xuat')).length, 12)
   assert.equal((await call('/api/ban-sao/xuat?dang=jsonld')).statusCode, 429)
@@ -172,17 +192,17 @@ test('the export limit is per user: refused calls of an employee do not use up a
 })
 
 // --- the live stream, on a real listening server ---
-async function listen(t, opts) {
-  const h = await harness(t, opts)
+async function listen(t: TestContext, opts: HarnessOpts) {
+  const h = await harness(t, opts) as Awaited<ReturnType<typeof harness>> & { base: string }
   await h.app.listen({ port: 0, host: '127.0.0.1' })
-  h.base = `http://127.0.0.1:${h.app.server.address().port}`
+  h.base = `http://127.0.0.1:${(h.app.server.address() as AddressInfo).port}`
   return h
 }
-const reader = (res) => {
-  const r = res.body.getReader()
+const reader = (res: Response) => {
+  const r = res.body!.getReader()
   const dec = new TextDecoder()
   let text = ''
-  return { r, text: () => text, until: async (re) => { while (!re.test(text)) { const { value, done } = await r.read(); if (done) return false; text += dec.decode(value) } return true } }
+  return { r, text: () => text, until: async (re: RegExp) => { while (!re.test(text)) { const { value, done } = await r.read(); if (done) return false; text += dec.decode(value) } return true } }
 }
 
 test('stream: chao first, then a published event, then heartbeats; the abort frees the slot', async (t) => {
@@ -191,7 +211,7 @@ test('stream: chao first, then a published event, then heartbeats; the abort fre
   const ac = new AbortController()
   const res = await fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' }, signal: ac.signal })
   assert.equal(res.status, 200)
-  assert.match(res.headers.get('content-type'), /^text\/event-stream; charset=utf-8/)
+  assert.match(res.headers.get('content-type')!, /^text\/event-stream; charset=utf-8/)
   assert.equal(res.headers.get('x-accel-buffering'), 'no')
   const s = reader(res)
   assert.ok(await s.until(/event: chao\ndata: \{"version":7,"syncedAt":"2026-11-07T01:00:00Z"\}\n\n/))
@@ -209,7 +229,7 @@ test('stream: chao first, then a published event, then heartbeats; the abort fre
 test('stream: ends at maxMs, and at token expiry when that is sooner', async (t) => {
   const live = createLive()
   const h = await listen(t, { live })
-  const timed = async (user) => {
+  const timed = async (user: MockUser) => {
     h.state.user = user
     const t0 = Date.now()
     const s = reader(await fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' } }))
@@ -228,8 +248,8 @@ test('stream: a full hub answers 503 before the stream opens', async (t) => {
   const h = await listen(t, { live })
   const res = await fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' } })
   assert.equal(res.status, 503)
-  assert.equal((await res.json()).message, 'Màn hình trực tiếp đang có quá nhiều người xem, hãy thử lại sau')
-  off()
+  assert.equal((await res.json() as { message: string }).message, 'Màn hình trực tiếp đang có quá nhiều người xem, hãy thử lại sau')
+  off!()
 })
 
 test('stream: aborted connects during the state read leave no slot behind', async (t) => {
@@ -250,13 +270,13 @@ test('stream: aborted connects during the state read leave no slot behind', asyn
   const res = await fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' }, signal: ac.signal })
   assert.equal(res.status, 200)
   ac.abort()
-  await res.body.cancel().catch(() => {})
+  await res.body!.cancel().catch(() => {})
 })
 
 test('stream: a leader hears every process, an administrator only their own; dong-bo reaches both', async (t) => {
   const live = createLive()
   const h = await listen(t, { live })
-  const open = async (user) => {
+  const open = async (user: MockUser) => {
     h.state.user = user
     const res = await fetch(`${h.base}/api/ban-sao/truc-tiep`, { headers: { authorization: 'Bearer x' } })
     const s = reader(res)

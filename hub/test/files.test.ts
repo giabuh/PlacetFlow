@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readPicked, mergePicked, statusLabel } from '../src/web/lib/files.ts'

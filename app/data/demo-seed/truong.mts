@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Sample requests of the school package, replayed in this order by the demo seeder: submit as `owner`, then every step acts on the
 // request's open task. Amounts follow the school budgets of app/sql/demo/001_du_lieu_mau.sql (year 2026): hcth 50M / head threshold 20M,
 // qtvt 30M / 10M. The seeded approved total stays under 30% of each budget so the e2e scripts keep their routing headroom.
@@ -16,22 +15,51 @@ const SV = 'xac-nhan-sinh-vien'
 const DC = 'duyet-de-cuong'
 const TT = 'duyet-to-trinh'
 
-const ok = (by, comment = 'Đồng ý') => ({ by, decision: 'duyet', comment })
-const no = (by, comment) => ({ by, decision: 'tu-choi', comment })
-const more = (by, comment) => ({ by, decision: 'bo-sung', comment })
-const again = (by, resubmit) => ({ by, resubmit })
+export type TruongStep = {
+  by: string
+  decision?: 'duyet' | 'tu-choi' | 'bo-sung'
+  comment?: string
+  resubmit?: Record<string, string | number>
+}
 
-const letter = (owner, docType, title, note, steps, end) => ({ owner, process: SV, values: { docType, title, note }, steps, end })
-const syllabus = (owner, maHocPhan, namHoc, soTinChi, title, note, steps, end) =>
+export type TruongValues = {
+  title: string
+  note: string
+  docType?: string
+  maHocPhan?: string
+  namHoc?: string
+  soTinChi?: number
+  hangMuc?: string
+  soTien?: number
+  [key: string]: string | number | undefined
+}
+
+export type TruongScenario = {
+  owner: string
+  process: string
+  values: TruongValues
+  attachment?: string
+  needs?: string
+  steps: TruongStep[]
+  end: string
+}
+
+const ok = (by: string, comment = 'Đồng ý'): TruongStep => ({ by, decision: 'duyet', comment })
+const no = (by: string, comment: string): TruongStep => ({ by, decision: 'tu-choi', comment })
+const more = (by: string, comment: string): TruongStep => ({ by, decision: 'bo-sung', comment })
+const again = (by: string, resubmit: Record<string, string | number>): TruongStep => ({ by, resubmit })
+
+const letter = (owner: string, docType: string, title: string, note: string, steps: TruongStep[], end: string): TruongScenario => ({ owner, process: SV, values: { docType, title, note }, steps, end })
+const syllabus = (owner: string, maHocPhan: string, namHoc: string, soTinChi: number, title: string, note: string, steps: TruongStep[], end: string): TruongScenario =>
   ({ owner, process: DC, values: { maHocPhan, namHoc, soTinChi, title, note }, attachment: 'de-cuong', steps, end })
-const proposal = (owner, hangMuc, soTien, title, note, steps, end) => ({ owner, process: TT, values: { title, hangMuc, soTien, note }, steps, end })
+const proposal = (owner: string, hangMuc: string, soTien: number, title: string, note: string, steps: TruongStep[], end: string): TruongScenario => ({ owner, process: TT, values: { title, hangMuc, soTien, note }, steps, end })
 
 const CTSV = 'canbo.ctsv'
 const TBM = 'tbm.cntt'
 const PDT = 'pdt.lan'
 const BGD = 'bgd.hieutruong'
 
-export const SCENARIOS = [
+export const SCENARIOS: TruongScenario[] = [
   // --- Giấy xác nhận sinh viên: 2280600001 (7 + 1 rows)
   letter('2280600001', 'vay-von', 'Vay vốn ngân hàng chính sách xã hội học kỳ này', 'Nộp cho ngân hàng chính sách xã hội quận', [ok(CTSV)], 'da-duyet'),
   letter('2280600001', 'xe-buyt', 'Làm thẻ xe buýt sinh viên tuyến 08', '', [ok(CTSV)], 'da-duyet'),

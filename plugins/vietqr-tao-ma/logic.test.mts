@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle, crc16, cleanText } from './logic.mts'
 
-const run = (inputs, maNganHang = '970436') => handle({ config: { maNganHang }, inputs })
-const body = (s) => s.slice(0, -4)
+const run = (inputs: Record<string, unknown>, maNganHang = '970436') => handle({ config: { maNganHang }, inputs })
+const body = (s: string) => s.slice(0, -4)
 // Independent bitwise check of the trailing CRC.
-const crcOk = (s) => s.slice(-8, -4) === '6304' && s.slice(-4) === crc16(body(s))
+const crcOk = (s: string) => s.slice(-8, -4) === '6304' && s.slice(-4) === crc16(body(s))
 
 test('CRC16/CCITT-FALSE giá trị chuẩn', () => assert.equal(crc16('123456789'), '29B1'))
 test('không số tiền: tiền tố dựng tay và CRC', () => {

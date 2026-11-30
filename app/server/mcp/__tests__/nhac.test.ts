@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // chuan_bi_nhac_duyet and its xac_nhan branch, against a fake context that answers like the routes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,19 +7,22 @@ import { ghiTools } from '../tools/ghi.ts'
 import { createThe } from '../the.ts'
 import { allowed } from '../reach.ts'
 import { sees, AUD } from '../vai-tro.ts'
+import type { BanTinItem, ChatCard, ToolCtx, ToolResult } from '../types.ts'
 
 const nhac = nhacTools[0]
-const xac = ghiTools.find((t) => t.name === 'xac_nhan')
-const ITEM = { key: 'overdue:mua-sam:b1', level: 'cao', text: 'Mua sắm quá hạn, gọi 0912345678', units: ['Kho'] }
-function ctx({ items = [ITEM], status = 200, post = { status: 200, body: { thongBao: 'Đã xếp hàng nhắc 1 người duyệt.', nguoiNhan: [{ ten: 'Lan' }], daNhac: [] } } } = {}) {
-  const posts = []
-  return { posts, the: createThe(), sub: 'u1', items, state: { items, status },
-    get: async (p) => { assert.ok(allowed(nhac.routes, 'GET', p), 'undeclared ' + p); return ctxState.status === 200 ? { status: 200, body: { items: ctxState.items } } : { status: ctxState.status, body: null } },
-    post: async (p, b) => { assert.ok(allowed(xac.routes, 'POST', p), 'undeclared ' + p); posts.push([p, b]); return post } }
+const xac = ghiTools.find((t) => t.name === 'xac_nhan')!
+const ITEM: BanTinItem = { key: 'overdue:mua-sam:b1', level: 'cao', text: 'Mua sắm quá hạn, gọi 0912345678', units: ['Kho'] }
+type NhacCtxOpts = { items?: BanTinItem[]; status?: number; post?: { status: number; body: Record<string, unknown> } }
+type NhacState = { items: BanTinItem[]; status: number }
+function ctx({ items = [ITEM], status = 200, post = { status: 200, body: { thongBao: 'Đã xếp hàng nhắc 1 người duyệt.', nguoiNhan: [{ ten: 'Lan' }], daNhac: [] } } }: NhacCtxOpts = {}) {
+  const posts: Array<[string, unknown]> = []
+  return { posts, the: createThe<ChatCard>(), sub: 'u1', items, state: { items, status },
+    get: async (p: string) => { assert.ok(allowed(nhac.routes, 'GET', p), 'undeclared ' + p); return ctxState.status === 200 ? { status: 200, body: { items: ctxState.items } } : { status: ctxState.status, body: null } },
+    post: async (p: string, b: unknown) => { assert.ok(allowed(xac.routes, 'POST', p), 'undeclared ' + p); posts.push([p, b]); return post } } as unknown as ToolCtx & { posts: Array<[string, unknown]>; items: BanTinItem[]; state: NhacState }
 }
-let ctxState
-const make = (o) => { const c = ctx(o); ctxState = c.state; return c }
-const code = (r) => /Mã xác nhận: ([0-9a-f]{8})/.exec(r.text)?.[1]
+let ctxState: NhacState
+const make = (o?: NhacCtxOpts) => { const c = ctx(o); ctxState = c.state; return c }
+const code = (r: ToolResult) => /Mã xác nhận: ([0-9a-f]{8})/.exec(r.text)?.[1]
 
 test('visible to leaders and unit heads only', () => {
   assert.ok(sees(nhac, [AUD.BGD]) && sees(nhac, ['truong-kt']) && !sees(nhac, ['nhan-vien']))
@@ -31,7 +33,7 @@ test('prepare shows the item, masks typed text and posts nothing', async () => {
   const r = await nhac.run({ muc: ITEM.key }, c)
   assert.ok(r.text.includes('Mua sắm quá hạn') && r.text.includes('Kho') && !r.text.includes('0912345678'))
   assert.equal(c.posts.length, 0)
-  assert.deepEqual(c.the.lay('u1', code(r)), { loai: 'nhac', key: ITEM.key })
+  assert.deepEqual(c.the.lay('u1', code(r)!), { loai: 'nhac', key: ITEM.key })
 })
 
 test('prepare refuses an unknown item and a refused read, with no code', async () => {
@@ -43,12 +45,12 @@ test('prepare refuses an unknown item and a refused read, with no code', async (
 })
 
 test('prepare accepts the ref that ban_tin_rui_ro printed for a key embedding a graph key', async () => {
-  const { banTin } = await import('../tools/ekg.ts').then((m) => ({ banTin: m.ekgTools.find((t) => t.name === 'ban_tin_rui_ro') }))
+  const { banTin } = await import('../tools/ekg.ts').then((m) => ({ banTin: m.ekgTools.find((t) => t.name === 'ban_tin_rui_ro')! }))
   const w = { key: 'warrantySoon:Record:thiet-bi:TB-991:2026-12-01', level: 'trung-binh', text: 'Bảo hành sắp hết', units: [] }
   const c = make({ items: [w] })
-  const ref = /mục: (ref:[\w-]+)/.exec((await banTin.run({}, c)).text)[1]
+  const ref = /mục: (ref:[\w-]+)/.exec((await banTin.run({}, c)).text)![1]
   const r = await nhac.run({ muc: ref }, c)
-  assert.deepEqual(c.the.lay('u1', code(r)), { loai: 'nhac', key: w.key })
+  assert.deepEqual(c.the.lay('u1', code(r)!), { loai: 'nhac', key: w.key })
   assert.ok(!r.text.includes('TB-991'))
   assert.match((await nhac.run({ muc: 'ref:AAAAAAAAAAAAAAAAAAAAAA' }, c)).text, /không còn trong bản tin/)
 })

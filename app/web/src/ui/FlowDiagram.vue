@@ -3,18 +3,17 @@
      of the step to mark and scroll to; `direction` is 'down' or 'right'. The frame scrolls inside itself, so the page never
      scrolls sideways, and a text list of the steps follows for screen readers. `toggle` adds the button that shows the automatic
      steps one by one (otherwise they are always shown). Reduction lives in flow-simplify.ts, layout in
-     flow-layout.js. -->
+     flow-layout.ts. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, ref, onMounted, watch, useId, inject } from 'vue'
+import { computed, ref, onMounted, watch, useId, inject, type PropType } from 'vue'
 import UiButton from './UiButton.vue'
-import { simplifyGraph } from './flow-simplify.ts'
-import { layoutGraph, stepList, wrapLabel, scrollFor, nodeLabel, NAME_CHARS } from './flow-layout.ts'
+import { simplifyGraph, type FlowGraph } from './flow-simplify.ts'
+import { layoutGraph, stepList, wrapLabel, scrollFor, nodeLabel, NAME_CHARS, type FlowDirection, type LayoutNode, type StepListNext } from './flow-layout.ts'
 
 const props = defineProps({
-  graph: { type: Object, required: true },
-  current: { type: String, default: null },
-  direction: { type: String, default: 'down' },
+  graph: { type: Object as PropType<FlowGraph>, required: true },
+  current: { type: String as PropType<string | null>, default: null },
+  direction: { type: String as PropType<FlowDirection>, default: 'down' },
   fit: { type: Boolean, default: false }, // scale to the frame's width, never past the drawing's own size
   toggle: { type: Boolean, default: false }, // offer the button that splits grouped automatic steps
   label: { type: String, default: 'Sơ đồ các bước' },
@@ -24,7 +23,7 @@ const props = defineProps({
 const legacy = inject('legacyTheme', false)
 const arrow = useId()
 const toggleId = useId()
-const frame = ref(null)
+const frame = ref<HTMLElement | null>(null)
 const detail = ref(false)
 const simple = computed(() => simplifyGraph(props.graph, { detail: props.toggle ? detail.value : true }))
 const layout = computed(() => layoutGraph(simple.value.graph, { direction: props.direction }))
@@ -32,8 +31,10 @@ const steps = computed(() => stepList(simple.value.graph, layout.value))
 const current = computed(() => (props.current ? simple.value.resolve(props.current) : null))
 const LINE = 14
 
-const isGateway = (n) => n.kind.endsWith('Gateway')
-const isCurrent = (n) => current.value !== null && (n.ref ?? n.id) === current.value
+type BoxRow = { text: string; small?: boolean }
+
+const isGateway = (n: LayoutNode) => n.kind.endsWith('Gateway')
+const isCurrent = (n: LayoutNode) => current.value !== null && (n.ref ?? n.id) === current.value
 // The server's builder names a rejected flow this; ends reached by it are rejections, any other end is an approval.
 const REJECT_LABEL = 'Từ chối'
 const rejected = computed(() => {
@@ -42,28 +43,28 @@ const rejected = computed(() => {
   return new Set([...layout.value.edges.filter((e) => e.tag === REJECT_LABEL).map((e) => ref.get(e.to)), ...named])
 })
 // A box says its name, then (small) the members of a group and the timer.
-const rows = (n) => [
-  ...(n.kind === 'boundaryEvent' ? ['◷', 'Hết giờ'] : wrapLabel(nodeLabel(n), NAME_CHARS, Math.max(2, 4 - !!n.memberNames - !!n.timer))).map((text) => ({ text })),
+const rows = (n: LayoutNode): BoxRow[] => [
+  ...(n.kind === 'boundaryEvent' ? ['◷', 'Hết giờ'] : wrapLabel(nodeLabel(n), NAME_CHARS, Math.max(2, 4 - (!!n.memberNames as unknown as number) - (!!n.timer as unknown as number)))).map((text) => ({ text })),
   ...(n.memberNames ? wrapLabel(n.memberNames.join(' · '), NAME_CHARS, 1).map((text) => ({ text, small: true })) : []),
   ...(n.timer ? [{ text: `◷ ${n.timer}`, small: true }] : []),
 ]
-const rowY = (n, i, all) => n.cy + (i - (all.length - 1) / 2) * LINE + 4
-const tinted = (n) => isCurrent(n) || n.kind === 'endEvent'
-const dashed = (n) => n.kind === 'serviceTask' || n.kind === 'group' || n.kind === 'boundaryEvent'
-const boxClass = (n) => {
+const rowY = (n: LayoutNode, i: number, all: BoxRow[]) => n.cy + (i - (all.length - 1) / 2) * LINE + 4
+const tinted = (n: LayoutNode) => isCurrent(n) || n.kind === 'endEvent'
+const dashed = (n: LayoutNode) => n.kind === 'serviceTask' || n.kind === 'group' || n.kind === 'boundaryEvent'
+const boxClass = (n: LayoutNode) => {
   if (isCurrent(n)) return 'fill-blue-tint stroke-blue'
   if (n.kind === 'endEvent') return rejected.value.has(n.ref ?? n.id) ? 'fill-red-tint stroke-red' : 'fill-green-tint stroke-green'
   return n.review ? 'fill-canvas stroke-charcoal' : legacy ? 'fill-canvas stroke-smoke' : 'fill-canvas stroke-card-border'
 }
-const diamond = (n) => `${n.cx},${n.cy - 24} ${n.cx + 24},${n.cy} ${n.cx},${n.cy + 24} ${n.cx - 24},${n.cy}`
-const next = (s) => (s.label ? `${s.label}: tiếp theo ${nodeLabel(s)}` : `tiếp theo ${nodeLabel(s)}`)
+const diamond = (n: LayoutNode) => `${n.cx},${n.cy - 24} ${n.cx + 24},${n.cy} ${n.cx},${n.cy + 24} ${n.cx - 24},${n.cy}`
+const next = (s: StepListNext) => (s.label ? `${s.label}: tiếp theo ${nodeLabel(s)}` : `tiếp theo ${nodeLabel(s)}`)
 
 // Not scrollIntoView: that also scrolls the page around the frame.
 function reveal() {
   const box = frame.value
   const target = current.value
   const at = box && target ? scrollFor(layout.value, target, box.clientWidth, box.clientHeight) : null
-  if (at) box.scrollTo(at)
+  if (at) box!.scrollTo(at)
 }
 onMounted(reveal)
 watch(() => [props.current, props.graph], reveal, { flush: 'post' })

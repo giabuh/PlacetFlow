@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The card of a prepared action: nothing is called before the press; the press calls what the card names; the outcome is said.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { NAVIGATE, REFRESH } from '../../../core/run.ts'
-import { dien, sapXep } from '../lam-giup.ts'
+import { dien, sapXep, type ActionCardLike, type ActionOutcome, type NhacFeedbackItem } from '../lam-giup.ts'
+
+type FakeNode = { text: string; children: FakeNode[]; props: Record<string, unknown> }
+type MountedPage = Omit<Awaited<ReturnType<typeof mountSfc>>, 'find' | 'el'> & {
+  el: (id: string) => FakeNode | null
+  find: (test: (p: Record<string, unknown>) => unknown) => FakeNode | null
+}
 
 const troLy = { viec: 'duyet-nhanh', cau: 'duyệt giúp các hồ sơ hợp lệ' }
-const DUYET = { viec: 'duyet-nhanh', tieuDe: 'Duyệt nhanh 2 hồ sơ hợp lệ', troLy, tong: 6.5e6,
+const DUYET: ActionCardLike = { viec: 'duyet-nhanh', tieuDe: 'Duyệt nhanh 2 hồ sơ hợp lệ', troLy, tong: 6.5e6,
   muc: [{ id: 'a', dong: 'Mua mực in · nv.mkt · 2.000.000 đ', lyDo: 'Hợp lệ, tác động Thấp', chon: true, href: '#/viec/a', soTien: 2e6 },
     { id: 'f', dong: 'Tạm ứng · nv.kd · 4.500.000 đ', lyDo: 'Hợp lệ, tác động Trung bình', chon: true, href: '#/viec/f', soTien: 4.5e6 }],
   boQua: [{ id: 'c', dong: 'Quảng cáo Tết · 3.000.000 đ', lyDo: 'Tác động Cao, hãy xem riêng' }],
   xacNhan: { nhan: 'Duyệt 2 hồ sơ (tổng 6.500.000 đ)', cach: 'mot-lan', url: '/api/tasks/batch', truongId: 'ids', body: { values: { decision: 'duyet' } } } }
 
-function setup(h, extra = {}) {
-  const calls = []
-  const done = []
-  const went = []
-  const callApi = async (path, opts) => { calls.push({ path, body: opts.body }); return extra.reply ?? { done: ['f'], skipped: [] } }
-  return { calls, done, went, mount: () => mountSfc('features/tro-ly/TheLamGiup.vue', { h, callApi, onXong: (k) => done.push(k), ...extra.props,
-    provide: { [NAVIGATE]: (...a) => went.push(a), [REFRESH]: async () => {} } }) }
+function setup(h: ActionCardLike, extra: { reply?: unknown; props?: Record<string, unknown> } = {}) {
+  const calls: { path: string; body: unknown }[] = []
+  const done: ActionOutcome[] = []
+  const went: unknown[][] = []
+  const callApi = async (path: string, opts: { body?: unknown }) => { calls.push({ path, body: opts.body }); return extra.reply ?? { done: ['f'], skipped: [] } }
+  return { calls, done, went, mount: () => mountSfc('features/tro-ly/TheLamGiup.vue', { h, callApi, onXong: (k: ActionOutcome) => done.push(k), ...extra.props,
+    provide: { [NAVIGATE]: (...a: unknown[]) => went.push(a), [REFRESH]: async () => {} } } as Parameters<typeof mountSfc>[1]) as Promise<MountedPage> }
 }
 
 test('a quick approval: rows with why, the left-out ones, nothing called before the press, the unticked row left out', async () => {
@@ -42,8 +47,8 @@ test('a quick approval: rows with why, the left-out ones, nothing called before 
 })
 
 test('three quick-approval outcome states (all / partial / zero), stale link hidden on closed task, lost response, and neutral legacy text-only card', async () => {
-  const hasClass = (page, cls) => Boolean(page.find((p) => String(p.class ?? '').includes(cls)))
-  const hasHref = (page, href) => Boolean(page.find((p) => p.href === href))
+  const hasClass = (page: MountedPage, cls: string) => Boolean(page.find((p) => String(p.class ?? '').includes(cls)))
+  const hasHref = (page: MountedPage, href: string) => Boolean(page.find((p) => p.href === href))
 
   // 1) All approved (structured) -> green ✓ "Đã duyệt 2/2 hồ sơ." and no confirm button
   const all = await setup(DUYET, { props: { ketQua: { loai: 'duyet-nhanh', trangThai: 'het', daDuyet: 2, daChon: 2, doneIds: ['a', 'f'], boQuaChiTiet: [], text: 'Đã duyệt 2/2 hồ sơ.' } } }).mount()
@@ -60,8 +65,8 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.equal(partial.done[0].daChon, 2)
   assert.equal(partial.done[0].text, 'Đã duyệt 1/2 hồ sơ.')
   assert.equal(partial.done[0].canLamMoi, true)
-  assert.equal(partial.done[0].boQuaChiTiet[0].daXuLy, true)
-  assert.equal(partial.done[0].boQuaChiTiet[0].href, null)
+  assert.equal(partial.done[0].boQuaChiTiet![0].daXuLy, true)
+  assert.equal(partial.done[0].boQuaChiTiet![0].href, null)
   // Re-mount with persisted structured ketQua (simulating close & reopen chat)
   const reopenedPartial = await setup(DUYET, { props: { ketQua: partial.done[0] } }).mount()
   assert.match(reopenedPartial.text, /Đã duyệt 1\/2 hồ sơ\./)
@@ -89,13 +94,13 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
   assert.equal(hasHref(reopenedZero, '#/viec/f'), true, 'still-open skipped task keeps link to inspect')
 
   // 4) Lost response (network drop / 503) -> "Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra."
-  const lostDone = []
+  const lostDone: ActionOutcome[] = []
   const lostPage = await mountSfc('features/tro-ly/TheLamGiup.vue', {
     h: DUYET,
     callApi: async () => { throw new Error('Failed to fetch') },
-    onXong: (k) => lostDone.push(k),
+    onXong: (k: ActionOutcome) => lostDone.push(k),
     provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
-  })
+  } as Parameters<typeof mountSfc>[1])
   await lostPage.click('xac-nhan-lam-giup')
   assert.equal(lostDone[0].trangThai, 'chua-ro')
   assert.equal(lostDone[0].text, 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.')
@@ -160,7 +165,7 @@ test('three quick-approval outcome states (all / partial / zero), stale link hid
 })
 
 test('a return fills the open task, or goes to it first; nothing is sent', async () => {
-  const h = { viec: 'soan-y-kien', tieuDe: 'Soạn sẵn yêu cầu bổ sung', troLy: { viec: 'soan-y-kien', cau: 'trả lại, thiếu báo giá' },
+  const h: ActionCardLike = { viec: 'soan-y-kien', tieuDe: 'Soạn sẵn yêu cầu bổ sung', troLy: { viec: 'soan-y-kien', cau: 'trả lại, thiếu báo giá' },
     muc: [{ id: 't9', dong: 'Yêu cầu bổ sung', lyDo: 'Đề nghị bổ sung báo giá.', chon: true }], boQua: [],
     xacNhan: { nhan: 'Điền vào ô quyết định', cach: 'dien', dien: { decision: 'bo-sung', comment: 'Đề nghị bổ sung báo giá.' } } }
   const here = setup(h, { props: { trang: { loai: 'ho-so', id: 't9' } } })
@@ -174,21 +179,21 @@ test('a return fills the open task, or goes to it first; nothing is sent', async
 })
 
 test('the order only sorts the inbox view', async () => {
-  const h = { viec: 'xep-viec', tieuDe: 'Thứ tự gợi ý', troLy: { viec: 'xep-viec', cau: 'x' }, muc: [{ id: 'c', dong: '1. C', lyDo: 'xem kỹ' }], boQua: [],
+  const h: ActionCardLike = { viec: 'xep-viec', tieuDe: 'Thứ tự gợi ý', troLy: { viec: 'xep-viec', cau: 'x' }, muc: [{ id: 'c', dong: '1. C', lyDo: 'xem kỹ' }], boQua: [],
     xacNhan: { nhan: 'Sắp hộp việc theo thứ tự này', cach: 'sap-xep', sapXep: ['c', 'a'] }, phu: { nhan: 'Duyệt nhanh nhóm này', cau: 'duyệt giúp các hồ sơ hợp lệ' } }
   const s = setup(h, { props: { trang: { loai: 'hop-viec' } } })
-  const asked = []
-  const page = await mountSfc('features/tro-ly/TheLamGiup.vue', { h, callApi: async () => { throw new Error('no call') }, onXong: () => {}, onHoi: (c) => asked.push(c),
-    trang: { loai: 'hop-viec' }, provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} } })
+  const asked: string[] = []
+  const page = await mountSfc('features/tro-ly/TheLamGiup.vue', { h, callApi: async () => { throw new Error('no call') }, onXong: () => {}, onHoi: (c: string) => asked.push(c),
+    trang: { loai: 'hop-viec' }, provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} } } as Parameters<typeof mountSfc>[1])
   await page.click('xac-nhan-lam-giup')
-  assert.deepEqual(sapXep.value.ids, ['c', 'a'])
+  assert.deepEqual(sapXep.value!.ids, ['c', 'a'])
   await page.press('Duyệt nhanh nhóm này')
   assert.deepEqual(asked, ['duyệt giúp các hồ sơ hợp lệ'])
   assert.deepEqual(s.calls, [])
 })
 
 test('reminders: one press per row shows truthful queued/repeat/no-recipient status; a hand-over asks for its reason before sending', async () => {
-  const nhac = { viec: 'nhac', tieuDe: 'Nhắc', troLy: { viec: 'nhac', cau: 'nhắc' }, boQua: [],
+  const nhac: ActionCardLike = { viec: 'nhac', tieuDe: 'Nhắc', troLy: { viec: 'nhac', cau: 'nhắc' }, boQua: [],
     muc: [{ id: 'overdue:a', dong: '7 hồ sơ', lyDo: 'Gửi một tin nhắc', body: { key: 'overdue:a' } }], xacNhan: { nhan: 'Gửi nhắc', cach: 'tung-dong', url: '/api/ban-tin/nhac' } }
   const queuedReply = {
     daGui: 2, trangThai: 'da-xep-hang', soHoSo: 7, daNhacTruocDo: 0, kenh: 'Mattermost',
@@ -201,10 +206,10 @@ test('reminders: one press per row shows truthful queued/repeat/no-recipient sta
   await page.click('gui-overdue:a')
   assert.deepEqual(s.calls, [{ path: '/ban-tin/nhac', body: { key: 'overdue:a' } }])
   assert.equal(s.done.length, 1)
-  assert.equal(s.done[0].gui['overdue:a'].trangThai, 'da-xep-hang')
-  assert.equal(s.done[0].gui['overdue:a'].text, 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.')
+  assert.equal((s.done[0].gui!['overdue:a'] as NhacFeedbackItem).trangThai, 'da-xep-hang')
+  assert.equal((s.done[0].gui!['overdue:a'] as NhacFeedbackItem).text, 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.')
 
-  const textOf = (n) => (n ? n.text + n.children.map(textOf).join('') : '')
+  const textOf = (n: FakeNode | null): string => (n ? n.text + n.children.map(textOf).join('') : '')
   // Rendered assistant card with queued, repeat, and no-recipient outcomes never claims "Đã gửi"
   const renderedQueued = await setup(nhac, { props: { ketQua: s.done[0] } }).mount()
   assert.match(textOf(renderedQueued.el('gui-kq-overdue:a')), /Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn\./)
@@ -217,7 +222,7 @@ test('reminders: one press per row shows truthful queued/repeat/no-recipient sta
   const renderedNone = await setup(nhac, { props: { ketQua: { gui: { 'overdue:a': { trangThai: 'khong-co-nguoi-nhan', tone: 'neutral', text: 'Không có người duyệt nào khác để nhắc.', detail: '' } } } } }).mount()
   assert.match(textOf(renderedNone.el('gui-kq-overdue:a')), /Không có người duyệt nào khác để nhắc\./)
 
-  const giao = { viec: 'giao-tam', tieuDe: 'Giao tạm', troLy: { viec: 'giao-tam', cau: 'giao tạm cho Quân' }, boQua: [],
+  const giao: ActionCardLike = { viec: 'giao-tam', tieuDe: 'Giao tạm', troLy: { viec: 'giao-tam', cau: 'giao tạm cho Quân' }, boQua: [],
     muc: [{ id: 't1', dong: 'Mua máy in · chờ 5 ngày', lyDo: 'x' }, { id: 't2', dong: 'Mua bàn · chờ 4 ngày', lyDo: 'x' }],
     xacNhan: { nhan: 'Giao tạm cho Quân', cach: 'mot-lan', url: '/api/ban-tin/giao-tam', truongId: 'viec', body: { key: 'k', username: 'gd.khang', viec: [], lyDo: '' }, canLyDo: true } }
   const g = setup(giao, { reply: {} })

@@ -1,35 +1,35 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The readiness checklist: what is left before deploying, errors first. First required item opens with plain-language guidance and draft-derived suggestions; collapsed items keep only the title and open button until expanded. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import FindingActions from './FindingActions.vue'
 import { ackKey } from '../model/fixes.ts'
 import { describeFinding, findingKey } from '../model/finding-guide.ts'
+import type { CanvasCatalog, CanvasFinding, CanvasGraph } from '../model/types.ts'
 
 const props = defineProps({
-  findings: { type: Array, default: () => [] },
-  acknowledged: { type: Object, default: () => new Set() },
-  userRoles: { type: Array, default: () => [] },
-  catalog: { type: Object, default: () => ({ roles: [] }) },
-  graph: { type: Object, default: null },
+  findings: { type: Array as PropType<CanvasFinding[]>, default: () => [] },
+  acknowledged: { type: Object as PropType<Set<string>>, default: () => new Set() },
+  userRoles: { type: Array as PropType<string[]>, default: () => [] },
+  catalog: { type: Object as PropType<CanvasCatalog>, default: () => ({ roles: [] }) },
+  graph: { type: Object as PropType<CanvasGraph | null>, default: null },
   // A fix whose answer is older than the graph (Decision 2).
   stale: Boolean,
   // Navigation feedback when a target block/source/row was deleted or is missing.
   notice: { type: String, default: '' },
 })
 const emit = defineEmits(['pick', 'close', 'fix', 'ack', 'select-path', 'recheck'])
-const root = ref(null)
-const expandedKey = ref(null)
+const root = ref<HTMLElement | null>(null)
+const expandedKey = ref<string | null>(null)
 // The status bar's own button toggles the list, so it is not "outside".
-const outside = (e) => { if (!root.value?.contains?.(e.target) && !e.target.closest?.('#c-todo')) emit('close') }
+const outside = (e: PointerEvent) => { if (!root.value?.contains?.(e.target as Node | null) && !(e.target as HTMLElement).closest?.('#c-todo')) emit('close') }
 // A dialog open above the list owns Esc.
-const escape = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector?.('[aria-modal="true"]')) emit('close') }
+const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector?.('[aria-modal="true"]')) emit('close') }
 onMounted(() => { document.addEventListener('pointerdown', outside, true); document.addEventListener('keydown', escape) })
 onBeforeUnmount(() => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', escape) })
-const click = (f) => { emit('pick', f); if (f.path) emit('select-path', f.path) }
-const blockName = (f) => props.graph?.nodes?.find((n) => n.id === f.node)?.name ?? ''
+const click = (f: CanvasFinding) => { emit('pick', f); if (f.path) emit('select-path', f.path) }
+const blockName = (f: CanvasFinding) => props.graph?.nodes?.find((n) => n.id === f.node)?.name ?? ''
 const rows = computed(() => props.findings
   .filter((f) => !props.acknowledged.has(ackKey(f)))
   .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
@@ -42,13 +42,13 @@ const rows = computed(() => props.findings
   })))
 const errorRows = computed(() => rows.value.filter((r) => r.finding.severity === 'error'))
 const warningRows = computed(() => rows.value.filter((r) => r.finding.severity !== 'error'))
-const isExpanded = (row) => {
+const isExpanded = (row: { key: string; index: number }) => {
   const active = expandedKey.value
   if (active === '') return false
   if (active && rows.value.some((r) => r.key === active)) return active === row.key
   return row.index === 0
 }
-const toggleExpand = (row) => { expandedKey.value = isExpanded(row) ? '' : row.key }
+const toggleExpand = (row: { key: string; index: number }) => { expandedKey.value = isExpanded(row) ? '' : row.key }
 </script>
 
 <template>

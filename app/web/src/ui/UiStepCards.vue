@@ -3,22 +3,34 @@
      downward arrows below. A step is { id, name, state: 'done'|'current'|'next'|'maybe', by?, byName?, at?, decision?,
      comment?, issue?: true, supplement?: true }. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed } from 'vue'
-import { stepTone } from './status.ts'
+import { computed, type PropType } from 'vue'
+import { stepTone, type Tone } from './status.ts'
 import { shortDateTime } from '../core/format.ts'
 import UiButton from './UiButton.vue'
 
+type StepCardItem = {
+  id: string
+  name: string
+  state: 'done' | 'current' | 'next' | 'maybe'
+  by?: string
+  byName?: string
+  at?: string
+  decision?: 'duyet' | 'tu-choi' | 'bo-sung'
+  comment?: string
+  issue?: boolean
+  supplement?: boolean
+}
+
 const props = defineProps({
-  steps: { type: Array, required: true },
-  taskId: { type: String, default: null },
+  steps: { type: Array as PropType<StepCardItem[]>, required: true },
+  taskId: { type: String as PropType<string | null>, default: null },
   busy: { type: String, default: '' },
 })
 const emit = defineEmits(['supplement'])
 
-const DECISION = { duyet: 'Đã duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
-const SPOKEN = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Chưa tới', maybe: 'Nếu cần' }
-const CARD = {
+const DECISION: Record<string, string> = { duyet: 'Đã duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+const SPOKEN: Record<string, string> = { done: 'Đã xong', current: 'Đang chờ xử lý', next: 'Chưa tới', maybe: 'Nếu cần' }
+const CARD: Record<Tone, string> = {
   good: 'border-card-border border-b-card-edge bg-green-tint/40',
   current: 'border-blue bg-blue-tint',
   system: 'border-dashed border-smoke bg-paper',
@@ -26,7 +38,7 @@ const CARD = {
   bad: 'border-red-tint border-b-red bg-red-tint/50',
   neutral: 'border-dashed border-smoke bg-canvas',
 }
-const MARK = {
+const MARK: Record<Tone, string> = {
   good: 'bg-green text-canvas',
   current: 'border-2 border-blue bg-canvas',
   system: 'border border-dashed border-steel text-steel',
@@ -34,7 +46,7 @@ const MARK = {
   bad: 'bg-red text-canvas',
   neutral: 'border border-dashed border-smoke text-fog',
 }
-const TOP = { good: 'text-green', current: 'text-blue-deep', system: 'text-steel', wait: 'text-amber', bad: 'text-red-deep', neutral: 'text-fog' }
+const TOP: Record<Tone, string> = { good: 'text-green', current: 'text-blue-deep', system: 'text-steel', wait: 'text-amber', bad: 'text-red-deep', neutral: 'text-fog' }
 
 const cards = computed(() => {
   let ahead = 0
@@ -44,7 +56,7 @@ const cards = computed(() => {
     if (step.state !== 'done') ahead += 1
     const isSupplement = step.state === 'current' && Boolean(step.supplement || props.taskId)
     const top = step.state === 'done'
-      ? [DECISION[step.decision] ?? 'Đã xong', shortDateTime(step.at)].filter(Boolean).join(' · ')
+      ? [DECISION[step.decision!] ?? 'Đã xong', shortDateTime(step.at)].filter(Boolean).join(' · ')
       : step.state === 'current'
         ? (isSupplement ? 'Đang chờ bạn bổ sung' : tone === 'system' ? 'Hệ thống đang chạy' : `Đang chờ ${step.name}`)
         : step.issue ? 'Hệ thống tự cấp' : step.state === 'maybe' ? 'Nếu cần' : 'Chưa tới'

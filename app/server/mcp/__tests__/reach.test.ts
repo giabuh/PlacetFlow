@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The reach list: what a tool may inject, what no tool may ever reach, and the guard in the call wrapper.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,14 +6,15 @@ import { allowed, match, NEVER, CONSEQUENTIAL } from '../reach.ts'
 import { KINDS } from '../the-loai.ts'
 import { allTools } from '../tools/index.ts'
 import { harness, tool } from './helper.ts'
+import type { RoutePattern } from '../types.ts'
 
-const SHARED = [['POST', '/api/tasks/:id']]
+const SHARED: readonly RoutePattern[] = [['POST', '/api/tasks/:id']]
 // Two patterns overlap when some path fits both: same length, each segment equal or a parameter on either side.
-const overlap = ([m1, p1], [m2, p2]) => {
+const overlap = ([m1, p1]: RoutePattern, [m2, p2]: RoutePattern) => {
   const a = p1.split('/'), b = p2.split('/')
   return m1 === m2 && a.length === b.length && a.every((s, i) => s === b[i] || s.startsWith(':') || b[i].startsWith(':'))
 }
-const hits = (route, list) => list.filter((x) => overlap(route, x))
+const hits = (route: RoutePattern, list: readonly RoutePattern[]) => list.filter((x) => overlap(route, x))
 // POST /api/tasks/batch fits the shared pattern too: it is the same approval, in bulk.
 
 test('match: one segment per parameter, no query, no climbing', () => {
@@ -41,11 +41,11 @@ test('no tool route reaches NEVER or CONSEQUENTIAL, except the shared task route
 })
 
 test('an undeclared call is refused, never injected, and logged without the path', async (t) => {
-  const logs = []
+  const logs: string[] = []
   const stub = tool({ name: 'stub', routes: [['GET', '/api/me']], run: async (_a, c) => {
     await c.get('/api/tasks/SECRET-ID-1').catch(() => null) // swallowing the refusal does not help
     return { text: 'ok' } } })
-  const { call, seen, app } = await harness(t, { tools: [stub, tool({ name: 'put', run: async (_a, c) => ({ text: String((await c.put('/api/units/x', {})).status) }) })] })
+  const { call, seen, app } = await harness(t, { tools: [stub, tool({ name: 'put', run: async (_a, c) => ({ text: String((await c.put('/api/units/x', {})).status) }) })] }) as Omit<Awaited<ReturnType<typeof harness>>, 'app'> & { app: { log: { warn: (...a: unknown[]) => void } } }
   const warn = app.log.warn.bind(app.log)
   app.log.warn = (...a) => { logs.push(JSON.stringify(a)); return warn(...a) }
   for (const name of ['stub', 'put']) {
@@ -59,7 +59,7 @@ test('an undeclared call is refused, never injected, and logged without the path
 })
 
 test('allowed refuses a path that inject would rewrite (backslash, tab, #), keeps encoded ones', () => {
-  const r = [['POST', '/api/tasks/:id'], ['GET', '/api/tasks/:id/impact']]
+  const r: RoutePattern[] = [['POST', '/api/tasks/:id'], ['GET', '/api/tasks/:id/impact']]
   assert.equal(allowed(r, 'POST', '/api/tasks/a\\..\\..\\users\\x\\password'), false)
   assert.equal(allowed(r, 'POST', '/api/tasks/.\t.'), false)
   assert.equal(allowed(r, 'POST', '/api/tasks/a\nb'), false)

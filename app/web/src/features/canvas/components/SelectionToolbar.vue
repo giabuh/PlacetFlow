@@ -1,12 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The small bar above a selection of two or more blocks: copy, group, delete. The board decides what each button does. -->
 <script setup lang="ts">
-// @ts-nocheck
+import type { PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
+
+type GroupEligibility = { ok: boolean; reason?: string }
 
 defineProps({
   count: { type: Number, required: true },
-  group: { type: Object, default: () => ({ ok: false, reason: '' }) }, // canGroup's answer: { ok } or { ok: false, reason }
+  group: { type: Object as PropType<GroupEligibility>, default: () => ({ ok: false, reason: '' }) }, // canGroup's answer: { ok } or { ok: false, reason }
 })
 const emit = defineEmits(['copy', 'group', 'remove'])
 </script>

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The Hỏi đáp page and the "similar requests" section of the impact panel (server-rendered strings, never fake DOM nodes).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

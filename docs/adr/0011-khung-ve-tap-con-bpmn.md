@@ -24,6 +24,6 @@ Không thêm thành phần mới.
 
 ## Hệ quả
 
-- Chưa có duyệt song song, quy trình con, sự kiện tin nhắn hay thông báo ([LIMITATIONS.md](../LIMITATIONS.md)). Thêm phần tử nào phải thêm cả khối, bộ mã hóa hai chiều, luật kiểm và dòng cho phép trong `validate.js`.
+- Chưa có duyệt song song, quy trình con, sự kiện tin nhắn hay thông báo ([LIMITATIONS.md](../LIMITATIONS.md)). Thêm phần tử nào phải thêm cả khối, bộ mã hóa hai chiều, luật kiểm và dòng cho phép trong `validate.ts`.
 - Gói BPMN viết tay dùng phần tử ngoài tập con sẽ bị từ chối khi tải lên ([ADD_A_PROCESS.md](../guides/ADD_A_PROCESS.md)).
 - Công cụ khác (bpmn.io, Camunda Modeler) mở được gói xuất ra để xem, nhưng sửa ở đó rồi nạp lại phải giữ trong tập con.

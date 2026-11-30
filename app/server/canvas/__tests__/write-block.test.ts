@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The write block (Liên thông, luồng ghi) round-trips through BPMN, and the canvas refuses it anywhere but after the last approval
 // on the way to "Được duyệt", or before it names a source, a key and its columns.
 import { test } from 'node:test'
@@ -11,28 +10,29 @@ import { checkGraph } from '../check.ts'
 import { remapGraph } from '../import.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { SOURCES as BASE } from '../../../test/support/test-sources.ts'
+import type { CanvasEdge, CanvasGraph, CanvasWriteProps, StartNode, WriteNode } from '../types.ts'
 
 const NCC = { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [],
   cot: { ma_so_thue: { nhan: 'Mã số thuế', kieu: 'text', thu_tu: 1 }, ten_nha_cung_cap: { nhan: 'Tên', kieu: 'text', thu_tu: 2 }, ngan_hang: { nhan: 'Ngân hàng', kieu: 'text', thu_tu: 3 } } }
 const SOURCES = { ...BASE, ngoai_nha_cung_cap: NCC }
 const ctx = { sources: SOURCES, templates: availableTemplates(), roles: null, callerGroups: [], isNewKey: false }
-const WRITE = { view: 'ngoai_nha_cung_cap', op: 'them', key: { column: 'ma_so_thue', from: 'maSoThue' },
+const WRITE: CanvasWriteProps = { view: 'ngoai_nha_cung_cap', op: 'them', key: { column: 'ma_so_thue', from: 'maSoThue' },
   fields: [{ column: 'ten_nha_cung_cap', from: 'title', value: null }, { column: 'ngan_hang', from: null, value: 'Vietcombank' }] }
-const minimal = () => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
-const edge = (id, source, port, target) => ({ id, source, port, target, label: '' })
+const minimal = (): CanvasGraph => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+const edge = (id: string, source: string, port: string, target: string): CanvasEdge => ({ id, source, port, target, label: '' })
 
 // minimal.json: start → lookup1 → rule1 → screen1 → approval1 (duyet → issue1 → end-approved; tu-choi → end-rejected).
 // where: the edge the write block is put on.
-function withWrite(where, props = WRITE) {
-  const g = minimal()
-  g.nodes[0].props.fields.push({ id: 'maSoThue', name: 'Mã số thuế', type: 'string', required: true })
+function withWrite(where: 'afterApproval' | 'beforeApproval' | 'onRefusal', props: CanvasWriteProps = WRITE): CanvasGraph {
+  const g = minimal();
+  (g.nodes[0] as StartNode).props.fields.push({ id: 'maSoThue', name: 'Mã số thuế', type: 'string', required: true })
   g.nodes.push({ id: 'write1', kind: 'write', name: 'Ghi vào dữ liệu phòng ban', position: { x: 0, y: 200 }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null })
-  const e = g.edges.find((x) => x.id === { afterApproval: 'f8', beforeApproval: 'f1', onRefusal: 'f7' }[where])
+  const e = g.edges.find((x) => x.id === { afterApproval: 'f8', beforeApproval: 'f1', onRefusal: 'f7' }[where])!
   g.edges.push(edge('fw', 'write1', 'out', e.target))
   e.target = 'write1'
   return g
 }
-const codes = (g, code) => checkGraph(g, ctx).findings.filter((f) => f.code === code)
+const codes = (g: CanvasGraph, code: string) => checkGraph(g, ctx).findings.filter((f) => f.code === code)
 
 test('a write block becomes a ghi-du-lieu worker with its declaration, and reads back the same', () => {
   const g = withWrite('afterApproval')
@@ -42,7 +42,7 @@ test('a write block becomes a ghi-du-lieu worker with its declaration, and reads
   assert.match(pkg.bpmn, /<dataObject id="ghi_write1" name="ghi_write1"/)
   const back = packageToGraph({ bpmn: pkg.bpmn, dmns: Object.entries(pkg.dmns).map(([name, xml]) => ({ name, xml })) }, ctx).graph
   assert.equal(back.viewOnly, null)
-  assert.deepEqual(back.nodes.find((n) => n.id === 'write1').props, WRITE)
+  assert.deepEqual(back.nodes.find((n) => n.id === 'write1')!.props, WRITE)
 })
 
 test('a write block reachable without an approval, or before a refusal, is an error', () => {
@@ -61,9 +61,9 @@ test('a write block names its source, key and columns; a source or column the ca
 })
 
 test('an optional field may leave a new row empty there, but not an edited one', () => {
-  const optional = (op) => {
-    const g = withWrite('afterApproval', { ...WRITE, op, fields: [{ column: 'ngan_hang', from: 'nganHang', value: null }] })
-    g.nodes[0].props.fields.push({ id: 'nganHang', name: 'Ngân hàng', type: 'string', required: false })
+  const optional = (op: 'them' | 'sua') => {
+    const g = withWrite('afterApproval', { ...WRITE, op, fields: [{ column: 'ngan_hang', from: 'nganHang', value: null }] });
+    (g.nodes[0] as StartNode).props.fields.push({ id: 'nganHang', name: 'Ngân hàng', type: 'string', required: false })
     return codes(g, 'undefined-var').map((f) => [f.node, f.var])
   }
   assert.deepEqual(optional('them'), [])
@@ -74,8 +74,8 @@ test('an imported write block naming a source this install lacks is mapped like 
   const pkg = graphToPackage(withWrite('afterApproval'), { sources: SOURCES })
   const { graph } = packageToGraph({ bpmn: pkg.bpmn, dmns: Object.entries(pkg.dmns).map(([name, xml]) => ({ name, xml })) }, { ...ctx, sources: BASE })
   assert.equal(graph.viewOnly, null)
-  const u = graph.imports.unresolved.find((x) => x.kind === 'source' && x.value === 'ngoai_nha_cung_cap')
+  const u = graph.imports!.unresolved.find((x) => x.kind === 'source' && x.value === 'ngoai_nha_cung_cap')!
   assert.deepEqual(u.uses, [{ node: 'write1', path: 'props.view' }])
   const mapped = remapGraph(graph, { [u.id]: 'mh_ncc' })
-  assert.equal(mapped.nodes.find((n) => n.id === 'write1').props.view, 'mh_ncc')
+  assert.equal((mapped.nodes.find((n) => n.id === 'write1') as WriteNode).props.view, 'mh_ncc')
 })

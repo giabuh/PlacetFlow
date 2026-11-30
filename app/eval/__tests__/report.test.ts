@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { normalizeCase, applyOverrides, summarize } from '../report.ts'
+import type { ScreeningResultRow } from '../report.ts'
 
 test('an old case keeps its meaning', () => {
   const c = normalizeCase({ id: 'a', group: 'rule', studentId: '228', docType: 'xe-buyt', title: 'T', note: 'N', expected: 'hop-le' })
@@ -37,7 +37,7 @@ test('overrides replace looked-up values and refuse names that do not exist', ()
   assert.throws(() => applyOverrides(looked, { dm_conlai: 9 }), /dm_conlai/)
 })
 
-const row = (o) => ({ id: 'x', group: 'g', process: 'p', expected: 'hop-le', actual: 'hop-le', ok: true, review: '', seconds: 1, usedLlm: true, ...o })
+const row = (o: Partial<ScreeningResultRow>): ScreeningResultRow => ({ id: 'x', group: 'g', process: 'p', expected: 'hop-le', actual: 'hop-le', ok: true, review: '', seconds: 1, usedLlm: true, ...o })
 
 test('the summary reports overall and per domain, with precision and recall on what the rule let through', () => {
   const s = summarize([

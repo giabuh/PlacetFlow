@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedElement } from '../../../../dev/mount-sfc.mts'
 import { CATALOG } from './test-catalog.ts'
 import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { ackKey } from '../model/fixes.ts'
+import type { CanvasFinding, GraphOp, NodeKind } from '../model/types.ts'
 
-const withBlock = (kind) => {
+const withBlock = (kind: NodeKind) => {
   let g = newGraph({ managers: [] })
   const { id, ops } = newBlockOps(g, kind, { x: 300, y: 0 })
   g = applyOps(g, ops)
-  return { g, node: g.nodes.find((n) => n.id === id) }
+  return { g, node: g.nodes.find((n) => n.id === id)! }
 }
 // A graph whose start form has the given fields, so their data reads by name.
-const withFields = (kind, fields) => {
+const withFields = (kind: NodeKind, fields: { id: string; name: string; [k: string]: unknown }[]) => {
   const { g, node } = withBlock(kind)
   return { g: applyOps(g, [{ op: 'setProps', id: 'start', path: 'props.fields', value: fields.map((f) => ({ type: 'string', required: false, ...f })) }]), node }
 }
@@ -23,11 +23,11 @@ const INSPECTOR = 'features/canvas/components/Inspector.vue'
 
 test('Inspector Lỗi tab: fix and ack buttons emit, an acknowledged row is hidden, and the block\'s assistant notes show', async () => {
   const { g, node } = withBlock('approval')
-  const fixes = []
-  const acks = []
-  const warn = { severity: 'warning', code: 'not-found-unhandled', node: node.id, var: 'cb_found', message: 'Chưa xử lý' }
+  const fixes: GraphOp[][] = []
+  const acks: string[] = []
+  const warn: CanvasFinding = { severity: 'warning', code: 'not-found-unhandled', node: node.id, var: 'cb_found', message: 'Chưa xử lý' }
   const err = { severity: 'error', code: 'x', node: node.id, message: 'Hỏng', fix: { id: 'x', label: 'Sửa ngay', ops: [{ op: 'removeEdge', id: 'f1' }] } }
-  const props = { spec: null, graph: g, node, catalog: CATALOG, findings: [err, warn], onFix: (o) => fixes.push(o), onAck: (k) => acks.push(k),
+  const props = { spec: null, graph: g, node, catalog: CATALOG, findings: [err, warn], onFix: (o: GraphOp[]) => fixes.push(o), onAck: (k: string) => acks.push(k),
     assistantNotes: [{ node: node.id, code: 'unknown-code' }, { node: 'other', code: 'unknown-code' }] }
   const page = await mountSfc(INSPECTOR, props)
   assert.match(page.text, /Lỗi \(2\)/)
@@ -46,8 +46,8 @@ test('Inspector Lỗi tab: fix and ack buttons emit, an acknowledged row is hidd
 test('Inspector Lỗi tab: a manager finding offers the person\'s group, and no button when they hold none', async () => {
   const { g, node } = withBlock('approval')
   const f = { severity: 'error', code: 'managers-empty', node: node.id, message: 'Chưa có nhóm' }
-  const fixes = []
-  const page = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG, findings: [f], userRoles: ['hanh-chinh'], onFix: (o) => fixes.push(o) })
+  const fixes: GraphOp[][] = []
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG, findings: [f], userRoles: ['hanh-chinh'], onFix: (o: GraphOp[]) => fixes.push(o) })
   assert.match(page.text, /Giao cho nhóm của tôi/)
   await page.click('i-err-0-fix')
   assert.deepEqual(fixes, [[{ op: 'setProcess', path: 'process.managers', value: ['hanh-chinh'] }]])
@@ -60,8 +60,8 @@ test('Inspector Dữ liệu tab: chips emit pick-variable, and an approval lists
     hs_ten: { producers: ['start'], users: [], personal: false }, decision: { producers: ['start'], users: [], personal: false },
     initiator: { producers: ['start'], users: [node.id], personal: false } }
   const edge = { id: 'f9', source: 'start', port: 'out', target: node.id, label: '' }
-  const picked = []
-  const page = await mountSfc(INSPECTOR, { spec: null, graph: { ...g, edges: [edge], lookups: [{ order: 1, name: 'hs', view: 'ho_so', from: 'initiator' }] }, node, catalog: CATALOG, dataMap, onPickVariable: (n) => picked.push(n) })
+  const picked: string[] = []
+  const page = await mountSfc(INSPECTOR, { spec: null, graph: { ...g, edges: [edge], lookups: [{ order: 1, name: 'hs', view: 'ho_so', from: 'initiator' }] }, node, catalog: CATALOG, dataMap, onPickVariable: (n: string) => picked.push(n) })
   assert.match(page.text, /Khối này tạo ra:/)
   assert.match(page.text, /Khối này dùng:/)
   assert.match(page.text, /🔒/)
@@ -83,14 +83,14 @@ test('Inspector Dữ liệu tab: chips emit pick-variable, and an approval lists
 test('DataPanel: search, pick and the producers and users of the picked variable', async () => {
   const { g, node } = withFields('approval', [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }])
   const dataMap = { alpha: { producers: ['start'], users: [node.id], personal: true }, beta: { producers: [], users: [], personal: false } }
-  const events = []
+  const events: unknown[] = []
   const page = await mountSfc('features/canvas/components/DataPanel.vue', { spec: null, graph: g, catalog: CATALOG, dataMap, variable: 'alpha',
-    onPick: (n) => events.push(['pick', n]), onClose: () => events.push(['close']) })
+    onPick: (n: string | null) => events.push(['pick', n]), onClose: () => events.push(['close']) })
   assert.match(page.text, /Bản đồ dữ liệu/)
   assert.match(page.text, /Tạo ra/)
   assert.match(page.text, /Dùng/)
   assert.match(page.text, /🔒/)
-  const text = (n) => n.text + n.children.map(text).join('')
+  const text = (n: MountedElement): string => n.text + n.children.map(text).join('')
   assert.match(text(page.need('d-detail')), new RegExp(`Dùng: ${node.name}`))
   assert.match(text(page.need('d-detail')), /Tạo ra: Người gửi nộp hồ sơ|Tạo ra: start/i)
   assert.match(text(page.need('d-var-0')), /Alpha/)
@@ -109,7 +109,7 @@ test('DataPanel: system variables sit in their own group after the user ones, an
   const { g, node } = withFields('approval', [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }])
   const dataMap = { decision: { producers: ['start'], users: [node.id], personal: false }, alpha: { producers: ['start'], users: [], personal: false } }
   const page = await mountSfc('features/canvas/components/DataPanel.vue', { spec: null, graph: g, catalog: CATALOG, dataMap, variable: null })
-  const text = (n) => n.text + n.children.map(text).join('')
+  const text = (n: MountedElement): string => n.text + n.children.map(text).join('')
   assert.match(text(page.need('d-var-0')), /Alpha/)
   assert.match(text(page.need('d-var-1')), /Kết quả duyệt/)
   assert.match(page.text, /Hệ thống tự ghi \(1\)/)
@@ -123,11 +123,11 @@ test('DataPanel: system variables sit in their own group after the user ones, an
 })
 
 test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden, a path emits select-path', async () => {
-  const warn = { severity: 'warning', code: 'not-found-unhandled', node: 'a', var: 'v_found', message: 'Cảnh báo', path: ['a', 'b'] }
+  const warn: CanvasFinding = { severity: 'warning', code: 'not-found-unhandled', node: 'a', var: 'v_found', message: 'Cảnh báo', path: ['a', 'b'] }
   const err = { severity: 'error', code: 'managers-empty', message: 'Lỗi', fix: { id: 'f', label: 'Sửa', ops: [{ op: 'removeEdge', id: 'f1' }] } }
-  const ev = []
-  const props = { spec: null, findings: [warn, err], onPick: (f) => ev.push(['pick', f.message]), onFix: (o) => ev.push(['fix', o]), onAck: (k) => ev.push(['ack', k]),
-    onSelectPath: (p) => ev.push(['path', p]), onClose: () => ev.push(['close']) }
+  const ev: unknown[] = []
+  const props = { spec: null, findings: [warn, err], onPick: (f: CanvasFinding) => ev.push(['pick', f.message]), onFix: (o: GraphOp[]) => ev.push(['fix', o]), onAck: (k: string) => ev.push(['ack', k]),
+    onSelectPath: (p: string[]) => ev.push(['path', p]), onClose: () => ev.push(['close']) }
   const page = await mountSfc('features/canvas/components/FindingList.vue', props)
   assert.match(page.need('c-finding-0').text + page.text, /Việc cần làm/)
   assert.equal(page.need('c-list-close').props['aria-label'], 'Đóng danh sách')
@@ -143,7 +143,7 @@ test('FindingList: errors first, fix and ack emit, acknowledged rows are hidden,
 })
 
 test('FindingList and Inspector: no path means pick only, and an error with an ack code gets no Đã hiểu', async () => {
-  const ev = []
+  const ev: string[] = []
   const plain = { severity: 'warning', code: 'x', message: 'Không đường', node: 'a' }
   const err = { severity: 'error', code: 'not-found-unhandled', message: 'Lỗi thật', node: 'a' }
   const page = await mountSfc('features/canvas/components/FindingList.vue', { spec: null, findings: [plain, err], onPick: () => ev.push('pick'), onSelectPath: () => ev.push('path') })

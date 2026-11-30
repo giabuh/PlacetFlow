@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A large ✕ icon button for removing a row, rule or output; the caller passes id, title and aria-label. -->
 <script setup lang="ts">
-// @ts-nocheck
 defineOptions({ name: "RemoveButton" })
 </script>
 

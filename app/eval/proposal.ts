@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Part D's evaluation (spec §11). Calls proposePart as the browser would, three parts in order, with fixture catalogs: one stack
 // has one catalog, and non-school cases need others. Reads no row and writes nothing. Report goes to stderr, JSON to stdout.
 // The words of the guard come on stdin, because the image holds no examples folder (app/Dockerfile).
@@ -9,11 +8,42 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { buildChecked } from '../server/builder/routes.ts'
 import { effortOf, modelOf, providerOf } from '../server/ai/llm.ts'
+import type { ChatFn, ChatMessage, ChatTool, LlmEnv, LlmProvider } from '../server/ai/types.ts'
 import { proposePart } from '../server/builder/proposal.ts'
 import { promptSha256, TOOL_NAME } from '../server/builder/proposal-prompts.ts'
+import type { BuilderCatalog, ProcessSpec, ProposalNote, ProposalPart } from '../server/builder/types.ts'
 import { findSchoolWords, jsonStrings, loadWords } from './school-words.ts'
 import { expandCases, scoreCase, summarizeProposals } from './proposal-score.ts'
-const here = (name) => new URL(`./${name}`, import.meta.url)
+import type { ExpandedProposalCase, ProposalCase, ProposalGroupLine, ProposalScore } from './proposal-score.ts'
+
+export type ProposalLlm = {
+  provider: LlmProvider
+  model: string
+  effort: string
+}
+
+export type ProposalFreeze = {
+  promptSha256: string
+  sourceSha256: string
+}
+
+export type RunCaseResult = {
+  id: string
+  group: string
+  catalog: string
+  spec: ProcessSpec
+  notes: ProposalNote[]
+  aiCriteria: string[]
+  failedParts: ProposalPart[]
+  triedNeverSet: string[]
+  unavailablePart?: ProposalPart
+  unavailableDetail?: string
+  seconds: number
+  schoolWords: string[]
+  score: ProposalScore
+}
+
+const here = (name: string): URL => new URL(`./${name}`, import.meta.url)
 // Everything that can move a figure: the prompts, the repair, the call, the scorer, the cases and catalogs, the model call, and the
 // code the scorer's build path and the school-word scan run through (buildChecked -> build, validatePackage -> bpmn, templates).
 // Every file is under server/ or eval/, which the image copies whole (app/Dockerfile).
@@ -26,19 +56,19 @@ export const HOLDOUT_PROVIDER = 'anthropic'
 export const HOLDOUT_EFFORT = 'low'
 const KNOWN_FILES = ['proposal-cases.json', 'proposal-holdout.json']
 // Anything but the dev set counts as the holdout, whatever it is called.
-export const isHoldout = (file) => file !== 'proposal-cases.json'
+export const isHoldout = (file: string): boolean => file !== 'proposal-cases.json'
 // What the next call will really send, so an unset env reads as its default.
-export const llmOf = (env = process.env) => ({ provider: providerOf(env), model: modelOf(env), effort: effortOf(env) })
+export const llmOf = (env: LlmEnv = process.env): ProposalLlm => ({ provider: providerOf(env), model: modelOf(env), effort: effortOf(env) })
 // One date for the file name (the script's, passed in) and for what the file says.
-export function today(env = process.env) {
-  if (/^\d{4}-\d\d-\d\d$/.test(env.RUN_DATE ?? '')) return env.RUN_DATE
+export function today(env: LlmEnv = process.env): string {
+  if (/^\d{4}-\d\d-\d\d$/.test(env.RUN_DATE ?? '')) return env.RUN_DATE!
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 const NEUTRAL = new Set(['clean', 'company'])
-export const sourceSha256 = (read = (f) => readFileSync(here(f))) => FROZEN_FILES.reduce((h, f) => h.update(`${f}\0`).update(read(f)).update('\0'), createHash('sha256')).digest('hex')
+export const sourceSha256 = (read: (f: string) => Buffer | string = (f) => readFileSync(here(f))): string => FROZEN_FILES.reduce((h, f) => h.update(`${f}\0`).update(read(f)).update('\0'), createHash('sha256')).digest('hex')
 // Why a holdout run may not start, or null. The script has its own guards; these hold even if someone calls node directly.
-export function holdoutRefusal({ llm, env, freeze, promptSha, sourceSha }) {
+export function holdoutRefusal({ llm, env, freeze, promptSha, sourceSha }: { llm: ProposalLlm; env: LlmEnv; freeze: ProposalFreeze | null; promptSha: string; sourceSha: string }): string | null {
   if (llm.model !== HOLDOUT_MODEL) return `the holdout runs on ${HOLDOUT_MODEL}, not ${llm.model}`
   if (llm.provider !== HOLDOUT_PROVIDER) return `the holdout runs through ${HOLDOUT_PROVIDER}, not ${llm.provider}`
   if (llm.effort !== HOLDOUT_EFFORT) return `the holdout runs at effort ${HOLDOUT_EFFORT}, not ${llm.effort}`
@@ -48,30 +78,30 @@ export function holdoutRefusal({ llm, env, freeze, promptSha, sourceSha }) {
   return null
 }
 // Fixed answers, no model: what a draft that ignores the description scores (§11.4).
-export const stubChat = (templateOf) => async (messages, tools) => {
-  const part = ['Đề xuất tên', 'Đề xuất nguồn', 'Đề xuất cấp'].findIndex((t) => tools[0].function.description.startsWith(t)) + 1
-  const args = part === 1 ? { name: 'Quy trình', fields: [] } : part === 2 ? { lookups: [], rules: [] } : { approvals: [{ name: 'Duyệt', group: ['ban-giam-doc'] }], template: templateOf }
+export const stubChat = (templateOf: string): ChatFn => async (messages: ChatMessage[], tools?: ChatTool[]) => {
+  const part = ['Đề xuất tên', 'Đề xuất nguồn', 'Đề xuất cấp'].findIndex((t) => tools![0].function.description!.startsWith(t)) + 1
+  const args: Record<string, unknown> = part === 1 ? { name: 'Quy trình', fields: [] } : part === 2 ? { lookups: [], rules: [] } : { approvals: [{ name: 'Duyệt', group: ['ban-giam-doc'] }], template: templateOf }
   return { tool_calls: [{ function: { name: TOOL_NAME, arguments: args } }] }
 }
 // As the browser: stops after a failed part 1 and after any outage, goes on after a failed part 2 or 3.
-export async function runCase(c, catalog, chat, words = []) {
+export async function runCase(c: ExpandedProposalCase, catalog: BuilderCatalog, chat: ChatFn, words: string[] = []): Promise<RunCaseResult> {
   const t0 = performance.now()
-  const notes = []
-  const failedParts = []
-  const triedNeverSet = new Set()
-  let spec
-  let aiCriteria = []
-  let unavailablePart = null
-  let unavailableDetail
-  for (const part of [1, 2, 3]) {
+  const notes: ProposalNote[] = []
+  const failedParts: ProposalPart[] = []
+  const triedNeverSet = new Set<string>()
+  let spec: ProcessSpec | undefined
+  let aiCriteria: string[] = []
+  let unavailablePart: ProposalPart | null = null
+  let unavailableDetail: string | undefined
+  for (const part of [1, 2, 3] as const) {
     let answer
     try {
       answer = await proposePart({ description: c.description, part, ...(spec && { partial: spec }), catalog }, { chat })
     } catch (e) {
-      if (e.status !== 503) throw e
+      if ((e as { status?: number }).status !== 503) throw e
       unavailablePart = part
       // The name and status of the error, nothing of its message (proposePart builds it so); the length is capped all the same.
-      unavailableDetail = String(e.detail ?? '').slice(0, 80)
+      unavailableDetail = String((e as { detail?: unknown }).detail ?? '').slice(0, 80)
       break
     }
     spec = answer.spec
@@ -83,21 +113,21 @@ export async function runCase(c, catalog, chat, words = []) {
       if (part === 1) break
     }
   }
-  const empty = { fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } }
+  const empty = { fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } } as unknown as ProcessSpec
   const proposal = { spec: spec ?? empty, notes }
   const shown = jsonStrings(JSON.stringify({ spec: proposal.spec, params: notes.map((n) => n.params) })).join(' | ')
   return { id: c.id, group: c.group, catalog: c.catalog, ...proposal, aiCriteria, failedParts, triedNeverSet: [...triedNeverSet], ...(unavailablePart && { unavailablePart, unavailableDetail }),
     seconds: Math.round((performance.now() - t0) / 10) / 100, schoolWords: NEUTRAL.has(c.catalog) && words.length ? findSchoolWords(shown, words) : [],
     score: scoreCase(c, proposal, catalog, { buildChecked }) }
 }
-export async function runAll(cases, catalogs, chatFor, words) {
-  const out = []
+export async function runAll(cases: ExpandedProposalCase[], catalogs: Record<string, BuilderCatalog>, chatFor: (c: ExpandedProposalCase) => ChatFn, words?: string[]): Promise<RunCaseResult[]> {
+  const out: RunCaseResult[] = []
   for (const c of cases) out.push(await runCase(c, catalogs[c.catalog], chatFor(c), words))
   return out
 }
-const say = (s) => process.stderr.write(`${s}\n`)
-const figure = (r) => `${r.valid}/${r.cases} (${r.validPct}%)`
-function refuse(why) {
+const say = (s: string): boolean => process.stderr.write(`${s}\n`)
+const figure = (r: ProposalGroupLine): string => `${r.valid}/${r.cases} (${r.validPct}%)`
+function refuse(why: string): never {
   say(`Refused: ${why}`)
   process.exit(1)
 }
@@ -109,19 +139,19 @@ async function main() {
   const promptSha = promptSha256()
   const sourceSha = sourceSha256()
   if (isHoldout(file)) {
-    let freeze = null
-    try { freeze = JSON.parse(readFileSync(here('proposal-freeze.json'), 'utf8')) } catch (e) { if (e.code !== 'ENOENT') throw e }
+    let freeze: ProposalFreeze | null = null
+    try { freeze = JSON.parse(readFileSync(here('proposal-freeze.json'), 'utf8')) as ProposalFreeze } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e }
     const why = holdoutRefusal({ llm, env: process.env, freeze, promptSha, sourceSha })
     if (why) refuse(why)
   }
-  const catalogs = JSON.parse(readFileSync(here('proposal-catalogs.json'), 'utf8'))
-  const cases = expandCases(JSON.parse(readFileSync(here(file), 'utf8')))
+  const catalogs = JSON.parse(readFileSync(here('proposal-catalogs.json'), 'utf8')) as Record<string, BuilderCatalog>
+  const cases = expandCases(JSON.parse(readFileSync(here(file), 'utf8')) as ProposalCase[])
   // The script runs this first and claims the result file only once it passes, so a refusal costs nothing.
   if (checkOnly) return say(`Check passed: ${file}, ${cases.length} cases, ${llm.provider} ${llm.model} effort ${llm.effort}`)
   const words = loadWords(0)
   if (!words.length) throw new Error('the school words on stdin are empty: a scan that reads nothing would look clean')
   const { chat } = await import('../server/ai/agent.ts')
-  const results = []
+  const results: Array<RunCaseResult & { description: string }> = []
   for (const c of cases) {
     const r = await runCase(c, catalogs[c.catalog], chat, words)
     const row = { ...r, description: c.description }
@@ -150,7 +180,7 @@ async function main() {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((e) => {
-    say(String(e?.stack ?? e))
+    say(String((e as Error)?.stack ?? e))
     process.exit(1)
   })
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Test copies of api.nguon_du_lieu, keyed by view: SOURCES is a demo database (app/sql/demo/003_nguon_truong.sql), BASE_SOURCES a clean one (app/sql/004_lien_thong.sql). Keep them in sync.
+import type { SourceColumn, SourceDef } from '../../server/builder/types.ts'
+
 const t = 'text', n = 'number', b = 'boolean'
 // Value labels of the columns that hold codes (cot.<column>.gia_tri), as 004 registers them.
 const STATUS = { 'dang-hoc': 'Đang học', 'bao-luu': 'Bảo lưu', 'thoi-hoc': 'Thôi học', 'tot-nghiep': 'Đã tốt nghiệp' }
@@ -9,10 +10,11 @@ const UNITS = { hcth: 'Phòng Hành chính - Tổng hợp', qtvt: 'Phòng Quản
 const DEPARTMENTS = { cntt: 'Bộ môn Công nghệ phần mềm', qtkd: 'Bộ môn Quản trị kinh doanh', kt: 'Bộ môn Kế toán' }
 const HEADS = { 'tp-hcth': 'Trưởng phòng Hành chính - Tổng hợp', 'tp-qtvt': 'Trưởng phòng Quản trị - Vật tư', 'ban-giam-doc': 'Ban Giám đốc',
   'tbm-cntt': 'Trưởng bộ môn Công nghệ phần mềm', 'tbm-qtkd': 'Trưởng bộ môn Quản trị kinh doanh', 'phong-dao-tao': 'Phòng Đào tạo' }
+type ColSpec = [string, string, string, Record<string, string>?]
 // [column, label, kind, value labels?] in registered order; thu_tu is the position, from 1.
-const cot = (spec) => Object.fromEntries(spec.map(([k, nhan, kieu, gia_tri], i) => [k, { nhan, kieu, thu_tu: i + 1, ...(gia_tri && { gia_tri }) }]))
+const cot = (spec: ColSpec[]): Record<string, SourceColumn> => Object.fromEntries(spec.map(([k, nhan, kieu, gia_tri], i) => [k, { nhan, kieu, thu_tu: i + 1, ...(gia_tri && { gia_tri }) }]))
 // ca_nhan: holds a person's data; cot_nhom_duyet: columns naming an approving group (app/sql/007_nguon_co.sql, demo/003).
-const source = (view, nhan, phong_ban, spec, ca_nhan = true, cot_nhom_duyet = []) => ({ view, nhan, phong_ban, cot: cot(spec), ca_nhan, cot_nhom_duyet })
+const source = (view: string, nhan: string, phong_ban: string, spec: ColSpec[], ca_nhan = true, cot_nhom_duyet: string[] = []): SourceDef => ({ view, nhan, phong_ban, cot: cot(spec), ca_nhan, cot_nhom_duyet })
 export const SOURCES = {
   students: source('students', 'Hồ sơ sinh viên', 'Phòng Đào tạo + Phòng CTSV', [['student_id', 'Mã số sinh viên', t], ['full_name', 'Họ tên', t],
     ['class_name', 'Lớp', t], ['faculty', 'Khoa', t], ['status', 'Tình trạng học tập', t, STATUS], ['disciplined', 'Đang bị kỷ luật', b]]),

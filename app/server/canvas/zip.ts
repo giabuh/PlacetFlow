@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Store-only (no compression) zip writer used by the package export; deterministic output.
 import { FILE_NAME } from '../workflow/deploy.ts'
 import { VIEW_FILE } from './view-file.ts'
@@ -14,13 +13,13 @@ const TABLE = Array.from({ length: 256 }, (_, n) => {
   return c >>> 0
 })
 
-export const crc32 = (bytes) => {
+export const crc32 = (bytes: Uint8Array): number => {
   let c = 0xffffffff
   for (const b of bytes) c = TABLE[(c ^ b) & 0xff] ^ (c >>> 8)
   return (c ^ 0xffffffff) >>> 0
 }
 
-export const zipStore = (files) => {
+export const zipStore = (files: { name: string; data: string | Uint8Array }[]): Uint8Array => {
   // the board's view file rides beside up to MAX_FILES package files
   const views = files.filter((f) => f.name === VIEW_FILE).length
   if (views > 1 || files.length - views > MAX_FILES) throw new Error('zip: too many files')
@@ -35,9 +34,9 @@ export const zipStore = (files) => {
   const out = new Uint8Array(total)
   const v = new DataView(out.buffer)
   let p = 0
-  const u16 = (x) => { v.setUint16(p, x, true); p += 2 }
-  const u32 = (x) => { v.setUint32(p, x, true); p += 4 }
-  const put = (b) => { out.set(b, p); p += b.length }
+  const u16 = (x: number): void => { v.setUint16(p, x, true); p += 2 }
+  const u32 = (x: number): void => { v.setUint32(p, x, true); p += 4 }
+  const put = (b: Uint8Array): void => { out.set(b, p); p += b.length }
 
   const offsets = entries.map((e) => {
     const off = p

@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A sticky note: free text committed on blur, and a link to one block. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { inject, ref, watch } from 'vue'
+import { inject, ref, watch, type PropType } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { cleanText } from '../model/text.ts'
+import type { NoteNodeData } from '../model/flow-view.ts'
+import type { CanvasBoardCtx } from './types.ts'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps({ id: String, data: { type: Object, required: true }, selected: Boolean })
-const board = inject('canvas-board', null)
+const props = defineProps({ id: String, data: { type: Object as PropType<NoteNodeData>, required: true }, selected: Boolean })
+const board = inject<CanvasBoardCtx | null>('canvas-board', null)
 const text = ref(props.data.text)
 watch(() => props.data.text, (t) => { text.value = t })
 function commit() {

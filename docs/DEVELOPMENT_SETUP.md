@@ -9,7 +9,7 @@ Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát tri
 |---|---|---|
 | **Docker Engine / Desktop** | `>= 24.0` | `docker version` |
 | **Docker Compose** | `>= v2.20` | `docker compose version` |
-| **Node.js & npm** | `>= 22.0` | `node -v && npm -v` |
+| **Node.js & npm** | `>= 22.18` | `node -v && npm -v` |
 | **RAM khả dụng** | `>= 4 GB` (khuyến nghị `8 GB` khi bật Ollama) | `./scripts/doctor.sh` |
 | **Ổ đĩa trống** | `>= 5 GB` | `./scripts/doctor.sh` |
 | **Công cụ dòng lệnh** | `git`, `curl`, `jq`, `bash` (Git Bash trên Windows) | `jq --version` |
@@ -119,8 +119,10 @@ Mở trình duyệt tại địa chỉ Vite in ra (thường là `http://localho
 ## 6. Chạy Bộ Kiểm thử 5 Tầng Trước Khi Mở Pull Request
 
 ```bash
-# Tầng 1: Chạy >1.300 bài test (Unit, Parity, Prompt Freeze, Design Tokens, Governance) + Build
-cd app && npm test && npm run build
+# Tầng 1: Kiểm tra kiểu TypeScript (app/, scripts/, plugins/, hub/, website/), chạy bộ test (Unit, Parity, Prompt Freeze, Design Tokens, TypeScript Guard, Governance) + Build
+(cd app && npm test && npm run typecheck && npm run build)
+(cd hub && npm run typecheck)
+(cd website && npm run typecheck)
 
 # Tầng 2: Kiểm tra SQL Migration chạy lặp 2 lần & 6 bộ test SQL RLS
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate

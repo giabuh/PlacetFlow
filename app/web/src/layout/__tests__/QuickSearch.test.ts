@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedPage, type MountSfcOptions } from '../../../dev/mount-sfc.mts'
+import type { QuickRouteTarget } from '../../ui/quick-search.ts'
 
 const SOURCES = {
   pages: [{ id: 'overview', title: 'Tổng quan' }, { id: 'docs', title: 'Văn bản' }],
@@ -13,10 +13,10 @@ const SOURCES = {
   documents: [{ id: 'd-1', doc_type_label: 'Giấy xác nhận vay vốn', full_name: 'Nguyễn Văn An', holder_id: '2280600001' }],
 }
 
-const mount = (props = {}) => mountSfc('layout/QuickSearch.vue', { spec: null, open: true, inline: true, ...SOURCES, ...props })
-const key = async (page, k) => {
+const mount = (props: MountSfcOptions = {}) => mountSfc('layout/QuickSearch.vue', { spec: null, open: true, inline: true, ...SOURCES, ...props })
+const key = async (page: MountedPage, k: string) => {
   const input = page.need('quick-search-input')
-  input.props.onKeydown({ key: k, preventDefault() {}, stopPropagation() {} })
+  ;(input.props.onKeydown as (e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => void)({ key: k, preventDefault() {}, stopPropagation() {} })
   await page.settle()
 }
 
@@ -35,9 +35,9 @@ test('when open, renders combobox and listbox with pages as initial shortcuts', 
 })
 
 test('ArrowDown and ArrowUp move aria-activedescendant and wrap around; Enter navigates to the selected route', async () => {
-  let navTo = null
+  let navTo: QuickRouteTarget | null = null
   let closed = 0
-  const page = await mount({ onNavigate: (to) => { navTo = to }, onClose: () => { closed++ } })
+  const page = await mount({ onNavigate: (to: QuickRouteTarget) => { navTo = to }, onClose: () => { closed++ } })
   const combo = () => page.need('quick-search-input')
   assert.equal(combo().props['aria-activedescendant'], 'quick-opt-0')
 
@@ -57,8 +57,8 @@ test('ArrowDown and ArrowUp move aria-activedescendant and wrap around; Enter na
 })
 
 test('typing an unaccented query matches requests, processes and documents; Enter opens the matched item', async () => {
-  const navCalls = []
-  const page = await mount({ onNavigate: (to) => navCalls.push(to) })
+  const navCalls: QuickRouteTarget[] = []
+  const page = await mount({ onNavigate: (to: QuickRouteTarget) => navCalls.push(to) })
   await page.input('quick-search-input', 'giay xac nhan vay von')
   const combo = page.need('quick-search-input')
   assert.equal(combo.props['aria-activedescendant'], 'quick-opt-0')
@@ -72,9 +72,9 @@ test('typing an unaccented query matches requests, processes and documents; Ente
 })
 
 test('Escape emits close without navigating; empty results offer a shortcut to the process catalog; documentsError shows its notice', async () => {
-  let navTo = null
+  let navTo: QuickRouteTarget | null = null
   let closed = 0
-  const page = await mount({ documentsError: true, onNavigate: (to) => { navTo = to }, onClose: () => { closed++ } })
+  const page = await mount({ documentsError: true, onNavigate: (to: QuickRouteTarget) => { navTo = to }, onClose: () => { closed++ } })
   assert.ok(page.text.includes('Không tải được văn bản'))
   await key(page, 'Escape')
   assert.equal(closed, 1)

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nguonCu } from '../nguon-cu.ts'
 
 const TODAY = '2026-11-13'
-const at = (d) => `${d}T03:00:00Z`
-const row = (slug, doc_luc, loi = null, loi_luc = null) => ({ slug, ten: slug.toUpperCase(), phong_ban: 'QTVT', doc_luc, loi, loi_luc })
+const at = (d: string) => `${d}T03:00:00Z`
+const row = (slug: string, doc_luc: string | null, loi: string | null = null, loi_luc: string | null = null) => ({ slug, ten: slug.toUpperCase(), phong_ban: 'QTVT', doc_luc, loi, loi_luc })
 
 test('stale: 30 days or more, a failed read, never read; fresh and unregistered sources stay out', () => {
   const nguon = [row('moi', at('2026-10-15')), row('cu', at('2026-10-14')), row('loi', at('2026-11-12'), 'HTTP 500', '2026-11-11T02:00:00Z'),

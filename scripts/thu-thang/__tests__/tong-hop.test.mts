@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { percentile, pathGroup, summarize } from '../tong-hop.mts'
+import { percentile, pathGroup, summarize, type LogEntry } from '../tong-hop.mts'
 
 test('percentile is nearest-rank', () => {
   assert.equal(percentile([], 50), 0)
@@ -17,7 +16,7 @@ test('pathGroup collapses ids', () => {
 })
 
 test('summarize counts actions, lists 5xx and failures, separates skipped', () => {
-  const e = (o) => ({ at: 'x', user: 'u', action: 'submit', method: 'POST', path: '/requests', status: 200, ms: 10, error: null, process: 'mua-sam', main: true, ...o })
+  const e = (o: Partial<LogEntry>): LogEntry => ({ at: 'x', user: 'u', action: 'submit', method: 'POST', path: '/requests', status: 200, ms: 10, error: null, process: 'mua-sam', main: true, ...o })
   const md = summarize([e({}), e({ status: 502, error: 'Bad gateway', ms: 90 }), e({ status: 400, error: 'Thiếu "Số tiền"' }),
     e({ method: '', path: '', status: 0, ms: 0, error: 'bỏ qua: không có việc' })], 'T')
   assert.match(md, /\| submit \| mua-sam \| 4 \| 2 \|/)

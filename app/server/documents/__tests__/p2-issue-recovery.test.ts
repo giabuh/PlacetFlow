@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Regression tests for P2 (technical failure during document issuing misrouting a normal request to bgdReview):
 // Reproduces QA30-D30-02 (1,000,000 VND mua-sam within tpReview authority, 503 on GET /data/document_events),
 // verifies transient retry recovery, committed-but-response-lost idempotency, deadletter visibility & operator
 // recovery after retries exhaust, and preserved business-rule escalation/exception routing via notIssued.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import type { InjectOptions } from 'fastify'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
 import { issueHandler, issue } from '../issuing.ts'
 import * as workers from '../../workflow/workers.ts'
+import type { FlowableJob, FlowableVariable } from '../../workflow/types.ts'
 import { shown } from '../../../web/src/layout/nav.ts'
 
 const MUA_SAM_XML = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8')
@@ -22,14 +26,61 @@ const DEFINITIONS = [
 const FIXED_TECH_ERR = 'Lỗi kỹ thuật khi thực hiện bước tự động'
 const enc = encodeURIComponent
 
+type FaultSpec = string | ((n: number, p?: Record<string, unknown>) => string | null) | null
+type SimJob = {
+  id: string
+  topic?: string
+  processInstanceId: string
+  processDefinitionId: string | null
+  elementId: string
+  elementName: string
+  handlerType?: string
+  retries?: number
+  exceptionMessage: string | null
+  createTime: string
+  lockOwner?: string | null
+  lockExpirationTime?: string | null
+}
+type SimProcess = {
+  id: string
+  processDefinitionId?: string
+  processDefinitionKey?: string
+  processDefinitionName?: string
+  startTime?: string
+  endTime?: string | null
+  endActivityId?: string | null
+  vars: Record<string, unknown>
+  tpDecisions?: number
+  bgdTasksCreated?: number
+}
+type SimTask = {
+  id: string
+  taskDefinitionKey: string
+  name: string
+  processInstanceId: string
+  processDefinitionId: string
+  candidateGroup: string
+  assignee?: string
+  candidateUser?: string
+  createTime: string
+}
+type SimDoc = { id: string; process_instance_id: string; [key: string]: unknown }
+type SimEvent = { seq: number; hash: string; document_id?: string; kind?: string }
+type SimFailReport = { id: string; retries?: number; errorMessage?: string; [key: string]: unknown }
+
 // Stateful simulator of Flowable (mua-sam BPMN after tpReview -> gwAfterTp -> issue -> gwIssued -> end-approved | bgdReview,
 // plus Flowable 7.1.0 external worker retries 3 -> 2 -> 1 -> 0 -> deadletter-jobs & action="move") and PostgREST ledger/budget.
-function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueRpcFault = null, completeFault = null } = {}) {
+function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueRpcFault = null, completeFault = null }: {
+  initialBudget?: number
+  headFault?: FaultSpec
+  issueRpcFault?: FaultSpec
+  completeFault?: FaultSpec
+} = {}) {
   const state = {
     budgetRemaining: initialBudget,
-    budgetDebits: [],
-    documents: [],
-    documentEvents: [{ seq: 199, hash: 'ab'.repeat(32) }],
+    budgetDebits: [] as Array<{ pid: string; amount: number; docId: string }>,
+    documents: [] as SimDoc[],
+    documentEvents: [{ seq: 199, hash: 'ab'.repeat(32) }] as SimEvent[],
     headFault,
     issueRpcFault,
     completeFault,
@@ -37,19 +88,28 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     issueRpcCalls: 0,
     renderCalls: 0,
     filePuts: 0,
-    failReports: [],
+    failReports: [] as SimFailReport[],
     completeCalls: 0,
-    deadletterMoves: [],
-    processes: new Map(),
-    tasks: [],
-    externalJobs: [],
-    deadletterJobs: [],
+    deadletterMoves: [] as string[],
+    processes: new Map<string, SimProcess>(),
+    tasks: [] as SimTask[],
+    externalJobs: [] as SimJob[],
+    deadletterJobs: [] as SimJob[],
     nextJobSeq: 1,
     nextDocSeq: 1,
   }
 
-  function startApprovedByTp({ pid, title, amount = 1_000_000, unit = 'mkt', approver = 'tp.mkt', approverGroup = 'tp-mkt', rules = [], exceptionNote = '' }) {
-    const vars = {
+  function startApprovedByTp({ pid, title, amount = 1_000_000, unit = 'mkt', approver = 'tp.mkt', approverGroup = 'tp-mkt', rules = [], exceptionNote = '' }: {
+    pid: string
+    title: string
+    amount?: number
+    unit?: string
+    approver?: string
+    approverGroup?: string
+    rules?: Array<{ reason: string }>
+    exceptionNote?: string
+  }) {
+    const vars: Record<string, unknown> = {
       initiator: 'nv.mkt',
       title,
       loaiChi: 'van-phong-pham',
@@ -84,7 +144,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
         comment: '',
       }]),
     }
-    const pi = {
+    const pi: SimProcess = {
       id: pid,
       processDefinitionId: 'mua-sam:1:def1',
       processDefinitionKey: 'mua-sam',
@@ -102,7 +162,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
       id: `ext-job-${state.nextJobSeq++}`,
       topic: 'issue-document',
       processInstanceId: pid,
-      processDefinitionId: pi.processDefinitionId,
+      processDefinitionId: pi.processDefinitionId!,
       elementId: 'issue',
       elementName: 'Cấp phiếu phê duyệt',
       handlerType: 'external-worker-complete',
@@ -115,7 +175,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     return pi
   }
 
-  function commitIssueDocument(p) {
+  function commitIssueDocument(p: { id?: string; process_instance_id: string; issuer_group?: string; metadata?: { so_tien?: number; don_vi?: string } }) {
     const existing = state.documents.find((d) => d.process_instance_id === p.process_instance_id)
     if (existing) return existing.id
     const amount = p.metadata?.so_tien
@@ -124,7 +184,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     }
     const id = p.id || `doc-${state.nextDocSeq++}`
     state.documents.push({ id, ...p })
-    state.documentEvents.push({ seq: state.documentEvents.at(-1).seq + 1, document_id: id, kind: 'cap', hash: 'cd'.repeat(32) })
+    state.documentEvents.push({ seq: state.documentEvents.at(-1)!.seq + 1, document_id: id, kind: 'cap', hash: 'cd'.repeat(32) })
     if (amount != null) {
       state.budgetRemaining -= amount
       state.budgetDebits.push({ pid: p.process_instance_id, amount, docId: id })
@@ -133,7 +193,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
   }
 
   // Simulates BPMN gwIssued right after Flowable completes <serviceTask id="issue">
-  function finishIssueStep(pi, variables) {
+  function finishIssueStep(pi: SimProcess, variables: FlowableVariable[] | undefined) {
     for (const v of variables ?? []) pi.vars[v.name] = v.value
     if (pi.vars.issued === true) {
       pi.endTime = '2026-11-23T08:06:00.000Z'
@@ -141,29 +201,29 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
       return
     }
     // mua-sam.bpmn20.xml line 174-176: <exclusiveGateway id="gwIssued" default="notIssued"/> -> targetRef="bgdReview"
-    pi.bgdTasksCreated++
+    pi.bgdTasksCreated!++
     state.tasks.push({
       id: `task-bgd-${pi.id}-${pi.bgdTasksCreated}`,
       taskDefinitionKey: 'bgdReview',
       name: 'Ban Giám đốc duyệt',
       processInstanceId: pi.id,
-      processDefinitionId: pi.processDefinitionId,
+      processDefinitionId: pi.processDefinitionId!,
       candidateGroup: 'ban-giam-doc',
       createTime: '2026-11-23T08:05:51.000Z',
     })
   }
 
-  // Unified handler used by both globalThis.fetch (platform.js) and gw (buildApp)
-  async function handleGateway(path, opts = {}) {
+  // Unified handler used by both globalThis.fetch (platform.ts) and gw (buildApp)
+  async function handleGateway(path: string, opts: { method?: string; body?: unknown; raw?: boolean } = {}): Promise<{ status: number; json?: unknown; text?: string }> {
     const method = opts.method ?? 'GET'
-    const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body
+    const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body as Record<string, unknown> | undefined
     const [pathname, search = ''] = path.split('?')
     const q = new URLSearchParams(search)
 
     if (pathname === '/workflow-jobs/acquire/jobs' && method === 'POST') {
-      const job = state.externalJobs.find((j) => j.topic === body.topic && !j.lockOwner && j.retries > 0)
+      const job = state.externalJobs.find((j) => j.topic === body!.topic && !j.lockOwner && j.retries! > 0)
       if (!job) return { status: 200, json: [] }
-      job.lockOwner = body.workerId
+      job.lockOwner = body!.workerId as string
       return { status: 200, json: [{ ...job }] }
     }
     if (/^\/workflow-jobs\/acquire\/jobs\/([^/]+)\/fail$/.test(pathname) && method === 'POST') {
@@ -172,8 +232,8 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
       assert.ok(idx >= 0, `expected locked external job ${id}`)
       const job = state.externalJobs[idx]
       state.failReports.push({ id, ...body })
-      job.retries = body.retries
-      job.exceptionMessage = body.errorMessage
+      job.retries = body!.retries as number
+      job.exceptionMessage = body!.errorMessage as string
       job.lockOwner = null
       if (job.retries <= 0) {
         state.externalJobs.splice(idx, 1)
@@ -193,8 +253,8 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
         return { status: 503, text: '503 Service Temporarily Unavailable' }
       }
       const [job] = state.externalJobs.splice(idx, 1)
-      const pi = state.processes.get(job.processInstanceId)
-      finishIssueStep(pi, body.variables)
+      const pi = state.processes.get(job.processInstanceId)!
+      finishIssueStep(pi, body!.variables as FlowableVariable[])
       return { status: 204, json: null }
     }
     if (pathname.startsWith('/workflow/runtime/process-instances/') && pathname.endsWith('/variables')) {
@@ -257,15 +317,15 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     }
     if (pathname === '/workflow/query/tasks' && method === 'POST') {
       let rows = state.tasks
-      if (body.candidateGroupIn) rows = rows.filter((t) => body.candidateGroupIn.includes(t.candidateGroup))
-      if (body.assignee) rows = rows.filter((t) => t.assignee === body.assignee)
-      if (body.candidateUser) rows = rows.filter((t) => t.candidateUser === body.candidateUser)
-      if (body.processDefinitionKey) rows = rows.filter((t) => t.processDefinitionId.startsWith(`${body.processDefinitionKey}:`))
+      if (body!.candidateGroupIn) rows = rows.filter((t) => (body!.candidateGroupIn as string[]).includes(t.candidateGroup))
+      if (body!.assignee) rows = rows.filter((t) => t.assignee === body!.assignee)
+      if (body!.candidateUser) rows = rows.filter((t) => t.candidateUser === body!.candidateUser)
+      if (body!.processDefinitionKey) rows = rows.filter((t) => t.processDefinitionId.startsWith(`${body!.processDefinitionKey}:`))
       return { status: 200, json: { total: rows.length, data: rows } }
     }
     if (pathname === '/workflow/query/historic-process-instances' && method === 'POST') {
       let rows = [...state.processes.values()]
-      if (body.finished === false) rows = rows.filter((p) => !p.endTime)
+      if (body!.finished === false) rows = rows.filter((p) => !p.endTime)
       return {
         status: 200,
         json: {
@@ -289,7 +349,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     }
     if (pathname === '/workflow/history/historic-variable-instances') {
       const pid = q.get('processInstanceId')
-      const pi = state.processes.get(pid)
+      const pi = state.processes.get(pid!)
       return { status: 200, json: { data: Object.entries(pi?.vars ?? {}).map(([name, value]) => ({ variable: { name, value } })) } }
     }
 
@@ -307,16 +367,16 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     }
     if (pathname === '/data/rpc/issue_document' && method === 'POST') {
       state.issueRpcCalls++
-      const fault = typeof state.issueRpcFault === 'function' ? state.issueRpcFault(state.issueRpcCalls, body.p) : state.issueRpcFault
+      const fault = typeof state.issueRpcFault === 'function' ? state.issueRpcFault(state.issueRpcCalls, body!.p as Record<string, unknown>) : state.issueRpcFault
       if (fault === 'quota') {
         return { status: 400, text: '{"code":"P0001","message":"quota: sinh viên nv.mkt đã có giấy vay-von còn hiệu lực trong học kỳ"}' }
       }
       if (fault === 'drop-after-commit') {
-        const committed = commitIssueDocument(body.p)
+        const committed = commitIssueDocument(body!.p as Parameters<typeof commitIssueDocument>[0])
         if (committed && typeof committed === 'object' && committed.error) return { status: committed.error, text: committed.body }
         return { status: 504, text: '504 Gateway Time-out (committed in DB before connection drop)' }
       }
-      const res = commitIssueDocument(body.p)
+      const res = commitIssueDocument(body!.p as Parameters<typeof commitIssueDocument>[0])
       if (res && typeof res === 'object' && res.error) return { status: res.error, text: res.body }
       return { status: 200, json: res }
     }
@@ -327,8 +387,8 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     throw new Error(`Unexpected gateway path: ${method} ${path}`)
   }
 
-  function installFetchMock(t) {
-    t.mock.method(globalThis, 'fetch', async (url, opts = {}) => {
+  function installFetchMock(t: TestContext) {
+    t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, opts: RequestInit = {}) => {
       const parsed = new URL(String(url))
       const pathname = decodeURIComponent(parsed.pathname)
       if (pathname.endsWith('/token')) return Response.json({ access_token: 'svc-tok', expires_in: 300 })
@@ -343,15 +403,15 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     })
   }
 
-  async function gw(_token, path, opts = {}) {
+  async function gw<T = unknown>(_token: string, path: string, opts: GwOptions = {}): Promise<T> {
     const res = await handleGateway(path, opts)
     if (res.status >= 400) {
       const err = new HttpError(res.status === 404 || res.status === 403 ? res.status : 502, 'Nền tảng từ chối yêu cầu')
       err.detail = `${opts.method ?? 'GET'} ${path} -> ${res.status} ${res.text ?? ''}`
       throw err
     }
-    if (opts.raw) return res.text
-    return res.json ?? null
+    if (opts.raw) return res.text as T
+    return res.json as T ?? null as T
   }
 
   const render = async () => { state.renderCalls++; return new Uint8Array([37, 80, 68, 70]) }
@@ -361,7 +421,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
     const log = { info() {}, warn() {}, error() {} }
     const handler = issueHandler(log, {
       findIssued: async (job) => {
-        const [doc] = await gw('svc', `/data/documents?process_instance_id=eq.${enc(job.processInstanceId)}&select=id`)
+        const [doc] = await gw<Array<{ id: string }>>('svc', `/data/documents?process_instance_id=eq.${enc(job.processInstanceId)}&select=id`)
         return doc?.id ?? null
       },
       issue: (job, vars) => issue(job, vars, { render }),
@@ -370,12 +430,12 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
       return workers.pollOnce({ topic: 'issue-document', handler, log, workerId: 'test-worker', retry, gw, bffToken: async () => 'svc' })
     }
     // Pre-fix fallback so RED test executes against the exact pre-fix startWorker contract (retry=false on issue-document)
-    const jobs = await gw('svc', '/workflow-jobs/acquire/jobs', {
+    const jobs = await gw<FlowableJob[]>('svc', '/workflow-jobs/acquire/jobs', {
       method: 'POST',
       body: { topic: 'issue-document', lockDuration: 'PT5M', numberOfTasks: 1, workerId: 'test-worker' },
     })
     for (const job of jobs) {
-      const list = await gw('svc', `/workflow/runtime/process-instances/${enc(job.processInstanceId)}/variables`)
+      const list = await gw<FlowableVariable[]>('svc', `/workflow/runtime/process-instances/${enc(job.processInstanceId)}/variables`)
       const vars = Object.fromEntries(list.map((v) => [v.name, v.value]))
       let variables
       try {
@@ -385,11 +445,11 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
           const retries = Math.max((job.retries ?? 3) - 1, 0)
           await gw('svc', `/workflow-jobs/acquire/jobs/${job.id}/fail`, {
             method: 'POST',
-            body: { workerId: 'test-worker', errorMessage: String(e.message).slice(0, 500), retries, retryTimeout: 'PT1M' },
+            body: { workerId: 'test-worker', errorMessage: String((e as Error).message).slice(0, 500), retries, retryTimeout: 'PT1M' },
           })
           continue
         }
-        variables = [{ name: 'workerError', type: 'string', value: String(e.message).slice(0, 500) }]
+        variables = [{ name: 'workerError', type: 'string', value: String((e as Error).message).slice(0, 500) }]
       }
       await gw('svc', `/workflow-jobs/acquire/jobs/${job.id}/complete`, {
         method: 'POST',
@@ -401,8 +461,8 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
   return { state, startApprovedByTp, installFetchMock, gw, runIssueWorkerTick }
 }
 
-async function bootApp(t, sim) {
-  const users = {
+async function bootApp(t: TestContext, sim: ReturnType<typeof createP2Platform>) {
+  const users: Record<string, Partial<AuthUser>> = {
     'nv.mkt': { username: 'nv.mkt', name: 'Vũ Đức Long', roles: ['nhan-vien'], token: 'tok-nv' },
     'tp.mkt': { username: 'tp.mkt', name: 'Hoàng Thu Hà', roles: ['tp-mkt'], token: 'tok-tp' },
     giamdoc: { username: 'giamdoc', name: 'Đỗ Minh Quân', roles: ['ban-giam-doc'], token: 'tok-gd' },
@@ -415,15 +475,15 @@ async function bootApp(t, sim) {
     logger: false,
     gw: sim.gw,
     bffToken: async () => 'svc',
-    ekgSync: { run: async () => ({}), touch() {}, start() {} },
+    ekgSync: { run: async () => ({}), touch() {}, start() {} } as unknown as AppDeps['ekgSync'],
     verifyUser: async (header) => {
       const key = header?.replace(/^Bearer\s+/, '')
       if (!key || !users[key]) throw new HttpError(401, 'Chưa đăng nhập')
-      return users[key]
+      return users[key] as AuthUser
     },
   })
   t.after(() => app.close())
-  const call = (method, url, payload, as = 'qt.tc') =>
+  const call = (method: InjectOptions['method'], url: string, payload?: InjectOptions['payload'], as = 'qt.tc') =>
     app.inject({ method, url, headers: { authorization: `Bearer ${as}` }, ...(payload !== undefined ? { payload } : {}) })
   return { app, call }
 }
@@ -614,7 +674,7 @@ test('P2 deadletter retry authorization: missing processDefinitionId, out-of-sco
   // 3) Job belonging to in-scope process (mua-sam, managed by qt-tai-chinh) -> 200 and exactly 1 move call
   const ownList = await call('GET', '/api/admin/processes/mua-sam/deadletters', undefined, 'qt.tc')
   assert.equal(ownList.statusCode, 200, ownList.body)
-  assert.deepEqual(ownList.json().map((j) => j.id), ['dl-own-muasam'])
+  assert.deepEqual(ownList.json().map((j: { id: string }) => j.id), ['dl-own-muasam'])
   const ownRetry = await call('POST', '/api/admin/deadletters/dl-own-muasam/retry', {}, 'qt.tc')
   assert.equal(ownRetry.statusCode, 200, ownRetry.body)
   assert.deepEqual(sim.state.deadletterMoves, ['dl-own-muasam'])
@@ -649,7 +709,7 @@ test('P2 UI/API entry consistency: quan-tri-he-thong only vs single-process quan
   assert.equal(shown('admin', { roles: ['quan-tri-quy-trinh', 'tp-mh'] }), true)
   const procsRes = await call('GET', '/api/admin/processes', undefined, 'qt.mh')
   assert.equal(procsRes.statusCode, 200, procsRes.body)
-  assert.deepEqual(procsRes.json().map((p) => [p.key, p.health.deadLetters]), [['dang-ky-nha-cung-cap', 1]])
+  assert.deepEqual(procsRes.json().map((p: { key: string; health: { deadLetters: number } }) => [p.key, p.health.deadLetters]), [['dang-ky-nha-cung-cap', 1]])
   assert.equal((await call('GET', '/api/admin/processes/dang-ky-nha-cung-cap/deadletters', undefined, 'qt.mh')).statusCode, 200)
   assert.equal((await call('GET', '/api/admin/processes/mua-sam/deadletters', undefined, 'qt.mh')).statusCode, 403)
   assert.equal((await call('POST', '/api/admin/deadletters/dl-ms-only/retry', {}, 'qt.mh')).statusCode, 403)
@@ -716,7 +776,7 @@ test('P2 fixed operational technical error message: worker output and legacy raw
   assert.equal(res.statusCode, 200, res.body)
   const items = res.json()
   assert.deepEqual(
-    items.map((j) => [j.id, j.error]),
+    items.map((j: { id: string; error: string | null }) => [j.id, j.error]),
     [
       ['dl-legacy-503', `${FIXED_TECH_ERR} (HTTP 503)`],
       ['dl-legacy-500', `${FIXED_TECH_ERR} (HTTP 500)`],
@@ -740,7 +800,7 @@ test('P2 business refusals (dinh-muc, quota, ruleBlock) still return issued=fals
     assert.equal(sim.state.failReports.length, 0, 'business refusal must NOT burn retries')
     assert.equal(sim.state.deadletterJobs.length, 0)
     assert.equal(pi.vars.issued, false)
-    assert.match(pi.vars.issueError, /cấp duyệt cao hơn/)
+    assert.match(pi.vars.issueError as string, /cấp duyệt cao hơn/)
     assert.equal(pi.bgdTasksCreated, 1, 'real budget exhaustion still escalates to bgdReview')
     assert.equal(sim.state.documents.length, 0)
   }
@@ -753,7 +813,7 @@ test('P2 business refusals (dinh-muc, quota, ruleBlock) still return issued=fals
     await sim.runIssueWorkerTick({ retry: true })
     assert.equal(sim.state.failReports.length, 0)
     assert.equal(pi.vars.issued, false)
-    assert.match(pi.vars.issueError, /tối đa 1 giấy/)
+    assert.match(pi.vars.issueError as string, /tối đa 1 giấy/)
     assert.equal(pi.bgdTasksCreated, 1)
   }
 
@@ -771,7 +831,7 @@ test('P2 business refusals (dinh-muc, quota, ruleBlock) still return issued=fals
     await sim.runIssueWorkerTick({ retry: true })
     assert.equal(sim.state.failReports.length, 0)
     assert.equal(pi.vars.issued, false)
-    assert.match(pi.vars.issueError, /Nhà cung cấp chưa đăng ký/)
+    assert.match(pi.vars.issueError as string, /Nhà cung cấp chưa đăng ký/)
     assert.equal(pi.bgdTasksCreated, 1)
   }
 })

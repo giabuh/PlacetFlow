@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_TERMS as SERVER_TERMS } from '../../../../server/org/terms.ts'
@@ -22,7 +21,7 @@ test('an answer changes the words every caller reads, also a page list built aft
   assert.equal(pages().tasks.title, 'Việc của tôi')
   assert.equal(t('deNghi'), 'yêu cầu')
   assert.equal(t('hoSo'), 'KPI')
-  assert.equal(navGroups({ roles: [], taskCount: 0, hasInsights: false }).flatMap((g) => g.items).find((i) => i.id === 'tasks').title, 'Việc của tôi')
+  assert.equal(navGroups({ roles: [], taskCount: 0, hasInsights: false }).flatMap((g) => g.items).find((i) => i.id === 'tasks')!.title, 'Việc của tôi')
 })
 
 test('a running request reads without "Đang chờ" whatever hồ sơ is called', () => {

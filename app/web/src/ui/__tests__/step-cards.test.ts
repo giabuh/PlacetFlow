@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -42,8 +41,8 @@ test('UiStepCards shows "Đang chờ bạn bổ sung" and emits supplement from 
   assert.match(html, /Đang chờ bạn bổ sung/)
   assert.match(html, /Bổ sung ngay/)
 
-  let emitted = null
-  const page = await mountSfc('ui/UiStepCards.vue', { steps, taskId: 'task-supp', onSupplement: (id) => { emitted = id } })
+  let emitted: string | null = null
+  const page = await mountSfc('ui/UiStepCards.vue', { steps, taskId: 'task-supp', onSupplement: (id: string) => { emitted = id } })
   await page.press('Bổ sung ngay')
   assert.equal(emitted, 'task-supp')
 })

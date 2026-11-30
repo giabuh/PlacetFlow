@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { loadCatalog } from '../catalog.ts'
@@ -10,7 +9,7 @@ const manifest = {
   config: [], reads: [{ id: 'mst', label: 'Mã số thuế', type: 'string' }], writes: [], ports: [{ id: 'ok', label: 'Hợp lệ' }],
   tryResult: { port: 'ok', writes: {} }, egress: ['tracuu.gdt.gov.vn'],
 }
-const gwWith = (plugins) => async (_t, path) => {
+const gwWith = (plugins: () => unknown) => async (_t: string, path: string): Promise<unknown> => {
   if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
   if (path.startsWith('/data/vai_tro')) return []
   if (path.startsWith('/data/plugin')) return plugins()

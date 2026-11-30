@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Overview figures per role (spec §5.3, §9.3). Pure: the BFF reads process history, open tasks and the document
 // register for the user's scope and passes them in. Every figure is a count of what was passed; when there is nothing
 // to divide by the figure is null, so the output never holds NaN or Infinity and nothing is estimated.
 import { codeLabel } from '../sources/linked.ts'
 import { outcomeOf } from '../workflow/progress.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
+import type { TermKey, Terms } from '../org/types.ts'
+import type {
+  LineageMember,
+  LineageResult,
+  LineageSource,
+  LineageUnit,
+  OverviewActivityItem,
+  OverviewChart,
+  OverviewDays,
+  OverviewDocEvent,
+  OverviewDocument,
+  OverviewInput,
+  OverviewInstance,
+  OverviewResponse,
+  OverviewTableRow,
+  OverviewTask,
+  OverviewTrend,
+  OverviewView,
+  TrailEntry,
+} from './types.ts'
 
-export const DAYS = [7, 30, 90]
+export const DAYS: readonly OverviewDays[] = [7, 30, 90]
 
 const HOUR = 3600 * 1000
 const DAY = 24 * HOUR
@@ -15,40 +34,40 @@ const DAY = 24 * HOUR
 export const STALE_HOURS = 72
 const STALE_AFTER = STALE_HOURS * HOUR
 const ACTIVITY_LIMIT = 8
-const AI_WARNING = new Set(['can-luu-y', 'khong-du-dieu-kien'])
+const AI_WARNING = new Set<string | null | undefined>(['can-luu-y', 'khong-du-dieu-kien'])
 // The rest are the answers of Liên thông's own process (processes/he-thong/xac-nhan-lien-thong.bpmn20.xml).
-const VERBS = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung', 'tra-lai': 'đã trả lại', 'dong-y': 'đã xác nhận',
+const VERBS: Record<string, string> = { duyet: 'đã duyệt', 'tu-choi': 'đã từ chối', 'bo-sung': 'yêu cầu bổ sung', 'tra-lai': 'đã trả lại', 'dong-y': 'đã xác nhận',
   'khong-phai': 'đã bác', 'da-sua': 'sửa theo giá trị đúng', 'chap-nhan': 'đã giữ nguyên', 'ap-dung': 'đã đồng ý' }
 const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
 
-// One approval-trail row as people read it, shared by the timeline (index.js), the activity below and the mock
+// One approval-trail row as people read it, shared by the timeline (index.ts), the activity below and the mock
 // (web/dev/fixtures.ts): "<step>: <name> <verb>". The name falls back to the username, the verb to the decision code
 // (own keys only, so "constructor" is not read through the prototype).
-export const decisionVerb = (decision) => (Object.hasOwn(VERBS, String(decision)) ? VERBS[decision] : decision)
-export const trailLine = (r) => `${r.step ? `${r.step}: ` : ''}${r.byName || r.by} ${decisionVerb(r.decision)}`
+export const decisionVerb = (decision: string | undefined): string => (Object.hasOwn(VERBS, String(decision)) ? VERBS[decision!] : decision as string)
+export const trailLine = (r: Pick<TrailEntry, 'step' | 'by' | 'byName' | 'decision'>): string => `${r.step ? `${r.step}: ` : ''}${r.byName || r.by} ${decisionVerb(r.decision)}`
 
 // Admin first, then leader, then reviewer; a person with several roles sees the highest view.
-export function chooseView(roles, reviewerProcessCount) {
-  const has = (role) => Array.isArray(roles) && roles.includes(role)
+export function chooseView(roles: string[] | null | undefined, reviewerProcessCount: number): OverviewView {
+  const has = (role: string) => Array.isArray(roles) && roles.includes(role)
   if (has('quan-tri-quy-trinh')) return 'admin'
   if (has('ban-giam-doc')) return 'leader'
   return reviewerProcessCount > 0 ? 'reviewer' : 'requester'
 }
 
-export function periodBounds(now, days) {
+export function periodBounds(now: Date, days: number): { from: Date; prevFrom: Date; to: Date } {
   const to = now.getTime()
   return { from: new Date(to - days * DAY), prevFrom: new Date(to - 2 * days * DAY), to: new Date(to) }
 }
 
 // Milliseconds of an ISO string or Date; NaN for anything else, which fails every comparison below.
-const msOf = (value) => {
+const msOf = (value: unknown): number => {
   if (value instanceof Date) return value.getTime()
   if (typeof value === 'string' && value) return Date.parse(value)
   return NaN
 }
 
 // Calendar day in Vietnam (UTC+7): 23:30 UTC is already the next day. null when the value is not a time.
-export function vnDay(value) {
+export function vnDay(value: unknown): string | null {
   const t = msOf(value)
   if (!Number.isFinite(t)) return null
   const part = Object.fromEntries(VN_DAY.formatToParts(t).map(({ type, value: v }) => [type, v]))
@@ -56,21 +75,45 @@ export function vnDay(value) {
 }
 
 // `days` consecutive Vietnam days ending today. Vietnam has no daylight saving, so whole UTC days step through it.
-function dayLabels(now, days) {
-  const [y, m, d] = vnDay(now).split('-').map(Number)
+function dayLabels(now: Date, days: number): string[] {
+  const [y, m, d] = vnDay(now)!.split('-').map(Number)
   const last = Date.UTC(y, m - 1, d)
   return Array.from({ length: days }, (_, i) => new Date(last - (days - 1 - i) * DAY).toISOString().slice(0, 10))
 }
 
-const count = (list, keep) => list.reduce((n, x) => n + (keep(x) ? 1 : 0), 0)
+const count = <T>(list: T[], keep: (x: T) => boolean): number => list.reduce((n, x) => n + (keep(x) ? 1 : 0), 0)
 
 export const LINEAGE_ITEMS = 50
-const VERDICT = { 'can-luu-y': 'Cần lưu ý', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
+const VERDICT: Record<string, string> = { 'can-luu-y': 'Cần lưu ý', 'khong-du-dieu-kien': 'Không đủ điều kiện' }
 const HOURS = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
+
+type OwnRow = TrailEntry & { instance: OverviewInstance }
+type FigureKind = 'hoSo' | 'quyetDinh' | 'viec' | 'vanBan'
+type FigureMember = OverviewInstance | OverviewTask | OverviewDocument | OwnRow
+type Figure = {
+  id: string
+  label: string
+  kind: FigureKind
+  members: FigureMember[]
+  atOf: (x: FigureMember) => string | null | undefined
+  note: string | null
+  period: boolean
+  trend: OverviewTrend | null
+}
+type ProcessFigureData = {
+  key: string
+  name: string
+  lists: { running: OverviewInstance[]; approved: OverviewInstance[]; rejected: OverviewInstance[] }
+  timed: OverviewInstance[]
+  hoursOf: Map<OverviewInstance, number>
+  warned: OverviewInstance[]
+  started: OverviewInstance[]
+  values: { running: number; approved: number; rejected: number; avgHours: number | null; aiWarnRate: number | null }
+}
 
 // Every figure of the overview with the records it counts (spec 7): summarize shows the counts, lineageOf one figure
 // with its records, so a figure and its explanation are the same computation.
-function figures(input) {
+function figures(input: OverviewInput) {
   const { view, username, days, now } = input
   const terms = input.terms ?? DEFAULT_TERMS
   const roles = input.roles ?? []
@@ -81,9 +124,9 @@ function figures(input) {
 
   const bounds = periodBounds(now, days)
   const [from, prevFrom, to] = [bounds.from.getTime(), bounds.prevFrom.getTime(), bounds.to.getTime()]
-  const inPeriod = (value) => { const t = msOf(value); return from < t && t <= to }
-  const inPrevious = (value) => { const t = msOf(value); return prevFrom < t && t <= from }
-  const trend = (list, timeOf) => {
+  const inPeriod = (value: unknown): boolean => { const t = msOf(value); return from < t && t <= to }
+  const inPrevious = (value: unknown): boolean => { const t = msOf(value); return prevFrom < t && t <= from }
+  const trend = <M>(list: M[], timeOf: (x: M) => unknown): OverviewTrend | null => {
     if (limited) return null
     const cur = count(list, (x) => inPeriod(timeOf(x)))
     const prev = count(list, (x) => inPrevious(timeOf(x)))
@@ -91,28 +134,28 @@ function figures(input) {
   }
 
   // Defence in depth: outside the requester view only the processes in scope count, whatever else was passed.
-  const scoped = (list) => (view === 'requester' ? list : list.filter((x) => keys.has(x.processKey)))
+  const scoped = <T extends { processKey: string }>(list: T[]): T[] => (view === 'requester' ? list : list.filter((x) => keys.has(x.processKey)))
   const instances = scoped(input.instances ?? [])
   const tasks = scoped(input.tasks ?? [])
   const documents = input.documents ?? []
-  const running = (i) => !i.endTime
+  const running = (i: OverviewInstance): boolean => !i.endTime
   const reviews = tasks.filter((t) => t.review)
-  const isStale = (t) => msOf(t.createTime) < now.getTime() - STALE_AFTER
+  const isStale = (t: OverviewTask): boolean => msOf(t.createTime) < now.getTime() - STALE_AFTER
   const staleReviews = reviews.filter(isStale)
   // Each own decision keeps its request, so its lineage can name it.
-  const ownRows = instances.flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
-  const startTime = (i) => i.startTime
-  const endTime = (i) => i.endTime
-  const issuedAt = (d) => d.issued_at
-  const rowAt = (r) => r.at
-  const createTime = (t) => t.createTime
+  const ownRows: OwnRow[] = instances.flatMap((i) => (i.trail ?? []).filter((r) => r.by === username).map((r) => ({ ...r, instance: i })))
+  const startTime = (i: OverviewInstance) => i.startTime
+  const endTime = (i: OverviewInstance) => i.endTime
+  const issuedAt = (d: OverviewDocument) => d.issued_at
+  const rowAt = (r: OwnRow) => r.at
+  const createTime = (t: OverviewTask) => t.createTime
 
   // A figure: the kind of its members, the time each is counted at, and the members; a period figure keeps the trend.
-  const nowFig = (id, label, kind, members, atOf, note = null) => ({ id, label, kind, members, atOf, note, period: false, trend: null })
-  const periodFig = (id, label, kind, list, atOf) => ({ id, label, kind, atOf, note: null, period: true,
-    members: list.filter((x) => inPeriod(atOf(x))), trend: trend(list, atOf) })
+  const nowFig = <M extends FigureMember>(id: string, label: string, kind: FigureKind, members: M[], atOf: (x: M) => string | null | undefined, note: string | null = null) => ({ id, label, kind, members, atOf, note, period: false, trend: null }) as unknown as Figure
+  const periodFig = <M extends FigureMember>(id: string, label: string, kind: FigureKind, list: M[], atOf: (x: M) => string | null | undefined) => ({ id, label, kind, atOf, note: null, period: true,
+    members: list.filter((x) => inPeriod(atOf(x))), trend: trend(list, atOf) }) as unknown as Figure
 
-  let cards, scopeDocuments
+  let cards: Figure[], scopeDocuments: OverviewDocument[]
   if (view === 'requester') {
     scopeDocuments = documents
     cards = [
@@ -142,12 +185,12 @@ function figures(input) {
   }
 
   // Approved and rejected count by end time (spec §9.3); running is the current number.
-  const perProcess = processes.map((p) => {
+  const perProcess: ProcessFigureData[] = processes.map((p) => {
     const own = instances.filter((i) => i.processKey === p.key)
     const ended = own.filter((i) => inPeriod(i.endTime))
     const started = own.filter((i) => inPeriod(i.startTime))
     // A negative duration (an end before its start: clock skew, an imported row) is no duration at all.
-    const hoursOf = new Map(ended.map((i) => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
+    const hoursOf = new Map<OverviewInstance, number>(ended.map((i): [OverviewInstance, number] => [i, (msOf(i.endTime) - msOf(i.startTime)) / HOUR]).filter(([, h]) => Number.isFinite(h) && h >= 0))
     const timed = [...hoursOf.keys()]
     const warned = started.filter((i) => AI_WARNING.has(i.aiVerdict))
     const lists = {
@@ -159,7 +202,7 @@ function figures(input) {
       key: p.key, name: p.name, lists, timed, hoursOf, warned, started,
       values: {
         running: lists.running.length, approved: lists.approved.length, rejected: lists.rejected.length,
-        avgHours: timed.length ? Math.round((timed.reduce((a, i) => a + hoursOf.get(i), 0) / timed.length) * 10) / 10 : null,
+        avgHours: timed.length ? Math.round((timed.reduce((a, i) => a + hoursOf.get(i)!, 0) / timed.length) * 10) / 10 : null,
         aiWarnRate: started.length ? Math.round((100 * warned.length) / started.length) : null,
       },
     }
@@ -168,14 +211,14 @@ function figures(input) {
   return { view, terms, limited, bounds, names, instances, tasks, scopeDocuments, cards, perProcess, ownRows, rowAt, isStale }
 }
 
-export function summarize(input) {
+export function summarize(input: OverviewInput): OverviewResponse {
   const f = figures(input)
   const { view, terms } = f
   const { days, now } = input
   const cards = f.cards.map((c) => ({ id: c.id, label: c.label, value: c.members.length, note: c.note, trend: c.trend }))
-  const table = f.perProcess.map((p) => ({ key: p.key, name: p.name, ...p.values }))
+  const table: OverviewTableRow[] = f.perProcess.map((p) => ({ key: p.key, name: p.name, ...p.values }))
   // The sentence the "Nguồn" dialog shows for each figure, for the assistant to explain the page.
-  const q = (key) => t(terms, key)
+  const q = (key: TermKey): string => t(terms, key)
   const explain = Object.fromEntries([
     ...cards.map((c) => c.id),
     ...(view === 'requester' ? [] : ['process.running', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
@@ -183,14 +226,14 @@ export function summarize(input) {
   ].filter((id) => RULES[id]).map((id) => [id, RULES[id](view, q)]))
 
   // Requests arriving per day against those handled: a reviewer's own decisions, or for the whole scope the requests that ended.
-  let chart = null
+  let chart: OverviewChart | null = null
   if (view !== 'requester') {
     const labels = dayLabels(now, days)
     const index = new Map(labels.map((day, i) => [day, i]))
-    const perDay = (times) => {
+    const perDay = (times: (string | Date | null | undefined)[]): number[] => {
       const values = labels.map(() => 0)
       for (const t of times) {
-        const i = index.get(vnDay(t))
+        const i = index.get(vnDay(t)!)
         if (i !== undefined) values[i] += 1
       }
       return values
@@ -216,7 +259,7 @@ export function summarize(input) {
   }
 }
 
-const RULES = {
+const RULES: Record<string, (v: OverviewView, q: (key: TermKey) => string) => string> = {
   running: (v, q) => (v === 'requester' ? `Số ${q('deNghi')} bạn đã gửi chưa kết thúc, tính tại lúc xem.`
     : `Số ${q('hoSo')} chưa kết thúc của các ${q('quyTrinh')} trong phạm vi của bạn, tính tại lúc xem.`),
   supplement: (v, q) => `Số việc bổ sung đang chờ bạn: ${q('deNghi')} được trả về để bạn sửa và gửi lại.`,
@@ -237,7 +280,16 @@ const RULES = {
   'quota.used': (v, q) => `Tổng tiền các phiếu phê duyệt còn hiệu lực cấp trong năm nay cho ${q('donVi')} này, cộng các dòng đã duyệt của sổ chi cũ cùng năm.`,
 }
 
-const PROCESS_FIGURES = {
+type ProcessMetricKey = 'running' | 'approved' | 'rejected' | 'avgHours' | 'aiWarnRate'
+type ProcessFigureSpec = {
+  label: string
+  list: (p: ProcessFigureData) => OverviewInstance[]
+  at: (i: OverviewInstance) => string | null | undefined
+  period: boolean
+  unit?: LineageUnit
+}
+
+const PROCESS_FIGURES: Record<ProcessMetricKey, ProcessFigureSpec> = {
   running: { label: 'Đang chạy (hiện tại)', list: (p) => p.lists.running, at: (i) => i.startTime, period: false },
   approved: { label: 'Đã duyệt trong kỳ', list: (p) => p.lists.approved, at: (i) => i.endTime, period: true },
   rejected: { label: 'Từ chối trong kỳ', list: (p) => p.lists.rejected, at: (i) => i.endTime, period: true },
@@ -246,21 +298,21 @@ const PROCESS_FIGURES = {
 }
 
 // One figure with its records (spec 7), or null when this viewer has no such figure. Members are the full list.
-export function lineageOf(input, metric, { process = null, unit = null } = {}) {
+export function lineageOf(input: OverviewInput, metric: string, { process = null, unit = null }: { process?: string | null; unit?: string | null } = {}): LineageResult | null {
   const f = figures(input)
   const { view, terms } = f
-  const q = (key) => t(terms, key)
+  const q = (key: TermKey): string => t(terms, key)
   const requester = view === 'requester'
-  const flowable = { name: 'Lịch sử quy trình (Flowable)', detail: requester
+  const flowable: LineageSource = { name: 'Lịch sử quy trình (Flowable)', detail: requester
     ? `Các ${q('deNghi')} bạn gửi bắt đầu hoặc kết thúc từ đầu kỳ trước và mọi ${q('deNghi')} còn mở`
     : `Các ${q('hoSo')} trong phạm vi bắt đầu hoặc kết thúc từ đầu kỳ trước và mọi ${q('hoSo')} còn mở; tối đa 1000 mỗi lần đọc` }
-  const SOURCES = {
+  const SOURCES: Record<FigureKind, LineageSource[]> = {
     hoSo: [flowable], quyetDinh: [flowable],
     viec: [{ name: 'Việc đang mở (Flowable)', detail: 'Tối đa 1000 mỗi lần đọc' }],
     vanBan: [{ name: `Sổ ${q('vanBan')}`, detail: requester ? `Mọi ${q('vanBan')} cấp cho bạn` : `Các ${q('vanBan')} cấp từ đầu kỳ trước` }],
   }
   const period = { from: f.bounds.from.toISOString(), to: f.bounds.to.toISOString() }
-  const answer = (o) => ({ metric, unit: 'count', period: null, previous: null, ratio: null, limited: f.limited, rule: RULES[metric](view, q), ...o })
+  const answer = (o: Omit<LineageResult, 'metric' | 'unit' | 'period' | 'previous' | 'ratio' | 'limited' | 'rule'> & Partial<Pick<LineageResult, 'unit' | 'period' | 'previous' | 'ratio'>>): LineageResult => ({ metric, unit: 'count', period: null, previous: null, ratio: null, limited: f.limited, rule: RULES[metric](view, q), ...o })
 
   if (metric === 'quota.used') {
     const row = view === 'leader' && Array.isArray(input.quotas) ? input.quotas.find((x) => x.don_vi === unit) : undefined
@@ -271,38 +323,38 @@ export function lineageOf(input, metric, { process = null, unit = null } = {}) {
         { name: 'Sổ chi cũ', detail: 'Các dòng đã duyệt của năm nay' }] })
   }
 
-  let fig, value, ratio = null, kind = 'hoSo', unitOf = 'count', hoursOf = null
+  let fig: Pick<Figure, 'label' | 'members' | 'atOf' | 'period' | 'trend' | 'note'> | undefined, value: number | null, ratio: { counted: number; of: number } | null = null, kind: FigureKind = 'hoSo', unitOf: LineageUnit = 'count', hoursOf: Map<OverviewInstance, number> | null = null
   if (metric.startsWith('process.')) {
-    const key = metric.slice('process.'.length)
+    const key = metric.slice('process.'.length) as ProcessMetricKey
     const spec = Object.hasOwn(PROCESS_FIGURES, key) ? PROCESS_FIGURES[key] : null
     const p = requester || !spec ? null : f.perProcess.find((x) => x.key === process)
     if (!p) return null
-    fig = { label: `${p.name} · ${spec.label}`, members: spec.list(p), atOf: spec.at, period: spec.period, trend: null, note: null }
+    fig = { label: `${p.name} · ${spec!.label}`, members: spec!.list(p), atOf: spec!.at as (x: FigureMember) => string | null | undefined, period: spec!.period, trend: null, note: null }
     value = p.values[key]
-    unitOf = spec.unit ?? 'count'
+    unitOf = spec!.unit ?? 'count'
     if (key === 'avgHours') hoursOf = p.hoursOf
     if (key === 'aiWarnRate') ratio = { counted: p.warned.length, of: p.started.length }
   } else {
     fig = f.cards.find((c) => c.id === metric)
     if (!fig) return null
     value = fig.members.length
-    kind = fig.kind
+    kind = (fig as Figure).kind
   }
 
-  const titleOf = (i) => i.title || f.names.get(i.processKey) || i.processKey
+  const titleOf = (i: OverviewInstance): string => i.title || f.names.get(i.processKey) || i.processKey
   const instanceTitle = new Map(f.instances.map((i) => [i.id, titleOf(i)]))
   const linkViec = requester || view === 'reviewer'
-  const itemOf = (x) => {
-    if (kind === 'quyetDinh') return { kind, id: x.instance.id, title: titleOf(x.instance), at: x.at, note: decisionVerb(x.decision), href: null }
+  const itemOf = (x: FigureMember): LineageMember => {
+    if (kind === 'quyetDinh') return { kind, id: (x as OwnRow).instance.id, title: titleOf((x as OwnRow).instance), at: (x as OwnRow).at, note: decisionVerb((x as OwnRow).decision), href: null }
     if (kind === 'viec') {
-      const title = [x.name, instanceTitle.get(x.processInstanceId) ?? f.names.get(x.processKey) ?? x.processKey].filter(Boolean).join(' · ')
-      return { kind, id: x.id, title, at: x.createTime, note: f.isStale(x) ? 'quá 3 ngày' : null, href: linkViec ? `#/viec/${x.id}` : null }
+      const title = [(x as OverviewTask).name, instanceTitle.get((x as OverviewTask).processInstanceId!) ?? f.names.get((x as OverviewTask).processKey) ?? (x as OverviewTask).processKey].filter(Boolean).join(' · ')
+      return { kind, id: (x as OverviewTask).id, title, at: (x as OverviewTask).createTime, note: f.isStale(x as OverviewTask) ? 'quá 3 ngày' : null, href: linkViec ? `#/viec/${(x as OverviewTask).id}` : null }
     }
-    if (kind === 'vanBan') return { kind, id: null, title: x.doc_type_label || T(terms, 'vanBan'), at: x.issued_at, note: null, href: null }
-    const note = hoursOf ? `${HOURS.format(hoursOf.get(x))} giờ`
-      : metric === 'process.aiWarnRate' ? VERDICT[x.aiVerdict] ?? null
-      : x.title ? f.names.get(x.processKey) ?? x.processKey : null
-    return { kind, id: x.id, title: titleOf(x), at: fig.atOf(x), note, href: requester ? `#/de-nghi/${x.id}` : null }
+    if (kind === 'vanBan') return { kind, id: null, title: (x as OverviewDocument).doc_type_label || T(terms, 'vanBan'), at: (x as OverviewDocument).issued_at, note: null, href: null }
+    const note = hoursOf ? `${HOURS.format(hoursOf.get(x as OverviewInstance)!)} giờ`
+      : metric === 'process.aiWarnRate' ? VERDICT[(x as OverviewInstance).aiVerdict!] ?? null
+      : (x as OverviewInstance).title ? f.names.get((x as OverviewInstance).processKey) ?? (x as OverviewInstance).processKey : null
+    return { kind, id: (x as OverviewInstance).id, title: titleOf(x as OverviewInstance), at: fig!.atOf(x), note, href: requester ? `#/de-nghi/${(x as OverviewInstance).id}` : null }
   }
   const members = fig.members.map(itemOf).sort((a, b) => (msOf(b.at) || 0) - (msOf(a.at) || 0) || String(a.id).localeCompare(String(b.id)))
   return answer({ label: fig.label, value, unit: unitOf, period: fig.period ? period : null, ratio, sources: SOURCES[kind], members,
@@ -313,18 +365,18 @@ export function lineageOf(input, metric, { process = null, unit = null } = {}) {
 // in scope. Every view also reads the issuing or revoking of its documents (for requesters, the documents passed in).
 // Each item carries its parts beside the sentence, so the page can draw them (kind, decision code, who, title); documents
 // of one type issued (or revoked) on one Vietnamese day are one item with their count.
-function activityOf(view, instances, documents, docEvents, names, terms) {
-  const items = []
-  const add = (at, item) => {
+function activityOf(view: OverviewView, instances: OverviewInstance[], documents: OverviewDocument[], docEvents: OverviewDocEvent[], names: Map<string, string>, terms: Partial<Terms>): OverviewActivityItem[] {
+  const items: { t: number; text: string; kind: string; decision: string | null; who: string | null; title: string; count: number }[] = []
+  const add = (at: unknown, item: { kind: string; title: string; text: string; decision?: string | null; who?: string | null; count?: number }) => {
     const t = msOf(at)
     if (Number.isFinite(t)) items.push({ t, decision: null, who: null, count: 1, ...item })
   }
-  const person = (r) => r.byName || r.by
-  const titleOf = (i) => i.title || names.get(i.processKey) || i.processKey || ''
+  const person = (r: TrailEntry): string | undefined => r.byName || r.by
+  const titleOf = (i: OverviewInstance): string => i.title || names.get(i.processKey) || i.processKey || ''
 
   for (const i of instances) {
     const title = titleOf(i)
-    const decided = (r) => ({ kind: 'quyet-dinh', decision: r.decision ?? null, who: person(r) ?? null, title })
+    const decided = (r: TrailEntry) => ({ kind: 'quyet-dinh', decision: r.decision ?? null, who: person(r) ?? null, title })
     if (view === 'requester') {
       add(i.startTime, { kind: 'gui', title, text: `Bạn gửi "${title}"` })
       for (const r of i.trail ?? []) add(r.at, { ...decided(r), text: trailLine(r) })
@@ -335,7 +387,7 @@ function activityOf(view, instances, documents, docEvents, names, terms) {
     }
   }
   const labels = new Map(documents.map((d) => [d.id, d.doc_type_label || '']))
-  const groups = new Map()
+  const groups = new Map<string, { t: number; kind: 'cap' | 'thu-hoi'; decision: null; who: null; title: string; count: number }>()
   for (const e of docEvents) {
     const title = labels.get(e.document_id)
     const t = msOf(e.at)

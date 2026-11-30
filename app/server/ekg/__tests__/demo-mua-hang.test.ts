@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { GwOptions } from '../../infra/platform.ts'
 import { seedMuaHang, SOURCE, VIEW } from '../demo-mua-hang.ts'
 
-function platform({ added = false, state = null, dich = false } = {}) {
-  const calls = []
-  const gw = async (_svc, path, opts = {}) => {
-    calls.push(opts.method === 'POST' ? `${path} ${JSON.stringify(opts.body.p)}` : path)
+function platform({ added = false, state = null, dich = false }: { added?: boolean; state?: string | null; dich?: boolean } = {}) {
+  const calls: string[] = []
+  const gw = async (_svc: string, path: string, opts: GwOptions = {}) => {
+    calls.push(opts.method === 'POST' ? `${path} ${JSON.stringify((opts.body as { p: unknown }).p)}` : path)
     if (path.startsWith('/data/nguon_ngoai?')) return added ? [{ slug: 'nha_cung_cap' }] : []
     if (path.startsWith('/data/ekg_nguon?')) return state ? [{ trang_thai: state }] : []
     if (path.startsWith('/data/nguon_ghi?')) return dich ? [{ view: VIEW }] : []
@@ -15,9 +15,9 @@ function platform({ added = false, state = null, dich = false } = {}) {
     if (path.startsWith('/data/rpc/')) return true
     throw new Error(`unexpected ${path}`)
   }
-  const done = []
-  const nguonNgoai = { add: async (body, user) => done.push(['add', body, user.username]) }
-  const phieu = { setDich: async (view, body, user) => done.push(['dich', view, body, user.username]) }
+  const done: unknown[][] = []
+  const nguonNgoai = { add: async (body: unknown, user: { username: string }) => done.push(['add', body, user.username]) }
+  const phieu = { setDich: async (view: string, body: unknown, user: { username: string }) => done.push(['dich', view, body, user.username]) }
   const run = () => seedMuaHang({ gw, bffToken: async () => 'svc', nguonNgoai, phieu, env: { WEBHOOK_SECRET: 'khoa-bi-mat-16-ky-tu' }, log: { info() {} } })
   return { calls, done, run }
 }

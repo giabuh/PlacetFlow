@@ -21,13 +21,13 @@ Mọi thành viên và người đóng góp đều tuân thủ [CODE_OF_CONDUCT.
 
 ## Bắt đầu nhanh
 
-Cần Docker 24+, Docker Compose v2.20+, Git, Node.js 22+, `curl` và `jq`. Chi tiết cài đặt cho Linux và Windows xem tại [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md).
+Cần Docker 24+, Docker Compose v2.20+, Git, Node.js 22.18+, `curl` và `jq`. Chi tiết cài đặt cho Linux và Windows xem tại [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md).
 
 ```bash
 ./scripts/doctor.sh                               # kiểm tra điều kiện môi trường máy chủ
 ./scripts/init-env.sh && docker compose up -d     # dựng toàn bộ Tầng 1 + Tầng 2
 ./scripts/smoke.sh                                # kiểm tra 12 điểm khói Tầng 1 Zero-Trust
-cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test và build giao diện
+cd app && npm ci && npm test && npm run typecheck && npm run build  # chạy unit test, typecheck và build
 ```
 
 Đọc [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) trước để nắm rõ ranh giới giữa **Tầng 1 Headless Core** (`docker-compose.yml`, `platform/`) và **Tầng 2 Ứng dụng Đa quy trình** (`app/`). Muốn thêm quy trình mới, xem [docs/guides/ADD_A_PROCESS.md](docs/guides/ADD_A_PROCESS.md) hoặc vẽ trực tiếp trên **khung vẽ quy trình** của giao diện Web.
@@ -68,7 +68,7 @@ Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các 
 - **Định danh** (biến, hàm, bảng, cột, id BPMN) viết bằng tiếng Anh hoặc không dấu theo quy ước của module; **nội dung hiển thị** cho người dùng và tài liệu viết bằng tiếng Việt trang trọng, ngắn gọn.
 - **Từ điển thuật ngữ tổ chức (`useTerms()`):** Trên các màn hình `.vue`, không viết cứng các từ trong từ điển (`hồ sơ`, `đề nghị`, `văn bản`, `quy trình`, `người gửi`, `người duyệt`, `người nhận`, `đơn vị`, `phòng ban`, `hộp việc`); phải gọi qua helper từ điển để mọi tổ chức đổi nhãn được (`app/web/src/__tests__/design.test.ts` kiểm tra tự động).
 - **Hệ thống giao diện (`theme.css`):** Mọi màn hình và component dùng token của Tailwind v4 trong `app/web/src/theme.css`; không dùng mã màu `#hex`, `rgb()` hay class tùy ý `[...]` trong template.
-- **Giấy phép REUSE/SPDX:** Mỗi tệp mới phải có dòng <!-- REUSE-IgnoreStart -->`SPDX-License-Identifier: Apache-2.0` ở đầu tệp<!-- REUSE-IgnoreEnd --> (`<!-- -->` trong `.md`/`.vue`, `#` trong `.yml`/`.sh`, `--` trong `.sql`, `//` trong `.js`) và dùng ký tự xuống dòng **LF (`\n`)**.
+- **Giấy phép REUSE/SPDX:** Mỗi tệp mới phải có dòng <!-- REUSE-IgnoreStart -->`SPDX-License-Identifier: Apache-2.0` ở đầu tệp<!-- REUSE-IgnoreEnd --> (`<!-- -->` trong `.md`/`.vue`, `#` trong `.yml`/`.sh`, `--` trong `.sql`, `//` trong `.ts`/`.mts`) và dùng ký tự xuống dòng **LF (`\n`)**.
 - **SQL Migration:** Các tệp trong `app/sql/NNN_*.sql` phải chạy lại được nhiều lần (idempotent) và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
 - **Ràng buộc an toàn:** AI chỉ nâng mức cảnh báo, tuyệt đối không tự duyệt hay từ chối; trang kiểm chứng công khai (`/v/:id`) chỉ hiển thị tên viết tắt và 4 ký tự cuối của mã định danh.
 
@@ -100,7 +100,8 @@ Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, 
 | Lệnh kiểm thử | Khi nào cần chạy |
 |---|---|
 | `./scripts/doctor.sh` | Khi kiểm tra môi trường máy chủ lần đầu hoặc khi gặp lỗi cổng/Docker |
-| `cd app && npm test && npm run build` | **Luôn luôn** (unit tests, parity tests, design guards, governance tests và Vite build) |
+| `cd app && npm test && npm run typecheck && npm run build` | **Luôn luôn** (unit tests, parity tests, design guards, TypeScript guards, kiểm tra kiểu cho `app/` + `scripts/` + `plugins/`, governance tests và Vite build) |
+| `cd hub && npm run typecheck` & `cd website && npm run typecheck` | **Luôn luôn** (kiểm tra kiểu TypeScript cho `hub/` và `website/`; chạy thêm `npm test && npm run build` trong `hub/` khi sửa kho cộng đồng) |
 | `pipx run reuse lint` (hoặc job `reuse` trên CI) | **Luôn luôn** khi thêm tệp mới |
 | `./scripts/test-sql.sh` | Khi thay đổi `app/sql/` (cần container `postgres` đang chạy) |
 | `./scripts/smoke.sh` | Khi thay đổi Tầng 1 (`docker-compose.yml`, `platform/`) |

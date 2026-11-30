@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The demo guard (spec A5): the graph built from the committed enterprise seed gives the staged request the impact the demo
 // script promises. A change to the seed, the projection or the thresholds that would break the demo fails here first.
 import { test } from 'node:test'
@@ -23,7 +22,7 @@ const request = { key: KEY.request('staged'), label: STAGED.title, amount: STAGE
   submitter: STAGED.submitter, process: STAGED.process, category: STAGED.category, vendorTaxCode: STAGED.vendorTaxCode, submittedAt: NOW }
 const slice = sliceOf(graph, { exclude: request.key, unit: request.unit, year: request.year, vendorTaxCode: request.vendorTaxCode,
   category: request.category, process: request.process, submitter: request.submitter }, { syncedAt: `${NOW}T01:00:00.000Z` })
-const seen = (viewer) => impactOf({ request, slice, viewer: { username: viewer }, today: NOW })
+const seen = (viewer: string) => impactOf({ request, slice, viewer: { username: viewer }, today: NOW })
 
 test('the staged request is Cao for the head of Marketing, for the reasons the demo script reads out', () => {
   const impact = seen(STAGED.reviewer)
@@ -32,7 +31,7 @@ test('the staged request is Cao for the head of Marketing, for the reasons the d
     ['budget.usage', 'cao'], ['budget.runOut', 'cao'], ['anomaly.sharedContact', 'cao'],
     ['budget.nearThreshold', 'trung-binh'], ['knockon.recurring', 'trung-binh'], ['precedent.insufficient', null],
   ])
-  const text = (code) => impact.factors.find((f) => f.code === code).text
+  const text = (code: string) => impact.factors.find((f) => f.code === code)!.text
   assert.match(text('budget.usage'), /đã dùng 92% \(555\.000\.000 đ trên 600\.000\.000 đ/)
   assert.match(text('budget.runOut'), /hết vào khoảng 16\/11\/2026, trước cuối năm 45 ngày/)
   assert.match(text('anomaly.sharedContact'), /^Công ty TNHH Phần mềm Vân Khê \(mẫu\) có cùng số điện thoại \(…456\) với nhân viên Trần Thị Thu \(Phòng Kinh doanh\)\./)
@@ -40,7 +39,7 @@ test('the staged request is Cao for the head of Marketing, for the reasons the d
 })
 
 test('the vendor is one entity from two departments, and no contact value is in the answer', () => {
-  assert.deepEqual(slice.vendorRecords.map((r) => [r.key, r.source.department]),
+  assert.deepEqual(slice.vendorRecords.map((r) => [r.key, r.source!.department]),
     [['Record:kt_doi_tuong:DT-001', 'Phòng Kế toán'], ['Record:mh_ncc:NCC-01', 'Phòng Mua hàng']])
   const all = JSON.stringify(seen(STAGED.reviewer))
   for (const value of ['0908123456', '0908 123 456', '908 123 456', 'thu.tran@', '071100001003', '0711 0000 1003']) assert.equal(all.includes(value), false, value)

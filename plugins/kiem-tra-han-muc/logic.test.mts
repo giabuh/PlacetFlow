@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (soTienDeNghi, hanMucConLai) => handle({ inputs: { soTienDeNghi, hanMucConLai } })
+const run = (soTienDeNghi: unknown, hanMucConLai: unknown) => handle({ inputs: { soTienDeNghi, hanMucConLai } })
 
 test('trong hạn mức', () => assert.deepEqual(run(3000000, 10000000), { port: 'trongHanMuc', writes: { conLaiSauChi: 7000000, soTienVuot: 0 } }))
 test('đúng bằng hạn mức vẫn trong hạn mức', () => assert.deepEqual(run(500, 500), { port: 'trongHanMuc', writes: { conLaiSauChi: 0, soTienVuot: 0 } }))

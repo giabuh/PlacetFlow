@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The impact of a task for the person looking at it (spec B6, B7). The graph slice around a request is read once per graph
 // version (any sync that changes something bumps it); the factors are computed on every call because some depend on the
 // viewer (self-review, a shared contact with them) and on today's date.
@@ -10,33 +9,59 @@ import { varsOf } from '../requests/instances.ts'
 import { keyOf } from '../workflow/system.ts'
 import { goiYOf } from '../tro-ly/goi-y.ts'
 import { nguonCu } from './nguon-cu.ts'
+import type {
+  BffTokenFn,
+  EkgLog,
+  ErrorWithDetail,
+  FlowableTask,
+  GoiYResult,
+  GwFn,
+  ImpactComputed,
+  ImpactLevelResult,
+  ImpactSlice,
+  NarratorFn,
+  NguonCuItem,
+  NguonNgoaiStaleRow,
+  RequestFacts,
+  TaskImpactResponse,
+} from './types.ts'
 // The suggestion as the reviewer saw it, kept with the decision (Hộp đen counts how often it was followed).
-const sealedGoiY = ({ muc, ketLuan, chips }) => ({ muc, ketLuan, chips: chips.map(({ ma, muc: m, nhan }) => ({ ma, muc: m, nhan })) })
+const sealedGoiY = ({ muc, ketLuan, chips }: GoiYResult) => ({ muc, ketLuan, chips: chips.map(({ ma, muc: m, nhan }) => ({ ma, muc: m, nhan })) })
 
 const enc = encodeURIComponent
 const CACHE = 500
 
-export function createImpactService({ gw, bffToken, narrate, log, today = vnToday, canCu }) {
-  const starts = new Map()
-  const slices = new Map()
-  let version = null
-  let nguonRows = null
-  const remember = (map, key, value) => {
-    if (map.size >= CACHE) map.delete(map.keys().next().value)
+type EkgState = { version?: number | null; syncedAt?: string | null; error?: string | null }
+type ImpactUser = { username: string; name?: string }
+
+export function createImpactService({ gw, bffToken, narrate, log, today = vnToday, canCu }: {
+  gw: GwFn
+  bffToken: BffTokenFn
+  narrate: NarratorFn
+  log: EkgLog
+  today?: () => string
+  canCu?: (svc: string, task: FlowableTask) => Promise<unknown>
+}) {
+  const starts = new Map<string, string>()
+  const slices = new Map<string, ImpactSlice>()
+  let version: number | null = null
+  let nguonRows: [NguonNgoaiStaleRow[], Array<{ view: string }>] | null = null
+  const remember = <V>(map: Map<string, V>, key: string, value: V): V => {
+    if (map.size >= CACHE) map.delete(map.keys().next().value!)
     map.set(key, value)
     return value
   }
 
   // When the request was sent: its instance's start, which never changes.
-  async function startOf(svc, pid) {
-    if (starts.has(pid)) return starts.get(pid)
-    const h = await gw(svc, `/workflow/history/historic-process-instances/${enc(pid)}`)
+  async function startOf(svc: string, pid: string): Promise<string> {
+    if (starts.has(pid)) return starts.get(pid)!
+    const h = await gw(svc, `/workflow/history/historic-process-instances/${enc(pid)}`) as { startTime?: string } | null
     if (!h?.startTime) throw new Error(`process instance ${pid} has no start time`)
     return remember(starts, pid, h.startTime)
   }
 
-  async function stateOf(svc) {
-    const state = await gw(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} })
+  async function stateOf(svc: string): Promise<EkgState | null> {
+    const state = await gw(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} }) as EkgState | null
     if ((state?.version ?? null) !== version) {
       version = state?.version ?? null
       slices.clear()
@@ -45,57 +70,57 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     return state
   }
 
-  async function sliceOf(svc, r) {
+  async function sliceOf(svc: string, r: RequestFacts): Promise<ImpactSlice> {
     const p = { exclude: r.key, unit: r.unit, year: r.year, vendorTaxCode: r.vendorTaxCode, category: r.category, process: r.process, submitter: r.submitter }
     const key = JSON.stringify(p)
-    if (slices.has(key)) return slices.get(key)
-    const slice = await gw(svc, '/data/rpc/ekg_slice', { method: 'POST', body: { p } })
+    if (slices.has(key)) return slices.get(key)!
+    const slice = await gw(svc, '/data/rpc/ekg_slice', { method: 'POST', body: { p } }) as ImpactSlice
     // A sync may have committed between the state read and this one: a slice of another version is used once, never kept.
     return slice?.state?.version === version ? remember(slices, key, slice) : slice
   }
 
   // shortcut: rows cached per graph version, so a read failure that changes no data shows after the next sync that does.
-  async function nguonCuFor(svc) {
+  async function nguonCuFor(svc: string): Promise<NguonCuItem[]> {
     try {
-      nguonRows ??= await Promise.all([gw(svc, '/data/nguon_ngoai?select=slug,ten,phong_ban,doc_luc,loi,loi_luc'),
-        gw(svc, '/data/ekg_nguon?view=like.ngoai_*&trang_thai=eq.hoat-dong&select=view')])
+      nguonRows ??= await Promise.all([gw(svc, '/data/nguon_ngoai?select=slug,ten,phong_ban,doc_luc,loi,loi_luc') as Promise<NguonNgoaiStaleRow[]>,
+        gw(svc, '/data/ekg_nguon?view=like.ngoai_*&trang_thai=eq.hoat-dong&select=view') as Promise<Array<{ view: string }>>])
       return nguonCu({ nguon: nguonRows[0], dangKy: nguonRows[1].map((r) => r.view), today: today() })
     } catch (e) {
-      log.warn({ err: e, detail: e.detail }, 'stale sources unreadable')
+      log.warn({ err: e, detail: (e as ErrorWithDetail).detail }, 'stale sources unreadable')
       return []
     }
   }
 
-  async function factsOf(svc, task, vars) {
-    return requestFacts({ pid: task.processInstanceId, processKey: keyOf(task.processDefinitionId), vars,
-      startedAt: await startOf(svc, task.processInstanceId) })
+  async function factsOf(svc: string, task: FlowableTask, vars: Record<string, unknown>): Promise<RequestFacts | null> {
+    return requestFacts({ pid: task.processInstanceId, processKey: keyOf(task.processDefinitionId)!, vars,
+      startedAt: await startOf(svc, task.processInstanceId) }) as RequestFacts | null
   }
 
-  async function compute(svc, user, task, vars, state, facts) {
+  async function compute(svc: string, user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, state: EkgState | null, facts?: RequestFacts | null): Promise<ImpactComputed | null> {
     const request = facts ?? await factsOf(svc, task, vars)
     if (!request) return null
     return impactOf({ request, slice: await sliceOf(svc, request), viewer: { username: user.username }, today: today() })
   }
 
   // tomTat false: the figures only, without the model's summary (the assistant reads many at once).
-  async function impactFor(user, task, vars, { tomTat = true } = {}) {
+  async function impactFor(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, { tomTat = true }: { tomTat?: boolean } = {}): Promise<TaskImpactResponse | null> {
     if (!expenseConfig(vars)) return null
     const svc = await bffToken()
     const state = await stateOf(svc)
     const impact = await compute(svc, user, task, vars, state)
     if (!impact) return null
     return { level: impact.level, summary: tomTat ? await narrate(impact) : null, budget: impact.budget, factors: impact.factors, graph: impact.graph,
-      goiY: goiYOf(impact, await nguonCuFor(svc)), syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
+      goiY: goiYOf(impact, await nguonCuFor(svc)) as GoiYResult, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error) }
   }
 
   // What the reviewer was shown, for the decision black box (spec 3): the same facts and factors as impactFor, without the
   // narration. Never throws: a graph that cannot be read is recorded as such.
   // extra: the device evidence of the decision ({ xacThuc, thietBi }), merged into the body as is.
-  async function sealFor(user, task, vars, extra = {}) {
+  async function sealFor(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>, extra: Record<string, unknown> = {}): Promise<Record<string, unknown> | null> {
     if (!expenseConfig(vars)) return null
     const decider = { username: user.username, name: user.name ?? user.username }
     // Its own read, independent of the impact: a failure here only marks the clauses as unreadable.
-    let clauses = {}
+    let clauses: Record<string, unknown> = {}
     if (canCu) {
       try {
         clauses = { quyChe: await canCu(await bffToken(), task) }
@@ -115,7 +140,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
         decider, step: task.name, graph: { version: state?.version ?? null, syncedAt: state?.syncedAt ?? null, syncError: Boolean(state?.error), ...(cu.length && { nguonCu: cu }) },
         impact: { level: impact.level, budget: impact.budget,
           factors: impact.factors.map(({ code, dimension, level, text, facts }) => ({ code, dimension, level, text, facts })),
-          goiY: sealedGoiY(goiYOf(impact, cu)) },
+          goiY: sealedGoiY(goiYOf(impact, cu) as GoiYResult) },
         ...clauses, ...extra }
     } catch (e) {
       log.warn({ err: e, task: task.id }, 'decision seal: impact unreadable')
@@ -123,7 +148,7 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
     }
   }
 
-  async function levelOf(user, task, vars) {
+  async function levelOf(user: ImpactUser, task: FlowableTask, vars: Record<string, unknown>): Promise<ImpactLevelResult | null> {
     if (!expenseConfig(vars)) return null
     try {
       const svc = await bffToken()
@@ -131,19 +156,19 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
       // Facts that cannot be read (no amount, no unit) are not "no data": batch approval must not pass them unchecked.
       return impact ? { level: impact.level, failed: false } : { level: null, failed: true }
     } catch (e) {
-      log.warn({ err: e, detail: e.detail, task: task.id }, 'impact level unavailable')
+      log.warn({ err: e, detail: (e as ErrorWithDetail).detail, task: task.id }, 'impact level unavailable')
       return { level: null, failed: true }
     }
   }
 
   // The inbox: Flowable tasks with their process variables. The requester's own supplement step never shows a level.
-  async function levelsFor(user, tasks) {
-    const levels = new Map()
-    const wanted = tasks.map((t) => ({ t, vars: varsOf(t.variables) }))
+  async function levelsFor(user: ImpactUser, tasks: FlowableTask[]): Promise<Map<string, ImpactLevelResult>> {
+    const levels = new Map<string, ImpactLevelResult>()
+    const wanted = tasks.map((t) => ({ t, vars: varsOf(t.variables) as Record<string, unknown> }))
       .filter(({ t, vars }) => expenseConfig(vars) && !(t.assignee && t.assignee === vars.initiator))
     if (!wanted.length) return levels
-    let svc
-    let state
+    let svc: string
+    let state: EkgState | null
     try {
       svc = await bffToken()
       state = await stateOf(svc)
@@ -158,11 +183,11 @@ export function createImpactService({ gw, bffToken, narrate, log, today = vnToda
         const impact = await compute(svc, user, t, vars, state)
         levels.set(t.id, impact ? { level: impact.level, failed: false } : { level: null, failed: true })
       } catch (e) {
-        log.warn({ err: e, detail: e.detail, task: t.id }, 'impact level unavailable')
+        log.warn({ err: e, detail: (e as ErrorWithDetail).detail, task: t.id }, 'impact level unavailable')
         levels.set(t.id, { level: null, failed: true })
       }
     }))
-    return new Map(wanted.filter(({ t }) => levels.has(t.id)).map(({ t }) => [t.id, levels.get(t.id)]))
+    return new Map(wanted.filter(({ t }) => levels.has(t.id)).map(({ t }) => [t.id, levels.get(t.id)!]))
   }
 
   return { impactFor, sealFor, levelOf, levelsFor }

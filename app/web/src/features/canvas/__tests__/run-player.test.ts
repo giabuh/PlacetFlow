@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createPlayer } from '../model/run-player.ts'
+import { createPlayer, type PlayerOptions, type PlayerState } from '../model/run-player.ts'
 
 const steps = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'c', edge: null }]
 
 // Manual clock: run(ms) advances time in 10 ms frames and fires the queued raf callback each frame.
-function rig(opts = {}, len = { e1: 900, e2: 900 }) {
+function rig(opts: PlayerOptions = {}, len: Record<string, number> = { e1: 900, e2: 900 }) {
   let t = 0
-  let cb = null
-  const log = []
-  const p = createPlayer(steps, { ...opts, now: () => t, raf: (f) => { cb = f }, edgeLength: (id) => len[id], onChange: (s) => log.push(s) })
-  const run = (ms) => { for (let i = 0; i < ms / 10; i++) { t += 10; const f = cb; cb = null; f?.() } }
+  let cb: (() => void) | null = null
+  const log: PlayerState[] = []
+  const p = createPlayer(steps, { ...opts, now: () => t, raf: (f) => { cb = f }, edgeLength: (id) => len[id!], onChange: (s) => log.push(s) })
+  const run = (ms: number): void => { for (let i = 0; i < ms / 10; i++) { t += 10; const f = cb; cb = null; f?.() } }
   return { p, run, log }
 }
 
@@ -124,7 +123,7 @@ test('restart replays from the first block; stop ends the loop', () => {
 
 test('restart and stop-then-play keep a single loop', () => {
   let t = 0
-  const q = []
+  const q: (() => void)[] = []
   let emits = 0
   const p = createPlayer(steps, { now: () => t, raf: (f) => q.push(f), edgeLength: () => 900, onChange: () => { emits++ } })
   const frame = () => { t += 10; q.splice(0).forEach((f) => f()) }
@@ -153,12 +152,12 @@ test('empty steps are done at once; a single step pulses then is done', () => {
   e.play()
   assert.equal(e.state().done, true)
   let t = 0
-  let cb
+  let cb: (() => void) | undefined
   const one = createPlayer([{ node: 'a', edge: null }], { now: () => t, raf: (f) => { cb = f } })
   one.play()
-  t = 440; cb()
+  t = 440; cb!()
   assert.equal(one.state().done, false)
-  t = 460; cb()
+  t = 460; cb!()
   assert.deepEqual([one.state().done, one.state().index], [true, 0])
 })
 

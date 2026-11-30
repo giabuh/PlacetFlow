@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -12,14 +11,15 @@ import { build, packageFiles } from '../../../../../server/builder/build.ts'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.ts'
 import { availableTemplates } from '../../../../../server/workflow/templates.ts'
 import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.ts'
+import type { CanvasGraph } from '../model/types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
-const graphOf = (path) => {
+const graphOf = (path: string): CanvasGraph => {
   const b = build(normalizeSpec(JSON.parse(readFileSync(new URL(`../../../../../processes/${path}`, import.meta.url), 'utf8'))), SOURCES)
-  return canonGraph(packageToGraph({ bpmn: b.bpmn, dmns: packageFiles(b.key, b).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+  return canonGraph(packageToGraph({ bpmn: b.bpmn, dmns: packageFiles((b as { key?: string }).key!, b).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
 }
 const mua = graphOf('doanh-nghiep/specs/mua-sam.json')
-const ok = (g) => assert.deepEqual(checkGraphShape(g).findings, [])
+const ok = (g: CanvasGraph): void => assert.deepEqual(checkGraphShape(g).findings, [])
 
 test('mua-sam: two auto re-check groups, collapsed, named', () => {
   const groups = autoGroups(mua)
@@ -42,7 +42,7 @@ test('bundled processes: groups start at a re-read lookup; with no re-read there
     const g = graphOf(p)
     const groups = autoGroups(g)
     assert.ok(groups.length > 0, p)
-    for (const x of groups) assert.ok(g.nodes.find((n) => n.id === x.nodes[0]).kind === 'lookup' && x.nodes[0] !== 'lookup', p)
+    for (const x of groups) assert.ok(g.nodes.find((n) => n.id === x.nodes[0])!.kind === 'lookup' && x.nodes[0] !== 'lookup', p)
     const once = applyOps(g, removeOps(g, groups.map((x) => x.nodes[0])))
     assert.deepEqual(autoGroups(once), [], p)
   }
@@ -71,7 +71,7 @@ test('toggle stores the collapsed state of an auto group, and flips it back', ()
   assert.equal(groupsOf(g)[0].collapsed, false)
   assert.equal(groupsOf(g)[1].collapsed, true)
   const back = applyOps(g, toggleGroupOps(g, 'auto:recheckLookup'))
-  assert.equal(back.groups.length, 1)
+  assert.equal(back.groups!.length, 1)
   assert.equal(groupsOf(back)[0].collapsed, true)
   assert.deepEqual(toggleGroupOps(mua, 'nope'), [])
 })
@@ -126,11 +126,11 @@ test('removing a block dissolves its group unless the rest is still a chain; a b
 test('viewGraph folds a collapsed group into one node with its edges rewired', () => {
   const v = viewGraph(mua)
   assert.ok(!v.nodes.some((n) => ['recheckLookup', 'recheckRule', 'recheckRoute', 'bgdLookup', 'bgdRule'].includes(n.id)))
-  const r = v.nodes.find((n) => n.id === 'group:auto:recheckLookup')
+  const r = v.nodes.find((n) => n.id === 'group:auto:recheckLookup')!
   assert.equal(r.kind, 'rule')
-  assert.deepEqual(r.position, mua.nodes.find((n) => n.id === 'recheckLookup').position)
-  assert.equal(v.edges.find((e) => e.id === 'approvedTp').target, 'group:auto:recheckLookup')
-  assert.equal(v.edges.find((e) => e.id === 'toAfterTp').source, 'group:auto:recheckLookup')
+  assert.deepEqual(r.position, mua.nodes.find((n) => n.id === 'recheckLookup')!.position)
+  assert.equal(v.edges.find((e) => e.id === 'approvedTp')!.target, 'group:auto:recheckLookup')
+  assert.equal(v.edges.find((e) => e.id === 'toAfterTp')!.source, 'group:auto:recheckLookup')
   assert.ok(!v.edges.some((e) => e.id === 'recheckRuleTp' || e.id === 'recheckRouteTp'))
   assert.equal(v.edges.length, mua.edges.length - 3)
 })

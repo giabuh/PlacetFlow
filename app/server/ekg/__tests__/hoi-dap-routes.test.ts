@@ -1,18 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The routes of spec 9 (D4) through the real app with a fake gateway and a fake question service.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
+import type { HoiDapUserLike } from '../types.ts'
 
-const VARS = { initiator: 'nv.mkt', title: 'Mua bản quyền', soTien: 45_000_000, donVi: 'mkt', fieldMeanings: 'soTien=amount, donVi=unit' }
-const list = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const VARS: Record<string, unknown> = { initiator: 'nv.mkt', title: 'Mua bản quyền', soTien: 45_000_000, donVi: 'mkt', fieldMeanings: 'soTien=amount, donVi=unit' }
+const list = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
 
-async function harness(t) {
-  const state = { review: true, vars: VARS, seen: [],
+async function harness(t: TestContext) {
+  const state: {
+    review: boolean
+    vars: Record<string, unknown>
+    seen: unknown[][]
+    catalogDown?: boolean
+    nodeDown?: boolean
+    task: { id: string; name: string; taskDefinitionKey: string; processInstanceId: string; processDefinitionId: string; assignee: string | null }
+  } = { review: true, vars: VARS, seen: [],
     task: { id: 't1', name: 'Trưởng phòng duyệt', taskDefinitionKey: 'tpReview', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null } }
-  const gw = async (_token, path, opts = {}) => {
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
     if (path === '/workflow/runtime/tasks/t1') return state.task
     if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-mkt' }]
@@ -27,16 +37,16 @@ async function harness(t) {
   }
   const gwDown = () => Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_hoi_nut -> 500' })
   const hoiDap = {
-    catalog: async (user) => { state.seen.push(['catalog', user.token]); if (state.catalogDown) throw gwDown(); return { expense: true } },
-    ask: async (user, q) => { state.seen.push(['ask', q]); return { answer: { text: 'ok', by: 'ai' }, citations: [], steps: [], search: null } },
-    node: async (user, key) => { state.seen.push(['node', key]); if (state.nodeDown) throw gwDown(); return { key } },
-    similar: async (user, key) => { state.seen.push(['similar', key, user.token]); return { items: [], search: 'off' } },
+    catalog: async (user: HoiDapUserLike) => { state.seen.push(['catalog', user.token]); if (state.catalogDown) throw gwDown(); return { expense: true } },
+    ask: async (user: HoiDapUserLike, q: string) => { state.seen.push(['ask', q]); return { answer: { text: 'ok', by: 'ai' }, citations: [], steps: [], search: null } },
+    node: async (user: HoiDapUserLike, key: string) => { state.seen.push(['node', key]); if (state.nodeDown) throw gwDown(); return { key } },
+    similar: async (user: HoiDapUserLike, key: string) => { state.seen.push(['similar', key, user.token]); return { items: [], search: 'off' } },
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', hoiDap,
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' } } })
+    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' } as AuthUser } } as unknown as AppDeps)
   t.after(() => app.close())
-  const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+  const call = (method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...((payload && { payload }) as { payload?: string | object }) })
   return { state, call }
 }
 

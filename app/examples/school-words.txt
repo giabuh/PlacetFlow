@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Words a company must never read on a clean deployment (spec §4.8). Read by scripts/wording-guard.mts and app/server/__tests__/example.test.js.
+# Words a company must never read on a clean deployment (spec §4.8). Read by scripts/wording-guard.mts and app/server/__tests__/example.test.ts.
 sinh viên
 học sinh
 giảng viên

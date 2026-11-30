@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The panel's arithmetic: the budget bar scales to the limit or past it, a path reads as words, factors group by dimension, a
 // graph older than 15 minutes is stale, the small graph's rings, and which steps load the panel at all.
 import { test } from 'node:test'
@@ -21,7 +20,7 @@ test('a path reads node, link and fact in order', () => {
 })
 
 test('factors group by dimension in a fixed order, empty dimensions left out', () => {
-  const f = (dimension) => ({ dimension, code: dimension, level: 'thap', text: dimension })
+  const f = (dimension: string) => ({ dimension, code: dimension, level: 'thap', text: dimension })
   assert.deepEqual(groupFactors([f('knockon'), f('budget'), f('budget')]).map((g) => [g.title, g.factors.length]), [['Ngân sách', 2], ['Ảnh hưởng về sau', 1]])
 })
 
@@ -41,13 +40,13 @@ test('rings: the request in the middle, ring 1 starts at the top, every edge has
 })
 
 test('only review and staff steps load the panel; a process without amount and unit shows nothing, a failure says so', async () => {
-  const asked = []
-  const get = async (path) => { asked.push(path); return { level: 'cao' } }
+  const asked: string[] = []
+  const get = async (path: string) => { asked.push(path); return { level: 'cao' } }
   assert.deepEqual(await fetchImpact(get, { id: 't 1', mode: 'review' }), { impact: { level: 'cao' }, error: '' })
   assert.deepEqual(asked, ['/tasks/t%201/impact'])
   assert.deepEqual(await fetchImpact(get, { id: 't2', mode: 'supplement' }), { impact: null, error: '' })
   assert.equal(asked.length, 1)
-  const fail = (status, message) => async () => { throw Object.assign(new Error(message), { status }) }
+  const fail = (status: number, message: string) => async () => { throw Object.assign(new Error(message), { status }) }
   assert.deepEqual(await fetchImpact(fail(404, 'không có'), { id: 't3', mode: 'staff' }), { impact: null, error: '' })
   assert.deepEqual(await fetchImpact(fail(503, 'Chưa tính được tác động, hãy thử lại sau'), { id: 't4', mode: 'review' }),
     { impact: null, error: 'Chưa tính được tác động, hãy thử lại sau' })
@@ -77,10 +76,10 @@ test('the chain of approving: the case, its budget before ➜ after, the request
 
 test('a negative rest reads "âm", run-out and a recurring cost join the chain; nothing to chain gives []', () => {
   const short = { ...XE_NANG, factors: [{ ...XE_NANG.factors[1], facts: { left: -6_000_000, pending: 68_200_000, count: 8 } }] }
-  assert.equal(chuoiHeQua(short, 'X').at(-1).sau, 'âm 6 tr')
+  assert.equal(chuoiHeQua(short, 'X').at(-1)!.sau, 'âm 6 tr')
   const deeper = { ...XE_NANG, factors: [{ ...XE_NANG.factors[1], facts: { left: -15_000_000, pending: 20_000_000, count: 3 }, related: ['Request:pi:y'] }] }
-  assert.deepEqual([chuoiHeQua(deeper, 'X').at(-1).truoc, chuoiHeQua(deeper, 'X').at(-1).sau], ['âm 3 tr', 'âm 15 tr'])
-  assert.deepEqual(chuoiHeQua(deeper, 'X').at(-1).related, ['Request:pi:y'])
+  assert.deepEqual([chuoiHeQua(deeper, 'X').at(-1)!.truoc, chuoiHeQua(deeper, 'X').at(-1)!.sau], ['âm 3 tr', 'âm 15 tr'])
+  assert.deepEqual(chuoiHeQua(deeper, 'X').at(-1)!.related, ['Request:pi:y'])
   const more = { budget: null, factors: [
     { code: 'budget.runOut', dimension: 'budget', level: 'cao', text: 'r', facts: { runOut: '2026-11-20', yearEnd: '2026-12-31' }, path: [] },
     { code: 'knockon.recurring', dimension: 'knockon', level: null, text: 'k', facts: { expected: 4_000_000, when: '2027-03-10' }, path: [] },
@@ -97,7 +96,7 @@ test('a negative rest reads "âm", run-out and a recurring cost join the chain; 
 test('chips already in the chain are dropped from the chip row, the rest keep their order', () => {
   const goiY = { chips: [{ ma: 'budget.usage' }, { ma: 'gia' }, { ma: 'knockon.pendingShortfall' }, { ma: 'budget.nearThreshold' }] }
   const mat = chuoiHeQua(XE_NANG, 'X')
-  assert.deepEqual(chipNgoaiChuoi(goiY, mat).chips.map((c) => c.ma), ['gia', 'budget.nearThreshold'])
+  assert.deepEqual(chipNgoaiChuoi(goiY, mat)!.chips.map((c) => c.ma), ['gia', 'budget.nearThreshold'])
   assert.equal(chipNgoaiChuoi(null, mat), null)
 })
 

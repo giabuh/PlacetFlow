@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
@@ -18,23 +17,26 @@ const DOC = {
   can_reissue: false,
 }
 
-function withBrowserMocks(fn) {
+type FakeLink = { tag: string; href?: string; download?: string; appended?: boolean; clicked?: boolean; removed?: boolean; click: () => void; remove: () => void }
+type MockEnv = { made: [string, unknown][]; revoked: string[]; opened: unknown[][]; links: FakeLink[]; installDoc: () => void }
+
+function withBrowserMocks(fn: (env: MockEnv) => Promise<void> | void) {
   const realUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
   const realWin = globalThis.window
-  const made = []
-  const revoked = []
-  const opened = []
-  const links = []
-  URL.createObjectURL = (b) => { const u = `blob:pdf-${made.length + 1}`; made.push([u, b]); return u }
-  URL.revokeObjectURL = (u) => { revoked.push(u) }
-  globalThis.window = { ...(realWin ?? {}), open: (...args) => { opened.push(args) } }
+  const made: [string, unknown][] = []
+  const revoked: string[] = []
+  const opened: unknown[][] = []
+  const links: FakeLink[] = []
+  URL.createObjectURL = (b: Blob | MediaSource) => { const u = `blob:pdf-${made.length + 1}`; made.push([u, b]); return u }
+  URL.revokeObjectURL = (u: string) => { revoked.push(u) }
+  globalThis.window = { ...(realWin ?? {}), open: (...args: unknown[]) => { opened.push(args) } } as unknown as Window & typeof globalThis
   const installDoc = () => {
-    globalThis.document.createElement = (tag) => {
-      const a = { tag, click() { this.clicked = true }, remove() { this.removed = true } }
+    (globalThis.document as unknown as { createElement: (tag: string) => FakeLink }).createElement = (tag: string) => {
+      const a: FakeLink = { tag, click() { this.clicked = true }, remove() { this.removed = true } }
       links.push(a)
       return a
     }
-    globalThis.document.body = { append: (a) => { a.appended = true } }
+    ;(globalThis.document as unknown as { body: { append: (a: FakeLink) => void } }).body = { append: (a: FakeLink) => { a.appended = true } }
   }
   return Promise.resolve(fn({ made, revoked, opened, links, installDoc })).finally(() => {
     URL.createObjectURL = realUrl.create
@@ -47,8 +49,8 @@ test('Documents.vue: "Tải PDF" downloads VB-YYYY-XXXX.pdf and revokes the URL;
   t.mock.timers.enable({ apis: ['setTimeout'] })
   await withBrowserMocks(async ({ made, revoked, opened, links, installDoc }) => {
     const blob = { size: 42 }
-    const calls = []
-    const callApi = async (path) => {
+    const calls: string[] = []
+    const callApi = async (path: string) => {
       calls.push(path)
       if (path === '/documents') return [DOC]
       if (path === `/documents/${DOC.id}/pdf`) return blob
@@ -57,8 +59,8 @@ test('Documents.vue: "Tải PDF" downloads VB-YYYY-XXXX.pdf and revokes the URL;
     const page = await mountSfc('features/documents/Documents.vue', {
       busy: '',
       callApi,
-      provide: { [RUN]: (_label, fn) => fn(), [RELOAD]: ref(0) },
-    })
+      provide: { [RUN]: (_label: string, fn: () => unknown) => fn(), [RELOAD]: ref(0) },
+    } as Parameters<typeof mountSfc>[1]) as Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
     installDoc()
 
     await page.press('Tải PDF')
@@ -86,7 +88,7 @@ test('RequestTrack.vue: recipient page offers both "Tải PDF" (named by documen
   await withBrowserMocks(async ({ revoked, opened, links, installDoc }) => {
     const blob = { size: 99 }
     const docId = 'ab5b9900-2222-4444-8888-000000000002'
-    const callApi = async (path) => {
+    const callApi = async (path: string) => {
       if (path === '/requests/p1/timeline') {
         return {
           processInstanceId: 'p1',
@@ -111,8 +113,8 @@ test('RequestTrack.vue: recipient page offers both "Tải PDF" (named by documen
       busy: '',
       leader: false,
       callApi,
-      provide: { [RUN]: (_label, fn) => fn(), [RELOAD]: ref(0), [NAVIGATE]: () => {} },
-    })
+      provide: { [RUN]: (_label: string, fn: () => unknown) => fn(), [RELOAD]: ref(0), [NAVIGATE]: () => {} },
+    } as Parameters<typeof mountSfc>[1]) as Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
     installDoc()
 
     await page.press('Tải PDF')

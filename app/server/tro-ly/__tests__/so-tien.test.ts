@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { soTien, khoangTien } from '../so-tien.ts'
@@ -7,7 +6,7 @@ import { soTien, khoangTien } from '../so-tien.ts'
 test('amounts in the ways people write them', () => {
   for (const [s, n] of [['45tr', 45e6], ['45 tr', 45e6], ['45 triệu', 45e6], ['1,5 tỷ', 1.5e9], ['1.5 tỷ', 1.5e9], ['500k', 5e5],
     ['500 nghìn', 5e5], ['500 ngàn', 5e5], ['25.000.000 đ', 25e6], ['25.000.000', 25e6], ['2,5tr', 2.5e6], ['12 triệu đồng', 12e6],
-    ['5 trieu', 5e6]]) {
+    ['5 trieu', 5e6]] as Array<[string, number]>) {
     assert.equal(soTien(`mua máy in khoảng ${s} được không`), n, s)
   }
 })

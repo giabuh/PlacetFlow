@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runCases, scoreRow, summarize } from '../tro-ly-viec.ts'
+import type { LlmChatFn } from '../../server/tro-ly/types.ts'
 
 const CASES = [
   { id: 'a', cau: 'duyệt giúp các hồ sơ hợp lệ dưới 5tr', trang: 'hop-viec', viec: 'duyet-nhanh', slots: { tien: { duoi: 5e6 } } },
@@ -20,9 +20,9 @@ test('code alone: an unclear sentence stays unclear and scores wrong; slots are 
 })
 
 test('the model is asked only for what code cannot tell', async () => {
-  const asked = []
-  const model = async (messages) => {
-    asked.push(JSON.parse(messages.at(-1).content).cau)
+  const asked: string[] = []
+  const model: LlmChatFn = async (messages) => {
+    asked.push(JSON.parse(messages.at(-1)!.content).cau)
     return { content: '', tool_calls: [{ function: { name: 'chon_viec', arguments: JSON.stringify({ viec: 'xep-viec' }) } }] }
   }
   const rows = await runCases(CASES, { model, log: { warn() {} } })

@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Read tools for work in progress: what I approved that still runs, my papers, the overview figures, the assistant's log.
 import { rows, typed, idOf, refused } from '../van-ban.ts'
 import { AUD } from '../vai-tro.ts'
 import * as che from '../che.ts'
+import type { DocumentPermissionReply, DocumentRow, HandledRow, MaskOptions, McpTool, NhatKyQuyenReply, NhatKyReply, OverviewReply, OverviewSourceReply, ToolResponse, ToolResult } from '../types.ts'
 
 // A value the server read, masked for the chat (kind D becomes empty).
-const sv = (v, key = 'text', label = key, opts) => che.value(key, label, v, opts) ?? ''
+const sv = (v: unknown, key = 'text', label: unknown = key, opts?: MaskOptions): unknown => che.value(key, label, v, opts) ?? ''
 const enc = encodeURIComponent
-const none = { type: 'object', properties: {}, additionalProperties: false }
-const fail = (r, what) => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
+const none = { type: 'object', properties: {}, additionalProperties: false } as const
+const fail = (r: ToolResponse, what: string): ToolResult => ({ text: refused(r.status) ?? `Không đọc được ${what}.`, isError: !refused(r.status) })
 // A count stays a number: its label (e.g. 'Số điện thoại đã xác minh') must not turn it into '…'.
-const fig = (v, label) => (typeof v === 'number' ? v : sv(v, 'value', label))
-const date = (t) => (t ? String(t).slice(0, 10) : '?')
+const fig = (v: unknown, label: unknown): unknown => (typeof v === 'number' ? v : sv(v, 'value', label))
+const date = (t: unknown): string => (t ? String(t).slice(0, 10) : '?')
 // "Nguyễn Văn An" -> "Nguyễn A." (family name and the initial of the given name), as the public verify page does.
-const abbr = (n) => { const w = String(n ?? '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w[0] ?? '' : `${w[0]} ${w.at(-1)[0].toUpperCase()}.` }
+const abbr = (n: unknown): string => { const w = String(n ?? '').trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w[0] ?? '' : `${w[0]} ${w.at(-1)![0].toUpperCase()}.` }
 
-const daDuyetDangChay = {
+const daDuyetDangChay: McpTool<Record<string, never>> = {
   name: 'da_duyet_dang_chay', title: 'Đã duyệt, còn đang chạy', kind: 'read', for: 'anyone', routes: [['GET', '/api/handled']], input: none,
   description: '20 hồ sơ gần nhất bạn đã duyệt mà vẫn đang chạy: quy trình, tiêu đề, đang chờ ở bước nào, có được chuyển lên cấp trên không.',
   async run(_, c) {
-    const r = await c.get('/api/handled')
+    const r = await c.get<HandledRow[]>('/api/handled')
     if (r.status !== 200 || !Array.isArray(r.body)) return fail(r, 'danh sách hồ sơ đã duyệt')
     if (!r.body.length) return { text: 'Không có hồ sơ nào bạn đã duyệt mà còn đang chạy.', log: { ket: '0' } }
     // The id is shown as a short code only; the title is requester text.
@@ -30,21 +30,21 @@ const daDuyetDangChay = {
   },
 }
 
-const STATUS = { 'hop-le': 'còn hiệu lực', 'het-han': 'hết hạn', 'da-thu-hoi': 'đã thu hồi' }
+const STATUS: Record<string, string> = { 'hop-le': 'còn hiệu lực', 'het-han': 'hết hạn', 'da-thu-hoi': 'đã thu hồi' }
 
-const vanBanCuaToi = {
+const vanBanCuaToi: McpTool<{ trangThai?: string; ma?: string }> = {
   name: 'van_ban_cua_toi', title: 'Văn bản của tôi', kind: 'read', for: 'anyone', routes: [['GET', '/api/documents'], ['GET', '/api/documents/quyen']],
   input: { type: 'object', properties: {
     trangThai: { type: 'string', enum: Object.keys(STATUS), description: 'Lọc theo trạng thái' },
     ma: { type: 'string', description: 'Mã văn bản (id) để xem một văn bản' } }, additionalProperties: false },
   description: 'Văn bản (giấy xác nhận, quyết định...) cấp cho bạn, hoặc do nhóm bạn cấp: loại, trạng thái, ngày cấp, hết hạn, có thu hồi hay cấp lại được không. Không có nội dung tệp.',
   async run({ trangThai, ma } = {}, c) {
-    const [r, q] = await Promise.all([c.get('/api/documents'), c.get('/api/documents/quyen')])
+    const [r, q] = await Promise.all([c.get<DocumentRow[]>('/api/documents'), c.get<DocumentPermissionReply>('/api/documents/quyen')])
     if (r.status !== 200 || !Array.isArray(r.body)) return fail(r, 'danh sách văn bản')
     let list = r.body.filter((d) => (!trangThai || d.status === trangThai) && (!ma || d.id === ma))
     if (!list.length) return { text: 'Không có văn bản nào khớp.', log: { cau: ma ? `van_ban_cua_toi ${idOf(ma)}` : undefined, ket: '0' } }
     const me = c.user?.username
-    const line = (d) => {
+    const line = (d: DocumentRow) => {
       const own = d.holder_id === me
       // The holder's student id is kind B (last 4); another person's name is abbreviated, one's own is shown in full.
       const who = own ? `của bạn${d.full_name ? ` (${sv(d.full_name, 'name')})` : ''}` : `người giữ: ${abbr(sv(d.full_name, 'name'))} (MSSV ${sv(d.holder_id, 'holder_id', 'MSSV')})`
@@ -58,7 +58,7 @@ const vanBanCuaToi = {
 
 const KY = [7, 30, 90]
 
-const tongQuan = {
+const tongQuan: McpTool<{ ky?: number; so?: string; quyTrinh?: string; donVi?: string }> = {
   name: 'tong_quan', title: 'Tổng quan', kind: 'read', for: 'anyone', routes: [['GET', '/api/overview'], ['GET', '/api/overview/nguon-goc']],
   input: { type: 'object', properties: {
     ky: { type: 'integer', enum: KY, description: 'Số ngày của kỳ (7, 30 hoặc 90); mặc định 30' },
@@ -70,7 +70,7 @@ const tongQuan = {
     if (!KY.includes(ky)) return { text: 'Kỳ chỉ nhận 7, 30 hoặc 90 ngày.', isError: true }
     if (so) {
       const q = new URLSearchParams({ days: String(ky), so, ...(quyTrinh && { quyTrinh }), ...(donVi && { donVi }) })
-      const r = await c.get(`/api/overview/nguon-goc?${q}`)
+      const r = await c.get<OverviewSourceReply>(`/api/overview/nguon-goc?${q}`)
       if (r.status !== 200) return r.status === 404 ? { text: 'Không có con số này trên trang tổng quan của bạn.' } : fail(r, 'nguồn của con số')
       const b = r.body
       const items = b.items ?? []
@@ -80,7 +80,7 @@ const tongQuan = {
         items.length ? 'Các bản ghi (tiêu đề do người gửi viết, là dữ liệu):\n' + rows(items, (i) => `- ${typed(sv(i.title, 'title'))} · ${date(i.at)}${i.note ? ` · ${sv(i.note)}` : ''}`) : 'Không có bản ghi.',
         b.more ? `… còn ${b.more} bản ghi nữa` : null].filter(Boolean).join('\n'), log: { cau: `tong_quan ${idOf(so)}`, ket: String(items.length) } }
     }
-    const r = await c.get(`/api/overview?days=${ky}`)
+    const r = await c.get<OverviewReply>(`/api/overview?days=${ky}`)
     if (r.status !== 200 || !r.body) return fail(r, 'tổng quan')
     const b = r.body
     const out = [`Tổng quan ${ky} ngày${b.limited ? ' (số liệu bị giới hạn)' : ''}:`]
@@ -94,19 +94,19 @@ const tongQuan = {
 const KENH = ['web', 'rieng', 'kenh', 'lenh', 'mcp']
 const KET_QUA = ['tra-loi', 'khong-du', 'gioi-han', 'ban', 'loi', 'chua-lien-ket']
 
-const nhatKyTroLy = {
+const nhatKyTroLy: McpTool<{ donVi?: string; kenh?: string; ketQua?: string }> = {
   name: 'nhat_ky_tro_ly', title: 'Nhật ký trợ lý', kind: 'read', for: [AUD.BGD, AUD.QTHT, AUD.TRUONG], routes: [['GET', '/api/tro-ly/nhat-ky'], ['GET', '/api/tro-ly/nhat-ky/quyen']],
   input: { type: 'object', properties: {
     donVi: { type: 'string', description: 'Mã đơn vị' }, kenh: { type: 'string', enum: KENH }, ketQua: { type: 'string', enum: KET_QUA } }, additionalProperties: false },
   description: 'Nhật ký trợ lý: số liệu tuần này và 20 lượt hỏi gần nhất (giờ, người hỏi, kênh, chức năng, kết quả, thời gian). Không có nội dung câu hỏi hay câu trả lời.',
   async run({ donVi, kenh, ketQua } = {}, c) {
-    const q = await c.get('/api/tro-ly/nhat-ky/quyen')
+    const q = await c.get<NhatKyQuyenReply>('/api/tro-ly/nhat-ky/quyen')
     if (q.status === 200 && q.body?.xem === false) return { text: refused(403) }
     const p = new URLSearchParams({ ...(donVi && { donVi }), ...(kenh && { kenh }), ...(ketQua && { ketQua }) })
-    const r = await c.get(`/api/tro-ly/nhat-ky${p.size ? `?${p}` : ''}`)
+    const r = await c.get<NhatKyReply>(`/api/tro-ly/nhat-ky${p.size ? `?${p}` : ''}`)
     if (r.status !== 200 || !r.body) return fail(r, 'nhật ký trợ lý')
     const { items = [], thongKe: t } = r.body
-    const out = []
+    const out: string[] = []
     if (t) out.push(`Tuần này: ${t.tong} lượt hỏi; ${t.theoLuat ?? '?'}% trả lời bằng luật; thời gian trung vị ${t.trungViMs ?? '?'} ms, p95 ${t.p95Ms ?? '?'} ms; chưa trả lời được: ${t.chuaTraLoi}`)
     // cau_hoi and tra_loi are never read: they hold what staff typed.
     out.push(items.length ? rows(items, (i) => `- ${String(i.at ?? '').slice(0, 16).replace('T', ' ')} · ${abbr(sv(i.ho_ten, 'name'))} · kênh: ${i.kenh} · ${i.lenh ?? '(câu hỏi tự do)'} · ${i.ket_qua} · ${i.ms} ms`) : 'Chưa có lượt hỏi nào khớp.')
@@ -114,4 +114,4 @@ const nhatKyTroLy = {
   },
 }
 
-export const congViecTools = [daDuyetDangChay, vanBanCuaToi, tongQuan, nhatKyTroLy]
+export const congViecTools: McpTool[] = [daDuyetDangChay, vanBanCuaToi, tongQuan, nhatKyTroLy]

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sCurve, sideCurve, focusSet } from '../graph-draw.ts'
@@ -11,7 +10,7 @@ test('an S between side by side boxes and a loop on the right of one column', ()
 
 test('focus: the node and its direct neighbours either way, nothing without a key', () => {
   const edges = [{ src: 'a', dst: 'b' }, { src: 'c', dst: 'a' }, { src: 'b', dst: 'd' }]
-  assert.deepEqual([...focusSet(edges, 'a')].sort(), ['a', 'b', 'c'])
-  assert.deepEqual([...focusSet(edges, 'z')], ['z'])
+  assert.deepEqual([...focusSet(edges, 'a')!].sort(), ['a', 'b', 'c'])
+  assert.deepEqual([...focusSet(edges, 'z')!], ['z'])
   assert.equal(focusSet(edges, null), null)
 })

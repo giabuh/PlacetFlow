@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The round-trip guarantee (spec §5.10): reader, writer and meaningOf agree on every package, fixture and bundled spec.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,25 +9,26 @@ import { normalizeSpec } from '../../builder/spec-normalize.ts'
 import { validatePackage } from '../../workflow/validate.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
+import type { BranchNode, CanvasGraph, CanvasOutputValue, CanvasReadPackage, CanvasTableType } from '../types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
-const at = (path) => new URL(path, import.meta.url)
-const fixture = (name) => JSON.parse(readFileSync(at(`./fixtures/${name}`), 'utf8'))
-const load = (dir, key) => ({
+const at = (path: string) => new URL(path, import.meta.url)
+const fixture = <T = CanvasGraph>(name: string): T => JSON.parse(readFileSync(at(`./fixtures/${name}`), 'utf8'))
+const load = (dir: string, key: string): CanvasReadPackage => ({
   bpmn: readFileSync(at(`${dir}${key}.bpmn20.xml`), 'utf8'),
   dmns: readdirSync(at(dir)).filter((f) => f.startsWith(`${key}.`) && f.endsWith('.dmn')).sort()
     .map((name) => ({ name, xml: readFileSync(at(`${dir}${name}`), 'utf8') })),
 })
-const asInput = (pkg) => ({ bpmn: pkg.bpmn, dmns: packageFiles(pkg.key, pkg).filter((f) => f.name.endsWith('.dmn')) })
-const meaningOfInput = (p) => meaningOf({ bpmn: p.bpmn, dmns: p.dmns.map((d) => d.xml) })
-const meaningOfPkg = (pkg) => meaningOf({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) })
-const read = (input) => packageToGraph(input, ctx).graph
-const write = (g) => graphToPackage(g, ctx)
-const counts = (g) => Object.fromEntries([...new Set(g.nodes.map((n) => n.kind))].sort().map((k) => [k, g.nodes.filter((n) => n.kind === k).length]))
+const asInput = (pkg: { key?: string; bpmn: string; dmns: Record<string, string> }): CanvasReadPackage => ({ bpmn: pkg.bpmn, dmns: packageFiles(pkg.key!, pkg).filter((f) => f.name.endsWith('.dmn')) })
+const meaningOfInput = (p: CanvasReadPackage) => meaningOf({ bpmn: p.bpmn, dmns: p.dmns.map((d) => d.xml) })
+const meaningOfPkg = (pkg: { bpmn: string; dmns: Record<string, string> }) => meaningOf({ bpmn: pkg.bpmn, dmns: Object.values(pkg.dmns) })
+const read = (input: CanvasReadPackage) => packageToGraph(input, ctx).graph
+const write = (g: CanvasGraph) => graphToPackage(g, ctx)
+const counts = (g: CanvasGraph) => Object.fromEntries([...new Set(g.nodes.map((n) => n.kind))].sort().map((k) => [k, g.nodes.filter((n) => n.kind === k).length]))
 
 const BUNDLED = ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
 const PACKAGES = [...BUNDLED.map((key) => ['../../../processes/', key]), ['../../../examples/de-nghi-chung/', 'de-nghi-chung']]
-const FOLD_COUNTS = fixture('fold-counts.json')
+const FOLD_COUNTS = fixture<Record<string, Record<string, number>>>('fold-counts.json')
 
 for (const [dir, key] of PACKAGES) {
   const P = load(dir, key)
@@ -82,7 +82,7 @@ for (const name of ['minimal.json', 'fold-approval.json', 'fold-issue.json', 'fo
 
 test('the approval and issue folds give back minimal.json', () => {
   const minimal = canonGraph(fixture('minimal.json'), ctx)
-  const nodes = (g) => g.nodes.map(({ position, ...n }) => n)
+  const nodes = (g: CanvasGraph) => g.nodes.map(({ position, ...n }) => n)
   for (const name of ['fold-approval.json', 'fold-issue.json']) {
     const g = canonGraph(fixture(name), ctx)
     assert.deepEqual(nodes(g), nodes(minimal), name)
@@ -92,45 +92,45 @@ test('the approval and issue folds give back minimal.json', () => {
 
 test('canonGraph numbers plain-branch rows r1..rn like the reader', () => {
   const g = canonGraph(fixture('fold-hidden.json'), ctx)
-  const gw = g.nodes.find((n) => n.id === 'gw1')
+  const gw = g.nodes.find((n) => n.id === 'gw1') as BranchNode
   gw.parts = {}
   gw.props.rows = [{ id: 'cao', when: [{ var: 'soTien', op: '>', value: 5 }], reason: '' }, { id: 'r1', when: [{ var: 'soTien', op: '>', value: 1 }], reason: '' }]
   g.tables = g.tables.filter((t) => t.role !== 'branch')
   for (const e of g.edges) if (e.source === 'gw1' && e.port !== 'otherwise') e.port = 'cao'
   g.edges.push({ id: 'f12', source: 'gw1', port: 'r1', target: 'end-approved', label: '' })
   const canon = canonGraph(g, ctx)
-  assert.deepEqual(canon.nodes.find((n) => n.id === 'gw1').props.rows.map((r) => r.id), ['r1', 'r2'])
+  assert.deepEqual((canon.nodes.find((n) => n.id === 'gw1') as BranchNode).props.rows.map((r) => r.id), ['r1', 'r2'])
   assert.deepEqual(canon.edges.filter((e) => e.source === 'gw1').map((e) => [e.id, e.port]), [['f10', 'r1'], ['f12', 'r2'], ['f11', 'otherwise']])
   assert.deepEqual(read(asInput(write(g))), canon)
 })
 
 test('a folded value table with stored labels of its own reads back regenerated', () => {
   const g = fixture('fold-hidden.json')
-  g.tables.find((t) => t.key === 'mauThu_nhanh1').inputs[0].label = 'Khác'
+  g.tables.find((t) => t.key === 'mauThu_nhanh1')!.inputs[0].label = 'Khác'
   const canon = canonGraph(g, ctx)
-  assert.equal(canon.tables.find((t) => t.key === 'mauThu_nhanh1').inputs[0].label, 'Tìm thấy cb')
+  assert.equal(canon.tables.find((t) => t.key === 'mauThu_nhanh1')!.inputs[0].label, 'Tìm thấy cb')
   assert.deepEqual(read(asInput(write(g))), canon)
 })
 
 test('the hidden fold makes one branch over the rule table', () => {
   const g = canonGraph(fixture('fold-hidden.json'), ctx)
-  const gw = g.nodes.find((n) => n.id === 'gw1')
+  const gw = g.nodes.find((n) => n.id === 'gw1') as BranchNode
   assert.equal(g.nodes.find((n) => n.id === 'gw1Dmn'), undefined)
   assert.equal(gw.name, 'Rẽ nhánh')
   assert.deepEqual(gw.parts, { dmn: { task: 'gw1Dmn', table: 'mauThu_nhanh1', flow: 'gw1DmnDone' } })
   assert.deepEqual(gw.props.rows, [{ id: 'cap-cao', when: [{ var: 'cb_chuc_vu', op: '==', value: 'truong-phong' }], reason: 'Trưởng phòng' }])
   assert.deepEqual(g.edges.filter((e) => e.source === 'gw1' || e.target === 'gw1').map((e) => [e.id, e.source, e.port, e.target]),
     [['f10', 'gw1', 'cap-cao', 'approval1'], ['f11', 'gw1', 'otherwise', 'end-rejected'], ['f5', 'screen1', 'out', 'gw1']])
-  assert.equal(g.tables.find((t) => t.key === 'mauThu_nhanh1').role, 'branch')
+  assert.equal(g.tables.find((t) => t.key === 'mauThu_nhanh1')!.role, 'branch')
 })
 
 test('canonGraph orders a hidden row by its table columns', () => {
   const g = canonGraph(fixture('fold-hidden.json'), ctx)
-  const gw = g.nodes.find((n) => n.id === 'gw1')
+  const gw = g.nodes.find((n) => n.id === 'gw1') as BranchNode
   gw.props.rows.push({ id: 'nho', when: [{ var: 'soTien', op: '<', value: 5 }, { var: 'cb_chuc_vu', op: '==', value: 'x' }], reason: '' })
   g.edges.push({ id: 'f12', source: 'gw1', port: 'nho', target: 'end-approved', label: '' })
   const canon = canonGraph(g, ctx)
-  assert.deepEqual(canon.nodes.find((n) => n.id === 'gw1').props.rows[1].when.map((c) => c.var), ['cb_chuc_vu', 'soTien'])
+  assert.deepEqual((canon.nodes.find((n) => n.id === 'gw1') as BranchNode).props.rows[1].when.map((c) => c.var), ['cb_chuc_vu', 'soTien'])
   assert.deepEqual(read(asInput(write(g))), canon)
 })
 
@@ -142,10 +142,10 @@ for (const path of [...BUNDLED.map((key) => `../../../processes/specs/${key}.jso
 }
 
 // Output values (spec 2026-11-09-output-values): written to placetflow:values + outputValues, read back, and valid at deploy.
-const withValues = (type, cells, values) => {
+const withValues = (type: CanvasTableType, cells: string[], values: CanvasOutputValue[] | null) => {
   const g = fixture('fold-hidden.json')
   // A copy under its own key, used by no block, so it stays a table of its own (a table of one branch folds into it).
-  const t = structuredClone(g.tables.find((x) => x.role === 'value'))
+  const t = structuredClone(g.tables.find((x) => x.role === 'value')!)
   Object.assign(t, { key: 'mauThu_cap', file: 't9', fileId: 'mauThuT9', outputs: [{ name: 'cap', type, label: '', ...(values && { values }) }] })
   t.rows.forEach((r, i) => { r.out = [cells[i]] })
   g.tables.push(t)
@@ -168,14 +168,14 @@ for (const [name, g] of Object.entries(VALUE_CASES)) {
     const back = read(asInput(W))
     assert.equal(back.viewOnly, null)
     assert.deepEqual(back, canonGraph(g, ctx))
-    assert.deepEqual(back.tables.find((t) => t.key === 'mauThu_cap').outputs, g.tables.find((t) => t.key === 'mauThu_cap').outputs)
+    assert.deepEqual(back.tables.find((t) => t.key === 'mauThu_cap')!.outputs, g.tables.find((t) => t.key === 'mauThu_cap')!.outputs)
     assert.deepEqual(write(back).dmns, W.dmns)
-    assert.match(meaningOfPkg(W), /"cap"/) // meaning.js reads the new children
+    assert.match(meaningOfPkg(W), /"cap"/) // meaning.ts reads the new children
   })
 }
 
 test('output values are written extension first, then the list, with the namespace only when needed', () => {
-  const xml = (g) => Object.values(write(g).dmns).find((x) => x.includes('name="cap"'))
+  const xml = (g: CanvasGraph) => Object.values(write(g).dmns).find((x) => x.includes('name="cap"'))!
   const a = xml(VALUE_CASES['group and custom string list'])
   assert.match(a, /xmlns:placetflow="https:\/\/placetflow\.local\/values"/)
   assert.ok(a.indexOf('<extensionElements>') < a.indexOf('<outputValues>'))
@@ -189,21 +189,21 @@ test('output values are written extension first, then the list, with the namespa
 
 test('a foreign outputValues list without placetflow:values reads as custom entries', () => {
   const W = write(VALUE_CASES['no values'])
-  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))!
   const dmn = W.dmns[file].replace('name="cap" typeRef="string"/>', 'name="cap" typeRef="string"><outputValues><text>"cap-cao","khac"</text></outputValues></output>')
   const g = read({ bpmn: W.bpmn, dmns: packageFiles(JSON.parse(JSON.stringify(fixture('fold-hidden.json'))).process.key, { ...W, dmns: { ...W.dmns, [file]: dmn } }).filter((f) => f.name.endsWith('.dmn')) })
-  assert.deepEqual(g.tables.find((t) => t.key === 'mauThu_cap').outputs[0].values, [{ from: 'custom', code: 'cap-cao', label: 'cap-cao' }, { from: 'custom', code: 'khac', label: 'khac' }])
+  assert.deepEqual(g.tables.find((t) => t.key === 'mauThu_cap')!.outputs[0].values, [{ from: 'custom', code: 'cap-cao', label: 'cap-cao' }, { from: 'custom', code: 'khac', label: 'khac' }])
 })
 
 test('a foreign outputValues list reads as plain text unless every entry is already a code', () => {
   const W = write(VALUE_CASES['no values'])
-  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
-  const withList = (list, cells) => {
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))!
+  const withList = (list: string, cells: string[]) => {
     let dmn = W.dmns[file].replace('name="cap" typeRef="string"/>', `name="cap" typeRef="string"><outputValues><text>${list}</text></outputValues></output>`)
     cells.forEach((c, i) => { dmn = dmn.replace(new RegExp(`(<rule id="r${i + 1}">[^]*?<outputEntry id="r${i + 1}o1"><text>)[^<]*`), `$1${c}`) })
     return read({ bpmn: W.bpmn, dmns: packageFiles('mau-thu', { ...W, dmns: { ...W.dmns, [file]: dmn } }).filter((f) => f.name.endsWith('.dmn')) })
   }
-  const col = (g) => g.tables.find((t) => t.key === 'mauThu_cap').outputs[0]
+  const col = (g: CanvasGraph) => g.tables.find((t) => t.key === 'mauThu_cap')!.outputs[0]
   assert.deepEqual(col(withList('"cap-cao","khac"', ['"cap-cao"', '"khac"'])).values, [{ from: 'custom', code: 'cap-cao', label: 'cap-cao' }, { from: 'custom', code: 'khac', label: 'khac' }])
   const g = withList('"Foo Bar","khac"', ['"Foo Bar"', '"khac"'])
   assert.ok(!('values' in col(g)))
@@ -213,7 +213,7 @@ test('a foreign outputValues list reads as plain text unless every entry is alre
 
 test('a placetflow value without a label is not opened for editing (it would fail the shape check)', () => {
   const W = write(VALUE_CASES['group and custom string list'])
-  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))!
   const dmn = W.dmns[file].replace(/ label="Cấp cao"/, '')
   const g = read({ bpmn: W.bpmn, dmns: packageFiles('mau-thu', { ...W, dmns: { ...W.dmns, [file]: dmn } }).filter((f) => f.name.endsWith('.dmn')) })
   assert.ok(g.viewOnly?.reasons?.some((r) => /tên giá trị của kết quả "cap" không hợp lệ/.test(r)))
@@ -221,8 +221,8 @@ test('a placetflow value without a label is not opened for editing (it would fai
 
 test('a foreign outputValues list with duplicates or a long code stays plain text', () => {
   const W = write(VALUE_CASES['no values'])
-  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))
-  const col = (list) => read({ bpmn: W.bpmn, dmns: packageFiles('mau-thu', { ...W, dmns: { ...W.dmns, [file]: W.dmns[file].replace('name="cap" typeRef="string"/>', `name="cap" typeRef="string"><outputValues><text>${list}</text></outputValues></output>`) } }).filter((f) => f.name.endsWith('.dmn')) })
+  const file = Object.keys(W.dmns).find((f) => W.dmns[f].includes('name="cap"'))!
+  const col = (list: string) => read({ bpmn: W.bpmn, dmns: packageFiles('mau-thu', { ...W, dmns: { ...W.dmns, [file]: W.dmns[file].replace('name="cap" typeRef="string"/>', `name="cap" typeRef="string"><outputValues><text>${list}</text></outputValues></output>`) } }).filter((f) => f.name.endsWith('.dmn')) })
     .tables.find((t) => t.key === 'mauThu_cap')?.outputs[0]
   assert.ok(!col('"a","a"')?.values)
   assert.ok(!col(`"${'a'.repeat(65)}"`)?.values)

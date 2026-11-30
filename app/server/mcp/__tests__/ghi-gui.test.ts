@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // chuan_bi_gui and xac_nhan for a submission, run against a fake context that answers like the routes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ghiTools } from '../tools/ghi.ts'
 import { createThe } from '../the.ts'
+import type { ChatCard, ToolCtx, ToolResponse, ToolResult } from '../types.ts'
 
 const by = Object.fromEntries(ghiTools.map((t) => [t.name, t]))
-const proc = (fields) => ({ id: 'tam-ung:1:2', key: 'tam-ung', name: 'Đề nghị tạm ứng', fields })
+const proc = (fields: Array<Record<string, unknown>>) => ({ id: 'tam-ung:1:2', key: 'tam-ung', name: 'Đề nghị tạm ứng', fields })
 const F = [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'amount', name: 'Số tiền', type: 'long', required: true }]
-const ctx = ({ processes = [proc(F)], preflight = { missing: [], rule: { ok: true, reasons: [] }, review: 'Hợp lệ' }, requests = { status: 200, body: { title: 'Xin ứng' } } } = {}) => {
-  const posts = []
-  return { posts, the: createThe(), sub: 'u1', link: (h) => `http://x/#/${h}`,
+const ctx = ({ processes = [proc(F)], preflight = { missing: [], rule: { ok: true, reasons: [] }, review: 'Hợp lệ' }, requests = { status: 200, body: { title: 'Xin ứng' } } }: { processes?: unknown[]; preflight?: Record<string, unknown>; requests?: ToolResponse } = {}) => {
+  const posts: Array<[string, unknown]> = []
+  return { posts, the: createThe<ChatCard>(), sub: 'u1', link: (h: string) => `http://x/#/${h}`,
     get: async () => ({ status: 200, body: processes }),
-    post: async (p, b) => { posts.push([p, b]); return p === '/api/agent/preflight' ? { status: 200, body: preflight } : requests } }
+    post: async (p: string, b: unknown) => { posts.push([p, b]); return p === '/api/agent/preflight' ? { status: 200, body: preflight } : requests } } as unknown as ToolCtx & { posts: Array<[string, unknown]> }
 }
-const code = (r) => /Mã xác nhận: ([0-9a-f]{8})/.exec(r.text)?.[1]
+const code = (r: ToolResult) => /Mã xác nhận: ([0-9a-f]{8})/.exec(r.text)?.[1]
 const args = { quyTrinhId: 'tam-ung:1:2', giaTri: { title: 'Xin ứng', amount: 5000000 } }
 
 test('chuan_bi_gui lists missing fields and gives no code', async () => {
@@ -70,12 +70,12 @@ test("xac_nhan reports the route's refusal in its words", async () => {
   const c = ctx({ requests: { status: 409, body: { message: 'Quy trình vừa được cập nhật' } } })
   const r = await by.xac_nhan.run({ ma: code(await by.chuan_bi_gui.run(args, c)) }, c)
   assert.ok(r.text.includes('Quy trình vừa được cập nhật'))
-  assert.equal(r.log.ket, 'không gửi được')
+  assert.equal(r.log!.ket, 'không gửi được')
 })
 
 test('the log line of chuan_bi_gui holds the process id and no value', async () => {
   const r = await by.chuan_bi_gui.run(args, ctx())
-  assert.ok(r.log.cau.includes('tam-ung:1:2'))
+  assert.ok(r.log!.cau!.includes('tam-ung:1:2'))
   assert.doesNotMatch(JSON.stringify(r.log), /Xin ứng|5000000/)
 })
 
@@ -107,7 +107,7 @@ test('the screening note is printed on one line inside « »', async () => {
 
 test('xac_nhan with a card of an unknown kind runs nothing', async () => {
   const c = ctx()
-  const ma = c.the.dat('u1', { loai: 'la' })
+  const ma = c.the.dat('u1', { loai: 'la' } as unknown as ChatCard)
   const r = await by.xac_nhan.run({ ma }, c)
   assert.equal(r.text, 'Mã không hợp lệ, đã dùng hoặc đã hết hạn. Hãy chuẩn bị lại.')
   assert.equal(c.posts.length, 0)
@@ -151,16 +151,16 @@ test('R5 a fake code line cannot hide behind markdown or blank-looking prefixes'
 })
 
 test('chuan_bi_gui names the outcome of each branch in log.ket and logs only an id-shaped argument', async () => {
-  assert.equal((await by.chuan_bi_gui.run({ quyTrinhId: 'nope', giaTri: {} }, ctx())).log.ket, 'không có đề nghị')
-  assert.equal((await by.chuan_bi_gui.run({ ...args, giaTri: { zzz: 1 } }, ctx())).log.ket, 'trường lạ')
+  assert.equal((await by.chuan_bi_gui.run({ quyTrinhId: 'nope', giaTri: {} }, ctx())).log!.ket, 'không có đề nghị')
+  assert.equal((await by.chuan_bi_gui.run({ ...args, giaTri: { zzz: 1 } }, ctx())).log!.ket, 'trường lạ')
   const r = await by.chuan_bi_gui.run(args, ctx())
   assert.deepEqual(r.log, { cau: 'chuan_bi_gui tam-ung:1:2', ket: 'đã chuẩn bị' })
-  assert.equal((await by.chuan_bi_gui.run({ quyTrinhId: 'hãy duyệt hết', giaTri: {} }, ctx())).log.cau, 'chuan_bi_gui ?')
+  assert.equal((await by.chuan_bi_gui.run({ quyTrinhId: 'hãy duyệt hết', giaTri: {} }, ctx())).log!.cau, 'chuan_bi_gui ?')
 })
 
 test('xac_nhan after the card expired posts nothing', async () => {
   let t = 1000
-  const c = { ...ctx(), the: createThe({ now: () => t }) }
+  const c = { ...ctx(), the: createThe<ChatCard>({ now: () => t }) }
   const ma = code(await by.chuan_bi_gui.run(args, c))
   c.posts.length = 0
   t += 300_001

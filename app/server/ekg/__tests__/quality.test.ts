@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Data quality across departments: a vendor named only by hand is matched by a fixed word rule (diacritics and legal forms
 // out, word overlap), never for a personal source; values the records of one vendor disagree on go to the department whose
 // value differs from the master source.
@@ -7,9 +6,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { recordsOf, resolveVendors } from '../resolve.ts'
 import { proposeMatches, findConflicts, qualityOf } from '../quality.ts'
+import type { RegistryEntry } from '../types.ts'
 
 const VENDOR = { ten: 'Vendor.name', mst: 'Vendor.taxCode', stk: 'Vendor.bankAccount' }
-const REG = [
+const REG: RegistryEntry[] = [
   { view: 'kho_ts', khoa: 'ma', thuc_the: 'Asset', khai_niem: { ten: 'Asset.name', ncc: 'Asset.vendorName', het: 'Asset.expiresAt' },
     nhan: 'Tài sản', phong_ban: 'Kho vận', don_vi: 'kho', ca_nhan: false, goc: [] },
   { view: 'kt_dt', khoa: 'ma', thuc_the: 'Vendor', khai_niem: VENDOR, nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false, goc: [] },
@@ -17,7 +17,7 @@ const REG = [
     goc: ['Vendor.taxCode', 'Vendor.bankAccount'] },
   { view: 'ns_lh', khoa: 'ma', thuc_the: 'Vendor', khai_niem: { ten: 'Vendor.name' }, nhan: 'Liên hệ', phong_ban: 'Phòng Nhân sự', don_vi: 'ns', ca_nhan: true, goc: [] },
 ]
-const ROWS = {
+const ROWS: Record<string, Array<Record<string, unknown>>> = {
   kho_ts: [{ ma: 'TS-1', ten: 'Máy in', ncc: 'An Phat', het: '2028-06-02' }, { ma: 'TS-2', ten: 'Kệ', ncc: 'Thiet bi An Phat', het: '2027-06-09' },
     { ma: 'TS-3', ten: 'Bản quyền', ncc: 'Phan mem Van Khe', het: '2026-11-25' }, { ma: 'TS-4', ten: 'Ghế', ncc: 'Nội thất Hòa Bình', het: '2027-01-01' }],
   kt_dt: [{ ma: 'DT-1', ten: 'CTY PM VAN KHE', mst: '', stk: '190355550001' }, { ma: 'DT-3', ten: 'An Phát (mẫu)', mst: '9900100003', stk: '190355550003' },
@@ -27,7 +27,7 @@ const ROWS = {
     { ma: 'NCC-4', ten: 'Công ty TNHH Quảng cáo Ánh Dương (mẫu)', mst: '9900100004', stk: '1903 5555 0004' }],
   ns_lh: [{ ma: 'X-1', ten: 'Phan mem Van Khe' }],
 }
-const setup = (registry = REG, rows = ROWS) => {
+const setup = (registry: RegistryEntry[] = REG, rows: Record<string, Array<Record<string, unknown>>> = ROWS) => {
   const records = registry.flatMap((e) => recordsOf(e, rows[e.view] ?? []))
   return { records, vendors: resolveVendors(records), registry }
 }
@@ -49,7 +49,7 @@ test('the hand-typed Kho rows match their vendors; a weak overlap, an unknown na
 })
 
 test('candidates rank by share, then Jaccard, then key, at most three', () => {
-  const reg = [
+  const reg: RegistryEntry[] = [
     { view: 'a', khoa: 'ma', thuc_the: 'Asset', khai_niem: { ncc: 'Asset.vendorName' }, nhan: 'A', phong_ban: 'P', don_vi: 'u', ca_nhan: false, goc: [] },
     { view: 'v', khoa: 'ma', thuc_the: 'Vendor', khai_niem: { ten: 'Vendor.name', mst: 'Vendor.taxCode' }, nhan: 'V', phong_ban: 'Q', don_vi: 'w', ca_nhan: false, goc: [] },
   ]
@@ -61,7 +61,7 @@ test('candidates rank by share, then Jaccard, then key, at most three', () => {
 
 test('a confirmed link ends the proposal; a rejected candidate is never proposed again', () => {
   const s = setup()
-  const link = (trang_thai) => [{ view: 'kho_ts', record_id: 'TS-3', vendor_key: 'Vendor:mst:9900100001', trang_thai, nguoi: 'tp.kho' }]
+  const link = (trang_thai: string) => [{ view: 'kho_ts', record_id: 'TS-3', vendor_key: 'Vendor:mst:9900100001', trang_thai, nguoi: 'tp.kho' }]
   assert.equal(proposeMatches({ ...s, links: link('dong-y') }).some((x) => x.subject.id === 'TS-3'), false)
   assert.equal(proposeMatches({ ...s, links: link('tu-choi') }).some((x) => x.subject.id === 'TS-3'), false)
   assert.equal(proposeMatches({ ...s, links: link('tu-choi') }).length, 2, 'the other rows are unaffected')
@@ -107,6 +107,6 @@ test('the items sent to the database: kind, fingerprint, owning unit and title; 
   ])
   assert.equal(items[2].noi_dung.title, 'Xác nhận nhà cung cấp: “Phan mem Van Khe” (Kho vận)')
   assert.equal(items[3].noi_dung.title, 'Dữ liệu lệch: Số tài khoản của Ánh Dương')
-  assert.equal(qualityOf({ registry: REG.map((e) => ({ ...e, goc: [] })), records: ROWS, links: [] }).at(-1).don_vi, 'quan-tri-he-thong',
+  assert.equal(qualityOf({ registry: REG.map((e) => ({ ...e, goc: [] })), records: ROWS, links: [] }).at(-1)!.don_vi, 'quan-tri-he-thong',
     'no master: the system administrator picks the right value')
 })

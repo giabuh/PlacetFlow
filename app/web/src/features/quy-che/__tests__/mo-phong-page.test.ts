@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The simulation frame and its button, rendered to strings.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -38,7 +37,7 @@ test('the result: the headline, the months, each request old level to new with i
 test('the regulation page: the button only on a clause to simulate', async () => {
   const policy = { ma: 'qc', ten: 'Quy chế chi tiêu', phienBan: 2, phienBans: [1, 2], chuaThucThi: [],
     dieu: [{ ref: 'Điều 4', tieuDe: 'Thẩm quyền', noiDung: 'x', lienKet: [], moPhong: true }, { ref: 'Điều 9', tieuDe: 'Lưu trữ', noiDung: 'y', lienKet: [], moPhong: false }] }
-  const html = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['ban-giam-doc'], start: policy }, {}, { [RUN]: async (_l, fn) => fn(), [RELOAD]: ref(0) })
+  const html = await renderSfc('features/quy-che/QuyChe.vue', { userRoles: ['ban-giam-doc'], start: policy }, {}, { [RUN]: async (_l: string, fn: () => unknown) => fn(), [RELOAD]: ref(0) })
   assert.equal(html.match(/>\s*Mô phỏng thay đổi\s*</g)?.length, 1)
   assert.match(html, /aria-label="Mô phỏng thay đổi Điều 4"/)
 })

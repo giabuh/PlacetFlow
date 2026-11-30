@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -29,7 +28,7 @@ test('the example mentions nothing of a school', { skip }, () => {
 })
 
 test('the example CSV headers match the import views', { skip }, () => {
-  const header = (f) => readFileSync(new URL(f, dir), 'utf8').split('\n')[0]
+  const header = (f: string) => readFileSync(new URL(f, dir), 'utf8').split('\n')[0]
   assert.equal(header('don-vi.csv'), 'ma_dv,ten,nhom_truong')
   assert.equal(header('can-bo.csv'), 'ma_cb,ho_ten,don_vi,bo_mon,chuc_vu')
   assert.equal(header('vai-tro.csv'), 'ma,ten,phong_ban')

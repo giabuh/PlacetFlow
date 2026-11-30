@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { convertOldDraft, oldDraftOf, oldWire } from '../model/old-draft.ts'
+import { convertOldDraft, oldDraftOf, oldWire, type ConvertOldDraftAnswer } from '../model/old-draft.ts'
 import { draftKey } from '../model/session.ts'
 import { goiYKey } from '../model/assistant.ts'
+import type { CanvasGraph, StorageLike } from '../model/types.ts'
+
+type AskBody = { spec: Record<string, unknown>; notes: unknown[]; aiCriteria: string[] }
 const emptySpec = () => ({ specVersion: 1, name: '', description: '', department: '', managers: [], starterGroups: [], fields: [], lookups: [], rules: [], approvals: [], document: { template: '' } })
 
-const memory = (initial = {}) => {
-  const data = new Map(Object.entries(initial))
-  return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { data.set(k, v) }, removeItem: (k) => { data.delete(k) } }
+const memory = (initial: Record<string, string> = {}): StorageLike & { data: Map<string, string> } => {
+  const data = new Map<string, string>(Object.entries(initial))
+  return { data, getItem: (k: string) => (data.has(k) ? data.get(k)! : null), setItem: (k: string, v: string) => { data.set(k, v) }, removeItem: (k: string) => { data.delete(k) } }
 }
-const GRAPH = { format: 'placetflow-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [], process: { name: 'Đã chuyển' } }
+const GRAPH = { format: 'placetflow-canvas/1', nodes: [], edges: [], notes: [], tables: [], lookups: [], process: { name: 'Đã chuyển' } } as unknown as CanvasGraph
 const OLD = draftKey('an', 'k', 'thietKe')
 const CANVAS = draftKey('an', 'k', 'canvas')
-const spec = (extra = {}) => ({ ...emptySpec(), name: 'Tên', key: 'k', ...extra })
-const oldDraft = (baseVersion, extra = {}) => JSON.stringify({ spec: spec(), baseVersion, ...extra })
+const spec = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ ...emptySpec(), name: 'Tên', key: 'k', ...extra })
+const oldDraft = (baseVersion: number | null, extra: Record<string, unknown> = {}) => JSON.stringify({ spec: spec(), baseVersion, ...extra })
 const GOIY = { notes: [{ node: 'n1', code: 'cut', params: {} }], aiCriteria: ['c1'] }
-const run = (storage, ask, key = 'k') => convertOldDraft({ storage, username: 'an', key, canvasKey: draftKey('an', key, 'canvas'), ask })
-const answer = () => ({ graph: GRAPH, notes: [{ node: null, code: 'x', params: {} }], aiCriteria: ['a'] })
+const run = (storage: StorageLike | null, ask: (body: AskBody) => Promise<ConvertOldDraftAnswer>, key: string | null = 'k') => convertOldDraft({ storage, username: 'an', key, canvasKey: draftKey('an', key, 'canvas'), ask })
+const answer = (): ConvertOldDraftAnswer => ({ graph: GRAPH, notes: [{ node: null, code: 'x', params: {} }], aiCriteria: ['a'] })
 
 test('oldWire makes text NFC and drops the key only while creating', () => {
   const decomposed = 'Cá'
@@ -29,14 +31,14 @@ test('oldWire makes text NFC and drops the key only while creating', () => {
 
 test('success writes the canvas draft and its notes, then removes both old keys; editing keeps the key', async () => {
   const storage = memory({ [OLD]: oldDraft(4, { overwrites: 3 }), [goiYKey(OLD)]: JSON.stringify(GOIY) })
-  const sent = []
+  const sent: AskBody[] = []
   const result = await run(storage, async (b) => { sent.push(b); return answer() })
   assert.equal(result, 'converted')
   assert.equal(sent[0].spec.key, 'k')
   assert.deepEqual(sent[0].notes, GOIY.notes)
   assert.deepEqual(sent[0].aiCriteria, GOIY.aiCriteria)
-  assert.deepEqual(JSON.parse(storage.getItem(CANVAS)), { graph: GRAPH, baseVersion: 4, overwrites: 3 })
-  assert.deepEqual(JSON.parse(storage.getItem(goiYKey(CANVAS))), { notes: answer().notes, aiCriteria: ['a'] })
+  assert.deepEqual(JSON.parse(storage.getItem(CANVAS)!), { graph: GRAPH, baseVersion: 4, overwrites: 3 })
+  assert.deepEqual(JSON.parse(storage.getItem(goiYKey(CANVAS))!), { notes: answer().notes, aiCriteria: ['a'] })
   assert.equal(storage.getItem(OLD), null)
   assert.equal(storage.getItem(goiYKey(OLD)), null)
 })
@@ -44,11 +46,11 @@ test('success writes the canvas draft and its notes, then removes both old keys;
 test('creating sends no key, and a missing goiY sends empty lists', async () => {
   const old = draftKey('an', null, 'thietKe')
   const storage = memory({ [old]: oldDraft(null) })
-  const sent = []
+  const sent: AskBody[] = []
   assert.equal(await run(storage, async (b) => { sent.push(b); return answer() }, null), 'converted')
   assert.equal('key' in sent[0].spec, false)
   assert.deepEqual([sent[0].notes, sent[0].aiCriteria], [[], []])
-  assert.equal(JSON.parse(storage.getItem(draftKey('an', null, 'canvas'))).baseVersion, null)
+  assert.equal(JSON.parse(storage.getItem(draftKey('an', null, 'canvas'))!).baseVersion, null)
   assert.equal(storage.getItem(old), null)
 })
 
@@ -65,7 +67,7 @@ test('a refused or failed call keeps both old keys and writes nothing', async ()
 
 test('an answer that is not a canvas graph, or a canvas draft that cannot be written, keeps the old draft', async () => {
   const bad = memory({ [OLD]: oldDraft(4) })
-  assert.ok(typeof (await run(bad, async () => ({ graph: { format: 'x' } }))).failed === 'string')
+  assert.ok(typeof (await run(bad, async () => ({ graph: { format: 'x' } } as unknown as ConvertOldDraftAnswer)) as { failed: string }).failed === 'string')
   assert.ok(bad.getItem(OLD))
   const full = memory({ [OLD]: oldDraft(4) })
   full.setItem = (k) => { if (k === CANVAS) throw new Error('đầy') }
@@ -98,7 +100,7 @@ test('no old draft, or a corrupt or non-form one, is none and asks nothing', asy
   assert.equal(await run(shape, ask), 'none')
   assert.equal(await run(null, ask), 'none')
   assert.equal(asked, 0)
-  assert.equal(oldDraftOf(memory({ [OLD]: oldDraft(2) }), 'an', 'k').draft.baseVersion, 2)
+  assert.equal(oldDraftOf(memory({ [OLD]: oldDraft(2) }), 'an', 'k')!.draft.baseVersion, 2)
 })
 
 test('a canvas draft written by another tab while the answer was awaited is kept, and the old draft stays', async () => {

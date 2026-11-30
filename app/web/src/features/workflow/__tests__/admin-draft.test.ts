@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
@@ -14,23 +13,23 @@ register(`data:text/javascript,${encodeURIComponent(`
     if (url.endsWith('/src/core/api.ts')) return { format: 'module', shortCircuit: true, source: 'export const api = (...a) => globalThis.adminApi(...a)' }
     return next(url, context)
   }`)}`)
-let answers = {}
-const calls = []
-globalThis.adminApi = async (path, options = {}) => { calls.push([options.method ?? 'GET', path]); return (answers[path] ?? (() => (path === '/admin/processes' ? [] : ({}))))() }
+let answers: Record<string, () => unknown> = {}
+const calls: [string, string][] = []
+;(globalThis as unknown as { adminApi: (path: string, options?: { method?: string }) => Promise<unknown> }).adminApi = async (path, options = {}) => { calls.push([options.method ?? 'GET', path]); return (answers[path] ?? (() => (path === '/admin/processes' ? [] : ({}))))() }
 
 const KEY = 'placetflow.canvas.an.+moi'
 const stored = (name = 'Của tôi') => { const g = newGraph({ managers: [] }); return JSON.stringify({ graph: { ...g, process: { ...g.process, name } }, baseVersion: null }) }
 
-const items = new Map()
-globalThis.localStorage = { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, v), removeItem: (k) => items.delete(k) }
+const items = new Map<string, string>()
+globalThis.localStorage = { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => items.set(k, v), removeItem: (k: string) => items.delete(k) } as unknown as Storage
 afterEach(() => { failures.length = 0; items.clear(); answers = {}; calls.length = 0 })
 
-const failures = []
+const failures: string[] = []
 async function open() {
-  const navigated = []
+  const navigated: unknown[][] = []
   const page = await mountSfc('features/workflow/Admin.vue', {
     spec: null, username: 'an', roles: [], busy: '',
-    provide: { [NAVIGATE]: (...a) => navigated.push(a), [RUN]: async (_label, fn) => { try { await fn() } catch (e) { failures.push(e.message) } }, [RELOAD]: ref(0) },
+    provide: { [NAVIGATE]: (...a: unknown[]) => navigated.push(a), [RUN]: async (_label: string, fn: () => Promise<unknown> | unknown) => { try { await fn() } catch (e) { failures.push((e as Error).message) } }, [RELOAD]: ref(0) },
   })
   return { page, navigated }
 }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Decision black box (spec 3, C4): list and check the sealed decisions the viewer may read, and the organization as of a date.
 import QRCode from 'qrcode'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { Ctx } from '../index.ts'
+import type { AuthUser } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { orDown } from './gateway-errors.ts'
 import { processName } from '../workflow/forms.ts'
@@ -11,37 +13,53 @@ import { managersOf } from '../workflow/definitions.ts'
 import { vnToday } from './dates.ts'
 import { theoGoiY } from '../tro-ly/goi-y.ts'
 import { SYSTEM_ADMIN } from '../org/users.ts'
+import type {
+  GwClient,
+  HopDenChoResponse,
+  HopDenDetailResponse,
+  HopDenListResponse,
+  HopDenPendingItem,
+  HopDenStatus,
+  HopDenTheoGoiYResponse,
+  LogFnLike,
+  LogLike,
+  ProcessDefinitionSummary,
+  RequestSeal,
+  SealCheckRow,
+  TheoNgayResponse,
+} from './types.ts'
 
 const enc = encodeURIComponent
 const PAGE = 30
 const NOT_FOUND = 'Không tìm thấy hồ sơ quyết định này'
 // Where the QR leads: the record page inside the app, which asks for sign-in.
-export const canCuUrl = (seq, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080') => `${publicUrl.replace(/\/+$/, '')}/#/hop-den/${seq}`
+export const canCuUrl = (seq: number | string, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080'): string => `${publicUrl.replace(/\/+$/, '')}/#/hop-den/${seq}`
 const BAD_DATE = 'Ngày không hợp lệ'
 const DOWN_DATE = 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau'
 const ROLES = ['ban-giam-doc', 'quan-tri-quy-trinh']
 const FORBIDDEN = 'Chỉ ban giám đốc và quản trị quy trình được dùng chức năng này'
 
 // Leaders and process admins only; the digital twin and the time-travel screen share it.
-export function guard(req) {
+export function guard(req: { user: { roles: string[] } }): void {
   if (!ROLES.some((r) => req.user.roles.includes(r))) throw new HttpError(403, FORBIDDEN)
 }
 
 // A PostgREST list value is double-quoted so a comma or parenthesis in a name cannot split it.
-const encAll = (s) => enc(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
-const quoted = (s) => encAll(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
+const encAll = (s: string): string => enc(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+const quoted = (s: unknown): string => encAll(`"${String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
 
 // A seal is sound only when all three checks of api.kiem_hop_den hold.
-export const sealOk = (k) => Boolean(k && k.bam_khop && k.so_khop && k.chuoi_khop)
+export const sealOk = (k: SealCheckRow | null | undefined): boolean => Boolean(k && k.bam_khop && k.so_khop && k.chuoi_khop)
 
-export const kiem = (gw, svc, seq) => gw(svc, '/data/rpc/kiem_hop_den', { method: 'POST', body: { p: { seq } } })
+export const kiem = (gw: GwClient, svc: string, seq: number | string): Promise<SealCheckRow | null> =>
+  gw(svc, '/data/rpc/kiem_hop_den', { method: 'POST', body: { p: { seq } } }) as Promise<SealCheckRow | null>
 
 // The seals of one request for its tracking page: no body, only whether each still checks out.
 // A failed read never fails the page: no seals, or a seal that does not check out, and a warning.
-export async function sealsOf(gw, svc, pid, log) {
-  let rows
+export async function sealsOf(gw: GwClient, svc: string, pid: string, log?: LogLike & { warn: LogFnLike }): Promise<RequestSeal[]> {
+  let rows: Array<{ seq: number; at: string; quyet_dinh: string }>
   try {
-    rows = await gw(svc, `/data/hop_den?select=seq,at,quyet_dinh&process_instance_id=eq.${enc(pid)}&order=seq`)
+    rows = await gw(svc, `/data/hop_den?select=seq,at,quyet_dinh&process_instance_id=eq.${enc(pid)}&order=seq`) as Array<{ seq: number; at: string; quyet_dinh: string }>
   } catch (err) {
     log?.warn({ err, pid }, 'decision seals unavailable')
     return []
@@ -50,49 +68,79 @@ export async function sealsOf(gw, svc, pid, log) {
     ok: sealOk(await kiem(gw, svc, r.seq).catch((err) => { log?.warn({ err, pid, seq: r.seq }, 'decision seal check failed'); return null })) })))
 }
 // A real calendar date: build it from its parts and compare them back.
-export const realDate = (s) => {
+export const realDate = (s: string): boolean => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
   if (!m) return false
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
 }
 
-export const latestDefinitions = async (gw, svc) =>
-  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+export const latestDefinitions = async (gw: GwClient, svc: string): Promise<ProcessDefinitionSummary[]> =>
+  (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name') as { data: ProcessDefinitionSummary[] }).data.filter((d) => !isSystemProcess(d.key))
 
 // One rule for a capped Flowable read: limited when its total exceeds the page size, or (no total) when the page came back full.
-export const isLimited = (read, size) => (read.total == null ? read.data.length >= size : read.total > size)
+export const isLimited = (read: { data: unknown[]; total?: number | null }, size: number): boolean => (read.total == null ? read.data.length >= size : read.total > size)
 
 // The keys of the processes the user manages, among the latest non-system definitions (also scopes the live screen).
-export async function managedKeys(defs, definitionXml, svc, user) {
+export async function managedKeys(defs: ProcessDefinitionSummary[], definitionXml: Ctx['definitionXml'], svc: string, user: Pick<AuthUser, 'roles'>): Promise<string[]> {
   const all = await Promise.all(defs.map(async (d) => ({ key: d.key, managers: managersOf(await definitionXml(svc, d.id)) })))
   return all.filter((p) => manages(user.roles, p.managers)).map((p) => p.key)
 }
 
-export function hopDenRoutes(app, ctx) {
+type HopDenListRow = {
+  seq: number
+  at: string
+  process_instance_id: string
+  quy_trinh: string
+  quyet_dinh: string
+  nguoi: string
+  title?: string | null
+  level?: string | null
+  name?: string | null
+}
+
+type HopDenFullRow = {
+  seq: number
+  at: string
+  process_instance_id: string
+  quy_trinh: string
+  quyet_dinh: string
+  nguoi: string
+  noi_dung?: {
+    decidedAt?: string
+    request?: { title?: string | null }
+    decider?: { name?: string }
+    step?: unknown
+    xacThuc?: unknown
+    thietBi?: unknown
+    [key: string]: unknown
+  } | null
+}
+
+export function hopDenRoutes(app: FastifyInstance, ctx: Ctx): void {
 const { gw, bffToken, definitionXml, hopDenOutbox } = ctx
 
 // The PostgREST filter for what the viewer may read: null = everything, '' = nothing, else `or=(...)`.
 // Its decider, the leaders, and administrators of the process (as /api/overview's admin scope).
-async function readable(svc, user) {
+async function readable(svc: string, user: AuthUser): Promise<{ filter: string | null; names: Map<string, string> }> {
   if (user.roles.includes('ban-giam-doc')) return { filter: null, names: await names(svc) }
   const defs = await definitions(svc)
   const admin = user.roles.includes('quan-tri-quy-trinh')
     ? await managedKeys(defs, definitionXml, svc, user)
     : []
   const parts = [`nguoi.eq.${quoted(user.username)}`, ...(admin.length ? [`quy_trinh.in.(${admin.map(quoted).join(',')})`] : [])]
-  return { filter: `or=(${parts.join(',')})`, names: new Map(defs.map((d) => [d.key, processName(d)])) }
+  return { filter: `or=(${parts.join(',')})`, names: new Map(defs.map((d) => [d.key, processName(d) as string])) }
 }
-const definitions = (svc) => latestDefinitions(gw, svc)
-const names = async (svc) => new Map((await definitions(svc)).map((d) => [d.key, processName(d)]))
+const definitions = (svc: string): Promise<ProcessDefinitionSummary[]> => latestDefinitions(gw, svc)
+const names = async (svc: string): Promise<Map<string, string>> => new Map((await definitions(svc)).map((d) => [d.key, processName(d) as string]))
 
-app.get('/api/hop-den', async (req) => {
-  const cursor = req.query.cursor
+app.get('/api/hop-den', async (req: FastifyRequest): Promise<HopDenListResponse> => {
+  const cursor = (req.query as { cursor?: unknown }).cursor
   if (cursor !== undefined && !/^\d{1,15}$/.test(String(cursor))) throw new HttpError(400, 'Con trỏ không hợp lệ')
   const svc = await bffToken()
   const { filter, names } = await readable(svc, req.user)
   const select = 'seq,at,process_instance_id,quy_trinh,quyet_dinh,nguoi,title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name'
-  const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor)}` : ''}${filter ? `&${filter}` : ''}`)
+  const rows = await gw(svc, `/data/hop_den?select=${select}&order=seq.desc&limit=${PAGE + 1}${cursor !== undefined ? `&seq=lt.${enc(cursor as string)}` : ''}${filter ? `&${filter}` : ''}`) as HopDenListRow[]
   const page = rows.slice(0, PAGE)
   return { items: page.map((r) => ({ seq: r.seq, at: r.at, processInstanceId: r.process_instance_id, process: names.get(r.quy_trinh) ?? r.quy_trinh,
     title: r.title ?? null, decision: r.quyet_dinh, by: { username: r.nguoi, name: r.name ?? r.nguoi }, level: r.level ?? null })),
@@ -100,25 +148,25 @@ app.get('/api/hop-den', async (req) => {
 })
 
 // How often the reviewers followed the assistant's suggestion, over the records this viewer may read.
-app.get('/api/hop-den/theo-goi-y', async (req) => {
+app.get('/api/hop-den/theo-goi-y', async (req: FastifyRequest): Promise<HopDenTheoGoiYResponse> => {
   const svc = await bffToken()
   const { filter } = await readable(svc, req.user)
-  const rows = await gw(svc, `/data/hop_den?select=quyet_dinh,muc:noi_dung->impact->goiY->>muc${filter ? `&${filter}` : ''}`)
-  const followed = rows.map((r) => theoGoiY(r.muc, r.quyet_dinh)).filter((x) => x !== null)
+  const rows = await gw(svc, `/data/hop_den?select=quyet_dinh,muc:noi_dung->impact->goiY->>muc${filter ? `&${filter}` : ''}`) as Array<{ quyet_dinh: string; muc: string | null }>
+  const followed = rows.map((r) => theoGoiY(r.muc as string | undefined, r.quyet_dinh)).filter((x: boolean | null) => x !== null)
   return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
 })
 
 // Pending & reconciling decision seals awaiting recovery (when Flowable response dropped or ghi_hop_den failed).
 // Leaders and system admins see all; process admins see their managed processes (or their own decisions).
-app.get('/api/hop-den/cho', async (req) => {
+app.get('/api/hop-den/cho', async (req: FastifyRequest): Promise<HopDenChoResponse> => {
   const roles = req.user.roles ?? []
   const seesAll = roles.includes('ban-giam-doc') || roles.includes(SYSTEM_ADMIN)
   const isProcAdmin = roles.includes('quan-tri-quy-trinh')
   if (!seesAll && !isProcAdmin) throw new HttpError(403, 'Chỉ ban giám đốc, quản trị quy trình hoặc quản trị hệ thống được xem hàng chờ niêm phong')
-  const [all, meta] = hopDenOutbox
+  const [all, meta]: [HopDenPendingItem[], HopDenStatus] = hopDenOutbox
     ? await Promise.all([hopDenOutbox.listPending(), hopDenOutbox.status()])
     : [[], { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null }]
-  let items = all
+  let items: HopDenPendingItem[] = all
   if (!seesAll) {
     const svc = await bffToken()
     const allowed = new Set(await managedKeys(await definitions(svc), definitionXml, svc, req.user))
@@ -129,11 +177,11 @@ app.get('/api/hop-den/cho', async (req) => {
   return { pending, reconciling, total: items.length, oldestAt: items[0]?.capturedAt ?? null, oldestAgeMs: items[0]?.ageMs ?? null, lastRecoveredAt: meta.lastRecoveredAt, items }
 })
 
-app.get('/api/hop-den/:seq', async (req) => {
-  if (!/^\d{1,15}$/.test(req.params.seq)) throw new HttpError(404, NOT_FOUND)
+app.get('/api/hop-den/:seq', async (req: FastifyRequest): Promise<HopDenDetailResponse> => {
+  if (!/^\d{1,15}$/.test((req.params as { seq: string }).seq)) throw new HttpError(404, NOT_FOUND)
   const svc = await bffToken()
   const { filter, names } = await readable(svc, req.user)
-  const [row] = await gw(svc, `/data/hop_den?select=*&seq=eq.${req.params.seq}${filter ? `&${filter}` : ''}`)
+  const [row] = await gw(svc, `/data/hop_den?select=*&seq=eq.${(req.params as { seq: string }).seq}${filter ? `&${filter}` : ''}`) as HopDenFullRow[]
   const check = row && await kiem(gw, svc, row.seq)
   if (!check) throw new HttpError(404, NOT_FOUND)
   const body = row.noi_dung ?? {}
@@ -144,13 +192,13 @@ app.get('/api/hop-den/:seq', async (req) => {
 })
 
 // The organization at a date and today, both read with the user's own token (row-level security decides what they see).
-app.get('/api/theo-ngay', async (req) => {
+app.get('/api/theo-ngay', async (req: FastifyRequest): Promise<TheoNgayResponse> => {
   guard(req)
-  const ngay = req.query.ngay
+  const ngay = (req.query as { ngay?: unknown }).ngay
   const valid = typeof ngay === 'string' && realDate(ngay)
   const today = vnToday()
   if (!valid || ngay < '2000-01-01' || ngay > today) throw new HttpError(400, BAD_DATE)
-  const at = (d) => gw(req.user.token, '/data/rpc/ekg_tai_ngay', { method: 'POST', body: { p: { ngay: d } } })
+  const at = (d: string): Promise<unknown> => gw(req.user.token, '/data/rpc/ekg_tai_ngay', { method: 'POST', body: { p: { ngay: d } } })
   const [atDate, homNay] = await orDown(DOWN_DATE, () => Promise.all([at(ngay), at(today)]), BAD_DATE)
   return { ngay: atDate, homNay }
 })

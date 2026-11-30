@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- How to connect Claude or ChatGPT to the MCP door (#/ket-noi-ai): the address, the client id, the steps, and what the door does and does not do. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref } from 'vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -10,8 +9,8 @@ import { t } from '../../core/terms.ts'
 const CLIENT_ID = 'placetflow-mcp'
 const address = `${location.origin}/mcp`
 const copied = ref('')
-let timer
-const copy = async (text) => {
+let timer: ReturnType<typeof setTimeout> | undefined
+const copy = async (text: string) => {
   try {
     await navigator.clipboard.writeText(text)
     copied.value = text

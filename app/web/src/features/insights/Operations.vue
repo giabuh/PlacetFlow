@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Operations board (K15, #/van-hanh): Kanban columns of open cases per process. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, inject, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, inject, watch, onMounted, nextTick, type PropType } from 'vue'
+import type { AnalyzableProcess, OperationsBoardResponse, OperationsProcessResponse } from '../../../../server/insights/types.ts'
+import type { ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
 import { showTarget } from '../../core/target.ts'
 import { api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
@@ -19,31 +20,31 @@ import DuongDi from '../thay-doi/DuongDi.vue'
 
 // leader: leaders and process admins also see Đường đi thực tế (GET /api/thay-doi/:key/duong-di answers only them).
 // paths: a loaded answer to show first (the render tests feed it).
-const props = defineProps({ busy: String, leader: Boolean, paths: Object })
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
-const route = inject(ROUTE)
+const props = defineProps({ busy: String, leader: Boolean, paths: Object as PropType<ThayDoiDuongDiResponse | null> })
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
+const route = inject(ROUTE)!
 
-const processes = ref([])
+const processes = ref<AnalyzableProcess[]>([])
 const loadedList = ref(false)
-const board = ref(null)
+const board = ref<OperationsBoardResponse | null>(null)
 const loadError = ref('')
 
 const selectedKey = computed(() => pickProcessKey(processes.value, route.value.query['quy-trinh']))
 
 // Đường đi thực tế of the selected process's latest version, opened on demand; another process closes it.
-const paths = ref(props.paths ?? null)
+const paths = ref<ThayDoiDuongDiResponse | null>(props.paths ?? null)
 const showPaths = () => run('Đang tải…', async () => {
   const key = selectedKey.value
-  const found = await api(`/thay-doi/${encodeURIComponent(key)}/duong-di`)
+  const found = await api<ThayDoiDuongDiResponse>(`/thay-doi/${encodeURIComponent(key)}/duong-di`)
   if (key === selectedKey.value) paths.value = found
 })
 
-async function fetchBoard(key) {
+async function fetchBoard(key: string) {
   board.value = null
   paths.value = null
   if (!key) return
-  board.value = await api(`/operations/${encodeURIComponent(key)}`)
+  board.value = await api<OperationsBoardResponse>(`/operations/${encodeURIComponent(key)}`)
   // A bulletin card about a step opens here with ?buoc=<step>: the page lands on that column once.
   const step = route.value.query.buoc
   if (step && !landed) { landed = true; await nextTick(); showTarget(`buoc-${step}`) }
@@ -53,25 +54,25 @@ let landed = false
 const loadAll = () => run('Đang tải…', async () => {
   loadError.value = ''
   try {
-    const list = await api('/operations')
+    const list = await api<OperationsProcessResponse>('/operations')
     processes.value = Array.isArray(list) ? list : []
     loadedList.value = true
     await fetchBoard(pickProcessKey(processes.value, route.value.query['quy-trinh']))
   } catch (e) {
-    loadError.value = e?.message || 'Không tải được dữ liệu'
+    loadError.value = (e as Error)?.message || 'Không tải được dữ liệu'
   }
 })
 
-const loadSelected = (key) => run('Đang tải…', async () => {
+const loadSelected = (key: string) => run('Đang tải…', async () => {
   loadError.value = ''
   try {
     await fetchBoard(key)
   } catch (e) {
-    loadError.value = e?.message || 'Không tải được dữ liệu'
+    loadError.value = (e as Error)?.message || 'Không tải được dữ liệu'
   }
 })
 
-function onSelect(key) {
+function onSelect(key: string) {
   navigate('operations', {}, { 'quy-trinh': key })
   loadSelected(key)
 }
@@ -82,7 +83,7 @@ function retry() {
 }
 
 onMounted(loadAll)
-watch(inject(RELOAD), loadAll)
+watch(inject(RELOAD)!, loadAll)
 </script>
 
 <template>

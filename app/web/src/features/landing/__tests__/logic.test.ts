@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -38,7 +37,7 @@ test('matchAnswer answers a suggested question and falls back otherwise', () => 
 })
 
 test('curveOf joins two nodes and bows out around a node in between', () => {
-  const node = (id, x, y) => ({ id, x, y, ...sizeOf(id) })
+  const node = (id: string, x: number, y: number) => ({ id, x, y, ...sizeOf(id) })
   const [a, b, c] = [node('a', 100, 50), node('b', 100, 300), node('c', 100, 170)]
   assert.match(curveOf(a, b, [a, b]).d, /^M100,50 C100,50 100,300 100,300$/)
   assert.match(curveOf(a, b, [a, b, c]).d, /C-10,50 -10,300/)
@@ -46,9 +45,9 @@ test('curveOf joins two nodes and bows out around a node in between', () => {
 
 test('the sample adds the school sector and accounts; the clean content has neither', () => {
   const all = withSample(PF, mau)
-  assert.ok(all.sectors.truong.runs.length && all.graph.truong && all.sectors.dn.roles.length)
-  assert.equal(all.sectors.dn.chat.find((c) => c.lock).lock, 'tp.mkt')
-  assert.match(all.processes['mua-sam'].steps[0].who, /nv\.mkt/)
+  assert.ok(all.sectors.truong.runs.length && all.graph.truong && all.sectors.dn.roles!.length)
+  assert.equal(all.sectors.dn.chat.find((c) => c.lock)!.lock, 'tp.mkt')
+  assert.match(all.processes['mua-sam'].steps![0].who, /nv\.mkt/)
   const clean = enterpriseOnly(PF)
   assert.equal(clean.sectors.truong, undefined)
   assert.equal(clean.sectors.dn.roles, undefined)

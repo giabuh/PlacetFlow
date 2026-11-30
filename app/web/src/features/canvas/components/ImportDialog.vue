@@ -1,29 +1,32 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- "Nạp / Xuất gói" (spec §5.9, §8.5). `ask(path, body)` does the call (api.js cannot load in a test). With `entryId` it is the picker of one
+<!-- "Nạp / Xuất gói" (spec §5.9, §8.5). `ask(path, body)` does the call (api.ts cannot load in a test). With `entryId` it is the picker of one
      "?" chip. `inline` is for a test, as in DeployDialog. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch, type PropType } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { t } from '../../../core/terms.ts'
 import { control } from '../../../ui/classes.ts'
-import { readPicked } from '../model/zip-read.ts'
+import { readPicked, type PickedFile } from '../model/zip-read.ts'
 import { choicesFor, labelOfKind, mappingOf, validKey } from '../model/import-state.ts'
+import type { CanvasCatalog, CanvasGraph, CanvasUnresolved } from '../model/types.ts'
+import type { ImportAnswer } from './types.ts'
+
+type AskPostFn = (path: string, body: unknown) => Promise<unknown>
 
 const props = defineProps({
-  open: Boolean, graph: { type: Object, required: true }, catalog: { type: Object, required: true },
-  ask: { type: Function, required: true }, entryId: { type: String, default: '' }, inline: Boolean,
+  open: Boolean, graph: { type: Object as PropType<CanvasGraph>, required: true }, catalog: { type: Object as PropType<CanvasCatalog>, required: true },
+  ask: { type: Function as PropType<AskPostFn>, required: true }, entryId: { type: String, default: '' }, inline: Boolean,
   // An import the screen already read (the start card's files), shown as if picked here.
-  answer: { type: Object, default: null },
+  answer: { type: Object as PropType<ImportAnswer | null>, default: null },
 })
 const emit = defineEmits(['open', 'close'])
 
-const result = shallowRef(props.answer)
-const picks = reactive({})
-const badKey = reactive({})
+const result = shallowRef<ImportAnswer | null>(props.answer)
+const picks = reactive<Record<string, string>>({})
+const badKey = reactive<Record<string, boolean>>({})
 const error = ref('')
 const busy = ref(false)
 const exportError = ref('')
@@ -39,36 +42,36 @@ const entries = computed(() => {
 const clear = () => { for (const k of Object.keys(picks)) delete picks[k]; for (const k of Object.keys(badKey)) delete badKey[k] }
 // Full mode's picks belong to `result`, not to the screen's graph; one entry's pick can go stale with the graph.
 watch(() => [props.entryId, props.entryId ? props.graph : null], clear)
-const choices = (u) => choicesFor(u, current.value.graph, props.catalog)
-const labelOf = (u) => (u.kind === 'key' ? picks[u.id] : choices(u).find((c) => c.value === picks[u.id])?.label)
+const choices = (u: CanvasUnresolved): { value: string; label: string }[] => choicesFor(u, current.value!.graph, props.catalog)
+const labelOf = (u: CanvasUnresolved) => (u.kind === 'key' ? picks[u.id] : choices(u).find((c) => c.value === picks[u.id])?.label)
 
-const pick = (u, value) => {
+const pick = (u: CanvasUnresolved, value: string) => {
   const bad = u.kind === 'key' && value !== '' && !validKey(value)
   badKey[u.id] = bad
   picks[u.id] = bad ? '' : value
 }
-const run = async (work) => {
+const run = async (work: () => Promise<void>) => {
   busy.value = true
   error.value = ''
-  try { await work() } catch (e) { error.value = e.message } finally { busy.value = false }
+  try { await work() } catch (e) { error.value = (e as Error).message } finally { busy.value = false }
 }
-const load = (files) => run(async () => {
+const load = (files: ArrayLike<File>) => run(async () => {
   result.value = null
   clear()
-  const out = await props.ask('/admin/canvas/import', { files: await readPicked(Array.from(files)) })
+  const out = await props.ask('/admin/canvas/import', { files: await readPicked(Array.from(files) as unknown as PickedFile[]) }) as ImportAnswer
   result.value = { graph: out.graph, diagram: out.diagram ?? null }
 })
-const fileInput = ref(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 const picked = ref('')
 const dragging = ref(false)
-const named = (files) => { picked.value = Array.from(files).map((f) => f.name).join(', ') }
-const onFiles = (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; named(files); return load(files) }
-const onDrop = (e) => { e.preventDefault(); dragging.value = false; named(e.dataTransfer?.files ?? []); load(e.dataTransfer?.files ?? []) }
+const named = (files: ArrayLike<{ name: string }>) => { picked.value = Array.from(files).map((f) => f.name).join(', ') }
+const onFiles = (e: Event) => { const files = Array.from((e.target as HTMLInputElement).files ?? []); (e.target as HTMLInputElement).value = ''; named(files); return load(files) }
+const onDrop = (e: DragEvent) => { e.preventDefault(); dragging.value = false; named(e.dataTransfer?.files ?? []); load(e.dataTransfer?.files ?? []) }
 const openIt = () => run(async () => {
-  let { graph, diagram } = current.value
+  let { graph, diagram } = current.value!
   const ids = new Set(entries.value.map((u) => u.id))
   const mapping = mappingOf(Object.fromEntries(Object.entries(picks).filter(([k]) => ids.has(k))))
-  if (Object.keys(mapping).length) graph = (await props.ask('/admin/canvas/remap', { graph, mapping })).graph
+  if (Object.keys(mapping).length) graph = (await props.ask('/admin/canvas/remap', { graph, mapping }) as { graph: CanvasGraph }).graph
   emit('open', { graph, diagram })
 })
 const download = async () => {
@@ -76,7 +79,7 @@ const download = async () => {
   exporting.value = true
   exportError.value = ''
   try {
-    const blob = await props.ask('/admin/canvas/export', { graph: props.graph })
+    const blob = await props.ask('/admin/canvas/export', { graph: props.graph }) as Blob
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -85,7 +88,7 @@ const download = async () => {
     a.click()
     a.remove()
     setTimeout(() => URL.revokeObjectURL(url), 0)
-  } catch (e) { exportError.value = e.message } finally { exporting.value = false }
+  } catch (e) { exportError.value = (e as Error).message } finally { exporting.value = false }
 }
 const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá trị' : 'Nạp / Xuất gói', confirmLabel: 'Xong', busy: busy.value, onClose: () => emit('close'), onConfirm: () => emit('close') })
 </script>
@@ -116,7 +119,7 @@ const dialog = () => ({ open: props.open, title: props.entryId ? 'Thay giá tr�
         <div v-for="u in entries" :key="u.id" class="flex flex-col gap-1 rounded-button border border-smoke p-2.5">
           <p class="text-body"><span class="font-medium">{{ labelOfKind(u.kind) }}</span>: {{ u.value }}</p>
           <template v-if="u.kind === 'key'">
-            <input :id="`imp-pick-${u.id}`" :class="control" maxlength="20" :placeholder="`Mã ${t('quyTrinh')}`" :value="picks[u.id] ?? ''" @change="pick(u, $event.target.value)" />
+            <input :id="`imp-pick-${u.id}`" :class="control" maxlength="20" :placeholder="`Mã ${t('quyTrinh')}`" :value="picks[u.id] ?? ''" @change="pick(u, ($event.target as HTMLInputElement).value)" />
             <p v-if="badKey[u.id]" class="text-small text-red">{{ `Mã ${t('quyTrinh')} chỉ gồm chữ thường không dấu, số và dấu gạch ngang, tối đa 20 ký tự` }}</p>
           </template>
           <p v-else-if="!choices(u).length" class="text-small text-fog">Không có lựa chọn phù hợp trong hệ thống này</p>

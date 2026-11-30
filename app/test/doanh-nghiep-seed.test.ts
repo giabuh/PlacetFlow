@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The enterprise seed (app/data/doanh-nghiep/seed.mts): the committed SQL and CSV are exactly what it writes, and the planted
 // patterns the EKG demo relies on are there.
 import { test } from 'node:test'
@@ -11,9 +10,9 @@ import { foldText } from '../server/ekg/embed.ts'
 import { lessonsOf } from '../server/ekg/bai-hoc.ts'
 import { NOW, UNITS, STAFF, ACCOUNTS, CONTACTS, VENDORS, PAYEES, CATEGORIES, ASSETS, BUDGETS, STAGED, history, seedSql, ekgSql, historyCsv, troLySql, quyCheSql, quyCheText, QUY_CHE_LINKS } from '../data/doanh-nghiep/seed.mts'
 
-const file = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
-const digits = (v) => String(v).replace(/\D/g, '')
-const phone = (v) => (String(v).trim().startsWith('+84') ? '0' + digits(v).slice(2) : digits(v))
+const file = (p: string): string => readFileSync(new URL(p, import.meta.url), 'utf8')
+const digits = (v: unknown): string => String(v).replace(/\D/g, '')
+const phone = (v: unknown): string => (String(v).trim().startsWith('+84') ? '0' + digits(v).slice(2) : digits(v))
 const rows = history()
 
 test('the committed SQL seed and CSV are what the generator writes (run node app/data/doanh-nghiep/seed.mts)', () => {
@@ -56,8 +55,8 @@ test('about twelve months of history, all before NOW', () => {
 test('Marketing approved 510 000 000 đ of its 600 000 000 đ in 2026, faster each month', () => {
   const mkt = rows.filter((r) => r.don_vi === 'mkt' && r.ket_qua === 'duyet' && r.ngay >= '2026-01-01')
   assert.equal(mkt.reduce((s, r) => s + r.so_tien, 0), 510_000_000)
-  assert.equal(BUDGETS.find((b) => b.don_vi === 'mkt' && b.nam === 2026).han_muc, 600_000_000)
-  const month = (m) => mkt.filter((r) => r.ngay.slice(5, 7) === m).reduce((s, r) => s + r.so_tien, 0)
+  assert.equal(BUDGETS.find((b) => b.don_vi === 'mkt' && b.nam === 2026)!.han_muc, 600_000_000)
+  const month = (m: string) => mkt.filter((r) => r.ngay.slice(5, 7) === m).reduce((s, r) => s + r.so_tien, 0)
   assert.ok(month('10') > month('06') && month('06') > month('01'))
 })
 
@@ -70,21 +69,21 @@ test('the design-software renewals: three approved, each followed by one about 2
 })
 
 test('the staged vendor shares its phone with an employee outside Marketing', () => {
-  const vendor = VENDORS.find((v) => v.mst === STAGED.vendorTaxCode)
+  const vendor = VENDORS.find((v) => v.mst === STAGED.vendorTaxCode)!
   const twins = CONTACTS.filter((c) => phone(c.sdt) === phone(vendor.sdt))
   assert.deepEqual(twins.map((c) => c.ma_cb), ['NV-KD-03'])
-  assert.notEqual(STAFF.find((s) => s.ma_cb === 'NV-KD-03').don_vi, 'mkt')
+  assert.notEqual(STAFF.find((s) => s.ma_cb === 'NV-KD-03')!.don_vi, 'mkt')
 })
 
 test('one vendor three ways: tax code in Mua hàng, bank account only in Kế toán, a typed name in Kho', () => {
-  const vendor = VENDORS.find((v) => v.mst === STAGED.vendorTaxCode)
-  const payee = PAYEES.find((p) => digits(p.stk) === digits(vendor.stk))
+  const vendor = VENDORS.find((v) => v.mst === STAGED.vendorTaxCode)!
+  const payee = PAYEES.find((p) => digits(p.stk) === digits(vendor.stk))!
   assert.equal(payee.mst, '')
   assert.ok(ASSETS.some((a) => /van khe/i.test(a.ncc_ghi_tay)))
 })
 
 test('the licence Kho renews expires 24 days after any install: its SQL dates follow current_date, the others stay fixed', () => {
-  const ts003 = ASSETS.find((a) => a.ma_ts === 'TS-003')
+  const ts003 = ASSETS.find((a) => a.ma_ts === 'TS-003')!
   assert.deepEqual([ts003.ngay_mua, ts003.het_bao_hanh], ['2025-11-25', '2026-11-25'], 'on NOW the demo guard sees these dates')
   assert.match(seedSql(), /\('TS-003', [^\n]*, current_date - 341, current_date \+ 24\)/)
   assert.match(seedSql(), /\('TS-001', [^\n]*'2026-06-02', '2028-06-02'\)/)
@@ -92,8 +91,8 @@ test('the licence Kho renews expires 24 days after any install: its SQL dates fo
 
 test('planted inconsistencies: a budget for a unit HR does not have; tp.kho is in Mua hàng but holds the Kho head role', () => {
   assert.ok(BUDGETS.some((b) => !UNITS.some((u) => u.ma_dv === b.don_vi)))
-  assert.equal(STAFF.find((s) => s.ma_cb === 'tp.kho').don_vi, 'mh')
-  assert.ok(ACCOUNTS.find((a) => a.username === 'tp.kho').roles.includes('tp-kho'))
+  assert.equal(STAFF.find((s) => s.ma_cb === 'tp.kho')!.don_vi, 'mh')
+  assert.ok(ACCOUNTS.find((a) => a.username === 'tp.kho')!.roles.includes('tp-kho'))
 })
 
 test('a split purchase under the Kho head threshold', () => {
@@ -121,7 +120,7 @@ test('every reference resolves: units, categories, vendors, submitters', () => {
 })
 
 test('the enterprise realm holds exactly the ACCOUNTS', { skip: existsSync(new URL('../../platform/keycloak/realm-doanh-nghiep.json', import.meta.url)) ? false : 'platform/ is outside the Docker build context' }, () => {
-  const realm = JSON.parse(file('../../platform/keycloak/realm-doanh-nghiep.json'))
+  const realm = JSON.parse(file('../../platform/keycloak/realm-doanh-nghiep.json')) as { users: Array<{ username: string; serviceAccountClientId?: string; realmRoles: string[] }> }
   const users = realm.users.filter((u) => !u.serviceAccountClientId).map((u) => ({ username: u.username, roles: u.realmRoles.filter((r) => r !== 'default-roles-placetflow').sort() }))
   assert.deepEqual(users.sort((a, b) => a.username.localeCompare(b.username)),
     ACCOUNTS.map((a) => ({ ...a, roles: [...a.roles].sort() })).sort((a, b) => a.username.localeCompare(b.username)))
@@ -133,8 +132,8 @@ test('fictional names only', () => {
 
 // The lessons demo (EKG spec 5, C6): ten sent-back mua-sam thiet-bi requests appended after the 570 coded rows.
 const OLD_CSV_SHA256 = '5ab62c517d5afa90303d7438794929e7e049987bb8314fee4f0d1377a73bae55'
-const tokens = (t) => new Set(foldText(t).split(' '))
-const jaccard = (a, b) => { const x = tokens(a); const y = tokens(b); return [...x].filter((w) => y.has(w)).length / new Set([...x, ...y]).size }
+const tokens = (t: string): Set<string> => new Set(foldText(t).split(' '))
+const jaccard = (a: string, b: string): number => { const x = tokens(a); const y = tokens(b); return [...x].filter((w) => y.has(w)).length / new Set([...x, ...y]).size }
 const planted = rows.slice(570, 580)
 
 test('the 570 coded rows are byte-identical to the old CSV; the planted lesson rows are appended after them', () => {
@@ -169,12 +168,12 @@ const LESSON_OPTIONS = { fields: { category: 'loaiChi', amount: 'soTien' }, cate
 
 test('the planted lesson is found with a thiet-bi proposal; "Thiếu báo giá" is a lesson without one', () => {
   const lessons = lessonsOf(lessonRows(), LESSON_OPTIONS)
-  const planted = lessons.find((l) => l.text.startsWith('Thiết bị'))
+  const planted = lessons.find((l) => l.text.startsWith('Thiết bị'))!
   assert.ok(planted, 'planted lesson')
   assert.equal(planted.requests, 10)
-  assert.equal(planted.proposal.category.id, 'thiet-bi')
-  assert.ok(planted.proposal.hits / planted.proposal.matched >= 0.5, `${planted.proposal.hits}/${planted.proposal.matched}`)
-  const missing = lessons.find((l) => l.text === 'Thiếu báo giá')
+  assert.equal(planted.proposal!.category!.id, 'thiet-bi')
+  assert.ok(planted.proposal!.hits / planted.proposal!.matched >= 0.5, `${planted.proposal!.hits}/${planted.proposal!.matched}`)
+  const missing = lessons.find((l) => l.text === 'Thiếu báo giá')!
   assert.ok(missing && missing.proposal === null)
   assert.notEqual(missing.ma, planted.ma)
 })
@@ -182,7 +181,7 @@ test('the planted lesson is found with a thiet-bi proposal; "Thiếu báo giá" 
 test('the committed 004_quy_che.sql is what the generator writes, and writes the regulation only while it does not exist', () => {
   assert.equal(file('../sql/demo/doanh-nghiep/004_quy_che.sql'), quyCheSql())
   assert.match(quyCheSql(), /IF NOT EXISTS \(SELECT 1 FROM api\.quy_che WHERE ma = 'quy-che-chi-tieu'\) THEN/)
-  assert.equal(quyCheSql().match(/api\.quy_che_lien_ket_luu/g).length, QUY_CHE_LINKS.length)
+  assert.equal(quyCheSql().match(/api\.quy_che_lien_ket_luu/g)!.length, QUY_CHE_LINKS.length)
 })
 
 test('the sample regulation has six Điều, links Điều 2, 3, 4 and 6, and leaves Điều 1 and 5 unenforced', () => {
@@ -212,8 +211,8 @@ test('the rows after SC-0583 leave Marketing alone and keep every unit well unde
   assert.equal(more.length, 120)
   assert.ok(more.every((r) => r.ma > 'SC-0583' && r.loai_chi !== 'thiet-bi' && r.nha_cung_cap !== STAGED.vendorTaxCode))
   assert.ok(!more.some((r) => r.don_vi === 'mkt' && r.ngay >= '2026-01-01'))
-  const spent = (unit) => rows.filter((r) => r.don_vi === unit && r.ket_qua === 'duyet' && r.ngay >= '2026-01-01').reduce((s, r) => s + r.so_tien, 0)
-  const budget = (unit) => BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026)
+  const spent = (unit: string) => rows.filter((r) => r.don_vi === unit && r.ket_qua === 'duyet' && r.ngay >= '2026-01-01').reduce((s, r) => s + r.so_tien, 0)
+  const budget = (unit: string) => BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026)!
   assert.ok(budget('kho').han_muc - spent('kho') > budget('kho').nguong_truong_phong * 3, 'kho stays far above its head threshold')
   for (const unit of ['kd', 'kho', 'ktoan', 'ns', 'mh']) assert.ok(more.filter((r) => r.don_vi === unit && r.ket_qua === 'duyet' && r.ngay >= '2026-01-01').reduce((s, r) => s + r.so_tien, 0) <= (budget(unit).han_muc - spent(unit)) * 0.3, unit)
 })

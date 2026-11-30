@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Layer 1 of the assistant's actions: a reviewer's sentence and the page it is said on → one of the fixed actions, by code.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nhanViec } from '../dan-duong.ts'
+import type { PageRef } from '../types.ts'
 
-const H = { loai: 'hop-viec' }
-const S = { loai: 'ho-so', id: '00000000-0000-0000-0000-000000000000' }
-const Q = { loai: 'tong-quan', ky: 30 }
+const H: PageRef = { loai: 'hop-viec' }
+const S: PageRef = { loai: 'ho-so', id: '00000000-0000-0000-0000-000000000000' }
+const Q: PageRef = { loai: 'tong-quan', ky: 30 }
 // Only the keys the row names are compared, so a slot the row does not care about never fails it.
-const pick = (got, want) => Object.fromEntries(Object.keys(want).map((k) => [k, got[k]]))
+const pick = (got: Record<string, unknown>, want: Record<string, unknown>) => Object.fromEntries(Object.keys(want).map((k) => [k, got[k]]))
 
-const rows = [
+const rows: Array<[string, PageRef | { loai: string } | null, Record<string, unknown>]> = [
   // quick approval
   ['duyệt giúp mấy hồ sơ hợp lệ dưới 5tr', H, { viec: 'duyet-nhanh', tien: { duoi: 5e6 } }],
   ['duyệt hết các đề nghị tạm ứng hợp lệ', H, { viec: 'duyet-nhanh', tien: {} }],
@@ -81,6 +81,6 @@ for (const [text, trang, want] of rows) {
 
 test('slots are bounded', () => {
   const long = `từ chối vì ${'rất '.repeat(200)}dài`
-  assert.ok(nhanViec(long, S).lyDo.length <= 300)
-  assert.ok(nhanViec(`giao tạm cho ${'A'.repeat(200)}`, Q).nguoi.length <= 60)
+  assert.ok((nhanViec(long, S) as { lyDo: string }).lyDo.length <= 300)
+  assert.ok((nhanViec(`giao tạm cho ${'A'.repeat(200)}`, Q) as { nguoi: string }).nguoi.length <= 60)
 })

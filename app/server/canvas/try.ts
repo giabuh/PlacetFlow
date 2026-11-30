@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The canvas dry-run (spec §8.3): walks the graph with typed test data, evaluates branch rows in JS and runs a rule
 // block's table through a single-table draft, deployed only when first reached and always deleted.
 import { randomBytes } from 'node:crypto'
@@ -15,67 +14,102 @@ import { HttpError } from '../errors.ts'
 import { labelsOf, valueNamer, sourceLabel, UNNAMED_FIELD } from './labels.ts'
 import { wordsFrom } from '../org/terms.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
+import type { SourceRegistry as BuilderSourceRegistry } from '../builder/types.ts'
+import type { GwOptions } from '../infra/platform.ts'
+import type {
+  CanvasCondition,
+  CanvasDecision,
+  CanvasField,
+  CanvasGraph,
+  CanvasLabelCtx,
+  CanvasNode,
+  CanvasOp,
+  CanvasPackage,
+  CanvasSources,
+  CanvasTable,
+  CanvasTryDefault,
+  CanvasTryRunInput,
+  CanvasTryStep,
+  CanvasTryWalkResult,
+  CanvasTypedVar,
+  DeviceKind,
+  StartNode,
+} from './types.ts'
 
 export { OUTPUT_WORDS } from './labels.ts'
+
+type StepResult = { port: string; why: string; stop?: undefined } | { stop: string; port?: undefined; why?: undefined }
+type RunTableFn = (table: CanvasTable, vars: CanvasTypedVar[]) => Promise<Record<string, unknown>[]>
+type TryDeps = {
+  gw: (token: string, path: string, opts?: GwOptions) => Promise<unknown>
+  svc: string
+  log: { warn: (obj: Record<string, unknown>, msg: string) => void }
+  timeoutMs?: number
+  now?: () => number
+}
 
 const enc = encodeURIComponent
 export const MAX_VISITS = 3
 export const TOTAL_MS = 90 * 1000 // a whole try or batch, however many runs
 const MAX_DRAFTS = 9
-const startOf = (graph) => graph.nodes.find((n) => n.kind === 'start')
+const startOf = (graph: CanvasGraph): StartNode | undefined => graph.nodes.find((n): n is StartNode => n.kind === 'start')
 
 // A try-run has no phone: device fields take these fixed sample values (device spec 1), as the plain strings they are stored as.
 const UUID0 = '00000000-0000-4000-8000-000000000000'
-const SAMPLES = {
+const SAMPLES: Record<string, string> = {
   photo: JSON.stringify([`${UUID0}/anh-mau.jpg`]), signature: `${UUID0}/chu-ky-mau.png`,
   location: JSON.stringify({ lat: 10.7769, lng: 106.7009, acc: 20, at: '2026-01-01T00:00:00Z' }), scan: 'MA-THU-123',
 }
-const withSamples = (fields, values) => ({
-  fields: fields.map((f) => (DEVICE_KINDS.includes(f.type) ? { ...f, type: 'string' } : f)),
-  values: { ...values, ...Object.fromEntries(fields.filter((f) => DEVICE_KINDS.includes(f.type)).map((f) => [f.id, SAMPLES[f.type]])) },
+const withSamples = (fields: CanvasField[], values: Record<string, unknown> | undefined) => ({
+  fields: fields.map((f) => (DEVICE_KINDS.includes(f.type as DeviceKind) ? { ...f, type: 'string' as const } : f)),
+  values: { ...values, ...Object.fromEntries(fields.filter((f) => DEVICE_KINDS.includes(f.type as DeviceKind)).map((f) => [f.id, SAMPLES[f.type]])) },
 })
 
 // `looked` arrives nested by lookup; tryVariables reads it flat (<l>_found, <l>_<col>).
-export function canvasVariables(graph, sources, { values, looked, username, rows }) {
-  const flat = {}
+export function canvasVariables(
+  graph: CanvasGraph,
+  sources: CanvasSources,
+  { values, looked, username, rows }: { values?: unknown; looked?: unknown; username?: string; rows?: Record<string, unknown> },
+): { variables: CanvasTypedVar[]; defaults: CanvasTryDefault[]; errors: { field: string; message: string }[] } {
+  const flat: Record<string, unknown> = {}
   for (const l of graph.lookups) {
-    const entry = looked && Object.hasOwn(looked, l.name) ? looked[l.name] : null
+    const entry = looked && Object.hasOwn(looked, l.name) ? (looked as Record<string, unknown>)[l.name] : null
     if (!entry || typeof entry !== 'object') continue
-    if (Object.hasOwn(entry, 'found')) flat[`${l.name}_found`] = entry.found
-    const cols = Object.hasOwn(entry, 'columns') ? entry.columns : null
+    if (Object.hasOwn(entry, 'found')) flat[`${l.name}_found`] = (entry as Record<string, unknown>).found
+    const cols = Object.hasOwn(entry, 'columns') ? (entry as Record<string, unknown>).columns : null
     if (!cols || typeof cols !== 'object') continue
-    for (const col of Object.keys(sources[l.view].cot)) if (Object.hasOwn(cols, col)) flat[`${l.name}_${col}`] = cols[col]
+    for (const col of Object.keys(sources[l.view].cot!)) if (Object.hasOwn(cols, col)) flat[`${l.name}_${col}`] = (cols as Record<string, unknown>)[col]
   }
-  const sampled = withSamples(startOf(graph)?.props.fields ?? [], values)
+  const sampled = withSamples(startOf(graph)?.props.fields ?? [], values as Record<string, unknown> | undefined)
   const spec = { fields: sampled.fields, lookups: graph.lookups }
-  const r = tryVariables(spec, sources, { values: sampled.values, looked: flat, username, rows })
+  const r: { variables: CanvasTypedVar[]; defaults: string[]; errors: { field: string; message: string }[] } = tryVariables(spec, sources as BuilderSourceRegistry, { values: sampled.values, looked: flat, username, rows } as Parameters<typeof tryVariables>[2])
   // Lookup names are [a-z]+, so "<name>_" prefixes one lookup only.
   const defaults = r.defaults.map((d) => {
-    const l = graph.lookups.find((x) => d.startsWith(`${x.name}_`))
+    const l = graph.lookups.find((x) => d.startsWith(`${x.name}_`))!
     return { lookup: l.name, column: d.slice(l.name.length + 1) }
   })
   return { variables: r.variables, defaults, errors: r.errors }
 }
 
-const fmt = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : typeof v === 'string' ? `"${v}"` : v ? 'đúng' : 'sai')
-const COMPARE = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a === b, '!=': (a, b) => a !== b }
+const fmt = (v: unknown): string => (typeof v === 'number' ? v.toLocaleString('vi-VN') : typeof v === 'string' ? `"${v}"` : v ? 'đúng' : 'sai')
+const COMPARE: Record<CanvasOp, (a: unknown, b: unknown) => boolean> = { '<': (a, b) => (a as number) < (b as number), '>': (a, b) => (a as number) > (b as number), '<=': (a, b) => (a as number) <= (b as number), '>=': (a, b) => (a as number) >= (b as number), '==': (a, b) => a === b, '!=': (a, b) => a !== b }
 
-function holds(c, vars) {
+function holds(c: CanvasCondition, vars: Map<string, CanvasTypedVar>): boolean {
   const left = vars.get(c.var)?.value
-  const right = 'ref' in c ? vars.get(c.ref)?.value : c.value
+  const right = 'ref' in c ? vars.get(c.ref!)?.value : c.value
   if (left === undefined || right === undefined) return false
   if (typeof left === 'number' && typeof right === 'number') return COMPARE[c.op](left, right)
   return (c.op === '==' || c.op === '!=') && COMPARE[c.op](left, right)
 }
 
-// The words the cards use, declared again here because the production image has no web/ folder; try.test.js asserts they equal
+// The words the cards use, declared again here because the production image has no web/ folder; try.test.ts asserts they equal
 // web's sentenceOf.
-const OP_WORDS = { '==': 'bằng', '!=': 'khác', '>': 'lớn hơn', '<': 'nhỏ hơn', '>=': 'từ … trở lên', '<=': 'từ … trở xuống' }
-const show = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'đúng' : v === false ? 'sai' : v)
+const OP_WORDS: Record<CanvasOp, string> = { '==': 'bằng', '!=': 'khác', '>': 'lớn hơn', '<': 'nhỏ hơn', '>=': 'từ … trở lên', '<=': 'từ … trở xuống' }
+const show = (v: unknown): string => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'đúng' : v === false ? 'sai' : v as string)
 // The label ctx of a run: run.roles is the org's { ma, ten } list (null when unknown), run.terms its words (absent: the defaults).
-const labelCtxOf = (run) => ({ sources: run.sources ?? {}, roles: run.roles ?? null, words: wordsFrom(run.terms) })
-const labelsFor = (graph, run) => labelsOf(graph, labelCtxOf(run))
-export function sentenceOf(c, labelOf, valueOf = (v, x) => x) {
+const labelCtxOf = (run: CanvasTryRunInput): CanvasLabelCtx => ({ sources: run.sources ?? {}, roles: run.roles ?? null, words: wordsFrom(run.terms) })
+const labelsFor = (graph: CanvasGraph, run: CanvasTryRunInput): ((name: string) => string) => labelsOf(graph, labelCtxOf(run))
+export function sentenceOf(c: CanvasCondition, labelOf: (name: string) => string, valueOf: (v: string, x: string) => string = (v, x) => x): string {
   const label = labelOf(c.var)
   // A lookup's found flag: its label is "<source>: có dữ liệu", so the sentence names the source and says whether data exists.
   if (c.var.endsWith('_found') && typeof c.value === 'boolean' && (c.op === '==' || c.op === '!=')) {
@@ -87,30 +121,39 @@ export function sentenceOf(c, labelOf, valueOf = (v, x) => x) {
   return tail === undefined ? `${label} ${head} ${v}` : `${label} ${head.trim()} ${v}${tail}`
 }
 
-const sides = (c, vars, labelOf, valueOf) => `${sentenceOf(c, labelOf, valueOf)} (${fmt(vars.get(c.var).value)})`
+const sides = (c: CanvasCondition, vars: Map<string, CanvasTypedVar>, labelOf: (name: string) => string, valueOf: (v: string, x: string) => string): string => `${sentenceOf(c, labelOf, valueOf)} (${fmt(vars.get(c.var)!.value)})`
 
 // One step of the walk: the port a block leaves by and why, or a stop message. May write `set` variables.
-async function step(graph, node, run, vars, set, reasons, runTable, visit) {
+async function step(
+  graph: CanvasGraph,
+  node: CanvasNode,
+  run: CanvasTryRunInput,
+  vars: Map<string, CanvasTypedVar>,
+  set: (v: CanvasTypedVar) => void,
+  reasons: string[],
+  runTable: RunTableFn,
+  visit: number,
+): Promise<StepResult> {
   if (node.timer && run.timeouts?.includes(node.id)) return { port: 'timer', why: 'Hết giờ' }
   const { kind, props } = node
   if (kind === 'lookup') {
     return { port: 'out', why: graph.lookups.map((l) => `${sourceLabel(labelCtxOf(run), l.view)}: ${vars.get(`${l.name}_found`)?.value ? 'tìm thấy' : 'không tìm thấy'}`).join('; ') }
   }
   if (kind === 'rule') {
-    const table = graph.tables.find((t) => t.key === props.table)
+    const table = graph.tables.find((t) => t.key === props.table)!
     const rows = await runTable(table, [...vars.values()])
     if (table.role === 'reasons') {
-      const found = reasonsOf(rows)
+      const found: string[] = reasonsOf(rows)
       reasons.push(...found)
       return { port: 'out', why: found.length ? `${found.length} lý do` : 'Không có lý do nào' }
     }
     if (!rows.length) return { port: 'out', why: 'Không điều kiện nào đúng' }
-    const out = table.outputs.filter((o) => Object.hasOwn(rows[0], o.name)).map((o) => typed(o.name, rows[0][o.name], o.type))
+    const out: CanvasTypedVar[] = table.outputs.filter((o) => Object.hasOwn(rows[0], o.name)).map((o) => typed(o.name, rows[0][o.name], o.type))
     for (const v of out) set(v)
     const labelOf = labelsFor(graph, run)
     const valueOf = valueNamer(graph, labelCtxOf(run))
     // A value with a name reads bare; anything else keeps fmt.
-    const shown = (v) => { const n = typeof v.value === 'string' ? valueOf(v.name, v.value) : v.value; return n !== v.value ? n : fmt(v.value) }
+    const shown = (v: CanvasTypedVar): string => { const n = typeof v.value === 'string' ? valueOf(v.name, v.value) : v.value; return n !== v.value ? n as string : fmt(v.value) }
     return { port: 'out', why: out.map((v) => `${labelOf(v.name)} = ${shown(v)}`).join(', ') }
   }
   if (kind === 'branch') {
@@ -118,7 +161,7 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
     const labelOf = labelsFor(graph, run)
     const valueOf = valueNamer(graph, labelCtxOf(run))
     const guarded = !props.rows.every(isSimpleRow)
-    const row = props.rows.find((r) => (guarded ? withGuards({ lookups: graph.lookups }, r.when) : r.when).every((c) => holds(c, vars)))
+    const row = props.rows.find((r) => (guarded ? withGuards({ lookups: graph.lookups }, r.when) as CanvasCondition[] : r.when).every((c) => holds(c, vars)))
     if (row) return { port: row.id, why: row.when.map((c) => sides(c, vars, labelOf, valueOf)).join(' và ') }
     if (props.otherwise) return { port: 'otherwise', why: 'Không điều kiện nào đúng' }
     return { stop: 'Không có nhánh nào khớp với dữ liệu thử' }
@@ -126,16 +169,16 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
   if (kind === 'approval' || kind === 'approvalTask') {
     // A list is one decision per visit, the last repeating.
     const given = run.choices?.[node.id]
-    const choice = (Array.isArray(given) ? given[Math.min(visit - 1, given.length - 1)] : given) ?? 'duyet'
+    const choice: CanvasDecision = (Array.isArray(given) ? given[Math.min(visit - 1, given.length - 1)] : given) ?? 'duyet'
     set(typed('decision', choice, 'text'))
-    return { port: kind === 'approval' ? choice : 'out', why: props.confirm === 'passkey' ? `${DEFAULT_LABELS[choice]}. Bước này cần passkey khi chạy thật` : DEFAULT_LABELS[choice] }
+    return { port: kind === 'approval' ? choice : 'out', why: props.confirm === 'passkey' ? `${(DEFAULT_LABELS as Record<string, string>)[choice]}. Bước này cần passkey khi chạy thật` : (DEFAULT_LABELS as Record<string, string>)[choice] }
   }
   if (kind === 'staff') {
     const sampled = withSamples(props.fields, run.staffValues?.[node.id])
-    const r = tryVariables({ fields: sampled.fields, lookups: [] }, run.sources, { values: sampled.values, looked: {}, username: '' })
+    const r: { variables: CanvasTypedVar[]; errors: { field: string; message: string }[] } = tryVariables({ fields: sampled.fields, lookups: [] }, run.sources as BuilderSourceRegistry, { values: sampled.values, looked: {}, username: '' })
     if (r.errors.length) {
       // With lookups: [] every error is a field's own, named values.<id>.
-      const field = props.fields.find((f) => `values.${f.id}` === r.errors[0].field)
+      const field = props.fields.find((f) => `values.${f.id}` === r.errors[0].field)!
       const value = run.staffValues?.[node.id]?.[field.id]
       // tryVariables only checks required fields: a blank one is missing, anything else is an invalid value.
       if (value === undefined || value === null || value === '') return { stop: `Hãy điền "${field.name?.trim() || UNNAMED_FIELD}" cho bước này` }
@@ -148,7 +191,7 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
     // Never calls the plugin: the manifest's own tryResult stands in, and the designer may pick another port.
     const result = run.plugins?.get(`plugin.${props.plugin}.v${props.major}`)?.tryResult
     if (!result) return { stop: 'Plugin này chưa được cài hoặc đã bị tắt nên chưa chạy thử được' }
-    const types = new Map(run.plugins.get(`plugin.${props.plugin}.v${props.major}`).writes.map((w) => [w.id, w.type]))
+    const types = new Map(run.plugins!.get(`plugin.${props.plugin}.v${props.major}`)!.writes.map((w) => [w.id, w.type]))
     for (const [w, value] of Object.entries(result.writes)) set(typed(`pl_${node.id}_${w}`, value, types.get(w) === 'long' ? 'number' : 'text'))
     const port = run.pluginPorts?.[node.id] ?? result.port
     set(typed(`pl_${node.id}_port`, port, 'text'))
@@ -156,7 +199,7 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
   }
   if (kind === 'issue') {
     if (run.issueFails) return { port: 'failed', why: 'Cấp lỗi' }
-    // The real issue step refuses while a reason stands unless the approver wrote an exception note (issuing.js). The dry run
+    // The real issue step refuses while a reason stands unless the approver wrote an exception note (issuing.ts). The dry run
     // cannot know the note, so it keeps the issued path (the web prediction walks the same) and says what it needs.
     return { port: 'issued', why: reasons.length ? `Cần lý do duyệt ngoại lệ: ${reasons.join('; ')}` : 'Đã cấp' }
   }
@@ -164,15 +207,15 @@ async function step(graph, node, run, vars, set, reasons, runTable, visit) {
 }
 
 // `run.variables` is the canvasVariables list; `runTable(table, variables)` answers a rule block's table rows.
-export async function walkGraph(graph, run, runTable) {
+export async function walkGraph(graph: CanvasGraph, run: CanvasTryRunInput, runTable: RunTableFn): Promise<CanvasTryWalkResult> {
   const byId = new Map(graph.nodes.map((n) => [n.id, n]))
   const vars = new Map((run.variables ?? []).map((v) => [v.name, v]))
-  const set = (v) => vars.set(v.name, v)
-  const path = []
-  const reasons = []
-  const visits = new Map()
-  const stopped = (node, message) => ({ path, reasons, outcome: 'stopped', stoppedAt: { node, message } })
-  let node = startOf(graph)
+  const set = (v: CanvasTypedVar): Map<string, CanvasTypedVar> => vars.set(v.name, v)
+  const path: CanvasTryStep[] = []
+  const reasons: string[] = []
+  const visits = new Map<string, number>()
+  const stopped = (node: string, message: string): CanvasTryWalkResult => ({ path, reasons, outcome: 'stopped', stoppedAt: { node, message } })
+  let node: CanvasNode = startOf(graph)!
   for (;;) {
     const seen = (visits.get(node.id) ?? 0) + 1
     if (seen > MAX_VISITS) return stopped(node.id, `${wordsFrom(run.terms).T('quyTrinh')} sẽ lặp lại ở bước này`)
@@ -184,23 +227,26 @@ export async function walkGraph(graph, run, runTable) {
     const s = await step(graph, node, run, vars, set, reasons, runTable, seen)
     if (s.stop) return stopped(node.id, s.stop)
     const edge = s.port === 'timer'
-      ? graph.edges.find((e) => e.id === node.timer.edge)
+      ? graph.edges.find((e) => e.id === node.timer!.edge)
       : graph.edges.find((e) => e.source === node.id && e.port === s.port)
-    path.push({ node: node.id, port: s.port, edge: edge?.id ?? null, why: s.why })
-    if (!edge) return stopped(node.id, portText(graph, labelCtxOf(run), node, s.port, 'chưa nối tới bước nào'))
-    node = byId.get(edge.target)
+    path.push({ node: node.id, port: s.port!, edge: edge?.id ?? null, why: s.why! })
+    if (!edge) return stopped(node.id, portText(graph, labelCtxOf(run), node, s.port!, 'chưa nối tới bước nào'))
+    node = byId.get(edge.target)!
   }
 }
 
 // Each table is deployed alone the first time a walk reaches it (spec §7 #8), under one random suffix per call, and the
 // draft is shared by every run of a batch. `runs` is [{ variables, run }]; the answers come back in the same order.
-export async function tryGraphs({ gw, svc, log, timeoutMs = CALL_MS, now = Date.now }, { graph, pkg, context, runs, deadline = now() + TOTAL_MS }) {
+export async function tryGraphs(
+  { gw, svc, log, timeoutMs = CALL_MS, now = Date.now }: TryDeps,
+  { graph, pkg, context, runs, deadline = now() + TOTAL_MS }: { graph: CanvasGraph; pkg: CanvasPackage; context: Parameters<typeof validateDraftDmn>[1]; runs: { variables: CanvasTypedVar[]; run: CanvasTryRunInput }[]; deadline?: number },
+): Promise<CanvasTryWalkResult[]> {
   const suffix = randomBytes(16).toString('hex')
-  const keys = new Map()
-  const deployed = []
-  const runTable = async (table, vars) => {
+  const keys = new Map<string, string>()
+  const deployed: string[] = []
+  const runTable: RunTableFn = async (table, vars) => {
     // Checked before each deploy and execute; the drafts already made are still deleted below.
-    const late = () => { if (now() > deadline) throw timedOut(TOTAL_MS) }
+    const late = (): void => { if (now() > deadline) throw timedOut(TOTAL_MS) }
     late()
     let key = keys.get(table.key)
     if (!key) {
@@ -210,27 +256,30 @@ export async function tryGraphs({ gw, svc, log, timeoutMs = CALL_MS, now = Date.
       keys.set(table.key, key)
       const draft = draftXml(pkg.dmns[table.file], key, table.key)
       validateDraftDmn(draft, context)
-      const dep = await bounded(gw(svc, '/workflow-dmn/dmn-repository/deployments', { method: 'POST', form: upload(`${key}.dmn`, draft) }), timeoutMs)
+      const dep = await bounded(gw(svc, '/workflow-dmn/dmn-repository/deployments', { method: 'POST', form: upload(`${key}.dmn`, draft) }), timeoutMs) as { id: string }
       deployed.push(dep.id)
       late()
     }
-    return bounded(executeDecision(gw, svc, key, vars), timeoutMs)
+    return bounded(executeDecision(gw, svc, key, vars), timeoutMs) as Promise<Record<string, unknown>[]>
   }
   try {
-    const results = []
+    const results: CanvasTryWalkResult[] = []
     for (const { variables, run } of runs) results.push(await walkGraph(graph, { ...run, variables }, runTable))
     return results
   } catch (e) {
     // A deleted draft answers 400 from Flowable, which gw reports as a platform failure.
-    if (/No decision found/.test(String(e.detail ?? ''))) throw new HttpError(409, 'Bản chạy thử vừa bị dọn, hãy chạy thử lại')
+    if (/No decision found/.test(String((e as { detail?: unknown }).detail ?? ''))) throw new HttpError(409, 'Bản chạy thử vừa bị dọn, hãy chạy thử lại')
     throw e
   } finally {
     // Together, so a stuck delete does not hold the other.
     await Promise.all(deployed.map((id) => bounded(gw(svc, `/workflow-dmn/dmn-repository/deployments/${enc(id)}`, { method: 'DELETE' }), timeoutMs)
-      .catch((err) => log.warn({ err, detail: err.detail, id }, 'draft table left behind, startup cleanup removes it'))))
+      .catch((err: unknown) => log.warn({ err, detail: (err as { detail?: unknown }).detail, id }, 'draft table left behind, startup cleanup removes it'))))
   }
 }
 
-export async function tryGraph(ctx, { graph, pkg, context, variables, run }) {
+export async function tryGraph(
+  ctx: TryDeps,
+  { graph, pkg, context, variables, run }: { graph: CanvasGraph; pkg: CanvasPackage; context: Parameters<typeof validateDraftDmn>[1]; variables: CanvasTypedVar[]; run: CanvasTryRunInput },
+): Promise<CanvasTryWalkResult> {
   return (await tryGraphs(ctx, { graph, pkg, context, runs: [{ variables, run }] }))[0]
 }

@@ -1,26 +1,109 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Passive local metering proxy & pure telemetry helpers for Anthropic Messages API benchmarking.
 // Forwards requests transparently to upstream (default https://api.anthropic.com) WITHOUT altering request/response bodies
 // and WITHOUT ever logging API keys, prompts, or assistant text. Records only HTTP status, latency, model ID,
 // SDK retry header (x-stainless-retry-count), token usage counts, and computed USD cost against a hard budget cap.
 import { createServer } from 'node:http'
+import type { IncomingMessage, Server } from 'node:http'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+export type MeterPricing = {
+  inputPerM: number
+  outputPerM: number
+  cacheWritePerM: number
+  cacheReadPerM: number
+}
+
+export type TokenUsage = {
+  input_tokens?: number
+  inputTokens?: number
+  output_tokens?: number
+  outputTokens?: number
+  cache_creation_input_tokens?: number
+  cacheCreationTokens?: number
+  cache_read_input_tokens?: number
+  cacheReadTokens?: number
+}
+
+export type AnthropicEvent = {
+  seq?: number | null
+  ts?: string | null
+  kind?: string
+  status?: number | null
+  durationMs?: number | null
+  model?: string | null
+  stopReason?: string | null
+  retryCountHeader?: number
+  isRetry?: boolean
+  blockedByCap?: boolean
+  inputTokens?: number
+  outputTokens?: number
+  cacheCreationTokens?: number
+  cacheReadTokens?: number
+  usage?: TokenUsage
+  costUsd?: number
+  spentUsd?: number
+  spentUsdAfter?: number
+  projectedNextUsd?: number
+  capUsd?: number
+  errorType?: string
+}
+
+export type AnthropicCallSummary = {
+  seq: number | null
+  ts: string | null
+  kind: string
+  status: number | null
+  durationMs: number | null
+  model: string | null
+  stopReason: string | null
+  retryCountHeader: number
+  isRetry: boolean
+  inputTokens: number
+  outputTokens: number
+  cacheCreationTokens: number
+  cacheReadTokens: number
+  costUsd: number
+  errorType?: string
+}
+
+export type AnthropicEventsSummary = {
+  callCount: number
+  succeededCount: number
+  retryCount: number
+  errorCount: number
+  blockedByCapCount: number
+  inputTokens: number
+  outputTokens: number
+  cacheCreationTokens: number
+  cacheReadTokens: number
+  costUsd: number
+  calls: AnthropicCallSummary[]
+}
+
+export type MeterServerOptions = {
+  port?: number
+  host?: string
+  upstream?: string
+  capUsd?: number
+  logFile?: string
+  pricing?: MeterPricing
+}
+
 // Default reference pricing for Claude Haiku tier (USD per 1M tokens).
 // Overridable via env (METER_INPUT_PER_M, METER_OUTPUT_PER_M, METER_CACHE_WRITE_PER_M, METER_CACHE_READ_PER_M).
-export const DEFAULT_PRICING = {
+export const DEFAULT_PRICING: MeterPricing = {
   inputPerM: 1.0,
   outputPerM: 5.0,
   cacheWritePerM: 1.25,
   cacheReadPerM: 0.10,
 }
 
-export function pricingFromEnv(env = process.env) {
-  const num = (k, fallback) => {
+export function pricingFromEnv(env: Record<string, string | undefined> = process.env): MeterPricing {
+  const num = (k: string, fallback: number): number => {
     const v = Number(env[k])
     return Number.isFinite(v) && v >= 0 ? v : fallback
   }
@@ -32,7 +115,7 @@ export function pricingFromEnv(env = process.env) {
   }
 }
 
-export function estimateCostUsd(usage = {}, pricing = DEFAULT_PRICING) {
+export function estimateCostUsd(usage: TokenUsage = {}, pricing: MeterPricing = DEFAULT_PRICING): number {
   const input = Number(usage?.input_tokens ?? usage?.inputTokens ?? 0) || 0
   const output = Number(usage?.output_tokens ?? usage?.outputTokens ?? 0) || 0
   const cacheWrite = Number(usage?.cache_creation_input_tokens ?? usage?.cacheCreationTokens ?? 0) || 0
@@ -44,13 +127,13 @@ export function estimateCostUsd(usage = {}, pricing = DEFAULT_PRICING) {
   return Math.round(usd * 1_000_000) / 1_000_000
 }
 
-export function wouldExceedCap({ spentUsd = 0, projectedNextUsd = 0, capUsd = 0.5 }) {
+export function wouldExceedCap({ spentUsd = 0, projectedNextUsd = 0, capUsd = 0.5 }: { spentUsd?: number; projectedNextUsd?: number; capUsd?: number }): boolean {
   if (!Number.isFinite(capUsd) || capUsd <= 0) return false
   return Number(spentUsd) + Number(projectedNextUsd) > Number(capUsd) + 1e-9
 }
 
-export function summarizeAnthropicEvents(events = [], pricing = DEFAULT_PRICING) {
-  const calls = []
+export function summarizeAnthropicEvents(events: AnthropicEvent[] = [], pricing: MeterPricing = DEFAULT_PRICING): AnthropicEventsSummary {
+  const calls: AnthropicCallSummary[] = []
   let succeededCount = 0
   let retryCount = 0
   let errorCount = 0
@@ -74,10 +157,10 @@ export function summarizeAnthropicEvents(events = [], pricing = DEFAULT_PRICING)
     const cwTok = Number(ev.cacheCreationTokens ?? ev.usage?.cache_creation_input_tokens ?? 0) || 0
     const crTok = Number(ev.cacheReadTokens ?? ev.usage?.cache_read_input_tokens ?? 0) || 0
     const evCost = Number.isFinite(ev.costUsd)
-      ? ev.costUsd
+      ? ev.costUsd!
       : estimateCostUsd({ inputTokens: inTok, outputTokens: outTok, cacheCreationTokens: cwTok, cacheReadTokens: crTok }, pricing)
 
-    if (ev.status >= 200 && ev.status < 300) succeededCount++
+    if ((ev.status as number) >= 200 && (ev.status as number) < 300) succeededCount++
     else errorCount++
     if (isRetry) retryCount++
 
@@ -121,10 +204,10 @@ export function summarizeAnthropicEvents(events = [], pricing = DEFAULT_PRICING)
   }
 }
 
-function readBody(req) {
+function readBody(req: IncomingMessage): Promise<Buffer> {
   return new Promise((resolveBody, rejectBody) => {
-    const chunks = []
-    req.on('data', (c) => chunks.push(c))
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
     req.on('end', () => resolveBody(Buffer.concat(chunks)))
     req.on('error', rejectBody)
   })
@@ -137,13 +220,13 @@ export function startMeterServer({
   capUsd = Number(process.env.BUDGET_CAP_USD || 0.5),
   logFile = process.env.METER_LOG || '',
   pricing = pricingFromEnv(),
-} = {}) {
-  const events = []
+}: MeterServerOptions = {}): Promise<Server> {
+  const events: AnthropicEvent[] = []
   let seq = 0
   let spentUsd = 0
   let maxObservedCallUsd = 0
 
-  function record(ev) {
+  function record(ev: AnthropicEvent): void {
     events.push(ev)
     if (logFile) {
       try {
@@ -154,7 +237,7 @@ export function startMeterServer({
   }
 
   // Conservative projection for the incoming call before forwarding upstream.
-  function projectCallUsd(rawBody) {
+  function projectCallUsd(rawBody: Buffer): number {
     const approxInTok = Math.max(1000, Math.ceil(rawBody.length / 2.2))
     const approxOutTok = 800
     const bySize = estimateCostUsd({ inputTokens: approxInTok, outputTokens: approxOutTok }, pricing)
@@ -162,7 +245,7 @@ export function startMeterServer({
   }
 
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost')
+    const url = new URL(req.url!, 'http://localhost')
 
     if (req.method === 'GET' && url.pathname === '/_meter/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -202,7 +285,7 @@ export function startMeterServer({
     const projectedNextUsd = projectCallUsd(rawBody)
 
     if (wouldExceedCap({ spentUsd, projectedNextUsd, capUsd })) {
-      const blockedEv = {
+      const blockedEv: AnthropicEvent = {
         seq: ++seq,
         ts: new Date().toISOString(),
         kind,
@@ -227,7 +310,7 @@ export function startMeterServer({
       }))
     }
 
-    const fwdHeaders = {}
+    const fwdHeaders: Record<string, string | string[]> = {}
     for (const [k, v] of Object.entries(req.headers)) {
       const lk = k.toLowerCase()
       if (['host', 'connection', 'content-length', 'accept-encoding', 'x-meter-kind'].includes(lk)) continue
@@ -239,23 +322,23 @@ export function startMeterServer({
     let status = 502
     let respText = ''
     let respContentType = 'application/json'
-    let errorType = null
-    let model = null
-    let stopReason = null
-    let usage = {}
+    let errorType: string | null = null
+    let model: string | null = null
+    let stopReason: string | null = null
+    let usage: TokenUsage = {}
 
     try {
       const up = await fetch(upstreamPath, {
         method: req.method,
-        headers: fwdHeaders,
-        ...(rawBody.length ? { body: rawBody } : {}),
+        headers: fwdHeaders as HeadersInit,
+        ...(rawBody.length ? { body: rawBody as unknown as BodyInit } : {}),
         signal: AbortSignal.timeout(55_000),
       })
       status = up.status
       respContentType = up.headers.get('content-type') || 'application/json'
       respText = await up.text()
       try {
-        const parsed = JSON.parse(respText)
+        const parsed = JSON.parse(respText) as { model?: string; stop_reason?: string; usage?: TokenUsage; error?: { type?: string } }
         model = parsed?.model ?? null
         stopReason = parsed?.stop_reason ?? null
         usage = parsed?.usage ?? {}
@@ -263,7 +346,7 @@ export function startMeterServer({
       } catch {}
     } catch (err) {
       status = 502
-      errorType = err?.name || 'upstream_fetch_error'
+      errorType = (err as Error)?.name || 'upstream_fetch_error'
       respText = JSON.stringify({ type: 'error', error: { type: errorType, message: 'Meter proxy upstream error' } })
     }
 
@@ -272,7 +355,7 @@ export function startMeterServer({
     spentUsd += callCost
     if (callCost > maxObservedCallUsd) maxObservedCallUsd = callCost
 
-    const ev = {
+    const ev: AnthropicEvent = {
       seq: ++seq,
       ts: new Date().toISOString(),
       kind,

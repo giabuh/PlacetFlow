@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The policy simulation routes over a fake gateway: who may run it, the form with the changed amount, two runs per request
 // through the deployed table, nothing written, the errors.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { GwOptions } from '../../infra/platform.ts'
 import { clearDmnCache } from '../dmn-cache.ts'
+import type { MoPhongFormResponse, MoPhongRunResponse, QuyCheDetailResponse } from '../types.ts'
 
-const read = (p) => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
+const read = (p: string): string => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
 const MUA = read('doanh-nghiep/mua-sam.bpmn20.xml')
 const DMN = read('doanh-nghiep/mua-sam.cap-duyet.dmn')
 const ADMIN = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'u' }
@@ -28,15 +31,22 @@ const REQUESTS = [
   { key: 'Request:import:3', label: 'Thiết bị · 06/04/2026', unit: 'kd', process: 'mua-sam', amount: 25e6, status: 'rejected', submittedAt: '2026-04-06', decidedAt: '2026-04-06' },
 ]
 // The table as Flowable runs it (hit policy FIRST), for the fake gateway.
-const capDuyet = (v) => (!v.cb_found ? ['ban-giam-doc', 'Không xác định được đơn vị của người gửi'] : !v.dm_found ? ['ban-giam-doc', 'Đơn vị chưa có định mức năm nay']
+const capDuyet = (v: { cb_found?: boolean; dm_found?: boolean; dm_con_lai: number; dm_nguong_truong_phong: number; soTien: number }): [string, string] => (!v.cb_found ? ['ban-giam-doc', 'Không xác định được đơn vị của người gửi'] : !v.dm_found ? ['ban-giam-doc', 'Đơn vị chưa có định mức năm nay']
   : v.dm_con_lai < v.soTien ? ['ban-giam-doc', 'Vượt định mức còn lại của đơn vị'] : v.dm_nguong_truong_phong < v.soTien ? ['ban-giam-doc', 'Vượt ngưỡng Trưởng phòng được duyệt'] : ['truong-phong', ''])
 
-async function harness(t, user = ADMIN, db = {}) {
+type HarnessDb = {
+  requests?: typeof REQUESTS
+  flowableDown?: boolean
+  hold?: Promise<void>
+  entered?: () => void
+}
+
+async function harness(t: TestContext, user = ADMIN, db: HarnessDb = {}) {
   clearDmnCache()
-  const calls = { execute: [], writes: [] }
-  const gw = async (_tok, path, opts = {}) => {
+  const calls: { execute: Array<{ decisionKey: string; inputVariables: Record<string, unknown> }>; writes: string[] } = { execute: [], writes: [] }
+  const gw = async (_tok: string, path: string, opts: GwOptions = {}): Promise<unknown> => {
     const url = new URL(`http://x${path}`)
-    const eq = (k) => url.searchParams.get(k)?.replace(/^eq\./, '') ?? null
+    const eq = (k: string): string | null => url.searchParams.get(k)?.replace(/^eq\./, '') ?? null
     if (opts.method && opts.method !== 'GET' && path !== '/workflow-dmn/dmn-rule/execute' && path !== '/data/rpc/ekg_mo_phong') calls.writes.push(path)
     if (opts.raw) return path.includes('/process-definitions/') ? MUA : DMN
     if (path.startsWith('/data/cau_hinh?')) return []
@@ -52,37 +62,37 @@ async function harness(t, user = ADMIN, db = {}) {
     if (path === '/workflow-dmn/dmn-rule/execute') {
       if (db.flowableDown) throw Object.assign(new Error('Flowable 503'), { status: 503 })
       // As Flowable: a list of typed variables, never an object.
-      assert.ok(Array.isArray(opts.body.inputVariables) && opts.body.inputVariables.every((v) => v.name && ['boolean', 'long', 'double'].includes(v.type)))
-      const vars = Object.fromEntries(opts.body.inputVariables.map((v) => [v.name, v.value]))
-      calls.execute.push({ decisionKey: opts.body.decisionKey, inputVariables: vars })
-      if (db.hold) { db.entered(); await db.hold }
-      const [level, reason] = capDuyet(vars)
+      assert.ok(Array.isArray((opts.body as { inputVariables: Array<{ name: string; type: string; value: number | boolean }> }).inputVariables) && (opts.body as { inputVariables: Array<{ name: string; type: string; value: number | boolean }> }).inputVariables.every((v) => v.name && ['boolean', 'long', 'double'].includes(v.type)))
+      const vars = Object.fromEntries((opts.body as { inputVariables: Array<{ name: string; type: string; value: number | boolean }> }).inputVariables.map((v) => [v.name, v.value]))
+      calls.execute.push({ decisionKey: (opts.body as { decisionKey: string }).decisionKey, inputVariables: vars })
+      if (db.hold) { db.entered!(); await db.hold }
+      const [level, reason] = capDuyet(vars as { cb_found?: boolean; dm_found?: boolean; dm_con_lai: number; dm_nguong_truong_phong: number; soTien: number })
       return { resultVariables: [[{ name: 'capDuyet', value: level }, { name: 'lyDoChuyenCap', value: reason }]] }
     }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async () => user, today: () => '2026-11-09' })
+    verifyUser: async () => user, today: () => '2026-11-09' } as unknown as AppDeps)
   t.after(() => app.close())
-  const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+  const call = (method: 'GET' | 'POST', url: string, payload?: object) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
   return { call, calls }
 }
 const ref4 = encodeURIComponent('Điều 4')
-const run = (call, body) => call('POST', '/api/quy-che/qc/mo-phong', body)
+const run = (call: Awaited<ReturnType<typeof harness>>['call'], body: object) => call('POST', '/api/quy-che/qc/mo-phong', body)
 
 test('the detail marks the clause linked to a threshold row as one to simulate', async (t) => {
   const { call } = await harness(t)
   const res = await call('GET', '/api/quy-che/qc')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().dieu.map((d) => [d.ref, d.moPhong]), [['Điều 4', true], ['Điều 9', false]])
-  assert.deepEqual((await call('GET', '/api/quy-che/qc?phienBan=1')).json().dieu.map((d) => d.moPhong), [false, false], 'an old version is not simulated')
+  assert.deepEqual(res.json<QuyCheDetailResponse>().dieu.map((d) => [d.ref, d.moPhong]), [['Điều 4', true], ['Điều 9', false]])
+  assert.deepEqual((await call('GET', '/api/quy-che/qc?phienBan=1')).json<QuyCheDetailResponse>().dieu.map((d) => d.moPhong), [false, false], 'an old version is not simulated')
 })
 
 test('the form: the year, the units with their values, the changed amount suggested for the unit that had it', async (t) => {
   const { call } = await harness(t)
   const res = await call('GET', `/api/quy-che/qc/mo-phong?ref=${ref4}`)
   assert.equal(res.statusCode, 200, res.body)
-  const f = res.json()
+  const f = res.json<MoPhongFormResponse>()
   assert.deepEqual([f.ref, f.nam, f.levers, f.goiY], ['Điều 4', 2026, ['nguong'], { cu: 50e6, moi: 30e6, tuPhienBan: 1 }])
   assert.deepEqual(f.donVi.map((d) => [d.donVi, d.ten, d.nguong, d.goiY]), [['mkt', 'Phòng Marketing', 50e6, { nguong: 30e6 }], ['kd', 'Phòng Kinh doanh', 20e6, {}]])
 })
@@ -91,7 +101,7 @@ test('a run: each request twice through the deployed table, the moves summed, no
   const { call, calls } = await harness(t)
   const res = await run(call, { ref: 'Điều 4', thayDoi: [{ donVi: 'mkt', nguong: 30e6 }] })
   assert.equal(res.statusCode, 200, res.body)
-  const s = res.json()
+  const s = res.json<MoPhongRunResponse>()
   assert.deepEqual([s.nam, s.soDeNghi, s.doiCap, s.len, s.ve, s.tien], [2026, 3, 1, 1, 0, 35e6])
   assert.deepEqual(s.danhSach.map((x) => [x.key, x.tu, x.den, x.lyDo, x.donVi]),
     [['Request:import:1', 'truong-phong', 'ban-giam-doc', 'Vượt ngưỡng Trưởng phòng được duyệt', 'Phòng Marketing']])
@@ -122,10 +132,10 @@ test('who and what: staff refused, an unlinked clause or a bad body refused, a F
 })
 
 test('a second run of the same person while one runs is refused', async (t) => {
-  let release
-  let entered
-  const inside = new Promise((r) => { entered = r })
-  const hold = new Promise((r) => { release = r })
+  let release!: () => void
+  let entered!: () => void
+  const inside = new Promise<void>((r) => { entered = r })
+  const hold = new Promise<void>((r) => { release = r })
   const { call } = await harness(t, ADMIN, { hold, entered })
   const body = { ref: 'Điều 4', thayDoi: [{ donVi: 'mkt', nguong: 30e6 }] }
   const first = run(call, body)

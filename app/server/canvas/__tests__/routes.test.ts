@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import Fastify from 'fastify'
 import rateLimit from '@fastify/rate-limit'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
 import { HttpError } from '../../errors.ts'
+import type { AuthUser } from '../../infra/platform.ts'
+import type { BuildResult, ProcessSpec } from '../../builder/types.ts'
 import { canvasRoutes, blockOf } from '../routes.ts'
 import { clearOrgCache } from '../org.ts'
 import { clearConfigCache } from '../../org/config.ts'
@@ -19,25 +22,45 @@ import { parseXml } from '../../workflow/bpmn.ts'
 import { validatePackage } from '../../workflow/validate.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
+import type { Terms } from '../../org/types.ts'
+import type {
+  ApprovalNode,
+  CanvasCheckResponse,
+  CanvasDmnFile,
+  CanvasFinding,
+  CanvasFromSpecResponse,
+  CanvasGraph,
+  CanvasOpenResponse,
+  CanvasProcessResponse,
+  CanvasReadinessResponse,
+  CanvasRemapResponse,
+  CanvasTryBatchResponse,
+  CanvasTryResponse,
+  StartNode,
+} from '../types.ts'
+
+type DeployedEntry = { version: number; name?: string; xml?: string; dmns?: CanvasDmnFile[] }
+type LogLine = Record<string, unknown>
+type FindingsBody = { message: string; findings: CanvasFinding[] }
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
-const ADMIN = { username: 'quan.tri', name: 'Quản Trị Viên', roles: ['quan-tri-quy-trinh', 'ctsv'], token: 'user' }
-const NOT_ADMIN = { username: 'nv', roles: ['nhan-vien'], token: 'u' }
-const builtOf = (key) => {
+const ADMIN = { username: 'quan.tri', name: 'Quản Trị Viên', roles: ['quan-tri-quy-trinh', 'ctsv'], token: 'user' } as AuthUser
+const NOT_ADMIN = { username: 'nv', roles: ['nhan-vien'], token: 'u' } as AuthUser
+const builtOf = (key: string) => {
   const spec = normalizeSpec(JSON.parse(readFileSync(new URL(`../../../processes/specs/${key}.json`, import.meta.url), 'utf8')))
   return { spec, built: build(spec, SOURCES) }
 }
-const dmnsOf = (key, built) => packageFiles(key, built).filter((f) => f.name.endsWith('.dmn'))
-const graphOf = (key) => {
+const dmnsOf = (key: string, built: BuildResult) => packageFiles(key, built).filter((f) => f.name.endsWith('.dmn'))
+const graphOf = (key: string): CanvasGraph => {
   const { built } = builtOf(key)
   return canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: dmnsOf(key, built) }, ctx).graph, { sources: SOURCES })
 }
-const deployedOf = (key, version, over = {}) => {
+const deployedOf = (key: string, version: number, over: Partial<DeployedEntry> = {}): DeployedEntry => {
   const { spec, built } = builtOf(key)
   return { version, name: spec.name, xml: built.bpmn, dmns: dmnsOf(key, built), ...over }
 }
-const zipNames = (buf) => {
-  const names = []
+const zipNames = (buf: Buffer) => {
+  const names: string[] = []
   for (let p = 0; buf.readUInt32LE(p) === 0x04034b50;) {
     const size = buf.readUInt32LE(p + 18)
     const n = buf.readUInt16LE(p + 26)
@@ -49,20 +72,30 @@ const zipNames = (buf) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, pluginRows = [], bundledKeys, executeOk = Infinity } = {}) {
+async function harness(t: TestContext, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, pluginRows = [], bundledKeys, executeOk = Infinity }: {
+  user?: AuthUser
+  deployed?: Record<string, DeployedEntry>
+  missingDmn?: string[]
+  failDmn?: string | null
+  orgDown?: boolean
+  rows?: Record<string, unknown[]>
+  pluginRows?: Record<string, unknown>[]
+  bundledKeys?: Set<string>
+  executeOk?: number
+} = {}) {
   let executed = 0
-  const calls = []
-  const lines = []
-  const deps = []
-  const added = [] // units created through the BFF
-  const gw = async (_token, path, opts = {}) => {
+  const calls: { path: string; method: string }[] = []
+  const lines: LogLine[] = []
+  const deps: string[] = []
+  const added: { ma_dv: unknown; ten: unknown; nhom_truong: null }[] = [] // units created through the BFF
+  const gw = async (_token: string, path: string, opts: { method?: string; body?: Record<string, unknown> } = {}) => {
     calls.push({ path, method: opts.method ?? 'GET' })
     const q = new URLSearchParams(path.split('?')[1] ?? '')
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/vai_tro')) return ['ctsv', 'phong-dao-tao', 'sinh-vien', 'giang-vien', 'trong'].map((ma) => ({ ma, ten: `Nhóm ${ma}`, phong_ban: '' }))
     if (path.startsWith('/data/ns_don_vi')) {
       if (orgDown) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'GET /data/ns_don_vi -> 500' })
-      if (opts.method === 'POST') { added.push({ ma_dv: opts.body.ma_dv, ten: opts.body.ten, nhom_truong: null }); return null }
+      if (opts.method === 'POST') { added.push({ ma_dv: opts.body!.ma_dv, ten: opts.body!.ten, nhom_truong: null }); return null }
       return [{ ma_dv: 'dv1', ten: 'Đơn vị 1', nhom_truong: 'ctsv' }, { ma_dv: 'dv2', ten: 'Đơn vị 2', nhom_truong: null }, ...added]
     }
     if (path.startsWith('/data/plugin?')) return pluginRows
@@ -75,14 +108,14 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDm
       return { resultVariables: [] }
     }
     if (path.startsWith('/workflow/repository/process-definitions?')) {
-      const d = deployed[q.get('key')]
+      const d = deployed[q.get('key')!]
       return d ? { total: 1, data: [{ id: `${q.get('key')}:${d.version}:1`, key: q.get('key'), name: d.name, version: d.version }] } : { total: 0, data: [] }
     }
     if (path.startsWith('/workflow/repository/process-definitions/')) return deployed[decodeURIComponent(path.split('/')[4]).split(':')[0]].xml
     if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 2, data: [] }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) {
       if (failDmn === 'lookup') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
-      const key = q.get('key')
+      const key = q.get('key')!
       for (const [pk, d] of Object.entries(deployed)) {
         const file = d.dmns?.find((f) => f.xml.includes(`id="${key}"`))
         if (file && !missingDmn.includes(key)) return { total: 1, data: [{ key, deploymentId: `dep-${pk}`, resourceName: file.name }] }
@@ -92,36 +125,36 @@ async function harness(t, { user = ADMIN, deployed = {}, missingDmn = [], failDm
     if (path.startsWith('/workflow-dmn/dmn-repository/deployments/')) {
       if (failDmn === 'resource') throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
       const [, , , , dep, , name] = path.split('/')
-      return deployed[dep.slice(4)].dmns.find((f) => f.name === decodeURIComponent(name)).xml
+      return deployed[dep.slice(4)].dmns!.find((f) => f.name === decodeURIComponent(name))!.xml
     }
     if (path === '/workflow-dmn/dmn-repository/deployments') return { id: `dmn${calls.length}` }
     if (path.startsWith('/workflow/repository/deployments?deploymentName=')) {
-      const key = decodeURIComponent(q.get('deploymentName')).split('@')[0]
+      const key = decodeURIComponent(q.get('deploymentName')!).split('@')[0]
       deps.push(key)
       deployed[key] = { ...deployed[key], version: (deployed[key]?.version ?? 0) + 1 }
       return { id: 'dep1' }
     }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const idp = async (path) => {
+  const idp = async (path: string) => {
     if (path.startsWith('/users')) return { status: 200, body: [{ id: 'kc-1111', username: 'alice', email: 'alice@x.vn', firstName: 'Alice' }, { id: 'kc-2222', username: 'bob', email: 'bob@x.vn' }] }
     if (path.startsWith('/roles/trong/')) return { status: 200, body: [] }
     return { status: 200, body: [{ id: 'kc-1111', username: 'alice' }] }
   }
-  const logger = { level: 'info', stream: { write: (l) => lines.push(JSON.parse(l)) } }
-  const app = await buildApp({ logger, gw, idp, bffToken: async () => 'service', verifyUser: async () => user, ...(bundledKeys && { bundledKeys }) })
+  const logger = { level: 'info', stream: { write: (l: string) => lines.push(JSON.parse(l)) } }
+  const app = await buildApp({ logger, gw, idp, bffToken: async () => 'service', verifyUser: async () => user, ...(bundledKeys && { bundledKeys }) } as unknown as AppDeps)
   t.after(() => app.close())
-  const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload }) })
+  const call = (url: string, payload?: unknown, method: 'GET' | 'POST' = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload } as { payload: Record<string, unknown> }) })
   return { call, calls, lines, deployed, deps }
 }
 
-const errors = (findings) => findings.filter((f) => f.severity === 'error')
+const errors = (findings: CanvasFinding[]) => findings.filter((f) => f.severity === 'error')
 
 test('every canvas route needs the administrator role', async (t) => {
   const { call } = await harness(t, { user: NOT_ADMIN })
   for (const [url, method] of [['/api/admin/canvas/process/x', 'GET'], ['/api/admin/canvas/check', 'POST'], ['/api/admin/canvas/deploy', 'POST'],
     ['/api/admin/canvas/export', 'POST'], ['/api/admin/canvas-readiness', 'GET'], ['/api/admin/canvas/try', 'POST'], ['/api/admin/canvas/try-batch', 'POST'], ['/api/admin/canvas/import', 'POST'],
-    ['/api/admin/canvas/remap', 'POST'], ['/api/admin/canvas/from-spec', 'POST']]) {
+    ['/api/admin/canvas/remap', 'POST'], ['/api/admin/canvas/from-spec', 'POST']] as const) {
     const res = await call(url, method === 'POST' ? { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null } : undefined, method)
     assert.equal(res.statusCode, 403, url)
     assert.equal(res.json().message, 'Chỉ quản trị quy trình được dùng chức năng này')
@@ -161,8 +194,8 @@ test('open: a DMN the platform cannot give opens view-only with its reason and a
   const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': deployedOf('xac-nhan-sinh-vien', 1) }, missingDmn: ['xacNhanSinhVien_dieuKien'] })
   const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  const { graph, diagram } = res.json()
-  assert.equal(graph.viewOnly.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
+  const { graph, diagram } = res.json<CanvasProcessResponse>()
+  assert.equal(graph.viewOnly!.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
   assert.ok(diagram.nodes.length > 0)
 })
 
@@ -174,7 +207,7 @@ test('open: a pinned decision key shows its base key in the view-only reason', a
   const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': { version: 1, name: spec.name, xml: pinned.bpmn, dmns: pinned.dmns } }, missingDmn: [pin] })
   const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.equal(res.json().graph.viewOnly.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
+  assert.equal(res.json<CanvasProcessResponse>().graph.viewOnly!.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng')
 })
 
 test('open: a failed decision lookup or resource read opens view-only with that key\'s reason', async (t) => {
@@ -182,15 +215,15 @@ test('open: a failed decision lookup or resource read opens view-only with that 
     const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': deployedOf('xac-nhan-sinh-vien', 1) }, failDmn })
     const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
     assert.equal(res.statusCode, 200, `${failDmn} ${res.body}`)
-    assert.equal(res.json().graph.viewOnly.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng', failDmn)
+    assert.equal(res.json<CanvasProcessResponse>().graph.viewOnly!.reasons[0], 'Không đọc được bảng quyết định "xacNhanSinhVien_dieuKien" trên nền tảng', failDmn)
   }
 })
 
 test('open: a read graph over the canvas limits is a 400 TOO_BIG', async (t) => {
   const d = deployedOf('xac-nhan-sinh-vien', 1)
-  const field = (k) => `<flowable:field name="decisionTableReferenceKey"><flowable:string>${k}</flowable:string></flowable:field>`
+  const field = (k: string) => `<flowable:field name="decisionTableReferenceKey"><flowable:string>${k}</flowable:string></flowable:field>`
   const extra = Array.from({ length: 25 }, (_, i) => field(`thieu${i}`)).join('')
-  d.xml = d.xml.replace('<flowable:string>xacNhanSinhVien_dieuKien</flowable:string></flowable:field>', (m) => m + extra)
+  d.xml = d.xml!.replace('<flowable:string>xacNhanSinhVien_dieuKien</flowable:string></flowable:field>', (m) => m + extra)
   const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': d } })
   const res = await call('/api/admin/canvas/process/xac-nhan-sinh-vien', undefined, 'GET')
   assert.equal(res.statusCode, 400, res.body)
@@ -201,7 +234,7 @@ test('check: a clean bundled graph has no error and keyStatus new; nothing is wr
   const { call, calls } = await harness(t)
   const res = await call('/api/admin/canvas/check', { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null })
   assert.equal(res.statusCode, 200, res.body)
-  const body = res.json()
+  const body = res.json<CanvasCheckResponse>()
   assert.deepEqual(errors(body.findings), [])
   assert.equal(body.keyStatus, 'new')
   assert.equal(body.replaces, null)
@@ -215,7 +248,7 @@ test('check: a clean bundled graph has no error and keyStatus new; nothing is wr
 test('check: yours gives replaces and renamed; a fixed key keeps it', async (t) => {
   const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': deployedOf('xac-nhan-sinh-vien', 4, { name: 'Tên cũ' }) } })
   const graph = graphOf('xac-nhan-sinh-vien')
-  const body = (await call('/api/admin/canvas/check', { graph, baseVersion: 4 })).json()
+  const body = (await call('/api/admin/canvas/check', { graph, baseVersion: 4 })).json<CanvasCheckResponse>()
   assert.equal(body.keyStatus, 'yours')
   assert.deepEqual(body.replaces, { version: 4, running: 2 })
   assert.deepEqual(body.renamed, { from: 'Tên cũ', to: graph.process.name })
@@ -227,7 +260,7 @@ test('check: org warnings name an empty role', async (t) => {
   const { call } = await harness(t)
   const graph = graphOf('xac-nhan-sinh-vien')
   graph.process.starters = ['trong']
-  const body = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json()
+  const body = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
   assert.ok(body.findings.some((f) => f.code === 'org-role-no-holder' && f.message.includes('Nhóm trong')), JSON.stringify(body.findings))
 })
 
@@ -236,19 +269,19 @@ test('check: key-taken when creating over an existing key, by name or over anoth
   const named = graphOf('xac-nhan-sinh-vien')
   named.process.keySource = 'name'
   named.process.name = 'Xác nhận sinh viên'
-  const mine = (await call('/api/admin/canvas/check', { graph: named, baseVersion: null })).json()
+  const mine = (await call('/api/admin/canvas/check', { graph: named, baseVersion: null })).json<CanvasCheckResponse>()
   assert.equal(mine.graph.process.key, 'xac-nhan-sinh-vien')
   assert.equal(mine.keyStatus, 'yours')
   assert.deepEqual(errors(mine.findings).filter((f) => f.code === 'key-taken'), [{ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' }])
-  const imported = (await call('/api/admin/canvas/check', { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null })).json()
+  const imported = (await call('/api/admin/canvas/check', { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null })).json<CanvasCheckResponse>()
   assert.equal(imported.findings.some((f) => f.code === 'key-taken'), false, 'an imported key of yours replaces')
-  const other = (await call('/api/admin/canvas/check', { graph: graphOf('duyet-de-cuong'), baseVersion: null })).json()
+  const other = (await call('/api/admin/canvas/check', { graph: graphOf('duyet-de-cuong'), baseVersion: null })).json<CanvasCheckResponse>()
   assert.equal(other.keyStatus, 'other')
   assert.equal(other.replaces, null)
   assert.ok(other.findings.some((f) => f.code === 'key-taken'))
   const unresolved = graphOf('duyet-de-cuong')
   unresolved.imports = { unresolved: [{ id: 'u1', kind: 'key', value: 'duyet-de-cuong', lookup: null, uses: [{ node: null, path: 'process.key' }], mappedTo: null }] }
-  const skipped = (await call('/api/admin/canvas/check', { graph: unresolved, baseVersion: null })).json()
+  const skipped = (await call('/api/admin/canvas/check', { graph: unresolved, baseVersion: null })).json<CanvasCheckResponse>()
   assert.equal(skipped.findings.some((f) => f.code === 'key-taken'), false)
   assert.ok(skipped.findings.some((f) => f.code === 'unresolved'))
 })
@@ -259,7 +292,7 @@ test('a key over 22 characters is an error finding on check and a 400 on deploy,
   graph.process.key = 'de-nghi-thue-dich-vu-ngoai'
   graph.process.keySource = 'imported'
   for (const baseVersion of [null, 1]) {
-    const checked = (await call('/api/admin/canvas/check', { graph, baseVersion })).json()
+    const checked = (await call('/api/admin/canvas/check', { graph, baseVersion })).json<CanvasCheckResponse>()
     assert.ok(errors(checked.findings).some((f) => f.code === 'key-too-long' && /22 ký tự/.test(f.message)), JSON.stringify(checked.findings))
     assert.equal((await call('/api/admin/canvas/deploy', { graph, baseVersion })).statusCode, 400)
   }
@@ -269,7 +302,7 @@ test('a graph keyed like a system process is refused with a finding, on check an
   const { call } = await harness(t)
   const graph = graphOf('xac-nhan-sinh-vien')
   graph.process.key = 'xac-nhan-lien-thong'
-  const checked = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json()
+  const checked = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
   assert.ok(errors(checked.findings).some((f) => f.code === 'system-key' && f.message.includes('dành cho quy trình của hệ thống')), JSON.stringify(checked.findings))
   const res = await call('/api/admin/canvas/deploy', { graph, baseVersion: null })
   assert.equal(res.statusCode, 400, res.body)
@@ -281,7 +314,7 @@ test('check: a bad shape or base version is a 400', async (t) => {
   const shape = await call('/api/admin/canvas/check', { graph: { format: 'x' }, baseVersion: null })
   assert.equal(shape.statusCode, 400)
   assert.equal(shape.json().message, 'Bản thiết kế không đúng định dạng khung vẽ')
-  assert.ok(shape.json().findings.length > 0 && shape.json().findings.every((f) => f.severity === 'error' && f.code === 'shape'))
+  assert.ok(shape.json<FindingsBody>().findings.length > 0 && shape.json<FindingsBody>().findings.every((f) => f.severity === 'error' && f.code === 'shape'))
   const base = await call('/api/admin/canvas/check', { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: '1' })
   assert.equal(base.statusCode, 400)
   assert.deepEqual(base.json(), { message: 'Thiếu phiên bản gốc của bản thiết kế' })
@@ -291,8 +324,8 @@ test('check: with the organization unreadable the check still answers and logs w
   const { call, lines } = await harness(t, { orgDown: true })
   const res = await call('/api/admin/canvas/check', { graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null })
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(errors(res.json().findings), [])
-  assert.equal(res.json().findings.some((f) => f.code.startsWith('org-')), false)
+  assert.deepEqual(errors(res.json<CanvasCheckResponse>().findings), [])
+  assert.equal(res.json<CanvasCheckResponse>().findings.some((f) => f.code.startsWith('org-')), false)
   const warn = lines.find((l) => l.msg === 'organization unavailable for canvas check')
   assert.ok(warn && warn.level === 40 && warn.detail === 'GET /data/ns_don_vi -> 500')
 })
@@ -300,7 +333,7 @@ test('check: with the organization unreadable the check still answers and logs w
 test('check: with the organization unreadable roles is null, so a group unknown to the org is not flagged', async (t) => {
   const graph = graphOf('xac-nhan-sinh-vien')
   graph.process.managers = ['nhom-la']
-  const unknown = (res) => res.json().findings.some((f) => f.code === 'managers-unknown')
+  const unknown = (res: { json: <T>() => T }) => res.json<CanvasCheckResponse>().findings.some((f) => f.code === 'managers-unknown')
   const up = await harness(t)
   assert.equal(unknown(await up.call('/api/admin/canvas/check', { graph, baseVersion: null })), true, 'org readable: flagged')
   clearOrgCache()
@@ -315,7 +348,7 @@ test('deploy: deploys the generated files and logs from canvas', async (t) => {
   assert.deepEqual(res.json(), { key: 'xac-nhan-sinh-vien', version: 1 })
   assert.equal(res.headers['x-ratelimit-limit'], '10')
   assert.deepEqual(deps, ['xac-nhan-sinh-vien'])
-  const line = lines.find((l) => l.msg === 'process deployed')
+  const line = lines.find((l) => l.msg === 'process deployed')!
   assert.deepEqual([line.key, line.by, line.version, line.from], ['xac-nhan-sinh-vien', 'quan.tri', 1, 'canvas'])
 })
 
@@ -326,7 +359,7 @@ test('deploy: error findings are a 400 and nothing is deployed', async (t) => {
   const res = await call('/api/admin/canvas/deploy', { graph, baseVersion: null })
   assert.equal(res.statusCode, 400)
   assert.equal(res.json().message, 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại')
-  assert.ok(errors(res.json().findings).length > 0)
+  assert.ok(errors(res.json<FindingsBody>().findings).length > 0)
   assert.deepEqual(deps, [])
 })
 
@@ -368,7 +401,7 @@ test('export: a zip of the package files, logged', async (t) => {
   assert.deepEqual([...buf.subarray(0, 4)], [0x50, 0x4b, 0x03, 0x04])
   const { built } = builtOf('xac-nhan-sinh-vien')
   assert.deepEqual(zipNames(buf), packageFiles('xac-nhan-sinh-vien', built).map((f) => f.name))
-  const line = lines.find((l) => l.msg === 'canvas export')
+  const line = lines.find((l) => l.msg === 'canvas export')!
   assert.deepEqual([line.by, line.key], ['quan.tri', 'xac-nhan-sinh-vien'])
   const bad = graphOf('xac-nhan-sinh-vien')
   bad.process.managers = []
@@ -381,7 +414,7 @@ test('readiness: six count-only fields, no personal data, rate limited', async (
   const { call, lines } = await harness(t)
   const res = await call('/api/admin/canvas-readiness', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  const body = res.json()
+  const body = res.json<CanvasReadinessResponse>()
   assert.deepEqual(Object.keys(body).sort(), ['canManageOrg', 'myGroups', 'rolesWithoutHolder', 'units', 'unitsWithoutHead', 'usersWithoutUnit'])
   assert.equal(body.units, 2)
   assert.deepEqual(body.unitsWithoutHead, [{ ma: 'dv2', ten: 'Đơn vị 2' }])
@@ -396,7 +429,7 @@ test('readiness: six count-only fields, no personal data, rate limited', async (
 
 test('an organization write through the BFF drops the cached organization at once', async (t) => {
   const { call } = await harness(t, { user: { ...ADMIN, roles: ['quan-tri-he-thong', 'quan-tri-quy-trinh', 'ctsv'] } })
-  const units = async () => (await call('/api/admin/canvas-readiness', undefined, 'GET')).json().units
+  const units = async () => (await call('/api/admin/canvas-readiness', undefined, 'GET')).json<CanvasReadinessResponse>().units
   assert.equal(await units(), 2)
   assert.equal((await call('/api/units', { approvers: [] })).statusCode, 400) // refused: nothing written, nothing dropped
   assert.equal(await units(), 2)
@@ -404,7 +437,7 @@ test('an organization write through the BFF drops the cached organization at onc
   assert.equal(await units(), 3)
 })
 
-// The codec seam is not reachable through buildApp: a small app with index.js's user hook and error handler.
+// The codec seam is not reachable through buildApp: a small app with index.ts's user hook and error handler.
 test('a codec failure is a 500 with the builder-bug message and a log line without the graph', async (t) => {
   await codecFails(t, { graphToPackage: () => { throw new Error('x') }, validatePackage })
 })
@@ -413,17 +446,17 @@ test('a validatePackage failure on a graph with no error findings is the same 50
   await codecFails(t, { graphToPackage: undefined, validatePackage: () => { throw new Error('x') } })
 })
 
-async function codecFails(t, codec) {
-  const lines = []
-  const app = Fastify({ logger: { level: 'info', stream: { write: (l) => lines.push(l) } } })
+async function codecFails(t: TestContext, codec: { graphToPackage?: typeof graphToPackage; validatePackage: typeof validatePackage }) {
+  const lines: string[] = []
+  const app = Fastify({ logger: { level: 'info', stream: { write: (l: string) => lines.push(l) } } })
   clearOrgCache()
   await app.register(rateLimit, { global: false })
-  app.setErrorHandler((err, req, reply) => {
+  app.setErrorHandler((err: Error & { status?: number; statusCode?: number }, req, reply) => {
     const status = err.status ?? err.statusCode ?? 500
     reply.code(status).send({ message: err instanceof HttpError || status < 500 ? err.message : 'x' })
   })
   app.addHook('preHandler', async (req) => { req.user = ADMIN })
-  const gw = async (_s, path) => {
+  const gw = async (_s: string, path: string) => {
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 0, data: [] }
     throw new Error('organization down')
@@ -446,21 +479,21 @@ async function codecFails(t, codec) {
 }
 
 // The dry-run (§8.3). A body that would run xac-nhan-sinh-vien through to the end with typed values.
-const TRY = (over = {}) => ({
+const TRY = (over: Record<string, unknown> = {}) => ({
   graph: graphOf('xac-nhan-sinh-vien'),
   values: { docType: 'vay-von', title: 'muc-dich-bi-mat' },
   looked: { sv: { found: true, columns: { status: 'dang-hoc', disciplined: false } }, hm: { found: true, columns: { so_giay_vay_von: 0, so_giay_nvqs: 0 } } },
   choices: { ctsvReview: 'duyet' },
   ...over,
 })
-const reads = (calls) => calls.filter((c) => /^\/data\/(students|han_muc_giay|can_bo|hoc_phan|dinh_muc_con_lai)\?/.test(c.path))
-const tryLine = (lines) => lines.filter((l) => l.msg === 'canvas try').at(-1)
+const reads = (calls: { path: string; method: string }[]) => calls.filter((c) => /^\/data\/(students|han_muc_giay|can_bo|hoc_phan|dinh_muc_con_lai)\?/.test(c.path))
+const tryLine = (lines: LogLine[]) => lines.filter((l) => l.msg === 'canvas try').at(-1)!
 
 test('try: the happy path walks to the end, deletes every draft and audits without values', async (t) => {
   const { call, calls, lines } = await harness(t)
   const res = await call('/api/admin/canvas/try', TRY())
   assert.equal(res.statusCode, 200, res.body)
-  const body = res.json()
+  const body = res.json<CanvasTryResponse>()
   assert.deepEqual(Object.keys(body).sort(), ['defaults', 'outcome', 'path', 'reasons', 'stoppedAt'])
   assert.equal(body.outcome, 'approved')
   assert.equal(body.stoppedAt, null)
@@ -483,13 +516,13 @@ test('try: no read before every check has passed (an error, an unmapped entry)',
   const a = await call('/api/admin/canvas/try', bad)
   assert.equal(a.statusCode, 400, a.body)
   assert.equal(a.json().message, 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại')
-  assert.ok(errors(a.json().findings).length > 0)
+  assert.ok(errors(a.json<FindingsBody>().findings).length > 0)
   assert.equal(tryLine(lines).outcome, 'has-errors')
   const open = TRY({ useOwnRecord: true })
   open.graph.imports = { unresolved: [{ id: 'u1', kind: 'template', value: 'mau-la', lookup: null, uses: [{ node: null, path: 'document.template' }], mappedTo: null }] }
   const b = await call('/api/admin/canvas/try', open)
   assert.equal(b.statusCode, 400, b.body)
-  assert.ok(b.json().findings.some((f) => f.code === 'unresolved'))
+  assert.ok(b.json<FindingsBody>().findings.some((f) => f.code === 'unresolved'))
   const shape = await call('/api/admin/canvas/try', { graph: { format: 'x' }, useOwnRecord: true })
   assert.equal(shape.statusCode, 400)
   assert.equal(tryLine(lines).outcome, 'invalid-graph')
@@ -522,7 +555,7 @@ test('try: useOwnRecord reads only initiator-keyed lookups; a typed key reads a 
   const { call, calls, lines } = await harness(t, { rows: { can_bo: [{ ma_cb: 'quan.tri', ho_ten: 'Bí Mật', don_vi: 'pdt', bo_mon: 'cntt', chuc_vu: 'gv', nhom_truong_don_vi: 'tbm-cntt' }], hoc_phan: [] } })
   const graph = graphOf('duyet-de-cuong')
   graph.process.managers = ['ctsv']
-  const body = { graph, values: { maHocPhan: 'IT1', namHoc: graph.nodes.find((n) => n.kind === 'start').props.fields.find((f) => f.id === 'namHoc').values[0].id, soTinChi: 3, title: 'x' },
+  const body = { graph, values: { maHocPhan: 'IT1', namHoc: (graph.nodes.find((n) => n.kind === 'start') as StartNode).props.fields.find((f) => f.id === 'namHoc')!.values![0].id, soTinChi: 3, title: 'x' },
     looked: { hp: { found: false, columns: {} } }, useOwnRecord: true }
   const res = await call('/api/admin/canvas/try', body)
   assert.equal(res.statusCode, 200, res.body)
@@ -541,7 +574,7 @@ test('try: useOwnRecord reads only initiator-keyed lookups; a typed key reads a 
 test('try: bad run input is a 400 before any read', async (t) => {
   const { call, calls, lines } = await harness(t)
   for (const over of [{ choices: { ctsvReview: 'bat-ky' } }, { choices: { khongCo: 'duyet' } }, { choices: ['duyet'] }, { timeouts: ['ctsvReview'] }, { timeouts: 'screen' },
-    { staffValues: { ctsvReview: {} } }, { staffValues: [] }, { issueFails: 'yes' }, { useOwnRecord: 1 }]) {
+    { staffValues: { ctsvReview: {} } }, { staffValues: [] }, { issueFails: 'yes' }, { useOwnRecord: 1 }] as Record<string, unknown>[]) {
     const res = await call('/api/admin/canvas/try', TRY({ ...over, useOwnRecord: over.useOwnRecord ?? true }))
     assert.equal(res.statusCode, 400, JSON.stringify(over))
     assert.deepEqual(res.json(), { message: 'Lựa chọn không hợp lệ' }, JSON.stringify(over))
@@ -560,15 +593,15 @@ test('try: choices may be a list of 1-3 decisions per visit, each in the block\'
   }
 })
 
-const BATCH = (runs, over = {}) => ({ graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null, runs, ...over })
-const RUN = (over = {}) => { const { graph, ...run } = TRY(over); return run }
-const batchLine = (lines) => lines.filter((l) => l.msg === 'canvas try batch').at(-1)
+const BATCH = (runs: unknown, over: Record<string, unknown> = {}) => ({ graph: graphOf('xac-nhan-sinh-vien'), baseVersion: null, runs, ...over })
+const RUN = (over: Record<string, unknown> = {}) => { const { graph, ...run } = TRY(over); return run }
+const batchLine = (lines: LogLine[]) => lines.filter((l) => l.msg === 'canvas try batch').at(-1)!
 
 test('try-batch: runs in order, one draft per table, all deleted, one audit line without values', async (t) => {
   const { call, calls, lines } = await harness(t)
   const res = await call('/api/admin/canvas/try-batch', BATCH([RUN(), RUN({ choices: { ctsvReview: 'tu-choi' } }), RUN({ choices: { ctsvReview: ['bo-sung', 'duyet'] } })]))
   assert.equal(res.statusCode, 200, res.body)
-  const { results } = res.json()
+  const { results } = res.json<{ results: CanvasTryResponse[] }>()
   assert.deepEqual(Object.keys(res.json()), ['results'])
   assert.equal(results.length, 3)
   for (const r of results) assert.deepEqual(Object.keys(r).sort(), ['defaults', 'outcome', 'path', 'reasons', 'stoppedAt'])
@@ -632,14 +665,14 @@ test('try-batch: a run missing a value answers its own error and the others stil
   const { call } = await harness(t)
   const res = await call('/api/admin/canvas/try-batch', BATCH([RUN(), RUN({ values: { docType: 'vay-von' } }), RUN()]))
   assert.equal(res.statusCode, 200, res.body)
-  const { results } = res.json()
+  const { results } = res.json<{ results: [CanvasTryResponse, { error: FindingsBody }, CanvasTryResponse] }>()
   assert.equal(results[0].outcome, 'approved')
   assert.equal(results[2].outcome, 'approved')
   assert.equal(results[1].error.message, 'Hãy điền đủ giá trị để chạy thử')
   assert.ok(results[1].error.findings.length && results[1].error.findings.every((f) => f.code === 'try-input' && typeof f.field === 'string'))
   const all = await call('/api/admin/canvas/try-batch', BATCH([RUN({ values: {} })]))
   assert.equal(all.statusCode, 200)
-  assert.ok(all.json().results[0].error)
+  assert.ok(all.json<{ results: { error?: FindingsBody }[] }>().results[0].error)
 })
 
 test('try-batch: a draft removed mid-batch is a 409 for the whole batch and every draft is still deleted', async (t) => {
@@ -665,7 +698,7 @@ test('try: a missing value is a 400 with try-input findings', async (t) => {
   const res = await call('/api/admin/canvas/try', TRY({ values: { docType: 'vay-von' } }))
   assert.equal(res.statusCode, 400)
   assert.equal(res.json().message, 'Hãy điền đủ giá trị để chạy thử')
-  assert.ok(res.json().findings.length && res.json().findings.every((f) => f.severity === 'error' && f.code === 'try-input' && typeof f.field === 'string'))
+  assert.ok(res.json<FindingsBody>().findings.length && res.json<FindingsBody>().findings.every((f) => f.severity === 'error' && f.code === 'try-input' && typeof f.field === 'string'))
   assert.equal(tryLine(lines).outcome, 'missing-input')
 })
 
@@ -683,7 +716,7 @@ test('try: another group\'s process is a 403; the 11th call is a 429', async (t)
 test('try: the limit is per person, so someone else\'s refused calls on the same address do not lock out an administrator', async (t) => {
   const person = { ...NOT_ADMIN }
   const { call } = await harness(t, { user: person })
-  const codes = []
+  const codes: number[] = []
   for (let i = 0; i < 11; i++) codes.push((await call('/api/admin/canvas/try', {})).statusCode)
   assert.equal(codes.at(-1), 429)
   Object.assign(person, ADMIN)
@@ -704,7 +737,7 @@ test('export / import keep block groups in a view file beside the package, which
   assert.deepEqual(back.json().graph.groups, graph.groups)
   const plain = await call('/api/admin/canvas/import', { files: files.slice(0, -1) })
   assert.equal(plain.json().graph.groups, undefined)
-  const huge = await call('/api/admin/canvas/import', { files: [...files.slice(0, -1), { name: 'canvas-view.json', content: files.at(-1).content + ' '.repeat(262144) }] })
+  const huge = await call('/api/admin/canvas/import', { files: [...files.slice(0, -1), { name: 'canvas-view.json', content: files.at(-1)!.content + ' '.repeat(262144) }] })
   assert.equal(huge.statusCode, 200, huge.body)
   assert.equal(huge.json().graph.groups, undefined)
 })
@@ -721,21 +754,21 @@ test('import → remap → deploy: an unregistered source is one entry, remapped
   const res = await call('/api/admin/canvas/import', { files })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.headers['x-ratelimit-limit'], '10')
-  const { graph, diagram } = res.json()
+  const { graph, diagram } = res.json<CanvasOpenResponse>()
   assert.ok(diagram.nodes.length > 0)
   for (const x of graph.nodes) assert.ok(diagram.nodes.some((d) => d.id === x.id), x.id)
-  assert.deepEqual(graph.imports.unresolved.map((u) => [u.kind, u.value]), [['source', 'sinh_vien_cu']])
-  const line = lines.find((l) => l.msg === 'canvas import')
+  assert.deepEqual(graph.imports!.unresolved.map((u) => [u.kind, u.value]), [['source', 'sinh_vien_cu']])
+  const line = lines.find((l) => l.msg === 'canvas import')!
   assert.equal(line.by, 'quan.tri')
   assert.equal(line.key, 'xac-nhan-sinh-vien')
   assert.equal(line.unresolved, 1)
   const { createHash } = await import('node:crypto')
   assert.deepEqual(line.files, files.map((f) => ({ name: f.name, sha256: createHash('sha256').update(f.content).digest('hex') })))
   assert.ok(!JSON.stringify(line).includes('flowable'))
-  const remapped = await call('/api/admin/canvas/remap', { graph, mapping: { [graph.imports.unresolved[0].id]: 'students' } })
+  const remapped = await call('/api/admin/canvas/remap', { graph, mapping: { [graph.imports!.unresolved[0].id]: 'students' } })
   assert.equal(remapped.statusCode, 200, remapped.body)
   assert.equal(remapped.headers['x-ratelimit-limit'], '60')
-  const next = remapped.json().graph
+  const next = remapped.json<CanvasRemapResponse>().graph
   assert.equal(next.imports, null)
   assert.ok(next.lookups.some((l) => l.view === 'students'))
   const deployed = await call('/api/admin/canvas/deploy', { graph: next, baseVersion: null })
@@ -749,14 +782,14 @@ test('import: the diagram follows the end renames prepareGraph makes', async (t)
   assert.ok(files[0].content.includes('"EndEvent_1"'))
   const res = await call('/api/admin/canvas/import', { files })
   assert.equal(res.statusCode, 200, res.body)
-  const { graph, diagram } = res.json()
+  const { graph, diagram } = res.json<CanvasOpenResponse>()
   assert.ok(graph.nodes.some((x) => x.id === 'end-rejected'))
   const ids = new Set(diagram.nodes.map((d) => d.id))
   const ends = new Set(diagram.edges.flatMap((e) => [e.from, e.to]))
   assert.equal(ids.has('EndEvent_1') || ends.has('EndEvent_1'), false)
   for (const x of graph.nodes) assert.ok(ids.has(x.id), x.id)
   for (const e of graph.edges) assert.ok(ends.has(e.source) && ends.has(e.target), e.id)
-  assert.ok(ids.has(diagram.start))
+  assert.ok(ids.has(diagram.start!))
 })
 
 test('import: a file over 256 KB and 11 files are 400s', async (t) => {
@@ -774,7 +807,7 @@ test('import: a file over 256 KB and 11 files are 400s', async (t) => {
 
 test('import: the body limit is 3 MB, over it is a 413 and just under it is not refused for size', async (t) => {
   const { call } = await harness(t)
-  const body = (bytes) => ({ files: [], pad: 'x'.repeat(bytes) })
+  const body = (bytes: number) => ({ files: [], pad: 'x'.repeat(bytes) })
   const over = await call('/api/admin/canvas/import', body(3 * 1024 * 1024 + 100 * 1024))
   assert.equal(over.statusCode, 413, over.body)
   const under = await call('/api/admin/canvas/import', body(3 * 1024 * 1024 - 100 * 1024))
@@ -792,22 +825,22 @@ test('remap: a bad graph or mapping is a 400', async (t) => {
 })
 
 // from-spec (§8.2).
-const specOf = (key) => JSON.parse(readFileSync(new URL(`../../../processes/specs/${key}.json`, import.meta.url), 'utf8'))
+const specOf = (key: string): ProcessSpec => JSON.parse(readFileSync(new URL(`../../../processes/specs/${key}.json`, import.meta.url), 'utf8'))
 
 test('from-spec: a bundled spec gives a shape-valid graph and notes mapped to blocks', async (t) => {
   const { call } = await harness(t)
-  const n = (step, code, params = {}) => ({ step, code, params })
+  const n = (step: number, code: string, params: Record<string, unknown> = {}) => ({ step, code, params })
   const notes = [n(1, 'name_blanked'), n(2, 'field_type', { field: 'soTinChi' }), n(3, 'source_unknown', { source: 'x' }), n(4, 'rule_dropped', { count: 1 }),
     n(5, 'approver_missing', { name: 'Phòng Đào tạo duyệt' }), n(5, 'approver_missing', { name: 'Không có' }), n(5, 'no_approvals'), n(6, 'no_template'),
     n(6, 'criteria_dropped', { count: 2, ids: [1, 2] }), n(2, 'khong_co'), n(7, 'cut'), n(2, 'cut', { a: { b: 1 } }), n(2, 'cut', { a: 'x'.repeat(201) })]
   const res = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes, aiCriteria: ['Tiêu chí một'] })
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.headers['x-ratelimit-limit'], '10')
-  const body = res.json()
+  const body = res.json<CanvasFromSpecResponse>()
   const { checkGraphShape } = await import('../check.ts')
   assert.equal(checkGraphShape(body.graph).ok, true)
-  const pdt = body.graph.nodes.find((x) => x.name === 'Phòng Đào tạo duyệt').id
-  const reasons = body.graph.tables.find((x) => x.role === 'reasons').key
+  const pdt = body.graph.nodes.find((x) => x.name === 'Phòng Đào tạo duyệt')!.id
+  const reasons = body.graph.tables.find((x) => x.role === 'reasons')!.key
   assert.ok(body.graph.nodes.filter((x) => x.kind === 'rule' && x.props.table === reasons).length > 1, 'a re-check shares the reasons table')
   assert.deepEqual(body.notes.map((x) => x.node), [null, 'start', 'lookup', 'rule', pdt, null, null, 'issue', 'screen'])
   assert.deepEqual(body.notes[1], { node: 'start', code: 'field_type', params: { field: 'soTinChi' } })
@@ -817,11 +850,11 @@ test('from-spec: a bundled spec gives a shape-valid graph and notes mapped to bl
 test('from-spec: an approval with an empty group is accepted and the check reports it', async (t) => {
   const { call } = await harness(t)
   const spec = specOf('duyet-de-cuong')
-  spec.approvals.find((a) => !a.groupFrom).group = []
+  spec.approvals!.find((a) => !a.groupFrom)!.group = []
   const res = await call('/api/admin/canvas/from-spec', { spec })
   assert.equal(res.statusCode, 200, res.body)
-  const { graph } = res.json()
-  const checked = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json()
+  const { graph } = res.json<CanvasFromSpecResponse>()
+  const checked = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
   assert.ok(checked.findings.some((f) => f.code === 'approval-group-missing'), JSON.stringify(checked.findings.map((f) => f.code)))
 })
 
@@ -829,7 +862,7 @@ test('from-spec: a failed part 3 leaves approvals out with the note; bad input i
   const { call } = await harness(t)
   const res = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 5, code: 'part_failed', params: { part: 3 } }] })
   assert.equal(res.statusCode, 200, res.body)
-  const { graph, notes, aiCriteria } = res.json()
+  const { graph, notes, aiCriteria } = res.json<CanvasFromSpecResponse>()
   assert.equal(graph.nodes.some((x) => x.kind === 'approval' || x.kind === 'approvalTask'), false)
   assert.ok(graph.notes.some((x) => x.text.startsWith('Chưa vẽ được phần')))
   assert.deepEqual(notes, [{ node: null, code: 'part_failed', params: { part: 3 } }])
@@ -838,16 +871,16 @@ test('from-spec: a failed part 3 leaves approvals out with the note; bad input i
 
 test('from-spec: part 2 fails leave the tables out; a string part or null notes skip nothing', async (t) => {
   const { call } = await harness(t)
-  const two = (await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 4, code: 'part_failed', params: { part: 2 } }] })).json()
+  const two = (await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 4, code: 'part_failed', params: { part: 2 } }] })).json<CanvasFromSpecResponse>()
   assert.equal(two.graph.nodes.some((x) => x.kind === 'rule'), false)
   assert.ok(two.graph.nodes.some((x) => x.kind === 'approval' || x.kind === 'approvalTask'))
   assert.ok(two.graph.notes.some((x) => x.text.startsWith('Chưa vẽ được phần')))
-  const str = (await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 5, code: 'part_failed', params: { part: '3' } }] })).json()
+  const str = (await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: [{ step: 5, code: 'part_failed', params: { part: '3' } }] })).json<CanvasFromSpecResponse>()
   assert.ok(str.graph.nodes.some((x) => x.kind === 'approval' || x.kind === 'approvalTask'))
   assert.deepEqual(str.notes, [{ node: null, code: 'part_failed', params: { part: '3' } }])
   const none = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), notes: null, aiCriteria: null })
   assert.equal(none.statusCode, 200, none.body)
-  assert.deepEqual([none.json().notes, none.json().aiCriteria], [[], []])
+  assert.deepEqual([none.json<CanvasFromSpecResponse>().notes, none.json<CanvasFromSpecResponse>().aiCriteria], [[], []])
 })
 
 test('from-spec: bad aiCriteria or spec is a 400', async (t) => {
@@ -867,7 +900,7 @@ test('from-spec: bad aiCriteria or spec is a 400', async (t) => {
 
 test('blockOf: a no_template note lands on an issueTask block when the graph has no issue block', () => {
   const note = { step: 6, code: 'no_template', params: {} }
-  const g = (...kinds) => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, kind, props: {} })), edges: [], tables: [] })
+  const g = (...kinds: string[]) => ({ nodes: kinds.map((kind, i) => ({ id: `n${i}`, kind, props: {} })), edges: [], tables: [] }) as unknown as CanvasGraph
   assert.equal(blockOf(g('start', 'issueTask'), note), 'n1')
   assert.equal(blockOf(g('issueTask', 'issue'), note), 'n0', 'the first of either kind')
   assert.equal(blockOf(g('start', 'screening'), note), null)
@@ -875,7 +908,7 @@ test('blockOf: a no_template note lands on an issueTask block when the graph has
 
 test('open: the refusals say the org word for a process', async (t) => {
   const { call } = await harness(t, {})
-  clearConfigCache({ ...configFrom(null, ''), terms: { quyTrinh: 'thủ tục' } })
+  clearConfigCache({ ...configFrom(null, ''), terms: { quyTrinh: 'thủ tục' } as Terms })
   t.after(() => clearConfigCache())
   const gone = await call('/api/admin/canvas/process/khong-co', undefined, 'GET')
   assert.equal(gone.statusCode, 404)
@@ -887,7 +920,7 @@ test('from-spec: proposed writes are drawn before the approved result; a bad lis
   const ghi = [{ view: 'hoc_phan', op: 'sua', key: { column: 'ma_hp', from: 'title' }, fields: [{ column: 'ten_hp', from: null, value: 'x' }] }]
   const res = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), ghi })
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().graph.nodes.filter((x) => x.kind === 'write').map((x) => x.props), ghi)
+  assert.deepEqual(res.json<CanvasFromSpecResponse>().graph.nodes.filter((x) => x.kind === 'write').map((x) => x.props), ghi)
   for (const bad of ['x', [1], Array(4).fill(ghi[0]), [{ ...ghi[0], op: 'xoa' }], [{ ...ghi[0], key: null }]]) {
     const r = await call('/api/admin/canvas/from-spec', { spec: specOf('duyet-de-cuong'), ghi: bad })
     assert.equal(r.statusCode, 400, JSON.stringify(bad))
@@ -897,15 +930,15 @@ test('from-spec: proposed writes are drawn before the approved result; a bad lis
 
 // A plugin block's try: the enabled plugin passes the validator on single and batch try; a disabled one is refused.
 const PLUGIN = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
-function pluginGraph() {
-  const g = JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
-  g.process.managers = ['ctsv']
-  g.nodes.find((n) => n.id === 'approval1').props.groups = ['ctsv']
-  g.nodes[0].props.fields.push({ id: 'mst', name: 'Mã số thuế', type: 'string', required: true })
+function pluginGraph(): CanvasGraph {
+  const g = JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8')) as CanvasGraph
+  g.process.managers = ['ctsv'];
+  (g.nodes.find((n) => n.id === 'approval1') as ApprovalNode).props.groups = ['ctsv'];
+  (g.nodes[0] as StartNode).props.fields.push({ id: 'mst', name: 'Mã số thuế', type: 'string', required: true })
   g.nodes.push({ id: 'plugin1', kind: 'plugin', name: 'Kiểm tra mã số thuế', position: { x: 0, y: 200 }, size: { w: 240, h: 96 }, doc: '',
     props: { plugin: 'mst-check', major: 1, config: { allowBranch: 'yes' }, inputs: { taxCode: 'mst' } },
     parts: { gateway: 'plugin1Gw', toFlow: 'plugin1Done', ports: ['valid', 'invalid'] }, timer: null })
-  g.edges.find((e) => e.id === 'f5').target = 'plugin1'
+  g.edges.find((e) => e.id === 'f5')!.target = 'plugin1'
   g.edges.push({ id: 'fp1', source: 'plugin1', port: 'valid', target: 'approval1', label: '' }, { id: 'fp2', source: 'plugin1', port: 'invalid', target: 'end-rejected', label: '' })
   return g
 }

@@ -1,22 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Left navigation: 272px expanded or 72px icon rail on desktop when collapsed. Below 760px it is a full drawer the shell opens and closes. `unit` is the user's role label. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { routeOf } from '../core/router.ts'
-import { initials } from './nav.ts'
+import { initials, type NavGroup, type ShellUser } from './nav.ts'
 import { config } from '../core/terms.ts'
 import NavIcon from './NavIcon.vue'
 
-defineProps({ groups: { type: Array, required: true }, current: String, user: { type: Object, required: true }, unit: String, open: Boolean, collapsed: Boolean })
+defineProps({ groups: { type: Array as PropType<NavGroup[]>, required: true }, current: String, user: { type: Object as PropType<ShellUser>, required: true }, unit: String, open: Boolean, collapsed: Boolean })
 const emit = defineEmits(['navigate', 'logout', 'close'])
 const org = computed(() => config.value.orgName)
 const orgInitial = computed(() => ([...org.value][0] ?? '').toLocaleUpperCase('vi'))
 const menu = ref(false)
-const footer = ref(null)
+const footer = ref<HTMLElement | null>(null)
 
-const outside = (event) => { if (menu.value && !footer.value?.contains(event.target)) menu.value = false }
-const escape = (event) => {
+const outside = (event: MouseEvent) => { if (menu.value && !footer.value?.contains(event.target as Node | null)) menu.value = false }
+const escape = (event: KeyboardEvent) => {
   if (event.key !== 'Escape' || !menu.value) return
   menu.value = false
   event.stopPropagation()

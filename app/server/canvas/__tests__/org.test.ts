@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { loadOrg, clearOrgCache, readinessOf, orgFindings } from '../org.ts'
@@ -9,21 +8,24 @@ import { packageToGraph } from '../read.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { labelCtx } from '../structure.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
+import type { IdpOptions } from '../../infra/platform.ts'
+import type { KeycloakCallOptions, KeycloakUser, WarnLogger } from '../../org/types.ts'
+import type { CanvasFinding, CanvasGraph, CanvasViewOnly } from '../types.ts'
 
 const log = { warn: () => {} }
 function stubs({ failAfter = Infinity } = {}) {
-  const calls = []
-  const gw = async (_s, path) => {
+  const calls: string[] = []
+  const gw = async (_s: string, path: string) => {
     calls.push(path)
     if (calls.length > failAfter) throw new HttpError(502, 'down')
     if (path.startsWith('/data/vai_tro')) return [{ ma: 'admin', ten: 'A' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }, { ma: 'quan-tri-quy-trinh', ten: 'Quản trị' }, { ma: 'ghost', ten: 'Ma' }]
     if (path.startsWith('/data/ns_don_vi')) return [{ ma_dv: 'dv1', ten: 'Đơn vị 1', nhom_truong: 'ban-giam-doc' }, { ma_dv: 'dv2', ten: 'Đơn vị 2', nhom_truong: null }]
     return [{ ma_cb: 'alice', don_vi: 'dv1' }, { ma_cb: 'bob', don_vi: null }]
   }
-  const kc = async (_req, path, _o, opts) => {
+  const kc = async (_req: { log: WarnLogger }, path: string, _o?: IdpOptions, opts?: KeycloakCallOptions): Promise<{ body: KeycloakUser[] }> => {
     calls.push(path)
     if (path.startsWith('/users')) return { body: [{ id: 'k1', username: 'alice', email: 'a@x.vn', firstName: 'Alice' }, { id: 'k2', username: 'bob', email: 'b@x.vn' }, { id: 'k3', username: 'service-account-x' }] }
-    if (path.startsWith('/roles/ghost/')) throw new HttpError(404, opts.notFound)
+    if (path.startsWith('/roles/ghost/')) throw new HttpError(404, opts!.notFound!)
     return { body: [{ username: 'alice', id: 'k1' }] }
   }
   return { gw, kc, calls }
@@ -71,8 +73,8 @@ test('a failing read serves the last value after the TTL, rejects when there is 
   const first = await loadOrg({ gw: ok.gw, svc: 's', kc: ok.kc, log })
   const now = Date.now()
   t.mock.method(Date, 'now', () => now + 61_000)
-  const warns = []
-  const second = await loadOrg({ gw: bad.gw, svc: 's', kc: bad.kc, log: { warn: (...a) => warns.push(a) } })
+  const warns: unknown[][] = []
+  const second = await loadOrg({ gw: bad.gw, svc: 's', kc: bad.kc, log: { warn: (...a: unknown[]) => warns.push(a) } })
   assert.equal(second, first)
   assert.equal(warns[0][1], 'organization read failed, serving the last value')
 })
@@ -92,10 +94,10 @@ test('readinessOf', () => {
   assert.equal(readinessOf(ORG, { roles: [] }).canManageOrg, false)
 })
 
-const node = (id, kind, props) => ({ id, kind, props })
-const graph = (nodes, starters = null, viewOnly = null) => ({ viewOnly, process: { starters }, nodes })
+const node = (id: string, kind: string, props: Record<string, unknown>) => ({ id, kind, props })
+const graph = (nodes: ReturnType<typeof node>[], starters: string[] | null = null, viewOnly: CanvasViewOnly | null = null) => ({ viewOnly, process: { starters }, nodes }) as unknown as CanvasGraph
 const LC = labelCtx({ roleList: [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }, { ma: 'ghost', ten: 'Ma' }], terms: {} })
-const codes = (fs) => fs.map((f) => f.code + (f.node ? `@${f.node}` : ''))
+const codes = (fs: CanvasFinding[]) => fs.map((f) => f.code + (f.node ? `@${f.node}` : ''))
 
 test('orgFindings: role without holder', () => {
   assert.deepEqual(orgFindings(graph([node('a', 'approval', { groups: ['ban-giam-doc'], groupFrom: null })]), ORG, LC), [])
@@ -115,10 +117,10 @@ test('orgFindings: groupFrom gives both unit warnings in table order', () => {
 })
 
 test('orgFindings: the de-nghi-chung package gives both unit warnings', () => {
-  const read = (n) => ({ name: n, xml: readFileSync(new URL(`../../../examples/de-nghi-chung/${n}`, import.meta.url), 'utf8') })
+  const read = (n: string) => ({ name: n, xml: readFileSync(new URL(`../../../examples/de-nghi-chung/${n}`, import.meta.url), 'utf8') })
   const { graph } = packageToGraph({ bpmn: read('de-nghi-chung.bpmn20.xml').xml, dmns: [read('de-nghi-chung.dieu-kien.dmn')] }, { sources: SOURCES, templates: availableTemplates() })
   const fs = orgFindings(graph, ORG, LC)
-  const ids = graph.nodes.filter((n) => n.props.groupFrom).map((n) => n.id)
+  const ids = graph.nodes.filter((n) => (n.props as { groupFrom?: string | null }).groupFrom).map((n) => n.id)
   assert.ok(ids.length > 0)
   assert.deepEqual(codes(fs.filter((f) => f.code.startsWith('org-unit') || f.code.startsWith('org-user'))), ids.flatMap((id) => [`org-unit-no-head@${id}`, `org-user-no-unit@${id}`]))
 })
@@ -130,7 +132,7 @@ test('orgFindings: view-only graph gives nothing', () => {
 test('a blank unit head counts as no head', async () => {
   clearOrgCache()
   const { gw, kc } = stubs()
-  const blank = async (s, path) => (path.startsWith('/data/ns_don_vi') ? [{ ma_dv: 'a', ten: 'A', nhom_truong: '' }, { ma_dv: 'b', ten: 'B', nhom_truong: '  ' }] : gw(s, path))
+  const blank = async (s: string, path: string) => (path.startsWith('/data/ns_don_vi') ? [{ ma_dv: 'a', ten: 'A', nhom_truong: '' }, { ma_dv: 'b', ten: 'B', nhom_truong: '  ' }] : gw(s, path))
   const org = await loadOrg({ gw: blank, svc: 's', kc, log })
   assert.deepEqual(org.units.map((u) => u.head), [null, null])
 })
@@ -138,9 +140,9 @@ test('a blank unit head counts as no head', async () => {
 test('a load that started before clearOrgCache does not refill the cache', async () => {
   clearOrgCache()
   const { gw, kc, calls } = stubs()
-  let release
-  const gate = new Promise((r) => { release = r })
-  const slow = async (s, path) => { await gate; return gw(s, path) }
+  let release!: () => void
+  const gate = new Promise<void>((r) => { release = r })
+  const slow = async (s: string, path: string) => { await gate; return gw(s, path) }
   const pending = loadOrg({ gw: slow, svc: 's', kc, log })
   clearOrgCache()
   release()
@@ -153,7 +155,7 @@ test('a load that started before clearOrgCache does not refill the cache', async
 test('loadOrg: a unit head that is not a string counts as no head', async () => {
   clearOrgCache()
   const { kc } = stubs()
-  const gw = async (_s, path) => path.startsWith('/data/ns_don_vi') ? [{ ma_dv: 'a', ten: 'A', nhom_truong: 5 }, { ma_dv: 'b', ten: 'B', nhom_truong: ' ' }, { ma_dv: 'c', ten: 'C', nhom_truong: ' x ' }]
+  const gw = async (_s: string, path: string) => path.startsWith('/data/ns_don_vi') ? [{ ma_dv: 'a', ten: 'A', nhom_truong: 5 }, { ma_dv: 'b', ten: 'B', nhom_truong: ' ' }, { ma_dv: 'c', ten: 'C', nhom_truong: ' x ' }]
     : path.startsWith('/data/vai_tro') ? [] : []
   const org = await loadOrg({ gw, svc: 's', kc, log })
   assert.deepEqual(org.units.map((u) => u.head), [null, null, 'x'])

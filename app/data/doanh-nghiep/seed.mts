@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The sample enterprise of the EKG demo (DEMO_ORG=doanh-nghiep): every row of its silos and twelve months of the old
 // spending ledger. Everything is fictional; vendor names end in "(mẫu)", tax codes start with 99001 (no province uses 99).
 // Deterministic, so the committed SQL and CSV are checked against it (app/test/doanh-nghiep-seed.test.ts) and the demo guard
@@ -10,6 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { splitClauses, candidatesOf } from '../../server/ekg/quy-che.ts'
 import { processOf } from '../../server/ekg/sources.ts'
+import type { ProcessDef, RegistryEntry } from '../../server/ekg/types.ts'
 
 export const NOW = '2026-11-01'
 export const ORG_NAME = 'CÔNG TY CỔ PHẦN PLACETFLOW (BẢN DEMO)'
@@ -173,9 +173,9 @@ export const ASSETS = [
 
 // cskh has a budget but no unit in Nhân sự (planted).
 export const BUDGETS = [
-  ...[['mkt', 600, 50], ['kd', 800, 60], ['kho', 400, 30], ['ktoan', 150, 20], ['ns', 200, 20], ['mh', 300, 40], ['cskh', 100, 20]]
+  ...([['mkt', 600, 50], ['kd', 800, 60], ['kho', 400, 30], ['ktoan', 150, 20], ['ns', 200, 20], ['mh', 300, 40], ['cskh', 100, 20]] as Array<[string, number, number]>)
     .map(([don_vi, limit, head]) => ({ don_vi, nam: 2026, han_muc: limit * 1e6, nguong_truong_phong: head * 1e6 })),
-  ...[['mkt', 650, 50], ['kd', 840, 60], ['kho', 420, 30], ['ktoan', 160, 20], ['ns', 210, 20], ['mh', 315, 40]]
+  ...([['mkt', 650, 50], ['kd', 840, 60], ['kho', 420, 30], ['ktoan', 160, 20], ['ns', 210, 20], ['mh', 315, 40]] as Array<[string, number, number]>)
     .map(([don_vi, limit, head]) => ({ don_vi, nam: 2027, han_muc: limit * 1e6, nguong_truong_phong: head * 1e6 })),
 ]
 
@@ -185,7 +185,14 @@ export const STAGED = { title: 'Mua bản quyền phần mềm thiết kế', am
 
 // The department views the knowledge graph links (api.ekg_nguon, 003_ekg.sql): which entity a row is and what its columns
 // mean. Kho's assets are left out: registering them, with the AI's proposal and the head of Kho's approval, is the demo (KHO_REGISTRATION).
-export const EKG_SOURCES = [
+export type SeedEkgSource = RegistryEntry & {
+  khai_niem: Record<string, string>
+  don_vi: string
+  ca_nhan: boolean
+  goc: string[]
+}
+
+export const EKG_SOURCES: SeedEkgSource[] = [
   { view: 'kt_doi_tuong', khoa: 'ma_dt', thuc_the: 'Vendor', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name', stk: 'Vendor.bankAccount' },
     nhan: 'Đối tượng thanh toán', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', ca_nhan: false, goc: [] },
   { view: 'kt_loai_chi', khoa: 'ma', thuc_the: 'Category', khai_niem: { ma: 'Category.code', ten: 'Category.name' },
@@ -197,13 +204,13 @@ export const EKG_SOURCES = [
 ]
 
 // What the demo registers for Kho vận (spec 2, C10): the mapping the AI and the column-name rules both propose.
-export const KHO_REGISTRATION = { view: 'kho_tai_san', khoa: 'ma_ts', thuc_the: 'Asset',
+export const KHO_REGISTRATION: SeedEkgSource = { view: 'kho_tai_san', khoa: 'ma_ts', thuc_the: 'Asset',
   khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.vendorName', ngay_mua: 'Asset.purchasedAt', het_bao_hanh: 'Asset.expiresAt' },
   nhan: 'Tài sản', phong_ban: 'Kho vận', don_vi: 'kho', ca_nhan: false, goc: [] }
 
 // The department views in api.nguon_du_lieu, the organization's catalog of department data: a registration picks from it,
 // and the process designer may read them as lookup sources. Labels follow the departments' own words.
-const col = (nhan, thu_tu) => ({ nhan, kieu: 'text', thu_tu })
+const col = (nhan: string, thu_tu: number) => ({ nhan, kieu: 'text', thu_tu })
 export const CATALOG = [
   { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot: { ma_ncc: col('Mã nhà cung cấp', 1), mst: col('Mã số thuế', 2),
     ten: col('Tên nhà cung cấp', 3), sdt: col('Số điện thoại', 4), email: col('Email', 5), stk: col('Số tài khoản', 6) } },
@@ -219,9 +226,24 @@ export const CATALOG = [
     ncc_ghi_tay: col('Nhà cung cấp (ghi tay)', 3), ngay_mua: col('Ngày mua', 4), het_bao_hanh: col('Hết bảo hành', 5) } },
 ]
 
-const row = (ngay, don_vi, nguoi_gui, loai_chi, nha_cung_cap, so_tien, ket_qua = 'duyet', ly_do = '', nguoi_duyet = REVIEWER[don_vi], quy_trinh = 'mua-sam') =>
+export type HistoryEntry = {
+  ngay: string
+  don_vi: string
+  nguoi_gui: string
+  quy_trinh: string
+  loai_chi: string
+  nha_cung_cap: string
+  so_tien: number
+  ket_qua: string
+  ly_do: string
+  nguoi_duyet: string
+}
+
+export type HistoryRow = HistoryEntry & { ma: string }
+
+const row = (ngay: string, don_vi: string, nguoi_gui: string, loai_chi: string, nha_cung_cap: string, so_tien: number, ket_qua = 'duyet', ly_do = '', nguoi_duyet = REVIEWER[don_vi], quy_trinh = 'mua-sam'): HistoryEntry =>
   ({ ngay, don_vi, nguoi_gui, quy_trinh, loai_chi, nha_cung_cap, so_tien, ket_qua, ly_do, nguoi_duyet })
-const REVIEWER = { mkt: 'tp.mkt', kd: 'giamdoc', kho: 'tp.kho', ktoan: 'giamdoc', ns: 'giamdoc', mh: 'giamdoc' }
+const REVIEWER: Record<string, string> = { mkt: 'tp.mkt', kd: 'giamdoc', kho: 'tp.kho', ktoan: 'giamdoc', ns: 'giamdoc', mh: 'giamdoc' }
 
 const PLANTED = [
   // Yearly design-software renewals with one vendor, each about 20% higher 9-10 months later (knock-on: recurring cost).
@@ -242,22 +264,22 @@ const PLANTED = [
 // rule "thiet-bi from 21M" can be proposed. Mua hàng only: the other units with a thiet-bi vendor are Kho (staged demo) and none else.
 // Appended after the coded history with no random draws, so no existing row or code changes.
 const QUOTE = ['Thiết bị từ 20 triệu cần báo giá của hai nhà cung cấp', 'Thiết bị trên 20 triệu cần có báo giá của hai nhà cung cấp', 'Thiết bị từ 20 triệu cần hai nhà cung cấp báo giá']
-const LESSON = [
+const LESSON = ([
   ['2025-12-09', 'NV-MH-01', 24_000_000, 'tu-choi', 0], ['2026-01-20', 'tp.kho', 33_500_000, 'bo-sung', 1], ['2026-02-17', 'NV-MH-01', 21_000_000, 'tu-choi', 2],
   ['2026-03-24', 'NV-MH-01', 42_000_000, 'tu-choi', 0], ['2026-04-14', 'tp.kho', 27_000_000, 'bo-sung', 2], ['2026-05-26', 'NV-MH-01', 38_500_000, 'tu-choi', 1],
   ['2026-07-07', 'tp.kho', 45_000_000, 'tu-choi', 0], ['2026-08-11', 'NV-MH-01', 29_000_000, 'bo-sung', 1], ['2026-09-22', 'tp.kho', 36_000_000, 'tu-choi', 2],
   ['2026-10-20', 'NV-MH-01', 22_500_000, 'tu-choi', 1],
-].map(([ngay, who, amount, result, reason]) => row(ngay, 'mh', who, 'thiet-bi', '9900100003', amount, result, QUOTE[reason]))
+] as Array<[string, string, number, string, number]>).map(([ngay, who, amount, result, reason]) => row(ngay, 'mh', who, 'thiet-bi', '9900100003', amount, result, QUOTE[reason]))
 
 // The assistant demo (AI làm giúp, K3+K4): Marketing bought laptops three times at the end of 2025, so "Mua 5 laptop khoảng 80 triệu"
 // has prices to be compared with. 2025 only (Marketing's 2026 budget story stays as it is); above its 50M threshold, so the
 // director approved them. Appended after the lessons with no random draws, so no existing row or code changes.
-const LAPTOP = [['2025-11-06', 66_000_000], ['2025-11-20', 70_000_000], ['2025-12-16', 72_000_000]]
+const LAPTOP = ([['2025-11-06', 66_000_000], ['2025-11-20', 70_000_000], ['2025-12-16', 72_000_000]] as Array<[string, number]>)
   .map(([ngay, amount]) => row(ngay, 'mkt', 'tp.mkt', 'thiet-bi', '9900100003', amount, 'duyet', '', 'giamdoc'))
 
 // Marketing's approved spending per month of 2026 (millions), faster each month: 510 of its 600 by the end of October.
-const MKT_2026 = { '01': 25, '02': 28, '03': 31, '04': 35, '05': 40, '06': 45, '07': 52, '08': 60, '09': 86, '10': 108 }
-const POOL = {
+const MKT_2026: Record<string, number> = { '01': 25, '02': 28, '03': 31, '04': 35, '05': 40, '06': 45, '07': 52, '08': 60, '09': 86, '10': 108 }
+const POOL: Record<string, { people: string[]; cats: Array<[string, string]> }> = {
   mkt: { people: ['nv.mkt', 'NV-MKT-02'], cats: [['quang-cao', '9900100004'], ['su-kien', '9900100006'], ['van-phong-pham', '9900100002']] },
   kd: { people: ['NV-KD-01', 'NV-KD-02', 'NV-KD-03'], cats: [['cong-tac-phi', ''], ['su-kien', '9900100006'], ['van-phong-pham', '9900100002']] },
   kho: { people: ['nv.kho'], cats: [['thiet-bi', '9900100003'], ['van-chuyen', '9900100005']] },
@@ -270,7 +292,7 @@ const RETURN = ['Bổ sung hợp đồng', 'Bổ sung hóa đơn']
 const MONTHS = ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10']
 
 // mulberry32: a small seeded generator, so the history is the same on every machine.
-function random(seed) {
+function random(seed: number): () => number {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
@@ -282,7 +304,7 @@ function random(seed) {
 // Fuller sample ledger (appended after SC-0583, so no earlier row or code changes): 60 approved rows in Nov-Dec 2025, a few
 // small approved ones in autumn 2026 (the e2e scripts keep their routing headroom; none for Marketing, whose story is planted),
 // and rejections and returns across 2026. Own seeded generator, so the draws of history() stay as they were.
-const MORE = {
+const MORE: Record<string, { people: string[]; cats: Array<[string, string]> }> = {
   kd: { people: ['NV-KD-01', 'NV-KD-02', 'NV-KD-04', 'NV-KD-05', 'NV-KD-06'], cats: [['cong-tac-phi', ''], ['su-kien', '9900100006'], ['su-kien', '9900100012'], ['van-phong-pham', '9900100008'], ['van-phong-pham', '9900100010']] },
   kho: { people: ['nv.kho', 'NV-KHO-01', 'NV-KHO-02', 'NV-KHO-03'], cats: [['van-chuyen', '9900100005'], ['van-chuyen', '9900100011'], ['van-phong-pham', '9900100002'], ['van-phong-pham', '9900100016']] },
   ktoan: { people: ['ketoan', 'NV-KT-01', 'NV-KT-02'], cats: [['van-phong-pham', '9900100002'], ['van-phong-pham', '9900100009'], ['phan-mem', '9900100007'], ['phan-mem', '9900100014']] },
@@ -290,32 +312,32 @@ const MORE = {
   mh: { people: ['NV-MH-01', 'NV-MH-02', 'NV-MH-03'], cats: [['van-phong-pham', '9900100002'], ['van-phong-pham', '9900100010'], ['van-chuyen', '9900100011'], ['van-chuyen', '9900100005']] },
 }
 // Approved 2026 rows, in millions: per unit well under 30% of what its 2026 budget has left.
-const MORE_2026 = { kd: [8, 10], kho: [2, 2.5], ktoan: [1.5, 1.5], ns: [2.5, 2.5], mh: [4, 5] }
-function fuller() {
+const MORE_2026: Record<string, number[]> = { kd: [8, 10], kho: [2, 2.5], ktoan: [1.5, 1.5], ns: [2.5, 2.5], mh: [4, 5] }
+function fuller(): HistoryEntry[] {
   const r = random(4)
-  const pick = (list) => list[Math.floor(r() * list.length)]
-  const date = (from, count) => { const m = from + Math.floor(r() * count); return `${2025 + Math.floor((m - 1) / 12)}-${String((m - 1) % 12 + 1).padStart(2, '0')}-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}` }
-  const out = []
-  const add = (unit, ngay, amount, result = 'duyet', reason = '') => { const [cat, vendor] = pick(MORE[unit].cats); out.push(row(ngay, unit, pick(MORE[unit].people), cat, vendor, amount, result, reason)) }
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(r() * list.length)]
+  const date = (from: number, count: number): string => { const m = from + Math.floor(r() * count); return `${2025 + Math.floor((m - 1) / 12)}-${String((m - 1) % 12 + 1).padStart(2, '0')}-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}` }
+  const out: HistoryEntry[] = []
+  const add = (unit: string, ngay: string, amount: number, result = 'duyet', reason = ''): void => { const [cat, vendor] = pick(MORE[unit].cats); out.push(row(ngay, unit, pick(MORE[unit].people), cat, vendor, amount, result, reason)) }
   for (const unit of Object.keys(MORE)) {
     for (let i = 0; i < 12; i++) add(unit, date(11, 2), Math.round((0.5 + r() * 7.5) * 10) * 100_000)
     MORE_2026[unit].forEach((m, i) => add(unit, `2026-${i ? '10' : '09'}-${String(3 + Math.floor(r() * 20)).padStart(2, '0')}`, m * 1e6))
-    const head = BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026).nguong_truong_phong / 1e6
+    const head = BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026)!.nguong_truong_phong / 1e6
     for (let i = 0; i < 6; i++) add(unit, date(13, 10), Math.round((2 + r() * (head * 0.9 - 2)) * 10) * 100_000, 'tu-choi', pick(REJECT))
     for (let i = 0; i < 4; i++) add(unit, date(13, 10), Math.round((2 + r() * (head * 0.9 - 2)) * 10) * 100_000, 'bo-sung', pick(RETURN))
   }
   return out.sort((a, b) => a.ngay.localeCompare(b.ngay) || a.don_vi.localeCompare(b.don_vi) || a.so_tien - b.so_tien)
 }
 
-export function history(seed = 2026) {
+export function history(seed = 2026): HistoryRow[] {
   const r = random(seed)
-  const pick = (list) => list[Math.floor(r() * list.length)]
-  const day = (month) => `${month}-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}`
-  const million = (lo, hi) => Math.round((lo + r() * (hi - lo)) * 10) * 100_000
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(r() * list.length)]
+  const day = (month: string): string => `${month}-${String(1 + Math.floor(r() * 28)).padStart(2, '0')}`
+  const million = (lo: number, hi: number): number => Math.round((lo + r() * (hi - lo)) * 10) * 100_000
   const out = [...PLANTED]
   for (const month of MONTHS) {
     for (const [unit, pool] of Object.entries(POOL)) {
-      const budget = BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026)
+      const budget = BUDGETS.find((b) => b.don_vi === unit && b.nam === 2026)!
       const head = budget.nguong_truong_phong / 1e6
       const limit = budget.han_muc / 1e6
       // Approved rows: Marketing fills its planned total for 2026; the others spend about 60% of their budget in small amounts.
@@ -345,18 +367,19 @@ export function history(seed = 2026) {
   return [...out, ...LESSON, ...LAPTOP, ...fuller()].map((x, i) => ({ ma: `SC-${String(i + 1).padStart(4, '0')}`, ...x }))
 }
 
-const sql = (v) => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : v?.raw ?? `'${String(v).replace(/'/g, "''")}'`)
+type SqlValue = string | number | boolean | null | { raw: string }
+const sql = (v: SqlValue): string => (v === null ? 'NULL' : typeof v === 'number' ? String(v) : (v as { raw?: string })?.raw ?? `'${String(v).replace(/'/g, "''")}'`)
 // The licence Kho is about to renew: its dates follow the day the demo is installed, at their distance from NOW, so it
 // is still "expiring soon" on any install (on NOW itself they are the dates of ASSETS).
 const RENEWAL = 'TS-003'
-const fromInstall = (date) => {
+const fromInstall = (date: string): { raw: string } => {
   const days = Math.round((Date.parse(date) - Date.parse(NOW)) / 86_400_000)
   return { raw: `current_date ${days < 0 ? '-' : '+'} ${Math.abs(days)}` }
 }
-const insert = (table, rows, conflict = 'DO NOTHING') => rows.length
+const insert = (table: string, rows: Array<Record<string, SqlValue>>, conflict = 'DO NOTHING'): string => rows.length
   ? `INSERT INTO ${table} (${Object.keys(rows[0]).join(', ')}) VALUES\n${rows.map((x) => `  (${Object.values(x).map(sql).join(', ')})`).join(',\n')}\nON CONFLICT ${conflict};\n`
   : ''
-const HISTORY_COLUMNS = ['ma', 'ngay', 'don_vi', 'nguoi_gui', 'quy_trinh', 'loai_chi', 'nha_cung_cap', 'so_tien', 'ket_qua', 'ly_do', 'nguoi_duyet']
+const HISTORY_COLUMNS = ['ma', 'ngay', 'don_vi', 'nguoi_gui', 'quy_trinh', 'loai_chi', 'nha_cung_cap', 'so_tien', 'ket_qua', 'ly_do', 'nguoi_duyet'] as const
 
 export function seedSql() {
   return [
@@ -408,7 +431,7 @@ export function ekgSql() {
 // The sample regulation (spec 4, C6): v1 of the text file, with the confirmed links the demo starts from. Điều 1 (phạm vi) and
 // Điều 5 (hồ sơ chứng từ) stay unenforced. Link hashes come from the bundled processes, so they start as "ok".
 export const QUY_CHE = { ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', nguoi: 'qt.quytrinh', file: 'quy-che-chi-tieu.txt' }
-const CD = (key) => `${{ 'mua-sam': 'muaSam', 'tam-ung': 'tamUng', 'thanh-toan': 'thanhToan' }[key]}_capDuyet`
+const CD = (key: 'mua-sam' | 'tam-ung' | 'thanh-toan'): string => `${{ 'mua-sam': 'muaSam', 'tam-ung': 'tamUng', 'thanh-toan': 'thanhToan' }[key]}_capDuyet`
 export const QUY_CHE_LINKS = [
   ['Điều 2', 'mua-sam', `luat:mua-sam:${CD('mua-sam')}#r2`], ['Điều 2', 'mua-sam', `luat:mua-sam:${CD('mua-sam')}#r3`],
   ['Điều 3', 'mua-sam', `luat:mua-sam:${CD('mua-sam')}#r4`],
@@ -416,20 +439,20 @@ export const QUY_CHE_LINKS = [
   ['Điều 4', 'tam-ung', `luat:tam-ung:${CD('tam-ung')}#r4`], ['Điều 4', 'thanh-toan', `luat:thanh-toan:${CD('thanh-toan')}#r4`],
   ['Điều 6', 'tam-ung', 'buoc:tam-ung:tpReview'],
 ]
-const bundled = (name) => readFileSync(new URL(`../../processes/doanh-nghiep/${name}`, import.meta.url), 'utf8')
-export const quyCheText = (file = QUY_CHE.file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+const bundled = (name: string): string => readFileSync(new URL(`../../processes/doanh-nghiep/${name}`, import.meta.url), 'utf8')
+export const quyCheText = (file = QUY_CHE.file): string => readFileSync(new URL(file, import.meta.url), 'utf8')
 
-export function quyCheSql() {
+export function quyCheSql(): string {
   const dieu = splitClauses(quyCheText())
   const candidates = new Map(candidatesOf(['mua-sam', 'tam-ung', 'thanh-toan'].map((key) => {
     const xml = bundled(`${key}.bpmn20.xml`)
-    const { steps } = processOf({ key, name: /<process [^>]*\bname="([^"]*)"/.exec(xml)[1] }, xml)
-    return { key, name: /<process [^>]*\bname="([^"]*)"/.exec(xml)[1], steps, dmns: ['cap-duyet', 'dieu-kien'].map((d) => ({ xml: bundled(`${key}.${d}.dmn`) })) }
+    const { steps } = processOf({ key, name: /<process [^>]*\bname="([^"]*)"/.exec(xml)![1] } as ProcessDef, xml)
+    return { key, name: /<process [^>]*\bname="([^"]*)"/.exec(xml)![1], steps, dmns: ['cap-duyet', 'dieu-kien'].map((d) => ({ xml: bundled(`${key}.${d}.dmn`) })) }
   })).map((c) => [c.id, c]))
   const links = QUY_CHE_LINKS.map(([ref, quy_trinh, id]) => {
     const c = candidates.get(id)
     if (!c) throw new Error(`quy che seed: no candidate ${id}`)
-    return { ma: QUY_CHE.ma, ref, loai: c.loai, quy_trinh, dich: c.dich, trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: dieu.find((d) => d.ref === ref).bam, bam_dich: c.bam, nguoi: QUY_CHE.nguoi }
+    return { ma: QUY_CHE.ma, ref, loai: c.loai, quy_trinh, dich: c.dich, trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: dieu.find((d) => d.ref === ref)!.bam, bam_dich: c.bam, nguoi: QUY_CHE.nguoi }
   })
   return [
     // REUSE-IgnoreStart
@@ -450,7 +473,7 @@ export function quyCheSql() {
 
 // The assistant's log (api.tro_ly_nhat_ky, app/sql/024_tro_ly.sql): a few questions per account in October 2026, so the log page
 // and the unit heads' view are not empty. [account, day, channel, question, answer, how, result, sources, ms].
-const ASSISTANT_LOG = [
+const ASSISTANT_LOG: Array<[string, string, string, string, string, string, string, number, number]> = [
   ['giamdoc', '05', 'web', 'Phòng nào đang chi nhanh nhất năm nay?', 'Phòng Marketing đã chi 510 triệu trên hạn mức 600 triệu (85%), tăng đều từ tháng 1.', 'ai', 'tra-loi', 4, 2100],
   ['giamdoc', '12', 'web', 'Còn bao nhiêu phiếu đang chờ tôi duyệt?', 'Hiện bạn có các phiếu chờ duyệt ở cấp Ban Giám đốc; mở mục Việc cần làm để xem từng phiếu.', 'luat', 'tra-loi', 1, 340],
   ['giamdoc', '19', 'web', 'So sánh chi phí văn phòng phẩm của Kinh doanh và Mua hàng năm nay', 'Cả hai phòng chi văn phòng phẩm ở mức nhỏ so với hạn mức; Kinh doanh nhiều hơn nhờ các đợt sự kiện.', 'ai', 'tra-loi', 6, 2650],
@@ -490,13 +513,13 @@ const ASSISTANT_LOG = [
 ]
 
 // Written with the stored `at` and the units api.tro_ly_ghi would work out: the asker's own unit and every unit whose head role they hold.
-export function troLySql() {
-  const unitsOf = (username) => {
-    const roles = ACCOUNTS.find((a) => a.username === username).roles
-    return [...new Set([STAFF.find((x) => x.ma_cb === username).don_vi, ...UNITS.filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv)])].sort()
+export function troLySql(): string {
+  const unitsOf = (username: string): string[] => {
+    const roles = ACCOUNTS.find((a) => a.username === username)!.roles
+    return [...new Set([STAFF.find((x) => x.ma_cb === username)!.don_vi, ...UNITS.filter((u) => u.nhom_truong && roles.includes(u.nhom_truong)).map((u) => u.ma_dv)])].sort()
   }
   const values = ASSISTANT_LOG.map(([username, d, kenh, cau_hoi, tra_loi, cach, ket_qua, so_can_cu, ms]) =>
-    `  (${[`'2026-10-${d} 09:30:00+07'::timestamptz`, sql(username), sql(STAFF.find((x) => x.ma_cb === username).ho_ten), `'{${unitsOf(username).join(',')}}'::text[]`,
+    `  (${[`'2026-10-${d} 09:30:00+07'::timestamptz`, sql(username), sql(STAFF.find((x) => x.ma_cb === username)!.ho_ten), `'{${unitsOf(username).join(',')}}'::text[]`,
       sql(kenh), sql(cau_hoi), sql(tra_loi), sql(cach), sql(ket_qua), so_can_cu, ms].join(', ')})`)
   return [
     // REUSE-IgnoreStart
@@ -516,8 +539,8 @@ export function troLySql() {
 }
 
 // The same history as Phòng Tài chính's CSV export, for `scripts/import-csv.sh tc_so_chi_cu app/data/doanh-nghiep/so-chi-cu.csv`.
-export function historyCsv() {
-  const cell = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
+export function historyCsv(): string {
+  const cell = (v: string | number): string => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))
   return [HISTORY_COLUMNS.join(','), ...history().map((h) => HISTORY_COLUMNS.map((c) => cell(h[c])).join(','))].join('\n') + '\n'
 }
 

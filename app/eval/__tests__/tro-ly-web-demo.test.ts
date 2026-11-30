@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Unit tests for web assistant evaluation metering (Anthropic calls, input/output tokens, retries, local embeddings,
 // budget cap guard, and shared W03 manual rubric) using synthetic/mock telemetry only (zero paid calls).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { inspectOllamaDelta, summarizeTurnTelemetry, scoreW03Manual } from '../tro-ly-web-demo.ts'
 import { DEFAULT_PRICING, estimateCostUsd, startMeterServer, summarizeAnthropicEvents, wouldExceedCap } from '../anthropic-meter.ts'
+import type { AnthropicEventsSummary } from '../anthropic-meter.ts'
 
 test('câu do luật trả lời có 0 lượt gọi Anthropic, 0 token, 0 retry và 0 embedding', () => {
   const ollamaBefore = { stdout: ['[GIN] 2026/11/23 - 16:00:00 | 200 | 1.2s | 172.19.0.4 | POST "/v1/chat/completions"'], stderr: [] }
@@ -148,8 +149,8 @@ test('proxy đo Anthropic (dữ liệu giả): đếm đúng lượt gọi, toke
       }))
     })
   })
-  await new Promise((r) => upstream.listen(0, '127.0.0.1', r))
-  const upPort = upstream.address().port
+  await new Promise<void>((r) => upstream.listen(0, '127.0.0.1', r))
+  const upPort = (upstream.address() as AddressInfo).port
   // Each mock call costs (4000*1 + 1000*5)/1e6 = $0.009; cap=$0.025 allows 2 calls ($0.018) and blocks the 3rd BEFORE hitting upstream.
   const meter = await startMeterServer({
     port: 0,
@@ -158,7 +159,7 @@ test('proxy đo Anthropic (dữ liệu giả): đếm đúng lượt gọi, toke
     capUsd: 0.025,
     pricing: DEFAULT_PRICING,
   })
-  const mPort = meter.address().port
+  const mPort = (meter.address() as AddressInfo).port
   const base = `http://127.0.0.1:${mPort}`
 
   try {
@@ -187,7 +188,7 @@ test('proxy đo Anthropic (dữ liệu giả): đếm đúng lượt gọi, toke
     assert.equal(r3.status, 402)
     assert.equal(upstreamHits, 2)
 
-    const summary = await fetch(`${base}/_meter/summary`).then((r) => r.json())
+    const summary = await fetch(`${base}/_meter/summary`).then((r) => r.json()) as { summary: AnthropicEventsSummary; spentUsd: number }
     assert.equal(summary.summary.callCount, 2)
     assert.equal(summary.summary.retryCount, 1)
     assert.equal(summary.summary.blockedByCapCount, 1)
@@ -195,7 +196,7 @@ test('proxy đo Anthropic (dữ liệu giả): đếm đúng lượt gọi, toke
     assert.equal(summary.summary.outputTokens, 2000)
     assert.equal(summary.spentUsd, 0.018)
   } finally {
-    await new Promise((r) => meter.close(r))
-    await new Promise((r) => upstream.close(r))
+    await new Promise<Error | undefined>((r) => meter.close(r))
+    await new Promise<Error | undefined>((r) => upstream.close(r))
   }
 })

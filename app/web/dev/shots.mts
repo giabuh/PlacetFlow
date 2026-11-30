@@ -1,20 +1,70 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Screenshots every screen of the mock app (start it first: `npm run dev:mock`) and checks what a picture cannot:
 // no sideways page scroll, keyboard behaviour. Usage: node web/dev/shots.mts [screen ... | behaviour | canvas]  → web/dev/shots/*.png
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { verify, DAU_SO, USERS, tasks as tasksOf, requests, startable } from './fixtures.ts'
-import { routeOf } from '../src/core/router.ts'
+import { verify, DAU_SO, USERS, tasks as tasksOf, requests, startable, type MockTask } from './fixtures.ts'
+import { routeOf, type RouteParamValues, type RouteQueryValues } from '../src/core/router.ts'
+
+type RouteTarget = [string, RouteParamValues?, RouteQueryValues?]
+type PwRoute = {
+  request: () => { url: () => string }
+  fulfill: (opts: { json: unknown }) => Promise<void>
+}
+type PwLocator = {
+  count: () => Promise<number>
+  isVisible: () => Promise<boolean>
+  isDisabled: () => Promise<boolean>
+  click: () => Promise<void>
+  focus: () => Promise<void>
+  fill: (val: string) => Promise<void>
+  selectOption: (val: string) => Promise<unknown>
+  inputValue: () => Promise<string>
+  innerText: () => Promise<string>
+  getAttribute: (name: string) => Promise<string | null>
+  boundingBox: () => Promise<{ x: number; y: number; width: number; height: number } | null>
+  waitFor: (opts?: { state?: string; timeout?: number }) => Promise<void>
+  first: () => PwLocator
+  filter: (opts: { has?: PwLocator }) => PwLocator
+  locator: (selector: string, opts?: { hasText?: string | RegExp }) => PwLocator
+  getByRole: (role: string, opts?: { name?: string | RegExp; exact?: boolean }) => PwLocator
+  getByText: (text: string | RegExp, opts?: { exact?: boolean }) => PwLocator
+  evaluate: <R>(fn: (el: Element) => R) => Promise<R>
+  evaluateAll: <R>(fn: (els: Element[]) => R) => Promise<R>
+}
+type PwPage = {
+  clock: { setFixedTime: (time: Date) => Promise<void> }
+  keyboard: { press: (key: string) => Promise<void>; type: (text: string) => Promise<void> }
+  goto: (url: string) => Promise<unknown>
+  reload: () => Promise<unknown>
+  goBack: () => Promise<unknown>
+  close: () => Promise<void>
+  waitForTimeout: (ms: number) => Promise<void>
+  screenshot: (opts: { path: string; fullPage?: boolean; animations?: string }) => Promise<unknown>
+  addInitScript: <A>(fn: (arg: A) => void, arg: A) => Promise<void>
+  route: (pattern: string, handler: (route: PwRoute) => unknown) => Promise<void>
+  evaluate: {
+    <R>(fn: () => R | Promise<R>): Promise<R>
+    <R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>
+  }
+  locator: (selector: string, opts?: { hasText?: string | RegExp }) => PwLocator
+  getByRole: (role: string, opts?: { name?: string | RegExp; exact?: boolean }) => PwLocator
+  getByText: (text: string | RegExp, opts?: { exact?: boolean }) => PwLocator
+}
+type PwBrowser = {
+  newPage: (opts?: { viewport?: { width: number; height: number } }) => Promise<PwPage>
+  close: () => Promise<void>
+}
+type PwChromium = { launch: () => Promise<PwBrowser> }
 
 // Playwright is not a project dependency: use a local or the global install.
-let chromium
+let chromium: PwChromium | undefined
 // Third place: PLAYWRIGHT_DIR, a project whose playwright matches the installed Chromium build (same as canvas-freeze.mts).
 for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, ...(process.env.PLAYWRIGHT_DIR ? [`${process.env.PLAYWRIGHT_DIR}/`] : [])]) {
   try {
-    ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
+    ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright') as { chromium: PwChromium })
     break
   } catch { /* try the next location */ }
 }
@@ -28,7 +78,7 @@ const SHOTS_NOW = process.env.SHOTS_NOW
 const SHOT_OPTS = SHOTS_NOW ? { animations: 'disabled' } : {}
 const OUT = fileURLToPath(new URL('./shots/', import.meta.url))
 
-function withFixedNow(fn) {
+function withFixedNow<T>(fn: () => T): T {
   if (!SHOTS_NOW) return fn()
   const orig = Date.now
   const fixed = new Date(SHOTS_NOW).getTime()
@@ -36,19 +86,19 @@ function withFixedNow(fn) {
   try { return fn() } finally { Date.now = orig }
 }
 
-async function newPage(browser, opts) {
+async function newPage(browser: PwBrowser, opts?: { viewport?: { width: number; height: number } }): Promise<PwPage> {
   const page = await browser.newPage(opts)
   if (SHOTS_NOW) await page.clock.setFixedTime(new Date(SHOTS_NOW))
   return page
 }
-const WIDTHS = [[1440, 900], [390, 844]]
+const WIDTHS: [number, number][] = [[1440, 900], [390, 844]]
 // Every mock account (api.mock.ts ?as=) is photographed.
 const ACCOUNTS = Object.keys(USERS)
 // The student's first request: the one request page (#/de-nghi/:id) the tracking screen is photographed on.
 const TRACKED = requests()[0].process_instance_id
 // Screens to photograph: file id → route (routeOf name and params), or a function of the account giving one (null: the
 // screen does not apply to it). The behaviour checks click through the sidebar instead.
-const SCREENS = {
+const SCREENS: Record<string, RouteTarget | ((as: string) => RouteTarget | null)> = {
   home: ['home'], overview: ['overview'], catalog: ['catalog'],
   // The first process the account may start; an account that starts none has no form to show.
   new: (as) => (startable(as).length ? ['start', { key: startable(as)[0].key }] : null),
@@ -61,34 +111,34 @@ const SCREENS = {
   system: (as) => (as === 'ht' ? ['system'] : null),
   canvasOpen: (as) => (as === 'admin' ? ['canvasOpen', { key: 'de-nghi-chi-phi' }] : null),
 }
-const targetOf = (id, as) => (typeof SCREENS[id] === 'function' ? SCREENS[id](as) : SCREENS[id])
+const targetOf = (id: string, as: string): RouteTarget | null => (typeof SCREENS[id] === 'function' ? (SCREENS[id] as (as: string) => RouteTarget | null)(as) : SCREENS[id] as RouteTarget)
 // Screens added with the overview, catalog and tracking pages: also checked at 820px, between the two shot widths.
 const NEW_SCREENS = ['home', 'overview', 'catalog', 'track', 'canvas', 'canvasOpen', 'users', 'units', 'roles', 'system']
-const TITLES = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
+const TITLES: Record<string, string> = { mine: 'Đề nghị của tôi', tasks: 'Hộp việc', docs: 'Văn bản' }
 const wanted = process.argv.slice(2)
-const want = (name) => !wanted.length || wanted.includes(name)
+const want = (name: string): boolean => !wanted.length || wanted.includes(name)
 let failures = 0
 // Checks that could not run on this data: printed when skipped and named again in the summary, never hidden.
-const skipped = []
-const skip = (label, why) => {
+const skipped: string[] = []
+const skip = (label: string, why: string): void => {
   console.log(`SKIP ${label} (${why})`)
   skipped.push(label)
 }
 
-const report = (ok, label) => {
+const report = (ok: unknown, label: string): void => {
   console.log(`${ok ? 'OK  ' : 'FAIL'} ${label}`)
   if (!ok) failures++
 }
-const settle = (page) => page.waitForTimeout(400)
+const settle = (page: PwPage): Promise<void> => page.waitForTimeout(400)
 
-async function noSideScroll(page, label) {
+async function noSideScroll(page: PwPage, label: string): Promise<void> {
   const [scroll, width] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
   report(scroll <= width, `${label}: không cuộn ngang (${scroll} ≤ ${width})`)
 }
 
 // Clicks a sidebar item, as a user would (the page is not reloaded). The sidebar is a drawer below 760px: open it first
 // when its toggle is visible.
-async function clickNav(page, title) {
+async function clickNav(page: PwPage, title: string): Promise<boolean> {
   const item = page.getByRole('navigation', { name: 'Chức năng' }).getByRole('button', { name: title })
   if (!(await item.count())) return false
   const toggle = page.getByRole('button', { name: 'Mở menu' })
@@ -99,20 +149,20 @@ async function clickNav(page, title) {
 }
 
 // Opens a route by its address. False when the app sent it elsewhere (a page the account may not open).
-async function go(page, query, [name, params, q]) {
+async function go(page: PwPage, query: string, [name, params, q]: RouteTarget): Promise<boolean> {
   const hash = routeOf(name, params, q)
   await page.goto(`${BASE}/${query}${hash}`)
   await settle(page)
   return (await page.evaluate(() => location.hash)) === hash
 }
 
-async function shoot(page, name, label) {
+async function shoot(page: PwPage, name: string, label: string): Promise<void> {
   await page.screenshot({ path: `${OUT}${name}.png`, fullPage: true, ...SHOT_OPTS })
   await noSideScroll(page, label)
 }
 
 // The longest name and words the settings screen accepts, with no spaces (mock ?long=1): nothing may push the page sideways.
-async function longWords(browser) {
+async function longWords(browser: PwBrowser): Promise<void> {
   const page = await newPage(browser, { viewport: { width: 390, height: 844 } })
   for (const as of ACCOUNTS) {
     for (const id of Object.keys(SCREENS)) {
@@ -124,7 +174,7 @@ async function longWords(browser) {
 }
 
 // Extra checks per screen; each gets the page at the given width.
-const CHECKS = {
+const CHECKS: Record<string, ((page: PwPage, label: string, w: number) => Promise<void>)[]> = {
   users: [async (page, label) => {
     await page.getByRole('button', { name: 'Thêm người dùng' }).click()
     await settle(page)
@@ -224,27 +274,27 @@ const CHECKS = {
     await page.keyboard.press('Escape')
     await settle(page)
     report(!(await page.getByRole('alertdialog').count()), `${label}: Esc đóng hộp thoại`)
-    report(await page.evaluate(() => document.activeElement?.textContent.trim() === 'Thu hồi'), `${label}: focus trở về nút Thu hồi`)
+    report(await page.evaluate(() => document.activeElement?.textContent!.trim() === 'Thu hồi'), `${label}: focus trở về nút Thu hồi`)
     if (w < 760) {
       const box = await page.locator('aside').boundingBox()
-      report(box.x + box.width <= 0, `${label}: Esc không mở lại ngăn kéo`)
+      report(box!.x + box!.width <= 0, `${label}: Esc không mở lại ngăn kéo`)
     }
   }],
 }
 
-async function open(browser, query, width) {
+async function open(browser: PwBrowser, query: string, width: number): Promise<PwPage> {
   const page = await newPage(browser, { viewport: { width, height: 900 } })
   await page.goto(`${BASE}/${query}`)
   await settle(page)
   return page
 }
-const focused = (page) => page.evaluate(() => {
+const focused = (page: PwPage) => page.evaluate(() => {
   const el = document.activeElement
-  return { label: el?.getAttribute('aria-label') ?? el?.textContent.trim(), inDrawer: !!el?.closest('aside'), inDialog: !!el?.closest('[aria-modal]'), body: el === document.body }
+  return { label: el?.getAttribute('aria-label') ?? el?.textContent!.trim(), inDrawer: !!el?.closest('aside'), inDialog: !!el?.closest('[aria-modal]'), body: el === document.body }
 })
 
 // Behaviour a screenshot cannot show: locks while loading, kept input, keyboard focus, widths between the two shots.
-async function behaviour(browser) {
+async function behaviour(browser: PwBrowser): Promise<void> {
   if (want('behaviour') || want('settings')) {
     const page = await newPage(browser, { viewport: { width: 390, height: 844 } })
     report(await go(page, '?as=lead', ['settings']), 'cài đặt: lead mở được')
@@ -265,7 +315,7 @@ async function behaviour(browser) {
   for (let i = 0; i < 24; i++) {
     await page.waitForTimeout(25)
     const stale = (await page.getByRole('button', { name: 'Mở', exact: true }).count()) > 4
-    if (stale && (await batch.evaluateAll((els) => els.some((e) => !e.disabled)))) early = true
+    if (stale && (await batch.evaluateAll((els) => els.some((e) => !(e as HTMLButtonElement).disabled)))) early = true
   }
   report(!early, 'duyệt hàng loạt: nút còn khóa đến khi danh sách tải lại xong')
   await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
@@ -276,7 +326,7 @@ async function behaviour(browser) {
   for (let i = 0; i < 24; i++) {
     await page.waitForTimeout(25)
     const rows = page.getByRole('button', { name: 'Mở', exact: true })
-    if ((await rows.count()) > 3 && (await rows.evaluateAll((els) => els.some((e) => !e.disabled)))) early = true
+    if ((await rows.count()) > 3 && (await rows.evaluateAll((els) => els.some((e) => !(e as HTMLButtonElement).disabled)))) early = true
   }
   report(!early, 'xác nhận hồ sơ: danh sách cũ không mở được trong lúc tải lại')
   await page.getByRole('button', { name: 'Mở', exact: true }).first().click()
@@ -434,8 +484,8 @@ async function behaviour(browser) {
   await page.close()
 
   // Routes: a page opens from its address, survives a reload, Back returns, forbidden pages go to the app portal.
-  const hash = (p) => p.evaluate(() => location.hash)
-  const heading = (p) => p.locator('h1').innerText()
+  const hash = (p: PwPage) => p.evaluate(() => location.hash)
+  const heading = (p: PwPage) => p.locator('h1').innerText()
   page = await open(browser, `?as=ctsv${routeOf('tasks')}`, 1440)
   report((await hash(page)) === '#/viec' && (await heading(page)) === 'Hộp việc', 'mở thẳng #/viec ra Hộp việc')
   await page.goto(`${BASE}/?as=ctsv${routeOf('docs')}`)
@@ -493,11 +543,11 @@ async function behaviour(browser) {
 
   // Giao diện V2: the sidebar no longer lists each process under a "Quy trình" group; instead "Công việc" has
   // "Danh mục quy trình" with the count of startable processes, omitted when the account starts none.
-  const catalogSidebarItem = (p) => p.evaluate(() => {
-    const nav = document.querySelector('nav[aria-label="Chức năng"]')
-    const oldGroup = [...nav.querySelectorAll('p')].find((el) => el.textContent.trim() === 'Quy trình')
+  const catalogSidebarItem = (p: PwPage) => p.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="Chức năng"]')!
+    const oldGroup = [...nav.querySelectorAll('p')].find((el) => el.textContent!.trim() === 'Quy trình')
     const btn = [...nav.querySelectorAll('button')].find((el) => el.getAttribute('title') === 'Danh mục quy trình')
-    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span:not([aria-hidden])')].map((s) => s.textContent.trim()) : null }
+    return { hasOldGroup: !!oldGroup, parts: btn ? [...btn.querySelectorAll('span:not([aria-hidden])')].map((s) => s.textContent!.trim()) : null }
   })
   for (const as of ['sv', 'ctsv']) {
     page = await open(browser, `?as=${as}${routeOf('overview')}`, 1440)
@@ -558,11 +608,11 @@ async function behaviour(browser) {
   page = await open(browser, `?as=tp${tpHash}`, 1440)
   const openRows = () => page.getByRole('button', { name: 'Mở', exact: true }).count()
   // Rows of the waiting table only (they have "Mở"): the handled list below may repeat a title.
-  const taskRow = (title) => page.locator('tr').filter({ has: page.getByRole('button', { name: 'Mở', exact: true }) }).filter({ has: page.getByText(title, { exact: true }) })
-  const shownTitles = async (list) => (await Promise.all(list.map((t) => taskRow(t.title).count()))).filter(Boolean).length
+  const taskRow = (title: string) => page.locator('tr').filter({ has: page.getByRole('button', { name: 'Mở', exact: true }) }).filter({ has: page.getByText(title, { exact: true }) })
+  const shownTitles = async (list: MockTask[]) => (await Promise.all(list.map((t) => taskRow(t.title).count()))).filter(Boolean).length
   const tpState = async () => ({ hash: await hash(page), select: await page.locator('#tasks-process').inputValue(), rows: await openRows(),
     inside: await shownTitles(tpIn), outside: await shownTitles(tpOut) })
-  const tpOk = (st) => st.hash === tpHash && st.select === tpKey && st.rows === tpIn.length && st.inside === tpIn.length && st.outside === 0
+  const tpOk = (st: { hash: string; select: string; rows: number; inside: number; outside: number }) => st.hash === tpHash && st.select === tpKey && st.rows === tpIn.length && st.inside === tpIn.length && st.outside === 0
   let st = await tpState()
   report(tpOut.length > 0 && tpOk(st), `tp mở thẳng ${tpHash}: đúng ${tpIn.length}/${tpAll.length} việc, chỉ tờ trình, bộ lọc chọn sẵn (${JSON.stringify(st)})`)
   await page.reload()
@@ -574,12 +624,12 @@ async function behaviour(browser) {
   // approved; the valid task of the other process stays. The page is not reloaded (the mock keeps state in memory).
   const validIn = tpIn.filter((t) => t.aiVerdict === 'hop-le')
   const validOut = tpOut.filter((t) => t.aiVerdict === 'hop-le')
-  const batchButton = (n) => page.getByRole('button', { name: `Duyệt ${n} hồ sơ hợp lệ` })
+  const batchButton = (n: number) => page.getByRole('button', { name: `Duyệt ${n} hồ sơ hợp lệ` })
   const counted = await batchButton(validIn.length).count()
   await batchButton(validIn.length).click()
   await page.waitForTimeout(800)
   const afterIn = await shownTitles(validIn)
-  await page.evaluate((h) => { location.hash = h }, routeOf('tasks'))
+  await page.evaluate((h: string) => { location.hash = h }, routeOf('tasks'))
   await settle(page)
   const left = await openRows()
   const outLeft = await shownTitles(tpOut)
@@ -653,12 +703,13 @@ async function behaviour(browser) {
 }
 
 // The ledger anchor cases of the verification page, at one width.
-async function anchorCases(browser, w, h) {
+async function anchorCases(browser: PwBrowser, w: number, h: number): Promise<void> {
   // The ledger anchors: the paper's in the address, the remembered one in localStorage (set before the page opens).
   const MOC = `?moc=${DAU_SO.seq}.${DAU_SO.hash}`
-  const remembered = (seq, at = '2026-11-05T07:20:00Z') => ({ seq, hash: DAU_SO.hash, at })
+  type Remembered = { seq: number; hash: string; at: string }
+  const remembered = (seq: number, at = '2026-11-05T07:20:00Z'): Remembered => ({ seq, hash: DAU_SO.hash, at })
   const KEY = 'placetflow.moc-so'
-  const CASES = withFixedNow(() => [
+  const CASES = withFixedNow((): [string, unknown, string, Remembered | null][] => [
     ['hop-le-moc', verify('hop-le', { moc: true, nho: true }), MOC, remembered(120)],
     ['khong-xac-minh-moc', verify('khong-xac-minh', { khongKhop: ['moc'] }), MOC, null],
     ['khong-xac-minh-nho', verify('khong-xac-minh', { khongKhop: ['nho'] }), '', remembered(150)],
@@ -667,20 +718,20 @@ async function anchorCases(browser, w, h) {
   ])
   for (const [name, body, search, memory] of CASES) {
     const page = await newPage(browser, { viewport: { width: w, height: h } })
-    const asked = []
-    await page.addInitScript(([key, value]) => { if (value && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, JSON.stringify(value)); sessionStorage.setItem('seeded', '1') } }, [KEY, memory])
+    const asked: string[] = []
+    await page.addInitScript(([key, value]: [string, Remembered | null]) => { if (value && !sessionStorage.getItem('seeded')) { localStorage.setItem(key, JSON.stringify(value)); sessionStorage.setItem('seeded', '1') } }, [KEY, memory])
     await page.route('**/public/verify/**', (route) => { asked.push(route.request().url()); return route.fulfill({ json: body }) })
     await page.goto(`${BASE}/verify.html${search}`)
     await settle(page)
     await shoot(page, `verify-${name}-${w}`, `verify/${name}/${w}`)
-    if (w === 1440 && name === 'hop-le-moc') report(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).seq, KEY) === DAU_SO.seq, 'verify/hop-le-moc: mốc nhớ chuyển sang #128')
+    if (w === 1440 && name === 'hop-le-moc') report(await page.evaluate((key: string) => JSON.parse(localStorage.getItem(key)!).seq, KEY) === DAU_SO.seq, 'verify/hop-le-moc: mốc nhớ chuyển sang #128')
     if (w === 1440 && name === 'nguoi-nhan-khac') {
       const text = await page.locator('body').innerText()
       report(text.includes('Người nhận') && text.includes('Không có thông tin'), 'verify/nguoi-nhan-khac: trang có "Người nhận" và "Không có thông tin"')
       report(!text.includes('Sinh viên'), 'verify/nguoi-nhan-khac: trang không có "Sinh viên"')
     }
     if (name === 'khong-xac-minh-nho') {
-      const stored = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY)
+      const stored = () => page.evaluate((key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as { seq: number } | null, KEY)
       if (w === 1440) {
         report((await stored())?.seq === 150, 'verify/khong-xac-minh-nho: mốc nhớ vẫn là #150')
         report(!(await page.locator('body').innerText()).includes('Ngày cấp') && (await page.locator('input[type=file]').count()) === 0, 'verify/khong-xac-minh-nho: không có thông tin giấy, không có ô đối chiếu file')
@@ -700,7 +751,7 @@ async function anchorCases(browser, w, h) {
   }
 }
 
-async function canvasChecks(browser) {
+async function canvasChecks(browser: PwBrowser): Promise<void> {
   let page = await open(browser, `?as=admin${routeOf('canvas')}`, 1440)
   await settle(page)
   await shoot(page, 'canvas-1440', 'Khung vẽ/mới')
@@ -718,9 +769,9 @@ async function canvasChecks(browser) {
     const hasDiagram = !!document.querySelector('[role="group"][tabindex="0"] svg')
     const current = document.querySelector('[aria-current="step"] > div')
     const plain = document.querySelector('li:not([aria-current="step"]) > div')
-    const arrows = [...document.querySelectorAll('li span[aria-hidden="true"]')].filter((s) => s.textContent.trim() === '→').length
+    const arrows = [...document.querySelectorAll('li span[aria-hidden="true"]')].filter((s) => s.textContent!.trim() === '→').length
     if (!current || !plain) return null
-    const paint = (n, prop) => getComputedStyle(n)[prop]
+    const paint = (n: Element, prop: 'backgroundColor' | 'borderColor') => getComputedStyle(n)[prop]
     return { hasDiagram, arrows, fill: paint(current, 'backgroundColor'), border: paint(current, 'borderColor'), plainFill: paint(plain, 'backgroundColor'), plainBorder: paint(plain, 'borderColor') }
   }).catch(() => null)
   report(!!stepRing && !stepRing.hasDiagram && stepRing.arrows > 0 && stepRing.border !== stepRing.plainBorder && stepRing.fill !== stepRing.plainFill,
@@ -769,7 +820,7 @@ try {
         await page.keyboard.press('Escape')
         await settle(page)
         const box = await page.locator('aside').boundingBox()
-        report(box.x + box.width <= 0, `${as}/${w}: Esc đóng ngăn kéo thanh bên`)
+        report(box!.x + box!.width <= 0, `${as}/${w}: Esc đóng ngăn kéo thanh bên`)
       }
       for (const id of Object.keys(SCREENS)) {
         const target = targetOf(id, as)
@@ -782,7 +833,7 @@ try {
     for (const [flag, id] of [['empty=1', 'tasks'], ['empty=1', 'overview'], ['fail=/documents', 'docs']]) {
       if (!want(id)) continue
       const page = await newPage(browser, { viewport: { width: w, height: h } })
-      await go(page, `?as=ctsv&${flag}`, SCREENS[id])
+      await go(page, `?as=ctsv&${flag}`, SCREENS[id] as RouteTarget)
       await shoot(page, `ctsv-${flag.split('=')[0]}-${id}-${w}`, `ctsv/${flag}/${id}/${w}`)
       await page.close()
     }
@@ -834,7 +885,7 @@ try {
       const vp = document.querySelector('.vue-flow__transformationpane')
       const m = vp && getComputedStyle(vp).transform.match(/matrix\(([^,]+)/)
       const zoom = m ? Number(m[1]) : 1
-      const startEl = [...document.querySelectorAll('.vue-flow__node')].find((el) => el.textContent.includes('Bắt đầu'))
+      const startEl = [...document.querySelectorAll('.vue-flow__node')].find((el) => el.textContent!.includes('Bắt đầu'))
       const boardRect = document.querySelector('[aria-label="Khung vẽ"]')?.getBoundingClientRect()
       const startRect = startEl?.getBoundingClientRect()
       return {

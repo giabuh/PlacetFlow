@@ -2,17 +2,18 @@
 <!-- A collapsed group on the board (spec 2026-11-11 nhom-khoi §1.3): one block-sized card with the group's icon (↻ auto, ▣ manual), its name,
      "N luật" or "N khối" under it, a chip, and a chevron that opens it. Its input is the first member's, its ports the last member's. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, inject } from 'vue'
+import { computed, inject, type PropType } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
+import type { BlockNodeData } from '../model/flow-view.ts'
+import type { CanvasBoardCtx } from './types.ts'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps({ id: String, data: { type: Object, required: true }, selected: Boolean })
-const board = inject('canvas-board', null)
-const RING = { producer: 'ring-2 ring-green', user: 'ring-2 ring-blue', path: 'ring-2 ring-blue', dim: 'opacity-40' }
-const ring = () => [RING[props.data.role], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4 blk-pulse' : '']
-const TONE = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
-const DOT = { ok: 'handle-ok', bad: 'handle-bad', warn: 'handle-warn' }
+const props = defineProps({ id: String, data: { type: Object as PropType<BlockNodeData & { group: string }>, required: true }, selected: Boolean })
+const board = inject<CanvasBoardCtx | null>('canvas-board', null)
+const RING: Record<string, string> = { producer: 'ring-2 ring-green', user: 'ring-2 ring-blue', path: 'ring-2 ring-blue', dim: 'opacity-40' }
+const ring = () => [RING[props.data.role!], props.data.tried === 'dim' ? RING.dim : props.data.tried === 'visited' ? 'ring-2 ring-blue' : '', props.data.current ? 'ring-4 blk-pulse' : '']
+const TONE: Record<string, string> = { ok: 'text-green', bad: 'text-red-deep', warn: 'text-amber', neutral: 'text-slate' }
+const DOT: Record<string, string> = { ok: 'handle-ok', bad: 'handle-bad', warn: 'handle-warn' }
 const original = computed(() => !!board?.originals?.value?.has(props.id))
 const mid = computed(() => (props.data.h ? `${props.data.h / 2}px` : undefined))
 const edge = () => (props.data.errors ? 'border-red' : props.selected ? 'border-blue shadow-ring' : 'border-blue/40')

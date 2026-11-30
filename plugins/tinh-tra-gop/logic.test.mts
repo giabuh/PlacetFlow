@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (soTienVay, laiSuatNam, soThang, cachTinh) => handle({ config: { cachTinh }, inputs: { soTienVay, laiSuatNam, soThang } })
-const w = (traThangDau, tongLai, tongPhaiTra) => ({ port: 'xong', writes: { traThangDau, tongLai, tongPhaiTra } })
+const run = (soTienVay: unknown, laiSuatNam: unknown, soThang: unknown, cachTinh: unknown) => handle({ config: { cachTinh }, inputs: { soTienVay, laiSuatNam, soThang } })
+const w = (traThangDau: number, tongLai: number, tongPhaiTra: number) => ({ port: 'xong', writes: { traThangDau, tongLai, tongPhaiTra } })
 const bad = { port: 'khongHopLe', writes: { traThangDau: 0, tongLai: 0, tongPhaiTra: 0 } }
 
 // 12%/year = 1% a month.
@@ -18,7 +17,7 @@ test('trả đều 2 tháng', () => assert.deepEqual(run(1000000, 1200, 2, 'tra-
 test('gốc đều lãi 0', () => assert.deepEqual(run(1200, 0, 12, 'goc-deu'), w(100, 0, 1200)))
 test('lãi suất lẻ 10,5%', () => assert.deepEqual(run(1200000, 1050, 1, 'goc-deu'), w(1200000 + 10500, 10500, 1210500))) // 1,200,000 * 0.00875
 test('không hợp lệ', () => {
-  for (const a of [[0, 1200, 12], [-1, 1200, 12], [1000, -1, 12], [1000, 10001, 12], [1000, 1200, 0], [1000, 1200, 601], [1000, 12.5, 12], [null, 1200, 12]]) assert.deepEqual(run(...a, 'goc-deu'), bad)
+  for (const a of [[0, 1200, 12], [-1, 1200, 12], [1000, -1, 12], [1000, 10001, 12], [1000, 1200, 0], [1000, 1200, 601], [1000, 12.5, 12], [null, 1200, 12]] as [unknown, unknown, unknown][]) assert.deepEqual(run(...a, 'goc-deu'), bad)
   assert.deepEqual(run(1000, 1200, 12, 'khac'), bad)
   assert.deepEqual(handle({ inputs: { soTienVay: 1000, laiSuatNam: 1200, soThang: 12 } }), bad)
 })

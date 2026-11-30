@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pages, navGroups, crumbOf, canReview, tasksTitle, SUPPLEMENT_TITLE, initials, itemOf, pageOf, processTitle, routeOfItem, roleLabel, roleName, tabsOf, searchItems, shown } from '../nav.ts'
+import { pages, navGroups, crumbOf, canReview, tasksTitle, SUPPLEMENT_TITLE, initials, itemOf, pageOf, processTitle, routeOfItem, roleLabel, roleName, tabsOf, searchItems, shown, type NavContext } from '../nav.ts'
 
 const PROCESSES = [{ key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên' }, { key: 'duyet-de-cuong', name: 'Duyệt đề cương học phần' }]
-const route = (name, params = {}, query = {}) => ({ name, params, query })
+const route = (name: string, params: Record<string, string> = {}, query: Record<string, string> = {}) => ({ name, params, query })
 
 test('student sees only the work group, with "Cần bổ sung" instead of the reviewers\' inbox; the catalog item counts the processes they may start', () => {
   const groups = navGroups({ roles: ['sinh-vien'], reviewer: false, taskCount: 0, hasInsights: false, processes: PROCESSES })
   assert.deepEqual(groups.map((g) => g.label), ['Công việc'])
   assert.deepEqual(groups[0].items.map((i) => i.id), ['tasks', 'catalog', 'mine'])
-  assert.equal(groups[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
-  assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, undefined)
+  assert.equal(groups[0].items.find((i) => i.id === 'tasks')!.title, 'Cần bổ sung')
+  assert.equal(groups[0].items.find((i) => i.id === 'tasks')!.count, undefined)
   assert.deepEqual(groups[0].items.find((i) => i.id === 'catalog'), { id: 'catalog', title: 'Danh mục quy trình', icon: 'library-big', count: 2 })
 })
 
@@ -28,13 +27,13 @@ test('canReview: a role with a department reviews, read from the role list, so a
 test('requesters see "Cần bổ sung" in the sidebar, page title and breadcrumb; reviewers keep "Hộp việc"', () => {
   assert.equal(tasksTitle(false), SUPPLEMENT_TITLE)
   assert.equal(pages(false).tasks.title, 'Cần bổ sung')
-  assert.equal(navGroups({ roles: [], reviewer: false, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Cần bổ sung')
+  assert.equal(navGroups({ roles: [], reviewer: false, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks')!.title, 'Cần bổ sung')
   assert.equal(crumbOf(route('tasks'), undefined, false), 'Công việc / Cần bổ sung')
   assert.equal(crumbOf(route('task', { id: 't1' }), 'Bổ sung thông tin', false), 'Cần bổ sung / Bổ sung thông tin')
   for (const reviewer of [true, undefined]) {
     assert.equal(tasksTitle(reviewer), 'Hộp việc')
     assert.equal(pages(reviewer).tasks.title, 'Hộp việc')
-    assert.equal(navGroups({ roles: [], reviewer, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks').title, 'Hộp việc')
+    assert.equal(navGroups({ roles: [], reviewer, taskCount: 1, hasInsights: false })[0].items.find((i) => i.id === 'tasks')!.title, 'Hộp việc')
     assert.equal(crumbOf(route('tasks'), undefined, reviewer), 'Công việc / Hộp việc')
     assert.equal(crumbOf(route('task', { id: 't1' }), 'Phòng CTSV duyệt', reviewer), 'Hộp việc / Phòng CTSV duyệt')
   }
@@ -66,7 +65,7 @@ test('design group shows hubs by roles and insights; the Quản trị group only
   assert.deepEqual(groups.map((g) => g.label), ['Công việc', 'Thiết kế & vận hành'])
   assert.deepEqual(groups[1], { label: 'Thiết kế & vận hành', items: [
     { id: 'admin', title: 'Quản lý quy trình', icon: 'workflow' }, { id: 'operations', title: 'Vận hành', icon: 'activity' }, { id: 'banSao', title: 'Đồ thị tổ chức', icon: 'waypoints' }, { id: 'hopDen', title: 'Hộp đen quyết định', icon: 'shield-check' }] })
-  assert.equal(groups[0].items.find((i) => i.id === 'tasks').count, 7)
+  assert.equal(groups[0].items.find((i) => i.id === 'tasks')!.count, 7)
   assert.deepEqual(navGroups({ roles: ['ctsv'], taskCount: 0, hasInsights: true, processes: [] })[1].items.map((i) => i.id), ['operations'])
   const board = navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false })
   assert.deepEqual(board[1].items.map((i) => i.id), ['admin', 'operations', 'banSao', 'hopDen'])
@@ -74,12 +73,12 @@ test('design group shows hubs by roles and insights; the Quản trị group only
   const sys = navGroups({ roles: ['quan-tri-he-thong'], taskCount: 0, hasInsights: false })
   assert.deepEqual(sys.map((g) => g.label), ['Công việc', 'Quản trị'])
   assert.deepEqual(sys[1].items.map((i) => i.id), ['users', 'units', 'system', 'plugins'])
-  assert.deepEqual(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).items.map((i) => i.id), ['users', 'units', 'system', 'plugins', 'settings'])
+  assert.deepEqual(navGroups({ roles: ['quan-tri-he-thong', 'ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1)!.items.map((i) => i.id), ['users', 'units', 'system', 'plugins', 'settings'])
 })
 
 test('a hub shows iff one of its tabs shows; its tabs and first tab follow the role', () => {
-  const ctx = (roles, over = {}) => ({ roles, reviewer: false, hasInsights: false, ...over })
-  const tabs = (route, c) => tabsOf(route, c).tabs.map((x) => x.id)
+  const ctx = (roles: string[], over: Partial<NavContext> = {}): NavContext => ({ roles, reviewer: false, hasInsights: false, ...over })
+  const tabs = (route: string, c: NavContext) => tabsOf(route, c)!.tabs.map((x) => x.id)
   // leadership
   assert.deepEqual(tabs('admin', ctx(['ban-giam-doc'])), ['quyChe'])
   assert.deepEqual(routeOfItem('admin', ctx(['ban-giam-doc'])), { name: 'quyChe', params: {} })
@@ -99,8 +98,8 @@ test('a hub shows iff one of its tabs shows; its tabs and first tab follow the r
   // not a hub member
   assert.equal(tabsOf('hopDen', mkt), null)
   assert.equal(tabsOf('overview', mkt), null)
-  assert.equal(tabsOf('admin', mkt).title, 'Quản lý quy trình')
-  assert.equal(tabsOf('lienThong', mkt).title, 'Đồ thị tổ chức')
+  assert.equal(tabsOf('admin', mkt)!.title, 'Quản lý quy trình')
+  assert.equal(tabsOf('lienThong', mkt)!.title, 'Đồ thị tổ chức')
   // a hub id without ctx keeps the old one-argument behaviour
   assert.deepEqual(routeOfItem('admin'), { name: 'admin', params: {} })
 })
@@ -200,11 +199,11 @@ test('initials', () => {
 })
 
 test('the settings page is for ban-giam-doc only, under Quản trị', () => {
-  const ids = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
+  const ids = (roles: string[]) => navGroups({ roles, taskCount: 0, hasInsights: false }).flatMap((g) => g.items).map((i) => i.id)
   assert.ok(ids(['ban-giam-doc']).includes('settings'))
   assert.ok(!ids(['quan-tri-quy-trinh']).includes('settings'))
   assert.ok(!ids(['nhan-vien']).includes('settings'))
-  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1).label, 'Quản trị')
+  assert.deepEqual(navGroups({ roles: ['ban-giam-doc'], taskCount: 0, hasInsights: false }).at(-1)!.label, 'Quản trị')
   assert.equal(crumbOf(route('settings')), 'Quản trị / Cài đặt')
   assert.equal(itemOf(route('settings')), 'settings')
 })
@@ -221,9 +220,9 @@ test('the canvas is a page of its own, lit and named under process administratio
 })
 
 test('the user page is for quan-tri-he-thong only, under Quản trị', () => {
-  const groups = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false })
-  const ids = (roles) => groups(roles).flatMap((g) => g.items).map((i) => i.id)
-  assert.ok(groups(['quan-tri-he-thong']).find((g) => g.label === 'Quản trị').items.some((i) => i.id === 'users'))
+  const groups = (roles: string[]) => navGroups({ roles, taskCount: 0, hasInsights: false })
+  const ids = (roles: string[]) => groups(roles).flatMap((g) => g.items).map((i) => i.id)
+  assert.ok(groups(['quan-tri-he-thong']).find((g) => g.label === 'Quản trị')!.items.some((i) => i.id === 'users'))
   assert.ok(!ids(['quan-tri-quy-trinh']).includes('users'))
   assert.equal(pages().users.title, 'Người dùng')
   assert.equal(crumbOf(route('users')), 'Quản trị / Người dùng')
@@ -231,7 +230,7 @@ test('the user page is for quan-tri-he-thong only, under Quản trị', () => {
 })
 
 test('units, roles and system status pages are for quan-tri-he-thong only, after users in Quản trị (roles as its tab)', () => {
-  const manage = (roles) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản trị') ?? { items: [] }
+  const manage = (roles: string[]) => navGroups({ roles, taskCount: 0, hasInsights: false }).find((g) => g.label === 'Quản trị') ?? { items: [] }
   assert.deepEqual(manage(['quan-tri-he-thong']).items.map((i) => i.id), ['users', 'units', 'system', 'plugins'])
   assert.equal(manage(['quan-tri-quy-trinh']).items.some((i) => ['units', 'roles', 'system'].includes(i.id)), false)
   assert.equal(manage(['ban-giam-doc']).items.some((i) => i.id === 'system'), false)
@@ -276,7 +275,7 @@ test('hub member pages: every old route lights its hub, opens through its tab an
 })
 
 test('visibility rules of every page (the sidebar and tab strips)', () => {
-  const on = (id, roles, over = {}) => shown(id, { roles, reviewer: false, hasInsights: false, ...over })
+  const on = (id: string, roles: string[], over: Partial<NavContext> = {}) => shown(id, { roles, reviewer: false, hasInsights: false, ...over })
   for (const id of ['banSao', 'xemTep', 'quyChe']) {
     assert.ok(on(id, ['ban-giam-doc']) && on(id, ['quan-tri-quy-trinh']) && !on(id, ['nhan-vien'], { reviewer: true }), id)
   }
@@ -297,12 +296,12 @@ test('Hỏi đáp lives on Tổng quan and Theo ngày on Toàn cảnh: no item o
   assert.ok(!items.includes('hoiDap') && !items.includes('theoNgay'))
   assert.equal(itemOf(route('hoiDap')), 'overview')
   assert.equal(itemOf(route('theoNgay')), 'banSao')
-  assert.deepEqual(tabsOf('banSao', { roles: ['ban-giam-doc'], lienThong: true }).tabs.map((x) => x.id), ['banSao', 'lienThong', 'xemTep'])
+  assert.deepEqual(tabsOf('banSao', { roles: ['ban-giam-doc'], lienThong: true })!.tabs.map((x) => x.id), ['banSao', 'lienThong', 'xemTep'])
 })
 
 test('the sidebar follows the question each role asks: the overview for who needs the whole picture, documents for the issuing group, the black box for leaders', () => {
-  const ctx = (roles, extra = {}) => ({ roles, reviewer: false, taskCount: 0, hasInsights: false, processes: PROCESSES, ...extra })
-  const work = (c) => navGroups(c)[0].items.map((i) => i.id)
+  const ctx = (roles: string[], extra: Partial<NavContext> = {}): NavContext => ({ roles, reviewer: false, taskCount: 0, hasInsights: false, processes: PROCESSES, ...extra })
+  const work = (c: NavContext) => navGroups(c)[0].items.map((i) => i.id)
   assert.deepEqual(work(ctx(['nhan-vien'])), ['tasks', 'catalog', 'mine'])
   assert.equal(shown('docs', ctx(['nhan-vien'])), false, 'a holder takes papers from the tracking page')
   assert.equal(shown('docs', ctx(['ban-giam-doc'])), true, 'board sees organization-wide issued documents')
@@ -321,7 +320,7 @@ test('the sidebar follows the question each role asks: the overview for who need
 
 test('Vai trò is a tab of Người dùng', () => {
   const sys = { roles: ['quan-tri-he-thong'] }
-  assert.deepEqual(tabsOf('roles', sys).tabs.map((x) => x.id), ['users', 'roles'])
-  assert.equal(tabsOf('users', sys).title, 'Người dùng')
+  assert.deepEqual(tabsOf('roles', sys)!.tabs.map((x) => x.id), ['users', 'roles'])
+  assert.equal(tabsOf('users', sys)!.title, 'Người dùng')
   assert.equal(itemOf(route('roles')), 'users')
 })

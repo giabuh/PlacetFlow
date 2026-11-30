@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The integration map and the registration form as plain data (spec 2, C9): states and their tones, per-source counts, the
 // open items by owner, a layout whose blocks never overlap, and the form rules the BFF would otherwise refuse.
 import { test } from 'node:test'
@@ -30,7 +29,7 @@ test('per source: the share linked and the open items by kind; a conflict no mas
   const counts = openCounts(OPEN)
   assert.deepEqual(counts.get('kho_tai_san'), { gop: 2 })
   assert.deepEqual(counts.get('kt_doi_tuong'), { 'xung-dot': 1 })
-  assert.equal(counts.has(null), false)
+  assert.equal(counts.has(null as unknown as string), false)
   assert.equal(openText(counts.get('kho_tai_san')), '2 ghép nhà cung cấp')
   assert.equal(openText({ nguon: 1, 'xung-dot': 2 }), '1 xác nhận nguồn · 2 dữ liệu lệch')
   assert.equal(openText(undefined), 'Không có')
@@ -54,7 +53,7 @@ const LIVE = [
   { key: 'DataSource:mh_ncc', view: 'mh_ncc', label: 'Nhà cung cấp', department: 'Phòng Mua hàng', records: 7, linked: 7 },
   { key: 'DataSource:ns_lien_he', view: 'ns_lien_he', label: 'Liên hệ cá nhân', department: 'Phòng Nhân sự', records: 6, linked: 6 },
 ]
-const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 test('the map by department: frames by name in three columns, the sources inside their frame, a CSV link marked', () => {
   const m = departmentLayout(LIVE, [])
@@ -65,7 +64,7 @@ test('the map by department: frames by name in three columns, the sources inside
   assert.equal(nhansu.x, kho.x, 'the fourth department starts the second row')
   assert.ok(nhansu.y > kho.y + ketoan.h, 'a row is as tall as its tallest frame')
   for (const c of m.cards) {
-    const f = m.frames.find((x) => x.department === c.department)
+    const f = m.frames.find((x) => x.department === c.department)!
     assert.ok(c.x >= f.x && c.x + c.w <= f.x + f.w && c.y >= f.y && c.y + c.h <= f.y + f.h, `${c.view} inside its frame`)
     assert.deepEqual([c.w, c.h], [CARD.width, CARD.height])
   }
@@ -97,7 +96,7 @@ test('the map by department: an S between columns from edge to edge, a loop on t
   assert.deepEqual(m.lines.map((l) => [l.key, l.a, l.b, l.shared]), [
     ['DataSource:kt_doi_tuong|DataSource:mh_ncc', 'DataSource:kt_doi_tuong', 'DataSource:mh_ncc', 5],
     ['DataSource:kho_tai_san|DataSource:ns_lien_he', 'DataSource:kho_tai_san', 'DataSource:ns_lien_he', 2]])
-  const card = (key) => m.cards.find((c) => c.key === key)
+  const card = (key: string) => m.cards.find((c) => c.key === key)!
   const kt = card('DataSource:kt_doi_tuong')
   const mh = card('DataSource:mh_ncc')
   assert.ok(m.lines[0].d.startsWith(`M${kt.x + kt.w} ${kt.y + kt.h / 2} C`), 'from the right edge of the left card')

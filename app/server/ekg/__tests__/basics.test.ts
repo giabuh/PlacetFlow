@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -8,7 +7,7 @@ import { vnDate, daysBetween, addDays } from '../dates.ts'
 import { highest, vnd, pct, day, month } from '../format.ts'
 import { expenseConfig, requestFacts } from '../expense.ts'
 
-const kindLists = (sql, re) => [...sql.matchAll(re)].map((m) => [...m[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]))
+const kindLists = (sql: string, re: RegExp) => [...sql.matchAll(re)].map((m) => [...m[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]))
 
 test('node and edge kinds are exactly what the newest SQL CHECKs allow', () => {
   const sql = readFileSync(new URL('../../../sql/015_quy_che.sql', import.meta.url), 'utf8')
@@ -65,7 +64,7 @@ test('an expense process has an amount and a charged unit, from field meanings o
   assert.deepEqual(expenseConfig({ ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi' }), { amount: 'soTien', unit: 'cb_don_vi', category: null, vendor: null })
   assert.deepEqual(expenseConfig({ fieldMeanings: 'soTien=amount, loaiChi=category, mstNcc=vendor', ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi' }),
     { amount: 'soTien', unit: 'cb_don_vi', category: 'loaiChi', vendor: 'mstNcc' })
-  assert.equal(expenseConfig({ fieldMeanings: 'donVi=unit', ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi' }).unit, 'donVi', 'a tagged field wins over the ledger')
+  assert.equal(expenseConfig({ fieldMeanings: 'donVi=unit', ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi' })!.unit, 'donVi', 'a tagged field wins over the ledger')
   assert.equal(expenseConfig({ fieldMeanings: 'soTien=amount' }), null, 'an amount without a charged unit is not enough')
   assert.equal(expenseConfig({}), null)
 })
@@ -79,12 +78,12 @@ test('a request\'s facts come from its variables (data objects are process varia
   })
   assert.equal(requestFacts({ pid: 'p1', processKey: 'mua-sam', vars: { ...vars, soTien: 0 }, startedAt: '2026-11-01T00:00:00Z' }), null)
   assert.equal(requestFacts({ pid: 'p1', processKey: 'mua-sam', vars: { ...vars, cb_don_vi: '' }, startedAt: '2026-11-01T00:00:00Z' }), null)
-  assert.equal(requestFacts({ pid: 'p1', processKey: 'x', vars: { ...vars, mstNcc: 'Van Khe' }, startedAt: '2026-11-01T00:00:00Z' }).vendorTaxCode, null)
+  assert.equal(requestFacts({ pid: 'p1', processKey: 'x', vars: { ...vars, mstNcc: 'Van Khe' }, startedAt: '2026-11-01T00:00:00Z' })!.vendorTaxCode, null)
 })
 
 test('the registry accepts exactly the entity kinds the vocabulary has', () => {
   const sql = readFileSync(new URL('../../../sql/009_ekg.sql', import.meta.url), 'utf8')
-  const kinds = /thuc_the text NOT NULL CHECK \(thuc_the IN \(([^)]*)\)\)/.exec(sql)[1]
+  const kinds = /thuc_the text NOT NULL CHECK \(thuc_the IN \(([^)]*)\)\)/.exec(sql)![1]
   assert.deepEqual([...kinds.matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]), Object.keys(CONCEPTS))
 })
 
@@ -119,7 +118,7 @@ test('conflicts are checked on keys only; every concept and kind has a screen la
 
 test('010 widens the CHECKs of an existing database to the same lists', () => {
   const sql = readFileSync(new URL('../../../sql/010_ekg_lien_thong.sql', import.meta.url), 'utf8')
-  const list = (name) => [...new RegExp(`ADD CONSTRAINT ${name} CHECK \\((?:kind|thuc_the) IN \\(([^)]*)\\)\\)`).exec(sql)[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1])
+  const list = (name: string) => [...new RegExp(`ADD CONSTRAINT ${name} CHECK \\((?:kind|thuc_the) IN \\(([^)]*)\\)\\)`).exec(sql)![1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1])
   assert.deepEqual(list('edge_kind_check'), EDGE_KINDS.slice(0, -2))
   assert.deepEqual(list('ekg_nguon_thuc_the_check'), Object.keys(CONCEPTS))
 })

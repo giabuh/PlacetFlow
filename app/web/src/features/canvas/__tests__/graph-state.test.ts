@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // graph-state: history, view-only refusal, adopt and replace, and the committed flag.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createGraphState } from '../model/graph-state.ts'
+import { createGraphState, type GraphState, type GraphStateSnapshot } from '../model/graph-state.ts'
+import type { CanvasDataMap, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasNode, CanvasViewOnly, GraphOp } from '../model/types.ts'
 
-const node = (id) => ({ id, kind: 'start', name: id, doc: '', position: { x: 0, y: 0 }, size: null, props: {}, timer: null, parts: {} })
-const graph = () => ({
+const node = (id: string): CanvasNode => ({ id, kind: 'start', name: id, doc: '', position: { x: 0, y: 0 }, size: null, props: {}, timer: null, parts: {} } as unknown as CanvasNode)
+const graph = (): CanvasGraph => ({
   process: { key: 'p' }, lookups: [], screening: null, document: null, layout: null,
   nodes: [node('start1')], edges: [], notes: [], tables: [],
-})
-const add = (id) => [{ op: 'addNode', node: node(id) }]
-const ids = (st) => st.get().graph.nodes.map((n) => n.id)
+} as unknown as CanvasGraph)
+const add = (id: string): GraphOp[] => [{ op: 'addNode', node: node(id) }]
+const ids = (st: GraphState) => st.get().graph.nodes.map((n) => n.id)
 
 test('dispatch, undo and redo round trip', () => {
   const st = createGraphState({ graph: graph() })
@@ -54,7 +54,7 @@ test('a new dispatch after undo clears redo', () => {
 })
 
 test('view-only refuses dispatch', () => {
-  const st = createGraphState({ graph: graph(), viewOnly: ['reason'], diagram: { x: 1 } })
+  const st = createGraphState({ graph: graph(), viewOnly: ['reason'] as unknown as CanvasViewOnly, diagram: { x: 1 } as unknown as CanvasDiagram })
   assert.equal(st.dispatch(add('a1')), false)
   assert.deepEqual(ids(st), ['start1'])
   assert.equal(st.get().canUndo, false)
@@ -89,7 +89,7 @@ test('adopt keeps history and selection and is not committed', () => {
   const st = createGraphState({ graph: graph() })
   st.dispatch(add('a1'))
   st.select('a1')
-  const seen = []
+  const seen: boolean[] = []
   st.onChange((snap, meta) => seen.push(meta.committed))
   const g = structuredClone(st.get().graph)
   g.process.key = 'server'
@@ -106,16 +106,16 @@ test('replace clears history, selection and answer', () => {
   const st = createGraphState({ graph: graph() })
   st.dispatch(add('a1'))
   st.select('a1')
-  st.setAnswer({ findings: [{ id: 1 }], dataMap: { m: 1 } })
-  assert.deepEqual(st.get().findings, [{ id: 1 }])
-  st.replace({ graph: graph(), viewOnly: ['r'], diagram: { d: 1 } })
+  st.setAnswer({ findings: [{ id: 1 }] as unknown as CanvasFinding[], dataMap: { m: 1 } as unknown as CanvasDataMap })
+  assert.deepEqual(st.get().findings, [{ id: 1 }] as unknown as CanvasFinding[])
+  st.replace({ graph: graph(), viewOnly: ['r'] as unknown as CanvasViewOnly, diagram: { d: 1 } as unknown as CanvasDiagram })
   const v = st.get()
   assert.deepEqual([v.selection, v.canUndo, v.canRedo, v.findings, v.dataMap, v.viewOnly, v.diagram], [[], false, false, [], null, ['r'], { d: 1 }])
 })
 
 test('committed is true only for dispatch, undo and redo; snapshots are frozen and fresh', () => {
   const st = createGraphState({ graph: graph() })
-  const seen = []
+  const seen: [GraphStateSnapshot, boolean][] = []
   const off = st.onChange((snap, meta) => seen.push([snap, meta.committed]))
   st.dispatch(add('a1'))
   st.undo()
@@ -146,7 +146,7 @@ test('an empty op list is no edit: no undo step and no change emitted', () => {
 
 test('swap replaces the graph as one committed undo entry', () => {
   const st = createGraphState({ graph: graph() })
-  const seen = []
+  const seen: boolean[] = []
   st.onChange((_, { committed }) => seen.push(committed))
   st.select('start1')
   const next = { ...graph(), nodes: [node('other1')] }

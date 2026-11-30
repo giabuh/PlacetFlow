@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Tests for the data and organization rules: the minimal graph is clean, and one mutation trips exactly one code.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ruleFindings } from '../rules.ts'
+import type { ApprovalNode, CanvasCheckCtx, CanvasCondition, CanvasField, CanvasFixOp, CanvasGraph, CanvasLookup, CanvasTable, CanvasUnresolved, CanvasUnresolvedKind, StartNode } from '../types.ts'
 
-const minimal = JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+const minimal: CanvasGraph = JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
 const sources = {
   can_bo: { ca_nhan: true, cot_nhom_duyet: ['nhom'], cot: { ma_cb: { kieu: 'text', thu_tu: 1 }, don_vi: { kieu: 'text', thu_tu: 2 }, nhom: { kieu: 'text', thu_tu: 3 } } },
   students: { ca_nhan: true, cot: { student_id: { kieu: 'text', thu_tu: 1 } } },
   dinh_muc_con_lai: { ca_nhan: false, cot: { don_vi: { kieu: 'text', thu_tu: 1 }, con_lai: { kieu: 'number', thu_tu: 2 } } },
 }
-const ctx = { sources, templates: ['phieu-xac-nhan-chung', 'phieu-phe-duyet'], roles: ['phong-a', 'ban-giam-doc'], callerGroups: ['phong-a'], isNewKey: false }
-const copy = (fn) => { const g = structuredClone(minimal); fn(g); return g }
-const node = (g, id) => g.nodes.find((n) => n.id === id)
-const ledgerGraph = (fn = () => {}) => copy((g) => {
+const ctx: CanvasCheckCtx = { sources, templates: ['phieu-xac-nhan-chung', 'phieu-phe-duyet'], roles: ['phong-a', 'ban-giam-doc'], callerGroups: ['phong-a'], isNewKey: false }
+const copy = (fn: (g: CanvasGraph) => unknown) => { const g = structuredClone(minimal); fn(g); return g }
+const node = (g: CanvasGraph, id: string) => g.nodes.find((n) => n.id === id)!
+const ledgerGraph = (fn: (g: CanvasGraph) => unknown = () => {}) => copy((g) => {
   g.lookups.push({ order: 2, name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi' })
-  g.document = { template: 'phieu-phe-duyet', ledger: { amount: 'soTien', unit: 'cb_don_vi' } }
-  node(g, 'approval1').props.groups = ['ban-giam-doc']
+  g.document = { template: 'phieu-phe-duyet', ledger: { amount: 'soTien', unit: 'cb_don_vi' } };
+  (node(g, 'approval1') as ApprovalNode).props.groups = ['ban-giam-doc']
   fn(g)
 })
-const codes = (g, c = ctx) => ruleFindings(g, c).map((f) => f.code)
-const only = (g, code, c = ctx) => assert.deepEqual(codes(g, c), [code])
+const codes = (g: CanvasGraph, c: CanvasCheckCtx = ctx) => ruleFindings(g, c).map((f) => f.code)
+const only = (g: CanvasGraph, code: string, c: CanvasCheckCtx = ctx) => assert.deepEqual(codes(g, c), [code])
 
-const meant = (g, pairs) => { for (const [id, m] of pairs) node(g, 'start').props.fields.find((f) => f.id === id).meaning = m }
+const meant = (g: CanvasGraph, pairs: [string, string][]) => { for (const [id, m] of pairs) (node(g, 'start') as StartNode).props.fields.find((f) => f.id === id)!.meaning = m }
 
 test('minimal graph and the ledger copy are clean', () => {
   assert.deepEqual(ruleFindings(minimal, ctx), [])
@@ -42,19 +42,19 @@ const cases = {
   'starters-empty': copy((g) => { g.process.starters = [] }),
   'process-name': copy((g) => { g.process.keySource = 'name'; g.process.name = '' }),
   'process-name (punctuation only)': copy((g) => { g.process.keySource = 'name'; g.process.name = '!!!' }),
-  'group-unknown': copy((g) => { node(g, 'approval1').props.groups = ['la'] }),
+  'group-unknown': copy((g) => { (node(g, 'approval1') as ApprovalNode).props.groups = ['la'] }),
   'lookup-source': copy((g) => { g.lookups[0].view = 'khong_co' }),
   'lookup-key-column': copy((g) => { g.lookups[0].column = 'don_vi' }),
   'lookup-from': copy((g) => { g.lookups[0].from = 'nope' }),
-  'group-column': copy((g) => { const a = node(g, 'approval1'); a.props.groups = null; a.props.groupFrom = 'cb_don_vi' }),
+  'group-column': copy((g) => { const a = node(g, 'approval1') as ApprovalNode; a.props.groups = null; a.props.groupFrom = 'cb_don_vi' }),
   'text-unsafe': copy((g) => { g.tables[0].rows[0].out = ['"a; b"'] }),
-  'template-missing': copy((g) => { g.document.template = null }),
-  'template-unknown': copy((g) => { g.document.template = 'la' }),
-  'ledger-template': ledgerGraph((g) => { g.document.template = 'phieu-xac-nhan-chung' }),
+  'template-missing': copy((g) => { g.document!.template = null }),
+  'template-unknown': copy((g) => { g.document!.template = 'la' }),
+  'ledger-template': ledgerGraph((g) => { g.document!.template = 'phieu-xac-nhan-chung' }),
   'ledger-lookup': ledgerGraph((g) => { g.lookups.pop() }),
-  'ledger-amount': ledgerGraph((g) => { g.document.ledger.amount = 'note' }),
-  'ledger-unit': ledgerGraph((g) => { g.document.ledger.unit = 'cb_ma_cb' }),
-  'ledger-bgd': ledgerGraph((g) => { node(g, 'approval1').props.groups = ['phong-a'] }),
+  'ledger-amount': ledgerGraph((g) => { g.document!.ledger!.amount = 'note' }),
+  'ledger-unit': ledgerGraph((g) => { g.document!.ledger!.unit = 'cb_ma_cb' }),
+  'ledger-bgd': ledgerGraph((g) => { (node(g, 'approval1') as ApprovalNode).props.groups = ['phong-a'] }),
   'reasons-shape': copy((g) => { g.tables[0].hit = 'FIRST' }),
   'value-hit': copy((g) => { g.tables[0].role = 'value' }),
   'table-row-size': copy((g) => { g.tables[0].rows[0].cells.push('-') }),
@@ -63,7 +63,7 @@ const cases = {
   'screening-config': copy((g) => { g.screening = { criteria: ['x'], normal: [], fields: ['zz'], context: [], attachment: false } }),
 }
 // An admin manager and a ledger without its lookup break a second rule by their nature.
-const also = { 'ledger-lookup': ['ledger-lookup', 'ledger-unit'] }
+const also: Record<string, string[]> = { 'ledger-lookup': ['ledger-lookup', 'ledger-unit'] }
 for (const [code, g] of Object.entries(cases)) {
   test(code, () => assert.deepEqual(codes(g, code === 'managers-admin' ? { ...ctx, roles: null } : ctx), also[code] ?? [code.split(' ')[0]]))
 }
@@ -88,7 +88,7 @@ test('group-unknown and group-column carry the node', () => {
 })
 
 test('template-missing fires for a document without a template and no issue', () => {
-  const g = copy((x) => { x.nodes = x.nodes.filter((n) => n.kind !== 'issue'); x.edges = []; x.document.template = null })
+  const g = copy((x) => { x.nodes = x.nodes.filter((n) => n.kind !== 'issue'); x.edges = []; x.document!.template = null })
   const f = ruleFindings(g, ctx)
   assert.deepEqual(f.map((x) => x.code), ['template-missing'])
   assert.equal('node' in f[0], false)
@@ -108,10 +108,10 @@ test('roles null skips the group existence rules', () => {
 })
 
 test('unresolved entries excuse a group, a source and a template', () => {
-  const unres = (kind, value) => ({ id: 'u1', kind, value, lookup: null, uses: [], mappedTo: null })
-  assert.deepEqual(codes(copy((g) => { node(g, 'approval1').props.groups = ['la']; g.imports = { unresolved: [unres('group', 'la')] } })), [])
+  const unres = (kind: CanvasUnresolvedKind, value: string): CanvasUnresolved => ({ id: 'u1', kind, value, lookup: null, uses: [], mappedTo: null })
+  assert.deepEqual(codes(copy((g) => { (node(g, 'approval1') as ApprovalNode).props.groups = ['la']; g.imports = { unresolved: [unres('group', 'la')] } })), [])
   assert.deepEqual(codes(copy((g) => { g.lookups[0].view = 'x'; g.imports = { unresolved: [unres('source', 'x')] } })), [])
-  assert.deepEqual(codes(copy((g) => { g.document.template = 'la'; g.imports = { unresolved: [unres('template', 'la')] } })), [])
+  assert.deepEqual(codes(copy((g) => { g.document!.template = 'la'; g.imports = { unresolved: [unres('template', 'la')] } })), [])
 })
 
 test('reasons-count', () => {
@@ -119,7 +119,7 @@ test('reasons-count', () => {
 })
 
 test('text-unsafe on a branch literal and reason', () => {
-  const branch = (when, reason) => copy((g) => {
+  const branch = (when: CanvasCondition, reason: string) => copy((g) => {
     g.nodes.push({ id: 'gw1', kind: 'branch', name: 'B', position: { x: 0, y: 0 }, size: { w: 1, h: 1 }, doc: '', props: { rows: [{ id: 'r1', when: [when], reason }], otherwise: false }, parts: {}, timer: null })
   })
   only(branch({ var: 'title', op: '==', value: 'a$b' }, ''), 'text-unsafe')
@@ -140,8 +140,8 @@ test('lookup-privacy', () => {
 })
 
 test('an unresolved source excuses the whole chain, and only the lookup it names', () => {
-  const unresolved = [{ id: 'u1', kind: 'source', value: 'x', lookup: 'cb', uses: [], mappedTo: null }]
-  const chain = (fn) => copy((g) => {
+  const unresolved: CanvasUnresolved[] = [{ id: 'u1', kind: 'source', value: 'x', lookup: 'cb', uses: [], mappedTo: null }]
+  const chain = (fn?: (g: CanvasGraph) => void) => copy((g) => {
     g.lookups[0].view = 'x'
     g.lookups.push({ order: 2, name: 'sv', view: 'can_bo', column: 'ma_cb', from: 'cb_ma_cb' })
     g.lookups.push({ order: 3, name: 'sv2', view: 'students', column: 'student_id', from: 'sv_ma_cb' })
@@ -163,9 +163,9 @@ test('group-unknown messages name the block, never a bare code error', () => {
 })
 
 test('lookup-key-match: a value that can never equal the key column is an error, once', () => {
-  const add = (l, fn) => copy((g) => { fn?.(g); g.lookups.push({ order: 2, column: 'ma_cb', ...l }) })
-  const keyMatch = (g) => codes(g).filter((c) => c === 'lookup-key-match')
-  const bad = (g) => { const f = ruleFindings(g, ctx).filter((x) => x.code === 'lookup-key-match'); assert.equal(f.length, 1); assert.equal(f[0].severity, 'error'); return f[0] }
+  const add = (l: Partial<CanvasLookup> & { name: string; view: string; from: string }, fn?: (g: CanvasGraph) => unknown) => copy((g) => { fn?.(g); g.lookups.push({ order: 2, column: 'ma_cb', ...l }) })
+  const keyMatch = (g: CanvasGraph) => codes(g).filter((c) => c === 'lookup-key-match')
+  const bad = (g: CanvasGraph) => { const f = ruleFindings(g, ctx).filter((x) => x.code === 'lookup-key-match'); assert.equal(f.length, 1); assert.equal(f[0].severity, 'error'); return f[0] }
   // a department column never matches an employee-id key
   const f = bad(add({ name: 'nv2', view: 'can_bo', from: 'cb_don_vi' }))
   assert.equal(f.var, 'nv2')
@@ -173,9 +173,9 @@ test('lookup-key-match: a value that can never equal the key column is an error,
   // an earlier unit column keys the unit-keyed ledger; the same source twice by it is fine
   assert.deepEqual(codes(add({ name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from: 'cb_don_vi' })), [])
   // start fields: a number cannot key a text column; a field marked amount cannot key don_vi; one marked unit can
-  const dm = (from) => ({ name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from })
+  const dm = (from: string) => ({ name: 'dm', view: 'dinh_muc_con_lai', column: 'don_vi', from })
   bad(add(dm('soTien')))
-  const withField = (f) => (g) => node(g, 'start').props.fields.push({ required: true, type: 'string', ...f })
+  const withField = (f: Partial<CanvasField> & { id: string; name: string }) => (g: CanvasGraph) => (node(g, 'start') as StartNode).props.fields.push({ required: true, type: 'string', ...f })
   bad(add(dm('mt'), withField({ id: 'mt', name: 'Tiền chữ', meaning: 'amount' })))
   assert.deepEqual(keyMatch(add(dm('dv'), withField({ id: 'dv', name: 'Đơn vị', meaning: 'unit' }))), [])
   assert.deepEqual(keyMatch(add(dm('tx'), withField({ id: 'tx', name: 'Mã' }))), [])
@@ -185,7 +185,7 @@ test('lookup-key-match: a value that can never equal the key column is an error,
 })
 
 test('lookup-duplicate: the same source by the same value twice warns', () => {
-  const two = (from) => copy((g) => g.lookups.push({ order: 2, name: 'cb2', view: 'can_bo', column: 'ma_cb', from }))
+  const two = (from: string) => copy((g) => g.lookups.push({ order: 2, name: 'cb2', view: 'can_bo', column: 'ma_cb', from }))
   const f = ruleFindings(two('initiator'), ctx)
   assert.deepEqual(f.map((x) => x.code), ['lookup-duplicate'])
   assert.equal(f[0].severity, 'warning')
@@ -195,13 +195,13 @@ test('lookup-duplicate: the same source by the same value twice warns', () => {
 
 test('lookup-key-match offers "Tra theo người gửi" for a personal source only', async () => {
   const { withFix } = await import('../fixes.ts')
-  const mk = (view, from) => copy((g) => g.lookups.push({ order: 2, name: 'x', view, column: view === 'can_bo' ? 'ma_cb' : 'don_vi', from }))
+  const mk = (view: string, from: string) => copy((g) => g.lookups.push({ order: 2, name: 'x', view, column: view === 'can_bo' ? 'ma_cb' : 'don_vi', from }))
   const personal = mk('can_bo', 'cb_don_vi')
-  const f = withFix(ruleFindings(personal, ctx).find((x) => x.code === 'lookup-key-match'), personal, ctx)
-  assert.equal(f.fix.label, 'Tra theo người gửi')
-  assert.equal(f.fix.ops[0].value.find((l) => l.name === 'x').from, 'initiator')
+  const f = withFix(ruleFindings(personal, ctx).find((x) => x.code === 'lookup-key-match')!, personal, ctx)
+  assert.equal(f.fix!.label, 'Tra theo người gửi')
+  assert.equal(((f.fix!.ops[0] as Extract<CanvasFixOp, { op: 'setProcess' }>).value as CanvasLookup[]).find((l) => l.name === 'x')!.from, 'initiator')
   const shared = mk('dinh_muc_con_lai', 'soTien')
-  const g = ruleFindings(shared, ctx).find((x) => x.code === 'lookup-key-match')
+  const g = ruleFindings(shared, ctx).find((x) => x.code === 'lookup-key-match')!
   assert.equal(withFix(g, shared, ctx).fix, undefined)
 })
 
@@ -222,7 +222,7 @@ test('lookup-duplicate: a source traced by its own key read back from an earlier
 
 test('rule-table findings carry actual table key, row id and rule node when two tables both have row r1', () => {
   const g = copy((x) => {
-    const t2 = {
+    const t2: CanvasTable = {
       key: 'bangCap2', file: 'bang-cap-2', fileId: 'bangCap2', fileName: 'Bảng cấp 2', name: 'Bảng cấp 2', hit: 'FIRST', role: 'value',
       inputs: [{ var: 'soTien', type: 'number', label: '' }],
       outputs: [{ name: 'cap2', type: 'string', label: 'Cấp 2', values: [{ from: 'group', code: 'phong-a', label: 'Phòng A' }] }],
@@ -240,11 +240,11 @@ test('rule-table findings carry actual table key, row id and rule node when two 
     { node: 'rule1', table: 'mauThu_dieuKien', row: 'r1' },
     { node: 'rule2', table: 'bangCap2', row: 'r1' },
   ])
-  const gone = fs.find((f) => f.code === 'cell-value-gone')
+  const gone = fs.find((f) => f.code === 'cell-value-gone')!
   assert.equal(gone.node, 'rule2')
   assert.equal(gone.table, 'bangCap2')
   assert.equal(gone.row, 'r1')
-  const unsafe = fs.find((f) => f.code === 'text-unsafe')
+  const unsafe = fs.find((f) => f.code === 'text-unsafe')!
   assert.equal(unsafe.node, 'rule1')
   assert.equal(unsafe.table, 'mauThu_dieuKien')
   assert.equal(unsafe.row, 'r1')
@@ -264,16 +264,16 @@ test('rule-table findings carry actual table key, row id and rule node when two 
 test('field-meaning, ledger and screening-config findings carry exact draft locators (node, field, var)', () => {
   // Two fields sharing the exact same display name "Số tiền": field-meaning-amount & duplicate carry exact field ids
   const gDup = copy((x) => {
-    const start = node(x, 'start')
+    const start = node(x, 'start') as StartNode
     start.props.fields.push(
       { id: 'st1', name: 'Số tiền', type: 'long', required: true, meaning: 'amount' },
       { id: 'st2', name: 'Số tiền', type: 'string', required: false, meaning: 'amount' },
     )
-    start.props.fields.find((f) => f.id === 'title').meaning = 'unit'
+    start.props.fields.find((f) => f.id === 'title')!.meaning = 'unit'
   })
   const fs = ruleFindings(gDup, ctx)
-  const dup = fs.find((f) => f.code === 'field-meaning-duplicate')
-  const amt = fs.find((f) => f.code === 'field-meaning-amount')
+  const dup = fs.find((f) => f.code === 'field-meaning-duplicate')!
+  const amt = fs.find((f) => f.code === 'field-meaning-amount')!
   assert.deepEqual([dup.node, dup.field], ['start', 'st2'])
   assert.deepEqual([amt.node, amt.field], ['start', 'st2'])
 

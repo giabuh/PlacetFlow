@@ -1,75 +1,80 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Inserting a block on an edge or a free port, shifting downstream blocks to make room, and the drag-and-drop hit tests.
 import { newBlockOps } from './blocks.ts'
 import { applyOps, connectOps, moveOps } from './ops.ts'
 import { portsOf } from './contract.ts'
 import { chainOf, expandGroups } from './groups.ts'
+import type { CanvasGraph, CanvasNode, CanvasPoint, CanvasSize, GraphOp, Rect } from './types.ts'
+
+export type FreePort = { source: string; port: string }
+export type SpliceChainResult =
+  | { ok: true; order: string[]; ops: GraphOp[]; reason?: undefined }
+  | { ok: false; reason: string; order?: undefined; ops?: undefined }
 
 const GAP = 80
-const byId = (g, id) => g.nodes.find((n) => n.id === id)
-const box = (n, p = n.position) => ({ x: p.x, y: p.y, w: n.size.w, h: n.size.h })
-const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const byId = (g: CanvasGraph, id: string): CanvasNode | undefined => g.nodes.find((n) => n.id === id)
+const box = (n: { position: CanvasPoint; size: CanvasSize }, p: CanvasPoint = n.position): Rect => ({ x: p.x, y: p.y, w: n.size.w, h: n.size.h })
+const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 // Anything (any block or note, wired or not) the inserted block (or chain: its bounding box) lands on is pushed right, and so is whatever that push lands on.
-export function makeRoomOps(graph, insertedId) {
+export function makeRoomOps(graph: CanvasGraph, insertedId: string | string[]): GraphOp[] {
   const ids = [insertedId].flat()
-  const parts = ids.map((id) => box(byId(graph, id)))
+  const parts = ids.map((id) => box(byId(graph, id)!))
   const x0 = Math.min(...parts.map((b) => b.x))
   const y0 = Math.min(...parts.map((b) => b.y))
   const ins = { x: x0, y: y0, w: Math.max(...parts.map((b) => b.x + b.w)) - x0, h: Math.max(...parts.map((b) => b.y + b.h)) - y0 }
   const items = new Map([...graph.nodes, ...graph.notes].filter((n) => !ids.includes(n.id)).map((n) => [n.id, n]))
   const dx = ins.w + GAP
-  const moved = new Set()
+  const moved = new Set<string>()
   // A shifted item can land on the next one, so repeat until nothing new is pushed.
   for (let grew = true; grew;) {
     grew = false
     for (const [id, n] of items) {
       if (moved.has(id)) continue
-      const hit = overlaps(box(n), ins) || [...moved].some((m) => overlaps(box(n), box(items.get(m), { x: items.get(m).position.x + dx, y: items.get(m).position.y })))
+      const hit = overlaps(box(n), ins) || [...moved].some((m) => overlaps(box(n), box(items.get(m)!, { x: items.get(m)!.position.x + dx, y: items.get(m)!.position.y })))
       if (hit) { moved.add(id); grew = true }
     }
   }
-  return moveOps(Object.fromEntries([...moved].map((id) => { const p = items.get(id).position; return [id, { x: p.x + dx, y: p.y }] })))
+  return moveOps(Object.fromEntries([...moved].map((id) => { const p = items.get(id)!.position; return [id, { x: p.x + dx, y: p.y }] })))
 }
 
-const rightOf = (src) => ({ x: src.position.x + src.size.w + GAP, y: src.position.y })
+const rightOf = (src: CanvasNode): CanvasPoint => ({ x: src.position.x + src.size.w + GAP, y: src.position.y })
 
 // After `first` (which puts block `id` right of `source`), wires `source:port` to it, then the extra ops, and makes room: one undo step.
-function wireOps(graph, first, id, source, port, extra) {
+function wireOps(graph: CanvasGraph, first: GraphOp[], id: string, source: string, port: string, extra: { remove: GraphOp[]; target?: string }): GraphOp[] {
   let g = applyOps(graph, first)
   const all = [...first]
-  const step = (more) => { g = applyOps(g, more); all.push(...more) }
+  const step = (more: GraphOp[]): void => { g = applyOps(g, more); all.push(...more) }
   step(extra.remove)
   step(connectOps(g, { source, port, target: id }))
   if (extra.target) {
-    const out = portsOf(byId(g, id))[0]
-    if (out === undefined) throw new Error(`insert: ${byId(g, id).kind} has no output to carry on`)
+    const out = portsOf(byId(g, id)!)[0]
+    if (out === undefined) throw new Error(`insert: ${byId(g, id)!.kind} has no output to carry on`)
     step(connectOps(g, { source: id, port: out, target: extra.target }))
   }
   return [...all, ...makeRoomOps(g, id)]
 }
 
-function insertOps(graph, source, kind, port, extra) {
-  const { id, ops } = newBlockOps(graph, kind, rightOf(byId(graph, source)))
+function insertOps(graph: CanvasGraph, source: string, kind: string, port: string, extra: { remove: GraphOp[]; target?: string }): { id: string; ops: GraphOp[] } {
+  const { id, ops } = newBlockOps(graph, kind, rightOf(byId(graph, source)!))
   return { id, ops: wireOps(graph, ops, id, source, port, extra) }
 }
 
-export function insertOnEdgeOps(graph, edgeId, kind) {
+export function insertOnEdgeOps(graph: CanvasGraph, edgeId: string, kind: string): { id: string; ops: GraphOp[] } {
   const e = graph.edges.find((x) => x.id === edgeId)
   if (!e) throw new Error(`insert: no edge ${edgeId}`)
   return insertOps(graph, e.source, kind, e.port, { remove: [{ op: 'removeEdge', id: e.id }], target: e.target })
 }
 
 // A block on the board with no edge yet, dropped on an edge: it moves where an inserted block would go, then the same wiring.
-export function insertExistingOnEdgeOps(graph, nodeId, edgeId) {
+export function insertExistingOnEdgeOps(graph: CanvasGraph, nodeId: string, edgeId: string): GraphOp[] {
   const e = graph.edges.find((x) => x.id === edgeId)
   if (!e) throw new Error(`insert: no edge ${edgeId}`)
   const n = byId(graph, nodeId)
   if (!n) throw new Error(`insert: no block ${nodeId}`)
   if (n.kind === 'start') throw new Error('insert: the start has no input')
   if (graph.edges.some((x) => x.source === nodeId || x.target === nodeId)) throw new Error(`insert: ${nodeId} is already connected`)
-  return wireOps(graph, moveOps({ [nodeId]: rightOf(byId(graph, e.source)) }), nodeId, e.source, e.port, { remove: [{ op: 'removeEdge', id: e.id }], target: e.target })
+  return wireOps(graph, moveOps({ [nodeId]: rightOf(byId(graph, e.source)!) }), nodeId, e.source, e.port, { remove: [{ op: 'removeEdge', id: e.id }], target: e.target })
 }
 
 export const MULTI_WIRED = 'Khối đang nối nhiều đường, hãy tách ra trước khi chèn'
@@ -79,7 +84,7 @@ export const OWN_EDGE = 'Không chèn vào đường nối của chính các kh�
 // A:port -> first, last -> B, the chain's old place healed (P -> S on P's port when it had exactly one wire in and one out, nothing
 // to heal when it had none), room made to the right: one undo step. Else { ok: false, reason }: not a chain, the edge is the
 // chain's own or adjacent, or the chain has other wiring (MULTI_WIRED: the caller shows it and moves the blocks instead).
-export function spliceChainOps(graph, ids, edgeId) {
+export function spliceChainOps(graph: CanvasGraph, ids: string[], edgeId: string): SpliceChainResult {
   const e = graph.edges.find((x) => x.id === edgeId)
   if (!e) throw new Error(`insert: no edge ${edgeId}`)
   const { order, reason } = chainOf(graph, expandGroups(graph, ids), { open: true })
@@ -92,12 +97,12 @@ export function spliceChainOps(graph, ids, edgeId) {
   const [s] = outOf
   // Exactly one in and one out heal; none heal nothing; anything else (a loop back, several outs) is refused. P -> P is no wire.
   if (into.length > 1 || outOf.length > 1 || into.length !== outOf.length || (p && p.source === s.target)) return { ok: false, reason: MULTI_WIRED }
-  const first = byId(graph, order[0])
-  const at = rightOf(byId(graph, e.source))
+  const first = byId(graph, order[0])!
+  const at = rightOf(byId(graph, e.source)!)
   let g = graph
-  const all = []
-  const step = (more) => { g = applyOps(g, more); all.push(...more) }
-  step(moveOps(Object.fromEntries(order.map((id) => { const q = byId(graph, id).position; return [id, { x: q.x + at.x - first.position.x, y: q.y + at.y - first.position.y }] }))))
+  const all: GraphOp[] = []
+  const step = (more: GraphOp[]): void => { g = applyOps(g, more); all.push(...more) }
+  step(moveOps(Object.fromEntries(order.map((id) => { const q = byId(graph, id)!.position; return [id, { x: q.x + at.x - first.position.x, y: q.y + at.y - first.position.y }] }))))
   step([{ op: 'removeEdge', id: e.id }])
   if (p) {
     step([{ op: 'removeEdge', id: p.id }, { op: 'removeEdge', id: s.id }])
@@ -105,19 +110,19 @@ export function spliceChainOps(graph, ids, edgeId) {
   }
   step(connectOps(g, { source: e.source, port: e.port, target: order[0] }))
   // The chain's last block carries on from its only out port, or from the first in port order when it has several.
-  const out = portsOf(byId(g, order.at(-1)))[0]
+  const out = portsOf(byId(g, order.at(-1)!)!)[0]
   if (out === undefined) return { ok: false, reason: 'Khối cuối không có đường ra' }
-  step(connectOps(g, { source: order.at(-1), port: out, target: e.target }))
+  step(connectOps(g, { source: order.at(-1)!, port: out, target: e.target }))
   return { ok: true, order, ops: [...all, ...makeRoomOps(g, order)] }
 }
 
-export const insertOnPortOps = (graph, { source, port }, kind) => insertOps(graph, source, kind, port, { remove: [] })
+export const insertOnPortOps = (graph: CanvasGraph, { source, port }: FreePort, kind: string): { id: string; ops: GraphOp[] } => insertOps(graph, source, kind, port, { remove: [] })
 
-export function freePorts(graph) {
+export function freePorts(graph: CanvasGraph): FreePort[] {
   return graph.nodes.flatMap((n) => portsOf(n).filter((port) => !graph.edges.some((e) => e.source === n.id && e.port === port)).map((port) => ({ source: n.id, port })))
 }
 
-function segDist(p, a, b) {
+function segDist(p: CanvasPoint, a: CanvasPoint, b: CanvasPoint): number {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const len = dx * dx + dy * dy
@@ -125,8 +130,8 @@ function segDist(p, a, b) {
   return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
 }
 
-export function nearestEdge(graph, point, edgePaths, tolerance = 16) {
-  let best = null
+export function nearestEdge(graph: CanvasGraph, point: CanvasPoint, edgePaths: Record<string, CanvasPoint[]>, tolerance = 16): string | null {
+  let best: string | null = null
   let bestD = Infinity
   for (const [id, pts] of Object.entries(edgePaths)) {
     for (let i = 1; i < pts.length; i++) {
@@ -137,8 +142,8 @@ export function nearestEdge(graph, point, edgePaths, tolerance = 16) {
   return best
 }
 
-export function nearestFreePort(graph, point, portPoints, tolerance = 48) {
-  let best = null
+export function nearestFreePort(graph: CanvasGraph, point: CanvasPoint, portPoints: Record<string, CanvasPoint>, tolerance = 48): FreePort | null {
+  let best: FreePort | null = null
   let bestD = Infinity
   for (const fp of freePorts(graph)) {
     const p = portPoints[`${fp.source}:${fp.port}`]

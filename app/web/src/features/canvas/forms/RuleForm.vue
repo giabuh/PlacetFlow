@@ -1,30 +1,30 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Rule block: the table's kind (a value or the reasons to escalate), its name, what it works out and hit policy, then its rules in words and the table to read. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
 import { control } from '../../../ui/classes.ts'
 import { availableVars } from '../model/sentences.ts'
 import { labelsFor, labelCtx } from '../model/label-ctx.ts'
 import { valueNamer } from '../model/labels.ts'
+import type { CanvasTable, RuleNode } from '../model/types.ts'
 import RuleOverview from './RuleOverview.vue'
 import RuleSentences from './RuleSentences.vue'
-import { formProps } from './form-props.ts'
+import { formProps, type FocusableEl, type FocusTarget } from './form-props.ts'
 
 const ROLES = [{ value: 'value', label: 'Tính ra một giá trị' }, { value: 'reasons', label: 'Liệt kê lý do' }]
 const HITS = [{ value: 'FIRST', label: 'Khi nhiều quy tắc cùng đúng: dùng quy tắc đầu tiên' }, { value: 'UNIQUE', label: 'Khi nhiều quy tắc cùng đúng: chỉ được một quy tắc đúng' }]
-const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
+const props = defineProps({ ...formProps, focusTarget: { type: Object as PropType<FocusTarget | null>, default: null } })
 const emit = defineEmits(['ops'])
-const sentences = ref(null)
-const roleSel = ref(null)
-const hitSel = ref(null)
+const sentences = ref<{ focusRule: (i: number) => void } | null>(null)
+const roleSel = ref<FocusableEl | null>(null)
+const hitSel = ref<FocusableEl | null>(null)
 const vars = computed(() => availableVars(props.graph, props.catalog, props.dataMap, props.node.id))
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const valueOf = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
-const table = computed(() => props.graph.tables.find((t) => t.key === props.node.props.table))
-const put = (next) => emit('ops', [{ op: 'setTable', key: next.key, path: '', value: next }])
+const table = computed(() => props.graph.tables.find((t) => t.key === (props.node as RuleNode).props.table))
+const put = (next: CanvasTable) => emit('ops', [{ op: 'setTable', key: next.key, path: '', value: next }])
 
 async function applyFocus() {
   const part = props.focusTarget?.focusPart
@@ -39,8 +39,8 @@ onMounted(applyFocus)
 watch(() => props.focusTarget, applyFocus)
 
 // Reasons tables have the one fixed output; a value table starts with none. Each row's `out` follows in the same value.
-function kind(role) {
-  const t = table.value
+function kind(role: 'reasons' | 'value') {
+  const t = table.value!
   if (role === 'reasons') {
     put({ ...t, role, hit: 'COLLECT', outputs: [{ name: 'reason', type: 'string', label: '' }], rows: t.rows.map((r) => ({ ...r, out: [''] })) })
   } else put({ ...t, role, hit: 'FIRST', outputs: [], rows: t.rows.map((r) => ({ ...r, out: [] })) })
@@ -57,7 +57,7 @@ function kind(role) {
       <UiSelect ref="roleSel" id="i-r-role" compact :autofocus="focusTarget?.focusPart === 'role'" :model-value="table.role === 'reasons' ? 'reasons' : 'value'" :options="ROLES" @update:model-value="kind" />
     </UiField>
     <UiField id="i-r-name" label="Tên bảng">
-      <input id="i-r-name" maxlength="200" :class="control" :value="table.name" @change="put({ ...table, name: $event.target.value })" />
+      <input id="i-r-name" maxlength="200" :class="control" :value="table.name" @change="put({ ...table, name: ($event.target as HTMLInputElement).value })" />
     </UiField>
     <RuleSentences ref="sentences" :table="table" :vars="vars" :label-of="labelOf" :graph="graph" :catalog="catalog" :focus-target="focusTarget" @ops="emit('ops', $event)">
       <template #after-outputs>

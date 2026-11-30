@@ -1,14 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- ⓘ: the small print of a card (who wrote it, how fresh, that the reviewer decides), one press away instead of always shown. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, watch, onBeforeUnmount } from 'vue'
+import { ref, watch, onBeforeUnmount, type PropType } from 'vue'
 
-defineProps({ id: { type: String, required: true }, lines: { type: Array, required: true }, down: Boolean })
+defineProps({ id: { type: String, required: true }, lines: { type: Array as PropType<string[]>, required: true }, down: Boolean })
 const open = ref(false)
-const root = ref(null)
+const root = ref<HTMLElement | null>(null)
 // A press anywhere else closes it: Safari does not focus a pressed button, so blur alone never fires there.
-const outside = (e) => { if (!root.value?.contains?.(e.target)) open.value = false }
+const outside = (e: Event) => { if (!root.value?.contains?.(e.target as Node | null)) open.value = false }
 watch(open, (now) => {
   if (now) document.addEventListener('pointerdown', outside)
   else document.removeEventListener('pointerdown', outside)

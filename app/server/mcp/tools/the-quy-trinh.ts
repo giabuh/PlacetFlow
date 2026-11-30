@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Web cards for regulations, processes and plugins: the tool reads, checks and lays the call down; the person confirms it on the web.
 import { idOf, refused, rows, typed } from '../van-ban.ts'
 import { AUD } from '../vai-tro.ts'
 import * as che from '../che.ts'
+import type { AdminPluginRow, BaiHocReply, CanvasNhapDetailReply, DeadletterJob, McpTool, PluginCatalogPreviewReply, PluginCatalogReply, QuyCheDetailReply, QuyCheUngVienReply, ToolCtx, ToolResponse, ToolResult, WebCardLineInput, WebCardSpec } from '../types.ts'
 
 const enc = encodeURIComponent
-const sv = (v, key = 'text', label = key) => che.value(key, label, v) ?? ''
+const sv = (v: unknown, key = 'text', label: unknown = key): string => che.value(key, label, v) as string ?? ''
 const MODEL = 'do trợ lý soạn'
 const SENT = 'Chưa làm gì cả. Thẻ hết hạn sau 30 phút.'
-const str = (s, n = 200) => ({ type: 'string', minLength: 1, maxLength: n, ...(s && { description: s }) })
-const no = (text) => ({ text })
-const cannot = (r, what) => no(refused(r.status) ?? `Không đọc được ${what}.`)
+const str = (s: string, n = 200) => ({ type: 'string' as const, minLength: 1, maxLength: n, ...(s && { description: s }) })
+const no = (text: string): ToolResult => ({ text })
+const cannot = (r: ToolResponse, what: string): ToolResult => no(refused(r.status) ?? `Không đọc được ${what}.`)
 
 // Lines keep full values (the page is the person's own screen); the chat text masks them.
-function lay(c, { kind, title, lines, calls }, cau) {
+function lay(c: ToolCtx, { kind, title, lines, calls }: WebCardSpec, cau: string): ToolResult {
   const { url } = c.webCard.put({ kind, title, lines, calls })
-  const show = (l, v) => typed(sv(v, l.field, l.label), 120)
+  const show = (l: WebCardLineInput, v: unknown): string => typed(sv(v, l.field, l.label), 120)
   const body = lines.map((l) => `- ${l.label}: ${l.before === undefined ? '' : `${show(l, l.before)} → `}${show(l, l.after)}`)
   return { text: [`Thẻ xác nhận: ${title}`, ...body, `Mở thẻ trên web để xác nhận: ${url}`, SENT].join('\n'), log: { cau, ket: 'thẻ' } }
 }
 
-const quyChe = {
+const quyChe: McpTool<{ ma: string; ref: string; quyTrinh: string; loai: 'luat' | 'buoc'; dich: string; trangThai: 'dong-y' | 'tu-choi' }> = {
   name: 'chuan_bi_quy_che', title: 'Chuẩn bị nối quy chế với quy trình', kind: 'web-card', for: [AUD.QTQT],
   routes: [['GET', '/api/quy-che/:ma'], ['GET', '/api/quy-che/ung-vien']],
   input: { type: 'object', properties: { ma: str('Mã quy chế'), ref: str('Mã điều'), quyTrinh: str('Khóa quy trình'), loai: { type: 'string', enum: ['luat', 'buoc'] },
@@ -29,12 +29,12 @@ const quyChe = {
     required: ['ma', 'ref', 'quyTrinh', 'loai', 'dich', 'trangThai'], additionalProperties: false },
   description: 'Chuẩn bị thẻ nối (hoặc bỏ nối) một điều quy chế với luật hay bước của một quy trình bạn quản lý. Chỉ tạo thẻ trên web, chưa nối gì; bạn mở thẻ để xác nhận.',
   async run({ ma, ref, quyTrinh, loai, dich, trangThai }, c) {
-    const p = await c.get(`/api/quy-che/${enc(ma)}`)
+    const p = await c.get<QuyCheDetailReply>(`/api/quy-che/${enc(ma)}`)
     if (p.status !== 200) return cannot(p, 'quy chế')
     const dieu = (p.body?.dieu ?? []).find((d) => d.ref === ref)
     if (!dieu) return no('Quy chế này không có điều đó.')
     const old = (dieu.lienKet ?? []).find((l) => l.loai === loai && l.quyTrinh === quyTrinh && l.dich === dich)
-    const u = await c.get(`/api/quy-che/ung-vien?quyTrinh=${enc(quyTrinh)}`)
+    const u = await c.get<QuyCheUngVienReply>(`/api/quy-che/ung-vien?quyTrinh=${enc(quyTrinh)}`)
     // The target may be gone (the route answers 404); a link can still be dismissed.
     const dismiss = u.status === 404 && old && trangThai === 'tu-choi'
     if (u.status !== 200 && !dismiss) return cannot(u, 'luật và bước của quy trình')
@@ -52,8 +52,19 @@ const quyChe = {
   },
 }
 
-const STATE = (h) => (h ? 'ẩn' : 'hiện')
-const quyTrinh = {
+const STATE = (h: unknown): string => (h ? 'ẩn' : 'hiện')
+type QuyTrinhArgs = {
+  hanhDong: string
+  nhap?: string
+  quyTrinh?: string
+  jobId?: string
+  ma?: string
+  an?: boolean
+  version?: number
+  text?: string
+  min?: number
+}
+const quyTrinh: McpTool<QuyTrinhArgs> = {
   name: 'chuan_bi_quy_trinh', title: 'Chuẩn bị việc về quy trình', kind: 'web-card', for: [AUD.QTQT],
   routes: [['GET', '/api/admin/canvas/nhap/:id'], ['GET', '/api/admin/processes/:key/deadletters'], ['GET', '/api/bai-hoc']],
   input: { type: 'object', properties: { hanhDong: { type: 'string', enum: ['trien-khai', 'thu-lai-viec-ket', 'an-bai-hoc', 'them-luat-bai-hoc'],
@@ -68,7 +79,7 @@ const quyTrinh = {
     const { hanhDong } = a
     if (hanhDong === 'trien-khai') {
       if (!a.nhap) return no('Hãy cho biết mã bản nháp (do soan_quy_trinh trả về).')
-      const d = await c.get(`/api/admin/canvas/nhap/${enc(a.nhap)}`)
+      const d = await c.get<CanvasNhapDetailReply>(`/api/admin/canvas/nhap/${enc(a.nhap)}`)
       if (d.status !== 200) return cannot(d, 'bản nháp')
       const name = d.body?.spec?.name ?? d.body?.spec?.ten
       return { text: `Bản nháp${name ? ` ${typed(sv(name, 'name'))}` : ''} chưa được triển khai. Trợ lý không tự triển khai: mở khung vẽ, kiểm tra rồi bấm triển khai (làm trên web): ${c.link(`khung-ve?ban-nhap=${enc(a.nhap)}`)}`, log: { cau: `chuan_bi_quy_trinh trien-khai ${idOf(a.nhap)}` } }
@@ -77,7 +88,7 @@ const quyTrinh = {
     const cau = `chuan_bi_quy_trinh ${hanhDong} ${idOf(a.quyTrinh)}`
     if (hanhDong === 'thu-lai-viec-ket') {
       if (!a.jobId) return no('Hãy cho biết mã việc bị kẹt (xem quy_trinh_quan_tri, loai viec-ket).')
-      const r = await c.get(`/api/admin/processes/${enc(a.quyTrinh)}/deadletters`)
+      const r = await c.get<DeadletterJob[]>(`/api/admin/processes/${enc(a.quyTrinh)}/deadletters`)
       if (r.status !== 200 || !Array.isArray(r.body)) return cannot(r, 'việc bị kẹt')
       const job = r.body.find((j) => j.id === a.jobId)
       if (!job) return no('Không thấy việc bị kẹt này (có thể đã chạy lại).')
@@ -88,7 +99,7 @@ const quyTrinh = {
     }
     if (hanhDong !== 'an-bai-hoc' && hanhDong !== 'them-luat-bai-hoc') return no('Hành động cần chọn: trien-khai, thu-lai-viec-ket, an-bai-hoc hoặc them-luat-bai-hoc.')
     if (!a.ma) return no('Hãy cho biết mã bài học (xem bai_hoc_quy_trinh).')
-    const r = await c.get(`/api/bai-hoc?quyTrinh=${enc(a.quyTrinh)}`)
+    const r = await c.get<BaiHocReply>(`/api/bai-hoc?quyTrinh=${enc(a.quyTrinh)}`)
     if (r.status !== 200) return cannot(r, 'bài học')
     if (r.body?.quyTrinh !== a.quyTrinh) return no('Không tìm thấy quy trình này.')
     if (!r.body.quanTri) return no('Bạn chỉ được xem bài học của quy trình này, chưa được xử lý.')
@@ -115,7 +126,7 @@ const quyTrinh = {
 }
 
 // The catalogue only: never a URL or a pasted manifest, and a plugin id is a path segment, so it is encoded.
-const plugin = {
+const plugin: McpTool<{ hanhDong: string; id: string; phienBan?: string }> = {
   name: 'chuan_bi_plugin', title: 'Chuẩn bị việc về plugin', kind: 'web-card', for: [AUD.QTHT],
   routes: [['GET', '/api/admin/plugins'], ['GET', '/api/admin/plugins/catalog'], ['POST', '/api/admin/plugins/catalog/preview']],
   input: { type: 'object', properties: { hanhDong: { type: 'string', enum: ['cai', 'bat', 'tat', 'go'], description: 'cai: cài từ danh mục; bat/tat: bật hoặc tắt; go: gỡ (phải tắt và không quy trình nào dùng)' },
@@ -125,19 +136,19 @@ const plugin = {
   async run({ hanhDong, id, phienBan }, c) {
     const cau = `chuan_bi_plugin ${hanhDong} ${idOf(id)}`
     if (hanhDong === 'cai') {
-      const cat = await c.get('/api/admin/plugins/catalog')
+      const cat = await c.get<PluginCatalogReply>('/api/admin/plugins/catalog')
       if (cat.status !== 200) return cannot(cat, 'danh mục plugin')
       const hits = (cat.body?.entries ?? []).filter((e) => e.id === id && (!phienBan || e.version === phienBan))
       const e = hits.find((x) => x.state === 'chua-cai' || x.state === 'co-ban-moi') ?? hits.find((x) => x.state !== 'bi-thu-hoi')
       if (!e) return no(hits.length ? `Phiên bản này đã bị thu hồi${hits[0].reason ? `: ${typed(sv(hits[0].reason))}` : ''}.` : 'Danh mục không có plugin này.')
       if (e.state === 'da-cai' || e.state === 'cu-hon') return no(e.state === 'da-cai' ? 'Plugin này đã cài đúng phiên bản đó.' : 'Không cài bản cũ hơn bản đang dùng; gỡ cài đặt trước.')
       const body = { id: e.id, version: e.version, catalog: e.catalog?.url }
-      const p = await c.post('/api/admin/plugins/catalog/preview', body)
+      const p = await c.post<PluginCatalogPreviewReply>('/api/admin/plugins/catalog/preview', body)
       if (p.status !== 200) return no(refused(p.status) ?? `Chưa xem trước được: ${typed(sv(p.body?.message ?? ''))}`)
       const bad = [...(p.body?.problems ?? []), ...(p.body?.warnings ?? [])]
       if (bad.length) return no(`Chưa cài được, danh mục báo:\n${rows(bad, (m) => `- ${typed(sv(m))}`)}`)
       const m = p.body?.manifest ?? {}
-      const list = (xs) => (xs ?? []).map((x) => x?.id ?? x?.host ?? x).join(', ') || 'không'
+      const list = (xs: ReadonlyArray<string | { id?: string; host?: string }> | undefined): string => (xs ?? []).map((x) => (x as { id?: string; host?: string } | null)?.id ?? (x as { host?: string } | null)?.host ?? x).join(', ') || 'không'
       const out = lay(c, { kind: 'plugin', title: `Cài plugin ${e.id} ${e.version} từ danh mục`,
         lines: [{ field: 'id', label: 'Plugin', after: `${e.id} · ${m.title ?? e.title ?? ''}` }, { field: 'version', label: 'Phiên bản', before: p.body?.upgrade?.from, after: e.version },
           { field: 'catalog', label: 'Danh mục', after: e.catalog?.name ?? e.catalog?.url ?? '' },
@@ -149,7 +160,7 @@ const plugin = {
       return out
     }
     if (!['bat', 'tat', 'go'].includes(hanhDong)) return no('Hành động cần chọn: cai, bat, tat hoặc go.')
-    const r = await c.get('/api/admin/plugins')
+    const r = await c.get<AdminPluginRow[]>('/api/admin/plugins')
     if (r.status !== 200 || !Array.isArray(r.body)) return cannot(r, 'danh sách plugin')
     const p = r.body.find((x) => x.id === id)
     if (!p) return no('Không tìm thấy plugin này.')
@@ -158,7 +169,7 @@ const plugin = {
     if (hanhDong === 'tat' && !p.enabled) return no('Plugin này đang tắt rồi.')
     if (hanhDong === 'go' && p.enabled) return no('Hãy tắt plugin trước khi gỡ.')
     if (hanhDong === 'go' && used.length) return no(`Còn quy trình đang dùng plugin này: ${used.map((u) => typed(sv(u))).join(', ')}.`)
-    const verb = { bat: 'Bật', tat: 'Tắt', go: 'Gỡ' }[hanhDong]
+    const verb = { bat: 'Bật', tat: 'Tắt', go: 'Gỡ' }[hanhDong as 'bat' | 'tat' | 'go']
     return lay(c, { kind: 'plugin', title: `${verb} plugin ${id}`,
       lines: [{ field: 'id', label: 'Plugin', after: `${p.id} ${p.version ?? ''}`.trim() },
         ...(hanhDong === 'go' ? [{ field: 'tinhTrang', label: 'Trạng thái', before: 'đã cài', after: 'gỡ' }] : [{ field: 'tinhTrang', label: 'Trạng thái', before: p.enabled ? 'đang bật' : 'đang tắt', after: hanhDong === 'bat' ? 'bật' : 'tắt' }]),
@@ -167,4 +178,4 @@ const plugin = {
   },
 }
 
-export const theQuyTrinhTools = [quyChe, quyTrinh, plugin]
+export const theQuyTrinhTools: McpTool[] = [quyChe, quyTrinh, plugin]

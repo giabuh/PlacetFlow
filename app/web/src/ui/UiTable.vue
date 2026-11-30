@@ -4,16 +4,17 @@
      `v-model:query` (optional) shares the search text, so a parent can apply filterRows with the same `search` and know the
      rows shown; the `toolbar` slot puts the parent's filters in the same bar as the search. When the table is wider than
      its card, a shade on the right edge says more columns are hidden there, until it is scrolled to the end. -->
-<script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+<script setup lang="ts" generic="T extends Record<string, unknown>">
+import { ref, computed, watch, onBeforeUnmount, type PropType } from 'vue'
 import { filterRows, pageOf, pageWindow } from './table.ts'
 
+type TableColumn = { key: string; label: string; primary?: boolean; actions?: boolean; class?: string }
+
 const props = defineProps({
-  columns: { type: Array, required: true },
-  rows: { type: Array, required: true },
-  rowKey: { type: [String, Function], default: 'id' },
-  search: Function,
+  columns: { type: Array as PropType<TableColumn[]>, required: true },
+  rows: { type: Array as PropType<T[]>, required: true },
+  rowKey: { type: [String, Function] as PropType<string | ((row: T) => string | number)>, default: 'id' },
+  search: Function as PropType<(row: T) => unknown[]>,
   searchLabel: { type: String, default: 'Tìm kiếm…' },
   pageSize: { type: Number, default: 10 },
   empty: { type: String, default: 'Chưa có dữ liệu.' },
@@ -21,7 +22,7 @@ const props = defineProps({
 
 const query = defineModel('query', { type: String, default: '' })
 const page = ref(1)
-const keyOf = (row) => (typeof props.rowKey === 'function' ? props.rowKey(row) : row[props.rowKey])
+const keyOf = (row: T): string | number => (typeof props.rowKey === 'function' ? props.rowKey(row) : row[props.rowKey] as string | number)
 // A new search or a different set of rows (a filter changed) starts again on page 1; a re-render with the same rows does not.
 watch([query, () => props.rows.map(keyOf).join('\n')], () => { page.value = 1 })
 const filtered = computed(() => (props.search ? filterRows(props.rows, query.value, props.search) : props.rows))
@@ -29,13 +30,13 @@ const view = computed(() => pageOf(filtered.value, page.value, props.pageSize))
 // Stacked blocks put the primary column first and the actions last, whatever the table order.
 const stacked = computed(() => [...props.columns.filter((c) => c.primary), ...props.columns.filter((c) => !c.primary && !c.actions), ...props.columns.filter((c) => c.actions)])
 // The scroll box exists only while there are rows: watched so the observer follows it in and out.
-const scroller = ref(null)
+const scroller = ref<HTMLElement | null>(null)
 const more = ref(false)
 const measure = () => {
   const el = scroller.value
   more.value = !!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1
 }
-let observer = null
+let observer: ResizeObserver | null = null
 watch(scroller, (el) => {
   observer?.disconnect()
   observer = null

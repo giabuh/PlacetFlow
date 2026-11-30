@@ -1,37 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Plans the steps of a request from the flow graph of its BPMN and its approval trail (pure: no I/O).
 // The graph is walked without entering the requester's supplement task and without going past the issuing task,
 // so the loops back (supplement, failed issuing) neither repeat steps already done nor make the walk run forever.
 import { NS, byTag } from './bpmn.ts'
+import type { ApprovalTrailRow, FlowGraph, FlowGraphJson, FlowNode, PlannedStep, ProcessOutcome, StepProgress, StepState } from './types.ts'
 
 const FLOW_NODE = /(?:Event|Task|Gateway)$|^(?:task|subProcess|callActivity|transaction)$/
-const TRAIL_FIELDS = ['by', 'byName', 'at', 'decision', 'comment']
+const TRAIL_FIELDS = ['by', 'byName', 'at', 'decision', 'comment'] as const
 
 const APPROVED_END = /^end-approved(-[a-z0-9]+)?$/
 const REJECTED_END = /^end-rejected(-[a-z0-9]+)?$/
 // How a finished request ended, by its end event: a process may have several of each (end-approved-2, ...). The only place
 // that reads these ids; everything else asks this.
-export const outcomeOf = (endId) => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'other')
+export const outcomeOf = (endId: string | null | undefined): ProcessOutcome => (APPROVED_END.test(endId ?? '') ? 'approved' : REJECTED_END.test(endId ?? '') ? 'rejected' : 'other')
 
 // Direct BPMN children only: the elements of a nested sub-process are not part of this process's own flow.
-const children = (node) => byTag(node, NS.bpmn, '*').filter((c) => c.parentNode === node)
+const children = (node: Document | Element): Element[] => byTag(node, NS.bpmn, '*').filter((c) => c.parentNode === node)
 
 // Label of a branch with no name: the form's own decisions and the issued check.
-const DECISIONS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Bổ sung' }
-function branchLabel(cond) {
+const DECISIONS: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Bổ sung' }
+function branchLabel(cond: string): string {
   const d = /^\$\{\s*decision\s*==\s*'(duyet|tu-choi|bo-sung)'\s*\}$/.exec(cond.trim())
   if (d) return DECISIONS[d[1]]
   return /^\$\{\s*issued\s*==\s*true\s*\}$/.test(cond.trim()) ? 'Đã cấp' : ''
 }
 
-export function flowGraph(doc) {
-  const nodes = new Map()
-  const next = new Map()
+export function flowGraph(doc: Document | Element): FlowGraph {
+  const nodes = new Map<string, FlowNode>()
+  const next = new Map<string, string[]>()
   const process = byTag(doc, NS.bpmn, 'process')[0]
-  let start = null
-  const flows = []
-  const labels = new Map()
+  let start: string | null = null
+  const flows: Array<[string | null, string | null]> = []
+  const labels = new Map<string, string>()
   for (const el of process ? children(process) : []) {
     const kind = el.localName
     if (kind === 'sequenceFlow') {
@@ -54,7 +54,7 @@ export function flowGraph(doc) {
       // A person fills in values and decides nothing (spec §7 #3): shown to the requester like a review step.
       staff: kind === 'userTask' && !review && !supplement,
       issue: kind === 'serviceTask' && el.getAttributeNS(NS.flowable, 'topic') === 'issue-document',
-      ...(kind === 'boundaryEvent' && { attachedTo: el.getAttribute('attachedToRef') ?? '', duration: byTag(el, NS.bpmn, 'timeDuration')[0]?.textContent.trim() }),
+      ...(kind === 'boundaryEvent' && { attachedTo: el.getAttribute('attachedToRef') ?? '', duration: byTag(el, NS.bpmn, 'timeDuration')[0]?.textContent!.trim() }),
     })
     next.set(id, [])
     // Flowable starts a process at its none start event: the one without an *EventDefinition child.
@@ -62,13 +62,13 @@ export function flowGraph(doc) {
     if (kind === 'boundaryEvent' && el.getAttribute('attachedToRef')) flows.push([el.getAttribute('attachedToRef'), id])
   }
   for (const [from, to] of flows) {
-    if (nodes.has(from) && nodes.has(to) && !next.get(from).includes(to)) next.get(from).push(to)
+    if (nodes.has(from!) && nodes.has(to!) && !next.get(from!)!.includes(to!)) next.get(from!)!.push(to!)
   }
   return { start, nodes, next, labels }
 }
 
 // flowGraph holds Maps, which JSON encodes as {}. This is the shape the designer and the tracking page draw from.
-export function graphJson({ start, nodes, next, labels }) {
+export function graphJson({ start, nodes, next, labels }: FlowGraph): FlowGraphJson {
   return {
     start,
     nodes: [...nodes.values()].map(({ id, kind, name, review, supplement, staff, issue, attachedTo, duration }) => ({
@@ -84,16 +84,16 @@ export function graphJson({ start, nodes, next, labels }) {
 // What a requester sees of a graphJson: the start, the people, the paper, the ends and the supplement step, with edges
 // contracted through everything else, so automated steps stay out of the picture (spec §9.4).
 // A contracted edge takes the first label met on its path; two paths with different labels leave it unlabelled.
-export function requesterGraph({ start, nodes, edges }) {
+export function requesterGraph({ start, nodes, edges }: FlowGraphJson): FlowGraphJson {
   const kept = new Set(nodes.filter((n) => n.review || n.staff || n.issue || n.supplement || n.kind === 'startEvent' || n.kind === 'endEvent').map((n) => n.id))
-  const after = new Map()
+  const after = new Map<string, FlowGraphJson['edges']>()
   for (const e of edges) after.set(e.from, [...(after.get(e.from) ?? []), e])
-  const out = new Map()
+  const out = new Map<string, { from: string; to: string; label: string; clash?: boolean }>()
   for (const from of kept) {
-    const seen = new Set()
+    const seen = new Set<string>()
     const stack = (after.get(from) ?? []).map((e) => ({ to: e.to, label: e.label ?? '' })).reverse() // popped in edge order
     while (stack.length) {
-      const { to: id, label } = stack.pop()
+      const { to: id, label } = stack.pop()!
       if (seen.has(`${id}|${label}`)) continue
       seen.add(`${id}|${label}`)
       if (!kept.has(id)) stack.push(...(after.get(id) ?? []).map((e) => ({ to: e.to, label: label || e.label || '' })).reverse())
@@ -111,21 +111,26 @@ export function requesterGraph({ start, nodes, edges }) {
 }
 
 // A planned step; the issuing and supplement steps say so, since the requester gets no flow graph to look it up in.
-const stepOf = (n, state) => ({ id: n.id, name: n.name, state, ...(n.issue && { issue: true }), ...(n.supplement && { supplement: true }) })
+const stepOf = (n: FlowNode, state: StepState): PlannedStep => ({ id: n.id, name: n.name, state, ...(n.issue && { issue: true }), ...(n.supplement && { supplement: true }) })
 
-export function planSteps(graph, { trail = [], current = null, ended = false, approved = false } = {}) {
+export function planSteps(graph: Pick<FlowGraph, 'start' | 'nodes' | 'next'>, { trail = [], current = null, ended = false, approved = false }: {
+  trail?: readonly ApprovalTrailRow[]
+  current?: string | null
+  ended?: boolean
+  approved?: boolean
+} = {}): PlannedStep[] {
   const { nodes, next, start } = graph
-  const firstReview = new Map()
+  const firstReview = new Map<string, string>()
   for (const n of nodes.values()) if (n.review && !firstReview.has(n.name)) firstReview.set(n.name, n.id)
   const done = trail.map((row, i) => {
-    const step = { id: firstReview.get(row.step) ?? `trail-${i}`, name: row.step, state: 'done' }
+    const step: PlannedStep = { id: firstReview.get(row.step) ?? `trail-${i}`, name: row.step, state: 'done' }
     for (const f of TRAIL_FIELDS) if (row[f] !== undefined) step[f] = row[f]
     return step
   })
   const issue = [...nodes.values()].find((n) => n.issue)
   if (ended) return approved && issue ? [...done, stepOf(issue, 'done')] : done
 
-  const cur = current !== null && nodes.has(current) ? nodes.get(current) : null
+  const cur = current !== null && nodes.has(current) ? nodes.get(current)! : null
   const last = done.at(-1)
   const from = cur?.id ?? (last && nodes.has(last.id) ? last.id : null) ?? start
   const steps = [...done]
@@ -133,18 +138,18 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
   if (from === null) return steps
 
   // Breadth first from `from`: never into a supplement task, never past the issuing task, never through an end event.
-  const reach = (skip = null) => {
-    const seen = new Set([from, skip])
-    const order = []
-    const queue = [...next.get(from)]
+  const reach = (skip: string | null = null): FlowNode[] => {
+    const seen = new Set<string | null>([from, skip])
+    const order: FlowNode[] = []
+    const queue = [...next.get(from)!]
     while (queue.length) {
-      const id = queue.shift()
+      const id = queue.shift()!
       if (seen.has(id)) continue
       seen.add(id)
-      const n = nodes.get(id)
+      const n = nodes.get(id)!
       if (n.supplement) continue
       order.push(n)
-      if (!n.issue && n.kind !== 'endEvent') queue.push(...next.get(id))
+      if (!n.issue && n.kind !== 'endEvent') queue.push(...next.get(id)!)
     }
     return order
   }
@@ -163,10 +168,10 @@ export function planSteps(graph, { trail = [], current = null, ended = false, ap
 
 // "bước at/of": the requester's supplement task is never a counted step, and a step sent back counts as finished
 // only once it is done for good (not current or next again). Without the graph nothing is excluded by node kind.
-export function progressOf(steps, graph = null) {
+export function progressOf(steps: readonly PlannedStep[], graph: FlowGraph | null = null): StepProgress | null {
   if (!steps.some((s) => s.state === 'current')) return null
-  const node = (id) => graph?.nodes.get(id)
-  const ids = (state) => new Set(steps.filter((s) => s.state === state && !node(s.id)?.supplement && !node(s.id)?.staff).map((s) => s.id))
+  const node = (id: string) => graph?.nodes.get(id)
+  const ids = (state: StepState) => new Set(steps.filter((s) => s.state === state && !node(s.id)?.supplement && !node(s.id)?.staff).map((s) => s.id))
   const done = ids('done')
   const ahead = new Set([...ids('current'), ...ids('next')])
   const finished = [...done].filter((id) => !ahead.has(id) && !node(id)?.issue)

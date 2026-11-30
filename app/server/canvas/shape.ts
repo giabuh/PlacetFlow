@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The shape gate of the graph checks: the input contract every canvas route applies before it trusts a graph (spec 5.11).
 import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORMAT, NEW_ID, portsOf } from './model.ts'
 import { NAME, DECISION_KEY } from '../workflow/validate.ts'
@@ -9,9 +8,12 @@ import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '.
 import { LIMITS } from '../builder/spec-normalize.ts'
 import { CODE as CODE_RE } from './output-values.ts'
 import { PLUGIN_ID } from '../plugins/manifest.ts'
+import type { CanvasFinding, CanvasNode } from './types.ts'
+
+type Obj = Record<string, unknown>
 
 const MAX_FINDINGS = 20
-// A source view or column a write block names (bpmn.js WRITE_COLUMN).
+// A source view or column a write block names (bpmn.ts WRITE_COLUMN).
 const WRITE_NAME = /^[a-z][a-z0-9_]*$/
 // A plugin's config, read and port ids (plugins/manifest.ts ITEM_ID).
 const ITEM_ID = /^[a-zA-Z][a-zA-Z0-9]{0,39}$/
@@ -26,7 +28,14 @@ const OPS = ['==', '!=', '<', '>', '<=', '>=']
 export { DEVICE_KINDS }
 const FIELD_TYPES = ['string', 'long', 'enum', 'file', ...DEVICE_KINDS]
 const NO_FILE = ['string', 'long', 'enum', ...DEVICE_KINDS]
-const KEYS = {
+const KEYS: {
+  graph: string[]
+  process: string[]
+  node: string[]
+  table: string[]
+  props: Record<string, string[]>
+  parts: Record<string, string[]>
+} = {
   graph: ['format', 'process', 'layout', 'viewOnly', 'lookups', 'tables', 'screening', 'document', 'nodes', 'edges', 'notes', 'imports', 'dropped'],
   process: ['key', 'keySource', 'name', 'description', 'department', 'managers', 'starters', 'licence', 'doc'],
   node: ['id', 'kind', 'name', 'position', 'size', 'doc', 'props', 'parts', 'timer'],
@@ -43,14 +52,14 @@ const VIEW_KEYS = ['groups', 'ungrouped']
 const GROUP_ID = /^(auto:)?[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
 const AUTO_KEY = /^auto:[A-Za-z_][A-Za-z0-9_.-]{0,63}$/
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v))
-const has = (o, k) => Object.hasOwn(o, k)
+const isObj = (v: unknown): v is Obj => v !== null && typeof v === 'object' && !Array.isArray(v) && [Object.prototype, null].includes(Object.getPrototypeOf(v))
+const has = (o: object, k: string): boolean => Object.hasOwn(o, k)
 
 class Stop extends Error {}
 
-export function checkGraphShape(graph) {
-  const findings = []
-  const run = () => {
+export function checkGraphShape(graph: unknown): { ok: boolean; findings: CanvasFinding[] } {
+  const findings: CanvasFinding[] = []
+  const run = (): void => {
     const tooDeep = deepPath(graph)
     if (tooDeep !== null) { findings.push(finding(tooDeep || 'graph', 'các phần lồng nhau quá sâu')); return }
     walk(graph, findings)
@@ -60,44 +69,44 @@ export function checkGraphShape(graph) {
 }
 
 // The message names the step in words (never the JSON path); `jsonPath` stays a data field for tools, not for display.
-const finding = (path, reason, node, stepName) => ({
+const finding = (path: string, reason: string, node?: string, stepName?: string): CanvasFinding => ({
   severity: 'error', code: 'shape', jsonPath: path,
   message: `Bản thiết kế có chỗ chưa hợp lệ${node === undefined ? '' : stepName ? ` ở bước "${stepName}"` : ' ở một bước'}: ${reason}`,
   ...(node === undefined ? {} : { node }),
 })
 
 // Returns the path of the first value nested deeper than MAX_DEPTH levels below the root, or null.
-function deepPath(v, path = '', depth = 0) {
+function deepPath(v: unknown, path = '', depth = 0): string | null {
   if (v === null || typeof v !== 'object') return null
   if (depth > MAX_DEPTH) return path
   for (const [k, c] of Array.isArray(v) ? v.entries() : Object.entries(v)) {
-    const p = deepPath(c, Array.isArray(v) ? `${path}[${k}]` : path === '' ? k : `${path}.${k}`, depth + 1)
+    const p = deepPath(c, Array.isArray(v) ? `${path}[${k}]` : path === '' ? k as string : `${path}.${k}`, depth + 1)
     if (p !== null) return p
   }
   return null
 }
 
-function walk(g, findings) {
-  let nodeId
-  const bad = (path, reason) => {
-    const step = Array.isArray(g?.nodes) ? g.nodes.find((x) => x?.id === nodeId) : null
+function walk(g: unknown, findings: CanvasFinding[]): void {
+  let nodeId: string | undefined
+  const bad = (path: string, reason: string): void => {
+    const step = Array.isArray((g as Obj | null | undefined)?.nodes) ? ((g as Obj).nodes as Obj[]).find((x) => x?.id === nodeId) : null
     findings.push(finding(path, reason, nodeId, typeof step?.name === 'string' ? step.name.trim() : ''))
     if (findings.length >= MAX_FINDINGS) throw new Stop()
   }
   // Exact key set: reports each missing and each extra key; returns false when v is not a plain object.
-  const object = (v, path, keys) => {
+  const object = (v: unknown, path: string, keys: string[]): v is Obj => {
     if (!isObj(v)) { bad(path, 'sai kiểu dữ liệu'); return false }
     for (const k of keys) if (!has(v, k)) bad(`${path}.${k}`, 'thiếu thuộc tính')
     for (const k of Object.keys(v)) if (!keys.includes(k)) bad(`${path}.${k}`, 'thuộc tính không được hỗ trợ')
     return true
   }
-  const list = (v, path, max, min = 0) => {
+  const list = (v: unknown, path: string, max: number, min = 0): v is unknown[] => {
     if (!Array.isArray(v)) { bad(path, 'sai kiểu dữ liệu'); return false }
     if (v.length > max) { bad(path, `quá nhiều mục (tối đa ${max})`); return false }
     if (v.length < min) { bad(path, 'sai kiểu dữ liệu'); return false }
     return true
   }
-  const str = (v, path, { max = MAX_STRING, re, dollar = true } = {}) => {
+  const str = (v: unknown, path: string, { max = MAX_STRING, re, dollar = true }: { max?: number; re?: RegExp; dollar?: boolean } = {}): v is string => {
     if (typeof v !== 'string') { bad(path, 'sai kiểu dữ liệu'); return false }
     if (v.length > max) { bad(path, `quá dài (tối đa ${max} ký tự)`); return false }
     if (v !== v.normalize('NFC') || !v.isWellFormed() || CONTROL.test(v)) { bad(path, 'chứa ký tự điều khiển hoặc không chuẩn Unicode NFC'); return false }
@@ -105,31 +114,31 @@ function walk(g, findings) {
     if (re && !re.test(v)) { bad(path, 'mã không hợp lệ'); return false }
     return true
   }
-  const name = (v, path, max = 200) => str(v, path, { max })
-  const code = (v, path, re, max) => str(v, path, { re, max })
-  const bool = (v, path) => { if (typeof v !== 'boolean') bad(path, 'sai kiểu dữ liệu') }
-  const oneOf = (v, path, values) => {
+  const name = (v: unknown, path: string, max = 200): v is string => str(v, path, { max })
+  const code = (v: unknown, path: string, re: RegExp, max?: number): v is string => str(v, path, { re, max })
+  const bool = (v: unknown, path: string): void => { if (typeof v !== 'boolean') bad(path, 'sai kiểu dữ liệu') }
+  const oneOf = (v: unknown, path: string, values: readonly string[]): void => {
     if (typeof v !== 'string') bad(path, 'sai kiểu dữ liệu')
     else if (!values.includes(v)) bad(path, 'giá trị không được hỗ trợ')
   }
-  const nullable = (v, fn) => { if (v !== null) fn() }
-  const num = (v, path, positive) => {
+  const nullable = (v: unknown, fn: () => void): void => { if (v !== null) fn() }
+  const num = (v: unknown, path: string, positive?: boolean): void => {
     if (typeof v !== 'number') bad(path, 'sai kiểu dữ liệu')
     else if (!Number.isFinite(v) || Math.abs(v) > 1e6 || (positive && v <= 0)) bad(path, 'phải là số trong khoảng ±1000000')
   }
-  const pair = (v, path, [a, b], positive) => { if (object(v, path, [a, b])) { num(v[a], `${path}.${a}`, positive); num(v[b], `${path}.${b}`, positive) } }
-  const each = (v, path, max, fn, min) => { if (list(v, path, max, min)) v.forEach((x, i) => fn(x, `${path}[${i}]`, i)) }
-  const groupCodes = (v, path, min) => each(v, path, 20, (c, p) => code(c, p, GROUP), min)
-  const dupCheck = (seen, id, path) => { if (seen.has(id)) bad(path, `trùng mã "${id}"`); seen.add(id) }
+  const pair = (v: unknown, path: string, [a, b]: [string, string], positive?: boolean): void => { if (object(v, path, [a, b])) { num(v[a], `${path}.${a}`, positive); num(v[b], `${path}.${b}`, positive) } }
+  const each = (v: unknown, path: string, max: number, fn: (x: unknown, p: string, i: number) => void, min?: number): void => { if (list(v, path, max, min)) v.forEach((x, i) => fn(x, `${path}[${i}]`, i)) }
+  const groupCodes = (v: unknown, path: string, min?: number): void => each(v, path, 20, (c, p) => code(c, p, GROUP), min)
+  const dupCheck = <T>(seen: Set<T>, id: T, path: string): void => { if (seen.has(id)) bad(path, `trùng mã "${id}"`); seen.add(id) }
   // An output's declared values (spec output-values): only on a value table; the entry shape depends on the output type.
-  const outputValues = (c, role, vp) => {
+  const outputValues = (c: Obj, role: unknown, vp: string): void => {
     if (role !== 'value') { bad(vp, 'chỉ dùng cho bảng quy tắc kiểu giá trị'); return }
-    const seen = new Set()
-    const dup = (k, p) => { if (seen.has(k)) bad(p, `trùng mã "${k}"`); seen.add(k) }
+    const seen = new Set<string | number>()
+    const dup = (k: string | number, p: string): void => { if (seen.has(k)) bad(p, `trùng mã "${k}"`); seen.add(k) }
     const max = c.type === 'boolean' ? 2 : 50
     if (!list(c.values, vp, max)) return
     if (c.type === 'boolean') {
-      const codes = c.values.map((v) => v?.code)
+      const codes = c.values.map((v) => (v as Obj | null | undefined)?.code)
       if (c.values.length !== 2 || !codes.includes(true) || !codes.includes(false)) { bad(vp, 'phải có đúng hai giá trị đúng và sai'); return }
     }
     c.values.forEach((v, i) => {
@@ -155,8 +164,8 @@ function walk(g, findings) {
   }
 
   // Element ids with their paths, in contract order, for the global uniqueness pass.
-  const elements = []
-  const element = (v, path) => { if (code(v, path, IMPORTED_ID)) elements.push({ id: v, path, node: nodeId }) }
+  const elements: { id: string; path: string; node: string | undefined }[] = []
+  const element = (v: unknown, path: string): void => { if (code(v, path, IMPORTED_ID)) elements.push({ id: v, path, node: nodeId }) }
 
   // groups and ungrouped are optional (spec 2026-11-11 nhom-khoi §1): a view only, absent from older graphs.
   if (!object(g, 'graph', [...KEYS.graph, ...(isObj(g) ? VIEW_KEYS.filter((k) => has(g, k)) : [])])) return
@@ -187,12 +196,12 @@ function walk(g, findings) {
   })
 
   // lookups
-  const lookupNames = new Set()
-  const lookupOrders = new Set()
+  const lookupNames = new Set<string>()
+  const lookupOrders = new Set<number>()
   each(g.lookups, 'lookups', LIMITS.lookups, (l, lp) => {
     if (!object(l, lp, ['order', 'name', 'view', 'column', 'from'])) return
-    if (!Number.isInteger(l.order) || Math.abs(l.order) > 1e6) bad(`${lp}.order`, 'sai kiểu dữ liệu')
-    else dupCheck(lookupOrders, l.order, `${lp}.order`)
+    if (!Number.isInteger(l.order) || Math.abs(l.order as number) > 1e6) bad(`${lp}.order`, 'sai kiểu dữ liệu')
+    else dupCheck(lookupOrders, l.order as number, `${lp}.order`)
     if (code(l.name, `${lp}.name`, LOOKUP_NAME)) dupCheck(lookupNames, l.name, `${lp}.name`)
     code(l.view, `${lp}.view`, VIEW_OR_COLUMN)
     code(l.column, `${lp}.column`, VIEW_OR_COLUMN)
@@ -200,8 +209,8 @@ function walk(g, findings) {
   })
 
   // tables
-  const tableKeys = new Set()
-  const outType = (v, path) => oneOf(v, path, TYPES3)
+  const tableKeys = new Set<string>()
+  const outType = (v: unknown, path: string): void => oneOf(v, path, TYPES3)
   each(g.tables, 'tables', 9, (t, tp) => {
     if (!object(t, tp, KEYS.table)) return
     if (code(t.key, `${tp}.key`, DECISION_KEY, 64)) dupCheck(tableKeys, t.key, `${tp}.key`)
@@ -254,13 +263,13 @@ function walk(g, findings) {
 
   // nodes
   const nodesOk = Array.isArray(g.nodes) && g.nodes.length <= 200
-  const nodeIds = new Map()
-  const goodNodes = new Map()
+  const nodeIds = new Map<string, Obj>()
+  const goodNodes = new Map<string, CanvasNode>()
   // `meaning` is optional and a start field's only (spec B9): what the knowledge graph reads the field as.
-  const field = (f, fp, types, seen, start) => {
+  const field = (f: unknown, fp: string, types: string[], seen: Set<string>, start: boolean): void => {
     const isEnum = isObj(f) && f.type === 'enum'
     const keys = ['id', 'name', 'type', 'required', ...(isEnum || (isObj(f) && has(f, 'values')) ? ['values'] : []), ...(isObj(f) && has(f, 'hint') ? ['hint'] : [])]
-    if (!object(f, fp, start && has(f, 'meaning') ? [...keys, 'meaning'] : keys)) return
+    if (!object(f, fp, start && has(f as object, 'meaning') ? [...keys, 'meaning'] : keys)) return
     // The BPMN keeps a hint trimmed, one line: any other value would not read back the same.
     if (has(f, 'hint') && name(f.hint, `${fp}.hint`, HINT_MAX) && (!f.hint.trim() || f.hint !== f.hint.trim())) bad(`${fp}.hint`, 'không được để trống hay có khoảng trắng ở đầu, cuối')
     if (code(f.id, `${fp}.id`, ID)) dupCheck(seen, f.id, `${fp}.id`)
@@ -270,7 +279,7 @@ function walk(g, findings) {
     if (start && has(f, 'meaning')) oneOf(f.meaning, `${fp}.meaning`, MEANINGS)
     if (has(f, 'values') && !isEnum) bad(`${fp}.values`, 'thuộc tính không được hỗ trợ')
     else if (isEnum) {
-      const ids = new Set()
+      const ids = new Set<string>()
       each(f.values, `${fp}.values`, 200, (v, vp) => {
         if (!object(v, vp, ['id', 'name'])) return
         if (code(v.id, `${vp}.id`, ENUM_ID)) dupCheck(ids, v.id, `${vp}.id`)
@@ -278,8 +287,8 @@ function walk(g, findings) {
       }, 1)
     }
   }
-  const fields = (v, fp, types, start = false) => { const seen = new Set(); each(v, fp, 100, (f, p) => field(f, p, types, seen, start)) }
-  const cond = (c, cp) => {
+  const fields = (v: unknown, fp: string, types: string[], start = false): void => { const seen = new Set<string>(); each(v, fp, 100, (f, p) => field(f, p, types, seen, start)) }
+  const cond = (c: unknown, cp: string): void => {
     if (!isObj(c)) { bad(cp, 'sai kiểu dữ liệu'); return }
     const keys = ['var', 'op', has(c, 'ref') && !has(c, 'value') ? 'ref' : 'value']
     if (!object(c, cp, keys)) return
@@ -290,12 +299,12 @@ function walk(g, findings) {
     else if (typeof c.value === 'number') { if (!Number.isFinite(c.value)) bad(`${cp}.value`, 'sai kiểu dữ liệu') }
     else if (typeof c.value !== 'boolean') bad(`${cp}.value`, 'sai kiểu dữ liệu')
   }
-  const props = (n, pp) => {
+  const props = (n: Obj, pp: string): void => {
     const v = n.props
     // `confirm` is optional so a draft saved before it existed still opens; prepareGraph writes it back as null.
-    const keys = KEYS.props[n.kind]
+    const keys = KEYS.props[n.kind as string]
     if (!object(v, pp, (n.kind === 'approval' || n.kind === 'approvalTask') && isObj(v) && has(v, 'confirm') ? [...keys, 'confirm'] : keys)) return
-    const groups = () => {
+    const groups = (): void => {
       nullable(v.groups, () => groupCodes(v.groups, `${pp}.groups`, 1))
       nullable(v.groupFrom, () => code(v.groupFrom, `${pp}.groupFrom`, NAME))
     }
@@ -306,7 +315,7 @@ function walk(g, findings) {
     else if (n.kind === 'end') oneOf(v.outcome, `${pp}.outcome`, ['approved', 'rejected'])
     else if (n.kind === 'write') {
       // Blank while being drawn; the structure check asks for what is missing.
-      const col = (c, p) => { if (c !== '') code(c, p, WRITE_NAME, 63) }
+      const col = (c: unknown, p: string): void => { if (c !== '') code(c, p, WRITE_NAME, 63) }
       col(v.view, `${pp}.view`)
       oneOf(v.op, `${pp}.op`, ['them', 'sua'])
       if (object(v.key, `${pp}.key`, ['column', 'from'])) { col(v.key.column, `${pp}.key.column`); if (v.key.from !== '') code(v.key.from, `${pp}.key.from`, NAME) }
@@ -321,11 +330,11 @@ function walk(g, findings) {
       // Its id becomes the plugin_<id> declaration and pl_<id>_<port> variables, so no "-" or ".".
       code(n.id, `${pp.replace(/\.props$/, "")}.id`, NEW_ID)
       code(v.plugin, `${pp}.plugin`, PLUGIN_ID, 29)
-      if (!Number.isSafeInteger(v.major) || v.major < 1) bad(`${pp}.major`, 'phải là số nguyên dương')
+      if (!Number.isSafeInteger(v.major) || (v.major as number) < 1) bad(`${pp}.major`, 'phải là số nguyên dương')
       for (const k of ['config', 'inputs']) {
         if (!isObj(v[k])) { bad(`${pp}.${k}`, 'sai kiểu dữ liệu'); continue }
-        if (Object.keys(v[k]).length > PLUGIN_VALUES_MAX) { bad(`${pp}.${k}`, `quá nhiều mục (tối đa ${PLUGIN_VALUES_MAX})`); continue }
-        for (const [id, x] of Object.entries(v[k])) {
+        if (Object.keys(v[k] as Obj).length > PLUGIN_VALUES_MAX) { bad(`${pp}.${k}`, `quá nhiều mục (tối đa ${PLUGIN_VALUES_MAX})`); continue }
+        for (const [id, x] of Object.entries(v[k] as Obj)) {
           if (!ITEM_ID.test(id)) bad(`${pp}.${k}.${id}`, 'mã không hợp lệ')
           else if (typeof x === 'string') str(x, `${pp}.${k}.${id}`)
           else if (k === 'inputs' || !Number.isSafeInteger(x)) bad(`${pp}.${k}.${id}`, 'sai kiểu dữ liệu')
@@ -336,20 +345,20 @@ function walk(g, findings) {
       bool(v.exceptionNote, `${pp}.exceptionNote`)
       if (has(v, 'confirm')) nullable(v.confirm, () => oneOf(v.confirm, `${pp}.confirm`, ['passkey']))
       if (list(v.decisions, `${pp}.decisions`, DECISION_ORDER.length, 1)) {
-        const seen = new Set()
+        const seen = new Set<string>()
         v.decisions.forEach((d, i) => {
           if (typeof d !== 'string') bad(`${pp}.decisions[${i}]`, 'sai kiểu dữ liệu')
-          else if (!DECISION_ORDER.includes(d)) bad(`${pp}.decisions[${i}]`, 'giá trị không được hỗ trợ')
+          else if (!(DECISION_ORDER as string[]).includes(d)) bad(`${pp}.decisions[${i}]`, 'giá trị không được hỗ trợ')
           else dupCheck(seen, d, `${pp}.decisions[${i}]`)
         })
         const ordered = DECISION_ORDER.filter((d) => seen.has(d))
-        if (seen.size === v.decisions.length && (!seen.has('duyet') || ordered.some((d, i) => d !== v.decisions[i]))) {
+        if (seen.size === v.decisions.length && (!seen.has('duyet') || ordered.some((d, i) => d !== (v.decisions as unknown[])[i]))) {
           bad(`${pp}.decisions`, 'giá trị không được hỗ trợ')
         }
       }
     } else if (n.kind === 'branch') {
       bool(v.otherwise, `${pp}.otherwise`)
-      const ids = new Set()
+      const ids = new Set<string>()
       if (v.otherwise === true) ids.add('otherwise')
       if (n.timer !== null && n.timer !== undefined) ids.add('timer')
       each(v.rows, `${pp}.rows`, 50, (r, rp) => {
@@ -360,7 +369,7 @@ function walk(g, findings) {
       })
     }
   }
-  const parts = (n, pp) => {
+  const parts = (n: Obj, pp: string): void => {
     const v = n.parts
     if (n.kind === 'branch') {
       if (!isObj(v)) { bad(pp, 'sai kiểu dữ liệu'); return }
@@ -371,10 +380,10 @@ function walk(g, findings) {
         code(v.dmn.table, `${pp}.dmn.table`, DECISION_KEY, 64)
         element(v.dmn.flow, `${pp}.dmn.flow`)
       }
-    } else if (object(v, pp, KEYS.parts[n.kind] ?? [])) {
-      for (const k of KEYS.parts[n.kind] ?? []) {
+    } else if (object(v, pp, KEYS.parts[n.kind as string] ?? [])) {
+      for (const k of KEYS.parts[n.kind as string] ?? []) {
         if (n.kind === 'plugin' && k === 'ports') {
-          const seen = new Set()
+          const seen = new Set<string>()
           each(v.ports, `${pp}.ports`, 5, (p, ppp) => { if (code(p, ppp, ITEM_ID, 40)) dupCheck(seen, p, ppp) })
         } else element(v[k], `${pp}.${k}`)
       }
@@ -386,7 +395,7 @@ function walk(g, findings) {
     if (!object(n, np, KEYS.node)) { nodeId = undefined; return }
     if (typeof n.id === 'string') nodeIds.set(n.id, n)
     element(n.id, `${np}.id`)
-    const kindOk = typeof n.kind === 'string' && KINDS.includes(n.kind)
+    const kindOk = typeof n.kind === 'string' && (KINDS as string[]).includes(n.kind)
     oneOf(n.kind, `${np}.kind`, KINDS)
     name(n.name, `${np}.name`)
     pair(n.position, `${np}.position`, ['x', 'y'])
@@ -397,33 +406,33 @@ function walk(g, findings) {
       if (!object(n.timer, `${np}.timer`, ['id', 'duration', 'edge'])) return
       element(n.timer.id, `${np}.timer.id`)
       str(n.timer.duration, `${np}.timer.duration`, { max: 40 })
-      nullable(n.timer.edge, () => str(n.timer.edge, `${np}.timer.edge`))
+      nullable(n.timer.edge, () => str((n.timer as Obj).edge, `${np}.timer.edge`))
     })
-    if (kindOk && findings.length === before) goodNodes.set(n.id, n)
+    if (kindOk && findings.length === before) goodNodes.set(n.id as string, n as unknown as CanvasNode)
     nodeId = undefined
   })
 
   // edges
-  const edgeById = new Map()
+  const edgeById = new Map<string, Obj>()
   each(g.edges, 'edges', 400, (e, ep) => {
     if (!object(e, ep, ['id', 'source', 'port', 'target', 'label'])) return
     element(e.id, `${ep}.id`)
     if (typeof e.id === 'string') edgeById.set(e.id, e)
     for (const k of ['source', 'target']) {
       if (typeof e[k] !== 'string') bad(`${ep}.${k}`, 'sai kiểu dữ liệu')
-      else if (nodesOk && !nodeIds.has(e[k])) bad(`${ep}.${k}`, 'trỏ tới khối không có')
+      else if (nodesOk && !nodeIds.has(e[k] as string)) bad(`${ep}.${k}`, 'trỏ tới khối không có')
     }
     if (typeof e.port !== 'string') bad(`${ep}.port`, 'sai kiểu dữ liệu')
-    else if (goodNodes.has(e.source) && !portsOf(goodNodes.get(e.source)).includes(e.port)) bad(`${ep}.port`, 'cổng không có trên khối này')
+    else if (goodNodes.has(e.source as string) && !portsOf(goodNodes.get(e.source as string)!).includes(e.port)) bad(`${ep}.port`, 'cổng không có trên khối này')
     str(e.label, `${ep}.label`)
   })
   // a timer port edge and the node's timer.edge must agree (timer without an edge is allowed)
   if (nodesOk) {
-    g.nodes.forEach((n, i) => {
-      if (!goodNodes.has(n?.id) || n.timer === null) return
-      const ids = (Array.isArray(g.edges) ? g.edges : []).filter((e) => isObj(e) && e.source === n.id && e.port === 'timer').map((e) => e.id)
-      if (n.timer.edge !== null && !ids.includes(n.timer.edge)) { nodeId = n.id; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
-      else if (n.timer.edge === null && ids.length) { nodeId = n.id; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
+    (g.nodes as Obj[]).forEach((n, i) => {
+      if (!goodNodes.has(n?.id as string) || n.timer === null) return
+      const ids = (Array.isArray(g.edges) ? g.edges : []).filter((e): e is Obj => isObj(e) && e.source === n.id && e.port === 'timer').map((e) => e.id)
+      if ((n.timer as Obj).edge !== null && !ids.includes((n.timer as Obj).edge)) { nodeId = n.id as string; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
+      else if ((n.timer as Obj).edge === null && ids.length) { nodeId = n.id as string; bad(`nodes[${i}].timer.edge`, 'trỏ tới khối không có'); nodeId = undefined }
     })
   }
 
@@ -444,7 +453,7 @@ function walk(g, findings) {
 
   // block groups: a view only, never written to the package
   if (has(g, 'groups')) {
-    const ids = new Set()
+    const ids = new Set<string>()
     each(g.groups, 'graph.groups', 100, (x, xp) => {
       if (!object(x, xp, ['id', 'name', 'nodes', 'collapsed', 'auto'])) return
       if (code(x.id, `${xp}.id`, GROUP_ID, 80)) dupCheck(ids, x.id, `${xp}.id`)
@@ -479,11 +488,11 @@ function walk(g, findings) {
   each(g.dropped, 'dropped', 50, (d, dp) => str(d, dp))
 
   // uniqueness across every element id, the process key and the data-object names (what usedIds collects)
-  const taken = new Set(FIXED_OBJECTS)
+  const taken = new Set<string>(FIXED_OBJECTS)
   if (isObj(p) && typeof p.key === 'string' && p.key !== '') taken.add(p.key)
   if (Array.isArray(g.lookups)) {
-    const ls = g.lookups.filter((l) => isObj(l) && typeof l.order === 'number')
-    ls.sort((a, b) => a.order - b.order).forEach((l, i) => taken.add(`lookup_${i + 1}_${l.name}`))
+    const ls = g.lookups.filter((l): l is Obj => isObj(l) && typeof l.order === 'number')
+    ls.sort((a, b) => (a.order as number) - (b.order as number)).forEach((l, i) => taken.add(`lookup_${i + 1}_${l.name}`))
   }
   for (const { id, path, node } of elements) {
     nodeId = node

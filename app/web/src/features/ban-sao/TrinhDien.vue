@@ -2,28 +2,29 @@
 <!-- Bản sao số, trực tiếp (spec 10, C4): the full-screen showcase, outside AppShell. The read-only twin lights up as requests
      move; a ticker keeps the last 8 events. Needs no `busy` lock: it loads and listens on its own. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, shallowRef, onMounted, onBeforeUnmount } from 'vue'
+import type { LiveEventInput } from '../../../../server/ekg/types.ts'
 import { api, stream } from '../../core/api.ts'
 import { config } from '../../core/terms.ts'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
-import { connect } from './stream.ts'
+import { connect, type ConnectState, type SseEvent } from './stream.ts'
 import { PULSE_MS, newCounters, pulseKeys, count, tickerText, pushLine, throttle } from './live-page.ts'
+import type { TwinDrawnNode, TwinEdge, TwinKhungResponse } from './ban-sao.ts'
 
-const root = ref(null)
-const nodes = ref([])
-const edges = ref([])
-const state = ref('connecting') // connecting | live | retrying | busy | denied
+const root = ref<HTMLElement | null>(null)
+const nodes = ref<TwinDrawnNode[]>([])
+const edges = ref<TwinEdge[]>([])
+const state = ref<ConnectState>('connecting') // connecting | live | retrying | busy | denied
 const notice = ref('') // the server's words for busy and denied
 const counters = ref(newCounters())
-const lines = ref([])
-const pulsing = shallowRef(new Set())
+const lines = ref<Array<{ id: string; text: string }>>([])
+const pulsing = shallowRef(new Set<string>())
 const now = ref(new Date())
 
-const STATUS = { connecting: ['wait', 'Đang kết nối…'], live: ['good', 'Trực tiếp'], retrying: ['bad', 'Mất kết nối, đang thử lại'] }
-const chip = computed(() => (notice.value ? ['bad', notice.value] : STATUS[state.value]))
+const STATUS: Record<string, [string, string]> = { connecting: ['wait', 'Đang kết nối…'], live: ['good', 'Trực tiếp'], retrying: ['bad', 'Mất kết nối, đang thử lại'] }
+const chip = computed((): [string, string] => (notice.value ? ['bad', notice.value] : STATUS[state.value]))
 const labels = computed(() => new Map(nodes.value.map((n) => [n.key, n.label])))
 const known = computed(() => new Set(nodes.value.map((n) => n.key)))
 // Vietnam's wall clock, as the rest of the app reads dates.
@@ -33,13 +34,13 @@ const org = computed(() => config.value.orgName)
 let alive = true
 const reload = throttle(async () => {
   try {
-    const a = await api('/ban-sao/khung')
+    const a = await api<TwinKhungResponse>('/ban-sao/khung')
     if (alive) { nodes.value = a.nodes; edges.value = a.edges }
   } catch { /* the drawing stays as it was; the next event or reconnect reloads it */ }
 })
 
-const timers = new Map()
-function pulse(keys) {
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+function pulse(keys: string[]) {
   for (const key of keys) {
     clearTimeout(timers.get(key))
     timers.set(key, setTimeout(() => {
@@ -50,10 +51,10 @@ function pulse(keys) {
   pulsing.value = new Set([...pulsing.value, ...keys])
 }
 
-function onEvent({ event, data }) {
+function onEvent({ event, data }: SseEvent) {
   if (event === 'chao' || event === 'dong-bo') reload()
   if (event === 'chao') return
-  const e = { ...(typeof data === 'object' && data ? data : {}), loai: event }
+  const e: LiveEventInput = { ...(typeof data === 'object' && data ? data as Record<string, unknown> : {}), loai: event }
   const line = tickerText(e, labels.value)
   if (line) lines.value = pushLine(lines.value, { id: `${Date.now()}-${Math.random()}`, text: line })
   counters.value = count(counters.value, e)
@@ -61,7 +62,7 @@ function onEvent({ event, data }) {
 }
 
 const abort = new AbortController()
-let tick
+let tick: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   tick = setInterval(() => { now.value = new Date() }, 1000)
   connect({ open: (signal) => stream('/ban-sao/truc-tiep', { signal }), onEvent, onState: (s, message = '') => { if (alive) { state.value = s; notice.value = s === 'busy' || s === 'denied' ? message : '' } }, signal: abort.signal })
@@ -75,7 +76,7 @@ onBeforeUnmount(() => {
 })
 
 const fullscreen = () => root.value?.requestFullscreen?.()?.catch?.(() => {})
-const COUNTS = computed(() => [['Gửi mới', counters.value.gui], ['Duyệt', counters.value.duyet], ['Từ chối', counters.value.tuChoi], ['Yêu cầu bổ sung', counters.value.boSung]])
+const COUNTS = computed((): Array<[string, number]> => [['Gửi mới', counters.value.gui], ['Duyệt', counters.value.duyet], ['Từ chối', counters.value.tuChoi], ['Yêu cầu bổ sung', counters.value.boSung]])
 </script>
 
 <template>

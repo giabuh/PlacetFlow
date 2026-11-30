@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (soTien, cachDocLinh = 'linh') => handle({ config: { cachDocLinh }, inputs: { soTien } })
-const say = (n, m) => run(n, m).writes.bangChu
+const run = (soTien: unknown, cachDocLinh = 'linh') => handle({ config: { cachDocLinh }, inputs: { soTien } })
+const say = (n: number, m?: string) => run(n, m).writes.bangChu
 
 test('ví dụ trong yêu cầu', () => {
   assert.equal(say(1200000), 'Một triệu hai trăm nghìn đồng')

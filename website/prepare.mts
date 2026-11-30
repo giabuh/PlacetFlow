@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Stages canonical Markdown docs and brand assets from the repository root into website/.src/
 // so VitePress always publishes a single source of truth without duplicating files in git.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,7 +17,7 @@ const ROOT_DOC_SET = new Set(ROOT_DOCS)
 
 // Escape angle-bracket placeholders like <tên đơn vị> outside fenced/inline code so Vue SFC parsing never fails.
 const HTML_TAG_RE = /^<\/?(?:a|abbr|b|br|code|details|div|em|figure|figcaption|h[1-6]|hr|i|img|kbd|li|ol|p|picture|pre|small|source|span|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul)\b/i
-function sanitizeForVue(md) {
+function sanitizeForVue(md: string): string {
   const lines = md.split(/\r?\n/)
   let inFence = false
   return lines.map((line) => {
@@ -38,9 +37,9 @@ function sanitizeForVue(md) {
   }).join('\n')
 }
 
-function rewriteDocLinks(md, depth) {
+function rewriteDocLinks(md: string, depth: number): string {
   const upPrefix = depth === 0 ? '../' : '../../'
-  const out = md.replace(/\]\(([^)\s]+)\)/g, (full, target) => {
+  const out = md.replace(/\]\(([^)\s]+)\)/g, (full, target: string) => {
     if (/^(https?:|mailto:|#)/.test(target)) return full
     const [rawPath, hash] = target.split('#')
     const suffix = hash ? `#${hash}` : ''
@@ -58,7 +57,7 @@ function rewriteDocLinks(md, depth) {
   return sanitizeForVue(out)
 }
 
-function copyMdTree(srcDir, destDir, depth = 0) {
+function copyMdTree(srcDir: string, destDir: string, depth = 0): void {
   mkdirSync(destDir, { recursive: true })
   for (const ent of readdirSync(srcDir, { withFileTypes: true })) {
     const from = join(srcDir, ent.name)
@@ -93,7 +92,7 @@ for (const name of ROOT_DOCS) {
   if (!existsSync(from)) continue
   let content = readFileSync(from, 'utf8')
   // Rewrite repo-root relative links inside ROADMAP/CHANGELOG/CONTRIBUTING/SECURITY.
-  content = content.replace(/\]\(([^)\s]+)\)/g, (full, target) => {
+  content = content.replace(/\]\(([^)\s]+)\)/g, (full, target: string) => {
     if (/^(https?:|mailto:|#)/.test(target)) return full
     const [rawPath, hash] = target.split('#')
     const suffix = hash ? `#${hash}` : ''

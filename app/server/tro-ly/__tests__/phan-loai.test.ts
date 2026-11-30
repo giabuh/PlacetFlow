@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Layers 2–3: the model picks among the fixed actions; code checks what it picked.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { phanLoai } from '../phan-loai.ts'
+import type { LlmChatFn, LlmMessage, LlmReply, LlmTool, PageRef } from '../types.ts'
 
-const H = { loai: 'hop-viec' }
-const S = { loai: 'ho-so', id: '00000000-0000-0000-0000-000000000000' }
-const reply = (a, extra = {}) => ({ content: '', tool_calls: [{ function: { name: 'chon_viec', arguments: JSON.stringify(a) } }], ...extra })
-const fake = (...answers) => {
-  const calls = []
-  const fn = async (messages, tools) => { calls.push({ messages, tools }); const a = answers.shift(); if (a instanceof Error) throw a; return a }
+const H: PageRef = { loai: 'hop-viec' }
+const S: PageRef = { loai: 'ho-so', id: '00000000-0000-0000-0000-000000000000' }
+const reply = (a: Record<string, unknown>, extra: Partial<LlmReply> = {}): LlmReply => ({ content: '', tool_calls: [{ function: { name: 'chon_viec', arguments: JSON.stringify(a) } }], ...extra })
+const fake = (...answers: Array<LlmReply | Error>) => {
+  const calls: Array<{ messages: LlmMessage[]; tools?: LlmTool[] }> = []
+  const fn: LlmChatFn = async (messages, tools) => { calls.push({ messages, tools }); const a = answers.shift(); if (a instanceof Error) throw a; return a! }
   return Object.assign(fn, { calls })
 }
 const log = { warn() {} }
@@ -71,6 +71,6 @@ test('a failing or wrong model never throws', async () => {
 test('the model sees the sentence and the page kind only', async () => {
   const chat = fake(reply({ viec: 'hoi-dap' }))
   assert.deepEqual(await phanLoai({ text: 'mấy cái này sao rồi', trang: S, chat, log }), { viec: 'hoi-dap' })
-  const user = JSON.parse(chat.calls[0].messages.at(-1).content)
+  const user = JSON.parse(chat.calls[0].messages.at(-1)!.content)
   assert.deepEqual(user, { cau: 'mấy cái này sao rồi', trang: 'ho-so' })
 })

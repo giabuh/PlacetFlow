@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
-// .mjs on purpose: demo data holds "#1249" ledger numbers and sample colours that design.test.js would read as hex literals.
+// .mjs on purpose: demo data holds "#1249" ledger numbers and sample colours that design.test.ts would read as hex literals.
 // Enterprise-only content of the landing page. The school sample, demo accounts and their markup come from public/landing/mau.json (demo deployments only).
 // (app/data/doanh-nghiep/seed.mts, quy-che-chi-tieu.txt, các tệp BPMN/DMN trong app/processes); phần chạy thử là minh họa.
-export const PF = {
+import type { LandingContent } from './logic.ts'
+
+export const PF: LandingContent = {
   sectors: {
     dn: {
       label: 'Doanh nghiệp',
@@ -166,7 +167,7 @@ export const PF = {
     },
   },
 
-  // Đồ thị liên kết: loại nút và cạnh theo đúng từ vựng của đồ thị tri thức (server/ekg/concepts.ts, project.js);
+  // Đồ thị liên kết: loại nút và cạnh theo đúng từ vựng của đồ thị tri thức (server/ekg/concepts.ts, project.ts);
   // các liên kết Điều ↔ luật theo QUY_CHE_LINKS của bộ mẫu (app/data/doanh-nghiep/seed.mts).
   kinds: {
     Policy: ['Quy chế', '#0a5ea6'], Clause: ['Điều khoản', '#0a5ea6'], Rule: ['Luật', '#6d4bd8'], Process: ['Quy trình', '#0b6fc0'],

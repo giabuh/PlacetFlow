@@ -200,6 +200,7 @@
 
 ### Changed
 
+- **Chuyển toàn bộ mã nguồn sang TypeScript chế độ nghiêm ngặt (`strict: true`) trên `app/`, `hub/`, `plugins/`, `scripts/` và `website/`.** Máy chủ BFF, các kịch bản `scripts/` và mẫu plugin Node chạy thẳng `.ts`/`.mts` trên **Node.js 22.18+** bằng cơ chế gỡ kiểu gốc (`erasableSyntaxOnly`, `verbatimModuleSyntax`, không cần bước biên dịch); giao diện Vue 3 dùng `<script setup lang="ts">`, giữ nguyên hành vi runtime và giao thức plugin HTTP độc lập ngôn ngữ. Bổ sung `npm run typecheck` trên CI (`app/`, `hub/`, `website/`) cùng bài kiểm gác cổng `app/test/typescript.test.ts` (chặn `@ts-nocheck`, `@ts-ignore`, `any` không lý do và tệp `.js`/`.mjs` ngoài ngoại lệ).
 - **Luồng đăng nhập Keycloak đổi sang `placetflow-buoc-them`** (bản sao luồng `browser` thêm hai nhánh theo mức xác thực; mức 2 hỏi lại passkey). Đăng nhập thường (mật khẩu hoặc Google) không đổi. `scripts/up.sh` chạy `scripts/setup-passkey.sh` sau `setup-plugin.sh`; hoàn tác bằng `./scripts/setup-passkey.sh --undo` (gắn lại luồng `browser`, luồng tùy biến vẫn còn).
 - `scripts/setup-plugin.sh` nhận `KEYCLOAK_ADMIN_URL` / `KEYCLOAK_ADMIN_PORT` thay cho cổng 8081 cố định và in địa chỉ nó dùng.
 

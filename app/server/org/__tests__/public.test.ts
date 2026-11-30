@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { publicOrg, servesSample } from '../public.ts'
@@ -14,7 +13,7 @@ test('publicOrg names the running sample only on a demo deployment', () => {
 
 test('GET /public/to-chuc answers without a token and leaks no other setting', async (t) => {
   const { buildApp } = await import('../../index.ts')
-  const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async () => [{ ten_to_chuc: 'TRƯỜNG B', thuat_ngu: {}, in_quoc_hieu: false }] })
+  const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async () => [{ ten_to_chuc: 'TRƯỜNG B', thuat_ngu: {}, in_quoc_hieu: false }] as never })
   t.after(() => app.close())
   const res = await app.inject({ method: 'GET', url: '/public/to-chuc' })
   assert.equal(res.statusCode, 200)

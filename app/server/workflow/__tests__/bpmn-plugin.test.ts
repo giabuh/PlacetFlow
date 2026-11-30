@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // plugin_<task id> = the JSON of a plugin block: exactly plugin, major, config, inputs.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

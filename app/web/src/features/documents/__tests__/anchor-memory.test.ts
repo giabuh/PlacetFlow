@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MEMORY_KEY, readMemory, writeMemory, forgetMemory, verifyQuery, nextMemory, shownAnchor } from '../anchor-memory.ts'
 
 const h = '3f9a1c2e'.repeat(4)
 const now = new Date('2026-11-05T07:20:00Z')
-const fake = (initial) => {
-  const map = new Map(initial === undefined ? [] : [[MEMORY_KEY, initial]])
-  return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) }
+const fake = (initial?: string) => {
+  const map = new Map<string, string>(initial === undefined ? [] : [[MEMORY_KEY, initial]])
+  return { map, getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, String(v)), removeItem: (k: string) => map.delete(k) }
 }
 const throwing = () => ({ getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') }, removeItem() { throw new Error('blocked') } })
 const mem = { seq: 150, hash: h, at: '2026-11-05T07:20:00.000Z' }

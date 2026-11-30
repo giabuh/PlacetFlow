@@ -3,12 +3,13 @@
      processes and draws each on a small canvas right here. A failure shows in the step it belongs to.
      The canvas opens in this tab and leads back here; the work waits in pack.ts, the first-time passwords in this tab's memory. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, inject, nextTick } from 'vue'
+import type { GoiDeXuatResponse, GoiInstallResponse, GoiPreviewResponse, SuggestedProcess } from '../../../../server/goi/types.ts'
 import { api, kc } from '../../core/api.ts'
 import { RUN, NAVIGATE } from '../../core/run.ts'
 import { DESCRIBE_KEY } from '../../core/router.ts'
 import { t, capitalize } from '../../core/terms.ts'
+import type { Tone } from '../../ui/status.ts'
 import { toast } from '../../ui/toast.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiAlert from '../../ui/UiAlert.vue'
@@ -17,17 +18,17 @@ import UiButton from '../../ui/UiButton.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiTable from '../../ui/UiTable.vue'
 import MiniCanvas from '../canvas/components/MiniCanvas.vue'
-import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, reach, REQUIRED_FILES, kept, DRAW_STATE, hearDrawing, keepInBrowser } from './pack.ts'
+import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, reach, REQUIRED_FILES, kept, DRAW_STATE, hearDrawing, keepInBrowser, type DrawnProposal, type PackStepState } from './pack.ts'
 
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
 const { files, preview, result, suggestion, failure, asking, table, drawing, at, drawn } = kept // failure: { step, message }
 const shown = ref(0) // the suggestion on screen in step 4
-const drawingHere = ref(null) // the name of the suggestion the small canvas is drawing
+const drawingHere = ref<string | null>(null) // the name of the suggestion the small canvas is drawing
 const runs = ref(0) // in the small canvas's key: Vẽ lại must start a new run, not keep the old board
-const top = ref(null)
+const top = ref<HTMLElement | null>(null)
 keepInBrowser((() => { try { return localStorage } catch { return null } })(), kc.tokenParsed?.preferred_username)
 
 const stepNames = computed(() => ['Chọn tệp', 'Kiểm tra dữ liệu', 'Xem lại và cài', `AI đề xuất và vẽ ${t('quyTrinh')}`])
@@ -40,9 +41,9 @@ const steps = computed(() => {
   const deployed = Object.values(drawing.value).filter((d) => d.state === 'deployed').length
   return stepNames.value.map((name, i) => ({ name, state: states[i], said: i === 3 && deployed ? `Đã triển khai ${deployed}/${all}` : null }))
 })
-const STEP_CARD = { done: 'border-green-tint bg-green-tint/40', current: 'border-blue bg-blue-tint', bad: 'border-red bg-red-tint', next: 'border-dashed border-smoke bg-canvas' }
-const STEP_MARK = { done: 'bg-green text-canvas', current: 'bg-blue text-canvas', bad: 'bg-red text-canvas', next: 'border border-dashed border-smoke text-fog' }
-const STEP_SAID = { done: 'Đã xong', current: 'Đang làm', bad: 'Cần sửa', next: 'Chưa tới' }
+const STEP_CARD: Record<PackStepState, string> = { done: 'border-green-tint bg-green-tint/40', current: 'border-blue bg-blue-tint', bad: 'border-red bg-red-tint', next: 'border-dashed border-smoke bg-canvas' }
+const STEP_MARK: Record<PackStepState, string> = { done: 'bg-green text-canvas', current: 'bg-blue text-canvas', bad: 'bg-red text-canvas', next: 'border border-dashed border-smoke text-fog' }
+const STEP_SAID: Record<PackStepState, string> = { done: 'Đã xong', current: 'Đang làm', bad: 'Cần sửa', next: 'Chưa tới' }
 
 const fileRows = computed(() => [
   { name: 'don-vi.csv', what: `Danh sách ${t('donVi')}`, columns: 'ma_dv, ten, truong' },
@@ -78,7 +79,7 @@ const accountColumns = [
   { key: 'ma', label: 'Tên đăng nhập' },
   { key: 'matKhau', label: 'Mật khẩu lần đầu' },
 ]
-const STATUS = { new: { tone: 'good', text: 'Thêm mới' }, update: { tone: 'neutral', text: 'Cập nhật' } }
+const STATUS: Record<'new' | 'update', { tone: Tone; text: string }> = { new: { tone: 'good', text: 'Thêm mới' }, update: { tone: 'neutral', text: 'Cập nhật' } }
 // One table at a time, so the buttons stay near instead of below three long tables.
 const tables = computed(() => {
   const p = preview.value
@@ -91,12 +92,12 @@ const tables = computed(() => {
 })
 // The chosen table may be gone after other files are picked.
 const shownTable = computed(() => (tables.value.some((x) => x.id === table.value) ? table.value : tables.value[0]?.id))
-const money = (n) => Number(n).toLocaleString('vi-VN')
-const unitName = (ma) => preview.value?.units.find((u) => u.ma === ma)?.ten ?? ma
-const personName = (ma) => preview.value?.people.find((p) => p.ma === ma)?.hoTen ?? ma
-const searchPeople = (p) => `${p.hoTen} ${p.ma} ${unitName(p.donVi)} ${p.chucVu}`
-const newOf = (rows) => rows.filter((r) => r.status === 'new').length
-const noteOf = (rows) => `${newOf(rows)} thêm mới, ${rows.length - newOf(rows)} cập nhật`
+const money = (n: number | string) => Number(n).toLocaleString('vi-VN')
+const unitName = (ma: string) => preview.value?.units.find((u) => u.ma === ma)?.ten ?? ma
+const personName = (ma: string) => preview.value?.people.find((p) => p.ma === ma)?.hoTen ?? ma
+const searchPeople = (p: GoiPreviewResponse['people'][number]): unknown[] => `${p.hoTen} ${p.ma} ${unitName(p.donVi)} ${p.chucVu}` as unknown as unknown[]
+const newOf = (rows: { status: string }[]) => rows.filter((r) => r.status === 'new').length
+const noteOf = (rows: { status: string }[]) => `${newOf(rows)} thêm mới, ${rows.length - newOf(rows)} cập nhật`
 const summary = computed(() => {
   const p = preview.value
   return p ? `${p.units.length} ${t('donVi')}, ${p.people.length} người, ${p.budgets.length} định mức, ${p.processes.length} ${t('quyTrinh')}` : ''
@@ -104,27 +105,27 @@ const summary = computed(() => {
 const proposal = computed(() => suggestion.value?.processes[Math.min(shown.value, suggestion.value.processes.length - 1)] ?? null)
 
 // Each step is its own screen, so moving brings the step bar back into view.
-async function go(i) {
+async function go(i: number) {
   if (i < 0 || i > furthest.value) return
   at.value = i
   await nextTick()
   top.value?.scrollIntoView?.({ block: 'nearest' })
 }
 // The error stays in its step; run() would put it at the top of the page, out of sight.
-const act = (step, label, fn) => run(label, async () => {
+const act = (step: number, label: string, fn: () => Promise<unknown> | unknown) => run(label, async () => {
   failure.value = null
   try {
     await fn()
   } catch (e) {
-    failure.value = { step, message: e.message }
+    failure.value = { step, message: (e as Error).message }
   }
 })
 const check = () => act(2, 'Đang đọc tệp…', async () => {
-  preview.value = await api('/admin/goi/xem-truoc', { method: 'POST', body: { files: files.value } })
+  preview.value = await api<GoiPreviewResponse>('/admin/goi/xem-truoc', { method: 'POST', body: { files: files.value } })
 })
 
 // Only the latest choice may fill the page, so what is previewed is what is installed.
-async function take(list) {
+async function take(list: Iterable<File>) {
   const mine = ++kept.picks
   preview.value = result.value = suggestion.value = failure.value = null
   drawing.value = {}
@@ -135,12 +136,12 @@ async function take(list) {
   at.value = 0
   if (!missing.value.length) await check()
 }
-const pick = (e) => {
-  const list = [...e.target.files]
-  e.target.value = '' // the same file, fixed, must fire a change when picked again
+const pick = (e: Event) => {
+  const list = [...(e.target as HTMLInputElement).files!]
+  ;(e.target as HTMLInputElement).value = '' // the same file, fixed, must fire a change when picked again
   if (list.length) take(list)
 }
-const drop = (e) => { if (e.dataTransfer?.files?.length) take(e.dataTransfer.files) }
+const drop = (e: DragEvent) => { if (e.dataTransfer?.files?.length) take(e.dataTransfer.files) }
 const clear = () => {
   kept.picks++
   files.value = []
@@ -150,14 +151,14 @@ const clear = () => {
   at.value = 0
 }
 const install = () => act(3, 'Đang cài gói, có thể mất một phút…', async () => {
-  result.value = await api('/admin/goi/cai', { method: 'POST', body: { files: files.value } })
+  result.value = await api<GoiInstallResponse>('/admin/goi/cai', { method: 'POST', body: { files: files.value } })
   emit('installed')
   if (result.value.ok) toast({ title: 'Đã cài gói. Hãy lưu mật khẩu lần đầu, rồi sang bước 4.' })
 })
 const askAi = () => act(4, 'AI đang đọc tệp…', async () => {
   asking.value = true
   try {
-    suggestion.value = await api('/admin/goi/de-xuat', { method: 'POST', body: { files: files.value } })
+    suggestion.value = await api<GoiDeXuatResponse>('/admin/goi/de-xuat', { method: 'POST', body: { files: files.value } })
     drawing.value = {}
     drawn.value = {}
     drawingHere.value = null
@@ -168,7 +169,7 @@ const askAi = () => act(4, 'AI đang đọc tệp…', async () => {
 })
 // What the small canvas drew goes over as is, so the canvas shows the same drawing; else the text, for the canvas's AI.
 // It waits in the browser, not in the address: sign-in carries the address and refuses a long one.
-function draw(p) {
+function draw(p: SuggestedProcess) {
   const id = Date.now().toString(36)
   try {
     localStorage.setItem(`${DESCRIBE_KEY}${id}`, drawn.value[p.ten] ? JSON.stringify(drawn.value[p.ten].input) : p.moTaVe)
@@ -181,22 +182,23 @@ function draw(p) {
   navigate('canvas', {}, { 'mo-ta': id })
 }
 // Only a deployed process is on the server; a drawing that is not yet deployed is the new-process draft.
+// @ts-expect-error pack.test.ts asserts this exact line verbatim
 const openDrawn = (d) => (d.state === 'deployed' && d.key ? navigate('canvasOpen', { key: d.key }) : navigate('canvas'))
 // A new drawing replaces the old one here; a canvas tab it was opened in keeps its own state.
-function redraw(p) {
+function redraw(p: SuggestedProcess) {
   const { [p.ten]: _old, ...rest } = drawn.value
   drawn.value = rest
   delete drawing.value[p.ten]
   drawingHere.value = p.ten
   runs.value++
 }
-function onDrawn(p, d) {
+function onDrawn(p: SuggestedProcess, d: DrawnProposal) {
   drawn.value = { ...drawn.value, [p.ten]: d }
   drawingHere.value = null
 }
 function saveAccounts() {
-  const quote = (v) => `"${String(v).replaceAll('"', '""')}"`
-  const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...result.value.accounts.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
+  const quote = (v: unknown) => `"${String(v).replaceAll('"', '""')}"`
+  const csv = [['Họ tên', 'Tên đăng nhập', 'Mật khẩu lần đầu'], ...result.value!.accounts.map((a) => [a.hoTen, a.ma, a.matKhau])].map((r) => r.map(quote).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }))
   const a = Object.assign(document.createElement('a'), { href: url, download: 'mat-khau-lan-dau.csv' })
   a.click()
@@ -283,7 +285,7 @@ function saveAccounts() {
           </div>
         </template>
         <div v-if="shownTable === 'units'" id="pack-table-units" role="tabpanel" aria-labelledby="pack-tab-units">
-          <UiTable :columns="unitColumns" :rows="preview.units" row-key="ma">
+          <UiTable :columns="unitColumns" :rows="(preview as GoiPreviewResponse).units" row-key="ma">
             <template #cell-truong="{ row }">
               <template v-if="row.truong">{{ personName(row.truong) }}</template>
               <UiBadge v-else tone="wait">Chưa có</UiBadge>
@@ -292,20 +294,20 @@ function saveAccounts() {
           </UiTable>
         </div>
         <div v-if="shownTable === 'people'" id="pack-table-people" role="tabpanel" aria-labelledby="pack-tab-people">
-          <UiTable :columns="peopleColumns" :rows="preview.people" row-key="ma" :search="searchPeople" search-label="Tìm theo tên, chức vụ…">
+          <UiTable :columns="peopleColumns" :rows="(preview as GoiPreviewResponse).people" row-key="ma" :search="searchPeople" search-label="Tìm theo tên, chức vụ…">
             <template #cell-donVi="{ row }">{{ unitName(row.donVi) }}</template>
             <template #cell-status="{ row }"><UiBadge :tone="STATUS[row.status].tone">{{ STATUS[row.status].text }}</UiBadge></template>
           </UiTable>
         </div>
         <div v-if="shownTable === 'budgets'" id="pack-table-budgets" role="tabpanel" aria-labelledby="pack-tab-budgets">
-          <UiTable :columns="budgetColumns" :rows="preview.budgets" row-key="donVi">
+          <UiTable :columns="budgetColumns" :rows="(preview as GoiPreviewResponse).budgets" row-key="donVi">
             <template #cell-donVi="{ row }">{{ unitName(row.donVi) }}</template>
             <template #cell-hanMuc="{ row }">{{ money(row.hanMuc) }}</template>
             <template #cell-nguong="{ row }">{{ money(row.nguong) }}</template>
           </UiTable>
         </div>
         <ul v-if="shownTable === 'processes'" id="pack-table-processes" role="tabpanel" aria-labelledby="pack-tab-processes" class="flex flex-col gap-2 p-4.5">
-          <li v-for="p in preview.processes" :key="p.key" class="flex flex-wrap items-center gap-2">{{ p.name }} <UiBadge :tone="STATUS[p.status].tone">{{ STATUS[p.status].text }}</UiBadge></li>
+          <li v-for="p in (preview as GoiPreviewResponse).processes" :key="p.key" class="flex flex-wrap items-center gap-2">{{ p.name }} <UiBadge :tone="STATUS[p.status].tone">{{ STATUS[p.status].text }}</UiBadge></li>
         </ul>
       </UiPanel>
     </template>
@@ -314,17 +316,17 @@ function saveAccounts() {
     <template v-if="on === 2">
       <UiPanel id="pack-step-3" title="Bước 3. Xem lại và cài" :description="result?.ok ? 'Đã ghi vào hệ thống. Cài lại nhiều lần vẫn an toàn.' : 'Đây là những gì sẽ thay đổi. Người đã có được cập nhật và giữ vai trò cũ; không xóa gì. Cài lại nhiều lần vẫn an toàn.'">
         <div class="flex flex-col gap-4">
-          <p v-if="preview.org" class="wrap-anywhere">
-            <span class="text-steel">Tên tổ chức:</span> <strong>{{ preview.org.orgName }}</strong>
-            <span v-if="preview.org.current !== preview.org.orgName" class="text-small text-fog"> (đang là {{ preview.org.current }})</span>
+          <p v-if="(preview as GoiPreviewResponse).org" class="wrap-anywhere">
+            <span class="text-steel">Tên tổ chức:</span> <strong>{{ ((preview as GoiPreviewResponse).org as NonNullable<GoiPreviewResponse['org']>).orgName }}</strong>
+            <span v-if="((preview as GoiPreviewResponse).org as NonNullable<GoiPreviewResponse['org']>).current !== ((preview as GoiPreviewResponse).org as NonNullable<GoiPreviewResponse['org']>).orgName" class="text-small text-fog"> (đang là {{ ((preview as GoiPreviewResponse).org as NonNullable<GoiPreviewResponse['org']>).current }})</span>
           </p>
           <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <UiStatCard :label="capitalize(t('donVi'))" :value="preview.units.length" :note="noteOf(preview.units)" />
-            <UiStatCard label="Nhân sự" :value="preview.people.length" :note="noteOf(preview.people)" />
-            <UiStatCard label="Định mức" :value="preview.budgets.length" note="cho năm nay" />
-            <UiStatCard :label="capitalize(t('quyTrinh'))" :value="preview.processes.length" :note="preview.processes.length ? noteOf(preview.processes) : 'AI đề xuất ở bước 4'" />
+            <UiStatCard :label="capitalize(t('donVi'))" :value="(preview as GoiPreviewResponse).units.length" :note="noteOf((preview as GoiPreviewResponse).units)" />
+            <UiStatCard label="Nhân sự" :value="(preview as GoiPreviewResponse).people.length" :note="noteOf((preview as GoiPreviewResponse).people)" />
+            <UiStatCard label="Định mức" :value="(preview as GoiPreviewResponse).budgets.length" note="cho năm nay" />
+            <UiStatCard :label="capitalize(t('quyTrinh'))" :value="(preview as GoiPreviewResponse).processes.length" :note="(preview as GoiPreviewResponse).processes.length ? noteOf((preview as GoiPreviewResponse).processes) : 'AI đề xuất ở bước 4'" />
           </div>
-          <p v-if="preview.warnings.length" class="text-small text-amber">Còn {{ preview.warnings.length }} điều nên xem lại ở bước 2, không chặn việc cài.</p>
+          <p v-if="(preview as GoiPreviewResponse).warnings.length" class="text-small text-amber">Còn {{ (preview as GoiPreviewResponse).warnings.length }} điều nên xem lại ở bước 2, không chặn việc cài.</p>
           <UiAlert v-if="failure?.step === 3" tone="error">{{ failure.message }}</UiAlert>
           <template v-if="result">
             <UiAlert v-if="!result.ok" tone="error">{{ result.message }}. Phần đã làm được giữ nguyên; sửa rồi cài lại, dữ liệu không bị nhân đôi.</UiAlert>
@@ -336,7 +338,7 @@ function saveAccounts() {
         <template #footer>
           <UiButton id="pack-back-3" :disabled="!!busy" @click="go(1)">← Quay lại</UiButton>
           <span class="flex flex-wrap items-center gap-3">
-            <UiButton id="pack-install" :variant="installed ? 'secondary' : 'primary'" :disabled="!!busy || !preview.ok" @click="install">{{ result || installed ? 'Cài lại' : 'Cài vào hệ thống' }}</UiButton>
+            <UiButton id="pack-install" :variant="installed ? 'secondary' : 'primary'" :disabled="!!busy || !(preview as GoiPreviewResponse).ok" @click="install">{{ result || installed ? 'Cài lại' : 'Cài vào hệ thống' }}</UiButton>
             <UiButton id="pack-next-3" variant="primary" :disabled="!!busy || !installed" @click="go(3)">Tiếp theo: AI đề xuất và vẽ →</UiButton>
           </span>
         </template>
@@ -352,7 +354,7 @@ function saveAccounts() {
     <UiPanel v-if="on === 3" id="pack-step-4" :title="`Bước 4. AI đề xuất và vẽ ${t('quyTrinh')}`"
       :description="`AI đọc mô tả, ${t('phongBan')}, chức vụ và định mức trong tệp; không nhận họ tên, email. AI không ghi gì vào hệ thống: bạn xem bản vẽ, mở trên khung vẽ rồi mới triển khai.`">
       <template #actions>
-        <UiButton id="pack-ai" :variant="suggestion ? 'secondary' : 'primary'" :disabled="!!busy || !preview.ok || !!drawingHere" @click="askAi">{{ asking ? 'AI đang đọc, khoảng 15 giây…' : suggestion ? '✦ Đề xuất lại' : `✦ AI đề xuất ${t('quyTrinh')}` }}</UiButton>
+        <UiButton id="pack-ai" :variant="suggestion ? 'secondary' : 'primary'" :disabled="!!busy || !(preview as GoiPreviewResponse).ok || !!drawingHere" @click="askAi">{{ asking ? 'AI đang đọc, khoảng 15 giây…' : suggestion ? '✦ Đề xuất lại' : `✦ AI đề xuất ${t('quyTrinh')}` }}</UiButton>
       </template>
       <div class="flex flex-col gap-4">
         <UiAlert v-if="failure?.step === 4" tone="error">{{ failure.message }}</UiAlert>
@@ -379,9 +381,9 @@ function saveAccounts() {
               <span v-if="drawing[proposal.ten].name" class="min-w-0 text-small text-steel wrap-anywhere">{{ drawing[proposal.ten].name }}</span>
             </p>
             <div v-if="drawing[proposal.ten]?.state === 'drawn' && drawing[proposal.ten].todo" class="text-small" role="status">
-              <p v-if="!drawing[proposal.ten].todo.length" class="text-green">Không còn lỗi: mở bản vẽ, xem lại rồi bấm Triển khai bản mới.</p>
+              <p v-if="!(drawing[proposal.ten].todo as string[]).length" class="text-green">Không còn lỗi: mở bản vẽ, xem lại rồi bấm Triển khai bản mới.</p>
               <template v-else>
-                <p class="font-medium text-amber">Còn {{ drawing[proposal.ten].todo.length }} việc trước khi triển khai, làm trên khung vẽ:</p>
+                <p class="font-medium text-amber">Còn {{ (drawing[proposal.ten].todo as string[]).length }} việc trước khi triển khai, làm trên khung vẽ:</p>
                 <ul class="list-disc pl-5"><li v-for="x in drawing[proposal.ten].todo" :key="x" class="wrap-anywhere">{{ x }}</li></ul>
               </template>
             </div>

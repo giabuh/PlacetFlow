@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { daChon, ketQuaDuyetNhanh, ketQuaText, nhanXacNhan, theoThuTu, yeuCau } from '../lam-giup.ts'
+import { daChon, ketQuaDuyetNhanh, ketQuaText, nhanXacNhan, theoThuTu, yeuCau, type ActionCardLike } from '../lam-giup.ts'
 
 const troLy = { viec: 'duyet-nhanh', cau: 'duyệt giúp các hồ sơ hợp lệ dưới 5tr' }
-const DUYET = { viec: 'duyet-nhanh', troLy, muc: [{ id: 'a', dong: 'Mua mực in · 2.000.000 đ', href: '#/viec/a', soTien: 2e6 }, { id: 'f', dong: 'Tạm ứng · 4.500.000 đ', href: '#/viec/f', soTien: 4.5e6 }, { id: 'g', dong: 'Mua giấy in · 1.000.000 đ', href: '#/viec/g', soTien: 1e6 }],
+const DUYET: ActionCardLike = { viec: 'duyet-nhanh', troLy, muc: [{ id: 'a', dong: 'Mua mực in · 2.000.000 đ', href: '#/viec/a', soTien: 2e6 }, { id: 'f', dong: 'Tạm ứng · 4.500.000 đ', href: '#/viec/f', soTien: 4.5e6 }, { id: 'g', dong: 'Mua giấy in · 1.000.000 đ', href: '#/viec/g', soTien: 1e6 }],
   xacNhan: { nhan: 'Duyệt 3 hồ sơ (tổng 7.500.000 đ)', cach: 'mot-lan', url: '/api/tasks/batch', truongId: 'ids', body: { values: { decision: 'duyet' } } } }
-const GIAO = { viec: 'giao-tam', troLy: { viec: 'giao-tam', cau: 'giao tạm cho Quân' }, muc: [{ id: 't1' }, { id: 't2' }],
+const GIAO: ActionCardLike = { viec: 'giao-tam', troLy: { viec: 'giao-tam', cau: 'giao tạm cho Quân' }, muc: [{ id: 't1' }, { id: 't2' }],
   xacNhan: { nhan: 'Giao tạm cho Đỗ Minh Quân', cach: 'mot-lan', url: '/api/ban-tin/giao-tam', truongId: 'viec',
     body: { key: 'overdue:a', username: 'gd.khang', viec: [], lyDo: '' }, canLyDo: true } }
 
@@ -98,7 +97,7 @@ test('ketQuaDuyetNhanh represents per-item unconfirmed outcomes in mixed and sin
   assert.equal(twoUnconfirmed.trangThai, 'chua-ro')
   assert.equal(twoUnconfirmed.text, 'Đã xác nhận duyệt 1/3 hồ sơ. 2 hồ sơ cần làm mới Hộp việc để kiểm tra.')
 
-  const onlyUnconfirmed = ketQuaDuyetNhanh(DUYET, [DUYET.muc[0]], {
+  const onlyUnconfirmed = ketQuaDuyetNhanh(DUYET, [DUYET.muc![0]], {
     done: [],
     skipped: [],
     unconfirmed: [{ id: 'a', message: 'Chưa xác nhận được kết quả. Hãy làm mới Hộp việc để kiểm tra.' }],

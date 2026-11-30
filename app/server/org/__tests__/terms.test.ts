@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { HttpError } from '../../errors.ts'
 import { DEFAULT_TERMS, t, T, mergeTerms, configFrom, validateConfig } from '../terms.ts'
 
 const ENV = 'Công ty Ánh Dương'
-const body = (o) => ({ orgName: null, terms: {}, printNationalHeader: true, ...o })
-const refused = (o) => assert.throws(() => validateConfig(body(o), ENV), (e) => e.status === 400, JSON.stringify(o))
+const body = (o: Record<string, unknown>) => ({ orgName: null, terms: {}, printNationalHeader: true, ...o })
+const refused = (o: Record<string, unknown>) => assert.throws(() => validateConfig(body(o), ENV), (e: unknown) => (e as HttpError).status === 400, JSON.stringify(o))
 
 test('T capitalizes with the Vietnamese locale; t gives the word for mid-sentence', () => {
   assert.deepEqual(Object.keys(DEFAULT_TERMS), ['hoSo', 'deNghi', 'vanBan', 'quyTrinh', 'nguoiGui', 'nguoiDuyet', 'nguoiNhan', 'donVi', 'phongBan', 'hopViec'])
@@ -28,13 +28,13 @@ test('a hand-edited row cannot break a route: only usable words count', () => {
 
 test('a word: 1 to 40 characters, blank means the default; unknown keys and non-strings are refused', () => {
   assert.deepEqual(validateConfig(body({ terms: { hoSo: '  phiếu  ', vanBan: '   ' } }), ENV).thuat_ngu, { hoSo: 'phiếu' })
-  assert.equal(validateConfig(body({ terms: { hoSo: 'ơ'.repeat(40) } }), ENV).thuat_ngu.hoSo.length, 40)
+  assert.equal(validateConfig(body({ terms: { hoSo: 'ơ'.repeat(40) } }), ENV).thuat_ngu.hoSo!.length, 40)
   for (const terms of [{ hoSo: 'ơ'.repeat(41) }, { khac: 'x' }, JSON.parse('{"__proto__": "x"}'), { hoSo: 5 }, { hoSo: 'a<b' }, { hoSo: 'a>b' }, [], null]) refused({ terms })
 })
 
 test('a name: 1 to 100 characters after trimming, none of the characters .env cannot hold', () => {
   assert.equal(validateConfig(body({ orgName: '  Công ty Mới ' }), ENV).ten_to_chuc, 'Công ty Mới')
-  assert.equal(validateConfig(body({ orgName: 'ơ'.repeat(100) }), ENV).ten_to_chuc.length, 100)
+  assert.equal(validateConfig(body({ orgName: 'ơ'.repeat(100) }), ENV).ten_to_chuc!.length, 100)
   assert.equal(validateConfig(body({ orgName: null }), ENV).ten_to_chuc, null)
   for (const orgName of ['', '   ', 'ơ'.repeat(101), 'a"b', 'a$b', 'a`b', 'a\\b', 5, undefined]) refused({ orgName })
 })
@@ -55,7 +55,7 @@ test('saving a word with the name untouched does not pin ORG_NAME, whatever ORG_
 
 test('the switch must be a boolean, and the body an object', () => {
   refused({ printNationalHeader: 'false' })
-  assert.throws(() => validateConfig(null, ENV), (e) => e.status === 400)
+  assert.throws(() => validateConfig(null, ENV), (e: unknown) => (e as HttpError).status === 400)
   assert.equal(validateConfig(body({ printNationalHeader: false }), ENV).in_quoc_hieu, false)
 })
 

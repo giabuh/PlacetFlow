@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as X from '../model/session.ts'
 import { sameGraph } from '../model/graph-equal.ts'
+import type { CanvasGraph, ProcessSpec, StorageLike } from '../model/types.ts'
 
-const memory = (initial = {}) => {
+const memory = (initial: Record<string, string> = {}) => {
   const data = new Map(Object.entries(initial))
-  return { data, getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => { data.set(k, v) }, removeItem: (k) => { data.delete(k) } }
+  return { data, getItem: (k: string) => (data.has(k) ? data.get(k)! : null), setItem: (k: string, v: string) => { data.set(k, v) }, removeItem: (k: string) => { data.delete(k) } }
 }
 const clock = () => {
-  let fn = null
-  return { setTimeout: (f) => { fn = f; return 1 }, clearTimeout: () => { fn = null }, fire: () => { const f = fn; fn = null; f?.() } }
+  let fn: (() => void) | null = null
+  return { setTimeout: (f: () => void) => { fn = f; return 1 }, clearTimeout: () => { fn = null }, fire: () => { const f = fn; fn = null; f?.() } }
 }
-const SPEC = { name: 'A' }
+const SPEC = { name: 'A' } as ProcessSpec
 
 test('a damaged draft is dropped, not fatal', () => {
   assert.equal(X.draftKey('an.nv', undefined), 'placetflow.thietKe.an.nv.+moi')
@@ -29,10 +29,10 @@ test('a damaged draft is dropped, not fatal', () => {
 test('the offer: nothing to restore when equal to the server, and a warning when the server moved on', () => {
   assert.equal(X.restoreOffer(null, { spec: SPEC, version: 3 }), null)
   assert.equal(X.restoreOffer({ spec: SPEC, baseVersion: 3 }, { spec: SPEC, version: 3 }), null)
-  assert.equal(X.restoreOffer({ spec: { name: 'B' }, baseVersion: 3 }, { spec: SPEC, version: 3 }).moved, false)
-  const moved = X.restoreOffer({ spec: { name: 'B' }, baseVersion: 3 }, { spec: SPEC, version: 5 })
+  assert.equal(X.restoreOffer({ spec: { name: 'B' } as ProcessSpec, baseVersion: 3 }, { spec: SPEC, version: 3 })!.moved, false)
+  const moved = X.restoreOffer({ spec: { name: 'B' } as ProcessSpec, baseVersion: 3 }, { spec: SPEC, version: 5 })!
   assert.deepEqual([moved.moved, moved.from, moved.to, moved.draft.baseVersion], [true, 3, 5, 3])
-  assert.equal(X.restoreOffer({ spec: { name: 'B' }, baseVersion: null }, null).moved, false)
+  assert.equal(X.restoreOffer({ spec: { name: 'B' } as ProcessSpec, baseVersion: null }, null)!.moved, false)
 })
 
 test('autosave writes the last draft after the delay; flush writes at once, and nothing when nothing is pending', () => {
@@ -41,14 +41,14 @@ test('autosave writes the last draft after the delay; flush writes at once, and 
   const save = X.createAutosave({ storage, key: 'k', timers })
   save.flush()
   assert.equal(storage.data.size, 0)
-  save.schedule({ spec: { name: 'A' }, baseVersion: 1 })
-  save.schedule({ spec: { name: 'B' }, baseVersion: 1 })
+  save.schedule({ spec: { name: 'A' } as ProcessSpec, baseVersion: 1 })
+  save.schedule({ spec: { name: 'B' } as ProcessSpec, baseVersion: 1 })
   assert.equal(storage.data.size, 0)
   timers.fire()
-  assert.equal(JSON.parse(storage.getItem('k')).spec.name, 'B')
-  save.schedule({ spec: { name: 'C' }, baseVersion: 1 })
+  assert.equal(JSON.parse(storage.getItem('k')!).spec.name, 'B')
+  save.schedule({ spec: { name: 'C' } as ProcessSpec, baseVersion: 1 })
   save.flush()
-  assert.equal(JSON.parse(storage.getItem('k')).spec.name, 'C')
+  assert.equal(JSON.parse(storage.getItem('k')!).spec.name, 'C')
 })
 
 test('after a deploy no timer or flush can bring the draft back', () => {
@@ -87,8 +87,8 @@ test('a draft the form could not show is not offered', () => {
 
 test('a write that works again clears the warning', () => {
   const failing = { ...memory(), broken: true }
-  const storage = { ...failing, setItem: (k, v) => { if (storage.broken) throw new Error('quota'); failing.setItem(k, v) } }
-  const seen = []
+  const storage = { ...failing, setItem: (k: string, v: string) => { if (storage.broken) throw new Error('quota'); failing.setItem(k, v) } }
+  const seen: string[] = []
   const save = X.createAutosave({ storage, key: 'k', timers: clock(), onFail: () => seen.push('fail'), onSaved: () => seen.push('saved') })
   save.schedule({ spec: SPEC, baseVersion: 1 })
   save.flush()
@@ -99,9 +99,9 @@ test('a write that works again clears the warning', () => {
 })
 
 test('a draft remembers the version it was told it would replace', () => {
-  const offer = X.restoreOffer({ spec: { name: 'B' }, baseVersion: 5, overwrites: 5 }, { spec: SPEC, version: 5 })
+  const offer = X.restoreOffer({ spec: { name: 'B' } as ProcessSpec, baseVersion: 5, overwrites: 5 }, { spec: SPEC, version: 5 })!
   assert.deepEqual([offer.moved, offer.overwrites], [false, 5])
-  assert.equal(X.restoreOffer({ spec: { name: 'B' }, baseVersion: 3 }, { spec: SPEC, version: 3 }).overwrites, null)
+  assert.equal(X.restoreOffer({ spec: { name: 'B' } as ProcessSpec, baseVersion: 3 }, { spec: SPEC, version: 3 })!.overwrites, null)
   const whole = { managers: [], fields: [], lookups: [], rules: [], approvals: [], document: {} }
   assert.equal(X.draftFits({ spec: whole, baseVersion: 5, overwrites: 5 }), true)
   assert.equal(X.draftFits({ spec: whole, baseVersion: 5, overwrites: 'x' }), false)
@@ -119,8 +119,8 @@ const GRAPH = { format: 'placetflow-canvas/1', nodes: [], edges: [], notes: [], 
 const KEEP = { payloadKey: 'graph' }
 
 test('canvas drafts: payloadKey graph reads, fits and restores the graph', () => {
-  const store = { getItem: () => JSON.stringify({ graph: GRAPH, baseVersion: 2 }), removeItem() {} }
-  assert.deepEqual(X.readDraft(store, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, KEEP) }).graph, GRAPH)
+  const store = { getItem: () => JSON.stringify({ graph: GRAPH, baseVersion: 2 }), removeItem() {} } as unknown as StorageLike
+  assert.deepEqual(X.readDraft(store, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, KEEP) })!.graph, GRAPH)
   assert.equal(X.readDraft(store, 'k'), null, 'a graph draft is not a form draft')
   assert.equal(X.draftFits({ graph: GRAPH, baseVersion: 2 }, KEEP), true)
   assert.equal(X.draftFits({ graph: { ...GRAPH, format: 'x' }, baseVersion: 2 }, KEEP), false)
@@ -128,7 +128,7 @@ test('canvas drafts: payloadKey graph reads, fits and restores the graph', () =>
   assert.equal(X.draftFits({ graph: GRAPH, baseVersion: 'x' }, KEEP), false)
   assert.equal(X.draftFits({ graph: GRAPH, baseVersion: 2, overwrites: 1.5 }, KEEP), false)
   let removed = false
-  const bad = { getItem: () => JSON.stringify({ graph: { ...GRAPH, format: 'x' }, baseVersion: 2 }), removeItem: () => { removed = true } }
+  const bad = { getItem: () => JSON.stringify({ graph: { ...GRAPH, format: 'x' }, baseVersion: 2 }), removeItem: () => { removed = true } } as unknown as StorageLike
   assert.equal(X.readDraft(bad, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, KEEP) }), null)
   assert.equal(removed, true)
   assert.equal(X.draftKey('an', null, 'canvas'), 'placetflow.canvas.an.+moi')
@@ -136,11 +136,11 @@ test('canvas drafts: payloadKey graph reads, fits and restores the graph', () =>
 })
 
 test('canvas drafts: restoreOffer treats a moved block as the same graph', () => {
-  const moved = { ...GRAPH, nodes: [{ id: 'n1', position: { x: 9, y: 9 } }] }
+  const moved = { ...GRAPH, nodes: [{ id: 'n1', position: { x: 9, y: 9 } }] } as unknown as CanvasGraph
   const server = { graph: { ...GRAPH, nodes: [{ id: 'n1', position: { x: 0, y: 0 } }] }, version: 3 }
-  assert.equal(X.restoreOffer({ graph: moved, baseVersion: 3 }, server, { payloadKey: 'graph', same: sameGraph }), null)
+  assert.equal(X.restoreOffer({ graph: moved, baseVersion: 3 }, server, { payloadKey: 'graph', same: sameGraph as (a: unknown, b: unknown) => boolean }), null)
   assert.ok(X.restoreOffer({ graph: moved, baseVersion: 3 }, server, { payloadKey: 'graph' }), 'by default the wire compare sees the move')
-  assert.equal(X.restoreOffer({ graph: moved, baseVersion: 2 }, server, { payloadKey: 'graph', same: sameGraph }).moved, true)
+  assert.equal(X.restoreOffer({ graph: moved, baseVersion: 2 }, server, { payloadKey: 'graph', same: sameGraph as (a: unknown, b: unknown) => boolean })!.moved, true)
 })
 
 test('a draft whose design is not a plain object does not fit, and reading drops it', () => {
@@ -148,8 +148,8 @@ test('a draft whose design is not a plain object does not fit, and reading drops
     assert.equal(X.draftFits({ graph, baseVersion: 3 }, { payloadKey: 'graph' }), false, String(graph))
     assert.equal(X.draftFits({ spec: graph, baseVersion: 3 }), false, String(graph))
   }
-  const removed = []
-  const storage = { getItem: () => JSON.stringify({ graph: [], baseVersion: 3 }), removeItem: (k) => removed.push(k) }
+  const removed: string[] = []
+  const storage = { getItem: () => JSON.stringify({ graph: [], baseVersion: 3 }), removeItem: (k: string) => removed.push(k) } as unknown as StorageLike
   assert.equal(X.readDraft(storage, 'k', { payloadKey: 'graph', fits: (d) => X.draftFits(d, { payloadKey: 'graph' }) }), null)
   assert.deepEqual(removed, ['k'])
 })

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -12,11 +11,12 @@ import { build, packageFiles } from '../../../../../server/builder/build.ts'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.ts'
 import { availableTemplates } from '../../../../../server/workflow/templates.ts'
 import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.ts'
+import type { BranchNode, CanvasBranchRow, CanvasCondition, CanvasEdge, CanvasField, CanvasGraph, CanvasNode, CanvasOp, CanvasTable, NodeKind, StartNode, TryInputs, TryState } from '../model/types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
-const graphOf = (file) => {
+const graphOf = (file: string) => {
   const built = build(normalizeSpec(JSON.parse(readFileSync(new URL(`../../../../../processes/${file}`, import.meta.url), 'utf8'))), SOURCES)
-  return canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+  return canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles((built as { key?: string }).key!, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
 }
 const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nhan: s.nhan, ca_nhan: s.ca_nhan, cot: s.cot })) }
 const graph = graphOf('doanh-nghiep/specs/mua-sam.json')
@@ -25,23 +25,23 @@ const result = generateScenarios(graph, inputs)
 
 // The oracle: the server's own walk over tryBody → canvasVariables. Its table evaluation reuses rulesOf (the cell parser) with
 // its own comparison, so a parser bug would hide here; the walk, ports, visits and branch guards are all the server's.
-const CMP = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a === b, '!=': (a, b) => a !== b }
-async function serverWalk(g, state) {
+const CMP: Record<CanvasOp, (a: number | string | boolean, b: number | string | boolean) => boolean> = { '<': (a, b) => a < b, '>': (a, b) => a > b, '<=': (a, b) => a <= b, '>=': (a, b) => a >= b, '==': (a, b) => a === b, '!=': (a, b) => a !== b }
+async function serverWalk(g: CanvasGraph, state: TryState) {
   const body = tryBody(g, 1, tryInputs(g, catalog), state)
   const { variables, errors } = canvasVariables(g, SOURCES, { values: body.values, looked: body.looked, username: 'u' })
   assert.deepEqual(errors, [])
-  const runTable = async (table, vars) => {
+  const runTable = async (table: CanvasTable, vars: { name: string; value: unknown }[]) => {
     const at = new Map(vars.map((v) => [v.name, v.value]))
     const hit = rulesOf(table).filter((r) => r.when.every((c) => {
-      const a = at.get(c.var)
-      const b = c.ref ? at.get(c.ref) : c.value
-      return a !== undefined && b !== undefined && CMP[c.op](a, b)
+      const a = at.get(c.var) as number | string | boolean | undefined
+      const b: number | string | boolean | undefined = (c as CanvasCondition).ref ? at.get((c as CanvasCondition).ref!) as number | string | boolean | undefined : (c as CanvasCondition).value as number | string | boolean | undefined
+      return a !== undefined && b !== undefined && CMP[(c as CanvasCondition).op](a, b)
     }))
     const rows = hit.map((r) => Object.fromEntries(table.outputs.map((o) => [o.name, r.then[o.name]])))
     return table.role === 'reasons' ? rows : rows.slice(0, 1)
   }
   const r = await walkGraph(g, { sources: SOURCES, ...body, variables }, runTable)
-  return { edges: r.path.map((p) => p.edge).filter(Boolean), end: r.stoppedAt ? null : r.path.at(-1).node, stoppedAt: r.stoppedAt?.node ?? null }
+  return { edges: r.path.map((p) => p.edge).filter(Boolean), end: r.stoppedAt ? null : r.path.at(-1)!.node, stoppedAt: r.stoppedAt?.node ?? null }
 }
 
 test('candidates per operator include the boundary and one value under every threshold', () => {
@@ -96,8 +96,8 @@ test('mua-sam: the happy path first, then its boundary; every coverable edge and
   const rows = new Set()
   for (const s of result.scenarios) {
     for (const st of predictPath(graph, s.state, inputs).steps) {
-      const n = graph.nodes.find((x) => x.id === st.node)
-      if (n.kind === 'rule') for (const id of st.hits) rows.add(`${n.props.table}:${id}`)
+      const n = graph.nodes.find((x) => x.id === st.node)!
+      if (n.kind === 'rule') for (const id of st.hits!) rows.add(`${n.props.table}:${id}`)
     }
   }
   for (const id of ['r1', 'r2', 'r3', 'r4', 'r5']) assert.ok(rows.has(`muaSam_capDuyet:${id}`), id)
@@ -169,7 +169,7 @@ test('xac-nhan-sinh-vien: a column value reads by its name, never its code', () 
   const xi = tryInputs(g, catalog)
   // The value names of a column (cot.gia_tri), whether or not tryInputs carries them yet.
   for (const l of xi.lookups) {
-    const cot = SOURCES[g.lookups.find((x) => x.name === l.name).view].cot
+    const cot = (SOURCES as Record<string, typeof SOURCES.can_bo>)[g.lookups.find((x) => x.name === l.name)!.view].cot
     for (const c of l.columns) if (cot[c.id].gia_tri) c.names = cot[c.id].gia_tri
   }
   const r = generateScenarios(g, xi)
@@ -181,12 +181,12 @@ test('xac-nhan-sinh-vien: a column value reads by its name, never its code', () 
 test('a guarded branch (a lookup column row) is predicted as walkGraph walks it', async () => {
   const g = graphOf('specs/xac-nhan-sinh-vien.json')
   const lookup = g.lookups[0].name
-  const col = `${lookup}_${Object.keys(SOURCES[g.lookups[0].view].cot)[0]}`
-  const start = g.nodes.find((n) => n.kind === 'start')
-  const first = g.edges.find((e) => e.source === start.id)
-  const end = g.nodes.find((n) => n.kind === 'end')
+  const col = `${lookup}_${Object.keys((SOURCES as Record<string, typeof SOURCES.can_bo>)[g.lookups[0].view].cot)[0]}`
+  const start = g.nodes.find((n) => n.kind === 'start')!
+  const first = g.edges.find((e) => e.source === start.id)!
+  const end = g.nodes.find((n) => n.kind === 'end')!
   // A row with a reason is not simple: the server adds the found guard, so a lookup not found never takes it.
-  const b = { id: 'gb', kind: 'branch', name: 'Rẽ', doc: '', parts: {}, timer: null, props: { rows: [{ id: 'r1', when: [{ var: col, op: '==', value: '' }], reason: 'x' }], otherwise: true } }
+  const b = { id: 'gb', kind: 'branch', name: 'Rẽ', doc: '', parts: {}, timer: null, props: { rows: [{ id: 'r1', when: [{ var: col, op: '==', value: '' }], reason: 'x' }], otherwise: true } } as CanvasNode
   const h = { ...g, nodes: [...g.nodes, b], edges: [...g.edges.filter((e) => e !== first), { ...first, target: 'gb' }, { id: 'gb1', source: 'gb', port: 'r1', target: end.id, label: '' }, { id: 'gb2', source: 'gb', port: 'otherwise', target: first.target, label: '' }] }
   const hi = tryInputs(h, catalog)
   const base = generateScenarios(h, hi).scenarios[0].state
@@ -199,15 +199,15 @@ test('a guarded branch (a lookup column row) is predicted as walkGraph walks it'
 })
 
 // A small hand graph for the reasons the generator gives and the unknown cut.
-const N = (id, kind, props = {}, name = id) => ({ id, kind, name, doc: '', props, parts: {}, timer: null })
-const E = (source, port, target) => ({ id: `${source}-${port}`, source, port, target, label: '' })
-const field = { id: 'n', name: 'Số', type: 'long', required: true }
-const small = (rows, extraNodes = [], extraEdges = []) => ({
+const N = (id: string, kind: NodeKind, props: Record<string, unknown> = {}, name = id): CanvasNode => ({ id, kind, name, doc: '', props, parts: {}, timer: null } as CanvasNode)
+const E = (source: string, port: string, target: string): CanvasEdge => ({ id: `${source}-${port}`, source, port, target, label: '' })
+const field: CanvasField = { id: 'n', name: 'Số', type: 'long', required: true }
+const small = (rows: CanvasBranchRow[], extraNodes: CanvasNode[] = [], extraEdges: CanvasEdge[] = []): CanvasGraph => ({
   lookups: [], tables: [],
   nodes: [N('start', 'start', { fields: [field] }), N('b', 'branch', { rows, otherwise: false }), N('ok', 'end', { outcome: 'approved' }, 'Xong'), ...extraNodes],
   edges: [E('start', 'out', 'b'), E('b', 'r1', 'ok'), ...extraEdges],
-})
-const smallInputs = (g) => tryInputs(g, { sources: [] })
+} as unknown as CanvasGraph)
+const smallInputs = (g: CanvasGraph) => tryInputs(g, { sources: [] })
 
 test('an edge left out by the caps is never called unreachable', () => {
   const one = generateScenarios(graph, inputs, { maxScenarios: 1 })
@@ -221,7 +221,7 @@ test('an edge left out by the caps is never called unreachable', () => {
 
 test('a number not about money starts small', () => {
   const g = small([{ id: 'r1', when: [{ var: 'n', op: '==', ref: 'm' }], reason: '' }])
-  g.nodes[0].props.fields.push({ id: 'm', name: 'Số khác', type: 'long', required: true })
+  ;(g.nodes[0] as StartNode).props.fields.push({ id: 'm', name: 'Số khác', type: 'long', required: true })
   const r = generateScenarios(g, smallInputs(g))
   assert.deepEqual([r.scenarios[0].state.values.n, r.scenarios[0].state.values.m], ['10', '10'])
 })
@@ -238,8 +238,8 @@ test('a branch row the rows themselves block is unreachable; a stop is predicted
 
 test('a condition the client cannot read cuts the prediction and gives a hand scenario', () => {
   const g = small([{ id: 'r1', when: [{ var: 'n', op: '>', value: 1 }], reason: '' }], [N('rl', 'rule', { table: 't' }), N('no', 'end', { outcome: 'rejected' })], [E('b', 'r2', 'rl'), E('rl', 'out', 'no')])
-  g.nodes[1].props.rows.push({ id: 'r2', when: [{ var: 'n', op: '<=', value: 1 }], reason: '' })
-  g.tables.push({ key: 't', role: 'value', hit: 'FIRST', inputs: [{ var: 'n', type: 'number', label: '' }], outputs: [{ name: 'k', type: 'string', label: '' }], rows: [{ id: 'x', cells: ['[1..5]'], out: ['"a"'], note: '' }] })
+  ;(g.nodes[1] as BranchNode).props.rows.push({ id: 'r2', when: [{ var: 'n', op: '<=', value: 1 }], reason: '' })
+  g.tables.push({ key: 't', role: 'value', hit: 'FIRST', inputs: [{ var: 'n', type: 'number', label: '' }], outputs: [{ name: 'k', type: 'string', label: '' }], rows: [{ id: 'x', cells: ['[1..5]'], out: ['"a"'], note: '' }] } as CanvasTable)
   const r = generateScenarios(g, smallInputs(g))
   // Only an n the rule cannot read reaches r2: the edge into the rule and the one after it both need a hand.
   assert.deepEqual(r.uncovered, [{ edge: 'b-r2', reason: 'needs-hand' }, { edge: 'rl-out', reason: 'needs-hand' }])
@@ -252,7 +252,7 @@ test('a condition the client cannot read cuts the prediction and gives a hand sc
 test('a device field shows its sample text in the dry-run and is neither required nor sent', async () => {
   const { DEVICE_SAMPLE } = await import('../model/try-state.ts')
   assert.equal(DEVICE_SAMPLE.scan, 'MA-THU-123')
-  const inputs = { fields: [{ id: 'anh', label: 'Ảnh', kind: 'text', required: true, sample: DEVICE_SAMPLE.photo }], staff: [], lookups: [], approvals: [], timed: [] }
+  const inputs = { fields: [{ id: 'anh', label: 'Ảnh', kind: 'text', required: true, sample: DEVICE_SAMPLE.photo }], staff: [], lookups: [], approvals: [], timed: [] } as unknown as TryInputs
   assert.deepEqual(missingValues(inputs, emptyTry()), [])
-  assert.deepEqual(tryBody({}, 1, { ...inputs, plugins: [] }, { ...emptyTry(), values: { anh: 'x' } }).values, {})
+  assert.deepEqual(tryBody({} as CanvasGraph, 1, { ...inputs, plugins: [] }, { ...emptyTry(), values: { anh: 'x' } }).values, {})
 })

@@ -2,8 +2,8 @@
 <!-- "Tác động nếu duyệt" beside a review: the level, the summary (worded by the AI or the fixed sentence, and labelled so),
      the budget bar, the factors by dimension and the small graph; choosing a factor lights its evidence in the graph. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, type PropType } from 'vue'
+import type { HoiDapSimilarResponse, ImpactBudget, ImpactFactor, NarrateResult, TaskImpactResponse } from '../../../../server/ekg/types.ts'
 import { IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { date, dateTime, money } from '../../core/format.ts'
 import { T, t } from '../../core/terms.ts'
@@ -15,12 +15,12 @@ import MiniGraph from './MiniGraph.vue'
 import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
-const props = defineProps({ impact: Object, error: String, loading: Boolean, similar: Object })
-const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', neutral: 'border-l-smoke' }
-const levelTone = (level) => (level ? toneOf('impact', level) : 'neutral')
-const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
-const SIMILAR_TONE = { approved: 'good', rejected: 'bad', pending: 'wait', returned: 'wait', other: 'neutral' }
-const chosen = ref(null)
+const props = defineProps({ impact: Object as PropType<TaskImpactResponse | null>, error: String, loading: Boolean, similar: Object as PropType<HoiDapSimilarResponse | null> })
+const STRIPE: Record<string, string> = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', neutral: 'border-l-smoke' }
+const levelTone = (level: string | null | undefined) => (level ? toneOf('impact', level) : 'neutral')
+const levelText = (level: string | null | undefined) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
+const SIMILAR_TONE: Record<string, string> = { approved: 'good', rejected: 'bad', pending: 'wait', returned: 'wait', other: 'neutral' }
+const chosen = ref<ImpactFactor | null>(null)
 const showGraph = ref(false)
 watch(() => props.impact, () => { chosen.value = null })
 const bar = computed(() => budgetBar(props.impact?.budget))
@@ -35,29 +35,29 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
     <p v-else-if="error" class="text-steel">{{ error }}</p>
     <div v-else-if="impact" class="flex flex-col gap-4">
       <div>
-        <div v-if="impact.summary.by === 'ai'" class="flex flex-wrap items-center gap-1.5">
+        <div v-if="(impact.summary as NarrateResult).by === 'ai'" class="flex flex-wrap items-center gap-1.5">
           <DauAi nhan="AI tóm tắt" />
-          <NhanAiNgoai v-if="impact.summary.aiNgoai" />
+          <NhanAiNgoai v-if="(impact.summary as NarrateResult).aiNgoai" />
         </div>
-        <p class="wrap-anywhere">{{ impact.summary.text }}</p>
+        <p class="wrap-anywhere">{{ (impact.summary as NarrateResult).text }}</p>
         <small class="mt-1 block text-micro text-fog">
-          {{ impact.summary.by === 'ai' ? 'AI viết từ các yếu tố bên dưới; mọi con số đã được đối chiếu.' : 'Câu mẫu từ yếu tố cao nhất.' }}
+          {{ (impact.summary as NarrateResult).by === 'ai' ? 'AI viết từ các yếu tố bên dưới; mọi con số đã được đối chiếu.' : 'Câu mẫu từ yếu tố cao nhất.' }}
           Mức tác động chỉ để tham khảo, quyết định thuộc về bạn.
         </small>
       </div>
       <section v-if="bar" id="tac-dong-ngan-sach" aria-labelledby="h-impact-budget">
         <h4 id="h-impact-budget" class="text-small font-medium">Ngân sách nếu duyệt</h4>
         <div class="relative mt-1.5 flex h-3 overflow-hidden rounded-full bg-paper" role="img"
-          :aria-label="`Đã duyệt ${money(impact.budget.approved)}, đang chờ ${money(impact.budget.pending)}, ${t('hoSo')} này ${money(impact.budget.amount)}, hạn mức ${money(impact.budget.limit)}`">
+          :aria-label="`Đã duyệt ${money((impact.budget as ImpactBudget).approved)}, đang chờ ${money((impact.budget as ImpactBudget).pending)}, ${t('hoSo')} này ${money((impact.budget as ImpactBudget).amount)}, hạn mức ${money((impact.budget as ImpactBudget).limit)}`">
           <span class="bg-steel" :style="{ width: `${bar.approved}%` }"></span>
           <span class="bg-silver" :style="{ width: `${bar.pending}%` }"></span>
           <span :class="bar.over ? 'bg-red' : 'bg-blue'" :style="{ width: `${bar.amount}%` }"></span>
           <span v-if="bar.over" class="absolute inset-y-0 w-0.5 bg-charcoal" :style="{ left: `${bar.limitAt}%` }"></span>
         </div>
         <p class="mt-1 text-micro text-fog">
-          Đã duyệt {{ money(impact.budget.approved) }} · đang chờ {{ money(impact.budget.pending) }} · {{ t('hoSo') }} này {{ money(impact.budget.amount) }} / hạn mức {{ money(impact.budget.limit) }}
-          <template v-if="Number.isFinite(impact.budget.remaining)"> · {{ impact.budget.remaining < 0 ? `vượt ${money(-impact.budget.remaining)}` : `còn lại ${money(impact.budget.remaining)}` }}</template>
-          <template v-if="impact.budget.runOut && impact.budget.remaining > 0"> · hết vào khoảng {{ date(impact.budget.runOut) }} (cuối năm {{ date(impact.budget.yearEnd) }})</template>
+          Đã duyệt {{ money((impact.budget as ImpactBudget).approved) }} · đang chờ {{ money((impact.budget as ImpactBudget).pending) }} · {{ t('hoSo') }} này {{ money((impact.budget as ImpactBudget).amount) }} / hạn mức {{ money((impact.budget as ImpactBudget).limit) }}
+          <template v-if="Number.isFinite((impact.budget as ImpactBudget).remaining)"> · {{ (impact.budget as ImpactBudget).remaining < 0 ? `vượt ${money(-(impact.budget as ImpactBudget).remaining)}` : `còn lại ${money((impact.budget as ImpactBudget).remaining)}` }}</template>
+          <template v-if="(impact.budget as ImpactBudget).runOut && (impact.budget as ImpactBudget).remaining > 0"> · hết vào khoảng {{ date((impact.budget as ImpactBudget).runOut) }} (cuối năm {{ date((impact.budget as ImpactBudget).yearEnd) }})</template>
         </p>
       </section>
       <section v-for="g in groups" :key="g.dimension" :aria-labelledby="`h-impact-${g.dimension}`">
@@ -79,7 +79,7 @@ const old = computed(() => !!props.impact && stale(props.impact.syncedAt))
           <li v-for="s in similar.items" :id="`tien-le-${s.key}`" :key="s.key" class="flex flex-col gap-1 rounded-button border border-ash px-3 py-2">
             <span class="wrap-anywhere">{{ s.label }}</span>
             <span class="flex flex-wrap items-center gap-2 text-micro text-fog">
-              <UiBadge :tone="SIMILAR_TONE[s.status] ?? 'neutral'">{{ s.statusLabel }}</UiBadge>
+              <UiBadge :tone="SIMILAR_TONE[s.status as string] ?? 'neutral'">{{ s.statusLabel }}</UiBadge>
               <span>{{ money(s.amount) }}</span>
               <span v-if="s.submittedAt">{{ date(s.submittedAt) }}</span>
               <span>giống {{ Math.round(s.similarity * 100) }}%</span>

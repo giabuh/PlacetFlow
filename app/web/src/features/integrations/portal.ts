@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
-// Role-aware portal helpers: only surface routes the signed-in user is permitted to open (matches nav.js shown()).
+// Role-aware portal helpers: only surface routes the signed-in user is permitted to open (matches nav.ts shown()).
+import type { PortalApp } from '../../../../server/integrations/types.ts'
 import { t, T } from '../../core/terms.ts'
 import { routeOf } from '../../core/router.ts'
-import { shown } from '../../layout/nav.ts'
+import { shown, type NavContext } from '../../layout/nav.ts'
+
+export type PortalDomainTool = {
+  id: string
+  name: string
+  description: string
+  url: string
+  displayUrl: string
+  icon: string
+  badge: string
+}
 
 // Landing route of the main workspace card: never point a requester without overview permission at #/tong-quan.
-export function workspaceUrl(ctx) {
+export function workspaceUrl(ctx: NavContext): string {
   if (shown('overview', ctx)) return routeOf('overview')
   if (shown('users', ctx)) return routeOf('users')
   return routeOf('mine')
 }
 
-export function portalApps(apps, ctx) {
+export function portalApps<T extends Pick<PortalApp, 'id' | 'url'>>(apps: T[] | null | undefined, ctx: NavContext): T[] {
   const homeUrl = workspaceUrl(ctx)
   return (apps ?? []).map((a) => (a.id === 'placetflow' ? { ...a, url: homeUrl } : a))
 }
 
 // Zone 2 cards filtered strictly to what the user can open without being redirected away.
-export function portalDomainTools(ctx) {
-  const tools = []
+export function portalDomainTools(ctx: NavContext): PortalDomainTool[] {
+  const tools: PortalDomainTool[] = []
   if (shown('banSao', ctx)) {
     tools.push({
       id: 'ekg',

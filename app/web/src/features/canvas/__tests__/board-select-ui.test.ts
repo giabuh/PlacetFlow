@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // CanvasBoard's multi-selection and copy / paste, mounted over the Vue Flow stand-in: what the board emits for Shift-click, box
 // select, the toolbar and the keys.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { splitGraph } from './split-graph.ts'
+import type { MountedElement } from '../../../../dev/mount-sfc.mts'
+import type { CanvasGraph, CanvasGroup, CanvasNode, GraphOp } from '../model/types.ts'
 
 const stub = new URL('./vue-flow-stub.ts', import.meta.url).href
 register(`data:text/javascript,${encodeURIComponent(`export async function resolve(s, c, next) {
@@ -16,17 +17,29 @@ const { selectedNodes } = await import('./vue-flow-stub.ts')
 const { getClipboard, clearClipboard } = await import('../model/clipboard.ts')
 const { toasts, dismiss } = await import('../../../ui/toast.ts')
 
+type MockFlow = {
+  onNodeClick: (e: unknown) => void
+  onSelectionEnd: () => void
+  onNodeDragStart: (e: unknown) => void
+  onNodesChange: (e: unknown) => void
+}
+type MockRoot = MountedElement & {
+  getBoundingClientRect?: () => unknown
+  props: { onKeydown: (e: unknown) => void; onPointermoveCapture: (e: unknown) => void; [k: string]: unknown }
+}
+type SelectEvent = ['select', string | null] | ['toggle', string] | ['select-many', string[]] | ['ops', GraphOp[]]
+
 const clearToasts = () => { for (const t of [...toasts]) dismiss(t.id) }
-async function mount(selection, graph = splitGraph()) {
+async function mount(selection: string[], graph: CanvasGraph = splitGraph()) {
   clearClipboard()
   clearToasts()
-  const events = []
+  const events: SelectEvent[] = []
   const page = await mountSfc('features/canvas/components/CanvasBoard.vue', {
-    graph, selection, onSelect: (id) => events.push(['select', id]), onToggle: (id) => events.push(['toggle', id]), onSelectMany: (ids) => events.push(['select-many', ids]), onOps: (ops) => events.push(['ops', ops]),
+    graph, selection, onSelect: (id: string | null) => events.push(['select', id]), onToggle: (id: string) => events.push(['toggle', id]), onSelectMany: (ids: string[]) => events.push(['select-many', ids]), onOps: (ops: GraphOp[]) => events.push(['ops', ops]),
   })
-  const flow = page.need('flow').props
-  const root = page.find((p) => p['aria-label'] === 'Khung vẽ')
-  const press = (k, o = {}, target = {}) => { const e = { key: k, target, preventDefault() { this.stopped = true }, ...o }; root.props.onKeydown(e); return e }
+  const flow = page.need('flow').props as unknown as MockFlow
+  const root = page.find((p) => p['aria-label'] === 'Khung vẽ') as MockRoot
+  const press = (k: string, o: Record<string, unknown> = {}, target: Record<string, unknown> = {}) => { const e: { key: string; target: Record<string, unknown>; stopped?: boolean; preventDefault: () => void; [k: string]: unknown } = { key: k, target, preventDefault() { this.stopped = true }, ...o }; root.props.onKeydown(e); return e }
   return { page, flow, root, press, events }
 }
 const pair = ['approval1', 'approval2']
@@ -66,13 +79,13 @@ test('dragging a block of the selection keeps it; dragging another block selects
 test('a drag end of several blocks is one ops emit', async () => {
   const g = splitGraph()
   const { page, flow, events } = await mount(pair, g)
-  const [a, b] = pair.map((id) => g.nodes.find((n) => n.id === id).position)
+  const [a, b] = pair.map((id) => g.nodes.find((n) => n.id === id)!.position)
   flow.onNodesChange([
     { id: 'approval1', type: 'position', dragging: false, position: { x: a.x + 20, y: a.y + 10 } },
     { id: 'approval2', type: 'position', dragging: false, position: { x: b.x + 20, y: b.y + 10 } },
   ])
   assert.equal(events.length, 1)
-  assert.deepEqual(events[0][1].map((o) => o.id), pair)
+  assert.deepEqual((events[0][1] as { id: string }[]).map((o) => o.id), pair)
   page.unmount()
 })
 
@@ -88,10 +101,10 @@ test('the toolbar shows for two or more blocks and not for one', async () => {
 test('toolbar Sao chép copies the blocks and tells; Xoá removes them all', async () => {
   const { page, events } = await mount(pair)
   await page.click('sel-copy')
-  assert.deepEqual(getClipboard().nodes.map((n) => n.id), pair)
+  assert.deepEqual(getClipboard()!.nodes.map((n) => n.id), pair)
   assert.ok(toasts.some((t) => t.title === 'Đã sao chép 2 khối'))
   await page.click('sel-remove')
-  assert.deepEqual(events[0][1].filter((o) => o.op === 'removeNode').map((o) => o.id), pair)
+  assert.deepEqual((events[0][1] as GraphOp[]).filter((o) => o.op === 'removeNode').map((o) => (o as { id: string }).id), pair)
   page.unmount()
 })
 
@@ -108,12 +121,12 @@ test('Ctrl+C then Ctrl+V pastes new blocks under the pointer, selects them and s
   const { page, root, press, events } = await mount(pair)
   root.getBoundingClientRect = () => ({ left: 100, top: 100, right: 900, bottom: 700 })
   press('c', { ctrlKey: true })
-  assert.equal(getClipboard().nodes.length, 2)
+  assert.equal(getClipboard()!.nodes.length, 2)
   root.props.onPointermoveCapture({ clientX: 400, clientY: 500 })
   const e = press('v', { metaKey: true })
   assert.equal(e.stopped, true)
-  const [ops, select] = [events.find((x) => x[0] === 'ops')[1], events.find((x) => x[0] === 'select-many')[1]]
-  const added = ops.filter((o) => o.op === 'addNode').map((o) => o.node)
+  const [ops, select] = [events.find((x): x is ['ops', GraphOp[]] => x[0] === 'ops')![1], events.find((x): x is ['select-many', string[]] => x[0] === 'select-many')![1]]
+  const added = ops.filter((o) => o.op === 'addNode').map((o) => (o as { node: CanvasNode }).node)
   assert.equal(added.length, 2)
   assert.deepEqual(select, added.map((n) => n.id))
   const left = Math.min(...added.map((n) => n.position.x))
@@ -128,7 +141,7 @@ test('paste with the pointer off the board goes to the middle of the view', asyn
   press('c', { ctrlKey: true })
   root.props.onPointermoveCapture({ clientX: 50, clientY: 50 })
   press('v', { ctrlKey: true })
-  const added = events.find((x) => x[0] === 'ops')[1].filter((o) => o.op === 'addNode').map((o) => o.node)
+  const added = events.find((x): x is ['ops', GraphOp[]] => x[0] === 'ops')![1].filter((o) => o.op === 'addNode').map((o) => (o as { node: CanvasNode }).node)
   assert.ok(Math.min(...added.map((n) => n.position.x)) < 400, 'not at the pointer: the view centre (flow 0, 0 here) pushed clear of blocks')
   page.unmount()
 })
@@ -137,7 +150,7 @@ test('Ctrl+D duplicates beside the blocks without touching the clipboard', async
   const { page, press, events } = await mount(['approval1'])
   press('d', { ctrlKey: true })
   assert.equal(getClipboard(), null)
-  assert.equal(events.find((x) => x[0] === 'ops')[1].filter((o) => o.op === 'addNode').length, 1)
+  assert.equal(events.find((x): x is ['ops', GraphOp[]] => x[0] === 'ops')![1].filter((o) => o.op === 'addNode').length, 1)
   assert.ok(toasts.some((t) => t.title === 'Đã nhân đôi 1 khối'))
   page.unmount()
 })
@@ -152,7 +165,7 @@ test('copying the start block alone says it cannot', async () => {
 
 test('the clipboard keys do nothing while typing in a field', async () => {
   const { page, press, events } = await mount(pair)
-  const field = { closest: (q) => (q.includes('input') ? {} : null) }
+  const field = { closest: (q: string) => (q.includes('input') ? {} : null) }
   press('c', { ctrlKey: true }, field)
   press('v', { ctrlKey: true }, field)
   press('Delete', {}, field)
@@ -164,19 +177,19 @@ test('the clipboard keys do nothing while typing in a field', async () => {
 test('Delete removes every selected block; Escape clears the selection', async () => {
   const { page, press, events } = await mount(pair)
   press('Delete')
-  assert.deepEqual(events[0][1].filter((o) => o.op === 'removeNode').map((o) => o.id), pair)
+  assert.deepEqual((events[0][1] as GraphOp[]).filter((o) => o.op === 'removeNode').map((o) => (o as { id: string }).id), pair)
   press('Escape')
   assert.deepEqual(events.at(-1), ['select', null])
   page.unmount()
 })
 
-// The toolbar's Gom nhóm calls canGroup / groupOps of model/groups.js: start -> staff1 -> staff2 -> end.
+// The toolbar's Gom nhóm calls canGroup / groupOps of model/groups.ts: start -> staff1 -> staff2 -> end.
 async function chainGraph() {
   const { newGraph, newBlockOps } = await import('../model/blocks.ts')
   const { applyOps } = await import('../model/ops.ts')
   let g = newGraph({ managers: [] })
   for (const x of [200, 400]) g = applyOps(g, newBlockOps(g, 'staff', { x, y: 0 }).ops)
-  const edge = (id, source, target) => ({ id, source, port: 'out', target, label: '' })
+  const edge = (id: string, source: string, target: string) => ({ id, source, port: 'out', target, label: '' })
   g.edges.push(edge('c1', 'start', 'staff1'), edge('c2', 'staff1', 'staff2'), edge('c3', 'staff2', 'end-approved'))
   return g
 }
@@ -187,7 +200,7 @@ test('Gom nhóm is enabled for a chain and emits the group ops', async () => {
   assert.equal(page.el('sel-reason'), null)
   assert.equal(page.need('sel-group').props['aria-describedby'], undefined)
   await page.click('sel-group')
-  const op = events.find((e) => e[0] === 'ops')[1][0]
+  const op = events.find((e): e is ['ops', GraphOp[]] => e[0] === 'ops')![1][0] as { op: string; path: string; value: CanvasGroup[] }
   assert.deepEqual([op.op, op.path, op.value[0].name, op.value[0].nodes], ['setProcess', 'groups', 'Nhóm 1', ['staff1', 'staff2']])
   assert.deepEqual(events.at(-1), ['select', 'group:nhom1'], 'the new group is selected')
   page.unmount()
@@ -196,7 +209,7 @@ test('Gom nhóm is enabled for a chain and emits the group ops', async () => {
 test('Gom nhóm is disabled with the reason as a tooltip when the blocks are no chain', async () => {
   const { page, events } = await mount(['staff1', 'end-approved'], await chainGraph())
   assert.equal(page.need('sel-group').props.disabled, true)
-  assert.match(page.find((p) => p.title && /Không gom được/.test(p.title)).props.title, /khối bắt đầu hoặc kết quả/)
+  assert.match(page.find((p) => p.title && /Không gom được/.test(p.title as string))!.props.title as string, /khối bắt đầu hoặc kết quả/)
   assert.match(page.need('sel-reason').text + page.text, /Không gom được khối bắt đầu hoặc kết quả/)
   assert.equal(page.need('sel-group').props['aria-describedby'], 'sel-reason')
   assert.deepEqual(events, [])
@@ -214,7 +227,7 @@ test('a paste the graph refuses says Không dán được and emits nothing; a v
   const { page, press, events } = await mount(pair)
   press('c', { ctrlKey: true })
   const { getClipboard: get } = await import('../model/clipboard.ts')
-  get().edges = null // what pasteOps cannot read
+  ;(get() as unknown as { edges: unknown }).edges = null // what pasteOps cannot read
   assert.equal(press('v', { ctrlKey: true }).stopped, true)
   assert.deepEqual(events.filter((x) => x[0] !== 'ops' || x[1].length), [])
   assert.ok(toasts.some((t) => t.title === 'Không dán được'))
@@ -235,7 +248,7 @@ test('a selected collapsed group stands for its members when copying', async () 
   g.groups = [{ id: 'nhom1', name: 'Hai bước', nodes: ['staff1', 'staff2'], collapsed: true, auto: false }]
   const { page, press } = await mount(['group:nhom1'], g)
   press('c', { ctrlKey: true })
-  assert.deepEqual(getClipboard().nodes.map((n) => n.id), ['staff1', 'staff2'])
-  assert.equal(getClipboard().groups.length, 1)
+  assert.deepEqual(getClipboard()!.nodes.map((n) => n.id), ['staff1', 'staff2'])
+  assert.equal(getClipboard()!.groups!.length, 1)
   page.unmount()
 })

@@ -3,25 +3,26 @@
      `pct` is null when the previous period had nothing to compare with, and then only the old number is shown. A numeric `value` counts up when it
      arrives or changes, shown through `format`; `tone` and `icon` give the card its coloured mark; the default slot (e.g. "Nguồn") sits bottom right. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue'
 import { card } from './classes.ts'
 import { countUp } from './count-up.ts'
+
+type StatTrend = { pct?: number | null; prev?: number | string }
 
 const props = defineProps({
   label: { type: String, required: true },
   value: { type: [String, Number], required: true },
-  format: { type: Function, default: (n) => String(n) },
+  format: { type: Function as PropType<(n: number) => string>, default: (n: number) => String(n) },
   note: String,
-  trend: { type: Object, default: null },
+  trend: { type: Object as PropType<StatTrend | null>, default: null },
   compareLabel: { type: String, default: 'so với kỳ trước' },
   tone: { type: String, default: 'blue' },
   icon: { type: String, default: '' },
 })
 
-const TONE = { blue: 'bg-blue-tint text-blue', green: 'bg-green-tint text-green', amber: 'bg-amber-tint text-amber', red: 'bg-red-tint text-red-deep', violet: 'bg-paper text-violet' }
+const TONE: Record<string, string> = { blue: 'bg-blue-tint text-blue', green: 'bg-green-tint text-green', amber: 'bg-amber-tint text-amber', red: 'bg-red-tint text-red-deep', violet: 'bg-paper text-violet' }
 // Stroke icons on a 24 grid.
-const ICON = {
+const ICON: Record<string, string> = {
   activity: 'M3 12h4l3-7 4 14 3-7h4',
   clock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   check: 'M20 6 9 17l-5-5',
@@ -30,7 +31,7 @@ const ICON = {
   edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
 }
 
-const shown = ref(props.value)
+const shown = ref<string | number>(props.value)
 let stop = () => {}
 watch(() => props.value, (to, from) => {
   stop()
@@ -41,7 +42,7 @@ onBeforeUnmount(() => stop())
 const display = computed(() => (typeof shown.value === 'number' ? props.format(Math.round(shown.value)) : shown.value))
 
 // Rounded to one decimal; a missing or non-finite pct means there is no percentage to show.
-const pct = computed(() => (Number.isFinite(props.trend?.pct) ? Math.round(props.trend.pct * 10) / 10 : null))
+const pct = computed(() => (Number.isFinite(props.trend?.pct) ? Math.round((props.trend!.pct as number) * 10) / 10 : null))
 const pill = computed(() => {
   const n = pct.value
   if (n === null) return null

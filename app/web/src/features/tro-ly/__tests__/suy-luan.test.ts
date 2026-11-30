@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { docSuyLuan, apBuoc, nutCua, tienDo, LOAI, NO_ANSWER } from '../suy-luan.ts'
+import { docSuyLuan, apBuoc, nutCua, tienDo, LOAI, NO_ANSWER, type SuyLuanStep } from '../suy-luan.ts'
 import { giuNhap, layNhap } from '../nhap.ts'
 
-const body = (...chunks) => new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(new TextEncoder().encode(x)); c.close() } })
+const body = (...chunks: string[]) => new ReadableStream<Uint8Array>({ start(c) { for (const x of chunks) c.enqueue(new TextEncoder().encode(x)); c.close() } })
 
 test('the stream is read across chunk borders: steps go out one by one, the answer ends it', async () => {
-  const seen = []
-  const out = await docSuyLuan({
+  const seen: string[] = []
+  const out = await docSuyLuan<{ answer: { text: string } }>({
     open: async () => body('event: buoc\ndata: {"ma":"hieu","trangThai":"da', 'ng"}\n\n: ping\n\nevent: buoc\ndata: {"ma":"hieu","trangThai":"xong"}\n\n',
       'event: ket-qua\ndata: {"answer":{"text":"ok"}}\n\n'),
     onBuoc: (e) => seen.push(`${e.ma}:${e.trangThai}`),
@@ -24,7 +23,7 @@ test('a loi event rejects with its message; a stream that ends without an answer
 })
 
 test('a step replaces its earlier state; a card shows at most three chips of what it found and counts the rest', () => {
-  let list = []
+  let list: SuyLuanStep[] = []
   list = apBuoc(list, { ma: 'hieu', loai: 'hieu', trangThai: 'xong' })
   list = apBuoc(list, { ma: 'buoc-1', loai: 'ngan_sach', trangThai: 'dang' })
   list = apBuoc(list, { ma: 'buoc-2', loai: 'tim_ho_so', trangThai: 'dang' })
@@ -37,18 +36,18 @@ test('a step replaces its earlier state; a card shows at most three chips of wha
 })
 
 test('the draft goes to the new-request page once, for its own process only', () => {
-  const store = new Map()
-  globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
+  const store = new Map<string, string>()
+  globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
   try {
     giuNhap({ key: 'mua-sam', values: { title: 'Mua laptop' } }, 'Mua laptop 80 triệu')
     assert.equal(layNhap('cong-tac'), null)
     assert.deepEqual(layNhap('mua-sam'), { key: 'mua-sam', values: { title: 'Mua laptop' }, cau: 'Mua laptop 80 triệu' })
     assert.equal(layNhap('mua-sam'), null)
-    globalThis.sessionStorage = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } }
+    globalThis.sessionStorage = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } } as unknown as Storage
     giuNhap({ key: 'x', values: {} }, 'y')
     assert.equal(layNhap('x'), null)
   } finally {
-    delete globalThis.sessionStorage
+    delete (globalThis as { sessionStorage?: Storage }).sessionStorage
   }
 })
 
@@ -58,6 +57,6 @@ test('the line runs to the first circle not done; the answer is the last circle 
   assert.deepEqual(t.steps.map((s) => s.ma), ['hieu', 'buoc-1', 'buoc-2', 'buoc-3', 'ket-qua'])
   assert.deepEqual([t.reached, t.fill], [2, 50])
   const done = tienDo(list.map((s) => ({ ...s, trangThai: s.trangThai === 'dang' ? 'xong' : s.trangThai })), true)
-  assert.deepEqual([done.reached, done.fill, done.steps.at(-1).trangThai], [4, 100, 'xong'])
+  assert.deepEqual([done.reached, done.fill, done.steps.at(-1)!.trangThai], [4, 100, 'xong'])
   assert.deepEqual([tienDo([], false).fill, tienDo([], false).steps.length], [100, 1])
 })

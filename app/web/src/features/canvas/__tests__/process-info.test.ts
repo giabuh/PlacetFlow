@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
@@ -7,9 +6,10 @@ import { CATALOG } from './test-catalog.ts'
 import { newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
+import type { CanvasGraph, GraphOp } from '../model/types.ts'
 
-const mount = (graph, extra = {}) => { const lists = []; return mountSfc('features/canvas/components/ProcessInfoDialog.vue', { spec: null, inline: true, open: true, graph, catalog: CATALOG, onOps: (o) => { assert.deepEqual(checkGraphShape(applyOps(graph, o)).findings, []); lists.push(o) }, ...extra }).then((page) => ({ page, lists })) }
-const set = (path, value) => [{ op: 'setProcess', path: `process.${path}`, value }]
+const mount = (graph: CanvasGraph, extra: Record<string, unknown> = {}) => { const lists: GraphOp[][] = []; return mountSfc('features/canvas/components/ProcessInfoDialog.vue', { spec: null, inline: true, open: true, graph, catalog: CATALOG, onOps: (o: GraphOp[]) => { assert.deepEqual(checkGraphShape(applyOps(graph, o)).findings, []); lists.push(o) }, ...extra }).then((page) => ({ page, lists })) }
+const set = (path: string, value: unknown) => [{ op: 'setProcess', path: `process.${path}`, value }]
 
 test('each field emits setProcess on change', async () => {
   const { page, lists } = await mount(newGraph({ managers: ['hanh-chinh'] }))

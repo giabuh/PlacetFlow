@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // A neutral catalog (GET /api/admin/builder/catalog) for the canvas tests. Not imported by any screen.
 export const CATALOG = {
   roles: [{ ma: 'nhan-vien', ten: 'Nhân viên', phong_ban: '' }, { ma: 'quan-tri-quy-trinh', ten: 'Quản trị', phong_ban: '' }, { ma: 'hanh-chinh', ten: 'Hành chính', phong_ban: 'Hành chính' }, { ma: 'ban-giam-doc', ten: 'Ban Giám đốc', phong_ban: '' }],

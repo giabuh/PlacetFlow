@@ -2,19 +2,26 @@
 <!-- The cell of a Lựa chọn column: a search combobox over the column's own values, org groups and other sources. Typing a new name offers "Tạo"; the parent adds the picked entry to the column's list. No code is ever shown.
      The popup is teleported to body as position:fixed from the button's rect (as UiSelect does), so an overflow-x-auto row or a dialog never clips it; flipped above when there is no room below. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch, type CSSProperties, type PropType } from 'vue'
 import { t } from '../../../core/terms.ts'
 import { control } from '../../../ui/classes.ts'
 import ValueIcon from './ValueIcon.vue'
 import { sameName, slugCode, valueLabel, valueOfCell } from '../model/output-values.ts'
+import type { CanvasCatalogRole, CanvasOutputValue, CanvasTableOutput } from '../model/types.ts'
+
+type FieldChoiceItem = { field: string; fieldLabel: string; code: string; label: string }
+type DataVarItem = { var: string; label: string }
+type PickerEntry = CanvasOutputValue & { code?: string | number | boolean; var?: string }
+type PickerItem = { label: string; icon?: string; entry: PickerEntry }
+type PickerSection = { title: string; items: PickerItem[]; note?: string; extra?: number }
+type PickerRow = { id?: string; label?: string; entry?: PickerEntry; run: () => void }
 
 const props = defineProps({
   id: { type: String, required: true },
-  output: { type: Object, required: true },
-  roles: { type: Array, default: () => [] },
-  fieldChoices: { type: Array, default: () => [] },
-  dataVars: { type: Array, default: () => [] },
+  output: { type: Object as PropType<CanvasTableOutput>, required: true },
+  roles: { type: Array as PropType<CanvasCatalogRole[]>, default: () => [] },
+  fieldChoices: { type: Array as PropType<FieldChoiceItem[]>, default: () => [] },
+  dataVars: { type: Array as PropType<DataVarItem[]>, default: () => [] },
   modelValue: { type: String, default: '' },
   autofocus: { type: Boolean, default: false },
 })
@@ -26,13 +33,13 @@ const more = ref(false)
 const all = ref(false)
 const active = ref(0)
 const moved = ref(false) // the arrow keys have moved the highlight since the last typing
-const root = ref(null)
-const btn = ref(null)
-const pop = ref(null)
-const pos = ref({})
+const root = ref<HTMLElement | null>(null)
+const btn = ref<HTMLButtonElement | null>(null)
+const pop = ref<HTMLElement | null>(null)
+const pos = ref<CSSProperties>({})
 defineExpose({
   focus: () => btn.value?.focus?.(),
-  scrollIntoView: (opts) => (root.value ?? btn.value)?.scrollIntoView?.(opts),
+  scrollIntoView: (opts?: boolean | ScrollIntoViewOptions) => (root.value ?? btn.value)?.scrollIntoView?.(opts),
 })
 
 const values = computed(() => props.output.values ?? [])
@@ -42,8 +49,8 @@ const shown = computed(() => (current.value ? valueLabel(current.value, props.ro
 // Slug folds case and accents, so a substring of it is a search that ignores both.
 const typed = computed(() => q.value.trim())
 const needle = computed(() => slugCode(q.value, []))
-const has = (label) => !typed.value || (isNum.value ? String(label).includes(typed.value.replace(',', '.')) : slugCode(label, []).includes(needle.value))
-const same = (label) => (isNum.value ? typedNum.value !== null && Number(label) === typedNum.value : sameName(label, typed.value))
+const has = (label: string) => !typed.value || (isNum.value ? String(label).includes(typed.value.replace(',', '.')) : slugCode(label, []).includes(needle.value))
+const same = (label: string) => (isNum.value ? typedNum.value !== null && Number(label) === typedNum.value : sameName(label, typed.value))
 const searching = computed(() => more.value || typed.value !== '')
 const isNum = computed(() => props.output.type === 'number')
 // A number is its own value: typed text is read as a number (`,` or `.`), never slugged.
@@ -51,18 +58,18 @@ const typedNum = computed(() => (/^-?\d+([.,]\d+)?$/.test(typed.value) ? Number(
 const dataOk = computed(() => props.output.type === 'string')
 
 const sections = computed(() => {
-  const list = []
-  const add = (title, items, note) => items.length && list.push({ title, items, note })
-  const listed = (v) => values.value.some((x) => x.from === v.from && x.code === v.code && x.var === v.var)
+  const list: PickerSection[] = []
+  const add = (title: string, items: PickerItem[], note?: string) => items.length && list.push({ title, items, note })
+  const listed = (v: { from: string; code?: string | number | boolean; var?: string }) => values.value.some((x) => x.from === v.from && x.code === v.code && (x as PickerEntry).var === v.var)
   if (!more.value) {
     add('ĐÃ DÙNG Ở CỘT NÀY', values.value.filter((v) => has(valueLabel(v, props.roles))).map((v) => ({ label: valueLabel(v, props.roles), icon: v.from === 'group' ? 'group' : v.from === 'data' ? 'data' : '', entry: v })))
     const rest = props.roles.filter((r) => !listed({ from: 'group', code: r.ma }) && has(r.ten))
     const cut = typed.value || all.value ? rest : rest.slice(0, LIMIT)
     add('NHÓM TRONG TỔ CHỨC', cut.map((r) => ({ label: r.ten, icon: 'group', entry: { from: 'group', code: r.ma, label: '' } })))
-    if (cut.length < rest.length) list.at(-1).extra = rest.length - cut.length
+    if (cut.length < rest.length) list.at(-1)!.extra = rest.length - cut.length
   }
   if (searching.value) {
-    const byField = new Map()
+    const byField = new Map<string, FieldChoiceItem[]>()
     for (const c of props.fieldChoices) {
       if (listed({ from: 'choice', code: c.code }) || !has(c.label)) continue
       byField.set(c.field, [...(byField.get(c.field) ?? []), c])
@@ -77,14 +84,14 @@ const known = computed(() => [...values.value.map((v) => valueLabel(v, props.rol
 const canCreate = computed(() => typed.value !== '' && props.output.type !== 'boolean' && (!isNum.value || typedNum.value !== null) && !known.value.some(same))
 const hasOther = computed(() => props.fieldChoices.length > 0 || (dataOk.value && props.dataVars.length > 0))
 // Every row in keyboard order: values, then "Nguồn khác…", then "Tạo".
-const rows = computed(() => [
+const rows = computed((): PickerRow[] => [
   ...sections.value.flatMap((s) => s.items.map((it) => ({ ...it, run: () => choose(it.entry) }))),
   ...(!searching.value && hasOther.value ? [{ id: 'more', run: () => { more.value = true; active.value = 0 } }] : []),
-  ...(canCreate.value ? [{ id: 'new', run: () => choose(isNum.value ? { from: 'custom', code: typedNum.value, label: '' } : { from: 'custom', code: slugCode(typed.value, [...values.value.map((v) => v.code), ...props.roles.map((r) => r.ma)]), label: typed.value }) }] : []),
+  ...(canCreate.value ? [{ id: 'new', run: () => choose(isNum.value ? { from: 'custom', code: typedNum.value as number, label: '' } : { from: 'custom', code: slugCode(typed.value, [...values.value.map((v) => v.code as string), ...props.roles.map((r) => r.ma)]), label: typed.value }) }] : []),
 ])
 const rowAt = computed(() => new Map(rows.value.map((r, i) => [r.entry, i])))
 
-function choose(entry) {
+function choose(entry: PickerEntry) {
   emit('pick', entry)
   close()
 }
@@ -106,8 +113,8 @@ function place() {
   }
 }
 // A scroll inside the popup's own list leaves it where it is.
-const scrolled = (e) => { if (!pop.value?.contains?.(e.target)) place() }
-function listen(on) {
+const scrolled = (e: Event) => { if (!pop.value?.contains?.(e.target as Node | null)) place() }
+function listen(on: boolean) {
   const m = on ? 'addEventListener' : 'removeEventListener'
   globalThis[m]?.('scroll', scrolled, true)
   globalThis[m]?.('resize', place)
@@ -121,7 +128,7 @@ async function show() {
   await nextTick()
   document.getElementById(`${props.id}-q`)?.focus({ preventScroll: true })
 }
-function key(e) {
+function key(e: KeyboardEvent) {
   if (e.key === 'Escape') { e.preventDefault?.(); e.stopPropagation?.(); close(); document.getElementById(props.id)?.focus(); return }
   if (e.key === 'Enter') {
     e.preventDefault?.()
@@ -131,16 +138,16 @@ function key(e) {
     ;(same1 || make || rows.value[active.value])?.run()
     return
   }
-  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key as 'ArrowDown' | 'ArrowUp']
   if (!step || !rows.value.length) return
   e.preventDefault?.()
   moved.value = true
   active.value = (active.value + step + rows.value.length) % rows.value.length
 }
-const typedNow = (e) => { q.value = e.target.value; active.value = 0; moved.value = false }
+const typedNow = (e: Event) => { q.value = (e.target as HTMLInputElement).value; active.value = 0; moved.value = false }
 // The popup lives in body, so focus leaving the button or the popup closes only when it lands outside both.
-const away = (e) => { if (!root.value?.contains?.(e.relatedTarget) && !pop.value?.contains?.(e.relatedTarget)) close() }
-const optionClass = (i) => ['flex w-full cursor-pointer items-center gap-2 rounded-input px-2.5 py-1.5 text-left text-body', i === active.value ? 'bg-blue-tint text-blue' : 'hover:bg-paper']
+const away = (e: FocusEvent) => { if (!root.value?.contains?.(e.relatedTarget as Node | null) && !pop.value?.contains?.(e.relatedTarget as Node | null)) close() }
+const optionClass = (i: number | undefined) => ['flex w-full cursor-pointer items-center gap-2 rounded-input px-2.5 py-1.5 text-left text-body', i === active.value ? 'bg-blue-tint text-blue' : 'hover:bg-paper']
 </script>
 
 <template>
@@ -165,7 +172,7 @@ const optionClass = (i) => ['flex w-full cursor-pointer items-center gap-2 round
           <p v-if="s.note" class="px-2.5 pb-1 text-small text-fog">{{ s.note }}</p>
         </template>
         <div v-if="!searching && hasOther" :id="`${id}-more`" :class="[optionClass(rows.length - 1 - (canCreate ? 1 : 0)), 'mt-1 border-t border-ash']" role="option" tabindex="-1" :aria-selected="false" @click="more = true; active = 0">Nguồn khác…</div>
-        <div v-if="canCreate" :id="`${id}-new`" role="option" tabindex="-1" :aria-selected="active === rows.length - 1" :class="[optionClass(rows.length - 1), 'mt-1 border-t border-ash']" @click="rows.at(-1).run()">
+        <div v-if="canCreate" :id="`${id}-new`" role="option" tabindex="-1" :aria-selected="active === rows.length - 1" :class="[optionClass(rows.length - 1), 'mt-1 border-t border-ash']" @click="rows.at(-1)!.run()">
           <span aria-hidden="true">↵</span><span>{{ `Tạo “${typed}”` }}</span>
         </div>
       </div>

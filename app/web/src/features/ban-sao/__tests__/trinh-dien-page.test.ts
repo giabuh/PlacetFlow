@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The showcase as a string (server-rendered, so no stream is opened) and its wiring.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -3,44 +3,43 @@
      up on hover labelled with the number of entities two sources share, the same numbers in a table, then the open confirmations by owner. Plain SVG like the
      impact panel's graph; the tables carry every number, so the drawing is never the only way to read them. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, ref } from 'vue'
+import { computed, ref, type PropType } from 'vue'
 import { t, T } from '../../core/terms.ts'
 import { dateTime } from '../../core/format.ts'
 import { focusSet } from '../../ui/graph-draw.ts'
 import { routeOf } from '../../core/router.ts'
 import { stateOf } from './phieu.ts'
-import { CARD, OPEN_STATE, linkedShare, departmentLayout, openCounts, openTotal, openText, openRows } from './ban-do.ts'
+import { CARD, OPEN_STATE, linkedShare, departmentLayout, openCounts, openTotal, openText, openRows, type BanDoMapData, type LayoutCard, type LayoutLine } from './ban-do.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 
 // ghi: the views at mức 3, which the tickets panel knows from their receive address.
-const props = defineProps({ map: { type: Object, required: true }, ghi: { type: Array, default: () => [] } })
+const props = defineProps({ map: { type: Object as PropType<BanDoMapData>, required: true }, ghi: { type: Array as PropType<string[]>, default: () => [] } })
 const layout = computed(() => departmentLayout(props.map.sources, props.map.links))
 const counts = computed(() => openCounts(props.map.open))
 const sources = computed(() => props.map.sources.map((s) => ({ ...s, lone: s.records - s.linked, open: openText(counts.value.get(s.view)) })))
 const name = computed(() => new Map(props.map.sources.map((s) => [s.key, s])))
-const pairs = computed(() => layout.value.lines.map((l) => ({ key: l.key, a: name.value.get(l.a), b: name.value.get(l.b), shared: l.shared })))
+const pairs = computed(() => layout.value.lines.map((l) => ({ key: l.key, a: name.value.get(l.a)!, b: name.value.get(l.b)!, shared: l.shared })))
 const pairColumns = [
   { key: 'a', label: 'Nguồn', primary: true },
   { key: 'b', label: 'Nguồn' },
   { key: 'shared', label: 'Thực thể chung' },
 ]
 const open = computed(() => openRows(props.map.open, props.map.sources))
-const pending = (c) => openTotal(counts.value.get(c.view))
+const pending = (c: LayoutCard) => openTotal(counts.value.get(c.view))
 const synced = computed(() => (props.map.state?.syncedAt ? `Đồ thị tri thức cập nhật lúc ${dateTime(props.map.state.syncedAt)}` : 'Đồ thị tri thức chưa đồng bộ lần nào'))
-const short = (s, n) => (String(s ?? '').length > n ? `${String(s).slice(0, n - 1)}…` : String(s ?? ''))
+const short = (s: string | null | undefined, n: number) => (String(s ?? '').length > n ? `${String(s).slice(0, n - 1)}…` : String(s ?? ''))
 // The progress bar inside a card: its full width and the part linked.
 const BAR = CARD.width - 24
-const filled = (c) => Math.round((BAR * linkedShare(c)) / 100)
+const filled = (c: LayoutCard) => Math.round((BAR * linkedShare(c)) / 100)
 // Hovering a card keeps it, the cards it shares entities with and their lines clear; the rest fades.
-const hovered = ref(null)
+const hovered = ref<string | null>(null)
 const focus = computed(() => focusSet(layout.value.lines.map((l) => ({ src: l.a, dst: l.b })), hovered.value))
-const faded = (key) => (focus.value && !focus.value.has(key) ? 'opacity-30' : '')
-const lit = (l) => !!hovered.value && (l.a === hovered.value || l.b === hovered.value)
-const lineFaded = (l) => (focus.value && !lit(l) ? 'opacity-30' : '')
+const faded = (key: string) => (focus.value && !focus.value.has(key) ? 'opacity-30' : '')
+const lit = (l: LayoutLine) => !!hovered.value && (l.a === hovered.value || l.b === hovered.value)
+const lineFaded = (l: LayoutLine) => (focus.value && !lit(l) ? 'opacity-30' : '')
 
 const sourceColumns = computed(() => [
   { key: 'department', label: `Nguồn của ${t('phongBan')}`, primary: true },

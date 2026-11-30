@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The readiness checklist: the status chip counts what is left to do, and each row names its block.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedElement } from '../../../../dev/mount-sfc.mts'
+import type { CanvasGraph } from '../model/types.ts'
 
 const STATUS = 'features/canvas/components/StatusBar.vue'
 const LIST = 'features/canvas/components/FindingList.vue'
-const err = (m) => ({ severity: 'error', code: 'e', message: m })
+const err = (m: string) => ({ severity: 'error', code: 'e', message: m })
 const warn = { severity: 'warning', code: 'not-found-unhandled', node: 'a', var: 'v', message: 'Cảnh báo' }
 
 test('StatusBar: only errors are jobs left; warnings do not make it contradict itself', async () => {
@@ -35,8 +35,8 @@ test('StatusBar: no findings is ready and shows no chip', async () => {
 test('FindingList: rows name their block, lead there, and offer the fix by its real action name', async () => {
   const fixed = { severity: 'error', code: 'e', node: 'a', message: 'Thiếu nhóm duyệt', fix: { id: 'f', label: 'Gợi ý', ops: [{ op: 'removeEdge', id: 'f1' }] } }
   const graph = { nodes: [{ id: 'a', name: 'Duyệt hồ sơ' }] }
-  const ev = []
-  const page = await mountSfc(LIST, { findings: [warn, fixed], graph, onPick: (f) => ev.push(f.message), onFix: (o) => ev.push(o) })
+  const ev: unknown[] = []
+  const page = await mountSfc(LIST, { findings: [warn, fixed], graph, onPick: (f: { message: string }) => ev.push(f.message), onFix: (o: unknown) => ev.push(o) })
   assert.match(page.text, /Duyệt hồ sơ/)
   assert.match(page.text, /Đi tới/)
   assert.match(page.text, /Gợi ý/)
@@ -49,12 +49,12 @@ test('FindingList: rows name their block, lead there, and offer the fix by its r
 })
 
 test('FindingList: Esc and a click outside close it, a click on the status bar button does not', async () => {
-  const listeners = {}
+  const listeners: Record<string, (e: unknown) => void> = {}
   // mountSfc assigns its own document: a setter that ignores it keeps this recorder.
-  const recorder = { addEventListener: (n, f) => { listeners[n] = f }, removeEventListener: (n) => { delete listeners[n] } }
+  const recorder: { addEventListener: (n: string, f: (e: unknown) => void) => void; removeEventListener: (n: string) => void; querySelector?: () => unknown } = { addEventListener: (n, f) => { listeners[n] = f }, removeEventListener: (n) => { delete listeners[n] } }
   Object.defineProperty(globalThis, 'document', { configurable: true, get: () => recorder, set() {} })
   try {
-    const closed = []
+    const closed: number[] = []
     await mountSfc('features/canvas/components/FindingList.vue', { spec: null, findings: [], onClose: () => closed.push(1) })
     listeners.keydown({ key: 'Enter' })
     assert.equal(closed.length, 0)
@@ -70,7 +70,7 @@ test('FindingList: Esc and a click outside close it, a click on the status bar b
     assert.equal(closed.length, 1, 'the status bar button toggles it itself')
     listeners.pointerdown({ target: { closest: () => null } })
     assert.equal(closed.length, 2)
-  } finally { delete globalThis.document }
+  } finally { delete (globalThis as { document?: unknown }).document }
 })
 
 test('FindingList: expands first required item with draft-derived lookup suggestions or missing-data guidance, collapses rest, and toggles technical details', async () => {
@@ -114,7 +114,7 @@ test('FindingList: real quick fix action labels, true collapse hiding actions/im
   const approval = { severity: 'error', code: 'approval-group-missing', node: 'a', message: 'Bước "Trưởng phòng" chưa chọn nhóm' }
   const starters = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
   const page = await mountSfc(LIST, { findings: [approval, starters, warn], graph: { nodes: [{ id: 'a', kind: 'approval', name: 'Trưởng phòng', props: {} }] } })
-  const textOf = (n) => (n.text ?? '') + (n.children ?? []).map(textOf).join('')
+  const textOf = (n: MountedElement): string => (n.text ?? '') + (n.children ?? []).map(textOf).join('')
   // While collapsed, starters-empty (row 1) and warn (row 2) keep ONLY title + open button: no quick-fix button, no yellow impact banner, no Đã hiểu
   assert.ok(page.el('c-finding-1'), 'collapsed starters card keeps its open button')
   assert.ok(!page.el('c-finding-1-fix'), 'collapsed starters card hides Để mọi người cùng gửi')
@@ -153,7 +153,7 @@ test('compatibleLookupFields: excludes transitive candidates from a broken looku
       { order: 3, name: 'c', view: 'ngan_sach_phong', column: 'don_vi', from: 'soTien' },
     ],
   }
-  const brokenRes = compatibleLookupFields(brokenChain, catalog, 'c')
+  const brokenRes = compatibleLookupFields(brokenChain as unknown as CanvasGraph, catalog, 'c')
   assert.deepEqual(brokenRes.fields.map((f) => f.value), [], 'must not suggest b_don_vi when upstream A is broken')
 
   // Privacy-broken A (personal source keyed from form field instead of initiator) -> B -> C
@@ -165,7 +165,7 @@ test('compatibleLookupFields: excludes transitive candidates from a broken looku
       { order: 3, name: 'c', view: 'ngan_sach_phong', column: 'don_vi', from: 'soTien' },
     ],
   }
-  const privValues = compatibleLookupFields(privacyBroken, catalog, 'c').fields.map((f) => f.value)
+  const privValues = compatibleLookupFields(privacyBroken as unknown as CanvasGraph, catalog, 'c').fields.map((f) => f.value)
   assert.ok(!privValues.includes('a_don_vi') && !privValues.includes('b_don_vi'), 'privacy-broken upstream chain must not suggest b_don_vi')
 
   // Healthy chain A (can_bo from initiator) -> B (ekg_ngan_sach from a_don_vi) -> C still suggests a_don_vi and b_don_vi
@@ -177,7 +177,7 @@ test('compatibleLookupFields: excludes transitive candidates from a broken looku
       { order: 3, name: 'c', view: 'ngan_sach_phong', column: 'don_vi', from: 'soTien' },
     ],
   }
-  const healthyValues = compatibleLookupFields(healthyChain, catalog, 'c').fields.map((f) => f.value)
+  const healthyValues = compatibleLookupFields(healthyChain as unknown as CanvasGraph, catalog, 'c').fields.map((f) => f.value)
   assert.ok(healthyValues.includes('a_don_vi') && healthyValues.includes('b_don_vi'), 'healthy A -> B chain still suggests compatible outputs')
 })
 

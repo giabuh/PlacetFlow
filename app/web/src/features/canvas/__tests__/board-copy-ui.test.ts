@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // CanvasBoard with outcome copies, mounted over a Vue Flow stand-in: what the board emits when a person acts on a copy.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { register } from 'node:module'
 import { splitGraph } from './split-graph.ts'
+import type { MountedElement, MountedPage } from '../../../../dev/mount-sfc.mts'
+import type { CanvasGraph, GraphOp } from '../model/types.ts'
 
 const stub = new URL('./vue-flow-stub.ts', import.meta.url).href
 // Every import of @vue-flow/core gets the stand-in, except the stand-in's own re-export of the real package.
@@ -13,14 +14,29 @@ register(`data:text/javascript,${encodeURIComponent(`export async function resol
 }`)}`)
 const { mountSfc } = await import('../../../../dev/mount-sfc.mts')
 
-const list = (selection) => (selection === null ? [] : [selection].flat())
-async function mount(selection, graph = splitGraph()) {
-  const events = []
+type MockFlow = {
+  nodes: { id: string }[]
+  edges: { target: string }[]
+  board: { flow: { value: { nodes: Set<string>; edges: Set<string>; out: Set<string> } | null } }
+  'zoom-on-double-click'?: boolean
+  onNodeClick: (e: unknown) => void
+  onNodeDoubleClick: (e: unknown) => void
+  onNodeDragStart: (e: unknown) => void
+  onConnect: (e: unknown) => void
+  onNodesChange: (e: unknown) => void
+  onNodeMouseEnter: (e: unknown) => void
+  onNodeMouseLeave: (e: unknown) => void
+}
+type BoardEvent = ['select', string | null] | ['open-setup', string] | ['ops', GraphOp[]]
+
+const list = (selection: string | string[] | null) => (selection === null ? [] : [selection].flat())
+async function mount(selection: string | string[] | null, graph: CanvasGraph = splitGraph()) {
+  const events: BoardEvent[] = []
   const page = await mountSfc('features/canvas/components/CanvasBoard.vue', {
-    graph, selection: list(selection), onSelect: (id) => events.push(['select', id]), onOpenSetup: (id) => events.push(['open-setup', id]), onOps: (ops) => events.push(['ops', ops]),
+    graph, selection: list(selection), onSelect: (id: string | null) => events.push(['select', id]), onOpenSetup: (id: string) => events.push(['open-setup', id]), onOps: (ops: GraphOp[]) => events.push(['ops', ops]),
   })
-  const flow = page.need('flow').props
-  const key = (k) => page.find((p) => p['aria-label'] === 'Khung vẽ').props.onKeydown({ key: k, target: {}, preventDefault() {} })
+  const flow = page.need('flow').props as unknown as MockFlow
+  const key = (k: string) => (page.find((p) => p['aria-label'] === 'Khung vẽ')!.props.onKeydown as (e: unknown) => void)({ key: k, target: {}, preventDefault() {} })
   return { page, flow, key, events }
 }
 
@@ -67,7 +83,7 @@ test('a drag start, a connect and a removal on a copy all map to the end or its 
   flow.onConnect({ source: 'start', sourceHandle: 'out', target: 'end-rejected#no1', targetHandle: 'in' })
   flow.onNodesChange([{ id: 'end-rejected#no1', type: 'remove' }])
   assert.deepEqual(events[0], ['select', 'end-rejected'])
-  assert.equal(events[1][1].at(-1).edge.target, 'end-rejected')
+  assert.equal(((events[1][1] as GraphOp[]).at(-1) as { edge: { target: string } }).edge.target, 'end-rejected')
   assert.deepEqual(events[2], ['ops', [{ op: 'removeEdge', id: 'no1' }]])
   page.unmount()
 })
@@ -77,15 +93,15 @@ test('hovering a block for 300 ms shows its card; leaving, a drag or the selecte
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { CATALOG } = await import('./test-catalog.ts')
   const g = splitGraph()
-  const a1 = g.nodes.find((n) => n.kind === 'approval')
-  const mountHover = async (selection) => {
+  const a1 = g.nodes.find((n) => n.kind === 'approval')!
+  const mountHover = async (selection: string | string[] | null) => {
     const page = await mountSfc('features/canvas/components/CanvasBoard.vue', { graph: g, catalog: CATALOG, selection: list(selection) })
-    page.find((p) => p['aria-label'] === 'Khung vẽ').getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700 })
-    const flow = page.need('flow').props
-    const enter = (id) => flow.onNodeMouseEnter({ event: { target: { getBoundingClientRect: () => ({ left: 100, top: 200, width: 96, height: 96, bottom: 296 }) } }, node: { id, type: 'block' } })
+    ;(page.find((p) => p['aria-label'] === 'Khung vẽ') as MountedElement & { getBoundingClientRect?: () => unknown }).getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 700 })
+    const flow = page.need('flow').props as unknown as MockFlow
+    const enter = (id: string) => flow.onNodeMouseEnter({ event: { target: { getBoundingClientRect: () => ({ left: 100, top: 200, width: 96, height: 96, bottom: 296 }) } }, node: { id, type: 'block' } })
     return { page, flow, enter }
   }
-  const shown = (page) => page.text.includes('Bấm để xem và sửa')
+  const shown = (page: MountedPage) => page.text.includes('Bấm để xem và sửa')
   let { page, flow, enter } = await mountHover(null)
   enter(a1.id)
   t.mock.timers.tick(299)
@@ -127,10 +143,10 @@ test('a double-click on a copy asks for the setup of its end; the start block se
 // The flow highlight (spec 2026-11-11 §7.2): the board's provided `flow` names what stays lit; blocks, notes and edges only add a class.
 test('hover or selection lights the block, its edges, their other ends and the copies; hover wins; none while dragging', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const rest = async (page) => { t.mock.timers.tick(600); await page.settle() } // the hover flow waits for the pointer to rest
+  const rest = async (page: MountedPage) => { t.mock.timers.tick(600); await page.settle() } // the hover flow waits for the pointer to rest
   const g = splitGraph()
   const [a1, a2] = g.nodes.filter((n) => n.kind === 'approval').map((n) => n.id)
-  const lit = (flow) => { const f = flow.board.flow.value; return f && { nodes: [...f.nodes].sort(), edges: [...f.edges].sort(), out: [...f.out].sort() } }
+  const lit = (flow: MockFlow) => { const f = flow.board.flow.value; return f && { nodes: [...f.nodes].sort(), edges: [...f.edges].sort(), out: [...f.out].sort() } }
   const { page, flow } = await mount(a1, g)
   const sel = { nodes: [a1, a2, 'end-rejected#no1', 'start'].sort(), edges: ['ok1', 'no1', 's'].sort(), out: ['no1', 'ok1'] }
   assert.deepEqual(lit(flow), sel)
@@ -199,11 +215,11 @@ test('outside the flow a block, note and edge dim; an outgoing edge carries the 
   const { renderSfc } = await import('../../../../dev/render-sfc.mts')
   const board = { linking: ref(null), flow: ref({ nodes: new Set(['a']), edges: new Set(['e']), out: new Set(['e']) }) }
   const data = { kind: 'approval', name: 'A', title: 'Duyệt', icon: '✓', hasInput: true, errors: 0, warnings: 0, personal: false, unresolvedIds: [], assistant: 0, rows: [] }
-  const block = (id) => renderSfc('features/canvas/components/BlockNode.vue', { id, data }, {}, { 'canvas-board': board })
+  const block = (id: string) => renderSfc('features/canvas/components/BlockNode.vue', { id, data }, {}, { 'canvas-board': board })
   assert.doesNotMatch(await block('a'), /blk-dim/)
   assert.match(await block('b'), /blk-dim/)
   assert.match(await renderSfc('features/canvas/components/NoteNode.vue', { id: 'n', data: { text: '' } }, {}, { 'canvas-board': board }), /blk-dim/)
-  const edge = (id) => renderSfc('features/canvas/components/FlowEdge.vue', { id, data: {} }, {}, { 'canvas-board': board })
+  const edge = (id: string) => renderSfc('features/canvas/components/FlowEdge.vue', { id, data: {} }, {}, { 'canvas-board': board })
   const mine = await edge('e')
   assert.doesNotMatch(mine, /blk-dim/)
   assert.match(mine, /blk-flow-dash/)

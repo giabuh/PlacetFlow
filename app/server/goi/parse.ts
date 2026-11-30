@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Reads the files of a domain pack (gói ngành) without touching anything: the same files scripts/cai-goi.sh installs.
 //   goi.json       {"orgName", "terms", "printNationalHeader"}          optional
 //   don-vi.csv     ma_dv,ten,truong
@@ -11,6 +10,18 @@
 // shortcut: CSV only, because reading .xlsx needs a dependency; add one if customers cannot export CSV.
 import { parseCsv } from '../ekg/nguon-ngoai.ts'
 import { PLUGIN_ID, SEMVER } from '../plugins/manifest.ts'
+import type { TermKey } from '../org/types.ts'
+import type {
+  CsvRow,
+  PackBudget,
+  PackFile,
+  PackOrg,
+  PackPerson,
+  PackPlugin,
+  PackSource,
+  PackUnit,
+  ParsedPack,
+} from './types.ts'
 
 const UNIT_CODE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 const USERNAME = /^(?!service-account-)[a-z0-9._-]{3,60}$/
@@ -25,8 +36,8 @@ const MAX_SOURCES = 20
 const MAX_PLUGINS = 20
 
 // Excel writes ';' on Vietnamese systems and quotes a field holding the separator.
-export function splitLine(line, sep) {
-  const out = []
+export function splitLine(line: string, sep: string): string[] {
+  const out: string[] = []
   let cur = '', quoted = false
   for (let i = 0; i < line.length; i++) {
     const c = line[i]
@@ -41,7 +52,7 @@ export function splitLine(line, sep) {
 }
 
 // Rows as { line, <column>: value }; a problem is a sentence for the person who made the file.
-export function readCsv(name, text, required, problems) {
+export function readCsv<K extends string = string>(name: string, text: string, required: readonly string[], problems: string[]): Array<CsvRow<K>> {
   if (text.includes('�')) {
     problems.push(`${name}: tệp không phải UTF-8. Trong Excel hãy lưu bằng "CSV UTF-8 (Comma delimited)"`)
     return []
@@ -53,37 +64,37 @@ export function readCsv(name, text, required, problems) {
   const header = splitLine(lines[first], sep).map((h) => h.toLowerCase())
   const missing = required.filter((c) => !header.includes(c))
   if (missing.length) { problems.push(`${name}: thiếu cột ${missing.join(', ')}`); return [] }
-  const rows = []
+  const rows: Array<CsvRow<K>> = []
   lines.forEach((l, i) => {
     if (i <= first || !l.replace(/[;,]/g, '').trim()) return
     const cells = splitLine(l, sep)
-    rows.push({ line: i + 1, ...Object.fromEntries(header.map((h, c) => [h, cells[c] ?? ''])) })
+    rows.push({ line: i + 1, ...Object.fromEntries(header.map((h, c) => [h, cells[c] ?? ''])) } as CsvRow<K>)
   })
   return rows
 }
 
-function repeated(values) {
-  const seen = new Set(), twice = new Set()
+function repeated<T>(values: T[]): T[] {
+  const seen = new Set<T>(), twice = new Set<T>()
   for (const v of values) (seen.has(v) ? twice : seen).add(v)
   return [...twice]
 }
 
-function readSettings(content, problems) {
-  let goi
+function readSettings(content: string, problems: string[]): PackOrg | null {
+  let goi: Record<string, unknown>
   try { goi = JSON.parse(content.replace(/^﻿/, '')) } catch { problems.push('goi.json: không đọc được JSON'); return null }
   if (typeof goi?.orgName !== 'string' || !goi.orgName.trim() || goi.orgName.length > 100) { problems.push('goi.json: orgName phải có, tối đa 100 ký tự'); return null }
   if (goi.terms !== undefined && (typeof goi.terms !== 'object' || Array.isArray(goi.terms))) { problems.push('goi.json: terms phải là một bảng từ ngữ'); return null }
-  return { orgName: goi.orgName.trim(), terms: goi.terms ?? {}, printNationalHeader: goi.printNationalHeader !== false }
+  return { orgName: goi.orgName.trim(), terms: goi.terms as Partial<Record<TermKey, string>> ?? {}, printNationalHeader: goi.printNationalHeader !== false }
 }
 
 // goi.json "plugins": [{ id, minVersion }], the plugins the pack needs; any other shape is a problem, not a crash.
-function readPlugins(byName, problems) {
-  let declared
+function readPlugins(byName: Map<string, string>, problems: string[]): PackPlugin[] {
+  let declared: unknown
   try { declared = JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).plugins } catch { return [] }
   if (declared === undefined) return []
   if (!Array.isArray(declared) || declared.length > MAX_PLUGINS) { problems.push(`goi.json: plugins phải là danh sách tối đa ${MAX_PLUGINS} plugin`); return [] }
-  const plugins = []
-  declared.forEach((d, i) => {
+  const plugins: PackPlugin[] = []
+  declared.forEach((d: Record<string, unknown> | null | undefined, i) => {
     const at = `goi.json plugin ${i + 1}`
     const ok = d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).every((k) => k === 'id' || k === 'minVersion')
     if (!ok) return problems.push(`${at}: chỉ gồm id và minVersion`)
@@ -95,13 +106,13 @@ function readPlugins(byName, problems) {
 }
 
 // The department files goi.json declares, each read as the upload will read it, so a broken file shows in the preview.
-function readSources(byName, unitCodes, problems) {
-  let declared
+function readSources(byName: Map<string, string>, unitCodes: Set<string>, problems: string[]): PackSource[] {
+  let declared: unknown
   try { declared = JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).nguon } catch { return [] }
   if (declared === undefined) return []
   if (!Array.isArray(declared) || declared.length > MAX_SOURCES) { problems.push(`goi.json: nguon phải là danh sách tối đa ${MAX_SOURCES} nguồn`); return [] }
-  const sources = []
-  declared.forEach((d, i) => {
+  const sources: PackSource[] = []
+  declared.forEach((d: Record<string, unknown> | null | undefined, i) => {
     const at = `goi.json nguồn ${i + 1}`
     const tep = String(d?.tep ?? '').toLowerCase()
     const ten = String(d?.ten ?? '').trim()
@@ -114,15 +125,15 @@ function readSources(byName, unitCodes, problems) {
     if (named && !byName.has(tep)) { problems.push(`${at}: thiếu tệp ${tep}`); return }
     if (!named) return
     // The file is checked even when its entry is wrong, so every mistake shows in one preview.
-    let rows
-    try { rows = parseCsv(byName.get(tep)).rows.length } catch (e) { problems.push(`${tep}: ${e.message}`); return }
-    if (problems.length === before) sources.push({ tep, ten, donVi, soDong: rows, csv: byName.get(tep) })
+    let rows: number
+    try { rows = parseCsv(byName.get(tep)!).rows.length } catch (e) { problems.push(`${tep}: ${(e as Error).message}`); return }
+    if (problems.length === before) sources.push({ tep, ten, donVi, soDong: rows, csv: byName.get(tep)! })
   })
   return sources
 }
 
-function readUnits(text, problems) {
-  const units = readCsv('don-vi.csv', text, ['ma_dv', 'ten', 'truong'], problems).map((r) => ({ line: r.line, ma: r.ma_dv, ten: r.ten, truong: r.truong }))
+function readUnits(text: string, problems: string[]): PackUnit[] {
+  const units = readCsv<'ma_dv' | 'ten' | 'truong'>('don-vi.csv', text, ['ma_dv', 'ten', 'truong'], problems).map((r) => ({ line: r.line, ma: r.ma_dv, ten: r.ten, truong: r.truong }))
   if (units.length > MAX_UNITS) problems.push(`don-vi.csv: tối đa ${MAX_UNITS} đơn vị một lần`)
   for (const u of units) {
     if (!UNIT_CODE.test(u.ma) || u.ma.length > 40) problems.push(`don-vi.csv dòng ${u.line}: mã "${u.ma}" chỉ gồm chữ thường không dấu, số và dấu gạch ngang`)
@@ -132,8 +143,8 @@ function readUnits(text, problems) {
   return units
 }
 
-function readPeople(text, unitCodes, roles, problems) {
-  const people = readCsv('nhan-vien.csv', text, ['ma', 'ho_ten', 'don_vi', 'chuc_vu'], problems).map((r) => {
+function readPeople(text: string, unitCodes: Set<string>, roles: Set<string>, problems: string[]): PackPerson[] {
+  const people = readCsv<'ma' | 'ho_ten' | 'don_vi' | 'chuc_vu' | 'email' | 'vai_tro'>('nhan-vien.csv', text, ['ma', 'ho_ten', 'don_vi', 'chuc_vu'], problems).map((r) => {
     const hoTen = r.ho_ten.replace(/\s+/g, ' ')
     const cut = hoTen.lastIndexOf(' ')
     return { line: r.line, ma: r.ma, hoTen, firstName: hoTen.slice(cut + 1), lastName: hoTen.slice(0, Math.max(cut, 0)),
@@ -156,10 +167,10 @@ function readPeople(text, unitCodes, roles, problems) {
 }
 
 // Digits only: Number('1.000') is 1, which would store a budget a thousand times too small.
-const whole = (v) => (/^\d+$/.test(v) ? Number(v) : NaN)
+const whole = (v: string): number => (/^\d+$/.test(v) ? Number(v) : NaN)
 
-function readBudgets(text, unitCodes, problems) {
-  const budgets = readCsv('dinh-muc.csv', text, ['don_vi', 'han_muc', 'nguong_truong_phong'], problems)
+function readBudgets(text: string, unitCodes: Set<string>, problems: string[]): PackBudget[] {
+  const budgets = readCsv<'don_vi' | 'han_muc' | 'nguong_truong_phong'>('dinh-muc.csv', text, ['don_vi', 'han_muc', 'nguong_truong_phong'], problems)
     .map((r) => ({ line: r.line, donVi: r.don_vi, hanMuc: whole(r.han_muc), nguong: whole(r.nguong_truong_phong) }))
   for (const b of budgets) {
     const at = `dinh-muc.csv dòng ${b.line}`
@@ -172,20 +183,20 @@ function readBudgets(text, unitCodes, problems) {
 }
 
 // `roles`, `unitsNow`: the role codes and unit codes the deployment already has.
-export function parsePack(files, { roles, unitsNow = [] }) {
-  const problems = [], warnings = []
+export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: string[]; unitsNow?: string[] }): ParsedPack {
+  const problems: string[] = [], warnings: string[] = []
   const byName = new Map(files.map((f) => [f.name.toLowerCase(), f.content]))
-  const isProcessFile = (n) => n.endsWith('.bpmn20.xml') || n.endsWith('.dmn')
+  const isProcessFile = (n: string) => n.endsWith('.bpmn20.xml') || n.endsWith('.dmn')
   const KNOWN = new Set(['goi.json', 'don-vi.csv', 'nhan-vien.csv', 'dinh-muc.csv', 'mo-ta.txt'])
-  const declaredFiles = (() => { try { return new Set((JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).nguon ?? []).map((d) => String(d?.tep ?? '').toLowerCase())) } catch { return new Set() } })()
+  const declaredFiles = (() => { try { return new Set<string>((JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).nguon ?? []).map((d: Record<string, unknown> | null | undefined) => String(d?.tep ?? '').toLowerCase())) } catch { return new Set<string>() } })()
   for (const n of byName.keys()) if (!KNOWN.has(n) && !isProcessFile(n) && !declaredFiles.has(n)) problems.push(`Không dùng được tệp "${n}"`)
   for (const n of ['don-vi.csv', 'nhan-vien.csv']) if (!byName.has(n)) problems.push(`Thiếu tệp ${n}`)
 
-  const org = byName.has('goi.json') ? readSettings(byName.get('goi.json'), problems) : null
-  const units = byName.has('don-vi.csv') ? readUnits(byName.get('don-vi.csv'), problems) : []
+  const org = byName.has('goi.json') ? readSettings(byName.get('goi.json')!, problems) : null
+  const units = byName.has('don-vi.csv') ? readUnits(byName.get('don-vi.csv')!, problems) : []
   const unitCodes = new Set([...units.map((u) => u.ma), ...unitsNow])
-  const people = byName.has('nhan-vien.csv') ? readPeople(byName.get('nhan-vien.csv'), unitCodes, new Set(roles), problems) : []
-  const budgets = byName.has('dinh-muc.csv') ? readBudgets(byName.get('dinh-muc.csv'), unitCodes, problems) : []
+  const people = byName.has('nhan-vien.csv') ? readPeople(byName.get('nhan-vien.csv')!, unitCodes, new Set(roles), problems) : []
+  const budgets = byName.has('dinh-muc.csv') ? readBudgets(byName.get('dinh-muc.csv')!, unitCodes, problems) : []
   const sources = readSources(byName, unitCodes, problems)
   const plugins = readPlugins(byName, problems)
 

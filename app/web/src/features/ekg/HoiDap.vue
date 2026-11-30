@@ -3,13 +3,14 @@
      `initial` is an answer to show before any question (the render tests feed it; the page itself starts empty).
      `compact`: the box on Tổng quan, with no empty-answer card. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, useId, watch, type PropType } from 'vue'
+import type { HoiDapAskResponse } from '../../../../server/ekg/types.ts'
+import type { DeNghiDraft } from '../../../../server/tro-ly/types.ts'
 import { stream } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { gon } from '../tro-ly/gon.ts'
 import { budgetBar } from './impact.ts'
-import { apBuoc, docSuyLuan } from '../tro-ly/suy-luan.ts'
+import { apBuoc, docSuyLuan, type SuyLuanStep } from '../tro-ly/suy-luan.ts'
 import { giuNhap } from '../tro-ly/nhap.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
@@ -26,23 +27,26 @@ import { BADGE, EXAMPLES, MAX, SEARCH_NOTE, canAsk, errorText, stepText } from '
 import DauAi from '../../ui/DauAi.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
+type HoiDapAnswerView = HoiDapAskResponse & { cau?: string; deNghi?: DeNghiDraft | null }
+type NutDoThiHandle = { open: (key: string) => void; close: () => void; busy: boolean }
+
 // cau: a question handed in by a bulletin card ({ text, at }); it fills the box, the reader still presses "Hỏi".
-const props = defineProps({ initial: Object, busy: String, initialNodeError: String, compact: Boolean, cau: Object })
+const props = defineProps({ initial: Object as PropType<HoiDapAnswerView | null>, busy: String, initialNodeError: String, compact: Boolean, cau: Object as PropType<{ text?: string; at?: number } | null> })
 // Buttons that wrap their text (UiButton cuts it with an ellipsis): examples and chips can be long at 390 px.
 const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
 const id = useId()
 const question = ref('')
 // Immediate: the floating assistant mounts this box only once a card has handed the question over.
 watch(() => props.cau, (c) => { if (c?.text) question.value = String(c.text).slice(0, MAX) }, { immediate: true })
-const answer = ref(props.initial ?? null)
+const answer = ref<HoiDapAnswerView | null>(props.initial ?? null)
 const loading = ref(false)
 const error = ref('')
-const nut = ref(null)
+const nut = ref<NutDoThiHandle | null>(null)
 
 // The reading streams (GET /tro-ly/suy-luan): each step shows as it runs, and the graph lights the data it read.
-const buoc = ref([])
+const buoc = ref<SuyLuanStep[]>([])
 const navigate = inject(NAVIGATE, null)
-let abort = null
+let abort: AbortController | null = null
 onBeforeUnmount(() => abort?.abort())
 async function ask() {
   if (!canAsk(question.value, loading.value)) return
@@ -53,24 +57,24 @@ async function ask() {
   abort = new AbortController()
   const cau = question.value.trim()
   try {
-    answer.value = await docSuyLuan({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}`, { signal }),
+    answer.value = await docSuyLuan<HoiDapAnswerView>({ open: (signal) => stream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}`, { signal }),
       onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e) }, signal: abort.signal })
     answer.value.cau = cau
   } catch (e) {
     answer.value = null
-    if (e?.name !== 'AbortError') error.value = errorText(e)
+    if ((e as { name?: string } | null)?.name !== 'AbortError') error.value = errorText(e)
   } finally {
     loading.value = false
   }
 }
 const goiY = computed(() => answer.value?.chi?.goiY ?? null)
-const ngan = computed(() => goiY.value?.nganSach ?? null)
+const ngan = computed(() => goiY.value?.nganSach ?? null as unknown as NonNullable<NonNullable<HoiDapAskResponse['chi']>['goiY']['nganSach']>)
 const bar = computed(() => ngan.value && budgetBar({ limit: ngan.value.han, approved: ngan.value.daDung, pending: 0, amount: ngan.value.khoanNay }))
 // "Mở biểu mẫu đã điền": the draft goes to the form of this process; the person checks it and presses Gửi there.
 function moBieuMau() {
   const d = answer.value?.deNghi
   if (!d) return
-  giuNhap(d, answer.value.cau, answer.value.aiNgoai)
+  giuNhap(d, answer.value!.cau, answer.value!.aiNgoai)
   navigate?.('start', { key: d.key })
 }
 
@@ -113,7 +117,7 @@ function moBieuMau() {
         </div>
         <GiaDiem v-if="goiY.gia" :gia="goiY.gia" />
       </template>
-      <template v-if="answer.deNghi" #nut>
+      <template v-if="(answer as HoiDapAnswerView).deNghi" #nut>
         <UiButton id="tro-ly-mo-bieu-mau" variant="primary" @click="moBieuMau">Mở biểu mẫu đã điền</UiButton>
         <span class="text-small text-fog">Bạn kiểm tra rồi tự bấm Gửi</span>
       </template>
@@ -133,7 +137,7 @@ function moBieuMau() {
         <DauAi v-if="answer.answer.by === 'ai'" :nhan="BADGE.ai" />
         <UiBadge v-else tone="system">{{ BADGE[answer.answer.by] }}</UiBadge>
         <NhanAiNgoai v-if="answer.aiNgoai" />
-        <UiBadge v-if="SEARCH_NOTE[answer.search]" tone="neutral">{{ SEARCH_NOTE[answer.search] }}</UiBadge>
+        <UiBadge v-if="SEARCH_NOTE[answer.search as string]" tone="neutral">{{ SEARCH_NOTE[answer.search as string] }}</UiBadge>
       </template>
       <div class="flex flex-col gap-4">
         <p class="whitespace-pre-line wrap-anywhere">{{ answer.answer.text }}</p>

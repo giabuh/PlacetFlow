@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The impact view (shown in the canvas deploy confirm and from the process list) and the actual paths, as a viewer sees them
 // (server-rendered strings, never fake DOM nodes), fed with the mock's own answers.
 import { test } from 'node:test'
@@ -7,12 +6,12 @@ import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 import * as F from '../../../../dev/fixtures.ts'
 
-const impact = (result, props = {}) => renderSfc('features/thay-doi/TacDong.vue', { result, ...props })
+const impact = (result: unknown, props: Record<string, unknown> = {}) => renderSfc('features/thay-doi/TacDong.vue', { result, ...props })
 
 test('a version comparison: steps, rules, clauses, running work and units', async () => {
   const html = await impact(F.thayDoiCompare('admin', 'mua-sam', { tu: '1', den: '2' }), { canvasLink: true })
   assert.match(html, /aria-live="polite">Thay đổi chạm/)
-  assert.equal(html.match(/aria-live/g).length, 1)
+  assert.equal(html.match(/aria-live/g)!.length, 1)
   assert.match(html, />Đổi</)
   assert.match(html, /Tên: Trưởng phòng xem xét → Trưởng phòng duyệt/)
   assert.match(html, /Theo dữ liệu: cb_nhom_truong_don_vi/)

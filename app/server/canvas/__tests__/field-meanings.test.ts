@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // What a start field means to the knowledge graph: only a start field holds one, of four; the writer puts them in one data
 // object after the lookups, the reader puts them back, and the package still validates and rewrites to the same bytes.
 import { test } from 'node:test'
@@ -11,16 +10,17 @@ import { packageFiles } from '../../builder/build.ts'
 import { validatePackage, RESERVED } from '../../workflow/validate.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
+import type { CanvasDmnFile, CanvasGraph, CanvasPackage, StartNode } from '../types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
-const minimal = () => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
-const asInput = (pkg) => ({ bpmn: pkg.bpmn, dmns: packageFiles(pkg.key, pkg).filter((f) => f.name.endsWith('.dmn')) })
-const meant = (g, pairs) => {
-  const fields = g.nodes.find((n) => n.kind === 'start').props.fields
-  for (const [id, m] of pairs) fields.find((f) => f.id === id).meaning = m
+const minimal = (): CanvasGraph => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+const asInput = (pkg: CanvasPackage) => ({ bpmn: pkg.bpmn, dmns: (packageFiles(pkg.key, pkg) as CanvasDmnFile[]).filter((f) => f.name.endsWith('.dmn')) })
+const meant = (g: CanvasGraph, pairs: [string, string][]): CanvasGraph => {
+  const fields = g.nodes.find((n): n is StartNode => n.kind === 'start')!.props.fields
+  for (const [id, m] of pairs) fields.find((f) => f.id === id)!.meaning = m
   return g
 }
-const messages = (g) => checkGraphShape(g).findings.map((f) => `${f.jsonPath}: ${f.message.split(': ').at(-1)}`)
+const messages = (g: CanvasGraph) => checkGraphShape(g).findings.map((f) => `${f.jsonPath}: ${f.message.split(': ').at(-1)}`)
 
 test('only a start field holds a meaning, and only one of the four', () => {
   assert.deepEqual(checkGraphShape(meant(minimal(), [['soTien', 'amount'], ['title', 'category']])).findings, [])
@@ -38,7 +38,7 @@ test('meanings are written after the lookups, read back onto their fields, and r
   assert.doesNotThrow(() => validatePackage({ bpmn: W.bpmn, dmns: Object.values(W.dmns) }, SOURCES))
   const back = packageToGraph(asInput(W), ctx).graph
   assert.deepEqual(back, canonGraph(g, ctx))
-  assert.deepEqual(back.nodes[0].props.fields.map((f) => f.meaning ?? null), ['category', 'amount', null])
+  assert.deepEqual((back.nodes[0] as StartNode).props.fields.map((f) => f.meaning ?? null), ['category', 'amount', null])
   assert.equal(graphToPackage(back, ctx).bpmn, W.bpmn)
 })
 

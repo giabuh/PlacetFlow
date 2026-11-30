@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Sample data for `vite --mode mock`, shaped like the BFF responses (app/server/index.ts). Never part of a build.
 // The rules come from the server's own pure modules (browser-safe: no node: imports); web/dev/__tests__/parity.test.ts checks the
 // shapes here against the real BFF.
@@ -25,8 +24,15 @@ import { theoGoiY } from '../src/features/tro-ly/theo-goi-y.ts'
 import { highest } from '../../server/ekg/format.ts'
 import { apiError } from '../src/core/api-error.ts'
 import { money } from '../src/core/format.ts'
+import type { OrgConfig, RoleAdminResponse, Terms, UnitApprover, UnitLock, UnitSummary } from '../../server/org/types.ts'
+import type { FlowGraph, FormProperty, PlannedStep, StepState } from '../../server/workflow/types.ts'
+import type { BulletinData, ImpactLevel, PhieuField, PhieuRow } from '../../server/ekg/types.ts'
+import type { OverviewDays, OverviewTrend } from '../../server/insights/types.ts'
+import type { PluginManifest } from '../../server/plugins/types.ts'
+import type { CanvasGraph } from '../../server/canvas/types.ts'
 
-export const USERS = {
+export type MockUser = { sub?: string; name: string; preferred_username: string; realm_access: { roles: string[] } }
+export const USERS: Record<string, MockUser> = {
   sv: { name: 'Nguyễn Văn An', preferred_username: '2280600001', realm_access: { roles: ['sinh-vien'] } },
   ctsv: { name: 'Trần Thị Bình', preferred_username: 'canbo.ctsv', realm_access: { roles: ['ctsv'] } },
   admin: { name: 'Lê Minh Châu', preferred_username: 'qt.quytrinh', realm_access: { roles: ['ctsv', 'quan-tri-quy-trinh'] } },
@@ -36,39 +42,40 @@ export const USERS = {
   ht: { sub: 'u-ht', name: 'Vũ Quản Trị', preferred_username: 'qt.hethong', realm_access: { roles: ['quan-tri-he-thong'] } },
 }
 
+export type MockManagedUser = { id: string; username: string; firstName: string; lastName: string; email: string; enabled: boolean; roles: string[]; unit: string | null; title: string }
 // Keycloak accounts for the user administration page (the BFF's /api/users): the signed-in `ht` first, then 24 more.
 const FIRST = ['An', 'Bình', 'Châu', 'Dũng', 'Giang', 'Hà', 'Khoa', 'Lan', 'Minh', 'Nam', 'Oanh', 'Phúc']
-export const managedUsers = () => [
+export const managedUsers = (): MockManagedUser[] => [
   { id: 'u-ht', username: 'qt.hethong', firstName: 'Quản Trị', lastName: 'Vũ', email: 'qt.hethong@example.vn', enabled: true, roles: ['quan-tri-he-thong'], unit: null, title: '' },
   ...Array.from({ length: 24 }, (_, i) => ({
     id: `u-${i + 1}`, username: `nv.${String(i + 1).padStart(3, '0')}`, firstName: FIRST[i % FIRST.length], lastName: i % 2 ? 'Trần Thị' : 'Nguyễn Văn',
     email: i % 5 === 4 ? '' : `nv.${String(i + 1).padStart(3, '0')}@example.vn`, enabled: i % 7 !== 6,
     roles: [['nhan-vien'], ['nhan-vien', 'tp-hcth'], ['quan-tri-quy-trinh'], ['ma-la-chua-co']][i % 4],
-    ...{ 1: { unit: 'hcth', title: 'Trưởng phòng' }, 2: { unit: 'cnpm', title: 'Giảng viên' }, 3: { unit: 'qtvt', title: 'Nhân viên' } }[i] ?? { unit: null, title: '' },
+    ...({ 1: { unit: 'hcth', title: 'Trưởng phòng' }, 2: { unit: 'cnpm', title: 'Giảng viên' }, 3: { unit: 'qtvt', title: 'Nhân viên' } } as Record<number, { unit: string | null; title: string }>)[i] ?? { unit: null, title: '' },
   })),
 ]
 export const NOT_SYSTEM_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
 
 // The BFF's /api/units: the label of the fallback role, and per unit its approvers (holders of its role in Keycloak).
 // `locked` is null, 'system', 'shared' or 'unsupported'; ids are those of managedUsers (u-7 is a locked account).
-export const approver = (id) => {
+export const approver = (id: string): UnitApprover | undefined => {
   const u = managedUsers().find((x) => x.id === id)
   return u && { id: u.id, username: u.username, name: `${u.lastName} ${u.firstName}`.trim(), enabled: u.enabled }
 }
 export const FALLBACK_ROLE = 'Ban Giám đốc'
-export const units = () => [
-  { ma: 'hcth', ten: 'Phòng Hành chính - Tổng hợp', role: 'tp-hcth', approvers: ['u-2'], members: 8, locked: null, roleMissing: false },
-  { ma: 'qtvt', ten: 'Phòng Quản trị - Vật tư', role: null, approvers: [], members: 0, locked: null, roleMissing: false },
-  { ma: 'ban-giam-doc', ten: 'Ban Giám đốc', role: 'ban-giam-doc', approvers: ['u-ht'], members: 3, locked: 'system', roleMissing: false },
-  { ma: 'cnpm', ten: 'Bộ môn Công nghệ phần mềm', role: 'tbm-cntt', approvers: ['u-7', 'u-3'], members: 12, locked: null, roleMissing: false },
-].map((u) => ({ ...u, approvers: u.approvers.map(approver) }))
+export const units = (): UnitSummary[] => [
+  { ma: 'hcth', ten: 'Phòng Hành chính - Tổng hợp', role: 'tp-hcth', approvers: ['u-2'], members: 8, locked: null as UnitLock, roleMissing: false },
+  { ma: 'qtvt', ten: 'Phòng Quản trị - Vật tư', role: null as string | null, approvers: [], members: 0, locked: null as UnitLock, roleMissing: false },
+  { ma: 'ban-giam-doc', ten: 'Ban Giám đốc', role: 'ban-giam-doc', approvers: ['u-ht'], members: 3, locked: 'system' as UnitLock, roleMissing: false },
+  { ma: 'cnpm', ten: 'Bộ môn Công nghệ phần mềm', role: 'tbm-cntt', approvers: ['u-7', 'u-3'], members: 12, locked: null as UnitLock, roleMissing: false },
+].map((u) => ({ ...u, approvers: u.approvers.map(approver) as UnitApprover[] }))
 
 // The BFF's /api/role-admin: labeled roles with holder counts and kind (unit | system | custom), plus roles with no label.
 const PROTECTED = ['admin', 'nhan-vien', 'ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong']
-export const roleAdmin = () => ({
+export const roleAdmin = (): RoleAdminResponse => ({
   rows: roles().map((r, i) => {
     const unit = units().find((u) => u.role === r.ma && !u.locked)
-    return { ...r, holders: (i * 3) % 7, kind: unit ? 'unit' : PROTECTED.includes(r.ma) ? 'system' : 'custom', ...(unit ? { unit: unit.ma } : {}) }
+    return { ...r, holders: (i * 3) % 7, kind: unit ? 'unit' as const : PROTECTED.includes(r.ma) ? 'system' as const : 'custom' as const, ...(unit ? { unit: unit.ma } : {}) }
   }),
   unlabeled: ['khao-thi', 'ma-la-chua-co'],
 })
@@ -119,11 +126,13 @@ export const roles = () => [
 
 // Flowable's form-data properties (RestFormProperty), as the BPMNs in app/processes declare them. The start form has
 // value null; /api/tasks/:id fills each value from the instance (`?? ''`), so a task form never holds null.
-const field = (id, name, type = 'string', { required = false, enumValues = [] } = {}) =>
+type MockFormOption = { id: string; name: string }
+type MockField = FormProperty & { name: string; value: string | null; readable: boolean; writable: boolean; required: boolean; datePattern: null; enumValues: MockFormOption[] }
+const field = (id: string, name: string, type = 'string', { required = false, enumValues = [] }: { required?: boolean; enumValues?: MockFormOption[] } = {}): MockField =>
   ({ id, name, type, value: null, readable: true, writable: true, required, datePattern: null, enumValues })
-const opts = (...rows) => rows.map(([id, name]) => ({ id, name }))
+const opts = (...rows: [string, string][]): MockFormOption[] => rows.map(([id, name]) => ({ id, name }))
 const DOC_TYPES = opts(['vay-von', 'Vay vốn ngân hàng chính sách xã hội'], ['nvqs', 'Tạm hoãn nghĩa vụ quân sự'], ['xe-buyt', 'Đi xe buýt'], ['bo-sung', 'Bổ sung hồ sơ'])
-const START_FORM = {
+const START_FORM: Record<string, MockField[]> = {
   'xac-nhan-sinh-vien': [
     field('docType', 'Loại giấy', 'enum', { required: true, enumValues: DOC_TYPES }),
     field('title', 'Mục đích cụ thể', 'string', { required: true }),
@@ -150,12 +159,12 @@ const START_FORM = {
   ],
 }
 // Each review step's form; every supplement step repeats its process's start form.
-const reviewForm = (approve, more, exception = true) => [
+const reviewForm = (approve: string, more: string, exception = true): MockField[] => [
   field('decision', 'Quyết định', 'enum', { required: true, enumValues: opts(['duyet', approve], ['tu-choi', 'Từ chối'], ['bo-sung', more]) }),
   field('comment', 'Ý kiến'),
   ...(exception ? [field('exceptionNote', 'Lý do duyệt ngoại lệ')] : []),
 ]
-const TASK_FORM = {
+const TASK_FORM: Record<string, MockField[]> = {
   ctsvReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
   tbmReview: reviewForm('Duyệt', 'Yêu cầu bổ sung', false),
   pdtReview: reviewForm('Duyệt', 'Yêu cầu bổ sung'),
@@ -165,18 +174,19 @@ const TASK_FORM = {
 }
 // /api/tasks/:id form: Flowable's value when it has one, else the instance variable, else ''. A review step's writable
 // fields start empty every round (the earlier question is lastComment); the supplement step keeps the earlier answers.
-const filled = (form, vars = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
+const filled = (form: MockField[], vars: Record<string, unknown> = {}, review = false) => form.map((p) => ({ ...p, value: (review && p.writable) || vars[p.id] == null ? '' : String(vars[p.id]) }))
 // /api/tasks/:id details: server/workflow/forms.ts describe over the start form, so enum labels and vi-VN numbers as the BFF shows them.
-const details = (key, vars) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
+const details = (key: string, vars: Record<string, unknown>) => describe(START_FORM[key], Object.entries(vars).map(([name, value]) => ({ name, value })))
 // Supplement changes are stored raw; /api/tasks/:id shows before/after with the same formatter as the details.
-const shownChanges = (key, changes) => changes.map((c) => {
+type MockChange = { id: string; name: string; before: string; after: string }
+const shownChanges = (key: string, changes: MockChange[]): MockChange[] => changes.map((c) => {
   const p = START_FORM[key].find((x) => x.id === c.id)
-  return p ? { ...c, before: shownValue(p, c.before), after: shownValue(p, c.after) } : c
+  return p ? { ...c, before: shownValue(p, c.before) as string, after: shownValue(p, c.after) as string } : c
 })
 
 // description, department, starters, steps and document are what /api/processes derives from the BPMN (server/workflow/bpmn.ts,
 // server/workflow/progress.ts planSteps from the start). The fourth process declares no department: it lands in the "Khác" group.
-const planned = (...rows) => rows.map(([id, name, state]) => ({ id, name, state }))
+const planned = (...rows: [string, string, StepState][]) => rows.map(([id, name, state]) => ({ id, name, state }))
 
 export const processes = [
   { id: 'xac-nhan-sinh-vien:3:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', fields: START_FORM['xac-nhan-sinh-vien'],
@@ -198,23 +208,29 @@ export const processes = [
   department: '', starters: ['sinh-vien', 'giang-vien', 'nhan-vien'],
   steps: planned(['hcthReview', 'Phòng Hành chính - Tổng hợp duyệt', 'next']), document: null },
 ]
-const NAME = Object.fromEntries(processes.map((p) => [p.key, p.name]))
+const NAME: Record<string, string> = Object.fromEntries(processes.map((p) => [p.key, p.name]))
 // /api/processes for one mock user: the BFF lists only what server/requests/catalog.ts canStart allows over the starter groups.
-export const startable = (who) => processes.filter((p) => canStart(p.starters.map((group) => ({ type: 'candidate', group })), USERS[who].realm_access.roles))
+export const startable = (who: string) => processes.filter((p) => canStart(p.starters.map((group) => ({ type: 'candidate', group })), USERS[who].realm_access.roles))
 
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được Phòng Công tác sinh viên xem xét sớm giúp em'
-const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString()
+const ago = (h: number): string => new Date(Date.now() - h * 3600e3).toISOString()
 const ISSUED_DOC = '00000000-0000-4000-8000-000000000000'
 const verdicts = ['hop-le', 'can-luu-y', 'khong-du-dieu-kien', 'khong-kha-dung']
 
 // /api/requests rows. guidance comes from server/requests/assistance.ts requestGuidance, given what the BFF gives it: the history
 // (endTime, endActivityId), the variables and the open task. pi-13 was just sent: an automated step runs, no task is open.
 const SUPPLEMENT_XN = 'Bổ sung thông tin'
-const revision = (h, question, changes, actor = USERS.sv.preferred_username) => ({ at: ago(h), actor, question, comment: question, changes })
+type MockRevision = { at: string; actor: string; question: string; comment: string; changes: MockChange[] }
+const revision = (h: number, question: string, changes: MockChange[], actor = USERS.sv.preferred_username): MockRevision => ({ at: ago(h), actor, question, comment: question, changes })
+type MockRequestSeed = {
+  title: string; status: string; done: boolean; created_at?: string; taskId?: string; comment?: string;
+  revisions?: MockRevision[]; aiVerdict?: string; aiReview?: string; task?: { name: string; assignee: string | null } | null;
+  end?: string; documentId?: string;
+}
 export function requests() {
   const sv = USERS.sv.preferred_username
-  const open = (name, assignee = null) => ({ name, assignee })
-  const rows = [
+  const open = (name: string, assignee: string | null = null) => ({ name, assignee })
+  const rows: MockRequestSeed[] = [
     { title: LONG, status: 'Phòng CTSV duyệt', done: false, created_at: ago(50), revisions: [revision(30, 'Bạn đính kèm bảng điểm học kỳ gần nhất.', [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', after: 'Đã đính kèm bảng điểm học kỳ 1' }])], aiVerdict: 'hop-le', aiReview: 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.', task: open('Phòng CTSV duyệt') },
     { title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', status: SUPPLEMENT_XN, done: false, taskId: 'task-supp', comment: 'Bạn ghi rõ phường cư trú hiện tại.', aiVerdict: 'can-luu-y', aiReview: 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.', task: open(SUPPLEMENT_XN, sv) },
     { title: 'Giấy xác nhận đi xe buýt', status: 'Đã duyệt', done: true, comment: 'Hướng dẫn nhận giấy: https://ctsv.truongmau.example.vn/huongdan/nhangiayxacnhansinhvientructuyenkhongcandentruong?ma=2280600001', aiVerdict: 'hop-le', end: 'end-approved', documentId: ISSUED_DOC },
@@ -231,7 +247,7 @@ export function requests() {
   // The AI label is the reviewers': /api/requests never sends it to the requester.
   return rows.map(({ task = null, end, documentId, aiVerdict, aiReview, ...r }, i) => ({
     id: i + 1, owner: sv, process_instance_id: `pi-${i + 1}`, process_key: i === 4 ? 'de-nghi-khac' : 'xac-nhan-sinh-vien', created_at: ago(i * 20 + 2),
-    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null, escalation: null, revisions: [], running: !r.done && !task, ...r,
+    process: i === 4 ? NAME['de-nghi-khac'] : NAME['xac-nhan-sinh-vien'], taskId: null as string | null, escalation: null as string | null, revisions: [] as MockRevision[], running: !r.done && !task, ...r,
     guidance: requestGuidance(r.done ? { endTime: ago(1), endActivityId: end } : {}, { initiator: sv, documentId }, task),
   }))
 }
@@ -247,18 +263,20 @@ const CTSV = { by: 'canbo.ctsv', byName: USERS.ctsv.name }
 
 // server/workflow/progress.ts progressOf, with the one part of the flow graph it reads: which ids are the requester's
 // supplement step and the issuing step.
-const GRAPH = { nodes: new Map([['supplement', { supplement: true }], ['issue', { issue: true }]]) }
-const progressOf = (steps) => progressOfSteps(steps, GRAPH)
+const GRAPH = { nodes: new Map<string, { supplement?: boolean; issue?: boolean }>([['supplement', { supplement: true }], ['issue', { issue: true }]]) }
+const progressOf = (steps: PlannedStep[]) => progressOfSteps(steps, GRAPH as unknown as FlowGraph)
 
 // pi-1 waits at CTSV after one supplement round, pi-2 is back with the student, pi-3 was issued, pi-4 rejected,
 // pi-5 is a student request at Phòng Hành chính - Tổng hợp with an optional Ban Giám đốc step. pi-6… ended like pi-3 or pi-4.
 // pi-13 was just sent and an automated step (lookup, rule, AI screening) runs: no step is current yet.
-function plan(r, i) {
-  const ask = (h, comment) => ({ id: 'ctsvReview', name: STEP.ctsvReview, state: 'done', ...CTSV, at: ago(h), decision: 'bo-sung', comment })
-  const decide = (h, decision, comment = '') => ({ id: 'ctsvReview', name: STEP.ctsvReview, state: 'done', ...CTSV, at: ago(h), decision, comment })
-  const issued = { id: 'issue', name: STEP.issueXn, state: 'done' }
+type MockTrailStep = { id: string; name: string; state: StepState; by: string; byName: string; at: string; decision: string; comment: string }
+type MockPlan = { trail: MockTrailStep[]; ahead?: [string, string, StepState][]; ended?: string; approved?: boolean; after?: { id: string; name: string; state: StepState }[] }
+function plan(r: ReturnType<typeof requests>[number], i: number): MockPlan {
+  const ask = (h: number, comment: string): MockTrailStep => ({ id: 'ctsvReview', name: STEP.ctsvReview, state: 'done', ...CTSV, at: ago(h), decision: 'bo-sung', comment })
+  const decide = (h: number, decision: string, comment = ''): MockTrailStep => ({ id: 'ctsvReview', name: STEP.ctsvReview, state: 'done', ...CTSV, at: ago(h), decision, comment })
+  const issued: { id: string; name: string; state: StepState } = { id: 'issue', name: STEP.issueXn, state: 'done' }
   if (i === 0) return { trail: [ask(40, 'Bạn đính kèm bảng điểm học kỳ gần nhất.')], ahead: [['ctsvReview', STEP.ctsvReview, 'current'], ['issue', STEP.issueXn, 'next']] }
-  if (i === 1) return { trail: [ask(10, r.comment)], ahead: [['supplement', STEP.supplement, 'current'], ['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
+  if (i === 1) return { trail: [ask(10, r.comment!)], ahead: [['supplement', STEP.supplement, 'current'], ['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
   if (i === 4) return { trail: [], ahead: [['hcthReview', STEP.hcthReview, 'current'], ['bgdReview', STEP.bgdReview, 'maybe'], ['issue', STEP.issueTt, 'next']] }
   if (!r.done) return { trail: [], ahead: [['ctsvReview', STEP.ctsvReview, 'next'], ['issue', STEP.issueXn, 'next']] }
   const hours = Date.now() - Date.parse(r.created_at)
@@ -272,8 +290,8 @@ export const NO_REQUEST = 'Không tìm thấy hồ sơ'
 export const NOT_OWNER = 'Bạn không có quyền xem hồ sơ này'
 
 // /api/requests/:pid/timeline graph: server/workflow/progress.ts requesterGraph of a one-reviewer process.
-const node = (id, kind, name, flags = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
-export const TRACK_GRAPHS = {
+const node = (id: string, kind: string, name: string, flags: Record<string, unknown> = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...flags })
+export const TRACK_GRAPHS: Record<string, { start: string; nodes: ReturnType<typeof node>[]; edges: { from: string; to: string; label?: string }[] }> = {
   'xac-nhan-sinh-vien': {
     start: 'start',
     nodes: [node('start', 'startEvent', ''), node('ctsvReview', 'userTask', STEP.ctsvReview, { review: true }), node('supplement', 'userTask', STEP.supplement, { supplement: true }),
@@ -292,19 +310,19 @@ export const TRACK_GRAPHS = {
   },
 }
 
-export function timeline(pid) {
+export function timeline(pid: string) {
   const all = requests()
   const i = all.findIndex((r) => r.process_instance_id === pid)
   if (i < 0) return null
   const r = all[i]
   const p = plan(r, i)
-  const steps = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
+  const steps: PlannedStep[] = [...p.trail, ...(p.after ?? []), ...(p.ahead ?? []).map(([id, name, state]) => ({ id, name, state }))].map((s) => ({ ...s, ...GRAPH.nodes.get(s.id) }))
   const documentId = p.approved ? ISSUED_DOC : null
   const events = [
     { at: r.created_at, text: 'Gửi đề nghị' },
     ...r.revisions.map((rev) => ({ at: rev.at, text: 'Bổ sung hồ sơ' })),
     ...p.trail.map((t) => ({ at: t.at, text: trailLine({ ...t, step: t.name }) })),
-    ...(documentId ? [{ at: p.ended, text: 'Đã cấp văn bản' }] : []),
+    ...(documentId ? [{ at: p.ended!, text: 'Đã cấp văn bản' }] : []),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   // Spec 3: each decision of the trail was sealed a few seconds after it.
   const waiting = !r.done && !r.running ? (events.at(-1)?.at ?? null) : null
@@ -323,31 +341,37 @@ export function timeline(pid) {
 // department records (the linked data) know them by.
 const TASK_AGES = [1, 6, 11, 20, 30, 80, 100]
 const CTSV_QUEUE = ['Nguyễn Văn An', 'Phạm Thu Hà', 'Đỗ Quang Huy', 'Võ Thị Lan', 'Bùi Minh Khoa', 'Hồ Ngọc Mai', 'Đặng Tuấn']
-const PEOPLE = {
+const PEOPLE: Record<string, string> = {
   ...Object.fromEntries(CTSV_QUEUE.map((person, i) => [`22806000${10 + i}`, person])),
   'nv.hcth': 'Đỗ Minh Hải', 'nv.qtvt': 'Vũ Thu Trang', 'gv.an': 'Nguyễn Văn An', 'gv.binh': 'Lê Thị Bình',
 }
-const reviewTask = (id, name, key, hoursAgo, rest) => ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: true, ...rest })
+export type MockTask = {
+  id: string; name: string; taskDefinitionKey: string; createTime: string;
+  escalation: string | null; ownRequest: boolean; impactLevel: ImpactLevel | null; impactFailed: boolean; review: boolean;
+  title: string; initiator: string; aiVerdict: string; processKey: string; process: string;
+}
+const reviewTask = (id: string, name: string, key: string, hoursAgo: number, rest: Pick<MockTask, 'title' | 'initiator' | 'aiVerdict' | 'processKey' | 'process'> & Partial<MockTask>): MockTask =>
+  ({ id, name, taskDefinitionKey: key, createTime: ago(hoursAgo), escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: true, ...rest })
 
 // GET /api/tasks/:id/impact for the tờ trình tasks, computed by the server's own impactOf over a small graph of Phòng Hành
 // chính - Tổng hợp: a budget of 50.000.000 đ with 18.500.000 đ approved this year, and one supplier that two departments
 // know, whose phone number is also a staff member's. task-tp1 is the parity test's t6: the same request over the same slice.
-const IMPACT_REQUESTS = {
+const IMPACT_REQUESTS: Record<string, { title: string; submitter: string; amount: number; vendor: string | null }> = {
   'task-tp1': { title: 'Tờ trình mua máy chiếu phòng B2.04', submitter: 'nv.hcth', amount: 12_500_000, vendor: null },
   'task-tp2': { title: 'Tờ trình sửa điều hòa phòng họp tầng 3', submitter: 'nv.hcth', amount: 36_000_000, vendor: '0109876543' },
   'task-tp3': { title: 'Tờ trình mua văn phòng phẩm quý 4', submitter: 'nv.hcth', amount: 12_500_000, vendor: null },
   'task-bgd1': { title: 'Tờ trình xây dựng phòng thực hành mạng', submitter: 'nv.hcth', amount: 84_000_000, vendor: '0101234567' },
   'task-bgd2': { title: 'Tờ trình thuê đơn vị bảo trì thang máy', submitter: 'nv.qtvt', amount: 84_000_000, vendor: '0109876543' },
 }
-const SUPPLIER = { key: 'Vendor:mst:0109876543', label: 'Công ty Điện lạnh Mẫu', props: { taxCodes: ['0109876543'], bankAccounts: [] } }
+const SUPPLIER = { key: 'Vendor:mst:0109876543', label: 'Công ty Điện lạnh Mẫu', props: { taxCodes: ['0109876543'], bankAccounts: [] as string[] } }
 
-export function impactSlice(id) {
+export function impactSlice(id: string) {
   const known = IMPACT_REQUESTS[id]?.vendor === SUPPLIER.props.taxCodes[0]
   const year = Number(vnToday().slice(0, 4))
-  const peer = (n, amount, monthDay, vendor = null) => ({ key: `Request:import:HC-${n}`, label: `Khoản chi HC-${n}`, props: {
-    unit: 'hcth', year, process: 'duyet-to-trinh', category: null, vendor, vendorName: null, submitter: 'nv.hcth', status: 'approved', sentBack: false,
-    reasons: [], amount, submittedAt: `${year}-${monthDay}`, decidedAt: `${year}-${monthDay}`, title: '' } })
-  const record = (view, id, label, department) => ({ key: `Record:${view}:${id}`, label: `${label}: ${id}`, props: { view, id }, source: { view, label, department } })
+  const peer = (n: number, amount: number, monthDay: string, vendor: string | null = null) => ({ key: `Request:import:HC-${n}`, label: `Khoản chi HC-${n}`, props: {
+    unit: 'hcth', year, process: 'duyet-to-trinh', category: null, vendor, vendorName: null, submitter: 'nv.hcth', status: 'approved' as const, sentBack: false,
+    reasons: [] as string[], amount, submittedAt: `${year}-${monthDay}`, decidedAt: `${year}-${monthDay}`, title: '' } })
+  const record = (view: string, id: string, label: string, department: string) => ({ key: `Record:${view}:${id}`, label: `${label}: ${id}`, props: { view, id }, source: { view, label, department } })
   return {
     budget: { key: `Budget:hcth:${year}`, label: `Ngân sách Phòng Hành chính - Tổng hợp ${year}`, props: { unit: 'hcth', year, limit: 50_000_000, headThreshold: 20_000_000 } },
     nextBudget: null,
@@ -357,7 +381,7 @@ export function impactSlice(id) {
     category: null,
     peers: [peer(1, 8_000_000, '01-15', known ? SUPPLIER.key : null), peer(2, 6_000_000, '03-10'), peer(3, 4_500_000, '04-02')],
     vendorRecords: known ? [record('mh_ncc', '0109876543', 'Nhà cung cấp', 'Phòng Quản trị - Vật tư'), record('kt_doi_tuong', 'DT-0042', 'Đối tượng thanh toán', 'Phòng Kế hoạch - Tài chính')] : [],
-    contacts: known ? [{ via: 'phone', tail: '217', record: { key: 'Record:ns_lien_he:NV-QT-07', label: 'Liên hệ cá nhân: NV-QT-07' },
+    contacts: known ? [{ via: 'phone' as const, tail: '217', record: { key: 'Record:ns_lien_he:NV-QT-07', label: 'Liên hệ cá nhân: NV-QT-07' },
       person: { key: 'Person:cb:NV-QT-07', label: 'Vũ Thu Trang', props: { id: 'NV-QT-07', username: 'nv.qtvt', unit: 'qtvt', position: 'Chuyên viên' }, unitLabel: 'Phòng Quản trị - Vật tư' } }] : [],
     state: { version: 1, syncedAt: new Date(Date.now() - 4 * 60_000).toISOString(), error: null, errorAt: null },
   }
@@ -384,7 +408,7 @@ export const hoiDapAnswer = () => ({
   rieng: true,
 })
 
-export const hoiDapNode = (key) => ({
+export const hoiDapNode = (key: string) => ({
   key, kind: 'Request', kindLabel: 'Đề nghị', label: 'In ấn tài liệu sự kiện cuối năm',
   facts: [
     { name: 'Số tiền', value: '21.000.000 đ' },
@@ -409,7 +433,7 @@ export const similarRequests = () => ({
   search: 'semantic',
 })
 
-export function impact(id, viewer = 'tp.hcth') {
+export function impact(id: string, viewer = 'tp.hcth') {
   const r = IMPACT_REQUESTS[id]
   if (!r) throw apiError(404, { message: 'Quy trình này không có số tiền và đơn vị chịu chi' })
   const today = vnToday()
@@ -420,9 +444,9 @@ export function impact(id, viewer = 'tp.hcth') {
   const top = i.factors.find((f) => f.level === i.level)
   const rest = i.factors.filter((f) => f.level && f !== top).length
   // The BFF's fixed sentence (server/ekg/narrate.ts templateSummary, which the parity test holds this to); importing
-  // narrate.js here would pull the Anthropic SDK into the browser bundle.
-  const text = top ? `Mức ${LEVEL_LABEL[i.level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
-  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, goiY: goiYOf(i), syncedAt: slice.state.syncedAt, syncError: false }
+  // narrate.ts here would pull the Anthropic SDK into the browser bundle.
+  const text = top ? `Mức ${LEVEL_LABEL[i.level!]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}` : 'Chưa đủ dữ liệu để đánh giá mức tác động.'
+  return { level: i.level, summary: { text, by: 'template' }, budget: i.budget, factors: i.factors, graph: i.graph, goiY: goiYOf(i), syncedAt: slice.state!.syncedAt, syncError: false }
 }
 // GET /api/ban-tin: the risk bulletin, worked out by the BFF's own rules (server/ekg/ban-tin.ts) over a fixed read of the
 // graph and two waiting reviews, so the mock cannot drift from them. Dates follow today. The leader sees every item, the
@@ -432,10 +456,10 @@ export const BULLETIN_UNITS = [{ ma_dv: 'hcth', ten: 'Phòng Hành chính - Tổ
 const PRINTER = { key: 'Vendor:mst:0312000777', label: 'Công ty In Mẫu' }
 export function bulletinRead(today = vnToday()) {
   return {
-    contacts: [{ vendor: PRINTER, via: 'phone', tail: '777', record: 'Record:ns_lien_he:nv.023',
+    contacts: [{ vendor: PRINTER, via: 'phone' as const, tail: '777', record: 'Record:ns_lien_he:nv.023',
       person: { key: 'Person:cb:nv.023', label: 'Nguyễn Thị Phương Thảo', unit: 'qtvt', unitLabel: 'Phòng Quản trị vật tư' } }],
-    conflicts: [{ id: 1, vendor: PRINTER, concept: 'bankAccount', master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp',
-      unit: 'hcth', openedAt: `${addDays(today, -9)}T02:00:00Z`, state: 'mo' }],
+    conflicts: [{ id: 1, vendor: PRINTER, concept: 'bankAccount' as const, master: 'Phòng Quản trị vật tư', deviating: 'Phòng Hành chính - Tổng hợp',
+      unit: 'hcth', openedAt: `${addDays(today, -9)}T02:00:00Z`, state: 'mo' as const }],
     // 11 500 000 đ left at 34 500 000 đ a month: 10 days.
     budgets: [{ unit: 'hcth', unitLabel: 'Phòng Hành chính - Tổng hợp', limit: 50_000_000, approved: 38_500_000, burnPerMonth: 34_500_000, daysLeft: 10 },
       { unit: 'qtvt', unitLabel: 'Phòng Quản trị vật tư', limit: 80_000_000, approved: 0, burnPerMonth: 0, daysLeft: -1 }],
@@ -454,7 +478,7 @@ export const banTinGiaoTam = () => ({
   goiY: [{ username: 'cv.hcth', ten: 'Lê Thu Hà', ly: 'Cùng Phòng Hành chính - Tổng hợp' }, { username: 'pgd', ten: 'Nguyễn Văn Bình', ly: 'Ban Giám đốc' }],
 })
 export const bulletinDefinitions = () => [{ id: 'duyet-to-trinh:1:1', key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'] }]
-export function banTin(who, { today = vnToday() } = {}) {
+export function banTin(who: string, { today = vnToday() }: { today?: string } = {}) {
   const viewer = viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
   if (!viewer.leader && !viewer.heads.length && !viewer.admin) return { level: null, items: [], the: [], summary: null, syncedAt: null, syncError: false }
   // The tickets as server/ekg/ban-tin-routes.ts readBulletin maps its phieu_du_lieu rows.
@@ -462,20 +486,20 @@ export function banTin(who, { today = vnToday() } = {}) {
   const tickets = phieuRows().map((r) => ({ id: r.id, nguon: r.nguon_nhan, phongBan: r.phong_ban, donVi: r.don_vi, trangThai: r.trang_thai, taoLuc: r.tao_luc,
     doiLuc: r.doi_luc, guiLoi: r.gui_loi, loiNhan: r.loi_nhan ?? null, loaiLyDo: r.ly_do?.loai ?? null,
     tuChoiBoi: refusedBy.get(r.id) ?? null, goc: r.ly_do?.goc?.donVi ?? null }))
-  const read = { ...bulletinRead(today), tickets }
+  const read: BulletinData = { ...bulletinRead(today), tickets }
   const groups = viewer.leader ? null : BULLETIN_UNITS.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
   const tasks = bulletinTasks().filter((t) => !groups || t.groups.some((g) => groups.includes(g)))
   const names = new Map(bulletinDefinitions().map((d) => [d.key, d.name]))
   const items = sortItems([...forViewer(bulletinOf({ data: read, today }), viewer), ...overdueItems(tasks, { now: Date.now(), names })])
-  if (!items.length) return { level: highest([]), items, the: [], summary: null, syncedAt: read.state.syncedAt, syncError: false }
-  const level = highest(items.map((i) => i.level))
-  const top = items.find((i) => i.level === level)
+  if (!items.length) return { level: highest([]), items, the: [], summary: null, syncedAt: read.state!.syncedAt, syncError: false }
+  const level = highest(items.map((i) => i.level))!
+  const top = items.find((i) => i.level === level)!
   const rest = items.length - 1
-  // The leader's summary reads as the AI's (numbers only from the items), the head's as the fixed sentence of narrate.js.
+  // The leader's summary reads as the AI's (numbers only from the items), the head's as the fixed sentence of narrate.ts.
   const summary = who === 'lead'
     ? { text: `Hôm nay có ${items.length} điểm cần chú ý, mức chung ${LEVEL_LABEL[level]}. ${top.text} Ngân sách và hồ sơ chờ duyệt của Phòng Hành chính - Tổng hợp cũng cần xem sớm.`, by: 'ai' }
     : { text: `Mức ${LEVEL_LABEL[level]}: ${top.text}${rest ? ` Còn ${rest} yếu tố khác.` : ''}`, by: 'template' }
-  return { level, items, the: items.map((i) => theOf(i, viewer)), summary, syncedAt: read.state.syncedAt, syncError: false }
+  return { level, items, the: items.map((i) => theOf(i, viewer)), summary, syncedAt: read.state!.syncedAt, syncError: false }
 }
 
 // Data change tickets (Liên thông, luồng ghi) as PostgREST holds them: Phòng Quản trị vật tư's supplier list takes changes at a
@@ -483,13 +507,21 @@ export function banTin(who, { today = vnToday() } = {}) {
 // one never sent (the administrator's card), one open nine days (the HCTH head's).
 // Fixed once, so the BFF and the mock read the same times.
 const PHIEU_NOW = Date.now()
-const phieuAt = (h) => new Date(PHIEU_NOW - h * 3600e3).toISOString()
+const phieuAt = (h: number): string => new Date(PHIEU_NOW - h * 3600e3).toISOString()
 const NCC = { view: 'ngoai_nha_cung_cap', nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Quản trị vật tư', don_vi: 'qtvt' }
 const VPP = { view: 'ngoai_van_phong_pham', nguon_nhan: 'Văn phòng phẩm', phong_ban: 'Phòng Hành chính - Tổng hợp', don_vi: 'hcth' }
-const fromRequest = (title) => ({ loai: 'ho-so', tieuDe: title, quyTrinh: 'duyet-to-trinh', nguoiGui: 'nv.hcth', nguoiDuyet: 'tp.hcth' })
-const row = (id, source, o) => ({ id, ...source, thao_tac: 'sua', khoa_cot: 'ma_so_thue', khoa_gia_tri: '0312000777', ho_so: null, de_xuat_id: null,
+type MockPhieuReason = { loai: string; tieuDe: string; quyTrinh?: string; nguoiGui?: string; nguoiDuyet?: string; deXuat?: number; goc?: { donVi: string; phongBan: string } }
+type MockPhieuRow = {
+  id: number; view: string; nguon_nhan: string; phong_ban: string; don_vi: string;
+  thao_tac: 'them' | 'sua'; khoa_cot: string; khoa_gia_tri: string; ho_so: string | null; de_xuat_id: number | null;
+  khop_luc: string | null; khop_ban: string | null; loi_nhan: string | null; gui_loi: string | null;
+  trang_thai: string; muc: 'tep' | 'ghi' | 'tu-doc'; tao_luc: string; doi_luc: string;
+  truong: PhieuField[]; ly_do: MockPhieuReason;
+}
+const fromRequest = (title: string): MockPhieuReason => ({ loai: 'ho-so', tieuDe: title, quyTrinh: 'duyet-to-trinh', nguoiGui: 'nv.hcth', nguoiDuyet: 'tp.hcth' })
+const row = (id: number, source: typeof NCC, o: Partial<MockPhieuRow> & Pick<MockPhieuRow, 'trang_thai' | 'muc' | 'tao_luc' | 'truong' | 'ly_do'>): MockPhieuRow => ({ id, ...source, thao_tac: 'sua', khoa_cot: 'ma_so_thue', khoa_gia_tri: '0312000777', ho_so: null, de_xuat_id: null,
   khop_luc: null, khop_ban: null, loi_nhan: null, gui_loi: null, ...o, doi_luc: o.doi_luc ?? o.tao_luc })
-export const phieuRows = () => [
+export const phieuRows = (): MockPhieuRow[] => [
   row(41, NCC, { thao_tac: 'them', khoa_gia_tri: '0312000888', trang_thai: 'da-khop', muc: 'ghi', tao_luc: phieuAt(30), khop_luc: phieuAt(29), khop_ban: `đọc lúc ${phieuAt(29)}`, ho_so: 'pi-4',
     truong: [{ cot: 'ten', nhan: 'Tên nhà cung cấp', cu: null, moi: 'Công ty Giấy An Phát', khaiNiem: null }], ly_do: fromRequest('Đăng ký nhà cung cấp giấy An Phát') }),
   row(42, NCC, { trang_thai: 'da-gui', muc: 'ghi', tao_luc: phieuAt(20), ho_so: 'pi-5',
@@ -503,7 +535,7 @@ export const phieuRows = () => [
     truong: [{ cot: 'so_tk', nhan: 'Số tài khoản', cu: '190355550777', moi: '190355550999', khaiNiem: 'bankAccount' }], ly_do: fromRequest('Cập nhật tài khoản nhà cung cấp mới') }),
 ]
 // The history of each ticket (api.phieu_du_lieu_nhat_ky), oldest first.
-export const phieuHistory = () => phieuRows().flatMap((r) => [{ phieu_id: r.id, trang_thai: 'cho-xac-nhan', boi: 'he-thong', luc: r.tao_luc, ghi_chu: null },
+export const phieuHistory = () => phieuRows().flatMap((r) => [{ phieu_id: r.id, trang_thai: 'cho-xac-nhan', boi: 'he-thong', luc: r.tao_luc, ghi_chu: null as string | null },
   ...(r.trang_thai === 'cho-xac-nhan' ? [] : [{ phieu_id: r.id, trang_thai: r.trang_thai,
     boi: r.trang_thai === 'da-khop' || (r.trang_thai === 'tu-choi' && r.loi_nhan) ? 'he-thong' : 'tp.qtvt',
     luc: r.doi_luc, ghi_chu: r.gui_loi }])])
@@ -516,7 +548,7 @@ export const PHIEU_CATALOG = [
 export const PHIEU_DICH = [{ view: NCC.view, ap_ngay: false, dia_chi: 'https://qtvt.example/nhan-thay-doi' }]
 export const PHIEU_FILES = [{ slug: 'van_phong_pham' }]
 // The gateway the BFF's own createPhieu reads through, so the mock lists, filters and words tickets exactly as the route does.
-export async function phieuGateway(_svc, path) {
+export async function phieuGateway(_svc: string, path: string): Promise<unknown> {
   if (path.startsWith('/data/ekg_nguon?')) return PHIEU_SOURCES
   if (path.startsWith('/data/nguon_du_lieu?')) return PHIEU_CATALOG
   if (path.startsWith('/data/nguon_ghi?')) return PHIEU_DICH
@@ -526,10 +558,10 @@ export async function phieuGateway(_svc, path) {
   throw new Error(`Chưa có dữ liệu giả cho ${path}`)
 }
 // GET /api/lien-thong/quyen and the map's viewers as server/ekg/lien-thong-routes.ts canViewMap counts them.
-const viewerFor = (who) => viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
-const mapViewer = (who) => { const v = viewerFor(who); return v.leader || v.admin || v.heads.length > 0 || (USERS[who]?.realm_access.roles ?? []).includes(ADMIN_ROLE) }
-export const lienThongQuyen = (who) => ({ xem: mapViewer(who), banDo: mapViewer(who), quanTri: viewerFor(who).admin })
-export async function lienThongPhieu(who) {
+const viewerFor = (who: string) => viewerOf(USERS[who]?.realm_access.roles ?? [], BULLETIN_UNITS)
+const mapViewer = (who: string): boolean => { const v = viewerFor(who); return v.leader || v.admin || v.heads.length > 0 || (USERS[who]?.realm_access.roles ?? []).includes(ADMIN_ROLE) }
+export const lienThongQuyen = (who: string) => ({ xem: mapViewer(who), banDo: mapViewer(who), quanTri: viewerFor(who).admin })
+export async function lienThongPhieu(who: string) {
   if (!mapViewer(who)) throw apiError(403, { message: 'Bạn không có quyền xem phiếu thay đổi dữ liệu' })
   return { nguon: await createPhieu({ gw: phieuGateway, bffToken: async () => 'svc' }).list(viewerFor(who)) }
 }
@@ -545,9 +577,9 @@ export const lienThongBanDo = () => ({
 // GET /api/lien-thong/cua-toi for a viewer who uploads no file here; GET /api/admin/lien-thong/nguon with nothing left to register.
 export const lienThongCuaToi = () => ({ nguon: [], donVi: [], nhanSu: [], concepts: {} })
 
-const leveled = (t) => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
+const leveled = (t: MockTask): MockTask => (IMPACT_REQUESTS[t.id] ? { ...t, impactLevel: impact(t.id).level } : t)
 
-export function tasks(who = 'ctsv') {
+export function tasks(who = 'ctsv'): MockTask[] {
   if (who === 'sv') {
     return [{ id: 'task-supp', name: SUPPLEMENT_XN, taskDefinitionKey: 'supplement', createTime: new Date().toISOString(),
       title: 'Giấy xác nhận để hoãn nghĩa vụ quân sự', initiator: USERS.sv.preferred_username, aiVerdict: 'can-luu-y', escalation: null, ownRequest: false, impactLevel: null, impactFailed: false, review: false,
@@ -559,8 +591,8 @@ export function tasks(who = 'ctsv') {
       reviewTask('task-tp1', 'Trưởng phòng duyệt', 'tpReview', 3, { ...base, title: 'Tờ trình mua máy chiếu phòng B2.04', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
       reviewTask('task-tp2', 'Trưởng phòng duyệt', 'tpReview', 26, { ...base, title: 'Tờ trình sửa điều hòa phòng họp tầng 3', initiator: 'nv.hcth', aiVerdict: 'can-luu-y' }),
       reviewTask('task-tp3', 'Trưởng phòng duyệt', 'tpReview', 50, { ...base, title: 'Tờ trình mua văn phòng phẩm quý 4', initiator: 'nv.hcth', aiVerdict: 'hop-le' }),
-      ...[['task-hc1', 9, 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le'],
-        ['task-hc2', 30, 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y']].map(([id, hours, title, initiator, aiVerdict]) =>
+      ...[['task-hc1', 9, 'Đề nghị cấp thẻ gửi xe cho cán bộ mới', 'nv.qtvt', 'hop-le'] as const,
+        ['task-hc2', 30, 'Đề nghị mượn hội trường cho buổi sinh hoạt câu lạc bộ', 'gv.binh', 'can-luu-y'] as const].map(([id, hours, title, initiator, aiVerdict]) =>
         reviewTask(id, 'Phòng Hành chính - Tổng hợp duyệt', 'hcthReview', hours, { processKey: 'de-nghi-khac', process: NAME['de-nghi-khac'], title, initiator, aiVerdict })),
     ].map(leveled)
   }
@@ -590,7 +622,7 @@ export const handled = () => [
   { processInstanceId: 'pi-h2', process: NAME['xac-nhan-sinh-vien'], title: 'Giấy xác nhận vay vốn', waitingFor: 'Kiểm tra lại trước khi cấp', escalation: null, issueError: 'Chưa cấp được văn bản: hồ sơ sinh viên vừa thay đổi.' },
 ]
 
-const AI_REVIEW = {
+const AI_REVIEW: Record<string, string> = {
   'hop-le': 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.',
   'can-luu-y': 'Cần lưu ý: xin gửi giấy cho người nhận ngoài trường.',
   'khong-du-dieu-kien': 'Không đủ điều kiện theo dữ liệu liên thông.',
@@ -599,23 +631,23 @@ const AI_REVIEW = {
 
 // The lookups each BPMN declares (lookup_<n>_<name> data objects). The lookup step writes <name>_found and
 // <name>_<column>; server/sources/linked.ts linkedData turns them into the cards, with the labels of api.nguon_du_lieu.
-const LOOKUPS = {
+const LOOKUPS: Record<string, Record<string, string>> = {
   'xac-nhan-sinh-vien': { lookup_1_sv: 'students:student_id=initiator', lookup_2_hm: 'han_muc_giay:student_id=initiator' },
   'duyet-de-cuong': { lookup_1_cb: 'can_bo:ma_cb=initiator', lookup_2_hp: 'hoc_phan:ma_hp=maHocPhan' },
   'duyet-to-trinh': { lookup_1_cb: 'can_bo:ma_cb=initiator', lookup_2_dm: 'dinh_muc_con_lai:don_vi=cb_don_vi' },
 }
-const looked = (name, found, row = {}) => ({ [`${name}_found`]: found, ...(found ? Object.fromEntries(Object.entries(row).map(([k, v]) => [`${name}_${k}`, v])) : {}) })
-const staff = (ma_cb, don_vi, bo_mon, chuc_vu, nhom_truong_don_vi) => looked('cb', true, { ma_cb, ho_ten: PEOPLE[ma_cb], don_vi, bo_mon, chuc_vu, nhom_truong_don_vi })
-const BUDGET = { hcth: [50000000, 20000000, 18500000], qtvt: [30000000, 10000000, 29200000] }
-const budget = (unit) => { const [han_muc, nguong_truong_phong, da_duyet] = BUDGET[unit]; return looked('dm', true, { don_vi: unit, han_muc, nguong_truong_phong, da_duyet, con_lai: han_muc - da_duyet,
+const looked = (name: string, found: boolean, row: Record<string, unknown> = {}): Record<string, unknown> => ({ [`${name}_found`]: found, ...(found ? Object.fromEntries(Object.entries(row).map(([k, v]) => [`${name}_${k}`, v])) : {}) })
+const staff = (ma_cb: string, don_vi: string, bo_mon: string | null, chuc_vu: string, nhom_truong_don_vi: string) => looked('cb', true, { ma_cb, ho_ten: PEOPLE[ma_cb], don_vi, bo_mon, chuc_vu, nhom_truong_don_vi })
+const BUDGET: Record<string, [number, number, number]> = { hcth: [50000000, 20000000, 18500000], qtvt: [30000000, 10000000, 29200000] }
+const budget = (unit: string) => { const [han_muc, nguong_truong_phong, da_duyet] = BUDGET[unit]; return looked('dm', true, { don_vi: unit, han_muc, nguong_truong_phong, da_duyet, con_lai: han_muc - da_duyet,
     so_to_trinh_7_ngay: 2, to_trinh_7_ngay: 'Tờ trình mua máy chiếu phòng B2.04; Tờ trình mua văn phòng phẩm quý IV' }) }
-const rule = (reason) => ({ ruleOk: !reason, ruleReasons: reason ?? '' })
+const rule = (reason: string | null) => ({ ruleOk: !reason, ruleReasons: reason ?? '' })
 const ASKED = 'Bạn ghi rõ phường cư trú hiện tại.'
 const CHANGES = [{ id: 'note', name: 'Ghi chú cho phòng CTSV', before: '', after: 'Em ở phường 7, quận Gò Vấp' }]
 
 // The variables of a task's process instance, as Flowable holds them: the start form, the lookups, the rule result,
 // the screening verdict and, for the CTSV queue, one supplement round already done (so comment still holds the question).
-function instanceVars(row) {
+function instanceVars(row: MockTask): Record<string, unknown> {
   const ai = { aiVerdict: row.aiVerdict, aiReview: AI_REVIEW[row.aiVerdict] }
   const escalation = row.escalation ? { approvers: ',canbo.ctsv,', lyDoChuyenCap: row.escalation } : {}
   const own = { initiator: row.initiator, title: row.title, ...ai, ...escalation }
@@ -656,21 +688,21 @@ function instanceVars(row) {
 }
 
 // /api/tasks/:id, built the way the route builds it from the task, its form and the instance variables.
-export function taskDetail(id) {
+export function taskDetail(id: string) {
   const base = id.replace(/-m\d+$/, '')
   const row = ['sv', 'tp', 'qtdt', 'lead', 'ctsv'].flatMap(tasks).find((t) => t.id === base) ?? tasks('ctsv')[0]
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator, ownRequest: false,
+    id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
-    ai: review && v.aiVerdict ? { verdict: v.aiVerdict, review: v.aiReview } : null,
-    ruleReasons: v.ruleReasons || null, issueError: v.issueError || null,
-    escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap : null,
-    lastComment: v.comment ?? null,
-    changes: shownChanges(row.processKey, v.supplementChanges ? JSON.parse(v.supplementChanges) : []),
-    revisions: (v.revisionHistory ? JSON.parse(v.revisionHistory) : []).map((r) => ({ ...r, changes: shownChanges(row.processKey, r.changes) })),
+    ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string } : null,
+    ruleReasons: (v.ruleReasons as string) || null, issueError: (v.issueError as string) || null,
+    escalation: v.approvers && v.lyDoChuyenCap ? v.lyDoChuyenCap as string : null,
+    lastComment: (v.comment as string | undefined) ?? null,
+    changes: shownChanges(row.processKey, v.supplementChanges ? JSON.parse(v.supplementChanges as string) as MockChange[] : []),
+    revisions: (v.revisionHistory ? JSON.parse(v.revisionHistory as string) as MockRevision[] : []).map((r) => ({ ...r, changes: shownChanges(row.processKey, r.changes) })),
     // Department data is for reviewers and staff steps: the requester's supplement step gets none.
     linked: review ? linkedData(LOOKUPS[row.processKey], v, SOURCES) : [],
     rule: review ? ruleOf(v) : null,
@@ -681,9 +713,14 @@ export function taskDetail(id) {
 
 // api.document_list rows plus doc_type_label, can_revoke and can_reissue (set in api.mock.ts). doc_type is the docType variable, or the
 // process key for a process without one (server/documents/issuing.ts); the label is that docType's enum name, else the process name.
-const docLabel = (key, type) => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
-const TEMPLATE = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }
-export function documents(username) {
+export type MockDocument = {
+  id: string; holder_id: string; full_name: string; doc_type: string; process_key: string; template: string;
+  issued_at: string; expires_at: string; status: string; student_changed: boolean; issuer_group: string; doc_type_label: string;
+  can_revoke?: boolean; can_reissue?: boolean; revoked_at?: string; revoke_reason?: string; revoked_by?: string;
+}
+const docLabel = (key: string, type: string): string => DOC_TYPES.find((t) => t.id === type && key === 'xac-nhan-sinh-vien')?.name ?? NAME[key] ?? type
+const TEMPLATE: Record<string, string> = { 'xac-nhan-sinh-vien': 'giay-xac-nhan', 'duyet-de-cuong': 'ban-hanh-de-cuong', 'duyet-to-trinh': 'phieu-phe-duyet' }
+export function documents(username: string): MockDocument[] {
   const day = 864e5
   const rows = [
     { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'vay-von', holder_id: '2280600001', full_name: 'Nguyễn Văn An', issuer_group: 'ctsv' },
@@ -703,31 +740,31 @@ export function documents(username) {
 // /api/insights/processes: the processes whose review steps have a fixed candidate group the user holds. A group read
 // from data does not count: tờ trình's Trưởng phòng step (candidateGroups="${cb_nhom_truong_don_vi}") gives tp no entry;
 // tp's one comes from de-nghi-khac's literal group tp-hcth.
-const FIXED_REVIEW_GROUPS = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'], 'de-nghi-khac': ['tp-hcth'] }
-export const insightProcesses = (who) => Object.entries(FIXED_REVIEW_GROUPS)
+const FIXED_REVIEW_GROUPS: Record<string, string[]> = { 'xac-nhan-sinh-vien': ['ctsv'], 'duyet-de-cuong': ['phong-dao-tao'], 'duyet-to-trinh': ['ban-giam-doc'], 'de-nghi-khac': ['tp-hcth'] }
+export const insightProcesses = (who: string) => Object.entries(FIXED_REVIEW_GROUPS)
   .filter(([, groups]) => groups.some((g) => rolesOf(who).includes(g))).map(([key]) => ({ key, name: NAME[key] }))
 // POST /api/tasks/batch over the given open tasks: only review steps the AI screened 'hop-le' are approved; every other
 // id is reported in skipped with the BFF's message. (The BFF also refuses the whole batch with 403 when one id is not the
 // user's; the mock's tasks are always the user's own.)
-export function batch(open, ids) {
+export function batch(open: MockTask[], ids: string[]) {
   const MAX = 100
   if (!Array.isArray(ids) || !ids.length || ids.length > MAX || !ids.every((i) => typeof i === 'string' && i)) throw new Error(`Hãy chọn từ 1 đến ${MAX} hồ sơ`)
-  const done = []
-  const skipped = []
+  const done: string[] = []
+  const skipped: { id: string; closed?: boolean; message: string }[] = []
   for (const id of new Set(ids)) {
     const t = open.find((x) => x.id === id)
     if (!t) { skipped.push({ id, closed: true, message: 'Việc này đã được xử lý hoặc không còn chờ duyệt' }); continue }
     const high = t.impactLevel === 'cao' || t.impactLevel === 'nghiem-trong'
     if (t.review === true && t.aiVerdict === 'hop-le' && !high) done.push(id)
     else skipped.push({ id, message: t.review !== true ? 'Đây không phải bước duyệt'
-      : t.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
+      : t.aiVerdict === 'hop-le' && high ? `Mức tác động ${LEVEL_LABEL[t.impactLevel!]}, hãy xem từng hồ sơ` : 'Hồ sơ chưa được AI xác nhận là hợp lệ, hãy xem từng hồ sơ' })
   }
   return { done, skipped }
 }
 
 // POST /api/tasks/:id/clarification: the assistant's draft question for a review step that can ask for a supplement;
 // the BFF answers 403 on the requester's own supplement step.
-export function clarification(id) {
+export function clarification(id: string) {
   if (taskDetail(id).taskDefinitionKey === 'supplement') throw new Error('Bước này không có yêu cầu bổ sung')
   return { comment: 'Bạn ghi rõ phường, xã cư trú hiện tại để Phòng CTSV xác nhận.' }
 }
@@ -739,17 +776,17 @@ const ADMIN_PROCESSES = [
   { key: 'duyet-de-cuong', name: NAME['duyet-de-cuong'], version: 1, deployedAt: ago(30), running: 4, managers: ['phong-dao-tao'] },
   { key: 'duyet-to-trinh', name: NAME['duyet-to-trinh'], version: 1, deployedAt: ago(30), running: 2, managers: ['ban-giam-doc'] },
 ]
-const rolesOf = (who) => USERS[who].realm_access.roles
+const rolesOf = (who: string): string[] => USERS[who].realm_access.roles
 export { NOT_ADMIN }
-export const isAdmin = (who) => rolesOf(who).includes(ADMIN_ROLE)
-export const manages = (who, managers) => ownerOf(rolesOf(who), managers)
-export const adminProcess = (key) => ADMIN_PROCESSES.find((p) => p.key === key)
+export const isAdmin = (who: string): boolean => rolesOf(who).includes(ADMIN_ROLE)
+export const manages = (who: string, managers: string[]): boolean => ownerOf(rolesOf(who), managers)
+export const adminProcess = (key: string) => ADMIN_PROCESSES.find((p) => p.key === key)
 export const adminProcesses = (who = 'admin') => ADMIN_PROCESSES.filter((p) => manages(who, p.managers))
 
 // Why POST /api/admin/processes refuses the upload, or null: the route's checks in its order (administrator, file names,
 // then ownership read from the one BPMN's <process id> and quanLyNhom, worded by server/workflow/ownership.ts uploadRefusal).
 const FILE_NAME = /^[\w.-]+\.(bpmn20\.xml|dmn)$/
-export function uploadRefusal(who, files) {
+export function uploadRefusal(who: string, files: { name: string; content: string }[]): string | null {
   if (!isAdmin(who)) return NOT_ADMIN
   if (!Array.isArray(files) || !files.length || files.length > 10 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string' && FILE_NAME.test(f.name))) {
     return 'Gửi 1 tệp .bpmn20.xml và tối đa 9 tệp .dmn'
@@ -760,11 +797,11 @@ export function uploadRefusal(who, files) {
   const key = byTag(doc, NS.bpmn, 'process')[0]?.getAttribute('id')
   if (!key) return null
   const deployed = ADMIN_PROCESSES.find((p) => p.key === key)
-  const label = (g) => roles().find((r) => r.ma === g)?.ten ?? g
+  const label = (g: string) => roles().find((r) => r.ma === g)?.ten ?? g
   return refusalOf({ roles: rolesOf(who), key, deployedManagers: deployed?.managers ?? null, uploadedManagers: processMeta(dataObjects(doc)).managers, label })
 }
 // The key deployPackage answers with: the one BPMN's <process id>. A package without exactly one BPMN fails the validator.
-export function uploadedKey(files) {
+export function uploadedKey(files: { name: string; content: string }[]): string {
   const bpmn = files.filter((f) => f.name.endsWith('.bpmn20.xml'))
   const key = bpmn.length === 1 ? byTag(parseXml(bpmn[0].content), NS.bpmn, 'process')[0]?.getAttribute('id') : null
   if (!key) throw new Error('Gói quy trình cần đúng một tệp .bpmn20.xml và các tệp .dmn của nó')
@@ -774,10 +811,10 @@ export function uploadedKey(files) {
 // POST /api/agent/preflight. The missing fields come from server/requests/assistance.ts validateDraft (which also throws the
 // route's 400s). The rule is taken as passed; all three screened processes ask the AI (screeningCriteria);
 // de-nghi-khac declares no screening rule. verdictFrom is a copy of server/requests/screening.ts's: that module loads
-// platform.js, which reads process.env and cannot load in the browser.
+// platform.ts, which reads process.env and cannot load in the browser.
 const SCREENED = new Set(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh'])
-function verdictFrom(rule, ai) {
-  const notes = []
+function verdictFrom(rule: { ok: boolean; reasons: string[] }, ai: { flag: boolean; reason: string } | null | undefined) {
+  const notes: string[] = []
   if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
   if (ai === null) notes.push('Trợ lý AI không khả dụng, người duyệt tự đọc nội dung.')
   else if (ai?.flag) notes.push(`Cần lưu ý: ${ai.reason}`)
@@ -785,16 +822,16 @@ function verdictFrom(rule, ai) {
   const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.'
   return { verdict, review: notes.join(' ') || clean }
 }
-const processOf = (processId) => processes.find((p) => p.id === processId) ?? processes[0]
-export function preflight(processId, values) {
+const processOf = (processId: string) => processes.find((p) => p.id === processId) ?? processes[0]
+export function preflight(processId: string, values: Record<string, unknown>) {
   const p = processOf(processId)
   const draft = validateDraft(p.fields, values)
-  const nextSteps = draft.missing.map((f) => `Hãy bổ sung ${f.name.toLowerCase()}.`)
+  const nextSteps = draft.missing.map((f) => `Hãy bổ sung ${f.name!.toLowerCase()}.`)
   if (!SCREENED.has(p.key) || draft.missing.length) {
     const review = SCREENED.has(p.key) ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : 'Chưa có bước kiểm tra trước cho quy trình này.'
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
   }
-  const rule = { ok: true, reasons: [] }
+  const rule = { ok: true, reasons: [] as string[] }
   const note = String(draft.values.note ?? '')
   const ai = /gửi|người nhận|công ty/i.test(note) ? { flag: true, reason: 'Ghi chú xin gửi giấy cho người nhận ngoài trường.' } : { flag: false, reason: '' }
   const verdict = verdictFrom(rule, ai)
@@ -803,14 +840,14 @@ export function preflight(processId, values) {
 }
 
 // POST /api/agent/draft: the fields the assistant filled (never the attachment), only those of the chosen process.
-export function draft(processId) {
+export function draft(processId: string) {
   const p = processOf(processId)
-  const guess = { docType: 'vay-von', title: 'Bổ sung hồ sơ vay vốn', hangMuc: 'thiet-bi', soTien: 12500000, maHocPhan: 'INT3306' }
+  const guess: Record<string, string | number> = { docType: 'vay-von', title: 'Bổ sung hồ sơ vay vốn', hangMuc: 'thiet-bi', soTien: 12500000, maHocPhan: 'INT3306' }
   return Object.fromEntries(p.fields.filter((f) => f.id in guess).map((f) => [f.id, guess[f.id]]))
 }
 
 // POST /api/requests: the api.requests row it inserted (after validateDraft's 400 for a missing required field).
-export function created(processId, values) {
+export function created(processId: string, values: Record<string, unknown>) {
   const p = processOf(processId)
   const { values: v } = validateDraft(p.fields, values, false)
   return { id: 99, owner: USERS.sv.preferred_username, process_instance_id: 'pi-new', process_key: p.key, title: v.title ?? p.name, created_at: new Date().toISOString() }
@@ -818,7 +855,7 @@ export function created(processId, values) {
 
 // GET /public/verify/:id (server/documents/routes.ts): moc / nho say which anchors the page sent and matched; khongKhop which failed.
 export const DAU_SO = { seq: 128, hash: '3f9a1c2e' + '0'.repeat(24) }
-export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], student = true } = {}) => {
+export const verify = (status: string, { moc = false, nho = false, khongKhop = ['moc'], student = true }: { moc?: boolean; nho?: boolean; khongKhop?: string[]; student?: boolean } = {}) => {
   if (status === 'khong-xac-minh') return { status, khong_khop: khongKhop }
   if (status === 'khong-ton-tai') return { status, dau_so: DAU_SO }
   return {
@@ -831,30 +868,31 @@ export const verify = (status, { moc = false, nho = false, khongKhop = ['moc'], 
 // /api/overview for the four views (server/insights/overview.ts summarize). Figures for the period scale with days / 30, so the
 // 7 / 30 / 90 day choice visibly changes them; ?empty=1 gives what an account with no history sees.
 const VN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' })
-const dayLabels = (days) => {
+const dayLabels = (days: number): string[] => {
   const [y, m, d] = VN_DAY.format(new Date()).split('-').map(Number)
   const last = Date.UTC(y, m - 1, d)
   return Array.from({ length: days }, (_, i) => new Date(last - (days - 1 - i) * 864e5).toISOString().slice(0, 10))
 }
-const trendOf = (cur, prev) => ({ prev, pct: prev > 0 ? Math.round(((cur - prev) / prev) * 100) || 0 : null })
-const statCard = (id, label, value, { note = null, trend = null } = {}) => ({ id, label, value, note, trend })
-const REVIEWER_SCOPE = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'] }
+const trendOf = (cur: number, prev: number): OverviewTrend => ({ prev, pct: prev > 0 ? Math.round(((cur - prev) / prev) * 100) || 0 : null })
+type MockStatCard = { id: string; label: string; value: number; note: string | null; trend: OverviewTrend | null }
+const statCard = (id: string, label: string, value: number, { note = null, trend = null }: { note?: string | null; trend?: OverviewTrend | null } = {}): MockStatCard => ({ id, label, value, note, trend })
+const REVIEWER_SCOPE: Record<string, string[]> = { ctsv: ['xac-nhan-sinh-vien'], tp: ['duyet-to-trinh', 'de-nghi-khac'] }
 // Per process over 30 days: [running, approved, rejected, avgHours, aiWarnRate]. running covers the open review tasks of
 // tasks() (tờ trình: three at tp, two at lead). de-nghi-khac has ended nothing yet (no average time); its two running
 // requests are tp's task-hc1 ("Hợp lệ") and task-hc2 ("Cần lưu ý"): 50% AI warnings.
-const PER_PROCESS = {
+const PER_PROCESS: Record<string, [number, number, number, number | null, number]> = {
   'xac-nhan-sinh-vien': [12, 46, 9, 20.5, 18],
   'duyet-de-cuong': [4, 11, 2, 61.2, 9],
   'duyet-to-trinh': [5, 7, 1, 33.8, 25],
   'de-nghi-khac': [2, 0, 0, null, 50],
 }
 // Decisions and document events, each tagged with its process: an account sees only those of the processes in its
-// scope (overview.js activityOf reads the instances and documents already narrowed to that scope).
+// scope (overview.ts activityOf reads the instances and documents already narrowed to that scope).
 const XN = 'xac-nhan-sinh-vien'
 const DC = 'duyet-de-cuong'
 const TT = 'duyet-to-trinh'
-// [hours ago, process, kind, decision, who, title]; the sentence is built the way overview.js activityOf words it.
-const ACTIVITY = [
+// [hours ago, process, kind, decision, who, title]; the sentence is built the way overview.ts activityOf words it.
+const ACTIVITY: [number, string, string, string | null, string | null, string][] = [
   [1, TT, 'quyet-dinh', 'duyet', 'Phạm Trưởng Phòng', 'Tờ trình mua văn phòng phẩm quý 3'],
   [1.5, XN, 'quyet-dinh', 'duyet', 'Trần Thị Bình', 'Giấy xác nhận vay vốn ngân hàng chính sách'],
   [3, XN, 'cap', null, null, docLabel(XN, 'vay-von')],
@@ -870,41 +908,45 @@ const ACTIVITY = [
   [30, DC, 'quyet-dinh', 'bo-sung', 'Quản trị Đào tạo', 'Đề cương học phần Quản trị dự án phần mềm (INT3117)'],
   [40, XN, 'quyet-dinh', 'duyet', 'Trần Thị Bình', 'Giấy xác nhận đi xe buýt'],
 ]
-const activityText = (kind, decision, who, title) => (kind === 'quyet-dinh' ? `${who} ${decisionVerb(decision)} "${title}"`
+const activityText = (kind: string, decision: string | null, who: string | null, title: string): string => (kind === 'quyet-dinh' ? `${who} ${decisionVerb(decision as string | undefined)} "${title}"`
   : `Đã ${kind === 'cap' ? 'cấp' : 'thu hồi'} văn bản "${title}"`)
-const scopedActivity = (scope) => ACTIVITY.filter(([, key]) => scope.includes(key)).slice(0, 8)
+const scopedActivity = (scope: string[]) => ACTIVITY.filter(([, key]) => scope.includes(key)).slice(0, 8)
   .map(([h, , kind, decision, who, title]) => ({ at: ago(h), text: activityText(kind, decision, who, title), kind, decision, who, title, count: 1 }))
 
-// The requester's milestones, worded like overview.js activityOf, from the same timelines the tracking page shows.
+// The requester's milestones, worded like overview.ts activityOf, from the same timelines the tracking page shows.
 function requesterActivity() {
   const items = requests().flatMap((r) => {
-    const t = timeline(r.process_instance_id)
+    const t = timeline(r.process_instance_id)!
     const steps = t.steps.filter((st) => st.state === 'done' && st.at)
-    const item = (at, kind, text, decided) => ({ at, text, kind, decision: decided?.decision ?? null, who: decided ? decided.byName || decided.by : null, title: r.title, count: 1 })
+    const item = (at: string, kind: string, text: string, decided?: PlannedStep) => ({ at, text, kind, decision: decided?.decision ?? null, who: decided ? decided.byName || decided.by! : null, title: r.title, count: 1 })
     return [
       item(r.created_at, 'gui', `Bạn gửi "${r.title}"`),
-      ...steps.map((st) => item(st.at, 'quyet-dinh', trailLine({ ...st, step: st.name }), st)),
+      ...steps.map((st) => item(st.at!, 'quyet-dinh', trailLine({ ...st, step: st.name }), st)),
       ...r.revisions.map((rev) => item(rev.at, 'bo-sung-lai', `Bạn bổ sung "${r.title}"`)),
-      ...(r.done && steps.length ? [item(new Date(Date.parse(steps.at(-1).at) + 36e4).toISOString(), 'ket-thuc', `"${r.title}" đã kết thúc`)] : []),
+      ...(r.done && steps.length ? [item(new Date(Date.parse(steps.at(-1)!.at!) + 36e4).toISOString(), 'ket-thuc', `"${r.title}" đã kết thúc`)] : []),
     ]
   })
   return items.sort((x, y) => Date.parse(y.at) - Date.parse(x.at)).slice(0, 8)
 }
 
 // The BFF's `explain`: one sentence per figure on that view (server/insights/overview.ts summarize).
-export function overview(who, days, empty = false) {
+export function overview(who: string, days: OverviewDays, empty = false) {
   const o = overviewBody(who, days, empty)
   const ids = [...o.cards.map((c) => c.id), ...(o.view === 'requester' ? [] : ['process.running', 'process.approved', 'process.rejected', 'process.avgHours', 'process.aiWarnRate']),
     ...(o.view === 'leader' ? ['quota.used'] : [])]
   return { ...o, explain: Object.fromEntries(ids.map((id) => [id, 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.'])) }
 }
 
-function overviewBody(who, days, empty) {
+type MockOverviewTableRow = { key: string; name: string; running: number; approved: number; rejected: number; avgHours: number | null; aiWarnRate: number | null }
+type MockOverviewChart = { kind: 'lines'; labels: string[]; series: { id: string; label: string; values: number[] }[] }
+type MockOverviewProgress = { processInstanceId: string; title: string; process: string; current: string | null; at: number | null; of: number | null }
+type MockOverviewQuota = { code: string; unit: string; used: number; limit: number; left: number }
+function overviewBody(who: string, days: OverviewDays, empty: boolean) {
   const view = chooseView(USERS[who].realm_access.roles, REVIEWER_SCOPE[who]?.length ?? 0)
   const k = days / 30
-  const period = (n) => (empty ? 0 : Math.round(n * k))
-  const now = (n) => (empty ? 0 : n)
-  const trended = (id, label, cur30, prev30) => {
+  const period = (n: number): number => (empty ? 0 : Math.round(n * k))
+  const now = (n: number): number => (empty ? 0 : n)
+  const trended = (id: string, label: string, cur30: number, prev30: number): MockStatCard => {
     const value = period(cur30)
     return statCard(id, label, value, { trend: trendOf(value, period(prev30)) })
   }
@@ -912,17 +954,17 @@ function overviewBody(who, days, empty) {
     : view === 'admin' ? adminProcesses(who).map((p) => p.key)
     : REVIEWER_SCOPE[who] ?? []
   const activity = empty ? [] : view === 'requester' ? requesterActivity() : scopedActivity(scope)
-  const table = scope.map((key) => {
+  const table: MockOverviewTableRow[] = scope.map((key) => {
     const [running, approved, rejected, avgHours, aiWarnRate] = PER_PROCESS[key]
     return { key, name: NAME[key], running: now(running), approved: period(approved), rejected: period(rejected), avgHours: empty ? null : avgHours, aiWarnRate: empty ? null : aiWarnRate }
   })
   // Leader and admin: requests arriving and ending per day, as the BFF answers.
-  const flow = () => {
+  const flow = (): MockOverviewChart => {
     const labels = dayLabels(days)
-    const series = (f) => labels.map((_, i) => (empty ? 0 : f(i)))
+    const series = (f: (i: number) => number) => labels.map((_, i) => (empty ? 0 : f(i)))
     return { kind: 'lines', labels, series: [{ id: 'incoming', label: 'Hồ sơ đến', values: series((i) => (i * 5 + 2) % 6) }, { id: 'finished', label: 'Kết thúc', values: series((i) => (i * 3 + 1) % 5) }] }
   }
-  const base = { view, days, limited: false, cards: [], chart: null, progress: null, table: null, quotas: null, activity }
+  const base = { view, days, limited: false, cards: [] as MockStatCard[], chart: null as MockOverviewChart | null, progress: null as MockOverviewProgress[] | null, table: null as MockOverviewTableRow[] | null, quotas: null as MockOverviewQuota[] | null, activity }
 
   if (view === 'requester') {
     const open = empty ? [] : requests().filter((r) => !r.done).sort((x, y) => Date.parse(y.created_at) - Date.parse(x.created_at))
@@ -936,7 +978,7 @@ function overviewBody(who, days, empty) {
       ],
       // With no open task (an automated step runs) current, at and of are null, as the BFF gives them.
       progress: open.map((r) => {
-        const t = timeline(r.process_instance_id)
+        const t = timeline(r.process_instance_id)!
         return { processInstanceId: t.processInstanceId, title: t.title, process: t.process,
           current: t.steps.find((st) => st.state === 'current')?.name ?? null, at: t.progress?.at ?? null, of: t.progress?.of ?? null }
       }),
@@ -946,7 +988,7 @@ function overviewBody(who, days, empty) {
     const waiting = empty ? [] : tasks(who)
     const stale = waiting.filter((t) => Date.parse(t.createTime) < Date.now() - 72 * 3600e3).length
     const labels = dayLabels(days)
-    const series = (f) => labels.map((_, i) => (empty ? 0 : f(i)))
+    const series = (f: (i: number) => number) => labels.map((_, i) => (empty ? 0 : f(i)))
     const incoming = series((i) => (i * 7 + 3) % 5)
     const handledValues = series((i) => (i * 3 + 1) % 4)
     const handled = handledValues.reduce((a, b) => a + b, 0)
@@ -958,7 +1000,7 @@ function overviewBody(who, days, empty) {
         statCard('handled', 'Tôi đã xử lý trong kỳ', handled, { trend: trendOf(handled, period(38)) }),
         trended('issued', 'Văn bản nhóm tôi cấp trong kỳ', 31, 0),
       ],
-      chart: { kind: 'lines', labels, series: [{ id: 'incoming', label: 'Hồ sơ đến', values: incoming }, { id: 'handled', label: 'Đã xử lý', values: handledValues }] },
+      chart: { kind: 'lines' as const, labels, series: [{ id: 'incoming', label: 'Hồ sơ đến', values: incoming }, { id: 'handled', label: 'Đã xử lý', values: handledValues }] },
       table,
     }
   }
@@ -976,7 +1018,7 @@ function overviewBody(who, days, empty) {
     chart: flow(),
     table,
     quotas: view === 'leader'
-      ? (empty ? [] : [['hcth', 18500000, 50000000], ['qtvt', 29200000, 30000000], ['khoa-cntt', 7000000, 40000000]]
+      ? (empty ? [] : [['hcth', 18500000, 50000000] as const, ['qtvt', 29200000, 30000000] as const, ['khoa-cntt', 7000000, 40000000] as const]
         .map(([unit, used, limit]) => ({ code: unit, unit: codeLabel(unit, SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri), used, limit, left: limit - used })))
       : null,
   }
@@ -984,27 +1026,27 @@ function overviewBody(who, days, empty) {
 
 // GET /api/overview/nguon-goc for the mock's own figures: the value is the one the mock overview shows, the items are synthetic
 // but add up to it. null when the figure is not on that user's overview (the route's 404).
-const RULES = {
+const RULES: Record<string, string> = {
   count: 'Đếm các mục thuộc phạm vi của bạn theo điều kiện của số liệu này.',
   hours: 'Trung bình thời gian từ lúc bắt đầu đến lúc kết thúc của các mục đã kết thúc trong kỳ.',
   percent: 'Tỷ lệ các mục có cảnh báo của AI trên các mục đang chạy.',
   vnd: 'Tổng các phiếu phê duyệt còn hiệu lực và sổ chi cũ của đơn vị trong năm nay.',
 }
-const COLUMN = { running: 'Đang chạy (hiện tại)', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
+const COLUMN: Record<string, string> = { running: 'Đang chạy (hiện tại)', approved: 'Đã duyệt trong kỳ', rejected: 'Từ chối trong kỳ', avgHours: 'Xử lý trung bình trong kỳ', aiWarnRate: 'AI cảnh báo trong kỳ' }
 const NOW = new Set(['running', 'supplement', 'validDocs', 'waiting', 'quick', 'stale', 'process.running', 'quota.used'])
-const staleNote = (t) => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
-const KIND = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
-export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) {
+const staleNote = (t: MockTask): string | null => (Date.parse(t.createTime) < Date.now() - 72 * 3600e3 ? 'quá 3 ngày' : null)
+const KIND: Record<string, string> = { handled: 'quyetDinh', issued: 'vanBan', validDocs: 'vanBan' }
+export function lineage(who: string, days: OverviewDays, so: string | null, { quyTrinh, donVi }: { quyTrinh?: string | null; donVi?: string | null } = {}, empty = false) {
   const o = overview(who, days, empty)
-  let label, value, unit = 'count', trend = null, ratio = null
+  let label: string, value: number | null, unit = 'count', trend: OverviewTrend | null = null, ratio: { counted: number; of: number } | null = null
   const card = o.cards.find((c) => c.id === so)
-  const key = /^process\.(\w+)$/.exec(so)?.[1]
+  const key = /^process\.(\w+)$/.exec(so as string)?.[1] as keyof MockOverviewTableRow | undefined
   const row = quyTrinh && o.table?.find((r) => r.key === quyTrinh)
   const quota = so === 'quota.used' && o.quotas?.find((q) => q.code === donVi)
   if (card) ({ label, value, trend } = card)
-  else if (row && COLUMN[key]) {
-    label = `${row.name} · ${COLUMN[key]}`
-    value = row[key]
+  else if (row && COLUMN[key!]) {
+    label = `${row.name} · ${COLUMN[key!]}`
+    value = row[key!] as number | null
     unit = key === 'avgHours' ? 'hours' : key === 'aiWarnRate' ? 'percent' : 'count'
     if (unit === 'percent' && value !== null) ratio = { counted: Math.round(row.running * value / 100), of: row.running }
   } else if (quota) {
@@ -1012,16 +1054,17 @@ export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) 
     value = quota.used
     unit = 'vnd'
   } else return null
-  const total = unit === 'count' ? value : 0
+  const total = unit === 'count' ? value! : 0
   const n = Math.min(total, 50)
   // As the route: a request links to #/de-nghi/<id> for its requester, a task to #/viec/<id>.
-  const members = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
+  type MockLineageMember = { kind: string; id: string | null; title: string; at: string; note?: string | null; href: string | null }
+  const members: MockLineageMember[] = so === 'running' && o.view === 'requester' ? requests().filter((r) => !r.done).map((r) => ({ kind: 'hoSo', id: r.process_instance_id, title: r.title, at: r.created_at, href: `#/de-nghi/${r.process_instance_id}` }))
     : so === 'supplement' ? tasks('sv').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : so === 'waiting' || so === 'quick' ? tasks(who).filter((t) => so === 'waiting' || t.aiVerdict === 'hop-le').map((t) => ({ kind: 'viec', id: t.id, title: t.title, at: t.createTime, note: staleNote(t), href: `#/viec/${t.id}` }))
     : []
   // A document is never listed by id (the route gives null); a request or decision keeps its instance id.
-  const synthetic = (_, i) => {
-    const kind = KIND[so] ?? 'hoSo', id = kind === 'vanBan' ? null : `m${i}`
+  const synthetic = (_: unknown, i: number): MockLineageMember => {
+    const kind = KIND[so!] ?? 'hoSo', id = kind === 'vanBan' ? null : `m${i}`
     return { kind, id, title: `Mục mẫu ${i + 1}`, at: ago(i + 1), note: kind === 'hoSo' ? NAME['xac-nhan-sinh-vien'] : null, href: kind === 'hoSo' && o.view === 'requester' ? `#/de-nghi/${id}` : null }
   }
   const items = quota
@@ -1030,7 +1073,7 @@ export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) 
     : Array.from({ length: n }, (_, i) => ({ note: null, ...(members[i] ?? synthetic(null, i)) })).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   return {
     metric: so, label, value, unit, rule: RULES[unit],
-    period: NOW.has(so) ? null : { from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() },
+    period: NOW.has(so!) ? null : { from: new Date(Date.now() - days * 864e5).toISOString(), to: new Date().toISOString() },
     previous: trend ? { value: trend.prev } : null, ratio, limited: false, computedAt: new Date().toISOString(),
     sources: [{ name: quota ? 'Định mức (tai_chinh.dinh_muc)' : 'Lịch sử quy trình (Flowable)', detail: quota ? '' : 'các mục bắt đầu hoặc kết thúc trong kỳ; tối đa 1000 mỗi lần đọc' }],
     items, more: total - n,
@@ -1039,12 +1082,12 @@ export function lineage(who, days, so, { quyTrinh, donVi } = {}, empty = false) 
 }
 
 // GET /api/config. long: the longest name and words the settings screen accepts, with no spaces (shots.mts long).
-export const config = (long = false) => (long
-  ? { orgName: 'M'.repeat(100), terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])), printNationalHeader: true }
+export const config = (long = false): OrgConfig => (long
+  ? { orgName: 'M'.repeat(100), terms: Object.fromEntries(Object.keys(DEFAULT_TERMS).map((k) => [k, 'm'.repeat(40)])) as Terms, printNationalHeader: true }
   : { orgName: 'Trường Đại học Mẫu', terms: { ...DEFAULT_TERMS }, printNationalHeader: true })
 
 // As the BFF's CONFIG_ROLE: a process administrator may not change the whole organization.
-export const canConfigure = (who) => rolesOf(who).includes('ban-giam-doc')
+export const canConfigure = (who: string): boolean => rolesOf(who).includes('ban-giam-doc')
 
 // POST /api/admin/processes/preview answer (server/workflow/preview.ts previewPackage), plain data.
 const PREVIEW_GRAPH = {
@@ -1095,12 +1138,12 @@ export const operations = (who = 'ctsv') => {
     .map(({ key, name }) => ({ key, name }))
 }
 
-const opCase = (id, title, initiator, aiVerdict, startH, waitH) => ({
+const opCase = (id: string, title: string, initiator: string, aiVerdict: string | null, startH: number, waitH: number | null) => ({
   id, title, initiator, aiVerdict, startTime: ago(startH),
   since: waitH === null ? null : ago(waitH), hours: waitH, overdue: waitH !== null && waitH >= 72,
 })
 
-const BOARDS = () => ({
+const BOARDS = (): Record<string, { id: string; name: string; kind: string; cases: ReturnType<typeof opCase>[] }[]> => ({
   'xac-nhan-sinh-vien': [
     { id: 'ctsvReview', name: 'Phòng CTSV duyệt', kind: 'review', cases: [
       opCase('pi-op-1', 'Giấy xác nhận vay vốn ngân hàng chính sách xã hội', '2280600015', 'hop-le', 82, 80),
@@ -1137,7 +1180,7 @@ const BOARDS = () => ({
   ],
 })
 
-export function operationsBoard(key, empty = false) {
+export function operationsBoard(key: string, empty = false) {
   const boards = BOARDS()
   if (!Object.hasOwn(boards, key)) throw new Error(NOT_WATCHING)
   const columns = boards[key].map((c) => ({ ...c, cases: empty ? [] : c.cases }))
@@ -1151,26 +1194,27 @@ export function operationsBoard(key, empty = false) {
 // Spec 5 (bài học), in the shapes of the BFF: GET /api/bai-hoc, POST /api/bai-hoc/an, POST /api/bai-hoc/luat and
 // GET /api/bai-hoc/canh-bao. Two processes the canvas mock also knows; only the second has the category and amount fields.
 export const BAI_HOC_PROCESSES = [{ key: 'de-nghi-mua-sam', name: 'Đề nghị mua sắm' }, { key: 'de-nghi-chi-phi', name: 'Đề nghị chi phí' }]
-export const BAI_HOC_FIELDS = { 'de-nghi-chi-phi': { category: 'title', amount: 'muc2' } }
-export const baiHocLessons = (key) => key === 'de-nghi-chi-phi'
+export const BAI_HOC_FIELDS: Record<string, { category: string; amount: string }> = { 'de-nghi-chi-phi': { category: 'title', amount: 'muc2' } }
+export type MockBaiHocRule = { text: string; category: string | null; min: number | null; version: number; by: string; at: string }
+export const baiHocLessons = (key: string) => key === 'de-nghi-chi-phi'
   ? [{
     ma: 'chua co bien ban nghiem thu', text: 'Chưa có biên bản nghiệm thu', count: 11, requests: 11, tuChoi: 7, boSung: 4,
     units: [{ code: 'qtvt', label: 'Phòng Quản trị - Vật tư', count: 8 }, { code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 3 }],
     categories: [{ id: 'thiet-bi', label: 'Thiết bị', count: 10 }, { id: 'dich-vu', label: 'Dịch vụ', count: 1 }],
-    first: '2026-01-14', last: '2026-10-29', hidden: false, rule: null,
+    first: '2026-01-14', last: '2026-10-29', hidden: false, rule: null as MockBaiHocRule | null,
     proposal: { category: { field: 'title', id: 'thiet-bi', label: 'Thiết bị' }, amount: { field: 'muc2', min: 21000000 }, text: 'Chưa có biên bản nghiệm thu', matched: 11, hits: 9 },
   }, {
     ma: 'bao gia khong ro nha cung cap', text: 'Báo giá không ghi rõ nhà cung cấp', count: 4, requests: 4, tuChoi: 0, boSung: 4,
     units: [{ code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 4 }], categories: [{ id: 'van-phong-pham', label: 'Văn phòng phẩm', count: 4 }],
-    first: '2026-05-02', last: '2026-09-18', hidden: true, rule: null, proposal: null,
+    first: '2026-05-02', last: '2026-09-18', hidden: true, rule: null as MockBaiHocRule | null, proposal: null,
   }]
   : [{
     ma: 'thieu chu ky nguoi de nghi', text: 'Thiếu chữ ký người đề nghị', count: 5, requests: 5, tuChoi: 5, boSung: 0,
     units: [{ code: 'hcth', label: 'Phòng Hành chính - Tổng hợp', count: 5 }], categories: [],
-    first: '2026-03-03', last: '2026-10-02', hidden: false, rule: null, proposal: null,
+    first: '2026-03-03', last: '2026-10-02', hidden: false, rule: null as MockBaiHocRule | null, proposal: null,
   }]
 // quanTri: a process administrator acts on the lessons; a reviewer of the process reads them (Vướng mắc).
-export const baiHoc = (key, quanTri = true) => {
+export const baiHoc = (key?: string | null, quanTri = true) => {
   const processes = BAI_HOC_PROCESSES
   const quyTrinh = key && processes.some((p) => p.key === key) ? key : processes[0].key
   return { processes, quyTrinh, quanTri, fields: BAI_HOC_FIELDS[quyTrinh] ?? null, reasonsTable: true, items: baiHocLessons(quyTrinh) }
@@ -1181,21 +1225,25 @@ export const canhBao = (processId = '') => processId.startsWith('duyet-to-trinh:
   : { fields: null, items: [{ text: 'Thiếu chữ ký người đề nghị', count: 5, categories: [] }] }
 
 // Spec 3 (hộp đen quyết định, tổ chức theo ngày), in the shapes of the BFF: GET /api/hop-den, /api/hop-den/:seq, /api/theo-ngay.
-const BLACK_BOX = [
+type MockBlackBox = {
+  seq: number; ago: number; decision: string; who: string; level: ImpactLevel | null; title: string; amount: number; ok: boolean;
+  goiY?: { muc: 'ok' | 'luu-y' | 'chan'; ketLuan: string; chips: { ma: string; muc: string; nhan: string }[] };
+}
+const BLACK_BOX: MockBlackBox[] = [
   { seq: 128, ago: 5, decision: 'duyet', who: 'tp', level: 'trung-binh', title: 'In ấn tài liệu sự kiện cuối năm', amount: 21_000_000, ok: true,
     goiY: { muc: 'luu-y', ketLuan: 'Nên duyệt, nhưng xem lại ngân sách', chips: [{ ma: 'budget.after', muc: 'luu-y', nhan: 'Ngân sách 85% sau khoản này' }, { ma: 'precedent.price', muc: 'ok', nhan: 'Giá như thường lệ' }] } },
   { seq: 121, ago: 30, decision: 'bo-sung', who: 'tp', level: 'cao', title: 'Mua máy chiếu cho phòng họp lớn', amount: 64_000_000, ok: true,
     goiY: { muc: 'ok', ketLuan: 'Có thể duyệt', chips: [{ ma: 'budget.after', muc: 'ok', nhan: 'Ngân sách 62% sau khoản này' }] } },
   { seq: 117, ago: 80, decision: 'tu-choi', who: 'lead', level: 'nghiem-trong', title: 'Thuê đơn vị tổ chức hội nghị khách hàng', amount: 240_000_000, ok: false,
     goiY: { muc: 'chan', ketLuan: 'Nên trả lại: vượt hạn mức năm', chips: [{ ma: 'budget.over', muc: 'chan', nhan: 'Vượt hạn mức năm' }, { ma: 'precedent.price', muc: 'luu-y', nhan: 'Giá +18% so với thường lệ' }] } },
-  ...Array.from({ length: 33 }, (_, k) => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
+  ...Array.from({ length: 33 }, (_, k): MockBlackBox => ({ seq: 116 - k, ago: 100 + k * 9, decision: 'duyet', who: k % 3 ? 'tp' : 'lead', level: k % 2 ? 'thap' : null, title: `Văn phòng phẩm đợt ${33 - k}`, amount: 2_000_000 + k * 150_000, ok: true })),
 ]
-const boxWho = (w) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
-const boxRow = (b) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: b.level })
+const boxWho = (w: string) => ({ username: USERS[w].preferred_username, name: USERS[w].name })
+const boxRow = (b: MockBlackBox) => ({ seq: b.seq, at: ago(b.ago), processInstanceId: `pi-${b.seq}`, process: 'Duyệt tờ trình', title: b.title, decision: b.decision, by: boxWho(b.who), level: b.level })
 
 // Who reads a record: its decider, the leadership and the process admins; the requester gets an empty list and a 404.
-const boxReads = (who) => ['tp', 'lead', 'admin'].includes(who)
-export const hopDenList = (who, cursor) => {
+const boxReads = (who: string): boolean => ['tp', 'lead', 'admin'].includes(who)
+export const hopDenList = (who: string, cursor?: string | number | null) => {
   const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
   const from = cursor ? rows.findIndex((b) => b.seq === Number(cursor)) : 0
   const page = rows.slice(Math.max(from, 0), Math.max(from, 0) + 30)
@@ -1203,7 +1251,7 @@ export const hopDenList = (who, cursor) => {
   return { items: page.map(boxRow), next: after?.seq ?? null }
 }
 // GET /api/hop-den/theo-goi-y: over the records the reader may read, as the BFF counts them.
-export const hopDenTheoGoiY = (who) => {
+export const hopDenTheoGoiY = (who: string) => {
   const rows = boxReads(who) ? BLACK_BOX.filter((b) => who !== 'tp' || b.who === 'tp') : []
   const followed = rows.map((b) => theoGoiY(b.goiY?.muc, b.decision)).filter((x) => x !== null)
   return { coGoiY: followed.length, theo: followed.filter(Boolean).length }
@@ -1220,7 +1268,7 @@ const QUY_CHE = [
     mucTieu: [{ loai: 'luat', dich: 'duyetToTrinh_dieuKien', nhan: 'Điều kiện duyệt tờ trình', buocNay: false, tinhTrang: 'xem-lai' }] },
 ]
 export const NO_RECORD = 'Không tìm thấy hồ sơ quyết định này'
-export const hopDenRecord = (who, seq) => {
+export const hopDenRecord = (who: string, seq: string | number) => {
   const b = BLACK_BOX.find((x) => x.seq === Number(seq))
   if (!b || !boxReads(who) || (who === 'tp' && b.who !== 'tp')) return null
   const limit = 50_000_000
@@ -1246,20 +1294,20 @@ export const hopDenRecord = (who, seq) => {
 
 // Money only for the leadership and the admin of every process (`admin`); other readers (qtdt) get nulls, as the real
 // ekg_tai_ngay gives a viewer who may not read a unit's budget.
-const unitAt = (unit, label, head, k, since, money) => ({
+const unitAt = (unit: string, label: string, head: string | null, k: number, since: string, money: boolean) => ({
   unit, label, head: `u-${unit}`, head_label: head, tu_ngay: since,
   han_muc: money ? 50_000_000 * k : null, da_duyet: money ? 11_000_000 * k : null, dang_cho: money ? 4_000_000 * k : null, so_de_nghi: money ? 3 * k : null,
 })
 export const NO_DATE = 'Ngày không hợp lệ'
 export const NO_CURSOR = 'Con trỏ không hợp lệ'
-const todayVn = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+const todayVn = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 // As the BFF's realDate: 2026-02-30 is not a day (Date.parse would roll it over).
-const realDay = (ngay) => { const d = new Date(`${ngay}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ngay }
-export const validNgay = (ngay) => /^\d{4}-\d{2}-\d{2}$/.test(ngay) && realDay(ngay) && ngay >= '2000-01-01' && ngay <= todayVn()
-export const theoNgay = (who, ngay) => {
+const realDay = (ngay: string): boolean => { const d = new Date(`${ngay}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ngay }
+export const validNgay = (ngay: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(ngay) && realDay(ngay) && ngay >= '2000-01-01' && ngay <= todayVn()
+export const theoNgay = (who: string, ngay: string) => {
   const today = todayVn()
   const money = ['lead', 'admin'].includes(who)
-  const answer = (d, k) => ({
+  const answer = (d: string, k: number) => ({
     ngay: d, nam: Number(d.slice(0, 4)),
     don_vi: [unitAt('hcth', 'Phòng Hành chính - Tổng hợp', 'Trưởng phòng Hành chính', k, '2026-01-01', money), unitAt('kho', 'Phòng Kế hoạch - Tài chính', 'Trưởng phòng Tài chính', k + 1, '2026-01-01', money),
       unitAt('qtvt', 'Phòng Quản trị - Vật tư', k === 1 ? null : 'Trưởng phòng Quản trị', k, '2026-09-05', money && k !== 1)],
@@ -1273,8 +1321,8 @@ export const theoNgay = (who, ngay) => {
 }
 
 // ---- Bản sao số (spec 10): the enterprise demo as the digital twin ------------------------------------------------------
-// Names and ids follow app/data/doanh-nghiep/seed.mts and app/processes/doanh-nghiep/*.bpmn20.xml; ban-sao.test.js checks them
-// against both files (seed.mjs is not imported here: it pulls node:fs into the browser build).
+// Names and ids follow app/data/doanh-nghiep/seed.mts and app/processes/doanh-nghiep/*.bpmn20.xml; ban-sao.test.ts checks them
+// against both files (seed.mts is not imported here: it pulls node:fs into the browser build).
 const TWIN_UNITS = [['bgd', 'Ban Giám đốc'], ['mkt', 'Phòng Marketing'], ['kd', 'Phòng Kinh doanh'], ['kho', 'Kho vận'], ['ktoan', 'Phòng Kế toán'], ['ns', 'Phòng Nhân sự'], ['mh', 'Phòng Mua hàng']]
 const TWIN_CATEGORIES = [['phan-mem', 'Phần mềm, bản quyền'], ['thiet-bi', 'Thiết bị'], ['quang-cao', 'Quảng cáo'], ['su-kien', 'Sự kiện'], ['van-phong-pham', 'Văn phòng phẩm'], ['van-chuyen', 'Vận chuyển'], ['cong-tac-phi', 'Công tác phí']]
 const TWIN_VENDORS = [['NCC-01', 'Công ty TNHH Phần mềm Vân Khê (mẫu)', 'phan-mem'], ['NCC-02', 'Công ty TNHH Văn phòng phẩm Bình Minh (mẫu)', 'van-phong-pham'], ['NCC-03', 'Công ty CP Thiết bị An Phát (mẫu)', 'thiet-bi'],
@@ -1283,16 +1331,18 @@ const TWIN_VENDORS = [['NCC-01', 'Công ty TNHH Phần mềm Vân Khê (mẫu)',
   ['NCC-11', 'Công ty TNHH Giao nhận Nhanh Việt (mẫu)', 'van-chuyen'], ['NCC-12', 'Công ty TNHH Tổ chức Sự kiện Hợp Nhất (mẫu)', 'su-kien'], ['NCC-13', 'Công ty CP Du lịch Lữ hành Biển Xanh (mẫu)', 'cong-tac-phi'],
   ['NCC-14', 'Công ty TNHH Phần mềm Kế toán Thành Công (mẫu)', 'phan-mem'], ['NCC-15', 'Công ty TNHH Dịch vụ Vệ sinh Sạch Xanh (mẫu)', 'van-phong-pham'], ['NCC-16', 'Công ty CP Bao bì Đông Nam (mẫu)', 'van-chuyen'],
   ['NCC-17', 'Công ty TNHH Thiết bị Văn phòng Hải Âu (mẫu)', 'thiet-bi']]
-const TWIN_BUDGETS = { mkt: [600, 50], kd: [800, 60], kho: [400, 30], ktoan: [150, 20], ns: [200, 20], mh: [300, 40] }
+const TWIN_BUDGETS: Record<string, [number, number]> = { mkt: [600, 50], kd: [800, 60], kho: [400, 30], ktoan: [150, 20], ns: [200, 20], mh: [300, 40] }
 const TWIN_PROCESSES = [['mua-sam', 'Đề nghị mua sắm', 'Bổ sung đề nghị'], ['thanh-toan', 'Đề nghị thanh toán', 'Bổ sung đề nghị thanh toán'], ['tam-ung', 'Đề nghị tạm ứng', 'Bổ sung đề nghị tạm ứng']]
 const TWIN_PEOPLE = [['giamdoc', 'Đỗ Minh Quân', 'bgd', 'Giám đốc'], ['tp.mkt', 'Hoàng Thu Hà', 'mkt', 'Trưởng phòng'], ['nv.mkt', 'Vũ Đức Long', 'mkt', 'Nhân viên'], ['nv.kho', 'Bùi Văn Tài', 'kho', 'Nhân viên kho'], ['ketoan', 'Đặng Thị Mai', 'ktoan', 'Kế toán trưởng'], ['tp.kho', 'Ngô Thị Lan', 'mh', 'Trưởng phòng']]
 const TWIN_SINCE = '2026-01-01T00:00:00Z'
-const TWIN_LATER = { 'Unit:mh': '2026-03-01T00:00:00Z', 'Budget:mh:2026': '2026-03-01T00:00:00Z', 'Vendor:NCC-07': '2026-05-01T00:00:00Z' }
+const TWIN_LATER: Record<string, string> = { 'Unit:mh': '2026-03-01T00:00:00Z', 'Budget:mh:2026': '2026-03-01T00:00:00Z', 'Vendor:NCC-07': '2026-05-01T00:00:00Z' }
+type TwinNode = { key: string; kind: string; label: string; props: Record<string, unknown>; source: { kind: string; ref: string | null }; tu: string }
+type TwinEdge = { src: string; dst: string; kind: string }
 const twin = (() => {
-  const nodes = []
-  const edges = []
-  const node = (kind, id, label, props = {}, source = { kind: 'derived', ref: null }) => nodes.push({ key: `${kind}:${id}`, kind, label, props, source, tu: TWIN_LATER[`${kind}:${id}`] ?? TWIN_SINCE })
-  const edge = (src, dst, kind) => edges.push({ src, dst, kind })
+  const nodes: TwinNode[] = []
+  const edges: TwinEdge[] = []
+  const node = (kind: string, id: string, label: string, props: Record<string, unknown> = {}, source: { kind: string; ref: string | null } = { kind: 'derived', ref: null }) => nodes.push({ key: `${kind}:${id}`, kind, label, props, source, tu: TWIN_LATER[`${kind}:${id}`] ?? TWIN_SINCE })
+  const edge = (src: string, dst: string, kind: string) => edges.push({ src, dst, kind })
   node('Organization', 'placetflow', 'CÔNG TY CỔ PHẦN PLACETFLOW')
   for (const [code, name] of TWIN_UNITS) {
     node('Unit', code, name, { code }, { kind: 'view', ref: 'ns_don_vi' })
@@ -1307,7 +1357,7 @@ const twin = (() => {
   node('Role', 'ban-giam-doc', 'Ban giám đốc', { code: 'ban-giam-doc' }, { kind: 'keycloak', ref: 'ban-giam-doc' })
   for (const [key, name, supplement] of TWIN_PROCESSES) {
     node('Process', key, name, { key, version: 1, expense: true }, { kind: 'flowable', ref: key })
-    for (const [id, label, review] of [['tpReview', 'Trưởng phòng duyệt', 'Role:tp-mkt'], ['bgdReview', 'Ban Giám đốc duyệt', 'Role:ban-giam-doc'], ['supplement', supplement, null]]) {
+    for (const [id, label, review] of [['tpReview', 'Trưởng phòng duyệt', 'Role:tp-mkt'] as const, ['bgdReview', 'Ban Giám đốc duyệt', 'Role:ban-giam-doc'] as const, ['supplement', supplement, null] as const]) {
       node('Step', `${key}:${id}`, label, { process: key, id, review: review ? 'duyệt' : 'bổ sung' }, { kind: 'flowable', ref: `${key}:${id}` })
       edge(`Process:${key}`, `Step:${key}:${id}`, 'hasStep')
       if (review === 'Role:ban-giam-doc') edge(`Step:${key}:${id}`, review, 'reviewedBy')
@@ -1332,20 +1382,20 @@ const NO_ROLE = 'Chỉ ban giám đốc và quản trị quy trình được dù
 const NO_PARAM = 'Thiếu hoặc sai thông tin'
 const NO_NODE = 'Không tìm thấy mục này trong bản sao số'
 // What `who` may read on `ngay` (a day, or undefined for open rows): the director sees everything, a process admin no budgets.
-function twinRows(who, ngay) {
+function twinRows(who: string, ngay?: string) {
   if (!['lead', 'admin', 'qtdt'].includes(who)) throw apiError(403, { message: NO_ROLE })
   if (ngay !== undefined && !validNgay(ngay)) throw apiError(400, { message: NO_PARAM })
-  const seen = (r) => (ngay === undefined || r.tu.slice(0, 10) <= ngay) && (who === 'lead' || !MONEY_KINDS.has(r.kind))
+  const seen = (r: TwinNode) => (ngay === undefined || r.tu.slice(0, 10) <= ngay) && (who === 'lead' || !MONEY_KINDS.has(r.kind))
   const nodes = twin.nodes.filter(seen)
   const keys = new Set(nodes.map((n) => n.key))
   return { nodes, keys, edges: twin.edges.filter((e) => keys.has(e.src) && keys.has(e.dst)) }
 }
-export const banSaoKhung = (who, ngay) => {
+export const banSaoKhung = (who: string, ngay?: string) => {
   const { nodes, edges } = twinRows(who, ngay)
   const eligible = nodes.filter((n) => FILL.includes(n.kind)).sort((a, b) => FILL.indexOf(a.kind) - FILL.indexOf(b.kind) || a.label.localeCompare(b.label, 'vi') || a.key.localeCompare(b.key))
   const chosen = eligible.slice(0, 150)
   const keys = new Set(chosen.map((n) => n.key))
-  const hidden = (key) => edges.filter((e) => (e.src === key && !keys.has(e.dst)) || (e.dst === key && !keys.has(e.src))).length
+  const hidden = (key: string) => edges.filter((e) => (e.src === key && !keys.has(e.dst)) || (e.dst === key && !keys.has(e.src))).length
   return {
     ngay: ngay ?? null,
     nodes: chosen.map((n) => ({ key: n.key, kind: n.kind, label: n.label, an: hidden(n.key) })),
@@ -1353,8 +1403,8 @@ export const banSaoKhung = (who, ngay) => {
     limited: eligible.length > 150,
   }
 }
-const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
-export const banSaoTim = (who, q = '', loai) => {
+const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+export const banSaoTim = (who: string, q = '', loai?: string) => {
   const { nodes } = twinRows(who)
   const text = q.trim()
   if (text.length < 2 || text.length > 100 || (loai && !(loai in KIND_ORDER))) throw apiError(400, { message: NO_PARAM })
@@ -1364,14 +1414,14 @@ export const banSaoTim = (who, q = '', loai) => {
   return { items: hits.slice(0, 20).map(({ key, kind, label }) => ({ key, kind, label })) }
 }
 const KIND_ORDER = Object.fromEntries([...FILL, 'Request', 'Decision', 'Document', 'Record'].map((k, i) => [k, i]))
-export const banSaoNut = (who, key = '', ngay) => {
+export const banSaoNut = (who: string, key = '', ngay?: string) => {
   const { nodes, keys, edges } = twinRows(who, ngay)
   const n = key.length >= 1 && key.length <= 300 ? nodes.find((x) => x.key === key) : undefined
   if (!n) throw apiError(key.length >= 1 && key.length <= 300 ? 404 : 400, { message: key.length >= 1 && key.length <= 300 ? NO_NODE : NO_PARAM })
-  const label = (k) => nodes.find((x) => x.key === k)
-  const prio = (k) => (['Decision', 'Request', 'Document'].includes(k) ? 1 : 0)
+  const label = (k: string) => nodes.find((x) => x.key === k)
+  const prio = (k: string) => (['Decision', 'Request', 'Document'].includes(k) ? 1 : 0)
   const all = edges.filter((e) => e.src === key || e.dst === key).map((e) => {
-    const other = label(e.src === key ? e.dst : e.src)
+    const other = label(e.src === key ? e.dst : e.src)!
     const reqEdge = other.kind === 'Decision' ? edges.find((re) => re.src === other.key && re.kind === 'on' && keys.has(re.dst)) : null
     const reqNode = reqEdge ? label(reqEdge.dst) : null
     return { canh: e.kind, huong: e.src === key ? 'ra' : 'vao', key: other.key, kind: other.kind, label: reqNode ? `${other.label} — ${reqNode.label}` : other.label }
@@ -1379,8 +1429,8 @@ export const banSaoNut = (who, key = '', ngay) => {
   const links = all.slice(0, 60)
   return { node: { key: n.key, kind: n.kind, label: n.label, props: n.props, nguon: n.source, tu: n.tu }, links, total: all.length, limited: all.length > links.length }
 }
-// A static stand-in for the server's toJsonLd / toNgsiLd (ban-sao.js imports node:crypto, which the browser build cannot); parity.test.js checks its keys.
-export const banSaoXuat = (who, dang, ngay) => {
+// A static stand-in for the server's toJsonLd / toNgsiLd (ban-sao.ts imports node:crypto, which the browser build cannot); parity.test.ts checks its keys.
+export const banSaoXuat = (who: string, dang: string | null, ngay?: string) => {
   twinRows(who, ngay)
   if (dang === 'ngsi') return [{ id: 'urn:ngsi-ld:Organization:placetflow', type: 'Organization', '@context': ['https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld', { Organization: 'http://www.w3.org/ns/org#FormalOrganization' }], name: { type: 'Property', value: 'CÔNG TY CỔ PHẦN PLACETFLOW' } }]
   if (dang !== 'jsonld') throw apiError(400, { message: NO_PARAM })
@@ -1400,21 +1450,21 @@ export const NO_CLAUSE = 'Không tìm thấy Điều nào trong văn bản'
 export const NO_PROCESS = 'Không tìm thấy quy trình'
 export const OTHER_TEAM = 'Quy trình này do nhóm khác quản lý'
 export const BAD_POLICY = 'Thiếu hoặc sai thông tin'
-const PROCESS_NAME = { 'mua-sam': 'Đề nghị mua sắm', 'tam-ung': 'Tạm ứng', 'thanh-toan': 'Thanh toán' }
+const PROCESS_NAME: Record<string, string> = { 'mua-sam': 'Đề nghị mua sắm', 'tam-ung': 'Tạm ứng', 'thanh-toan': 'Thanh toán' }
 // Who manages each process (the BPMN's quanLyNhom); an unknown key has no managers, so any administrator manages it.
-const QC_MANAGERS = { 'mua-sam': ['ctsv'], 'tam-ung': ['ctsv'], 'thanh-toan': ['ctsv'] }
+const QC_MANAGERS: Record<string, string[]> = { 'mua-sam': ['ctsv'], 'tam-ung': ['ctsv'], 'thanh-toan': ['ctsv'] }
 // null: no such process. A process the processes page knows (ADMIN_PROCESSES) keeps its own managers.
-const managersOf = (key) => QC_MANAGERS[key] ?? adminProcess(key)?.managers ?? null
+const managersOf = (key: string): string[] | null => QC_MANAGERS[key] ?? adminProcess(key)?.managers ?? null
 // The real routes' order: unknown process 404, someone else's 403.
-const mustManage = (who, key) => {
+const mustManage = (who: string, key: string): void => {
   const m = managersOf(key)
   if (!m) throw apiError(404, { message: NO_PROCESS })
   if (!manages(who, m)) throw apiError(403, { message: OTHER_TEAM })
 }
-const canSee = (who, key) => !isAdmin(who) || manages(who, managersOf(key) ?? [])
-const RUNNING = { 'mua-sam': 3, 'tam-ung': 1, 'thanh-toan': 0 }
-const bamOf = (s) => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(16).padStart(8, '0').repeat(4) }
-const V1 = [
+const canSee = (who: string, key: string): boolean => !isAdmin(who) || manages(who, managersOf(key) ?? [])
+const RUNNING: Record<string, number> = { 'mua-sam': 3, 'tam-ung': 1, 'thanh-toan': 0 }
+const bamOf = (s: string): string => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)!) >>> 0; return h.toString(16).padStart(8, '0').repeat(4) }
+const V1: [string, string, string][] = [
   ['Điều 1', 'Phạm vi áp dụng', 'Quy chế áp dụng cho mọi khoản chi nội bộ.'],
   ['Điều 2', 'Định mức chi', 'Mỗi phòng chi trong định mức năm được giao.'],
   ['Điều 3', 'Chia nhỏ khoản chi', 'Không chia nhỏ khoản chi để né ngưỡng phê duyệt.'],
@@ -1422,9 +1472,12 @@ const V1 = [
   ['Điều 5', 'Chứng từ', 'Mỗi khoản chi phải có chứng từ hợp lệ.'],
   ['Điều 6', 'Tạm ứng', 'Tạm ứng phải hoàn ứng trong 30 ngày.'],
 ]
-const clause = ([ref, tieu_de, noi_dung], i) => ({ ref, thu_tu: i + 1, tieu_de, noi_dung, bam: bamOf(noi_dung) })
-const cand = (loai, quyTrinh, dich, label, text) => ({ id: `${loai}:${quyTrinh}:${dich}`, loai, quyTrinh, dich, label, text, bam: bamOf(text) })
-export const quyCheCandidates = (quyTrinh) => {
+type MockClause = { ref: string; thu_tu: number; tieu_de: string; noi_dung: string; bam: string }
+type MockPolicyLink = { ref: string; loai: string; quyTrinh: string; quyTrinhTen: string; dich: string; nhan: string; trangThai: string; nguon: string; lyDo: string | null; tinhTrang: string | null }
+export type MockQuyCheStore = { ma: string; ten: string; at: string; versions: Record<number, MockClause[]>; links: MockPolicyLink[] }
+const clause = ([ref, tieu_de, noi_dung]: [string, string, string], i: number): MockClause => ({ ref, thu_tu: i + 1, tieu_de, noi_dung, bam: bamOf(noi_dung) })
+const cand = (loai: string, quyTrinh: string, dich: string, label: string, text: string) => ({ id: `${loai}:${quyTrinh}:${dich}`, loai, quyTrinh, dich, label, text, bam: bamOf(text) })
+export const quyCheCandidates = (quyTrinh: string) => {
   const name = PROCESS_NAME[quyTrinh] ?? quyTrinh
   return [
     cand('luat', quyTrinh, 'cap-duyet#r4', `${name}: cấp duyệt · r4 · Vượt ngưỡng Trưởng phòng được duyệt`, 'cap duyet vuot nguong truong phong duoc duyet'),
@@ -1432,50 +1485,50 @@ export const quyCheCandidates = (quyTrinh) => {
     cand('buoc', quyTrinh, 'tpReview', 'Bước Trưởng phòng duyệt', 'buoc truong phong duyet'),
   ]
 }
-const link = (ref, quyTrinh, i, trangThai, nguon, tinhTrang = 'ok', lyDo = null) => {
+const link = (ref: string, quyTrinh: string, i: number, trangThai: string, nguon: string, tinhTrang: string | null = 'ok', lyDo: string | null = null): MockPolicyLink => {
   const c = quyCheCandidates(quyTrinh)[i]
   return { ref, loai: c.loai, quyTrinh, quyTrinhTen: PROCESS_NAME[quyTrinh] ?? quyTrinh, dich: c.dich, nhan: c.label, trangThai, nguon, lyDo, tinhTrang }
 }
-export const quyCheSeed = () => ({
+export const quyCheSeed = (): MockQuyCheStore => ({
   ma: 'quy-che-chi-tieu', ten: 'Quy chế chi tiêu nội bộ', at: ago(12), versions: { 1: V1.map(clause) },
   links: [link('Điều 2', 'mua-sam', 1, 'dong-y', 'nguoi'), link('Điều 3', 'mua-sam', 2, 'dong-y', 'nguoi'), link('Điều 4', 'mua-sam', 0, 'dong-y', 'nguoi'), link('Điều 4', 'mua-sam', 2, 'dong-y', 'nguoi'), link('Điều 4', 'tam-ung', 0, 'dong-y', 'nguoi'), link('Điều 6', 'tam-ung', 1, 'dong-y', 'nguoi'), link('Điều 5', 'tam-ung', 0, 'de-xuat', 'tu-khoa', 'ok', 'Dùng chung các từ: chứng từ, ngưỡng')],
 })
 
-const latest = (s) => Math.max(...Object.keys(s.versions).map(Number))
-const reads = (who) => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
-const need = (who, store, ma, write) => {
+const latest = (s: MockQuyCheStore): number => Math.max(...Object.keys(s.versions).map(Number))
+const reads = (who: string): boolean => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
+const need = (who: string, store: MockQuyCheStore, ma: string | null, write: boolean): void => {
   if (write ? !isAdmin(who) : !reads(who)) throw apiError(403, { message: write ? NOT_ADMIN : NO_POLICY_VIEW })
   if (ma && ma !== store.ma) throw apiError(404, { message: NO_POLICY })
 }
 // The links a viewer sees: all for a leader, else those of processes they manage.
-const view = ({ ref, ...l }) => ({ ...l, tinhTrang: l.trangThai === 'dong-y' ? l.tinhTrang : null })
-const seen = (who, store, ref) => store.links.filter((l) => l.ref === ref && canSee(who, l.quyTrinh)).map(view)
-const unenforced = (s, v) => s.versions[v].map((c) => c.ref).filter((r) => !s.links.some((l) => l.ref === r && l.trangThai === 'dong-y' && l.tinhTrang !== 'mat'))
-export const quyCheList = (who, store) => {
+const view = ({ ref, ...l }: MockPolicyLink) => ({ ...l, tinhTrang: l.trangThai === 'dong-y' ? l.tinhTrang : null })
+const seen = (who: string, store: MockQuyCheStore, ref: string) => store.links.filter((l) => l.ref === ref && canSee(who, l.quyTrinh)).map(view)
+const unenforced = (s: MockQuyCheStore, v: number): string[] => s.versions[v].map((c) => c.ref).filter((r) => !s.links.some((l) => l.ref === r && l.trangThai === 'dong-y' && l.tinhTrang !== 'mat'))
+export const quyCheList = (who: string, store: MockQuyCheStore) => {
   need(who, store, null, false)
   const v = latest(store)
   return { items: [{ ma: store.ma, ten: store.ten, phienBan: v, soDieu: store.versions[v].length, chuaThucThi: unenforced(store, v).length, at: store.at }] }
 }
 // The policy simulation. The seed links Điều 2 (định mức) and Điều 4 (thẩm quyền) to approval-level rows, so those two can
 // be simulated; the answer is fixed sample numbers, moved only by Marketing's threshold.
-const SIMULABLE = { 'Điều 2': ['hanMuc'], 'Điều 4': ['nguong'] }
+const SIMULABLE: Record<string, ('hanMuc' | 'nguong')[]> = { 'Điều 2': ['hanMuc'], 'Điều 4': ['nguong'] }
 const SIM_UNITS = [
   { donVi: 'mkt', ten: 'Phòng Marketing', nguong: 5e6, hanMuc: 600e6 }, { donVi: 'kd', ten: 'Phòng Kinh doanh', nguong: 5e6, hanMuc: 200e6 },
   { donVi: 'kho', ten: 'Kho vận', nguong: 3e6, hanMuc: 300e6 },
 ]
 const NO_SIM = 'Điều này chưa nối với dòng luật nào mô phỏng được'
-const amountIn = (text) => (text.match(/(\d{1,3}(?:\.\d{3})+)\s*đồng/) ?? [])[1]?.replace(/\./g, '')
-const simNeed = (who, store, ma, ref) => {
+const amountIn = (text: string): string | undefined => (text.match(/(\d{1,3}(?:\.\d{3})+)\s*đồng/) ?? [])[1]?.replace(/\./g, '')
+const simNeed = (who: string, store: MockQuyCheStore, ma: string, ref: string | null | undefined): void => {
   need(who, store, ma, false)
-  if (!SIMULABLE[ref]) throw apiError(400, { message: NO_SIM })
+  if (!SIMULABLE[ref!]) throw apiError(400, { message: NO_SIM })
 }
-export const quyCheMoPhongForm = (who, store, ma, ref) => {
+export const quyCheMoPhongForm = (who: string, store: MockQuyCheStore, ma: string, ref: string | null) => {
   simNeed(who, store, ma, ref)
   const v = latest(store)
-  const textOf = (n) => store.versions[n]?.find((c) => c.ref === ref)?.noi_dung ?? ''
+  const textOf = (n: number) => store.versions[n]?.find((c) => c.ref === ref)?.noi_dung ?? ''
   const [cu, moi] = [amountIn(textOf(v - 1)), amountIn(textOf(v))].map(Number)
   const goiY = v > 1 && cu && moi && cu !== moi ? { cu, moi, tuPhienBan: v - 1 } : null
-  const levers = SIMULABLE[ref]
+  const levers = SIMULABLE[ref!]
   return { ref, nam: 2026, phienBan: v, levers, goiY,
     donVi: SIM_UNITS.map((u) => ({ ...u, goiY: goiY && u[levers[0]] === goiY.cu ? { [levers[0]]: goiY.moi } : {} })) }
 }
@@ -1483,7 +1536,7 @@ const SIM_MOVES = [
   { key: 'Request:import:TC-0412', ngay: '2026-03-12', donVi: 'Phòng Marketing', noiDung: 'Quảng cáo · 12/03/2026', soTien: 4_500_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt ngưỡng Trưởng phòng được duyệt' },
   { key: 'Request:import:TC-0518', ngay: '2026-05-18', donVi: 'Phòng Marketing', noiDung: 'Sự kiện · 18/05/2026', soTien: 3_800_000, tu: 'truong-phong', den: 'ban-giam-doc', lyDo: 'Vượt ngưỡng Trưởng phòng được duyệt' },
 ]
-export const quyCheMoPhong = (who, store, ma, body) => {
+export const quyCheMoPhong = (who: string, store: MockQuyCheStore, ma: string, body: { ref?: string; thayDoi?: { donVi: string; nguong?: number; hanMuc?: number }[] }) => {
   simNeed(who, store, ma, body?.ref)
   if (!Array.isArray(body.thayDoi) || !body.thayDoi.every((c) => SIM_UNITS.some((u) => u.donVi === c.donVi))) throw apiError(400, { message: BAD_POLICY })
   const head = body.thayDoi.find((c) => c.donVi === 'mkt')?.nguong ?? 5e6
@@ -1491,7 +1544,7 @@ export const quyCheMoPhong = (who, store, ma, body) => {
   return { ref: body.ref, nam: 2026, soDeNghi: 38, doiCap: danhSach.length, len: danhSach.length, ve: 0, tien: danhSach.reduce((n, x) => n + x.soTien, 0), vuotDinhMuc: 0,
     theoThang: danhSach.map((x) => ({ thang: x.ngay.slice(0, 7), len: 1, ve: 0 })), danhSach }
 }
-export const quyCheDetail = (who, store, ma, phienBan) => {
+export const quyCheDetail = (who: string, store: MockQuyCheStore, ma: string, phienBan?: string | number | null) => {
   need(who, store, ma, false)
   const n = phienBan == null ? latest(store) : Number(phienBan)
   if (!Number.isInteger(n) || n < 0) throw apiError(400, { message: BAD_POLICY })
@@ -1503,10 +1556,10 @@ export const quyCheDetail = (who, store, ma, phienBan) => {
     chuaThucThi: unenforced(store, n),
   }
 }
-const affected = (who, store, ref) => [...new Set(store.links.filter((l) => l.ref === ref && l.trangThai === 'dong-y' && canSee(who, l.quyTrinh)).map((l) => l.quyTrinh))]
+const affected = (who: string, store: MockQuyCheStore, ref: string) => [...new Set(store.links.filter((l) => l.ref === ref && l.trangThai === 'dong-y' && canSee(who, l.quyTrinh)).map((l) => l.quyTrinh))]
   .map((key) => ({ key, name: PROCESS_NAME[key] ?? key, dangChay: RUNNING[key] ?? 0 }))
-export const quyCheDiff = (old, now) => {
-  const by = (list) => new Map(list.map((c) => [c.ref, c]))
+export const quyCheDiff = (old: MockClause[], now: MockClause[]) => {
+  const by = (list: MockClause[]) => new Map(list.map((c) => [c.ref, c]))
   const a = by(old)
   const b = by(now)
   const refs = [...new Set([...old.map((c) => c.ref), ...now.map((c) => c.ref)])]
@@ -1516,15 +1569,15 @@ export const quyCheDiff = (old, now) => {
     return { ref, status: !truoc ? 'them' : !sau ? 'bo' : truoc.bam === sau.bam ? 'giu' : 'doi', truoc, sau }
   })
 }
-export const quyCheCompare = (who, store, ma, tu) => {
+export const quyCheCompare = (who: string, store: MockQuyCheStore, ma: string, tu?: string | number | null) => {
   need(who, store, ma, false)
   const den = latest(store)
   const from = tu == null ? den - 1 : Number(tu)
   if (!store.versions[from] || from >= den) throw apiError(400, { message: BAD_POLICY })
-  return { tu: from, den, dieu: quyCheDiff(store.versions[from], store.versions[den]).map((d) => ({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc).tieu_de, anhHuong: d.status === 'doi' || d.status === 'bo' ? affected(who, store, d.ref) : [] })) }
+  return { tu: from, den, dieu: quyCheDiff(store.versions[from], store.versions[den]).map((d) => ({ ref: d.ref, status: d.status, tieuDe: (d.sau ?? d.truoc)!.tieu_de, anhHuong: d.status === 'doi' || d.status === 'bo' ? affected(who, store, d.ref) : [] })) }
 }
 // A new version: clauses whose text changed turn their confirmed links to "cần xem lại"; the same text is not a new version.
-export const quyCheRegister = (who, store, body) => {
+export const quyCheRegister = (who: string, store: MockQuyCheStore, body: { ten?: unknown; text?: unknown; fileKey?: unknown }) => {
   need(who, store, null, true)
   const text = typeof body.text === 'string' ? body.text : null
   if (typeof body.ten !== 'string' || !body.ten.trim() || (text == null) === (body.fileKey == null) || (text != null && text.length > 200_000)) throw apiError(400, { message: BAD_POLICY })
@@ -1540,31 +1593,31 @@ export const quyCheRegister = (who, store, body) => {
   for (const d of diff) if (d.status === 'doi') for (const l of store.links) if (l.ref === d.ref && l.trangThai === 'dong-y') l.tinhTrang = 'xem-lai'
   return { ma: store.ma, phienBan: n + 1, moi: true, soSanh: diff }
 }
-const known = (store, ref) => store.versions[latest(store)].some((c) => c.ref === ref)
-export const quyCheDeXuat = (who, store, ma, body) => {
+const known = (store: MockQuyCheStore, ref: string | undefined): boolean => store.versions[latest(store)].some((c) => c.ref === ref)
+export const quyCheDeXuat = (who: string, store: MockQuyCheStore, ma: string, body: { ref?: string }) => {
   need(who, store, ma, true)
   if (!known(store, body?.ref)) throw apiError(400, { message: BAD_POLICY })
   for (const q of ['mua-sam', 'tam-ung']) {
     const c = quyCheCandidates(q)[0]
     if (!canSee(who, q) || store.links.some((l) => l.ref === body.ref && l.quyTrinh === q && l.dich === c.dich)) continue
-    store.links.push({ ref: body.ref, loai: c.loai, quyTrinh: q, quyTrinhTen: PROCESS_NAME[q], dich: c.dich, nhan: c.label, trangThai: 'de-xuat', nguon: 'tu-khoa', lyDo: 'Dùng chung các từ: duyệt, ngưỡng', tinhTrang: null })
+    store.links.push({ ref: body.ref!, loai: c.loai, quyTrinh: q, quyTrinhTen: PROCESS_NAME[q], dich: c.dich, nhan: c.label, trangThai: 'de-xuat', nguon: 'tu-khoa', lyDo: 'Dùng chung các từ: duyệt, ngưỡng', tinhTrang: null })
   }
-  return { lienKet: seen(who, store, body.ref) }
+  return { lienKet: seen(who, store, body.ref!) }
 }
-export const quyCheLink = (who, store, ma, body) => {
+export const quyCheLink = (who: string, store: MockQuyCheStore, ma: string, body: { ref?: string; loai?: string; quyTrinh?: string; dich?: string; trangThai?: string }) => {
   need(who, store, ma, true)
-  const ok = known(store, body?.ref) && ['luat', 'buoc'].includes(body.loai) && typeof body.quyTrinh === 'string' && typeof body.dich === 'string' && ['dong-y', 'tu-choi'].includes(body.trangThai)
+  const ok = known(store, body?.ref) && ['luat', 'buoc'].includes(body.loai!) && typeof body.quyTrinh === 'string' && typeof body.dich === 'string' && ['dong-y', 'tu-choi'].includes(body.trangThai!)
   if (!ok) throw apiError(400, { message: BAD_POLICY })
-  mustManage(who, body.quyTrinh)
+  mustManage(who, body.quyTrinh!)
   const mine = store.links.find((l) => l.ref === body.ref && l.loai === body.loai && l.quyTrinh === body.quyTrinh && l.dich === body.dich)
-  const c = quyCheCandidates(body.quyTrinh).find((x) => x.dich === body.dich)
+  const c = quyCheCandidates(body.quyTrinh!).find((x) => x.dich === body.dich)
   // As the route: a target that is not a candidate can only be dismissed, never added or confirmed.
   if (!c && !(mine && body.trangThai === 'tu-choi')) throw apiError(400, { message: BAD_POLICY })
   if (mine) Object.assign(mine, { trangThai: body.trangThai, nguon: 'nguoi', tinhTrang: 'ok' })
-  else store.links.push({ ref: body.ref, loai: body.loai, quyTrinh: body.quyTrinh, quyTrinhTen: PROCESS_NAME[body.quyTrinh] ?? body.quyTrinh, dich: body.dich, nhan: c?.label ?? body.dich, trangThai: body.trangThai, nguon: 'nguoi', lyDo: null, tinhTrang: 'ok' })
-  return { lienKet: seen(who, store, body.ref) }
+  else store.links.push({ ref: body.ref!, loai: body.loai!, quyTrinh: body.quyTrinh!, quyTrinhTen: PROCESS_NAME[body.quyTrinh!] ?? body.quyTrinh!, dich: body.dich!, nhan: c?.label ?? body.dich!, trangThai: body.trangThai!, nguon: 'nguoi', lyDo: null, tinhTrang: 'ok' })
+  return { lienKet: seen(who, store, body.ref!) }
 }
-export const quyCheUngVien = (who, quyTrinh) => {
+export const quyCheUngVien = (who: string, quyTrinh: string | null) => {
   if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
   if (!quyTrinh) throw apiError(400, { message: BAD_POLICY })
   mustManage(who, quyTrinh)
@@ -1578,29 +1631,29 @@ export const NO_USE = 'Chỉ ban giám đốc và quản trị quy trình đư�
 export const NO_PROCESS_TD = 'Không tìm thấy quy trình này'
 export const NO_VERSION = 'Không tìm thấy phiên bản này'
 export const ONE_VERSION = 'Chỉ có một phiên bản, chưa có gì để so'
-const TD_VERSIONS = { 'mua-sam': 2, 'tam-ung': 1, 'thanh-toan': 1 }
-const tdAllowed = (who) => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
+const TD_VERSIONS: Record<string, number> = { 'mua-sam': 2, 'tam-ung': 1, 'thanh-toan': 1 }
+const tdAllowed = (who: string): boolean => isAdmin(who) || rolesOf(who).includes('ban-giam-doc')
 // The real routes' order: not allowed 403, unknown 404, another team's 403.
-const tdMust = (who, key) => {
+const tdMust = (who: string, key: string): void => {
   if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
   if (!(key in TD_VERSIONS)) throw apiError(404, { message: NO_PROCESS_TD })
   if (!canSee(who, key)) throw apiError(403, { message: OTHER_TEAM })
 }
-export const thayDoiList = (who) => {
+export const thayDoiList = (who: string) => {
   if (!tdAllowed(who)) throw apiError(403, { message: NO_USE })
   return { processes: Object.keys(TD_VERSIONS).filter((key) => canSee(who, key)).map((key) => ({
     key, name: PROCESS_NAME[key], phienBan: TD_VERSIONS[key], phienBanCu: Array.from({ length: TD_VERSIONS[key] - 1 }, (_, i) => TD_VERSIONS[key] - 1 - i), dangChay: RUNNING[key] ?? 0,
   })) }
 }
-const tdNames = { 'bat-dau': 'Bắt đầu', 'ket-thuc': 'Kết thúc', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', supplement: 'Bổ sung đề nghị' }
-const tdGroups = { tpReview: [{ ma: '${cb_nhom_truong_don_vi}', ten: 'Theo dữ liệu: cb_nhom_truong_don_vi' }], bgdReview: [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }], supplement: [{ ma: '${initiator}', ten: 'Người gửi' }] }
-const tdNext = { tpReview: ['supplement', 'bgdReview', 'ket-thuc'], bgdReview: ['supplement', 'bgdReview', 'ket-thuc'], supplement: ['tpReview', 'bgdReview'] }
-const tdSide = (id, over = {}) => ({ ten: tdNames[id], nhom: tdGroups[id], tiepTheo: tdNext[id].map((n) => ({ id: n, ten: tdNames[n] })), ...over })
+const tdNames: Record<string, string> = { 'bat-dau': 'Bắt đầu', 'ket-thuc': 'Kết thúc', tpReview: 'Trưởng phòng duyệt', bgdReview: 'Ban Giám đốc duyệt', supplement: 'Bổ sung đề nghị' }
+const tdGroups: Record<string, { ma: string; ten: string }[]> = { tpReview: [{ ma: '${cb_nhom_truong_don_vi}', ten: 'Theo dữ liệu: cb_nhom_truong_don_vi' }], bgdReview: [{ ma: 'ban-giam-doc', ten: 'ban-giam-doc' }], supplement: [{ ma: '${initiator}', ten: 'Người gửi' }] }
+const tdNext: Record<string, string[]> = { tpReview: ['supplement', 'bgdReview', 'ket-thuc'], bgdReview: ['supplement', 'bgdReview', 'ket-thuc'], supplement: ['tpReview', 'bgdReview'] }
+const tdSide = (id: string, over: Record<string, unknown> = {}) => ({ ten: tdNames[id], nhom: tdGroups[id], tiepTheo: tdNext[id].map((n) => ({ id: n, ten: tdNames[n] })), ...over })
 const TD_STEPS = ['tpReview', 'bgdReview', 'supplement']
-const TD_WAITING = { tpReview: 2, bgdReview: 1, supplement: 0 }
+const TD_WAITING: Record<string, number> = { tpReview: 2, bgdReview: 1, supplement: 0 }
 // mua-sam's cấp duyệt table: the head row r4 moves its threshold, the Điều 4 link needs another look.
 const TD_ROW = { id: 'r4', text: 'nguong_truong_phong < soTien → ban-giam-doc · Vượt ngưỡng Trưởng phòng được duyệt' }
-const tdImpact = (draft, limited) => {
+const tdImpact = (draft: boolean, limited?: boolean) => {
   const stepRows = TD_STEPS.map((id) => {
     const changed = !draft && id === 'tpReview'
     return { id, trangThai: changed ? 'doi' : 'giu', doi: changed ? ['ten', 'nhom'] : [], ten: tdNames[id], dangCho: TD_WAITING[id],
@@ -1625,15 +1678,15 @@ const tdImpact = (draft, limited) => {
     limited: !!limited,
   }
 }
-const tdInt = (v) => (/^\d{1,6}$/.test(String(v)) && Number(v) >= 1 ? Number(v) : null)
+const tdInt = (v: unknown): number | null => (/^\d{1,6}$/.test(String(v)) && Number(v) >= 1 ? Number(v) : null)
 // Two deployed versions (tu < den; defaults den = latest, tu = den − 1) or, with `draft`, the canvas draft against the latest.
-export const thayDoiCompare = (who, key, { tu, den, draft, limited } = {}) => {
+export const thayDoiCompare = (who: string, key: string, { tu, den, draft, limited }: { tu?: string | number | null; den?: string | number | null; draft?: { baseVersion?: number; graph?: CanvasGraph | { format?: string } } | null; limited?: boolean } = {}) => {
   tdMust(who, key)
   const latest = TD_VERSIONS[key]
   if (draft) {
     if (!isAdmin(who)) throw apiError(403, { message: NOT_ADMIN })
-    if (!Number.isSafeInteger(draft.baseVersion) || draft.baseVersion < 1 || draft.graph?.format !== 'placetflow-canvas/1') throw apiError(400, { message: BAD_POLICY })
-    return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: latest }, sau: { loai: 'nhap', baseVersion: draft.baseVersion, cu: draft.baseVersion < latest }, ...tdImpact(true, limited) }
+    if (!Number.isSafeInteger(draft.baseVersion) || draft.baseVersion! < 1 || draft.graph?.format !== 'placetflow-canvas/1') throw apiError(400, { message: BAD_POLICY })
+    return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: latest }, sau: { loai: 'nhap', baseVersion: draft.baseVersion, cu: draft.baseVersion! < latest }, ...tdImpact(true, limited) }
   }
   const a = tu == null ? null : tdInt(tu)
   const b = den == null ? latest : tdInt(den)
@@ -1645,15 +1698,15 @@ export const thayDoiCompare = (who, key, { tu, den, draft, limited } = {}) => {
   return { key, name: PROCESS_NAME[key], truoc: { loai: 'phien-ban', phienBan: from }, sau: { loai: 'phien-ban', phienBan: b }, ...tdImpact(false, limited) }
 }
 const TD_DESIGNED = [['bat-dau', 'tpReview'], ['bat-dau', 'bgdReview'], ['tpReview', 'supplement'], ['tpReview', 'bgdReview'], ['tpReview', 'ket-thuc'], ['bgdReview', 'supplement'], ['bgdReview', 'bgdReview'], ['bgdReview', 'ket-thuc'], ['supplement', 'tpReview'], ['supplement', 'bgdReview']]
-const TD_TAKEN = { 'bat-dau>tpReview': 4, 'bat-dau>bgdReview': 1, 'tpReview>bgdReview': 2, 'tpReview>supplement': 1, 'tpReview>ket-thuc': 1, 'supplement>tpReview': 1, 'bgdReview>ket-thuc': 3, 'bgdReview>tpReview': 1 }
-export const thayDoiPaths = (who, key, phienBan, { limited } = {}) => {
+const TD_TAKEN: Record<string, number> = { 'bat-dau>tpReview': 4, 'bat-dau>bgdReview': 1, 'tpReview>bgdReview': 2, 'tpReview>supplement': 1, 'tpReview>ket-thuc': 1, 'supplement>tpReview': 1, 'bgdReview>ket-thuc': 3, 'bgdReview>tpReview': 1 }
+export const thayDoiPaths = (who: string, key: string, phienBan?: string | number | null, { limited }: { limited?: boolean } = {}) => {
   tdMust(who, key)
   const latest = TD_VERSIONS[key]
   const v = phienBan == null ? latest : tdInt(phienBan)
   if (!v) throw apiError(400, { message: BAD_POLICY })
   if (v > latest) throw apiError(404, { message: NO_VERSION })
   const used = v === 1 && key === 'mua-sam'
-  const edge = ([tu, den], so) => ({ tu, den, tuTen: tdNames[tu], denTen: tdNames[den], so })
+  const edge = ([tu, den]: [string, string], so: number) => ({ tu, den, tuTen: tdNames[tu], denTen: tdNames[den], so })
   const taken = used ? Object.entries(TD_TAKEN).map(([k, so]) => { const [tu, den] = k.split('>'); return { ...edge([tu, den], so), thietKe: TD_DESIGNED.some(([x, y]) => x === tu && y === den) } }).sort((p, q) => q.so - p.so || p.tu.localeCompare(q.tu) || p.den.localeCompare(q.den)) : []
   return {
     key, name: PROCESS_NAME[key], phienBan: v,
@@ -1717,7 +1770,8 @@ export const suyLuanKetQua = () => ({
 
 // GET /api/admin/lien-thong/nguon: two active vendor sources (only one is master), a waiting one and a CSV link; one budget unit is off.
 export const lienThongNguon = () => {
-  const reg = (view, nhan, extra) => ({ view, nhan, phong_ban: 'Phòng Tài chính', thuc_the: 'Vendor', khoa: null, don_vi: 'TC', ca_nhan: false, goc: [], ...extra })
+  const reg = (view: string, nhan: string, extra: { khoa?: string | null; khai_niem: Record<string, string>; goc?: string[]; trang_thai: string; returned?: unknown }) =>
+    ({ view, nhan, phong_ban: 'Phòng Tài chính', thuc_the: 'Vendor', khoa: null as string | null, don_vi: 'TC', ca_nhan: false, goc: [] as string[], ...extra })
   const sources = [
     reg('ncc_hop_dong', 'Hợp đồng nhà cung cấp', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode' }, goc: ['Vendor.taxCode'], trang_thai: 'hoat-dong' }),
     reg('ncc_thanh_toan', 'Thanh toán nhà cung cấp', { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', stk: 'Vendor.bankAccount' }, trang_thai: 'hoat-dong' }),
@@ -1742,8 +1796,13 @@ export const lienThongNguon = () => {
   }
 }
 
-// --- Plugins (admin page "Plugin"): the rows of GET /api/admin/plugins, in the shape of server/plugins/routes.js. ---
-export const pluginMstCheck = () => ({
+// --- Plugins (admin page "Plugin"): the rows of GET /api/admin/plugins, in the shape of server/plugins/routes.ts. ---
+export type MockPluginItem = {
+  id: string; version: string; enabled: boolean; installed_by: string; updated_at: string; manifest: PluginManifest;
+  usedBy: { key: string; name: string }[];
+  runs: { id: number; plugin_id: string; version: string; job_id: string; outcome: string; port: string | null; message: string | null; at: string }[];
+}
+export const pluginMstCheck = (): MockPluginItem => ({
   id: 'mst-check', version: '1.0.0', enabled: true, installed_by: 'admin', updated_at: new Date(Date.now() - 86_400_000).toISOString(),
   manifest: {
     schema: 1, id: 'mst-check', version: '1.0.0', license: 'Apache-2.0', title: 'Kiểm tra mã số thuế', description: 'Kiểm chữ số kiểm tra của mã số thuế doanh nghiệp',
@@ -1753,4 +1812,4 @@ export const pluginMstCheck = () => ({
   usedBy: [{ key: 'kiem-tra-doanh-nghiep', name: 'Kiểm tra doanh nghiệp' }],
   runs: [{ id: 2, plugin_id: 'mst-check', version: '1.0.0', job_id: 'j2', outcome: 'done', port: 'valid', message: null, at: new Date(Date.now() - 3_600_000).toISOString() }],
 })
-export const pluginSecret = () => `mock-${'x7Kq2'.repeat(6)}`
+export const pluginSecret = (): string => `mock-${'x7Kq2'.repeat(6)}`

@@ -2,7 +2,6 @@
 <!-- Bordered card: the container of every screen. `flush` drops the body padding so a table can fill it. `stickyFooter`
      pins the footer to the bottom of a phone screen (below 760px), for a decision bar; the page leaves room for it. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { inject, useId } from 'vue'
 import { card } from './classes.ts'
 

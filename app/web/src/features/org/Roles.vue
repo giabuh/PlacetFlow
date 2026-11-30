@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Role labels for quan-tri-he-thong (App.vue, and the BFF again): holder counts, add, rename, name roles that have no label. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, reactive, computed, inject, watch, onMounted } from 'vue'
+import type { RoleAdminResponse, RoleAdminRow } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
 import { RUN, RELOAD } from '../../core/run.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
@@ -16,15 +17,17 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 
-defineProps({ busy: String })
-const run = inject(RUN)
+type RoleFormMode = 'add' | 'edit' | 'name'
 
-const rows = ref([])
-const unlabeled = ref([])
+defineProps({ busy: String })
+const run = inject(RUN)!
+
+const rows = ref<RoleAdminRow[]>([])
+const unlabeled = ref<string[]>([])
 const loaded = ref(false)
 
 const load = () => run('Đang tải…', async () => {
-  const answer = await api('/role-admin')
+  const answer = await api<RoleAdminResponse>('/role-admin')
   rows.value = answer.rows
   unlabeled.value = answer.unlabeled
   loaded.value = true
@@ -42,14 +45,14 @@ const unlabeledColumns = [
   { key: 'actions', label: 'Thao tác', actions: true },
 ]
 const unlabeledRows = computed(() => unlabeled.value.map((ma) => ({ ma })))
-const kindLabel = (r) => (r.kind === 'unit' ? `Của ${t('donVi')} ${r.phong_ban || r.unit}` : r.kind === 'system' ? 'Hệ thống' : 'Tự tạo')
+const kindLabel = (r: RoleAdminRow) => (r.kind === 'unit' ? `Của ${t('donVi')} ${r.phong_ban || r.unit}` : r.kind === 'system' ? 'Hệ thống' : 'Tự tạo')
 
 // --- add / rename / name ---
 const form = reactive({ ma: '', ten: '', phong_ban: '' })
-const editing = ref(null) // 'add' | 'edit' | 'name' | null
+const editing = ref<RoleFormMode | null>(null) // 'add' | 'edit' | 'name' | null
 const formError = ref('')
 
-function openForm(mode, row) {
+function openForm(mode: RoleFormMode, row?: { ma: string; ten?: string; phong_ban?: string }) {
   Object.assign(form, { ma: row?.ma ?? '', ten: row?.ten ?? '', phong_ban: row?.phong_ban ?? '' })
   formError.value = ''
   editing.value = mode
@@ -61,8 +64,8 @@ const save = () => run('Đang lưu…', async () => {
   try {
     await (adding ? api('/role-admin', { method: 'POST', body }) : api(`/role-admin/${encodeURIComponent(form.ma)}`, { method: 'PUT', body }))
   } catch (e) {
-    formError.value = e.message
-    if (e.status === 404) await load() // the role is gone: show what is there now
+    formError.value = (e as Error).message
+    if ((e as ApiError).status === 404) await load() // the role is gone: show what is there now
     return
   }
   editing.value = null
@@ -71,7 +74,7 @@ const save = () => run('Đang lưu…', async () => {
 })
 
 onMounted(load)
-watch(inject(RELOAD), load)
+watch(inject(RELOAD)!, load)
 </script>
 
 <template>

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mergeFiles, missingFiles, isInstalled, stepStates, reach } from '../pack.ts'
+import { mergeFiles, missingFiles, isInstalled, stepStates, reach, type DrawingEntry } from '../pack.ts'
 
-const f = (name, content = '') => ({ name, content })
+const f = (name: string, content = '') => ({ name, content })
 const both = [f('don-vi.csv'), f('nhan-vien.csv')]
 
 test('picking again adds files, and the same name replaces the old one whatever its case', () => {
@@ -58,11 +57,11 @@ test('the work is kept in the browser per user and shared by its tabs, never wit
   assert.match(settings, /const \{ tab \} = kept/)
   const { kept, keepInBrowser, restore } = await import('../pack.ts')
   const store = new Map([['placetflow-goi:an', JSON.stringify({ files: [{ name: 'don-vi.csv', content: 'x' }], tab: 'pack', table: 'people' })]])
-  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) }
   keepInBrowser(storage, 'an')
   assert.deepEqual([kept.files.value.length, kept.tab.value, kept.table.value], [1, 'pack', 'people'], 'a reload or another tab finds the work')
   kept.result.value = { ok: true, done: ['Đơn vị: 6'], accounts: [{ ma: 'lx.son', hoTen: 'Sơn', matKhau: 'bi-mat-1' }] }
-  const saved = store.get('placetflow-goi:an')
+  const saved = store.get('placetflow-goi:an')!
   assert.match(saved, /Đơn vị: 6/)
   assert.doesNotMatch(saved, /bi-mat-1|lx\.son/, 'the passwords are never written')
   assert.equal(kept.result.value.accounts.length, 1, 'this tab still shows them')
@@ -73,7 +72,7 @@ test('the work is kept in the browser per user and shared by its tabs, never wit
 
 test('a suggestion card follows its canvas tab forward only: opened, drawn, deployed', async () => {
   const { noteDrawing } = await import('../pack.ts')
-  const drawing = { 'Tạm ứng': { id: 'a', state: 'opened' }, 'Mua sắm': { id: 'b', state: 'opened' } }
+  const drawing: Record<string, DrawingEntry> = { 'Tạm ứng': { id: 'a', state: 'opened' }, 'Mua sắm': { id: 'b', state: 'opened' } }
   assert.equal(noteDrawing(drawing, { id: 'zz', state: 'drawn' }), false, 'a tab of another page')
   assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn', name: 'Tạm ứng chuyến xe' }), true)
   assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn', todo: ['Hãy chọn nhóm được gửi'] }), true, 'the same state updates what is left')

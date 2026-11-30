@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (soDienThoai) => handle({ inputs: { soDienThoai } })
+const run = (soDienThoai: unknown) => handle({ inputs: { soDienThoai } })
 
 test('di động có khoảng trắng', () => assert.deepEqual(run('0912 345 678'), { port: 'hopLe', writes: { soChuan: '0912345678' } }))
 test('đầu +84', () => assert.equal(run('+84 912345678').writes.soChuan, '0912345678'))

@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Builds a VietQR (NAPAS, EMVCo merchant-presented) payload string.
 // Accepts a safe integer or an integer string (config values may arrive as strings); anything else -> null.
-const toLong = (v) => {
+type Job = { config?: Record<string, unknown>; inputs?: Record<string, unknown> }
+
+const toLong = (v: unknown): number | null => {
   if (typeof v === 'number') return Number.isSafeInteger(v) ? v : null
   if (typeof v === 'string' && /^\s*-?\d+\s*$/.test(v)) { const n = Number(v); return Number.isSafeInteger(n) ? n : null }
   return null
 }
 
-const tlv = (tag, value) => tag + String(value.length).padStart(2, '0') + value
+const tlv = (tag: string, value: string): string => tag + String(value.length).padStart(2, '0') + value
 
 // CRC16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, no xor-out.
-export function crc16(s) {
+export function crc16(s: string): string {
   let crc = 0xffff
   for (const b of Buffer.from(s, 'utf8')) {
     crc ^= b << 8
@@ -20,12 +21,12 @@ export function crc16(s) {
   return crc.toString(16).toUpperCase().padStart(4, '0')
 }
 
-export function cleanText(s) {
+export function cleanText(s: unknown): string {
   return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
     .replace(/[^A-Za-z0-9 ]/g, '').replace(/ +/g, ' ').trim().slice(0, 50).trim()
 }
 
-export function handle(job) {
+export function handle(job: Job) {
   const bin = String(job.config?.maNganHang ?? '').trim()
   const tk = String(job.inputs?.soTaiKhoan ?? '').trim()
   const raw = job.inputs?.soTien

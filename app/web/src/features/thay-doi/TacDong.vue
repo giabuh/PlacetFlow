@@ -3,8 +3,8 @@
      The answer of GET /api/thay-doi/:key (two deployed versions) or POST /api/thay-doi/:key/nhap (a canvas draft); shown in
      the canvas deploy confirm and from the process list. canvasLink: offer "Mở khung vẽ" (process admins). -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed } from 'vue'
+import { computed, type PropType } from 'vue'
+import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
 import { routeOf } from '../../core/router.ts'
 import { T, t } from '../../core/terms.ts'
 import UiPanel from '../../ui/UiPanel.vue'
@@ -13,8 +13,11 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import { summary, changeBadge, linkBadge, stepDetail } from './thay-doi.ts'
 
+type VersionSide = { loai: 'phien-ban' | 'nhap'; phienBan?: number; baseVersion?: number; cu?: boolean }
+type ThayDoiImpactView = Omit<ThayDoiImpactResponse, 'truoc' | 'sau'> & { truoc: VersionSide; sau: VersionSide }
+
 // sentence: the summary line (off where the host already shows it, as the deploy confirm does).
-const props = defineProps({ result: Object, canvasLink: Boolean, sentence: { type: Boolean, default: true } })
+const props = defineProps({ result: Object as PropType<ThayDoiImpactView | null>, canvasLink: Boolean, sentence: { type: Boolean, default: true } })
 const line = computed(() => summary(props.result))
 const afterNote = computed(() => (props.result?.sau.loai === 'nhap' ? `bản nháp trên khung vẽ (dựa trên phiên bản ${props.result.sau.baseVersion})` : `phiên bản ${props.result?.sau.phienBan}`))
 const stepCols = [

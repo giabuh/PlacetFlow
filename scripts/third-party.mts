@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Writes docs/THIRD_PARTY_LICENSES.md from app/ and hub/ package-lock.json and the images the compose files and app/Dockerfile name.
 //   node scripts/third-party.mts           rewrite the file
 //   node scripts/third-party.mts --check   exit 1 when the file is not what this script writes (run by CI)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
-const at = (rel) => new URL(`../${rel}`, import.meta.url)
+type LockPkg = { version: string; license?: string; dev?: boolean }
+type PkgInfo = { name: string; version: string; license: string; dev: boolean }
+
+const at = (rel: string): URL => new URL(`../${rel}`, import.meta.url)
 const OUT = 'docs/THIRD_PARTY_LICENSES.md'
 const UNDECLARED = 'không khai báo'
 // Image licences, from each project's own repository. An image missing here is written as UNDECLARED and named on stderr.
-const IMAGE_LICENSES = {
+const IMAGE_LICENSES: Record<string, string> = {
   'pgvector/pgvector': 'PostgreSQL',
   'quay.io/keycloak/keycloak': 'Apache-2.0',
   'curlimages/curl': 'curl',
@@ -25,25 +27,25 @@ const IMAGE_LICENSES = {
   alpine: 'MIT',
 }
 // Plain code-unit order: localeCompare differs between machines, and CI compares the file byte for byte.
-const by = (key) => (a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
-const read = (rel) => readFileSync(at(rel), 'utf8')
+const by = <T,>(key: (x: T) => string) => (a: T, b: T): number => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
+const read = (rel: string): string => readFileSync(at(rel), 'utf8')
 
-const packages = new Map()
-for (const [path, p] of ['app', 'hub'].flatMap((dir) => Object.entries(JSON.parse(read(`${dir}/package-lock.json`)).packages))) {
+const packages = new Map<string, PkgInfo>()
+for (const [path, p] of ['app', 'hub'].flatMap((dir) => Object.entries((JSON.parse(read(`${dir}/package-lock.json`)) as { packages: Record<string, LockPkg> }).packages))) {
   if (!path || packages.has(`${path.slice(path.lastIndexOf('node_modules/') + 13)}@${p.version}`)) continue
   const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
   packages.set(`${name}@${p.version}`, { name, version: p.version, license: p.license ?? UNDECLARED, dev: p.dev === true })
 }
-const images = new Map()
+const images = new Map<string, string>()
 for (const file of ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.yml']) {
   for (const [, ref] of read(file).matchAll(/^\s*image:\s*(\S+)/gm)) images.set(ref, images.get(ref) ?? file)
 }
 for (const [, ref] of read('app/Dockerfile').matchAll(/^FROM\s+(\S+)/gm)) images.set(ref, images.get(ref) ?? 'app/Dockerfile')
-const imageLicense = (ref) => IMAGE_LICENSES[ref.replace(/:[^/:]+$/, '')] ?? UNDECLARED
+const imageLicense = (ref: string): string => IMAGE_LICENSES[ref.replace(/:[^/:]+$/, '')] ?? UNDECLARED
 
 const all = [...packages.values()]
-const table = (list) => list.toSorted(by((p) => `${p.name}@${p.version}`)).map((p) => `| ${p.name} | ${p.version} | ${p.license} |`)
-const counts = Object.entries(Object.groupBy(all, (p) => p.license)).map(([license, list]) => [license, list.length])
+const table = (list: PkgInfo[]): string[] => list.toSorted(by((p) => `${p.name}@${p.version}`)).map((p) => `| ${p.name} | ${p.version} | ${p.license} |`)
+const counts: [string, number][] = Object.entries(Object.groupBy(all, (p) => p.license)).map(([license, list]) => [license, list!.length])
 const text = [
   // REUSE-IgnoreStart
   '<!-- SPDX-License-Identifier: Apache-2.0 -->',
@@ -64,7 +66,7 @@ const text = [
   '',
   '| Giấy phép | Số gói |',
   '|---|---|',
-  ...counts.sort((a, b) => b[1] - a[1] || by(([license]) => license)(a, b)).map(([license, n]) => `| ${license} | ${n} |`),
+  ...counts.sort((a, b) => b[1] - a[1] || by<[string, number]>(([license]) => license)(a, b)).map(([license, n]) => `| ${license} | ${n} |`),
   '',
   '## Thư viện dùng khi chạy máy chủ',
   '',

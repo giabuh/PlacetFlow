@@ -1,22 +1,63 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Regression tests for P1 (completed decision missing its decision black box seal):
 // fault injection at the POST /data/rpc/ghi_hop_den boundary for approvals, rejections,
 // committed-but-response-lost drops, app restarts, mid-flight crashes, zero duplicate side effects,
 // and pending-recovery observability.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
+import type { HopDenPayload, HopDenStore, LogLike } from '../types.ts'
 
-const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
-const list = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex')
+const list = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
 
-function makeBudgetSlice(approvedAmount, version = 1) {
+type LocalVar = { name: string; value: unknown; type?: string; scope?: string }
+type SimTask = { id: string; name: string; taskDefinitionKey: string; processInstanceId: string; processDefinitionId: string; assignee: string | null; group: string }
+type SimHistoricTask = { id: string; processInstanceId: string; taskDefinitionKey: string; endTime: string | null; deleteReason: string | null; variables?: LocalVar[] }
+type SimHopDenRow = HopDenPayload & {
+  seq: number
+  bam: string
+  at: string
+  hash: string
+  noi_dung: {
+    decidedAt?: string
+    troLy?: unknown
+    decider: { name: string }
+    impact: { budget: { approved: number; remaining: number } }
+  }
+}
+type SimState = {
+  version: number
+  slice: ReturnType<typeof makeBudgetSlice>
+  tasks: Map<string, SimTask>
+  historicTasks: Map<string, SimHistoricTask>
+  varsByPid: Map<string, Record<string, unknown>>
+  completes: Array<{ taskId: string; pid: string; decision: unknown; by: unknown; localVars: LocalVar[] }>
+  documents: Array<{ pid: string; taskId: string; by: unknown }>
+  budgetDebits: Array<{ pid: string; amount: unknown }>
+  sliceReads: number
+  historicReads: number
+  hopDenCalls: number
+  hopDenRows: SimHopDenRow[]
+  ledgerEvents: Array<{ seq: number; kind: string; task_id: string; actor: string; at: string; hash: string }>
+  hopDenFault: string | null | ((p: HopDenPayload, calls: number) => string | null)
+  flowableCompleteFault: string | null | ((taskId: string, body: unknown) => string | null)
+  historicSequence: Map<string, Array<'404' | 'open' | 'ok'>>
+  taskLocalVars: Map<string, LocalVar[]>
+  now: () => number
+  nextSeq: number
+}
+type MockUser = { username: string; name: string; roles: string[]; token: string }
+
+function makeBudgetSlice(approvedAmount: number, version = 1) {
   return {
     budget: {
       key: 'Budget:mkt:2026',
@@ -43,7 +84,7 @@ function makeBudgetSlice(approvedAmount, version = 1) {
   }
 }
 
-function makeTempSpool(t) {
+function makeTempSpool(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'placetflow-p1-hopden-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
@@ -52,8 +93,8 @@ function makeTempSpool(t) {
 // Stateful simulated Tier 1 (Flowable + PostgREST/Postgres api.hop_den + ledger + budget/documents).
 // Mirrors real SQL idempotency on api.ghi_hop_den while allowing targeted fault injection right at
 // the /data/rpc/ghi_hop_den boundary (before DB write OR after DB commit before caller receives response).
-function createSimulatedPlatform(overrides = {}) {
-  const state = {
+function createSimulatedPlatform(overrides: Partial<SimState> = {}) {
+  const state: SimState = {
     version: 1,
     slice: makeBudgetSlice(510_000_000, 1), // 90M remaining at decision time
     tasks: new Map(),
@@ -86,7 +127,7 @@ function createSimulatedPlatform(overrides = {}) {
     ...overrides,
   }
 
-  function addTask({ id, pid, title, amount, unit = 'mkt', processKey = 'mua-sam', group = 'tp-mkt' }) {
+  function addTask({ id, pid, title, amount, unit = 'mkt', processKey = 'mua-sam', group = 'tp-mkt' }: { id: string; pid: string; title: string; amount: number; unit?: string; processKey?: string; group?: string }) {
     state.tasks.set(id, {
       id,
       name: 'Trưởng phòng duyệt',
@@ -107,7 +148,7 @@ function createSimulatedPlatform(overrides = {}) {
   }
 
   // Simulates idempotent PostgreSQL api.ghi_hop_den(p jsonb)
-  function commitHopDen(p) {
+  function commitHopDen(p: HopDenPayload) {
     const bam = sha256(JSON.stringify(p.noi_dung))
     const existing = state.hopDenRows.find((r) => r.task_id === p.task_id)
     if (existing) {
@@ -123,14 +164,14 @@ function createSimulatedPlatform(overrides = {}) {
     const at = new Date(state.now()).toISOString()
     const hash = sha256(`ev|${seq}|${p.task_id}|${bam}`)
     state.ledgerEvents.push({ seq, kind: 'quyet-dinh', task_id: p.task_id, actor: p.nguoi, at, hash })
-    state.hopDenRows.push({ seq, ...p, bam, at, hash })
+    state.hopDenRows.push({ seq, ...p, bam, at, hash } as SimHopDenRow)
     return { seq, hash, bam, at }
   }
 
-  const gw = async (_token, path, opts = {}) => {
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     if (path === '/data/rpc/ghi_hop_den') {
       state.hopDenCalls++
-      const p = opts.body?.p
+      const p = (opts.body as { p?: HopDenPayload } | undefined)?.p!
       const fault = typeof state.hopDenFault === 'function' ? state.hopDenFault(p, state.hopDenCalls) : state.hopDenFault
       if (fault === '503') {
         const err = new HttpError(502, 'Nền tảng từ chối yêu cầu')
@@ -151,7 +192,7 @@ function createSimulatedPlatform(overrides = {}) {
       return state.hopDenRows.filter((r) => r.seq === seq)
     }
     if (path === '/data/rpc/kiem_hop_den') {
-      const row = state.hopDenRows.find((r) => r.seq === opts.body?.p?.seq)
+      const row = state.hopDenRows.find((r) => r.seq === (opts.body as { p?: { seq?: number } } | undefined)?.p?.seq)
       if (!row) return null
       return { seq: row.seq, at: row.at, bam_khop: true, so_khop: true, chuoi_khop: true, dau_so: { seq: row.seq, hash: row.hash.slice(0, 32) } }
     }
@@ -172,10 +213,10 @@ function createSimulatedPlatform(overrides = {}) {
         throw err
       }
       if (opts.method === 'POST') {
-        const decision = opts.body.variables.find((v) => v.name === 'decision')?.value
-        const by = opts.body.variables.find((v) => v.name === 'lastApprover')?.value
-        const localVars = opts.body.variables.filter((v) => v.scope === 'local')
-        const globalVars = opts.body.variables.filter((v) => v.scope !== 'local')
+        const decision = (opts.body as { variables: LocalVar[] }).variables.find((v) => v.name === 'decision')?.value
+        const by = (opts.body as { variables: LocalVar[] }).variables.find((v) => v.name === 'lastApprover')?.value
+        const localVars = (opts.body as { variables: LocalVar[] }).variables.filter((v) => v.scope === 'local')
+        const globalVars = (opts.body as { variables: LocalVar[] }).variables.filter((v) => v.scope !== 'local')
         state.completes.push({ taskId: id, pid: task.processInstanceId, decision, by, localVars })
         state.tasks.delete(id)
         const vars = { ...state.varsByPid.get(task.processInstanceId), ...Object.fromEntries(globalVars.map((v) => [v.name, v.value])) }
@@ -208,7 +249,7 @@ function createSimulatedPlatform(overrides = {}) {
     if (path.startsWith('/workflow/history/historic-task-instances?')) {
       state.historicReads++
       const q = new URLSearchParams(path.split('?')[1])
-      const id = q.get('taskId')
+      const id = q.get('taskId')!
       const seq = state.historicSequence.get(id)
       const mode = seq?.length ? seq.shift() : 'ok'
       if (mode === '404') return { data: [] }
@@ -220,7 +261,7 @@ function createSimulatedPlatform(overrides = {}) {
     }
 
     if (path.startsWith('/workflow/history/historic-task-instances/')) {
-      const id = decodeURIComponent(path.split('/').at(-1))
+      const id = decodeURIComponent(path.split('/').at(-1)!)
       const seq = state.historicSequence.get(id)
       const mode = seq?.length ? seq.shift() : 'ok'
       if (mode === '404') throw new HttpError(404, 'Not found')
@@ -233,10 +274,10 @@ function createSimulatedPlatform(overrides = {}) {
     if (path.startsWith('/workflow/history/historic-variable-instances?')) {
       const q = new URLSearchParams(path.split('?')[1])
       if (q.has('taskId')) {
-        const id = q.get('taskId')
+        const id = q.get('taskId')!
         return { data: (state.taskLocalVars.get(id) ?? []).map((v) => ({ taskId: id, variable: v })) }
       }
-      const pid = q.get('processInstanceId')
+      const pid = q.get('processInstanceId')!
       return { data: Object.entries(state.varsByPid.get(pid) ?? {}).map(([name, value]) => ({ variable: { name, value } })) }
     }
 
@@ -245,7 +286,7 @@ function createSimulatedPlatform(overrides = {}) {
     }
 
     if (path.startsWith('/workflow/runtime/process-instances/') && !path.endsWith('/variables')) {
-      const pid = decodeURIComponent(path.split('/').at(-1))
+      const pid = decodeURIComponent(path.split('/').at(-1)!)
       return { id: pid, processDefinitionId: 'mua-sam:1:5', processDefinitionName: 'Mua sắm' }
     }
 
@@ -264,7 +305,7 @@ function createSimulatedPlatform(overrides = {}) {
     }
 
     if (path.startsWith('/workflow/history/historic-process-instances/')) {
-      const pid = decodeURIComponent(path.split('/').at(-1))
+      const pid = decodeURIComponent(path.split('/').at(-1)!)
       return { id: pid, startTime: '2026-11-23T01:00:00.000Z' }
     }
 
@@ -291,8 +332,16 @@ function createSimulatedPlatform(overrides = {}) {
   return { state, addTask, gw }
 }
 
-async function bootApp(t, sim, { spoolDir, user, now = Date.now, hopDenStore, hopDenLog } = {}) {
-  const users = {
+type BootOpts = {
+  spoolDir?: string
+  user?: MockUser
+  now?: () => number
+  hopDenStore?: HopDenStore
+  hopDenLog?: LogLike
+}
+
+async function bootApp(t: TestContext, sim: ReturnType<typeof createSimulatedPlatform>, { spoolDir, user, now = Date.now, hopDenStore, hopDenLog }: BootOpts = {}) {
+  const users: Record<string, MockUser> = {
     'tp.mkt': { username: 'tp.mkt', name: 'Hoàng Thu Hà', roles: ['tp-mkt'], token: 'tok-tp' },
     'nv.mkt': { username: 'nv.mkt', name: 'Vũ Đức Long', roles: ['nhan-vien'], token: 'tok-nv' },
     giamdoc: { username: 'giamdoc', name: 'Đỗ Minh Quân', roles: ['ban-giam-doc'], token: 'tok-gd' },
@@ -306,12 +355,12 @@ async function bootApp(t, sim, { spoolDir, user, now = Date.now, hopDenStore, ho
     bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
     narrateImpact: async () => ({ text: 'Tóm tắt', by: 'template' }),
-    verifyUser: async (header) => {
+    verifyUser: async (header: string | undefined) => {
       const key = header?.replace(/^Bearer\s+/, '')
       if (!key) throw new HttpError(401, 'Chưa đăng nhập')
-      return users[key] ?? activeUser
+      return users[key] as AuthUser ?? activeUser as AuthUser
     },
-    fetch: async (url) => {
+    fetch: async (url: string | URL) => {
       if (String(url).endsWith('/data/')) return { status: 401, ok: false }
       if (String(url).includes('/models')) return { status: 200, ok: true, json: async () => ({ data: [{ id: 'qwen3:4b-instruct' }] }) }
       return { status: 200, ok: true, json: async () => ({}) }
@@ -320,9 +369,9 @@ async function bootApp(t, sim, { spoolDir, user, now = Date.now, hopDenStore, ho
     hopDenStore,
     hopDenNow: now,
     hopDenLog,
-  })
+  } as AppDeps)
   t.after(() => app.close())
-  const call = (method, url, payload, as = 'tp.mkt') =>
+  const call = (method: 'GET' | 'POST', url: string, payload?: string | object, as = 'tp.mkt') =>
     app.inject({ method, url, headers: { authorization: `Bearer ${as}` }, ...(payload !== undefined ? { payload } : {}) })
   return { app, call }
 }
@@ -530,8 +579,8 @@ test('P1 mid-flight crash recovery: seals only matching winner, discards ONLY on
   sim.state.historicTasks.set('task-other-winner', { id: 'task-other-winner', processInstanceId: 'pi-c4', taskDefinitionKey: 'tpReview', endTime: '2026-11-23T03:00:02Z', deleteReason: null })
   await inst1.app.close()
 
-  const warnings = []
-  const fakeLog = { info() {}, warn(obj, msg) { warnings.push({ obj, msg }) }, error() {} }
+  const warnings: Array<{ obj: { task?: string; verifyMisses?: number }; msg?: string }> = []
+  const fakeLog: LogLike = { info() {}, warn(obj: Record<string, unknown> | string, msg?: string) { warnings.push({ obj, msg } as { obj: { task?: string; verifyMisses?: number }; msg?: string }) }, error() {} }
   const inst2 = await bootApp(t, sim, { spoolDir, now, hopDenLog: fakeLog })
   // Before flush, all 4 orphaned staging files are immediately visible as reconciling
   assert.equal((await inst2.call('GET', '/api/hop-den/cho', undefined, 'giamdoc')).json().reconciling, 4)
@@ -559,7 +608,7 @@ test('P1 mid-flight crash recovery: seals only matching winner, discards ONLY on
   assert.equal(after4.items[0].taskId, 'task-unconfirmed')
   assert.equal(after4.items[0].verifyMisses, 4)
   assert.equal(after4.items[0].ageMs, 65_000)
-  assert.ok(warnings.some((w) => w.obj?.task === 'task-unconfirmed' && w.obj?.verifyMisses >= 3), 'repeated misses emit operator warning')
+  assert.ok(warnings.some((w) => w.obj?.task === 'task-unconfirmed' && w.obj?.verifyMisses! >= 3), 'repeated misses emit operator warning')
 })
 
 test('P1 observability access control: /api/hop-den/cho refuses plain staff and scopes process admins to managed processes', async (t) => {
@@ -788,7 +837,7 @@ test('P1 process loops back to same review step (tpReview round 1 vs round 2): r
   // Round 2 is decided by giamdoc (OVERWRITES process-level tpReview_by, lastApprover, decision!)
   assert.equal((await call('POST', '/api/tasks/task-loop-r2', { values: { decision: 'duyet', comment: 'Đã đủ báo giá' } }, 'giamdoc')).statusCode, 200)
   assert.equal(sim.state.hopDenRows.length, 1, 'round 2 sealed immediately')
-  assert.equal(sim.state.varsByPid.get('pi-loop-1').tpReview_by, 'giamdoc', 'process-level variable overwritten by round 2')
+  assert.equal(sim.state.varsByPid.get('pi-loop-1')!.tpReview_by, 'giamdoc', 'process-level variable overwritten by round 2')
 
   // Now Round 1 reconciles -> MUST match task-loop-r1's own task-local attemptId despite round 2 overwriting process vars!
   clock += 5 * 60_000
@@ -857,8 +906,8 @@ test('P1 not-completed empty history 3x + app restart -> 4th read matches hopDen
   sim.addTask({ id: 'task-empty-3x', pid: 'pi-empty-3x', title: 'Lịch sử rỗng 3 lần rồi mới hiện sau restart', amount: 15_000_000 })
   sim.state.historicSequence.set('task-empty-3x', ['404', '404', '404', 'ok'])
 
-  const warnings = []
-  const fakeLog = { info() {}, warn(obj, msg) { warnings.push({ obj, msg }) }, error() {} }
+  const warnings: Array<{ obj: { task?: string; verifyMisses?: number }; msg?: string }> = []
+  const fakeLog: LogLike = { info() {}, warn(obj: Record<string, unknown> | string, msg?: string) { warnings.push({ obj, msg } as { obj: { task?: string; verifyMisses?: number }; msg?: string }) }, error() {} }
   const inst1 = await bootApp(t, sim, { spoolDir, now, hopDenLog: fakeLog })
 
   // Flowable commits decision with task-local hopDenAttemptId, then app loses response (504 -> 502)
@@ -967,8 +1016,8 @@ test('P1 not-completed endTime:null 3x + app restart -> 4th read completes with 
   sim.addTask({ id: 'task-open-3x', pid: 'pi-open-3x', title: 'Lịch sử trả endTime null 3 lần rồi mới xong', amount: 12_000_000 })
   sim.state.historicSequence.set('task-open-3x', ['open', 'open', 'open', 'ok'])
 
-  const warnings = []
-  const fakeLog = { info() {}, warn(obj, msg) { warnings.push({ obj, msg }) }, error() {} }
+  const warnings: Array<{ obj: { task?: string; verifyMisses?: number }; msg?: string }> = []
+  const fakeLog: LogLike = { info() {}, warn(obj: Record<string, unknown> | string, msg?: string) { warnings.push({ obj, msg } as { obj: { task?: string; verifyMisses?: number }; msg?: string }) }, error() {} }
   const inst1 = await bootApp(t, sim, { spoolDir, now, hopDenLog: fakeLog })
 
   const res = await inst1.call('POST', '/api/tasks/task-open-3x', { values: { decision: 'tu-choi', comment: 'Chưa đủ chứng từ' } }, 'tp.mkt')

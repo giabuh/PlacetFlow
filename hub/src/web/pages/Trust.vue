@@ -1,16 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, onMounted } from 'vue'
 import { api } from '../lib/api.ts'
 import CopyLine from '../components/CopyLine.vue'
+import type { TrustResponse } from '../../worker/types.ts'
 
-const t = ref(null)
+const t = ref<TrustResponse>(null as unknown as TrustResponse)
 const state = ref('loading')
 const error = ref('')
 async function load() {
   state.value = 'loading'
-  try { t.value = await api.get('/api/trust'); state.value = 'ok' } catch (e) { error.value = e.message; state.value = 'error' }
+  try { t.value = await api.get<TrustResponse>('/api/trust'); state.value = 'ok' } catch (e) { error.value = (e as Error).message; state.value = 'error' }
 }
 onMounted(load)
 const th = 'bg-paper px-3 py-2 text-left font-semibold text-slate'

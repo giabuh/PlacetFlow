@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { trangOf, factsHoSo, factsTongQuan, docTrang, CHO } from '../ngu-canh.ts'
+import type { BulletinResponseLike, ImpactData } from '../types.ts'
 
 const ID = '07a34093-dcfa-11f1-9bfd-4276d83d2a5f'
 const TASK = { id: ID, name: 'Trưởng phòng duyệt', process: 'Đề nghị tạm ứng', initiator: 'nv.kho',
@@ -10,7 +10,7 @@ const TASK = { id: ID, name: 'Trưởng phòng duyệt', process: 'Đề nghị 
   ai: { verdict: 'hop-le', review: 'Đủ điều kiện theo luật của quy trình.' }, rule: { ok: true },
   linked: [{ name: 'cb', source: 'Hồ sơ nhân viên', department: 'Nhân sự', found: true, fields: [{ label: 'Họ tên', value: 'Bùi Văn Tài' }] },
     { name: 'dm', source: 'Định mức', department: 'Tài chính', found: false }] }
-const IMPACT = { budget: { limit: 400e6, approved: 338_736_000, pending: 3_121_000, amount: 5_200_000, remaining: 52_943_000, runOut: '2026-12-31', yearEnd: '2026-12-31' },
+const IMPACT: ImpactData = { budget: { limit: 400e6, approved: 338_736_000, pending: 3_121_000, amount: 5_200_000, remaining: 52_943_000, runOut: '2026-12-31', yearEnd: '2026-12-31' },
   factors: [{ code: 'budget.usage', dimension: 'budget', level: 'trung-binh', text: 'Nếu duyệt, Ngân sách Kho vận 2026 đã dùng 86%.' },
     { code: 'precedent.insufficient', dimension: 'precedent', level: null, text: 'Chỉ có 2 đề nghị tương tự trong 12 tháng.' },
     { code: 'budget.runOut', dimension: 'budget', level: 'cao', text: 'Hết ngân sách vào khoảng 31/12/2026.' },
@@ -71,7 +71,7 @@ test('Tổng quan: the figures with how they are computed, the quotas, the proce
     quotas: [{ code: 'mkt', unit: 'Phòng Marketing', used: 556_562_000, limit: 600e6, left: 43_438_000 }],
     table: [{ key: 'mua-sam', name: 'Đề nghị mua sắm', running: 3, approved: 18, rejected: 4, avgHours: 15, aiWarnRate: 40 }],
     chart: { kind: 'lines', labels: ['2026-11-09', '2026-11-10'], series: [{ id: 'incoming', label: 'Hồ sơ đến', values: [2, 1] }, { id: 'finished', label: 'Kết thúc', values: [1, 1] }] } }
-  const banTin = { the: [{ key: 'budgetRunOut:mkt:2026', muc: 'chan', so: 14, nhanSo: 'ngày nữa hết ngân sách', ketLuan: 'Phòng Marketing hết ngân sách trước cuối năm', chiTiet: 'Với tốc độ chi …' }] }
+  const banTin: BulletinResponseLike = { the: [{ key: 'budgetRunOut:mkt:2026', muc: 'chan', so: 14, nhanSo: 'ngày nữa hết ngân sách', ketLuan: 'Phòng Marketing hết ngân sách trước cuối năm', chiTiet: 'Với tốc độ chi …' }] }
   const by = Object.fromEntries(factsTongQuan({ overview, banTin, ky: 30 }).map((f) => [f.id, f]))
   assert.deepEqual(by['trang:so-lieu:finished'].chiTiet, ['Giá trị: 48', 'Kỳ trước: 0', 'Kỳ: 30 ngày', 'Cách tính: Số hồ sơ … kết thúc trong kỳ.'])
   assert.equal(by['trang:so-lieu:finished'].cho, 'so-lieu-finished')
@@ -105,26 +105,26 @@ test('Tổng quan quotas carry used % and run-out status from ekg_ngan_sach, sor
   assert.ok(facts[2].chiTiet.includes('Dự kiến hết: chưa phát sinh chi gần đây, không hết trước cuối năm'))
 
   let reads = 0
-  const getLeader = async (p) => (p.startsWith('/api/overview') ? overview : null)
+  const getLeader = async (p: string) => (p.startsWith('/api/overview') ? overview : null)
   const p = await docTrang({ loai: 'tong-quan', ky: 30 }, getLeader, { docNganSach: async () => { reads++; return nganSach }, today: '2026-11-11' })
   assert.equal(reads, 1)
-  assert.equal(p.facts[0].id, 'trang:dinh-muc:mkt')
+  assert.equal(p!.facts[0].id, 'trang:dinh-muc:mkt')
   await docTrang({ loai: 'tong-quan', ky: 30 }, async (x) => (x.startsWith('/api/overview') ? { days: 30, quotas: null } : null),
     { docNganSach: async () => { reads++; return nganSach } })
   assert.equal(reads, 1, 'non-leader overview has no quotas, so ekg_ngan_sach is not read')
 })
 
 test('docTrang reads the page through the given reader (with gon=1 to skip unused AI summaries) and says what is being viewed; a missing page is null', async () => {
-  const seen = []
-  const get = async (path) => {
+  const seen: string[] = []
+  const get = async (path: string) => {
     seen.push(path)
     return path.endsWith('/impact?gon=1') ? IMPACT : path.endsWith('/tuong-tu') ? SIMILAR : path.startsWith('/api/tasks/') ? TASK : null
   }
   const p = await docTrang({ loai: 'ho-so', id: ID }, get)
-  assert.match(p.moTa, /Sửa mái che/)
+  assert.match(p!.moTa, /Sửa mái che/)
   assert.deepEqual(seen, [`/api/tasks/${ID}`, `/api/tasks/${ID}/impact?gon=1`, `/api/tasks/${ID}/tuong-tu`])
-  const seenTq = []
-  const getTq = async (path) => {
+  const seenTq: string[] = []
+  const getTq = async (path: string) => {
     seenTq.push(path)
     return path.startsWith('/api/overview') ? { days: 7, quotas: [] } : { the: [] }
   }

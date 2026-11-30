@@ -1,12 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Capability card UI (TheKhaNang.vue) and "Soạn đề nghị" prompt flow (Chặng 1).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import type { KhaNangNut } from '../../../../../server/tro-ly/types.ts'
 import { NAVIGATE } from '../../../core/run.ts'
 import { asked } from '../ask.ts'
 import { keyOf } from '../hoi-thoai.ts'
+
+type FakeNode = {
+  value?: unknown
+  selectionStart?: number
+  selectionEnd?: number
+  focus?: () => void
+  setSelectionRange?: (s: number, e: number) => void
+  props: {
+    style: Record<string, string>
+    class?: unknown
+    role?: string
+    onSubmit?: (e: { preventDefault: () => void }) => void
+    'onUpdate:modelValue'?: (v: string) => void
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+type MountedPage = Omit<Awaited<ReturnType<typeof mountSfc>>, 'need' | 'find' | 'el'> & {
+  need: (id: string) => FakeNode
+  el: (id: string) => FakeNode | null
+  find: (test: (p: Record<string, unknown>) => unknown) => FakeNode | null
+  unmount: () => void
+}
 
 const GENERAL = {
   loai: 'tong-quat',
@@ -22,8 +45,8 @@ const GENERAL = {
 }
 
 test('general capability card shows top 3 first and expands the full catalog on "Xem thêm N chức năng"', async () => {
-  const actions = []
-  const page = await mountSfc('features/tro-ly/TheKhaNang.vue', { k: GENERAL, onHanhDong: (b) => actions.push(b) })
+  const actions: KhaNangNut[] = []
+  const page = await mountSfc('features/tro-ly/TheKhaNang.vue', { k: GENERAL, onHanhDong: (b: KhaNangNut) => actions.push(b) } as Parameters<typeof mountSfc>[1])
   assert.match(page.text, /Duyệt nhanh/)
   assert.match(page.text, /Soạn đề nghị/)
   assert.doesNotMatch(page.text, /Kiểm tra trước khi chi/, 'items past top 3 stay folded initially')
@@ -37,7 +60,7 @@ test('general capability card shows top 3 first and expands the full catalog on 
   await page.press('Soạn đề nghị')
   assert.equal(actions.length, 1)
   assert.equal(actions[0].loai, 'soan')
-  assert.equal(actions[0].goiY, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu')
+  assert.equal((actions[0] as Extract<KhaNangNut, { loai: 'soan' }>).goiY, 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu')
 })
 
 test('targeted capability card renders mixed allowed and unauthorized items in exact asked order', async () => {
@@ -51,7 +74,7 @@ test('targeted capability card renders mixed allowed and unauthorized items in e
       { ...GENERAL.muc[2], duocDung: true },
     ],
   }
-  const page = await mountSfc('features/tro-ly/TheKhaNang.vue', { k, onHanhDong: () => {} })
+  const page = await mountSfc('features/tro-ly/TheKhaNang.vue', { k, onHanhDong: () => {} } as Parameters<typeof mountSfc>[1])
   const idxLimit = page.text.indexOf('chưa thuộc nhóm duyệt')
   const idxAllow = page.text.indexOf('Soạn đề nghị')
   assert.ok(idxLimit >= 0 && idxAllow > idxLimit, 'limitation must appear before allowed action when asked first')
@@ -59,7 +82,7 @@ test('targeted capability card renders mixed allowed and unauthorized items in e
 })
 
 test('quick-approval condition card renders all 4 conditions and optional action button', async () => {
-  const actions = []
+  const actions: KhaNangNut[] = []
   const k = {
     loai: 'dieu-kien-duyet-nhanh',
     dieuKien: [
@@ -70,15 +93,15 @@ test('quick-approval condition card renders all 4 conditions and optional action
     ],
     nut: [{ nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }],
   }
-  const page = await mountSfc('features/tro-ly/TheKhaNang.vue', { k, onHanhDong: (b) => actions.push(b) })
+  const page = await mountSfc('features/tro-ly/TheKhaNang.vue', { k, onHanhDong: (b: KhaNangNut) => actions.push(b) } as Parameters<typeof mountSfc>[1])
   assert.match(page.text, /AI sàng lọc: Hợp lệ/)
   assert.match(page.text, /Số dư đúng 0/)
   await page.press('Xem danh sách duyệt nhanh')
-  assert.equal(actions[0].cau, 'duyệt giúp các hồ sơ hợp lệ')
+  assert.equal((actions[0] as Extract<KhaNangNut, { loai: 'gui' }>).cau, 'duyệt giúp các hồ sơ hợp lệ')
 })
 
 test('TroLyNoi "Soạn đề nghị" button appends prompt, preserves typed input, focuses input, and suggestion fills without sending', async (t) => {
-  const saved = new Map()
+  const saved = new Map<string, string>()
   const prevStorage = globalThis.localStorage
   const prevAdd = globalThis.addEventListener
   const prevRemove = globalThis.removeEventListener
@@ -111,7 +134,7 @@ test('TroLyNoi "Soạn đề nghị" button appends prompt, preserves typed inpu
     }],
   }))
 
-  globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) }
+  globalThis.localStorage = { getItem: (k: string) => saved.get(k) ?? null, setItem: (k: string, v: string) => saved.set(k, v) } as unknown as Storage
   globalThis.addEventListener = () => {}
   globalThis.removeEventListener = () => {}
   globalThis.innerWidth = 1440
@@ -127,16 +150,16 @@ test('TroLyNoi "Soạn đề nghị" button appends prompt, preserves typed inpu
     globalThis.fetch = prevFetch
   })
 
-  const navs = []
+  const navs: unknown[][] = []
   asked.value = {}
-  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', { provide: { [NAVIGATE]: (...a) => navs.push(a) } })
+  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', { provide: { [NAVIGATE]: (...a: unknown[]) => navs.push(a) } } as Parameters<typeof mountSfc>[1]) as unknown as MountedPage
 
   const box = page.need('tro-ly-cau')
   let focuses = 0
   box.focus = () => { focuses++ }
 
   // User already typed something in the input box -> clicking "Soạn đề nghị" MUST preserve it and focus the box.
-  box.props['onUpdate:modelValue']('chữ đang gõ dở')
+  box.props['onUpdate:modelValue']!('chữ đang gõ dở')
   await page.settle()
   assert.equal(box.value, 'chữ đang gõ dở')
 
@@ -159,7 +182,7 @@ test('TroLyNoi "Soạn đề nghị" button appends prompt, preserves typed inpu
 })
 
 test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret, single active SSE stream, wrapped suggestions, and 2-step Escape', async (t) => {
-  const listeners = new Map()
+  const listeners = new Map<string, (e: unknown) => void>()
   const prevStorage = globalThis.localStorage
   const prevAdd = globalThis.addEventListener
   const prevRemove = globalThis.removeEventListener
@@ -169,14 +192,14 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   const prevStyle = globalThis.getComputedStyle
   const prevWin = globalThis.window
 
-  globalThis.localStorage = { getItem: () => null, setItem() {} }
-  globalThis.addEventListener = (ev, fn) => listeners.set(ev, fn)
-  globalThis.removeEventListener = (ev) => listeners.delete(ev)
+  globalThis.localStorage = { getItem: () => null, setItem() {} } as unknown as Storage
+  ;(globalThis as unknown as { addEventListener: (ev: string, fn: (e: unknown) => void) => unknown }).addEventListener = (ev: string, fn: (e: unknown) => void) => listeners.set(ev, fn)
+  ;(globalThis as unknown as { removeEventListener: (ev: string) => unknown }).removeEventListener = (ev: string) => listeners.delete(ev)
   globalThis.innerWidth = 1440
   globalThis.innerHeight = 900
-  globalThis.requestAnimationFrame = (cb) => cb(0)
-  globalThis.getComputedStyle = () => ({ transitionDuration: '0s', animationDuration: '0s', transitionDelay: '0s', animationDelay: '0s' })
-  globalThis.window = globalThis
+  ;(globalThis as unknown as { requestAnimationFrame: (cb: FrameRequestCallback) => unknown }).requestAnimationFrame = (cb: FrameRequestCallback) => cb(0)
+  ;(globalThis as unknown as { getComputedStyle: () => Record<string, string> }).getComputedStyle = () => ({ transitionDuration: '0s', animationDuration: '0s', transitionDelay: '0s', animationDelay: '0s' })
+  globalThis.window = globalThis as unknown as Window & typeof globalThis
   t.after(() => {
     asked.value = null
     globalThis.localStorage = prevStorage
@@ -191,7 +214,7 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
 
   // Controlled SSE stream so we can toggle expand/shrink mid-stream and verify only 1 stream runs and finishes cleanly.
   let streamCalls = 0
-  let finishStream = null
+  let finishStream: (() => void) | null = null
   const openStream = async () => {
     streamCalls++
     return new ReadableStream({
@@ -206,7 +229,7 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   }
 
   asked.value = {}
-  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', { openStream, provide: { [NAVIGATE]: () => {} } })
+  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', { openStream, provide: { [NAVIGATE]: () => {} } } as Parameters<typeof mountSfc>[1]) as unknown as MountedPage
   const panel = page.need('tro-ly-noi')
   const compactStyle = { ...panel.props.style }
   const expandBtn = page.need('tro-ly-mo-rong')
@@ -232,16 +255,16 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   box.focus = () => {}
   let caret = [0, 0]
   box.setSelectionRange = (s, e) => { caret = [s, e]; box.selectionStart = s; box.selectionEnd = e }
-  box.props['onUpdate:modelValue']('Kiểm tra ngân sách')
+  box.props['onUpdate:modelValue']!('Kiểm tra ngân sách')
   await page.settle()
   const form = page.find((p) => typeof p.onSubmit === 'function')
   assert.ok(form, 'composer form exists')
-  form.props.onSubmit({ preventDefault() {} })
+  form.props.onSubmit!({ preventDefault() {} })
   await page.settle()
   assert.equal(streamCalls, 1)
 
   // Type draft text for next turn with caret at index 5 while streaming
-  box.props['onUpdate:modelValue']('Mua 4 hộp mực')
+  box.props['onUpdate:modelValue']!('Mua 4 hộp mực')
   box.selectionStart = 5
   box.selectionEnd = 5
   await page.settle()
@@ -259,7 +282,7 @@ test('TroLyNoi expand/shrink toggles workspace overlay, keeps typed text, caret,
   assert.equal(streamCalls, 1, 'expanding mid-stream must keep the exact same single SSE stream')
 
   // Complete stream while expanded -> answer lands in the same talk
-  finishStream()
+  finishStream!()
   await page.settle()
   await page.settle()
   assert.match(page.text, /Đã trả lời xong sau khi phóng to\./)
@@ -297,15 +320,15 @@ test('TroLyNoi adapts panel height cleanly on mobile when visualViewport shrinks
   const prevW = globalThis.innerWidth
   const prevH = globalThis.innerHeight
   const prevVV = globalThis.visualViewport
-  const vvListeners = new Map()
+  const vvListeners = new Map<string, () => void>()
   const vv = {
     width: 390,
     height: 844,
     offsetTop: 0,
-    addEventListener: (ev, fn) => vvListeners.set(ev, fn),
-    removeEventListener: (ev) => vvListeners.delete(ev),
+    addEventListener: (ev: string, fn: () => void) => vvListeners.set(ev, fn),
+    removeEventListener: (ev: string) => vvListeners.delete(ev),
   }
-  globalThis.localStorage = { getItem: () => null, setItem() {} }
+  globalThis.localStorage = { getItem: () => null, setItem() {} } as unknown as Storage
   globalThis.addEventListener = () => {}
   globalThis.removeEventListener = () => {}
   globalThis.innerWidth = 390
@@ -322,7 +345,7 @@ test('TroLyNoi adapts panel height cleanly on mobile when visualViewport shrinks
   })
 
   asked.value = {}
-  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', { provide: { [NAVIGATE]: () => {} } })
+  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', { provide: { [NAVIGATE]: () => {} } } as Parameters<typeof mountSfc>[1]) as unknown as MountedPage
   const closedHeight = parseInt(page.need('tro-ly-noi').props.style.height, 10)
   assert.ok(closedHeight > 650, `mobile panel uses available height when keyboard closed: ${closedHeight}`)
 

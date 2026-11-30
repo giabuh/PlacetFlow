@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { linkedData, ruleOf, codeLabel, withOrgLabels } from '../linked.ts'
+import type { SourceColumn, SourceDef, SourceRegistry } from '../types.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import { parseXml } from '../../workflow/bpmn.ts'
 import { staffData } from '../linked.ts'
 
 // Copy of the rows of api.nguon_du_lieu (app/sql/004_lien_thong.sql) these tests use, without value labels (gia_tri);
-// test-sources.js carries the full registry, labels included.
+// test-sources.ts carries the full registry, labels included.
 // Each source lists its columns in the registered order (thu_tu 1, 2, 3...), as api.nguon_du_lieu does.
-const cols = (spec) => Object.fromEntries(Object.entries(spec).map(([name, [nhan, kieu]], i) => [name, { nhan, kieu, thu_tu: i + 1 }]))
+const cols = (spec: Record<string, [string, string]>): Record<string, SourceColumn> =>
+  Object.fromEntries(Object.entries(spec).map(([name, [nhan, kieu]], i) => [name, { nhan, kieu, thu_tu: i + 1 }]))
 const sources = {
   students: {
     view: 'students', nhan: 'Hồ sơ sinh viên', phong_ban: 'Phòng Đào tạo + Phòng CTSV',
@@ -53,7 +54,7 @@ test('each lookup becomes a labelled block with its source and department, in lo
 })
 
 test('numbers use Vietnamese grouping, booleans read Có/Không, empty or missing values read an em dash', () => {
-  const dm = (v) => linkedData({ lookup_1_dm: 'dinh_muc_con_lai:don_vi=x' }, v, sources)[0]
+  const dm = (v: Record<string, unknown>) => linkedData({ lookup_1_dm: 'dinh_muc_con_lai:don_vi=x' }, v, sources)[0]
   assert.equal(dm({ dm_found: true, dm_han_muc: 150000000 }).fields[1].value, '150.000.000')
   assert.equal(dm({ dm_found: true, dm_han_muc: '150000000' }).fields[1].value, '150.000.000', 'a number sent as text')
   assert.equal(dm({ dm_found: true, dm_con_lai: 0 }).fields[4].value, '0', 'zero is a value, not a gap')
@@ -61,16 +62,16 @@ test('numbers use Vietnamese grouping, booleans read Có/Không, empty or missin
   for (const bad of [undefined, null, '', ' ', NaN, Infinity, 'abc']) {
     assert.equal(dm({ dm_found: true, dm_han_muc: bad }).fields[1].value, '—', String(bad))
   }
-  const sv = (v) => linkedData({ lookup_1_sv: 'students:student_id=initiator' }, { sv_found: true, ...v }, sources)[0]
-  const flag = (v) => sv(v).fields.find((f) => f.label === 'Đang bị kỷ luật').value
+  const sv = (v: Record<string, unknown>) => linkedData({ lookup_1_sv: 'students:student_id=initiator' }, { sv_found: true, ...v }, sources)[0]
+  const flag = (v: Record<string, unknown>) => sv(v).fields.find((f) => f.label === 'Đang bị kỷ luật')!.value
   assert.equal(flag({ sv_disciplined: false }), 'Không')
   assert.equal(flag({ sv_disciplined: true }), 'Có')
   assert.equal(flag({ sv_disciplined: 'true' }), 'Có')
   assert.equal(flag({ sv_disciplined: 'false' }), 'Không')
   assert.equal(flag({}), '—')
-  assert.equal(sv({ sv_class_name: '' }).fields.find((f) => f.label === 'Lớp').value, '—')
-  assert.equal(sv({}).fields.find((f) => f.label === 'Lớp').value, '—')
-  assert.equal(sv({ sv_class_name: 'K65-CNTT' }).fields.find((f) => f.label === 'Lớp').value, 'K65-CNTT')
+  assert.equal(sv({ sv_class_name: '' }).fields.find((f) => f.label === 'Lớp')!.value, '—')
+  assert.equal(sv({}).fields.find((f) => f.label === 'Lớp')!.value, '—')
+  assert.equal(sv({ sv_class_name: 'K65-CNTT' }).fields.find((f) => f.label === 'Lớp')!.value, 'K65-CNTT')
 })
 
 test('fields follow thu_tu even when the stored column object comes back in another key order', () => {
@@ -129,8 +130,8 @@ test('ruleOf reads the screening result, and is null when no rule ran', () => {
 
 test('a column registered with value labels (gia_tri) shows the label of a code; an unknown code or a gap shows as before', () => {
   const coded = { ...sources.students, cot: { ...sources.students.cot, status: { ...sources.students.cot.status, gia_tri: { 'dang-hoc': 'Đang học', 'bao-luu': 'Bảo lưu' } } } }
-  const show = (status) => linkedData({ lookup_1_sv: 'students:student_id=initiator' }, { sv_found: true, sv_status: status }, { students: coded })[0]
-    .fields.find((f) => f.label === 'Tình trạng học tập').value
+  const show = (status: unknown) => linkedData({ lookup_1_sv: 'students:student_id=initiator' }, { sv_found: true, sv_status: status }, { students: coded })[0]
+    .fields.find((f) => f.label === 'Tình trạng học tập')!.value
   assert.equal(show('dang-hoc'), 'Đang học')
   assert.equal(show('bao-luu'), 'Bảo lưu')
   assert.equal(show('khac'), 'khac')
@@ -142,7 +143,7 @@ test('a column registered with value labels (gia_tri) shows the label of a code;
 })
 
 test('the shared test registry labels the codes the department views hold', () => {
-  const label = (view, column, code) => SOURCES[view].cot[column].gia_tri?.[code]
+  const label = (view: string, column: string, code: string) => (SOURCES as SourceRegistry)[view].cot![column].gia_tri?.[code]
   assert.equal(label('students', 'status', 'dang-hoc'), 'Đang học')
   assert.equal(label('can_bo', 'don_vi', 'hcth'), 'Phòng Hành chính - Tổng hợp')
   assert.equal(label('hoc_phan', 'bo_mon', 'cntt'), 'Bộ môn Công nghệ phần mềm')
@@ -151,7 +152,7 @@ test('the shared test registry labels the codes the department views hold', () =
 })
 
 test('code label: the registered label of a code, else the code as stored', () => {
-  const units = SOURCES.dinh_muc_con_lai.cot.don_vi.gia_tri
+  const units = (SOURCES as SourceRegistry).dinh_muc_con_lai.cot!.don_vi.gia_tri
   assert.equal(codeLabel('hcth', units), 'Phòng Hành chính - Tổng hợp')
   assert.equal(codeLabel('khoa-moi', units), 'khoa-moi')
   assert.equal(codeLabel('constructor', units), 'constructor')
@@ -162,7 +163,7 @@ test('code label: the registered label of a code, else the code as stored', () =
 
 const units = [{ ma_dv: 'hanh-chinh', ten: 'Phòng Hành chính' }]
 const roles = [{ ma: 'nhom_truong_don_vi', ten: 'Trưởng Phòng Hành chính' }]
-const orgSources = () => ({ v: { nhan: 'V', phong_ban: 'P', cot_nhom_duyet: ['nhom'], cot: {
+const orgSources = (): { v: SourceDef & { cot: Record<string, SourceColumn> } } => ({ v: { nhan: 'V', phong_ban: 'P', cot_nhom_duyet: ['nhom'], cot: {
   don_vi: { nhan: 'Đơn vị', kieu: 'text', thu_tu: 1 }, nhom: { nhan: 'Nhóm', kieu: 'text', thu_tu: 2 }, khac: { nhan: 'Khác', kieu: 'text', thu_tu: 3 } } } })
 
 test('withOrgLabels fills unit names and approval-group labels', () => {
@@ -176,8 +177,8 @@ test('explicit gia_tri wins, other columns are untouched, and the input is not m
   src.v.cot.don_vi.gia_tri = { 'hanh-chinh': 'Tên đặt tay' }
   const before = JSON.stringify(src)
   const out = withOrgLabels(src, units, roles)
-  assert.equal(out.v.cot.don_vi.gia_tri['hanh-chinh'], 'Tên đặt tay')
-  assert.equal(out.v.cot.khac.gia_tri, undefined)
+  assert.equal(out.v.cot!.don_vi.gia_tri!['hanh-chinh'], 'Tên đặt tay')
+  assert.equal(out.v.cot!.khac.gia_tri, undefined)
   assert.equal(JSON.stringify(src), before)
 })
 

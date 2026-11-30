@@ -12,11 +12,12 @@
     "dev": "node prepare.mts && vitepress dev",
     "build": "node prepare.mts && vitepress build",
     "preview": "vitepress preview",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "vue-tsc --noEmit -p ."
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
     "typescript": "~6.0.3",
-    "vitepress": "^1.6.3"
+    "vitepress": "^1.6.3",
+    "vue-tsc": "^3.3.14"
   }
 }

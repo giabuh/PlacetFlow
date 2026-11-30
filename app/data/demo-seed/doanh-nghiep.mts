@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Sample approval requests for the enterprise package: who submits what, who decides, where each one ends.
 // The runner replays this table in order (submit as `owner`, then each step acts on the request's open task).
 // Budget notes (2026): Marketing never ends approved (its approved slips would eat the planted 92% figure);
@@ -9,21 +8,50 @@
 
 export const ORG = 'doanh-nghiep'
 
-const duyet = (by, comment) => ({ by, decision: 'duyet', comment })
-const tuChoi = (by, comment) => ({ by, decision: 'tu-choi', comment })
-const boSung = (by, comment) => ({ by, decision: 'bo-sung', comment })
-const guiLai = (by, note) => ({ by, resubmit: { note } })
+export type DoanhNghiepStep = {
+  by: string
+  decision?: 'duyet' | 'tu-choi' | 'bo-sung'
+  comment?: string
+  resubmit?: { note: string }
+}
 
-const ms = (owner, title, loaiChi, soTien, mstNcc, steps, end, note) =>
+export type DoanhNghiepValues = {
+  title: string
+  loaiChi?: string
+  soTien?: number
+  mstNcc?: string
+  soHoaDon?: string
+  hanHoanUng?: string
+  maSoThue?: string
+  soTaiKhoan?: string
+  nganHang?: string
+  note?: string
+}
+
+export type DoanhNghiepScenario = {
+  owner: string
+  process: string
+  values: DoanhNghiepValues
+  steps: DoanhNghiepStep[]
+  end: string
+  needs?: string
+}
+
+const duyet = (by: string, comment: string): DoanhNghiepStep => ({ by, decision: 'duyet', comment })
+const tuChoi = (by: string, comment: string): DoanhNghiepStep => ({ by, decision: 'tu-choi', comment })
+const boSung = (by: string, comment: string): DoanhNghiepStep => ({ by, decision: 'bo-sung', comment })
+const guiLai = (by: string, note: string): DoanhNghiepStep => ({ by, resubmit: { note } })
+
+const ms = (owner: string, title: string, loaiChi: string, soTien: number, mstNcc: string, steps: DoanhNghiepStep[], end: string, note?: string): DoanhNghiepScenario =>
   ({ owner, process: 'mua-sam', values: { title, loaiChi, soTien, mstNcc, ...(note && { note }) }, steps, end })
-const tu = (owner, title, soTien, hanHoanUng, steps, end, note) =>
+const tu = (owner: string, title: string, soTien: number, hanHoanUng: string, steps: DoanhNghiepStep[], end: string, note?: string): DoanhNghiepScenario =>
   ({ owner, process: 'tam-ung', values: { title, soTien, hanHoanUng, ...(note && { note }) }, steps, end })
-const tt = (owner, title, loaiChi, soTien, mstNcc, soHoaDon, steps, end) =>
+const tt = (owner: string, title: string, loaiChi: string, soTien: number, mstNcc: string, soHoaDon: string, steps: DoanhNghiepStep[], end: string): DoanhNghiepScenario =>
   ({ owner, process: 'thanh-toan', values: { title, loaiChi, soTien, mstNcc, soHoaDon }, steps, end })
-const dk = (owner, title, maSoThue, soTaiKhoan, nganHang, steps, end) =>
+const dk = (owner: string, title: string, maSoThue: string, soTaiKhoan: string, nganHang: string, steps: DoanhNghiepStep[], end: string): DoanhNghiepScenario =>
   ({ owner, process: 'dang-ky-nha-cung-cap', values: { title, maSoThue, soTaiKhoan, nganHang }, steps, end, needs: 'node-red' })
 
-export const SCENARIOS = [
+export const SCENARIOS: DoanhNghiepScenario[] = [
   // ---- Marketing owners: every request ends rejected. Pending requests count against Marketing's 2026 budget in
   // server/ekg/impact.ts, which would push it past 100% and break the planted 92% story; approved ones would too. ----
   ms('nv.mkt', 'Thuê in banner quảng cáo chiến dịch cuối năm', 'quang-cao', 12_500_000, '9900100004',

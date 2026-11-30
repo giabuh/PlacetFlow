@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The one-time-code card store: read once, five minutes, only by its owner, five per person.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

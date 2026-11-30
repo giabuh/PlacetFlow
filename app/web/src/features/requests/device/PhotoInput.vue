@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { computed, ref } from 'vue'
+import type { UploadFileResponse } from '../../../../../server/requests/types.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { api } from '../../../core/api.ts'
@@ -13,12 +13,12 @@ const value = defineModel({ type: String, default: '' })
 const keys = computed(() => photoKeys(value.value))
 const busy = ref(false)
 const error = ref('')
-const camera = ref(null)
-const gallery = ref(null)
+const camera = ref<HTMLInputElement>(null!)
+const gallery = ref<HTMLInputElement>(null!)
 
-async function pick(event) {
-  const files = [...event.target.files]
-  event.target.value = ''
+async function pick(event: Event) {
+  const files = [...(event.target as HTMLInputElement).files!]
+  ;(event.target as HTMLInputElement).value = ''
   error.value = ''
   busy.value = true
   const next = [...keys.value]
@@ -26,17 +26,17 @@ async function pick(event) {
     for (const file of files) {
       if (next.length >= MAX_PHOTOS) { error.value = `Mỗi mục chỉ đính kèm tối đa ${MAX_PHOTOS} ảnh.`; break }
       const blob = await toJpeg(file)
-      const { key } = await api('/files', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'X-File-Name': 'anh.jpg' } })
+      const { key } = await api<UploadFileResponse>('/files', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'X-File-Name': 'anh.jpg' } })
       next.push(key)
     }
   } catch (e) {
-    error.value = e.message
+    error.value = (e as Error).message
   } finally {
     value.value = next.length ? JSON.stringify(next) : ''
     busy.value = false
   }
 }
-const remove = (k) => { const rest = keys.value.filter((x) => x !== k); value.value = rest.length ? JSON.stringify(rest) : '' }
+const remove = (k: string) => { const rest = keys.value.filter((x) => x !== k); value.value = rest.length ? JSON.stringify(rest) : '' }
 </script>
 
 <template>

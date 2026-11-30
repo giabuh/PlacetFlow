@@ -1,31 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The route of spec §5 and §10, on the harness of routes.test.ts: a small PostgREST, a stub model, no platform writes.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Writable } from 'node:stream'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
+import type { ChatFn } from '../../ai/types.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 const ADMIN = { username: 'quan.tri', name: 'Q', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'user' }
 const URL_ = '/api/admin/builder/suggest'
 const DESCRIPTION = 'Nhân viên gửi đề nghị mua thiết bị kèm số tiền'
 const P1 = { name: 'Đề nghị mua', fields: [{ name: 'Nội dung', type: 'string', required: true }] }
-const answering = (args) => async () => ({ tool_calls: [{ function: { name: 'propose_process', arguments: args } }] })
-async function harness(t, { user = ADMIN, chat = answering(P1), provider = () => 'anthropic', logger = false } = {}) {
-  const calls = []
-  const gw = async (_token, path, opts = {}) => {
+const answering = (args: Record<string, unknown>): ChatFn => async () => ({ tool_calls: [{ function: { name: 'propose_process', arguments: args } }] })
+async function harness(t: TestContext, { user = ADMIN, chat = answering(P1), provider = () => 'anthropic', logger = false }: { user?: Partial<AuthUser>; chat?: ChatFn; provider?: () => string; logger?: boolean | Record<string, unknown> } = {}) {
+  const calls: Array<{ path: string; method: string }> = []
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     calls.push({ path, method: opts.method ?? 'GET' })
     if (path === '/data/nguon_du_lieu') return Object.values(SOURCES)
     if (path.startsWith('/data/vai_tro')) return [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc', phong_ban: '', ten_mau: 'x' }]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const app = await buildApp({ logger, gw, bffToken: async () => 'service', verifyUser: async () => user, chat, provider })
+  const app = await buildApp({ logger, gw, bffToken: async () => 'service', verifyUser: async () => user, chat, provider } as unknown as AppDeps)
   t.after(() => app.close())
-  const post = (payload) => app.inject({ method: 'POST', url: URL_, headers: { authorization: 'Bearer t' }, payload })
+  const post = (payload: Record<string, unknown>) => app.inject({ method: 'POST', url: URL_, headers: { authorization: 'Bearer t' }, payload })
   return { post, calls }
 }
-const body = (more) => ({ description: DESCRIPTION, part: 1, ...more })
+const body = (more?: Record<string, unknown>) => ({ description: DESCRIPTION, part: 1, ...more })
 test('an administrator gets the part, with no key the answer shape does not name', async (t) => {
   const { post, calls } = await harness(t)
   const res = await post(body())
@@ -54,35 +57,35 @@ test('the limit is 12 a minute on this route', async (t) => {
 })
 test('busy only on Ollama, only while a call is in flight, and the gate reopens after a failure', async (t) => {
   // Waits on the model being reached, not on a clock: the suite runs files side by side.
-  let release, reached
-  const hold = new Promise((r) => { release = r })
-  const inModel = new Promise((r) => { reached = r })
+  let release: () => void, reached: () => void
+  const hold = new Promise<void>((r) => { release = r })
+  const inModel = new Promise<void>((r) => { reached = r })
   let throwNext = false
-  const chat = async (...a) => { if (throwNext) throw new Error('down'); reached(); await hold; return answering(P1)(...a) }
+  const chat: ChatFn = async (...a) => { if (throwNext) throw new Error('down'); reached!(); await hold; return answering(P1)(...a) }
   const local = await harness(t, { chat, provider: () => 'ollama' })
   const first = local.post(body())
   await inModel
   const second = await local.post(body())
   assert.equal(second.statusCode, 429)
   assert.deepEqual(second.json().code, 'busy')
-  release()
+  release!()
   assert.equal((await first).statusCode, 200)
   throwNext = true
   assert.equal((await local.post(body())).statusCode, 503)
   throwNext = false
   assert.equal((await local.post(body())).statusCode, 200, 'the gate does not stick')
-  let open, entered = 0, both2
-  const held = new Promise((r) => { open = r })
-  const twoIn = new Promise((r) => { both2 = r })
-  const cloud = await harness(t, { chat: async (...a) => { if (++entered === 2) both2(); await held; return answering(P1)(...a) } })
+  let open: () => void, entered = 0, both2: () => void
+  const held = new Promise<void>((r) => { open = r })
+  const twoIn = new Promise<void>((r) => { both2 = r })
+  const cloud = await harness(t, { chat: async (...a) => { if (++entered === 2) both2!(); await held; return answering(P1)(...a) } })
   const both = [cloud.post(body()), cloud.post(body())]
   await twoIn
-  open()
+  open!()
   assert.deepEqual((await Promise.all(both)).map((r) => r.statusCode), [200, 200], 'no model shared, no gate')
 })
 test('the log line holds counts: no description, arguments, spec, notes or unmatched', async (t) => {
   const MARK = 'DAU-HIEU-RIENG-TU'
-  const lines = []
+  const lines: string[] = []
   const stream = new Writable({ write(chunk, _e, done) { lines.push(chunk.toString()); done() } })
   const chat = answering({ ...P1, managers: ['x'], name: `Tên ${MARK}`, description: `Mô tả ${MARK}`, fields: [{ name: `Mục ${MARK}`, type: 'lạ' }] })
   const { post } = await harness(t, { chat, logger: { stream, level: 'info' } })
@@ -100,7 +103,7 @@ test('no deploy path: the assistant\'s modules import no deploy, no build, no ro
   for (const file of ['suggest.ts', 'proposal.ts', 'proposal-prompts.ts', 'proposal-repair.ts']) {
     const fileUrl = new URL(`../${file}`, import.meta.url)
     const text = readFileSync(fileUrl, 'utf8')
-    // Resolved, so '../builder/build.js' from inside builder/ is caught like './build.js'.
+    // Resolved, so '../builder/build.ts' from inside builder/ is caught like './build.ts'.
     const imports = [...text.matchAll(/from '([^']+)'/g)].map((m) => new URL(m[1], fileUrl).href)
     for (const banned of ['workflow/deploy.ts', 'builder/build.ts', 'builder/routes.ts', 'builder/try.ts']) assert.ok(!imports.includes(new URL(`../../${banned}`, import.meta.url).href), `${file} imports server/${banned}`)
     assert.doesNotMatch(text, /method: '(POST|PUT|DELETE|PATCH)'/, file)

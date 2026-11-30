@@ -2,7 +2,6 @@
 <!-- Đồ thị tổ chức › Xem tệp (#/xem-tep): opens a JSON-LD or NGSI-LD file in the browser (nothing is uploaded), checks it
      and lets the reader walk it item by item. ?xuat=jsonld|ngsi (the "Xem trước" button of Toàn cảnh) loads the current export. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, inject, onMounted } from 'vue'
 import { api } from '../../core/api.ts'
 import { RUN, ROUTE } from '../../core/run.ts'
@@ -14,23 +13,23 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
 import { kindLabel, exportName } from './ban-sao.ts'
-import { MAX_BYTES, readLinkedData, termHint, neighbourhood, filterItems } from './xem-tep.ts'
+import { MAX_BYTES, readLinkedData, termHint, neighbourhood, filterItems, type LinkedDataView } from './xem-tep.ts'
 
 defineProps({ busy: String })
-const run = inject(RUN)
+const run = inject(RUN)!
 const route = inject(ROUTE, null)
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 
-const view = ref(null)
+const view = ref<LinkedDataView | null>(null)
 const fileName = ref('')
 const error = ref('')
 const q = ref('')
 const kind = ref('')
-const selected = ref(null)
+const selected = ref<string | null>(null)
 const over = ref(false)
-const picker = ref(null)
+const picker = ref<HTMLInputElement>(null!)
 
-function show(text, name) {
+function show(text: string, name: string) {
   try {
     view.value = readLinkedData(text)
     fileName.value = name
@@ -39,19 +38,19 @@ function show(text, name) {
     kind.value = ''
     selected.value = view.value.items.find((i) => i.kind === 'Organization')?.id ?? view.value.items[0]?.id ?? null
   } catch (e) {
-    error.value = e.message
+    error.value = (e as Error).message
   }
 }
-async function openFile(file) {
+async function openFile(file: File | null | undefined) {
   if (!file) return
   if (file.size > MAX_BYTES) { error.value = `Tệp lớn hơn ${MAX_BYTES / 1024 / 1024} MB, trang này không mở.`; return }
   show(await file.text(), file.name)
 }
-const drop = (e) => { over.value = false; openFile(e.dataTransfer?.files?.[0]) }
+const drop = (e: DragEvent) => { over.value = false; openFile(e.dataTransfer?.files?.[0]) }
 // ?ngay= (a past day picked on Toàn cảnh) is kept for the first load only; the buttons here fetch today's export.
-function fromExport(dang, ngay = '') {
+function fromExport(dang: string, ngay = '') {
   run('Đang lấy bản xuất…', async () => {
-    const file = await api(`/ban-sao/xuat?dang=${dang}${ngay && `&ngay=${ngay}`}`, { raw: true })
+    const file = await api<Blob>(`/ban-sao/xuat?dang=${dang}${ngay && `&ngay=${ngay}`}`, { raw: true })
     show(await file.text(), exportName(dang, ngay, today))
   })
 }
@@ -66,12 +65,12 @@ const columns = [
   { key: 'kind', label: 'Loại', class: 'min-w-32' },
 ]
 const item = computed(() => (selected.value ? view.value?.byId.get(selected.value) : null))
-const incoming = computed(() => (item.value ? view.value.incoming.get(item.value.id) ?? [] : []))
-const drawn = computed(() => (item.value ? neighbourhood(view.value, item.value.id) : { nodes: [], edges: [] }))
-const labelOf = (id) => view.value.byId.get(id)?.label ?? id
-const kindOfId = (id) => view.value.byId.get(id)?.kind ?? ''
-const hint = (term) => termHint(term, view.value.prefixes)
-const pick = (id) => { if (view.value.byId.has(id)) selected.value = id }
+const incoming = computed(() => (item.value ? view.value!.incoming.get(item.value.id) ?? [] : []))
+const drawn = computed(() => (item.value ? neighbourhood(view.value!, item.value.id) : { nodes: [], edges: [] }))
+const labelOf = (id: string) => view.value!.byId.get(id)?.label ?? id
+const kindOfId = (id: string) => view.value!.byId.get(id)?.kind ?? ''
+const hint = (term: string) => termHint(term, view.value!.prefixes)
+const pick = (id: string) => { if (view.value!.byId.has(id)) selected.value = id }
 const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2) : ''))
 </script>
 
@@ -88,7 +87,7 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
           <UiButton :disabled="!!busy" @click="fromExport('jsonld')">Xem bản xuất JSON-LD hiện tại</UiButton>
           <UiButton :disabled="!!busy" @click="fromExport('ngsi')">Xem bản xuất NGSI-LD hiện tại</UiButton>
         </div>
-        <input ref="picker" type="file" accept=".jsonld,.json,application/ld+json,application/json" class="sr-only" aria-label="Chọn tệp JSON-LD" @change="openFile($event.target.files[0]); $event.target.value = ''" />
+        <input ref="picker" type="file" accept=".jsonld,.json,application/ld+json,application/json" class="sr-only" aria-label="Chọn tệp JSON-LD" @change="openFile(($event.target as HTMLInputElement).files![0]); ($event.target as HTMLInputElement).value = ''" />
       </div>
       <UiAlert v-if="error" tone="error" class="mt-3">{{ error }}</UiAlert>
     </UiPanel>
@@ -168,7 +167,7 @@ const raw = computed(() => (item.value ? JSON.stringify(item.value.raw, null, 2)
             </dl>
           </section>
 
-          <section v-for="[title, links, outward] in [['Trỏ tới', item.links, true], ['Được trỏ từ', incoming, false]]" :key="title" class="mt-3 border-t border-ash pt-3">
+          <section v-for="[title, links, outward] in [['Trỏ tới', item.links, true] as const, ['Được trỏ từ', incoming, false] as const]" :key="title" class="mt-3 border-t border-ash pt-3">
             <template v-if="links.length">
               <h4 class="mb-1.5 text-small font-semibold text-charcoal">{{ title }} ({{ links.length }})</h4>
               <ul class="flex flex-col gap-1.5">

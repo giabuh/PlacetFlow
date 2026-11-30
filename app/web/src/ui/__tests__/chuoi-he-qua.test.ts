@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The vertical chain: one row per link with before ➜ after, the full sentence as title, evidence opened under the row.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -19,7 +18,7 @@ test('rows in order with the struck-through before value, the full sentence as t
   assert.match(html, /<s[^>]*>20,7 tr<\/s>/)
   assert.match(html, /<span class="sr-only">trước <\/span><s/, 'readers hear which value is before')
   assert.match(html, /<span class="sr-only">, sau khi duyệt <\/span>/)
-  assert.equal(html.match(/sau khi duyệt/g).length, 1, 'only rows with a before value')
+  assert.equal(html.match(/sau khi duyệt/g)!.length, 1, 'only rows with a before value')
   assert.match(html, /<span class="ml-1 text-small text-fog">\/ 30 tr<\/span>/)
   assert.match(html, /32,7 tr · 109%/)
   assert.match(html, /title="Nếu duyệt, … 109%"/)
@@ -28,8 +27,8 @@ test('rows in order with the struck-through before value, the full sentence as t
 })
 
 test('pressing a row opens its evidence and tells the parent, pressing again closes it', async () => {
-  const chosen = []
-  const page = await mountSfc('ui/ChuoiHeQua.vue', { mat: MAT, onChon: (m) => chosen.push(m?.ma ?? null) })
+  const chosen: (string | null)[] = []
+  const page = await mountSfc('ui/ChuoiHeQua.vue', { mat: MAT, onChon: (m: { ma?: string } | null) => chosen.push(m?.ma ?? null) })
   await page.click('chuoi-budget.usage')
   assert.equal(page.need('chuoi-budget.usage').props['aria-expanded'], true)
   assert.match(page.text, /Căn cứ: Hồ sơ này › Ngân sách QTVT/)

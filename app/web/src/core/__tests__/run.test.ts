@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRun } from '../run.ts'
 
 const state = () => ({ busy: { value: '' }, error: { value: '' } })
-const deferred = () => { let done; const promise = new Promise((r) => { done = r }); return { promise, done } }
+const deferred = () => { let done!: () => void; const promise = new Promise<void>((r) => { done = r }); return { promise, done } }
 
 test('busy stays set until the outermost run ends', async () => {
   const s = state()

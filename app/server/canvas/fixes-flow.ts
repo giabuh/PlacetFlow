@@ -1,34 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Quick fixes for the flow-check findings (spec §10.1, plan Decisions 4–5): graph surgery on witness paths. Each
 // returns { label, ops } or null; withFix adds the id. Ops are plain §10.1 ops against the same graph.
 import { PREFIX, HUMAN, ISSUE, nextId, partId, usedIds, isSimpleRow, effectiveExceptionNote, sortCanonical } from './model.ts'
 import { labelCtx } from './structure.ts'
 import { nodeLabel, sourceLabel } from './labels.ts'
+import type { FixHelpers, FixResult } from './fixes.ts'
+import type {
+  ApprovalNode,
+  ApprovalTaskNode,
+  CanvasCheckCtx,
+  CanvasEdge,
+  CanvasField,
+  CanvasFinding,
+  CanvasFixOp,
+  CanvasGraph,
+  CanvasNode,
+  CanvasOutputValue,
+  CanvasPoint,
+  CanvasTable,
+  StartNode,
+} from './types.ts'
+
+type FlowFixFn = (f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined, helpers: FixHelpers, used: Set<string>) => FixResult
 
 const APPROVALS = new Set(['approval', 'approvalTask'])
-const reasonsOf = (g) => g.tables.find((t) => t.role === 'reasons') ?? null
-const byIdOf = (g) => new Map(g.nodes.map((n) => [n.id, n]))
+const reasonsOf = (g: CanvasGraph): CanvasTable | null => g.tables.find((t) => t.role === 'reasons') ?? null
+const byIdOf = (g: CanvasGraph): Map<string, CanvasNode> => new Map(g.nodes.map((n) => [n.id, n]))
 // A step's name for a message or a new block's name: its own, else its kind's title. Never its id.
-const nameOf = (g, ctx, n) => nodeLabel(g, labelCtx(ctx), n.id)
+const nameOf = (g: CanvasGraph, ctx: CanvasCheckCtx | undefined, n: CanvasNode): string => nodeLabel(g, labelCtx(ctx), n.id)
 // Not fixes.ts `edgeTo` (always a fresh id, empty label) or `hop` (local to insertOps): these fixes keep old ids and labels.
-const addEdge = (id, source, port, target, label = '') => ({ op: 'addEdge', edge: { id, source, port, target, label } })
-const isReasonsRule = (g, n) => n.kind === 'rule' && n.props.table === reasonsOf(g)?.key
-const toward = (from, to, f) => ({ x: Math.round(from.x + (to.x - from.x) * f), y: Math.round(from.y + (to.y - from.y) * f) })
+const addEdge = (id: string, source: string, port: string, target: string, label = ''): CanvasFixOp => ({ op: 'addEdge', edge: { id, source, port, target, label } })
+const isReasonsRule = (g: CanvasGraph, n: CanvasNode): boolean => n.kind === 'rule' && n.props.table === reasonsOf(g)?.key
+const toward = (from: CanvasPoint, to: CanvasPoint, f: number): CanvasPoint => ({ x: Math.round(from.x + (to.x - from.x) * f), y: Math.round(from.y + (to.y - from.y) * f) })
 
 // Greatest fixpoint of one must-fact: IN(start) = false, IN(n) = AND of transfer(IN(source), source, port) over the
 // incoming edges of reached sources. Returns { IN, out(edge) }. The transfers passed here copy flow.ts
 // `freshness` (L, LK, RK), since those findings carry no witness path: change them together.
-function mustFact(g, transfer) {
+function mustFact(g: CanvasGraph, transfer: (v: boolean, n: CanvasNode, port: string) => boolean): { IN: Map<string, boolean>; out: (e: CanvasEdge) => boolean } {
   const byId = byIdOf(g)
   const start = g.nodes.find((n) => n.kind === 'start')
-  const IN = new Map()
-  const out = (e) => transfer(IN.get(e.source), byId.get(e.source), e.port)
+  const IN = new Map<string, boolean>()
+  const out = (e: CanvasEdge): boolean => transfer(IN.get(e.source)!, byId.get(e.source)!, e.port)
   if (!start) return { IN, out }
   IN.set(start.id, false)
   const queue = [start.id]
   while (queue.length) {
-    const id = queue.shift()
+    const id = queue.shift()!
     for (const e of g.edges) {
       if (e.source !== id || e.target === start.id || !byId.has(e.target)) continue
       const v = out(e)
@@ -42,14 +59,14 @@ function mustFact(g, transfer) {
 }
 
 // The first path start -> target in BFS over edge order, as node ids.
-function pathTo(g, from, to) {
-  const parent = new Map([[from, null]])
+function pathTo(g: CanvasGraph, from: string, to: string): string[] | null {
+  const parent = new Map<string, string | null>([[from, null]])
   const queue = [from]
   while (queue.length) {
-    const id = queue.shift()
+    const id = queue.shift()!
     if (id === to) {
-      const path = []
-      for (let at = id; at !== null; at = parent.get(at)) path.unshift(at)
+      const path: string[] = []
+      for (let at: string | null = id; at !== null; at = parent.get(at)!) path.unshift(at)
       return path
     }
     for (const e of g.edges) if (e.source === id && !parent.has(e.target)) { parent.set(e.target, id); queue.push(e.target) }
@@ -58,21 +75,21 @@ function pathTo(g, from, to) {
 }
 
 // Same as flow.ts `ancestors`, which is not exported.
-const reachesBack = (g, id) => {
-  const seen = new Set()
+const reachesBack = (g: CanvasGraph, id: string): Set<string> => {
+  const seen = new Set<string>()
   const queue = [id]
   while (queue.length) {
-    const at = queue.shift()
+    const at = queue.shift()!
     for (const e of g.edges) if (e.target === at && !seen.has(e.source)) { seen.add(e.source); queue.push(e.source) }
   }
   return seen
 }
 
-function undefinedVar(f, g, ctx, { insertOps, newBlock }, used) {
-  const start = g.nodes.find((n) => n.kind === 'start')
+function undefinedVar(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined, { insertOps, newBlock }: FixHelpers, used: Set<string>): FixResult {
+  const start = g.nodes.find((n): n is StartNode => n.kind === 'start')
   const field = start?.props.fields.find((x) => x.id === f.var)
   if (field && !field.required) {
-    return { label: 'Đặt mục thành bắt buộc', ops: [{ op: 'setProps', id: start.id, path: 'props.fields', value: start.props.fields.map((x) => (x === field ? { ...x, required: true } : x)) }] }
+    return { label: 'Đặt mục thành bắt buộc', ops: [{ op: 'setProps', id: start!.id, path: 'props.fields', value: start!.props.fields.map((x) => (x === field ? { ...x, required: true } : x)) }] }
   }
   const path = f.path
   if (!Array.isArray(path) || path.length < 2) return null
@@ -80,7 +97,7 @@ function undefinedVar(f, g, ctx, { insertOps, newBlock }, used) {
   if (!lastEdge) return null
   const sources = ctx?.sources ?? {}
   const isLookupVar = g.lookups.some((l) => f.var === `${l.name}_found`
-    || (f.var.startsWith(`${l.name}_`) && Object.hasOwn(sources[l.view]?.cot ?? {}, f.var.slice(l.name.length + 1))))
+    || (f.var!.startsWith(`${l.name}_`) && Object.hasOwn(sources[l.view]?.cot ?? {}, f.var!.slice(l.name.length + 1))))
   if (isLookupVar) return { label: 'Chèn bước Tra dữ liệu ở đây', ops: insertOps(g, used, lastEdge, [newBlock(g, used, 'lookup', { x: 0, y: 0 })]) }
   const reasons = reasonsOf(g)
   const node = g.nodes.find((n) => n.id === f.node)
@@ -92,14 +109,14 @@ function undefinedVar(f, g, ctx, { insertOps, newBlock }, used) {
 
 // Decision 5: the Revise's way out loops back to the recheck entry. With a reasons table, the Screening is fresh only
 // after a reasons Rule, so without one between the entry and the Screening the loop would not clear the finding.
-function staleScreening(f, g) {
+function staleScreening(f: CanvasFinding, g: CanvasGraph): FixResult {
   const byId = byIdOf(g)
-  const revise = byId.get(f.path?.[0])
+  const revise = byId.get(f.path?.[0] as string)
   const start = g.nodes.find((n) => n.kind === 'start')
   const screen = g.nodes.find((n) => n.kind === 'screening')
   if (revise?.kind !== 'revise' || !start || !screen) return null
   const outEdge = g.edges.find((e) => e.source === revise.id && e.port === 'out')
-  const path = (pathTo(g, start.id, screen.id) ?? []).map((id) => byId.get(id))
+  const path = (pathTo(g, start.id, screen.id) ?? []).map((id) => byId.get(id)!)
   const at = path.findIndex((n) => n.kind === 'lookup' || n.kind === 'screening' || isReasonsRule(g, n))
   const entry = path[at]
   if (!outEdge || !entry || outEdge.target === entry.id) return null
@@ -109,20 +126,20 @@ function staleScreening(f, g) {
 
 // The finding has no witness path: walk back from the Issue over the edges that arrive without a fresh note, up to the
 // human blocks they leave. Every one must be an approval left by a non-timer port, so the note fixes all of them.
-function issueStaleNote(f, g) {
+function issueStaleNote(f: CanvasFinding, g: CanvasGraph): FixResult {
   const byId = byIdOf(g)
-  const issue = byId.get(f.node)
+  const issue = byId.get(f.node as string)
   if (!issue || !ISSUE.has(issue.kind)) return null
   const L = mustFact(g, (v, n, port) => (n.kind === 'start' ? false
     : HUMAN.has(n.kind) ? port !== 'timer' && APPROVALS.has(n.kind) && effectiveExceptionNote(g, n.id) : v))
-  const fix = new Set()
+  const fix = new Set<string>()
   const seen = new Set([issue.id])
   const queue = [issue.id]
   while (queue.length) {
-    const at = queue.shift()
+    const at = queue.shift()!
     for (const e of g.edges) {
       if (e.target !== at || !L.IN.has(e.source) || L.out(e)) continue
-      const src = byId.get(e.source)
+      const src = byId.get(e.source)!
       if (HUMAN.has(src.kind)) {
         if (!APPROVALS.has(src.kind) || e.port === 'timer') return null
         fix.add(src.id)
@@ -135,24 +152,24 @@ function issueStaleNote(f, g) {
 }
 
 // Decision 5, second paragraph: Lookup -> Rule (reasons) on every edge into the Issue that arrives without them.
-function noRecheck(f, g, ctx, { insertOps, newBlock }, used) {
+function noRecheck(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined, { insertOps, newBlock }: FixHelpers, used: Set<string>): FixResult {
   const issue = g.nodes.find((n) => n.id === f.node)
   const reasons = reasonsOf(g)
   if (!issue || !ISSUE.has(issue.kind) || (!g.lookups.length && !reasons)) return null
-  const fact = (test) => mustFact(g, (v, n) => (n.kind === 'start' || APPROVALS.has(n.kind) ? false : test(n) ? true : v))
+  const fact = (test: (n: CanvasNode) => boolean) => mustFact(g, (v, n) => (n.kind === 'start' || APPROVALS.has(n.kind) ? false : test(n) ? true : v))
   const LK = fact((n) => n.kind === 'lookup')
   const RK = fact((n) => isReasonsRule(g, n))
   const stale = g.edges.filter((e) => e.target === issue.id && LK.IN.has(e.source)
     && ((g.lookups.length && !LK.out(e)) || (reasons && !RK.out(e))))
   if (!stale.length) return null
-  const blocks = () => [
+  const blocks = (): CanvasNode[] => [
     ...(g.lookups.length ? [newBlock(g, used, 'lookup', { x: 0, y: 0 })] : []),
     ...(reasons ? [newBlock(g, used, 'rule', { x: 0, y: 0 }, { table: reasons.key })] : []),
   ]
   return { label: 'Chèn bước kiểm tra lại', ops: stale.flatMap((e) => insertOps(g, used, e, blocks())) }
 }
 
-function groupMayBeEmpty(f, g, ctx, { newBlock, freshEdge }, used) {
+function groupMayBeEmpty(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined, { newBlock, freshEdge }: FixHelpers, used: Set<string>): FixResult {
   const a = g.nodes.find((n) => n.id === f.node)
   const l = typeof f.var === 'string' && f.var.endsWith('_found') ? f.var.slice(0, -'_found'.length) : null
   if (!a || !APPROVALS.has(a.kind) || !l) return null
@@ -160,8 +177,8 @@ function groupMayBeEmpty(f, g, ctx, { newBlock, freshEdge }, used) {
     rows: [{ id: 'r1', when: [{ var: `${l}_found`, op: '==', value: false }], reason: '' }], otherwise: true,
   })
   const groups = ctx?.roles == null || ctx.roles.includes('ban-giam-doc') ? ['ban-giam-doc'] : null
-  const a2 = newBlock(g, used, a.kind, { x: a.position.x, y: a.position.y + 160 }, {
-    groups, groupFrom: null, decisions: [...a.props.decisions], exceptionNote: a.props.exceptionNote, confirm: a.props.confirm,
+  const a2 = newBlock(g, used, (a as ApprovalNode | ApprovalTaskNode).kind, { x: a.position.x, y: a.position.y + 160 }, {
+    groups, groupFrom: null, decisions: [...(a as ApprovalNode | ApprovalTaskNode).props.decisions], exceptionNote: (a as ApprovalNode | ApprovalTaskNode).props.exceptionNote, confirm: (a as ApprovalNode | ApprovalTaskNode).props.confirm,
   })
   a2.name = `${nameOf(g, ctx, a)} (không tìm thấy)`
   if (a.timer) a2.timer = { id: partId(a2.id, 'Timer', used), duration: a.timer.duration, edge: null }
@@ -170,7 +187,7 @@ function groupMayBeEmpty(f, g, ctx, { newBlock, freshEdge }, used) {
     label: 'Không tìm thấy → chuyển cho nhóm cố định',
     ops: [
       { op: 'addNode', node: branch }, { op: 'addNode', node: a2 },
-      ...into.flatMap((e) => [{ op: 'removeEdge', id: e.id }, addEdge(e.id, e.source, e.port, branch.id, e.label)]),
+      ...into.flatMap((e): CanvasFixOp[] => [{ op: 'removeEdge', id: e.id }, addEdge(e.id, e.source, e.port, branch.id, e.label)]),
       addEdge(freshEdge(used), branch.id, 'r1', a2.id), addEdge(freshEdge(used), branch.id, 'otherwise', a.id),
       // An edge A -> A now runs A -> B, so A2's copy goes to B too.
       ...g.edges.filter((e) => e.source === a.id).map((e) => addEdge(freshEdge(used), a2.id, e.port, e.target === a.id ? branch.id : e.target, e.label)),
@@ -178,7 +195,7 @@ function groupMayBeEmpty(f, g, ctx, { newBlock, freshEdge }, used) {
   }
 }
 
-function notFoundUnhandled(f, g, ctx) {
+function notFoundUnhandled(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined): FixResult {
   const reasons = reasonsOf(g)
   const l = g.lookups.find((x) => f.var === `${x.name}_found`)
   const node = g.nodes.find((n) => n.id === f.node)
@@ -204,7 +221,7 @@ function notFoundUnhandled(f, g, ctx) {
 }
 
 // The "Còn lại" row a value table needs so every case gets an output.
-function tableNoOtherwise(f, g) {
+function tableNoOtherwise(f: CanvasFinding, g: CanvasGraph): FixResult {
   const t = structuredClone(g.tables.find((x) => x.key === f.table && x.role === 'value') ?? null)
   if (!t) return null
   if (t.hit === 'UNIQUE') t.hit = 'FIRST' // the catch-all overlaps every row
@@ -213,25 +230,25 @@ function tableNoOtherwise(f, g) {
 }
 
 // A data value whose column still exists but is missing from the table's inputs: add it, any row matching.
-function valueDataGone(f, g, ctx) {
+function valueDataGone(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined): FixResult {
   const t = structuredClone(g.tables.find((x) => x.key === f.table && x.role === 'value') ?? null)
-  const v = t?.outputs.flatMap((o) => o.values ?? []).find((x) => x.from === 'data' && x.var === f.var)
-  const l = g.lookups.find((x) => f.var.startsWith(`${x.name}_`) && (ctx?.sources?.[x.view]?.cot_nhom_duyet ?? []).includes(f.var.slice(x.name.length + 1)))
-  if (!v || !l || t.inputs.some((i) => i.var === f.var)) return null
-  t.inputs.push({ var: f.var, type: 'string', label: v.label ?? '' })
-  for (const r of t.rows) r.cells.push('-')
-  return { label: 'Thêm cột dữ liệu này vào bảng', ops: [{ op: 'setTable', key: t.key, path: '', value: t }] }
+  const v = t?.outputs.flatMap((o) => o.values ?? []).find((x): x is Extract<CanvasOutputValue, { from: 'data' }> => x.from === 'data' && x.var === f.var)
+  const l = g.lookups.find((x) => f.var!.startsWith(`${x.name}_`) && (ctx?.sources?.[x.view]?.cot_nhom_duyet ?? []).includes(f.var!.slice(x.name.length + 1)))
+  if (!v || !l || t!.inputs.some((i) => i.var === f.var)) return null
+  t!.inputs.push({ var: f.var!, type: 'string', label: v.label ?? '' })
+  for (const r of t!.rows) r.cells.push('-')
+  return { label: 'Thêm cột dữ liệu này vào bảng', ops: [{ op: 'setTable', key: t!.key, path: '', value: t }] }
 }
 
-function idCollision(f, g, ctx) {
+function idCollision(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined): FixResult {
   const n = g.nodes.find((x) => x.id === f.node)
   // No op writes `imports`, so a rename would leave its uses pointing at the old id.
   if (!n || (g.imports?.unresolved ?? []).some((u) => u.uses.some((x) => x.node === n.id))) return null
   const taken = usedIds(g)
   for (const l of g.lookups) taken.add(l.name)
-  for (const x of g.nodes) for (const fd of x.props.fields ?? []) taken.add(fd.id)
+  for (const x of g.nodes) for (const fd of (x.props as { fields?: CanvasField[] }).fields ?? []) taken.add(fd.id)
   const id = nextId(taken, PREFIX[n.kind])
-  const rename = (v) => (v === n.id ? id : v)
+  const rename = (v: string): string => (v === n.id ? id : v)
   const notes = g.notes.filter((x) => x.attachedTo === n.id)
   return {
     label: `Đổi mã nội bộ của bước "${nameOf(g, ctx, n)}"`,
@@ -241,51 +258,51 @@ function idCollision(f, g, ctx) {
       // addEdge on the timer port sets timer.edge again.
       ...g.edges.filter((e) => e.source === n.id || e.target === n.id).map((e) => addEdge(e.id, rename(e.source), e.port, rename(e.target), e.label)),
       // removeNode clears the link; the shape wants it back with the attachment.
-      ...notes.flatMap((x) => [{ op: 'setProps', id: x.id, path: 'attachedTo', value: id }, { op: 'setProps', id: x.id, path: 'linkId', value: x.linkId }]),
+      ...notes.flatMap((x): CanvasFixOp[] => [{ op: 'setProps', id: x.id, path: 'attachedTo', value: id }, { op: 'setProps', id: x.id, path: 'linkId', value: x.linkId }]),
     ],
   }
 }
 
 // Rows with several simple conditions become a chain of one-condition branches, so no hidden table is needed.
-function branchNotCompilable(f, g, ctx, { newBlock, freshEdge }, used) {
+function branchNotCompilable(f: CanvasFinding, g: CanvasGraph, ctx: CanvasCheckCtx | undefined, { newBlock, freshEdge }: FixHelpers, used: Set<string>): FixResult {
   const n = g.nodes.find((x) => x.id === f.node)
   if (n?.kind !== 'branch' || !n.props.otherwise) return null
   const { rows } = n.props
   // COMPARE-simple: a quoted string, an integer or a boolean, no ref.
   if (!rows.every((r) => r.reason === '' && r.when.length && r.when.every((c) => isSimpleRow({ when: [c], reason: '' })))) return null
   const byId = byIdOf(g)
-  const portEdge = (p) => g.edges.find((e) => e.source === n.id && e.port === p)
+  const portEdge = (p: string): CanvasEdge | undefined => g.edges.find((e) => e.source === n.id && e.port === p)
   const exits = [...rows.map((r) => portEdge(r.id)), portEdge('otherwise')]
   if (exits.some((e) => !e || !byId.has(e.target))) return null
   const names = new Set(g.nodes.map((x) => x.name))
   // chain[i][j] = the block for row i, condition j; chain[0][0] is N itself.
   const chain = rows.map((r, i) => r.when.map((c, j) => {
     if (!i && !j) return n
-    const b = newBlock(g, used, 'branch', toward(n.position, byId.get(exits[i].target).position, (j + 1) / (r.when.length + 1)),
+    const b = newBlock(g, used, 'branch', toward(n.position, byId.get(exits[i]!.target)!.position, (j + 1) / (r.when.length + 1)),
       { rows: [{ id: 'r1', when: [c], reason: '' }], otherwise: true })
     b.name = `${nameOf(g, ctx, n)} (2)`
     for (let k = 3; names.has(b.name); k++) b.name = `${nameOf(g, ctx, n)} (${k})`
     names.add(b.name)
     return b
   }))
-  const ops = [
-    ...exits.map((e) => ({ op: 'removeEdge', id: e.id })),
+  const ops: CanvasFixOp[] = [
+    ...exits.map((e): CanvasFixOp => ({ op: 'removeEdge', id: e!.id })),
     { op: 'setProps', id: n.id, path: 'props.rows', value: [{ id: 'r1', when: [rows[0].when[0]], reason: '' }] },
     { op: 'setProps', id: n.id, path: 'props.otherwise', value: true },
-    ...chain.flat().filter((b) => b !== n).map((node) => ({ op: 'addNode', node })),
+    ...chain.flat().filter((b) => b !== n).map((node): CanvasFixOp => ({ op: 'addNode', node })),
   ]
   chain.forEach((row, i) => row.forEach((b, j) => {
     const last = j === row.length - 1
-    ops.push(last ? addEdge(exits[i].id, b.id, 'r1', exits[i].target, exits[i].label) : addEdge(freshEdge(used), b.id, 'r1', row[j + 1].id))
+    ops.push(last ? addEdge(exits[i]!.id, b.id, 'r1', exits[i]!.target, exits[i]!.label) : addEdge(freshEdge(used), b.id, 'r1', row[j + 1].id))
     const next = chain[i + 1]?.[0]
-    const other = exits.at(-1)
+    const other = exits.at(-1)!
     // The last row's blocks all fall through to the old target; only the first keeps the old edge id.
     ops.push(next ? addEdge(freshEdge(used), b.id, 'otherwise', next.id) : addEdge(j ? freshEdge(used) : other.id, b.id, 'otherwise', other.target, other.label))
   }))
   return { label: 'Tách thành các rẽ nhánh nối tiếp', ops }
 }
 
-const FIXES = {
+const FIXES: Record<string, FlowFixFn> = {
   'undefined-var': undefinedVar,
   'stale-screening': staleScreening,
   'issue-stale-note': issueStaleNote,
@@ -298,7 +315,7 @@ const FIXES = {
   'branch-not-compilable': branchNotCompilable,
 }
 
-export function flowFix(finding, graph, ctx, helpers) {
+export function flowFix(finding: CanvasFinding, graph: CanvasGraph, ctx: CanvasCheckCtx | undefined, helpers: FixHelpers): FixResult {
   if (!Object.hasOwn(FIXES, finding.code)) return null
   const g = sortCanonical(graph)
   return FIXES[finding.code](finding, g, ctx, helpers, usedIds(g)) ?? null

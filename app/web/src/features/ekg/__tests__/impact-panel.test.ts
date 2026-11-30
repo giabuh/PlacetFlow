@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The panel as a reviewer sees it (server-rendered strings, never fake DOM nodes): the level, the labelled summary, the budget,
 // the factors by dimension with the masked contact, the small graph whose nodes name their source; loading and errors.
 import { test } from 'node:test'
@@ -37,7 +36,7 @@ test('an over-budget impact marks the limit; loading and an error replace the co
 
 test('a full slice (about 17 nodes) writes out only the centre, ring 1 and the lit nodes; every node keeps its circle and aria-label', async () => {
   const slice = impactSlice('task-tp2')
-  const contact = (n) => ({ via: 'phone', tail: String(n), record: { key: `Record:ns_lien_he:NV-${n}`, label: `Liên hệ cá nhân: NV-${n}` },
+  const contact = (n: number) => ({ via: 'phone' as const, tail: String(n), record: { key: `Record:ns_lien_he:NV-${n}`, label: `Liên hệ cá nhân: NV-${n}` },
     person: { key: `Person:cb:NV-${n}`, label: `Nhân sự số ${n}`, props: { id: `NV-${n}`, username: `nv.${n}`, unit: 'qtvt', position: 'Chuyên viên' }, unitLabel: 'Phòng Quản trị - Vật tư' } })
   slice.contacts = [1, 2, 3, 4, 5, 6].map(contact)
   const request = { key: 'Request:pi:big', label: 'Tờ trình lớn', amount: 36_000_000, unit: 'hcth', year: Number(vnToday().slice(0, 4)), submitter: 'nv.hcth',
@@ -49,13 +48,13 @@ test('a full slice (about 17 nodes) writes out only the centre, ring 1 and the l
   const texts = [...html.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1])
   const expected = graph.nodes.filter((n) => n.ring < 2 || n.id === lit).map((n) => (n.label.length > 11 ? `${n.label.slice(0, 10)}…` : n.label))
   assert.deepEqual(texts.sort(), expected.sort())
-  assert.equal(html.match(/role="button"/g).length, graph.nodes.length)
+  assert.equal(html.match(/role="button"/g)!.length, graph.nodes.length)
   assert.match(html, /aria-label="Người: Nhân sự số 5\./)
 })
 
 test('the budget line shows what is left, or the overrun, and the run-out date', async () => {
   const base = impact('task-tp2')
-  const render = (budget) => renderSfc('features/ekg/ImpactPanel.vue', { impact: { ...base, budget: { ...base.budget, ...budget } }, error: '', loading: false })
+  const render = (budget: Record<string, unknown>) => renderSfc('features/ekg/ImpactPanel.vue', { impact: { ...base, budget: { ...base.budget, ...budget } }, error: '', loading: false })
   const left = await render({ remaining: 1_500_000, runOut: '2026-11-20', yearEnd: '2026-12-31' })
   assert.match(left, /· còn lại 1\.500\.000 đ/)
   assert.match(left, /· hết vào khoảng 20\/11\/2026 \(cuối năm 31\/12\/2026\)/)

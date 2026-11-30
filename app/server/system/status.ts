@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Live health measurements of the six core services for system administrators (GET /api/admin/status), and the webhook line.
-// Pure functions with injected dependencies; never imports llm.js, agent.js or screening.js.
+// Pure functions with injected dependencies; never imports llm.ts, agent.ts or screening.ts.
 import { HttpError } from '../errors.ts'
 import { SYSTEM_ADMIN } from '../org/users.ts'
 import * as platform from '../infra/platform.ts'
 import { webhookStatus } from '../integrations/webhook.ts'
+import type { CheckFn, CheckResult, CheckSpec, HopDenStatus, ServiceId, ServiceSpec, ServiceStatus, StatusDeps, SystemStatusResponse, WebhookStatus } from './types.ts'
 
 export const DEFAULT_TIMEOUT_MS = 3000
 export const CACHE_TTL_MS = 5000
 
-export const SERVICES = [
+export const SERVICES: ServiceSpec[] = [
   { id: 'identity', label: 'Định danh (Keycloak)' },
   { id: 'gateway', label: 'Cổng API (APISIX)' },
   { id: 'data', label: 'Dữ liệu (PostgreSQL + PostgREST)' },
@@ -19,7 +19,7 @@ export const SERVICES = [
   { id: 'ai', label: 'AI' },
 ]
 
-export const ALLOWED_NOTES = [
+export const ALLOWED_NOTES: string[] = [
   'Không phản hồi trong 3 giây',
   'Không phản hồi đúng hạn',
   'Không kết nối được dịch vụ',
@@ -42,36 +42,36 @@ const DYNAMIC_NOTE_PATTERNS = [
   /^Đang tải model [0-9A-Za-z._:-]{1,64}$/,
 ]
 
-export function isAllowedNote(note) {
+export function isAllowedNote(note: unknown): note is string {
   if (typeof note !== 'string' || !note) return false
   if (/https?:\/\/|[\\/]/i.test(note)) return false
   if (ALLOWED_NOTES.includes(note)) return true
   return DYNAMIC_NOTE_PATTERNS.some((re) => re.test(note))
 }
 
-function timeoutNote(timeoutMs) {
+function timeoutNote(timeoutMs: number): string {
   if (timeoutMs >= 1000 && timeoutMs % 1000 === 0) {
     return `Không phản hồi trong ${timeoutMs / 1000} giây`
   }
   return 'Không phản hồi đúng hạn'
 }
 
-export const isSystemAdmin = (roles) => Array.isArray(roles) && roles.includes(SYSTEM_ADMIN)
+export const isSystemAdmin = (roles: unknown): boolean => Array.isArray(roles) && roles.includes(SYSTEM_ADMIN)
 
-export function requireSystemAdmin(user) {
+export function requireSystemAdmin(user: { roles?: unknown } | null | undefined): void {
   if (!isSystemAdmin(user?.roles)) throw new HttpError(403, 'Chỉ quản trị hệ thống được dùng chức năng này')
 }
 
-export async function runChecks(specs, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+export async function runChecks(specs: CheckSpec[], { timeoutMs = DEFAULT_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<ServiceStatus[]> {
   return Promise.all(specs.map(async ({ id, label, fn }) => {
     const started = Date.now()
     const signal = AbortSignal.timeout(timeoutMs)
-    let timer
+    let timer: ReturnType<typeof setTimeout> | undefined
     let timedOut = false
     try {
-      const res = await Promise.race([
+      const res = await Promise.race<CheckResult | void>([
         Promise.resolve().then(() => fn({ signal })),
-        new Promise((_, reject) => {
+        new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             timedOut = true
             reject(new Error('timeout'))
@@ -85,7 +85,7 @@ export async function runChecks(specs, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) 
       return note !== undefined ? { id, label, ok, ms, note } : { id, label, ok, ms }
     } catch (err) {
       const ms = Math.max(0, Date.now() - started)
-      const isAbort = timedOut || signal.aborted || err?.name === 'TimeoutError' || err?.name === 'AbortError'
+      const isAbort = timedOut || signal.aborted || (err as { name?: unknown } | null)?.name === 'TimeoutError' || (err as { name?: unknown } | null)?.name === 'AbortError'
       const note = isAbort ? timeoutNote(timeoutMs) : 'Không kết nối được dịch vụ'
       return { id, label, ok: false, ms, note }
     } finally {
@@ -94,9 +94,9 @@ export async function runChecks(specs, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) 
   }))
 }
 
-function formatEngineNote(eng) {
-  const version = eng?.version
-  const name = eng?.name
+function formatEngineNote(eng: unknown): string | undefined {
+  const version = (eng as { version?: unknown } | null)?.version
+  const name = (eng as { name?: unknown } | null)?.name
   if (typeof version !== 'string' || !SAFE_TOKEN.test(version)) return undefined
   if (typeof name === 'string' && SAFE_TOKEN.test(name)) return `Flowable ${version} (${name})`
   return `Flowable ${version}`
@@ -107,7 +107,7 @@ export function createChecks({
   gw = platform.gw,
   bffToken = platform.bffToken,
   env = process.env,
-} = {}) {
+}: StatusDeps = {}): CheckSpec[] {
   const keycloakUrl = env.KEYCLOAK_URL ?? process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'
   const gatewayUrl = env.GATEWAY_URL ?? process.env.GATEWAY_URL ?? 'http://gateway:9080'
   const s3Url = env.S3_URL ?? process.env.S3_URL ?? 'http://storage:8333'
@@ -117,7 +117,7 @@ export function createChecks({
   const safeModel = SAFE_MODEL.test(rawModel) ? rawModel : 'AI'
   const anthropicKey = String(env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_API_KEY ?? '').trim()
 
-  const map = {
+  const map: Record<ServiceId, CheckFn> = {
     identity: async ({ signal }) => {
       const res = await fetchFn(`${keycloakUrl}/realms/placetflow/.well-known/openid-configuration`, { signal })
       return res.status === 200
@@ -162,9 +162,9 @@ export function createChecks({
       if (res.status !== 200) {
         return { ok: false, note: 'Dịch vụ AI trả mã trạng thái bất thường' }
       }
-      const body = await res.json().catch(() => ({}))
+      const body = await res.json!().catch(() => ({})) as { data?: unknown; models?: unknown } | null
       const list = body?.data ?? body?.models ?? []
-      const ids = Array.isArray(list) ? list.map((m) => String(m?.id ?? m?.name ?? '')) : []
+      const ids = Array.isArray(list) ? list.map((m: { id?: unknown; name?: unknown } | null) => String(m?.id ?? m?.name ?? '')) : []
       const baseModel = rawModel.split(':')[0]
       const loaded = ids.some((id) => id === rawModel || id.startsWith(`${rawModel}:`) || id === baseModel)
       if (!loaded) {
@@ -177,26 +177,28 @@ export function createChecks({
   return SERVICES.map((s) => ({ ...s, fn: map[s.id] }))
 }
 
-let cached = null
-let cachedUntil = 0
-let inFlight = null
+type CachedStatus = Omit<SystemStatusResponse, 'hopDen'>
 
-export function clearStatusCache() {
+let cached: CachedStatus | null = null
+let cachedUntil = 0
+let inFlight: Promise<CachedStatus> | null = null
+
+export function clearStatusCache(): void {
   cached = null
   cachedUntil = 0
   inFlight = null
 }
 
-export async function measureStatus(deps = {}) {
-  const readHopDen = async () => (deps.hopDenStatus ? deps.hopDenStatus() : { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null })
+export async function measureStatus(deps: StatusDeps = {}): Promise<SystemStatusResponse> {
+  const readHopDen = async (): Promise<HopDenStatus> => (deps.hopDenStatus ? deps.hopDenStatus() : { pending: 0, reconciling: 0, total: 0, oldestAt: null, oldestAgeMs: null, lastRecoveredAt: null })
   const now = Date.now()
   if (cached && now < cachedUntil) return { ...cached, hopDen: await readHopDen() }
   if (inFlight) return { ...(await inFlight), hopDen: await readHopDen() }
 
-  inFlight = (async () => {
+  inFlight = (async (): Promise<CachedStatus> => {
     try {
       const [services, webhook] = await Promise.all([runChecks(createChecks(deps), { timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS }),
-        webhookStatus({ gw: deps.gw ?? platform.gw, bffToken: deps.bffToken ?? platform.bffToken, env: deps.env ?? process.env })])
+        webhookStatus({ gw: deps.gw as typeof platform.gw ?? platform.gw, bffToken: deps.bffToken ?? platform.bffToken, env: deps.env ?? process.env }) as Promise<WebhookStatus>])
       const result = { checkedAt: new Date().toISOString(), services, webhook }
       cached = result
       cachedUntil = Date.now() + CACHE_TTL_MS

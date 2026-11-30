@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The requester's read tools (today, the request catalogue, my requests), run against a fake context that answers like the routes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { docTools } from '../tools/doc.ts'
+import type { ToolCtx } from '../types.ts'
 
 const by = Object.fromEntries(docTools.map((t) => [t.name, t]))
-const link = (h) => `http://x/#/${h}`
-const ctx = (routes) => ({ link, get: async (p) => { const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } } })
+const link = (h: string) => `http://x/#/${h}`
+const ctx = (routes: Record<string, unknown>): ToolCtx => ({ link, get: async (p: string) => { const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } } }) as unknown as ToolCtx
 const me = { username: 'nv.mkt', roles: ['nhan-vien'] }
 const overview = { cards: [{ id: 'a', label: 'Đang chờ', value: 3, note: 'cần bổ sung' }] }
 const base = { '/api/me': me, '/api/overview?days=7': overview, '/api/tasks': [], '/api/requests': [], '/api/ban-tin?gon=1': 403 }
-const task = (i, o = {}) => ({ id: `t${i}`, title: `Hồ sơ ${i}`, process: 'Đề nghị tạm ứng', createTime: new Date(Date.now() - 2 * 864e5).toISOString(), aiVerdict: 'hop-le', impactLevel: 'thap', ...o })
+const task = (i: number, o: Record<string, unknown> = {}) => ({ id: `t${i}`, title: `Hồ sơ ${i}`, process: 'Đề nghị tạm ứng', createTime: new Date(Date.now() - 2 * 864e5).toISOString(), aiVerdict: 'hop-le', impactLevel: 'thap', ...o })
 
 test('hom_nay of a requester lists their cards and leaves out parts that refuse', async () => {
   const r = await by.hom_nay.run({}, ctx(base))

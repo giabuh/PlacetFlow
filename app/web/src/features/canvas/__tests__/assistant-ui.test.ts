@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The canvas assistant pieces: step-free note text, the panel run, the notes card and the AI-criteria button.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
-import { canvasNoteText, noteText, NOTE_TEXT_CODES, STEP_FREE_CODES } from '../model/assistant.ts'
+import { canvasNoteText, noteText, NOTE_TEXT_CODES, STEP_FREE_CODES, type AssistantSendInput } from '../model/assistant.ts'
 import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
+import type { GraphOp } from '../model/types.ts'
+import type { HandoffPayload } from '../components/types.ts'
 
 const PARAMS = { name: 'A', level: 'b', label: 'C', group: 'D', view: 'v', reason: 'r', steps: [1, 2], part: 2, max: 3 }
-const ok = (part) => ({ part, status: 'ok', spec: { name: `sau-${part}` }, notes: [{ node: null, code: 'no_approvals', params: {} }], aiCriteria: part === 3 ? ['Giá cao'] : undefined })
-const http = (status, body) => Object.assign(new Error(body?.message ?? 'x'), { status, body })
-const mountAssistant = (send, more = {}) => mountSfc('features/canvas/components/CanvasAssistant.vue', { spec: null, send, ...more })
-const write = (page, text) => page.input('c-assistant-text', text)
+const ok = (part: number) => ({ part, status: 'ok', spec: { name: `sau-${part}` }, notes: [{ node: null, code: 'no_approvals', params: {} }], aiCriteria: part === 3 ? ['Giá cao'] : undefined })
+const http = (status: number, body?: { message?: string }) => Object.assign(new Error(body?.message ?? 'x'), { status, body })
+const mountAssistant = (send: (b: AssistantSendInput) => Promise<unknown>, more: Record<string, unknown> = {}) => mountSfc('features/canvas/components/CanvasAssistant.vue', { spec: null, send, ...more })
+const write = (page: MountedPage, text: string) => page.input('c-assistant-text', text)
 const LONG = 'Một mô tả đủ dài để vượt qua hai mươi ký tự'
 
 test('STEP_FREE covers the step-bound codes, none says "bước <n>", the rest fall back to noteText', () => {
@@ -32,9 +33,9 @@ test('STEP_FREE covers the step-bound codes, none says "bước <n>", the rest f
 })
 
 test('the panel runs the three parts through send and hands off the spec, notes, criteria and writes', async () => {
-  const seen = []
-  const handoffs = []
-  const page = await mountAssistant(async (b) => { seen.push(b.part); return ok(b.part) }, { hasContent: false, onHandoff: (h) => handoffs.push(h) })
+  const seen: number[] = []
+  const handoffs: HandoffPayload[] = []
+  const page = await mountAssistant(async (b) => { seen.push(b.part); return ok(b.part) }, { hasContent: false, onHandoff: (h: HandoffPayload) => handoffs.push(h) })
   assert.equal(page.need('c-assistant-go').props.disabled, true)
   await write(page, 'ngắn')
   assert.match(page.text, /Hãy mô tả trong khoảng 20 đến 4000 ký tự/)
@@ -48,11 +49,11 @@ test('the panel runs the three parts through send and hands off the spec, notes,
 })
 
 test('the card glows only while a part runs, tells its phase, and keeps the parts after the hand-off', async () => {
-  let release
-  const phases = []
-  const send = (b) => (b.part === 2 ? new Promise((resolve) => { release = () => resolve(ok(2)) }) : Promise.resolve(ok(b.part)))
-  const page = await mountAssistant(send, { hasContent: false, onPhase: (p) => phases.push(p), onHandoff: () => {} })
-  const glows = () => /\bai-vien\b/.test(page.need('c-assistant-card').props.class ?? '')
+  let release!: () => void
+  const phases: string[] = []
+  const send = (b: AssistantSendInput) => (b.part === 2 ? new Promise((resolve) => { release = () => resolve(ok(2)) }) : Promise.resolve(ok(b.part)))
+  const page = await mountAssistant(send, { hasContent: false, onPhase: (p: string) => phases.push(p), onHandoff: () => {} })
+  const glows = () => /\bai-vien\b/.test((page.need('c-assistant-card').props.class as string | undefined) ?? '')
   assert.equal(glows(), false)
   await write(page, LONG)
   await page.click('c-assistant-go')
@@ -81,12 +82,12 @@ test('hasContent asks first: nothing is sent before the confirm, then Vẽ runs 
 })
 
 test('a start text sends the first request with it at once on an empty board, and asks first over content', async () => {
-  const kept = []
+  const kept: AssistantSendInput[] = []
   const asking = await mountAssistant(async (b) => { kept.push(b); return ok(b.part) }, { hasContent: true, start: LONG })
   await asking.settle()
   assert.ok(asking.text.includes('Thay nội dung đang có?'))
   assert.equal(kept.length, 0)
-  const sent = []
+  const sent: AssistantSendInput[] = []
   const page = await mountAssistant(async (b) => { sent.push(b); return ok(b.part) }, { hasContent: false, start: LONG })
   await page.settle()
   assert.equal(sent[0].part, 1)
@@ -96,7 +97,7 @@ test('a start text sends the first request with it at once on an empty board, an
 
 test('a failing part shows its message, Thử lại bước này and Mở phần đã có; retry reruns it', async () => {
   let down = true
-  const send = async (b) => {
+  const send = async (b: AssistantSendInput) => {
     if (b.part === 2 && down) throw http(503, {})
     return ok(b.part)
   }
@@ -112,7 +113,7 @@ test('a failing part shows its message, Thử lại bước này and Mở phần
 })
 
 test('Dừng stops a running call and offers the retry', async () => {
-  let release
+  let release!: (v: unknown) => void
   const page = await mountAssistant(() => new Promise((r) => { release = r }), { hasContent: false })
   await write(page, LONG)
   await page.click('c-assistant-go')
@@ -133,15 +134,15 @@ test('AssistantNotes lists the step-free texts and Đã đọc emits read', asyn
 })
 
 test('CanvasAssistant and AssistantNotes surface Dùng AI ngoài when any part fell back to Claude', async () => {
-  const handoffs = []
-  let release3
+  const handoffs: HandoffPayload[] = []
+  let release3!: (v: unknown) => void
   const p3 = new Promise((r) => { release3 = r })
-  const send = async (b) => {
+  const send = async (b: AssistantSendInput) => {
     if (b.part === 2) return { ...ok(2), aiNgoai: true }
     if (b.part === 3) return p3
     return ok(b.part)
   }
-  const page = await mountAssistant(send, { hasContent: false, onHandoff: (h) => handoffs.push(h) })
+  const page = await mountAssistant(send, { hasContent: false, onHandoff: (h: HandoffPayload) => handoffs.push(h) })
   await write(page, LONG)
   await page.click('c-assistant-go')
   await page.settle()
@@ -155,17 +156,17 @@ test('CanvasAssistant and AssistantNotes surface Dùng AI ngoài when any part f
   assert.ok(notesPage.text.includes('Dùng AI ngoài'), 'shown on AssistantNotes even when notes list is empty')
 })
 
-function screeningGraph(criteria = []) {
+function screeningGraph(criteria: string[] = []) {
   let g = newGraph({ managers: [] })
   const { id, ops } = newBlockOps(g, 'screening', { x: 300, y: 0 })
   g = applyOps(g, ops)
   if (criteria.length) g = applyOps(g, [{ op: 'setProcess', path: 'screening.criteria', value: criteria }])
-  return { g, node: g.nodes.find((n) => n.id === id) }
+  return { g, node: g.nodes.find((n) => n.id === id)! }
 }
 test('ScreeningForm offers the criteria only while there are none, and the button writes them', async () => {
   const { g, node } = screeningGraph()
-  const lists = []
-  const page = await mountSfc('features/canvas/forms/ScreeningForm.vue', { spec: null, graph: g, node, aiCriteria: ['Giá cao', 'Thiếu ${x}'], onOps: (o) => lists.push(o) })
+  const lists: GraphOp[][] = []
+  const page = await mountSfc('features/canvas/forms/ScreeningForm.vue', { spec: null, graph: g, node, aiCriteria: ['Giá cao', 'Thiếu ${x}'], onOps: (o: GraphOp[]) => lists.push(o) })
   assert.ok(page.text.includes('Trợ lý gợi ý các tiêu chí này. AI vẫn đang tắt.'))
   assert.ok(page.text.includes('Bật AI với 2 tiêu chí gợi ý'))
   await page.click('i-sc-accept')
@@ -177,10 +178,10 @@ test('ScreeningForm offers the criteria only while there are none, and the butto
   assert.ok(!again.el('i-sc-accept'))
   // an imported graph may have no screening object: the whole object is written, and the shape check accepts it
   const bare = { ...g, screening: null }
-  const nullLists = []
-  const nullPage = await mountSfc('features/canvas/forms/ScreeningForm.vue', { spec: null, graph: bare, node, aiCriteria: ['Giá cao'], onOps: (o) => nullLists.push(o) })
+  const nullLists: GraphOp[][] = []
+  const nullPage = await mountSfc('features/canvas/forms/ScreeningForm.vue', { spec: null, graph: bare, node, aiCriteria: ['Giá cao'], onOps: (o: GraphOp[]) => nullLists.push(o) })
   await nullPage.click('i-sc-accept')
-  assert.equal(nullLists[0][0].path, 'screening')
+  assert.equal((nullLists[0][0] as { path: string }).path, 'screening')
   assert.deepEqual(checkGraphShape(applyOps(bare, nullLists[0])).findings, [])
   const none = await mountSfc('features/canvas/forms/ScreeningForm.vue', { spec: null, graph: g, node })
   assert.ok(!none.el('i-sc-accept'))

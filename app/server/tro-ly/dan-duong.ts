@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Layer 1 of the assistant's actions (spec .ke-hoach/2026-11-12-tro-ly-lam-giup-thiet-ke.md): a reviewer's sentence and the page it
 // is said on → one of the fixed actions with its slots, by code alone. Pure. A question goes to Hỏi đáp ('hoi-dap'); an action
 // word the rules cannot settle is 'khong-ro', which the model may then read (phan-loai.ts). Nothing here runs anything.
 import { fold, khoangTien } from './so-tien.ts'
 import { nhanKhaNang } from './kha-nang.ts'
+import type { NhanViecResult, PageRef, QuyetDinhSoan } from './types.ts'
 
 const PAGES = new Set(['hop-viec', 'ho-so', 'tong-quan'])
 const LY_DO_MAX = 300
 const NGUOI_MAX = 60
 
 // Word-bounded matching on the folded sentence, padded so every word has a space on both sides.
-const wordsOf = (f) => ` ${f.replace(/[^a-z0-9]+/g, ' ').trim()} `
-const has = (w, ...phrases) => phrases.some((p) => w.includes(` ${p} `))
+const wordsOf = (f: string): string => ` ${f.replace(/[^a-z0-9]+/g, ' ').trim()} `
+const has = (w: string, ...phrases: string[]): boolean => phrases.some((p) => w.includes(` ${p} `))
 
 const XEP = [/ (nen|can) (duyet|lam|xu ly) (gi|cai gi|cai nao|viec nao|ho so nao|de nghi nao) truoc /, / (viec|ho so|cai|de nghi) nao (nen|can) (duyet|lam|xu ly) truoc /,
   / uu tien /, / xep (viec|thu tu|lai) /]
@@ -26,28 +26,28 @@ const NOT_APPROVE = ['khong duyet', 'chua duyet', 'da duyet', 'duoc duyet', 'dan
 const MANY = / (giup|het|nhanh|cac|nhung|tat ca|loat|di|nhe|dum|ho toi|may (ho so|de nghi|viec)) /
 const ACTION = / (duyet|tra lai|tu choi|bo sung|nhac|giao|xep|uu tien) /
 // Return or refusal words, longest first so "yêu cầu bổ sung" wins over "bổ sung".
-const DECIDE = [['yeu cau bo sung', 'bo-sung'], ['tra lai', 'bo-sung'], ['tu choi', 'tu-choi'], ['khong duyet', 'tu-choi'], ['bo sung', 'bo-sung']]
+const DECIDE: ReadonlyArray<readonly [string, QuyetDinhSoan]> = [['yeu cau bo sung', 'bo-sung'], ['tra lai', 'bo-sung'], ['tu choi', 'tu-choi'], ['khong duyet', 'tu-choi'], ['bo sung', 'bo-sung']]
 
 // Cuts filler words off both ends of a piece of the sentence. The folded text has one character per character of the NFC
 // text, so a position found in one is the same position in the other.
 const LEAD = /^[\s,:;.\-]*(?:(?:ho so nay|de nghi nay|viec nay|giup toi|giup|ly do la|ly do|tai vi|boi vi|vi|do)(?![a-z])[\s,:;.\-]*)*/
 const TAIL = /(?:[\s,:;.!?\-]*(?:giup toi|giup|di|nhe|nha|dum)(?![a-z]))*[\s,:;.!?\-]*$/
-function trimmed(raw, f, from, to, max) {
+function trimmed(raw: string, f: string, from: number, to: number, max: number): string {
   let a = from
   let b = to
-  a += LEAD.exec(f.slice(a, b))[0].length
-  b -= TAIL.exec(f.slice(a, b))[0].length
+  a += LEAD.exec(f.slice(a, b))![0].length
+  b -= TAIL.exec(f.slice(a, b))![0].length
   return raw.slice(a, Math.max(a, b)).trim().slice(0, max)
 }
 
 // Where a folded phrase starts as whole words, from position `from` on; -1 if absent.
-function at(f, phrase, from = 0) {
+function at(f: string, phrase: string, from = 0): number {
   const re = new RegExp(`(?<![a-z0-9])${phrase}(?![a-z0-9])`, 'g')
   re.lastIndex = from
   return re.exec(f)?.index ?? -1
 }
 
-function giaoTam(raw, f) {
+function giaoTam(raw: string, f: string): { viec: 'giao-tam'; nguoi: string; lyDo: string } {
   const start = at(f, 'giao tam')
   const cho = at(f, 'cho', start)
   const reason = /(?<![a-z0-9])(?:ly do(?: la)?|vi|do)(?![a-z0-9])/g
@@ -65,8 +65,8 @@ function giaoTam(raw, f) {
   }
 }
 
-function soanYKien(raw, f) {
-  const hits = DECIDE.map(([p, q]) => [at(f, p), p, q]).filter(([i]) => i >= 0).sort((x, y) => x[0] - y[0] || y[1].length - x[1].length)
+function soanYKien(raw: string, f: string): { viec: 'soan-y-kien'; quyetDinh: QuyetDinhSoan; lyDo: string } | null {
+  const hits = DECIDE.map(([p, q]): [number, string, QuyetDinhSoan] => [at(f, p), p, q]).filter(([i]) => i >= 0).sort((x, y) => x[0] - y[0] || y[1].length - x[1].length)
   if (!hits.length) {
     const i = at(f, 'thieu')
     return i < 0 ? null : { viec: 'soan-y-kien', quyetDinh: 'bo-sung', lyDo: trimmed(raw, f, i, f.length, LY_DO_MAX) }
@@ -77,7 +77,7 @@ function soanYKien(raw, f) {
 }
 
 // trang: the page as trangOf() reads it, or null.
-export function nhanViec(text, trang) {
+export function nhanViec(text: unknown, trang: PageRef | { loai: string } | null | undefined): NhanViecResult {
   if (!trang || !PAGES.has(trang.loai)) return { viec: 'hoi-dap' }
   const raw = String(text ?? '').normalize('NFC')
   if (nhanKhaNang(raw, trang)) return { viec: 'hoi-dap' }

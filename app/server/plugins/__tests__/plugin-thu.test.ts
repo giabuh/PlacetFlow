@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -11,7 +10,7 @@ import { join } from 'node:path'
 const root = new URL('../../../../', import.meta.url).pathname
 // The image build runs these tests with app/ as its only context, where scripts/ and plugins/ are absent.
 const skip = existsSync(join(root, 'scripts')) ? false : 'scripts/ is absent'
-const run = (script, ...a) => spawnSync(process.execPath, [join(root, 'scripts', script), ...a], { encoding: 'utf8', timeout: 20000, env: process.env })
+const run = (script: string, ...a: string[]) => spawnSync(process.execPath, [join(root, 'scripts', script), ...a], { encoding: 'utf8', timeout: 20000, env: process.env })
 const manifest = join(root, 'plugins/mau-node/plugin.json')
 
 test('plugin-thu: the template passes', { skip }, () => {

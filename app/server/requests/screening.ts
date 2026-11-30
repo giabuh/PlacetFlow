@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // "ai-screen" step: the DMN rule (run by the BPMN just before) decides eligibility; a process that declares
 // screeningCriteria also has the AI read what it names and perhaps raise a warning. It never approves or rejects.
 import { gw, bffToken } from '../infra/platform.ts'
 import { chat as modelChat, toolArgs } from '../ai/agent.ts'
+import type { ChatMessage, ChatTool } from '../ai/types.ts'
 import { reasonsOf } from '../workflow/rules.ts'
 import { definitionConfig, screeningConfig } from '../workflow/bpmn.ts'
 import { shownValue } from '../workflow/forms.ts'
 import { linkedData } from '../sources/linked.ts'
 import { loadSources } from '../sources/lookup.ts'
+import type { LinkedBlock, RuleResult } from '../sources/types.ts'
 import { readAttachment as readStoredAttachment, selectText } from '../infra/pdftext.ts'
+import type { FormProperty, ReviewDeps, ReviewField, ReviewInput, ScreeningAiResult, ScreeningConfig, ScreeningLog, ScreeningVerdict, ScreeningVerdictResult, TypedFlowableVariable } from './types.ts'
 
 const AI_DOWN = 'Trợ lý AI không khả dụng, người duyệt tự đọc nội dung.'
 const MAX_FIELD = 2000
@@ -17,12 +19,12 @@ const MAX_ATTACHMENT = 6000
 const MASKED = '[đã ẩn]'
 
 // ai: undefined = the process has no AI step, null = the AI was unavailable, else {flag, reason}.
-export function verdictFrom(rule, ai) {
-  const notes = []
+export function verdictFrom(rule: RuleResult, ai: ScreeningAiResult | null | undefined): ScreeningVerdictResult {
+  const notes: string[] = []
   if (!rule.ok) notes.push(`Không đủ điều kiện: ${rule.reasons.join('; ')}.`)
   if (ai === null) notes.push(AI_DOWN)
   else if (ai?.flag) notes.push(`Cần lưu ý: ${ai.reason}`)
-  const verdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
+  const verdict: ScreeningVerdict = !rule.ok ? 'khong-du-dieu-kien' : ai === null ? 'khong-kha-dung' : ai?.flag ? 'can-luu-y' : 'hop-le'
   const clean = ai === undefined ? 'Đủ điều kiện theo luật của quy trình.' : 'Đủ điều kiện theo luật; AI không thấy điểm cần lưu ý.'
   return { verdict, review: notes.join(' ') || clean }
 }
@@ -47,20 +49,20 @@ const ATTACHMENT_STEERING = [
 ]
 // Whitespace collapses because the patterns need a literal space, and PDF text breaks a line wherever the layout wrapped.
 // Zero-width and soft-hyphen characters would split a word the reader still sees whole.
-const plain = (t) => t.replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ')
+const plain = (t: string): string => t.replace(/[\u200B-\u200F\u2060\uFEFF\u00AD]/g, '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ')
 // Uppercase "AI" becomes the token "a_i" first: unaccented lowercase "ai" is a common word ("ai cũng").
-const steers = (list, text) => { const t = plain(text.replace(/\bAI\b/g, 'A_I')); return list.some((re) => re.test(t)) }
-export const aimsAtSystem = (text) => steers(STEERING, text)
-export const attachmentAimsAtSystem = (text) => steers(ATTACHMENT_STEERING, text)
+const steers = (list: RegExp[], text: string): boolean => { const t = plain(text.replace(/\bAI\b/g, 'A_I')); return list.some((re) => re.test(t)) }
+export const aimsAtSystem = (text: string): boolean => steers(STEERING, text)
+export const attachmentAimsAtSystem = (text: string): boolean => steers(ATTACHMENT_STEERING, text)
 
 // Angle brackets are dropped so nothing the submitter wrote can close the tag it sits in.
-const clean = (t) => String(t ?? '').replace(/[<>]/g, '')
+const clean = (t: unknown): string => String(t ?? '').replace(/[<>]/g, '')
 
 // The declared fields as the model reads them. Only free text is the submitter's own words; an enum reads by its
-// label and a number with separators (forms.js shownValue), and neither can carry an instruction.
-function reviewFields(config, formProps, vars, objects) {
-  let device = {}
-  try { device = JSON.parse(objects?.deviceFields) ?? {} } catch { /* no device fields declared */ }
+// label and a number with separators (forms.ts shownValue), and neither can carry an instruction.
+function reviewFields(config: ScreeningConfig, formProps: FormProperty[], vars: Record<string, unknown>, objects: Record<string, unknown> | null | undefined): ReviewField[] {
+  let device: Record<string, unknown> = {}
+  try { device = JSON.parse(objects?.deviceFields as string) ?? {} } catch { /* no device fields declared */ }
   return config.fields.flatMap((id) => {
     const p = formProps.find((f) => f.id === id)
     // Device values (photo, signature, location, scan) never reach the model (device spec 5.1).
@@ -71,7 +73,7 @@ function reviewFields(config, formProps, vars, objects) {
   })
 }
 
-export function buildReviewMessages({ config, description, fields, context, attachment }) {
+export function buildReviewMessages({ config, description, fields, context, attachment }: { config: ScreeningConfig; description: string; fields: ReviewField[]; context: LinkedBlock[]; attachment?: string }): ChatMessage[] {
   const system = [
     'Bạn đọc hồ sơ gửi qua một quy trình của đơn vị và xem nội dung có thuộc nhóm cần lưu ý nào không.',
     description && `Quy trình: ${description}`,
@@ -95,7 +97,7 @@ export function buildReviewMessages({ config, description, fields, context, atta
   return [{ role: 'system', content: system }, { role: 'user', content: user }]
 }
 
-const REVIEW_TOOL = {
+const REVIEW_TOOL: ChatTool = {
   type: 'function',
   function: {
     name: 'submit_review',
@@ -112,8 +114,8 @@ const REVIEW_TOOL = {
 }
 
 // The one review the worker, the pre-submit check and the eval share, so the three cannot drift apart.
-export async function reviewContent({ objects, vars, formProps, sources }, deps = {}) {
-  const config = screeningConfig(objects)
+export async function reviewContent({ objects, vars, formProps, sources }: ReviewInput, deps: ReviewDeps = {}): Promise<ScreeningAiResult> {
+  const config = screeningConfig(objects)!
   const ask = deps.chat ?? modelChat
   const read = deps.readAttachment ?? readStoredAttachment
   const fields = reviewFields(config, formProps, vars, objects)
@@ -122,13 +124,13 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
   if (fields.some((f) => f.free && aimsAtSystem(f.text))) return { flag: true, reason: 'Nội dung gửi kèm có câu nhắm vào hệ thống/AI' }
   // A process that promises to read a file must not read as clean with no file to read.
   if (config.attachment && !vars.attachment) return { flag: true, reason: 'Quy trình yêu cầu AI đọc tệp nhưng hồ sơ không có tệp đính kèm' }
-  let attachment
+  let attachment: string | undefined
   if (config.attachment) {
-    const file = await read(vars.attachment)
+    const file = await read(vars.attachment as string)
     if (file.unreadable) return { flag: true, reason: `Không đọc được tệp đính kèm: ${file.unreadable}` }
     // On the whole text: a command placed in a part the shortening drops must still be caught.
-    if (attachmentAimsAtSystem(file.text)) return { flag: true, reason: 'Tệp đính kèm có câu nhắm vào hệ thống/AI' }
-    attachment = clean(selectText(file.text, MAX_ATTACHMENT))
+    if (attachmentAimsAtSystem(file.text!)) return { flag: true, reason: 'Tệp đính kèm có câu nhắm vào hệ thống/AI' }
+    attachment = clean(selectText(file.text!, MAX_ATTACHMENT))
   }
   if (!written.trim() && attachment === undefined) return { flag: false, reason: '' }
   // Looked-up text can come from other people, such as a colleague's request title. So a command there must not reach the
@@ -146,20 +148,20 @@ export async function reviewContent({ objects, vars, formProps, sources }, deps 
   return { flag: a.flag, reason: a.reason.trim(), ...(msg?.fallback && { aiNgoai: true }) }
 }
 
-const formProperties = async (svc, processDefinitionId) =>
-  (await gw(svc, `/workflow/form/form-data?processDefinitionId=${encodeURIComponent(processDefinitionId)}`)).formProperties
+const formProperties = async (svc: string, processDefinitionId: string): Promise<FormProperty[]> =>
+  (await gw<{ formProperties: FormProperty[] }>(svc, `/workflow/form/form-data?processDefinitionId=${encodeURIComponent(processDefinitionId)}`)).formProperties
 
 // docType id -> label, read from the start form so the BPMN stays the only copy.
-export async function docTypeNames(svc, processDefinitionId) {
+export async function docTypeNames(svc: string, processDefinitionId: string): Promise<Record<string, string>> {
   const values = (await formProperties(svc, processDefinitionId)).find((p) => p.id === 'docType')?.enumValues ?? []
-  return Object.fromEntries(values.map((e) => [e.id, e.name]))
+  return Object.fromEntries(values.map((e) => [e.id, e.name!]))
 }
 
-export function screenHandler(log, deps = {}) {
+export function screenHandler(log: ScreeningLog, deps: ReviewDeps = {}): (job: { id: string; processDefinitionId: string }, vars: Record<string, unknown>) => Promise<TypedFlowableVariable[]> {
   return async (job, vars) => {
-    const reasons = reasonsOf(vars[vars.screeningRule])
+    const reasons = reasonsOf(vars[vars.screeningRule as string])
     const rule = { ok: !reasons.length, reasons }
-    let ai
+    let ai: ScreeningAiResult | null | undefined
     if (vars.screeningCriteria) {
       try {
         const svc = await bffToken()
@@ -185,7 +187,7 @@ export function screenHandler(log, deps = {}) {
       { name: 'ruleReasons', type: 'string', value: rule.reasons.join('; ') },
       { name: 'aiVerdict', type: 'string', value: verdict },
       { name: 'aiReview', type: 'string', value: review },
-      ...((ai?.aiNgoai || vars.aiNgoai) ? [{ name: 'aiNgoai', type: 'boolean', value: Boolean(ai?.aiNgoai) }] : []),
+      ...((ai?.aiNgoai || vars.aiNgoai) ? [{ name: 'aiNgoai', type: 'boolean' as const, value: Boolean(ai?.aiNgoai) }] : []),
     ]
   }
 }

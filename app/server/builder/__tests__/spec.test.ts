@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -9,20 +8,45 @@ import { parseXml } from '../../workflow/bpmn.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 import { build } from '../build.ts'
 import { validatePackage } from '../../workflow/validate.ts'
+import type { ProcessSpec, SourceRegistry, SpecValidationError } from '../types.ts'
 
-const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
-const company = () => load('../../../examples/specs/company.json')
-const budget = () => load('../../../processes/specs/duyet-to-trinh.json')
+type MutableField = { id?: unknown; name?: unknown; type?: unknown; required?: unknown; values?: Array<Record<string, unknown>>; [k: string]: unknown }
+type MutableLookup = { name?: unknown; view?: unknown; column?: unknown; from?: unknown; missingOk?: unknown; [k: string]: unknown }
+type MutableRule = { when: Array<Record<string, unknown>>; reason?: unknown; [k: string]: unknown }
+type MutableApproval = { id?: unknown; name?: unknown; group?: unknown[]; groupFrom?: unknown; decisions?: unknown[]; onlyIf?: { var?: unknown; value?: unknown }; escalateIf?: { var?: unknown; value?: unknown }; [k: string]: unknown }
+type MutableSpec = {
+  specVersion?: unknown
+  key?: unknown
+  name?: unknown
+  description?: unknown
+  department?: unknown
+  managers: unknown[]
+  starterGroups: unknown[]
+  openToAll?: unknown
+  supplementName?: unknown
+  fields: MutableField[]
+  lookups: MutableLookup[]
+  rules: MutableRule[]
+  routing: { default?: unknown; cases: Array<{ when: Array<Record<string, unknown>>; value?: unknown; reason?: unknown; [k: string]: unknown }> }
+  approvals: MutableApproval[]
+  ai: { criteria?: unknown; normal?: unknown; fields?: unknown; context?: unknown; attachment?: unknown; [k: string]: unknown }
+  document: { template?: unknown; stepName?: unknown; ledger: Record<string, unknown>; [k: string]: unknown }
+  [k: string]: unknown
+}
+
+const load = (path: string): MutableSpec => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const company = (): MutableSpec => load('../../../examples/specs/company.json')
+const budget = (): MutableSpec => load('../../../processes/specs/duyet-to-trinh.json')
 // Every spec this file sees accepted is built and validated by the last test: passing the schema promises the validator passes too.
-const accepted = []
-const check = (spec, options = {}) => {
+const accepted: ProcessSpec[] = []
+const check = (spec: unknown, options: { sources?: SourceRegistry; templates?: string[] } = {}) => {
   const errors = validateSpec(spec, { sources: SOURCES, ...options })
-  if (!errors.length) accepted.push(structuredClone(spec))
+  if (!errors.length) accepted.push(structuredClone(spec) as ProcessSpec)
   return errors
 }
 
 // Each case: a change to a valid spec, and the step and field the error must be reported on.
-function refuses(name, start, change, step, field) {
+function refuses(name: string, start: () => MutableSpec, change: (s: MutableSpec) => void, step: number, field: string) {
   test(`schema: ${name}`, () => {
     const spec = start()
     change(spec)
@@ -43,7 +67,7 @@ test('any JSON value answers errors and never throws', () => {
     normalizeSpec({ fields: [null], lookups: [null], rules: [null], approvals: [null], routing: { cases: [null] }, ai: { criteria: [null], fields: [null], context: [null] }, document: { ledger: {} } })]) {
     assert.ok(validateSpec(junk, { sources: SOURCES }).length > 0, JSON.stringify(junk))
   }
-  let deep = []
+  let deep: unknown[] = []
   for (let i = 0; i < 2000; i++) deep = [deep]
   assert.ok(check({ ...company(), fields: deep }).length > 0)
 })
@@ -141,17 +165,17 @@ refuses('a last step with groupFrom', company, (s) => { delete s.approvals[1].gr
 refuses('onlyIf on a form field', company, (s) => { s.approvals[0].onlyIf = { var: 'title', value: 'x' } }, 5, 'approvals.0.onlyIf.var')
 refuses('a value JUEL cannot read', company, (s) => { s.approvals[0].escalateIf = { var: 'cb_chuc_vu', value: "a'b" } }, 5, 'approvals.0.escalateIf.value')
 refuses('capDuyet with no routing', company, (s) => { s.approvals[0].escalateIf = { var: 'capDuyet', value: 'x' } }, 5, 'approvals.0.escalateIf.var')
-refuses('capDuyet with a value routing cannot give', budget, (s) => { s.approvals[0].escalateIf.value = 'khong-co' }, 5, 'approvals.0.escalateIf.value')
+refuses('capDuyet with a value routing cannot give', budget, (s) => { s.approvals[0].escalateIf!.value = 'khong-co' }, 5, 'approvals.0.escalateIf.value')
 // T13: escalateIf may go on at several levels (a cumulative chain); onlyIf and lookup values stay single.
 test('schema: escalateIf on capDuyet may list two or more levels of the routing', () => {
   const s = budget()
-  s.approvals[0].escalateIf.value = ['ban-giam-doc', 'truong-phong']
+  s.approvals[0].escalateIf!.value = ['ban-giam-doc', 'truong-phong']
   assert.deepEqual(check(s), [])
 })
-refuses('a listed escalateIf of one level', budget, (s) => { s.approvals[0].escalateIf.value = ['ban-giam-doc'] }, 5, 'approvals.0.escalateIf.value')
-refuses('a listed escalateIf with a level twice', budget, (s) => { s.approvals[0].escalateIf.value = ['ban-giam-doc', 'ban-giam-doc'] }, 5, 'approvals.0.escalateIf.value')
-refuses('a listed escalateIf with a level routing cannot give', budget, (s) => { s.approvals[0].escalateIf.value = ['ban-giam-doc', 'khong-co'] }, 5, 'approvals.0.escalateIf.value')
-refuses('a listed onlyIf', budget, (s) => { s.approvals[0].onlyIf.value = ['ban-giam-doc', 'truong-phong'] }, 5, 'approvals.0.onlyIf.value')
+refuses('a listed escalateIf of one level', budget, (s) => { s.approvals[0].escalateIf!.value = ['ban-giam-doc'] }, 5, 'approvals.0.escalateIf.value')
+refuses('a listed escalateIf with a level twice', budget, (s) => { s.approvals[0].escalateIf!.value = ['ban-giam-doc', 'ban-giam-doc'] }, 5, 'approvals.0.escalateIf.value')
+refuses('a listed escalateIf with a level routing cannot give', budget, (s) => { s.approvals[0].escalateIf!.value = ['ban-giam-doc', 'khong-co'] }, 5, 'approvals.0.escalateIf.value')
+refuses('a listed onlyIf', budget, (s) => { s.approvals[0].onlyIf!.value = ['ban-giam-doc', 'truong-phong'] }, 5, 'approvals.0.onlyIf.value')
 refuses('a listed escalateIf on a lookup', company, (s) => { s.approvals[0].escalateIf = { var: 'cb_found', value: [true, false] } }, 5, 'approvals.0.escalateIf.value')
 
 // groupFrom through capDuyet: every person not found must have left before the case that yields the step's value.
@@ -195,7 +219,7 @@ refuses('a ledger without a budget lookup', budget, (s) => { s.lookups[1].view =
 refuses('a ledger whose last step is another group', budget, (s) => { s.approvals[1].group = ['nhan-vien'] }, 6, 'document.ledger')
 
 // AI
-const withAi = (ai) => () => ({ ...company(), ai: { criteria: ['Nhóm một'], fields: [], context: [], ...ai } })
+const withAi = (ai: Record<string, unknown>) => (): MutableSpec => ({ ...company(), ai: { criteria: ['Nhóm một'], fields: [], context: [], ...ai } })
 refuses('AI with no criteria', withAi({ criteria: [] }), () => {}, 6, 'ai.criteria')
 refuses('criteria over 2000', withAi({ criteria: ['a'.repeat(1000), 'a'.repeat(1000)] }), () => {}, 6, 'ai.criteria')
 refuses('AI fields with the attachment', withAi({ fields: ['attachment'] }), () => {}, 6, 'ai.fields.0')
@@ -203,12 +227,12 @@ refuses('AI context naming a lookup not chosen', withAi({ context: ['khong'] }),
 refuses('AI reading a file the form may not have', withAi({ attachment: true }), () => {}, 6, 'ai.attachment')
 
 test('openSpec: a spec that fails or cannot be read opens view-only with the reason', () => {
-  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
-  const open = (doc) => openSpec(doc, { sources: SOURCES })
-  assert.match(open(parseXml('<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="x"/></definitions>')).viewOnlyReason, /không có bản thiết kế/)
-  assert.match(open(parseXml(xml('{'))).viewOnlyReason, /không đọc được/)
-  assert.match(open(parseXml(xml('{"specVersion":2}'))).viewOnlyReason, /phiên bản 2/)
-  assert.match(open(parseXml(xml('{"specVersion":1,"name":"x"}'))).viewOnlyReason, /không còn hợp lệ/)
+  const xml = (text: string) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
+  const open = (doc: ReturnType<typeof parseXml>) => openSpec(doc, { sources: SOURCES })
+  assert.match(open(parseXml('<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="x"/></definitions>')).viewOnlyReason!, /không có bản thiết kế/)
+  assert.match(open(parseXml(xml('{'))).viewOnlyReason!, /không đọc được/)
+  assert.match(open(parseXml(xml('{"specVersion":2}'))).viewOnlyReason!, /phiên bản 2/)
+  assert.match(open(parseXml(xml('{"specVersion":1,"name":"x"}'))).viewOnlyReason!, /không còn hợp lệ/)
   const good = JSON.stringify(company()).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   const opened = open(parseXml(xml(good)))
   assert.equal(opened.viewOnlyReason, null)
@@ -231,8 +255,8 @@ test('schema: a value that cannot become text answers errors, and every step is 
 })
 
 test('openSpec: a design that cannot become text opens view-only', () => {
-  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
-  const open = (value) => openSpec(parseXml(xml(JSON.stringify(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'))), { sources: SOURCES })
+  const xml = (text: string) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
+  const open = (value: unknown) => openSpec(parseXml(xml(JSON.stringify(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'))), { sources: SOURCES })
   assert.equal(open({ specVersion: { toString: 1 } }).spec, null)
 })
 
@@ -262,7 +286,7 @@ test('schema: a rule row may still ask for not found together with something els
 
 // "No expression anywhere" covers the keys of an object too, since the whole spec reaches the BPMN.
 refuses('${ in a key of the ledger', budget, (s) => { s.document.ledger['${x}'] = 1 }, 6, 'document.ledger.${x}')
-refuses('#{ in a key of an enum value', budget, (s) => { s.fields[1].values[0]['#{x}'] = 1 }, 2, 'fields.1.values.0.#{x}')
+refuses('#{ in a key of an enum value', budget, (s) => { s.fields[1].values![0]['#{x}'] = 1 }, 2, 'fields.1.values.0.#{x}')
 refuses('a lone surrogate in a key', budget, (s) => { s.document.ledger['a\ud800'] = 1 }, 6, 'document.ledger.a\ud800')
 
 // The ledger writes this value as don_vi, and issue_document looks the budget up by it: only the value the budget lookup itself reads will do.
@@ -284,8 +308,8 @@ refuses('ai.fields left out of a spec not normalized', withAi({}), (s) => { dele
 refuses('ai.context left out of a spec not normalized', withAi({}), (s) => { delete s.ai.context }, 6, 'ai.context')
 test('schema: AI with only criteria passes once normalized, and builds', () => {
   const s = normalizeSpec({ ...company(), ai: { criteria: ['Nhóm một'] } })
-  assert.deepEqual(s.ai.fields, [])
-  assert.deepEqual(s.ai.context, [])
+  assert.deepEqual(s.ai!.fields, [])
+  assert.deepEqual(s.ai!.context, [])
   assert.deepEqual(check(s), [])
 })
 
@@ -304,9 +328,9 @@ test('a name that would give such a key gets the prefix', () => {
 
 // Step ids the builder also makes. Each pair is legal by the id rule and repeats an element id once built.
 const up = { escalateIf: { var: 'cb_found', value: true } }
-const stepCalled = (id, extra = {}) => ({ id, name: id, group: ['nhan-vien'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
+const stepCalled = (id: string, extra: Record<string, unknown> = {}): MutableApproval => ({ id, name: id, group: ['nhan-vien'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
 for (const [first, second, step] of [[stepCalled('reviewReview'), stepCalled('doneReview'), 1], [stepCalled('gwDecisionReview'), stepCalled('reviewReview'), 1],
-  [stepCalled('aReview', up), stepCalled('toReview'), 1], [stepCalled('toReview', up), stepCalled('bReview'), null], [stepCalled('aReview', up), stepCalled('buocReview'), null]]) {
+  [stepCalled('aReview', up), stepCalled('toReview'), 1], [stepCalled('toReview', up), stepCalled('bReview'), null], [stepCalled('aReview', up), stepCalled('buocReview'), null]] as Array<[MutableApproval, MutableApproval, number | null]>) {
   const name = `${first.id} then ${second.id}`
   if (step === null) {
     test(`schema: ${name} repeats nothing`, () => {
@@ -343,7 +367,7 @@ test('schema: generated step ids never repeat', () => {
 refuses('a lookup by a column that is not the first', company, (s) => { s.lookups[0].column = 'ho_ten' }, 3, 'lookups.0.column')
 
 // Limits. Over one, the schema answers on the list and looks no further.
-const many = (n, item) => Array.from({ length: n }, () => structuredClone(item))
+const many = <T>(n: number, item: T): T[] => Array.from({ length: n }, () => structuredClone(item))
 const condition = { var: 'muc1', op: '>', value: 1 }
 for (const [name, change, step, field] of [
   ['fields', (s) => { s.fields.push(...many(LIMITS.fields - 1, { id: 'x', name: 'x', type: 'string', required: false })) }, 2, 'fields'],
@@ -354,7 +378,7 @@ for (const [name, change, step, field] of [
   ['routing cases', (s) => { s.routing = { default: 'a', cases: many(LIMITS.cases + 1, { when: [condition], value: 'a', reason: 'L' }) } }, 5, 'routing.cases'],
   ['conditions of a case', (s) => { s.routing = { default: 'a', cases: [{ when: many(LIMITS.when + 1, condition), value: 'a', reason: 'L' }] } }, 5, 'routing.cases.0.when'],
   ['approvals', (s) => { s.approvals = many(LIMITS.approvals + 1, s.approvals[1]) }, 5, 'approvals'],
-]) refuses(`too many ${name}`, company, change, step, field)
+] as Array<[string, (s: MutableSpec) => void, number, string]>) refuses(`too many ${name}`, company, change, step, field)
 
 test('the limits are as agreed', () => {
   assert.deepEqual(LIMITS, { fields: 100, values: 200, lookups: 20, rules: 200, when: 10, cases: 100, approvals: 30 })
@@ -362,7 +386,7 @@ test('the limits are as agreed', () => {
 
 // A 256 KB upload must not hold the event loop: every list a spec can carry, filled to the size of the file.
 const SIZE = 256 * 1024
-const filled = (item) => { const one = JSON.stringify(item).length + 1; return many(Math.ceil(SIZE / one), item) }
+const filled = <T>(item: T): T[] => { const one = JSON.stringify(item).length + 1; return many(Math.ceil(SIZE / one), item) }
 const longKey = 'k'.repeat(128 * 1024)
 const LONG_SHAPES = {
   fields: () => ({ fields: filled({ name: 'a', type: 'enum', values: [{ name: 'a' }] }) }),
@@ -391,7 +415,7 @@ for (const [name, shape] of Object.entries(LONG_SHAPES)) {
     const text = JSON.stringify({ specVersion: 1, name: 'a', ...shape() })
     assert.ok(text.length >= SIZE * 0.9, `only ${text.length} bytes`)
     let best = Infinity
-    let errors
+    let errors: SpecValidationError[]
     // The best of three: tests run side by side, and it is the work being measured, not the machine's other load.
     for (let i = 0; i < 3; i++) {
       const body = JSON.parse(text)
@@ -399,7 +423,7 @@ for (const [name, shape] of Object.entries(LONG_SHAPES)) {
       errors = validateSpec(normalizeSpec(body), { sources: SOURCES })
       best = Math.min(best, performance.now() - start)
     }
-    assert.ok(errors.length > 0)
+    assert.ok(errors!.length > 0)
     assert.ok(best < 1000, `${Math.round(best)} ms`)
   })
 }
@@ -410,7 +434,7 @@ test('a list of bad items gets a form\'s worth of answers, and an over-limit lis
 })
 
 test('normalizeSpec survives 300,000 items of every list, and generates nothing over a limit', () => {
-  const huge = (item) => Array.from({ length: 300000 }, () => item)
+  const huge = <T>(item: T): T[] => Array.from({ length: 300000 }, () => item)
   const out = normalizeSpec({ fields: huge({}), lookups: huge({}), approvals: huge({}) })
   assert.equal(out.fields[0].id, undefined)
   assert.equal(out.lookups[0].name, undefined)
@@ -422,7 +446,7 @@ test('normalizeSpec survives 300,000 items of every list, and generates nothing 
 
 // Not XML 1.0: Flowable's parser would refuse the BPMN, though xmldom reads it.
 for (const c of ['￾', '￿']) {
-  refuses(`U+${c.codePointAt(0).toString(16)} in a text`, company, (s) => { s.fields[0].name = `a${c}b` }, 2, 'fields.0.name')
+  refuses(`U+${c.codePointAt(0)!.toString(16)} in a text`, company, (s) => { s.fields[0].name = `a${c}b` }, 2, 'fields.0.name')
 }
 
 test('schema: the name of the issuing step is optional, and checked when given', () => {
@@ -433,26 +457,26 @@ test('schema: the name of the issuing step is optional, and checked when given',
   assert.deepEqual(check(s).map((e) => e.field), ['document.stepName'])
 })
 
-refuses('an unknown key on an enum value', budget, (s) => { s.fields[1].values[0].mau = 'do' }, 2, 'fields.1.values.0.mau')
-refuses('__proto__ on an enum value', budget, (s) => { s.fields[1].values[0] = JSON.parse('{"id":"a","name":"A","__proto__":{"x":1}}') }, 2, 'fields.1.values.0.__proto__')
+refuses('an unknown key on an enum value', budget, (s) => { s.fields[1].values![0].mau = 'do' }, 2, 'fields.1.values.0.mau')
+refuses('__proto__ on an enum value', budget, (s) => { s.fields[1].values![0] = JSON.parse('{"id":"a","name":"A","__proto__":{"x":1}}') }, 2, 'fields.1.values.0.__proto__')
 refuses('an unknown key on the ledger', budget, (s) => { s.document.ledger.mau = 'do' }, 6, 'document.ledger.mau')
 refuses('__proto__ on the ledger', budget, (s) => { s.document.ledger = JSON.parse('{"amount":"soTien","unit":"cb_don_vi","__proto__":{"x":1}}') }, 6, 'document.ledger.__proto__')
 for (const value of [false, 'true', 1, null]) refuses(`openToAll ${value}`, company, (s) => { s.openToAll = value }, 1, 'openToAll')
 
 test('openSpec: a version that is not a whole number is unknown, and is not printed', () => {
-  const xml = (text) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
+  const xml = (text: string) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:placetflow="https://placetflow.local/spec"><process id="x"><extensionElements><placetflow:spec>${text}</placetflow:spec></extensionElements></process></definitions>`
   for (const text of ['{"specVersion":"1"}', '{"specVersion":1e999}', '{"specVersion":1.5}', '{"specVersion":[1]}']) {
     const { spec, viewOnlyReason } = openSpec(parseXml(xml(text)), { sources: SOURCES })
     assert.equal(spec, null, text)
-    assert.match(viewOnlyReason, /phiên bản không rõ/, text)
-    assert.doesNotMatch(viewOnlyReason, /Infinity|1\.5/, text)
+    assert.match(viewOnlyReason!, /phiên bản không rõ/, text)
+    assert.doesNotMatch(viewOnlyReason!, /Infinity|1\.5/, text)
   }
 })
 
 // What the schema accepts, in shapes the designer can produce. Each one goes through the last test.
-const stepWith = (id, extra = {}) => ({ id, name: `Bước ${id}`, group: ['nhan-vien'], decisions: ['duyet', 'tu-choi'], ...extra })
+const stepWith = (id: string, extra: Record<string, unknown> = {}): MutableApproval => ({ id, name: `Bước ${id}`, group: ['nhan-vien'], decisions: ['duyet', 'tu-choi'], ...extra })
 const lastStep = stepWith('cuoiReview')
-const ACCEPTED = {
+const ACCEPTED: Record<string, (s: MutableSpec) => void> = {
   'no description or department': (s) => { delete s.description; delete s.department },
   'empty description and department': (s) => { s.description = ''; s.department = '' },
   'open to everyone': (s) => { s.starterGroups = []; s.openToAll = true },
@@ -535,7 +559,7 @@ for (const [name, change] of Object.entries(ACCEPTED)) {
     assert.deepEqual(check(s), [])
   })
 }
-const BUDGET_ACCEPTED = {
+const BUDGET_ACCEPTED: Record<string, (s: MutableSpec) => void> = {
   'routing to steps through capDuyet': (s) => { s.approvals[0].escalateIf = { var: 'capDuyet', value: 'truong-phong' } },
   'routing with missingOk': (s) => { s.lookups[1].missingOk = true; s.routing.cases.splice(1, 1) },
   'routing on every kind': (s) => {

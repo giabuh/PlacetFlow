@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The landing's bundled sources must hold no school word (a clean deployment serves them to companies); the school sample lives in mau.json.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { findSchoolWords, loadWords } from '../../../../../eval/school-words.ts'
 
 const WORDS = loadWords(new URL('../../../../../examples/school-words.txt', import.meta.url))
-const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
+const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8')
 
 for (const name of ['landing.html', 'landing.css', 'content.mts', 'logic.ts', 'landing.ts']) {
   test(`${name} holds no school word`, () => {

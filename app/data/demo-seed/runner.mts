@@ -1,17 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Replays the demo scenario tables (doanh-nghiep.mts, truong.mts here) through the app's real API, as each demo user.
 import { setTimeout as delay } from 'node:timers/promises'
 
 const ENDS = ['cho-duyet', 'cho-bo-sung', 'da-duyet', 'tu-choi']
 
-export function shouldSeed(env) {
+export type DemoStep = {
+  by: string
+  decision?: string
+  comment?: string
+  resubmit?: Record<string, unknown>
+}
+
+export type DemoScenario = {
+  owner: string
+  process: string
+  values: { title: string; [key: string]: unknown }
+  steps?: DemoStep[]
+  end: string
+  needs?: string
+  attachment?: string
+}
+
+export type DemoResponse = {
+  ok: boolean
+  status: number
+  json: () => Promise<unknown>
+  text?: () => Promise<string>
+}
+
+export type DemoFetch = (url: string, init?: RequestInit) => Promise<DemoResponse>
+
+export type SeedOptions = {
+  base: string
+  password: string
+  scenarios: DemoScenario[]
+  log?: (...args: unknown[]) => void
+  fetch?: DemoFetch
+  pdf?: BodyInit | null
+  pollMs?: number
+  waitMs?: number
+}
+
+export function shouldSeed(env: Record<string, string | undefined>): boolean {
   // A pack from app/goi installs its own data; only the two bundled samples get the scenario tables.
   return env.DEMO_DATA !== 'false' && [undefined, '', 'mac-dinh', 'truong'].includes(env.DEMO_PACK)
 }
 
-export function checkShape(scenarios) {
-  const titles = new Set()
+export function checkShape(scenarios: DemoScenario[]): void {
+  const titles = new Set<string>()
   scenarios.forEach((s, i) => {
     const at = `scenario #${i + 1} (${s.values?.title ?? s.process ?? '?'})`
     if (!ENDS.includes(s.end)) throw new Error(`${at}: unknown end "${s.end}"`)
@@ -26,12 +62,12 @@ export function checkShape(scenarios) {
   })
 }
 
-export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch, pdf, pollMs = 1500, waitMs = 180_000 }) {
-  const tokens = new Map() // user -> { token, until }
-  const definitions = new Map() // owner -> processes list
-  let pdfKey
+export async function seed({ base, password, scenarios, log = console.log, fetch = globalThis.fetch as DemoFetch, pdf, pollMs = 1500, waitMs = 180_000 }: SeedOptions): Promise<{ done: number; skipped: number }> {
+  const tokens = new Map<string, { token: string; until: number }>() // user -> { token, until }
+  const definitions = new Map<string, Array<{ id: string; key: string }>>() // owner -> processes list
+  let pdfKey: string | undefined
 
-  async function token(user) {
+  async function token(user: string): Promise<string> {
     const cached = tokens.get(user)
     if (cached && Date.now() < cached.until) return cached.token
     const res = await fetch(`${base}/auth/realms/placetflow/protocol/openid-connect/token`, {
@@ -40,39 +76,39 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
       signal: AbortSignal.timeout(15_000),
     })
     if (!res.ok) throw new Error(`login ${user}: ${res.status}`)
-    const { access_token, expires_in } = await res.json()
+    const { access_token, expires_in } = await res.json() as { access_token: string; expires_in: number }
     tokens.set(user, { token: access_token, until: Date.now() + (expires_in - 30) * 1000 })
     return access_token
   }
 
-  async function call(user, path, init) {
+  async function call<T = unknown>(user: string, path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${base}/api${path}`, {
       ...init, headers: { Authorization: `Bearer ${await token(user)}`, ...init?.headers }, signal: AbortSignal.timeout(75_000),
     })
     if (!res.ok) throw new Error(`${user} ${path}: ${res.status} ${(await res.text?.().catch(() => '') ?? '').slice(0, 200)}`)
-    return res.json()
+    return res.json() as Promise<T>
   }
-  const api = (user, path, body) => body === undefined ? call(user, path)
-    : call(user, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const api = <T extends unknown = unknown>(user: string, path: string, body?: unknown): Promise<T> => body === undefined ? call<T>(user, path)
+    : call<T>(user, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
   // Polls the user's inbox for the open task of this request. A supplement task is matched the same way: the inbox lists
   // every task with its process-instance "title" variable, so a supplement task carries the request's own title.
-  async function waitTask(user, title) {
+  async function waitTask(user: string, title: string): Promise<{ id: string; title: string }> {
     const deadline = Date.now() + 100_000
     do {
-      const task = (await api(user, '/tasks')).find((t) => t.title === title)
+      const task = (await api<Array<{ id: string; title: string }>>(user, '/tasks')).find((t) => t.title === title)
       if (task) return task
       await delay(pollMs)
     } while (Date.now() < deadline)
     throw new Error(`no task "${title}" for ${user} within 100 s`)
   }
 
-  async function processes(owner) {
+  async function processes(owner: string): Promise<Array<{ id: string; key: string }>> {
     // Wait for the bundled processes to be deployed; a non-empty list is enough. One deadline for the whole run,
     // so a never-deployed list costs waitMs once and every later scenario is skipped at once.
     for (;;) {
-      if (!definitions.get(owner)?.length) definitions.set(owner, await api(owner, '/processes'))
-      if (definitions.get(owner).length || Date.now() > waitDeadline) return definitions.get(owner)
+      if (!definitions.get(owner)?.length) definitions.set(owner, await api<Array<{ id: string; key: string }>>(owner, '/processes'))
+      if (definitions.get(owner)!.length || Date.now() > waitDeadline) return definitions.get(owner)!
       await delay(Math.max(pollMs, 1000))
     }
   }
@@ -87,10 +123,10 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
       if (!def || (s.needs === 'node-red' && !list.some((p) => p.key === 'dang-ky-nha-cung-cap'))) {
         skipped++; log(`Bỏ qua "${title}": quy trình chưa có`); continue
       }
-      const values = { ...s.values }
+      const values: Record<string, unknown> = { ...s.values }
       if (s.attachment === 'de-cuong') {
         if (!pdf) { skipped++; log(`Bỏ qua "${title}": thiếu tệp đề cương`); continue }
-        pdfKey ??= (await call(s.owner, '/files', { method: 'POST',
+        pdfKey ??= (await call<{ key: string }>(s.owner, '/files', { method: 'POST',
           headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent('de-cuong-mau.pdf') }, body: pdf })).key
         values.attachment = pdfKey
       }
@@ -103,7 +139,7 @@ export async function seed({ base, password, scenarios, log = console.log, fetch
       }
       done++
     } catch (e) {
-      skipped++; log(`Lỗi "${title}": ${e.message}`)
+      skipped++; log(`Lỗi "${title}": ${(e as Error).message}`)
     }
     log(`Seed dữ liệu mẫu: ${i + 1}/${scenarios.length}`)
   }

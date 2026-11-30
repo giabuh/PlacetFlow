@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Chạy thử" on the canvas (spec 2026-11-11 §3): the scenarios generated from the graph, each run on the server, one by one
      (an animated run on the board) or all at once with a coverage summary. "Sửa giá trị" opens the old form on a scenario.
-     `ask` / `askBatch` do the calls (api.js cannot load in a test). A read key rides on one request only. An answer about a graph
+     `ask` / `askBatch` do the calls (api.ts cannot load in a test). A read key rides on one request only. An answer about a graph
      that changed meanwhile is dropped. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch, type PropType } from 'vue'
+import type { CanvasTryBatchResponse, CanvasTryResponse } from '../../../../../server/canvas/types.ts'
 import { t } from '../../../core/terms.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
@@ -20,15 +20,22 @@ import { PORT_LABEL, titleOf } from '../model/blocks.ts'
 import { toFormFields } from '../model/form-fields.ts'
 import { generateScenarios, predictPath } from '../model/scenarios.ts'
 import { answeredEdges, emptyTry, lookedOf, matchOf, missingValues, pathView, tryBody, tryInputs } from '../model/try-state.ts'
+import type { CanvasCatalog, CanvasDecision, CanvasFinding, CanvasGraph, Scenario, StartNode, TryApprovalInput, TryFieldInput, TryLookedEntry, TryLookupInput, TryState, UncoveredEdge } from '../model/types.ts'
+
+type TryTimers = { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout }
+type ScenarioStatus = { tone: string; text: string; tip?: string; ok?: boolean }
+type TryCoverage = { covered: number; total: number; gaps: { edge: string; text: string; reason: string }[] }
+type TryErrorLike = { message?: string; body?: { findings?: CanvasFinding[] } }
+type TryFormState = Omit<TryState, 'values'> & { values: Record<string, string>; staffValues: Record<string, Record<string, string>> }
 
 const props = defineProps({
-  graph: { type: Object, required: true },
-  baseVersion: { type: Number, default: null },
-  catalog: { type: Object, required: true },
+  graph: { type: Object as PropType<CanvasGraph>, required: true },
+  baseVersion: { type: Number as PropType<number | null>, default: null },
+  catalog: { type: Object as PropType<CanvasCatalog>, required: true },
   errorCount: { type: Number, default: 0 },
-  ask: { type: Function, required: true },
-  askBatch: { type: Function, required: true },
-  timers: { type: Object, default: null }, // setTimeout / clearTimeout stand-ins for tests
+  ask: { type: Function as PropType<(body: unknown) => Promise<CanvasTryResponse>>, required: true },
+  askBatch: { type: Function as PropType<(body: unknown) => Promise<CanvasTryBatchResponse>>, required: true },
+  timers: { type: Object as PropType<TryTimers | null>, default: null }, // setTimeout / clearTimeout stand-ins for tests
 })
 // `play`: a run to show on the board { name, answer, view, ok } (null: clear it). `coverage`: { uncovered: edge ids, note } after
 // "Chạy hết" (null: clear). `focus-edge`: pan the board to an edge.
@@ -37,28 +44,28 @@ const emit = defineEmits(['play', 'coverage', 'focus-edge'])
 const BATCH = 12
 const DEBOUNCE = 400
 const inputs = computed(() => tryInputs(props.graph, props.catalog))
-const generated = shallowRef(null)
-const scenarios = shallowRef([])
-const status = reactive({}) // scenario id -> { tone, text, tip }
-const coverage = shallowRef(null) // { covered, total, gaps: [{ edge, text, reason }] }
+const generated = shallowRef<{ scenarios: Scenario[]; uncovered: UncoveredEdge[] } | null>(null)
+const scenarios = shallowRef<Scenario[]>([])
+const status = reactive<Record<string, ScenarioStatus>>({}) // scenario id -> { tone, text, tip }
+const coverage = shallowRef<TryCoverage | null>(null) // { covered, total, gaps: [{ edge, text, reason }] }
 const failure = ref('')
-const findings = ref([])
+const findings = ref<string[]>([])
 const trying = ref(false)
-const editing = ref(null) // the scenario open in the form
-const state = ref(emptyTry()) // the form's state
-const typedKeys = ref({})
-let base = null // the graph the scenarios were made for
+const editing = ref<Scenario | null>(null) // the scenario open in the form
+const state = ref<TryFormState>(emptyTry() as TryFormState) // the form's state
+const typedKeys = ref<Record<string, string>>({})
+let base: CanvasGraph | null = null // the graph the scenarios were made for
 
-const formFields = computed(() => toFormFields(props.graph.nodes.find((n) => n.kind === 'start')?.props.fields?.filter((f) => f.type !== 'file') ?? []))
-const hasOwnRecord = computed(() => inputs.value.lookups.some((l) => l.ownRecord))
+const formFields = computed(() => toFormFields(props.graph.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields?.filter((f) => f.type !== 'file') ?? []))
+const hasOwnRecord = computed(() => inputs.value.lookups.some((l: TryLookupInput) => l.ownRecord))
 const blocked = computed(() => props.errorCount > 0 || trying.value)
 const auto = computed(() => scenarios.value.filter((s) => !s.hand))
 // A batch never reads a row, so a scenario that asks for the own record runs on its own.
 const batchable = computed(() => auto.value.filter((s) => !s.state.useOwnRecord))
 const byHand = computed(() => scenarios.value.filter((s) => s.hand))
-const unitless = (label) => label.replace(/\s*\([^)]*\)/g, '')
-const clone = (v) => JSON.parse(JSON.stringify(v))
-const nodeName = (id) => {
+const unitless = (label: string) => label.replace(/\s*\([^)]*\)/g, '')
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+const nodeName = (id: string | null | undefined) => {
   const n = props.graph.nodes.find((x) => x.id === id)
   return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : ''
 }
@@ -66,17 +73,17 @@ const nodeName = (id) => {
 function generate() {
   base = clone(props.graph)
   generated.value = generateScenarios(base, tryInputs(base, props.catalog))
-  scenarios.value = generated.value.scenarios
+  scenarios.value = generated.value!.scenarios
   for (const k of Object.keys(status)) delete status[k]
   coverage.value = null
 }
 generate()
 
-let timer = null
+let timer: ReturnType<typeof setTimeout> | null = null
 const clearTimer = () => { if (timer !== null) (props.timers ?? globalThis).clearTimeout(timer); timer = null }
 // A change to the design (a moved block does not count) clears what was answered about the old one and makes the scenarios again.
 watch(() => props.graph, (next) => {
-  if (sameGraph(next, base)) return
+  if (sameGraph(next, base!)) return
   emit('play', null)
   emit('coverage', null)
   clearTimer()
@@ -84,9 +91,9 @@ watch(() => props.graph, (next) => {
 }, { deep: true })
 onBeforeUnmount(clearTimer)
 
-const RAN = { idle: { tone: 'neutral', text: 'Chưa chạy' }, running: { tone: 'current', text: 'Đang chạy…' } }
-const statusOf = (sc) => status[sc.id] ?? RAN.idle
-function describe(sc, answer) {
+const RAN: Record<string, ScenarioStatus> = { idle: { tone: 'neutral', text: 'Chưa chạy' }, running: { tone: 'current', text: 'Đang chạy…' } }
+const statusOf = (sc: Scenario) => status[sc.id] ?? RAN.idle
+function describe(sc: Scenario, answer: CanvasTryResponse): ScenarioStatus {
   const { ok, at } = matchOf(sc.expected, answer)
   const stopped = answer.outcome === 'stopped'
   if (ok) return { ok, tone: 'good', text: stopped ? `✓ Khớp · dừng ở ${nodeName(answer.stoppedAt?.node)}` : '✓ Khớp' }
@@ -96,7 +103,7 @@ function describe(sc, answer) {
   const tip = at >= 0 ? `Bước ${at + 1}: mong đợi ${edgeText(want)}, thực tế ${edgeText(got)}` : 'Kết thúc ở khối khác với dự đoán'
   return { ok, tone: 'bad', text: '✕ Lệch', tip }
 }
-function edgeText(id) {
+function edgeText(id: string | undefined) {
   const e = props.graph.edges.find((x) => x.id === id)
   if (!e) return 'không đi tiếp'
   const from = props.graph.nodes.find((n) => n.id === e.source)
@@ -105,7 +112,7 @@ function edgeText(id) {
 }
 
 // One try on the single route. Null on failure (the reason is in `failure`).
-async function single(st) {
+async function single(st: TryState) {
   failure.value = ''
   findings.value = []
   const missing = missingValues(inputs.value, st)
@@ -121,20 +128,20 @@ async function single(st) {
     if (sameGraph(snapshot, props.graph)) return { answer: reply, asked: snapshot }
     failure.value = 'Bản thiết kế vừa đổi. Hãy chạy thử lại.'
   } catch (e) {
-    failure.value = e?.message || 'Lỗi không rõ'
-    findings.value = (e?.body?.findings ?? []).map((f) => f.message).filter(Boolean)
+    failure.value = (e as TryErrorLike)?.message || 'Lỗi không rõ'
+    findings.value = ((e as TryErrorLike)?.body?.findings ?? []).map((f) => f.message).filter(Boolean)
   } finally {
     trying.value = false
   }
   return null
 }
-function show(name, res, ok) {
+function show(name: string, res: { answer: CanvasTryResponse; asked: CanvasGraph }, ok: boolean | null | undefined) {
   emit('coverage', null)
   coverage.value = null
   emit('play', { name, answer: res.answer, view: pathView(res.asked, res.answer), ok })
 }
 
-async function runOne(sc) {
+async function runOne(sc: Scenario) {
   if (sc.hand) return openForm(sc)
   emit('play', null)
   status[sc.id] = RAN.running
@@ -145,7 +152,7 @@ async function runOne(sc) {
   show(sc.name, res, d.ok)
 }
 
-const REASON = {
+const REASON: Record<string, string> = {
   'needs-hand': 'cần điền giá trị bằng tay',
   unreachable: 'các điều kiện chặn mọi đường tới đây',
   capped: 'vượt giới hạn số kịch bản',
@@ -159,12 +166,12 @@ async function runAll() {
   trying.value = true
   try {
     const snapshot = clone(props.graph)
-    const results = []
+    const results: CanvasTryBatchResponse['results'] = []
     for (let i = 0; i < list.length; i += BATCH) {
       const runs = list.slice(i, i + BATCH).map((s) => {
         // A batch refuses an own record and typed keys outright, even as false: leave them out.
         // eslint-disable-next-line no-unused-vars
-        const { graph, baseVersion, useOwnRecord, readKeys, ...run } = tryBody(snapshot, props.baseVersion, inputs.value, s.state)
+        const { graph, baseVersion, useOwnRecord, readKeys, ...run } = tryBody(snapshot, props.baseVersion, inputs.value, s.state) as Record<string, unknown>
         return run
       })
       list.slice(i, i + BATCH).forEach((s) => { status[s.id] = RAN.running })
@@ -175,11 +182,11 @@ async function runAll() {
       failure.value = 'Bản thiết kế vừa đổi. Hãy chạy thử lại.'
       return
     }
-    const covered = new Set()
+    const covered = new Set<string>()
     list.forEach((s, i) => {
-      const r = results[i]
+      const r = results[i] as (CanvasTryResponse & { error?: { message: string } }) | undefined
       if (!r || r.error) { status[s.id] = { tone: 'bad', text: 'Lỗi', tip: r?.error?.message ?? '' }; return }
-      answeredEdges(r).forEach((e) => covered.add(e))
+      answeredEdges(r).forEach((e: string) => covered.add(e))
       status[s.id] = describe(s, r)
     })
     const why = Object.fromEntries((generated.value?.uncovered ?? []).map((u) => [u.edge, u.reason]))
@@ -194,8 +201,8 @@ async function runAll() {
     })
   } catch (e) {
     for (const s of list) delete status[s.id]
-    failure.value = e?.message || 'Lỗi không rõ'
-    findings.value = (e?.body?.findings ?? []).map((f) => f.message).filter(Boolean)
+    failure.value = (e as TryErrorLike)?.message || 'Lỗi không rõ'
+    findings.value = ((e as TryErrorLike)?.body?.findings ?? []).map((f) => f.message).filter(Boolean)
   } finally {
     trying.value = false
   }
@@ -211,42 +218,42 @@ function reset() {
 }
 
 // ---- the form (the old "Chạy thử", on one scenario) ----
-const foundOf = (l) => lookedOf(state.value, l.name).found
-const typedCounts = (l) => !(l.ownRecord && state.value.useOwnRecord)
+const foundOf = (l: TryLookupInput) => lookedOf(state.value, l.name).found
+const typedCounts = (l: TryLookupInput) => !(l.ownRecord && state.value.useOwnRecord)
 const YES_NO = [{ id: 'true', name: 'Có' }, { id: 'false', name: 'Không' }]
-const setPort = (id, v) => { const { [id]: _, ...rest } = state.value.pluginPorts ?? {}; state.value.pluginPorts = v ? { ...rest, [id]: v } : rest }
-const choicesOf = (f) => f.values ?? (f.kind === 'boolean' ? YES_NO : null)
-const pickOptions = (f) => [{ value: '', label: 'Chọn…' }, ...choicesOf(f).map((v) => ({ value: v.id ?? v, label: v.name ?? v }))]
-const DECISION = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+const setPort = (id: string, v: string) => { const { [id]: _, ...rest } = state.value.pluginPorts ?? {}; state.value.pluginPorts = v ? { ...rest, [id]: v } : rest }
+const choicesOf = (f: TryFieldInput) => f.values ?? (f.kind === 'boolean' ? YES_NO : null)
+const pickOptions = (f: TryFieldInput) => [{ value: '', label: 'Chọn…' }, ...choicesOf(f)!.map((v) => ({ value: v.id ?? v as unknown as string, label: v.name ?? v as unknown as string }))]
+const DECISION: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 // An approval met again in a loop has one choice per visit.
-const visits = (a) => {
+const visits = (a: TryApprovalInput) => {
   const c = state.value.choices[a.id]
   return Array.isArray(c)
     ? c.map((d, i) => ({ id: `try-choice-${a.id}-${i}`, label: `${a.name} · Lần ${i + 1}`, value: d }))
     : [{ id: `try-choice-${a.id}`, label: a.name, value: c ?? 'duyet' }]
 }
-const setChoice = (a, i, v) => {
+const setChoice = (a: TryApprovalInput, i: number, v: CanvasDecision) => {
   const c = state.value.choices[a.id]
   state.value.choices[a.id] = Array.isArray(c) ? c.map((d, k) => (k === i ? v : d)) : v
 }
-const setLooked = (name, patch) => { state.value.looked[name] = { ...lookedOf(state.value, name), ...patch } }
-const setColumn = (name, col, v) => setLooked(name, { columns: { ...lookedOf(state.value, name).columns, [col]: v } })
-const setStaff = (id, f, v) => { state.value.staffValues[id] = { ...state.value.staffValues[id], [f]: v } }
-const toggle = (list, id, on) => (on ? [...list, id] : list.filter((x) => x !== id))
+const setLooked = (name: string, patch: Partial<TryLookedEntry>) => { state.value.looked[name] = { ...lookedOf(state.value, name), ...patch } }
+const setColumn = (name: string, col: string, v: string) => setLooked(name, { columns: { ...lookedOf(state.value, name).columns, [col]: v } })
+const setStaff = (id: string, f: string, v: string) => { state.value.staffValues[id] = { ...state.value.staffValues[id], [f]: v } }
+const toggle = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id))
 
-function openForm(sc) {
+function openForm(sc: Scenario) {
   failure.value = ''
   findings.value = []
   typedKeys.value = {}
-  state.value = { ...emptyTry(), ...clone(sc.state) }
+  state.value = { ...emptyTry(), ...clone(sc.state) } as TryFormState
   editing.value = sc
 }
 // Saving updates the scenario: its state, the prediction and the name; its status starts over.
 function saveForm() {
-  const sc = editing.value
+  const sc = editing.value!
   const expected = predictPath(props.graph, state.value, inputs.value)
   const where = expected.end ? `dẫn tới ${nodeName(expected.end)}` : expected.stoppedAt ? `dừng ở ${nodeName(expected.stoppedAt)}` : 'chưa rõ kết quả'
-  const next = { ...sc, state: clone(state.value), expected: { edges: expected.edges, end: expected.end, stoppedAt: expected.stoppedAt }, name: `Giá trị đã sửa · ${where}`, chips: [], hand: false }
+  const next: Scenario = { ...sc, state: clone(state.value), expected: { edges: expected.edges, end: expected.end, stoppedAt: expected.stoppedAt }, name: `Giá trị đã sửa · ${where}`, chips: [], hand: false }
   scenarios.value = scenarios.value.map((s) => (s.id === sc.id ? next : s))
   delete status[sc.id]
   return next
@@ -259,7 +266,7 @@ async function saveAndRun() {
   await runOne(next)
 }
 // A key is read only from its own button, once, and nothing is saved: a plain run afterwards never reads it by surprise.
-async function readReal(name) {
+async function readReal(name: string) {
   const key = String(typedKeys.value[name] ?? '').trim()
   if (!key) {
     findings.value = []
@@ -347,13 +354,13 @@ async function readReal(name) {
             </fieldset>
             <template v-if="foundOf(l)">
               <UiField v-for="(c, i) in l.columns" :id="`try-${l.name}-${c.id}`" :key="c.id" :label="c.label" :hint="i === 0 ? 'Để trống thì dùng giá trị mặc định.' : undefined">
-                <input :id="`try-${l.name}-${c.id}`" type="text" :class="control" :value="lookedOf(state, l.name).columns[c.id] ?? ''" @input="setColumn(l.name, c.id, $event.target.value)" />
+                <input :id="`try-${l.name}-${c.id}`" type="text" :class="control" :value="lookedOf(state, l.name).columns[c.id] ?? ''" @input="setColumn(l.name, c.id, ($event.target as HTMLInputElement).value)" />
               </UiField>
             </template>
           </template>
           <template v-if="l.keyable">
             <UiField :id="`try-key-${l.name}`" label="Mã cần tra">
-              <input :id="`try-key-${l.name}`" type="text" :class="control" :value="typedKeys[l.name] ?? ''" @input="typedKeys[l.name] = $event.target.value" />
+              <input :id="`try-key-${l.name}`" type="text" :class="control" :value="typedKeys[l.name] ?? ''" @input="typedKeys[l.name] = ($event.target as HTMLInputElement).value" />
             </UiField>
             <div><UiButton :id="`try-read-${l.name}`" size="sm" :disabled="blocked" @click="readReal(l.name)">Đọc dữ liệu thật</UiButton></div>
           </template>
@@ -361,7 +368,7 @@ async function readReal(name) {
 
         <div v-if="hasOwnRecord" class="flex flex-col gap-1.5">
           <label class="flex items-center gap-2 text-body">
-            <input id="try-own" type="checkbox" :checked="state.useOwnRecord" @change="state.useOwnRecord = $event.target.checked" />
+            <input id="try-own" type="checkbox" :checked="state.useOwnRecord" @change="state.useOwnRecord = ($event.target as HTMLInputElement).checked" />
             {{ `Tra ${t('hoSo')} thật của chính tôi` }}
           </label>
           <small class="text-micro text-fog">Chỉ đọc đúng dữ liệu của chính bạn.</small>
@@ -377,19 +384,19 @@ async function readReal(name) {
           <h4 class="text-body font-semibold">{{ s.name }}</h4>
           <UiField v-for="f in s.fields" :id="`try-staff-${s.id}-${f.id}`" :key="f.id" :label="f.label" required>
             <UiSelect v-if="choicesOf(f)" :id="`try-staff-${s.id}-${f.id}`" compact :options="pickOptions(f)" :model-value="state.staffValues[s.id]?.[f.id] ?? ''" @update:model-value="setStaff(s.id, f.id, $event)" />
-            <input v-else :id="`try-staff-${s.id}-${f.id}`" type="text" :class="control" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, $event.target.value)" />
+            <input v-else :id="`try-staff-${s.id}-${f.id}`" type="text" :class="control" :value="state.staffValues[s.id]?.[f.id] ?? ''" @input="setStaff(s.id, f.id, ($event.target as HTMLInputElement).value)" />
           </UiField>
         </section>
 
         <label v-for="n in inputs.timed" :key="n.id" class="flex items-center gap-2 text-body">
-          <input :id="`try-timeout-${n.id}`" type="checkbox" :checked="state.timeouts.includes(n.id)" @change="state.timeouts = toggle(state.timeouts, n.id, $event.target.checked)" />
+          <input :id="`try-timeout-${n.id}`" type="checkbox" :checked="state.timeouts.includes(n.id)" @change="state.timeouts = toggle(state.timeouts, n.id, ($event.target as HTMLInputElement).checked)" />
           {{ `Giả lập hết giờ: ${n.name}` }}
         </label>
         <UiField v-for="n in inputs.plugins" :id="`try-plugin-${n.id}`" :key="n.id" :label="`Nhánh ra của ${n.name}`" hint="Chạy thử không gọi plugin thật: chọn nhánh bạn muốn thử.">
           <UiSelect :id="`try-plugin-${n.id}`" compact :options="[{ value: '', label: 'Theo kết quả mẫu của plugin' }, ...n.ports]" :model-value="state.pluginPorts?.[n.id] ?? ''" @update:model-value="setPort(n.id, $event)" />
         </UiField>
         <label v-if="inputs.hasIssue" class="flex items-center gap-2 text-body">
-          <input id="try-issue" type="checkbox" :checked="state.issueFails" @change="state.issueFails = $event.target.checked" />
+          <input id="try-issue" type="checkbox" :checked="state.issueFails" @change="state.issueFails = ($event.target as HTMLInputElement).checked" />
           {{ `Giả lập cấp ${t('vanBan')} thất bại` }}
         </label>
 

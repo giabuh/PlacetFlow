@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Domain packs from the browser: read the files and show what would change, install them, ask the AI what to draw.
 // The install goes through the existing routes with the caller's own token, so their checks and audit lines still apply.
 import { createHash } from 'node:crypto'
@@ -12,23 +11,27 @@ import { parsePack } from './parse.ts'
 import { listPlugins } from '../plugins/registry.ts'
 import { installPack } from './install.ts'
 import { suggestProcesses, promptData } from './de-xuat.ts'
+import type { FastifyInstance, FastifyRequest, InjectOptions } from 'fastify'
+import type { AppDeps } from '../index.ts'
+import type { gw as realGw } from '../infra/platform.ts'
+import type { GoiDeXuatResponse, GoiInstallResponse, GoiPreviewResponse, PackFile, ParsedPack, RouteCall } from './types.ts'
 
 const NEEDS = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const BODY = { bodyLimit: 3 * 1024 * 1024 }
 const CACHE_SIZE = 20
 const TZ = 'Asia/Ho_Chi_Minh'
 
-function readBody(req) {
+function readBody(req: FastifyRequest): PackFile[] {
   if (!NEEDS.every((r) => req.user.roles.includes(r))) throw new HttpError(403, 'Cần đủ quyền quản trị hệ thống, Ban Giám đốc và quản trị quy trình để cài gói')
-  const files = req.body?.files
+  const files = (req.body as { files?: unknown } | null | undefined)?.files
   if (!Array.isArray(files) || !files.length || files.length > 40 || !files.every((f) => typeof f?.name === 'string' && typeof f?.content === 'string')) {
     throw new HttpError(400, 'Hãy chọn các tệp của gói')
   }
-  return files
+  return files as PackFile[]
 }
 
 // SemVer precedence (a prerelease is below its release); build metadata does not count.
-function cmpVersion(a, b) {
+function cmpVersion(a: string, b: string): number {
   const [na, pa] = a.split('+')[0].split(/-(.*)/s), [nb, pb] = b.split('+')[0].split(/-(.*)/s)
   const x = na.split('.').map(Number), y = nb.split('.').map(Number)
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1
@@ -44,16 +47,16 @@ function cmpVersion(a, b) {
   return Math.sign(ia.length - ib.length)
 }
 
-export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider } = {} }) {
-  const readPack = async (files) => {
+export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = realChat, provider } = {} }: { gw: typeof realGw; bffToken: () => Promise<string>; deps?: Pick<AppDeps, 'chat' | 'provider'> }): void {
+  const readPack = async (files: PackFile[]): Promise<ParsedPack> => {
     const svc = await bffToken()
-    const [roles, units] = await Promise.all([gw(svc, '/data/vai_tro?select=ma'), gw(svc, '/data/ns_don_vi?select=ma_dv')])
+    const [roles, units] = await Promise.all([gw<Array<{ ma: string }>>(svc, '/data/vai_tro?select=ma'), gw<Array<{ ma_dv: string }>>(svc, '/data/ns_don_vi?select=ma_dv')])
     return parsePack(files, { roles: roles.map((r) => r.ma), unitsNow: units.map((u) => u.ma_dv) })
   }
   // A failing listPlugins throws, so an install never goes through on a guess.
-  const checkPlugins = async (pack) => {
+  const checkPlugins = async (pack: ParsedPack): Promise<void> => {
     if (!pack.plugins.length) return
-    const have = new Map((await listPlugins({ gw, bffToken })).map((p) => [p.id, p]))
+    const have = new Map(((await listPlugins({ gw, bffToken })) as Array<{ id: string; enabled: boolean; version: string }>).map((p) => [p.id, p]))
     for (const { id, minVersion } of pack.plugins) {
       const p = have.get(id)
       const why = !p ? 'chưa cài' : !p.enabled ? 'đang tắt' : cmpVersion(p.version, minVersion) < 0 ? `đang là ${p.version}` : null
@@ -61,28 +64,28 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
     }
   }
   // The caller's token, so the inner route decides exactly as it would for them.
-  const asCaller = (req) => async (method, url, body) => {
-    const res = await app.inject({ method, url, headers: { authorization: req.headers.authorization }, ...(body === undefined ? {} : { payload: body }) })
-    let json = null
+  const asCaller = (req: FastifyRequest): RouteCall => async (method, url, body) => {
+    const res = await app.inject({ method, url, headers: { authorization: req.headers.authorization }, ...(body === undefined ? {} : { payload: body as InjectOptions['payload'] }) })
+    let json: Record<string, unknown> | null = null
     try { json = JSON.parse(res.body) } catch { /* an empty answer */ }
     return { status: res.statusCode, body: json }
   }
 
   // Reads and reports; writes nothing.
-  app.post('/api/admin/goi/xem-truoc', BODY, async (req) => {
+  app.post('/api/admin/goi/xem-truoc', BODY, async (req): Promise<GoiPreviewResponse> => {
     const pack = await readPack(readBody(req))
     await checkPlugins(pack)
     const svc = await bffToken()
-    const [{ orgName }, unitsNow, staffNow] = await Promise.all([loadConfig(gw, svc, req.log), gw(svc, '/data/ns_don_vi?select=ma_dv'), gw(svc, '/data/ns_can_bo?select=ma_cb')])
+    const [{ orgName }, unitsNow, staffNow] = await Promise.all([loadConfig(gw, svc, req.log as unknown as Parameters<typeof loadConfig>[2]), gw<Array<{ ma_dv: string }>>(svc, '/data/ns_don_vi?select=ma_dv'), gw<Array<{ ma_cb: string }>>(svc, '/data/ns_can_bo?select=ma_cb')])
     const units = new Set(unitsNow.map((u) => u.ma_dv)), staff = new Set(staffNow.map((s) => s.ma_cb))
     const call = asCaller(req)
-    const processes = []
+    const processes: GoiPreviewResponse['processes'] = []
     for (const p of pack.packages) {
       const r = await call('POST', '/api/admin/processes/preview', { files: p.files })
-      if (r.status === 200 && r.body.ok) processes.push({ key: p.key, name: r.body.name, status: r.body.replaces ? 'update' : 'new' })
+      if (r.status === 200 && r.body!.ok) processes.push({ key: p.key, name: r.body!.name as string, status: r.body!.replaces ? 'update' : 'new' })
       else {
         // A group of a unit this same pack creates does not exist yet: the real upload checks it again at the end.
-        const said = r.body?.problems ?? [r.body?.message ?? `lỗi ${r.status}`]
+        const said: string[] = r.body?.problems as string[] ?? [r.body?.message as string ?? `lỗi ${r.status}`]
         const real = said.filter((m) => !m.startsWith('Nhóm duyệt chưa có'))
         pack.problems.push(...real.map((m) => `Quy trình ${p.key}: ${m}`))
         pack.warnings.push(...said.filter((m) => !real.includes(m)).map((m) => `Quy trình ${p.key}: ${m}`))
@@ -99,7 +102,7 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
   })
 
   // The files are read again here: what the browser previewed earlier proves nothing.
-  app.post('/api/admin/goi/cai', BODY, async (req) => {
+  app.post('/api/admin/goi/cai', BODY, async (req): Promise<GoiInstallResponse> => {
     const pack = await readPack(readBody(req))
     await checkPlugins(pack)
     if (pack.problems.length) throw new HttpError(400, `Gói còn ${pack.problems.length} lỗi, hãy xem trước để sửa: ${pack.problems[0]}`)
@@ -117,14 +120,14 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
   })
 
   // The same files answer from memory, so looking again costs nothing.
-  const cache = new Map()
+  const cache = new Map<string, GoiDeXuatResponse>()
   let inFlight = false
-  const LIMIT = { max: 6, timeWindow: '1 minute', hook: 'preHandler', keyGenerator: (req) => req.user.username }
-  app.post('/api/admin/goi/de-xuat', { ...BODY, config: { rateLimit: LIMIT } }, async (req, reply) => {
+  const LIMIT = { max: 6, timeWindow: '1 minute', hook: 'preHandler' as const, keyGenerator: (req: FastifyRequest) => req.user.username }
+  app.post('/api/admin/goi/de-xuat', { ...BODY, config: { rateLimit: LIMIT } }, async (req, reply): Promise<GoiDeXuatResponse | void> => {
     const pack = await readPack(readBody(req))
     if (pack.problems.length) throw new HttpError(400, `Gói còn ${pack.problems.length} lỗi, hãy xem trước để sửa: ${pack.problems[0]}`)
-    const defs = await gw(await bffToken(), '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
-    const names = defs.data.map((d) => d.name).filter(Boolean)
+    const defs = await gw<{ data: Array<{ name?: string }> }>(await bffToken(), '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
+    const names = defs.data.map((d) => d.name).filter(Boolean as unknown as (n: string | undefined) => n is string)
     const hash = createHash('sha256').update(promptData(pack, names)).digest('hex')
     if (cache.has(hash)) return cache.get(hash)
     // One model on Ollama, shared with the screening worker.
@@ -136,7 +139,7 @@ export function goiRoutes(app, { gw, bffToken, deps: { chat = realChat, provider
       const answer = await suggestProcesses(chat, pack, names, { log: req.log })
       // Never the description or the answer: they may hold personal data.
       req.log.info({ by: req.user.username, ms: Date.now() - t0, proposed: answer.processes.length, notes: answer.notes.length, descriptionLength: pack.description.length }, 'pack suggestion')
-      if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value)
+      if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!)
       cache.set(hash, answer)
       return answer
     } finally {

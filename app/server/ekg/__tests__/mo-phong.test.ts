@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -25,9 +24,9 @@ test('variables: every input set, the budget lookup from the values, the others 
   const inputs = ['cb_found', 'dm_found', 'dm_con_lai', 'dm_nguong_truong_phong']
   assert.deepEqual(variablesOf(inputs, { amount: 35e6, hasBudget: true, left: 90e6, head: 50e6 }),
     { soTien: 35e6, cb_found: true, dm_found: true, dm_con_lai: 90e6, dm_nguong_truong_phong: 50e6 })
-  const none = variablesOf(inputs, { amount: 1, hasBudget: false, left: 0, head: 0 })
+  const none = variablesOf(inputs, { amount: 1, hasBudget: false, left: 0, head: 0 })!
   assert.deepEqual([none.dm_found, none.cb_found], [false, true])
-  assert.equal(variablesOf(['soTien', 'dm_con_lai'], { amount: 1, hasBudget: true, left: 5, head: 0 }).dm_con_lai, 5)
+  assert.equal(variablesOf(['soTien', 'dm_con_lai'], { amount: 1, hasBudget: true, left: 5, head: 0 })!.dm_con_lai, 5)
   assert.equal(variablesOf(['loaiChi'], { amount: 1, hasBudget: true, left: 0, head: 0 }), null)
 })
 
@@ -39,7 +38,7 @@ test('a result: the first output is the level, the reason the last filled one af
 })
 
 const BUDGETS = [{ unit: 'mkt', label: 'Phòng Marketing', limit: 600e6, headThreshold: 50e6 }, { unit: 'kd', label: 'Phòng Kinh doanh', limit: 200e6, headThreshold: 20e6 }]
-const REQ = (key, unit, day, amount, status = 'approved', process = 'mua-sam', decidedAt = day) => ({ key, label: key, unit, process, amount, status, submittedAt: day, decidedAt })
+const REQ = (key: string, unit: string, day: string, amount: number | null, status = 'approved', process = 'mua-sam', decidedAt: string | null = day) => ({ key, label: key, unit, process, amount, status, submittedAt: day, decidedAt })
 
 test('cases: what is left on the day of sending, approvals before that day only, rejections not counted, today the last day', () => {
   const requests = [REQ('a', 'mkt', '2026-01-10', 100e6), REQ('b', 'mkt', '2026-02-01', 30e6, 'rejected'), REQ('c', 'mkt', '2026-02-01', 40e6),
@@ -47,19 +46,19 @@ test('cases: what is left on the day of sending, approvals before that day only,
     REQ('f', 'mkt', '2026-12-30', 1e6), REQ('g', 'mkt', '2026-03-06', null), REQ('h', 'xx', '2026-03-07', 7e6)]
   const cases = casesOf({ requests, budgets: BUDGETS, changes: [{ donVi: 'mkt', nguong: 30e6, hanMuc: 500e6 }], processes: ['mua-sam'], today: '2026-11-09' })
   assert.deepEqual(cases.map((c) => c.key), ['a', 'b', 'c', 'd', 'h'], 'other processes, after today and without an amount are left out')
-  const c = cases.find((x) => x.key === 'c')
+  const c = cases.find((x) => x.key === 'c')!
   assert.deepEqual(c.now, { hasBudget: true, left: 500e6, head: 50e6 }, 'a on 10/01 counts; b was rejected; c itself is not before its own day')
   assert.deepEqual(c.then, { hasBudget: true, left: 400e6, head: 30e6 })
-  assert.equal(cases.find((x) => x.key === 'd').now.left, 460e6)
-  assert.deepEqual(cases.find((x) => x.key === 'h').now, { hasBudget: false, left: 0, head: 0 }, 'a unit with no budget')
+  assert.equal(cases.find((x) => x.key === 'd')!.now.left, 460e6)
+  assert.deepEqual(cases.find((x) => x.key === 'h')!.now, { hasBudget: false, left: 0, head: 0 }, 'a unit with no budget')
   const e = casesOf({ requests, budgets: BUDGETS, changes: [], processes: ['tam-ung'], today: '2026-11-09' })
   assert.deepEqual(e.map((x) => [x.key, x.now.head, x.then.head]), [['e', 20e6, 20e6]], 'an unchanged unit keeps its values')
 })
 
 test('summary: moved both ways, by month, money, over the limit, a capped list sorted by day', () => {
-  const kase = (key, day, amount, nowLeft = 1e9, thenLeft = 1e9) => ({ key, label: `Khoản ${key}`, unit: 'mkt', day, amount, now: { left: nowLeft }, then: { left: thenLeft } })
+  const kase = (key: string, day: string, amount: number, nowLeft = 1e9, thenLeft = 1e9) => ({ key, label: `Khoản ${key}`, unit: 'mkt', day, amount, now: { left: nowLeft }, then: { left: thenLeft } })
   const tp = { level: 'truong-phong', reason: '' }
-  const bgd = (reason) => ({ level: 'ban-giam-doc', reason })
+  const bgd = (reason: string) => ({ level: 'ban-giam-doc', reason })
   const pairs = [
     { case: kase('a', '2026-03-02', 35e6), now: tp, then: bgd('Vượt ngưỡng Trưởng phòng được duyệt') },
     { case: kase('b', '2026-01-20', 40e6, 1e9, 10e6), now: tp, then: bgd('Vượt định mức còn lại của đơn vị') },
@@ -107,7 +106,7 @@ test('pool: in order, never more than n at once, the first failure rejects and s
   const out = await pool([1, 2, 3, 4, 5], 2, async (x) => { now++; top = Math.max(top, now); await new Promise((r) => setTimeout(r, 5)); now--; return x * 10 })
   assert.deepEqual(out, [10, 20, 30, 40, 50])
   assert.equal(top, 2)
-  const seen = []
+  const seen: number[] = []
   await assert.rejects(pool([1, 2, 3, 4, 5, 6], 1, async (x) => { seen.push(x); if (x === 2) throw new Error('boom'); return x }), /boom/)
   assert.deepEqual(seen, [1, 2])
   assert.deepEqual(await pool([], 8, async () => 1), [])

@@ -3,8 +3,8 @@
      clause's changed amount filled in; the server runs the deployed table twice per request and answers how many change
      level. Nothing is written. `start` and `result` skip the calls (the page's tests). -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import type { MoPhongFormResponse, MoPhongRunResponse } from '../../../../server/ekg/types.ts'
 import { api } from '../../core/api.ts'
 import { money } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
@@ -12,16 +12,16 @@ import { input } from '../../ui/classes.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiTable from '../../ui/UiTable.vue'
-import { simForm, simChanges, simHeadline, levelLabel, monthLabel, SIM_NOTE } from './quy-che.ts'
+import { simForm, simChanges, simHeadline, levelLabel, monthLabel, SIM_NOTE, type SimRow } from './quy-che.ts'
 
-const props = defineProps({ ma: { type: String, required: true }, dieuRef: { type: String, required: true }, start: Object, result: Object })
+const props = defineProps({ ma: { type: String, required: true }, dieuRef: { type: String, required: true }, start: Object as PropType<MoPhongFormResponse | null>, result: Object as PropType<MoPhongRunResponse | null> })
 const emit = defineEmits(['close'])
 const enc = encodeURIComponent
 const path = computed(() => `/quy-che/${enc(props.ma)}/mo-phong`)
 
-const info = ref(props.start ?? null)
-const rows = ref(props.start ? simForm(props.start) : [])
-const out = ref(props.result ?? null)
+const info = ref<MoPhongFormResponse | null>(props.start ?? null)
+const rows = ref<SimRow[]>(props.start ? simForm(props.start) : [])
+const out = ref<MoPhongRunResponse | null>(props.result ?? null)
 const error = ref('')
 const running = ref(false)
 let alive = true
@@ -29,11 +29,11 @@ onBeforeUnmount(() => { alive = false })
 onMounted(async () => {
   if (info.value) return
   try {
-    const found = await api(`${path.value}?ref=${enc(props.dieuRef)}`)
+    const found = await api<MoPhongFormResponse>(`${path.value}?ref=${enc(props.dieuRef)}`)
     if (!alive) return
     info.value = found
     rows.value = simForm(found)
-  } catch (e) { if (alive) error.value = e.message }
+  } catch (e) { if (alive) error.value = (e as Error).message }
 })
 const changes = computed(() => simChanges(rows.value))
 const canRun = computed(() => !running.value && Array.isArray(changes.value) && changes.value.length > 0)
@@ -41,11 +41,11 @@ async function run() {
   running.value = true
   error.value = ''
   try {
-    const found = await api(path.value, { method: 'POST', body: { ref: props.dieuRef, thayDoi: changes.value } })
+    const found = await api<MoPhongRunResponse>(path.value, { method: 'POST', body: { ref: props.dieuRef, thayDoi: changes.value } })
     if (alive) out.value = found
-  } catch (e) { if (alive) error.value = e.message } finally { if (alive) running.value = false }
+  } catch (e) { if (alive) error.value = (e as Error).message } finally { if (alive) running.value = false }
 }
-const day = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
+const day = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`
 const columns = [
   { key: 'ngay', label: 'Ngày gửi' },
   { key: 'noiDung', label: 'Nội dung', primary: true },

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Modal layer shared by UiDialog and QuickSearch: while open, the page behind (#app; the modal is teleported outside it)
 // is inert so Tab cannot leave the modal, Esc is caught on the document before any other layer sees it, and closing
 // gives focus back to the element that opened it (or the first control left in its row).
-import { watch, nextTick, onBeforeUnmount } from 'vue'
+import { watch, nextTick, onBeforeUnmount, type Ref, type WatchSource } from 'vue'
 
-export function useModal(open, { box, close }) {
+export function useModal(open: WatchSource<boolean | undefined>, { box, close }: { box: Ref<HTMLElement | null>; close: () => void }): void {
   let active = false
-  let opener = null
-  let openerRow = null
+  let opener: HTMLElement | null = null
+  let openerRow: Element | null = null
 
-  function onKey(event) {
+  function onKey(event: KeyboardEvent) {
     if (event.key !== 'Escape') return
     // An open dropdown/popup inside the dialog gets this Esc first (its own handler closes it); the next one closes the dialog.
     if (document.querySelector?.('[aria-haspopup][aria-expanded="true"]')) return
@@ -27,7 +26,7 @@ export function useModal(open, { box, close }) {
   }
   function giveFocusBack() {
     if (opener?.isConnected) return opener.focus()
-    if (openerRow?.isConnected) openerRow.querySelector('button, a[href], input')?.focus()
+    if (openerRow?.isConnected) openerRow.querySelector<HTMLElement>('button, a[href], input')?.focus()
   }
 
   watch(open, async (isOpen) => {
@@ -37,13 +36,13 @@ export function useModal(open, { box, close }) {
       return giveFocusBack()
     }
     active = true
-    opener = document.activeElement ?? null
+    opener = document.activeElement as HTMLElement | null ?? null
     openerRow = opener?.closest?.('tr, li') ?? null
     const app = document.getElementById?.('app')
     if (app) app.inert = true
     document.addEventListener?.('keydown', onKey, true)
     await nextTick()
-    ;(box.value?.querySelector?.('[data-autofocus]') ?? box.value?.querySelector?.('input, textarea, select') ?? box.value?.querySelector?.('[data-confirm]'))?.focus()
+    ;(box.value?.querySelector?.<HTMLElement>('[data-autofocus]') ?? box.value?.querySelector?.<HTMLElement>('input, textarea, select') ?? box.value?.querySelector?.<HTMLElement>('[data-confirm]'))?.focus()
   }, { immediate: true, flush: 'post' })
   onBeforeUnmount(release)
 }

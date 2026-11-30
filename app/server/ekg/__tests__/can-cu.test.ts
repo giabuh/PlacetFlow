@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { canCuOf, createCanCu } from '../can-cu.ts'
@@ -10,7 +9,7 @@ const clauses = [
   { ma: 'quy-che-chi-tieu', phien_ban: 2, ref: 'Điều 3', thu_tu: 3, tieu_de: 'Hạn mức', noi_dung: 'Ba', bam: 'b3' },
   { ma: 'quy-che-chi-tieu', phien_ban: 1, ref: 'Điều 9', thu_tu: 9, tieu_de: 'Cũ', noi_dung: 'Chín', bam: 'b9' },
 ]
-const link = (ref, loai, dich, bam_dieu, bam_dich) => ({ ma: 'quy-che-chi-tieu', ref, loai, quy_trinh: 'mua-sam', dich, trang_thai: 'dong-y', bam_dieu, bam_dich })
+const link = (ref: string, loai: string, dich: string, bam_dieu: string, bam_dich: string) => ({ ma: 'quy-che-chi-tieu', ref, loai, quy_trinh: 'mua-sam', dich, trang_thai: 'dong-y', bam_dieu, bam_dich })
 const candidates = new Map([
   ['buoc:mua-sam:truongPhong', { label: 'Bước Trưởng phòng duyệt', bam: 'c1' }],
   ['luat:mua-sam:cap-duyet#r4', { label: 'Cấp duyệt · r4 · Vượt ngưỡng', bam: 'c2' }],
@@ -43,9 +42,9 @@ test('no links → [], and at most 30 clauses', () => {
 })
 
 // createCanCu: a fake gateway records every path it is asked for.
-const fakeGw = (rows, failOn) => {
-  const paths = []
-  const gw = async (_svc, path) => {
+const fakeGw = (rows: (path: string) => unknown, failOn?: string) => {
+  const paths: string[] = []
+  const gw = async (_svc: string, path: string) => {
     paths.push(path)
     if (failOn && path.includes(failOn)) throw new Error('postgrest down')
     return rows(path)
@@ -53,7 +52,7 @@ const fakeGw = (rows, failOn) => {
   return { gw, paths }
 }
 const task = { processDefinitionId: 'mua sam/x:3:abc', taskDefinitionKey: 'truongPhong' }
-const dbRows = (path) => (path.includes('/quy_che_lien_ket') ? [link('Điều 3', 'buoc', 'truongPhong', 'b3', 'c1')]
+const dbRows = (path: string) => (path.includes('/quy_che_lien_ket') ? [link('Điều 3', 'buoc', 'truongPhong', 'b3', 'c1')]
   : path.includes('/quy_che_dieu') ? clauses : policies)
 
 test('createCanCu: the process key is URL-encoded and only confirmed links are asked for', async () => {
@@ -73,8 +72,8 @@ test('createCanCu: a failed quy_che read propagates', async () => {
 })
 test('createCanCu: unreadable rawXml → ids as labels, unknown state, one warning', async () => {
   const { gw } = fakeGw(dbRows)
-  const warns = []
-  const out = await createCanCu({ gw, rawXml: async () => { throw new Error('flowable down') }, log: { warn: (...a) => warns.push(a) } })('svc', task)
+  const warns: unknown[][] = []
+  const out = await createCanCu({ gw, rawXml: async () => { throw new Error('flowable down') }, log: { warn: (...a: unknown[]) => warns.push(a) } })('svc', task)
   assert.deepEqual(out[0].mucTieu, [{ loai: 'buoc', dich: 'truongPhong', nhan: 'truongPhong', buocNay: true, tinhTrang: null }])
   assert.equal(warns.length, 1)
 })

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Judge walkthrough fixes: undo anywhere on the page, a hover card that keeps label and value apart, a readable opening zoom.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 import { READABLE_ZOOM, historyShortcut, opsFromKey } from '../model/board-events.ts'
+import type { CanvasGraph } from '../model/types.ts'
 
-const key = (k, o = {}, target = {}) => ({ key: k, ctrlKey: true, target, ...o })
+const key = (k: string, o: Record<string, unknown> = {}, target: Record<string, unknown> = {}) => ({ key: k, ctrlKey: true, target, ...o })
 const none = { querySelector: () => null }
 
 test('Ctrl/Cmd+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, anywhere on the page', () => {
@@ -15,12 +15,12 @@ test('Ctrl/Cmd+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, anywhere on the page', ()
   assert.equal(historyShortcut(key('Z', { shiftKey: true }), none), 'redo')
   assert.equal(historyShortcut(key('y'), none), 'redo')
   assert.equal(historyShortcut(key('z', { ctrlKey: false, metaKey: true }), none), 'undo')
-  assert.equal(opsFromKey({ nodes: [], edges: [], notes: [] }, [], key('y')), 'redo')
+  assert.equal(opsFromKey({ nodes: [], edges: [], notes: [] } as unknown as CanvasGraph, [], key('y')), 'redo')
   assert.equal(historyShortcut(key('z', { ctrlKey: false }), none), null)
 })
 
 test('the page shortcut leaves text fields, open dialogs and keys another handler took alone', () => {
-  const field = { closest: (sel) => (sel.includes('input') ? {} : null) }
+  const field = { closest: (sel: string) => (sel.includes('input') ? {} : null) }
   assert.equal(historyShortcut(key('z', {}, field), none), null)
   assert.equal(historyShortcut(key('z'), { querySelector: () => ({}) }), null)
   assert.equal(historyShortcut(key('z', { defaultPrevented: true }), none), null)

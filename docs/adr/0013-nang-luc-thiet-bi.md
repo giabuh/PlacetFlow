@@ -51,7 +51,7 @@ Thay đổi:
 - `POST /api/files` kiểm byte đầu của JPEG và PNG; `GET /api/me/passkey` mới; lỗi `401` mã `CAN_XAC_THUC_PASSKEY` ở bước passkey (xem [API_REFERENCE.md](../API_REFERENCE.md)).
 - Luồng đăng nhập Keycloak `placetflow-buoc-them` thay luồng `browser`; `scripts/setup-passkey.sh` tạo nó, `--undo` gắn lại luồng cũ ([CONFIGURATION.md](../guides/CONFIGURATION.md#xác-thực-bằng-passkey-vân-tay--face-id)).
 - Cổng `/identity` cho `placetflow-users` đọc thêm đúng một đường: `GET /users/<uuid>/credentials`. Đây là việc đọc, nhưng danh sách thông tin xác thực của một người có dữ liệu riêng của Keycloak; BFF chỉ trả lại `registered` (true/false).
-- Hộp đen: `noi_dung` có thể là thân tối thiểu (không có `impact`, `graph`, `quyChe`) kèm `xacThuc` và `thietBi`; nơi đọc nó (`hop-den-routes.js`, `HopDen.vue`, `sealsOf`) chấp nhận cả hai dạng.
+- Hộp đen: `noi_dung` có thể là thân tối thiểu (không có `impact`, `graph`, `quyChe`) kèm `xacThuc` và `thietBi`; nơi đọc nó (`hop-den-routes.ts`, `HopDen.vue`, `sealsOf`) chấp nhận cả hai dạng.
 
 Chi phí và rủi ro:
 - Tập `(id người dùng, sid, auth_time)` đã dùng nằm trong bộ nhớ: khởi động lại BFF thì quên, một token có thể dùng lại trong cửa sổ 300 giây.

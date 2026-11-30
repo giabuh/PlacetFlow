@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -32,7 +31,7 @@ test('the organization\'s own name is not a hit, even wrapped on two lines of a 
 test('no screen source holds a word of the list', { skip }, () => {
   const root = fileURLToPath(new URL('../../web/', import.meta.url))
   const files = [join(root, 'index.html'), join(root, 'verify.html')]
-  const walk = (dir) => {
+  const walk = (dir: string) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, e.name)
       if (e.isDirectory()) walk(p)

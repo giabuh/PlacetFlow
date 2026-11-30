@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Passkey approvals for the scripted load: a real browser (Playwright, one context at a time) with a CDP virtual
 // authenticator, so the web page does the Keycloak step-up itself. Playwright is resolved from PLAYWRIGHT_DIR, never from the repo.
 // A user's virtual credential is kept in <out>/passkey/<user>.json between runs (WebAuthn.getCredentials / addCredential).
@@ -7,18 +6,60 @@ import { createRequire } from 'node:module'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const loadPlaywright = () => {
+type PwLocator = {
+  count: () => Promise<number>
+  first: () => PwLocator
+  click: (opts?: { timeout?: number }) => Promise<void>
+  waitFor: (opts?: { timeout?: number }) => Promise<void>
+}
+type PwResponse = {
+  url: () => string
+  status: () => number
+  request: () => { method: () => string }
+}
+type PwCdpSession = {
+  send: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>
+}
+type PwPage = {
+  setDefaultTimeout: (timeout: number) => void
+  waitForLoadState: (state: string) => Promise<void>
+  fill: (sel: string, val: string) => Promise<void>
+  click: (sel: string) => Promise<void>
+  goto: (url: string) => Promise<unknown>
+  locator: (sel: string) => PwLocator
+  getByText: (text: string, opts?: { exact?: boolean }) => PwLocator
+  getByRole: (role: string, opts?: { name?: string | RegExp; exact?: boolean }) => PwLocator
+  waitForURL: (pred: (u: URL) => boolean, opts?: { timeout?: number }) => Promise<void>
+  waitForResponse: (pred: (r: PwResponse) => boolean) => Promise<PwResponse>
+  screenshot: (opts: { path: string }) => Promise<unknown>
+}
+type PwContext = {
+  newPage: () => Promise<PwPage>
+  newCDPSession: (page: PwPage) => Promise<PwCdpSession>
+}
+type PwBrowser = {
+  newContext: (opts: { viewport: { width: number; height: number } }) => Promise<PwContext>
+  close: () => Promise<void>
+}
+type PlaywrightModule = { chromium: { launch: () => Promise<PwBrowser> } }
+
+export type PasskeyDecision = { label: string; comment?: string }
+export type PasskeyResult = { status: number; ms: number; registered?: boolean; error?: string }
+
+const loadPlaywright = (): PlaywrightModule => {
   if (!process.env.PLAYWRIGHT_DIR) throw new Error('Cần PLAYWRIGHT_DIR: thư mục đã cài playwright (npm i playwright && npx playwright install chromium)')
-  return createRequire(join(process.env.PLAYWRIGHT_DIR, 'package.json'))('playwright')
+  return createRequire(join(process.env.PLAYWRIGHT_DIR, 'package.json'))('playwright') as PlaywrightModule
 }
 
 // Decide one task in the web UI (without taskId: only register the user's passkey). Returns { status, ms, registered, error? } for the POST /api/tasks/:id the page sent.
 // decision: { label (what the select shows), comment }.
-export async function decideWithPasskey({ base, user, password, taskId, decision, out, timeout = 60_000 }) {
+export async function decideWithPasskey({ base, user, password, taskId, decision, out, timeout = 60_000 }: {
+  base: string; user: string; password: string; taskId?: string; decision: PasskeyDecision; out: string; timeout?: number
+}): Promise<PasskeyResult> {
   const started = Date.now()
   const file = join(out, 'passkey', `${user}.json`)
   const browser = await loadPlaywright().chromium.launch()
-  let page, save
+  let page: PwPage | undefined, save: (() => Promise<void>) | undefined
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
     page = await ctx.newPage()
@@ -26,13 +67,13 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
     const cdp = await ctx.newCDPSession(page)
     await cdp.send('WebAuthn.enable')
     const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
-      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })
+      protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } }) as { authenticatorId: string }
     const known = existsSync(file)
-    if (known) for (const credential of JSON.parse(readFileSync(file, 'utf8'))) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential })
+    if (known) for (const credential of JSON.parse(readFileSync(file, 'utf8')) as unknown[]) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential })
 
-    const idle = () => page.waitForLoadState('networkidle').catch(() => {})
+    const idle = () => page!.waitForLoadState('networkidle').catch(() => {})
     const login = async () => {
-      await page.fill('#username', user); await page.fill('#password', password); await page.click('#kc-login'); await idle()
+      await page!.fill('#username', user); await page!.fill('#password', password); await page!.click('#kc-login'); await idle()
     }
     // The landing page first (signed out), then Keycloak's own form.
     await page.goto(`${base}/`); await idle()
@@ -56,7 +97,7 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
 
     mkdirSync(join(out, 'passkey'), { recursive: true })
     save = async () => {
-      const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
+      const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId }) as { credentials: unknown[] }
       if (credentials.length) writeFileSync(file, JSON.stringify(credentials))
     }
     await save() // keep the new credential even when the decision below fails
@@ -86,7 +127,7 @@ export async function decideWithPasskey({ base, user, password, taskId, decision
   } catch (e) {
     await save?.().catch(() => {}) // Keycloak counts each assertion: keep the authenticator's counter even when the decision failed
     await page?.screenshot({ path: join(out, 'passkey', `${user}-loi.png`) }).catch(() => {})
-    return { status: 0, ms: Date.now() - started, error: String(e.message ?? e).split('\n')[0] }
+    return { status: 0, ms: Date.now() - started, error: String((e as Error).message ?? e).split('\n')[0] }
   } finally {
     await browser.close()
   }

@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The bulletin's buttons through the real app with a fake gateway and identity provider: the cards in the answer, a checked
 // item gone, "Nhắc" to the reviewers once a day, "Giao tạm" for the leaders only and only to a suggested person, "Đã kiểm tra"
 // for a leaders-only item with a reason.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
 import { nhacMessage } from '../ban-tin-routes.ts'
+import type { BanTinGiaoTamListResponse, BanTinNhacResponse, BanTinResponse } from '../types.ts'
+
+type MockUser = { username: string; name?: string; roles: string[]; token: string }
+type OutboxRow = { key: string; target: string; message: string }
 
 const UNITS = [{ ma_dv: 'kho', ten: 'Phòng Kho vận', nhom_truong: 'tp-kho' }, { ma_dv: 'kt', ten: 'Phòng Kế toán', nhom_truong: 'tp-kt' }]
 const READ = {
@@ -20,14 +26,25 @@ const TASK = { id: 't1', name: 'Trưởng kho duyệt', taskDefinitionKey: 'b1',
   assignee: null, variables: [{ name: 'title', value: 'Mua pallet' }] }
 const STAFF = [{ ma_cb: 'tp.kho', ho_ten: 'Lan', don_vi: 'kho' }, { ma_cb: 'nv.kho2', ho_ten: 'Minh', don_vi: 'kho' },
   { ma_cb: 'giamdoc', ho_ten: 'Khang', don_vi: 'bgd' }, { ma_cb: 'pgd', ho_ten: 'Hà', don_vi: 'bgd' }, { ma_cb: 'nv.kt', ho_ten: 'Tú', don_vi: 'kt' }]
-const HOLDERS = { 'tp-kho': ['tp.kho'], 'ban-giam-doc': ['giamdoc', 'pgd'] }
+const HOLDERS: Record<string, string[]> = { 'tp-kho': ['tp.kho'], 'ban-giam-doc': ['giamdoc', 'pgd'] }
 const OVERDUE = 'overdue:mua-sam:b1'
 const CONTACT = 'sharedContact:Vendor:mst:1:Record:ns:a'
 
-async function harness(t, user, { checked = [], chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set() } = {}) {
-  const asked = []
+type HarnessOpts = {
+  checked?: string[]
+  chat?: boolean
+  task?: typeof TASK
+  tasks?: Array<typeof TASK> | null
+  linksByTask?: Record<string, Array<{ type: string; group?: string; user?: string }>> | null
+  holders?: Record<string, string[]>
+  staff?: typeof STAFF
+  outboxKeys?: Set<string>
+}
+
+async function harness(t: TestContext, user: MockUser, { checked = [], chat = true, task = TASK, tasks = null, linksByTask = null, holders = HOLDERS, staff = STAFF, outboxKeys = new Set<string>() }: HarnessOpts = {}) {
+  const asked: Array<{ path: string; method: string; body: unknown; prefer?: string }> = []
   const taskList = tasks ?? [task]
-  const gw = async (_token, path, opts = {}) => {
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     asked.push({ path, method: opts.method ?? 'GET', body: opts.body, prefer: opts.prefer })
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
     if (path === '/data/rpc/ekg_ban_tin') return READ
@@ -44,8 +61,8 @@ async function harness(t, user, { checked = [], chat = true, task = TASK, tasks 
     }
     if (path === '/data/ns_can_bo?select=ma_cb,ho_ten,don_vi') return staff
     if (path === '/data/chat_outbox') {
-      const inserted = []
-      for (const row of opts.body ?? []) {
+      const inserted: OutboxRow[] = []
+      for (const row of opts.body as OutboxRow[] ?? []) {
         if (outboxKeys.has(row.key)) continue
         outboxKeys.add(row.key)
         inserted.push(row)
@@ -56,25 +73,25 @@ async function harness(t, user, { checked = [], chat = true, task = TASK, tasks 
     if (path.startsWith('/data/cau_hinh?')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const idp = async (path) => {
+  const idp = async (path: string) => {
     const role = decodeURIComponent(path.match(/^\/roles\/([^/]+)\/users/)?.[1] ?? '')
     return holders[role] ? { status: 200, body: holders[role].map((username) => ({ username })) } : { status: 404, body: null }
   }
   const app = await buildApp({ logger: false, gw, idp, bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user },
-    narrateBulletin: async () => ({ text: 'tóm tắt', by: 'template' }) })
-  if (chat) app.chat = {}
+    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user as AuthUser },
+    narrateBulletin: async () => ({ text: 'tóm tắt', by: 'template' }) } as unknown as AppDeps)
+  if (chat) app.chat = {} as typeof app.chat
   t.after(() => app.close())
-  const send = (method, url, payload) => app.inject({ method, url, payload, headers: { authorization: 'Bearer test' } })
+  const send = (method: 'GET' | 'POST', url: string, payload?: Record<string, unknown>) => app.inject({ method, url, payload, headers: { authorization: 'Bearer test' } })
   return { asked, send, outboxKeys }
 }
-const LEADER = { username: 'giamdoc', name: 'Khang', roles: ['ban-giam-doc'], token: 'u' }
-const HEAD = { username: 'tp.kt', name: 'Tú', roles: ['tp-kt', 'tp-kho'], token: 'u' }
+const LEADER: MockUser = { username: 'giamdoc', name: 'Khang', roles: ['ban-giam-doc'], token: 'u' }
+const HEAD: MockUser = { username: 'tp.kt', name: 'Tú', roles: ['tp-kt', 'tp-kho'], token: 'u' }
 
 test('the bulletin answers with cards, and an item marked as checked is gone', async (t) => {
   const { send } = await harness(t, LEADER, { checked: [CONTACT] })
-  const body = (await send('GET', '/api/ban-tin')).json()
+  const body = (await send('GET', '/api/ban-tin')).json<Omit<BanTinResponse, 'the'> & { the: Array<{ key: string; so: number; nut: Array<{ ma: string }> }> }>()
   assert.deepEqual(body.items.map((i) => i.key), [OVERDUE])
   assert.deepEqual(body.the.map((c) => [c.key, c.so, c.nut.map((n) => n.ma)]), [[OVERDUE, 1, ['nhac', 'giao-tam', 'xem']]])
 })
@@ -93,18 +110,18 @@ test('Nhắc: one direct message per reviewer of the step, never the presser, on
     daNhac: [],
     thongBao: 'Đã xếp hàng nhắc 1 người duyệt qua Mattermost · 1 hồ sơ quá hạn.',
   })
-  const write = asked.find((a) => a.path === '/data/chat_outbox')
-  assert.match(write.prefer, /resolution=ignore-duplicates/)
-  assert.deepEqual(write.body.map((r) => r.target), ['dm:tp.kho'])
-  assert.match(write.body[0].key, /^nhac:overdue:mua-sam:b1:tp\.kho:\d{4}-\d{2}-\d{2}$/)
-  assert.match(write.body[0].message, /Tú nhắc: 1 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng kho duyệt"/)
-  assert.match(write.body[0].message, /\[Mở hồ sơ\]\(http:\/\/localhost:9080\/#\/viec\/t1\)/)
+  const write = asked.find((a) => a.path === '/data/chat_outbox')!
+  assert.match(write.prefer!, /resolution=ignore-duplicates/)
+  assert.deepEqual((write.body as OutboxRow[]).map((r) => r.target), ['dm:tp.kho'])
+  assert.match((write.body as OutboxRow[])[0].key, /^nhac:overdue:mua-sam:b1:tp\.kho:\d{4}-\d{2}-\d{2}$/)
+  assert.match((write.body as OutboxRow[])[0].message, /Tú nhắc: 1 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng kho duyệt"/)
+  assert.match((write.body as OutboxRow[])[0].message, /\[Mở hồ sơ\]\(http:\/\/localhost:9080\/#\/viec\/t1\)/)
   assert.equal((await send('POST', '/api/ban-tin/nhac', { key: 'overdue:khac:x' })).statusCode, 404)
 })
 
 test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different permissions scopes each DM, truncates long list to 3 oldest, and counts distinct tasks', async (t) => {
-  const daysAgo = (d) => new Date(Date.now() - (d * 24 + 2) * 3_600_000).toISOString()
-  const mk = (id, title, days) => ({
+  const daysAgo = (d: number) => new Date(Date.now() - (d * 24 + 2) * 3_600_000).toISOString()
+  const mk = (id: string, title: string, days: number) => ({
     id, name: 'Trưởng phòng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'mua-sam:2:x', processInstanceId: `p-${id}`,
     createTime: daysAgo(days), assignee: null, variables: [{ name: 'title', value: title }],
   })
@@ -147,10 +164,10 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
     thongBao: 'Đã xếp hàng nhắc 2 người duyệt qua Mattermost · 7 hồ sơ quá hạn.',
   })
 
-  const rows = asked.find((a) => a.path === '/data/chat_outbox').body
+  const rows = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
   assert.equal(rows.length, 2)
-  const dmMkt = rows.find((r) => r.target === 'dm:tp.mkt').message
-  const dmKho = rows.find((r) => r.target === 'dm:tp.kho').message
+  const dmMkt = rows.find((r) => r.target === 'dm:tp.mkt')!.message
+  const dmKho = rows.find((r) => r.target === 'dm:tp.kho')!.message
 
   // tp.mkt sees ONLY their 5 tasks (3 oldest + "Còn 2 hồ sơ quá hạn khác."), never tp.kho's titles
   assert.match(dmMkt, /Khang nhắc: 5 hồ sơ "Mua sắm" chờ anh\/chị ở bước "Trưởng phòng duyệt" \(lâu nhất 9 ngày\):/)
@@ -184,8 +201,8 @@ test('Nhắc demo 1: 7 overdue tasks split across 2 reviewers with different per
 })
 
 test('Nhắc demo 2: mixed new + already-reminded counts both groups separately and counts distinct tasks for new reminders only', async (t) => {
-  const daysAgo = (d) => new Date(Date.now() - (d * 24 + 2) * 3_600_000).toISOString()
-  const mk = (id, title, days) => ({
+  const daysAgo = (d: number) => new Date(Date.now() - (d * 24 + 2) * 3_600_000).toISOString()
+  const mk = (id: string, title: string, days: number) => ({
     id, name: 'Trưởng phòng duyệt', taskDefinitionKey: 'b1', processDefinitionId: 'mua-sam:2:x', processInstanceId: `p-${id}`,
     createTime: daysAgo(days), assignee: null, variables: [{ name: 'title', value: title }],
   })
@@ -209,12 +226,12 @@ test('Nhắc demo 2: mixed new + already-reminded counts both groups separately 
   // Pre-seed tp.kho as already reminded today (exact today key prefix)
   const firstRun = await harness(t, LEADER, { tasks: [seven[5]], linksByTask, holders, staff })
   await firstRun.send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
-  const khoKey = [...firstRun.outboxKeys].find((k) => k.includes(':tp.kho:'))
+  const khoKey = [...firstRun.outboxKeys].find((k) => k.includes(':tp.kho:'))!
   outboxKeys.add(khoKey)
 
   const res = await send('POST', '/api/ban-tin/nhac', { key: OVERDUE })
   assert.equal(res.statusCode, 200, res.body)
-  const body = res.json()
+  const body = res.json<BanTinNhacResponse>()
   // Newly queued: pgd (7 tasks) + tp.mkt (5 tasks, overlapping with pgd) -> distinct covered tasks = 7 (NOT 12!), already reminded = 1 (tp.kho)
   assert.equal(body.daGui, 2)
   assert.equal(body.daNhacTruocDo, 1)
@@ -225,8 +242,8 @@ test('Nhắc demo 2: mixed new + already-reminded counts both groups separately 
   assert.deepEqual(body.daNhac.map((x) => x.username), ['tp.kho'])
 
   // pgd's 7-task DM shows 3 oldest + "Còn 4 hồ sơ quá hạn khác."
-  const rows = asked.find((a) => a.path === '/data/chat_outbox').body
-  const dmPgd = rows.find((r) => r.target === 'dm:pgd').message
+  const rows = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
+  const dmPgd = rows.find((r) => r.target === 'dm:pgd')!.message
   assert.match(dmPgd, /Còn 4 hồ sơ quá hạn khác\./)
 })
 
@@ -267,7 +284,7 @@ test('Nhắc: a definition id Flowable left without its key is queried by id, ne
   const { asked, send } = await harness(t, HEAD, { task: { ...TASK, processDefinitionId: uuid } })
   const res = await send('POST', '/api/ban-tin/nhac', { key: `overdue:${uuid}:b1` })
   assert.equal(res.statusCode, 200, res.body)
-  const body = asked.filter((a) => a.path === '/workflow/query/tasks').at(-1).body
+  const body = asked.filter((a) => a.path === '/workflow/query/tasks').at(-1)!.body as Record<string, unknown>
   assert.equal(body.processDefinitionId, uuid)
   assert.equal('processDefinitionKey' in body, false)
 })
@@ -283,14 +300,14 @@ test('Giao tạm: leaders only; suggests the unit and the leaders, never the gro
   const { send } = await harness(t, LEADER)
   const res = await send('GET', `/api/ban-tin/giao-tam?key=${encodeURIComponent(OVERDUE)}`)
   assert.equal(res.statusCode, 200, res.body)
-  const body = res.json()
+  const body = res.json<BanTinGiaoTamListResponse>()
   assert.deepEqual(body.viec.map((v) => [v.id, v.tieuDe, v.soNgay]), [['t1', 'Mua pallet', 4]])
   assert.deepEqual(body.goiY, [{ username: 'nv.kho2', ten: 'Minh', ly: 'Cùng Phòng Kho vận' }, { username: 'pgd', ten: 'Hà', ly: 'Ban Giám đốc' }])
 })
 
 test('Giao tạm: a reason and a suggested person, then the link, the log and a message', async (t) => {
   const { asked, send } = await harness(t, LEADER)
-  const post = (body) => send('POST', '/api/ban-tin/giao-tam', { key: OVERDUE, viec: ['t1'], username: 'nv.kho2', lyDo: 'Chị Lan nghỉ phép', ...body })
+  const post = (body: Record<string, unknown>) => send('POST', '/api/ban-tin/giao-tam', { key: OVERDUE, viec: ['t1'], username: 'nv.kho2', lyDo: 'Chị Lan nghỉ phép', ...body })
   assert.equal((await post({ lyDo: 'x' })).statusCode, 422)
   assert.equal((await post({ username: 'nv.kt' })).statusCode, 422)
   assert.equal((await post({ viec: ['t9'] })).statusCode, 422)
@@ -298,10 +315,10 @@ test('Giao tạm: a reason and a suggested person, then the link, the log and a 
   const res = await post({})
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json(), { daGiao: 1 })
-  assert.deepEqual(asked.find((a) => a.method === 'POST' && a.path === '/workflow/runtime/tasks/t1/identitylinks').body, { user: 'nv.kho2', type: 'candidate' })
-  assert.deepEqual(asked.find((a) => a.path === '/data/giao_tam').body,
+  assert.deepEqual(asked.find((a) => a.method === 'POST' && a.path === '/workflow/runtime/tasks/t1/identitylinks')!.body, { user: 'nv.kho2', type: 'candidate' })
+  assert.deepEqual(asked.find((a) => a.path === '/data/giao_tam')!.body,
     [{ task_id: 't1', process_instance_id: 'p1', nguoi_giao: 'giamdoc', nguoi_nhan: 'nv.kho2', ly_do: 'Chị Lan nghỉ phép' }])
-  const dm = asked.find((a) => a.path === '/data/chat_outbox').body
+  const dm = asked.find((a) => a.path === '/data/chat_outbox')!.body as OutboxRow[]
   assert.equal(dm[0].target, 'dm:nv.kho2')
   assert.match(dm[0].message, /Khang giao tạm cho anh\/chị 1 hồ sơ "Mua sắm".*Lý do: Chị Lan nghỉ phép/)
 })
@@ -314,5 +331,5 @@ test('Đã kiểm tra: leaders only, a leaders-only item, a reason', async (t) =
   assert.equal((await send('POST', '/api/ban-tin/da-kiem-tra', { key: CONTACT, lyDo: '' })).statusCode, 422)
   const res = await send('POST', '/api/ban-tin/da-kiem-tra', { key: CONTACT, lyDo: 'Đã gọi xác minh' })
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(asked.find((a) => a.path === '/data/ban_tin_da_xem' && a.method === 'POST').body, { key: CONTACT, nguoi: 'giamdoc', ly_do: 'Đã gọi xác minh' })
+  assert.deepEqual(asked.find((a) => a.path === '/data/ban_tin_da_xem' && a.method === 'POST')!.body, { key: CONTACT, nguoi: 'giamdoc', ly_do: 'Đã gọi xác minh' })
 })

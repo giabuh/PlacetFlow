@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // A source's mapping proposal: value shapes are counts and booleans (never values), the AI sees names, labels, types and
 // shapes only, its answer is checked against the vocabulary, and column-name rules answer when the AI cannot.
 import { test } from 'node:test'
@@ -47,16 +46,16 @@ test('an AI answer keeps only what the vocabulary, the columns and the units all
   const ctx = { columns: COLUMNS, units: ['kho', 'mh'] }
   assert.deepEqual(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ...MAPPING, ma_ts: 'Vendor.taxCode', khong_co: 'Asset.name' }, don_vi: 'kho', ly_do: 'Cột ngày' }, ctx),
     { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'kho', ly_do: 'Cột ngày', nguon: 'ai' })
-  assert.equal(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'xyz' }, ctx).don_vi, '')
-  assert.deepEqual(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.name' } }, ctx).khai_niem, { ten: 'Asset.name' }, 'one column per concept')
+  assert.equal(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'xyz' }, ctx)!.don_vi, '')
+  assert.deepEqual(checkProposal({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name', ncc_ghi_tay: 'Asset.name' } }, ctx)!.khai_niem, { ten: 'Asset.name' }, 'one column per concept')
   assert.equal(checkProposal({ thuc_the: 'Ship', khoa: 'ma_ts', khai_niem: {} }, ctx), null)
   assert.equal(checkProposal({ thuc_the: 'Asset', khoa: 'id', khai_niem: {} }, ctx), null)
 })
 
 test('the mapper asks the AI with names, labels, types and shapes only, and falls back to the rules', async () => {
-  const seen = []
-  const reply = (args) => ({ tool_calls: [{ function: { name: 'propose_mapping', arguments: JSON.stringify(args) } }] })
-  const ai = createMapper({ chat: async (messages, tools) => { seen.push({ messages, tools }); return reply({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'kho', ly_do: 'Tài sản có ngày hết bảo hành' }) } })
+  const seen: Array<{ messages: Array<{ role: string; content: string }>; tools: Array<{ function: { name: string } }> }> = []
+  const reply = (args: Record<string, unknown>) => ({ tool_calls: [{ function: { name: 'propose_mapping', arguments: JSON.stringify(args) } }] })
+  const ai = createMapper({ chat: async (messages, tools) => { seen.push({ messages, tools } as (typeof seen)[number]); return reply({ thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'kho', ly_do: 'Tài sản có ngày hết bảo hành' }) } })
   const shapes = shapesOf(ROWS, COLUMNS)
   const got = await ai({ source: KHO, shapes, units: UNITS })
   assert.deepEqual([got.nguon, got.don_vi, got.khai_niem], ['ai', 'kho', MAPPING])
@@ -80,9 +79,9 @@ test('a kind named like an Object.prototype member is no kind', () => {
 test('a text reply on Ollama is asked again with the mapping schema before falling back to rules', async (t) => {
   const prev = process.env.LLM_PROVIDER
   process.env.LLM_PROVIDER = 'ollama'
-  const seen = []
-  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
-    seen.push(JSON.parse(opts.body))
+  const seen: Array<{ response_format?: { json_schema?: { name?: string } } }> = []
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, opts?: { body?: string }) => {
+    seen.push(JSON.parse(opts!.body!))
     if (seen.length === 1) return Response.json({ choices: [{ message: { role: 'assistant', content: 'Đây là tài sản.' } }] })
     return Response.json({ choices: [{ message: { role: 'assistant', content: JSON.stringify({
       thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: MAPPING, don_vi: 'kho', ly_do: 'Tài sản',

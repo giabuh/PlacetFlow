@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // What the administrator runs to start a plugin's container. Pure; the secret is never written here, only a placeholder to paste over.
-const SECRET = '<dán khoá bí mật>'
-const sh = (v) => `'${String(v).replace(/'/g, `'\\''`)}'`
+import type { PluginManifest, RunSnippetResult } from './types.ts'
 
-export function runSnippet({ manifest, clientId, gatewayUrl, tokenUrl }) {
+const SECRET = '<dán khoá bí mật>'
+const sh = (v: string): string => `'${String(v).replace(/'/g, `'\\''`)}'`
+
+export function runSnippet({ manifest, clientId, gatewayUrl, tokenUrl }: { manifest: Pick<PluginManifest, 'runtime'> & { id?: string }; clientId: string; gatewayUrl: string; tokenUrl: string }): RunSnippetResult {
   const image = manifest.runtime?.image
   if (!image) return { docker: '', compose: '', note: `Plugin này chưa kèm ảnh container; hãy chạy theo hướng dẫn trong README của plugin với các biến PLACETFLOW_URL, KEYCLOAK_TOKEN_URL, PLUGIN_CLIENT_ID, PLUGIN_CLIENT_SECRET.` }
   const env = { PLACETFLOW_URL: gatewayUrl, KEYCLOAK_TOKEN_URL: tokenUrl, PLUGIN_CLIENT_ID: clientId, PLUGIN_CLIENT_SECRET: SECRET }

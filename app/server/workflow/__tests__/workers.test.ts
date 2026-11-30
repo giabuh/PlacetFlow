@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The retry of a failing job against a fake Keycloak and gateway: a retry worker spends one retry per failure, and one that
 // must finish (its handler is idempotent) never spends the last one.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { startWorker } from '../workers.ts'
 
-const json = (v) => new Response(JSON.stringify(v), { status: 200 })
+const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 })
 
-async function failOnce(options) {
+async function failOnce(options: { retry?: boolean; untilDone?: boolean }): Promise<{ url: string; body: { retries: number } }> {
   const real = globalThis.fetch
-  let reported
-  const done = new Promise((resolve) => { reported = resolve })
+  let reported!: (v: { url: string; body: { retries: number } }) => void
+  const done = new Promise<{ url: string; body: { retries: number } }>((resolve) => { reported = resolve })
   globalThis.fetch = async (url, opts) => {
     const u = String(url)
     if (u.includes('/openid-connect/token')) return json({ access_token: 'svc', expires_in: 300 })
     if (u.endsWith('/workflow-jobs/acquire/jobs')) return json([{ id: 'j1', processInstanceId: 'pi-1', retries: 1 }])
     if (u.endsWith('/variables')) return json([])
-    if (u.endsWith('/fail') || u.endsWith('/complete')) { reported({ url: u, body: JSON.parse(opts.body) }); return json(null) }
+    if (u.endsWith('/fail') || u.endsWith('/complete')) { reported({ url: u, body: JSON.parse(opts!.body as string) }); return json(null) }
     throw new Error(`Unexpected request: ${u}`)
   }
   mock.timers.enable({ apis: ['setTimeout'] })
@@ -35,8 +34,8 @@ async function failOnce(options) {
 
 test('after a job the worker asks again at once; idle, it waits 3 seconds', async () => {
   const real = globalThis.fetch
-  const acquired = []
-  let next
+  const acquired: number[] = []
+  let next: (() => void) | undefined
   globalThis.fetch = async (url) => {
     const u = String(url)
     if (u.includes('/openid-connect/token')) return json({ access_token: 'svc', expires_in: 300 })

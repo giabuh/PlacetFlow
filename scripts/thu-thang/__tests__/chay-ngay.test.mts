@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -7,7 +6,7 @@ import { chooseTask, decisionOption, deviceValue, fillForm } from '../chay-ngay.
 import { mulberry32, tinyJpeg, tinyPng } from '../lib.mts'
 import { deviceValue as serverDeviceValue } from '../../../app/server/requests/device.ts'
 
-const upload = async (name) => `${randomUUID()}/${name}`
+const upload = async (name: string) => `${randomUUID()}/${name}`
 const ctx = () => ({ rng: mulberry32(1), user: 'nv.a', upload })
 
 test('device values pass the same checks the server runs', async () => {
@@ -24,24 +23,24 @@ test('fillForm fills every writable field by type and leaves the skipped ones', 
   const v = await fillForm(form, { title: 'Đã định' }, ctx(), ['decision'])
   assert.deepEqual(Object.keys(v).sort(), ['anh', 'loai', 'soTien', 'title'])
   assert.equal(v.title, 'Đã định')
-  assert.ok(['a', 'b'].includes(v.loai))
+  assert.ok(['a', 'b'].includes(v.loai as string))
 })
 
 test('chooseTask: oldest first, nth wraps, own requests and non-matching steps are left out', () => {
   const t = [{ id: 'c', createTime: '2026-01-03', processKey: 'mua-sam' }, { id: 'a', createTime: '2026-01-01', processKey: 'thanh-toan', name: 'Kế toán duyệt' },
     { id: 'b', createTime: '2026-01-02', processKey: 'nghi-phep', ownRequest: true }]
-  assert.equal(chooseTask(t, { order: 'oldest', nth: 0 }).id, 'a')
-  assert.equal(chooseTask(t, { order: 'oldest', nth: 2 }).id, 'a')
-  assert.equal(chooseTask(t, { order: 'newest', nth: 0 }).id, 'c')
-  assert.equal(chooseTask(t, { order: 'oldest', match: 'thanh-toan|chi' }).id, 'a')
+  assert.equal(chooseTask(t, { order: 'oldest', nth: 0 })!.id, 'a')
+  assert.equal(chooseTask(t, { order: 'oldest', nth: 2 })!.id, 'a')
+  assert.equal(chooseTask(t, { order: 'newest', nth: 0 })!.id, 'c')
+  assert.equal(chooseTask(t, { order: 'oldest', match: 'thanh-toan|chi' })!.id, 'a')
   assert.equal(chooseTask(t, { match: 'khong-co' }), null)
   assert.equal(chooseTask([], {}), null)
 })
 
 test('decisionOption maps the action to the form option, or nothing', () => {
   const form = [{ id: 'decision', enumValues: [{ id: 'duyet' }, { id: 'tu-choi' }] }]
-  assert.equal(decisionOption(form, 'approve').id, 'duyet')
-  assert.equal(decisionOption(form, 'reject').id, 'tu-choi')
+  assert.equal(decisionOption(form, 'approve')!.id, 'duyet')
+  assert.equal(decisionOption(form, 'reject')!.id, 'tu-choi')
   assert.equal(decisionOption(form, 'request-change'), undefined)
   assert.equal(decisionOption([], 'approve'), undefined)
 })

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The file viewer reads back what the server exports (both shapes), and says plainly what is wrong with a bad file.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { BanSaoEdge, BanSaoNode } from '../../../../../server/ekg/types.ts'
 import { toJsonLd, toNgsiLd } from '../../../../../server/ekg/ban-sao.ts'
 import { readLinkedData, neighbourhood, filterItems, termHint, detect } from '../xem-tep.ts'
 
-const nodes = [
+const nodes: BanSaoNode[] = [
   { key: 'Organization:co', kind: 'Organization', label: 'Công ty mẫu', props: {} },
   { key: 'Unit:mkt', kind: 'Unit', label: 'Phòng Marketing', props: { code: 'mkt' } },
   { key: 'Budget:mkt:2026', kind: 'Budget', label: 'Ngân sách Marketing 2026', props: { unit: 'mkt', year: 2026, limit: 900000000 } },
   { key: 'Request:pi:1', kind: 'Request', label: 'Mua bản quyền phần mềm', props: { amount: 45000000, status: 'approved' }, tu: '2026-11-15T08:00:00Z' },
 ]
-const edges = [
+const edges: BanSaoEdge[] = [
   { src: 'Unit:mkt', dst: 'Organization:co', kind: 'subOrganizationOf' },
   { src: 'Budget:mkt:2026', dst: 'Unit:mkt', kind: 'ofUnit' },
   { src: 'Request:pi:1', dst: 'Budget:mkt:2026', kind: 'chargedTo' },
@@ -24,7 +24,7 @@ test('a JSON-LD export reads back: items, links both ways, standard vocabularies
   assert.equal(v.items.length, 4)
   assert.equal(v.links, 3)
   assert.ok(v.checks.every((c) => c.ok), JSON.stringify(v.checks))
-  const req = v.byId.get('urn:placetflow:Request:pi:1')
+  const req = v.byId.get('urn:placetflow:Request:pi:1')!
   assert.equal(req.kind, 'Request')
   assert.equal(req.label, 'Mua bản quyền phần mềm')
   assert.deepEqual(req.links, [{ pred: 'placetflow:chargedTo', id: 'urn:placetflow:Budget:mkt:2026' }])
@@ -43,7 +43,7 @@ test('an NGSI-LD export reads into the same shape', () => {
   assert.equal(v.items.length, 4)
   assert.ok(v.checks.filter((c) => !c.info).every((c) => c.ok), JSON.stringify(v.checks))
   assert.ok(v.checks.some((c) => c.info && c.text.includes('ngsi-ld-core-context')))
-  const req = v.byId.get('urn:ngsi-ld:Request:pi:1')
+  const req = v.byId.get('urn:ngsi-ld:Request:pi:1')!
   assert.deepEqual(req.links, [{ pred: 'chargedTo', id: 'urn:ngsi-ld:Budget:mkt:2026' }])
   assert.ok(v.vocabs.some((x) => x.name === 'ETSI NGSI-LD'))
 })
@@ -68,8 +68,8 @@ test('a bad file is named plainly: not JSON, not linked data, broken links, miss
     { '@id': 'ex:a' },
   ] }))
   const failed = v.checks.filter((c) => !c.ok).map((c) => c.text)
-  assert.ok(failed.some((t) => t.includes('1 liên kết trỏ tới mục không có')), failed)
-  assert.ok(failed.some((t) => t.includes('1 mục không có định danh')), failed)
-  assert.ok(failed.some((t) => t.includes('1 định danh bị trùng')), failed)
-  assert.ok(failed.some((t) => t.includes('zz')), failed)
+  assert.ok(failed.some((t) => t.includes('1 liên kết trỏ tới mục không có')), failed as unknown as string)
+  assert.ok(failed.some((t) => t.includes('1 mục không có định danh')), failed as unknown as string)
+  assert.ok(failed.some((t) => t.includes('1 định danh bị trùng')), failed as unknown as string)
+  assert.ok(failed.some((t) => t.includes('zz')), failed as unknown as string)
 })

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { shouldSeed, checkShape, seed } from '../data/demo-seed/runner.mts'
+import type { DemoFetch, DemoScenario, DemoStep } from '../data/demo-seed/runner.mts'
 
 test('shouldSeed: only demo installs of the two sample organizations', () => {
   assert.equal(shouldSeed({}), true)
@@ -14,7 +14,7 @@ test('shouldSeed: only demo installs of the two sample organizations', () => {
 })
 
 test('checkShape rejects duplicate titles and bare bo-sung', () => {
-  const row = (title, steps = [], end = 'cho-duyet') => ({ owner: 'a', process: 'p', values: { title }, steps, end })
+  const row = (title: string, steps: DemoStep[] = [], end = 'cho-duyet'): DemoScenario => ({ owner: 'a', process: 'p', values: { title }, steps, end })
   assert.doesNotThrow(() => checkShape([row('A'), row('B')]))
   assert.throws(() => checkShape([row('A'), row('A')]), /A/)
   assert.throws(() => checkShape([row('A', [{ by: 'b', decision: 'bo-sung' }], 'cho-bo-sung')]), /comment/)
@@ -22,17 +22,17 @@ test('checkShape rejects duplicate titles and bare bo-sung', () => {
 })
 
 test('seed replays submit and one decision through the API', async () => {
-  const calls = []
-  const fake = async (url, init = {}) => {
+  const calls: string[] = []
+  const fake: DemoFetch = async (url, init = {}) => {
     calls.push(`${init.method ?? 'GET'} ${new URL(url).pathname}`)
-    const json = (body) => ({ status: 200, ok: true, json: async () => body })
+    const json = (body: unknown) => ({ status: 200, ok: true, json: async () => body })
     if (url.includes('/token')) return json({ access_token: 't', expires_in: 300 })
     if (url.endsWith('/api/processes')) return json([{ id: 'p:1:1', key: 'p' }])
     if (url.endsWith('/api/requests')) return json({ process_instance_id: 'pi1' })
     if (url.endsWith('/api/tasks') && !init.method) return json([{ id: 'k1', title: 'A' }])
     return json({})
   }
-  const scenarios = [{ owner: 'a', process: 'p', values: { title: 'A' }, steps: [{ by: 'b', decision: 'duyet', comment: 'ok' }], end: 'da-duyet' }]
+  const scenarios: DemoScenario[] = [{ owner: 'a', process: 'p', values: { title: 'A' }, steps: [{ by: 'b', decision: 'duyet', comment: 'ok' }], end: 'da-duyet' }]
   const r = await seed({ base: 'http://x', password: 'pw', scenarios, log: () => {}, fetch: fake, pollMs: 0 })
   assert.equal(r.done, 1)
   assert.ok(calls.includes('POST /api/requests'))
@@ -40,9 +40,9 @@ test('seed replays submit and one decision through the API', async () => {
 })
 
 test('seed skips every scenario quickly when no process is ever deployed', async () => {
-  const fake = async (url) => ({ status: 200, ok: true,
+  const fake: DemoFetch = async (url) => ({ status: 200, ok: true,
     json: async () => (url.includes('/token') ? { access_token: 't', expires_in: 300 } : []) })
-  const scenarios = ['A', 'B', 'C'].map((title) => ({ owner: 'a', process: 'p', values: { title }, steps: [], end: 'cho-duyet' }))
+  const scenarios: DemoScenario[] = ['A', 'B', 'C'].map((title) => ({ owner: 'a', process: 'p', values: { title }, steps: [], end: 'cho-duyet' }))
   const t0 = Date.now()
   const r = await seed({ base: 'http://x', password: 'pw', scenarios, log: () => {}, fetch: fake, pollMs: 0, waitMs: 50 })
   assert.deepEqual(r, { done: 0, skipped: 3 })

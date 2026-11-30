@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (ngayBatDau, soNgay, config = { nghiThuBay: 'khong' }) => handle({ config, inputs: { ngayBatDau, soNgay } })
-const ok = (d) => ({ port: 'xong', writes: { ngayDenHan: d } })
+const run = (ngayBatDau: unknown, soNgay: unknown, config: Record<string, unknown> = { nghiThuBay: 'khong' }) => handle({ config, inputs: { ngayBatDau, soNgay } })
+const ok = (d: string) => ({ port: 'xong', writes: { ngayDenHan: d } })
 const bad = { port: 'khongHopLe', writes: { ngayDenHan: '' } }
 
 // 2026-11-26 is a Thursday.

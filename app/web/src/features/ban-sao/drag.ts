@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Pan state of the drawing, pure. A press that moves more than `threshold` is a drag; the click that follows it must not
 // select. `settle` ends that suppression (called after the click), so the keyboard is never affected by an old drag.
-export function createDrag(threshold = 4) {
-  let start = null
+export function createDrag<T = Record<string, number>>(threshold = 4) {
+  let start: { x: number; y: number; pan: T } | null = null
   let moved = false
   return {
-    down(x, y, pan) { start = { x, y, pan }; moved = false },
+    down(x: number, y: number, pan: T) { start = { x, y, pan }; moved = false },
     // The new pan offset in pixels once the press is a drag, else null.
-    move(x, y) {
+    move(x: number, y: number): { dx: number; dy: number; pan: T } | null {
       if (!start) return null
       const dx = x - start.x
       const dy = y - start.y

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { pathsOf } from '../duong-di.ts'
+import type { PathsResult } from '../types.ts'
 
 const steps = [{ id: 'a', ten: 'Buoc A' }, { id: 'b', ten: 'Buoc B' }]
-const T = (h, m = 0) => `2026-11-06T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000+07:00`
-const row = (i, activityId, activityType, s, e) => ({ processInstanceId: i, activityId, activityType, startTime: s, endTime: e })
-const edge = (r, t, d) => r.canh.find((c) => c.tu === t && c.den === d)
+const T = (h: number, m = 0) => `2026-11-06T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000+07:00`
+const row = (i: string, activityId: string, activityType: string, s: string, e: string | null) => ({ processInstanceId: i, activityId, activityType, startTime: s, endTime: e })
+const edge = (r: PathsResult, t: string, d: string) => r.canh.find((c) => c.tu === t && c.den === d)!
 
 test('designed vs taken edges, never-taken, finished count', () => {
   const r = pathsOf({
@@ -25,7 +25,7 @@ test('designed vs taken edges, never-taken, finished count', () => {
   assert.equal(edge(r, 'a', 'ket-thuc').denTen, 'Kết thúc')
   assert.deepEqual(r.canh.map((c) => c.so), [2, 1, 1, 1])
   assert.deepEqual(r.chuaDi, [])
-  assert.equal(r.thoiGian.find((t) => t.buoc === 'a').gioTrungBinh, 1.5)
+  assert.equal(r.thoiGian.find((t) => t.buoc === 'a')!.gioTrungBinh, 1.5)
 })
 
 test('chuaDi lists unvisited designed edges in order', () => {

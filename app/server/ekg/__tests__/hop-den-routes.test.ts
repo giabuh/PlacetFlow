@@ -1,23 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Spec 3 (C4): who reads a sealed decision, its check, the seals on the tracking page, and time travel; fake gateway.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
 import { canCuUrl } from '../hop-den-routes.ts'
 import { vnToday } from '../dates.ts'
 
-const bpmn = (managers) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true">${managers ? `<dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject>` : ''}<startEvent id="s"/></process></definitions>`
+type MockUser = { username: string; roles: string[]; token: string }
+
+const bpmn = (managers: string) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true">${managers ? `<dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject>` : ''}<startEvent id="s"/></process></definitions>`
 const ROWS = [
   { seq: 5, at: 'a', process_instance_id: 'p5', quy_trinh: 'mua-sam', quyet_dinh: 'duyet', nguoi: 'tp.mkt', title: 'Mua', level: 'high', name: 'Trưởng phòng' },
   { seq: 4, at: 'b', process_instance_id: 'p4', quy_trinh: 'cong-tac', quyet_dinh: 'tu-choi', nguoi: 'tp.kho', title: null, level: null, name: null },
 ]
 const GOOD = { seq: 5, at: 'a', bam_khop: true, so_khop: true, chuoi_khop: true, dau_so: { seq: 9, hash: 'h' } }
 
-async function harness(t, user) {
-  const state = { user, paths: [], rows: ROWS, kiem: GOOD, xml: { 'mua-sam:1:1': bpmn('qt-mua'), 'cong-tac:1:1': bpmn('qt-ct') } }
-  const gw = async (token, path, opts = {}) => {
+type HarnessState = {
+  user: MockUser
+  paths: Array<{ token: string; path: string; body: unknown }>
+  rows: typeof ROWS
+  kiem: unknown
+  xml: Record<string, string>
+  seals?: unknown[]
+  detail?: unknown[] | undefined
+  gwError?: boolean
+  sqlError?: boolean
+}
+
+async function harness(t: TestContext, user: MockUser) {
+  const state: HarnessState = { user, paths: [], rows: ROWS, kiem: GOOD, xml: { 'mua-sam:1:1': bpmn('qt-mua'), 'cong-tac:1:1': bpmn('qt-ct') } }
+  const gw = async (token: string, path: string, opts: GwOptions = {}) => {
     state.paths.push({ token, path, body: opts.body })
     if (opts.raw) return state.xml[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0])]
     if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'cong-tac:1:1', key: 'cong-tac', name: 'Công tác' }] }
@@ -26,19 +42,19 @@ async function harness(t, user) {
       { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }]
     if (path.startsWith('/data/hop_den?select=seq,')) return state.rows
     if (path.startsWith('/data/hop_den?select=*')) return state.detail === undefined ? [{ ...ROWS[0], noi_dung: { request: { title: 'Mua' }, decider: { name: 'Trưởng phòng' }, step: 'Duyệt' } }] : state.detail
-    if (path === '/data/rpc/kiem_hop_den') return typeof state.kiem === 'function' ? state.kiem(opts.body.p) : state.kiem
-    if (path === '/data/rpc/ekg_tai_ngay') { if (state.gwError) throw Object.assign(new HttpError(403, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_tai_ngay -> 403 {}' }); if (state.sqlError) throw Object.assign(new HttpError(502, 'x'), { detail: 'POST -> 400 {"code":"22023"}' }); return { ngay: opts.body.p.ngay } }
+    if (path === '/data/rpc/kiem_hop_den') return typeof state.kiem === 'function' ? (state.kiem as (p: unknown) => unknown)((opts.body as { p: unknown }).p) : state.kiem
+    if (path === '/data/rpc/ekg_tai_ngay') { if (state.gwError) throw Object.assign(new HttpError(403, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_tai_ngay -> 403 {}' }); if (state.sqlError) throw Object.assign(new HttpError(502, 'x'), { detail: 'POST -> 400 {"code":"22023"}' }); return { ngay: (opts.body as { p: { ngay: string } }).p.ngay } }
     if (path.startsWith('/data/cau_hinh?')) return []
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async () => state.user })
+    verifyUser: async () => state.user as AuthUser } as AppDeps)
   t.after(() => app.close())
-  const call = (url) => app.inject({ method: 'GET', url, headers: { authorization: 'Bearer test' } })
+  const call = (url: string) => app.inject({ method: 'GET', url, headers: { authorization: 'Bearer test' } })
   return { state, call }
 }
-const U = (username, roles) => ({ username, roles, token: 'user' })
-const listPath = (state) => state.paths.find((p) => p.path.startsWith('/data/hop_den?select=seq,')).path
+const U = (username: string, roles: string[]): MockUser => ({ username, roles, token: 'user' })
+const listPath = (state: HarnessState) => state.paths.find((p) => p.path.startsWith('/data/hop_den?select=seq,'))!.path
 
 test('a leader reads every record; the list is newest first with the body fields as arrow selects', async (t) => {
   const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
@@ -83,7 +99,7 @@ test('the record comes with its check; one the viewer may not read, an unknown o
   assert.equal(res.json().title, 'Mua')
   assert.match(res.json().qr, /^data:image\/png;base64,/)
   assert.equal(canCuUrl(7, 'http://h:9080/'), 'http://h:9080/#/hop-den/7')
-  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*')).path.endsWith('&or=(nguoi.eq.%22tp.mkt%22)'))
+  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*'))!.path.endsWith('&or=(nguoi.eq.%22tp.mkt%22)'))
   state.detail = []
   for (const seq of ['5', '1x']) {
     const no = await call(`/api/hop-den/${seq}`)
@@ -106,7 +122,7 @@ test('a process admin reads the record of a process they manage, not of another'
   state.detail = [{ ...ROWS[0], noi_dung: {} }]
   assert.equal((await call('/api/hop-den/5')).statusCode, 200)
   // The filter keeps mua-sam only: the other process's record is not returned by the data layer.
-  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*')).path.includes('quy_trinh.in.(%22mua-sam%22)'))
+  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*'))!.path.includes('quy_trinh.in.(%22mua-sam%22)'))
   state.detail = []
   assert.equal((await call('/api/hop-den/4')).statusCode, 404)
 })
@@ -114,9 +130,9 @@ test('a process admin reads the record of a process they manage, not of another'
 test('the tracking page lists the seals with ok = all three checks, and no body', async (t) => {
   const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
   state.seals = [{ seq: 5, at: 'a', quyet_dinh: 'duyet' }, { seq: 6, at: 'b', quyet_dinh: 'tu-choi' }]
-  state.kiem = ({ seq }) => ({ ...GOOD, seq, chuoi_khop: seq === 5 })
+  state.kiem = ({ seq }: { seq: number }) => ({ ...GOOD, seq, chuoi_khop: seq === 5 })
   const { sealsOf } = await import('../hop-den-routes.ts')
-  const gw = async (token, path, opts) => (path.startsWith('/data/hop_den') ? state.seals : state.kiem(opts.body.p))
+  const gw = async (token: string, path: string, opts?: GwOptions) => (path.startsWith('/data/hop_den') ? state.seals : (state.kiem as (p: unknown) => unknown)((opts!.body as { p: unknown }).p))
   assert.deepEqual(await sealsOf(gw, 's', 'p1'), [{ seq: 5, at: 'a', decision: 'duyet', ok: true }, { seq: 6, at: 'b', decision: 'tu-choi', ok: false }])
 })
 
@@ -161,7 +177,7 @@ test('how often reviewers followed the suggestion, over the records the viewer m
   const res = await call('/api/hop-den/theo-goi-y')
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json(), { coGoiY: 3, theo: 2 })
-  const path = state.paths.find((p) => p.path.startsWith('/data/hop_den?select=quyet_dinh,muc:')).path
+  const path = state.paths.find((p) => p.path.startsWith('/data/hop_den?select=quyet_dinh,muc:'))!.path
   assert.ok(path.includes('muc:noi_dung->impact->goiY->>muc') && path.includes('or=(nguoi.eq.'))
 })
 

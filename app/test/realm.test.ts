@@ -1,15 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 
+type RealmClient = {
+  clientId: string
+  redirectUris: string[]
+  webOrigins: string[]
+  publicClient?: boolean
+  serviceAccountsEnabled?: boolean
+  standardFlowEnabled?: boolean
+  directAccessGrantsEnabled?: boolean
+  secret?: string
+}
+
+type RealmRole = {
+  name: string
+  description?: string
+  composite?: boolean
+  composites?: { realm?: string[] }
+}
+
+type RealmUser = {
+  username: string
+  serviceAccountClientId?: string
+  realmRoles: string[]
+  clientRoles?: Record<string, string[]>
+}
+
+type RealmConfig = {
+  realm: string
+  attributes?: { frontendUrl?: string }
+  clients: RealmClient[]
+  roles: { realm: RealmRole[] }
+  users: RealmUser[]
+  loginTheme?: string
+  internationalizationEnabled?: boolean
+  defaultLocale?: string
+  supportedLocales?: string[]
+  adminEventsEnabled?: boolean
+  adminEventsDetailsEnabled?: boolean
+  bruteForceProtected?: boolean
+  permanentLockout?: boolean
+  failureFactor: number
+  passwordPolicy: string
+}
+
 const dir = new URL('../../platform/keycloak/', import.meta.url)
 const skip = existsSync(dir) ? false : 'platform/ is outside the Docker build context'
-const load = name => JSON.parse(readFileSync(new URL(name, dir), 'utf8'))
-const demo = skip ? null : load('realm-placetflow.json')
-const sach = skip ? null : load('realm-sach.json')
-const doanh = skip ? null : load('realm-doanh-nghiep.json')
+const load: (name: string) => RealmConfig = name => JSON.parse(readFileSync(new URL(name, dir), 'utf8'))
+const demo: RealmConfig = skip ? null! : load('realm-placetflow.json')
+const sach: RealmConfig = skip ? null! : load('realm-sach.json')
+const doanh: RealmConfig = skip ? null! : load('realm-doanh-nghiep.json')
 
 test('clean realm has the same clients as the demo realm', { skip }, () => {
   assert.deepEqual(sach.clients, demo.clients)
@@ -19,7 +61,7 @@ test('clean realm has the same clients as the demo realm', { skip }, () => {
 test('both realms set frontendUrl to PUBLIC_URL/auth and placetflow-web redirects to 9080 and PUBLIC_URL', { skip }, () => {
   for (const realm of [demo, sach, doanh]) {
     assert.equal(realm.attributes?.frontendUrl, '${PUBLIC_URL}/auth')
-    const web = realm.clients.find(c => c.clientId === 'placetflow-web')
+    const web = realm.clients.find(c => c.clientId === 'placetflow-web')!
     for (const u of ['${PUBLIC_URL}/*', 'http://localhost:9080/*', 'http://127.0.0.1:9080/*', 'http://localhost:5173/*']) {
       assert.ok(web.redirectUris.includes(u), `missing redirectUri ${u}`)
     }
@@ -84,7 +126,7 @@ test('both realms use the Vietnamese login theme, which names no organization', 
   assert.ok(!messages.split('\n').some(l => l.includes('{0}') && !/^(oauthGrant|differentUserAuthenticated)/.test(l)))
 })
 
-const saUser = (realm, client) => realm.users.find(u => u.serviceAccountClientId === client)
+const saUser = (realm: RealmConfig, client: string): RealmUser | undefined => realm.users.find(u => u.serviceAccountClientId === client)
 
 test('both realms define quan-tri-he-thong', { skip }, () => {
   for (const realm of [demo, sach]) {
@@ -108,7 +150,7 @@ test('demo realm defines composite admin role and user; clean realm has neither'
 })
 
 test('placetflow-users is a service client only', { skip }, () => {
-  const c = demo.clients.find(c => c.clientId === 'placetflow-users')
+  const c = demo.clients.find(c => c.clientId === 'placetflow-users')!
   assert.equal(c.publicClient, false)
   assert.equal(c.serviceAccountsEnabled, true)
   assert.equal(c.standardFlowEnabled, false)
@@ -118,7 +160,7 @@ test('placetflow-users is a service client only', { skip }, () => {
 
 test('placetflow-users service account has user rights and manage-realm', { skip }, () => {
   for (const realm of [demo, sach]) {
-    const roles = saUser(realm, 'placetflow-users').clientRoles['realm-management']
+    const roles = saUser(realm, 'placetflow-users')!.clientRoles!['realm-management']
     // view-clients/manage-clients: plugin clients (the gateway keeps them to plugin-* clients, platform/apisix/apisix.yaml).
     assert.ok(roles.every(r => ['view-users', 'query-users', 'manage-users', 'view-realm', 'manage-realm', 'view-clients', 'manage-clients'].includes(r)), roles.join())
     for (const r of ['view-users', 'query-users', 'manage-users', 'manage-realm', 'view-clients', 'manage-clients']) assert.ok(roles.includes(r), r)
@@ -137,15 +179,15 @@ test('admin events are on, without request details', { skip }, () => {
 })
 
 test('only the system administrators hold quan-tri-he-thong', { skip }, () => {
-  const holders = realm => realm.users.filter(u => u.realmRoles?.includes('quan-tri-he-thong')).map(u => u.username)
+  const holders: (realm: RealmConfig) => string[] = realm => realm.users.filter(u => u.realmRoles?.includes('quan-tri-he-thong')).map(u => u.username)
   assert.deepEqual(holders(demo), ['qt.hethong'])
-  assert.deepEqual(demo.users.find(u => u.username === 'qt.hethong').realmRoles, ['default-roles-placetflow', 'quan-tri-he-thong'])
+  assert.deepEqual(demo.users.find(u => u.username === 'qt.hethong')!.realmRoles, ['default-roles-placetflow', 'quan-tri-he-thong'])
   assert.ok(!holders(demo).includes('qt.quytrinh'))
   assert.deepEqual(holders(sach), ['quan.tri'])
 })
 
 test('no realm description exceeds the Keycloak varchar(255) column', { skip }, () => {
-  const walk = (o, f) => { if (o && typeof o === 'object') for (const k in o) typeof o[k] === 'string' && k === 'description' ? assert.ok(Buffer.byteLength(o[k]) <= 255, `${f}: description of ${o.clientId || o.name} is too long`) : walk(o[k], f) }
+  const walk = (o: unknown, f: string): void => { if (o && typeof o === 'object') for (const k in o) typeof (o as Record<string, unknown>)[k] === 'string' && k === 'description' ? assert.ok(Buffer.byteLength((o as Record<string, string>)[k]) <= 255, `${f}: description of ${(o as Record<string, unknown>).clientId || (o as Record<string, unknown>).name} is too long`) : walk((o as Record<string, unknown>)[k], f) }
   for (const f of ['realm-placetflow.json', 'realm-sach.json']) walk(load(f), f)
 })
 

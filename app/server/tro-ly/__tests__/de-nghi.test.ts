@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createDeNghi, theoTuKhoa, nhanSuaNhap } from '../de-nghi.ts'
+import type { DraftFormFn } from '../types.ts'
 
 const FIELDS = [
   { id: 'title', name: 'Tiêu đề', type: 'string', writable: true, required: true },
@@ -30,9 +30,13 @@ const PROCESSES = [
 ]
 const USER = { username: 'nv.mkt', roles: ['nhan-vien'] }
 
-function harness({ pick, draft = async () => ({ title: 'Mua 5 laptop', soTien: 80_000_000 }), links = [{ ma: 'quy-che-chi', ref: 'Điều 5' }] } = {}) {
-  const asked = []
-  const gw = async (_t, path) => {
+function harness({ pick, draft = async () => ({ title: 'Mua 5 laptop', soTien: 80_000_000 }), links = [{ ma: 'quy-che-chi', ref: 'Điều 5' }] }: {
+  pick?: Record<string, unknown> | Error
+  draft?: DraftFormFn
+  links?: Array<{ ma: string; ref: string }> | null
+} = {}) {
+  const asked: string[] = []
+  const gw = async (_t: string, path: string) => {
     asked.push(path)
     if (path.startsWith('/data/quy_che_lien_ket?')) return links
     if (path.startsWith('/data/quy_che_dieu?')) return [{ ma: 'quy-che-chi', ref: 'Điều 5', tieu_de: 'Thẩm quyền phê duyệt chi' }]
@@ -42,7 +46,7 @@ function harness({ pick, draft = async () => ({ title: 'Mua 5 laptop', soTien: 8
     if (pick instanceof Error) throw pick
     return { tool_calls: [{ function: { name: 'chon_quy_trinh', arguments: JSON.stringify(pick) } }] }
   }
-  const deNghi = createDeNghi({ gw, bffToken: async () => 'svc', catalog: async () => PROCESSES, draftForm: draft, chat, log: { warn() {} } })
+  const deNghi = createDeNghi<typeof USER>({ gw, bffToken: async () => 'svc', catalog: async () => PROCESSES, draftForm: draft, chat, log: { warn() {} } })
   return { deNghi, asked }
 }
 
@@ -56,9 +60,9 @@ test('the model picks the process; the draft, what is missing, the review steps 
 })
 
 test('an unsure model, or none, leaves it to the words of the names; nothing fits: null', async () => {
-  assert.equal((await harness({ pick: { ma: 'cong-tac', chac_chan: false } }).deNghi.soan(USER, 'Mua laptop')).key, 'mua-sam')
+  assert.equal((await harness({ pick: { ma: 'cong-tac', chac_chan: false } }).deNghi.soan(USER, 'Mua laptop'))!.key, 'mua-sam')
   const off = await harness({ pick: new Error('down') }).deNghi.soan(USER, 'Đặt xe đi công tác Đà Nẵng')
-  assert.deepEqual([off.key, off.boi], ['cong-tac', 'tu-khoa'])
+  assert.deepEqual([off!.key, off!.boi], ['cong-tac', 'tu-khoa'])
   assert.equal(await harness({ pick: { ma: '' } }).deNghi.soan(USER, 'Xin chào'), null)
   assert.equal(theoTuKhoa('xin chào', PROCESSES), null)
 })
@@ -66,7 +70,7 @@ test('an unsure model, or none, leaves it to the words of the names; nothing fit
 test('a draft the model cannot fill still opens, empty and flags loiModel; unreadable links give no clause', async () => {
   const { deNghi } = harness({ pick: { ma: 'mua-sam' }, draft: async () => { throw new Error('busy') }, links: null })
   const out = await deNghi.soan(USER, 'Mua laptop')
-  assert.deepEqual([out.values, out.conThieu, out.dieu, out.loiModel], [{}, ['Tiêu đề', 'Số tiền', 'Báo giá'], [], true])
+  assert.deepEqual([out!.values, out!.conThieu, out!.dieu, out!.loiModel], [{}, ['Tiêu đề', 'Số tiền', 'Báo giá'], [], true])
 })
 
 test('nhanSuaNhap distinguishes draft edits from new needs, data queries, and reviewer actions', () => {
@@ -95,71 +99,71 @@ test('nhanSuaNhap distinguishes draft edits from new needs, data queries, and re
 
 test('sua updates only the requested field on the active draft while preserving 1.500.000 đ and all other fields', async () => {
   const procs = [{ id: 'mua-sam:3:a', key: 'mua-sam', name: 'Đề nghị mua sắm', description: 'Mua vật tư', fields: MUA_SAM_FIELDS, steps: [{ name: 'Trưởng phòng duyệt' }] }]
-  const deNghi = createDeNghi({ gw: async () => [], bffToken: async () => 'svc', catalog: async () => procs, draftForm: async () => { throw new Error('offline') }, chat: async () => { throw new Error('offline') }, log: { warn() {} } })
+  const deNghi = createDeNghi<typeof USER>({ gw: async () => [], bffToken: async () => 'svc', catalog: async () => procs, draftForm: async () => { throw new Error('offline') }, chat: async () => { throw new Error('offline') }, log: { warn() {} } })
   const base = { key: 'mua-sam', processId: 'mua-sam:3:a', name: 'Đề nghị mua sắm', values: { title: 'Mua 4 hộp mực cho Kho', loaiChi: 'van-phong-pham', soTien: 1_500_000 } }
 
   // 1) "Bổ sung lý do là kho chỉ còn một hộp dự phòng" -> updates `note` (Thuyết minh) and preserves title, loaiChi, soTien
   const r1 = await deNghi.sua(USER, base, 'Bổ sung lý do là kho chỉ còn một hộp dự phòng')
   assert.equal(r1.hoiLai, undefined)
-  assert.equal(r1.deNghi.key, 'mua-sam')
-  assert.equal(r1.deNghi.values.title, 'Mua 4 hộp mực cho Kho')
-  assert.equal(r1.deNghi.values.loaiChi, 'van-phong-pham')
-  assert.equal(r1.deNghi.values.soTien, 1_500_000)
-  assert.equal(r1.deNghi.values.note, 'Kho chỉ còn một hộp dự phòng')
-  assert.deepEqual(r1.deNghi.daCapNhat, ['note'])
-  assert.deepEqual(r1.deNghi.conThieu, ['Mã số thuế nhà cung cấp'])
-  assert.ok(r1.deNghi.muc.some((m) => m.id === 'soTien' && m.giaTri === '1.500.000 đ'))
-  assert.ok(r1.deNghi.muc.some((m) => m.id === 'note' && m.giaTri === 'Kho chỉ còn một hộp dự phòng'))
+  assert.equal(r1.deNghi!.key, 'mua-sam')
+  assert.equal(r1.deNghi!.values.title, 'Mua 4 hộp mực cho Kho')
+  assert.equal(r1.deNghi!.values.loaiChi, 'van-phong-pham')
+  assert.equal(r1.deNghi!.values.soTien, 1_500_000)
+  assert.equal(r1.deNghi!.values.note, 'Kho chỉ còn một hộp dự phòng')
+  assert.deepEqual(r1.deNghi!.daCapNhat, ['note'])
+  assert.deepEqual(r1.deNghi!.conThieu, ['Mã số thuế nhà cung cấp'])
+  assert.ok(r1.deNghi!.muc.some((m) => m.id === 'soTien' && m.giaTri === '1.500.000 đ'))
+  assert.ok(r1.deNghi!.muc.some((m) => m.id === 'note' && m.giaTri === 'Kho chỉ còn một hộp dự phòng'))
 
   // 2) Add MST -> conThieu becomes empty while keeping note & soTien
-  const r2 = await deNghi.sua(USER, r1.deNghi, 'Mã số thuế là 0301234567')
-  assert.equal(r2.deNghi.values.mstNcc, '0301234567')
-  assert.equal(r2.deNghi.values.soTien, 1_500_000)
-  assert.equal(r2.deNghi.values.note, 'Kho chỉ còn một hộp dự phòng')
-  assert.deepEqual(r2.deNghi.conThieu, [])
+  const r2 = await deNghi.sua(USER, r1.deNghi!, 'Mã số thuế là 0301234567')
+  assert.equal(r2.deNghi!.values.mstNcc, '0301234567')
+  assert.equal(r2.deNghi!.values.soTien, 1_500_000)
+  assert.equal(r2.deNghi!.values.note, 'Kho chỉ còn một hộp dự phòng')
+  assert.deepEqual(r2.deNghi!.conThieu, [])
 
   // 3) Change enum and amount independently
-  const r3 = await deNghi.sua(USER, r2.deNghi, 'Đổi loại chi thành Thiết bị')
-  assert.equal(r3.deNghi.values.loaiChi, 'thiet-bi')
-  assert.equal(r3.deNghi.values.soTien, 1_500_000)
-  const r4 = await deNghi.sua(USER, r3.deNghi, 'Đổi số tiền thành 2 triệu')
-  assert.equal(r4.deNghi.values.soTien, 2_000_000)
-  assert.equal(r4.deNghi.values.title, 'Mua 4 hộp mực cho Kho')
+  const r3 = await deNghi.sua(USER, r2.deNghi!, 'Đổi loại chi thành Thiết bị')
+  assert.equal(r3.deNghi!.values.loaiChi, 'thiet-bi')
+  assert.equal(r3.deNghi!.values.soTien, 1_500_000)
+  const r4 = await deNghi.sua(USER, r3.deNghi!, 'Đổi số tiền thành 2 triệu')
+  assert.equal(r4.deNghi!.values.soTien, 2_000_000)
+  assert.equal(r4.deNghi!.values.title, 'Mua 4 hộp mực cho Kho')
 
   // 4) "Bổ sung lý do..." when note already has original detail preserves BOTH original detail and appended reason, while "Sửa lý do..." replaces
   const withNote = { key: 'mua-sam', cau: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu', values: { title: 'Mua mực cho Kho', soTien: 1_500_000, note: 'Mua 4 hộp mực cho Kho' } }
   const appended = await deNghi.sua(USER, withNote, 'Bổ sung lý do là kho chỉ còn một hộp dự phòng')
-  assert.equal(appended.deNghi.values.note, 'Mua 4 hộp mực cho Kho. Kho chỉ còn một hộp dự phòng')
-  assert.equal(appended.deNghi.values.soTien, 1_500_000)
-  assert.match(appended.deNghi.moTa, /Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu\. Bổ sung lý do/)
-  const replaced = await deNghi.sua(USER, appended.deNghi, 'Sửa lý do thành thay hộp mực hỏng')
-  assert.equal(replaced.deNghi.values.note, 'Thay hộp mực hỏng')
+  assert.equal(appended.deNghi!.values.note, 'Mua 4 hộp mực cho Kho. Kho chỉ còn một hộp dự phòng')
+  assert.equal(appended.deNghi!.values.soTien, 1_500_000)
+  assert.match(appended.deNghi!.moTa!, /Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu\. Bổ sung lý do/)
+  const replaced = await deNghi.sua(USER, appended.deNghi!, 'Sửa lý do thành thay hộp mực hỏng')
+  assert.equal(replaced.deNghi!.values.note, 'Thay hộp mực hỏng')
 })
 
 test('sua asks back with clickable choices when an edit can match multiple fields, then applies the chosen field', async () => {
   const procs = [{ id: 'p:1:a', key: 'chi-phi', name: 'Đề nghị chi phí', description: '', fields: TWO_TEXT_FIELDS, steps: [] }]
-  const deNghi = createDeNghi({ gw: async () => [], bffToken: async () => 'svc', catalog: async () => procs, draftForm: async () => { throw new Error('offline') }, chat: async () => { throw new Error('offline') }, log: { warn() {} } })
+  const deNghi = createDeNghi<typeof USER>({ gw: async () => [], bffToken: async () => 'svc', catalog: async () => procs, draftForm: async () => { throw new Error('offline') }, chat: async () => { throw new Error('offline') }, log: { warn() {} } })
   const base = { key: 'chi-phi', values: { title: 'Mua mực in', soTien: 1_500_000 } }
 
   // Ambiguous: does not specify Lý do vs Ghi chú
   const ask = await deNghi.sua(USER, base, 'Bổ sung thêm: cần giao trước thứ 6')
   assert.equal(ask.deNghi, null)
-  assert.equal(ask.hoiLai.can, 'truong_nhap')
-  assert.ok(ask.luaChon.length >= 2)
-  assert.ok(ask.luaChon.some((c) => c.nhan === 'Lý do'))
-  assert.ok(ask.luaChon.some((c) => c.nhan === 'Ghi chú'))
+  assert.equal(ask.hoiLai!.can, 'truong_nhap')
+  assert.ok(ask.luaChon!.length >= 2)
+  assert.ok(ask.luaChon!.some((c) => c.nhan === 'Lý do'))
+  assert.ok(ask.luaChon!.some((c) => c.nhan === 'Ghi chú'))
 
   // Choosing one option updates only that field and preserves soTien & title
-  const chosen = ask.luaChon.find((c) => c.nhan === 'Lý do')
-  const done = await deNghi.sua(USER, base, chosen.cau)
-  assert.equal(done.deNghi.values.lyDo, 'Cần giao trước thứ 6')
-  assert.equal(done.deNghi.values.ghiChu, undefined)
-  assert.equal(done.deNghi.values.soTien, 1_500_000)
-  assert.equal(done.deNghi.values.title, 'Mua mực in')
+  const chosen = ask.luaChon!.find((c) => c.nhan === 'Lý do')
+  const done = await deNghi.sua(USER, base, chosen!.cau)
+  assert.equal(done.deNghi!.values.lyDo, 'Cần giao trước thứ 6')
+  assert.equal(done.deNghi!.values.ghiChu, undefined)
+  assert.equal(done.deNghi!.values.soTien, 1_500_000)
+  assert.equal(done.deNghi!.values.title, 'Mua mực in')
 })
 
 test('sua refuses if the signed-in user may not start the draft process', async () => {
-  const deNghi = createDeNghi({ gw: async () => [], bffToken: async () => 'svc', catalog: async () => [], draftForm: async () => ({}), chat: async () => ({}), log: { warn() {} } })
+  const deNghi = createDeNghi<typeof USER>({ gw: async () => [], bffToken: async () => 'svc', catalog: async () => [], draftForm: async () => ({}), chat: async () => ({}), log: { warn() {} } })
   const r = await deNghi.sua(USER, { key: 'mua-sam', values: { title: 'A' } }, 'Bổ sung lý do là cần gấp')
   assert.equal(r.deNghi, null)
   assert.match(r.answer.text, /không có quyền|không tìm thấy/i)

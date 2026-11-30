@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The value picker and the value list dialog: pick or create a result by name, never seeing a code.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedElement, type MountedPage } from '../../../../dev/mount-sfc.mts'
 
+type PickItem = { from: string; code?: string | number | boolean; field?: string; var?: string; label?: string }
 const ROLES = [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }, { ma: 'truong-phong', ten: 'Trưởng phòng' }]
 const OUT = { name: 'cap', type: 'string', label: 'Cấp duyệt', values: [{ from: 'custom', code: 'cap-1', label: 'Cấp một' }] }
-const mount = (extra = {}) => {
-  const picks = []
-  return mountSfc('features/canvas/forms/ValuePicker.vue', { id: 'p', output: OUT, roles: ROLES, fieldChoices: [], dataVars: [], modelValue: '', onPick: (e) => picks.push(e), ...extra }).then((page) => ({ page, picks }))
+const mount = (extra: Record<string, unknown> = {}) => {
+  const picks: PickItem[] = []
+  return mountSfc('features/canvas/forms/ValuePicker.vue', { id: 'p', output: OUT, roles: ROLES, fieldChoices: [], dataVars: [], modelValue: '', onPick: (e: PickItem) => picks.push(e), ...extra }).then((page) => ({ page, picks }))
 }
-const deep = (n) => n.text + n.children.map(deep).join('')
-const key = (page, k) => page.need('p-q').props.onKeydown({ key: k, preventDefault() {}, stopPropagation() {} })
-const type = async (page, text) => { await page.click('p'); await page.input('p-q', text) }
+const deep = (n: MountedElement): string => n.text + n.children.map(deep).join('')
+const key = (page: MountedPage, k: string) => (page.need('p-q').props.onKeydown as (e: unknown) => void)({ key: k, preventDefault() {}, stopPropagation() {} })
+const type = async (page: MountedPage, text: string) => { await page.click('p'); await page.input('p-q', text) }
 
 test('an unknown name offers "Tạo" and Enter emits a custom entry with a generated code', async () => {
   const { page, picks } = await mount()
@@ -55,8 +55,8 @@ test('"Nguồn khác…" is hidden with nothing to offer, shown with field choic
   await page.click('p-more')
   assert.match(page.text, /Thiết bị/)
   assert.match(page.text, /Mỗi đề nghị ra một nhóm khác/)
-  assert.equal(page.el('p-more'), null)
-  page.find((p) => p.role === 'option' && p.id === 'p-o0').props.onClick()
+  assert.equal(page.el('p-more'), null);
+  (page.find((p) => p.role === 'option' && p.id === 'p-o0')!.props.onClick as () => void)()
   assert.deepEqual(picks, [{ from: 'choice', code: 'thiet-bi', field: 'loai', label: 'Thiết bị' }])
 })
 
@@ -87,9 +87,9 @@ test('more than five groups show five and a "Xem thêm" row', async () => {
   assert.match(page.text, /Nhóm số 7/)
 })
 
-const dialog = (extra = {}) => {
+const dialog = (extra: Record<string, unknown> = {}) => {
   // The mount helper keeps what `update` emits in page.spec.
-  return mountSfc('features/canvas/forms/ValueListDialog.vue', {
+  return mountSfc<PickItem[]>('features/canvas/forms/ValueListDialog.vue', {
     open: true, roles: ROLES, usage: new Map([['ban-giam-doc', 4], ['cap-1', 2]]),
     output: { ...OUT, values: [{ from: 'group', code: 'ban-giam-doc', label: '' }, ...OUT.values] },
     ...extra,
@@ -121,8 +121,8 @@ test('a custom name is never emptied or repeated, and the one close button reads
   assert.equal(page.spec, undefined)
   await page.input('vl-0-label', 'cấp hai')
   assert.equal(page.spec, undefined)
-  assert.match(page.need('vl-0-dupe').text, /Đã có giá trị này\./)
-  page.need('vl-0-label').props.onBlur({ target: page.need('vl-0-label') })
+  assert.match(page.need('vl-0-dupe').text, /Đã có giá trị này\./);
+  (page.need('vl-0-label').props.onBlur as (e: unknown) => void)({ target: page.need('vl-0-label') })
   assert.equal(page.need('vl-0-label').value, 'Cấp một')
   assert.match(deep(page.need('vl-done')), /^Xong$/)
   assert.equal(page.text.includes('Đóng'), false)
@@ -132,7 +132,7 @@ test('aria-activedescendant names an element that exists, for "Nguồn khác…"
   const { page } = await mount({ fieldChoices: [{ field: 'loai', fieldLabel: 'Loại chi', code: 'thiet-bi', label: 'Thiết bị' }] })
   await page.click('p')
   for (let i = 0; i < 4; i++) {
-    assert.ok(page.el(page.need('p-q').props['aria-activedescendant']), `row ${i}`)
+    assert.ok(page.el(page.need('p-q').props['aria-activedescendant'] as string), `row ${i}`)
     key(page, 'ArrowDown'); await page.settle()
   }
   await page.input('p-q', 'zzz')
@@ -195,20 +195,20 @@ test('the dialog shows Có / Không for unnamed booleans and an emptied name sto
 
 test('the popup is teleported out of the (overflow-clipped) row, fixed from the button, flips above, and focus does not scroll', async () => {
   const { page } = await mount()
-  const listeners = {}
-  globalThis.innerHeight = 600; globalThis.innerWidth = 1000
-  globalThis.addEventListener = (n, f) => { listeners[n] = f }
-  globalThis.removeEventListener = (n) => { delete listeners[n] }
-  const getById = globalThis.document.getElementById
-  let focusOpts
-  globalThis.document.getElementById = (id) => { const el = getById(id); return el && { focus: (o) => { focusOpts = o; el.focus() } } }
+  const listeners: Record<string, (e: unknown) => void> = {};
+  (globalThis as unknown as Record<string, unknown>).innerHeight = 600; (globalThis as unknown as Record<string, unknown>).innerWidth = 1000;
+  (globalThis as unknown as Record<string, unknown>).addEventListener = (n: string, f: (e: unknown) => void) => { listeners[n] = f };
+  (globalThis as unknown as Record<string, unknown>).removeEventListener = (n: string) => { delete listeners[n] }
+  const getById = (globalThis.document as unknown as { getElementById: (id: string) => { focus: (o?: unknown) => void } | null }).getElementById
+  let focusOpts: unknown;
+  (globalThis.document as unknown as { getElementById: (id: string) => { focus: (o?: unknown) => void } | null }).getElementById = (id: string) => { const el = getById(id); return el && { focus: (o?: unknown) => { focusOpts = o; el.focus() } } }
   try {
-    const root = page.need('p').parent
+    const root = page.need('p').parent as MountedElement & { getBoundingClientRect?: () => unknown }
     let rect = { left: 40, top: 100, bottom: 130, width: 200 }
     root.getBoundingClientRect = () => rect
     await page.click('p')
-    const popup = () => page.need('p-q').parent
-    const within = (n, top) => { for (; n; n = n.parent) if (n === top) return true; return false }
+    const popup = () => page.need('p-q').parent as MountedElement & { props: { class: string; style: Record<string, unknown>; onFocusout: (e: unknown) => void } }
+    const within = (n: MountedElement | null, top: MountedElement | null) => { for (; n; n = n.parent) if (n === top) return true; return false }
     assert.equal(within(popup(), root), false, 'not inside the component root (nor its overflow-x-auto row)')
     assert.match(popup().props.class, /\bfixed\b/)
     assert.doesNotMatch(popup().props.class, /\babsolute\b/)
@@ -222,12 +222,12 @@ test('the popup is teleported out of the (overflow-clipped) row, fixed from the 
     // Focus moving from the search box into the popup's own buttons keeps it open; leaving both closes it.
     for (const n of [root, popup()]) n.contains = (t) => within(t, n)
     popup().props.onFocusout({ relatedTarget: popup() }); await page.settle()
-    assert.ok(page.el('p-q'))
-    page.need('p-q').parent.props.onFocusout({ relatedTarget: null }); await page.settle()
+    assert.ok(page.el('p-q'));
+    (page.need('p-q').parent!.props.onFocusout as (e: unknown) => void)({ relatedTarget: null }); await page.settle()
     assert.equal(page.el('p-q'), null)
     assert.equal(listeners.scroll, undefined, 'listeners removed on close')
   } finally {
-    globalThis.document.getElementById = getById
-    delete globalThis.innerHeight; delete globalThis.innerWidth; delete globalThis.addEventListener; delete globalThis.removeEventListener
+    (globalThis.document as unknown as { getElementById: unknown }).getElementById = getById
+    delete (globalThis as unknown as Record<string, unknown>).innerHeight; delete (globalThis as unknown as Record<string, unknown>).innerWidth; delete (globalThis as unknown as Record<string, unknown>).addEventListener; delete (globalThis as unknown as Record<string, unknown>).removeEventListener
   }
 })

@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Issue and issueTask blocks in the sidebar: the ledger line (the template is a facts row) and the IssueForm dialog, opened by openSetup. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { computed, ref, shallowRef } from 'vue'
 import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
@@ -10,15 +9,15 @@ import DocPreview from '../components/DocPreview.vue'
 import { docPreviewOf } from '../model/doc-preview.ts'
 import { labelsFor } from '../model/label-ctx.ts'
 import { titleOf } from '../model/blocks.ts'
-import { formProps } from './form-props.ts'
+import { formProps, type FocusTarget } from './form-props.ts'
 import IssueForm from './IssueForm.vue'
 
 const props = defineProps(formProps)
 const emit = defineEmits(['ops'])
 const open = ref(false)
-const target = shallowRef(null)
+const target = shallowRef<FocusTarget | null>(null)
 let seq = 0
-function openSetup(focus = null) {
+function openSetup(focus: FocusTarget | null = null) {
   target.value = focus ? { ...focus, _seq: ++seq } : null
   open.value = true
 }

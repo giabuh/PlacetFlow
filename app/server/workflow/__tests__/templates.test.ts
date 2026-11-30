@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,7 +6,7 @@ import { availableTemplates, templateLabel, templateTitle } from '../templates.t
 import { validateBpmn } from '../validate.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 
-const bundled = (key) => readFileSync(new URL(`../../../processes/${key}.bpmn20.xml`, import.meta.url), 'utf8')
+const bundled = (key: string) => readFileSync(new URL(`../../../processes/${key}.bpmn20.xml`, import.meta.url), 'utf8')
 
 test('a clean deployment offers 2 templates, the demo all 4; every code keeps its label for the append-only ledger', () => {
   assert.deepEqual(availableTemplates(false).sort(), ['phieu-phe-duyet', 'phieu-xac-nhan-chung'])

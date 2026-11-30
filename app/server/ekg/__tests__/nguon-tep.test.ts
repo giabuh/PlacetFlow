@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { khacBiet, cotDoi, kiemTep, motLoi } from '../nguon-tep.ts'
@@ -19,7 +18,7 @@ test('cotDoi lists added and missing columns, order does not count', () => {
   assert.deepEqual(cotDoi(['mst', 'ten'], ['mst', 'sdt']), { them: ['sdt'], thieu: ['ten'] })
 })
 
-const file = (rows) => ({ columns: [{ name: 'mst' }, { name: 'ten' }], rows })
+const file = (rows: string[][]) => ({ columns: [{ name: 'mst' }, { name: 'ten' }], rows })
 const reg = { khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', ten: 'Vendor.name' } }
 
 test('kiemTep refuses an empty or repeated key and a malformed tax code, with the CSV line', () => {

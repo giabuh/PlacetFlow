@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -11,14 +10,15 @@ import { validatePackage } from '../../workflow/validate.ts'
 import { validateSpec } from '../spec.ts'
 import { pinDecisions } from '../../workflow/deploy.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
+import type { BuildResult, DmnDecision, ProcessSpec, SpecApproval } from '../types.ts'
 
-const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const load = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const minimal = () => normalizeSpec(load('../../../examples/specs/minimal.json'))
 const company = () => normalizeSpec(load('../../../examples/specs/company.json'))
-const graphOf = (bpmn) => flowGraph(parseXml(bpmn))
-const ids = (bpmn) => byTag(parseXml(bpmn), NS.bpmn, '*').map((e) => e.getAttribute('id')).filter(Boolean)
-const valid = ({ bpmn, dmns }) => validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES)
-const flowTo = (g, from) => g.next.get(from)
+const graphOf = (bpmn: string) => flowGraph(parseXml(bpmn))
+const ids = (bpmn: string) => byTag(parseXml(bpmn), NS.bpmn, '*').map((e) => e.getAttribute('id')).filter(Boolean)
+const valid = ({ bpmn, dmns }: BuildResult) => validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES)
+const flowTo = (g: ReturnType<typeof flowGraph>, from: string) => g.next.get(from)
 
 test('the minimal spec has no lookup, rule or recheck step, no DMN, and keeps the screening step', () => {
   const out = build(minimal(), SOURCES)
@@ -39,7 +39,7 @@ test('a process with no data still offers a supplement that returns to screening
 })
 
 test('omission: rules without lookups, lookups without rules, routing alone', () => {
-  const rules = { ...minimal(), fields: [...minimal().fields, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }], rules: [{ when: [{ var: 'soTien', op: '>', value: 5 }], reason: 'Lớn' }] }
+  const rules: ProcessSpec = { ...minimal(), fields: [...minimal().fields, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }], rules: [{ when: [{ var: 'soTien', op: '>', value: 5 }], reason: 'Lớn' }] }
   const a = build(rules, SOURCES)
   assert.deepEqual(Object.keys(a.dmns), ['dieu-kien'])
   assert.ok(valid(a))
@@ -47,14 +47,14 @@ test('omission: rules without lookups, lookups without rules, routing alone', ()
   assert.deepEqual(flowTo(graphOf(a.bpmn), 'recheckRule'), ['issue'])
   assert.ok(!graphOf(a.bpmn).nodes.has('lookup'))
 
-  const looked = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }] }
+  const looked: ProcessSpec = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }] }
   const b = build(looked, SOURCES)
   assert.deepEqual(b.dmns, {})
   assert.ok(valid(b))
   assert.deepEqual(flowTo(graphOf(b.bpmn), 'lookup'), ['screen'])
   assert.deepEqual(flowTo(graphOf(b.bpmn), 'recheckLookup'), ['issue'])
 
-  const routed = { ...rules, rules: [], routing: { cases: [{ when: [{ var: 'soTien', op: '>', value: 5 }], value: 'cao', reason: 'Lớn' }], default: 'thap' } }
+  const routed: ProcessSpec = { ...rules, rules: [], routing: { cases: [{ when: [{ var: 'soTien', op: '>', value: 5 }], value: 'cao', reason: 'Lớn' }], default: 'thap' } }
   const c = build(routed, SOURCES)
   assert.deepEqual(Object.keys(c.dmns), ['cap-duyet'])
   assert.ok(valid(c))
@@ -77,10 +77,10 @@ test('escalateIf rechecks, then goes on only if it matches, otherwise straight t
 
 test('T13 a listed escalateIf gives one flow per level to the same step, each one comparison, and the package still validates', () => {
   const s = normalizeSpec(load('../../../processes/specs/duyet-to-trinh.json'))
-  s.approvals[0].escalateIf.value = ['ban-giam-doc', 'truong-phong']
+  s.approvals[0].escalateIf!.value = ['ban-giam-doc', 'truong-phong']
   const out = build(s, SOURCES)
   assert.deepEqual(flowTo(graphOf(out.bpmn), 'gwAfterTp'), ['bgdReview', 'issue'])
-  const conds = byTag(parseXml(out.bpmn), NS.bpmn, 'sequenceFlow').filter((f) => f.getAttribute('id').startsWith('escalateTp')).map((f) => [f.getAttribute('id'), f.textContent.trim()])
+  const conds = byTag(parseXml(out.bpmn), NS.bpmn, 'sequenceFlow').filter((f) => f.getAttribute('id')!.startsWith('escalateTp')).map((f) => [f.getAttribute('id'), f.textContent!.trim()])
   assert.deepEqual(conds, [['escalateTp', "${capDuyet == 'ban-giam-doc'}"], ['escalateTpOr2', "${capDuyet == 'truong-phong'}"]])
   assert.equal(valid(out).key, s.key)
 })
@@ -89,14 +89,14 @@ test('exceptionNote is on the last step and on a step with escalateIf, not on an
   const spec = company()
   spec.approvals.unshift({ id: 'dauReview', name: 'Đầu', group: ['nhan-vien'], decisions: ['duyet', 'tu-choi'] })
   const doc = parseXml(build(spec, SOURCES).bpmn)
-  const has = (id) => byTag(byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === id), NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'exceptionNote')
+  const has = (id: string) => byTag(byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === id)!, NS.flowable, 'formProperty').some((p) => p.getAttribute('id') === 'exceptionNote')
   assert.deepEqual(['dauReview', 'buoc1Review', 'buoc2Review'].map(has), [false, true, true])
 })
 
 test('no id is used twice, whatever the steps are called or how many escalate', () => {
-  const step = (id, extra = {}) => ({ id, name: id, group: ['a'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
+  const step = (id: string, extra: Partial<SpecApproval> = {}): SpecApproval => ({ id, name: id, group: ['a'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
   const up = { escalateIf: { var: 'cb_found', value: false } }
-  const spec = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [{ when: [{ var: 'cb_found', op: '==', value: false }], reason: 'K' }],
+  const spec: ProcessSpec = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [{ when: [{ var: 'cb_found', op: '==', value: false }], reason: 'K' }],
     approvals: [step('ruleReview', { onlyIf: { var: 'cb_found', value: true }, ...up }), step('routeReview', { onlyIf: { var: 'cb_found', value: true }, ...up }), step('screenReview', up), step('lookupReview', up),
       step('xReview', { onlyIf: { var: 'cb_found', value: true } }), step('entryXReview', { onlyIf: { var: 'cb_found', value: true } }), step('afterXReview', up), step('decisionXReview'), step('lastReview')] }
   const out = build(spec, SOURCES)
@@ -107,18 +107,18 @@ test('no id is used twice, whatever the steps are called or how many escalate', 
 
 // The stems are legal to the schema, and a later recheck names its steps after the stem, so toReview makes the spine's flow ids.
 test('the validator refuses a built process that repeats an id, and names the id', () => {
-  const step = (id, extra = {}) => ({ id, name: id, group: ['a'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
+  const step = (id: string, extra: Partial<SpecApproval> = {}): SpecApproval => ({ id, name: id, group: ['a'], decisions: ['duyet', 'tu-choi', 'bo-sung'], ...extra })
   const up = { escalateIf: { var: 'cb_found', value: false } }
-  const spec = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [{ when: [{ var: 'cb_found', op: '==', value: false }], reason: 'K' }],
+  const spec: ProcessSpec = { ...minimal(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [{ when: [{ var: 'cb_found', op: '==', value: false }], reason: 'K' }],
     approvals: [step('xReview', up), step('toReview', up), step('zReview')] }
   assert.throws(() => valid(build(spec, SOURCES)), /"toLookup".*"toRule"/)
 })
 
 test('every bundled file, the example package and the example specs stay valid: form ids and values may repeat, element ids do not', () => {
-  const read = (dir, key) => {
+  const read = (dir: string, key: string) => {
     const names = readdirSync(new URL(dir, import.meta.url)).filter((n) => n.startsWith(`${key}.`))
-    const text = (n) => readFileSync(new URL(`${dir}${n}`, import.meta.url), 'utf8')
-    return { bpmn: text(names.find((n) => n.endsWith('.bpmn20.xml'))), dmns: names.filter((n) => n.endsWith('.dmn')).map(text) }
+    const text = (n: string) => readFileSync(new URL(`${dir}${n}`, import.meta.url), 'utf8')
+    return { bpmn: text(names.find((n) => n.endsWith('.bpmn20.xml'))!), dmns: names.filter((n) => n.endsWith('.dmn')).map(text) }
   }
   for (const key of ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']) assert.equal(validatePackage(read('../../../processes/', key), SOURCES).key, key)
   assert.equal(validatePackage(read('../../../examples/de-nghi-chung/', 'de-nghi-chung'), SOURCES).key, 'de-nghi-chung')
@@ -127,17 +127,17 @@ test('every bundled file, the example package and the example specs stay valid: 
 })
 
 test('the _found guard goes before the first column of a lookup, unless the row already asks about found', () => {
-  const spec = { ...company(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator', missingOk: true }],
+  const spec: ProcessSpec = { ...company(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator', missingOk: true }],
     rules: [{ when: [{ var: 'cb_chuc_vu', op: '==', value: 'x' }], reason: 'A' }, { when: [{ var: 'cb_found', op: '==', value: true }, { var: 'cb_ho_ten', op: '==', value: 'y' }], reason: 'B' }] }
   const dmn = parseXml(build(spec, SOURCES).dmns['dieu-kien'])
-  const text = (e) => byTag(e, NS.dmn, 'text')[0].textContent
+  const text = (e: ReturnType<typeof byTag>[number]) => byTag(e, NS.dmn, 'text')[0].textContent
   assert.deepEqual(byTag(dmn, NS.dmn, 'inputExpression').map(text), ['cb_found', 'cb_chuc_vu', 'cb_ho_ten'])
   assert.deepEqual(byTag(dmn, NS.dmn, 'rule').map((r) => byTag(r, NS.dmn, 'inputEntry').map(text)), [['== true', '== "x"', '-'], ['== true', '-', '== "y"']])
 })
 
 test('what is built is deterministic and does not depend on key order or on registry labels', () => {
   const spec = company()
-  const shuffled = Object.fromEntries(Object.entries(spec).reverse())
+  const shuffled = Object.fromEntries(Object.entries(spec).reverse()) as ProcessSpec
   assert.equal(build(shuffled, SOURCES).bpmn, build(spec, SOURCES).bpmn)
   const relabelled = structuredClone(SOURCES)
   relabelled.can_bo.nhan = 'Tên khác'
@@ -147,7 +147,7 @@ test('what is built is deterministic and does not depend on key order or on regi
 
 test('every string survives the XML: quote, <, &, ${ and a line end read back as they went in', () => {
   const nasty = 'a"b<c>d&e${f}\ng\th'
-  const spec = { ...minimal(), name: nasty, description: nasty, department: nasty, managers: ['m'], starterGroups: ['s'],
+  const spec: ProcessSpec = { ...minimal(), name: nasty, description: nasty, department: nasty, managers: ['m'], starterGroups: ['s'],
     fields: [{ id: 'title', name: nasty, type: 'string', required: true }, { id: 'loai', name: nasty, type: 'enum', required: true, values: [{ id: 'a', name: nasty }] }],
     rules: [{ when: [{ var: 'title', op: '==', value: nasty }], reason: nasty }],
     routing: { cases: [{ when: [{ var: 'title', op: '!=', value: nasty }], value: 'v', reason: nasty }], default: 'd' },
@@ -157,7 +157,7 @@ test('every string survives the XML: quote, <, &, ${ and a line end read back as
   const doc = parseXml(bpmn)
   const proc = byTag(doc, NS.bpmn, 'process')[0]
   assert.equal(proc.getAttribute('name'), nasty)
-  const byId = (id) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)
+  const byId = (id: string) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)!
   for (const id of ['aReview', 'supplement', 'issue']) assert.equal(byId(id).getAttribute('name'), nasty, id)
   for (const p of byTag(byId('start'), NS.flowable, 'formProperty')) assert.equal(p.getAttribute('name'), nasty)
   assert.equal(byTag(byId('start'), NS.flowable, 'value')[0].getAttribute('name'), nasty)
@@ -166,20 +166,20 @@ test('every string survives the XML: quote, <, &, ${ and a line end read back as
   assert.equal(objects.phongBan, nasty)
   assert.equal(objects.screeningCriteria, nasty.replace('\n', ' '))
   assert.equal(objects.screeningNormal, nasty.replace('\n', ' '))
-  assert.deepEqual(JSON.parse(byTag(doc, NS.spec, 'spec')[0].textContent).name, nasty)
+  assert.deepEqual(JSON.parse(byTag(doc, NS.spec, 'spec')[0].textContent!).name, nasty)
   const rule = parseXml(dmns['dieu-kien'])
   assert.equal(byTag(rule, NS.dmn, 'decision')[0].getAttribute('name'), `${nasty}: điều kiện`)
   const texts = byTag(rule, NS.dmn, 'text').map((t) => t.textContent)
   assert.ok(texts.includes(`== "${nasty}"`) && texts.includes(`"${nasty}"`), JSON.stringify(texts))
   assert.equal(byTag(rule, NS.dmn, 'input')[0].getAttribute('label'), nasty)
   // The escaper keeps the XML honest and no more: an expression that reads back as written is for the validator to stop.
-  assert.throws(() => validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES), (e) => e.status === 400 && /Biểu thức/.test(e.message))
+  assert.throws(() => validatePackage({ bpmn, dmns: Object.values(dmns) }, SOURCES), (e: { status?: number; message?: string }) => e.status === 400 && /Biểu thức/.test(e.message!))
 })
 
 test('a crafted group stays a value of one attribute: it cannot add flowable:assignee', () => {
   const spec = minimal()
   spec.approvals[0].group = ['a" flowable:assignee="b']
-  const task = byTag(parseXml(build(spec, SOURCES).bpmn), NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'buoc1Review')
+  const task = byTag(parseXml(build(spec, SOURCES).bpmn), NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'buoc1Review')!
   assert.equal(task.getAttributeNS(NS.flowable, 'assignee'), '')
   assert.equal(task.getAttributeNS(NS.flowable, 'candidateGroups'), 'a" flowable:assignee="b')
 })
@@ -187,8 +187,8 @@ test('a crafted group stays a value of one attribute: it cannot add flowable:ass
 test('a crafted decision stays a value of one attribute: it cannot add a form field or flowable:assignee', () => {
   const crafted = 'duyet" name="x"/><flowable:formProperty id="them" flowable:assignee="b"/><flowable:value id="y'
   const spec = minimal()
-  spec.approvals[0].decisions = ['duyet', 'tu-choi', crafted]
-  const task = byTag(parseXml(build(spec, SOURCES).bpmn), NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'buoc1Review')
+  spec.approvals[0].decisions = ['duyet', 'tu-choi', crafted] as SpecApproval['decisions']
+  const task = byTag(parseXml(build(spec, SOURCES).bpmn), NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'buoc1Review')!
   assert.equal(task.getAttributeNS(NS.flowable, 'assignee'), '')
   assert.deepEqual(byTag(task, NS.flowable, 'formProperty').map((p) => p.getAttribute('id')), ['decision', 'comment', 'exceptionNote'])
   assert.deepEqual(byTag(task, NS.flowable, 'value').map((v) => v.getAttribute('id')), ['duyet', 'tu-choi', crafted])
@@ -198,22 +198,22 @@ test('a crafted kind in the registry stays a value of one attribute: it cannot a
   const crafted = 'string"/></input><input id="them'
   const sources = structuredClone(SOURCES)
   sources.can_bo.cot.chuc_vu.kieu = crafted
-  const spec = { ...company(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator', missingOk: true }], rules: [{ when: [{ var: 'cb_chuc_vu', op: '==', value: 'x' }], reason: 'A' }] }
+  const spec: ProcessSpec = { ...company(), lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator', missingOk: true }], rules: [{ when: [{ var: 'cb_chuc_vu', op: '==', value: 'x' }], reason: 'A' }] }
   const doc = parseXml(build(spec, sources).dmns['dieu-kien'])
   assert.deepEqual(byTag(doc, NS.dmn, 'input').map((i) => i.getAttribute('id')), ['i1', 'i2'])
   assert.deepEqual(byTag(doc, NS.dmn, 'inputExpression').map((e) => e.getAttribute('typeRef')), ['boolean', crafted])
 })
 
 // What a process must be whatever the designer chose. Returns the problems, so that a failure names the case.
-function structuralProblems(bpmn, approvals) {
+function structuralProblems(bpmn: string, approvals: SpecApproval[]) {
   const doc = parseXml(bpmn)
   const g = flowGraph(doc)
-  const problems = []
+  const problems: string[] = []
   const seen = ids(bpmn)
   for (const id of new Set(seen.filter((id, i) => seen.indexOf(id) !== i))) problems.push(`id used twice: ${id}`)
   const flows = byTag(doc, NS.bpmn, 'sequenceFlow')
-  for (const f of flows) for (const end of ['sourceRef', 'targetRef']) if (!g.nodes.has(f.getAttribute(end))) problems.push(`flow ${f.getAttribute('id')}: no ${f.getAttribute(end)}`)
-  for (const b of byTag(doc, NS.bpmn, 'boundaryEvent')) if (!g.nodes.has(b.getAttribute('attachedToRef'))) problems.push(`boundary ${b.getAttribute('id')} is attached to nothing`)
+  for (const f of flows) for (const end of ['sourceRef', 'targetRef']) if (!g.nodes.has(f.getAttribute(end)!)) problems.push(`flow ${f.getAttribute('id')}: no ${f.getAttribute(end)}`)
+  for (const b of byTag(doc, NS.bpmn, 'boundaryEvent')) if (!g.nodes.has(b.getAttribute('attachedToRef')!)) problems.push(`boundary ${b.getAttribute('id')} is attached to nothing`)
   for (const gw of byTag(doc, NS.bpmn, 'exclusiveGateway')) {
     const id = gw.getAttribute('id')
     const out = flows.filter((f) => f.getAttribute('sourceRef') === id)
@@ -221,19 +221,19 @@ function structuralProblems(bpmn, approvals) {
     if (out.length < 2 && !fallback) problems.push(`gateway ${id} has one way out and no default`)
     if (fallback && !out.some((f) => f.getAttribute('id') === fallback)) problems.push(`gateway ${id}: default ${fallback} is not one of its flows`)
   }
-  const walk = (from, nextOf, blocked = () => false) => {
-    const reached = new Set()
+  const walk = (from: string[], nextOf: Map<string, string[]>, blocked: (id: string) => unknown = () => false) => {
+    const reached = new Set<string>()
     const stack = [...from]
     while (stack.length) {
-      const id = stack.pop()
+      const id = stack.pop()!
       if (reached.has(id) || blocked(id)) continue
       reached.add(id)
       stack.push(...(nextOf.get(id) ?? []))
     }
     return reached
   }
-  const fromStart = walk([g.start], g.next)
-  const back = new Map()
+  const fromStart = walk([g.start!], g.next)
+  const back = new Map<string, string[]>()
   for (const [from, tos] of g.next) for (const to of tos) back.set(to, [...(back.get(to) ?? []), from])
   const ends = [...g.nodes.values()].filter((n) => n.kind === 'endEvent').map((n) => n.id)
   const reachesEnd = walk(ends, back)
@@ -241,7 +241,7 @@ function structuralProblems(bpmn, approvals) {
     if (!fromStart.has(id)) problems.push(`${id} cannot be reached from start`)
     if (!reachesEnd.has(id)) problems.push(`${id} reaches no end`)
   }
-  const unapproved = walk([g.start], g.next, (id) => g.nodes.get(id).review)
+  const unapproved = walk([g.start!], g.next, (id) => g.nodes.get(id)!.review)
   for (const id of ['issue', 'end-approved']) if (unapproved.has(id)) problems.push(`${id} can be reached without an approver`)
   const plan = planSteps(g).map((s) => s.id)
   if (plan.join() !== [...approvals.map((a) => a.id), 'issue'].join()) problems.push(`plan out of order: ${plan}`)
@@ -249,23 +249,23 @@ function structuralProblems(bpmn, approvals) {
 }
 
 test('every combination of steps gives a sound process', () => {
-  const base = { ...minimal(), fields: [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }] }
+  const base: ProcessSpec = { ...minimal(), fields: [{ id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'soTien', name: 'Số tiền', type: 'long', required: true }] }
   const onOff = [false, true]
   let built = 0
   for (const lookups of onOff) for (const rules of onOff) for (const routing of onOff) for (const more of onOff) {
-    const decisions = more ? ['duyet', 'tu-choi', 'bo-sung'] : ['duyet', 'tu-choi']
-    const step = (id, extra = {}) => ({ id: `${id}Review`, name: id, group: ['nhan-vien'], decisions, ...extra })
+    const decisions: SpecApproval['decisions'] = more ? ['duyet', 'tu-choi', 'bo-sung'] : ['duyet', 'tu-choi']
+    const step = (id: string, extra: Partial<SpecApproval> = {}): SpecApproval => ({ id: `${id}Review`, name: id, group: ['nhan-vien'], decisions, ...extra })
     const last = step('cuoi')
     // onlyIf and escalateIf read a lookup or capDuyet (§6.4): with neither there is nothing for them to read.
     const read = lookups ? { var: 'cb_found', value: true } : routing ? { var: 'capDuyet', value: 'cao' } : null
-    const shapes = { one: [last], plain: [step('a'), last] }
+    const shapes: Record<string, SpecApproval[]> = { one: [last], plain: [step('a'), last] }
     if (read) {
       Object.assign(shapes, { onlyIf: [step('a', { onlyIf: read }), last], escalateIf: [step('a', { escalateIf: read }), last], both: [step('a', { onlyIf: read, escalateIf: read }), last],
         'esc,esc': [step('a', { escalateIf: read }), step('b', { escalateIf: read }), last], 'esc,only': [step('a', { escalateIf: read }), step('b', { onlyIf: read }), last] })
     }
-    if (lookups) shapes.marked = [{ id: 'aReview', name: 'a', groupFrom: 'cb_nhom_truong_don_vi', decisions, onlyIf: read }, last]
+    if (lookups) shapes.marked = [{ id: 'aReview', name: 'a', groupFrom: 'cb_nhom_truong_don_vi', decisions, onlyIf: read! }, last]
     for (const [shape, approvals] of Object.entries(shapes)) {
-      const spec = { ...base, approvals,
+      const spec: ProcessSpec = { ...base, approvals,
         lookups: lookups ? [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }] : [],
         rules: rules ? [{ when: [lookups ? { var: 'cb_found', op: '==', value: false } : { var: 'soTien', op: '<=', value: 0 }], reason: 'Không đạt' }] : [],
         ...(routing && { routing: { cases: [{ when: [{ var: 'soTien', op: '>', value: 5 }], value: 'cao', reason: 'Lớn' }], default: 'thap' } }) }
@@ -295,7 +295,7 @@ test('the spec is embedded canonically and survives pinning, the way a deployed 
 test('builder names branches and system gateways', () => {
   const { bpmn } = build(normalizeSpec(load('../../../processes/specs/duyet-to-trinh.json')), SOURCES)
   const doc = parseXml(bpmn)
-  const el = (id) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)
+  const el = (id: string) => byTag(doc, NS.bpmn, '*').find((e) => e.getAttribute('id') === id)!
   const names = { approvedTp: 'Duyệt', rejectedTp: 'Từ chối', moreTp: 'Bổ sung', enterTp: 'Có', skipTp: 'Không', escalateTp: 'Có', issueAfterTp: 'Không', issuedOk: 'Đã cấp', notIssued: 'Cấp lỗi' }
   for (const [id, name] of Object.entries(names)) assert.equal(el(id).getAttribute('name'), name, id)
   for (const id of ['issueAfterBgd', 'gwDecisionTp', 'gwIssued', 'toLookup', 'resubmit']) assert.equal(el(id).hasAttribute('name'), false, id)
@@ -328,7 +328,7 @@ import * as B from '../build.ts'
 import * as V from '../../workflow/validate.ts'
 import * as S from '../spec.ts'
 
-const dec = (decisionId) => ({
+const dec = (decisionId: string): DmnDecision => ({
   decisionId, name: decisionId, hit: 'FIRST',
   inputs: [{ label: 'A', typeRef: 'string', text: 'a' }, { label: 'B', typeRef: 'long', text: 'b' }],
   outputs: [{ name: 'r', typeRef: 'string' }],
@@ -365,13 +365,13 @@ test('dataObjectXml omits the document objects without a document', () => {
 })
 
 test('shared grammars and writers are exported', () => {
-  for (const n of ['esc', 'litFlow', 'litDmn', 'kindsOf', 'withGuards', 'labelOf', 'dataObjectXml', 'formXml', 'dmnFile', 'dmnTable']) assert.equal(typeof B[n], 'function', n)
+  for (const n of ['esc', 'litFlow', 'litDmn', 'kindsOf', 'withGuards', 'labelOf', 'dataObjectXml', 'formXml', 'dmnFile', 'dmnTable'] as const) assert.equal(typeof B[n], 'function', n)
   assert.equal(typeof B.DEFAULT_LABELS, 'object')
-  for (const n of ['NAME', 'COMPARE', 'VARIABLE', 'ENTRY', 'OUTPUT', 'DURATION', 'DECISION_KEY', 'GROUPS', 'DATA_OBJECT', 'PROCESS_KEY']) assert.ok(V[n] instanceof RegExp, n)
+  for (const n of ['NAME', 'COMPARE', 'VARIABLE', 'ENTRY', 'OUTPUT', 'DURATION', 'DECISION_KEY', 'GROUPS', 'DATA_OBJECT', 'PROCESS_KEY'] as const) assert.ok(V[n] instanceof RegExp, n)
   assert.equal(typeof V.LITERAL, 'string')
   assert.equal(typeof V.MAX_DECISION_KEY, 'number')
-  for (const n of ['ID', 'ENUM_ID', 'LOOKUP_NAME', 'VIEW_OR_COLUMN', 'GROUP', 'KEY', 'CONTROL', 'UNSAFE_LITERAL']) assert.ok(S[n] instanceof RegExp, n)
-  for (const n of ['DECISIONS', 'NOT_FIELD_IDS', 'FIELD_TYPES']) assert.ok(S[n] instanceof Set, n)
+  for (const n of ['ID', 'ENUM_ID', 'LOOKUP_NAME', 'VIEW_OR_COLUMN', 'GROUP', 'KEY', 'CONTROL', 'UNSAFE_LITERAL'] as const) assert.ok(S[n] instanceof RegExp, n)
+  for (const n of ['DECISIONS', 'NOT_FIELD_IDS', 'FIELD_TYPES'] as const) assert.ok(S[n] instanceof Set, n)
   assert.equal(typeof S.isLedgerUnit, 'function')
 })
 

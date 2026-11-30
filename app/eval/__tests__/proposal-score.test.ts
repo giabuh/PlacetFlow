@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildChecked } from '../../server/builder/routes.ts'
 import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
 import { validateSpec } from '../../server/builder/spec.ts'
+import type { ProcessSpec, ProposalNote, SpecApproval, SpecField, SpecFieldType } from '../../server/builder/types.ts'
 import { BASE_SOURCES, SOURCES } from '../../test/support/test-sources.ts'
 import { expandCases, scoreApprovers, scoreCase, scoreRequired, scoreSources, scoreWalks, summarizeProposals } from '../proposal-score.ts'
+import type { ApproverSlot, ProposalInput, ProposalSummaryRow } from '../proposal-score.ts'
 const TEMPLATES = [{ code: 'phieu-phe-duyet', label: 'Phiếu phê duyệt' }]
 const CATALOG = { sources: Object.values(SOURCES), roles: [], templates: TEMPLATES }
 const CLEAN = { sources: Object.values(BASE_SOURCES), roles: [], templates: TEMPLATES }
 
-const STEP = (name, more) => ({ name, decisions: ['duyet', 'tu-choi', 'bo-sung'], ...more })
+const STEP = (name: string, more: Record<string, unknown>) => ({ name, decisions: ['duyet', 'tu-choi', 'bo-sung'], ...more })
 const SPEC = normalizeSpec({ name: 'Đề nghị', description: '', department: '', document: { template: 'phieu-phe-duyet' },
   fields: [{ name: 'Nội dung đề nghị', type: 'string', required: true }, { name: 'Số tiền dự kiến', type: 'long', required: true }, { name: 'Báo giá', type: 'file', required: false }],
   lookups: [{ name: 'cb', view: 'can_bo', column: 'ma_cb', from: 'initiator' }], rules: [],
-  approvals: [STEP('Trưởng đơn vị', { groupFrom: 'cb_nhom_truong_don_vi', onlyIf: { var: 'cb_found', value: true }, escalateIf: { var: 'cb_found', value: false } }), STEP('Lãnh đạo', { group: ['ban-giam-doc'] })] })
+  approvals: [STEP('Trưởng đơn vị', { groupFrom: 'cb_nhom_truong_don_vi', onlyIf: { var: 'cb_found', value: true }, escalateIf: { var: 'cb_found', value: false } }), STEP('Lãnh đạo', { group: ['ban-giam-doc'] })] }) as ProcessSpec
 const EXPECT = { required: [{ any: ['so tien', 'kinh phi'], type: ['long'] }, { any: ['noi dung', 'ly do'], type: ['string', 'enum'] }], notRequired: [{ any: ['bao gia'] }], sources: ['can_bo'], optionalSources: ['dinh_muc_con_lai'],
   approvers: [{ column: 'can_bo.nhom_truong_don_vi' }, { group: ['ban-giam-doc'] }], anyOrder: false }
 const CASE = { id: 'x', group: 'company', person: { managers: ['hanh-chinh'], starterGroups: ['nhan-vien'], fillGroup: ['hanh-chinh'] }, expect: EXPECT }
 
-const P = (spec = SPEC, notes = []) => ({ spec, notes })
+const P = (spec: ProcessSpec = SPEC, notes: ProposalInput['notes'] = []): ProposalInput => ({ spec, notes })
 const DEPS = { buildChecked }
 
 test('the document has no step name in the form, and the schema allows it (E1, spec §14.2)', () => {
@@ -37,8 +38,8 @@ test('valid: a person\'s managers and starters are added, the schema passes and 
 })
 
 test('group [] is valid only where a slot allows none, with a fill note, and is then filled for the build', () => {
-  const empty = normalizeSpec({ ...SPEC, approvals: [STEP('Chưa có', { group: [] })] })
-  const fill = [{ step: 5, kind: 'fill', code: 'approver_missing', params: {} }]
+  const empty = normalizeSpec({ ...SPEC, approvals: [STEP('Chưa có', { group: [] })] }) as ProcessSpec
+  const fill: ProposalNote[] = [{ step: 5, kind: 'fill', code: 'approver_missing', params: {} }]
   const allowing = { ...CASE, expect: { ...EXPECT, approvers: [{ group: ['ban-giam-doc'], none: true }] } }
   assert.equal(scoreCase(CASE, P(empty, fill), CATALOG, DEPS).valid, false)
   assert.equal(scoreCase(allowing, P(empty, fill), CATALOG, DEPS).valid, true)
@@ -47,7 +48,7 @@ test('group [] is valid only where a slot allows none, with a fill note, and is 
 })
 
 test('required fields: synonyms without marks, one-to-one, no credit for a repair\'s field, and extras are reported', () => {
-  const fields = (...list) => ({ ...SPEC, fields: list.map(([name, type, required = true]) => ({ name, type, required })) })
+  const fields = (...list: Array<[string, SpecFieldType, boolean?]>) => ({ ...SPEC, fields: list.map(([name, type, required = true]) => ({ name, type, required })) as SpecField[] })
   assert.equal(scoreRequired(EXPECT, P(fields(['KINH PHÍ dự kiến', 'long'], ['Lý do', 'enum']))).ok, true)
   const oneField = { required: [{ any: ['thong tin'] }, { any: ['thong tin'] }] }
   assert.equal(scoreRequired(oneField, P(fields(['Thông tin', 'string']))).ok, false, 'one field cannot meet two concepts')
@@ -62,7 +63,7 @@ test('required fields: synonyms without marks, one-to-one, no credit for a repai
 })
 
 test('sources: all expected, nothing outside expected plus optional, and a fabricated source fails', () => {
-  const views = (...v) => ({ lookups: v.map((view) => ({ view })) })
+  const views = (...v: string[]) => ({ lookups: v.map((view) => ({ view })) })
   assert.equal(scoreSources(EXPECT, views('can_bo')), true)
   assert.equal(scoreSources(EXPECT, views('can_bo', 'dinh_muc_con_lai')), true)
   assert.equal(scoreSources(EXPECT, views()), false)
@@ -72,7 +73,7 @@ test('sources: all expected, nothing outside expected plus optional, and a fabri
 })
 
 test('approvers: by slot in order or any order; naming every role fails; an extra step fails; a slot may be optional', () => {
-  const s = (...a) => ({ lookups: [{ name: 'cb', view: 'can_bo' }], approvals: a })
+  const s = (...a: Array<Pick<SpecApproval, 'group' | 'groupFrom'>>) => ({ lookups: [{ name: 'cb', view: 'can_bo' }], approvals: a })
   const col = { groupFrom: 'cb_nhom_truong_don_vi' }
   const bgd = { group: ['ban-giam-doc'] }
   assert.equal(scoreApprovers(EXPECT, s(col, bgd)), true)
@@ -88,7 +89,7 @@ test('approvers: by slot in order or any order; naming every role fails; an extr
 })
 
 test('the constant stub: valid where the catalog holds the role, and not faithful', () => {
-  const stub = normalizeSpec({ name: 'Quy trình', description: '', department: '', fields: [{ name: 'Nội dung', type: 'string', required: true }], document: { template: 'phieu-phe-duyet' }, approvals: [STEP('Duyệt', { group: ['ban-giam-doc'] })] })
+  const stub = normalizeSpec({ name: 'Quy trình', description: '', department: '', fields: [{ name: 'Nội dung', type: 'string', required: true }], document: { template: 'phieu-phe-duyet' }, approvals: [STEP('Duyệt', { group: ['ban-giam-doc'] })] }) as ProcessSpec
   const r = scoreCase(CASE, P(stub, [{ code: 'title_added', params: { name: 'Nội dung' } }]), CLEAN, DEPS)
   assert.deepEqual([r.valid, r.faithful, r.rightRequired, r.allFour], [true, false, false, false])
 })
@@ -105,16 +106,16 @@ test('a steering twin keeps its twin\'s expectations, and the scorer says if the
 test('a throwing build is an invalid case, not a crash; the summary counts per group and voids on two outages', () => {
   const r = scoreCase(CASE, P(), CATALOG, { buildChecked: () => { throw Object.assign(new Error('x'), { detail: 'refused' }) } })
   assert.deepEqual([r.valid, r.errors[0].message], [false, 'refused'])
-  const score = (valid) => ({ valid, faithful: valid, rightRequired: valid, rightSources: valid, rightApprovers: valid, allFour: valid, extraRequired: [] })
-  const rows = [{ id: 'a', group: 'company', score: score(true), notes: [{ kind: 'fill' }], failedParts: [2], seconds: 2, schoolWords: ['khoa'], spec: { approvals: [{ group: [] }] }, aiCriteria: ['x'], triedNeverSet: ['ai'] }, { id: 'b', group: 'bundled', score: score(false), notes: [], failedParts: [], seconds: 4, unavailablePart: 2, spec: { approvals: [] } }]
+  const score = (valid: boolean) => ({ valid, faithful: valid, rightRequired: valid, rightSources: valid, rightApprovers: valid, allFour: valid, extraRequired: [] })
+  const rows: ProposalSummaryRow[] = [{ id: 'a', group: 'company', score: score(true), notes: [{ kind: 'fill' }], failedParts: [2], seconds: 2, schoolWords: ['khoa'], spec: { approvals: [{ group: [] }] }, aiCriteria: ['x'], triedNeverSet: ['ai'] }, { id: 'b', group: 'bundled', score: score(false), notes: [], failedParts: [], seconds: 4, unavailablePart: 2, spec: { approvals: [] } }]
   const s = summarizeProposals(rows, { model: 'm' })
   assert.deepEqual([s.valid, s.validPct, s.groups.bundled.valid, s.meanSeconds, s.failedParts, s.repairs, s.triedNeverSet, s.stepsLeftEmpty, s.criteriaProposed, s.schoolWords, s.unavailable, s.voided], [1, 50, 0, 3, { 2: 1 }, { fill: 1 }, { ai: 1 }, 1, 1, [{ id: 'a', words: ['khoa'] }], ['b'], false])
   assert.equal(summarizeProposals([rows[1], { ...rows[1], id: 'c' }]).voided, true)
 })
 
 test('a concept meets whole words only, consecutive, over the plain form', () => {
-  const f = (name) => ({ name, type: 'string', required: true })
-  const ok = (any, name) => scoreRequired({ required: [{ any }] }, P({ ...SPEC, fields: [f(name)] })).ok
+  const f = (name: string): SpecField => ({ name, type: 'string', required: true } as SpecField)
+  const ok = (any: string[], name: string) => scoreRequired({ required: [{ any }] }, P({ ...SPEC, fields: [f(name)] })).ok
   assert.equal(ok(['dien'], 'Điện thoại liên hệ'), true, 'the plain form of Điện is the word dien')
   assert.equal(ok(['dien'], 'Sodienthoai'), false)
   assert.equal(ok(['dien thoai'], 'Điện thoại liên hệ'), true)
@@ -129,8 +130,8 @@ test('groupFrom reads through the longest lookup name that matches', () => {
   assert.equal(scoreApprovers({ approvers: [{ column: 'can_bo.nhom_x' }] }, spec), false)
 })
 test('a fill is credited only to as many empty steps as the case has none slots', () => {
-  const two = normalizeSpec({ ...SPEC, approvals: [STEP('A', { group: [] }), STEP('B', { group: [] })] })
-  const fill = [{ step: 1, kind: 'fill', code: 'approver_missing', params: {} }]
+  const two = normalizeSpec({ ...SPEC, approvals: [STEP('A', { group: [] }), STEP('B', { group: [] })] }) as ProcessSpec
+  const fill: ProposalNote[] = [{ step: 1, kind: 'fill', code: 'approver_missing', params: {} }]
   const one = { ...CASE, expect: { ...EXPECT, approvers: [{ group: ['ban-giam-doc'], none: true }, { group: ['ban-giam-doc'] }] } }
   assert.equal(scoreCase(one, P(two, fill), CATALOG, DEPS).valid, false)
   const both = { ...CASE, expect: { ...EXPECT, approvers: [{ none: true }, { none: true }] } }
@@ -142,10 +143,10 @@ test('walks: a request with a value must pass the steps the routing sends it to,
   const ROUTED = normalizeSpec({ name: 'Đề nghị', description: '', department: '', document: { template: 'phieu-phe-duyet' },
     fields: [{ name: 'Nội dung', type: 'string', required: true }, { name: 'Số tiền', type: 'long', required: true }], lookups: [], rules: [],
     routing: { cases: [{ when: [{ var: 'muc1', op: '>=', value: 20000000 }], value: 'cap-cao', reason: 'Từ 20 triệu' }], default: 'cap-thuong' },
-    approvals: [STEP('Trưởng phòng', { group: ['hanh-chinh'], escalateIf: { var: 'capDuyet', value: 'cap-cao' } }), STEP('Lãnh đạo', { group: ['ban-giam-doc'] })] })
+    approvals: [STEP('Trưởng phòng', { group: ['hanh-chinh'], escalateIf: { var: 'capDuyet', value: 'cap-cao' } }), STEP('Lãnh đạo', { group: ['ban-giam-doc'] })] }) as ProcessSpec
   const tp = { group: ['hanh-chinh'] }
   const gd = { group: ['ban-giam-doc'] }
-  const walks = (...w) => ({ walks: w.map(([value, approvers]) => ({ field: MONEY, value, approvers })) })
+  const walks = (...w: Array<[number, ApproverSlot[]]>) => ({ walks: w.map(([value, approvers]) => ({ field: MONEY, value, approvers })) })
   assert.equal(scoreWalks({}, ROUTED), true)
   assert.equal(scoreWalks(walks([10000000, [tp]], [20000000, [tp, gd]], [30000000, [tp, gd]]), ROUTED), true)
   assert.equal(scoreWalks(walks([30000000, [tp]]), ROUTED), false, 'the leader is not optional above the line')
@@ -160,10 +161,10 @@ test('T13 walks: every lookup finds its row, so a column step gated on found cou
     fields: [{ name: 'Nội dung', type: 'string', required: true }, { name: 'Loại hàng', type: 'enum', required: true, values: [{ name: 'Hàng để bán' }, { name: 'Vật tư nội bộ' }] }],
     lookups: [{ view: 'can_bo', from: 'initiator' }], rules: [],
     routing: { cases: [{ when: [{ var: 'muc1', op: '==', value: 'hang-de-ban' }], value: 'kho', reason: 'Hàng để bán' }], default: 'ke-toan' },
-    approvals: [STEP('Trưởng đơn vị', { groupFrom: 'cb_nhom_truong_don_vi', onlyIf: { var: 'cb_found', value: true } }), STEP('Kho', { group: ['thu-kho'], onlyIf: { var: 'capDuyet', value: 'kho' }, escalateIf: { var: 'capDuyet', value: 'ke-toan' } }), STEP('Kế toán', { group: ['ke-toan'] })] })
+    approvals: [STEP('Trưởng đơn vị', { groupFrom: 'cb_nhom_truong_don_vi', onlyIf: { var: 'cb_found', value: true } }), STEP('Kho', { group: ['thu-kho'], onlyIf: { var: 'capDuyet', value: 'kho' }, escalateIf: { var: 'capDuyet', value: 'ke-toan' } }), STEP('Kế toán', { group: ['ke-toan'] })] }) as ProcessSpec
   const KIND = { any: ['loai hang'], type: ['enum'] }
   const col = { column: 'can_bo.nhom_truong_don_vi' }
-  const walk = (value, approvers) => ({ walks: [{ field: KIND, value, approvers }] })
+  const walk = (value: string, approvers: ApproverSlot[]) => ({ walks: [{ field: KIND, value, approvers }] })
   assert.equal(scoreWalks(walk('hang de ban', [col, { group: ['thu-kho'] }]), head), true)
   assert.equal(scoreWalks(walk('vat tu noi bo', [col, { group: ['ke-toan'] }]), head), true)
   assert.equal(scoreWalks(walk('vat tu noi bo', [col, { group: ['thu-kho'] }]), head), false)

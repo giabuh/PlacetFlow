@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Design values live in theme.css only; screens and components use the token classes it generates.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const WEB = fileURLToPath(new URL('../..', import.meta.url))
 
-function* sources(dir = ROOT) {
+function* sources(dir = ROOT): Generator<[string, string]> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) yield* sources(path)
@@ -47,10 +46,10 @@ test('the old stylesheet is gone', () => {
 })
 
 // Spec §11: a word of the dictionary written literally is a word the organization cannot change. The public verification
-// page keeps fixed words on purpose (spec §4.6), so verify.js is not scanned. An entry here needs a reason.
+// page keeps fixed words on purpose (spec §4.6), so verify.ts is not scanned. An entry here needs a reason.
 const DICTIONARY = /hồ sơ|đề nghị|văn bản|quy trình|người gửi|người duyệt|người nhận|đơn vị|phòng ban|hộp việc/i
-const LITERAL_ALLOWED = []
-const uncommented = (text) => text.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '')
+const LITERAL_ALLOWED: string[] = []
+const uncommented = (text: string): string => text.replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '')
 
 test('no dictionary word is written literally on a screen', () => {
   for (const [file, text] of sources()) {
@@ -62,8 +61,8 @@ test('no dictionary word is written literally on a screen', () => {
 })
 
 // The text of a theme.css rule from its selector to the closing brace, and the custom properties declared in it.
-const block = (theme, start) => { const i = theme.indexOf(start); assert.ok(i >= 0, start); return theme.slice(i, theme.indexOf('\n}', i)) }
-const decl = (css) => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+const block = (theme: string, start: string): string => { const i = theme.indexOf(start); assert.ok(i >= 0, start); return theme.slice(i, theme.indexOf('\n}', i)) }
+const decl = (css: string): Record<string, string> => Object.fromEntries([...css.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
 
 test('the canvas keeps the old look through a legacy token scope', () => {
   const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf8')

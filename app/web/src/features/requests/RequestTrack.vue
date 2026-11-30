@@ -2,9 +2,10 @@
 <!-- Tracking of one request (`id` is its processInstanceId): steps done, the current one and those left, and the
      milestones so far. Loads its own timeline; a refusal (403) or an unknown id (404) shows in the shared error. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, inject, watch, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.ts'
+import { ref, inject, watch, onBeforeUnmount, type PropType } from 'vue'
+import type { RequestTimelineResponse, TimelineSeal } from '../../../../server/requests/types.ts'
+import type { PlannedStep, StepProgress } from '../../../../server/workflow/types.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
 import { toneOf, requestStatus } from '../../ui/status.ts'
@@ -19,31 +20,39 @@ import { waitingLine } from './waiting.ts'
 import { sealBadge, sealsByStep, unmatchedSeals, decisionLabel } from '../ekg/hop-den.ts'
 import { openBlob, pdfFilename, saveBlob } from '../documents/pdf.ts'
 
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+type TrackStep = Omit<PlannedStep, 'decision'> & { decision?: 'duyet' | 'tu-choi' | 'bo-sung' }
+type TimelineView = Omit<RequestTimelineResponse, 'title' | 'process' | 'steps'> & {
+  title?: string
+  process?: string
+  steps: TrackStep[]
+}
+
 // leader: the black box answers leaders and process admins only, so only they get the link to a seal.
-const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function, default: api } })
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
+const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
 const paperIssuedAt = () => timeline.value?.events?.findLast?.((e) => e.text?.startsWith('Đã cấp'))?.at ?? timeline.value?.events?.at(-1)?.at
 // The holder's paper opens or downloads here: the Văn bản page is for the groups that issue papers.
 const openPaper = () => run('Đang mở PDF…', async () => {
-  openBlob(await props.callApi(`/documents/${timeline.value.documentId}/pdf`))
+  openBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`))
 })
 const downloadPaper = () => run('Đang tải PDF…', async () => {
-  saveBlob(await props.callApi(`/documents/${timeline.value.documentId}/pdf`), pdfFilename(timeline.value.documentId, paperIssuedAt()))
+  saveBlob(await props.callApi<Blob>(`/documents/${timeline.value!.documentId}/pdf`), pdfFilename(timeline.value!.documentId, paperIssuedAt()))
 })
 
-const timeline = ref(null)
+const timeline = ref<TimelineView | null>(null)
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
 
 // A new id clears the page; "Làm mới" keeps the last good timeline on screen, also when the reload fails. A failure
 // for an id the route has already left (or after the page closed) is dropped, so its error never shows on another page.
-function load(fresh) {
+function load(fresh: boolean) {
   const id = props.id
   if (fresh) timeline.value = null
   run('Đang tải…', async () => {
     try {
-      const found = await props.callApi(`/requests/${encodeURIComponent(id)}/timeline`)
+      const found = await props.callApi<RequestTimelineResponse>(`/requests/${encodeURIComponent(id)}/timeline`) as TimelineView
       if (props.id === id) timeline.value = found
     } catch (e) {
       if (mounted && props.id === id) throw e
@@ -51,18 +60,18 @@ function load(fresh) {
   })
 }
 watch(() => props.id, () => load(true), { immediate: true })
-watch(inject(RELOAD), () => load(false))
+watch(inject(RELOAD)!, () => load(false))
 
 // The way back to the list. App.vue clears the shared error on the route change, so a 403/404 of this request does not
 // follow the user; the run keeps the busy lock while the page changes (the button is disabled while busy).
 const back = () => run('Đang mở…', async () => navigate('mine'))
 
 // While an automated step runs, progress may come with no position yet.
-const hasProgress = (p) => p?.at != null && p?.of != null
-// The seals sit beside the done steps they belong to (hop-den.js sealsByStep), as a line of badges under the steps.
-const sealed = (found) => sealsByStep(found.steps, found.seals).map((seal, i) => seal && { seal, step: found.steps[i] }).filter(Boolean)
-const orphans = (found) => unmatchedSeals(found.steps, found.seals)
-const hasStepSupplement = (found) => Boolean(found.taskId && found.steps.some((s) => s.state === 'current'))
+const hasProgress = (p: StepProgress | null | undefined): p is StepProgress => p?.at != null && p?.of != null
+// The seals sit beside the done steps they belong to (hop-den.ts sealsByStep), as a line of badges under the steps.
+const sealed = (found: TimelineView) => sealsByStep(found.steps, found.seals).map((seal, i) => seal && { seal, step: found.steps[i] }).filter(Boolean) as { seal: TimelineSeal; step: TrackStep }[]
+const orphans = (found: TimelineView): TimelineSeal[] => unmatchedSeals(found.steps, found.seals)
+const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found.steps.some((s) => s.state === 'current'))
 </script>
 
 <template>

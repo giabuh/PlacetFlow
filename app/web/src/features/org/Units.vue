@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Units and their approvers for quan-tri-he-thong (App.vue, and the BFF again): list, add, rename, pick 0 to 10 approvers. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount } from 'vue'
+import type { UnitApprover, UnitsResponse, UnitSummary, UserListRow, UsersResponse } from '../../../../server/org/types.ts'
 import { api } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
 import { RUN, RELOAD } from '../../core/run.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
@@ -19,15 +20,15 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 
 defineProps({ busy: String })
-const run = inject(RUN)
+const run = inject(RUN)!
 
 const MAX_APPROVERS = 10
-const rows = ref([])
+const rows = ref<UnitSummary[]>([])
 const fallback = ref('')
 const loaded = ref(false)
 
 const load = () => run('Đang tải…', async () => {
-  const answer = await api('/units')
+  const answer = await api<UnitsResponse>('/units')
   rows.value = answer.rows
   fallback.value = answer.fallback
   loaded.value = true
@@ -41,17 +42,17 @@ const columns = computed(() => [
 ])
 
 // --- add / edit ---
-const form = reactive({ ma: '', ten: '', approvers: [] })
-const unit = ref(null) // the row being edited
-const editing = ref(null) // 'add' | 'edit' | null
+const form = reactive<{ ma: string; ten: string; approvers: UnitApprover[] }>({ ma: '', ten: '', approvers: [] })
+const unit = ref<UnitSummary | null>(null) // the row being edited
+const editing = ref<'add' | 'edit' | null>(null) // 'add' | 'edit' | null
 const formError = ref('')
 const q = ref('')
-const found = ref([])
+const found = ref<UserListRow[]>([])
 
 const lockReason = computed(() => {
   const u = unit.value
   if (!u?.locked) return ''
-  const why = { system: 'là vai trò hệ thống', unsupported: 'có mã không hỗ trợ' }[u.locked]
+  const why = ({ system: 'là vai trò hệ thống', unsupported: 'có mã không hỗ trợ' } as Record<string, string | undefined>)[u.locked]
     ?? `dùng chung với ${t('donVi')} ${rows.value.find((r) => r !== u && r.role === u.role)?.ten ?? 'khác'}`
   return `Vai trò duyệt của ${t('donVi')} này ${why}; đổi người giữ vai trò này ở trang Người dùng.`
 })
@@ -59,7 +60,7 @@ const locked = computed(() => !!unit.value?.locked)
 const full = computed(() => form.approvers.length >= MAX_APPROVERS)
 const choices = computed(() => found.value.filter((u) => !form.approvers.some((a) => a.id === u.id)))
 
-function openForm(row) {
+function openForm(row?: UnitSummary) {
   unit.value = row ?? null
   Object.assign(form, { ma: row?.ma ?? '', ten: row?.ten ?? '', approvers: row ? row.approvers.map((a) => ({ ...a })) : [] })
   q.value = ''
@@ -77,35 +78,35 @@ const lookup = debounce(async () => {
   const text = q.value.trim()
   if (!text) { found.value = []; return }
   try {
-    const answer = await api(`/users?${new URLSearchParams({ q: text })}`)
+    const answer = await api<UsersResponse>(`/users?${new URLSearchParams({ q: text })}`)
     if (mine === latest) found.value = answer.rows
   } catch (e) {
-    if (mine === latest) { found.value = []; formError.value = e.message }
+    if (mine === latest) { found.value = []; formError.value = (e as Error).message }
   }
 }, 300)
-const add = (u) => {
+const add = (u: UserListRow) => {
   form.approvers.push({ id: u.id, username: u.username, name: `${u.lastName ?? ''} ${u.firstName ?? ''}`.trim() || u.username, enabled: u.enabled })
   q.value = ''
   found.value = []
 }
-const remove = (id) => { form.approvers = form.approvers.filter((a) => a.id !== id) }
+const remove = (id: string) => { form.approvers = form.approvers.filter((a) => a.id !== id) }
 
 const save = () => run('Đang lưu…', async () => {
   const adding = editing.value === 'add'
-  const body = { ten: form.ten.trim() }
+  const body: { ten: string; ma?: string; approvers?: string[] } = { ten: form.ten.trim() }
   if (adding && form.ma.trim()) body.ma = form.ma.trim()
   if (!locked.value) body.approvers = form.approvers.map((a) => a.id)
   try {
-    await (adding ? api('/units', { method: 'POST', body }) : api(`/units/${encodeURIComponent(unit.value.ma)}`, { method: 'PUT', body }))
+    await (adding ? api('/units', { method: 'POST', body }) : api(`/units/${encodeURIComponent(unit.value!.ma)}`, { method: 'PUT', body }))
   } catch (e) {
-    if (adding && e.status === 502) { // created, approvers not saved: saving again would add a duplicate
+    if (adding && (e as ApiError).status === 502) { // created, approvers not saved: saving again would add a duplicate
       editing.value = null
-      toast({ title: e.message, tone: 'bad' })
+      toast({ title: (e as Error).message, tone: 'bad' })
       await load()
       return
     }
-    formError.value = e.message
-    if (e.status === 502 || e.status === 404) await load() // a partial save or a unit gone: show what is there now
+    formError.value = (e as Error).message
+    if ((e as ApiError).status === 502 || (e as ApiError).status === 404) await load() // a partial save or a unit gone: show what is there now
     return
   }
   editing.value = null
@@ -115,7 +116,7 @@ const save = () => run('Đang lưu…', async () => {
 
 onMounted(load)
 onBeforeUnmount(lookup.cancel)
-watch(inject(RELOAD), load)
+watch(inject(RELOAD)!, load)
 </script>
 
 <template>

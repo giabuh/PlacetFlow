@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import type { FastifyInstance } from 'fastify'
 import { classifyAzp, authKind } from '../infra/platform.ts'
+import type { AuthUser } from '../infra/platform.ts'
 import { buildApp } from '../index.ts'
 import { HttpError } from '../errors.ts'
 
@@ -26,16 +28,16 @@ test('only /api/plugin/ takes plugin tokens', () => {
 })
 
 // The stubs mimic the real verifiers' decision on a token kind; the hook must pick the right one per path.
-async function fixture(t) {
-  const calls = []
-  const kindOf = (h) => (h === 'Bearer plugin' ? 'plugin' : h === 'Bearer user' ? 'user' : null)
+async function fixture(t: TestContext) {
+  const calls: string[] = []
+  const kindOf = (h: string | undefined) => (h === 'Bearer plugin' ? 'plugin' : h === 'Bearer user' ? 'user' : null)
   const app = await buildApp({ logger: false, bffToken: async () => 'svc',
-    verifyUser: async (h) => { calls.push('user'); const k = kindOf(h); if (!k) throw new HttpError(401, 'Chưa đăng nhập'); if (k === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này'); return { username: 'u', roles: [], token: 'x' } },
+    verifyUser: async (h) => { calls.push('user'); const k = kindOf(h); if (!k) throw new HttpError(401, 'Chưa đăng nhập'); if (k === 'plugin') throw new HttpError(403, 'Tài khoản plugin không được gọi API này'); return { username: 'u', roles: [], token: 'x' } as unknown as AuthUser },
     verifyPlugin: async (h) => { calls.push('plugin'); const k = kindOf(h); if (!k) throw new HttpError(401, 'Chưa đăng nhập'); if (k === 'user') throw new HttpError(403, 'Chỉ plugin mới được gọi API này'); return { pluginId: 'p', clientId: 'plugin-p', token: 'x' } } })
   t.after(() => app.close())
   return { app, calls }
 }
-const get = (app, url, token) => app.inject({ method: 'GET', url, headers: token ? { authorization: `Bearer ${token}` } : {} })
+const get = (app: FastifyInstance, url: string, token?: string) => app.inject({ method: 'GET', url, headers: token ? { authorization: `Bearer ${token}` } : {} })
 
 test('a plugin token on a user route is 403 with the Vietnamese message', async (t) => {
   const { app } = await fixture(t)

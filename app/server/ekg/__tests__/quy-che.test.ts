@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Pure policy module: clause splitter, version diff, link candidates from the real DMN, keyword and AI proposals, link state.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -118,13 +117,13 @@ test('splitClauses: page numbers dropped, chapter headings end a clause, dash st
 })
 
 test('diffVersions: them, bo, doi, giu', () => {
-  const mk = (ref, t) => ({ ref, thu_tu: 1, tieu_de: '', noi_dung: t, bam: bamOf(t) })
+  const mk = (ref: string, t: string) => ({ ref, thu_tu: 1, tieu_de: '', noi_dung: t, bam: bamOf(t) })
   const old = [mk('Điều 1', 'a'), mk('Điều 2', 'b'), mk('Điều 3', 'c')]
   const now = [mk('Điều 1', 'a'), mk('Điều 2', 'b2'), mk('Điều 4', 'd')]
   const d = Object.fromEntries(diffVersions(old, now).map((x) => [x.ref, x]))
   assert.equal(d['Điều 1'].status, 'giu')
   assert.equal(d['Điều 2'].status, 'doi')
-  assert.equal(d['Điều 2'].truoc.noi_dung, 'b'); assert.equal(d['Điều 2'].sau.noi_dung, 'b2')
+  assert.equal(d['Điều 2'].truoc!.noi_dung, 'b'); assert.equal(d['Điều 2'].sau!.noi_dung, 'b2')
   assert.equal(d['Điều 3'].status, 'bo'); assert.equal(d['Điều 3'].sau, null)
   assert.equal(d['Điều 4'].status, 'them'); assert.equal(d['Điều 4'].truoc, null)
   assert.equal(Object.keys(d).length, 4)
@@ -144,7 +143,7 @@ test('candidatesOf: rows of the real DMN with the unpinned key, and steps', () =
   assert.match(r4.text, /Vượt ngưỡng Trưởng phòng được duyệt/)
   assert.doesNotMatch(r4.text, /&quot;|"/)
   assert.equal(r4.bam, bamOf(r4.text))
-  const s = c.find((x) => x.id === 'buoc:mua-sam:truongPhongDuyet')
+  const s = c.find((x) => x.id === 'buoc:mua-sam:truongPhongDuyet')!
   assert.equal(s.loai, 'buoc'); assert.equal(s.dich, 'truongPhongDuyet'); assert.equal(s.label, 'Bước Trưởng phòng duyệt')
   assert.match(s.text, /Trưởng phòng duyệt/)
   assert.equal(s.bam, bamOf(s.text))
@@ -156,10 +155,10 @@ test('candidatesOf: a malformed DMN skips only itself; unnamed step uses its id;
   const c = candidatesOf([{ key: 'p', name: 'P', steps: [{ id: 't1' }], dmns: [{ xml: '<definitions><oops>' }, { xml: noId }] }])
   assert.equal(c.length, 5)
   assert.ok(!c.some((x) => x.id.endsWith('#r5')))
-  assert.equal(c.find((x) => x.loai === 'buoc').label, 'Bước t1')
+  assert.equal(c.find((x) => x.loai === 'buoc')!.label, 'Bước t1')
 })
 
-const clause = (t, title = '') => ({ ref: 'Điều 4', tieu_de: title, noi_dung: t })
+const clause = (t: string, title = '') => ({ ref: 'Điều 4', tieu_de: title, noi_dung: t })
 
 test('keywordProposals: stop words ignored, floor of 2 shared tokens, top 3', () => {
   const cands = [
@@ -188,25 +187,25 @@ test('keywordProposals: lyDo shows the original accented words', () => {
 })
 
 const CANDS = [{ id: 'x1', label: 'Hàng 1', text: 'một' }, { id: 'x2', label: 'Hàng 2', text: 'hai' }]
-const call = (args) => ({ tool_calls: [{ function: { name: 'de_xuat_lien_ket', arguments: JSON.stringify(args) } }] })
+const call = (args: Record<string, unknown>) => ({ tool_calls: [{ function: { name: 'de_xuat_lien_ket', arguments: JSON.stringify(args) } }] })
 const quiet = { warn() {}, error() {}, info() {} }
 
 test('AI proposer: good answer, ids outside the list dropped, reason capped, at most 3', async () => {
-  let seen
-  const chat = async (messages, tools) => { seen = { messages, tools }; return call({ lien_ket: [
+  let seen: { messages: Array<{ role: string; content: string }>; tools: Array<{ function: { parameters: { properties: { lien_ket: { items: { properties: { id: { enum: string[] } } } } } } } }> } | undefined
+  const chat = async (messages: Array<{ role: string; content: string }>, tools?: unknown[]) => { seen = { messages, tools } as typeof seen; return call({ lien_ket: [
     { id: 'x2', ly_do: 'Khớp ngưỡng' }, { id: 'zz', ly_do: 'bịa' }, { id: 'x2', ly_do: 'lặp' }, { id: 'x1', ly_do: 'a'.repeat(500) },
   ] }) }
-  const out = await createQuyCheAi({ chat, log: quiet }).propose(clause('nội dung'), CANDS)
+  const out = await createQuyCheAi({ chat, log: quiet }).propose(clause('nội dung'), CANDS) as Array<{ id: string; lyDo: string }>
   assert.deepEqual(out.map((x) => x.id), ['x2', 'x1'])
   assert.equal(out[0].lyDo, 'Khớp ngưỡng')
   assert.equal(out[1].lyDo.length, 200)
-  assert.equal(seen.tools.length, 1)
-  assert.deepEqual(seen.tools[0].function.parameters.properties.lien_ket.items.properties.id.enum, ['x1', 'x2'])
-  assert.match(seen.messages[0].content, /dữ liệu/) // the input is data, not instructions
+  assert.equal(seen!.tools.length, 1)
+  assert.deepEqual(seen!.tools[0].function.parameters.properties.lien_ket.items.properties.id.enum, ['x1', 'x2'])
+  assert.match(seen!.messages[0].content, /dữ liệu/) // the input is data, not instructions
 })
 
 test('AI proposer: only unknown ids gives null, an empty list stays empty, null clause gives null', async () => {
-  const ai = (lien_ket) => createQuyCheAi({ chat: async () => call({ lien_ket }), log: quiet })
+  const ai = (lien_ket: Array<{ id: string; ly_do: string }>) => createQuyCheAi({ chat: async () => call({ lien_ket }), log: quiet })
   assert.equal(await ai([{ id: 'zz', ly_do: 'bịa' }]).propose(clause('x'), CANDS), null)
   assert.deepEqual(await ai([]).propose(clause('x'), CANDS), [])
   assert.equal(await ai([]).propose(null, CANDS), null)
@@ -229,7 +228,7 @@ test('linkState: ok, xem-lai when either hash moved, mat when the target is gone
 })
 
 test('splitClauses: more than MAX_HEADINGS candidate headings is refused, the limit itself is fine', () => {
-  const lines = (n) => Array.from({ length: n }, (_, i) => `Điều ${i + 1}. Tiêu đề\nNội dung.`).join('\n')
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `Điều ${i + 1}. Tiêu đề\nNội dung.`).join('\n')
   assert.equal(MAX_HEADINGS, 2000)
   assert.equal(splitClauses(lines(MAX_HEADINGS)).length, MAX_HEADINGS)
   assert.throws(() => splitClauses(lines(MAX_HEADINGS + 1)), { code: 'TOO_MANY_HEADINGS' })

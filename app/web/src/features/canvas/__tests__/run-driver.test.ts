@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createRunDriver } from '../model/run-driver.ts'
+import { createRunDriver, type RunDriverEdge, type RunDriverEnv, type RunDriverState } from '../model/run-driver.ts'
+import type { Box, CanvasPoint, Viewport } from '../model/types.ts'
 
 const steps = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: null }]
-const BOX = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 } }
+const BOX: Record<string, Box> = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 } }
 
 // A manual clock: run(ms) advances 10 ms frames, firing the queued raf callback and due timers.
-function rig(over = {}) {
+function rig(over: Partial<RunDriverEnv<number>> = {}) {
   let t = 0
-  let cb = null
-  const timers = []
-  const log = { views: [], dots: [], states: [], times: [] }
-  let view = { x: 0, y: 0, zoom: 1 }
-  const env = {
+  let cb: (() => void) | null = null
+  const timers: ({ at: number; fn: () => void } | null)[] = []
+  const log = { views: [] as Viewport[], dots: [] as (CanvasPoint | null)[], states: [] as RunDriverState[], times: [] as number[] }
+  let view: Viewport = { x: 0, y: 0, zoom: 1 }
+  const env: RunDriverEnv<number> = {
     getView: () => view, setView: (v) => { view = v; log.views.push(v); log.times.push(t) },
     canvas: () => ({ width: 1000, height: 600 }), fitZoom: () => 0.3,
     edge: (id) => (id === 'e1' ? { length: 900, at: (p) => ({ x: 96 + p * 300, y: 48 }), box: { x0: 96, y0: 40, x1: 400, y1: 56 } } : null),
@@ -24,14 +24,14 @@ function rig(over = {}) {
     setTimeout: (fn, ms) => timers.push({ at: t + ms, fn }) - 1, clearTimeout: (i) => { timers[i] = null },
     ...over,
   }
-  const run = (ms) => {
+  const run = (ms: number) => {
     for (let i = 0; i < ms / 10; i++) {
       t += 10
       const f = cb; cb = null; f?.()
       timers.forEach((x, k) => { if (x && x.at <= t) { timers[k] = null; x.fn() } })
     }
   }
-  const lag = (ms) => { t += ms; const f = cb; cb = null; f?.() } // one frame that arrives late
+  const lag = (ms: number) => { t += ms; const f = cb; cb = null; f?.() } // one frame that arrives late
   return { d: createRunDriver(env), run, lag, log, view: () => view, pending: () => cb !== null || timers.some(Boolean) }
 }
 
@@ -39,7 +39,7 @@ test('the dot rides the edge while the player travels, and the camera follows it
   const { d, run, log } = rig()
   d.start(steps)
   run(450 + 500)
-  const dot = log.dots.filter(Boolean).at(-1)
+  const dot = log.dots.filter(Boolean).at(-1)!
   assert.ok(dot.x > 96 && dot.x < 396, 'between the two blocks')
   assert.ok(log.views.length > 0, 'the camera moved')
 })
@@ -59,13 +59,13 @@ test('at the end it holds one second, then glides to the visited path below the 
   const { d, run, log } = rig()
   d.start(steps)
   run(450 + 1000 + 450 + 600) // pulse, travel, pulse on b
-  assert.equal(log.states.at(-1).done, true)
+  assert.equal(log.states.at(-1)!.done, true)
   const n = log.views.length
   run(900)
   const following = log.views.length
   assert.ok(following > n, 'still following the dot during the first part of the hold')
   run(3000)
-  const v = log.views.at(-1)
+  const v = log.views.at(-1)!
   assert.ok(v.zoom <= 1 && v.zoom >= 0.6)
 })
 
@@ -91,33 +91,33 @@ test('pause, step and speed reach the player', () => {
   const { d, run, log } = rig()
   d.start(steps, { step: true })
   run(600)
-  assert.equal(log.states.at(-1).stepMode, true)
+  assert.equal(log.states.at(-1)!.stepMode, true)
   d.setSpeed(2)
-  assert.equal(log.states.at(-1).speed, 2)
+  assert.equal(log.states.at(-1)!.speed, 2)
   d.pause()
-  assert.equal(log.states.at(-1).paused, true)
+  assert.equal(log.states.at(-1)!.paused, true)
 })
 
 // Frames that would run if anything were still queued.
-const quiet = (r, view = r.log.views.length) => { r.run(2000); assert.equal(r.log.views.length, view); assert.ok(!r.pending(), 'no timer left') }
+const quiet = (r: ReturnType<typeof rig>, view = r.log.views.length) => { r.run(2000); assert.equal(r.log.views.length, view); assert.ok(!r.pending(), 'no timer left') }
 
 test('stop during the one-second hold: no glide, no timer afterwards, and the state says done', () => {
   const r = rig()
   r.d.start(steps)
   r.run(450 + 1000 + 450 + 600)
-  assert.equal(r.log.states.at(-1).done, true)
+  assert.equal(r.log.states.at(-1)!.done, true)
   r.d.stop()
   quiet(r)
-  assert.deepEqual([r.log.states.at(-1).done, r.log.states.at(-1).stepMode], [true, false])
+  assert.deepEqual([r.log.states.at(-1)!.done, r.log.states.at(-1)!.stepMode], [true, false])
 })
 
 test('stop mid-run reports done and step mode off, so the step keys stand down', () => {
   const r = rig()
   r.d.start(steps, { step: true })
   r.run(600)
-  assert.equal(r.log.states.at(-1).stepMode, true)
+  assert.equal(r.log.states.at(-1)!.stepMode, true)
   r.d.stop()
-  assert.deepEqual([r.log.states.at(-1).done, r.log.states.at(-1).stepMode], [true, false])
+  assert.deepEqual([r.log.states.at(-1)!.done, r.log.states.at(-1)!.stepMode], [true, false])
   r.d.next()
   quiet(r)
 })
@@ -138,10 +138,10 @@ test('a stop with no run says nothing', () => {
 
 // Three steps along a straight row: the camera may only ever move by easing, so no frame jumps against the rest.
 test('no single frame moves the camera far more than the typical frame, across three steps', () => {
-  const geo = (x0) => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
+  const geo = (x0: number): RunDriverEdge => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
   const three = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'c', edge: null }]
-  const boxes = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
-  const r = rig({ edge: (id) => ({ e1: geo(96), e2: geo(496) }[id] ?? null), box: (id) => boxes[id] })
+  const boxes: Record<string, Box> = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
+  const r = rig({ edge: (id) => (({ e1: geo(96), e2: geo(496) } as Record<string, RunDriverEdge>)[id] ?? null), box: (id) => boxes[id] })
   r.d.start(three)
   r.run(450 * 3 + 700 * 2 + 300)
   const v = r.log.views
@@ -159,10 +159,10 @@ test('no single frame moves the camera far more than the typical frame, across t
 // "Chạy lại" from the end of a run: the camera glides back to the start on the same easing, and one slow frame in the middle
 // (the page re-rendering) does not turn into a leap.
 test('restart glides back smoothly, even with one dropped frame', () => {
-  const geo = (x0) => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
+  const geo = (x0: number): RunDriverEdge => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
   const three = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'c', edge: null }]
-  const boxes = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
-  const r = rig({ edge: (id) => ({ e1: geo(96), e2: geo(496) }[id] ?? null), box: (id) => boxes[id] })
+  const boxes: Record<string, Box> = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
+  const r = rig({ edge: (id) => (({ e1: geo(96), e2: geo(496) } as Record<string, RunDriverEdge>)[id] ?? null), box: (id) => boxes[id] })
   r.d.start(three)
   r.run(450 * 3 + 700 * 2 + 300 + 4000) // to the end and through the end glide
   const before = r.log.views.length
@@ -184,18 +184,18 @@ test('restart glides back smoothly, even with one dropped frame', () => {
 })
 
 test('the end-of-run glide is a timed tween: it starts from rest and ends at the target', () => {
-  const geo = (x0) => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
+  const geo = (x0: number): RunDriverEdge => ({ length: 600, at: (p) => ({ x: x0 + p * 300, y: 48 }), box: { x0, y0: 40, x1: x0 + 300, y1: 56 } })
   const three = [{ node: 'a', edge: 'e1' }, { node: 'b', edge: 'e2' }, { node: 'c', edge: null }]
-  const boxes = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
-  const r = rig({ edge: (id) => ({ e1: geo(96), e2: geo(496) }[id] ?? null), box: (id) => boxes[id] })
+  const boxes: Record<string, Box> = { a: { x0: 0, y0: 0, x1: 96, y1: 96 }, b: { x0: 400, y0: 0, x1: 496, y1: 96 }, c: { x0: 800, y0: 0, x1: 896, y1: 96 } }
+  const r = rig({ edge: (id) => (({ e1: geo(96), e2: geo(496) } as Record<string, RunDriverEdge>)[id] ?? null), box: (id) => boxes[id] })
   r.d.start(three)
   while (!r.log.states.at(-1)?.done) r.run(10)
   const n = r.log.views.length
   const start = r.view()
   r.run(1000 + 800 + 200)
   const g = [start, ...r.log.views.slice(n)]
-  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.zoom - b.zoom) * 500)
-  const total = dist(start, g.at(-1))
+  const dist = (a: Viewport, b: Viewport) => Math.hypot(a.x - b.x, a.y - b.y, (a.zoom - b.zoom) * 500)
+  const total = dist(start, g.at(-1)!)
   const moves = g.slice(1).map((p, i) => dist(p, g[i]))
   assert.ok(total > 100, 'it really moves')
   assert.ok(moves[0] + moves[1] < 0.1 * total, `the first frames moved ${moves[0] + moves[1]} of ${total}`)

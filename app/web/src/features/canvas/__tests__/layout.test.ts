@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { autoLayout, splitEnds, backEdges, mainPath } from '../model/layout.ts'
@@ -14,10 +13,11 @@ import { build, packageFiles } from '../../../../../server/builder/build.ts'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.ts'
 import { availableTemplates } from '../../../../../server/workflow/templates.ts'
 import { ENTERPRISE_SOURCES as SOURCES } from '../../../../../test/support/test-sources.ts'
+import type { CanvasNode, CanvasNote, CanvasPoint, CanvasSize, Rect } from '../model/types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const built = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../../processes/specs/duyet-de-cuong.json', import.meta.url), 'utf8'))), SOURCES)
-const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles((built as { key?: string }).key!, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
 
 const small = () => {
   const g = newGraph({ managers: [] })
@@ -38,7 +38,7 @@ test('autoLayout gives integer positions, left-to-right edges, and is stable', (
 test('every edge of a branching acyclic graph goes left to right', () => {
   const g = newGraph({ managers: [] })
   g.nodes.pop()
-  const n = (id) => ({ ...g.nodes[1], id, size: { w: 240, h: 96 } })
+  const n = (id: string): CanvasNode => ({ ...g.nodes[1], id, size: { w: 240, h: 96 } })
   g.nodes.push(n('mid'), n('gw'), n('end2'))
   g.edges.push(
     { id: 'f1', source: 'start', port: 'out', target: 'mid', label: '' },
@@ -59,10 +59,10 @@ test('autoLayout on a bundled graph is integer, stable and covers every node exc
   for (const p of Object.values(a)) assert.ok(Number.isInteger(p.x) && Number.isInteger(p.y))
 })
 
-const note = (id, attachedTo, w = 200, h = 90) => ({ id, text: '', position: { x: 0, y: 0 }, size: { w, h }, attachedTo, linkId: null })
-const rect = (id, a, size) => ({ id, x: a[id].x, y: a[id].y, w: size.w, h: size.h })
-const body = (n) => bodySize(n)
-const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const note = (id: string, attachedTo: string | null, w = 200, h = 90): CanvasNote => ({ id, text: '', position: { x: 0, y: 0 }, size: { w, h }, attachedTo, linkId: null })
+const rect = (id: string, a: Record<string, CanvasPoint>, size: CanvasSize) => ({ id, x: a[id].x, y: a[id].y, w: size.w, h: size.h })
+const body = (n: CanvasNode) => bodySize(n)
+const hit = (a: Rect & { id?: string }, b: Rect & { id?: string }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 test('notes: attached ones sit above their block at its x, free ones in a row under all blocks, nothing overlaps', () => {
   const g = small()
@@ -72,7 +72,7 @@ test('notes: attached ones sit above their block at its x, free ones in a row un
   const notes = g.notes.map((n) => rect(n.id, a, n.size))
   for (const n of notes) for (const b of blocks) assert.ok(!hit(n, b), `${n.id} on ${b.id}`)
   for (const x of notes) for (const y of notes) if (x !== y) assert.ok(!hit(x, y), `${x.id} on ${y.id}`)
-  const end = blocks.find((b) => b.id === 'end-approved')
+  const end = blocks.find((b) => b.id === 'end-approved')!
   const [n1, n2] = notes
   assert.equal(n1.x, end.x)
   assert.equal(n1.y + n1.h + 16, end.y)
@@ -96,15 +96,15 @@ test('a graph with no notes lays out left to right on one row', () => {
 
 test('autoLayout uses the body size, not a stored node.size', () => {
   const g = small()
-  g.nodes.find((n) => n.id === 'start').size = { w: 240, h: 200 }
+  g.nodes.find((n) => n.id === 'start')!.size = { w: 240, h: 200 }
   assert.deepEqual(autoLayout(g), autoLayout(small()))
 })
 
 test('a diamond keeps its main path straight', () => {
   const g = newGraph({ managers: [] })
   g.nodes.pop()
-  const mk = (id) => ({ ...g.nodes[1], id, kind: 'revise', props: { fields: [] }, timer: null, size: { w: 96, h: 96 } })
-  g.nodes.push(mk('a'), mk('b'), mk('c'), { ...mk('d'), kind: 'branch', props: { rows: [{ id: 'r1' }], otherwise: true } })
+  const mk = (id: string): CanvasNode => ({ ...g.nodes[1], id, kind: 'revise', props: { fields: [] }, timer: null, size: { w: 96, h: 96 } }) as CanvasNode
+  g.nodes.push(mk('a'), mk('b'), mk('c'), { ...mk('d'), kind: 'branch', props: { rows: [{ id: 'r1' }], otherwise: true } } as CanvasNode)
   g.nodes.splice(1, 1)
   g.edges.push(
     { id: 'e1', source: 'start', port: 'out', target: 'd', label: '' },
@@ -116,7 +116,7 @@ test('a diamond keeps its main path straight', () => {
   const p = autoLayout(g)
   const path = mainPath(g)
   assert.deepEqual(path, ['start', 'd', 'a', 'c'])
-  const cys = path.map((id) => p[id].y + bodySize(g.nodes.find((n) => n.id === id)).h / 2)
+  const cys = path.map((id) => p[id].y + bodySize(g.nodes.find((n) => n.id === id)!).h / 2)
   assert.ok(cys.every((c) => c === cys[0]))
   assert.ok(p.b.y > p.a.y) // port otherwise sits below r1
 })
@@ -124,7 +124,7 @@ test('a diamond keeps its main path straight', () => {
 test('backEdges finds a loop closer and leaves forward edges alone', () => {
   const g = newGraph({ managers: [] })
   g.nodes.pop()
-  g.nodes.push({ ...g.nodes[0], id: 'x', kind: 'revise', props: { fields: [] }, timer: null })
+  g.nodes.push({ ...g.nodes[0], id: 'x', kind: 'revise', props: { fields: [] }, timer: null } as CanvasNode)
   g.edges.push({ id: 'f1', source: 'start', port: 'out', target: 'x', label: '' }, { id: 'f2', source: 'x', port: 'out', target: 'start', label: '' })
   assert.deepEqual([...backEdges(g)], ['f2'])
 })
@@ -132,11 +132,11 @@ test('backEdges finds a loop closer and leaves forward edges alone', () => {
 // The real "Đề nghị mua sắm" process: the mockup's checks, run on the real graph.
 const mua = (() => {
   const b = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../../processes/doanh-nghiep/specs/mua-sam.json', import.meta.url), 'utf8'))), SOURCES)
-  return canonGraph(packageToGraph({ bpmn: b.bpmn, dmns: packageFiles(b.key, b).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+  return canonGraph(packageToGraph({ bpmn: b.bpmn, dmns: packageFiles((b as { key?: string }).key!, b).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
 })()
 
 test('mua-sam: split ends are the rejected end only', () => {
-  const rejected = mua.nodes.find((n) => n.kind === 'end' && n.props.outcome === 'rejected')
+  const rejected = mua.nodes.find((n) => n.kind === 'end' && n.props.outcome === 'rejected')!
   assert.deepEqual([...splitEnds(mua)], [rejected.id])
 })
 
@@ -145,20 +145,20 @@ test('mua-sam: no overlap, port order, one main-path row, back edges go left, st
   const p = autoLayout(mua)
   assert.deepEqual(autoLayout(mua), p)
   const v = viewGraph(mua)
-  const at = (id) => p[v.nodes.find((n) => n.id === id)?.group?.nodes[0] ?? id]
+  const at = (id: string) => p[v.nodes.find((n) => n.id === id)?.group?.nodes[0] ?? id]
   const split = splitEnds(v)
   const nodes = v.nodes.filter((n) => !split.has(n.id))
   const back = backEdges(v)
-  const extra = {}
-  for (const e of v.edges) if (split.has(e.target)) extra[e.source] = (extra[e.source] ?? 0) + COPY_GAP + COPY_D + 7.4 * (v.nodes.find((n) => n.id === e.target).name?.trim() || 'Kết quả').length
+  const extra: Record<string, number> = {}
+  for (const e of v.edges) if (split.has(e.target)) extra[e.source] = (extra[e.source] ?? 0) + COPY_GAP + COPY_D + 7.4 * (v.nodes.find((n) => n.id === e.target)!.name?.trim() || 'Kết quả').length
   const boxes = nodes.map((n) => ({ id: n.id, ...at(n.id), ...layoutBox(n, PORT_LABEL(n), extra[n.id] ?? 0) }))
   for (const a of boxes) for (const b of boxes) if (a.id < b.id) assert.ok(!hit(a, b), `${a.id} on ${b.id}`)
   for (const n of nodes) {
-    const byX = {}
+    const byX: Record<number, string[]> = {}
     for (const t of new Set(v.edges.filter((e) => e.source === n.id && !back.has(e.id) && !split.has(e.target)).map((e) => e.target))) if (at(t).x > at(n.id).x) (byX[at(t).x] ??= []).push(t)
     for (const same of Object.values(byX)) for (let i = 1; i < same.length; i++) assert.ok(at(same[i]).y >= at(same[i - 1]).y, `${n.id} ports`)
   }
-  const cys = mainPath(v).filter((id) => !split.has(id)).map((id) => at(id).y + bodySize(v.nodes.find((n) => n.id === id)).h / 2)
+  const cys = mainPath(v).filter((id) => !split.has(id)).map((id) => at(id).y + bodySize(v.nodes.find((n) => n.id === id)!).h / 2)
   assert.equal(new Set(cys).size, 1)
   for (const e of v.edges) if (back.has(e.id)) assert.ok(at(e.target).x <= at(e.source).x, e.id)
 })

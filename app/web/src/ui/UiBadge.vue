@@ -1,10 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Pill for a state; the tone comes from ui/status.ts so a state has the same colour everywhere. -->
 <script setup lang="ts">
-// @ts-nocheck
 defineProps({ tone: { type: String, default: 'neutral' } })
 // Every tone has a border so `system` can differ by its dashed line, not by colour alone.
-const TONE = {
+const TONE: Record<string, string> = {
   current: 'border-blue-tint bg-blue-tint text-blue-deep',
   system: 'border-dashed border-smoke bg-paper-soft text-steel',
   good: 'border-green-tint bg-green-tint text-green',

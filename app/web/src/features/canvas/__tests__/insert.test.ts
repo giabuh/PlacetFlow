@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { newBlockOps } from '../model/blocks.ts'
 import { applyOps, connectOps } from '../model/ops.ts'
 import { insertExistingOnEdgeOps, insertOnEdgeOps, insertOnPortOps, makeRoomOps, nearestEdge, nearestFreePort, freePorts } from '../model/insert.ts'
+import type { CanvasGraph, CanvasNode, EndNode, NodeKind } from '../model/types.ts'
 
-const node = (id, kind, x, y = 0, props = {}) => ({ id, kind, name: id, position: { x, y }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null })
-const base = (nodes, edges = []) => ({
+const node = (id: string, kind: NodeKind, x: number, y = 0, props: Record<string, unknown> = {}): CanvasNode => ({ id, kind, name: id, position: { x, y }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null } as CanvasNode)
+const base = (nodes: CanvasNode[], edges: [string, string, string, string][] = []): CanvasGraph => ({
   process: { key: 'p' }, lookups: [], tables: [], screening: null, document: null, notes: [],
   nodes, edges: edges.map(([id, source, port, target]) => ({ id, source, port, target, label: '' })),
-})
-const add = (g, kind, x, y = 0) => { const { id, ops } = newBlockOps(g, kind, { x, y }); return [applyOps(g, ops), id] }
-const edgeOf = (g, source, port) => g.edges.find((e) => e.source === source && e.port === port)
-const posOf = (g, id) => g.nodes.find((n) => n.id === id).position
+} as unknown as CanvasGraph)
+const add = (g: CanvasGraph, kind: NodeKind, x: number, y = 0): [CanvasGraph, string] => { const { id, ops } = newBlockOps(g, kind, { x, y }); return [applyOps(g, ops), id] }
+const edgeOf = (g: CanvasGraph, source: string, port: string) => g.edges.find((e) => e.source === source && e.port === port)!
+const posOf = (g: CanvasGraph, id: string) => g.nodes.find((n) => n.id === id)!.position
 
 test('insert on an edge splits it and leaves the other ports free', () => {
   const g = base([node('start', 'start', 0, 0, { fields: [] }), node('fin', 'end', 320, 0, { outcome: 'approved' })], [['f1', 'start', 'out', 'fin']])
@@ -27,7 +27,7 @@ test('insert on an edge splits it and leaves the other ports free', () => {
 
 test('insert on an edge keeps the source port', () => {
   let g = base([node('start', 'start', 0, 0, { fields: [] }), node('fin', 'end', 640, 200, { outcome: 'rejected' })])
-  let ap
+  let ap: string
   ;[g, ap] = add(g, 'approval', 320)
   g = applyOps(g, connectOps(g, { source: 'start', port: 'out', target: ap }))
   g = applyOps(g, connectOps(g, { source: ap, port: 'tu-choi', target: 'fin' }))
@@ -73,7 +73,7 @@ test('insert on a port adds an end block with no ports', () => {
   const g = base([node('start', 'start', 0, 0, { fields: [] })])
   const { id, ops } = insertOnPortOps(g, { source: 'start', port: 'out' }, 'end')
   const next = applyOps(g, ops)
-  const added = next.nodes.find((n) => n.id === id)
+  const added = next.nodes.find((n) => n.id === id) as EndNode
   assert.equal(added.props.outcome, 'approved')
   assert.deepEqual(added.position, { x: 320, y: 0 })
   assert.equal(edgeOf(next, 'start', 'out').target, id)

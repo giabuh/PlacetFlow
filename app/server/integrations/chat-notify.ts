@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The PlacetFlow bot in the team chat (on when scripts/setup-chat.sh gave it a token). Every 20 seconds it reads Flowable for
 // tasks created and requests finished lately and writes one row per message into api.chat_outbox (sql/008_chat.sql),
 // then sends what is due, with retries, so a message survives Mattermost being down and goes out at most once:
@@ -24,6 +23,28 @@ import { LEADERS } from '../ekg/ban-tin.ts'
 import { readBulletin } from '../ekg/ban-tin-routes.ts'
 import { vnToday } from '../ekg/dates.ts'
 import { LEVEL_LABEL, day } from '../ekg/format.ts'
+import type { HttpError } from '../errors.ts'
+import type { KeycloakUser, RoleRow, Terms, UnitRow, WarnLogger } from '../org/types.ts'
+import type { FlowableVariable } from '../workflow/types.ts'
+import type { IdentityLink } from '../requests/types.ts'
+import type { BulletinItem, ImpactLevel } from '../ekg/types.ts'
+import type {
+  ChatDeliverRow,
+  ChatEndedInstance,
+  ChatNotifier,
+  ChatOutboxRow,
+  ChatTask,
+  ChatThreadRow,
+  ImpactLevelEntry,
+  IntegrationGw,
+  IntegrationIdp,
+  LevelsForFn,
+  MattermostChannel,
+  MattermostClient,
+  MattermostMember,
+  MattermostUser,
+  WorkTask,
+} from './types.ts'
 
 const TEAM = 'placetflow'
 // Realm role "Quản trị toàn quyền hệ thống" (demo realm only; a realm without it simply adds no one).
@@ -46,28 +67,40 @@ export const BULLETIN_AT = 7 * 60 + 30
 export const REMIND_DAYS = 7
 // Lines in one post; the rest are on the overview.
 const BULLETIN_LINES = 10
-export const vnMinutes = (ms) => Math.floor((ms + 7 * 3600_000) / 60_000) % 1440
+export const vnMinutes = (ms: number): number => Math.floor((ms + 7 * 3600_000) / 60_000) % 1440
 const enc = encodeURIComponent
-const varsOf = (list) => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
+const varsOf = (list?: FlowableVariable[]): Record<string, unknown> => Object.fromEntries((list ?? []).map((x) => [x.name, x.value]))
 
 // Text people typed (titles, reasons) must not format the post or reach everyone with @channel.
-export function plain(s, max = 200) {
+export function plain(s: unknown, max = 200): string {
   const one = String(s ?? '').replace(/\s+/g, ' ').trim()
   const cut = one.length > max ? `${one.slice(0, max - 1)}…` : one
   return cut.replace(/([\\`*_~#>|[\]()!])/g, '\\$1').replace(/@/g, '@\u200b')
 }
 
-export const channelName = (role) => String(role).toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64)
-export const retryDelay = (attempts) => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
+export const channelName = (role: string): string => String(role).toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 64)
+export const retryDelay = (attempts: number): number => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
 
 // Tasks created and requests finished since `since`, with their process variables, minus what `seen` holds ("task:<id>",
 // "end:<id>"). The chat bot and the webhook (webhook.ts) both read Flowable through it.
-export async function recentWork(gw, svc, since, seen = new Set()) {
-  const fresh = (res, kind) => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
-  const tasks = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, includeProcessVariables: true, size: 200 } }), 'task')
-  const ended = fresh(await gw(svc, '/workflow/query/historic-process-instances',
+export async function recentWork(gw: IntegrationGw, svc: string, since: string, seen: Set<string> = new Set()): Promise<{ tasks: WorkTask[]; ended: ChatEndedInstance[] }> {
+  const fresh = <T extends { id: string }>(res: { data?: T[] } | null | undefined, kind: string): T[] => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
+  const tasks = fresh(await gw<{ data?: WorkTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, includeProcessVariables: true, size: 200 } }), 'task')
+  const ended = fresh(await gw<{ data?: ChatEndedInstance[] }>(svc, '/workflow/query/historic-process-instances',
     { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end')
   return { tasks, ended }
+}
+
+type MessagesForInput = {
+  tasks?: ChatTask[]
+  ended?: ChatEndedInstance[]
+  late?: ChatTask[]
+  threads?: Map<string, string[]>
+  levels?: Map<string, ImpactLevelEntry>
+  rooms?: Map<string, string>
+  mentions?: Map<string, string[]>
+  terms?: Partial<Terms>
+  url: string
 }
 
 // The outbox rows for what happened. tasks: Flowable tasks with their process variables and `groups`;
@@ -75,16 +108,16 @@ export async function recentWork(gw, svc, since, seen = new Set()) {
 // late: tasks (as `tasks`) open for OVERDUE_HOURS or more.
 // levels: task id → { level } from the impact service, for review tasks of a spending process.
 // rooms: role → the channel its tasks go to (its unit's, roomsOf); mentions: role → the usernames holding it.
-export function messagesFor({ tasks = [], ended = [], late = [], threads = new Map(), levels = new Map(), rooms = new Map(), mentions = new Map(), terms, url }) {
-  const rows = []
-  const roomOf = (g) => rooms.get(g) ?? g
+export function messagesFor({ tasks = [], ended = [], late = [], threads = new Map(), levels = new Map(), rooms = new Map(), mentions = new Map(), terms, url }: MessagesForInput): ChatOutboxRow[] {
+  const rows: ChatOutboxRow[] = []
+  const roomOf = (g: string): string => rooms.get(g) ?? g
   // One post per room: two roles of one unit share it, and the people who may take the task are mentioned there.
-  const toRooms = (groups) => [...new Set(groups.map(roomOf))]
+  const toRooms = (groups: string[]): [string, string[]][] => [...new Set(groups.map(roomOf))]
     .map((r) => [r, [...new Set(groups.filter((g) => roomOf(g) === r).flatMap((g) => mentions.get(g) ?? []))]])
-  const tag = (people) => people.map((u) => `@${mmUsername(u)} `).join('')
+  const tag = (people: string[]): string => people.map((u) => `@${mmUsername(u)} `).join('')
   const hoSo = t(terms, 'hoSo')
   const HoSo = T(terms, 'hoSo')
-  const row = (key, target, caseId, message) => rows.push({ key, target, case_id: caseId, message })
+  const row = (key: string, target: string, caseId: string, message: string) => rows.push({ key, target, case_id: caseId, message })
   for (const task of tasks) {
     const v = varsOf(task.variables)
     const pid = task.processInstanceId
@@ -96,7 +129,7 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
       continue
     }
     const from = v.initiator ? ` · ${T(terms, 'nguoiGui')}: ${plain(v.initiator)}` : ''
-    const level = LEVEL_LABEL[levels.get(task.id)?.level]
+    const level = LEVEL_LABEL[levels.get(task.id)?.level as ImpactLevel]
     // No approve button in chat: the review screen shows the impact before a decision.
     const risk = level ? ` · Mức tác động: **${level}**` : ''
     const text = `Việc mới: **${title}** đang chờ ở bước *${step}*${from}${risk}. [Mở việc](${url}/#/viec/${enc(task.id)})`
@@ -132,16 +165,16 @@ export function messagesFor({ tasks = [], ended = [], late = [], threads = new M
 }
 
 // One post of the bulletin for one channel: the new items, highest level first, and the overview for the rest.
-export function bulletinMessage(items, { today, url }) {
-  const lines = items.slice(0, BULLETIN_LINES).map((i) => `- **${LEVEL_LABEL[i.level] ?? i.level}** · ${plain(i.text, 300)}`)
+export function bulletinMessage(items: { level: string; text: string }[], { today, url }: { today: string; url: string }): string {
+  const lines = items.slice(0, BULLETIN_LINES).map((i) => `- **${LEVEL_LABEL[i.level as ImpactLevel] ?? i.level}** · ${plain(i.text, 300)}`)
   const more = items.length > BULLETIN_LINES ? [`- và ${items.length - BULLETIN_LINES} mục khác`] : []
   return [`**Bản tin rủi ro ngày ${day(today)}**: ${items.length} mục mới cần chú ý.`, ...lines, ...more,
     `[Xem trên Tổng quan](${url}/#/tong-quan)`].join('\n')
 }
 
 // Mattermost REST with the bot token. 404 answers null; other failures throw without the token in the message.
-export function mattermost({ url, token, fetcher = fetch }) {
-  return async (method, path, body) => {
+export function mattermost({ url, token, fetcher = fetch }: { url?: string; token?: string; fetcher?: typeof fetch }): MattermostClient {
+  return async <T = unknown>(method: string, path: string, body?: unknown): Promise<T | null> => {
     const res = await fetcher(`${url}/api/v4${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
@@ -151,68 +184,79 @@ export function mattermost({ url, token, fetcher = fetch }) {
     const text = await res.text()
     if (res.status === 404) return null
     if (!res.ok) throw Object.assign(new Error(`Mattermost ${method} ${path.split('?')[0]} -> ${res.status}`), { status: res.status })
-    return text ? JSON.parse(text) : null
+    return text ? JSON.parse(text) as T : null
   }
 }
 
-export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = console, now = Date.now }) {
-  const ids = { bot: null, team: null }
-  const channels = new Map() // role → channel id
-  const shown = new Map() // role → the channel's display name in Mattermost
-  let labels = new Map() // role → channel display name
-  let rooms = new Map() // role → the channel its posts go to, from the last read (roomsOf)
-  const retired = new Set() // roles whose own channel this process archived
-  let cutoff = null // first run ever: nothing before the bot started is announced
+type CreateNotifierOpts = {
+  mm: MattermostClient
+  gw: IntegrationGw
+  bffToken: () => Promise<string>
+  idp: IntegrationIdp
+  url: string
+  levelsFor?: LevelsForFn
+  log?: WarnLogger
+  now?: () => number
+}
+
+export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = console, now = Date.now }: CreateNotifierOpts): ChatNotifier {
+  const ids: { bot: string | null; team: string | null } = { bot: null, team: null }
+  const channels = new Map<string, string>() // role → channel id
+  const shown = new Map<string, string | undefined>() // role → the channel's display name in Mattermost
+  let labels = new Map<string, string>() // role → channel display name
+  let rooms = new Map<string, string>() // role → the channel its posts go to, from the last read (roomsOf)
+  const retired = new Set<string>() // roles whose own channel this process archived
+  let cutoff: number | null = null // first run ever: nothing before the bot started is announced
   let lastSync = 0
   let busy = false
-  let bulletinDay = null // the Vietnam date of the last morning bulletin this process ran
-  const iso = (ms) => new Date(ms).toISOString()
+  let bulletinDay: string | null = null // the Vietnam date of the last morning bulletin this process ran
+  const iso = (ms: number): string => new Date(ms).toISOString()
   const outboxWrite = { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal' }
 
-  const botId = async () => (ids.bot ??= (await mm('GET', '/users/me')).id)
-  async function team() {
+  const botId = async (): Promise<string> => (ids.bot ??= (await mm<{ id: string }>('GET', '/users/me'))!.id)
+  async function team(): Promise<string> {
     if (ids.team) return ids.team
-    const found = await mm('GET', `/teams/name/${TEAM}`)
-    ids.team = (found ?? await mm('POST', '/teams', { name: TEAM, display_name: 'PlacetFlow', type: 'I' })).id
+    const found = await mm<{ id: string }>('GET', `/teams/name/${TEAM}`)
+    ids.team = (found ?? await mm<{ id: string }>('POST', '/teams', { name: TEAM, display_name: 'PlacetFlow', type: 'I' }))!.id
     return ids.team
   }
-  async function channel(role) {
-    if (channels.has(role)) return channels.get(role)
+  async function channel(role: string): Promise<string> {
+    if (channels.has(role)) return channels.get(role)!
     const tid = await team()
     const name = channelName(role)
-    let ch = await mm('GET', `/teams/${tid}/channels/name/${name}`)
+    let ch = await mm<MattermostChannel>('GET', `/teams/${tid}/channels/name/${name}`)
     if (!ch) {
       const label = (labels.get(role) || role).slice(0, 64)
       const purpose = role.startsWith(UNIT) ? `Kênh chung của ${label}: việc chờ duyệt, bản tin rủi ro, hỏi trợ lý bằng @placetflow` : `Việc chờ ${label} duyệt, do bot PlacetFlow báo`
-      ch = await mm('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose })
+      ch = await mm<MattermostChannel>('POST', '/channels', { team_id: tid, name, display_name: label, type: 'P', purpose }) as MattermostChannel
     }
     channels.set(role, ch.id)
     shown.set(role, ch.display_name)
     return ch.id
   }
   // Keycloak usernames → ids of the Mattermost accounts that exist (made when a person first opens the chat).
-  async function accounts(usernames) {
+  async function accounts(usernames: string[]): Promise<string[]> {
     if (!usernames.length) return []
-    return ((await mm('POST', '/users/usernames', usernames.map(mmUsername))) ?? []).map((u) => u.id)
+    return ((await mm<MattermostUser[]>('POST', '/users/usernames', usernames.map(mmUsername))) ?? []).map((u) => u.id)
   }
-  async function holders(role) {
-    const res = await idp(`/roles/${enc(role)}/users?first=0&max=${PAGE}`)
+  async function holders(role: string): Promise<string[]> {
+    const res = await idp<KeycloakUser[]>(`/roles/${enc(role)}/users?first=0&max=${PAGE}`)
     if (res.status === 404) return []
     if (res.status !== 200) throw new Error(`holders of ${role}: HTTP ${res.status}`)
     return res.body.map((u) => u.username)
   }
   // Each role with a department that names a unit posts into that unit's channel (one room per unit); any other keeps its own.
-  async function roomsOf(svc) {
-    const [roles, units] = await Promise.all([gw(svc, '/data/vai_tro?select=ma,phong_ban'), gw(svc, '/data/ns_don_vi?select=ma_dv,ten')])
+  async function roomsOf(svc: string): Promise<Map<string, string>> {
+    const [roles, units] = await Promise.all([gw<RoleRow[]>(svc, '/data/vai_tro?select=ma,phong_ban'), gw<UnitRow[]>(svc, '/data/ns_don_vi?select=ma_dv,ten')])
     const unitOf = new Map(units.map((u) => [u.ten, `${UNIT}${u.ma_dv}`]))
-    rooms = new Map(roles.filter((r) => unitOf.has(r.phong_ban)).map((r) => [r.ma, unitOf.get(r.phong_ban)]))
+    rooms = new Map(roles.filter((r) => unitOf.has(r.phong_ban!)).map((r) => [r.ma, unitOf.get(r.phong_ban!)!]))
     return rooms
   }
-  async function syncChannel(chId, people) {
+  async function syncChannel(chId: string, people: string[]): Promise<void> {
     const tid = await team()
     // The full administrator may decide every task, so it reads every department channel.
     const want = new Set(await accounts([...people, ...await holders(FULL_ADMIN)]))
-    const have = ((await mm('GET', `/channels/${chId}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id)
+    const have = ((await mm<MattermostMember[]>('GET', `/channels/${chId}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id)
     for (const id of want) {
       if (have.includes(id)) continue
       await mm('POST', `/teams/${tid}/members`, { team_id: tid, user_id: id })
@@ -224,24 +268,24 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   // Every enabled company account gets its chat account now, as its first sign-in through Keycloak would make it (same
   // username, email and SSO id, integrations/chat.ts gitlabUser): people are in their unit channels and can be mentioned
   // before they ever open the chat. One that Mattermost refuses (a clashing name or email) is skipped and told in the log.
-  async function syncAccounts() {
-    const res = await idp(`/users?first=0&max=${PAGE}&briefRepresentation=false`)
+  async function syncAccounts(): Promise<void> {
+    const res = await idp<KeycloakUser[]>(`/users?first=0&max=${PAGE}&briefRepresentation=false`)
     if (res.status !== 200) throw new Error(`company accounts: HTTP ${res.status}`)
     const people = res.body.filter((u) => u.enabled !== false).map(gitlabUser)
     if (!people.length) return
-    const have = new Set(((await mm('POST', '/users/usernames', people.map((u) => u.username))) ?? []).map((u) => u.username))
+    const have = new Set(((await mm<MattermostUser[]>('POST', '/users/usernames', people.map((u) => u.username))) ?? []).map((u) => u.username))
     for (const u of people.filter((p) => !have.has(p.username))) {
       const [first, ...last] = u.name.split(' ')
       await mm('POST', '/users', { username: u.username, email: u.email, first_name: first, last_name: last.join(' '), auth_service: 'gitlab', auth_data: String(u.id) })
-        .catch((err) => log.warn({ err, username: u.username }, 'chat account not created'))
+        .catch((err: unknown) => log.warn({ err, username: u.username }, 'chat account not created'))
     }
   }
-  async function syncTeam() {
+  async function syncTeam(): Promise<void> {
     const tid = await team()
     // The channels still follow the roles when the company accounts cannot be read.
-    await syncAccounts().catch((err) => log.warn({ err }, 'chat accounts not made'))
-    const inTeam = new Set(((await mm('GET', `/teams/${tid}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id))
-    const people = ((await mm('GET', `/users?per_page=${PAGE}&active=true`)) ?? []).filter((u) => !u.is_bot && u.username !== 'chat-admin')
+    await syncAccounts().catch((err: unknown) => log.warn({ err }, 'chat accounts not made'))
+    const inTeam = new Set(((await mm<MattermostMember[]>('GET', `/teams/${tid}/members?per_page=${PAGE}`)) ?? []).map((m) => m.user_id))
+    const people = ((await mm<MattermostUser[]>('GET', `/users?per_page=${PAGE}&active=true`)) ?? []).filter((u) => !u.is_bot && u.username !== 'chat-admin')
     const admins = new Set(await accounts(await holders(SYSTEM_ADMIN)))
     for (const u of people) {
       if (!inTeam.has(u.id)) await mm('POST', `/teams/${tid}/members`, { team_id: tid, user_id: u.id })
@@ -250,20 +294,20 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
       if (admins.has(u.id) !== isAdmin) await mm('PUT', `/users/${u.id}/roles`, { roles: admins.has(u.id) ? 'system_user system_admin' : 'system_user' })
     }
   }
-  async function sync() {
-    const roles = await gw(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban')
+  async function sync(): Promise<void> {
+    const roles = await gw<RoleRow[]>(await bffToken(), '/data/vai_tro?select=ma,ten,phong_ban')
     // "Phòng Kế toán · Kế toán trưởng": two roles of one department are told apart; "Ban Giám đốc" once, not twice.
-    const labelOf = (r) => (r.phong_ban && r.ten && r.phong_ban !== r.ten ? `${r.phong_ban} · ${r.ten}` : r.phong_ban || r.ten || r.ma)
+    const labelOf = (r: RoleRow): string => (r.phong_ban && r.ten && r.phong_ban !== r.ten ? `${r.phong_ban} · ${r.ten}` : r.phong_ban || r.ten || r.ma)
     labels = new Map(roles.map((r) => [r.ma, labelOf(r).slice(0, 64)]))
     await syncTeam()
     // The role channels still follow the roles when the units cannot be read.
-    const units = await unitPeople(roles).catch((err) => { log.warn({ err }, 'unit channels not synced'); return new Map() })
-    rooms = new Map([...units].flatMap(([key, u]) => u.roles.map((r) => [r, key])))
+    const units = await unitPeople(roles).catch((err: unknown) => { log.warn({ err }, 'unit channels not synced'); return new Map<string, { label: string; people: string[]; roles: string[] }>() })
+    rooms = new Map([...units].flatMap(([key, u]) => u.roles.map((r): [string, string] => [r, key])))
     for (const [key, { label }] of units) labels.set(key, label)
     // A role that moved into its unit's room: its own channel is archived (Mattermost keeps the posts), once per process.
     for (const role of rooms.keys()) {
       if (retired.has(role)) continue
-      const old = await mm('GET', `/teams/${await team()}/channels/name/${channelName(role)}`)
+      const old = await mm<MattermostChannel>('GET', `/teams/${await team()}/channels/name/${channelName(role)}`)
       if (old && !old.delete_at) await mm('DELETE', `/channels/${old.id}`)
       channels.delete(role)
       retired.add(role)
@@ -284,50 +328,50 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   }
   // Unit channel key → its name, people and roles: the staff of the unit (nhan_su.can_bo) and the holders of its head role and
   // of every role whose department is the unit, as their tasks are posted there.
-  async function unitPeople(roles) {
+  async function unitPeople(roles: RoleRow[]): Promise<Map<string, { label: string; people: string[]; roles: string[] }>> {
     const svc = await bffToken()
-    const units = await gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong')
-    const staff = await gw(svc, '/data/ns_can_bo?select=ma_cb,don_vi')
-    const out = new Map()
+    const units = await gw<UnitRow[]>(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong')
+    const staff = await gw<{ ma_cb: string; don_vi: string }[]>(svc, '/data/ns_can_bo?select=ma_cb,don_vi')
+    const out = new Map<string, { label: string; people: string[]; roles: string[] }>()
     for (const u of units) {
       const own = roles.filter((r) => r.phong_ban && r.phong_ban === u.ten).map((r) => r.ma)
-      const held = (await Promise.all([...new Set([u.nhom_truong, ...own].filter(Boolean))].map(holders))).flat()
+      const held = (await Promise.all([...new Set([u.nhom_truong, ...own].filter(Boolean) as string[])].map(holders))).flat()
       const people = [...new Set([...staff.filter((s) => s.don_vi === u.ma_dv).map((s) => s.ma_cb), ...held])]
       if (people.length || own.length) out.set(`${UNIT}${u.ma_dv}`, { label: String(u.ten || u.ma_dv).slice(0, 64), people, roles: own })
     }
     return out
   }
 
-  async function collect() {
+  async function collect(): Promise<number> {
     const svc = await bffToken()
-    if (cutoff === null) cutoff = (await gw(svc, '/data/chat_outbox?select=key&limit=1')).length ? 0 : now()
+    if (cutoff === null) cutoff = (await gw<{ key: string }[]>(svc, '/data/chat_outbox?select=key&limit=1')).length ? 0 : now()
     const since = iso(Math.max(now() - WINDOW_MS, cutoff))
-    const seen = new Set((await gw(svc, `/data/chat_outbox?select=key&created_at=gte.${enc(iso(now() - WINDOW_MS))}`))
+    const seen = new Set((await gw<{ key: string }[]>(svc, `/data/chat_outbox?select=key&created_at=gte.${enc(iso(now() - WINDOW_MS))}`))
       .map((r) => r.key.split(':').slice(0, 2).join(':')))
-    const fresh = (res, kind) => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
+    const fresh = <T extends { id: string }>(res: { data?: T[] } | null | undefined, kind: string): T[] => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
     const { tasks, ended } = await recentWork(gw, svc, since, seen)
     // Tasks that crossed the overdue mark inside the window (the same window, moved back by OVERDUE_HOURS).
-    const late = fresh(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: {
+    const late = fresh(await gw<{ data?: WorkTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: {
       createdAfter: iso(Math.max(now() - WINDOW_MS, cutoff) - LATE_MS), createdBefore: iso(now() - LATE_MS), includeProcessVariables: true, size: 200 } }), 'late')
     // A task finished meanwhile answers 404: nothing to announce any more.
-    const withGroups = async (list) => (await Promise.all(list.map(async (task) => {
-      const links = await gw(svc, `/workflow/runtime/tasks/${enc(task.id)}/identitylinks`).catch((e) => (e.status === 404 ? null : Promise.reject(e)))
-      return links && { ...task, groups: links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group) }
-    }))).filter(Boolean)
+    const withGroups = async (list: WorkTask[]): Promise<(WorkTask & { groups: string[] })[]> => (await Promise.all(list.map(async (task) => {
+      const links = await gw<IdentityLink[]>(svc, `/workflow/runtime/tasks/${enc(task.id)}/identitylinks`).catch((e: unknown) => ((e as HttpError).status === 404 ? null : Promise.reject(e)))
+      return links && { ...task, groups: links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!) }
+    }))).filter(Boolean) as (WorkTask & { groups: string[] })[]
     const [open, overdue] = [await withGroups(tasks), await withGroups(late)]
-    const threads = new Map()
+    const threads = new Map<string, string[]>()
     if (ended.length) {
-      for (const r of await gw(svc, `/data/chat_threads?case_id=in.(${ended.map((h) => `"${h.id}"`).join(',')})`)) {
+      for (const r of await gw<ChatThreadRow[]>(svc, `/data/chat_threads?case_id=in.(${ended.map((h) => `"${h.id}"`).join(',')})`)) {
         threads.set(r.case_id, [...(threads.get(r.case_id) ?? []), r.channel])
       }
     }
     const { terms } = await loadConfig(gw, svc, log)
     // The channel's level, not one person's: the impact service never fails here, it answers no level instead.
-    const levels = levelsFor && open.length ? await levelsFor({ username: null }, open) : new Map()
+    const levels = levelsFor && open.length ? await levelsFor({ username: null as unknown as string }, open) : new Map<string, ImpactLevelEntry>()
     // Without the units every role keeps its own room, as before.
-    const rooms = await roomsOf(svc).catch((err) => { log.warn({ err }, 'chat rooms not read'); return new Map() })
+    const rooms = await roomsOf(svc).catch((err: unknown) => { log.warn({ err }, 'chat rooms not read'); return new Map<string, string>() })
     const groups = [...new Set([...open, ...overdue].flatMap((t) => t.groups))]
-    const mentions = new Map(await Promise.all(groups.map(async (g) => [g, await holders(g).catch(() => [])])))
+    const mentions = new Map(await Promise.all(groups.map(async (g): Promise<[string, string[]]> => [g, await holders(g).catch(() => [])])))
     const rows = messagesFor({ tasks: open, ended, late: overdue, threads, levels, rooms, mentions, terms, url })
     if (rows.length) await gw(svc, '/data/chat_outbox', { ...outboxWrite, body: rows })
     return rows.length
@@ -335,22 +379,22 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
 
   // The bulletin into the outbox: one post per channel with new items. run names the post: the date for the morning one,
   // so a restart the same morning adds nothing; the instant for one an administrator asks for. Returns the posts written.
-  async function bulletin({ run } = {}) {
+  async function bulletin({ run }: { run?: string } = {}): Promise<number> {
     const svc = await bffToken()
     const today = vnToday(new Date(now()))
-    const units = await gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
-    const leaders = (await roomsOf(svc).catch(() => new Map())).get(LEADERS) ?? LEADERS
+    const units = await gw<UnitRow[]>(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
+    const leaders = (await roomsOf(svc).catch(() => new Map<string, string>())).get(LEADERS) ?? LEADERS
     // A unit's items go to its own room, where its head is.
-    const readers = [{ target: `ch:${leaders}`, viewer: { leader: true, heads: [] } },
+    const readers = [{ target: `ch:${leaders}`, viewer: { leader: true, heads: [] as string[] } },
       ...units.filter((u) => u.nhom_truong).map((u) => ({ target: `ch:${UNIT}${u.ma_dv}`, viewer: { leader: false, heads: [u.ma_dv] } }))]
-    const told = new Set((await gw(svc, `/data/ban_tin_da_gui?select=item,target&sent_at=gte.${enc(iso(now() - REMIND_DAYS * 86_400_000))}`))
+    const told = new Set((await gw<{ item: string; target: string }[]>(svc, `/data/ban_tin_da_gui?select=item,target&sent_at=gte.${enc(iso(now() - REMIND_DAYS * 86_400_000))}`))
       .map((r) => `${r.target} ${r.item}`))
     let posts = 0
     for (const { target, viewer } of readers) {
-      const { items } = await readBulletin({ gw, svc, viewer, units, today, now: now() })
+      const { items } = await readBulletin({ gw, svc, viewer, units, today, now: now() } as Parameters<typeof readBulletin>[0]) as { items: BulletinItem[] }
       const fresh = items.filter((i) => !told.has(`${target} ${i.key}`))
       if (!fresh.length) continue
-      const written = await gw(svc, '/data/chat_outbox', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=representation',
+      const written = await gw<unknown[]>(svc, '/data/chat_outbox', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=representation',
         body: { key: `ban-tin:${run ?? today}:${target}`, target, message: bulletinMessage(fresh, { today, url }) } })
       if (!written?.length) continue
       await gw(svc, '/data/ban_tin_da_gui', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
@@ -361,13 +405,13 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   }
 
   // 'sent', or 'skipped' for a person who never opened the chat (Mattermost makes the account at the first sign-in).
-  async function deliver(row) {
+  async function deliver(row: ChatDeliverRow): Promise<'sent' | 'skipped'> {
     const [kind, ...rest] = row.target.split(':')
     const who = rest.join(':')
     if (kind === 'dm') {
-      const user = await mm('GET', `/users/username/${enc(mmUsername(who))}`)
+      const user = await mm<{ id: string }>('GET', `/users/username/${enc(mmUsername(who))}`)
       if (!user) return 'skipped'
-      const dm = await mm('POST', '/channels/direct', [await botId(), user.id])
+      const dm = await mm<{ id: string }>('POST', '/channels/direct', [await botId(), user.id]) as { id: string }
       await mm('POST', '/posts', { channel_id: dm.id, message: row.message })
       return 'sent'
     }
@@ -375,22 +419,22 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     const room = rooms.get(who) ?? who
     const chId = await channel(room)
     const svc = await bffToken()
-    const [thread] = row.case_id ? await gw(svc, `/data/chat_threads?case_id=eq.${enc(row.case_id)}&channel=eq.${enc(room)}`) : []
-    const post = await mm('POST', '/posts', { channel_id: chId, message: row.message, ...(thread ? { root_id: thread.post_id } : {}) })
+    const [thread] = row.case_id ? await gw<ChatThreadRow[]>(svc, `/data/chat_threads?case_id=eq.${enc(row.case_id)}&channel=eq.${enc(room)}`) : []
+    const post = await mm<{ id: string }>('POST', '/posts', { channel_id: chId, message: row.message, ...(thread ? { root_id: thread.post_id } : {}) }) as { id: string }
     if (!thread && row.case_id) await gw(svc, '/data/chat_threads', { ...outboxWrite, body: { case_id: row.case_id, channel: room, post_id: post.id } })
     return 'sent'
   }
 
-  async function flush() {
+  async function flush(): Promise<number> {
     const svc = await bffToken()
-    const due = await gw(svc, `/data/chat_outbox?status=eq.pending&next_try=lte.${enc(iso(now()))}&order=created_at&limit=50`)
+    const due = await gw<(ChatOutboxRow & { attempts: number })[]>(svc, `/data/chat_outbox?status=eq.pending&next_try=lte.${enc(iso(now()))}&order=created_at&limit=50`)
     for (const row of due) {
-      let patch
+      let patch: Record<string, unknown>
       try {
         patch = { status: await deliver(row), last_error: null }
       } catch (e) {
         const attempts = row.attempts + 1
-        const last_error = String(e.message).slice(0, 300)
+        const last_error = String((e as Error).message).slice(0, 300)
         patch = attempts >= MAX_ATTEMPTS ? { status: 'failed', attempts, last_error } : { attempts, last_error, next_try: iso(now() + retryDelay(attempts) * 1000) }
       }
       await gw(svc, `/data/chat_outbox?key=eq.${enc(row.key)}`, { method: 'PATCH', body: patch })
@@ -399,10 +443,10 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   }
 
   // Each step on its own: Flowable is read into the outbox even while Mattermost is down.
-  async function tick() {
+  async function tick(): Promise<void> {
     if (busy) return
     busy = true
-    const step = async (name, fn) => { try { await fn() } catch (e) { log.warn({ err: e.message, detail: e.detail }, `chat ${name} failed`) } }
+    const step = async (name: string, fn: () => Promise<unknown>) => { try { await fn() } catch (e) { log.warn({ err: (e as Error).message, detail: (e as HttpError).detail }, `chat ${name} failed`) } }
     try {
       await step('collect', collect)
       const today = vnToday(new Date(now()))
@@ -416,11 +460,20 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
   return { tick, collect, deliver, flush, sync, bulletin }
 }
 
-export function startChatNotifier({ gw, bffToken, idp, levelsFor, log, env = process.env }) {
+type StartChatNotifierOpts = {
+  gw?: IntegrationGw
+  bffToken?: () => Promise<string>
+  idp?: IntegrationIdp
+  levelsFor?: LevelsForFn
+  log?: WarnLogger
+  env?: NodeJS.ProcessEnv
+}
+
+export function startChatNotifier({ gw, bffToken, idp, levelsFor, log, env = process.env }: StartChatNotifierOpts): ChatNotifier | null {
   if (!env.MATTERMOST_BOT_TOKEN || !env.MATTERMOST_URL) return null
   const mm = mattermost({ url: env.MATTERMOST_URL, token: env.MATTERMOST_BOT_TOKEN })
   const url = String(env.PUBLIC_URL || 'http://localhost:9080').replace(/\/+$/, '')
-  const notifier = createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log })
+  const notifier = createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log } as CreateNotifierOpts)
   setInterval(notifier.tick, TICK_MS).unref?.()
   notifier.tick()
   return notifier

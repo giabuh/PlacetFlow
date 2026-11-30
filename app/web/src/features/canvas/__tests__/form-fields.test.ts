@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { newGraph, newBlockOps } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
 import { addFieldOps, moveFieldOps, patchFieldOps, removeFieldOps, toFormFields } from '../model/form-fields.ts'
+import type { ApprovalNode, CanvasField, CanvasFieldType, CanvasGraph, StartNode } from '../model/types.ts'
 
 const fresh = () => newGraph({ managers: [] })
-const start = (g) => g.nodes.find((n) => n.kind === 'start')
-const names = (g) => start(g).props.fields.map((f) => f.name)
-const add = (g, type, at) => applyOps(g, addFieldOps(g, start(g), type, at))
+const start = (g: CanvasGraph): StartNode => g.nodes.find((n): n is StartNode => n.kind === 'start')!
+const names = (g: CanvasGraph): string[] => start(g).props.fields.map((f) => f.name)
+const add = (g: CanvasGraph, type: CanvasFieldType, at?: number): CanvasGraph => applyOps(g, addFieldOps(g, start(g), type, at))
 
 test('addFieldOps gives each new field a readable, unused default name and keeps the graph valid', () => {
   let g = fresh()
-  for (const type of ['string', 'string', 'long', 'enum']) g = add(g, type)
+  for (const type of ['string', 'string', 'long', 'enum'] as const) g = add(g, type)
   assert.deepEqual(names(g), ['Tiêu đề', 'Mục chữ 1', 'Mục chữ 2', 'Mục số 1', 'Mục chọn 1'])
-  assert.deepEqual(start(g).props.fields[4].values.map((v) => v.name), ['Lựa chọn 1'])
+  assert.deepEqual(start(g).props.fields[4].values!.map((v) => v.name), ['Lựa chọn 1'])
   assert.deepEqual(checkGraphShape(g).findings, [])
 })
 
@@ -25,8 +25,8 @@ test('addFieldOps inserts at an index, and allows one file field named attachmen
   g = add(g, 'long', 1)
   assert.deepEqual(names(g), ['Tiêu đề', 'Mục số 1', 'Mục chữ 1'])
   g = add(g, 'file')
-  assert.equal(start(g).props.fields.at(-1).id, 'attachment')
-  assert.equal(start(g).props.fields.at(-1).name, 'Tệp đính kèm')
+  assert.equal(start(g).props.fields.at(-1)!.id, 'attachment')
+  assert.equal(start(g).props.fields.at(-1)!.name, 'Tệp đính kèm')
   assert.deepEqual(addFieldOps(g, start(g), 'file'), [])
   assert.deepEqual(checkGraphShape(g).findings, [])
 })
@@ -35,7 +35,7 @@ test('the title cannot be removed, made optional or retyped; other fields can', 
   let g = add(fresh(), 'string')
   assert.deepEqual(removeFieldOps(start(g), 0), [])
   const [op] = patchFieldOps(start(g), 0, { required: false, type: 'long', name: 'Chủ đề' })
-  assert.deepEqual(op.value[0], { id: 'title', name: 'Chủ đề', type: 'string', required: true })
+  assert.deepEqual((op as { value: CanvasField[] }).value[0], { id: 'title', name: 'Chủ đề', type: 'string', required: true })
   g = applyOps(g, removeFieldOps(start(g), 1))
   assert.deepEqual(names(g), ['Tiêu đề'])
 })
@@ -49,7 +49,7 @@ test('moveFieldOps reorders in one op and ignores a move that goes nowhere', () 
 })
 
 test('toFormFields adapts fields for the real sender form', () => {
-  const [a, b] = toFormFields([{ id: 'a', name: 'A', type: 'string', required: true }, { id: 'b', name: 'B', type: 'enum', values: [{ id: 'gt1', name: 'X' }] }])
+  const [a, b] = toFormFields([{ id: 'a', name: 'A', type: 'string', required: true }, { id: 'b', name: 'B', type: 'enum', values: [{ id: 'gt1', name: 'X' }] } as CanvasField])
   assert.deepEqual(a, { id: 'a', name: 'A', type: 'string', required: true, writable: true, enumValues: [] })
   assert.deepEqual(b.enumValues, [{ id: 'gt1', name: 'X' }])
   assert.equal(b.required, false)
@@ -60,9 +60,9 @@ test('the four device kinds are offered with Vietnamese names and hints, and add
   assert.deepEqual(DEVICE_KINDS.map((k) => k.label), ['Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
   assert.ok(DEVICE_KINDS.every((k) => k.hint))
   assert.deepEqual(KINDS.map((k) => k.value), ['string', 'long', 'enum', 'file', 'photo', 'signature', 'location', 'scan'])
-  const g = ['photo', 'signature', 'location', 'scan'].reduce((acc, t) => add(acc, t), fresh())
+  const g = (['photo', 'signature', 'location', 'scan'] as const).reduce((acc, t) => add(acc, t), fresh())
   assert.deepEqual(names(g).slice(1), ['Ảnh chụp 1', 'Chữ ký tay 1', 'Vị trí 1', 'Quét mã 1'])
-  assert.equal(add(g, 'photo').nodes.find((n) => n.kind === 'start').props.fields.at(-1).name, 'Ảnh chụp 2')
+  assert.equal(add(g, 'photo').nodes.find((n): n is StartNode => n.kind === 'start')!.props.fields.at(-1)!.name, 'Ảnh chụp 2')
 })
 
 test('a device field holds no meaning, and a meaning is dropped when the field becomes one', async () => {
@@ -75,7 +75,7 @@ test('an approval block asks for no passkey by default, and the checkbox is one 
   let g = fresh()
   const made = newBlockOps(g, 'approval', { x: 0, y: 0 })
   g = applyOps(g, made.ops)
-  const node = () => g.nodes.find((n) => n.id === made.id)
+  const node = (): ApprovalNode => g.nodes.find((n) => n.id === made.id) as ApprovalNode
   assert.equal(node().props.confirm, null)
   g = applyOps(g, [{ op: 'setProps', id: made.id, path: 'props.confirm', value: 'passkey' }])
   assert.equal(node().props.confirm, 'passkey')

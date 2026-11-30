@@ -1,8 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The issuing step: the document template, and the quota ledger it reads (shown only). -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
@@ -10,18 +9,18 @@ import DocPreview from '../components/DocPreview.vue'
 import { docPreviewOf } from '../model/doc-preview.ts'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { formProps } from './form-props.ts'
+import { formProps, type FocusableEl, type FocusTarget } from './form-props.ts'
 import { MISSING_TEMPLATE } from '../model/labels.ts'
 import { labelsFor } from '../model/label-ctx.ts'
 
-const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
+const props = defineProps({ ...formProps, focusTarget: { type: Object as PropType<FocusTarget | null>, default: null } })
 const emit = defineEmits(['ops'])
-const templateSel = ref(null)
+const templateSel = ref<FocusableEl | null>(null)
 const doc = computed(() => props.graph.document ?? { template: null, ledger: null })
 const templateOptions = computed(() => [
   ...(doc.value.template === null ? [{ value: '', label: 'Chọn mẫu…' }] : []),
-  ...(known.value ? [] : [{ value: doc.value.template, label: MISSING_TEMPLATE }]),
-  ...(props.catalog.templates ?? []).map((x) => ({ value: x.code, label: x.label })),
+  ...(known.value ? [] : [{ value: doc.value.template as string, label: MISSING_TEMPLATE }]),
+  ...(props.catalog.templates ?? []).map((x) => ({ value: x.code as string, label: x.label as string })),
 ])
 const known = computed(() => doc.value.template === null || props.catalog.templates?.some((x) => x.code === doc.value.template))
 const ledger = computed(() => {
@@ -32,7 +31,7 @@ const ledger = computed(() => {
 const open = ref(false)
 const preview = computed(() => docPreviewOf(props.graph, props.catalog))
 // Whole-object write: graph.document may be null on an imported graph.
-const setTemplate = (template) => emit('ops', [{ op: 'setProcess', path: 'document', value: { ...doc.value, template } }])
+const setTemplate = (template: string) => emit('ops', [{ op: 'setProcess', path: 'document', value: { ...doc.value, template } }])
 
 async function applyFocus() {
   if (!props.focusTarget) return

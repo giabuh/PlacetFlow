@@ -2,7 +2,6 @@
 <!-- Bản sao số (spec 10, C4): the knowledge graph as the organization's digital twin. A dagre-laid skeleton, search, a panel
      for the selected node, an as-of date, downloads in open formats, and a list (the only view on a phone). -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { showTarget } from '../../core/target.ts'
 import { api } from '../../core/api.ts'
@@ -17,25 +16,25 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import GraphView from './GraphView.vue'
 import ToChucTaiNgay from '../ekg/ToChucTaiNgay.vue'
-import { GROUPS, DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, propLabel, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts } from './ban-sao.ts'
+import { GROUPS, DEFAULT_GROUPS, MAX_DRAWN, PERMISSION_LINE, FULL_MESSAGE, NOTHING_NEW, addLinks, kindLabel, propLabel, formatPropValue, sourceLabel, linkGroupTitle, nodeInsights, summaryLine, exportName, groupCounts, visibleGraph, compactGraph, kindCounts, type TwinDrawnNode, type TwinEdge, type TwinFoundItem, type TwinKhungResponse, type TwinLink, type TwinNutResponse, type TwinTimResponse } from './ban-sao.ts'
 
 defineProps({ busy: String })
-const run = inject(RUN)
+const run = inject(RUN)!
 
 // Vietnam's calendar day, as yyyy-mm-dd.
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 // '' = today. ?ngay= opens a past day (the old #/theo-ngay address and links bring it).
 const route = inject(ROUTE, null)
-const ngay = ref(/^\d{4}-\d{2}-\d{2}$/.test(route?.value.query?.ngay ?? '') && route.value.query.ngay < today ? route.value.query.ngay : '')
-const skeleton = ref({ ngay: null, nodes: [], edges: [], limited: false })
-const added = ref({ nodes: [], edges: [] })
+const ngay = ref(/^\d{4}-\d{2}-\d{2}$/.test(route?.value.query?.ngay ?? '') && route!.value.query.ngay < today ? route!.value.query.ngay : '')
+const skeleton = ref<TwinKhungResponse>({ ngay: null, nodes: [], edges: [], limited: false })
+const added = ref<{ nodes: TwinDrawnNode[]; edges: TwinEdge[] }>({ nodes: [], edges: [] })
 const loaded = ref(false)
-const selected = ref(null)
-const panel = ref(null)
+const selected = ref<string | null>(null)
+const panel = ref<TwinNutResponse | null>(null)
 const notice = ref('')
 const showList = ref(false)
 const q = ref('')
-const found = ref([])
+const found = ref<TwinFoundItem[]>([])
 const searched = ref('') // the text of the last search of 2+ characters that answered
 let alive = true
 let seen = 0
@@ -53,7 +52,7 @@ function load() {
   const mine = ++seen
   run('Đang tải…', async () => {
     try {
-      const a = await api(`/ban-sao/khung${asOf() && `?${asOf()}`}`)
+      const a = await api<TwinKhungResponse>(`/ban-sao/khung${asOf() && `?${asOf()}`}`)
       if (mine !== seen) return
       skeleton.value = { ngay: a.ngay, nodes: a.nodes, edges: a.edges, limited: a.limited }
       loaded.value = true
@@ -63,9 +62,9 @@ function load() {
   })
 }
 const compact = ref(true)
-const expanded = ref(new Set())
-const offKinds = ref(new Set())
-const openGroups = ref(new Set())
+const expanded = ref(new Set<string>())
+const offKinds = ref(new Set<string>())
+const openGroups = ref(new Set<string>())
 
 function reset() {
   seenNode++
@@ -95,9 +94,9 @@ const linked = route?.value.query?.nut
 let landed = false
 onMounted(() => { load(); if (linked) open(linked) })
 watch(ngay, () => { reset(); load() })
-watch(inject(RELOAD), load)
+watch(inject(RELOAD)!, load)
 
-function open(key) {
+function open(key: string) {
   if (selected.value === key && expanded.value.has(key)) {
     const next = new Set(expanded.value)
     next.delete(key)
@@ -111,7 +110,7 @@ function open(key) {
   const mine = ++seenNode
   run('Đang tải…', async () => {
     try {
-      const a = await api(`/ban-sao/nut?key=${encodeURIComponent(key)}${asOf() && `&${asOf()}`}`)
+      const a = await api<TwinNutResponse>(`/ban-sao/nut?key=${encodeURIComponent(key)}${asOf() && `&${asOf()}`}`)
       if (mine !== seenNode) return
       panel.value = a
       if (key === linked && !landed) { landed = true; await nextTick(); showTarget('ban-sao-chi-tiet') }
@@ -135,7 +134,7 @@ const finder = debounce(() => {
   if (text.length < 2) { found.value = []; searched.value = ''; return }
   run('Đang tìm…', async () => {
     try {
-      const a = await api(`/ban-sao/tim?q=${encodeURIComponent(text)}`)
+      const a = await api<TwinTimResponse>(`/ban-sao/tim?q=${encodeURIComponent(text)}`)
       if (mine === seenFind) { found.value = a.items; searched.value = text }
     } catch (e) {
       if (alive && mine === seenFind) throw e
@@ -144,7 +143,7 @@ const finder = debounce(() => {
 }, 300)
 
 // A search result outside the drawing is drawn first, so the user sees what the panel is about.
-function pickFound(item) {
+function pickFound(item: TwinFoundItem) {
   if (!shown.value.nodes.some((n) => n.key === item.key)) {
     if (shown.value.nodes.length >= MAX_DRAWN) { notice.value = FULL_MESSAGE; return }
     added.value = { nodes: [...added.value.nodes, { ...item, an: 0 }], edges: added.value.edges }
@@ -156,7 +155,7 @@ function pickFound(item) {
 }
 
 function addRelated() {
-  const p = panel.value
+  const p = panel.value!
   const r = addLinks(shown.value, p.node.key, p.links)
   if (r.refused) { notice.value = FULL_MESSAGE; return }
   if (r.nodes.length === shown.value.nodes.length && r.edges.length === shown.value.edges.length) { notice.value = NOTHING_NEW; return }
@@ -165,9 +164,9 @@ function addRelated() {
   added.value = { nodes: r.nodes.filter((n) => !have.has(n.key)), edges: r.edges.slice(skeleton.value.edges.length) }
 }
 
-function download(dang) {
+function download(dang: string) {
   run('Đang chuẩn bị tệp…', async () => {
-    const file = await api(`/ban-sao/xuat?dang=${dang}${asOf() && `&${asOf()}`}`, { raw: true })
+    const file = await api<Blob>(`/ban-sao/xuat?dang=${dang}${asOf() && `&${asOf()}`}`, { raw: true })
     const url = URL.createObjectURL(file)
     const a = Object.assign(document.createElement('a'), { href: url, download: exportName(dang, ngay.value, today) })
     a.click()
@@ -182,7 +181,7 @@ const columns = [
 ]
 const rows = computed(() => shown.value.nodes.map((n) => ({ ...n, kindText: kindLabel(n.kind) })))
 const grouped = computed(() => {
-  const by = new Map()
+  const by = new Map<string, TwinLink[]>()
   for (const l of panel.value?.links ?? []) {
     const label = linkGroupTitle(l.canh, l.huong)
     by.set(label, [...(by.get(label) ?? []), l])
@@ -190,7 +189,7 @@ const grouped = computed(() => {
   return [...by]
 })
 const insights = computed(() => nodeInsights(panel.value, shown.value))
-function toggleGroup(name) {
+function toggleGroup(name: string) {
   const next = new Set(openGroups.value)
   if (next.has(name)) next.delete(name)
   else next.add(name)
@@ -200,13 +199,13 @@ const summary = computed(() => summaryLine(shown.value.nodes.length, shown.value
 const hasAdded = computed(() => added.value.nodes.length > 0 || expanded.value.size > 0 || offKinds.value.size > 0 || !compact.value)
 // The group filter: what the drawing shows. What the user opened (added nodes, the selected one) stays drawn whatever its group.
 const on = ref(new Set(DEFAULT_GROUPS))
-function toggle(name) {
+function toggle(name: string) {
   const next = new Set(on.value)
   if (next.has(name)) next.delete(name)
   else next.add(name)
   on.value = next
 }
-function toggleKind(kind) {
+function toggleKind(kind: string) {
   const next = new Set(offKinds.value)
   if (next.has(kind)) next.delete(kind)
   else next.add(kind)
@@ -239,7 +238,7 @@ const GRAPH_HEIGHT = 'height: max(440px, calc(100vh - 29rem))'
         </label>
         <label class="flex flex-col gap-1.5 text-small font-medium">
           Xem tại ngày
-          <input :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="ngay = $event.target.value === today ? '' : $event.target.value" />
+          <input :value="ngay || today" type="date" :max="today" min="2000-01-01" :class="input" @change="ngay = ($event.target as HTMLInputElement).value === today ? '' : ($event.target as HTMLInputElement).value" />
         </label>
         <UiButton class="hidden md:inline-flex" @click="showList = !showList">{{ showList ? 'Xem dạng hình' : 'Xem dạng danh sách' }}</UiButton>
         <UiButton class="hidden md:inline-flex" :disabled="!compact && on.size === GROUPS.length" @click="expandAllGraph">Thấy tổng quan</UiButton>

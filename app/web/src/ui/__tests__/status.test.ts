@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { toneOf, ruleVerdict, requestStatus, stepTone, TONES, VERDICT_LABEL, DOCUMENT_LABEL, IMPACT_LABEL } from '../status.ts'

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,18 +6,20 @@ import { packageToGraph } from '../read.ts'
 import { pinDecisions } from '../../workflow/deploy.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
+import type { HttpError } from '../../errors.ts'
+import type { BranchNode, CanvasDmnFile, CanvasEdge, CanvasGraph, CanvasNode, NodeKind, ReviseNode, RuleNode, StaffNode } from '../types.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
-const read = (dir, names) => names.map((name) => ({ name, xml: readFileSync(new URL(`${dir}${name}`, import.meta.url), 'utf8') }))
-const pkgOf = (dir, key, parts) => {
+const read = (dir: string, names: string[]) => names.map((name) => ({ name, xml: readFileSync(new URL(`${dir}${name}`, import.meta.url), 'utf8') }))
+const pkgOf = (dir: string, key: string, parts: string[]) => {
   const [bpmn, ...dmns] = read(dir, [`${key}.bpmn20.xml`, ...parts.map((p) => `${key}.${p}.dmn`)])
   return { bpmn: bpmn.xml, dmns }
 }
 const TO_TRINH = pkgOf('../../../processes/', 'duyet-to-trinh', ['cap-duyet', 'dieu-kien'])
 const CHUNG = pkgOf('../../../examples/de-nghi-chung/', 'de-nghi-chung', ['dieu-kien'])
-const node = (g, id) => g.nodes.find((n) => n.id === id)
-const edge = (g, id) => g.edges.find((e) => e.id === id)
-const kinds = (g, kind) => g.nodes.filter((n) => n.kind === kind).map((n) => n.id)
+const node = (g: CanvasGraph, id: string): CanvasNode => g.nodes.find((n) => n.id === id)!
+const edge = (g: CanvasGraph, id: string): CanvasEdge => g.edges.find((e) => e.id === id)!
+const kinds = (g: CanvasGraph, kind: NodeKind) => g.nodes.filter((n) => n.kind === kind).map((n) => n.id)
 
 const HEAD = `<?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -26,18 +27,18 @@ const HEAD = `<?xml version="1.0" encoding="UTF-8"?>
              xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn"
              xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
              xmlns:di="http://www.omg.org/spec/DD/20100524/DI" targetNamespace="https://placetflow.local/processes">`
-const bpmnOf = (body, after = '') => `${HEAD}
+const bpmnOf = (body: string, after = '') => `${HEAD}
   <process id="mau-thu" name="Mẫu thử" isExecutable="true">
 ${body}
   </process>${after}
 </definitions>
 `
-const graphOf = (body, after, dmns = []) => packageToGraph({ bpmn: bpmnOf(body, after), dmns }, ctx).graph
-const STAFF = (id) => `<userTask id="${id}" name="Làm" flowable:candidateGroups="phong-a"/>`
-const flow = (id, from, to, cond, extra = '') => (cond
+const graphOf = (body: string, after?: string, dmns: CanvasDmnFile[] = []) => packageToGraph({ bpmn: bpmnOf(body, after), dmns }, ctx).graph
+const STAFF = (id: string) => `<userTask id="${id}" name="Làm" flowable:candidateGroups="phong-a"/>`
+const flow = (id: string, from: string, to: string, cond?: string, extra = '') => (cond
   ? `<sequenceFlow id="${id}"${extra} sourceRef="${from}" targetRef="${to}"><conditionExpression xsi:type="tFormalExpression">${cond}</conditionExpression></sequenceFlow>`
   : `<sequenceFlow id="${id}"${extra} sourceRef="${from}" targetRef="${to}"/>`)
-const TIMER = (id, on, cancel = 'true') => `<boundaryEvent id="${id}" attachedToRef="${on}" cancelActivity="${cancel}"><timerEventDefinition><timeDuration>PT1H</timeDuration></timerEventDefinition></boundaryEvent>`
+const TIMER = (id: string, on: string, cancel = 'true') => `<boundaryEvent id="${id}" attachedToRef="${on}" cancelActivity="${cancel}"><timerEventDefinition><timeDuration>PT1H</timeDuration></timerEventDefinition></boundaryEvent>`
 const START = '<startEvent id="start"/>'
 const END = '<endEvent id="end-approved" name="Xong"/>'
 const approvalForm = (duyet = 'Duyệt') => `<extensionElements>
@@ -78,11 +79,11 @@ test('duyet-to-trinh folds approvals, issue, branches, timer and revise', () => 
   assert.deepEqual(node(g, 'screen').timer, { id: 'screenTimeout', duration: 'PT2M', edge: 'screenLate' })
   assert.deepEqual(edge(g, 'screenLate'), { id: 'screenLate', source: 'screen', port: 'timer', target: 'gwEntryTp', label: '' })
 
-  const supplement = node(g, 'supplement')
+  const supplement = node(g, 'supplement') as ReviseNode
   assert.equal(supplement.kind, 'revise')
   assert.deepEqual(supplement.props.fields.map((f) => [f.id, f.type, f.required]),
     [['title', 'string', true], ['hangMuc', 'enum', true], ['soTien', 'long', true], ['note', 'string', false], ['attachment', 'file', false]])
-  assert.equal(supplement.props.fields[1].values.length, 4)
+  assert.equal(supplement.props.fields[1].values!.length, 4)
   assert.equal('values' in supplement.props.fields[0], false)
 
   assert.deepEqual(g.tables.map((t) => [t.key, t.role, t.hit, t.file]),
@@ -90,10 +91,10 @@ test('duyet-to-trinh folds approvals, issue, branches, timer and revise', () => 
   assert.deepEqual(g.tables[0].rows[0], { id: 'r1', cells: ['== false', '-', '-', '-'], out: ['"ban-giam-doc"', '"Không xác định được đơn vị của người gửi"'], note: '' })
   assert.deepEqual(g.tables[0].outputs[0], { name: 'capDuyet', type: 'string', label: '',
     values: [{ from: 'group', code: 'ban-giam-doc', label: '' }, { from: 'custom', code: 'truong-phong', label: 'Trưởng phòng duyệt' }] })
-  assert.equal(node(g, 'route').props.table, 'duyetToTrinh_capDuyet')
+  assert.equal((node(g, 'route') as RuleNode).props.table, 'duyetToTrinh_capDuyet')
   assert.deepEqual(g.document, { template: 'phieu-phe-duyet', ledger: { amount: 'soTien', unit: 'cb_don_vi' } })
-  assert.deepEqual(g.screening.fields, ['title', 'hangMuc', 'soTien', 'note'])
-  assert.equal(g.screening.criteria.length, 4)
+  assert.deepEqual(g.screening!.fields, ['title', 'hangMuc', 'soTien', 'note'])
+  assert.equal(g.screening!.criteria.length, 4)
   assert.equal(g.lookups.length, 2)
   assert.equal(g.nodes[0].kind, 'start')
   assert.deepEqual(g.nodes.map((n) => n.position), g.nodes.map((_, i) => ({ x: 280 * i, y: 0 })))
@@ -108,8 +109,8 @@ test('de-nghi-chung opens as 2 approval tasks, 2 branches and 1 issue', () => {
   assert.deepEqual(kinds(g, 'approval'), [])
   assert.deepEqual(node(g, 'gwReview').props, { rows: ['duyet', 'tu-choi', 'bo-sung'].map((v, i) => ({ id: `r${i + 1}`, when: [{ var: 'decision', op: '==', value: v }], reason: '' })), otherwise: false })
   assert.deepEqual(node(g, 'gwApprover').props, { rows: [{ id: 'r1', when: [{ var: 'cb_found', op: '==', value: false }], reason: '' }], otherwise: true })
-  assert.equal(g.edges.find((e) => e.source === 'gwApprover' && e.port === 'r1').target, 'reviewLeader')
-  assert.equal(g.edges.find((e) => e.source === 'gwApprover' && e.port === 'otherwise').target, 'review')
+  assert.equal(g.edges.find((e) => e.source === 'gwApprover' && e.port === 'r1')!.target, 'reviewLeader')
+  assert.equal(g.edges.find((e) => e.source === 'gwApprover' && e.port === 'otherwise')!.target, 'review')
   assert.deepEqual(edge(g, 'reviewDone'), { id: 'reviewDone', source: 'review', port: 'out', target: 'gwReview', label: '' })
   assert.deepEqual(kinds(g, 'issue'), ['issue'])
   assert.equal(g.dropped.filter((d) => d.startsWith('Chú thích:')).length, 2)
@@ -130,8 +131,8 @@ test('a pinned package reads back with unpinned keys, as the unpinned one', () =
 test('an unregistered lookup view gives one grouped source entry, not view-only', () => {
   const g = packageToGraph({ ...CHUNG, bpmn: CHUNG.bpmn.replace('can_bo:ma_cb', 'can_bo_x:ma_cb') }, ctx).graph
   assert.equal(g.viewOnly, null)
-  assert.equal(g.imports.unresolved.length, 1)
-  const [u] = g.imports.unresolved
+  assert.equal(g.imports!.unresolved.length, 1)
+  const [u] = g.imports!.unresolved
   assert.deepEqual([u.id, u.kind, u.value, u.lookup, u.mappedTo], ['u1', 'source', 'can_bo_x', 'cb', null])
   assert.equal(u.uses[0].path, 'lookups[0].view')
   assert.deepEqual(u.uses, [{ node: null, path: 'lookups[0].view' }, { node: 'review', path: 'props.groupFrom' },
@@ -143,7 +144,7 @@ test('a view-only package keeps its unresolved entries without node references',
   const bpmn = CHUNG.bpmn.replace('can_bo:ma_cb', 'can_bo_x:ma_cb').replace('targetRef="end-rejected"', 'targetRef="nope"')
   const g = packageToGraph({ ...CHUNG, bpmn }, ctx).graph
   assert.deepEqual(g.viewOnly, { reasons: ['Một luồng nối tới phần tử không có'] })
-  assert.ok(g.imports.unresolved[0].uses.every((u) => u.node === null))
+  assert.ok(g.imports!.unresolved[0].uses.every((u) => u.node === null))
 })
 
 test('a process without a start event reads without one', () => {
@@ -161,7 +162,7 @@ test('a language failure is view-only with the validator message and no nodes', 
 
 test('an unreadable file throws a 400 naming it', () => {
   assert.throws(() => packageToGraph({ bpmn: TO_TRINH.bpmn, dmns: [{ name: 'x.t1.dmn', xml: '<definitions' }] }, ctx),
-    (e) => e.status === 400 && e.message === 'Tệp x.t1.dmn không đọc được')
+    (e) => (e as HttpError).status === 400 && (e as HttpError).message === 'Tệp x.t1.dmn không đọc được')
 })
 
 const CONSTRUCTS = [
@@ -209,7 +210,7 @@ test('language errors such as two starts stay editable', () => {
   assert.deepEqual(kinds(g, 'start').sort(), ['start', 'start2'])
 })
 
-const shape = (el, x, y, w, h) => `<bpmndi:BPMNShape id="${el}_di" bpmnElement="${el}"><dc:Bounds x="${x}" y="${y}" width="${w}" height="${h}"/></bpmndi:BPMNShape>`
+const shape = (el: string, x: number, y: number, w: number, h: number) => `<bpmndi:BPMNShape id="${el}_di" bpmnElement="${el}"><dc:Bounds x="${x}" y="${y}" width="${w}" height="${h}"/></bpmndi:BPMNShape>`
 const NOTED = `${START}${STAFF('s1')}${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}
 <textAnnotation id="note1"><text>Ghi chú một</text></textAnnotation><textAnnotation id="note2"><text>Ghi chú hai</text></textAnnotation><textAnnotation id="note3"><text>Rời</text></textAnnotation>
 <association id="note1Link" sourceRef="s1" targetRef="note1"/><association id="link2" sourceRef="note2" targetRef="start"/>`
@@ -241,7 +242,7 @@ test('notes attach through an association in either direction', () => {
   assert.deepEqual(node(g, 's1').props, { groups: ['phong-a'], groupFrom: null, fields: [] })
 })
 
-const APPROVAL = (duyet) => `${START}<userTask id="a1" name="Duyệt" flowable:candidateGroups="phong-a">${approvalForm(duyet)}</userTask>
+const APPROVAL = (duyet: string) => `${START}<userTask id="a1" name="Duyệt" flowable:candidateGroups="phong-a">${approvalForm(duyet)}</userTask>
 ${flow('f1', 'start', 'a1')}${flow('a1Done', 'a1', 'a1Gw')}<exclusiveGateway id="a1Gw"/>
 ${flow('f2', 'a1Gw', 'end-approved', "${ decision=='duyet' }")}${flow('f3', 'a1Gw', 'end-rejected', "${decision == 'tu-choi'}", ' name="Không"')}
 ${END}<endEvent id="end-rejected"/>`
@@ -295,16 +296,16 @@ test('a folded hidden table is regenerated from its branch, not kept as stored',
 test('a dmn task whose table is not a hidden branch table stays a rule', () => {
   const g = graphOf(HIDDEN.replace("nhanh1 == 'lon'", "nhanh1 == 'nho'"), '', [{ name: 'other.dmn', xml: HIDDEN_DMN }])
   assert.equal(node(g, 'gwDmn').kind, 'rule')
-  assert.deepEqual(node(g, 'gw').props.rows[0].when, [{ var: 'nhanh1', op: '==', value: 'nho' }])
+  assert.deepEqual((node(g, 'gw') as BranchNode).props.rows[0].when, [{ var: 'nhanh1', op: '==', value: 'nho' }])
   assert.deepEqual(g.tables.map((t) => [t.role, t.file]), [['value', 't1']])
 })
 
 const LOOKUP_CB = '<dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string"><extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements></dataObject>'
-const guardedDmn = (rows) => HIDDEN_DMN.replace('<input id="i1" label="Số tiền"><inputExpression id="e1" typeRef="number"><text>soTien</text></inputExpression></input>',
+const guardedDmn = (rows: string) => HIDDEN_DMN.replace('<input id="i1" label="Số tiền"><inputExpression id="e1" typeRef="number"><text>soTien</text></inputExpression></input>',
   '<input id="i1" label="Tìm thấy cb"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input><input id="i2" label="chuc_vu"><inputExpression id="e2" typeRef="string"><text>cb_chuc_vu</text></inputExpression></input>')
   .replace(/<rule id="r1">[\s\S]*<\/rule>/, rows)
-const outs = (id, why) => `<outputEntry><text>"${id}"</text></outputEntry><outputEntry><text>"${why}"</text></outputEntry>`
-const cells = (...c) => c.map((t) => `<inputEntry><text>${t}</text></inputEntry>`).join('')
+const outs = (id: string, why: string) => `<outputEntry><text>"${id}"</text></outputEntry><outputEntry><text>"${why}"</text></outputEntry>`
+const cells = (...c: string[]) => c.map((t) => `<inputEntry><text>${t}</text></inputEntry>`).join('')
 
 test('a hidden row reads without the found guards the writer adds back', () => {
   const dmn = guardedDmn(`<rule>${cells('== true', '== &quot;a&quot;')}${outs('lon', 'Lý do')}</rule><rule>${cells('== true', '-')}${outs('co', '')}</rule><rule>${cells('-', '-')}${outs('khac', '')}</rule>`)
@@ -312,7 +313,7 @@ test('a hidden row reads without the found guards the writer adds back', () => {
     .replace(`${flow('f3', 'gw', 'end-rejected')}`, `${flow('f4', 'gw', 'end-approved', "${nhanh1 == 'co'}")}${flow('f3', 'gw', 'end-rejected')}`)
   const g = graphOf(body, '', [{ name: 'mau-thu.t1.dmn', xml: dmn }])
   assert.equal(g.viewOnly, null)
-  assert.deepEqual(node(g, 'gw').props.rows, [
+  assert.deepEqual((node(g, 'gw') as BranchNode).props.rows, [
     { id: 'lon', when: [{ var: 'cb_chuc_vu', op: '==', value: 'a' }], reason: 'Lý do' },
     { id: 'co', when: [{ var: 'cb_found', op: '==', value: true }], reason: '' },
   ])
@@ -323,7 +324,7 @@ test('a hidden table whose rows would all be simple stays a rule', () => {
     .replace(/<outputEntry id="r\do2"><text>[^<]*<\/text><\/outputEntry>/g, '') }])
   assert.equal(g.viewOnly, null)
   assert.equal(node(g, 'gwDmn').kind, 'rule')
-  assert.deepEqual(node(g, 'gw').props.rows, [{ id: 'r1', when: [{ var: 'nhanh1', op: '==', value: 'lon' }], reason: '' }])
+  assert.deepEqual((node(g, 'gw') as BranchNode).props.rows, [{ id: 'r1', when: [{ var: 'nhanh1', op: '==', value: 'lon' }], reason: '' }])
   assert.equal(g.tables[0].role, 'value')
 })
 
@@ -337,7 +338,7 @@ test('a plain flow last on its gateway reads as Otherwise', () => {
 test('readable and writable set to true still read', () => {
   const g = graphOf(`${START}<userTask id="s1" flowable:candidateGroups="phong-a"><extensionElements><flowable:formProperty id="x" name="X" type="string" readable="true" writable="true"/></extensionElements></userTask>${END}${flow('f1', 'start', 's1')}${flow('f2', 's1', 'end-approved')}`)
   assert.equal(g.viewOnly, null)
-  assert.deepEqual(node(g, 's1').props.fields, [{ id: 'x', name: 'X', type: 'string', required: false }])
+  assert.deepEqual((node(g, 's1') as StaffNode).props.fields, [{ id: 'x', name: 'X', type: 'string', required: false }])
 })
 
 test('an issue-document task without the issued gateway is an issueTask', () => {

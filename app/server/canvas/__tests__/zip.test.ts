@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Tests for the store-only zip writer and CRC32.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,7 +8,7 @@ const enc = new TextEncoder()
 const dec = new TextDecoder()
 
 // Minimal reader: walks the central directory from the EOCD.
-const readZip = (z) => {
+const readZip = (z: Uint8Array) => {
   const v = new DataView(z.buffer, z.byteOffset, z.byteLength)
   const eocd = z.length - 22
   assert.equal(v.getUint32(eocd, true), 0x06054b50)

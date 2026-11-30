@@ -1,83 +1,141 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The routes of spec 2 (C8): the integration map for whoever answers for the organization's data, the registration of
 // department sources for the system administrator (and the CSV links that become sources, nguon-ngoai.ts), and the proposal
 // behind a confirmation task for whoever may handle it.
 // Proposals and links are service-only: every read here uses the BFF's token after the caller's role is checked.
+import type { FastifyInstance } from 'fastify'
+import type { AiRateLimit, Ctx } from '../index.ts'
+import type { AuthUser, gw as platformGw } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { isSystemAdmin } from '../system/status.ts'
 import { ADMIN_ROLE } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './concepts.ts'
 import { columnsOf, shapesOf } from './mapping.ts'
+import type { createMapper } from './mapping.ts'
 import { kiemTep, motLoi } from './nguon-tep.ts'
 import { LIMITS } from './nguon-ngoai.ts'
+import type { createNguonNgoai } from './nguon-ngoai.ts'
 import { viewerOf } from './ban-tin.ts'
 import { ADMIN_UNIT } from './quality.ts'
 import { maPhieu, quaHan } from './phieu.ts'
+import type { PhieuService } from './phieu.ts'
+import type { LienThongService } from './lien-thong.ts'
+import type { createSync } from './sync.ts'
 import { latestDefinitions } from './hop-den-routes.ts'
 import { processOf } from './sources.ts'
 import { khaiNiemOf, soSanhNganSach } from './tu-dien.ts'
+import type {
+  AdminLienThongNguonResponse,
+  BffTokenFn,
+  CatalogColumnDef,
+  CatalogSourceRow,
+  ConceptKind,
+  CsvAddResponse,
+  CsvRefreshResponse,
+  DeleteNguonResponse,
+  FlowableTask,
+  LienThongBanDoResponse,
+  LienThongCuaToiResponse,
+  LienThongPhieuResponse,
+  LienThongQuyenResponse,
+  MappingGoiYResponse,
+  PatchNguonGocResponse,
+  ProcessDef,
+  RegisterNguonResponse,
+  RegistryEntry,
+  SetApNgayResponse,
+  SetDichResponse,
+  SetPhuTrachResponse,
+  TaskLienThongResponse,
+  TepPreviewResponse,
+  TepUploadResponse,
+  UnitRow,
+} from './types.ts'
 
 const enc = encodeURIComponent
 // A department view of the catalog: also the path of /data/<view>, so nothing else gets through.
 const VIEW = /^[a-z][a-z0-9_]*$/
 const NOT_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
 // Every head opens the map, so an open item there shows no record value (a vendor name another department typed).
-const MAP_TITLE = { gop: 'Xác nhận nhà cung cấp', 'xung-dot': 'Dữ liệu lệch' }
+const MAP_TITLE: Record<string, string> = { gop: 'Xác nhận nhà cung cấp', 'xung-dot': 'Dữ liệu lệch' }
 
-export const canViewMap = (roles, units) => isSystemAdmin(roles) || roles.includes(ADMIN_ROLE) || roles.includes('ban-giam-doc')
+export const canViewMap = (roles: string[], units: UnitRow[]): boolean => isSystemAdmin(roles) || roles.includes(ADMIN_ROLE) || roles.includes('ban-giam-doc')
   || units.some((u) => u.nhom_truong && roles.includes(u.nhom_truong))
 
+export type CheckEntryBody = {
+  thuc_the?: unknown
+  khoa?: unknown
+  khai_niem?: Record<string, unknown> | null
+  goc?: unknown
+  don_vi?: unknown
+}
+
 // A registration as the administrator sent it, against the view's catalog row and the units (spec 2, C3).
-export function checkEntry(body, { source, units }) {
-  const kind = body?.thuc_the
+export function checkEntry(body: CheckEntryBody | null | undefined, { source, units }: { source: Pick<CatalogSourceRow, 'cot'>; units: UnitRow[] }): {
+  thuc_the: ConceptKind
+  khoa: string
+  khai_niem: Record<string, string>
+  goc: string[]
+  unit: UnitRow
+} {
+  const kind = body?.thuc_the as ConceptKind
   if (!Object.hasOwn(CONCEPTS, kind)) throw new HttpError(400, 'Hãy chọn loại thực thể của nguồn')
   const columns = columnsOf(source.cot).map((c) => c.name)
-  if (!columns.includes(body.khoa)) throw new HttpError(400, 'Cột khóa phải là một cột của nguồn')
-  const khai_niem = {}
-  for (const [column, value] of Object.entries(body.khai_niem ?? {})) {
+  if (!columns.includes(body!.khoa as string)) throw new HttpError(400, 'Cột khóa phải là một cột của nguồn')
+  const khai_niem: Record<string, string> = {}
+  for (const [column, value] of Object.entries(body!.khai_niem ?? {})) {
     if (!value) continue
     if (typeof value !== 'string') throw new HttpError(400, `Nghĩa của cột "${column}" không hợp lệ`)
     if (!columns.includes(column)) throw new HttpError(400, `Nguồn không có cột "${column}"`)
     const c = parseConcept(value)
-    if (c?.kind !== kind) throw new HttpError(400, `Nghĩa của cột "${column}" không thuộc loại ${KIND_LABEL[kind]}`)
-    if (Object.values(khai_niem).includes(value)) throw new HttpError(400, `"${CONCEPT_LABEL[c.concept]}" được gán cho hai cột`)
+    if (c?.kind !== kind) throw new HttpError(400, `Nghĩa của cột "${column}" không thuộc loại ${(KIND_LABEL as Record<string, string>)[kind]}`)
+    if (Object.values(khai_niem).includes(value)) throw new HttpError(400, `"${(CONCEPT_LABEL as Record<string, string>)[c.concept]}" được gán cho hai cột`)
     khai_niem[column] = value
   }
   // The key's value is the record's label, shown whole on the graph and to the LLM; a contact value may only show its last 3 characters.
-  if (CONTACT.includes(parseConcept(khai_niem[body.khoa])?.concept)) throw new HttpError(400, 'Cột khóa không được là số điện thoại, email hay số tài khoản')
-  const goc = [...new Set(Array.isArray(body.goc) ? body.goc : [])]
+  if (CONTACT.includes(parseConcept(khai_niem[body!.khoa as string])?.concept!)) throw new HttpError(400, 'Cột khóa không được là số điện thoại, email hay số tài khoản')
+  const goc = [...new Set(Array.isArray(body!.goc) ? body!.goc as string[] : [])]
   if (!goc.every((g) => Object.values(khai_niem).includes(g))) throw new HttpError(400, 'Giá trị gốc phải là nghĩa đã gán cho một cột')
-  const unit = units.find((u) => u.ma_dv === body.don_vi)
+  const unit = units.find((u) => u.ma_dv === body!.don_vi)
   if (!unit?.nhom_truong) throw new HttpError(400, 'Hãy chọn nơi sở hữu nguồn có trưởng để xác nhận')
-  return { thuc_the: kind, khoa: body.khoa, khai_niem, goc, unit }
+  return { thuc_the: kind, khoa: body!.khoa as string, khai_niem, goc, unit }
 }
 
 // What a column may mean, by kind, as the registration form lists it.
-const conceptList = () => Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind,
-  { label: KIND_LABEL[kind], concepts: list.map((c) => ({ value: `${kind}.${c}`, label: CONCEPT_LABEL[c] })) }]))
+const conceptList = (): Record<string, { label: string; concepts: Array<{ value: string; label: string }> }> => Object.fromEntries(Object.entries(CONCEPTS).map(([kind, list]) => [kind,
+  { label: (KIND_LABEL as Record<string, string>)[kind], concepts: list.map((c) => ({ value: `${kind}.${c}`, label: (CONCEPT_LABEL as Record<string, string>)[c] })) }]))
 
-export function lienThongRoutes(app, ctx) {
-const { gw, bffToken, allowedTask, lienThong, phieu, nguonNgoai, mapper, aiLimit, ekgSync } = ctx
+export function lienThongRoutes(app: FastifyInstance, ctx: Ctx): void {
+const { gw, bffToken, allowedTask, lienThong, phieu, nguonNgoai, mapper, aiLimit, ekgSync }: {
+  gw: typeof platformGw
+  bffToken: BffTokenFn
+  allowedTask: (svc: string, user: AuthUser, id: string) => Promise<unknown>
+  lienThong: LienThongService
+  phieu: PhieuService
+  nguonNgoai: ReturnType<typeof createNguonNgoai>
+  mapper: ReturnType<typeof createMapper>
+  aiLimit: AiRateLimit
+  ekgSync: ReturnType<typeof createSync>
+} = ctx
 
-const unitsOf = (svc) => gw(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
-const requireSystemAdmin = (user) => { if (!isSystemAdmin(user.roles)) throw new HttpError(403, NOT_ADMIN) }
-async function catalogRow(svc, view) {
-  if (!VIEW.test(String(view ?? '')) || view.startsWith('ekg_')) throw new HttpError(400, 'Tên nguồn không hợp lệ')
-  const [row] = await gw(svc, `/data/nguon_du_lieu?view=eq.${enc(view)}&select=view,nhan,phong_ban,cot,ca_nhan`)
+const unitsOf = (svc: string): Promise<UnitRow[]> => gw<UnitRow[]>(svc, '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv')
+const requireSystemAdmin = (user: AuthUser): void => { if (!isSystemAdmin(user.roles)) throw new HttpError(403, NOT_ADMIN) }
+async function catalogRow(svc: string, view: unknown): Promise<CatalogSourceRow> {
+  if (!VIEW.test(String(view ?? '')) || (view as string).startsWith('ekg_')) throw new HttpError(400, 'Tên nguồn không hợp lệ')
+  const [row] = await gw<CatalogSourceRow[]>(svc, `/data/nguon_du_lieu?view=eq.${enc(view as string)}&select=view,nhan,phong_ban,cot,ca_nhan`)
   if (!row) throw new HttpError(404, 'Nguồn này không có trong danh mục dữ liệu')
   return row
 }
-const sample = (svc, view) => gw(svc, `/data/${view}?limit=50`)
+const sample = (svc: string, view: string): Promise<Array<Record<string, unknown>>> => gw<Array<Record<string, unknown>>>(svc, `/data/${view}?limit=50`)
 // A file source's owning unit (null for any other view): its head registers it as the administrator does.
-async function fileUnit(svc, view) {
+async function fileUnit(svc: string, view: unknown): Promise<string | null> {
   if (!/^ngoai_[a-z][a-z0-9_]{0,39}$/.test(String(view ?? ''))) return null
-  const [f] = await gw(svc, `/data/nguon_ngoai?slug=eq.${enc(view.slice('ngoai_'.length))}&kieu=eq.tep&select=don_vi`)
+  const [f] = await gw<Array<{ don_vi?: string | null }>>(svc, `/data/nguon_ngoai?slug=eq.${enc((view as string).slice('ngoai_'.length))}&kieu=eq.tep&select=don_vi`)
   return f?.don_vi ?? null
 }
 // null for the administrator; the owning unit for its head; anyone else is refused.
-async function requireRegistrar(user, svc, view) {
+async function requireRegistrar(user: AuthUser, svc: string, view: unknown): Promise<string | null> {
   if (isSystemAdmin(user.roles)) return null
   const unit = await fileUnit(svc, view)
   const head = unit && (await unitsOf(svc)).find((u) => u.ma_dv === unit)?.nhom_truong
@@ -85,29 +143,31 @@ async function requireRegistrar(user, svc, view) {
   return unit
 }
 const SLUG = /^[a-z][a-z0-9_]{0,39}$/
-const slugParam = (slug) => { if (!SLUG.test(String(slug ?? ''))) throw new HttpError(400, 'Tên nguồn không hợp lệ'); return slug }
+const slugParam = (slug: unknown): string => { if (!SLUG.test(String(slug ?? ''))) throw new HttpError(400, 'Tên nguồn không hợp lệ'); return slug as string }
 const FILE_BODY = { bodyLimit: 3 * 1024 * 1024 }
 
 // Whether the map and the registration are this user's (the sidebar item).
 // The person a head named to upload a unit's file opens the page for that file only, not the map.
-app.get('/api/lien-thong/quyen', async (req) => {
+app.get('/api/lien-thong/quyen', async (req): Promise<LienThongQuyenResponse> => {
   const svc = await bffToken()
   const banDo = canViewMap(req.user.roles, await unitsOf(svc))
-  const phuTrach = !banDo && (await gw(svc, `/data/nguon_ngoai?kieu=eq.tep&phu_trach=eq.${encodeURIComponent(req.user.username)}&select=slug&limit=1`)).length > 0
+  const phuTrach = !banDo && (await gw<unknown[]>(svc, `/data/nguon_ngoai?kieu=eq.tep&phu_trach=eq.${encodeURIComponent(req.user.username)}&select=slug&limit=1`)).length > 0
   return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles) }
 })
 
-app.get('/api/lien-thong/ban-do', async (req) => {
+app.get('/api/lien-thong/ban-do', async (req): Promise<LienThongBanDoResponse> => {
   const svc = await bffToken()
   const units = await unitsOf(svc)
   if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
-  const [map, files, tickets] = await Promise.all([gw(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }), gw(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
-    gw(svc, '/data/phieu_du_lieu?de_xuat_id=not.is.null&select=id,de_xuat_id,trang_thai,tao_luc&order=id.desc')])
+  const [map, files, tickets] = await Promise.all([
+    gw<{ sources?: Array<Record<string, unknown> & { view: string }>; open?: Array<Record<string, unknown> & { id: number; loai: string; unit: string; title: string }>; [key: string]: unknown }>(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }),
+    gw<Array<{ slug: string }>>(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
+    gw<Array<{ id: number; de_xuat_id: number; trang_thai: string; tao_luc: string }>>(svc, '/data/phieu_du_lieu?de_xuat_id=not.is.null&select=id,de_xuat_id,trang_thai,tao_luc&order=id.desc')])
   const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
   // The connection level of each source, as the page's three cards name them: a file a unit uploads (tep) or read by PlacetFlow.
   const tep = new Set(files.map((f) => `ngoai_${f.slug}`))
   // A conflict's newest ticket: each round of handling it makes a new one.
-  const ticketOf = new Map()
+  const ticketOf = new Map<number, { id: number; ma: string; trangThai: string; quaHan: boolean }>()
   for (const p of tickets) if (!ticketOf.has(p.de_xuat_id)) ticketOf.set(p.de_xuat_id, { id: p.id, ma: maPhieu(p.id), trangThai: p.trang_thai, quaHan: quaHan(p) })
   return { ...map, sources: (map.sources ?? []).map((s) => ({ ...s, tep: tep.has(s.view) })),
     // A conflict no master settles waits for the administrator; on the map it stays without a unit.
@@ -115,49 +175,49 @@ app.get('/api/lien-thong/ban-do', async (req) => {
       unitName: name.get(o.unit) ?? null, phieu: ticketOf.get(o.id) ?? null })) }
 })
 
-const viewParam = (view) => { if (!VIEW.test(String(view ?? ''))) throw new HttpError(400, 'Tên nguồn không hợp lệ'); return view }
+const viewParam = (view: unknown): string => { if (!VIEW.test(String(view ?? ''))) throw new HttpError(400, 'Tên nguồn không hợp lệ'); return view as string }
 
 // Data change tickets (Liên thông, luồng ghi): per source the viewer answers for, with how it takes changes.
-app.get('/api/lien-thong/phieu', async (req) => {
+app.get('/api/lien-thong/phieu', async (req): Promise<LienThongPhieuResponse> => {
   const units = await unitsOf(await bffToken())
   if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem phiếu thay đổi dữ liệu')
   return { nguon: await phieu.list(viewerOf(req.user.roles, units)) }
 })
 
-app.put('/api/lien-thong/nguon/:view/ap-ngay', async (req) => {
-  const out = await phieu.setApNgay(viewParam(req.params.view), req.body?.apNgay === true, req.user, await unitsOf(await bffToken()))
+app.put('/api/lien-thong/nguon/:view/ap-ngay', async (req): Promise<SetApNgayResponse> => {
+  const out = await phieu.setApNgay(viewParam((req.params as { view: string }).view), (req.body as { apNgay?: unknown } | null | undefined)?.apNgay === true, req.user, await unitsOf(await bffToken()))
   req.log.info({ view: out.view, apNgay: out.apNgay, by: req.user.username }, 'source takes tickets at once or asks')
   return out
 })
 
-app.put('/api/admin/lien-thong/nguon/:view/dich', async (req) => {
+app.put('/api/admin/lien-thong/nguon/:view/dich', async (req): Promise<SetDichResponse> => {
   requireSystemAdmin(req.user)
-  const out = await phieu.setDich(viewParam(req.params.view), req.body ?? {}, req.user)
+  const out = await phieu.setDich(viewParam((req.params as { view: string }).view), (req.body as { diaChi?: unknown; khoaBiMat?: unknown } | null | undefined) ?? {}, req.user)
   req.log.info({ view: out.view, on: out.coDiaChi, by: req.user.username }, 'source receive address set')
   return out
 })
 
-app.get('/api/admin/lien-thong/nguon', async (req) => {
+app.get('/api/admin/lien-thong/nguon', async (req): Promise<AdminLienThongNguonResponse> => {
   requireSystemAdmin(req.user)
   const svc = await bffToken()
   const [registry, catalog, decided, units, links] = await Promise.all([
-    gw(svc, '/data/ekg_nguon?select=view,nhan,phong_ban,thuc_the,khoa,khai_niem,don_vi,ca_nhan,trang_thai,goc&order=view'),
-    gw(svc, '/data/nguon_du_lieu?select=view,nhan,phong_ban,cot,ca_nhan&order=view'),
-    gw(svc, '/data/ekg_de_xuat?loai=eq.nguon&select=khoa_van_tay,ket_qua'),
+    gw<RegistryEntry[]>(svc, '/data/ekg_nguon?select=view,nhan,phong_ban,thuc_the,khoa,khai_niem,don_vi,ca_nhan,trang_thai,goc&order=view'),
+    gw<CatalogSourceRow[]>(svc, '/data/nguon_du_lieu?select=view,nhan,phong_ban,cot,ca_nhan&order=view'),
+    gw<Array<{ khoa_van_tay: string; ket_qua?: { decision?: string; by?: string; note?: string; at?: string } | null }>>(svc, '/data/ekg_de_xuat?loai=eq.nguon&select=khoa_van_tay,ket_qua'),
     unitsOf(svc),
     nguonNgoai.list(svc),
   ])
   const last = new Map(decided.map((d) => [d.khoa_van_tay.slice('nguon:'.length), d.ket_qua]))
   // A pending or returned registration stays a candidate: the administrator edits it and sends it again.
   const active = new Set(registry.filter((r) => r.trang_thai === 'hoat-dong').map((r) => r.view))
-  let tuDien = null
+  let tuDien: AdminLienThongNguonResponse['tuDien'] = null
   try {
     // ctx.rawXml is assigned after the routes are registered, so it is read here, at request time.
-    const processes = await Promise.all((await latestDefinitions(gw, svc)).map(async (d) => processOf(d, await ctx.rawXml(svc, d.id))))
+    const processes = await Promise.all((await latestDefinitions(gw, svc) as ProcessDef[]).map(async (d) => processOf(d, await ctx.rawXml(svc, d.id))))
     const [nganSach, dongBoLuc] = await Promise.all([
-      Promise.all([gw(svc, '/data/dinh_muc_con_lai?select=don_vi,da_duyet'), gw(svc, '/data/ekg_ngan_sach?select=don_vi,da_duyet')])
+      Promise.all([gw<Array<{ don_vi: string; da_duyet: number | string }>>(svc, '/data/dinh_muc_con_lai?select=don_vi,da_duyet'), gw<Array<{ don_vi: string; da_duyet: number | string }>>(svc, '/data/ekg_ngan_sach?select=don_vi,da_duyet')])
         .then(([soGhi, doThi]) => soSanhNganSach(soGhi, doThi, units), () => null),
-      gw(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} }).then((state) => state?.syncedAt ?? null, () => null),
+      gw<{ syncedAt?: string | null } | null>(svc, '/data/rpc/ekg_state', { method: 'POST', body: {} }).then((state) => state?.syncedAt ?? null, () => null),
     ])
     tuDien = { khaiNiem: khaiNiemOf({ registry, catalog, links, processes }), nganSach, dongBoLuc }
   } catch (err) {
@@ -167,7 +227,7 @@ app.get('/api/admin/lien-thong/nguon', async (req) => {
     tuDien,
     sources: registry.map((r) => {
       const k = last.get(r.view)
-      return { ...r, returned: k?.decision === 'tra-lai' ? { by: k.by, note: k.note, at: k.at } : null }
+      return { ...r, returned: k?.decision === 'tra-lai' ? { by: k.by!, note: k.note!, at: k.at! } : null }
     }),
     candidates: catalog.filter((c) => !active.has(c.view) && !c.view.startsWith('ekg_'))
       .map((c) => ({ view: c.view, nhan: c.nhan, phong_ban: c.phong_ban, ca_nhan: c.ca_nhan, columns: columnsOf(c.cot) })),
@@ -178,26 +238,26 @@ app.get('/api/admin/lien-thong/nguon', async (req) => {
 })
 
 // Nothing is saved: the administrator edits the proposal and sends it with POST .../nguon.
-app.post('/api/admin/lien-thong/goi-y', aiLimit, async (req) => {
+app.post('/api/admin/lien-thong/goi-y', aiLimit, async (req): Promise<MappingGoiYResponse> => {
   const svc = await bffToken()
-  await requireRegistrar(req.user, svc, req.body?.view)
-  const source = await catalogRow(svc, req.body?.view)
+  await requireRegistrar(req.user, svc, (req.body as { view?: unknown } | null | undefined)?.view)
+  const source = await catalogRow(svc, (req.body as { view?: unknown } | null | undefined)?.view)
   const [rows, units] = await Promise.all([sample(svc, source.view), unitsOf(svc)])
   const shapes = shapesOf(rows, columnsOf(source.cot).map((c) => c.name))
   return { ...(await mapper({ source, shapes, units })), shapes }
 })
 
-app.post('/api/admin/lien-thong/nguon', async (req) => {
+app.post('/api/admin/lien-thong/nguon', async (req): Promise<RegisterNguonResponse> => {
   const svc = await bffToken()
-  const owned = await requireRegistrar(req.user, svc, req.body?.view)
-  const source = await catalogRow(svc, req.body?.view)
-  const [units, [current]] = await Promise.all([unitsOf(svc), gw(svc, `/data/ekg_nguon?view=eq.${enc(source.view)}&select=trang_thai`)])
+  const owned = await requireRegistrar(req.user, svc, (req.body as { view?: unknown } | null | undefined)?.view)
+  const source = await catalogRow(svc, (req.body as { view?: unknown } | null | undefined)?.view)
+  const [units, [current]] = await Promise.all([unitsOf(svc), gw<Array<{ trang_thai?: string }>>(svc, `/data/ekg_nguon?view=eq.${enc(source.view)}&select=trang_thai`)])
   if (current?.trang_thai === 'hoat-dong') throw new HttpError(409, 'Nguồn này đang hoạt động; hãy bỏ đăng ký trước khi đăng ký lại')
   // A head registers a file of their own unit: the owner is that unit, whatever the form says.
-  const entry = checkEntry(owned ? { ...req.body, don_vi: owned } : req.body, { source, units })
+  const entry = checkEntry(owned ? { ...(req.body as CheckEntryBody), don_vi: owned } : req.body as CheckEntryBody, { source, units })
   const columns = columnsOf(source.cot)
   // Every row, read as the sync will read it under this mapping: a value it would drop is refused now, not lost later.
-  const rows = await gw(svc, `/data/${source.view}?limit=${LIMITS.rows}`)
+  const rows = await gw<Array<Record<string, unknown>>>(svc, `/data/${source.view}?limit=${LIMITS.rows}`)
   const problems = kiemTep({ columns, rows: rows.map((r) => columns.map((c) => r[c.name] ?? '')) }, entry)
   if (problems.length) throw new HttpError(400, `Dữ liệu chưa đăng ký được: ${motLoi(problems)}`)
   const shapes = shapesOf(rows, columns.map((c) => c.name))
@@ -205,32 +265,32 @@ app.post('/api/admin/lien-thong/nguon', async (req) => {
   const noi_dung = {
     title: `Xác nhận nguồn dữ liệu: ${source.nhan} (${source.phong_ban})`,
     view: source.view, nhan: source.nhan, phong_ban: source.phong_ban, unitName: entry.unit.ten,
-    thuc_the: entry.thuc_the, kindLabel: KIND_LABEL[entry.thuc_the], khoa: entry.khoa, goc: entry.goc,
-    nguon: req.body.nguon === 'ai' ? 'ai' : 'quy-tac', ly_do: String(req.body.ly_do ?? '').slice(0, 500), by: req.user.username,
+    thuc_the: entry.thuc_the, kindLabel: (KIND_LABEL as Record<string, string>)[entry.thuc_the], khoa: entry.khoa, goc: entry.goc,
+    nguon: (req.body as { nguon?: unknown }).nguon === 'ai' ? 'ai' : 'quy-tac', ly_do: String((req.body as { ly_do?: unknown }).ly_do ?? '').slice(0, 500), by: req.user.username,
     mapping: columns.map((c) => {
       const value = entry.khai_niem[c.name] ?? null
-      return { column: c.name, label: c.label, kieu: c.kieu, concept: value, conceptLabel: value ? CONCEPT_LABEL[parseConcept(value).concept] : null,
+      return { column: c.name, label: c.label, kieu: c.kieu, concept: value, conceptLabel: value ? (CONCEPT_LABEL as Record<string, string>)[parseConcept(value)!.concept] : null,
         key: c.name === entry.khoa, master: Boolean(value && entry.goc.includes(value)), shape: shapes[c.name] }
     }),
   }
   const saved = await lienThong.register(svc, { view: source.view, khoa: entry.khoa, thuc_the: entry.thuc_the, khai_niem: entry.khai_niem,
-    goc: entry.goc, nhan: source.nhan, phong_ban: source.phong_ban, don_vi: entry.unit.ma_dv, ca_nhan: source.ca_nhan, noi_dung }, entry.unit.nhom_truong)
+    goc: entry.goc, nhan: source.nhan, phong_ban: source.phong_ban, don_vi: entry.unit.ma_dv, ca_nhan: source.ca_nhan, noi_dung }, entry.unit.nhom_truong!)
   req.log.info({ view: source.view, by: req.user.username }, 'ekg source registered, waiting for its head')
   return { id: saved.id, view: source.view, state: 'cho-xac-nhan' }
 })
 
 // --- Files a department uploads (mức 1 "Tải tệp"): its head or the person in charge, never only a role on the map ---
 // The files a person answers for, with what the registration form needs (columns, meanings), and the units they may add to.
-app.get('/api/lien-thong/cua-toi', async (req) => {
+app.get('/api/lien-thong/cua-toi', async (req): Promise<LienThongCuaToiResponse> => {
   const svc = await bffToken()
   const units = await unitsOf(svc)
   const nguon = await nguonNgoai.mine(req.user, units)
   const admin = isSystemAdmin(req.user.roles)
-  const catalog = nguon.length ? await gw(svc, `/data/nguon_du_lieu?view=in.(${nguon.map((n) => n.view).join(',')})&select=view,cot`) : []
+  const catalog = nguon.length ? await gw<Array<{ view: string; cot?: Record<string, CatalogColumnDef> | null }>>(svc, `/data/nguon_du_lieu?view=in.(${nguon.map((n) => n.view).join(',')})&select=view,cot`) : []
   const columns = new Map(catalog.map((c) => [c.view, columnsOf(c.cot)]))
   const donVi = units.filter((u) => u.nhom_truong && (admin || req.user.roles.includes(u.nhom_truong))).map((u) => ({ code: u.ma_dv, name: u.ten }))
   // Who a head may name to upload: the staff of the units they head.
-  const nhanSu = donVi.length ? await gw(svc, `/data/ns_can_bo?don_vi=in.(${donVi.map((u) => encodeURIComponent(u.code)).join(',')})&select=ma_cb,ho_ten,don_vi&order=ho_ten`) : []
+  const nhanSu = donVi.length ? await gw<Array<{ ma_cb: string; ho_ten: string; don_vi: string }>>(svc, `/data/ns_can_bo?don_vi=in.(${donVi.map((u) => encodeURIComponent(u.code)).join(',')})&select=ma_cb,ho_ten,don_vi&order=ho_ten`) : []
   return {
     nguon: nguon.map((n) => ({ ...n, columns: columns.get(n.view) ?? [] })),
     donVi,
@@ -239,27 +299,27 @@ app.get('/api/lien-thong/cua-toi', async (req) => {
   }
 })
 
-app.post('/api/lien-thong/tep/xem-truoc', FILE_BODY, async (req) => {
+app.post('/api/lien-thong/tep/xem-truoc', FILE_BODY, async (req): Promise<TepPreviewResponse> => {
   const units = await unitsOf(await bffToken())
-  const body = req.body ?? {}
+  const body = (req.body as { slug?: unknown; csv?: unknown } | null | undefined) ?? {}
   const allowed = body.slug ? (await nguonNgoai.mine(req.user, units)).some((f) => f.slug === body.slug)
     : isSystemAdmin(req.user.roles) || units.some((u) => u.nhom_truong && req.user.roles.includes(u.nhom_truong))
   if (!allowed) throw new HttpError(403, 'Bạn không phụ trách dữ liệu này')
   return nguonNgoai.preview({ ...body, slug: body.slug ? slugParam(body.slug) : null })
 })
 
-app.post('/api/lien-thong/tep', FILE_BODY, async (req) => {
-  const body = req.body ?? {}
+app.post('/api/lien-thong/tep', FILE_BODY, async (req): Promise<TepUploadResponse> => {
+  const body = (req.body as { slug?: unknown; ten?: unknown; don_vi?: unknown; csv?: unknown } | null | undefined) ?? {}
   const added = await nguonNgoai.upload({ ...body, slug: body.slug ? slugParam(body.slug) : null }, req.user, await unitsOf(await bffToken()))
   req.log.info({ view: added.view, rows: added.rows, so: added.so, by: req.user.username }, 'file source uploaded')
   return added
 })
 
-app.put('/api/lien-thong/tep/:slug/phu-trach', async (req) =>
-  nguonNgoai.setOwner(slugParam(req.params.slug), req.body?.username, req.user, await unitsOf(await bffToken())))
+app.put('/api/lien-thong/tep/:slug/phu-trach', async (req): Promise<SetPhuTrachResponse> =>
+  nguonNgoai.setOwner(slugParam((req.params as { slug: string }).slug), (req.body as { username?: unknown } | null | undefined)?.username, req.user, await unitsOf(await bffToken())))
 
-app.get('/api/lien-thong/tep/:slug/mau', async (req, reply) => {
-  const slug = slugParam(req.params.slug)
+app.get('/api/lien-thong/tep/:slug/mau', async (req, reply): Promise<string> => {
+  const slug = slugParam((req.params as { slug: string }).slug)
   if (!(await nguonNgoai.mine(req.user, await unitsOf(await bffToken()))).some((f) => f.slug === slug)) throw new HttpError(403, 'Bạn không phụ trách nguồn này')
   reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${slug}-mau.csv"`)
   // The BOM tells Excel the file is UTF-8.
@@ -267,50 +327,50 @@ app.get('/api/lien-thong/tep/:slug/mau', async (req, reply) => {
 })
 
 // A CSV link becomes the catalog view ngoai_<slug>, read once now: a link that cannot be read is not kept.
-app.post('/api/admin/lien-thong/csv', async (req) => {
+app.post('/api/admin/lien-thong/csv', async (req): Promise<CsvAddResponse> => {
   requireSystemAdmin(req.user)
-  const added = await nguonNgoai.add({ ten: req.body?.ten, phong_ban: req.body?.phong_ban, url: req.body?.url, token: req.body?.token }, req.user)
+  const added = await nguonNgoai.add({ ten: (req.body as Record<string, unknown> | undefined)?.ten, phong_ban: (req.body as Record<string, unknown> | undefined)?.phong_ban, url: (req.body as Record<string, unknown> | undefined)?.url, token: (req.body as Record<string, unknown> | undefined)?.token }, req.user)
   req.log.info({ view: added.view, rows: added.rows, by: req.user.username }, 'csv source added')
   return added
 })
 
-app.post('/api/admin/lien-thong/csv/:slug/lam-moi', async (req) => {
+app.post('/api/admin/lien-thong/csv/:slug/lam-moi', async (req): Promise<CsvRefreshResponse> => {
   requireSystemAdmin(req.user)
-  return nguonNgoai.refresh(req.params.slug)
+  return nguonNgoai.refresh((req.params as { slug: string }).slug)
 })
 
 // Who is asked to fix a conflict, not what the graph holds: no confirmation (spec 2, C3).
-app.patch('/api/admin/lien-thong/nguon/:view', async (req) => {
+app.patch('/api/admin/lien-thong/nguon/:view', async (req): Promise<PatchNguonGocResponse> => {
   requireSystemAdmin(req.user)
-  const goc = req.body?.goc
+  const goc = (req.body as { goc?: unknown } | null | undefined)?.goc
   if (!Array.isArray(goc) || !goc.every((g) => parseConcept(g))) throw new HttpError(400, 'Giá trị gốc phải là danh sách nghĩa của cột')
   const svc = await bffToken()
-  if (!(await gw(svc, '/data/rpc/ekg_nguon_goc', { method: 'POST', body: { p: { view: req.params.view, goc } } }))) {
+  if (!(await gw(svc, '/data/rpc/ekg_nguon_goc', { method: 'POST', body: { p: { view: (req.params as { view: string }).view, goc } } }))) {
     throw new HttpError(409, 'Chỉ đổi giá trị gốc của nguồn đang hoạt động, trong các nghĩa nguồn đã gán')
   }
   ekgSync.touch()
-  return { view: req.params.view, goc }
+  return { view: (req.params as { view: string }).view, goc } as PatchNguonGocResponse
 })
 
-app.delete('/api/admin/lien-thong/nguon/:view', async (req) => {
+app.delete('/api/admin/lien-thong/nguon/:view', async (req): Promise<DeleteNguonResponse> => {
   requireSystemAdmin(req.user)
-  if (!(await lienThong.unregister(await bffToken(), req.params.view))) throw new HttpError(404, 'Nguồn này chưa được đăng ký')
-  req.log.info({ view: req.params.view, by: req.user.username }, 'ekg source unregistered')
-  return { view: req.params.view, removed: true }
+  if (!(await lienThong.unregister(await bffToken(), (req.params as { view: string }).view))) throw new HttpError(404, 'Nguồn này chưa được đăng ký')
+  req.log.info({ view: (req.params as { view: string }).view, by: req.user.username }, 'ekg source unregistered')
+  return { view: (req.params as { view: string }).view, removed: true }
 })
 
-app.get('/api/tasks/:id/lien-thong', async (req) => {
+app.get('/api/tasks/:id/lien-thong', async (req): Promise<TaskLienThongResponse> => {
   const svc = await bffToken()
-  const task = await allowedTask(svc, req.user, req.params.id)
+  const task = await allowedTask(svc, req.user, (req.params as { id: string }).id) as FlowableTask
   if (!isSystemProcess(task.processDefinitionId)) throw new HttpError(404, 'Việc này không phải xác nhận liên thông')
   const d = await lienThong.proposalOf(svc, task)
   const view = d.loai === 'phieu' ? d.noi_dung.phieu?.view : null
   if (!VIEW.test(String(view ?? ''))) return { ...d.noi_dung, id: d.id, loai: d.loai, state: d.trang_thai }
   // Same ownership rule as PUT .../ap-ngay, so the panel only offers the switch to the head who may flip it.
   const [[reg], [dich], [cat], units] = await Promise.all([
-    gw(svc, `/data/ekg_nguon?view=eq.${enc(view)}&select=don_vi`),
-    gw(svc, `/data/nguon_ghi?view=eq.${enc(view)}&select=ap_ngay`),
-    gw(svc, `/data/nguon_du_lieu?view=eq.${enc(view)}&select=cot`),
+    gw<Array<{ don_vi?: string | null }>>(svc, `/data/ekg_nguon?view=eq.${enc(view!)}&select=don_vi`),
+    gw<Array<{ ap_ngay?: boolean }>>(svc, `/data/nguon_ghi?view=eq.${enc(view!)}&select=ap_ngay`),
+    gw<Array<{ cot?: Record<string, CatalogColumnDef> | null }>>(svc, `/data/nguon_du_lieu?view=eq.${enc(view!)}&select=cot`),
     unitsOf(svc),
   ])
   const head = units.find((u) => u.ma_dv === reg?.don_vi)?.nhom_truong

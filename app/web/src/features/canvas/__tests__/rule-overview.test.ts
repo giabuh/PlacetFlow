@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedElement, type MountedPage } from '../../../../dev/mount-sfc.mts'
 
 const OV = 'features/canvas/forms/RuleOverview.vue'
-const labelOf = (id) => ({ muc1: 'Số tiền', muc2: 'Loại', ok: 'Hợp lệ', muc3: 'Mức' }[id] ?? id)
-const table = (over) => ({
+const labelOf = (id: string) => (({ muc1: 'Số tiền', muc2: 'Loại', ok: 'Hợp lệ', muc3: 'Mức' } as Record<string, string>)[id] ?? id)
+const table = (over?: Record<string, unknown>) => ({
   key: 't1', name: 'Cấp duyệt theo tiền', role: 'value', hit: 'FIRST',
   inputs: [{ var: 'muc1', type: 'number', label: '' }, { var: 'muc2', type: 'string', label: '' }, { var: 'ok', type: 'boolean', label: '' }],
   outputs: [{ name: 'cap', type: 'string', label: 'Cấp duyệt' }],
@@ -18,9 +17,9 @@ const table = (over) => ({
   ],
   ...over,
 })
-const mount = (t, extra = {}) => mountSfc(OV, { spec: null, table: t, labelOf, ...extra })
-const all = (n) => n.text + n.children.map(all).join('')
-const rowText = (p, i) => p.need(`i-ov-row${i}`).children.filter((c) => c.tag === 'td').map((c) => all(c).trim()).join('|')
+const mount = (t: unknown, extra: Record<string, unknown> = {}) => mountSfc(OV, { spec: null, table: t, labelOf, ...extra })
+const all = (n: MountedElement): string => n.text + n.children.map(all).join('')
+const rowText = (p: MountedPage, i: number) => p.need(`i-ov-row${i}`).children.filter((c) => c.tag === 'td').map((c) => all(c).trim()).join('|')
 
 test('RuleOverview: number, string, boolean, reference, raw and no-condition cells', async () => {
   const p = await mount(table())
@@ -46,17 +45,17 @@ test('RuleOverview: reasons table header, empty table, clickable rows', async ()
   assert.ok(r.text.includes('Lý do') && !r.text.includes('Còn lại'))
   const empty = await mount(table({ rows: [], inputs: [] }))
   assert.match(empty.text, /Chưa có quy tắc nào\./)
-  const picks = []
-  const c = await mount(table(), { clickable: true, onPick: (i) => picks.push(i) })
+  const picks: number[] = []
+  const c = await mount(table(), { clickable: true, onPick: (i: number) => picks.push(i) })
   await c.click('i-ov-row2')
   assert.deepEqual(picks, [2])
-  const still = await mount(table(), { onPick: (i) => picks.push(i) })
+  const still = await mount(table(), { onPick: (i: number) => picks.push(i) })
   await still.click('i-ov-row1')
   assert.deepEqual(picks, [2])
 })
 
 test('RuleOverview: a result reads by its value name when nameOf is given', async () => {
-  const p = await mount(table(), { nameOf: (n, v) => (v === 'Giám đốc' ? 'Ban Giám đốc' : v) })
+  const p = await mount(table(), { nameOf: (n: string, v: string) => (v === 'Giám đốc' ? 'Ban Giám đốc' : v) })
   assert.match(rowText(p, 1), /Ban Giám đốc$/)
   assert.match(rowText(p, 0), /Trưởng phòng$/)
 })
@@ -64,7 +63,7 @@ test('RuleOverview: a result reads by its value name when nameOf is given', asyn
 test('RuleOverview: a data-valued result reads by the data label, not the variable id', async () => {
   const t = table({ outputs: [{ name: 'cap', type: 'string', label: 'Cấp duyệt', values: [{ from: 'data', var: 'muc3' }] }],
     rows: [{ id: 'r1', cells: ['-', '-', '-'], out: ['muc3'], note: '' }] })
-  const p = await mount(t, { labelOf: (id) => ({ muc3: 'Nhóm của người gửi' }[id] ?? id) })
+  const p = await mount(t, { labelOf: (id: string) => (({ muc3: 'Nhóm của người gửi' } as Record<string, string>)[id] ?? id) })
   assert.match(rowText(p, 0), /Nhóm của người gửi$/)
   assert.ok(!rowText(p, 0).includes('muc3'))
 })

@@ -1,22 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The canvas block catalog: palette, titles, icons, port labels, and the ops that add a new block or start a new graph.
 import { shallowRef } from 'vue'
 import { words } from '../../../core/terms.ts'
 import { FORMAT, NODE_SIZE, PREFIX, baseOf, nextId, partId, portsOf, usedIds } from './contract.ts'
 import { branchWord, kindTitle } from './labels.ts'
+import type { CanvasCatalog, CanvasEnumValue, CanvasField, CanvasGraph, CanvasNode, CanvasPoint, CatalogPlugin, GraphOp, NodeKind, WordsLike } from './types.ts'
 
-// The plain title of a step kind, with the org's words (model/labels.js). `w` defaults to the current org's words.
-export const titleOf = (kind, w = words) => kindTitle({ words: w }, kind)
+export type PaletteBlock = {
+  kind: NodeKind | null
+  plugin?: string
+  title: string
+  desc?: string
+  tag?: string
+}
+
+export type PaletteGroup = {
+  group: string
+  disabled?: boolean
+  blocks: PaletteBlock[]
+}
+
+export type NewBlockExtra = {
+  plugin?: string
+  major?: number
+  ports?: string[]
+  title?: string
+  catalog?: CanvasCatalog
+}
+
+// The plain title of a step kind, with the org's words (model/labels.ts). `w` defaults to the current org's words.
+export const titleOf = (kind: string, w: WordsLike = words): string => kindTitle({ words: w }, kind)
 
 // The installed plugins the palette offers (catalog.plugins), set by the canvas screen once the catalog is read.
-export const livePlugins = shallowRef([])
+export const livePlugins = shallowRef<CatalogPlugin[]>([])
 // A plugin block travels through drag, pick and insert as the string "plugin:<id>", so those paths need no second argument.
 export const PLUGIN_TOKEN = 'plugin:'
-export const blockToken = (b) => (b.kind === 'plugin' ? `${PLUGIN_TOKEN}${b.plugin}` : b.kind)
-const pluginOf = (token) => livePlugins.value.find((p) => `${PLUGIN_TOKEN}${p.id}` === token)
+export const blockToken = (b: { kind: string | null; plugin?: string }): string | null => (b.kind === 'plugin' ? `${PLUGIN_TOKEN}${b.plugin}` : b.kind)
+const pluginOf = (token: string): CatalogPlugin | undefined => livePlugins.value.find((p) => `${PLUGIN_TOKEN}${p.id}` === token)
 
-export const PALETTE = (w = words, plugins = []) => [
+export const PALETTE = (w: WordsLike = words, plugins: CatalogPlugin[] = []): PaletteGroup[] => [
   { group: 'Dữ liệu & luật', blocks: [
     { kind: 'lookup', title: titleOf('lookup', w), desc: 'Đọc dữ liệu từ nguồn đã đăng ký' },
     { kind: 'write', title: titleOf('write', w), desc: `Gửi ${w.t('phongBan')} chủ nguồn phiếu thêm hoặc sửa một dòng` },
@@ -32,19 +54,19 @@ export const PALETTE = (w = words, plugins = []) => [
     { kind: 'screening', title: titleOf('screening', w), desc: `AI đọc ${w.t('hoSo')} theo tiêu chí` },
     { kind: 'issue', title: titleOf('issue', w), desc: `Tạo và ký ${w.t('vanBan')}` },
   ] },
-  ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p) => ({ kind: 'plugin', plugin: p.id, title: p.title, desc: p.description, tag: `${p.id}@${p.version}` })) }] : []),
+  ...(plugins.length ? [{ group: 'Plugin', blocks: plugins.map((p): PaletteBlock => ({ kind: 'plugin', plugin: p.id, title: p.title, desc: p.description, tag: `${p.id}@${p.version}` })) }] : []),
   { group: 'Sắp có', disabled: true, blocks: [{ kind: null, title: 'Song song', desc: 'Nhiều nhóm duyệt cùng lúc' }] },
 ]
 
 // `desc` reads the org's word when asked, never at import (core/terms.ts is filled after the imports have run).
-export const END_ITEM = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
+export const END_ITEM: PaletteBlock = { kind: 'end', title: 'Kết quả', get desc() { return `Một kết quả cuối của ${words.t('hoSo')}` } }
 
-export const KIND_ICON = {
+export const KIND_ICON: Record<NodeKind, string> = {
   start: '▶', lookup: '⌕', rule: '≡', branch: '⑂', approval: '✓', approvalTask: '✓', staff: '✎', revise: '↺', screening: '✦', issue: '▣', issueTask: '▣', write: '⇥', plugin: '⧉', end: '■',
 }
 
 // Lucide-style icon bodies (24x24 viewBox, stroke-based), one per kind; `approved` and `rejected` are the end marks.
-export const KIND_SVG = {
+export const KIND_SVG: Record<string, string> = {
   start: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
   lookup: '<ellipse cx="12" cy="5" rx="8.5" ry="3"/><path d="M3.5 5v14c0 1.7 3.8 3 8.5 3s8.5-1.3 8.5-3V5"/><path d="M3.5 12c0 1.7 3.8 3 8.5 3s8.5-1.3 8.5-3"/>',
   rule: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
@@ -62,17 +84,17 @@ KIND_SVG.approvalTask = KIND_SVG.approval
 KIND_SVG.issueTask = KIND_SVG.issue
 
 // The tint family of a kind's icon tile: data & rules (slate), people (blue), system/AI (violet).
-export const KIND_FAMILY = {
+export const KIND_FAMILY: Record<string, string> = {
   lookup: 'data', rule: 'data', branch: 'data', approval: 'people', approvalTask: 'people', staff: 'people', revise: 'people', screening: 'system', issue: 'system', issueTask: 'system', plugin: 'system',
 }
 
-const FIXED_LABEL = {
+const FIXED_LABEL: Record<string, string> = {
   duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung', issued: 'Đã cấp', failed: 'Cấp lỗi', timer: 'Hết giờ', otherwise: 'Còn lại', out: '',
 }
 
 // A branch row reads "Nhánh N" here; flow-view.ts swaps in the row's sentence where it has the labels to write it.
-export function PORT_LABEL(node) {
-  const label = {}
+export function PORT_LABEL(node: CanvasNode): Record<string, string> {
+  const label: Record<string, string> = {}
   // A plugin's ports are named by its manifest (the live catalog), so the edge reads "Hợp lệ", not "Một đường ra".
   const named = node.kind === 'plugin' ? livePlugins.value.find((p) => p.id === node.props.plugin && Number(p.version.split('.')[0]) === node.props.major)?.ports ?? [] : []
   for (const port of portsOf(node)) {
@@ -82,7 +104,7 @@ export function PORT_LABEL(node) {
   return label
 }
 
-const PROPS = {
+const PROPS: Record<string, (table: string) => Record<string, unknown>> = {
   lookup: () => ({}),
   rule: (table) => ({ table }),
   branch: () => ({ rows: [], otherwise: true }),
@@ -96,7 +118,7 @@ const PROPS = {
   end: () => ({ outcome: 'approved' }),
 }
 
-function defaultName(graph, kind) {
+function defaultName(graph: CanvasGraph, kind: string): string {
   const title = titleOf(kind)
   const taken = new Set(graph.nodes.map((n) => n.name))
   let name = title
@@ -105,7 +127,7 @@ function defaultName(graph, kind) {
 }
 
 // extra (plugin only): { plugin, major, ports, title }; a "plugin:<id>" kind fills it from extra.catalog.plugins or the live list.
-export function newBlockOps(graph, kind, position, extra = {}) {
+export function newBlockOps(graph: CanvasGraph, kind: string, position: CanvasPoint, extra: NewBlockExtra = {}): { id: string; ops: GraphOp[] } {
   if (kind.startsWith(PLUGIN_TOKEN)) {
     const m = (extra.catalog?.plugins ? extra.catalog.plugins.find((p) => `${PLUGIN_TOKEN}${p.id}` === kind) : pluginOf(kind))
     if (!m) throw new Error(`block: plugin ${kind.slice(PLUGIN_TOKEN.length)} is not installed`)
@@ -113,10 +135,10 @@ export function newBlockOps(graph, kind, position, extra = {}) {
   }
   if (!Object.hasOwn(PROPS, kind)) throw new Error(`block: unknown kind ${kind}`)
   const used = usedIds(graph)
-  const id = nextId(used, PREFIX[kind])
+  const id = nextId(used, PREFIX[kind as NodeKind])
   used.add(id)
   const name = kind === 'plugin' && extra.title ? extra.title : defaultName(graph, kind)
-  const side = []
+  const side: GraphOp[] = []
   let table = ''
   if (kind === 'rule') {
     const base = baseOf(graph.process.key || 'moi')
@@ -139,12 +161,12 @@ export function newBlockOps(graph, kind, position, extra = {}) {
   const props = PROPS[kind](table)
   if (kind === 'plugin') Object.assign(props, { plugin: extra.plugin ?? '', major: extra.major ?? 1 })
   const node = { id, kind, name, position: { ...position }, size: { ...NODE_SIZE }, doc: '', props, parts,
-    timer: kind === 'screening' ? { id: partId(id, 'Timer', used), duration: 'PT2M', edge: null } : null }
+    timer: kind === 'screening' ? { id: partId(id, 'Timer', used), duration: 'PT2M', edge: null } : null } as CanvasNode
   return { id, ops: [{ op: 'addNode', node }, ...side] }
 }
 
-export function newGraph({ managers }) {
-  const node = (id, kind, name, x, props, y = 0) => ({ id, kind, name, position: { x, y }, size: { ...NODE_SIZE }, doc: '', props, parts: {}, timer: null })
+export function newGraph({ managers }: { managers: string[] }): CanvasGraph {
+  const node = (id: string, kind: NodeKind, name: string, x: number, props: Record<string, unknown>, y = 0): CanvasNode => ({ id, kind, name, position: { x, y }, size: { ...NODE_SIZE }, doc: '', props, parts: {}, timer: null } as CanvasNode)
   return {
     format: FORMAT,
     process: { key: '', keySource: 'name', name: '', description: '', department: '', managers, starters: null, licence: null, doc: '' },
@@ -159,12 +181,12 @@ export function newGraph({ managers }) {
   }
 }
 
-const idsOf = (list) => new Set(list.map((x) => x.id))
-export function newFieldId(graph) {
-  return nextId(new Set([...usedIds(graph), ...graph.nodes.flatMap((n) => [...idsOf(n.props.fields ?? [])])]), 'muc')
+const idsOf = (list: { id: string }[]): Set<string> => new Set(list.map((x) => x.id))
+export function newFieldId(graph: CanvasGraph): string {
+  return nextId(new Set([...usedIds(graph), ...graph.nodes.flatMap((n) => [...idsOf((n.props as { fields?: CanvasField[] }).fields ?? [])])]), 'muc')
 }
-export const newEnumId = (field) => nextId(idsOf(field.values ?? []), 'gt')
-export function newLookupName(graph, view) {
+export const newEnumId = (field: { values?: CanvasEnumValue[] }): string => nextId(idsOf(field.values ?? []), 'gt')
+export function newLookupName(graph: CanvasGraph, view: string): string {
   // LOOKUP_NAME is letters only: a word starting with a digit adds nothing, and an empty result starts from x.
   let name = view.split('_').map((w) => w[0] ?? '').join('').toLowerCase().replace(/[^a-z]/g, '') || 'x'
   const taken = new Set(graph.lookups.map((l) => l.name))

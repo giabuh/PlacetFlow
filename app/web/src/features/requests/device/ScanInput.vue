@@ -1,19 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { onBeforeUnmount, ref } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { input } from '../../../ui/classes.ts'
 import { canScanLive, cleanScan } from './capture.ts'
 
+type BarcodeDetectorCtor = new () => { detect: (src: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>> }
+
 const props = defineProps({ id: String })
 const value = defineModel({ type: String, default: '' })
 const live = canScanLive(window)
 const scanning = ref(false)
 const error = ref('')
-const video = ref(null)
-let stream = null
+const video = ref<HTMLVideoElement | null>(null)
+let stream: MediaStream | null = null
 let gone = false
 let stopped = false
 
@@ -33,18 +34,18 @@ async function start() {
     scanning.value = true
     await new Promise((r) => setTimeout(r)) // wait for the <video> to render
     if (!stream) return // stopped before the video rendered
-    video.value.srcObject = stream
-    await video.value.play()
-    const detector = new window.BarcodeDetector()
+    video.value!.srcObject = stream
+    await video.value!.play()
+    const detector = new (window as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector()
     while (stream) {
-      const [hit] = await detector.detect(video.value).catch(() => [])
+      const [hit] = await detector.detect(video.value!).catch(() => [])
       if (hit?.rawValue) { value.value = cleanScan(hit.rawValue); stop(); return }
       await new Promise((r) => setTimeout(r, 250))
     }
   } catch (e) {
     if (stopped) return // the user pressed stop; a cancelled play() is not an error
     stop()
-    error.value = e?.name === 'NotAllowedError' ? 'Bạn chưa cho phép dùng camera. Hãy bật quyền camera rồi thử lại, hoặc nhập mã bằng tay.' : 'Không mở được camera. Bạn có thể nhập mã bằng tay.'
+    error.value = (e as Error)?.name === 'NotAllowedError' ? 'Bạn chưa cho phép dùng camera. Hãy bật quyền camera rồi thử lại, hoặc nhập mã bằng tay.' : 'Không mở được camera. Bạn có thể nhập mã bằng tay.'
   }
 }
 onBeforeUnmount(() => { gone = true; stop() })

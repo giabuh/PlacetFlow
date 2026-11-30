@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fold, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack } from '../src/worker/rules.ts'
+import type { PackFile } from '../src/worker/types.ts'
 
 const root = new URL('../../', import.meta.url)
 const mst = readFileSync(new URL('catalog/plugins/mst-check/1.0.0/plugin.json', root), 'utf8')
 // The repo pack, flattened the way the core's file picker gives it, without staff and with empty heads.
-function repoPack() {
+function repoPack(): PackFile[] {
   const dir = new URL('app/goi/doanh-nghiep/', root), proc = new URL('processes/', dir)
   const files = ['goi.json', 'don-vi.csv', 'dinh-muc.csv'].map((name) => ({ name, content: readFileSync(new URL(name, dir), 'utf8') }))
   for (const n of readdirSync(proc).filter((n) => n.endsWith('.bpmn20.xml') || n.endsWith('.dmn'))) files.push({ name: n, content: readFileSync(new URL(n, proc), 'utf8') })
-  const units = files.find((f) => f.name === 'don-vi.csv')
+  const units = files.find((f) => f.name === 'don-vi.csv')!
   units.content = units.content.split('\n').map((l, i) => (i === 0 || !l.trim() ? l : l.split(',').slice(0, 2).join(',') + ',')).join('\n')
   return files
 }
@@ -45,7 +45,7 @@ test('version rules: owner only, new and higher than every approved version', ()
 test('checkPlugin accepts the official manifest with a warning about source and image', () => {
   const r = checkPlugin(mst)
   assert.deepEqual(r.problems, [])
-  assert.equal(r.manifest.id, 'mst-check')
+  assert.equal(r.manifest!.id, 'mst-check')
   assert.match(r.warnings[0], /Chưa có mã nguồn hoặc ảnh container/)
 })
 
@@ -58,7 +58,7 @@ test('checkPlugin passes the core problems through and refuses non-JSON and over
 test('checkPack accepts the trimmed repo pack, adds a header-only nhan-vien.csv, and reads title and three graphs', () => {
   const r = checkPack({ slug: 'doanh-nghiep-thuong-mai', version: '1.0.0', files: repoPack() })
   assert.deepEqual(r.problems, [])
-  assert.equal(JSON.parse(r.content).find((f) => f.name === 'nhan-vien.csv').content, 'ma,ho_ten,don_vi,chuc_vu\n')
+  assert.equal((JSON.parse(r.content) as PackFile[]).find((f) => f.name === 'nhan-vien.csv')!.content, 'ma,ho_ten,don_vi,chuc_vu\n')
   assert.equal(r.title, 'Doanh nghiệp thương mại')
   assert.equal(r.graphs.length, 3)
   assert.ok(r.graphs.every((g) => g.graph.start && g.graph.nodes.length > 1))
@@ -66,7 +66,7 @@ test('checkPack accepts the trimmed repo pack, adds a header-only nhan-vien.csv,
 
 test('checkPack refuses staff data, unit heads, unknown files, paths and broken XML', () => {
   const base = repoPack()
-  const msg = (files) => checkPack({ slug: 'goi-thu', version: '1.0.0', files }).problems.join('\n')
+  const msg = (files: PackFile[]) => checkPack({ slug: 'goi-thu', version: '1.0.0', files }).problems.join('\n')
   assert.match(msg([...base, { name: 'nhan-vien.csv', content: 'ma,ho_ten,don_vi,chuc_vu\nnv1,Nguyễn Văn A,kd,NV\n' }]), /dữ liệu cá nhân/)
   assert.deepEqual(msg([...base, { name: 'nhan-vien.csv', content: 'ma,ho_ten,don_vi,chuc_vu\n' }]), '')
   assert.match(msg(base.filter((f) => f.name !== 'don-vi.csv')), /Thiếu tệp don-vi.csv/)
@@ -88,7 +88,7 @@ test('checkPack enforces slug, version, count and size limits', () => {
 })
 
 test('pack CSV checks read files the way the core does (separator, quotes, columns by name)', () => {
-  const withUnits = (content, extra = []) => checkPack({ slug: 'goi-thu', version: '1.0.0', files: [...repoPack().filter((f) => f.name !== 'don-vi.csv'), { name: 'don-vi.csv', content }, ...extra] })
+  const withUnits = (content: string, extra: PackFile[] = []) => checkPack({ slug: 'goi-thu', version: '1.0.0', files: [...repoPack().filter((f) => f.name !== 'don-vi.csv'), { name: 'don-vi.csv', content }, ...extra] })
   const heads = /để trống cột truong/
   assert.ok(!withUnits('ma_dv,ten,truong\nKT,"Kế toán, tài chính",\n').problems.some((p) => heads.test(p)))
   assert.ok(withUnits('ma_dv;ten;truong\nKT;Kế toán;nv.an\n').problems.some((p) => heads.test(p)))

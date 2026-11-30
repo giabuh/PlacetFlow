@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { isLienThong, fetchProposal, shapeText, decisionValues } from '../lien-thong.ts'
@@ -8,7 +7,7 @@ test('a confirmation task is known by its process key; its proposal loads, a fai
   assert.equal(isLienThong({ processKey: 'xac-nhan-lien-thong' }), true)
   assert.equal(isLienThong({ processKey: 'mua-sam' }), false)
   assert.equal(isLienThong({}), false)
-  const asked = []
+  const asked: string[] = []
   assert.deepEqual(await fetchProposal(async (path) => { asked.push(path); return { id: 7 } }, { id: 't 1' }), { proposal: { id: 7 }, error: '' })
   assert.deepEqual(asked, ['/tasks/t%201/lien-thong'])
   assert.deepEqual(await fetchProposal(async () => { throw Object.assign(new Error('Không còn nội dung cần xác nhận cho việc này'), { status: 404 }) }, { id: 't' }),

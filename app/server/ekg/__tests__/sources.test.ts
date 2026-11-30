@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // What a sync reads: the department views, accounts without service accounts and built-in roles, every deployed process with
 // its steps, rules and sources, and the requests of expense processes only. A source it cannot read fails the whole read.
 import { test } from 'node:test'
@@ -7,19 +6,34 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readSources, processOf } from '../sources.ts'
 import { clearDmnCache } from '../dmn-cache.ts'
+import type { GwOptions } from '../../infra/platform.ts'
+import type { GwFn, IdpFn, QuyCheLienKetRow } from '../types.ts'
 
-const XML = (stem) => readFileSync(new URL(`../../../processes/${stem}.bpmn20.xml`, import.meta.url), 'utf8')
+const XML = (stem: string): string => readFileSync(new URL(`../../../processes/${stem}.bpmn20.xml`, import.meta.url), 'utf8')
 const DEFS = [{ id: 'duyet-to-trinh:3:9', key: 'duyet-to-trinh', name: 'Duyệt tờ trình', version: 3 },
   { id: 'xac-nhan-sinh-vien:2:1', key: 'xac-nhan-sinh-vien', name: 'Giấy xác nhận sinh viên', version: 2 },
   { id: 'xac-nhan-lien-thong:1:5', key: 'xac-nhan-lien-thong', name: 'Xác nhận liên thông dữ liệu', version: 1 }]
 
-function fakes(over = {}) {
-  const calls = []
-  const warnings = []
-  const gw = async (_token, path, opts = {}) => {
+type FakesOver = {
+  decisions?: string[]
+  rawDown?: boolean
+  badXml?: boolean
+  viewDown?: boolean
+  quyCheDown?: boolean
+  qcLinks?: QuyCheLienKetRow[]
+  defs?: { total: number; data: typeof DEFS }
+  hist?: (b: { start: number; size: number }) => unknown
+  tasks?: (b: { start: number; size: number }) => unknown
+  idpDown?: boolean
+}
+
+function fakes(over: FakesOver = {}) {
+  const calls: Array<{ path: string; body?: unknown }> = []
+  const warnings: Array<string | undefined> = []
+  const gw: GwFn = async (_token, path, opts: GwOptions = {}) => {
     calls.push({ path, body: opts.body })
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) {
-      const key = decodeURIComponent(path.match(/key=([^&]+)/)[1])
+      const key = decodeURIComponent(path.match(/key=([^&]+)/)![1])
       return { data: over.decisions?.includes(key) ? [{ deploymentId: `dep-${key}`, resourceName: `${key}.dmn` }] : [] }
     }
     if (path.startsWith('/workflow-dmn/dmn-repository/deployments/')) return `<dmn for="${decodeURIComponent(path.split('/')[4])}"/>`
@@ -39,13 +53,13 @@ function fakes(over = {}) {
     if (path === '/data/quy_che_lien_ket?select=ma,ref,loai,quy_trinh,dich,trang_thai&order=ma,ref,loai,quy_trinh,dich') return over.qcLinks ?? []
     if (path === '/data/vai_tro?select=ma,ten') return [{ ma: 'tp-hcth', ten: 'Trưởng phòng Hành chính' }]
     if (path === '/workflow/repository/process-definitions?latest=true&size=1000') return over.defs ?? { total: 3, data: DEFS }
-    if (path === '/workflow/query/historic-process-instances') return over.hist ? over.hist(opts.body) : { total: 1, data: [{ id: 'p1', processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] }] }
-    if (path === '/workflow/query/tasks') return over.tasks ? over.tasks(opts.body) : { total: 1, data: [{ id: 't1', name: 'Trưởng phòng duyệt', processInstanceId: 'p1', taskDefinitionKey: 'tpReview' }] }
+    if (path === '/workflow/query/historic-process-instances') return over.hist ? over.hist(opts.body as { start: number; size: number }) : { total: 1, data: [{ id: 'p1', processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] }] }
+    if (path === '/workflow/query/tasks') return over.tasks ? over.tasks(opts.body as { start: number; size: number }) : { total: 1, data: [{ id: 't1', name: 'Trưởng phòng duyệt', processInstanceId: 'p1', taskDefinitionKey: 'tpReview' }] }
     if (path === '/data/documents?select=id,process_instance_id,issued_at,template&process_key=in.(duyet-to-trinh)') return [{ id: 'd1', process_instance_id: 'p0', issued_at: '2026-09-01T00:00:00Z', template: 'phieu-phe-duyet' }]
     if (path === '/data/document_events?select=document_id&kind=eq.thu-hoi') return [{ document_id: 'd1' }]
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const idp = async (path) => {
+  const idp: IdpFn = async (path) => {
     calls.push({ path })
     if (path === '/roles' && over.idpDown) return { status: 503, body: 'down' }
     if (path === '/users?first=0&max=1000&briefRepresentation=true') return { status: 200, body: [{ username: 'nv1', firstName: 'Hải', lastName: 'Đỗ', email: 'hai@x.vn' }, { username: 'service-account-placetflow-bff' }] }
@@ -54,7 +68,7 @@ function fakes(over = {}) {
     if (path === '/roles/ban-giam-doc/users?first=0&max=1000') return { status: 200, body: [] }
     throw new Error(`Unexpected identity request: ${path}`)
   }
-  return { gw, idp, calls, warnings, log: { warn: (_o, message) => warnings.push(message) } }
+  return { gw, idp, calls, warnings, log: { warn: (_o: unknown, message?: string) => warnings.push(message) } }
 }
 
 test('a process: its steps with literal groups, the rules it runs, the sources it reads, its fixed review groups', () => {
@@ -91,13 +105,13 @@ test('a source that cannot be read fails the read; more than one page is warned'
   const full = fakes({ defs: { total: 1500, data: DEFS } })
   await readSources({ gw: full.gw, svc: 'service', idp: full.idp, log: full.log })
   assert.equal(full.warnings.length, 1)
-  assert.match(full.warnings[0], /more than one page/)
+  assert.match(full.warnings[0]!, /more than one page/)
 })
 
 test('the regulations are read, and a failed read fails the whole read', async () => {
   const f = fakes()
   const rows = await readSources({ gw: f.gw, svc: 'service', idp: f.idp, log: f.log })
-  assert.deepEqual([rows.quyChe.length, rows.quyCheDieu.length, rows.quyCheLienKet], [1, 1, []])
+  assert.deepEqual([rows.quyChe!.length, rows.quyCheDieu!.length, rows.quyCheLienKet], [1, 1, []])
   const down = fakes({ quyCheDown: true })
   await assert.rejects(readSources({ gw: down.gw, svc: 'service', idp: down.idp, log: down.log }), /PostgREST 503/)
 })
@@ -117,7 +131,7 @@ test('a process definition that cannot be fetched fails the read; one that canno
 })
 
 test('every request of an expense process is read, page by page, and so is every open task', async () => {
-  const rows = (n, start, size) => Array.from({ length: Math.max(0, Math.min(size, n - start)) }, (_, i) => `p${start + i}`)
+  const rows = (n: number, start: number, size: number): string[] => Array.from({ length: Math.max(0, Math.min(size, n - start)) }, (_, i) => `p${start + i}`)
   const f = fakes({
     hist: (b) => ({ total: 1500, data: rows(1500, b.start, b.size).map((id) => ({ id, processDefinitionKey: 'duyet-to-trinh', startTime: '2026-10-01T02:00:00Z', variables: [] })) }),
     tasks: (b) => ({ total: 1200, data: rows(1200, b.start, b.size).map((id) => ({ id: `t-${id}`, processInstanceId: id, taskDefinitionKey: 'tpReview' })) }),
@@ -126,7 +140,7 @@ test('every request of an expense process is read, page by page, and so is every
   assert.equal(out.instances.length, 1500)
   assert.equal(new Set(out.instances.map((h) => h.id)).size, 1500)
   assert.equal(out.openTasks.length, 1200)
-  assert.deepEqual(f.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').map((c) => c.body.start), [0, 1000])
+  assert.deepEqual(f.calls.filter((c) => c.path === '/workflow/query/historic-process-instances').map((c) => (c.body as { start: number }).start), [0, 1000])
   assert.deepEqual(f.warnings, [])
 })
 
@@ -139,12 +153,12 @@ test('a request that moves across a page boundary while the pages are read is ke
   assert.equal(new Set(out.instances.map((h) => h.id)).size, 1001)
 })
 
-const qcLink = (o) => ({ ma: 'qc', ref: 'Điều 1', loai: 'luat', quy_trinh: 'duyet-to-trinh', dich: 'duyetToTrinh_capDuyet#r1', trang_thai: 'dong-y', ...o })
+const qcLink = (o?: Partial<QuyCheLienKetRow>): QuyCheLienKetRow => ({ ma: 'qc', ref: 'Điều 1', loai: 'luat', quy_trinh: 'duyet-to-trinh', dich: 'duyetToTrinh_capDuyet#r1', trang_thai: 'dong-y', ...o })
 test('a confirmed luat link makes the sync read that process\'s decision tables; a missing decision is left out', async () => {
   clearDmnCache()
   const f = fakes({ qcLinks: [qcLink()], decisions: ['duyetToTrinh_capDuyet'] })
   const rows = await readSources({ gw: f.gw, svc: 't', idp: f.idp, log: f.log })
-  const asked = f.calls.filter((c) => c.path.startsWith('/workflow-dmn/dmn-repository/decisions?')).map((c) => decodeURIComponent(c.path.match(/key=([^&]+)/)[1])).sort()
+  const asked = f.calls.filter((c) => c.path.startsWith('/workflow-dmn/dmn-repository/decisions?')).map((c) => decodeURIComponent(c.path.match(/key=([^&]+)/)![1])).sort()
   assert.deepEqual(asked, ['duyetToTrinh_capDuyet', 'duyetToTrinh_dieuKien'])
   assert.deepEqual(rows.quyCheDmns, { 'duyet-to-trinh': ['<dmn for="dep-duyetToTrinh_capDuyet"/>'] })
   clearDmnCache()

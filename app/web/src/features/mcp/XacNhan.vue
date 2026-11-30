@@ -2,21 +2,20 @@
 <!-- The confirmation card an outside AI assistant prepared (#/xac-nhan/:id): what would change, then Xác nhận or Bỏ. Nothing runs until
      the person confirms; the card is single-use, so a 404 or 409 reads as "no longer there". -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, reactive, inject, watch, computed, nextTick, onBeforeUnmount } from 'vue'
+import { ref, reactive, inject, watch, computed, nextTick, onBeforeUnmount, type PropType } from 'vue'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
-import { linesOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, GONE } from './xac-nhan.ts'
+import { linesOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, GONE, type CardApi, type CardState } from './xac-nhan.ts'
 
-const props = defineProps({ id: { type: String, required: true }, busy: String, callApi: { type: Function, default: api } })
-const run = inject(RUN)
+const props = defineProps({ id: { type: String, required: true }, busy: String, callApi: { type: Function as PropType<CardApi>, default: api } })
+const run = inject(RUN)!
 
-const s = reactive({ phase: 'loading', card: null, results: [], note: '', error: '' })
-const head = ref(null)
+const s = reactive<CardState>({ phase: 'loading', card: null, results: [], note: '', error: '' })
+const head = ref<HTMLElement | null>(null)
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
 

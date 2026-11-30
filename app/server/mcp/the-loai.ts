@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Every kind of web card and the only (method, path pattern) pairs a card of that kind may hold.
-export const KINDS = {
+import type { RoutePattern, WebCardKind } from './types.ts'
+
+export const KINDS: Record<WebCardKind, readonly RoutePattern[]> = {
   'ban-tin':   [['POST', '/api/ban-tin/giao-tam'], ['POST', '/api/ban-tin/da-kiem-tra']],
   'van-ban':   [['POST', '/api/documents/:id/revoke'], ['POST', '/api/documents/:id/cap-lai']],
   'lien-thong':[['POST', '/api/tasks/:id'], ['PUT', '/api/lien-thong/nguon/:view/ap-ngay'], ['PUT', '/api/admin/lien-thong/nguon/:view/dich'],

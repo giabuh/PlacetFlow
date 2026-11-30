@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ALLOWED_NOTES, SERVICES, clearStatusCache, createChecks, isAllowedNote, measureStatus, runChecks } from '../status.ts'
+import type { CheckResult, CheckSpec, StatusFetch, SystemStatusResponse } from '../types.ts'
+import type { AuthUser, gw as gwFn } from '../../infra/platform.ts'
 import { buildApp } from '../../index.ts'
 
-const delay = (ms) => new Promise((r) => setTimeout(r, ms))
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 test('runChecks runs all six service checks in parallel (~100ms each finishes in under 300ms)', async () => {
   const specs = SERVICES.map((s) => ({
@@ -25,7 +26,7 @@ test('runChecks runs all six service checks in parallel (~100ms each finishes in
 })
 
 test('runChecks cuts a hanging check at timeoutMs with ok:false and a Vietnamese note', async () => {
-  const specs = [
+  const specs: CheckSpec[] = [
     { id: 'ai', label: 'AI', fn: ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))) },
   ]
   const [row] = await runChecks(specs, { timeoutMs: 120 })
@@ -33,13 +34,13 @@ test('runChecks cuts a hanging check at timeoutMs with ok:false and a Vietnamese
   assert.equal(row.ok, false)
   assert.ok(row.ms >= 100 && row.ms < 500, `expected timeout around 120ms, got ${row.ms}ms`)
   assert.equal(typeof row.note, 'string')
-  assert.match(row.note, /Không phản hồi/)
+  assert.match(row.note!, /Không phản hồi/)
   assert.equal(isAllowedNote(row.note), true)
 })
 
 test('runChecks strips unexpected fields and never leaks URLs, stack traces or raw error messages', async () => {
   const secretError = new Error('connect ECONNREFUSED http://keycloak:8080/auth/realms/placetflow secret-key-123')
-  const specs = [
+  const specs: CheckSpec[] = [
     {
       id: 'identity',
       label: 'Định danh (Keycloak)',
@@ -54,7 +55,7 @@ test('runChecks strips unexpected fields and never leaks URLs, stack traces or r
         url: 'http://flowable:8080',
         stack: secretError.stack,
         secret: 'top-secret',
-      }),
+      } as CheckResult),
     },
   ]
   const rows = await runChecks(specs, { timeoutMs: 500 })
@@ -74,16 +75,16 @@ test('runChecks strips unexpected fields and never leaks URLs, stack traces or r
     }
   }
   assert.equal(rows[0].ok, false)
-  assert.equal(ALLOWED_NOTES.includes(rows[0].note), true)
+  assert.equal(ALLOWED_NOTES.includes(rows[0].note!), true)
 })
 
 test('platform checks: gateway answering 200 without a token is reported as ok:false with an explicit note', async () => {
-  const fakeFetch = async (url) => {
+  const fakeFetch: StatusFetch = async (url) => {
     if (String(url).endsWith('/data/')) return { status: 200, ok: true }
     if (String(url).includes('/models')) return { status: 200, ok: true, json: async () => ({ data: [{ id: 'qwen3:4b-instruct' }] }) }
     return { status: 200, ok: true, json: async () => ({}) }
   }
-  const fakeGw = async (_tok, path) => (path.includes('/engine') ? { name: 'default', version: '7.1.0' } : {})
+  const fakeGw = async (_tok: string, path: string) => (path.includes('/engine') ? { name: 'default', version: '7.1.0' } : {})
   const checks = createChecks({
     fetch: fakeFetch,
     gw: fakeGw,
@@ -91,19 +92,19 @@ test('platform checks: gateway answering 200 without a token is reported as ok:f
     env: { LLM_PROVIDER: 'ollama', LLM_MODEL: 'qwen3:4b-instruct' },
   })
   const rows = await runChecks(checks)
-  const gwRow = rows.find((r) => r.id === 'gateway')
+  const gwRow = rows.find((r) => r.id === 'gateway')!
   assert.equal(gwRow.ok, false)
-  assert.match(gwRow.note, /200/)
+  assert.match(gwRow.note!, /200/)
   assert.equal(isAllowedNote(gwRow.note), true)
 
-  const wfRow = rows.find((r) => r.id === 'workflow')
+  const wfRow = rows.find((r) => r.id === 'workflow')!
   assert.equal(wfRow.ok, true)
   assert.equal(wfRow.note, 'Flowable 7.1.0 (default)')
 })
 
 test('platform checks: ollama model loading vs ready, and anthropic key check without calling paid API', async () => {
   let fetchCount = 0
-  const missingModelFetch = async (url) => {
+  const missingModelFetch: StatusFetch = async (url) => {
     fetchCount++
     if (String(url).endsWith('/data/')) return { status: 401, ok: false }
     if (String(url).includes('/models')) return { status: 200, ok: true, json: async () => ({ data: [] }) }
@@ -115,12 +116,12 @@ test('platform checks: ollama model loading vs ready, and anthropic key check wi
     bffToken: async () => 'svc',
     env: { LLM_PROVIDER: 'ollama', LLM_MODEL: 'qwen3:4b-instruct' },
   }))
-  const aiLoading = rowsLoading.find((r) => r.id === 'ai')
+  const aiLoading = rowsLoading.find((r) => r.id === 'ai')!
   assert.equal(aiLoading.ok, false)
   assert.equal(aiLoading.note, 'Đang tải model qwen3:4b-instruct')
 
   let anthropicFetched = false
-  const anthropicFetch = async (url) => {
+  const anthropicFetch: StatusFetch = async (url) => {
     if (String(url).includes('anthropic') || String(url).includes('/models')) anthropicFetched = true
     if (String(url).endsWith('/data/')) return { status: 401, ok: false }
     return { status: 200, ok: true }
@@ -131,13 +132,13 @@ test('platform checks: ollama model loading vs ready, and anthropic key check wi
     bffToken: async () => 'svc',
     env: { LLM_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'sk-ant-test' },
   }))
-  const aiAnthropic = rowsAnthropic.find((r) => r.id === 'ai')
+  const aiAnthropic = rowsAnthropic.find((r) => r.id === 'ai')!
   assert.equal(anthropicFetched, false)
   assert.equal(aiAnthropic.ok, true)
   assert.equal(aiAnthropic.note, 'Cấu hình có khóa, chưa gọi thử')
 
-  const aiOf = async (env) => (await runChecks(createChecks({ fetch: anthropicFetch, gw: async () => ({ name: 'default', version: '7.1.0' }), bffToken: async () => 'svc', env })))
-    .find((r) => r.id === 'ai')
+  const aiOf = async (env: NodeJS.ProcessEnv) => (await runChecks(createChecks({ fetch: anthropicFetch, gw: async () => ({ name: 'default', version: '7.1.0' }), bffToken: async () => 'svc', env })))
+    .find((r) => r.id === 'ai')!
   const aiOpenai = await aiOf({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'sk-test', OPENAI_MODEL: 'gpt-x' })
   assert.deepEqual([aiOpenai.ok, aiOpenai.note], [true, 'Cấu hình có khóa, chưa gọi thử'])
   assert.equal((await aiOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x' })).note, 'Chưa cấu hình khóa API')
@@ -148,20 +149,20 @@ test('platform checks: ollama model loading vs ready, and anthropic key check wi
 test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-thong, 200 with 6 services and 5s cache', async () => {
   clearStatusCache()
   let gwCalls = 0
-  const fakeFetch = async (url) => {
+  const fakeFetch: StatusFetch = async (url) => {
     if (String(url).endsWith('/data/')) return { status: 401, ok: false }
     if (String(url).includes('/models')) return { status: 200, ok: true, json: async () => ({ data: [{ id: 'qwen3:4b-instruct' }] }) }
     return { status: 200, ok: true }
   }
-  const fakeGw = async (_tok, path) => {
+  const fakeGw = async (_tok: string, path: string) => {
     if (path === '/data/cau_hinh_to_chuc?select=ten_to_chuc,tu_ngu&id=eq.1') return []
     gwCalls++
     if (path === '/workflow/management/engine') return { name: 'default', version: '7.1.0' }
     return {}
   }
-  const users = {
-    sv: { id: 'u1', username: '2280600001', name: 'SV', roles: ['sinh-vien'] },
-    ht: { id: 'u2', username: 'qt.hethong', name: 'QT', roles: ['quan-tri-he-thong'] },
+  const users: Record<string, AuthUser> = {
+    sv: { id: 'u1', username: '2280600001', name: 'SV', roles: ['sinh-vien'] } as AuthUser,
+    ht: { id: 'u2', username: 'qt.hethong', name: 'QT', roles: ['quan-tri-he-thong'] } as AuthUser,
   }
   const app = await buildApp({
     logger: false,
@@ -174,7 +175,7 @@ test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-
       return users[k]
     },
     bffToken: async () => 'svc',
-    gw: fakeGw,
+    gw: fakeGw as typeof gwFn,
     fetch: fakeFetch,
   })
 
@@ -184,11 +185,11 @@ test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-
 
     const r403 = await app.inject({ method: 'GET', url: '/api/admin/status', headers: { authorization: 'Bearer sv' } })
     assert.equal(r403.statusCode, 403)
-    assert.equal(r403.json().message, 'Chỉ quản trị hệ thống được dùng chức năng này')
+    assert.equal((r403.json() as { message: string }).message, 'Chỉ quản trị hệ thống được dùng chức năng này')
 
     const r200a = await app.inject({ method: 'GET', url: '/api/admin/status', headers: { authorization: 'Bearer ht' } })
     assert.equal(r200a.statusCode, 200)
-    const bodyA = r200a.json()
+    const bodyA = r200a.json() as SystemStatusResponse
     assert.equal(typeof bodyA.checkedAt, 'string')
     assert.deepEqual(bodyA.services.map((s) => s.id), ['identity', 'gateway', 'data', 'workflow', 'storage', 'ai'])
     assert.ok(bodyA.services.every((s) => s.ok === true))
@@ -197,7 +198,7 @@ test('GET /api/admin/status enforces 401 without token, 403 without quan-tri-he-
 
     const r200b = await app.inject({ method: 'GET', url: '/api/admin/status', headers: { authorization: 'Bearer ht' } })
     assert.equal(r200b.statusCode, 200)
-    assert.equal(r200b.json().checkedAt, bodyA.checkedAt)
+    assert.equal((r200b.json() as SystemStatusResponse).checkedAt, bodyA.checkedAt)
     assert.equal(gwCalls, 3, 'second call within 5s must use the cached status')
   } finally {
     await app.close()

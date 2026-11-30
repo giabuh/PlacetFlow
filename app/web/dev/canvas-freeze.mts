@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Pixel check that the process canvas screen does not change while the rest of the app is restyled.
 // Start the mock app first (`npx vite --mode mock --port 5173`).
 // The palette shot is clipped to the canvas root's rect: the palette column is taller than the root, and the part below
@@ -21,14 +20,45 @@
 import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
-import { routeOf } from '../src/core/router.ts'
+import { routeOf, type RouteParamValues, type RouteQueryValues } from '../src/core/router.ts'
+
+type Rect = { x: number; y: number; width: number; height: number }
+type RouteTarget = [string, RouteParamValues?, RouteQueryValues?]
+type PwLocator = {
+  first: () => PwLocator
+  locator: (selector: string) => PwLocator
+  waitFor: (opts?: { state?: string; timeout?: number }) => Promise<void>
+  isVisible: () => Promise<boolean>
+  click: () => Promise<void>
+  evaluate: <R>(fn: (el: Element) => R) => Promise<R>
+  screenshot: (opts: { path: string }) => Promise<unknown>
+}
+type PwPage = {
+  goto: (url: string) => Promise<unknown>
+  addStyleTag: (opts: { content: string }) => Promise<unknown>
+  waitForTimeout: (ms: number) => Promise<void>
+  evaluate: {
+    <R>(fn: () => R | Promise<R>): Promise<R>
+    <R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>
+  }
+  screenshot: (opts: { path: string; clip?: Rect; fullPage?: boolean }) => Promise<unknown>
+  locator: (selector: string) => PwLocator
+  getByPlaceholder: (text: string) => PwLocator
+  getByRole: (role: string, opts?: { name?: string | RegExp }) => PwLocator
+}
+type PwBrowser = {
+  version: () => string
+  newPage: (opts?: { viewport?: { width: number; height: number } }) => Promise<PwPage>
+  close: () => Promise<void>
+}
+type PwChromium = { launch: () => Promise<PwBrowser> }
 
 // Playwright is not a project dependency: use a local or the global install.
-let chromium
+let chromium: PwChromium | undefined
 // Third place: PLAYWRIGHT_DIR, a project whose playwright matches the installed Chromium build.
 for (const base of [import.meta.url, () => `${execSync('npm root -g').toString().trim()}/`, ...(process.env.PLAYWRIGHT_DIR ? [`${process.env.PLAYWRIGHT_DIR}/`] : [])]) {
   try {
-    ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright'))
+    ;({ chromium } = createRequire(typeof base === 'function' ? base() : base)('playwright') as { chromium: PwChromium })
     break
   } catch { /* try the next location */ }
 }
@@ -43,23 +73,23 @@ const PIN_CSS = 'main > [data-theme-legacy]{position:fixed!important;left:300px!
 const [mode, a, b] = process.argv.slice(2)
 
 // One full run of the four shots; with dir null nothing is written (the discarded warm-up run).
-async function run(dir) {
+async function run(dir: string | null): Promise<void> {
   if (dir) mkdirSync(dir, { recursive: true })
-  const browser = await chromium.launch()
+  const browser = await chromium!.launch()
   try {
     if (dir) writeFileSync(`${dir}/browser.txt`, browser.version())
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-    const go = async (route) => {
+    const go = async (route: RouteTarget) => {
       await page.goto(`${BASE}/?as=admin${routeOf(...route)}`)
       await page.addStyleTag({ content: FREEZE_CSS + PIN_CSS })
       await page.waitForTimeout(800)
       await page.evaluate(() => document.fonts.ready)
     }
-    const take = async (name, el, within) => {
+    const take = async (name: string, el: PwLocator, within?: PwLocator) => {
       await el.waitFor({ state: 'visible' })
       await page.evaluate(() => document.fonts.ready)
       if (!dir) return
-      const rect = (n) => { const { x, y, width, height } = n.getBoundingClientRect(); return { x: x + scrollX, y: y + scrollY, width, height } }
+      const rect = (n: Element): Rect => { const { x, y, width, height } = n.getBoundingClientRect(); return { x: x + scrollX, y: y + scrollY, width, height } }
       let r = await el.evaluate(rect)
       if (within) {
         const w = await within.evaluate(rect)
@@ -91,22 +121,26 @@ async function run(dir) {
 }
 
 // A fresh vite renders the first run differently (a few edge pixels): run everything once, discarded, then shoot.
-async function shoot(dir) {
+async function shoot(dir: string): Promise<void> {
   await run(null)
   await run(dir)
 }
 
+type DiffResult =
+  | { size: [number, number, number, number]; n?: undefined }
+  | { size?: undefined; n: number; max: number; px: { x: number; y: number; a: number[]; b: number[] }[] }
+
 // Differing RGBA pixels of two PNGs, decoded by the browser (-1: sizes differ).
-async function diffPixels(page, fileA, fileB) {
-  const url = (f) => `data:image/png;base64,${readFileSync(f).toString('base64')}`
-  return page.evaluate(async ([ua, ub]) => {
-    const load = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u })
-    const data = (i) => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height) }
+async function diffPixels(page: PwPage, fileA: string, fileB: string): Promise<DiffResult> {
+  const url = (f: string) => `data:image/png;base64,${readFileSync(f).toString('base64')}`
+  return page.evaluate(async ([ua, ub]: [string, string]): Promise<DiffResult> => {
+    const load = (u: string) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u })
+    const data = (i: HTMLImageElement) => { const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d')!; x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height) }
     const [ia, ib] = [await load(ua), await load(ub)]
     if (ia.width !== ib.width || ia.height !== ib.height) return { size: [ia.width, ia.height, ib.width, ib.height] }
     const [da, db] = [data(ia).data, data(ib).data]
     let n = 0, max = 0
-    const px = []
+    const px: { x: number; y: number; a: number[]; b: number[] }[] = []
     for (let i = 0; i < da.length; i += 4) {
       const d = Math.max(...[0, 1, 2, 3].map((k) => Math.abs(da[i + k] - db[i + k])))
       if (!d) continue
@@ -118,25 +152,25 @@ async function diffPixels(page, fileA, fileB) {
   }, [url(fileA), url(fileB)])
 }
 
-async function compare(base, next) {
+async function compare(base: string, next: string): Promise<void> {
   const names = [...new Set([...readdirSync(base), ...readdirSync(next)])].filter((f) => f.endsWith('.png')).sort()
-  const same = (f) => { try { return readFileSync(f) } catch { return null } }
-  const bad = []
-  const version = (d) => { try { return readFileSync(`${d}/browser.txt`, 'utf8').trim() } catch { return null } }
+  const same = (f: string) => { try { return readFileSync(f) } catch { return null } }
+  const bad: string[] = []
+  const version = (d: string) => { try { return readFileSync(`${d}/browser.txt`, 'utf8').trim() } catch { return null } }
   const [va, vb] = [version(base), version(next)]
   if (!va || !vb) { console.error(`browser.txt missing in ${va ? next : base}: re-shoot it`); process.exit(2) }
   if (va !== vb) { console.error(`baseline shot with Chromium ${va}, new with ${vb}`); process.exit(2) }
-  let browser, page
+  let browser: PwBrowser | undefined, page: PwPage | undefined
   for (const f of names) {
     const [pa, pb] = [same(`${base}/${f}`), same(`${next}/${f}`)]
     if (!pa || !pb) { bad.push(`${f}: missing in ${pa ? next : base}`); continue }
     const j = f.replace('.png', '.json')
-    let ga, gb
-    try { [ga, gb] = [JSON.parse(readFileSync(`${base}/${j}`)), JSON.parse(readFileSync(`${next}/${j}`))] } catch { bad.push(`${f}: ${j} missing or unreadable`); continue }
-    const moved = ['x', 'y', 'width', 'height'].filter((k) => ga[k] !== gb[k]).map((k) => `${k} ${ga[k]} -> ${gb[k]} (Δ${(gb[k] - ga[k]).toFixed(2)})`)
+    let ga: Rect, gb: Rect
+    try { [ga, gb] = [JSON.parse(readFileSync(`${base}/${j}`) as unknown as string), JSON.parse(readFileSync(`${next}/${j}`) as unknown as string)] } catch { bad.push(`${f}: ${j} missing or unreadable`); continue }
+    const moved = ['x' as const, 'y' as const, 'width' as const, 'height' as const].filter((k) => ga[k] !== gb[k]).map((k) => `${k} ${ga[k]} -> ${gb[k]} (Δ${(gb[k] - ga[k]).toFixed(2)})`)
     if (moved.length) bad.push(`${f}: canvas root moved/resized by ${moved.join(', ')}`)
     if (pa.equals(pb)) continue
-    browser ??= await chromium.launch()
+    browser ??= await chromium!.launch()
     page ??= await browser.newPage()
     const d = await diffPixels(page, `${base}/${f}`, `${next}/${f}`)
     // Same pixels in different PNG bytes (encoder) pass.

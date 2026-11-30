@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
 import { CATALOG } from './test-catalog.ts'
 import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { pick, labels, shown } from './pick.ts'
+import type { BranchNode, CanvasGraph, CanvasTableRow, GraphOp, NodeKind, RuleNode } from '../model/types.ts'
 
 const F = 'features/canvas/forms/'
-const setProps = (id, path, value) => ({ op: 'setProps', id, path, value })
-function base(kind) {
+const setProps = (id: string, path: string, value: unknown): GraphOp => ({ op: 'setProps', id, path, value })
+function base(kind: NodeKind) {
   let g = newGraph({ managers: [] })
   g.nodes.pop()
   g = applyOps(g, [setProps('start', 'props.fields', [
@@ -21,18 +21,18 @@ function base(kind) {
   return { g, id }
 }
 // Mounts a form and returns every op list it emitted; each must leave a graph the shape check accepts.
-async function emitted(file, g, id, act) {
-  const lists = []
+async function emitted(file: string, g: CanvasGraph, id: string, act: (page: MountedPage) => Promise<unknown>) {
+  const lists: GraphOp[][] = []
   const node = g.nodes.find((n) => n.id === id)
-  const page = await mountSfc(file, { spec: null, graph: g, node, catalog: CATALOG, onOps: (o) => lists.push(o) })
+  const page = await mountSfc(file, { spec: null, graph: g, node, catalog: CATALOG, onOps: (o: GraphOp[]) => lists.push(o) })
   await act(page)
   for (const ops of lists) assert.deepEqual(checkGraphShape(applyOps(g, ops)).findings, [], JSON.stringify(ops))
   return lists
 }
-const tableOf = (g, ops) => applyOps(g, ops).tables[0]
+const tableOf = (g: CanvasGraph, ops: GraphOp[]) => applyOps(g, ops).tables[0]
 
 // A value table with two usable variables, one output and the given rules, for the sentence tests.
-function valueTable(rules, hit = 'FIRST') {
+function valueTable(rules: CanvasTableRow[], hit = 'FIRST') {
   const { g, id } = base('rule')
   const key = g.tables[0].key
   const next = applyOps(g, [{ op: 'setTable', key, path: 'outputs', value: [{ name: 'cap', type: 'string', label: 'Cấp duyệt' }] },
@@ -41,12 +41,12 @@ function valueTable(rules, hit = 'FIRST') {
     { op: 'setTable', key, path: 'rows', value: rules }])
   return { g: next, id }
 }
-const row = (id, cell, out, note = '') => ({ id, cells: [cell], out: [out], note })
+const row = (id: string, cell: string, out: string, note = ''): CanvasTableRow => ({ id, cells: [cell], out: [out], note })
 const REST = '"Giám đốc"'
 
 test('RuleForm: add a rule, add and remove a condition, set an output; rows stay r1..rn and aligned', async () => {
   const { g, id } = base('rule')
-  const run = (graph, act) => emitted(`${F}RuleForm.vue`, graph, id, act)
+  const run = (graph: CanvasGraph, act: (page: MountedPage) => Promise<unknown>) => emitted(`${F}RuleForm.vue`, graph, id, act)
   let cur = g
   const [o] = await run(cur, (p) => p.click('i-qo-add'))
   cur = applyOps(cur, o)
@@ -105,7 +105,7 @@ test('RuleForm: Còn lại is a card of its own: a no-condition last rule fills 
   // a new rule lands before Còn lại
   const [added] = await emitted(`${F}RuleForm.vue`, withRest, id, (p) => p.click('i-q-add'))
   assert.deepEqual(tableOf(withRest, added).rows.map((r) => r.cells[0]), ['> 1', '== ""', '-'].map((c, i) => (i === 1 ? tableOf(withRest, added).rows[1].cells[0] : c)))
-  assert.equal(tableOf(withRest, added).rows.at(-1).out[0], REST)
+  assert.equal(tableOf(withRest, added).rows.at(-1)!.out[0], REST)
   assert.equal(tableOf(withRest, added).rows.length, 3)
   // a UNIQUE table has no Còn lại card; its no-condition rule reads "Mọi trường hợp"
   const u = valueTable([row('r1', '-', '"a"')], 'UNIQUE')
@@ -132,8 +132,8 @@ test('RuleForm: popup layout, one line per condition, the outputs section comes 
   assert.ok(t.includes('Ví dụ: Cấp duyệt, Mức phụ cấp.') && !t.includes('Kết quả tính ra'))
   assert.ok(!page.el('i-r-view') && !t.includes('Xem dạng'))
   // the condition row never wraps and holds the keyword and "Bỏ" on the same line
-  const line = page.need('i-q0-c0-var').parent.parent
-  assert.match(line.props.class, /flex-nowrap/)
+  const line = page.need('i-q0-c0-var').parent!.parent!
+  assert.match(line.props.class as string, /flex-nowrap/)
   const kids = line.children.filter((c) => c.tag)
   assert.ok(page.need('i-q0-c0-del').parent === line && kids[0].text === 'Nếu' && kids.at(-1) === page.need('i-q0-c0-del'))
   await page.click('i-ov-row0')
@@ -166,7 +166,7 @@ test('RuleForm: an output is edited by its label and keeps its internal name; ki
 function withBranch() {
   let { g, id } = base('branch')
   g = applyOps(g, [
-    { op: 'addNode', node: { ...g.nodes.find((n) => n.id === 'end-approved'), id: 'end2', name: 'Kết thúc 2' } },
+    { op: 'addNode', node: { ...g.nodes.find((n) => n.id === 'end-approved')!, id: 'end2', name: 'Kết thúc 2' } },
     setProps(id, 'props.rows', [{ id: 'r1', when: [{ var: 'muc1', op: '>', value: 5 }], reason: '' }]),
     { op: 'addEdge', edge: { id: 'f1', source: id, port: 'r1', target: 'end-approved', label: '' } },
     { op: 'addEdge', edge: { id: 'f2', source: id, port: 'otherwise', target: 'end2', label: '' } },
@@ -177,7 +177,7 @@ function withBranch() {
 test('BranchForm: add and remove rows and conditions, typed values, operators by kind', async () => {
   const w = withBranch()
   const { id } = w
-  const rows0 = w.g.nodes.find((n) => n.id === id).props.rows
+  const rows0 = (w.g.nodes.find((n) => n.id === id) as BranchNode).props.rows
   const g = applyOps(w.g, [setProps(id, 'props.rows', [...rows0, { id: 'r2', when: [{ var: 'muc2', op: '==', value: 'a' }], reason: '' }])])
   const lists = await emitted(`${F}BranchForm.vue`, g, id, async (p) => {
     await p.click('i-b-add')
@@ -189,11 +189,11 @@ test('BranchForm: add and remove rows and conditions, typed values, operators by
     await pick(p, 'i-b1-c0-op', 'khác')
     await p.change('i-b1-reason', 'Vượt mức')
   })
-  assert.deepEqual(applyOps(g, lists[0]).nodes.find((n) => n.id === id).props.rows.at(-1), { id: 'r3', when: [{ var: 'muc1', op: '==', value: 0 }], reason: '' })
-  assert.equal(applyOps(g, lists[1]).nodes.find((n) => n.id === id).props.rows[0].when.length, 2)
-  const row = (i) => applyOps(g, lists[i]).nodes.find((n) => n.id === id).props.rows
+  assert.deepEqual((applyOps(g, lists[0]).nodes.find((n) => n.id === id) as BranchNode).props.rows.at(-1), { id: 'r3', when: [{ var: 'muc1', op: '==', value: 0 }], reason: '' })
+  assert.equal((applyOps(g, lists[1]).nodes.find((n) => n.id === id) as BranchNode).props.rows[0].when.length, 2)
+  const row = (i: number) => (applyOps(g, lists[i]).nodes.find((n) => n.id === id) as BranchNode).props.rows
   assert.deepEqual(row(2)[0].when[0], { var: 'muc2', op: '==', value: 'a' })
-  assert.equal(row(3)[1].when[0].value, 'b')
+  assert.equal((row(3)[1].when[0] as { value: unknown }).value, 'b')
   assert.equal(row(4)[1].when[0].op, '!=')
   assert.equal(row(5)[1].reason, 'Vượt mức')
 })
@@ -207,17 +207,17 @@ test('BranchForm: number values, a reference to another variable, boolean values
     await pick(p, 'i-b0-c0-op', 'từ … trở xuống')
   })
   assert.equal(lists.length, 3, 'a number that is not a number is refused')
-  const cond = (i) => applyOps(g, lists[i]).nodes.find((n) => n.id === id).props.rows[0].when[0]
+  const cond = (i: number) => (applyOps(g, lists[i]).nodes.find((n) => n.id === id) as BranchNode).props.rows[0].when[0]
   assert.deepEqual(cond(0), { var: 'muc1', op: '>', value: 12 })
   assert.deepEqual(cond(1), { var: 'muc1', op: '>', ref: 'muc3' })
   // a true/false value comes from a value table every path passes through
   const rule = newBlockOps(g, 'rule', { x: 100, y: 0 })
-  const key = applyOps(g, rule.ops).nodes.find((n) => n.id === rule.id).props.table
+  const key = (applyOps(g, rule.ops).nodes.find((n) => n.id === rule.id) as RuleNode).props.table
   const b = applyOps(g, [...rule.ops, { op: 'setTable', key, path: 'outputs', value: [{ name: 'ok', type: 'boolean', label: 'Hợp lệ' }] }, { op: 'removeEdge', id: 'in1' },
     { op: 'addEdge', edge: { id: 'in2', source: 'start', port: 'out', target: rule.id, label: '' } }, { op: 'addEdge', edge: { id: 'in3', source: rule.id, port: 'out', target: id, label: '' } },
     setProps(id, 'props.rows', [{ id: 'r1', when: [{ var: 'ok', op: '==', value: true }], reason: '' }])])
   const bl = await emitted(`${F}BranchForm.vue`, b, id, (p) => pick(p, 'i-b0-c0-value', 'Sai'))
-  assert.equal(applyOps(b, bl[0]).nodes.find((n) => n.id === id).props.rows[0].when[0].value, false)
+  assert.equal(((applyOps(b, bl[0]).nodes.find((n) => n.id === id) as BranchNode).props.rows[0].when[0] as { value: unknown }).value, false)
 })
 
 test('BranchForm: removing a row removes its edge; Còn lại is always shown and only added back when missing', async () => {
@@ -252,7 +252,7 @@ test('RuleForm: an unquoted text output survives a sentence edit; a stale variab
 test('RuleForm: a new output takes the first free kq<n> as its name and "Kết quả N" as its label; renaming edits the label only', async () => {
   let { g, id } = base('rule')
   const key = g.tables[0].key
-  const out = (name) => ({ name, type: 'string', label: '' })
+  const out = (name: string) => ({ name, type: 'string', label: '' })
   g = applyOps(g, [{ op: 'setTable', key, path: 'outputs', value: [out('kq2'), out('kq3')] }])
   const [side] = await emitted(`${F}RuleForm.vue`, g, id, (p) => p.click('i-qo-add'))
   assert.deepEqual(tableOf(g, side).outputs.map((o) => [o.name, o.label]), [['kq2', ''], ['kq3', ''], ['kq1', 'Kết quả 3']])

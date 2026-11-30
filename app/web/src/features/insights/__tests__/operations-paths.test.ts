@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Đường đi thực tế on Hồ sơ đang chạy, rendered from the mock's answer.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

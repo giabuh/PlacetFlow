@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bulletinOf, overdueItems, viewerOf, forViewer, sortItems, assetWindow } from '../ban-tin.ts'
+import type { BulletinItem } from '../types.ts'
 
 const TODAY = '2026-11-06'
 const VENDOR = { key: 'Vendor:mst:0319000103', label: 'Garage Thành Đạt' }
@@ -21,14 +21,14 @@ const DATA = {
   assets: [{ key: 'Record:vt_dx_thiet_bi:TB-01', label: 'Phương tiện và thiết bị: TB-01', name: 'Máy chẩn đoán lỗi động cơ', expiresAt: '2026-12-01',
     unit: 'doi-xe', unitLabel: 'Đội xe', department: 'Đội xe' }],
 }
-const of = (items, code) => items.filter((i) => i.code === code)
+const of = (items: BulletinItem[], code: string) => items.filter((i) => i.code === code)
 
 test('a vendor sharing a staff contact: cao, the leaders only, the tail only', () => {
   const [c] = of(bulletinOf({ data: DATA, today: TODAY }), 'sharedContact')
   assert.equal(c.level, 'cao')
   assert.equal(c.leadersOnly, true)
   assert.equal(c.text, 'Garage Thành Đạt có cùng số điện thoại (…103) với nhân viên Hồ Văn Toàn (Xưởng bảo dưỡng). Cần kiểm tra, chưa phải kết luận sai phạm.')
-  assert.deepEqual(c.path.map((s) => s.node ?? s.edge), ['Vendor:mst:0319000103', 'sharesContact', 'Person:cb:kt.xuong'])
+  assert.deepEqual(c.path.map((s) => (s as { node?: string }).node ?? (s as { edge?: string }).edge), ['Vendor:mst:0319000103', 'sharesContact', 'Person:cb:kt.xuong'])
 })
 
 test('a data conflict: its unit, trung-binh while young, cao after a week; one with no unit is for the leaders', () => {
@@ -41,7 +41,7 @@ test('a data conflict: its unit, trung-binh while young, cao after a week; one w
     unit: 'mh', openedAt: '2026-11-06T01:00:00Z', state: 'mo' }] } }), 'dataConflict')[0]
   assert.equal(sameNamed.text, 'Số tài khoản của Garage Thành Đạt khác nhau giữa hai nguồn của Phòng Mua hàng (“Nhà cung cấp” và “Nhà cung cấp (phần mềm Mua hàng)”), mới phát hiện hôm nay.')
   assert.equal(sameNamed.facts.sameDepartment, true)
-  assert.equal(sameNamed.path.at(-1).fact, 'Nhà cung cấp ≠ Nhà cung cấp (phần mềm Mua hàng)')
+  assert.equal((sameNamed.path.at(-1) as { fact?: string }).fact, 'Nhà cung cấp ≠ Nhà cung cấp (phần mềm Mua hàng)')
   const samePlain = of(bulletinOf({ today: TODAY, data: { conflicts: [{ id: 4, vendor: VENDOR, concept: 'bankAccount',
     master: 'Phòng Mua hàng', deviating: 'Phòng Mua hàng', unit: 'mh', openedAt: '2026-11-06T01:00:00Z', state: 'mo' }] } }), 'dataConflict')[0]
   assert.equal(samePlain.text, 'Số tài khoản của Garage Thành Đạt khác nhau giữa hai nguồn của Phòng Mua hàng, mới phát hiện hôm nay.')
@@ -74,7 +74,7 @@ test('the leaders see everything; a head sees the items of their units, never a 
 
 test('reviews waiting past the overdue line: one item per process step, cao after a week', () => {
   const now = Date.parse('2026-11-10T00:00:00Z')
-  const task = (id, created, step = 'Đội trưởng Đội xe duyệt') => ({ id, name: step, taskDefinitionKey: step === 'Đội trưởng Đội xe duyệt' ? 'buoc1Review' : 'buoc2Review',
+  const task = (id: string, created: string, step = 'Đội trưởng Đội xe duyệt') => ({ id, name: step, taskDefinitionKey: step === 'Đội trưởng Đội xe duyệt' ? 'buoc1Review' : 'buoc2Review',
     processDefinitionId: 'de-nghi-sua-chua-xe:2:x', createTime: created })
   const names = new Map([['de-nghi-sua-chua-xe', 'Đề nghị sửa chữa xe']])
   const items = overdueItems([task('a', '2026-11-06T00:00:00Z'), task('b', '2026-11-02T00:00:00Z'), task('c', '2026-11-09T00:00:00Z'),
@@ -89,13 +89,13 @@ test('reviews waiting past the overdue line: one item per process step, cao afte
 })
 
 test('items are ordered by level, then kind, then key', () => {
-  const items = sortItems([{ code: 'b', key: '1', level: 'trung-binh' }, { code: 'a', key: '2', level: 'cao' }, { code: 'a', key: '1', level: 'cao' }])
+  const items = sortItems([{ code: 'b', key: '1', level: 'trung-binh' as const }, { code: 'a', key: '2', level: 'cao' as const }, { code: 'a', key: '1', level: 'cao' as const }])
   assert.deepEqual(items.map((i) => `${i.code}${i.key}`), ['a1', 'a2', 'b1'])
 })
 
 test('every item opens the place where it is handled, naming the item to land on', () => {
   const items = bulletinOf({ data: DATA, today: TODAY })
-  const link = (code) => of(items, code)[0].link
+  const link = (code: string) => of(items, code)[0].link
   assert.deepEqual(link('sharedContact'), { route: 'banSao', query: { nut: VENDOR.key } })
   assert.deepEqual(link('dataConflict'), { route: 'lienThong', query: { muc: 'xac-nhan', 'xung-dot': String(of(items, 'dataConflict')[0].key.split(':')[1]) } })
   assert.deepEqual(link('budgetRunOut'), { route: 'overview', query: { 'dinh-muc': 'dieu-hanh' } })
@@ -151,7 +151,7 @@ test('tickets: a failed send is the administrators\', one open a week is its uni
     { id: 10, nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', trangThai: 'tu-choi', taoLuc: '2026-11-01T01:00:00Z', doiLuc: '2026-11-02T01:00:00Z',
       loiNhan: 'Đã khóa kỳ', loaiLyDo: 'ho-so', tuChoiBoi: 'he-thong', goc: null },
   ] } })
-  const of = (code) => items.filter((i) => i.code === code)
+  const of = (code: string) => items.filter((i) => i.code === code)
   assert.deepEqual(of('phieuGuiLoi').map((i) => [i.key, i.forAdmin, i.level]), [['phieuGuiLoi:3', true, 'cao']])
   assert.deepEqual(of('phieuQuaHan').map((i) => [i.key, i.units, i.facts.days]), [['phieuQuaHan:4', ['ktoan'], 9]])
   assert.deepEqual(of('phieuTuChoi').map((i) => [i.key, i.units]), [['phieuTuChoi:6', ['mh']]], 'a refusal with no master tells no one')

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 const NOW = new Date('2026-11-26T10:00:00+07:00')
 
-const run = (hanChot, soNgayCanhBao = 3, now = NOW) => handle({ config: { soNgayCanhBao }, inputs: { hanChot } }, now)
+const run = (hanChot: unknown, soNgayCanhBao: unknown = 3, now = NOW) => handle({ config: { soNgayCanhBao }, inputs: { hanChot } }, now)
 const bad = { port: 'khongHopLe', writes: { soNgayConLai: 0 } }
 
 test('hôm nay là hạn', () => assert.deepEqual(run('2026-11-26'), { port: 'sapDenHan', writes: { soNgayConLai: 0 } }))

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (hoTen) => handle({ inputs: { hoTen } })
+const run = (hoTen: unknown) => handle({ inputs: { hoTen } })
 const BAD = { port: 'khongHopLe', writes: { hoTenChuan: '', ho: '', tenDem: '', ten: '' } }
 
 test('ví dụ trong yêu cầu', () => assert.deepEqual(run('nguyễn  VĂN a'), { port: 'hopLe', writes: { hoTenChuan: 'Nguyễn Văn A', ho: 'Nguyễn', tenDem: 'Văn', ten: 'A' } }))

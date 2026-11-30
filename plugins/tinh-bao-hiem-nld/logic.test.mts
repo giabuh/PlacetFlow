@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
 // Test figures only, not legal values.
 const cfg = { tyLeBhxh: 800, tyLeBhyt: 150, tyLeBhtn: 100, mucTranBhxhBhyt: 36000000, mucTranBhtn: 90000000 }
-const run = (luongDongBh, over = {}) => handle({ config: { ...cfg, ...over }, inputs: { luongDongBh } })
+const run = (luongDongBh: unknown, over: Record<string, unknown> = {}) => handle({ config: { ...cfg, ...over }, inputs: { luongDongBh } })
 
 test('lương 10 triệu', () => assert.deepEqual(run(10000000), { port: 'xong', writes: { bhxh: 800000, bhyt: 150000, bhtn: 100000, tongTru: 1050000 } }))
 test('lương vượt trần BHXH/BHYT nhưng chưa vượt trần BHTN', () =>

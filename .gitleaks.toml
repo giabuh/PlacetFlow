@@ -8,12 +8,12 @@ useDefault = true
 [allowlist]
 description = "Synthetic test fixtures, Flowable UUIDs, and local demo realm defaults"
 paths = [
-  '''(?:^|/)app/eval/__tests__/proposal\.test\.js$''',
-  '''(?:^|/)app/server/system/__tests__/status\.test\.js$''',
-  '''(?:^|/)app/server/tro-ly/__tests__/web-provider\.test\.js$''',
+  '''(?:^|/)app/eval/__tests__/proposal\.test\.ts$''',
+  '''(?:^|/)app/server/system/__tests__/status\.test\.ts$''',
+  '''(?:^|/)app/server/tro-ly/__tests__/web-provider\.test\.ts$''',
   '''(?:^|/)app/server/plugins/__tests__/''',
-  '''(?:^|/)app/server/ekg/__tests__/ban-tin(?:-actions)?\.test\.js$''',
-  '''(?:^|/)app/server/org/__tests__/users\.test\.js$''',
+  '''(?:^|/)app/server/ekg/__tests__/ban-tin(?:-actions)?\.test\.ts$''',
+  '''(?:^|/)app/server/org/__tests__/users\.test\.ts$''',
   '''(?:^|/)platform/keycloak/realm-.*\.json$''',
 ]
 regexes = [

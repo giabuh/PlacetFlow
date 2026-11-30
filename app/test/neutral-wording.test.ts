@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The fixed wording of spec §4.4. Only the old text is checked: later tasks put dictionary words into the new text.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { NOTE_CODES } from '../../../../../server/builder/proposal-repair.ts'
-import { BUSY_LIMIT_MS, clearGoiY, createRun, formHasContent, goiYKey, NOTE_TEXT_CODES, noteText, notesByStep, readGoiY, saveGoiY, waitedSeconds } from '../model/assistant.ts'
-const ok = (part, extra = {}) => ({ part, status: 'ok', spec: { name: `sau-${part}` }, notes: [{ step: part * 2, kind: 'check', code: 'x', params: {} }], openErrors: 0, ...extra })
-const failed = (part) => ({ part, status: 'failed', spec: { name: `giu-${part}` }, notes: [{ step: part, kind: 'fill', code: 'part_failed', params: { steps: [part] } }], openErrors: 0 })
-const http = (status, body) => Object.assign(new Error(body?.message ?? 'x'), { status, body })
-const memory = (seed = {}) => {
+import { BUSY_LIMIT_MS, clearGoiY, createRun, formHasContent, goiYKey, NOTE_TEXT_CODES, noteText, notesByStep, readGoiY, saveGoiY, waitedSeconds, type AssistantSendInput, type GoiYRecord } from '../model/assistant.ts'
+import type { ProcessSpec, ProposalPart, ProposedWrite, StorageLike, SuggestResponse } from '../model/types.ts'
+type ScriptAnswer = SuggestResponse | Error | ((body: AssistantSendInput) => SuggestResponse | Promise<SuggestResponse>)
+const ok = (part: ProposalPart, extra: Record<string, unknown> = {}): SuggestResponse => ({ part, status: 'ok', spec: { name: `sau-${part}` } as ProcessSpec, notes: [{ step: part * 2, kind: 'check', code: 'x', params: {} }], openErrors: 0, ...extra } as SuggestResponse)
+const failed = (part: ProposalPart): SuggestResponse => ({ part, status: 'failed', spec: { name: `giu-${part}` } as ProcessSpec, notes: [{ step: part, kind: 'fill', code: 'part_failed', params: { steps: [part] } }], openErrors: 0 })
+const http = (status: number, body?: { code?: string; message?: string }) => Object.assign(new Error(body?.message ?? 'x'), { status, body })
+const memory = (seed: Record<string, string> = {}) => {
   const data = new Map(Object.entries(seed))
-  return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) }
+  return { data, getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k) }
 }
-const scripted = (...answers) => {
-  const seen = []
-  const send = async (body) => {
+const scripted = (...answers: ScriptAnswer[]) => {
+  const seen: AssistantSendInput[] = []
+  const send = async (body: AssistantSendInput): Promise<SuggestResponse> => {
     seen.push(body)
     const a = answers[Math.min(seen.length - 1, answers.length - 1)]
     if (a instanceof Error) throw a
@@ -21,7 +22,7 @@ const scripted = (...answers) => {
   }
   return { send, seen }
 }
-const run = (send, more = {}) => createRun({ description: 'Mô tả', send, wait: async () => {}, ...more })
+const run = (send: (body: AssistantSendInput) => Promise<SuggestResponse>, more: Record<string, unknown> = {}) => createRun({ description: 'Mô tả', send, wait: async () => {}, ...more })
 test('the parts go in order, each with the previous spec; all right finishes with notes and criteria', async () => {
   const { send, seen } = scripted(ok(1), ok(2), ok(3, { aiCriteria: ['A'] }))
   const r = run(send)
@@ -39,23 +40,23 @@ test('part 1 failed stops, with nothing to open; parts 2 and 3 failed go on and 
   const b = run(second.send)
   await b.start()
   assert.deepEqual([second.seen.length, b.state.status, b.state.parts, b.state.failedAt], [3, 'finished', ['done', 'failed', 'done'], 2])
-  assert.equal(second.seen[2].partial.name, 'giu-2')
+  assert.equal(second.seen[2].partial!.name, 'giu-2')
 })
 test('a retry sends that part\'s own input again and reruns the later parts, dropping their old notes', async () => {
   const { send, seen } = scripted(ok(1), failed(2), ok(3, { aiCriteria: ['cu'] }), ok(2), ok(3))
   const r = run(send)
   await r.start()
   await r.retry()
-  assert.deepEqual(seen.slice(3).map((b) => [b.part, b.partial.name]), [[2, 'sau-1'], [3, 'sau-2']])
+  assert.deepEqual(seen.slice(3).map((b) => [b.part, b.partial!.name]), [[2, 'sau-1'], [3, 'sau-2']])
   assert.deepEqual([r.state.parts, r.state.failedAt, r.state.aiCriteria], [['done', 'done', 'done'], null, []])
   assert.equal(r.allNotes().filter((n) => n.code === 'part_failed').length, 0)
 })
 test('a 503, a limit 429 and any other failure stop and keep the partial; "Mở phần đã có" only after part 1', async () => {
-  for (const [error, status] of [[http(503), 'unavailable'], [http(429, { message: 'Rate limit exceeded' }), 'limited'], [http(500), 'failed-other'], [new TypeError('Failed to fetch'), 'failed-other']]) {
+  for (const [error, status] of [[http(503), 'unavailable'], [http(429, { message: 'Rate limit exceeded' }), 'limited'], [http(500), 'failed-other'], [new TypeError('Failed to fetch'), 'failed-other']] as const) {
     const { send, seen } = scripted(ok(1), error)
     const r = run(send)
     await r.start()
-    assert.deepEqual([seen.length, r.state.status, r.state.failedAt, r.state.spec.name, r.hasPartial()], [2, status, 2, 'sau-1', true], status)
+    assert.deepEqual([seen.length, r.state.status, r.state.failedAt, r.state.spec!.name, r.hasPartial()], [2, status, 2, 'sau-1', true], status)
   }
   const down = run(scripted(http(503)).send)
   await down.start()
@@ -64,25 +65,25 @@ test('a 503, a limit 429 and any other failure stop and keep the partial; "Mở 
 test('busy only waits, as one attempt, for 2 minutes at most; then it stops and keeps the partial', async () => {
   const BUSY = http(429, { code: 'busy', message: 'bận' })
   let clock = 0
-  const waits = []
-  const statuses = []
+  const waits: number[] = []
+  const statuses: string[] = []
   const never = scripted(ok(1), BUSY)
   const r = createRun({ description: 'x', send: never.send, wait: async (ms) => { waits.push(ms); clock += ms }, now: () => clock, onChange: (s) => statuses.push(s.status) })
   await r.start()
   assert.equal(waits.length, BUSY_LIMIT_MS / 10_000)
   assert.ok(waits.every((ms) => ms === 10_000))
   assert.ok(statuses.includes('busy'))
-  assert.deepEqual([r.state.status, r.state.spec.name], ['busy-timeout', 'sau-1'])
+  assert.deepEqual([r.state.status, r.state.spec!.name], ['busy-timeout', 'sau-1'])
   const once = scripted(BUSY, ok(1), ok(2), ok(3))
   const fine = run(once.send)
   await fine.start()
   assert.deepEqual([once.seen.length, fine.state.status], [4, 'finished'])
 })
 test('Review Focus 5: Dừng ignores the running call; a late answer cannot touch a newer run or a stopped one', async () => {
-  let answerLate
-  const late = new Promise((r) => { answerLate = r })
-  let inSecond
-  const second = new Promise((d) => { inSecond = d })
+  let answerLate!: (v: SuggestResponse) => void
+  const late = new Promise<SuggestResponse>((r) => { answerLate = r })
+  let inSecond!: () => void
+  const second = new Promise<void>((d) => { inSecond = d })
   const { send, seen } = scripted(ok(1), () => { inSecond(); return late }, ok(2, { spec: { name: 'moi-2' } }), ok(3, { spec: { name: 'moi-3' } }))
   const r = run(send)
   const going = r.start()
@@ -93,7 +94,7 @@ test('Review Focus 5: Dừng ignores the running call; a late answer cannot touc
   answerLate(ok(2, { spec: { name: 'cu-tre' } }))
   await Promise.all([going, retrying])
   assert.equal(seen.length, 4, 'the stopped run sent nothing further')
-  assert.equal(r.state.spec.name, 'moi-3', 'the late answer of the stopped call never landed')
+  assert.equal(r.state.spec!.name, 'moi-3', 'the late answer of the stopped call never landed')
   const stopped = scripted(ok(1), http(429, { code: 'busy' }))
   const waiting = createRun({ description: 'x', send: stopped.send, wait: async () => { waiting.stop() } })
   await waiting.start()
@@ -108,7 +109,7 @@ test('Review Focus 5: a second suggestion replaces the old notes; a damaged or m
   clearGoiY(storage, 'k')
   assert.equal(readGoiY(storage, 'k'), null)
   assert.equal(readGoiY(memory({ 'k.goiY': '{oops' }), 'k'), null)
-  assert.doesNotThrow(() => saveGoiY({ setItem: () => { throw new Error('quota') } }, 'k', {}))
+  assert.doesNotThrow(() => saveGoiY({ setItem: () => { throw new Error('quota') } } as unknown as StorageLike, 'k', {} as GoiYRecord))
 })
 test('the manager alone is no content to confirm', () => {
   assert.deepEqual([formHasContent({ managers: ['x'], fields: [] }), formHasContent({ managers: [], name: 'A' })], [false, true])
@@ -128,7 +129,7 @@ test('every note code has a text, with its params and the organization\'s words'
 })
 
 test('the writes part 3 proposes ride beside the spec, and a rerun starts them over', async () => {
-  const W = [{ view: 'mh_ncc', op: 'them', key: { column: 'ma', from: 'muc1' }, fields: [{ column: 'ten', from: 'title', value: null }] }]
+  const W: ProposedWrite[] = [{ view: 'mh_ncc', op: 'them', key: { column: 'ma', from: 'muc1' }, fields: [{ column: 'ten', from: 'title', value: null }] }]
   const { send } = scripted(ok(1), ok(2), ok(3, { ghi: W }), ok(3))
   const r = run(send)
   await r.start()

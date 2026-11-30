@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { keyColumn, fieldFitsKey, columnFitsKey } from '../model/lookup-key.ts'
 
-test('model/lookup-key.js is a byte-identical copy of server/canvas/lookup-key.ts', () => {
+test('model/lookup-key.ts is a byte-identical copy of server/canvas/lookup-key.ts', () => {
   const web = readFileSync(new URL('../model/lookup-key.ts', import.meta.url), 'utf8')
   const server = readFileSync(new URL('../../../../../server/canvas/lookup-key.ts', import.meta.url), 'utf8')
   assert.equal(web, server)
@@ -13,8 +12,8 @@ test('model/lookup-key.js is a byte-identical copy of server/canvas/lookup-key.t
 
 const unitKey = { id: 'don_vi', kieu: 'text' }
 test('keyColumn is thu_tu 1, else the first column', () => {
-  assert.equal(keyColumn({ b: { kieu: 'text', thu_tu: 2 }, a: { kieu: 'text', thu_tu: 1 } }).id, 'a')
-  assert.equal(keyColumn({ b: { kieu: 'text' } }).id, 'b')
+  assert.equal(keyColumn({ b: { kieu: 'text', thu_tu: 2 }, a: { kieu: 'text', thu_tu: 1 } })!.id, 'a')
+  assert.equal(keyColumn({ b: { kieu: 'text' } })!.id, 'b')
   assert.equal(keyColumn({}), null)
 })
 test('a start field keys a column of the same kind, and a meaning only the column it belongs to', () => {

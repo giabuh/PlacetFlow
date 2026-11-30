@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { gitlabUser } from '../chat.ts'
 import { buildApp } from '../../index.ts'
+import type { AuthUser } from '../../infra/platform.ts'
 
 const base = { id: 'a3f1c2d4-5b6e-4f70-8a9b-0c1d2e3f4a5b', username: 'canbo.ctsv', firstName: 'Hoa', lastName: 'Phạm', email: 'canbo.ctsv@placetflow.local' }
 
@@ -35,9 +35,9 @@ test('gitlabUser refuses a token without a Keycloak user id', () => {
 })
 
 test('GET /api/chat/user answers for the signed-in user only', async () => {
-  const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async () => [], verifyUser: async (h) => {
+  const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async () => [] as never, verifyUser: async (h) => {
     if (h !== 'Bearer ok') throw Object.assign(new Error('no'), { status: 401 })
-    return { ...base, roles: [] }
+    return { ...base, roles: [] } as unknown as AuthUser
   } })
   const ok = await app.inject({ url: '/api/chat/user', headers: { authorization: 'Bearer ok' } })
   assert.equal(ok.statusCode, 200)

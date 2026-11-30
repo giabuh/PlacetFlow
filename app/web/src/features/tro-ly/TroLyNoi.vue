@@ -4,19 +4,20 @@
      on the left with the sources it read; suggestion bubbles float above the box. The talk is kept for this sign-in
      (hoi-thoai.ts): closing the window, a reload or another page keeps it. Esc closes the window. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties, type PropType } from 'vue'
+import type { GoiYChiResult, GoiYGia, GoiYNganSach, KhaNangNut } from '../../../../server/tro-ly/types.ts'
 import { kc, stream } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { t } from '../../core/terms.ts'
 import { asked } from './ask.ts'
-import { apBuoc, docSuyLuan } from './suy-luan.ts'
+import { apBuoc, docSuyLuan, type SuyLuanStep } from './suy-luan.ts'
 import { giuNhap } from './nhap.ts'
 import { gon } from './gon.ts'
 import { budgetBar } from '../ekg/impact.ts'
 import { BADGE, EXAMPLES, MAX, canAsk, errorText } from '../ekg/hoi-dap.ts'
-import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu } from './hoi-thoai.ts'
-import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG } from './ngu-canh.ts'
+import { readTalk, writeTalk, clampSpot, suggestionsFor, truocTu, nhapTu, soanTu, type ChatAnswer, type ChatCitation, type TalkMessage } from './hoi-thoai.ts'
+import type { ActionOutcome } from './lam-giup.ts'
+import { trang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG, type PageContextRef } from './ngu-canh.ts'
 import { revealTarget } from '../../core/target.ts'
 import BuocSuyLuan from './BuocSuyLuan.vue'
 import GoiYTroLy from './GoiYTroLy.vue'
@@ -28,7 +29,14 @@ import NutDoThi from '../ekg/NutDoThi.vue'
 import UiButton from '../../ui/UiButton.vue'
 import NhanAiNgoai from '../../ui/NhanAiNgoai.vue'
 
-const props = defineProps({ busy: String, openStream: { type: Function, default: stream } })
+type OpenStreamFn = (path: string, opts?: { signal?: AbortSignal }) => Promise<ReadableStream<Uint8Array> | null>
+type TroLyAnswerView = ChatAnswer & { answer: { text: string; by: string } }
+type AiAnswerMessage = { ai: true; error?: string; cau?: string; answer: TroLyAnswerView; trang?: PageContextRef | null; ketQua?: ActionOutcome; text?: string }
+type ChatEntry = { ai: false; text: string } | AiAnswerMessage
+type NutDoThiHandle = { open: (key: string) => void; close: () => void; busy: boolean }
+type BudgetBarView = { approved: number; pending: number; amount: number; limitAt: number; over: boolean }
+
+const props = defineProps({ busy: String, openStream: { type: Function as PropType<OpenStreamFn>, default: stream } })
 const SIZE = 56
 const store = (() => { try { return localStorage } catch { return null } })()
 const user = kc.tokenParsed?.preferred_username
@@ -36,14 +44,14 @@ const sid = kc.tokenParsed?.sid ?? kc.sessionId
 
 const open = ref(false)
 const expanded = ref(false)
-const tin = ref(readTalk(store, user, sid))
-watch(tin, (v) => writeTalk(store, user, sid, v), { deep: true })
+const tin = ref<ChatEntry[]>(readTalk(store, user, sid) as ChatEntry[])
+watch(tin, (v) => writeTalk(store, user, sid, v as TalkMessage[]), { deep: true })
 const question = ref('')
 const loading = ref(false)
-const buoc = ref([])
-const nut = ref(null)
-const list = ref(null)
-const box = ref(null)
+const buoc = ref<SuyLuanStep[]>([])
+const nut = ref<NutDoThiHandle | null>(null)
+const list = ref<HTMLElement | null>(null)
+const box = ref<HTMLTextAreaElement | null>(null)
 const navigate = inject(NAVIGATE, null)
 
 // A question a page handed over (see ask.ts) opens the window with it typed in; the person still sends it.
@@ -63,15 +71,15 @@ async function show() {
 }
 const scrollDown = () => { if (list.value) list.value.scrollTop = list.value.scrollHeight }
 
-let abort = null
+let abort: AbortController | null = null
 onBeforeUnmount(() => abort?.abort())
 // shown: what the bubble says when a tapped choice sends a longer whole question.
-async function send(text = question.value, shown = null) {
+async function send(text = question.value, shown: string | null = null) {
   if (!canAsk(text, loading.value)) return
   const cau = text.trim().slice(0, MAX)
-  const truoc = truocTu(tin.value)
-  const nhap = nhapTu(tin.value)
-  const soan = soanTu(tin.value)
+  const truoc = truocTu(tin.value as TalkMessage[])
+  const nhap = nhapTu(tin.value as TalkMessage[])
+  const soan = soanTu(tin.value as TalkMessage[])
   const page = trang.value ? { ...trang.value } : null
   question.value = ''
   tin.value = [...tin.value, { ai: false, text: shown ?? cau }]
@@ -81,18 +89,18 @@ async function send(text = question.value, shown = null) {
   await nextTick(); scrollDown()
   abort = new AbortController()
   try {
-    const answer = await docSuyLuan({ open: (signal) => props.openStream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}${truoc}${nhap}${soan}`, { signal }),
+    const answer = await docSuyLuan<TroLyAnswerView>({ open: (signal) => props.openStream(`/tro-ly/suy-luan?cau=${encodeURIComponent(cau)}${thamSo(page)}${truoc}${nhap}${soan}`, { signal }),
       onBuoc: (e) => { buoc.value = apBuoc(buoc.value, e); nextTick(scrollDown) }, signal: abort.signal })
     // The page it was asked on, so its ↗ shows only while the person is still there.
     tin.value = [...tin.value, { ai: true, cau, answer, trang: answer.trang ? page : null }]
   } catch (e) {
-    if (e?.name !== 'AbortError') tin.value = [...tin.value, { ai: true, error: errorText(e) }]
+    if ((e as Error)?.name !== 'AbortError') tin.value = [...tin.value, { ai: true, error: errorText(e) } as ChatEntry]
   } finally {
     loading.value = false
     await nextTick(); scrollDown()
   }
 }
-function onEnter(e) {
+function onEnter(e: KeyboardEvent) {
   if (e.shiftKey || e.isComposing) return
   e.preventDefault()
   send()
@@ -101,29 +109,29 @@ const fresh = () => { abort?.abort(); tin.value = []; buoc.value = []; question.
 // Quick replies: the choices of a question asked back, else the questions offered by a fixed answer, else those of the page.
 const suggestions = computed(() => {
   if (loading.value) return []
-  const last = tin.value.at(-1)?.answer
+  const last = (tin.value.at(-1) as AiAnswerMessage | undefined)?.answer
   if (last?.luaChon?.length) return last.luaChon
   const list = last?.goiY?.length ? last.goiY : suggestionsFor(trang.value ? GOI_Y_TRANG[trang.value.loai] : EXAMPLES, tin.value)
   return list.map((s) => ({ nhan: s, cau: s }))
 })
 // ↗: the window gets out of the way and the page lands on the item; an item no longer there is said so in the talk.
-const missing = ref(new Set())
-async function point(i, c) {
+const missing = ref(new Set<string>())
+async function point(i: number, c: ChatCitation) {
   open.value = false
-  if (await revealTarget(c.cho)) return
+  if (await revealTarget(c.cho!)) return
   missing.value = new Set([...missing.value, `${i}:${c.key}`])
   show()
 }
 const lastAi = computed(() => tin.value.findLastIndex((m) => m.ai))
 // A prepared action's outcome stays with its message, so the card shows as done after a reload.
-const ghiKetQua = (i, k) => { tin.value = tin.value.map((m, j) => (j === i ? { ...m, ketQua: { ...m.ketQua, ...k } } : m)) }
+const ghiKetQua = (i: number, k: ActionOutcome) => { tin.value = tin.value.map((m, j) => (j === i ? { ...m, ketQua: { ...(m as AiAnswerMessage).ketQua, ...k } } as ChatEntry : m)) }
 
-async function dienVaoO(text) {
+async function dienVaoO(text: string | null | undefined) {
   question.value = String(text ?? '').slice(0, MAX)
   await nextTick()
   box.value?.focus?.()
 }
-async function chayKhaNang(btn) {
+async function chayKhaNang(btn: KhaNangNut | null | undefined) {
   if (!btn) return
   if (btn.loai === 'mo-trang' && btn.trang) {
     navigate?.(btn.trang)
@@ -162,13 +170,13 @@ async function chayKhaNang(btn) {
   }
 }
 
-const goiYOf = (m) => m.answer?.chi?.goiY ?? null
-const barOf = (m) => {
+const goiYOf = (m: AiAnswerMessage): GoiYChiResult | null => m.answer?.chi?.goiY as GoiYChiResult | undefined ?? null
+const barOf = (m: AiAnswerMessage): BudgetBarView | null | undefined => {
   const n = goiYOf(m)?.nganSach
   return n && budgetBar({ limit: n.han, approved: n.daDung, pending: 0, amount: n.khoanNay })
 }
 // "Mở bản nháp": hands the latest draft to its form and closes the panel so the user reviews and presses Gửi there.
-function moBieuMau(m) {
+function moBieuMau(m: AiAnswerMessage) {
   if (!m.answer?.deNghi) return
   giuNhap(m.answer.deNghi, m.answer.deNghi.moTa ?? m.cau, m.answer.aiNgoai)
   closePanel()
@@ -190,13 +198,13 @@ const fit = () => {
   spot.value = clampSpot(spot.value, innerWidth, innerHeight, SIZE)
   if (!wasKb && kbOpen && open.value) nextTick(scrollDown)
 }
-let drag = null
-function down(e) {
+let drag: { x: number; y: number; from: { right: number; bottom: number }; moved: boolean } | null = null
+function down(e: PointerEvent) {
   if (e.button !== 0) return
   drag = { x: e.clientX, y: e.clientY, from: { ...spot.value }, moved: false }
-  e.currentTarget.setPointerCapture(e.pointerId)
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
-function move(e) {
+function move(e: PointerEvent) {
   if (!drag) return
   const dx = e.clientX - drag.x
   const dy = e.clientY - drag.y
@@ -235,7 +243,7 @@ async function toggleExpand() {
 const PANEL_W = 384
 const EXPANDED_MAX_W = 860
 const EXPANDED_MAX_H = 760
-const panelStyle = computed(() => {
+const panelStyle = computed<CSSProperties>(() => {
   const { w, h, top, kbOpen } = view.value
   if (expanded.value) {
     if (w < 640) {
@@ -255,10 +263,10 @@ const panelStyle = computed(() => {
   const height = Math.min(620, h - 32)
   const btnTop = h - spot.value.bottom - SIZE
   const btnLeft = w - spot.value.right - SIZE
-  const clampX = (x) => Math.min(Math.max(16, x), w - PANEL_W - 16)
-  const clampY = (y) => Math.min(Math.max(16, y), h - height - 16)
+  const clampX = (x: number) => Math.min(Math.max(16, x), w - PANEL_W - 16)
+  const clampY = (y: number) => Math.min(Math.max(16, y), h - height - 16)
   // It grows out of the launcher and shrinks back into it, as a messenger bubble does.
-  const px = (left, topY) => ({ left: `${left}px`, top: `${topY}px`, height: `${height}px`,
+  const px = (left: number, topY: number) => ({ left: `${left}px`, top: `${topY}px`, height: `${height}px`,
     transformOrigin: `${btnLeft + SIZE / 2 - left}px ${btnTop + SIZE / 2 - topY}px` })
   // Above or below when it fits there, else to the side, so the window never covers its own button.
   if (btnTop - 24 >= height) return px(clampX(btnLeft + SIZE / 2 - PANEL_W / 2), btnTop - 8 - height)
@@ -267,7 +275,7 @@ const panelStyle = computed(() => {
   return px(clampX(left), clampY(btnTop + SIZE / 2 - height / 2))
 })
 
-const onKey = (e) => {
+const onKey = (e: KeyboardEvent) => {
   if (e.key !== 'Escape' || !open.value) return
   if (expanded.value) { expanded.value = false; return }
   open.value = false
@@ -383,13 +391,13 @@ onBeforeUnmount(() => {
                 </li>
               </ul>
               <GoiYTroLy v-if="i === lastAi && goiYOf(m)?.chips.length" :goi-y="goiYOf(m)">
-                <template v-if="barOf(m) || goiYOf(m).gia" #hinh>
+                <template v-if="barOf(m) || (goiYOf(m) as GoiYChiResult).gia" #hinh>
                   <div v-if="barOf(m)" class="relative flex h-3 overflow-hidden rounded-pill bg-paper" role="img"
-                    :aria-label="`Đã dùng ${gon(goiYOf(m).nganSach.daDung)} · khoản này ${gon(goiYOf(m).nganSach.khoanNay)} · còn ${gon(goiYOf(m).nganSach.con)}`">
-                    <span class="bg-steel" :style="{ width: `${barOf(m).approved}%` }"></span>
-                    <span :class="barOf(m).over ? 'bg-red' : 'bg-blue'" :style="{ width: `${barOf(m).amount}%` }"></span>
+                    :aria-label="`Đã dùng ${gon(((goiYOf(m) as GoiYChiResult).nganSach as GoiYNganSach).daDung)} · khoản này ${gon(((goiYOf(m) as GoiYChiResult).nganSach as GoiYNganSach).khoanNay)} · còn ${gon(((goiYOf(m) as GoiYChiResult).nganSach as GoiYNganSach).con)}`">
+                    <span class="bg-steel" :style="{ width: `${(barOf(m) as BudgetBarView).approved}%` }"></span>
+                    <span :class="(barOf(m) as BudgetBarView).over ? 'bg-red' : 'bg-blue'" :style="{ width: `${(barOf(m) as BudgetBarView).amount}%` }"></span>
                   </div>
-                  <GiaDiem v-if="goiYOf(m).gia" :gia="goiYOf(m).gia" />
+                  <GiaDiem v-if="(goiYOf(m) as GoiYChiResult).gia" :gia="(goiYOf(m) as GoiYChiResult).gia as GoiYGia" />
                 </template>
               </GoiYTroLy>
               <TheBanNhap v-if="m.answer.deNghi" :d="m.answer.deNghi" :disabled="loading || !!busy" @mo="moBieuMau(m)" />

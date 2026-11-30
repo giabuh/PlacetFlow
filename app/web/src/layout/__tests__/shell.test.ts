@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The page frame: a full-bleed page (the canvas) drops the heading block but keeps one h1 for screen readers.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../dev/render-sfc.mts'
 
 const props = { groups: [], current: 'x', title: 'Khung vẽ', desc: 'Mô tả trang', crumb: 'x', user: { username: 'a', name: 'A' } }
-const h1s = (html) => html.match(/<h1/g)?.length ?? 0
+const h1s = (html: string) => html.match(/<h1/g)?.length ?? 0
 
 test('a bleed page has no description or heading row, and one sr-only h1', async () => {
   const html = await renderSfc('layout/AppShell.vue', { ...props, bleed: true })
@@ -72,12 +71,12 @@ test('Sidebar collapses to a 72px icon rail while preserving portal link, sr-onl
 test('AppShell applies expanded margin by default and collapsed margin when stored in localStorage', async () => {
   const prev = globalThis.localStorage
   try {
-    globalThis.localStorage = { getItem: () => null, setItem: () => {} }
+    globalThis.localStorage = { getItem: () => null, setItem: () => {} } as unknown as Storage
     const expanded = await renderSfc('layout/AppShell.vue', props)
     assert.match(expanded, /md:ml-68/)
     assert.doesNotMatch(expanded, /md:ml-18/)
 
-    globalThis.localStorage = { getItem: (k) => (k === 'placetflow-sidebar-collapsed' ? '1' : null), setItem: () => {} }
+    globalThis.localStorage = { getItem: (k: string) => (k === 'placetflow-sidebar-collapsed' ? '1' : null), setItem: () => {} } as unknown as Storage
     const collapsed = await renderSfc('layout/AppShell.vue', props)
     assert.match(collapsed, /md:ml-18/)
     assert.match(collapsed, /data-collapsed="true"/)

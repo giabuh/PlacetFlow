@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ROUTES, knownRoute, parseRoute, routeOf } from '../router.ts'
@@ -22,7 +21,7 @@ test('routeOf builds the hash and encodes params', () => {
 })
 
 test('routeOf and parseRoute round-trip', () => {
-  for (const h of ['#/tong-quan', '#/quy-trinh/duyet-de-cuong', '#/viec?ai=can-luu-y']) assert.equal(routeOf(...Object.values(parseRoute(h))), h)
+  for (const h of ['#/tong-quan', '#/quy-trinh/duyet-de-cuong', '#/viec?ai=can-luu-y']) assert.equal(routeOf(...Object.values(parseRoute(h)) as Parameters<typeof routeOf>), h)
 })
 
 test('every route round-trips through its own path', () => {

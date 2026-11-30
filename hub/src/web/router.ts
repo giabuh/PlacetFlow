@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from './pages/Home.vue'
 import PluginDetail from './pages/PluginDetail.vue'

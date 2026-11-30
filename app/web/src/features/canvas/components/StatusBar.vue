@@ -2,10 +2,10 @@
 <!-- The canvas's bottom-centre status: how many jobs are left before deploying (errors and warnings not yet understood),
      (errors only; warnings alone show as "N lưu ý" beside the ready mark), which opens the checklist, and "Sẵn sàng triển khai" when no error is left, then the data map toggle and "✎ Ghi chú". -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed } from 'vue'
+import { computed, type PropType } from 'vue'
+import type { CanvasFinding } from '../model/types.ts'
 
-const props = defineProps({ findings: { type: Array, default: () => [] }, answered: Boolean, failed: Boolean, dataOn: Boolean })
+const props = defineProps({ findings: { type: Array as PropType<CanvasFinding[]>, default: () => [] }, answered: Boolean, failed: Boolean, dataOn: Boolean })
 const emit = defineEmits(['open', 'data', 'note'])
 const errors = computed(() => props.findings.filter((f) => f.severity === 'error').length)
 const warnings = computed(() => props.findings.length - errors.value)

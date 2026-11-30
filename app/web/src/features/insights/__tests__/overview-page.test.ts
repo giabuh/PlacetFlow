@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
@@ -11,9 +10,9 @@ import { NAVIGATE, RELOAD, ROUTE, RUN } from '../../../core/run.ts'
 const SYNCED = '2026-11-07T07:29:47Z'
 const EMPTY_BULLETIN = { level: null, items: [], the: [], summary: null, syncedAt: SYNCED, syncError: false }
 
-function provideEnv({ onNavigate = () => {}, query = {} } = {}) {
+function provideEnv({ onNavigate = () => {}, query = {} }: { onNavigate?: (route: string) => unknown; query?: Record<string, string> } = {}) {
   return {
-    [RUN]: (_label, fn) => fn(),
+    [RUN]: (_label: string, fn: () => unknown) => fn(),
     [RELOAD]: ref(0),
     [NAVIGATE]: onNavigate,
     [ROUTE]: ref({ name: 'overview', params: {}, query }),
@@ -100,7 +99,7 @@ test('activity feed groups consecutive ago() strings, maps icons & text, keeps <
   ]
   const page = await mountSfc('features/insights/Overview.vue', {
     user: { name: 'Bùi Đức Thắng', preferred_username: 'bgd.hieutruong' },
-    callApi: async (path) => (path === '/ban-tin' ? EMPTY_BULLETIN : { ...base, activity }),
+    callApi: async (path: string) => (path === '/ban-tin' ? EMPTY_BULLETIN : { ...base, activity }),
     provide: provideEnv(),
   })
   // Group heading "2 giờ trước" appears once for the 3 consecutive items, not 3 times.
@@ -165,7 +164,7 @@ test('process table merges approval columns into 2-color bar + ✓/✕ source li
   // Clicking the fold toggle reveals the zero-activity rows.
   const page = await mountSfc('features/insights/Overview.vue', {
     user: { name: 'Bùi Đức Thắng' },
-    callApi: async (path) => (path === '/ban-tin' ? EMPTY_BULLETIN : { ...base, table }),
+    callApi: async (path: string) => (path === '/ban-tin' ? EMPTY_BULLETIN : { ...base, table }),
     provide: provideEnv(),
   })
   assert.equal(page.need('quy-trinh-trong-ban').props.hidden, true)
@@ -176,8 +175,8 @@ test('process table merges approval columns into 2-color bar + ✓/✕ source li
 })
 
 test('reviewer merges waiting + quick into action card with Mở hộp việc, shortens labels, and opens Nguồn on figure press', async () => {
-  const navigated = []
-  const calls = []
+  const navigated: string[] = []
+  const calls: string[] = []
   const tpData = {
     ...overview('tp', 30),
     cards: [
@@ -189,7 +188,7 @@ test('reviewer merges waiting + quick into action card with Mở hộp việc, s
   }
   const page = await mountSfc('features/insights/Overview.vue', {
     user: { name: 'Hoàng Văn Dũng', preferred_username: 'tp.hcth' },
-    callApi: async (path) => {
+    callApi: async (path: string) => {
       calls.push(path)
       if (path === '/ban-tin') return EMPTY_BULLETIN
       if (path.startsWith('/overview/nguon-goc?')) {

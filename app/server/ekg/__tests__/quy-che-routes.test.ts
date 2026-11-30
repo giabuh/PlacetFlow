@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Spec 4 (C3): who reads and writes regulations, both inputs, versions with comparison, proposals, links; fake gateway.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
 import { clearDmnCache } from '../dmn-cache.ts'
 import { QueueFullError } from '../../infra/pdftext.ts'
+import type { QuyCheDetailResponse, QuyCheLienKetListResponse, QuyCheListResponse, QuyCheSaveResponse, QuyCheSoSanhResponse, QuyCheUngVienResponse } from '../types.ts'
 
-const read = (p) => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
+const read = (p: string): string => readFileSync(new URL(`../../../processes/${p}`, import.meta.url), 'utf8')
 const MUA = read('doanh-nghiep/mua-sam.bpmn20.xml') // managed by ban-giam-doc
 const OTHER = MUA.replace('<flowable:value>ban-giam-doc,qt-tai-chinh</flowable:value>', '<flowable:value>tp-kd</flowable:value>')
 const DMN = read('doanh-nghiep/mua-sam.cap-duyet.dmn')
@@ -19,10 +22,24 @@ const V2 = 'Điều 1. Thẩm quyền phê duyệt\nNgưỡng mới của Trư�
 const R4 = 'luat:mua-sam:muaSam_capDuyet#r4'
 const ADMIN = { username: 'qt', roles: ['quan-tri-quy-trinh', 'ban-giam-doc'], token: 'u' }
 
-async function harness(t, user = ADMIN, deps = {}) {
-  const db = { quy_che: [], dieu: [], lk: [], touched: 0, paths: [], rpc: [] }
-  const val = (url, k) => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '') } // literal, as PostgREST reads eq.
-  const gw = async (_tok, path, opts = {}) => {
+type HarnessDeps = Record<string, unknown>
+
+async function harness(t: TestContext, user = ADMIN, deps: HarnessDeps = {}) {
+  const db: {
+    quy_che: Array<{ ma: string; ten: string; phien_ban: number; at: string }>
+    dieu: Array<{ ma: string; phien_ban: number; ref: string; bam: string; [key: string]: unknown }>
+    lk: Array<Record<string, unknown>>
+    touched: number
+    paths: string[]
+    rpc: Array<{ ma: string; ten: string; dieu: Array<{ ref: string; bam: string; [key: string]: unknown }> }>
+    badBpmn?: string
+    dmnDown?: boolean
+    hide?: string
+    unlisted?: string
+    sqlError?: string
+  } = { quy_che: [], dieu: [], lk: [], touched: 0, paths: [], rpc: [] }
+  const val = (url: URL, k: string): string | null => { const v = url.searchParams.get(k); return v === null ? null : v.replace(/^eq\./, '') } // literal, as PostgREST reads eq.
+  const gw = async (_tok: string, path: string, opts: GwOptions = {}): Promise<unknown> => {
     db.paths.push(path)
     const url = new URL(`http://x${path}`)
     if (opts.raw && path.includes('/process-definitions/')) {
@@ -41,11 +58,11 @@ async function harness(t, user = ADMIN, deps = {}) {
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { data: [{ deploymentId: 'd1', resourceName: 'cap.dmn' }] }
     if (path.startsWith('/workflow/runtime/process-instances?')) return { total: 3 }
     if (url.pathname === '/data/quy_che') return db.quy_che.filter((r) => !val(url, 'ma') || r.ma === val(url, 'ma'))
-    if (url.pathname === '/data/quy_che_dieu') return db.dieu.filter((r) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'phien_ban') || r.phien_ban === +val(url, 'phien_ban')))
+    if (url.pathname === '/data/quy_che_dieu') return db.dieu.filter((r) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'phien_ban') || r.phien_ban === +val(url, 'phien_ban')!))
     if (url.pathname === '/data/quy_che_lien_ket') return db.lk.filter((r) => (!val(url, 'ma') || r.ma === val(url, 'ma')) && (!val(url, 'ref') || r.ref === val(url, 'ref')) && (!val(url, 'trang_thai') || r.trang_thai === val(url, 'trang_thai')))
     if (path === '/data/rpc/quy_che_luu') {
       if (db.sqlError) throw Object.assign(new HttpError(502, 'x'), { detail: `POST ${path} -> 400 {"code":"22023","message":"${db.sqlError}"}` })
-      const p = opts.body.p
+      const p = (opts.body as { p: { ma: string; ten: string; dieu: Array<{ ref: string; bam: string; [key: string]: unknown }> } }).p
       db.rpc.push(p)
       const cur = db.quy_che.find((r) => r.ma === p.ma)
       const last = cur && db.dieu.filter((d) => d.ma === p.ma && d.phien_ban === cur.phien_ban)
@@ -56,7 +73,7 @@ async function harness(t, user = ADMIN, deps = {}) {
       return { ma: p.ma, phien_ban: v, moi: true }
     }
     if (path === '/data/rpc/quy_che_lien_ket_luu') {
-      const p = opts.body.p
+      const p = (opts.body as { p: Record<string, unknown> }).p
       // As the SQL: a proposal only refreshes a proposal.
       const cur = db.lk.find((r) => r.ma === p.ma && r.ref === p.ref && r.loai === p.loai && r.quy_trinh === p.quy_trinh && r.dich === p.dich)
       if (cur && p.trang_thai === 'de-xuat' && cur.trang_thai !== 'de-xuat') return cur
@@ -66,16 +83,16 @@ async function harness(t, user = ADMIN, deps = {}) {
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() { db.touched++ }, start() {} },
-    verifyUser: async () => user, ...deps })
+    verifyUser: async () => user, ...deps } as unknown as AppDeps)
   t.after(() => app.close())
-  const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
+  const call = (method: 'GET' | 'POST', url: string, payload?: object) => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload && { payload }) })
   return { db, call }
 }
-const stubAi = (out) => ({ propose: async () => out })
+const stubAi = (out: unknown) => ({ propose: async () => out })
 
 test('staff get 403 everywhere; a leader reads but cannot write; unknown regulation is 404', async (t) => {
   const staff = await harness(t, { username: 'nv', roles: ['nhan-vien'], token: 'u' })
-  for (const [m, u, b] of [['GET', '/api/quy-che'], ['GET', '/api/quy-che/x-y'], ['POST', '/api/quy-che', { ten: 'a', text: V1 }], ['GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam']]) {
+  for (const [m, u, b] of [['GET', '/api/quy-che'], ['GET', '/api/quy-che/x-y'], ['POST', '/api/quy-che', { ten: 'a', text: V1 }], ['GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam']] as Array<['GET' | 'POST', string, object?]>) {
     assert.equal((await staff.call(m, u, b)).statusCode, 403, u)
   }
   assert.equal((await staff.call('GET', '/api/quy-che')).json().message, 'Bạn không được xem quy chế')
@@ -93,14 +110,14 @@ test('register by text: slug, version 2 with soSanh, identical upload is not new
   const { db, call } = await harness(t)
   const r1 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
   assert.equal(r1.statusCode, 200, r1.body)
-  assert.deepEqual([r1.json().ma, r1.json().phienBan, r1.json().moi, r1.json().soSanh], ['quy-che-chi-tieu', 1, true, null])
+  assert.deepEqual([r1.json<QuyCheSaveResponse>().ma, r1.json<QuyCheSaveResponse>().phienBan, r1.json<QuyCheSaveResponse>().moi, r1.json<QuyCheSaveResponse>().soSanh], ['quy-che-chi-tieu', 1, true, null])
   assert.equal(db.touched, 1)
   const same = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
-  assert.equal(same.json().moi, false)
+  assert.equal(same.json<QuyCheSaveResponse>().moi, false)
   const r2 = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
-  const st = Object.fromEntries(r2.json().soSanh.map((d) => [d.ref, d.status]))
-  assert.deepEqual([r2.json().phienBan, st], [2, { 'Điều 1': 'doi', 'Điều 2': 'giu', 'Điều 3': 'them' }])
-  const list = (await call('GET', '/api/quy-che')).json().items
+  const st = Object.fromEntries(r2.json<QuyCheSaveResponse>().soSanh!.map((d) => [d.ref, d.status]))
+  assert.deepEqual([r2.json<QuyCheSaveResponse>().phienBan, st], [2, { 'Điều 1': 'doi', 'Điều 2': 'giu', 'Điều 3': 'them' }])
+  const list = (await call('GET', '/api/quy-che')).json<QuyCheListResponse>().items
   assert.deepEqual(list.map((i) => [i.ma, i.phienBan, i.soDieu, i.chuaThucThi]), [['quy-che-chi-tieu', 2, 3, 3]])
 })
 
@@ -109,7 +126,7 @@ test('a version is compared with the one the RPC left behind, read after the RPC
   await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
   db.paths.length = 0
   const r = await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
-  assert.equal(r.json().soSanh.length, 3)
+  assert.equal(r.json<QuyCheSaveResponse>().soSanh!.length, 3)
   const at = db.paths.indexOf('/data/rpc/quy_che_luu')
   assert.ok(at >= 0 && !db.paths.some((p) => p.startsWith('/data/quy_che?')), 'no read of the version before the lock')
   assert.ok(db.paths.slice(at).some((p) => p.startsWith('/data/quy_che_dieu?') && p.includes('phien_ban=eq.1')))
@@ -155,16 +172,16 @@ test('proposals: stored as de-xuat from the model, from keywords when it fails, 
   await ai.call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
   const r = await ai.call('POST', '/api/quy-che/quy-che-chi-tieu/de-xuat', { ref: 'Điều 1' })
   assert.equal(r.statusCode, 200, r.body)
-  assert.deepEqual(r.json().lienKet.map((l) => [l.dich, l.trangThai, l.nguon, l.lyDo, l.tinhTrang]), [['muaSam_capDuyet#r4', 'de-xuat', 'ai', 'Cùng ngưỡng', null]])
+  assert.deepEqual(r.json<QuyCheLienKetListResponse>().lienKet.map((l) => [l.dich, l.trangThai, l.nguon, l.lyDo, l.tinhTrang]), [['muaSam_capDuyet#r4', 'de-xuat', 'ai', 'Cùng ngưỡng', null]])
   assert.equal(ai.db.lk[0].trang_thai, 'de-xuat')
   const kw = await harness(t, ADMIN, { quyCheAi: stubAi(null) })
   await kw.call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
   const k = await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/de-xuat', { ref: 'Điều 1' })
-  assert.ok(k.json().lienKet.length > 0 && k.json().lienKet.every((l) => l.nguon === 'tu-khoa'))
+  assert.ok(k.json<QuyCheLienKetListResponse>().lienKet.length > 0 && k.json<QuyCheLienKetListResponse>().lienKet.every((l) => l.nguon === 'tu-khoa'))
   const dong = await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/lien-ket', { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'dong-y' })
   assert.equal(dong.statusCode, 200, dong.body)
   await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/de-xuat', { ref: 'Điều 1' })
-  assert.equal(kw.db.lk.find((l) => l.dich === 'muaSam_capDuyet#r4').trang_thai, 'dong-y')
+  assert.equal(kw.db.lk.find((l) => l.dich === 'muaSam_capDuyet#r4')!.trang_thai, 'dong-y')
   assert.equal((await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/de-xuat', { ref: 'Điều 9' })).statusCode, 400)
   // a person can confirm or reject; "de-xuat" is not something to send
   const bad = await kw.call('POST', '/api/quy-che/quy-che-chi-tieu/lien-ket', { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'de-xuat' })
@@ -174,22 +191,22 @@ test('proposals: stored as de-xuat from the model, from keywords when it fails, 
 test('manual link: stores hashes, detail shows state and unenforced; unmanaged process is 403; vanished row is 400', async (t) => {
   const { db, call } = await harness(t, ADMIN)
   await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
-  const body = (o) => ({ ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'dong-y', ...o })
+  const body = (o?: Record<string, unknown>) => ({ ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'dong-y', ...o })
   const u = '/api/quy-che/quy-che-chi-tieu/lien-ket'
   const ok = await call('POST', u, body())
   assert.equal(ok.statusCode, 200, ok.body)
-  assert.deepEqual(ok.json().lienKet.map((l) => [l.loai, l.quyTrinh, l.quyTrinhTen, l.nguon, l.tinhTrang]), [['luat', 'mua-sam', 'Mua sắm', 'nguoi', 'ok']])
+  assert.deepEqual(ok.json<QuyCheLienKetListResponse>().lienKet.map((l) => [l.loai, l.quyTrinh, l.quyTrinhTen, l.nguon, l.tinhTrang]), [['luat', 'mua-sam', 'Mua sắm', 'nguoi', 'ok']])
   assert.ok(db.lk[0].bam_dieu && db.lk[0].bam_dich && db.touched >= 2)
   const un = await call('POST', u, body({ quyTrinh: 'khac' }))
   assert.equal(un.statusCode, 403); assert.equal(un.json().message, 'Quy trình này do nhóm khác quản lý')
   assert.equal((await call('POST', u, body({ dich: 'muaSam_capDuyet#r99' }))).statusCode, 400)
   assert.equal((await call('POST', u, body({ loai: 'x' }))).statusCode, 400)
-  const d = (await call('GET', '/api/quy-che/quy-che-chi-tieu')).json()
+  const d = (await call('GET', '/api/quy-che/quy-che-chi-tieu')).json<QuyCheDetailResponse>()
   assert.deepEqual([d.phienBan, d.phienBans, d.chuaThucThi], [1, [1], ['Điều 2']])
   assert.equal(d.dieu[0].lienKet[0].nhan.includes('r4'), true)
   // The clause text changes -> the link asks for a second look.
   await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
-  assert.equal((await call('GET', '/api/quy-che/quy-che-chi-tieu')).json().dieu[0].lienKet[0].tinhTrang, 'xem-lai')
+  assert.equal((await call('GET', '/api/quy-che/quy-che-chi-tieu')).json<QuyCheDetailResponse>().dieu[0].lienKet[0].tinhTrang, 'xem-lai')
   assert.equal((await call('GET', '/api/quy-che/quy-che-chi-tieu?phienBan=3')).statusCode, 404)
   assert.equal((await call('GET', '/api/quy-che/quy-che-chi-tieu?phienBan=x')).statusCode, 400)
 })
@@ -202,12 +219,12 @@ test('a process admin who does not manage a process neither links to it nor sees
   const r = await call('POST', '/api/quy-che/quy-che-chi-tieu/lien-ket', { ref: 'Điều 1', loai: 'buoc', quyTrinh: 'mua-sam', dich: 'tpReview', trangThai: 'dong-y' })
   assert.equal(r.statusCode, 403)
   assert.equal((await call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')).statusCode, 403)
-  assert.deepEqual((await call('GET', '/api/quy-che/quy-che-chi-tieu')).json().dieu[0].lienKet, [])
+  assert.deepEqual((await call('GET', '/api/quy-che/quy-che-chi-tieu')).json<QuyCheDetailResponse>().dieu[0].lienKet, [])
 })
 
 test('ung-vien lists the candidates without the hash; so-sanh lists affected processes with running counts', async (t) => {
   const { call } = await harness(t, ADMIN)
-  const c = (await call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')).json().items
+  const c = (await call('GET', '/api/quy-che/ung-vien?quyTrinh=mua-sam')).json<QuyCheUngVienResponse>().items
   assert.ok(c.some((x) => x.id === R4) && c.some((x) => x.loai === 'buoc'))
   assert.deepEqual(Object.keys(c[0]).sort(), ['dich', 'id', 'label', 'loai', 'quyTrinh', 'text'])
   assert.equal((await call('GET', '/api/quy-che/ung-vien?quyTrinh=khong')).statusCode, 404)
@@ -215,14 +232,14 @@ test('ung-vien lists the candidates without the hash; so-sanh lists affected pro
   await call('POST', '/api/quy-che/quy-che-chi-tieu/lien-ket', { ref: 'Điều 1', loai: 'luat', quyTrinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trangThai: 'dong-y' })
   assert.equal((await call('GET', '/api/quy-che/quy-che-chi-tieu/so-sanh')).statusCode, 400) // one version only
   await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V2 })
-  const s = (await call('GET', '/api/quy-che/quy-che-chi-tieu/so-sanh?tu=1')).json()
+  const s = (await call('GET', '/api/quy-che/quy-che-chi-tieu/so-sanh?tu=1')).json<QuyCheSoSanhResponse>()
   assert.deepEqual([s.tu, s.den], [1, 2])
   const by = Object.fromEntries(s.dieu.map((d) => [d.ref, d]))
   assert.deepEqual(by['Điều 1'].anhHuong, [{ key: 'mua-sam', name: 'Mua sắm', dangChay: 3 }])
   assert.deepEqual([by['Điều 2'].status, by['Điều 2'].anhHuong, by['Điều 3'].status], ['giu', [], 'them'])
 })
 
-const confirmed = (o) => ({ ma: 'quy-che-chi-tieu', ref: 'Điều 1', loai: 'buoc', quy_trinh: 'khac', dich: 'tpReview', trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: 'a', bam_dich: 'b', ...o })
+const confirmed = (o?: Record<string, unknown>) => ({ ma: 'quy-che-chi-tieu', ref: 'Điều 1', loai: 'buoc', quy_trinh: 'khac', dich: 'tpReview', trang_thai: 'dong-y', nguon: 'nguoi', bam_dieu: 'a', bam_dich: 'b', ...o })
 test('one unreadable process BPMN fails neither the detail nor the comparison; its name falls back to the key', async (t) => {
   const { db, call } = await harness(t, ADMIN)
   await call('POST', '/api/quy-che', { ten: 'Quy chế chi tiêu', text: V1 })
@@ -231,10 +248,10 @@ test('one unreadable process BPMN fails neither the detail nor the comparison; i
   db.badBpmn = 'khac'
   const d = await call('GET', '/api/quy-che/quy-che-chi-tieu')
   assert.equal(d.statusCode, 200, d.body)
-  assert.deepEqual(d.json().dieu[0].lienKet.map((l) => [l.quyTrinh, l.quyTrinhTen, l.tinhTrang]), [['khac', 'khac', null]])
+  assert.deepEqual(d.json<QuyCheDetailResponse>().dieu[0].lienKet.map((l) => [l.quyTrinh, l.quyTrinhTen, l.tinhTrang]), [['khac', 'khac', null]])
   const s = await call('GET', '/api/quy-che/quy-che-chi-tieu/so-sanh?tu=1')
   assert.equal(s.statusCode, 200, s.body)
-  assert.deepEqual(s.json().dieu.find((x) => x.ref === 'Điều 1').anhHuong, [{ key: 'khac', name: 'khac', dangChay: 0 }])
+  assert.deepEqual(s.json<QuyCheSoSanhResponse>().dieu.find((x) => x.ref === 'Điều 1')!.anhHuong, [{ key: 'khac', name: 'khac', dangChay: 0 }])
 })
 
 test('so-sanh counts running instances once per process, however many Điều changed', async (t) => {

@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Renders the toast queue (ui/toast.ts) bottom right; mounted once by the app shell. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { toasts, dismiss } from './toast.ts'
 </script>
 

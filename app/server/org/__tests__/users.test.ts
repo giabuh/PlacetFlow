@@ -1,34 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { Writable } from 'node:stream'
+import type { HTTPMethods } from 'fastify'
 import { buildApp } from '../../index.ts'
+import type { AuthUser, GwOptions, IdpOptions, IdpResponse } from '../../infra/platform.ts'
 import { SYSTEM_ADMIN } from '../users.ts'
 import { HttpError } from '../../errors.ts'
+import type { KeycloakRole, KeycloakUser, StaffRow, UserListRow } from '../types.ts'
 
 const ADMIN = { id: 'aaaaaaaa-0000-4000-8000-0000000000ee', username: 'quan.tri', name: 'Q', roles: [SYSTEM_ADMIN], token: 'u' }
 const CATALOG = ['ban-giam-doc', 'nhan-vien', SYSTEM_ADMIN, 'truong-x']
 const NOT_ADMIN = 'Chỉ quản trị hệ thống được dùng chức năng này'
 const U1 = 'aaaaaaaa-0000-4000-8000-000000000001'
-const ROLE_ID = (n) => `id-${n}`
+const ROLE_ID = (n: string): string => `id-${n}`
+
+type TestUser = KeycloakUser & { roles?: string[] }
+type TestTask = { id: string; assignee?: string; group?: string }
+type HarnessOpts = {
+  user?: typeof ADMIN
+  users?: TestUser[]
+  fail?: (method: string, path: string, body?: unknown) => number | null
+  logger?: boolean
+  unlisted?: string[]
+  units?: { ma_dv: string; ten?: string; nhom_truong?: string | null }[]
+  staff?: StaffRow[]
+  staffFail?: boolean
+  tasks?: TestTask[]
+  tasksFail?: boolean
+  holders?: KeycloakUser[]
+}
 
 // A small Keycloak admin API. `fail(method, path)` may return a status to answer instead.
-async function harness(t, { user = ADMIN, users = [], fail = () => null, logger = false, unlisted = [], units = [{ ma_dv: 'hanh-chinh', nhom_truong: null }], staff = [], staffFail = false, tasks = [], tasksFail = false, holders = [] } = {}) {
-  const store = new Map(users.map((u) => [u.id, { enabled: true, roles: [], ...u }]))
-  const calls = []
-  const idp = async (path, { method = 'GET', body } = {}) => {
+async function harness(t: TestContext, { user = ADMIN, users = [], fail = () => null, logger = false, unlisted = [], units = [{ ma_dv: 'hanh-chinh', nhom_truong: null }], staff = [], staffFail = false, tasks = [], tasksFail = false, holders = [] }: HarnessOpts = {}) {
+  const store = new Map<string, KeycloakUser & { enabled: boolean; roles: string[] }>(users.map((u) => [u.id, { enabled: true, roles: [], ...u }]))
+  const calls: { path: string; method: string; body: unknown }[] = []
+  const idp = async <T = unknown>(path: string, { method = 'GET', body }: IdpOptions = {}): Promise<IdpResponse<T>> => {
     calls.push({ path, method, body })
     const status = fail(method, path, body)
-    if (status) return { status, body: { errorMessage: 'nope' }, headers: new Headers() }
-    const ok = (b = null, headers = {}) => ({ status: 200, body: b, headers: new Headers(headers) })
+    if (status) return { status, body: { errorMessage: 'nope' } as T, headers: new Headers() }
+    const ok = (b: unknown = null, headers: Record<string, string> = {}): IdpResponse<T> => ({ status: 200, body: b as T, headers: new Headers(headers) })
     const url = new URL(path, 'http://x')
     const p = url.pathname
     if (p === '/users/count') return ok(store.size)
     if (p === '/users' && method === 'GET') return ok([...store.values()].map(({ roles, ...u }) => u))
     if (p === '/users' && method === 'POST') {
       const id = `new-${store.size}`
-      store.set(id, { id, enabled: true, roles: [], ...body })
+      store.set(id, { id, enabled: true, roles: [], ...(body as Omit<KeycloakUser, 'id'>) })
       return ok(null, { Location: `http://kc/admin/realms/placetflow/users/${id}` })
     }
     let m = p.match(/^\/roles\/([^/]+)\/users$/)
@@ -36,7 +55,7 @@ async function harness(t, { user = ADMIN, users = [], fail = () => null, logger 
     if (p === '/roles') return ok([...CATALOG, 'default-roles-placetflow'].filter((n) => !unlisted.includes(n)).map((name) => ({ id: ROLE_ID(name), name, description: 'x' })))
     m = p.match(/^\/users\/([^/]+)\/role-mappings\/realm$/)
     if (m) {
-      const u = store.get(m[1])
+      const u = store.get(m[1])!
       if (method === 'GET') return ok(u.roles.map((name) => ({ id: ROLE_ID(name), name })))
       return ok()
     }
@@ -45,41 +64,41 @@ async function harness(t, { user = ADMIN, users = [], fail = () => null, logger 
     m = p.match(/^\/users\/([^/]+)$/)
     if (m) {
       const u = store.get(m[1])
-      if (!u) return { status: 404, body: null, headers: new Headers() }
+      if (!u) return { status: 404, body: null as T, headers: new Headers() }
       if (method === 'PUT') Object.assign(u, body)
       const { roles, ...rep } = u
       return ok(rep)
     }
     throw new Error(`unexpected idp ${method} ${path}`)
   }
-  const gwCalls = []
-  const gw = async (_t, path, opts = {}) => {
-    gwCalls.push({ path: decodeURIComponent(path), method: opts.method ?? 'GET', body: opts.body, prefer: opts.prefer })
+  const gwCalls: { path: string; method: string; body: Record<string, unknown>; prefer?: string }[] = []
+  const gw = async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
+    gwCalls.push({ path: decodeURIComponent(path), method: opts.method ?? 'GET', body: opts.body as Record<string, unknown>, prefer: opts.prefer })
     if (path.startsWith('/workflow/query/tasks')) {
       if (tasksFail) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
-      return { data: tasks.filter((x) => (opts.body.assignee ? x.assignee === opts.body.assignee : opts.body.candidateUser ? false : opts.body.candidateGroupIn?.includes(x.group))) }
+      return { data: tasks.filter((x) => ((opts.body as { assignee?: string; candidateUser?: string; candidateGroupIn?: string[] }).assignee ? x.assignee === (opts.body as { assignee?: string }).assignee : (opts.body as { candidateUser?: string }).candidateUser ? false : (opts.body as { candidateGroupIn?: string[] }).candidateGroupIn?.includes(x.group!))) } as T
     }
-    if (path.startsWith('/data/ns_don_vi')) return units
+    if (path.startsWith('/data/ns_don_vi')) return units as T
     if (path.startsWith('/data/ns_can_bo')) {
       if (opts.method === 'POST') {
         if (staffFail) throw new HttpError(502, 'Nền tảng từ chối yêu cầu')
-        if (!opts.body.don_vi || !opts.body.chuc_vu) throw new HttpError(502, 'null value violates not-null constraint')
-        return null
+        if (!(opts.body as { don_vi?: string }).don_vi || !(opts.body as { chuc_vu?: string }).chuc_vu) throw new HttpError(502, 'null value violates not-null constraint')
+        return null as T
       }
-      return staff
+      return staff as T
     }
     assert.match(path, /^\/data\/vai_tro/)
-    return CATALOG.map((ma) => ({ ma }))
+    return CATALOG.map((ma) => ({ ma })) as T
   }
-  const lines = []
+  const lines: string[] = []
   const stream = new Writable({ write(c, _e, cb) { lines.push(String(c)); cb() } })
-  const app = await buildApp({ logger: logger ? { level: 'info', stream } : false, idp, gw, bffToken: async () => 's', verifyUser: async () => user })
+  const app = await buildApp({ logger: logger ? { level: 'info', stream } : false, idp, gw, bffToken: async () => 's', verifyUser: async () => user as AuthUser })
   t.after(() => app.close())
-  const call = (method, url, payload) => app.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
+  const call = (method: HTTPMethods, url: string, payload?: Record<string, unknown>) => app.inject({ method, url, headers: { authorization: 'Bearer x' }, payload })
   return { call, calls, store, lines, gwCalls, staffWrites: () => gwCalls.filter((c) => c.method === 'POST') }
 }
 
-const mutations = (id = 'aaaaaaaa-0000-4000-8000-000000000001') => [
+const mutations = (id = 'aaaaaaaa-0000-4000-8000-000000000001'): [HTTPMethods, string, Record<string, unknown>?][] => [
   ['GET', '/api/users'], ['POST', '/api/users', { username: 'abc', firstName: '', lastName: '', email: 'a@x.vn', roles: [] }],
   ['PUT', `/api/users/${id}`, { firstName: 'a', lastName: 'b', email: 'a@x.vn', roles: [] }],
   ['POST', `/api/users/${id}/enabled`, { enabled: false }], ['POST', `/api/users/${id}/password`, { password: 'x' }],
@@ -103,7 +122,7 @@ test('list hides service accounts and foreign roles', async (t) => {
   const res = await h.call('GET', '/api/users')
   assert.equal(res.statusCode, 200)
   const { rows, total } = res.json()
-  assert.deepEqual(rows.map((r) => [r.username, r.roles]), [['a', ['nhan-vien']]])
+  assert.deepEqual(rows.map((r: UserListRow) => [r.username, r.roles]), [['a', ['nhan-vien']]])
   assert.equal(total, 2)
 })
 
@@ -111,7 +130,7 @@ test('search text is encoded', async (t) => {
   const h = await harness(t)
   const q = 'Đặng %&#'
   await h.call('GET', `/api/users?q=${encodeURIComponent(q)}&page=2`)
-  const list = h.calls.find((c) => c.path.startsWith('/users?'))
+  const list = h.calls.find((c) => c.path.startsWith('/users?'))!
   assert.ok(list.path.includes(`search=${encodeURIComponent(q)}`))
   assert.ok(list.path.includes('first=20&max=20'))
 })
@@ -121,7 +140,7 @@ test('create maps only catalog roles', async (t) => {
   const res = await h.call('POST', '/api/users', { username: 'kiem.tra', firstName: 'K', lastName: 'T', email: 'k@x.vn', roles: ['nhan-vien'] })
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.json(), { id: 'new-0', username: 'kiem.tra', firstName: 'K', lastName: 'T', email: 'k@x.vn', enabled: true, roles: ['nhan-vien'] })
-  const map = h.calls.find((c) => c.path === '/users/new-0/role-mappings/realm' && c.method === 'POST')
+  const map = h.calls.find((c) => c.path === '/users/new-0/role-mappings/realm' && c.method === 'POST')!
   assert.deepEqual(map.body, [{ id: ROLE_ID('nhan-vien'), name: 'nhan-vien' }])
   const bad = await harness(t)
   const r2 = await bad.call('POST', '/api/users', { username: 'kiem.tra', firstName: '', lastName: '', email: 'a@x.vn', roles: ['realm-admin'] })
@@ -136,7 +155,7 @@ test('roles outside the catalog are kept', async (t) => {
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.json().roles, ['ban-giam-doc'])
   const maps = h.calls.filter((c) => c.path === '/users/aaaaaaaa-0000-4000-8000-000000000001/role-mappings/realm' && c.method !== 'GET')
-  assert.deepEqual(maps.map((c) => [c.method, c.body.map((r) => r.name)]), [['DELETE', ['nhan-vien']], ['POST', ['ban-giam-doc']]])
+  assert.deepEqual(maps.map((c) => [c.method, (c.body as KeycloakRole[]).map((r) => r.name)]), [['DELETE', ['nhan-vien']], ['POST', ['ban-giam-doc']]])
 })
 
 test('self-protection', async (t) => {
@@ -150,7 +169,7 @@ test('self-protection', async (t) => {
   assert.equal(drop.json().message, msg)
   const keep = await h.call('PUT', '/api/users/aaaaaaaa-0000-4000-8000-0000000000ee', { firstName: 'Mới', lastName: 'b', email: 'a@x.vn', roles: [SYSTEM_ADMIN] })
   assert.equal(keep.statusCode, 200)
-  assert.equal(h.store.get('aaaaaaaa-0000-4000-8000-0000000000ee').firstName, 'Mới')
+  assert.equal(h.store.get('aaaaaaaa-0000-4000-8000-0000000000ee')!.firstName, 'Mới')
 })
 
 test('service account is 404', async (t) => {
@@ -183,7 +202,7 @@ test('weak password is 400 and never logged', async (t) => {
   const res = await h.call('POST', '/api/users/aaaaaaaa-0000-4000-8000-000000000001/password', { password: secret })
   assert.equal(res.statusCode, 400)
   assert.equal(res.json().message, 'Mật khẩu cần ít nhất 8 ký tự, không trùng tên đăng nhập hay email')
-  assert.deepEqual(h.calls.find((c) => c.path.endsWith('/reset-password')).body, { type: 'password', value: secret, temporary: true })
+  assert.deepEqual(h.calls.find((c) => c.path.endsWith('/reset-password'))!.body, { type: 'password', value: secret, temporary: true })
   assert.ok(!h.lines.join('').includes(secret))
   const ok = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a' }] })
   const r2 = await ok.call('POST', '/api/users/aaaaaaaa-0000-4000-8000-000000000001/password', { password: secret })
@@ -193,7 +212,7 @@ test('weak password is 400 and never logged', async (t) => {
 test('validation', async (t) => {
   const h = await harness(t, { users: [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', username: 'a' }] })
   const base = { username: 'abc', firstName: 'a', lastName: 'b', email: 'a@x.vn', roles: [] }
-  const create = (o) => h.call('POST', '/api/users', { ...base, ...o })
+  const create = (o: Record<string, unknown>) => h.call('POST', '/api/users', { ...base, ...o })
   for (const username of ['A b', 'ab', 'a'.repeat(61)]) assert.equal((await create({ username })).statusCode, 400, username)
   assert.equal((await create({ email: 'x@' })).statusCode, 400)
   assert.equal((await create({ firstName: 'a'.repeat(101) })).statusCode, 400)
@@ -238,7 +257,7 @@ const NEW = { username: 'e2e.tam', firstName: 'Tạm', lastName: 'E2E', email: '
 test('list shows unit and title', async (t) => {
   const h = await harness(t, { staff: [{ ma_cb: 'a', don_vi: 'hanh-chinh', chuc_vu: 'Chuyên viên' }], users: [{ id: U1, username: 'a' }, { id: 'aaaaaaaa-0000-4000-8000-000000000002', username: 'b"\\c' }] })
   const { rows } = (await h.call('GET', '/api/users')).json()
-  assert.deepEqual(rows.map((r) => [r.unit, r.title]), [['hanh-chinh', 'Chuyên viên'], [null, '']])
+  assert.deepEqual(rows.map((r: UserListRow) => [r.unit, r.title]), [['hanh-chinh', 'Chuyên viên'], [null, '']])
   const reads = h.gwCalls.filter((c) => c.path.startsWith('/data/ns_can_bo'))
   assert.equal(reads.length, 1)
   assert.ok(reads[0].path.includes('ma_cb=in.("a","b\\"\\\\c")'), reads[0].path)
@@ -307,7 +326,7 @@ test('managed unit roles are never added or removed', async (t) => {
   const res = await h.call('PUT', `/api/users/${U1}`, { ...EDIT, roles: ['ban-giam-doc'] })
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.json().roles.sort(), ['ban-giam-doc', 'truong-x'])
-  const maps = (id) => h.calls.filter((c) => c.path === `/users/${id}/role-mappings/realm` && c.method !== 'GET').map((c) => [c.method, c.body.map((r) => r.name)])
+  const maps = (id: string) => h.calls.filter((c) => c.path === `/users/${id}/role-mappings/realm` && c.method !== 'GET').map((c) => [c.method, (c.body as KeycloakRole[]).map((r) => r.name)])
   assert.deepEqual(maps(U1), [['DELETE', ['nhan-vien']], ['POST', ['ban-giam-doc']]])
   await h.call('PUT', '/api/users/aaaaaaaa-0000-4000-8000-000000000002', { ...EDIT, roles: ['truong-x'] })
   assert.deepEqual(maps('aaaaaaaa-0000-4000-8000-000000000002'), [])
@@ -318,7 +337,7 @@ test('managed unit roles are never added or removed', async (t) => {
 test('roles of locked units stay assignable', async (t) => {
   const h = await harness(t, { units: [{ ma_dv: 'hanh-chinh', nhom_truong: 'ban-giam-doc' }], users: [{ id: U1, username: 'a' }] })
   await h.call('PUT', `/api/users/${U1}`, { ...EDIT, roles: ['ban-giam-doc'] })
-  assert.deepEqual(h.calls.filter((c) => c.method === 'POST' && c.path.endsWith('role-mappings/realm')).map((c) => c.body.map((r) => r.name)), [['ban-giam-doc']])
+  assert.deepEqual(h.calls.filter((c) => c.method === 'POST' && c.path.endsWith('role-mappings/realm')).map((c) => (c.body as KeycloakRole[]).map((r) => r.name)), [['ban-giam-doc']])
 })
 
 test('every change is logged with the caller, never the password', async (t) => {
@@ -328,7 +347,7 @@ test('every change is logged with the caller, never the password', async (t) => 
   await h.call('PUT', `/api/users/${U1}`, EDIT)
   await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })
   await h.call('POST', `/api/users/${U1}/password`, { password: secret })
-  const log = h.lines.map((l) => JSON.parse(l)).filter((l) => l.by)
+  const log = h.lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.by)
   assert.equal(log.length, 4)
   assert.ok(log.every((l) => l.by === 'quan.tri'))
   assert.ok(!h.lines.join('').includes(secret))
@@ -338,7 +357,7 @@ test('a role-mapping failure after the profile update is logged as partial', asy
   const h = await harness(t, { logger: true, users: [{ id: U1, username: 'a', roles: ['nhan-vien'] }], fail: (m, p) => (m === 'POST' && p.endsWith('role-mappings/realm') ? 500 : null) })
   const res = await h.call('PUT', `/api/users/${U1}`, { ...EDIT, roles: ['ban-giam-doc'] })
   assert.equal(res.statusCode, 502)
-  const log = h.lines.map((l) => JSON.parse(l)).filter((l) => l.by)
+  const log = h.lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.by)
   assert.equal(log.length, 1)
   assert.equal(log[0].partial, true)
   assert.equal(log[0].by, 'quan.tri')
@@ -348,13 +367,13 @@ test('a role-mapping failure after the profile update is logged as partial', asy
 })
 
 const HEAD = [{ ma_dv: 'mua-hang', ten: 'Phòng Mua hàng', nhom_truong: 'truong-x' }]
-const enabledOf = (h) => h.store.get(U1).enabled
+const enabledOf = (h: Awaited<ReturnType<typeof harness>>) => h.store.get(U1)!.enabled
 
 test('disabling an approver or a person with open tasks is a 409 that changes nothing; force disables', async (t) => {
   const h = await harness(t, { units: HEAD, users: [{ id: U1, username: 'tp', roles: ['truong-x'] }], tasks: [{ id: 't1', assignee: 'tp' }, { id: 't2', group: 'truong-x' }] })
   const res = await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false })
   assert.equal(res.statusCode, 409)
-  assert.deepEqual({ ...res.json(), message: 0 }, { code: 'DANG_DUYET', message: 0, units: [{ id: 'mua-hang', name: 'Phòng Mua hàng' }], openTasks: 2, openTasksMore: false })
+  assert.deepEqual({ ...res.json() as Record<string, unknown>, message: 0 }, { code: 'DANG_DUYET', message: 0, units: [{ id: 'mua-hang', name: 'Phòng Mua hàng' }], openTasks: 2, openTasksMore: false })
   assert.equal(enabledOf(h), true)
   assert.equal((await h.call('POST', `/api/users/${U1}/enabled`, { enabled: false, force: true })).statusCode, 200)
   assert.equal(enabledOf(h), false)

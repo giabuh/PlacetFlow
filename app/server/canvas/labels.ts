@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The plain words a designer reads for every canvas identifier: data (variables), form fields, steps, groups, sources and
 // columns, kinds, rows and branches. Never a raw id. Business words come from the org's terms through `ctx.words`, so a school
 // that says "phụ huynh" for "người gửi" reads its own words.
@@ -12,7 +11,27 @@
 //   roles:   array { ma, ten } of the org, or null when unknown
 //   words:   { t(key), T(key) } giving the org word for a term key (hoSo, vanBan, nguoiGui, phongBan…), mid-sentence / capitalized
 
-import { valueOfCell, valueLabel, isChoiceOutput } from './output-values.ts'
+import { valueOfCell, valueLabel, isChoiceOutput, type OutputLike, type RoleLike } from './output-values.ts'
+
+type TermKey = 'hoSo' | 'deNghi' | 'vanBan' | 'quyTrinh' | 'nguoiGui' | 'nguoiDuyet' | 'nguoiNhan' | 'donVi' | 'phongBan' | 'hopViec'
+type WordsLike = { t: (key: TermKey) => string; T: (key: TermKey) => string }
+type SourceColumnLike = { nhan?: string; kieu?: string }
+type SourceLike = { view?: string; nhan?: string; cot?: Record<string, SourceColumnLike> }
+type WordsCtx = { words: WordsLike }
+type SourcesCtx = { sources?: Record<string, SourceLike> }
+type RolesCtx = { roles?: RoleLike[] | null }
+type LabelCtx = { sources?: Record<string, SourceLike>; roles?: RoleLike[] | null; words: WordsLike }
+type FieldLike = { id: string; name?: string; type?: string; values?: { id: string; name: string }[] }
+type LabelNode = {
+  id: string
+  kind: string
+  name?: string
+  props?: { fields?: FieldLike[]; [key: string]: unknown } | Record<string, unknown>
+  parts?: { dmn?: { table?: string }; [key: string]: unknown }
+}
+type LabelTable = { key?: string; name?: string; hit?: string; role?: string; outputs?: OutputLike[] }
+type LabelLookup = { name: string; view: string }
+type LabelGraph = { nodes?: LabelNode[]; lookups?: LabelLookup[]; tables?: LabelTable[] }
 
 export const UNNAMED_FIELD = 'Mục chưa đặt tên'
 export const UNNAMED_COLUMN = 'Cột chưa đặt tên'
@@ -23,17 +42,17 @@ export const MISSING_TEMPLATE = 'Mẫu không còn trong hệ thống'
 export const MISSING_STEP = 'Một bước không còn trong quy trình'
 export const STALE = 'Dữ liệu cũ (không còn dùng được)'
 // The outputs the builder writes without a label (the generated DMN files carry no label attribute).
-export const OUTPUT_WORDS = { capDuyet: 'Cấp duyệt', lyDoChuyenCap: 'Lý do chuyển cấp', reason: 'Lý do' }
-export const KIND_WORDS = { string: 'Chữ', number: 'Số', boolean: 'Đúng / Sai' }
+export const OUTPUT_WORDS: Record<string, string> = { capDuyet: 'Cấp duyệt', lyDoChuyenCap: 'Lý do chuyển cấp', reason: 'Lý do' }
+export const KIND_WORDS: Record<string, string> = { string: 'Chữ', number: 'Số', boolean: 'Đúng / Sai' }
 
 const FIELD_KINDS = new Set(['start', 'staff', 'revise'])
 const LOOKUP_CONFIG = /^lookup_\d+_(.+)$/
 const HIDDEN_BRANCH = /^nhanh\d+$/
-const t = (ctx, key) => ctx.words.t(key)
-const T = (ctx, key) => ctx.words.T(key)
+const t = (ctx: WordsCtx, key: TermKey): string => ctx.words.t(key)
+const T = (ctx: WordsCtx, key: TermKey): string => ctx.words.T(key)
 
 // Words for the variables the engine fills itself.
-const SYSTEM_WORDS = {
+const SYSTEM_WORDS: Record<string, (c: WordsCtx) => string> = {
   initiator: (c) => T(c, 'nguoiGui'),
   quanLyNhom: (c) => `Nhóm quản lý ${t(c, 'quyTrinh')}`,
   moTa: (c) => `Mô tả ${t(c, 'quyTrinh')}`,
@@ -68,7 +87,7 @@ const SYSTEM_WORDS = {
   lyDoChuyenCap: () => 'Lý do chuyển cấp',
 }
 
-const KIND_TITLES = {
+const KIND_TITLES: Record<string, (c: WordsCtx) => string> = {
   start: (c) => `${T(c, 'nguoiGui')} nộp ${t(c, 'hoSo')}`,
   lookup: () => 'Tra dữ liệu',
   rule: () => 'Quy tắc tính',
@@ -86,45 +105,45 @@ const KIND_TITLES = {
 }
 
 // The catalog's source list ({ view, nhan, cot }[]) as the map the server uses (view → source).
-export const sourceMap = (list) => Object.fromEntries((list ?? []).map((s) => [s.view, s]))
+export const sourceMap = <T extends { view: string }>(list: T[] | null | undefined): Record<string, T> => Object.fromEntries((list ?? []).map((s) => [s.view, s]))
 
-const fieldOf = (graph, id) => {
+const fieldOf = (graph: LabelGraph, id: string): FieldLike | null => {
   for (const n of graph.nodes ?? []) {
     if (!FIELD_KINDS.has(n.kind)) continue
-    const f = (n.props?.fields ?? []).find((x) => x.id === id)
+    const f = ((n.props as { fields?: FieldLike[] } | undefined)?.fields ?? []).find((x) => x.id === id)
     if (f) return f
   }
   return null
 }
 // Outputs a designer named (value and reason tables); a branch's hidden table is the engine's.
-const outputOf = (graph, name) => (graph.tables ?? []).filter((x) => x.role !== 'branch').flatMap((x) => x.outputs ?? []).find((o) => o.name === name)
-const collectOf = (graph, name) => (graph.tables ?? []).find((x) => x.hit === 'COLLECT' && x.key === name)
+const outputOf = (graph: LabelGraph, name: string): OutputLike | undefined => (graph.tables ?? []).filter((x) => x.role !== 'branch').flatMap((x) => x.outputs ?? []).find((o) => o.name === name)
+const collectOf = (graph: LabelGraph, name: string): LabelTable | undefined => (graph.tables ?? []).find((x) => x.hit === 'COLLECT' && x.key === name)
 // The branch step whose hidden table writes `name`, or null.
-const branchOf = (graph, name) => {
+const branchOf = (graph: LabelGraph, name: string): LabelNode | null => {
   const table = (graph.tables ?? []).find((x) => x.role === 'branch' && (x.outputs ?? []).some((o) => o.name === name))
   return table ? (graph.nodes ?? []).find((n) => n.kind === 'branch' && n.parts?.dmn?.table === table.key) ?? null : null
 }
-const isBranchOutput = (graph, name) => HIDDEN_BRANCH.test(name) || (graph.tables ?? []).some((x) => x.role === 'branch' && (x.outputs ?? []).some((o) => o.name === name))
-const byLength = (lookups) => [...(lookups ?? [])].sort((a, b) => b.name.length - a.name.length)
+const isBranchOutput = (graph: LabelGraph, name: string): boolean => HIDDEN_BRANCH.test(name) || (graph.tables ?? []).some((x) => x.role === 'branch' && (x.outputs ?? []).some((o) => o.name === name))
+const byLength = (lookups: LabelLookup[] | undefined): LabelLookup[] => [...(lookups ?? [])].sort((a, b) => b.name.length - a.name.length)
 
 // The name of a form field (start, staff or revise), UNNAMED_FIELD when it has none, null when no form has that id.
-export function fieldLabel(graph, id) {
+export function fieldLabel(graph: LabelGraph, id: string): string | null {
   const f = fieldOf(graph, id)
   return f ? (f.name?.trim() ? f.name : UNNAMED_FIELD) : null
 }
 
 // The plain title of a step kind ("Duyệt", "Cấp <vanBan>"…).
-export const kindTitle = (ctx, kind) => KIND_TITLES[kind]?.(ctx) ?? 'Một bước'
+export const kindTitle = (ctx: WordsCtx, kind: string): string => KIND_TITLES[kind]?.(ctx) ?? 'Một bước'
 
 // A step's name, else its kind's title, else MISSING_STEP. Never its id.
-export function nodeLabel(graph, ctx, id) {
+export function nodeLabel(graph: LabelGraph, ctx: WordsCtx, id: string): string {
   const n = (graph.nodes ?? []).find((x) => x.id === id)
   if (!n) return MISSING_STEP
   return n.name?.trim() ? n.name : kindTitle(ctx, n.kind)
 }
 
 // A group (org role) by its `ten`.
-export function roleLabel(ctx, code) {
+export function roleLabel(ctx: RolesCtx & WordsCtx, code: string): string {
   if (!Array.isArray(ctx.roles)) return 'Một nhóm (chưa tải được danh sách nhóm)'
   const r = ctx.roles.find((x) => x.ma === code)
   if (!r) return `Nhóm không còn trong ${t(ctx, 'donVi')}`
@@ -132,33 +151,33 @@ export function roleLabel(ctx, code) {
 }
 
 // A source's `nhan`, else MISSING_SOURCE.
-export const sourceLabel = (ctx, view) => ctx.sources?.[view]?.nhan || MISSING_SOURCE
+export const sourceLabel = (ctx: SourcesCtx, view: string): string => ctx.sources?.[view]?.nhan || MISSING_SOURCE
 
 // A source column's `nhan`, UNNAMED_COLUMN when unnamed, STALE when the source or column is gone.
-export function columnLabel(ctx, view, col) {
+export function columnLabel(ctx: SourcesCtx, view: string, col: string): string {
   const source = ctx.sources?.[view]
   if (!source || !Object.hasOwn(source.cot ?? {}, col)) return STALE
-  return source.cot[col].nhan || UNNAMED_COLUMN
+  return source.cot![col].nhan || UNNAMED_COLUMN
 }
 
 // "Nguồn · Cột": the one way a lookup column reads.
-export const sourceColumnLabel = (ctx, view, col) => `${sourceLabel(ctx, view)} · ${columnLabel(ctx, view, col)}`
+export const sourceColumnLabel = (ctx: SourcesCtx, view: string, col: string): string => `${sourceLabel(ctx, view)} · ${columnLabel(ctx, view, col)}`
 
 // A data kind in words: string/number/boolean (and form types long/enum/file).
-export const kindWord = (kind) => KIND_WORDS[kind] ?? { long: 'Số', enum: 'Chọn một', file: 'Tệp', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' }[kind] ?? 'Loại khác'
+export const kindWord = (kind: string): string => KIND_WORDS[kind] ?? ({ long: 'Số', enum: 'Chọn một', file: 'Tệp', photo: 'Ảnh chụp', signature: 'Chữ ký tay', location: 'Vị trí', scan: 'Quét mã' } as Record<string, string>)[kind] ?? 'Loại khác'
 // Row and branch numbers from a 0-based array index: rowWord(0) = "Dòng số 1", branchWord(1) = "Nhánh 2".
-export const rowWord = (index) => `Dòng số ${index + 1}`
-export const branchWord = (index) => `Nhánh ${index + 1}`
+export const rowWord = (index: number): string => `Dòng số ${index + 1}`
+export const branchWord = (index: number): string => `Nhánh ${index + 1}`
 
 // True for data the engine fills itself; false for form fields, lookup columns, table outputs and anything unknown.
-export function isSystem(graph, name) {
+export function isSystem(graph: LabelGraph, name: string): boolean {
   if (fieldOf(graph, name) || outputOf(graph, name)) return false
   return Object.hasOwn(SYSTEM_WORDS, name) || name.endsWith('_by') || name.endsWith('_found') || LOOKUP_CONFIG.test(name)
     || Boolean(collectOf(graph, name)) || isBranchOutput(graph, name)
 }
 
 // The plain label of a data name (variable). Unknown names read STALE.
-export function labelOf(graph, ctx, name) {
+export function labelOf(graph: LabelGraph, ctx: LabelCtx, name: string): string {
   const field = fieldLabel(graph, name)
   if (field) return field
   // Longest lookup name first: only a guard for imported names that break the letters-only rule (`cb_dv` beside `cb`).
@@ -196,11 +215,11 @@ export function labelOf(graph, ctx, name) {
 }
 
 // labelOf bound to one graph and ctx: (name) => string.
-export const labelsOf = (graph, ctx) => (name) => labelOf(graph, ctx, name)
+export const labelsOf = (graph: LabelGraph, ctx: LabelCtx): ((name: string) => string) => (name) => labelOf(graph, ctx, name)
 
 // (varName, raw) => the name a stored value is shown by: a table output's value name, an enum field's choice name, an org group's
 // name for a raw group code, else the raw text. Never a code that has a name.
-export function valueNamer(graph, ctx) {
+export function valueNamer(graph: LabelGraph, ctx: RolesCtx): (name: string, raw: unknown) => string {
   return (name, raw) => {
     const o = outputOf(graph, name)
     if (Array.isArray(o?.values)) {
@@ -208,7 +227,7 @@ export function valueNamer(graph, ctx) {
       if (v && v.from !== 'data') return valueLabel(v, ctx.roles)
       if (!v && isChoiceOutput(o) && raw !== '' && !o.values.some((x) => x.from === 'data')) return 'giá trị đã bị xoá'
     }
-    const choice = fieldOf(graph, name)?.type === 'enum' ? fieldOf(graph, name).values?.find((x) => x.id === raw) : null
+    const choice = fieldOf(graph, name)?.type === 'enum' ? fieldOf(graph, name)!.values?.find((x) => x.id === raw) : null
     if (choice) return choice.name
     return Array.isArray(ctx.roles) ? ctx.roles.find((r) => r.ma === raw && r.ten?.trim())?.ten ?? String(raw) : String(raw)
   }

@@ -1,30 +1,89 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The assistant's flow in the browser, with no Vue (spec §4, §8). The browser drives the three parts so that progress is real,
 // a token refreshes per call, and a failure keeps what came before. `send` is one POST; a test passes a stub.
 import { T, t } from '../../../core/terms.ts'
+import type { ProcessSpec, ProposalNote, ProposalPart, ProposedWrite, StorageLike, SuggestResponse } from './types.ts'
+
+export type PartState = 'todo' | 'doing' | 'done' | 'failed'
+export type AssistantRunStatus = 'idle' | 'running' | 'busy' | 'finished' | 'stopped' | 'part1-failed' | 'unavailable' | 'limited' | 'busy-timeout' | 'failed-other'
+
+export type AssistantNoteParams = {
+  name?: string
+  what?: string
+  max?: number
+  view?: string
+  label?: string
+  reason?: string
+  unmatched?: string
+  level?: string
+  group?: string
+  steps?: number[]
+  part?: number
+  [key: string]: unknown
+}
+
+export type AssistantRunState = {
+  status: AssistantRunStatus
+  parts: PartState[]
+  partsAiNgoai: boolean[]
+  aiNgoai: boolean
+  spec: ProcessSpec | null
+  notes: Partial<Record<number, ProposalNote[]>>
+  aiCriteria: string[]
+  ghi: ProposedWrite[]
+  failedAt: number | null
+  message: string
+}
+
+export type AssistantSendInput = {
+  description: string
+  part: ProposalPart
+  partial?: ProcessSpec
+}
+
+export type AssistantRun = {
+  state: AssistantRunState
+  start: () => Promise<void>
+  retry: () => Promise<void>
+  stop: () => void
+  hasPartial: () => boolean
+  allNotes: () => ProposalNote[]
+}
+
+export type GoiYRecord = {
+  notes: unknown[]
+  aiCriteria: string[]
+  [key: string]: unknown
+}
+
 export const BUSY_RESEND_MS = 10_000
 export const BUSY_LIMIT_MS = 120_000
-const PARTS = [1, 2, 3]
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export const emptyParts = () => PARTS.map(() => 'todo')
+const PARTS: ProposalPart[] = [1, 2, 3]
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+export const emptyParts = (): PartState[] => PARTS.map(() => 'todo')
 // What counts as content worth a confirm: the manager is set by the form itself.
-export const formHasContent = (spec) => Boolean(spec && (spec.name?.trim() || spec.description?.trim() || spec.department?.trim() || spec.fields?.length || spec.lookups?.length || spec.rules?.length || spec.approvals?.length || spec.document?.template))
+export const formHasContent = (spec: Partial<ProcessSpec> | null | undefined): boolean => Boolean(spec && (spec.name?.trim() || spec.description?.trim() || spec.department?.trim() || spec.fields?.length || spec.lookups?.length || spec.rules?.length || spec.approvals?.length || spec.document?.template))
 // status: idle | running | busy | finished | stopped | part1-failed | unavailable | limited | busy-timeout | failed-other
-export function createRun({ description, send, wait = sleep, now = Date.now, onChange = () => {} }) {
-  const state = { status: 'idle', parts: emptyParts(), partsAiNgoai: PARTS.map(() => false), aiNgoai: false, spec: null, notes: {}, aiCriteria: [], ghi: [], failedAt: null, message: '' }
-  const inputs = {}
+export function createRun({ description, send, wait = sleep, now = Date.now, onChange = () => {} }: {
+  description: string
+  send: (body: AssistantSendInput) => Promise<SuggestResponse>
+  wait?: (ms: number) => Promise<void>
+  now?: () => number
+  onChange?: (state: AssistantRunState) => void
+}): AssistantRun {
+  const state: AssistantRunState = { status: 'idle', parts: emptyParts(), partsAiNgoai: PARTS.map(() => false), aiNgoai: false, spec: null, notes: {}, aiCriteria: [], ghi: [], failedAt: null, message: '' }
+  const inputs: Partial<Record<number, ProcessSpec | undefined>> = {}
   let generation = 0
-  const change = () => onChange(state)
-  const set = (patch) => { Object.assign(state, patch); change() }
+  const change = (): void => onChange(state)
+  const set = (patch: Partial<AssistantRunState>): void => { Object.assign(state, patch); change() }
   // A busy answer only waits, as one attempt by the person. Returns the answer, or throws what stops the run.
-  async function ask(part, mine) {
+  async function ask(part: ProposalPart, mine: number): Promise<SuggestResponse> {
     const started = now()
     for (;;) {
       try {
         return await send({ description, part, ...(inputs[part] && { partial: inputs[part] }) })
       } catch (e) {
-        if (e.status !== 429 || e.body?.code !== 'busy') throw e
+        if ((e as { status?: number; body?: { code?: string } }).status !== 429 || (e as { body?: { code?: string } }).body?.code !== 'busy') throw e
         if (mine !== generation) throw e
         if (now() - started >= BUSY_LIMIT_MS) throw Object.assign(new Error('busy'), { busyTimeout: true })
         set({ status: 'busy' })
@@ -34,12 +93,12 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
       }
     }
   }
-  function stopFor(e, part) {
-    const status = e.busyTimeout ? 'busy-timeout' : e.status === 503 ? 'unavailable' : e.status === 429 ? 'limited' : 'failed-other'
+  function stopFor(e: unknown, part: number): void {
+    const status: AssistantRunStatus = (e as { busyTimeout?: boolean }).busyTimeout ? 'busy-timeout' : (e as { status?: number }).status === 503 ? 'unavailable' : (e as { status?: number }).status === 429 ? 'limited' : 'failed-other'
     state.parts[part - 1] = 'failed'
-    set({ status, failedAt: part, message: status === 'failed-other' ? e.message : '' })
+    set({ status, failedAt: part, message: status === 'failed-other' ? (e as Error).message : '' })
   }
-  async function from(start) {
+  async function from(start: number): Promise<void> {
     const mine = ++generation
     for (let part = start; part <= 3; part++) {
       // A retry reruns the later parts, since they reference the one retried.
@@ -53,9 +112,9 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
       inputs[part] = state.spec ?? undefined
       if (part === 1) delete inputs[1]
       set({ status: 'running', failedAt: null })
-      let answer
+      let answer: SuggestResponse
       try {
-        answer = await ask(part, mine)
+        answer = await ask(part as ProposalPart, mine)
       } catch (e) {
         if (mine === generation) stopFor(e, part)
         return
@@ -74,7 +133,7 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
     }
     set({ status: 'finished', failedAt: firstFailed() })
   }
-  const firstFailed = () => { const i = state.parts.indexOf('failed'); return i < 0 ? null : i + 1 }
+  const firstFailed = (): number | null => { const i = state.parts.indexOf('failed'); return i < 0 ? null : i + 1 }
   return {
     state,
     start: () => from(1),
@@ -92,25 +151,25 @@ export function createRun({ description, send, wait = sleep, now = Date.now, onC
   }
 }
 // §8.4: beside the draft, under a sibling key a process key cannot collide with: a key holds no dot.
-export const goiYKey = (draftKey) => `${draftKey}.goiY`
-export function saveGoiY(storage, draftKey, value) {
+export const goiYKey = (draftKey: string): string => `${draftKey}.goiY`
+export function saveGoiY(storage: StorageLike, draftKey: string, value: GoiYRecord): void {
   try { storage.setItem(goiYKey(draftKey), JSON.stringify(value)) } catch { /* the draft matters more than its notes */ }
 }
-export function readGoiY(storage, draftKey) {
+export function readGoiY(storage: StorageLike, draftKey: string): GoiYRecord | null {
   try {
-    const value = JSON.parse(storage.getItem(goiYKey(draftKey)))
+    const value = JSON.parse(storage.getItem(goiYKey(draftKey))!)
     return value && Array.isArray(value.notes) && Array.isArray(value.aiCriteria) ? value : null
   } catch { return null }
 }
-export function clearGoiY(storage, draftKey) {
+export function clearGoiY(storage: StorageLike, draftKey: string): void {
   try { storage.removeItem(goiYKey(draftKey)) } catch { /* blocked storage: nothing was kept */ }
 }
-const quoted = (text) => `"${text}"`
+const quoted = (text: unknown): string => `"${text}"`
 // What a cut note counts, by the list the repair capped.
-const CUT_WHAT = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
-const STEPS_OF = (steps) => steps.join(' và ')
+const CUT_WHAT: Record<string, string> = { fields: 'mục', values: 'lựa chọn', lookups: 'nguồn', rules: 'luật', approvals: 'cấp duyệt', criteria: 'tiêu chí AI', writes: 'khối ghi dữ liệu' }
+const STEPS_OF = (steps: number[]): string => steps.join(' và ')
 // Through t() at render time: the note texts follow the organization's words, and the server holds none of them.
-const TEXT = {
+const TEXT: Record<string, (params: AssistantNoteParams) => string> = {
   description_used: () => 'Mô tả này cũng được đưa vào câu lệnh của AI sàng lọc.',
   description_blanked: () => 'Mô tả trợ lý viết có câu nhắm vào hệ thống nên đã bị bỏ. Hãy tự viết lại.',
   field_level_dropped: ({ name }) => `Đã bỏ mục ${quoted(name)}: cấp duyệt do quy trình tự tính, ${t('nguoiGui')} không tự chọn.`,
@@ -122,7 +181,7 @@ const TEXT = {
   name_blanked: () => `Tên trợ lý đặt có câu nhắm vào hệ thống nên đã bị bỏ. Hãy tự đặt tên ${t('quyTrinh')}.`,
   title_made_required: ({ name }) => `Đã đặt mục ${quoted(name)} là bắt buộc, vì cần một mục chữ làm tiêu đề.`,
   title_added: ({ name }) => `Đã thêm mục ${quoted(name)}, vì cần một mục chữ làm tiêu đề.`,
-  cut: ({ what, max, name }) => `Gợi ý có quá nhiều ${CUT_WHAT[what] ?? 'phần'} nên chỉ giữ ${max} ${CUT_WHAT[what] ?? 'phần'} đầu${name ? `, đã bỏ mục ${quoted(name)}` : ''}.`,
+  cut: ({ what, max, name }) => `Gợi ý có quá nhiều ${CUT_WHAT[what!] ?? 'phần'} nên chỉ giữ ${max} ${CUT_WHAT[what!] ?? 'phần'} đầu${name ? `, đã bỏ mục ${quoted(name)}` : ''}.`,
   source_unknown: ({ view }) => `Nguồn ${quoted(view)} không có trong danh mục, đã bỏ.`,
   source_repeated: ({ label }) => `Đã bỏ nguồn ${quoted(label)} thứ hai. Bạn có thể tự thêm ở bước 3.`,
   source_cycle: ({ label }) => `Đã bỏ nguồn ${quoted(label)} vì các nguồn tra vòng vào nhau.`,
@@ -160,14 +219,14 @@ const TEXT = {
     subprocess: 'Khung vẽ chưa hỗ trợ quy trình con: phần này chưa được vẽ, hãy bổ sung bằng tay.',
     notify: 'Khung vẽ chưa hỗ trợ gửi thông báo, nhắc việc hay email: phần này chưa được vẽ.',
     timer: 'Bản gợi ý chưa vẽ được hẹn giờ kiểu "quá N ngày chưa duyệt thì...". Hãy thêm hẹn giờ vào khối duyệt trên khung vẽ.',
-  }[what] ?? 'Khung vẽ chưa hỗ trợ một điều trong mô tả: phần đó chưa được vẽ.'),
+  } as Record<string, string>)[what!] ?? 'Khung vẽ chưa hỗ trợ một điều trong mô tả: phần đó chưa được vẽ.',
   catalog_cut: () => 'Danh mục quá dài nên trợ lý chưa đọc hết. Hãy xem lại các nguồn và vai trò.',
-  part_failed: ({ steps }) => `Trợ lý chưa gợi ý được phần này. Hãy tự điền bước ${STEPS_OF(steps)}.`,
+  part_failed: ({ steps }) => `Trợ lý chưa gợi ý được phần này. Hãy tự điền bước ${STEPS_OF(steps!)}.`,
 }
-export const noteText = ({ code, params = {} }) => TEXT[code]?.(params) ?? ''
+export const noteText = ({ code, params = {} }: { code: string; params?: AssistantNoteParams }): string => TEXT[code]?.(params) ?? ''
 // The canvas has no numbered steps: the same texts, naming the block each one is about (P5 Task 8).
 const LK = 'khối Tra dữ liệu'
-const STEP_FREE = {
+const STEP_FREE: Record<string, (params: AssistantNoteParams) => string> = {
   source_repeated: ({ label }) => `Đã bỏ nguồn ${quoted(label)} thứ hai. Bạn có thể tự thêm ở ${LK}.`,
   source_personal: ({ label }) => `${T('nguoiDuyet')} sẽ thấy dữ liệu của ${quoted(label)}. Hãy xem lại ở ${LK}.`,
   source_from_sender: ({ label }) => `Nguồn ${quoted(label)} đang tra theo ${t('nguoiGui')}. Nếu nguồn này không có dòng theo từng người thì sẽ luôn "không tìm thấy". Hãy xem lại ở ${LK}.`,
@@ -184,18 +243,18 @@ const STEP_FREE = {
   both_run: () => `Hai cấp đều duyệt mọi ${t('hoSo')}. Nếu cấp sau chỉ dùng khi không tìm thấy, hãy thêm khối Rẽ nhánh trước cấp đó.`,
   no_approvals: () => 'Trợ lý chưa đề xuất được cấp duyệt nào. Hãy thêm khối Duyệt.',
   no_template: () => `Hãy chọn mẫu ${t('vanBan')} ở khối Cấp ${t('vanBan')}.`,
-  part_failed: ({ part }) => `Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần ${PART_LABELS()[part - 1] ?? 'này'}.`,
+  part_failed: ({ part }) => `Trợ lý chưa gợi ý được phần này. Hãy tự vẽ phần ${PART_LABELS()[part! - 1] ?? 'này'}.`,
 }
 export const STEP_FREE_CODES = Object.keys(STEP_FREE)
-export const canvasNoteText = (note) => (Object.hasOwn(STEP_FREE, note.code) ? STEP_FREE[note.code](note.params ?? {}) : noteText(note))
+export const canvasNoteText = (note: { code: string; params?: AssistantNoteParams }): string => (Object.hasOwn(STEP_FREE, note.code) ? STEP_FREE[note.code](note.params ?? {}) : noteText(note))
 export const NOTE_TEXT_CODES = Object.keys(TEXT)
 // Grouped by step, in step order, for the list above the steps.
-export function notesByStep(notes) {
+export function notesByStep<T extends { step: number }>(notes: T[]): { step: number; notes: T[] }[] {
   const steps = [...new Set(notes.map((n) => n.step))].sort((a, b) => a - b)
   return steps.map((step) => ({ step, notes: notes.filter((n) => n.step === step) }))
 }
-export const PART_LABELS = () => ['Thông tin chung và mục cần điền', 'Nguồn dữ liệu và luật', 'Cấp duyệt, rẽ nhánh và tiêu chí AI']
-export const STATE_LABEL = { todo: 'Chưa làm', doing: 'Đang làm', done: 'Xong', failed: 'Chưa gợi ý được' }
-export const waitingText = (seconds) => `Đã chờ ${seconds} giây. Lần đầu có thể mất vài phút.`
+export const PART_LABELS = (): string[] => ['Thông tin chung và mục cần điền', 'Nguồn dữ liệu và luật', 'Cấp duyệt, rẽ nhánh và tiêu chí AI']
+export const STATE_LABEL: Record<PartState, string> = { todo: 'Chưa làm', doing: 'Đang làm', done: 'Xong', failed: 'Chưa gợi ý được' }
+export const waitingText = (seconds: number): string => `Đã chờ ${seconds} giây. Lần đầu có thể mất vài phút.`
 // Whole periods only, so a screen reader is not flooded.
-export const waitedSeconds = (ms) => Math.floor(ms / 5000) * 5
+export const waitedSeconds = (ms: number): number => Math.floor(ms / 5000) * 5

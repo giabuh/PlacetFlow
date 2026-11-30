@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../dev/render-sfc.mts'
@@ -31,8 +30,8 @@ test('UiStatStrip renders 2x2/4-col strip with anchor ids, ok chip, +N and −N 
 })
 
 test('UiStatStrip pressing a figure calls onSource with that item', async () => {
-  const clicked = []
-  const page = await mountSfc('ui/UiStatStrip.vue', { items: ITEMS, onSource: (c) => clicked.push(c.id) })
+  const clicked: string[] = []
+  const page = await mountSfc('ui/UiStatStrip.vue', { items: ITEMS, onSource: (c: { id: string }) => clicked.push(c.id) })
   await page.click('so-lieu-nut-finished')
   assert.deepEqual(clicked, ['finished'])
 })

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The lookup block's inspector: a read-only summary and a button; the editable list lives in a dialog that only the button opens.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,17 +7,18 @@ import { CATALOG } from './test-catalog.ts'
 import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { pick, labels } from './pick.ts'
+import type { CanvasGraph, CanvasLookup, CanvasNode, GraphOp } from '../model/types.ts'
 
 const INSPECTOR = 'features/canvas/components/Inspector.vue'
 const LK = { order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }
 const DM = { order: 2, name: 'dm', view: 'dinh_muc', column: 'don_vi', from: 'initiator' }
-function withLookups(lookups) {
+function withLookups(lookups: CanvasLookup[]) {
   let g = applyOps(newGraph({ managers: [] }), [{ op: 'setProcess', path: 'lookups', value: lookups }])
   const { id, ops } = newBlockOps(g, 'lookup', { x: 300, y: 0 })
   g = applyOps(g, ops)
-  return { g, node: g.nodes.find((n) => n.id === id) }
+  return { g, node: g.nodes.find((n) => n.id === id)! }
 }
-const mount = ({ g, node }, extra = {}) => mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG, ...extra })
+const mount = ({ g, node }: { g: CanvasGraph; node: CanvasNode }, extra: Record<string, unknown> = {}) => mountSfc(INSPECTOR, { spec: null, graph: g, node, catalog: CATALOG, ...extra })
 
 test('the lookup inspector shows a read-only summary and the open button, with no selects', async () => {
   const page = await mount(withLookups([LK, DM]))
@@ -48,8 +48,8 @@ test('a stale "Tra theo" reads with the not-usable wording', async () => {
 })
 
 test('selecting the block does not open the dialog; the button does, with the editable controls and key filtering', async () => {
-  const lists = []
-  const page = await mount(withLookups([LK, DM]), { onOps: (o) => lists.push(o) })
+  const lists: GraphOp[][] = []
+  const page = await mount(withLookups([LK, DM]), { onOps: (o: GraphOp[]) => lists.push(o) })
   assert.equal(page.el('i-lk0-view'), null)
   assert.ok(!page.text.includes('Nguồn dữ liệu'))
   await page.click('i-open-lookups')
@@ -60,6 +60,6 @@ test('selecting the block does not open the dialog; the button does, with the ed
   // Edits go out live as ops.
   await pick(page, 'i-lk-add', 'Định mức')
   assert.equal(lists.length, 1)
-  assert.equal(lists[0][0].path, 'lookups')
-  assert.equal(lists[0][0].value.length, 3)
+  assert.equal((lists[0][0] as { path: string }).path, 'lookups')
+  assert.equal((lists[0][0] as { value: unknown[] }).value.length, 3)
 })

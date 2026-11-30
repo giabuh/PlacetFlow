@@ -50,7 +50,7 @@ Một lần một bộ chạy, có giới hạn bộ nhớ:
 
 ```bash
 cd hub
-systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 timeout 600 node --test "test/**/*.test.js" 2>&1 | tail -20
+systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 timeout 600 node --import ./test/resolve-hub.mts --test "test/**/*.test.ts" 2>&1 | tail -20
 ```
 
 Kiểm tra từ đầu đến cuối với lõi đang chạy: `CORE_DIR=<thư mục lõi> scripts/e2e-core.sh` (cần `wrangler dev --ip 0.0.0.0` đã nạp dữ liệu mẫu). Script tạm sửa `.env` của lõi, dựng lại container `app` (khoảng một phút ngừng phục vụ) và khôi phục rồi dựng lại lần nữa khi thoát.

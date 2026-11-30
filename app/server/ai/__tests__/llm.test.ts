@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
@@ -8,15 +7,16 @@ import {
   webProviderOf, webModelOf, webEffortOf, webFallbackOf, webConfigOf, createChat,
 } from '../llm.ts'
 import { toolArgs } from '../agent.ts'
+import type { ChatFn, ChatMessage, ChatTool, ClaudeResponseLike } from '../types.ts'
 
-const TOOL = { type: 'function', function: {
+const TOOL: ChatTool = { type: 'function', function: {
   name: 'submit_note_review', description: 'Kết quả đọc ghi chú',
   parameters: { type: 'object', properties: { flag: { type: 'boolean' }, reason: { type: 'string' } }, required: ['flag', 'reason'] },
 } }
-const MESSAGES = [{ role: 'system', content: 'Quy tắc' }, { role: 'user', content: 'Ghi chú: đi xe buýt' }]
+const MESSAGES: ChatMessage[] = [{ role: 'system', content: 'Quy tắc' }, { role: 'user', content: 'Ghi chú: đi xe buýt' }]
 
 // A Messages API answer as the SDK returns it: thinking first, then the tool call.
-const ANSWER = {
+const ANSWER: ClaudeResponseLike & Record<string, unknown> = {
   id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', stop_reason: 'tool_use', stop_details: null,
   content: [
     { type: 'thinking', thinking: '', signature: 'sig' },
@@ -27,12 +27,12 @@ const ANSWER = {
 }
 
 // A real SDK client whose fetch records the request and answers with `answer`.
-function recordingClient(answer = ANSWER) {
-  const seen = []
+function recordingClient(answer: Record<string, unknown> = ANSWER) {
+  const seen: Array<{ url: string; headers: Headers; body: Record<string, unknown> }> = []
   const client = new Anthropic({
     apiKey: 'test-key', maxRetries: 0,
     fetch: async (url, init) => {
-      seen.push({ url: String(url), headers: new Headers(init.headers), body: JSON.parse(init.body) })
+      seen.push({ url: String(url), headers: new Headers(init!.headers), body: JSON.parse(init!.body as string) })
       return new Response(JSON.stringify(answer), { status: 200, headers: { 'content-type': 'application/json' } })
     },
   })
@@ -50,16 +50,16 @@ test('the local model is the default; Claude and OpenAI-compatible services are 
 test('openai: model from OPENAI_MODEL only, and a missing key or model is noted at startup', () => {
   assert.equal(modelOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x', LLM_MODEL: 'qwen' }), 'gpt-x')
   assert.equal(modelOf({ LLM_PROVIDER: 'openai' }), '')
-  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x' }), /OPENAI_API_KEY and OPENAI_MODEL/)
-  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k' }), /OPENAI_API_KEY and OPENAI_MODEL/)
+  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x' })!, /OPENAI_API_KEY and OPENAI_MODEL/)
+  assert.match(providerNote({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k' })!, /OPENAI_API_KEY and OPENAI_MODEL/)
   assert.equal(providerNote({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k', OPENAI_MODEL: 'gpt-x' }), null)
   assert.equal(fallbackOf({ LLM_PROVIDER: 'openai', LLM_FALLBACK: 'anthropic', ANTHROPIC_API_KEY: 'k' }), null)
 })
 
 test('openai: bearer key, base URL without trailing slash, no temperature, no empty tools; the answer reads as a chat message', async (t) => {
-  const seen = []
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
-    seen.push({ url: String(url), headers: init.headers, body: JSON.parse(init.body) })
+  const seen: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = []
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push({ url: String(url), headers: init!.headers as Record<string, string>, body: JSON.parse(init!.body as string) })
     return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: null,
       tool_calls: [{ id: 'c1', type: 'function', function: { name: 'submit_note_review', arguments: '{"flag":false,"reason":"ổn"}' } }] } }] }), { status: 200 })
   })
@@ -84,7 +84,7 @@ test('a key without LLM_PROVIDER is noted, not silently used; LLM_FALLBACK needs
   assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k' }), 'ANTHROPIC_API_KEY is set but LLM_PROVIDER is not: the local model is used. Set LLM_PROVIDER=anthropic to use Claude.')
   assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k', LLM_PROVIDER: 'anthropic' }), null)
   assert.equal(providerNote({ ANTHROPIC_API_KEY: 'k', LLM_FALLBACK: 'anthropic' }), null)
-  assert.match(providerNote({ LLM_FALLBACK: 'anthropic' }), /LLM_FALLBACK.*ANTHROPIC_API_KEY/)
+  assert.match(providerNote({ LLM_FALLBACK: 'anthropic' })!, /LLM_FALLBACK.*ANTHROPIC_API_KEY/)
   assert.equal(providerNote({}), null)
   assert.equal(fallbackOf({}), null)
   assert.equal(fallbackOf({ LLM_FALLBACK: 'anthropic' }), null)
@@ -107,7 +107,7 @@ test('a chat request becomes a Messages request: system on top, tools with input
   assert.equal(req.system, 'Quy tắc')
   assert.deepEqual(req.messages, [{ role: 'user', content: 'Ghi chú: đi xe buýt' }])
   assert.deepEqual(req.tools, [{ name: 'submit_note_review', description: 'Kết quả đọc ghi chú', input_schema: TOOL.function.parameters }])
-  assert.equal(req.tool_choice, undefined)
+  assert.equal((req as Record<string, unknown>).tool_choice, undefined)
 })
 
 test('a Messages answer reads like a chat answer, so every caller keeps working unchanged', () => {
@@ -131,13 +131,13 @@ test('Claude Opus 5.5 when named: the key in the header, effort set, default fal
   assert.match(seen[0].url, /\/v1\/messages/)
   // The SDK picks the header (this release sends Authorization: Bearer); the key must be on the request either way.
   assert.ok([seen[0].headers.get('x-api-key'), seen[0].headers.get('authorization')].some((v) => v?.includes('test-key')))
-  assert.match(seen[0].headers.get('anthropic-beta'), /server-side-fallback-2026-07-01/)
+  assert.match(seen[0].headers.get('anthropic-beta')!, /server-side-fallback-2026-07-01/)
   const body = seen[0].body
   assert.equal(body.model, 'claude-opus-5-5')
   assert.equal(body.fallbacks, 'default')
   assert.deepEqual(body.output_config, { effort: 'low' })
   assert.equal(body.system, 'Quy tắc')
-  assert.equal(body.tools[0].name, 'submit_note_review')
+  assert.equal((body.tools as Array<{ name: string }>)[0].name, 'submit_note_review')
   assert.equal(body.temperature, undefined)
   assert.equal(body.betas, undefined)
 })
@@ -176,7 +176,7 @@ test('web assistant provider/model/effort inherit system config when unset and o
   assert.equal(webEffortOf(custom), 'medium')
 
   // Missing key note when web assistant is set to anthropic without key
-  assert.match(providerNote({ WEB_ASSISTANT_LLM_PROVIDER: 'anthropic' }), /WEB_ASSISTANT_LLM_PROVIDER=anthropic.*ANTHROPIC_API_KEY/)
+  assert.match(providerNote({ WEB_ASSISTANT_LLM_PROVIDER: 'anthropic' })!, /WEB_ASSISTANT_LLM_PROVIDER=anthropic.*ANTHROPIC_API_KEY/)
 
   // Inherits openai system config when unset
   assert.deepEqual(webConfigOf({ LLM_PROVIDER: 'openai', OPENAI_MODEL: 'gpt-x', OPENAI_API_KEY: 'k' }),
@@ -189,12 +189,12 @@ test('web assistant provider/model/effort inherit system config when unset and o
 test('claudeChat fails fast without network call when ANTHROPIC_API_KEY is missing, and createChat routes by configured provider', async () => {
   await assert.rejects(
     claudeChat(MESSAGES, [TOOL], { env: {} }),
-    (err) => err.name === 'MissingAnthropicKey' && /ANTHROPIC_API_KEY/.test(err.message),
+    (err: Error) => err.name === 'MissingAnthropicKey' && /ANTHROPIC_API_KEY/.test(err.message),
   )
 
-  const seen = []
-  const fakeOllama = async (_m, _t, opts) => { seen.push(['ollama', opts.model]); return { role: 'assistant', content: 'from-ollama' } }
-  const fakeClaude = async (_m, _t, opts) => { seen.push(['anthropic', opts.model, opts.effort]); return { role: 'assistant', content: 'from-claude' } }
+  const seen: Array<Array<string | undefined>> = []
+  const fakeOllama: ChatFn = async (_m, _t, opts) => { seen.push(['ollama', opts!.model]); return { role: 'assistant', content: 'from-ollama' } }
+  const fakeClaude: ChatFn = async (_m, _t, opts) => { seen.push(['anthropic', opts!.model, opts!.effort]); return { role: 'assistant', content: 'from-claude' } }
   const sysChat = createChat({ env: { LLM_PROVIDER: 'ollama', LLM_MODEL: 'qwen3:4b-instruct' }, ollama: fakeOllama, claude: fakeClaude })
   const webChat = createChat({
     env: { LLM_PROVIDER: 'ollama', WEB_ASSISTANT_LLM_PROVIDER: 'anthropic', WEB_ASSISTANT_LLM_MODEL: 'claude-haiku-5-5', WEB_ASSISTANT_ANTHROPIC_EFFORT: 'low', ANTHROPIC_API_KEY: 'k' },

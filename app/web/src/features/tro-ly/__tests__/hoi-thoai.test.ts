@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readTalk, writeTalk, clampSpot, suggestionsFor, KEEP } from '../hoi-thoai.ts'
+import { readTalk, writeTalk, clampSpot, suggestionsFor, KEEP, type TalkMessage } from '../hoi-thoai.ts'
 
-const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } }
+const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => m.set(k, v) } }
 
 test('the talk comes back for the same sign-in only, per user, and keeps the last messages', () => {
   const s = memory()
@@ -29,11 +28,11 @@ test('suggestions skip what was already asked', () => {
 
 test('the previous turn sent with a question is the last answer of the talk, short, with the question it asked back', async () => {
   const { truocTu } = await import('../hoi-thoai.ts')
-  const parse = (s) => JSON.parse(decodeURIComponent(s.slice('&truoc='.length)))
+  const parse = (s: string) => JSON.parse(decodeURIComponent(s.slice('&truoc='.length)))
   assert.equal(truocTu([]), '')
   assert.equal(truocTu([{ ai: false, text: 'x' }]), '')
   assert.equal(truocTu([{ ai: true, error: 'x' }]), '')
-  const tin = [{ ai: false, text: 'Ngân sách?' }, { ai: true, cau: 'Ngân sách?', answer: { answer: { text: 'Anh/chị hỏi đơn vị nào?', by: 'hoi-lai' }, hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } } }]
+  const tin: TalkMessage[] = [{ ai: false, text: 'Ngân sách?' }, { ai: true, cau: 'Ngân sách?', answer: { answer: { text: 'Anh/chị hỏi đơn vị nào?', by: 'hoi-lai' }, hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } } }]
   assert.deepEqual(parse(truocTu(tin)), { cau: 'Ngân sách?', traLoi: 'Anh/chị hỏi đơn vị nào?', hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
   const t = parse(truocTu([{ ai: true, cau: 'q', answer: { hieuLa: 'Câu đầy đủ?', answer: { text: 'a'.repeat(900), by: 'ai' } } }]))
   assert.equal(t.cau, 'Câu đầy đủ?')
@@ -46,13 +45,13 @@ test('nhapTu carries the latest draft in the talk and clears when starting a fre
   const { nhapTu, soanTu, banNhapHienTai } = await import('../hoi-thoai.ts')
   assert.equal(nhapTu([]), '')
   assert.equal(banNhapHienTai([]), null)
-  const talk = [
+  const talk: TalkMessage[] = [
     { ai: false, text: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu' },
     { ai: true, cau: 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu', answer: { answer: { text: 'Gửi được.' }, deNghi: { key: 'mua-sam', processId: 'mua-sam:1', name: 'Đề nghị mua sắm', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } } } },
     { ai: false, text: 'Bổ sung lý do là kho chỉ còn một hộp dự phòng' },
     { ai: true, cau: 'Bổ sung lý do là kho chỉ còn một hộp dự phòng', answer: { answer: { text: 'Đã cập nhật.' }, deNghi: { key: 'mua-sam', processId: 'mua-sam:1', name: 'Đề nghị mua sắm', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } } } },
   ]
-  const active = banNhapHienTai(talk)
+  const active = banNhapHienTai(talk)!
   assert.equal(active.key, 'mua-sam')
   assert.equal(active.values.note, 'Kho chỉ còn một hộp dự phòng')
   const param = nhapTu(talk)

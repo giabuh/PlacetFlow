@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { baseOf, boxOf, copiesOf, copyId, deleteTarget, edgeOfCopy, isCopy, notePlaces, shownBoxes } from '../model/copies.ts'
@@ -21,8 +20,8 @@ test('an end fed by two approvals gets a copy right of each source port, on its 
   const copies = copiesOf(g)
   assert.deepEqual(copies.map((c) => [c.id, c.endId, c.edgeId, c.w, c.h]), [
     ['end-rejected#no1', 'end-rejected', 'no1', COPY_D, COPY_D], ['end-rejected#no2', 'end-rejected', 'no2', COPY_D, COPY_D]])
-  const [a1, a2] = ['approval1', 'approval2'].map((id) => g.nodes.find((n) => n.id === id))
-  for (const [c, src] of [[copies[0], a1], [copies[1], a2]]) assert.equal(c.x, src.position.x + bodySize(src).w + portLabelReserve(src, PORT_LABEL(src)) + COPY_GAP)
+  const [a1, a2] = ['approval1', 'approval2'].map((id) => g.nodes.find((n) => n.id === id)!)
+  for (const [c, src] of [[copies[0], a1], [copies[1], a2]] as const) assert.equal(c.x, src.position.x + bodySize(src).w + portLabelReserve(src, PORT_LABEL(src)) + COPY_GAP)
   // approval2's lead (Duyệt) runs left, so its copy keeps the port's y
   assert.equal(copies[1].y + COPY_D / 2, a2.position.y + portOffset(a2, 'tu-choi').y)
   // approval1's Duyệt runs from its top port down to approval2's input, over the Từ chối port: the copy drops below that
@@ -51,14 +50,14 @@ test('a note on a split end stacks above its first copy\'s source, at the copy\'
     { id: 'n2', text: '', position: { x: 0, y: 900 }, size: { w: 200, h: 50 }, attachedTo: 'end-rejected', linkId: null },
     { id: 'n3', text: '', position: { x: 7, y: 8 }, size: { w: 200, h: 50 }, attachedTo: null, linkId: null })
   const [c] = copiesOf(g)
-  const top = g.nodes.find((n) => n.id === 'approval1').position.y // the copy sits below Duyệt's line, so the stack starts at its source's top
+  const top = g.nodes.find((n) => n.id === 'approval1')!.position.y // the copy sits below Duyệt's line, so the stack starts at its source's top
   assert.deepEqual(notePlaces(g), { n1: { x: c.x, y: top - 16 - 90 }, n2: { x: c.x, y: top - 16 - 90 - 16 - 50 } })
   const ids = shownBoxes(g).map((b) => b.id)
   assert.ok(!ids.includes('end-rejected'))
   assert.ok(ids.includes('end-rejected#no1') && ids.includes('end-rejected#no2') && ids.includes('end-approved'))
   assert.deepEqual(shownBoxes(g).find((b) => b.id === 'n3'), { id: 'n3', kind: 'note', x: 7, y: 8, w: 200, h: 50 })
   assert.deepEqual(boxOf(g, 'end-rejected'), { id: c.id, x: c.x, y: c.y, w: COPY_D, h: COPY_D })
-  assert.equal(boxOf(g, 'approval1').id, 'approval1')
+  assert.equal(boxOf(g, 'approval1')!.id, 'approval1')
   assert.equal(boxOf(g, 'nope'), null)
 })
 
@@ -75,7 +74,7 @@ test('Delete on a copy targets its edge only while its end is the selection and 
 
 test('with 3 incoming edges, Delete on a copy removes only its edge and a second Delete removes nothing', () => {
   const g = splitGraph()
-  g.nodes.push({ ...structuredClone(g.nodes.find((n) => n.id === 'approval2')), id: 'approval3', position: { x: 500, y: 300 } })
+  g.nodes.push({ ...structuredClone(g.nodes.find((n) => n.id === 'approval2')!), id: 'approval3', position: { x: 500, y: 300 } })
   g.edges.push({ id: 'ok3', source: 'approval1', port: 'tu-choi', target: 'approval3', label: '' }, { id: 'no3', source: 'approval3', port: 'tu-choi', target: 'end-rejected', label: '' })
   assert.equal(copiesOf(g).length, 3)
   const del = { key: 'Delete' }

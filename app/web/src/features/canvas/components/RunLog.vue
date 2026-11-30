@@ -2,15 +2,15 @@
 <!-- "Nhật ký chạy" under the board (spec 2026-11-11 §4.5): the run's controls and one line per step reached. Props and events only;
      the board owns the player. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, ref, watch, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiBadge from '../../../ui/UiBadge.vue'
+import type { RunLine } from './types.ts'
 
 const props = defineProps({
   name: { type: String, default: '' }, // the scenario being shown
   note: { type: String, default: '' }, // shown in place of the empty hint (the "Chạy hết" summary)
-  lines: { type: Array, default: () => [] }, // { name, why, portLabel, port, children? } for each step reached; a collapsed group's line carries its member steps as `children`
+  lines: { type: Array as PropType<RunLine[]>, default: () => [] }, // { name, why, portLabel, port, children? } for each step reached; a collapsed group's line carries its member steps as `children`
   current: { type: Number, default: -1 },
   hasRun: Boolean,
   paused: Boolean,
@@ -19,8 +19,8 @@ const props = defineProps({
   speed: { type: Number, default: 1 },
 })
 const emit = defineEmits(['pause', 'resume', 'step-mode', 'next', 'speed', 'restart', 'pick'])
-const TONE = { duyet: 'good', 'tu-choi': 'bad', 'bo-sung': 'wait', timer: 'wait', failed: 'bad', issued: 'good' }
-const list = ref(null)
+const TONE: Record<string, string> = { duyet: 'good', 'tu-choi': 'bad', 'bo-sung': 'wait', timer: 'wait', failed: 'bad', issued: 'good' }
+const list = ref<HTMLElement | null>(null)
 watch(() => [props.current, props.lines.length], async () => {
   await nextTick()
   list.value?.querySelector?.('[aria-current="step"]')?.scrollIntoView?.({ block: 'nearest' })

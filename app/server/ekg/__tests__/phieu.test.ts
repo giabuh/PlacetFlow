@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Data change tickets (Liên thông, luồng ghi): the pure part. What a write block or a conflict decision puts on a ticket, when a
 // source's row matches it, the signed body of mức 3, and how it reads on the page and on the request.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { maPhieu, khop, tuKhoi, tuXungDot, thanGui, viewOf, phieuEvents, receiveUrlOk, mucOf } from '../phieu.ts'
+import type { ConflictProposalRow, WriteBlockConfig } from '../phieu.ts'
+import type { PhieuRow } from '../types.ts'
 
 test('a ticket code is PT and six digits', () => {
   assert.equal(maPhieu(42), 'PT-000042')
 })
 
-const SUA = { thao_tac: 'sua', truong: [{ cot: 'stk', moi: '190355550004', khaiNiem: 'bankAccount' }, { cot: 'ten', moi: 'Ánh Dương', khaiNiem: null }] }
+const SUA = { thao_tac: 'sua' as const, truong: [{ cot: 'stk', moi: '190355550004', khaiNiem: 'bankAccount' }, { cot: 'ten', moi: 'Ánh Dương', khaiNiem: null }] }
 test('a change matches when the row holds every new value, compared as the graph compares them; an addition when the row is there', () => {
   assert.equal(khop(SUA, { stk: '1903 5555 0004', ten: ' Ánh Dương ' }), true)
   assert.equal(khop(SUA, { stk: '190355550040', ten: 'Ánh Dương' }), false)
@@ -18,7 +19,7 @@ test('a change matches when the row holds every new value, compared as the graph
   assert.equal(khop({ thao_tac: 'them', truong: [] }, { ma_so_thue: '0310000003' }), true)
 })
 
-const CFG = { view: 'ngoai_nha_cung_cap', op: 'them', key: { column: 'ma_so_thue', from: 'maSoThue' },
+const CFG: WriteBlockConfig = { view: 'ngoai_nha_cung_cap', op: 'them', key: { column: 'ma_so_thue', from: 'maSoThue' },
   fields: [{ column: 'ten_nha_cung_cap', from: 'title' }, { column: 'ngan_hang', value: 'Vietcombank' }] }
 const SOURCE = { nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', cot: { ten_nha_cung_cap: { nhan: 'Tên nhà cung cấp' }, ngan_hang: { nhan: 'Ngân hàng' } } }
 const VARS = { title: 'Công ty An Phát', maSoThue: ' 0310000003 ', initiator: 'nv.mh', lastApprover: 'tp.mh' }
@@ -33,7 +34,7 @@ test('a write block makes one ticket with only the columns it maps, its key from
     ho_so: 'pi-1' })
   const sua = tuKhoi({ ...CFG, op: 'sua' }, VARS, { pid: 'pi-1', task: 'write1', processKey: 'k', source: SOURCE, unit: 'mh',
     concepts: { ten_nha_cung_cap: 'name' }, old: { ten_nha_cung_cap: 'An Phát cũ' } })
-  assert.deepEqual(sua.truong[0], { cot: 'ten_nha_cung_cap', nhan: 'Tên nhà cung cấp', cu: 'An Phát cũ', moi: 'Công ty An Phát', khaiNiem: 'name' })
+  assert.deepEqual(sua!.truong[0], { cot: 'ten_nha_cung_cap', nhan: 'Tên nhà cung cấp', cu: 'An Phát cũ', moi: 'Công ty An Phát', khaiNiem: 'name' })
   assert.equal(tuKhoi(CFG, { ...VARS, maSoThue: '  ' }, { pid: 'pi-1', task: 'write1', processKey: 'k', source: SOURCE, unit: 'mh', concepts: {}, old: null }), null)
 })
 
@@ -45,7 +46,7 @@ const MEMBERS = [
 const COLUMNS = new Map([['kt_doi_tuong', { khoa: 'ma', cot: 'stk', nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan' }],
   ['kho_ncc', { khoa: 'ma', cot: 'tk', nhan: 'Nhà cung cấp kho', phong_ban: 'Kho vận', don_vi: 'kho' }],
   ['mh_ncc', { khoa: 'ma_ncc', cot: 'stk', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh' }]])
-const lech = (master) => ({ id: 9, tao_luc: '2026-11-01T02:00:00Z', noi_dung: { title: 'Dữ liệu lệch: Số tài khoản', concept: 'bankAccount', conceptLabel: 'Số tài khoản',
+const lech = (master: boolean): ConflictProposalRow => ({ id: 9, tao_luc: '2026-11-01T02:00:00Z', noi_dung: { title: 'Dữ liệu lệch: Số tài khoản', concept: 'bankAccount', conceptLabel: 'Số tài khoản',
   values: ['190355550004', '190355550040', '190355550099'], members: MEMBERS,
   master: master ? { view: 'mh_ncc', department: 'Phòng Mua hàng', unit: 'mh' } : null,
   deviating: master ? { view: 'kt_doi_tuong', department: 'Phòng Kế toán', unit: 'ktoan' } : null } })
@@ -66,7 +67,7 @@ test('without a master, every record whose value is not the chosen one gets a ti
   assert.deepEqual(tuXungDot(lech(false), { pid: 'pi-8', giaTri: null, columns: COLUMNS }), [])
 })
 
-const ROW = { id: 12, view: 'ngoai_nha_cung_cap', nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', thao_tac: 'them',
+const ROW: PhieuRow = { id: 12, view: 'ngoai_nha_cung_cap', nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', thao_tac: 'them',
   khoa_cot: 'ma_so_thue', khoa_gia_tri: '0310000003', truong: [{ cot: 'ten_nha_cung_cap', nhan: 'Tên nhà cung cấp', cu: null, moi: 'An Phát', khaiNiem: null }],
   ly_do: { loai: 'ho-so', tieuDe: 'An Phát' }, ho_so: 'pi-1', de_xuat_id: null, trang_thai: 'dang-ap-dung', muc: 'ghi',
   tao_luc: '2026-11-01T02:00:00Z', doi_luc: '2026-11-01T03:00:00Z', khop_luc: null, khop_ban: null, loi_nhan: null, gui_loi: null }

@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Single source of truth for the web assistant's capabilities, permission/context filtering,
 // targeted & general intent recognition, and quick-approval general conditions (Chặng 1).
 import { fold, cacSoTien } from './so-tien.ts'
+import type { KhaNangDanhSachItem, KhaNangGioiHan, KhaNangItemView, KhaNangNut, KhaNangResponse, PageRef, PhanTichKhaNang, QuyenKhaNang } from './types.ts'
 
-const wordsOf = (text) => ` ${fold(String(text ?? '').normalize('NFC')).replace(/[^a-z0-9]+/g, ' ').trim()} `
-const has = (w, ...phrases) => phrases.some((p) => w.includes(` ${p} `))
+type CapDef = {
+  id: string
+  nhom: 'thao-tac' | 'tra-cuu'
+  ten: string
+  moTa: string
+  dieuKien: (q: QuyenKhaNang, trang: PageRef | null) => string
+  nut: (q: QuyenKhaNang, trang: PageRef | null) => KhaNangNut[]
+  duocDung: (q: QuyenKhaNang) => boolean
+  lyDoThieuQuyen: string
+  aliases: string[]
+}
 
-export const DIEU_KIEN_DUYET_NHANH = [
+const wordsOf = (text: unknown): string => ` ${fold(String(text ?? '').normalize('NFC')).replace(/[^a-z0-9]+/g, ' ').trim()} `
+const has = (w: string, ...phrases: string[]): boolean => phrases.some((p) => w.includes(` ${p} `))
+
+export const DIEU_KIEN_DUYET_NHANH: string[] = [
   'Anh/chị có quyền xử lý hồ sơ ở bước duyệt. Việc xác nhận liên thông được xử lý riêng.',
   'Hồ sơ đã được sàng lọc với nhãn AI sàng lọc: Hợp lệ. Nếu tính tác động bị lỗi hoặc kết quả là Cao/Nghiêm trọng, hồ sơ cần xem riêng.',
   'Khi có số liệu ngân sách, trợ lý loại khoản làm số dư sau duyệt nhỏ hơn 0. Số dư đúng 0 vẫn qua điều kiện này. Khi thiếu số liệu, không khẳng định ngân sách đã đủ.',
@@ -18,9 +30,9 @@ const SOAN_PROMPT = 'Anh/chị muốn đề nghị việc gì? Có thể nêu m�
 const SOAN_GOI_Y = 'Mua 4 hộp mực cho Kho, dự kiến 1,5 triệu'
 
 const ACTION_PAGES = new Set(['hop-viec', 'ho-so', 'tong-quan'])
-const onActionPage = (trang) => Boolean(trang && ACTION_PAGES.has(trang.loai))
+const onActionPage = (trang: PageRef | null | undefined): boolean => Boolean(trang && ACTION_PAGES.has(trang.loai))
 
-export const DANH_MUC = [
+export const DANH_MUC: CapDef[] = [
   {
     id: 'duyet-nhanh',
     nhom: 'thao-tac',
@@ -193,7 +205,7 @@ const UNSUPPORTED = [
 ]
 
 // Page-aware ordering for "Bạn làm được gì?" (top 3 shown first, rest behind "Xem thêm N chức năng").
-const RANK = {
+const RANK: Record<string, string[]> = {
   'hop-viec': ['duyet-nhanh', 'xep-viec', 'soan-de-nghi', 'kiem-tra-chi', 'nhac', 'soan-y-kien', 'tra-du-lieu', 'giao-tam', 'hoi-trang', 'ly-do-tra-lai', 'huong-dan'],
   'ho-so': ['soan-y-kien', 'hoi-trang', 'duyet-nhanh', 'soan-de-nghi', 'kiem-tra-chi', 'xep-viec', 'tra-du-lieu', 'nhac', 'giao-tam', 'ly-do-tra-lai', 'huong-dan'],
   'tong-quan': ['tra-du-lieu', 'hoi-trang', 'nhac', 'giao-tam', 'duyet-nhanh', 'soan-de-nghi', 'kiem-tra-chi', 'xep-viec', 'ly-do-tra-lai', 'soan-y-kien', 'huong-dan'],
@@ -220,12 +232,14 @@ const CONCRETE_SPEND = / (mua|thue|tam ung|thanh toan|dat|sua|in|to chuc) /
 const SMALL_TALK_OTHER = / (doanh thu|loi nhuan|thoi tiet|gia vang|chung khoan) /
 const AMBIGUOUS_HELP = ['co the giup', 'giup duoc toi', 'giup toi xu ly', 'ho tro toi duoc khong', 'giup toi duoc khong']
 
+type MentionHit = { id: string; kind: 'cap' | 'unsup'; alias: string; start: number; negated: boolean }
+
 // Match all occurrences of aliases from a list of items, longest alias first, non-overlapping, returning ordered hits.
-function scanMentions(rawText) {
+function scanMentions(rawText: unknown): { hits: MentionHit[]; clean: string } {
   const f = fold(String(rawText ?? '').normalize('NFC'))
   const clean = f.replace(/[^a-z0-9,;.]+/g, ' ').replace(/\s+/g, ' ').trim()
   const padded = ` ${clean} `
-  const candidates = []
+  const candidates: Array<{ id: string; kind: 'cap' | 'unsup'; alias: string }> = []
   for (const c of DANH_MUC) {
     for (const a of c.aliases) candidates.push({ id: c.id, kind: 'cap', alias: a })
   }
@@ -234,11 +248,11 @@ function scanMentions(rawText) {
   }
   candidates.sort((a, b) => b.alias.length - a.alias.length)
 
-  const used = new Array(padded.length).fill(false)
-  const hits = []
+  const used = new Array<boolean>(padded.length).fill(false)
+  const hits: MentionHit[] = []
   for (const cand of candidates) {
     const re = new RegExp(`(?<![a-z0-9])${cand.alias}(?![a-z0-9])`, 'g')
-    let m
+    let m: RegExpExecArray | null
     while ((m = re.exec(padded)) !== null) {
       const start = m.index
       const end = start + m[0].length
@@ -257,7 +271,7 @@ function scanMentions(rawText) {
 
 // Classify whether a user message asks about assistant capabilities or quick-approval general conditions.
 // Returns null for real data queries, concrete drafting requests, or actual approval/inbox commands.
-export function nhanKhaNang(text, _trang = null) {
+export function nhanKhaNang(text: unknown, _trang: PageRef | { loai: string } | null = null): PhanTichKhaNang | null {
   const raw = String(text ?? '').normalize('NFC').trim()
   if (!raw || raw.startsWith('/')) return null
   const w = wordsOf(raw)
@@ -325,13 +339,13 @@ export function nhanKhaNang(text, _trang = null) {
       return null
     }
 
-    const muc = []
-    const loaiTru = []
-    const ngoai = []
-    const thuTu = []
-    const seenCap = new Set()
-    const seenNeg = new Set()
-    const seenUnsup = new Set()
+    const muc: string[] = []
+    const loaiTru: string[] = []
+    const ngoai: string[] = []
+    const thuTu: Array<{ loai: 'cap' | 'unsup'; id: string }> = []
+    const seenCap = new Set<string>()
+    const seenNeg = new Set<string>()
+    const seenUnsup = new Set<string>()
     for (const h of hits) {
       if (h.kind === 'cap') {
         if (h.negated) {
@@ -363,7 +377,7 @@ export function nhanKhaNang(text, _trang = null) {
   return null
 }
 
-function itemView(cap, quyen, trang) {
+function itemView(cap: CapDef, quyen: QuyenKhaNang, trang: PageRef | null): KhaNangItemView {
   return {
     id: cap.id,
     nhom: cap.nhom,
@@ -374,11 +388,11 @@ function itemView(cap, quyen, trang) {
   }
 }
 
-export function traLoiKhaNang(phanTich, { quyen = {}, trang = null } = {}) {
+export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = null }: { quyen?: QuyenKhaNang; trang?: PageRef | null } = {}): KhaNangResponse {
   const q = { coGui: Boolean(quyen.coGui), coDuyet: Boolean(quyen.coDuyet), coNhac: Boolean(quyen.coNhac), coGiaoTam: Boolean(quyen.coGiaoTam), chatBat: Boolean(quyen.chatBat) }
 
   if (phanTich.loai === 'dieu-kien-duyet-nhanh') {
-    const nut = q.coDuyet
+    const nut: KhaNangNut[] = q.coDuyet
       ? [onActionPage(trang)
         ? { nhan: 'Xem danh sách duyệt nhanh', loai: 'gui', cau: 'duyệt giúp các hồ sơ hợp lệ' }
         : { nhan: 'Mở Hộp việc', loai: 'mo-trang', trang: 'tasks' }]
@@ -396,11 +410,11 @@ export function traLoiKhaNang(phanTich, { quyen = {}, trang = null } = {}) {
   }
 
   if (phanTich.loai === 'tong-quat') {
-    const order = RANK[trang?.loai] ?? RANK.default
+    const order = RANK[trang?.loai!] ?? RANK.default
     const allowed = order
       .map((id) => BY_ID.get(id))
       .filter((c) => c && c.duocDung(q))
-      .map((c) => itemView(c, q, trang))
+      .map((c) => itemView(c!, q, trang))
     const text = allowed.length
       ? 'Với tài khoản và màn hình hiện tại, tôi có thể hỗ trợ anh/chị các việc sau:'
       : 'Tài khoản hiện tại chỉ dùng được các chức năng tra cứu cơ bản.'
@@ -428,12 +442,12 @@ export function traLoiKhaNang(phanTich, { quyen = {}, trang = null } = {}) {
   }
 
   // Targeted capability query: exact requested items in asked order (including unauthorized/unsupported), deduplicated.
-  const muc = []
-  const gioiHan = []
-  const danhSach = []
-  const ordered = phanTich.thuTu ?? [
-    ...(phanTich.muc ?? []).map((id) => ({ loai: 'cap', id })),
-    ...(phanTich.ngoai ?? []).map((id) => ({ loai: 'unsup', id })),
+  const muc: KhaNangItemView[] = []
+  const gioiHan: KhaNangGioiHan[] = []
+  const danhSach: KhaNangDanhSachItem[] = []
+  const ordered: Array<{ loai: 'cap' | 'unsup'; id: string }> = phanTich.thuTu ?? [
+    ...(phanTich.muc ?? []).map((id) => ({ loai: 'cap' as const, id })),
+    ...(phanTich.ngoai ?? []).map((id) => ({ loai: 'unsup' as const, id })),
   ]
   for (const entry of ordered) {
     if (entry.loai === 'cap') {
@@ -444,21 +458,21 @@ export function traLoiKhaNang(phanTich, { quyen = {}, trang = null } = {}) {
         muc.push(view)
         danhSach.push({ ...view, duocDung: true })
       } else {
-        const lim = { id: cap.id, ten: cap.ten, lyDo: cap.lyDoThieuQuyen }
+        const lim: KhaNangGioiHan = { id: cap.id, ten: cap.ten, lyDo: cap.lyDoThieuQuyen }
         gioiHan.push(lim)
         danhSach.push({ ...lim, duocDung: false })
       }
     } else {
       const u = UNSUPPORTED.find((x) => x.id === entry.id)
       if (u) {
-        const lim = { id: u.id, ten: u.ten, lyDo: u.lyDo }
+        const lim: KhaNangGioiHan = { id: u.id, ten: u.ten, lyDo: u.lyDo }
         gioiHan.push(lim)
         danhSach.push({ ...lim, duocDung: false })
       }
     }
   }
 
-  let text
+  let text: string
   if (muc.length && !gioiHan.length) {
     text = muc.length === 1
       ? `Có, tôi hỗ trợ được việc ${muc[0].ten.toLowerCase()}:`

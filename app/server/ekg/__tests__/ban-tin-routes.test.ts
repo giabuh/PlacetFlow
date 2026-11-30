@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The bulletin's route through the real app with a fake gateway: who gets which items, the overdue reviews scoped to the
 // head's groups, the summary only when there is something to say.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
+import type { BanTinResponse } from '../types.ts'
+
+type MockUser = { username: string; roles: string[]; token: string }
 
 const UNITS = [{ ma_dv: 'doi-xe', ten: 'Đội xe', nhom_truong: 'truong-doi-xe' }, { ma_dv: 'ke-toan', ten: 'Phòng Kế toán', nhom_truong: 'truong-ke-toan' }]
 const READ = {
@@ -16,9 +21,9 @@ const READ = {
 }
 const OLD = new Date(Date.now() - 4 * 24 * 3_600_000).toISOString()
 
-async function harness(t, user, { tickets = [], ticketLog = [] } = {}) {
-  const asked = []
-  const gw = async (_token, path, opts = {}) => {
+async function harness(t: TestContext, user: MockUser, { tickets = [], ticketLog = [] }: { tickets?: unknown[]; ticketLog?: unknown[] } = {}) {
+  const asked: Array<{ path: string; body: unknown }> = []
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     asked.push({ path, body: opts.body })
     if (path === '/data/ns_don_vi?select=ma_dv,ten,nhom_truong&order=ma_dv') return UNITS
     if (path === '/data/rpc/ekg_ban_tin') return READ
@@ -36,8 +41,8 @@ async function harness(t, user, { tickets = [], ticketLog = [] } = {}) {
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user },
-    narrateBulletin: async ({ level, factors }) => ({ text: `${factors.length} mục, mức ${level}`, by: 'template' }) })
+    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user as AuthUser },
+    narrateBulletin: async ({ level, factors }: { level: string; factors: unknown[] }) => ({ text: `${factors.length} mục, mức ${level}`, by: 'template' }) } as AppDeps)
   t.after(() => app.close())
   const get = () => app.inject({ method: 'GET', url: '/api/ban-tin', headers: { authorization: 'Bearer test' } })
   const post = () => app.inject({ method: 'POST', url: '/api/admin/ban-tin/gui', headers: { authorization: 'Bearer test' } })
@@ -48,30 +53,30 @@ test('the leaders get every item, the overdue reviews of every group and a summa
   const { asked, get } = await harness(t, { username: 'gd.khang', roles: ['ban-giam-doc'], token: 'u' })
   const res = await get()
   assert.equal(res.statusCode, 200, res.body)
-  const body = res.json()
+  const body = res.json<BanTinResponse>()
   assert.deepEqual(body.items.map((i) => i.code), ['sharedContact', 'overdue', 'warrantySoon'])
   assert.equal(body.level, 'cao')
   assert.deepEqual(body.summary, { text: '3 mục, mức cao', by: 'template' })
   assert.equal(body.syncedAt, '2026-11-06T13:00:00Z')
-  const q = asked.find((a) => a.path === '/workflow/query/tasks').body
+  const q = asked.find((a) => a.path === '/workflow/query/tasks')!.body as { candidateGroupIn?: string[]; createdBefore: string }
   assert.equal(q.candidateGroupIn, undefined, 'no group filter for the leaders')
   assert.ok(Date.parse(q.createdBefore) < Date.now() - 71 * 3_600_000)
-  assert.deepEqual(asked.find((a) => a.path === '/data/rpc/ekg_ban_tin').body.p.from.length, 10)
+  assert.deepEqual((asked.find((a) => a.path === '/data/rpc/ekg_ban_tin')!.body as { p: { from: string } }).p.from.length, 10)
 })
 
 test('a quiet read (gon=1) gives the same items without the AI summary', async (t) => {
   const { app } = await harness(t, { username: 'gd.khang', roles: ['ban-giam-doc'], token: 'u' })
   const res = await app.inject({ method: 'GET', url: '/api/ban-tin?gon=1', headers: { authorization: 'Bearer test' } })
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().items.map((i) => i.code), ['sharedContact', 'overdue', 'warrantySoon'])
-  assert.equal(res.json().summary, null)
+  assert.deepEqual(res.json<BanTinResponse>().items.map((i) => i.code), ['sharedContact', 'overdue', 'warrantySoon'])
+  assert.equal(res.json<BanTinResponse>().summary, null)
 })
 
 test('a head gets the items of their unit, overdue reviews of their groups only, never a contact match', async (t) => {
   const { asked, get } = await harness(t, { username: 'dt.doixe', roles: ['truong-doi-xe'], token: 'u' })
-  const body = (await get()).json()
+  const body = (await get()).json<BanTinResponse>()
   assert.deepEqual(body.items.map((i) => i.code), ['overdue', 'warrantySoon'])
-  assert.deepEqual(asked.find((a) => a.path === '/workflow/query/tasks').body.candidateGroupIn, ['truong-doi-xe'])
+  assert.deepEqual((asked.find((a) => a.path === '/workflow/query/tasks')!.body as { candidateGroupIn?: string[] }).candidateGroupIn, ['truong-doi-xe'])
 })
 
 test('anyone else gets nothing and the graph is not read', async (t) => {
@@ -89,8 +94,8 @@ test('Gửi bản tin ngay: system administrators only, 409 while chat is off, t
   const off = await admin.post()
   assert.equal(off.statusCode, 409)
   assert.match(off.json().error ?? off.body, /Chat chưa được bật/)
-  const runs = []
-  admin.app.chat = { bulletin: async (o) => { runs.push(o); return 2 } }
+  const runs: Array<{ run: string }> = []
+  admin.app.chat = { bulletin: async (o: { run: string }) => { runs.push(o); return 2 } } as unknown as typeof admin.app.chat
   const res = await admin.post()
   assert.equal(res.statusCode, 200, res.body)
   assert.deepEqual(res.json(), { posts: 2 })
@@ -102,9 +107,9 @@ test('a system administrator gets the tickets that never reached the receiving s
     { id: 3, nguon_nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', don_vi: 'mh', trang_thai: 'gui-loi', tao_luc: '2026-11-09T01:00:00Z', doi_luc: '2026-11-09T05:00:00Z', gui_loi: 'HTTP 503', ly_do: { loai: 'ho-so' } }] })
   const res = await get()
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().items.map((i) => i.code), ['phieuGuiLoi'])
+  assert.deepEqual(res.json<BanTinResponse>().items.map((i) => i.code), ['phieuGuiLoi'])
   assert.equal(asked.some((a) => a.path === '/workflow/query/tasks'), false)
-  assert.match(asked.find((a) => a.path.startsWith('/data/phieu_du_lieu?')).path, /gui-loi/)
+  assert.match(asked.find((a) => a.path.startsWith('/data/phieu_du_lieu?'))!.path, /gui-loi/)
 })
 
 test('a request ticket refused by the receiving software tells the source owner\'s head; one refused by the head does not', async (t) => {
@@ -123,7 +128,7 @@ test('a request ticket refused by the receiving software tells the source owner\
   })
   const res = await get()
   assert.equal(res.statusCode, 200, res.body)
-  const cards = res.json().items.filter((i) => i.code === 'phieuKhongApDung')
+  const cards = res.json<BanTinResponse>().items.filter((i) => i.code === 'phieuKhongApDung')
   assert.deepEqual(cards.map((i) => [i.key, i.text]), [
     ['phieuKhongApDung:11', 'Phòng Kế toán không áp dụng PT-000011 vào dữ liệu của mình: Trùng mã đối tượng.'],
   ])

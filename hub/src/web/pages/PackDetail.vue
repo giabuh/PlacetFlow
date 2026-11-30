@@ -1,22 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, watch } from 'vue'
 import { api } from '../lib/api.ts'
 import OpenInPlacetFlow from '../components/OpenInPlacetFlow.vue'
 import PackDiagrams from '../components/PackDiagrams.vue'
+import type { PackDetailResponse } from '../../worker/types.ts'
 
 const props = defineProps({ slug: { type: String, required: true } })
-const d = ref(null)
+const d = ref<PackDetailResponse>(null as unknown as PackDetailResponse)
 const state = ref('loading')
 const error = ref('')
 let seq = 0
 
 async function load() {
   const my = ++seq
-  state.value = 'loading'; d.value = null
-  try { const r = await api.get('/api/items/pack/' + encodeURIComponent(props.slug)); if (my === seq) { d.value = r; state.value = 'ok' } }
-  catch (e) { if (my === seq) { error.value = e.message; state.value = 'error' } }
+  state.value = 'loading'; d.value = null as unknown as PackDetailResponse
+  try { const r = await api.get<PackDetailResponse>('/api/items/pack/' + encodeURIComponent(props.slug)); if (my === seq) { d.value = r; state.value = 'ok' } }
+  catch (e) { if (my === seq) { error.value = (e as Error).message; state.value = 'error' } }
 }
 watch(() => props.slug, load, { immediate: true })
 

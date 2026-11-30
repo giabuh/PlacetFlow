@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The runner with a stub model, and what stands between a person and a second run of the holdout.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,11 +8,14 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promptSha256 } from '../../server/builder/proposal-prompts.ts'
+import type { ChatFn, ChatMessage, ChatOptions, ChatReply, ChatTool } from '../../server/ai/types.ts'
+import type { BuilderCatalog } from '../../server/builder/types.ts'
 import { holdoutRefusal, HOLDOUT_MODEL, isHoldout, llmOf, runCase, sourceSha256, stubChat, today } from '../proposal.ts'
+import type { ProposalLlm } from '../proposal.ts'
 const SCRIPT = fileURLToPath(new URL('../../../scripts/eval-proposal.sh', import.meta.url))
 // The image's test run has neither the repository's scripts folder nor bash, and a failing test there stops the build.
 const NO_SCRIPT = !existsSync(SCRIPT) || spawnSync('bash', ['--version']).status !== 0
-const catalogs = JSON.parse(readFileSync(new URL('../proposal-catalogs.json', import.meta.url), 'utf8'))
+const catalogs = JSON.parse(readFileSync(new URL('../proposal-catalogs.json', import.meta.url), 'utf8')) as Record<string, BuilderCatalog>
 const CASE = { id: 'x', group: 'clean', catalog: 'clean', description: 'Đề nghị nghỉ phép có số ngày', person: { managers: ['ban-giam-doc'], starterGroups: ['nhan-vien'] }, expect: { required: [{ any: ['so ngay'], type: ['long'] }], approvers: [{ group: ['ban-giam-doc'] }] } }
 const FREEZE_FILE = fileURLToPath(new URL('../proposal-freeze.json', import.meta.url))
 const DOCKER = `#!/bin/sh
@@ -34,7 +36,7 @@ case "$1" in
   status) [ -n "$STATUS_FAIL" ] && exit 1; echo "$DIRTY";;
 esac
 `
-function run(args, env, { files = [] } = {}) {
+function run(args: string[], env: Record<string, string | undefined>, { files = [] }: { files?: string[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'eval-proposal-'))
   const results = join(dir, 'results')
   spawnSync('mkdir', ['-p', results])
@@ -132,18 +134,18 @@ test('a run that dies keeps its finished rows beside the claim; one that finishe
   assert.deepEqual(done.saved.map((f) => f.replace(/\d{4}-\d\d-\d\d/, 'D')), ['proposal-holdout-D.json'])
 })
 test('the holdout: the runner refuses another provider, model or effort, a missing word, a missing freeze and code that is not the frozen code', () => {
-  const llm = { provider: 'anthropic', model: HOLDOUT_MODEL, effort: 'low' }
+  const llm: ProposalLlm = { provider: 'anthropic', model: HOLDOUT_MODEL, effort: 'low' }
   const ok = { llm, env: { PROPOSAL_HOLDOUT: 'once' }, freeze: { promptSha256: 'p', sourceSha256: 's' }, promptSha: 'p', sourceSha: 's' }
   assert.equal(holdoutRefusal(ok), null)
-  assert.match(holdoutRefusal({ ...ok, llm: { ...llm, model: 'qwen3:4b-instruct' } }), /claude-haiku-5-5/)
-  assert.match(holdoutRefusal({ ...ok, llm: { ...llm, provider: 'ollama' } }), /anthropic/)
-  assert.match(holdoutRefusal({ ...ok, llm: { ...llm, effort: 'high' } }), /effort low/)
-  assert.match(holdoutRefusal({ ...ok, env: {} }), /PROPOSAL_HOLDOUT/)
-  assert.match(holdoutRefusal({ ...ok, freeze: null }), /freeze/)
-  assert.match(holdoutRefusal({ ...ok, promptSha: 'x' }), /frozen/)
-  assert.match(holdoutRefusal({ ...ok, sourceSha: 'x' }), /frozen/)
+  assert.match(holdoutRefusal({ ...ok, llm: { ...llm, model: 'qwen3:4b-instruct' } })!, /claude-haiku-5-5/)
+  assert.match(holdoutRefusal({ ...ok, llm: { ...llm, provider: 'ollama' } })!, /anthropic/)
+  assert.match(holdoutRefusal({ ...ok, llm: { ...llm, effort: 'high' } })!, /effort low/)
+  assert.match(holdoutRefusal({ ...ok, env: {} })!, /PROPOSAL_HOLDOUT/)
+  assert.match(holdoutRefusal({ ...ok, freeze: null })!, /freeze/)
+  assert.match(holdoutRefusal({ ...ok, promptSha: 'x' })!, /frozen/)
+  assert.match(holdoutRefusal({ ...ok, sourceSha: 'x' })!, /frozen/)
 })
-test('what the runner records is what llm.js will send: an unset effort reads as low', () => {
+test('what the runner records is what llm.ts will send: an unset effort reads as low', () => {
   assert.deepEqual(llmOf({ LLM_PROVIDER: 'anthropic' }), { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' })
   assert.deepEqual(llmOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-haiku-5-5', ANTHROPIC_EFFORT: '' }), { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' })
   assert.equal(llmOf({ LLM_PROVIDER: 'anthropic', ANTHROPIC_EFFORT: 'high' }).effort, 'high')
@@ -163,7 +165,7 @@ test('the freeze covers the catalogs, the cases and the holdout: one changed byt
 })
 test('the runner has a check-only mode that refuses before any call: another model, an unknown file', () => {
   const app = fileURLToPath(new URL('../../', import.meta.url))
-  const node = (args, env) => spawnSync(process.execPath, ['eval/proposal.ts', ...args], { cwd: app, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
+  const node = (args: string[], env: Record<string, string | undefined>) => spawnSync(process.execPath, ['eval/proposal.ts', ...args], { cwd: app, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } })
   assert.equal(node(['proposal-cases.json', '--check'], {}).status, 0)
   const wrong = node(['proposal-holdout.json', '--check'], { PROPOSAL_HOLDOUT: 'once', LLM_PROVIDER: 'ollama' })
   assert.equal(wrong.status, 1)
@@ -183,14 +185,14 @@ test('runCase walks the parts as the browser does: the constant stub scores vali
   assert.deepEqual([r.score.valid, r.score.rightRequired, r.failedParts], [true, false, []])
 })
 test('runCase stops after a failed part 1, goes on after a failed part 2, and lists an outage', async () => {
-  const silent = async () => ({ tool_calls: [] })
+  const silent: (m?: ChatMessage[], t?: ChatTool[], o?: ChatOptions) => Promise<ChatReply> = async () => ({ tool_calls: [] })
   let calls = 0
   const stopped = await runCase(CASE, catalogs.clean, async (...a) => { calls++; return silent(...a) })
   assert.deepEqual([calls, stopped.failedParts, stopped.score.valid], [1, [1], false])
   const stub = stubChat('phieu-phe-duyet')
-  const second = await runCase(CASE, catalogs.clean, async (m, t) => (t[0].function.description.includes('nguồn') ? silent() : stub(m, t)))
+  const second = await runCase(CASE, catalogs.clean, async (m, t) => (t![0].function.description!.includes('nguồn') ? silent() : stub(m, t)))
   assert.deepEqual([second.failedParts, second.score.valid], [[2], true])
-  const down = await runCase(CASE, catalogs.clean, async (m, t) => { if (t[0].function.description.includes('nguồn')) throw new Error('down'); return stub(m, t) })
+  const down = await runCase(CASE, catalogs.clean, async (m, t) => { if (t![0].function.description!.includes('nguồn')) throw new Error('down'); return stub(m, t) })
   assert.deepEqual([down.unavailablePart, down.score.valid], [2, false])
 })
 test('an outage row keeps which kind it was, and nothing of the provider\'s message', async () => {

@@ -1,7 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The block palette: a searchable card of block kinds to drag onto the board or pick, docked left of the board, collapsible to a + rail that is remembered per browser. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref } from 'vue'
 import BlockList from './BlockList.vue'
 import { input } from '../../../ui/classes.ts'
@@ -13,7 +12,7 @@ const KEY = 'placetflow.canvas.palette'
 const stored = () => { try { return localStorage.getItem(KEY) } catch { return null } }
 const open = ref(stored() !== 'closed')
 const q = ref('')
-function set(v) {
+function set(v: boolean) {
   open.value = v
   try { localStorage.setItem(KEY, v ? 'open' : 'closed') } catch { /* private mode: the choice lasts this visit only */ }
 }

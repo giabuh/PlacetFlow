@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -13,7 +12,7 @@ const CLI = new URL('../../../../scripts/plugin-ky.mts', import.meta.url).pathna
 const FIX = new URL('./fixtures/mst-check.json', import.meta.url).pathname
 // The image build runs these tests with app/ as its only context, where scripts/ is absent.
 const skip = existsSync(CLI) ? false : 'scripts/ is absent'
-const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' })
+const run = (...a: string[]) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' })
 
 test('keygen -> build -> sign -> verify -> bundle', { skip }, () => {
   const tmp = mkdtempSync(join(tmpdir(), 'ky-'))
@@ -43,7 +42,7 @@ test('keygen -> build -> sign -> verify -> bundle', { skip }, () => {
   assert.equal(run('bundle', cat, join(tmp, 'b.json')).status, 0)
   const b = JSON.parse(readFileSync(join(tmp, 'b.json'), 'utf8'))
   assert.equal(b.index, bytes.toString('utf8'))
-  assert.deepEqual(Object.keys(b.manifests), parseIndex(bytes).index.plugins.map((p) => p.manifest))
+  assert.deepEqual(Object.keys(b.manifests), parseIndex(bytes).index!.plugins.map((p) => p.manifest))
   // loose key file refused
   chmodSync(join(tmp, 'k', keyFile), 0o644)
   const s = run('sign', cat, join(tmp, 'k', keyFile))

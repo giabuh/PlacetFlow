@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The administrator and leader read tools, run against a fake context that answers like the routes and refuses any route the tool did not declare.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { quanTriTools } from '../tools/quan-tri.ts'
 import { allowed } from '../reach.ts'
 import { sees } from '../vai-tro.ts'
+import type { HttpMethod, McpTool, ToolCtx } from '../types.ts'
 
 const by = Object.fromEntries(quanTriTools.map((t) => [t.name, t]))
-const link = (h) => `http://x/#/${h}`
+const link = (h: string) => `http://x/#/${h}`
 // routes: { 'GET /path': body | status }; a call to a route the tool does not declare throws, like the real context.
-const ctx = (tool, routes, seen = []) => {
-  const call = (method) => async (p, body) => {
+const ctx = (tool: McpTool, routes: Record<string, unknown>, seen: Array<[string, string, unknown]> = []) => {
+  const call = (method: HttpMethod) => async (p: string, body?: unknown) => {
     assert.ok(allowed(tool.routes, method, p), `undeclared ${method} ${p}`)
     seen.push([method, p, body])
     const r = routes[`${method} ${p}`]
     return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r }
   }
-  return { link, get: call('GET'), post: call('POST') }
+  return { link, get: call('GET'), post: call('POST') } as unknown as ToolCtx
 }
-const run = (name, args, routes, seen) => by[name].run(args, ctx(by[name], routes, seen))
+const run = (name: string, args: Record<string, unknown>, routes: Record<string, unknown>, seen?: Array<[string, string, unknown]>) => by[name].run(args, ctx(by[name], routes, seen))
 const NO_RIGHT = 'Bạn không có quyền với việc này.'
-const many = (n, f) => Array.from({ length: n }, (_, i) => f(i))
+const many = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
 
 test('the four tools are visible to their roles only', () => {
   assert.deepEqual(Object.keys(by), ['ban_do_lien_thong', 'quy_che', 'quy_trinh_quan_tri', 'mo_ta_quy_trinh'])
@@ -34,7 +34,7 @@ test('ban_do_lien_thong ban-do lists sources and open conflicts with ticket stat
     sources: [{ label: 'Danh bạ nhà cung cấp', department: 'Mua hàng', tep: true, records: 40, linked: 12 }, { label: 'Kế toán', department: 'Tài chính', tep: false, records: 9, linked: 9 }],
     open: [{ id: 1, loai: 'xung-dot', title: 'Dữ liệu lệch: Số điện thoại của Công ty A', unitName: 'Mua hàng', phieu: { ma: 'P-7', trangThai: 'da-gui', quaHan: true } }] } })
   for (const s of ['«Danh bạ nhà cung cấp»', 'tệp', 'đọc trực tiếp', '40 bản ghi, 12 đã nối', 'P-7 da-gui (quá hạn)', 'Mua hàng']) assert.ok(r.text.includes(s), s)
-  assert.equal(r.log.ket, '2')
+  assert.equal(r.log!.ket, '2')
 })
 
 test('ban_do_lien_thong masks a phone number typed into a conflict title', async () => {
@@ -70,12 +70,12 @@ test('ban_do_lien_thong says no right on 403, errors on 500, and shows … còn 
   assert.ok(r.text.includes('… còn 5'))
 })
 
-const clause = (i) => ({ ref: `dieu-${i}`, tieuDe: `Điều ${i}`, noiDung: 'x'.repeat(900), lienKet: [{ quyTrinh: 'tam-ung', trangThai: 'dong-y', tinhTrang: 'khop' }], moPhong: i === 1 })
+const clause = (i: number) => ({ ref: `dieu-${i}`, tieuDe: `Điều ${i}`, noiDung: 'x'.repeat(900), lienKet: [{ quyTrinh: 'tam-ung', trangThai: 'dong-y', tinhTrang: 'khop' }], moPhong: i === 1 })
 
 test('quy_che ds and chi-tiet: clauses, links, and the text cut to 380 under its own label', async () => {
   const l = await run('quy_che', { loai: 'ds' }, { 'GET /api/quy-che': { items: [{ ma: 'chi-tieu', ten: 'Quy chế chi tiêu', phienBan: 2, soDieu: 5, chuaThucThi: 1 }] } })
   assert.ok(l.text.includes('mã: chi-tieu') && l.text.includes('5 điều, 1 chưa thực thi'))
-  const seen = []
+  const seen: Array<[string, string, unknown]> = []
   const d = await run('quy_che', { loai: 'chi-tiet', ma: 'chi-tieu', phienBan: 2 }, { 'GET /api/quy-che/chi-tieu?phienBan=2': { ma: 'chi-tieu', ten: 'Quy chế chi tiêu', phienBan: 2, phienBans: [1, 2], dieu: [clause(1), clause(2)], chuaThucThi: ['dieu-2'] } }, seen)
   for (const s of ['dieu-1', 'tam-ung (dong-y, khop)', 'mô phỏng được', 'Trích từ quy chế', 'chưa thực thi: 1']) assert.ok(d.text.includes(s), s)
   assert.ok(!d.text.includes('x'.repeat(601)) && d.text.includes('x'.repeat(370)) && d.text.includes('…'))
@@ -85,7 +85,7 @@ test('quy_che chi-tiet: five long clauses all fit the quote cut', async () => {
   const d = await run('quy_che', { loai: 'chi-tiet', ma: 'ct' }, { 'GET /api/quy-che/ct': { ma: 'ct', ten: 'Q', phienBan: 1, phienBans: [1], dieu: many(6, (i) => ({ ...clause(i), ref: 'dieu-' + i, noiDung: 'y'.repeat(900) })), chuaThucThi: [] } })
   assert.ok(d.text.includes('dieu-4: ' + 'y'.repeat(100)) && d.text.includes('dieu-4:') && !d.text.includes('y'.repeat(381)))
   const q = d.text.slice(d.text.indexOf('"""'))
-  assert.equal(q.match(/dieu-\d: /g).length, 5)
+  assert.equal(q.match(/dieu-\d: /g)!.length, 5)
   assert.ok(q.includes('dieu-5:') === false && q.length < 2100 && q.trimEnd().endsWith('"""'))
 })
 
@@ -97,7 +97,7 @@ test('quy_che so-sanh lists only the changed clauses with running requests', asy
 test('quy_che mo-phong: form without thayDoi, a POST that is only a simulation, and a 429 as a plain sentence', async () => {
   const form = await run('quy_che', { loai: 'mo-phong', ma: 'ct', ref: 'dieu 1' }, { 'GET /api/quy-che/ct/mo-phong?ref=dieu%201': { ref: 'dieu 1', nam: 2026, levers: ['nguong'], donVi: [{ donVi: 'mkt', ten: 'Marketing', nguong: 5000000, hanMuc: 90000000 }] } })
   assert.ok(form.text.includes('mkt') && form.text.includes('5.000.000') && form.text.includes('thayDoi'))
-  const seen = []
+  const seen: Array<[string, string, unknown]> = []
   const sim = await run('quy_che', { loai: 'mo-phong', ma: 'ct', ref: 'dieu 1', thayDoi: [{ donVi: 'mkt', nguong: 7000000 }] }, { 'POST /api/quy-che/ct/mo-phong': {
     ref: 'dieu 1', nam: 2026, soDeNghi: 12, doiCap: 2, len: 1, ve: 1, tien: 15000000, vuotDinhMuc: 0, theoThang: [{ thang: '2026-03', len: 1, ve: 0 }],
     danhSach: [{ key: 'k', ngay: '2026-03-02', donVi: 'Marketing', noiDung: 'Gọi 0912345678', soTien: 8000000, tu: 'truong-phong', den: 'giam-doc' }] } }, seen)
@@ -113,7 +113,7 @@ test('quy_che says no right on 403, asks for the code, and shows … còn 5 afte
   assert.equal((await run('quy_che', { loai: 'ds' }, { 'GET /api/quy-che': 403 })).text, NO_RIGHT)
   assert.equal((await run('quy_che', { loai: 'mo-phong', ma: 'x', ref: 'd1', thayDoi: [] }, { 'POST /api/quy-che/x/mo-phong': 403 })).text, NO_RIGHT)
   assert.ok((await run('quy_che', { loai: 'chi-tiet' }, {})).text.includes('mã quy chế'))
-  const seen = []
+  const seen: Array<[string, string, unknown]> = []
   assert.ok((await run('quy_che', { loai: 'mo-phong', ma: 'x', thayDoi: [] }, {}, seen)).text.includes('mã điều cần mô phỏng') && seen.length === 0)
   const r = await run('quy_che', { loai: 'ds' }, { 'GET /api/quy-che': { items: many(25, (i) => ({ ma: `m${i}`, ten: 'T', phienBan: 1, soDieu: 1, chuaThucThi: 0 })) } })
   assert.ok(r.text.includes('… còn 5'))
@@ -140,7 +140,7 @@ test('quy_trinh_quan_tri ds, viec-ket without exception text, thay-doi and duong
 })
 
 test('quy_trinh_quan_tri encodes the key, says no right on 403, asks for a key, and cuts to 20 rows', async () => {
-  const seen = []
+  const seen: Array<[string, string, unknown]> = []
   await run('quy_trinh_quan_tri', { loai: 'duong-di', key: 'a/b' }, { 'GET /api/thay-doi/a%2Fb/duong-di': 404 }, seen)
   assert.equal(seen[0][1], '/api/thay-doi/a%2Fb/duong-di')
   assert.equal((await run('quy_trinh_quan_tri', { loai: 'ds' }, { 'GET /api/admin/processes': 403 })).text, NO_RIGHT)

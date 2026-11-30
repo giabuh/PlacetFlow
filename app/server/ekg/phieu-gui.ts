@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Mức 3 "Tự đọc và ghi": a ticket the owner agreed to goes to the receive address IT set for its source, signed as the webhook
 // signs (X-PlacetFlow-Signature over the exact body kept on the ticket) and retried on the chat's schedule. The department's software
 // writes the change itself: 2xx means it took it (PlacetFlow reads the source again at once to check), 409 means it refused it (its
@@ -7,21 +6,45 @@
 import { signature } from '../integrations/webhook.ts'
 import { MAX_ATTEMPTS, retryDelay } from '../integrations/chat-notify.ts'
 import { maPhieu, receiveUrlOk } from './phieu.ts'
+import type { BffTokenFn, EkgLog, ErrorWithDetail, GwFn } from './types.ts'
 
 const TICK_MS = 20_000
 const enc = encodeURIComponent
 
-export function createPhieuGui({ gw, bffToken, fetcher = fetch, log = console, now = Date.now, reread = () => {}, env = process.env }) {
-  const iso = (ms) => new Date(ms).toISOString()
-  const move = (svc, p) => gw(svc, '/data/rpc/phieu_chuyen', { method: 'POST', body: { p } })
-  const patch = (svc, id, body) => gw(svc, `/data/phieu_du_lieu?id=eq.${id}`, { method: 'PATCH', body })
+type DuePhieuRow = {
+  id: number
+  view: string
+  gui_lan: number
+  gui_than: string
+}
 
-  async function send(row, to) {
+type NguonGhiRow = {
+  view: string
+  dia_chi: string | null
+  khoa_bi_mat: string | null
+}
+
+export type PhieuGuiDeps = {
+  gw: GwFn
+  bffToken: BffTokenFn
+  fetcher?: (url: string, init?: RequestInit) => Promise<{ status: number; text: () => Promise<string> }>
+  log?: EkgLog
+  now?: () => number
+  reread?: (view: string) => unknown
+  env?: NodeJS.ProcessEnv
+}
+
+export function createPhieuGui({ gw, bffToken, fetcher = fetch, log = console, now = Date.now, reread = () => {}, env = process.env }: PhieuGuiDeps) {
+  const iso = (ms: number): string => new Date(ms).toISOString()
+  const move = (svc: string, p: Record<string, unknown>): Promise<unknown> => gw(svc, '/data/rpc/phieu_chuyen', { method: 'POST', body: { p } })
+  const patch = (svc: string, id: number, body: Record<string, unknown>): Promise<unknown> => gw(svc, `/data/phieu_du_lieu?id=eq.${id}`, { method: 'PATCH', body })
+
+  async function send(row: DuePhieuRow, to: NguonGhiRow | undefined): Promise<{ status: number; text: () => Promise<string> }> {
     if (!to?.dia_chi || !receiveUrlOk(to.dia_chi, env)) throw new Error('Nguồn chưa có địa chỉ nhận thay đổi hợp lệ')
     return fetcher(to.dia_chi, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-PlacetFlow-Event': 'phieu.thay-doi', 'X-PlacetFlow-Delivery': maPhieu(row.id),
-        'X-PlacetFlow-Signature': signature(to.khoa_bi_mat, row.gui_than) },
+        'X-PlacetFlow-Signature': signature(to.khoa_bi_mat!, row.gui_than) as string },
       body: row.gui_than,
       // A redirect is a failure: the change goes to the address IT set, nothing else.
       redirect: 'manual',
@@ -29,12 +52,12 @@ export function createPhieuGui({ gw, bffToken, fetcher = fetch, log = console, n
     })
   }
 
-  async function flush() {
+  async function flush(): Promise<number> {
     const svc = await bffToken()
-    const due = await gw(svc, `/data/phieu_du_lieu?trang_thai=eq.dang-ap-dung&muc=eq.ghi&gui_sau=lte.${enc(iso(now()))}&select=id,view,gui_lan,gui_than&order=id&limit=20`)
+    const due = await gw(svc, `/data/phieu_du_lieu?trang_thai=eq.dang-ap-dung&muc=eq.ghi&gui_sau=lte.${enc(iso(now()))}&select=id,view,gui_lan,gui_than&order=id&limit=20`) as DuePhieuRow[]
     if (!due.length) return 0
     const views = [...new Set(due.map((r) => r.view))]
-    const dich = new Map((await gw(svc, `/data/nguon_ghi?view=in.(${views.map(enc).join(',')})&select=view,dia_chi,khoa_bi_mat`)).map((d) => [d.view, d]))
+    const dich = new Map((await gw(svc, `/data/nguon_ghi?view=in.(${views.map(enc).join(',')})&select=view,dia_chi,khoa_bi_mat`) as NguonGhiRow[]).map((d) => [d.view, d]))
     for (const row of due) {
       try {
         const res = await send(row, dich.get(row.view))
@@ -52,12 +75,12 @@ export function createPhieuGui({ gw, bffToken, fetcher = fetch, log = console, n
         throw new Error(`HTTP ${res.status}`)
       } catch (e) {
         const attempts = row.gui_lan + 1
-        const gui_loi = String(e.message).slice(0, 300)
+        const gui_loi = String((e as Error).message).slice(0, 300)
         if (attempts >= MAX_ATTEMPTS) {
           await patch(svc, row.id, { gui_lan: attempts, gui_loi })
           await move(svc, { id: row.id, den: 'gui-loi', boi: 'he-thong', ghi_chu: gui_loi })
         } else {
-          await patch(svc, row.id, { gui_lan: attempts, gui_loi, gui_sau: iso(now() + retryDelay(attempts) * 1000) })
+          await patch(svc, row.id, { gui_lan: attempts, gui_loi, gui_sau: iso(now() + (retryDelay(attempts) as number) * 1000) })
         }
       }
     }
@@ -65,15 +88,15 @@ export function createPhieuGui({ gw, bffToken, fetcher = fetch, log = console, n
   }
 
   let busy = false
-  async function tick() {
+  async function tick(): Promise<void> {
     if (busy) return
     busy = true
-    try { await flush() } catch (e) { log.warn({ err: e.message, detail: e.detail }, 'phieu send failed') } finally { busy = false }
+    try { await flush() } catch (e) { log.warn({ err: (e as Error).message, detail: (e as ErrorWithDetail).detail }, 'phieu send failed') } finally { busy = false }
   }
   return { flush, tick }
 }
 
-export function startPhieuGui(deps) {
+export function startPhieuGui(deps: PhieuGuiDeps) {
   const gui = createPhieuGui(deps)
   setInterval(gui.tick, TICK_MS).unref?.()
   return gui

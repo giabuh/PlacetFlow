@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bodySize, portOffset, portLabelReserve, layoutBox, LABEL_H } from '../model/geometry.ts'
+import type { CanvasNode } from '../model/types.ts'
 
-const approval = (n) => ({ kind: 'approval', props: { decisions: ['duyet', 'tu-choi', 'bo-sung'].slice(0, n) }, timer: null })
-const branch = (n) => ({ kind: 'branch', props: { rows: Array.from({ length: n - 1 }, (_, i) => ({ id: `r${i}` })), otherwise: true }, timer: null })
+const approval = (n: number): CanvasNode => ({ kind: 'approval', props: { decisions: ['duyet', 'tu-choi', 'bo-sung'].slice(0, n) }, timer: null } as CanvasNode)
+const branch = (n: number): CanvasNode => ({ kind: 'branch', props: { rows: Array.from({ length: n - 1 }, (_, i) => ({ id: `r${i}` })), otherwise: true }, timer: null } as CanvasNode)
 
 test('bodySize', () => {
-  assert.deepEqual(bodySize({ kind: 'start', props: {}, timer: null }), { w: 88, h: 88 })
-  assert.deepEqual(bodySize({ kind: 'end', props: {}, timer: null }), { w: 64, h: 64 })
-  assert.deepEqual(bodySize({ kind: 'staff', props: {}, timer: null }), { w: 96, h: 96 })
+  assert.deepEqual(bodySize({ kind: 'start', props: {}, timer: null } as CanvasNode), { w: 88, h: 88 })
+  assert.deepEqual(bodySize({ kind: 'end', props: {}, timer: null } as CanvasNode), { w: 64, h: 64 })
+  assert.deepEqual(bodySize({ kind: 'staff', props: {}, timer: null } as CanvasNode), { w: 96, h: 96 })
   assert.deepEqual(bodySize(approval(3)), { w: 96, h: 104 })
   assert.deepEqual(bodySize(branch(5)), { w: 96, h: 164 })
 })

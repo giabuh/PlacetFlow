@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Text to a real PDF with the image's Vietnamese font, so eval fixtures and tests take the real extraction path.
 // Usage: node eval/make-pdf.ts <text-file> > out.pdf
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { PDFDocument } from 'pdf-lib'
+import type { PDFFont } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const SIZE = 11
 const LEADING = 16
 const MARGIN = 50
-const PAGE = [595, 842]
+const PAGE: [number, number] = [595, 842]
 
-function wrap(line, font, width) {
-  const out = []
+function wrap(line: string, font: PDFFont, width: number): string[] {
+  const out: string[] = []
   let current = ''
   for (const word of line.split(' ')) {
     const next = current ? `${current} ${word}` : word
@@ -24,10 +24,10 @@ function wrap(line, font, width) {
   return out
 }
 
-export async function textToPdf(text) {
+export async function textToPdf(text: string): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
-  // Whole font: the subsetter drops glyphs from the pinned Noto Serif (see documents.js).
+  // Whole font: the subsetter drops glyphs from the pinned Noto Serif (see documents.ts).
   const font = await pdf.embedFont(await readFile(FONT_PATH), { subset: false })
   const width = PAGE[0] - 2 * MARGIN
   let page = pdf.addPage(PAGE)

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseXml, dataObjects, startForm, parseLookups, processMeta, screeningConfig, walk } from '../bpmn.ts'
@@ -35,16 +34,16 @@ test('process variables that are not lookups are ignored; malformed lookups are 
 })
 
 test('unreadable XML is a 400', () => {
-  assert.throws(() => parseXml('<a><b></a>'), (e) => e.status === 400)
-  assert.throws(() => parseXml(''), (e) => e.status === 400)
+  assert.throws(() => parseXml('<a><b></a>'), (e: unknown) => (e as { status?: number }).status === 400)
+  assert.throws(() => parseXml(''), (e: unknown) => (e as { status?: number }).status === 400)
 })
 
 test('parse errors read cleanly and text after the root element is rejected', () => {
   assert.throws(() => parseXml('<a><b></a>'),
-    (e) => e.status === 400 && !e.message.includes('[xmldom') && !/[\n\t]/.test(e.message) && !e.message.includes('undefined'))
-  assert.throws(() => parseXml(''), (e) => e.status === 400 && !e.message.includes('undefined'))
-  assert.throws(() => parseXml('<a/>trailing'), (e) => e.status === 400)
-  assert.throws(() => parseXml('<a/><!-- c -->trailing'), (e) => e.status === 400)
+    (e: unknown) => (e as { status?: number }).status === 400 && !(e as Error).message.includes('[xmldom') && !/[\n\t]/.test((e as Error).message) && !(e as Error).message.includes('undefined'))
+  assert.throws(() => parseXml(''), (e: unknown) => (e as { status?: number }).status === 400 && !(e as Error).message.includes('undefined'))
+  assert.throws(() => parseXml('<a/>trailing'), (e: unknown) => (e as { status?: number }).status === 400)
+  assert.throws(() => parseXml('<a/><!-- c -->trailing'), (e: unknown) => (e as { status?: number }).status === 400)
   assert.equal(parseXml('<a/>\n  <!-- c -->\n').documentElement.nodeName, 'a')
 })
 
@@ -63,13 +62,13 @@ test('walk handles very deep nesting without overflowing the stack', () => {
 
 test('the XML declaration is dropped but other processing instructions stay', () => {
   const doc = parseXml('<?xml version="1.0" encoding="UTF-8"?>\n<?foo bar?><a/>')
-  assert.deepEqual([...walk(doc)].filter((n) => n.nodeType === 7).map((n) => n.target), ['foo'])
+  assert.deepEqual([...walk(doc)].filter((n) => n.nodeType === 7).map((n) => (n as ProcessingInstruction).target), ['foo'])
   const bom = parseXml('\uFEFF<?xml version="1.0" encoding="UTF-8"?>\n<a/>')
   assert.deepEqual([...walk(bom)].filter((n) => n.nodeType === 7), [], 'a leading BOM does not hide the declaration')
 })
 
 test('lookups with the same order or the same name are rejected', () => {
-  const rejects = (objects, pattern) => assert.throws(() => parseLookups(objects), (e) => e.status === 400 && pattern.test(e.message))
+  const rejects = (objects: Record<string, unknown>, pattern: RegExp) => assert.throws(() => parseLookups(objects), (e: unknown) => (e as { status?: number }).status === 400 && pattern.test((e as Error).message))
   rejects({ lookup_1_cb: 'can_bo:ma=initiator', lookup_1_dm: 'danh_muc:ma=initiator' }, /trùng thứ tự 1/)
   rejects({ lookup_01_cb: 'can_bo:ma=initiator', lookup_1_dm: 'danh_muc:ma=initiator' }, /trùng thứ tự 1/)
   rejects({ lookup_1_sv: 'students:student_id=initiator', lookup_2_sv: 'han_muc_giay:student_id=initiator' }, /trùng tên "sv"/)
@@ -77,7 +76,7 @@ test('lookups with the same order or the same name are rejected', () => {
 })
 
 test('the start form comes from the none start event of the process', () => {
-  const definitions = (body) => parseXml(`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="x">
+  const definitions = (body: string) => parseXml(`<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="x">
   <process id="p" isExecutable="true">${body}</process>
 </definitions>`)
   const timer = `<startEvent id="timer"><extensionElements><flowable:formProperty id="ghost" type="string"/></extensionElements>

@@ -1,6 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 
 const props = defineProps({
@@ -10,7 +9,7 @@ const props = defineProps({
 const svg = ref('')
 const failed = ref(false)
 const source = decodeURIComponent(props.encoded)
-let observer = null
+let observer: MutationObserver | null = null
 let seq = 0
 
 async function loadMermaid() {

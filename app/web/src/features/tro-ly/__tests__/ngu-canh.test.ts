@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { trang, datTrang, roiTrang, cungTrang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG } from '../ngu-canh.ts'
+import { trang, datTrang, roiTrang, cungTrang, thamSo, chiDuoc, moTaTrang, GOI_Y_TRANG, type PageContextRef } from '../ngu-canh.ts'
 
-const HS = { loai: 'ho-so', id: 'abc', ten: 'Sửa mái che' }
+const HS: PageContextRef = { loai: 'ho-so', id: 'abc', ten: 'Sửa mái che' }
 test('a page sets itself and clears only itself', () => {
   datTrang(HS)
   roiTrang({ loai: 'tong-quan', ky: 30 })

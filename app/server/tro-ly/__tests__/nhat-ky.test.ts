@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createNhatKy, thongKe, KEEP_DAYS, KENH } from '../nhat-ky.ts'
+import type { GwOptions } from '../../infra/platform.ts'
 
 const DAY = 86_400_000
 
 function fakeGw() {
-  const calls = []
-  const gw = async (token, path, opts = {}) => {
+  const calls: Array<{ token: string; path: string; method: string; body: unknown }> = []
+  const gw = async (token: string, path: string, opts: GwOptions & { fail?: boolean } = {}) => {
     calls.push({ token, path, method: opts.method ?? 'GET', body: opts.body })
     if (opts.fail) throw new Error('down')
     if (path === '/data/rpc/tro_ly_xem_duoc') return token === 'leader'
@@ -34,26 +34,26 @@ test('a row is written through the SQL function with the service token, and old 
   assert.equal(calls[1].path, `/data/tro_ly_nhat_ky?at=lt.${new Date(t - KEEP_DAYS * DAY).toISOString()}`)
   t += DAY + 1
   await nk.ghi(row)
-  assert.equal(calls.at(-1).method, 'DELETE', 'the next day deletes again')
+  assert.equal(calls.at(-1)!.method, 'DELETE', 'the next day deletes again')
 })
 
 test('a failed write is logged, never thrown: the answer still reaches the person', async () => {
-  const warned = []
+  const warned: Array<string | undefined> = []
   const nk = createNhatKy({ gw: async () => { throw Object.assign(new Error('down'), { detail: 'x' }) }, bffToken: async () => 'svc',
-    log: { warn: (o, m) => warned.push(m) } })
+    log: { warn: (o: unknown, m?: string) => warned.push(m) } })
   await nk.ghi({ username: 'a' })
   assert.deepEqual(warned, ['tro ly: log row not written'])
 })
 
 test('a failed prune is reported as such: the row itself was written', async () => {
-  const warned = []
-  const calls = []
-  const gw = async (token, path, opts = {}) => {
+  const warned: Array<string | undefined> = []
+  const calls: Array<string | undefined> = []
+  const gw = async (token: string, path: string, opts: GwOptions = {}) => {
     calls.push(opts.method)
     if (opts.method === 'DELETE') throw new Error('down')
     return null
   }
-  const nk = createNhatKy({ gw, bffToken: async () => 'svc', log: { warn: (o, m) => warned.push(m) } })
+  const nk = createNhatKy({ gw, bffToken: async () => 'svc', log: { warn: (o: unknown, m?: string) => warned.push(m) } })
   await nk.ghi({ username: 'a' })
   assert.deepEqual(calls, ['POST', 'DELETE'])
   assert.deepEqual(warned, ['tro ly: old log rows not deleted'])

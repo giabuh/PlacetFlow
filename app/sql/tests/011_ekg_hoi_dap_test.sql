@@ -186,7 +186,7 @@ BEGIN
     = ARRAY['t-rn2', 't-rn1', 't-rn3'], 'sorted by earliest exhaustion first, no-burn last';
   ASSERT (b -> 0 ->> 'ti_le_da_dung')::int = 90, 'used pct from ekg_ngan_sach (approved only)';
   ASSERT (b -> 0 ->> 'so_ngay_den_khi_can')::int = 10, 'days left from ekg_ngan_sach (approved only: 10M / 1M per day)';
-  ASSERT (b -> 0 ->> 'so_ngay_sau_cho')::int = 5, 'days left including pending (5M / 1M per day), matching impact.js';
+  ASSERT (b -> 0 ->> 'so_ngay_sau_cho')::int = 5, 'days left including pending (5M / 1M per day), matching impact.ts';
   ASSERT NOT (b -> 1 ? 'so_ngay_sau_cho'), 'unit without pending omits so_ngay_sau_cho';
   ASSERT (b -> 2 ->> 'so_ngay_den_khi_can')::int = -1, 'no recent burn is -1';
 END $$;

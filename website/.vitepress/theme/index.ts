@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
+import type { Theme } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import DocsHome from './DocsHome.vue'
 import MermaidDiagram from './MermaidDiagram.vue'
@@ -11,4 +11,4 @@ export default {
     app.component('DocsHome', DocsHome)
     app.component('MermaidDiagram', MermaidDiagram)
   },
-}
+} satisfies Theme

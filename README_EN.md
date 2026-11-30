@@ -82,7 +82,7 @@ Details: [Architecture & 4 DX-OS Principles](docs/ARCHITECTURE.md#bốn-nguyên-
 
 ## Quick Start
 
-**Requirements:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB with local Ollama), 5 GB disk, `curl`, `jq`, Node.js 22+. Preflight check: `./scripts/doctor.sh`.
+**Requirements:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB with local Ollama), 5 GB disk, `curl`, `jq`, Node.js 22.18+. Preflight check: `./scripts/doctor.sh`.
 
 ```bash
 git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
@@ -123,7 +123,7 @@ Open **[http://localhost:9080](http://localhost:9080)** (demo account password i
 | **Tier 1 — Identity & Gateway** | Keycloak 26, Apache APISIX 3.11 | SSO, passkey MFA, zero-trust JWT verification, separated user/BFF/plugin identities ([0001](docs/adr/0001-keycloak.md), [0002](docs/adr/0002-apisix.md)) |
 | **Tier 1 — Data & Storage** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, row-level security (RLS), SHA-256 ledger, S3-compatible object storage ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
 | **Tier 1 — Workflow & Chat** | Flowable REST 7.1, Mattermost 12 *(optional)* | BPMN 2.0, DMN 1.3, `external-worker` queue for plugins, overdue reminders ([0005](docs/adr/0005-flowable.md)) |
-| **Tier 2 — App & Local AI** | Vue 3, Tailwind CSS 4, Node.js 22, Fastify 5, Ollama `qwen3:4b-instruct` | Web portal, visual canvas, BFF, Black Box, EKG, PDF/QR, on-premise AI ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
+| **Tier 2 — App & Local AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web portal, visual canvas, BFF running `.ts`/`.mts` natively on Node 22.18+, Black Box, EKG, PDF/QR, on-premise AI ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
 
 ## Repository Layout & Common Commands
 
@@ -131,10 +131,10 @@ Open **[http://localhost:9080](http://localhost:9080)** (demo account password i
 PlacetFlow/
 ├── app/               # Tier 2: Fastify BFF (server/), Vue 3 (web/), domain packs (goi/), BPMN/DMN (processes/), SQL (sql/), AI evals (eval/)
 ├── platform/          # Tier 1: Keycloak, APISIX, PostgreSQL
-├── plugins/           # Out-of-process plugins: mst-check (Python), mau-node (Node.js)
+├── plugins/           # Out-of-process plugins: mst-check (Python), mau-node (Node.js / TypeScript)
 ├── catalog/           # Official Ed25519-signed plugin catalog
 ├── website/           # VitePress documentation portal (GitHub Pages)
-├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mjs, third-party.mjs
+├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mts, third-party.mts
 ├── docs/              # Documentation, ADRs (0001–0014), JSON Schema & OpenAPI (schema/)
 └── docker-compose.yml # Tier 1 stack (app/compose.yml adds Tier 2)
 ```
@@ -146,6 +146,7 @@ PlacetFlow/
 ./scripts/e2e-plugin.sh         # plugin lifecycle & broker end-to-end suite
 ./scripts/reset-demo.sh         # reset sample data (keeps local AI models)
 cd app && npm test              # unit, parity, design, and governance tests
+cd app && npm run typecheck     # strict TypeScript check (app, scripts, plugins)
 docker compose down             # stop the stack
 ```
 

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { PDFDocument, PDFName } from 'pdf-lib'
+import type { PDFDict, PDFRawStream } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { renderCertificate, renderDocument, renderRecord, fitOrgName, verifyUrl, footerText, sha256Hex, formatDate, formatDateTime } from '../documents.ts'
+import type { FontLike, RecordInput, RenderDocumentCtx } from '../types.ts'
 import { extractInWorker } from '../../infra/pdftext.ts'
 
 const fontPath = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
@@ -58,7 +59,7 @@ test('GET /healthz answers 200 {"ok":true} without authentication or version/con
 
 test('trustProxy: 1 uses only the last hop added by APISIX for rate limiting on /public/verify', async (t) => {
   const { buildApp } = await import('../../index.ts')
-  const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async () => ({ status: 'khong-ton-tai' }) })
+  const app = await buildApp({ logger: false, bffToken: async () => 'svc', gw: async <T = unknown>() => ({ status: 'khong-ton-tai' }) as T })
   t.after(() => app.close())
   // Spoofing the first X-Forwarded-For entry must not bypass the 30/min limit for real client 10.0.0.5 (last hop before APISIX).
   for (let i = 1; i <= 30; i++) {
@@ -141,10 +142,10 @@ test('every template embeds the whole font files, not a subset', { skip }, async
       purpose: 'Làm vé tháng', approvedBy: 'canbo.ctsv' })
     const pdf = await PDFDocument.load(bytes)
     // pdf-lib writes no /Length1, so inflate each /FontFile2 stream and measure the font program itself.
-    const lengths = []
+    const lengths: number[] = []
     for (const [, obj] of pdf.context.enumerateIndirectObjects()) {
-      const file = obj.get?.(PDFName.of('FontFile2'))
-      if (file) lengths.push(inflateSync(pdf.context.lookup(file).contents).length)
+      const file = (obj as PDFDict).get?.(PDFName.of('FontFile2'))
+      if (file) lengths.push(inflateSync((pdf.context.lookup(file) as PDFRawStream).contents).length)
     }
     assert.ok(lengths.length >= 2, `${template}: found ${lengths.length} embedded font files`)
     for (const l of lengths) {
@@ -165,7 +166,7 @@ const boldFont = async () => {
 
 const WIDTH = 595.28 - 2 * 64
 
-const assertFits = (font, name, { size, lines }) => {
+const assertFits = (font: FontLike, name: string, { size, lines }: { size: number; lines: string[] }) => {
   assert.ok(lines.length <= 2)
   assert.ok(lines.every((l) => font.widthOfTextAtSize(l, size) <= WIDTH))
   assert.equal(lines.join(''), name, 'no letter lost')
@@ -191,13 +192,13 @@ test('no name loses a letter, however wide: the size gives way with no floor', {
 })
 
 test('two lines are not enough if a single letter is wider than the line', () => {
-  const font = { widthOfTextAtSize: (text, size) => [...text].length * size * 100 }
+  const font: FontLike = { widthOfTextAtSize: (text, size) => [...text].length * size * 100 }
   const fit = fitOrgName('AB', font, WIDTH)
   assert.ok(fit.size * 100 <= WIDTH, `size ${fit.size}`)
   assert.equal(fit.lines.join(''), 'AB')
 })
 
-const paperText = async (over) => (await extractInWorker(await renderRecord({ ...record, title: 'PHIẾU', ...over }))).replace(/\s+/g, ' ')
+const paperText = async (over: Partial<RecordInput>) => (await extractInWorker(await renderRecord({ ...record, title: 'PHIẾU', ...over }))).replace(/\s+/g, ' ')
 
 test('the record prints the name it was given, and the national header unless switched off', { skip }, async () => {
   const on = await paperText({ orgName: 'Công ty Thử Nghiệm' })
@@ -207,7 +208,7 @@ test('the record prints the name it was given, and the national header unless sw
 })
 
 test('the approval slip names the requester, their unit and the approvers, and no longer prints the budget left', { skip }, async () => {
-  const slip = async (over) => (await extractInWorker(await renderDocument('phieu-phe-duyet', { ...record, ...over }))).replace(/\s+/g, ' ')
+  const slip = async (over: Partial<RenderDocumentCtx>) => (await extractInWorker(await renderDocument('phieu-phe-duyet', { ...record, ...over }))).replace(/\s+/g, ' ')
   const named = await slip({ requester: { id: 'nv.hcth', name: 'Lê Văn Bình', unit: 'Hành chính' },
     trail: record.trail.map((s) => ({ ...s, byName: 'Trần Thu Hà' })) })
   assert.match(named, /Người đề nghị: Lê Văn Bình \(nv\.hcth\)/)

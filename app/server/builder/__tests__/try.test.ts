@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,13 +9,15 @@ import { validateBpmn } from '../../workflow/validate.ts'
 import { parseXml } from '../../workflow/bpmn.ts'
 import { flowGraph, planSteps } from '../../workflow/progress.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
+import type { GwOptions } from '../../infra/platform.ts'
+import type { ProcessSpec, TryVariable } from '../types.ts'
 
-const load = (path) => normalizeSpec(JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')))
+const load = (path: string) => normalizeSpec(JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')))
 const company = () => load('../../../examples/specs/company.json')
 const budget = () => load('../../../processes/specs/duyet-to-trinh.json')
 const syllabus = () => load('../../../processes/specs/duyet-de-cuong.json')
 const minimal = () => load('../../../examples/specs/minimal.json')
-const vars = (list) => Object.fromEntries(list.map((v) => [v.name, v.value]))
+const vars = (list: TryVariable[]) => Object.fromEntries(list.map((v) => [v.name, v.value]))
 const silent = { info() {}, warn() {}, error() {} }
 
 const ROW = { cb_found: true, cb_ma_cb: 'a', cb_ho_ten: 'b', cb_don_vi: 'c', cb_bo_mon: 'd', cb_chuc_vu: 'e', cb_nhom_truong_don_vi: 'f' }
@@ -26,7 +27,7 @@ test('variables: fields typed by kind, initiator always the caller, every regist
   assert.deepEqual([errors, defaults], [[], []])
   const v = vars(variables)
   assert.deepEqual([v.initiator, v.muc1, v.cb_found, v.cb_nhom_truong_don_vi], ['toi', 5, true, 'f'])
-  assert.equal(variables.find((x) => x.name === 'muc1').type, 'long')
+  assert.equal(variables.find((x) => x.name === 'muc1')!.type, 'long')
 })
 
 test('variables: a missing field, an enum value that does not exist, and an unanswered lookup each answer on their own field', () => {
@@ -52,7 +53,7 @@ test('variables: a row the route read decides found, over anything typed', () =>
 })
 
 test('steps: skip on onlyIf, stop at issuing after an escalateIf that does not match, a groupFrom step shows the group', () => {
-  const ids = (spec, v) => trySteps(spec, v).map((s) => s.id)
+  const ids = (spec: ProcessSpec, v: Record<string, unknown>) => trySteps(spec, v).map((s) => s.id)
   assert.deepEqual(ids(budget(), { capDuyet: 'truong-phong', cb_nhom_truong_don_vi: 'tp-x' }), ['tpReview', 'issue'])
   assert.deepEqual(ids(budget(), { capDuyet: 'ban-giam-doc' }), ['bgdReview', 'issue'])
   assert.deepEqual(ids(company(), { cb_found: true }), ['buoc1Review', 'issue'])
@@ -66,8 +67,8 @@ test('steps: skip on onlyIf, stop at issuing after an escalateIf that does not m
 test('T13 steps: a listed escalateIf goes on at any of its levels and stops at the others', () => {
   const s = budget()
   delete s.approvals[0].onlyIf
-  s.approvals[0].escalateIf.value = ['ban-giam-doc', 'truong-phong']
-  const ids = (v) => trySteps(s, v).map((x) => x.id)
+  s.approvals[0].escalateIf!.value = ['ban-giam-doc', 'truong-phong']
+  const ids = (v: Record<string, unknown>) => trySteps(s, v).map((x) => x.id)
   assert.deepEqual(ids({ capDuyet: 'truong-phong' }), ['tpReview', 'bgdReview', 'issue'])
   assert.deepEqual(ids({ capDuyet: 'ban-giam-doc' }), ['tpReview', 'bgdReview', 'issue'])
   assert.deepEqual(ids({ capDuyet: 'khac' }), ['tpReview', 'issue'])
@@ -85,14 +86,14 @@ test('steps are a subset of the review and issue nodes of the built graph, in gr
   }
 })
 
-function fakeDmn(failExecute) {
-  const calls = []
-  const gw = async (_svc, path, opts = {}) => {
+function fakeDmn(failExecute?: string) {
+  const calls: Array<[string, string, GwOptions]> = []
+  const gw = async (_svc: string, path: string, opts: GwOptions = {}) => {
     calls.push([opts.method ?? 'GET', path, opts])
     if (path === '/workflow-dmn/dmn-repository/deployments' && opts.method === 'POST') return { id: `dep${calls.length}` }
     if (path === '/workflow-dmn/dmn-rule/execute') {
       if (failExecute) throw Object.assign(new Error('x'), { detail: failExecute })
-      return { resultVariables: opts.body.decisionKey.endsWith('_capDuyet') ? [[{ name: 'capDuyet', value: 'truong-phong' }, { name: 'lyDoChuyenCap', value: '' }]] : [[{ name: 'reason', value: 'Lý do' }]] }
+      return { resultVariables: (opts.body as { decisionKey: string }).decisionKey.endsWith('_capDuyet') ? [[{ name: 'capDuyet', value: 'truong-phong' }, { name: 'lyDoChuyenCap', value: '' }]] : [[{ name: 'reason', value: 'Lý do' }]] }
     }
     if (opts.method === 'DELETE') return null
     throw new Error(`Unexpected ${path}`)
@@ -104,25 +105,25 @@ test('a draft table is deployed alone under a random valid key, run with every i
   const spec = budget()
   const built = build(spec, SOURCES)
   const { gw, calls } = fakeDmn()
-  const inputs = [{ name: 'x', type: 'string', value: 'y' }]
+  const inputs: TryVariable[] = [{ name: 'x', type: 'string', value: 'y' }]
   const out = await runDrafts(gw, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), inputs, silent)
   assert.deepEqual(out, { dieuKien: [{ reason: 'Lý do' }], capDuyet: [{ capDuyet: 'truong-phong', lyDoChuyenCap: '' }] })
   const posts = calls.filter(([m, p]) => m === 'POST' && p.endsWith('/deployments'))
   assert.equal(posts.length, 2, 'one deployment per table')
-  const names = posts.map(([, , o]) => [...o.form.values()][0].name)
+  const names = posts.map(([, , o]) => ([...(o.form as FormData).values()][0] as File).name)
   for (const n of names) assert.match(n, /^nhap_[0-9a-f]{32}_(dieuKien|capDuyet)\.dmn$/)
-  const executed = calls.filter(([, p]) => p.endsWith('/execute')).map(([, , o]) => o.body)
+  const executed = calls.filter(([, p]) => p.endsWith('/execute')).map(([, , o]) => o.body as { decisionKey: string; inputVariables: TryVariable[] })
   assert.match(executed[0].decisionKey, /^nhap_[0-9a-f]{32}_dieuKien$/)
   assert.deepEqual(executed[0].inputVariables, inputs)
   assert.equal(calls.filter(([m]) => m === 'DELETE').length, 2)
-  const xml = await [...posts[0][2].form.values()][0].text()
+  const xml = await ([...(posts[0][2].form as FormData).values()][0] as File).text()
   assert.match(xml, /^<definitions /, 'no comment before the root, or Flowable picks the wrong schema')
 })
 
 test('a failed run still deletes what it deployed, and a deleted draft reads as a plain message', async () => {
   const built = build(budget(), SOURCES)
   const { gw, calls } = fakeDmn('POST /workflow-dmn/dmn-rule/execute -> 400 {"exception":"No decision found for key: nhap_x."}')
-  await assert.rejects(runDrafts(gw, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent), (e) => e.status === 409 && /chạy thử lại/.test(e.message))
+  await assert.rejects(runDrafts(gw, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent), (e: { status?: number; message?: string }) => e.status === 409 && /chạy thử lại/.test(e.message!))
   assert.equal(calls.filter(([m]) => m === 'DELETE').length, 1)
 })
 
@@ -130,8 +131,8 @@ test('cleanup deletes only exact draft names older than 10 minutes', async () =>
   const hex = 'a'.repeat(32)
   const now = Date.parse('2026-11-02T10:00:00Z')
   const old = '2026-11-02T09:00:00Z'
-  const deleted = []
-  const gw = async (_s, path, opts = {}) => {
+  const deleted: Array<string | undefined> = []
+  const gw = async (_s: string, path: string, opts: GwOptions = {}) => {
     if (opts.method === 'DELETE') { deleted.push(path.split('/').at(-1)); return null }
     return { data: [{ id: 'keep1', name: 'nhap_kho.dmn', deploymentTime: old }, { id: 'keep2', name: `nhap_${hex}_khac.dmn`, deploymentTime: old }, { id: 'keep3', name: `nhap_${hex}_dieuKien.dmn`, deploymentTime: '2026-11-02T09:55:00Z' },
       { id: 'keep4', name: `xnhap_${hex}_dieuKien.dmn`, deploymentTime: old }, { id: 'keep5', name: `nhap_${hex}_dieuKien.dmn`, deploymentTime: 'khong-phai-ngay' }, { id: 'gone1', name: `nhap_${hex}_dieuKien.dmn`, deploymentTime: old }, { id: 'gone2', name: `nhap_${hex}_capDuyet.dmn`, deploymentTime: old }] }
@@ -143,9 +144,9 @@ test('cleanup deletes only exact draft names older than 10 minutes', async () =>
 test('cleanup: one failed delete is logged and does not stop the others', async () => {
   const hex = 'a'.repeat(32)
   const old = '2026-11-02T09:00:00Z'
-  const deleted = []
-  const warned = []
-  const gw = async (_s, path, opts = {}) => {
+  const deleted: Array<string | undefined> = []
+  const warned: unknown[] = []
+  const gw = async (_s: string, path: string, opts: GwOptions = {}) => {
     if (opts.method !== 'DELETE') return { data: [{ id: 'bad', name: `nhap_${hex}_dieuKien.dmn`, deploymentTime: old }, { id: 'good', name: `nhap_${hex}_capDuyet.dmn`, deploymentTime: old }] }
     if (path.endsWith('/bad')) throw new Error('flowable down')
     deleted.push(path.split('/').at(-1))
@@ -155,33 +156,33 @@ test('cleanup: one failed delete is logged and does not stop the others', async 
   assert.deepEqual([deleted, warned], [['good'], ['bad']])
 })
 
-const never = () => new Promise(() => {})
+const never = (): Promise<never> => new Promise(() => {})
 
 test('a draft call that never answers is given up on, and the table is still deleted', async () => {
   const built = build(budget(), SOURCES)
-  const calls = []
-  const gw = async (_s, path, opts = {}) => {
+  const calls: string[] = []
+  const gw = async (_s: string, path: string, opts: GwOptions = {}) => {
     calls.push(opts.method ?? 'GET')
     if (path === '/workflow-dmn/dmn-rule/execute') return never()
     if (opts.method === 'DELETE') return null
     return { id: `dep${calls.length}` }
   }
-  await assert.rejects(runDrafts(gw, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent, { timeoutMs: 20 }), (e) => e.status === 504 && /không trả lời/.test(e.message))
+  await assert.rejects(runDrafts(gw, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent, { timeoutMs: 20 }), (e: { status?: number; message?: string }) => e.status === 504 && /không trả lời/.test(e.message!))
   assert.deepEqual(calls, ['POST', 'POST', 'DELETE'])
 })
 
 test('a draft deployment that never answers is given up on', async () => {
   const built = build(budget(), SOURCES)
-  await assert.rejects(runDrafts(never, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent, { timeoutMs: 20 }), (e) => e.status === 504)
+  await assert.rejects(runDrafts(never, 's', built.dmns, validateBpmn(built.bpmn, SOURCES), [], silent, { timeoutMs: 20 }), (e: { status?: number }) => e.status === 504)
 })
 
 test('a stuck delete does not hold the other one, and the answer still comes', async () => {
   const built = build(budget(), SOURCES)
   assert.equal(Object.keys(built.dmns).length, 2)
-  const deleted = []
-  const warned = []
+  const deleted: Array<string | undefined> = []
+  const warned: unknown[] = []
   let n = 0
-  const gw = async (_s, path, opts = {}) => {
+  const gw = async (_s: string, path: string, opts: GwOptions = {}) => {
     if (opts.method === 'DELETE') { deleted.push(path.split('/').at(-1)); return deleted.length === 1 ? never() : null }
     if (path === '/workflow-dmn/dmn-rule/execute') return { resultVariables: [] }
     return { id: `dep${++n}` }
@@ -192,9 +193,9 @@ test('a stuck delete does not hold the other one, and the answer still comes', a
 
 test('cleanup later: a failed listing is retried, logged each time, with a fresh token', async () => {
   let listed = 0
-  const tokens = []
-  const warned = []
-  const gw = async (svc) => {
+  const tokens: string[] = []
+  const warned: unknown[] = []
+  const gw = async (svc: string) => {
     tokens.push(svc)
     if (++listed < 3) throw new Error('flowable not up')
     return { data: [] }
@@ -205,7 +206,7 @@ test('cleanup later: a failed listing is retried, logged each time, with a fresh
 })
 
 test('cleanup later: stops after its tries and never rejects, whether the listing fails, hangs or the token fails', async () => {
-  const warned = []
+  const warned: number[] = []
   const log = { ...silent, warn: () => warned.push(1) }
   let listed = 0
   await cleanupDraftsLater(async () => { listed++; throw new Error('down') }, async () => 's', log, { tries: 3, waitMs: 1 })
@@ -234,8 +235,8 @@ test('cleanup also deletes single-table drafts t1-t9 but not t10 or other suffix
   const hex = 'b'.repeat(32)
   const now = Date.parse('2026-11-02T10:00:00Z')
   const old = '2026-11-02T09:00:00Z'
-  const deleted = []
-  const gw = async (_s, path, opts = {}) => {
+  const deleted: Array<string | undefined> = []
+  const gw = async (_s: string, path: string, opts: GwOptions = {}) => {
     if (opts.method === 'DELETE') { deleted.push(path.split('/').at(-1)); return null }
     return { data: [...['t3', 't10', 'x', 'dieuKien', 'capDuyet'].map((r) => ({ id: r, name: `nhap_${hex}_${r}.dmn`, deploymentTime: old })),
       { id: 'recent', name: `nhap_${hex}_t3.dmn`, deploymentTime: '2026-11-02T09:55:00Z' }] }

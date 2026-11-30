@@ -1,29 +1,34 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- A rule table to read, not to edit: its name, what it works out, and one row per rule. Clickable in the popup (a row picks that rule). -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed } from 'vue'
+import { computed, type PropType } from 'vue'
 import { rulesOf } from '../model/sentences.ts'
-import { isReasons, outLabel, outputsOf, restIndex, resultOf } from '../model/rule-view.ts'
+import { isReasons, outLabel, outputsOf, restIndex, resultOf, type RuleViewOutput } from '../model/rule-view.ts'
+import type { CanvasTable, PlainRule } from '../model/types.ts'
 
-const props = defineProps({ table: { type: Object, required: true }, labelOf: { type: Function, default: null }, clickable: { type: Boolean, default: false }, nameOf: { type: Function, default: null } })
+const props = defineProps({
+  table: { type: Object as PropType<CanvasTable>, required: true },
+  labelOf: { type: Function as PropType<((id: string) => string) | null>, default: null },
+  clickable: { type: Boolean, default: false },
+  nameOf: { type: Function as PropType<((varId: string, code: unknown) => string) | null>, default: null }
+})
 const emit = defineEmits(['pick'])
-const SYMBOL = { '==': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' }
+const SYMBOL: Record<string, string> = { '==': '=', '!=': '≠', '>': '>', '<': '<', '>=': '≥', '<=': '≤' }
 const reasons = computed(() => isReasons(props.table))
 const rules = computed(() => rulesOf(props.table))
-const label = (id) => (props.labelOf ? props.labelOf(id) : id)
+const label = (id: string) => (props.labelOf ? props.labelOf(id) : id)
 const vars = computed(() => props.table.inputs.map((i) => i.var))
 const outs = computed(() => outputsOf(props.table))
 const restAt = computed(() => restIndex(props.table, rules.value))
-const value = (v) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'Đúng' : v === false ? 'Sai' : `"${v}"`)
-function cell(rule, id) {
+const value = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('vi-VN') : v === true ? 'Đúng' : v === false ? 'Sai' : `"${v}"`)
+function cell(rule: PlainRule, id: string) {
   const c = rule.when.find((x) => x.var === id)
   if (!c) return ''
   if ('raw' in c) return c.raw
-  return `${SYMBOL[c.op]} ${'ref' in c ? label(c.ref) : value(typeof c.value === 'string' && props.nameOf ? props.nameOf(c.var, c.value) : c.value)}`
+  return `${SYMBOL[c.op!]} ${'ref' in c ? label(c.ref!) : value(typeof c.value === 'string' && props.nameOf ? props.nameOf(c.var, c.value) : c.value)}`
 }
 // A value-table result reads by its name (valueOf = valueNamer), never the stored code.
-const result = (rule, o) => resultOf(rule, o, label, props.nameOf)
+const result = (rule: PlainRule, o: RuleViewOutput) => resultOf(rule, o, label, props.nameOf as ((name: string, raw: unknown) => string) | undefined)
 // With no condition column at all, one column still says "any" / "the rest".
 const bare = computed(() => !vars.value.length)
 </script>

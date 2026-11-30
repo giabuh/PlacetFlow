@@ -7,14 +7,15 @@
      itself: a table never shrinks below its content, so on its own it would widen a narrow page.
      All zeros: a sentence replaces the chart. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, ref } from 'vue'
+import { computed, ref, type PropType } from 'vue'
 import { date } from '../core/format.ts'
 import { valueTicks, dayTicks } from './chart-scale.ts'
 
+type ChartSeries = { id: string; label: string; values?: number[] }
+
 const props = defineProps({
-  labels: { type: Array, required: true },
-  series: { type: Array, required: true },
+  labels: { type: Array as PropType<string[]>, required: true },
+  series: { type: Array as PropType<ChartSeries[]>, required: true },
   ariaLabel: { type: String, required: true },
 })
 
@@ -28,7 +29,7 @@ const DOT = ['bg-blue', 'bg-green']
 
 const days = computed(() => props.labels.length)
 const lines = computed(() => props.series.slice(0, 2).map((s, i) => {
-  const values = props.labels.map((_, d) => (Number.isFinite(s.values?.[d]) ? s.values[d] : 0))
+  const values = props.labels.map((_, d) => (Number.isFinite(s.values?.[d]) ? s.values![d] : 0))
   return { id: s.id, label: s.label, values, total: values.reduce((a, b) => a + b, 0), index: i }
 }))
 const peak = computed(() => Math.max(0, ...lines.value.flatMap((l) => l.values)))
@@ -36,12 +37,12 @@ const peak = computed(() => Math.max(0, ...lines.value.flatMap((l) => l.values))
 const hasData = computed(() => days.value >= 2 && peak.value > 0)
 
 const plotHeight = H - PAD_TOP - PAD_BOTTOM
-const xOf = (d) => PAD_X + (d * (W - 2 * PAD_X)) / (days.value - 1)
+const xOf = (d: number) => PAD_X + (d * (W - 2 * PAD_X)) / (days.value - 1)
 const marks = computed(() => valueTicks(peak.value))
-const top = computed(() => marks.value.at(-1))
-const yOf = (v) => PAD_TOP + plotHeight - (v / top.value) * plotHeight
-const round = (n) => Math.round(n * 10) / 10
-const pct = (n, of) => `${round((n / of) * 100)}%`
+const top = computed(() => marks.value.at(-1)!)
+const yOf = (v: number) => PAD_TOP + plotHeight - (v / top.value) * plotHeight
+const round = (n: number) => Math.round(n * 10) / 10
+const pct = (n: number, of: number) => `${round((n / of) * 100)}%`
 
 const grid = computed(() => marks.value.map((v) => ({ v, y: round(yOf(v)) })))
 const paths = computed(() => (hasData.value ? lines.value.map((l) => {
@@ -62,25 +63,25 @@ const ticks = computed(() => {
 const points = computed(() => (days.value <= 31 ? lines.value.flatMap((l) => l.values.map((v, d) => ({ key: `${l.id}-${d}`, d, i: l.index, v }))) : []))
 
 // The day under the pointer or picked with the arrow keys.
-const hover = ref(null)
-function point(e) {
-  const r = e.currentTarget.getBoundingClientRect()
+const hover = ref<number | null>(null)
+function point(e: PointerEvent) {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
   hover.value = Math.max(0, Math.min(days.value - 1, Math.round(((e.clientX - r.left) / r.width) * (days.value - 1))))
 }
-function step(e) {
-  const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+function step(e: KeyboardEvent) {
+  const by = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number | undefined>)[e.key]
   if (e.key === 'Escape') hover.value = null
   if (!by) return
   e.preventDefault()
   hover.value = Math.max(0, Math.min(days.value - 1, (hover.value ?? (by > 0 ? -1 : days.value)) + by))
 }
 
-function dayMonth(iso) {
+function dayMonth(iso: string) {
   const [, month, day] = String(iso).split('-')
   return day && month ? `${day}/${month}` : String(iso)
 }
 // A YYYY-MM-DD label as dd/mm/yyyy; a label that is not a date is shown as it is.
-const fullDay = (iso) => date(iso) || String(iso)
+const fullDay = (iso: string) => date(iso) || String(iso)
 </script>
 
 <template>

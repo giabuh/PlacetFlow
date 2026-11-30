@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The system administrator's read tools, run against a fake context that answers like the routes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { heThongTools } from '../tools/he-thong.ts'
 import { allowed } from '../reach.ts'
 import { sees } from '../vai-tro.ts'
+import type { ToolCtx } from '../types.ts'
 
 const by = Object.fromEntries(heThongTools.map((t) => [t.name, t]))
-const ctx = (routes, roles = ['quan-tri-he-thong']) => ({ user: { roles }, get: async (p) => { const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } } })
+const ctx = (routes: Record<string, unknown>, roles = ['quan-tri-he-thong']): ToolCtx => ({ user: { roles }, get: async (p: string) => { const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } } }) as unknown as ToolCtx
 const admin = ['quan-tri-he-thong']
 
 test('every route a tool calls is declared', async () => {
-  const seen = []
-  const spy = { user: { roles: admin }, get: async (p) => { seen.push(p); return { status: 200, body: { rows: [], entries: [] } } } }
+  const seen: string[] = []
+  const spy = { user: { roles: admin }, get: async (p: string) => { seen.push(p); return { status: 200, body: { rows: [], entries: [] } } } } as unknown as ToolCtx
   for (const t of heThongTools) { seen.length = 0; await t.run({ loai: 'nguoi', q: 'a b' }, spy); for (const p of seen) assert.ok(allowed(t.routes, 'GET', p), `${t.name} ${p}`) }
   for (const loai of ['don-vi', 'vai-tro']) { seen.length = 0; await by.nguoi_va_don_vi.run({ loai }, spy); for (const p of seen) assert.ok(allowed(by.nguoi_va_don_vi.routes, 'GET', p), p) }
   assert.ok(allowed(by.nguoi_va_don_vi.routes, 'GET', '/api/users?q=a%20b'))
@@ -31,7 +31,7 @@ const status = { services: [{ id: 'identity', label: 'Định danh (Keycloak)', 
 test('suc_khoe_he_thong shows each service, the outbox and the webhook', async () => {
   const r = await by.suc_khoe_he_thong.run({}, ctx({ '/api/admin/status': status }))
   for (const s of ['Định danh', 'ổn', '12 ms', 'lỗi', 'Đang tải model qwen3', 'chờ 2', 'đối soát 1', 'Webhook: bật', 'chờ gửi 3']) assert.ok(r.text.includes(s), s)
-  assert.equal(r.log.ket, '1 lỗi')
+  assert.equal(r.log!.ket, '1 lỗi')
 })
 
 test('suc_khoe_he_thong: 403 is a plain sentence, 500 an error, an e-mail in a note is masked', async () => {
@@ -41,7 +41,7 @@ test('suc_khoe_he_thong: 403 is a plain sentence, 500 an error, an e-mail in a n
   assert.ok(!r.text.includes('ops@congty.vn') && r.text.includes('….vn'))
 })
 
-const user = (n, o = {}) => ({ id: `kc-${n}`, username: `nv${n}`, firstName: 'An', lastName: 'Nguyễn', email: `nv${n}@congty.vn`, enabled: true, roles: ['nhan-vien'], unit: 'kd', title: 'Chuyên viên', ...o })
+const user = (n: number, o: Record<string, unknown> = {}) => ({ id: `kc-${n}`, username: `nv${n}`, firstName: 'An', lastName: 'Nguyễn', email: `nv${n}@congty.vn`, enabled: true, roles: ['nhan-vien'], unit: 'kd', title: 'Chuyên viên', ...o })
 const roles = [{ ma: 'nhan-vien', ten: 'Nhân viên', phong_ban: '' }, { ma: 'quan-tri-he-thong', ten: 'Quản trị hệ thống' }]
 
 test('nguoi_va_don_vi nguoi prints names, unit and role labels but never e-mail or id', async () => {
@@ -77,7 +77,7 @@ test('nguoi_va_don_vi: anyone reads role labels, but not people or units', async
   assert.ok((await by.nguoi_va_don_vi.run({}, ctx({ '/api/roles': many }, ['nhan-vien']))).text.includes('… còn 5'))
 })
 
-const plugin = (n, o = {}) => ({ id: `pl-${n}`, version: '1.2.0', enabled: true, installed_by: 'qtht', source: { kind: 'catalog', url: 'https://cat.example/index.json' }, config_value: 'S3CR3T-VALUE', secret: 'S3CR3T-CLIENT',
+const plugin = (n: number, o: Record<string, unknown> = {}) => ({ id: `pl-${n}`, version: '1.2.0', enabled: true, installed_by: 'qtht', source: { kind: 'catalog', url: 'https://cat.example/index.json' }, config_value: 'S3CR3T-VALUE', secret: 'S3CR3T-CLIENT',
   manifest: { id: `pl-${n}`, title: `Plugin ${n}`, reads: [{ id: 'mst' }], writes: [{ id: 'ten' }], egress: ['api.example.vn'], config: [{ id: 'token', label: 'Mã', value: 'S3CR3T-VALUE' }] },
   usedBy: ['tam-ung'], runs: [{ outcome: 'failed', process_instance_id: 'p-77', inputs: { mst: '0123456789' }, message: 'boom 0912345678' }, { outcome: 'done' }], revokedRuns: null, ...o })
 

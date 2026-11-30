@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 
 // UiDialog teleports, which leaves no text in a server render, so `inline` renders the dialog's body alone.
-const dialog = (props) => renderSfc('features/canvas/components/DeployDialog.vue', { inline: true, open: true, running: 0, renamed: false, overwrites: null, error: '', ...props })
+const dialog = (props: Record<string, unknown>) => renderSfc('features/canvas/components/DeployDialog.vue', { inline: true, open: true, running: 0, renamed: false, overwrites: null, error: '', ...props })
 
 test('the confirm screen says how many requests keep the old process, and names a rename and the version overwritten', async () => {
   assert.match(await dialog({ running: 12 }), /12 hồ sơ đang chạy giữ quy trình cũ/)

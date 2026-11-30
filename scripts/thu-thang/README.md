@@ -61,5 +61,5 @@ passkey ở trang "Passkey của tôi", rồi quyết định ngay trên giao di
 ## Kiểm thử
 
 ```bash
-cd app && node --test '../scripts/thu-thang/__tests__/*.test.mjs'
+cd app && node --test '../scripts/thu-thang/__tests__/*.test.mts'
 ```

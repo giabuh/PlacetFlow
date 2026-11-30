@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The lessons page, rendered to a string from the mock's answer (never fake DOM nodes).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,7 +16,7 @@ test('a lesson with a proposal: text, split count, units, last date, state and b
   assert.match(html, /Ẩn với người gửi/)
   assert.match(html, /Đã ẩn/)
   assert.match(html, /Hiện lại/)
-  assert.equal(html.match(/Đưa vào luật/g).length, 2, 'one lesson offers a rule, drawn once as a table row and once as a phone block')
+  assert.equal(html.match(/Đưa vào luật/g)!.length, 2, 'one lesson offers a rule, drawn once as a table row and once as a phone block')
 })
 
 test('no reasons table: no rule button; no process: the empty sentence', async () => {

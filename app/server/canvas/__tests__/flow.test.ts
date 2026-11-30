@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Tests for the flow analysis: defined before use, the freshness rules and the data map.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { flowFindings, dataMapOf, genOf, usesOf } from '../flow.ts'
+import type { ApprovalNode, CanvasBranchRow, CanvasCondition, CanvasEdge, CanvasGraph, CanvasNode, NodeKind, StartNode } from '../types.ts'
 
-const minimal = () => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
-const col = (thu_tu) => ({ kieu: 'text', thu_tu })
+const minimal = (): CanvasGraph => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+const col = (thu_tu: number) => ({ kieu: 'text', thu_tu })
 const sources = {
   can_bo: { nhan: 'Hồ sơ cán bộ', cot: { ma_cb: col(1), ho_ten: col(2), don_vi: col(3), nhom_truong_don_vi: col(4) }, ca_nhan: true, cot_nhom_duyet: ['nhom_truong_don_vi'] },
   don_vi: { cot: { ma: col(1), ten: col(2) }, ca_nhan: false, cot_nhom_duyet: [] },
 }
 const ctx = { sources, templates: [], roles: null, callerGroups: [], isNewKey: false }
-const node = (id, kind, props = {}, extra = {}) => ({ id, kind, name: id, position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null, ...extra })
-const edge = (id, source, port, target) => ({ id, source, port, target, label: '' })
-const byId = (g, id) => g.nodes.find((n) => n.id === id)
-const retarget = (g, id, target) => { g.edges.find((e) => e.id === id).target = target }
-const codes = (g, code) => flowFindings(g, ctx).filter((f) => f.code === code)
-const found = (value) => ({ var: 'cb_found', op: '==', value })
-const withSupplement = (g) => { byId(g, 'approval1').props.decisions = ['duyet', 'tu-choi', 'bo-sung']; g.nodes.push(node('revise1', 'revise', { fields: [] })); return g }
+const node = (id: string, kind: NodeKind, props: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): CanvasNode => ({ id, kind, name: id, position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null, ...extra } as CanvasNode)
+const edge = (id: string, source: string, port: string, target: string): CanvasEdge => ({ id, source, port, target, label: '' })
+const byId = (g: CanvasGraph, id: string): CanvasNode => g.nodes.find((n) => n.id === id)!
+const retarget = (g: CanvasGraph, id: string, target: string): void => { g.edges.find((e) => e.id === id)!.target = target }
+const codes = (g: CanvasGraph, code: string) => flowFindings(g, ctx).filter((f) => f.code === code)
+const found = (value: boolean): CanvasCondition => ({ var: 'cb_found', op: '==', value })
+const withSupplement = (g: CanvasGraph): CanvasGraph => { (byId(g, 'approval1') as ApprovalNode).props.decisions = ['duyet', 'tu-choi', 'bo-sung']; g.nodes.push(node('revise1', 'revise', { fields: [] })); return g }
 
 test('minimal has no error, only the recheck warning at the issue', () => {
   const g = minimal()
@@ -130,7 +130,7 @@ test('group-may-be-empty: guarded only behind a found branch', () => {
   assert.deepEqual(codes(g, 'group-may-be-empty'), [{ severity: 'warning', code: 'group-may-be-empty', node: 'approval1', var: 'cb_found',
     message: 'Nhóm duyệt của "Phòng A duyệt" lấy từ dữ liệu "Hồ sơ cán bộ" có thể trống: không ai nhận được việc' }])
 
-  const behind = (rows, guarded) => {
+  const behind = (rows: CanvasBranchRow[], guarded: boolean) => {
     const h = grouped()
     h.nodes.push(node('gw1', 'branch', { rows, otherwise: true }))
     retarget(h, 'f5', 'gw1')
@@ -184,8 +184,8 @@ test('findings are ordered by code, then node, then var', () => {
 })
 
 test('a variable belongs to a lookup only when it names a column of that source, longest name first', () => {
-  const g = minimal()
-  byId(g, 'start').props.fields.push({ id: 'cb_ghiChu', name: 'Ghi chú cb', type: 'string', required: true })
+  const g = minimal();
+  (byId(g, 'start') as StartNode).props.fields.push({ id: 'cb_ghiChu', name: 'Ghi chú cb', type: 'string', required: true })
   g.lookups.push({ order: 2, name: 'cb_dv', view: 'don_vi', column: 'ma', from: 'cb_don_vi' })
   const t = g.tables[0]
   t.inputs = [{ var: 'cb_ghiChu', type: 'string', label: '' }, { var: 'cb_dv_ten', type: 'string', label: '' }]
@@ -203,7 +203,7 @@ test('the stale-screening witness starts from a revise the start reaches', () =>
   g.nodes.push(node('revise0', 'revise', { fields: [] }), node('staff1', 'staff', { groups: ['phong-a'], groupFrom: null, fields: [] }))
   g.edges.push(edge('f20', 'approval1', 'bo-sung', 'revise1'), edge('f21', 'revise1', 'out', 'staff1'), edge('f22', 'staff1', 'out', 'approval1'),
     edge('f23', 'revise0', 'out', 'approval1'))
-  assert.deepEqual(codes(g, 'stale-screening').find((f) => f.node === 'approval1').path, ['revise1', 'staff1', 'approval1'])
+  assert.deepEqual(codes(g, 'stale-screening').find((f) => f.node === 'approval1')!.path, ['revise1', 'staff1', 'approval1'])
 })
 
 test('not-found-unhandled skips a branch the start cannot reach', () => {
@@ -228,7 +228,7 @@ test('GEN of a hidden branch, of rules by hit policy, and of the bo-sung port', 
   g.tables[0].rows.push({ id: 'r2', cells: ['-'], out: ['""'], note: '' })
   assert.deepEqual([...genOf(g, rule, 'out', ctx)], ['reason'])
 
-  const approval = byId(g, 'approval1')
+  const approval = byId(g, 'approval1') as ApprovalNode
   approval.props.decisions = ['duyet', 'tu-choi', 'bo-sung']
   approval.timer = { id: 'approval1Timer', duration: 'P1D', edge: null }
   assert.ok(genOf(g, approval, 'bo-sung', ctx).has('supplementBefore'))

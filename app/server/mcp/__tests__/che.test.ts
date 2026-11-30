@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { KIND, kindOf, value, text, isId } from '../che.ts'
-const digits = (s) => s.replace(/\D/g, '')
+const digits = (s: string) => s.replace(/\D/g, '')
 
-const row = { email: 'an.nguyen@truong.edu.vn', sdt: '0912345678', stk: '0071000123456', mst: '0312345678', cccd: '079201001234',
+const row: Record<string, string | number> = { email: 'an.nguyen@truong.edu.vn', sdt: '0912345678', stk: '0071000123456', mst: '0312345678', cccd: '079201001234',
   mssv: '2152001234', soTien: 125000000, taskId: '1234567890', processInstanceId: '987654321012', docId: '202611250001', ma: '4f2a9c1e',
   ghiChu: 'Liên hệ 0987654321 hoặc a@b.vn, CCCD 079201009999' }
-const labels = { email: 'Email', sdt: 'Số điện thoại', stk: 'Số tài khoản', mst: 'Mã số thuế', cccd: 'CCCD', mssv: 'MSSV' }
+const labels: Record<string, string> = { email: 'Email', sdt: 'Số điện thoại', stk: 'Số tài khoản', mst: 'Mã số thuế', cccd: 'CCCD', mssv: 'MSSV' }
 
 test('masks each kind per field, keeps amounts and ids whole', () => {
   const out = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, value(k, labels[k] ?? k, v)]))
   assert.equal(out.email, '….vn'); assert.equal(out.sdt, '…678'); assert.equal(out.stk, '…456'); assert.equal(out.mst, '…678')
   assert.equal(out.cccd, '…234'); assert.equal(out.mssv, '…1234'); assert.equal(out.soTien, 125000000)
   for (const k of ['taskId', 'processInstanceId', 'docId', 'ma']) assert.equal(out[k], row[k])
-  assert.ok(!out.ghiChu.includes('0987654321') && !out.ghiChu.includes('a@b.vn') && !out.ghiChu.includes('079201009999'))
+  assert.ok(!(out.ghiChu as string).includes('0987654321') && !(out.ghiChu as string).includes('a@b.vn') && !(out.ghiChu as string).includes('079201009999'))
 })
 
 test('input values stay whole; kind D is dropped', () => {
@@ -92,14 +91,14 @@ test('money and dates untouched', () => {
 })
 
 test('cycles and deep nesting give a placeholder instead of throwing', () => {
-  const a = { email: 'a@b.vn' }; a.self = a
+  const a: Record<string, unknown> = { email: 'a@b.vn' }; a.self = a
   assert.deepEqual(value('x', 'X', a), { email: '….vn', self: '…' })
-  const arr = ['0912345678']; arr.push(arr)
+  const arr: unknown[] = ['0912345678']; arr.push(arr)
   assert.deepEqual(value('sdt', 'SĐT', arr), ['…678', '…'])
-  let deep = { v: 1 }
+  let deep: Record<string, unknown> = { v: 1 }
   for (let i = 0; i < 20000; i++) deep = { n: deep }
-  let out = value('x', 'X', deep), d = 0
-  while (out && typeof out === 'object') { out = out.n; d++ }
+  let out: unknown = value('x', 'X', deep), d = 0
+  while (out && typeof out === 'object') { out = (out as Record<string, unknown>).n; d++ }
   assert.equal(out, '…'); assert.ok(d <= 51, String(d))
 })
 

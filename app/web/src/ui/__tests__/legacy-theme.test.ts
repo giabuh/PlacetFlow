@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The canvas keeps its old look: the core components render today's classes under provide('legacyTheme', true).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
 import { randomBytes } from 'node:crypto'
 import { zipStore, crc32 } from '../../../../../server/canvas/zip.ts'
-import { readZip, readPicked } from '../model/zip-read.ts'
+import { readZip, readPicked, type PickedFile } from '../model/zip-read.ts'
 
+type BuildEntry = { name: string; data: string | Uint8Array; method?: number; usize?: number; crc?: number; flags?: number; disk?: number }
 const enc = new TextEncoder()
 // Builds a zip from entries { name, data(bytes), method, usize?, crc?, flags?, disk? }; patch(eocdView) tweaks the end record.
-const build = (entries, patch) => {
-  const parts = []
+const build = (entries: BuildEntry[], patch?: (eocdView: Buffer) => void) => {
+  const parts: Uint8Array[] = []
   let off = 0
-  const cd = []
+  const cd: Uint8Array[] = []
   for (const e of entries) {
     const nm = enc.encode(e.name)
     const raw = typeof e.data === 'string' ? enc.encode(e.data) : e.data
@@ -37,7 +37,7 @@ const build = (entries, patch) => {
   patch?.(end)
   return new Uint8Array(Buffer.concat([...parts, cdBuf, end]))
 }
-const refuses = (bytes, msg) => assert.rejects(readZip(bytes), { message: msg })
+const refuses = (bytes: Uint8Array, msg: string) => assert.rejects(readZip(bytes), { message: msg })
 const ok = { name: 'a.bpmn20.xml', data: '<x/>' }
 
 test('reads stored and deflated packages', async () => {
@@ -70,7 +70,7 @@ test('a zip bomb is stopped by the real output size', async () => {
 })
 
 test('readPicked', async () => {
-  const f = (name, body) => { const b = typeof body === 'string' ? enc.encode(body) : body; return { name, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) } }
+  const f = (name: string, body: string | Uint8Array): PickedFile => { const b = typeof body === 'string' ? enc.encode(body) : body; return { name, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer } }
   const zip = zipStore([{ name: 'a.dmn', data: 'z' }])
   assert.deepEqual(await readPicked([f('p.zip', zip)]), [{ name: 'a.dmn', content: 'z' }])
   assert.deepEqual(await readPicked([f('a.dmn', 'q')]), [{ name: 'a.dmn', content: 'q' }])
@@ -105,7 +105,7 @@ test('record bounds and size edges', async () => {
   assert.equal(exact[0].content.length, 262144)
   // incompressible: compressed size alone is over the cap, so no inflate may start
   const Real = globalThis.DecompressionStream; let made = 0
-  globalThis.DecompressionStream = class extends Real { constructor(...a) { super(...a); made++ } }
+  globalThis.DecompressionStream = class extends Real { constructor(...a: ConstructorParameters<typeof Real>) { super(...a); made++ } }
   try { await refuses(build([{ name: 'a.dmn', data: randomBytes(300000) }]), 'Tệp "a.dmn" vượt quá 256 KB') } finally { globalThis.DecompressionStream = Real }
   assert.equal(made, 0)
   const tail = one(); await refuses(new Uint8Array([...tail, 1, 2, 3]), B)

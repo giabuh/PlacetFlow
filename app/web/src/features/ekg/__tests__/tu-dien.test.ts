@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { tuDienView } from '../tu-dien.ts'
+import { tuDienView, type TuDienInput, type TuDienWarn } from '../tu-dien.ts'
 
-const row = (canhBao) => ({ ma: 'Vendor.taxCode', canhBao })
-const make = (over = {}) => ({ khaiNiem: [], nganSach: [{ donVi: 'A', soGhi: 1, doThi: 1, khop: true }], dongBoLuc: '2026-11-10T01:00:00Z', ...over })
+type TestKhaiNiem = { ma: string; canhBao: TuDienWarn[] }
+type TestNganSach = { donVi: string; soGhi?: number; doThi?: number; khop: boolean }
+const row = (canhBao: TuDienWarn[]): TestKhaiNiem => ({ ma: 'Vendor.taxCode', canhBao })
+const make = (over: Partial<TuDienInput<TestKhaiNiem, TestNganSach>> = {}): TuDienInput<TestKhaiNiem, TestNganSach> => ({ khaiNiem: [], nganSach: [{ donVi: 'A', soGhi: 1, doThi: 1, khop: true }], dongBoLuc: '2026-11-10T01:00:00Z', ...over })
 
 test('no dictionary is an error state', () => assert.equal(tuDienView(null).state, 'loi'))
 

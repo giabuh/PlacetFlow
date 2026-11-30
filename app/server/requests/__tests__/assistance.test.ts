@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validateDraft, requestGuidance, revisionVariables, parseRevisions } from '../assistance.ts'
+import type { FormProperty, RevisionChange } from '../types.ts'
 
-const fields = [
+const fields: FormProperty[] = [
   { id: 'docType', name: 'Loại giấy', writable: true, required: true, type: 'enum', enumValues: [{ id: 'xe-buyt', name: 'Đi xe buýt' }] },
   { id: 'title', name: 'Mục đích', writable: true, required: true, type: 'string' },
   { id: 'note', name: 'Ghi chú', writable: true, type: 'string' },
@@ -51,7 +51,7 @@ test('guidance follows the organization\'s words, and the default words read as 
 })
 
 test('an approved end reads approved whatever its suffix; with no issue step it says approved, not "no document"', () => {
-  const ended = (endActivityId) => ({ endTime: '2026-11-05T00:00:00Z', endActivityId })
+  const ended = (endActivityId: string) => ({ endTime: '2026-11-05T00:00:00Z', endActivityId })
   assert.equal(requestGuidance(ended('end-approved-2'), { documentId: 'd1' }, null).nextAction, 'documents')
   assert.match(requestGuidance(ended('end-rejected-2'), {}, null).summary, /bị từ chối/)
   assert.match(requestGuidance(ended('end-approved'), {}, null).summary, /chưa ghi nhận/)
@@ -61,7 +61,7 @@ test('an approved end reads approved whatever its suffix; with no issue step it 
   assert.match(requestGuidance(ended('end-other'), {}, null, undefined, { hasIssue: false }).summary, /chưa ghi nhận/)
 })
 
-const reviseProps = [
+const reviseProps: FormProperty[] = [
   { id: 'title', name: 'Tiêu đề', type: 'string', writable: true, required: true },
   { id: 'soTien', name: 'Số tiền', type: 'long', writable: true, required: true },
   { id: 'soLuong', name: 'Số lượng', type: 'long', writable: true },
@@ -70,19 +70,19 @@ const reviseProps = [
 test('a revise reached without bo-sung compares with the current values, not a stale snapshot', () => {
   const previous = { title: 'Cũ', soTien: 5, decision: '', supplementBefore: JSON.stringify({ title: 'Rất cũ', soTien: 1 }) }
   const vars = revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 7 }, 'u1')
-  const changes = JSON.parse(vars.find((v) => v.name === 'supplementChanges').value)
+  const changes = JSON.parse(vars.find((v) => v.name === 'supplementChanges')!.value as string) as RevisionChange[]
   assert.deepEqual(changes.map((c) => [c.id, c.before, c.after]), [['soTien', 5, 7]])
 })
 
 test('a revise after bo-sung keeps comparing with the snapshot the reviewer took', () => {
   const previous = { title: 'Mới hơn', soTien: 9, decision: 'bo-sung', supplementBefore: JSON.stringify({ title: 'Cũ', soTien: 5 }) }
-  const changes = JSON.parse(revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 6 }, 'u1').find((v) => v.name === 'supplementChanges').value)
+  const changes = JSON.parse(revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 6 }, 'u1').find((v) => v.name === 'supplementChanges')!.value as string) as RevisionChange[]
   assert.deepEqual(changes.map((c) => c.id), ['soTien'])
 })
 
 test('a malformed snapshot without bo-sung does not throw and compares with the current values', () => {
   const previous = { title: 'Cũ', soTien: 5, decision: 'duyet', supplementBefore: 'not json' }
-  const changes = JSON.parse(revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 7 }, 'u1').find((v) => v.name === 'supplementChanges').value)
+  const changes = JSON.parse(revisionVariables(reviseProps, previous, { title: 'Cũ', soTien: 7 }, 'u1').find((v) => v.name === 'supplementChanges')!.value as string) as RevisionChange[]
   assert.deepEqual(changes.map((c) => [c.id, c.before, c.after]), [['soTien', 5, 7]])
 })
 

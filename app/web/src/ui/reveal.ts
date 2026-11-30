@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // v-reveal: a block below the screen keeps its entrance animations (rise-in, reveal-x, grow-x) paused at their first
 // frame until it is scrolled into view; a block already on screen plays at once. No observer (server render, tests): nothing.
-export const vReveal = {
+type RevealElement = HTMLElement & {
+  revealObserver?: IntersectionObserver
+  vaoTrang?: { io: IntersectionObserver; mo: MutationObserver }
+}
+type RevealDirective = {
+  mounted: (el: RevealElement) => void
+  unmounted: (el: RevealElement) => void
+}
+
+export const vReveal: RevealDirective = {
   mounted(el) {
     if (typeof IntersectionObserver !== 'function' || el.getBoundingClientRect().top < innerHeight) return
     el.classList.add('reveal-wait')
@@ -19,7 +27,7 @@ export const vReveal = {
 
 // v-vao-trang on the page area: every page's top-level blocks rise in turn (CSS .vao-trang in theme.css), and a block
 // below the screen, even one that arrives after its data loads, waits until it is scrolled into view.
-export const vVaoTrang = {
+export const vVaoTrang: RevealDirective = {
   mounted(el) {
     if (typeof IntersectionObserver !== 'function' || typeof MutationObserver !== 'function') return
     const io = new IntersectionObserver((entries) => {

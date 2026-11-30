@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -12,7 +11,7 @@ import { SOURCES } from '../../test/support/test-sources.ts'
 
 const dir = new URL('../../processes/', import.meta.url)
 const KEYS = ['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
-const specOf = (key) => JSON.parse(readFileSync(new URL(`specs/${key}.json`, dir), 'utf8'))
+const specOf = (key: string) => JSON.parse(readFileSync(new URL(`specs/${key}.json`, dir), 'utf8'))
 
 for (const key of KEYS) {
   test(`${key}: regenerating from its spec gives the committed bytes`, () => {
@@ -33,7 +32,7 @@ for (const key of KEYS) {
 
 // Everything that enters the screening prompt, read from the files themselves (spec §6.8); prompt-freeze pins the result.
 test('the lookup names the prompt reads are frozen', () => {
-  const names = (key) => Object.keys(dataObjects(parseXml(readFileSync(new URL(`${key}.bpmn20.xml`, dir), 'utf8')))).filter((k) => k.startsWith('lookup_'))
+  const names = (key: string) => Object.keys(dataObjects(parseXml(readFileSync(new URL(`${key}.bpmn20.xml`, dir), 'utf8')))).filter((k) => k.startsWith('lookup_'))
   assert.deepEqual(names('xac-nhan-sinh-vien'), ['lookup_1_sv', 'lookup_2_hm'])
   assert.deepEqual(names('duyet-de-cuong'), ['lookup_1_cb', 'lookup_2_hp'])
   assert.deepEqual(names('duyet-to-trinh'), ['lookup_1_cb', 'lookup_2_dm'])

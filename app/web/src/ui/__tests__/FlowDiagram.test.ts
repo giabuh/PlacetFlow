@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../dev/render-sfc.mts'
-import { mountSfc } from '../../../dev/mount-sfc.mts'
+import { mountSfc, type MountSfcOptions } from '../../../dev/mount-sfc.mts'
 
-const n = (id, kind, name = '', extra = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...extra })
+const n = (id: string, kind: string, name = '', extra: Record<string, unknown> = {}) => ({ id, kind, name, review: false, supplement: false, issue: false, ...extra })
 const GRAPH = {
   start: 'start',
   nodes: [n('start', 'startEvent'), n('a1', 'serviceTask', 'Kiểm tra đơn vị'), n('a2', 'serviceTask', 'Kiểm tra điều kiện'), n('t', 'boundaryEvent', '', { attachedTo: 'a2', duration: 'PT2M' }),
@@ -14,12 +13,12 @@ const GRAPH = {
   edges: [{ from: 'start', to: 'a1' }, { from: 'a1', to: 'a2' }, { from: 'a2', to: 't' }, { from: 't', to: 'rev' }, { from: 'a2', to: 'rev' }, { from: 'rev', to: 'gw', label: 'Duyệt' },
     { from: 'rev', to: 'no', label: 'Từ chối' }, { from: 'gw', to: 'ok', label: 'Không' }, { from: 'gw', to: 'sup', label: 'Có' }, { from: 'sup', to: 'rev' }],
 }
-const mount = (props) => mountSfc('ui/FlowDiagram.vue', { spec: null, graph: GRAPH, ...props })
+const mount = (props: MountSfcOptions) => mountSfc('ui/FlowDiagram.vue', { spec: null, graph: GRAPH, ...props })
 
 test('with toggle, the detail button starts off and a click shows the auto steps as separate boxes', async () => {
   const page = await mount({ toggle: true })
-  const button = page.find((p) => 'aria-pressed' in p)
-  const id = button.props.id
+  const button = page.find((p) => 'aria-pressed' in p)!
+  const id = button.props.id as string
   assert.equal(button.props['aria-pressed'], false)
   assert.ok(page.text.includes('Chi tiết các bước tự động'))
   assert.ok(!page.text.includes('Kiểm tra đơn vị Kiểm tra') && page.text.includes('Hệ thống kiểm tra'))
@@ -59,7 +58,7 @@ test('current set to a group member marks the group; an unknown current renders 
 
 test('an end drawn as copies is marked when it is current', async () => {
   const html = await renderSfc('ui/FlowDiagram.vue', { graph: GRAPH, current: 'no' })
-  assert.ok(html.match(/<circle/g).length >= 1)
+  assert.ok(html.match(/<circle/g)!.length >= 1)
 })
 
 test('no line of a box name runs past the width a box has room for', async () => {
@@ -76,7 +75,7 @@ test('a gateway question is drawn left of the diamond going down, above it going
 })
 
 test('an end named Từ chối is red even when its edge has no label; another end reached the same way stays green', async () => {
-  const g = (name) => ({ start: 's', nodes: [n('s', 'startEvent'), n('r', 'userTask', 'Duyệt', { review: true }), n('e', 'endEvent', name)], edges: [{ from: 's', to: 'r' }, { from: 'r', to: 'e' }] })
+  const g = (name: string) => ({ start: 's', nodes: [n('s', 'startEvent'), n('r', 'userTask', 'Duyệt', { review: true }), n('e', 'endEvent', name)], edges: [{ from: 's', to: 'r' }, { from: 'r', to: 'e' }] })
   const red = await renderSfc('ui/FlowDiagram.vue', { graph: g('Từ chối') })
   assert.match(red, /fill-red-tint/)
   const green = await renderSfc('ui/FlowDiagram.vue', { graph: g('Xong') })

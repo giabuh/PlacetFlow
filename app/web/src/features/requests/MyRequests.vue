@@ -2,8 +2,8 @@
 <!-- Requests the signed-in user started, with what happens next; a title opens the request's tracking page. Every way
      out goes through NAVIGATE and is disabled while something runs, like the tracking page's "Quay lại". -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, inject } from 'vue'
+import { ref, computed, inject, type PropType } from 'vue'
+import type { RequestListItem } from '../../../../server/requests/types.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
 import { VERDICT_LABEL, toneOf, requestStatus } from '../../ui/status.ts'
@@ -13,11 +13,13 @@ import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 
-const props = defineProps({ requests: { type: Array, required: true }, busy: String })
-const navigate = inject(NAVIGATE)
+type MyRequestRow = RequestListItem & { aiReview?: string | null; aiVerdict?: string | null }
+
+const props = defineProps({ requests: { type: Array as PropType<MyRequestRow[]>, required: true }, busy: String })
+const navigate = inject(NAVIGATE)!
 const tab = ref('all')
 
-const isSupplement = (r) => r.guidance?.nextAction === 'supplement'
+const isSupplement = (r: MyRequestRow) => r.guidance?.nextAction === 'supplement'
 const tabs = computed(() => [
   { id: 'all', label: 'Tất cả', count: props.requests.length },
   { id: 'running', label: 'Đang xử lý', count: props.requests.filter((r) => !r.done).length },
@@ -32,7 +34,7 @@ const filtered = computed(() => {
   return props.requests
 })
 
-function segmentsOf(r) {
+function segmentsOf(r: MyRequestRow) {
   if (r.done && r.status === 'Đã duyệt') return ['bg-green', 'bg-green', 'bg-green', 'bg-green']
   if (r.done) return ['bg-green', 'bg-green', 'bg-red', 'bg-ash']
   if (isSupplement(r)) return ['bg-green', 'bg-amber', 'bg-ash', 'bg-ash']
@@ -40,7 +42,7 @@ function segmentsOf(r) {
   return ['bg-green', 'bg-green', 'bg-blue', 'bg-ash']
 }
 
-function progressLabel(r) {
+function progressLabel(r: MyRequestRow) {
   if (r.done && r.status === 'Đã duyệt') return `Đã cấp ${t('vanBan')}`
   if (r.done) return 'Kết thúc'
   if (isSupplement(r)) return 'Chờ bổ sung'
@@ -104,7 +106,7 @@ const columns = [
       <template #cell-updated="{ row: r }">
         <div class="flex min-w-44 max-w-72 flex-col gap-1 whitespace-normal text-small">
           <p v-if="r.guidance" class="text-steel">{{ r.guidance.summary }}</p>
-          <p v-if="r.aiReview" class="text-steel"><b class="font-medium">AI · {{ VERDICT_LABEL[r.aiVerdict] }}:</b> {{ r.aiReview }}</p>
+          <p v-if="r.aiReview" class="text-steel"><b class="font-medium">AI · {{ VERDICT_LABEL[r.aiVerdict as string] }}:</b> {{ r.aiReview }}</p>
           <p v-if="r.escalation" class="text-amber">Tự động chuyển cấp: {{ r.escalation }}</p>
           <p v-if="r.comment" class="text-steel">Ý kiến: {{ r.comment }}</p>
           <span v-if="!r.guidance && !r.aiReview && !r.escalation && !r.comment" class="text-fog">—</span>

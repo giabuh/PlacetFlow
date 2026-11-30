@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { createHash } from 'node:crypto'
+import type { BinaryLike } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { PDFDocument, rgb } from 'pdf-lib'
+import type { PDFFont, PDFPage } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import QRCode from 'qrcode'
 import { formatAnchor } from './anchors.ts'
 import { templateTitle } from '../workflow/templates.ts'
 import { ORG_NAME } from '../org/config.ts'
 import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
+import type { Terms } from '../org/types.ts'
+import type { CertificateInput, FontLike, FooterText, LedgerAnchor, RecordInput, RenderDocumentCtx } from './types.ts'
 
 const FONT_PATH = process.env.FONT_PATH ?? '/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf'
 const FONT_BOLD_PATH = process.env.FONT_BOLD_PATH ?? FONT_PATH.replace(/Regular\.ttf$/, 'Bold.ttf')
@@ -17,12 +20,12 @@ const PAGE = { width: 595.28, height: 841.89 } // A4 in points
 const MARGIN = 64
 
 // `anchor` ({ seq, hash }) is the ledger line the paper was issued against; the QR link carries it as ?moc=.
-export const verifyUrl = (id, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', anchor = null) =>
+export const verifyUrl = (id: string, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', anchor: LedgerAnchor | null = null): string =>
   `${publicUrl}/v/${id}${anchor ? `?moc=${formatAnchor(anchor)}` : ''}`
 
 // What the footer says: the QR link (with the anchor), the printed link (without it, easier to read and type),
 // the document code and, when there is an anchor, its human-readable line.
-export function footerText(id, anchor = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', terms = DEFAULT_TERMS) {
+export function footerText(id: string, anchor: LedgerAnchor | null = null, publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:9080', terms: Partial<Terms> = DEFAULT_TERMS): FooterText {
   const [seq, hash] = anchor ? formatAnchor(anchor).split('.') : []
   return {
     qrUrl: verifyUrl(id, publicUrl, anchor),
@@ -32,16 +35,16 @@ export function footerText(id, anchor = null, publicUrl = process.env.PUBLIC_URL
   }
 }
 
-export const sha256Hex = (bytes) => createHash('sha256').update(bytes).digest('hex')
+export const sha256Hex = (bytes: BinaryLike): string => createHash('sha256').update(bytes).digest('hex')
 
 // A 'YYYY-MM-DD' string is a calendar date; a Date is an instant shown in Vietnam time.
-export function formatDate(value) {
+export function formatDate(value: string | Date): string {
   if (typeof value === 'string') return value.slice(0, 10).split('-').reverse().join('/')
   return new Intl.DateTimeFormat('en-GB', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' }).format(value)
 }
 
-function wrap(text, font, size, maxWidth) {
-  const lines = []
+function wrap(text: string, font: FontLike, size: number, maxWidth: number): string[] {
+  const lines: string[] = []
   let line = ''
   for (const word of text.split(/\s+/)) {
     const next = line ? `${line} ${word}` : word
@@ -54,14 +57,14 @@ function wrap(text, font, size, maxWidth) {
 }
 
 // Whole fonts, not subsets: the subsetter drops glyphs from the pinned Noto Serif, and a person has to read this paper.
-const embedFonts = async pdf => Promise.all([FONT_PATH, FONT_BOLD_PATH].map(async p => pdf.embedFont(await readFile(p), { subset: false })))
+const embedFonts = async (pdf: PDFDocument): Promise<PDFFont[]> => Promise.all([FONT_PATH, FONT_BOLD_PATH].map(async p => pdf.embedFont(await readFile(p), { subset: false })))
 
 const NAME_SIZE = 13
 const graphemes = new Intl.Segmenter('vi', { granularity: 'grapheme' })
 
 // Words, and inside a word too long for a line, letters: a name need not have spaces.
-function breakLines(text, widthOf, maxWidth) {
-  const lines = []
+function breakLines(text: string, widthOf: (s: string) => number, maxWidth: number): string[] {
+  const lines: string[] = []
   let line = ''
   for (const word of text.trim().split(/\s+/)) {
     const next = line ? `${line} ${word}` : word
@@ -81,9 +84,9 @@ function breakLines(text, widthOf, maxWidth) {
 // of Vietnamese. Letters such as 100 W need less (1067 pt at 10 pt, two lines hold 935), and for a name sealed on a paper
 // leaving the page or losing letters is worse than small print, so there is no floor. Widths scale with the size, so this
 // ends for any name: below a quarter point the size halves, because a fixed step would reach zero.
-export function fitOrgName(name, font, maxWidth) {
+export function fitOrgName(name: string, font: FontLike, maxWidth: number): { size: number; lines: string[] } {
   for (let size = NAME_SIZE; ; size = size > 0.25 ? size - 0.25 : size / 2) {
-    const widthOf = (s) => font.widthOfTextAtSize(s, size)
+    const widthOf = (s: string) => font.widthOfTextAtSize(s, size)
     const lines = breakLines(name, widthOf, maxWidth)
     // Every line too: a single letter wider than the line stays on it whole.
     if (lines.length <= 2 && lines.every((line) => widthOf(line) <= maxWidth)) return { size, lines }
@@ -92,17 +95,17 @@ export function fitOrgName(name, font, maxWidth) {
 
 const NAME_LINES_Y = [725, 708]
 
-function drawOrgName(page, font, name) {
+function drawOrgName(page: PDFPage, font: PDFFont, name: string): void {
   const { size, lines } = fitOrgName(name, font, PAGE.width - 2 * MARGIN)
   lines.forEach((line, i) => page.drawText(line, { x: (PAGE.width - font.widthOfTextAtSize(line, size)) / 2, y: NAME_LINES_Y[i], size, font }))
 }
 
-export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAULT_TERMS, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }) {
+export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAULT_TERMS, student, docTypeLabel, purpose, issuedAt, expiresAt, approvedBy, anchor }: CertificateInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
   const page = pdf.addPage([PAGE.width, PAGE.height])
-  const center = (text, y, size, font = regular) =>
+  const center = (text: string, y: number, size: number, font = regular) =>
     page.drawText(text, { x: (PAGE.width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
   const contentWidth = PAGE.width - 2 * MARGIN
 
@@ -114,7 +117,7 @@ export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAUL
   center(docTypeLabel, 648, 12)
 
   let y = 600
-  const row = (label, value) => {
+  const row = (label: string, value: unknown) => {
     page.drawText(label, { x: MARGIN, y, size: 12, font: regular })
     // CSV-imported students may lack class, faculty or birth date: print an empty value.
     const lines = wrap(String(value ?? ''), bold, 12, contentWidth - 150)
@@ -142,13 +145,13 @@ export async function renderCertificate({ id, orgName = ORG_NAME, terms = DEFAUL
   return pdf.save()
 }
 
-const DATE_TIME = { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
-export const formatDateTime = (value) => new Intl.DateTimeFormat('en-GB', DATE_TIME).format(new Date(value)).replace(',', '')
+const DATE_TIME: Intl.DateTimeFormatOptions = { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+export const formatDateTime = (value: string | number | Date): string => new Intl.DateTimeFormat('en-GB', DATE_TIME).format(new Date(value)).replace(',', '')
 
 const MAX_VALUE = 500
-const DECISIONS = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+const DECISIONS: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 
-async function drawQrFooter(pdf, page, regular, bold, id, anchor, terms) {
+async function drawQrFooter(pdf: PDFDocument, page: PDFPage, regular: PDFFont, bold: PDFFont, id: string, anchor: LedgerAnchor | null | undefined, terms: Partial<Terms>): Promise<void> {
   const text = footerText(id, anchor, undefined, terms)
   const qr = await pdf.embedPng(await QRCode.toBuffer(text.qrUrl, { margin: 1, width: 320, errorCorrectionLevel: 'M' }))
   const qrSize = 110
@@ -166,12 +169,12 @@ async function drawQrFooter(pdf, page, regular, bold, id, anchor, terms) {
 
 // Any process: every start-form field in BPMN order, the approval trail and the QR. No per-process code.
 // shortcut: characters outside Noto Serif (emoji, CJK) print as boxes; add a fallback font if users need them.
-export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, terms = DEFAULT_TERMS, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, requester, anchor }) {
+export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader = true, terms = DEFAULT_TERMS, title, processName, fields, trail, sourceSha256, issuedAt, expiresAt, requester, anchor }: RecordInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fontkit)
   const [regular, bold] = await embedFonts(pdf)
   let page = pdf.addPage([PAGE.width, PAGE.height])
-  const center = (text, y, size, font = regular) =>
+  const center = (text: string, y: number, size: number, font = regular) =>
     page.drawText(text, { x: (PAGE.width - font.widthOfTextAtSize(text, size)) / 2, y, size, font })
   if (printNationalHeader) {
     center('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 780, 12, bold)
@@ -186,12 +189,12 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   const labelWidth = 170
   const valueWidth = PAGE.width - 2 * MARGIN - labelWidth
   // The QR footer needs the bottom of the last page; start a new page instead of writing into it.
-  const room = (lines) => {
+  const room = (lines: number) => {
     if (y - lines * 17 >= MARGIN + 130) return
     page = pdf.addPage([PAGE.width, PAGE.height])
     y = PAGE.height - MARGIN
   }
-  const row = (label, value) => {
+  const row = (label: string, value: unknown) => {
     const text = String(value ?? '')
     const lines = wrap(text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…` : text, bold, 11, valueWidth)
     room(lines.length)
@@ -199,7 +202,7 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
     lines.forEach((l, i) => page.drawText(l, { x: MARGIN + labelWidth, y: y - i * 15, size: 11, font: bold }))
     y -= 20 + (lines.length - 1) * 15
   }
-  const heading = (text) => { room(2); y -= 6; page.drawText(text, { x: MARGIN, y, size: 12, font: bold }); y -= 22 }
+  const heading = (text: string) => { room(2); y -= 6; page.drawText(text, { x: MARGIN, y, size: 12, font: bold }); y -= 22 }
 
   if (requester) {
     row(`Người ${t(terms, 'deNghi')}:`, `${requester.name} (${requester.id})`)
@@ -220,11 +223,11 @@ export async function renderRecord({ id, orgName = ORG_NAME, printNationalHeader
   return pdf.save()
 }
 
-export async function renderDocument(template, ctx) {
+export async function renderDocument(template: string, ctx: RenderDocumentCtx): Promise<Uint8Array> {
   if (template === 'giay-xac-nhan') {
-    return renderCertificate({ id: ctx.id, orgName: ctx.orgName, terms: ctx.terms, student: ctx.student, docTypeLabel: ctx.docLabel, purpose: ctx.purpose,
-      issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy, anchor: ctx.anchor })
+    return renderCertificate({ id: ctx.id, orgName: ctx.orgName, terms: ctx.terms, student: ctx.student!, docTypeLabel: ctx.docLabel!, purpose: ctx.purpose!,
+      issuedAt: ctx.issuedAt, expiresAt: ctx.expiresAt, approvedBy: ctx.approvedBy!, anchor: ctx.anchor })
   }
   if (!templateTitle(template)) throw new Error(`unknown document template ${template}`)
-  return renderRecord({ ...ctx, title: templateTitle(template) })
+  return renderRecord({ ...ctx, title: templateTitle(template)! })
 }

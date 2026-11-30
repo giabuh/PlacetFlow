@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (soTien, nguong1 = 5000000, nguong2 = 20000000) => handle({ config: { nguong1, nguong2 }, inputs: { soTien } })
+const run = (soTien: unknown, nguong1: unknown = 5000000, nguong2: unknown = 20000000) => handle({ config: { nguong1, nguong2 }, inputs: { soTien } })
 
 test('đúng ngưỡng 1 vẫn là trưởng phòng', () => assert.deepEqual(run(5000000), { port: 'capTruongPhong', writes: { capDuyet: 'Trưởng phòng' } }))
 test('số 0 là trưởng phòng', () => assert.equal(run(0).port, 'capTruongPhong'))

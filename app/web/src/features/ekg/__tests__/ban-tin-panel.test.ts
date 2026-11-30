@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // "Hôm nay anh/chị cần biết" at the top of the overview: one card per bulletin item with its number, verdict and buttons;
 // nothing reaches the server before the reader confirms; hand-over needs a suggested person and a reason; a card marked as
 // checked leaves; the summary is folded; the quiet line on an empty day, nothing for a reader without a bulletin.
@@ -15,12 +14,14 @@ const OVERDUE = 'overdue:duyet-to-trinh:tpReview'
 const leader = () => ({ ...banTin('lead', { today: TODAY }), syncedAt: SYNCED })
 
 // A fake server that records every call and answers as the BFF does.
+type ApiCall = { path: string; method: string; body: unknown }
+type CallOpts = { method?: string; body?: Record<string, unknown> }
 function server() {
-  const calls = []
-  const callApi = async (path, opts = {}) => {
+  const calls: ApiCall[] = []
+  const callApi = async (path: string, opts: CallOpts = {}) => {
     calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
     if (path.startsWith('/ban-tin/giao-tam?')) return banTinGiaoTam()
-    if (path === '/ban-tin/giao-tam') return { daGiao: opts.body.viec.length }
+    if (path === '/ban-tin/giao-tam') return { daGiao: (opts.body!.viec as string[]).length }
     if (path === '/ban-tin/nhac') return { daGui: 2 }
     if (path === '/ban-tin/da-kiem-tra') return { ok: true }
     throw new Error(`unexpected ${path}`)
@@ -40,7 +41,7 @@ test('the leader sees one card per item: a number, a verdict, the buttons; the s
   assert.match(html, /Đã kiểm tra/)
   assert.match(html, /Cập nhật lúc 14:29/)
   assert.match(html, /Tóm tắt của trợ lý/)
-  assert.ok(!html.includes(data.summary.text))
+  assert.ok(!html.includes(data.summary!.text))
 })
 
 test('a unit head has no hand-over and no "Đã kiểm tra"', async () => {
@@ -76,14 +77,15 @@ test('Nhắc asks first and renders queued, repeat, mixed, and no-recipient feed
       thongBao: 'Không có người duyệt nào khác để nhắc.',
     },
   ]
-  const calls = []
-  const callApi = async (path, opts = {}) => {
+  const calls: ApiCall[] = []
+  const callApi = async (path: string, opts: CallOpts = {}) => {
     calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
     return replies.shift()
   }
   const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: leader(), callApi })
 
-  const textOf = (n) => (n ? n.text + n.children.map(textOf).join('') : '')
+  type NodeLike = { text: string; children: NodeLike[] }
+  const textOf = (n: NodeLike | null): string => (n ? n.text + n.children.map(textOf).join('') : '')
   // 1) Confirmation required before POST; first press shows queued status inside the clicked card
   await page.click(`the-${OVERDUE}-nhac`)
   assert.equal(calls.length, 0)
@@ -136,7 +138,7 @@ test('Giao tạm: the suggestions load, nothing is sent without a person and a r
 test('Đã kiểm tra needs a reason, then the card leaves', async () => {
   const { calls, callApi } = server()
   const data = leader()
-  const card = data.the.find((c) => c.code === 'sharedContact')
+  const card = data.the.find((c) => c.code === 'sharedContact')!
   const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: data, callApi })
   await page.click(`the-${card.key}-da-kiem-tra`)
   await page.press('Đánh dấu')
@@ -150,12 +152,12 @@ test('Đã kiểm tra needs a reason, then the card leaves', async () => {
 
 test('"Xem" opens the place of the item; "Hỏi trợ lý" hands its question up', async () => {
   const data = leader()
-  const opened = []
-  const asked = []
-  const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: data, onOpen: (l) => opened.push(l), onHoi: (q) => asked.push(q) })
+  const opened: unknown[] = []
+  const asked: unknown[] = []
+  const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: data, onOpen: (l: unknown) => opened.push(l), onHoi: (q: unknown) => asked.push(q) })
   await page.click(`the-${OVERDUE}-xem`)
-  assert.deepEqual(opened, [data.the.find((c) => c.key === OVERDUE).nut.at(-1).link])
-  const budget = data.the.find((c) => c.code === 'budgetRunOut')
+  assert.deepEqual(opened, [data.the.find((c) => c.key === OVERDUE)!.nut.at(-1)!.link])
+  const budget = data.the.find((c) => c.code === 'budgetRunOut')!
   await page.click(`the-${budget.key}-hoi`)
   assert.deepEqual(asked, [budget.nut[0].cau])
 })
@@ -184,10 +186,10 @@ test('hideEmpty suppresses the quiet empty card and emits empty, while keeping s
   assert.match(withErr, /Đồ thị chưa đồng bộ được/)
   assert.match(withErr, /Cập nhật lúc 14:29/)
 
-  const states = []
+  const states: unknown[] = []
   const { callApi } = server()
-  const oneCard = { ...leader(), the: [leader().the.find((c) => c.code === 'sharedContact')] }
-  const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: oneCard, callApi, hideEmpty: true, onEmpty: (v) => states.push(v) })
+  const oneCard = { ...leader(), the: [leader().the.find((c) => c.code === 'sharedContact')!] }
+  const page = await mountSfc('features/ekg/BanTinPanel.vue', { banTin: oneCard, callApi, hideEmpty: true, onEmpty: (v: unknown) => states.push(v) })
   assert.deepEqual(states, [false])
   await page.click(`the-${oneCard.the[0].key}-da-kiem-tra`)
   await page.input('ban-tin-ly-do', 'Đã gọi xác minh')

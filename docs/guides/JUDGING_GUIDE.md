@@ -26,7 +26,7 @@ Tài liệu đối chiếu nhanh cho Hội đồng Chấm thi **Olympic Tin họ
 | Thành phần | Yêu cầu | Kiểm tra nhanh |
 |---|---|---|
 | **Hệ điều hành** | Linux (Ubuntu 22.04+), macOS, hoặc Windows (Git Bash / WSL2) | `./scripts/doctor.sh` |
-| **Công cụ** | `docker` 24+, `docker compose` v2.20+, `bash`, `curl`, `jq`, Node.js 22+ | `./scripts/doctor.sh` |
+| **Công cụ** | `docker` 24+, `docker compose` v2.20+, `bash`, `curl`, `jq`, Node.js 22.18+ | `./scripts/doctor.sh` |
 | **Phần cứng** | Tối thiểu **4 GB RAM** *(khuyến nghị 8 GB nếu bật Ollama)*, trống **5 GB** đĩa | `./scripts/doctor.sh` |
 
 ---

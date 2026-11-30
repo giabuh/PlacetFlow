@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The confirmation panel as its head sees it (server-rendered strings, never fake DOM nodes): a source's mapping with value
 // shapes, a hand-typed vendor's candidates as choices, the values two departments disagree on; loading and errors.
 import { test } from 'node:test'
@@ -27,7 +26,7 @@ const LECH = { id: 9, loai: 'xung-dot', state: 'mo', title: 'Dữ liệu lệch:
   deviating: { view: 'kt_doi_tuong', department: 'Phòng Kế toán', unit: 'ktoan' }, lanTruoc: 'Lần trước báo đã sửa nhưng dữ liệu vẫn lệch',
   members: [{ view: 'kt_doi_tuong', department: 'Phòng Kế toán', unit: 'ktoan', id: 'DT-004', value: '190355550040', master: false },
     { view: 'mh_ncc', department: 'Phòng Mua hàng', unit: 'mh', id: 'NCC-04', value: '190355550004', master: true }] }
-const render = (props) => renderSfc('features/ekg/LienThongPanel.vue', { error: '', loading: false, choice: '', ...props })
+const render = (props: Record<string, unknown>) => renderSfc('features/ekg/LienThongPanel.vue', { error: '', loading: false, choice: '', ...props })
 
 test('a source to confirm: its owner, each column with its meaning, the key and the value shape, and who proposed it', async () => {
   const html = await render({ proposal: NGUON })
@@ -75,7 +74,7 @@ test('a conflict with a master says what is fixed to what; without one, the valu
   assert.doesNotMatch(picked, /hoặc giá trị đã chọn/)
   assert.match(picked, /<input[^>]*type="radio"[^>]*name="giaTriDung"[^>]*value="190355550040"[^>]*checked/)
   assert.match(picked, /class="[^"]*whitespace-nowrap[^"]*">190355550040<\/span>/)
-  assert.equal(picked.match(/name="giaTriDung"/g).length, 2)
+  assert.equal(picked.match(/name="giaTriDung"/g)!.length, 2)
 })
 
 const TICKET = { id: 42, loai: 'phieu', state: 'cho-xac-nhan', title: 'Xác nhận thay đổi dữ liệu', buoc: 'confirmTicket',
@@ -109,9 +108,9 @@ test('the owner head confirming a request ticket can switch on "áp ngay" right 
   const conflictTicket = { ...ownerOff, phieu: { ...TICKET.phieu, lyDo: { loai: 'xung-dot', tieuDe: 'Dữ liệu lệch' } } }
   assert.doesNotMatch(await render({ proposal: conflictTicket }), /Áp ngay cho nguồn này/)
 
-  const calls = []
+  const calls: Array<{ path: string; method?: string; body?: unknown }> = []
   let fail = true
-  const callApi = async (path, opts = {}) => {
+  const callApi = async (path: string, opts: { method?: string; body?: unknown } = {}) => {
     calls.push({ path, method: opts.method, body: opts.body })
     if (fail) throw new Error('Chưa lưu được công tắc')
     return { view: 'ngoai_nha_cung_cap', apNgay: true }

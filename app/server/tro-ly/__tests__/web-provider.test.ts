@@ -1,21 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Mock-model acceptance tests for dedicated Web Assistant provider/model routing:
 // proves web assistant can run on Claude Haiku while Mattermost, screening, builder and page narrators stay on Ollama,
 // verifies rule paths (0 LLM calls), auxiliary page-context calls (?gon=1) & narrator in-memory cache hits,
 // and verifies missing key, network failure, and reverting to system default when web override is unset.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
 import { HttpError } from '../../errors.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { createTroLyChat } from '../chat.ts'
 import { claudeChat, webConfigOf } from '../../ai/llm.ts'
 import { BUNDLED_BPMN } from './fixtures-provider.ts'
+import type { LlmChatOptions, LlmMessage, LlmTool } from '../types.ts'
 
 const TASK_ID = '07a34093-dcfa-11f1-9bfd-4276d83d2a5f'
 const PI_ID = 'pi-hybrid-1'
 
-const sseEvents = (body) => body.trim().split('\n\n').filter((b) => b && !b.startsWith(':')).map((b) => {
+type SseOut = {
+  cach?: string
+  answer?: { text: string; by?: string }
+  khaNang?: { loai: string; muc?: Array<{ id: string }> }
+  deNghi?: { key: string; boi?: string; loiModel?: boolean; values: Record<string, unknown> }
+  hanhDong?: { viec: string; mau?: boolean; xacNhan: { dien?: { comment: string } } }
+}
+
+const sseEvents = (body: string): Array<[string, SseOut]> => body.trim().split('\n\n').filter((b) => b && !b.startsWith(':')).map((b) => {
   const [e, d] = b.split('\n')
   return [e.slice('event: '.length), JSON.parse(d.slice('data: '.length))]
 })
@@ -40,10 +51,19 @@ const MUA_SAM_FIELDS = [
   { id: 'note', name: 'Thuyết minh', type: 'string', writable: true, required: false },
 ]
 
-function makeRecordingLlm({ claudeError = null, useRealMissingKey = false } = {}) {
-  const calls = []
+type RecordedCall = {
+  provider: string
+  model: string | null
+  effort: string | null
+  feature: string
+  tool: string | null
+  error?: string
+}
 
-  const respond = (provider, messages, tools, opts) => {
+function makeRecordingLlm({ claudeError = null, useRealMissingKey = false }: { claudeError?: Error | null; useRealMissingKey?: boolean } = {}) {
+  const calls: RecordedCall[] = []
+
+  const respond = (provider: string, messages: LlmMessage[], tools?: LlmTool[], opts?: LlmChatOptions) => {
     const toolName = tools?.[0]?.function?.name ?? null
     calls.push({
       provider,
@@ -123,7 +143,7 @@ function makeRecordingLlm({ claudeError = null, useRealMissingKey = false } = {}
         fields: [{ name: 'Nội dung cuộc họp', type: 'string', required: true }],
       }) } }] }
     }
-    // Narrator (no tools): keep only numbers present in the input prompt so narrate.js number guard accepts it.
+    // Narrator (no tools): keep only numbers present in the input prompt so narrate.ts number guard accepts it.
     const promptText = messages[1]?.content ?? ''
     const pct = promptText.match(/\d+%/)?.[0]
     if (pct) {
@@ -132,8 +152,8 @@ function makeRecordingLlm({ claudeError = null, useRealMissingKey = false } = {}
     return { role: 'assistant', content: `Bản tin có mục cần chú ý (${provider}).` }
   }
 
-  const ollama = async (messages, tools, opts) => respond('ollama', messages, tools, opts)
-  const claude = async (messages, tools, opts) => {
+  const ollama = async (messages: LlmMessage[], tools?: LlmTool[], opts?: LlmChatOptions) => respond('ollama', messages, tools, opts)
+  const claude = async (messages: LlmMessage[], tools?: LlmTool[], opts?: LlmChatOptions) => {
     if (useRealMissingKey) {
       return claudeChat(messages, tools, opts)
     }
@@ -154,17 +174,21 @@ function makeRecordingLlm({ claudeError = null, useRealMissingKey = false } = {}
   return { calls, llm: { ollama, claude } }
 }
 
-async function createHybridHarness(t, { env, claudeError = null, useRealMissingKey = false } = {}) {
+async function createHybridHarness(t: TestContext, { env, claudeError = null, useRealMissingKey = false }: {
+  env?: Record<string, string>
+  claudeError?: Error | null
+  useRealMissingKey?: boolean
+} = {}) {
   const { calls, llm } = makeRecordingLlm({ claudeError, useRealMissingKey })
-  const warnings = []
-  const gwPaths = []
+  const warnings: string[] = []
+  const gwPaths: Array<[string, string]> = []
 
-  const users = {
+  const users: Record<string, { username: string; name: string; roles: string[]; token: string }> = {
     'tp-mkt': { username: 'tp.mkt', name: 'Trưởng phòng Marketing', roles: ['nhan-vien', 'tp-mkt', 'quan-tri-quy-trinh', 'ban-giam-doc'], token: 'tok-tp-mkt' },
     'nv-mkt': { username: 'nv.mkt', name: 'Nhân viên Marketing', roles: ['nhan-vien'], token: 'tok-nv-mkt' },
   }
 
-  const gw = async (_token, path, opts = {}) => {
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     gwPaths.push([opts.method ?? 'GET', path])
     if (path === '/data/rpc/tro_ly_ghi') return null
     if (path.startsWith('/data/cau_hinh')) return []
@@ -293,16 +317,16 @@ async function createHybridHarness(t, { env, claudeError = null, useRealMissingK
   const app = await buildApp({
     logger: false,
     env,
-    llm: { ...llm, warn: (msg) => warnings.push(msg) },
+    llm: { ...llm, warn: (msg: string) => warnings.push(msg) },
     gw,
     bffToken: async () => 'svc-token',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header) => {
+    verifyUser: async (header: string | undefined) => {
       const k = String(header ?? '').replace(/^Bearer\s+/i, '')
       if (!users[k]) throw new HttpError(401, 'Chưa đăng nhập')
       return users[k]
     },
-  })
+  } as unknown as AppDeps)
   app.processCatalog = async () => [{
     id: 'mua-sam:1:def',
     key: 'mua-sam',
@@ -314,11 +338,11 @@ async function createHybridHarness(t, { env, claudeError = null, useRealMissingK
   t.after(() => app.close())
 
   // Real Mattermost bot instance wired to app.troLy (the system provider) on the exact same running app!
-  const mmReplies = []
-  const mm = async (method, path, body) => {
+  const mmReplies: Array<{ message: string }> = []
+  const mm = async (method: string, path: string, body?: unknown) => {
     if (method === 'GET' && path === '/users/me') return { id: 'bot-id' }
     if (method === 'POST' && path === '/channels/direct') return { id: 'dm-ch-1' }
-    if (method === 'POST' && path === '/posts') { mmReplies.push(body); return { id: `p-${mmReplies.length}` } }
+    if (method === 'POST' && path === '/posts') { mmReplies.push(body as { message: string }); return { id: `p-${mmReplies.length}` } }
     if (method === 'POST' && path === '/reactions') return {}
     if (method === 'DELETE') return {}
     return {}
@@ -326,7 +350,7 @@ async function createHybridHarness(t, { env, claudeError = null, useRealMissingK
   const mmBot = createTroLyChat({
     mm,
     troLy: app.troLy,
-    danhTinh: { nguoi: async () => users['tp-mkt'], ten: () => 'tp.mkt' },
+    danhTinh: { nguoi: async () => users['tp-mkt'] as unknown as AuthUser, ten: () => 'tp.mkt' },
     nhatKy: { ghi() {} },
     log: { warn() {} },
   })
@@ -352,25 +376,25 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
   })
   const { app, calls, gwPaths, mmBot, mmReplies } = await createHybridHarness(t, { env })
   const since = () => calls.length
-  const delta = (start) => calls.slice(start)
+  const delta = (start: number) => calls.slice(start)
   const auth = { authorization: 'Bearer tp-mkt' }
 
   // 1) Rule paths (kha-nang): 0 LLM calls on both reviewer & sender-only accounts
   let s = since()
   const knRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Hiện tại bạn có thể giúp tôi duyệt đề nghị và tạo đề nghị được không?')}&trang=hop-viec`, headers: auth })
-  const knOut = sseEvents(knRes.body).at(-1)[1]
+  const knOut = sseEvents(knRes.body).at(-1)![1]
   assert.equal(knOut.cach, 'kha-nang')
-  assert.deepEqual(knOut.khaNang.muc.map((m) => m.id), ['duyet-nhanh', 'soan-de-nghi'])
+  assert.deepEqual(knOut.khaNang!.muc!.map((m) => m.id), ['duyet-nhanh', 'soan-de-nghi'])
   const condRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Khi nào hồ sơ được duyệt nhanh?')}&trang=hop-viec`, headers: auth })
-  assert.equal(sseEvents(condRes.body).at(-1)[1].khaNang.loai, 'dieu-kien-duyet-nhanh')
+  assert.equal(sseEvents(condRes.body).at(-1)![1].khaNang!.loai, 'dieu-kien-duyet-nhanh')
   assert.deepEqual(delta(s), [], 'capability & quick-approval condition queries stay on deterministic rule path with 0 LLM calls')
 
   // 2) Web Assistant Q&A on ho-so page: docTrang uses ?gon=1 (0 auxiliary narrate calls) + Q&A runs on Haiku
   s = since()
   const qaRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Hồ sơ này có điểm gì cần lưu ý?')}&trang=ho-so&id=${TASK_ID}`, headers: auth })
-  const qaOut = sseEvents(qaRes.body).at(-1)[1]
-  assert.equal(qaOut.answer.by, 'ai')
-  assert.match(qaOut.answer.text, /anthropic/)
+  const qaOut = sseEvents(qaRes.body).at(-1)![1]
+  assert.equal(qaOut.answer!.by, 'ai')
+  assert.match(qaOut.answer!.text, /anthropic/)
   const qaCalls = delta(s)
   assert.deepEqual(qaCalls.map((c) => [c.provider, c.model, c.effort, c.feature]), [
     ['anthropic', 'claude-haiku-5-5', 'low', 'hoi-dap-plan'],
@@ -381,7 +405,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
   // 3) Web Assistant Q&A on tong-quan page: also passes ?gon=1 (0 auxiliary narrate calls) + runs on Haiku
   s = since()
   const tqRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Tình hình ngân sách trang này thế nào?')}&trang=tong-quan&ky=30`, headers: auth })
-  assert.equal(sseEvents(tqRes.body).at(-1)[1].answer.by, 'ai')
+  assert.equal(sseEvents(tqRes.body).at(-1)![1].answer!.by, 'ai')
   const tqCalls = delta(s)
   assert.deepEqual(tqCalls.map((c) => [c.provider, c.feature]), [
     ['anthropic', 'hoi-dap-plan'],
@@ -392,10 +416,10 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
   // 4) Web Assistant spending check + draft create (de-nghi.soan) -> Haiku (never submits)
   s = since()
   const draftRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Tôi định mua 3 màn hình thiết kế cho Phòng Marketing tầm 36 triệu có ổn không?')}`, headers: auth })
-  const draftOut = sseEvents(draftRes.body).at(-1)[1]
-  assert.equal(draftOut.deNghi.key, 'mua-sam')
-  assert.equal(draftOut.deNghi.values.soTien, 36_000_000)
-  assert.match(draftOut.deNghi.values.title, /anthropic/)
+  const draftOut = sseEvents(draftRes.body).at(-1)![1]
+  assert.equal(draftOut.deNghi!.key, 'mua-sam')
+  assert.equal(draftOut.deNghi!.values.soTien, 36_000_000)
+  assert.match(draftOut.deNghi!.values.title as string, /anthropic/)
   assert.deepEqual(delta(s).map((c) => [c.provider, c.feature]), [
     ['anthropic', 'hoi-dap-plan'],
     ['anthropic', 'de-nghi'],
@@ -407,33 +431,33 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
   s = since()
   const activeDraft = encodeURIComponent(JSON.stringify({ key: 'mua-sam', values: { title: 'Mua 3 màn hình', soTien: 36_000_000 } }))
   const detEditRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Bổ sung lý do là cho đội thiết kế dùng chung')}&nhap=${activeDraft}`, headers: auth })
-  const detEditOut = sseEvents(detEditRes.body).at(-1)[1]
+  const detEditOut = sseEvents(detEditRes.body).at(-1)![1]
   assert.equal(detEditOut.cach, 'sua-nhap')
-  assert.equal(detEditOut.deNghi.values.note, 'Cho đội thiết kế dùng chung')
+  assert.equal(detEditOut.deNghi!.values.note, 'Cho đội thiết kế dùng chung')
   assert.deepEqual(delta(s), [], 'unambiguous single-field draft edit uses deterministic rule with 0 LLM calls')
 
   // 5b) Web Assistant AI freeform draft edit (de-nghi.sua -> cap_nhat_nhap) -> Haiku
   s = since()
   const editRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Chỉnh phương án dùng chung cho nhóm thiết kế mới')}&nhap=${activeDraft}`, headers: auth })
-  const editOut = sseEvents(editRes.body).at(-1)[1]
+  const editOut = sseEvents(editRes.body).at(-1)![1]
   assert.equal(editOut.cach, 'sua-nhap')
-  assert.equal(editOut.deNghi.values.note, 'Cập nhật bởi anthropic')
+  assert.equal(editOut.deNghi!.values.note, 'Cập nhật bởi anthropic')
   assert.deepEqual(delta(s).map((c) => [c.provider, c.feature]), [['anthropic', 'de-nghi-sua']])
 
   // 6) Web Assistant action classifier (phan-loai) -> Haiku
   s = since()
   const clsRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('duyệt')}&trang=hop-viec`, headers: auth })
-  const clsOut = sseEvents(clsRes.body).at(-1)[1]
-  assert.equal(clsOut.hanhDong.viec, 'xep-viec')
+  const clsOut = sseEvents(clsRes.body).at(-1)![1]
+  assert.equal(clsOut.hanhDong!.viec, 'xep-viec')
   assert.deepEqual(delta(s).map((c) => [c.provider, c.feature]), [['anthropic', 'tro-ly-viec']])
 
   // 7) Web Assistant clarification drafting (soan-y-kien -> internal /api/tasks/:id/clarification) -> Haiku;
   //    Direct standalone review page button POST /api/tasks/:id/clarification (even with forged header!) -> Ollama!
   s = since()
   const webClarRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('trả lại, thiếu báo giá')}&trang=ho-so&id=${TASK_ID}`, headers: auth })
-  const webClarOut = sseEvents(webClarRes.body).at(-1)[1]
-  assert.equal(webClarOut.hanhDong.viec, 'soan-y-kien')
-  assert.match(webClarOut.hanhDong.xacNhan.dien.comment, /anthropic/)
+  const webClarOut = sseEvents(webClarRes.body).at(-1)![1]
+  assert.equal(webClarOut.hanhDong!.viec, 'soan-y-kien')
+  assert.match(webClarOut.hanhDong!.xacNhan.dien!.comment, /anthropic/)
   assert.deepEqual(delta(s).map((c) => [c.provider, c.feature]), [['anthropic', 'clarification']])
 
   s = since()
@@ -505,7 +529,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
   const imp2 = await app.inject({ method: 'GET', url: `/api/tasks/${TASK_ID}/impact`, headers: auth })
   assert.equal(imp2.statusCode, 200)
   assert.deepEqual(imp2.json().summary, imp1.json().summary)
-  assert.deepEqual(delta(s), [], '2nd identical /api/tasks/:id/impact is served from narrate.js in-memory cache with 0 LLM calls')
+  assert.deepEqual(delta(s), [], '2nd identical /api/tasks/:id/impact is served from narrate.ts in-memory cache with 0 LLM calls')
 
   s = since()
   const bt1 = await app.inject({ method: 'GET', url: '/api/ban-tin', headers: auth })
@@ -518,7 +542,7 @@ test('hybrid mode: Web Assistant uses Haiku across Q&A, draft/edit, action class
   const bt2 = await app.inject({ method: 'GET', url: '/api/ban-tin', headers: auth })
   assert.equal(bt2.statusCode, 200)
   assert.deepEqual(bt2.json().summary, bt1.json().summary)
-  assert.deepEqual(delta(s), [], '2nd identical /api/ban-tin is served from narrate.js in-memory cache with 0 LLM calls')
+  assert.deepEqual(delta(s), [], '2nd identical /api/ban-tin is served from narrate.ts in-memory cache with 0 LLM calls')
 })
 
 test('missing ANTHROPIC_API_KEY when WEB_ASSISTANT_LLM_PROVIDER=anthropic fails fast without leaking secrets while rule paths and Ollama system features continue working', async (t) => {
@@ -534,14 +558,14 @@ test('missing ANTHROPIC_API_KEY when WEB_ASSISTANT_LLM_PROVIDER=anthropic fails 
   // 1) Web Q&A degrades cleanly to safe fallback (no 500 crash, no raw key/error leak)
   const qaRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Chi quảng cáo mạng xã hội có hồ sơ nào?')}`, headers: auth })
   assert.equal(qaRes.statusCode, 200)
-  const qaOut = sseEvents(qaRes.body).at(-1)[1]
-  assert.equal(qaOut.answer.by, 'mau')
-  assert.doesNotMatch(qaOut.answer.text, /ANTHROPIC_API_KEY|MissingAnthropicKey|sk-ant/i)
+  const qaOut = sseEvents(qaRes.body).at(-1)![1]
+  assert.equal(qaOut.answer!.by, 'mau')
+  assert.doesNotMatch(qaOut.answer!.text, /ANTHROPIC_API_KEY|MissingAnthropicKey|sk-ant/i)
   assert.ok(warnings.some((w) => /WEB_ASSISTANT_LLM_PROVIDER=anthropic.*ANTHROPIC_API_KEY/.test(w)))
 
   // 2) Web capability rule path still works (0 model calls)
   const knRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Khi nào hồ sơ được duyệt nhanh?')}`, headers: auth })
-  assert.equal(sseEvents(knRes.body).at(-1)[1].cach, 'kha-nang')
+  assert.equal(sseEvents(knRes.body).at(-1)![1].cach, 'kha-nang')
 
   // 3) System features on Ollama (Mattermost + screening) remain completely unaffected!
   const before = calls.length
@@ -567,23 +591,23 @@ test('Anthropic network outage degrades Web Assistant gracefully across Q&A, dra
 
   // 1) Web Q&A degrades cleanly without leaking internal network error
   const qaRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Chi quảng cáo mạng xã hội có hồ sơ nào?')}`, headers: auth })
-  const qaOut = sseEvents(qaRes.body).at(-1)[1]
-  assert.equal(qaOut.answer.by, 'mau')
-  assert.doesNotMatch(qaOut.answer.text, /ECONNRESET|unreachable/i)
+  const qaOut = sseEvents(qaRes.body).at(-1)![1]
+  assert.equal(qaOut.answer!.by, 'mau')
+  assert.doesNotMatch(qaOut.answer!.text, /ECONNRESET|unreachable/i)
 
   // 2) Web spending draft still opens empty with loiModel: true (using keyword process match)
   const draftRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('Mua 3 màn hình thiết kế 36 triệu được không?')}`, headers: auth })
-  const draftOut = sseEvents(draftRes.body).at(-1)[1]
-  assert.equal(draftOut.deNghi.key, 'mua-sam')
-  assert.equal(draftOut.deNghi.boi, 'tu-khoa')
-  assert.equal(draftOut.deNghi.loiModel, true)
+  const draftOut = sseEvents(draftRes.body).at(-1)![1]
+  assert.equal(draftOut.deNghi!.key, 'mua-sam')
+  assert.equal(draftOut.deNghi!.boi, 'tu-khoa')
+  assert.equal(draftOut.deNghi!.loiModel, true)
 
   // 3) Web clarification degrades to template comment (mau: true)
   const clarRes = await app.inject({ method: 'GET', url: `/api/tro-ly/suy-luan?cau=${encodeURIComponent('trả lại, thiếu báo giá')}&trang=ho-so&id=${TASK_ID}`, headers: auth })
-  const clarOut = sseEvents(clarRes.body).at(-1)[1]
-  assert.equal(clarOut.hanhDong.viec, 'soan-y-kien')
-  assert.equal(clarOut.hanhDong.mau, true)
-  assert.equal(clarOut.hanhDong.xacNhan.dien.comment, 'Đề nghị bổ sung: thiếu báo giá.')
+  const clarOut = sseEvents(clarRes.body).at(-1)![1]
+  assert.equal(clarOut.hanhDong!.viec, 'soan-y-kien')
+  assert.equal(clarOut.hanhDong!.mau, true)
+  assert.equal(clarOut.hanhDong!.xacNhan.dien!.comment, 'Đề nghị bổ sung: thiếu báo giá.')
 
   // 4) Mattermost on Ollama is completely unaffected
   const before = calls.length

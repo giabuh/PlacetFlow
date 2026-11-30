@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import type { IdpOptions } from '../../infra/platform.ts'
 import { pluginClients, clientIdOf } from '../keycloak.ts'
 
 // A small stateful Keycloak: one optional client, its service account's realm roles, and an optional failing step.
 const FLAGS = { publicClient: false, serviceAccountsEnabled: true, standardFlowEnabled: false, directAccessGrantsEnabled: false, implicitFlowEnabled: false }
-const fake = ({ existing = null, failOnce = null } = {}) => {
-  const calls = []
+const fake = ({ existing = null, failOnce = null }: { existing?: Record<string, unknown> | null; failOnce?: string | null } = {}) => {
+  const calls: Array<{ method: string; path: string; body: unknown }> = []
   const st = { client: existing, roles: [{ name: 'default-roles-placetflow' }], failOnce }
-  const idp = async (path, { method = 'GET', body } = {}) => {
+  const idp = async (path: string, { method = 'GET', body }: IdpOptions = {}) => {
     calls.push({ method, path, body })
     const key = `${method} ${path.replace(/^\/users\/[^/]+/, '/users/U')}`
     if (st.failOnce === key) { st.failOnce = null; return { status: 500, body: null } }
     if (method === 'GET' && path.startsWith('/clients?clientId=')) return { status: 200, body: st.client ? [st.client] : [] }
-    if (method === 'POST' && path === '/clients') { st.client = { ...body }; return { status: 201, body: null } }
-    if (method === 'PUT' && path.startsWith('/clients/')) { st.client = { ...body }; return { status: 204, body: null } }
+    if (method === 'POST' && path === '/clients') { st.client = { ...body as Record<string, unknown> }; return { status: 201, body: null } }
+    if (method === 'PUT' && path.startsWith('/clients/')) { st.client = { ...body as Record<string, unknown> }; return { status: 204, body: null } }
     if (method === 'DELETE' && /^\/clients\/[^/]+$/.test(path)) { st.client = null; return { status: 204, body: null } }
     if (path.endsWith('/service-account-user')) return { status: 200, body: { id: 'uid-1' } }
     if (path.endsWith('/role-mappings/realm') && method === 'GET') return { status: 200, body: st.roles }
@@ -30,7 +30,7 @@ test('ensure creates a client whose id is its clientId, locks it, strips realm r
   const { idp, calls, st } = fake()
   const r = await pluginClients(idp).ensure('mst-check')
   assert.deepEqual(r, { clientId: 'plugin-mst-check', secret: 's3cret', created: true })
-  const post = calls.find((c) => c.method === 'POST')
+  const post = calls.find((c) => c.method === 'POST')!
   assert.deepEqual(post.body, { id: 'plugin-mst-check', clientId: 'plugin-mst-check', publicClient: false, serviceAccountsEnabled: true,
     standardFlowEnabled: false, directAccessGrantsEnabled: false, implicitFlowEnabled: false })
   assert.ok(calls.some((c) => c.method === 'GET' && c.path === '/clients/plugin-mst-check/service-account-user'))
@@ -68,7 +68,7 @@ test('a failed strip is repaired by the next ensure', async () => {
 
 test('a 409 on create is checked like an existing client', async () => {
   const f = fake()
-  const mk = (flow) => async (p, o = {}) => (o.method === 'POST' && p === '/clients'
+  const mk = (flow: boolean) => async (p: string, o: IdpOptions = {}) => (o.method === 'POST' && p === '/clients'
     ? (f.st.client = { id: 'plugin-x', clientId: 'plugin-x', ...FLAGS, standardFlowEnabled: flow }, { status: 409, body: null })
     : f.idp(p, o))
   await assert.rejects(pluginClients(mk(true)).ensure('x'), /Client plugin-x/)

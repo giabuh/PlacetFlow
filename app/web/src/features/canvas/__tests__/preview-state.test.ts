@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPreview } from '../model/preview-state.ts'
 
+type TestWire = { name: string; id?: string }
+type TestAnswer = { spec: TestWire; of?: string; from?: string }
+type PendingAsk = { wire: TestWire; resolve: (a: TestAnswer) => void; reject: (e: Error) => void }
+
 // A form whose every question is answered by hand, in whatever order a test wants.
 function harness() {
-  const form = { current: { name: 'a' }, applied: [], failed: 0, alive: true, asks: [] }
-  const preview = createPreview({
+  const form: { current: TestWire; applied: TestAnswer[]; failed: number; alive: boolean; asks: PendingAsk[] } = { current: { name: 'a' }, applied: [], failed: 0, alive: true, asks: [] }
+  const preview = createPreview<TestWire, TestAnswer>({
     wireOf: () => form.current,
     ask: (wire) => new Promise((resolve, reject) => form.asks.push({ wire, resolve, reject })),
     onAnswer: (answer) => {
@@ -20,7 +23,7 @@ function harness() {
   return { form, preview }
 }
 const tick = () => new Promise((r) => setImmediate(r))
-const answerOf = (wire) => ({ spec: { ...wire, id: 'muc1' }, of: wire.name })
+const answerOf = (wire: TestWire): TestAnswer => ({ spec: { ...wire, id: 'muc1' }, of: wire.name })
 
 test('an older answer arriving after a newer one changes nothing', async () => {
   const { form, preview } = harness()
@@ -61,7 +64,7 @@ test('what was typed while waiting is never overwritten: nothing of the old answ
   assert.equal(form.asks.length, 2)
   form.asks[1].resolve(answerOf(form.asks[1].wire))
   await asked
-  assert.deepEqual(form.applied.map((a) => a.of), ['gõ thêm'])
+  assert.deepEqual((form.applied as TestAnswer[]).map((a) => a.of), ['gõ thêm'])
 })
 
 test('asking the same thing again sends nothing and waits for the answer already on its way', async () => {

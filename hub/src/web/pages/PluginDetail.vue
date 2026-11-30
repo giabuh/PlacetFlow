@@ -1,17 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, watch } from 'vue'
 import { api } from '../lib/api.ts'
 import CopyLine from '../components/CopyLine.vue'
 import OpenInPlacetFlow from '../components/OpenInPlacetFlow.vue'
+import type { PluginManifest } from '../../../../app/server/plugins/types.ts'
+import type { PluginDetailResponse, TrustResponse } from '../../worker/types.ts'
+
+type ManifestRow = { id: string; label: string; type?: string; required?: boolean }
+type ManifestView = Partial<Omit<PluginManifest, 'config' | 'reads' | 'writes' | 'ports'>> & {
+  config?: ManifestRow[]
+  reads?: ManifestRow[]
+  writes?: ManifestRow[]
+  ports?: ManifestRow[]
+}
 
 const props = defineProps({ id: { type: String, required: true } })
-const d = ref(null)
-const manifest = ref(null)
-const warnings = ref([])
+const d = ref<PluginDetailResponse>(null as unknown as PluginDetailResponse)
+const manifest = ref<PluginManifest | null>(null)
+const warnings = ref<string[]>([])
 const version = ref('')
-const trust = ref(null)
+const trust = ref<TrustResponse | null>(null)
 const state = ref('loading')
 const error = ref('')
 const verError = ref('')
@@ -19,13 +28,13 @@ let seq = 0
 
 async function load() {
   const my = ++seq
-  state.value = 'loading'; d.value = null
+  state.value = 'loading'; d.value = null as unknown as PluginDetailResponse
   try {
-    const [item, t] = await Promise.all([api.get('/api/items/plugin/' + encodeURIComponent(props.id)), api.get('/api/trust').catch(() => null)])
+    const [item, t] = await Promise.all([api.get<PluginDetailResponse>('/api/items/plugin/' + encodeURIComponent(props.id)), api.get<TrustResponse>('/api/trust').catch(() => null)])
     if (my !== seq) return
     d.value = item; manifest.value = item.manifest; warnings.value = item.warnings ?? []; version.value = item.version; trust.value = t; verError.value = ''
     state.value = 'ok'
-  } catch (e) { if (my !== seq) return; error.value = e.message; state.value = 'error' }
+  } catch (e) { if (my !== seq) return; error.value = (e as Error).message; state.value = 'error' }
 }
 watch(() => props.id, load, { immediate: true })
 
@@ -35,16 +44,16 @@ async function pickVersion() {
   verError.value = ''
   if (version.value === d.value.version) { manifest.value = d.value.manifest; warnings.value = d.value.warnings ?? []; return }
   try {
-    const m = await api.get(`/catalog/plugins/${encodeURIComponent(props.id)}/${encodeURIComponent(version.value)}/plugin.json`)
+    const m = await api.get<PluginManifest>(`/catalog/plugins/${encodeURIComponent(props.id)}/${encodeURIComponent(version.value)}/plugin.json`)
     if (my !== seq) return
     manifest.value = m; warnings.value = []
-  } catch (e) { if (my === seq) { verError.value = e.message; version.value = d.value.version; manifest.value = d.value.manifest; warnings.value = d.value.warnings ?? [] } }
+  } catch (e) { if (my === seq) { verError.value = (e as Error).message; version.value = d.value.version; manifest.value = d.value.manifest; warnings.value = d.value.warnings ?? [] } }
 }
 
 // Manifest links are author input: only http(s) becomes a link.
-const web = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null)
-const fmt = (s) => (s ? new Date(s).toLocaleDateString('vi-VN') : '')
-const m = computed(() => manifest.value ?? {})
+const web = (u: string | undefined): string | undefined => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null as unknown as undefined)
+const fmt = (s: string | null) => (s ? new Date(s).toLocaleDateString('vi-VN') : '')
+const m = computed<ManifestView>(() => manifest.value ?? {})
 const lines = computed(() => trust.value && [`PLUGIN_CATALOGS=${trust.value.url}`, `PLUGIN_TRUSTED_KEYS=${trust.value.keyId}:${trust.value.publicKey}`])
 const th = 'bg-paper px-2.5 py-2 text-left font-semibold text-slate'
 const td = 'border-b border-ash px-2.5 py-2 align-top'

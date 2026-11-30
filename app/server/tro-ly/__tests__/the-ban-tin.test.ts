@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { theOf } from '../the-ban-tin.ts'
+import type { BulletinItem } from '../types.ts'
 
-const item = (code, level, facts, extra = {}) => ({ key: `${code}:1`, code, level, units: [], leadersOnly: false, text: 'câu dài', facts,
+const item = (code: string, level: string, facts: Record<string, unknown>, extra: Partial<BulletinItem> = {}): BulletinItem => ({ key: `${code}:1`, code, level, units: [], leadersOnly: false, text: 'câu dài', facts,
   path: [{ fact: 'căn cứ' }], link: { route: 'operations', query: {} }, ...extra })
 const LEADER = { leader: true, heads: [] }
 const HEAD = { leader: false, heads: ['kho'] }
 // Words only: separators like "-" and "·" are not counted.
-const words = (s) => s.trim().split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)).length
+const words = (s: string) => s.trim().split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)).length
 
 test('overdue: the count, who to nudge, and hand-over for leaders only', () => {
   const i = item('overdue', 'cao', { count: 3, process: 'Mua sắm', step: 'Trưởng phòng duyệt', processKey: 'mua-sam', stepKey: 'tp-duyet', days: 9 })
@@ -24,7 +24,7 @@ test('budget running out, a data conflict, a shared contact, an asset ending', (
   const b = theOf(item('budgetRunOut', 'cao', { unitName: 'Phòng Marketing', daysLeft: 20, left: 100e6 }, { link: { route: 'overview', query: { 'dinh-muc': 'mkt' } } }), LEADER)
   assert.deepEqual([b.so, b.nhanSo, b.ketLuan], [20, 'ngày nữa hết ngân sách', 'Phòng Marketing hết ngân sách trước cuối năm'])
   assert.deepEqual(b.nut.map((n) => n.ma), ['hoi', 'xem'])
-  assert.match(b.nut[0].cau, /Phòng Marketing/)
+  assert.match(b.nut[0].cau!, /Phòng Marketing/)
   const d = theOf(item('dataConflict', 'trung-binh', { concept: 'Số tài khoản', vendor: 'Ánh Dương', days: 0 }), LEADER)
   assert.deepEqual([d.so, d.nhanSo, d.muc, d.ketLuan], ['Mới', 'phát hiện hôm nay', 'luu-y', 'Số tài khoản Ánh Dương lệch giữa hai phòng'])
   const dSame = theOf(item('dataConflict', 'trung-binh', { concept: 'Số tài khoản', vendor: 'Hòa Bình', days: 0, sameDepartment: true }), LEADER)
@@ -54,7 +54,7 @@ test('an unknown kind still makes a card from its sentence', () => {
 })
 
 test('a unit name with a dash is kept whole when it fits, and a cut never ends on the dash', () => {
-  const b = (unitName) => theOf(item('budgetRunOut', 'cao', { unitName, daysLeft: 9, left: 1 }), LEADER).ketLuan
+  const b = (unitName: string) => theOf(item('budgetRunOut', 'cao', { unitName, daysLeft: 9, left: 1 }), LEADER).ketLuan
   assert.equal(b('Phòng Hành chính - Tổng hợp'), 'Phòng Hành chính - Tổng hợp hết ngân sách trước cuối năm')
   assert.equal(b('Phòng Hành chính - Tổng hợp và Quản trị'), 'Phòng Hành chính - Tổng hợp và… hết ngân sách trước cuối năm')
   const s = theOf(item('sharedContact', 'cao', { vendor: 'Công ty In - Mẫu Việt Nam' }), LEADER).ketLuan

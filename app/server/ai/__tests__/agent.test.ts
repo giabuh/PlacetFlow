@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 process.env.LLM_PROVIDER = 'ollama' // these tests mock the Ollama endpoint
 import * as agent from '../agent.ts'
@@ -13,22 +13,22 @@ const fields = [
   { id: 'initiator', name: 'Người gửi', type: 'string', writable: false },
 ]
 
-function respond(t, name, value) {
+function respond(t: TestContext, name: string, value: unknown) {
   t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
     choices: [{ message: { tool_calls: [{ function: { name, arguments: JSON.stringify(value) } }] } }],
   })))
 }
 
 test('draft keeps known fields only, without forcing unknown required answers', async (t) => {
-  let sent
-  t.mock.method(globalThis, 'fetch', async (_url, opts) => {
-    sent = JSON.parse(opts.body)
+  let sent: { tools: Array<{ function: { parameters: { required: string[] } } }> } | undefined
+  t.mock.method(globalThis, 'fetch', async (_url: string | URL | Request, opts?: RequestInit) => {
+    sent = JSON.parse(opts!.body as string)
     return new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: {
       name: 'fill_form', arguments: JSON.stringify({ title: ' Đi xe buýt ', attachment: 'invented', initiator: 'other', extra: 'x' }),
     } }] } }] }))
   })
   assert.deepEqual(await agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), { title: 'Đi xe buýt' })
-  assert.deepEqual(sent.tools[0].function.parameters.required, [])
+  assert.deepEqual(sent!.tools[0].function.parameters.required, [])
 })
 
 test('draft rejects a wrong tool instead of applying its arguments', async (t) => {
@@ -53,7 +53,7 @@ test('malformed model JSON is a user-safe draft error', async (t) => {
 
 test('draft reports unavailable model without leaking transport errors', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('private upstream address') })
-  await assert.rejects(agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), (e) => e.status === 503 && !e.message.includes('private'))
+  await assert.rejects(agent.draftForm('Giấy xác nhận', fields, 'Đi xe buýt'), (e: Error & { status?: number }) => e.status === 503 && !e.message.includes('private'))
 })
 
 test('clarification returns an editable question based on supplied details', async (t) => {
@@ -64,9 +64,9 @@ test('clarification returns an editable question based on supplied details', asy
 })
 
 test('clarification follows the reviewer direction when one is given', async (t) => {
-  const bodies = []
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
-    bodies.push(JSON.parse(init.body))
+  const bodies: Array<{ messages: Array<{ content: string }> }> = []
+  t.mock.method(globalThis, 'fetch', async (url: string | URL | Request, init?: RequestInit) => {
+    bodies.push(JSON.parse(init!.body as string))
     return new Response(JSON.stringify({ choices: [{ message: { tool_calls: [{ function: { name: 'suggest_clarification', arguments: JSON.stringify({ comment: 'Bổ sung báo giá.' }) } }] } }] }))
   })
   await agent.suggestClarification([{ name: 'Nội dung', value: 'Mua máy in' }], '', { huong: 'thiếu báo giá' })
@@ -76,7 +76,7 @@ test('clarification follows the reviewer direction when one is given', async (t)
 })
 
 test('clarification rejects empty, oversized, or wrong tool results', async (t) => {
-  for (const [name, value] of [['suggest_clarification', { comment: '' }], ['suggest_clarification', { comment: 'x'.repeat(2001) }], ['approve', { comment: 'x' }]]) {
+  for (const [name, value] of [['suggest_clarification', { comment: '' }], ['suggest_clarification', { comment: 'x'.repeat(2001) }], ['approve', { comment: 'x' }]] as const) {
     respond(t, name, value)
     await assert.rejects(agent.suggestClarification([], ''), { status: 422 })
     t.mock.restoreAll()

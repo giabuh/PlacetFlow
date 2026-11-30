@@ -1,8 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The small icon beside a value: a person group, or a database for a value read from data. Size and colour come from the caller's class. -->
 <script setup lang="ts">
-// @ts-nocheck
-defineProps({ kind: { type: String, required: true, validator: (k) => ['group', 'data'].includes(k) } })
+defineProps({ kind: { type: String, required: true, validator: (k: string) => ['group', 'data'].includes(k) } })
 </script>
 
 <template>

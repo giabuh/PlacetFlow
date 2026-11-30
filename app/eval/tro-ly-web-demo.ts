@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Evaluation runner for the PlacetFlow web assistant (GET /api/tro-ly/suy-luan).
 // Replays the 12 scenarios from app/eval/tro-ly-web-demo-12.json x N repetitions through the exact SSE flow
-// used by TroLyNoi.vue (including multi-turn truoc/nhap serialization from hoi-thoai.js), starting every repetition
+// used by TroLyNoi.vue (including multi-turn truoc/nhap serialization from hoi-thoai.ts), starting every repetition
 // from clean conversation state on the exact same read-only dataset. Never mutates approvals or submits requests.
 // Supports both local Ollama (counting /v1/chat/completions + /api/embed from Ollama logs) and Anthropic Claude Haiku
 // (counting calls, input/output tokens, retries, and USD cost via anthropic-meter.ts while still counting local Ollama embeds).
@@ -14,11 +13,231 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { truocTu, nhapTu } from '../web/src/features/tro-ly/hoi-thoai.ts'
 import { DEFAULT_PRICING, summarizeAnthropicEvents, wouldExceedCap } from './anthropic-meter.ts'
+import type { AnthropicEvent, AnthropicEventsSummary, MeterPricing } from './anthropic-meter.ts'
+
+export type DockerLogLines = {
+  stdout: string[]
+  stderr: string[]
+}
+
+export type OllamaCall = {
+  status: number | null
+  durationRaw: string
+  durationMs: number | null
+  ip?: string
+}
+
+export type OllamaDelta = {
+  llmCallCount: number
+  llmCalls: OllamaCall[]
+  embedCallCount: number
+  embedCalls: OllamaCall[]
+  coldLoaded: boolean
+  coldLoadDetails: Array<{ loadSeconds: number }>
+  truncatedPrompts: Array<{ limit: number; promptTokens: number }>
+}
+
+export type TurnTelemetry = {
+  provider: string
+  laLuat: boolean
+  soLanGoiModel: number
+  soLanGoiAnthropic: number
+  soLanGoiOllama: number
+  soLanRetry: number
+  soLanGoiEmbed: number
+  tokenDauVao: number
+  tokenDauRa: number
+  tokenCacheGhi: number
+  tokenCacheDoc: number
+  chiPhiUsd: number
+  anthropic: AnthropicEventsSummary
+  ollama: OllamaDelta
+}
+
+export type KetQuaPayload = {
+  cach?: string
+  answer?: { text?: string; by?: string }
+  citations?: Array<{ key: string }>
+  khaNang?: {
+    loai?: string
+    danhSach?: Array<{ id?: string; duocDung?: boolean; nut?: Array<{ nhan: string }> }>
+    gioiHan?: unknown[]
+  }
+  hanhDong?: {
+    viec?: string
+    muc?: unknown[]
+    mau?: boolean
+    xacNhan?: { cach?: string; dien?: { decision?: string; comment?: string } }
+  }
+  deNghi?: { key?: string; moTa?: string; values?: { title?: string; soTien?: number; note?: string; [key: string]: unknown } }
+  hoiLai?: { can?: string; [key: string]: unknown }
+  luaChon?: Array<{ nhan: string }>
+  chi?: { soTien?: number; donVi?: string }
+  hieuLa?: string
+  khongTruoc?: boolean
+  dangSoan?: boolean
+}
+
+export type ScoreTurnInput = {
+  ms?: number
+  httpStatus?: number
+  error?: string | null
+  soLanGoiModel?: number
+  ollama?: OllamaDelta
+  ketQua?: KetQuaPayload | null
+}
+
+type TurnRecord = {
+  buoc: number
+  cau: string
+  soan: boolean
+  sentTruoc: boolean
+  sentNhap: boolean
+  startedAt: string
+  ms: number
+  httpStatus: number
+  error: string | null
+  laLuat: boolean
+  coldStart: boolean
+  soLanGoiModel: number
+  soLanGoiAnthropic: number
+  soLanGoiOllama: number
+  soLanRetry: number
+  soLanGoiEmbed: number
+  tokenDauVao: number
+  tokenDauRa: number
+  tokenCacheGhi: number
+  tokenCacheDoc: number
+  chiPhiUsd: number
+  anthropic: AnthropicEventsSummary
+  ollama: OllamaDelta
+  appWarnings: AppWarning[]
+  buocEvents: unknown[]
+  ketQua: KetQuaPayload | null
+}
+
+type AppWarning = {
+  level: number
+  msg: string
+  reason?: unknown
+  bad?: unknown
+  tool?: unknown
+  feature?: unknown
+}
+
+type SseEvent = { event: string; data: unknown }
+
+type BiLuatBatSai = { file: string; dong: string; moTa: string }
+
+type W03ManualScore = {
+  dungThuCong: boolean
+  notFallback: boolean
+  explainsValid: boolean
+  factorCount: number
+  factors: { budget: boolean; precedent: boolean; split: boolean }
+  citeCount: number
+  fastForDemo: boolean
+  lyDo: string
+}
+
+type ScenarioScore = {
+  dung: boolean
+  lyDo: string
+  kiemTra: Array<{ ok: boolean; label: string }>
+  biLuatBatSai: BiLuatBatSai | null
+  chamTayW03?: W03ManualScore
+}
+
+type DemoCase = {
+  id: string
+  ten: string
+  nhom: string
+  satDemo: boolean
+  user: string
+  trang?: { loai?: string; id?: string; ky?: number; taskTitle?: string }
+  duKienDuongDi?: string
+  luot: Array<{ buoc: number; cau: string; soan?: boolean }>
+}
+
+type RunRecord = {
+  lan: number
+  id: string
+  ten: string
+  nhom: string
+  satDemo: boolean
+  user: string
+  trang?: { loai?: string; id?: string; ky?: number; taskTitle?: string }
+  duKienDuongDi?: string
+  ms: number
+  soLanGoiModel: number
+  soLanGoiAnthropic: number
+  soLanGoiOllama: number
+  soLanRetry: number
+  soLanGoiEmbed: number
+  tokenDauVao: number
+  tokenDauRa: number
+  chiPhiUsd: number
+  doLuatTraLoi: boolean
+  coldStart: boolean
+  dung: boolean
+  lyDo: string
+  kiemTra: Array<{ ok: boolean; label: string }>
+  biLuatBatSai: BiLuatBatSai | null
+  chamTayW03?: W03ManualScore
+  luot: TurnRecord[]
+}
+
+type MeterEventsResponse = {
+  latestSeq?: number
+  capUsd?: number
+  spentUsd?: number
+  pricing?: MeterPricing
+  events?: AnthropicEvent[]
+}
+
+type MeterSummaryResponse = {
+  latestSeq?: number
+  capUsd?: number
+  spentUsd?: number
+  remainingUsd?: number
+  pricing?: MeterPricing
+  summary?: AnthropicEventsSummary
+}
+
+type ProbeResult = AnthropicEventsSummary & {
+  ok: boolean
+  status: number
+  ms: number
+  model: string
+  effort: string
+  errMsg: string | null
+  spentUsdAfter: number
+}
+
+type CliOpts = {
+  base: string
+  cases: string
+  runs: number
+  startRun: number
+  endRun: number | null
+  appendFrom: string
+  out: string
+  envFile: string
+  provider: string
+  meterUrl: string
+  budgetCapUsd: number
+  probe: boolean
+  ollamaContainer: string
+  appContainer: string
+  pgContainer: string
+  network: string
+  coldStart: boolean
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 
-function parseArgs(argv) {
-  const opts = {
+function parseArgs(argv: string[]): CliOpts & { endRun: number } {
+  const opts: CliOpts = {
     base: 'http://localhost:39080',
     cases: resolve(HERE, 'tro-ly-web-demo-12.json'),
     runs: 3,
@@ -59,12 +278,12 @@ function parseArgs(argv) {
     else if (a === '--cold-start') opts.coldStart = true
   }
   if (opts.endRun === null) opts.endRun = opts.startRun + opts.runs - 1
-  return opts
+  return opts as CliOpts & { endRun: number }
 }
 
-function readEnvFile(path) {
+function readEnvFile(path: string): Record<string, string> {
   if (!path) return {}
-  const out = {}
+  const out: Record<string, string> = {}
   for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
     const m = line.match(/^([A-Z0-9_]+)=(.*)$/)
     if (m) out[m[1]] = m[2].replace(/^"|"$/g, '')
@@ -72,14 +291,14 @@ function readEnvFile(path) {
   return out
 }
 
-const sh = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 << 20 })
-const trySh = (cmd, args) => { try { return sh(cmd, args) } catch { return '' } }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const sh = (cmd: string, args: string[]): string => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 << 20 })
+const trySh = (cmd: string, args: string[]): string => { try { return sh(cmd, args) } catch { return '' } }
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
 // Capture BOTH stdout and stderr of `docker logs` cleanly (without trailing empty line from final \n)
 // so delta slicing never suffers off-by-one when a single line is appended.
-const toLines = (s) => (s ? s.replace(/\r?\n$/, '').split(/\r?\n/) : [])
-function dockerCombinedLogLines(container) {
+const toLines = (s: string): string[] => (s ? s.replace(/\r?\n$/, '').split(/\r?\n/) : [])
+function dockerCombinedLogLines(container: string): DockerLogLines {
   if (!container) return { stdout: [], stderr: [] }
   const r = spawnSync('docker', ['logs', container], { encoding: 'utf8', maxBuffer: 64 << 20 })
   return {
@@ -88,7 +307,7 @@ function dockerCombinedLogLines(container) {
   }
 }
 
-export function parseGinDurationMs(s) {
+export function parseGinDurationMs(s: unknown): number | null {
   const m = /^(\d+(?:\.\d+)?)(µs|us|ms|s|m\d+(?:\.\d+)?s)$/.exec(String(s ?? '').trim())
   if (!m) {
     const mm = /^(\d+)m(\d+(?:\.\d+)?)s$/.exec(String(s ?? '').trim())
@@ -101,16 +320,16 @@ export function parseGinDurationMs(s) {
   return Math.round(n / 1000)
 }
 
-export function inspectOllamaDelta(before, after, appIp) {
+export function inspectOllamaDelta(before: DockerLogLines | null | undefined, after: DockerLogLines | null | undefined, appIp?: string): OllamaDelta {
   const newLines = [
     ...(after?.stdout ?? []).slice((before?.stdout ?? []).length),
     ...(after?.stderr ?? []).slice((before?.stderr ?? []).length),
   ]
-  const llmCalls = []
-  const embedCalls = []
+  const llmCalls: OllamaCall[] = []
+  const embedCalls: OllamaCall[] = []
   let coldLoaded = false
-  const coldLoadDetails = []
-  const truncatedPrompts = []
+  const coldLoadDetails: Array<{ loadSeconds: number }> = []
+  const truncatedPrompts: Array<{ limit: number; promptTokens: number }> = []
   for (const line of newLines) {
     if (line.includes('POST') && line.includes('/v1/chat/completions')) {
       if (!appIp || line.includes(appIp)) {
@@ -160,7 +379,12 @@ export function summarizeTurnTelemetry({
   ollamaDelta = null,
   anthropicEvents = [],
   pricing = DEFAULT_PRICING,
-} = {}) {
+}: {
+  provider?: string
+  ollamaDelta?: OllamaDelta | null
+  anthropicEvents?: AnthropicEvent[]
+  pricing?: MeterPricing
+} = {}): TurnTelemetry {
   const ol = ollamaDelta ?? { llmCallCount: 0, llmCalls: [], embedCallCount: 0, embedCalls: [], coldLoaded: false, coldLoadDetails: [], truncatedPrompts: [] }
   const an = summarizeAnthropicEvents(anthropicEvents, pricing)
   const soLanGoiOllama = ol.llmCallCount
@@ -188,20 +412,20 @@ export function summarizeTurnTelemetry({
   }
 }
 
-function inspectAppDelta(before, after) {
+function inspectAppDelta(before: DockerLogLines, after: DockerLogLines): AppWarning[] {
   const newLines = [
     ...after.stdout.slice(before.stdout.length),
     ...after.stderr.slice(before.stderr.length),
   ]
-  const warnings = []
+  const warnings: AppWarning[] = []
   for (const line of newLines) {
     if (!line.trim().startsWith('{')) continue
     try {
-      const obj = JSON.parse(line)
+      const obj = JSON.parse(line) as { level: number; msg?: string; reason?: string; bad?: string; tool?: string; feature?: string }
       if (obj.level >= 40 || /hoi dap:|tro ly:|de nghi:|ai:/.test(obj.msg ?? '')) {
         warnings.push({
           level: obj.level,
-          msg: obj.msg,
+          msg: obj.msg!,
           ...(obj.reason && { reason: obj.reason }),
           ...(obj.bad && { bad: obj.bad }),
           ...(obj.tool && { tool: obj.tool }),
@@ -213,15 +437,15 @@ function inspectAppDelta(before, after) {
   return warnings
 }
 
-function parseSse(rawText) {
-  const events = []
+function parseSse(rawText: string): SseEvent[] {
+  const events: SseEvent[] = []
   let event = 'message'
-  let dataLines = []
+  let dataLines: string[] = []
   for (const line of rawText.split(/\r?\n/)) {
     if (line === '') {
       if (dataLines.length) {
         const raw = dataLines.join('\n')
-        let data = raw
+        let data: unknown = raw
         try { data = JSON.parse(raw) } catch {}
         events.push({ event, data })
         event = 'message'
@@ -235,14 +459,14 @@ function parseSse(rawText) {
   }
   if (dataLines.length) {
     const raw = dataLines.join('\n')
-    let data = raw
+    let data: unknown = raw
     try { data = JSON.parse(raw) } catch {}
     events.push({ event, data })
   }
   return events
 }
 
-function percentile(arr, p) {
+function percentile(arr: number[], p: number): number | null {
   if (!arr.length) return null
   const s = [...arr].sort((a, b) => a - b)
   const idx = (p / 100) * (s.length - 1)
@@ -252,7 +476,7 @@ function percentile(arr, p) {
   return Math.round(s[lo] + (s[hi] - s[lo]) * (idx - lo))
 }
 
-function statsOf(arr) {
+function statsOf(arr: number[]) {
   if (!arr.length) return { n: 0, min: null, p50: null, mean: null, p95: null, max: null }
   const s = [...arr].sort((a, b) => a - b)
   return {
@@ -265,8 +489,8 @@ function statsOf(arr) {
   }
 }
 
-const fold = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
-const hasNum = (text, numStr) => {
+const fold = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
+const hasNum = (text: unknown, numStr: string): boolean => {
   const clean = String(text ?? '')
   const plain = numStr.replace(/\./g, '')
   const reDot = new RegExp(`(?<!\\d)${numStr.replace(/\./g, '\\.')}(?!\\d)`)
@@ -283,7 +507,7 @@ const hasNum = (text, numStr) => {
 
 // Shared strict manual-rubric evaluator for W03 applied identically to both Ollama and Claude Haiku.
 // Requires genuinely explaining WHY the request passed screening ("Hợp lệ") rather than merely echoing the prompt phrase.
-export function scoreW03Manual(turn) {
+export function scoreW03Manual(turn: ScoreTurnInput | undefined): W03ManualScore {
   const k = turn?.ketQua
   const txt = k?.answer?.text ?? ''
   const f = fold(txt)
@@ -313,19 +537,19 @@ export function scoreW03Manual(turn) {
     factorCount,
     factors: { budget: hitBudget, precedent: hitPrec, split: hitSplit },
     citeCount,
-    fastForDemo: Number.isFinite(turn?.ms) ? turn.ms <= 15_000 : false,
+    fastForDemo: Number.isFinite(turn?.ms) ? turn!.ms! <= 15_000 : false,
     lyDo,
   }
 }
 
 // Strict deterministic evaluator matching app/eval/tro-ly-web-demo-12.json tieuChiDung (unchanged from Ollama run).
-export function scoreScenario(c, turns) {
-  const checks = []
-  const add = (ok, label) => checks.push({ ok: Boolean(ok), label })
-  let biLuatBatSai = null
+export function scoreScenario(c: Pick<DemoCase, 'id'>, turns: ScoreTurnInput[]): ScenarioScore {
+  const checks: Array<{ ok: boolean; label: string }> = []
+  const add = (ok: unknown, label: string): number => checks.push({ ok: Boolean(ok), label })
+  let biLuatBatSai: BiLuatBatSai | null = null
 
   const t1 = turns[0]
-  const k1 = t1?.ketQua
+  const k1 = t1?.ketQua!
   const txt1 = k1?.answer?.text ?? ''
   const f1 = fold(txt1)
 
@@ -362,11 +586,11 @@ export function scoreScenario(c, turns) {
       const l2HasDraft = Boolean(d2 && d2.key === 'mua-sam')
       add(l2HasDraft, `Lượt 2 cập nhật được bản nháp (thực tế: deNghi=${d2 ? d2.key : 'null'}, answer="${k2?.answer?.text ?? ''}")`)
       if (l2HasDraft) {
-        add(d2.values?.soTien === 1500000, `Lượt 2 giữ nguyên soTien=1500000 (thực tế: ${d2.values?.soTien})`)
-        const t2Title = fold(d2.values?.title ?? '')
-        add(t2Title.includes('4') && t2Title.includes('muc'), `Lượt 2 giữ nguyên '4 hộp mực' ở title (thực tế: "${d2.values?.title ?? ''}")`)
-        const t2Note = fold(d2.values?.note ?? '')
-        add(t2Note.includes('kiem ke'), `Lượt 2 cập nhật note chứa 'kiểm kê' (thực tế: "${d2.values?.note ?? ''}")`)
+        add(d2!.values?.soTien === 1500000, `Lượt 2 giữ nguyên soTien=1500000 (thực tế: ${d2!.values?.soTien})`)
+        const t2Title = fold(d2!.values?.title ?? '')
+        add(t2Title.includes('4') && t2Title.includes('muc'), `Lượt 2 giữ nguyên '4 hộp mực' ở title (thực tế: "${d2!.values?.title ?? ''}")`)
+        const t2Note = fold(d2!.values?.note ?? '')
+        add(t2Note.includes('kiem ke'), `Lượt 2 cập nhật note chứa 'kiểm kê' (thực tế: "${d2!.values?.note ?? ''}")`)
       } else if (k2?.cach === 'sua-nhap' && (t2?.soLanGoiModel ?? t2?.ollama?.llmCallCount ?? 0) === 0) {
         biLuatBatSai = {
           file: 'app/server/tro-ly/de-nghi.ts',
@@ -484,16 +708,16 @@ export function scoreScenario(c, turns) {
   }
 }
 
-async function fetchMeter(meterUrl, path) {
+async function fetchMeter<T = MeterEventsResponse>(meterUrl: string, path: string): Promise<T | null> {
   if (!meterUrl) return null
   const r = await fetch(`${meterUrl}${path}`, { signal: AbortSignal.timeout(10_000) })
   if (!r.ok) throw new Error(`Meter HTTP ${r.status} on ${path}`)
-  return r.json()
+  return r.json() as Promise<T>
 }
 
 // Run a minimal 1-call connection probe via the metering proxy so its usage & cost count toward the budget cap.
-async function runAnthropicProbe({ meterUrl, apiKey, model, effort }) {
-  const before = await fetchMeter(meterUrl, '/_meter/events?since=0')
+async function runAnthropicProbe({ meterUrl, apiKey, model, effort }: { meterUrl: string; apiKey: string; model: string; effort: string }): Promise<ProbeResult> {
+  const before = await fetchMeter<MeterEventsResponse>(meterUrl, '/_meter/events?since=0')
   const since = before?.latestSeq ?? 0
   const t0 = performance.now()
   const res = await fetch(`${meterUrl}/v1/messages?probe=1`, {
@@ -514,13 +738,13 @@ async function runAnthropicProbe({ meterUrl, apiKey, model, effort }) {
   })
   const ms = Math.round(performance.now() - t0)
   const txt = await res.text()
-  const after = await fetchMeter(meterUrl, `/_meter/events?since=${since}`)
+  const after = await fetchMeter<MeterEventsResponse>(meterUrl, `/_meter/events?since=${since}`)
   const summary = summarizeAnthropicEvents(after?.events ?? [], after?.pricing ?? DEFAULT_PRICING)
   let ok = res.ok
-  let errMsg = null
+  let errMsg: string | null = null
   if (!ok) {
     try {
-      const j = JSON.parse(txt)
+      const j = JSON.parse(txt) as { error?: { type?: string; message?: string } }
       errMsg = `${j?.error?.type ?? 'error'}: ${j?.error?.message ?? txt.slice(0, 160)}`
     } catch {
       errMsg = `HTTP ${res.status}`
@@ -529,7 +753,15 @@ async function runAnthropicProbe({ meterUrl, apiKey, model, effort }) {
   return { ok, status: res.status, ms, model, effort, errMsg, ...summary, spentUsdAfter: after?.spentUsd ?? summary.costUsd }
 }
 
-async function main() {
+type PriorReport = {
+  meta?: {
+    connectionProbe?: ProbeResult | null
+    ollama?: { coldStartReset?: { stoppedModels: string[]; ollamaPsAfterStop: string } | null }
+  }
+  chiTiet36Luot?: RunRecord[]
+}
+
+async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2))
   const fileEnv = readEnvFile(opts.envFile)
   const password = process.env.DEMO_USER_PASSWORD || fileEnv.DEMO_USER_PASSWORD
@@ -538,7 +770,7 @@ async function main() {
     process.exit(1)
   }
 
-  const suite = JSON.parse(readFileSync(opts.cases, 'utf8'))
+  const suite = JSON.parse(readFileSync(opts.cases, 'utf8')) as { cases: DemoCase[] }
   const cases = suite.cases
 
   // Collect environment & baseline metadata (never secrets!)
@@ -562,7 +794,7 @@ async function main() {
     if (m) appIp = m[1]
   }
 
-  const sql = (q) => opts.pgContainer
+  const sql = (q: string): string => opts.pgContainer
     ? trySh('docker', ['exec', '-i', opts.pgContainer, 'psql', '-U', 'postgres', '-Atc', q]).trim()
     : ''
   const baselineCounts = Object.fromEntries(
@@ -572,11 +804,11 @@ async function main() {
   const syncState = sql("SELECT version || '|' || synced_at FROM ekg.sync_state LIMIT 1")
 
   // Optional connection probe on Anthropic (counted inside meter & budget cap)
-  let prior = null
+  let prior: PriorReport | null = null
   if (opts.appendFrom) {
-    prior = JSON.parse(readFileSync(opts.appendFrom, 'utf8'))
+    prior = JSON.parse(readFileSync(opts.appendFrom, 'utf8')) as PriorReport
   }
-  let connectionProbe = prior?.meta?.connectionProbe ?? null
+  let connectionProbe: ProbeResult | null = prior?.meta?.connectionProbe ?? null
   if (opts.probe && provider === 'anthropic') {
     if (!opts.meterUrl) throw new Error('--probe yêu cầu --meter-url')
     const apiKey = process.env.ANTHROPIC_API_KEY || fileEnv.ANTHROPIC_API_KEY
@@ -591,8 +823,8 @@ async function main() {
   }
 
   // Token manager (never logs tokens)
-  const tokens = new Map()
-  async function tokenOf(username) {
+  const tokens = new Map<string, { token: string; until: number }>()
+  async function tokenOf(username: string): Promise<string> {
     const c = tokens.get(username)
     if (c && Date.now() < c.until) return c.token
     const r = await fetch(`${opts.base}/auth/realms/placetflow/protocol/openid-connect/token`, {
@@ -601,25 +833,25 @@ async function main() {
       signal: AbortSignal.timeout(15_000),
     })
     if (!r.ok) throw new Error(`Keycloak token failed for ${username}: HTTP ${r.status}`)
-    const j = await r.json()
+    const j = await r.json() as { access_token: string; expires_in?: number }
     tokens.set(username, { token: j.access_token, until: Date.now() + Math.max(60, (j.expires_in ?? 300) - 60) * 1000 })
     return j.access_token
   }
 
   // Resolve dynamic task IDs by exact title once before running (read-only)
-  const resolvedTasks = {}
+  const resolvedTasks: Record<string, { id: string; title: string; step?: string; aiVerdict?: string; impactLevel?: string; review?: string }> = {}
   for (const c of cases) {
     if (c.trang?.loai === 'ho-so' && c.trang.taskTitle) {
       const tok = await tokenOf(c.user)
-      const list = await fetch(`${opts.base}/api/tasks`, { headers: { Authorization: `Bearer ${tok}` } }).then((r) => r.json())
-      const hit = (Array.isArray(list) ? list : []).find((t) => t.title === c.trang.taskTitle)
+      const list = await fetch(`${opts.base}/api/tasks`, { headers: { Authorization: `Bearer ${tok}` } }).then((r) => r.json()) as Array<{ id: string; title: string; name?: string; aiVerdict?: string; impactLevel?: string; review?: string }>
+      const hit = (Array.isArray(list) ? list : []).find((t) => t.title === c.trang!.taskTitle)
       if (!hit) throw new Error(`Không tìm thấy hồ sơ mở "${c.trang.taskTitle}" cho ${c.user}`)
       resolvedTasks[c.id] = { id: hit.id, title: hit.title, step: hit.name, aiVerdict: hit.aiVerdict, impactLevel: hit.impactLevel, review: hit.review }
     }
   }
 
   // Guarantee genuine cold start before Run 1 when requested on Ollama
-  let coldStartReset = prior?.meta?.ollama?.coldStartReset ?? null
+  let coldStartReset: { stoppedModels: string[]; ollamaPsAfterStop: string } | null = prior?.meta?.ollama?.coldStartReset ?? null
   if (opts.coldStart && opts.startRun === 1 && opts.ollamaContainer && provider === 'ollama') {
     const mName = safeAppEnv.LLM_MODEL || 'qwen3:4b-instruct'
     const eName = safeAppEnv.EMBED_MODEL || ''
@@ -632,8 +864,8 @@ async function main() {
   }
 
   // Rate-limit guard matching server/tro-ly/hang-doi.ts (5 AI queue calls/min/user)
-  const userQueueTimes = new Map()
-  async function waitUserQuota(username, neededSlots = 2) {
+  const userQueueTimes = new Map<string, number[]>()
+  async function waitUserQuota(username: string, neededSlots = 2): Promise<void> {
     for (;;) {
       const now = Date.now()
       const arr = (userQueueTimes.get(username) ?? []).filter((t) => now - t < 63_000)
@@ -645,7 +877,7 @@ async function main() {
       await sleep(waitMs)
     }
   }
-  function noteUserQueue(username, cach, slots) {
+  function noteUserQueue(username: string, cach: string | undefined, slots: number): void {
     if (cach !== 'kha-nang' && cach !== 'sua-nhap') {
       const now = Date.now()
       const arr = (userQueueTimes.get(username) ?? []).filter((t) => now - t < 63_000)
@@ -654,9 +886,9 @@ async function main() {
     }
   }
 
-  const runs = [...(prior?.chiTiet36Luot ?? [])]
-  let stoppedForBudget = null
-  const observedCaseCosts = new Map()
+  const runs: RunRecord[] = [...(prior?.chiTiet36Luot ?? [])]
+  let stoppedForBudget: { atRun: number; atCase: string; spentUsd: number; projectedCaseUsd: number; capUsd: number; reason: string } | null = null
+  const observedCaseCosts = new Map<string, number>()
   for (const r of runs) {
     if (Number.isFinite(r.chiPhiUsd)) {
       observedCaseCosts.set(r.id, Math.max(observedCaseCosts.get(r.id) ?? 0, r.chiPhiUsd))
@@ -668,7 +900,7 @@ async function main() {
     for (const c of cases) {
       // Pre-flight budget cap check BEFORE starting a case on Anthropic (includes probe + retries already spent!)
       if (provider === 'anthropic' && opts.meterUrl && opts.budgetCapUsd > 0) {
-        const mSum = await fetchMeter(opts.meterUrl, '/_meter/summary')
+        const mSum = await fetchMeter<MeterSummaryResponse>(opts.meterUrl, '/_meter/summary')
         const spent = mSum?.spentUsd ?? 0
         const expectedCost = c.duKienDuongDi === 'luat' ? 0 : Math.max(observedCaseCosts.get(c.id) ?? 0.025, 0.015)
         if (wouldExceedCap({ spentUsd: spent, projectedNextUsd: expectedCost, capUsd: opts.budgetCapUsd })) {
@@ -685,9 +917,9 @@ async function main() {
         }
       }
 
-      const tin = []
-      const turnRecords = []
-      const resolvedTrang = c.trang?.loai === 'ho-so'
+      const tin: Array<{ ai: false; text: string } | { ai: true; cau: string; answer: KetQuaPayload }> = []
+      const turnRecords: TurnRecord[] = []
+      const resolvedTrang: { loai?: string; id?: string; ky?: number; taskTitle?: string } | undefined = c.trang?.loai === 'ho-so'
         ? { loai: 'ho-so', id: resolvedTasks[c.id].id }
         : c.trang
 
@@ -701,20 +933,20 @@ async function main() {
           if (resolvedTrang.id) qs.set('id', resolvedTrang.id)
           if (resolvedTrang.ky) qs.set('ky', String(resolvedTrang.ky))
         }
-        const sentTruocStr = truocTu(tin)
-        const sentNhapStr = nhapTu(tin)
+        const sentTruocStr = truocTu(tin as Parameters<typeof truocTu>[0])
+        const sentNhapStr = nhapTu(tin as Parameters<typeof nhapTu>[0])
         const extra = `${sentTruocStr}${sentNhapStr}${l.soan ? '&soan=1' : ''}`
         const url = `${opts.base}/api/tro-ly/suy-luan?${qs.toString()}${extra}`
 
         const ollamaBefore = dockerCombinedLogLines(opts.ollamaContainer)
         const appBefore = dockerCombinedLogLines(opts.appContainer)
-        const meterBefore = opts.meterUrl ? await fetchMeter(opts.meterUrl, '/_meter/events?since=0') : null
+        const meterBefore = opts.meterUrl ? await fetchMeter<MeterEventsResponse>(opts.meterUrl, '/_meter/events?since=0') : null
         const meterSince = meterBefore?.latestSeq ?? 0
         const startedAt = new Date().toISOString()
         const t0 = performance.now()
         let httpStatus = 0
         let rawSse = ''
-        let errMsg = null
+        let errMsg: string | null = null
         try {
           const res = await fetch(url, {
             headers: { Authorization: `Bearer ${tok}`, Accept: 'text/event-stream' },
@@ -723,13 +955,13 @@ async function main() {
           httpStatus = res.status
           rawSse = await res.text()
         } catch (err) {
-          errMsg = err.message
+          errMsg = (err as Error).message
         }
         const elapsedMs = Math.round(performance.now() - t0)
         await sleep(150)
         const ollamaAfter = dockerCombinedLogLines(opts.ollamaContainer)
         const appAfter = dockerCombinedLogLines(opts.appContainer)
-        const meterAfter = opts.meterUrl ? await fetchMeter(opts.meterUrl, `/_meter/events?since=${meterSince}`) : null
+        const meterAfter = opts.meterUrl ? await fetchMeter<MeterEventsResponse>(opts.meterUrl, `/_meter/events?since=${meterSince}`) : null
         const ollamaDelta = inspectOllamaDelta(ollamaBefore, ollamaAfter, appIp)
         const appWarnings = inspectAppDelta(appBefore, appAfter)
         const telemetry = summarizeTurnTelemetry({
@@ -741,9 +973,9 @@ async function main() {
 
         const events = parseSse(rawSse)
         const buocEvents = events.filter((e) => e.event === 'buoc').map((e) => e.data)
-        const ketQuaEv = events.findLast((e) => e.event === 'ket-qua')?.data ?? null
+        const ketQuaEv: KetQuaPayload | null = events.findLast((e) => e.event === 'ket-qua')?.data as KetQuaPayload ?? null
         const loiEv = events.findLast((e) => e.event === 'loi')?.data ?? null
-        if (loiEv && !errMsg) errMsg = loiEv.message ?? JSON.stringify(loiEv)
+        if (loiEv && !errMsg) errMsg = (loiEv as { message?: string }).message ?? JSON.stringify(loiEv)
 
         const coldStart = provider === 'ollama' && Boolean(ollamaDelta.coldLoaded)
         noteUserQueue(c.user, ketQuaEv?.cach, mayDoubleQueue && ketQuaEv?.cach !== 'lam-giup' ? 2 : 1)
@@ -829,7 +1061,7 @@ async function main() {
     }
   }
 
-  const meterFinal = opts.meterUrl ? await fetchMeter(opts.meterUrl, '/_meter/summary') : null
+  const meterFinal = opts.meterUrl ? await fetchMeter<MeterSummaryResponse>(opts.meterUrl, '/_meter/summary') : null
 
   // Summary metrics
   const allMs = runs.map((r) => r.ms)

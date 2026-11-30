@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { applyOps, moveOps, connectOps, removeOps, cannotRemove, setTimerOps } from '../model/ops.ts'
 import { checkGraphShape } from '../../../../../server/canvas/shape.ts'
+import type { ApprovalNode, CanvasEdge, CanvasGraph, CanvasNode, GraphOp, RuleNode, StartNode } from '../model/types.ts'
 
-const base = () => JSON.parse(readFileSync(new URL('../../../../../server/canvas/__tests__/fixtures/minimal.json', import.meta.url), 'utf8'))
-const node = (id) => ({ id, kind: 'revise', name: id, position: { x: 1, y: 2 }, size: { w: 240, h: 96 }, doc: '', props: { fields: [] }, parts: {}, timer: null })
-const edge = (id, source, target, port = 'out') => ({ id, source, port, target, label: '' })
-const ok = (g) => assert.deepEqual(checkGraphShape(g).findings, [])
-const run = (g, ops) => {
+const base = (): CanvasGraph => JSON.parse(readFileSync(new URL('../../../../../server/canvas/__tests__/fixtures/minimal.json', import.meta.url), 'utf8'))
+const node = (id: string): CanvasNode => ({ id, kind: 'revise', name: id, position: { x: 1, y: 2 }, size: { w: 240, h: 96 }, doc: '', props: { fields: [] }, parts: {}, timer: null })
+const edge = (id: string, source: string, target: string, port = 'out'): CanvasEdge => ({ id, source, port, target, label: '' })
+const ok = (g: CanvasGraph) => assert.deepEqual(checkGraphShape(g).findings, [])
+const run = (g: CanvasGraph, ops: GraphOp[]) => {
   const before = structuredClone(g)
   const out = applyOps(g, ops)
   assert.deepEqual(g, before, 'input untouched')
@@ -31,9 +31,9 @@ test('addNode and addEdge, duplicates and missing ends throw', () => {
 test('addEdge on the timer port sets timer.edge, removeEdge clears it', () => {
   let g = applyOps(base(), [{ op: 'addNode', node: node('revise1') }, { op: 'setProps', id: 'revise1', path: 'timer', value: { id: 'revise1Timer', duration: 'PT1H', edge: null } }])
   g = run(g, [{ op: 'addEdge', edge: edge('ft', 'revise1', 'end-approved', 'timer') }])
-  assert.equal(g.nodes.find((n) => n.id === 'revise1').timer.edge, 'ft')
+  assert.equal(g.nodes.find((n) => n.id === 'revise1')!.timer!.edge, 'ft')
   g = run(g, [{ op: 'removeEdge', id: 'ft' }])
-  assert.equal(g.nodes.find((n) => n.id === 'revise1').timer.edge, null)
+  assert.equal(g.nodes.find((n) => n.id === 'revise1')!.timer!.edge, null)
   assert.throws(() => applyOps(base(), [{ op: 'addEdge', edge: edge('ft', 'start', 'end-approved', 'timer') }]), /no timer/)
   assert.throws(() => applyOps(base(), [{ op: 'removeEdge', id: 'zz' }]), /no edge/)
 })
@@ -41,20 +41,20 @@ test('addEdge on the timer port sets timer.edge, removeEdge clears it', () => {
 test('setProps timer null removes the timer edge', () => {
   let g = applyOps(base(), [{ op: 'addNode', node: node('revise1') }, { op: 'setProps', id: 'revise1', path: 'timer', value: { id: 'revise1Timer', duration: 'PT1H', edge: null } },
     { op: 'addEdge', edge: edge('ft', 'revise1', 'end-approved', 'timer') }])
-  g = run(g, setTimerOps({ id: 'revise1' }, null))
-  assert.equal(g.nodes.find((n) => n.id === 'revise1').timer, null)
+  g = run(g, setTimerOps({ id: 'revise1' } as CanvasNode, null))
+  assert.equal(g.nodes.find((n) => n.id === 'revise1')!.timer, null)
   assert.equal(g.edges.some((e) => e.id === 'ft'), false)
 })
 
 test('setProps sets nested paths on nodes and notes, refuses bad ones', () => {
   const g = run(base(), [{ op: 'setProps', id: 'approval1', path: 'props.exceptionNote', value: false }, { op: 'setProps', id: 'start', path: 'name', value: 'X' }])
-  assert.equal(g.nodes.find((n) => n.id === 'approval1').props.exceptionNote, false)
+  assert.equal((g.nodes.find((n) => n.id === 'approval1') as ApprovalNode).props.exceptionNote, false)
   for (const path of ['', 'id', 'props.nope.deep', 'props.__proto__.x', 'kind', 'props..x']) {
     assert.throws(() => applyOps(base(), [{ op: 'setProps', id: 'start', path, value: 1 }]), /^Error: op: path/, path)
   }
   assert.throws(() => applyOps(base(), [{ op: 'setProps', id: 'nope', path: 'name', value: 1 }]), /no node or note/)
   assert.throws(() => applyOps(base(), [{ op: 'setProps', id: 'start', path: 'props.fields.0.name.x', value: 1 }]), /path/)
-  assert.equal({}.x, undefined)
+  assert.equal(({} as { x?: unknown }).x, undefined)
 })
 
 test('setProcess adds and removes a note, refuses other roots', () => {
@@ -90,7 +90,7 @@ test('removeNode drops its edges and detaches notes; unknown op and id throw', (
   assert.equal(g.edges.some((e) => e.id === 'fe1'), false)
   assert.deepEqual([g.notes[0].attachedTo, g.notes[0].linkId], [null, null])
   assert.throws(() => applyOps(base(), [{ op: 'removeNode', id: 'zz' }]), /no node/)
-  assert.throws(() => applyOps(base(), [{ op: 'explode' }]), /^Error: op: unknown op/)
+  assert.throws(() => applyOps(base(), [{ op: 'explode' } as unknown as GraphOp]), /^Error: op: unknown op/)
 })
 
 test('moveOps and connectOps', () => {
@@ -114,7 +114,7 @@ test('removeOps keeps start and nulls document / screening with the last block',
   const ops = removeOps(g, ['issue1'])
   assert.deepEqual(ops.map((o) => o.op), ['removeNode', 'setProcess'])
   assert.equal(run(g, ops).document, null)
-  const two = applyOps(g, [{ op: 'addNode', node: { ...g.nodes.find((n) => n.id === 'issue1'), id: 'issue2', parts: { gateway: 'issue2Gw', toFlow: 'issue2Done' } } }])
+  const two = applyOps(g, [{ op: 'addNode', node: { ...g.nodes.find((n) => n.id === 'issue1')!, id: 'issue2', parts: { gateway: 'issue2Gw', toFlow: 'issue2Done' } } as CanvasNode }])
   assert.equal(removeOps(two, ['issue1']).some((o) => o.op === 'setProcess'), false)
   assert.equal(removeOps(two, ['issue1', 'issue2']).some((o) => o.op === 'setProcess'), true)
   const s = applyOps(g, [{ op: 'setProcess', path: 'screening', value: { criteria: [], normal: [], fields: [], context: [], attachment: false } }])
@@ -134,7 +134,7 @@ test('setTable refuses a value whose key differs', () => {
 
 test('setProps refuses inherited and array-property targets', () => {
   const g = base()
-  g.nodes[0].props.fields = [{ id: 'a', name: 'a', type: 'string', required: false }]
+  ;(g.nodes[0] as StartNode).props.fields = [{ id: 'a', name: 'a', type: 'string', required: false }]
   for (const path of ['props.fields.length', 'props.fields.x', 'props.toString', 'props.fields.0.hasOwnProperty']) {
     assert.throws(() => applyOps(g, [{ op: 'setProps', id: 'start', path, value: 1 }]), /^Error: op: path/, path)
   }
@@ -143,19 +143,19 @@ test('setProps refuses inherited and array-property targets', () => {
 
 test('removeOps removes the table of a removed rule unless another rule shares it', () => {
   const g = base()
-  const key = g.nodes.find((n) => n.id === 'rule1').props.table
+  const key = (g.nodes.find((n) => n.id === 'rule1') as RuleNode).props.table
   const ops = removeOps(g, ['rule1'])
   assert.deepEqual(ops.filter((o) => o.op === 'setTable'), [{ op: 'setTable', key, path: '', value: null }])
   assert.equal(run(g, ops).tables.some((t) => t.key === key), false)
-  const shared = applyOps(g, [{ op: 'addNode', node: { ...g.nodes.find((n) => n.id === 'rule1'), id: 'rule2' } }])
+  const shared = applyOps(g, [{ op: 'addNode', node: { ...g.nodes.find((n) => n.id === 'rule1')!, id: 'rule2' } as CanvasNode }])
   assert.equal(removeOps(shared, ['rule1']).some((o) => o.op === 'setTable'), false)
   assert.equal(removeOps(shared, ['rule1', 'rule2']).filter((o) => o.op === 'setTable').length, 1)
 })
 
 test('a rule table stays while a branch still uses it; setTable refuses an undefined value', () => {
   const g = base()
-  const rule = g.nodes.find((n) => n.id === 'rule1')
-  const branch = { ...node('gw1'), kind: 'branch', props: { rows: [], otherwise: true }, parts: { dmn: { task: 'gw1Dmn', table: rule.props.table, flow: 'gw1DmnDone' } } }
+  const rule = g.nodes.find((n) => n.id === 'rule1') as RuleNode
+  const branch = { ...node('gw1'), kind: 'branch', props: { rows: [], otherwise: true }, parts: { dmn: { task: 'gw1Dmn', table: rule.props.table, flow: 'gw1DmnDone' } } } as CanvasNode
   const both = applyOps(g, [{ op: 'addNode', node: branch }])
   assert.equal(removeOps(both, ['rule1']).some((o) => o.op === 'setTable'), false)
   assert.throws(() => applyOps(g, [{ op: 'setTable', key: 'x', path: '', value: undefined }]), /^Error: op: table value/)
@@ -164,7 +164,7 @@ test('a rule table stays while a branch still uses it; setTable refuses an undef
 
 test('removeOps never leaves the graph without an end; cannotRemove says why', () => {
   const g = base()
-  const end = (id) => ({ ...g.nodes.find((n) => n.id === 'end-approved'), id, name: id })
+  const end = (id: string): CanvasNode => ({ ...g.nodes.find((n) => n.id === 'end-approved')!, id, name: id })
   const three = applyOps(g, [{ op: 'addNode', node: end('end-approved-2') }])
   const ends = three.nodes.filter((n) => n.kind === 'end').map((n) => n.id)
   const all = removeOps(three, ends)

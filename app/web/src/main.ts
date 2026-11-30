@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { createApp } from 'vue'
+import type { KeycloakLoginOptions } from 'keycloak-js'
 import App from './App.vue'
 import { kc, api } from './core/api.ts'
 import { startupConfig } from './core/terms.ts'
@@ -16,6 +16,6 @@ if (signedIn) {
   // A broken landing must not leave a blank page: fall back to the login screen.
   try {
     const { showLanding } = await import('./features/landing/landing.ts')
-    await showLanding(document.getElementById('app'), { login: (opts) => kc.login(opts) })
+    await showLanding(document.getElementById('app'), { login: (opts?: KeycloakLoginOptions) => kc.login(opts) })
   } catch { await kc.login() }
 }

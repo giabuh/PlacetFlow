@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { reactive } from 'vue'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { pick } from './pick.ts'
 import { tryBody, tryInputs } from '../model/try-state.ts'
 import { generateScenarios, predictPath } from '../model/scenarios.ts'
 import { titleOf } from '../model/blocks.ts'
+import type { CanvasGraph, Scenario } from '../model/types.ts'
+import type { TryCoverageEvent, TryPlayEvent } from '../components/types.ts'
 import { canonGraph, packageToGraph } from '../../../../../server/canvas/codec.ts'
 import { build, packageFiles } from '../../../../../server/builder/build.ts'
 import { normalizeSpec } from '../../../../../server/builder/spec-normalize.ts'
@@ -17,7 +18,7 @@ import { SOURCES } from '../../../../../test/support/test-sources.ts'
 
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const built = build(normalizeSpec(JSON.parse(readFileSync(new URL('../../../../../processes/specs/duyet-to-trinh.json', import.meta.url), 'utf8'))), SOURCES)
-const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles(built.key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
+const graph = canonGraph(packageToGraph({ bpmn: built.bpmn, dmns: packageFiles((built as unknown as { key: string }).key, built).filter((f) => f.name.endsWith('.dmn')) }, ctx).graph, ctx)
 const catalog = { sources: Object.values(SOURCES).map((s) => ({ view: s.view, nhan: s.nhan, ca_nhan: s.ca_nhan, cot: s.cot })) }
 const inputs = tryInputs(graph, catalog)
 const keyable = inputs.lookups.find((l) => l.keyable)
@@ -25,30 +26,34 @@ const gen = generateScenarios(graph, inputs)
 const auto = gen.scenarios.filter((s) => !s.hand)
 const [first, , looped] = auto
 // What the server would answer for a scenario if the prediction were exact.
-const answerFor = (sc) => {
+const answerFor = (sc: Scenario) => {
   const p = predictPath(graph, sc.state, inputs)
   return { path: p.steps.map((x) => ({ node: x.node, port: x.port, edge: x.edge, why: '' })), reasons: [], outcome: p.end ? 'approved' : 'stopped', stoppedAt: p.stoppedAt ? { node: p.stoppedAt, message: 'x' } : null, defaults: [] }
 }
 const WRONG = { path: [{ node: graph.nodes[0].id, port: null, edge: null, why: '' }], reasons: [], outcome: 'rejected', stoppedAt: null, defaults: [] }
 
+type TryCallBody = { choices: Record<string, unknown>; readKeys?: Record<string, string>; useOwnRecord?: boolean; timeouts: string[]; issueFails: boolean; [k: string]: unknown }
+type TryBatchBody = { baseVersion: number | null; runs: Record<string, unknown>[]; [k: string]: unknown }
+type TryEvent = ['play', TryPlayEvent | null] | ['coverage', TryCoverageEvent | null] | ['focus-edge', string]
+
 const fakeTimers = () => {
-  const queue = []
-  return { queue, setTimeout: (fn) => queue.push(fn) - 1, clearTimeout: (i) => { queue[i] = null }, tick: () => { const fn = queue.shift(); fn?.() } }
+  const queue: ((() => void) | null)[] = []
+  return { queue, setTimeout: (fn: () => void) => queue.push(fn) - 1, clearTimeout: (i: number) => { queue[i] = null }, tick: () => { const fn = queue.shift(); fn?.() } }
 }
-const mount = (extra = {}) => {
-  const calls = []; const batches = []; const events = []
+const mount = (extra: { graph?: CanvasGraph; answer?: unknown; props?: Record<string, unknown> } = {}) => {
+  const calls: TryCallBody[] = []; const batches: TryBatchBody[] = []; const events: TryEvent[] = []
   const g = extra.graph ?? graph
   return mountSfc('features/canvas/components/TryPanel.vue', {
     graph: g, baseVersion: 4, catalog, errorCount: 0,
-    ask: async (body) => { calls.push(body); return extra.answer ?? answerFor(first) },
-    askBatch: async (body) => { batches.push(body); return { results: body.runs.map((_, i) => answerFor(auto[i])) } },
-    onPlay: (a) => events.push(['play', a]), onCoverage: (c) => events.push(['coverage', c]), onFocusEdge: (e) => events.push(['focus-edge', e]),
+    ask: async (body: TryCallBody) => { calls.push(body); return extra.answer ?? answerFor(first) },
+    askBatch: async (body: TryBatchBody) => { batches.push(body); return { results: body.runs.map((_, i) => answerFor(auto[i])) } },
+    onPlay: (a: TryPlayEvent | null) => events.push(['play', a]), onCoverage: (c: TryCoverageEvent | null) => events.push(['coverage', c]), onFocusEdge: (e: string) => events.push(['focus-edge', e]),
     ...extra.props,
   }).then((page) => ({ page, calls, batches, events }))
 }
 // A native v-model has no listener in the fake tree; the handler Vue compiled for it is on the props.
-const fill = async (page, id, v) => { page.need(id).props['onUpdate:modelValue'](v); await page.settle() }
-const plays = (events) => events.filter((e) => e[0] === 'play')
+const fill = async (page: MountedPage, id: string, v: unknown) => { (page.need(id).props['onUpdate:modelValue'] as (x: unknown) => void)(v); await page.settle() }
+const plays = (events: TryEvent[]) => events.filter((e): e is ['play', TryPlayEvent | null] => e[0] === 'play')
 
 test('header, the list with statuses and chips, the footer notes, and the blocked state', async () => {
   const { page } = await mount({ props: { errorCount: 2 } })
@@ -68,7 +73,7 @@ test('Chạy sends that scenario once, shows ✓ Khớp and plays the answer', a
   assert.equal(calls.length, 1)
   assert.deepEqual(calls[0], tryBody(graph, 4, inputs, first.state))
   assert.ok(!('useOwnRecord' in calls[0]) && !('readKeys' in calls[0]))
-  const play = plays(events).at(-1)[1]
+  const play = plays(events).at(-1)![1]!
   assert.equal(play.name, first.name)
   assert.equal(play.ok, true)
   assert.equal(play.view.steps.length, answerFor(first).path.length)
@@ -79,7 +84,7 @@ test('a different path is ✕ Lệch and says where; an unexpected stop reads D�
   const wrong = await mount({ answer: WRONG })
   await wrong.page.click(`try-run-${first.id}`)
   assert.ok(wrong.page.text.includes('✕ Lệch'))
-  assert.equal(plays(wrong.events).at(-1)[1].ok, false)
+  assert.equal(plays(wrong.events).at(-1)![1]!.ok, false)
   const stop = await mount({ answer: { ...WRONG, outcome: 'stopped', stoppedAt: { node: graph.nodes[0].id, message: 'Cổng chưa nối' } } })
   await stop.page.click(`try-run-${first.id}`)
   assert.ok(stop.page.text.includes('Dừng: Cổng chưa nối'))
@@ -102,14 +107,14 @@ test('Chạy hết sends one batch without own record or keys, then marks what w
   assert.ok(gaps.length > 0, 'the fixture has an edge no scenario walks')
   assert.ok(page.text.includes(`Đã đi qua ${graph.edges.length - gaps.length}/${graph.edges.length} đường nối · ${gaps.length} nhánh chưa đi qua`))
   assert.ok(page.text.includes('chỉ xảy ra khi dữ liệu thay đổi giữa hai lần tra — chạy thử không giả lập được'))
-  assert.deepEqual(events.filter((e) => e[0] === 'coverage').at(-1)[1].uncovered, gaps)
+  assert.deepEqual(events.filter((e): e is ['coverage', TryCoverageEvent | null] => e[0] === 'coverage').at(-1)![1]!.uncovered, gaps)
   await page.click('try-gap-0')
   assert.deepEqual(events.at(-1), ['focus-edge', gaps[0]])
   assert.equal(plays(events).filter((e) => e[1]).length, 0, 'no animation for the whole batch')
 })
 
 test('a run the batch answered with an error reads Lỗi and the others keep their status', async () => {
-  const { page } = await mount({ props: { askBatch: async (b) => ({ results: b.runs.map((_, i) => (i === 0 ? { error: { message: 'Thiếu dữ liệu', findings: [] } } : answerFor(auto[i]))) }) } })
+  const { page } = await mount({ props: { askBatch: async (b: TryBatchBody) => ({ results: b.runs.map((_, i) => (i === 0 ? { error: { message: 'Thiếu dữ liệu', findings: [] } } : answerFor(auto[i]))) }) } })
   await page.click('try-all')
   assert.ok(page.text.includes('Lỗi'))
   assert.equal((page.text.match(/✓ Khớp/g) ?? []).length, auto.length - 1)
@@ -123,7 +128,7 @@ test('Sửa giá trị opens the form on the scenario; saving updates, renames, 
   assert.deepEqual(calls[0], tryBody(graph, 4, inputs, first.state), 'the form was prefilled from the scenario')
   assert.ok(page.text.includes('Giá trị đã sửa'))
   assert.ok(!page.text.includes(first.name))
-  assert.equal(plays(events).at(-1)[1].name.startsWith('Giá trị đã sửa'), true)
+  assert.equal(plays(events).at(-1)![1]!.name.startsWith('Giá trị đã sửa'), true)
 })
 
 test('an approval with a sequence shows one select per visit', async () => {
@@ -145,14 +150,14 @@ test('the form keeps own record, a typed key sent once, a timeout, the issue tog
   assert.ok(page.text.includes('Hãy điền: Mã cần tra'))
   await page.input(`try-key-${keyable.name}`, ' K1 ')
   await page.click(`try-read-${keyable.name}`)
-  assert.deepEqual(calls.at(-1).readKeys, { [keyable.name]: 'K1' })
+  assert.deepEqual(calls.at(-1)!.readKeys, { [keyable.name]: 'K1' })
   await page.click(`try-edit-${first.id}`)
   await page.check('try-own')
   await page.check('try-timeout-screen')
   await page.check('try-issue')
   await pick(page, 'try-choice-tpReview', 'Từ chối')
   await page.press('Lưu và chạy')
-  const b = calls.at(-1)
+  const b = calls.at(-1)!
   assert.ok(!('readKeys' in b))
   assert.equal(b.useOwnRecord, true)
   assert.deepEqual(b.timeouts, ['screen'])
@@ -215,14 +220,14 @@ test('the batch note counts hand-fill and own-record skips apart, and Chạy h�
   await page.check('try-own')
   await page.press('Lưu và chạy')
   await page.click('try-all')
-  const note = events.filter((e) => e[0] === 'coverage').at(-1)[1].note
+  const note = events.filter((e): e is ['coverage', TryCoverageEvent | null] => e[0] === 'coverage').at(-1)![1]!.note
   assert.ok(note.includes(`Đã chạy ${auto.length - 1}/${gen.scenarios.length} kịch bản (1 tra`) && note.includes('thật nên chạy riêng'), note)
   assert.ok(!note.includes('cần điền tay'))
 })
 
 test('a graph that changes while the batch is out leaves no scenario saying Đang chạy…', async () => {
   const g = reactive(JSON.parse(JSON.stringify(graph)))
-  const { page } = await mount({ graph: g, props: { askBatch: async (b) => { g.process.name = 'Đổi tên'; return { results: b.runs.map((_, i) => answerFor(auto[i])) } } } })
+  const { page } = await mount({ graph: g, props: { askBatch: async (b: TryBatchBody) => { g.process.name = 'Đổi tên'; return { results: b.runs.map((_, i) => answerFor(auto[i])) } } } })
   await page.click('try-all')
   assert.ok(page.text.includes('Bản thiết kế vừa đổi. Hãy chạy thử lại.'))
   assert.ok(!page.text.includes('Đang chạy…'))

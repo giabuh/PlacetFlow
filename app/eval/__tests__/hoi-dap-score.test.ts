@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { figureOf, says, scoreCase, summarize } from '../hoi-dap-score.ts'
@@ -17,7 +16,7 @@ test('the figure a case expects, read from the answer of the SQL function', () =
   assert.equal(figureOf({ groups: [] }, 'top-label'), null, 'nothing to expect')
   const tie = figureOf({ groups: [{ reason: 'Thiếu báo giá', count: 4 }, { reason: 'Sai mã', count: 4 }, { reason: 'Quá hạn', count: 2 }] }, 'top-label')
   assert.deepEqual(tie, { kind: 'label', value: 'Thiếu báo giá', any: ['Sai mã'] }, 'a tie on count')
-  assert.ok(says('Hay gặp nhất là sai mã.', tie) && !says('Hay gặp nhất là quá hạn.', tie))
+  assert.ok(says('Hay gặp nhất là sai mã.', tie!) && !says('Hay gặp nhất là quá hạn.', tie!))
   assert.deepEqual(figureOf({ groups: [{ label: 'X', amount: 9 }, { label: 'Y', amount: 9 }] }, 'top-label'), { kind: 'label', value: 'X', any: ['Y'] }, 'a tie on amount')
   assert.equal(figureOf([], 'left'), null, 'no budget')
   const runOut = [
@@ -42,7 +41,7 @@ test('an answer says a figure: money as written, a count standing alone, a label
 })
 
 test('a case scored: right figures, refusals with no new number, permission when the asker cannot see the figure', () => {
-  const ai = (text, by = 'ai') => ({ answer: { text, by } })
+  const ai = (text: string, by = 'ai') => ({ answer: { text, by } })
   assert.equal(scoreCase({ nhom: 'tien' }, ai('Đã chi 5.000.000 đ.'), { expected: [{ kind: 'money', value: 5e6 }] }).ok, true)
   assert.equal(scoreCase({ nhom: 'thoi-gian' }, ai('Quý 3: 5.000.000 đ.'), { expected: [{ kind: 'money', value: 5e6 }, { kind: 'money', value: 7e6 }] }).ok, false, 'both figures')
   assert.equal(scoreCase({ nhom: 'tien' }, ai('5.000.000 đ', 'mau'), { expected: [{ kind: 'money', value: 5e6 }] }).ok, false, 'a fixed answer never counts')

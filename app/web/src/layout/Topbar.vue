@@ -2,7 +2,6 @@
 <!-- Sticky top bar: where you are (breadcrumb), what is loading, refresh, and a shortcut to the catalog. The shortcut is secondary:
      each screen keeps its one primary button for its own decisive action. -->
 <script setup lang="ts">
-// @ts-nocheck
 import { computed } from 'vue'
 import UiButton from '../ui/UiButton.vue'
 import NavIcon from './NavIcon.vue'

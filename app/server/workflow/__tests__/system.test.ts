@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -36,12 +35,12 @@ test('the bundled system BPMN: one task per kind with the forms of spec 2 C6, ea
     applyFile: { group: '${nhomXuLy}', form: [['decision', ['da-sua']]] },
     applyOwn: { group: '${nhomXuLy}', form: [['decision', ['da-sua']]] },
   })
-  const conflict = byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'resolveConflict')
+  const conflict = byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'resolveConflict')!
   assert.deepEqual(byTag(conflict, NS.flowable, 'value').map((v) => [v.getAttribute('id'), v.getAttribute('name')]),
     [['da-sua', 'Sửa theo giá trị đúng'], ['chap-nhan', 'Phòng tôi đúng']])
-  const file = byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'applyFile')
+  const file = byTag(doc, NS.bpmn, 'userTask').find((t) => t.getAttribute('id') === 'applyFile')!
   assert.equal(file.getAttributeNS(NS.flowable, 'candidateUsers'), '${nguoiApDung}')
-  const level = byTag(doc, NS.bpmn, 'exclusiveGateway').find((g) => g.getAttribute('id') === 'byLevel')
+  const level = byTag(doc, NS.bpmn, 'exclusiveGateway').find((g) => g.getAttribute('id') === 'byLevel')!
   assert.equal(level.getAttribute('default'), 'noTask', 'a ticket of mức 3, or no ticket, ends after the worker')
   const [apply] = byTag(doc, NS.bpmn, 'serviceTask')
   assert.deepEqual([apply.getAttributeNS(NS.flowable, 'type'), apply.getAttributeNS(NS.flowable, 'topic')], ['external-worker', 'ekg-lien-thong'])

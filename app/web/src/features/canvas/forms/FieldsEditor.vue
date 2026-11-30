@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The list of fields of a start, staff or revise block: name, kind, required, the values of a choice and, on the start block, what the field means to the knowledge graph. One setProps op per change. -->
 <script setup lang="ts">
-// @ts-nocheck
+import type { PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
@@ -9,16 +9,17 @@ import { control } from '../../../ui/classes.ts'
 import { newFieldId, newEnumId } from '../model/blocks.ts'
 import { MEANING_LABEL } from '../model/contract.ts'
 import { DEVICE_KINDS, KINDS, isDeviceKind, meaningsOf, retypeField } from '../model/form-fields.ts'
+import type { CanvasEnumValue, CanvasField, CanvasFieldType, CanvasGraph, ReviseNode, StaffNode, StartNode } from '../model/types.ts'
 
-const props = defineProps({ graph: { type: Object, required: true }, node: { type: Object, required: true }, noFile: Boolean })
+const props = defineProps({ graph: { type: Object as PropType<CanvasGraph>, required: true }, node: { type: Object as PropType<StartNode | StaffNode | ReviseNode>, required: true }, noFile: Boolean })
 const emit = defineEmits(['ops'])
 
 const kinds = () => KINDS.filter((k) => !(props.noFile && k.value === 'file'))
-const put = (fields) => emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.fields', value: fields }])
-const patch = (i, change) => put(props.node.props.fields.map((f, k) => (k === i ? { ...f, ...change } : f)))
+const put = (fields: CanvasField[]) => emit('ops', [{ op: 'setProps', id: props.node.id, path: 'props.fields', value: fields }])
+const patch = (i: number, change: Partial<CanvasField>) => put(props.node.props.fields.map((f, k) => (k === i ? { ...f, ...change } : f)))
 const meanings = meaningsOf
-const retype = (i, type) => put(props.node.props.fields.map((f, k) => (k === i ? retypeField(f, type) : f)))
-function mean(i, meaning) {
+const retype = (i: number, type: CanvasFieldType) => put(props.node.props.fields.map((f, k) => (k === i ? retypeField(f, type) : f)))
+function mean(i: number, meaning: string) {
   put(props.node.props.fields.map((f, k) => {
     if (k !== i) return f
     const { meaning: _old, ...rest } = f
@@ -26,28 +27,28 @@ function mean(i, meaning) {
   }))
 }
 const add = () => put([...props.node.props.fields, { id: newFieldId(props.graph), name: '', type: 'string', required: false }])
-const remove = (i) => put(props.node.props.fields.filter((_, k) => k !== i))
-function move(i, d) {
+const remove = (i: number) => put(props.node.props.fields.filter((_, k) => k !== i))
+function move(i: number, d: number) {
   const list = [...props.node.props.fields]
   const to = i + d
   if (to < 0 || to >= list.length) return
   list.splice(to, 0, list.splice(i, 1)[0])
   put(list)
 }
-const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].values) })
+const values = (i: number, fn: (vs: CanvasEnumValue[]) => CanvasEnumValue[]) => patch(i, { values: fn(props.node.props.fields[i].values!) })
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
     <div v-for="(f, i) in node.props.fields" :key="f.id" class="flex flex-col gap-3 rounded-card border border-ash p-3">
       <UiField :id="`i-f${i}-name`" label="Tên mục">
-        <input :id="`i-f${i}-name`" :class="control" maxlength="200" :value="f.name" @change="patch(i, { name: $event.target.value })" />
+        <input :id="`i-f${i}-name`" :class="control" maxlength="200" :value="f.name" @change="patch(i, { name: ($event.target as HTMLInputElement).value })" />
       </UiField>
       <UiField :id="`i-f${i}-type`" label="Kiểu" :hint="DEVICE_KINDS.find((k) => k.value === f.type)?.hint">
         <UiSelect :id="`i-f${i}-type`" compact :model-value="f.type" :options="kinds()" @update:model-value="retype(i, $event)" />
       </UiField>
       <label class="flex items-center gap-2 text-body">
-        <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: $event.target.checked })" />
+        <input :id="`i-f${i}-required`" type="checkbox" :checked="f.required" @change="patch(i, { required: ($event.target as HTMLInputElement).checked })" />
         Bắt buộc
       </label>
       <UiField v-if="node.kind === 'start' && f.type !== 'file' && !isDeviceKind(f.type)" :id="`i-f${i}-meaning`" label="Ý nghĩa của mục">
@@ -56,8 +57,8 @@ const values = (i, fn) => patch(i, { values: fn(props.node.props.fields[i].value
       <div v-if="f.type === 'enum'" class="flex flex-col gap-2">
         <div v-for="(v, c) in f.values" :key="v.id" class="flex items-center gap-2">
           <label :for="`i-f${i}-v${c}`" class="sr-only">Tên lựa chọn</label>
-          <input :id="`i-f${i}-v${c}`" :class="control" maxlength="200" :value="v.name" @change="values(i, (vs) => vs.map((x, k) => (k === c ? { ...x, name: $event.target.value } : x)))" />
-          <UiButton :id="`i-f${i}-v${c}-del`" variant="link-danger" :disabled="f.values.length < 2" @click="values(i, (vs) => vs.filter((_, k) => k !== c))">Bỏ</UiButton>
+          <input :id="`i-f${i}-v${c}`" :class="control" maxlength="200" :value="v.name" @change="values(i, (vs) => vs.map((x, k) => (k === c ? { ...x, name: ($event.target as HTMLInputElement).value } : x)))" />
+          <UiButton :id="`i-f${i}-v${c}-del`" variant="link-danger" :disabled="f.values!.length < 2" @click="values(i, (vs) => vs.filter((_, k) => k !== c))">Bỏ</UiButton>
         </div>
         <div><UiButton :id="`i-f${i}-v-add`" @click="values(i, (vs) => [...vs, { id: newEnumId(f), name: '' }])">Thêm lựa chọn</UiButton></div>
       </div>

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Source rows -> the graph the organization has now: nodes, edges and scope grants (spec B2-B4, B11). Pure and sorted, so the
 // same sources give the same payload and api.ekg_sync writes nothing. An edge whose end is not a node (a budget for a unit HR
 // does not have, a step whose group is no role) is dropped: the graph states only what both ends confirm.
@@ -12,14 +11,24 @@ import { day } from './format.ts'
 import { outcomeOf } from '../workflow/progress.ts'
 import { keyOf } from '../workflow/system.ts'
 import { parseTrail, varsOf } from '../requests/instances.ts'
+import type {
+  FlowableHistoricInstance,
+  GraphEdge,
+  GraphNode,
+  IssuedDocumentRow,
+  LinkCandidate,
+  ProjectedGraph,
+  RequestFacts,
+  SourcesData,
+} from './types.ts'
 
-const IMPORTED = { duyet: 'approved', 'tu-choi': 'rejected', 'bo-sung': 'returned' }
-const DECISION_LABEL = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
+const IMPORTED: Record<string, string> = { duyet: 'approved', 'tu-choi': 'rejected', 'bo-sung': 'returned' }
+const DECISION_LABEL: Record<string, string> = { duyet: 'Duyệt', 'tu-choi': 'Từ chối', 'bo-sung': 'Yêu cầu bổ sung' }
 const PIN = /__[0-9a-f]{32}$/
-const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
 // Approved means the money is committed: an issued, unrevoked document when the process issues one, else an approved end.
-function statusOf(h, vars, doc, revoked) {
+function statusOf(h: FlowableHistoricInstance, vars: Record<string, unknown>, doc: IssuedDocumentRow | undefined, revoked: Set<string>): string {
   if (!h.endTime) return 'pending'
   const outcome = outcomeOf(h.endActivityId)
   if (outcome === 'rejected') return 'rejected'
@@ -27,20 +36,20 @@ function statusOf(h, vars, doc, revoked) {
   return outcome === 'approved' ? 'approved' : 'other'
 }
 
-export function project(rows) {
-  const nodes = new Map()
-  const edges = new Map()
-  const grants = new Set()
-  const node = (key, kind, label, scope, props, source, validFrom = null) => {
+export function project(rows: SourcesData & { orgName: string }): ProjectedGraph {
+  const nodes = new Map<string, GraphNode>()
+  const edges = new Map<string, GraphEdge>()
+  const grants = new Set<string>()
+  const node = (key: string, kind: string, label: unknown, scope: string, props: Record<string, unknown>, source: { kind: string; ref?: string }, validFrom: string | null | undefined = null): string => {
     if (!nodes.has(key)) nodes.set(key, { key, kind, label: String(label ?? ''), scope, props, source, ...(validFrom && { valid_from: validFrom }) })
     return key
   }
-  const edge = (src, dst, kind, props = {}, source = { kind: 'derived' }) => {
+  const edge = (src: string | null | undefined, dst: string | null | undefined, kind: string, props: Record<string, unknown> = {}, source: { kind: string; ref?: string } = { kind: 'derived' }): void => {
     const k = `${src}\n${dst}\n${kind}`
     if (src && dst && !edges.has(k)) edges.set(k, { src, dst, kind, props, source })
   }
-  const grant = (scope, role) => { if (scope !== 'restricted' && /^[a-z0-9-]+$/.test(role ?? '')) grants.add(`${scope}\n${role}`) }
-  const view = (ref) => ({ kind: 'view', ref })
+  const grant = (scope: string, role: string | null | undefined): void => { if (scope !== 'restricted' && /^[a-z0-9-]+$/.test(role ?? '')) grants.add(`${scope}\n${role}`) }
+  const view = (ref: string): { kind: string; ref: string } => ({ kind: 'view', ref })
 
   // The organization, its units, roles and people.
   const org = node(KEY.org(), 'Organization', rows.orgName, 'org', {}, { kind: 'derived' })
@@ -53,13 +62,13 @@ export function project(rows) {
   const people = personIndex(rows.staff, rows.users)
   for (const p of people.persons) {
     node(p.key, 'Person', p.name, 'org', { id: p.id, username: p.username, unit: p.unit, position: p.position },
-      p.id ? view('ns_can_bo') : { kind: 'keycloak', ref: p.username })
+      p.id ? view('ns_can_bo') : { kind: 'keycloak', ref: p.username! })
     if (p.unit) edge(p.key, KEY.unit(p.unit), 'memberOf', { position: p.position })
   }
   for (const u of rows.users) for (const role of u.roles) edge(people.who(u.username), KEY.role(role), 'hasRole', {}, { kind: 'keycloak', ref: u.username })
 
   // Department sources and their records, resolved into entities by exact keys.
-  const sources = new Map()
+  const sources = new Map<string, { label: string; department: string; unit: string }>()
   for (const s of rows.sources) sources.set(s.view, { label: s.nhan, department: s.phong_ban, unit: '' })
   for (const e of rows.registry) sources.set(e.view, { label: e.nhan, department: e.phong_ban, unit: e.don_vi ?? '' })
   for (const [v, s] of [...sources].sort(([a], [b]) => cmp(a, b))) {
@@ -72,7 +81,7 @@ export function project(rows) {
   for (const x of [...vendors.entities, ...categories.entities]) node(x.key, x.kind, x.label, x.personal ? 'restricted' : 'org', x.props, { kind: 'derived' })
   for (const r of records) {
     // An asset keeps the facts the impact panel reads; the vendor name typed by hand stays out (a confirmed link is the edge).
-    const props = r.kind === 'Asset'
+    const props: Record<string, unknown> = r.kind === 'Asset'
       ? { view: r.view, id: r.id, name: r.values.name ?? null, purchasedAt: r.values.purchasedAt ?? null, expiresAt: r.values.expiresAt ?? null }
       : { view: r.view, id: r.id }
     node(r.key, 'Record', r.label, r.personal ? 'restricted' : 'org', props, view(r.view))
@@ -97,9 +106,9 @@ export function project(rows) {
       if (via) edge(v.key, p.key, 'sharesContact', { via, tail: p.values[via].slice(-3) })
     }
   }
-  const vendorByTax = new Map(vendors.entities.flatMap((v) => v.props.taxCodes.map((t) => [t, v.key])))
-  const vendorOf = (taxCode) => (taxCode ? vendorByTax.get(taxCode) ?? KEY.vendorTax(taxCode) : null)
-  const categoryLabel = (code) => categories.entities.find((c) => c.props.code === code)?.label ?? code
+  const vendorByTax = new Map(vendors.entities.flatMap((v) => v.props.taxCodes.map((t) => [t, v.key] as const)))
+  const vendorOf = (taxCode: string | null | undefined): string | null => (taxCode ? vendorByTax.get(taxCode) ?? KEY.vendorTax(taxCode) : null)
+  const categoryLabel = (code: string | null | undefined): string | null | undefined => categories.entities.find((c) => c.props.code === code)?.label ?? code
 
   // Budgets: the unit's head and the budget readers may read them.
   for (const b of rows.budgets) {
@@ -113,7 +122,7 @@ export function project(rows) {
 
   // Processes: steps, review groups, rules and the sources they read; an expense process's requests are read by its fixed
   // review groups (a group named by a variable, such as the unit head, is resolved per request in spec 9).
-  const expense = new Set()
+  const expense = new Set<string>()
   for (const p of rows.processes) {
     const cfg = expenseConfig(p.objects)
     if (cfg) expense.add(p.key)
@@ -134,20 +143,20 @@ export function project(rows) {
   const latest = new Map((rows.quyChe ?? []).map((q) => [q.ma, q.phien_ban]))
   for (const q of rows.quyChe ?? []) node(KEY.policy(q.ma), 'Policy', q.ten, 'org', { ma: q.ma, version: q.phien_ban }, view('quy_che'))
   for (const d of rows.quyCheDieu ?? []) {
-    if (d.phien_ban !== latest.get(d.ma)) continue
-    const ck = node(KEY.clause(d.ma, d.ref), 'Clause', d.tieu_de ? `${d.ref}. ${d.tieu_de}` : d.ref, 'org', { policy: d.ma, ref: d.ref, title: d.tieu_de, version: d.phien_ban }, view('quy_che_dieu'))
-    edge(KEY.policy(d.ma), ck, 'hasClause')
+    if (d.phien_ban !== latest.get(d.ma!)) continue
+    const ck = node(KEY.clause(d.ma!, d.ref), 'Clause', d.tieu_de ? `${d.ref}. ${d.tieu_de}` : d.ref, 'org', { policy: d.ma, ref: d.ref, title: d.tieu_de, version: d.phien_ban }, view('quy_che_dieu'))
+    edge(KEY.policy(d.ma!), ck, 'hasClause')
   }
   const procOf = new Map(rows.processes.map((p) => [p.key, p]))
-  const candsOf = new Map()
-  const cands = (key) => {
+  const candsOf = new Map<string, Map<string, LinkCandidate>>()
+  const cands = (key: string): Map<string, LinkCandidate> => {
     if (!candsOf.has(key)) {
       const p = procOf.get(key)
       candsOf.set(key, new Map(p ? candidatesOf([{ key, name: p.name, steps: p.steps, dmns: (rows.quyCheDmns?.[key] ?? []).map((xml) => ({ xml })) }]).map((c) => [c.id, c]) : []))
     }
-    return candsOf.get(key)
+    return candsOf.get(key)!
   }
-  const ruleRows = new Map() // `${clause key}\n${rule key}` -> row ids
+  const ruleRows = new Map<string, string[]>() // `${clause key}\n${rule key}` -> row ids
   for (const l of rows.quyCheLienKet ?? []) {
     if (l.trang_thai !== 'dong-y') continue
     const clause = KEY.clause(l.ma, l.ref)
@@ -193,27 +202,27 @@ export function project(rows) {
   const openTask = new Map(rows.openTasks.map((t) => [t.processInstanceId, t]))
   for (const h of rows.instances) {
     const pk = h.processDefinitionKey ?? keyOf(h.processDefinitionId)
-    if (!expense.has(pk)) continue
-    const vars = varsOf(h.variables)
-    const facts = requestFacts({ pid: h.id, processKey: pk, vars, startedAt: h.startTime })
+    if (!expense.has(pk!)) continue
+    const vars = varsOf(h.variables) as Record<string, unknown>
+    const facts = requestFacts({ pid: h.id, processKey: pk!, vars, startedAt: h.startTime }) as RequestFacts | null
     if (!facts) continue
-    const trail = parseTrail(vars.approvalTrail)
+    const trail = parseTrail(vars.approvalTrail) as Array<{ decision: string; comment?: string; at?: string; step?: string; by: string }>
     const doc = docs.get(h.id)
     const status = statusOf(h, vars, doc, revoked)
-    const scope = processScope(pk)
+    const scope = processScope(pk!)
     const source = { kind: 'flowable', ref: h.id }
     node(facts.key, 'Request', facts.label || pk, scope, {
       amount: facts.amount, unit: facts.unit, year: facts.year, submitter: facts.submitter, process: pk, category: facts.category,
       vendor: vendorOf(facts.vendorTaxCode), vendorName: null, submittedAt: facts.submittedAt, status,
       sentBack: trail.some((d) => d.decision === 'bo-sung'),
-      decidedAt: status === 'pending' ? null : (doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) ? vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) : null,
+      decidedAt: status === 'pending' ? null : (doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime) ? vnDate(doc?.issued_at ?? trail.at(-1)?.at ?? h.endTime!) : null,
       reasons: trail.filter((d) => d.decision !== 'duyet' && d.comment).map((d) => d.comment), title: facts.label,
     }, source, h.startTime)
     edge(facts.key, people.who(facts.submitter), 'submittedBy')
     edge(facts.key, KEY.budget(facts.unit, facts.year), 'chargedTo')
     edge(facts.key, vendorOf(facts.vendorTaxCode), 'pays')
     if (facts.category) edge(facts.key, KEY.category(facts.category), 'inCategory')
-    edge(facts.key, KEY.process(pk), 'ofProcess')
+    edge(facts.key, KEY.process(pk!), 'ofProcess')
     trail.forEach((d, i) => {
       const dk = node(KEY.decision(h.id, i), 'Decision', DECISION_LABEL[d.decision] ?? d.decision, scope,
         { decision: d.decision, reason: d.comment || null, at: d.at ? vnDate(d.at) : null, step: d.step ?? null }, source, d.at)
@@ -221,7 +230,7 @@ export function project(rows) {
       edge(dk, people.who(d.by), 'by')
     })
     const open = openTask.get(h.id)
-    if (open) edge(facts.key, KEY.step(pk, open.taskDefinitionKey), 'atStep')
+    if (open) edge(facts.key, KEY.step(pk!, open.taskDefinitionKey), 'atStep')
     if (doc) {
       const dk = node(KEY.document(doc.id), 'Document', `Phiếu ${doc.id.slice(0, 8)}`, scope,
         { issuedAt: vnDate(doc.issued_at), revoked: revoked.has(doc.id), template: doc.template }, view('documents'), doc.issued_at)

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { truthOf, holdoutRefusal, checkCases } from '../hoi-dap.ts'
+import type { HoiDapCase, HoiDapLlm } from '../hoi-dap.ts'
 
-const read = (f) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'))
+const read = (f: string): HoiDapCase[] => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'))
 
 test('both case files are well formed and disjoint', () => {
   const dev = read('hoi-dap-cases.json')
@@ -21,8 +21,8 @@ test('both case files are well formed and disjoint', () => {
 })
 
 test('the truth: each dapAn through the given gateway as the right user; a permission case also as the asker', async () => {
-  const calls = []
-  const rpc = async (user, name, p) => { calls.push([user, name, p]); return { count: user === 'giamdoc' ? 9 : 0, amount: 0 } }
+  const calls: Array<[string, string, Record<string, unknown>]> = []
+  const rpc = async (user: string, name: string, p: Record<string, unknown>) => { calls.push([user, name, p]); return { count: user === 'giamdoc' ? 9 : 0, amount: 0 } }
   const c = { nhom: 'quyen', user: 'tp.mkt', userDapAn: 'giamdoc', dapAn: [{ rpc: 'ekg_hoi_tong_hop', p: { by: 'unit' }, lay: 'count' }] }
   const t = await truthOf(c, rpc)
   assert.deepEqual(t.expected, [{ kind: 'count', value: 9 }])
@@ -32,12 +32,12 @@ test('the truth: each dapAn through the given gateway as the right user; a permi
 })
 
 test('the holdout refuses without HOIDAP_HOLDOUT=once, without a freeze, or on other code or another model', () => {
-  const llm = { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' }
+  const llm: HoiDapLlm = { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' }
   const freeze = { sourceSha256: 'a', llm }
-  assert.match(holdoutRefusal({ env: {}, freeze, sourceSha: 'a', llm }), /HOIDAP_HOLDOUT=once/)
-  assert.match(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze: null, sourceSha: 'a', llm }), /freeze/)
-  assert.match(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze, sourceSha: 'b', llm }), /frozen code/)
-  assert.match(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze, sourceSha: 'a', llm: { ...llm, model: 'x' } }), /model/)
+  assert.match(holdoutRefusal({ env: {}, freeze, sourceSha: 'a', llm })!, /HOIDAP_HOLDOUT=once/)
+  assert.match(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze: null, sourceSha: 'a', llm })!, /freeze/)
+  assert.match(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze, sourceSha: 'b', llm })!, /frozen code/)
+  assert.match(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze, sourceSha: 'a', llm: { ...llm, model: 'x' } })!, /model/)
   assert.equal(holdoutRefusal({ env: { HOIDAP_HOLDOUT: 'once' }, freeze, sourceSha: 'a', llm }), null)
 })
 

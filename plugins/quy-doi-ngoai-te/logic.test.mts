@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (soTien, tyGia = 25400, maTienTe = 'USD') => handle({ config: { maTienTe, tyGia }, inputs: { soTien } })
+const run = (soTien: unknown, tyGia: unknown = 25400, maTienTe = 'USD') => handle({ config: { maTienTe, tyGia }, inputs: { soTien } })
 
 test('1.000 USD', () => assert.deepEqual(run(1000), { port: 'xong', writes: { soTienVnd: 25400000, dienGiai: '1.000 USD × 25.400 đ = 25.400.000 đ' } }))
 test('số nhỏ không có dấu chấm', () => assert.equal(run(5, 100, 'EUR').writes.dienGiai, '5 EUR × 100 đ = 500 đ'))

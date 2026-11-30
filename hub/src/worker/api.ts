@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // All routes of the hub API, a small table of [method, pattern, handler]. Spec section 6.
+import type { D1PreparedStatement, D1Result } from '@cloudflare/workers-types'
 import { zipSync, strToU8 } from 'fflate'
 import { HubError, json, readJson, guardWrite } from './http.ts'
 import { requireUser, requireMaintainer, sessionOf, isMaintainer } from './auth.ts'
@@ -8,77 +8,83 @@ import * as q from './db.ts'
 import { publishWith, bundleOf } from './catalog.ts'
 import { loadKey, sha256Hex } from './sign.ts'
 import { TAGS, fold, cmpSemver, checkTags, checkVersionRules, checkPlugin, checkPack } from './rules.ts'
+import type { ApprovedPluginRow, CatalogGuard, EntryKind, EntryListRow, EntryRow, HubEnv, InsertEntryInput, PackFile, PackGraph, PackNeed, PublishResult, ReviewAction, SessionUser, VersionRuleInput } from './types.ts'
+
+type RouteParams = { url: URL; id: string; kind: EntryKind; slug: string; version: string }
+type RouteHandler = (req: Request, env: HubEnv, p: RouteParams) => Promise<Response> | Response
+type Route = [string, RegExp, RouteHandler]
+type UploadBody = { kind?: unknown; manifest?: unknown; slug?: unknown; version?: unknown; files?: unknown; tags?: unknown }
 
 const MAX_BODY = 1.5 * 1024 * 1024
 const MAX_BUNDLE = 4 * 1024 * 1024 // core limit for the offline bundle
 const DAY = 24 * 3600 * 1000
-const KINDS = ['plugin', 'pack']
-const text = (body, type, extra = {}) => new Response(body, { headers: { 'content-type': type, ...extra } })
-const download = (name) => ({ 'content-disposition': `attachment; filename="${name}"` })
-const notFound = () => new HubError(404, 'Không tìm thấy')
-const brief = ({ search, ...e }) => e
+const KINDS: readonly string[] = ['plugin', 'pack']
+const text = (body: BodyInit | Uint8Array | null, type: string, extra: Record<string, string> = {}): Response => new Response(body as BodyInit | null, { headers: { 'content-type': type, ...extra } })
+const download = (name: string): Record<string, string> => ({ 'content-disposition': `attachment; filename="${name}"` })
+const notFound = (): HubError => new HubError(404, 'Không tìm thấy')
+const brief = <T extends { search: string }>({ search, ...e }: T): Omit<T, 'search'> => e
 
 // Latest approved version per (kind, slug).
-function latestApproved(rows) {
-  const best = new Map()
+function latestApproved(rows: EntryListRow[]): EntryListRow[] {
+  const best = new Map<string, EntryListRow>()
   for (const r of rows) {
     const k = r.kind + '/' + r.slug
-    if (!best.has(k) || cmpSemver(r.version, best.get(k).version) > 0) best.set(k, r)
+    if (!best.has(k) || cmpSemver(r.version, best.get(k)!.version) > 0) best.set(k, r)
   }
   return [...best.values()]
 }
 
 // Shared by check and upload: every rule, plus the row to store.
-async function analyse(env, user, body) {
-  const kind = body?.kind
+async function analyse(env: HubEnv, user: SessionUser, body: UploadBody | null | undefined): Promise<{ problems: string[]; warnings: string[]; title: string; entry: InsertEntryInput | null }> {
+  const kind = body?.kind as EntryKind
   if (!KINDS.includes(kind)) throw new HubError(400, 'Loại chỉ là plugin hoặc pack')
-  let problems = [], warnings = [], slug, version, title = '', description = '', content, needs = null, graphs = null
+  let problems: string[] = [], warnings: string[] = [], slug: string | undefined, version: string | undefined, title = '', description = '', content: string | undefined, needs: PackNeed[] | null = null, graphs: PackGraph[] | null = null
   if (kind === 'plugin') {
-    if (typeof body.manifest !== 'string') throw new HubError(400, 'Thiếu nội dung plugin.json')
-    const c = checkPlugin(body.manifest)
+    if (typeof body!.manifest !== 'string') throw new HubError(400, 'Thiếu nội dung plugin.json')
+    const c = checkPlugin(body!.manifest)
     ;({ problems, warnings } = c)
     if (c.manifest) {
       ;({ id: slug, version, title } = c.manifest); description = c.manifest.description ?? ''
-      if ((body.slug !== undefined && body.slug !== slug) || (body.version !== undefined && body.version !== version)) problems.push('Mã và phiên bản phải trùng với id và version trong plugin.json')
+      if ((body!.slug !== undefined && body!.slug !== slug) || (body!.version !== undefined && body!.version !== version)) problems.push('Mã và phiên bản phải trùng với id và version trong plugin.json')
     }
-    content = body.manifest
+    content = body!.manifest
   } else {
-    const c = checkPack(body)
-    ;({ problems, warnings, title, description, needs, graphs, content } = c); slug = body.slug; version = body.version
+    const c = checkPack(body!)
+    ;({ problems, warnings, title, description, needs, graphs, content } = c); slug = body!.slug as string; version = body!.version as string
   }
-  problems.push(...checkTags(body.tags))
-  if (!problems.length) problems.push(...checkVersionRules({ uploaderId: user.id, owner: await q.ownerOf(env.DB, kind, slug), versions: await q.versionsOf(env.DB, kind, slug), version }))
-  const tags = Array.isArray(body.tags) ? body.tags : []
+  problems.push(...checkTags(body!.tags))
+  if (!problems.length) problems.push(...checkVersionRules({ uploaderId: user.id, owner: await q.ownerOf(env.DB, kind, slug!), versions: await q.versionsOf(env.DB, kind, slug!), version } as VersionRuleInput))
+  const tags: string[] = Array.isArray(body!.tags) ? body!.tags : []
   const labels = TAGS.filter((t) => tags.includes(t.id)).map((t) => t.label)
-  const entry = problems.length ? null : {
+  const entry: InsertEntryInput | null = problems.length ? null : {
     id: crypto.randomUUID(), kind, slug, version, title, description, tags, needs, graphs, content, uploader_id: user.id,
-    search: fold(`${title} ${description} ${slug} ${labels.join(' ')}`), sha256: await sha256Hex(content),
-  }
+    search: fold(`${title} ${description} ${slug} ${labels.join(' ')}`), sha256: await sha256Hex(content!),
+  } as InsertEntryInput
   return { problems, warnings, title, entry }
 }
 
-const check = async (req, env) => {
+const check = async (req: Request, env: HubEnv): Promise<Response> => {
   const user = await requireUser(req, env)
-  const { problems, warnings, title } = await analyse(env, user, await readJson(req, MAX_BODY))
+  const { problems, warnings, title } = await analyse(env, user, await readJson(req, MAX_BODY) as UploadBody | null | undefined)
   return json({ ok: !problems.length, problems, warnings, title })
 }
 
-async function upload(req, env) {
+async function upload(req: Request, env: HubEnv): Promise<Response> {
   const user = await requireUser(req, env)
-  const { problems, entry } = await analyse(env, user, await readJson(req, MAX_BODY))
+  const { problems, entry } = await analyse(env, user, await readJson(req, MAX_BODY) as UploadBody | null | undefined)
   if (problems.length) return json({ message: problems[0], problems }, 400)
   if (await q.uploadsSince(env.DB, user.id, new Date(Date.now() - DAY).toISOString()) >= 20) throw new HubError(429, 'Bạn đã tải lên đủ 20 lần trong 24 giờ')
-  let ins
-  try { [, ins] = await q.insertEntry(env.DB, entry) } catch (e) {
-    if (/UNIQUE/i.test(e.message)) throw new HubError(400, `Phiên bản ${entry.version} đã có`) // a concurrent duplicate upload
+  let ins: D1Result<unknown>
+  try { [, ins] = await q.insertEntry(env.DB, entry!) } catch (e) {
+    if (/UNIQUE/i.test((e as Error).message)) throw new HubError(400, `Phiên bản ${entry!.version} đã có`) // a concurrent duplicate upload
     throw e
   }
   if (ins.meta.changes === 0) throw new HubError(403, 'Tên này thuộc về người khác')
-  return json({ id: entry.id }, 201)
+  return json({ id: entry!.id }, 201)
 }
 
 // shortcut: search filters approved rows in JS; move to SQL LIKE when the hub passes a few thousand entries.
-async function items(req, env, { url }) {
+async function items(req: Request, env: HubEnv, { url }: RouteParams): Promise<Response> {
   const needle = fold(url.searchParams.get('q') ?? ''), kind = url.searchParams.get('kind'), tag = url.searchParams.get('tag')
   const rows = latestApproved(await q.listEntries(env.DB, { status: 'approved', kind }))
     .filter((r) => r.search.includes(needle) && (!tag || r.tags.includes(tag)))
@@ -86,10 +92,10 @@ async function items(req, env, { url }) {
   return json(out.sort((a, b) => a.title.localeCompare(b.title, 'vi')))
 }
 
-async function itemDetail(req, env, { kind, slug }) {
+async function itemDetail(req: Request, env: HubEnv, { kind, slug }: RouteParams): Promise<Response> {
   const all = (await q.listEntries(env.DB, { status: 'approved', kind })).filter((r) => r.slug === slug).sort((a, b) => cmpSemver(b.version, a.version))
   if (!all.length) throw notFound()
-  const e = await q.getEntry(env.DB, all[0].id)
+  const e = await q.getEntry(env.DB, all[0].id) as EntryRow
   const out = { kind, slug, version: e.version, title: e.title, description: e.description, tags: e.tags, versions: all.map((r) => ({ version: r.version, decided_at: r.decided_at })) }
   const live = await q.listEntries(env.DB, { status: 'approved' })
   if (kind === 'plugin') {
@@ -97,21 +103,21 @@ async function itemDetail(req, env, { kind, slug }) {
       usedBy: latestApproved(live.filter((r) => r.kind === 'pack' && r.needs?.some((n) => n.id === slug))).map((r) => ({ slug: r.slug, title: r.title })) })
   } else {
     const plugins = new Map(latestApproved(live.filter((r) => r.kind === 'plugin')).map((r) => [r.slug, r.title]))
-    Object.assign(out, { files: JSON.parse(e.content).map((f) => f.name), graphs: e.graphs,
+    Object.assign(out, { files: (JSON.parse(e.content) as PackFile[]).map((f) => f.name), graphs: e.graphs,
       needs: (e.needs ?? []).map((n) => ({ ...n, onHub: plugins.has(n.id), ...(plugins.has(n.id) && { title: plugins.get(n.id) }) })) })
   }
   return json(out)
 }
 
-async function packDownload(req, env, { slug, version }) {
+async function packDownload(req: Request, env: HubEnv, { slug, version }: RouteParams): Promise<Response> {
   const e = await q.entryByVersion(env.DB, 'pack', slug, version)
   if (e?.status === 'revoked') throw new HubError(410, `Gói đã bị thu hồi: ${e.reason}`)
   if (e?.status !== 'approved') throw notFound()
-  const zip = zipSync(Object.fromEntries(JSON.parse(e.content).map((f) => [f.name, strToU8(f.content)])))
+  const zip = zipSync(Object.fromEntries((JSON.parse(e.content) as PackFile[]).map((f) => [f.name, strToU8(f.content)])))
   return text(zip, 'application/zip', download(`${slug}-${version}.zip`))
 }
 
-async function indexJson(req, env) {
+async function indexJson(req: Request, env: HubEnv): Promise<Response> {
   const c = await q.readCatalog(env.DB)
   if (!c) throw notFound()
   const etag = `"${await sha256Hex(c.index_text)}"`
@@ -120,13 +126,13 @@ async function indexJson(req, env) {
   return text(c.index_text, 'application/json; charset=utf-8', h)
 }
 
-async function manifest(req, env, { id, version }) {
+async function manifest(req: Request, env: HubEnv, { id, version }: RouteParams): Promise<Response> {
   const e = await q.entryByVersion(env.DB, 'plugin', id, version)
   if (!e || !['approved', 'revoked'].includes(e.status)) throw notFound()
   return text(e.content, 'application/json; charset=utf-8')
 }
 
-async function bundle(req, env) {
+async function bundle(req: Request, env: HubEnv): Promise<Response> {
   const b = await bundleOf(env.DB)
   if (!b) throw notFound()
   const body = JSON.stringify(b)
@@ -134,17 +140,17 @@ async function bundle(req, env) {
   return text(body, 'application/json; charset=utf-8', download('placetflow-hub-bundle.json'))
 }
 
-async function trust(req, env, { url }) {
+async function trust(req: Request, env: HubEnv, { url }: RouteParams): Promise<Response> {
   const k = await loadKey(env.HUB_SIGNING_KEY)
   return json({ url: url.origin + '/catalog/index.json', keyId: k.keyId, publicKey: k.publicKey, name: env.HUB_NAME })
 }
 
-async function me(req, env) {
+async function me(req: Request, env: HubEnv): Promise<Response> {
   const s = await sessionOf(req, env)
   return json({ user: s && { id: s.id, login: s.login, maintainer: isMaintainer(env, s.id) } })
 }
 
-async function deleteMyEntry(req, env, { id }) {
+async function deleteMyEntry(req: Request, env: HubEnv, { id }: RouteParams): Promise<Response> {
   guardWrite(req)
   const user = await requireUser(req, env)
   const e = await q.getEntry(env.DB, id)
@@ -156,12 +162,12 @@ async function deleteMyEntry(req, env, { id }) {
   return json({ ok: true })
 }
 
-async function review(req, env) {
+async function review(req: Request, env: HubEnv): Promise<Response> {
   await requireMaintainer(req, env)
   return json({ pending: (await q.listEntries(env.DB, { status: 'pending' })).map(brief), decided: (await q.latestDecided(env.DB, 50)).map(brief) })
 }
 
-async function reviewOne(req, env, { id }) {
+async function reviewOne(req: Request, env: HubEnv, { id }: RouteParams): Promise<Response> {
   await requireMaintainer(req, env)
   const e = await q.getEntry(env.DB, id)
   if (!e) throw notFound()
@@ -170,17 +176,17 @@ async function reviewOne(req, env, { id }) {
 }
 
 // Moves a pending (approve, reject) or approved (revoke) entry. Plugins commit with the re-signed catalog in one batch.
-async function decide(req, env, { id }, action) {
+async function decide(req: Request, env: HubEnv, { id }: RouteParams, action: ReviewAction): Promise<Response> {
   guardWrite(req)
   const actor = await requireMaintainer(req, env)
   const e = await q.getEntry(env.DB, id)
   if (!e) throw notFound()
-  const status = { approve: 'approved', reject: 'rejected', revoke: 'revoked' }[action]
+  const status = { approve: 'approved', reject: 'rejected', revoke: 'revoked' }[action] as 'approved' | 'rejected' | 'revoked'
   const busy = new HubError(409, 'Mục đã được xử lý')
   if (e.status !== (action === 'revoke' ? 'approved' : 'pending')) throw busy
-  let reason = null
+  let reason: string | null = null
   if (action !== 'approve') {
-    reason = String((await readJson(req, 4096))?.reason ?? '').trim()
+    reason = String((await readJson(req, 4096) as { reason?: unknown } | null)?.reason ?? '').trim()
     if (reason.length < 5 || reason.length > 500) throw new HubError(400, 'Lý do cần từ 5 đến 500 ký tự')
   }
   const at = new Date().toISOString()
@@ -188,28 +194,28 @@ async function decide(req, env, { id }, action) {
   if (e.kind === 'pack' || action === 'reject') {
     if ((await env.DB.batch(stmts))[0].meta.changes === 0) throw busy
   } else {
-    const { changed } = await publish(env, stmts, [{ slug: e.slug, version: e.version, content: e.content, sha256: e.sha256, decided_at: at, status, reason }], { id, status, at })
+    const { changed } = await publish(env, stmts, [{ slug: e.slug, version: e.version, content: e.content, sha256: e.sha256, decided_at: at, status, reason } as ApprovedPluginRow], { id, status, at })
     if (!changed) throw busy // lost a race: the guarded catalog write published nothing
   }
   return json({ ok: true })
 }
 
-async function publish(env, stmts, rows, guard) {
+async function publish(env: HubEnv, stmts: D1PreparedStatement[], rows: ApprovedPluginRow[], guard?: CatalogGuard | null): Promise<PublishResult> {
   try { return await publishWith(env.DB, env, stmts, rows, guard) } catch (e) {
-    console.error(e.message)
-    throw new HubError(500, e.committed ? e.message : `Không ký được danh mục: ${e.message}`)
+    console.error((e as Error).message)
+    throw new HubError(500, (e as { committed?: boolean }).committed ? (e as Error).message : `Không ký được danh mục: ${(e as Error).message}`)
   }
 }
 
-async function resign(req, env) {
+async function resign(req: Request, env: HubEnv): Promise<Response> {
   guardWrite(req)
   const actor = await requireMaintainer(req, env)
   await publish(env, [q.resignStatement(env.DB, actor.id, new Date().toISOString())], [])
   return json({ ok: true })
 }
 
-const post = (fn) => async (req, env, p) => { guardWrite(req); return fn(req, env, p) }
-const ROUTES = [
+const post = (fn: RouteHandler): RouteHandler => async (req, env, p) => { guardWrite(req); return fn(req, env, p) }
+const ROUTES: Route[] = [
   ['GET', /^\/catalog\/index\.json$/, indexJson],
   ['GET', /^\/catalog\/index\.json\.sig$/, async (req, env) => { const c = await q.readCatalog(env.DB); if (!c) throw notFound(); return text(c.sig + '\n', 'text/plain; charset=utf-8') }],
   ['GET', /^\/catalog\/plugins\/(?<id>[^/]+)\/(?<version>[^/]+)\/plugin\.json$/, manifest],
@@ -227,14 +233,14 @@ const ROUTES = [
   ['GET', /^\/api\/review$/, review],
   ['GET', /^\/api\/review\/(?<id>[^/]+)$/, reviewOne],
   ['POST', /^\/api\/review\/resign$/, resign],
-  ...['approve', 'reject', 'revoke'].map((a) => ['POST', new RegExp(`^/api/review/(?<id>[^/]+)/${a}$`), (req, env, p) => decide(req, env, p, a)]),
+  ...(['approve', 'reject', 'revoke'] as const).map((a): Route => ['POST', new RegExp(`^/api/review/(?<id>[^/]+)/${a}$`), (req, env, p) => decide(req, env, p, a)]),
 ]
 
-export async function apiRoutes(req, env) {
+export async function apiRoutes(req: Request, env: HubEnv): Promise<Response | null> {
   const url = new URL(req.url)
   for (const [method, re, handler] of ROUTES) {
     const m = req.method === method && re.exec(url.pathname)
-    if (m) return handler(req, env, { ...m.groups, url })
+    if (m) return handler(req, env, { ...m.groups, url } as RouteParams)
   }
   return null
 }

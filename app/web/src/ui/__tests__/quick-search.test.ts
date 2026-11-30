@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { quickItems, quickSearch, GROUPS } from '../quick-search.ts'
+import { quickItems, quickSearch, GROUPS, type QuickGroup } from '../quick-search.ts'
 
 const SOURCES = {
   pages: [{ id: 'overview', title: 'Tổng quan' }, { id: 'docs', title: 'Văn bản' }],
@@ -13,7 +12,7 @@ const SOURCES = {
   documents: [{ id: 'd-1', doc_type_label: 'Giấy xác nhận vay vốn', full_name: 'Nguyễn Văn An', holder_id: '2280600001' }],
 }
 const ITEMS = quickItems(SOURCES)
-const labels = (groups) => groups.flatMap((g) => g.items.map((it) => it.label))
+const labels = (groups: QuickGroup[]) => groups.flatMap((g) => g.items.map((it) => it.label))
 
 test('every source becomes items that open the right page; a row without an id or key is left out', () => {
   const to = Object.fromEntries(ITEMS.map((it) => [it.label + '|' + it.group, it.to]))
@@ -24,7 +23,7 @@ test('every source becomes items that open the right page; a row without an id o
   assert.deepEqual(to[`Giấy xác nhận sinh viên|${PROCESS}`], { name: 'start', params: { key: 'xac-nhan-sinh-vien' }, query: {} })
   assert.deepEqual(to[`Giấy xác nhận vay vốn|${DOCUMENT}`], { name: 'docs', params: {}, query: { q: '2280600001' } })
   assert.ok(!ITEMS.some((it) => it.label === 'Chưa có mã'))
-  assert.equal(ITEMS.find((it) => it.to.params.key === 'k-trong').label, 'k-trong', 'a process with no name shows its key')
+  assert.equal(ITEMS.find((it) => it.to.params.key === 'k-trong')!.label, 'k-trong', 'a process with no name shows its key')
 })
 
 test('sources not loaded yet (null) or missing add nothing and break nothing', () => {
@@ -48,7 +47,7 @@ test('a match at the start of the label comes before one inside it, then one onl
 })
 
 test('groups keep a fixed order, at most 5 items each and 20 in all', () => {
-  const many = (n, prefix) => Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, title: `Hồ sơ ${prefix}${i}`, process_instance_id: `${prefix}${i}` }))
+  const many = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, title: `Hồ sơ ${prefix}${i}`, process_instance_id: `${prefix}${i}` }))
   const groups = quickSearch(quickItems({ tasks: many(9, 't'), requests: many(9, 'r') }), 'ho so')
   assert.deepEqual(groups.map((g) => [g.group, g.items.length]), [[GROUPS()[1], 5], [GROUPS()[2], 5]])
   const wide = quickItems({ pages: many(9, 'p').map((p) => ({ id: p.id, title: p.title })), tasks: many(9, 't'), requests: many(9, 'r'),

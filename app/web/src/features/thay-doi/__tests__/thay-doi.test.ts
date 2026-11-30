@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { summary, pathSummary, changeBadge, linkBadge, stepDetail } from '../thay-doi.ts'
@@ -46,7 +45,7 @@ test('pathSummary', () => {
 
 test('stepDetail lists what differs, names not codes', () => {
   const row = {
-    id: 'b', trangThai: 'doi', doi: ['ten', 'nhom', 'tiepTheo'], ten: 'B2',
+    id: 'b', trangThai: 'doi', doi: ['ten' as const, 'nhom' as const, 'tiepTheo' as const], ten: 'B2',
     truoc: { ten: 'B', nhom: [{ ma: 'x', ten: 'Nhóm X' }], tiepTheo: [{ id: 'c', ten: 'C' }] },
     sau: { ten: 'B2', nhom: [{ ma: 'y', ten: 'Nhóm Y' }, { ma: 'z', ten: 'Nhóm Z' }], tiepTheo: [] },
   }
@@ -55,5 +54,6 @@ test('stepDetail lists what differs, names not codes', () => {
   assert.equal(stepDetail({ trangThai: 'giu' }), '')
 })
 
-const store = (value) => ({ getItem: (k) => (k === draftKey('qt', 'mua-sam', 'canvas') ? value : null) })
+declare function draftKey(username: string, key: string, kind: string): string
+const store = (value: unknown) => ({ getItem: (k: string) => (k === draftKey('qt', 'mua-sam', 'canvas') ? value : null) })
 const GRAPH = { format: 'placetflow-canvas/1', nodes: [] }

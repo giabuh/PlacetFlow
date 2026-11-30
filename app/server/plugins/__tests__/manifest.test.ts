@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -9,13 +8,13 @@ const dir = new URL('./fixtures/', import.meta.url)
 const schemaUrl = new URL('../../../../docs/schema/plugin.schema.json', import.meta.url)
 // The image build copies only app/, so docs/ is not there (as test/governance.test.ts does).
 const noDocs = existsSync(schemaUrl) ? false : 'repo root is outside the Docker build context'
-const load = (f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'))
+const load = (f: string) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'))
 
 test('the sample manifest is valid', () => {
   const r = checkManifest(load('mst-check.json'))
   assert.deepEqual(r.problems, [])
-  assert.equal(r.manifest.id, 'mst-check')
-  assert.equal(topicOf(r.manifest), 'plugin.mst-check.v1')
+  assert.equal(r.manifest!.id, 'mst-check')
+  assert.equal(topicOf(r.manifest!), 'plugin.mst-check.v1')
 })
 
 for (const f of readdirSync(dir).filter((f) => f.startsWith('bad-'))) {
@@ -62,14 +61,14 @@ test('the JSON Schema file mirrors the top-level contract', { skip: noDocs }, ()
 })
 
 const SHA = 'a'.repeat(64)
-const extra = (o) => checkManifest({ ...load('mst-check.json'), ...o })
+const extra = (o: Record<string, unknown>) => checkManifest({ ...load('mst-check.json'), ...o })
 test('the optional catalog keys are accepted when well formed', () => {
   const r = extra({ author: { name: 'Nam', url: 'https://nam.example' }, homepage: 'https://h.example/x', repository: 'https://git.example/r',
     runtime: { image: `ghcr.io/nam/mst@sha256:${SHA}` }, minCore: '0.1.0' })
   assert.deepEqual(r.problems, [])
 })
 test('bad catalog keys are named', () => {
-  const bad = (o, text) => assert.ok(extra(o).problems.some((p) => p.includes(text)), text)
+  const bad = (o: Record<string, unknown>, text: string) => assert.ok(extra(o).problems.some((p) => p.includes(text)), text)
   bad({ runtime: { image: 'ghcr.io/nam/mst:1.0' } }, 'Ảnh container phải ghim theo mã sha256')
   bad({ runtime: { image: `x@sha256:${SHA.toUpperCase()}` } }, 'sha256')
   bad({ runtime: { image: `ghcr.io/nam/mst@sha256:${SHA}`, extra: 1 } }, 'runtime')

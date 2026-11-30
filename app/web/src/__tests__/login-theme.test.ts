@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 
 const dir = new URL('../../../../platform/keycloak/themes/placetflow/login/', import.meta.url)
 const skip = existsSync(dir) ? false : 'platform/ is outside the Docker build context'
-const read = url => readFileSync(url, 'utf8')
-const tokens = css => Object.fromEntries([...css.matchAll(/(--(?:color|radius|shadow|text)-[\w-]+)\s*:\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]))
+const read: (url: URL) => string = url => readFileSync(url, 'utf8')
+const tokens: (css: string) => Record<string, string> = css => Object.fromEntries([...css.matchAll(/(--(?:color|radius|shadow|text)-[\w-]+)\s*:\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]))
 
 test('login theme tokens match theme.css', { skip }, () => {
   const theme = read(new URL('../theme.css', import.meta.url))
   const shared = tokens(theme.slice(theme.indexOf('@theme {'), theme.indexOf('\n}', theme.indexOf('@theme {'))))
   const css = read(new URL('resources/css/placetflow.css', dir))
-  const root = css.match(/:root\s*{([^}]*)}/)[1]
+  const root = css.match(/:root\s*{([^}]*)}/)![1]
   const ours = tokens(root)
   assert.ok(Object.keys(shared).length > 10, 'theme.css token parse found too few tokens')
   for (const name of ['--color-paper', '--color-ink', '--color-ash', '--color-blue', '--color-red']) assert.ok(name in ours, `placetflow.css lacks ${name}`)

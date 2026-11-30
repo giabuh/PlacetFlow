@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The fast path: common questions read into the model's raw steps in code, anything unsure left to the model, answers from facts only.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chaoHoi, coChiaTheoDonVi, hieuNhanh, huongDan, ketHoach, kieuTongHopDonVi, ngoaiDuLieu, traLoiTrang, vietSoSanhDonVi, vietTraLoi } from '../duong-tat.ts'
+import type { DuongTatCatalog, DuongTatFact, HoiDapCatalogEntry, HoiDapFact, PreviousTurn, RawPlanStep } from '../types.ts'
 
-const list = (pairs) => new Map(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
-const CAT = { lists: {
+const list = (pairs: Array<[string, string]>) => new Map<string, HoiDapCatalogEntry>(pairs.map(([code, name]) => [code, { filter: code, key: code, name }]))
+const CAT: DuongTatCatalog = { lists: {
   don_vi: list([['kd', 'Phòng Kinh doanh'], ['mkt', 'Phòng Marketing'], ['kho', 'Phòng Kho vận'], ['ns', 'Phòng Nhân sự']]),
   quy_trinh: list([['mua-sam', 'Mua sắm']]), loai_chi: list([['quang-cao', 'Quảng cáo'], ['van-phong-pham', 'Văn phòng phẩm']]),
   nha_cung_cap: list([['ncc-1', 'Công ty Quảng Cáo Sao']]) } }
-const ONE_UNIT = { lists: { ...CAT.lists, don_vi: list([['mkt', 'Phòng Marketing']]) } }
+const ONE_UNIT: DuongTatCatalog = { lists: { ...CAT.lists, don_vi: list([['mkt', 'Phòng Marketing']]) } }
 const OPTS = { yearNow: 2026, coViecCho: true }
-const plan = (q, cat = CAT, opts = OPTS) => ketHoach(q, cat, opts)
-const DA = { cong_cu: 'tong_hop', trang_thai: 'da-duyet' }
+const plan = (q: string, cat: DuongTatCatalog = CAT, opts: Parameters<typeof ketHoach>[2] = OPTS) => ketHoach(q, cat, opts)
+const DA = { cong_cu: 'tong_hop', trang_thai: 'da-duyet' } as const
 
 test('"phòng mình" is the unit the asker heads, among several, for spending and for a budget', () => {
   const HEADS = { lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([k, e]) => [k, { ...e, head: `tp-${k}` }])) } }
@@ -29,7 +29,7 @@ test('"phòng mình" is the unit the asker heads, among several, for spending an
 })
 
 test('each shape maps to the plan the model should have made', () => {
-  const cases = [
+  const cases: Array<[string, RawPlanStep[]]> = [
     ['Năm 2026 có bao nhiêu đề nghị bị từ chối?', [{ cong_cu: 'tong_hop', trang_thai: 'tu-choi', nam: 2026 }]],
     ['Có bao nhiêu đề nghị mua sắm năm 2025?', [{ cong_cu: 'tong_hop', quy_trinh: 'mua-sam', nam: 2025 }]],
     ['Phòng Kinh doanh gửi bao nhiêu đề nghị năm nay?', [{ cong_cu: 'tong_hop', don_vi: 'kd', nam: 2026 }]],
@@ -81,29 +81,38 @@ test('anything unsure is left to the model', () => {
 })
 
 test('every eval question with an answer and no previous turn maps to the plan its answer implies', () => {
-  const cases = JSON.parse(readFileSync(new URL('../../../eval/hoi-dap-cases.json', import.meta.url), 'utf8'))
-  const BY = { unit: 'don_vi', process: 'quy_trinh', category: 'loai_chi' }
-  const STATUS = { approved: 'da-duyet', rejected: 'tu-choi', pending: 'dang-cho', returned: 'bo-sung' }
+  type EvalCase = {
+    id: string
+    nhom: string
+    cauHoi: string
+    dapAn?: Array<{
+      rpc: 'ekg_hoi_tong_hop' | 'ekg_hoi_ly_do' | 'ekg_hoi_ngan_sach'
+      p: { unit?: string; process?: string; category?: string; status?: string; year?: number; from?: string; [k: string]: unknown }
+    }>
+  }
+  const cases = JSON.parse(readFileSync(new URL('../../../eval/hoi-dap-cases.json', import.meta.url), 'utf8')) as EvalCase[]
+  const BY: Record<'unit' | 'process' | 'category', 'don_vi' | 'quy_trinh' | 'loai_chi'> = { unit: 'don_vi', process: 'quy_trinh', category: 'loai_chi' }
+  const STATUS: Record<string, string> = { approved: 'da-duyet', rejected: 'tu-choi', pending: 'dang-cho', returned: 'bo-sung' }
   let checked = 0
   for (const c of cases.filter((x) => ['dem', 'tien', 'thoi-gian', 'ly-do', 'ngan-sach'].includes(x.nhom) && x.dapAn)) {
     const got = plan(c.cauHoi)
     if (got === null) { assert.match(c.cauHoi, /phòng mình/, `${c.id}: only "phòng mình" with several units is left to the model`); continue }
-    assert.equal(got.length, c.dapAn.length, c.id)
-    c.dapAn.forEach(({ rpc, p }, i) => {
+    assert.equal(got.length, c.dapAn!.length, c.id)
+    c.dapAn!.forEach(({ rpc, p }, i) => {
       const s = got[i]
       assert.equal(s.cong_cu, { ekg_hoi_tong_hop: 'tong_hop', ekg_hoi_ly_do: 'ly_do', ekg_hoi_ngan_sach: 'ngan_sach' }[rpc], c.id)
-      for (const [k, field] of Object.entries(BY)) assert.equal(s[field], p[k], `${c.id} ${field}`)
-      if (rpc !== 'ekg_hoi_ngan_sach') assert.equal(s.trang_thai, STATUS[p.status], `${c.id} status`)
+      for (const [k, field] of Object.entries(BY) as Array<[keyof typeof BY, 'don_vi' | 'quy_trinh' | 'loai_chi']>) assert.equal(s[field], p[k], `${c.id} ${field}`)
+      if (rpc !== 'ekg_hoi_ngan_sach') assert.equal(s.trang_thai, STATUS[p.status!], `${c.id} status`)
       if (p.year) assert.equal(s.nam, p.year, `${c.id} year`)
-      if (p.from) assert.ok(s.thoi_gian && p.from.startsWith(s.thoi_gian.replace(/-Q(\d)/, (_, q) => `-${String(3 * q - 2).padStart(2, '0')}`)), `${c.id} period`)
+      if (p.from) assert.ok(s.thoi_gian && p.from.startsWith(s.thoi_gian.replace(/-Q(\d)/, (_, q: number) => `-${String(3 * q - 2).padStart(2, '0')}`)), `${c.id} period`)
       checked++
     })
   }
   assert.ok(checked >= 15)
 })
 
-// Facts as run() in hoi-dap.js builds them.
-const agg = (i, group, ten, count, amount, scope) => ({ key: `tong-hop:${i}:${group}`, id: `tong-hop:${i}:${group}`, kind: 'TongHop', loai: 'Tổng hợp', ten,
+// Facts as run() in hoi-dap.ts builds them.
+const agg = (i: number, group: string, ten: string, count: number, amount: string, scope?: string): DuongTatFact => ({ key: `tong-hop:${i}:${group}`, id: `tong-hop:${i}:${group}`, kind: 'TongHop', loai: 'Tổng hợp', ten,
   chiTiet: [`Số đề nghị: ${count}`, `Tổng tiền: ${amount}`, ...(scope ? [`Phạm vi: ${scope}`] : [])] })
 
 test('a sum answered from its facts, the largest group chosen by amount, two periods one sentence each', () => {
@@ -112,9 +121,9 @@ test('a sum answered from its facts, the largest group chosen by amount, two per
     agg(1, '2026-04', 'Tháng 4/2026', 2, '80.000.000 đ', scope), agg(1, 'khong-ro', 'Không rõ', 1, '100.000.000 đ', scope)]
   assert.deepEqual(vietTraLoi([{ ...DA, nhom_theo: 'thang' }], [{ facts }]), {
     text: 'Đã duyệt, năm 2026: 5 đề nghị, tổng 93.000.000 đ. Nhiều nhất: Tháng 4/2026 (80.000.000 đ).', trichDan: ['tong-hop:1:tat-ca', 'tong-hop:1:2026-04'] })
-  assert.deepEqual(vietTraLoi([DA], [{ facts }]).trichDan, ['tong-hop:1:tat-ca'], 'no group asked: the total only')
+  assert.deepEqual(vietTraLoi([DA], [{ facts }])!.trichDan, ['tong-hop:1:tat-ca'], 'no group asked: the total only')
   const two = vietTraLoi([{ ...DA, thoi_gian: '2026-Q3' }, { ...DA, thoi_gian: '2026-Q2' }],
-    [{ facts: [agg(1, 'tat-ca', 'Tất cả', 3, '30.000.000 đ', 'đã duyệt, quý 3/2026 (theo ngày gửi)')] }, { facts: [agg(2, 'tat-ca', 'Tất cả', 0, '0 đ', 'đã duyệt, quý 2/2026 (theo ngày gửi)')] }])
+    [{ facts: [agg(1, 'tat-ca', 'Tất cả', 3, '30.000.000 đ', 'đã duyệt, quý 3/2026 (theo ngày gửi)')] }, { facts: [agg(2, 'tat-ca', 'Tất cả', 0, '0 đ', 'đã duyệt, quý 2/2026 (theo ngày gửi)')] }])!
   assert.equal(two.text, 'Đã duyệt, quý 3/2026 (theo ngày gửi): 3 đề nghị, tổng 30.000.000 đ. Đã duyệt, quý 2/2026 (theo ngày gửi): không có đề nghị nào trong dữ liệu anh/chị được xem.')
   assert.equal(vietTraLoi([DA], [{ failed: true, facts: [] }]), null, 'a failed step')
   assert.equal(vietTraLoi([DA], [{ facts: [] }]), null, 'no total fact')
@@ -148,11 +157,11 @@ test('a budget, the reasons and the waiting tasks answered from their facts', ()
     trichDan: ['Budget:kho:2026'],
   })
 
-  const lyDo = (j, ten, n) => ({ key: `ly-do:1:${j}`, id: `ly-do:1:${j}`, kind: 'LyDo', loai: 'Lý do', ten, chiTiet: [`Số đề nghị: ${n}`, 'Tổng tiền: 5.000.000 đ', 'Phạm vi: bị từ chối'] })
+  const lyDo = (j: number, ten: string, n: number) => ({ key: `ly-do:1:${j}`, id: `ly-do:1:${j}`, kind: 'LyDo', loai: 'Lý do', ten, chiTiet: [`Số đề nghị: ${n}`, 'Tổng tiền: 5.000.000 đ', 'Phạm vi: bị từ chối'] })
   const facts = [{ key: 'ly-do:1:0', id: 'ly-do:1:0', kind: 'LyDo', loai: 'Lý do', ten: 'Tất cả', chiTiet: ['Số đề nghị có ghi lý do: 9', 'Phạm vi: bị từ chối'] },
     lyDo(1, 'Thiếu báo giá', 4), lyDo(2, 'Sai mã', 3), lyDo(3, 'Quá hạn', 1), lyDo(4, 'Khác', 1),
     { key: 'Request:pi:p1', id: 'Request:pi:p1', kind: 'Request', loai: 'Đề nghị', ten: 'Quảng cáo', chiTiet: ['Số tiền: 1 đ'] }]
-  const out = vietTraLoi([{ cong_cu: 'ly_do', trang_thai: 'tu-choi' }], [{ facts }])
+  const out = vietTraLoi([{ cong_cu: 'ly_do', trang_thai: 'tu-choi' }], [{ facts }])!
   assert.equal(out.text, 'Bị từ chối: 9 đề nghị có ghi lý do. Hay gặp nhất:\n• Thiếu báo giá (4 đề nghị)\n• Sai mã (3 đề nghị)\n• Quá hạn (1 đề nghị)')
   assert.deepEqual(out.trichDan, ['ly-do:1:0', 'ly-do:1:1', 'ly-do:1:2', 'ly-do:1:3'])
 
@@ -168,8 +177,8 @@ test('a question about the inbox is answered for what it asks: over budget, quic
   assert.deepEqual(plan('Việc nào duyệt nhanh được?'), [{ cong_cu: 'viec_cho', loc: 'nhanh' }])
   assert.deepEqual(plan('Việc nào nên duyệt trước?'), [{ cong_cu: 'viec_cho' }])
 
-  const task = (id, ten, ...chiTiet) => ({ key: `Task:${id}`, id: `Task:${id}`, kind: 'Task', ten, chiTiet: ['Quy trình: Mua sắm', ...chiTiet] })
-  const tong = (n) => ({ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: [`Số việc: ${n}`] })
+  const task = (id: string, ten: string, ...chiTiet: string[]) => ({ key: `Task:${id}`, id: `Task:${id}`, kind: 'Task', ten, chiTiet: ['Quy trình: Mua sắm', ...chiTiet] })
+  const tong = (n: number) => ({ key: 'viec-cho:tong', id: 'viec-cho:tong', kind: 'TongHop', ten: 'Hộp việc của bạn', chiTiet: [`Số việc: ${n}`] })
   const thuTu = { key: 'viec-cho:thu-tu', id: 'viec-cho:thu-tu', kind: 'TongHop', ten: 'Thứ tự gợi ý', chiTiet: ['1. In tờ rơi: xem kỹ'] }
   const facts = [tong(3), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Cao', 'Vượt ngân sách: 5.000.000 đ'),
     task('b', 'Thuê xe', 'Bước duyệt: Có', 'AI: Cần lưu ý', 'Tác động: Thấp', 'Còn lại sau khi duyệt: 9.000.000 đ'),
@@ -179,25 +188,25 @@ test('a question about the inbox is answered for what it asks: over budget, quic
   assert.deepEqual(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts }]), {
     text: '1 trong 3 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách):\n• Mua bút', trichDan: ['viec-cho:tong', 'Task:c'] })
   // Only mention "tác động Thấp" / "trong ngân sách" when the corresponding figures exist.
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c1', 'Mua bút', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Thấp')] }]).text,
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c1', 'Mua bút', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Thấp')] }])!.text,
     '1 trong 1 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ, tác động Thấp):\n• Mua bút')
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c2', 'Đề nghị khác', 'Bước duyệt: Có', 'AI: Hợp lệ')] }]).text,
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(1), thuTu, task('c2', 'Đề nghị khác', 'Bước duyệt: Có', 'AI: Hợp lệ')] }])!.text,
     '1 trong 1 việc đang chờ duyệt nhanh được (AI đánh giá Hợp lệ):\n• Đề nghị khác')
 
   const none = [tong(2), thuTu, task('a', 'In tờ rơi', 'Bước duyệt: Có', 'AI: Hợp lệ', 'Tác động: Cao'), task('b', 'Thuê xe', 'Bước duyệt: Có', 'AI: Cần lưu ý', 'Tác động: Thấp')]
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: none }]).text, 'Không việc nào trong 2 việc đang chờ làm vượt ngân sách.')
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: none }]).text,
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: none }])!.text, 'Không việc nào trong 2 việc đang chờ làm vượt ngân sách.')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: none }])!.text,
     'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc tác động Cao\n• 1 việc AI chưa đánh giá Hợp lệ')
   const nonReview = [tong(2), thuTu, task('s1', 'Tạm ứng máy lạnh', 'Bước duyệt: Không', 'AI: Hợp lệ'), task('s2', 'Hồ sơ thiếu dữ kiện', 'AI: Hợp lệ')]
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: nonReview }]).text,
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: nonReview }])!.text,
     'Chưa có việc nào trong 2 việc đang chờ duyệt nhanh được:\n• 1 việc không phải bước duyệt, hãy mở hồ sơ để xử lý\n• 1 việc chưa xác nhận được bước duyệt, hãy mở hồ sơ')
-  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(0), thuTu] }]).text, 'Hộp việc của bạn đang trống.')
+  assert.equal(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: [tong(0), thuTu] }])!.text, 'Hộp việc của bạn đang trống.')
   // Only the newest tasks are read in detail: the answer says so.
-  assert.match(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: [tong(22), ...facts.slice(1)] }]).text, /^1 trong 3 việc mới nhất \(hộp việc có 22 việc\)/)
+  assert.match(vietTraLoi([{ cong_cu: 'viec_cho', loc: 'vuot' }], [{ facts: [tong(22), ...facts.slice(1)] }])!.text, /^1 trong 3 việc mới nhất \(hộp việc có 22 việc\)/)
 })
 
-const read = (q, truoc, cat = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
-const turn = (cau, hoiLai) => ({ cau, traLoi: 'x', ...(hoiLai && { hoiLai: { cau: 'Anh/chị hỏi gì?', can: hoiLai } }) })
+const read = (q: string, truoc?: PreviousTurn | null, cat: DuongTatCatalog = CAT) => hieuNhanh(q, cat, { ...OPTS, truoc })
+const turn = (cau: string, hoiLai?: string): PreviousTurn => ({ cau, traLoi: 'x', ...((hoiLai && { hoiLai: { cau: 'Anh/chị hỏi gì?', can: hoiLai } }) as { hoiLai?: { cau: string; can: string } }) })
 
 test('a follow-up that only names a new period or name takes the previous plan, and the previous question is rewritten with it', () => {
   // hoi-tiep-tu-choi-2025, hoi-tiep-mua-sam-2026
@@ -210,7 +219,7 @@ test('a follow-up that only names a new period or name takes the previous plan, 
     hieuLa: 'Quý 2 năm 2026 Phòng Marketing đã chi bao nhiêu cho quảng cáo?' })
   assert.deepEqual(read('Phòng Kinh doanh thì sao?', mkt), { buoc: [{ ...DA, don_vi: 'kd', loai_chi: 'quang-cao', nam: 2026 }],
     hieuLa: 'Năm nay Phòng Kinh doanh đã chi bao nhiêu cho quảng cáo?' })
-  assert.equal(read('Thế còn Kho vận năm ngoái?', mkt).hieuLa, 'Năm 2025 Phòng Kho vận đã chi bao nhiêu cho quảng cáo?')
+  assert.equal(read('Thế còn Kho vận năm ngoái?', mkt)!.hieuLa, 'Năm 2025 Phòng Kho vận đã chi bao nhiêu cho quảng cáo?')
   assert.deepEqual(read('Còn năm 2025?', turn('Có bao nhiêu đề nghị đang chờ?')),
     { buoc: [{ cong_cu: 'tong_hop', trang_thai: 'dang-cho', nam: 2025 }], hieuLa: 'Có bao nhiêu đề nghị đang chờ? (năm: 2025)' }, 'nothing to replace: said after')
   // cau-moi-chen-vao: a whole new question is read as itself.
@@ -228,7 +237,7 @@ test('an answer to a question asked back, typed or tapped, completes the questio
   assert.deepEqual(read('Mua sắm', turn('Vì sao hay bị trả lại?', 'quy_trinh')),
     { buoc: [{ cong_cu: 'ly_do', quy_trinh: 'mua-sam' }], hieuLa: 'Vì sao hay bị trả lại? (quy trình: Mua sắm)' })
   assert.deepEqual(read('Vì sao hay bị trả lại? (quy trình: Mua sắm)', null), { buoc: [{ cong_cu: 'ly_do', quy_trinh: 'mua-sam' }] })
-  assert.equal(read('năm 2025', turn('Có bao nhiêu đề nghị đang chờ?', 'nam')).hieuLa, 'Có bao nhiêu đề nghị đang chờ? (năm: 2025)')
+  assert.equal(read('năm 2025', turn('Có bao nhiêu đề nghị đang chờ?', 'nam'))!.hieuLa, 'Có bao nhiêu đề nghị đang chờ? (năm: 2025)')
 })
 
 test('a budget with no unit among several, or reasons with no scope among several processes, are asked back once', () => {
@@ -237,7 +246,7 @@ test('a budget with no unit among several, or reasons with no scope among severa
   assert.deepEqual(read('Ngân sách còn bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
   assert.deepEqual(read('Vì sao hay bị trả lại?', null, TWO), { hoiLai: { cau: 'Anh/chị hỏi quy trình nào?', can: 'quy_trinh' } })
   assert.equal(read('Vì sao hay bị trả lại?'), null, 'one process: nothing to choose, the model reads it')
-  assert.equal(read('Ngân sách còn bao nhiêu?', turn('Có bao nhiêu đề nghị đang chờ?')).hoiLai.can, 'don_vi', 'a new question after another')
+  assert.equal(read('Ngân sách còn bao nhiêu?', turn('Có bao nhiêu đề nghị đang chờ?'))!.hoiLai!.can, 'don_vi', 'a new question after another')
   assert.equal(read('Ngân sách còn bao nhiêu?', turn('Ngân sách còn bao nhiêu?', 'don_vi')), null, 'never twice in a row')
 })
 
@@ -250,67 +259,67 @@ test('topics the data never holds are known; a person or a request word is not o
 })
 
 test('a how-to question gets the steps and the page to open; a question about the data is not one', () => {
-  const tao = huongDan('tôi muốn tạo đơn thì làm sao')
+  const tao = huongDan('tôi muốn tạo đơn thì làm sao')!
   assert.match(tao.text, /Danh mục quy trình/)
   assert.deepEqual(tao.trang.map((p) => p.href), ['#/quy-trinh', '#/de-nghi'])
-  assert.equal(huongDan('cái dơn này tạo sao').trang[0].href, '#/quy-trinh')
-  assert.equal(huongDan('Làm thế nào để gửi đề nghị mua sắm?').trang[0].href, '#/quy-trinh')
-  assert.equal(huongDan('làm sao để xem đề nghị của tôi đang ở bước nào').trang[0].href, '#/de-nghi')
-  assert.equal(huongDan('Duyệt hồ sơ ở đâu?').trang[0].href, '#/viec')
-  assert.equal(huongDan('Hướng dẫn bổ sung hồ sơ bị trả lại').trang[0].href, '#/viec')
+  assert.equal(huongDan('cái dơn này tạo sao')!.trang[0].href, '#/quy-trinh')
+  assert.equal(huongDan('Làm thế nào để gửi đề nghị mua sắm?')!.trang[0].href, '#/quy-trinh')
+  assert.equal(huongDan('làm sao để xem đề nghị của tôi đang ở bước nào')!.trang[0].href, '#/de-nghi')
+  assert.equal(huongDan('Duyệt hồ sơ ở đâu?')!.trang[0].href, '#/viec')
+  assert.equal(huongDan('Hướng dẫn bổ sung hồ sơ bị trả lại')!.trang[0].href, '#/viec')
   for (const q of ['Việc nào duyệt nhanh được?', 'Năm nay có bao nhiêu đề nghị bị từ chối?', 'Vì sao đề nghị hay bị trả lại?', 'Ngân sách còn bao nhiêu?',
     'Tôi muốn mua 2 màn hình 8 triệu']) assert.equal(huongDan(q), null, q)
 })
 
 test('how-to about the rest of the app: the page when the role allows it, who does it when not', () => {
-  const href = (q, roles) => huongDan(q, roles)?.trang.map((p) => p.href)
+  const href = (q: string, roles?: string[]) => huongDan(q, roles)?.trang.map((p) => p.href)
   assert.deepEqual(href('tôi muốn thêm quy trình mới thì làm sao', ['quan-tri-quy-trinh']), ['#/quan-ly'])
-  const no = huongDan('tôi muốn thêm quy trình mới thì làm sao', ['nhan-vien'])
+  const no = huongDan('tôi muốn thêm quy trình mới thì làm sao', ['nhan-vien'])!
   assert.deepEqual([no.trang, /Quản trị quy trình/.test(no.text)], [[], true])
   assert.deepEqual(href('thêm người dùng mới ở đâu', ['quan-tri-he-thong']), ['#/nguoi-dung', '#/vai-tro'])
   assert.deepEqual(href('thu hồi văn bản thế nào', []), ['#/de-nghi'])
   assert.deepEqual(href('làm sao kết nối dữ liệu của phòng khác', []), ['#/lien-thong'])
   assert.deepEqual(href('làm sao tải file csv lên', []), ['#/lien-thong'], 'a data file, not an attachment')
   assert.deepEqual(href('đổi tên công ty ở đâu', ['ban-giam-doc']), ['#/cai-dat'])
-  assert.match(huongDan('hủy đề nghị đã gửi được không', []).text, /chưa có nút rút/)
+  assert.match(huongDan('hủy đề nghị đã gửi được không', [])!.text, /chưa có nút rút/)
   assert.deepEqual(href('làm sao đính kèm báo giá', []), ['#/quy-trinh', '#/viec'])
-  assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', []).text, /@placetflow/)
+  assert.match(huongDan('làm sao hỏi trợ lý trong phòng chat', [])!.text, /@placetflow/)
   // A request word keeps the request guide; "về" is not "vẽ".
   assert.deepEqual(href('làm sao tạo đề nghị theo quy trình mua sắm', ['quan-tri-quy-trinh']), ['#/quy-trinh', '#/de-nghi'])
   assert.equal(huongDan('cho tôi hỏi về quy trình mua sắm thế nào', ['quan-tri-quy-trinh']), null)
   // A how-to with no guide says what the guides cover; one about figures goes on to the data.
-  assert.match(huongDan('làm sao để in danh bạ', []).text, /chưa có hướng dẫn/)
+  assert.match(huongDan('làm sao để in danh bạ', [])!.text, /chưa có hướng dẫn/)
   assert.equal(huongDan('làm sao để giảm chi phí quảng cáo', []), null)
 })
 
 test('a question about the open page is answered from its facts: over budget, similar approved, how a figure is counted', () => {
-  const f = (id, loai, ten, ...chiTiet) => ({ key: id, id, kind: 'Trang', loai, ten, chiTiet })
-  const ns = (last) => f('trang:ngan-sach', 'Ngân sách nếu duyệt', 'Ngân sách của đơn vị chịu chi', 'Hạn mức năm: 600.000.000 đ', 'Đã duyệt: 500.000.000 đ',
+  const f = (id: string, loai: string, ten: string, ...chiTiet: string[]): HoiDapFact => ({ key: id, id, kind: 'Trang', loai, ten, chiTiet })
+  const ns = (last: string) => f('trang:ngan-sach', 'Ngân sách nếu duyệt', 'Ngân sách của đơn vị chịu chi', 'Hạn mức năm: 600.000.000 đ', 'Đã duyệt: 500.000.000 đ',
     'Đang chờ duyệt: 20.000.000 đ', 'Hồ sơ này: 45.000.000 đ', last, 'Cách tính: số đã duyệt trong năm, cộng các khoản đang chờ duyệt và hồ sơ này, so với hạn mức năm.')
-  const giong = (id, ten, tt) => ({ ...f(id, 'Hồ sơ gần giống', ten, `Trạng thái: ${tt}`, 'Số tiền: 40.000.000 đ', 'Cách tính: tìm theo nghĩa.'), kind: 'Request' })
+  const giong = (id: string, ten: string, tt: string) => ({ ...f(id, 'Hồ sơ gần giống', ten, `Trạng thái: ${tt}`, 'Số tiền: 40.000.000 đ', 'Cách tính: tìm theo nghĩa.'), kind: 'Request' })
   const hoSo = [f('trang:ho-so', 'Hồ sơ đang xem', 'Mua bản quyền'), ns('Còn lại: 35.000.000 đ'), giong('Request:a', 'Bản quyền 2025', 'Đã duyệt'), giong('Request:b', 'Phần mềm vẽ', 'Bị từ chối')]
 
   assert.deepEqual(traLoiTrang('Hồ sơ này có vượt ngân sách không?', hoSo), {
     text: 'Không. Nếu duyệt hồ sơ này (45.000.000 đ), ngân sách của đơn vị chịu chi còn 35.000.000 đ (hạn mức năm 600.000.000 đ, đã duyệt 500.000.000 đ, đang chờ duyệt 20.000.000 đ).',
     ids: ['trang:ngan-sach'] })
-  assert.match(traLoiTrang('Hồ sơ này có vượt ngân sách không?', [ns('Vượt: 5.000.000 đ')]).text, /^Có\. Nếu duyệt hồ sơ này \(45\.000\.000 đ\), ngân sách của đơn vị chịu chi vượt 5\.000\.000 đ/)
+  assert.match(traLoiTrang('Hồ sơ này có vượt ngân sách không?', [ns('Vượt: 5.000.000 đ')])!.text, /^Có\. Nếu duyệt hồ sơ này \(45\.000\.000 đ\), ngân sách của đơn vị chịu chi vượt 5\.000\.000 đ/)
   assert.deepEqual(traLoiTrang('Hồ sơ này giống những hồ sơ nào đã duyệt?', hoSo), {
     text: '1 hồ sơ đã duyệt gần giống hồ sơ này:\n• Bản quyền 2025 (40.000.000 đ)', ids: ['Request:a'] })
-  assert.equal(traLoiTrang('Hồ sơ này giống những hồ sơ nào đã duyệt?', hoSo.slice(0, 2)).text, 'Trang này chưa có hồ sơ gần giống để so.')
+  assert.equal(traLoiTrang('Hồ sơ này giống những hồ sơ nào đã duyệt?', hoSo.slice(0, 2))!.text, 'Trang này chưa có hồ sơ gần giống để so.')
   assert.deepEqual(traLoiTrang('Các con số trên trang này tính thế nào?', hoSo.slice(0, 2)), {
     text: 'Ngân sách nếu duyệt: số đã duyệt trong năm, cộng các khoản đang chờ duyệt và hồ sơ này, so với hạn mức năm.', ids: ['trang:ngan-sach'] })
 
   const tq = [f('trang:so-lieu:ket-thuc', 'Thẻ số liệu', 'Hồ sơ kết thúc trong kỳ', 'Giá trị: 12', 'Cách tính: hồ sơ đã duyệt hoặc từ chối trong kỳ.'),
     f('trang:so-lieu:cho', 'Thẻ số liệu', 'Đang chờ', 'Giá trị: 3', 'Cách tính: hồ sơ còn chạy.')]
   assert.deepEqual(traLoiTrang('Con số Hồ sơ kết thúc tính thế nào?', tq), { text: 'Hồ sơ kết thúc trong kỳ: hồ sơ đã duyệt hoặc từ chối trong kỳ.', ids: ['trang:so-lieu:ket-thuc'] })
-  assert.equal(traLoiTrang('Các con số tính thế nào?', tq).text, 'Cách tính các con số trên trang:\n• Hồ sơ kết thúc trong kỳ: hồ sơ đã duyệt hoặc từ chối trong kỳ.\n• Đang chờ: hồ sơ còn chạy.')
+  assert.equal(traLoiTrang('Các con số tính thế nào?', tq)!.text, 'Cách tính các con số trên trang:\n• Hồ sơ kết thúc trong kỳ: hồ sơ đã duyệt hoặc từ chối trong kỳ.\n• Đang chờ: hồ sơ còn chạy.')
   for (const q of ['Hồ sơ này có rủi ro gì?', 'Ngân sách phòng Marketing còn bao nhiêu?']) assert.equal(traLoiTrang(q, hoSo), null, q)
 })
 
 test('"phòng mình" from someone who heads no unit asks which unit, for spending and for the budget', () => {
   assert.deepEqual(read('Năm nay phòng mình đã chi bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
   assert.deepEqual(read('Ngân sách phòng mình còn bao nhiêu?'), { hoiLai: { cau: 'Anh/chị hỏi đơn vị nào?', can: 'don_vi' } })
-  assert.deepEqual(hieuNhanh('Năm nay phòng mình đã chi bao nhiêu?', ONE_UNIT, OPTS).buoc, [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }])
+  assert.deepEqual(hieuNhanh('Năm nay phòng mình đã chi bao nhiêu?', ONE_UNIT, OPTS)!.buoc, [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', nam: 2026 }])
 })
 
 test('the fast path reads "tháng này", payments, a split "chi … bao nhiêu" and two units compared', () => {
@@ -327,32 +336,32 @@ test('the fast path reads "tháng này", payments, a split "chi … bao nhiêu" 
 })
 
 test('small talk is answered in code; anything more than a few polite words is not small talk', () => {
-  assert.match(chaoHoi('xin chào'), /^Chào anh\/chị\. Mình là trợ lý/)
-  assert.match(chaoHoi('bạn là ai'), /^Mình là trợ lý/)
-  assert.match(chaoHoi('bạn làm được gì'), /soạn sẵn đề nghị/)
-  assert.match(chaoHoi('cảm ơn nhé'), /Không có gì/)
+  assert.match(chaoHoi('xin chào')!, /^Chào anh\/chị\. Mình là trợ lý/)
+  assert.match(chaoHoi('bạn là ai')!, /^Mình là trợ lý/)
+  assert.match(chaoHoi('bạn làm được gì')!, /soạn sẵn đề nghị/)
+  assert.match(chaoHoi('cảm ơn nhé')!, /Không có gì/)
   for (const q of ['chào, ngân sách phòng Marketing còn bao nhiêu?', 'ai là người duyệt', 'cảm ơn, còn quý 2 thì sao']) assert.equal(chaoHoi(q), null, q)
-  assert.deepEqual(huongDan('đề nghị của tôi đến đâu rồi').trang.map((p) => p.href), ['#/de-nghi'])
-  assert.deepEqual(huongDan('duyệt hết các đơn dưới 5 triệu').trang.map((p) => p.href), ['#/viec'])
+  assert.deepEqual(huongDan('đề nghị của tôi đến đâu rồi')!.trang.map((p) => p.href), ['#/de-nghi'])
+  assert.deepEqual(huongDan('duyệt hết các đơn dưới 5 triệu')!.trang.map((p) => p.href), ['#/viec'])
 })
 
 test('"đề nghị nào lớn nhất" is read as the largest by amount and answered from the rows', () => {
   assert.deepEqual(plan('đề nghị nào lớn nhất năm nay'), [{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien', nam: 2026 }])
   assert.deepEqual(plan('hồ sơ nào nhiều tiền nhất của phòng Marketing'), [{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien', don_vi: 'mkt' }])
-  const f = (id, ten, tien, dv) => ({ key: id, id, kind: 'Request', loai: 'Đề nghị', ten, chiTiet: [`Số tiền: ${tien}`, `Đơn vị: ${dv}`, 'Trạng thái: Đã duyệt'] })
-  const out = vietTraLoi([{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien' }], [{ facts: [f('a', 'Phần mềm thiết kế', '45.000.000 đ', 'Phòng Marketing'), f('b', 'Máy chủ', '28.000.000 đ', 'Phòng IT')] }])
+  const f = (id: string, ten: string, tien: string, dv: string): DuongTatFact => ({ key: id, id, kind: 'Request', loai: 'Đề nghị', ten, chiTiet: [`Số tiền: ${tien}`, `Đơn vị: ${dv}`, 'Trạng thái: Đã duyệt'] })
+  const out = vietTraLoi([{ cong_cu: 'tim_ho_so', sap_xep: 'so_tien' }], [{ facts: [f('a', 'Phần mềm thiết kế', '45.000.000 đ', 'Phòng Marketing'), f('b', 'Máy chủ', '28.000.000 đ', 'Phòng IT')] }])!
   assert.equal(out.text, 'Lớn nhất: Phần mềm thiết kế (45.000.000 đ, Phòng Marketing, đã duyệt). Tiếp theo:\n• Máy chủ (28.000.000 đ, Phòng IT, đã duyệt)')
   assert.deepEqual(out.trichDan, ['a', 'b'])
   assert.equal(vietTraLoi([{ cong_cu: 'tim_ho_so', tu_khoa: 'máy' }], [{ facts: [f('a', 'x', '1 đ', 'y')] }]), null, 'a word search is still the model\'s to write')
 })
 
 test('"phòng mình" of someone who heads no unit is the one unit they belong to; a headed unit comes first', () => {
-  const withMember = (code, extra = {}) => ({ lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([c, e]) => [c, c === code ? { ...e, member: true, ...extra } : e])) } })
+  const withMember = (code: string, extra: Partial<HoiDapCatalogEntry> = {}): DuongTatCatalog => ({ lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([c, e]) => [c, c === code ? { ...e, member: true, ...extra } : e])) } })
   assert.deepEqual(plan('Năm nay phòng mình đã chi bao nhiêu?', withMember('mkt')), [{ cong_cu: 'tong_hop', trang_thai: 'da-duyet', don_vi: 'mkt', nam: 2026 }])
-  const two = { lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([c, e]) => [c, ['mkt', 'kd'].includes(c) ? { ...e, member: true } : e])) } }
+  const two: DuongTatCatalog = { lists: { ...CAT.lists, don_vi: new Map([...CAT.lists.don_vi].map(([c, e]) => [c, ['mkt', 'kd'].includes(c) ? { ...e, member: true } : e])) } }
   assert.equal(plan('Năm nay phòng mình đã chi bao nhiêu?', two), null, 'two units: not plain')
-  const headed = { lists: { ...two.lists, don_vi: new Map([...two.lists.don_vi].map(([c, e]) => [c, c === 'kho' ? { ...e, head: 'tp-kho' } : e])) } }
-  assert.deepEqual(plan('Năm nay phòng mình đã chi bao nhiêu?', headed, { ...OPTS, roles: ['tp-kho'] })[0].don_vi, 'kho')
+  const headed: DuongTatCatalog = { lists: { ...two.lists, don_vi: new Map([...two.lists.don_vi].map(([c, e]) => [c, c === 'kho' ? { ...e, head: 'tp-kho' } : e])) } }
+  assert.deepEqual(plan('Năm nay phòng mình đã chi bao nhiêu?', headed, { ...OPTS, roles: ['tp-kho'] })![0].don_vi, 'kho')
 })
 
 test('vietSoSanhDonVi binds per-unit amount, period, scope, basis and source; skips same-unit two-period comparisons', () => {

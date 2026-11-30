@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The assistant's web door and its log. The asker is always the signed-in person: no field of the body names anyone.
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { TEXT } from './tro-ly.ts'
 import { trangOf, truocOf, nhapOf, docTrang as readPage } from './ngu-canh.ts'
@@ -10,6 +11,7 @@ import { nhanSuaNhap } from './de-nghi.ts'
 import { viewerOf } from '../ekg/ban-tin.ts'
 import { MIN, MAX } from './lenh.ts'
 import { thongKe, KENH, KET_QUA } from './nhat-ky.ts'
+import type { AppPoster, AppReader, DeNghiDraft, GoiYViecResponse, HoiDapStep, Kenh, KetQua, LiveSources, NganSachRow, NhatKyQuyenResponse, NhatKyResponse, PageContext, PageRef, QuyenKhaNang, SlashCommandBody, TroLyResponse } from './types.ts'
 
 const CODE = /^[a-z0-9_-]{1,40}$/
 const NO_VIEW = 'Bạn không có quyền xem nhật ký trợ lý'
@@ -19,30 +21,34 @@ const ROUTE_LIMIT = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } }
 
 // A GET through the app's own routes with someone's authorization: JSON on 200, else null.
 // Per-reader memo avoids duplicate /api/tasks and /impact reads within one assistant turn.
-export const readAs = (app, authorization) => {
-  const cache = new Map()
-  return (path) => {
+export const readAs = (app: FastifyInstance, authorization: string | undefined): AppReader => {
+  const cache = new Map<string, Promise<unknown>>()
+  return (path: string) => {
     if (!cache.has(path)) {
       cache.set(path, app.inject({ method: 'GET', url: path, headers: { authorization } })
         .then((r) => (r.statusCode === 200 ? r.json() : null)))
     }
-    return cache.get(path)
+    return cache.get(path)!
   }
 }
-// The asker's live readers for the assistant (hoi-dap.js `nguon`), the same on the web and in the chat.
-export const nguonAs = (app, authorization) => ({ viecCho: () => docViecCho(readAs(app, authorization)) })
+// The asker's live readers for the assistant (hoi-dap.ts `nguon`), the same on the web and in the chat.
+export const nguonAs = (app: FastifyInstance, authorization: string | undefined): LiveSources => ({ viecCho: () => docViecCho(readAs(app, authorization)) })
 
-export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, deNghi, lamGiup, log, gw, bffToken, internalWebSurfaceToken, deps = {} }) {
+type DocTrangFn = (page: PageRef, req: FastifyRequest, reader?: AppReader) => Promise<PageContext | null>
+type DocQuyenFn = (req: FastifyRequest) => Promise<QuyenKhaNang>
+type TroLyRoutesCtx = Omit<Ctx, 'gw' | 'bffToken'> & { gw?: Ctx['gw']; bffToken?: Ctx['bffToken'] }
+
+export function troLyRoutes(app: FastifyInstance, { troLy, troLyWeb = troLy, troLyChat, nhatKy, deNghi, lamGiup, log, gw, bffToken, internalWebSurfaceToken, deps = {} }: TroLyRoutesCtx): void {
   // Mattermost's slash command call (server/tro-ly/chat.ts). Outside /api: Mattermost has no Keycloak token; the command token
   // it sends is the check, and the public gateway never forwards /noi-bo.
   app.post('/noi-bo/chat/lenh', async (req, reply) => {
-    const out = await troLyChat.lenh(req.body ?? {})
+    const out = await troLyChat.lenh(req.body as SlashCommandBody ?? {})
     if (out.status) return reply.code(out.status).send({ message: 'Lệnh không hợp lệ' })
     return out.body
   })
 
-  app.post('/api/tro-ly', ROUTE_LIMIT, async (req) => {
-    const q = req.body?.cauHoi
+  app.post('/api/tro-ly', ROUTE_LIMIT, async (req): Promise<TroLyResponse> => {
+    const q = (req.body as { cauHoi?: unknown } | undefined)?.cauHoi
     if (typeof q !== 'string') throw new HttpError(400, TEXT.ngan)
     return troLyWeb.hoi({ user: req.user, text: q.trim(), kenh: 'web', nguon: nguonAs(app, req.headers.authorization) })
   })
@@ -50,11 +56,11 @@ export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, d
   // The assistant's reading, live (spec AI làm giúp, K3+K4): each step as an event `buoc` while it runs, then `ket-qua` with the
   // answer (and, for a spending question, the drafted request), or `loi`. The asker's own token reads every row, as on POST.
   // The page is read through the app's own routes with the asker's own authorization: the same figures and rights as the screen.
-  const getAs = (req) => readAs(app, req.headers.authorization)
+  const getAs = (req: FastifyRequest): AppReader => readAs(app, req.headers.authorization)
   // A preparer's own POST (the clarification draft) as the asker: JSON on 2xx, else the route's status as an error.
   // Carries an unforgeable per-app internal token so /api/tasks/:id/clarification routes to the web assistant provider
   // without changing the standalone review page button or weakening any permission check.
-  const postAs = (req) => async (path, body) => {
+  const postAs = (req: FastifyRequest): AppPoster => async (path, body) => {
     const r = await app.inject({
       method: 'POST',
       url: path,
@@ -62,23 +68,23 @@ export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, d
         authorization: req.headers.authorization,
         ...(internalWebSurfaceToken && { 'x-placetflow-internal-surface': internalWebSurfaceToken }),
       },
-      payload: body ?? {},
+      payload: body as Record<string, unknown> ?? {},
     })
     if (r.statusCode < 200 || r.statusCode > 299) throw new HttpError(r.statusCode, 'Không chuẩn bị được')
     return r.json()
   }
-  const docNganSach = gw && bffToken ? async () => gw(await bffToken(), '/data/ekg_ngan_sach') : null
-  const docTrang = deps.docTrang ?? ((page, req, reader) => readPage(page, reader ?? getAs(req), { docNganSach }))
+  const docNganSach = gw && bffToken ? async (): Promise<NganSachRow[]> => gw(await bffToken(), '/data/ekg_ngan_sach') as Promise<NganSachRow[]> : null
+  const docTrang: DocTrangFn = (deps.docTrang as DocTrangFn | undefined) ?? ((page, req, reader) => readPage(page, reader ?? getAs(req), { docNganSach }))
   // Capability permissions come strictly from existing product mechanisms (processCatalog, vai_tro.phong_ban, ns_don_vi.nhom_truong, app.chat),
   // never hard-coded role names, never scanning /api/tasks, never calling an LLM.
-  const docQuyenKhaNang = deps.docQuyenKhaNang ?? (async (req) => {
+  const docQuyenKhaNang: DocQuyenFn = (deps.docQuyenKhaNang as DocQuyenFn | undefined) ?? (async (req) => {
     const roles = req.user?.roles ?? []
     const svc = bffToken ? await bffToken().catch(() => null) : null
     const [processes, roleRows, unitRows] = await Promise.all([
       app.processCatalog ? app.processCatalog(req.user, req.log).catch(() => []) : Promise.resolve([]),
       gw && svc ? gw(svc, '/data/vai_tro?select=ma,phong_ban').catch(() => []) : Promise.resolve([]),
       gw && svc ? gw(svc, '/data/ns_don_vi?select=ma_dv,nhom_truong').catch(() => []) : Promise.resolve([]),
-    ])
+    ]) as [unknown[], Array<{ ma: string; phong_ban?: string }>, Array<{ ma_dv: string; nhom_truong?: string }>]
     const reviewing = new Set((Array.isArray(roleRows) ? roleRows : []).filter((r) => r?.phong_ban).map((r) => r.ma))
     const viewer = viewerOf(roles, Array.isArray(unitRows) ? unitRows : [])
     return {
@@ -91,12 +97,12 @@ export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, d
   })
 
   app.get('/api/tro-ly/suy-luan', ROUTE_LIMIT, async (req, reply) => {
-    const q = typeof req.query?.cau === 'string' ? req.query.cau.trim() : ''
+    const q = typeof (req.query as Record<string, unknown> | undefined)?.cau === 'string' ? ((req.query as Record<string, unknown>).cau as string).trim() : ''
     if (q.length < MIN || q.length > MAX) throw new HttpError(400, TEXT.ngan)
     const raw = reply.raw
     let closed = false
     raw.on('close', () => { closed = true })
-    const send = (event, data) => {
+    const send = (event: string, data: unknown): void => {
       if (closed) return
       try { raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`) } catch { closed = true }
     }
@@ -104,12 +110,12 @@ export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, d
     raw.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     raw.flushHeaders()
     // A model call can take longer than the gateway waits for a byte (60 s): an SSE comment line keeps the stream open.
-    const ping = setInterval(() => { if (!closed) try { raw.write(': ping\n\n') } catch { closed = true } }, deps.pingMs ?? 15_000)
+    const ping = setInterval(() => { if (!closed) try { raw.write(': ping\n\n') } catch { closed = true } }, (deps.pingMs as number | undefined) ?? 15_000)
     try {
-      const page = trangOf(req.query)
-      const truoc = truocOf(req.query)
-      const nhap = nhapOf(req.query)
-      const soanMoi = req.query?.soan === '1'
+      const page = trangOf(req.query as Record<string, unknown>)
+      const truoc = truocOf(req.query as Record<string, unknown>)
+      const nhap = nhapOf(req.query as Record<string, unknown>)
+      const soanMoi = (req.query as Record<string, unknown> | undefined)?.soan === '1'
       // Capability & quick-approval condition questions answer deterministically before docTrang, lamGiup, or any LLM call.
       const kn = nhanKhaNang(q, page)
       if (kn) {
@@ -138,7 +144,7 @@ export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, d
         return
       }
       const reqGet = getAs(req)
-      let nguCanh = null
+      let nguCanh: PageContext | null = null
       if (page) {
         send('buoc', { ma: 'trang', loai: 'trang', trangThai: 'dang', nhan: 'Đọc trang đang mở' })
         nguCanh = await docTrang(page, req, reqGet).catch((err) => { log.warn({ err }, 'tro ly: the page could not be read'); return null })
@@ -158,11 +164,11 @@ export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, d
         return
       }
       const nguon = nguonAs(app, req.headers.authorization)
-      const out = await troLyWeb.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e) => send('buoc', e), nguCanh, truoc, nguon })
-      let draft = null
+      const out = await troLyWeb.hoi({ user: req.user, text: q, kenh: 'web', onStep: (e: HoiDapStep) => send('buoc', e), nguCanh, truoc, nguon })
+      let draft: DeNghiDraft | null = null
       if ((out.chi || soanMoi) && deNghi) {
         send('buoc', { ma: 'de-nghi', loai: 'de-nghi', trangThai: 'dang', nhan: 'Soạn sẵn đề nghị' })
-        draft = await deNghi.soan(req.user, q).catch((err) => {
+        draft = await deNghi.soan(req.user, q).catch((err: unknown) => {
           log.warn({ err }, 'tro ly: the request could not be drafted')
           return null
         })
@@ -184,22 +190,22 @@ export function troLyRoutes(app, { troLy, troLyWeb = troLy, troLyChat, nhatKy, d
   })
 
   // A hint for Hộp việc ("Có 3 hồ sơ duyệt nhanh được, xem?"); nothing for other pages.
-  app.get('/api/tro-ly/goi-y-viec', ROUTE_LIMIT, async (req) => {
-    if (req.query?.trang !== 'hop-viec' || !lamGiup) return {}
+  app.get('/api/tro-ly/goi-y-viec', ROUTE_LIMIT, async (req): Promise<GoiYViecResponse> => {
+    if ((req.query as Record<string, unknown> | undefined)?.trang !== 'hop-viec' || !lamGiup) return {}
     return (await lamGiup.goiY({ get: getAs(req) })) ?? {}
   })
 
-  app.get('/api/tro-ly/nhat-ky/quyen', async (req) => {
+  app.get('/api/tro-ly/nhat-ky/quyen', async (req): Promise<NhatKyQuyenResponse> => {
     try {
       return { xem: await nhatKy.xemDuoc(req.user) }
     } catch (err) {
-      log.warn({ err, detail: err.detail }, 'tro ly log permission check failed')
+      log.warn({ err, detail: (err as { detail?: unknown }).detail }, 'tro ly log permission check failed')
       return { xem: false }
     }
   })
 
-  app.get('/api/tro-ly/nhat-ky', async (req) => {
-    const { donVi, kenh, ketQua } = req.query ?? {}
+  app.get('/api/tro-ly/nhat-ky', async (req): Promise<NhatKyResponse> => {
+    const { donVi, kenh, ketQua } = req.query as { donVi?: string; kenh?: Kenh; ketQua?: KetQua } ?? {}
     // A repeated parameter arrives as an array, which the regex would coerce to a string and accept.
     if ((donVi !== undefined && (typeof donVi !== 'string' || !CODE.test(donVi))) || (kenh !== undefined && !KENH.includes(kenh))
       || (ketQua !== undefined && !KET_QUA.includes(ketQua))) throw new HttpError(400, BAD)

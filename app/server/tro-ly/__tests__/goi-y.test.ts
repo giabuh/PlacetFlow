@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { goiYOf, gon, theoGoiY } from '../goi-y.ts'
+import type { ImpactFactor, ImpactLevel, ImpactPathNode } from '../types.ts'
 
-const f = (code, dimension, level, facts = {}) => ({ code, dimension, level, text: code, facts, path: [{ node: 'Request:x', label: 'Hồ sơ này' }], related: [] })
+const f = (code: string, dimension: string, level: ImpactLevel | null, facts: Record<string, unknown> = {}): ImpactFactor => ({ code, dimension, level, text: code, facts, path: [{ node: 'Request:x', label: 'Hồ sơ này' }], related: [] })
 const BUDGET = { limit: 600e6, approved: 430e6, pending: 0, amount: 80e6, remaining: 90e6, runOut: null, yearEnd: '2026-12-31' }
-const words = (s) => s.trim().split(/\s+/).length
+const words = (s: string) => s.trim().split(/\s+/).length
 
 test('short money: tỷ, tr, nghìn', () => {
   assert.equal(gon(9_900_000), '9,9 tr')
@@ -63,11 +63,11 @@ test('nothing known: grey, "Chưa đủ dữ liệu để gợi ý"', () => {
 })
 
 test('every verdict is at most 12 words and every chip names its proof', () => {
-  const codes = [['budget.usage', 'budget', { used: 105 }], ['budget.runOut', 'budget'], ['budget.nearThreshold', 'budget', { headThreshold: 50e6 }],
+  const codes: Array<[string, string, Record<string, unknown>?]> = [['budget.usage', 'budget', { used: 105 }], ['budget.runOut', 'budget'], ['budget.nearThreshold', 'budget', { headThreshold: 50e6 }],
     ['knockon.pendingShortfall', 'knockon', { count: 2 }], ['knockon.recurring', 'knockon'], ['precedent.similar', 'precedent', { similar: 5, bad: 3 }],
     ['precedent.highAmount', 'precedent'], ['anomaly.split', 'anomaly', { total: 120e6 }], ['anomaly.sharedContact', 'anomaly'],
     ['anomaly.selfReview', 'anomaly'], ['anomaly.newVendor', 'anomaly'], ['anomaly.assetHeld', 'anomaly'], ['anomaly.dataConflict', 'anomaly'], ['khac.moi', 'anomaly']]
-  for (const level of ['trung-binh', 'cao', 'nghiem-trong']) {
+  for (const level of ['trung-binh', 'cao', 'nghiem-trong'] as const) {
     for (const [code, dim, facts] of codes) {
       const g = goiYOf({ budget: null, price: null, factors: [f(code, dim, level, facts)] })
       assert.ok(words(g.ketLuan) <= 12, `${code} ${level}: ${g.ketLuan}`)
@@ -97,7 +97,7 @@ test('stale sources: "Có thể duyệt" becomes a second look, the chip lists e
   assert.equal(g.nut, 'duyet')
   assert.deepEqual(g.chips.at(-1), { ma: 'nguon.cu', chieu: 'du-lieu', muc: 'luu-y', nhan: '2 nguồn dữ liệu cũ',
     canCu: [[{ fact: 'Danh sách cán bộ (HCTH): 60 ngày chưa cập nhật' }], [{ fact: 'Danh bạ NCC (QTVT): đọc lỗi từ 11/11/2026' }]], lienQuan: [] })
-  assert.equal(goiYOf({ budget: null, price: null, factors: [] }, [{ ten: 'X', phongBan: 'Y', ngay: null, loiTu: null }]).chips[0].canCu[0][0].fact,
+  assert.equal((goiYOf({ budget: null, price: null, factors: [] }, [{ ten: 'X', phongBan: 'Y', ngay: null, loiTu: null }]).chips[0].canCu[0] as ImpactPathNode[])[0].fact,
     'X (Y): chưa đọc được lần nào')
 })
 

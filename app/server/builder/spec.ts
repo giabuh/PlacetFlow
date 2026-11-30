@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The strict check of a ProcessSpec (spec §6.4). It runs after normalizeSpec and before build, and answers in plain
 // Vietnamese on the step and field the form shows. The validator stays the last barrier, but it does not check meaning:
 // `soTien > "abc"` passes it and then strands a request at run time. Field paths are dotted: fields.0.name.
@@ -8,6 +7,10 @@ import { build } from './build.ts'
 import { RESERVED } from '../workflow/validate.ts'
 import { NS, byTag } from '../workflow/bpmn.ts'
 import { availableTemplates } from '../workflow/templates.ts'
+import type { ProcessSpec, SourceDef, SourceRegistry, SpecValidationError } from './types.ts'
+
+type AddError = (step: number, field: string, message: string) => void
+type VarInfo = { kind: string; values?: unknown[]; lookup?: string; found?: boolean }
 
 const STEP_OF = { key: 1, specVersion: 1, nextFieldNo: 2, nextStepNo: 5, name: 1, description: 1, department: 1, managers: 1, starterGroups: 1, openToAll: 1,
   fields: 2, lookups: 3, rules: 4, routing: 5, approvals: 5, supplementName: 5, ai: 6, document: 6 }
@@ -36,14 +39,14 @@ export const DECISIONS = new Set(['duyet', 'tu-choi', 'bo-sung'])
 const BAD_STEMS = new Set(['issue', 'issued', 'recheck'])
 export const FIELD_TYPES = new Set(['string', 'long', 'enum', 'file'])
 
-const chars = (text) => [...String(text).normalize('NFC')].length
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const blank = (v) => typeof v !== 'string' || !v.trim()
-const list = (v) => (Array.isArray(v) ? v : [])
+const chars = (text: unknown): number => [...String(text).normalize('NFC')].length
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const blank = (v: unknown): boolean => typeof v !== 'string' || !v.trim()
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
 // Every string of the spec, values and keys, wherever it sits: no expression may reach the XML, and the file must read the same to xmldom and Flowable.
 const KEY_TOO_LONG = Symbol('key too long')
-function* strings(value, path, depth = 0) {
+function* strings(value: unknown, path: string, depth = 0): Generator<[string, string | null | typeof KEY_TOO_LONG]> {
   if (typeof value === 'string') yield [path, value]
   else if (depth > 8) yield [path, null]
   else if (Array.isArray(value)) for (const [i, v] of value.entries()) yield* strings(v, `${path}[${i}]`, depth + 1)
@@ -57,48 +60,48 @@ function* strings(value, path, depth = 0) {
   }
 }
 // Own keys only: a root key named "constructor" must not answer with a function as its step.
-const stepOfPath = (path) => {
+const stepOfPath = (path: string): number => {
   const root = /^[a-zA-Z]+/.exec(path)?.[0]
-  return root && Object.hasOwn(STEP_OF, root) ? STEP_OF[root] : 1
+  return root && Object.hasOwn(STEP_OF, root) ? STEP_OF[root as keyof typeof STEP_OF] : 1
 }
 // Only a whole number reads as a version: JSON can hold { "toString": 1 }, which String() throws on, and 1e999 is Infinity.
-const shown = (v) => (Number.isSafeInteger(v) ? String(v) : 'không rõ')
+const shown = (v: unknown): string => (Number.isSafeInteger(v) ? String(v) : 'không rõ')
 
 // What a condition may read. kind is number, text or boolean; values lists the ids of an enum field. Only a required
 // field, the initiator or a lookup variable can be an input: a missing DMN variable gives no match, which reads as a pass.
-function variablesOf(spec, sources) {
-  const vars = new Map([['initiator', { kind: 'text' }]])
+function variablesOf(spec: Record<string, unknown>, sources: SourceRegistry): Map<string, VarInfo> {
+  const vars = new Map<string, VarInfo>([['initiator', { kind: 'text' }]])
   for (const f of list(spec.fields)) {
     if (!isObject(f) || !f.required || f.type === 'file') continue
-    vars.set(f.id, { kind: f.type === 'long' ? 'number' : 'text', values: f.type === 'enum' ? list(f.values).map((v) => v?.id) : undefined })
+    vars.set(f.id as string, { kind: f.type === 'long' ? 'number' : 'text', values: f.type === 'enum' ? list(f.values).map((v) => (v as Record<string, unknown> | null | undefined)?.id) : undefined })
   }
   for (const l of list(spec.lookups)) {
-    const cot = sourceOf(sources, l?.view)?.cot
-    if (!cot || typeof l.name !== 'string') continue
-    vars.set(`${l.name}_found`, { kind: 'boolean', lookup: l.name, found: true })
-    for (const [c, { kieu }] of Object.entries(cot)) vars.set(`${l.name}_${c}`, { kind: kieu === 'text' ? 'text' : kieu, lookup: l.name })
+    const cot = sourceOf(sources, (l as Record<string, unknown> | null | undefined)?.view)?.cot
+    if (!cot || typeof (l as Record<string, unknown>).name !== 'string') continue
+    vars.set(`${(l as Record<string, unknown>).name}_found`, { kind: 'boolean', lookup: (l as Record<string, unknown>).name as string, found: true })
+    for (const [c, { kieu }] of Object.entries(cot)) vars.set(`${(l as Record<string, unknown>).name}_${c}`, { kind: kieu === 'text' ? 'text' : kieu, lookup: (l as Record<string, unknown>).name as string })
   }
   return vars
 }
-const sourceOf = (sources, view) => (typeof view === 'string' && Object.hasOwn(sources, view) ? sources[view] : null)
-const isPersonal = (source) => source.ca_nhan !== false
+const sourceOf = (sources: SourceRegistry, view: unknown): SourceDef | null => (typeof view === 'string' && Object.hasOwn(sources, view) ? sources[view] : null)
+const isPersonal = (source: SourceDef): boolean => source.ca_nhan !== false
 
-function checkConditions(when, path, step, vars, add) {
+function checkConditions(when: unknown, path: string, step: number, vars: Map<string, VarInfo>, add: AddError): string[] {
   if (!Array.isArray(when) || !when.length) { add(step, path, 'Cần ít nhất một điều kiện'); return [] }
-  const seen = new Set()
-  const read = new Set()
+  const seen = new Set<unknown>()
+  const read = new Set<string>()
   when.forEach((c, i) => {
     const at = `${path}[${i}]`
     if (!isObject(c) || Object.keys(c).some((k) => !['var', 'op', 'value', 'ref'].includes(k))) { add(step, at, 'Điều kiện không hợp lệ'); return }
-    const left = vars.get(c.var)
+    const left = vars.get(c.var as string)
     if (!left) { add(step, `${at}.var`, 'Điều kiện đọc một mục không còn tồn tại hoặc không bắt buộc'); return }
     if (seen.has(c.var)) add(step, `${at}.var`, 'Mỗi mục chỉ được so sánh một lần trong một điều kiện')
     seen.add(c.var)
-    if (!OPS.has(c.op)) add(step, `${at}.op`, 'Phép so sánh không hợp lệ')
-    else if (left.kind !== 'number' && !EQUALITY.has(c.op)) add(step, `${at}.op`, 'Chỉ so sánh lớn, nhỏ với mục kiểu số')
+    if (!OPS.has(c.op as string)) add(step, `${at}.op`, 'Phép so sánh không hợp lệ')
+    else if (left.kind !== 'number' && !EQUALITY.has(c.op as string)) add(step, `${at}.op`, 'Chỉ so sánh lớn, nhỏ với mục kiểu số')
     if (Object.hasOwn(c, 'ref') === Object.hasOwn(c, 'value')) { add(step, at, 'Cần so với đúng một giá trị hoặc một mục khác'); return }
     if (Object.hasOwn(c, 'ref')) {
-      const right = vars.get(c.ref)
+      const right = vars.get(c.ref as string)
       if (!right) add(step, `${at}.ref`, 'Điều kiện đọc một mục không còn tồn tại hoặc không bắt buộc')
       else if (right.kind !== left.kind) add(step, `${at}.ref`, 'Hai mục so sánh phải cùng kiểu')
       if (left.lookup && !left.found) read.add(left.lookup)
@@ -118,43 +121,43 @@ function checkConditions(when, path, step, vars, add) {
   })
   // A column of a lookup that found nothing holds a default, so such a row cannot also ask for "not found".
   for (const l of read) {
-    if (when.some((c) => c?.var === `${l}_found` && !(c.op === '==' && c.value === true))) add(step, path, `Điều kiện đọc cột của nguồn "${l}" chỉ được đi cùng "tìm thấy"`)
+    if (when.some((c) => (c as Record<string, unknown> | null | undefined)?.var === `${l}_found` && !((c as Record<string, unknown>).op === '==' && (c as Record<string, unknown>).value === true))) add(step, path, `Điều kiện đọc cột của nguồn "${l}" chỉ được đi cùng "tìm thấy"`)
   }
   return [...read]
 }
 
-const hasNotFound = (when, lookup) => list(when).some((c) => c?.var === `${lookup}_found` && c.op === '==' && c.value === false)
+const hasNotFound = (when: unknown, lookup: string): boolean => list(when).some((c) => (c as Record<string, unknown> | null | undefined)?.var === `${lookup}_found` && (c as Record<string, unknown>).op === '==' && (c as Record<string, unknown>).value === false)
 // Only a case that asks nothing else sends every person not found there: "not found and over 10 million" lets the others fall through.
-const onlyNotFound = (when, lookup) => list(when).length === 1 && hasNotFound(when, lookup)
+const onlyNotFound = (when: unknown, lookup: string): boolean => list(when).length === 1 && hasNotFound(when, lookup)
 
-function checkReason(reason, path, step, add) {
+function checkReason(reason: unknown, path: string, step: number, add: AddError): void {
   if (blank(reason)) add(step, path, 'Hãy nhập lý do')
-  else if (UNSAFE_LITERAL.test(reason)) add(step, path, 'Lý do không được chứa các ký tự " \\ $ # { }')
-  else if (reason.includes('; ')) add(step, path, 'Lý do không được chứa dấu "; "')
+  else if (UNSAFE_LITERAL.test(reason as string)) add(step, path, 'Lý do không được chứa các ký tự " \\ $ # { }')
+  else if ((reason as string).includes('; ')) add(step, path, 'Lý do không được chứa dấu "; "')
 }
 
-function checkName(value, path, step, add) {
+function checkName(value: unknown, path: string, step: number, add: AddError): void {
   if (blank(value)) add(step, path, 'Hãy nhập tên')
   else if (chars(value) > NAME_MAX) add(step, path, `Tên tối đa ${NAME_MAX} ký tự`)
 }
 
-function checkGroups(groups, path, step, add) {
+function checkGroups(groups: unknown[], path: string, step: number, add: AddError): void {
   for (const [i, g] of groups.entries()) if (typeof g !== 'string' || !GROUP.test(g)) add(step, `${path}[${i}]`, 'Mã nhóm không hợp lệ')
 }
 
-function checkFields(spec, lookupNames, add) {
+function checkFields(spec: Record<string, unknown>, lookupNames: string[], add: AddError): void {
   if (!Array.isArray(spec.fields)) { add(2, 'fields', 'Danh sách mục không hợp lệ'); return }
-  const ids = new Set()
+  const ids = new Set<unknown>()
   spec.fields.forEach((f, i) => {
     const at = `fields[${i}]`
     if (!isObject(f)) { add(2, at, 'Mục không hợp lệ'); return }
     for (const k of Object.keys(f)) if (!['id', 'name', 'type', 'required', 'values'].includes(k)) add(2, `${at}.${k}`, `Thuộc tính "${k}" không được hỗ trợ`)
     checkName(f.name, `${at}.name`, 2, add)
     if (typeof f.required !== 'boolean') add(2, `${at}.required`, 'Giá trị bắt buộc phải là đúng hoặc sai')
-    if (!FIELD_TYPES.has(f.type)) add(2, `${at}.type`, 'Kiểu của mục không hợp lệ')
+    if (!FIELD_TYPES.has(f.type as string)) add(2, `${at}.type`, 'Kiểu của mục không hợp lệ')
     // The form shows no id: it is generated, so its errors belong to the name the person sees.
     if (typeof f.id !== 'string' || !ID.test(f.id)) add(2, `${at}.name`, 'Mã của mục không hợp lệ')
-    else if (RESERVED.test(f.id) || NOT_FIELD_IDS.has(f.id) || lookupNames.some((n) => f.id.startsWith(`${n}_`))) add(2, `${at}.name`, 'Mã của mục trùng tên dành riêng của hệ thống')
+    else if (RESERVED.test(f.id) || NOT_FIELD_IDS.has(f.id) || lookupNames.some((n) => (f.id as string).startsWith(`${n}_`))) add(2, `${at}.name`, 'Mã của mục trùng tên dành riêng của hệ thống')
     if (ids.has(f.id)) add(2, `${at}.name`, 'Mã của mục bị trùng')
     ids.add(f.id)
     if (f.id === 'title' && (f.type !== 'string' || f.required !== true)) add(2, `${at}.type`, 'Mục tiêu đề phải là chữ và bắt buộc')
@@ -163,13 +166,13 @@ function checkFields(spec, lookupNames, add) {
     if (f.type === 'enum') checkEnumValues(f.values, `${at}.values`, add)
     else if (f.values !== undefined) add(2, `${at}.values`, 'Chỉ mục kiểu lựa chọn mới có danh sách giá trị')
   })
-  if (spec.fields.filter((f) => f?.type === 'file').length > 1) add(2, 'fields', 'Chỉ được có một mục tệp đính kèm')
-  if (spec.fields.filter((f) => f?.id === 'title').length !== 1) add(2, 'fields', 'Cần đúng một mục tiêu đề')
+  if (spec.fields.filter((f) => (f as Record<string, unknown> | null | undefined)?.type === 'file').length > 1) add(2, 'fields', 'Chỉ được có một mục tệp đính kèm')
+  if (spec.fields.filter((f) => (f as Record<string, unknown> | null | undefined)?.id === 'title').length !== 1) add(2, 'fields', 'Cần đúng một mục tiêu đề')
 }
 
-function checkEnumValues(values, path, add) {
+function checkEnumValues(values: unknown, path: string, add: AddError): void {
   if (!Array.isArray(values) || !values.length) { add(2, path, 'Hãy nhập các giá trị để chọn'); return }
-  const ids = new Set()
+  const ids = new Set<unknown>()
   values.forEach((v, j) => {
     const at = `${path}[${j}]`
     if (!isObject(v)) { add(2, at, 'Giá trị không hợp lệ'); return }
@@ -183,9 +186,9 @@ function checkEnumValues(values, path, add) {
 
 // issue_document looks the budget up by this value (003_ledger.sql:156), so it must be what the budget lookup itself
 // reads by, or the column it matched. Any other column gives a wrong unit, or a number or a name in its place.
-export function isLedgerUnit(unit, lookups, sources) {
+export function isLedgerUnit(unit: unknown, lookups: unknown[], sources: SourceRegistry): boolean {
   if (typeof unit !== 'string') return false
-  const named = lookups.filter((l) => typeof l?.name === 'string')
+  const named = lookups.filter((l): l is { name: string; view?: unknown; from?: unknown; column?: unknown } => typeof (l as Record<string, unknown> | null | undefined)?.name === 'string')
   const isTextColumn = named.some((l) => {
     const cot = sourceOf(sources, l.view)?.cot
     const column = unit.slice(l.name.length + 1)
@@ -194,31 +197,31 @@ export function isLedgerUnit(unit, lookups, sources) {
   return isTextColumn && named.some((l) => l.view === 'dinh_muc_con_lai' && (unit === l.from || unit === `${l.name}_${l.column}`))
 }
 
-function checkDocument(spec, sources, templates, add) {
+function checkDocument(spec: Record<string, unknown>, sources: SourceRegistry, templates: Set<string>, add: AddError): void {
   const doc = spec.document
   if (!isObject(doc)) { add(6, 'document.template', 'Hãy chọn mẫu văn bản'); return }
   for (const k of Object.keys(doc)) if (!['template', 'stepName', 'ledger'].includes(k)) add(6, `document.${k}`, `Thuộc tính "${k}" không được hỗ trợ`)
-  if (!templates.has(doc.template)) add(6, 'document.template', 'Mẫu văn bản không có trong hệ thống này')
+  if (!templates.has(doc.template as string)) add(6, 'document.template', 'Mẫu văn bản không có trong hệ thống này')
   if (doc.stepName !== undefined) checkName(doc.stepName, 'document.stepName', 6, add)
   if (doc.ledger === undefined) return
   const lookups = list(spec.lookups)
   const approvals = list(spec.approvals)
   // issue_document hard-codes this group for an amount over budget (003_ledger.sql:155), so another last step could never sign it.
-  if (doc.template !== 'phieu-phe-duyet' || !lookups.some((l) => l?.view === 'dinh_muc_con_lai') || !list(approvals[approvals.length - 1]?.group).includes('ban-giam-doc')) {
+  if (doc.template !== 'phieu-phe-duyet' || !lookups.some((l) => (l as Record<string, unknown> | null | undefined)?.view === 'dinh_muc_con_lai') || !list((approvals[approvals.length - 1] as Record<string, unknown> | null | undefined)?.group).includes('ban-giam-doc')) {
     add(6, 'document.ledger', 'Sổ định mức cần mẫu phiếu phê duyệt, một nguồn định mức và bước cuối do Ban Giám đốc duyệt')
   }
-  const ledger = isObject(doc.ledger) ? doc.ledger : {}
+  const ledger: Record<string, unknown> = isObject(doc.ledger) ? doc.ledger : {}
   for (const k of Object.keys(ledger)) if (!['amount', 'unit'].includes(k)) add(6, `document.ledger.${k}`, `Thuộc tính "${k}" không được hỗ trợ`)
   if (!list(spec.fields).some((f) => isObject(f) && f.id === ledger.amount && f.required === true && f.type === 'long')) add(6, 'document.ledger.amount', 'Số tiền phải là một mục kiểu số và bắt buộc')
   if (!isLedgerUnit(ledger.unit, lookups, sources)) add(6, 'document.ledger.unit', 'Đơn vị phải là cột mà nguồn định mức dùng để tra')
 }
 
-function checkLines(lines, path, max, add) {
+function checkLines(lines: unknown, path: string, max: number, add: AddError): void {
   if (!Array.isArray(lines) || !lines.length || lines.some(blank)) add(6, path, 'Hãy nhập ít nhất một dòng, không để dòng trống')
   else if (chars(lines.join('\n')) > max) add(6, path, `Tối đa ${max} ký tự`)
 }
 
-function checkAi(spec, add) {
+function checkAi(spec: Record<string, unknown>, add: AddError): void {
   const { ai } = spec
   if (ai === undefined) return
   if (!isObject(ai)) { add(6, 'ai.criteria', 'Cấu hình sàng lọc không hợp lệ'); return }
@@ -245,13 +248,13 @@ function checkAi(spec, add) {
   }
 }
 
-function checkLookups(spec, sources, add) {
+function checkLookups(spec: Record<string, unknown>, sources: SourceRegistry, add: AddError): void {
   if (!Array.isArray(spec.lookups)) { add(3, 'lookups', 'Danh sách nguồn không hợp lệ'); return }
   const earlier = new Set(['initiator'])
   // What traces back to the sender: a column of a lookup keyed by a typed field is still chosen by whoever typed it.
   const fromSender = new Set(['initiator'])
-  const required = new Set(list(spec.fields).filter((f) => isObject(f) && f.required && f.type !== 'file').map((f) => f.id))
-  const names = new Set()
+  const required = new Set(list(spec.fields).filter((f): f is Record<string, unknown> => isObject(f) && f.required as boolean && f.type !== 'file').map((f) => f.id))
+  const names = new Set<unknown>()
   spec.lookups.forEach((l, i) => {
     const at = `lookups[${i}]`
     if (!isObject(l)) { add(3, at, 'Nguồn không hợp lệ'); return }
@@ -260,9 +263,9 @@ function checkLookups(spec, sources, add) {
     if (names.has(l.name)) add(3, `${at}.name`, 'Tên nguồn bị trùng')
     names.add(l.name)
     const source = sourceOf(sources, l.view)
-    if (!source || !VIEW_OR_COLUMN.test(l.view)) { add(3, `${at}.view`, 'Nguồn dữ liệu chưa được đăng ký'); return }
+    if (!source || !VIEW_OR_COLUMN.test(l.view as string)) { add(3, `${at}.view`, 'Nguồn dữ liệu chưa được đăng ký'); return }
     if (typeof l.column !== 'string' || !VIEW_OR_COLUMN.test(l.column) || !Object.hasOwn(source.cot, l.column)) add(3, `${at}.column`, 'Nguồn không có cột này')
-    // Only the first column is a key: another can match several rows, and the lookup job then dead-letters (lookup.js:40).
+    // Only the first column is a key: another can match several rows, and the lookup job then dead-letters (lookup.ts:40).
     else if (source.cot[l.column].thu_tu !== 1) add(3, `${at}.column`, 'Chỉ tra theo cột đầu tiên của nguồn')
     if (typeof l.from !== 'string') add(3, `${at}.from`, 'Hãy chọn tra theo gì')
     else if (!earlier.has(l.from) && !required.has(l.from)) add(3, `${at}.from`, 'Chỉ tra theo người gửi, một mục bắt buộc hoặc cột của nguồn trước')
@@ -271,14 +274,14 @@ function checkLookups(spec, sources, add) {
     if (typeof l.name !== 'string') return
     for (const c of Object.keys(source.cot)) {
       earlier.add(`${l.name}_${c}`)
-      if (fromSender.has(l.from)) fromSender.add(`${l.name}_${c}`)
+      if (fromSender.has(l.from as string)) fromSender.add(`${l.name}_${c}`)
     }
   })
 }
 
-function checkRules(spec, vars, add) {
+function checkRules(spec: Record<string, unknown>, vars: Map<string, VarInfo>, add: AddError): void {
   if (!Array.isArray(spec.rules)) { add(4, 'rules', 'Danh sách luật không hợp lệ'); return }
-  const reads = new Set()
+  const reads = new Set<string>()
   spec.rules.forEach((r, i) => {
     const at = `rules[${i}]`
     if (!isObject(r)) { add(4, at, 'Luật không hợp lệ'); return }
@@ -288,13 +291,13 @@ function checkRules(spec, vars, add) {
   })
   // Without this a person with no record passes every rule on that lookup, through the automatic guard.
   for (const name of reads) {
-    if (spec.rules.some((r) => hasNotFound(r?.when, name)) || list(spec.lookups).some((l) => l?.name === name && l.missingOk)) continue
-    const index = list(spec.lookups).findIndex((l) => l?.name === name)
+    if (spec.rules.some((r) => hasNotFound((r as Record<string, unknown> | null | undefined)?.when, name)) || list(spec.lookups).some((l) => (l as Record<string, unknown> | null | undefined)?.name === name && (l as Record<string, unknown>).missingOk)) continue
+    const index = list(spec.lookups).findIndex((l) => (l as Record<string, unknown> | null | undefined)?.name === name)
     add(3, `lookups[${index}].missingOk`, `Hãy chọn "Không tìm thấy thì" cho nguồn "${name}"`)
   }
 }
 
-function checkRouting(spec, vars, add) {
+function checkRouting(spec: Record<string, unknown>, vars: Map<string, VarInfo>, add: AddError): void {
   if (spec.routing === undefined) return
   if (!isObject(spec.routing)) { add(5, 'routing', 'Phân cấp duyệt không hợp lệ'); return }
   const { cases, default: fallback } = spec.routing
@@ -302,7 +305,7 @@ function checkRouting(spec, vars, add) {
   if (typeof fallback !== 'string' || !FLOW_VALUE.test(fallback)) add(5, 'routing.default', 'Cần một cấp duyệt mặc định')
   // A table with no input columns has never run on Flowable, and routing with no case decides nothing.
   if (!Array.isArray(cases) || !cases.length) { add(5, 'routing.cases', 'Cần ít nhất một trường hợp'); return }
-  const notFoundEarlier = new Set()
+  const notFoundEarlier = new Set<string>()
   cases.forEach((c, i) => {
     const at = `routing.cases[${i}]`
     if (!isObject(c)) { add(5, at, 'Trường hợp không hợp lệ'); return }
@@ -310,11 +313,11 @@ function checkRouting(spec, vars, add) {
     if (typeof c.value !== 'string' || !FLOW_VALUE.test(c.value)) add(5, `${at}.value`, 'Cấp duyệt chỉ gồm chữ thường, số và dấu gạch ngang')
     checkReason(c.reason, `${at}.reason`, 5, add)
     for (const l of checkConditions(c.when, `${at}.when`, 5, vars, add)) {
-      const handled = notFoundEarlier.has(l) || list(spec.lookups).some((x) => x?.name === l && x.missingOk)
+      const handled = notFoundEarlier.has(l) || list(spec.lookups).some((x) => (x as Record<string, unknown> | null | undefined)?.name === l && (x as Record<string, unknown>).missingOk)
       // Otherwise a person with no record falls to the default, usually the lowest approver.
       if (!handled) add(5, `${at}.when`, `Cần một trường hợp chỉ hỏi "không tìm thấy" của nguồn "${l}" đứng trước`)
     }
-    const asked = list(c.when)[0]?.var
+    const asked = (list(c.when)[0] as Record<string, unknown> | null | undefined)?.var
     const lookup = typeof asked === 'string' && asked.endsWith('_found') ? asked.slice(0, -'_found'.length) : null
     if (lookup && onlyNotFound(c.when, lookup)) notFoundEarlier.add(lookup)
   })
@@ -322,18 +325,18 @@ function checkRouting(spec, vars, add) {
 
 // onlyIf and escalateIf decide who approves, so they never read a form field (the sender would choose the path).
 // escalateIf on capDuyet may list several levels (go on at any of them): a cumulative chain goes on from the first step at two levels.
-function checkFlowCondition(c, path, spec, vars, add, { levelList = false } = {}) {
+function checkFlowCondition(c: unknown, path: string, spec: Record<string, unknown>, vars: Map<string, VarInfo>, add: AddError, { levelList = false } = {}): void {
   if (!isObject(c) || Object.keys(c).some((k) => !['var', 'value'].includes(k))) { add(5, path, 'Điều kiện của bước không hợp lệ'); return }
   if (c.var === 'capDuyet') {
     if (!isObject(spec.routing)) { add(5, `${path}.var`, 'Quy trình chưa có phân cấp duyệt'); return }
-    const allowed = [...list(spec.routing.cases).map((x) => x?.value), spec.routing.default]
+    const allowed = [...list(spec.routing.cases).map((x) => (x as Record<string, unknown> | null | undefined)?.value), spec.routing.default]
     const values = levelList && Array.isArray(c.value) ? c.value : [c.value]
     if ((Array.isArray(c.value) && (values.length < 2 || new Set(values).size !== values.length)) || !values.every((v) => typeof v === 'string' && allowed.includes(v))) {
       add(5, `${path}.value`, 'Giá trị không phải một cấp duyệt của quy trình')
     }
     return
   }
-  const info = vars.get(c.var)
+  const info = vars.get(c.var as string)
   if (!info?.lookup) { add(5, `${path}.var`, 'Chỉ dùng cấp duyệt hoặc dữ liệu tra từ nguồn, không dùng mục người gửi điền'); return }
   const okValue = info.kind === 'boolean' ? typeof c.value === 'boolean'
     : info.kind === 'number' ? Number.isSafeInteger(c.value) : typeof c.value === 'string' && FLOW_VALUE.test(c.value)
@@ -342,41 +345,41 @@ function checkFlowCondition(c, path, spec, vars, add, { levelList = false } = {}
 
 // A step whose group comes from a lookup is seen by nobody when the lookup found nothing, so the spec must prove it is
 // reached only after a found row.
-function groupFromReached(spec, a, index, lookup) {
+function groupFromReached(spec: Record<string, unknown>, a: Record<string, unknown>, index: number, lookup: string): boolean {
   const found = `${lookup}_found`
-  if (a.onlyIf?.var === found && a.onlyIf.value === true) return true
-  if (a.onlyIf?.var !== 'capDuyet' || !isObject(spec.routing)) return false
+  if ((a.onlyIf as Record<string, unknown> | null | undefined)?.var === found && (a.onlyIf as Record<string, unknown>).value === true) return true
+  if ((a.onlyIf as Record<string, unknown> | null | undefined)?.var !== 'capDuyet' || !isObject(spec.routing)) return false
   const cases = list(spec.routing.cases)
-  const v = a.onlyIf.value
-  if (cases.some((c) => c?.value === v && hasNotFound(c.when, lookup))) return false
-  const firstOnly = cases.findIndex((c) => onlyNotFound(c?.when, lookup))
+  const v = (a.onlyIf as Record<string, unknown>).value
+  if (cases.some((c) => (c as Record<string, unknown> | null | undefined)?.value === v && hasNotFound((c as Record<string, unknown>).when, lookup))) return false
+  const firstOnly = cases.findIndex((c) => onlyNotFound((c as Record<string, unknown> | null | undefined)?.when, lookup))
   if (firstOnly < 0) return false
-  const firstV = cases.findIndex((c) => c?.value === v)
+  const firstV = cases.findIndex((c) => (c as Record<string, unknown> | null | undefined)?.value === v)
   // The default counts as last, so a case at firstOnly always precedes it.
   if (firstV >= 0 && firstV < firstOnly) return false
   // A recheck that does not rerun the route leaves capDuyet from before the lookup changed.
-  return !list(spec.approvals).slice(0, index).some((e) => e?.escalateIf && e.escalateIf.var !== 'capDuyet')
+  return !list(spec.approvals).slice(0, index).some((e) => (e as Record<string, unknown> | null | undefined)?.escalateIf && ((e as Record<string, unknown>).escalateIf as Record<string, unknown>).var !== 'capDuyet')
 }
 
-function checkApprovals(spec, sources, vars, add) {
+function checkApprovals(spec: Record<string, unknown>, sources: SourceRegistry, vars: Map<string, VarInfo>, add: AddError): void {
   if (!Array.isArray(spec.approvals)) { add(5, 'approvals', 'Danh sách bước duyệt không hợp lệ'); return }
   if (!spec.approvals.length) add(5, 'approvals', 'Cần ít nhất một bước duyệt')
-  const ids = new Set()
-  const names = new Set()
+  const ids = new Set<unknown>()
+  const names = new Set<unknown>()
   const last = spec.approvals.length - 1
   spec.approvals.forEach((a, i) => {
     const at = `approvals[${i}]`
     if (!isObject(a)) { add(5, at, 'Bước duyệt không hợp lệ'); return }
     for (const k of Object.keys(a)) if (!['id', 'name', 'group', 'groupFrom', 'decisions', 'onlyIf', 'escalateIf'].includes(k)) add(5, `${at}.${k}`, `Thuộc tính "${k}" không được hỗ trợ`)
     checkName(a.name, `${at}.name`, 5, add)
-    // The approval trail joins on names (progress.js:49).
+    // The approval trail joins on names (progress.ts:49).
     if (names.has(a.name)) add(5, `${at}.name`, 'Tên bước duyệt bị trùng')
     names.add(a.name)
     if (typeof a.id !== 'string' || !STEP_ID.test(a.id) || BAD_STEMS.has(a.id.replace(/Review$/, ''))) add(5, `${at}.name`, 'Mã bước duyệt không hợp lệ')
     if (ids.has(a.id)) add(5, `${at}.name`, 'Mã bước duyệt bị trùng')
     ids.add(a.id)
     const decisions = list(a.decisions)
-    if (!decisions.includes('duyet') || !decisions.includes('tu-choi') || decisions.some((d) => !DECISIONS.has(d)) || new Set(decisions).size !== decisions.length) {
+    if (!decisions.includes('duyet') || !decisions.includes('tu-choi') || decisions.some((d) => !DECISIONS.has(d as string)) || new Set(decisions).size !== decisions.length) {
       add(5, `${at}.decisions`, 'Bước duyệt phải có Duyệt và Từ chối, và chỉ thêm Yêu cầu bổ sung')
     }
     if (Object.hasOwn(a, 'group') === Object.hasOwn(a, 'groupFrom')) add(5, `${at}.group`, 'Chọn nhóm cố định hoặc một cột của nguồn')
@@ -384,8 +387,8 @@ function checkApprovals(spec, sources, vars, add) {
       if (!Array.isArray(a.group) || !a.group.length) add(5, `${at}.group`, 'Hãy chọn nhóm duyệt')
       else checkGroups(a.group, `${at}.group`, 5, add)
     } else {
-      const lookup = list(spec.lookups).find((l) => typeof a.groupFrom === 'string' && typeof l?.name === 'string' && l.name && a.groupFrom.startsWith(`${l.name}_`))
-      const column = lookup && a.groupFrom.slice(lookup.name.length + 1)
+      const lookup = list(spec.lookups).find((l): l is { name: string; view?: unknown } => typeof a.groupFrom === 'string' && typeof (l as Record<string, unknown> | null | undefined)?.name === 'string' && (l as Record<string, unknown>).name as unknown as boolean && a.groupFrom.startsWith(`${(l as Record<string, unknown>).name}_`))
+      const column = lookup && (a.groupFrom as string).slice(lookup.name.length + 1)
       if (!lookup || !list(sourceOf(sources, lookup.view)?.cot_nhom_duyet).includes(column)) add(5, `${at}.groupFrom`, 'Cột này không được đánh dấu là nhóm duyệt')
       else if (!groupFromReached(spec, a, i, lookup.name)) add(5, `${at}.onlyIf`, 'Bước này chỉ được chạy khi đã tìm thấy dòng dữ liệu của nguồn')
     }
@@ -398,29 +401,29 @@ function checkApprovals(spec, sources, vars, add) {
 }
 
 // Each list is checked against its limit before anything reads its items: a spec over one is refused, whatever else it holds.
-function overLimit(spec, add) {
+function overLimit(spec: Record<string, unknown>, add: AddError): boolean {
   let any = false
-  const over = (items, max, step, path) => {
+  const over = (items: unknown, max: number, step: number, path: string): boolean => {
     if (!Array.isArray(items) || items.length <= max) return false
     add(step, path, `Tối đa ${max} mục`)
     any = true
     return true
   }
-  if (!over(spec.fields, LIMITS.fields, 2, 'fields')) for (const [i, f] of list(spec.fields).entries()) over(f?.values, LIMITS.values, 2, `fields[${i}].values`)
+  if (!over(spec.fields, LIMITS.fields, 2, 'fields')) for (const [i, f] of list(spec.fields).entries()) over((f as Record<string, unknown> | null | undefined)?.values, LIMITS.values, 2, `fields[${i}].values`)
   over(spec.lookups, LIMITS.lookups, 3, 'lookups')
-  if (!over(spec.rules, LIMITS.rules, 4, 'rules')) for (const [i, r] of list(spec.rules).entries()) over(r?.when, LIMITS.when, 4, `rules[${i}].when`)
-  const cases = spec.routing?.cases
-  if (!over(cases, LIMITS.cases, 5, 'routing.cases')) for (const [i, c] of list(cases).entries()) over(c?.when, LIMITS.when, 5, `routing.cases[${i}].when`)
+  if (!over(spec.rules, LIMITS.rules, 4, 'rules')) for (const [i, r] of list(spec.rules).entries()) over((r as Record<string, unknown> | null | undefined)?.when, LIMITS.when, 4, `rules[${i}].when`)
+  const cases = (spec.routing as Record<string, unknown> | null | undefined)?.cases
+  if (!over(cases, LIMITS.cases, 5, 'routing.cases')) for (const [i, c] of list(cases).entries()) over((c as Record<string, unknown> | null | undefined)?.when, LIMITS.when, 5, `routing.cases[${i}].when`)
   over(spec.approvals, LIMITS.approvals, 5, 'approvals')
   return any
 }
 
-// Only what the builder writes as <tag id="…"> under the process: form properties repeat by design, as in validate.js.
+// Only what the builder writes as <tag id="…"> under the process: form properties repeat by design, as in validate.ts.
 // A step's own words are what can repeat: the fields do not matter, and leaving them out keeps a large form fast.
-function repeatedIds(spec, sources) {
+function repeatedIds(spec: ProcessSpec, sources: SourceRegistry): Set<string> {
   const { bpmn } = build({ ...spec, fields: [] }, sources)
-  const seen = new Set()
-  const repeated = new Set()
+  const seen = new Set<string>()
+  const repeated = new Set<string>()
   for (const [, id] of bpmn.matchAll(/<(?!process )[a-zA-Z]+ id="([^"]*)"/g)) (seen.has(id) ? repeated : seen).add(id)
   return repeated
 }
@@ -428,23 +431,23 @@ function repeatedIds(spec, sources) {
 // The ids of the elements are made from the step ids (doneReview from reviewReview, toLookup from toReview), and no list
 // of stems can hold them all, so the built process is what is checked. Renaming a step finds which one causes a repeat:
 // generated ids cannot repeat, and buoc0 is never generated.
-function checkElementIds(spec, sources, add) {
+function checkElementIds(spec: ProcessSpec, sources: SourceRegistry, add: AddError): void {
   const repeated = repeatedIds(spec, sources)
   if (!repeated.size) return
   const steps = spec.approvals
   const without = steps.map((_, i) => repeatedIds({ ...spec, approvals: steps.with(i, { ...steps[i], id: 'buoc0Review' }) }, sources))
-  const causes = new Set()
+  const causes = new Set<number>()
   for (const id of repeated) causes.add(without.findLastIndex((left) => !left.has(id)))
   for (const i of causes) add(5, `approvals[${i < 0 ? steps.length - 1 : i}].id`, 'Mã của bước này trùng với một thành phần khác của quy trình. Hãy đổi mã bước')
 }
 
-const dotted = (errors) => errors.map((e) => ({ ...e, field: e.field.replace(/\[(\d+)\]/g, '.$1') }))
+const dotted = (errors: SpecValidationError[]): SpecValidationError[] => errors.map((e) => ({ ...e, field: e.field.replace(/\[(\d+)\]/g, '.$1') }))
 
 // Returns [{ step, field, message }], empty when the spec may be built. Never throws on any JSON value.
-export function validateSpec(spec, { sources, templates = availableTemplates() }) {
-  const errors = []
+export function validateSpec(spec: unknown, { sources, templates = availableTemplates() }: { sources?: SourceRegistry; templates?: string[] }): SpecValidationError[] {
+  const errors: SpecValidationError[] = []
   // A form shows a handful; a crafted list of 60,000 bad items must not cost 60,000 answers.
-  const add = (step, field, message) => { if (errors.length < MAX_ERRORS) errors.push({ step, field, message }) }
+  const add: AddError = (step, field, message) => { if (errors.length < MAX_ERRORS) errors.push({ step, field, message }) }
   if (!isObject(spec)) return [{ step: 1, field: 'name', message: 'Bản thiết kế không hợp lệ' }]
   for (const k of Object.keys(spec)) if (!ROOT_KEYS.includes(k)) add(1, k, `Thuộc tính "${k}" không được hỗ trợ`)
   let tooDeep = false
@@ -464,7 +467,7 @@ export function validateSpec(spec, { sources, templates = availableTemplates() }
   else if (typeof spec.key !== 'string' || !KEY.test(spec.key) || camel(spec.key).length > 55 || camel(spec.key).toLowerCase() === 'nhap') {
     if (!blank(spec.name)) add(1, 'name', 'Tên này không tạo được khóa quy trình hợp lệ')
   }
-  for (const [name, value, max] of [['description', spec.description, 300], ['department', spec.department, 80]]) {
+  for (const [name, value, max] of [['description', spec.description, 300], ['department', spec.department, 80]] as const) {
     if (value !== undefined && (typeof value !== 'string' || chars(value) > max)) add(1, name, `Tối đa ${max} ký tự`)
   }
   if (!Array.isArray(spec.managers) || !spec.managers.length) add(1, 'managers', 'Hãy chọn nhóm quản lý')
@@ -480,11 +483,11 @@ export function validateSpec(spec, { sources, templates = availableTemplates() }
     checkGroups(groups, 'starterGroups', 1, add)
     if (spec.openToAll === true ? groups.length > 0 : !groups.length) add(1, 'starterGroups', 'Hãy chọn nhóm được gửi, hoặc chọn "Mọi người"')
   }
-  for (const n of ['nextFieldNo', 'nextStepNo']) if (!Number.isSafeInteger(spec[n]) || spec[n] < 1) add(STEP_OF[n], n, 'Bộ đếm mã không hợp lệ')
+  for (const n of ['nextFieldNo', 'nextStepNo'] as const) if (!Number.isSafeInteger(spec[n]) || (spec[n] as number) < 1) add(STEP_OF[n], n, 'Bộ đếm mã không hợp lệ')
   if (spec.supplementName !== undefined) checkName(spec.supplementName, 'supplementName', 5, add)
 
   const sourcesKnown = sources ?? {}
-  const lookupNames = list(spec.lookups).map((l) => l?.name).filter((n) => typeof n === 'string')
+  const lookupNames = list(spec.lookups).map((l) => (l as Record<string, unknown> | null | undefined)?.name).filter((n): n is string => typeof n === 'string')
   checkFields(spec, lookupNames, add)
   checkLookups(spec, sourcesKnown, add)
   const vars = variablesOf(spec, sourcesKnown)
@@ -495,17 +498,17 @@ export function validateSpec(spec, { sources, templates = availableTemplates() }
   checkAi(spec, add)
   if (!errors.length) {
     // build may throw on a spec the schema should have refused. That is a bug in here, and it must still reach the form as a refusal.
-    try { checkElementIds(spec, sourcesKnown, add) } catch { add(1, 'name', 'Không tạo được quy trình từ bản thiết kế này') }
+    try { checkElementIds(spec as unknown as ProcessSpec, sourcesKnown, add) } catch { add(1, 'name', 'Không tạo được quy trình từ bản thiết kế này') }
   }
   return dotted(errors)
 }
 
 // What the form may open from a deployed BPMN. The BPMN decides at run time; a spec that fails here only means view-only.
-export function openSpec(doc, { sources, templates }) {
+export function openSpec(doc: Document, { sources, templates }: { sources: SourceRegistry; templates?: string[] }): { spec: ProcessSpec | null; viewOnlyReason: string | null } {
   const element = byTag(doc, NS.spec, 'spec')[0]
   if (!element) return { spec: null, viewOnlyReason: 'Quy trình này được tải lên bằng tệp, không có bản thiết kế' }
-  let spec
-  try { spec = normalizeSpec(JSON.parse(element.textContent)) } catch { return { spec: null, viewOnlyReason: 'Bản thiết kế trong tệp không đọc được' } }
+  let spec: ProcessSpec
+  try { spec = normalizeSpec(JSON.parse(element.textContent!)) } catch { return { spec: null, viewOnlyReason: 'Bản thiết kế trong tệp không đọc được' } }
   if (spec.specVersion !== SPEC_VERSION) return { spec: null, viewOnlyReason: `Bản thiết kế dùng phiên bản ${shown(spec.specVersion)}, hệ thống này chưa hỗ trợ` }
   const errors = validateSpec(spec, { sources, ...(templates && { templates }) })
   if (errors.length) return { spec: null, viewOnlyReason: `Bản thiết kế không còn hợp lệ: ${errors[0].message}` }

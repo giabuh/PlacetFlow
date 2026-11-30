@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 const NOW = new Date('2026-11-26T10:00:00+07:00')
 
-const run = (ngayTinh, extra = {}) => handle({ inputs: { nguyenGia: 10000000, soThang: 12, ngayBatDau: '2026-01-15', ngayTinh, ...extra } }, NOW)
-const w = (port, khauHaoThang, soThangDaKhauHao, luyKe, conLai) => ({ port, writes: { khauHaoThang, soThangDaKhauHao, luyKe, conLai } })
+const run = (ngayTinh: unknown, extra: Record<string, unknown> = {}) => handle({ inputs: { nguyenGia: 10000000, soThang: 12, ngayBatDau: '2026-01-15', ngayTinh, ...extra } }, NOW)
+const w = (port: string, khauHaoThang: number, soThangDaKhauHao: number, luyKe: number, conLai: number) => ({ port, writes: { khauHaoThang, soThangDaKhauHao, luyKe, conLai } })
 const bad = w('khongHopLe', 0, 0, 0, 0)
 
 // 10,000,000 / 12 = 833,333 (rest 4).

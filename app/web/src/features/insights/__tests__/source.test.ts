@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { itemTime, sourceQuery, sourceText } from '../source.ts'
+import { itemTime, sourceQuery, sourceText, type SourceInput } from '../source.ts'
 
 test('sourceQuery encodes values and drops empty keys', () => {
   assert.equal(sourceQuery({ so: 'process.avgHours', quyTrinh: 'mua-sam' }, 30), '/overview/nguon-goc?days=30&so=process.avgHours&quyTrinh=mua-sam')
   assert.equal(sourceQuery({ so: 'quota.used', donVi: 'a b&c', quyTrinh: '' }, 7), '/overview/nguon-goc?days=7&so=quota.used&donVi=a%20b%26c')
 })
 
-const base = { unit: 'count', value: 12, period: null, previous: null, ratio: null, limited: false, computedAt: '2026-11-06T03:00:00Z', more: 0, check: null }
+const base: SourceInput = { unit: 'count', value: 12, period: null, previous: null, ratio: null, limited: false, computedAt: '2026-11-06T03:00:00Z', more: 0, check: null }
 
 test('sourceText formats by unit and leaves absent parts null', () => {
   const t = sourceText(base)
   assert.equal(t.value, '12')
   assert.equal(t.computed, 'Tính lúc 06/11/2026 10:00')
-  for (const k of ['period', 'previous', 'ratio', 'limited', 'more', 'check']) assert.equal(t[k], null)
+  for (const k of ['period', 'previous', 'ratio', 'limited', 'more', 'check'] as const) assert.equal(t[k], null)
   assert.equal(sourceText({ ...base, unit: 'percent', value: 20.5 }).value, '20,5%')
   assert.equal(sourceText({ ...base, unit: 'hours', value: 20.5 }).value, '20,5 giờ')
   assert.equal(sourceText({ ...base, unit: 'vnd', value: 300 }).value, '300 đ')
@@ -32,7 +31,7 @@ test('sourceText period, previous, ratio, limited, more', () => {
 })
 
 test('sourceText check', () => {
-  const q = { ...base, unit: 'vnd', value: 300 }
+  const q: SourceInput = { ...base, unit: 'vnd', value: 300 }
   assert.equal(sourceText({ ...q, check: { sum: 300, matches: true } }).check, 'Tổng các dòng: 300 đ, khớp với số trên thẻ')
   assert.equal(sourceText({ ...q, check: { sum: 299, matches: false } }).check, 'Tổng các dòng: 299 đ, không khớp với số trên thẻ (300 đ)')
 })

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
@@ -8,6 +7,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pinDecisions, deployPackage, deployBundled, deploySystem, bundleName } from '../deploy.ts'
 import { parseXml, byTag, NS, dataObjects } from '../bpmn.ts'
+import type { GwCall, LogFn } from '../types.ts'
+import type { GwOptions } from '../../infra/platform.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 
 const BPMN = `<?xml version="1.0" encoding="UTF-8"?>
@@ -30,7 +31,7 @@ const DMN = `<?xml version="1.0" encoding="UTF-8"?>
 
 test('decision keys get a content-hash suffix everywhere the BPMN names them', () => {
   const out = pinDecisions(BPMN, [{ name: 'thu.dmn', xml: DMN }])
-  const pinned = out.pinned.get('thu_dieuKien')
+  const pinned = out.pinned.get('thu_dieuKien')!
   assert.match(pinned, /^thu_dieuKien__[0-9a-f]{32}$/)
   assert.deepEqual(out.dmns[0].keys, [pinned])
   const doc = parseXml(out.bpmn)
@@ -47,8 +48,8 @@ test('a DMN goes to Flowable without the comments before its root element', () =
 })
 
 test('deploy sends DMN first, skips a DMN already deployed, then the BPMN under a content name', async () => {
-  const calls = []
-  const gw = async (_svc, path, opts = {}) => {
+  const calls: Array<[string, string]> = []
+  const gw: GwCall = async (_svc, path, opts = {}) => {
     calls.push([opts.method ?? 'GET', path])
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { total: calls.filter((c) => c[1].includes('dmn-repository/deployments')).length }
     return { id: 'dep-1' }
@@ -57,7 +58,7 @@ test('deploy sends DMN first, skips a DMN already deployed, then the BPMN under 
   assert.equal(first.key, 'thu-nghiem')
   const order = calls.filter(([m]) => m === 'POST').map(([, p]) => p.split('?')[0])
   assert.deepEqual(order, ['/workflow-dmn/dmn-repository/deployments', '/workflow/repository/deployments'])
-  assert.match(calls.find(([, p]) => p.startsWith('/workflow/repository/deployments'))[1], /deploymentName=thu-nghiem%40[0-9a-f]{32}$/)
+  assert.match(calls.find(([, p]) => p.startsWith('/workflow/repository/deployments'))![1], /deploymentName=thu-nghiem%40[0-9a-f]{32}$/)
   // The mock answers the decisions query from the call log, so the log is kept and only the second run is checked.
   const seen = calls.length
   await deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name: 'thu-nghiem.dieu-kien.dmn', xml: DMN }], SOURCES)
@@ -65,36 +66,46 @@ test('deploy sends DMN first, skips a DMN already deployed, then the BPMN under 
 })
 
 test('a BPMN failure after the DMN went up says so', async () => {
-  const gw = async (_svc, path, opts = {}) => {
+  const gw: GwCall = async (_svc, path, opts = {}) => {
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?')) return { total: 0 }
     if (opts.method === 'POST' && path.startsWith('/workflow/')) throw Object.assign(new Error('boom'), { detail: 'POST -> 400' })
     return { id: 'x' }
   }
-  await assert.rejects(deployPackage(gw, 'svc', [{ name: 'a.bpmn20.xml', xml: BPMN }, { name: 'a.dmn', xml: DMN }], SOURCES), (e) => e.status === 502 && /DMN đã được nạp/.test(e.message))
+  await assert.rejects(deployPackage(gw, 'svc', [{ name: 'a.bpmn20.xml', xml: BPMN }, { name: 'a.dmn', xml: DMN }], SOURCES), (e: unknown) => (e as { status?: number }).status === 502 && /DMN đã được nạp/.test((e as Error).message))
 })
 
 test('a package needs exactly one BPMN', async () => {
-  await assert.rejects(deployPackage(async () => ({}), 'svc', [{ name: 'a.dmn', xml: DMN }], SOURCES), (e) => e.status === 400)
+  await assert.rejects(deployPackage(async () => ({}), 'svc', [{ name: 'a.dmn', xml: DMN }], SOURCES), (e: unknown) => (e as { status?: number }).status === 400)
 })
 
+type FakeFlowable = {
+  deps: string[]
+  decisions: Map<string, number>
+  posts: string[]
+  failDmn?: string
+  failBpmn?: string
+  failGet?: number
+  gw: GwCall
+}
+
 // A fake Flowable: BPMN deployments by name, decisions by key (each upload adds a version).
-const fake = () => {
-  const s = { deps: [], decisions: new Map(), posts: [] }
-  s.gw = async (_t, path, opts = {}) => {
+const fake = (): FakeFlowable => {
+  const s = { deps: [], decisions: new Map(), posts: [] } as unknown as FakeFlowable
+  s.gw = async (_t, path, opts: GwOptions = {}) => {
     const u = new URL(`http://x${path}`)
     if (opts.method === 'POST') {
-      const file = opts.form.get('file')
+      const file = (opts.form as FormData).get('file') as File
       const xml = await file.text()
       if (u.pathname.startsWith('/workflow-dmn/')) {
         if (s.failDmn) throw Object.assign(new Error('x'), { status: 502, detail: s.failDmn })
         for (const [, k] of xml.matchAll(/<decision id="([^"]+)"/g)) s.decisions.set(k, (s.decisions.get(k) ?? 0) + 1)
       } else if (s.failBpmn) throw Object.assign(new Error('x'), { status: 502, detail: s.failBpmn })
-      else s.deps.push(u.searchParams.get('deploymentName'))
+      else s.deps.push(u.searchParams.get('deploymentName')!)
       s.posts.push(`${u.pathname} ${file.name}`)
       return { id: 'dep' }
     }
     if (s.failGet) throw Object.assign(new Error('x'), { status: s.failGet, detail: `GET ${path} -> ${s.failGet} {}` })
-    if (u.pathname.endsWith('/decisions')) return { total: s.decisions.has(u.searchParams.get('key')) ? 1 : 0 }
+    if (u.pathname.endsWith('/decisions')) return { total: s.decisions.has(u.searchParams.get('key')!) ? 1 : 0 }
     if (u.pathname.endsWith('/deployments')) return { total: s.deps.filter((n) => n === u.searchParams.get('name')).length }
     throw new Error(`unexpected ${path}`)
   }
@@ -103,7 +114,7 @@ const fake = () => {
 const TWO = DMN.replace('<decision id="thu_dieuKien"', '<decision id="moi_a" name="a"><decisionTable id="t0" hitPolicy="COLLECT"><input id="i0"><inputExpression id="e0" typeRef="string"><text>initiator</text></inputExpression></input><output id="o0" name="ra" typeRef="string"/></decisionTable></decision>\n  <decision id="thu_dieuKien"')
 const twoFiles = [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name: 'thu-nghiem.hai.dmn', xml: TWO }]
 const twoKeys = pinDecisions(BPMN, [twoFiles[1]]).dmns[0].keys
-const isDmnPost = (p) => p.startsWith('/workflow-dmn/')
+const isDmnPost = (p: string) => p.startsWith('/workflow-dmn/')
 
 test('every decision of a DMN file is checked: none present uploads, all present skips', async () => {
   assert.equal(twoKeys.length, 2)
@@ -122,7 +133,7 @@ test('a DMN file whose decisions are only partly present is refused before anyth
   for (const present of twoKeys) {
     const s = fake()
     s.decisions.set(present, 1)
-    await assert.rejects(deployPackage(s.gw, 'svc', twoFiles, SOURCES), (e) => e.status === 409 && /luật/.test(e.message))
+    await assert.rejects(deployPackage(s.gw, 'svc', twoFiles, SOURCES), (e: unknown) => (e as { status?: number }).status === 409 && /luật/.test((e as Error).message))
     assert.deepEqual(s.posts, [])
     assert.equal(s.decisions.get(present), 1, 'no new version of an existing key')
   }
@@ -175,16 +186,18 @@ test('the bundle name ignores DMN order and has a 128-bit suffix', () => {
   assert.notEqual(bundleName('k', [p, a, b]), bundleName('k', [p, a]))
 })
 
-const bundleDir = (files) => {
+const bundleDir = (files: Record<string, string>) => {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-test-'))
   for (const [name, xml] of Object.entries(files)) writeFileSync(join(dir, name), xml)
   return dir
 }
-const recorder = () => {
-  const l = { infos: [], errors: [], warns: [] }
-  l.info = (o, m) => l.infos.push([o, m])
-  l.error = (o, m) => l.errors.push([o, m])
-  l.warn = (o, m) => l.warns.push([o, m])
+type LogEntry = [Record<string, unknown> & { key?: string; err?: { status?: number; message?: string } }, string | undefined]
+type RecorderLog = { infos: LogEntry[]; errors: LogEntry[]; warns: LogEntry[]; info: LogFn; error: LogFn; warn: LogFn }
+const recorder = (): RecorderLog => {
+  const l = { infos: [], errors: [], warns: [] } as unknown as RecorderLog
+  l.info = (o, m) => l.infos.push([o as LogEntry[0], m])
+  l.error = (o, m) => l.errors.push([o as LogEntry[0], m])
+  l.warn = (o, m) => l.warns.push([o as LogEntry[0], m])
   return l
 }
 
@@ -212,7 +225,7 @@ test('a bad bundled package is logged and skipped; the ones after it still deplo
     assert.equal(log.errors.length, 1)
     assert.equal(log.errors[0][1], 'bundled process not deployed')
     assert.equal(log.errors[0][0].key, 'a-hong')
-    assert.equal(log.errors[0][0].err.status, 400)
+    assert.equal(log.errors[0][0].err!.status, 400)
   } finally { rmSync(dir, { recursive: true }) }
 })
 
@@ -221,15 +234,15 @@ test('transient platform errors in deployBundled are rethrown', async () => {
   try {
     const down = fake()
     down.failGet = 502
-    await assert.rejects(deployBundled(down.gw, 'svc', dir, SOURCES, recorder()), (e) => e.status === 502)
+    await assert.rejects(deployBundled(down.gw, 'svc', dir, SOURCES, recorder()), (e: unknown) => (e as { status?: number }).status === 502)
     const net = async () => { throw new TypeError('fetch failed') }
-    await assert.rejects(deployBundled(net, 'svc', dir, SOURCES, recorder()), (e) => e.status === 502 && /fetch failed/.test(e.detail))
+    await assert.rejects(deployBundled(net, 'svc', dir, SOURCES, recorder()), (e: unknown) => (e as { status?: number; detail?: string }).status === 502 && /fetch failed/.test((e as { detail: string }).detail))
     // A 403/404 from the gateway while checking the bundle name is the platform's problem, not the package's.
-    const gate = async (_svc, path) => { throw Object.assign(new Error('x'), { status: 404, detail: `GET ${path} -> 404 ` }) }
-    await assert.rejects(deployBundled(gate, 'svc', dir, SOURCES, recorder()), (e) => e.status === 502)
+    const gate: GwCall = async (_svc, path) => { throw Object.assign(new Error('x'), { status: 404, detail: `GET ${path} -> 404 ` }) }
+    await assert.rejects(deployBundled(gate, 'svc', dir, SOURCES, recorder()), (e: unknown) => (e as { status?: number }).status === 502)
     const upload = fake()
     upload.failBpmn = 'POST /workflow/repository/deployments -> 500 {}'
-    await assert.rejects(deployBundled(upload.gw, 'svc', dir, SOURCES, recorder()), (e) => e.status === 502)
+    await assert.rejects(deployBundled(upload.gw, 'svc', dir, SOURCES, recorder()), (e: unknown) => (e as { status?: number }).status === 502)
   } finally { rmSync(dir, { recursive: true }) }
 })
 
@@ -243,7 +256,7 @@ test('a bundled file must be named after its process id, or it would redeploy on
     assert.deepEqual(s.posts, [])
     assert.equal(log.errors.length, 2)
     assert.equal(log.errors[0][0].key, 'thu')
-    assert.match(log.errors[0][0].err.message, /thu-nghiem/)
+    assert.match(log.errors[0][0].err!.message!, /thu-nghiem/)
   } finally { rmSync(dir, { recursive: true }) }
   const ok = bundleDir({ 'thu-nghiem.bpmn20.xml': BPMN, 'thu-nghiem.dieu-kien.dmn': DMN })
   try {
@@ -264,19 +277,19 @@ test('a bundled package that Flowable itself refuses is logged and skipped, not 
     const log = recorder()
     await deployBundled(s.gw, 'svc', dir, SOURCES, log)
     assert.equal(log.errors.length, 1)
-    assert.equal(log.errors[0][0].err.status, 422)
+    assert.equal(log.errors[0][0].err!.status, 422)
   } finally { rmSync(dir, { recursive: true }) }
 })
 
 test('a file named nhap_ is refused before anything reaches the platform: the startup cleanup deletes by that prefix', async () => {
-  const gw = async (_s, path) => { throw new Error(`Unexpected ${path}`) }
-  await assert.rejects(deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name: 'nhap_kho.dmn', xml: DMN }], SOURCES), (e) => e.status === 400 && /nhap_/.test(e.message))
+  const gw: GwCall = async (_s, path) => { throw new Error(`Unexpected ${path}`) }
+  await assert.rejects(deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name: 'nhap_kho.dmn', xml: DMN }], SOURCES), (e: unknown) => (e as { status?: number }).status === 400 && /nhap_/.test((e as Error).message))
 })
 
 test('the nhap_ file name is refused whatever its case', async () => {
-  const gw = async (_s, path) => { throw new Error(`Unexpected ${path}`) }
+  const gw: GwCall = async (_s, path) => { throw new Error(`Unexpected ${path}`) }
   for (const name of ['Nhap_kho.dmn', 'NHAP_x.dmn']) {
-    await assert.rejects(deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name, xml: DMN }], SOURCES), (e) => e.status === 400 && /không được bắt đầu bằng "nhap_"/.test(e.message))
+    await assert.rejects(deployPackage(gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: BPMN }, { name, xml: DMN }], SOURCES), (e: unknown) => (e as { status?: number }).status === 400 && /không được bắt đầu bằng "nhap_"/.test((e as Error).message))
   }
 })
 
@@ -297,8 +310,8 @@ test('uploadedFiles refuses bad bodies and returns good ones', async () => {
 test('the system process deploys from its folder without package checks, once per content; nothing else deploys that way', async () => {
   const dir = fileURLToPath(new URL('../../../processes/he-thong/', import.meta.url)) // .pathname is /C:/... on Windows
   let deployed = 0
-  const posts = []
-  const gw = async (_svc, path, opts = {}) => {
+  const posts: string[] = []
+  const gw: GwCall = async (_svc, path, opts = {}) => {
     if (opts.method === 'POST') { posts.push(path); deployed++; return { id: 'dep-1' } }
     if (path.startsWith('/workflow/repository/deployments?name=')) return { total: deployed }
     throw new Error(`Unexpected gateway request: ${path}`)
@@ -326,7 +339,7 @@ test('a bundled process never gets plugins: one with a plugin topic is skipped, 
     const log = recorder()
     await deployBundled(s.gw, 'svc', dir, SOURCES, log)
     assert.deepEqual([s.deps.length, log.errors.length], [0, 1])
-    assert.match(log.errors[0][0].err.message, /chưa được cài hoặc đang tắt/)
+    assert.match(log.errors[0][0].err!.message!, /chưa được cài hoặc đang tắt/)
   } finally { rmSync(dir, { recursive: true }) }
   await assert.rejects(deployPackage(fake().gw, 'svc', [{ name: 'thu-nghiem.bpmn20.xml', xml: withPlugin }, { name: 'a.dmn', xml: DMN }], SOURCES, new Map()), /chưa được cài hoặc đang tắt/)
 })

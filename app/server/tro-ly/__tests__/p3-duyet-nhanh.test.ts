@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Regression tests for P3 (quick-approval filtering via isReview(form), permission-first batch authorization,
 // concurrent handling by a second reviewer, and zero redundant detail/impact calls).
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
 import { HttpError } from '../../errors.ts'
+import type { GwOptions } from '../../infra/platform.ts'
 import { createChuanBi } from '../chuan-bi.ts'
 import { docViecCho } from '../viec-cho.ts'
 import { readAs } from '../routes.ts'
@@ -30,22 +32,57 @@ const SUPP_FORM = [
 ]
 
 // Exact error shape produced by app/server/infra/platform.ts gw() for non-ok upstream HTTP responses.
-function gwHttpError(method, path, status, body = '') {
+function gwHttpError(method: string, path: string, status: number, body = ''): HttpError {
   const err = new HttpError(status === 404 || status === 403 ? status : 502, 'Nền tảng từ chối yêu cầu')
   err.detail = `${method} ${path} -> ${status} ${body}`
   return err
 }
 
-function createHarness({ tasks, users, failLinksFor = new Set(), failXml = false, failTaskFormFor = new Set(), completeErrorFor = new Map(), onComplete = null, onTaskGet = null, onTaskForm = null, failSlice = false } = {}) {
-  const state = {
-    tasks: new Map(tasks.map((t) => [t.id, { ...t }])),
+type MockTask = {
+  id: string
+  name: string
+  taskDefinitionKey: string
+  processInstanceId: string
+  processDefinitionId: string
+  assignee?: string | null
+  createTime?: string
+  groups?: string[]
+  users?: string[]
+  vars?: Record<string, unknown>
+  form?: unknown[]
+}
+
+type MockUser = { username: string; name: string; roles: string[]; token: string }
+
+type HarnessState = {
+  tasks: Map<string, MockTask>
+  completeCalls: string[]
+  postCompleteAttempts: string[]
+  taskFormCalls: Map<string, number>
+  paths: Array<{ method: string; path: string }>
+}
+
+function createHarness({ tasks, users, failLinksFor = new Set<string>(), failXml = false, failTaskFormFor = new Set<string>(), completeErrorFor = new Map<string, Error>(), onComplete = null, onTaskGet = null, onTaskForm = null, failSlice = false }: {
+  tasks?: MockTask[]
+  users?: Record<string, MockUser>
+  failLinksFor?: Set<string>
+  failXml?: boolean
+  failTaskFormFor?: Set<string>
+  completeErrorFor?: Map<string, Error>
+  onComplete?: ((id: string, state: HarnessState, pathname: string) => unknown) | null
+  onTaskGet?: ((id: string, state: HarnessState) => unknown) | null
+  onTaskForm?: ((tid: string, count: number, state: HarnessState, path: string) => unknown) | null
+  failSlice?: boolean
+} = {}) {
+  const state: HarnessState = {
+    tasks: new Map(tasks!.map((t) => [t.id, { ...t }])),
     completeCalls: [],
     postCompleteAttempts: [],
     taskFormCalls: new Map(),
     paths: [],
   }
 
-  const gw = async (_token, path, opts = {}) => {
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     const method = opts.method ?? 'GET'
     state.paths.push({ method, path })
     const [pathname, search = ''] = path.split('?')
@@ -62,10 +99,10 @@ function createHarness({ tasks, users, failLinksFor = new Set(), failXml = false
       return d.xml
     }
     if (pathname === '/workflow/query/tasks' && method === 'POST') {
-      const b = opts.body ?? {}
+      const b = opts.body as { assignee?: string; candidateGroupIn?: string[]; candidateUser?: string } ?? {}
       const list = [...state.tasks.values()].filter((t) => {
         if (b.assignee) return t.assignee === b.assignee
-        if (b.candidateGroupIn) return (t.groups ?? []).some((g) => b.candidateGroupIn.includes(g))
+        if (b.candidateGroupIn) return (t.groups ?? []).some((g) => b.candidateGroupIn!.includes(g))
         if (b.candidateUser) return (t.users ?? []).includes(b.candidateUser)
         return false
       })
@@ -112,7 +149,7 @@ function createHarness({ tasks, users, failLinksFor = new Set(), failXml = false
           createTime: t.createTime ?? '2026-11-23T08:00:00.000Z',
         }
       }
-      if (method === 'POST' && opts.body?.action === 'complete') {
+      if (method === 'POST' && (opts.body as { action?: string } | undefined)?.action === 'complete') {
         state.postCompleteAttempts.push(id)
         if (onComplete) {
           const custom = onComplete(id, state, pathname)
@@ -188,8 +225,8 @@ function createHarness({ tasks, users, failLinksFor = new Set(), failXml = false
   return { state, gw, users }
 }
 
-async function boot(t, h) {
-  const users = h.users ?? {
+async function boot(t: TestContext, h: ReturnType<typeof createHarness>) {
+  const users: Record<string, MockUser> = h.users ?? {
     'tp.kho': { username: 'tp.kho', name: 'Ngô Thị Lan', roles: ['nhan-vien', 'tp-kho'], token: 'tok-kho' },
     'tp.kho2': { username: 'tp.kho2', name: 'Phó phòng Kho', roles: ['nhan-vien', 'tp-kho'], token: 'tok-kho2' },
     'tp.mkt': { username: 'tp.mkt', name: 'Hoàng Thu Hà', roles: ['nhan-vien', 'tp-mkt'], token: 'tok-mkt' },
@@ -199,14 +236,14 @@ async function boot(t, h) {
     gw: h.gw,
     bffToken: async () => 'svc',
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header) => {
-      const u = users[header?.replace(/^Bearer\s+/, '')]
+    verifyUser: async (header: string | undefined) => {
+      const u = users[header?.replace(/^Bearer\s+/, '')!]
       if (!u) throw new HttpError(401, 'Chưa đăng nhập')
       return u
     },
-  })
+  } as unknown as AppDeps)
   t.after(() => app.close())
-  const call = (method, url, payload, as = 'tp.kho') =>
+  const call = (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: Record<string, unknown>, as = 'tp.kho') =>
     app.inject({ method, url, headers: { authorization: `Bearer ${as}` }, ...(payload !== undefined ? { payload } : {}) })
   return { app, call }
 }
@@ -243,22 +280,22 @@ test('P3: supplement task stays in Hộp việc for tp.kho but disappears from a
   assert.equal(inboxRes.statusCode, 200, inboxRes.body)
   const inbox = inboxRes.json()
   assert.deepEqual(
-    inbox.map((x) => [x.id, x.review]).sort(),
+    inbox.map((x: { id: string; review: boolean }) => [x.id, x.review]).sort(),
     [['t-rev-1', true], ['t-supp-1', false]],
   )
 
   // Track internal assistant reads via readAs
-  const seenUrls = []
+  const seenUrls: string[] = []
   const baseGet = readAs(app, 'Bearer tp.kho')
-  const trackedGet = async (p) => { seenUrls.push(p); return baseGet(p) }
+  const trackedGet = async (p: string) => { seenUrls.push(p); return baseGet(p) }
 
   // 2) Path 1: chuan-bi.duyetNhanh -> ONLY t-rev-1 in muc; t-supp-1 excluded from quick-approve list
   const cb = createChuanBi({ get: trackedGet, post: async () => null })
   const card = await cb.duyetNhanh({ text: 'Duyệt giúp tôi các hồ sơ hợp lệ', tien: {} })
   assert.equal(card.viec, 'duyet-nhanh')
-  assert.deepEqual(card.muc.map((m) => m.id), ['t-rev-1'])
-  assert.ok(!card.muc.some((m) => m.id === 't-supp-1'), 'supplement task must not be in quick-approve list')
-  assert.ok(card.boQua.some((b) => b.id === 't-supp-1' && /không phải bước duyệt/i.test(b.lyDo)))
+  assert.deepEqual(card.muc!.map((m) => m.id), ['t-rev-1'])
+  assert.ok(!card.muc!.some((m) => m.id === 't-supp-1'), 'supplement task must not be in quick-approve list')
+  assert.ok(card.boQua!.some((b) => b.id === 't-supp-1' && /không phải bước duyệt/i.test(b.lyDo)))
 
   // No redundant /api/tasks/:id detail call or /impact call for the supplement task!
   assert.ok(!seenUrls.some((u) => u === '/api/tasks/t-supp-1'), 'must not fetch full detail for supplement task when form/review is already known')
@@ -267,14 +304,14 @@ test('P3: supplement task stays in Hộp việc for tp.kho but disappears from a
 
   // 3) Path 2: viec-cho.docViecCho -> t-supp-1 is NOT nhom='nhanh'; t-rev-1 IS nhom='nhanh'
   const vc = await docViecCho(trackedGet)
-  const suppOrder = vc.thuTu.find((x) => x.id === 't-supp-1')
-  const revOrder = vc.thuTu.find((x) => x.id === 't-rev-1')
-  assert.notEqual(suppOrder.nhom, 'nhanh', 'viec-cho must not mark supplement task as quick-approvable')
-  assert.match(suppOrder.lyDo, /không phải bước duyệt|mở hồ sơ/i)
-  assert.equal(revOrder.nhom, 'nhanh', 'eligible review task remains quick-approvable in viec-cho')
+  const suppOrder = vc!.thuTu.find((x) => x.id === 't-supp-1')
+  const revOrder = vc!.thuTu.find((x) => x.id === 't-rev-1')
+  assert.notEqual(suppOrder!.nhom, 'nhanh', 'viec-cho must not mark supplement task as quick-approvable')
+  assert.match(suppOrder!.lyDo, /không phải bước duyệt|mở hồ sơ/i)
+  assert.equal(revOrder!.nhom, 'nhanh', 'eligible review task remains quick-approvable in viec-cho')
 
   // 4) Path 3: duong-tat.vietTraLoi(viec_cho loc=nhanh) -> ONLY t-rev-1 listed as quick-approvable
-  const quickAnswer = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vc.facts }])
+  const quickAnswer = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vc!.facts }])!
   assert.match(quickAnswer.text, /Mua 2 thùng băng keo đóng gói/)
   assert.ok(!quickAnswer.text.includes('Tạm ứng chi phí đào tạo an toàn lao động'), 'duong-tat must not claim supplement task is quick-approvable')
   assert.deepEqual(quickAnswer.trichDan, ['viec-cho:tong', 'Task:t-rev-1'])
@@ -300,32 +337,32 @@ test('P3: when tp.kho has ONLY supplement task, quick-approve returns no card an
   const cb = createChuanBi({ get, post: async () => null })
   const res = await cb.duyetNhanh({ text: 'Duyệt giúp tôi các hồ sơ hợp lệ', tien: {} })
   assert.equal(res.viec, undefined, 'must not emit quick-approve card')
-  assert.match(res.khongCo, /Chưa có hồ sơ nào duyệt nhanh được/)
-  assert.match(res.khongCo, /Tạm ứng chi phí đào tạo an toàn lao động/)
+  assert.match(res.khongCo!, /Chưa có hồ sơ nào duyệt nhanh được/)
+  assert.match(res.khongCo!, /Tạm ứng chi phí đào tạo an toàn lao động/)
 
   const xep = await cb.xepViec()
   assert.equal(xep.phu, undefined, 'xepViec must not offer quick-approve button when only supplement exists')
 
   const vc = await docViecCho(get)
-  const quickAnswer = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vc.facts }])
+  const quickAnswer = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vc!.facts }])!
   assert.match(quickAnswer.text, /Chưa có việc nào.*duyệt nhanh được/)
   assert.match(quickAnswer.text, /không phải bước duyệt|mở hồ sơ/i)
 })
 
 test('P3: missing form data fails closed across all 3 paths and guides user to open the request', async () => {
   const tasks = [{ id: 't-unknown', name: 'Bước lạ', title: 'Hồ sơ chưa rõ bước', initiator: 'nv.kho', aiVerdict: 'hop-le', processKey: 'mua-sam', process: 'Đề nghị mua sắm', impactLevel: 'thap', impactFailed: false, createTime: '2026-11-23T08:00:00.000Z' }]
-  const get = async (p) => (p === '/api/tasks' ? tasks : null)
+  const get = async (p: string) => (p === '/api/tasks' ? tasks : null)
 
   const cb = createChuanBi({ get, post: async () => null })
   const res = await cb.duyetNhanh({ text: 'Duyệt giúp', tien: {} })
   assert.equal(res.viec, undefined)
-  assert.match(res.khongCo, /mở hồ sơ/i)
+  assert.match(res.khongCo!, /mở hồ sơ/i)
 
   const vc = await docViecCho(get)
-  assert.notEqual(vc.thuTu[0].nhom, 'nhanh')
-  assert.match(vc.thuTu[0].lyDo, /mở hồ sơ/i)
+  assert.notEqual(vc!.thuTu[0].nhom, 'nhanh')
+  assert.match(vc!.thuTu[0].lyDo, /mở hồ sơ/i)
 
-  const ans = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vc.facts }])
+  const ans = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vc!.facts }])!
   assert.match(ans.text, /Chưa có việc nào.*duyệt nhanh được/)
   assert.match(ans.text, /mở hồ sơ/i)
 })
@@ -408,7 +445,7 @@ test('P3 batch concurrent handling: 2 eligible tasks, second reviewer handles 1 
   assert.equal(zeroRes.statusCode, 200, zeroRes.body)
   assert.deepEqual(zeroRes.json().done, [])
   assert.equal(zeroRes.json().skipped.length, 2)
-  assert.ok(zeroRes.json().skipped.every((s) => s.closed === true))
+  assert.ok(zeroRes.json().skipped.every((s: { closed?: boolean }) => s.closed === true))
   assert.deepEqual(h.state.completeCalls, ['t-2', 't-1'])
 })
 
@@ -608,18 +645,18 @@ test('P3 review 3: "Việc nào duyệt nhanh được?" reuses computed eligibi
     impactLevel: null,
     review: true,
   }
-  const getFailed = async (p) => (p === '/api/tasks' ? [failedRow] : null)
+  const getFailed = async (p: string) => (p === '/api/tasks' ? [failedRow] : null)
   const cb = createChuanBi({ get: getFailed, post: async () => null })
   const cardRes = await cb.duyetNhanh({ text: 'Duyệt giúp tôi các hồ sơ hợp lệ', tien: {} })
   assert.equal(cardRes.viec, undefined, 'action card must not propose quick approval when impactFailed=true')
-  assert.match(cardRes.khongCo, /Chưa có hồ sơ nào duyệt nhanh được/)
-  assert.match(cardRes.khongCo, /xem riêng/i)
-  assert.match(cardRes.khongCo, /Chưa tính được tác động/i)
+  assert.match(cardRes.khongCo!, /Chưa có hồ sơ nào duyệt nhanh được/)
+  assert.match(cardRes.khongCo!, /xem riêng/i)
+  assert.match(cardRes.khongCo!, /Chưa tính được tác động/i)
 
   const vcFailed = await docViecCho(getFailed)
-  assert.notEqual(vcFailed.thuTu[0].nhom, 'nhanh', 'viec-cho must not classify impactFailed=true as quick')
-  assert.match(vcFailed.thuTu[0].lyDo, /xem riêng/i)
-  const qFailed = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcFailed.facts }])
+  assert.notEqual(vcFailed!.thuTu[0].nhom, 'nhanh', 'viec-cho must not classify impactFailed=true as quick')
+  assert.match(vcFailed!.thuTu[0].lyDo, /xem riêng/i)
+  const qFailed = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcFailed!.facts }])!
   assert.match(qFailed.text, /Chưa có việc nào trong 1 việc đang chờ duyệt nhanh được/)
   assert.match(qFailed.text, /chưa tính được tác động.*xem riêng/i)
   assert.doesNotMatch(qFailed.text, /tác động Thấp|trong ngân sách/)
@@ -640,32 +677,32 @@ test('P3 review 3: "Việc nào duyệt nhanh được?" reuses computed eligibi
     review: true,
   }
   const vcNoData = await docViecCho(async (p) => (p === '/api/tasks' ? [nonExpenseRow] : null))
-  assert.equal(vcNoData.thuTu[0].nhom, 'nhanh')
-  assert.doesNotMatch(vcNoData.thuTu[0].lyDo, /tác động Thấp|trong ngân sách/)
-  const qNoData = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcNoData.facts }])
+  assert.equal(vcNoData!.thuTu[0].nhom, 'nhanh')
+  assert.doesNotMatch(vcNoData!.thuTu[0].lyDo, /tác động Thấp|trong ngân sách/)
+  const qNoData = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcNoData!.facts }])!
   assert.match(qNoData.text, /1 trong 1 việc đang chờ duyệt nhanh được \(AI đánh giá Hợp lệ\):/)
   assert.doesNotMatch(qNoData.text, /tác động Thấp|trong ngân sách/)
 
   // (c) Eligible task with impactLevel='thap' but NO budget data -> mentions "tác động Thấp", NOT "trong ngân sách"
   const lowNoBudget = { ...nonExpenseRow, id: 't-low-nobudget', title: 'Mua bút không có số ngân sách', impactLevel: 'thap' }
   const vcLowNoBudget = await docViecCho(async (p) => (p === '/api/tasks' ? [lowNoBudget] : null))
-  const qLowNoBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcLowNoBudget.facts }])
+  const qLowNoBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcLowNoBudget!.facts }])!
   assert.match(qLowNoBudget.text, /\(AI đánh giá Hợp lệ, tác động Thấp\):/)
   assert.doesNotMatch(qLowNoBudget.text, /trong ngân sách/)
 
   // (d) Eligible task with impactLevel='trung-binh' WITH budget remaining -> mentions "trong ngân sách", NOT "tác động Thấp"
   const medWithBudget = { ...nonExpenseRow, id: 't-med-budget', title: 'Mua mực tác động trung bình', impactLevel: 'trung-binh' }
   const vcMedBudget = await docViecCho(async (p) => (p === '/api/tasks' ? [medWithBudget] : { budget: { amount: 1.5e6, remaining: 50e6 } }))
-  assert.equal(vcMedBudget.thuTu[0].nhom, 'nhanh')
-  assert.doesNotMatch(vcMedBudget.thuTu[0].lyDo, /tác động Thấp/)
-  const qMedBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcMedBudget.facts }])
+  assert.equal(vcMedBudget!.thuTu[0].nhom, 'nhanh')
+  assert.doesNotMatch(vcMedBudget!.thuTu[0].lyDo, /tác động Thấp/)
+  const qMedBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcMedBudget!.facts }])!
   assert.match(qMedBudget.text, /\(AI đánh giá Hợp lệ, trong ngân sách\):/)
   assert.doesNotMatch(qMedBudget.text, /tác động Thấp/)
 
   // (e) Eligible task with BOTH impactLevel='thap' AND budget remaining -> mentions BOTH
   const lowWithBudget = { ...nonExpenseRow, id: 't-low-budget', title: 'Mua băng keo đủ số liệu', impactLevel: 'thap' }
   const vcLowBudget = await docViecCho(async (p) => (p === '/api/tasks' ? [lowWithBudget] : { budget: { amount: 1e6, remaining: 50e6 } }))
-  const qLowBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcLowBudget.facts }])
+  const qLowBudget = vietTraLoi([{ cong_cu: 'viec_cho', loc: 'nhanh' }], [{ facts: vcLowBudget!.facts }])!
   assert.match(qLowBudget.text, /\(AI đánh giá Hợp lệ, tác động Thấp, trong ngân sách\):/)
 })
 

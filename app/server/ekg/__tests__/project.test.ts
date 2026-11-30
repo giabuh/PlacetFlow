@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Rows of the department silos, Keycloak and Flowable -> nodes, edges and grants: exact-key resolution merges records of one
 // vendor, a shared contact is a signal and never a merge, history becomes requests and decisions, the projection is stable.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { project } from '../project.ts'
+import type { FlowableHistoricInstance, GraphEdge, GraphNode, ProjectedGraph, QuyCheLienKetRow, SourcesData } from '../types.ts'
 
 const MEANS = 'soTien=amount, loaiChi=category, mstNcc=vendor'
-const vars = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
-const live = (id, extra) => ({ id, processDefinitionKey: 'mua-sam', startTime: '2026-10-31T18:30:00Z', endTime: null, endActivityId: null,
+const vars = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const live = (id: string, extra: { vars: Record<string, unknown>; h: Partial<FlowableHistoricInstance> }): FlowableHistoricInstance => ({ id, processDefinitionKey: 'mua-sam', startTime: '2026-10-31T18:30:00Z', endTime: null, endActivityId: null,
   variables: vars({ soTien: 45000000, cb_don_vi: 'mkt', loaiChi: 'phan-mem', mstNcc: '9900100001', initiator: 'nv.mkt', title: 'Mua bản quyền',
     fieldMeanings: MEANS, ledgerAmount: 'soTien', ledgerUnit: 'cb_don_vi', documentTemplate: 'phieu-phe-duyet', ...extra.vars }), ...extra.h })
 
-const rows = (over = {}) => ({
+const rows = (over: Partial<SourcesData & { orgName: string }> = {}): SourcesData & { orgName: string } => ({
   orgName: 'CÔNG TY THỬ',
   units: [{ ma_dv: 'mkt', ten: 'Phòng Marketing', nhom_truong: 'tp-mkt' }, { ma_dv: 'kd', ten: 'Phòng Kinh doanh', nhom_truong: 'tp-kd' }],
   staff: [{ ma_cb: 'nv.mkt', ho_ten: 'Vũ Đức Long', don_vi: 'mkt', chuc_vu: 'Nhân viên' }, { ma_cb: 'NV-KD-03', ho_ten: 'Trần Thị Thu', don_vi: 'kd', chuc_vu: 'Nhân viên' }],
@@ -50,8 +50,8 @@ const rows = (over = {}) => ({
   revoked: [],
   ...over,
 })
-const nodeOf = (g, key) => g.nodes.find((n) => n.key === key)
-const edgesOf = (g, kind) => g.edges.filter((e) => e.kind === kind)
+const nodeOf = (g: ProjectedGraph, key: string): GraphNode => g.nodes.find((n) => n.key === key)!
+const edgesOf = (g: ProjectedGraph, kind: string): GraphEdge[] => g.edges.filter((e) => e.kind === kind)
 
 test('one vendor in two departments is one entity, by tax code and by bank account', () => {
   const g = project(rows())
@@ -66,7 +66,7 @@ test('a vendor sharing a phone with an employee is a signal, never a merge', () 
   const g = project(rows())
   assert.deepEqual(edgesOf(g, 'sharesContact').map((e) => [e.src, e.dst, e.props]),
     [['Vendor:mst:9900100001', 'Record:ns_lien_he:NV-KD-03', { via: 'phone', tail: '456' }]])
-  assert.equal(edgesOf(g, 'sameAs').find((e) => e.src === 'Record:ns_lien_he:NV-KD-03').dst, 'Person:cb:NV-KD-03')
+  assert.equal(edgesOf(g, 'sameAs').find((e) => e.src === 'Record:ns_lien_he:NV-KD-03')!.dst, 'Person:cb:NV-KD-03')
   assert.ok(!edgesOf(g, 'sameAs').some((e) => e.dst.startsWith('Vendor:') && e.src.startsWith('Record:ns_lien_he')))
   assert.equal(nodeOf(g, 'Record:ns_lien_he:NV-KD-03').scope, 'restricted', 'personal records are for the service only')
   assert.equal(nodeOf(g, 'Record:mh_ncc:NCC-01').scope, 'org')
@@ -183,7 +183,7 @@ const DMN = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.cap-du
 const PIN_A = 'muaSam_capDuyet__0123456789abcdef0123456789abcdef'
 
 test('regulations: latest version as Policy and Clause; only confirmed links to targets that exist now become enforcedBy', () => {
-  const link = (ref, loai, dich, trang_thai = 'dong-y', quy_trinh = 'mua-sam') => ({ ma: 'qc', ref, loai, quy_trinh, dich, trang_thai })
+  const link = (ref: string, loai: 'luat' | 'buoc', dich: string, trang_thai = 'dong-y', quy_trinh = 'mua-sam'): QuyCheLienKetRow => ({ ma: 'qc', ref, loai, quy_trinh, dich, trang_thai })
   const g = project(rows({
     processes: [{ ...rows().processes[0], rules: [PIN_A] }, { ...rows().processes[0], key: 'b', rules: ['muaSam_capDuyet__ffffffffffffffffffffffffffffffff'] }],
     quyCheDmns: { 'mua-sam': [DMN] },
@@ -212,8 +212,8 @@ test('regulations: latest version as Policy and Clause; only confirmed links to 
 test('regulations: a row whose text changed is still projected; a vanished row is not', () => {
   const base = { processes: [{ ...rows().processes[0], rules: [PIN_A] }], quyChe: [{ ma: 'qc', ten: 'Q', phien_ban: 1 }],
     quyCheDieu: [{ ma: 'qc', phien_ban: 1, ref: 'Điều 4', thu_tu: 1, tieu_de: 'T', bam: 'z' }] }
-  const l = { ma: 'qc', ref: 'Điều 4', loai: 'luat', quy_trinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trang_thai: 'dong-y', bam_dieu: 'old', bam_dich: 'old' }
-  const edges = (xml) => edgesOf(project(rows({ ...base, quyCheLienKet: [l], quyCheDmns: { 'mua-sam': [xml] } })), 'enforcedBy').length
+  const l: QuyCheLienKetRow = { ma: 'qc', ref: 'Điều 4', loai: 'luat', quy_trinh: 'mua-sam', dich: 'muaSam_capDuyet#r4', trang_thai: 'dong-y', bam_dieu: 'old', bam_dich: 'old' }
+  const edges = (xml: string): number => edgesOf(project(rows({ ...base, quyCheLienKet: [l], quyCheDmns: { 'mua-sam': [xml] } })), 'enforcedBy').length
   assert.equal(edges(DMN), 1, 'hashes differ (xem-lai) and the row is still enforcing')
   assert.equal(edges(DMN.replace('id="r4"', 'id="r44"')), 0)
 })

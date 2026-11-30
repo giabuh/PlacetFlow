@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (inputs, min = '2', toiDa = '20') => handle({ config: { soBaoGiaToiThieu: min, chenhLechToiDa: toiDa }, inputs })
-const q = (a, b = ['', 0], c = ['', 0]) => ({ nhaCungCap1: a[0], gia1: a[1], nhaCungCap2: b[0], gia2: b[1], nhaCungCap3: c[0], gia3: c[1] })
+type QuoteTuple = [string, number | null]
+const run = (inputs: Record<string, unknown>, min = '2', toiDa = '20') => handle({ config: { soBaoGiaToiThieu: min, chenhLechToiDa: toiDa }, inputs })
+const q = (a: QuoteTuple, b: QuoteTuple = ['', 0], c: QuoteTuple = ['', 0]) => ({ nhaCungCap1: a[0], gia1: a[1], nhaCungCap2: b[0], gia2: b[1], nhaCungCap3: c[0], gia3: c[1] })
 
 test('chọn rẻ nhất, chênh 10%', () =>
   assert.deepEqual(run(q(['A', 110], ['B', 100], ['C', 105])), { port: 'chon', writes: { nhaCungCapChon: 'B', giaChon: 100, chenhLechPhanTram: 10 } }))

@@ -1,50 +1,89 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The ticket service against a fake gateway that keeps tickets in memory and moves them as api.phieu_chuyen does: a write block's
 // ticket (asked, applied at once, or skipped), the head's answer, a conflict decision, the check after a sync, the owner's switch.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createPhieu } from '../phieu.ts'
+import type { GwOptions } from '../../infra/platform.ts'
+import type { ErrorWithDetail, GwFn } from '../types.ts'
 
 const MOVES = new Set(['cho-xac-nhan>dang-ap-dung', 'cho-xac-nhan>tu-choi', 'dang-ap-dung>da-gui', 'dang-ap-dung>da-khop', 'dang-ap-dung>tu-choi',
   'dang-ap-dung>gui-loi', 'da-gui>da-khop', 'gui-loi>da-khop'])
 const NCC = { nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', cot: { ma_so_thue: { nhan: 'Mã số thuế' }, ten_nha_cung_cap: { nhan: 'Tên nhà cung cấp' } } }
 const UNITS = [{ ma_dv: 'mh', nhom_truong: 'tp-mh' }, { ma_dv: 'ktoan', nhom_truong: 'tp-ktoan' }]
 
-function db(over = {}) {
-  const s = { tickets: [], moves: [], starts: [], deleted: [], patches: [], upserts: [], rows: over.rows ?? {}, n: 0, pi: 0,
+type DbOver = {
+  rows?: Record<string, Array<Record<string, unknown>>>
+  files?: Array<Record<string, unknown>>
+  dich?: Array<Record<string, unknown>>
+  reg?: Array<Record<string, unknown>>
+  versions?: Array<Record<string, unknown>>
+  deXuat?: Array<Record<string, unknown>>
+}
+
+type TicketRec = Record<string, unknown> & {
+  id: number
+  view: string
+  trang_thai: string
+  khoa_van_tay?: string
+  khoa_gia_tri?: string
+  don_vi?: string
+  process_instance_id?: string | null
+  muc?: string | null
+  gui_than?: string
+  truong?: Array<{ moi?: unknown }>
+}
+
+function db(over: DbOver = {}) {
+  const s: {
+    tickets: TicketRec[]
+    moves: Array<Record<string, unknown>>
+    starts: Array<Record<string, unknown>>
+    deleted: Array<string | undefined>
+    patches: Array<Record<string, unknown>>
+    upserts: Array<Record<string, unknown>>
+    rows: Record<string, Array<Record<string, unknown>>>
+    n: number
+    pi: number
+    files: Array<Record<string, unknown>>
+    dich: Array<Record<string, unknown>>
+    reg: Array<Record<string, unknown>>
+    versions: Array<Record<string, unknown>>
+    deXuat: Array<Record<string, unknown>>
+    history?: Array<Record<string, unknown>>
+  } = { tickets: [], moves: [], starts: [], deleted: [], patches: [], upserts: [], rows: over.rows ?? {}, n: 0, pi: 0,
     files: over.files ?? [], dich: over.dich ?? [], reg: over.reg ?? [{ view: 'ngoai_nha_cung_cap', don_vi: 'mh', khai_niem: {} }],
     versions: over.versions ?? [], deXuat: over.deXuat ?? [] }
-  const q = (path, name) => decodeURIComponent(new RegExp(`[?&]${name}=eq\\.([^&]*)`).exec(path)?.[1] ?? '')
-  const gw = async (_svc, path, opts = {}) => {
+  const q = (path: string, name: string): string => decodeURIComponent(new RegExp(`[?&]${name}=eq\\.([^&]*)`).exec(path)?.[1] ?? '')
+  const gw: GwFn = async (_svc, path, opts: GwOptions = {}) => {
     const m = opts.method ?? 'GET'
     if (path === '/data/rpc/phieu_tao') {
-      const p = opts.body.p
+      const p = (opts.body as { p: Record<string, unknown> }).p
       const old = s.tickets.find((t) => t.khoa_van_tay === p.khoa_van_tay)
       if (old) return { ...old, moi: false }
       const { luc, ...cols } = p
-      const t = { id: ++s.n, trang_thai: 'cho-xac-nhan', tao_boi: 'he-thong', tao_luc: '2026-11-10T01:00:00Z', process_instance_id: null, muc: null, ...cols }
+      const t = { id: ++s.n, trang_thai: 'cho-xac-nhan', tao_boi: 'he-thong', tao_luc: '2026-11-10T01:00:00Z', process_instance_id: null, muc: null, ...cols } as unknown as TicketRec
       s.tickets.push(t)
       return { ...t, moi: true }
     }
     if (path === '/data/rpc/phieu_chuyen') {
-      const p = opts.body.p
+      const p = (opts.body as { p: Record<string, unknown> }).p
       const t = s.tickets.find((x) => x.id === Number(p.id))
       if (!t || !MOVES.has(`${t.trang_thai}>${p.den}`)) return null
       s.moves.push({ id: t.id, den: p.den, boi: p.boi, ghi_chu: p.ghi_chu, khop_ban: p.khop_ban })
-      Object.assign(t, { trang_thai: p.den, ...(p.muc && { muc: p.muc }), ...(p.gui_than && { gui_than: p.gui_than }) })
+      Object.assign(t, { trang_thai: p.den, ...(p.muc as string && { muc: p.muc }), ...(p.gui_than as string && { gui_than: p.gui_than }) })
       return { ...t }
     }
     if (path.startsWith('/data/phieu_du_lieu?id=eq.') && m === 'PATCH') {
-      const t = s.tickets.find((x) => x.id === Number(q(path, 'id')))
+      const t = s.tickets.find((x) => x.id === Number(q(path, 'id')))!
       if (path.includes('process_instance_id=is.null') && t.process_instance_id) return []
       Object.assign(t, opts.body)
-      s.patches.push({ id: t.id, ...opts.body })
+      s.patches.push({ id: t.id, ...opts.body as Record<string, unknown> })
       return [t]
     }
     if (path.startsWith('/data/phieu_du_lieu?id=eq.')) return s.tickets.filter((t) => t.id === Number(q(path, 'id')))
     if (path.startsWith('/data/phieu_du_lieu?trang_thai=in.')) {
-      const states = /trang_thai=in\.\(([^)]*)\)/.exec(path)[1].split(',')
+      const states = /trang_thai=in\.\(([^)]*)\)/.exec(path)![1].split(',')
       return s.tickets.filter((t) => states.includes(t.trang_thai))
     }
     if (path.startsWith('/data/nguon_du_lieu?view=eq.')) return q(path, 'view') === 'ngoai_nha_cung_cap' ? [NCC] : []
@@ -58,18 +97,18 @@ function db(over = {}) {
     if (path.startsWith('/data/phieu_du_lieu_nhat_ky?phieu_id=in.')) return s.history ?? []
     if (path.startsWith('/data/nguon_ngoai_ban?')) return s.versions
     if (path.startsWith('/data/nguon_ghi?view=eq.')) return s.dich.filter((d) => d.view === q(path, 'view'))
-    if (path.startsWith('/data/nguon_ghi?on_conflict=view')) { s.upserts.push(opts.body); return null }
+    if (path.startsWith('/data/nguon_ghi?on_conflict=view')) { s.upserts.push(opts.body as Record<string, unknown>); return null }
     if (path.startsWith('/data/ns_don_vi?')) return UNITS
     if (path.startsWith('/data/ekg_nguon?view=eq.')) return s.reg.filter((r) => r.view === q(path, 'view'))
     if (path.startsWith('/data/ekg_nguon?view=in.')) return s.reg
     if (path.startsWith('/data/ekg_de_xuat?id=eq.')) return s.deXuat.filter((d) => d.id === Number(q(path, 'id')))
-    if (path === '/workflow/runtime/process-instances' && m === 'POST') { s.starts.push(Object.fromEntries(opts.body.variables.map((v) => [v.name, v.value]))); return { id: `pi-${++s.pi}` } }
+    if (path === '/workflow/runtime/process-instances' && m === 'POST') { s.starts.push(Object.fromEntries((opts.body as { variables: Array<{ name: string; value: unknown }> }).variables.map((v) => [v.name, v.value]))); return { id: `pi-${++s.pi}` } }
     if (path.startsWith('/workflow/runtime/process-instances/') && m === 'DELETE') { s.deleted.push(path.split('/').pop()); return null }
     const view = /^\/data\/([a-z_]+)\?/.exec(path)?.[1]
-    if (view && s.rows[view]) return s.rows[view].filter((r) => path.includes(`=eq.${encodeURIComponent(Object.values(r)[0])}`))
+    if (view && s.rows[view]) return s.rows[view].filter((r) => path.includes(`=eq.${encodeURIComponent(Object.values(r)[0] as string)}`))
     throw new Error(`Unexpected gateway request: ${m} ${path}`)
   }
-  const warned = []
+  const warned: Array<string | undefined> = []
   const phieu = createPhieu({ gw, bffToken: async () => 'svc', log: { warn: (_o, msg) => warned.push(msg), error: (_o, msg) => warned.push(msg) },
     now: () => Date.parse('2026-11-10T03:00:00Z'), publicUrl: 'https://placetflow.example', orgName: async () => 'CÔNG TY MẪU', env: {} })
   return { s, phieu, warned }
@@ -99,7 +138,7 @@ test('with "áp ngay" a file source gets a task for the person in charge, and a 
   const ghi = db({ dich: [{ view: 'ngoai_nha_cung_cap', ap_ngay: true, dia_chi: 'https://mh.example/nhan' }] })
   await ghi.phieu.fromRequest(JOB, VARS)
   const t = ghi.s.tickets[0]
-  assert.deepEqual([t.trang_thai, t.muc, JSON.parse(t.gui_than).id], ['dang-ap-dung', 'ghi', 'PT-000001'])
+  assert.deepEqual([t.trang_thai, t.muc, JSON.parse(t.gui_than!).id], ['dang-ap-dung', 'ghi', 'PT-000001'])
   assert.equal(ghi.s.starts.length, 0, 'mức 3 needs no task: the sender takes it')
 })
 
@@ -117,14 +156,14 @@ test('the head agrees: the ticket is applied the way its source takes data; refu
   assert.equal(await phieu.decide('svc', { id: 1, pid: 'pi-other', decision: 'ap-dung', by: 'tp.mh', note: '' }), null)
   assert.equal(s.moves.length, 0)
   const route = await phieu.decide('svc', { id: 1, pid: 'pi-1', decision: 'ap-dung', by: 'tp.mh', note: '' })
-  assert.deepEqual([route.muc, route.nhom, s.tickets[0].trang_thai, s.moves[0].boi], ['tu-doc', 'tp-mh', 'dang-ap-dung', 'tp.mh'])
+  assert.deepEqual([route!.muc, route!.nhom, s.tickets[0].trang_thai, s.moves[0].boi], ['tu-doc', 'tp-mh', 'dang-ap-dung', 'tp.mh'])
   const other = db()
   await other.phieu.fromRequest(JOB, VARS)
   assert.equal(await other.phieu.decide('svc', { id: 1, pid: 'pi-1', decision: 'tu-choi', by: 'tp.mh', note: 'Đã có nhà cung cấp này' }), null)
   assert.deepEqual([other.s.tickets[0].trang_thai, other.s.moves[0].ghi_chu], ['tu-choi', 'Đã có nhà cung cấp này'])
 })
 
-const LECH = (master) => ({ id: 9, loai: 'xung-dot', tao_luc: '2026-11-01T02:00:00Z', noi_dung: { title: 'Dữ liệu lệch: Số tài khoản', concept: 'bankAccount',
+const LECH = (master: boolean) => ({ id: 9, loai: 'xung-dot', tao_luc: '2026-11-01T02:00:00Z', noi_dung: { title: 'Dữ liệu lệch: Số tài khoản', concept: 'bankAccount',
   conceptLabel: 'Số tài khoản', values: ['190355550004', '190355550040'],
   members: [{ view: 'kt_dt', department: 'Phòng Kế toán', unit: 'ktoan', id: 'DT-4', value: '190355550040', master: false },
     { view: 'mh_ncc', department: 'Phòng Mua hàng', unit: 'mh', id: 'NCC-4', value: '190355550004', master: Boolean(master) }],
@@ -137,7 +176,7 @@ test('"Sửa theo phòng gốc" makes the deviating source\'s ticket, carried on
   const { s, phieu } = db({ deXuat: [LECH(true)], reg: REG })
   const route = await phieu.fromConflict('svc', { deXuatId: 9, pid: 'pi-9', decision: 'da-sua', by: 'tp.ktoan', note: '', giaTri: null })
   const t = s.tickets[0]
-  assert.deepEqual([t.view, t.trang_thai, t.process_instance_id, t.truong[0].moi, route.muc, route.nhom], ['kt_dt', 'dang-ap-dung', 'pi-9', '190355550004', 'tu-doc', 'tp-ktoan'])
+  assert.deepEqual([t.view, t.trang_thai, t.process_instance_id, t.truong![0].moi, route!.muc, route!.nhom], ['kt_dt', 'dang-ap-dung', 'pi-9', '190355550004', 'tu-doc', 'tp-ktoan'])
   assert.equal(s.starts.length, 0, 'the conflict\'s own instance goes on to the applying step')
   const no = db({ deXuat: [LECH(true)], reg: REG })
   assert.equal(await no.phieu.fromConflict('svc', { deXuatId: 9, pid: 'pi-9', decision: 'chap-nhan', by: 'tp.ktoan', note: 'Tài khoản phụ', giaTri: null }), null)
@@ -161,7 +200,7 @@ test('after a sync a ticket whose source holds the new values is matched with th
   assert.equal(await phieu.verify('svc'), 0, 'the file has no such row yet')
   s.rows.ngoai_nha_cung_cap = [{ ma_so_thue: '0310000003', ten_nha_cung_cap: 'Công ty An Phát' }]
   assert.equal(await phieu.verify('svc'), 1)
-  assert.deepEqual([s.tickets[0].trang_thai, s.moves.at(-1).khop_ban], ['da-khop', 'bản 3'])
+  assert.deepEqual([s.tickets[0].trang_thai, s.moves.at(-1)!.khop_ban], ['da-khop', 'bản 3'])
   assert.deepEqual(s.deleted, ['pi-1'])
 })
 
@@ -171,7 +210,7 @@ test('a link source is matched with the time of its read, as a person reads it i
   await phieu.fromRequest(JOB, VARS)
   s.rows.ngoai_nha_cung_cap = [{ ma_so_thue: '0310000003', ten_nha_cung_cap: 'Công ty An Phát' }]
   assert.equal(await phieu.verify('svc'), 1)
-  assert.equal(s.moves.at(-1).khop_ban, 'đọc lúc 10/11/2026 09:05')
+  assert.equal(s.moves.at(-1)!.khop_ban, 'đọc lúc 10/11/2026 09:05')
 })
 
 test('the owner\'s head switches "áp ngay"; only the administrator sets the receive address, HTTPS with a secret, never on a file source', async () => {
@@ -179,7 +218,7 @@ test('the owner\'s head switches "áp ngay"; only the administrator sets the rec
   const head = { username: 'tp.mh', roles: ['tp-mh'] }
   assert.deepEqual(await phieu.setApNgay('ngoai_nha_cung_cap', true, head, UNITS), { view: 'ngoai_nha_cung_cap', apNgay: true })
   assert.deepEqual(s.upserts[0], { view: 'ngoai_nha_cung_cap', ap_ngay: true, sua_boi: 'tp.mh', sua_luc: '2026-11-10T03:00:00.000Z' })
-  await assert.rejects(phieu.setApNgay('ngoai_nha_cung_cap', true, { username: 'tp.ktoan', roles: ['tp-ktoan'] }, UNITS), (e) => e.status === 403)
+  await assert.rejects(phieu.setApNgay('ngoai_nha_cung_cap', true, { username: 'tp.ktoan', roles: ['tp-ktoan'] }, UNITS), (e: ErrorWithDetail) => e.status === 403)
   const admin = { username: 'qt.hethong', roles: ['quan-tri-he-thong'] }
   assert.deepEqual(await phieu.setDich('ngoai_nha_cung_cap', { diaChi: 'https://mh.example/nhan', khoaBiMat: 'khoa-bi-mat-16-ky-tu' }, admin),
     { view: 'ngoai_nha_cung_cap', coDiaChi: true })
@@ -217,7 +256,7 @@ test('the list shows a head only the sources of their unit, the board every one,
 
 test('a head also sees the ticket of another unit that follows their master data, without the owner switch', async () => {
   const { s, phieu } = db({ reg: [{ view: 'kt_dt', nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan' }] })
-  const ticket = (id, goc) => ({ id, view: 'kt_dt', nguon_nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', thao_tac: 'sua', khoa_cot: 'ma_dt',
+  const ticket = (id: number, goc: { donVi: string; phongBan: string } | null): TicketRec => ({ id, view: 'kt_dt', nguon_nhan: 'Đối tượng', phong_ban: 'Phòng Kế toán', don_vi: 'ktoan', thao_tac: 'sua', khoa_cot: 'ma_dt',
     khoa_gia_tri: 'DT-004', truong: [], ly_do: { loai: 'xung-dot', goc }, ho_so: null, trang_thai: 'tu-choi', muc: 'tu-doc', tao_luc: '2026-11-09T01:00:00Z' })
   s.tickets.push(ticket(3, { donVi: 'mh', phongBan: 'Phòng Mua hàng' }), ticket(4, null))
   const mh = await phieu.list({ leader: false, heads: ['mh'], admin: false })

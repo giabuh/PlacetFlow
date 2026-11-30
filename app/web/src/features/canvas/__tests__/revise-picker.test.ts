@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { newBlockOps, newGraph } from '../model/blocks.ts'
 import { addFieldOps } from '../model/form-fields.ts'
 import { applyOps } from '../model/ops.ts'
+import type { CanvasFieldType, CanvasGraph, GraphOp, StartNode } from '../model/types.ts'
 
 function setup() {
   let g = newGraph({ managers: [] })
-  for (const type of ['string', 'file']) g = applyOps(g, addFieldOps(g, g.nodes[0], type))
+  for (const type of ['string', 'file'] as CanvasFieldType[]) g = applyOps(g, addFieldOps(g, g.nodes[0] as StartNode, type))
   const { id, ops } = newBlockOps(g, 'revise', { x: 300, y: 0 })
   return { g: applyOps(g, ops), id }
 }
-async function mount(g, id) {
-  const lists = []
-  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), onOps: (o) => lists.push(o) })
+async function mount(g: CanvasGraph, id: string) {
+  const lists: GraphOp[][] = []
+  const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), onOps: (o: GraphOp[]) => lists.push(o) })
   return { page, lists }
 }
 
@@ -28,7 +28,7 @@ test('a file field is shown and toggleable; a chosen field shows the ring and ch
   assert.match(String(page.need('rp-attachment').props.class), /ring-2/)
   assert.ok(page.need('rp-chip-attachment'))
   await page.click('rp-attachment')
-  assert.deepEqual(lists[0][0].value, [])
+  assert.deepEqual((lists[0][0] as { value: unknown }).value, [])
 })
 
 test('opening the picker focuses the first field wrapper, not the inert input', async () => {

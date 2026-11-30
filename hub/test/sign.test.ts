@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { loadKey, signLine, sha256Hex } from '../src/worker/sign.ts'
 import { parseTrustedKeys, verifyIndex, keyIdOf, rawPublic } from '../../app/server/plugins/signing.ts'
 
-const pem = () => generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' })
+const pem = (): string => generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
 
 test('a line signed by the hub passes the core verifyIndex with the key the hub reports', async () => {
   const key = await loadKey(pem())
@@ -18,7 +17,7 @@ test('a line signed by the hub passes the core verifyIndex with the key the hub 
 
 test('keyId matches the core rule (first 16 hex of sha256 of the raw public key)', async () => {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
-  const key = await loadKey(privateKey.export({ type: 'pkcs8', format: 'pem' }))
+  const key = await loadKey(privateKey.export({ type: 'pkcs8', format: 'pem' }) as string)
   assert.equal(key.keyId, keyIdOf(rawPublic(publicKey)))
 })
 

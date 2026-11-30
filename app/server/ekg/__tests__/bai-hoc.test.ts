@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Spec 5 C2: reasons become lessons, a lesson may propose a rule row, requesters see a trimmed warning.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { clusterReasons, lessonsOf, warningsOf, dmnText, ruleInDmn, writeKhoa } from '../bai-hoc.ts'
 import { foldText } from '../embed.ts'
+import type { LessonSourceRow } from '../types.ts'
 
-const row = (key, reasons, extra = {}) => ({ key, unit: 'tc', unit_label: 'Phòng Tài chính', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01',
+const row = (key: string, reasons: string | string[], extra: Partial<LessonSourceRow> = {}): LessonSourceRow => ({ key, unit: 'tc', unit_label: 'Phòng Tài chính', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01',
   reasons: (Array.isArray(reasons) ? reasons : [reasons]).map((reason) => ({ decision: 'tu-choi', reason })), ...extra })
 const BAO_GIA = 'Thiếu báo giá của nhà cung cấp'
 const FIELDS = { category: 'loaiChi', amount: 'soTien' }
@@ -98,19 +98,19 @@ test('no proposal without both fields, below a ratio of 0.5, or when a rule is a
 })
 
 test('a category needs three lesson requests; ties go to more hits, then the category id', () => {
-  const mk = (cat, n, hit) => Array.from({ length: n }, (_, i) => row(`${cat}${hit ? 'h' : 'n'}${i}`, hit ? 'Thiếu hợp đồng nguyên tắc' : [], { category: cat, amount: 10_000_000 }))
+  const mk = (cat: string, n: number, hit: boolean) => Array.from({ length: n }, (_, i) => row(`${cat}${hit ? 'h' : 'n'}${i}`, hit ? 'Thiếu hợp đồng nguyên tắc' : [], { category: cat, amount: 10_000_000 }))
   // b and a both ratio 1 with 3 hits: the smaller id wins; c has only 2 hits
   const rows = [...mk('b', 3, true), ...mk('a', 3, true), ...mk('c', 2, true)]
-  assert.equal(lessonsOf(rows, { fields: FIELDS })[0].proposal.category.id, 'a')
+  assert.equal(lessonsOf(rows, { fields: FIELDS })[0].proposal!.category.id, 'a')
   const more = [...mk('b', 4, true), ...mk('a', 3, true), ...mk('a', 3, false)]
   // a: 3/6 = 0.5, b: 4/4 = 1
-  assert.equal(lessonsOf(more, { fields: FIELDS })[0].proposal.category.id, 'b')
+  assert.equal(lessonsOf(more, { fields: FIELDS })[0].proposal!.category.id, 'b')
   const tie = [...mk('b', 4, true), ...mk('a', 3, true), ...mk('a', 1, false), ...mk('b', 0, false)]
   // a 3/4 = 0.75, b 4/4 = 1
-  assert.equal(lessonsOf(tie, { fields: FIELDS })[0].proposal.category.id, 'b')
+  assert.equal(lessonsOf(tie, { fields: FIELDS })[0].proposal!.category.id, 'b')
   const equalRatio = [...mk('b', 4, true), ...mk('b', 4, false), ...mk('a', 3, true), ...mk('a', 3, false)]
   // both 0.5: more hits wins
-  assert.equal(lessonsOf(equalRatio, { fields: FIELDS })[0].proposal.category.id, 'b')
+  assert.equal(lessonsOf(equalRatio, { fields: FIELDS })[0].proposal!.category.id, 'b')
 })
 
 test('lessons come most requests first', () => {
@@ -131,7 +131,7 @@ test('dmnText drops the characters a DMN literal cannot hold', () => {
 })
 
 test('warnings drop hidden lessons, list categories with two requests, and stop at ten', () => {
-  const lesson = (i, hidden, cats) => ({ text: `L${i}`, count: 5, hidden, requests: 4, categories: cats, ma: `k${i}`, units: [], amount: 1 })
+  const lesson = (i: number, hidden: boolean, cats: Array<{ id: string; count: number }>) => ({ text: `L${i}`, count: 5, hidden, requests: 4, categories: cats, ma: `k${i}`, units: [], amount: 1 })
   const ls = [lesson(0, true, []), lesson(1, false, [{ id: 'a', count: 2 }, { id: 'b', count: 1 }]),
     ...Array.from({ length: 12 }, (_, i) => lesson(i + 2, false, []))]
   const w = warningsOf(ls)
@@ -150,9 +150,9 @@ test('ruleInDmn finds the added row on the right inputs', () => {
   const base = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.dieu-kien.dmn', import.meta.url), 'utf8')
   const n = (base.match(/<input /g) ?? []).length
   const pad = Array.from({ length: n }, (_, i) => `<inputEntry id="r9i${i + 1}"><text>-</text></inputEntry>`).join('')
-  const rule = (cat, amt, out) => `<rule id="r9">${pad}` +
+  const rule = (cat: string, amt: string, out: string) => `<rule id="r9">${pad}` +
     `<inputEntry id="r9i${n + 1}"><text>${cat}</text></inputEntry><inputEntry id="r9i${n + 2}"><text>${amt}</text></inputEntry><outputEntry id="r9o1"><text>${out}</text></outputEntry></rule>`
-  const withRow = (r) => base.replace('<output ', `<input id="i${n + 1}" label="Loại chi"><inputExpression id="e${n + 1}" typeRef="string"><text>loaiChi</text></inputExpression></input>` +
+  const withRow = (r: string) => base.replace('<output ', `<input id="i${n + 1}" label="Loại chi"><inputExpression id="e${n + 1}" typeRef="string"><text>loaiChi</text></inputExpression></input>` +
     `<input id="i${n + 2}" label="Số tiền"><inputExpression id="e${n + 2}" typeRef="number"><text>soTien</text></inputExpression></input><output `).replace('</decisionTable>', `${r}</decisionTable>`)
   const q = { categoryField: 'loaiChi', category: 'thiet-bi', amountField: 'soTien', min: 21_000_000, text: 'Cần báo giá' }
   const ok = withRow(rule('== &quot;thiet-bi&quot;', '&gt;= 21000000', '&quot;Cần báo giá&quot;'))
@@ -172,7 +172,7 @@ test('several state rows of one lesson merge: hidden from the newest, the rule f
   const newer = { khoa: `${khoa} x`, an: false, luat: null, phien_ban: null, nguoi: 'b', at: '2026-02-01T00:00:00Z' }
   const [l] = lessonsOf(rows, { states: [newer, old].map((s, i) => (i ? s : { ...s, khoa })) })
   assert.equal(l.hidden, false)
-  assert.equal(l.rule.version, 4)
+  assert.equal(l.rule!.version, 4)
   assert.equal(writeKhoa(l), khoa)
   assert.equal(writeKhoa(lessonsOf(rows, {})[0]), khoa)
 })
@@ -186,7 +186,7 @@ test('a khoa is cut at 300 characters and still matches its state', () => {
 })
 
 test('ruleInDmn reads only the named decision', () => {
-  const t = (id, text) => `<decision id="${id}"><decisionTable><input><inputExpression><text>loaiChi</text></inputExpression></input><input><inputExpression><text>soTien</text></inputExpression></input>` +
+  const t = (id: string, text: string) => `<decision id="${id}"><decisionTable><input><inputExpression><text>loaiChi</text></inputExpression></input><input><inputExpression><text>soTien</text></inputExpression></input>` +
     `<output name="reason"/><rule><inputEntry><text>== &quot;a&quot;</text></inputEntry><inputEntry><text>&gt;= 1000000</text></inputEntry><outputEntry><text>&quot;${text}&quot;</text></outputEntry></rule></decisionTable></decision>`
   const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/">${t('lookup', 'Y')}${t('reasons__0123456789abcdef0123456789abcdef', 'X')}</definitions>`
   const q = { categoryField: 'loaiChi', category: 'a', amountField: 'soTien', min: 1_000_000 }

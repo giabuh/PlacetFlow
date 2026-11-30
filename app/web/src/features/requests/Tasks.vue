@@ -2,15 +2,16 @@
 <!-- Tasks waiting for the user, filtered by process, AI label and impact level (kept in the route query), bulk approval of the AI-valid
      ones shown, and requests they already passed on. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type PropType } from 'vue'
+import type { HandledRequestItem, TaskBatchResponse, TaskSummary } from '../../../../server/requests/types.ts'
+import type { GoiYViecResponse } from '../../../../server/tro-ly/types.ts'
 import { datTrang, roiTrang } from '../tro-ly/ngu-canh.ts'
 import { askAssistant } from '../tro-ly/ask.ts'
 import { sapXep, theoThuTu } from '../tro-ly/lam-giup.ts'
-import { api } from '../../core/api.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, REFRESH, NAVIGATE, ROUTE } from '../../core/run.ts'
-import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter, senderName } from './inbox.ts'
+import { AI_FILTERS, IMPACT_FILTERS, approveInBatches, batchable, filterQuery, filterTasks, processName, processOptions, readFilter, senderName, type InboxFilterInput } from './inbox.ts'
 import { VERDICT_LABEL, IMPACT_LABEL, toneOf } from '../../ui/status.ts'
 import { filterRows } from '../../ui/table.ts'
 import { toast } from '../../ui/toast.ts'
@@ -21,22 +22,27 @@ import UiButton from '../../ui/UiButton.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
-const props = defineProps({ tasks: { type: Array, required: true }, handled: { type: Array, required: true }, busy: String, callApi: { type: Function, default: api } })
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+type TaskRow = Omit<TaskSummary, 'title' | 'initiator' | 'aiVerdict'> & { title?: string; initiator?: string | null; aiVerdict?: string | null }
+type HandledRow = Omit<HandledRequestItem, 'title' | 'issueError'> & { title?: string; issueError?: string | null }
+type GoiYViecHint = { cau: string; nhan: string }
+
+const props = defineProps({ tasks: { type: Array as PropType<TaskRow[]>, required: true }, handled: { type: Array as PropType<HandledRow[]>, required: true }, busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 // The assistant reads this list as "this page" while it is open.
 onMounted(() => datTrang({ loai: 'hop-viec' }))
 onBeforeUnmount(() => roiTrang({ loai: 'hop-viec' }))
 const emit = defineEmits(['open-task'])
-const run = inject(RUN)
-const refresh = inject(REFRESH)
-const navigate = inject(NAVIGATE)
-const route = inject(ROUTE)
+const run = inject(RUN)!
+const refresh = inject(REFRESH)!
+const navigate = inject(NAVIGATE)!
+const route = inject(ROUTE)!
 
 const filter = computed(() => readFilter(route.value.query))
-const toOptions = (pairs) => pairs.map(([value, label]) => ({ value, label }))
+const toOptions = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }))
 const aiOptions = toOptions(AI_FILTERS)
 const impactOptions = toOptions(IMPACT_FILTERS)
 const options = computed(() => processOptions(props.tasks, filter.value.process))
-const setFilter = (change) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
+const setFilter = (change: InboxFilterInput) => navigate('tasks', {}, filterQuery({ ...filter.value, ...change }))
 // The assistant's suggested order, while the person keeps it (TheLamGiup.vue); only the view changes.
 const filtered = computed(() => theoThuTu(filterTasks(props.tasks, filter.value), sapXep.value?.ids))
 const hasFilter = computed(() => !!(filter.value.process || filter.value.buoc || filter.value.ai || filter.value.muc))
@@ -47,7 +53,7 @@ const stepLabel = computed(() => {
 })
 
 // The table's search box is shared, and the same filterRows over the same fields gives exactly the rows the table shows.
-const searchFields = (t) => [t.title, senderName(t)]
+const searchFields = (t: TaskRow) => [t.title, senderName(t)]
 const query = ref('')
 const shown = computed(() => filterRows(filtered.value, query.value, searchFields))
 
@@ -56,10 +62,10 @@ const shown = computed(() => filterRows(filtered.value, query.value, searchField
 // says how many earlier calls had already approved or skipped.
 const validTasks = computed(() => shown.value.filter(batchable))
 const approveValid = () => run('Đang duyệt…', async () => {
-  let counts
+  let counts: { done: number; skipped: number; unconfirmed?: number }
   try {
     counts = await approveInBatches(validTasks.value.map((t) => t.id),
-      (ids) => api('/tasks/batch', { method: 'POST', body: { ids, values: { decision: 'duyet' } } }))
+      (ids) => api<TaskBatchResponse>('/tasks/batch', { method: 'POST', body: { ids, values: { decision: 'duyet' } } }))
   } finally {
     await refresh()
   }
@@ -70,9 +76,9 @@ const approveValid = () => run('Đang duyệt…', async () => {
 })
 
 // The assistant's hint ("Có 3 hồ sơ duyệt nhanh được, xem?"), read again when the list changes; no hint on any error.
-const goiY = ref(null)
+const goiY = ref<GoiYViecHint | null>(null)
 const docGoiY = async () => {
-  try { const r = await props.callApi('/tro-ly/goi-y-viec?trang=hop-viec'); goiY.value = r?.cau ? r : null } catch { goiY.value = null }
+  try { const r = await props.callApi<GoiYViecResponse>('/tro-ly/goi-y-viec?trang=hop-viec') as Partial<GoiYViecHint> | null; goiY.value = r?.cau ? r as GoiYViecHint : null } catch { goiY.value = null }
 }
 onMounted(docGoiY)
 const boSapXep = () => { sapXep.value = null }

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { approverOutputs, validateDraftDmn, validateBpmn, validateDmn, validatePackage, checkLanguage, checkReferences } from '../validate.ts'
 import { parseXml, dataObjects, processMeta } from '../bpmn.ts'
+import type { ProcessPackageInput } from '../types.ts'
+import type { PluginManifest } from '../../plugins/types.ts'
 import { SOURCES } from '../../../test/support/test-sources.ts'
 
-const bpmn = (body, { starter = 'flowable:candidateStarterGroups="sinh-vien"', objects = '', defs = '' } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
+const bpmn = (body: string, { starter = 'flowable:candidateStarterGroups="sinh-vien"', objects = '', defs = '' } = {}) => `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:flowable="http://flowable.org/bpmn" targetNamespace="https://placetflow.local/processes">
   <process id="thu-nghiem" name="Thử" isExecutable="true" ${starter}>
@@ -35,7 +36,7 @@ const bpmn = (body, { starter = 'flowable:candidateStarterGroups="sinh-vien"', o
   </process>${defs}
 </definitions>`
 
-const dmn = (rules, inputs = ['sv_found', 'sv_status'], id = 'thu_dieuKien') => `<?xml version="1.0" encoding="UTF-8"?>
+const dmn = (rules: Array<{ in: string[]; out: string }>, inputs = ['sv_found', 'sv_status'], id = 'thu_dieuKien') => `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="d" name="d" namespace="https://placetflow.local/dmn">
   <decision id="${id}" name="Điều kiện"><decisionTable id="t" hitPolicy="COLLECT">
     ${inputs.map((v, i) => `<input id="i${i}"><inputExpression id="e${i}" typeRef="string"><text>${v}</text></inputExpression></input>`).join('')}
@@ -50,10 +51,10 @@ test('a well-formed package passes and returns its keys', () => {
   assert.deepEqual(validatePackage({ bpmn: bpmn(''), dmns: [goodDmn] }, SOURCES), { key: 'thu-nghiem', decisions: ['thu_dieuKien'] })
 })
 
-const rejects = (fn, pattern) => assert.throws(fn, (e) => e.status === 400 && pattern.test(e.message), String(pattern))
+const rejects = (fn: () => unknown, pattern: RegExp) => assert.throws(fn, (e: unknown) => (e as { status?: number }).status === 400 && pattern.test((e as Error).message), String(pattern))
 
 test('code-running BPMN constructs are rejected', () => {
-  const cases = [
+  const cases: Array<[string, RegExp]> = [
     ['<scriptTask id="s" scriptFormat="groovy"><script>Runtime.exec("x")</script></scriptTask>', /scriptTask/],
     ['<serviceTask id="j" flowable:class="org.Evil"/>', /class/],
     ['<serviceTask id="j" flowable:delegateExpression="${bean}"/>', /delegateExpression/],
@@ -137,7 +138,7 @@ test('a timer is only allowed on a boundary event', () => {
 })
 
 test('lookups name only registered views and their own columns', () => {
-  const lookup = (spec) => bpmn('', { objects: `<dataObject id="lookup_2_x" name="lookup_2_x"><extensionElements><flowable:value>${spec}</flowable:value></extensionElements></dataObject>` })
+  const lookup = (spec: string) => bpmn('', { objects: `<dataObject id="lookup_2_x" name="lookup_2_x"><extensionElements><flowable:value>${spec}</flowable:value></extensionElements></dataObject>` })
   rejects(() => validateBpmn(lookup('constructor:student_id=initiator'), SOURCES), /"constructor" chưa đăng ký/)
   rejects(() => validateBpmn(lookup('students:constructor=initiator'), SOURCES), /không có cột "constructor"/)
 })
@@ -147,7 +148,7 @@ test('text and Flowable elements are read the way Flowable reads them', () => {
   rejects(() => validateBpmn(bpmn('<sequenceFlow id="x" sourceRef="gw" targetRef="end-rejected"><conditionExpression xsi:type="tFormalExpression">$<!-- -->{execution.getEngineServices() == 1}</conditionExpression></sequenceFlow>'), SOURCES), /chia cắt/)
   // For a data object Flowable keeps only the last piece of text ("dieuKien").
   rejects(() => validateBpmn(bpmn('').replace('<flowable:value>thu_dieuKien', '<flowable:value>thu_<![CDATA[dieuKien]]>'), SOURCES), /chia cắt/)
-  // Flowable ignores a nested <flowable:value> and takes the top-level one; bpmn.js would read the nested one.
+  // Flowable ignores a nested <flowable:value> and takes the top-level one; bpmn.ts would read the nested one.
   rejects(() => validateBpmn(bpmn('').replace('<flowable:value>students:student_id=initiator', '<flowable:formProperty id="z"><flowable:value>students:student_id=initiator</flowable:value></flowable:formProperty><flowable:value>documents:secret=initiator'), SOURCES), /vị trí/)
   // Flowable keeps the last <flowable:string> of a field; the first is the one checked and pinned.
   rejects(() => validateBpmn(bpmn('').replace('<flowable:string>thu_dieuKien</flowable:string>', '<flowable:string>thu_dieuKien</flowable:string><flowable:string>khac_bang</flowable:string>'), SOURCES), /decisionTableReferenceKey/)
@@ -162,7 +163,7 @@ test('malformed definitions are 400s, not crashes', () => {
   rejects(() => validateDmn(goodDmn.replace(/<inputExpression[^]*?<\/inputExpression>/, ''), ctx), /đầu vào ""/)
   rejects(() => validateDmn(goodDmn.replace('<decision id="thu_dieuKien"', '<decision'), ctx), /Khóa DMN ""/)
   const many = Array.from({ length: 12 }, (_, i) => `<scriptTask id="s${i}"/>`).join('')
-  assert.throws(() => validateBpmn(bpmn(many), SOURCES), (e) => e.status === 400 && e.message.split('; ').length === 10)
+  assert.throws(() => validateBpmn(bpmn(many), SOURCES), (e: unknown) => (e as { status?: number }).status === 400 && (e as Error).message.split('; ').length === 10)
 })
 
 // Flowable wraps DMN input text in #{…}: a field id or input text that is not a plain name is a JUEL call.
@@ -177,7 +178,7 @@ test('form field ids and DMN input names are plain identifiers', () => {
   }
 })
 
-const firstDmn = (outputs) => `<?xml version="1.0" encoding="UTF-8"?>
+const firstDmn = (outputs: string[]) => `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="d" name="d" namespace="https://placetflow.local/dmn">
   <decision id="thu_dieuKien" name="Cấp duyệt"><decisionTable id="t" hitPolicy="FIRST">
     <input id="i0"><inputExpression id="e0" typeRef="boolean"><text>sv_found</text></inputExpression></input>
@@ -192,7 +193,7 @@ test('DMN outputs cannot overwrite process variables', () => {
   for (const name of ['initiator', 'documentTemplate', 'sv_status', 'decision', 'sv_khac', 'a.b', 'thu_dieuKien__abcd1234']) {
     rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [firstDmn([name])] }, SOURCES), new RegExp(`tên kết quả "${name.replace('.', '\\.')}"`))
   }
-  assert.throws(() => validateDmn(firstDmn(['capDuyet']), { inputs: new Set(['sv_found']), lookupNames: [] }), /taken/)
+  assert.throws(() => validateDmn(firstDmn(['capDuyet']), { inputs: new Set(['sv_found']), lookupNames: [] } as unknown as Parameters<typeof validateDmn>[1]), /taken/)
 })
 
 test('deep nesting is refused before any per-level work', () => {
@@ -210,7 +211,7 @@ const CB = '<dataObject id="lookup_2_cb" name="lookup_2_cb"><extensionElements><
 
 test('candidate groups come only from looked-up columns that the source marks as approval groups', () => {
   rejects(() => validateBpmn(bpmn('<userTask id="u" flowable:candidateGroups="${sv_faculty}"/>'), SOURCES), /cột "faculty" của nguồn "students" không được đánh dấu là nhóm duyệt/)
-  const cb = (col) => bpmn(`<userTask id="u" flowable:candidateGroups="\${cb_${col}}"/>`, { objects: CB })
+  const cb = (col: string) => bpmn(`<userTask id="u" flowable:candidateGroups="\${cb_${col}}"/>`, { objects: CB })
   validateBpmn(cb('nhom_truong_don_vi'), SOURCES)
   rejects(() => validateBpmn(cb('ho_ten'), SOURCES), /cột "ho_ten" của nguồn "can_bo" không được đánh dấu là nhóm duyệt/)
   // a source registered without cot_nhom_duyet names no approvers
@@ -243,7 +244,7 @@ test('attribute and table-setting gaps', () => {
 })
 
 test('goiYMuc gives a hint per form field, one "id = hint" line each', () => {
-  const hints = (value) => bpmn('', { objects: `<dataObject id="goiYMuc" name="goiYMuc"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>` })
+  const hints = (value: string) => bpmn('', { objects: `<dataObject id="goiYMuc" name="goiYMuc"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>` })
   assert.equal(validateBpmn(hints('\n  title = Tên ngắn của việc\n  note = Ghi rõ thời hạn\n'), SOURCES).key, 'thu-nghiem')
   assert.equal(validateBpmn(hints(`title = ${'x'.repeat(200)}`), SOURCES).key, 'thu-nghiem')
   rejects(() => validateBpmn(hints('title Tên ngắn'), SOURCES), /goiYMuc: dòng "title Tên ngắn" phải có dạng mã_trường = gợi ý/)
@@ -254,8 +255,8 @@ test('goiYMuc gives a hint per form field, one "id = hint" line each', () => {
 })
 
 test('a process may declare its description, owning office and managing groups', () => {
-  const data = (id, value) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
-  const meta = (moTa, phongBan, quanLyNhom) => bpmn('', { objects: data('moTa', moTa) + data('phongBan', phongBan) + data('quanLyNhom', quanLyNhom) })
+  const data = (id: string, value: string) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const meta = (moTa: string, phongBan: string, quanLyNhom: string) => bpmn('', { objects: data('moTa', moTa) + data('phongBan', phongBan) + data('quanLyNhom', quanLyNhom) })
   assert.equal(validateBpmn(meta('Mô tả ngắn', 'Phòng Đào tạo', 'ctsv,phong-dao-tao'), SOURCES).key, 'thu-nghiem')
   assert.equal(validateBpmn(meta('x'.repeat(300), 'y'.repeat(80), 'ctsv'), SOURCES).key, 'thu-nghiem')
   rejects(() => validateBpmn(meta('x'.repeat(301), 'Phòng Đào tạo', 'ctsv'), SOURCES), /moTa tối đa 300 ký tự/)
@@ -283,9 +284,9 @@ test('every bundled process package passes the validator', () => {
 })
 
 test('a form field or DMN output cannot reuse the id of a declared data object', () => {
-  const data = (id, value) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const data = (id: string, value: string) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
   const objects = data('moTa', 'Mô tả') + data('phongBan', 'Phòng Đào tạo') + data('quanLyNhom', 'ctsv')
-  const withField = (id, opts = { objects }) => bpmn('', opts).replace('<flowable:formProperty id="note"', `<flowable:formProperty id="${id}" name="x" type="string"/><flowable:formProperty id="note"`)
+  const withField = (id: string, opts: { objects?: string } = { objects }) => bpmn('', opts).replace('<flowable:formProperty id="note"', `<flowable:formProperty id="${id}" name="x" type="string"/><flowable:formProperty id="note"`)
   for (const id of ['moTa', 'phongBan', 'quanLyNhom']) {
     rejects(() => validateBpmn(withField(id), SOURCES), new RegExp(`Trường "${id}" trùng mã dataObject`))
     rejects(() => validatePackage({ bpmn: bpmn('', { objects }), dmns: [firstDmn([id])] }, SOURCES), new RegExp(`tên kết quả "${id}"`))
@@ -297,8 +298,8 @@ test('a form field or DMN output cannot reuse the id of a declared data object',
 })
 
 test('description and office lengths count characters as written (NFC code points), not UTF-16 units', () => {
-  const data = (id, value) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
-  const meta = (moTa, phongBan) => bpmn('', { objects: data('moTa', moTa) + data('phongBan', phongBan) })
+  const data = (id: string, value: string) => `<dataObject id="${id}" name="${id}"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const meta = (moTa: string, phongBan: string) => bpmn('', { objects: data('moTa', moTa) + data('phongBan', phongBan) })
   const decomposed = 'ệ'.normalize('NFD') // 3 code points, 1 character
   assert.equal(validateBpmn(meta(decomposed.repeat(300), decomposed.repeat(80)), SOURCES).key, 'thu-nghiem')
   assert.equal(validateBpmn(meta('😀'.repeat(300), '😀'.repeat(80)), SOURCES).key, 'thu-nghiem')
@@ -306,10 +307,10 @@ test('description and office lengths count characters as written (NFC code point
   rejects(() => validateBpmn(meta('Mô tả', '😀'.repeat(81)), SOURCES), /phongBan tối đa 80 ký tự/)
 })
 
-const obj = (id, value) => `<dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+const obj = (id: string, value: string) => `<dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
 const SCREEN = '<serviceTask id="screen" flowable:type="external-worker" flowable:topic="ai-screen"/>'
 const criteria = obj('screeningCriteria', 'Nhóm một')
-const withForm = (fields) => bpmn(SCREEN, { objects: criteria + fields }).replace('<flowable:formProperty id="note" name="Ghi chú" type="string"/>',
+const withForm = (fields: string) => bpmn(SCREEN, { objects: criteria + fields }).replace('<flowable:formProperty id="note" name="Ghi chú" type="string"/>',
   '<flowable:formProperty id="note" name="Ghi chú" type="string"/><flowable:formProperty id="attachment" name="Tệp" type="string"/>')
 
 test('a screening declaration passes when what it names exists', () => {
@@ -325,7 +326,7 @@ test('a form field cannot overwrite the screening declaration', () => {
 })
 
 test('screening declarations with a mistake are refused', () => {
-  const cases = [
+  const cases: Array<[string, RegExp]> = [
     [bpmn(SCREEN, { objects: obj('screeningCriteria', '  ') }), /screeningCriteria không được để trống/],
     [bpmn(SCREEN, { objects: obj('screeningCriteria', 'x'.repeat(2001)) }), /screeningCriteria tối đa 2000/],
     [bpmn(SCREEN, { objects: criteria + obj('screeningNormal', 'x'.repeat(1001)) }), /screeningNormal tối đa 1000/],
@@ -369,7 +370,7 @@ test('placetflow:spec is refused when repeated, with attributes or children, or 
   rejects(() => validateBpmn(bpmn('').replace('<process ', '<placetflow:spec xmlns:placetflow="https://placetflow.local/spec">x</placetflow:spec><process '), SOURCES), /Phần tử không được phép/)
 })
 
-const FORM = (id) => `<startEvent id="s2"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></startEvent>`
+const FORM = (id: string) => `<startEvent id="s2"><extensionElements><flowable:formProperty id="${id}" name="x" type="string"/></extensionElements></startEvent>`
 
 test('a field named like a JUEL word is refused and note is accepted', () => {
   for (const id of ['le', 'ne', 'eq', 'lt', 'gt', 'ge', 'div', 'mod', 'and', 'or', 'not', 'empty', 'null', 'true', 'false', 'instanceof']) {
@@ -398,7 +399,7 @@ test('a nhap_ decision key is refused on a package, with no draft exception, and
   const hex = 'a'.repeat(32)
   rejects(() => validatePackage({ bpmn: bpmn(''), dmns: [goodDmn, goodDmn.replace('id="thu_dieuKien"', 'id="nhap_kho"')] }, SOURCES), /nhap_/)
   const context = validateBpmn(bpmn(''), SOURCES)
-  const draft = (key) => goodDmn.replace('id="thu_dieuKien"', `id="${key}"`)
+  const draft = (key: string) => goodDmn.replace('id="thu_dieuKien"', `id="${key}"`)
   assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_dieuKien`), context).keys, [`nhap_${hex}_dieuKien`])
   assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_capDuyet`), context).keys, [`nhap_${hex}_capDuyet`])
   for (const key of ['thu_dieuKien', 'nhap_kho', `nhap_${hex}_khac`, `nhap_${'a'.repeat(31)}_dieuKien`, `nhap_${'A'.repeat(32)}_dieuKien`]) {
@@ -426,9 +427,9 @@ test('one attribute written twice through two prefixes is refused in either orde
 
 test('an element id used twice in a process is refused by name, and once per id', () => {
   const twice = bpmn('<sequenceFlow id="f4" sourceRef="gw" targetRef="end-rejected"/><endEvent id="end-rejected"/><endEvent id="end-rejected"/>')
-  assert.throws(() => validateBpmn(twice, SOURCES), (e) => {
-    assert.match(e.message, /Mã phần tử "f4" bị dùng nhiều lần/)
-    assert.equal(e.message.match(/"end-rejected" bị dùng nhiều lần/g).length, 1)
+  assert.throws(() => validateBpmn(twice, SOURCES), (e: unknown) => {
+    assert.match((e as Error).message, /Mã phần tử "f4" bị dùng nhiều lần/)
+    assert.equal((e as Error).message.match(/"end-rejected" bị dùng nhiều lần/g)!.length, 1)
     return true
   })
 })
@@ -446,9 +447,9 @@ test('a nhap_ decision key is refused whatever its case', () => {
   }
 })
 
-// issuing.js reads these as an approval or an audit note, so a table must not write them even if no form declares them.
+// issuing.ts reads these as an approval or an audit note, so a table must not write them even if no form declares them.
 test('a DMN output cannot be named as an approval field, even with no form declaring it', () => {
-  const context = { inputs: new Set(['sv_found', 'sv_status']), lookupNames: [], taken: new Set() }
+  const context = { inputs: new Set(['sv_found', 'sv_status']), lookupNames: [], taken: new Set<string>() }
   assert.doesNotThrow(() => validateDmn(firstDmn(['ketQuaKhac']), context))
   for (const name of ['decision', 'comment', 'exceptionNote']) rejects(() => validateDmn(firstDmn([name]), context), new RegExp(`tên kết quả "${name}"`))
 })
@@ -461,7 +462,7 @@ const EXPECTED_REFUSALS = {
   dmnColumn: 'DMN thu_dieuKien: đầu vào "sv_khongCo" không có (chỉ dùng trường bắt buộc của form, initiator hoặc cột tra cứu)',
 }
 test('upload refusals keep their exact messages', () => {
-  const message = (fn) => { try { fn(); return null } catch (e) { return e.message } }
+  const message = (fn: () => unknown) => { try { fn(); return null } catch (e) { return (e as Error).message } }
   const missingSource = bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator')
   const missingColumn = bpmn('<userTask id="lead" name="Lãnh đạo" flowable:candidateGroups="${sv_khongCo}"/>')
   const missingTemplate = bpmn('', { objects: '<dataObject id="documentTemplate" name="documentTemplate"><extensionElements><flowable:value>tu-che</flowable:value></extensionElements></dataObject>' })
@@ -474,8 +475,8 @@ test('upload refusals keep their exact messages', () => {
   assert.deepEqual(snapshot, EXPECTED_REFUSALS)
 })
 
-const pkg = (b, dmns = [goodDmn]) => ({ bpmn: b, dmns })
-const refsOf = (p) => checkReferences(p, SOURCES).map(({ message, ...r }) => r)
+const pkg = (b: string, dmns = [goodDmn]): ProcessPackageInput => ({ bpmn: b, dmns })
+const refsOf = (p: ProcessPackageInput) => checkReferences(p, SOURCES).map(({ message, ...r }) => r)
 
 test('a valid package has no language problem and no unresolved reference', () => {
   assert.deepEqual(checkLanguage(pkg(bpmn('')), SOURCES), [])
@@ -527,7 +528,7 @@ test('3c: a user task that declares comment or exceptionNote must declare decisi
 })
 
 test('3d: a personal source is keyed by the sender or by a column of a lookup keyed from the sender', () => {
-  const lookup = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const lookup = (n: number, name: string, value: string) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
   rejects(() => validateBpmn(bpmn('', { objects: lookup(2, 'cb', 'can_bo:ma_cb=title') }), SOURCES), /dữ liệu cá nhân/)
   assert.doesNotThrow(() => validateBpmn(bpmn('', { objects: lookup(2, 'hp', 'hoc_phan:ma_hp=title') }), SOURCES))
   assert.doesNotThrow(() => validateBpmn(bpmn('', { objects: lookup(2, 'cb', 'can_bo:ma_cb=sv_student_id') }), SOURCES))
@@ -546,7 +547,7 @@ test('#6: text annotations and associations are allowed directly under the proce
 test('a draft key may also be nhap_<32 hex>_t<1-9>', () => {
   const hex = 'a'.repeat(32)
   const context = validateBpmn(bpmn(''), SOURCES)
-  const draft = (key) => goodDmn.replace('id="thu_dieuKien"', `id="${key}"`)
+  const draft = (key: string) => goodDmn.replace('id="thu_dieuKien"', `id="${key}"`)
   assert.deepEqual(validateDraftDmn(draft(`nhap_${hex}_t1`), context).keys, [`nhap_${hex}_t1`])
   rejects(() => validateDraftDmn(draft(`nhap_${hex}_t0`), context), /chạy thử/)
   rejects(() => validateDraftDmn(draft(`nhap_${hex}_t10`), context), /chạy thử/)
@@ -557,14 +558,14 @@ test('an element named like an Object.prototype key is refused with 400, not a T
 })
 
 test('3d: a sender chain through an unregistered source is a reference, not a language problem', () => {
-  const lookup = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+  const lookup = (n: number, name: string, value: string) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
   const pkg = { bpmn: bpmn('', { objects: lookup(2, 'kc', 'khong_co:student_id=initiator') + lookup(3, 'cb', 'can_bo:ma_cb=kc_student_id') }), dmns: [goodDmn] }
   assert.ok(!checkLanguage(pkg, SOURCES).some((m) => /dữ liệu cá nhân/.test(m)))
   assert.ok(checkReferences(pkg, SOURCES).some((r) => r.kind === 'source' && r.value === 'khong_co'))
   rejects(() => validatePackage(pkg, SOURCES), /khong_co/)
 })
 
-const lookupObj = (n, name, value) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
+const lookupObj = (n: number, name: string, value: string) => `<dataObject id="lookup_${n}_${name}" name="lookup_${n}_${name}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${value}</flowable:value></extensionElements></dataObject>`
 
 test('reference position key: a registered view without the key column', () => {
   const p = pkg(bpmn('', { objects: lookupObj(2, 'cb', 'can_bo:khong_co=initiator') }))
@@ -598,7 +599,7 @@ test('reference position entry: a DMN entry comparing with a missing column', ()
 test('a reference message is the text validatePackage refuses with', () => {
   const p = pkg(bpmn('').replace('students:student_id=initiator', 'khong_co:student_id=initiator'))
   const [first] = checkReferences(p, SOURCES)
-  assert.throws(() => validatePackage(p, SOURCES), (e) => e.message.split('; ').includes(first.message))
+  assert.throws(() => validatePackage(p, SOURCES), (e: unknown) => (e as Error).message.split('; ').includes(first.message))
 })
 
 test('3d: a sender chain through a missing column is a reference, whether the sender lookup source exists or not', () => {
@@ -618,7 +619,7 @@ test('3d: a chain rooted in a start field keeps the personal-data problem even t
 })
 
 test('a sender chain through an unresolved link stays rooted three deep', () => {
-  const chain = (a, b) => pkg(bpmn('', { objects: [lookupObj(2, 'a', a), lookupObj(3, 'b', b), lookupObj(4, 'c', 'can_bo:ma_cb=b_ma_cb')].join('') }))
+  const chain = (a: string, b: string) => pkg(bpmn('', { objects: [lookupObj(2, 'a', a), lookupObj(3, 'b', b), lookupObj(4, 'c', 'can_bo:ma_cb=b_ma_cb')].join('') }))
   const p = chain('khong_co:x=initiator', 'can_bo:ma_cb=a_x')
   assert.deepEqual(checkLanguage(p, SOURCES), [])
   assert.ok(checkReferences(p, SOURCES).some((r) => r.kind === 'source' && r.lookup === 'a'))
@@ -634,7 +635,7 @@ test('an uploaded process may not take the key of a system process', () => {
 // Output values (spec 2026-11-09-output-values)
 const vctx = validateBpmn(bpmn(''), SOURCES)
 const DX = 'https://placetflow.local/values'
-const valuesDmn = ({ values, list = '', entries = ['"a"', '"b"'], inputs = ['sv_found'], type = 'string', open = '' }) => `<?xml version="1.0" encoding="UTF-8"?>
+const valuesDmn = ({ values, list = '', entries = ['"a"', '"b"'], inputs = ['sv_found'], type = 'string', open = '' }: { values?: string; list?: string; entries?: string[]; inputs?: string[]; type?: string; open?: string }) => `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:placetflow="${DX}" id="d" name="d" namespace="https://placetflow.local/dmn">
   <decision id="thu_dieuKien" name="x"><decisionTable id="t" hitPolicy="FIRST">
     ${inputs.map((v, i) => `<input id="i${i}"><inputExpression id="e${i}" typeRef="string"><text>${v}</text></inputExpression></input>`).join('')}
@@ -671,7 +672,7 @@ test('a data value names a bare variable only when the table reads it, and only 
 })
 
 test('value codes follow the grammar of their source, and rows return only listed values', () => {
-  const one = (from, code, extra = '') => valuesDmn({ values: `<placetflow:value from="${from}" code="${code}" label="x"${extra}/>`, entries: [`"${code}"`, '""'] })
+  const one = (from: string, code: string, extra = '') => valuesDmn({ values: `<placetflow:value from="${from}" code="${code}" label="x"${extra}/>`, entries: [`"${code}"`, '""'] })
   assert.doesNotThrow(() => validateDmn(one('custom', 'truong-phong'), vctx))
   rejects(() => validateDmn(one('custom', 'A.B'), vctx), /không hợp lệ/)
   rejects(() => validateDmn(one('custom', 'a--b'), vctx), /không hợp lệ/)
@@ -689,7 +690,7 @@ test('value codes follow the grammar of their source, and rows return only liste
 test('an approval group ${name} may name an eligible output and nothing else', () => {
   const good = '<placetflow:value from="group" code="ban-giam-doc" label="BGD"/><placetflow:value from="group" code="truong-khoa" label="TK"/>'
   const body = '<userTask id="u2" flowable:candidateGroups="${cap}"/>'
-  const ctxOf = (dmnXml) => ({ bpmn: bpmn(body, { objects: CB }), dmns: [goodDmn, dmnXml.replace('thu_dieuKien', 'thu_cap')] })
+  const ctxOf = (dmnXml: string) => ({ bpmn: bpmn(body, { objects: CB }), dmns: [goodDmn, dmnXml.replace('thu_dieuKien', 'thu_cap')] })
   const eligible = valuesDmn({ values: good, list: '"ban-giam-doc","truong-khoa"', entries: ['"ban-giam-doc"', '"truong-khoa"'] })
   assert.ok(approverOutputs([eligible]).has('cap'))
   // thu_cap is not used by any step; only the group source is under test.
@@ -728,14 +729,14 @@ test('an approver output name declared twice, in one table or across files, or i
 })
 
 test('value names, codes and counts follow the canvas shape limits', () => {
-  const one = (extra, type = 'string', cells = ['"a"', '"a"']) => valuesDmn({ type, values: `<placetflow:value from="custom" code="${type === 'string' ? 'a' : '1'}"${extra}/>`, entries: cells })
+  const one = (extra: string, type = 'string', cells = ['"a"', '"a"']) => valuesDmn({ type, values: `<placetflow:value from="custom" code="${type === 'string' ? 'a' : '1'}"${extra}/>`, entries: cells })
   assert.doesNotThrow(() => validateDmn(one(' label="A"'), vctx))
   for (const bad of [' label="${x}"', ' label="e&#769;"', ' label="a&#1;b"', ` label="${'x'.repeat(201)}"`, '']) rejects(() => validateDmn(one(bad), vctx), /tên giá trị của kết quả "cap" không hợp lệ/)
   assert.doesNotThrow(() => validateDmn(one('', 'number', ['1', '1']), vctx))
   rejects(() => validateDmn(valuesDmn({ values: '<placetflow:value from="custom" code="a" label="A"/><placetflow:value from="custom" code="a" label="B"/>' }), vctx), /có giá trị trùng mã/)
   const many = Array.from({ length: 51 }, (_, i) => `<placetflow:value from="custom" code="c${i}" label="C"/>`).join('')
   rejects(() => validateDmn(valuesDmn({ values: many, entries: ['"c1"', '"c1"'] }), vctx), /có quá 50 giá trị/)
-  const tf = (c) => c.map((x) => `<placetflow:value from="custom" code="${x}"/>`).join('')
+  const tf = (c: string[]) => c.map((x) => `<placetflow:value from="custom" code="${x}"/>`).join('')
   assert.doesNotThrow(() => validateDmn(valuesDmn({ type: 'boolean', values: tf(['true', 'false']), entries: ['true', 'false'] }), vctx))
   rejects(() => validateDmn(valuesDmn({ type: 'boolean', values: tf(['true']), entries: ['true', 'true'] }), vctx), /đúng\/sai "cap" phải có đúng hai giá trị/)
 })
@@ -769,7 +770,7 @@ const WRITE_TASK = '<serviceTask id="write1" flowable:type="external-worker" flo
 const WRITE_DECL = obj('ghi_write1', JSON.stringify({ view: 'mh_ncc', op: 'them', key: { column: 'ma_ncc', from: 'note' }, fields: [{ column: 'ten', from: 'title' }] }))
 const MH = { ...SOURCES, mh_ncc: { view: 'mh_ncc', nhan: 'Nhà cung cấp', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [], cot: { ma_ncc: { kieu: 'text', thu_tu: 1 }, ten: { kieu: 'text', thu_tu: 2 } } } }
 // where: after the approval (gw → write1 → end-approved), before it (start → write1 → lookup) or on the refusal (gw → write1 → end-rejected).
-const withWriteAt = (where, objects = WRITE_DECL) => {
+const withWriteAt = (where: 'afterApproval' | 'beforeApproval' | 'onRefusal', objects = WRITE_DECL) => {
   const at = { afterApproval: ['f5', 'end-approved'], beforeApproval: ['f1', 'lookup'], onRefusal: ['f6', 'end-rejected'] }[where]
   return bpmn(`${WRITE_TASK}<sequenceFlow id="fw" sourceRef="write1" targetRef="${at[1]}"/>`, { objects })
     .replace(new RegExp(`(<sequenceFlow id="${at[0]}" sourceRef="[^"]+" targetRef=")${at[1]}"`), '$1write1"')
@@ -792,12 +793,12 @@ test('a form field may not take a canvas write block\'s declaration name; "ghi_c
 })
 
 // Plugin blocks: a plugin topic and its plugin_<task> declaration pass only for an enabled plugin.
-const PLUGIN = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8'))
-const PLUGINS = new Map([['plugin.mst-check.v1', PLUGIN]])
-const decl = (o = {}, task = 'px') => `<dataObject id="plugin_${task}" name="plugin_${task}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${
+const PLUGIN = JSON.parse(readFileSync(new URL('../../plugins/__tests__/fixtures/mst-check.json', import.meta.url), 'utf8')) as PluginManifest
+const PLUGINS = new Map<string, PluginManifest>([['plugin.mst-check.v1', PLUGIN]])
+const decl = (o: Record<string, unknown> = {}, task = 'px') => `<dataObject id="plugin_${task}" name="plugin_${task}" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${
   JSON.stringify({ plugin: 'mst-check', major: 1, config: {}, inputs: { taxCode: 'title' }, ...o }).replace(/"/g, '&quot;')}</flowable:value></extensionElements></dataObject>`
 const ptask = (topic = 'plugin.mst-check.v1', id = 'px') => `<serviceTask id="${id}" flowable:type="external-worker" flowable:topic="${topic}"/>`
-const plug = (body, objects, plugins = PLUGINS) => () => validateBpmn(bpmn(body, { objects }), SOURCES, undefined, undefined, plugins)
+const plug = (body: string, objects?: string, plugins = PLUGINS) => () => validateBpmn(bpmn(body, { objects }), SOURCES, undefined, undefined, plugins)
 
 test('a plugin topic and its declaration pass only for an enabled plugin', () => {
   assert.doesNotThrow(plug(ptask(), decl()))

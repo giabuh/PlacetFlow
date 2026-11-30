@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
@@ -41,7 +40,7 @@ test('GoiYTroLy loading state shows 4 pulsing "đang đọc…" chips', async ()
 })
 
 test('clicking a chip toggles its popover with evidence formatted as "A › B › C"', async () => {
-  const page = await mountSfc('features/tro-ly/GoiYTroLy.vue', { goiY: GOI_Y, loading: false })
+  const page = await mountSfc('features/tro-ly/GoiYTroLy.vue', { goiY: GOI_Y, loading: false } as Parameters<typeof mountSfc>[1]) as Awaited<ReturnType<typeof mountSfc>> & { unmount: () => void }
   assert.equal(page.text.includes('Hồ sơ này › Thiết bị › trung vị 70 tr của 3 khoản'), false)
   await page.press('Giá +14% so với thường lệ')
   assert.equal(page.text.includes('Hồ sơ này › Thiết bị › trung vị 70 tr của 3 khoản'), true)

@@ -1,17 +1,17 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The buttons under one finding: its quick fix (by real action name, plus deploy permission consequence paired beside it when permissions change) and, for a warning the person may accept, "Đã hiểu". -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed } from 'vue'
+import { computed, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
 import { ACK_CODES, ackKey, browserFix } from '../model/fixes.ts'
 import { fixImpact } from '../model/finding-guide.ts'
+import type { CanvasCatalog, CanvasFinding, CanvasGraph } from '../model/types.ts'
 
 const props = defineProps({
-  finding: { type: Object, required: true },
-  graph: { type: Object, default: null },
-  userRoles: { type: Array, default: () => [] },
-  catalog: { type: Object, default: () => ({ roles: [] }) },
+  finding: { type: Object as PropType<CanvasFinding>, required: true },
+  graph: { type: Object as PropType<CanvasGraph | null>, default: null },
+  userRoles: { type: Array as PropType<string[]>, default: () => [] },
+  catalog: { type: Object as PropType<CanvasCatalog>, default: () => ({ roles: [] }) },
   idPrefix: { type: String, default: 'fx' },
   // Optional override for callers that explicitly want a custom label; default shows the real action label.
   fixLabel: { type: String, default: '' },

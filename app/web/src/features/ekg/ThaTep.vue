@@ -2,8 +2,8 @@
 <!-- Drop a department's CSV (Liên thông mức 1): the server reads it and answers what would change, nothing is stored until
      the button. `nguon` is the source a new version is for; without it the file becomes a new source of one of `donVi`. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, inject } from 'vue'
+import { ref, computed, inject, type PropType } from 'vue'
+import type { LienThongCuaToiResponse, TepPreviewResponse, TepUploadResponse } from '../../../../server/ekg/types.ts'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
 import { number } from '../../core/format.ts'
@@ -17,20 +17,23 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
-const props = defineProps({ nguon: Object, donVi: { type: Array, default: () => [] }, busy: String })
+type MineSource = LienThongCuaToiResponse['nguon'][number]
+type DonViOption = LienThongCuaToiResponse['donVi'][number]
+
+const props = defineProps({ nguon: Object as PropType<MineSource | null>, donVi: { type: Array as PropType<DonViOption[]>, default: () => [] }, busy: String })
 const emit = defineEmits(['xong', 'huy'])
-const run = inject(RUN)
+const run = inject(RUN)!
 
 const fileName = ref('')
 const csv = ref('')
-const preview = ref(null)
+const preview = ref<TepPreviewResponse | null>(null)
 const problem = ref('')
 const ten = ref('')
 const unit = ref(props.donVi.length === 1 ? props.donVi[0].code : '')
 const unitOptions = computed(() => [{ value: '', label: `Chọn ${t('donVi')}`, disabled: true }, ...props.donVi.map((u) => ({ value: u.code, label: u.name }))])
 const blocked = computed(() => !csv.value || !!problem.value || !!preview.value?.problems.length || (!props.nguon && (!ten.value.trim() || !unit.value)))
 
-async function take(file) {
+async function take(file: File | undefined) {
   if (!file) return
   fileName.value = file.name
   preview.value = null
@@ -40,23 +43,23 @@ async function take(file) {
   const text = await file.text()
   await run('Đang đọc tệp…', async () => {
     try {
-      preview.value = await api('/lien-thong/tep/xem-truoc', { method: 'POST', body: { slug: props.nguon?.slug, csv: text } })
+      preview.value = await api<TepPreviewResponse>('/lien-thong/tep/xem-truoc', { method: 'POST', body: { slug: props.nguon?.slug, csv: text } })
       csv.value = text
       if (!props.nguon && !ten.value) ten.value = file.name.replace(/\.csv$/i, '')
     } catch (e) {
-      problem.value = e.message
+      problem.value = (e as Error).message
     }
   })
 }
-const pick = (e) => take(e.target.files?.[0])
-const drop = (e) => take(e.dataTransfer?.files?.[0])
+const pick = (e: Event) => take((e.target as HTMLInputElement).files?.[0])
+const drop = (e: DragEvent) => take(e.dataTransfer?.files?.[0])
 
 const send = () => run('Đang lưu dữ liệu…', async () => {
-  let saved
+  let saved: TepUploadResponse
   try {
-    saved = await api('/lien-thong/tep', { method: 'POST', body: props.nguon ? { slug: props.nguon.slug, csv: csv.value } : { ten: ten.value.trim(), don_vi: unit.value, csv: csv.value } })
+    saved = await api<TepUploadResponse>('/lien-thong/tep', { method: 'POST', body: props.nguon ? { slug: props.nguon.slug, csv: csv.value } : { ten: ten.value.trim(), don_vi: unit.value, csv: csv.value } })
   } catch (e) {
-    problem.value = e.message
+    problem.value = (e as Error).message
     return
   }
   toast(props.nguon

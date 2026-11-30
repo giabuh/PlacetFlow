@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Spec 5 (C3) through the real app with a fake gateway: who sees what, the item shape, and the 409 cases of "luat".
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
+import type { BaiHocListResponse, Lesson, LessonSourceRow, LessonStartField, LessonStateRow } from '../types.ts'
 
-const bpmn = (objects, body = '') => `<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">` +
+const bpmn = (objects: Record<string, string>, body = '') => `<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">` +
   Object.entries(objects).map(([id, v]) => `<dataObject id="${id}"><extensionElements><flowable:value>${v}</flowable:value></extensionElements></dataObject>`).join('') + `${body}</process></definitions>`
 // A review step of a fixed group: who holds the group reads the process's lessons (Vướng mắc).
-const review = (group) => `<userTask id="r" flowable:candidateGroups="${group}"><extensionElements><flowable:formProperty id="decision" type="enum"/></extensionElements></userTask>`
+const review = (group: string) => `<userTask id="r" flowable:candidateGroups="${group}"><extensionElements><flowable:formProperty id="decision" type="enum"/></extensionElements></userTask>`
 const MUA = bpmn({ quanLyNhom: 'ban-giam-doc', screeningRule: 'muaSamDk', fieldMeanings: 'soTien=amount, donVi=unit, loaiChi=category' })
 const DEFS = [
   { id: 'mua-sam:3:9', key: 'mua-sam', name: 'Mua sắm', version: 3, xml: MUA },
@@ -17,25 +20,46 @@ const DEFS = [
   { id: 'tam-ung:1:2', key: 'tam-ung', name: 'Tạm ứng', version: 1, xml: bpmn({ quanLyNhom: 'nhom-khac' }, review('tp-ktoan')) },
   { id: 'xac-nhan-lien-thong:1:3', key: 'xac-nhan-lien-thong', name: 'Xác nhận', version: 1, xml: bpmn({}) },
 ]
-const dmn = (rows) => `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="muaSamDk"><decisionTable hitPolicy="COLLECT">` +
+const dmn = (rows: string) => `<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"><decision id="muaSamDk"><decisionTable hitPolicy="COLLECT">` +
   '<input><inputExpression><text>loaiChi</text></inputExpression></input><input><inputExpression><text>soTien</text></inputExpression></input><output name="reason"/>' +
   `${rows}</decisionTable></decision></definitions>`
 const ROW = '<rule><inputEntry><text>== &quot;thiet-bi&quot;</text></inputEntry><inputEntry><text>&gt;= 21000000</text></inputEntry><outputEntry><text>&quot;Thiết bị cần báo giá&quot;</text></outputEntry></rule>'
 
 const REASON = 'Thiết bị cần báo giá'
-const req = (key, extra = {}) => ({ key, unit: 'tc', unit_label: 'Phòng Tài chính', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: REASON }], ...extra })
-const ROWS = [req('Request:1'), req('Request:2'), req('Request:3'), req('Request:4', { amount: 26_000_000, reasons: [] }), req('Request:5', { amount: 30_000_000, reasons: [] })]
+const req = (key: string, extra: Partial<LessonSourceRow> = {}): LessonSourceRow => ({ key, unit: 'tc', unit_label: 'Phòng Tài chính', category: 'thiet-bi', amount: 25_000_000, at: '2026-05-01', reasons: [{ decision: 'tu-choi', reason: REASON }], ...extra })
+const ROWS: LessonSourceRow[] = [req('Request:1'), req('Request:2'), req('Request:3'), req('Request:4', { amount: 26_000_000, reasons: [] }), req('Request:5', { amount: 30_000_000, reasons: [] })]
 
-async function harness(t, { deXuatBaiHoc } = {}) {
-  const state = { rows: ROWS, states: [], dmn: dmn(''), saved: [], links: [], dmnFound: true, down: false }
-  const gw = async (_token, path, opts = {}) => {
+type SavedBaiHoc = {
+  quy_trinh: string
+  khoa: string
+  an?: boolean
+  luat?: LessonStateRow['luat']
+  phien_ban?: number
+  nguoi: string
+}
+
+type HarnessState = {
+  rows: LessonSourceRow[]
+  states: Array<LessonStateRow & { quy_trinh: string }>
+  dmn: string
+  saved: SavedBaiHoc[]
+  links: Array<{ type: string; group: string }>
+  dmnFound: boolean
+  down: boolean
+  optional?: string
+  nguon?: { tu: string; quy_trinh: string }
+}
+
+async function harness(t: TestContext, { deXuatBaiHoc }: { deXuatBaiHoc?: AppDeps['deXuatBaiHoc'] } = {}) {
+  const state: HarnessState = { rows: ROWS, states: [], dmn: dmn(''), saved: [], links: [], dmnFound: true, down: false }
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
     if (state.down && path.startsWith('/data/rpc/ekg_bai_hoc_nguon')) throw Object.assign(new HttpError(502, 'Nền tảng từ chối yêu cầu'), { detail: 'POST -> 500' })
-    let m
+    let m: RegExpExecArray | null
     if (path.startsWith('/workflow/repository/process-definitions?latest=true')) return { data: DEFS.filter((d) => !d.old) }
     m = /^\/workflow\/repository\/process-definitions\?key=([^&]*)&latest=true$/.exec(path)
-    if (m) return { data: DEFS.filter((d) => !d.old && d.key === decodeURIComponent(m[1])) }
+    if (m) return { data: DEFS.filter((d) => !d.old && d.key === decodeURIComponent(m![1])) }
     m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/resourcedata$/.exec(path)
-    if (m) return DEFS.find((d) => d.id === decodeURIComponent(m[1])).xml
+    if (m) return DEFS.find((d) => d.id === decodeURIComponent(m![1]))!.xml
     m = /^\/workflow\/repository\/process-definitions\/([^/?]+)\/identitylinks$/.exec(path)
     if (m) return state.links
     m = /^\/workflow\/repository\/process-definitions\/([^/?]+)$/.exec(path)
@@ -45,10 +69,10 @@ async function harness(t, { deXuatBaiHoc } = {}) {
     }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=muaSamDk&latest=true')) return { data: state.dmnFound ? [{ deploymentId: 'd1', resourceName: 'mua-sam.dmn' }] : [] }
     if (path === '/workflow-dmn/dmn-repository/deployments/d1/resourcedata/mua-sam.dmn') return state.dmn
-    if (path === '/data/rpc/ekg_bai_hoc_nguon') { state.nguon = opts.body.p; return state.rows }
+    if (path === '/data/rpc/ekg_bai_hoc_nguon') { state.nguon = (opts.body as { p: { tu: string; quy_trinh: string } }).p; return state.rows }
     if (path.startsWith('/data/bai_hoc?quy_trinh=eq.')) return state.states.filter((s) => path.endsWith(s.quy_trinh))
     if (path === '/data/rpc/bai_hoc_luu') {
-      const p = opts.body.p
+      const p = (opts.body as { p: SavedBaiHoc }).p
       state.saved.push(p)
       const old = state.states.find((s) => s.khoa === p.khoa)
       const row = { quy_trinh: p.quy_trinh, khoa: p.khoa, an: p.an ?? old?.an ?? false, luat: p.luat ?? old?.luat ?? null, phien_ban: p.phien_ban ?? old?.phien_ban ?? null, nguoi: p.nguoi, at: '2026-11-06T00:00:00Z' }
@@ -57,16 +81,16 @@ async function harness(t, { deXuatBaiHoc } = {}) {
     }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
-  const users = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'], reviewer: ['tp-ktoan', 'nhan-vien'] }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ...(deXuatBaiHoc && { deXuatBaiHoc }),
+  const users: Record<string, string[]> = { admin: ['quan-tri-quy-trinh', 'ban-giam-doc'], lonely: ['quan-tri-quy-trinh'], staff: ['nv-mkt'], reviewer: ['tp-ktoan', 'nhan-vien'] }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ...((deXuatBaiHoc && { deXuatBaiHoc }) as { deXuatBaiHoc?: AppDeps['deXuatBaiHoc'] }),
     ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header) => {
+    verifyUser: async (header: string | undefined) => {
       const who = /^Bearer (\w+)$/.exec(header ?? '')?.[1]
-      if (!users[who]) throw new HttpError(401, 'Chưa đăng nhập')
-      return { username: `u.${who}`, roles: users[who], token: who }
-    } })
+      if (!users[who!]) throw new HttpError(401, 'Chưa đăng nhập')
+      return { username: `u.${who}`, roles: users[who!], token: who! } as AuthUser
+    } } as AppDeps)
   t.after(() => app.close())
-  const call = (method, url, payload, as = 'admin') => app.inject({ method, url, headers: { authorization: `Bearer ${as}` }, ...(payload && { payload }) })
+  const call = (method: 'GET' | 'POST', url: string, payload?: unknown, as = 'admin') => app.inject({ method, url, headers: { authorization: `Bearer ${as}` }, ...((payload && { payload }) as { payload?: string | object }) })
   return { state, call }
 }
 
@@ -102,8 +126,8 @@ test('the page lists managed processes and the full item', async (t) => {
   assert.equal(body.quanTri, true)
   assert.deepEqual(body.fields, { category: 'loaiChi', amount: 'soTien' })
   assert.equal(body.reasonsTable, true)
-  assert.match(state.nguon.tu, /^\d{4}-\d{2}-\d{2}$/)
-  assert.equal(state.nguon.quy_trinh, 'mua-sam')
+  assert.match(state.nguon!.tu, /^\d{4}-\d{2}-\d{2}$/)
+  assert.equal(state.nguon!.quy_trinh, 'mua-sam')
   assert.deepEqual(body.items, [{
     ma: 'thiet bi can bao gia', text: REASON, count: 3, requests: 3, tuChoi: 3, boSung: 0,
     units: [{ code: 'tc', label: 'Phòng Tài chính', count: 3 }], categories: [{ id: 'thiet-bi', label: 'Thiết bị', count: 3 }],
@@ -147,7 +171,7 @@ test('luat: 409 for a wrong version and for a DMN without the row, 200 with it',
   assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD)).statusCode, 409)
   state.dmnFound = false
   assert.equal((await call('POST', '/api/bai-hoc/luat', GOOD)).statusCode, 409)
-  assert.deepEqual(state.saved, [])
+  assert.deepEqual(state.saved, [] as SavedBaiHoc[])
   state.dmnFound = true
   state.dmn = dmn(ROW)
   const ok = await call('POST', '/api/bai-hoc/luat', GOOD)
@@ -272,8 +296,8 @@ test('with two state rows a write goes to the newest, so hiding and the rule bot
 
 // K5: the change a lesson asks for is proposed for a process the administrator manages, with the form it may touch; nothing is written.
 test('de-xuat: the proposal gets the lesson and the writable start form; others 403 or 404; nothing is saved', async (t) => {
-  const asked = []
-  const deXuatBaiHoc = { deXuat: async (x) => (asked.push(x), { loai: 'sua_muc', muc: 'soTien', ten: 'Số tiền', batBuoc: false, goiY: 'Ghi đủ VAT', lyDo: 'x', boi: 'ai' }) }
+  const asked: Array<{ processName: string; lesson: Lesson; fields: LessonStartField[] }> = []
+  const deXuatBaiHoc = { deXuat: async (x: { processName: string; lesson: Lesson; fields: LessonStartField[] }) => (asked.push(x), { loai: 'sua_muc' as const, muc: 'soTien', ten: 'Số tiền', batBuoc: false, goiY: 'Ghi đủ VAT', lyDo: 'x', boi: 'ai' as const }) } as AppDeps['deXuatBaiHoc']
   const { state, call } = await harness(t, { deXuatBaiHoc })
   const res = await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'mua-sam', ma: GOOD.ma })
   assert.equal(res.statusCode, 200, res.body)
@@ -281,7 +305,7 @@ test('de-xuat: the proposal gets the lesson and the writable start form; others 
   assert.equal(asked[0].processName, 'Mua sắm')
   assert.equal(asked[0].lesson.text, REASON)
   assert.deepEqual(asked[0].fields.map((f) => f.id), ['soTien', 'loaiChi'])
-  assert.deepEqual(state.saved, [])
+  assert.deepEqual(state.saved, [] as SavedBaiHoc[])
   assert.equal((await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'mua-sam', ma: 'khong co' })).statusCode, 404)
   assert.equal((await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'tam-ung', ma: GOOD.ma })).statusCode, 404)
   assert.equal((await call('POST', '/api/bai-hoc/de-xuat', { quyTrinh: 'mua-sam' })).statusCode, 400)

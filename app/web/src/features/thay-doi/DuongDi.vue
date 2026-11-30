@@ -2,8 +2,8 @@
 <!-- Đường đi thực tế: the paths the requests of one version really took beside its design (GET /api/thay-doi/:key/duong-di).
      Shown on Hồ sơ đang chạy and on Tác động thay đổi. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed } from 'vue'
+import { computed, type PropType } from 'vue'
+import type { PathEdgeBase, ThayDoiDuongDiResponse } from '../../../../server/ekg/types.ts'
 import { t } from '../../core/terms.ts'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -11,7 +11,7 @@ import UiAlert from '../../ui/UiAlert.vue'
 import UiBarList from '../../ui/UiBarList.vue'
 import { pathSummary } from './thay-doi.ts'
 
-const props = defineProps({ paths: { type: Object, required: true } })
+const props = defineProps({ paths: { type: Object as PropType<ThayDoiDuongDiResponse>, required: true } })
 const pathCols = [
   { key: 'tuTen', label: 'Từ', primary: true },
   { key: 'denTen', label: 'Đến' },
@@ -19,7 +19,7 @@ const pathCols = [
   { key: 'thietKe', label: 'So với thiết kế' },
 ]
 const hours = computed(() => (props.paths.thoiGian ?? []).map((s) => ({ key: s.buoc, label: `${s.ten} (${s.so} lượt)`, segments: [{ label: 'Giờ trung bình', value: s.gioTrungBinh, tone: 'info' }] })))
-const edgeName = (e) => `${e.tuTen} → ${e.denTen}`
+const edgeName = (e: PathEdgeBase) => `${e.tuTen} → ${e.denTen}`
 </script>
 
 <template>

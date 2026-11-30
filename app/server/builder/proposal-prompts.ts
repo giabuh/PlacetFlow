@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The text and tools of the three calls (spec §6). Pure. Prompt wording is tuned on the dev set only; the structure is not.
 import { createHash } from 'node:crypto'
+import type { ChatMessage, ChatTool } from '../ai/types.ts'
+import type { BuilderCatalog, ProcessSpec, ProposalPart, SourceDef } from './types.ts'
+
 export const TOOL_NAME = 'propose_process'
 const CATALOG_MAX = 8000
 const FRAME = [
@@ -10,7 +12,7 @@ const FRAME = [
   'Chỉ dùng điều mô tả nêu ra, không bịa thêm. Chỉ dùng tên có trong danh mục; không có gì phù hợp thì bỏ trống.',
   `Gọi ${TOOL_NAME} đúng một lần.`,
 ].join('\n')
-export const PART_TEXT = {
+export const PART_TEXT: Record<ProposalPart, string> = {
   1: ['Việc của bạn: đặt tên quy trình, một câu mô tả ngắn, tên bộ phận phụ trách nếu mô tả có nêu, và liệt kê các mục người gửi phải điền.',
     'Đặt mục chính lên đầu: mục này làm tiêu đề trong hộp việc, nên phải là chữ và bắt buộc.',
     'Kiểu của mục: string là chữ; long là số nguyên, ví dụ số tiền hay số lượng (không phải "chữ dài"); enum là chọn một trong vài giá trị, ghi giá trị vào values; file là tệp đính kèm, tối đa một mục.',
@@ -40,8 +42,8 @@ const CONDITION = { type: 'object', properties: { var: { type: 'string' }, op: {
   // Explicit union type so Ollama's json_schema format accepts parts 2 and 3.
   value: { type: ['string', 'number', 'boolean'], description: 'Số, chữ, true hoặc false' }, ref: { type: 'string' } }, required: ['var', 'op'] }
 const WHEN = { type: 'array', items: CONDITION }
-const object = (properties, required = []) => ({ type: 'object', properties, required })
-export const PARAMETERS = {
+const object = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object', properties, required })
+export const PARAMETERS: Record<ProposalPart, Record<string, unknown>> = {
   1: object({ name: { type: 'string' }, description: { type: 'string' }, department: { type: 'string' },
     fields: { type: 'array', items: object({ name: { type: 'string' }, type: { type: 'string', enum: ['string', 'long', 'enum', 'file'] }, required: { type: 'boolean' }, values: { type: 'array', items: { type: 'string' } } }, ['name', 'type', 'required']) } }, ['name', 'fields']),
   2: object({ lookups: { type: 'array', items: object({ view: { type: 'string' }, from: { type: 'string' } }, ['view', 'from']) },
@@ -60,15 +62,15 @@ export const PARAMETERS = {
       key: object({ column: { type: 'string' }, from: { type: 'string' } }, ['column', 'from']),
       fields: { type: 'array', items: object({ column: { type: 'string' }, from: { type: 'string' }, value: { type: 'string' } }, ['column']) } }, ['view', 'op', 'key', 'fields']) } }, ['approvals', 'template']),
 }
-const DESCRIPTION = { 1: 'Đề xuất tên và các mục cần điền', 2: 'Đề xuất nguồn dữ liệu và luật', 3: 'Đề xuất cấp duyệt, mẫu văn bản, tiêu chí AI và dữ liệu phòng ban cần ghi' }
-export const toolOf = (part) => ({ type: 'function', function: { name: TOOL_NAME, description: DESCRIPTION[part], parameters: PARAMETERS[part] } })
+const DESCRIPTION: Record<ProposalPart, string> = { 1: 'Đề xuất tên và các mục cần điền', 2: 'Đề xuất nguồn dữ liệu và luật', 3: 'Đề xuất cấp duyệt, mẫu văn bản, tiêu chí AI và dữ liệu phòng ban cần ghi' }
+export const toolOf = (part: ProposalPart): ChatTool => ({ type: 'function', function: { name: TOOL_NAME, description: DESCRIPTION[part], parameters: PARAMETERS[part] } })
 // Ties a result to the text that produced it.
-export const promptSha256 = () => createHash('sha256').update(JSON.stringify({ FRAME, PART_TEXT, PARAMETERS, DESCRIPTION })).digest('hex')
-const KIND = { text: 'chữ', number: 'số', boolean: 'đúng/sai' }
+export const promptSha256 = (): string => createHash('sha256').update(JSON.stringify({ FRAME, PART_TEXT, PARAMETERS, DESCRIPTION })).digest('hex')
+const KIND: Record<string, string> = { text: 'chữ', number: 'số', boolean: 'đúng/sai' }
 // Encoded, not stripped: "> 50 triệu" keeps its meaning and still cannot close the tag around it.
-const noTags = (t) => String(t ?? '').replace(/</g, '\u2039').replace(/>/g, '\u203a')
-const columnsOf = (source) => Object.entries(source.cot).sort(([, a], [, b]) => a.thu_tu - b.thu_tu)
-function sourceLine(source, { part = 2 } = {}) {
+const noTags = (t: unknown): string => String(t ?? '').replace(/</g, '\u2039').replace(/>/g, '\u203a')
+const columnsOf = (source: SourceDef) => Object.entries(source.cot).sort(([, a], [, b]) => a.thu_tu! - b.thu_tu!)
+function sourceLine(source: SourceDef, { part = 2 }: { part?: ProposalPart } = {}): string {
   const ordered = columnsOf(source)
   const keyId = source.ca_nhan === false ? ordered[0]?.[0] : null
   const columns = ordered.map(([id, c]) => {
@@ -81,7 +83,7 @@ function sourceLine(source, { part = 2 } = {}) {
   return noTags(`- ${source.view}: ${source.nhan} (${source.ca_nhan === false ? 'dùng chung' : 'cá nhân'}). Cột: ${columns}`)
 }
 // §6.3: the two left-out roles are not offered. Lines are never cut in half: a half column would be a wrong name.
-export function catalogLines(part, catalog, spec) {
+export function catalogLines(part: ProposalPart, catalog: BuilderCatalog, spec: ProcessSpec): string[] {
   if (part === 1) return []
   if (part === 2) return ['Nguồn dữ liệu:', ...catalog.sources.map((s) => sourceLine(s, { part: 2 }))]
   const views = new Set(spec.lookups.map((l) => l.view))
@@ -90,8 +92,8 @@ export function catalogLines(part, catalog, spec) {
     'Mẫu văn bản:', ...catalog.templates.map((t) => noTags(`- ${t.code}: ${t.label}`)),
     ...(chosen.length ? ['Cột của các nguồn đã chọn:', ...chosen.map((s) => sourceLine(s, { part: 3 }))] : [])]
 }
-function fittedCatalog(lines) {
-  const out = []
+function fittedCatalog(lines: string[]): { text: string; cut: boolean } {
+  const out: string[] = []
   let size = 0
   for (const line of lines) {
     if (size + line.length + 1 > CATALOG_MAX) return { text: out.join('\n'), cut: true }
@@ -100,13 +102,13 @@ function fittedCatalog(lines) {
   }
   return { text: out.join('\n'), cut: false }
 }
-function daCo(part, spec) {
+function daCo(part: ProposalPart, spec: ProcessSpec): Record<string, unknown> | null {
   if (part === 1) return null
   const fields = spec.fields.map(({ id, name, type, required, values }) => ({ id, name, type, required, ...(values && { values }) }))
   return part === 2 ? { fields } : { fields, lookups: spec.lookups.map(({ view, name, from }) => ({ view, name, from })), rules: spec.rules.map((r) => r.reason) }
 }
 // `spec`: what the server normalized so far. Returns the two messages and whether the catalog was cut.
-export function buildMessages(part, description, spec, catalog) {
+export function buildMessages(part: ProposalPart, description: string, spec: ProcessSpec, catalog: BuilderCatalog): { messages: ChatMessage[]; cut: boolean } {
   const { text, cut } = fittedCatalog(catalogLines(part, catalog, spec))
   const data = daCo(part, spec)
   const user = `<mo_ta>${noTags(description)}</mo_ta>${data ? `\n<da_co>${noTags(JSON.stringify(data))}</da_co>` : ''}`

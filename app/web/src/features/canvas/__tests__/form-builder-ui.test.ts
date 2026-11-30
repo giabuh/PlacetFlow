@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { addFieldOps } from '../model/form-fields.ts'
 import { labels } from './pick.ts'
+import type { CanvasField, CanvasFieldType, CanvasGraph, GraphOp, StartNode } from '../model/types.ts'
 
-const graphWith = (...types) => {
+const graphWith = (...types: CanvasFieldType[]) => {
   let g = newGraph({ managers: [] })
-  for (const t of types) g = applyOps(g, addFieldOps(g, g.nodes[0], t))
+  for (const t of types) g = applyOps(g, addFieldOps(g, g.nodes[0] as StartNode, t))
   return g
 }
-async function mount(g, extra = {}) {
-  const lists = []
-  const closes = []
+async function mount(g: CanvasGraph, extra: Record<string, unknown> = {}) {
+  const lists: GraphOp[][] = []
+  const closes: number[] = []
   // mountSfc stubs document.addEventListener; this keeps the Esc handler UiDialog registers so a test can press the key.
-  const keys = []
+  const keys: ((e: unknown) => void)[] = []
   const desc = Object.getOwnPropertyDescriptor(globalThis, 'document')
-  let doc
-  Object.defineProperty(globalThis, 'document', { configurable: true, get: () => doc, set: (v) => { doc = v; v.addEventListener = (type, fn) => type === 'keydown' && keys.push(fn) } })
-  const page = await mountSfc('features/canvas/components/FormBuilder.vue', { spec: null, open: true, graph: g, node: g.nodes[0], onOps: (o) => lists.push(o), onClose: () => closes.push(1), ...extra })
+  let doc: { addEventListener: (type: string, fn: (e: unknown) => void) => void }
+  Object.defineProperty(globalThis, 'document', { configurable: true, get: () => doc, set: (v) => { doc = v; v.addEventListener = (type: string, fn: (e: unknown) => void) => type === 'keydown' && keys.push(fn) } })
+  const page = await mountSfc('features/canvas/components/FormBuilder.vue', { spec: null, open: true, graph: g, node: g.nodes[0], onOps: (o: GraphOp[]) => lists.push(o), onClose: () => closes.push(1), ...extra })
   if (desc) Object.defineProperty(globalThis, 'document', desc)
   return { page, lists, closes, keys }
 }
-const region = (page, label) => page.find((p) => p['aria-label'] === label)
+const region = (page: MountedPage, label: string) => page.find((p) => p['aria-label'] === label)
 
 test('the dialog has three labelled regions and a click path for every field kind', async () => {
   const { page, lists } = await mount(graphWith())
@@ -33,16 +33,16 @@ test('the dialog has three labelled regions and a click path for every field kin
   assert.match(page.text, /Biểu mẫu người gửi/)
   for (const [id, label] of [['string', 'Chữ'], ['long', 'Số'], ['enum', 'Chọn một'], ['file', 'Tệp']]) assert.equal(page.need(`fb-add-${id}`).props['aria-label'], `Thêm ô ${label}`)
   await page.click('fb-add-string')
-  assert.equal(lists[0][0].path, 'props.fields')
-  assert.deepEqual(lists[0][0].value.map((f) => f.name), ['Tiêu đề', 'Mục chữ 1'])
+  assert.equal((lists[0][0] as { path: string }).path, 'props.fields')
+  assert.deepEqual((lists[0][0] as { value: CanvasField[] }).value.map((f) => f.name), ['Tiêu đề', 'Mục chữ 1'])
 })
 
 test('the preview shows each field through the real form, and clicking one selects it for the settings column', async () => {
   const g = graphWith('string', 'long')
   const { page } = await mount(g)
   assert.match(page.text, /Mục chữ 1/)
-  assert.equal(page.need('fb-name').value ?? page.need('fb-name').props.value, 'Tiêu đề')
-  page.need('fp-muc1').props.onClick()
+  assert.equal(page.need('fb-name').value ?? page.need('fb-name').props.value, 'Tiêu đề');
+  (page.need('fp-muc1').props.onClick as () => void)()
   await page.settle()
   assert.equal(page.need('fb-name').props.value, 'Mục chữ 1')
 })
@@ -52,18 +52,18 @@ test('the title cannot be deleted or made optional; another field can be moved w
   const { page, lists } = await mount(g)
   assert.equal(page.el('fb-del'), null)
   assert.equal(page.need('fb-required').props.disabled, true)
-  assert.equal(page.need('fb-up').props.disabled, true)
-  page.need('fp-muc1').props.onClick()
+  assert.equal(page.need('fb-up').props.disabled, true);
+  (page.need('fp-muc1').props.onClick as () => void)()
   await page.settle()
   await page.click('fb-up')
-  assert.deepEqual(lists[0][0].value.map((f) => f.id), ['muc1', 'title'])
+  assert.deepEqual((lists[0][0] as { value: CanvasField[] }).value.map((f) => f.id), ['muc1', 'title'])
   await page.click('fb-del')
-  assert.deepEqual(lists[1][0].value.map((f) => f.id), ['title'])
+  assert.deepEqual((lists[1][0] as { value: CanvasField[] }).value.map((f) => f.id), ['title'])
 })
 
 test('a blank name is refused and the box shows the kept name; a choice value button names its value; file is not a retype target', async () => {
-  const { page, lists } = await mount(graphWith('enum'))
-  page.need('fp-muc1').props.onClick()
+  const { page, lists } = await mount(graphWith('enum'));
+  (page.need('fp-muc1').props.onClick as () => void)()
   await page.settle()
   const box = page.need('fb-name')
   await page.change('fb-name', '   ')
@@ -111,8 +111,8 @@ test('a staff builder takes its title, offers no file kind and no meaning, and h
   const g = graphWith('string')
   const { page } = await mount(g, { title: 'Biểu mẫu Bổ sung', noFile: true, noMeaning: true })
   assert.match(page.text, /Biểu mẫu Bổ sung/)
-  assert.equal(page.el('fb-add-file'), null)
-  page.need('fp-muc1').props.onClick()
+  assert.equal(page.el('fb-add-file'), null);
+  (page.need('fp-muc1').props.onClick as () => void)()
   await page.settle()
   assert.deepEqual(await labels(page, 'fb-type'), ['Chữ', 'Số', 'Chọn một', 'Ảnh chụp', 'Chữ ký tay', 'Vị trí', 'Quét mã'])
   assert.equal(page.el('fb-meaning'), null)

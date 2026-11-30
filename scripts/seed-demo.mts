@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Run from the repo root: node --env-file=.env scripts/seed-demo.mts [--force]
 import { execFileSync } from 'node:child_process'
 import { seed, checkShape, shouldSeed } from '../app/data/demo-seed/runner.mts'

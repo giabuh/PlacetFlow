@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Public verification page: no framework, no login. Text is always set with textContent.
 // The public page renders in the body font only: Be Vietnam Pro.
 import '@fontsource/be-vietnam-pro/vietnamese-400.css'
@@ -11,10 +10,32 @@ import '@fontsource/be-vietnam-pro/latin-500.css'
 import '@fontsource/be-vietnam-pro/latin-600.css'
 import '@fontsource/be-vietnam-pro/latin-700.css'
 import '../../theme.css'
+import type { VerifyDocumentResponse } from '../../../../server/documents/types.ts'
 import { date, dateTime } from '../../core/format.ts'
 import { toneOf } from '../../ui/status.ts'
-import { readMemory, writeMemory, forgetMemory, verifyQuery, nextMemory, shownAnchor } from './anchor-memory.ts'
+import { readMemory, writeMemory, forgetMemory, verifyQuery, nextMemory, shownAnchor, type AnchorMemory } from './anchor-memory.ts'
 import { docCode } from './thu-hoi.ts'
+
+type VerifyDoc = VerifyDocumentResponse & {
+  template_label?: string | null
+  holder_name?: string | null
+  name_short?: string | null
+  student_tail?: string | null
+  doc_type_label?: string
+  org_name?: string | null
+  issued_at?: string | null
+  expires_at?: string | null
+  revoked_at?: string | null
+  revoke_kind?: string | null
+  replaced_by?: string | null
+  replaces?: string | null
+  pdf_sha256?: string | null
+  source_sha256?: string | null
+  moc_khop?: boolean
+  nho_khop?: boolean
+  khong_khop?: string[]
+}
+type VerifyCtx = { sent: AnchorMemory | null; moc: string | null; forget: () => void }
 
 // Token classes for the nodes built below (Tailwind reads them from this file).
 const CLS = {
@@ -24,7 +45,7 @@ const CLS = {
     good: 'border-green-tint bg-green-tint text-green',
     wait: 'border-amber-tint bg-amber-tint text-amber',
     bad: 'border-red-tint bg-red-tint text-red-deep',
-  },
+  } as Record<string, string>,
   template: 'text-title font-semibold',
   note: 'text-fog',
   details: 'grid gap-x-6 gap-y-1 sm:grid-cols-3 sm:gap-y-2.5',
@@ -42,7 +63,7 @@ const CLS = {
   link: 'font-mono text-blue hover:underline',
 }
 
-const STATUS = {
+const STATUS: Record<string, string> = {
   'hop-le': 'HỢP LỆ',
   'het-han': 'HẾT HẠN',
   'da-thu-hoi': 'ĐÃ THU HỒI',
@@ -54,7 +75,7 @@ const NO_HASH = 'Đối chiếu file cần HTTPS hoặc mở trên chính máy c
 
 // The file box on screen, if any. The window listeners below are added once and look it up, so a screen that replaces
 // another (the forget button runs main() again) never leaves behaviour of the old one behind.
-let dropTarget = null
+let dropTarget: { zone: HTMLElement; compare: (file: File | undefined) => Promise<void> } | null = null
 // A file dropped anywhere must never replace the page (the browser default is to open it).
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault())
 window.addEventListener('dragover', () => { if (dropTarget) dropTarget.zone.className = CLS.zoneOver })
@@ -67,7 +88,7 @@ window.addEventListener('drop', (e) => {
 })
 
 const root = document.getElementById('result')
-function el(tag, props = {}, ...kids) {
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const node = Object.assign(document.createElement(tag), props)
   node.append(...kids)
   return node
@@ -75,7 +96,7 @@ function el(tag, props = {}, ...kids) {
 
 // Why the ledger could not be verified: one paragraph per anchor that did not match. `sent` is the memory that was
 // actually sent with the request, `moc` the paper anchor of the address when it has exactly one.
-function mismatch(doc, { sent, moc, forget }) {
+function mismatch(doc: VerifyDoc, { sent, moc, forget }: VerifyCtx): HTMLElement {
   const tone = toneOf('document', 'khong-xac-minh')
   const out = el('section', { className: CLS.card }, el('div', { className: `${CLS.banner} ${CLS.tone[tone]}`, textContent: STATUS['khong-xac-minh'] }))
   out.dataset.status = doc.status
@@ -102,7 +123,7 @@ function mismatch(doc, { sent, moc, forget }) {
   return out
 }
 
-function render(doc, ctx) {
+function render(doc: VerifyDoc, ctx: VerifyCtx): HTMLElement {
   dropTarget = null
   if (doc.status === 'khong-xac-minh') return mismatch(doc, ctx)
   const known = doc.status !== 'khong-ton-tai'
@@ -119,45 +140,45 @@ function render(doc, ctx) {
   }
   // Staff holders are shown by name; students only by abbreviated name and the last digits of their id;
   // any other recipient has no public details.
-  const holder = doc.holder_name ? [['Người nhận', doc.holder_name]]
+  const holder: [string, string][] = doc.holder_name ? [['Người nhận', doc.holder_name]]
     : doc.name_short ? [['Người nhận', doc.name_short], ['Mã người nhận', `******${doc.student_tail}`]]
     : [['Người nhận', 'Không có thông tin']]
-  const rows = [
-    ['Loại văn bản', doc.doc_type_label],
+  const rows: [string, string][] = [
+    ['Loại văn bản', doc.doc_type_label!],
     ...holder,
-    ['Đơn vị cấp', doc.org_name],
+    ['Đơn vị cấp', doc.org_name!],
     ['Ngày cấp', date(doc.issued_at)],
     ['Hạn dùng', date(doc.expires_at)],
     ['Sổ ghi', ledgerNote(doc, ctx.moc)],
-    ...(doc.revoked_at ? [['Thu hồi lúc', dateTime(doc.revoked_at)]] : []),
+    ...(doc.revoked_at ? [['Thu hồi lúc', dateTime(doc.revoked_at)] as [string, string]] : []),
   ]
   const dl = el('dl', { className: CLS.details })
   for (const [k, v] of rows) dl.append(el('dt', { className: CLS.dt, textContent: k }), el('dd', { className: CLS.dd, textContent: v }))
   // The revocation's kind only (the note stays inside), and the paper that replaced this one or that this one replaced.
   if (doc.revoke_kind) dl.append(el('dt', { className: CLS.dt, textContent: 'Lý do thu hồi' }), el('dd', { className: CLS.dd, textContent: doc.revoke_kind }))
-  for (const [k, id] of [['Thay bằng', doc.replaced_by], ['Cấp lại thay cho', doc.replaces]]) {
+  for (const [k, id] of [['Thay bằng', doc.replaced_by], ['Cấp lại thay cho', doc.replaces]] as [string, string | null | undefined][]) {
     if (id) dl.append(el('dt', { className: CLS.dt, textContent: k }), el('dd', { className: CLS.dd }, el('a', { href: `/v/${id}`, className: CLS.link, textContent: `${docCode(id, doc.issued_at)} →` })))
   }
-  out.append(dl, checker([doc.pdf_sha256, doc.source_sha256].filter(Boolean)))
+  out.append(dl, checker([doc.pdf_sha256, doc.source_sha256].filter(Boolean) as string[]))
   return out
 }
 
 // The "Sổ ghi" row: what the paper anchor and the remembered one said about the ledger.
-function ledgerNote(doc, moc) {
-  const paper = doc.moc_khop ? `Khớp mốc trên giấy (#${moc.split('.')[0]})` : 'Đường dẫn không kèm mốc sổ ghi, chỉ kiểm được trạng thái'
+function ledgerNote(doc: VerifyDoc, moc: string | null): string {
+  const paper = doc.moc_khop ? `Khớp mốc trên giấy (#${moc!.split('.')[0]})` : 'Đường dẫn không kèm mốc sổ ghi, chỉ kiểm được trạng thái'
   return doc.nho_khop ? `${paper} · khớp lần kiểm tra trước trên máy này` : paper
 }
 
 // The file never leaves the browser: only its SHA-256 is compared with the ledger. expected[0] is the issued PDF,
 // expected[1] (when present) the original file the process approved.
-function checker(expected) {
+function checker(expected: string[]): HTMLElement {
   const result = el('p', { className: CLS.note, role: 'status' })
   // crypto.subtle only exists in a secure context (HTTPS or localhost), not on a LAN http:// address.
   if (!globalThis.crypto?.subtle) {
     result.textContent = NO_HASH
     return el('div', { className: CLS.zone }, result)
   }
-  const compare = async (file) => {
+  const compare = async (file: File | undefined) => {
     if (!file) return
     const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('')
     const match = expected.includes(hex)
@@ -165,7 +186,7 @@ function checker(expected) {
     result.className = match ? CLS.ok : CLS.bad
   }
   const input = el('input', { type: 'file', id: 'pdf', className: CLS.file })
-  input.addEventListener('change', () => compare(input.files[0]))
+  input.addEventListener('change', () => compare(input.files![0]))
   const zone = el('div', { className: CLS.zone }, el('label', { htmlFor: 'pdf', className: CLS.label, textContent: 'Thả văn bản PDF hoặc tệp gốc vào đây hoặc chọn file để đối chiếu' }), input, result)
   dropTarget = { zone, compare }
   return zone
@@ -187,18 +208,18 @@ async function main() {
     const res = await fetch(`/public/verify/${encodeURIComponent(id)}${verifyQuery(location.search, sent)}`)
     if (res.status === 429) throw new Error('Bạn kiểm tra quá nhanh, hãy thử lại sau một phút.')
     if (!res.ok) throw new Error('Không kiểm tra được lúc này, hãy thử lại sau.')
-    const result = await res.json()
+    const result = await res.json() as VerifyDoc
     if (mine !== latest) return
     // verify.html says PlacetFlow until the answer names who issued this paper.
     if (result.org_name) document.title = `Kiểm tra văn bản · ${result.org_name}`
     // Another tab may have written since the read above: look again right before writing, and never write on a mismatch.
     const next = nextMemory(readMemory(storage), result, new Date())
     if (next) writeMemory(storage, next)
-    root.replaceChildren(render(result, { sent, moc: mocs.length === 1 ? mocs[0] : null, forget: () => { forgetMemory(storage); main() } }))
+    root!.replaceChildren(render(result, { sent, moc: mocs.length === 1 ? mocs[0] : null, forget: () => { forgetMemory(storage); main() } }))
   } catch (e) {
     if (mine !== latest) return
     dropTarget = null
-    root.replaceChildren(el('p', { className: CLS.error, role: 'alert', textContent: e.message }))
+    root!.replaceChildren(el('p', { className: CLS.error, role: 'alert', textContent: (e as Error).message }))
   }
 }
 

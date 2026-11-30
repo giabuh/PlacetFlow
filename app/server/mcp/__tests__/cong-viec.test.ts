@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The work-in-progress read tools, run against a fake context that answers like the routes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { congViecTools } from '../tools/cong-viec.ts'
 import { allowed } from '../reach.ts'
 import { sees, AUD } from '../vai-tro.ts'
+import type { ToolCtx } from '../types.ts'
 
 const by = Object.fromEntries(congViecTools.map((t) => [t.name, t]))
-const link = (h) => `http://x/#/${h}`
+const link = (h: string) => `http://x/#/${h}`
 // A path the tool did not declare fails the test, as it is refused at runtime.
-const ctx = (name, routes, user = { username: 'sv1' }) => ({ link, user, get: async (p) => {
+const ctx = (name: string, routes: Record<string, unknown>, user = { username: 'sv1' }): ToolCtx => ({ link, user, get: async (p: string) => {
   assert.ok(allowed(by[name].routes, 'GET', p), `undeclared: ${p}`)
-  const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } } })
+  const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } } }) as unknown as ToolCtx
 
 test('the four tools exist and are read tools', () => {
   assert.deepEqual(congViecTools.map((t) => t.name), ['da_duyet_dang_chay', 'van_ban_cua_toi', 'tong_quan', 'nhat_ky_tro_ly'])
@@ -28,18 +28,18 @@ test('da_duyet_dang_chay shows a short code, the wait and the title as typed tex
   assert.equal((await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': 500 }))).isError, true)
 })
 
-const items20 = (text) => text.split('\n').filter((l) => l.startsWith('- ')).length
-const many = (n, f) => Array.from({ length: n }, (_, i) => f(i))
+const items20 = (text: string) => text.split('\n').filter((l) => l.startsWith('- ')).length
+const many = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
 
 test('the row cap: 25 rows print exactly 20 lines and "… còn 5"', async () => {
-  const h = (i) => ({ processInstanceId: 'abcdef12-' + i, process: 'P', title: 't' + i, waitingFor: 'x' })
+  const h = (i: number) => ({ processInstanceId: 'abcdef12-' + i, process: 'P', title: 't' + i, waitingFor: 'x' })
   const a = await by.da_duyet_dang_chay.run({}, ctx('da_duyet_dang_chay', { '/api/handled': many(25, h) }))
   const v = await by.van_ban_cua_toi.run({}, ctx('van_ban_cua_toi', { '/api/documents': many(25, (i) => doc({ id: 'd' + i })), '/api/documents/quyen': 404 }))
   const n = await by.nhat_ky_tro_ly.run({}, ctx('nhat_ky_tro_ly', { '/api/tro-ly/nhat-ky/quyen': { xem: true }, '/api/tro-ly/nhat-ky': { items: many(25, (i) => ({ at: '2026-11-20T08:30:00Z', ho_ten: 'A B', kenh: 'mcp', ket_qua: 'tra-loi', ms: i })) } }))
   for (const r of [a, v, n]) { assert.equal(items20(r.text), 20); assert.ok(r.text.includes('… còn 5')) }
 })
 
-const doc = (o) => ({ id: 'd1', holder_id: 'sv1', full_name: 'Nguyễn Văn An', doc_type_label: 'Giấy xác nhận', issued_at: '2026-03-01T00:00:00Z', expires_at: '2026-09-01T00:00:00Z',
+const doc = (o?: Record<string, unknown>) => ({ id: 'd1', holder_id: 'sv1', full_name: 'Nguyễn Văn An', doc_type_label: 'Giấy xác nhận', issued_at: '2026-03-01T00:00:00Z', expires_at: '2026-09-01T00:00:00Z',
   status: 'hop-le', student_changed: false, issuer_group: 'ctsv', replaced_by: null, can_revoke: false, can_reissue: false,
   revoke_reason: 'Sai tên Trần Thị B', revoked_by: 'nv.x', reissue_note: 'ghi chú', pdf: 'http://pdf', hash: 'abc', ...o })
 

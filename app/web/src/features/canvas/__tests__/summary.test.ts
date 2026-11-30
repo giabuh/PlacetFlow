@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Checks what each block card summarises and the card size that follows from it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { variablesOf } from '../forms/table-vars.ts'
 import { approvalSentence, cardSize, sizeOps, summaryOf } from '../model/summary.ts'
 import { CATALOG } from './test-catalog.ts'
+import type { ApprovalNode, CanvasField, CanvasFieldType, CanvasGraph, CanvasNode, CanvasOutputValue, NodeKind } from '../model/types.ts'
 
-const node = (kind, props, extra = {}) => ({ id: 'n', kind, name: 'N', props, timer: null, ...extra })
-const field = (id, name, type = 'string', required = false) => ({ id, name, type, required })
-const G = (nodes = [], extra = {}) => ({ nodes, lookups: [], tables: [], ...extra })
+const node = (kind: NodeKind, props: Record<string, unknown>, extra: Record<string, unknown> = {}): CanvasNode => ({ id: 'n', kind, name: 'N', props, timer: null, ...extra } as CanvasNode)
+const field = (id: string, name: string, type: CanvasFieldType = 'string', required = false): CanvasField => ({ id, name, type, required })
+const G = (nodes: CanvasNode[] = [], extra: Record<string, unknown> = {}): CanvasGraph => ({ nodes, lookups: [], tables: [], ...extra } as unknown as CanvasGraph)
 
 test('start: 4 lines, rest counted, required marked', () => {
   const fields = [field('a', 'Tiêu đề', 'string', true), field('b', 'Số', 'long'), field('c', 'Loại', 'enum'), field('d', 'Tệp', 'file'), field('e', 'E'), field('f', 'F')]
@@ -83,12 +83,12 @@ test('sizeOps only touches blocks whose size differs', () => {
 })
 
 test('approvalSentence: groups, timer, decisions, column, no group', () => {
-  const ap = (props, extra) => node('approval', { groups: null, groupFrom: null, decisions: ['duyet'], ...props }, extra)
-  const s = (n, g = G()) => approvalSentence(n, g, CATALOG)
+  const ap = (props: Record<string, unknown>, extra?: Record<string, unknown>) => node('approval', { groups: null, groupFrom: null, decisions: ['duyet'], ...props }, extra) as ApprovalNode
+  const s = (n: ApprovalNode, g = G()) => approvalSentence(n, g, CATALOG)
   assert.equal(s(ap({ groups: ['ban-giam-doc'], decisions: ['duyet', 'tu-choi', 'bo-sung'] }, { timer: { duration: 'P3D' } })), 'Ban Giám đốc duyệt, hạn 3 ngày. Được chọn: Duyệt, Từ chối, Yêu cầu bổ sung.')
   assert.equal(s(ap({ groups: ['hanh-chinh', 'ban-giam-doc'] })), 'Hành chính, Ban Giám đốc duyệt. Được chọn: Duyệt.')
   assert.equal(s(ap({})), 'Chưa chọn ai duyệt. Được chọn: Duyệt.')
-  const g = G([{ id: 'start', kind: 'start', props: { fields: [field('so', 'Số tiền', 'long')] } }])
+  const g = G([{ id: 'start', kind: 'start', props: { fields: [field('so', 'Số tiền', 'long')] } } as CanvasNode])
   assert.equal(s(ap({ groupFrom: 'so', decisions: ['duyet', 'tu-choi'] }, { timer: { duration: 'PT2H' } }), g), 'Người theo Số tiền duyệt, hạn 2 giờ. Được chọn: Duyệt, Từ chối.')
 })
 
@@ -101,12 +101,12 @@ test('rule-table outputs read by their label and role codes by the role name', (
 })
 
 test('approvalSentence reads an ISO duration it cannot say in words as a custom deadline, never as typed', () => {
-  assert.ok(approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }), G(), CATALOG).includes('hạn tùy chỉnh') && !approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }), G(), CATALOG).includes('PT30S'))
+  assert.ok(approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }) as ApprovalNode, G(), CATALOG).includes('hạn tùy chỉnh') && !approvalSentence(node('approval', { groups: ['hanh-chinh'], groupFrom: null, decisions: ['duyet'] }, { timer: { duration: 'PT30S' } }) as ApprovalNode, G(), CATALOG).includes('PT30S'))
 })
 
 test('builder-written outputs without a label still read as words', () => {
   const t = { key: 't', name: 'T', role: 'value', inputs: [], outputs: [{ name: 'capDuyet', type: 'string', label: '' }], rows: [] }
-  assert.equal(variablesOf(G([node('start', { fields: [] })], { tables: [t] }), CATALOG).find((v) => v.id === 'capDuyet').label, 'Cấp duyệt')
+  assert.equal(variablesOf(G([node('start', { fields: [] })], { tables: [t] }), CATALOG).find((v) => v.id === 'capDuyet')!.label, 'Cấp duyệt')
 })
 
 test('variablesOf offers staff and revise fields and the approval results, all labelled', () => {
@@ -129,8 +129,8 @@ test('cards name a role the org lacks as a missing group', () => {
   assert.equal(b.lines[0].text, 'Cấp duyệt bằng truong-phong')
 })
 
-const VALUES = [{ from: 'custom', code: 'truong-don-vi', label: 'Trưởng đơn vị của người gửi' }, { from: 'group', code: 'hanh-chinh', label: 'nhãn cũ' }]
-const ruleG = (values) => G([], { tables: [{ key: 't', name: 'T', role: 'value', hit: 'FIRST', inputs: [{ var: 'x', type: 'number', label: '' }],
+const VALUES: CanvasOutputValue[] = [{ from: 'custom', code: 'truong-don-vi', label: 'Trưởng đơn vị của người gửi' }, { from: 'group', code: 'hanh-chinh', label: 'nhãn cũ' }]
+const ruleG = (values: CanvasOutputValue[] | null) => G([], { tables: [{ key: 't', name: 'T', role: 'value', hit: 'FIRST', inputs: [{ var: 'x', type: 'number', label: '' }],
   outputs: [{ name: 'capDuyet', type: 'string', label: 'Cấp duyệt', ...(values ? { values } : {}) }],
   rows: [{ id: 'a', cells: ['> 1'], out: ['"truong-don-vi"'], note: '' }, { id: 'b', cells: ['-'], out: ['"hanh-chinh"'], note: '' }] }] })
 

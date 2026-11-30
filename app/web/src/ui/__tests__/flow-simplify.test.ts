@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseXml } from '../../../../server/workflow/bpmn.ts'
 import { flowGraph, graphJson } from '../../../../server/workflow/progress.ts'
-import { simplifyGraph, timerText } from '../flow-simplify.ts'
+import { simplifyGraph, timerText, type FlowEdge, type FlowGraph, type FlowNode } from '../flow-simplify.ts'
 
 const FILES = ['processes/xac-nhan-sinh-vien.bpmn20.xml', 'processes/duyet-de-cuong.bpmn20.xml', 'processes/duyet-to-trinh.bpmn20.xml', 'examples/de-nghi-chung/de-nghi-chung.bpmn20.xml']
-const n = (id, kind = 'userTask', extra = {}) => ({ id, kind, name: id, ...extra })
-const g = (nodes, edges) => ({ start: nodes[0].id, nodes, edges })
-const ids = (graph) => graph.nodes.map((x) => x.id)
-const pairs = (graph) => graph.edges.map((e) => `${e.from}>${e.to}${e.label ? ` ${e.label}` : ''}`)
+const n = (id: string, kind = 'userTask', extra: Partial<FlowNode> = {}): FlowNode => ({ id, kind, name: id, ...extra })
+const g = (nodes: FlowNode[], edges: FlowEdge[]): FlowGraph => ({ start: nodes[0].id, nodes, edges })
+const ids = (graph: FlowGraph) => graph.nodes.map((x) => x.id)
+const pairs = (graph: FlowGraph) => graph.edges.map((e) => `${e.from}>${e.to}${e.label ? ` ${e.label}` : ''}`)
 
 test('timer folds into its host', () => {
   const { graph } = simplifyGraph(g([n('screen'), n('t', 'boundaryEvent', { name: '', attachedTo: 'screen', duration: 'PT2M' }), n('g')],
@@ -39,7 +38,7 @@ test('unnamed single-input gateway folds into its predecessor; named or two-inpu
 })
 
 test('compact groups auto chains', () => {
-  const svc = (id, extra) => n(id, 'serviceTask', extra)
+  const svc = (id: string, extra?: Partial<FlowNode>) => n(id, 'serviceTask', extra)
   const chain = g([n('s', 'startEvent'), svc('l'), svc('d'), n('r')], [{ from: 's', to: 'l' }, { from: 'l', to: 'd' }, { from: 'd', to: 'r' }])
   const { graph } = simplifyGraph(chain)
   assert.deepEqual(graph.nodes[1], { id: 'l', kind: 'group', name: 'Hệ thống kiểm tra', members: ['l', 'd'], memberNames: ['l', 'd'] })
@@ -66,7 +65,7 @@ test('resolve maps member, boundary, folded gateway, folded supplement, unknown'
 })
 
 test('does not mutate and is deterministic', () => {
-  const deep = (o) => { Object.values(o).forEach((v) => v && typeof v === 'object' && deep(v)); return Object.freeze(o) }
+  const deep = <T extends object>(o: T): T => { Object.values(o).forEach((v) => v && typeof v === 'object' && deep(v)); return Object.freeze(o) }
   const input = deep(g([n('s', 'startEvent'), n('a', 'serviceTask'), n('b', 'serviceTask'), n('t', 'boundaryEvent', { attachedTo: 'b', duration: 'PT1H' }), n('gw', 'exclusiveGateway', { name: '' }), n('e', 'endEvent')],
     [{ from: 's', to: 'a' }, { from: 'a', to: 'b' }, { from: 'b', to: 't' }, { from: 't', to: 'gw' }, { from: 'b', to: 'gw' }, { from: 'gw', to: 'e' }]))
   for (const detail of [false, true]) assert.deepEqual(simplifyGraph(input, { detail }).graph, simplifyGraph(input, { detail }).graph)
@@ -105,7 +104,7 @@ test('boundary without attachedTo takes its host from the single incoming edge',
 })
 
 test('a group inherits a member timer', () => {
-  const svc = (id, extra) => n(id, 'serviceTask', extra)
+  const svc = (id: string, extra?: Partial<FlowNode>) => n(id, 'serviceTask', extra)
   const { graph } = simplifyGraph(g([n('s', 'startEvent'), svc('l'), svc('d'), n('t', 'boundaryEvent', { attachedTo: 'd', duration: 'PT2M' }), n('r')],
     [{ from: 's', to: 'l' }, { from: 'l', to: 'd' }, { from: 'd', to: 'r' }, { from: 'd', to: 't' }, { from: 't', to: 'r' }]))
   assert.equal(graph.nodes[1].timer, 'tối đa 2 phút')

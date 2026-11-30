@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (vanBan) => handle({ inputs: { vanBan } })
+const run = (vanBan: unknown) => handle({ inputs: { vanBan } })
 
 test('địa chỉ có đ và dấu', () => assert.deepEqual(run('Đường Nguyễn Huệ, Quận 1'), { port: 'xong', writes: { khongDau: 'Duong Nguyen Hue, Quan 1', slug: 'duong-nguyen-hue-quan-1' } }))
 test('chữ hoa', () => assert.deepEqual(run('ĐẠI HỌC'), { port: 'xong', writes: { khongDau: 'DAI HOC', slug: 'dai-hoc' } }))

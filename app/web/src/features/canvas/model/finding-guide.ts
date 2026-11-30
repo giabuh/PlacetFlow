@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Novice-friendly guidance, draft-derived compatible data suggestions, permission impact notes,
 // and data-identity target resolution for "Việc cần làm". Pure and deterministic (no AI/Ollama required).
 import { T, t } from '../../../core/terms.ts'
@@ -9,6 +8,57 @@ import { labelCtx } from './label-ctx.ts'
 import { KEY_MEANING, columnFitsKey, fieldFitsKey } from './lookup-key.ts'
 import { byOrder, columnsIn } from '../forms/lookup-columns.ts'
 import { keyOf, sourceIn } from '../forms/lookup-options.ts'
+import type { BranchNode, CanvasBranchRow, CanvasCatalog, CanvasCatalogColumn, CanvasCatalogSource, CanvasField, CanvasFinding, CanvasFix, CanvasGraph, CanvasLookup, CanvasNode, CanvasTable, CanvasUnresolved, LookupNode, ReviseNode, RuleNode, StaffNode, StartNode } from './types.ts'
+
+export type FindingSuggestion = {
+  value: string
+  label: string
+  source: string
+  exact: boolean
+}
+
+export type CompatibleLookupInfo = {
+  lookup: CanvasLookup | null
+  fields: FindingSuggestion[]
+  key: (CanvasCatalogColumn & { id: string }) | null | undefined
+  sourceName: string
+  keyLabel: string
+  currentFromLabel: string
+  isPersonal: boolean
+  missingHint: string
+}
+
+export type FindingCard = {
+  stepLabel: string
+  title: string
+  shortTitle: string
+  summary: string
+  actionLabel: string
+  suggestions: FindingSuggestion[]
+  missingHint: string
+  sharedNote: string
+  technical: { summary: string; message: string }
+}
+
+export type FindingTarget =
+  | { kind: 'missing'; reason: string; message: string }
+  | { kind: 'lookup'; nodeId: string; lookupName: string; control: 'view' | 'del' | 'from' | 'add'; missingLookup: boolean; sharedCount: number; title: string; detail: string; suggestions: FindingSuggestion[]; missingHint: string; sharedNote: string }
+  | { kind: 'process'; section: 'managers' | 'starters' | 'name'; title: string; detail: string }
+  | { kind: 'approval'; nodeId: string; section: 'from' | 'result' | 'who' | 'groups'; title: string; detail: string }
+  | { kind: 'revise'; nodeId: string; fieldId: string; title: string; detail: string }
+  | { kind: 'field'; nodeId: string; fieldId: string; focusPart: string; title: string; detail: string }
+  | { kind: 'edge'; edgeId: string; nodeId: string }
+  | { kind: 'info'; message: string }
+  | { kind: 'name'; nodeId: string; title: string; detail: string }
+  | { kind: 'timer'; nodeId: string; focusPart: 'toggle' | 'duration'; title: string; detail: string }
+  | { kind: 'node'; nodeId: string; edgeId?: string; port?: string }
+  | { kind: 'branch'; nodeId: string; rowId: string; varName: string; focusPart: string; title: string; detail: string }
+  | { kind: 'rule'; nodeId: string; tableKey: string; rowId: string; varName: string; focusPart: string; title: string; detail: string }
+  | { kind: 'screening'; nodeId: string; fieldId?: string; varName: string; title: string; detail: string }
+  | { kind: 'issue'; nodeId: string; focusPart: 'template'; title: string; detail: string }
+  | { kind: 'write'; nodeId: string; varName: string; fieldName?: string; title: string; detail: string }
+  | { kind: 'plugin'; nodeId: string; input: string; config: string; title: string; detail: string }
+  | { kind: 'import'; entryId: string }
 
 export const LOOKUP_CODES = new Set(['lookup-key-match', 'lookup-source', 'lookup-key-column', 'lookup-from', 'lookup-privacy', 'lookup-duplicate'])
 export const APPROVAL_GROUP_CODES = new Set(['approval-group-missing', 'approval-group-both', 'group-column', 'approver-result-invalid', 'group-may-be-empty'])
@@ -60,7 +110,7 @@ export const EDGE_PORT_PATH_CODES = new Set([
 export const ISSUE_LEDGER_CODES = new Set(['template-missing', 'template-unknown', 'ledger-template', 'ledger-lookup', 'ledger-unit', 'ledger-bgd', 'issue-path', 'issue-stale-note', 'no-recheck'])
 export const WRITE_CODES = new Set(['write-setup', 'write-path'])
 export const PLUGIN_CODES = new Set(['plugin-missing', 'plugin-major', 'plugin-input', 'plugin-config'])
-const PLUGIN_GUIDE = {
+const PLUGIN_GUIDE: Record<string, [string, string, string]> = {
   'plugin-missing': ['Cài hoặc bật lại plugin, hoặc thay khối', 'Plugin chưa cài', 'Mở khối'],
   'plugin-major': ['Thay khối bằng bản plugin đang cài', 'Plugin khác bản', 'Mở khối'],
   'plugin-input': ['Chọn mục dữ liệu gửi cho plugin', 'Thiếu dữ liệu gửi đi', 'Chọn dữ liệu gửi đi'],
@@ -70,16 +120,16 @@ export const SYSTEM_CODES = new Set(['table-count', 'file-size', 'view-only', 's
 
 const SHARED_RULE_OR_BRANCH = new Set(['choice-gone', 'kind-mismatch', 'text-unsafe'])
 const UNSAFE_BRANCH_VALUE = /["'\\$#{}]/
-const PORT_LABELS = { duyet: 'Cổng “Duyệt”', 'tu-choi': 'Cổng “Từ chối”', 'bo-sung': 'Cổng “Yêu cầu bổ sung”', issued: 'Cổng “Đã cấp”', failed: 'Cổng “Cấp lỗi”', timer: 'Cổng “Hết giờ”', otherwise: 'Nhánh “Còn lại”', out: 'Đường ra' }
-const UNRESOLVED_KIND_LABEL = { group: 'nhóm thay thế', source: 'nguồn dữ liệu thay thế', column: 'cột dữ liệu thay thế', template: 'mẫu thay thế', key: 'mã mới', managers: 'nhóm quản lý thay thế' }
+const PORT_LABELS: Record<string, string> = { duyet: 'Cổng “Duyệt”', 'tu-choi': 'Cổng “Từ chối”', 'bo-sung': 'Cổng “Yêu cầu bổ sung”', issued: 'Cổng “Đã cấp”', failed: 'Cổng “Cấp lỗi”', timer: 'Cổng “Hết giờ”', otherwise: 'Nhánh “Còn lại”', out: 'Đường ra' }
+const UNRESOLVED_KIND_LABEL: Record<string, string> = { group: 'nhóm thay thế', source: 'nguồn dữ liệu thay thế', column: 'cột dữ liệu thay thế', template: 'mẫu thay thế', key: 'mã mới', managers: 'nhóm quản lý thay thế' }
 
-export const findingKey = (f) => `${f.code ?? ''}|${f.node ?? ''}|${f.var ?? ''}|${f.field ?? ''}|${f.row ?? ''}|${f.edge ?? ''}|${f.port ?? ''}|${f.table ?? ''}|${f.entryId ?? ''}|${f.jsonPath ?? ''}`
+export const findingKey = (f: Partial<CanvasFinding>): string => `${f.code ?? ''}|${f.node ?? ''}|${f.var ?? ''}|${f.field ?? ''}|${f.row ?? ''}|${f.edge ?? ''}|${f.port ?? ''}|${f.table ?? ''}|${f.entryId ?? ''}|${f.jsonPath ?? ''}`
 
-const nodeById = (graph, id) => (id ? (graph?.nodes ?? []).find((n) => n.id === id) ?? null : null)
-const tableLabelOf = (table) => (table?.name?.trim() ? table.name.trim() : 'Bảng luật chưa đặt tên')
-const fieldLabelOf = (field) => (field?.name?.trim() ? field.name.trim() : UNNAMED_FIELD)
+const nodeById = (graph: CanvasGraph | null | undefined, id: string | null | undefined): CanvasNode | null => (id ? (graph?.nodes ?? []).find((n) => n.id === id) ?? null : null)
+const tableLabelOf = (table: CanvasTable | null | undefined): string => (table?.name?.trim() ? table.name.trim() : 'Bảng luật chưa đặt tên')
+const fieldLabelOf = (field: CanvasField | null | undefined): string => (field?.name?.trim() ? field.name.trim() : UNNAMED_FIELD)
 
-function portDisplay(graph, node, port) {
+function portDisplay(graph: CanvasGraph | null | undefined, node: CanvasNode | null, port: string | undefined): string {
   if (!port) return 'Đường ra'
   if (node?.kind === 'branch') {
     const idx = (node.props?.rows ?? []).findIndex((r) => r.id === port)
@@ -89,23 +139,23 @@ function portDisplay(graph, node, port) {
 }
 
 // First lookup block in flow order from `start` (BFS), else first lookup block in the graph.
-function lookupNodesInOrder(graph) {
+function lookupNodesInOrder(graph: CanvasGraph | null | undefined): LookupNode[] {
   const nodes = graph?.nodes ?? []
-  const lookups = nodes.filter((n) => n.kind === 'lookup')
+  const lookups = nodes.filter((n): n is LookupNode => n.kind === 'lookup')
   if (lookups.length <= 1) return lookups
   const start = nodes.find((n) => n.kind === 'start')
   if (!start) return lookups
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  const out = new Map()
-  for (const e of graph.edges ?? []) {
+  const out = new Map<string, string[]>()
+  for (const e of graph!.edges ?? []) {
     if (!out.has(e.source)) out.set(e.source, [])
-    out.get(e.source).push(e.target)
+    out.get(e.source)!.push(e.target)
   }
   const seen = new Set([start.id])
   const queue = [start.id]
-  const ordered = []
+  const ordered: LookupNode[] = []
   while (queue.length) {
-    const id = queue.shift()
+    const id = queue.shift()!
     const n = byId.get(id)
     if (n?.kind === 'lookup') ordered.push(n)
     for (const next of out.get(id) ?? []) {
@@ -117,23 +167,23 @@ function lookupNodesInOrder(graph) {
 }
 
 // Compatible data items currently present in the draft for lookup `lookupName`, each carrying name and source.
-export function compatibleLookupFields(graph, catalog, lookupName) {
-  const sorted = byOrder(graph?.lookups ?? [])
+export function compatibleLookupFields(graph: CanvasGraph | null | undefined, catalog: CanvasCatalog | null | undefined, lookupName: string | undefined): CompatibleLookupInfo {
+  const sorted = byOrder(graph?.lookups ?? []) as CanvasLookup[]
   const idx = sorted.findIndex((l) => l.name === lookupName)
   if (idx < 0) return { lookup: null, fields: [], key: null, sourceName: '', keyLabel: '', currentFromLabel: '', isPersonal: false, missingHint: '' }
   const l = sorted[idx]
   const ctx = labelCtx(catalog)
-  const source = sourceIn(catalog, l.view)
-  const key = keyOf(catalog, l.view)
+  const source = sourceIn(catalog!, l.view) as CanvasCatalogSource | undefined
+  const key = keyOf(catalog!, l.view) as (CanvasCatalogColumn & { id: string }) | undefined
   const sourceName = sourceLabel(ctx, l.view)
   const keyLabel = key ? columnLabel(ctx, l.view, key.id) : ''
   const isPersonal = source?.ca_nhan !== false
-  const startFields = graph?.nodes?.find((n) => n.kind === 'start')?.props?.fields ?? []
-  const currentFromLabel = l.from ? labelOf(graph, ctx, l.from) : STALE
+  const startFields = graph?.nodes?.find((n): n is StartNode => n.kind === 'start')?.props?.fields ?? []
+  const currentFromLabel = l.from ? labelOf(graph!, ctx, l.from) : STALE
 
   const usedSameView = new Set(sorted.slice(0, idx).filter((x) => x.view === l.view).map((x) => x.from))
   const needsMeaning = Boolean(key && KEY_MEANING[key.id])
-  const fields = []
+  const fields: FindingSuggestion[] = []
   if (isPersonal && !usedSameView.has('initiator')) {
     fields.push({ value: 'initiator', label: T('nguoiGui'), source: 'Mặc định hệ thống', exact: true })
   }
@@ -141,18 +191,18 @@ export function compatibleLookupFields(graph, catalog, lookupName) {
     for (const f of startFields) {
       if (needsMeaning && f.id === 'title' && !f.meaning) continue
       if (f.required && f.type !== 'file' && fieldFitsKey(f, key) && !usedSameView.has(f.id)) {
-        const exact = Boolean(needsMeaning && f.meaning === KEY_MEANING[key.id])
+        const exact = Boolean(needsMeaning && f.meaning === KEY_MEANING[key!.id])
         fields.push({ value: f.id, label: f.name?.trim() ? f.name : UNNAMED_FIELD, source: `Biểu mẫu ${t('nguoiGui')}`, exact })
       }
     }
   }
   // Evaluate upstream lookup health strictly in execution order so a chain A -> B -> C excludes B when A is broken.
-  const healthyLookups = new Set()
+  const healthyLookups = new Set<string>()
   const fromSender = new Set(['initiator'])
   for (let p = 0; p < idx; p++) {
     const prev = sorted[p]
-    const prevSrc = sourceIn(catalog, prev.view)
-    const prevKey = keyOf(catalog, prev.view)
+    const prevSrc = sourceIn(catalog!, prev.view) as CanvasCatalogSource | undefined
+    const prevKey = keyOf(catalog!, prev.view) as (CanvasCatalogColumn & { id: string }) | undefined
     const prevPersonal = prevSrc?.ca_nhan !== false
     const keyCol = prev.column && prevSrc?.cot?.[prev.column]
     const keyColOk = !keyCol || keyCol.thu_tu === 1
@@ -163,14 +213,14 @@ export function compatibleLookupFields(graph, catalog, lookupName) {
       if (sf) {
         healthy = fieldFitsKey(sf, prevKey)
       } else {
-        // Longest declared lookup name wins (same rule as server rules.js).
+        // Longest declared lookup name wins (same rule as server rules.ts).
         const candidates = sorted
           .slice(0, p)
           .filter((e) => e.order < prev.order && prev.from.startsWith(`${e.name}_`))
           .sort((a, b) => b.name.length - a.name.length)
         let matched = false
         for (const earlier of candidates) {
-          const col = columnsIn(sourceIn(catalog, earlier.view)).find((c) => `${earlier.name}_${c.id}` === prev.from)
+          const col = (columnsIn(sourceIn(catalog!, earlier.view)) as (CanvasCatalogColumn & { id: string })[]).find((c) => `${earlier.name}_${c.id}` === prev.from)
           if (!col) continue
           matched = true
           healthy = healthyLookups.has(earlier.name) && columnFitsKey(col, prevKey)
@@ -183,7 +233,7 @@ export function compatibleLookupFields(graph, catalog, lookupName) {
     healthyLookups.add(prev.name)
     const sameSource = prev.view === l.view
     const traced = fromSender.has(prev.from)
-    for (const c of columnsIn(prevSrc)) {
+    for (const c of columnsIn(prevSrc) as (CanvasCatalogColumn & { id: string })[]) {
       const value = `${prev.name}_${c.id}`
       if (traced) fromSender.add(value)
       if ((traced || !isPersonal) && !sameSource && columnFitsKey(c, key) && !usedSameView.has(value)) {
@@ -199,7 +249,7 @@ export function compatibleLookupFields(graph, catalog, lookupName) {
     if (key.id === 'don_vi') {
       missingHint = `Bản nháp hiện chưa có mục ${keyLabel} tương thích. Hãy bổ sung nguồn "Hồ sơ nhân viên" (cột ${T('donVi')}) lên trước bước tra này, hoặc thêm mục ${T('donVi')} (kiểu Chữ, bắt buộc, ý nghĩa ${T('donVi')} chịu chi) trong Biểu mẫu ${t('nguoiGui')}.`
     } else {
-      const needKind = kindWord(key.kieu === 'text' ? 'string' : key.kieu)
+      const needKind = kindWord(key.kieu === 'text' ? 'string' : key.kieu!)
       missingHint = `Bản nháp hiện chưa có mục "${keyLabel}" (${needKind}) tương thích. Hãy thêm mục "${keyLabel}" bắt buộc vào Biểu mẫu ${t('nguoiGui')} hoặc thêm nguồn dữ liệu có cột "${keyLabel}" phía trên.`
     }
   }
@@ -207,20 +257,20 @@ export function compatibleLookupFields(graph, catalog, lookupName) {
 }
 
 // Permission consequence explanation when a quick fix changes who can manage or submit once deployed.
-export function fixImpact(finding, fix) {
+export function fixImpact(finding: Pick<CanvasFinding, 'code'> | null | undefined, fix: Pick<CanvasFix, 'id' | 'label'> | null | undefined): string {
   if (!fix) return ''
   if (finding?.code === 'starters-empty' || fix.id === 'starters') {
     return `Tác động quyền khi triển khai: chọn “${fix.label}” sẽ cho phép mọi tài khoản đã đăng nhập tạo ${t('deNghi')} này. Bạn có thể hoàn tác thay đổi này trong bản nháp.`
   }
-  if (MANAGER_CODES.includes(finding?.code) || fix.id === 'managers') {
+  if (MANAGER_CODES.includes(finding?.code!) || fix.id === 'managers') {
     return `Tác động quyền khi triển khai: chọn “${fix.label}” sẽ cấp quyền sửa và triển khai ${t('quyTrinh')} cho nhóm của bạn. Bạn có thể hoàn tác thay đổi này trong bản nháp.`
   }
   return ''
 }
 
-const lowerFirst = (s) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : '')
+const lowerFirst = (s: string): string => (s ? s.charAt(0).toLowerCase() + s.slice(1) : '')
 
-function isBranchTarget(finding, graph) {
+function isBranchTarget(finding: CanvasFinding, graph: CanvasGraph | null | undefined): boolean {
   if (BRANCH_CODES.has(finding.code)) return true
   if (!finding.table && (SHARED_RULE_OR_BRANCH.has(finding.code) || finding.code === 'undefined-var')) {
     return nodeById(graph, finding.node)?.kind === 'branch'
@@ -228,7 +278,7 @@ function isBranchTarget(finding, graph) {
   return false
 }
 
-function isRuleTableTarget(finding, graph) {
+function isRuleTableTarget(finding: CanvasFinding, graph: CanvasGraph | null | undefined): boolean {
   if (RULE_TABLE_CODES.has(finding.code)) return true
   if (SHARED_RULE_OR_BRANCH.has(finding.code)) {
     if (finding.table) return true
@@ -243,15 +293,15 @@ function isRuleTableTarget(finding, graph) {
 }
 
 // Resolves a rule-table finding to { table, ruleNode, status } strictly by data identity (table key -> rule node -> row id).
-function locateRuleTable(finding, graph) {
+function locateRuleTable(finding: CanvasFinding, graph: CanvasGraph | null | undefined): { table: CanvasTable | null; ruleNode: RuleNode | null; status: string } {
   const nodes = graph?.nodes ?? []
   const tables = graph?.tables ?? []
-  const ruleForKey = (key) => {
-    const exact = finding.node ? nodes.find((n) => n.id === finding.node && n.kind === 'rule' && n.props?.table === key) : null
-    return exact ?? nodes.find((n) => n.kind === 'rule' && n.props?.table === key) ?? null
+  const ruleForKey = (key: string): RuleNode | null => {
+    const exact = finding.node ? nodes.find((n): n is RuleNode => n.id === finding.node && n.kind === 'rule' && n.props?.table === key) : null
+    return exact ?? nodes.find((n): n is RuleNode => n.kind === 'rule' && n.props?.table === key) ?? null
   }
   if (finding.code === 'rule-table') {
-    const ruleNode = nodes.find((n) => n.id === finding.node && n.kind === 'rule') ?? null
+    const ruleNode = nodes.find((n): n is RuleNode => n.id === finding.node && n.kind === 'rule') ?? null
     return { table: null, ruleNode, status: ruleNode ? 'broken-table' : 'node-deleted' }
   }
   if (finding.table) {
@@ -262,7 +312,7 @@ function locateRuleTable(finding, graph) {
     if (finding.row && !(table.rows ?? []).some((r) => r.id === finding.row)) return { table, ruleNode, status: 'row-deleted' }
     return { table, ruleNode, status: 'ok' }
   }
-  const directNode = finding.node ? nodes.find((n) => n.id === finding.node && n.kind === 'rule') ?? null : null
+  const directNode = finding.node ? nodes.find((n): n is RuleNode => n.id === finding.node && n.kind === 'rule') ?? null : null
   if (directNode) {
     const table = tables.find((x) => x.key === directNode.props?.table) ?? null
     if (!table) return { table: null, ruleNode: directNode, status: 'table-deleted' }
@@ -286,7 +336,7 @@ function locateRuleTable(finding, graph) {
   return { table: null, ruleNode: null, status: candidates.length > 1 ? 'ambiguous-legacy' : 'row-deleted' }
 }
 
-function locateFormField(finding, graph) {
+function locateFormField(finding: CanvasFinding, graph: CanvasGraph | null | undefined): { node: StartNode | StaffNode | ReviseNode | null; field: CanvasField | null; status: string } {
   const nodes = graph?.nodes ?? []
   const formNode = finding.node
     ? nodes.find((n) => n.id === finding.node) ?? null
@@ -294,48 +344,48 @@ function locateFormField(finding, graph) {
   if (!formNode || !['start', 'staff', 'revise'].includes(formNode.kind)) {
     return { node: null, field: null, status: 'node-deleted' }
   }
-  const fields = formNode.props?.fields ?? []
+  const fields = (formNode as StartNode | StaffNode | ReviseNode).props?.fields ?? []
   if (finding.field) {
     const found = fields.find((f) => f.id === finding.field) ?? null
-    if (!found) return { node: formNode, field: null, status: 'field-deleted' }
-    return { node: formNode, field: found, status: 'ok' }
+    if (!found) return { node: formNode as StartNode | StaffNode | ReviseNode, field: null, status: 'field-deleted' }
+    return { node: formNode as StartNode | StaffNode | ReviseNode, field: found, status: 'ok' }
   }
   // Legacy finding without `field` (or `field-meaning-pair`): choose exact unambiguous field or open builder on form.
   if (finding.code === 'field-meaning-pair') {
     const candidate = fields.find((f) => f.id !== 'title' && f.type !== 'file' && !f.meaning) ?? fields[0] ?? null
-    return { node: formNode, field: candidate, status: 'ok' }
+    return { node: formNode as StartNode | StaffNode | ReviseNode, field: candidate, status: 'ok' }
   }
   if (finding.code === 'field-meaning-amount') {
     const bad = fields.filter((f) => f.meaning === 'amount' && !(f.type === 'long' && f.required))
-    if (bad.length === 1) return { node: formNode, field: bad[0], status: 'ok' }
-    return { node: formNode, field: null, status: bad.length > 1 ? 'ambiguous' : 'field-deleted' }
+    if (bad.length === 1) return { node: formNode as StartNode | StaffNode | ReviseNode, field: bad[0], status: 'ok' }
+    return { node: formNode as StartNode | StaffNode | ReviseNode, field: null, status: bad.length > 1 ? 'ambiguous' : 'field-deleted' }
   }
   if (finding.code === 'field-meaning-type') {
     const bad = fields.filter((f) => f.meaning && f.meaning !== 'amount' && !['string', 'enum'].includes(f.type))
-    if (bad.length === 1) return { node: formNode, field: bad[0], status: 'ok' }
-    return { node: formNode, field: null, status: bad.length > 1 ? 'ambiguous' : 'field-deleted' }
+    if (bad.length === 1) return { node: formNode as StartNode | StaffNode | ReviseNode, field: bad[0], status: 'ok' }
+    return { node: formNode as StartNode | StaffNode | ReviseNode, field: null, status: bad.length > 1 ? 'ambiguous' : 'field-deleted' }
   }
   if (finding.code === 'field-meaning-duplicate') {
-    const seen = new Set()
-    const dups = []
+    const seen = new Set<string>()
+    const dups: CanvasField[] = []
     for (const f of fields) {
       if (!f.meaning) continue
       if (seen.has(f.meaning)) dups.push(f)
       seen.add(f.meaning)
     }
-    if (dups.length === 1) return { node: formNode, field: dups[0], status: 'ok' }
-    return { node: formNode, field: null, status: dups.length > 1 ? 'ambiguous' : 'field-deleted' }
+    if (dups.length === 1) return { node: formNode as StartNode | StaffNode | ReviseNode, field: dups[0], status: 'ok' }
+    return { node: formNode as StartNode | StaffNode | ReviseNode, field: null, status: dups.length > 1 ? 'ambiguous' : 'field-deleted' }
   }
   if (finding.code === 'ledger-amount') {
     const ledgerAmt = finding.var || graph?.document?.ledger?.amount || ''
     const found = ledgerAmt ? fields.find((f) => f.id === ledgerAmt) ?? null : null
-    if (found) return { node: formNode, field: found, status: 'ok' }
-    return { node: formNode, field: fields[0] ?? null, status: 'ok' }
+    if (found) return { node: formNode as StartNode | StaffNode | ReviseNode, field: found, status: 'ok' }
+    return { node: formNode as StartNode | StaffNode | ReviseNode, field: fields[0] ?? null, status: 'ok' }
   }
-  return { node: formNode, field: fields[0] ?? null, status: 'ok' }
+  return { node: formNode as StartNode | StaffNode | ReviseNode, field: fields[0] ?? null, status: 'ok' }
 }
 
-function formFocusPart(finding, field) {
+function formFocusPart(finding: CanvasFinding, field: CanvasField | null): string {
   switch (finding.code) {
     case 'field-meaning-amount':
     case 'ledger-amount':
@@ -357,7 +407,7 @@ function formFocusPart(finding, field) {
   }
 }
 
-function ruleFocusPart(finding, table) {
+function ruleFocusPart(finding: CanvasFinding, table: CanvasTable | null): string {
   switch (finding.code) {
     case 'cell-value-gone': return 'out'
     case 'text-unsafe': return 'out'
@@ -378,7 +428,7 @@ function ruleFocusPart(finding, table) {
   }
 }
 
-function branchFocusPart(finding, row) {
+function branchFocusPart(finding: CanvasFinding, row: CanvasBranchRow | null): string {
   switch (finding.code) {
     case 'branch-otherwise': return 'otherwise'
     case 'choice-gone':
@@ -396,7 +446,7 @@ function branchFocusPart(finding, row) {
   }
 }
 
-function locateUnresolved(finding, graph) {
+function locateUnresolved(finding: CanvasFinding, graph: CanvasGraph | null | undefined): { entry: CanvasUnresolved | null; status: string } {
   const unmapped = (graph?.imports?.unresolved ?? []).filter((u) => u.mappedTo === null)
   if (finding.entryId) {
     const entry = unmapped.find((u) => u.id === finding.entryId) ?? null
@@ -406,7 +456,7 @@ function locateUnresolved(finding, graph) {
   return { entry: null, status: unmapped.length > 1 ? 'ambiguous' : 'resolved-or-deleted' }
 }
 
-const makeCard = (partial, technical) => ({
+const makeCard = (partial: Partial<FindingCard>, technical: { summary: string; message: string }): FindingCard => ({
   stepLabel: '',
   title: '',
   shortTitle: '',
@@ -420,7 +470,7 @@ const makeCard = (partial, technical) => ({
 })
 
 // Plain-language card copy and metadata for one finding. Unknown codes preserve finding.message verbatim.
-export function describeFinding(finding, graph, catalog) {
+export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | null | undefined, catalog: CanvasCatalog | null | undefined): FindingCard {
   const ctx = labelCtx(catalog)
   const blockName = finding.node && graph ? nodeLabel(graph, ctx, finding.node) : ''
   const locatorParts = [
@@ -749,7 +799,7 @@ export function describeFinding(finding, graph, catalog) {
   if (isBranchTarget(finding, graph)) {
     const branchNode = nodeById(graph, finding.node)
     const step = blockName || 'Rẽ nhánh'
-    const rowIdx = finding.row && branchNode ? (branchNode.props?.rows ?? []).findIndex((r) => r.id === finding.row) : -1
+    const rowIdx = finding.row && branchNode ? ((branchNode as BranchNode).props?.rows ?? []).findIndex((r) => r.id === finding.row) : -1
     const rowLabel = rowIdx >= 0 ? branchWord(rowIdx) : ''
     const stepLabel = rowLabel ? `Bước rẽ nhánh: ${step} · ${rowLabel}` : `Bước rẽ nhánh: ${step}`
     if (finding.code === 'branch-otherwise') {
@@ -1001,7 +1051,7 @@ export function describeFinding(finding, graph, catalog) {
   }
 
   if (SYSTEM_CODES.has(finding.code)) {
-    const labelMap = {
+    const labelMap: Record<string, { title: string; short: string; action: string }> = {
       'table-count': { title: 'Vượt quá giới hạn 9 bảng luật', short: 'Quá 9 bảng luật', action: 'Xem hướng dẫn' },
       'file-size': { title: 'Tệp quy trình vượt quá 256 KB', short: 'Tệp vượt quá 256 KB', action: 'Xem hướng dẫn' },
       'view-only': { title: 'Bản này chỉ xem, không sửa trên khung vẽ', short: 'Chỉ xem được', action: 'Xem hướng dẫn' },
@@ -1037,7 +1087,7 @@ export function describeFinding(finding, graph, catalog) {
 }
 
 // Resolves a finding to its exact UI destination strictly by data identity (code + table/row/field/edge/port/entryId/var/node...), never by label or index.
-export function resolveFindingTarget(finding, graph, catalog) {
+export function resolveFindingTarget(finding: CanvasFinding, graph: CanvasGraph | null | undefined, catalog: CanvasCatalog | null | undefined): FindingTarget {
   const guide = describeFinding(finding, graph, catalog)
 
   if (LOOKUP_CODES.has(finding.code)) {
@@ -1094,7 +1144,7 @@ export function resolveFindingTarget(finding, graph, catalog) {
         : finding.code === 'approval-group-both'
           ? 'who'
           : 'groups'
-    return { kind: 'approval', nodeId: finding.node, section, title: guide.title, detail: guide.summary }
+    return { kind: 'approval', nodeId: finding.node!, section, title: guide.title, detail: guide.summary }
   }
 
   if (FORM_FIELD_CODES.has(finding.code)) {
@@ -1108,12 +1158,12 @@ export function resolveFindingTarget(finding, graph, catalog) {
     if (loc.status === 'ambiguous') {
       return { kind: 'missing', reason: 'ambiguous-legacy', message: 'Thông báo chưa ghi rõ mục biểu mẫu nào bị lỗi. Hãy kiểm tra lại bản nháp để xác định đúng mục.' }
     }
-    if (loc.node.kind === 'revise') {
-      return { kind: 'revise', nodeId: loc.node.id, fieldId: loc.field?.id ?? '', title: guide.title, detail: guide.summary }
+    if (loc.node!.kind === 'revise') {
+      return { kind: 'revise', nodeId: loc.node!.id, fieldId: loc.field?.id ?? '', title: guide.title, detail: guide.summary }
     }
     return {
       kind: 'field',
-      nodeId: loc.node.id,
+      nodeId: loc.node!.id,
       fieldId: loc.field?.id ?? '',
       focusPart: formFocusPart(finding, loc.field),
       title: guide.title,
@@ -1160,7 +1210,7 @@ export function resolveFindingTarget(finding, graph, catalog) {
     const rows = branchNode.props?.rows ?? []
     const row = finding.row ? rows.find((r) => r.id === finding.row) ?? null : null
     if (finding.row && !row) {
-      const step = nodeLabel(graph, labelCtx(catalog), branchNode.id)
+      const step = nodeLabel(graph!, labelCtx(catalog), branchNode.id)
       return { kind: 'missing', reason: 'row-deleted', message: `Nhánh cần sửa ở bước “${step}” không còn trong bản nháp hiện tại. Hãy kiểm tra lại bản nháp.` }
     }
     return {

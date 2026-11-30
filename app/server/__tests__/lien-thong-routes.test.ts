@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The routes of spec 2 (C8) on a fake platform: who sees the map and who registers sources, what a registration saves and
 // sends, the proposal behind a task, and the check before a confirmation task completes.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import type { HTTPMethods } from 'fastify'
 import { buildApp } from '../index.ts'
+import type { AppDeps } from '../index.ts'
+import type { GwOptions } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { checkEntry } from '../ekg/lien-thong-routes.ts'
 
 const UNITS = [{ ma_dv: 'kho', ten: 'Kho vận', nhom_truong: 'tp-kho' }, { ma_dv: 'mh', ten: 'Phòng Mua hàng', nhom_truong: null }]
-const col = (nhan, thu_tu) => ({ nhan, kieu: 'text', thu_tu })
+const col = (nhan: string, thu_tu: number) => ({ nhan, kieu: 'text', thu_tu })
 const KHO = { view: 'kho_tai_san', nhan: 'Tài sản', phong_ban: 'Kho vận', ca_nhan: false,
   cot: { ma_ts: col('Mã tài sản', 1), ten: col('Tên tài sản', 2), ncc_ghi_tay: col('Nhà cung cấp (ghi tay)', 3), het_bao_hanh: col('Hết bảo hành', 4) } }
 const ADMIN = { username: 'qt.hethong', name: 'Quản trị hệ thống', roles: ['quan-tri-he-thong'], token: 'user' }
@@ -18,28 +21,51 @@ const TASK_FORM = [
   { id: 'ungVien', name: 'Nhà cung cấp được chọn', type: 'string', writable: true },
 ]
 
-async function fixture(t, over = {}) {
-  const state = { user: ADMIN, paths: [], registered: [], unregistered: [], checked: [], touches: 0, active: false, taskDef: 'xac-nhan-lien-thong:1:5', ...over }
+type TestUser = { username: string; name?: string; roles: string[]; token?: string }
+type FixtureState = {
+  user: TestUser
+  paths: { path: string; body: unknown }[]
+  registered: { entry: Record<string, unknown> & { noi_dung: { title: string; unitName: string; mapping: { column: string; conceptLabel: string | null; key: boolean }[] }; don_vi?: string }; group: string }[]
+  unregistered: string[]
+  checked: { task: { id: string }; values: Record<string, unknown> }[]
+  touches: number
+  active: boolean
+  taskDef: string
+  mapped?: unknown
+  proposal?: unknown
+  checkError?: Error | null
+  viewer?: unknown
+  apNgay?: { view: string; on: boolean; by: string }
+  dich?: { view: string; body: Record<string, unknown> }
+  extra?: (path: string, opts?: GwOptions) => unknown
+  tickets?: unknown[]
+  rows?: Record<string, unknown>[]
+  completed?: { variables: { name: string; value: unknown }[] }
+  synced?: string
+}
+
+async function fixture(t: TestContext, over: Partial<FixtureState> = {}) {
+  const state: FixtureState = { user: ADMIN, paths: [], registered: [], unregistered: [], checked: [], touches: 0, active: false, taskDef: 'xac-nhan-lien-thong:1:5', ...over }
   const app = await buildApp({ logger: false,
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
+    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => 'service',
     ekgSync: { run: async () => ({}), touch: () => { state.touches++ }, start() {} },
-    mapper: async (input) => { state.mapped = input; return { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name' }, don_vi: 'kho', ly_do: 'Theo tên cột', nguon: 'ai' } },
+    mapper: async (input: unknown) => { state.mapped = input; return { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name' }, don_vi: 'kho', ly_do: 'Theo tên cột', nguon: 'ai' } },
     lienThong: {
-      register: async (_svc, entry, group) => { state.registered.push({ entry, group }); return { id: 11, close: null } },
-      unregister: async (_svc, view) => { state.unregistered.push(view); return view === 'kho_tai_san' },
+      register: async (_svc: string, entry: FixtureState['registered'][number]['entry'], group: string) => { state.registered.push({ entry, group }); return { id: 11, close: null } },
+      unregister: async (_svc: string, view: string) => { state.unregistered.push(view); return view === 'kho_tai_san' },
       proposalOf: async () => state.proposal,
-      check: async (_svc, task, values) => { state.checked.push({ task, values }); if (state.checkError) throw state.checkError },
+      check: async (_svc: string, task: { id: string }, values: Record<string, unknown>) => { state.checked.push({ task, values }); if (state.checkError) throw state.checkError },
       reconcile: async () => {},
       decide: async () => [],
     },
     phieu: {
-      list: async (viewer) => { state.viewer = viewer; return [{ view: 'mh_ncc', nhan: 'Nhà cung cấp', phieu: [] }] },
-      setApNgay: async (view, on, user) => { state.apNgay = { view, on, by: user.username }; return { view, apNgay: on } },
-      setDich: async (view, body) => { state.dich = { view, body }; return { view, coDiaChi: true } },
+      list: async (viewer: unknown) => { state.viewer = viewer; return [{ view: 'mh_ncc', nhan: 'Nhà cung cấp', phieu: [] }] },
+      setApNgay: async (view: string, on: boolean, user: { username: string }) => { state.apNgay = { view, on, by: user.username }; return { view, apNgay: on } },
+      setDich: async (view: string, body: Record<string, unknown>) => { state.dich = { view, body }; return { view, coDiaChi: true } },
       verify: async () => 0, fromRequest: async () => [], fromConflict: async () => null, decide: async () => null,
     },
-    gw: async (_token, path, opts = {}) => {
+    gw: async (_token: string, path: string, opts: GwOptions = {}) => {
       if (opts.raw) return '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
       state.paths.push({ path, body: opts.body })
       const extra = state.extra?.(path, opts)
@@ -60,19 +86,19 @@ async function fixture(t, over = {}) {
       if (path === '/data/rpc/ekg_ban_do') return { sources: [], links: [], open: [{ id: 1, loai: 'gop', state: 'mo', unit: 'kho', title: 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)', view: 'kho_tai_san' },
         { id: 2, loai: 'xung-dot', state: 'mo', unit: 'ktoan', title: 'Dữ liệu lệch: Số tài khoản của Ánh Dương', view: 'kt_dt' },
         { id: 3, loai: 'nguon', state: 'mo', unit: 'kho', title: 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)', view: 'kho_tai_san' }], state: {} }
-      if (path === '/data/rpc/ekg_nguon_goc') return opts.body.p.view === 'mh_ncc'
+      if (path === '/data/rpc/ekg_nguon_goc') return (opts.body as { p: { view: string } }).p.view === 'mh_ncc'
       if (path.startsWith('/data/nguon_ngoai?select=slug,ten,')) return [{ slug: 'doi_xe', ten: 'Danh sách xe', phong_ban: 'Đội xe',
         url: 'https://a.example/xe.csv', token: 'bi-mat', doc_luc: '2026-11-08T03:00:00Z', so_dong: 12, loi: null, loi_luc: null }]
-      if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') { state.completed = opts.body; return null }
+      if (path === '/workflow/runtime/tasks/t1' && opts.method === 'POST') { state.completed = opts.body as FixtureState['completed']; return null }
       if (path === '/workflow/runtime/tasks/t1') return { id: 't1', name: 'Xác nhận nhà cung cấp', taskDefinitionKey: 'confirmMatch', processInstanceId: 'pi-1', processDefinitionId: state.taskDef, assignee: null }
       if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'tp-kho' }]
       if (path.startsWith('/workflow/form/form-data?taskId=')) return { formProperties: TASK_FORM }
       if (path === '/workflow/runtime/process-instances/pi-1/variables') return []
       throw new Error(`Unexpected gateway request: ${path}`)
     },
-  })
+  } as unknown as AppDeps)
   t.after(() => app.close())
-  const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload === undefined ? {} : { payload }) })
+  const call = (url: string, payload?: Record<string, unknown>, method: HTTPMethods = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload === undefined ? {} : { payload }) })
   return { state, call }
 }
 
@@ -85,7 +111,7 @@ test('the map is for administrators, the board and unit heads; registration is f
   assert.equal(map.statusCode, 200, map.body)
   assert.equal(map.json().open[0].unitName, 'Kho vận')
   // The map shows counts and department names, never a record value: open items keep only a fixed label per kind.
-  assert.deepEqual(map.json().open.map((o) => o.title), ['Xác nhận nhà cung cấp', 'Dữ liệu lệch', 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)'])
+  assert.deepEqual(map.json().open.map((o: { title: string }) => o.title), ['Xác nhận nhà cung cấp', 'Dữ liệu lệch', 'Xác nhận nguồn dữ liệu: Tài sản (Kho vận)'])
   for (const roles of [['quan-tri-quy-trinh'], ['ban-giam-doc']]) {
     state.user = { username: 'x', roles }
     assert.equal((await call('/api/lien-thong/ban-do', undefined, 'GET')).statusCode, 200, roles[0])
@@ -100,7 +126,7 @@ test('the map is for administrators, the board and unit heads; registration is f
   state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
   for (const [url, method, body] of [['/api/admin/lien-thong/nguon', 'GET'], ['/api/admin/lien-thong/goi-y', 'POST', { view: 'kho_tai_san' }],
     ['/api/admin/lien-thong/nguon', 'POST', { view: 'kho_tai_san' }], ['/api/admin/lien-thong/nguon/kho_tai_san', 'PATCH', { goc: [] }],
-    ['/api/admin/lien-thong/nguon/kho_tai_san', 'DELETE']]) {
+    ['/api/admin/lien-thong/nguon/kho_tai_san', 'DELETE']] as [string, HTTPMethods, Record<string, unknown>?][]) {
     assert.equal((await call(url, body, method)).statusCode, 403, `${method} ${url}`)
   }
   assert.deepEqual(state.registered, [])
@@ -112,11 +138,11 @@ test('the administrator sees the registrations with a returned note, the catalog
   const res = await call('/api/admin/lien-thong/nguon', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
-  assert.deepEqual(body.sources.map((s) => [s.view, s.trang_thai, s.returned?.note]), [['mh_ncc', 'cho-xac-nhan', 'Thiếu cột mã số thuế']])
-  assert.deepEqual(body.candidates.map((c) => c.view), ['kho_tai_san', 'mh_ncc'], 'a returned registration can be sent again; never a view of the graph itself')
-  assert.deepEqual(body.candidates[0].columns.map((c) => c.name), ['ma_ts', 'ten', 'ncc_ghi_tay', 'het_bao_hanh'])
+  assert.deepEqual(body.sources.map((s: { view: string; trang_thai: string; returned?: { note: string } }) => [s.view, s.trang_thai, s.returned?.note]), [['mh_ncc', 'cho-xac-nhan', 'Thiếu cột mã số thuế']])
+  assert.deepEqual(body.candidates.map((c: { view: string }) => c.view), ['kho_tai_san', 'mh_ncc'], 'a returned registration can be sent again; never a view of the graph itself')
+  assert.deepEqual(body.candidates[0].columns.map((c: { name: string }) => c.name), ['ma_ts', 'ten', 'ncc_ghi_tay', 'het_bao_hanh'])
   assert.deepEqual(body.units, [{ code: 'kho', name: 'Kho vận', coTruong: true }, { code: 'mh', name: 'Phòng Mua hàng', coTruong: false }])
-  assert.equal(body.concepts.Asset.concepts.find((c) => c.value === 'Asset.expiresAt').label, 'Ngày hết hạn')
+  assert.equal(body.concepts.Asset.concepts.find((c: { value: string }) => c.value === 'Asset.expiresAt').label, 'Ngày hết hạn')
   assert.deepEqual(body.links, [{ slug: 'doi_xe', view: 'ngoai_doi_xe', ten: 'Danh sách xe', phong_ban: 'Đội xe', url: 'https://a.example/xe.csv',
     coToken: true, kieu: 'link', donVi: null, phuTrach: null, docLuc: '2026-11-08T03:00:00Z', soDong: 12, loi: null, loiLuc: null }])
   assert.doesNotMatch(res.body, /bi-mat/, 'the token never leaves the server')
@@ -178,7 +204,7 @@ test('a registration names a key column, one concept per column of its kind, mas
   const ctx = { source: KHO, units: UNITS }
   const ok = { thuc_the: 'Asset', khoa: 'ma_ts', khai_niem: { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt', ncc_ghi_tay: '' }, goc: ['Asset.name'], don_vi: 'kho' }
   assert.deepEqual(checkEntry(ok, ctx).khai_niem, { ten: 'Asset.name', het_bao_hanh: 'Asset.expiresAt' }, 'an empty choice is no concept')
-  const bad = (over, re) => assert.throws(() => checkEntry({ ...ok, ...over }, ctx), (e) => e.status === 400 && re.test(e.message), re)
+  const bad = (over: Record<string, unknown>, re: RegExp) => assert.throws(() => checkEntry({ ...ok, ...over }, ctx), (e: unknown) => (e as HttpError).status === 400 && re.test((e as Error).message), re as unknown as string)
   bad({ thuc_the: 'Thing' }, /loại thực thể/)
   bad({ thuc_the: 'constructor' }, /Hãy chọn loại thực thể của nguồn/)
   bad({ khoa: 'khong_co' }, /Cột khóa/)
@@ -191,11 +217,11 @@ test('a registration names a key column, one concept per column of its kind, mas
   // A key's value becomes the record's label, shown whole: never a contact value (only its last 3 characters may show).
   const ns = { source: { ...KHO, cot: { ma_cb: col('Mã cán bộ', 1), sdt: col('Số điện thoại', 2) } }, units: UNITS }
   const person = { thuc_the: 'Person', khoa: 'sdt', khai_niem: { ma_cb: 'Person.id', sdt: 'Person.phone' }, goc: [], don_vi: 'kho' }
-  assert.throws(() => checkEntry(person, ns), (e) => e.status === 400 && e.message === 'Cột khóa không được là số điện thoại, email hay số tài khoản')
+  assert.throws(() => checkEntry(person, ns), (e: unknown) => (e as HttpError).status === 400 && (e as Error).message === 'Cột khóa không được là số điện thoại, email hay số tài khoản')
   assert.equal(checkEntry({ ...person, khoa: 'ma_cb' }, ns).khoa, 'ma_cb')
   const ktDt = { source: { ...KHO, cot: { mst: col('Mã số thuế', 1), ma_so: col('Mã số', 2) } }, units: UNITS }
   assert.throws(() => checkEntry({ thuc_the: 'Vendor', khoa: 'mst', khai_niem: { mst: 'Vendor.taxCode', ma_so: ['Vendor.taxCode'] }, goc: [], don_vi: 'kho' }, ktDt),
-    (e) => e.status === 400 && e.message === 'Nghĩa của cột "ma_so" không hợp lệ')
+    (e: unknown) => (e as HttpError).status === 400 && (e as Error).message === 'Nghĩa của cột "ma_so" không hợp lệ')
 })
 
 test('master values of an active source change without a confirmation; undoing an unknown registration is 404', async (t) => {
@@ -225,7 +251,7 @@ test('the proposal behind a confirmation task is for whoever may handle the task
 test('a ticket proposal tells whether the caller heads the source owner and whether "áp ngay" is on', async (t) => {
   let on = false
   let owner = 'kho'
-  const extra = (path) => {
+  const extra = (path: string) => {
     if (path === '/data/ekg_nguon?view=eq.kho_tai_san&select=don_vi') return [{ don_vi: owner }]
     if (path === '/data/nguon_ghi?view=eq.kho_tai_san&select=ap_ngay') return on ? [{ ap_ngay: true }] : []
     if (path === '/data/nguon_du_lieu?view=eq.kho_tai_san&select=cot') return [{ cot: KHO.cot }]
@@ -254,7 +280,7 @@ test('a confirmation task is checked against its proposal before it completes; a
   const ok = await call('/api/tasks/t1', { values: { decision: 'dong-y', ungVien: 'Vendor:mst:9900100001' } })
   assert.equal(ok.statusCode, 200, ok.body)
   assert.deepEqual(state.checked.map((c) => [c.task.id, c.values.ungVien]), [['t1', 'Vendor:mst:1'], ['t1', 'Vendor:mst:9900100001']])
-  assert.ok(state.completed.variables.some((v) => v.name === 'lastApprover' && v.value === 'tp.kho'), 'the worker reads who decided')
+  assert.ok(state.completed!.variables.some((v) => v.name === 'lastApprover' && v.value === 'tp.kho'), 'the worker reads who decided')
   state.taskDef = 'mua-sam:1:1'
   state.completed = undefined
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet' } })).statusCode, 200)
@@ -264,7 +290,7 @@ test('a confirmation task is checked against its proposal before it completes; a
 
 // A file source of Kho vận (mức 1): its head registers it like the administrator; another head may not.
 const QUA = { view: 'ngoai_qua', nhan: 'Quà tặng', phong_ban: 'Kho vận', ca_nhan: true, cot: { ma: col('Mã', 1), ten: col('Tên', 2) } }
-const fileExtra = (path) => {
+const fileExtra = (path: string) => {
   if (path === '/data/nguon_ngoai?slug=eq.qua&kieu=eq.tep&select=don_vi') return [{ don_vi: 'kho' }]
   if (path === '/data/nguon_du_lieu?view=eq.ngoai_qua&select=view,nhan,phong_ban,cot,ca_nhan') return [QUA]
   if (path === '/data/ekg_nguon?view=eq.ngoai_qua&select=trang_thai') return []
@@ -315,19 +341,19 @@ test('the administrator sets the receive address; the secret is never logged or 
   const { state, call } = await fixture(t)
   const res = await call('/api/admin/lien-thong/nguon/mh_ncc/dich', { diaChi: 'https://mh.example/nhan', khoaBiMat: 'khoa-bi-mat-16-ky-tu' }, 'PUT')
   assert.deepEqual(res.json(), { view: 'mh_ncc', coDiaChi: true })
-  assert.equal(state.dich.body.khoaBiMat, 'khoa-bi-mat-16-ky-tu')
+  assert.equal(state.dich!.body.khoaBiMat, 'khoa-bi-mat-16-ky-tu')
 })
 
 test('an open conflict on the map carries its ticket\'s code, state and whether it is late, as the ticket list does', async (t) => {
   const { call } = await fixture(t, { tickets: [{ id: 4, de_xuat_id: 2, trang_thai: 'dang-ap-dung', tao_luc: '2020-01-01T00:00:00Z' }] })
-  const open = (await call('/api/lien-thong/ban-do', undefined, 'GET')).json().open
-  assert.deepEqual(open.find((o) => o.id === 2).phieu, { id: 4, ma: 'PT-000004', trangThai: 'dang-ap-dung', quaHan: true })
-  assert.equal(open.find((o) => o.id === 1).phieu, null)
+  const open = (await call('/api/lien-thong/ban-do', undefined, 'GET')).json().open as { id: number; phieu: unknown }[]
+  assert.deepEqual(open.find((o) => o.id === 2)!.phieu, { id: 4, ma: 'PT-000004', trangThai: 'dang-ap-dung', quaHan: true })
+  assert.equal(open.find((o) => o.id === 1)!.phieu, null)
 })
 
 test('the source list carries the data dictionary, or null when the process list cannot be read', async (t) => {
   const BPMN = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
-  const ok = (state) => (path) => {
+  const ok = (state: FixtureState) => (path: string) => {
     if (path.startsWith('/workflow/repository/process-definitions?latest=true')) return { data: [{ id: 'p:1:2', key: 'p', name: 'P' }] }
     if (path.startsWith('/workflow/repository/process-definitions/p%3A1%3A2/resourcedata')) return BPMN
     if (path === '/data/dinh_muc_con_lai?select=don_vi,da_duyet') return [{ don_vi: 'kho', da_duyet: 5 }]

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // tools/list is filtered by the person's roles; a hidden tool cannot be called.
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { harness, tool } from './helper.ts'
 import { AUD, sees } from '../vai-tro.ts'
@@ -15,7 +15,7 @@ const stubs = [
   tool({ name: 'mo_ta_quy_trinh', for: [AUD.QTQT] }),
   tool({ name: 'chuan_bi_to_chuc', for: [AUD.QTHT] }),
 ]
-const listed = async (t, roles, o = {}) => {
+const listed = async (t: TestContext, roles: string[], o: Parameters<typeof harness>[1] = {}) => {
   const h = await harness(t, { tools: stubs, user: { roles }, ...o })
   return { h, names: (await h.rpc('tools/list')).json.result.tools.map((x) => x.name) }
 }

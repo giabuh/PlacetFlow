@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap,
@@ -57,9 +56,9 @@ test('mock: the seeded regulation has 2 unenforced clauses; a changed Điều 4 
   assert.deepEqual(F.quyCheDetail('admin', s, s.ma).chuaThucThi, ['Điều 1', 'Điều 5'])
   const text = F.quyCheDetail('admin', s, s.ma).dieu.map((d) => `${d.ref}. ${d.tieuDe}\n${d.noiDung}`).join('\n').replace('5.000.000', '3.000.000')
   const done = F.quyCheRegister('admin', s, { ten: 'x', text })
-  assert.deepEqual([done.moi, done.phienBan, done.soSanh.filter((d) => d.status !== 'giu').map((d) => d.ref)], [true, 2, ['Điều 4']])
+  assert.deepEqual([done.moi, done.phienBan, done.soSanh!.filter((d) => d.status !== 'giu').map((d) => d.ref)], [true, 2, ['Điều 4']])
   assert.equal(F.quyCheRegister('admin', s, { ten: 'x', text }).moi, false)
-  assert.deepEqual(F.quyCheCompare('lead', s, s.ma, 1).dieu.find((d) => d.ref === 'Điều 4').anhHuong, [{ key: 'mua-sam', name: 'Đề nghị mua sắm', dangChay: 3 }, { key: 'tam-ung', name: 'Tạm ứng', dangChay: 1 }])
+  assert.deepEqual(F.quyCheCompare('lead', s, s.ma, 1).dieu.find((d) => d.ref === 'Điều 4')!.anhHuong, [{ key: 'mua-sam', name: 'Đề nghị mua sắm', dangChay: 3 }, { key: 'tam-ung', name: 'Tạm ứng', dangChay: 1 }])
   assert.deepEqual(F.quyCheDetail('lead', s, s.ma).dieu[3].lienKet.map((l) => l.tinhTrang), ['xem-lai', 'xem-lai', 'xem-lai'])
   assert.throws(() => F.quyCheRegister('lead', s, { ten: 'x', text }), /Chỉ quản trị/)
 })
@@ -96,7 +95,7 @@ test('mock links carry exactly the nine C3 keys; proposals have no state; the co
   const F = await import('../../../../dev/fixtures.ts')
   const s = F.quyCheSeed()
   const NINE = ['dich', 'loai', 'lyDo', 'nguon', 'nhan', 'quyTrinh', 'quyTrinhTen', 'tinhTrang', 'trangThai']
-  const keys = (l) => Object.keys(l).sort()
+  const keys = (l: Record<string, unknown>) => Object.keys(l).sort()
   const all = F.quyCheDetail('admin', s, s.ma).dieu.flatMap((d) => d.lienKet)
   assert.ok(all.length && all.every((l) => keys(l).join() === NINE.join()))
   assert.deepEqual(keys(F.quyCheDeXuat('admin', s, s.ma, { ref: 'Điều 1' }).lienKet[0]), NINE)
@@ -105,7 +104,7 @@ test('mock links carry exactly the nine C3 keys; proposals have no state; the co
   assert.equal(F.quyCheDetail('admin', s, s.ma).dieu[2].lienKet.some((l) => l.dich.startsWith('cap-duyet')), false)
   const text = F.quyCheDetail('admin', s, s.ma).dieu.map((d) => `${d.ref}. ${d.tieuDe}\n${d.noiDung}`).join('\n').replace('5.000.000', '3.000.000')
   F.quyCheRegister('admin', s, { ten: 'x', text })
-  const line = (who) => F.quyCheCompare(who, s, s.ma, 1).dieu.find((d) => d.ref === 'Điều 4').anhHuong.map((p) => `${p.name} (${p.dangChay})`)
+  const line = (who: string) => F.quyCheCompare(who, s, s.ma, 1).dieu.find((d) => d.ref === 'Điều 4')!.anhHuong.map((p) => `${p.name} (${p.dangChay})`)
   assert.deepEqual(line('lead'), ['Đề nghị mua sắm (3)', 'Tạm ứng (1)'])
   assert.deepEqual(line('qtdt'), [])
 })

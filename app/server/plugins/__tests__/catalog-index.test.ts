@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseIndex, resolveManifestUrl } from '../catalog-index.ts'
 
 const T = '2026-11-24T00:00:00Z'
-const entry = (o = {}) => ({ id: 'mst-check', version: '1.0.0', title: 'MST', author: { name: 'A' }, license: 'Apache-2.0', trust: 'chinh-thuc', manifest: 'plugins/mst-check/1.0.0/plugin.json', sha256: 'a'.repeat(64), publishedAt: T, ...o })
-const idx = (o = {}) => ({ schema: 1, name: 'N', generatedAt: T, expires: '2027-11-24T00:00:00Z', plugins: [entry()], revoked: [{ id: 'x', versions: ['1.0.0'], reason: 'r', at: T }], ...o })
-const parse = (o) => parseIndex(Buffer.from(JSON.stringify(o)))
+const entry = (o: Record<string, unknown> = {}) => ({ id: 'mst-check', version: '1.0.0', title: 'MST', author: { name: 'A' }, license: 'Apache-2.0', trust: 'chinh-thuc', manifest: 'plugins/mst-check/1.0.0/plugin.json', sha256: 'a'.repeat(64), publishedAt: T, ...o })
+const idx = (o: Record<string, unknown> = {}) => ({ schema: 1, name: 'N', generatedAt: T, expires: '2027-11-24T00:00:00Z', plugins: [entry()], revoked: [{ id: 'x', versions: ['1.0.0'], reason: 'r', at: T }], ...o })
+const parse = (o: unknown) => parseIndex(Buffer.from(JSON.stringify(o)))
 
 test('valid index', () => assert.deepEqual(parse(idx()).problems, []))
 test('bad shapes', () => {
@@ -33,16 +32,16 @@ test('limits', () => {
 })
 test('resolveManifestUrl stays on the index origin and directory', () => {
   const base = 'https://cat.example/c/index.json'
-  assert.equal(resolveManifestUrl('plugins/a/1.0.0/plugin.json', base).href, 'https://cat.example/c/plugins/a/1.0.0/plugin.json')
-  assert.equal(resolveManifestUrl('https://cat.example/c/x.json', base).origin, 'https://cat.example')
+  assert.equal(resolveManifestUrl('plugins/a/1.0.0/plugin.json', base)!.href, 'https://cat.example/c/plugins/a/1.0.0/plugin.json')
+  assert.equal(resolveManifestUrl('https://cat.example/c/x.json', base)!.origin, 'https://cat.example')
   for (const r of ['https://evil.example/x.json', '../x.json', '%2e%2e/x.json', '\t/\t/evil.example/x.json', 'https://cat.example:444/x']) assert.equal(resolveManifestUrl(r, base), null, r)
   assert.equal(resolveManifestUrl('x.json', 'nonsense'), null)
 })
 test('whitelisted copy, unknown keys, revoked overlap, dates, versions cap', () => {
-  assert.equal(parse(idx()).index.plugins[0].extra, undefined)
+  assert.equal((parse(idx()).index!.plugins[0] as Record<string, unknown>).extra, undefined)
   assert.ok(parse(idx({ plugins: [entry({ extra: 1 })] })).problems.some((p) => /extra/.test(p)))
   assert.ok(parse(idx({ extra: 1 })).problems.some((p) => /extra/.test(p)))
-  const rv = (o) => ({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: T, ...o })
+  const rv = (o?: Record<string, unknown>) => ({ id: 'mst-check', versions: ['1.0.0'], reason: 'r', at: T, ...o })
   assert.ok(parse(idx({ revoked: [rv()] })).problems.some((p) => /thu hồi/.test(p)))
   assert.ok(parse(idx({ revoked: [rv({ id: 'x' }), rv({ id: 'x' })] })).problems.some((p) => /trùng/.test(p)))
   assert.ok(parse(idx({ revoked: [rv({ id: 'x', versions: Array.from({ length: 51 }, (_, i) => `1.0.${i}`) })] })).problems.some((p) => /versions/.test(p)))

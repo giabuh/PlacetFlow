@@ -1,17 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Tests for the graph shape check: one mutation per rule group, each asserting the path and the reason.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { checkGraphShape } from '../shape.ts'
 
-const minimal = () => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
-const nodeOf = (g, id) => g.nodes.find((n) => n.id === id)
-const plain = (id, kind, props = {}) => ({ id, kind, name: id, position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null })
+type ShapeNode = {
+  id: string; kind: string; name: string; position: { x: number; y: number }; size: { w: number; h: number }
+  doc?: string
+  props: Record<string, unknown> & {
+    fields?: Record<string, unknown>[]
+    rows?: { id: string; when: Record<string, unknown>[]; reason: string }[]
+    decisions?: string[]
+    groups?: unknown[]
+  }
+  parts: Record<string, unknown>
+  timer: { id: string; duration: string; edge: string | null } | null
+  [key: string]: unknown
+}
+type ShapeEdge = { id: string; source: string; port: string; target: string; label: string; [key: string]: unknown }
+type ShapeGraph = {
+  format?: string
+  process: { key: string; keySource: string; name: string; description: string; department: string; managers: unknown[]; starters: unknown[] | null; licence: { id: string; copyright: unknown[] } | null; doc: string }
+  layout: string
+  viewOnly: { reasons: unknown[] } | null
+  lookups: { order: number; name: string; view: string; column: string; from: string }[]
+  tables: { key: string; file: string; fileId: string; fileName: string; name: string; hit: string; role: string; inputs: unknown[]; outputs: Record<string, unknown>[]; rows: { id: string; cells: unknown[]; out: unknown[]; note: string }[] }[]
+  screening: { criteria: unknown[]; normal: unknown[]; fields: unknown[]; context: unknown[]; attachment: boolean } | null
+  document: { template: string | null; ledger: { amount: string; unit: string } | null } | null
+  nodes: ShapeNode[]
+  edges: ShapeEdge[]
+  notes: Record<string, unknown>[]
+  imports: { unresolved: ({ id: string; kind: string; value: string; lookup: string | null; uses: unknown[]; mappedTo: string | null })[] } | null
+  dropped: unknown[]
+}
+
+const minimal = (): ShapeGraph => JSON.parse(readFileSync(new URL('./fixtures/minimal.json', import.meta.url), 'utf8'))
+const nodeOf = (g: ShapeGraph, id: string) => g.nodes.find((n) => n.id === id)
+const plain = (id: string, kind: string, props: ShapeNode['props'] = {}): ShapeNode => ({ id, kind, name: id, position: { x: 0, y: 0 }, size: { w: 240, h: 96 }, doc: '', props, parts: {}, timer: null })
 const cond = (var_ = 'cb_found') => ({ var: var_, op: '==', value: true })
-const branch = (rows) => plain('gw1', 'branch', { rows, otherwise: true })
-const expectFinding = (g, path, reason) => {
+const branch = (rows: { id: string; when: Record<string, unknown>[]; reason: string }[]) => plain('gw1', 'branch', { rows, otherwise: true })
+const expectFinding = (g: unknown, path: string, reason: string) => {
   const r = checkGraphShape(g)
   assert.equal(r.ok, false)
   const hit = r.findings.find((f) => f.jsonPath === path && f.message.endsWith(`: ${reason}`))
@@ -49,11 +78,11 @@ test('caps', () => {
 })
 
 test('input caps hold at the limit and fail one past it', () => {
-  const enumField = () => ({ id: 'e', name: 'e', type: 'enum', required: false, values: [] })
-  const unresolved = () => ({ id: 'u1', kind: 'group', value: 'x', lookup: null, uses: [], mappedTo: null })
-  const scr = (g) => (g.screening = { criteria: [], normal: [], fields: [], context: [], attachment: false })
+  const enumField = () => ({ id: 'e', name: 'e', type: 'enum', required: false, values: [] as unknown[] })
+  const unresolved = () => ({ id: 'u1', kind: 'group', value: 'x', lookup: null, uses: [] as unknown[], mappedTo: null })
+  const scr = (g: ShapeGraph) => (g.screening = { criteria: [], normal: [], fields: [], context: [], attachment: false })
   // [path, cap, getter of the array to pad (creating its parent when the fixture lacks it)]
-  const caps = [
+  const caps: [string, number, (g: ShapeGraph) => unknown[]][] = [
     ['edges', 400, (g) => g.edges], ['notes', 100, (g) => g.notes], ['tables', 9, (g) => g.tables], ['lookups', 20, (g) => g.lookups],
     ['tables[0].inputs', 10, (g) => g.tables[0].inputs], ['tables[0].outputs', 50, (g) => g.tables[0].outputs],
     ['tables[0].rows', 200, (g) => g.tables[0].rows], ['tables[0].rows[0].cells', 10, (g) => g.tables[0].rows[0].cells],
@@ -63,9 +92,9 @@ test('input caps hold at the limit and fail one past it', () => {
     ['graph.viewOnly.reasons', 20, (g) => (g.viewOnly = { reasons: [] }).reasons],
     ['process.managers', 20, (g) => g.process.managers], ['process.starters', 20, (g) => (g.process.starters = [])],
     ['process.licence.copyright', 50, (g) => (g.process.licence = { id: 'apache-2.0', copyright: [] }).copyright],
-    ['nodes[1].props.groups', 20, (g) => g.nodes[1].props.groups],
-    ['nodes[0].props.fields', 100, (g) => g.nodes[0].props.fields],
-    ['nodes[0].props.fields[0].values', 200, (g) => (g.nodes[0].props.fields = [enumField()])[0].values],
+    ['nodes[1].props.groups', 20, (g) => g.nodes[1].props.groups!],
+    ['nodes[0].props.fields', 100, (g) => g.nodes[0].props.fields!],
+    ['nodes[0].props.fields[0].values', 200, (g) => (g.nodes[0].props.fields = [enumField()])[0].values as unknown[]],
     ['graph.imports.unresolved', 100, (g) => (g.imports = { unresolved: [] }).unresolved],
     ['graph.imports.unresolved[0].uses', 200, (g) => (g.imports = { unresolved: [unresolved()] }).unresolved[0].uses],
     ['dropped', 50, (g) => g.dropped],
@@ -113,7 +142,7 @@ test('ids and uniqueness', () => {
   g.lookups.push({ ...g.lookups[0] })
   expectFinding(g, 'lookups[1].name', 'trùng mã "cb"')
   g = minimal()
-  g.nodes[0].props.fields[1].id = 'title'
+  g.nodes[0].props.fields![1].id = 'title'
   expectFinding(g, 'nodes[0].props.fields[1].id', 'trùng mã "title"')
 })
 
@@ -171,13 +200,13 @@ test('kind rules', () => {
   g.notes.push({ id: 'note1', text: '', position: { x: 0, y: 0 }, size: { w: 200, h: 90 }, attachedTo: null, linkId: 'note1Link' })
   expectFinding(g, 'notes[0].linkId', 'sai kiểu dữ liệu')
   g = minimal()
-  g.nodes[0].props.fields[0].type = 'bogus'
+  g.nodes[0].props.fields![0].type = 'bogus'
   expectFinding(g, 'nodes[0].props.fields[0].type', 'giá trị không được hỗ trợ')
   g = minimal()
-  g.nodes[0].props.fields[0] = { id: 'e', name: 'e', type: 'enum', required: false }
+  g.nodes[0].props.fields![0] = { id: 'e', name: 'e', type: 'enum', required: false }
   expectFinding(g, 'nodes[0].props.fields[0].values', 'thiếu thuộc tính')
   g = minimal()
-  g.nodes[7].timer.edge = 'f1'
+  g.nodes[7].timer!.edge = 'f1'
   expectFinding(g, 'nodes[7].timer.edge', 'trỏ tới khối không có')
   g = minimal()
   g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==' }], reason: '' }]))
@@ -195,7 +224,7 @@ test('nesting deeper than 8 levels is refused first', () => {
 
 test('stops at 20 findings', () => {
   const g = minimal()
-  for (const n of [...g.nodes, ...g.edges]) { n.name = '${x}'; n.doc = '${y}'; n.label = '${z}' }
+  for (const n of [...g.nodes, ...g.edges] as Record<string, unknown>[]) { n.name = '${x}'; n.doc = '${y}'; n.label = '${z}' }
   const r = checkGraphShape(g)
   assert.equal(r.findings.length, 20)
   assert.equal(r.ok, false)
@@ -233,7 +262,7 @@ test('table rows match their columns', () => {
 
 test('timer edge agrees with the timer port edge', () => {
   const g = minimal()
-  g.nodes[7].timer.edge = null
+  g.nodes[7].timer!.edge = null
   expectFinding(g, 'nodes[7].timer.edge', 'trỏ tới khối không có')
 })
 
@@ -259,7 +288,7 @@ test('depth boundary: 8 passes, 9 fails with the path', () => {
   const g = minimal()
   g.nodes.push(branch([{ id: 'r1', when: [{ var: 'x', op: '==', value: 1 }], reason: '' }]))
   assert.equal(checkGraphShape(g).ok, true)
-  g.nodes[8].props.rows[0].when[0].value = [[]]
+  g.nodes[8].props.rows![0].when[0].value = [[]]
   const r = checkGraphShape(g)
   assert.equal(r.findings[0].jsonPath, 'nodes[8].props.rows[0].when[0].value[0]')
   assert.ok(r.findings[0].message.endsWith('các phần lồng nhau quá sâu'))
@@ -280,7 +309,7 @@ test('licence id may not contain a double dash', () => {
 
 test('timer edge pointing at another edge, and a timer port edge without a timer', () => {
   let g = minimal()
-  g.nodes[7].timer.edge = 'f5'
+  g.nodes[7].timer!.edge = 'f5'
   expectFinding(g, 'nodes[7].timer.edge', 'trỏ tới khối không có')
   g = minimal()
   g.nodes[7].timer = null
@@ -297,16 +326,16 @@ test('depth 8 really nests to 8', () => {
 })
 
 test('output values: valid lists pass, bad ones fail at outputs[i].values', () => {
-  const withValues = (type, values, role = 'value') => {
+  const withValues = (type: string, values: unknown[], role = 'value') => {
     const g = minimal()
     g.tables[0].role = role
     g.tables[0].outputs[0] = { name: 'reason', type, label: '', values }
     return g
   }
-  const fails = (g, path) => {
+  const fails = (g: ShapeGraph, path: string) => {
     const r = checkGraphShape(g)
     assert.equal(r.ok, false)
-    assert.ok(r.findings.some((f) => f.jsonPath.startsWith(path)), JSON.stringify(r.findings.map((f) => f.jsonPath)))
+    assert.ok(r.findings.some((f) => f.jsonPath!.startsWith(path)), JSON.stringify(r.findings.map((f) => f.jsonPath)))
   }
   const P = 'tables[0].outputs[0].values'
   const ok = [{ from: 'group', code: 'ban-giam-doc', label: 'BGĐ' }, { from: 'choice', code: 'thiet-bi', field: 'loaiChi', label: 'Thiết bị' },

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Durable outbox & recovery loop for decision black box seals (api.hop_den).
 // Why local durable spool instead of only a Postgres outbox: when /data/* fails with 503 (e.g. APISIX rate limit or PostgREST
 // outage) right after Flowable commits a task, writing a Postgres outbox over /data/* would fail with the same 503.
@@ -16,6 +15,19 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, readFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import type {
+  GwClient,
+  HopDenFlushResult,
+  HopDenOutbox,
+  HopDenPayload,
+  HopDenPendingItem,
+  HopDenSpoolEntry,
+  HopDenSpoolRecord,
+  HopDenStatus,
+  HopDenStore,
+  LogFnLike,
+  LogLike,
+} from './types.ts'
 
 export const ATTEMPT_VAR = 'hopDenAttemptId'
 const TICK_MS = 10_000
@@ -24,27 +36,45 @@ const WARN_VERIFY_MISSES = 3
 const RETRY_SEC = [5, 15, 30, 60, 120, 300]
 const enc = encodeURIComponent
 
-export const retryDelaySec = (attempts) => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
-const pendingKey = (taskId) => `pending-${Buffer.from(String(taskId), 'utf8').toString('base64url')}.json`
-const stageKey = (attemptId) => `stage-${String(attemptId).replace(/[^a-zA-Z0-9_-]/g, '_')}.json`
+export const retryDelaySec = (attempts: number): number => RETRY_SEC[Math.min(Math.max(attempts, 1), RETRY_SEC.length) - 1]
+const pendingKey = (taskId: string): string => `pending-${Buffer.from(String(taskId), 'utf8').toString('base64url')}.json`
+const stageKey = (attemptId: string): string => `stage-${String(attemptId).replace(/[^a-zA-Z0-9_-]/g, '_')}.json`
 
-// Safe summary for internal bookkeeping only; never exposes URLs or secrets.
-function sanitizeError(err) {
-  const detail = String(err?.detail ?? '')
-  const status = detail.match(/-> (\d{3})\b/)?.[1]
-  if (status) return `HTTP ${status}`
-  if (err?.status) return `HTTP ${err.status}`
-  return String(err?.code || err?.name || 'error').slice(0, 60)
+type OutboxLog = LogLike & {
+  info: LogFnLike
+  warn: LogFnLike
+  error: LogFnLike
 }
 
-export function createFileStore(dir, log = console) {
+type WinningAttemptVerdict =
+  | { state: 'cancelled' }
+  | { state: 'not-completed'; reason: 'history-open' | 'history-missing' }
+  | { state: 'attempt-missing' }
+  | { state: 'completed'; attemptId: string }
+
+type HistoricVarItem = {
+  variable?: { name?: unknown; value?: unknown }
+  name?: unknown
+  value?: unknown
+}
+
+// Safe summary for internal bookkeeping only; never exposes URLs or secrets.
+function sanitizeError(err: unknown): string {
+  const detail = String((err as { detail?: unknown } | null | undefined)?.detail ?? '')
+  const status = detail.match(/-> (\d{3})\b/)?.[1]
+  if (status) return `HTTP ${status}`
+  if ((err as { status?: unknown } | null | undefined)?.status) return `HTTP ${(err as { status: unknown }).status}`
+  return String((err as { code?: unknown; name?: unknown } | null | undefined)?.code || (err as { name?: unknown } | null | undefined)?.name || 'error').slice(0, 60)
+}
+
+export function createFileStore(dir: string, log: LogLike = console): HopDenStore {
   let ensured = false
-  async function ensure() {
+  async function ensure(): Promise<void> {
     if (ensured) return
     await mkdir(dir, { recursive: true })
     ensured = true
   }
-  async function write(name, value) {
+  async function write(name: string, value: HopDenSpoolRecord): Promise<void> {
     await ensure()
     const target = join(dir, name)
     const tmp = join(dir, `.${name}.${process.pid}.${randomUUID()}.tmp`)
@@ -57,28 +87,28 @@ export function createFileStore(dir, log = console) {
     }
     await rename(tmp, target)
   }
-  async function remove(name) {
+  async function remove(name: string): Promise<void> {
     try {
       await unlink(join(dir, name))
     } catch (e) {
-      if (e?.code !== 'ENOENT') throw e
+      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') throw e
     }
   }
-  async function list() {
-    let files
+  async function list(): Promise<HopDenSpoolEntry[]> {
+    let files: string[]
     try {
       files = await readdir(dir)
     } catch (e) {
-      if (e?.code === 'ENOENT') return []
+      if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return []
       throw e
     }
-    const entries = []
+    const entries: HopDenSpoolEntry[] = []
     for (const name of files) {
       if (!name.endsWith('.json') || name.startsWith('.')) continue
       if (!name.startsWith('pending-') && !name.startsWith('stage-')) continue
       try {
         const raw = await readFile(join(dir, name), 'utf8')
-        const parsed = JSON.parse(raw)
+        const parsed = JSON.parse(raw) as HopDenSpoolRecord | null
         if (parsed && parsed.payload?.task_id) entries.push({ name, ...parsed })
       } catch (err) {
         log.error?.({ err, file: name }, 'decision black box spool file unreadable')
@@ -89,12 +119,12 @@ export function createFileStore(dir, log = console) {
   return { write, remove, list }
 }
 
-export function createMemoryStore() {
-  const map = new Map()
+export function createMemoryStore(): HopDenStore {
+  const map = new Map<string, HopDenSpoolRecord>()
   return {
-    async write(name, value) { map.set(name, structuredClone(value)) },
-    async remove(name) { map.delete(name) },
-    async list() {
+    async write(name: string, value: HopDenSpoolRecord): Promise<void> { map.set(name, structuredClone(value)) },
+    async remove(name: string): Promise<void> { map.delete(name) },
+    async list(): Promise<HopDenSpoolEntry[]> {
       return [...map.entries()]
         .map(([name, v]) => ({ name, ...structuredClone(v) }))
         .sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt) || String(a.taskId).localeCompare(String(b.taskId)))
@@ -102,9 +132,9 @@ export function createMemoryStore() {
   }
 }
 
-function extractAttemptVar(vars) {
+function extractAttemptVar(vars: unknown): string | null {
   if (!Array.isArray(vars)) return null
-  for (const item of vars) {
+  for (const item of vars as HistoricVarItem[]) {
     const v = item?.variable ?? item
     if (v?.name === ATTEMPT_VAR && typeof v.value === 'string' && v.value) return v.value
   }
@@ -121,18 +151,28 @@ export function createHopDenOutbox({
   tickMs = TICK_MS,
   stagingGraceMs = STAGING_GRACE_MS,
   warnVerifyMisses = WARN_VERIFY_MISSES,
-}) {
+}: {
+  gw: GwClient
+  bffToken: () => Promise<string>
+  log?: OutboxLog
+  dir?: string
+  store?: HopDenStore
+  now?: () => number
+  tickMs?: number
+  stagingGraceMs?: number
+  warnVerifyMisses?: number
+}): HopDenOutbox {
   const backend = store ?? (dir ? createFileStore(dir, log) : createMemoryStore())
-  const iso = (ms) => new Date(ms).toISOString()
-  const nowIso = () => iso(now())
+  const iso = (ms: number): string => new Date(ms).toISOString()
+  const nowIso = (): string => iso(now())
   // Tracks attempts currently in-flight inside THIS process during Flowable complete.
   // Any staging file on disk whose attemptId is NOT in this set (e.g. after a restart) is immediately visible as reconciling.
-  const inFlight = new Set()
-  let timer = null
+  const inFlight = new Set<string>()
+  let timer: ReturnType<typeof setInterval> | null = null
   let busy = false
-  let lastRecoveredAt = null
+  let lastRecoveredAt: string | null = null
 
-  async function stage(payload, { capturedAt } = {}) {
+  async function stage(payload: HopDenPayload, { capturedAt }: { capturedAt?: string } = {}): Promise<string> {
     const attemptId = randomUUID()
     const ts = capturedAt ?? iso(now())
     await backend.write(stageKey(attemptId), {
@@ -151,7 +191,7 @@ export function createHopDenOutbox({
     return attemptId
   }
 
-  async function discard(attemptId) {
+  async function discard(attemptId: string | null | undefined): Promise<void> {
     if (!attemptId) return
     inFlight.delete(attemptId)
     await backend.remove(stageKey(attemptId))
@@ -159,7 +199,7 @@ export function createHopDenOutbox({
 
   // Called when Flowable complete failed with an uncertain error (502/503/504/network reset):
   // keeps the staged snapshot and marks it immediately visible as awaiting reconciliation.
-  async function markReconciling(attemptId, err) {
+  async function markReconciling(attemptId: string | null | undefined, err: unknown): Promise<void> {
     if (!attemptId) return
     inFlight.delete(attemptId)
     const name = stageKey(attemptId)
@@ -180,7 +220,7 @@ export function createHopDenOutbox({
     })
   }
 
-  async function confirm(attemptId, payload, capturedAt = iso(now())) {
+  async function confirm(attemptId: string | null | undefined, payload: HopDenPayload, capturedAt = iso(now())): Promise<void> {
     if (attemptId) inFlight.delete(attemptId)
     const ts = iso(now())
     await backend.write(pendingKey(payload.task_id), {
@@ -200,7 +240,7 @@ export function createHopDenOutbox({
 
   // Immediate best-effort write right after Flowable complete. Preserves the exact log message on failure and keeps
   // the confirmed pending file intact for background/startup recovery.
-  async function deliverNow(svc, payload, capturedAt = iso(now()), attemptId = null) {
+  async function deliverNow(svc: string, payload: HopDenPayload, capturedAt = iso(now()), attemptId: string | null = null): Promise<{ ok: true; res: unknown } | { ok: false; err: unknown }> {
     try {
       const res = await gw(svc, '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: payload } })
       await backend.remove(pendingKey(payload.task_id)).catch(() => {})
@@ -226,21 +266,21 @@ export function createHopDenOutbox({
 
   // Reads Flowable's historic record strictly for THIS taskId along with its task-local hopDenAttemptId.
   // Never infers the winning click from username, file sort order, or process-level variables.
-  async function readWinningAttempt(svc, entry) {
-    const res = await gw(svc, `/workflow/history/historic-task-instances?taskId=${enc(entry.taskId)}&includeTaskLocalVariables=true`)
+  async function readWinningAttempt(svc: string, entry: HopDenSpoolEntry): Promise<WinningAttemptVerdict> {
+    const res = await gw(svc, `/workflow/history/historic-task-instances?taskId=${enc(entry.taskId)}&includeTaskLocalVariables=true`) as { data?: Array<{ deleteReason?: string | null; endTime?: string | null; variables?: unknown }> } | null
     const hist = res?.data?.[0] ?? null
     if (hist?.deleteReason) return { state: 'cancelled' }
     if (!hist || !hist.endTime) return { state: 'not-completed', reason: hist ? 'history-open' : 'history-missing' }
     let attemptId = extractAttemptVar(hist.variables)
     if (!attemptId) {
-      const varsRes = await gw(svc, `/workflow/history/historic-variable-instances?taskId=${enc(entry.taskId)}`)
+      const varsRes = await gw(svc, `/workflow/history/historic-variable-instances?taskId=${enc(entry.taskId)}`) as { data?: unknown } | null
       attemptId = extractAttemptVar(varsRes?.data)
     }
     if (!attemptId) return { state: 'attempt-missing' }
     return { state: 'completed', attemptId }
   }
 
-  async function saveReconciling(entry, patch) {
+  async function saveReconciling(entry: HopDenSpoolEntry, patch: { attempts?: number; verifyMisses?: number; nextTry?: string; lastError?: string | null }): Promise<void> {
     await backend.write(entry.name, {
       v: 1,
       stage: 'reconciling',
@@ -255,15 +295,15 @@ export function createHopDenOutbox({
     })
   }
 
-  async function resolveStaged(entry, svc, pendingIds, checkCache) {
+  async function resolveStaged(entry: HopDenSpoolEntry, svc: string, pendingIds: Set<string>, checkCache: Map<string, WinningAttemptVerdict>): Promise<HopDenSpoolEntry | null> {
     if (pendingIds.has(entry.taskId)) {
       await backend.remove(entry.name)
       return null
     }
-    let verdict
+    let verdict: WinningAttemptVerdict
     try {
       if (!checkCache.has(entry.taskId)) checkCache.set(entry.taskId, await readWinningAttempt(svc, entry))
-      verdict = checkCache.get(entry.taskId)
+      verdict = checkCache.get(entry.taskId)!
     } catch (e) {
       // Transient Flowable/gateway failure: never discard, never consume a verify miss.
       const attempts = (entry.attempts ?? 0) + 1
@@ -314,7 +354,7 @@ export function createHopDenOutbox({
       return null
     }
 
-    const promoted = {
+    const promoted: HopDenSpoolRecord = {
       v: 1,
       stage: 'pending',
       attemptId: entry.attemptId,
@@ -332,7 +372,7 @@ export function createHopDenOutbox({
     return { name: pendingKey(entry.taskId), ...promoted }
   }
 
-  async function flush({ force = false, onStartup = false } = {}) {
+  async function flush({ force = false, onStartup = false }: { force?: boolean; onStartup?: boolean } = {}): Promise<HopDenFlushResult> {
     if (busy) return { recovered: 0, skipped: true }
     busy = true
     let recovered = 0
@@ -342,12 +382,12 @@ export function createHopDenOutbox({
       const pending = entries.filter((e) => e.stage === 'pending')
       const staged = entries.filter((e) => e.stage === 'staging' || e.stage === 'reconciling')
       const pendingIds = new Set(pending.map((e) => e.taskId))
-      const checkCache = new Map()
-      let svc = null
-      const token = async () => (svc ??= await bffToken())
+      const checkCache = new Map<string, WinningAttemptVerdict>()
+      let svc: string | null = null
+      const token = async (): Promise<string> => (svc ??= await bffToken())
 
       for (const s of staged) {
-        if (s.stage === 'staging' && inFlight.has(s.attemptId)) continue
+        if (s.stage === 'staging' && inFlight.has(s.attemptId as string)) continue
         const age = now() - Date.parse(s.capturedAt)
         if (s.stage === 'staging' && !onStartup && !force && Number.isFinite(age) && age < stagingGraceMs) continue
         const dueAt = Date.parse(s.nextTry)
@@ -364,7 +404,7 @@ export function createHopDenOutbox({
         const dueAt = Date.parse(item.nextTry)
         if (!force && !onStartup && Number.isFinite(dueAt) && dueAt > now()) continue
         try {
-          const res = await gw(await token(), '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: item.payload } })
+          const res = await gw(await token(), '/data/rpc/ghi_hop_den', { method: 'POST', body: { p: item.payload } }) as { seq?: number } | null
           await backend.remove(item.name)
           lastRecoveredAt = iso(now())
           recovered++
@@ -394,17 +434,17 @@ export function createHopDenOutbox({
     }
   }
 
-  function isAwaitingEntry(e) {
+  function isAwaitingEntry(e: HopDenSpoolEntry): boolean {
     if (e.stage === 'pending' || e.stage === 'reconciling') return true
     if (e.stage === 'staging') {
-      if (!inFlight.has(e.attemptId)) return true
+      if (!inFlight.has(e.attemptId as string)) return true
       const age = now() - Date.parse(e.capturedAt)
       return Number.isFinite(age) && age >= stagingGraceMs
     }
     return false
   }
 
-  async function listPending() {
+  async function listPending(): Promise<HopDenPendingItem[]> {
     const entries = await backend.list()
     const cur = now()
     return entries
@@ -428,7 +468,7 @@ export function createHopDenOutbox({
       })
   }
 
-  async function status() {
+  async function status(): Promise<HopDenStatus> {
     const items = await listPending()
     const pending = items.filter((i) => i.stage === 'pending').length
     const reconciling = items.filter((i) => i.stage === 'reconciling').length
@@ -442,7 +482,7 @@ export function createHopDenOutbox({
     }
   }
 
-  async function tick() {
+  async function tick(): Promise<void> {
     try {
       await flush()
     } catch (err) {
@@ -450,7 +490,7 @@ export function createHopDenOutbox({
     }
   }
 
-  function start() {
+  function start(): void {
     if (timer) return
     status().then((s) => {
       if (s.total > 0) log.warn({ pending: s.pending, reconciling: s.reconciling, oldestAt: s.oldestAt }, 'decision black box has seals awaiting recovery')
@@ -460,7 +500,7 @@ export function createHopDenOutbox({
     timer.unref?.()
   }
 
-  function stop() {
+  function stop(): void {
     if (timer) {
       clearInterval(timer)
       timer = null

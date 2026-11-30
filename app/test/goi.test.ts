@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Every domain pack in app/goi/ installs on a clean deployment (scripts/cai-goi.sh): its processes pass the validator
 // against the clean registry with the clean templates, the committed BPMN is what its specs build, its tables fit
 // together, and it says nothing of a school.
@@ -10,6 +9,7 @@ import { validatePackage } from '../server/workflow/validate.ts'
 import { validateSpec } from '../server/builder/spec.ts'
 import { normalizeSpec } from '../server/builder/spec-normalize.ts'
 import { build, packageFiles } from '../server/builder/build.ts'
+import type { ProcessSpec } from '../server/builder/types.ts'
 import { availableTemplates } from '../server/workflow/templates.ts'
 import { BASE_SOURCES, SOURCES } from './support/test-sources.ts'
 import { loadWords, findSchoolWords } from '../eval/school-words.ts'
@@ -17,8 +17,8 @@ import { loadWords, findSchoolWords } from '../eval/school-words.ts'
 const root = new URL('../goi/', import.meta.url)
 const packs = existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : []
 const skip = packs.length ? false : 'app/goi is absent'
-const text = (pack, path) => readFileSync(new URL(`${pack}/${path}`, root), 'utf8')
-const csv = (pack, file) => {
+const text = (pack: string, path: string): string => readFileSync(new URL(`${pack}/${path}`, root), 'utf8')
+const csv = (pack: string, file: string): { header: string; rows: string[][] } => {
   const [header, ...lines] = text(pack, file).replace(/\r/g, '').split('\n').filter((l) => l.trim())
   return { header, rows: lines.map((l) => l.split(',')) }
 }
@@ -63,12 +63,12 @@ test('the processes of each pack are valid on a clean deployment and are what th
     const specs = readdirSync(new URL(`${dir}specs/`, root))
     assert.ok(specs.length > 0, `${p}: no process`)
     for (const f of specs) {
-      const spec = normalizeSpec(JSON.parse(text(p, `processes/specs/${f}`)))
+      const spec = normalizeSpec(JSON.parse(text(p, `processes/specs/${f}`))) as ProcessSpec
       assert.deepEqual(validateSpec(spec, { sources: BASE_SOURCES, templates: CLEAN_TEMPLATES }), [], `${p}/${f}`)
       // scripts/build-bundled.mts app/goi/<pack>/processes rewrites them; a stale file would deploy an older process.
       const files = packageFiles(spec.key, build(spec, SOURCES))
       for (const { name, xml } of files) assert.equal(text(p, `processes/${name}`), xml, `${p}: rebuild ${name}`)
-      const pkg = { bpmn: files.find((x) => x.name.endsWith('.bpmn20.xml')).xml, dmns: files.filter((x) => x.name.endsWith('.dmn')).map((x) => x.xml) }
+      const pkg = { bpmn: files.find((x) => x.name.endsWith('.bpmn20.xml'))!.xml, dmns: files.filter((x) => x.name.endsWith('.dmn')).map((x) => x.xml) }
       assert.equal(validatePackage(pkg, BASE_SOURCES, CLEAN_TEMPLATES).key, spec.key, `${p}/${f}`)
     }
   }

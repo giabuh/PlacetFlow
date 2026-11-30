@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -16,8 +15,8 @@ test('a process key from a long Vietnamese name fits the cap, stays valid and di
   assert.equal(a, processKeyFromName('Đề nghị thuê dịch vụ ngoài'))
 })
 
-const base = (over = {}) => ({ name: 'Đề nghị', fields: [], approvals: [], lookups: [], ...over })
-const field = (over) => ({ name: 'Mục', type: 'string', required: false, ...over })
+const base = (over: Record<string, unknown> = {}) => ({ name: 'Đề nghị', fields: [], approvals: [], lookups: [], ...over })
+const field = (over: Record<string, unknown>) => ({ name: 'Mục', type: 'string', required: false, ...over })
 
 test('the module has no import, so web tests can import it through Node', () => {
   assert.doesNotMatch(readFileSync(new URL('../spec-normalize.ts', import.meta.url), 'utf8'), /^\s*import\s/m)
@@ -46,8 +45,8 @@ test('ids already set stay; the rest are assigned without touching the counters 
 test('a counter never falls behind an id in use, so a deleted field cannot be rebound to a new one', () => {
   const out = normalizeSpec(base({ nextFieldNo: 1, fields: [field({ id: 'title', required: true }), field({ id: 'muc9' }), field({})] }))
   assert.equal(out.fields[2].id, 'muc10')
-  const later = normalizeSpec({ ...out, fields: out.fields.filter((f) => f.id !== 'muc10').concat(field({})) })
-  assert.equal(later.fields.at(-1).id, 'muc11')
+  const later = normalizeSpec({ ...out, fields: out.fields.filter((f) => f.id !== 'muc10').concat(field({}) as typeof out.fields[number]) })
+  assert.equal(later.fields.at(-1)!.id, 'muc11')
 })
 
 test('title is the first required text field, attachment the single file, and neither is ever note', () => {
@@ -69,7 +68,7 @@ test('an item that already has a generated id becomes title when it is ticked re
 
 test('choices get stable ids from their labels, unique within the item', () => {
   const out = normalizeSpec(base({ fields: [field({ type: 'enum', values: [{ name: 'Văn phòng phẩm' }, { name: 'Văn phòng phẩm' }, { id: 'giu', name: 'Khác' }, { name: '!!!' }] })] }))
-  assert.deepEqual(out.fields[0].values.map((v) => v.id), ['van-phong-pham', 'van-phong-pham-2', 'giu', 'gia-tri-4'])
+  assert.deepEqual(out.fields[0].values!.map((v) => v.id), ['van-phong-pham', 'van-phong-pham-2', 'giu', 'gia-tri-4'])
 })
 
 test('a lookup name is letters only, unique, and never a JUEL word', () => {
@@ -81,7 +80,7 @@ test('a lookup name is letters only, unique, and never a JUEL word', () => {
 test('text is trimmed and NFC, a flag that is off is dropped, key order is canonical', () => {
   const out = normalizeSpec(base({ name: ' Đè ', openToAll: false, lookups: [{ name: 'cb', view: 'can_bo', missingOk: false }], ai: { attachment: false, criteria: [], fields: [], context: [] } }))
   assert.equal(out.name, 'Đè')
-  assert.ok(!('openToAll' in out) && !('missingOk' in out.lookups[0]) && !('attachment' in out.ai))
+  assert.ok(!('openToAll' in out) && !('missingOk' in out.lookups[0]) && !('attachment' in out.ai!))
   assert.deepEqual(Object.keys(out), [...Object.keys(out)].sort())
   assert.equal(JSON.stringify(canonical({ b: 1, a: { d: 1, c: 2 } })), '{"a":{"c":2,"d":1},"b":1}')
 })
@@ -92,7 +91,7 @@ test('the result does not change on a second run, and any JSON value is accepted
   for (const junk of [null, 5, 'x', [], { fields: 'x', approvals: 5, lookups: {} }, { fields: [null, 1], approvals: [null], lookups: [7] }]) {
     assert.equal(typeof normalizeSpec(junk), 'object')
   }
-  let deep = []
+  let deep: unknown[] = []
   for (let i = 0; i < 100000; i++) deep = [deep]
   assert.doesNotThrow(() => normalizeSpec({ fields: deep }))
   assert.equal(Object.getPrototypeOf(normalizeSpec(JSON.parse('{"__proto__":{"x":1}}'))), Object.prototype)
@@ -116,7 +115,7 @@ test('normalizeSpec: a non-string id, name or key counts as unset and never thro
   })
   assert.equal(spec.key, 'de-nghi')
   assert.deepEqual(spec.fields.map((f) => f.id), ['title', 'muc1', 'loai'])
-  assert.equal(spec.fields[2].values[0].id, 'mot')
+  assert.equal(spec.fields[2].values![0].id, 'mot')
   assert.equal(spec.lookups[0].name, 'cb')
   assert.equal(spec.approvals[0].id, 'buoc1Review')
   assert.equal(normalizeSpec({ name: hostile }).key, '')
@@ -136,7 +135,7 @@ test('a key from a name is never nhap in camel form, in any case', () => {
 
 test('generated ids stay what they were, and the same names take long lists quickly', () => {
   const values = normalizeSpec({ fields: [{ type: 'enum', values: [{ name: 'A' }, { name: 'A' }, { id: 'a-3', name: 'x' }, { name: 'A' }, { name: 'A' }, { name: '' }] }] }).fields[0].values
-  assert.deepEqual(values.map((v) => v.id), ['a', 'a-2', 'a-3', 'a-4', 'a-5', 'gia-tri-6'])
+  assert.deepEqual(values!.map((v) => v.id), ['a', 'a-2', 'a-3', 'a-4', 'a-5', 'gia-tri-6'])
   const lookups = normalizeSpec({ lookups: [{ view: 'can_bo' }, { view: 'can_bo' }, { name: 'cbb', view: 'x' }, { view: 'can_bo' }, { view: 'la_ne' }, { view: 'la_ne' }] }).lookups
   assert.deepEqual(lookups.map((l) => l.name), ['cb', 'cba', 'cbb', 'cbc', 'ln', 'lna'])
 })

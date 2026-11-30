@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (email) => handle({ inputs: { email } })
+const run = (email: unknown) => handle({ inputs: { email } })
 const BAD = { port: 'khongHopLe', writes: { emailChuan: '', tenMien: '' } }
 
 test('cắt khoảng trắng và viết thường', () => assert.deepEqual(run('  Nguyen.Van@Example.COM '), { port: 'hopLe', writes: { emailChuan: 'nguyen.van@example.com', tenMien: 'example.com' } }))

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
-// Draft card UI (TheBanNhap.vue), reactive draft hand-off (nhap.js), and live reload in NewRequest.vue (Chặng 2).
+// Draft card UI (TheBanNhap.vue), reactive draft hand-off (nhap.ts), and live reload in NewRequest.vue (Chặng 2).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
@@ -23,9 +22,12 @@ const DRAFT = {
   dieu: [],
 }
 
+type FakeEl = { value?: unknown; [k: string]: unknown }
+type MountedPage = Omit<Awaited<ReturnType<typeof mountSfc>>, 'need'> & { need: (id: string) => FakeEl; unmount: () => void }
+
 test('TheBanNhap renders filled fields, updated badge, missing fields, and emits mo on "Mở bản nháp"', async () => {
   let opened = 0
-  const page = await mountSfc('features/tro-ly/TheBanNhap.vue', { d: DRAFT, onMo: () => { opened++ } })
+  const page = await mountSfc('features/tro-ly/TheBanNhap.vue', { d: DRAFT, onMo: () => { opened++ } } as Parameters<typeof mountSfc>[1])
   assert.match(page.text, /Đề nghị mua sắm/)
   assert.match(page.text, /Mua 4 hộp mực cho Kho/)
   assert.match(page.text, /1\.500\.000 đ/)
@@ -39,7 +41,7 @@ test('TheBanNhap renders filled fields, updated badge, missing fields, and emits
 test('TheBanNhap shows manual-fill guidance when model failed (loiModel) and still allows opening the draft', async () => {
   let opened = 0
   const failed = { ...DRAFT, values: {}, muc: [], daCapNhat: [], conThieu: ['Nội dung đề nghị', 'Số tiền (đồng)'], loiModel: true }
-  const page = await mountSfc('features/tro-ly/TheBanNhap.vue', { d: failed, onMo: () => { opened++ } })
+  const page = await mountSfc('features/tro-ly/TheBanNhap.vue', { d: failed, onMo: () => { opened++ } } as Parameters<typeof mountSfc>[1])
   assert.match(page.text, /điền tay/i)
   assert.match(page.text, /Nội dung đề nghị/)
   await page.press('Mở bản nháp')
@@ -47,28 +49,28 @@ test('TheBanNhap shows manual-fill guidance when model failed (loiModel) and sti
 })
 
 test('giuNhap bumps nhapMoi signal so an already-open form receives the latest edited draft', () => {
-  const store = new Map()
+  const store = new Map<string, string>()
   const prev = globalThis.sessionStorage
-  globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
+  globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
   try {
     const before = nhapMoi.value
     giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000 } }, 'Mua 4 hộp mực')
     assert.equal(nhapMoi.value, before + 1)
-    assert.equal(layNhap('mua-sam').values.soTien, 1_500_000)
+    assert.equal(layNhap('mua-sam')!.values.soTien, 1_500_000)
 
     giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do')
     assert.equal(nhapMoi.value, before + 2)
-    assert.equal(layNhap('mua-sam').values.note, 'Kho chỉ còn một hộp dự phòng')
+    assert.equal(layNhap('mua-sam')!.values.note, 'Kho chỉ còn một hộp dự phòng')
   } finally {
-    if (prev === undefined) delete globalThis.sessionStorage
+    if (prev === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage
     else globalThis.sessionStorage = prev
   }
 })
 
 test('NewRequest adopts updated draft values when "Mở bản nháp" is pressed again on the same open process', async () => {
-  const store = new Map()
+  const store = new Map<string, string>()
   const prev = globalThis.sessionStorage
-  globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
+  globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
   const processes = [{
     id: 'mua-sam:1:a',
     key: 'mua-sam',
@@ -85,8 +87,8 @@ test('NewRequest adopts updated draft values when "Mở bản nháp" is pressed 
       processKey: 'mua-sam',
       processes,
       loaded: true,
-      provide: { [RUN]: async (_l, fn) => fn(), [REFRESH]: async () => {}, [NAVIGATE]: () => {} },
-    })
+      provide: { [RUN]: async (_l: string, fn: () => unknown) => fn(), [REFRESH]: async () => {}, [NAVIGATE]: () => {} },
+    } as Parameters<typeof mountSfc>[1]) as MountedPage
     assert.equal(page.need('f-title').value, 'Mua 4 hộp mực cho Kho')
     assert.equal(page.need('f-soTien').value, 1_500_000)
 
@@ -98,19 +100,19 @@ test('NewRequest adopts updated draft values when "Mở bản nháp" is pressed 
     assert.equal(page.need('f-note').value, 'Kho chỉ còn một hộp dự phòng')
     page.unmount()
   } finally {
-    if (prev === undefined) delete globalThis.sessionStorage
+    if (prev === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage
     else globalThis.sessionStorage = prev
   }
 })
 
 test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creates 1; a second distinct need creates a second request', async () => {
-  const store = new Map()
+  const store = new Map<string, string>()
   const prevStorage = globalThis.sessionStorage
-  const submitted = []
-  globalThis.sessionStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }
-  const callApi = async (path, opts = {}) => {
+  const submitted: { processId: string; values: Record<string, unknown> }[] = []
+  globalThis.sessionStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } as unknown as Storage
+  const callApi = async (path: string, opts: { method?: string; body?: { processId: string; values: Record<string, unknown> } } = {}) => {
     if (path === '/requests' && opts.method === 'POST') {
-      submitted.push(opts.body)
+      submitted.push(opts.body!)
       return { id: `req-${submitted.length}` }
     }
     return { items: [] }
@@ -134,8 +136,8 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     },
   ]
 
-  let lastRun = Promise.resolve()
-  const run = (_l, fn) => { lastRun = Promise.resolve().then(fn); return lastRun }
+  let lastRun: Promise<unknown> = Promise.resolve()
+  const run = (_l: string, fn: () => unknown) => { lastRun = Promise.resolve().then(fn); return lastRun }
 
   try {
     // 1) Draft v1 -> open -> edit v2 -> reopen -> STILL 0 submitted requests
@@ -143,7 +145,7 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     const p1 = await mountSfc('features/requests/NewRequest.vue', {
       processKey: 'mua-sam', processes, loaded: true, callApi,
       provide: { [RUN]: run, [REFRESH]: async () => {}, [NAVIGATE]: () => {} },
-    })
+    } as Parameters<typeof mountSfc>[1]) as MountedPage
     assert.equal(submitted.length, 0)
 
     giuNhap({ key: 'mua-sam', values: { title: 'Mua 4 hộp mực cho Kho', soTien: 1_500_000, note: 'Kho chỉ còn một hộp dự phòng' } }, 'Bổ sung lý do là kho chỉ còn một hộp dự phòng')
@@ -164,7 +166,7 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     const p2 = await mountSfc('features/requests/NewRequest.vue', {
       processKey: 'tam-ung', processes, loaded: true, callApi,
       provide: { [RUN]: run, [REFRESH]: async () => {}, [NAVIGATE]: () => {} },
-    })
+    } as Parameters<typeof mountSfc>[1]) as MountedPage
     assert.equal(submitted.length, 1)
     await p2.press('Gửi đề nghị')
     await lastRun
@@ -173,7 +175,7 @@ test('draft -> edit -> reopen creates 0 submitted requests; pressing Gửi creat
     assert.equal(submitted[1].values.soTien, 5_000_000)
     p2.unmount()
   } finally {
-    if (prevStorage === undefined) delete globalThis.sessionStorage
+    if (prevStorage === undefined) delete (globalThis as { sessionStorage?: Storage }).sessionStorage
     else globalThis.sessionStorage = prevStorage
   }
 })

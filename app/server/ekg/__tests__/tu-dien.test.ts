@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { CONCEPTS } from '../concepts.ts'
 import { khaiNiemOf, soSanhNganSach } from '../tu-dien.ts'
+import type { KhaiNiemEntry, RegistryEntry } from '../types.ts'
 
-const src = (view, over = {}) => ({ view, nhan: view, don_vi: 'mh', trang_thai: 'hoat-dong', khai_niem: { mst: 'Vendor.taxCode' }, goc: [], ...over })
-const run = (registry, extra = {}) => khaiNiemOf({ registry, catalog: [], links: [], processes: [], ...extra })
-const row = (rows, ma) => rows.find((r) => r.ma === ma)
+type TestReg = Pick<RegistryEntry, 'view' | 'nhan' | 'don_vi' | 'trang_thai' | 'khai_niem' | 'goc'>
+const src = (view: string, over: Partial<TestReg> = {}): TestReg => ({ view, nhan: view, don_vi: 'mh', trang_thai: 'hoat-dong', khai_niem: { mst: 'Vendor.taxCode' }, goc: [], ...over })
+const run = (registry: TestReg[], extra: Partial<Parameters<typeof khaiNiemOf>[0]> = {}): KhaiNiemEntry[] => khaiNiemOf({ registry, catalog: [], links: [], processes: [], ...extra })
+const row = (rows: KhaiNiemEntry[], ma: string): KhaiNiemEntry => rows.find((r) => r.ma === ma)!
 
 test('one row per concept, in order, with labels', () => {
   const rows = run([])

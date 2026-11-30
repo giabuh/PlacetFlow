@@ -1,17 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- User administration for quan-tri-he-thong (App.vue, and the BFF again): list, add, edit, lock, temporary password. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, inject, watch, nextTick, onMounted, onBeforeUnmount, type PropType, type Ref } from 'vue'
+import type { UnitsResponse, UnitSummary, UserListRow, UsersResponse } from '../../../../server/org/types.ts'
 import { api, kc } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
 import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
 import { toast } from '../../ui/toast.ts'
 import { input } from '../../ui/classes.ts'
 import { toneOf } from '../../ui/status.ts'
-import { roleName } from '../../layout/nav.ts'
+import { roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import { t, T } from '../../core/terms.ts'
 import { debounce } from '../../core/debounce.ts'
-import { dangDuyet, lockWarning } from './lock.ts'
+import { dangDuyet, lockWarning, type LockWarningInfo } from './lock.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -22,16 +23,16 @@ import UiField from '../../ui/UiField.vue'
 import UiSelect from '../../ui/UiSelect.vue'
 
 // `roles`: /api/roles as App.vue loaded it, null until it arrives.
-const props = defineProps({ roles: Array, busy: String })
-const run = inject(RUN)
+const props = defineProps({ roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
+const run = inject(RUN)!
 
 const PAGE_SIZE = 20
 const ADMIN = 'quan-tri-he-thong'
 const SELF_HINT = 'Bạn không thể tự khóa hoặc tự gỡ quyền quản trị của mình'
-const me = kc.tokenParsed.sub
+const me = kc.tokenParsed!.sub
 const consoleUrl = `${kc.authServerUrl ?? ''}/admin/${kc.realm}/console/`
 
-const rows = ref([])
+const rows = ref<UserListRow[]>([])
 const total = ref(0)
 const q = ref('')
 const page = ref(1)
@@ -41,35 +42,35 @@ const pages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 let latest = 0
 const load = () => run('Đang tải…', async () => {
   const mine = ++latest
-  const answer = await api(`/users?${new URLSearchParams({ q: q.value.trim(), page: page.value })}`)
+  const answer = await api<UsersResponse>(`/users?${new URLSearchParams({ q: q.value.trim(), page: page.value } as unknown as Record<string, string>)}`)
   if (mine !== latest) return
   rows.value = answer.rows
   total.value = answer.total
 })
 const search = debounce(() => { page.value = 1; load() }, 300)
-const goto = (n) => { page.value = n; load() }
+const goto = (n: number) => { page.value = n; load() }
 
 // Roles grouped by office; a role with no office is "Chung".
 const groups = computed(() => {
-  const by = new Map()
+  const by = new Map<string, RoleCatalogItem[]>()
   for (const r of props.roles ?? []) {
     const label = String(r.phong_ban ?? '').trim() || 'Chung'
     by.set(label, [...(by.get(label) ?? []), r])
   }
   return [...by].map(([label, items]) => ({ label, items }))
 })
-const rolesOf = (row) => (props.roles ? row.roles.map((c) => roleName(c, props.roles)).join(', ') || '—' : '')
+const rolesOf = (row: UserListRow) => (props.roles ? row.roles.map((c) => roleName(c, props.roles)).join(', ') || '—' : '')
 
 // The units (for the select and the table) and the roles the Units page manages; a failed load leaves them empty.
-const units = ref([])
-const managed = computed(() => new Set(units.value.filter((u) => !u.locked && u.role).map((u) => u.role)))
+const units = ref<UnitSummary[]>([])
+const managed = computed(() => new Set(units.value.filter((u) => !u.locked && u.role).map((u) => u.role!)))
 const unitOptions = computed(() => [
   ...(form.hadUnit ? [] : [{ value: '', label: `Chưa thuộc ${t('donVi')} nào` }]),
   ...(form.unit && !units.value.some((u) => u.ma === form.unit) ? [{ value: form.unit, label: form.unit }] : []),
   ...units.value.map((u) => ({ value: u.ma, label: u.ten })),
 ])
-const unitName = (ma) => units.value.find((u) => u.ma === ma)?.ten ?? ma
-const loadUnits = async () => { try { units.value = (await api('/units')).rows } catch { units.value = [] } }
+const unitName = (ma: string) => units.value.find((u) => u.ma === ma)?.ten ?? ma
+const loadUnits = async () => { try { units.value = (await api<UnitsResponse>('/units')).rows } catch { units.value = [] } }
 
 const columns = [
   { key: 'username', label: 'Tên đăng nhập', primary: true, class: 'w-full min-w-0 wrap-anywhere' },
@@ -82,48 +83,48 @@ const columns = [
 ]
 
 // --- row overflow menu ("⋯") ---
-const menuFor = ref(null)
-let menuOpener = null
-let menuBox = null
+const menuFor = ref<string | null>(null)
+let menuOpener: HTMLElement | null = null
+let menuBox: HTMLElement | null = null
 
-function toggleMenu(row, event) {
+function toggleMenu(row: UserListRow, event: MouseEvent) {
   if (menuFor.value === row.id) {
     menuFor.value = null
     return
   }
-  menuOpener = event.currentTarget
-  menuBox = event.currentTarget.parentElement
+  menuOpener = event.currentTarget as HTMLElement
+  menuBox = (event.currentTarget as HTMLElement).parentElement
   menuFor.value = row.id
-  nextTick(() => menuBox?.querySelector('[role="menuitem"]:not(:disabled)')?.focus())
+  nextTick(() => menuBox?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus())
 }
 function closeMenu(restoreFocus = false) {
   if (!menuFor.value) return
   menuFor.value = null
   if (restoreFocus) menuOpener?.focus()
 }
-function onMenuKey(event) {
+function onMenuKey(event: KeyboardEvent) {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-  const items = [...(menuBox?.querySelectorAll('[role="menuitem"]:not(:disabled)') ?? [])]
+  const items = [...(menuBox?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])]
   if (!items.length) return
   event.preventDefault()
-  const idx = items.indexOf(document.activeElement)
+  const idx = items.indexOf(document.activeElement as HTMLElement)
   const next = event.key === 'ArrowDown' ? (idx + 1) % items.length : (idx - 1 + items.length) % items.length
   items[next]?.focus()
 }
-const onDocClick = (event) => { if (menuFor.value && !menuBox?.contains(event.target)) menuFor.value = null }
-const onDocKey = (event) => {
+const onDocClick = (event: MouseEvent) => { if (menuFor.value && !menuBox?.contains(event.target as Node | null)) menuFor.value = null }
+const onDocKey = (event: KeyboardEvent) => {
   if (event.key !== 'Escape' || !menuFor.value) return
   event.stopPropagation()
   closeMenu(true)
 }
 
 // --- add / edit ---
-const form = reactive({ id: '', username: '', firstName: '', lastName: '', email: '', roles: [], unit: '', title: '', hadUnit: false })
-const editing = ref(null) // 'add' | 'edit' | null
+const form = reactive<{ id: string; username: string; firstName: string; lastName: string; email: string; roles: string[]; unit: string; title: string; hadUnit: boolean }>({ id: '', username: '', firstName: '', lastName: '', email: '', roles: [], unit: '', title: '', hadUnit: false })
+const editing = ref<'add' | 'edit' | null>(null) // 'add' | 'edit' | null
 const formError = ref('')
 const isSelf = computed(() => editing.value === 'edit' && form.id === me)
 
-function openForm(row) {
+function openForm(row?: UserListRow) {
   Object.assign(form, row ? { id: row.id, username: row.username, firstName: row.firstName, lastName: row.lastName, email: row.email, roles: [...row.roles], unit: row.unit ?? '', title: row.title ?? '', hadUnit: !!row.unit }
     : { id: '', username: '', firstName: '', lastName: '', email: '', roles: [], unit: '', title: '', hadUnit: false })
   formError.value = ''
@@ -133,17 +134,17 @@ function openForm(row) {
 watch(() => form.unit, (u) => { if (u && !form.title.trim()) form.title = 'Nhân viên' })
 
 // A failure of the dialog's own request shows inside it (none open: a toast); a missing user (404) was removed meanwhile: say so and reload.
-async function attempt(fn, errorRef) {
+async function attempt(fn: () => Promise<unknown>, errorRef: Ref<string> | null) {
   try {
     await fn()
     return true
   } catch (e) {
-    if (e.status === 404) {
-      toast({ title: e.message, tone: 'bad' })
+    if ((e as ApiError).status === 404) {
+      toast({ title: (e as Error).message, tone: 'bad' })
       editing.value = passwordFor.value = lockFor.value = null
       await load()
-    } else if (errorRef) errorRef.value = e.message
-    else toast({ title: e.message, tone: 'bad' }) // no dialog open to show it
+    } else if (errorRef) errorRef.value = (e as Error).message
+    else toast({ title: (e as Error).message, tone: 'bad' }) // no dialog open to show it
     return false
   }
 }
@@ -162,12 +163,12 @@ const save = () => run('Đang lưu…', async () => {
 })
 
 // --- temporary password ---
-const passwordFor = ref(null)
+const passwordFor = ref<UserListRow | null>(null)
 const password = ref('')
 const passwordError = ref('')
-const openPassword = (row) => { passwordFor.value = row; password.value = ''; passwordError.value = '' }
+const openPassword = (row: UserListRow) => { passwordFor.value = row; password.value = ''; passwordError.value = '' }
 const setPassword = () => run('Đang đặt mật khẩu…', async () => {
-  const ok = await attempt(() => api(`/users/${encodeURIComponent(passwordFor.value.id)}/password`, { method: 'POST', body: { password: password.value } }), passwordError)
+  const ok = await attempt(() => api(`/users/${encodeURIComponent(passwordFor.value!.id)}/password`, { method: 'POST', body: { password: password.value } }), passwordError)
   if (!ok) return
   passwordFor.value = null
   password.value = ''
@@ -175,27 +176,27 @@ const setPassword = () => run('Đang đặt mật khẩu…', async () => {
 })
 
 // --- lock / unlock ---
-const lockFor = ref(null)
+const lockFor = ref<UserListRow | null>(null)
 const lockError = ref('')
-const lockWarn = ref(null) // set by a 409 DANG_DUYET: the second press of "Vẫn khóa" sends force
-const navigate = inject(NAVIGATE)
-const setEnabled = (row, enabled) => run(enabled ? 'Đang mở khóa…' : 'Đang khóa…', async () => {
+const lockWarn = ref<LockWarningInfo | null>(null) // set by a 409 DANG_DUYET: the second press of "Vẫn khóa" sends force
+const navigate = inject(NAVIGATE)!
+const setEnabled = (row: UserListRow | null, enabled: boolean) => run(enabled ? 'Đang mở khóa…' : 'Đang khóa…', async () => {
   const force = !enabled && !!lockWarn.value
   const ok = await attempt(async () => {
-    try { await api(`/users/${encodeURIComponent(row.id)}/enabled`, { method: 'POST', body: force ? { enabled, force } : { enabled } }) } catch (e) {
-      const warn = !enabled && dangDuyet(e)
+    try { await api(`/users/${encodeURIComponent(row!.id)}/enabled`, { method: 'POST', body: force ? { enabled, force } : { enabled } }) } catch (e) {
+      const warn = !enabled && dangDuyet(e as ApiError)
       if (!warn) { lockWarn.value = null; throw e } // another error shows as an error, and the next press checks again
       lockWarn.value = warn
-      throw Object.assign(new Error(lockWarning(warn, row.username, t('donVi'), t('nguoiDuyet'))), { status: 409 })
+      throw Object.assign(new Error(lockWarning(warn, row!.username, t('donVi'), t('nguoiDuyet'))), { status: 409 })
     }
   }, enabled ? null : lockError)
   if (!ok) return
   lockFor.value = null
   lockWarn.value = null
-  toast({ title: enabled ? `Đã mở khóa ${row.username}` : `Đã khóa ${row.username}` })
+  toast({ title: enabled ? `Đã mở khóa ${row!.username}` : `Đã khóa ${row!.username}` })
   await load()
 })
-const openLock = (row) => { lockFor.value = row; lockError.value = ''; lockWarn.value = null }
+const openLock = (row: UserListRow) => { lockFor.value = row; lockError.value = ''; lockWarn.value = null }
 
 onMounted(() => {
   loadUnits()
@@ -208,7 +209,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onDocKey, true)
 })
-watch(inject(RELOAD), () => { loadUnits(); load() })
+watch(inject(RELOAD)!, () => { loadUnits(); load() })
 </script>
 
 <template>

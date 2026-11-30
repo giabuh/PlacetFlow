@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { layoutGraph, layoutFitting, NODE_W, NODE_H } from '../layout.ts'
+import { layoutGraph, layoutFitting, NODE_W, NODE_H, type LayoutBox, type LayoutResult } from '../layout.ts'
 
-const finite = (r) => [...r.nodes.flatMap((n) => [n.x, n.y, n.w, n.h]), ...r.edges.flatMap((e) => e.points.flatMap((p) => [p.x, p.y])), r.width, r.height].every(Number.isFinite)
-const make = (n) => ({ nodes: Array.from({ length: n }, (_, i) => ({ key: `N:${i}` })), edges: Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ src: `N:${Math.floor(i / 2)}`, dst: `N:${i + 1}`, kind: 'x' })) })
+const finite = (r: LayoutResult) => [...r.nodes.flatMap((n) => [n.x, n.y, n.w, n.h]), ...r.edges.flatMap((e) => e.points.flatMap((p) => [p.x, p.y])), r.width, r.height].every(Number.isFinite)
+const make = (n: number) => ({ nodes: Array.from({ length: n }, (_, i) => ({ key: `N:${i}` })), edges: Array.from({ length: Math.max(0, n - 1) }, (_, i) => ({ src: `N:${Math.floor(i / 2)}`, dst: `N:${i + 1}`, kind: 'x' })) })
 
 test('layout of 0, 1 and 150 nodes has no NaN', () => {
   for (const n of [0, 1, 150]) {
@@ -34,11 +33,11 @@ test('nodes are 200 by 52', () => {
 })
 
 // The twin's shape: many people, roles and budgets around a few units, so one rank holds most of the nodes.
-const star = (leaves, hubs = 3) => ({
+const star = (leaves: number, hubs = 3) => ({
   nodes: [...Array.from({ length: hubs }, (_, i) => ({ key: `H:${i}` })), ...Array.from({ length: leaves }, (_, i) => ({ key: `L:${i}` }))],
   edges: Array.from({ length: leaves }, (_, i) => ({ src: `L:${i}`, dst: `H:${i % hubs}` })),
 })
-const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const overlap = (a: LayoutBox, b: LayoutBox) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
 test('the fitting layout folds a crowded rank into columns until the drawing has about the frame\'s shape', () => {
   const { nodes, edges } = star(60)
@@ -64,7 +63,7 @@ test('the fitting layout: hubs right of their leaves, an edge from the right edg
   assert.deepEqual(l, layoutFitting(nodes, edges, 16 / 9))
   const at = Object.fromEntries(l.nodes.map((n) => [n.key, n]))
   assert.ok(at['H:0'].x > at['L:0'].x + NODE_W)
-  const e = l.edges.find((x) => x.src === 'L:0')
+  const e = l.edges.find((x) => x.src === 'L:0')!
   assert.deepEqual(e.points[0], { x: at['L:0'].x + NODE_W, y: at['L:0'].y + NODE_H / 2 })
   assert.deepEqual(e.points.at(-1), { x: at['H:0'].x, y: at['H:0'].y + NODE_H / 2 })
   assert.ok(e.d.startsWith('M'))

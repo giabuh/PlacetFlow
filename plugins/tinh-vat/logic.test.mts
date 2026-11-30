@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { handle } from './logic.mts'
 
-const run = (soTien, cachTinh, thueSuat) => handle({ config: { cachTinh, thueSuat }, inputs: { soTien } })
-const w = (g, t, c) => ({ port: 'xong', writes: { giaChuaThue: g, tienThue: t, tongCong: c } })
+const run = (soTien: unknown, cachTinh: string, thueSuat: string) => handle({ config: { cachTinh, thueSuat }, inputs: { soTien } })
+const w = (g: number, t: number, c: number) => ({ port: 'xong', writes: { giaChuaThue: g, tienThue: t, tongCong: c } })
 
 test('chưa gồm thuế 10%', () => assert.deepEqual(run(1000000, 'chuaThue', '10'), w(1000000, 100000, 1100000)))
 test('đã gồm thuế 10%', () => assert.deepEqual(run(1100000, 'daGomThue', '10'), w(1000000, 100000, 1100000)))

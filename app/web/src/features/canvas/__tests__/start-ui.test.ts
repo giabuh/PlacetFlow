@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedElement } from '../../../../dev/mount-sfc.mts'
 import { CATALOG } from './test-catalog.ts'
 
 const OK = { units: 3, unitsWithoutHead: [], usersWithoutUnit: 0, rolesWithoutHolder: [], myGroups: ['hanh-chinh'], canManageOrg: true }
@@ -10,13 +9,13 @@ const BAD = {
   units: 0, unitsWithoutHead: ['A', 'B', 'C', 'D'].map((ten) => ({ ma: ten, ten })), usersWithoutUnit: 2,
   rolesWithoutHolder: [1, 2, 3, 4, 5, 6].map((n) => ({ ma: `r${n}`, ten: `R${n}` })), myGroups: [], canManageOrg: true,
 }
-const card = (data, extra = {}) => { const gone = []; return mountSfc('features/canvas/components/ReadinessCard.vue', { spec: null, data, catalog: CATALOG, userRoles: [], onGo: (r) => gone.push(r), ...extra }).then((page) => ({ page, gone })) }
+const card = (data: unknown, extra: Record<string, unknown> = {}) => { const gone: string[] = []; return mountSfc('features/canvas/components/ReadinessCard.vue', { spec: null, data, catalog: CATALOG, userRoles: [], onGo: (r: string) => gone.push(r), ...extra }).then((page) => ({ page, gone })) }
 
 test('every line is a tick when the organization is ready', async () => {
   const { page } = await card(OK)
   for (const s of ['Tổ chức đã sẵn sàng chưa?', 'Có 3 đơn vị', 'Mọi đơn vị đều có trưởng', 'Mọi người dùng đều thuộc một đơn vị', 'Mọi vai trò đều có người giữ', 'Bạn thuộc nhóm Hành chính: quy trình mới sẽ do nhóm này quản lý.']) assert.ok(page.text.includes(s), s)
   assert.ok(!page.text.includes('⚠'))
-  assert.equal(page.text.match(/✓/g).length, 4)
+  assert.equal(page.text.match(/✓/g)!.length, 4)
 })
 
 test('every problem is a warning with a link to the page that fixes it', async () => {
@@ -43,39 +42,39 @@ test('a failed read shows one line', async () => {
 })
 
 test('the start card emits its three ways, the describe button needs 20 to 4000 characters', async () => {
-  const seen = []
-  const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, onDescribe: (x) => seen.push(['describe', x]), onBlank: () => seen.push(['blank']), onFiles: (x) => seen.push(['files', x]) })
+  const seen: unknown[] = []
+  const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, onDescribe: (x: unknown) => seen.push(['describe', x]), onBlank: () => seen.push(['blank']), onFiles: (x: unknown) => seen.push(['files', x]) })
   assert.equal(page.need('start-describe-go').props.disabled, true)
   await page.input('start-describe', 'ngắn quá')
   assert.equal(page.need('start-describe-go').props.disabled, true)
   await page.input('start-describe', '  Nghỉ phép: nhân viên gửi,\ttrưởng nhóm ${x} duyệt  ')
   await page.click('start-describe-go')
   await page.click('start-blank')
-  const input = page.need('start-files')
+  const input = page.need('start-files') as MountedElement & { click?: () => void }
   assert.equal(input.props.accept, '.zip,.xml,.dmn')
   assert.equal(input.props['aria-label'], 'Chọn tệp')
-  assert.match(input.props.class, /\bsr-only\b/)
+  assert.match(input.props.class as string, /\bsr-only\b/)
   assert.ok('multiple' in input.props)
   let opened = 0
   input.click = () => { opened++ }
-  await page.click('start-drop')
-  page.need('start-drop').props.onKeydown({ key: 'Enter', preventDefault() {} })
-  page.need('start-drop').props.onKeydown({ key: ' ', preventDefault() {} })
+  await page.click('start-drop');
+  (page.need('start-drop').props.onKeydown as (e: unknown) => void)({ key: 'Enter', preventDefault() {} });
+  (page.need('start-drop').props.onKeydown as (e: unknown) => void)({ key: ' ', preventDefault() {} })
   await page.click('start-pick')
   assert.equal(opened, 4)
-  const target = { files: ['a.zip'], value: 'a.zip' }
-  input.props.onChange({ target })
-  assert.equal(target.value, '')
-  page.need('start-drop').props.onDrop({ preventDefault() {}, dataTransfer: { files: ['b.xml'] } })
+  const target = { files: ['a.zip'], value: 'a.zip' };
+  (input.props.onChange as (e: unknown) => void)({ target })
+  assert.equal(target.value, '');
+  (page.need('start-drop').props.onDrop as (e: unknown) => void)({ preventDefault() {}, dataTransfer: { files: ['b.xml'] } })
   assert.deepEqual(seen, [['describe', 'Nghỉ phép: nhân viên gửi, trưởng nhóm $ {x} duyệt'], ['blank'], ['files', ['a.zip']], ['files', ['b.xml']]])
   await page.input('start-describe', 'x'.repeat(4001))
   assert.equal(page.need('start-describe-go').props.disabled, true)
 })
 
 test('the start card lists the bundled templates and emits the chosen id', async () => {
-  const seen = []
+  const seen: string[] = []
   const templates = [{ id: 'mua-sam', name: 'Mua sắm', description: 'Đề nghị mua hàng' }, { id: 'nghi-phep', name: 'Nghỉ phép', description: '' }]
-  const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, templates, onTemplate: (id) => seen.push(id) })
+  const page = await mountSfc('features/canvas/components/StartCard.vue', { spec: null, templates, onTemplate: (id: string) => seen.push(id) })
   assert.ok(page.text.includes('Bắt đầu từ mẫu') && page.text.includes('Đề nghị mua hàng'))
   await page.click('start-template-nghi-phep')
   await page.click('start-template-mua-sam')

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as web from '../model/contract.ts'
@@ -9,14 +8,15 @@ import { LIMITS } from '../../../../../server/builder/spec-normalize.ts'
 import { keyFromName } from '../../../../../server/builder/spec-normalize.ts'
 import * as meanings from '../../../../../server/workflow/meanings.ts'
 import { readFileSync } from 'node:fs'
+import type { CanvasGraph, CanvasNode } from '../model/types.ts'
 
-const fixture = (n) => JSON.parse(readFileSync(new URL(`../../../../../server/canvas/__tests__/fixtures/${n}.json`, import.meta.url), 'utf8'))
+const fixture = (n: string): CanvasGraph => JSON.parse(readFileSync(new URL(`../../../../../server/canvas/__tests__/fixtures/${n}.json`, import.meta.url), 'utf8'))
 
 test('constants equal the server', () => {
-  for (const k of ['FORMAT', 'KINDS', 'HUMAN', 'AUTOMATIC', 'ISSUE', 'TIMER_KINDS', 'DECISION_ORDER', 'PREFIX', 'NODE_SIZE', 'NOTE_SIZE']) {
+  for (const k of ['FORMAT', 'KINDS', 'HUMAN', 'AUTOMATIC', 'ISSUE', 'TIMER_KINDS', 'DECISION_ORDER', 'PREFIX', 'NODE_SIZE', 'NOTE_SIZE'] as const) {
     assert.deepEqual(web[k], server[k], k)
   }
-  for (const k of ['NEW_ID', 'ROW_ID']) assert.equal(web[k].source, server[k].source, k)
+  for (const k of ['NEW_ID', 'ROW_ID'] as const) assert.equal(web[k].source, server[k].source, k)
   assert.equal(web.FILE_NAME.source, FILE_NAME.source)
   assert.equal(web.LOOKUP_LIMIT, LIMITS.lookups)
 })
@@ -24,7 +24,7 @@ test('constants equal the server', () => {
 test('helpers behave like the server on a real graph', () => {
   const g = fixture('minimal')
   g.nodes[1].timer = { id: 'approval1Timer', duration: 'PT1H', edge: null }
-  g.nodes.push({ id: 'gw1', kind: 'branch', props: { rows: [{ id: 'r1', when: [], reason: '' }], otherwise: true }, parts: { dmn: { task: 'gw1Dmn', flow: 'gw1DmnDone' } }, timer: null })
+  g.nodes.push({ id: 'gw1', kind: 'branch', props: { rows: [{ id: 'r1', when: [], reason: '' }], otherwise: true }, parts: { dmn: { task: 'gw1Dmn', flow: 'gw1DmnDone' } }, timer: null } as unknown as CanvasNode)
   for (const n of g.nodes) assert.deepEqual(web.portsOf(n), server.portsOf(n), n.id)
   assert.deepEqual(web.usedIds(g), server.usedIds(g))
   assert.equal(web.nextId(web.usedIds(g), 'approval'), server.nextId(server.usedIds(g), 'approval'))

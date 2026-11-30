@@ -1,31 +1,31 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../lib/api.ts'
 import { readPicked, mergePicked } from '../lib/files.ts'
 import SignIn from '../components/SignIn.vue'
+import type { EntryKind, MeResponse, MeUser, PackFile, Tag, UploadCheckResponse, UploadResponse } from '../../worker/types.ts'
 
 const route = useRoute()
-const user = ref(undefined) // undefined while loading, null when signed out
-const tags = ref([])
-const kind = ref(route.query.kind === 'pack' ? 'pack' : 'plugin')
+const user = ref<MeUser | null | undefined>(undefined) // undefined while loading, null when signed out
+const tags = ref<Tag[]>([])
+const kind = ref<EntryKind>(route.query.kind === 'pack' ? 'pack' : 'plugin')
 const manifest = ref('')
 const manifestName = ref('')
 const slug = ref(typeof route.query.slug === 'string' ? route.query.slug : '')
 const version = ref('')
-const files = ref([])
-const picked = ref([])
+const files = ref<PackFile[]>([])
+const picked = ref<string[]>([])
 const pickError = ref('')
 const dragging = ref(false)
-const check = ref(null) // { ok, problems, warnings, title } of the current input, null while unchecked
+const check = ref<UploadCheckResponse | null>(null) // { ok, problems, warnings, title } of the current input, null while unchecked
 const checkError = ref('')
 const submitting = ref(false)
 const submitError = ref('')
 const doneId = ref('')
-const packInputEl = ref(null)
-let timer, seq = 0
+const packInputEl = ref<HTMLInputElement | null>(null)
+let timer: ReturnType<typeof setTimeout> | undefined, seq = 0
 
 const body = computed(() => kind.value === 'plugin'
   ? { kind: 'plugin', manifest: manifest.value, tags: picked.value }
@@ -39,46 +39,46 @@ watch(body, () => {
   const my = ++seq
   timer = setTimeout(async () => {
     try {
-      const r = await api.post('/api/upload/check', body.value)
+      const r = await api.post<UploadCheckResponse>('/api/upload/check', body.value)
       if (my === seq) check.value = r
-    } catch (e) { if (my === seq) checkError.value = e.message }
+    } catch (e) { if (my === seq) checkError.value = (e as Error).message }
   }, 400)
 }, { deep: true })
 
 onMounted(async () => {
-  try { user.value = (await api.get('/api/me')).user } catch { user.value = null }
-  try { tags.value = await api.get('/api/tags') } catch { tags.value = [] }
+  try { user.value = (await api.get<MeResponse>('/api/me')).user } catch { user.value = null }
+  try { tags.value = await api.get<Tag[]>('/api/tags') } catch { tags.value = [] }
 })
 onBeforeUnmount(() => clearTimeout(timer))
 
-async function pickManifest(e) {
+async function pickManifest(e: Event) {
   pickError.value = ''
   try {
-    const [first] = await readPicked(e.target.files)
+    const [first] = await readPicked((e.target as HTMLInputElement).files!)
     if (first) { manifest.value = first.content; manifestName.value = first.name }
-  } catch (err) { pickError.value = err.message }
-  e.target.value = ''
+  } catch (err) { pickError.value = (err as Error).message }
+  (e.target as HTMLInputElement).value = ''
 }
 function clearManifest() {
   manifest.value = ''; manifestName.value = ''; pickError.value = ''
 }
 
-async function addPackFiles(fileList) {
+async function addPackFiles(fileList: FileList | null | undefined) {
   if (!fileList?.length) return
   pickError.value = ''
   try {
     files.value = await mergePicked(files.value, fileList)
-  } catch (err) { pickError.value = err.message }
+  } catch (err) { pickError.value = (err as Error).message }
 }
-async function pickFiles(e) {
-  await addPackFiles(e.target.files)
-  e.target.value = ''
+async function pickFiles(e: Event) {
+  await addPackFiles((e.target as HTMLInputElement).files);
+  (e.target as HTMLInputElement).value = ''
 }
-async function onDrop(e) {
+async function onDrop(e: DragEvent) {
   dragging.value = false
   await addPackFiles(e.dataTransfer?.files)
 }
-function removeFile(name) {
+function removeFile(name: string) {
   files.value = files.value.filter((f) => f.name !== name)
   pickError.value = ''
 }
@@ -87,26 +87,26 @@ function clearAllFiles() {
   pickError.value = ''
 }
 
-function toggleTag(id) {
+function toggleTag(id: string) {
   picked.value = picked.value.includes(id)
     ? picked.value.filter((t) => t !== id)
     : picked.value.length < 3 ? [...picked.value, id] : picked.value
 }
 async function submit() {
   submitting.value = true; submitError.value = ''
-  try { doneId.value = (await api.post('/api/upload', body.value)).id } catch (e) { submitError.value = e.message }
+  try { doneId.value = (await api.post<UploadResponse>('/api/upload', body.value)).id } catch (e) { submitError.value = (e as Error).message }
   submitting.value = false
 }
 function again() {
   doneId.value = ''; manifest.value = ''; manifestName.value = ''; slug.value = ''; version.value = ''; files.value = []; picked.value = []; check.value = null; pickError.value = ''
 }
 
-const bytesOf = (s) => new TextEncoder().encode(s).length
-const fmtKB = (bytes) => (bytes < 1024 ? '1 KB' : `${(bytes / 1024).toFixed(1).replace(/\.0$/, '')} KB`)
+const bytesOf = (s: string) => new TextEncoder().encode(s).length
+const fmtKB = (bytes: number) => (bytes < 1024 ? '1 KB' : `${(bytes / 1024).toFixed(1).replace(/\.0$/, '')} KB`)
 const totalKB = computed(() => Math.max(1, Math.round(files.value.reduce((n, f) => n + bytesOf(f.content), 0) / 1024)))
-const tagLabel = (id) => tags.value.find((t) => t.id === id)?.label ?? id
+const tagLabel = (id: string) => tags.value.find((t) => t.id === id)?.label ?? id
 
-function fileMeta(name) {
+function fileMeta(name: string) {
   const low = name.toLowerCase()
   if (low === 'plugin.json') return { badge: 'ERR', cls: 'bg-red-tint text-red-deep', invalid: true }
   if (low.endsWith('.bpmn20.xml')) return { badge: 'BPMN', cls: 'bg-green-tint text-green', invalid: false }

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The shared text helpers of the MCP tools: row caps, short typed text, fenced requester text and refusal wording.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

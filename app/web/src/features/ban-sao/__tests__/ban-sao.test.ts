@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -56,9 +55,9 @@ test('summary line and file names', () => {
   assert.equal(exportName('ngsi', '2026-01-15', '2026-11-07'), 'ban-sao-2026-01-15.ngsi.jsonld')
 })
 
-test('the mock twin follows seed.mjs and the BPMN step ids', () => {
+test('the mock twin follows seed.mts and the BPMN step ids', () => {
   const keys = new Set(F.TWIN.nodes.map((n) => n.key))
-  for (const u of UNITS) assert.ok(keys.has(`Unit:${u.ma_dv}`) && F.TWIN.nodes.find((n) => n.key === `Unit:${u.ma_dv}`).label === u.ten, u.ma_dv)
+  for (const u of UNITS) assert.ok(keys.has(`Unit:${u.ma_dv}`) && F.TWIN.nodes.find((n) => n.key === `Unit:${u.ma_dv}`)!.label === u.ten, u.ma_dv)
   for (const c of CATEGORIES) assert.equal(F.TWIN.nodes.find((n) => n.key === `Category:${c.ma}`)?.label, c.ten)
   for (const v of VENDORS) assert.equal(F.TWIN.nodes.find((n) => n.key === `Vendor:${v.ma_ncc}`)?.label, v.ten.replace(' (mẫu)', '') + ' (mẫu)')
   for (const b of BUDGETS.filter((x) => x.nam === 2026 && x.don_vi !== 'cskh')) assert.equal(F.TWIN.nodes.find((n) => n.key === `Budget:${b.don_vi}:2026`)?.props.limit, b.han_muc)
@@ -72,7 +71,7 @@ test('mock answers: skeleton, role-based sight, search, node, date and export sh
   const k = F.banSaoKhung('lead')
   assert.ok(k.nodes.length <= 150 && k.nodes.some((n) => n.key === 'Unit:mkt') && k.nodes.some((n) => n.key === 'Process:mua-sam'))
   assert.ok(k.nodes.every((n) => !['Request', 'Decision', 'Document', 'Record'].includes(n.kind)))
-  assert.ok(k.nodes.find((n) => n.key === 'Unit:mkt').an > 0)
+  assert.ok(k.nodes.find((n) => n.key === 'Unit:mkt')!.an > 0)
   assert.ok(k.edges.every((e) => k.nodes.some((n) => n.key === e.src) && k.nodes.some((n) => n.key === e.dst)))
   assert.ok(!F.banSaoKhung('admin').nodes.some((n) => n.kind === 'Budget'))
   assert.ok(!F.banSaoKhung('lead', '2026-01-15').nodes.some((n) => n.key === 'Unit:mh'))
@@ -85,7 +84,7 @@ test('mock answers: skeleton, role-based sight, search, node, date and export sh
   assert.deepEqual(Object.keys(n.node), ['key', 'kind', 'label', 'props', 'nguon', 'tu'])
   assert.ok(n.links.some((l) => l.kind === 'Request' && l.huong === 'vao'))
   assert.throws(() => F.banSaoNut('admin', 'Budget:mkt:2026'), /Không tìm thấy/)
-  assert.ok(F.banSaoXuat('lead', 'jsonld')['@context'].org && Array.isArray(F.banSaoXuat('lead', 'jsonld')['@graph']))
+  assert.ok((F.banSaoXuat('lead', 'jsonld') as { '@context': Record<string, unknown> })['@context'].org && Array.isArray((F.banSaoXuat('lead', 'jsonld') as { '@graph': unknown[] })['@graph']))
   assert.ok(Array.isArray(F.banSaoXuat('lead', 'ngsi')))
 })
 

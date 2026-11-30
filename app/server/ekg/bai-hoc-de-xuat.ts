@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The process that learns (spec AI làm giúp, K5): from a lesson (a reason requests keep being sent back for), one concrete
 // change of the start form the canvas can hold: a rule line (the lesson's own proposal), an existing field made required or
 // given a hint, or a new field. The model picks and words it; the code keeps only what the form allows, and the reason only
@@ -7,6 +6,7 @@
 import { chat as llmChat, toolArgs } from '../ai/agent.ts'
 import { numbersOf } from './narrate.ts'
 import { HINT_MAX } from '../workflow/bpmn.ts'
+import type { ChatFn, Lesson, LessonChange, LessonChangeProposed, LessonStartField, LogLike } from './types.ts'
 
 const SYSTEM = 'Bạn đề xuất đúng một thay đổi cho biểu mẫu gửi đề nghị của một quy trình, để đề nghị không còn bị trả lại vì lý do đã cho. '
   + 'Chọn loai: "luat" (thêm dòng luật sàng lọc đã soạn sẵn, chỉ khi coLuat là true), "sua_muc" (một mục đã có: bắt buộc điền và/hoặc thêm câu gợi ý), '
@@ -24,46 +24,60 @@ const TOOL = { type: 'function', function: { name: 'de_xuat_sua', description: '
     kieu: { type: 'string', enum: ['string', 'long', 'file'] },
     ly_do: { type: 'string', maxLength: 300 },
   } } } }
-const line = (s, max) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '')
+const line = (s: unknown, max: number): string => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, max).trim() : '')
 const ATTACHMENT = 'attachment'
 
+type RawDeXuat = {
+  loai?: unknown
+  muc?: unknown
+  bat_buoc?: unknown
+  goi_y?: unknown
+  ten?: unknown
+  kieu?: unknown
+  ly_do?: unknown
+}
+
+type LessonForDeXuat = Pick<Lesson, 'text' | 'count' | 'requests' | 'tuChoi' | 'boSung' | 'categories' | 'proposal'>
+
 // The reason in numbers everyone can check, when the model's has another number or none came.
-export const lyDoMau = (lesson) => `${lesson.requests} đề nghị trong 12 tháng bị trả lại hoặc từ chối vì "${lesson.text}".`
+export const lyDoMau = (lesson: Pick<Lesson, 'requests' | 'text'>): string => `${lesson.requests} đề nghị trong 12 tháng bị trả lại hoặc từ chối vì "${lesson.text}".`
 
 // What the model answered, kept only where the form allows it; null when nothing usable is left.
-export function kiemDeXuat(raw, { lesson, fields }) {
+export function kiemDeXuat(raw: unknown, { lesson, fields }: { lesson: LessonForDeXuat; fields: LessonStartField[] }): LessonChange | null {
   if (!raw || typeof raw !== 'object') return null
-  const goiY = line(raw.goi_y, HINT_MAX)
+  const goiY = line((raw as RawDeXuat).goi_y, HINT_MAX)
   const allowed = new Set([lesson.text, ...fields.map((f) => f.name), String(lesson.count), String(lesson.requests), String(lesson.tuChoi), String(lesson.boSung),
     ...(lesson.proposal ? [String(lesson.proposal.amount.min), String(Math.round(lesson.proposal.amount.min / 1e6))] : [])].flatMap((s) => [s, ...numbersOf(s)]))
-  const said = line(raw.ly_do, 300)
+  const said = line((raw as RawDeXuat).ly_do, 300)
   // "Đề nghị số 37" reads a count as an id: the counts are said by the code then.
-  const lyDo = said && !/(^|\s)số\s+\d/iu.test(said) && numbersOf(said).every((n) => allowed.has(n)) ? said : lyDoMau(lesson)
-  if (raw.loai === 'luat') return lesson.proposal ? { loai: 'luat', luat: lesson.proposal, lyDo } : null
-  if (raw.loai === 'sua_muc') {
-    const f = fields.find((x) => x.id === raw.muc)
-    const batBuoc = raw.bat_buoc === true && !f?.required
+  const lyDo = said && !/(^|\s)số\s+\d/iu.test(said) && numbersOf(said).every((n: string) => allowed.has(n)) ? said : lyDoMau(lesson)
+  if ((raw as RawDeXuat).loai === 'luat') return lesson.proposal ? { loai: 'luat', luat: lesson.proposal, lyDo } : null
+  if ((raw as RawDeXuat).loai === 'sua_muc') {
+    const f = fields.find((x) => x.id === (raw as RawDeXuat).muc)
+    const batBuoc = (raw as RawDeXuat).bat_buoc === true && !f?.required
     if (!f || (!batBuoc && !goiY)) return null
     return { loai: 'sua_muc', muc: f.id, ten: f.name, batBuoc, goiY: goiY || null, lyDo }
   }
-  if (raw.loai === 'muc_moi') {
-    const ten = line(raw.ten, 60)
+  if ((raw as RawDeXuat).loai === 'muc_moi') {
+    const ten = line((raw as RawDeXuat).ten, 60)
     if (!ten || fields.some((f) => f.name.toLowerCase() === ten.toLowerCase())) return null
     // One attachment field per process: when it exists, the change is to that field.
-    if (raw.kieu === 'file') {
+    if ((raw as RawDeXuat).kieu === 'file') {
       const att = fields.find((f) => f.id === ATTACHMENT)
       return att ? { loai: 'sua_muc', muc: ATTACHMENT, ten: att.name, batBuoc: !att.required, goiY: goiY || null, lyDo }
-        : { loai: 'muc_moi', ten, kieu: 'file', batBuoc: raw.bat_buoc !== false, goiY: goiY || null, lyDo }
+        : { loai: 'muc_moi', ten, kieu: 'file', batBuoc: (raw as RawDeXuat).bat_buoc !== false, goiY: goiY || null, lyDo }
     }
-    if (!['string', 'long'].includes(raw.kieu)) return null
-    return { loai: 'muc_moi', ten, kieu: raw.kieu, batBuoc: raw.bat_buoc !== false, goiY: goiY || null, lyDo }
+    if (!['string', 'long'].includes((raw as RawDeXuat).kieu as string)) return null
+    return { loai: 'muc_moi', ten, kieu: (raw as RawDeXuat).kieu as 'string' | 'long', batBuoc: (raw as RawDeXuat).bat_buoc !== false, goiY: goiY || null, lyDo }
   }
   return null
 }
 
-export function createDeXuat({ chat = llmChat, log } = {}) {
+export function createDeXuat({ chat = llmChat, log }: { chat?: ChatFn; log?: LogLike & { warn: (obj: unknown, msg?: string) => void } } = {}): {
+  deXuat: (input: { processName: string | null; lesson: LessonForDeXuat; fields: LessonStartField[] }) => Promise<LessonChangeProposed | null>
+} {
   // fields: the start form ({ id, name, type, required, hint? }). { ...change, boi: 'ai' | 'luat' } or null.
-  async function deXuat({ processName, lesson, fields }) {
+  async function deXuat({ processName, lesson, fields }: { processName: string | null; lesson: LessonForDeXuat; fields: LessonStartField[] }): Promise<LessonChangeProposed | null> {
     try {
       const content = JSON.stringify({ quyTrinh: processName, lyDoBiTra: lesson.text, soDeNghiBiTra: lesson.requests, tuChoi: lesson.tuChoi, boSung: lesson.boSung,
         loaiChi: lesson.categories.map((c) => c.label), coLuat: Boolean(lesson.proposal),

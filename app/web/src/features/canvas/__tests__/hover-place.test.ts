@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Where the hover card lands: above with the arrow on the block's centre, below the name when above does not fit, kept inside the board.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPlace } from '../model/hover-place.ts'
+import { cardPlace, type CardPlaceInput } from '../model/hover-place.ts'
 
 const box = { left: 0, top: 0, width: 1000, height: 700 }
 const size = { w: 300, h: 140 }
-const at = (rect, extra = {}) => cardPlace({ box, rect, size, zoom: 1, nameH: 54, ...extra })
+const at = (rect: CardPlaceInput['rect'], extra: Partial<CardPlaceInput> = {}) => cardPlace({ box, rect, size, zoom: 1, nameH: 54, ...extra })
 
 test('above the block, arrow on its centre', () => {
   assert.deepEqual(at({ left: 450, top: 300, width: 96, height: 96, bottom: 396 }), { left: 348, top: 286, arrow: 144, up: true })

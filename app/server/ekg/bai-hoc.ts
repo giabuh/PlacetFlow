@@ -1,40 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Spec 5 (C2): the reject and supplement reasons of a process, grouped into lessons. Pure: the routes read the graph and
 // the administrator's choices, this file only groups, proposes a rule row and trims what a requester may see.
 import { foldText } from './embed.ts'
 import { squash, unpin } from './quy-che.ts'
 import { parseXml, byTag, NS } from '../workflow/bpmn.ts'
+import type { Lesson, LessonFields, LessonProposal, LessonSourceRow, LessonStateRow, LessonWarning, ReasonCluster } from './types.ts'
 
 const SIMILAR = 0.6
 const MIN_REQUESTS = 3
 const TEXT_MAX = 160
 const WARNINGS_MAX = 10
 export const KHOA_MAX = 300 // api.bai_hoc.khoa limit; the key and every variant are cut here so any lesson can be stored
-const keyOf = (folded) => folded.slice(0, KHOA_MAX)
+const keyOf = (folded: string): string => folded.slice(0, KHOA_MAX)
 const MILLION = 1_000_000
 // Kept off the JSON the web gets: every category with >= 2 requests, and every folded text of the cluster.
 const ALL_CATEGORIES = Symbol('categories')
 const VARIANTS = Symbol('variants')
 const STATE_KHOA = Symbol('stateKhoa')
-// The key to store a choice under: the newest state row of this lesson (a write refreshes its `at`, so it must be the row read as current), else the label's own key (one row per lesson).
-export const writeKhoa = (lesson) => lesson[STATE_KHOA] ?? lesson.ma
-export const hasVariant = (lesson, khoa) => lesson[VARIANTS].has(khoa)
 
-const tokens = (folded) => new Set(folded.split(' ').filter(Boolean))
-function jaccard(a, b) {
+type LessonInternal = Lesson & {
+  [ALL_CATEGORIES]?: string[]
+  [VARIANTS]?: Set<string>
+  [STATE_KHOA]?: string
+}
+
+// The key to store a choice under: the newest state row of this lesson (a write refreshes its `at`, so it must be the row read as current), else the label's own key (one row per lesson).
+export const writeKhoa = (lesson: LessonInternal): string => lesson[STATE_KHOA] ?? lesson.ma
+export const hasVariant = (lesson: LessonInternal, khoa: string): boolean => lesson[VARIANTS]!.has(khoa)
+
+const tokens = (folded: string): Set<string> => new Set(folded.split(' ').filter(Boolean))
+function jaccard(a: Set<string>, b: Set<string>): number {
   let both = 0
   for (const t of a) if (b.has(t)) both++
   const union = a.size + b.size - both
   return union ? both / union : 0
 }
-const top = (counts, n) => [...counts].sort((a, b) => b[1] - a[1]).slice(0, n)
-const bump = (map, key, by = 1) => map.set(key, (map.get(key) ?? 0) + by)
+const top = (counts: Map<string, number>, n: number): Array<[string, number]> => [...counts].sort((a, b) => b[1] - a[1]).slice(0, n)
+const bump = (map: Map<string, number>, key: string, by = 1): Map<string, number> => map.set(key, (map.get(key) ?? 0) + by)
 
 // shortcut: greedy against each cluster's first member and a linear scan of clusters; fine for a few thousand reasons,
 // switch to token indexes beyond that.
-export function clusterReasons(rows) {
-  const clusters = []
+export function clusterReasons(rows: LessonSourceRow[]): ReasonCluster[] {
+  const clusters: ReasonCluster[] = []
   for (const r of rows) {
     for (const { decision, reason } of r.reasons ?? []) {
       const text = String(reason ?? '').trim()
@@ -72,17 +79,20 @@ export function clusterReasons(rows) {
 }
 
 // The text as a DMN string literal: nothing that could close or escape it, and one line.
-export function dmnText(label) {
+export function dmnText(label: unknown): string {
   // Idempotent: the web proposes dmnText(label) and the route cleans the text it gets back again.
   let t = String(label ?? '').replace(/\s+/g, ' ').replace(/["\\$#{}]/g, '').replace(/\s+/g, ' ').trim()
   while (t.includes('; ')) t = t.replaceAll('; ', ', ')
   return t.slice(0, TEXT_MAX).trim()
 }
 
-function proposalOf(cluster, rows, { fields, categoryLabels }) {
+function proposalOf(cluster: ReasonCluster, rows: LessonSourceRow[], { fields, categoryLabels }: {
+  fields: { category?: string | null; amount?: string | null } | null
+  categoryLabels?: Record<string, string>
+}): LessonProposal | null {
   const inLesson = [...cluster.rows.values()].filter((r) => r.category && Number(r.amount) > 0)
-  let best = null
-  for (const id of new Set(inLesson.map((r) => r.category))) {
+  let best: { id: string; min: number; matched: number; hits: number; ratio: number } | null = null
+  for (const id of new Set(inLesson.map((r) => r.category!))) {
     const mine = inLesson.filter((r) => r.category === id)
     if (mine.length < MIN_REQUESTS) continue
     const min = Math.floor(Math.min(...mine.map((r) => Number(r.amount))) / MILLION) * MILLION
@@ -94,20 +104,24 @@ function proposalOf(cluster, rows, { fields, categoryLabels }) {
   }
   const text = dmnText(cluster.label)
   if (!best || best.ratio < 0.5 || !text) return null
-  return { category: { field: fields.category, id: best.id, label: categoryLabels?.[best.id] ?? best.id },
-    amount: { field: fields.amount, min: best.min }, text, matched: best.matched, hits: best.hits }
+  return { category: { field: fields!.category!, id: best.id, label: categoryLabels?.[best.id] ?? best.id },
+    amount: { field: fields!.amount!, min: best.min }, text, matched: best.matched, hits: best.hits }
 }
 
-export function lessonsOf(rows, { states = [], categoryLabels = {}, fields = null } = {}) {
+export function lessonsOf(rows: LessonSourceRow[], { states = [], categoryLabels = {}, fields = null }: {
+  states?: LessonStateRow[]
+  categoryLabels?: Record<string, string>
+  fields?: { category?: string | null; amount?: string | null } | null
+} = {}): Lesson[] {
   const canPropose = Boolean(fields?.category && fields?.amount)
   return clusterReasons(rows).filter((c) => c.requests.size >= MIN_REQUESTS).map((c) => {
     // Several rows can match when the label changed between two choices: hidden from the newest, the rule from the newest that has one.
     const mine = states.filter((s) => c.variants.has(s.khoa)).sort((a, b) => String(b.at).localeCompare(String(a.at)))
     const state = mine[0]
     const ruled = mine.find((s) => s.luat)
-    const rule = ruled ? { text: ruled.luat.text, category: ruled.luat.category, min: ruled.luat.min, version: ruled.phien_ban, by: ruled.nguoi, at: ruled.at } : null
-    const unitLabel = (code) => [...c.rows.values()].find((r) => r.unit === code)?.unit_label || code
-    const lesson = {
+    const rule = ruled ? { text: ruled.luat!.text, category: ruled.luat!.category, min: ruled.luat!.min, version: ruled.phien_ban, by: ruled.nguoi, at: ruled.at } : null
+    const unitLabel = (code: string): string => [...c.rows.values()].find((r) => r.unit === code)?.unit_label || code
+    const lesson: LessonInternal = {
       ma: c.khoa, text: c.label.slice(0, TEXT_MAX), count: c.decisions.tuChoi + c.decisions.boSung, requests: c.requests.size,
       tuChoi: c.decisions.tuChoi, boSung: c.decisions.boSung,
       units: top(c.units, 3).map(([code, count]) => ({ code, label: unitLabel(code), count })),
@@ -124,19 +138,26 @@ export function lessonsOf(rows, { states = [], categoryLabels = {}, fields = nul
 
 // What a requester may see: the text, how often, and the categories where it happened at least twice. Never a key,
 // unit, amount or person.
-export const warningsOf = (lessons) => lessons.filter((l) => !l.hidden).slice(0, WARNINGS_MAX)
+export const warningsOf = (lessons: ReadonlyArray<{ hidden?: boolean; text: string; count: number; categories: ReadonlyArray<{ id: string; count: number }>; [ALL_CATEGORIES]?: string[] }>): LessonWarning[] => lessons.filter((l) => !l.hidden).slice(0, WARNINGS_MAX)
   .map((l) => ({ text: l.text, count: l.count, categories: l[ALL_CATEGORIES] ?? l.categories.filter((c) => c.count >= 2).map((c) => c.id) }))
 
 // True when a rule of the DMN's decision table adds the reason `"<text>"` for category == "<category>" and amount >= min.
-export function ruleInDmn(xml, { categoryField, category, amountField, min, text, decision }) {
+export function ruleInDmn(xml: string, { categoryField, category, amountField, min, text, decision }: {
+  categoryField: string
+  category: string
+  amountField: string
+  min: number
+  text: string
+  decision?: string
+}): boolean {
   const doc = parseXml(xml)
   // Only the reasons decision counts: a file can hold several tables (branches, lookups) with the same inputs.
   const tables = byTag(doc, NS.dmn, 'decision').filter((d) => decision === undefined || unpin(d.getAttribute('id')) === unpin(decision))
     .flatMap((d) => byTag(d, NS.dmn, 'decisionTable'))
   return tables.some((table) => {
-    const kids = (node, name) => Array.from(node.childNodes).filter((n) => n.nodeType === 1 && n.localName === name)
+    const kids = (node: Element, name: string): Element[] => Array.from(node.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).localName === name)
     const exprs = kids(table, 'input').map((i) => squash(byTag(i, NS.dmn, 'text')[0]?.textContent))
-    const at = (field) => exprs.indexOf(field)
+    const at = (field: string): number => exprs.indexOf(field)
     const [ci, ai] = [at(categoryField), at(amountField)]
     if (ci < 0 || ai < 0) return false
     return kids(table, 'rule').some((rule) => {

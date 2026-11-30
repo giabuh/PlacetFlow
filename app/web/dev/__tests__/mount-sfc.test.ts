@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // A failing assert on a fake DOM node must print short: the tree is cyclic and holds Vue internals (it once ate the machine's RAM).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,11 +13,11 @@ test('a failed assert on a harness node throws a short message, fast', async () 
   const { id, ops } = newBlockOps(g, 'approval', { x: 300, y: 0 })
   g = applyOps(g, ops)
   const page = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes.find((n) => n.id === id), catalog: CATALOG, findings: [] })
-  const node = page.find((p) => p.id)
+  const node = page.find((p) => p.id)!
   assert.ok(node.parent, 'the tree has a parent link back up')
   node.props.component = { setupState: { page }, vnode: h('div', { node }) }
   const start = performance.now()
-  let err
+  let err: unknown
   try { assert.equal(node, undefined) } catch (e) { err = e }
   assert.ok(err instanceof assert.AssertionError)
   assert.ok(err.message.length < 2000, `message of ${err.message.length}`)

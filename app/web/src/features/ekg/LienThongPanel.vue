@@ -4,9 +4,9 @@
      departments record differently (with no master, the right one fills giaTriDung), or a data change ticket to agree to or
      apply (Liên thông, luồng ghi). Values are shown in full only here, to the head who must fix them. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, ref, watch } from 'vue'
-import { api } from '../../core/api.ts'
+import { computed, ref, watch, type PropType } from 'vue'
+import type { ColumnShape, PhieuView } from '../../../../server/ekg/types.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
 import { routeOf } from '../../core/router.ts'
 import { t, T } from '../../core/terms.ts'
 import { KIND_TITLE, shapeText } from './lien-thong.ts'
@@ -17,23 +17,59 @@ import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import DauAi from '../../ui/DauAi.vue'
 
-const props = defineProps({ proposal: Object, error: String, loading: Boolean, choice: String, pick: String, callApi: { type: Function, default: api } })
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+type MappingRow = { column: string; label?: string; conceptLabel?: string | null; key?: boolean; master?: boolean; shape?: ColumnShape | null }
+type GopSubject = { department: string; name: string; id: string }
+type GopMember = { view: string; id: string; department: string; name: string }
+type GopCandidate = { key: string; label: string; reason: string; members: GopMember[] }
+type ConflictMember = { view: string; id: string; department: string; value: string; master?: boolean }
+type LienThongProposal = {
+  id?: number
+  loai: string
+  state?: string
+  lanTruoc?: string | null
+  // nguon
+  nhan?: string
+  view?: string
+  phong_ban?: string
+  kindLabel?: string
+  unitName?: string
+  mapping?: MappingRow[]
+  nguon?: string
+  // gop
+  subject?: { department: string; name: string; id: string }
+  candidates?: GopCandidate[]
+  // xung-dot
+  conceptLabel?: string
+  entityLabel?: string
+  master?: { department: string; view?: string } | null
+  deviating?: { view: string } | null
+  members?: ConflictMember[]
+  values?: string[]
+  // phieu
+  phieu?: PhieuView | null
+  buoc?: string
+  laChu?: boolean
+  apNgay?: boolean
+}
+
+const props = defineProps({ proposal: Object as PropType<LienThongProposal | null>, error: String, loading: Boolean, choice: String, pick: String, callApi: { type: Function as PropType<CallApi>, default: api } })
 const emit = defineEmits(['update:choice', 'update:pick'])
-const title = computed(() => KIND_TITLE[props.proposal?.loai] ?? 'Nội dung cần xác nhận')
+const title = computed(() => KIND_TITLE[props.proposal?.loai as string] ?? 'Nội dung cần xác nhận')
 const cell = 'py-2 pr-3 last:pr-0 align-top'
 const head = 'py-2 pr-3 last:pr-0 text-left text-micro font-semibold text-fog'
 // A conflict with a master: the deviating record's value and the master's, as the ticket will ask.
 const fix = computed(() => {
   const p = props.proposal
   const from = p?.master && p.members?.find((m) => m.view === p.deviating?.view)
-  const to = from && p.members.find((m) => m.master)
+  const to = from && p.members!.find((m) => m.master)
   return to ? { from: from.value, to: to.value, department: from.department } : null
 })
 const ticket = computed(() => props.proposal?.phieu)
 const why = computed(() => (ticket.value?.lyDo?.loai === 'ho-so'
   ? `Từ ${t('hoSo')} đã duyệt “${ticket.value.lyDo.tieuDe}”${ticket.value.lyDo.nguoiDuyet ? `, duyệt bởi ${ticket.value.lyDo.nguoiDuyet}` : ''}.`
   : `Từ chỗ dữ liệu lệch: ${ticket.value?.lyDo?.tieuDe ?? ''}${ticket.value?.lyDo?.goc ? `, phòng gốc là ${ticket.value.lyDo.goc.phongBan}` : ''}.`))
-const ASKS = {
+const ASKS: Record<string, string> = {
   confirmTicket: 'Chọn “Đồng ý thay đổi” để thay đổi đi theo mức kết nối của nguồn, hoặc “Không đồng ý” kèm lý do.',
   applyFile: 'Sửa trong tệp, tải bản mới lên trang Liên thông, rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
   applyOwn: 'Sửa trong phần mềm của phòng rồi xác nhận. Phiếu tự đóng khi lần đọc sau thấy giá trị mới.',
@@ -55,7 +91,7 @@ async function turnOnApNgay() {
     await props.callApi(`/lien-thong/nguon/${encodeURIComponent(ticket.value.view)}/ap-ngay`, { method: 'PUT', body: { apNgay: true } })
     apNgayOn.value = true
   } catch (e) {
-    apNgayError.value = e.message || 'Chưa bật được áp ngay.'
+    apNgayError.value = (e as Error).message || 'Chưa bật được áp ngay.'
   } finally {
     apNgayBusy.value = false
   }
@@ -92,7 +128,7 @@ async function turnOnApNgay() {
       </template>
 
       <template v-else-if="proposal.loai === 'gop'">
-        <p class="wrap-anywhere">{{ proposal.subject.department }} ghi nhà cung cấp là “{{ proposal.subject.name }}” ({{ proposal.subject.id }}). Chọn đúng nhà cung cấp rồi quyết định “Đúng là nhà cung cấp này”, hoặc quyết định “Không phải”.</p>
+        <p class="wrap-anywhere">{{ (proposal.subject as GopSubject).department }} ghi nhà cung cấp là “{{ (proposal.subject as GopSubject).name }}” ({{ (proposal.subject as GopSubject).id }}). Chọn đúng nhà cung cấp rồi quyết định “Đúng là nhà cung cấp này”, hoặc quyết định “Không phải”.</p>
         <fieldset class="flex flex-col gap-2">
           <legend class="sr-only">Nhà cung cấp được chọn</legend>
           <label v-for="c in proposal.candidates" :key="c.key" class="flex cursor-pointer gap-3 rounded-button border-2 p-3"
@@ -144,7 +180,7 @@ async function turnOnApNgay() {
           <li v-for="(line, i) in changeLines(ticket)" :key="i" class="font-medium wrap-anywhere">{{ line }}</li>
         </ul>
         <p class="text-small text-steel wrap-anywhere">{{ why }}</p>
-        <p class="text-small text-steel">{{ ASKS[proposal.buoc] }}</p>
+        <p class="text-small text-steel">{{ ASKS[proposal.buoc as string] }}</p>
         <p v-if="apNgayOn" role="status" class="text-small text-steel">Đã bật áp ngay. Tắt lại ở <a :href="routeOf('lienThong', {}, { phieu: ticket.id })" class="font-medium text-blue hover:underline">trang Liên thông</a>.</p>
         <div v-else-if="canApNgay" class="flex flex-wrap items-center gap-2 text-small text-steel">
           <span>Lần sau phiếu từ {{ t('hoSo') }} đã duyệt của nguồn này không cần hỏi lại?</span>

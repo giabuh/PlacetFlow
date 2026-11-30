@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Drives a UiSelect in the fake DOM (its id is on the button; the list is teleported to body): open, read or click an option by label.
 import assert from 'node:assert/strict'
+import type { MountedElement, MountedPage } from '../../../../dev/mount-sfc.mts'
 
-const text = (n) => n.text + n.children.map(text).join('')
-const items = (page) => {
-  const found = []
-  const walk = (n) => { if (n.props.role === 'option') found.push(n); n.children.forEach(walk) }
-  walk(page.find((p) => p.role === 'listbox'))
+type ClickableEl = MountedElement & { props: { onClick: () => void; role?: string } }
+
+const text = (n: MountedElement): string => n.text + n.children.map(text).join('')
+const items = (page: MountedPage): ClickableEl[] => {
+  const found: ClickableEl[] = []
+  const walk = (n: MountedElement) => { if (n.props.role === 'option') found.push(n as ClickableEl); n.children.forEach(walk) }
+  walk(page.find((p) => p.role === 'listbox')!)
   return found
 }
-async function open(page, id) {
-  page.need(id).props.onClick()
+async function open(page: MountedPage, id: string) {
+  (page.need(id).props.onClick as () => void)()
   await page.settle()
 }
-export async function pick(page, id, label) {
+export async function pick(page: MountedPage, id: string, label: string) {
   await open(page, id)
   const li = items(page).find((n) => text(n).trim() === label)
   assert.ok(li, `no option ${label} in ${id}`)
@@ -22,12 +24,12 @@ export async function pick(page, id, label) {
   await page.settle()
 }
 // Labels of the options, in order; the list is closed again.
-export async function labels(page, id) {
+export async function labels(page: MountedPage, id: string): Promise<string[]> {
   await open(page, id)
-  const all = items(page).map((n) => text(n).trim())
-  page.need(id).props.onClick()
+  const all = items(page).map((n) => text(n).trim());
+  (page.need(id).props.onClick as () => void)()
   await page.settle()
   return all
 }
 // What the closed button shows.
-export const shown = (page, id) => text(page.need(id)).trim()
+export const shown = (page: MountedPage, id: string): string => text(page.need(id)).trim()

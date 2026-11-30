@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import type { HTTPMethods } from 'fastify'
 import { buildApp } from '../index.ts'
+import type { AppDeps } from '../index.ts'
+import type { GwOptions } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
 import { readFileSync } from 'node:fs'
 import { SOURCES } from '../../test/support/test-sources.ts'
@@ -19,26 +22,73 @@ const fields = [
   { id: 'note', name: 'Ghi chú', writable: true, type: 'string' },
 ]
 
-async function fixture(t, options = {}) {
-  const state = {
+type WorkflowOpts = Omit<GwOptions, 'body'> & { body?: Record<string, unknown> }
+type WorkflowState = {
+  writes: ({ path: string } & WorkflowOpts)[]
+  paths: { token: string | null; path: string; body?: Record<string, unknown> }[]
+  user: { username: string; name?: string; roles: string[]; token?: string }
+  task: { id: string; taskDefinitionKey: string; processInstanceId: string; processDefinitionId?: string; assignee: string | null; name?: string }
+  vars: Record<string, unknown>
+  logger?: boolean | Record<string, unknown>
+  tokenDown?: boolean
+  reviewContent?: (input: unknown, deps: { readAttachment: (key: string) => Promise<unknown> }) => Promise<unknown>
+  suggestClarification?: (details: unknown, review: unknown, opts: { huong: string }) => Promise<unknown>
+  file?: { key: string; body: unknown }
+  liveFails?: boolean
+  events?: unknown[]
+  reissued?: { doc: unknown; values: Record<string, unknown>; who: unknown }
+  touchFails?: boolean
+  touches?: number
+  route?: (path: string, opts: WorkflowOpts) => unknown
+  bpmnXml?: string
+  tickets?: unknown[]
+  noKey?: boolean
+  failInsert?: boolean
+  requests?: Record<string, unknown>[]
+  histories?: Record<string, Record<string, unknown>>
+  currentTasks?: Record<string, unknown>[]
+  documents?: Record<string, unknown>[]
+  publicDocument?: Record<string, unknown>
+  failSources?: boolean
+  roles?: string[]
+  dmnInput?: { decisionKey: string; inputVariables: { name: string; value: unknown }[] }
+  dmnReasons?: string[]
+  handledQuery?: { variables?: unknown[]; finished?: boolean; [key: string]: unknown }
+  handled?: Record<string, unknown>[]
+  history?: Record<string, unknown>[]
+  variablesByProcess?: Record<string, Record<string, unknown>>
+  queryTasks?: Record<string, unknown>[]
+  ledger?: Record<string, unknown>[]
+  docEvents?: Record<string, unknown>[]
+  quotas?: Record<string, unknown>[]
+  configWrite?: WorkflowOpts
+  failConfig?: boolean
+  configRow?: Record<string, unknown>
+  revoked?: unknown
+  issued?: Record<string, unknown>[]
+  deployed?: number
+}
+
+async function fixture(t: TestContext, options: Partial<WorkflowState> = {}) {
+  const state: WorkflowState = {
     writes: [], paths: [], user: { username: 'sv1', name: 'Nguyễn Văn An', roles: ['sinh-vien'], token: 'user' },
     task: { id: 't1', taskDefinitionKey: 'ctsvReview', processInstanceId: 'p1', assignee: null, name: 'Phòng CTSV duyệt' },
     vars: { initiator: 'sv1', docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ', aiVerdict: 'hop-le', comment: 'Nêu rõ tuyến xe' },
     ...options,
   }
   const app = await buildApp({ logger: state.logger ?? false,
-    verifyUser: async (header) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
+    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return state.user },
     bffToken: async () => { if (state.tokenDown) throw new Error('keycloak down'); return 'service' },
     reviewContent: state.reviewContent ?? (async () => ({ flag: false, reason: '' })),
     suggestClarification: state.suggestClarification ?? (async () => ({ comment: 'Em bổ sung mục đích cụ thể giúp phòng.' })),
     draftForm: async () => ({ docType: 'xe-buyt', title: 'Đi xe buýt' }),
-    putFile: async (key, body) => { state.file = { key, body } },
+    putFile: async (key: string, body: unknown) => { state.file = { key, body } },
     getFile: async () => new Response('%PDF-test', { headers: { 'Content-Type': 'application/pdf', 'x-amz-meta-owner': 'sv1' } }),
-    live: { publish: (e) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
-    reissue: async (doc, values, who) => { state.reissued = { doc, values, who }; return 'new-id' },
+    live: { publish: (e: unknown) => { if (state.liveFails) throw new Error('boom'); (state.events ??= []).push(e) } },
+    reissue: async (doc: unknown, values: Record<string, unknown>, who: unknown) => { state.reissued = { doc, values, who }; return 'new-id' },
     reissueFields: async () => [{ id: 'title', name: 'Nội dung', type: 'string', value: 'Cũ' }],
     ekgSync: { run: async () => ({}), touch: () => { if (state.touchFails) throw new Error('boom'); state.touches = (state.touches ?? 0) + 1 }, start() {} },
-    gw: async (token, path, opts = {}) => {
+    gw: async (token: string | null, path: string, opts: WorkflowOpts = {}) => {
       state.paths.push({ token, path, body: opts.body })
       if (state.route) {
         const routed = await state.route(path, opts)
@@ -60,8 +110,8 @@ async function fixture(t, options = {}) {
       if (path.endsWith('/variables')) return Object.entries(state.vars).map(([name, value]) => ({ name, value }))
       if (path === '/workflow/runtime/tasks/t1') {
         if (!opts.method) return state.task
-        state.vars = { ...state.vars, ...Object.fromEntries(opts.body.variables.map((v) => [v.name, v.value])) }
-        state.task = opts.body.variables.some((v) => v.name === 'decision' && v.value === 'bo-sung')
+        state.vars = { ...state.vars, ...Object.fromEntries((opts.body!.variables as { name: string; value: unknown }[]).map((v) => [v.name, v.value])) }
+        state.task = (opts.body!.variables as { name: string; value: unknown }[]).some((v) => v.name === 'decision' && v.value === 'bo-sung')
           ? { ...state.task, taskDefinitionKey: 'supplement', assignee: 'sv1', name: 'Bổ sung thông tin' }
           : { ...state.task, taskDefinitionKey: 'ctsvReview', assignee: null, name: 'Phòng CTSV duyệt' }
         return null
@@ -73,7 +123,7 @@ async function fixture(t, options = {}) {
         return [{ id: 1, ...opts.body }]
       }
       if (path.startsWith('/data/requests?')) return state.requests ?? []
-      if (path.startsWith('/workflow/history/historic-process-instances/')) return state.histories?.[path.split('/').at(-1)] ?? { processDefinitionName: 'Giấy xác nhận sinh viên' }
+      if (path.startsWith('/workflow/history/historic-process-instances/')) return state.histories?.[path.split('/').at(-1)!] ?? { processDefinitionName: 'Giấy xác nhận sinh viên' }
       if (path.startsWith('/workflow/runtime/tasks?')) return { data: state.currentTasks ?? [state.task] }
       if (path.startsWith('/data/document_list?')) return state.documents ?? []
       if (path === '/data/rpc/verify_document') return state.publicDocument ?? { status: 'khong-ton-tai' }
@@ -84,15 +134,15 @@ async function fixture(t, options = {}) {
       if (path === '/data/vai_tro?select=ma,ten,phong_ban&order=ma') return [{ ma: 'ctsv', ten: 'Phòng Công tác sinh viên', phong_ban: 'Phòng CTSV' }]
       if (path === '/data/vai_tro?select=ma') return (state.roles ?? ['ctsv']).map((ma) => ({ ma }))
       if (path.startsWith('/data/han_muc_giay?')) return [{ student_id: 'sv1', so_giay_vay_von: 0, so_giay_nvqs: 0 }]
-      if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
-      if (path === '/workflow/query/historic-process-instances') { state.handledQuery = opts.body; return { data: state.handled ?? [] } }
+      if (path === '/workflow-dmn/dmn-rule/execute') { state.dmnInput = opts.body as WorkflowState['dmnInput']; return { resultVariables: (state.dmnReasons ?? []).map((r) => [{ name: 'reason', value: r }]) } }
+      if (path === '/workflow/query/historic-process-instances') { state.handledQuery = opts.body as WorkflowState['handledQuery']; return { data: state.handled ?? [] } }
       if (path.startsWith('/data/students?')) return [{ student_id: 'sv1', status: 'dang-hoc' }]
       if (path.startsWith('/workflow/history/historic-process-instances?')) return { total: state.history?.length ?? 0, data: state.history ?? [] }
       if (path.startsWith('/workflow/history/historic-variable-instances?')) {
-        const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')
+        const id = new URLSearchParams(path.split('?')[1]).get('processInstanceId')!
         return { data: Object.entries(state.variablesByProcess?.[id] ?? state.vars).map(([name, value]) => ({ variable: { name, value } })) }
       }
-      if (path === '/workflow/query/tasks') return { data: (state.queryTasks ?? []).slice(opts.body.start ?? 0, (opts.body.start ?? 0) + (opts.body.size ?? Infinity)) }
+      if (path === '/workflow/query/tasks') return { data: (state.queryTasks ?? []).slice((opts.body!.start as number) ?? 0, ((opts.body!.start as number) ?? 0) + ((opts.body!.size as number) ?? Infinity)) }
       if (path.startsWith('/data/documents?')) return state.ledger ?? []
       if (path.startsWith('/data/document_events?')) return state.docEvents ?? []
       if (path === '/data/dinh_muc_con_lai') return state.quotas ?? []
@@ -103,9 +153,9 @@ async function fixture(t, options = {}) {
       }
       throw new Error(`Unexpected gateway request: ${path}`)
     },
-  })
+  } as unknown as AppDeps)
   t.after(() => app.close())
-  const call = (url, payload, method = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload === undefined ? {} : { payload }) })
+  const call = (url: string, payload?: Record<string, unknown>, method: HTTPMethods = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer test' }, ...(payload === undefined ? {} : { payload }) })
   return { app, state, call }
 }
 
@@ -118,8 +168,8 @@ test('preflight looks up data and runs the DMN as the caller, only once the requ
   assert.equal(state.dmnInput, undefined)
   const full = await call('/api/agent/preflight', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi học', initiator: 'sv2' } })
   assert.equal(full.statusCode, 200, full.body)
-  assert.equal(state.dmnInput.decisionKey, 'xacNhanSinhVien_dieuKien')
-  const sent = Object.fromEntries(state.dmnInput.inputVariables.map((v) => [v.name, v.value]))
+  assert.equal(state.dmnInput!.decisionKey, 'xacNhanSinhVien_dieuKien')
+  const sent = Object.fromEntries(state.dmnInput!.inputVariables.map((v) => [v.name, v.value]))
   assert.equal(sent.initiator, 'sv1')
   assert.equal(sent.sv_found, true)
   assert.equal(sent.hm_so_giay_vay_von, 0)
@@ -147,7 +197,7 @@ test('staff requests supplement with a question; only owner edits original field
   assert.equal(state.vars.initiator, 'sv1')
   assert.equal(state.vars.aiVerdict, '')
   assert.equal(state.vars.note, '')
-  assert.equal(JSON.parse(state.vars.revisionHistory)[0].changes[0].after, 'Đi xe buýt tuyến 19')
+  assert.equal(JSON.parse(state.vars.revisionHistory as string)[0].changes[0].after, 'Đi xe buýt tuyến 19')
   state.user = { username: 'officer', roles: ['ctsv'] }
   const detail = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(detail.statusCode, 200, detail.body)
@@ -195,7 +245,7 @@ test('clarification drafts require staff task access and never complete a task',
 })
 
 test('a clarification draft follows the reviewer direction; an over-long direction is refused', async (t) => {
-  const seen = []
+  const seen: string[] = []
   const { state, call } = await fixture(t, { suggestClarification: async (details, review, opts) => (seen.push(opts.huong), { comment: 'Đề nghị bổ sung báo giá.' }) })
   state.user = { username: 'officer', roles: ['ctsv'] }
   assert.equal((await call('/api/tasks/t1/clarification', { huong: '  thiếu báo giá  ' })).statusCode, 200)
@@ -246,8 +296,8 @@ test('request creation ignores injected initiator and rejects an incomplete form
   const { state, call } = await fixture(t)
   const created = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt', initiator: 'sv2' } })
   assert.equal(created.statusCode, 200, created.body)
-  const variables = state.writes.find((w) => w.path === '/workflow/runtime/process-instances').body.variables
-  assert.equal(variables.find((v) => v.name === 'initiator').value, 'sv1')
+  const variables = state.writes.find((w) => w.path === '/workflow/runtime/process-instances')!.body!.variables as { name: string; value: unknown }[]
+  assert.equal(variables.find((v) => v.name === 'initiator')!.value, 'sv1')
   assert.equal((await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt' } })).statusCode, 400)
 })
 
@@ -256,9 +306,9 @@ test('only the BFF writes the request row: through the service token, naming the
   const created = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt', owner: 'sv2' } })
   assert.equal(created.statusCode, 200, created.body)
   const insert = state.paths.find((p) => p.path === '/data/requests')
-  assert.equal(insert.token, 'service')
-  assert.deepEqual(insert.body, { owner: 'sv1', process_instance_id: 'p1', process_key: 'xac-nhan-sinh-vien', title: 'Đi xe buýt' })
-  assert.deepEqual(created.json(), { id: 1, ...insert.body })
+  assert.equal(insert!.token, 'service')
+  assert.deepEqual(insert!.body, { owner: 'sv1', process_instance_id: 'p1', process_key: 'xac-nhan-sinh-vien', title: 'Đi xe buýt' })
+  assert.deepEqual(created.json(), { id: 1, ...insert!.body })
   assert.equal(state.touches, 1, 'the graph learns of the new request')
   assert.deepEqual(state.events, [{ loai: 'gui', quyTrinh: 'xac-nhan-sinh-vien' }], 'the live screen sees the start and nothing else')
 })
@@ -269,10 +319,10 @@ test('a request whose row cannot be written is undone; reading the list keeps th
   assert.equal(failed.statusCode, 500)
   assert.ok(state.writes.some((w) => w.path === '/workflow/runtime/process-instances/p1' && w.method === 'DELETE'))
   await call('/api/requests', undefined, 'GET')
-  assert.equal(state.paths.find((p) => p.path.startsWith('/data/requests?')).token, 'user')
+  assert.equal(state.paths.find((p) => p.path.startsWith('/data/requests?'))!.token, 'user')
 })
 
-const dataObject = (id) => new RegExp(`<dataObject id="${id}"[^]*?</dataObject>`)
+const dataObject = (id: string) => new RegExp(`<dataObject id="${id}"[^]*?</dataObject>`)
 const REVIEW_DRAFT = { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } }
 
 test('criteria without a rule still get the AI before submitting, with no DMN call', async (t) => {
@@ -291,7 +341,7 @@ test('criteria without a rule still get the AI before submitting, with no DMN ca
 })
 
 test('preflight reads only the caller\'s own attachment for the AI: another person\'s reads as missing', async (t) => {
-  const read = []
+  const read: unknown[] = []
   const { call } = await fixture(t, { user: { username: 'sv2', name: 'B', roles: ['sinh-vien'], token: 'user' },
     bpmnXml: BPMN_XML.replace(dataObject('screeningRule'), ''),
     reviewContent: async (_c, deps) => { read.push(await deps.readAttachment('6f9619ff-8b86-4d01-b42d-00cf4fc964ff/bao-gia.pdf')); return { flag: false, reason: '' } } })
@@ -329,7 +379,7 @@ test('task lists return distinct tasks with supplement identity and current form
   assert.equal(tasks.json()[0].taskDefinitionKey, 'supplement')
   const detail = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(detail.statusCode, 200, detail.body)
-  assert.equal(detail.json().form.find((f) => f.id === 'title').value, 'Đi xe buýt')
+  assert.equal(detail.json().form.find((f: { id: string }) => f.id === 'title').value, 'Đi xe buýt')
 })
 
 test('batch approves only screened staff reviews and skips unreviewed tasks', async (t) => {
@@ -365,10 +415,10 @@ test('a review records who approved, for which group, in the trail and the appro
   assert.equal(state.vars.lastApprover, 'officer')
   assert.equal(state.vars.lastApproverGroup, 'ctsv')
   assert.equal(state.vars.approvers, ',officer,')
-  assert.deepEqual(JSON.parse(state.vars.approvalTrail).map((x) => [x.step, x.by, x.group, x.decision]), [['Phòng CTSV duyệt', 'officer', 'ctsv', 'duyet']])
+  assert.deepEqual(JSON.parse(state.vars.approvalTrail as string).map((x: { step: string; by: string; group: string; decision: string }) => [x.step, x.by, x.group, x.decision]), [['Phòng CTSV duyệt', 'officer', 'ctsv', 'duyet']])
 })
 
-const handedTo = (state) => {
+const handedTo = (state: WorkflowState) => {
   state.route = (path) => { if (path.endsWith('/identitylinks') && path.includes('/runtime/tasks/')) return [{ type: 'candidate', group: 'tp-kho' }, { type: 'candidate', user: 'nv.kho2' }] }
 }
 
@@ -385,7 +435,7 @@ test('a person a task was handed to decides it with the authority of the first g
 test('the inbox also asks for tasks handed to the user', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'nv.kho2', roles: [] } })
   await call('/api/tasks', undefined, 'GET')
-  assert.ok(state.paths.some((p) => p.path === '/workflow/query/tasks' && p.body.candidateUser === 'nv.kho2'))
+  assert.ok(state.paths.some((p) => p.path === '/workflow/query/tasks' && p.body!.candidateUser === 'nv.kho2'))
 })
 
 test('handled list asks Flowable for unfinished processes this user approved', async (t) => {
@@ -396,8 +446,8 @@ test('handled list asks Flowable for unfinished processes this user approved', a
   })
   const res = await call('/api/handled', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(state.handledQuery.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
-  assert.equal(state.handledQuery.finished, false)
+  assert.deepEqual(state.handledQuery!.variables, [{ name: 'approvers', value: '%,tp.hcth,%', operation: 'like', type: 'string' }])
+  assert.equal(state.handledQuery!.finished, false)
   assert.deepEqual(res.json()[0], { processInstanceId: 'p1', process: 'Duyệt tờ trình', title: 'Máy chiếu', waitingFor: 'Ban Giám đốc duyệt', escalation: 'Vượt định mức còn lại của đơn vị', issueError: null })
 })
 
@@ -418,7 +468,7 @@ test('revoking takes a kind of reason and a note, stored as "<kind>: <note>"', a
   const id = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
   const { state, call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'], token: 'user' },
     documents: [{ id, process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', status: 'hop-le', issuer_group: 'ctsv' }],
-    route: (path, opts) => (path === '/data/rpc/revoke_document' ? (state.revoked = opts.body.p, null) : undefined) })
+    route: (path, opts) => (path === '/data/rpc/revoke_document' ? (state.revoked = opts.body!.p, null) : undefined) })
   assert.equal((await call(`/api/documents/${id}/revoke`, { loai: 'Khác lạ', ghiChu: 'x' })).statusCode, 400)
   assert.equal((await call(`/api/documents/${id}/revoke`, { loai: 'Cấp nhầm', ghiChu: '  ' })).statusCode, 400)
   const res = await call(`/api/documents/${id}/revoke`, { loai: 'Thông tin trên văn bản sai', ghiChu: 'Ghi sai mã số thuế' })
@@ -431,11 +481,11 @@ test('re-issuing: only the issuing group, only a revoked document not yet re-iss
   const doc = { id, process_key: 'mua-sam', doc_type: 'mua-sam', status: 'da-thu-hoi', issuer_group: 'tp-mkt', replaced_by: null }
   const { state, call } = await fixture(t, { user: { username: 'tp.mkt', roles: ['tp-mkt'], token: 'user' }, documents: [doc] })
   assert.equal((await call('/api/documents', undefined, 'GET')).json()[0].can_reissue, true)
-  assert.deepEqual((await call(`/api/documents/${id}/cap-lai`, undefined, 'GET')).json().fields.map((f) => f.id), ['title'])
+  assert.deepEqual((await call(`/api/documents/${id}/cap-lai`, undefined, 'GET')).json().fields.map((f: { id: string }) => f.id), ['title'])
   assert.equal((await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' } })).statusCode, 400, 'a note is needed')
   const res = await call(`/api/documents/${id}/cap-lai`, { values: { title: 'Mới' }, ghiChu: 'Sửa nội dung' })
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual([res.json().id, state.reissued.values, state.reissued.who], ['new-id', { title: 'Mới' }, { actor: 'tp.mkt', note: 'Sửa nội dung' }])
+  assert.deepEqual([res.json().id, state.reissued!.values, state.reissued!.who], ['new-id', { title: 'Mới' }, { actor: 'tp.mkt', note: 'Sửa nội dung' }])
 
   state.documents = [{ ...doc, replaced_by: 'x' }]
   assert.equal((await call(`/api/documents/${id}/cap-lai`, { ghiChu: 'n' })).statusCode, 409, 'once')
@@ -455,8 +505,8 @@ test('documents/quyen: only a group that issued papers gets the Văn bản page'
   })
   assert.deepEqual((await call('/api/documents/quyen', undefined, 'GET')).json(), { capPhat: true })
   const asked = state.paths.at(-1)
-  assert.equal(asked.token, 'user', 'the view decides what the user may see')
-  assert.equal(asked.path, '/data/document_list?select=issuer_group&issuer_group=in.(tp-hcth,nhan-vien)&limit=1')
+  assert.equal(asked!.token, 'user', 'the view decides what the user may see')
+  assert.equal(asked!.path, '/data/document_list?select=issuer_group&issuer_group=in.(tp-hcth,nhan-vien)&limit=1')
   state.issued = []
   assert.deepEqual((await call('/api/documents/quyen', undefined, 'GET')).json(), { capPhat: false })
   state.user = { username: 'x', roles: ['offline_access', 'Bad Role'], token: 'user' }
@@ -522,16 +572,16 @@ test('catalog fields and the supplement step carry the hint goiYMuc gives a fiel
   const { state, call } = await fixture(t, { task: { id: 't1', taskDefinitionKey: 'supplement', processInstanceId: 'p1', assignee: 'sv1' } })
   state.bpmnXml = BPMN_XML.replace('<startEvent', '<dataObject id="goiYMuc" name="goiYMuc"><extensionElements><flowable:value>title = Ghi ngắn gọn</flowable:value></extensionElements></dataObject>\n    <startEvent')
   const [p] = (await call('/api/processes', undefined, 'GET')).json()
-  assert.deepEqual(p.fields.filter((f) => 'hint' in f).map((f) => [f.id, f.hint]), [['title', 'Ghi ngắn gọn']])
+  assert.deepEqual(p.fields.filter((f: { id: string; hint?: string }) => 'hint' in f).map((f: { id: string; hint?: string }) => [f.id, f.hint]), [['title', 'Ghi ngắn gọn']])
   state.user = { username: 'sv1', roles: ['sinh-vien'] }
   const mine = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(mine.statusCode, 200, mine.body)
-  assert.equal(mine.json().form.find((f) => f.id === 'title').hint, 'Ghi ngắn gọn')
+  assert.equal(mine.json().form.find((f: { id: string }) => f.id === 'title').hint, 'Ghi ngắn gọn')
   state.task = { ...state.task, taskDefinitionKey: 'ctsvReview', assignee: null }
   state.user = { username: 'officer', roles: ['ctsv'] }
   const review = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(review.statusCode, 200, review.body)
-  assert.equal(review.json().form.some((f) => 'hint' in f), false)
+  assert.equal(review.json().form.some((f: Record<string, unknown>) => 'hint' in f), false)
 })
 
 test('inbox rows carry the process key and the latest name of that process', async (t) => {
@@ -546,23 +596,23 @@ test('inbox rows carry the process key and the latest name of that process', asy
 })
 
 test('the inbox reaches past the first 100 open tasks, down to the oldest', async (t) => {
-  const task = (i) => ({ id: `t${i}`, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
+  const task = (i: number) => ({ id: `t${i}`, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7',
     createTime: new Date(Date.UTC(2026, 10, 1) + (287 - i) * 60000).toISOString(), variables: [] })
   const { call } = await fixture(t, { user: { username: 'officer', roles: ['ctsv'] }, queryTasks: Array.from({ length: 287 }, (_, i) => task(i)) })
-  const ids = (await call('/api/tasks', undefined, 'GET')).json().map((r) => r.id)
+  const ids = (await call('/api/tasks', undefined, 'GET')).json().map((r: { id: string }) => r.id)
   assert.equal(ids.length, 287)
   assert.equal(ids.at(-1), 't286')
 })
 
 test('the inbox lists the newest task first, so a new one is never pushed to a later page', async (t) => {
-  const task = (id, createTime) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', createTime, variables: [] })
+  const task = (id: string, createTime: string) => ({ id, taskDefinitionKey: 'ctsvReview', name: 'Duyệt', processDefinitionId: 'xac-nhan-sinh-vien:1:7', createTime, variables: [] })
   const { state, call } = await fixture(t, {
     user: { username: 'officer', roles: ['ctsv'] },
     queryTasks: [task('old', '2026-11-01T08:00:00.000+07:00'), task('new', '2026-11-06T09:00:00.000+07:00'), task('mid', '2026-11-03T10:00:00.000+07:00')],
   })
   const res = await call('/api/tasks', undefined, 'GET')
-  assert.deepEqual(res.json().map((r) => r.id), ['new', 'mid', 'old'])
-  for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body.sort, p.body.order], ['createTime', 'desc'])
+  assert.deepEqual(res.json().map((r: { id: string }) => r.id), ['new', 'mid', 'old'])
+  for (const p of state.paths.filter((p) => p.path === '/workflow/query/tasks')) assert.deepEqual([p.body!.sort, p.body!.order], ['createTime', 'desc'])
 })
 
 const LOOKED_UP = { sv_found: true, sv_student_id: 'sv1', sv_full_name: 'Nguyễn Văn An', sv_class_name: 'K22', sv_faculty: 'CNTT', sv_status: 'dang-hoc', sv_disciplined: false,
@@ -574,7 +624,7 @@ test('a review task shows the linked department data and the rule result', async
   const res = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   const { linked, rule } = res.json()
-  assert.deepEqual(linked.map((l) => [l.name, l.source, l.department, l.found]), [
+  assert.deepEqual(linked.map((l: { name: string; source: string; department: string; found: boolean }) => [l.name, l.source, l.department, l.found]), [
     ['sv', 'Hồ sơ sinh viên', 'Phòng Đào tạo + Phòng CTSV', true], ['hm', 'Giấy xác nhận còn hiệu lực trong học kỳ', 'Sổ văn bản', false]])
   assert.deepEqual(linked[0].fields.slice(0, 2), [{ label: 'Mã số sinh viên', value: 'sv1' }, { label: 'Họ tên', value: 'Nguyễn Văn An' }])
   assert.deepEqual(linked[0].fields.at(-1), { label: 'Đang bị kỷ luật', value: 'Không' })
@@ -597,7 +647,7 @@ test('an attachment key the store never gave is refused when sending, not after 
   state.route = (path) => {
     if (path.startsWith('/workflow/form/form-data?processDefinitionId')) return { formProperties: [...fields, { id: 'attachment', name: 'Tệp', writable: true, type: 'string' }] }
   }
-  const body = (attachment) => ({ processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt', attachment } })
+  const body = (attachment: string) => ({ processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt', attachment } })
   const bad = await call('/api/requests', body('documents/abc.pdf'))
   assert.equal(bad.statusCode, 400, bad.body)
   assert.equal(bad.json().message, 'Tệp đính kèm không hợp lệ, hãy tải lại tệp')
@@ -638,7 +688,7 @@ test('an upload naming an approver group nobody has is refused; the same package
   const { state, call } = await fixture(t, { user: { username: 'qt', roles: ['quan-tri-quy-trinh', 'ctsv'], token: 'user' } })
   const files = { files: [{ name: 'xac-nhan-sinh-vien.bpmn20.xml', content: PROCESS_XML['xac-nhan-sinh-vien'] },
     { name: 'xac-nhan-sinh-vien.dieu-kien.dmn', content: readFileSync(new URL('../../processes/xac-nhan-sinh-vien.dieu-kien.dmn', import.meta.url), 'utf8') }] }
-  let bundle = null
+  let bundle: string | null = null
   state.route = (path) => {
     if (path === '/workflow/repository/process-definitions?key=xac-nhan-sinh-vien&latest=true') return { total: 1, data: [{ id: 'd:1', key: 'xac-nhan-sinh-vien', deploymentId: 'dep1' }] }
     if (path === '/workflow/repository/deployments/dep1') return { id: 'dep1', name: bundle }
@@ -718,7 +768,7 @@ test('the timeline shows the initiator where the request stands and what happene
   assert.equal(body.done, false)
   assert.equal(body.taskId, null)
   assert.equal(body.documentId, null)
-  assert.deepEqual(body.steps.map((s) => [s.id, s.state]), [['ctsvReview', 'current'], ['issue', 'next']])
+  assert.deepEqual(body.steps.map((s: { id: string; state: string }) => [s.id, s.state]), [['ctsvReview', 'current'], ['issue', 'next']])
   assert.deepEqual(body.progress, { at: 1, of: 2 })
   assert.deepEqual(body.events, [{ at: '2026-10-30T01:00:00.000Z', text: 'Gửi đề nghị' }, { at: '2026-10-30T03:00:00.000Z', text: 'Bổ sung hồ sơ' }])
   assert.deepEqual(body.seals, [])
@@ -742,10 +792,10 @@ test('the timeline shows the initiator where the request stands and what happene
 
 test('the timeline gives the open step\'s waiting time and flags it past the overview threshold', async (t) => {
   const hist = { p1: { id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionName: 'Giấy xác nhận sinh viên', startTime: '2026-10-30T01:00:00.000Z' } }
-  const open = (createTime) => ({ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', createTime, variables: [] })
+  const open = (createTime: string | undefined) => ({ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', createTime, variables: [] })
   const fresh = new Date(Date.now() - 3600_000).toISOString()
   const old = new Date(Date.now() - 5 * 864e5).toISOString()
-  for (const [createTime, overdue] of [[fresh, false], [old, true]]) {
+  for (const [createTime, overdue] of [[fresh, false], [old, true]] as const) {
     const { state, call } = await fixture(t, { histories: hist })
     state.currentTasks = [open(createTime)]
     const body = (await call('/api/requests/p1/timeline', undefined, 'GET')).json()
@@ -773,16 +823,16 @@ test('a finished timeline lists the decisions by name, then the issued document'
   assert.equal(body.status, 'Đã duyệt')
   assert.equal(body.done, true)
   assert.equal(body.documentId, 'doc1')
-  assert.deepEqual(body.steps.map((s) => [s.id, s.state]), [['ctsvReview', 'done'], ['ctsvReview', 'done'], ['issue', 'done']])
+  assert.deepEqual(body.steps.map((s: { id: string; state: string }) => [s.id, s.state]), [['ctsvReview', 'done'], ['ctsvReview', 'done'], ['issue', 'done']])
   assert.equal(body.progress, null)
-  assert.deepEqual(body.events.map((e) => e.text), ['Gửi đề nghị', 'Phòng CTSV duyệt: canbo yêu cầu bổ sung', 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt', 'Đã cấp văn bản'])
+  assert.deepEqual(body.events.map((e: { text: string }) => e.text), ['Gửi đề nghị', 'Phòng CTSV duyệt: canbo yêu cầu bổ sung', 'Phòng CTSV duyệt: Trần Thị Bình đã duyệt', 'Đã cấp văn bản'])
   assert.equal(body.events.at(-1).at, '2026-10-31T02:00:00.000Z')
 })
 
 test('a completed review records the reviewer\'s full name in the trail', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'officer', name: 'Trần Thị Bình', roles: ['ctsv'] } })
   assert.equal((await call('/api/tasks/t1', { values: { decision: 'duyet', comment: 'Ok' } })).statusCode, 200)
-  assert.equal(JSON.parse(state.vars.approvalTrail)[0].byName, 'Trần Thị Bình')
+  assert.equal(JSON.parse(state.vars.approvalTrail as string)[0].byName, 'Trần Thị Bình')
 })
 
 test('an approved request whose change reached the department\'s data says so on its timeline', async (t) => {
@@ -808,7 +858,7 @@ test('public verification names the document template', async (t) => {
 const VID = '1b4e28ba-2fa1-11d2-883f-0016d3cca427'
 const ANCHOR_A = 'ab'.repeat(16)
 const ANCHOR_C = 'cd'.repeat(16)
-const verifyCalls = (state) => state.paths.filter((p) => p.path === '/data/rpc/verify_document')
+const verifyCalls = (state: WorkflowState) => state.paths.filter((p) => p.path === '/data/rpc/verify_document')
 
 test('public verification passes the paper and browser anchors to the ledger', async (t) => {
   const { app, state } = await fixture(t, { publicDocument: { status: 'hop-le', process_key: 'xac-nhan-sinh-vien', doc_type: 'xe-buyt', template: 'giay-xac-nhan', moc_khop: true, nho_khop: true, dau_so: { seq: 9, hash: ANCHOR_C } } })
@@ -841,7 +891,7 @@ test('a malformed id is unknown even with a malformed paper anchor', async (t) =
 test('a malformed browser anchor is ignored', async (t) => {
   const { app, state } = await fixture(t, { publicDocument: { status: 'hop-le', template: 'giay-xac-nhan' } })
   await app.inject({ method: 'GET', url: `/public/verify/${VID}?nho=x` })
-  assert.deepEqual(verifyCalls(state)[0].body.p, { id: VID })
+  assert.deepEqual(verifyCalls(state)[0].body!.p, { id: VID })
 })
 
 test('a mismatch answers only the status and the failing anchors', async (t) => {
@@ -858,14 +908,14 @@ test('an unknown document still hands the browser the ledger head', async (t) =>
 
 const PROCESS_XML = Object.fromEntries(['xac-nhan-sinh-vien', 'duyet-de-cuong', 'duyet-to-trinh']
   .map((key) => [key, readFileSync(new URL(`../../processes/${key}.bpmn20.xml`, import.meta.url), 'utf8')]))
-const NAMES = { 'xac-nhan-sinh-vien': 'Giấy xác nhận sinh viên', 'duyet-de-cuong': 'Duyệt đề cương học phần', 'duyet-to-trinh': 'Duyệt tờ trình' }
+const NAMES: Record<string, string> = { 'xac-nhan-sinh-vien': 'Giấy xác nhận sinh viên', 'duyet-de-cuong': 'Duyệt đề cương học phần', 'duyet-to-trinh': 'Duyệt tờ trình' }
 const DAY_MS = 24 * 3600 * 1000
-const daysAgo = (n) => new Date(Date.now() - n * DAY_MS).toISOString()
-const vars = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
-const isQuery = (body, field) => Object.hasOwn(body ?? {}, field)
+const daysAgo = (n: number) => new Date(Date.now() - n * DAY_MS).toISOString()
+const vars = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const isQuery = (body: Record<string, unknown> | undefined, field: string) => Object.hasOwn(body ?? {}, field)
 
 // The latest definitions are the given bundled processes, each answering with its own BPMN.
-const definitions = (keys, more = () => undefined) => async (path, opts) => {
+const definitions = (keys: string[], more: (path: string, opts: WorkflowOpts) => unknown = () => undefined) => async (path: string, opts: WorkflowOpts) => {
   if (path === '/workflow/repository/process-definitions?latest=true&size=100&sort=name') {
     return { total: keys.length, data: keys.map((key) => ({ id: `${key}:1:1`, key, name: NAMES[key], version: 1, deploymentId: `dep-${key}` })) }
   }
@@ -900,7 +950,7 @@ test('the lineage route lists at most 50 records, newest first, and counts the r
     startTime: daysAgo(20), endTime: daysAgo(1 + n * 0.1), endActivityId: 'end-approved', variables: vars({ title: `Việc ${n}`, initiator: 'sv1' }) }))
   state.route = (path, opts) => {
     if (path !== '/workflow/query/historic-process-instances') return undefined
-    return opts.body.finished === false || !opts.body.variables ? { total: 0, data: [] } : { total: 60, data: ended }
+    return opts.body!.finished === false || !opts.body!.variables ? { total: 0, data: [] } : { total: 60, data: ended }
   }
   const res = await call('/api/overview/nguon-goc?days=30&so=finished', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
@@ -909,8 +959,8 @@ test('the lineage route lists at most 50 records, newest first, and counts the r
   assert.equal(body.items.length, 50)
   assert.equal(body.more, 10)
   assert.equal(body.check, null)
-  assert.deepEqual(body.items.map((i) => i.at), body.items.map((i) => i.at).sort().reverse())
-  assert.ok(body.items.every((i) => /^#\/de-nghi\/p\d+$/.test(i.href)))
+  assert.deepEqual(body.items.map((i: { at: string }) => i.at), body.items.map((i: { at: string }) => i.at).sort().reverse())
+  assert.ok(body.items.every((i: { href: string }) => /^#\/de-nghi\/p\d+$/.test(i.href)))
   assert.equal(new Date(body.computedAt).toISOString(), body.computedAt)
   assert.equal('members' in body, false)
 })
@@ -918,11 +968,11 @@ test('the lineage route lists at most 50 records, newest first, and counts the r
 test('the quota lineage lists the slips and the old ledger rows and checks their sum', async (t) => {
   const quotas = [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 300, con_lai: -290 }]
   const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' }, quotas })
-  const rpc = []
+  const rpc: { body: Record<string, unknown> | undefined; token: string | null }[] = []
   let total = 300, counts = 1
   state.route = (path, opts) => {
     if (path !== '/data/rpc/dinh_muc_nguon') return undefined
-    rpc.push({ body: opts.body, token: state.paths.at(-1).token })
+    rpc.push({ body: opts.body, token: state.paths.at(-1)!.token })
     return { year: 2026, phieu: [{ issued_at: '2026-10-02T03:00:00Z', so_tien: 100 }],
       so_chi_cu: [{ ma: 'SC-1', ngay: '2026-03-01', loai_chi: 'In ấn', so_tien: 200 }], phieu_so: 1, so_chi_cu_so: counts, total }
   }
@@ -960,7 +1010,7 @@ test('the lineage route makes the same reads as the overview, minus the requeste
       const { state, call } = await fixture(t, { user })
       state.route = (path, opts) => {
         if (path !== '/workflow/query/historic-process-instances') return undefined
-        return { total: 1, data: opts.body.finished === false ? [{ id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
+        return { total: 1, data: opts.body!.finished === false ? [{ id: 'p1', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
           startTime: daysAgo(2), endTime: null, variables: vars({ title: 'Đi', initiator: 'sv1' }) }] : [] }
       }
       assert.equal((await call(url, undefined, 'GET')).statusCode, 200)
@@ -983,14 +1033,14 @@ test('administrators list only the processes their groups manage, with the manag
   const overview = await call('/api/overview?days=7', undefined, 'GET')
   assert.equal(overview.statusCode, 200, overview.body)
   assert.equal(overview.json().view, 'admin')
-  assert.deepEqual(overview.json().table.map((r) => r.key), ['duyet-de-cuong'])
+  assert.deepEqual(overview.json().table.map((r: { key: string }) => r.key), ['duyet-de-cuong'])
   const asked = state.paths.filter((p) => p.path === '/workflow/query/historic-process-instances' || p.path === '/workflow/query/tasks')
-  assert.ok(asked.length > 0 && asked.every((p) => p.body.processDefinitionKey === 'duyet-de-cuong'))
+  assert.ok(asked.length > 0 && asked.every((p) => p.body!.processDefinitionKey === 'duyet-de-cuong'))
 })
 
 test('the admin list adds stuck indicators: dead letters over every version, the oldest review task, and null on a failed read', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'qt.daotao', roles: ['quan-tri-quy-trinh', 'phong-dao-tao'], token: 'user' } })
-  const asked = []
+  const asked: string[] = []
   let failing = false
   state.route = definitions(['duyet-de-cuong'], (path, opts) => {
     if (path.startsWith('/workflow/runtime/process-instances?processDefinitionKey=')) return { total: 0, data: [] }
@@ -1001,7 +1051,7 @@ test('the admin list adds stuck indicators: dead letters over every version, the
       asked.push(path)
       return { total: path.includes('%3A1%3A') ? 2 : 1, data: [] }
     }
-    if (path === '/workflow/query/tasks' && opts.body.unassigned === true) {
+    if (path === '/workflow/query/tasks' && opts.body!.unassigned === true) {
       assert.deepEqual(opts.body, { processDefinitionKey: 'duyet-de-cuong', unassigned: true, sort: 'createTime', order: 'asc', size: 1 })
       return { total: 1, data: [{ createTime: new Date(Date.now() - 5.5 * 864e5).toISOString() }] }
     }
@@ -1044,18 +1094,18 @@ test('a reviewer reached only through approvers sees the requests they approved 
     variables: vars({ title: 'Máy chiếu', initiator: 'nv1', approvers: ',tp.hcth,' }) }
   const p2 = { id: 'p2', processDefinitionId: 'duyet-to-trinh:1:1', processDefinitionKey: 'duyet-to-trinh', startTime: daysAgo(1), endTime: null,
     variables: vars({ title: 'Bí mật', initiator: 'nv2', approvers: ',khac,', approvalTrail: JSON.stringify([{ step: 'Trưởng phòng duyệt', by: 'khac', at: daysAgo(1), decision: 'duyet' }]) }) }
-  const queries = []
+  const queries: Record<string, unknown>[] = []
   state.route = definitions(['duyet-to-trinh'], (path, opts) => {
     if (path !== '/workflow/query/historic-process-instances') return undefined
-    queries.push(opts.body)
-    if (opts.body.variables) return { total: 1, data: [p1] }
+    queries.push(opts.body!)
+    if (opts.body!.variables) return { total: 1, data: [p1] }
     return { total: 2, data: [p1, p2] }
   })
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.equal(body.view, 'reviewer')
-  assert.deepEqual(body.table.map((r) => [r.key, r.running]), [['duyet-to-trinh', 1]])
+  assert.deepEqual(body.table.map((r: { key: string; running: number }) => [r.key, r.running]), [['duyet-to-trinh', 1]])
   assert.equal(res.body.includes('Bí mật'), false)
   const perKey = queries.filter((q) => q.processDefinitionKey === 'duyet-to-trinh')
   assert.equal(perKey.length, 3)
@@ -1069,7 +1119,7 @@ test('a reviewer reached only through approvers sees the requests they approved 
     createTime: daysAgo(1), assignee: null, variables: vars({ initiator: 'nv2', aiVerdict: 'hop-le' }) }]
   const waiting = (await call('/api/overview?days=30', undefined, 'GET')).json()
   assert.equal(waiting.table[0].running, 2)
-  assert.equal(waiting.cards.find((c) => c.id === 'waiting').value, 1)
+  assert.equal(waiting.cards.find((c: { id: string }) => c.id === 'waiting').value, 1)
 })
 
 test('the requester sees their own requests with progress and all their valid documents', async (t) => {
@@ -1084,38 +1134,38 @@ test('the requester sees their own requests with progress and all their valid do
     startTime: daysAgo(400), endTime: null, variables: vars({ title: 'Đi xe buýt', initiator: 'sv1' }) }
   const ended = { id: 'p0', processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien', startTime: daysAgo(5), endTime: daysAgo(4),
     endActivityId: 'end-approved', variables: vars({ title: 'Vay vốn', initiator: 'sv1' }) }
-  const queries = []
+  const queries: Record<string, unknown>[] = []
   state.route = (path, opts) => {
     if (path !== '/workflow/query/historic-process-instances') return undefined
-    queries.push(opts.body)
-    const initiator = opts.body.variables?.find((v) => v.name === 'initiator')
+    queries.push(opts.body!)
+    const initiator = (opts.body!.variables as { name: string }[] | undefined)?.find((v) => v.name === 'initiator')
     if (!initiator) return { total: 0, data: [] }
     assert.deepEqual(initiator, { name: 'initiator', value: 'sv1', operation: 'equals', type: 'string' })
-    return opts.body.finished === false ? { total: 1, data: [open] } : { total: 1, data: [ended] }
+    return opts.body!.finished === false ? { total: 1, data: [open] } : { total: 1, data: [ended] }
   }
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.equal(body.view, 'requester')
   assert.deepEqual(body.progress, [{ processInstanceId: 'p1', title: 'Đi xe buýt', process: 'Giấy xác nhận sinh viên', current: 'Phòng CTSV duyệt', at: 1, of: 2 }])
-  const value = (id) => body.cards.find((c) => c.id === id).value
+  const value = (id: string) => body.cards.find((c: { id: string }) => c.id === id).value
   assert.equal(value('running'), 1)
   assert.equal(value('finished'), 1)
   assert.equal(value('validDocs'), 1)
   assert.equal(body.table, null)
   const docs = state.paths.find((p) => p.path.startsWith('/data/document_list?'))
-  assert.equal(docs.token, 'user')
-  assert.match(docs.path, /holder_id=eq\.sv1/)
-  assert.equal(docs.path.includes('issued_at=gt'), false)
+  assert.equal(docs!.token, 'user')
+  assert.match(docs!.path, /holder_id=eq\.sv1/)
+  assert.equal(docs!.path.includes('issued_at=gt'), false)
 })
 
 test('a leader reads every process, the budgets, and hides trends when a query hits the 1000 limit', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'bgd.hieutruong', roles: ['ban-giam-doc'], token: 'user' },
     quotas: [{ don_vi: 'hcth', nam: 2026, han_muc: 10, da_duyet: 1, con_lai: 9 }] })
-  const queries = []
+  const queries: Record<string, unknown>[] = []
   state.route = (path, opts) => {
     if (path !== '/workflow/query/historic-process-instances') return undefined
-    queries.push(opts.body)
+    queries.push(opts.body!)
     return { total: isQuery(opts.body, 'startedAfter') ? 1001 : 0, data: [] }
   }
   const res = await call('/api/overview?days=90', undefined, 'GET')
@@ -1125,8 +1175,8 @@ test('a leader reads every process, the budgets, and hides trends when a query h
   assert.equal(body.limited, true)
   // The unit reads as the registry labels it (api.nguon_du_lieu, dinh_muc_con_lai.don_vi.gia_tri), as on the review card.
   assert.deepEqual(body.quotas, [{ code: 'hcth', unit: 'Phòng Hành chính - Tổng hợp', used: 1, limit: 10, left: 9 }])
-  assert.deepEqual(body.table.map((r) => r.key), ['xac-nhan-sinh-vien'])
-  const since = Date.parse(queries.find((q) => isQuery(q, 'startedAfter')).startedAfter)
+  assert.deepEqual(body.table.map((r: { key: string }) => r.key), ['xac-nhan-sinh-vien'])
+  const since = Date.parse(queries.find((q) => isQuery(q, 'startedAfter'))!.startedAfter as string)
   assert.ok(Math.abs(Date.now() - since - 180 * DAY_MS) < 60 * 1000)
 })
 
@@ -1147,7 +1197,7 @@ test('a request waiting at the requester\'s supplement task does not count that 
   state.vars = { ...state.vars, approvalTrail: JSON.stringify([{ step: 'Phòng CTSV duyệt', by: 'canbo', at: '2026-10-30T02:00:00.000Z', decision: 'bo-sung' }]) }
   const res = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.ok(res.json().steps.some((s) => s.id === 'supplement' && s.state === 'current'))
+  assert.ok(res.json().steps.some((s: { id: string; state: string }) => s.id === 'supplement' && s.state === 'current'))
   assert.deepEqual(res.json().progress, { at: 1, of: 2 })
 })
 
@@ -1163,18 +1213,18 @@ test('a new process handed to a group the uploader is not in is refused with tha
 
 test('the requester overview keeps only requests they started, whatever Flowable returns', async (t) => {
   const { state, call } = await fixture(t, { currentTasks: [{ id: 't1', taskDefinitionKey: 'ctsvReview', name: 'Phòng CTSV duyệt', assignee: null }] })
-  const row = (id, title, initiator) => ({ id, processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
+  const row = (id: string, title: string, initiator: string) => ({ id, processDefinitionId: 'xac-nhan-sinh-vien:2:1', processDefinitionKey: 'xac-nhan-sinh-vien',
     startTime: daysAgo(2), endTime: null, variables: vars({ title, initiator }) })
   state.route = (path, opts) => {
     if (path !== '/workflow/query/historic-process-instances') return undefined
-    if (!opts.body.variables?.some((v) => v.name === 'initiator')) return { total: 0, data: [] }
+    if (!(opts.body!.variables as { name: string }[] | undefined)?.some((v) => v.name === 'initiator')) return { total: 0, data: [] }
     return { total: 2, data: [row('p1', 'Của tôi', 'sv1'), row('p9', 'Hồ sơ người khác', 'sv2')] }
   }
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().view, 'requester')
-  assert.equal(res.json().cards.find((c) => c.id === 'running').value, 1)
-  assert.deepEqual(res.json().progress.map((p) => p.processInstanceId), ['p1'])
+  assert.equal(res.json().cards.find((c: { id: string }) => c.id === 'running').value, 1)
+  assert.deepEqual(res.json().progress.map((p: { processInstanceId: string }) => p.processInstanceId), ['p1'])
   assert.equal(res.body.includes('Hồ sơ người khác'), false)
   assert.equal(res.body.includes('p9'), false)
 })
@@ -1192,26 +1242,26 @@ test('a revocation in the period of a document issued earlier shows in activity 
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
-  assert.equal(body.cards.find((c) => c.id === 'issued').value, 0)
-  assert.deepEqual(body.cards.find((c) => c.id === 'issued').trend, { prev: 0, pct: null })
-  assert.ok(body.activity.some((a) => a.text.startsWith('Đã thu hồi văn bản ')), JSON.stringify(body.activity))
+  assert.equal(body.cards.find((c: { id: string }) => c.id === 'issued').value, 0)
+  assert.deepEqual(body.cards.find((c: { id: string }) => c.id === 'issued').trend, { prev: 0, pct: null })
+  assert.ok(body.activity.some((a: { text: string }) => a.text.startsWith('Đã thu hồi văn bản ')), JSON.stringify(body.activity))
 })
 
 test('the reviewer table lists its processes by name, like the leader and admin tables', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'tp.hcth', roles: ['nhan-vien', 'tp-hcth'], token: 'user' } })
-  const row = (id, key) => ({ id, processDefinitionId: `${key}:1:1`, processDefinitionKey: key, startTime: daysAgo(2), endTime: null,
+  const row = (id: string, key: string) => ({ id, processDefinitionId: `${key}:1:1`, processDefinitionKey: key, startTime: daysAgo(2), endTime: null,
     variables: vars({ title: id, initiator: 'nv1', approvers: ',tp.hcth,' }) })
   // Flowable's order: Duyệt tờ trình before Duyệt đề cương học phần.
   state.route = definitions(['duyet-to-trinh', 'duyet-de-cuong'], (path, opts) => {
     if (path !== '/workflow/query/historic-process-instances') return undefined
     const rows = [row('p1', 'duyet-to-trinh'), row('p2', 'duyet-de-cuong')]
-    const data = opts.body.processDefinitionKey ? rows.filter((r) => r.processDefinitionKey === opts.body.processDefinitionKey) : rows
+    const data = opts.body!.processDefinitionKey ? rows.filter((r) => r.processDefinitionKey === opts.body!.processDefinitionKey) : rows
     return { total: data.length, data }
   })
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().view, 'reviewer')
-  assert.deepEqual(res.json().table.map((r) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình'])
+  assert.deepEqual(res.json().table.map((r: { name: string }) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình'])
 })
 
 test('the approver probe only finds the reviewer\'s processes: past 1000 matches it does not mark the figures limited', async (t) => {
@@ -1221,13 +1271,13 @@ test('the approver probe only finds the reviewer\'s processes: past 1000 matches
   state.route = definitions(['duyet-to-trinh'], (path, opts) => {
     if (path !== '/workflow/query/historic-process-instances') return undefined
     // The probe (approvers like, no date bound, no process key) matches more than one page; the period queries do not.
-    return opts.body.variables && !opts.body.processDefinitionKey ? { total: 1001, data: [p1] } : { total: 1, data: [p1] }
+    return opts.body!.variables && !opts.body!.processDefinitionKey ? { total: 1001, data: [p1] } : { total: 1, data: [p1] }
   })
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(res.json().view, 'reviewer')
   assert.equal(res.json().limited, false)
-  assert.ok(res.json().cards.find((c) => c.id === 'handled').trend !== null)
+  assert.ok(res.json().cards.find((c: { id: string }) => c.id === 'handled').trend !== null)
 })
 
 test('the overview reads the documents of many events in bounded id lists, once each', async (t) => {
@@ -1251,10 +1301,10 @@ test('the overview reads the documents of many events in bounded id lists, once 
   assert.ok(reads.every((p) => p.length < 4200), String(Math.max(...reads.map((p) => p.length))))
   assert.equal(reads.filter((p) => p.includes('issued_at=gt.')).length, 1)
   const body = res.json()
-  assert.equal(body.cards.find((c) => c.id === 'issued').value, 1)
+  assert.equal(body.cards.find((c: { id: string }) => c.id === 'issued').value, 1)
   // The 25 revokings found (ids ending in 7) share a type and a day: one item with their count.
-  const revoked = body.activity.filter((a) => a.kind === 'thu-hoi')
-  assert.deepEqual(revoked.map((a) => [a.count, a.text.startsWith('Đã thu hồi 25 văn bản')]), [[25, true]])
+  const revoked = body.activity.filter((a: { kind: string }) => a.kind === 'thu-hoi')
+  assert.deepEqual(revoked.map((a: { count: number; text: string }) => [a.count, a.text.startsWith('Đã thu hồi 25 văn bản')]), [[25, true]])
 })
 
 test('a timeline for a request Flowable does not know answers 404 in the user\'s words; another person\'s stays 403', async (t) => {
@@ -1287,7 +1337,7 @@ test('a nameless process is called by its key in the catalog, the inbox and the 
   }
   const catalog = await call('/api/processes', undefined, 'GET')
   assert.equal(catalog.statusCode, 200, catalog.body)
-  assert.deepEqual(catalog.json().map((p) => p.name), ['xac-nhan-sinh-vien'])
+  assert.deepEqual(catalog.json().map((p: { name: string }) => p.name), ['xac-nhan-sinh-vien'])
   const timeline = await call('/api/requests/p1/timeline', undefined, 'GET')
   assert.equal(timeline.statusCode, 200, timeline.body)
   assert.equal(timeline.json().process, 'xac-nhan-sinh-vien')
@@ -1298,8 +1348,8 @@ test('a nameless process is called by its key in the catalog, the inbox and the 
 })
 
 test('one unreadable BPMN is skipped with a warning; the catalog lists the others', async (t) => {
-  const logs = []
-  const { state, call } = await fixture(t, { logger: { level: 'warn', stream: { write: (line) => logs.push(JSON.parse(line)) } } })
+  const logs: Record<string, unknown>[] = []
+  const { state, call } = await fixture(t, { logger: { level: 'warn', stream: { write: (line: string) => logs.push(JSON.parse(line)) } } })
   state.route = definitions(['xac-nhan-sinh-vien', 'duyet-de-cuong'], (path, opts) => {
     if (opts.raw && path.includes('/process-definitions/hong%3A')) return '<definitions><process id="hong"'
   })
@@ -1312,7 +1362,7 @@ test('one unreadable BPMN is skipped with a warning; the catalog lists the other
   }
   const res = await call('/api/processes', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().map((p) => p.key), ['xac-nhan-sinh-vien', 'duyet-de-cuong'])
+  assert.deepEqual(res.json().map((p: { key: string }) => p.key), ['xac-nhan-sinh-vien', 'duyet-de-cuong'])
   const warning = logs.find((l) => l.level === 40 && l.msg === 'process skipped in the catalog')
   assert.ok(warning, JSON.stringify(logs))
   assert.equal(warning.definition, 'hong:1:1')
@@ -1320,7 +1370,7 @@ test('one unreadable BPMN is skipped with a warning; the catalog lists the other
 
 // Flowable's form-data fills a property's value from the variable of the same name, so after a supplement round a
 // review form arrives holding the previous round's decision, question and exception note.
-const roundForm = (props, v) => ({ formProperties: props.map((p) => ({ ...p, value: v[p.id] == null ? null : String(v[p.id]) })) })
+const roundForm = (props: { id: string; [k: string]: unknown }[], v: Record<string, unknown>) => ({ formProperties: props.map((p) => ({ ...p, value: v[p.id] == null ? null : String(v[p.id]) })) })
 const REVIEW_PROPS = [
   { id: 'decision', name: 'Quyết định', type: 'enum', writable: true, required: true, enumValues: [{ id: 'duyet' }, { id: 'bo-sung' }, { id: 'tu-choi' }] },
   { id: 'comment', name: 'Ý kiến', type: 'string', writable: true },
@@ -1334,7 +1384,7 @@ test('a review after a supplement round starts with an empty decision; the earli
   state.route = (path) => (path.startsWith('/workflow/form/form-data?taskId') ? roundForm(REVIEW_PROPS, state.vars) : undefined)
   const res = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  const value = Object.fromEntries(res.json().form.map((p) => [p.id, p.value]))
+  const value = Object.fromEntries(res.json().form.map((p: { id: string; value: unknown }) => [p.id, p.value]))
   assert.deepEqual(value, { decision: '', comment: '', exceptionNote: '', aiReview: 'Đủ điều kiện' })
   assert.equal(res.json().lastComment, 'Nêu rõ tuyến xe')
 })
@@ -1344,7 +1394,7 @@ test('the requester\'s supplement step keeps their earlier answers to edit', asy
   state.route = (path) => (path.startsWith('/workflow/form/form-data?taskId') ? roundForm(fields, state.vars) : undefined)
   const res = await call('/api/tasks/t1', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(Object.fromEntries(res.json().form.map((p) => [p.id, p.value])), { docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ' })
+  assert.deepEqual(Object.fromEntries(res.json().form.map((p: { id: string; value: unknown }) => [p.id, p.value])), { docType: 'xe-buyt', title: 'Đi xe buýt', note: 'Cũ' })
 })
 
 // A fourth process nobody wrote code for: what the catalog shows of it must all come from its BPMN.
@@ -1389,7 +1439,7 @@ test('the catalog derives a new process from its BPMN alone: description, office
   assert.equal(validateBpmn(LIBRARY_XML, SOURCES).key, 'muon-phong-hoc')
   assert.equal(validateBpmn(LIBRARY_NAMELESS, SOURCES).key, 'muon-phong-khac')
   const { state, call } = await fixture(t)
-  const xml = { 'muon-phong-hoc:1:9': LIBRARY_XML, 'muon-phong-khac:1:9': LIBRARY_NAMELESS }
+  const xml: Record<string, string> = { 'muon-phong-hoc:1:9': LIBRARY_XML, 'muon-phong-khac:1:9': LIBRARY_NAMELESS }
   const form = [{ id: 'title', name: 'Mục đích', type: 'string', writable: true, required: true }, { id: 'soNguoi', name: 'Số người', type: 'long', writable: true, required: true }]
   state.route = (path, opts) => {
     if (path === '/workflow/repository/process-definitions?latest=true&suspended=false&size=100&sort=name') {
@@ -1425,7 +1475,7 @@ test('supplement changes read like the details: option labels and vi-VN numbers,
   const shown = [{ id: 'docType', name: 'Loại giấy', before: 'khac', after: 'Đi xe buýt' }, { id: 'note', name: 'Ghi chú', before: '', after: 'Mới' }]
   assert.deepEqual(res.json().changes, shown)
   assert.deepEqual(res.json().revisions[0].changes, shown)
-  assert.equal(JSON.parse(state.vars.supplementChanges)[0].after, 'xe-buyt')
+  assert.equal(JSON.parse(state.vars.supplementChanges as string)[0].after, 'xe-buyt')
 })
 
 test('a gateway outage while building the catalog is an error, never an empty catalog', async (t) => {
@@ -1442,7 +1492,7 @@ test('the leader and admin tables list processes by Vietnamese name order, whate
   state.route = definitions(['xac-nhan-sinh-vien', 'duyet-to-trinh', 'duyet-de-cuong'])
   const res = await call('/api/overview?days=30', undefined, 'GET')
   assert.equal(res.statusCode, 200, res.body)
-  assert.deepEqual(res.json().table.map((r) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình', 'Giấy xác nhận sinh viên'])
+  assert.deepEqual(res.json().table.map((r: { name: string }) => r.name), ['Duyệt đề cương học phần', 'Duyệt tờ trình', 'Giấy xác nhận sinh viên'])
 })
 
 test('the chunked document reads run at most four at a time', async (t) => {
@@ -1492,9 +1542,9 @@ test('a stored config is cached, and PUT clears the cache', async (t) => {
   assert.equal(put.statusCode, 200, put.body)
   assert.equal(put.json().orgName, 'Ba')
   assert.equal(put.json().terms.hoSo, 'phiếu')
-  assert.equal(state.configWrite.prefer, 'resolution=merge-duplicates,return=representation')
-  assert.equal(state.configWrite.body.id, true)
-  assert.equal(state.configWrite.body.cap_nhat_boi, 'lead')
+  assert.equal(state.configWrite!.prefer, 'resolution=merge-duplicates,return=representation')
+  assert.equal(state.configWrite!.body!.id, true)
+  assert.equal(state.configWrite!.body!.cap_nhat_boi, 'lead')
   state.configRow = { ten_to_chuc: 'Ba' }
   assert.equal(await name(), 'Ba')
 })
@@ -1510,7 +1560,7 @@ test('PUT /api/admin/config: only ban-giam-doc; a process administrator cannot',
   state.user = { username: 'lead', roles: ['ban-giam-doc'] }
   assert.equal((await call('/api/admin/config', { ...good, terms: { khac: 'x' } }, 'PUT')).statusCode, 400)
   assert.equal((await call('/api/admin/config', good, 'PUT')).statusCode, 200)
-  assert.equal(state.configWrite.body.ten_to_chuc, null, 'restore clears the stored name')
+  assert.equal(state.configWrite!.body!.ten_to_chuc, null, 'restore clears the stored name')
 })
 
 test('GET /api/config survives a token failure: the last value, else the defaults; PUT may still fail', async (t) => {
@@ -1519,7 +1569,7 @@ test('GET /api/config survives a token failure: the last value, else the default
   const cold = await call('/api/config', undefined, 'GET')
   assert.equal(cold.statusCode, 200, cold.body)
   assert.deepEqual(cold.json(), { orgName: ORG_NAME, terms: DEFAULT_TERMS, printNationalHeader: NATIONAL_HEADER })
-  assert.equal(state.paths.at(-1).token, null, 'the read is tried without a token, so it fails and warns')
+  assert.equal(state.paths.at(-1)!.token, null, 'the read is tried without a token, so it fails and warns')
   state.tokenDown = false
   state.user = { username: 'lead', roles: ['ban-giam-doc'] }
   const good = { orgName: 'Ba', terms: {}, printNationalHeader: true }
@@ -1562,7 +1612,7 @@ test('the timeline gives the requester steps only, no flow graph; the issuing st
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.equal(body.graph, undefined)
-  assert.deepEqual(body.steps.filter((s) => s.issue).map((s) => s.id), ['issue'])
+  assert.deepEqual(body.steps.filter((s: { id: string; issue?: boolean }) => s.issue).map((s: { id: string }) => s.id), ['issue'])
 })
 
 test('a request or preflight on a version that is no longer the latest answers 409, before anything starts', async (t) => {
@@ -1591,7 +1641,7 @@ test('request lists read every approved and rejected end id, and guide an approv
     variablesByProcess: { p1: { initiator: 'sv1' }, p2: { initiator: 'sv1', documentId: 'doc1' }, p3: { initiator: 'sv1' } },
   })
   let rows = (await call('/api/requests', undefined, 'GET')).json()
-  assert.deepEqual(rows.map((r) => r.status), ['Từ chối', 'Đã duyệt', 'Đã duyệt'])
+  assert.deepEqual(rows.map((r: { status: string }) => r.status), ['Từ chối', 'Đã duyệt', 'Đã duyệt'])
   assert.match(rows[0].guidance.summary, /bị từ chối/)
   assert.equal(rows[1].guidance.nextAction, 'documents')
   assert.match(rows[2].guidance.summary, /chưa ghi nhận/, 'the bundled definition issues a document')
@@ -1616,7 +1666,7 @@ test('history variable reads ask for up to 1000', async (t) => {
 
 const STAFF_FORM = { formProperties: [{ id: 'soLieu', name: 'Số liệu', type: 'long', writable: true, required: true }] }
 const staffTask = { id: 't1', taskDefinitionKey: 'nhap', processInstanceId: 'p1', assignee: null, name: 'Phòng TC nhập số liệu' }
-const staffFixture = (t, extra = {}) => fixture(t, { task: staffTask, user: { username: 'tc1', name: 'Kế toán', roles: ['ctsv'], token: 'user' },
+const staffFixture = (t: TestContext, extra: Partial<WorkflowState> = {}) => fixture(t, { task: staffTask, user: { username: 'tc1', name: 'Kế toán', roles: ['ctsv'], token: 'user' },
   route: (path) => (path.startsWith('/workflow/form/form-data?taskId') ? STAFF_FORM : undefined), ...extra })
 
 test('a member of the candidate group completes a staff step: typed values and _by only, no trail', async (t) => {
@@ -1624,7 +1674,7 @@ test('a member of the candidate group completes a staff step: typed values and _
   const res = await call('/api/tasks/t1', { values: { soLieu: '1200' } })
   assert.equal(res.statusCode, 200, res.body)
   const complete = state.writes.find((w) => w.path === '/workflow/runtime/tasks/t1')
-  assert.deepEqual(complete.body.variables, [{ name: 'soLieu', type: 'long', value: 1200 }, { name: 'nhap_by', type: 'string', value: 'tc1' }])
+  assert.deepEqual(complete!.body!.variables, [{ name: 'soLieu', type: 'long', value: 1200 }, { name: 'nhap_by', type: 'string', value: 'tc1' }])
 })
 
 test('a user outside the candidate groups cannot complete a staff step', async (t) => {
@@ -1684,7 +1734,7 @@ test('the system process is in no catalog and cannot be started, although it nam
   const touchedSystem = () => state.paths.some((p) => p.path.includes(encodeURIComponent(SYSTEM.id)) || p.path.includes('dep-system'))
   const catalog = await call('/api/processes', undefined, 'GET')
   assert.equal(catalog.statusCode, 200, catalog.body)
-  assert.deepEqual(catalog.json().map((p) => p.key), ['xac-nhan-sinh-vien'])
+  assert.deepEqual(catalog.json().map((p: { key: string }) => p.key), ['xac-nhan-sinh-vien'])
   assert.equal(touchedSystem(), false, 'the catalog never reads it')
   assert.equal((await call('/api/requests', { processId: SYSTEM.id, values: { title: 'x' } })).statusCode, 403)
   assert.equal(state.writes.some((w) => w.path === '/workflow/runtime/process-instances'), false, 'nothing started')
@@ -1708,9 +1758,9 @@ test('a task names the key of its process, which the web reads to show a confirm
 test('a review task lists the process write blocks, skips system processes, and survives unreadable BPMN', async (t) => {
   const supplierXml = readFileSync(new URL('../../processes/doanh-nghiep/dang-ky-nha-cung-cap.bpmn20.xml', import.meta.url), 'utf8')
   const ncc = { view: 'ngoai_nha_cung_cap', nhan: 'Nhà cung cấp (phần mềm Mua hàng)', phong_ban: 'Phòng Mua hàng', ca_nhan: false, cot_nhom_duyet: [], cot: {} }
-  const logs = []
+  const logs: Record<string, unknown>[] = []
   const { state, call } = await fixture(t, {
-    logger: { level: 'warn', stream: { write: (line) => logs.push(JSON.parse(line)) } },
+    logger: { level: 'warn', stream: { write: (line: string) => logs.push(JSON.parse(line)) } },
     bpmnXml: supplierXml,
     user: { username: 'tp.mh', roles: ['ctsv'], token: 'user' },
     route: (path) => (path === '/data/nguon_du_lieu' ? [...Object.values(SOURCES), ncc] : undefined),
@@ -1765,7 +1815,7 @@ test('a failing graph sync does not drop the live event; the process key comes f
   const created = await call('/api/requests', { processId: 'xac-nhan-sinh-vien:2:1', values: { docType: 'xe-buyt', title: 'Đi xe buýt' } })
   assert.equal(created.statusCode, 200, created.body)
   assert.deepEqual(state.events, [{ loai: 'gui', quyTrinh: 'xac-nhan-sinh-vien' }])
-  assert.equal(state.paths.find((p) => p.path === '/data/requests').body.process_key, 'xac-nhan-sinh-vien')
+  assert.equal(state.paths.find((p) => p.path === '/data/requests')!.body!.process_key, 'xac-nhan-sinh-vien')
 })
 
 test('nobody decides on a case they sent: single 403, batch skipped, the supplement step and other people still work', async (t) => {

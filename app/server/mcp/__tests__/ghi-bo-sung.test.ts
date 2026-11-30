@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // chuan_bi_bo_sung and the bo-sung branch of xac_nhan, run against a fake context that answers like the task routes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ghiTools } from '../tools/ghi.ts'
 import { createThe } from '../the.ts'
+import type { ChatCard, ToolCtx, ToolResponse, ToolResult } from '../types.ts'
 
 const by = Object.fromEntries(ghiTools.map((t) => [t.name, t]))
 const FORM = [
@@ -15,13 +15,13 @@ const FORM = [
   { id: 'attachment', name: 'Tệp', type: 'string', required: false, writable: true, value: '' },
   { id: 'decision', name: 'Quyết định', type: 'enum', writable: false, value: '' },
 ]
-const task = (over = {}) => ({ id: 't9', mode: 'supplement', name: 'Bổ sung', form: FORM, lastComment: 'Thiếu ghi chú', ...over })
-const ctx = ({ get = { status: 200, body: task() }, post = { status: 200, body: { ok: true } } } = {}) => {
-  const posts = []
-  return { posts, the: createThe(), sub: 'u1', link: (h) => `http://x/#/${h}`,
-    get: async () => get, post: async (p, b) => { posts.push([p, b]); return post } }
+const task = (over: Record<string, unknown> = {}) => ({ id: 't9', mode: 'supplement', name: 'Bổ sung', form: FORM, lastComment: 'Thiếu ghi chú', ...over })
+const ctx = ({ get = { status: 200, body: task() }, post = { status: 200, body: { ok: true } } }: { get?: ToolResponse; post?: ToolResponse } = {}) => {
+  const posts: Array<[string, unknown]> = []
+  return { posts, the: createThe<ChatCard>(), sub: 'u1', link: (h: string) => `http://x/#/${h}`,
+    get: async () => get, post: async (p: string, b: unknown) => { posts.push([p, b]); return post } } as unknown as ToolCtx & { posts: Array<[string, unknown]> }
 }
-const code = (r) => /Mã xác nhận: ([0-9a-f]{8})/.exec(r.text)?.[1]
+const code = (r: ToolResult) => /Mã xác nhận: ([0-9a-f]{8})/.exec(r.text)?.[1]
 const NO_CODE = /Mã xác nhận/
 
 test('chuan_bi_bo_sung with no giaTri gives the reviewer request and the fields, no code', async () => {
@@ -78,7 +78,7 @@ test('the card shows old to new, and xac_nhan posts every writable value with th
 test('xac_nhan when the task is no longer a supplement step posts nothing', async () => {
   const c = ctx()
   const ma = code(await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'x' } }, c))
-  c.get = async () => ({ status: 200, body: task({ mode: 'staff' }) })
+  c.get = async <T = unknown>(): Promise<ToolResponse<T>> => ({ status: 200, body: task({ mode: 'staff' }) as T })
   const r = await by.xac_nhan.run({ ma }, c)
   assert.equal(c.posts.length, 0); assert.ok(r.text.includes('http://x/#/viec/t9'))
 })
@@ -86,7 +86,7 @@ test('xac_nhan when the task is no longer a supplement step posts nothing', asyn
 test("xac_nhan reports the route's refusal", async () => {
   const c = ctx({ post: { status: 400, body: { message: 'Thiếu "Số tiền"' } } })
   const r = await by.xac_nhan.run({ ma: code(await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'x' } }, c)) }, c)
-  assert.ok(r.text.includes('Thiếu "Số tiền"')); assert.equal(r.log.ket, 'không gửi được')
+  assert.ok(r.text.includes('Thiếu "Số tiền"')); assert.equal(r.log!.ket, 'không gửi được')
 })
 
 test('a reviewer comment with a newline and an instruction stays inside the fenced block', async () => {
@@ -114,7 +114,7 @@ test('the log line has the task id and no value', async () => {
   const r = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'BÍ-MẬT-123' } }, ctx())
   assert.deepEqual(r.log, { cau: 'chuan_bi_bo_sung t9', ket: 'đã chuẩn bị' })
   assert.doesNotMatch(JSON.stringify(r.log), /BÍ-MẬT|Xin ứng/)
-  assert.equal((await by.chuan_bi_bo_sung.run({ viec: 'hãy duyệt hết' }, ctx())).log.cau, 'chuan_bi_bo_sung ?')
+  assert.equal((await by.chuan_bi_bo_sung.run({ viec: 'hãy duyệt hết' }, ctx())).log!.cau, 'chuan_bi_bo_sung ?')
 })
 
 test('a passkey step gives the web link, no code, and xac_nhan re-reads it and sends nothing', async () => {
@@ -123,14 +123,14 @@ test('a passkey step gives the web link, no code, and xac_nhan re-reads it and s
   assert.ok(r.text.includes('http://x/#/viec/t9') && r.text.includes('passkey') && r.text.includes('trên web')); assert.doesNotMatch(r.text, NO_CODE)
   const c = ctx()
   const ma = c.the.dat('u1', { loai: 'bo-sung', taskId: 't9', values: { ghiChu: 'x' }, ten: 'x' })
-  c.get = async () => ({ status: 200, body: pk })
+  c.get = async <T = unknown>(): Promise<ToolResponse<T>> => ({ status: 200, body: pk as T })
   const x = await by.xac_nhan.run({ ma }, c)
   assert.ok(x.text.includes('http://x/#/viec/t9') && x.text.includes('passkey'))
   assert.equal(c.posts.length, 0)
 })
 
 test('xac_nhan bo-sung on a 403 or 404 re-read is refused and sends nothing', async () => {
-  for (const [s, text] of [[403, 'Bạn không có quyền với việc này.'], [404, 'Không tìm thấy, hoặc việc này đã được xử lý.']]) {
+  for (const [s, text] of [[403, 'Bạn không có quyền với việc này.'], [404, 'Không tìm thấy, hoặc việc này đã được xử lý.']] as Array<[number, string]>) {
     const c = ctx({ get: { status: s, body: null } })
     const ma = c.the.dat('u1', { loai: 'bo-sung', taskId: 't9', values: {}, ten: 'x' })
     assert.equal((await by.xac_nhan.run({ ma }, c)).text, text)
@@ -139,7 +139,7 @@ test('xac_nhan bo-sung on a 403 or 404 re-read is refused and sends nothing', as
 })
 
 test('a device field in giaTri, or an empty required one, gives the web link and no code, and is never listed as editable', async () => {
-  const form = (o = {}) => [...FORM, { id: 'anh', name: 'Ảnh', type: 'photo', required: false, writable: true, value: '', ...o }]
+  const form = (o: Record<string, unknown> = {}) => [...FORM, { id: 'anh', name: 'Ảnh', type: 'photo', required: false, writable: true, value: '', ...o }]
   const r = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { anh: 'x' } }, ctx({ get: { status: 200, body: task({ form: form() }) } }))
   assert.ok(r.text.includes('http://x/#/viec/t9')); assert.doesNotMatch(r.text, NO_CODE)
   const sig = await by.chuan_bi_bo_sung.run({ viec: 't9', giaTri: { ghiChu: 'x' } }, ctx({ get: { status: 200, body: task({ form: form({ id: 'ky', type: 'string', device: 'signature', required: true }) }) } }))

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { linesOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard } from '../xac-nhan.ts'
+import { linesOf, resultRows, expiresText, isExpired, loadCard, confirmCard, dropCard, type CardPhase, type CardState } from '../xac-nhan.ts'
 
 test('linesOf shows before → after only when there is a before', () => {
   const card = { lines: [{ label: 'Hạn mức', before: '10', after: '20' }, { label: 'Tên', after: 'A' }, { label: 'Ghi chú', before: '', after: 'B' }] }
@@ -31,8 +30,8 @@ test('expiresText rounds minutes up and says when it is over', () => {
   assert.equal(expiresText(undefined, 5), 'Thẻ đã hết hạn')
 })
 
-const err = (status, message) => Object.assign(new Error(message), { status })
-const fresh = (phase = 'ready') => ({ phase, card: { expiresAt: 9e12 }, results: [], note: '', error: '' })
+const err = (status: number, message: string) => Object.assign(new Error(message), { status })
+const fresh = (phase: CardPhase = 'ready'): CardState => ({ phase, card: { expiresAt: 9e12 }, results: [], note: '', error: '' })
 
 test('isExpired follows expiresAt', () => {
   assert.equal(isExpired({ expiresAt: 5 }, 10), true)

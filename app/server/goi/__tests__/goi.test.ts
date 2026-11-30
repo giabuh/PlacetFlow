@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
 import { HttpError } from '../../errors.ts'
 import { parsePack, readCsv } from '../parse.ts'
 import { installPack } from '../install.ts'
 import { promptData, readAnswer, TOOL } from '../de-xuat.ts'
+import type { ChatFn } from '../../ai/types.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
+import type { PackBudget, PackFile, RouteCall } from '../types.ts'
 
 const ROLES = ['nhan-vien', 'ban-giam-doc']
-const file = (name, content) => ({ name, content })
+const file = (name: string, content: string): PackFile => ({ name, content })
 const UNITS = 'ma_dv,ten,truong\nkho,Kho hàng,tp.kho\nban-gd,Ban Giám đốc,\n'
 const PEOPLE = 'ma,ho_ten,don_vi,chuc_vu,vai_tro\ntp.kho,Đỗ Minh Hải,kho,Thủ kho,\ngd.an,Nguyễn Văn An,ban-gd,Giám đốc,ban-giam-doc\n'
-const good = () => [file('don-vi.csv', UNITS), file('nhan-vien.csv', PEOPLE), file('dinh-muc.csv', 'don_vi,han_muc,nguong_truong_phong\nkho,1000,100\n'), file('mo-ta.txt', 'Công ty vận tải')]
-const parse = (files) => parsePack(files, { roles: ROLES })
+const good = (): PackFile[] => [file('don-vi.csv', UNITS), file('nhan-vien.csv', PEOPLE), file('dinh-muc.csv', 'don_vi,han_muc,nguong_truong_phong\nkho,1000,100\n'), file('mo-ta.txt', 'Công ty vận tải')]
+const parse = (files: PackFile[]) => parsePack(files, { roles: ROLES })
 
 test('Excel files read the same: byte order mark, Windows lines, semicolons, quoted separators', () => {
-  const problems = []
+  const problems: string[] = []
   const rows = readCsv('x.csv', '﻿ma;ten\r\n"a;b";"Kho ""lớn"""\r\n\r\n;;\r\n', ['ma', 'ten'], problems)
   assert.deepEqual(problems, [])
   assert.deepEqual(rows, [{ line: 2, ma: 'a;b', ten: 'Kho "lớn"' }])
@@ -64,18 +68,18 @@ test('the sample company of the repo reads without a problem and carries no proc
   const dir = new URL('../../../examples/cong-ty-moi/', import.meta.url)
   const pack = parsePack(readdirSync(dir).map((name) => file(name, readFileSync(new URL(name, dir), 'utf8'))), { roles: ROLES })
   assert.deepEqual(pack.problems, [])
-  assert.ok(pack.org.orgName && pack.description && pack.units.length && pack.people.length && pack.budgets.length)
+  assert.ok(pack.org!.orgName && pack.description && pack.units.length && pack.people.length && pack.budgets.length)
   assert.deepEqual(pack.packages, [])
 })
 
 // A fake of the admin routes: what exists answers 409, as the real ones do.
-function fakeRoutes({ users = [], units = [], fail } = {}) {
-  const calls = []
-  const call = async (method, url, body) => {
-    calls.push({ method, url, body })
+function fakeRoutes({ users = [], units = [], fail }: { users?: Array<{ username: string; id: string; roles: string[] }>; units?: string[]; fail?: string } = {}) {
+  const calls: Array<{ method: string; url: string; body: Record<string, unknown> | undefined }> = []
+  const call: RouteCall = async (method, url, body) => {
+    calls.push({ method, url, body } as { method: string; url: string; body: Record<string, unknown> | undefined })
     if (fail && url.startsWith(fail)) return { status: 502, body: { message: 'hỏng' } }
-    if (method === 'POST' && url === '/api/units') return units.includes(body.ma) ? { status: 409, body: {} } : { status: 200, body: {} }
-    if (method === 'POST' && url === '/api/users') return users.some((u) => u.username === body.username) ? { status: 409, body: {} } : { status: 200, body: { id: `id-${body.username}` } }
+    if (method === 'POST' && url === '/api/units') return units.includes((body as Record<string, unknown>).ma as string) ? { status: 409, body: {} } : { status: 200, body: {} }
+    if (method === 'POST' && url === '/api/users') return users.some((u) => u.username === (body as Record<string, unknown>).username) ? { status: 409, body: {} } : { status: 200, body: { id: `id-${(body as Record<string, unknown>).username}` } }
     if (method === 'GET' && url.startsWith('/api/users?')) return { status: 200, body: { rows: users } }
     return { status: 200, body: {} }
   }
@@ -85,24 +89,24 @@ function fakeRoutes({ users = [], units = [], fail } = {}) {
 test('install follows the order a head needs, makes passwords only for new people, and keeps old roles', async () => {
   const pack = parse([...good(), file('goi.json', '{"orgName":"Công ty A"}')])
   const { call, calls } = fakeRoutes({ users: [{ username: 'gd.an', id: 'id-old', roles: ['quan-tri-he-thong'] }], units: ['kho'] })
-  let budgets
+  let budgets: PackBudget[] | undefined
   const result = await installPack(pack, { call, writeBudgets: async (b) => { budgets = b }, password: () => 'mat-khau-tam' })
-  assert.equal(result.ok, true, result.message)
+  assert.equal(result.ok, true, (result as { message?: string }).message)
   assert.deepEqual(result.accounts, [{ ma: 'tp.kho', hoTen: 'Đỗ Minh Hải', matKhau: 'mat-khau-tam' }])
   const urls = calls.map((c) => `${c.method} ${c.url}`)
   assert.ok(urls.indexOf('PUT /api/admin/config') === 0)
   assert.ok(urls.indexOf('PUT /api/units/kho') > 0, 'an existing unit is updated')
   assert.ok(urls.lastIndexOf('PUT /api/units/kho') > urls.indexOf('POST /api/users'), 'heads come after people')
-  assert.deepEqual(calls.find((c) => c.url === '/api/users/id-old').body.roles, ['quan-tri-he-thong', 'nhan-vien', 'ban-giam-doc'])
-  assert.deepEqual(calls.findLast((c) => c.url === '/api/units/kho').body.approvers, ['id-tp.kho'])
+  assert.deepEqual(calls.find((c) => c.url === '/api/users/id-old')!.body!.roles, ['quan-tri-he-thong', 'nhan-vien', 'ban-giam-doc'])
+  assert.deepEqual(calls.findLast((c) => c.url === '/api/units/kho')!.body!.approvers, ['id-tp.kho'])
   assert.equal(calls.filter((c) => c.url.endsWith('/password')).length, 1)
-  assert.equal(budgets.length, 1)
+  assert.equal(budgets!.length, 1)
 })
 
 test('a failed install stops, says where, and still returns the accounts it made', async () => {
   const pack = parse(good())
   const { call } = fakeRoutes({ fail: '/api/users/id-tp.kho/password-x' })
-  const failing = async (m, u, b) => (u === '/api/units/kho' && b.approvers ? { status: 502, body: { message: 'hỏng' } } : call(m, u, b))
+  const failing: RouteCall = async (m, u, b) => (u === '/api/units/kho' && (b as Record<string, unknown>).approvers ? { status: 502, body: { message: 'hỏng' } } : call(m, u, b))
   const result = await installPack(pack, { call: failing, writeBudgets: async () => {}, password: () => 'x' })
   assert.equal(result.ok, false)
   assert.equal(result.message, 'Gán trưởng đơn vị kho: hỏng')
@@ -111,9 +115,9 @@ test('a failed install stops, says where, and still returns the accounts it made
 
 test('a username held by nobody but an email already used stops with a clear reason', async () => {
   const { call } = fakeRoutes()
-  const taken = async (m, u, b) => (u === '/api/users' ? { status: 409, body: {} } : call(m, u, b))
+  const taken: RouteCall = async (m, u, b) => (u === '/api/users' ? { status: 409, body: {} } : call(m, u, b))
   const result = await installPack(parse(good()), { call: taken, writeBudgets: async () => {} })
-  assert.match(result.message, /email tp\.kho@example\.com đã được người khác dùng/)
+  assert.match((result as { message: string }).message, /email tp\.kho@example\.com đã được người khác dùng/)
 })
 
 test('the prompt holds departments and titles but no name or email, and file text cannot close its tag', () => {
@@ -122,7 +126,7 @@ test('the prompt holds departments and titles but no name or email, and file tex
   const text = promptData(pack, ['Đã có'])
   assert.ok(text.includes('Thủ kho') && text.includes('Kho hàng') && text.includes('Đã có'))
   for (const secret of ['Đỗ Minh Hải', 'tp.kho', 'example.com']) assert.equal(text.includes(secret), false, secret)
-  assert.equal(text.match(/<\/du-lieu>/g).length, 1)
+  assert.equal(text.match(/<\/du-lieu>/g)!.length, 1)
 })
 
 test('whatever the model answers, the page gets bounded plain text', () => {
@@ -135,10 +139,10 @@ test('whatever the model answers, the page gets bounded plain text', () => {
   assert.throws(() => readAnswer({ quy_trinh: 'x' }), /chưa hợp lệ/)
 })
 
-function fixture(t, { user, chat, plugins = [], pluginsFail } = {}) {
-  const state = { writes: [], user: user ?? { username: 'qt', roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }
-  return buildApp({ logger: false, verifyUser: async () => state.user, bffToken: async () => 'svc', provider: () => 'anthropic', chat,
-    gw: async (token, path, opts = {}) => {
+function fixture(t: TestContext, { user, chat, plugins = [], pluginsFail }: { user?: Partial<AuthUser>; chat?: ChatFn; plugins?: Array<{ id: string; version: string; enabled: boolean }>; pluginsFail?: boolean } = {}) {
+  const state = { writes: [] as string[], user: user ?? { username: 'qt', roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }
+  return buildApp({ logger: false, verifyUser: async () => state.user as AuthUser, bffToken: async () => 'svc', provider: () => 'anthropic', chat,
+    gw: async (token: string, path: string, opts: GwOptions = {}) => {
       if (opts.method && opts.method !== 'GET') state.writes.push(path)
       if (path === '/data/vai_tro?select=ma') return ROLES.map((ma) => ({ ma }))
       if (path === '/data/ns_don_vi?select=ma_dv') return [{ ma_dv: 'kho' }]
@@ -148,7 +152,7 @@ function fixture(t, { user, chat, plugins = [], pluginsFail } = {}) {
       if (path.startsWith('/workflow/repository/process-definitions?')) return { data: [{ name: 'Đã có' }] }
       if (path === '/data/nguon_du_lieu') return []
       throw new Error(`Unexpected gateway request: ${path}`)
-    } }).then((app) => { t.after(() => app.close()); return { app, state, post: (url, files) => app.inject({ method: 'POST', url, headers: { authorization: 'Bearer t' }, payload: { files } }) } })
+    } } as unknown as AppDeps).then((app) => { t.after(() => app.close()); return { app, state, post: (url: string, files: PackFile[]) => app.inject({ method: 'POST', url, headers: { authorization: 'Bearer t' }, payload: { files } }) } })
 }
 
 test('only someone holding all three administrator roles reaches a pack route', async (t) => {
@@ -162,8 +166,8 @@ test('preview says what is new and what is updated and writes nothing', async (t
   assert.equal(res.statusCode, 200, res.body)
   const body = res.json()
   assert.equal(body.ok, true)
-  assert.deepEqual(body.units.map((u) => [u.ma, u.status]), [['kho', 'update'], ['ban-gd', 'new']])
-  assert.deepEqual(body.people.map((p) => [p.ma, p.status]), [['tp.kho', 'new'], ['gd.an', 'update']])
+  assert.deepEqual(body.units.map((u: { ma: string; status: string }) => [u.ma, u.status]), [['kho', 'update'], ['ban-gd', 'new']])
+  assert.deepEqual(body.people.map((p: { ma: string; status: string }) => [p.ma, p.status]), [['tp.kho', 'new'], ['gd.an', 'update']])
   assert.equal(body.hasDescription, true)
   assert.deepEqual(state.writes, [])
 })
@@ -177,8 +181,8 @@ test('an install of a pack with problems writes nothing', async (t) => {
 })
 
 test('the AI gets one tool, a repeated question is answered from memory, a broken answer is refused', async (t) => {
-  let asked = 0, reply = { quy_trinh: [{ ten: 'Tạm ứng', ly_do: 'Lái xe đi đường dài', nguoi_duyet: 'Trưởng phòng', mo_ta_ve: 'Nhân viên gửi đề nghị tạm ứng, trưởng phòng duyệt.' }], nhan_xet: [] }
-  const chat = async (messages, tools) => {
+  let asked = 0, reply: Record<string, unknown> = { quy_trinh: [{ ten: 'Tạm ứng', ly_do: 'Lái xe đi đường dài', nguoi_duyet: 'Trưởng phòng', mo_ta_ve: 'Nhân viên gửi đề nghị tạm ứng, trưởng phòng duyệt.' }], nhan_xet: [] }
+  const chat: ChatFn = async (messages, tools) => {
     asked++
     assert.deepEqual(tools, [TOOL])
     return { tool_calls: [{ function: { name: TOOL.function.name, arguments: JSON.stringify(reply) } }] }
@@ -223,21 +227,21 @@ test('install uploads each department file after the people, as a new version wh
   const pack = parse([...good(), file('goi.json', SOURCES), file('nguon-qua-tang.csv', 'Mã,Tên\nQ1,Bình\n')])
   const { call, calls } = fakeRoutes()
   const result = await installPack(pack, { call, writeBudgets: async () => {}, password: () => 'x' })
-  assert.equal(result.ok, true, result.message)
-  const up = calls.find((c) => c.url === '/api/lien-thong/tep')
+  assert.equal(result.ok, true, (result as { message?: string }).message)
+  const up = calls.find((c) => c.url === '/api/lien-thong/tep')!
   assert.deepEqual(up.body, { ten: 'Quà tặng khách hàng', don_vi: 'kho', csv: 'Mã,Tên\nQ1,Bình\n' })
   assert.ok(calls.indexOf(up) > calls.findLastIndex((c) => c.url.startsWith('/api/units/')), 'files come after the heads are set')
   assert.ok(result.done.includes('Nguồn dữ liệu Quà tặng khách hàng: 1 dòng, chờ trưởng phòng đăng ký'))
 
   const again = fakeRoutes()
-  const call409 = async (method, url, body) => (url === '/api/lien-thong/tep' && !body.slug ? (again.calls.push({ method, url, body }), { status: 409, body: {} }) : again.call(method, url, body))
+  const call409: RouteCall = async (method, url, body) => (url === '/api/lien-thong/tep' && !(body as Record<string, unknown>).slug ? (again.calls.push({ method, url, body } as { method: string; url: string; body: Record<string, unknown> | undefined }), { status: 409, body: {} }) : again.call(method, url, body))
   const second = await installPack(pack, { call: call409, writeBudgets: async () => {}, password: () => 'x' })
-  assert.equal(second.ok, true, second.message)
-  assert.deepEqual(again.calls.filter((c) => c.url === '/api/lien-thong/tep').map((c) => c.body.slug ?? null), [null, 'qua_tang_khach_hang'])
+  assert.equal(second.ok, true, (second as { message?: string }).message)
+  assert.deepEqual(again.calls.filter((c) => c.url === '/api/lien-thong/tep').map((c) => c.body!.slug ?? null), [null, 'qua_tang_khach_hang'])
 })
 
-const withPlugins = (list) => [file('goi.json', JSON.stringify({ orgName: 'Công ty A', plugins: list })), ...good()]
-const need = (id, minVersion) => ({ id, minVersion })
+const withPlugins = (list: unknown): PackFile[] => [file('goi.json', JSON.stringify({ orgName: 'Công ty A', plugins: list })), ...good()]
+const need = (id: string, minVersion: string) => ({ id, minVersion })
 
 test('goi.json plugins: a valid list is read, any other shape is a problem', () => {
   const ok = parse(withPlugins([need('ky-so', '1.2.0'), need('a', '1.0.0-rc.1')]))
@@ -251,7 +255,7 @@ test('goi.json plugins: a valid list is read, any other shape is a problem', () 
 })
 
 test('preview reports a plugin that is missing, off or too old; install refuses until none is left', async (t) => {
-  const row = (id, version, enabled = true) => ({ id, version, enabled })
+  const row = (id: string, version: string, enabled = true) => ({ id, version, enabled })
   const { post, state } = await fixture(t, { plugins: [row('off', '2.0.0', false), row('old', '1.9.0'), row('new', '1.10.0'), row('rc', '1.0.0-rc.1')] })
   const files = withPlugins([need('none', '1.0.0'), need('off', '1.0.0'), need('old', '1.10.0'), need('new', '1.9.0'), need('rc', '1.0.0')])
   const body = (await post('/api/admin/goi/xem-truoc', files)).json()

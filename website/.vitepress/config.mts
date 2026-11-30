@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { defineConfig } from 'vitepress'
 
 export default defineConfig({

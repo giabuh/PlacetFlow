@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -11,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 const root = new URL('../../', import.meta.url)
 const rootPath = fileURLToPath(root)
 const skip = existsSync(new URL('docker-compose.yml', root)) ? false : 'repo root is outside the Docker build context'
-const read = (rel) => readFileSync(new URL(rel, root), 'utf8')
+const read = (rel: string): string => readFileSync(new URL(rel, root), 'utf8')
 
 const SCRIPTS = ['scripts/up.sh', 'scripts/reset-demo.sh']
 const BACKUP = ['scripts/sao-luu.sh', 'scripts/khoi-phuc.sh']
@@ -74,7 +73,7 @@ function backupSandbox() {
   const dir = mkdtempSync(join(tmpdir(), 'saoluu-'))
   mkdirSync(join(dir, 'scripts'))
   for (const rel of BACKUP) copyFileSync(new URL(rel, root), join(dir, rel))
-  const run = (rel, ...args) => spawnSync('bash', [rel, ...args], { cwd: dir, encoding: 'utf8', input: '' })
+  const run = (rel: string, ...args: string[]) => spawnSync('bash', [rel, ...args], { cwd: dir, encoding: 'utf8', input: '' })
   return { dir, run }
 }
 
@@ -113,7 +112,7 @@ test('init-env.sh --goi mac-dinh returns to the default enterprise demo, also af
   const dir = mkdtempSync(join(tmpdir(), 'initenv-'))
   mkdirSync(join(dir, 'scripts'))
   copyFileSync(new URL('scripts/init-env.sh', root), join(dir, 'scripts/init-env.sh'))
-  const run = (...args) => execFileSync('bash', ['scripts/init-env.sh', ...args], { cwd: dir, stdio: 'pipe' })
+  const run = (...args: string[]) => execFileSync('bash', ['scripts/init-env.sh', ...args], { cwd: dir, stdio: 'pipe' })
   const state = () => {
     const env = readFileSync(join(dir, '.env'), 'utf8')
     return ['DEMO_PACK', 'DEMO_DATA', 'DEMO_ORG', 'KEYCLOAK_REALM_FILE', 'ORG_NAME'].map((k) => env.match(new RegExp(`^${k}=.*$`, 'm'))?.[0] ?? null)
@@ -147,9 +146,9 @@ test('init-env.sh gives quan.tri its own password in a new .env only, never in o
   mkdirSync(join(dir, 'scripts'))
   copyFileSync(new URL('scripts/init-env.sh', root), join(dir, 'scripts/init-env.sh'))
   const run = () => execFileSync('bash', ['scripts/init-env.sh'], { cwd: dir, stdio: 'pipe' })
-  const get = (k) => readFileSync(join(dir, '.env'), 'utf8').match(new RegExp(`^${k}=(.*)$`, 'm'))?.[1]
+  const get = (k: string): string | undefined => readFileSync(join(dir, '.env'), 'utf8').match(new RegExp(`^${k}=(.*)$`, 'm'))?.[1]
   run()
-  const own = get('QUAN_TRI_PASSWORD')
+  const own = get('QUAN_TRI_PASSWORD')!
   assert.match(own, /^[A-Za-z0-9]{20,}$/)
   assert.notEqual(own, get('DEMO_USER_PASSWORD'))
   run()
@@ -168,9 +167,9 @@ test('up.sh asks for the sample only on a fresh clone with a terminal; reset-dem
 
 test('doctor.sh stack section only warns: a sick stack prints ✗ but leaves the exit code as the host checks set it', { skip }, () => {
   const bin = mkdtempSync(join(tmpdir(), 'doctor-stub-'))
-  const stub = (name, body) => writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 })
+  const stub = (name: string, body: string) => writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 })
   stub('curl', 'case "$*" in *http_code*) echo 200;; *) echo \'{"issuer":"x"}\';; esac')
-  const docker = (psA) => stub('docker', `case "$1 $2" in
+  const docker = (psA: string) => stub('docker', `case "$1 $2" in
   "info "*|"version "*) [ "$1" = version ] && echo 27.0.0; exit 0;;
   "compose version") echo 2.30.0;;
   "compose config") echo app; echo keycloak;;

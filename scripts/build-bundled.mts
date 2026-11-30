@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Usage: node scripts/build-bundled.mts [dir...]   dir defaults to app/processes/ (the school); the enterprise sample is
 // app/processes/doanh-nghiep/, a pack's is its processes/ (e.g. app/goi/doanh-nghiep/processes).
 // Writes <dir>/<key>.bpmn20.xml and <key>.*.dmn from <dir>/specs/<key>.json. The specs are the source;

@@ -1,16 +1,33 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Viết một plugin
 
-Plugin là một khối mới trên khung vẽ quy trình, do cộng đồng viết và chạy ở ngoài lõi: một bản kê khai `plugin.json` cộng một dịch vụ tự chạy (ngôn ngữ nào cũng được, container riêng hoặc máy văn phòng). Lõi đọc bản kê khai để hiện khối; khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, làm, rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node 20, chỉ dùng thư viện chuẩn).
+Plugin là một khối mới trên khung vẽ quy trình, do cộng đồng viết và chạy ở ngoài lõi: một bản kê khai `plugin.json` cộng một dịch vụ tự chạy (ngôn ngữ nào cũng được, container riêng hoặc máy văn phòng). Lõi đọc bản kê khai để hiện khối; khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, làm, rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node.js 22.18+, TypeScript chạy trực tiếp, chỉ dùng thư viện chuẩn).
 
 ## Các bước làm một plugin
 
-1. **Mẫu.** Chép `plugins/mau-node` thành `plugins/<tên-của-bạn>`, đổi `id`, `title` và các mục `reads`, `writes`, `ports` trong `plugin.json`, rồi sửa `logic.mjs` (phần thuần, không mạng) và `logic.test.mjs`. Chạy `node --test plugins/<tên>/logic.test.mjs`.
+1. **Mẫu.** Chép `plugins/mau-node` thành `plugins/<tên-của-bạn>`, đổi `id`, `title` và các mục `reads`, `writes`, `ports` trong `plugin.json`, rồi sửa `logic.mts` (phần thuần, không mạng) và `logic.test.mts`. Chạy `node --test plugins/<tên>/logic.test.mts`.
 2. **Kiểm bản kê khai** (không cần mạng, không cần hệ thống): `node scripts/plugin-kiem.mts plugins/<tên>/plugin.json`. Lệnh chạy đúng bộ kiểm mà BFF chạy lúc cài, in từng lỗi bằng tiếng Việt và thoát mã 1 nếu có lỗi.
-3. **Chạy thử tại chỗ**: `node scripts/plugin-thu.mts plugins/<tên>/plugin.json --input '{"soDienThoai":"0912 345 678"}'` (thêm `--config tênMục=giáTrị` cho mỗi mục `config` muốn đặt, lặp lại được; `--timeout <ms>`, mặc định 30000; `--port <cổng>` hoặc biến `PLUGIN_THU_PORT`, mặc định 18765). Lệnh dựng một máy chủ giả tại `http://127.0.0.1:18765` (cổng mặc định) thay cho Keycloak và `/api/plugin/jobs/*`, chạy `main.mjs` của bạn, đưa cho nó một việc với dữ liệu vào đã cho, rồi kiểm kết quả đúng như BFF (cổng, khóa `writes`, kiểu, độ dài; dùng chung mã với `broker.js`). Kết quả được chấp nhận thì thoát mã 0; cổng hay khóa ghi không khai báo, hoặc dịch vụ không hoàn thành trong thời hạn, thì in lý do và thoát mã 1. Mẫu bằng ngôn ngữ khác vẫn chạy thử được nếu có `main.mjs`; nếu không, tự chạy dịch vụ với `PLACETFLOW_URL=http://127.0.0.1:18765` và `KEYCLOAK_TOKEN_URL=http://127.0.0.1:18765/token`; nhớ đặt cả `PLUGIN_CLIENT_ID` và `PLUGIN_CLIENT_SECRET` bất kỳ.
+3. **Chạy thử tại chỗ**: `node scripts/plugin-thu.mts plugins/<tên>/plugin.json --input '{"soDienThoai":"0912 345 678"}'` (thêm `--config tênMục=giáTrị` cho mỗi mục `config` muốn đặt, lặp lại được; `--timeout <ms>`, mặc định 30000; `--port <cổng>` hoặc biến `PLUGIN_THU_PORT`, mặc định 18765). Lệnh dựng một máy chủ giả tại `http://127.0.0.1:18765` (cổng mặc định) thay cho Keycloak và `/api/plugin/jobs/*`, chạy `main.mts` (hoặc `main.mjs`) của bạn, đưa cho nó một việc với dữ liệu vào đã cho, rồi kiểm kết quả đúng như BFF (cổng, khóa `writes`, kiểu, độ dài; dùng chung mã với `broker.ts`). Kết quả được chấp nhận thì thoát mã 0; cổng hay khóa ghi không khai báo, hoặc dịch vụ không hoàn thành trong thời hạn, thì in lý do và thoát mã 1. Mẫu bằng ngôn ngữ khác vẫn chạy thử được nếu có `main.mts` hoặc `main.mjs`; nếu không, tự chạy dịch vụ với `PLACETFLOW_URL=http://127.0.0.1:18765` và `KEYCLOAK_TOKEN_URL=http://127.0.0.1:18765/token`; nhớ đặt cả `PLUGIN_CLIENT_ID` và `PLUGIN_CLIENT_SECRET` bất kỳ.
 4. **Đóng ảnh container** và ghi lại digest: `docker buildx build --push -t <kho>/<tên>:1.0.0 plugins/<tên> --metadata-file meta.json` (digest nằm ở `containerimage.digest` trong `meta.json`), hoặc sau khi đẩy ảnh lên thì `docker inspect --format '{{index .RepoDigests 0}}' <kho>/<tên>:1.0.0`. Rồi thêm vào `plugin.json` (mẫu `mau-node` không có sẵn mục này vì chưa có ảnh nào để ghim): `"runtime": { "image": "<kho>/<tên>@sha256:<64 chữ số hex>" }`, cùng `"author": { "name": "Tên bạn" }`, `homepage`, `repository` nếu muốn. `runtime.image` chỉ nhận dạng có digest (`^[a-z0-9./_:-]+@sha256:[0-9a-f]{64}$`, tối đa 300 ký tự); không có thẻ `:latest`. Chạy lại `plugin-kiem`.
 5. **Xuất bản**: gửi pull request vào danh mục chính thức, thêm đúng một tệp `catalog/plugins/<id>/<phiên bản>/plugin.json` (cùng cấu trúc `plugins/<id>/<phiên bản>/plugin.json` với mọi danh mục); không sửa `index.json` hay `index.json.sig`, người duy trì dựng và ký lại. Các mục người duyệt kiểm có trong [`catalog/README.md`](../../catalog/README.md). Hoặc tự dựng một danh mục có ký (mục 6).
 6. **Quản trị viên cài từ danh mục** ở trang Plugin (mục 5). Ảnh container do quản trị viên tự chạy: lõi không bao giờ chạy container, và đoạn lệnh chạy hiện ra không chứa bí mật.
+
+### Viết plugin Node bằng TypeScript (và giữ độc lập ngôn ngữ)
+
+Mẫu [`plugins/mau-node`](../../plugins/mau-node/README.md) dùng TypeScript chạy trực tiếp trên **Node.js 22.18+** (không cần bước biên dịch): `main.mts` giữ vòng nhận việc, `logic.mts` chứa phần xử lý thuần, `logic.test.mts` kiểm thử bằng `node --test`, và `Dockerfile` dùng ảnh `node:22-alpine`.
+
+Khi viết plugin trong kho mã, nhập hợp đồng kiểu `PluginJob` và `PluginCompletion` (hoặc `PluginAcquireResponse` trong `main.mts`) từ `app/server/plugins/types.ts` bằng `import type`. Ở thời điểm chạy, Node 22.18+ tự xóa toàn bộ dòng `import type`, nên ảnh Docker chỉ cần chép `main.mts` và `logic.mts` mà không phụ thuộc vào thư mục `app/`:
+
+```ts
+import type { PluginJob, PluginCompletion } from '../../app/server/plugins/types.ts'
+
+export function handle(job: PluginJob): PluginCompletion {
+  const so = String(job.inputs.soDienThoai ?? '')
+  return { port: so ? 'hopLe' : 'khongHopLe', writes: { soChuan: so } }
+}
+```
+
+**Giao thức HTTP độc lập ngôn ngữ:** Hợp đồng giữa lõi và plugin chỉ đi qua API HTTP JSON (`/api/plugin/jobs/*`). Plugin cộng đồng viết bằng JavaScript thuần (`main.mjs` — `scripts/plugin-thu.mts` nhận cả `main.mts` lẫn `main.mjs`) hay bất kỳ ngôn ngữ nào khác (như Python trong [`plugins/mst-check`](../../plugins/mst-check/README.md)) tiếp tục hoạt động bình thường, không bắt buộc dùng TypeScript.
 
 ## 1. Bản kê khai `plugin.json`
 
@@ -90,7 +107,7 @@ và việc bị báo lỗi (thử lại sau 1 phút), BFF ghi một lần chạy
 
 **Báo lỗi** `POST /api/plugin/jobs/{jobId}/fail` với `{ "message": "Máy chủ thuế không trả lời" }` (1 đến 500 ký tự): việc được trả lại, thử lại sau 1 phút, mỗi lần bớt một lượt thử; hết lượt thì Flowable đặt việc vào hàng việc chết (dead letter). Đừng đưa dữ liệu nhạy cảm vào `message`.
 
-Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` (Python) và `mau-node/main.mjs` (Node) là vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
+Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` (Python) và `mau-node/main.mts` (Node) là vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
 
 ## 3. Thử trên khung vẽ
 

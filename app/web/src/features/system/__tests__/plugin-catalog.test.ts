@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { entryBadge, trustLabel, trustTone, actionOf, filterEntries, sourceLabel, shortSha, sourceChanged, replaceContainerNote, revokedRunsInfo } from '../plugin-catalog.ts'
@@ -69,6 +68,6 @@ test('revokedRunsInfo gives the count and the request ids, nothing when there ar
   assert.equal(revokedRunsInfo({ revokedRuns: null }), null)
   assert.equal(revokedRunsInfo({ revokedRuns: { count: 0, requestIds: [] } }), null)
   assert.deepEqual(revokedRunsInfo({ revokedRuns: { count: 3, requestIds: ['a', 'b'] } }), { text: '3 lần chạy bằng bản bị thu hồi', ids: 'a, b' })
-  assert.equal(revokedRunsInfo({ revokedRuns: { count: 500, truncated: true, requestIds: [] } }).text, '500+ lần chạy bằng bản bị thu hồi')
-  assert.equal(revokedRunsInfo({ revokedRuns: { count: 5, requestIds: ['a', 'b', 'c'] } }, 2).ids, 'a, b và 1 mã khác')
+  assert.equal(revokedRunsInfo({ revokedRuns: { count: 500, truncated: true, requestIds: [] } })!.text, '500+ lần chạy bằng bản bị thu hồi')
+  assert.equal(revokedRunsInfo({ revokedRuns: { count: 5, requestIds: ['a', 'b', 'c'] } }, 2)!.ids, 'a, b và 1 mã khác')
 })

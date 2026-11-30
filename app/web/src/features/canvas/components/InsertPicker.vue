@@ -1,18 +1,18 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The block picker that opens at a + button: search, then the block list; Esc or a click outside closes it. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, type PropType } from 'vue'
 import BlockList from './BlockList.vue'
 import { input } from '../../../ui/classes.ts'
+import type { CanvasPoint } from '../model/types.ts'
 
-defineProps({ at: { type: Object, required: true }, withEnd: Boolean })
+defineProps({ at: { type: Object as PropType<CanvasPoint>, required: true }, withEnd: Boolean })
 const emit = defineEmits(['pick', 'close'])
 const q = ref('')
-const root = ref(null)
-const search = ref(null)
+const root = ref<HTMLElement | null>(null)
+const search = ref<HTMLInputElement | null>(null)
 // The + that opened the picker is not "outside": clicking it toggles the picker itself.
-const outside = (e) => { if (!root.value?.contains(e.target) && !e.target.closest?.('[data-insert-trigger]')) emit('close') }
+const outside = (e: PointerEvent) => { if (!root.value?.contains(e.target as Node | null) && !(e.target as HTMLElement).closest?.('[data-insert-trigger]')) emit('close') }
 onMounted(() => { document.addEventListener('pointerdown', outside, true); search.value?.focus() })
 onBeforeUnmount(() => document.removeEventListener('pointerdown', outside, true))
 </script>

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // In-process event hub for the live screen (spec 10, Decision 10): a minimal payload, and a publish never throws to its caller.
-const KINDS = ['gui', 'quyet-dinh', 'dong-bo']
-const FIELDS = ['quyTrinh', 'buoc', 'ketQua', 'version']
+import type { EkgSyncResult, LiveEvent, LiveEventInput, LiveEventKind, LiveHub } from './types.ts'
 
-export function createLive({ max = 50, perUser = 3 } = {}) {
-  const subs = new Set()
+const KINDS: LiveEventKind[] = ['gui', 'quyet-dinh', 'dong-bo']
+const FIELDS = ['quyTrinh', 'buoc', 'ketQua', 'version'] as const
+
+export function createLive({ max = 50, perUser = 3 }: { max?: number; perUser?: number } = {}): LiveHub {
+  const subs = new Set<{ username: string; fn: (event: LiveEvent) => void }>()
   return {
-    subscribe(username, fn) {
+    subscribe(username: string, fn: (event: LiveEvent) => void) {
       if (subs.size >= max) return null
       let own = 0
       for (const s of subs) if (s.username === username) own++
@@ -16,12 +17,12 @@ export function createLive({ max = 50, perUser = 3 } = {}) {
       subs.add(s)
       return () => subs.delete(s)
     },
-    publish(event) {
-      if (!KINDS.includes(event?.loai)) return
-      const out = { loai: event.loai, at: new Date().toISOString() }
+    publish(event: LiveEventInput | null | undefined) {
+      if (!KINDS.includes(event?.loai as LiveEventKind)) return
+      const out: LiveEvent = { loai: event!.loai as LiveEventKind, at: new Date().toISOString() }
       for (const f of FIELDS) {
-        const v = event[f]
-        if ((typeof v === 'string' && v !== '') || (f === 'version' && Number.isFinite(v))) out[f] = v
+        const v = event![f]
+        if ((typeof v === 'string' && v !== '') || (f === 'version' && Number.isFinite(v))) (out as Record<string, unknown>)[f] = v
       }
       for (const s of [...subs]) {
         if (!subs.has(s)) continue // unsubscribed by an earlier subscriber in this publish
@@ -33,4 +34,4 @@ export function createLive({ max = 50, perUser = 3 } = {}) {
 }
 
 // The sync hook: the screen reloads its skeleton only when the graph really changed.
-export const publishSynced = (live) => (written) => { if (written?.inserted || written?.closed) live.publish({ loai: 'dong-bo', version: written.version }) }
+export const publishSynced = (live: Pick<LiveHub, 'publish'>) => (written: EkgSyncResult | null | undefined): void => { if (written?.inserted || written?.closed) live.publish({ loai: 'dong-bo', version: written.version }) }

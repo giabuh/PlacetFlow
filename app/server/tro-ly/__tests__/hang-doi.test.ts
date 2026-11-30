@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createQueue, Busy } from '../hang-doi.ts'
 
 // A job that ends when told to.
-const gate = () => { let open; const p = new Promise((r) => { open = r }); return { p, open } }
+const gate = () => { let open!: () => void; const p = new Promise<void>((r) => { open = r }); return { p, open } }
 const tick = () => new Promise((r) => setImmediate(r))
 
 test('at most `running` jobs at once; the rest wait in order', async () => {
   const q = createQueue({ limits: { running: 2, waiting: 20, perMinute: 99 } })
   const gates = [gate(), gate(), gate()]
   const late = gate()
-  const started = []
+  const started: Array<number | string> = []
   let active = 0
   let most = 0
-  const job = (name, p) => async () => { started.push(name); most = Math.max(most, ++active); await p; active--; return name }
+  const job = (name: number | string, p: Promise<void>) => async () => { started.push(name); most = Math.max(most, ++active); await p; active--; return name }
   const jobs = gates.map((g, i) => q.run(`u${i}`, job(i, g.p)))
   await tick()
   assert.deepEqual(started, [0, 1])
@@ -23,7 +22,7 @@ test('at most `running` jobs at once; the rest wait in order', async () => {
   gates[0].open()
   // A newcomer on each of the next microtask turns, so one lands between job 0 freeing its slot and job 2 starting (awaiting
   // jobs[0] first is too late: job 2 has started by then). The slot already belongs to job 2, so every newcomer must wait.
-  const newcomers = []
+  const newcomers: Array<Promise<number | string>> = []
   let turn = Promise.resolve()
   for (let i = 0; i < 8; i++) turn = turn.then(() => { newcomers.push(q.run(`late${i}`, job(`late${i}`, late.p))) })
   assert.equal(await jobs[0], 0)
@@ -43,7 +42,7 @@ test('a full queue says busy at once', async () => {
   const g = gate()
   const a = q.run('a', () => g.p)
   const b = q.run('b', () => 'b')
-  await assert.rejects(q.run('c', () => 'c'), (e) => e instanceof Busy && e.code === 'ban')
+  await assert.rejects(q.run('c', () => 'c'), (e: unknown) => e instanceof Busy && e.code === 'ban')
   g.open(); await a
   assert.equal(await b, 'b')
 })
@@ -61,7 +60,7 @@ test('each person gets perMinute questions a minute, counted apart', async () =>
   await q.run('a', () => 1)
   t += 10_000
   await q.run('a', () => 2)
-  await assert.rejects(q.run('a', () => 3), (e) => e instanceof Busy && e.code === 'gioi-han' && e.retrySec === 50)
+  await assert.rejects(q.run('a', () => 3), (e: unknown) => e instanceof Busy && e.code === 'gioi-han' && e.retrySec === 50)
   assert.equal(await q.run('b', () => 'b'), 'b', 'another person is not slowed')
   t += 50_000
   assert.equal(await q.run('a', () => 4), 4, 'the first question left the minute')
@@ -72,7 +71,7 @@ test('a busy refusal does not use up the minute', async () => {
   const q = createQueue({ limits: { running: 1, waiting: 0, perMinute: 1 }, now: () => t })
   const g = gate()
   const a = q.run('x', () => g.p)
-  await assert.rejects(q.run('y', () => 1), (e) => e.code === 'ban')
+  await assert.rejects(q.run('y', () => 1), (e: unknown) => (e as Busy).code === 'ban')
   g.open(); await a
   assert.equal(await q.run('y', () => 'y'), 'y')
 })

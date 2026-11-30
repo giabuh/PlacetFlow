@@ -1,25 +1,25 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The three ways to start a process: describe it to the assistant, draw it, or load a package. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed } from 'vue'
+import { ref, computed, type PropType } from 'vue'
+import type { CanvasTemplateItem } from '../../../../../server/canvas/types.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import { area } from '../../../ui/classes.ts'
 import { t } from '../../../core/terms.ts'
 import { cleanText } from '../model/text.ts'
 
 const emit = defineEmits(['describe', 'blank', 'files', 'template'])
-defineProps({ templates: { type: Array, default: () => [] } })
+defineProps({ templates: { type: Array as PropType<CanvasTemplateItem[]>, default: () => [] } })
 const text = ref('')
-const fileInput = ref(null)
+const fileInput = ref<HTMLInputElement | null>(null)
 const length = computed(() => text.value.trim().length)
 const ready = computed(() => length.value >= 20 && length.value <= 4000)
 const describe = () => ready.value && emit('describe', cleanText(text.value).trim())
-const files = (list) => list?.length && emit('files', [...list])
+const files = (list: FileList | File[] | null | undefined) => list?.length && emit('files', [...list])
 // Clear the pick so choosing the same file again fires change.
-const pick = (e) => { files(e.target.files); e.target.value = '' }
+const pick = (e: Event) => { files((e.target as HTMLInputElement).files); (e.target as HTMLInputElement).value = '' }
 const openPicker = () => fileInput.value?.click?.()
-const onDropKey = (e) => {
+const onDropKey = (e: KeyboardEvent) => {
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault()
     openPicker()
@@ -34,7 +34,7 @@ const tile = 'flex h-full flex-col gap-3 rounded-card border border-smoke bg-can
     <section :class="tile">
       <h3 class="text-title font-semibold">✦ Mô tả bằng lời, AI vẽ giúp</h3>
       <label for="start-describe" class="text-small text-slate">Mô tả {{ t('quyTrinh') }} bạn muốn (20 đến 4000 ký tự)</label>
-      <textarea id="start-describe" :value="text" @input="text = $event.target.value" :class="[area, 'flex-1']" rows="5" maxlength="4000"></textarea>
+      <textarea id="start-describe" :value="text" @input="text = ($event.target as HTMLTextAreaElement).value" :class="[area, 'flex-1']" rows="5" maxlength="4000"></textarea>
       <UiButton id="start-describe-go" class="mt-auto w-full" variant="primary" :disabled="!ready" @click="describe">Vẽ giúp tôi</UiButton>
     </section>
     <section :class="tile">

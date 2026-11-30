@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // For single-tool calls on the local model: a small model sometimes writes its reply as text instead of calling
 // the one tool asked for. Then it is asked once more with that tool's schema as the required reply format (Ollama
 // constrains the output to it) and the JSON is read as the call. Kept out of llm.ts, whose text is frozen with the
 // builder's evaluation.
 import { chat as llmChat, providerOf, modelOf } from './llm.ts'
+import type { ChatFn, ChatMessage, ChatOptions, ChatReply, ChatTool, ToolRetryOptions } from './types.ts'
 
 const TIMEOUT_MS = 60_000
 
-export function withToolRetry(chat = llmChat, { fetch: post, env = process.env, provider, model } = {}) {
-  return async (messages, tools, opts) => {
+export function withToolRetry(chat: ChatFn = llmChat, { fetch: post, env = process.env, provider, model }: ToolRetryOptions = {}): ChatFn {
+  return async (messages: ChatMessage[], tools?: ChatTool[], opts?: ChatOptions): Promise<ChatReply> => {
     const message = await chat(messages, tools, opts)
     const activeProvider = provider ?? providerOf(env)
     if (activeProvider !== 'ollama' || tools?.length !== 1 || message?.tool_calls?.length) return message
@@ -23,9 +23,9 @@ export function withToolRetry(chat = llmChat, { fetch: post, env = process.env, 
       signal: AbortSignal.timeout(opts?.timeoutMs ?? TIMEOUT_MS),
     })
     if (!res.ok) throw new Error(`LLM HTTP ${res.status}`)
-    const again = (await res.json()).choices?.[0]?.message
+    const again = (await res.json() as { choices?: Array<{ message?: ChatReply }> }).choices?.[0]?.message
     // An empty retry keeps the prose reply so withFallback can detect no_tool_call.
     if (!String(again?.content ?? '').trim()) return message
-    return { role: 'assistant', content: '', tool_calls: [{ id: 'json-reply', type: 'function', function: { name: f.name, arguments: again.content } }] }
+    return { role: 'assistant', content: '', tool_calls: [{ id: 'json-reply', type: 'function', function: { name: f.name, arguments: again!.content! } }] }
   }
 }

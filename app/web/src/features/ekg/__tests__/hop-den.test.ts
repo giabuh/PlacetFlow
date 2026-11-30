@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { decisionLabel, checkLines, checkOk, anchor, deciderNote, sealBadge, sealsByStep, unmatchedSeals, unitRows, changeText, figureLine, canCuView, troLyNote } from '../hop-den.ts'
@@ -54,7 +53,7 @@ test('units of both days are joined, with the note for a unit not yet recorded',
 test('seals are matched nearest in time whatever their order, and a seal without a step stays visible', () => {
   const steps = [{ state: 'done', decision: 'duyet', at: '2026-11-01T09:00:00Z' }, { state: 'done', decision: 'duyet', at: '2026-11-01T09:00:20Z' }]
   const seals = [{ seq: 2, at: '2026-11-01T09:00:23Z', decision: 'duyet', ok: true }, { seq: 1, at: '2026-11-01T09:00:03Z', decision: 'duyet', ok: false }]
-  assert.deepEqual(sealsByStep(steps, seals).map((s) => s.seq), [1, 2])
+  assert.deepEqual(sealsByStep(steps, seals).map((s) => s!.seq), [1, 2])
   const lost = { seq: 9, at: '2026-10-01T09:00:00Z', decision: 'tu-choi', ok: false }
   assert.deepEqual(unmatchedSeals(steps, [...seals, lost]), [lost])
   assert.deepEqual(unmatchedSeals(steps, [...seals, { ...lost, ok: true }]), [])

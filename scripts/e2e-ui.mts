@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Browser check of the running stack (not the mock): signs in through the real Keycloak page with the demo accounts,
 // opens every page at 1440 and 390 px and checks what a person would notice: page errors, sideways scrolling,
 // "undefined"/"NaN" on screen, the page title, redirects of foreign and unknown addresses, and the role-specific
@@ -20,28 +19,84 @@ import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { readFileSync, mkdirSync } from 'node:fs'
 
+type PwLocator = {
+  locator: (sel: string, opts?: { hasText?: string | RegExp }) => PwLocator
+  getByRole: (role: string, opts?: { name?: string | RegExp; exact?: boolean }) => PwLocator
+  getByText: (text: string | RegExp, opts?: { exact?: boolean }) => PwLocator
+  filter: (opts: { visible?: boolean; hasText?: string | RegExp }) => PwLocator
+  or: (other: PwLocator) => PwLocator
+  first: () => PwLocator
+  nth: (i: number) => PwLocator
+  count: () => Promise<number>
+  click: (opts?: { timeout?: number }) => Promise<void>
+  fill: (val: string) => Promise<void>
+  check: () => Promise<void>
+  focus: () => Promise<void>
+  selectOption: (val: string | { label: string }) => Promise<unknown>
+  setInputFiles: (files: { name: string; mimeType: string; buffer: Buffer }[]) => Promise<void>
+  innerText: () => Promise<string>
+  getAttribute: (name: string) => Promise<string | null>
+  isVisible: () => Promise<boolean>
+  isDisabled: () => Promise<boolean>
+  isEnabled: () => Promise<boolean>
+  boundingBox: () => Promise<{ x: number; y: number; width: number; height: number } | null>
+  waitFor: (opts?: { state?: string; timeout?: number }) => Promise<void>
+  evaluate<R>(fn: (el: Element) => R | Promise<R>): Promise<R>
+}
+type PwConsoleMsg = { type: () => string; text: () => string }
+type PwPage = {
+  on(event: 'pageerror', cb: (e: Error) => void): void
+  on(event: 'console', cb: (m: PwConsoleMsg) => void): void
+  goto: (url: string) => Promise<unknown>
+  click: (sel: string, opts?: { timeout?: number }) => Promise<void>
+  fill: (sel: string, val: string) => Promise<void>
+  url: () => string
+  viewportSize: () => { width: number; height: number } | null
+  waitForSelector: (sel: string, opts?: { timeout?: number }) => Promise<unknown>
+  waitForURL: (pred: (url: URL) => boolean, opts?: { timeout?: number }) => Promise<void>
+  waitForLoadState: (state: string, opts?: { timeout?: number }) => Promise<void>
+  waitForTimeout: (ms: number) => Promise<void>
+  waitForFunction(fn: () => unknown, arg?: null, opts?: { timeout?: number }): Promise<unknown>
+  waitForFunction<A>(fn: (arg: A) => unknown, arg: A, opts?: { timeout?: number }): Promise<unknown>
+  evaluate<R>(fn: () => R | Promise<R>): Promise<R>
+  evaluate<R, A>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R>
+  screenshot: (opts: { path: string; fullPage?: boolean }) => Promise<unknown>
+  locator: (sel: string, opts?: { hasText?: string | RegExp }) => PwLocator
+  getByRole: (role: string, opts?: { name?: string | RegExp; exact?: boolean }) => PwLocator
+  getByText: (text: string | RegExp, opts?: { exact?: boolean }) => PwLocator
+  getByLabel: (label: string | RegExp) => PwLocator
+  keyboard: { press: (key: string) => Promise<void>; type: (text: string) => Promise<void> }
+}
+type PwContext = { newPage: () => Promise<PwPage>; close: () => Promise<void> }
+type PwBrowser = { newContext: (opts: { viewport: { width: number; height: number }; locale?: string }) => Promise<PwContext>; close: () => Promise<void> }
+type PlaywrightModule = { chromium: { launch: () => Promise<PwBrowser> } }
+type AxeImpact = 'critical' | 'serious' | 'moderate' | 'minor'
+type AxeViolation = { id: string; impact?: AxeImpact | null; nodes: { target: string[] }[] }
+type AxeBuilderCtor = new (opts: { page: PwPage }) => { withTags: (tags: string[]) => { analyze: () => Promise<{ violations: AxeViolation[] }> } }
+type Account = { user: string; label: string; processes?: boolean; admin?: boolean; insights?: boolean; system?: boolean; overview?: string }
+
 const globalRequire = createRequire(`${execSync('npm root -g').toString().trim()}/`)
-const { chromium } = globalRequire('playwright')
-let AxeBuilder
+const { chromium } = globalRequire('playwright') as PlaywrightModule
+let AxeBuilder: AxeBuilderCtor
 try {
-  const mod = globalRequire('@axe-core/playwright')
+  const mod = globalRequire('@axe-core/playwright') as { AxeBuilder?: AxeBuilderCtor; default?: AxeBuilderCtor } & AxeBuilderCtor
   AxeBuilder = mod.AxeBuilder ?? mod.default ?? mod
 } catch {
   console.error('Cần @axe-core/playwright (npm i -g @axe-core/playwright) để kiểm tra a11y.')
   process.exit(2)
 }
 const APP = process.env.PLACETFLOW_URL ?? process.env.APP_URL ?? 'http://localhost:9080'
-const env = Object.fromEntries(readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
-  .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
+const env = Object.fromEntries((readFileSync(new URL('../.env', import.meta.url), 'utf8').split('\n')
+  .map((l) => l.match(/^([A-Z_]+)=(.*)$/)).filter(Boolean) as RegExpMatchArray[]).map(([, k, v]) => [k, v.replace(/^"|"$/g, '')]))
 const PASSWORD = env.DEMO_USER_PASSWORD
 // quan.tri has its own password since QUAN_TRI_PASSWORD; an older .env keeps the demo one.
 const QT_PASSWORD = env.QUAN_TRI_PASSWORD || PASSWORD
 // The name the screens show is the one saved on the settings screen, which wins over .env once someone saved it.
-async function savedOrgName() {
+async function savedOrgName(): Promise<string> {
   try {
     const grant = new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: '2280600001', password: PASSWORD })
-    const { access_token: token } = await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
-    return (await (await fetch(`${APP}/api/config`, { headers: { authorization: `Bearer ${token}` } })).json()).orgName
+    const { access_token: token } = await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST', body: grant })).json() as { access_token: string }
+    return (await (await fetch(`${APP}/api/config`, { headers: { authorization: `Bearer ${token}` } })).json() as { orgName: string }).orgName
   } catch { return '' }
 }
 const ORG = process.env.ORG_NAME || await savedOrgName() || env.ORG_NAME || 'TRƯỜNG ĐẠI HỌC PLACETFLOW (BẢN DEMO)'
@@ -49,12 +104,12 @@ const SHOTS = process.argv[2]
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 
 let failed = 0
-const check = (name, ok, detail = '') => {
+const check = (name: string, ok: unknown, detail = ''): void => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : ` (${detail})`}`)
   if (!ok) failed++
 }
-const axeCounts = { critical: 0, serious: 0, moderate: 0, minor: 0 }
-async function checkAxe(page, name) {
+const axeCounts: Record<AxeImpact, number> = { critical: 0, serious: 0, moderate: 0, minor: 0 }
+async function checkAxe(page: PwPage, name: string): Promise<void> {
   // A button fading back from disabled (opacity transition) reads as low contrast mid-fade: measure the settled page.
   await page.waitForFunction(() => document.getAnimations().every((a) => !(a instanceof CSSTransition) || a.playState !== 'running'), null, { timeout: 5_000 }).catch(() => {})
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
@@ -66,7 +121,7 @@ async function checkAxe(page, name) {
 
 // What each demo account must and must not see, from the realm, the BPMNs and the data scripts/e2e.sh leaves.
 const ONLY = process.env.USERS_FLOW ? ['users'] : process.env.ONLY?.split(',') // ONLY=users (or USERS_FLOW=1), ONLY=org: just that flow, for a clean deployment
-const ACCOUNTS = [
+const ACCOUNTS: Account[] = [
   { user: '2280600001', label: 'sinh viên', processes: true, admin: false, insights: false, overview: 'Đề nghị đang xử lý' },
   { user: 'canbo.ctsv', label: 'cán bộ CTSV', processes: false, admin: false, insights: true, overview: 'Việc đang chờ tôi' },
   { user: 'tp.qtvt', label: 'trưởng phòng QTVT', processes: true, admin: false, insights: false, overview: 'Việc đang chờ tôi' },
@@ -78,7 +133,7 @@ const ACCOUNTS = [
 const PAGES = [['#/tong-quan', 'Tổng quan'], ['#/quy-trinh', 'Danh mục quy trình'], ['#/de-nghi', 'Đề nghị của tôi'],
   ['#/viec', 'Hộp việc'], ['#/van-ban', 'Văn bản'], ['#/vuong-mac', 'Bản đồ vận hành'], ['#/quan-ly', 'Quản lý quy trình'], ['#/he-thong', 'Trạng thái hệ thống']]
 
-async function signIn(page, user, password = PASSWORD) {
+async function signIn(page: PwPage, user: string, password = PASSWORD): Promise<void> {
   await page.goto(`${APP}/`)
   // Signed out, the address shows the landing page first; its top-right button opens the Keycloak login.
   await page.click('.top__login', { timeout: 30_000 })
@@ -93,12 +148,12 @@ async function signIn(page, user, password = PASSWORD) {
 }
 
 // Waits for the page's own loading to end: the network quiet and no "Đang tải…" left on screen.
-async function settle(page) {
+async function settle(page: PwPage): Promise<void> {
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {})
   await page.waitForFunction(() => !/Đang tải…|Đang mở…|Đang đo…/.test(document.body.innerText), null, { timeout: 20_000 }).catch(() => {})
 }
 
-async function look(page, hash, tag, account, width, errors) {
+async function look(page: PwPage, hash: string, tag: string, account: Account, width: number, errors: string[]) {
   errors.length = 0
   await page.evaluate((h) => { location.hash = h }, hash)
   await page.waitForTimeout(300)
@@ -120,7 +175,7 @@ async function look(page, hash, tag, account, width, errors) {
 }
 
 // The first address a list page leads to: a catalog card, a request title, an inbox row.
-async function firstLink(page, hash, locate, prefix) {
+async function firstLink(page: PwPage, hash: string, locate: (m: PwLocator) => PwLocator, prefix: string): Promise<string | null> {
   await page.evaluate((h) => { location.hash = h }, hash)
   await settle(page)
   const target = locate(page.locator('main')).filter({ visible: true }).first()
@@ -128,7 +183,7 @@ async function firstLink(page, hash, locate, prefix) {
   try {
     await target.click({ timeout: 10_000 })
   } catch (e) {
-    check(`${hash}: the first entry can be clicked`, false, e.message.split('\n')[0])
+    check(`${hash}: the first entry can be clicked`, false, (e as Error).message.split('\n')[0])
     return null
   }
   await page.waitForFunction((p) => location.hash.startsWith(p), prefix, { timeout: 15_000 }).catch(() => {})
@@ -141,13 +196,13 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await context.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
     try {
       await signIn(page, account.user)
     } catch (e) {
-      check(`${account.user} ${width}: signs in through Keycloak`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}: ${(await page.evaluate(() => document.body.innerText).catch(() => '')).slice(0, 160).replace(/\n/g, ' ')}`)
+      check(`${account.user} ${width}: signs in through Keycloak`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}: ${(await page.evaluate(() => document.body.innerText).catch(() => '')).slice(0, 160).replace(/\n/g, ' ')}`)
       await context.close()
       continue
     }
@@ -177,7 +232,7 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
       const expected = hash === '#/viec' && account.overview === 'Đề nghị đang xử lý' ? 'Cần bổ sung' : heading
       if (allowed) check(`${account.user} ${hash} ${width}: opens`, seen.h1 === expected, `h1 "${seen.h1}"`)
       else check(`${account.user} ${hash} ${width}: foreign page goes to the app portal`, seen.hash === '#/', seen.hash)
-      if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview))
+      if (hash === '#/tong-quan') check(`${account.user} ${width}: overview is the ${account.label} view`, seen.text.includes(account.overview!))
     }
     const unknown = await look(page, '#/khong-co', 'unknown', account, width, errors)
     check(`${account.user} ${width}: unknown address becomes #/`, unknown.hash === '#/', unknown.hash)
@@ -285,11 +340,11 @@ for (const account of ACCOUNTS.filter((a) => !ONLY || ONLY.includes(a.user))) {
 }
 
 if (!ONLY || ONLY.includes('qt.hethong') || ONLY.includes('system')) {
-  const account = { user: 'qt.hethong', label: 'quản trị hệ thống' }
+  const account: Account = { user: 'qt.hethong', label: 'quản trị hệ thống' }
   for (const width of [1440, 390]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await context.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
     try {
@@ -306,24 +361,24 @@ if (!ONLY || ONLY.includes('qt.hethong') || ONLY.includes('system')) {
         ['Định danh (Keycloak)', 'Cổng API (APISIX)', 'Dữ liệu (PostgreSQL + PostgREST)', 'Quy trình (Flowable)', 'Lưu trữ tệp (SeaweedFS)', 'AI']
           .every((s) => seen.text.includes(s)))
     } catch (e) {
-      check(`${account.user} ${width}: system status check completes`, false, e.message.split('\n')[0])
+      check(`${account.user} ${width}: system status check completes`, false, (e as Error).message.split('\n')[0])
     } finally {
       await context.close()
     }
   }
 }
 // §11: the minimal process, created through the real interface and run to a paper. Cleaned up afterwards so repeated runs stay green.
-async function dropKiemThu() {
+async function dropKiemThu(): Promise<void> {
   try {
     execSync(`docker compose exec -T postgres psql -U postgres -Atc "DELETE FROM api.requests WHERE owner = 'qt.quytrinh' AND title LIKE 'Kiểm thử %'"`, { stdio: 'ignore' })
     const r = await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, {
       method: 'POST',
       body: new URLSearchParams({ grant_type: 'client_credentials', client_id: 'placetflow-bff', client_secret: env.BFF_CLIENT_SECRET }),
     })
-    const { access_token } = await r.json()
+    const { access_token } = await r.json() as { access_token?: string }
     if (!access_token) return
     const h = { Authorization: `Bearer ${access_token}` }
-    const deps = await (await fetch(`${APP}/workflow/repository/deployments?size=100`, { headers: h })).json()
+    const deps = await (await fetch(`${APP}/workflow/repository/deployments?size=100`, { headers: h })).json() as { data?: { id: string; name?: string }[] }
     for (const d of deps.data ?? []) {
       if (/^de-nghi-kiem-thu-/.test(d.name ?? '')) {
         await fetch(`${APP}/workflow/repository/deployments/${d.id}?cascade=true`, { method: 'DELETE', headers: h })
@@ -331,17 +386,17 @@ async function dropKiemThu() {
     }
   } catch {}
 }
-async function designAndRun() {
+async function designAndRun(): Promise<void> {
   const stamp = Date.now()
-  const asUser = async (user) => {
+  const asUser = async (user: string): Promise<PwPage> => {
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })).newPage()
     await signIn(page, user)
     await settle(page)
     return page
   }
-  const go = async (page, hash) => { await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(300); await settle(page) }
-  const rowOf = (page) => page.locator('tr, li', { hasText: `Kiểm thử ${stamp}` })
-  const until = async (ask) => { for (let i = 0; i < 60; i++) { if (await ask()) return true; await new Promise((r) => setTimeout(r, 2000)) } return false }
+  const go = async (page: PwPage, hash: string): Promise<void> => { await page.evaluate((h) => { location.hash = h }, hash); await page.waitForTimeout(300); await settle(page) }
+  const rowOf = (page: PwPage): PwLocator => page.locator('tr, li', { hasText: `Kiểm thử ${stamp}` })
+  const until = async (ask: () => Promise<boolean>): Promise<boolean> => { for (let i = 0; i < 60; i++) { if (await ask()) return true; await new Promise((r) => setTimeout(r, 2000)) } return false }
   const admin = await asUser('qt.quytrinh')
   // The canvas opens a process from a package: the same minimal process the builder writes, under a key of its own.
   const [{ build, packageFiles }, { normalizeSpec }, { SOURCES }] = await Promise.all([
@@ -385,21 +440,21 @@ async function designAndRun() {
 }
 // User administration on a clean deployment: quan.tri (quan-tri-he-thong) creates e2e.tam, sets a temporary password; e2e.tam
 // signs in through the themed page, is forced to change it, and lands on the overview. Needs quan.tri with QUAN_TRI_PASSWORD (else DEMO_USER_PASSWORD).
-async function usersFlow() {
+async function usersFlow(): Promise<void> {
   const kc = process.env.KC_ADMIN_URL ?? process.env.KEYCLOAK_URL ?? 'http://127.0.0.1:8081/auth'
-  const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
-  const dropTam = async () => {
+  const adminToken = async (): Promise<string> => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json() as { access_token: string }).access_token
+  const dropTam = async (): Promise<void> => {
     const h = { Authorization: `Bearer ${await adminToken()}` }
-    const [u] = await (await fetch(`${kc}/admin/realms/placetflow/users?username=e2e.tam&exact=true`, { headers: h })).json()
+    const [u] = await (await fetch(`${kc}/admin/realms/placetflow/users?username=e2e.tam&exact=true`, { headers: h })).json() as { id: string }[]
     if (u) await fetch(`${kc}/admin/realms/placetflow/users/${u.id}`, { method: 'DELETE', headers: h })
   }
-  const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/users-${name}.png`, fullPage: true }) : null
+  const shot = (page: PwPage, name: string) => SHOTS ? page.screenshot({ path: `${SHOTS}/users-${name}.png`, fullPage: true }) : null
   const NEW_PASSWORD = `Moi-${Date.now()}-Tam!`
   await dropTam()
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })
   const page = await ctx.newPage()
-  const errors = []
+  const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   try {
     await signIn(page, 'quan.tri', QT_PASSWORD)
@@ -461,7 +516,7 @@ async function usersFlow() {
     check('users: e2e.tam is sent away from #/nguoi-dung', away, await p2.evaluate(() => location.hash))
     await ctx2.close()
   } catch (e) {
-    check('users: the flow completes', false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    check('users: the flow completes', false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     await shot(page, 'failure')
   }
   check('users: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '))
@@ -469,15 +524,15 @@ async function usersFlow() {
 }
 // Units, people and roles on a clean deployment: quan.tri adds the unit "E2E Phòng thử" with tp.hung as approver, moves nv.lan into it
 // and back, and finds the unit's role on the Roles page. The unit has no delete route, so cleanup is by SQL and Keycloak's admin REST.
-async function orgFlow() {
+async function orgFlow(): Promise<void> {
   const kc = process.env.KC_ADMIN_URL ?? process.env.KEYCLOAK_URL ?? 'http://127.0.0.1:8081/auth'
-  const psql = (q) => execSync('docker compose exec -T postgres psql -U postgres -Atc "$Q"', { env: { ...process.env, Q: q }, cwd: new URL('..', import.meta.url).pathname }).toString().trim()
-  const form = (o) => new URLSearchParams(o)
-  const adminToken = async () => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
-    body: form({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json()).access_token
-  const userToken = async () => (await (await fetch(`${kc}/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
-    body: form({ grant_type: 'password', client_id: 'placetflow-web', username: 'quan.tri', password: QT_PASSWORD }) })).json()).access_token
-  const cleanup = async () => {
+  const psql = (q: string): string => execSync('docker compose exec -T postgres psql -U postgres -Atc "$Q"', { env: { ...process.env, Q: q }, cwd: new URL('..', import.meta.url).pathname }).toString().trim()
+  const form = (o: Record<string, string>) => new URLSearchParams(o)
+  const adminToken = async (): Promise<string> => (await (await fetch(`${kc}/realms/master/protocol/openid-connect/token`, { method: 'POST',
+    body: form({ grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: env.KEYCLOAK_ADMIN_PASSWORD }) })).json() as { access_token: string }).access_token
+  const userToken = async (): Promise<string> => (await (await fetch(`${kc}/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
+    body: form({ grant_type: 'password', client_id: 'placetflow-web', username: 'quan.tri', password: QT_PASSWORD }) })).json() as { access_token: string }).access_token
+  const cleanup = async (): Promise<void> => {
     const UNIT = 'e2e-phong-thu', ROLE = 'truong-e2e-phong-thu'
     psql(`UPDATE nhan_su.can_bo SET don_vi='kinh-doanh' WHERE ma_cb='nv.lan' AND don_vi='${UNIT}'`)
     if (psql(`SELECT count(*) FROM nhan_su.don_vi WHERE ma_dv='${UNIT}'`) === '0') return
@@ -487,13 +542,13 @@ async function orgFlow() {
     psql(`DELETE FROM api.vai_tro WHERE ma='${ROLE}'`)
     await fetch(`${kc}/admin/realms/placetflow/roles/${ROLE}`, { method: 'DELETE', headers: { Authorization: `Bearer ${await adminToken()}` } })
   }
-  const shot = (page, name) => SHOTS ? page.screenshot({ path: `${SHOTS}/org-${name}.png`, fullPage: true }) : null
+  const shot = (page: PwPage, name: string) => SHOTS ? page.screenshot({ path: `${SHOTS}/org-${name}.png`, fullPage: true }) : null
   await cleanup()
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'vi-VN' })
   const page = await ctx.newPage()
-  const errors = []
+  const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const go = async (hash) => { await page.evaluate((h) => { location.hash = h }, hash); await settle(page) }
+  const go = async (hash: string): Promise<void> => { await page.evaluate((h) => { location.hash = h }, hash); await settle(page) }
   try {
     await signIn(page, 'quan.tri', QT_PASSWORD)
     await settle(page)
@@ -531,7 +586,7 @@ async function orgFlow() {
     await shot(page, '5-roles')
     check('org: the Roles page shows the unit\'s role label', /Trưởng E2E Phòng thử/.test(await page.locator('main').innerText()))
   } catch (e) {
-    check('org: the flow completes', false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+    check('org: the flow completes', false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     await shot(page, 'failure')
   }
   check('org: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '))
@@ -541,22 +596,22 @@ async function orgFlow() {
 }
 // The reviewer's impact panel on the enterprise stack (ONLY=impact, DEMO_ORG=doanh-nghiep): Marketing sends the staged request
 // through the API, the head of Marketing opens it at 1440 and 390 px, then it is rejected so no budget is used.
-async function impactFlow() {
-  const token = async (user) => (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: user, password: PASSWORD }) })).json()).access_token
-  const api = async (user, path, body) => {
+async function impactFlow(): Promise<void> {
+  const token = async (user: string): Promise<string> => (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: user, password: PASSWORD }) })).json() as { access_token: string }).access_token
+  const api = async <T = unknown,>(user: string, path: string, body?: Record<string, unknown>): Promise<T> => {
     const res = await fetch(`${APP}/api${path}`, { method: body ? 'POST' : 'GET',
       // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
       headers: { Authorization: `Bearer ${await token(user)}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) })
     if (!res.ok) throw new Error(`${res.status} ${path}`)
-    return res.json()
+    return res.json() as Promise<T>
   }
   const title = `Mua bản quyền phần mềm thiết kế (giao diện ${Date.now()})`
-  const def = (await api('nv.mkt', '/processes')).find((p) => p.key === 'mua-sam')
+  const def = (await api<{ id: string; key: string }[]>('nv.mkt', '/processes')).find((p) => p.key === 'mua-sam')!
   await api('nv.mkt', '/requests', { processId: def.id, values: { title, loaiChi: 'phan-mem', soTien: 45_000_000, mstNcc: '9900100001', note: 'Gia hạn 12 tháng' } })
-  let task = null
+  let task: { id: string; title: string } | null = null
   for (let i = 0; i < 60 && !task; i++) {
-    task = (await api('tp.mkt', '/tasks')).find((t) => t.title === title) ?? null
+    task = (await api<{ id: string; title: string }[]>('tp.mkt', '/tasks')).find((t) => t.title === title) ?? null
     if (!task) await new Promise((r) => setTimeout(r, 3000))
   }
   check('impact: the staged request reaches the head of Marketing', Boolean(task))
@@ -564,7 +619,7 @@ async function impactFlow() {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
       await signIn(page, 'tp.mkt')
@@ -588,7 +643,7 @@ async function impactFlow() {
       await checkAxe(page, `impact ${width}`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/impact-${width}.png`, fullPage: true })
     } catch (e) {
-      check(`impact ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`impact ${width}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`impact ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -598,11 +653,11 @@ async function impactFlow() {
 }
 
 // Spec 9: the head of Marketing asks from an example, reads the answer card, opens its first chip and sees the facts, at 1440 and 390 px with axe.
-async function hoiDapFlow() {
+async function hoiDapFlow(): Promise<void> {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
       await signIn(page, 'tp.mkt')
@@ -621,7 +676,7 @@ async function hoiDapFlow() {
       await checkAxe(page, `hoi-dap ${width}`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/hoi-dap-${width}.png`, fullPage: true })
     } catch (e) {
-      check(`hoi-dap ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`hoi-dap ${width}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`hoi-dap ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -629,11 +684,11 @@ async function hoiDapFlow() {
 }
 
 // Spec 7: the director opens the "Nguồn" dialog of the first overview card; it shows the card's own number. 1440 and 390 px with axe.
-async function nguonGocFlow() {
+async function nguonGocFlow(): Promise<void> {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
       await signIn(page, 'giamdoc')
@@ -648,7 +703,7 @@ async function nguonGocFlow() {
       await button.click()
       const dialog = page.getByRole('dialog')
       await dialog.waitFor({ timeout: 30_000 })
-      await page.waitForFunction(() => !/Đang tải…/.test(document.querySelector('dialog, [role=dialog]')?.innerText ?? ''), null, { timeout: 30_000 }).catch(() => {})
+      await page.waitForFunction(() => !/Đang tải…/.test((document.querySelector('dialog, [role=dialog]') as HTMLElement | null)?.innerText ?? ''), null, { timeout: 30_000 }).catch(() => {})
       check(`nguon-goc ${width}: the dialog shows the card's number`, (await dialog.innerText()).split('\n').map((l) => l.trim()).includes(value), value)
       check(`nguon-goc ${width}: the dialog names its sources`, (await dialog.innerText()).includes('Lấy từ'))
       check(`nguon-goc ${width}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
@@ -656,12 +711,12 @@ async function nguonGocFlow() {
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/nguon-goc-${width}.png`, fullPage: true })
       check(`nguon-goc ${width}: focus lands on Đóng`, (await page.evaluate(() => document.activeElement?.textContent?.trim())) === 'Đóng')
       const box = await dialog.boundingBox()
-      check(`nguon-goc ${width}: the dialog fits the viewport`, box.y >= 0 && box.y + box.height <= 900, JSON.stringify(box))
+      check(`nguon-goc ${width}: the dialog fits the viewport`, box!.y >= 0 && box!.y + box!.height <= 900, JSON.stringify(box))
       await page.keyboard.press('Escape')
       await dialog.waitFor({ state: 'detached', timeout: 5_000 })
       check(`nguon-goc ${width}: Esc closes and focus returns to the opener`, await button.evaluate((b) => b === document.activeElement))
     } catch (e) {
-      check(`nguon-goc ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`nguon-goc ${width}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`nguon-goc ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -670,12 +725,12 @@ async function nguonGocFlow() {
 
 // Spec 3: the director reads the sealed decisions (list, then one record with its three checks) and the organization as of a
 // date 150 days back, at 1440 and 390 px with axe. Needs a sealed decision, which scripts/e2e-doanh-nghiep.sh leaves behind.
-async function hopDenFlow() {
+async function hopDenFlow(): Promise<void> {
   const back = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(Date.now() - 150 * 86_400_000))
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     try {
@@ -705,7 +760,7 @@ async function hopDenFlow() {
       await date.waitFor({ timeout: 30_000 })
       await date.fill(back)
       await page.getByText('Tại ngày', { exact: false }).first().waitFor({ timeout: 30_000 })
-      await page.waitForFunction(() => /Marketing/.test(document.querySelector('main')?.innerText ?? ''), null, { timeout: 30_000 })
+      await page.waitForFunction(() => /Marketing/.test((document.querySelector('main') as HTMLElement | null)?.innerText ?? ''), null, { timeout: 30_000 })
       const org = await page.locator('main').innerText()
       check(`hop-den ${width}: theo-ngay shows Marketing and "Hôm nay"`, org.includes('Marketing') && org.includes('Hôm nay'))
       check(`hop-den ${width}: theo-ngay shows no undefined or NaN`, !/undefined|NaN/.test(org))
@@ -713,22 +768,22 @@ async function hopDenFlow() {
       await checkAxe(page, `hop-den ${width} theo-ngay`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/theo-ngay-${width}.png`, fullPage: true })
     } catch (e) {
-      check(`hop-den ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`hop-den ${width}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`hop-den ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
   }
   // The requester's tracking page says the head's approval was sealed, beside that step, without the body.
   const grant = new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: 'giamdoc', password: PASSWORD })
-  const { access_token: token } = await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST', body: grant })).json()
-  const { items = [] } = await (await fetch(`${APP}/api/hop-den`, { headers: { authorization: `Bearer ${token}` } })).json()
+  const { access_token: token } = await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST', body: grant })).json() as { access_token: string }
+  const { items = [] } = await (await fetch(`${APP}/api/hop-den`, { headers: { authorization: `Bearer ${token}` } })).json() as { items?: { decision?: string; by?: { username?: string }; processInstanceId?: string }[] }
   const sealedPid = items.find((x) => x.decision === 'duyet' && x.by?.username === 'tp.kho')?.processInstanceId
   check('hop-den: a sealed approval by the head of Kho is listed', Boolean(sealedPid))
   if (!sealedPid) return
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
       await signIn(page, 'nv.kho')
@@ -742,7 +797,7 @@ async function hopDenFlow() {
       await checkAxe(page, `hop-den ${width} tracking`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/hop-den-track-${width}.png`, fullPage: true })
     } catch (e) {
-      check(`hop-den ${width}: the tracking flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`hop-den ${width}: the tracking flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`hop-den ${width}: tracking no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -751,11 +806,11 @@ async function hopDenFlow() {
 
 // Spec 5: the process administrator's lessons page (and, while the proposal is still open, its rule dialog, closed without
 // deploying) and the requester's warning on the form once a category is chosen, at 1440 and 390 px with axe.
-async function baiHocFlow() {
+async function baiHocFlow(): Promise<void> {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     try {
@@ -782,14 +837,14 @@ async function baiHocFlow() {
         check(`bai-hoc ${width}: the dialog reads the rule aloud`, words.includes('Thiết bị') && words.includes('21.000.000'), words.slice(0, 120))
         check(`bai-hoc ${width}: the dialog deploys only after a check`, await page.getByRole('button', { name: 'Triển khai phiên bản mới' }).isDisabled())
         const box = await dialog.boundingBox()
-        check(`bai-hoc ${width}: the dialog fits the viewport`, box.y >= 0 && box.y + box.height <= 900, JSON.stringify(box))
+        check(`bai-hoc ${width}: the dialog fits the viewport`, box!.y >= 0 && box!.y + box!.height <= 900, JSON.stringify(box))
         await checkAxe(page, `bai-hoc ${width} dialog`)
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-dialog-${width}.png` })
         await dialog.getByRole('button', { name: 'Kiểm tra' }).click()
         // The canvas check may answer warnings only (then they are listed instead of "Không có vấn đề nào"): the deploy
         // button turning enabled is the sign of a check without errors.
         const enabled = await page.waitForFunction(() => [...document.querySelectorAll('[role=dialog] button')]
-          .some((b) => b.textContent.includes('Triển khai phiên bản mới') && !b.disabled), null, { timeout: 30_000 }).then(() => true, () => false)
+          .some((b) => b.textContent!.includes('Triển khai phiên bản mới') && !(b as HTMLButtonElement).disabled), null, { timeout: 30_000 }).then(() => true, () => false)
         check(`bai-hoc ${width}: after a check without errors the deploy is enabled`, enabled, (await dialog.innerText()).slice(-300))
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-dialog-checked-${width}.png` })
         if (width === 390) {
@@ -809,7 +864,7 @@ async function baiHocFlow() {
         console.log(`note bai-hoc ${width}: no "Đưa vào luật" button (the rule is already applied), dialog not exercised`)
       }
     } catch (e) {
-      check(`bai-hoc ${width}: the admin flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`bai-hoc ${width}: the admin flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`bai-hoc ${width}: admin no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -817,7 +872,7 @@ async function baiHocFlow() {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
       await signIn(page, 'nv.mkt')
@@ -833,7 +888,7 @@ async function baiHocFlow() {
       await checkAxe(page, `bai-hoc ${width} form`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/bai-hoc-form-${width}.png`, fullPage: true })
     } catch (e) {
-      check(`bai-hoc ${width}: the form flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`bai-hoc ${width}: the form flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`bai-hoc ${width}: form no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -843,20 +898,20 @@ async function baiHocFlow() {
 // Spec 2: the integration map for the system administrator (the drawing, the tables, the registration list) and a vendor
 // match for the head of Kho, at 1440 and 390 px with axe. Kho's assets are registered through the API first and
 // unregistered at the end, so the run leaves the graph as it found it.
-async function lienThongFlow() {
-  const token = async (user) => (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
-    body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: user, password: PASSWORD }) })).json()).access_token
-  const api = async (user, path, body, method = body ? 'POST' : 'GET') => {
+async function lienThongFlow(): Promise<void> {
+  const token = async (user: string): Promise<string> => (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: user, password: PASSWORD }) })).json() as { access_token: string }).access_token
+  const api = async <T = unknown,>(user: string, path: string, body?: Record<string, unknown> | null, method = body ? 'POST' : 'GET'): Promise<T> => {
     const res = await fetch(`${APP}/api${path}`, { method,
       // Content-Type only with a body: Fastify answers 400 to an empty JSON body (a bare DELETE).
       headers: { Authorization: `Bearer ${await token(user)}`, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) })
     if (!res.ok) throw new Error(`${res.status} ${path}`)
-    return res.json()
+    return res.json() as Promise<T>
   }
   // A task appears once a sync has proposed it: sync, then look again.
-  const waitTask = async (user, title) => {
+  const waitTask = async (user: string, title: string): Promise<{ id: string; title: string } | null> => {
     for (let i = 0; i < 40; i++) {
-      const found = (await api(user, '/tasks')).find((t) => t.title === title)
+      const found = (await api<{ id: string; title: string }[]>(user, '/tasks')).find((t) => t.title === title)
       if (found) return found
       await api('qt.hethong', '/admin/ekg/sync', {}).catch(() => {})
       await new Promise((r) => setTimeout(r, 3000))
@@ -876,13 +931,13 @@ async function lienThongFlow() {
     const match = await waitTask('tp.kho', 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)')
     check('lien-thong: a vendor match reaches the head of Kho', Boolean(match))
     // The drawing hides below md (BanDoMap.vue); the sources table holds the same blocks at every width.
-    const visits = [['qt.hethong', '#/lien-thong', 'Nguồn trong đồ thị', /Kho vận/]]
+    const visits: [string, string, string, RegExp][] = [['qt.hethong', '#/lien-thong', 'Nguồn trong đồ thị', /Kho vận/]]
     if (match) visits.push(['tp.kho', `#/viec/${encodeURIComponent(match.id)}`, 'Nhà cung cấp có thể là', /An Phát/])
     for (const width of [1440, 390]) {
       for (const [user, hash, region, expected] of visits) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
         const page = await ctx.newPage()
-        const errors = []
+        const errors: string[] = []
         page.on('pageerror', (e) => errors.push(e.message))
         const name = `lien-thong ${user} ${width}`
         try {
@@ -903,7 +958,7 @@ async function lienThongFlow() {
           await checkAxe(page, name)
           if (SHOTS) await page.screenshot({ path: `${SHOTS}/lien-thong-${user}-${width}.png`, fullPage: true })
         } catch (e) {
-          check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+          check(`${name}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
         }
         check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
         await ctx.close()
@@ -918,7 +973,7 @@ async function lienThongFlow() {
 // The administrator's part of spec 4: the comparison with version 1, then the proposals for Điều 1 (unenforced in the seed): one is
 // confirmed and one refused through the page. Every touched link goes back to its row as read before the clicks, by SQL on the stack's
 // database (the route refuses "de-xuat" and a proposal never overwrites a decided link), so a re-run finds the same proposals.
-async function quyCheAdmin(page, name, width) {
+async function quyCheAdmin(page: PwPage, name: string, width: number): Promise<void> {
   await page.getByRole('button', { name: 'So sánh với bản trước' }).click()
   await page.getByText('phiên bản 1 sang 2').first().waitFor({ timeout: 30_000 })
   await settle(page)
@@ -941,12 +996,13 @@ async function quyCheAdmin(page, name, width) {
   check(`${name}: Điều 1 lists proposals to confirm`, (await confirmBtn.count()) > 0 && (await links.innerText()).includes('Đề xuất'))
   await checkAxe(page, `${name} proposals`)
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/quy-che-de-xuat-${width}.png`, fullPage: true })
-  const psql = (q) => execSync('docker compose exec -T postgres psql -U postgres -Atc "$Q"', { env: { ...process.env, Q: q }, cwd: new URL('..', import.meta.url).pathname }).toString().trim()
-  const lit = (v) => v == null ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`
+  const psql = (q: string): string => execSync('docker compose exec -T postgres psql -U postgres -Atc "$Q"', { env: { ...process.env, Q: q }, cwd: new URL('..', import.meta.url).pathname }).toString().trim()
+  const lit = (v: unknown): string => v == null ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`
   const rowsQ = `SELECT coalesce(json_agg(json_build_object('ma', ma, 'ref', ref, 'loai', loai, 'quy_trinh', quy_trinh, 'dich', dich, 'trang_thai', trang_thai, 'nguon', nguon, 'ly_do', ly_do, 'nguoi', nguoi) ORDER BY loai, quy_trinh, dich), '[]') FROM api.quy_che_lien_ket WHERE ma = 'quy-che-chi-tieu' AND ref = 'Điều 1'`
-  const all = JSON.parse(psql(rowsQ))
+  type QuyCheLink = { ma: string; ref: string; loai: string; quy_trinh: string; dich: string; trang_thai: string | null; nguon: string | null; ly_do: string | null; nguoi: string | null }
+  const all = JSON.parse(psql(rowsQ)) as QuyCheLink[]
   try {
-    const nhanOf = async (btn) => (await btn.getAttribute('aria-label')).replace(/^Xác nhận liên kết Điều 1 với /, '')
+    const nhanOf = async (btn: PwLocator): Promise<string> => (await btn.getAttribute('aria-label'))!.replace(/^Xác nhận liên kết Điều 1 với /, '')
     const first = await nhanOf(confirmBtn.first())
     await confirmBtn.first().click()
     await settle(page)
@@ -957,7 +1013,7 @@ async function quyCheAdmin(page, name, width) {
       const second = await nhanOf(confirmBtn.first())
       await page.getByRole('button', { name: `Từ chối liên kết Điều 1 với ${second}` }).click()
       await settle(page)
-      await page.waitForFunction(([sel, t]) => !document.querySelector(sel)?.innerText.includes(t), ['[aria-label="Liên kết của Điều 1"]', second], { timeout: 30_000 })
+      await page.waitForFunction(([sel, t]) => !(document.querySelector(sel) as HTMLElement | null)?.innerText.includes(t), ['[aria-label="Liên kết của Điều 1"]', second] as [string, string], { timeout: 30_000 })
       check(`${name}: a refused proposal leaves the list`, true)
     } else console.log(`note quy-che ${width}: only one proposal for Điều 1, refusal not exercised`)
     check(`${name} after confirm and refuse: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
@@ -970,7 +1026,7 @@ async function quyCheAdmin(page, name, width) {
     }
     // The confirm's sync drew Điều 1's enforcedBy edge; a fresh sync reads the restored rows and takes it back out of the graph.
     const tk = (await (await fetch(`${APP}/auth/realms/placetflow/protocol/openid-connect/token`, { method: 'POST',
-      body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: 'qt.hethong', password: PASSWORD }) })).json()).access_token
+      body: new URLSearchParams({ grant_type: 'password', client_id: 'placetflow-web', username: 'qt.hethong', password: PASSWORD }) })).json() as { access_token: string }).access_token
     check(`${name}: the graph is synced after the restore`, (await fetch(`${APP}/api/admin/ekg/sync`, { method: 'POST',
       headers: { Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json' }, body: '{}' })).ok)
     const after = psql(rowsQ)
@@ -980,12 +1036,12 @@ async function quyCheAdmin(page, name, width) {
 
 // Spec 4: the regulations page on the enterprise stack (ONLY=quy-che): the administrator opens the seeded regulation at 1440 and
 // 390 px with axe; the director reads the list but is offered no way to register one. Read-only: the API script registers v2.
-async function quyCheFlow() {
+async function quyCheFlow(): Promise<void> {
   const TEN = 'Quy chế chi tiêu nội bộ'
-  for (const [user, width] of [['qt.quytrinh', 1440], ['qt.quytrinh', 390], ['giamdoc', 1440]]) {
+  for (const [user, width] of [['qt.quytrinh', 1440], ['qt.quytrinh', 390], ['giamdoc', 1440]] as [string, number][]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     const name = `quy-che ${user} ${width}`
     try {
@@ -1010,7 +1066,7 @@ async function quyCheFlow() {
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/quy-che-${user}-${width}.png`, fullPage: true })
       if (user === 'qt.quytrinh') await quyCheAdmin(page, name, width)
     } catch (e) {
-      check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`${name}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -1022,11 +1078,11 @@ async function quyCheFlow() {
 // Spec 6: the change-impact page on the enterprise stack (ONLY=thay-doi, after scripts/e2e-doanh-nghiep.sh has deployed a second
 // version of Mua sắm): the administrator compares two versions and reads the actual paths of version 1 at 1440 and 390 px with axe.
 // At 390 px UiTable draws a hidden desktop table before the phone list, so every wait is on the visible copy. Read-only.
-async function thayDoiFlow() {
-  for (const [user, width] of [['qt.quytrinh', 1440], ['qt.quytrinh', 390], ['giamdoc', 1440]]) {
+async function thayDoiFlow(): Promise<void> {
+  for (const [user, width] of [['qt.quytrinh', 1440], ['qt.quytrinh', 390], ['giamdoc', 1440]] as [string, number][]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     const name = `thay-doi ${user} ${width}`
     try {
@@ -1053,7 +1109,7 @@ async function thayDoiFlow() {
       await checkAxe(page, `${name} paths`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/thay-doi-${user}-${width}.png`, fullPage: true })
     } catch (e) {
-      check(`${name}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`${name}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`${name}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -1062,11 +1118,11 @@ async function thayDoiFlow() {
 
 // Spec 10: the digital twin explorer (ONLY=ban-sao). The skeleton loads, a search finds Marketing, selecting it opens the panel, and
 // the list view shows the same rows; at 390 px the list is the only view. Waits on visible elements (the graph is hidden on a phone).
-async function banSaoFlow() {
+async function banSaoFlow(): Promise<void> {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
     try {
@@ -1094,7 +1150,7 @@ async function banSaoFlow() {
       await checkAxe(page, `ban-sao ${width}`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/ban-sao-${width}.png`, fullPage: true })
     } catch (e) {
-      check(`ban-sao ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`ban-sao ${width}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`ban-sao ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()
@@ -1102,11 +1158,11 @@ async function banSaoFlow() {
 }
 
 // Spec 10: the live showcase (ONLY=trinh-dien). The status chip reaches "Trực tiếp" once the stream said hello.
-async function trinhDienFlow() {
+async function trinhDienFlow(): Promise<void> {
   for (const width of [1440, 390]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' })
     const page = await ctx.newPage()
-    const errors = []
+    const errors: string[] = []
     page.on('pageerror', (e) => errors.push(e.message))
     try {
       await signIn(page, 'giamdoc')
@@ -1118,7 +1174,7 @@ async function trinhDienFlow() {
       await checkAxe(page, `trinh-dien ${width}`)
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/trinh-dien-${width}.png` })
     } catch (e) {
-      check(`trinh-dien ${width}: the flow completes`, false, `${e.message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
+      check(`trinh-dien ${width}: the flow completes`, false, `${(e as Error).message.split('\n')[0]} at ${page.url().slice(0, 80)}`)
     }
     check(`trinh-dien ${width}: no page errors`, errors.length === 0, errors.slice(0, 2).join(' | '))
     await ctx.close()

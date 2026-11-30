@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -15,7 +14,7 @@ const skip = existsSync(fontPath) ? false : `no Vietnamese font: set FONT_PATH (
 const UUID = '0b6f3c1e-8f1a-4c0e-9d33-1f2a3b4c5d6e'
 const KEY = `${UUID}/de-cuong.pdf`
 const pdfResponse = async () => new Response('%PDF-1.7 not parsed by the fake extract')
-const body = (n) => 'Nội dung chi tiết của bài học. '.repeat(n)
+const body = (n: number): string => 'Nội dung chi tiết của bài học. '.repeat(n)
 
 test('text that fits is returned whole', () => {
   assert.equal(selectText('1. Mục tiêu\nNgắn', 6000), '1. Mục tiêu\nNgắn')
@@ -82,14 +81,14 @@ test('a missing file is unreadable; storage being down is not the file\'s fault'
 test('the format is read from the bytes, not the declared type', async () => {
   const getFile = async () => new Response('PNG not a pdf', { headers: { 'Content-Type': 'application/pdf' } })
   const out = await readAttachment(KEY, { getFile, extract: async () => assert.fail('no extract') })
-  assert.match(out.unreadable, /không phải tệp PDF/)
+  assert.match(out.unreadable!, /không phải tệp PDF/)
 })
 
 test('a failed extraction and an almost empty text are unreadable', async () => {
   const failed = await readAttachment(KEY, { getFile: pdfResponse, extract: async () => { throw new Error('bad') } })
   assert.ok(failed.unreadable)
   const scanned = await readAttachment(KEY, { getFile: pdfResponse, extract: async () => '  trang 1 \n trang 2 ' })
-  assert.match(scanned.unreadable, /bản scan/)
+  assert.match(scanned.unreadable!, /bản scan/)
 })
 
 test('readable text comes back in full', async () => {
@@ -122,7 +121,7 @@ test('a worker that hangs is killed, one that dies is reported', async () => {
 })
 
 // A minimal PDF with one page per stream, written by hand so a test controls exactly what the parser has to inflate.
-function handmadePdf(streams) {
+function handmadePdf(streams: { data: Buffer; filter?: string }[]): Uint8Array {
   const pages = streams.map((_, i) => 4 + i * 2)
   const objects = [
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
@@ -146,10 +145,10 @@ function handmadePdf(streams) {
   parts.push(Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`))
   return new Uint8Array(Buffer.concat(parts))
 }
-const textStream = (text) => ({ data: Buffer.from(`BT /F1 1 Tf 10 10 Td (${text}) Tj ET`) })
+const textStream = (text: string) => ({ data: Buffer.from(`BT /F1 1 Tf 10 10 Td (${text}) Tj ET`) })
 // Blanks inflate to nothing a reader would see, and compress about 1000 to 1.
 const MB = 1024 * 1024
-const bombStream = (mb) => ({ data: deflateSync(Buffer.alloc(mb * MB, ' '), { level: 1 }), filter: 'FlateDecode' })
+const bombStream = (mb: number) => ({ data: deflateSync(Buffer.alloc(mb * MB, ' '), { level: 1 }), filter: 'FlateDecode' })
 const BOMB_MB = 600
 const BUDGET_MB = 160
 // pdf.js and what it loads stay in the process after the first worker. On a dev machine with the optional canvas package
@@ -158,13 +157,13 @@ const warmUp = () => extractInWorker(handmadePdf([textStream('x')]))
 // glibc keeps a dead thread's freed memory in its arenas, so rss stays high on a dev machine. The image's musl gives it
 // back at once (measured: 92 MB after each of 8 kills of a 10 GB bomb, under a 2 GB container limit), so only there can
 // a test demand it.
-const returnsFreedMemory = !process.report.getReport().header.glibcVersionRuntime
+const returnsFreedMemory = !(process.report.getReport() as { header: { glibcVersionRuntime?: string } }).header.glibcVersionRuntime
 
 test('a Flate bomb is killed on the memory budget, memory comes back and the file reads as unreadable', async () => {
   await warmUp()
   const bytes = handmadePdf([bombStream(BOMB_MB)])
   assert.ok(bytes.length < 10 * MB, 'small enough for the upload limit')
-  const extract = (b) => extractInWorker(b, { memoryBudgetMb: BUDGET_MB })
+  const extract = (b: Uint8Array) => extractInWorker(b, { memoryBudgetMb: BUDGET_MB })
   const before = process.memoryUsage.rss()
   let peak = before
   const watch = setInterval(() => { peak = Math.max(peak, process.memoryUsage.rss()) }, 10)
@@ -172,7 +171,7 @@ test('a Flate bomb is killed on the memory budget, memory comes back and the fil
   clearInterval(watch)
   assert.ok(peak - before < BOMB_MB * MB, `stopped well before the file was inflated: grew ${Math.round((peak - before) / MB)} MB`)
   if (returnsFreedMemory) assert.ok(process.memoryUsage.rss() - before < BUDGET_MB * MB, 'the buffers went with the worker')
-  const out = await readAttachment(KEY, { getFile: async () => new Response(bytes), extract })
+  const out = await readAttachment(KEY, { getFile: async () => new Response(bytes as BodyInit), extract })
   assert.equal(out.unreadable, 'tệp hỏng hoặc đọc quá lâu')
 })
 
@@ -185,18 +184,18 @@ test('text stops at a million characters: the pages after that are not read', as
   assert.equal(text.length, 1_000_000)
 })
 
-const script = (code) => new URL(`data:text/javascript,${encodeURIComponent(`import { parentPort } from 'node:worker_threads'\n${code}`)}`)
-const answers = (text) => script(`parentPort.postMessage(${JSON.stringify(text)})`)
+const script = (code: string): URL => new URL(`data:text/javascript,${encodeURIComponent(`import { parentPort } from 'node:worker_threads'\n${code}`)}`)
+const answers = (text: string): URL => script(`parentPort.postMessage(${JSON.stringify(text)})`)
 const hangs = script('setInterval(() => {}, 1000)')
 const one = new Uint8Array(1)
 // Under load a worker thread can take seconds to start: any worker that must answer gets this long. Only a worker that
 // hangs on purpose times out, and a test always waits for everything it started, so one failure stays one failure.
 const PATIENT_MS = 15_000
-const drain = (...started) => Promise.allSettled(started.flat())
+const drain = (...started: (Promise<unknown> | Promise<unknown>[])[]) => Promise.allSettled(started.flat())
 
 test('one extraction runs at a time, and the wait does not count against the time limit', async () => {
-  const order = []
-  const track = (name, p) => p.then((v) => { order.push(name); return v }, (e) => { order.push(name); throw e })
+  const order: string[] = []
+  const track = <T>(name: string, p: Promise<T>): Promise<T> => p.then((v) => { order.push(name); return v }, (e) => { order.push(name); throw e })
   const first = track('first', extractInWorker(one, { timeoutMs: 1500, workerUrl: hangs }))
   // Shorter than the first one's whole life: this limit would have passed already if the wait counted.
   const second = track('second', extractInWorker(one, { timeoutMs: 1000, workerUrl: script('setTimeout(() => parentPort.postMessage("hai"), 20)') }))

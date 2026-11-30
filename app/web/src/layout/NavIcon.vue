@@ -2,9 +2,9 @@
 <!-- SPDX-FileCopyrightText: Lucide Contributors (icon data, https://lucide.dev) -->
 <!-- Sidebar nav icons: element data copied from Lucide (ISC license), keyed by Lucide name. An unknown name shows a plain square. -->
 <script lang="ts">
-// @ts-nocheck
-const SQUARE = [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]]
-const ICONS = {
+type IconElement = [string, Record<string, string>]
+const SQUARE: IconElement[] = [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]]
+const ICONS: Record<string, IconElement[]> = {
   'layout-dashboard': [["rect", {"width":"7","height":"9","x":"3","y":"3","rx":"1"}], ["rect", {"width":"7","height":"5","x":"14","y":"3","rx":"1"}], ["rect", {"width":"7","height":"9","x":"14","y":"12","rx":"1"}], ["rect", {"width":"7","height":"5","x":"3","y":"16","rx":"1"}]],
   'puzzle': [["path", {"d":"M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"}]],
   'inbox': [["polyline", {"points":"22 12 16 12 14 15 10 15 8 12 2 12"}], ["path", {"d":"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"}]],
@@ -34,12 +34,11 @@ const ICONS = {
 </script>
 
 <script setup lang="ts">
-// @ts-nocheck
 defineProps({ name: String })
 </script>
 
 <template>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="size-4.25">
-    <component :is="tag" v-for="([tag, attrs], k) in ICONS[name] ?? SQUARE" :key="k" v-bind="attrs" />
+    <component :is="tag" v-for="([tag, attrs], k) in ICONS[name as string] ?? SQUARE" :key="k" v-bind="attrs" />
   </svg>
 </template>

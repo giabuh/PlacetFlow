@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fakeD1 } from './fake-d1.ts'
 import * as q from '../src/worker/db.ts'
+import type { EntryStatus, InsertEntryInput, ReviewAction } from '../src/worker/types.ts'
 
 const user = { id: 101, login: 'tacgia', name: 'Tác giả', avatar_url: null }
-const entry = (over = {}) => ({ id: crypto.randomUUID(), kind: 'plugin', slug: 'mst-check', version: '1.0.0', title: 'Kiểm tra mã số thuế',
+const entry = (over: Partial<InsertEntryInput> = {}): InsertEntryInput => ({ id: crypto.randomUUID(), kind: 'plugin', slug: 'mst-check', version: '1.0.0', title: 'Kiểm tra mã số thuế',
   description: '', tags: ['ke-toan'], search: 'kiem tra ma so thue', content: '{}', sha256: 'a'.repeat(64), needs: null, graphs: null, uploader_id: 101, ...over })
 
 test('insertEntry claims a free name for the uploader and stores a pending entry', async () => {
@@ -14,7 +14,7 @@ test('insertEntry claims a free name for the uploader and stores a pending entry
   const e = entry(); await q.insertEntry(db, e)
   assert.equal(await q.ownerOf(db, 'plugin', 'mst-check'), 101)
   const got = await q.getEntry(db, e.id)
-  assert.equal(got.status, 'pending'); assert.deepEqual(got.tags, ['ke-toan'])
+  assert.equal(got!.status, 'pending'); assert.deepEqual(got!.tags, ['ke-toan'])
 })
 
 test('a second uploader does not take over a claimed name', async () => {
@@ -30,11 +30,11 @@ test('decide + catalog statements commit together or not at all', async () => {
   const at = '2026-11-25T00:00:00.000Z'
   await db.batch([...q.decideStatements(db, { id: e.id, status: 'approved', reason: null, actorId: 101, at, action: 'approve' }),
     q.catalogStatement(db, { index_text: '{}', sig: 'k s', generated_at: at })])
-  assert.equal((await q.getEntry(db, e.id)).status, 'approved')
-  assert.equal((await q.readCatalog(db)).sig, 'k s')
+  assert.equal((await q.getEntry(db, e.id))!.status, 'approved')
+  assert.equal((await q.readCatalog(db))!.sig, 'k s')
   await assert.rejects(db.batch([...q.decideStatements(db, { id: e.id, status: 'revoked', reason: 'Lý do thu hồi', actorId: 101, at, action: 'revoke' }),
     db.prepare('INSERT INTO nope VALUES (1)')]))
-  assert.equal((await q.getEntry(db, e.id)).status, 'approved')
+  assert.equal((await q.getEntry(db, e.id))!.status, 'approved')
 })
 
 test('uploadsSince counts only the user\'s uploads after the time', async () => {
@@ -62,32 +62,32 @@ test('insertEntry writes no entry when the name belongs to someone else', async 
 test('decideStatements acts only on the stated status and logs only when it acted', async () => {
   const db = fakeD1(); await q.upsertUser(db, user)
   const e = entry(); await q.insertEntry(db, e)
-  const d = (status, action) => db.batch(q.decideStatements(db, { id: e.id, status, reason: 'lý do', actorId: 9, at: 't' + action, action }))
+  const d = (status: EntryStatus, action: ReviewAction) => db.batch(q.decideStatements(db, { id: e.id, status, reason: 'lý do', actorId: 9, at: 't' + action, action }))
   assert.equal((await d('revoked', 'revoke'))[0].meta.changes, 0) // pending cannot be revoked
   assert.equal((await d('approved', 'approve'))[0].meta.changes, 1)
   assert.equal((await d('rejected', 'reject'))[0].meta.changes, 0) // approved cannot be rejected
-  assert.deepEqual((await db.prepare('SELECT action FROM log').all()).results.map((r) => r.action), ['approve'])
+  assert.deepEqual((await db.prepare('SELECT action FROM log').all<{ action: string }>()).results.map((r) => r.action), ['approve'])
 })
 
 test('resignStatement logs a resign without an entry; entryByVersion finds one version', async () => {
   const db = fakeD1(); await q.upsertUser(db, user)
   await db.batch([q.resignStatement(db, 9, 't')])
-  assert.deepEqual({ ...(await db.prepare('SELECT action, entry_id FROM log').first()) }, { action: 'resign', entry_id: null })
+  assert.deepEqual({ ...(await db.prepare('SELECT action, entry_id FROM log').first<{ action: string; entry_id: string | null }>()) }, { action: 'resign', entry_id: null })
   const e = entry(); await q.insertEntry(db, e)
-  assert.equal((await q.entryByVersion(db, 'plugin', 'mst-check', '1.0.0')).id, e.id)
+  assert.equal((await q.entryByVersion(db, 'plugin', 'mst-check', '1.0.0'))!.id, e.id)
   assert.equal(await q.entryByVersion(db, 'plugin', 'mst-check', '9.9.9'), null)
 })
 
 test('catalogStatement with a guard writes only when the decision applied, first insert included', async () => {
   const db = fakeD1(); await q.upsertUser(db, user)
   const e = entry(); await q.insertEntry(db, e)
-  const c = { index_text: '{}', sig: 's', generated_at: 'g' }, guard = { id: e.id, status: 'approved', at: 't' }
+  const c = { index_text: '{}', sig: 's', generated_at: 'g' }, guard = { id: e.id, status: 'approved' as EntryStatus, at: 't' }
   const lost = await db.batch([...q.decideStatements(db, { id: e.id, status: 'revoked', actorId: 9, at: 't', action: 'revoke', reason: 'lý do' }), q.catalogStatement(db, c, null, guard)])
   assert.deepEqual(lost.map((r) => r.meta.changes), [0, 0, 0])
   assert.equal(await q.readCatalog(db), null)
   const won = await db.batch([...q.decideStatements(db, { id: e.id, status: 'approved', actorId: 9, at: 't', action: 'approve' }), q.catalogStatement(db, c, null, guard)])
   assert.equal(won[2].meta.changes, 1)
-  assert.equal((await q.readCatalog(db)).sig, 's')
+  assert.equal((await q.readCatalog(db))!.sig, 's')
 })
 
 test('latestDecided orders by decision time and listEntries carries the author login', async () => {
@@ -123,6 +123,6 @@ test('deleteOwnEntry deletes pending/rejected entries, logs withdraw, and releas
   const [delSole] = await q.deleteOwnEntry(db, { id: sole.id, uploaderId: 101, kind: 'plugin', slug: 'chi-mot-ban', at: 't2' })
   assert.equal(delSole.meta.changes, 1)
   assert.equal(await q.ownerOf(db, 'plugin', 'chi-mot-ban'), null)
-  const logs = (await db.prepare("SELECT action, entry_id FROM log WHERE action = 'withdraw' ORDER BY id").all()).results
+  const logs = (await db.prepare("SELECT action, entry_id FROM log WHERE action = 'withdraw' ORDER BY id").all<{ action: string; entry_id: string }>()).results
   assert.deepEqual(logs.map((r) => r.entry_id), [v2.id, sole.id])
 })

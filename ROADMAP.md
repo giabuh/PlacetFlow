@@ -12,7 +12,7 @@ Tài liệu này tổng hợp những gì PlacetFlow đã hoàn thành ở bản
   - **Quy chế nối luật, Khung vẽ BPMN/DMN & Vướng mắc:** biên dịch trực tiếp ra BPMN 2.0 / DMN 1.3 không khóa chân, **Chạy thử** tại chỗ, gom lý do bị trả lại thành đề xuất sửa luật (người quản trị duyệt triển khai).
   - **Trợ lý AI *Human-in-the-loop*:** lớp kiểm chéo số liệu chống bịa, soạn/sửa bản nháp nhiều lượt, duyệt nhanh 3 trạng thái, tùy chọn tách riêng Claude Haiku cho Trợ lý web, và nhắc người duyệt quá hạn qua Mattermost.
 - **Tầng 3 — Mở rộng cắm–rút:** Gói ngành (`app/goi/` cho Doanh nghiệp mẫu, Trường đại học, và bản sạch `--sach`) cùng **Plugin ngoài lõi** (`mst-check`, `pluginBroker`, danh mục ký số **Ed25519**).
-- **Kỷ luật mã nguồn mở:** tuân thủ **REUSE 3.3**, 14 tài liệu [ADR](docs/adr/), `third-party.mjs --check`, bộ đo AI *holdout* công khai và kiểm thử tự động trong CI.
+- **Kỷ luật mã nguồn mở:** tuân thủ **REUSE 3.3**, 14 tài liệu [ADR](docs/adr/), `third-party.mts --check`, bộ đo AI *holdout* công khai và kiểm thử tự động trong CI.
 
 ## Ngắn hạn (sau OLP 2026 — `v1.2+`)
 

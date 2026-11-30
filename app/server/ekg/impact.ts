@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // What happens if this request is approved (spec B6): factors in four dimensions, each with its numbers and the graph path
 // that proves it. The level is the highest factor (no weighted sum, so "why Cao?" always points at one factor). Pure: the
 // request's facts, the graph slice around it, who is looking and today's date in, the same answer out. Spec 2 adds an asset another department holds from the vendor and a key value the departments record differently.
@@ -7,65 +6,87 @@ import { T } from './thresholds.ts'
 import { CONCEPT_LABEL, foldName } from './concepts.ts'
 import { highest, vnd, pct, day, month } from './format.ts'
 import { daysBetween, addDays } from './dates.ts'
+import type {
+  ConflictSideInput,
+  ConflictSides,
+  ImpactBudget,
+  ImpactComputed,
+  ImpactDimension,
+  ImpactFactor,
+  ImpactGraph,
+  ImpactGraphEdge,
+  ImpactGraphNode,
+  ImpactLevel,
+  ImpactPathStep,
+  ImpactSlice,
+  RequestFacts,
+  SliceContact,
+  SlicePeer,
+} from './types.ts'
 
-const DIMENSIONS = ['budget', 'precedent', 'anomaly', 'knockon']
-const RANK = { thap: 0, 'trung-binh': 1, cao: 2, 'nghiem-trong': 3 }
-export const VIA = { phone: 'số điện thoại', email: 'email', bankAccount: 'số tài khoản' }
+const DIMENSIONS: ImpactDimension[] = ['budget', 'precedent', 'anomaly', 'knockon']
+const RANK: Record<ImpactLevel, number> = { thap: 0, 'trung-binh': 1, cao: 2, 'nghiem-trong': 3 }
+export const VIA: Record<string, string> = { phone: 'số điện thoại', email: 'email', bankAccount: 'số tài khoản' }
 
-export function conflictSides(c) {
+export function conflictSides(c: ConflictSideInput): ConflictSides {
   const same = Boolean(c.master && c.master === c.deviating)
   const named = Boolean(c.masterSource && c.deviatingSource && c.masterSource !== c.deviatingSource)
   if (!same) return { same: false, between: `${c.master} và ${c.deviating}`, fact: `${c.master} ≠ ${c.deviating}` }
   const pair = named ? ` (“${c.masterSource}” và “${c.deviatingSource}”)` : ''
   return { same: true, between: `hai nguồn của ${c.master}${pair}`, fact: named ? `${c.masterSource} ≠ ${c.deviatingSource}` : `hai nguồn của ${c.master}` }
 }
-const STATUS = { pending: 'đang chờ', approved: 'đã duyệt', rejected: 'bị từ chối', returned: 'phải bổ sung', other: 'không thành' }
-const sum = (list) => list.reduce((s, p) => s + p.props.amount, 0)
-const median = (xs) => {
+const STATUS: Record<string, string> = { pending: 'đang chờ', approved: 'đã duyệt', rejected: 'bị từ chối', returned: 'phải bổ sung', other: 'không thành' }
+const sum = (list: SlicePeer[]): number => list.reduce((s, p) => s + p.props.amount, 0)
+const median = (xs: number[]): number => {
   const s = [...xs].sort((a, b) => a - b)
   const m = Math.floor(s.length / 2)
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 // Nearest rank: the smallest value with at least q of the values at or below it.
-const percentile = (xs, q) => [...xs].sort((a, b) => a - b)[Math.ceil(q * xs.length) - 1]
-const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+const percentile = (xs: number[], q: number): number => [...xs].sort((a, b) => a - b)[Math.ceil(q * xs.length) - 1]
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 // date falls in the `days` days that end on (and include) `end`
-const within = (date, end, days) => Boolean(date) && daysBetween(date, end) >= 0 && daysBetween(date, end) < days
-const close = (a, b) => a / b >= T.ratioLow && a / b <= T.ratioHigh
-const kindOf = (key) => key.split(':')[0]
+const within = (date: string | null | undefined, end: string, days: number): boolean => Boolean(date) && daysBetween(date!, end) >= 0 && daysBetween(date!, end) < days
+const close = (a: number, b: number): boolean => a / b >= T.ratioLow && a / b <= T.ratioHigh
+const kindOf = (key: string): string => key.split(':')[0]
 // A record's key and label carry its key column's value (a phone number when that column is left unmapped): a contact record
 // leaves the server named by its source (the "nhan" before ": <id>" in its label) and keyed by its view and place only.
-const maskedContacts = (contacts) => contacts.map((c, i) => {
+const maskedContacts = (contacts: SliceContact[]): Array<SliceContact & { record: { key: string; label: string } }> => contacts.map((c, i) => {
   const [, view] = c.record.key.split(':')
   const id = c.record.key.slice(`Record:${view}:`.length)
   const source = c.record.label?.endsWith(`: ${id}`) ? c.record.label.slice(0, -id.length - 2) : view
   return { ...c, record: { key: `Record:${view}:lien-he-${i + 1}`, label: source } }
 })
 
-function topReasons(requests) {
-  const count = new Map()
+function topReasons(requests: SlicePeer[]): string[] {
+  const count = new Map<string, number>()
   for (const p of requests) for (const r of p.props.reasons ?? []) count.set(r, (count.get(r) ?? 0) + 1)
   return [...count].sort((a, b) => b[1] - a[1] || cmp(a[0], b[0])).slice(0, 2).map(([r]) => r)
 }
 
-export function impactOf({ request: r, slice, viewer, today }) {
+export function impactOf({ request: r, slice, viewer, today }: {
+  request: RequestFacts
+  slice: ImpactSlice
+  viewer: { username?: string | null }
+  today: string
+}): ImpactComputed {
   const peers = slice.peers ?? []
   const contacts = maskedContacts(slice.contacts ?? [])
-  const factors = []
-  const add = (code, dimension, level, text, facts, path, related = []) => factors.push({ code, dimension, level, text, facts, path, related })
-  const here = { node: r.key, label: 'Hồ sơ này' }
+  const factors: ImpactFactor[] = []
+  const add = (code: string, dimension: ImpactDimension, level: ImpactLevel | null, text: string, facts: Record<string, unknown>, path: ImpactPathStep[], related: string[] = []): number => factors.push({ code, dimension, level, text, facts, path, related })
+  const here: ImpactPathStep = { node: r.key, label: 'Hồ sơ này' }
   // A limit of 0 is no budget: a share of it would read "Infinity%". The head's threshold on it still holds.
-  const b = slice.budget?.props.limit > 0 ? slice.budget : null
-  const head = slice.budget?.props.headThreshold > 0 ? slice.budget.props.headThreshold : null
+  const b = slice.budget?.props.limit! > 0 ? slice.budget : null
+  const head = slice.budget?.props.headThreshold! > 0 ? slice.budget!.props.headThreshold : null
   const vendorKey = slice.vendor?.key ?? (r.vendorTaxCode ? `Vendor:mst:${r.vendorTaxCode}` : null)
   const vendorName = slice.vendor?.label ?? (r.vendorTaxCode ? `nhà cung cấp mã số thuế ${r.vendorTaxCode}` : null)
-  const atVendor = vendorKey ? [{ edge: 'pays' }, { node: vendorKey, label: vendorName }] : []
+  const atVendor: ImpactPathStep[] = vendorKey ? [{ edge: 'pays' }, { node: vendorKey, label: vendorName! }] : []
   const unitName = slice.unit?.label ?? r.unit
   // Same kind of spending: the same category, or the same process when the process has no category field.
-  const sameKind = (p) => (r.category ? p.props.category === r.category : p.props.process === r.process)
+  const sameKind = (p: SlicePeer): boolean => (r.category ? p.props.category === r.category : p.props.process === r.process)
 
   // Budget, and what approving leaves for the requests already waiting on it.
-  let budget = null
+  let budget: ImpactBudget | null = null
   if (!b) {
     add('budget.none', 'budget', null, `${unitName} chưa có định mức năm ${r.year}: chưa đủ dữ liệu về ngân sách.`, { unit: r.unit, year: r.year },
       [here, { fact: 'không có định mức' }])
@@ -83,8 +104,8 @@ export function impactOf({ request: r, slice, viewer, today }) {
     const yearEnd = `${r.year}-12-31`
     const runOut = remaining <= 0 ? today : burn > 0 ? addDays(today, Math.floor(remaining / (burn / T.burnDays))) : null
     budget = { limit, approved, pending, amount: r.amount, remaining, runOut, yearEnd }
-    const atBudget = [here, { edge: 'chargedTo' }, { node: b.key, label: b.label }]
-    const usage = used < T.usage.medium ? 'thap' : used < T.usage.high ? 'trung-binh' : used <= T.usage.over ? 'cao' : 'nghiem-trong'
+    const atBudget: ImpactPathStep[] = [here, { edge: 'chargedTo' }, { node: b.key, label: b.label }]
+    const usage: ImpactLevel = used < T.usage.medium ? 'thap' : used < T.usage.high ? 'trung-binh' : used <= T.usage.over ? 'cao' : 'nghiem-trong'
     add('budget.usage', 'budget', usage, `Nếu duyệt, ${b.label} đã dùng ${pct(used)} (${vnd(after)} trên ${vnd(limit)}, gồm ${vnd(pending)} đang chờ duyệt).`,
       { approved, pending, amount: r.amount, limit, used: Math.floor(used * 100 + 1e-9) }, [...atBudget, { fact: `đã dùng ${pct(used)}` }])
     if (remaining > 0 && runOut && runOut < yearEnd && daysBetween(runOut, yearEnd) > T.runOutMarginDays) {
@@ -100,19 +121,19 @@ export function impactOf({ request: r, slice, viewer, today }) {
 
   if (head && r.amount >= T.nearThreshold * head && r.amount < head) {
     add('budget.nearThreshold', 'budget', 'trung-binh', `Số tiền ${vnd(r.amount)} sát ngưỡng thẩm quyền của trưởng đơn vị (${vnd(head)}).`,
-      { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget.key, label: slice.budget.label }, { fact: `ngưỡng ${vnd(head)}` }])
+      { amount: r.amount, headThreshold: head }, [here, { edge: 'chargedTo' }, { node: slice.budget!.key, label: slice.budget!.label }, { fact: `ngưỡng ${vnd(head)}` }])
   }
 
   // Precedent: the same kind, the same unit or vendor, a close amount, decided in the 12 months before.
   const decided = peers.filter((p) => p.props.status !== 'pending' && sameKind(p) && within(p.props.submittedAt, r.submittedAt, T.precedentDays))
   const similar = decided.filter((p) => (p.props.unit === r.unit || (vendorKey && p.props.vendor === vendorKey)) && close(p.props.amount, r.amount))
-    .map((p) => ({ p, shared: (p.props.unit === r.unit) + (Boolean(vendorKey) && p.props.vendor === vendorKey) + (p.props.process === r.process),
+    .map((p) => ({ p, shared: ((p.props.unit === r.unit) as unknown as number) + ((Boolean(vendorKey) && p.props.vendor === vendorKey) as unknown as number) + ((p.props.process === r.process) as unknown as number),
       gap: Math.abs(Math.log(p.props.amount / r.amount)) }))
     .sort((a, c) => c.shared - a.shared || a.gap - c.gap || cmp(c.p.props.submittedAt, a.p.props.submittedAt) || cmp(a.p.key, c.p.key))
     .map((x) => x.p)
   const top = similar.slice(0, T.topSimilar).map((p) => p.key)
-  const kindNode = r.category ? { node: `Category:${r.category}`, label: slice.category?.label ?? r.category } : { node: `Process:${r.process}`, label: r.process }
-  const atKind = (fact) => [here, { edge: r.category ? 'inCategory' : 'ofProcess' }, kindNode, { fact }]
+  const kindNode: ImpactPathStep = r.category ? { node: `Category:${r.category}`, label: slice.category?.label ?? r.category } : { node: `Process:${r.process}`, label: r.process }
+  const atKind = (fact: string): ImpactPathStep[] => [here, { edge: r.category ? 'inCategory' : 'ofProcess' }, kindNode, { fact }]
   if (similar.length < T.minSimilar) {
     add('precedent.insufficient', 'precedent', null, `Chỉ có ${similar.length} đề nghị tương tự trong 12 tháng: chưa đủ tiền lệ.`, { similar: similar.length },
       atKind(`${similar.length} đề nghị tương tự`), top)
@@ -158,7 +179,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
     const who = c.person?.props?.username ?? null
     const personal = who !== null && (who === viewer.username || who === r.submitter)
     const whom = who !== null && who === viewer.username ? 'chính bạn'
-      : who !== null && who === r.submitter ? `người gửi ${c.person.label}`
+      : who !== null && who === r.submitter ? `người gửi ${c.person!.label}`
       : c.person ? `nhân viên ${c.person.label}${c.person.unitLabel ? ` (${c.person.unitLabel})` : ''}` : `một hồ sơ liên hệ của Phòng Nhân sự (${c.record.label})`
     add('anomaly.sharedContact', 'anomaly', personal ? 'nghiem-trong' : 'cao', `${vendorName} có cùng ${VIA[c.via] ?? c.via} (…${c.tail}) với ${whom}. Cần kiểm tra, chưa phải kết luận sai phạm.`,
       { via: c.via, tail: c.tail }, [here, ...atVendor, { edge: 'sharesContact' }, { node: c.record.key, label: c.record.label },
@@ -187,7 +208,7 @@ export function impactOf({ request: r, slice, viewer, today }) {
   }
   // Spec 2: a key value the vendor's records disagree on across departments; the values never leave the server.
   for (const c of slice.conflicts ?? []) {
-    const what = CONCEPT_LABEL[c.concept] ?? c.concept
+    const what = (CONCEPT_LABEL as Record<string, string>)[c.concept] ?? c.concept
     const sides = c.master && c.deviating ? conflictSides(c) : null
     const text = sides
       ? `${what} của ${vendorName} khác nhau giữa ${sides.between}; ${c.deviating} ${c.state === 'cho-kiem-tra' ? 'đã báo sửa, lần đồng bộ sau sẽ kiểm tra lại' : 'đang được giao xử lý'}.`
@@ -207,53 +228,53 @@ export function impactOf({ request: r, slice, viewer, today }) {
         && daysBetween(p.props.submittedAt, q.props.submittedAt) >= R.gapMin && daysBetween(p.props.submittedAt, q.props.submittedAt) <= R.gapMax)
         .sort((a, c) => cmp(a.props.submittedAt, c.props.submittedAt) || cmp(a.key, c.key))[0]
       return next ? { p, q: next, ratio: next.props.amount / p.props.amount, gap: daysBetween(p.props.submittedAt, next.props.submittedAt) } : null
-    }).filter(Boolean)
+    }).filter(Boolean) as Array<{ p: SlicePeer; q: SlicePeer; ratio: number; gap: number }>
     if (past.length >= R.minPast && pairs.length / past.length >= R.minShare) {
       const ratio = median(pairs.map((x) => x.ratio))
       const gap = Math.round(median(pairs.map((x) => x.gap)))
       const expected = Math.round(ratio * r.amount)
       const when = addDays(r.submittedAt, gap)
-      const against = (slice.nextBudget?.props.limit > 0 ? slice.nextBudget : null) ?? b
+      const against = (slice.nextBudget?.props.limit! > 0 ? slice.nextBudget : null) ?? b
       const share = against ? expected / against.props.limit : null
-      const level = share === null ? null : share < R.low ? 'thap' : share < R.high ? 'trung-binh' : 'cao'
-      add('knockon.recurring', 'knockon', level, `${pairs.length}/${past.length} khoản chi cùng loại cho ${vendorName} trước đây có khoản tiếp theo sau khoảng ${Math.round(gap / 30)} tháng, bằng ${pct(ratio)} khoản trước: dự kiến khoảng ${vnd(expected)} vào khoảng ${month(when)}${against ? `, bằng ${pct(share)} ${against.label}` : ''}.`,
+      const level: ImpactLevel | null = share === null ? null : share < R.low ? 'thap' : share < R.high ? 'trung-binh' : 'cao'
+      add('knockon.recurring', 'knockon', level, `${pairs.length}/${past.length} khoản chi cùng loại cho ${vendorName} trước đây có khoản tiếp theo sau khoảng ${Math.round(gap / 30)} tháng, bằng ${pct(ratio)} khoản trước: dự kiến khoảng ${vnd(expected)} vào khoảng ${month(when)}${against ? `, bằng ${pct(share!)} ${against.label}` : ''}.`,
         { past: past.length, followed: pairs.length, ratio, expected, when, share }, [here, ...atVendor, { fact: `dự kiến ${vnd(expected)} vào ${month(when)}` }],
         pairs.flatMap((x) => [x.p.key, x.q.key]))
     }
   }
 
-  factors.sort((a, c) => (RANK[c.level] ?? -1) - (RANK[a.level] ?? -1) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
-  return { level: highest(factors.map((f) => f.level)), factors, budget, price, graph: graphOf(r, { ...slice, contacts }, factors, vendorKey, vendorName) }
+  factors.sort((a, c) => (RANK[c.level!] ?? -1) - (RANK[a.level!] ?? -1) || DIMENSIONS.indexOf(a.dimension) - DIMENSIONS.indexOf(c.dimension))
+  return { level: highest(factors.map((f) => f.level)) as ImpactLevel | null, factors, budget, price, graph: graphOf(r, { ...slice, contacts }, factors, vendorKey, vendorName) }
 }
 
 // The panel's small graph: the request in the middle, what it touches around it, then the records and precedents behind
 // those; at most T.graphNodes nodes. Every node says where it comes from; node props never leave the server.
-function graphOf(r, slice, factors, vendorKey, vendorName) {
-  const nodes = new Map()
-  const edges = []
-  const put = (key, label, ring, from, facts = '') => {
+function graphOf(r: RequestFacts, slice: ImpactSlice, factors: ImpactFactor[], vendorKey: string | null, vendorName: string | null): ImpactGraph {
+  const nodes = new Map<string, ImpactGraphNode>()
+  const edges: ImpactGraphEdge[] = []
+  const put = (key: string | null | undefined, label: string, ring: number, from: string, facts = ''): void => {
     if (key && !nodes.has(key) && nodes.size < T.graphNodes) nodes.set(key, { id: key, label, kind: kindOf(key), ring, from, facts })
   }
-  const link = (source, target, kind) => {
-    if (nodes.has(source) && nodes.has(target) && !edges.some((e) => e.source === source && e.target === target && e.kind === kind)) edges.push({ source, target, kind })
+  const link = (source: string | null | undefined, target: string | null | undefined, kind: string): void => {
+    if (nodes.has(source!) && nodes.has(target!) && !edges.some((e) => e.source === source && e.target === target && e.kind === kind)) edges.push({ source, target, kind } as ImpactGraphEdge)
   }
   put(r.key, r.label || 'Hồ sơ này', 0, 'Hồ sơ đang duyệt', `${vnd(r.amount)} · ${day(r.submittedAt)}`)
   // A budget with a limit of 0 is drawn only when a factor points at it (the head's threshold), and then without a limit.
   const limit = slice.budget?.props.limit
-  if (slice.budget && (limit > 0 || factors.some((f) => f.path.some((s) => s.node === slice.budget.key)))) {
-    put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', limit > 0 ? `Hạn mức ${vnd(limit)}` : `Ngưỡng của trưởng đơn vị ${vnd(slice.budget.props.headThreshold)}`)
+  if (slice.budget && (limit! > 0 || factors.some((f) => f.path.some((s) => (s as { node?: string }).node === slice.budget!.key)))) {
+    put(slice.budget.key, slice.budget.label, 1, 'Tài chính · tc_dinh_muc', limit! > 0 ? `Hạn mức ${vnd(limit!)}` : `Ngưỡng của trưởng đơn vị ${vnd(slice.budget.props.headThreshold)}`)
     link(r.key, slice.budget.key, 'chargedTo')
   }
   // The unit hangs off the budget node: without that node it would float unlinked.
-  if (slice.unit && nodes.has(slice.budget?.key)) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); link(slice.budget.key, slice.unit.key, 'ofUnit') }
+  if (slice.unit && nodes.has(slice.budget?.key!)) { put(slice.unit.key, slice.unit.label, 1, 'Nhân sự · ns_don_vi'); link(slice.budget!.key, slice.unit.key, 'ofUnit') }
   if (slice.submitter) { put(slice.submitter.key, slice.submitter.label, 1, 'Nhân sự · ns_can_bo'); link(r.key, slice.submitter.key, 'submittedBy') }
   if (slice.category) { put(slice.category.key, slice.category.label, 1, 'Kế toán · danh mục loại chi'); link(r.key, slice.category.key, 'inCategory') }
   if (vendorKey) {
-    put(vendorKey, vendorName, 1, slice.vendor ? `Hợp nhất từ ${(slice.vendorRecords ?? []).length} hồ sơ của các phòng ban` : 'Chưa có trong hồ sơ nhà cung cấp')
+    put(vendorKey, vendorName!, 1, slice.vendor ? `Hợp nhất từ ${(slice.vendorRecords ?? []).length} hồ sơ của các phòng ban` : 'Chưa có trong hồ sơ nhà cung cấp')
     link(r.key, vendorKey, 'pays')
   }
   for (const c of slice.contacts ?? []) {
-    put(c.record.key, c.record.label, 2, `Nhân sự · liên hệ cá nhân (…${c.tail})`)
+    put(c.record.key, c.record.label!, 2, `Nhân sự · liên hệ cá nhân (…${c.tail})`)
     link(vendorKey, c.record.key, 'sharesContact')
     if (c.person) { put(c.person.key, c.person.label, 2, 'Nhân sự · ns_can_bo', c.person.unitLabel ?? ''); link(c.record.key, c.person.key, 'sameAs') }
   }
@@ -270,7 +291,7 @@ function graphOf(r, slice, factors, vendorKey, vendorName) {
     put(p.key, p.label, 2, p.key.startsWith('Request:import:') ? `Tài chính · sổ chi cũ · ${p.key.slice('Request:import:'.length)}` : 'Quy trình',
       `${vnd(p.props.amount)} · ${day(p.props.submittedAt)} · ${STATUS[p.props.status] ?? ''}`)
     if (vendorKey && p.props.vendor === vendorKey) link(p.key, vendorKey, 'pays')
-    else if (nodes.has(slice.budget?.key) && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget.key, 'chargedTo')
+    else if (nodes.has(slice.budget?.key!) && p.props.unit === r.unit && p.props.year === r.year) link(p.key, slice.budget!.key, 'chargedTo')
     else if (slice.category && p.props.category === r.category) link(p.key, slice.category.key, 'inCategory')
   }
   for (const rec of slice.vendorRecords ?? []) {

@@ -1,49 +1,64 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { HttpError } from '../../errors.ts'
 import { checkResult, inputsFor, resultVariables } from '../broker.ts'
+import type { PluginAcquireResponse, PluginDecl, PluginManifest, PluginRow, PluginRunRow } from '../types.ts'
 
-const GOOD = JSON.parse(readFileSync(new URL('./fixtures/mst-check.json', import.meta.url), 'utf8'))
-const OTHER = { ...GOOD, id: 'other', title: 'Khác' }
-const row = (manifest = GOOD, enabled = true) => ({ id: manifest.id, version: manifest.version, manifest, enabled })
-const DECL = { task: 'plugin1', plugin: 'mst-check', major: 1, config: { allowBranch: 'yes', secretCfg: 'x' }, inputs: { taxCode: 'mst', hidden: 'soTien' } }
+const GOOD = JSON.parse(readFileSync(new URL('./fixtures/mst-check.json', import.meta.url), 'utf8')) as PluginManifest
+const OTHER: PluginManifest = { ...GOOD, id: 'other', title: 'Khác' }
+const row = (manifest: PluginManifest = GOOD, enabled = true): PluginRow => ({ id: manifest.id, version: manifest.version, manifest, enabled })
+const DECL: PluginDecl = { task: 'plugin1', plugin: 'mst-check', major: 1, config: { allowBranch: 'yes', secretCfg: 'x' }, inputs: { taxCode: 'mst', hidden: 'soTien' } }
 const VARS = [{ name: 'initiator', value: 'a.nguyen' }, { name: 'soTien', value: 5000 }, { name: 'mst', value: '0300588569' }]
-const JOB = { id: 'job1', processInstanceId: 'pi-1', processDefinitionId: 'def:1:1', elementId: 'plugin1', retries: 3 }
+type FakeJob = { id: string; processInstanceId: string; processDefinitionId: string; elementId: string; retries: number; lockOwner?: string }
+const JOB: FakeJob = { id: 'job1', processInstanceId: 'pi-1', processDefinitionId: 'def:1:1', elementId: 'plugin1', retries: 3 }
 
-async function harness(t, { plugins = [row()], pluginId = 'mst-check', jobs = [JOB], locked: preLocked = [], declOf, failLog, flowableError, lookupError, varsError } = {}) {
+type HarnessOpts = {
+  plugins?: PluginRow[]
+  pluginId?: string
+  jobs?: FakeJob[]
+  locked?: FakeJob[]
+  declOf?: (svc: string, defId: string, elId: string) => Promise<PluginDecl | null>
+  failLog?: boolean
+  flowableError?: boolean
+  lookupError?: boolean
+  varsError?: boolean
+}
+
+async function harness(t: TestContext, { plugins = [row()], pluginId = 'mst-check', jobs = [JOB], locked: preLocked = [], declOf, failLog, flowableError, lookupError, varsError }: HarnessOpts = {}) {
   const table = new Map(plugins.map((r) => [r.id, r]))
-  const calls = []
-  const runs = []
+  const calls: Array<{ path: string; body: Record<string, unknown> | undefined }> = []
+  const runs: PluginRunRow[] = []
   const queue = [...jobs]
   // what Flowable holds: jobs locked by a worker, readable by id
   const locked = new Map(preLocked.map((j) => [j.id, j]))
-  const gw = async (_t, path, opts = {}) => {
-    calls.push({ path, body: opts.body })
-    if (path.startsWith('/data/plugin_run')) { if (failLog) throw new Error('db down'); runs.push(opts.body); return null }
-    if (path.startsWith('/data/plugin?id=eq.')) { const r = table.get(decodeURIComponent(path.split('eq.')[1])); return r ? [r] : [] }
-    if (path === '/workflow-jobs/acquire/jobs') return queue.splice(0, 1).map((j) => (locked.set(j.id, { ...j, lockOwner: opts.body.workerId }), j))
+  const gw = async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
+    calls.push({ path, body: opts.body as Record<string, unknown> | undefined })
+    if (path.startsWith('/data/plugin_run')) { if (failLog) throw new Error('db down'); runs.push(opts.body as PluginRunRow); return null as T }
+    if (path.startsWith('/data/plugin?id=eq.')) { const r = table.get(decodeURIComponent(path.split('eq.')[1])); return r ? [r] as T : [] as T }
+    if (path === '/workflow-jobs/acquire/jobs') return queue.splice(0, 1).map((j) => (locked.set(j.id, { ...j, lockOwner: (opts.body as { workerId: string }).workerId }), j)) as T
     if (path.startsWith('/workflow-jobs/jobs/') && lookupError) throw new HttpError(502, 'flowable down')
-    if (path.startsWith('/workflow-jobs/jobs/')) { const j = locked.get(path.split('/').pop()); if (!j) throw new HttpError(404, 'x'); return j }
-    if (path.startsWith('/workflow/runtime/process-instances/')) { if (varsError) throw new Error('vars down'); return VARS }
-    if (/\/workflow-jobs\/acquire\/jobs\/[^/]+\/(complete|fail)$/.test(path)) { if (flowableError) throw Object.assign(new Error('flowable'), { status: 502 }); locked.delete(path.split('/').at(-2)); return null }
+    if (path.startsWith('/workflow-jobs/jobs/')) { const j = locked.get(path.split('/').pop()!); if (!j) throw new HttpError(404, 'x'); return j as T }
+    if (path.startsWith('/workflow/runtime/process-instances/')) { if (varsError) throw new Error('vars down'); return VARS as T }
+    if (/\/workflow-jobs\/acquire\/jobs\/[^/]+\/(complete|fail)$/.test(path)) { if (flowableError) throw Object.assign(new Error('flowable'), { status: 502 }); locked.delete(path.split('/').at(-2)!); return null as T }
     throw new Error(`Unexpected gateway request: ${path}`)
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', verifyUser: async () => { throw new HttpError(403, 'Tài khoản người dùng') },
     verifyPlugin: async (h) => { if (h !== 'Bearer t') throw new HttpError(403, 'Chỉ plugin mới được gọi API này'); return { pluginId, clientId: `plugin-${pluginId}`, token: 'x' } },
     declOf: declOf ?? (async () => DECL) })
   t.after(() => app.close())
-  const post = (url, payload, headers = { authorization: 'Bearer t' }) => app.inject({ method: 'POST', url, headers, payload })
+  const post = (url: string, payload?: string | object | Buffer, headers: Record<string, string> = { authorization: 'Bearer t' }) => app.inject({ method: 'POST', url, headers, payload })
   const flowable = () => calls.filter((c) => c.path.startsWith('/workflow-jobs') || c.path.startsWith('/workflow/'))
   return { post, calls, runs, flowable, app, table }
 }
 const OK = { port: 'valid', writes: { normalized: '0300588569' } }
 
 test('a disabled, unknown or empty plugin id is refused and Flowable is never called', async (t) => {
-  for (const [plugins, pluginId] of [[[row(GOOD, false)], 'mst-check'], [[], 'mst-check'], [[row()], '']]) {
+  for (const [plugins, pluginId] of [[[row(GOOD, false)], 'mst-check'], [[], 'mst-check'], [[row()], '']] as [PluginRow[], string][]) {
     const { post, flowable } = await harness(t, { plugins, pluginId })
     for (const url of ['/api/plugin/jobs/acquire', '/api/plugin/jobs/j/complete', '/api/plugin/jobs/j/fail']) assert.equal((await post(url, OK)).statusCode, 403)
     assert.deepEqual(flowable(), [])
@@ -60,7 +75,7 @@ test('acquire asks for the plugin topic only and returns just the bound inputs a
   const { post, calls } = await harness(t)
   const res = await post('/api/plugin/jobs/acquire', {})
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(calls.find((c) => c.path === '/workflow-jobs/acquire/jobs').body, { topic: 'plugin.mst-check.v1', workerId: 'plugin-mst-check', lockDuration: 'PT5M', numberOfTasks: 1 })
+  assert.deepEqual(calls.find((c) => c.path === '/workflow-jobs/acquire/jobs')!.body, { topic: 'plugin.mst-check.v1', workerId: 'plugin-mst-check', lockDuration: 'PT5M', numberOfTasks: 1 })
   // soTien is bound by the declaration but not declared in reads, secretCfg is not declared in config: neither leaves the BFF.
   assert.deepEqual(res.json(), { jobs: [{ jobId: 'job1', config: { allowBranch: 'yes' }, inputs: { taxCode: '0300588569' } }] })
   const text = res.body
@@ -75,8 +90,8 @@ test('no job gives an empty list', async (t) => {
 test('a declaration that does not match the plugin fails the job and hands out nothing', async (t) => {
   const { post, calls, runs } = await harness(t, { declOf: async () => ({ ...DECL, plugin: 'other' }) })
   assert.deepEqual((await post('/api/plugin/jobs/acquire', {})).json(), { jobs: [] })
-  const f = calls.find((c) => c.path.endsWith('/job1/fail'))
-  assert.equal(f.body.retries, 2)
+  const f = calls.find((c) => c.path.endsWith('/job1/fail'))!
+  assert.equal(f.body!.retries, 2)
   assert.equal(runs[0].outcome, 'failed')
 })
 
@@ -86,7 +101,7 @@ test('complete: Flowable gets the typed result variables, a done run is logged',
   const res = await post('/api/plugin/jobs/job1/complete', OK)
   assert.equal(res.statusCode, 200)
   assert.deepEqual(res.json(), { ok: true })
-  assert.deepEqual(calls.find((c) => c.path === '/workflow-jobs/acquire/jobs/job1/complete').body, { workerId: 'plugin-mst-check', variables: [
+  assert.deepEqual(calls.find((c) => c.path === '/workflow-jobs/acquire/jobs/job1/complete')!.body, { workerId: 'plugin-mst-check', variables: [
     { name: 'pl_plugin1_port', type: 'string', value: 'valid' }, { name: 'pl_plugin1_normalized', type: 'string', value: '0300588569' }] })
   assert.equal(runs.length, 1)
   assert.deepEqual({ o: runs[0].outcome, p: runs[0].port, i: runs[0].inputs, id: runs[0].plugin_id }, { o: 'done', p: 'valid', i: { taxCode: '0300588569' }, id: 'mst-check' })
@@ -131,14 +146,14 @@ test('an invalid result is 400, fails the job with the reason and logs rejected'
     const res = await post('/api/plugin/jobs/job1/complete', body)
     assert.equal(res.statusCode, 400, JSON.stringify(body))
     assert.ok(!calls.some((c) => c.path.endsWith('/job1/complete')))
-    const f = calls.find((c) => c.path.endsWith('/job1/fail'))
-    assert.deepEqual({ w: f.body.workerId, r: f.body.retries, t: f.body.retryTimeout, m: f.body.errorMessage }, { w: 'plugin-mst-check', r: 2, t: 'PT1M', m: res.json().message })
+    const f = calls.find((c) => c.path.endsWith('/job1/fail'))!
+    assert.deepEqual({ w: f.body!.workerId, r: f.body!.retries, t: f.body!.retryTimeout, m: f.body!.errorMessage }, { w: 'plugin-mst-check', r: 2, t: 'PT1M', m: (res.json() as { message: string }).message })
     assert.equal(runs[0].outcome, 'rejected')
   }
 })
 
 test('long writes must be safe integers', () => {
-  const m = { ports: [{ id: 'a' }], writes: [{ id: 'n', type: 'long' }] }
+  const m = { ports: [{ id: 'a' }], writes: [{ id: 'n', type: 'long' as const }] }
   assert.deepEqual(checkResult(m, { port: 'a', writes: { n: 5 } }), { port: 'a', writes: { n: 5 } })
   for (const n of [2 ** 53, 1.5, '5', null, NaN]) assert.throws(() => checkResult(m, { port: 'a', writes: { n } }), HttpError)
   assert.deepEqual(resultVariables('t', m, { port: 'a', writes: { n: 5 } }), [{ name: 'pl_t_port', type: 'string', value: 'a' }, { name: 'pl_t_n', type: 'long', value: 5 }])
@@ -152,21 +167,21 @@ test('plugin A can neither complete nor fail plugin B\'s job, nor a job nobody a
   // one app, two plugins: B acquires, then A (same BFF) tries to touch the job
   let who = 'other'
   const table = new Map([[GOOD.id, row()], [OTHER.id, row(OTHER)]])
-  const calls = []
-  const gw = async (_t, path, opts = {}) => {
+  const calls: string[] = []
+  const gw = async <T = unknown>(_t: string, path: string, opts: GwOptions = {}): Promise<T> => {
     calls.push(path)
-    if (path.startsWith('/data/plugin_run')) return null
-    if (path.startsWith('/data/plugin?id=eq.')) return [table.get(decodeURIComponent(path.split('eq.')[1]))]
-    if (path === '/workflow-jobs/acquire/jobs') return opts.body.topic === 'plugin.other.v1' ? [JOB] : []
-    if (path.startsWith('/workflow-jobs/jobs/')) return path.endsWith('/job1') ? { ...JOB, lockOwner: 'plugin-other' } : (() => { throw new HttpError(404, 'x') })()
-    if (path.startsWith('/workflow/runtime/')) return VARS
-    return null
+    if (path.startsWith('/data/plugin_run')) return null as T
+    if (path.startsWith('/data/plugin?id=eq.')) return [table.get(decodeURIComponent(path.split('eq.')[1]))] as T
+    if (path === '/workflow-jobs/acquire/jobs') return (opts.body as { topic: string }).topic === 'plugin.other.v1' ? [JOB] as T : [] as T
+    if (path.startsWith('/workflow-jobs/jobs/')) return path.endsWith('/job1') ? { ...JOB, lockOwner: 'plugin-other' } as T : (() => { throw new HttpError(404, 'x') })()
+    if (path.startsWith('/workflow/runtime/')) return VARS as T
+    return null as T
   }
-  const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', verifyUser: async () => ({}), verifyPlugin: async () => ({ pluginId: who, clientId: `plugin-${who}`, token: 'x' }),
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'svc', verifyUser: async () => ({}) as AuthUser, verifyPlugin: async () => ({ pluginId: who, clientId: `plugin-${who}`, token: 'x' }),
     declOf: async () => ({ ...DECL, plugin: 'other' }) })
   t.after(() => app.close())
-  const post = (url, payload) => app.inject({ method: 'POST', url, headers: { authorization: 'Bearer t' }, payload })
-  assert.equal((await post('/api/plugin/jobs/acquire', {})).json().jobs[0].jobId, 'job1')
+  const post = (url: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url, headers: { authorization: 'Bearer t' }, payload })
+  assert.equal((await post('/api/plugin/jobs/acquire', {})).json<PluginAcquireResponse>().jobs[0].jobId, 'job1')
   who = 'mst-check'
   calls.length = 0
   assert.equal((await post('/api/plugin/jobs/job1/complete', OK)).statusCode, 403)
@@ -204,7 +219,7 @@ test('fail hands the job back with retries - 1 (min 0) and PT1M', async (t) => {
     const { post, calls, runs } = await harness(t, { jobs: [{ ...JOB, retries }] })
     await post('/api/plugin/jobs/acquire', {})
     assert.equal((await post('/api/plugin/jobs/job1/fail', { message: 'tra cứu lỗi' })).statusCode, 200)
-    assert.deepEqual(calls.find((c) => c.path.endsWith('/job1/fail')).body, { workerId: 'plugin-mst-check', errorMessage: 'tra cứu lỗi', retries: want, retryTimeout: 'PT1M' })
+    assert.deepEqual(calls.find((c) => c.path.endsWith('/job1/fail'))!.body, { workerId: 'plugin-mst-check', errorMessage: 'tra cứu lỗi', retries: want, retryTimeout: 'PT1M' })
     assert.equal(runs[0].outcome, 'failed')
   }
 })
@@ -230,7 +245,7 @@ test('the request body limit holds', async (t) => {
 })
 
 test('a maximal valid result fits the body limit even with every Vietnamese letter escaped', async (t) => {
-  const WIDE = { ...GOOD, writes: Array.from({ length: 20 }, (_, i) => ({ id: `w${i}`, label: `Kết quả ${i}`, type: 'string' })) }
+  const WIDE: PluginManifest = { ...GOOD, writes: Array.from({ length: 20 }, (_, i) => ({ id: `w${i}`, label: `Kết quả ${i}`, type: 'string' })) }
   const { post } = await harness(t, { plugins: [row(WIDE)] })
   await post('/api/plugin/jobs/acquire', {})
   const writes = Object.fromEntries(WIDE.writes.map((w) => [w.id, 'ệ'.repeat(2000)]))

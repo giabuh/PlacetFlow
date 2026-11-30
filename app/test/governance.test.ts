@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -9,12 +8,12 @@ import { fileURLToPath } from 'node:url'
 
 const root = new URL('../../', import.meta.url)
 const skip = existsSync(new URL('docker-compose.yml', root)) ? false : 'repo root is outside the Docker build context'
-const read = (rel) => readFileSync(new URL(rel, root), 'utf8')
+const read = (rel: string): string => readFileSync(new URL(rel, root), 'utf8')
 
-const walk = (relDir, exts) => {
+const walk = (relDir: string, exts: string[]): string[] => {
   const base = fileURLToPath(new URL(relDir, root))
-  const out = []
-  const visit = (dir, prefix) => {
+  const out: string[] = []
+  const visit = (dir: string, prefix: string): void => {
     for (const ent of readdirSync(dir, { withFileTypes: true })) {
       const rel = `${prefix}/${ent.name}`
       if (ent.isDirectory()) visit(join(dir, ent.name), rel)
@@ -166,13 +165,13 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
 
 // The files in git's index: what GitHub will show. Local notes (.ke-hoach/, docs/superpowers/) neither count nor get
 // checked; a new file counts once it is added. -z: paths with Vietnamese letters come unquoted.
-const tracked = () => execFileSync('git', ['ls-files', '-z'], { cwd: fileURLToPath(root), encoding: 'utf8' }).split('\0').filter(Boolean)
+const tracked = (): string[] => execFileSync('git', ['ls-files', '-z'], { cwd: fileURLToPath(root), encoding: 'utf8' }).split('\0').filter(Boolean)
 // GitHub's heading anchors: lower case, punctuation dropped, each space a hyphen, a repeated heading numbered -1, -2…
-const slug = (heading) => heading.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-')
+const slug = (heading: string): string => heading.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-')
 const FENCED = /```[\s\S]*?```/g
-function anchorsOf(text) {
-  const seen = new Map()
-  const out = new Set()
+function anchorsOf(text: string): Set<string> {
+  const seen = new Map<string, number>()
+  const out = new Set<string>()
   for (const [, heading] of text.replace(FENCED, '').matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
     const base = slug(heading.replaceAll('`', '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
     const n = seen.get(base) ?? 0
@@ -185,8 +184,8 @@ function anchorsOf(text) {
 test('every relative link in the docs, and every link to this repository on GitHub, leads to a file and heading that exist', { skip }, () => {
   const files = tracked()
   const paths = new Set(files)
-  const exists = (rel) => paths.has(rel.replace(/\/$/, '')) || files.some((f) => f.startsWith(rel.endsWith('/') ? rel : `${rel}/`))
-  const problems = []
+  const exists = (rel: string): boolean => paths.has(rel.replace(/\/$/, '')) || files.some((f) => f.startsWith(rel.endsWith('/') ? rel : `${rel}/`))
+  const problems: string[] = []
   for (const file of files.filter((f) => f.endsWith('.md'))) {
     // Links inside code are examples, not links.
     const text = read(file).replace(FENCED, '').replace(/`[^`\n]*`/g, '')
@@ -222,7 +221,7 @@ test('docs/API_REFERENCE.md lists exactly the routes the server registers', { sk
 })
 
 test('npm test runs every app/ test file', { skip }, () => {
-  const script = JSON.parse(read('app/package.json')).scripts.test
+  const script = (JSON.parse(read('app/package.json')) as { scripts: { test: string } }).scripts.test
   const roots = [...script.matchAll(/"([a-z]+)\/\*\*\/\*\.test\.ts"/g)].map((m) => m[1])
   const missed = tracked().filter((f) => f.startsWith('app/') && f.endsWith('.test.ts') && !roots.includes(f.split('/')[1]))
   assert.deepEqual(missed, [], 'a test file outside the npm test globs never runs')
@@ -230,7 +229,7 @@ test('npm test runs every app/ test file', { skip }, () => {
 
 test('service-only admits only the service account of the listed client, never a person token issued to it', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
-  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))!
   assert.ok(block, 'plugin config service-only exists')
   // A token from token exchange (scripts/setup-chat.sh) has azp = placetflow-bff but a person's preferred_username.
   assert.match(block, /claims\.preferred_username\s*~=\s*"service-account-"\s*\.\.\s*rule\[1\]/)
@@ -238,7 +237,7 @@ test('service-only admits only the service account of the listed client, never a
 
 test('identity writes carry only the keys the BFF sends: no composites on a new role, no attributes or credentials on users', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
-  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))!
   assert.match(block, /m == "POST" and u == "\/roles" and body_of\(\{ name = true, description = true \}\)/)
   assert.match(block, /m == "POST" and u == "\/users" and user_body\(\)/)
   assert.match(block, /m == "PUT" and u:match\(uuid \.\. "\$"\) and id\(\) and user_body\(\)/)
@@ -249,7 +248,7 @@ test('identity writes carry only the keys the BFF sends: no composites on a new 
 
 test('identity may delete only a plugin-<id> client and only without a body', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
-  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  const block = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))!
   assert.match(block, /m == "DELETE" and u:match\("\^\/clients\/plugin%-\[a-z0-9%-\]\+\$"\) and \(core\.request\.get_body\(\) or ""\) == ""/)
   const deletes = block.split('\n').filter((l) => /m == "DELETE"/.test(l) && !l.trim().startsWith('--'))
   // Of the DELETE rules only the realm-role removal on a user and the plugin client; one rule names /clients/.
@@ -262,7 +261,7 @@ test('identity may delete only a plugin-<id> client and only without a body', { 
 })
 
 test('identity reads the credential list of one user (passkey status) and no other credentials path', { skip }, () => {
-  const block = read('platform/apisix/apisix.yaml').split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))
+  const block = read('platform/apisix/apisix.yaml').split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))!
   // Every code line that names credentials is the one read-only rule (comments aside).
   const lines = block.split('\n').filter((l) => l.includes('credentials') && !l.trim().startsWith('--') && !/^\s*#/.test(l))
   assert.equal(lines.length, 1, 'exactly one rule names credentials')
@@ -271,7 +270,7 @@ test('identity reads the credential list of one user (passkey status) and no oth
 
 test('a chat page opened without a chat session goes to the Keycloak sign-in; the API and the sign-in steps pass', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
-  const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^chat\s/.test(b))
+  const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^chat\s/.test(b))!
   assert.ok(block, 'route chat exists')
   assert.match(block, /ngx\.var\.cookie_MMAUTHTOKEN/)
   assert.match(block, /"\/chat\/oauth\/gitlab\/login\?redirect_to="/)
@@ -280,7 +279,7 @@ test('a chat page opened without a chat session goes to the Keycloak sign-in; th
 
 test('the /auth route keeps the front proxy https and its port (443 when none is sent), never a fixed proto/port header', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
-  const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^auth\s/.test(b))
+  const block = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1).find((b) => /^auth\s/.test(b))!
   assert.ok(block, 'route auth exists')
   assert.doesNotMatch(block, /^\s*X-Forwarded-(Proto|Port):/m, 'a fixed proto/port overrides the front proxy (https)')
   assert.match(block, /"X-Forwarded-Port", https and \(core\.request\.header\(ctx, "X-Forwarded-Port"\) or "443"\)/, 'an https proxy on another port keeps its port')
@@ -289,7 +288,7 @@ test('the /auth route keeps the front proxy https and its port (443 when none is
 test('internal app routes (/noi-bo/*) are not reachable through the public gateway', { skip }, () => {
   const yaml = read('platform/apisix/apisix.yaml')
   const routes = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1)
-  const block = routes.find((b) => b.startsWith('noi-bo-blocked'))
+  const block = routes.find((b) => b.startsWith('noi-bo-blocked'))!
   assert.ok(block, 'route noi-bo-blocked exists')
   assert.match(block, /uris:\s*\["\/noi-bo",\s*"\/noi-bo\/\*"\]/)
   assert.match(block, /priority:\s*10/)

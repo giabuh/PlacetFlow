@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ADMIN_ROLE, NOT_ADMIN, manages, uploadRefusal } from '../ownership.ts'
 import { buildApp } from '../../index.ts'
+import type { AuthUser } from '../../infra/platform.ts'
 
-const label = (g) => ({ ctsv: 'Cán bộ Công tác sinh viên', 'ban-giam-doc': 'Ban Giám đốc' }[g] ?? g)
+const label = (g: string) => ({ ctsv: 'Cán bộ Công tác sinh viên', 'ban-giam-doc': 'Ban Giám đốc' }[g as 'ctsv' | 'ban-giam-doc'] ?? g)
 
 test('the admin role is the process administrator group', () => {
   assert.equal(ADMIN_ROLE, 'quan-tri-quy-trinh')
@@ -19,16 +19,16 @@ test('a bare admin role has no code-level bypass without its composite roles', (
 })
 
 test('routes do not inject roles or bypass candidate groups for a bare admin role', async (t) => {
-  const gw = async (_tok, path) => {
-    if (path === '/workflow/runtime/tasks/t1') return { id: 't1', name: 'Duyệt', taskDefinitionKey: 'step1', processInstanceId: 'pi1', assignee: null }
-    if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'ctsv' }]
-    return []
+  const gw = async <T = unknown>(_tok: string, path: string): Promise<T> => {
+    if (path === '/workflow/runtime/tasks/t1') return { id: 't1', name: 'Duyệt', taskDefinitionKey: 'step1', processInstanceId: 'pi1', assignee: null } as T
+    if (path === '/workflow/runtime/tasks/t1/identitylinks') return [{ type: 'candidate', group: 'ctsv' }] as T
+    return [] as T
   }
   const app = await buildApp({
     logger: false,
     bffToken: async () => 'svc',
     gw,
-    verifyUser: async () => ({ id: 'u1', username: 'admin', name: 'Admin', roles: ['admin'], token: 'tok' }),
+    verifyUser: async () => ({ id: 'u1', username: 'admin', name: 'Admin', roles: ['admin'], token: 'tok' } as AuthUser),
   })
   t.after(() => app.close())
 

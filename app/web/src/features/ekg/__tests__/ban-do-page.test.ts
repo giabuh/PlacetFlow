@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The map and the registration list as their viewers see them (server-rendered strings, never fake DOM nodes).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -92,7 +91,7 @@ test('a conflict with a ticket shows its code and state, linked to the ticket; t
   const levels = await renderSfc('features/ekg/MucKetNoi.vue', { tep: 1, tuDoc: 2, ghi: 3 })
   assert.match(levels, /3 nguồn/)
   assert.doesNotMatch(await renderSfc('features/ekg/MucKetNoi.vue', { tep: 1, tuDoc: 2 }), /Chưa có[\s\S]*Chưa có[\s\S]*Chưa có/, 'unknown is not none')
-  assert.equal((await renderSfc('features/ekg/MucKetNoi.vue', { tep: 0, tuDoc: 0, ghi: 0 })).match(/Chưa có/g).length, 3)
+  assert.equal((await renderSfc('features/ekg/MucKetNoi.vue', { tep: 0, tuDoc: 0, ghi: 0 })).match(/Chưa có/g)!.length, 3)
 })
 
 test('an empty map says so; a failed sync shows its error', async () => {

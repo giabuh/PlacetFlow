@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
+import type { ExecutionContext } from '@cloudflare/workers-types'
 import { authRoutes } from './auth.ts'
 import { apiRoutes } from './api.ts'
 import { HubError, json, withSecurity } from './http.ts'
+import type { HubEnv } from './types.ts'
 
-async function route(req, env, ctx) {
+async function route(req: Request, env: HubEnv, ctx: ExecutionContext): Promise<Response> {
   return (await authRoutes(req, env, ctx)) ?? (await apiRoutes(req, env)) ?? json({ message: 'Không tìm thấy' }, 404)
 }
 
 export default {
-  async fetch(req, env, ctx) {
+  async fetch(req: Request, env: HubEnv, ctx: ExecutionContext): Promise<Response> {
     try {
       return withSecurity(await route(req, env, ctx))
     } catch (e) {

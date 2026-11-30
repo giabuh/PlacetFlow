@@ -1,23 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The impact of one task for one viewer: the slice is read once per graph version, the start date once per instance; the level
 // checks that depend on who looks run on every call, so one reviewer never gets another's level; an inbox of tasks that are
 // not expenses costs no call, and a failure is a flag, never an error.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createImpactService } from '../service.ts'
+import type { GwOptions } from '../../infra/platform.ts'
+import type { FlowableTask, GwFn, TaskImpactResponse } from '../types.ts'
 
 const VARS = { initiator: 'nv.mkt', title: 'Mua bản quyền', soTien: 45_000_000, donVi: 'mkt', fieldMeanings: 'soTien=amount, donVi=unit' }
-const list = (o) => Object.entries(o).map(([name, value]) => ({ name, value }))
-const TASK = { id: 't1', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null, variables: list(VARS) }
+const list = (o: Record<string, unknown>) => Object.entries(o).map(([name, value]) => ({ name, value }))
+const TASK = { id: 't1', processInstanceId: 'p1', processDefinitionId: 'mua-sam:1:5', assignee: null, variables: list(VARS) } as FlowableTask
 const SLICE = { budget: { key: 'Budget:mkt:2026', label: 'Ngân sách Phòng Marketing 2026', props: { unit: 'mkt', year: 2026, limit: 600_000_000, headThreshold: 50_000_000 } },
   nextBudget: null, unit: null, submitter: null, vendor: null, category: null, peers: [], vendorRecords: [], contacts: [], state: { version: 1 } }
 const REVIEWER = { username: 'tp.mkt' }
 
-function harness(over = {}) {
-  const calls = []
+type HarnessOver = {
+  stateDown?: boolean
+  sliceDown?: boolean
+  sliceVersion?: number
+  nguonDown?: boolean
+  nguon?: Array<Record<string, unknown>>
+  dangKy?: Array<Record<string, unknown>>
+  narrated?: number[]
+  canCu?: (svc: string, task: FlowableTask) => Promise<unknown>
+}
+
+type SealBody = {
+  v: number
+  request: Record<string, unknown>
+  decider: Record<string, unknown>
+  step: string
+  graph: { version?: number; syncedAt?: string | null; syncError?: boolean; nguonCu?: unknown[] } | null
+  impact: { factors: Array<Record<string, unknown>>; goiY: { muc: string; ketLuan: string; chips: Array<{ ma: string; muc: string; nhan: string }> } } | null
+  loi?: string
+  quyChe?: unknown
+  quyCheLoi?: boolean
+}
+
+function harness(over: HarnessOver = {}) {
+  const calls: string[] = []
   let version = 1
-  const gw = async (_token, path, opts) => {
+  const gw: GwFn = async (_token, path, opts?: GwOptions) => {
     calls.push(path)
     if (path === '/workflow/history/historic-process-instances/p1') return { id: 'p1', startTime: '2026-10-31T20:00:00.000Z' }
     if (path === '/data/rpc/ekg_state') {
@@ -26,7 +50,7 @@ function harness(over = {}) {
     if (path === '/data/rpc/ekg_state') return { version, syncedAt: '2026-11-01T01:00:00Z', error: null, errorAt: null }
     if (path === '/data/rpc/ekg_slice') {
       if (over.sliceDown) throw new Error('database down')
-      assert.deepEqual(opts.body.p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
+      assert.deepEqual((opts!.body as { p: unknown }).p, { exclude: 'Request:pi:p1', unit: 'mkt', year: 2026, vendorTaxCode: null, category: null, process: 'mua-sam', submitter: 'nv.mkt' })
       return { ...SLICE, state: { version: over.sliceVersion ?? version } }
     }
     if (path.startsWith('/data/nguon_ngoai?')) {
@@ -40,17 +64,17 @@ function harness(over = {}) {
     log: { warn() {}, error() {} }, today: () => '2026-11-01', canCu: over.canCu })
   return { service, calls, bump: () => { version++ } }
 }
-const count = (calls, prefix) => calls.filter((p) => p.startsWith(prefix)).length
+const count = (calls: string[], prefix: string): number => calls.filter((p) => p.startsWith(prefix)).length
 
 test('the impact of a task: level, summary, budget, factors, graph and the sync time', async () => {
   const { service } = harness()
-  const res = await service.impactFor(REVIEWER, TASK, VARS)
+  const res = await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
   assert.deepEqual(Object.keys(res), ['level', 'summary', 'budget', 'factors', 'graph', 'goiY', 'syncedAt', 'syncError'])
   assert.equal(typeof res.goiY.ketLuan, 'string')
   assert.ok(['ok', 'luu-y', 'chan', 'chua-kiem-tra'].includes(res.goiY.muc))
   assert.equal(res.level, 'trung-binh', '45.000.000 đ is within 90% of the head\'s threshold')
   assert.deepEqual(res.summary, { text: 'Mức trung-binh', by: 'template' })
-  assert.equal(res.budget.remaining, 555_000_000)
+  assert.equal(res.budget!.remaining, 555_000_000)
   assert.deepEqual([res.syncedAt, res.syncError], ['2026-11-01T01:00:00Z', false])
   assert.equal(res.graph.nodes[0].facts, '45.000.000 đ · 01/11/2026', 'started 20:00 UTC is the next day in Vietnam')
 })
@@ -75,8 +99,8 @@ test('a slice read under another graph version than the one held is used once, n
 
 test('who looks is checked on every call, also from the shared slice', async () => {
   const { service } = harness()
-  assert.equal((await service.levelOf({ username: 'nv.mkt' }, TASK, VARS)).level, 'nghiem-trong')
-  assert.equal((await service.levelOf(REVIEWER, TASK, VARS)).level, 'trung-binh')
+  assert.equal((await service.levelOf({ username: 'nv.mkt' }, TASK, VARS))!.level, 'nghiem-trong')
+  assert.equal((await service.levelOf(REVIEWER, TASK, VARS))!.level, 'trung-binh')
 })
 
 test('inbox levels: nothing to do costs no call, the submitter\'s own step gets none, a failure is a flag', async () => {
@@ -97,46 +121,46 @@ test('inbox levels: nothing to do costs no call, the submitter\'s own step gets 
 })
 
 test('sealFor: the body of what the reviewer saw, without the narration; a graph that cannot be read is recorded as such', async () => {
-  const narrated = []
-  const mk = (over) => harness(over)
+  const narrated: number[] = []
+  const mk = (over: HarnessOver) => harness(over)
   const { service } = mk({ narrated })
   const user = { username: 'tp.mkt', name: 'Trần Phương' }
-  const body = await service.sealFor(user, { ...TASK, name: 'Trưởng phòng duyệt' }, VARS)
+  const body = await service.sealFor(user, { ...TASK, name: 'Trưởng phòng duyệt' }, VARS) as SealBody
   assert.deepEqual(Object.keys(body), ['v', 'request', 'decider', 'step', 'graph', 'impact'])
   assert.deepEqual(body.request, { pid: 'p1', key: 'Request:pi:p1', title: 'Mua bản quyền', amount: 45_000_000, unit: 'mkt', category: null })
   assert.deepEqual(body.decider, { username: 'tp.mkt', name: 'Trần Phương' })
   assert.deepEqual(body.graph, { version: 1, syncedAt: '2026-11-01T01:00:00Z', syncError: false })
-  assert.ok(body.impact.factors.every((f) => Object.keys(f).every((k) => ['code', 'dimension', 'level', 'text', 'facts'].includes(k))))
+  assert.ok(body.impact!.factors.every((f) => Object.keys(f).every((k) => ['code', 'dimension', 'level', 'text', 'facts'].includes(k))))
   assert.ok(!JSON.stringify(body).includes('"summary"'))
-  assert.deepEqual(Object.keys(body.impact.goiY), ['muc', 'ketLuan', 'chips'], 'the suggestion the reviewer saw')
-  assert.ok(body.impact.goiY.chips.every((c) => Object.keys(c).join() === 'ma,muc,nhan'))
+  assert.deepEqual(Object.keys(body.impact!.goiY), ['muc', 'ketLuan', 'chips'], 'the suggestion the reviewer saw')
+  assert.ok(body.impact!.goiY.chips.every((c) => Object.keys(c).join() === 'ma,muc,nhan'))
   assert.equal(narrated.length, 0)
   assert.equal(await service.sealFor(user, TASK, { initiator: 'sv1' }), null, 'not an expense process')
-  const down = await mk({ sliceDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)
-  const stateDown = await mk({ stateDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS)
+  const down = await mk({ sliceDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS) as SealBody
+  const stateDown = await mk({ stateDown: true }).service.sealFor(user, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.equal(stateDown.loi, 'Không đọc được đồ thị lúc quyết định')
   assert.deepEqual(down, { v: 1, request: { pid: 'p1' }, decider: user, step: 'S', graph: null, impact: null, loi: 'Không đọc được đồ thị lúc quyết định' })
 })
 
 const USER = { username: 'tp.mkt', name: 'Trần Phương' }
 test('sealFor adds the clauses when canCu is given', async () => {
-  const seal = await harness({ canCu: async () => [{ ref: 'Điều 4' }] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  const seal = await harness({ canCu: async () => [{ ref: 'Điều 4' }] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.deepEqual(seal.quyChe, [{ ref: 'Điều 4' }])
   assert.equal('quyCheLoi' in seal, false)
 })
 test('sealFor records a failed clause read and keeps the impact', async () => {
-  const seal = await harness({ canCu: async () => { throw new Error('down') } }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  const seal = await harness({ canCu: async () => { throw new Error('down') } }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.equal(seal.quyChe, null)
   assert.equal(seal.quyCheLoi, true)
   assert.ok(seal.impact)
 })
 test('sealFor keeps the clauses when the impact is unreadable', async () => {
-  const seal = await harness({ sliceDown: true, canCu: async () => [] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  const seal = await harness({ sliceDown: true, canCu: async () => [] }).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.equal(seal.impact, null)
   assert.deepEqual(seal.quyChe, [])
 })
 test('sealFor without canCu seals no quyChe field', async () => {
-  const seal = await harness().service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
+  const seal = await harness().service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
   assert.equal('quyChe' in seal, false)
 })
 
@@ -145,19 +169,19 @@ const STALE = { nguon: NGUON, dangKy: [{ view: 'ngoai_ds_ncc' }] }
 
 test('a stale registered source: its chip in the suggestion, its row in the seal, the tables read once per graph version', async () => {
   const { service, calls, bump } = harness(STALE)
-  const res = await service.impactFor(REVIEWER, TASK, VARS)
-  assert.equal(res.goiY.chips.at(-1).ma, 'nguon.cu')
+  const res = await service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
+  assert.equal(res.goiY.chips.at(-1)!.ma, 'nguon.cu')
   await service.impactFor(REVIEWER, TASK, VARS)
   assert.equal(count(calls, '/data/nguon_ngoai?'), 1)
   bump()
   await service.impactFor(REVIEWER, TASK, VARS)
   assert.equal(count(calls, '/data/nguon_ngoai?'), 2)
-  const seal = await harness(STALE).service.sealFor(USER, { ...TASK, name: 'S' }, VARS)
-  assert.deepEqual(seal.graph.nguonCu, [{ ten: 'Danh bạ NCC', phongBan: 'QTVT', ngay: 61, loiTu: null }])
-  assert.ok(seal.impact.goiY.chips.some((c) => c.ma === 'nguon.cu'))
+  const seal = await harness(STALE).service.sealFor(USER, { ...TASK, name: 'S' }, VARS) as SealBody
+  assert.deepEqual(seal.graph!.nguonCu, [{ ten: 'Danh bạ NCC', phongBan: 'QTVT', ngay: 61, loiTu: null }])
+  assert.ok(seal.impact!.goiY.chips.some((c) => c.ma === 'nguon.cu'))
 })
 
 test('sources that cannot be read leave the suggestion as it was', async () => {
-  const res = await harness({ ...STALE, nguonDown: true }).service.impactFor(REVIEWER, TASK, VARS)
+  const res = await harness({ ...STALE, nguonDown: true }).service.impactFor(REVIEWER, TASK, VARS) as TaskImpactResponse
   assert.ok(!res.goiY.chips.some((c) => c.ma === 'nguon.cu'))
 })

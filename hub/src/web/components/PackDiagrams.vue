@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, watch, nextTick, onErrorCaptured } from 'vue'
+import { ref, computed, watch, nextTick, onErrorCaptured, type ComponentPublicInstance, type PropType } from 'vue'
 import FlowDiagram from '@core-ui/FlowDiagram.vue'
+import type { PackGraph } from '../../worker/types.ts'
 
-const props = defineProps({ graphs: { type: Array, default: () => [] } })
+const props = defineProps({ graphs: { type: Array as PropType<PackGraph[]>, default: () => [] } })
 const sel = ref(0)
 const failed = ref(false)
-const tabs = ref([])
+const tabs = ref<(Element | ComponentPublicInstance | null)[]>([])
 const current = computed(() => props.graphs[sel.value] ?? props.graphs[0])
 
 // A new pack or a different tab gets a fresh try.
@@ -17,14 +17,14 @@ watch(sel, () => { failed.value = false })
 // One bad graph must never break the page.
 onErrorCaptured(() => { failed.value = true; return false })
 
-async function key(e) {
+async function key(e: KeyboardEvent) {
   const n = props.graphs.length
-  const to = { ArrowRight: (sel.value + 1) % n, ArrowLeft: (sel.value - 1 + n) % n, Home: 0, End: n - 1 }[e.key]
+  const to = ({ ArrowRight: (sel.value + 1) % n, ArrowLeft: (sel.value - 1 + n) % n, Home: 0, End: n - 1 } as Record<string, number | undefined>)[e.key]
   if (to === undefined) return
   e.preventDefault()
   sel.value = to
   await nextTick()
-  tabs.value[to]?.focus()
+  ;(tabs.value[to] as HTMLElement | null | undefined)?.focus()
 }
 </script>
 

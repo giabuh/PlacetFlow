@@ -3,15 +3,16 @@
      short verdict, the detail in two lines and the buttons the reader presses. Nothing is sent before the reader confirms in a dialog; "Giao tạm" and
      "Đã kiểm tra" need a reason. The assistant's summary opens from the heading; a quiet line when nothing needs attention. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, inject, ref, watch } from 'vue'
-import { api } from '../../core/api.ts'
+import { computed, inject, ref, watch, type PropType } from 'vue'
+import type { BanTinGiaoTamListResponse, BanTinGiaoTamResponse, BanTinNhacResponse, BanTinResponse, NarrateResult } from '../../../../server/ekg/types.ts'
+import type { BulletinLink, TheBanTin, TheBanTinNut } from '../../../../server/tro-ly/types.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { dateTime } from '../../core/format.ts'
 import { t, T } from '../../core/terms.ts'
 import { card, textarea } from '../../ui/classes.ts'
 import { pathText } from './impact.ts'
-import { nhacFeedback } from './nhac.ts'
+import { nhacFeedback, type NhacFeedback } from './nhac.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
@@ -19,82 +20,99 @@ import UiField from '../../ui/UiField.vue'
 import DauAi from '../../ui/DauAi.vue'
 import { vReveal } from '../../ui/reveal.ts'
 
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+type BanTinProp = Omit<BanTinResponse, 'the' | 'summary'> & { the?: unknown[]; summary?: NarrateResult | unknown }
+type GiaoTamDialog = {
+  kind: 'giao-tam'
+  card: TheBanTin
+  loading: boolean
+  viec: BanTinGiaoTamListResponse['viec']
+  goiY: BanTinGiaoTamListResponse['goiY']
+  chon: string[]
+  nguoi: string
+  lyDo: string
+}
+type BanTinDialog =
+  | { kind: 'nhac'; card: TheBanTin }
+  | { kind: 'da-kiem-tra'; card: TheBanTin; lyDo: string; loading?: boolean }
+  | GiaoTamDialog
+
 // canAsk: the reader may ask the assistant; without it a card's "Hỏi trợ lý" would lead nowhere, so it is left out.
 // hideEmpty: when the host shows its own header chip for an empty day, suppress the quiet box unless syncError or a check note needs the row.
-const props = defineProps({ banTin: Object, callApi: { type: Function, default: api }, canAsk: { type: Boolean, default: true }, hideEmpty: Boolean })
+const props = defineProps({ banTin: Object as PropType<BanTinProp | null>, callApi: { type: Function as PropType<CallApi>, default: api }, canAsk: { type: Boolean, default: true }, hideEmpty: Boolean })
 const emit = defineEmits(['open', 'hoi', 'empty'])
 const navigate = inject(NAVIGATE, null)
 
 const MAX_CARDS = 5
-const TAG = { chan: 'bg-red-tint text-red-deep', 'luu-y': 'bg-amber-tint text-charcoal', ok: 'bg-green-tint text-green' }
-const BUTTON = ['primary', 'secondary']
-const MUC = { chan: 'Cần xử lý', 'luu-y': 'Lưu ý', ok: 'Ổn' }
-const NUMBER = { chan: 'text-red-deep', 'luu-y': 'text-amber', ok: 'text-green' }
-const STRIPE = { chan: 'border-l-red', 'luu-y': 'border-l-amber', ok: 'border-l-green' }
-const FEEDBACK_TONE = {
+const TAG: Record<string, string> = { chan: 'bg-red-tint text-red-deep', 'luu-y': 'bg-amber-tint text-charcoal', ok: 'bg-green-tint text-green' }
+const BUTTON: Array<'primary' | 'secondary'> = ['primary', 'secondary']
+const MUC: Record<string, string> = { chan: 'Cần xử lý', 'luu-y': 'Lưu ý', ok: 'Ổn' }
+const NUMBER: Record<string, string> = { chan: 'text-red-deep', 'luu-y': 'text-amber', ok: 'text-green' }
+const STRIPE: Record<string, string> = { chan: 'border-l-red', 'luu-y': 'border-l-amber', ok: 'border-l-green' }
+const FEEDBACK_TONE: Record<string, string> = {
   ok: 'border-green/30 bg-green-tint text-green',
   wait: 'border-amber/35 bg-amber-tint text-charcoal',
   neutral: 'border-ash bg-paper-soft text-steel',
 }
-const clock = (at) => {
+const clock = (at: string | null | undefined) => {
   const s = dateTime(at)
   return s === '—' ? '—' : s.slice(-5)
 }
 
 // A card marked as checked leaves at once; the next load leaves it out too.
-const gone = ref(new Set())
+const gone = ref(new Set<string>())
 const expanded = ref(false)
-const detail = ref(null)
+const detail = ref<string | null>(null)
 const showSummary = ref(false)
 const note = ref('')
-const cardFeedback = ref({})
+const cardFeedback = ref<Record<string, NhacFeedback>>({})
 watch(() => props.banTin, () => {
   expanded.value = false
   detail.value = null
 })
 
-const cards = computed(() => (props.banTin?.the ?? []).filter((c) => !gone.value.has(c.key)))
+const cards = computed(() => ((props.banTin?.the ?? []) as TheBanTin[]).filter((c) => !gone.value.has(c.key)))
 const shown = computed(() => (expanded.value ? cards.value : cards.value.slice(0, MAX_CARDS)))
 // As many columns as cards up to three, and four as two by two, so a row is never left with one card or a gap.
-const columns = computed(() => ({ 1: '', 2: 'md:grid-cols-2', 4: 'md:grid-cols-2' })[shown.value.length] ?? 'md:grid-cols-2 lg:grid-cols-3')
-const buttonsOf = (c) => (props.canAsk ? c.nut : c.nut.filter((n) => n.ma !== 'hoi'))
+const columns = computed(() => ({ 1: '', 2: 'md:grid-cols-2', 4: 'md:grid-cols-2' })[shown.value.length as 1 | 2 | 4] ?? 'md:grid-cols-2 lg:grid-cols-3')
+const buttonsOf = (c: TheBanTin) => (props.canAsk ? c.nut : c.nut.filter((n) => n.ma !== 'hoi'))
 const extraCount = computed(() => Math.max(0, cards.value.length - MAX_CARDS))
 const syncedClock = computed(() => clock(props.banTin?.syncedAt))
 const quiet = computed(() => Boolean(props.banTin?.syncedAt && !props.banTin.syncError && !cards.value.length))
 watch(quiet, (v) => emit('empty', v), { immediate: true })
 
-function openLink(link) {
+function openLink(link: BulletinLink | undefined) {
   if (!link?.route) return
   emit('open', link)
   navigate?.(link.route, {}, link.query ?? {})
 }
 
 // The dialog of the button pressed: { kind, card, ... }. Only its confirm calls the server.
-const dialog = ref(null)
+const dialog = ref<BanTinDialog | null>(null)
 const working = ref(false)
 const dialogError = ref('')
-const TITLE = { nhac: `Nhắc ${t('nguoiDuyet')}?`, 'giao-tam': `Giao tạm ${t('hoSo')}`, 'da-kiem-tra': 'Đánh dấu đã kiểm tra' }
-const CONFIRM = { nhac: 'Gửi nhắc', 'giao-tam': 'Giao tạm', 'da-kiem-tra': 'Đánh dấu' }
-const DESCRIBE = {
+const TITLE: Record<BanTinDialog['kind'], string> = { nhac: `Nhắc ${t('nguoiDuyet')}?`, 'giao-tam': `Giao tạm ${t('hoSo')}`, 'da-kiem-tra': 'Đánh dấu đã kiểm tra' }
+const CONFIRM: Record<BanTinDialog['kind'], string> = { nhac: 'Gửi nhắc', 'giao-tam': 'Giao tạm', 'da-kiem-tra': 'Đánh dấu' }
+const DESCRIBE: Record<BanTinDialog['kind'], string> = {
   nhac: `Xếp hàng tin nhắn riêng trên Mattermost cho những ${t('nguoiDuyet')} bước này (trừ bạn). Mỗi người chỉ được nhắc tối đa một lần mỗi ngày.`,
   'giao-tam': `Người được chọn sẽ thấy các ${t('hoSo')} này trong ${T('hopViec')} và quyết định thay. Trợ lý chỉ gợi ý người, anh/chị chọn.`,
   'da-kiem-tra': 'Mục này sẽ rời bản tin. Lý do được ghi lại.',
 }
 
-async function openHandOver(c) {
+async function openHandOver(c: TheBanTin) {
   dialog.value = { kind: 'giao-tam', card: c, loading: true, viec: [], goiY: [], chon: [], nguoi: '', lyDo: '' }
   try {
-    const r = await props.callApi(`/ban-tin/giao-tam?key=${encodeURIComponent(c.key)}`)
+    const r = await props.callApi<BanTinGiaoTamListResponse>(`/ban-tin/giao-tam?key=${encodeURIComponent(c.key)}`)
     if (dialog.value?.card.key === c.key) Object.assign(dialog.value, { loading: false, viec: r.viec, goiY: r.goiY, chon: r.viec.map((v) => v.id) })
   } catch (e) {
     if (dialog.value?.card.key === c.key) {
-      dialog.value.loading = false
-      dialogError.value = e.message
+      (dialog.value as GiaoTamDialog).loading = false
+      dialogError.value = (e as Error).message
     }
   }
 }
 
-function press(c, n) {
+function press(c: TheBanTin, n: TheBanTinNut) {
   note.value = ''
   dialogError.value = ''
   if (n.ma === 'xem') openLink(n.link)
@@ -104,8 +122,8 @@ function press(c, n) {
   else if (n.ma === 'giao-tam') openHandOver(c)
 }
 
-const pick = (id, on) => { dialog.value.chon = on ? [...new Set([...dialog.value.chon, id])] : dialog.value.chon.filter((x) => x !== id) }
-const reasonOk = (s) => String(s ?? '').trim().length >= 3
+const pick = (id: string, on: boolean) => { (dialog.value as GiaoTamDialog).chon = on ? [...new Set([...(dialog.value as GiaoTamDialog).chon, id])] : (dialog.value as GiaoTamDialog).chon.filter((x) => x !== id) }
+const reasonOk = (s: string | null | undefined) => String(s ?? '').trim().length >= 3
 const canConfirm = computed(() => {
   const d = dialog.value
   if (!d) return false
@@ -115,16 +133,16 @@ const canConfirm = computed(() => {
 })
 
 async function confirm() {
-  const d = dialog.value
+  const d = dialog.value!
   if (!canConfirm.value || working.value) return
   working.value = true
   dialogError.value = ''
   try {
     if (d.kind === 'nhac') {
-      const r = await props.callApi('/ban-tin/nhac', { method: 'POST', body: { key: d.card.key } })
+      const r = await props.callApi<BanTinNhacResponse>('/ban-tin/nhac', { method: 'POST', body: { key: d.card.key } })
       cardFeedback.value = { ...cardFeedback.value, [d.card.key]: nhacFeedback(r) }
     } else if (d.kind === 'giao-tam') {
-      const r = await props.callApi('/ban-tin/giao-tam', { method: 'POST', body: { key: d.card.key, viec: d.chon, username: d.nguoi, lyDo: d.lyDo.trim() } })
+      const r = await props.callApi<BanTinGiaoTamResponse>('/ban-tin/giao-tam', { method: 'POST', body: { key: d.card.key, viec: d.chon, username: d.nguoi, lyDo: d.lyDo.trim() } })
       note.value = `Đã giao ${r.daGiao} ${t('hoSo')} cho ${d.goiY.find((p) => p.username === d.nguoi)?.ten ?? d.nguoi}.`
     } else {
       await props.callApi('/ban-tin/da-kiem-tra', { method: 'POST', body: { key: d.card.key, lyDo: d.lyDo.trim() } })
@@ -133,7 +151,7 @@ async function confirm() {
     }
     dialog.value = null
   } catch (e) {
-    dialogError.value = e.message
+    dialogError.value = (e as Error).message
   } finally {
     working.value = false
   }
@@ -164,10 +182,10 @@ const close = () => {
       </span>
     </div>
     <div v-if="banTin.summary && showSummary" id="ban-tin-tom-tat" class="flex flex-col gap-1 rounded-card border border-ash bg-paper-soft px-4 py-3">
-      <DauAi v-if="banTin.summary.by === 'ai'" nhan="AI tóm tắt" />
-      <p class="wrap-anywhere">{{ banTin.summary.text }}</p>
+      <DauAi v-if="(banTin.summary as NarrateResult).by === 'ai'" nhan="AI tóm tắt" />
+      <p class="wrap-anywhere">{{ (banTin.summary as NarrateResult).text }}</p>
       <small class="text-micro text-fog">
-        {{ banTin.summary.by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
+        {{ (banTin.summary as NarrateResult).by === 'ai' ? 'AI viết từ các mục trên; mọi con số đã được đối chiếu.' : 'Câu mẫu từ mục cao nhất.' }}
       </small>
     </div>
     <UiAlert v-if="banTin.syncError" tone="wait">Đồ thị chưa đồng bộ được, bản tin có thể đã cũ.</UiAlert>
@@ -215,7 +233,7 @@ const close = () => {
             <fieldset class="flex flex-col gap-1.5">
               <legend class="mb-1 text-small font-semibold">{{ T('hoSo') }}</legend>
               <label v-for="v in dialog.viec" :key="v.id" class="flex items-start gap-2 text-small">
-                <input :id="`giao-tam-viec-${v.id}`" type="checkbox" :checked="dialog.chon.includes(v.id)" class="mt-0.5" @change="pick(v.id, $event.target.checked)" />
+                <input :id="`giao-tam-viec-${v.id}`" type="checkbox" :checked="dialog.chon.includes(v.id)" class="mt-0.5" @change="pick(v.id, ($event.target as HTMLInputElement).checked)" />
                 <span class="wrap-anywhere">{{ v.tieuDe }} · chờ {{ v.soNgay }} ngày</span>
               </label>
             </fieldset>
@@ -231,7 +249,7 @@ const close = () => {
         </template>
         <UiField v-if="dialog.kind !== 'nhac' && !dialog.loading" id="ban-tin-ly-do" label="Lý do" required>
           <textarea id="ban-tin-ly-do" :value="dialog.lyDo" :class="textarea" rows="2" maxlength="500"
-            :placeholder="dialog.kind === 'giao-tam' ? 'Ví dụ: Chị Lan nghỉ phép đến thứ Sáu' : 'Ví dụ: Đã gọi xác minh, là người thân đã khai báo'" @input="dialog.lyDo = $event.target.value"></textarea>
+            :placeholder="dialog.kind === 'giao-tam' ? 'Ví dụ: Chị Lan nghỉ phép đến thứ Sáu' : 'Ví dụ: Đã gọi xác minh, là người thân đã khai báo'" @input="dialog.lyDo = ($event.target as HTMLTextAreaElement).value"></textarea>
         </UiField>
         <UiAlert v-if="dialogError" tone="error">{{ dialogError }}</UiAlert>
       </template>

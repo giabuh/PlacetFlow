@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { workspaceUrl, portalApps, portalDomainTools } from '../portal.ts'
@@ -14,7 +13,7 @@ test('nhan-vien without overview permission lands on #/de-nghi, keeps MCP card w
   const ctx = { roles: ['nhan-vien'], reviewer: false, hasInsights: false, lienThong: false }
   assert.equal(workspaceUrl(ctx), '#/de-nghi')
   const apps = portalApps(BASE_APPS, ctx)
-  assert.equal(apps.find((a) => a.id === 'placetflow').url, '#/de-nghi')
+  assert.equal(apps.find((a) => a.id === 'placetflow')!.url, '#/de-nghi')
   assert.ok(apps.some((a) => a.id === 'mcp' && a.url === '#/ket-noi-ai'))
   assert.deepEqual(portalDomainTools(ctx), [])
 })

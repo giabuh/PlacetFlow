@@ -3,18 +3,20 @@
      Giao diện V2: one card per process with its steps as a row of chips (a step that may be skipped is dashed, the
      issuing step green), who may send it and the paper it gives. A process opens with NAVIGATE('start', { key }). -->
 <script setup lang="ts">
-// @ts-nocheck
-import { computed, inject } from 'vue'
+import { computed, inject, type PropType } from 'vue'
+import type { ProcessCatalogItem } from '../../../../server/requests/types.ts'
 import { NAVIGATE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
-import { processTitle, roleName } from '../../layout/nav.ts'
+import { processTitle, roleName, type RoleCatalogItem } from '../../layout/nav.ts'
 import UiButton from '../../ui/UiButton.vue'
 import { card } from '../../ui/classes.ts'
 
+type CatalogRow = Omit<ProcessCatalogItem, 'name'> & { name?: string }
+
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
 // `roles`: /api/roles as App.vue loaded it, null until it arrives ([] when it failed: role codes are shown then).
-const props = defineProps({ processes: { type: Array, required: true }, loaded: Boolean, roles: Array, busy: String })
-const navigate = inject(NAVIGATE)
+const props = defineProps({ processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
+const navigate = inject(NAVIGATE)!
 
 const OTHER = 'Khác'
 // The cards wait for the role labels, so a role code never shows before its label.
@@ -22,22 +24,22 @@ const ready = computed(() => props.loaded && props.roles != null)
 
 // Offices sorted by name (Vietnamese order); processes without an office go to "Khác", always last.
 const groups = computed(() => {
-  const byOffice = new Map()
+  const byOffice = new Map<string, CatalogRow[]>()
   for (const p of props.processes) {
     const office = p.department?.trim() || OTHER
     if (!byOffice.has(office)) byOffice.set(office, [])
-    byOffice.get(office).push(p)
+    byOffice.get(office)!.push(p)
   }
-  const named = [...byOffice].filter(([office]) => office !== OTHER).sort(([a], [b]) => a.localeCompare(b, 'vi'))
-  const other = byOffice.has(OTHER) ? [[OTHER, byOffice.get(OTHER)]] : []
+  const named: [string, CatalogRow[]][] = [...byOffice].filter(([office]) => office !== OTHER).sort(([a], [b]) => a.localeCompare(b, 'vi'))
+  const other: [string, CatalogRow[]][] = byOffice.has(OTHER) ? [[OTHER, byOffice.get(OTHER)!]] : []
   return [...named, ...other].map(([office, list]) => ({ office, list }))
 })
 
 // A BPMN may declare no process name: the key stands in for it.
 // No starter group declared: every signed-in user may start the process.
-const starters = (p) => (p.starters?.length ? p.starters.map((r) => roleName(r, props.roles)).join(', ') : 'Mọi người dùng')
+const starters = (p: CatalogRow) => (p.starters?.length ? p.starters.map((r) => roleName(r, props.roles)).join(', ') : 'Mọi người dùng')
 const CHIP = { maybe: 'border-dashed border-smoke bg-canvas text-steel', issue: 'border-green-tint bg-green-tint text-green', next: 'border-blue-tint bg-blue-tint text-blue-deep' }
-const chips = (p) => (p.steps ?? []).map((s, i) => ({
+const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
   key: `${s.id}-${i}`,
   text: `${i + 1}. ${s.name}`,
   extra: s.state === 'maybe' ? ' (nếu cần)' : '',

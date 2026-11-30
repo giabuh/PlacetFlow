@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// @ts-nocheck
 import { ref, computed, onMounted } from 'vue'
 import { api } from '../lib/api.ts'
-import { statusLabel } from '../lib/files.ts'
+import { statusLabel, type StatusTone } from '../lib/files.ts'
 import SignIn from '../components/SignIn.vue'
+import type { MeResponse, MyEntry } from '../../worker/types.ts'
 
 const state = ref('loading') // loading | signedout | ok | error
-const rows = ref([])
+const rows = ref<MyEntry[]>([])
 const error = ref('')
 const filter = ref('')
 const confirmingId = ref('')
@@ -18,15 +18,15 @@ const actionError = ref('')
 async function load() {
   state.value = 'loading'
   try {
-    if (!(await api.get('/api/me')).user) { state.value = 'signedout'; return }
-    rows.value = await api.get('/api/me/entries'); state.value = 'ok'
-  } catch (e) { error.value = e.message; state.value = 'error' }
+    if (!(await api.get<MeResponse>('/api/me')).user) { state.value = 'signedout'; return }
+    rows.value = await api.get<MyEntry[]>('/api/me/entries'); state.value = 'ok'
+  } catch (e) { error.value = (e as Error).message; state.value = 'error' }
 }
 onMounted(load)
 
-const canDelete = (r) => r.status === 'pending' || r.status === 'rejected'
-const viewLink = (r) => (r.kind === 'plugin' ? '/plugin/' : '/goi/') + encodeURIComponent(r.slug)
-const reuploadLink = (r) => ({ path: '/dang-len', query: { kind: r.kind, slug: r.slug } })
+const canDelete = (r: MyEntry) => r.status === 'pending' || r.status === 'rejected'
+const viewLink = (r: MyEntry) => (r.kind === 'plugin' ? '/plugin/' : '/goi/') + encodeURIComponent(r.slug)
+const reuploadLink = (r: MyEntry) => ({ path: '/dang-len', query: { kind: r.kind, slug: r.slug } })
 
 const counts = computed(() => ({
   all: rows.value.length,
@@ -35,16 +35,16 @@ const counts = computed(() => ({
   rejected: rows.value.filter((r) => r.status === 'rejected').length,
   revoked: rows.value.filter((r) => r.status === 'revoked').length,
 }))
-const tabs = computed(() => [
+const tabs = computed<[string, string, number][]>(() => [
   ['', 'Tất cả', counts.value.all],
   ['pending', 'Chờ duyệt', counts.value.pending],
   ['approved', 'Đã duyệt', counts.value.approved],
   ['rejected', 'Bị từ chối', counts.value.rejected],
-  ...(counts.value.revoked ? [['revoked', 'Đã thu hồi', counts.value.revoked]] : []),
+  ...(counts.value.revoked ? [['revoked', 'Đã thu hồi', counts.value.revoked] as [string, string, number]] : []),
 ])
 const visible = computed(() => (filter.value ? rows.value.filter((r) => r.status === filter.value) : rows.value))
 
-async function confirmDelete(r) {
+async function confirmDelete(r: MyEntry) {
   deletingId.value = r.id
   actionError.value = ''
   notice.value = ''
@@ -54,7 +54,7 @@ async function confirmDelete(r) {
     confirmingId.value = ''
     notice.value = `Đã xoá "${r.title || r.slug}" (v${r.version}).`
   } catch (e) {
-    actionError.value = e.message
+    actionError.value = (e as Error).message
     confirmingId.value = ''
     load()
   } finally {
@@ -62,14 +62,14 @@ async function confirmDelete(r) {
   }
 }
 
-const TONE = {
+const TONE: Record<StatusTone, string> = {
   amber: 'border-[#fde68a] bg-amber-tint text-amber',
   green: 'border-[#99f6e4] bg-green-tint text-green',
   red: 'border-[#fecaca] bg-red-tint text-red-deep',
 }
 const th = 'border-b border-ash bg-paper-soft px-4 py-2.5 text-left text-micro font-bold text-fog whitespace-nowrap'
 const td = 'border-b border-paper px-4 py-3.5 align-middle'
-const date = (s) => new Date(s).toLocaleDateString('vi-VN')
+const date = (s: string) => new Date(s).toLocaleDateString('vi-VN')
 </script>
 
 <template>

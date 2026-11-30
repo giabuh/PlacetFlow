@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Issued documents: holders see and download their own; the issuing group sees what it issued and may revoke. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.ts'
+import { ref, computed, inject, watch, onMounted, type PropType } from 'vue'
+import type { DocumentListItem, DocumentsListResponse, ReissueDocumentResponse, ReissueField, ReissueFieldsResponse } from '../../../../server/documents/types.ts'
+import { api, type ApiOptions } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
 import { DOCUMENT_LABEL as STATUS, toneOf } from '../../ui/status.ts'
@@ -21,65 +21,80 @@ import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 
-const props = defineProps({ busy: String, callApi: { type: Function, default: api } })
-const run = inject(RUN)
+type DocItem = DocumentListItem & {
+  full_name?: string | null
+  holder_id?: string | null
+  expires_at?: string | null
+  revoked_at?: string | null
+  revoked_by?: string | null
+  revoke_reason?: string | null
+  replaces?: string | null
+  reissue_note?: string | null
+  student_changed?: boolean
+}
+type ReissueFormField = ReissueField & { name: string }
+type ReissueState = { doc: DocItem; fields: ReissueFormField[]; values: Record<string, string | number>; note: string; error: string }
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+
+const props = defineProps({ busy: String, callApi: { type: Function as PropType<CallApi>, default: api } })
+const run = inject(RUN)!
 const route = inject(ROUTE, null)
 
-const docs = ref([])
+const docs = ref<DocItem[]>([])
 const statusFilter = ref('all')
 const query = ref(route?.value?.query?.q ?? '')
 if (route) watch(() => route.value.query?.q, (q) => {
   query.value = q ?? ''
   if (q) statusFilter.value = 'all'
 })
-const revoking = ref(null) // the document being revoked
+const revoking = ref<DocItem | null>(null) // the document being revoked
 const loai = ref('')
 const ghiChu = ref('')
 const revokeError = ref('')
-const reissuing = ref(null) // { doc, fields, values, note, error } of the document being re-issued
+const reissuing = ref<ReissueState | null>(null) // { doc, fields, values, note, error } of the document being re-issued
 const byId = computed(() => new Map(docs.value.map((d) => [d.id, d])))
 // "<kind>: <note>" as the server writes it; a reason from before the kinds is all note.
-const reasonParts = (r) => {
+const reasonParts = (r: string | null | undefined) => {
   const k = LOAI_THU_HOI.find((x) => r === x || String(r ?? '').startsWith(`${x}: `))
   return k ? { kind: k, note: String(r).slice(k.length + 2) } : { kind: null, note: r ?? '' }
 }
-const codeOf = (id) => (byId.value.get(id) ? docCode(byId.value.get(id)) : docCode({ id }))
+const codeOf = (id: string) => (byId.value.get(id) ? docCode(byId.value.get(id)!) : docCode({ id }))
 
-const load = () => run('Đang tải…', async () => { docs.value = await props.callApi('/documents') })
+const load = () => run('Đang tải…', async () => { docs.value = await props.callApi<DocumentsListResponse>('/documents') as DocItem[] })
 
-const download = (d) => run('Đang tải PDF…', async () => {
-  saveBlob(await props.callApi(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at))
+const download = (d: DocItem) => run('Đang tải PDF…', async () => {
+  saveBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`), pdfFilename(d.id, d.issued_at))
 })
 
-const viewPdf = (d) => run('Đang mở PDF…', async () => {
-  openBlob(await props.callApi(`/documents/${d.id}/pdf`))
+const viewPdf = (d: DocItem) => run('Đang mở PDF…', async () => {
+  openBlob(await props.callApi<Blob>(`/documents/${d.id}/pdf`))
 })
 
-function startRevoke(d) {
+function startRevoke(d: DocItem) {
   revoking.value = d
   loai.value = ''
   ghiChu.value = ''
   revokeError.value = ''
 }
 
-const startReissue = (d) => run('Đang mở…', async () => {
-  const { fields } = await props.callApi(`/documents/${d.id}/cap-lai`)
-  reissuing.value = { doc: d, fields, values: Object.fromEntries(fields.map((f) => [f.id, f.value ?? ''])), note: '', error: '' }
+const startReissue = (d: DocItem) => run('Đang mở…', async () => {
+  const { fields } = await props.callApi<ReissueFieldsResponse>(`/documents/${d.id}/cap-lai`) as { fields: ReissueFormField[] }
+  reissuing.value = { doc: d, fields, values: Object.fromEntries(fields.map((f) => [f.id, f.value as string | number ?? ''])), note: '', error: '' }
 })
 
 // As revoke: a refusal (the budget, a field) keeps the dialog open with what was typed.
 async function reissue() {
-  const r = reissuing.value
-  let made = null
+  const r = reissuing.value!
+  let made: string | null = null
   await run(`Đang cấp lại ${t('vanBan')}…`, async () => {
     r.error = ''
     try {
-      made = (await props.callApi(`/documents/${r.doc.id}/cap-lai`, { method: 'POST', body: { values: r.values, ghiChu: r.note } })).id
+      made = (await props.callApi<ReissueDocumentResponse>(`/documents/${r.doc.id}/cap-lai`, { method: 'POST', body: { values: r.values, ghiChu: r.note } })).id
     } catch (e) {
-      r.error = e.message
+      r.error = (e as Error).message
       return
     }
-    docs.value = await props.callApi('/documents')
+    docs.value = await props.callApi<DocumentsListResponse>('/documents') as DocItem[]
   })
   if (!made) return
   reissuing.value = null
@@ -89,18 +104,18 @@ async function reissue() {
 // A failed revoke keeps the dialog open with the reason as typed and says why inside it. The dialog closes only
 // after the run, once the row's buttons are enabled again, so focus can return to them.
 async function revoke() {
-  const d = revoking.value
+  const d = revoking.value!
   let done = false
   await run('Đang thu hồi…', async () => {
     revokeError.value = ''
     try {
       await props.callApi(`/documents/${d.id}/revoke`, { method: 'POST', body: { loai: loai.value, ghiChu: ghiChu.value } })
     } catch (e) {
-      revokeError.value = e.message
+      revokeError.value = (e as Error).message
       return
     }
     done = true
-    docs.value = await props.callApi('/documents')
+    docs.value = await props.callApi<DocumentsListResponse>('/documents') as DocItem[]
   })
   if (!done) return
   revoking.value = null
@@ -114,7 +129,7 @@ const tabs = computed(() => [
   { id: 'da-thu-hoi', label: 'Đã thu hồi', count: docs.value.filter((d) => d.status === 'da-thu-hoi').length },
 ])
 
-const searchFields = (d) => [d.doc_type_label, d.full_name, d.holder_id, d.id]
+const searchFields = (d: DocItem) => [d.doc_type_label, d.full_name, d.holder_id, d.id]
 const shown = computed(() => {
   const byStatus = statusFilter.value === 'all' ? docs.value : docs.value.filter((d) => d.status === statusFilter.value)
   return filterRows(byStatus, query.value, searchFields)
@@ -125,15 +140,15 @@ const limit = ref(STEP)
 watch([statusFilter, query], () => { limit.value = STEP })
 const visible = computed(() => shown.value.slice(0, limit.value))
 
-const docCode = (d) => codeFor(d.id, d.issued_at)
+const docCode = (d: { id: string; issued_at?: string | null }) => codeFor(d.id, d.issued_at)
 
-function shortId(id) {
+function shortId(id: string | null | undefined) {
   const s = String(id ?? '').replace(/-/g, '')
   return s.length > 8 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s
 }
 
-function isFinder(r, c) {
-  const inBox = (br, bc) => {
+function isFinder(r: number, c: number) {
+  const inBox = (br: number, bc: number) => {
     const dr = r - br
     const dc = c - bc
     if (dr < 0 || dr > 6 || dc < 0 || dc > 6) return null
@@ -144,11 +159,11 @@ function isFinder(r, c) {
   return inBox(0, 0) ?? inBox(0, 14) ?? inBox(14, 0)
 }
 
-function qrPath(id) {
+function qrPath(id: string | null | undefined) {
   const seed = String(id ?? 'placetflow')
   let h = 2166136261
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619)
-  const parts = []
+  const parts: string[] = []
   for (let r = 0; r < 21; r++) {
     for (let c = 0; c < 21; c++) {
       if ((r < 8 && c < 8) || (r < 8 && c > 12) || (r > 12 && c < 8)) {
@@ -171,7 +186,7 @@ const ledgerColumns = [
 ]
 
 onMounted(load)
-watch(inject(RELOAD), load)
+watch(inject(RELOAD)!, load)
 </script>
 
 <template>

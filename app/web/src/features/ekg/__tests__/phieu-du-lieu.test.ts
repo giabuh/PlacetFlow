@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // "Phiếu thay đổi dữ liệu" on Liên thông: each source the viewer answers for with its level and tickets; the owner's head
 // switches "áp ngay"; the system administrator sets the receive address and a secret that is never shown back; ?phieu= opens one.
 import { test } from 'node:test'
@@ -9,7 +8,7 @@ import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import { ROUTE } from '../../../core/run.ts'
 
 const at = '2026-11-03T02:00:00.000Z'
-const ticket = (o) => ({ id: 7, ma: 'PT-000007', view: 'ngoai_nha_cung_cap', nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', thaoTac: 'them',
+const ticket = (o?: Record<string, unknown>) => ({ id: 7, ma: 'PT-000007', view: 'ngoai_nha_cung_cap', nguon: 'Nhà cung cấp', phongBan: 'Phòng Mua hàng', donVi: 'mh', thaoTac: 'them',
   ['kh' + 'oa']: { cot: 'ma_so_thue', nhan: 'Mã số thuế', giaTri: '0312000999' }, truong: [{ cot: 'ten', nhan: 'Tên nhà cung cấp', cu: null, moi: 'An Phát', khaiNiem: null }],
   lyDo: { loai: 'ho-so', tieuDe: 'Đăng ký An Phát', quyTrinh: 'dang-ky-nha-cung-cap', nguoiGui: 'nv.mh', nguoiDuyet: 'tp.mh' }, hoSo: 'p1',
   trangThai: 'da-gui', muc: 'ghi', taoLuc: at, doiLuc: at, khopLuc: null, khopBan: null, loiNhan: null, guiLoi: null, quaHan: false,
@@ -24,22 +23,22 @@ const NGUON = [
       lyDo: { loai: 'xung-dot', tieuDe: 'Dữ liệu lệch: Số tài khoản', deXuat: 4, goc: { donVi: 'mh', phongBan: 'Phòng Mua hàng' } } })] },
 ]
 function server() {
-  const calls = []
-  const callApi = async (path, opts = {}) => {
+  const calls: Array<{ path: string; method: string; body: unknown }> = []
+  const callApi = async (path: string, opts: { method?: string; body?: Record<string, unknown> } = {}) => {
     calls.push({ path, method: opts.method ?? 'GET', body: opts.body })
     if (path === '/lien-thong/phieu') return { nguon: structuredClone(NGUON) }
-    if (path.endsWith('/ap-ngay')) return { view: 'ngoai_nha_cung_cap', apNgay: opts.body.apNgay }
-    if (path.endsWith('/dich')) return { view: 'ngoai_nha_cung_cap', coDiaChi: !!opts.body.diaChi }
+    if (path.endsWith('/ap-ngay')) return { view: 'ngoai_nha_cung_cap', apNgay: opts.body!.apNgay }
+    if (path.endsWith('/dich')) return { view: 'ngoai_nha_cung_cap', coDiaChi: !!opts.body!.diaChi }
     throw new Error(`unexpected ${path}`)
   }
   return { calls, callApi }
 }
-const mount = (props, provide = {}) => mountSfc('features/ekg/PhieuDuLieu.vue', { busy: '', quanTri: false, ...props, provide })
+const mount = (props: Record<string, unknown>, provide: Record<PropertyKey, unknown> = {}) => mountSfc('features/ekg/PhieuDuLieu.vue', { busy: '', quanTri: false, ...props, provide })
 
 test('each source with its level and tickets: code, row, state in words, a late one as late', async () => {
   const { callApi } = server()
-  const loaded = []
-  const page = await mount({ callApi, onLoaded: (n) => loaded.push(n) })
+  const loaded: unknown[][] = []
+  const page = await mount({ callApi, onLoaded: (n: unknown[]) => loaded.push(n) })
   assert.equal(loaded[0].length, 2)
   assert.match(page.text, /Phiếu thay đổi dữ liệu/)
   assert.match(page.text, /Mức 3 · Tự đọc và ghi/)

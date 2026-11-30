@@ -1,8 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Inline message: errors are announced at once (role=alert), information politely (role=status). -->
 <script lang="ts">
-// @ts-nocheck
-const TONE = {
+const TONE: Record<string, string> = {
   error: 'border-red bg-red-tint text-red-deep',
   wait: 'border-amber bg-amber-tint text-charcoal',
   info: 'border-smoke bg-paper text-charcoal',
@@ -10,7 +9,6 @@ const TONE = {
 </script>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { inject } from 'vue'
 
 defineProps({ tone: { type: String, default: 'info' } })

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Masking of sensitive values on the chat side (see spec "Masking (D4)").
 import { CONTACT } from '../ekg/concepts.ts'
-export const KIND = { A: 'A', B: 'B', D: 'D' }
+import type { MaskKind, MaskOptions } from './types.ts'
+export const KIND = { A: 'A', B: 'B', D: 'D' } as const
 
-const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
+const norm = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const D_RE = /secret|password|mat khau|token|chu ky|signature|passkey|attachment|tep dinh kem|dinh kem|\blinked\b|staff ?data|hinh anh|anh chan dung|anh the\b|photo|vi tri hien tai|toa do|\bgps\b|\blocation\b|\bscan\b/
 // A label that is only 'Ảnh' or 'Vị trí' means a device field; inside a longer label these words are ordinary ('Tên anh chị').
 const D_BARE = /^(?:anh|vi tri)$/
@@ -13,9 +13,9 @@ const A_RE = /e-?mail|dien thoai|\bsdt\b|\bphone\b|tai khoan|\bstk\b|so tk\b|acc
 const A_CONCEPTS = new Set([...CONTACT, 'taxCode', 'bankAccount', 'nationalId'])
 const ID_KEYS = new Set(['id', 'taskId', 'processInstanceId', 'processDefinitionId', 'definitionId', 'docId', 'cardId', 'ref'])
 
-export function kindOf(key, label, concept) {
-  // concepts look like 'Kind.concept'; 'device' and 'secret' are caller-side markers for kind D, not in concepts.js
-  const c = String(concept ?? '').split('.').pop()
+export function kindOf(key: unknown, label?: unknown, concept?: unknown): MaskKind | null {
+  // concepts look like 'Kind.concept'; 'device' and 'secret' are caller-side markers for kind D, not in concepts.ts
+  const c = String(concept ?? '').split('.').pop() as string
   if (c === 'device' || c === 'secret') return KIND.D
   const s = norm(`${key} ${label}`.replace(/([a-z])([A-Z])/g, '$1 $2'))
   if (D_RE.test(s) || D_BARE.test(norm(label).trim())) return KIND.D
@@ -23,9 +23,9 @@ export function kindOf(key, label, concept) {
   return B_RE.test(s) ? KIND.B : null
 }
 
-export const isId = (key) => ID_KEYS.has(key)
+export const isId = (key: string): boolean => ID_KEYS.has(key)
 
-const tail = (s, n) => (s.length <= n ? '…' : '…' + s.slice(-n))
+const tail = (s: string, n: number): string => (s.length <= n ? '…' : '…' + s.slice(-n))
 
 // Order matters: graph keys and e-mails first, then ids, so the phone pattern does not split them.
 const PATTERNS = [
@@ -37,27 +37,29 @@ const PATTERNS = [
   /(?<![\w+.-])(?:(?:\(?\+84\)?|84)[ .-]?|0)\d(?:[ .-]?\d){8,9}(?!\w)/g,
 ]
 const CMND = /(\b(?:CMND|CCCD)\W{0,3}(?:s[ốo]\W{0,3})?)(\d{3}[ .]?\d{3}[ .]?\d{3})(?!\d)/gi
-export function text(s) {
+export function text(s: string): string
+export function text<T>(s: T): T
+export function text(s: unknown): unknown {
   if (typeof s !== 'string') return s
-  return PATTERNS.reduce((acc, re) => acc.replace(re, (m) => tail(m, 3)), s).replace(CMND, (_, p, n) => p + tail(n, 3))
+  return PATTERNS.reduce((acc, re) => acc.replace(re, (m) => tail(m, 3)), s).replace(CMND, (_, p: string, n: string) => p + tail(n, 3))
 }
 
-const plain = (v) => v && typeof v === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(v))
+const plain = (v: unknown) => v && typeof v === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(v))
 
 const MAX_DEPTH = 50
 
 // seen and depth are internal: a repeated object or one nested past MAX_DEPTH becomes '…' instead of overflowing the stack.
-export function value(key, label, v, opts = {}, seen = new WeakSet(), depth = 0) {
+export function value(key: string, label: unknown, v: unknown, opts: MaskOptions = {}, seen: WeakSet<object> = new WeakSet(), depth = 0): unknown {
   const { concept, fromInput = false, field = false } = opts
   if (fromInput) return v
   if (!field && isId(key)) return v
   const kind = kindOf(key, label, concept)
   if (kind === KIND.D) return undefined
   if (Array.isArray(v) || plain(v)) {
-    if (seen.has(v) || depth >= MAX_DEPTH) return '…'
-    seen.add(v)
-    if (Array.isArray(v)) return v.map((x) => value(key, label, x, opts, seen, depth + 1))
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, value(k, k, x, {}, seen, depth + 1)]))
+    if (seen.has(v as object) || depth >= MAX_DEPTH) return '…'
+    seen.add(v as object)
+    if (Array.isArray(v)) return v.map((x): unknown => value(key, label, x, opts, seen, depth + 1))
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]): [string, unknown] => [k, value(k, k, x, {}, seen, depth + 1)]))
   }
   if (typeof v === 'number' && kind) v = String(v)
   if (typeof v !== 'string') return v

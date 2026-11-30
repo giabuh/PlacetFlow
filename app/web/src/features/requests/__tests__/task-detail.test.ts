@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { labels, pick, shown } from '../../canvas/__tests__/pick.ts'
 import { renderSfc } from '../../../../dev/render-sfc.mts'
 import { impact, taskDetail } from '../../../../dev/fixtures.ts'
+
+type FormItemLike = { id: string; [k: string]: unknown }
 
 test('supplement task leads with an amber alert showing what the reviewer asked, without old "Ý kiến trước:" or AI block', async () => {
   const supplement = taskDetail('task-supp')
@@ -41,7 +42,7 @@ test('a confirmation of the knowledge graph shows its panel in place of the impa
   assert.doesNotMatch(html, /undefined/)
   assert.doesNotMatch(html, /Nhà cung cấp được chọn/, 'the panel offers the candidates, not a text box')
   assert.doesNotMatch(html, /Giá trị đúng \(khi chưa rõ phòng gốc\)/, 'nor the values of a conflict')
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '' })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.deepEqual(await labels(page, 'f-decision'), ['Chọn…', 'Đúng là nhà cung cấp này', 'Không phải'])
 })
 
@@ -87,7 +88,7 @@ test('without goiY the impact panel still shows beside the case', async () => {
 test('the AI summary and the graph open inside the suggestion card', async () => {
   const task = taskDetail('task-tp1')
   const imp = impact('task-tp1')
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: { ...imp, summary: { text: 'Tóm tắt thử của AI.', by: 'ai' } }, busy: '' })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: { ...imp, summary: { text: 'Tóm tắt thử của AI.', by: 'ai' } }, busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.doesNotMatch(page.text, /Tóm tắt thử của AI\./)
   await page.click('mo-ai-tom-tat')
   assert.match(page.text, /Tóm tắt thử của AI\./)
@@ -99,12 +100,12 @@ test('the AI summary and the graph open inside the suggestion card', async () =>
 test('pressing "Duyệt" pre-selects approve and focuses the decision field without calling POST /tasks/:id', async () => {
   const task = taskDetail('task-tp1')
   const imp = impact('task-tp1')
-  const calls = []
-  const callApi = async (path, init = {}) => {
+  const calls: [string, string][] = []
+  const callApi = async (path: string, init: { method?: string } = {}) => {
     calls.push([init.method ?? 'GET', path])
     return { comment: 'Bạn bổ sung báo giá chi tiết.' }
   }
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: imp, busy: '', callApi })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: imp, busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.equal(shown(page, 'f-decision'), 'Chọn…')
   await page.press('Duyệt')
   assert.equal(page.focused, 'f-decision')
@@ -115,14 +116,14 @@ test('pressing "Duyệt" pre-selects approve and focuses the decision field with
   assert.equal(calls.some(([m, u]) => m === 'POST' && u === `/tasks/${task.id}/clarification`), true)
   assert.equal(calls.some(([m, u]) => m === 'POST' && u === `/tasks/${task.id}`), false)
   assert.equal(shown(page, 'f-decision'), 'Yêu cầu bổ sung')
-  assert.equal(page.el('f-comment').value, 'Bạn bổ sung báo giá chi tiết.')
+  assert.equal(page.el('f-comment')!.value, 'Bạn bổ sung báo giá chi tiết.')
   page.unmount()
 })
 
 test('when canAskBack is false, the return button is omitted; tra-lai uses "Xem khung quyết định"; a dong-y form selects dong-y on "Duyệt"', async () => {
   const baseTask = taskDetail('task-tp1')
   const imp = impact('task-tp1')
-  const noAskForm = baseTask.form.map((f) => (f.id === 'decision'
+  const noAskForm = baseTask.form.map((f: FormItemLike) => (f.id === 'decision'
     ? { ...f, enumValues: [{ id: 'dong-y', name: 'Đồng ý' }, { id: 'tu-choi', name: 'Từ chối' }] }
     : f))
   const task = { ...baseTask, form: noAskForm }
@@ -138,7 +139,7 @@ test('when canAskBack is false, the return button is omitted; tra-lai uses "Xem 
   assert.doesNotMatch(blockHtml, /Trả lại kèm câu hỏi đã soạn/)
   assert.ok(blockHtml.indexOf('>Xem khung quyết định<') < blockHtml.indexOf('>Duyệt<'))
 
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: blockImpact, busy: '' })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: blockImpact, busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
   await page.press('Xem khung quyết định')
   assert.equal(page.focused, 'f-decision')
   assert.equal(shown(page, 'f-decision'), 'Chọn…')
@@ -147,10 +148,10 @@ test('when canAskBack is false, the return button is omitted; tra-lai uses "Xem 
   assert.equal(shown(page, 'f-decision'), 'Đồng ý')
   page.unmount()
 
-  const customForm = baseTask.form.map((f) => (f.id === 'decision'
+  const customForm = baseTask.form.map((f: FormItemLike) => (f.id === 'decision'
     ? { ...f, enumValues: [{ id: 'chap-thuan', name: 'Chấp thuận' }, { id: 'tu-choi', name: 'Từ chối' }] }
     : f))
-  const customPage = await mountSfc('features/requests/TaskDetail.vue', { task: { ...baseTask, form: customForm }, impact: approveImpact, busy: '' })
+  const customPage = await mountSfc('features/requests/TaskDetail.vue', { task: { ...baseTask, form: customForm }, impact: approveImpact, busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
   await customPage.press('Duyệt')
   assert.equal(customPage.focused, 'f-decision')
   assert.equal(shown(customPage, 'f-decision'), 'Chọn…')
@@ -174,7 +175,7 @@ test('a review task with write blocks warns near the decision button which depar
       { nguon: 'Đối tượng thanh toán', phongBan: 'Phòng Kế toán', thaoTac: 'sua' },
     ],
   }
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
   const text = page.text
   assert.match(text, /Duyệt xong, hồ sơ sẽ thêm một dòng vào dữ liệu Nhà cung cấp \(phần mềm Mua hàng\) của Phòng Mua hàng\./)
   assert.match(text, /Duyệt xong, hồ sơ sẽ sửa một dòng trong dữ liệu Đối tượng thanh toán của Phòng Kế toán\./)
@@ -205,15 +206,15 @@ test('a decision the assistant filled is framed, sent only by Xác nhận, with 
   const { dien } = await import('../../tro-ly/lam-giup.ts')
   const task = taskDetail('task-tp1')
   const troLy = { viec: 'soan-y-kien', cau: 'trả lại, thiếu báo giá' }
-  const posts = []
-  const callApi = async (path, init = {}) => { if (init.method === 'POST') posts.push([path, init.body]); return {} }
+  const posts: [string, { values: Record<string, unknown>; troLy?: unknown }][] = []
+  const callApi = async (path: string, init: { method?: string; body?: { values: Record<string, unknown>; troLy?: unknown } } = {}) => { if (init.method === 'POST') posts.push([path, init.body!]); return {} }
   dien.value = { taskId: task.id, decision: 'bo-sung', comment: 'Đề nghị bổ sung báo giá.', troLy, at: 1 }
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.equal(dien.value, null, 'taken once')
   assert.equal(shown(page, 'f-decision'), 'Yêu cầu bổ sung')
-  assert.equal(page.el('f-comment').value, 'Đề nghị bổ sung báo giá.')
+  assert.equal(page.el('f-comment')!.value, 'Đề nghị bổ sung báo giá.')
   assert.ok(page.el('tro-ly-da-dien'))
-  assert.deepEqual(posts, [])
+  assert.deepEqual(posts, [] as typeof posts)
   await page.press('Xác nhận')
   assert.deepEqual(posts, [[`/tasks/${task.id}`, { values: posts[0][1].values, troLy }]])
   assert.equal(posts[0][1].values.decision, 'bo-sung')
@@ -221,9 +222,9 @@ test('a decision the assistant filled is framed, sent only by Xác nhận, with 
 
   // A fill meant for another task is left for it.
   dien.value = { taskId: 'khac', decision: 'tu-choi', comment: 'x', troLy, at: 2 }
-  const other = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi })
+  const other = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.equal(other.el('tro-ly-da-dien'), null)
-  assert.equal(dien.value.taskId, 'khac')
+  assert.equal(dien.value!.taskId, 'khac')
   dien.value = null
   other.unmount()
 })
@@ -233,8 +234,8 @@ test('case details read as label · value pairs; the exception note shows only o
   const html = await renderSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
   assert.doesNotMatch(html, /rounded-button border border-ash bg-paper-soft px-3\.5 py-2\.5/)
   assert.doesNotMatch(html, /<small[^>]*>Trợ lý điền ý kiến và chọn/) // the sentence moved to the button's title
-  assert.ok(task.form.some((f) => f.id === 'exceptionNote'), 'the fixture review form carries the exception note')
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  assert.ok(task.form.some((f: FormItemLike) => f.id === 'exceptionNote'), 'the fixture review form carries the exception note')
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.doesNotMatch(page.text, /Lý do duyệt ngoại lệ/)
   await page.press('Duyệt')
   assert.match(page.text, /Lý do duyệt ngoại lệ/)
@@ -243,7 +244,7 @@ test('case details read as label · value pairs; the exception note shows only o
 
 test('the factors outside the chain and the chips, and the price strip, are one press away under "Yếu tố khác"', async () => {
   const task = taskDetail('task-tp1')
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' })
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '' } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.match(page.text, /Yếu tố khác \(2\)/) // precedent.insufficient + the price strip
   assert.doesNotMatch(page.text, /Chỉ có 1 đề nghị tương tự/)
   assert.equal(page.need('mo-yeu-to-khac').props['aria-expanded'], false)
@@ -272,10 +273,10 @@ test('a staff step with a suggestion keeps the card links, without the decision 
 test('an exception note typed and then left behind by another decision is not sent', async () => {
   // The note arrives already written (a v-model textarea cannot be typed into in the fake DOM).
   const base = taskDetail('task-tp1')
-  const task = { ...base, form: base.form.map((f) => (f.id === 'exceptionNote' ? { ...f, value: 'Thiết bị hỏng giữa học kỳ' } : f)) }
-  const posts = []
-  const callApi = async (path, init = {}) => { if (init.method === 'POST') posts.push(init.body.values); return {} }
-  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi })
+  const task = { ...base, form: base.form.map((f: FormItemLike) => (f.id === 'exceptionNote' ? { ...f, value: 'Thiết bị hỏng giữa học kỳ' } : f)) }
+  const posts: Record<string, unknown>[] = []
+  const callApi = async (path: string, init: { method?: string; body?: { values: Record<string, unknown> } } = {}) => { if (init.method === 'POST') posts.push(init.body!.values); return {} }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, impact: impact('task-tp1'), busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
   await page.press('Duyệt')
   await page.press('Xác nhận')
   assert.equal(posts[0].exceptionNote, 'Thiết bị hỏng giữa học kỳ')

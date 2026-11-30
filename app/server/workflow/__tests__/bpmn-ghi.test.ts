@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The write block's declaration (ghi_<task id>): what it names is checked once here, for the upload check, the canvas and the worker.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,7 +13,7 @@ test('a write declaration: the source, add or change, the key and each column fr
 })
 
 test('a write declaration that names too much, too little or the key twice is refused in words', () => {
-  const bad = (w) => assert.throws(() => parseWrite(typeof w === 'string' ? w : JSON.stringify(w)), (e) => e.status === 400 && /ghi dữ liệu/.test(e.message))
+  const bad = (w: unknown) => assert.throws(() => parseWrite(typeof w === 'string' ? w : JSON.stringify(w)), (e: unknown) => (e as { status?: number; message?: string }).status === 400 && /ghi dữ liệu/.test((e as { message: string }).message))
   bad('không phải JSON')
   bad({ ...OK, extra: 1 })
   bad({ ...OK, op: 'xoa' })

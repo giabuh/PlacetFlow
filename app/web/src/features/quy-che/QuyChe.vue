@@ -3,8 +3,10 @@
      person confirming every link; the Điều nobody enforces; and "Đăng phiên bản mới", which ends on the comparison with
      the processes the change affects. The leadership sees the same page read-only. -->
 <script setup lang="ts">
-// @ts-nocheck
-import { ref, computed, inject, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, inject, nextTick, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import type { QuyCheDetailResponse, QuyCheLienKetListResponse, QuyCheLinkView, QuyCheListResponse, QuyCheSaveResponse, QuyCheSoSanhResponse, QuyCheUngVienResponse } from '../../../../server/ekg/types.ts'
+import type { AdminProcessesResponse } from '../../../../server/workflow/types.ts'
+import type { UploadFileResponse } from '../../../../server/requests/types.ts'
 import { api } from '../../core/api.ts'
 import { RUN, RELOAD } from '../../core/run.ts'
 import { date } from '../../core/format.ts'
@@ -22,26 +24,29 @@ import UiSelect from '../../ui/UiSelect.vue'
 import MoPhong from './MoPhong.vue'
 import { linkChip, statusLabel, statusTone, compareLine, changedOf, keptCount, unenforcedText, shownLinks, needsConfirm, registerBody, registerGap } from './quy-che.ts'
 
+type RegisterForm = { ten: string; ma: string; text: string; file: File | null }
+type AddingState = { ref: string; processes: AdminProcessesResponse; quyTrinh: string; candidates: QuyCheUngVienResponse['items']; id: string }
+
 // `start` opens the page on a regulation at once (the page's tests; a screen opens one with a click).
-const props = defineProps({ userRoles: { type: Array, default: () => [] }, busy: String, start: Object })
-const run = inject(RUN)
+const props = defineProps({ userRoles: { type: Array as PropType<string[]>, default: () => [] }, busy: String, start: Object as PropType<QuyCheDetailResponse | null> })
+const run = inject(RUN)!
 const canEdit = computed(() => props.userRoles.includes('quan-tri-quy-trinh'))
 let alive = true
 onBeforeUnmount(() => { alive = false })
 
-const items = ref(null)
-const policy = ref(props.start ?? null) // the answer of GET /api/quy-che/:ma
-const compare = ref(null) // { tu, den, dieu } of GET .../so-sanh
-const simulating = ref(null) // the ref of the clause whose simulation frame is open
+const items = ref<QuyCheListResponse['items'] | null>(null)
+const policy = ref<QuyCheDetailResponse | null>(props.start ?? null) // the answer of GET /api/quy-che/:ma
+const compare = ref<QuyCheSoSanhResponse | null>(null) // { tu, den, dieu } of GET .../so-sanh
+const simulating = ref<string | null>(null) // the ref of the clause whose simulation frame is open
 const error = ref('')
 
 // One persistent polite region says what an action did; the heading of the new view takes the focus (as HoiDap.vue does).
 const say = ref('')
-const head = ref(null)
-const headText = computed(() => (compare.value ? `${policy.value.ten}: phiên bản ${compare.value.tu} sang ${compare.value.den}` : policy.value ? `${policy.value.ten}, phiên bản ${policy.value.phienBan}` : form.value ? 'Đăng quy chế' : 'Quy chế nội bộ'))
+const head = ref<HTMLElement | null>(null)
+const headText = computed(() => (compare.value ? `${policy.value!.ten}: phiên bản ${compare.value.tu} sang ${compare.value.den}` : policy.value ? `${policy.value.ten}, phiên bản ${policy.value.phienBan}` : form.value ? 'Đăng quy chế' : 'Quy chế nội bộ'))
 const focusHead = async () => { await nextTick(); head.value?.focus() }
-const idOf = (ref_) => `qc-links-${String(ref_).replace(/\W/g, '_')}`
-const focusLinks = async (ref_) => { await nextTick(); document.getElementById(idOf(ref_))?.focus() }
+const idOf = (ref_: string) => `qc-links-${String(ref_).replace(/\W/g, '_')}`
+const focusLinks = async (ref_: string) => { await nextTick(); document.getElementById(idOf(ref_))?.focus() }
 
 const listColumns = [
   { key: 'ten', label: 'Quy chế', primary: true },
@@ -53,32 +58,32 @@ const listColumns = [
 ]
 
 async function loadList() {
-  try { items.value = (await api('/quy-che')).items } catch (e) { error.value = e.message; items.value = [] }
+  try { items.value = (await api<QuyCheListResponse>('/quy-che')).items } catch (e) { error.value = (e as Error).message; items.value = [] }
 }
 const versionOptions = computed(() => (policy.value?.phienBans ?? []).map((n) => ({ value: n, label: `Phiên bản ${n}` })))
 const processOptions = computed(() => [{ value: '', label: `Chọn ${t('quyTrinh')}`, disabled: true }, ...(adding.value?.processes ?? []).map((p) => ({ value: p.key, label: p.name || p.key }))])
 const candidateOptions = computed(() => [{ value: '', label: 'Chọn một mục', disabled: true }, ...(adding.value?.candidates ?? []).map((c) => ({ value: c.id, label: c.label }))])
-const open = (ma, phienBan, focus = true) => run('Đang tải…', async () => {
+const open = (ma: string, phienBan?: number | string, focus = true) => run('Đang tải…', async () => {
   error.value = ''
   try {
     const q = phienBan ? `?phienBan=${phienBan}` : ''
-    const found = await api(`/quy-che/${encodeURIComponent(ma)}${q}`)
+    const found = await api<QuyCheDetailResponse>(`/quy-che/${encodeURIComponent(ma)}${q}`)
     if (!alive) return
     policy.value = found
     compare.value = null
     simulating.value = null
-  } catch (e) { error.value = e.message; return }
+  } catch (e) { error.value = (e as Error).message; return }
   if (focus) { say.value = `Đã mở ${policy.value.ten}, phiên bản ${policy.value.phienBan}`; await focusHead() }
 })
 const back = async () => { policy.value = null; compare.value = null; form.value = null; loadList(); say.value = 'Đã về danh sách quy chế'; await focusHead() }
 onMounted(() => { if (!policy.value) loadList() })
 // The top bar's "Làm mới": the open regulation, else the list.
-watch(inject(RELOAD), () => (policy.value ? open(policy.value.ma, policy.value.phienBan, false) : loadList()))
+watch(inject(RELOAD)!, () => (policy.value ? open(policy.value.ma, policy.value.phienBan, false) : loadList()))
 
 // --- the comparison view ---
-const showCompare = (tu) => run('Đang so sánh…', async () => {
+const showCompare = (tu?: number) => run('Đang so sánh…', async () => {
   error.value = ''
-  try { compare.value = await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/so-sanh${tu ? `?tu=${tu}` : ''}`) } catch (e) { error.value = e.message; return }
+  try { compare.value = await api<QuyCheSoSanhResponse>(`/quy-che/${encodeURIComponent(policy.value!.ma)}/so-sanh${tu ? `?tu=${tu}` : ''}`) } catch (e) { error.value = (e as Error).message; return }
   say.value = `So sánh phiên bản ${compare.value.tu} với ${compare.value.den}: ${changedOf(compare.value.dieu).length} điều thay đổi`
   await focusHead()
 })
@@ -86,21 +91,21 @@ const changed = computed(() => (compare.value ? changedOf(compare.value.dieu) : 
 const latest = computed(() => policy.value && policy.value.phienBan === Math.max(...policy.value.phienBans))
 
 // --- register a regulation or a new version ---
-const form = ref(null) // { ten, ma, text, file }
+const form = ref<RegisterForm | null>(null) // { ten, ma, text, file }
 const formError = ref('')
 const openForm = async () => { form.value = { ten: policy.value?.ten ?? '', ma: policy.value?.ma ?? '', text: '', file: null }; formError.value = ''; await focusHead() }
 const gap = computed(() => (form.value ? registerGap({ ten: form.value.ten, text: form.value.text, hasFile: !!form.value.file }) : ''))
-const pick = (event) => { form.value.file = event.target.files[0] ?? null }
+const pick = (event: Event) => { form.value!.file = (event.target as HTMLInputElement).files![0] ?? null }
 
 const send = () => run('Đang đăng…', async () => {
   formError.value = ''
   try {
-    let fileKey
-    if (form.value.file) {
-      const file = form.value.file
-      fileKey = (await api('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).key
+    let fileKey: string | undefined
+    if (form.value!.file) {
+      const file = form.value!.file
+      fileKey = (await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })).key
     }
-    const done = await api('/quy-che', { method: 'POST', body: registerBody({ ...form.value, fileKey }) })
+    const done = await api<QuyCheSaveResponse>('/quy-che', { method: 'POST', body: registerBody({ ...form.value!, fileKey }) })
     if (!alive) return
     form.value = null
     if (!done.moi) toast({ title: 'Nội dung không đổi so với phiên bản mới nhất' })
@@ -108,26 +113,26 @@ const send = () => run('Đang đăng…', async () => {
     if (done.moi && done.soSanh) await showCompare(done.phienBan - 1)
     else if (done.moi) { toast({ title: `Đã đăng phiên bản ${done.phienBan}` }); say.value = `Đã đăng phiên bản ${done.phienBan}` }
   } catch (e) {
-    formError.value = e.message
+    formError.value = (e as Error).message
   }
 })
 
 // --- links ---
-const reload = () => open(policy.value.ma, policy.value.phienBan, false)
-const fail = (e) => { say.value = e.message; toast({ title: e.message, tone: 'bad' }) }
-const sendLink = (ref_, l, trangThai) => run('Đang lưu…', async () => {
+const reload = () => open(policy.value!.ma, policy.value!.phienBan, false)
+const fail = (e: unknown) => { say.value = (e as Error).message; toast({ title: (e as Error).message, tone: 'bad' }) }
+const sendLink = (ref_: string, l: QuyCheLinkView, trangThai: string) => run('Đang lưu…', async () => {
   try {
-    await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/lien-ket`, { method: 'POST', body: { ref: ref_, loai: l.loai, quyTrinh: l.quyTrinh, dich: l.dich, trangThai } })
+    await api(`/quy-che/${encodeURIComponent(policy.value!.ma)}/lien-ket`, { method: 'POST', body: { ref: ref_, loai: l.loai, quyTrinh: l.quyTrinh, dich: l.dich, trangThai } })
   } catch (e) { fail(e); return }
   await reload()
   say.value = trangThai === 'dong-y' ? `Đã xác nhận liên kết của ${ref_}` : `Đã từ chối liên kết của ${ref_}`
   await focusLinks(ref_)
 })
 const NO_PROPOSAL = 'Chưa tìm được dòng luật hay bước nào khớp với Điều này'
-const propose = (ref_) => run('Đang đề xuất…', async () => {
-  let found
+const propose = (ref_: string) => run('Đang đề xuất…', async () => {
+  let found: QuyCheLienKetListResponse
   try {
-    found = await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/de-xuat`, { method: 'POST', body: { ref: ref_ } })
+    found = await api<QuyCheLienKetListResponse>(`/quy-che/${encodeURIComponent(policy.value!.ma)}/de-xuat`, { method: 'POST', body: { ref: ref_ } })
   } catch (e) { fail(e); return }
   await reload()
   const n = found.lienKet.filter((l) => l.trangThai === 'de-xuat').length
@@ -137,43 +142,43 @@ const propose = (ref_) => run('Đang đề xuất…', async () => {
 })
 
 // "Thêm liên kết": a managed process, then one of its rows or steps.
-const adding = ref(null) // { ref, processes, quyTrinh, candidates, id }
+const adding = ref<AddingState | null>(null) // { ref, processes, quyTrinh, candidates, id }
 const addError = ref('')
-const startAdd = (ref_) => run('Đang tải…', async () => {
+const startAdd = (ref_: string) => run('Đang tải…', async () => {
   addError.value = ''
   try {
-    const processes = await api('/admin/processes')
+    const processes = await api<AdminProcessesResponse>('/admin/processes')
     picked++
     adding.value = { ref: ref_, processes, quyTrinh: '', candidates: [], id: '' }
-  } catch (e) { toast({ title: e.message, tone: 'bad' }) }
+  } catch (e) { toast({ title: (e as Error).message, tone: 'bad' }) }
 })
 // The latest pick wins: a slower answer for an earlier process is dropped, so the options always belong to the selected one.
 let picked = 0
-const pickProcess = (key) => run('Đang tải…', async () => {
+const pickProcess = (key: string) => run('Đang tải…', async () => {
   const mine = ++picked
   addError.value = ''
-  adding.value = { ...adding.value, quyTrinh: key, candidates: [], id: '' }
+  adding.value = { ...adding.value!, quyTrinh: key, candidates: [], id: '' }
   try {
-    const { items } = await api(`/quy-che/ung-vien?quyTrinh=${encodeURIComponent(key)}`)
+    const { items } = await api<QuyCheUngVienResponse>(`/quy-che/ung-vien?quyTrinh=${encodeURIComponent(key)}`)
     if (mine === picked && adding.value) adding.value = { ...adding.value, candidates: items }
   } catch (e) {
-    if (mine === picked) addError.value = e.message
+    if (mine === picked) addError.value = (e as Error).message
   }
 })
-const chosen = computed(() => adding.value?.candidates.find((c) => c.id === adding.value.id && c.quyTrinh === adding.value.quyTrinh))
+const chosen = computed(() => adding.value?.candidates.find((c) => c.id === adding.value!.id && c.quyTrinh === adding.value!.quyTrinh))
 const confirmAdd = () => run('Đang lưu…', async () => {
-  const c = chosen.value
+  const c = chosen.value!
   try {
-    await api(`/quy-che/${encodeURIComponent(policy.value.ma)}/lien-ket`, { method: 'POST', body: { ref: adding.value.ref, loai: c.loai, quyTrinh: c.quyTrinh, dich: c.dich, trangThai: 'dong-y' } })
-  } catch (e) { addError.value = e.message; return }
-  const ref_ = adding.value.ref
+    await api(`/quy-che/${encodeURIComponent(policy.value!.ma)}/lien-ket`, { method: 'POST', body: { ref: adding.value!.ref, loai: c.loai, quyTrinh: c.quyTrinh, dich: c.dich, trangThai: 'dong-y' } })
+  } catch (e) { addError.value = (e as Error).message; return }
+  const ref_ = adding.value!.ref
   adding.value = null
   picked++
   await reload()
   say.value = `Đã thêm liên kết cho ${ref_}`
   await focusLinks(ref_)
 })
-const titleOf = (d) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
+const titleOf = (d: QuyCheDetailResponse['dieu'][number]) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
 </script>
 
 <template>
@@ -254,7 +259,7 @@ const titleOf = (d) => (d.tieuDe ? `${d.ref}. ${d.tieuDe}` : d.ref)
         </template>
         <div v-if="policy.phienBans.length > 1" class="flex max-w-xs flex-col gap-1.5 text-small font-medium">
           <label for="qc-version">Phiên bản</label>
-          <UiSelect id="qc-version" :model-value="policy.phienBan" :options="versionOptions" :disabled="!!busy" @update:model-value="(v) => open(policy.ma, v)" />
+          <UiSelect id="qc-version" :model-value="policy.phienBan" :options="versionOptions" :disabled="!!busy" @update:model-value="(v) => open((policy as QuyCheDetailResponse).ma, v)" />
         </div>
       </UiPanel>
 

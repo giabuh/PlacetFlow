@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Figures for the signed-in person, the obstacles in a process, and where the open requests of a process stand.
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { HttpError } from '../errors.ts'
+import type { AuthUser, bffToken as platformBffToken, gw as platformGw } from '../infra/platform.ts'
+import type { TermKey } from '../org/types.ts'
+import type { DocLabelsMap } from '../documents/types.ts'
 import { processName } from '../workflow/forms.ts'
 import { flowGraph, planSteps, progressOf } from '../workflow/progress.ts'
 import { manages } from '../workflow/ownership.ts'
@@ -11,10 +14,30 @@ import { varsOf, keyOf, hasApprover, parseTrail } from '../requests/instances.ts
 import { UUID, labelOf } from '../documents/labels.ts'
 import { managersOf } from '../workflow/definitions.ts'
 import { isSystemProcess } from '../workflow/system.ts'
+import type { ApprovalTrailRow, FlowablePage, FlowableProcessDefinition, SourceRegistry } from '../workflow/types.ts'
+import type { FlowableHistoricInstance, FlowableTask } from '../requests/types.ts'
 import { summarize, lineageOf, LINEAGE_ITEMS, chooseView, periodBounds, DAYS } from './overview.ts'
 import { operationsBoard } from './operations.ts'
 import { fixedReviewGroups } from './watch.ts'
 import { vnd } from '../ekg/format.ts'
+import type {
+  AnalyzableProcess,
+  BoardInstance,
+  BoardTask,
+  LineageMember,
+  LineageResponse,
+  OperationsBoardResponse,
+  OperationsProcessResponse,
+  OverviewDocEvent,
+  OverviewDocument,
+  OverviewInput,
+  OverviewInstance,
+  OverviewProgressItem,
+  OverviewQuotaRow,
+  OverviewResponse,
+  OverviewTask,
+  WatchableProcess,
+} from './types.ts'
 
 const enc = encodeURIComponent
 // Flowable's documented maximum page size; a query with more results marks the overview as limited (spec §9.3).
@@ -23,21 +46,32 @@ const QUERY_LIMIT = 1000
 const ID_CHUNK = 100
 const ID_READS = 4
 
-export function insightRoutes(app, ctx) {
+type InsightRoutesCtx = {
+  gw: typeof platformGw
+  bffToken: typeof platformBffToken
+  w: (key: TermKey) => Promise<string>
+  definitionXml: (svc: string, definitionId: string) => Promise<Document>
+  labelledSources: (svc: string) => Promise<SourceRegistry>
+  docLabels: (svc: string, keys: readonly string[]) => Promise<DocLabelsMap>
+  analyzable: (svc: string, user: Pick<AuthUser, 'roles'>) => Promise<AnalyzableProcess[]>
+  watchable: (svc: string, roles: string[]) => Promise<WatchableProcess[]>
+}
+
+export function insightRoutes(app: FastifyInstance, ctx: InsightRoutesCtx): void {
 const { gw, bffToken, w, definitionXml, labelledSources, docLabels, analyzable, watchable } = ctx
 
-app.get('/api/insights/processes', async (req) => analyzable(await bffToken(), req.user))
+app.get('/api/insights/processes', async (req): Promise<OperationsProcessResponse> => analyzable(await bffToken(), req.user))
 
-app.get('/api/operations', async (req) => (await watchable(await bffToken(), req.user.roles)).map(({ key, name }) => ({ key, name })))
+app.get('/api/operations', async (req): Promise<OperationsProcessResponse> => (await watchable(await bffToken(), req.user.roles)).map(({ key, name }) => ({ key, name })))
 
-app.get('/api/operations/:key', async (req) => {
+app.get('/api/operations/:key', async (req): Promise<OperationsBoardResponse> => {
   const svc = await bffToken()
-  const p = (await watchable(svc, req.user.roles)).find((x) => x.key === req.params.key)
+  const p = (await watchable(svc, req.user.roles)).find((x) => x.key === (req.params as { key: string }).key)
   if (!p) throw new HttpError(403, `Bạn không theo dõi ${await w('quyTrinh')} này`)
   const [hist, tasks] = await Promise.all([
-    gw(svc, '/workflow/query/historic-process-instances',
+    gw<FlowablePage<BoardInstance>>(svc, '/workflow/query/historic-process-instances',
       { method: 'POST', body: { processDefinitionKey: p.key, finished: false, includeProcessVariables: true, size: QUERY_LIMIT } }),
-    gw(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: p.key, size: QUERY_LIMIT } }),
+    gw<FlowablePage<BoardTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { processDefinitionKey: p.key, size: QUERY_LIMIT } }),
   ])
   const limited = (hist.total ?? 0) > QUERY_LIMIT || (tasks.total ?? 0) > QUERY_LIMIT
   return { key: p.key, name: p.name, limited, ...operationsBoard({ graph: flowGraph(p.doc), instances: hist.data, tasks: tasks.data, now: Date.now() }) }
@@ -46,8 +80,8 @@ app.get('/api/operations/:key', async (req) => {
 // Overview by role (spec §5.3, §9.2, §9.3): the BFF reads the history, open tasks and documents of the user's scope
 // and filters them to that scope before summarize counts them. The lineage route reads the same, without the
 // requester's per-request progress reads.
-async function loadOverview(req, { progress: withProgress = true } = {}) {
-  const days = DAYS.find((d) => String(d) === String(req.query.days ?? '30'))
+async function loadOverview(req: FastifyRequest, { progress: withProgress = true } = {}): Promise<OverviewInput> {
+  const days = DAYS.find((d) => String(d) === String((req.query as { days?: string }).days ?? '30'))
   if (!days) throw new HttpError(400, `Kỳ thống kê chỉ nhận ${DAYS.join(', ')} ngày`)
   const { username, roles } = req.user
   const svc = await bffToken()
@@ -55,42 +89,42 @@ async function loadOverview(req, { progress: withProgress = true } = {}) {
   const now = new Date()
   const since = periodBounds(now, days).prevFrom.toISOString()
   let limited = false
-  const capped = (res) => { if ((res?.total ?? 0) > QUERY_LIMIT) limited = true; return res?.data ?? [] }
-  const xml = new Map()
-  const xmlOf = (definitionId) => { if (!xml.has(definitionId)) xml.set(definitionId, definitionXml(svc, definitionId)); return xml.get(definitionId) }
+  const capped = <T>(res: { total?: number; data?: T[] } | null | undefined): T[] => { if ((res?.total ?? 0) > QUERY_LIMIT) limited = true; return res?.data ?? [] }
+  const xml = new Map<string, Promise<Document>>()
+  const xmlOf = (definitionId: string): Promise<Document> => { if (!xml.has(definitionId)) xml.set(definitionId, definitionXml(svc, definitionId)); return xml.get(definitionId)! }
 
-  const defs = (await gw(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
+  const defs = (await gw<FlowablePage<FlowableProcessDefinition>>(svc, '/workflow/repository/process-definitions?latest=true&size=100&sort=name')).data.filter((d) => !isSystemProcess(d.key))
   const catalog = await Promise.all(defs.map(async (d) => {
     const doc = await xmlOf(d.id)
-    return { key: d.key, name: processName(d), managers: managersOf(doc), groups: fixedReviewGroups(doc) }
+    return { key: d.key, name: processName(d)!, managers: managersOf(doc), groups: fixedReviewGroups(doc) }
   }))
   const nameOf = new Map(catalog.map((p) => [p.key, p.name]))
 
-  const instanceOf = (h) => {
+  const instanceOf = (h: FlowableHistoricInstance): OverviewInstance => {
     const v = varsOf(h.variables)
-    return { id: h.id, processKey: h.processDefinitionKey ?? keyOf(h.processDefinitionId), processDefinitionId: h.processDefinitionId,
+    return { id: h.id!, processKey: h.processDefinitionKey ?? keyOf(h.processDefinitionId)!, processDefinitionId: h.processDefinitionId,
       process: h.processDefinitionName || null, startTime: h.startTime ?? null, endTime: h.endTime ?? null, endActivityId: h.endActivityId ?? null,
-      title: v.title ?? null, aiVerdict: v.aiVerdict ?? null, initiator: v.initiator ?? null, approvers: v.approvers ?? '',
+      title: (v.title as string | null) ?? null, aiVerdict: (v.aiVerdict as string | null) ?? null, initiator: (v.initiator as string | null) ?? null, approvers: (v.approvers as string) ?? '',
       trail: parseTrail(v.approvalTrail), revisions: parseRevisions(v.revisionHistory, terms) }
   }
-  const taskOf = (t) => {
+  const taskOf = (t: FlowableTask): OverviewTask => {
     const v = varsOf(t.variables)
-    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId),
-      createTime: t.createTime, aiVerdict: v.aiVerdict ?? null, review: !(t.assignee && t.assignee === v.initiator) }
+    return { id: t.id, name: t.name, taskDefinitionKey: t.taskDefinitionKey, processInstanceId: t.processInstanceId, processKey: keyOf(t.processDefinitionId)!,
+      createTime: t.createTime, aiVerdict: (v.aiVerdict as string | null) ?? null, review: !(t.assignee && t.assignee === v.initiator) }
   }
-  const unique = (lists) => [...new Map(lists.flat().map((x) => [x.id, x])).values()]
+  const unique = <T extends { id?: string }>(lists: T[][]): T[] => [...new Map(lists.flat().map((x): [string | undefined, T] => [x.id, x])).values()]
   // One request shape for every history read; figures go through capped, the approver probe does not.
-  const historicPage = (body) => gw(svc, '/workflow/query/historic-process-instances',
+  const historicPage = (body: Record<string, unknown>) => gw<FlowablePage<FlowableHistoricInstance>>(svc, '/workflow/query/historic-process-instances',
     { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } })
-  const historic = async (body) => capped(await historicPage(body))
+  const historic = async (body: Record<string, unknown>) => capped(await historicPage(body))
   // Started or finished since the previous period began, plus every request still open whenever it started.
-  const instancesWhere = async (filter) => unique(await Promise.all([{ startedAfter: since }, { finishedAfter: since }, { finished: false }]
+  const instancesWhere = async (filter: Record<string, unknown>): Promise<OverviewInstance[]> => unique(await Promise.all([{ startedAfter: since }, { finishedAfter: since }, { finished: false }]
     .map((q) => historic({ ...filter, ...q })))).map(instanceOf)
-  const taskQuery = async (body) => capped(await gw(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } }))
-  const perProcess = async (scope, read) => (await Promise.all(scope.map((p) => read({ processDefinitionKey: p.key })))).flat()
+  const taskQuery = async (body: Record<string, unknown>) => capped(await gw<FlowablePage<FlowableTask>>(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, size: QUERY_LIMIT } }))
+  const perProcess = async <T>(scope: AnalyzableProcess[], read: (filter: { processDefinitionKey: string }) => Promise<T[]>): Promise<T[]> => (await Promise.all(scope.map((p) => read({ processDefinitionKey: p.key })))).flat()
 
   let view = chooseView(roles, 0)
-  let scope = [], instances, tasks
+  let scope: AnalyzableProcess[] = [], instances: OverviewInstance[], tasks: OverviewTask[]
   if (view === 'admin' || view === 'leader') {
     scope = view === 'admin' ? catalog.filter((p) => manages(roles, p.managers)) : catalog
     ;[instances, tasks] = await Promise.all([perProcess(scope, instancesWhere), perProcess(scope, taskQuery).then((list) => list.map(taskOf))])
@@ -126,18 +160,18 @@ async function loadOverview(req, { progress: withProgress = true } = {}) {
   scope = [...scope].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
   const scopeKeys = new Set(scope.map((p) => p.key))
 
-  let progress = null
+  let progress: OverviewProgressItem[] | null = null
   if (view === 'requester' && withProgress) {
-    const open = instances.filter((i) => !i.endTime).sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
+    const open = instances.filter((i) => !i.endTime).sort((a, b) => Date.parse(b.startTime!) - Date.parse(a.startTime!))
     progress = await Promise.all(open.map(async (i) => {
       const [task, doc] = await Promise.all([
-        gw(svc, `/workflow/runtime/tasks?processInstanceId=${enc(i.id)}`).then((r) => r.data[0] ?? null),
-        xmlOf(i.processDefinitionId),
+        gw<FlowablePage<FlowableTask>>(svc, `/workflow/runtime/tasks?processInstanceId=${enc(i.id)}`).then((r) => r.data[0] ?? null),
+        xmlOf(i.processDefinitionId!),
       ])
       const graph = flowGraph(doc)
       // No open task (an automated step is running): no current step, so no "bước a/b" and nulls rather than a guess.
-      const p = progressOf(planSteps(graph, { trail: i.trail, current: task?.taskDefinitionKey ?? null }), graph)
-      return { processInstanceId: i.id, title: i.title, process: i.process ?? nameOf.get(i.processKey) ?? i.processKey,
+      const p = progressOf(planSteps(graph, { trail: i.trail as ApprovalTrailRow[], current: task?.taskDefinitionKey ?? null }), graph)
+      return { processInstanceId: i.id, title: i.title as string | null, process: i.process ?? nameOf.get(i.processKey) ?? i.processKey,
         current: task?.name ?? null, at: p?.at ?? null, of: p?.of ?? null }
     }))
   }
@@ -147,14 +181,14 @@ async function loadOverview(req, { progress: withProgress = true } = {}) {
   // revocation shows in activity; summarize counts as issued only what was issued in a period). Rows from before the
   // ledger had these columns default as api.document_list does.
   const columns = 'id,process_key,issuer_group,holder_id,issued_at,doc_type,template'
-  const events = await gw(svc, `/data/document_events?select=document_id,kind,at&at=gt.${enc(since)}`)
-  let documents
+  const events = await gw<OverviewDocEvent[]>(svc, `/data/document_events?select=document_id,kind,at&at=gt.${enc(since)}`)
+  let documents: OverviewDocument[]
   if (view === 'requester') {
-    documents = await gw(req.user.token, `/data/document_list?select=${columns},status&holder_id=eq.${enc(username)}`)
+    documents = await gw<OverviewDocument[]>(req.user.token, `/data/document_list?select=${columns},status&holder_id=eq.${enc(username)}`)
   } else {
     const ids = [...new Set(events.map((e) => e.document_id))].filter((id) => UUID.test(String(id)))
     // Documents issued in the time, plus the older ones an event names, read in id lists short enough for a URL.
-    const read = (filter) => gw(svc, `/data/documents?select=${columns},process_instance_id&${filter}`)
+    const read = (filter: string) => gw<OverviewDocument[]>(svc, `/data/documents?select=${columns},process_instance_id&${filter}`)
     const chunks = Array.from({ length: Math.ceil(ids.length / ID_CHUNK) }, (_, i) => ids.slice(i * ID_CHUNK, (i + 1) * ID_CHUNK))
     const pages = [await read(`issued_at=gt.${enc(since)}`)]
     // At most ID_READS id lists in flight at a time.
@@ -166,32 +200,32 @@ async function loadOverview(req, { progress: withProgress = true } = {}) {
   // Leaders read the budgets per unit, each unit named as the linked-data registry labels it (as on the review card).
   const [labels, quotas, sources] = await Promise.all([
     docLabels(svc, documents.map((d) => d.process_key)),
-    view === 'leader' ? gw(svc, '/data/dinh_muc_con_lai') : null,
+    view === 'leader' ? gw<OverviewQuotaRow[]>(svc, '/data/dinh_muc_con_lai') : null,
     // As on the review card: an unreachable registry must not hide the budgets; the units then show their codes.
-    view === 'leader' ? labelledSources(svc).catch((e) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
+    view === 'leader' ? labelledSources(svc).catch((e: unknown) => { req.log.warn({ err: e }, 'unit labels unavailable'); return null }) : null,
   ])
-  documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d) }))
+  documents = documents.map((d) => ({ ...d, doc_type_label: labelOf(labels, d as { process_key: string; doc_type: string }) }))
   const ids = new Set(documents.map((d) => d.id))
 
   return { terms, view, username, roles, days, now, limited, processes: scope.map(({ key, name }) => ({ key, name })),
     instances, tasks, documents, docEvents: events.filter((e) => ids.has(e.document_id)), quotas,
-    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri, progress }
+    unitLabels: sources?.dinh_muc_con_lai?.cot?.don_vi?.gia_tri as Record<string, string> | undefined, progress }
 }
 
-app.get('/api/overview', async (req) => summarize(await loadOverview(req)))
+app.get('/api/overview', async (req): Promise<OverviewResponse> => summarize(await loadOverview(req)))
 
 // The records behind one overview figure (spec 7): the same reads and scope as the overview, one figure kept.
 // shortcut: reads the whole overview for one figure; cache the input per user and period if this gets slow.
-app.get('/api/overview/nguon-goc', async (req) => {
+app.get('/api/overview/nguon-goc', async (req): Promise<LineageResponse> => {
   const input = await loadOverview(req, { progress: false })
-  const found = lineageOf(input, String(req.query.so ?? ''), { process: req.query.quyTrinh ?? null, unit: req.query.donVi ?? null })
+  const found = lineageOf(input, String((req.query as { so?: string }).so ?? ''), { process: (req.query as { quyTrinh?: string }).quyTrinh ?? null, unit: (req.query as { donVi?: string }).donVi ?? null })
   if (!found) throw new HttpError(404, 'Không có số liệu này trên trang tổng quan của bạn')
-  let members = found.members, check = null, total = members.length
+  let members: LineageMember[] = found.members, check: { sum: number; matches: boolean } | null = null, total = members.length
   if (found.metric === 'quota.used') {
-    const r = await gw(await bffToken(), '/data/rpc/dinh_muc_nguon', { method: 'POST', body: { p: { don_vi: req.query.donVi } } })
-    members = [...r.phieu.map((x) => ({ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: x.issued_at, note: vnd(x.so_tien), href: null })),
-      ...r.so_chi_cu.map((x) => ({ kind: 'soChiCu', id: x.ma, title: x.loai_chi ? `${x.ma} · ${x.loai_chi}` : x.ma, at: x.ngay, note: vnd(x.so_tien), href: null }))]
-      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    const r = await gw<{ phieu: { issued_at: string; so_tien: number }[]; so_chi_cu: { ma: string; loai_chi?: string | null; ngay: string; so_tien: number }[]; phieu_so: number; so_chi_cu_so: number; total: number }>(await bffToken(), '/data/rpc/dinh_muc_nguon', { method: 'POST', body: { p: { don_vi: (req.query as { donVi?: string }).donVi } } })
+    members = [...r.phieu.map((x): LineageMember => ({ kind: 'phieu', id: null, title: 'Phiếu phê duyệt', at: x.issued_at, note: vnd(x.so_tien), href: null })),
+      ...r.so_chi_cu.map((x): LineageMember => ({ kind: 'soChiCu', id: x.ma, title: x.loai_chi ? `${x.ma} · ${x.loai_chi}` : x.ma, at: x.ngay, note: vnd(x.so_tien), href: null }))]
+      .sort((a, b) => Date.parse(b.at!) - Date.parse(a.at!))
     total = r.phieu_so + r.so_chi_cu_so // the lists are capped at 200 rows each; the counts are the real ones
     check = { sum: r.total, matches: r.total === found.value }
   }

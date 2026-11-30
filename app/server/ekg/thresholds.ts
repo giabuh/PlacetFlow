@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Every threshold of the impact factors (spec B6), at their starting values. Each one changes the level a reviewer sees, so
 // each is named for what it measures. Thresholds an organization edits are out of scope for spec 1.
 export const T = {

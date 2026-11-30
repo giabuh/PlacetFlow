@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PALETTE, newBlockOps, newGraph, titleOf } from '../model/blocks.ts'
@@ -11,8 +10,9 @@ import { manifestOf, pluginChoices } from '../forms/plugin-options.ts'
 import { emptyTry, tryBody, tryInputs } from '../model/try-state.ts'
 import { words } from '../../../core/terms.ts'
 import { checkGraphShape } from '../../../../../server/canvas/shape.ts'
+import type { CatalogPlugin, PluginNode, StartNode } from '../model/types.ts'
 
-const mst = {
+const mst: CatalogPlugin = {
   id: 'mst-check', version: '1.2.0', title: 'Kiểm tra mã số thuế', description: 'Tra mã số thuế của nhà cung cấp',
   config: [{ id: 'mode', label: 'Chế độ', type: 'enum', required: true, options: [{ value: 'strict', label: 'Chặt' }] }],
   reads: [{ id: 'mst', label: 'Mã số thuế', type: 'string' }, { id: 'amount', label: 'Số tiền', type: 'long' }],
@@ -30,14 +30,14 @@ test('palette: Plugin group only with plugins', () => {
   const last = PALETTE(words, [mst]).at(-1)
   assert.equal(PALETTE(words, [mst]).findIndex((g) => g.group === 'Plugin'), PALETTE(words, [mst]).findIndex((g) => g.group === 'Hệ thống') + 1)
   assert.ok(last)
-  const g = PALETTE(words, [mst]).find((x) => x.group === 'Plugin')
+  const g = PALETTE(words, [mst]).find((x) => x.group === 'Plugin')!
   assert.deepEqual(g.blocks, [{ kind: 'plugin', plugin: 'mst-check', title: mst.title, desc: mst.description, tag: 'mst-check@1.2.0' }])
 })
 
 test('a dropped plugin block passes the shape gate and carries the manifest ports', () => {
   const { id, graph } = dropped()
   assert.deepEqual(checkGraphShape(graph).findings, [])
-  const n = graph.nodes.find((x) => x.id === id)
+  const n = graph.nodes.find((x) => x.id === id) as PluginNode
   assert.deepEqual([n.props.plugin, n.props.major, n.name], ['mst-check', 1, mst.title])
   assert.deepEqual(portsOf(n), ['ok', 'bad'])
   assert.equal(titleOf('plugin'), 'Plugin')
@@ -51,16 +51,16 @@ test('explicit extra builds the same block', () => {
 
 test('manifestOf matches id and major', () => {
   const { id, graph } = dropped()
-  const n = graph.nodes.find((x) => x.id === id)
+  const n = graph.nodes.find((x) => x.id === id) as PluginNode
   assert.equal(manifestOf(catalog, n), mst)
   assert.equal(manifestOf({ plugins: [] }, n), null)
   assert.equal(manifestOf({}, n), null)
-  assert.equal(manifestOf(catalog, { props: { plugin: 'mst-check', major: 2 } }), null)
+  assert.equal(manifestOf(catalog, { props: { plugin: 'mst-check', major: 2 } } as PluginNode), null)
 })
 
 test('pluginChoices keeps matching start fields only', () => {
   const g = newGraph({ managers: [] })
-  g.nodes[0].props.fields = [
+  ;(g.nodes[0] as StartNode).props.fields = [
     { id: 'title', name: 'Tiêu đề', type: 'string', required: true }, { id: 'doc', name: 'Tệp', type: 'file', required: false },
     { id: 'sum', name: 'Tiền', type: 'long', required: false },
   ]
@@ -70,7 +70,7 @@ test('pluginChoices keeps matching start fields only', () => {
 
 test('summary: title, then a prompt per unbound read', () => {
   const { id, graph } = dropped()
-  const n = graph.nodes.find((x) => x.id === id)
+  const n = graph.nodes.find((x) => x.id === id) as PluginNode
   const lines = summaryOf(n, graph, catalog).lines.map((l) => l.text)
   assert.deepEqual(lines, [mst.title, 'Chưa chọn mục cho Mã số thuế', 'Chưa chọn mục cho Số tiền'])
   n.props.inputs = { mst: 'title' }
@@ -79,7 +79,7 @@ test('summary: title, then a prompt per unbound read', () => {
 
 test('summary without the manifest still renders, with a Vietnamese prompt', () => {
   const { id, graph } = dropped()
-  const n = graph.nodes.find((x) => x.id === id)
+  const n = graph.nodes.find((x) => x.id === id) as PluginNode
   const lines = summaryOf(n, graph, { ...catalog, plugins: [] }).lines
   assert.deepEqual(lines.map((l) => l.text), ['mst-check@1', 'Plugin chưa cài hoặc đang tắt'])
 })

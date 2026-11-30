@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { choicesFor, mappingOf, labelOfKind, validKey, KIND_LABEL } from '../model/import-state.ts'
+import type { CanvasGraph } from '../model/types.ts'
 
 const catalog = {
   roles: [{ ma: 'nhan-vien', ten: 'Nhân viên' }, { ma: 'quan-tri-quy-trinh', ten: 'Quản trị' }, { ma: 'hanh-chinh', ten: 'Hành chính' }],
@@ -12,7 +12,7 @@ const catalog = {
 const graph = {
   lookups: [{ name: 'a', view: 'ho_so', column: 'ten' }],
   tables: [{ key: 't1', inputs: [{ var: 'a_old', type: 'number' }, { var: 'a_tuoi2', type: 'number' }] }],
-}
+} as unknown as CanvasGraph
 
 test('choices per kind', () => {
   assert.deepEqual(choicesFor({ kind: 'group' }, graph, catalog).map((c) => c.value), ['nhan-vien', 'hanh-chinh'])

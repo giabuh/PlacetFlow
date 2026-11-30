@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mountSfc } from '../../../../dev/mount-sfc.mts'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { newGraph } from '../model/blocks.ts'
 import { pick } from './pick.ts'
 
@@ -12,20 +11,20 @@ const catalog = {
   templates: [{ code: 'phieu', label: 'Phiếu' }],
 }
 const current = { ...newGraph({ managers: ['hanh-chinh'] }), process: { ...newGraph({ managers: [] }).process, key: 'nghi-phep' } }
-const entry = (id, kind, value) => ({ id, kind, value, lookup: null, uses: [], mappedTo: null })
+const entry = (id: string, kind: string, value: string) => ({ id, kind, value, lookup: null, uses: [], mappedTo: null })
 const imported = { ...newGraph({ managers: [] }), dropped: ['Phần X'], imports: { unresolved: [entry('u1', 'group', 'ke-toan'), entry('u2', 'source', 'xx'), entry('u3', 'key', 'nghi-phep')] } }
-const zipFile = (name, text) => ({ name, arrayBuffer: async () => new TextEncoder().encode(text).buffer })
+const zipFile = (name: string, text: string) => ({ name, arrayBuffer: async () => new TextEncoder().encode(text).buffer })
 const xmlFile = zipFile('p.bpmn20.xml', '<a/>')
 
-const mount = (extra = {}) => {
-  const calls = []; const events = []
+const mount = (extra: { answers?: Record<string, unknown>; props?: Record<string, unknown> } = {}) => {
+  const calls: [string, unknown][] = []; const events: [string, unknown?][] = []
   return mountSfc('features/canvas/components/ImportDialog.vue', {
     inline: true, open: true, graph: current, catalog,
-    ask: async (path, body) => { calls.push([path, body]); const r = extra.answers?.[path]; if (r instanceof Error) throw r; return r ?? {} },
-    onOpen: (v) => events.push(['open', v]), onClose: () => events.push(['close']), ...extra.props,
+    ask: async (path: string, body: unknown) => { calls.push([path, body]); const r = extra.answers?.[path]; if (r instanceof Error) throw r; return r ?? {} },
+    onOpen: (v: unknown) => events.push(['open', v]), onClose: () => events.push(['close']), ...extra.props,
   }).then((page) => ({ page, calls, events }))
 }
-const upload = async (page, files = [xmlFile]) => { page.need('imp-file').props.onChange({ target: { files } }); await page.settle(); await page.settle() }
+const upload = async (page: MountedPage, files = [xmlFile]) => { (page.need('imp-file').props.onChange as (e: unknown) => void)({ target: { files } }); await page.settle(); await page.settle() }
 const ANSWERS = { '/admin/canvas/import': { graph: imported, diagram: '<d/>' } }
 
 test('an import shows one row per entry, with a picker or "no choice"', async () => {
@@ -38,7 +37,7 @@ test('an import shows one row per entry, with a picker or "no choice"', async ()
   assert.match(page.text, /Phần bị bỏ khi đọc:/)
   assert.match(page.text, /Phần X/)
   assert.equal(page.need('imp-pick-u1').props.role, 'combobox')
-  assert.equal(page.el('imp-pick-u3').tag, 'input')
+  assert.equal(page.el('imp-pick-u3')!.tag, 'input')
   assert.equal(page.need('imp-pick-u3').props.placeholder, 'Mã quy trình')
 })
 
@@ -87,7 +86,7 @@ test('a view-only graph lists its reasons and still opens', async () => {
   assert.match(page.text, /Có việc thủ công/)
   assert.ok(!page.el('imp-pick-u1'))
   await page.click('imp-open')
-  assert.equal(events[0][1].graph, vo)
+  assert.equal((events[0][1] as { graph: unknown }).graph, vo)
 })
 
 test('a reader error and a server refusal show in the dialog', async () => {
@@ -114,22 +113,22 @@ test('entry mode shows one picker and emits open after the remap', async () => {
 
 test('export asks for the package and makes a download link', async () => {
   const blob = { size: 3 }
-  const made = []; const revoked = []
+  const made: unknown[] = []; const revoked: string[] = []
   const real = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
-  URL.createObjectURL = (b) => { made.push(b); return 'blob:x' }
-  URL.revokeObjectURL = (u) => revoked.push(u)
+  URL.createObjectURL = (b: unknown) => { made.push(b); return 'blob:x' }
+  URL.revokeObjectURL = (u: string) => revoked.push(u)
   const realCreate = document.createElement
   try {
     const { page, calls } = await mount({ answers: { '/admin/canvas/export': blob } })
-    const link = { click() { this.clicked = true }, remove() { this.removed = true } }
-    document.createElement = (tag) => { link.tag = tag; return link }
-    document.body = { append: (a) => { link.appended = a === link } }
+    const link: { tag?: string; download?: string; href?: string; appended?: boolean; clicked?: boolean; removed?: boolean; click: () => void; remove: () => void } = { click() { this.clicked = true }, remove() { this.removed = true } }
+    ;(document as unknown as Record<string, unknown>).createElement = (tag: string) => { link.tag = tag; return link }
+    ;(document as unknown as Record<string, unknown>).body = { append: (a: unknown) => { link.appended = a === link } }
     await page.click('imp-export')
     assert.deepEqual(calls, [['/admin/canvas/export', { graph: current }]])
     await new Promise((r) => setTimeout(r, 5))
     assert.deepEqual([link.tag, link.download, link.href, link.appended, link.clicked, link.removed], ['a', 'nghi-phep.zip', 'blob:x', true, true, true])
     assert.deepEqual([made, revoked], [[blob], ['blob:x']])
-  } finally { document.createElement = realCreate; delete document.body; URL.createObjectURL = real.create; URL.revokeObjectURL = real.revoke }
+  } finally { document.createElement = realCreate; delete (document as unknown as Record<string, unknown>).body; URL.createObjectURL = real.create; URL.revokeObjectURL = real.revoke }
 })
 
 test('an export refusal shows in the dialog', async () => {

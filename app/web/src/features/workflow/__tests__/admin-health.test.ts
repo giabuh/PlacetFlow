@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { processHealth } from '../admin-health.ts'
 
-const health = (deadLetters, oldestReviewDays = null) => processHealth({ health: { deadLetters, oldestReviewDays } })
+const health = (deadLetters: number, oldestReviewDays: number | null = null) => processHealth({ health: { deadLetters, oldestReviewDays } })
 
 test('a failed read says không rõ, stuck jobs come first, and a review is marked only when older than 3 days', () => {
   assert.deepEqual(processHealth({ health: null }), { tone: 'neutral', text: 'Không rõ' })

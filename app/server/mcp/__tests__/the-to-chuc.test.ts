@@ -1,35 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The organisation web-card tools, run against a fake context that answers like the routes and records the card it lays.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { theToChucTools } from '../tools/the-to-chuc.ts'
 import { allowed } from '../reach.ts'
 import { KINDS } from '../the-loai.ts'
+import type { ToolCtx, ToolResult, WebCardSpec } from '../types.ts'
 
 const by = Object.fromEntries(theToChucTools.map((t) => [t.name, t]))
 const WAIT = 'Chưa làm gì cả. Thẻ hết hạn sau 30 phút.'
-const user = (o) => ({ id: 'u-1', username: 'nv.an', firstName: 'An', lastName: 'Nguyễn', email: 'an.nguyen@example.com', enabled: true, roles: ['nhan-vien'], unit: 'kt', title: 'Kế toán', ...o })
-const unit = (o) => ({ ma: 'kt', ten: 'Kế toán', role: 'truong-kt', approvers: [{ id: 'u-9', username: 'tp.kt', name: 'Lê Hoa', enabled: true }], locked: null, ...o })
-const world = { '/api/units': { rows: [unit()] }, '/api/role-admin': { rows: [{ ma: 'nhan-vien', ten: 'Nhân viên', phong_ban: '', kind: 'custom' }, { ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Tài chính', kind: 'custom' }, { ma: 'truong-kt', ten: 'Trưởng KT', kind: 'unit', unit: 'kt' }] },
+const user = (o?: Record<string, unknown>) => ({ id: 'u-1', username: 'nv.an', firstName: 'An', lastName: 'Nguyễn', email: 'an.nguyen@example.com', enabled: true, roles: ['nhan-vien'], unit: 'kt', title: 'Kế toán', ...o })
+const unit = (o?: Record<string, unknown>) => ({ ma: 'kt', ten: 'Kế toán', role: 'truong-kt', approvers: [{ id: 'u-9', username: 'tp.kt', name: 'Lê Hoa', enabled: true }], locked: null, ...o })
+const world: Record<string, unknown> = { '/api/units': { rows: [unit()] }, '/api/role-admin': { rows: [{ ma: 'nhan-vien', ten: 'Nhân viên', phong_ban: '', kind: 'custom' }, { ma: 'ke-toan', ten: 'Kế toán', phong_ban: 'Tài chính', kind: 'custom' }, { ma: 'truong-kt', ten: 'Trưởng KT', kind: 'unit', unit: 'kt' }] },
   '/api/users?q=nv.an': { rows: [user()] }, '/api/users?q=tp.kt': { rows: [user({ id: 'u-9', username: 'tp.kt' })] }, '/api/users?q=moi': { rows: [] },
   '/api/users?q=khoa': { rows: [user({ id: 'a/b', username: 'khoa', enabled: false })] }, '/api/users?q=nghi': { rows: [user({ id: 'u-7', username: 'nghi', enabled: false })] },
   '/api/config': { orgName: 'Trường A', terms: { hoSo: 'hồ sơ', donVi: 'khoa' }, printNationalHeader: true } }
 // Undeclared routes fail the test, as they are refused at runtime; put() records the card and rejects what its kind may not hold.
-const ctx = (name, over = {}, roles = ['quan-tri-he-thong', 'ban-giam-doc']) => {
-  const cards = [], seen = []
-  const routes = { ...world, ...over }
-  return { cards, seen, user: { username: 'ht', roles }, link: (h) => `http://x/#/${h}`,
-    get: async (p) => { seen.push(['GET', p]); assert.ok(allowed(by[name].routes, 'GET', p), `undeclared: ${p}`)
+const ctx = (name: string, over: Record<string, unknown> = {}, roles = ['quan-tri-he-thong', 'ban-giam-doc']) => {
+  const cards: WebCardSpec[] = [], seen: Array<[string, string]> = []
+  const routes: Record<string, unknown> = { ...world, ...over }
+  return { cards, seen, user: { username: 'ht', roles }, link: (h: string) => `http://x/#/${h}`,
+    get: async (p: string) => { seen.push(['GET', p]); assert.ok(allowed(by[name].routes, 'GET', p), `undeclared: ${p}`)
       const r = routes[p]; return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r } },
-    webCard: { put: (spec) => {
+    webCard: { put: (spec: WebCardSpec) => {
       assert.ok(spec.calls.every((k) => allowed(KINDS[spec.kind], k.method, k.path)), 'call outside its kind')
       for (const k of spec.calls) for (const f of Object.keys(k.body ?? {})) assert.ok(spec.lines.some((l) => l.field === f), `no line for ${f}`)
-      cards.push(spec); return { id: 'c1', url: 'http://x/#/xac-nhan/c1', expiresAt: 1 } } } }
+      cards.push(spec); return { id: 'c1', url: 'http://x/#/xac-nhan/c1', expiresAt: 1 } } } } as unknown as ToolCtx & { cards: WebCardSpec[]; seen: Array<[string, string]> }
 }
-const run = (name, args, c) => by[name].run(args, c)
-const sealed = (r, c) => { assert.equal(c.cards.length, 1); assert.ok(r.text.includes('http://x/#/xac-nhan/c1') && r.text.includes(WAIT)); assert.ok(c.seen.every(([m]) => m === 'GET')) }
-const noCard = (r, c, re) => { assert.equal(c.cards.length, 0); assert.match(r.text, re) }
+type FakeCtx = ReturnType<typeof ctx>
+const run = (name: string, args: Record<string, unknown>, c: FakeCtx) => by[name].run(args, c)
+const sealed = (r: ToolResult, c: FakeCtx) => { assert.equal(c.cards.length, 1); assert.ok(r.text.includes('http://x/#/xac-nhan/c1') && r.text.includes(WAIT)); assert.ok(c.seen.every(([m]) => m === 'GET')) }
+const noCard = (r: ToolResult, c: FakeCtx, re: RegExp) => { assert.equal(c.cards.length, 0); assert.match(r.text, re) }
 
 test('both tools are web-card tools that only read, never reach a consequential route', () => {
   assert.deepEqual(theToChucTools.map((t) => t.name), ['chuan_bi_to_chuc', 'chuan_bi_cau_hinh'])
@@ -52,7 +53,7 @@ test('nguoi sua: PUT with the full body filled from the current record, id encod
   const r = await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'sua', taiKhoan: 'nv.an', vaiTro: ['ke-toan'] }, c)
   sealed(r, c)
   assert.deepEqual(c.cards[0].calls, [{ method: 'PUT', path: '/api/users/a%2Fb%20c', body: { firstName: 'An', lastName: 'Nguyễn', email: 'an.nguyen@example.com', roles: ['ke-toan', 'truong-kt'] } }])
-  assert.ok(c.cards[0].lines.find((l) => l.field === 'roles').before.includes('nhan-vien'))
+  assert.ok(c.cards[0].lines.find((l) => l.field === 'roles')!.before!.includes('nhan-vien'))
   assert.ok(!r.text.includes('an.nguyen@example.com'))
 })
 
@@ -97,7 +98,7 @@ test('don-vi tao and sua: approvers resolved to ids, locked unit and unknown app
   const d = ctx('chuan_bi_to_chuc')
   sealed(await run('chuan_bi_to_chuc', { doiTuong: 'don-vi', hanhDong: 'sua', ma: 'kt', ten: 'Tài vụ', nguoiDuyet: ['tp.kt'] }, d), d)
   assert.deepEqual(d.cards[0].calls, [{ method: 'PUT', path: '/api/units/kt', body: { ten: 'Tài vụ', approvers: ['u-9'] } }])
-  assert.equal(d.cards[0].lines.find((l) => l.field === 'approvers').before, 'tp.kt')
+  assert.equal(d.cards[0].lines.find((l) => l.field === 'approvers')!.before, 'tp.kt')
   const e = ctx('chuan_bi_to_chuc')
   sealed(await run('chuan_bi_to_chuc', { doiTuong: 'don-vi', hanhDong: 'sua', ma: 'kt', ten: 'Tài vụ' }, e), e)
   assert.deepEqual(e.cards[0].calls[0].body, { ten: 'Tài vụ' })
@@ -140,19 +141,19 @@ test('fix: locked unit role is not managed, no-email edit refused, user lookup p
   const locked = ctx('chuan_bi_to_chuc', { '/api/units': { rows: [unit({ role: 'ban-giam-doc', locked: 'system' })] }, '/api/role-admin': { rows: [{ ma: 'nhan-vien', ten: 'N', kind: 'custom' }, { ma: 'ban-giam-doc', ten: 'BGD', kind: 'custom' }] },
     '/api/users?q=nv.an': { rows: [user({ roles: ['nhan-vien', 'ban-giam-doc'] })] } })
   sealed(await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'sua', taiKhoan: 'nv.an', vaiTro: ['nhan-vien'] }, locked), locked)
-  assert.deepEqual(locked.cards[0].calls[0].body.roles, ['nhan-vien'])
+  assert.deepEqual(locked.cards[0].calls[0].body!.roles, ['nhan-vien'])
   const grant = ctx('chuan_bi_to_chuc', { '/api/units': { rows: [unit({ role: 'ban-giam-doc', locked: 'system' })] }, '/api/role-admin': { rows: [{ ma: 'nhan-vien', ten: 'N', kind: 'custom' }, { ma: 'ban-giam-doc', ten: 'BGD', kind: 'custom' }] } })
   sealed(await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'sua', taiKhoan: 'nv.an', vaiTro: ['nhan-vien', 'ban-giam-doc'] }, grant), grant)
-  assert.deepEqual(grant.cards[0].calls[0].body.roles, ['nhan-vien', 'ban-giam-doc'])
+  assert.deepEqual(grant.cards[0].calls[0].body!.roles, ['nhan-vien', 'ban-giam-doc'])
   const m = ctx('chuan_bi_to_chuc', { '/api/users?q=nv.an': { rows: [user({ email: '' })] } })
   noCard(await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'sua', taiKhoan: 'nv.an', ten: 'B' }, m), m, /email/)
   const ok = ctx('chuan_bi_to_chuc', { '/api/users?q=nv.an': { rows: [user({ email: '' })] } })
   sealed(await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'sua', taiKhoan: 'nv.an', email: 'a@b.co' }, ok), ok)
-  const fill = (n) => Array.from({ length: 20 }, (_, i) => user({ id: `x${n}${i}`, username: `nv.an${n}${i}` }))
+  const fill = (n: number) => Array.from({ length: 20 }, (_, i) => user({ id: `x${n}${i}`, username: `nv.an${n}${i}` }))
   const p = ctx('chuan_bi_to_chuc', { '/api/users?q=nv.an': { rows: fill(1), total: 50 }, '/api/users?q=nv.an&page=2': { rows: fill(2), total: 50 }, '/api/users?q=nv.an&page=3': { rows: [user()], total: 50 } })
   sealed(await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'khoa', taiKhoan: 'nv.an' }, p), p)
   const never = ctx('chuan_bi_to_chuc', { '/api/users?q=nv.an': { rows: fill(1), total: 9999 } })
-  const get = never.get; never.get = (path) => get(path.replace(/&page=\d+/, ''))
+  const get = never.get; never.get = <T = unknown>(path: string) => get<T>(path.replace(/&page=\d+/, ''))
   noCard(await run('chuan_bi_to_chuc', { doiTuong: 'nguoi', hanhDong: 'khoa', taiKhoan: 'nv.an' }, never), never, /không tìm thấy chính xác/i)
   assert.equal(never.seen.length, 12) // 2 reads of units, role-admin, then 10 pages
   const old = ctx('chuan_bi_to_chuc', { '/api/users?q=nghi': { rows: [user({ id: 'u-7', username: 'nghi', enabled: false })] }, '/api/units': { rows: [unit({ approvers: [{ id: 'u-7', username: 'nghi', enabled: false }] })] } })
@@ -160,7 +161,7 @@ test('fix: locked unit role is not managed, no-email edit refused, user lookup p
   const w = ctx('chuan_bi_cau_hinh')
   sealed(await run('chuan_bi_cau_hinh', { tu: { donVi: '  ' } }, w), w)
   const line = w.cards[0].lines.find((l) => l.field === 'terms')
-  assert.equal(line.after, 'đơn vị'); assert.equal(line.before, 'khoa')
+  assert.equal(line!.after, 'đơn vị'); assert.equal(line!.before, 'khoa')
   const s = ctx('chuan_bi_cau_hinh')
   sealed(await run('chuan_bi_cau_hinh', { tenToChuc: 'Trường B' }, s), s)
   assert.ok(s.cards[0].lines.some((l) => l.field === 'terms' && l.before === 'khoa' && l.after === 'khoa'))

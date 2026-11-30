@@ -1,12 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Formats the server's POST /api/ban-tin/nhac answer into a consistent status block for both the bulletin card
 // (BanTinPanel.vue) and the assistant's reminder card (TheLamGiup.vue). Never claims "đã gửi": the API writes to
 // chat_outbox and the background worker delivers DMs to Mattermost.
 
+import type { BanTinNhacRecipient, BanTinNhacResponse } from '../../../../server/ekg/types.ts'
+
+export type NhacFeedback = {
+  trangThai: string
+  tone: 'ok' | 'wait' | 'neutral'
+  text: string
+  detail: string
+}
+
+type NhacRecipientLike = Pick<BanTinNhacRecipient, 'username'> & {
+  ten?: string | null
+  soHoSo?: number
+}
+
+type NhacInput = Omit<Partial<BanTinNhacResponse>, 'nguoiNhan' | 'daNhac'> & {
+  nguoiNhan?: NhacRecipientLike[]
+  daNhac?: NhacRecipientLike[]
+}
+
 const MAX_NAMES = 3
 
-function formatPeople(list, { withCount = false } = {}) {
+function formatPeople(list: NhacRecipientLike[], { withCount = false }: { withCount?: boolean } = {}): string {
   if (!Array.isArray(list) || !list.length) return ''
   const shown = list.slice(0, MAX_NAMES).map((p) => {
     const label = p.ten && p.ten !== p.username ? `${p.ten} (${p.username})` : (p.ten || p.username)
@@ -16,14 +34,14 @@ function formatPeople(list, { withCount = false } = {}) {
   return rest > 0 ? `${shown.join(', ')} và ${rest} người khác` : shown.join(', ')
 }
 
-export function nhacFeedback(r = {}) {
+export function nhacFeedback(r: NhacInput | null = {}): NhacFeedback {
   const daGui = Number(r?.daGui ?? 0)
   const daNhacTruocDo = Number(r?.daNhacTruocDo ?? 0)
   const soHoSo = Number(r?.soHoSo ?? 0)
   const nguoiNhan = Array.isArray(r?.nguoiNhan) ? r.nguoiNhan : []
   const daNhac = Array.isArray(r?.daNhac) ? r.daNhac : []
 
-  let trangThai = r?.trangThai
+  let trangThai: string | undefined = r?.trangThai
   if (!trangThai) {
     if (daGui > 0 && daNhacTruocDo > 0) trangThai = 'da-xep-hang-mot-phan'
     else if (daGui > 0) trangThai = 'da-xep-hang'
@@ -43,11 +61,11 @@ export function nhacFeedback(r = {}) {
     }
   }
 
-  const tone = trangThai === 'da-xep-hang' || trangThai === 'da-xep-hang-mot-phan'
+  const tone: NhacFeedback['tone'] = trangThai === 'da-xep-hang' || trangThai === 'da-xep-hang-mot-phan'
     ? 'ok'
     : trangThai === 'da-nhac-hom-nay' ? 'wait' : 'neutral'
 
-  const parts = []
+  const parts: string[] = []
   if (nguoiNhan.length) {
     parts.push(`Tin nhắn riêng Mattermost: ${formatPeople(nguoiNhan, { withCount: nguoiNhan.length > 1 })}`)
   }

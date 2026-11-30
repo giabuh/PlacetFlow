@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as L from '../labels.ts'
 import { dataMapOf } from '../flow.ts'
 import { DEFAULT_TERMS, mergeTerms, wordsFrom } from '../../org/terms.ts'
+import type { Terms } from '../../org/types.ts'
+import type { CanvasGraph, CanvasLabelCtx } from '../types.ts'
 
-const fixture = (n) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'))
+const fixture = (n: string): CanvasGraph => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'))
 const SCHOOL = mergeTerms({ nguoiGui: 'phụ huynh', vanBan: 'quyết định', phongBan: 'tổ bộ môn', hoSo: 'đơn', quyTrinh: 'thủ tục', nguoiDuyet: 'giáo viên chủ nhiệm', donVi: 'trường' })
-const col = (nhan, kieu = 'text') => ({ nhan, kieu })
+const col = (nhan: string, kieu = 'text') => ({ nhan, kieu })
 const SOURCES = {
   can_bo: { nhan: 'Cán bộ', cot: { ma_cb: col('Mã cán bộ'), ho_ten: col('Họ tên'), don_vi: col('Đơn vị'), nhom_truong_don_vi: col('Nhóm trưởng'), luong: col('', 'number') } },
   can_bo_dv: { nhan: 'Đơn vị cán bộ', cot: { ten: col('Tên') } },
 }
 const ROLES = [{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }, { ma: 'trong', ten: ' ' }]
-const ctx = (terms) => ({ sources: SOURCES, roles: ROLES, words: wordsFrom(terms) })
+const ctx = (terms?: Partial<Terms>): CanvasLabelCtx => ({ sources: SOURCES, roles: ROLES, words: wordsFrom(terms) })
 const BASE = ctx()
 
-const node = (id, kind, props = {}, name = '') => ({ id, kind, name, props, parts: {} })
+const node = (id: string, kind: string, props: Record<string, unknown> = {}, name = '') => ({ id, kind, name, props, parts: {} })
 const graph = {
   process: {},
   nodes: [
@@ -38,10 +39,10 @@ const graph = {
     { key: 'k_nhanh2', name: 'Chọn cấp', role: 'branch', hit: 'FIRST', outputs: [{ name: 'nhanh2', type: 'string', label: '' }] },
   ],
 }
-const label = (name, c = BASE) => L.labelOf(graph, c, name)
+const label = (name: string, c: CanvasLabelCtx = BASE) => L.labelOf(graph, c, name)
 
-test('the module imports only the identical output-values.js (web holds byte-identical copies, see labels-copy.test.js)', () => {
-  const imports = readFileSync(new URL('../labels.ts', import.meta.url), 'utf8').match(/^\s*import\b.*$/gm)
+test('the module imports only the identical output-values.ts (web holds byte-identical copies, see labels-copy.test.ts)', () => {
+  const imports = readFileSync(new URL('../labels.ts', import.meta.url), 'utf8').match(/^\s*import\b.*$/gm)!
   assert.equal(imports.length, 1)
   assert.match(imports[0], /from '\.\/output-values\.ts'/)
 })
@@ -192,9 +193,9 @@ test('every variable a real graph produces has a label that is not its raw name'
 
 test('valueNamer: number and boolean outputs by cell, a gone choice reads giá trị đã bị xoá', () => {
   const g = { tables: [{ role: 'value', outputs: [
-    { name: 'diem', type: 'number', values: [{ from: 'custom', code: 2, label: 'Hai' }] },
-    { name: 'ok', type: 'boolean', values: [{ from: 'custom', code: true, label: '' }] },
-    { name: 'cap', type: 'string', values: [{ from: 'custom', code: 'a', label: 'Loại A' }] }] }], nodes: [], lookups: [] }
+    { name: 'diem', type: 'number', values: [{ from: 'custom' as const, code: 2, label: 'Hai' }] },
+    { name: 'ok', type: 'boolean', values: [{ from: 'custom' as const, code: true, label: '' }] },
+    { name: 'cap', type: 'string', values: [{ from: 'custom' as const, code: 'a', label: 'Loại A' }] }] }], nodes: [], lookups: [] }
   const name = L.valueNamer(g, { roles: null })
   assert.equal(name('diem', 2), 'Hai')
   assert.equal(name('ok', true), 'Có')

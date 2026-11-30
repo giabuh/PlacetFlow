@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { dateTime, shortDateTime, date, ago, number, money, hours, personName, vietnamHour } from '../format.ts'
@@ -28,7 +27,7 @@ test('unusable times give an empty string', () => {
 
 test('relative time rounds into the next unit', () => {
   const now = Date.parse('2026-11-01T12:00:00Z')
-  const before = (s) => new Date(now - s * 1000).toISOString()
+  const before = (s: number) => new Date(now - s * 1000).toISOString()
   assert.equal(ago(before(10), now), '10 giây trước')
   assert.equal(ago(before(59.6), now), '1 phút trước')
   assert.equal(ago(before(3 * 3600), now), '3 giờ trước')

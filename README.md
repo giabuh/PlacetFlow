@@ -82,7 +82,7 @@ Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#b�
 
 ## Chạy nhanh
 
-**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22+. Kiểm máy trước bằng `./scripts/doctor.sh`.
+**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22.18+. Kiểm máy trước bằng `./scripts/doctor.sh`.
 
 ```bash
 git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
@@ -123,7 +123,7 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 | **Tầng 1 — Định danh & Cổng** | Keycloak 26, Apache APISIX 3.11 | SSO, passkey, kiểm JWT zero-trust, tách danh tính người / dịch vụ / plugin ([0001](docs/adr/0001-keycloak.md), [0002](docs/adr/0002-apisix.md)) |
 | **Tầng 1 — Dữ liệu & Tệp** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, RLS tận dòng, sổ cái SHA-256, S3 ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
 | **Tầng 1 — Quy trình & Chat** | Flowable 7.1, Mattermost 12.0.2 (`chat`) | BPMN 2.0 / DMN 1.3, external-worker cho plugin, nhắc việc ([0005](docs/adr/0005-flowable.md)) |
-| **Tầng 2 — Ứng dụng & AI** | Vue 3, Tailwind CSS 4, Node.js 22, Fastify 5, Ollama `qwen3:4b-instruct` | Web, khung vẽ, BFF, Hộp đen, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
+| **Tầng 2 — Ứng dụng & AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web, khung vẽ, BFF chạy `.ts`/`.mts` trực tiếp trên Node 22.18+, Hộp đen, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
 
 ## Cấu trúc thư mục & Lệnh thường dùng
 
@@ -131,10 +131,10 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 PlacetFlow/
 ├── app/               # Tầng 2: BFF (server/), Vue 3 (web/), gói ngành (goi/), BPMN/DMN (processes/), SQL (sql/), bộ đo AI (eval/)
 ├── platform/          # Tầng 1: Keycloak, APISIX, PostgreSQL
-├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js)
+├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js / TypeScript)
 ├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
 ├── website/           # Trang tài liệu VitePress (GitHub Pages)
-├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mjs, third-party.mjs
+├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mts, third-party.mts
 ├── docs/              # Tài liệu, ADR (0001–0014), JSON Schema & OpenAPI (schema/)
 └── docker-compose.yml # Dựng Tầng 1 (app/compose.yml thêm Tầng 2)
 ```
@@ -146,6 +146,7 @@ PlacetFlow/
 ./scripts/e2e-plugin.sh         # e2e vòng đời và môi giới plugin
 ./scripts/reset-demo.sh         # đặt lại dữ liệu demo (giữ model AI)
 cd app && npm test              # unit, parity, design và governance test
+cd app && npm run typecheck     # kiểm tra kiểu TypeScript (app, scripts, plugins)
 docker compose down             # dừng hệ thống
 ```
 

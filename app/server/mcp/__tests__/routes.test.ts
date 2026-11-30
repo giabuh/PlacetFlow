@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The MCP door through the real app: absent unless enabled, signed-in by an MCP token, tools run as the person, one log row per call.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { resourceOf } from '../auth.ts'
 import { harness, tool } from './helper.ts'
+import type { OAuthProtectedResourceResponse, ToolKind, ToolResult } from '../types.ts'
 
 const PUBLIC = process.env.PUBLIC_URL ?? 'http://localhost:9080'
 
@@ -21,7 +21,7 @@ test('metadata names the resource and the realm', async (t) => {
   for (const p of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp']) {
     const res = await fetch(`${url}${p}`)
     assert.equal(res.status, 200)
-    const m = await res.json()
+    const m = await res.json() as OAuthProtectedResourceResponse
     assert.equal(m.resource, resourceOf())
     assert.deepEqual(m.authorization_servers, [`${PUBLIC}/auth/realms/placetflow`])
     for (const s of ['openid', 'profile', 'offline_access']) assert.ok(m.scopes_supported.includes(s), s)
@@ -39,14 +39,14 @@ test('a refused token: 401 with error="invalid_token"', async (t) => {
   const { rpc } = await harness(t)
   const res = await rpc('tools/list', {}, { token: null, headers: { authorization: 'Bearer nonsense' } })
   assert.equal(res.status, 401)
-  assert.match(res.headers.get('www-authenticate'), /error="invalid_token"/)
+  assert.match(res.headers.get('www-authenticate')!, /error="invalid_token"/)
 })
 
 test('tools/list returns each tool with its four annotations', async (t) => {
-  const kinds = ['read', 'prepare', 'draft', 'confirm']
+  const kinds: ToolKind[] = ['read', 'prepare', 'draft', 'confirm']
   const { rpc } = await harness(t, { tools: kinds.map((kind) => tool({ name: kind, kind })) })
   const { tools } = (await rpc('tools/list')).json.result
-  const want = { read: [true, false], prepare: [true, false], draft: [false, false], confirm: [false, true] }
+  const want: Record<string, [boolean, boolean]> = { read: [true, false], prepare: [true, false], draft: [false, false], confirm: [false, true] }
   assert.equal(tools.length, 4)
   for (const x of tools) {
     assert.equal(x.annotations.readOnlyHint, want[x.name][0], x.name)
@@ -69,7 +69,7 @@ test('each call writes one log row with channel mcp and no arguments', async (t)
   assert.equal(rows().length, 1)
   const r = rows()[0]
   assert.deepEqual([r.kenh, r.kenh_ten, r.lenh, r.cach, r.ket_qua, r.cau_hoi, r.username], ['mcp', '', 'hom_nay', 'luat', 'tra-loi', 'hom_nay', 'u1'])
-  assert.equal(seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi')[0], 'service')
+  assert.equal(seen.find((s) => s[2] === '/data/rpc/tro_ly_ghi')![0], 'service')
 })
 
 test('a log the tool supplies replaces the defaults', async (t) => {
@@ -120,7 +120,7 @@ test('the 61st call in a minute is refused and logged as gioi-han', async (t) =>
   for (let i = 0; i < 60; i++) assert.equal((await call('t')).status, 200, `call ${i + 1}`)
   assert.equal((await call('t', {}, { token: 'u2' })).status, 200, 'another person is not limited')
   assert.equal((await call('t')).status, 429)
-  const last = rows().at(-1)
+  const last = rows().at(-1)!
   assert.deepEqual([last.ket_qua, last.lenh, last.username], ['gioi-han', 't', 'u1'])
 })
 
@@ -135,12 +135,12 @@ test('initialize answers protocol versions 2025-06-18 and 2025-11-25', async (t)
 })
 
 test('a tool returning no text gives a plain message, not an internal error', async (t) => {
-  const { call } = await harness(t, { tools: [tool({ run: async () => ({}) })] })
+  const { call } = await harness(t, { tools: [tool({ run: async () => ({}) as ToolResult })] })
   const text = (await call('t')).json.result.content[0].text
   assert.doesNotMatch(text, /Cannot read|undefined|TypeError/)
 })
 
 test('a tool returning undefined gives the plain failure text', async (t) => {
-  const { call } = await harness(t, { tools: [tool({ run: async () => undefined })] })
+  const { call } = await harness(t, { tools: [tool({ run: async () => undefined as unknown as ToolResult })] })
   assert.doesNotMatch((await call('t')).json.result.content[0].text, /Cannot read|undefined|TypeError/)
 })

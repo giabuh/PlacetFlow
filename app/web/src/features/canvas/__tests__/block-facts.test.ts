@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // What the hover card and the side panel's overview say about a block, from the graph, the data map and the findings.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { blockFacts, groupLabels } from '../model/block-facts.ts'
+import { blockFacts, groupLabels, type BlockFacts } from '../model/block-facts.ts'
 import { CATALOG } from './test-catalog.ts'
+import type { CanvasDataMap, CanvasEdge, CanvasField, CanvasFieldType, CanvasFinding, CanvasGraph, CanvasNode, CanvasTable, NodeKind } from '../model/types.ts'
 
-const field = (id, name, type = 'string') => ({ id, name, type, required: false })
-const node = (id, kind, props, extra = {}) => ({ id, kind, name: id, props, timer: null, position: { x: 0, y: 0 }, size: { w: 96, h: 96 }, ...extra })
-const edge = (id, source, port, target, label = '') => ({ id, source, port, target, label })
+const field = (id: string, name: string, type: CanvasFieldType = 'string'): CanvasField => ({ id, name, type, required: false })
+const node = (id: string, kind: NodeKind, props: Record<string, unknown>, extra: Record<string, unknown> = {}): CanvasNode => ({ id, kind, name: id, props, timer: null, position: { x: 0, y: 0 }, size: { w: 96, h: 96 }, ...extra } as CanvasNode)
+const edge = (id: string, source: string, port: string, target: string, label = ''): CanvasEdge => ({ id, source, port, target, label })
 const table = { key: 't', name: 'T', role: 'value', inputs: [{ var: 'so', type: 'number', label: '' }], outputs: [{ name: 'cap', type: 'string', label: 'Cấp' }],
-  rows: [{ id: 'r1', cells: ['> 100'], out: ['"GĐ"'], note: '' }, { id: 'r2', cells: ['-'], out: ['"TP"'], note: '' }] }
+  rows: [{ id: 'r1', cells: ['> 100'], out: ['"GĐ"'], note: '' }, { id: 'r2', cells: ['-'], out: ['"TP"'], note: '' }] } as CanvasTable
 const G = {
   nodes: [
     node('start', 'start', { fields: [field('so', 'Số tiền', 'long'), field('ly', 'Lý do')] }),
@@ -22,14 +22,14 @@ const G = {
     edge('e6', 'ap', 'duyet', 'ok'), edge('e7', 'ap', 'tu-choi', 'no'), edge('e8', 'ap', 'timer', 'no')],
   lookups: [{ order: 1, name: 'hs', view: 'ho_so', column: 'ma', from: 'initiator' }],
   tables: [table], notes: [], screening: { criteria: ['a', 'b'] }, document: { template: 'phieu-phe-duyet' },
-}
-const dataMap = {
+} as unknown as CanvasGraph
+const dataMap: CanvasDataMap = {
   so: { producers: ['start'], users: ['rl', 'br'], personal: false },
   hs_ten: { producers: ['lk'], users: ['rl'], personal: true }, hs_ma: { producers: ['lk'], users: [], personal: false }, hs_found: { producers: ['lk'], users: ['br'], personal: false },
   cap: { producers: ['rl'], users: [], personal: false }, decision: { producers: ['ap'], users: [], personal: false },
 }
-const facts = (id, extra = {}, opts) => blockFacts(G.nodes.find((n) => n.id === id), G, { catalog: CATALOG, dataMap, findings: [], ...extra }, opts)
-const row = (f, label) => f.rows.find((r) => r.label === label || r.word === label)
+const facts = (id: string, extra: Record<string, unknown> = {}, opts?: { full?: boolean }) => blockFacts(G.nodes.find((n) => n.id === id)!, G, { catalog: CATALOG, dataMap, findings: [], ...extra }, opts)
+const row = (f: BlockFacts, label: string) => f.rows.find((r) => r.label === label || r.word === label)!
 
 test('groupLabels reads one source once, two columns of it as a count, and drops the found flag', () => {
   assert.deepEqual(groupLabels(['Hồ sơ: có dữ liệu', 'Hồ sơ · Chức vụ']), ['Hồ sơ'])
@@ -53,7 +53,7 @@ test('branch: one row per connected port with its target, the sentence as the wo
 })
 
 test('approval: who, the deadline, one row per decision and the timer, plus the first finding', () => {
-  const f = facts('ap', { findings: [{ node: 'ap', severity: 'warning', message: 'Nhóm này ít người' }, { node: 'ap', severity: 'error', message: 'Thiếu cổng' }] })
+  const f = facts('ap', { findings: [{ node: 'ap', severity: 'warning', message: 'Nhóm này ít người' }, { node: 'ap', severity: 'error', message: 'Thiếu cổng' }] as CanvasFinding[] })
   assert.equal(row(f, 'AI DUYỆT').text, 'Hành chính')
   assert.equal(row(f, 'HẠN').text, '3 ngày')
   assert.deepEqual(f.rows.filter((r) => r.icon).map((r) => [r.icon, r.word, r.to]), [['✓', 'Duyệt', 'ok'], ['✕', 'Từ chối', 'no']]) // bo-sung has no edge: omitted
@@ -88,16 +88,16 @@ test('a row with no data is absent; chips cap at 4 with a count unless full', ()
   assert.deepEqual(bare.rows, [])
   assert.equal(bare.meta, '1 quyết định')
   const many = { ...Object.fromEntries('abcdef'.split('').map((c) => [`f${c}`, { producers: [], users: ['rl'], personal: false }])) }
-  const g = { ...G, nodes: G.nodes.map((n) => (n.id === 'start' ? { ...n, props: { fields: 'abcdef'.split('').map((c) => field(`f${c}`, `Mục ${c}`)) } } : n)) }
-  const rl = g.nodes.find((n) => n.id === 'rl')
+  const g = { ...G, nodes: G.nodes.map((n) => (n.id === 'start' ? { ...n, props: { fields: 'abcdef'.split('').map((c) => field(`f${c}`, `Mục ${c}`)) } } : n)) } as CanvasGraph
+  const rl = g.nodes.find((n) => n.id === 'rl')!
   const short = blockFacts(rl, g, { catalog: CATALOG, dataMap: many }).rows[0]
-  assert.deepEqual([short.chips.length, short.more], [4, 2])
+  assert.deepEqual([short.chips!.length, short.more], [4, 2])
   const long = blockFacts(rl, g, { catalog: CATALOG, dataMap: many }, { full: true }).rows[0]
-  assert.deepEqual([long.chips.length, long.more], [6, 0])
+  assert.deepEqual([long.chips!.length, long.more], [6, 0])
 })
 
 test('staff: the who row reads NGƯỜI XỬ LÝ, and says so when no one is chosen; approval keeps AI DUYỆT', () => {
-  const staff = (props) => blockFacts(node('st', 'staff', { fields: [], ...props }), G, { catalog: CATALOG, dataMap, findings: [] })
+  const staff = (props: Record<string, unknown>) => blockFacts(node('st', 'staff', { fields: [], ...props }), G, { catalog: CATALOG, dataMap, findings: [] })
   const chosen = staff({ groups: ['hanh-chinh'] })
   assert.equal(row(chosen, 'NGƯỜI XỬ LÝ').text, 'Hành chính')
   assert.equal(row(chosen, 'AI DUYỆT'), undefined)

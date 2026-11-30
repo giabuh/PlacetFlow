@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The graph and decision-record read tools, run against a fake context that answers like the routes (shapes read from the route handlers).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ekgTools } from '../tools/ekg.ts'
 import { allowed } from '../reach.ts'
 import { sees, AUD } from '../vai-tro.ts'
+import type { McpTool, ToolCtx } from '../types.ts'
 
 const by = Object.fromEntries(ekgTools.map((t) => [t.name, t]))
 // Every path a tool asks for must be one it declared, as at runtime.
-const ctx = (routes, sub = 'u1', tool) => {
-  const asked = []
-  return { sub, asked, get: async (p) => {
+const ctx = (routes: Record<string, unknown>, sub = 'u1', tool?: McpTool) => {
+  const asked: string[] = []
+  return { sub, asked, get: async (p: string) => {
     if (tool) assert.ok(allowed(tool.routes, 'GET', p), 'undeclared: ' + p)
     asked.push(p)
     const r = routes[p]
     return r === undefined ? { status: 404, body: null } : typeof r === 'number' ? { status: r, body: null } : { status: 200, body: r }
-  } }
+  } } as unknown as ToolCtx & { asked: string[] }
 }
-const run = (name, args, routes, sub) => by[name].run(args, ctx(routes, sub, by[name]))
+const run = (name: string, args: Record<string, unknown>, routes: Record<string, unknown>, sub?: string) => by[name].run(args, ctx(routes, sub, by[name]))
 const NO = 'Bạn không có quyền với việc này.'
-const many = (n, f) => Array.from({ length: n }, (_, i) => f(i))
+const many = <T>(n: number, f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i))
 
 test('visibility follows the spec table', () => {
   assert.ok(ekgTools.length === 5 && ekgTools.every((t) => t.kind === 'read'))
@@ -54,7 +54,7 @@ test('bai_hoc_quy_trinh: 403 becomes a sentence, 25 lessons show "còn 5"', asyn
   assert.ok(r.text.includes('… còn 5'))
 })
 
-const tin = (o) => ({ key: 'budgetRunOut:kt:2026', code: 'budgetRunOut', level: 'cao', text: 'Ngân sách Kế toán sẽ hết sớm', units: ['kt'], leadersOnly: false, path: [{ node: 'Budget:kt:2026' }], link: { route: 'overview' }, ...o })
+const tin = (o?: Record<string, unknown>) => ({ key: 'budgetRunOut:kt:2026', code: 'budgetRunOut', level: 'cao', text: 'Ngân sách Kế toán sẽ hết sớm', units: ['kt'], leadersOnly: false, path: [{ node: 'Budget:kt:2026' }], link: { route: 'overview' }, ...o })
 
 test('ban_tin_rui_ro lists every item with its key and level, drops path and link, never prints a shared contact key', async () => {
   const shared = tin({ key: 'sharedContact:Vendor:stk:0071000123456:Record:x', code: 'sharedContact', leadersOnly: true, units: [],
@@ -72,7 +72,7 @@ test('ban_tin_rui_ro prints a key that embeds a graph key as a ref the model can
   const routes = { '/api/ban-tin?gon=1': { items: [w, tin()] } }
   const r = await run('ban_tin_rui_ro', {}, routes, 'bt')
   assert.ok(!r.text.includes('TB-991') && r.text.includes('mục: budgetRunOut:kt:2026'))
-  const ref = /mục: (ref:[\w-]+)/.exec(r.text)[1]
+  const ref = /mục: (ref:[\w-]+)/.exec(r.text)![1]
   const one = await run('ban_tin_rui_ro', { muc: ref }, routes, 'bt')
   assert.ok(one.text.includes('1 mục') && one.text.includes('Bảo hành sắp hết'))
 })
@@ -84,7 +84,7 @@ test('ban_tin_rui_ro: empty bulletin, 403, 25 items, and a phone in the text is 
   assert.ok(r.text.includes('… còn 5') && !r.text.includes('0912345678') && !r.text.includes('a.b@x.vn'))
 })
 
-const row = (o = {}) => ({ seq: 41, at: '2026-11-20T03:00:00Z', processInstanceId: '9001', process: 'Đề nghị tạm ứng', title: 'Xin ứng 0912345678', decision: 'duyet', by: { username: 'tp.kt', name: 'Trưởng phòng KT' }, level: 'cao', ...o })
+const row = (o: Record<string, unknown> = {}) => ({ seq: 41, at: '2026-11-20T03:00:00Z', processInstanceId: '9001', process: 'Đề nghị tạm ứng', title: 'Xin ứng 0912345678', decision: 'duyet', by: { username: 'tp.kt', name: 'Trưởng phòng KT' }, level: 'cao', ...o })
 
 test('hop_den lists decisions, shows a record with its check and never its sealed body, QR or device values', async () => {
   const l = await run('hop_den', {}, { '/api/hop-den': { items: [row(), row({ seq: 40, title: null })], next: 30 } })
@@ -116,7 +116,7 @@ const card = { key: 'Request:pi:77', kind: 'Request', kindLabel: 'Đề nghị',
     { edge: 'ofUnit', edgeLabel: 'Của đơn vị', key: 'Unit:kt', kind: 'Unit', kindLabel: 'Đơn vị', label: 'Kế toán' },
     { edge: 'x', edgeLabel: 'Liên quan', key: 'Record:view:0912345678', kind: 'Record', kindLabel: 'Hồ sơ', label: 'Bản ghi: 0912345678' }] }
 const quyen = { '/api/hoi-dap/quyen': { xem: true } }
-const refIn = (text, label) => new RegExp(label + '[^\\n]*khóa: (ref:[\\w-]+)').exec(text)[1]
+const refIn = (text: string, label: string) => new RegExp(label + '[^\\n]*khóa: (ref:[\\w-]+)').exec(text)![1]
 
 test('do_thi prints a node card, plain keys whole, sensitive keys as refs, and the ref round-trips for the same person only', async () => {
   const r = await run('do_thi', { key: 'Request:pi:77' }, { ...quyen, '/api/hoi-dap/nut/Request%3Api%3A77': card }, 'a')
@@ -149,8 +149,8 @@ test('do_thi search (leaders) masks keys, 403 and short queries are sentences, 2
 })
 
 test('do_thi ref map is bounded per person: the oldest ref is dropped past 200', async () => {
-  const mk = (a, b) => ({ ...card, links: many(b - a, (i) => ({ edge: 'e', key: 'Vendor:stk:' + (a + i), kind: 'Vendor', label: 'V' + (a + i) })) })
-  const first = []
+  const mk = (a: number, b: number) => ({ ...card, links: many(b - a, (i) => ({ edge: 'e', key: 'Vendor:stk:' + (a + i), kind: 'Vendor', label: 'V' + (a + i) })) })
+  const first: string[] = []
   for (let a = 0; a < 1100; a += 20) {
     const t = (await run('do_thi', { key: 'Request:pi:77' }, { ...quyen, '/api/hoi-dap/nut/Request%3Api%3A77': mk(a, Math.min(a + 20, 1100)) }, 'big')).text
     if (!a) first.push(...[...t.matchAll(/ref:[\w-]{22}/g)].map((m) => m[0]))
@@ -158,7 +158,7 @@ test('do_thi ref map is bounded per person: the oldest ref is dropped past 200',
   const old = await run('do_thi', { key: first[0] }, quyen, 'big')
   assert.ok(old.text.includes('không còn hợp lệ'))
   const fresh = await run('do_thi', { key: 'Request:pi:77' }, { ...quyen, '/api/hoi-dap/nut/Request%3Api%3A77': mk(1099, 1100) }, 'big')
-  const ref = /ref:[\w-]{22}/.exec(fresh.text)[0]
+  const ref = /ref:[\w-]{22}/.exec(fresh.text)![0]
   assert.ok(!(await run('do_thi', { key: ref }, { ...quyen, ['/api/hoi-dap/nut/' + encodeURIComponent('Vendor:stk:1099')]: { ...card, links: [] } }, 'big')).text.includes('không còn hợp lệ'))
 })
 
@@ -176,7 +176,7 @@ test('do_thi never prints a non-pattern id: nameless nodes and labels ending in 
   assert.ok(!s.text.includes('HD-A17') && !s.text.includes('Person') && !s.text.includes('Lan') && s.text.includes('Bản ghi'))
 })
 
-const unit = (o = {}) => ({ unit: 'kt', label: 'Kế toán', head: 'truong-kt', head_label: 'Trưởng phòng Kế toán', han_muc: 500000000, da_duyet: 120000000, dang_cho: 30000000, so_de_nghi: 12, tu_ngay: null, ...o })
+const unit = (o: Record<string, unknown> = {}) => ({ unit: 'kt', label: 'Kế toán', head: 'truong-kt', head_label: 'Trưởng phòng Kế toán', han_muc: 500000000, da_duyet: 120000000, dang_cho: 30000000, so_de_nghi: 12, tu_ngay: null, ...o })
 
 test('to_chuc_theo_ngay shows units at the date and today, budget lines unmasked, and the changes since', async () => {
   const body = { ngay: { ngay: '2026-01-15', nam: 2026, don_vi: [unit(), unit({ unit: 'mk', label: 'Marketing', han_muc: null, head_label: null })],

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // The person a tool acts as: exchanged once, kept until shortly before the token expires.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,7 +6,7 @@ import { createNguoi } from '../nguoi.ts'
 
 test('the person is exchanged once and kept until 30 s before the token expires', async () => {
   let clock = 0
-  const calls = []
+  const calls: string[] = []
   const nguoi = createNguoi({ now: () => clock, tokenFor: async (sub) => (calls.push(sub), { access_token: `t${calls.length}`, expires_in: 300 }),
     verifyUser: async (h) => ({ username: 'u1', h }) })
   const a = await nguoi('u1')

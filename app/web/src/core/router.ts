@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// @ts-nocheck
 // Hash routes of the app: pure functions, no DOM and no Vue. App.vue turns location.hash into the ROUTE ref with
 // parseRoute and screens navigate with routeOf; an unknown hash shows the app portal (home).
 export const ROUTES = {
@@ -37,19 +36,26 @@ export const ROUTES = {
   passkey: 'passkey',
   ketNoiAI: 'ket-noi-ai',
   xacNhan: 'xac-nhan/:id',
-}
+} as const
+
+export type RouteName = keyof typeof ROUTES
+export type RouteParams = Record<string, string>
+export type RouteQuery = Record<string, string>
+export type RouteParamValues = Record<string, string | number | null | undefined>
+export type RouteQueryValues = Record<string, string | number | boolean | null | undefined>
+export type ParsedRoute = { name: RouteName; params: RouteParams; query: RouteQuery }
 
 // A description waiting for the canvas in localStorage; the address only names it (?mo-ta=<id>).
 export const DESCRIBE_KEY = 'placetflow-mo-ta:'
 // The canvas tab tells the pack screen in another tab how far that description has come: { id, state: 'drawn' | 'deployed', name, key }.
 export const DRAW_CHANNEL = 'placetflow-goi-ve'
 
-const FALLBACK = 'home'
+const FALLBACK: RouteName = 'home'
 // The old address of the 6-step form still opens the canvas; links are only ever built from ROUTES.
-const ALIASES = { canvas: 'thiet-ke', canvasOpen: 'thiet-ke/:key' }
-const PATTERNS = [...Object.entries(ROUTES), ...Object.entries(ALIASES)].map(([name, path]) => ({ name, parts: path.split('/') }))
+const ALIASES = { canvas: 'thiet-ke', canvasOpen: 'thiet-ke/:key' } as const
+const PATTERNS = [...Object.entries(ROUTES), ...Object.entries(ALIASES)].map(([name, path]) => ({ name, parts: path.split('/') })) as { name: RouteName; parts: string[] }[]
 
-const decode = (part) => {
+const decode = (part: string): string | null => {
   try {
     return decodeURIComponent(part)
   } catch {
@@ -57,10 +63,10 @@ const decode = (part) => {
   }
 }
 
-function match(segments) {
+function match(segments: string[]): { name: RouteName; params: RouteParams } | null {
   for (const { name, parts } of PATTERNS) {
     if (parts.length !== segments.length) continue
-    const params = {}
+    const params: RouteParams = {}
     let ok = true
     parts.forEach((part, i) => {
       if (!ok) return
@@ -78,7 +84,7 @@ function match(segments) {
 }
 
 // The hash without '#', and its path without the slashes around it.
-function split(hash) {
+function split(hash: string | null | undefined): { text: string; cut: number; path: string } {
   const text = String(hash ?? '').replace(/^#/, '')
   const cut = text.indexOf('?')
   return { text, cut, path: (cut < 0 ? text : text.slice(0, cut)).replace(/^\/+/, '').replace(/\/+$/, '') }
@@ -86,13 +92,13 @@ function split(hash) {
 
 // Whether a hash names a page of the app. No hash at all ('' or '#') counts as known: it is the overview's own address.
 // App.vue replaces an unknown one with the overview's, so the address bar never keeps a link that leads nowhere.
-export function knownRoute(hash) {
+export function knownRoute(hash: string | null | undefined): boolean {
   const { path } = split(hash)
   return !path || match(path.split('/')) !== null
 }
 
 // '#/viec/abc%2F1?ai=hop-le' → { name: 'task', params: { id: 'abc/1' }, query: { ai: 'hop-le' } }
-export function parseRoute(hash) {
+export function parseRoute(hash: string | null | undefined): ParsedRoute {
   const { text, cut, path } = split(hash)
   const found = match(path.split('/'))
   if (!found) return { name: FALLBACK, params: {}, query: {} }
@@ -101,9 +107,9 @@ export function parseRoute(hash) {
 }
 
 // The inverse of parseRoute; query entries that are empty, null or undefined are left out.
-export function routeOf(name, params = {}, query = {}) {
+export function routeOf(name: string, params: RouteParamValues = {}, query: RouteQueryValues = {}): string {
   if (!Object.hasOwn(ROUTES, name)) throw new Error(`Unknown route: ${name}`)
-  const path = ROUTES[name]
+  const path = ROUTES[name as RouteName]
     .split('/')
     .map((part) => {
       if (!part.startsWith(':')) return part
@@ -113,6 +119,6 @@ export function routeOf(name, params = {}, query = {}) {
       return encodeURIComponent(value)
     })
     .join('/')
-  const search = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== null && value !== '')).toString()
+  const search = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== null && value !== '') as [string, string][]).toString()
   return `#/${path}${search ? `?${search}` : ''}`
 }
