@@ -12,14 +12,17 @@
 </p>
 
 <p align="center">
+  <a href="https://giabuh.github.io/PlacetFlow/"><b>Docs Portal (PlacetFlow Docs)</b></a> ·
   <a href="https://placetflow.hutech.online:8443">Live Demo</a> ·
+  <a href="https://placetflow-hub.baoluu674.workers.dev/">PlacetFlow Hub</a> ·
   <a href="#quick-start">Quick Start</a> ·
-  <a href="https://giabuh.github.io/PlacetFlow/">Docs Portal</a> ·
   <a href="./docs/guides/JUDGING_GUIDE.md">Judging Guide</a> ·
   <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Report Bug</a>
 </p>
 
 <p align="center">
+  <a href="https://giabuh.github.io/PlacetFlow/"><img src="https://img.shields.io/badge/docs-PlacetFlow%20Docs-2563eb.svg" alt="PlacetFlow Docs"/></a>
+  <a href="https://placetflow-hub.baoluu674.workers.dev/"><img src="https://img.shields.io/badge/hub-20%20plugins-0f766e.svg" alt="PlacetFlow Hub"/></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"/></a>
   <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE 3.3"/></a>
   <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d" alt="Keycloak 26"/>
@@ -29,7 +32,8 @@
 
 Entry for the **Vietnam Open Source Software Olympiad (OLP PMNM) 2026** — *Building a Digital Transformation Operating System with Open-Core Technologies (DX-OS Open-Core)*.
 
-- **Live sandbox:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Documentation site:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(Vietnamese primary docs, self-host locally with 1 Docker command below)*.
+- **Documentation Portal (PlacetFlow Docs):** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(15 ADRs, OLP judging guide, API reference & deployment docs)*
+- **Live sandbox:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Community Hub (PlacetFlow Hub):** [https://placetflow-hub.baoluu674.workers.dev/](https://placetflow-hub.baoluu674.workers.dev/) *(or self-host locally with 1 Docker command below)*.
 
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Department manager reviewing a procurement request with budget impact and precedents"/>
@@ -78,7 +82,7 @@ PlacetFlow separates **Tier 1** (headless open-source core services) from **Tier
 
 **Out-of-process plug/unplug example (`mst-check`):** [Tax ID Check](plugins/mst-check/README.md) runs as an isolated Python worker polling Flowable `external-worker` tasks through `pluginBroker` (`/api/plugin/jobs/*`) using a dedicated Keycloak client `plugin-mst-check`, reading only the declared `mstNcc` field. Administrators toggle it live under **Admin › Plugins** (backed by an Ed25519-signed catalog in `catalog/`) without touching core code; disabling it safely removes the block from the canvas and guards deployment.
 
-Details: [Architecture & 4 DX-OS Principles](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Problem Statement](docs/PROBLEM.md) · [ADRs 0001–0014](docs/adr/).
+Details: [Architecture & 4 DX-OS Principles](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Problem Statement](docs/PROBLEM.md) · [ADRs 0001–0015](docs/adr/).
 
 ## Quick Start
 
@@ -131,11 +135,12 @@ Open **[http://localhost:9080](http://localhost:9080)** (demo account password i
 PlacetFlow/
 ├── app/               # Tier 2: Fastify BFF (server/), Vue 3 (web/), domain packs (goi/), BPMN/DMN (processes/), SQL (sql/), AI evals (eval/)
 ├── platform/          # Tier 1: Keycloak, APISIX, PostgreSQL
-├── plugins/           # Out-of-process plugins: mst-check (Python), mau-node (Node.js)
+├── plugins/           # Out-of-process plugins: mst-check (Python), mau-node (Node.js) and 18 community plugins
 ├── catalog/           # Official Ed25519-signed plugin catalog
-├── website/           # VitePress documentation portal (GitHub Pages)
+├── hub/               # Tier 3: PlacetFlow Community Hub (Cloudflare Workers + D1)
+├── website/           # PlacetFlow Docs portal (VitePress → GitHub Pages)
 ├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mjs, third-party.mjs
-├── docs/              # Documentation, ADRs (0001–0014), JSON Schema & OpenAPI (schema/)
+├── docs/              # Documentation, ADRs (0001–0015), JSON Schema & OpenAPI (schema/)
 └── docker-compose.yml # Tier 1 stack (app/compose.yml adds Tier 2)
 ```
 
@@ -146,6 +151,7 @@ PlacetFlow/
 ./scripts/e2e-plugin.sh         # plugin lifecycle & broker end-to-end suite
 ./scripts/reset-demo.sh         # reset sample data (keeps local AI models)
 cd app && npm test              # unit, parity, design, and governance tests
+cd website && npm run dev       # preview PlacetFlow Docs portal locally
 docker compose down             # stop the stack
 ```
 

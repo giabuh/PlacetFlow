@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tài liệu PlacetFlow
 
-Chọn theo vai trò của bạn.
+Cổng tài liệu web: **[https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/)** · Chọn theo vai trò của bạn.
 
 ## Giám khảo
 

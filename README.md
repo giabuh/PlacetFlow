@@ -12,14 +12,17 @@
 </p>
 
 <p align="center">
+  <a href="https://giabuh.github.io/PlacetFlow/"><b>Trang tài liệu (PlacetFlow Docs)</b></a> ·
   <a href="https://placetflow.hutech.online:8443">Dùng thử trực tuyến</a> ·
+  <a href="https://placetflow-hub.baoluu674.workers.dev/">PlacetFlow Hub</a> ·
   <a href="#chạy-nhanh">Chạy nhanh</a> ·
-  <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
   <a href="./docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a> ·
   <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a>
 </p>
 
 <p align="center">
+  <a href="https://giabuh.github.io/PlacetFlow/"><img src="https://img.shields.io/badge/docs-PlacetFlow%20Docs-2563eb.svg" alt="PlacetFlow Docs"/></a>
+  <a href="https://placetflow-hub.baoluu674.workers.dev/"><img src="https://img.shields.io/badge/hub-20%20plugins-0f766e.svg" alt="PlacetFlow Hub"/></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"/></a>
   <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE 3.3"/></a>
   <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d" alt="Keycloak 26"/>
@@ -29,7 +32,8 @@
 
 Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (DX-OS Open-Core)*.
 
-- **Dùng thử trực tuyến:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Trang tài liệu:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(hoặc tự cài bằng 1 lệnh Docker ở mục [Chạy nhanh](#chạy-nhanh))*.
+- **Cổng tài liệu (PlacetFlow Docs):** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(15 ADR, hướng dẫn chấm thi OLP, tài liệu API & triển khai)*
+- **Dùng thử trực tuyến:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Kho cộng đồng (PlacetFlow Hub):** [https://placetflow-hub.baoluu674.workers.dev/](https://placetflow-hub.baoluu674.workers.dev/) *(hoặc tự cài bằng 1 lệnh Docker ở mục [Chạy nhanh](#chạy-nhanh))*.
 
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm bảng tác động ngân sách và tiền lệ"/>
@@ -78,7 +82,7 @@ PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **T�
 
 **Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Quản trị › Plugin** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, khung vẽ tự ẩn khối và chặn triển khai.
 
-Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0014](docs/adr/).
+Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0015](docs/adr/).
 
 ## Chạy nhanh
 
@@ -131,11 +135,12 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 PlacetFlow/
 ├── app/               # Tầng 2: BFF (server/), Vue 3 (web/), gói ngành (goi/), BPMN/DMN (processes/), SQL (sql/), bộ đo AI (eval/)
 ├── platform/          # Tầng 1: Keycloak, APISIX, PostgreSQL
-├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js)
+├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js) và 18 plugin cộng đồng
 ├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
-├── website/           # Trang tài liệu VitePress (GitHub Pages)
+├── hub/               # Tầng 3: Kho cộng đồng PlacetFlow Hub (Cloudflare Workers + D1)
+├── website/           # Cổng tài liệu PlacetFlow Docs (VitePress → GitHub Pages)
 ├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mjs, third-party.mjs
-├── docs/              # Tài liệu, ADR (0001–0014), JSON Schema & OpenAPI (schema/)
+├── docs/              # Tài liệu, ADR (0001–0015), JSON Schema & OpenAPI (schema/)
 └── docker-compose.yml # Dựng Tầng 1 (app/compose.yml thêm Tầng 2)
 ```
 
@@ -146,6 +151,7 @@ PlacetFlow/
 ./scripts/e2e-plugin.sh         # e2e vòng đời và môi giới plugin
 ./scripts/reset-demo.sh         # đặt lại dữ liệu demo (giữ model AI)
 cd app && npm test              # unit, parity, design và governance test
+cd website && npm run dev       # xem trước cổng tài liệu PlacetFlow Docs cục bộ
 docker compose down             # dừng hệ thống
 ```
 
@@ -166,7 +172,7 @@ Số đo tóm tắt — đánh giá hồ sơ: Ollama 20/22, Haiku 54/54; hỏi �
 
 ## Tài liệu, Đóng góp & Giấy phép
 
-Mục lục đầy đủ: [docs/README.md](docs/README.md).
+Cổng tài liệu web: **[https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/)** · Mục lục đầy đủ: [docs/README.md](docs/README.md).
 
 | Tài liệu | Nội dung |
 |---|---|
