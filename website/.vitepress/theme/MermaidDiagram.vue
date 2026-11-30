@@ -103,6 +103,13 @@ onBeforeUnmount(() => {
   height: auto;
 }
 
+.pf-mermaid-svg :deep(p),
+.pf-mermaid-svg :deep(.nodeLabel),
+.pf-mermaid-svg :deep(.edgeLabel) {
+  margin: 0 !important;
+  line-height: 1.35 !important;
+}
+
 .pf-mermaid-fallback {
   margin: 0;
   font-family: var(--vp-font-family-mono);
