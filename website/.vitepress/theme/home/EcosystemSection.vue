@@ -6,7 +6,7 @@ import { useInView, prefersReducedMotion } from './useInView.ts'
 import { vReveal } from './useReveal.ts'
 
 const STATS = [
-  { target: 4535, label: 'test pass' },
+  { target: 3, label: 'tầng kiến trúc mở' },
   { target: 15, label: 'ADR mở' },
   { target: 20, label: 'plugin ký số' },
   { target: 39, label: 'công cụ MCP' },

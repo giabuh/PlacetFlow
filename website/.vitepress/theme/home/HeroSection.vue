@@ -9,7 +9,7 @@ import HeroOrbit from './HeroOrbit.vue'
     <div class="pf-hero-inner">
       <div class="pf-eyebrow">
         <span class="pf-eyebrow-dot" aria-hidden="true" />
-        <span>OLP 2026 · DX-OS Open-Core · Apache-2.0</span>
+        <span>DX-OS Open-Core · Apache-2.0 · REUSE 3.3</span>
       </div>
 
       <HeroOrbit />
@@ -25,7 +25,7 @@ import HeroOrbit from './HeroOrbit.vue'
       </p>
 
       <div class="pf-hero-ctas">
-        <a :href="withBase('/guides/JUDGING_GUIDE')" class="pf-btn pf-btn-primary">
+        <a :href="withBase('/README')" class="pf-btn pf-btn-primary">
           <span>Đọc tài liệu</span>
           <svg
             class="pf-arrow"
@@ -52,12 +52,12 @@ import HeroOrbit from './HeroOrbit.vue'
         </a>
       </div>
 
-      <div class="pf-proof-strip" aria-label="Số liệu kiểm chứng">
-        <span class="pf-proof-item"><strong>4.535</strong> test pass</span>
+      <div class="pf-proof-strip" aria-label="Thông số nền tảng">
+        <span class="pf-proof-item"><strong>39</strong> công cụ MCP</span>
+        <span class="pf-proof-sep" aria-hidden="true">·</span>
+        <span class="pf-proof-item"><strong>20</strong> plugin ký số</span>
         <span class="pf-proof-sep" aria-hidden="true">·</span>
         <span class="pf-proof-item"><strong>15</strong> ADR mở</span>
-        <span class="pf-proof-sep" aria-hidden="true">·</span>
-        <span class="pf-proof-item"><strong>20</strong> plugin</span>
         <span class="pf-proof-sep" aria-hidden="true">·</span>
         <span class="pf-proof-item"><strong>100%</strong> REUSE 3.3</span>
       </div>

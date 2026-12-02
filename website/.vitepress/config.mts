@@ -60,7 +60,7 @@ export default defineConfig({
 
     nav: [
       { text: 'Tài liệu', link: '/README' },
-      { text: 'Chấm thi OLP', link: '/guides/JUDGING_GUIDE' },
+      { text: 'Hướng dẫn', link: '/USER_GUIDE' },
       { text: 'Kiến trúc', link: '/ARCHITECTURE' },
       { text: '15 ADR', link: '/adr/0001-keycloak' },
       { text: 'PlacetFlow Hub', link: 'https://placetflow-hub.baoluu674.workers.dev/' },
@@ -69,10 +69,9 @@ export default defineConfig({
 
     sidebar: [
       {
-        text: 'Dành cho Giám khảo',
+        text: 'Tổng quan',
         items: [
           { text: 'Mục lục tài liệu', link: '/README' },
-          { text: 'Hướng dẫn chấm thi (OLP 2026)', link: '/guides/JUDGING_GUIDE' },
           { text: 'Bài toán và điểm mới', link: '/PROBLEM' },
           { text: 'Lộ trình trải nghiệm nhanh', link: '/DEMO_SCRIPT' },
           { text: 'Mô hình AI và kết quả đo', link: '/AI_EVALUATION' },
@@ -162,7 +161,7 @@ export default defineConfig({
 
     footer: {
       message: 'Phát hành theo giấy phép <a href="https://github.com/giabuh/PlacetFlow/blob/main/LICENSE">Apache-2.0</a> · Tuân thủ chuẩn <a href="https://github.com/giabuh/PlacetFlow/blob/main/REUSE.toml">REUSE 3.3</a>.',
-      copyright: 'PlacetFlow · Bài dự thi OLP Phần mềm Nguồn mở 2026 (DX-OS Open-Core)',
+      copyright: 'PlacetFlow · Nền tảng quy trình số nguồn mở DX-OS Open-Core',
     },
   },
 })

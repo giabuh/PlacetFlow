@@ -21,7 +21,7 @@ import { withBase } from 'vitepress'
           <nav aria-label="Tài liệu">
             <h4>Tài liệu</h4>
             <ul>
-              <li><a :href="withBase('/guides/JUDGING_GUIDE')">Chấm thi OLP 2026</a></li>
+              <li><a :href="withBase('/USER_GUIDE')">Hướng dẫn sử dụng</a></li>
               <li><a :href="withBase('/ARCHITECTURE')">Kiến trúc 3 tầng</a></li>
               <li><a :href="withBase('/adr/0015-mcp')">Cửa MCP &amp; Plugin</a></li>
               <li><a :href="withBase('/AI_EVALUATION')">Đánh giá AI</a></li>

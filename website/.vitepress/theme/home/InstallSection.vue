@@ -29,7 +29,7 @@ const CMDS: Record<
   }
 > = {
   demo: {
-    label: 'Bản Demo OLP',
+    label: 'Bản Demo mẫu',
     commands: [
       'git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow',
       './scripts/init-env.sh --doanh-nghiep',
@@ -328,9 +328,9 @@ onBeforeUnmount(() => {
           </ul>
 
           <div class="pf-reqs-foot">
-            <p class="pf-reqs-note">Tài khoản mẫu &amp; bảng chấm 100 điểm</p>
-            <a :href="withBase('/guides/JUDGING_GUIDE')" class="pf-link">
-              <span class="pf-link-text">Hướng dẫn chấm thi OLP</span>
+            <p class="pf-reqs-note">Cấu hình môi trường &amp; triển khai thực tế</p>
+            <a :href="withBase('/guides/DEPLOY_FOR_ORGANIZATION')" class="pf-link">
+              <span class="pf-link-text">Hướng dẫn triển khai cho tổ chức</span>
               <span class="pf-arrow" aria-hidden="true">→</span>
             </a>
           </div>
