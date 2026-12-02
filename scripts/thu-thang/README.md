@@ -39,7 +39,7 @@ Cùng `--seed` và `--ngay` thì kế hoạch giống hệt (dùng để chạy 
 | `revise` | `GET /api/requests`, `GET /api/tasks/:id`, `POST /api/tasks/:id` cho đề nghị đang chờ bổ sung |
 | `comment` | `GET /api/requests/:id/timeline` (theo dõi đề nghị của mình; API không có bình luận rời) |
 
-Trường thiết bị theo `docs/superpowers/specs/2026-11-23-thiet-bi-design.md`: ảnh = JPEG nhỏ hợp lệ (mỗi ảnh một đoạn chú thích khác nhau),
+Trường thiết bị: ảnh = JPEG nhỏ hợp lệ (mỗi ảnh một đoạn chú thích khác nhau),
 chữ ký = PNG nhỏ, vị trí = quanh TP. Hồ Chí Minh kèm độ chính xác và thời điểm, mã quét = chuỗi ngắn.
 
 Việc không làm được (người đó không được bắt đầu quy trình, hộp việc không có việc phù hợp, bước không có lựa chọn "từ chối") ghi là
