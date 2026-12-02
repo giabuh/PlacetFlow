@@ -113,7 +113,7 @@ app.get('/api/ban-sao/xuat', { config: { rateLimit: { max: 6, timeWindow: '1 min
     : toNgsiLd({ nodes: nodes.rows, edges: edges.rows })
   reply.header('Content-Type', 'application/ld+json; charset=utf-8')
   reply.header('Content-Disposition', `attachment; filename="ban-sao-${ngay ?? vnToday()}${dang === 'ngsi' ? '.ngsi' : ''}.jsonld"`)
-  return JSON.stringify(doc)
+  return `${JSON.stringify(doc, null, 2)}\n`
 })
 
 app.get('/api/ban-sao/truc-tiep', async (req: FastifyRequest, reply: FastifyReply) => {

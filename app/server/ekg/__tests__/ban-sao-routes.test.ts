@@ -158,9 +158,15 @@ test('export: dang is required, pages stop at the caps and say limited, with typ
   assert.equal(main.filter((c) => c.p!.phan === 'nut').length, 1) // 5000 nodes = one page
   assert.equal(main.filter((c) => c.p!.phan === 'canh').length, 4) // 20000 edges = four pages
   assert.match(res.body, /limited/)
+  assert.match(res.body, /^\{\n  "@context":/)
+  assert.ok(res.body.endsWith('\n'))
+  assert.doesNotThrow(() => JSON.parse(res.body))
   const ngsi = await call('/api/ban-sao/xuat?dang=ngsi&ngay=2026-01-05')
   assert.equal(ngsi.statusCode, 200)
   assert.equal(ngsi.headers['content-disposition'], 'attachment; filename="ban-sao-2026-01-05.ngsi.jsonld"')
+  assert.match(ngsi.body, /^\[\n  \{/)
+  assert.ok(ngsi.body.endsWith('\n'))
+  assert.doesNotThrow(() => JSON.parse(ngsi.body))
 })
 
 test('export at exactly the cap is not limited', async (t) => {

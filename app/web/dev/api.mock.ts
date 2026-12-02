@@ -192,7 +192,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     }
     if (route === '/ban-sao/xuat') {
       const doc = F.banSaoXuat(who, q.get('dang'), day)
-      return raw ? new Blob([JSON.stringify(doc)], { type: 'application/ld+json' }) : doc
+      return raw ? new Blob([`${JSON.stringify(doc, null, 2)}\n`], { type: 'application/ld+json' }) : doc
     }
   }
   if (route === '/thay-doi' || route.startsWith('/thay-doi/')) {
