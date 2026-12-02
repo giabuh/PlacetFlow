@@ -1,74 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-// Public landing page: 6-beat damped scrollytelling, interactive workbench, product tour, live terminology demo,
-// plus live org name/terms from GET /public/to-chuc and optional sample sector from /landing/mau.json.
+// The public landing page: scripted sector demo (content.mts; the school sample and demo accounts come from /landing/mau.json only on a demo deployment) plus the running sample's name and words from GET /public/to-chuc.
 import type { PublicOrgResponse } from '../../../../server/org/types.ts'
 import markup from './landing.html?raw'
 import './landing.css'
-import { PF as BASE, STORY_LEDGER } from './content.mts'
-import { pickRun, docIdFrom, withSample, enterpriseOnly, type LandingSample, type LandingWords } from './logic.ts'
+import { PF as BASE } from './content.mts'
+import { pickRun, matchAnswer, stepsOf, curveOf, sizeOf, docIdFrom, withSample, enterpriseOnly, type LandingChatItem, type LandingGraph, type LandingPositionedNode, type LandingRun, type LandingSample, type LandingStep, type LandingStepVisual, type LandingWords } from './logic.ts'
 
 const getJson = <T = unknown>(url: string): Promise<T | null> => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null)
 
-const STAGE_META: readonly [string, string][] = [
-  ['CHẶNG 01', 'AI đọc câu nói → tự điền biểu mẫu'],
-  ['CHẶNG 02', 'Đồ thị 4 phòng hội tụ về 1 thực thể Vân Khê'],
-  ['CHẶNG 03', 'Bảng luật DMN 1.3 & Quy chế nối luật'],
-  ['CHẶNG 04', 'Màn duyệt: thấy đủ tác động trước khi ký'],
-  ['CHẶNG 05', 'Hộp đen SHA-256 → mô phỏng sửa lén'],
-  ['CHẶNG 06', 'Gom 50 lỗi lặp thành đề xuất sửa biểu mẫu'],
-]
-
-const TOUR: readonly [string, string, string, number, number][] = [
-  ['/landing/anh-tong-quan.png', '#/tong-quan', 'Tổng quan của lãnh đạo', 1440, 894],
-  ['/landing/anh-duyet-ho-so.png', '#/viec', 'Duyệt có số liệu', 1440, 900],
-  ['/landing/anh-khung-ve.png', '#/khung-ve', 'Khung vẽ quy trình', 1168, 840],
-  ['/landing/anh-tro-ly.png', '#/hoi-dap', 'Trợ lý trên màn hình', 1440, 894],
-]
-
-const QR_STATES: Record<string, { cls: string; title: string; sub: string }> = {
-  ok: { cls: '', title: 'HỢP LỆ · Khớp với bản gốc', sub: 'Văn bản khớp mã băm SHA-256 và mốc đầu sổ đã niêm phong.' },
-  byte: { cls: 'is-bad', title: 'FILE ĐÃ BỊ THAY ĐỔI', sub: 'Sửa dù chỉ 1 byte trong PDF làm sai mã băm SHA-256 so với bản đã niêm phong.' },
-  expired: { cls: 'is-amber', title: 'VĂN BẢN HẾT HẠN', sub: 'Văn bản đã quá thời hạn hiệu lực ghi trên giấy; bên nhận thấy cảnh báo ngay.' },
-  revoked: { cls: 'is-bad', title: 'ĐÃ THU HỒI', sub: 'Văn bản đã bị đơn vị cấp thu hồi; trang /xac-minh cảnh báo ngay cho bên nhận.' },
-}
-
-const ROW_LABELS = ['Nội dung', 'Căn cứ', 'Người duyệt', 'Số liệu lúc duyệt'] as const
-const DEFAULT_WORDS: LandingWords = { org: 'Tổ chức của bạn', hopViec: 'Hộp việc', deNghi: 'Đề nghị', vanBan: 'Văn bản', donVi: 'Đơn vị', hoSo: 'Hồ sơ' }
-
-const toneOf = (raw: string): string => (raw === 'green' || raw === 'amber' || raw === 'red' ? raw : 'blue')
-
-function fmtCount(val: number, sep: string, suffix: string): string {
-  const str = sep ? String(val).replace(/\B(?=(\d{3})+(?!\d))/g, sep) : String(val)
-  return suffix ? str + suffix : str
-}
-
 export async function showLanding(root: HTMLElement | null, { login }: { login: (opts?: { loginHint?: string }) => void }): Promise<void> {
-  if (!root) return
-  const $ = <T extends Element = HTMLElement>(sel: string, scope: ParentNode = root): T | null => scope.querySelector<T>(sel)
-  const $$ = <T extends Element = HTMLElement>(sel: string, scope: ParentNode = root): T[] => [...scope.querySelectorAll<T>(sel)]
-
-  const html = document.documentElement
-  html.classList.add('js')
+  const $ = <T extends Element = HTMLElement>(sel: string, scope: ParentNode = root!): T => scope.querySelector<T>(sel)!
+  const $$ = <T extends Element = HTMLElement>(sel: string, scope: ParentNode = root!): T[] => [...scope.querySelectorAll<T>(sel)]
   document.body.className = ''
   document.title = 'PlacetFlow · Mỗi chữ ký đều có căn cứ'
-
   // Clean mode (no sample running, or any fetch failed): enterprise content only, no sample or accounts.
   const org = await getJson<PublicOrgResponse>('/public/to-chuc')
   const mau = org?.mau ? await getJson<LandingSample>('/landing/mau.json') : null
   const PF = mau ? withSample(BASE, mau) : enterpriseOnly(BASE)
-
-  root.innerHTML = markup
+  root!.innerHTML = markup
   if (mau) {
-    $$('[data-mau]').forEach((el) => { el.innerHTML = mau.markup[el.dataset.mau!] ?? '' })
-    $$('[data-clean]').forEach((el) => el.remove())
-    const drawerSector = $('[data-drawer-sector]')
-    if (drawerSector && mau.markup.tabs) {
-      drawerSector.innerHTML = `<div class="seg-sector" role="tablist" aria-label="Chọn ngành">${mau.markup.tabs}</div>`
-    }
-  } else {
-    $$('[data-demo], [data-other], [data-live], .seg-sector, [data-drawer-sector]').forEach((el) => el.remove())
-  }
-
+    $$('[data-mau]', root!).forEach((el) => { el.innerHTML = mau.markup[el.dataset.mau!] ?? '' })
+    $$('[data-clean]', root!).forEach((el) => el.remove())
+  } else $$('[data-demo], [data-other], [data-live], .sector', root!).forEach((el) => el.remove())
+  const html = document.documentElement
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const icon = (name: string) => `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`
   const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c])
@@ -78,575 +32,459 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
   let sector = new URLSearchParams(location.search).get('nganh') === 'truong' && PF.sectors.truong ? 'truong' : RUNNING
   const S = () => PF.sectors[sector]
 
-  /* Toast notification */
+  /* toast: the one demo action that is only described here */
   let toastTimer: ReturnType<typeof setTimeout> | undefined
   function toast(text: string) {
     const el = $('[data-toast]')
-    if (!el) return
     el.textContent = text
     el.hidden = false
     clearTimeout(toastTimer)
     toastTimer = setTimeout(() => { el.hidden = true }, 3800)
   }
 
-  /* Login, account hint & inline document verification */
-  const verifyPanel = $('[data-verify-panel]')
-  const verifyForm = $<HTMLFormElement>('[data-verify-form]')
-  const verifyInput = $<HTMLInputElement>('#verify-input')
-  const verifyMsg = $('[data-verify-msg]')
-
-  verifyForm?.addEventListener('submit', (e) => {
+  /* login and verify */
+  const verifyBox = document.createElement('form')
+  verifyBox.className = 'ask'
+  verifyBox.hidden = true
+  verifyBox.innerHTML = `<input type="text" aria-label="Dán liên kết hoặc mã văn bản" placeholder="Dán liên kết hoặc mã văn bản" autocomplete="off" /><button class="btn btn--primary btn--sm" type="submit">Kiểm tra</button>`
+  const verifyMsg = document.createElement('p')
+  verifyMsg.className = 'tile__note'
+  verifyMsg.setAttribute('aria-live', 'polite')
+  $('.cta__btns').after(verifyBox, verifyMsg)
+  verifyBox.addEventListener('submit', (e) => {
     e.preventDefault()
-    if (!verifyInput || !verifyMsg) return
-    const id = docIdFrom(verifyInput.value)
+    const id = docIdFrom($<HTMLInputElement>('input', verifyBox).value)
     if (id) location.href = `/v/${id}`
     else verifyMsg.textContent = 'Chưa nhận ra mã văn bản. Dán liên kết trên mã QR hoặc mã in dưới văn bản.'
   })
-
-  root.addEventListener('click', (e) => {
-    const target = e.target as Element
-    const account = target.closest<HTMLElement>('[data-account]')
-    const sectorBtn = target.closest<HTMLElement>('[data-sector-btn]')
-    if (sectorBtn?.dataset.sectorBtn && PF.sectors[sectorBtn.dataset.sectorBtn]) {
-      setSector(sectorBtn.dataset.sectorBtn)
-      return
-    }
-    if (target.closest('[data-login]')) {
+  root!.addEventListener('click', (e) => {
+    const account = (e.target as Element).closest<HTMLElement>('[data-account]')
+    if ((e.target as Element).closest('[data-login]')) { e.preventDefault(); login() }
+    else if (account) { e.preventDefault(); login({ loginHint: account.dataset.account }) }
+    else if ((e.target as Element).closest('[data-verify]')) {
       e.preventDefault()
-      login()
-    } else if (account?.dataset.account) {
-      e.preventDefault()
-      login({ loginHint: account.dataset.account })
-    } else if (target.closest('[data-verify]') && verifyPanel) {
-      e.preventDefault()
-      verifyPanel.hidden = !verifyPanel.hidden
-      if (verifyMsg) verifyMsg.textContent = ''
-      if (!verifyPanel.hidden) {
-        verifyPanel.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
-        verifyInput?.focus()
-      }
+      verifyBox.hidden = !verifyBox.hidden
+      verifyMsg.textContent = ''
+      if (!verifyBox.hidden) { verifyBox.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' }); $<HTMLInputElement>('input', verifyBox).focus() }
     }
   })
 
-  /* Mobile menu drawer */
+  /* mobile menu */
   const menuBtn = $('[data-menu]')
   const drawer = $('[data-drawer]')
   function setMenu(open: boolean) {
-    if (!drawer || !menuBtn) return
     drawer.hidden = !open
     menuBtn.setAttribute('aria-expanded', String(open))
     menuBtn.setAttribute('aria-label', open ? 'Đóng menu' : 'Mở menu')
-    $('use', menuBtn)?.setAttribute('href', open ? '#i-x' : '#i-menu')
+    $('use', menuBtn).setAttribute('href', open ? '#i-x' : '#i-menu')
   }
-  menuBtn?.addEventListener('click', () => setMenu(Boolean(drawer?.hidden)))
-  drawer?.addEventListener('click', (e) => { if ((e.target as Element).closest('a')) setMenu(false) })
+  menuBtn.addEventListener('click', () => setMenu(drawer.hidden as boolean))
+  drawer.addEventListener('click', (e) => { if ((e.target as Element).closest('a')) setMenu(false) })
 
-  /* =====================================================================
-     SILKY DAMPED-LERP 6-CHẶNG SCROLLYTELLING ENGINE
-     ===================================================================== */
-  const beats = $$('[data-beat]')
-  const scenes = $$('[data-scene]')
-  const jumpBtns = $$('[data-jump]')
-  const meters = $$('[data-meter]')
-  const topBar = $('[data-top-progress]')
-  const stageBar = $('[data-stage-progress]')
-  const stageBadge = $('[data-stage-badge]')
-  const stageTitle = $('[data-stage-title]')
-  const stagePct = $('[data-stage-pct]')
-  const navLinks = $$('.nav a')
-  const navSections = navLinks.map((a) => {
-    const href = a.getAttribute('href')
-    return href && href.startsWith('#') ? $(href) : null
-  }).filter((el): el is HTMLElement => Boolean(el))
-
-  const s0Fields = $$('[data-f]')
-  const s0Btn = $('[data-s0-btn]')
-  const wires = [0, 1, 2, 3].map((i) => $<SVGPathElement>(`[data-wire="${i}"]`))
-  const enodes = [0, 1, 2, 3].map((i) => $(`[data-enode="${i}"]`))
-  const s1Alerts = $$('[data-al]')
-  const dmnRows = $$('[data-dmn]')
-  const s3Img = $('[data-s3-img]')
-  const pins = $$('[data-pin]')
-  const cblks = $$('[data-cb]')
-  const s4Stamp = $('[data-s4-stamp]')
-  const s4Head = $('[data-s4-heading]')
-  const s4Sub = $('[data-s4-sub]')
-  const s4Verify = $('[data-s4-verify]')
-  const s4VT = $('[data-s4-vtitle]')
-  const s4VS = $('[data-s4-vsub]')
-  const cb1H = $('[data-cb1-h]')
-  const cb1V = $('[data-cb1-v]')
-  const cb2H = $('[data-cb2-h]')
-  const cb3H = $('[data-cb3-h]')
-  const s5Count = $('[data-s5-count]')
-  const s5Prop = $('[data-s5-prop]')
-
-  let targetTotal = 0
-  let smoothTotal = 0
-  let activeBeat = -1
-  let rafId = 0
-
-  function computeTargetTotal(): number {
-    if (!beats.length) return 0
-    const pivot = innerHeight * (innerWidth <= 1060 ? 0.72 : 0.48)
-    let chosen = 0
-    let localP = 0
-    for (let i = 0; i < beats.length; i++) {
-      const r = beats[i].getBoundingClientRect()
-      if (r.top <= pivot) {
-        chosen = i
-        localP = (pivot - r.top) / Math.max(1, r.height)
-      }
-    }
-    return Math.max(0, Math.min(beats.length - 0.0001, chosen + Math.max(0, Math.min(0.9999, localP))))
-  }
-
-  function renderScrolly(val: number) {
-    if (!beats.length) return
-    const idx = Math.max(0, Math.min(beats.length - 1, Math.floor(val)))
-    const t = Math.max(0, Math.min(1, val - idx))
-    const pct = Math.round(((idx + t) / beats.length) * 100)
-
-    if (idx !== activeBeat) {
-      activeBeat = idx
-      beats.forEach((b, i) => { b.classList.toggle('is-active', i === idx); b.classList.toggle('is-done', i < idx) })
-      scenes.forEach((s, i) => s.classList.toggle('is-on', i === idx))
-      jumpBtns.forEach((b, i) => { b.classList.toggle('is-cur', i === idx); b.classList.toggle('is-done', i < idx) })
-      if (stageBadge) stageBadge.textContent = STAGE_META[idx][0]
-      if (stageTitle) stageTitle.textContent = STAGE_META[idx][1]
-    }
-    if (stagePct) stagePct.textContent = `${pct}%`
-    if (stageBar) stageBar.style.width = `${pct}%`
-    meters.forEach((m, i) => { m.style.height = i < idx ? '100%' : i === idx ? `${Math.round(t * 100)}%` : '0%' })
-
-    if (idx === 0) {
-      const filled = reduced ? 5 : Math.min(5, Math.floor(t * 7.5) + 1)
-      s0Fields.forEach((f, i) => f.classList.toggle('is-filled', i < filled))
-      s0Btn?.classList.toggle('is-ready', reduced || t > 0.52)
-    } else if (idx === 1) {
-      wires.forEach((w, i) => {
-        const wp = reduced ? 1 : Math.max(0, Math.min(1, (t - i * 0.09) / 0.28))
-        if (w) w.style.strokeDashoffset = String(Math.round(260 * (1 - wp)))
-        enodes[i]?.classList.toggle('is-lit', i < 3 && wp > 0.12)
-        enodes[i]?.classList.toggle('is-risk', i === 3 && wp > 0.12)
-      })
-      s1Alerts.forEach((a, i) => a.classList.toggle('is-on', reduced || t > 0.34 + i * 0.12))
-    } else if (idx === 2) {
-      const hit = reduced || t >= 0.56
-      const scanRow = Math.min(3, Math.floor(t * 6.5))
-      dmnRows.forEach((r, i) => {
-        r.classList.toggle('is-hit', hit && i === 3)
-        r.classList.toggle('is-scan', !hit && i === scanRow)
-      })
-    } else if (idx === 3) {
-      const zoom = reduced ? 1 : 1 + t * 0.032
-      if (s3Img) s3Img.style.transform = `scale(${zoom.toFixed(4)})`
-      pins.forEach((p, i) => p.classList.toggle('is-on', reduced || t > 0.10 + i * 0.20))
-    } else if (idx === 4) {
-      const tamper = !reduced && t > 0.50
-      if (!tamper) {
-        if (s4Head) s4Head.textContent = STORY_LEDGER.okHeading
-        if (s4Sub) s4Sub.textContent = STORY_LEDGER.okSub
-        if (s4Stamp) { s4Stamp.textContent = STORY_LEDGER.okStamp; s4Stamp.className = 'seal is-sealed' }
-        cblks.forEach((c, i) => { c.className = 'cblk' + (reduced || t > i * 0.10 ? ' is-ok' : '') })
-        if (cb1H) cb1H.textContent = STORY_LEDGER.okBlocks[0]
-        if (cb1V) cb1V.textContent = STORY_LEDGER.okBlocks[1]
-        if (cb2H) cb2H.textContent = STORY_LEDGER.okBlocks[2]
-        if (cb3H) cb3H.textContent = STORY_LEDGER.okBlocks[3]
-        if (s4Verify) s4Verify.className = 'vbanner'
-        if (s4VT) s4VT.textContent = STORY_LEDGER.okVerifyTitle
-        if (s4VS) s4VS.textContent = STORY_LEDGER.okVerifySub
-      } else {
-        if (s4Head) s4Head.textContent = STORY_LEDGER.badHeading
-        if (s4Sub) s4Sub.textContent = STORY_LEDGER.badSub
-        if (s4Stamp) { s4Stamp.textContent = STORY_LEDGER.badStamp; s4Stamp.className = 'seal is-broken' }
-        if (cblks[0]) cblks[0].className = 'cblk is-ok'
-        if (cblks[1]) cblks[1].className = 'cblk is-edit'
-        if (cblks[2]) cblks[2].className = 'cblk is-bad'
-        if (cblks[3]) cblks[3].className = 'cblk is-bad'
-        if (cb1H) cb1H.textContent = STORY_LEDGER.badBlocks[0]
-        if (cb1V) cb1V.textContent = STORY_LEDGER.badBlocks[1]
-        if (cb2H) cb2H.textContent = STORY_LEDGER.badBlocks[2]
-        if (cb3H) cb3H.textContent = STORY_LEDGER.badBlocks[3]
-        if (s4Verify) s4Verify.className = 'vbanner is-bad'
-        if (s4VT) s4VT.textContent = STORY_LEDGER.badVerifyTitle
-        if (s4VS) s4VS.textContent = STORY_LEDGER.badVerifySub
-      }
-    } else if (idx === 5) {
-      const n = reduced ? 50 : Math.min(50, Math.round(t * 115))
-      if (s5Count) s5Count.textContent = `${n} lần`
-      s5Prop?.classList.toggle('is-on', reduced || t > 0.36)
-    }
-  }
-
-  function tickLerp() {
-    if (!root?.isConnected) { rafId = 0; return }
-    const diff = targetTotal - smoothTotal
-    if (reduced || Math.abs(diff) < 0.0015) {
-      smoothTotal = targetTotal
-      renderScrolly(smoothTotal)
-      rafId = 0
-      return
-    }
-    smoothTotal += diff * 0.16
-    renderScrolly(smoothTotal)
-    rafId = requestAnimationFrame(tickLerp)
-  }
-
-  function onScroll() {
-    if (!root?.isConnected) {
-      removeEventListener('scroll', onScroll)
-      removeEventListener('resize', onScroll)
-      return
-    }
-    const maxY = Math.max(1, html.scrollHeight - innerHeight)
-    if (topBar) topBar.style.width = `${Math.min(100, Math.max(0, (scrollY / maxY) * 100))}%`
-    let curNav = ''
-    for (const s of navSections) if (s.getBoundingClientRect().top <= 160) curNav = s.id
-    navLinks.forEach((a) => a.classList.toggle('is-cur', a.getAttribute('href') === `#${curNav}`))
-
-    targetTotal = computeTargetTotal()
-    if (reduced) { smoothTotal = targetTotal; renderScrolly(smoothTotal) }
-    else if (!rafId) rafId = requestAnimationFrame(tickLerp)
-  }
-
-  addEventListener('scroll', onScroll, { passive: true })
-  addEventListener('resize', onScroll, { passive: true })
-  targetTotal = computeTargetTotal()
-  smoothTotal = targetTotal
-  renderScrolly(smoothTotal)
-  onScroll()
-
-  function jumpToBeat(i: number) {
-    const beat = beats[i]
-    if (!beat) return
-    const r = beat.getBoundingClientRect()
-    const offset = innerHeight * (innerWidth <= 1060 ? 0.56 : 0.22)
-    scrollTo({ top: scrollY + r.top - offset, behavior: reduced ? 'auto' : 'smooth' })
-  }
-  jumpBtns.forEach((btn) => btn.addEventListener('click', () => jumpToBeat(Number(btn.dataset.jump))))
-  $$('[data-jump-beat]').forEach((row) => {
-    const go = () => jumpToBeat(Number(row.dataset.jumpBeat))
-    row.addEventListener('click', go)
-    row.addEventListener('keydown', (e: Event) => {
-      const ke = e as KeyboardEvent
-      if (ke.key === 'Enter' || ke.key === ' ') { ke.preventDefault(); go() }
-    })
-  })
-
-  /* =====================================================================
-     3 BÀN TỰ TAY THỬ (DRAFT / TAMPER+QR / QA)
-     ===================================================================== */
-  const labTabs = $$('[data-lab]')
-  const labPanels = $$('[data-lab-panel]')
-  labTabs.forEach((tab) => tab.addEventListener('click', () => {
-    labTabs.forEach((x) => x.setAttribute('aria-selected', String(x === tab)))
-    labPanels.forEach((p) => { p.hidden = p.dataset.labPanel !== tab.dataset.lab })
-  }))
-
-  /* Lab 1: Draft runner powered by S().runs + pickRun() */
-  const labInput = $<HTMLInputElement>('#lab-input')
-  const labChips = $('[data-lab-chips]')
-  const labOutTitle = $('[data-lab-out-title]')
-  const labOutHash = $('[data-lab-out-hash]')
-  const labOutChips = $('[data-lab-out-chips]')
-  const labOutRows = $('[data-lab-out-rows]')
-
-  function renderLabChips() {
-    if (!labChips) return
-    labChips.innerHTML = S().chips.map((c, i) => `<button type="button" data-run="${i}">${esc(c)}</button>`).join('')
-  }
-
-  function renderRun(idx: number, custom = false) {
-    const runs = S().runs
-    const safeIdx = Math.max(0, Math.min(runs.length - 1, idx))
-    const r = runs[safeIdx]
-    $$('[data-run]').forEach((b, i) => b.classList.toggle('is-on', i === safeIdx))
-    if (labInput && !custom) labInput.value = r.q
-    if (labOutTitle) labOutTitle.textContent = custom ? 'Đề nghị phân tích tự động' : r.title
-    if (labOutHash) labOutHash.textContent = `sha256:${r.hash}`
-    if (labOutChips) {
-      labOutChips.innerHTML = r.insights.map(([, text, tone]) => `<span class="pill pill--${toneOf(tone)}">${esc(text)}</span>`).join('')
-    }
-    if (labOutRows) {
-      labOutRows.innerHTML = r.rows.map((htmlVal, i) => `<div class="out-row"><dt>${ROW_LABELS[i] ?? ''}</dt><dd>${htmlVal}</dd></div>`).join('')
-    }
-  }
-
-  labChips?.addEventListener('click', (e) => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-run]')
-    if (b) renderRun(Number(b.dataset.run))
-  })
-  $('[data-lab-form]')?.addEventListener('submit', (e) => {
-    e.preventDefault()
-    if (!labInput) return
-    renderRun(pickRun(labInput.value, S().runs), true)
-  })
-
-  /* Lab 2: Tamper chain powered by S().ledger + 4 QR states */
-  const labChain = $('[data-lab-chain]')
-  const labChainMsg = $('[data-lab-chain-msg]')
-  const labTamperBtn = $('[data-lab-tamper-btn]')
-  let labBroken = false
-
-  function renderLabLedger() {
-    if (!labChain || !labChainMsg || !labTamperBtn) return
-    const L = S().ledger
-    const edit = Math.max(0, L.findIndex((b) => b[4]))
-    labChain.innerHTML = L.map(([seq, h, title, detail, changed], i) => {
-      const cls = !labBroken ? 'cblk is-ok' : i < edit ? 'cblk is-ok' : i === edit ? 'cblk is-edit' : 'cblk is-bad'
-      const code = !labBroken ? `${seq} · ${h}` : i < edit ? `${seq} · ${h}` : i === edit ? `${seq} · băm đổi!` : `${seq} · ✕ gãy`
-      return `<div class="${cls}"><code>${esc(code)}</code><b>${esc(title)}</b><small>${esc(labBroken && changed ? changed : detail)}</small></div>`
-    }).join('')
-    labChainMsg.classList.toggle('is-broken', labBroken)
-    labChainMsg.textContent = labBroken
-      ? `Phát hiện sửa sổ từ ${L[edit][0]}: ${L.length - edit - 1} mắt xích sau không còn khớp mã băm.`
-      : `Chuỗi nguyên vẹn: ${L.length}/${L.length} mắt xích khớp mã băm.`
-    labTamperBtn.textContent = labBroken ? 'Khôi phục nguyên vẹn' : `Thử sửa ${L[edit][0]} (${S().ledgerEdit})`
-  }
-  labTamperBtn?.addEventListener('click', () => { labBroken = !labBroken; renderLabLedger() })
-
-  const labQrBox = $('[data-lab-qr-box]')
-  const labQrT = $('[data-lab-qr-t]')
-  const labQrS = $('[data-lab-qr-s]')
-  $('[data-lab-qr-btns]')?.addEventListener('click', (e) => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-qr]')
-    if (!b || !b.dataset.qr || !QR_STATES[b.dataset.qr]) return
-    $$('[data-qr]').forEach((x) => x.classList.toggle('is-on', x === b))
-    const st = QR_STATES[b.dataset.qr]
-    if (labQrBox) labQrBox.className = `vbanner lab-qr-box ${st.cls}`.trim()
-    if (labQrT) labQrT.textContent = st.title
-    if (labQrS) labQrS.textContent = st.sub
-  })
-
-  /* Lab 3: Regulatory Q&A powered by S().chat */
-  const qaList = $('[data-qa-list]')
-  const qaAnswer = $('[data-qa-answer]')
-
-  function renderQaList() {
-    if (!qaList) return
-    qaList.innerHTML = S().chat.map((item, i) => `
-      <button type="button" class="qa-btn${i === 0 ? ' is-on' : ''}" data-qa="${i}">
-        <span>${esc(item.q)}</span>
-        <span class="qa-btn__ic">${item.lock ? icon('lock') : '→'}</span>
-      </button>`).join('')
-  }
-
-  function renderQaAnswer(idx: number) {
-    if (!qaAnswer) return
-    const list = S().chat
-    const item = list[Math.max(0, Math.min(list.length - 1, idx))]
-    $$('[data-qa]').forEach((b, i) => b.classList.toggle('is-on', i === idx))
-    if (!item) return
-    if (item.lock) {
-      const acc = typeof item.lock === 'string' ? item.lock : ''
-      const loginBtn = acc ? `<button type="button" class="btn btn--primary btn--sm" data-account="${esc(acc)}">${icon('log-in')}Đăng nhập bằng ${esc(acc)}</button>` : ''
-      qaAnswer.innerHTML = `
-        <div class="qa-lock">
-          <span>Dữ liệu ngân sách chi tiết từng phòng được bảo vệ bằng phân quyền từng dòng (PostgreSQL RLS). Vui lòng đăng nhập đúng vai có thẩm quyền để tra cứu.</span>
-          ${loginBtn}
-        </div>
-        <div class="qa-ans__srcs"><span class="pill pill--amber">Bảo vệ dữ liệu nội bộ · RLS</span></div>`
-      return
-    }
-    qaAnswer.innerHTML = `
-      <div class="qa-ans__by">${esc(item.by ?? '')}</div>
-      <p class="qa-ans__txt">${esc(item.a ?? '')}</p>
-      <div class="qa-ans__srcs">${(item.src ?? []).map((s) => `<span class="pill pill--blue">${esc(s)}</span>`).join('')}</div>`
-  }
-
-  qaList?.addEventListener('click', (e) => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-qa]')
-    if (b) renderQaAnswer(Number(b.dataset.qa))
-  })
-
-  /* =====================================================================
-     XEM SẢN PHẨM (FADE + SCALE <= 250ms, KHÔNG TỰ CHUYỂN)
-     ===================================================================== */
-  const tourImg = $<HTMLImageElement>('[data-tour-img]')
-  const tourUrl = $('[data-tour-url]')
-  let tourCur = 0
-  let tourSwapSeq = 0
-  $('[data-tour-tabs]')?.addEventListener('click', (e) => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-tour]')
-    if (!b || !tourImg) return
-    const idx = Number(b.dataset.tour)
-    if (idx === tourCur || !TOUR[idx]) return
-    tourCur = idx
-    $$('[data-tour]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
-    const [src, url, alt, w, h] = TOUR[idx]
-    if (reduced) { tourImg.src = src; tourImg.alt = alt; tourImg.width = w; tourImg.height = h; if (tourUrl) tourUrl.textContent = url; return }
-    const seq = ++tourSwapSeq
-    tourImg.classList.add('is-swapping')
-    setTimeout(() => {
-      if (seq !== tourSwapSeq) return
-      tourImg.src = src
-      tourImg.alt = alt
-      tourImg.width = w
-      tourImg.height = h
-      if (tourUrl) tourUrl.textContent = url
-      void tourImg.offsetWidth
-      tourImg.classList.remove('is-swapping')
-    }, 105)
-  })
-
-  /* =====================================================================
-     ĐỔI NGÀNH — TỪ NGỮ TRÊN MÀN HÌNH (live org.terms + auto-flip)
-     ===================================================================== */
-  let curWordMode = 'mac-dinh'
-  let userPickedWords = false
-
-  function defaultWords(): LandingWords {
-    if (sector !== RUNNING || !org) return DEFAULT_WORDS
-    const terms = org.terms as Record<string, string | undefined> | undefined
-    const own = Object.fromEntries(
-      Object.keys(DEFAULT_WORDS)
-        .filter((k) => terms?.[k])
-        .map((k) => [k, terms![k]!.charAt(0).toLocaleUpperCase('vi') + terms![k]!.slice(1)]),
-    )
-    return { ...DEFAULT_WORDS, ...own, org: org.orgName || DEFAULT_WORDS.org }
-  }
-
-  function applyWords(mode: string, flash = true) {
-    curWordMode = mode
-    $$('[data-words]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.words === mode)))
-    const set = mode === 'goi' ? S().words : defaultWords()
-    const orgEl = $('[data-word-org]')
-    if (orgEl && orgEl.textContent !== set.org) {
-      orgEl.textContent = set.org
-      if (flash && !reduced) { orgEl.classList.remove('is-flash'); void orgEl.offsetWidth; orgEl.classList.add('is-flash') }
-    }
-    $$('[data-word]').forEach((el) => {
-      const next = set[el.dataset.word!]
-      if (!next || el.textContent === next) return
-      el.textContent = next
-      if (flash && !reduced) { el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash') }
-    })
-  }
-  $$('[data-words]').forEach((b) => b.addEventListener('click', () => { userPickedWords = true; applyWords(b.dataset.words!, true) }))
-
-  /* Roles grid (demo deployments only) */
-  function renderRoles() {
-    const grid = $('[data-roles]')
-    if (!grid || !S().roles) return
-    grid.innerHTML = S().roles!.map(([title, text, acc, ic]) => `
-      <article class="role-card">
-        <span class="role-card__ic" aria-hidden="true">${icon(ic)}</span>
-        <h3>${esc(title)}</h3>
-        <p>${esc(text)}</p>
-        <button type="button" class="role-card__go" data-account="${esc(acc)}">${icon('log-in')}${esc(acc)}</button>
-      </article>`).join('')
-  }
-
-  /* Sector setter */
+  /* sector */
   function setSector(next: string) {
     sector = next
     html.dataset.sector = next
     $$('[data-sector-btn]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sectorBtn === next)))
     const binds: Record<string, string | undefined> = {
-      org: org?.orgName || (mau ? orgOf(sector) : ''),
-      sectorLabel: S().label,
-      runningLabel: PF.sectors[RUNNING].label,
-      tryLine: S().tryLine,
+      org: orgOf(sector), orgShort: orgOf(sector), sectorLabel: S().label, runningLabel: PF.sectors[RUNNING].label,
+      impactLabel: PF.graph[next].impact.label, tryLine: S().tryLine,
     }
     $$('[data-bind]').forEach((el) => { el.textContent = binds[el.dataset.bind!] ?? '' })
-    renderLabChips()
-    renderRun(0)
-    labBroken = false
-    renderLabLedger()
-    renderQaList()
-    renderQaAnswer(0)
-    renderRoles()
-    applyWords(curWordMode, false)
+    renderChips(); renderStats(); renderRoles(); renderProcTabs(); renderGraph(); resetChat()
+    broken = false; renderLedger(); applyWords('mac-dinh', false)
+    fillHero(0)
+  }
+  $$('[data-sector-btn]').forEach((b) => b.addEventListener('click', () => setSector(b.dataset.sectorBtn!)))
+
+  /* hero run */
+  const paperTitle = $('[data-paper-title]')
+  // run.rows: [content, basis, approver, figures]; each pill lights the rows it fills, the last one the seal.
+  const row = (i: number) => $(`[data-row="${i}"]`)
+  const rows = [0, 1, 2, 3].map(row)
+  const pills = $$('[data-pills] li')
+  const PHASES = [[0], [3], [1, 2]]
+  const seal = $('[data-seal]')
+  const input = $<HTMLInputElement>('#ask-input')
+  let heroTimers: ReturnType<typeof setTimeout>[] = []
+  const later = (fn: () => void, ms: number) => heroTimers.push(setTimeout(fn, reduced ? 0 : ms))
+  function clearHero() {
+    heroTimers.forEach(clearTimeout); heroTimers = []
+    rows.forEach((r) => r.classList.remove('is-on')); pills.forEach((p) => p.classList.remove('is-on'))
+    seal.classList.remove('is-on'); paperTitle.textContent = '…'
+    insightEls.forEach((el) => el.classList.remove('is-on'))
+  }
+  const insightEls = $$('[data-insight]')
+  // Three notes pinned around the paper: what the rule chose, which figure mattered, where the decision went.
+  function showInsights(run: LandingRun, delay: number) {
+    run.insights.forEach(([ic, text, tone], i) => {
+      const el = insightEls[i]
+      el.className = `insight insight--${'abc'[i]} insight--${tone}`
+      el.innerHTML = `<span class="insight__ic">${icon(ic)}</span><span>${esc(text)}</span>`
+      later(() => el.classList.add('is-on'), delay + i * 180)
+    })
+  }
+  const hashEl = $('[data-hash]')
+  // A first visit sees the example already filled in; only the stamp moves. Chạy thử plays the whole run.
+  function fillHero(k: number) {
+    clearHero()
+    const run = S().runs[k]
+    input.value = run.q
+    paperTitle.textContent = run.title
+    hashEl.textContent = `sha256:${run.hash}`
+    rows.forEach((r, i) => { r.querySelector('dd')!.innerHTML = run.rows[i]; r.classList.add('is-on') })
+    pills.forEach((p) => p.classList.add('is-on'))
+    later(() => seal.classList.add('is-on'), 600)
+    showInsights(run, 900)
+  }
+  function runHero(k: number, typed = true) {
+    clearHero()
+    const run = S().runs[k]
+    const show = () => {
+      paperTitle.textContent = run.title
+      hashEl.textContent = `sha256:${run.hash}`
+      PHASES.forEach((idx, p) => later(() => {
+        idx.forEach((i) => { rows[i].querySelector('dd')!.innerHTML = run.rows[i]; rows[i].classList.add('is-on') })
+        pills[p].classList.add('is-on')
+      }, 200 + p * 700))
+      later(() => { seal.classList.add('is-on'); pills[3].classList.add('is-on') }, 200 + PHASES.length * 700)
+      showInsights(run, 400 + PHASES.length * 700)
+    }
+    if (!typed || reduced) { input.value = run.q; show(); return }
+    input.value = ''
+    let n = 0
+    const type = () => { input.value = run.q.slice(0, ++n); if (n < run.q.length) later(type, 22); else later(show, 150) }
+    type()
+  }
+  $('[data-ask]').addEventListener('submit', (e) => {
+    e.preventDefault()
+    const text = input.value.trim()
+    if (!text) return runHero(0)
+    clearHero()
+    runHero(pickRun(text, S().runs), false)
+    input.value = text
+  })
+  function renderChips() {
+    $('[data-chips]').innerHTML = S().chips.map((c, i) => `<button type="button" data-run="${i}">${esc(c)}</button>`).join('')
+  }
+  $('[data-chips]').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-run]'); if (b) runHero(Number(b.dataset.run)) })
+  function renderStats() {
+    $('[data-stats]').innerHTML = S().stats.map(([n, t, ic]) => `<li><span class="stats__ic">${icon(ic)}</span><b>${esc(n)}</b><span>${esc(t)}</span></li>`).join('')
   }
 
-  /* Copy command with plain-HTTP LAN fallback */
+  /* workflow */
+  let proc: string | null = null, steps: LandingStep[] = [], cur = 0, flowTimer: ReturnType<typeof setInterval> | null = null
+  const track = $('[data-flow-track]')
+  const detail = $('[data-flow-detail]')
+  const runBtn = $('[data-flow-run]')
+  function renderProcTabs() {
+    const keys = S().processes
+    $('[data-proc-tabs]').innerHTML = keys.map((k, i) => `<button role="tab" aria-selected="${i === 0}" data-proc="${k}">${esc(PF.processes[k].name)}</button>`).join('')
+    setProc(keys[0])
+  }
+  $('[data-proc-tabs]').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-proc]'); if (!b) return
+    $$('[data-proc]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
+    setProc(b.dataset.proc!)
+  })
+  function setProc(key: string) {
+    stopFlow(); proc = key; steps = stepsOf(key, PF.processes)
+    track.innerHTML = steps.map((s, i) => `
+      <button class="node node--${s.kind}" data-step="${i}" aria-label="Bước ${i + 1}: ${esc(s.title)}">
+        <span class="node__ic">${icon(s.icon)}</span>
+        <span class="node__t">${esc(s.title)}</span>
+        <span class="node__w">${esc(s.short)}</span>
+      </button>`).join('')
+    setStep(0, false)
+  }
+  track.addEventListener('click', (e) => { const n = (e.target as Element).closest<HTMLElement>('[data-step]'); if (n) { stopFlow(); setStep(Number(n.dataset.step)) } })
+  function setStep(i: number, scroll = true) {
+    detail.dataset.dir = i < cur ? 'prev' : 'next'
+    cur = Math.max(0, Math.min(steps.length - 1, i))
+    $$('.node', track).forEach((n, j) => { n.classList.toggle('is-on', j === cur); n.classList.toggle('is-past', j < cur) })
+    const node = $$('.node', track)[cur]
+    if (scroll && node) track.scrollTo({ left: node.offsetLeft - track.clientWidth / 2 + node.clientWidth / 2, behavior: reduced ? 'auto' : 'smooth' })
+    const s = steps[cur]
+    detail.innerHTML = `
+      <div>
+        <div class="fd__step">Bước ${cur + 1}/${steps.length} · ${esc(PF.processes[proc!].name)}</div>
+        <h3 class="fd__title">${esc(s.title)}</h3>
+        <span class="badge fd__who">${icon(({ start: 'file-text', user: 'user-check', ai: 'sparkles', rule: 'scale', gate: 'split', end: 'qr-code' } as Record<string, string | undefined>)[s.kind] ?? 'server')}${esc(s.who)}</span>
+        <div class="fd__block"><b>Làm gì</b><p>${esc(s.does)}</p></div>
+        <div class="fd__block"><b>Căn cứ</b><p>${esc(s.basis)}</p></div>
+        <div class="fd__nav">
+          <button class="btn btn--ghost btn--sm" data-nav="-1" ${cur === 0 ? 'disabled' : ''}>${icon('chevron-left')}Bước trước</button>
+          <button class="btn btn--soft btn--sm" data-nav="1" ${cur === steps.length - 1 ? 'disabled' : ''}>Bước sau${icon('chevron-right')}</button>
+        </div>
+      </div>
+      <div class="fd__vis">${visual(s.visual)}</div>`
+  }
+  detail.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-nav]'); if (b) { stopFlow(); setStep(cur + Number(b.dataset.nav)) } })
+  function visual(v: LandingStepVisual) {
+    switch (v.type) {
+      case 'form': return `<div class="vis"><div class="vis__form">${v.fields.map(([k, val]) => `<div class="vis__field"><span>${esc(k)}</span><span class="ai">${esc(val)}</span></div>`).join('')}</div>
+        <p class="vis__hint">${icon('sparkles')}Trợ lý điền từ lời mô tả; người gửi kiểm tra rồi tự bấm Gửi.</p></div>`
+      case 'lookup': return `<div class="vis vis__lookup">${v.cards.map(([title, items]) => `<div class="vis__src"><h4>${icon('database')}${esc(title)}</h4><dl>${items.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl></div>`).join('')}</div>`
+      case 'table': return `<div class="vis"><table><thead><tr>${v.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${v.rows.map((r, i) => `<tr class="${i === v.hit ? 'is-hit' : ''}">${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="vis__cap">Dòng tô vàng là dòng luật khớp với ${sector === 'dn' ? 'đề nghị' : 'hồ sơ'} này.</p></div>`
+      case 'ai': return `<div class="vis vis__ai"><span class="avatar">${icon('sparkles')}</span><div><span class="status ${v.verdict === 'Hợp lệ' ? 'status--green' : 'status--amber'}">${esc(v.verdict)}</span><p>${esc(v.note)}</p><small>Gợi ý, không phải quyết định. Người duyệt tự bấm; Hộp đen ghi lại họ có làm theo gợi ý không.</small></div></div>`
+      case 'gate': return `<div class="vis vis__gate"><div class="${v.pick === 'yes' ? 'is-pick' : ''}"><em>Có</em><b>${esc(v.yes)}</b></div><div class="${v.pick === 'no' ? 'is-pick' : ''}"><em>Không</em><b>${esc(v.no)}</b></div></div>`
+      case 'review': return `<div class="vis vis__review"><div class="rv__head"><span>${esc(v.title)}</span><span class="status ${v.verdict === 'Hợp lệ' ? 'status--green' : 'status--amber'}">${esc(v.verdict)}</span></div>
+        <div class="rv__body"><dl class="rv__facts">${v.facts.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}</dl>
+        <p class="rv__ai">${icon('sparkles')}<span>Gợi ý của trợ lý: ${esc(v.note)}</span></p>
+        <div class="rv__acts"><span class="rv__ok">Duyệt</span><span class="rv__more">Yêu cầu bổ sung</span><span class="rv__no">Từ chối</span></div></div></div>`
+      case 'shot': return `<figure class="vis vis__shot" style="margin:0"><img src="${esc(v.src)}" alt="${esc(v.alt)}" loading="lazy" width="1440" height="900" /></figure>`
+      case 'seal': return `<div class="vis vis__seal"><ul>${['Ai duyệt, lúc nào', 'Theo Điều nào, dòng luật nào', 'Số liệu người duyệt đã thấy', 'Có theo gợi ý của AI không', 'Băm cùng mắt xích trước trong sổ'].map((t) => `<li>${icon('check')}${t}</li>`).join('')}</ul><div class="mini-seal">ĐÃ NIÊM<br>PHONG<br>SHA-256</div></div>`
+      case 'verify': return `<div class="vis vis__verify"><span class="ok">${icon('shield-check')}</span><div><b>Hợp lệ</b><small>Cấp lúc 12/11/2026 14:02 · chưa thu hồi · khớp sổ ghi</small><small>Trang kiểm tra công khai, không cần tài khoản</small></div></div>`
+      default: return ''
+    }
+  }
+  function stopFlow() { clearInterval(flowTimer!); flowTimer = null; runBtn.innerHTML = `${icon('play')}Chạy luồng` }
+  runBtn.addEventListener('click', () => {
+    if (flowTimer) return stopFlow()
+    setStep(0)
+    const label = () => { runBtn.innerHTML = `${icon('x')}Dừng · ${cur + 1}/${steps.length}` }
+    label()
+    flowTimer = setInterval(() => { if (cur >= steps.length - 1) return stopFlow(); setStep(cur + 1); label() }, reduced ? 400 : 2000)
+  })
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); stopFlow(); setStep(cur + (e.key === 'ArrowRight' ? 1 : -1)); $$('.node', track)[cur].focus() }
+  })
+
+  /* link graph */
+  const svg = $<SVGSVGElement>('[data-graph-svg]')
+  const side = $('[data-graph-side]')
+  const graphBox = $('.graph')
+  const NS = 'http://www.w3.org/2000/svg'
+  let G: LandingGraph | null = null, mode: 'select' | 'trace' | 'impact' | null = null, sel: string | null = null, traceTimers: ReturnType<typeof setTimeout>[] = []
+  function renderGraph() {
+    G = PF.graph[sector]
+    const pos: Record<string, LandingPositionedNode> = Object.fromEntries(G.nodes.map(([id, kind, label, x, y]) => [id, { id, kind, label, x, y, ...sizeOf(label) }]))
+    G.pos = pos
+    const all = Object.values(pos)
+    const curves = G.edges.map(([a, b]) => curveOf(pos[a], pos[b], all))
+    let out = ''
+    curves.forEach((c, i) => { out += `<path class="g-edge" data-e="${i}" d="${c.d}"/>` })
+    G.edges.forEach(([, , rel], i) => {
+      const l = curves[i].label
+      if (l) out += `<text class="g-elabel" data-el="${i}" x="${l.mx.toFixed(1)}" y="${(l.my + 4).toFixed(1)}" text-anchor="middle" paint-order="stroke" stroke="white" stroke-width="5">${esc(rel)}</text>`
+    })
+    Object.values(pos).forEach((n) => {
+      const [kindLabel, color] = PF.kinds[n.kind]
+      out += `<g class="g-node" data-n="${n.id}" tabindex="0" role="button" aria-label="${esc(kindLabel)}: ${esc(n.label)}">
+        <rect x="${n.x - n.w / 2}" y="${n.y - n.h / 2}" width="${n.w}" height="${n.h}" rx="12" stroke="${color}"/>
+        <text class="g-kind" x="${n.x}" y="${n.y - 6}" text-anchor="middle" fill="${color}">${esc(kindLabel)}</text>
+        <text x="${n.x}" y="${n.y + 14}" text-anchor="middle">${esc(n.label)}</text></g>`
+    })
+    svg.innerHTML = out
+    $('[data-graph-legend]').innerHTML = [...new Set(G.nodes.map((n) => n[1]))].map((k) => `<li><i style="background:${PF.kinds[k][1]}"></i>${PF.kinds[k][0]}</li>`).join('')
+    resetGraph()
+  }
+  function hot(nodeIds: Set<string>, edgeIdx: Set<number>) {
+    $$<SVGElement>('.g-node', svg).forEach((g) => g.classList.toggle('is-hot', nodeIds.has(g.dataset.n!)))
+    $$<SVGElement>('.g-edge', svg).forEach((l) => l.classList.toggle('is-hot', edgeIdx.has(Number(l.dataset.e))))
+    $$<SVGElement>('.g-elabel', svg).forEach((t) => t.classList.toggle('is-hot', edgeIdx.has(Number(t.dataset.el))))
+  }
+  function neighbours(id: string) {
+    const nodes = new Set([id]), edges = new Set<number>()
+    G!.edges.forEach(([a, b], i) => { if (a === id || b === id) { nodes.add(a); nodes.add(b); edges.add(i) } })
+    return { nodes, edges }
+  }
+  function clearTrace() { traceTimers.forEach(clearTimeout); traceTimers = [] }
+  function resetGraph() {
+    clearTrace(); mode = null; sel = null
+    graphBox.classList.remove('is-focus', 'is-impact')
+    $$<SVGElement>('.g-node', svg).forEach((g) => g.classList.remove('is-sel', 'is-hot'))
+    hot(new Set(), new Set())
+    side.innerHTML = `<div class="gs__kind" style="color:var(--blue)">Cách đọc</div>
+      <h3 class="gs__title">Bấm một nút để xem nó nối với gì</h3>
+      <p class="gs__hint">Mỗi nút là một thứ có thật trong tổ chức: một Điều quy chế, một dòng luật, một bước duyệt, một người, một văn bản. Mỗi cạnh là một quan hệ hệ thống tự ghi lại khi quy trình chạy.</p>
+      <p class="gs__hint" style="margin-top:10px">Thử <b>Lần theo</b> để đi từ ${sector === 'dn' ? 'đề nghị' : 'hồ sơ'} ngược về căn cứ, hoặc <b>${esc(G!.impact.label)}?</b> để xem những gì sẽ đổi theo.</p>`
+  }
+  function selectNode(id: string) {
+    clearTrace(); mode = 'select'; sel = id
+    graphBox.classList.remove('is-impact'); graphBox.classList.add('is-focus')
+    const { nodes, edges } = neighbours(id)
+    hot(nodes, edges)
+    $$<SVGElement>('.g-node', svg).forEach((g) => g.classList.toggle('is-sel', g.dataset.n === id))
+    const n = G!.pos![id]
+    const [kindLabel, color] = PF.kinds[n.kind]
+    const list = G!.edges.map(([a, b, rel]) => a === id ? [rel, G!.pos![b]] : b === id ? [`← ${rel}`, G!.pos![a]] : null).filter(Boolean) as [string, LandingPositionedNode][]
+    side.innerHTML = `<div class="gs__kind" style="color:${color}">${esc(kindLabel)}</div><h3 class="gs__title">${esc(n.label)}</h3>
+      <ul class="gs__list">${list.map(([rel, o]) => `<li><em>${esc(rel)}</em><span>${esc(o.label)}</span></li>`).join('')}</ul>`
+  }
+  function trace() {
+    resetGraph(); mode = 'trace'
+    graphBox.classList.add('is-focus')
+    const seen = new Set<string>(), edges = new Set<number>(), lines: string[] = []
+    G!.trace.forEach((id, k) => traceTimers.push(setTimeout(() => {
+      const prevEdge = G!.edges.findIndex(([a, b]) => (a === id && seen.has(b)) || (b === id && seen.has(a)))
+      seen.add(id)
+      if (prevEdge >= 0) {
+        edges.add(prevEdge)
+        const [a, b, rel] = G!.edges[prevEdge]
+        lines.push(`<li><em>${esc(rel)}</em><span>${esc(G!.pos![a].label)} → ${esc(G!.pos![b].label)}</span></li>`)
+      }
+      hot(seen, edges)
+      const g = $<SVGGraphicsElement>(`[data-n="${id}"]`, svg); g.classList.remove('is-pulse'); void g.getBBox(); g.classList.add('is-pulse')
+      side.innerHTML = `<div class="gs__kind" style="color:var(--blue)">Lần theo</div><h3 class="gs__title">${esc(G!.pos![G!.trace[0]].label)}</h3>
+        <ul class="gs__list">${lines.join('')}</ul>${k === G!.trace.length - 1 ? `<p class="gs__note">Từ một ${sector === 'dn' ? 'đề nghị' : 'hồ sơ'} lần về được tới Điều khoản, người duyệt và văn bản đã cấp.</p>` : ''}`
+    }, reduced ? 0 : k * 380)))
+  }
+  function impact() {
+    resetGraph(); mode = 'impact'
+    graphBox.classList.add('is-focus', 'is-impact')
+    const nodes = new Set(G!.impact.nodes)
+    const edges = new Set(G!.edges.map(([a, b], i) => (nodes.has(a) && nodes.has(b) ? i : -1)).filter((i) => i >= 0))
+    hot(nodes, edges)
+    $$<SVGElement>('.g-node', svg).forEach((g) => g.classList.toggle('is-sel', g.dataset.n === G!.impact.from))
+    side.innerHTML = `<div class="gs__kind" style="color:var(--amber)">Tác động thay đổi</div><h3 class="gs__title">${esc(G!.impact.label)}?</h3>
+      <ul class="gs__list">${G!.impact.nodes.map((id) => `<li><em>${esc(PF.kinds[G!.pos![id].kind][0])}</em><span>${esc(G!.pos![id].label)}</span></li>`).join('')}</ul>
+      <p class="gs__note">${G!.impact.text}</p>
+      <button class="btn btn--soft btn--sm" style="margin-top:12px" data-sim>${icon('play')}Mô phỏng thay đổi</button>`
+  }
+  side.addEventListener('click', (e) => { if ((e.target as Element).closest('[data-sim]')) toast('Bản thật: chạy lại luật mới trên các đề nghị năm nay và cho xem đề nghị nào đổi người duyệt, trước khi triển khai.') })
+  svg.addEventListener('click', (e) => { const g = (e.target as Element).closest<SVGElement>('.g-node'); if (g) selectNode(g.dataset.n!) })
+  svg.addEventListener('keydown', (e) => { const g = (e.target as Element).closest<SVGElement>('.g-node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectNode(g.dataset.n!) } })
+  svg.addEventListener('pointerover', (e) => {
+    const g = (e.target as Element).closest<SVGElement>('.g-node'); if (!g || mode) return
+    graphBox.classList.add('is-focus'); const { nodes, edges } = neighbours(g.dataset.n!); hot(nodes, edges)
+  })
+  svg.addEventListener('pointerout', (e) => {
+    if (mode || !(e.target as Element).closest('.g-node') || (e.relatedTarget as Element | null)?.closest?.('.g-node')) return
+    graphBox.classList.remove('is-focus'); hot(new Set(), new Set())
+  })
+  $$('[data-graph]').forEach((b) => b.addEventListener('click', () => ({ trace, impact, reset: resetGraph })[b.dataset.graph as 'trace' | 'impact' | 'reset']()))
+
+  /* product tour */
+  const TOUR: [string, string, string, number, number][] = [
+    ['/landing/anh-tong-quan.png', '/#/tong-quan', 'Tổng quan của lãnh đạo', 1440, 894],
+    ['/landing/anh-duyet-ho-so.png', '/#/viec', 'Màn duyệt đề nghị với gợi ý của trợ lý', 1440, 900],
+    ['/landing/anh-khung-ve.png', '/#/khung-ve', 'Khung vẽ quy trình', 1168, 840],
+    ['/landing/anh-tro-ly.png', '/#/hoi-dap', 'Trợ lý trên màn hình Tổng quan', 1440, 894],
+  ]
+  const tourImg = $<HTMLImageElement>('[data-tour-img]')
+  $('[data-tour-tabs]').addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('[data-tour]'); if (!b) return
+    $$('[data-tour]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
+    const [src, url, alt, w, h] = TOUR[Number(b.dataset.tour)]
+    tourImg.style.opacity = 0 as unknown as string
+    setTimeout(() => { tourImg.src = src; tourImg.alt = alt; tourImg.width = w; tourImg.height = h; $('[data-tour-url]').textContent = `localhost:9080${url}`; tourImg.style.opacity = 1 as unknown as string }, reduced ? 0 : 180)
+  })
+
+  /* ledger demo */
+  const chain = $('[data-chain]')
+  const chainBtn = $('[data-chain-btn]')
+  const chainMsg = $('[data-chain-msg]')
+  let broken = false
+  // ledger rows: [seq, hash, title, detail, detail after the edit]; the row with an edit is the one the visitor tampers with.
+  function renderLedger() {
+    const L = S().ledger
+    const edit = L.findIndex((b) => b[4])
+    chain.classList.toggle('is-broken', broken)
+    chainMsg.parentElement!.classList.toggle('is-broken', broken)
+    chain.innerHTML = L.map(([seq, h, title, detail, changed], i) => {
+      const cls = i === edit ? 'blk blk--edit' : i > edit ? 'blk blk--after' : 'blk'
+      const code = broken && i > edit ? `${seq} · ✕ lệch` : `${seq} · ${h}`
+      return `<div class="${cls}"><code>${esc(code)}</code><b>${esc(title)}</b><small>${esc(broken && changed ? changed : detail)}</small></div>`
+    }).join('')
+    chainMsg.textContent = broken
+      ? `Phát hiện sửa sổ từ ${L[edit][0]}: ${L.length - edit - 1} mắt xích sau không còn khớp.`
+      : `Chuỗi nguyên vẹn: ${L.length}/${L.length} mắt xích khớp.`
+    chainBtn.textContent = broken ? 'Khôi phục' : `Thử sửa khối ${L[edit][0]} (${S().ledgerEdit})`
+  }
+  chainBtn.addEventListener('click', () => { broken = !broken; renderLedger() })
+
+  /* chat */
+  const log = $('[data-chat-log]')
+  const chatInput = $<HTMLInputElement>('#chat-input')
+  let chatBusy = false
+  const scrollLog = () => log.scrollTo({ top: log.scrollHeight, behavior: reduced ? 'auto' : 'smooth' })
+  function bubble(cls: string, inner: string) { const d = document.createElement('div'); d.className = `msg ${cls}`; d.innerHTML = inner; log.append(d); scrollLog(); return d }
+  function resetChat() {
+    log.innerHTML = ''
+    bubble('msg--ai', `Chào bạn. Tôi trả lời bằng ${sector === 'dn' ? 'quy chế, luật và quy trình' : 'luật điều kiện và quy trình'} của ${esc(orgOf(sector).toLowerCase())}, kèm nguồn. Thử một câu gợi ý.`)
+    $('[data-chat-sug]').innerHTML = S().chat.map((c, i) => `<button type="button" data-q="${i}" class="${c.lock ? 'is-lock' : ''}">${icon(c.lock ? 'lock' : 'message-circle')}<span>${esc(c.q)}</span></button>`).join('')
+  }
+  function answer(item: Partial<LandingChatItem>) {
+    if (item.lock) {
+      return bubble('msg--lock', `Câu này cần số liệu nội bộ; chỉ người có quyền mới xem được. Đăng nhập bằng <b>${esc(item.lock)}</b> để hỏi lại, câu hỏi được giữ nguyên.<br><button class="btn btn--primary btn--sm" data-account="${esc(item.lock)}">${icon('log-in')}Đăng nhập bằng ${esc(item.lock)}</button>`)
+    }
+    if (!item.a) return bubble('msg--ai', 'Trong bản minh họa, trợ lý chỉ trả lời các câu gợi ý. Đăng nhập để hỏi trên dữ liệu thật của tổ chức.')
+    bubble('msg--ai', `${esc(item.a)}<div class="msg__src">${item.src!.map((s) => `<span>${esc(s)}</span>`).join('')}</div><span class="msg__by">${esc(item.by)}</span>`)
+  }
+  function ask(text: string, item?: Partial<LandingChatItem>) {
+    if (chatBusy || !text.trim()) return
+    chatBusy = true
+    bubble('msg--me', esc(text))
+    const typing = bubble('msg--ai typing', '<i></i><i></i><i></i>')
+    setTimeout(() => { typing.remove(); answer(item ?? matchAnswer(text, S().chat)); chatBusy = false }, reduced ? 0 : 750)
+  }
+  $('[data-chat-sug]').addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-q]'); if (b) { const item = S().chat[Number(b.dataset.q)]; ask(item.q, item) } })
+  $('[data-chat-form]').addEventListener('submit', (e) => { e.preventDefault(); ask(chatInput.value); chatInput.value = '' })
+
+  /* words demo */
+  const DEFAULT_WORDS: LandingWords = { org: 'Tổ chức của bạn', hopViec: 'Hộp việc', deNghi: 'Đề nghị', vanBan: 'Văn bản', donVi: 'Đơn vị', hoSo: 'Hồ sơ' }
+  // On the running sample the "default" side shows this deployment's own words.
+  function defaultWords(): LandingWords {
+    if (sector !== RUNNING || !org) return DEFAULT_WORDS
+    const own = Object.fromEntries(Object.keys(DEFAULT_WORDS).filter((k) => (org.terms as Record<string, string | undefined>)?.[k]).map((k) => [k, (org.terms as Record<string, string>)[k].charAt(0).toLocaleUpperCase('vi') + (org.terms as Record<string, string>)[k].slice(1)]))
+    return { ...DEFAULT_WORDS, ...own, org: org.orgName || DEFAULT_WORDS.org }
+  }
+  function applyWords(key: string, flash = true) {
+    $$('[data-words]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.words === key)))
+    const set = key === 'goi' ? S().words : defaultWords()
+    $('[data-word-org]').textContent = set.org
+    $$('[data-word]').forEach((el) => {
+      const next = set[el.dataset.word!]
+      if (el.textContent === next) return
+      el.textContent = next!
+      if (flash) { el.classList.remove('is-flash'); void el.offsetWidth; el.classList.add('is-flash'); setTimeout(() => el.classList.remove('is-flash'), 900) }
+    })
+  }
+  $$('[data-words]').forEach((b) => b.addEventListener('click', () => applyWords(b.dataset.words!)))
+
+  /* two views of the workflow section */
+  $$('[data-view-btn]').forEach((b) => b.addEventListener('click', () => {
+    $$('[data-view-btn]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
+    $$('[data-view]').forEach((v) => { v.hidden = v.dataset.view !== b.dataset.viewBtn })
+    if (b.dataset.viewBtn !== 'steps') stopFlow()
+  }))
+
+  /* phones: the sector bar under the header slides away while scrolling down */
+  let lastY = scrollY
+  addEventListener('scroll', () => {
+    const y = scrollY
+    if (Math.abs(y - lastY) > 6) { html.classList.toggle('is-down', y > lastY && y > 160); lastY = y }
+  }, { passive: true })
+
+  /* roles */
+  function renderRoles() {
+    if (!S().roles || !$('[data-roles]')) return
+    $('[data-roles]').innerHTML = S().roles!.map(([title, text, account, ic]) => `
+      <article class="card role"><span class="role__icon">${icon(ic)}</span><h3>${esc(title)}</h3><p>${esc(text)}</p>
+        <button class="btn btn--soft btn--sm" data-account="${esc(account)}">${icon('log-in')}${esc(account)}</button></article>`).join('')
+  }
+
+  /* copy the start command */
   $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
     const text = b.dataset.copy!
     try { await navigator.clipboard.writeText(text) } catch {
+      // Plain http on a LAN address has no Clipboard API: copy through a selected textarea instead.
       const ta = Object.assign(document.createElement('textarea'), { value: text })
       document.body.append(ta); ta.select()
       const ok = document.execCommand('copy'); ta.remove()
-      if (!ok) { toast(`Chưa chép được, hãy chép tay: ${text}`); return }
+      if (!ok) return toast(`Chưa chép được, hãy chép tay: ${text}`)
     }
-    const prev = b.innerHTML
-    b.innerHTML = `${icon('check')}<span>Đã chép</span>`
-    setTimeout(() => { b.innerHTML = prev }, 1800)
+    const label = b.innerHTML
+    b.innerHTML = `${icon('check')}Đã chép`
+    setTimeout(() => { b.innerHTML = label }, 2000)
   }))
 
-  /* =====================================================================
-     ONE SHARED INTERSECTIONOBSERVER (REVEAL, COUNT-UP, TYPING, AUTO-FLIP, DOT)
-     ===================================================================== */
-  function runCountUp(el: HTMLElement) {
-    if (el.dataset.counted) return
-    el.dataset.counted = '1'
-    const target = Number(el.dataset.count)
-    const sep = el.dataset.countSep ?? ''
-    const suffix = el.dataset.countSuffix ?? ''
-    if (reduced || !Number.isFinite(target)) { el.textContent = fmtCount(target, sep, suffix); return }
-    const dur = target > 100 ? 850 : 620
-    const t0 = performance.now()
-    function step(now: number) {
-      const p = Math.min(1, (now - t0) / dur)
-      el.textContent = fmtCount(Math.round(target * (1 - Math.pow(1 - p, 3))), sep, suffix)
-      if (p < 1) requestAnimationFrame(step)
-      else el.textContent = fmtCount(target, sep, suffix)
-    }
-    requestAnimationFrame(step)
-  }
-
-  let coreAutoFlipped = false
-  let tryDotRan = false
-  const observeTargets = new Set<HTMLElement>([
-    ...$$('[data-reveal]'),
-    ...$$('[data-reveal-group]'),
-    ...$$('[data-problem-box]'),
-    ...$$('.tier'),
-    ...$$('[data-cmd-log]'),
-    ...$$('[data-tree-type]'),
-    ...$$('[data-core-mini]'),
-    ...$$('[data-cta-3m]'),
-  ])
-
-  if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((en) => {
-        if (!en.isIntersecting) return
-        const el = en.target as HTMLElement
-        if (el.hasAttribute('data-reveal') || el.hasAttribute('data-reveal-group')) {
-          if (el.hasAttribute('data-reveal-group')) {
-            [...el.children].forEach((c, idx) => (c as HTMLElement).style.setProperty('--rd', `${idx * 75}ms`))
-            setTimeout(() => el.classList.add('is-settled'), reduced ? 0 : el.children.length * 75 + 480)
-          }
-          el.classList.add('is-in')
-          $$('[data-count]', el).forEach(runCountUp)
-        }
-        if (el.hasAttribute('data-problem-box') || el.classList.contains('tier')) el.classList.add('is-in')
-        if (el.hasAttribute('data-cmd-log') && !el.dataset.ran) {
-          el.dataset.ran = '1'
-          el.classList.add('is-live')
-          $$('div', el).forEach((row, i) => setTimeout(() => row.classList.add('is-on'), reduced ? 0 : i * 200))
-        }
-        if (el.hasAttribute('data-tree-type') && !el.dataset.typed) {
-          el.dataset.typed = '1'
-          $$('li', el).forEach((li, i) => setTimeout(() => li.classList.add('is-typed'), reduced ? 0 : i * 105))
-        }
-        if (el.hasAttribute('data-core-mini') && !coreAutoFlipped) {
-          coreAutoFlipped = true
-          if (!reduced) setTimeout(() => { if (!userPickedWords && curWordMode === 'mac-dinh') applyWords('goi', true) }, 700)
-        }
-        if (el.hasAttribute('data-cta-3m') && !tryDotRan) {
-          tryDotRan = true
-          if (!reduced) setTimeout(() => $('[data-try-flow]')?.classList.add('is-run'), 550)
-        }
-        io.unobserve(el)
-      })
-    }, { threshold: 0.03 })
-    observeTargets.forEach((el) => io.observe(el))
-  } else {
-    observeTargets.forEach((el) => el.classList.add('is-in'))
-    $$('[data-count]').forEach(runCountUp)
-  }
+  /* reveal on scroll */
+  const io = 'IntersectionObserver' in window && !reduced
+    ? new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('is-in'); io!.unobserve(en.target) } }), { threshold: .12 })
+    : null
+  $$('.reveal').forEach((el) => (io ? io.observe(el) : el.classList.add('is-in')))
 
   setSector(sector)
 }
