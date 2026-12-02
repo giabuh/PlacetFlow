@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tệp đính kèm trên biểu mẫu (`Fields.vue`, `NewRequest.vue`, `TaskDetail.vue`).** Thêm nút **Xóa tệp** và **Đổi tệp** bên cạnh tệp đã tải lên (xóa giá trị biểu mẫu và đặt lại ô chọn tệp để chọn lại ngay cả cùng một tệp), đồng thời nối lại sự kiện `@upload` cho bước bổ sung hồ sơ trong `TaskDetail.vue`.
+
 ## [2.0.2] - 2026-12-02
 
 ### Changed
