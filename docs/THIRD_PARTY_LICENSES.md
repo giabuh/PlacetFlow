@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Giấy phép của thành phần bên thứ ba
 
-Tệp do `node scripts/third-party.mts` sinh từ `app/package-lock.json`, `hub/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mts --check` để tệp luôn khớp với các gói đang dùng.
+Tệp do `node scripts/third-party.mts` sinh từ `app/package-lock.json`, `hub/package-lock.json`, `website/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mts --check` để tệp luôn khớp với các gói đang dùng.
 
 Kho mã không chứa mã nguồn của các thành phần này: thư viện cài qua npm khi build, dịch vụ chạy từ image Docker chính thức. Font và icon: [NOTICE](../NOTICE).
 
@@ -22,25 +22,25 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |
 | `quay.io/keycloak/keycloak:26.0` | `docker-compose.yml` | Apache-2.0 |
 
-## Thư viện npm theo giấy phép (524 gói)
+## Thư viện npm theo giấy phép (641 gói)
 
 | Giấy phép | Số gói |
 |---|---|
-| MIT | 403 |
+| MIT | 517 |
 | Apache-2.0 | 29 |
+| ISC | 24 |
 | MPL-2.0 | 24 |
-| ISC | 23 |
 | LGPL-3.0-or-later | 10 |
-| BSD-3-Clause | 8 |
+| BSD-3-Clause | 9 |
 | BlueOak-1.0.0 | 6 |
 | MIT OR Apache-2.0 | 5 |
 | 0BSD | 3 |
 | Apache-2.0 AND LGPL-3.0-or-later | 3 |
 | BSD-2-Clause | 3 |
 | OFL-1.1 | 3 |
+| CC0-1.0 | 2 |
 | (MIT AND Zlib) | 1 |
 | Apache-2.0 AND LGPL-3.0-or-later AND MIT | 1 |
-| CC0-1.0 | 1 |
 | Unlicense | 1 |
 
 ## Thư viện dùng khi chạy máy chủ
@@ -251,6 +251,24 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 
 | Gói | Phiên bản | Giấy phép |
 |---|---|---|
+| @algolia/abtesting | 1.31.0 | MIT |
+| @algolia/autocomplete-core | 1.17.7 | MIT |
+| @algolia/autocomplete-plugin-algolia-insights | 1.17.7 | MIT |
+| @algolia/autocomplete-preset-algolia | 1.17.7 | MIT |
+| @algolia/autocomplete-shared | 1.17.7 | MIT |
+| @algolia/client-abtesting | 5.65.0 | MIT |
+| @algolia/client-analytics | 5.65.0 | MIT |
+| @algolia/client-common | 5.65.0 | MIT |
+| @algolia/client-insights | 5.65.0 | MIT |
+| @algolia/client-personalization | 5.65.0 | MIT |
+| @algolia/client-query-suggestions | 5.65.0 | MIT |
+| @algolia/client-search | 5.65.0 | MIT |
+| @algolia/ingestion | 1.65.0 | MIT |
+| @algolia/monitoring | 1.65.0 | MIT |
+| @algolia/recommend | 5.65.0 | MIT |
+| @algolia/requester-browser-xhr | 5.65.0 | MIT |
+| @algolia/requester-fetch | 5.65.0 | MIT |
+| @algolia/requester-node-http | 5.65.0 | MIT |
 | @babel/helper-string-parser | 7.29.11 | MIT |
 | @babel/helper-validator-identifier | 7.29.7 | MIT |
 | @babel/parser | 7.29.11 | MIT |
@@ -267,38 +285,66 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @cspotcode/source-map-support | 0.8.1 | MIT |
 | @dagrejs/dagre | 3.1.3 | MIT |
 | @dagrejs/graphlib | 4.0.6 | MIT |
+| @docsearch/css | 3.8.2 | MIT |
+| @docsearch/js | 3.8.2 | MIT |
+| @docsearch/react | 3.8.2 | MIT |
 | @emnapi/core | 1.11.3 | MIT |
 | @emnapi/runtime | 1.11.3 | MIT |
 | @emnapi/wasi-threads | 1.2.3 | MIT |
+| @esbuild/aix-ppc64 | 0.21.5 | MIT |
 | @esbuild/aix-ppc64 | 0.28.2 | MIT |
+| @esbuild/android-arm64 | 0.21.5 | MIT |
 | @esbuild/android-arm64 | 0.28.2 | MIT |
+| @esbuild/android-arm | 0.21.5 | MIT |
 | @esbuild/android-arm | 0.28.2 | MIT |
+| @esbuild/android-x64 | 0.21.5 | MIT |
 | @esbuild/android-x64 | 0.28.2 | MIT |
+| @esbuild/darwin-arm64 | 0.21.5 | MIT |
 | @esbuild/darwin-arm64 | 0.28.2 | MIT |
+| @esbuild/darwin-x64 | 0.21.5 | MIT |
 | @esbuild/darwin-x64 | 0.28.2 | MIT |
+| @esbuild/freebsd-arm64 | 0.21.5 | MIT |
 | @esbuild/freebsd-arm64 | 0.28.2 | MIT |
+| @esbuild/freebsd-x64 | 0.21.5 | MIT |
 | @esbuild/freebsd-x64 | 0.28.2 | MIT |
+| @esbuild/linux-arm64 | 0.21.5 | MIT |
 | @esbuild/linux-arm64 | 0.28.2 | MIT |
+| @esbuild/linux-arm | 0.21.5 | MIT |
 | @esbuild/linux-arm | 0.28.2 | MIT |
+| @esbuild/linux-ia32 | 0.21.5 | MIT |
 | @esbuild/linux-ia32 | 0.28.2 | MIT |
+| @esbuild/linux-loong64 | 0.21.5 | MIT |
 | @esbuild/linux-loong64 | 0.28.2 | MIT |
+| @esbuild/linux-mips64el | 0.21.5 | MIT |
 | @esbuild/linux-mips64el | 0.28.2 | MIT |
+| @esbuild/linux-ppc64 | 0.21.5 | MIT |
 | @esbuild/linux-ppc64 | 0.28.2 | MIT |
+| @esbuild/linux-riscv64 | 0.21.5 | MIT |
 | @esbuild/linux-riscv64 | 0.28.2 | MIT |
+| @esbuild/linux-s390x | 0.21.5 | MIT |
 | @esbuild/linux-s390x | 0.28.2 | MIT |
+| @esbuild/linux-x64 | 0.21.5 | MIT |
 | @esbuild/linux-x64 | 0.28.2 | MIT |
 | @esbuild/netbsd-arm64 | 0.28.2 | MIT |
+| @esbuild/netbsd-x64 | 0.21.5 | MIT |
 | @esbuild/netbsd-x64 | 0.28.2 | MIT |
 | @esbuild/openbsd-arm64 | 0.28.2 | MIT |
+| @esbuild/openbsd-x64 | 0.21.5 | MIT |
 | @esbuild/openbsd-x64 | 0.28.2 | MIT |
 | @esbuild/openharmony-arm64 | 0.28.2 | MIT |
+| @esbuild/sunos-x64 | 0.21.5 | MIT |
 | @esbuild/sunos-x64 | 0.28.2 | MIT |
+| @esbuild/win32-arm64 | 0.21.5 | MIT |
 | @esbuild/win32-arm64 | 0.28.2 | MIT |
+| @esbuild/win32-ia32 | 0.21.5 | MIT |
 | @esbuild/win32-ia32 | 0.28.2 | MIT |
+| @esbuild/win32-x64 | 0.21.5 | MIT |
 | @esbuild/win32-x64 | 0.28.2 | MIT |
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
 | @fontsource-variable/plus-jakarta-sans | 5.3.0 | OFL-1.1 |
 | @fontsource/be-vietnam-pro | 5.3.0 | OFL-1.1 |
+| @iconify-json/simple-icons | 1.2.104 | CC0-1.0 |
+| @iconify/types | 2.0.0 | MIT |
 | @img/colour | 1.1.0 | MIT |
 | @img/sharp-darwin-arm64 | 0.35.5 | Apache-2.0 |
 | @img/sharp-darwin-x64 | 0.35.5 | Apache-2.0 |
@@ -389,6 +435,14 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @rollup/rollup-win32-x64-gnu | 4.68.8 | MIT |
 | @rollup/rollup-win32-x64-msvc | 4.65.0 | MIT |
 | @rollup/rollup-win32-x64-msvc | 4.68.8 | MIT |
+| @shikijs/core | 2.5.0 | MIT |
+| @shikijs/engine-javascript | 2.5.0 | MIT |
+| @shikijs/engine-oniguruma | 2.5.0 | MIT |
+| @shikijs/langs | 2.5.0 | MIT |
+| @shikijs/themes | 2.5.0 | MIT |
+| @shikijs/transformers | 2.5.0 | MIT |
+| @shikijs/types | 2.5.0 | MIT |
+| @shikijs/vscode-textmate | 10.1.0 | MIT |
 | @sindresorhus/is | 7.2.0 | MIT |
 | @speed-highlight/core | 1.2.24 | CC0-1.0 |
 | @tailwindcss/node | 4.3.3 | MIT |
@@ -423,13 +477,22 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @tailwindcss/vite | 4.3.5 | MIT |
 | @tybys/wasm-util | 0.10.3 | MIT |
 | @types/estree | 1.0.9 | MIT |
+| @types/hast | 3.0.5 | MIT |
+| @types/linkify-it | 5.0.0 | MIT |
+| @types/markdown-it | 14.2.0 | MIT |
+| @types/mdast | 4.0.4 | MIT |
+| @types/mdurl | 2.0.0 | MIT |
 | @types/node-fetch | 2.6.13 | MIT |
 | @types/node | 18.19.130 | MIT |
 | @types/node | 22.20.7 | MIT |
 | @types/qrcode | 1.5.6 | MIT |
+| @types/unist | 3.0.3 | MIT |
 | @types/web-bluetooth | 0.0.20 | MIT |
+| @types/web-bluetooth | 0.0.21 | MIT |
 | @types/yargs-parser | 21.0.3 | MIT |
 | @types/yargs | 17.0.24 | MIT |
+| @ungap/structured-clone | 1.4.0 | ISC |
+| @vitejs/plugin-vue | 5.2.4 | MIT |
 | @vitejs/plugin-vue | 6.0.10 | MIT |
 | @vitejs/plugin-vue | 6.0.11 | MIT |
 | @volar/language-core | 2.4.30 | MIT |
@@ -444,6 +507,9 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @vue/compiler-dom | 3.5.44 | MIT |
 | @vue/compiler-sfc | 3.5.44 | MIT |
 | @vue/compiler-ssr | 3.5.44 | MIT |
+| @vue/devtools-api | 7.7.10 | MIT |
+| @vue/devtools-kit | 7.7.10 | MIT |
+| @vue/devtools-shared | 7.7.10 | MIT |
 | @vue/language-core | 3.3.14 | MIT |
 | @vue/reactivity | 3.5.44 | MIT |
 | @vue/runtime-core | 3.5.44 | MIT |
@@ -451,17 +517,27 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @vue/server-renderer | 3.5.44 | MIT |
 | @vue/shared | 3.5.44 | MIT |
 | @vueuse/core | 10.11.1 | MIT |
+| @vueuse/core | 12.8.2 | MIT |
+| @vueuse/integrations | 12.8.2 | MIT |
 | @vueuse/metadata | 10.11.1 | MIT |
+| @vueuse/metadata | 12.8.2 | MIT |
 | @vueuse/shared | 10.11.1 | MIT |
+| @vueuse/shared | 12.8.2 | MIT |
 | abort-controller | 3.0.0 | MIT |
 | agentkeepalive | 4.6.0 | MIT |
+| algoliasearch | 5.65.0 | MIT |
 | alien-signals | 3.2.1 | MIT |
 | asynckit | 0.4.0 | MIT |
 | call-bind-apply-helpers | 1.0.2 | MIT |
+| ccount | 2.0.1 | MIT |
 | chalk | 5.3.0 | MIT |
+| character-entities-html4 | 2.1.0 | MIT |
+| character-entities-legacy | 3.0.0 | MIT |
 | cloudflare | 5.2.0 | Apache-2.0 |
 | combined-stream | 1.0.8 | MIT |
+| comma-separated-tokens | 2.0.3 | MIT |
 | cookie | 1.1.1 | MIT |
+| copy-anything | 4.1.5 | MIT |
 | csstype | 3.2.3 | MIT |
 | d3-color | 3.1.1 | ISC |
 | d3-dispatch | 3.0.2 | ISC |
@@ -474,9 +550,11 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | d3-zoom | 3.0.1 | ISC |
 | delayed-stream | 1.0.0 | MIT |
 | detect-libc | 2.1.2 | Apache-2.0 |
+| devlop | 1.1.0 | MIT |
 | devtools-protocol | 0.0.1182435 | BSD-3-Clause |
 | dotenv | 16.3.1 | BSD-2-Clause |
 | dunder-proto | 1.0.1 | MIT |
+| emoji-regex-xs | 1.0.0 | MIT |
 | enhanced-resolve | 5.26.0 | MIT |
 | enhanced-resolve | 5.27.0 | MIT |
 | entities | 7.0.1 | BSD-2-Clause |
@@ -485,10 +563,12 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | es-errors | 1.3.0 | MIT |
 | es-object-atoms | 1.1.2 | MIT |
 | es-set-tostringtag | 2.1.0 | MIT |
+| esbuild | 0.21.5 | MIT |
 | esbuild | 0.28.2 | MIT |
 | estree-walker | 2.0.2 | MIT |
 | event-target-shim | 5.0.1 | MIT |
 | fdir | 6.5.0 | MIT |
+| focus-trap | 7.8.0 | MIT |
 | form-data-encoder | 1.7.2 | MIT |
 | form-data | 4.0.6 | MIT |
 | formdata-node | 4.4.1 | MIT |
@@ -502,6 +582,9 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | has-symbols | 1.1.0 | MIT |
 | has-tostringtag | 1.0.2 | MIT |
 | hasown | 2.0.4 | MIT |
+| hast-util-to-html | 9.0.7 | MIT |
+| hast-util-whitespace | 3.0.0 | MIT |
+| html-void-elements | 3.0.0 | MIT |
 | humanize-ms | 1.2.1 | MIT |
 | jiti | 2.7.0 | MIT |
 | keycloak-js | 26.2.4 | Apache-2.0 |
@@ -531,31 +614,55 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | lightningcss | 1.32.0 | MPL-2.0 |
 | lightningcss | 1.33.0 | MPL-2.0 |
 | magic-string | 0.30.21 | MIT |
+| mark.js | 8.11.1 | MIT |
 | math-intrinsics | 1.1.0 | MIT |
+| mdast-util-to-hast | 13.2.2 | MIT |
+| micromark-util-character | 2.1.1 | MIT |
+| micromark-util-encode | 2.0.1 | MIT |
+| micromark-util-sanitize-uri | 2.0.1 | MIT |
+| micromark-util-symbol | 2.0.1 | MIT |
+| micromark-util-types | 2.0.3 | MIT |
 | mime-db | 1.52.0 | MIT |
 | mime-types | 2.1.35 | MIT |
 | miniflare | 5.20261123.1-beta | MIT |
+| minisearch | 7.2.0 | MIT |
+| mitt | 3.0.1 | MIT |
 | ms | 2.1.3 | MIT |
 | muggle-string | 0.4.1 | MIT |
 | nanoid | 3.3.20 | MIT |
 | node-domexception | 1.0.0 | MIT |
 | node-fetch | 2.7.0 | MIT |
+| oniguruma-to-es | 3.1.1 | MIT |
 | path-browserify | 1.0.1 | MIT |
 | path-to-regexp | 6.3.0 | MIT |
+| perfect-debounce | 1.0.0 | MIT |
 | picocolors | 1.1.1 | ISC |
 | picomatch | 4.0.7 | MIT |
 | postcss | 8.5.31 | MIT |
+| preact | 10.29.8 | MIT |
+| property-information | 7.2.0 | MIT |
+| regex-recursion | 6.0.2 | MIT |
+| regex-utilities | 2.3.0 | MIT |
+| regex | 6.1.0 | MIT |
 | rollup | 4.65.0 | MIT |
+| search-insights | 2.17.3 | MIT |
 | semver | 7.8.6 | ISC |
 | sharp | 0.35.5 | Apache-2.0 |
+| shiki | 2.5.0 | MIT |
 | source-map-js | 1.2.2 | BSD-3-Clause |
+| space-separated-tokens | 2.0.2 | MIT |
+| speakingurl | 14.0.1 | BSD-3-Clause |
+| stringify-entities | 4.0.5 | MIT |
+| superjson | 2.2.7 | MIT |
 | supports-color | 10.2.2 | MIT |
+| tabbable | 6.5.2 | MIT |
 | tailwindcss | 4.3.3 | MIT |
 | tailwindcss | 4.3.5 | MIT |
 | tapable | 2.3.3 | MIT |
 | tapable | 2.3.4 | MIT |
 | tinyglobby | 0.2.17 | MIT |
 | tr46 | 0.0.3 | MIT |
+| trim-lines | 3.0.1 | MIT |
 | tslib | 2.8.1 | 0BSD |
 | tslib | 2.9.1 | 0BSD |
 | typescript | 6.0.3 | Apache-2.0 |
@@ -563,7 +670,16 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | undici-types | 6.21.0 | MIT |
 | undici | 7.30.2 | MIT |
 | unenv | 2.0.0-rc.24 | MIT |
+| unist-util-is | 6.0.1 | MIT |
+| unist-util-position | 5.0.0 | MIT |
+| unist-util-stringify-position | 4.0.0 | MIT |
+| unist-util-visit-parents | 6.1.0 | MIT |
+| unist-util-visit | 5.2.0 | MIT |
+| vfile-message | 4.0.4 | MIT |
+| vfile | 6.0.3 | MIT |
+| vite | 5.4.21 | MIT |
 | vite | 7.3.7 | MIT |
+| vitepress | 1.6.4 | MIT |
 | vscode-jsonrpc | 10.0.2 | MIT |
 | vscode-languageserver-protocol | 3.18.7 | MIT |
 | vscode-languageserver-textdocument | 1.0.16 | MIT |
@@ -580,3 +696,4 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | ws | 8.21.0 | MIT |
 | youch-core | 0.3.3 | MIT |
 | youch | 4.1.0-beta.10 | MIT |
+| zwitch | 2.0.4 | MIT |
