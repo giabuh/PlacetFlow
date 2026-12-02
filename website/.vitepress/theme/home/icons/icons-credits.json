@@ -1,17 +1,5 @@
 [
   {
-    "file": "docker-icon.svg",
-    "icon": "logos:docker-icon",
-    "name": "Docker",
-    "kind": "colour",
-    "source": "gilbarbara/logos@d6960edc1b7309d392c76e40d3a320df7f9ff85c",
-    "author": "Gil Barbara",
-    "licence": "CC0-1.0",
-    "url": "https://github.com/gilbarbara/logos",
-    "trademark": true,
-    "markUrl": "https://www.docker.com/"
-  },
-  {
     "file": "json-ld.svg",
     "icon": "logos:json-ld",
     "name": "Json Ld",
@@ -46,6 +34,18 @@
     "url": "https://github.com/gilbarbara/logos",
     "trademark": true,
     "markUrl": "https://www.mattermost.org/"
+  },
+  {
+    "file": "model-context-protocol-icon.svg",
+    "icon": "logos:model-context-protocol-icon",
+    "name": "Model Context Protocol",
+    "kind": "colour",
+    "source": "gilbarbara/logos@d6960edc1b7309d392c76e40d3a320df7f9ff85c",
+    "author": "Gil Barbara",
+    "licence": "CC0-1.0",
+    "url": "https://github.com/gilbarbara/logos",
+    "trademark": true,
+    "markUrl": "https://modelcontextprotocol.io/"
   },
   {
     "file": "nodered.svg",
@@ -84,15 +84,47 @@
     "markUrl": "https://www.postgresql.org/"
   },
   {
-    "file": "qwen-icon.svg",
-    "icon": "logos:qwen-icon",
-    "name": "Qwen",
-    "kind": "colour",
-    "source": "gilbarbara/logos@d6960edc1b7309d392c76e40d3a320df7f9ff85c",
-    "author": "Gil Barbara",
-    "licence": "CC0-1.0",
-    "url": "https://github.com/gilbarbara/logos",
-    "trademark": true,
-    "markUrl": "https://qwen.ai"
+    "file": "ui/braces.svg",
+    "icon": "ui:braces",
+    "name": "Braces",
+    "kind": "line",
+    "source": "@iconify-json/lucide@1.2.100",
+    "author": "Lucide Contributors",
+    "licence": "ISC",
+    "url": "https://github.com/lucide-icons/lucide",
+    "trademark": false
+  },
+  {
+    "file": "ui/hard-drive.svg",
+    "icon": "ui:hard-drive",
+    "name": "Hard Drive",
+    "kind": "line",
+    "source": "@iconify-json/lucide@1.2.100",
+    "author": "Lucide Contributors",
+    "licence": "ISC",
+    "url": "https://github.com/lucide-icons/lucide",
+    "trademark": false
+  },
+  {
+    "file": "ui/waypoints.svg",
+    "icon": "ui:waypoints",
+    "name": "Waypoints",
+    "kind": "line",
+    "source": "@iconify-json/lucide@1.2.100",
+    "author": "Lucide Contributors",
+    "licence": "ISC",
+    "url": "https://github.com/lucide-icons/lucide",
+    "trademark": false
+  },
+  {
+    "file": "ui/workflow.svg",
+    "icon": "ui:workflow",
+    "name": "Workflow",
+    "kind": "line",
+    "source": "@iconify-json/lucide@1.2.100",
+    "author": "Lucide Contributors",
+    "licence": "ISC",
+    "url": "https://github.com/lucide-icons/lucide",
+    "trademark": false
   }
 ]
