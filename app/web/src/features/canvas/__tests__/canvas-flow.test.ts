@@ -207,7 +207,7 @@ const thrown = (status: number, body: { message: string; [k: string]: unknown })
 const conflict = (version: number | null, message = 'Có bản mới') => thrown(409, { message, version })
 
 // `routes` answers by path, each a function of the request's body; what it throws is what the api throws.
-async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string } = {}) {
+async function open({ processKey = KEY as string | null, storage = memoryStorage() as StorageLike, routes = {}, wide = true, reduced = false, describe, draft, serverDraft, focusField }: { processKey?: string | null; storage?: StorageLike; routes?: Record<string, (body: RouteBody) => unknown>; wide?: boolean; reduced?: boolean; describe?: string; draft?: string; serverDraft?: string; focusField?: string } = {}) {
   const calls: ApiCall[] = []
   const answers: Record<string, (body: RouteBody) => unknown> = { '/admin/builder/catalog': () => CATALOG, [PROCESS_PATH]: () => served(), [CHECK]: echo, [READINESS]: () => READY, ...routes };
   (globalThis as unknown as Record<string, unknown>).canvasBoard = null;
@@ -239,7 +239,7 @@ async function open({ processKey = KEY as string | null, storage = memoryStorage
   const reload = ref(0)
   const app = {
     provide: { [RUN]: createRun({ busy, error: ref('') }), [NAVIGATE]: (...args: unknown[]) => navigated.push(args), [REFRESH]: async () => {}, [RELOAD]: reload },
-    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe, draft, serverDraft }),
+    render: () => h(Canvas, { processKey: processKey ?? undefined, userRoles: ['hanh-chinh'], username: 'an', busy: busy.value, describe, draft, serverDraft, focusField }),
   }
   render(h(app), root)
   await settle()
@@ -2265,6 +2265,26 @@ test('nhap=tiep still continues the browser draft', async () => {
   const screen = await open({ processKey: null, storage: memoryStorage(BROWSER_DRAFT), draft: 'tiep' })
   assert.equal(screen.board.props.graph.process.name, 'Của tôi')
   assert.doesNotMatch(screen.text(), /Có bản nháp|Thay bằng/)
+})
+
+test('nhap=tiep&muc=<id> from a lesson proposal restores the draft and opens FormBuilder directly on that field', async () => {
+  const proposed = graphOf()
+  const start = proposed.nodes.find((n): n is StartNode => n.kind === 'start')!
+  const target = start.props.fields.at(-1)!
+  target.required = true
+  target.hint = 'Cần đính kèm báo giá chi tiết từ nhà cung cấp.'
+  const screen = await open({
+    storage: memoryStorage({ [STORE_KEY]: draftOf(proposed, 3) }),
+    draft: 'tiep',
+    focusField: target.id,
+  })
+  assert.doesNotMatch(screen.text(), /Có bản nháp chưa triển khai/)
+  assert.deepEqual(screen.board.props.selection, [start.id])
+  const settings = walk(body).find((n) => n.props?.['data-selected-field-id'] === target.id)
+  assert.ok(settings, 'FormBuilder opened directly on the modified field')
+  assert.match(screen.text(), /Đề xuất từ AI đã áp dụng vào bản nháp/)
+  assert.match(screen.text(), /Cần đính kèm báo giá chi tiết từ nhà cung cấp\./)
+  assert.equal(screen.addresses.at(-1), routeOf('canvasOpen', { key: KEY }))
 })
 
 test('the board stays inert until the server draft has arrived, so no edit can be lost to the hand-over', async () => {

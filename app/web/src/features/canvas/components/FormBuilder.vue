@@ -11,6 +11,7 @@ import { control } from '../../../ui/classes.ts'
 import { newEnumId } from '../model/blocks.ts'
 import { MEANING_LABEL } from '../model/contract.ts'
 import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings, type FormFieldNode } from '../model/form-fields.ts'
+import { cleanText } from '../model/text.ts'
 import type { CanvasEnumValue, CanvasField, CanvasFieldType, CanvasFinding, CanvasGraph, GraphOp } from '../model/types.ts'
 import type { FocusableEl, FocusTarget } from '../forms/form-props.ts'
 import FieldPreview from './FieldPreview.vue'
@@ -45,6 +46,7 @@ watch(fields, (list) => { if (!list.some((f) => f.id === selected.value)) select
 const nameRef = ref<HTMLInputElement | null>(null)
 const typeRef = ref<FocusableEl | null>(null)
 const requiredRef = ref<HTMLInputElement | null>(null)
+const hintRef = ref<HTMLInputElement | null>(null)
 const meaningRef = ref<FocusableEl | null>(null)
 const delRef = ref<FocusableEl | null>(null)
 const focusPart = computed(() => (props.focusTarget && (!props.focusTarget.fieldId || props.focusTarget.fieldId === field.value?.id) ? (props.focusTarget.focusPart || 'name') : ''))
@@ -65,7 +67,7 @@ async function applyFocus() {
   await nextTick()
   await nextTick()
   const part = props.focusTarget.focusPart || 'name'
-  const map: Record<string, FocusableEl | null> = { required: requiredRef.value, type: typeRef.value, meaning: meaningRef.value, delete: delRef.value, name: nameRef.value }
+  const map: Record<string, FocusableEl | null> = { required: requiredRef.value, hint: hintRef.value, type: typeRef.value, meaning: meaningRef.value, delete: delRef.value, name: nameRef.value }
   const ctrl: FocusableEl | null = map[part] ?? nameRef.value
   ;(ctrl?.$el ?? ctrl)?.scrollIntoView?.({ block: 'nearest' })
   focusEl(ctrl)
@@ -92,6 +94,14 @@ const retype = (type: CanvasFieldType) => set(fields.value.map((f, k) => (k === 
 const mean = (meaning: string) => {
   const { meaning: _old, ...rest } = field.value
   set(fields.value.map((f, k) => (k === at.value ? (meaning ? { ...rest, meaning } : rest) : f)))
+}
+function setHint(event: Event) {
+  const el = event.target as HTMLInputElement
+  const hint = cleanText(el.value).trim().slice(0, 200).trim()
+  el.value = hint
+  if (hint === (field.value.hint ?? '')) return
+  const { hint: _old, ...rest } = field.value
+  set(fields.value.map((f, k) => (k === at.value ? (hint ? { ...rest, hint } : rest) : f)))
 }
 const values = (fn: (vs: CanvasEnumValue[]) => CanvasEnumValue[]) => patch({ values: fn(field.value.values!) })
 const shift = (d: number) => send(moveFieldOps(props.node as FormFieldNode, at.value, at.value + d))
@@ -135,6 +145,9 @@ const dragKind = (event: DragEvent, type: CanvasFieldType) => { event.dataTransf
             <input ref="requiredRef" id="fb-required" :data-autofocus="focusPart === 'required' ? '' : undefined" type="checkbox" :checked="field.required" :disabled="lockTitleReq" @change="patch({ required: ($event.target as HTMLInputElement).checked })" />
             Bắt buộc
           </label>
+          <UiField id="fb-hint" label="Gợi ý">
+            <input ref="hintRef" id="fb-hint" :data-autofocus="focusPart === 'hint' ? '' : undefined" :class="control" maxlength="200" placeholder="Hướng dẫn ngắn hiện dưới ô điền" :value="field.hint ?? ''" @change="setHint($event)" />
+          </UiField>
           <UiField v-if="!noMeaning && field.type !== 'file' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
             <UiSelect ref="meaningRef" id="fb-meaning" compact :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
           </UiField>

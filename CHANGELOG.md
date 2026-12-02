@@ -7,6 +7,7 @@
 
 ### Fixed
 
+- **Hiển thị gợi ý mục biểu mẫu và mở thẳng mục AI đề xuất trên khung vẽ (`Fields.vue`, `FormBuilder.vue`, `Inspector.vue`, `BaiHoc.vue`, `Canvas.vue`).** Truyền `hint` ra biểu mẫu gửi/xem trước, bổ sung ô chỉnh sửa **Gợi ý** trong `FormBuilder.vue` và hiển thị dưới từng mục ở bảng chi tiết khối khởi tạo; khi bấm **Mở trên khung vẽ** từ đề xuất AI ở trang Vướng mắc/Bài học, khung vẽ tự khôi phục bản nháp và mở thẳng `FormBuilder` tại đúng mục vừa sửa hoặc thêm mới.
 - **Tệp đính kèm trên biểu mẫu (`Fields.vue`, `NewRequest.vue`, `TaskDetail.vue`).** Thêm nút **Xóa tệp** và **Đổi tệp** bên cạnh tệp đã tải lên (xóa giá trị biểu mẫu và đặt lại ô chọn tệp để chọn lại ngay cả cùng một tệp), đồng thời nối lại sự kiện `@upload` cho bước bổ sung hồ sơ trong `TaskDetail.vue`.
 
 ## [2.0.2] - 2026-12-02
