@@ -51,12 +51,6 @@
     justify-content: center;
     padding: 64px 0;
   }
-
-  .pf-home .pf-sec.pf-sec-story {
-    display: block;
-    min-height: auto;
-    padding: 80px 0 96px;
-  }
 }
 
 .pf-home .pf-sec-soft {

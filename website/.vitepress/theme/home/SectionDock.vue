@@ -6,7 +6,7 @@ import { prefersReducedMotion } from './useInView.ts'
 const ITEMS = [
   { id: 'mo-dau', label: 'Mở đầu' },
   { id: 'quy-trinh', label: 'Quy trình' },
-  { id: 'man-hinh', label: 'Màn hình' },
+  { id: 'man-hinh', label: 'Vận hành' },
   { id: 'nang-luc', label: 'Năng lực' },
   { id: 'cai-dat', label: 'Cài đặt' },
   { id: 'mo-rong', label: 'Mở rộng' },
