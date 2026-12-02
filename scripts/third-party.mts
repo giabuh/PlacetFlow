@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Writes docs/THIRD_PARTY_LICENSES.md from app/ and hub/ package-lock.json and the images the compose files and app/Dockerfile name.
+// Writes docs/THIRD_PARTY_LICENSES.md from app/, hub/ and website/ package-lock.json and the images the compose files and app/Dockerfile name.
 //   node scripts/third-party.mts           rewrite the file
 //   node scripts/third-party.mts --check   exit 1 when the file is not what this script writes (run by CI)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -31,7 +31,7 @@ const by = <T,>(key: (x: T) => string) => (a: T, b: T): number => (key(a) < key(
 const read = (rel: string): string => readFileSync(at(rel), 'utf8')
 
 const packages = new Map<string, PkgInfo>()
-for (const [path, p] of ['app', 'hub'].flatMap((dir) => Object.entries((JSON.parse(read(`${dir}/package-lock.json`)) as { packages: Record<string, LockPkg> }).packages))) {
+for (const [path, p] of ['app', 'hub', 'website'].flatMap((dir) => Object.entries((JSON.parse(read(`${dir}/package-lock.json`)) as { packages: Record<string, LockPkg> }).packages))) {
   if (!path || packages.has(`${path.slice(path.lastIndexOf('node_modules/') + 13)}@${p.version}`)) continue
   const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
   packages.set(`${name}@${p.version}`, { name, version: p.version, license: p.license ?? UNDECLARED, dev: p.dev === true })
@@ -52,7 +52,7 @@ const text = [
   // REUSE-IgnoreEnd
   '# Giấy phép của thành phần bên thứ ba',
   '',
-  'Tệp do `node scripts/third-party.mts` sinh từ `app/package-lock.json`, `hub/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mts --check` để tệp luôn khớp với các gói đang dùng.',
+  'Tệp do `node scripts/third-party.mts` sinh từ `app/package-lock.json`, `hub/package-lock.json`, `website/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mts --check` để tệp luôn khớp với các gói đang dùng.',
   '',
   'Kho mã không chứa mã nguồn của các thành phần này: thư viện cài qua npm khi build, dịch vụ chạy từ image Docker chính thức. Font và icon: [NOTICE](../NOTICE).',
   '',
