@@ -1,8 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-// .mjs on purpose: demo data holds "#1249" ledger numbers and sample colours that design.test.ts would read as hex literals.
+// .mts on purpose: demo data holds "#1249" ledger numbers and sample colours that design.test.ts would read as hex literals.
 // Enterprise-only content of the landing page. The school sample, demo accounts and their markup come from public/landing/mau.json (demo deployments only).
 // (app/data/doanh-nghiep/seed.mts, quy-che-chi-tieu.txt, các tệp BPMN/DMN trong app/processes); phần chạy thử là minh họa.
 import type { LandingContent } from './logic.ts'
+
+export const STORY_LEDGER = {
+  okHeading: 'Chuỗi sổ cái SHA-256 nguyên vẹn',
+  okSub: 'Mỗi quyết định khóa chặt vào mã băm của quyết định liền trước.',
+  okStamp: '✓ ĐÃ NIÊM PHONG',
+  okBlocks: ['#1246 · 9b4f', '80 triệu · 13:52', '#1247 · 1fd2', '#1248 · 1c22'] as const,
+  okVerifyTitle: 'HỢP LỆ · Khớp với bản gốc trên /xac-minh',
+  okVerifySub: 'Bên nhận quét QR hoặc thả PDF để đối chiếu mã băm mà không cần tài khoản.',
+  badHeading: 'PHÁT HIỆN SỬA LÉN TỪ KHỐI #1246',
+  badSub: 'Sửa số tiền 80 triệu → 8 triệu làm đứt dây chuyền mã băm các khối phía sau.',
+  badStamp: '✕ LỆCH MÃ BĂM',
+  badBlocks: ['#1246 · băm đổi!', '8 triệu · bị sửa!', '#1247 · ✕ gãy', '#1248 · ✕ gãy'] as const,
+  badVerifyTitle: 'FILE ĐÃ BỊ THAY ĐỔI · Không khớp sổ cái',
+  badVerifySub: 'Sửa dù chỉ 1 dòng hay 1 byte trong PDF đều bị phát hiện tức thì.',
+} as const
 
 export const PF: LandingContent = {
   sectors: {
@@ -14,35 +29,35 @@ export const PF: LandingContent = {
         {
           q: 'Mua 5 laptop cho phòng Marketing, khoảng 80 triệu',
           keys: ['mua', 'laptop', 'may', 'thiet bi'],
-          title: 'Đề nghị mua sắm',
+          title: 'Đề nghị mua sắm · 5 Laptop',
           hash: '3f9a…c21e',
-          insights: [['scale', 'Luật chọn: Ban Giám đốc', 'violet'], ['database', 'Định mức còn 90/600 triệu', 'amber'], ['history', 'Nối vào sổ ghi, mắt xích #1249', 'green']],
+          insights: [['scale', 'Luật chọn: Ban Giám đốc', 'blue'], ['alert', 'Vượt ngưỡng TP 50 triệu', 'amber'], ['history', 'Nối vào sổ ghi, mắt xích #1249', 'green']],
           rows: [
             '5 laptop · Thiết bị · <b>80.000.000 đ</b> · Phòng Marketing',
             'Quy chế chi tiêu <b>Điều 4</b>: vượt ngưỡng Trưởng phòng (50 triệu)',
             '<b>Ban Giám đốc</b> <span class="tag tag--amber">chuyển cấp</span>',
-            'Định mức còn 90/600 triệu · 3 lần mua laptop trước: 66, 70, 72 triệu',
+            'Hạn mức Marketing 600 tr/năm · 3 lần mua laptop trước: 66, 70, 72 triệu',
           ],
         },
         {
           q: 'Tạm ứng 3 triệu đi công tác Đà Nẵng',
           keys: ['tam ung', 'cong tac'],
-          title: 'Đề nghị tạm ứng',
+          title: 'Đề nghị tạm ứng · Công tác',
           hash: '7b02…44d9',
-          insights: [['scale', 'Luật chọn: Trưởng phòng', 'violet'], ['database', 'Hoàn ứng trong 30 ngày', 'amber'], ['history', 'Nối vào sổ ghi, mắt xích #1249', 'green']],
+          insights: [['scale', 'Luật chọn: Trưởng phòng', 'blue'], ['database', 'Hoàn ứng trong 30 ngày', 'amber'], ['history', 'Nối vào sổ ghi, mắt xích #1249', 'green']],
           rows: [
             'Công tác phí · <b>3.000.000 đ</b> · Phòng Marketing',
             'Quy chế chi tiêu <b>Điều 6</b>, thẩm quyền theo Điều 4',
             '<b>Trưởng phòng Marketing</b> <span class="tag tag--green">trong ngưỡng</span>',
-            'Hoàn ứng trong 30 ngày · định mức còn 90 triệu',
+            'Hoàn ứng trong 30 ngày · trong hạn mức 600 triệu/năm của phòng',
           ],
         },
         {
           q: 'Thanh toán hóa đơn quảng cáo tháng 10, 12 triệu',
           keys: ['thanh toan', 'hoa don'],
-          title: 'Đề nghị thanh toán',
+          title: 'Đề nghị thanh toán · Quảng cáo',
           hash: 'a51c…0f37',
-          insights: [['scale', 'Luật chọn: Trưởng phòng', 'violet'], ['file-text', 'Kèm hóa đơn, đối chiếu sổ chi', 'amber'], ['history', 'Nối vào sổ ghi, mắt xích #1249', 'green']],
+          insights: [['scale', 'Luật chọn: Trưởng phòng', 'blue'], ['file-text', 'Kèm hóa đơn, đối chiếu sổ chi', 'amber'], ['history', 'Nối vào sổ ghi, mắt xích #1249', 'green']],
           rows: [
             'Quảng cáo · <b>12.000.000 đ</b> · Phòng Marketing',
             'Quy chế chi tiêu <b>Điều 5</b>: cần hóa đơn hợp lệ',
@@ -50,8 +65,21 @@ export const PF: LandingContent = {
             'Đối chiếu sổ chi cũ của Phòng Kế toán',
           ],
         },
+        {
+          q: 'Mua bản quyền phần mềm thiết kế 45 triệu của Vân Khê',
+          keys: ['van khe', 'phan mem', 'ban quyen', '45'],
+          title: 'Đề nghị mua sắm · Vân Khê',
+          hash: '1c22…9f04',
+          insights: [['alert', 'Giá +275% bất thường', 'red'], ['shield-check', 'Trùng SĐT nội bộ', 'red'], ['database', 'Ngân sách 96% nếu duyệt', 'amber']],
+          rows: [
+            'Phần mềm thiết kế · <b>45.000.000 đ</b> · Phòng Marketing',
+            'Quy chế chi tiêu <b>Điều 2 &amp; Điều 4</b> · trong ngưỡng Trưởng phòng (50 triệu)',
+            '<b>Trưởng phòng Marketing</b> <span class="tag tag--amber">cần xem kỹ</span>',
+            'Đồ thị 4 phòng: Kế toán, Kho, Mua hàng, Nhân sự nối về 1 NCC · ngân sách 96% nếu duyệt',
+          ],
+        },
       ],
-      chips: ['Mua 5 laptop, khoảng 80 triệu', 'Tạm ứng 3 triệu đi công tác', 'Thanh toán hóa đơn 12 triệu'],
+      chips: ['Mua 5 laptop, khoảng 80 triệu', 'Tạm ứng 3 triệu đi công tác', 'Thanh toán hóa đơn 12 triệu', 'Phần mềm Vân Khê · 45 triệu'],
       stats: [
         ['3', 'quy trình chi: tạm ứng, mua sắm, thanh toán', 'workflow'],
         ['4/6', 'Điều quy chế đã nối với luật hoặc bước duyệt', 'link'],
