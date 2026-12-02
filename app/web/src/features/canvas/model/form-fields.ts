@@ -27,6 +27,7 @@ export type FormPreviewField = {
   required: boolean
   writable: boolean
   enumValues: CanvasEnumValue[]
+  hint?: string
 }
 
 // Device kinds (spec B §1): the BPMN keeps type="string"; the server tells them apart by the process data object deviceFields.
@@ -56,7 +57,7 @@ export function retypeField(f: CanvasField, type: CanvasFieldType, first = ''): 
   return type === 'enum' ? { ...rest, type, values: values ?? [{ id: newEnumId({}), name: first }], ...kept } : { ...rest, type, ...kept }
 }
 
-export const toFormFields = (fields: CanvasField[]): FormPreviewField[] => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: !!f.required, writable: true, enumValues: f.values ?? [] }))
+export const toFormFields = (fields: CanvasField[]): FormPreviewField[] => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: !!f.required, writable: true, enumValues: f.values ?? [], ...(f.hint && { hint: f.hint }) }))
 
 const fieldsOf = (node: FormFieldNode): CanvasField[] => node.props.fields ?? []
 const put = (node: FormFieldNode, fields: CanvasField[]): GraphOp[] => [{ op: 'setProps', id: node.id, path: 'props.fields', value: fields }]

@@ -26,10 +26,11 @@ test('attachment field shows Chọn tệp when empty and lets the user remove an
   page.unmount()
 
   const emptyPage = await mountSfc('features/requests/Fields.vue', {
-    fields,
+    fields: [{ ...fields[0], hint: 'Cần đính kèm báo giá chi tiết từ nhà cung cấp.' }],
     modelValue: { attachment: '' },
   } as Parameters<typeof mountSfc>[1]) as MountedPage
   assert.match(emptyPage.text, /Chọn tệp/)
+  assert.match(emptyPage.text, /Cần đính kèm báo giá chi tiết từ nhà cung cấp\./)
   assert.doesNotMatch(emptyPage.text, /Đã tải lên:/)
   assert.doesNotMatch(emptyPage.text, /Xóa tệp/)
   emptyPage.unmount()

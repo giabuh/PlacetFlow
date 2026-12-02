@@ -159,7 +159,10 @@ const setProps = (path: string, value: unknown) => out([{ op: 'setProps', id: pr
       <div v-if="node.kind === 'start'" class="flex flex-col gap-1">
         <h3 class="text-label font-semibold uppercase tracking-wider text-fog">{{ `Biểu mẫu ${t('nguoiGui')}` }}</h3>
         <ul class="flex flex-col gap-1 text-body">
-          <li v-for="f in node.props.fields" :key="f.id">{{ f.name?.trim() ? f.name : UNNAMED_FIELD }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></li>
+          <li v-for="f in node.props.fields" :key="f.id">
+            <span>{{ f.name?.trim() ? f.name : UNNAMED_FIELD }} <span class="text-small text-fog">({{ KINDS.find((k) => k.value === f.type)?.label }}{{ f.required ? ', bắt buộc' : '' }})</span></span>
+            <p v-if="f.hint" class="text-micro text-fog">{{ f.hint }}</p>
+          </li>
         </ul>
         <FormBuilder :open="builder" :graph="graph" :node="node" :findings="mine" :focus-target="builderTarget" @ops="out($event)" @close="(builder = false, builderTarget = null)" />
       </div>

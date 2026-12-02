@@ -23,7 +23,7 @@ import UiSelect from '../../ui/UiSelect.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import { countLine, evidenceLine, ruleState, topLine } from './lessons.ts'
 import { addReasonRow, fieldNames, parseMin, ruleWords, type AddReasonRowResult } from './rule.ts'
-import { apDeXuat, deXuatChu, deLaiNhapKhung } from './de-xuat.ts'
+import { apDeXuat, deXuatChu, deLaiNhapKhung, mucDuocSua } from './de-xuat.ts'
 import DauAi from '../../ui/DauAi.vue'
 
 type RuleDialogState = {
@@ -116,8 +116,9 @@ async function openChange() {
       error.value = 'Trình duyệt không cho lưu bản nháp, hãy sửa trực tiếp trên khung vẽ.'
       return
     }
+    const muc = mucDuocSua(next, d)
     deXuat.value = null
-    navigate?.('canvasOpen', { key })
+    navigate?.('canvasOpen', { key }, { nhap: 'tiep', ...(muc && { muc }) })
   } catch (e) {
     error.value = message(e)
   } finally {

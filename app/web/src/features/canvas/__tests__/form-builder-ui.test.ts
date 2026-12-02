@@ -5,6 +5,7 @@ import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
 import { newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { addFieldOps } from '../model/form-fields.ts'
+import { checkGraphShape } from '../../../../../server/canvas/check.ts'
 import { labels } from './pick.ts'
 import type { CanvasField, CanvasFieldType, CanvasGraph, GraphOp, StartNode } from '../model/types.ts'
 
@@ -118,4 +119,23 @@ test('a staff builder takes its title, offers no file kind and no meaning, and h
   assert.equal(page.el('fb-meaning'), null)
   const { page: start } = await mount(g)
   assert.ok(start.el('fb-meaning'))
+})
+
+test('field hint shows in the preview, inspector overview and editor; clearing removes the hint key', async () => {
+  const g = graphWith('file')
+  ;(g.nodes[0] as StartNode).props.fields[1].hint = 'Kèm báo giá chi tiết từ nhà cung cấp.'
+  const inspector = await mountSfc('features/canvas/components/Inspector.vue', { spec: null, graph: g, node: g.nodes[0] })
+  assert.match(inspector.text, /Kèm báo giá chi tiết từ nhà cung cấp\./)
+
+  const { page, lists } = await mount(g, { focusTarget: { fieldId: 'attachment', focusPart: 'hint' } })
+  assert.match(page.text, /Kèm báo giá chi tiết từ nhà cung cấp\./)
+  assert.equal(page.need('fb-hint').props.value, 'Kèm báo giá chi tiết từ nhà cung cấp.')
+
+  await page.change('fb-hint', '  Đính kèm tối thiểu 2 báo giá  ')
+  assert.equal((lists[0][0] as { value: CanvasField[] }).value[1].hint, 'Đính kèm tối thiểu 2 báo giá')
+  assert.deepEqual(checkGraphShape(applyOps(g, lists[0])).findings, [])
+
+  await page.change('fb-hint', '   ')
+  assert.equal('hint' in (lists[1][0] as { value: CanvasField[] }).value[1], false)
+  assert.deepEqual(checkGraphShape(applyOps(g, lists[1])).findings, [])
 })

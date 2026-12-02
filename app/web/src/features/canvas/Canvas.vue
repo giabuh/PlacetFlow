@@ -55,7 +55,7 @@ import { cleanText } from './model/text.ts'
 import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.ts'
 import { cleanWhy, pathUpTo } from './model/try-state.ts'
 import { readPicked } from './model/zip-read.ts'
-import type { BoardOverlay, CanvasCatalog, CanvasCatalogRole, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasProcessMeta, GraphOp, PathView, PathViewStep, StorageLike, SuggestResponse } from './model/types.ts'
+import type { BoardOverlay, CanvasCatalog, CanvasCatalogRole, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasProcessMeta, GraphOp, PathView, PathViewStep, StartNode, StorageLike, SuggestResponse } from './model/types.ts'
 import type { CanvasBoardExpose, HandoffPayload, ImportAnswer, RunLine, RunState, TryCoverageEvent, TryPlayEvent } from './components/types.ts'
 import type { FocusTarget } from './forms/form-props.ts'
 
@@ -65,7 +65,7 @@ type CanvasGoiY = { notes: CanvasAssistantNote[]; aiCriteria: string[]; aiNgoai?
 type ActiveTryRun = Omit<TryPlayEvent, 'view'> & { view: Omit<PathView, 'steps'> & { steps: FoldedStep<PathViewStep>[] }; total: number }
 type ApiErrorLike = { message?: string; status?: number; body?: { findings?: CanvasFinding[] } }
 
-const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, userRoles: { type: Array as PropType<string[]>, required: true }, username: { type: String, required: true }, busy: String })
+const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, focusField: String, userRoles: { type: Array as PropType<string[]>, required: true }, username: { type: String, required: true }, busy: String })
 const run = inject(RUN)!
 const navigate = inject(NAVIGATE)!
 const refresh = inject(REFRESH)!
@@ -356,7 +356,7 @@ const open = () => {
     // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
     if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
     else if (props.draft === 'tiep' && offer.value) restore()
-    else if (!offer.value) { preview(); startDescribed() }
+    else if (!offer.value) { preview(); startDescribed(); openFocusedField() }
   }).finally(() => { loading = null })
   return loading
 }
@@ -433,6 +433,28 @@ function restore() {
   loadError.value = ''
   startOver()
   startDescribed()
+  openFocusedField()
+}
+// Opened from a lesson proposal (?nhap=tiep&muc=<id>): select the start block and open its form builder right on the changed field.
+let focusFieldDone = false
+async function openFocusedField() {
+  if (!props.focusField || focusFieldDone || !editable.value) return
+  focusFieldDone = true
+  if (props.processKey) history.replaceState(null, '', routeOf('canvasOpen', { key: props.processKey }))
+  const start = graph.value.nodes.find((n): n is StartNode => n.kind === 'start')
+  const field = start?.props.fields.find((f) => f.id === props.focusField)
+  if (!start || !field) return
+  store.select(start.id)
+  await nextTick()
+  if (!mounted) return
+  inspector.value?.openSetup({
+    kind: 'field',
+    nodeId: start.id,
+    fieldId: field.id,
+    focusPart: field.hint ? 'hint' : 'required',
+    title: 'Đề xuất từ AI đã áp dụng vào bản nháp',
+    detail: 'Kiểm tra lại mục này rồi bấm Triển khai bản mới để áp dụng.',
+  })
 }
 // Once answered, a reload must not hand the draft over again: the address loses ban-nhap (a replace, not a new entry).
 function answerServer(draft: NhapDetailResponse | null) {

@@ -32,10 +32,13 @@ function drop(event: DragEvent, index: number) {
       @click="emit('select', f.id)" @keydown.enter.self.prevent="emit('select', f.id)" @keydown.space.self.prevent="emit('select', f.id)"
       @dragstart="start($event, i)" @dragover.prevent="over = i" @dragleave="over = null" @drop.prevent.stop="drop($event, i)">
       <fieldset inert class="m-0 grid min-w-0 gap-3 border-0 p-0">
-        <p v-if="isDeviceKind(f.type)" class="text-body">
-          <span aria-hidden="true">{{ DEVICE_KINDS.find((k) => k.value === f.type)!.icon }}</span>
-          {{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ DEVICE_KINDS.find((k) => k.value === f.type)!.label }})</span>
-        </p>
+        <div v-if="isDeviceKind(f.type)" class="flex flex-col gap-1">
+          <p class="text-body">
+            <span aria-hidden="true">{{ DEVICE_KINDS.find((k) => k.value === f.type)!.icon }}</span>
+            {{ f.name || 'Chưa đặt tên' }} <span class="text-small text-fog">({{ DEVICE_KINDS.find((k) => k.value === f.type)!.label }})</span>
+          </p>
+          <small v-if="f.hint" class="text-micro text-fog">{{ f.hint }}</small>
+        </div>
         <Fields v-else v-model="values" :fields="toFormFields([f])" />
       </fieldset>
     </div>

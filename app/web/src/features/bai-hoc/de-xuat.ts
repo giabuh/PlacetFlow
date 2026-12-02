@@ -50,6 +50,13 @@ export function apDeXuat(graph: CanvasGraph, d: ApDeXuatInput): CanvasGraph | nu
   return null
 }
 
+// The start-form field touched by the proposal, so the canvas can open straight onto it.
+export function mucDuocSua(next: CanvasGraph, d: ApDeXuatInput): string | undefined {
+  if (d.loai === 'sua_muc') return d.muc
+  if (d.loai === 'muc_moi') return next.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields.at(-1)?.id
+  return undefined
+}
+
 // The draft the canvas of this process reads on opening ({ graph, baseVersion }, under the user's canvas key). False when
 // the browser keeps nothing.
 export function deLaiNhapKhung(storage: Pick<Storage, 'setItem'>, { username, key, graph, version }: { username?: string; key: string; graph: unknown; version: number }): boolean {
