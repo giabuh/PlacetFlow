@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { defineConfig } from 'vitepress'
+import { applyTableLayoutPlugin } from './tableLayout.ts'
 
 export default defineConfig({
   base: '/PlacetFlow/',
@@ -15,8 +16,23 @@ export default defineConfig({
     config(md) {
       const orig = md.renderer.rules.code_inline
       md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
-        tokens[idx].attrSet('v-pre', '')
-        return orig ? orig(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options)
+        const token = tokens[idx]
+        token.attrSet('v-pre', '')
+        const rendered = orig
+          ? orig(tokens, idx, options, env, self)
+          : self.renderToken(tokens, idx, options)
+        // Inside tables, insert lossless <wbr> break points in long paths/env vars so lines wrap at / or _ instead of mid-word.
+        if (token.meta?.inTable && token.content.length >= 18) {
+          return rendered.replace(/^(<code[^>]*>)([\s\S]*)(<\/code>)$/, (_m, open, body: string, close) => {
+            const withSlashes = body.replace(/(?<=\S)\/+(?=\S)/g, '$&<wbr>')
+            const withUnderscores =
+              !body.includes(' ') && token.content.length >= 22
+                ? withSlashes.replace(/(?<=\S)_(?=\S)/g, '_<wbr>')
+                : withSlashes
+            return `${open}${withUnderscores}${close}`
+          })
+        }
+        return rendered
       }
       const origFence = md.renderer.rules.fence
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
@@ -26,6 +42,7 @@ export default defineConfig({
         }
         return origFence ? origFence(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options)
       }
+      applyTableLayoutPlugin(md)
     },
   },
 

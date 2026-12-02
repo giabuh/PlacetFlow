@@ -1,11 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ref } from 'vue'
 import { withBase } from 'vitepress'
-import { useScrollProgress } from './useInView.ts'
-
-const wordmarkRef = ref<HTMLElement | null>(null)
-const wordmarkProgress = useScrollProgress(wordmarkRef, { range: 'enter' })
 </script>
 
 <template>
@@ -74,14 +69,9 @@ const wordmarkProgress = useScrollProgress(wordmarkRef, { range: 'enter' })
           </nav>
         </div>
 
-        <!-- Giant scroll-filled wordmark -->
-        <div
-          ref="wordmarkRef"
-          class="pf-giant"
-          :style="{ '--p': wordmarkProgress }"
-          aria-hidden="true"
-        >
-          PlacetFlow
+        <!-- Giant crisp brand wordmark -->
+        <div class="pf-giant" aria-hidden="true">
+          <span class="pf-giant-placet">Placet</span><span class="pf-giant-flow">Flow</span>
         </div>
 
         <div class="pf-footer-bottom">
@@ -163,21 +153,31 @@ const wordmarkProgress = useScrollProgress(wordmarkRef, { range: 'enter' })
 
 .pf-giant {
   margin-top: 32px;
+  padding: 0.04em 0;
   font-family: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(56px, 14.8vw, 206px);
   font-weight: 800;
   letter-spacing: -0.055em;
-  line-height: 0.94;
+  line-height: 0.96;
   text-align: center;
   user-select: none;
   white-space: nowrap;
-  color: transparent;
-  -webkit-text-stroke: 1.5px var(--pf-border);
-  background-image: linear-gradient(95deg, var(--pf-brand) 0%, var(--pf-brand-deep) 58%, var(--pf-amber) 100%);
-  background-repeat: no-repeat;
-  background-size: calc(var(--p, 1) * 100%) 100%;
+}
+
+.pf-giant-placet {
+  background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 58%, #1e3a8a 100%);
   -webkit-background-clip: text;
   background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: var(--pf-brand);
+}
+
+.pf-giant-flow {
+  background: linear-gradient(180deg, #f5b301 0%, #f59e0b 48%, #d97706 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: var(--pf-amber-ink);
 }
 
 .pf-footer-bottom {
@@ -223,5 +223,21 @@ const wordmarkProgress = useScrollProgress(wordmarkRef, { range: 'enter' })
   .pf-footer-brand-col {
     grid-column: span 1;
   }
+}
+</style>
+
+<style>
+.dark .pf-home .pf-giant-placet {
+  background: linear-gradient(180deg, #60a5fa 0%, #3b82f6 55%, #2563eb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.dark .pf-home .pf-giant-flow {
+  background: linear-gradient(180deg, #fde68a 0%, #fbbf24 50%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 </style>
