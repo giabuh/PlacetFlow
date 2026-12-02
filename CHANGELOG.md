@@ -9,6 +9,18 @@
 
 - **Trang giới thiệu công khai (`app/web/src/features/landing/`).** Thiết kế lại theo bố cục gọn sáng đồng bộ với bảng màu Cobalt Slate của ứng dụng: phần mở đầu kèm màn hình duyệt thật, khối Bài toán đối chiếu trước–sau (nhảy nhanh tới từng chặng), hành trình 6 chặng bám cuộn mượt bằng nội suy 60fps (AI điền nháp, đồ thị 4 phòng JSON-LD, bảng luật DMN & quy chế, màn duyệt có chú thích, hộp đen SHA-256 kèm mô phỏng sửa lén và vòng tự học lỗi lặp), khu vực Tự tay thử hợp nhất 3 bàn (gõ đề nghị, tự sửa lén sổ cái & 4 trạng thái QR, hỏi Trợ lý có nguồn và khóa RLS), khu xem sản phẩm rộng toàn khung, khối Đổi ngành đổi từ ngữ trực tiếp, kiến trúc 3 tầng, kiểm chứng cài đặt và chân trang nền xanh đậm. Giữ nguyên tương thích chế độ triển khai sạch (ẩn toàn bộ tài khoản mẫu và ngành mẫu khi không có `mau`), chuyển ngành động từ `/landing/mau.json`, kiểm tra văn bản `/v/:id` và nút đăng nhập Keycloak theo từng vai.
 
+## [2.0.2] - 2026-12-02
+
+### Changed
+
+- Số phiên bản trong `app/package.json` và `hub/package.json` khớp với bản phát hành (2.0.2); `/api/version` và cửa MCP báo đúng số này.
+- `docs/THIRD_PARTY_LICENSES.md` liệt kê thêm thư viện của trang tài liệu (`website/package-lock.json`).
+- Bản phát hành đính kèm mã nguồn dạng `.tar.gz` kèm tệp `.sha256`.
+
+### Fixed
+
+- Bỏ hai chỗ trỏ tới tài liệu nội bộ không có trong kho (`scripts/thu-thang/README.md`, chú thích `app/sql/015_quy_che.sql`).
+
 ## [2.0.1] - 2026-11-30
 
 ### Added
@@ -409,7 +421,8 @@
 
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
 
-[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/giabuh/PlacetFlow/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...v2.0.1
 [1.1.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/giabuh/PlacetFlow/compare/v1.0.0...v1.1.0
