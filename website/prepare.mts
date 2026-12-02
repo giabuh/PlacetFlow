@@ -66,12 +66,29 @@ function copyMdTree(srcDir: string, destDir: string, depth = 0): void {
       if (['thuyet_trinh', 'notes', 'superpowers', 'phac-thao', 'logos', 'logos-chi-tiet', 'qa'].includes(ent.name)) continue
       copyMdTree(from, to, depth + 1)
     } else if (ent.name.endsWith('.md')) {
+      if (ent.name === 'JUDGING_GUIDE.md') continue
       let content = readFileSync(from, 'utf8')
       // Tuck the long one-liner SVG->PNG Playwright export command into a collapsible block on the web portal.
       if (ent.name === 'ARCHITECTURE.md') {
         content = content.replace(
           / Xuất lại ảnh tĩnh \[design\/so-do-kien-truc\.png\]\(design\/so-do-kien-truc\.png\) dùng khi trình chiếu: `([^`]+)`\./,
           '\n\n<details>\n<summary>Lệnh xuất lại ảnh tĩnh PNG từ sơ đồ SVG (dành cho người bảo trì)</summary>\n\n```bash\n$1\n```\n\n</details>',
+        )
+      }
+      // Keep the public web docs index product-focused while preserving JUDGING_GUIDE.md in GitHub docs/.
+      if (depth === 0 && ent.name === 'README.md') {
+        content = content
+          .replace(
+            'J["Giám khảo OLP<br/>Chấm thi · Bài toán · Demo"]',
+            'J["Tổng quan<br/>Bài toán · Kiến trúc · Demo"]',
+          )
+          .replace(/^## Giám khảo$/m, '## Tổng quan')
+          .replace(/^\| \[Hướng dẫn chấm thi\]\(guides\/JUDGING_GUIDE\.md\)[^\n]*\n/m, '')
+      }
+      if (depth === 0 && ent.name === 'PROBLEM.md') {
+        content = content.replace(
+          /\[JUDGING_GUIDE\.md\]\(guides\/JUDGING_GUIDE\.md\)/g,
+          '[DEPLOY_FOR_ORGANIZATION.md](guides/DEPLOY_FOR_ORGANIZATION.md)',
         )
       }
       writeFileSync(to, rewriteDocLinks(content, depth), 'utf8')

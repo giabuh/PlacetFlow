@@ -7,14 +7,14 @@ import { vReveal } from './useReveal.ts'
 <template>
   <section id="kiem-chung" class="pf-close-band" aria-labelledby="pf-close-h2">
     <div v-reveal class="pf-wrap pf-close-inner">
-      <p class="pf-close-meta">HUTECH-AIDT · Đại học Công nghệ TP.HCM · OLP 2026</p>
-      <h2 id="pf-close-h2" class="pf-close-h2">Sẵn sàng kiểm chứng PlacetFlow?</h2>
+      <p class="pf-close-meta">HUTECH-AIDT · DX-OS Open-Core · Apache-2.0</p>
+      <h2 id="pf-close-h2" class="pf-close-h2">Sẵn sàng triển khai PlacetFlow?</h2>
       <p class="pf-close-desc">
-        15 ADR mở · Bảng chấm 100 điểm · API BFF · 20 plugin nguồn mở.
+        15 ADR mở · 39 công cụ MCP · API BFF · 20 plugin nguồn mở.
       </p>
       <div class="pf-close-ctas">
-        <a :href="withBase('/guides/JUDGING_GUIDE')" class="pf-btn pf-btn-on-dark">
-          <span>Đọc hướng dẫn chấm thi</span>
+        <a :href="withBase('/README')" class="pf-btn pf-btn-on-dark">
+          <span>Đọc tài liệu kỹ thuật</span>
           <span class="pf-arrow" aria-hidden="true">→</span>
         </a>
         <a

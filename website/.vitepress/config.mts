@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { defineConfig } from 'vitepress'
+import { applyTableLayoutPlugin } from './tableLayout.ts'
 
 export default defineConfig({
   base: '/PlacetFlow/',
@@ -15,8 +16,23 @@ export default defineConfig({
     config(md) {
       const orig = md.renderer.rules.code_inline
       md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
-        tokens[idx].attrSet('v-pre', '')
-        return orig ? orig(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options)
+        const token = tokens[idx]
+        token.attrSet('v-pre', '')
+        const rendered = orig
+          ? orig(tokens, idx, options, env, self)
+          : self.renderToken(tokens, idx, options)
+        // Inside tables, insert lossless <wbr> break points in long paths/env vars so lines wrap at / or _ instead of mid-word.
+        if (token.meta?.inTable && token.content.length >= 18) {
+          return rendered.replace(/^(<code[^>]*>)([\s\S]*)(<\/code>)$/, (_m, open, body: string, close) => {
+            const withSlashes = body.replace(/(?<=\S)\/+(?=\S)/g, '$&<wbr>')
+            const withUnderscores =
+              !body.includes(' ') && token.content.length >= 22
+                ? withSlashes.replace(/(?<=\S)_(?=\S)/g, '_<wbr>')
+                : withSlashes
+            return `${open}${withUnderscores}${close}`
+          })
+        }
+        return rendered
       }
       const origFence = md.renderer.rules.fence
       md.renderer.rules.fence = (tokens, idx, options, env, self) => {
@@ -26,6 +42,7 @@ export default defineConfig({
         }
         return origFence ? origFence(tokens, idx, options, env, self) : self.renderToken(tokens, idx, options)
       }
+      applyTableLayoutPlugin(md)
     },
   },
 
@@ -43,7 +60,7 @@ export default defineConfig({
 
     nav: [
       { text: 'Tài liệu', link: '/README' },
-      { text: 'Chấm thi OLP', link: '/guides/JUDGING_GUIDE' },
+      { text: 'Hướng dẫn', link: '/USER_GUIDE' },
       { text: 'Kiến trúc', link: '/ARCHITECTURE' },
       { text: '15 ADR', link: '/adr/0001-keycloak' },
       { text: 'PlacetFlow Hub', link: 'https://placetflow-hub.baoluu674.workers.dev/' },
@@ -52,10 +69,9 @@ export default defineConfig({
 
     sidebar: [
       {
-        text: 'Dành cho Giám khảo',
+        text: 'Tổng quan',
         items: [
           { text: 'Mục lục tài liệu', link: '/README' },
-          { text: 'Hướng dẫn chấm thi (OLP 2026)', link: '/guides/JUDGING_GUIDE' },
           { text: 'Bài toán và điểm mới', link: '/PROBLEM' },
           { text: 'Lộ trình trải nghiệm nhanh', link: '/DEMO_SCRIPT' },
           { text: 'Mô hình AI và kết quả đo', link: '/AI_EVALUATION' },
@@ -145,7 +161,7 @@ export default defineConfig({
 
     footer: {
       message: 'Phát hành theo giấy phép <a href="https://github.com/giabuh/PlacetFlow/blob/main/LICENSE">Apache-2.0</a> · Tuân thủ chuẩn <a href="https://github.com/giabuh/PlacetFlow/blob/main/REUSE.toml">REUSE 3.3</a>.',
-      copyright: 'PlacetFlow · Bài dự thi OLP Phần mềm Nguồn mở 2026 (DX-OS Open-Core)',
+      copyright: 'PlacetFlow · Nền tảng quy trình số nguồn mở DX-OS Open-Core',
     },
   },
 })
