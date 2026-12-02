@@ -109,13 +109,4 @@ writeFileSync(join(SRC, 'index.md'), homeMd, 'utf8')
 cpSync(join(DOCS, 'brand', 'logo.svg'), join(SRC, 'public', 'logo.svg'))
 cpSync(join(DOCS, 'design', 'anh-duyet-ho-so.png'), join(SRC, 'public', 'hero.png'))
 cpSync(join(DOCS, 'design', 'so-do-kien-truc.svg'), join(SRC, 'public', 'so-do-kien-truc.svg'))
-mkdirSync(join(SRC, 'public', 'shots'), { recursive: true })
-for (const [from, to] of [
-  ['anh-duyet-ho-so.png', 'duyet-ho-so.png'],
-  ['anh-ekg-do-thi.png', 'ekg-do-thi.png'],
-  ['anh-khung-ve-full.png', 'khung-ve.png'],
-  ['anh-hop-den-sha256.png', 'hop-den-sha256.png'],
-]) {
-  cpSync(join(DOCS, 'design', from), join(SRC, 'public', 'shots', to))
-}
 console.log('Prepared VitePress docs in website/.src/')
