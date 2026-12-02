@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mountSfc, type MountedPage } from '../../../../dev/mount-sfc.mts'
+import { taskDetail } from '../../../../dev/fixtures.ts'
+
+test('attachment field shows Chọn tệp when empty and lets the user remove an uploaded file', async () => {
+  const fields = [{ id: 'attachment', name: 'Báo giá', type: 'string', writable: true, readable: true, required: false }]
+  let latest: Record<string, string> = { attachment: '11111111-1111-4111-8111-111111111111/bao-gia.pdf' }
+  const page = await mountSfc('features/requests/Fields.vue', {
+    fields,
+    modelValue: latest,
+    'onUpdate:modelValue': (next: Record<string, string>) => { latest = next },
+  } as Parameters<typeof mountSfc>[1]) as MountedPage
+
+  assert.match(page.text, /Đổi tệp/)
+  assert.match(page.text, /Đã tải lên: bao-gia\.pdf/)
+  assert.match(page.text, /Xóa tệp/)
+
+  const fileInput = page.need('f-attachment')
+  fileInput.value = 'C:\\fakepath\\bao-gia.pdf'
+
+  await page.press('Xóa tệp')
+  assert.equal(latest.attachment, '')
+  assert.equal(fileInput.value, '')
+  page.unmount()
+
+  const emptyPage = await mountSfc('features/requests/Fields.vue', {
+    fields,
+    modelValue: { attachment: '' },
+  } as Parameters<typeof mountSfc>[1]) as MountedPage
+  assert.match(emptyPage.text, /Chọn tệp/)
+  assert.doesNotMatch(emptyPage.text, /Đã tải lên:/)
+  assert.doesNotMatch(emptyPage.text, /Xóa tệp/)
+  emptyPage.unmount()
+})
+
+test('supplement task in TaskDetail lets the user remove an existing attachment and submit empty', async () => {
+  const base = taskDetail('task-supp')
+  const task = {
+    ...base,
+    form: [
+      ...base.form,
+      { id: 'attachment', name: 'Báo giá', type: 'string', writable: true, readable: true, required: false, value: '22222222-2222-4222-8222-222222222222/old.pdf' },
+    ],
+  }
+  const posted: unknown[] = []
+  const callApi = async (_path: string, init: { body?: unknown } = {}) => {
+    posted.push(init.body)
+    return { ok: true }
+  }
+  const page = await mountSfc('features/requests/TaskDetail.vue', { task, busy: '', callApi } as Parameters<typeof mountSfc>[1]) as MountedPage
+  assert.match(page.text, /Đã tải lên: old\.pdf/)
+  await page.press('Xóa tệp')
+  assert.doesNotMatch(page.text, /Đã tải lên: old\.pdf/)
+  assert.match(page.text, /Chọn tệp/)
+  const form = page.find((p) => typeof p.onSubmit === 'function')!
+  await (form.props.onSubmit as (e: { preventDefault(): void }) => Promise<void>)({ preventDefault() {} })
+  await page.settle()
+  assert.equal((posted[0] as { values: Record<string, string> }).values.attachment, '')
+  page.unmount()
+})
