@@ -120,10 +120,19 @@ export function docIdFrom(input: unknown): string | null {
   } catch { return null }
 }
 
-// Index of the run whose keywords the text hits most; the first run when none hit.
+// Same idea as the in-app assistant (server/tro-ly/dan-duong.ts QUESTION_END): a question gets an answer, not a draft.
+const QUESTION_ANY = / (bao nhieu|bao lau|vi sao|tai sao|the nao|lam sao|ra sao|ai duyet|la gi) /
+const QUESTION_END = / (chua|gi|nao|khong) $/
+export function isQuestion(text: string): boolean {
+  const w = ` ${wordsOf(text).join(' ')} `
+  return /\?\s*$/.test(text) || QUESTION_ANY.test(w) || QUESTION_END.test(w)
+}
+
+// Index of the run whose keywords the text hits most; -1 for a question or when none hit (the caller answers instead).
 export function pickRun(text: string, runs: Pick<LandingRun, 'keys'>[]): number {
+  if (isQuestion(text)) return -1
   const t = fold(text)
-  let best = 0
+  let best = -1
   let score = 0
   runs.forEach((run, i) => {
     const s = run.keys.filter((w) => t.includes(w)).length

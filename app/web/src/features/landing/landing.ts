@@ -160,8 +160,15 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
     e.preventDefault()
     const text = input.value.trim()
     if (!text) return runHero(0)
+    const k = pickRun(text, S().runs)
+    if (k < 0) {
+      // A question is answered in Hỏi đáp, like the in-app assistant; only a request is drafted here.
+      input.value = ''
+      $('#hoi-dap').scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })
+      return ask(text)
+    }
     clearHero()
-    runHero(pickRun(text, S().runs), false)
+    runHero(k, false)
     input.value = text
   })
   function renderChips() {
