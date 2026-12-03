@@ -31,7 +31,7 @@ async function harness(t: TestContext, { secret = SECRET, user = BOSS, ghi }: { 
   }
   const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', env: { OT_INGEST_SECRET: secret }, otLive,
     liveTiming: { heartbeatMs: 50, maxMs: 400 }, ekgSync: { run: async () => ({}), touch() {}, start() {} },
-    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user as AuthUser } } as AppDeps)
+    verifyUser: async (header: string | undefined) => { if (!header) throw new HttpError(401, 'Chưa đăng nhập'); return user as AuthUser } } as unknown as AppDeps)
   t.after(() => app.close())
   const post = (body: string, sig: string | null = signature(secret, body)) => app.inject({ method: 'POST', url: '/ot/chi-so',
     headers: { 'content-type': 'application/json', ...(sig !== null && { 'x-placetflow-signature': sig }) }, payload: body })

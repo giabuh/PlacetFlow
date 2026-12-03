@@ -181,6 +181,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     if (!F.validNgay(ngay)) throw apiError(400, { message: F.NO_DATE })
     return F.theoNgay(who, ngay)
   }
+  if (get && route === '/thiet-bi') return F.thietBi(empty)
   if (get && route.startsWith('/ban-sao/')) {
     const q = new URLSearchParams(query)
     const day = q.get('ngay') ?? undefined
@@ -725,6 +726,7 @@ for (const d of state.documents) {
 // `: ping` comment between; it stops on cancel or abort. The first events come quickly so the page shows life at once.
 export async function stream(path: string, { signal }: { signal?: AbortSignal } = {}): Promise<ReadableStream<Uint8Array>> {
   if (path.startsWith('/tro-ly/suy-luan?')) return suyLuan(signal)
+  if (path.startsWith('/thiet-bi/truc-tiep')) return otStream(signal)
   if (!path.startsWith('/ban-sao/truc-tiep')) throw apiError(404, { message: 'Không tìm thấy' })
   const { nodes } = F.banSaoKhung(who)
   const processes = nodes.filter((n) => n.kind === 'Process')
@@ -757,6 +759,21 @@ export async function stream(path: string, { signal }: { signal?: AbortSignal } 
       signal?.addEventListener('abort', () => { clearTimeout(first); clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
     },
     cancel() { clearTimeout(first); clearInterval(timer) },
+  })
+}
+
+// The device page's push: `chao`, then an 'ot' event every 5 s, as the simulator's readings would bring.
+function otStream(signal: AbortSignal | undefined): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder()
+  let timer: ReturnType<typeof setInterval> | undefined
+  return new ReadableStream<Uint8Array>({
+    start(c) {
+      const send = (text: string) => { try { c.enqueue(enc.encode(text)) } catch { /* closed */ } }
+      send('event: chao\ndata: {}\n\n')
+      timer = setInterval(() => send(`event: ot\ndata: ${JSON.stringify({ loai: 'ot', at: new Date().toISOString() })}\n\n`), 5000)
+      signal?.addEventListener('abort', () => { clearInterval(timer); try { c.close() } catch { /* closed */ } }, { once: true })
+    },
+    cancel() { clearInterval(timer) },
   })
 }
 
