@@ -12,9 +12,9 @@ Khi đề nghị mua sắm đi qua giấy, email hoặc tin nhắn, lúc ký ng�
 | Số liệu thực tế | Ý nghĩa với bài toán | Nguồn |
 |---|---|---|
 | **10 năm / 5 năm** | Chứng từ kế toán phải lưu tối thiểu 10 năm, tài liệu quản lý 5 năm — dài hơn rất nhiều so với trí nhớ người ký | Luật Kế toán 2015 [6], [5] |
-| **48,8%** | Doanh nghiệp khảo sát từng dùng giải pháp chuyển đổi số rồi bỏ giữa chừng | USAID LinkSME / Báo Đầu tư [7] |
-| **60,1%** | Rào cản lớn nhất là **chi phí đầu tư** | Báo cáo CĐS 2021 / Mekong ASEAN [8] |
-| **52,3% & 23,4%** | Khó đổi thói quen (52,3%), thiếu nhân sự IT (52,3%) và lo lộ dữ liệu (23,4%) | Báo cáo CĐS 2021 [8] |
+| **48,8%** | Doanh nghiệp từng dùng một số giải pháp chuyển đổi số nhưng nay không dùng nữa vì chưa phù hợp | Báo cáo thường niên CĐS doanh nghiệp 2022 (Cục PTDN – USAID LinkSME, 1.000 DN) / Báo Đầu tư [7] |
+| **60,1%** | Rào cản lớn nhất là **chi phí ứng dụng công nghệ số** | Báo cáo CĐS doanh nghiệp 2021 (Cục PTDN – USAID LinkSME, 1.300 DN) / Mekong ASEAN [8] |
+| **52,3% & 23,4%** | Khó đổi thói quen (52,3%), thiếu nhân lực ứng dụng công nghệ (52,3%), lo rò rỉ dữ liệu cá nhân (23,4%) | Báo cáo CĐS doanh nghiệp 2021 [8] |
 
 Từ đó PlacetFlow đặt đúng **4 yêu cầu**: tự chủ trên máy chủ doanh nghiệp bằng phần mềm nguồn mở · thêm thủ tục không cần đội lập trình · giữ thói quen quen thuộc (hộp việc, duyệt, in giấy) · và để lại bằng chứng niêm phong.
 
