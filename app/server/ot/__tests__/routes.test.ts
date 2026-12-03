@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import type { AddressInfo } from 'node:net'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
 import type { AppDeps } from '../../index.ts'
 import type { AuthUser, GwOptions } from '../../infra/platform.ts'
@@ -131,4 +132,73 @@ test('the live stream greets, forwards an ot event and ends', async (t) => {
   }
   assert.match(text, /event: ot\ndata: \{"loai":"ot","at":"/)
   assert.equal(otLive.size(), 0, 'the slot is freed when the stream ends')
+})
+
+test('a breach of a sample rule starts its request through the real request path, as the rule requester, with the readings file', async (t) => {
+  const xml = readFileSync(new URL('../../../processes/doanh-nghiep/mua-sam.bpmn20.xml', import.meta.url), 'utf8')
+  // The start form Flowable gives for mua-sam (its BPMN start event), and the server-room temperature rule of demo/doanh-nghiep/006_ot.sql.
+  const form = [
+    { id: 'title', name: 'Nội dung đề nghị', type: 'string', writable: true, required: true },
+    { id: 'loaiChi', name: 'Loại chi', type: 'enum', writable: true, required: true, enumValues: ['phan-mem', 'thiet-bi', 'quang-cao'].map((id) => ({ id, name: id })) },
+    { id: 'soTien', name: 'Số tiền (đồng)', type: 'long', writable: true, required: true },
+    { id: 'mstNcc', name: 'Mã số thuế nhà cung cấp', type: 'string', writable: true, required: true },
+    { id: 'note', name: 'Thuyết minh', type: 'string', writable: true },
+    { id: 'attachment', name: 'Báo giá', type: 'string', writable: true },
+  ]
+  const mau = { title: 'Sửa điều hòa {thietBi}: {chiSo} {giaTri} vượt ngưỡng {nguong}', loaiChi: 'thiet-bi', soTien: 8500000, mstNcc: '9900100003', note: '{moTa}', attachment: '{bangChung}' }
+  const luc = new Date().toISOString()
+  const vuot = [{ thietBi: 'phong-may-chu', tenThietBi: 'Phòng máy chủ', chiSo: 'nhiet-do', tenChiSo: 'Nhiệt độ', giaTri: 29.6, donVi: '°C', luc, toiThieu: 18, toiDa: 27, quyTrinh: 'mua-sam', nguoiDeNghi: 'qt.quytrinh', mau }]
+  const calls: Array<{ path: string; method?: string; body?: unknown }> = []
+  const files: Array<{ key: string; owner?: string }> = []
+  const gw = async (_token: string, path: string, opts: GwOptions = {}) => {
+    calls.push({ path, method: opts.method, body: opts.body })
+    if (opts.raw) return xml
+    if (path === '/data/rpc/ot_ghi') return { nhan: 1, boQua: 0, vuot }
+    if (path === '/data/rpc/ot_mo_su_co') return { moi: true, id: 5 }
+    if (path.startsWith('/data/ot_chi_so?')) return [{ luc, gia_tri: 29.6, don_vi_do: '°C' }]
+    if (path.startsWith('/workflow/repository/process-definitions?key=mua-sam&latest=true')) return { data: [{ id: 'mua-sam:4:7' }] }
+    if (path.startsWith('/workflow/form/form-data?processDefinitionId=mua-sam%3A4%3A7')) return { formProperties: form }
+    if (path === '/workflow/runtime/process-instances') return { id: 'pi-9', processDefinitionKey: 'mua-sam' }
+    if (path === '/data/requests') return [{ id: 1, ...(opts.body as object) }]
+    if (path.startsWith('/data/ot_su_co?id=eq.')) return null
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', env: { OT_INGEST_SECRET: SECRET }, otLive: createLive({ kinds: ['ot'] }),
+    putFile: async (key: string, _body: unknown, _type: string, owner?: string) => { files.push({ key, owner }) },
+    // The request path checks the attachment is the requester's own upload, as the store's owner tag says.
+    getFile: async (key: string) => {
+      const f = files.find((x) => x.key === key)
+      if (!f) throw new HttpError(404, 'Không tìm thấy tệp')
+      return new Response('x', { headers: { 'x-amz-meta-owner': f.owner ?? '' } })
+    },
+    ekgSync: { run: async () => ({}), touch() {}, start() {} } } as unknown as AppDeps)
+  t.after(() => app.close())
+  const body = JSON.stringify({ chiSo: [reading({ giaTri: 29.6, luc })] })
+  const res = await app.inject({ method: 'POST', url: '/ot/chi-so', headers: { 'content-type': 'application/json', 'x-placetflow-signature': signature(SECRET, body) }, payload: body })
+  assert.equal(res.statusCode, 202, res.body)
+  const start = calls.find((c) => c.path === '/workflow/runtime/process-instances')
+  assert.ok(start, `no request started: ${JSON.stringify(calls.at(-1))}`)
+  const v = Object.fromEntries((start.body as { variables: Array<{ name: string; value: unknown }> }).variables.map((x) => [x.name, x.value]))
+  assert.equal((start.body as { processDefinitionId: string }).processDefinitionId, 'mua-sam:4:7')
+  assert.equal(v.initiator, 'qt.quytrinh')
+  assert.equal(v.title, 'Sửa điều hòa Phòng máy chủ: nhiệt độ 29,6 °C vượt ngưỡng 18–27 °C')
+  assert.equal(v.loaiChi, 'thiet-bi')
+  assert.equal(v.soTien, 8500000)
+  assert.equal(v.mstNcc, '9900100003')
+  assert.equal(files.length, 1)
+  assert.equal(v.attachment, files[0].key)
+  assert.equal(files[0].owner, 'qt.quytrinh')
+  assert.equal((calls.find((c) => c.path === '/data/requests')!.body as { owner: string }).owner, 'qt.quytrinh')
+  assert.deepEqual(calls.at(-1)!.path, '/data/ot_su_co?id=eq.5')
+  assert.equal((calls.at(-1)!.body as { pid: string }).pid, 'pi-9')
+})
+
+test('the ingest body is capped at 64 KB whatever its type', async (t) => {
+  const { app, calls } = await harness(t)
+  const big = 'x'.repeat(70 * 1024)
+  for (const type of ['application/json', 'text/plain']) {
+    const res = await app.inject({ method: 'POST', url: '/ot/chi-so', headers: { 'content-type': type, 'x-placetflow-signature': signature(SECRET, big) }, payload: big })
+    assert.equal(res.statusCode, 413, type)
+  }
+  assert.equal(calls.length, 0)
 })

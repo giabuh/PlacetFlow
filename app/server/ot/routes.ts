@@ -59,11 +59,12 @@ const env = (): NodeJS.ProcessEnv => ctx.deps.env ?? process.env
 const hub = (ctx.deps.otLive as LiveHub | undefined) ?? createLive({ kinds: ['ot'] })
 const suCo = createSuCo({ gw, bffToken, putFile, start: (...a) => app.startRequest(...a), log: app.log })
 
-// Its own JSON parser in this scope only: the signature is over the exact bytes sent.
-app.register(async (scope) => {
-  scope.removeContentTypeParser('application/json')
-  scope.addContentTypeParser('application/json', { parseAs: 'string', bodyLimit: 64 * 1024 }, (_req, body, done) => done(null, body))
-  scope.post('/ot/chi-so', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+// Its own JSON parser in this scope only: the signature is over the exact bytes sent. (The scope is named app so the
+// route list check of test/governance.test.ts sees this door.)
+app.register(async (app) => {
+  app.removeContentTypeParser('application/json')
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body))
+  app.post('/ot/chi-so', { bodyLimit: 64 * 1024, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const secret = env().OT_INGEST_SECRET ?? ''
     if (!secret) throw new HttpError(404, 'Không tìm thấy')
     const raw = typeof req.body === 'string' ? req.body : ''

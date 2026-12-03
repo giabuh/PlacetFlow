@@ -41,7 +41,7 @@ export function stateOf(m: Pick<OtMetric, 'vuot' | 'luc'>, now = Date.now()): { 
 // The request a breach opened, as the page shows it; pid links to its tracking page.
 export function incidentOf(s: OtIncident | null): { tone: string; label: string; pid?: string; title?: string; detail?: string } | null {
   if (!s) return null
-  if (s.mo && s.pid) return { tone: 'current', label: `${T('deNghi')} đang xử lý`, pid: s.pid, title: s.tieuDe ?? s.pid }
+  if (s.mo && s.pid) return { tone: 'current', label: `${T('deNghi')} đã mở`, pid: s.pid, title: s.tieuDe ?? s.pid }
   if (s.mo) return { tone: 'system', label: `Đang mở ${t('deNghi')}` }
   if (s.pid) return { tone: 'good', label: `${T('deNghi')} đã kết thúc`, pid: s.pid, title: s.tieuDe ?? s.pid }
   return { tone: 'bad', label: `Chưa mở được ${t('deNghi')}`, detail: s.loi ?? '' }
