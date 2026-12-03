@@ -14,7 +14,7 @@ Tài liệu này tổng hợp những gì PlacetFlow đã hoàn thành ở bản
 - **Tầng 3 — Mở rộng cắm–rút:** Gói ngành (`app/goi/` cho Doanh nghiệp mẫu, Trường đại học, và bản sạch `--sach`) cùng **Plugin ngoài lõi** (`mst-check`, `pluginBroker`, danh mục ký số **Ed25519**).
 - **Kỷ luật mã nguồn mở:** tuân thủ **REUSE 3.3**, 15 tài liệu [ADR](docs/adr/), `third-party.mts --check`, bộ đo AI *holdout* công khai và kiểm thử tự động trong CI.
 
-## Ngắn hạn (sau OLP 2026, sau `v2.0.2`)
+## Ngắn hạn (sau OLP 2026, sau `v2.0.3`)
 
 - **Hoàn thiện gói ngành thứ hai (Trường đại học):** mở rộng bộ biểu mẫu, quy chế và dữ liệu mẫu trên cùng lõi mà không sửa mã nền.
 - **Mở rộng danh mục plugin Tầng 3:**
