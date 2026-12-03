@@ -1,6 +1,6 @@
 {
   "name": "placetflow-approvals",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "private": true,
   "description": "Tier 2 demo app: approvals with an AI review agent, on top of the PlacetFlow platform",
   "license": "Apache-2.0",

@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-03
+
 ### Added
 
 - **Kho dữ liệu lịch sử Parquet (profile `lake`, tùy chọn).** DuckDB 2.0.1 cứ `LAKE_EVERY` xuất sổ chi, văn bản đã cấp và sự kiện sổ ghi ra Parquet trên SeaweedFS (bucket `lake`, chia `year=`/`month=`), qua vai trò chỉ-đọc `lake_reader` (`app/sql/032_lake.sql`); `./scripts/lake-query.sh` xem chi theo phòng theo tháng. `init-env.sh` thêm `LAKE_DB_PASSWORD` vào `.env` cũ.
@@ -441,7 +443,8 @@
 
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
 
-[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/giabuh/PlacetFlow/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/giabuh/PlacetFlow/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...v2.0.1
 [1.1.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.0...v1.1.1
