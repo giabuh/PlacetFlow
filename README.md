@@ -35,9 +35,9 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều h
 
 | Tài khoản | Vai trò | Mật khẩu |
 |---|---|---|
-| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | DEMO_PASSWORD_TBD |
-| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | DEMO_PASSWORD_TBD |
-| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | DEMO_PASSWORD_TBD |
+| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | `placet@123` |
+| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | `placet@123` |
+| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
 
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm bảng tác động ngân sách và tiền lệ"/>

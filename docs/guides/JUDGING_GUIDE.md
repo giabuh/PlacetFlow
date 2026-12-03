@@ -69,9 +69,9 @@ Bản trực tuyến [https://placetflow.hutech.online:8443](https://placetflow.
 
 | Tài khoản | Vai trò | Mật khẩu |
 |---|---|---|
-| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | DEMO_PASSWORD_TBD |
-| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | DEMO_PASSWORD_TBD |
-| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | DEMO_PASSWORD_TBD |
+| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | `placet@123` |
+| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | `placet@123` |
+| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
 
 Các hồi cần quản trị (Hồi 2 đến 4) chạy trên bản tự cài (mật khẩu ở `DEMO_USER_PASSWORD` trong `.env`).
 

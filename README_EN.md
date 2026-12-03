@@ -35,9 +35,9 @@ Entry for the **Vietnam Open Source Software Olympiad (OLP PMNM) 2026** — *Bui
 
 | Account | Role | Password |
 |---|---|---|
-| `nv.mkt` | Marketing staff (submits requests) | DEMO_PASSWORD_TBD |
-| `tp.mkt` | Marketing department head (approves, sees Approval Impact) | DEMO_PASSWORD_TBD |
-| `giamdoc` | Executive Director (opens the Decision Black Box, prints the evidence sheet) | DEMO_PASSWORD_TBD |
+| `nv.mkt` | Marketing staff (submits requests) | `placet@123` |
+| `tp.mkt` | Marketing department head (approves, sees Approval Impact) | `placet@123` |
+| `giamdoc` | Executive Director (opens the Decision Black Box, prints the evidence sheet) | `placet@123` |
 
 
 <p align="center">
