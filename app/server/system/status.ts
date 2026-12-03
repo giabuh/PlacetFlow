@@ -110,7 +110,7 @@ export function createChecks({
 }: StatusDeps = {}): CheckSpec[] {
   const keycloakUrl = env.KEYCLOAK_URL ?? process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'
   const gatewayUrl = env.GATEWAY_URL ?? process.env.GATEWAY_URL ?? 'http://gateway:9080'
-  const s3Url = env.S3_URL ?? process.env.S3_URL ?? 'http://storage:8333'
+  const s3Url = env.S3_URL ?? process.env.S3_URL ?? `${gatewayUrl}/storage`
   const provider = String(env.LLM_PROVIDER ?? process.env.LLM_PROVIDER ?? 'ollama').toLowerCase()
   const llmUrl = env.LLM_URL ?? process.env.LLM_URL ?? 'http://ollama:11434/v1'
   const rawModel = String(env.LLM_MODEL ?? process.env.LLM_MODEL ?? 'qwen3:4b-instruct')
@@ -141,7 +141,9 @@ export function createChecks({
       return { ok: true, note: formatEngineNote(eng) }
     },
     storage: async ({ signal }) => {
-      const res = await fetchFn(`${s3Url}/`, { method: 'HEAD', signal })
+      // Through the gateway with the service token: a 401/403 there is a gateway fault, not a healthy store.
+      const res = await fetchFn(`${s3Url}/`, { method: 'HEAD', headers: { Authorization: `Bearer ${await bffToken()}` }, signal })
+      if (res.status === 401 || res.status === 403) return { ok: false, note: 'Cổng trả mã trạng thái bất thường' }
       return res.status < 500
         ? { ok: true }
         : { ok: false, note: 'Lưu trữ tệp báo lỗi máy chủ' }

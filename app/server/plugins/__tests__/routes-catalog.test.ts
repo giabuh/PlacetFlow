@@ -132,6 +132,38 @@ test('an offline bundle is imported and installed without any network', async (t
   assert.equal(bad.statusCode, 400)
 })
 
+test('an offline bundle the scanner flags is refused and nothing is imported', async (t) => {
+  const h = await harness(t, { extra: {} })
+  const { createServer } = await import('node:net')
+  const s = createServer((sock) => sock.on('data', (d) => { if (d.subarray(-4).equals(Buffer.alloc(4))) sock.end('stream: Fake.Sig FOUND\0') }))
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
+  process.env.SCAN_URL = `tcp://127.0.0.1:${(s.address() as { port: number }).port}`
+  t.after(() => { s.close(); delete process.env.SCAN_URL })
+  const before = JSON.stringify(await h.catalog.catalogs())
+  const index = makeIndex({ [P]: withImage })
+  const res = await h.call('POST', '/api/admin/plugins/catalog/import', { index, signature: key.sign(Buffer.from(index)), manifests: { [P]: withImage } })
+  assert.equal(res.statusCode, 422)
+  assert.equal(JSON.stringify(await h.catalog.catalogs()), before)
+})
+
+test('a bundle string with a backslash is scanned as written, not only in its escaped JSON form', async (t) => {
+  const h = await harness(t, { extra: {} })
+  const { createServer } = await import('node:net')
+  const needle = 'X5O!P%@AP[4\\PZX'
+  const s = createServer((sock) => {
+    const got: Buffer[] = []
+    sock.on('data', (d) => {
+      got.push(d)
+      if (d.subarray(-4).equals(Buffer.alloc(4))) sock.end(Buffer.concat(got).includes(needle) ? 'stream: Fake.Sig FOUND\0' : 'stream: OK\0')
+    })
+  })
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
+  process.env.SCAN_URL = `tcp://127.0.0.1:${(s.address() as { port: number }).port}`
+  t.after(() => { s.close(); delete process.env.SCAN_URL })
+  const res = await h.call('POST', '/api/admin/plugins/catalog/import', { index: needle, signature: 'x', manifests: {} })
+  assert.equal(res.statusCode, 422)
+})
+
 const installed = (over: Partial<PluginRow> = {}): Partial<PluginRow> => ({ id: 'mst-check', version: '1.0.0', manifest: JSON.parse(MST), enabled: false, ...over })
 
 test('uninstall: 409 while enabled or used (with usedBy), 502 and the row stays when Keycloak fails, ok removes client and hides the row', async (t) => {

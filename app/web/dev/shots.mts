@@ -923,6 +923,22 @@ try {
     report(!(await go(svPage, '?as=sv', ['operations'])), 'bản đồ vận hành: sv mở #/van-hanh bị chuyển về cổng ứng dụng')
     await svPage.close()
   }
+  // The device page (Thiết bị / Bản sao số, server/ot), at the three widths of its task: with readings (the breaching metric
+  // open with its history and linked request) and the install with no simulator (?empty=1).
+  if (want('thiet-bi')) {
+    for (const w of [375, 768, 1280]) {
+      for (const [flag, name] of [['', 'thiet-bi'], ['&empty=1', 'thiet-bi-trong']]) {
+        const page = await newPage(browser, { viewport: { width: w, height: 900 } })
+        report(await go(page, `?as=lead${flag}`, ['thietBi']), `lead/${name}/${w}: mở #/thiet-bi`)
+        await shoot(page, `lead-${name}-${w}`, `lead/${name}/${w}`)
+        report(flag
+          ? (await page.getByText('Chưa có số liệu cảm biến').count()) === 1
+          : (await page.getByRole('link', { name: /Sửa điều hòa Phòng máy chủ/ }).count()) === 1,
+        `lead/${name}/${w}: ${flag ? 'trang trống khi chưa có số liệu' : 'chỉ số vượt ngưỡng mở sẵn, có đề nghị liên kết'}`)
+        await page.close()
+      }
+    }
+  }
 } finally {
   await browser.close()
 }

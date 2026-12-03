@@ -201,9 +201,18 @@ Máy chủ phải có địa chỉ HTTPS công khai thì claude.ai và ChatGPT m
 
 **Ngắt kết nối.** Mở **Tài khoản của tôi** (Keycloak) › **Applications** (Ứng dụng) và gỡ "Trợ lý AI (Claude, ChatGPT)". Quyền đã cấp mất ngay; muốn nối lại thì đăng nhập và đồng ý lại. Quản trị hệ thống cũng gỡ được trong bảng điều khiển Keycloak.
 
+## Thiết bị và bản sao số (Ban Giám đốc, quản trị quy trình)
+
+Bật bằng profile `noi` và `OT_INGEST_SECRET` trong `.env` (cách bật: [ARCHITECTURE.md](ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv)); chỉ có số liệu ở doanh nghiệp mẫu. Mở **Đồ thị tổ chức › Thiết bị · Bản sao số** (`#/thiet-bi`). Người khác vào trang này nhận 403.
+
+- Mỗi thiết bị là một thẻ (ví dụ Kho hàng trung tâm, Phòng máy chủ), mỗi chỉ số có đường số liệu nhỏ, ngưỡng và nhãn **Trong ngưỡng** hay **Vượt ngưỡng**. Nhãn **Đang nhận trực tiếp** cho biết trang đang nghe số liệu mới.
+- Bấm một chỉ số để mở biểu đồ lịch sử (tối đa 60 điểm gần nhất) kèm nhỏ nhất, lớn nhất, ngưỡng và lần đọc cuối.
+- Khi một chỉ số vượt ngưỡng liên tiếp, hệ thống mở **một** đề nghị trong quy trình thường, kèm tệp bằng chứng (các lần đọc gần nhất); trang hiện liên kết tới đề nghị đó. Vượt tiếp thì cập nhật cùng đề nghị, không mở thêm.
+- Thiết bị và ngưỡng hiện là dòng dữ liệu thêm bằng SQL, chưa có màn hình quản trị ([LIMITATIONS.md](LIMITATIONS.md)). Số liệu giữ 7 ngày.
+
 ## Tài khoản thử
 
-Danh sách tài khoản của bản demo và cách lấy mật khẩu: [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md).
+Danh sách tài khoản của bản demo và cách lấy mật khẩu: [DEVELOPMENT_SETUP.md](DEVELOPMENT_SETUP.md). Bản trực tuyến chỉ công khai `nv.mkt` (người gửi) và `giamdoc` (người duyệt); mật khẩu và việc dữ liệu có thể đặt lại: [JUDGING_GUIDE.md](guides/JUDGING_GUIDE.md#tài-khoản-dùng-thử-trên-bản-trực-tuyến).
 
 ## Đưa dữ liệu của phòng vào (trưởng đơn vị)
 

@@ -392,7 +392,7 @@ function createP2Platform({ initialBudget = 17_100_000, headFault = null, issueR
       const parsed = new URL(String(url))
       const pathname = decodeURIComponent(parsed.pathname)
       if (pathname.endsWith('/token')) return Response.json({ access_token: 'svc-tok', expires_in: 300 })
-      if (pathname.startsWith('/attachments/documents/')) {
+      if (pathname.startsWith('/storage/attachments/documents/')) {
         state.filePuts++
         return new Response(null, { status: 200 })
       }

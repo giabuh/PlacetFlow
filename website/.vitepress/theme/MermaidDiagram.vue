@@ -25,6 +25,7 @@ async function renderDiagram() {
   try {
     const mermaid = await loadMermaid()
     if (!mermaid) return
+    await document.fonts.load('13px "Be Vietnam Pro"').catch(() => {})
     const dark = document.documentElement.classList.contains('dark')
     mermaid.initialize({
       startOnLoad: false,
@@ -42,10 +43,10 @@ async function renderDiagram() {
             fontSize: '13px',
           }
         : {
-            primaryColor: '#eff6ff',
+            primaryColor: '#ffffff',
             primaryTextColor: '#0f172a',
             primaryBorderColor: '#2563eb',
-            lineColor: '#475569',
+            lineColor: '#94a3b8',
             secondaryColor: '#f8fafc',
             tertiaryColor: '#eef4ff',
             clusterBkg: '#f8fafc',
@@ -87,8 +88,13 @@ onBeforeUnmount(() => {
   margin: 22px 0;
   padding: 20px;
   border-radius: 12px;
-  border: 1.5px solid var(--vp-c-divider);
-  background: var(--vp-c-bg-soft);
+  border: 1px solid var(--vp-c-divider);
+  /* same ledger grid as the landing hero, so diagrams read as part of PlacetFlow */
+  background-color: var(--vp-c-bg);
+  background-image:
+    linear-gradient(90deg, var(--pf-ledger-line) 1px, transparent 1px),
+    linear-gradient(var(--pf-ledger-line) 1px, transparent 1px);
+  background-size: 24px 24px;
   overflow-x: auto;
 }
 
@@ -101,6 +107,11 @@ onBeforeUnmount(() => {
 .pf-mermaid-svg :deep(svg) {
   max-width: 100%;
   height: auto;
+}
+
+.pf-mermaid-svg :deep(.node rect) {
+  rx: 10px;
+  ry: 10px;
 }
 
 .pf-mermaid-svg :deep(p),

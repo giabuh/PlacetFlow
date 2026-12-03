@@ -93,7 +93,7 @@ function mockIssuing(t: TestContext, head: unknown, seen: MockIssuingSeen = {}):
       seen.head = { search: decodeURIComponent(parsed.search), method: opts!.method ?? 'GET', authorization: (opts!.headers as Record<string, string>).Authorization }
       return head instanceof Response ? head : Response.json(head)
     }
-    if (u.pathname === '/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
+    if (u.pathname === '/storage/attachments/f1/bao-gia.pdf') return new Response('%PDF-quote')
     if (u.pathname === '/data/documents') {
       const m = decodeURIComponent(parsed.search).match(/id=eq\.([^&]+)/)
       return Response.json(m && seen.docsById?.[m[1]] ? [seen.docsById[m[1]]] : seen.docRows ?? [])
@@ -109,7 +109,7 @@ function mockIssuing(t: TestContext, head: unknown, seen: MockIssuingSeen = {}):
       if (seen.docsById) seen.docsById[outId] = { process_instance_id: 'pi-1', metadata: seen.reissued!.metadata as Record<string, unknown>, replaces: seen.reissued!.replaces as string }
       return Response.json(outId)
     }
-    if (u.pathname.startsWith('/attachments/documents/')) { seen.filePut = true; return new Response(null, { status: 200 }) }
+    if (u.pathname.startsWith('/storage/attachments/documents/')) { seen.filePut = true; return new Response(null, { status: 200 }) }
     if (u.pathname === '/data/rpc/issue_document') { seen.ledger = JSON.parse(opts!.body as string).p; return Response.json(seen.ledger!.id) }
     if (u.pathname === '/data/can_bo') { seen.staffQuery = decodeURIComponent(parsed.search); return Response.json(seen.staff ?? []) }
     if (u.pathname === '/data/ns_don_vi') return Response.json([{ ma_dv: 'hcth', ten: 'Hành chính' }])
@@ -248,7 +248,7 @@ test('a nameless process is issued under its key: the record never gets a null p
     if (path === '/data/rpc/document_expiry') return Response.json('2026-12-31T16:59:59Z')
     if (path === '/data/document_events') return Response.json([])
     if (path === '/data/cau_hinh') return Response.json([])
-    if (path.startsWith('/attachments/documents/')) return new Response(null, { status: 200 })
+    if (path.startsWith('/storage/attachments/documents/')) return new Response(null, { status: 200 })
     if (path === '/data/rpc/issue_document') return Response.json(JSON.parse(opts!.body as string).p.id)
     assert.fail(`unexpected ${path}`)
   })

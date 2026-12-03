@@ -7,6 +7,7 @@ import type { FastifyInstance } from 'fastify'
 import type { AiRateLimit, Ctx } from '../index.ts'
 import type { AuthUser, gw as platformGw } from '../infra/platform.ts'
 import { HttpError } from '../errors.ts'
+import { screenUpload } from '../infra/scan.ts'
 import { isSystemAdmin } from '../system/status.ts'
 import { ADMIN_ROLE } from '../workflow/ownership.ts'
 import { isSystemProcess } from '../workflow/system.ts'
@@ -310,6 +311,7 @@ app.post('/api/lien-thong/tep/xem-truoc', FILE_BODY, async (req): Promise<TepPre
 
 app.post('/api/lien-thong/tep', FILE_BODY, async (req): Promise<TepUploadResponse> => {
   const body = (req.body as { slug?: unknown; ten?: unknown; don_vi?: unknown; csv?: unknown } | null | undefined) ?? {}
+  await screenUpload(Buffer.from(String(body.csv ?? '')), { name: String(body.slug ?? body.ten ?? 'tep.csv'), user: req.user.username, log: req.log })
   const added = await nguonNgoai.upload({ ...body, slug: body.slug ? slugParam(body.slug) : null }, req.user, await unitsOf(await bffToken()))
   req.log.info({ view: added.view, rows: added.rows, so: added.so, by: req.user.username }, 'file source uploaded')
   return added

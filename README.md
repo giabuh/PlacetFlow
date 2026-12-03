@@ -65,6 +65,14 @@ AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, kh
 
 ## Ảnh màn hình
 
+**Tài khoản dùng thử trên bản trực tuyến** (chỉ ba tài khoản công khai, không có quyền quản trị: người gửi, trưởng phòng duyệt, Ban Giám đốc; dữ liệu có thể được đặt lại bất kỳ lúc nào):
+
+| Tài khoản | Vai trò | Mật khẩu |
+|---|---|---|
+| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | `placet@123` |
+| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | `placet@123` |
+| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
+
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm gợi ý của trợ lý và bảng tác động ngân sách"/>
   <br/>
@@ -112,17 +120,19 @@ PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **T�
 
 **Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Quản trị › Plugin** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, khung vẽ tự ẩn khối và chặn triển khai.
 
-Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0014](docs/adr/).
+Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0015](docs/adr/) · [4 nguyên lý thiết kế (i)–(iv) và cách bật từng profile](docs/ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv).
 
 ## Chạy nhanh
 
-**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22.18+. Kiểm máy trước bằng `./scripts/doctor.sh`.
+**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22.18+. Kiểm máy trước bằng `./scripts/doctor.sh`. Lần chạy đầu mất khoảng 10 phút (kéo image, dựng và nạp dữ liệu mẫu).
 
 ```bash
 git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
-./scripts/up.sh       # sinh .env, dựng từ mã nguồn Tầng 1 + Tầng 2, nạp doanh nghiệp mẫu
+./scripts/up.sh       # sinh .env, dựng từ mã nguồn Tầng 1 + Tầng 2, nạp doanh nghiệp mẫu (hỏi chọn 1/2/3: bấm Enter để lấy 1)
 ./scripts/smoke.sh    # kiểm dịch vụ lõi và quy tắc chặn zero-trust
 ```
+
+`up.sh` hỏi một câu chọn bản cài: **1** Demo doanh nghiệp (mặc định), **2** Demo trường học, **3** Bản sạch (chỉ tài khoản `quan.tri`). Cảnh báo "install scripts blocked" của `npm ci` khi dựng là bình thường, không ảnh hưởng kết quả.
 
 Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`).
 
@@ -156,7 +166,8 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 |---|---|---|
 | **Tầng 1 — Định danh & Cổng** | Keycloak 26, Apache APISIX 3.11 | SSO, passkey, kiểm JWT zero-trust, tách danh tính người / dịch vụ / plugin ([0001](docs/adr/0001-keycloak.md), [0002](docs/adr/0002-apisix.md)) |
 | **Tầng 1 — Dữ liệu & Tệp** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, RLS tận dòng, sổ cái SHA-256, S3 ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
-| **Tầng 1 — Quy trình & Chat** | Flowable 7.1, Mattermost 12.0.2 (`chat`) | BPMN 2.0 / DMN 1.3, external-worker cho plugin, nhắc việc ([0005](docs/adr/0005-flowable.md)) |
+| **Tầng 1 — Quy trình** | Flowable 7.1 | BPMN 2.0 / DMN 1.3, external-worker cho plugin ([0005](docs/adr/0005-flowable.md)) |
+| **Tầng 2 — Add-on tùy chọn** (`app/compose.yml`, mỗi cái một profile) | Mattermost 12.0.2 (`chat`), Node-RED 4.1 (`noi`), ClamAV 1.4 (`scan`), DuckDB 2.0.1 (`lake`), plugin ngoài lõi (`plugin-mst`) | Chat nhắc việc, nguồn cảm biến mô phỏng, quét mã độc tệp tải lên, kho Parquet cho lịch sử; mặc định không chạy cái nào |
 | **Tầng 2 — Ứng dụng & AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web, khung vẽ, BFF chạy `.ts`/`.mts` trực tiếp trên Node 22.18+, Hộp đen, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
 
 ## Cấu trúc thư mục & Lệnh thường dùng
@@ -169,7 +180,7 @@ PlacetFlow/
 ├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
 ├── website/           # Trang tài liệu VitePress (GitHub Pages)
 ├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mts, third-party.mts
-├── docs/              # Tài liệu, ADR (0001–0014), JSON Schema & OpenAPI (schema/)
+├── docs/              # Tài liệu, ADR (0001–0015), JSON Schema & OpenAPI (schema/)
 └── docker-compose.yml # Dựng Tầng 1 (app/compose.yml thêm Tầng 2)
 ```
 
@@ -186,11 +197,11 @@ docker compose down             # dừng hệ thống
 
 ## Mô hình AI
 
-Mặc định chạy **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2,5 GB lần đầu): không cần khóa API và không gửi dữ liệu ra ngoài. Chưa bật profile `ollama` thì tính năng AI báo "không khả dụng", luật DMN vẫn chạy bình thường. Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
+Mô hình **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2,5 GB lần đầu) là lựa chọn mặc định về cấu hình nhưng **container Ollama là tùy chọn, không bật sẵn**: bật bằng `COMPOSE_PROFILES=ollama`; khi đó không cần khóa API và không gửi dữ liệu ra ngoài. Chưa bật profile `ollama` thì tính năng AI báo "không khả dụng", luật DMN vẫn chạy bình thường. Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
 
 | Chế độ | Biến trong `.env` | Phạm vi |
 |---|---|---|
-| **Tại chỗ (mặc định)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Mọi tác vụ chạy trên máy chủ; thêm `COMPOSE_PROFILES=embed` + `EMBED_MODEL` cho `pgvector` nội bộ |
+| **Tại chỗ (tùy chọn, bật profile)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Mọi tác vụ chạy trên máy chủ; thêm `COMPOSE_PROFILES=embed` + `EMBED_MODEL=bge-m3` (MIT, ~1,2 GB) cho `pgvector` nội bộ |
 | **Haiku riêng cho Trợ lý web** | Giữ `LLM_PROVIDER=ollama`, thêm `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` (tùy chọn `WEB_ASSISTANT_ANTHROPIC_EFFORT`) | Chỉ Trợ lý web (hỏi đáp, soạn/sửa nháp, phân loại việc, soạn yêu cầu bổ sung) dùng Haiku; sàng lọc, AI vẽ, bản tin và Mattermost vẫn chạy Ollama. Bỏ trống `WEB_ASSISTANT_LLM_*` để kế thừa hệ thống |
 | **Dự phòng / toàn bộ Claude** | `LLM_FALLBACK=anthropic` (chỉ gọi khi Ollama lỗi, gắn nhãn **Dùng AI ngoài**) hoặc `LLM_PROVIDER=anthropic` | Gửi ngữ cảnh tới Anthropic ở các lượt dùng Claude |
 | **Chuẩn OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | OpenAI, Gemini, OpenRouter, Groq… (chưa có bộ số đo riêng) |
@@ -208,7 +219,6 @@ Những việc PlacetFlow chưa làm được hoặc chưa kiểm, nêu thẳng 
 - **Mức 3 của liên thông đang ở bản thử.** Gửi kết quả đã duyệt sang phần mềm của phòng (qua Node-RED, có ký số) đã chạy với phần mềm mẫu, chưa có plugin cho phần mềm kế toán thật.
 - **AI đo trên bộ câu của đội.** Các con số ở [Mô hình AI](#mô-hình-ai) đo trên bộ câu trong `app/eval/`, chưa trên dữ liệu của doanh nghiệp thật. AI tại chỗ trên máy yếu chậm hơn: soạn một đề nghị mất khoảng 10 giây, vẽ một quy trình khoảng 20 giây.
 - **Dữ liệu mẫu là một công ty giả định.** PlacetFlow chưa chạy ở doanh nghiệp thật.
-- **Mô hình nhúng tùy chọn chưa theo giấy phép OSI.** Profile `embed` mặc định tải `embeddinggemma` (điều khoản Gemma); đổi được qua biến `EMBED_MODEL`. Mô hình trả lời `qwen3:4b-instruct` theo Apache-2.0.
 - **Chưa có ứng dụng di động gốc.** Trên Windows, chạy qua Git Bash hoặc WSL2.
 
 Hướng đi tiếp: [ROADMAP.md](ROADMAP.md).
@@ -242,8 +252,9 @@ Trang tài liệu có ô tìm kiếm: **<https://giabuh.github.io/PlacetFlow/>**
 <summary><b>Mã nguồn theo Apache License 2.0. Bấm để xem giấy phép của thành phần, mô hình AI, font và icon.</b></summary>
 
 - **Mã nguồn của đội:** [Apache License 2.0](LICENSE), tuân thủ [REUSE 3.3](REUSE.toml); văn bản từng giấy phép ở [LICENSES/](LICENSES/).
-- **Thành phần Tầng 1** (dùng qua image Docker chính thức, không sửa mã thượng nguồn): Keycloak, Apache APISIX, Flowable, SeaweedFS, Node-RED (Apache-2.0); PostgREST (MIT); PostgreSQL (PostgreSQL License).
-- **Mô hình AI:** Ollama (MIT) chạy `qwen3:4b-instruct` (Apache-2.0). Mô hình nhúng tùy chọn `embeddinggemma` theo điều khoản Gemma, xem [Giới hạn đã biết](#giới-hạn-đã-biết).
+- **Thành phần Tầng 1** (dùng qua image Docker chính thức, không sửa mã thượng nguồn): Keycloak, Apache APISIX, Flowable, SeaweedFS (Apache-2.0); PostgREST (MIT); PostgreSQL (PostgreSQL License).
+- **Add-on tùy chọn của Tầng 2** (mỗi cái một profile, image chính thức, không sửa): Node-RED (Apache-2.0), Mattermost Team Edition (bản dựng MIT), ClamAV (GPL-2.0, chạy như dịch vụ riêng), DuckDB (MIT).
+- **Mô hình AI:** Ollama (MIT) chạy `qwen3:4b-instruct` (Apache-2.0). Mô hình nhúng tùy chọn `bge-m3` (MIT).
 - **Phần chép ngoài:** `CC-BY-4.0` ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)), `OFL-1.1` (font Inter, Be Vietnam Pro), `ISC` (icon Lucide).
 - **Thư viện npm và image Docker**, kèm phiên bản và giấy phép: [NOTICE](NOTICE) · [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) (sinh tự động, CI kiểm).
 

@@ -7,14 +7,14 @@ The initial platform foundation comes from the mentor's reference repository
 olp-2026-os (GitHub: anhnguyen888/olp-2026-os), licensed under Apache-2.0.
 
 Third-party platform services (Keycloak, Apache APISIX, PostgreSQL, PostgREST,
-SeaweedFS, Flowable REST, Ollama, Node-RED, and Mattermost Team Edition when the
-chat profile is on) run from their official container images and are not bundled
-in source form.
+SeaweedFS, Flowable REST, Ollama, Node-RED, ClamAV, and Mattermost Team Edition
+when the chat profile is on) run from their official container images and are not
+bundled in source form.
 
 Mattermost Team Edition: PlacetFlow runs the official compiled Team Edition image
 (mattermost/mattermost-team-edition:12.0.2), which Mattermost releases under the
 MIT license; the Mattermost server source code is licensed under AGPL-3.0.
-PlacetFlow does not modify, rebuild or redistribute Mattermost code or its logo;
+PlacetFlow does not modify, rebuild or redistribute Mattermost code;
 it only sets configuration through environment variables and the REST API (the
 site name "PlacetFlow Chat").
 
@@ -27,7 +27,11 @@ Danh sách đủ các thư viện npm (kể cả gói phụ thuộc gián tiếp
 
 Dữ liệu icon trong `app/web/src/layout/NavIcon.vue`, `app/web/src/ui/file-kind.ts`, `app/web/src/features/landing/landing.html` và sơ đồ `docs/design/so-do-kien-truc.svg` lấy từ Lucide (https://lucide.dev), giấy phép ISC (LICENSES/ISC.txt). Theo giấy phép của Lucide: bản quyền một phần thuộc Cole Bemis 2013-2022, thuộc dự án Feather (MIT); phần còn lại thuộc Lucide Contributors 2022. Các tệp này khai `Apache-2.0 AND ISC` trong header.
 
-Mẫu giao diện đăng nhập `platform/keycloak/themes/placetflow/login/login-oauth-grant.ftl` chép từ `login-oauth-grant.ftl` của theme `keycloak.v2` trong Keycloak 26.0 (bản quyền Red Hat, Inc. và các cộng tác viên, giấy phép Apache-2.0), chỉ sửa một chỗ: thêm liên kết đăng xuất để đổi tài khoản (`kc-oauth-switch`). Header của tệp ghi rõ nguồn và chỗ sửa. Theme `placetflow` kế thừa `keycloak.v2` qua `theme.properties`.
+Dịch vụ tùy chọn bổ sung (mỗi dịch vụ một profile compose, mặc định không chạy):
+- ClamAV 1.4 (image chính thức `clamav/clamav:1.4`, https://github.com/Cisco-Talos/clamav), giấy phép GPL-2.0: chạy nguyên bản như một dịch vụ riêng (profile `scan`), PlacetFlow chỉ nói chuyện với nó qua giao thức mạng clamd và không liên kết hay nhúng mã của nó.
+- DuckDB 2.0.1 (bản phát hành chính thức https://github.com/duckdb/duckdb/releases/tag/v2.0.1, giấy phép MIT) cùng hai phần mở rộng `postgres` và `httpfs` (MIT, https://extensions.duckdb.org) trong image dựng từ `platform/lake/Dockerfile` (nền `debian:12-slim`, kèm `ca-certificates` và `curl`), chạy không sửa đổi (profile `lake`). Tệp nhị phân được kiểm SHA-256 lúc dựng; hai phần mở rộng do DuckDB ký, không ghim băm.
+
+Nhãn hiệu: các biểu trưng trong `website/.vitepress/theme/home/icons/` (Keycloak, Mattermost, Model Context Protocol, Node-RED, Ollama, PostgreSQL, JSON-LD) là nhãn hiệu của chủ sở hữu tương ứng, chỉ dùng để chỉ ra thành phần PlacetFlow tích hợp, không hàm ý được bảo trợ hay chứng thực, và không nằm trong giấy phép Apache-2.0 của dự án; nguồn từng tệp ghi ở `icons-credits.json` cùng thư mục.
 
 Fonts:
 Giao diện dùng các font Inter (gói `@fontsource-variable/inter`, bản quyền The Inter Project Authors), Be Vietnam Pro (gói `@fontsource/be-vietnam-pro`, bản quyền 2021 The Be Vietnam Pro Project Authors) và Plus Jakarta Sans (gói `@fontsource-variable/plus-jakarta-sans`, bản quyền 2020 The Plus Jakarta Sans Project Authors), cùng giấy phép SIL OFL-1.1 (LICENSES/OFL-1.1.txt). Các font này cài qua npm và được Vite đóng vào bản build; không nằm trong kho mã nguồn và không tải từ máy chủ ngoài lúc chạy.
@@ -39,5 +43,5 @@ Giấy PDF nhúng font Noto Serif (Regular, Bold), giấy phép SIL OFL-1.1 (OSI
 Mô hình AI:
 Trọng số mô hình không nằm trong kho mã nguồn và bản phát hành. Các dịch vụ `ollama-pull` và `ollama-pull-embed` (`app/compose.yml`) tải chúng từ thư viện Ollama về máy người cài khi bật profile tương ứng; người cài chịu điều khoản của từng mô hình.
 - `qwen3:4b-instruct` (Qwen3 4B Instruct, đội Qwen của Alibaba Cloud), giấy phép Apache-2.0: mô hình ngôn ngữ mặc định của profile `ollama`.
-- `embeddinggemma` (EmbeddingGemma của Google), theo Gemma Terms of Use (https://ai.google.dev/gemma/terms), không phải giấy phép OSI: `ollama-pull-embed` tải nó khi bật profile `ollama` hoặc `embed` mà chưa đặt `EMBED_MODEL`; ứng dụng chỉ dùng tìm kiếm ngữ nghĩa khi `EMBED_MODEL` được đặt. Muốn mọi thành phần đều nguồn mở, đặt `EMBED_MODEL` sang một mô hình embedding có giấy phép OSI.
+- `bge-m3` (BGE-M3 của BAAI, https://huggingface.co/BAAI/bge-m3, qua https://ollama.com/library/bge-m3, khoảng 1,2 GB), giấy phép MIT: mô hình nhúng mặc định, `ollama-pull-embed` tải nó khi bật profile `ollama` hoặc `embed`; ứng dụng chỉ dùng tìm kiếm ngữ nghĩa khi `EMBED_MODEL` được đặt (`.env.example` gợi ý `EMBED_MODEL=bge-m3`). `embeddinggemma` (Google, Gemma Terms of Use, không phải giấy phép OSI) chỉ được tải khi người cài tự đặt `EMBED_MODEL=embeddinggemma`.
 - Claude (Anthropic) và các dịch vụ theo chuẩn OpenAI là dịch vụ ngoài, chỉ được gọi khi người cài tự bật bằng khóa API của mình.

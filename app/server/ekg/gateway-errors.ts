@@ -11,6 +11,7 @@ export async function orDown<T>(down: string, fn: () => Promise<T> | T, bad?: st
     return await fn()
   } catch (e) {
     if (e instanceof HttpError && e.status < 500 && !e.detail) throw e
+    if (e instanceof HttpError && e.status === 429) throw e // the gateway's rate limit (gw): "busy, try again" says more than down
     if (bad && badInput(e)) throw new HttpError(400, bad)
     throw Object.assign(new HttpError(502, down), { detail: (e as { detail?: unknown; message?: string }).detail ?? (e as { message?: string }).message })
   }
