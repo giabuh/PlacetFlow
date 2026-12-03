@@ -69,6 +69,8 @@ services:
       # Malware scan of uploads with the scan profile (SCAN_URL=tcp://clamav:3310); empty = off. No depends_on: clamav is opt-in.
       SCAN_URL: ${SCAN_URL:-}
       SCAN_FAIL: ${SCAN_FAIL:-closed}
+      # Signed sensor ingest (POST /ot/chi-so); empty = door closed (404).
+      OT_INGEST_SECRET: ${OT_INGEST_SECRET:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
@@ -189,6 +191,7 @@ services:
     image: nodered/node-red:4.1
     environment:
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      OT_INGEST_SECRET: ${OT_INGEST_SECRET:-}
     volumes:
       - nrdata:/data
       - ./platform/node-red/flows.json:/data/flows.json:ro

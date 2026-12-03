@@ -36,6 +36,7 @@ import Passkey from './features/account/Passkey.vue'
 import HopDen from './features/ekg/HopDen.vue'
 import BanSao from './features/ban-sao/BanSao.vue'
 import XemTep from './features/ban-sao/XemTep.vue'
+import ThietBi from './features/ot/ThietBi.vue'
 import QuyChe from './features/quy-che/QuyChe.vue'
 // Vue Flow and dagre load only when the canvas opens.
 const Canvas = defineAsyncComponent(() => import('./features/canvas/Canvas.vue'))
@@ -216,6 +217,8 @@ const allowed = computed(() => {
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
   if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
+  // The device page reads with the service token behind the twin's guard (server/ot/routes.ts).
+  if (route.value.name === 'thietBi') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // A record is open to any signed-in user; the server answers 404 unless they decided it, lead, or administer its process.
   if (route.value.name === 'hopDen') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   if (route.value.name === 'overview') return shown('overview', navCtx.value)
@@ -302,6 +305,7 @@ onBeforeUnmount(() => {
     <XacNhan v-if="route.name === 'xacNhan'" :id="route.params.id" :busy="busy" />
     <BanSao v-if="route.name === 'banSao' && allowed" :busy="busy" />
     <XemTep v-if="route.name === 'xemTep' && allowed" :busy="busy" />
+    <ThietBi v-if="route.name === 'thietBi' && allowed" :busy="busy" />
     <QuyChe v-if="route.name === 'quyChe' && allowed" :user-roles="roles" :busy="busy" />
     <BaiHoc v-if="route.name === 'insights' && allowed" :busy="busy" :username="user.username" />
     <Admin v-if="route.name === 'admin' && allowed" :username="user.username" :roles="roleCatalog" :busy="busy" />
