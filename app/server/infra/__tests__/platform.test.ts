@@ -28,7 +28,7 @@ test('getFile, putFile and ensureBucket call /storage on the gateway with the se
 })
 
 test('a key with a dot segment, in any spelling, never leaves the bucket and reads as missing', async () => {
-  for (const key of ['../data/x', 'a/..', '%2e%2e/data', 'a/%2E%2e%2Fdata', 'a\\..\\data', './a', 'a?b', 'a%23b', '%zz']) {
+  for (const key of ['../data/x', 'a/..', '%2e%2e/data', 'a/%2E%2e%2Fdata', 'a\\..\\data', './a', 'a?b', 'a%23b', '%zz', 'a/.\t./data', 'a/.\n./data', 'a/%09./x']) {
     await assert.rejects(getFile(key), (e: HttpError) => e.status === 404, key)
     await assert.rejects(putFile(key, 'x', 'text/plain'), (e: HttpError) => e.status === 404, key)
   }

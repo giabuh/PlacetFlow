@@ -187,8 +187,11 @@ const refused = (status: number): HttpError =>
 async function s3(key: string, init: RequestInit = {}): Promise<Response> {
   let plain: string
   try { plain = decodeURIComponent(key) } catch { plain = '..' }
-  if (/[?#]/.test(plain) || plain.split(/[\\/]/).some((s) => s === '.' || s === '..')) throw new HttpError(404, 'Không tìm thấy tệp')
-  const res = await fetch(`${S3}/${BUCKET}${key ? `/${key}` : ''}`, { ...init, headers: { ...init.headers as Record<string, string>, Authorization: `Bearer ${await bffToken()}` } })
+  const url = `${S3}/${BUCKET}${key ? `/${key}` : ''}`
+  // URL parsing drops tabs and newlines before it resolves dots (".\t." is ".."): also check where fetch would really go.
+  if (/[?#\x00-\x1f\x7f]/.test(plain) || plain.split(/[\\/]/).some((s) => s === '.' || s === '..')
+    || (key && !new URL(url).pathname.startsWith(`${new URL(`${S3}/${BUCKET}`).pathname}/`))) throw new HttpError(404, 'Không tìm thấy tệp')
+  const res = await fetch(url, { ...init, headers: { ...init.headers as Record<string, string>, Authorization: `Bearer ${await bffToken()}` } })
   if (res.status === 429 || res.status === 503) {
     await res.body?.cancel()
     throw Object.assign(refused(res.status), { detail: `${init.method ?? 'GET'} storage ${key.slice(0, 200)} -> ${res.status}` })
