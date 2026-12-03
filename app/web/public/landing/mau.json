@@ -1089,6 +1089,6 @@
   "m16": "Gói mẫu đi kèm repo là một công ty thương mại; gói cho trường làm theo đúng cấu trúc này.",
   "tabs": "\n        <button role=\"tab\" data-sector-btn=\"dn\" aria-selected=\"true\">Doanh nghiệp<span class=\"sector__live\" data-live=\"dn\" title=\"Đang chạy trên máy này\"></span></button>\n        <button role=\"tab\" data-sector-btn=\"truong\" aria-selected=\"false\">Trường học mẫu<span class=\"sector__live\" data-live=\"truong\" title=\"Đang chạy trên máy này\"></span></button>\n      ",
   "bat-dau-lead": "Đăng nhập đúng vai để thấy đúng màn hình của vai đó. Tài khoản thử chỉ có ở bản demo; mật khẩu là <code>DEMO_USER_PASSWORD</code> trong <code>.env</code>.",
-  "up": "<span class=\"m\">Chọn bộ mẫu:</span> 1) Doanh nghiệp  2) Trường học\n"
+  "up": "<span class=\"m\">Chọn bản cài:</span> 1) Demo doanh nghiệp  2) Demo trường học  3) Bản sạch\n"
  }
 }

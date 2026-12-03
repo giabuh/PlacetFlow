@@ -94,6 +94,7 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
     renderChips(); renderStats(); renderRoles(); renderProcTabs(); renderGraph(); resetChat()
     broken = false; renderLedger(); applyWords('mac-dinh', false)
     fillHero(0)
+    setTimeout(syncActiveChrome, 60)
   }
   $$('[data-sector-btn]').forEach((b) => b.addEventListener('click', () => setSector(b.dataset.sectorBtn!)))
 
@@ -184,6 +185,7 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
   const track = $('[data-flow-track]')
   const detail = $('[data-flow-detail]')
   const runBtn = $('[data-flow-run]')
+  runBtn.classList.add('btn--glow')
   function renderProcTabs() {
     const keys = S().processes
     $('[data-proc-tabs]').innerHTML = keys.map((k, i) => `<button role="tab" aria-selected="${i === 0}" data-proc="${k}">${esc(PF.processes[k].name)}</button>`).join('')
@@ -197,7 +199,7 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
   function setProc(key: string) {
     stopFlow(); proc = key; steps = stepsOf(key, PF.processes)
     track.innerHTML = steps.map((s, i) => `
-      <button class="node node--${s.kind}" data-step="${i}" aria-label="Bước ${i + 1}: ${esc(s.title)}">
+      <button class="node node--${s.kind}" style="--idx:${i}" data-step="${i}" aria-label="Bước ${i + 1}: ${esc(s.title)}">
         <span class="node__ic">${icon(s.icon)}</span>
         <span class="node__t">${esc(s.title)}</span>
         <span class="node__w">${esc(s.short)}</span>
@@ -247,6 +249,7 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
   }
   function stopFlow() { clearInterval(flowTimer!); flowTimer = null; runBtn.innerHTML = `${icon('play')}Chạy luồng` }
   runBtn.addEventListener('click', () => {
+    runBtn.classList.remove('btn--glow')
     if (flowTimer) return stopFlow()
     setStep(0)
     const label = () => { runBtn.innerHTML = `${icon('x')}Dừng · ${cur + 1}/${steps.length}` }
@@ -362,21 +365,48 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
   })
   $$('[data-graph]').forEach((b) => b.addEventListener('click', () => ({ trace, impact, reset: resetGraph })[b.dataset.graph as 'trace' | 'impact' | 'reset']()))
 
-  /* product tour */
-  const TOUR: [string, string, string, number, number][] = [
-    ['/landing/anh-tong-quan.png', '/#/tong-quan', 'Tổng quan của lãnh đạo', 1440, 894],
-    ['/landing/anh-duyet-ho-so.png', '/#/viec', 'Màn duyệt đề nghị với gợi ý của trợ lý', 1440, 900],
-    ['/landing/anh-khung-ve.png', '/#/khung-ve', 'Khung vẽ quy trình', 1168, 840],
-    ['/landing/anh-tro-ly.png', '/#/hoi-dap', 'Trợ lý trên màn hình Tổng quan', 1440, 894],
+  /* product tour: pinned 4-chapter scroll storytelling on desktop, compact tabs on mobile */
+  const TOUR_HOST = location.host || 'localhost:9080'
+  const TOUR_META: { path: string; cap: string }[] = [
+    { path: '/#/tong-quan', cap: 'Tổng quan của lãnh đạo · Số liệu 30 ngày & việc cần xử lý' },
+    { path: '/#/viec', cap: 'Duyệt có số liệu · Gợi ý trợ lý & tác động ngân sách trước khi ký' },
+    { path: '/#/khung-ve', cap: 'Khung vẽ quy trình · Mô tả tiếng Việt → BPMN/DMN chạy thử tại chỗ' },
+    { path: '/#/hoi-dap', cap: 'Trợ lý trên màn hình · Hỏi đáp theo quyền xem, kèm trích dẫn' },
   ]
-  const tourImg = $<HTMLImageElement>('[data-tour-img]')
-  $('[data-tour-tabs]').addEventListener('click', (e) => {
-    const b = (e.target as Element).closest<HTMLElement>('[data-tour]'); if (!b) return
-    $$('[data-tour]').forEach((x) => x.setAttribute('aria-selected', String(x === b)))
-    const [src, url, alt, w, h] = TOUR[Number(b.dataset.tour)]
-    tourImg.style.opacity = 0 as unknown as string
-    setTimeout(() => { tourImg.src = src; tourImg.alt = alt; tourImg.width = w; tourImg.height = h; $('[data-tour-url]').textContent = `localhost:9080${url}`; tourImg.style.opacity = 1 as unknown as string }, reduced ? 0 : 180)
+  const storyTourEl = $('[data-story-tour]')
+  const schapters = $$('[data-schapter]')
+  const shots = $$('[data-shot]')
+  const mobileTourBtns = $$('.tour__tabs--mobile [data-tour]')
+  const tourDots = $$('[data-tour-dots] button')
+  const tourUrlEl = $('[data-tour-url]')
+  const tourCapEl = $('[data-tour-caption]')
+  let activeTour = 0
+  function setTour(idx: number, scrollToChapter = false) {
+    const next = Math.max(0, Math.min(TOUR_META.length - 1, idx))
+    activeTour = next
+    schapters.forEach((el, i) => {
+      el.classList.toggle('is-active', i === next)
+      el.classList.toggle('is-past', i < next)
+    })
+    shots.forEach((slide, i) => slide.classList.toggle('is-on', i === next))
+    mobileTourBtns.forEach((b, i) => b.setAttribute('aria-selected', String(i === next)))
+    tourDots.forEach((d, i) => d.classList.toggle('is-on', i === next))
+    tourUrlEl.textContent = `${TOUR_HOST}${TOUR_META[next].path}`
+    tourCapEl.textContent = TOUR_META[next].cap
+    if (scrollToChapter && innerWidth > 960 && !reduced) {
+      const target = schapters[next]
+      const top = target.getBoundingClientRect().top + scrollY - innerHeight * (next === 3 ? 0.56 : 0.34)
+      window.scrollTo({ top, behavior: 'smooth' })
+    }
+  }
+  schapters.forEach((el, i) => {
+    el.addEventListener('click', () => setTour(i, true))
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setTour(i, true) } })
   })
+  mobileTourBtns.forEach((b) => b.addEventListener('click', () => setTour(Number(b.dataset.tour), false)))
+  tourDots.forEach((b) => b.addEventListener('click', () => setTour(Number(b.dataset.tour), true)))
+  $$('[data-tour-step]').forEach((b) => b.addEventListener('click', () => setTour((activeTour + Number(b.dataset.tourStep) + TOUR_META.length) % TOUR_META.length, true)))
+  setTour(0, false)
 
   /* ledger demo */
   const chain = $('[data-chain]')
@@ -457,12 +487,85 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
     if (b.dataset.viewBtn !== 'steps') stopFlow()
   }))
 
-  /* phones: the sector bar under the header slides away while scrolling down */
+  /* scroll choreography: hairline progress, sliding nav pill, subtle depth, pinned story chapters */
+  const ACCENT_MAP: Record<string, [string, string, string]> = {
+    blue: ['var(--blue)', 'var(--blue-deep)', 'var(--blue-tint)'],
+    sky: ['var(--brand-500)', 'var(--blue-deep)', 'var(--sky-tint)'],
+    green: ['var(--green)', 'var(--green)', 'var(--green-tint)'],
+    violet: ['var(--violet)', 'var(--violet)', 'var(--violet-tint)'],
+    gold: ['var(--gold-500)', 'var(--gold-text)', 'var(--gold-50)'],
+  }
+  const headerEl = $('#top')
+  const scrollBar = $('[data-scroll-bar]')
+  const navPill = $('[data-nav-pill]')
+  const navLinks = $$('[data-nav]')
+  const heroStage = $('[data-hero-stage]')
+  const scrollCue = $('[data-scroll-cue]')
+  const problemBox = $('[data-problem-scrub]')
+  const chapters = $$('[data-chapter]')
   let lastY = scrollY
-  addEventListener('scroll', () => {
+
+  function positionNavPill(activeId: string | undefined) {
+    const target = navLinks.find((a) => a.dataset.nav === activeId)
+    navLinks.forEach((a) => a.classList.toggle('is-active', a === target))
+    if (!target || innerWidth <= 1180) { navPill.classList.remove('is-shown'); return }
+    navPill.style.width = `${target.offsetWidth}px`
+    navPill.style.transform = `translate3d(${target.offsetLeft}px, -50%, 0)`
+    navPill.classList.add('is-shown')
+  }
+
+  function syncActiveChrome() {
+    if (!document.contains(headerEl)) return
     const y = scrollY
     if (Math.abs(y - lastY) > 6) { html.classList.toggle('is-down', y > lastY && y > 160); lastY = y }
-  }, { passive: true })
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight)
+    const pct = Math.min(1, Math.max(0, y / maxScroll))
+    scrollBar.style.transform = `scaleX(${pct.toFixed(4)})`
+    headerEl.classList.toggle('is-scrolled', y > 12)
+    if (scrollCue) scrollCue.classList.toggle('is-gone', y > 90)
+
+    const probe = y + innerHeight * 0.36
+    let activeChapter = chapters[0]
+    for (const ch of chapters) {
+      if (ch.getBoundingClientRect().top + y <= probe) activeChapter = ch
+    }
+    if (activeChapter) {
+      const [acc, ink, tint] = ACCENT_MAP[activeChapter.dataset.acc || 'blue'] ?? ACCENT_MAP.blue
+      html.style.setProperty('--active-acc', acc)
+      html.style.setProperty('--active-acc-ink', ink)
+      html.style.setProperty('--active-acc-tint', tint)
+      positionNavPill(activeChapter.dataset.chapter)
+    }
+    if (reduced) return
+
+    if (heroStage) heroStage.style.setProperty('--hero-p', Math.min(1, Math.max(0, y / 560)).toFixed(3))
+    if (problemBox && problemBox.offsetParent !== null) {
+      const r = problemBox.getBoundingClientRect()
+      const pp = Math.min(1, Math.max(0, (innerHeight * 0.92 - r.top) / (innerHeight * 0.62)))
+      problemBox.style.setProperty('--p', pp.toFixed(3))
+    }
+    if (innerWidth > 960 && storyTourEl && schapters.length) {
+      const tr = storyTourEl.getBoundingClientRect()
+      const total = Math.max(1, tr.height - innerHeight * 0.42)
+      const progressed = Math.min(1, Math.max(0, (innerHeight * 0.24 - tr.top) / total))
+      const bestIdx = Math.min(schapters.length - 1, Math.floor(progressed * schapters.length))
+      schapters.forEach((el, i) => {
+        const segStart = i / schapters.length
+        const segLen = 1 / schapters.length
+        el.style.setProperty('--cp', Math.min(1, Math.max(0, (progressed - segStart) / segLen)).toFixed(3))
+      })
+      if (bestIdx !== activeTour) setTour(bestIdx, false)
+    }
+  }
+
+  let ticking = false
+  function onScroll() {
+    if (ticking) return
+    ticking = true
+    requestAnimationFrame(() => { syncActiveChrome(); ticking = false })
+  }
+  addEventListener('scroll', onScroll, { passive: true })
+  addEventListener('resize', onScroll, { passive: true })
 
   /* roles */
   function renderRoles() {
@@ -487,11 +590,26 @@ export async function showLanding(root: HTMLElement | null, { login }: { login: 
     setTimeout(() => { b.innerHTML = label }, 2000)
   }))
 
-  /* reveal on scroll */
-  const io = 'IntersectionObserver' in window && !reduced
-    ? new IntersectionObserver((entries) => entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('is-in'); io!.unobserve(en.target) } }), { threshold: .12 })
-    : null
-  $$('.reveal').forEach((el) => (io ? io.observe(el) : el.classList.add('is-in')))
+  /* reveal on scroll + arrival wake-ups */
+  if ('IntersectionObserver' in window && !reduced) {
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target) }
+    }), { threshold: 0.04, rootMargin: '0px 0px -6% 0px' })
+    $$('.reveal').forEach((el) => io.observe(el))
+
+    const wakeFlow = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) { track.classList.add('is-awake'); wakeFlow.disconnect() }
+    }, { threshold: 0.35 })
+    wakeFlow.observe(track)
+
+    const wakeChain = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) { chain.classList.add('is-scanned'); wakeChain.disconnect() }
+    }, { threshold: 0.45 })
+    wakeChain.observe(chain)
+  } else {
+    $$('.reveal').forEach((el) => el.classList.add('is-in'))
+  }
 
   setSector(sector)
+  syncActiveChrome()
 }
