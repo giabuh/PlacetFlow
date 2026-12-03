@@ -13,11 +13,12 @@ Tài liệu đối chiếu nhanh cho Hội đồng Chấm thi **Olympic Tin họ
 | **Giấy phép** | **Apache-2.0** (100% lõi chuẩn OSI, tuân thủ **REUSE 3.3**) |
 | **Tầng 1 (Headless Core)** | Keycloak 26 (SSO/Passkey), Apache APISIX (Zero-Trust Gateway), PostgreSQL 17 + PostgREST (RLS), SeaweedFS (S3), Flowable 7.1 (BPMN/DMN) |
 | **Tầng 2 (Ứng dụng H–P–D–I)** | Vẽ & chạy quy trình không viết mã, Đồ thị tổ chức EKG, **Tờ căn cứ quyết định** niêm phong **SHA-256 + QR**, AI sàng lọc *Human-in-the-loop* (mặc định Ollama tại chỗ) |
-| **Tầng 3 (Mở rộng cắm–rút)** | Gói ngành 0 dòng SQL (Doanh nghiệp / Trường đại học), Kho **PlacetFlow Hub** (20 plugin ký số Ed25519), Cổng **MCP 39 công cụ** |
+| **Bốn nguyên lý thiết kế (i)–(iv)** | Lõi mặc định cộng các profile tùy chọn: kho Parquet `lake`, cảm biến và bản sao số `noi`, quét mã độc `scan` ([ARCHITECTURE.md](../ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv)). Không bật thì cài mặc định không đổi |
+| **Tầng 3 (Mở rộng cắm–rút)** | Gói ngành 0 dòng SQL (Doanh nghiệp / Trường đại học), Kho **PlacetFlow Hub** (20 plugin ký số Ed25519 trên PlacetFlow Hub; thư mục `catalog/` trong kho mã chỉ chứa 2 plugin), Cổng **MCP 39 công cụ** |
 
 ![Màn hình duyệt hồ sơ kèm bảng Tác động nếu duyệt trên PlacetFlow](../design/anh-duyet-ho-so.png)
 
-> **Nguyên lý cốt lõi:** Mỗi quyết định duyệt đều tạo một **Tờ căn cứ** (*ai duyệt, theo Điều nào của quy chế, trên số liệu nào*) niêm phong trong sổ ghi chỉ thêm. Sổ chứng minh hồ sơ không bị sửa sau khi ký. Xem chi tiết: [Bốn nguyên lý kỹ thuật của đề](../ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề).
+> **Nguyên lý cốt lõi:** Mỗi quyết định duyệt một đề nghị chi, và mỗi bước đòi passkey, tạo một **Tờ căn cứ** (*ai duyệt, theo Điều nào của quy chế, trên số liệu nào*) niêm phong trong sổ ghi chỉ thêm; các quyết định khác không được niêm phong ([LIMITATIONS.md](../LIMITATIONS.md)). Sổ chứng minh hồ sơ không bị sửa sau khi ký. Xem chi tiết: [Bốn nguyên lý kỹ thuật của đề](../ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề).
 
 ---
 
@@ -33,7 +34,7 @@ Tài liệu đối chiếu nhanh cho Hội đồng Chấm thi **Olympic Tin họ
 
 ## 3. Khởi chạy 1 Lệnh (Quick Start)
 
-Chạy 3 lệnh sau tại thư mục gốc repository:
+Chạy 3 lệnh sau tại thư mục gốc repository. Lần đầu mất khoảng 10 phút; `./scripts/up.sh` hỏi chọn bản cài 1/2/3 (bấm Enter để lấy 1, doanh nghiệp mẫu); cảnh báo "install scripts blocked" của `npm ci` là bình thường:
 
 ```bash
 # 1. Kiểm tra máy: Docker, Compose, RAM, ổ đĩa, cổng, công cụ
@@ -50,7 +51,7 @@ Chạy 3 lệnh sau tại thư mục gốc repository:
 
 | Chế độ | Biến trong `.env` | Ghi chú |
 |---|---|---|
-| **A · Tại chỗ (mặc định)** | `COMPOSE_PROFILES=ollama` | Không cần API key, dữ liệu ở lại máy chủ (~2,5 GB lần đầu) |
+| **A · Tại chỗ (tùy chọn, bật profile)** | `COMPOSE_PROFILES=ollama` | Không cần API key, dữ liệu ở lại máy chủ (~2,5 GB lần đầu) |
 | **B · Claude** | `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY` | Gửi ngữ cảnh ra ngoài; có số đo holdout tại [Mô hình AI](../../README.md#mô-hình-ai) |
 | **C · Chuẩn OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | Dùng với ChatGPT, Gemini, OpenRouter… *(tắt hết AI thì luật DMN vẫn chạy đủ)* |
 
@@ -61,6 +62,17 @@ Chạy 3 lệnh sau tại thư mục gốc repository:
 | **Đổi bộ mẫu** | `./scripts/reset-demo.sh --goi mac-dinh` *(hoặc `--goi truong`)* | Lần đầu `./scripts/up.sh` hỏi chọn bộ Doanh nghiệp, Trường học hay bản sạch (`quan.tri`) |
 | **Cổng ứng dụng chung** | [http://localhost:9080](http://localhost:9080) | Web App, API APISIX & SSO Keycloak (`/auth`) |
 | **Quản trị Keycloak** | [http://127.0.0.1:8081/auth/admin](http://127.0.0.1:8081/auth/admin) | Chỉ mở cục bộ trên máy chủ |
+
+### Tài khoản dùng thử trên bản trực tuyến
+
+Bản trực tuyến [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) công khai đúng hai tài khoản, đủ đi Hồi 1 (gửi rồi duyệt, mở Hộp đen quyết định). Dữ liệu có thể được đặt lại bất kỳ lúc nào.
+
+| Tài khoản | Vai trò | Mật khẩu |
+|---|---|---|
+| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | DEMO_PASSWORD_TBD |
+| `giamdoc` | Ban Giám đốc (người duyệt, mở Hộp đen quyết định) | DEMO_PASSWORD_TBD |
+
+Các hồi cần quản trị (Hồi 2 đến 4) chạy trên bản tự cài (mật khẩu ở `DEMO_USER_PASSWORD` trong `.env`).
 
 ---
 

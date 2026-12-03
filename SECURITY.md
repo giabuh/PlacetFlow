@@ -19,7 +19,7 @@ Nên gửi kèm:
 - Các bước tái hiện chi tiết.
 - Mức độ ảnh hưởng và phiên bản/commit đã thử (`git rev-parse --short HEAD`).
 
-Đội phát triển phản hồi trong vòng 3 ngày làm việc và thông báo lại khi bản vá được phát hành.
+Đội phát triển phản hồi trong vòng 3 ngày làm việc và thông báo lại khi bản vá được phát hành. Câu hỏi chung về bảo mật (không phải lỗ hổng) đặt ở [GitHub Discussions](https://github.com/giabuh/PlacetFlow/discussions); kho không dùng địa chỉ e-mail liên hệ.
 
 ## Mô hình bảo vệ hiện có
 
@@ -38,4 +38,5 @@ Nên gửi kèm:
 
 - Dự án phục vụ cuộc thi OLP Phần mềm Nguồn mở 2026; mật khẩu mẫu sinh tự động bởi `./scripts/init-env.sh` và các tài khoản demo trong realm chỉ dùng cho môi trường thử nghiệm, không phải lỗ hổng.
 - Token của nguồn link CSV được lưu dạng rõ trong PostgreSQL (chỉ vai trò `app_service` đọc được). Link Google Sheets "Công bố lên web" công khai với bất kỳ ai có link: chỉ dùng cho dữ liệu không nhạy cảm.
-- SeaweedFS trong cấu hình demo dùng mạng nội bộ Docker; khi triển khai thực tế trên Internet cần bật xác thực S3 và TLS cho toàn bộ các điểm cuối.
+- SeaweedFS trong cấu hình demo dùng mạng nội bộ Docker: ứng dụng đi qua route `/storage` của cổng bằng token dịch vụ, nhưng cổng S3 `8333` vẫn không xác thực; khi triển khai thực tế trên Internet cần bật xác thực S3 và TLS cho toàn bộ các điểm cuối.
+- Quét mã độc tệp tải lên (profile `scan`) là tùy chọn, chỉ theo chữ ký và không phủ mọi đầu vào ([LIMITATIONS.md](docs/LIMITATIONS.md)).

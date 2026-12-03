@@ -52,7 +52,7 @@ Xóa hoặc để trống cả ba biến `WEB_ASSISTANT_LLM_PROVIDER`, `WEB_ASSI
 | Trợ lý web — hỏi đáp (`hoi-dap-plan`, `hoi-dap-answer`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Dữ liệu vẫn đọc theo quyền RLS của người hỏi; không dùng cache kết quả hỏi đáp |
 | Trợ lý web — soạn/sửa nháp (`chon_quy_trinh`, `draftForm`, `cap_nhat_nhap`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Chỉ tạo/cập nhật bản nháp; sửa 1 mục rõ ràng chạy bằng luật (0 AI); người dùng tự kiểm và bấm Gửi |
 | Trợ lý web — phân loại việc (`phan-loai.ts`) và soạn yêu cầu bổ sung (`soan-y-kien`) | **Anthropic (`WEB_ASSISTANT_LLM_*`)** | Gọi nội bộ `/api/tasks/:id/clarification` kèm token tiến trình không giả mạo được; vẫn kiểm quyền `allowedTask` + `isReview` |
-| Tìm kiếm ngữ nghĩa (`EMBED_MODEL`, `embeddinggemma`) | **Ollama tại chỗ (`EMBED_URL`)** | Vector hóa không gửi văn bản ra ngoài |
+| Tìm kiếm ngữ nghĩa (`EMBED_MODEL`, `bge-m3`) | **Ollama tại chỗ (`EMBED_URL`)** | Vector hóa không gửi văn bản ra ngoài |
 | Trợ lý trên Chat nội bộ (Mattermost `troLyChat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Tách khỏi cấu hình Trợ lý web |
 | Sàng lọc hồ sơ (`ai-screen`, `POST /api/agent/preflight`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | Toàn bộ chữ hồ sơ và chữ PDF ở lại máy chủ |
 | AI vẽ quy trình (`POST /api/admin/builder/suggest`) & gợi ý gói (`goi/de-xuat`) | **Hệ thống (`LLM_PROVIDER`, Ollama)** | `goi/de-xuat` có cache SHA-256 trong bộ nhớ (lần 2 trùng tệp = 0 lượt AI) |

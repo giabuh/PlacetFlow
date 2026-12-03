@@ -15,7 +15,7 @@ Thêm loại dòng `quyet-dinh` với `document_id` rỗng (ràng buộc: chỉ 
 
 - **Bảng riêng, không vào sổ:** không có chuỗi băm, sửa lén không để lại dấu vết.
 - **Cấp một văn bản cho mỗi quyết định:** từ chối và bổ sung không có văn bản, và sẽ làm sổ văn bản lẫn việc khác.
-- **Hàng đợi (outbox) để ghi đúng một lần:** xem hệ quả.
+- **Hàng đợi (outbox) để ghi đúng một lần:** đã làm sau ADR này, xem hệ quả.
 
 ## Giấy phép
 
@@ -23,7 +23,7 @@ Không thêm thành phần mới.
 
 ## Hệ quả
 
-- Quyết định không bao giờ bị chặn bởi hộp đen: ghi lỗi chỉ ghi nhật ký, nên có thể thiếu một bản ghi (không đúng một lần); chưa có outbox.
+- Quyết định không bao giờ bị chặn bởi hộp đen. Ghi qua outbox bền (`app/server/ekg/hop-den-outbox.ts`): bản niêm phong được ghi tạm xuống đĩa trước khi Flowable nhận quyết định, rồi thử lại và đối chiếu với lịch sử Flowable cho đến khi vào sổ; `api.ghi_hop_den` idempotent theo `task_id` nên mỗi quyết định có đúng một dòng. Bản tạm chỉ nằm trên đĩa cục bộ của `app`.
 - `api.kiem_hop_den` duyệt cả sổ mỗi lần gọi, như `verify_ledger`.
 - Cũng như ADR 0008, người có quyền quản trị CSDL vẫn viết lại được cả chuỗi lẫn nội dung; dòng `quyet-dinh` không có mốc in ra ngoài.
 

@@ -12,11 +12,13 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `alpine:3.22` | `app/Dockerfile` | MIT |
 | `apache/apisix:3.11.0-debian` | `docker-compose.yml` | Apache-2.0 |
 | `chrislusf/seaweedfs:3.80` | `docker-compose.yml` | Apache-2.0 |
+| `clamav/clamav:1.4` | `app/compose.yml` | GPL-2.0 (dịch vụ riêng, dùng nguyên bản) |
 | `curlimages/curl:8.11.1` | `docker-compose.yml` | curl |
+| `debian:12-slim` | `platform/lake/Dockerfile` | nhiều giấy phép nguồn mở (image chính thức Debian) |
 | `flowable/flowable-rest:7.1.0` | `docker-compose.yml` | Apache-2.0 |
-| `mattermost/mattermost-team-edition:12.0.2` | `docker-compose.yml` | MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0) |
+| `mattermost/mattermost-team-edition:12.0.2` | `app/compose.yml` | MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0) |
 | `node:22-alpine` | `app/Dockerfile` | MIT |
-| `nodered/node-red:4.1` | `docker-compose.yml` | Apache-2.0 |
+| `nodered/node-red:4.1` | `app/compose.yml` | Apache-2.0 |
 | `ollama/ollama:0.12.6` | `app/compose.yml` | MIT |
 | `pgvector/pgvector:pg17` | `docker-compose.yml` | PostgreSQL |
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |

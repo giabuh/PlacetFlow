@@ -23,6 +23,8 @@ const IMAGE_LICENSES: Record<string, string> = {
   'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0)',
   'nodered/node-red': 'Apache-2.0',
   'ollama/ollama': 'MIT',
+  'clamav/clamav': 'GPL-2.0 (dịch vụ riêng, dùng nguyên bản)',
+  debian: 'nhiều giấy phép nguồn mở (image chính thức Debian)',
   node: 'MIT',
   alpine: 'MIT',
 }
@@ -40,7 +42,9 @@ const images = new Map<string, string>()
 for (const file of ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.yml']) {
   for (const [, ref] of read(file).matchAll(/^\s*image:\s*(\S+)/gm)) images.set(ref, images.get(ref) ?? file)
 }
-for (const [, ref] of read('app/Dockerfile').matchAll(/^FROM\s+(\S+)/gm)) images.set(ref, images.get(ref) ?? 'app/Dockerfile')
+for (const dockerfile of ['app/Dockerfile', 'platform/lake/Dockerfile']) {
+  for (const [, ref] of read(dockerfile).matchAll(/^FROM\s+(\S+)/gm)) images.set(ref, images.get(ref) ?? dockerfile)
+}
 const imageLicense = (ref: string): string => IMAGE_LICENSES[ref.replace(/:[^/:]+$/, '')] ?? UNDECLARED
 
 const all = [...packages.values()]
