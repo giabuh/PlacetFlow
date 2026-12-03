@@ -23,6 +23,15 @@ test('pickRun picks the runs by their keywords', () => {
   assert.equal(pickRun('Nộp đề cương môn học', mau.sectors.truong.runs), 2)
 })
 
+test('pickRun drafts nothing for a question or an unrelated sentence', () => {
+  const dn = PF.sectors.dn.runs
+  assert.equal(pickRun('Mua 5 laptop 80 triệu thì ai duyệt?', dn), -1)
+  assert.equal(pickRun('Tạm ứng xong bao lâu phải hoàn', dn), -1)
+  assert.equal(pickRun('mua laptop được không', dn), -1)
+  assert.equal(pickRun('xin chào', dn), -1)
+  assert.equal(pickRun('Mua 2 máy in khoảng 10 triệu', dn), 0)
+})
+
 test('stepsOf resolves patched and replaced processes from their base', () => {
   const p = withSample(PF, mau).processes
   assert.equal(stepsOf('mua-sam', p).length, 9)

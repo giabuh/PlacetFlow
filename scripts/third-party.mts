@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Writes docs/THIRD_PARTY_LICENSES.md from app/, hub/ and website/ package-lock.json and the images the compose files and app/Dockerfile name.
+// Writes docs/THIRD_PARTY_NOTICES.md from app/, hub/ and website/ package-lock.json and the images the compose files and app/Dockerfile name.
 //   node scripts/third-party.mts           rewrite the file
 //   node scripts/third-party.mts --check   exit 1 when the file is not what this script writes (run by CI)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ type LockPkg = { version: string; license?: string; dev?: boolean }
 type PkgInfo = { name: string; version: string; license: string; dev: boolean }
 
 const at = (rel: string): URL => new URL(`../${rel}`, import.meta.url)
-const OUT = 'docs/THIRD_PARTY_LICENSES.md'
+const OUT = 'docs/THIRD_PARTY_NOTICES.md'
 const UNDECLARED = 'không khai báo'
 // Image licences, from each project's own repository. An image missing here is written as UNDECLARED and named on stderr.
 const IMAGE_LICENSES: Record<string, string> = {

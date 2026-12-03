@@ -133,10 +133,10 @@ Bộ mẫu trường đại học (`./scripts/init-env.sh --truong`, tài khoả
 | Hạng mục (điểm) | Xem ở | Lệnh hoặc tệp kiểm tra |
 |---|---|---|
 | Vòng bán kết: kho mã nguồn công khai (5) | Kho GitHub `giabuh/PlacetFlow` | `git log --oneline`; [README.md](../../README.md) |
-| Giấy phép OSI (10) | [LICENSE](../../LICENSE) (Apache-2.0), [NOTICE](../../NOTICE), [REUSE.toml](../../REUSE.toml), [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) | `node scripts/third-party.mts --check` |
+| Giấy phép OSI (10) | [LICENSE](../../LICENSE) (Apache-2.0), [NOTICE](../../NOTICE), [REUSE.toml](../../REUSE.toml), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | `node scripts/third-party.mts --check` |
 | Bản phát hành (5) | [CHANGELOG.md](../../CHANGELOG.md), thẻ phát hành trên GitHub | `git tag` |
 | Dựng từ mã nguồn (10) | Mục 3 của tài liệu này | `./scripts/up.sh`, rồi `./scripts/smoke.sh` |
-| Thư viện nguồn mở (10) | [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md), bảng Công nghệ trong [README.md](../../README.md) | `app/package.json`, `docker-compose.yml` |
+| Thư viện nguồn mở (10) | [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), bảng Công nghệ trong [README.md](../../README.md) | `app/package.json`, `docker-compose.yml` |
 | Tài liệu (10) | [Mục lục tài liệu](../README.md), [ARCHITECTURE.md](../ARCHITECTURE.md), [ADR](../adr/) | `npm --prefix app test` (`app/test/governance.test.ts` kiểm tra SPDX, liên kết & `API_REFERENCE.md`) |
 | Chung kết: độc đáo (10) | [PROBLEM.md](../PROBLEM.md), Hồi 1 và 2 ở trên | Hộp đen quyết định, Quy chế nối luật |
 | Chung kết: hoàn thiện (10) | Mục 5 bên dưới, [LIMITATIONS.md](../LIMITATIONS.md) | `npm --prefix app test`, `./scripts/e2e-doanh-nghiep.sh` |

@@ -64,7 +64,7 @@ import { withBase } from 'vitepress'
                 </a>
               </li>
               <li><a :href="withBase('/du-an/SECURITY')">Bảo mật</a></li>
-              <li><a :href="withBase('/THIRD_PARTY_LICENSES')">Giấy phép thứ ba</a></li>
+              <li><a :href="withBase('/THIRD_PARTY_NOTICES')">Giấy phép thứ ba</a></li>
             </ul>
           </nav>
         </div>
