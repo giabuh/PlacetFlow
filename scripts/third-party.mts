@@ -45,6 +45,13 @@ for (const file of ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.ym
 for (const dockerfile of ['app/Dockerfile', 'platform/lake/Dockerfile']) {
   for (const [, ref] of read(dockerfile).matchAll(/^FROM\s+(\S+)/gm)) images.set(ref, images.get(ref) ?? dockerfile)
 }
+// Components that are neither npm packages nor compose images: fetched by a Dockerfile or pulled by a model puller.
+const OTHER: [string, string, string, string][] = [
+  ['DuckDB (CLI)', '2.0.1', 'MIT', 'https://github.com/duckdb/duckdb/releases/tag/v2.0.1 (platform/lake/Dockerfile, SHA-256 pinned)'],
+  ['DuckDB extension postgres', '2.0.1', 'MIT', 'https://extensions.duckdb.org (platform/lake/Dockerfile)'],
+  ['DuckDB extension httpfs', '2.0.1', 'MIT', 'https://extensions.duckdb.org (platform/lake/Dockerfile)'],
+  ['bge-m3 (mô hình nhúng)', 'ollama latest', 'MIT', 'https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed)'],
+]
 const imageLicense = (ref: string): string => IMAGE_LICENSES[ref.replace(/:[^/:]+$/, '')] ?? UNDECLARED
 
 const all = [...packages.values()]
@@ -65,6 +72,12 @@ const text = [
   '| Image | Khai báo ở | Giấy phép |',
   '|---|---|---|',
   ...[...images].sort(by(([ref]) => ref)).map(([ref, file]) => `| \`${ref}\` | \`${file}\` | ${imageLicense(ref)} |`),
+  '',
+  '## Thành phần khác (không phải image hay gói npm)',
+  '',
+  '| Thành phần | Phiên bản | Giấy phép | Nguồn |',
+  '|---|---|---|---|',
+  ...OTHER.map(([n, v, l, o]) => `| ${n} | ${v} | ${l} | ${o} |`),
   '',
   `## Thư viện npm theo giấy phép (${all.length} gói)`,
   '',

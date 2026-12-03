@@ -24,6 +24,15 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |
 | `quay.io/keycloak/keycloak:26.0` | `docker-compose.yml` | Apache-2.0 |
 
+## Thành phần khác (không phải image hay gói npm)
+
+| Thành phần | Phiên bản | Giấy phép | Nguồn |
+|---|---|---|---|
+| DuckDB (CLI) | 2.0.1 | MIT | https://github.com/duckdb/duckdb/releases/tag/v2.0.1 (platform/lake/Dockerfile, SHA-256 pinned) |
+| DuckDB extension postgres | 2.0.1 | MIT | https://extensions.duckdb.org (platform/lake/Dockerfile) |
+| DuckDB extension httpfs | 2.0.1 | MIT | https://extensions.duckdb.org (platform/lake/Dockerfile) |
+| bge-m3 (mô hình nhúng) | ollama latest | MIT | https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed) |
+
 ## Thư viện npm theo giấy phép (648 gói)
 
 | Giấy phép | Số gói |

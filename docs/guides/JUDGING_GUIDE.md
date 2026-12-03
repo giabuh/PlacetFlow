@@ -12,7 +12,7 @@ Tài liệu đối chiếu nhanh cho Hội đồng Chấm thi **Olympic Tin họ
 | **Dự án & Chủ đề** | **PlacetFlow** — Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (**DX-OS Open-Core**, OLP 2026) |
 | **Giấy phép** | **Apache-2.0** (100% lõi chuẩn OSI, tuân thủ **REUSE 3.3**) |
 | **Tầng 1 (Headless Core)** | Keycloak 26 (SSO/Passkey), Apache APISIX (Zero-Trust Gateway), PostgreSQL 17 + PostgREST (RLS), SeaweedFS (S3), Flowable 7.1 (BPMN/DMN) |
-| **Tầng 2 (Ứng dụng H–P–D–I)** | Vẽ & chạy quy trình không viết mã, Đồ thị tổ chức EKG, **Tờ căn cứ quyết định** niêm phong **SHA-256 + QR**, AI sàng lọc *Human-in-the-loop* (mặc định Ollama tại chỗ) |
+| **Tầng 2 (Ứng dụng H–P–D–I)** | Vẽ & chạy quy trình không viết mã, Đồ thị tổ chức EKG, **Tờ căn cứ quyết định** niêm phong **SHA-256 + QR**, AI sàng lọc *Human-in-the-loop* (Ollama tại chỗ là tùy chọn, bật bằng profile `ollama`) |
 | **Bốn nguyên lý thiết kế (i)–(iv)** | Lõi mặc định cộng các profile tùy chọn: kho Parquet `lake`, cảm biến và bản sao số `noi`, quét mã độc `scan` ([ARCHITECTURE.md](../ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv)). Không bật thì cài mặc định không đổi |
 | **Tầng 3 (Mở rộng cắm–rút)** | Gói ngành 0 dòng SQL (Doanh nghiệp / Trường đại học), Kho **PlacetFlow Hub** (20 plugin ký số Ed25519 trên PlacetFlow Hub; thư mục `catalog/` trong kho mã chỉ chứa 2 plugin), Cổng **MCP 39 công cụ** |
 
@@ -65,12 +65,13 @@ Chạy 3 lệnh sau tại thư mục gốc repository. Lần đầu mất khoả
 
 ### Tài khoản dùng thử trên bản trực tuyến
 
-Bản trực tuyến [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) công khai đúng hai tài khoản, đủ đi Hồi 1 (gửi rồi duyệt, mở Hộp đen quyết định). Dữ liệu có thể được đặt lại bất kỳ lúc nào.
+Bản trực tuyến [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) công khai đúng ba tài khoản không có quyền quản trị, đủ đi Hồi 1 đúng như [DEMO_SCRIPT.md](../DEMO_SCRIPT.md): `nv.mkt` gửi, `tp.mkt` duyệt, `giamdoc` mở Hộp đen quyết định. Dữ liệu có thể được đặt lại bất kỳ lúc nào.
 
 | Tài khoản | Vai trò | Mật khẩu |
 |---|---|---|
 | `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | DEMO_PASSWORD_TBD |
-| `giamdoc` | Ban Giám đốc (người duyệt, mở Hộp đen quyết định) | DEMO_PASSWORD_TBD |
+| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | DEMO_PASSWORD_TBD |
+| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | DEMO_PASSWORD_TBD |
 
 Các hồi cần quản trị (Hồi 2 đến 4) chạy trên bản tự cài (mật khẩu ở `DEMO_USER_PASSWORD` trong `.env`).
 

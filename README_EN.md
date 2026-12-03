@@ -31,12 +31,13 @@ Entry for the **Vietnam Open Source Software Olympiad (OLP PMNM) 2026** — *Bui
 
 - **Live sandbox:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Documentation site:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(Vietnamese primary docs, self-host locally with 1 Docker command below)*.
 
-**Demo accounts on the live sandbox** (only two public accounts: one requester, one approver; data may be reset at any time):
+**Demo accounts on the live sandbox** (only three public accounts, none with admin rights: requester, department-head approver, director; data may be reset at any time):
 
 | Account | Role | Password |
 |---|---|---|
 | `nv.mkt` | Marketing staff (submits requests) | DEMO_PASSWORD_TBD |
-| `giamdoc` | Executive Director (approves, opens the Decision Black Box) | DEMO_PASSWORD_TBD |
+| `tp.mkt` | Marketing department head (approves, sees Approval Impact) | DEMO_PASSWORD_TBD |
+| `giamdoc` | Executive Director (opens the Decision Black Box, prints the evidence sheet) | DEMO_PASSWORD_TBD |
 
 
 <p align="center">

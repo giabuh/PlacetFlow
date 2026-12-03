@@ -31,12 +31,13 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều h
 
 - **Dùng thử trực tuyến:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Trang tài liệu:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(hoặc tự cài bằng 1 lệnh Docker ở mục [Chạy nhanh](#chạy-nhanh))*.
 
-**Tài khoản dùng thử trên bản trực tuyến** (chỉ hai tài khoản công khai: một người gửi, một người duyệt; dữ liệu có thể được đặt lại bất kỳ lúc nào):
+**Tài khoản dùng thử trên bản trực tuyến** (chỉ ba tài khoản công khai, không có quyền quản trị: người gửi, trưởng phòng duyệt, Ban Giám đốc; dữ liệu có thể được đặt lại bất kỳ lúc nào):
 
 | Tài khoản | Vai trò | Mật khẩu |
 |---|---|---|
 | `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | DEMO_PASSWORD_TBD |
-| `giamdoc` | Ban Giám đốc (người duyệt, mở Hộp đen quyết định) | DEMO_PASSWORD_TBD |
+| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | DEMO_PASSWORD_TBD |
+| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | DEMO_PASSWORD_TBD |
 
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm bảng tác động ngân sách và tiền lệ"/>
