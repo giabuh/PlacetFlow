@@ -23,6 +23,11 @@ test('the SQL 22023 is a 400 with bad, and a 502 without it', async () => {
   await assert.rejects(orDown('down', fail(e22023)), (e: HttpError) => e.status === 502 && e.message === 'down')
 })
 
+test('the gateway rate limit (429) passes so the user reads "try again", not the down message', async () => {
+  const busy = Object.assign(new HttpError(429, 'busy'), { detail: 'GET /data/x -> 429 {}' })
+  await assert.rejects(orDown('down', fail(busy)), (e: unknown) => e === busy)
+})
+
 test('an unexpected error becomes a 502 with its message as detail', async () => {
   await assert.rejects(orDown('down', fail(new Error('boom'))), (e: HttpError) => e.status === 502 && e.detail === 'boom')
 })

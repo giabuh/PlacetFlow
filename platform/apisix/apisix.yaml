@@ -12,11 +12,16 @@ plugin_configs:
         discovery: http://keycloak:8080/auth/realms/placetflow/.well-known/openid-configuration
         bearer_only: true
         use_jwks: true
+      # Keyed per caller, not per IP: every request the app makes comes from its one container. The data route's
+      # pre-function sets pf_caller; the BFF's own service account ("service") is exempt, a token-less call keys on the IP.
       limit-count:
+        _meta:
+          filter: [["pf_caller", "~=", "service"]]
         count: 600
         time_window: 60
         key_type: var
-        key: remote_addr
+        key: pf_caller
+        rejected_code: 429
 
   # Workflow runs with Flowable admin rights, so only the platform service identity may call it; /identity/* reaches Keycloak
   # with the caller's own token (no header rewrite), so only the user-administration client may call it.
@@ -55,6 +60,7 @@ plugin_configs:
                   ["workflow-jobs"] = { "placetflow-bff", "workflow API is reserved for platform services" },
                   ["workflow-dmn"] = { "placetflow-bff", "workflow API is reserved for platform services" },
                   ["identity"] = { "placetflow-users", "identity API is reserved for user administration" },
+                  ["storage"] = { "placetflow-bff", "file storage is reserved for platform services" },
                 }
                 local rule = rules[ctx.var.route_id]
                 if not rule then
@@ -159,6 +165,22 @@ routes:
                   return 403, { message = "MCP tokens are not accepted here" }
                 end
               end
+              -- The rate-limit key: the caller of the Authorization token, the one openid-connect verifies next (a forged
+              -- claim is refused before limit-count counts it), split exactly as lua-resty-openidc does (first space).
+              local p = (core.request.header(ctx, "Authorization") or ""):match("^[Bb][Ee][Aa][Rr][Ee][Rr] [^.]*%.([^.]+)%.")
+              if p then
+                local b64 = p:gsub("%-", "+"):gsub("_", "/")
+                local c = core.json.decode(ngx.decode_base64(b64 .. string.rep("=", (4 - #b64 % 4) % 4)) or "null")
+                if type(c) == "table" then
+                  local who = type(c.sub) == "string" and c.sub or type(c.preferred_username) == "string" and c.preferred_username or nil
+                  -- Same test as service-only: a person's token issued to placetflow-bff by token exchange is not the service.
+                  if c.azp == "placetflow-bff" and c.preferred_username == "service-account-placetflow-bff" then
+                    ctx.var.pf_caller = "service"
+                  elseif who then
+                    ctx.var.pf_caller = "user:" .. who
+                  end
+                end
+              end
             end
       proxy-rewrite:
         regex_uri: ["^/data/(.*)", "/$1"]
@@ -213,6 +235,23 @@ routes:
       type: roundrobin
       nodes:
         "flowable:8080": 1
+
+  # Object storage (SeaweedFS S3) for the BFF's service account only. The token is dropped before storage, which has no
+  # identity config. Bodies need no limit change (client_max_body_size is 0 by default, the app caps uploads at 10 MB).
+  - id: storage
+    uri: /storage/*
+    priority: 10
+    plugin_config_id: service-only
+    timeout: { connect: 5, send: 120, read: 120 }
+    plugins:
+      proxy-rewrite:
+        regex_uri: ["^/storage/(.*)", "/$1"]
+        headers:
+          remove: ["Authorization", "X-Access-Token"]
+    upstream:
+      type: roundrobin
+      nodes:
+        "storage:8333": 1
 
   # Realm placetflow only: the rewrite pins the prefix, so master and other realms are unreachable.
   - id: identity
