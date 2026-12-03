@@ -10,6 +10,7 @@ import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.ts'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
+import { screenUpload } from '../infra/scan.ts'
 import { verdictFrom } from './screening.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
@@ -578,6 +579,7 @@ app.post('/api/files', async (req): Promise<UploadFileResponse> => {
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
+  await screenUpload(req.body, { name, user: req.user.username, log: req.log })
   await putFile(key, req.body as Buffer<ArrayBuffer>, req.headers['content-type']!, req.user.username)
   return { key }
 })
