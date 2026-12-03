@@ -35,6 +35,7 @@ const SKIP_PREFIXES = [
 const JS_EXCEPTIONS = {
   exact: new Set([
     'platform/keycloak/themes/placetflow/login/resources/js/demo-accounts.js',
+    'platform/keycloak/themes/placetflow/login/resources/js/oauth-switch.js',
   ]),
   prefixes: [
     'plugins/mst-check/',
