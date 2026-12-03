@@ -4,12 +4,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { signature } from '../../integrations/webhook.ts'
 import { parseReadings } from '../routes.ts'
 
 type Node = { id: string; func?: string; wires?: string[][] }
-const flows = JSON.parse(readFileSync(new URL('../../../../platform/node-red/flows.json', import.meta.url), 'utf8')) as Node[]
+const flowsUrl = new URL('../../../../platform/node-red/flows.json', import.meta.url)
+const skip = existsSync(flowsUrl) ? false : 'repo root is outside the Docker build context'
+const flows = skip ? [] : (JSON.parse(readFileSync(flowsUrl, 'utf8')) as Node[])
 const sim = flows.find((n) => n.id === 'ot-sim')!
 
 function run(secret: string) {
@@ -20,20 +22,20 @@ function run(secret: string) {
   return { out: out as Record<string, unknown> | null, status }
 }
 
-test('the simulator flow is wired inject -> sign -> POST -> status', () => {
+test('the simulator flow is wired inject -> sign -> POST -> status', { skip }, () => {
   const byId = new Map(flows.map((n) => [n.id, n]))
   assert.deepEqual(byId.get('ot-tick')!.wires, [['ot-sim']])
   assert.deepEqual(sim.wires, [['ot-post']])
   assert.deepEqual(byId.get('ot-post')!.wires, [['ot-status']])
 })
 
-test('without OT_INGEST_SECRET it sends nothing', () => {
+test('without OT_INGEST_SECRET it sends nothing', { skip }, () => {
   const { out, status } = run('')
   assert.equal(out, null)
   assert.equal(status.length, 1)
 })
 
-test('its batch is signed as the ingest route checks and parses', () => {
+test('its batch is signed as the ingest route checks and parses', { skip }, () => {
   const { out } = run('bi-mat')
   const body = out!.payload as string
   assert.equal((out!.headers as Record<string, string>)['x-placetflow-signature'], signature('bi-mat', body))
@@ -42,7 +44,7 @@ test('its batch is signed as the ingest route checks and parses', () => {
   assert.deepEqual(readings.map((r) => `${r.thietBi}/${r.chiSo}`), ['phong-may-chu/nhiet-do', 'phong-may-chu/do-am', 'phong-may-chu/cong-suat', 'kho-hang/nhiet-do', 'kho-hang/do-am'])
 })
 
-test('over a breach window each rule with a process is crossed (sample thresholds of demo/doanh-nghiep/006_ot.sql)', (t) => {
+test('over a breach window each rule with a process is crossed (sample thresholds of demo/doanh-nghiep/006_ot.sql)', { skip }, (t) => {
   const max: Record<string, number> = {}
   const real = Date.now
   t.after(() => { Date.now = real })
