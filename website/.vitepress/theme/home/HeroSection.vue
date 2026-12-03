@@ -14,14 +14,16 @@ import HeroOrbit from './HeroOrbit.vue'
 
       <HeroOrbit />
 
-      <h1 id="pf-hero-h1" class="pf-wordmark">PlacetFlow</h1>
+      <h1 id="pf-hero-h1" class="pf-wordmark" data-text="PlacetFlow"><span class="pf-wm-placet">Placet</span><span class="pf-wm-flow">Flow</span></h1>
 
       <p class="pf-subheadline">Một lõi nguồn mở, cắm thêm plugin cho mọi quy trình làm việc</p>
 
       <p class="pf-lede">
-        PlacetFlow là một phần mềm số hóa quy trình làm việc thủ công sang có cơ sở và vận hành trực
-        tuyến, cho người duyệt xem trước tác động ngân sách và tiền lệ của một đề nghị, rồi lưu lại
-        căn cứ tại thời điểm họ quyết định.
+        PlacetFlow – Nền tảng chuyển đổi số lõi nguồn mở, cho phép tổ chức linh hoạt kiến tạo và
+        số hóa quy trình theo đặc thù nghiệp vụ và nhu cầu thực tế, chuyển từ vận hành thủ công sang
+        hệ sinh thái vận hành số với dữ liệu liên thông, khả năng mở rộng không ngừng, tích hợp đồ thị
+        tri thức doanh nghiệp (EKG) giúp kết nối tri thức, phân tích tác động, hỗ trợ ra quyết định có
+        căn cứ và lưu giữ bằng chứng minh bạch, có thể truy xuất và kiểm chứng.
       </p>
 
       <div class="pf-hero-ctas">
@@ -67,7 +69,7 @@ import HeroOrbit from './HeroOrbit.vue'
 
 <style scoped>
 .pf-hero {
-  --pf-word-cycle: 3.2s;
+  --pf-word-cycle: 6s;
 
   position: relative;
   overflow: hidden;
@@ -159,19 +161,37 @@ import HeroOrbit from './HeroOrbit.vue'
   animation: pf-word-rhythm var(--pf-word-cycle) infinite;
 }
 
+/* Sweep overlay, shown only in dark (see unscoped block) so the blue/amber word colours stay under it. */
+.pf-wordmark::after {
+  content: attr(data-text);
+  content: attr(data-text) / '';
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(108deg, transparent 0%, transparent 42%, #2563eb 45%, #f5b301 50%, #1d4ed8 55%, transparent 58%, transparent 100%);
+  background-size: 300% 100%;
+  background-position: 100% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: pf-word-rhythm var(--pf-word-cycle) infinite;
+}
+
 @keyframes pf-word-rhythm {
   0% {
     background-position: 100% 50%;
-    animation-timing-function: cubic-bezier(0.25, 0.55, 0.35, 1);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
   }
-  42% {
+  40% {
     background-position: 50.9% 50%;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
   }
-  52% {
-    background-position: 50.9% 50%;
-    animation-timing-function: cubic-bezier(0.55, 0, 0.8, 0.45);
+  56% {
+    background-position: 54% 50%;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
   }
-  78%,
+  88%,
   100% {
     background-position: 0% 50%;
   }
@@ -266,8 +286,13 @@ import HeroOrbit from './HeroOrbit.vue'
 
 @media (prefers-reduced-motion: reduce) {
   .pf-eyebrow-dot,
-  .pf-wordmark {
+  .pf-wordmark,
+  .pf-wordmark::after {
     animation: none;
+  }
+
+  .pf-wordmark::after {
+    visibility: hidden;
   }
 
   .pf-wordmark {
@@ -285,6 +310,30 @@ import HeroOrbit from './HeroOrbit.vue'
     radial-gradient(480px 300px at 50% 34%, rgba(251, 191, 36, 0.08), transparent 70%),
     linear-gradient(90deg, var(--pf-ledger-line) 1px, transparent 1px),
     linear-gradient(var(--pf-ledger-line) 1px, transparent 1px);
+}
+
+/* Dark: blue Placet + amber Flow, same as the footer mark */
+.dark .pf-home .pf-wordmark {
+  position: relative;
+}
+
+.dark .pf-home .pf-wordmark::after {
+  display: block;
+}
+
+.dark .pf-home .pf-wm-placet,
+.dark .pf-home .pf-wm-flow {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.dark .pf-home .pf-wm-placet {
+  background-image: linear-gradient(180deg, #60a5fa 0%, #3b82f6 55%, #2563eb 100%);
+}
+
+.dark .pf-home .pf-wm-flow {
+  background-image: linear-gradient(180deg, #fde68a 0%, #fbbf24 50%, #f59e0b 100%);
 }
 
 .dark .pf-home .pf-eyebrow {

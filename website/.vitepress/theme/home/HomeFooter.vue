@@ -70,7 +70,7 @@ import { withBase } from 'vitepress'
         </div>
 
         <!-- Giant crisp brand wordmark -->
-        <div class="pf-giant" aria-hidden="true">
+        <div class="pf-giant" aria-hidden="true" data-text="PlacetFlow">
           <span class="pf-giant-placet">Placet</span><span class="pf-giant-flow">Flow</span>
         </div>
 
@@ -162,6 +162,51 @@ import { withBase } from 'vitepress'
   text-align: center;
   user-select: none;
   white-space: nowrap;
+}
+
+/* One sheen layer over both colored words, so the sweep crosses the whole mark like the hero's. */
+.pf-giant {
+  position: relative;
+}
+
+.pf-giant::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  pointer-events: none;
+  background-image: linear-gradient(108deg, transparent 0%, transparent 42%, #2563eb 45%, #f5b301 50%, #1d4ed8 55%, transparent 58%, transparent 100%);
+  background-size: 300% 100%;
+  background-position: 100% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: pf-giant-sheen 6s infinite;
+}
+
+@keyframes pf-giant-sheen {
+  0% {
+    background-position: 100% 50%;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+  }
+  40% {
+    background-position: 50.9% 50%;
+    animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  56% {
+    background-position: 54% 50%;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+  }
+  88%,
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-giant::after {
+    display: none;
+  }
 }
 
 .pf-giant-placet {

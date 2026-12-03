@@ -17,7 +17,7 @@
   --vp-c-text-1: #0b1324;
   --vp-c-text-2: #334155;
   --vp-c-text-3: #64748b;
-  --vp-nav-bg-color: rgba(255, 255, 255, 0.82);
+  --vp-nav-bg-color: #ffffff; /* opaque: translucent bar let scrolled text bleed through */
 
   /* High-contrast Cobalt Navy code blocks (paired with --shiki-dark tokens below) */
   --vp-code-block-bg: #0b1324;
@@ -87,7 +87,7 @@
   --vp-c-text-1: #f8fafc;
   --vp-c-text-2: #cbd5e1;
   --vp-c-text-3: #94a3b8;
-  --vp-nav-bg-color: rgba(7, 13, 26, 0.8);
+  --vp-nav-bg-color: #070d1a;
 
   /* Dark-mode code blocks: matches Shiki github-dark syntax */
   --vp-code-block-bg: #0b1324;
@@ -142,11 +142,6 @@
   border-bottom: 1px solid var(--vp-c-divider) !important;
 }
 
-.VPNavBar .content-body,
-.VPNavBar .title {
-  -webkit-backdrop-filter: saturate(1.4) blur(12px);
-  backdrop-filter: saturate(1.4) blur(12px);
-}
 
 .VPNavBarTitle .title {
   font-family: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
@@ -196,13 +191,60 @@
   border-right: 1px solid var(--vp-c-divider);
 }
 
+/* Site scrollbars: thin rounded thumb in brand slate, cobalt on hover; sidebar thumb hides until hovered */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: rgba(100, 116, 139, 0.38) padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(37, 99, 235, 0.7) padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.VPSidebar::-webkit-scrollbar-thumb {
+  background: transparent padding-box;
+}
+
+.VPSidebar:hover::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.38) padding-box;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3) padding-box;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(96, 165, 250, 0.75) padding-box;
+}
+
+/* Firefox has no ::-webkit-scrollbar; give it the same colours the standard way */
+@supports (-moz-appearance: none) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
+  }
+}
+
 .VPSidebarItem.level-0 > .item > .text {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-family: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--vp-c-text-3);
+  letter-spacing: -0.005em;
+  color: var(--vp-c-text-1);
 }
 
 .VPSidebarItem.is-link > .item {
@@ -234,7 +276,6 @@
 
 .VPSidebarItem.is-active > .item {
   background: var(--vp-c-brand-soft);
-  border-color: rgba(37, 99, 235, 0.24);
 }
 
 .VPSidebarItem.is-active > .item::before {
@@ -420,11 +461,8 @@
 }
 
 .vp-doc .custom-block .custom-block-title {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   margin-bottom: 6px;
 }
 
@@ -517,8 +555,9 @@
 }
 
 .vp-doc .pf-table-wrap th {
-  background: var(--vp-c-bg-alt);
+  background: var(--vp-c-brand-soft);
   color: var(--vp-c-text-1);
+  font-size: 13px;
   font-weight: 700;
   text-align: left;
   padding: 11px 14px;
@@ -555,8 +594,18 @@
   border-top: 0;
 }
 
-.vp-doc .pf-table-wrap tbody tr:nth-child(even) {
-  background: var(--vp-c-bg-alt);
+.vp-doc .pf-table-wrap tbody tr {
+  transition: background-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vp-doc .pf-table-wrap tbody tr:hover {
+    background: var(--vp-c-bg-soft);
+  }
+}
+
+.vp-doc .pf-table-wrap td:first-child a {
+  font-weight: 600;
 }
 
 .vp-doc .pf-table-wrap th code,
@@ -603,6 +652,18 @@
 }
 
 /* Prev / Next doc pager cards */
+.VPDocFooter .prev-next:has(.pager:empty) {
+  grid-template-columns: 1fr;
+}
+
+.VPDocFooter .prev-next .pager:empty {
+  display: none;
+}
+
+.VPDocFooter .pager-link .title {
+  font-size: 16px;
+  font-weight: 700;
+}
 .VPDocFooter .pager-link {
   border-radius: 12px;
   border-width: 1px;
@@ -625,12 +686,11 @@
 
 /* Right TOC accent */
 .VPDocAsideOutline .outline-title {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-family: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--vp-c-text-3);
+  letter-spacing: -0.005em;
+  color: var(--vp-c-text-1);
 }
 
 .VPDocAsideOutline .outline-link.active {
