@@ -30,6 +30,8 @@ ensure_bucket() {
   [ "$code" = 200 ] || [ "$code" = 409 ] || { echo "lake: create bucket: HTTP $code" >&2; return 1; }
 }
 
+# Stop at once on docker stop (sleep runs in the background so the trap fires without waiting for it).
+trap 'exit 0' TERM INT
 while true; do
   ok=1
   ensure_bucket || ok=0
@@ -41,5 +43,6 @@ while true; do
     rm -f /tmp/lake-failed
   fi
   [ $ok = 1 ] && echo "lake: export done" || echo "lake: export failed, retrying in $EVERY" >&2
-  sleep "$EVERY"
+  sleep "$EVERY" &
+  wait $!
 done

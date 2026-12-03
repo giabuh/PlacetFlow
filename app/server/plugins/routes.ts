@@ -168,7 +168,10 @@ export function pluginRoutes(app: FastifyInstance, { gw, bffToken, idp, log, dep
   })
   app.post('/api/admin/plugins/catalog/import', BUNDLE_BODY, async (req): Promise<PluginCatalogImportResponse> => {
     adminGuard(req)
-    await screenUpload(Buffer.from(JSON.stringify(req.body ?? null)), { name: 'goi-danh-muc.json', user: req.user.username, log: req.log })
+    // The JSON text escapes backslashes, so the bundle's string values are also scanned as they really are.
+    const strings: string[] = []
+    JSON.stringify(req.body ?? null, (_k, v: unknown) => { if (typeof v === 'string') strings.push(v); return v })
+    await screenUpload(Buffer.from(`${JSON.stringify(req.body ?? null)}\n${strings.join('\n')}`), { name: 'goi-danh-muc.json', user: req.user.username, log: req.log })
     return { catalog: await catalog.importBundle(req.body) }
   })
   app.post('/api/admin/plugins/catalog/preview', BODY, async (req) => {
