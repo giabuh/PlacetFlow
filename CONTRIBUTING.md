@@ -26,7 +26,7 @@ Cần Docker 24+, Docker Compose v2.20+, Git, Node.js 22.18+, `curl` và `jq`. C
 ```bash
 ./scripts/doctor.sh                               # kiểm tra điều kiện môi trường máy chủ
 ./scripts/init-env.sh && docker compose up -d     # dựng toàn bộ Tầng 1 + Tầng 2
-./scripts/smoke.sh                                # kiểm tra 12 điểm khói Tầng 1 Zero-Trust
+./scripts/smoke.sh                                # kiểm tra các điểm khói Tầng 1 Zero-Trust
 cd app && npm ci && npm test && npm run typecheck && npm run build  # chạy unit test, typecheck và build
 ```
 
@@ -34,7 +34,7 @@ cd app && npm ci && npm test && npm run typecheck && npm run build  # chạy uni
 
 ## Quy trình làm việc nhóm
 
-1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/PlacetFlow/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn (`enhancement`, `bug`, `documentation`, `security`...) và Milestone.
+1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/PlacetFlow/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn phù hợp. Mẫu Issue tự gắn `bug` hoặc `enhancement`; kho chưa dùng Milestone và nhãn `security` (lỗ hổng không đi qua Issue công khai).
 2. **Tạo nhánh từ `dev` mới nhất** (đặt `git config core.autocrlf false` trên Windows). `main` chỉ nhận bản phát hành.
    ```bash
    git switch dev && git pull origin dev
@@ -119,5 +119,5 @@ Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, 
 
 ## Báo lỗi và bảo mật
 
-- Báo lỗi hoặc đề xuất tính năng qua [GitHub Issues](https://github.com/giabuh/PlacetFlow/issues).
+- Báo lỗi hoặc đề xuất tính năng qua [GitHub Issues](https://github.com/giabuh/PlacetFlow/issues); hỏi đáp và thảo luận ở [GitHub Discussions](https://github.com/giabuh/PlacetFlow/discussions).
 - Lỗ hổng bảo mật: tuyệt đối không đăng công khai, hãy báo riêng tư theo hướng dẫn tại [SECURITY.md](SECURITY.md).

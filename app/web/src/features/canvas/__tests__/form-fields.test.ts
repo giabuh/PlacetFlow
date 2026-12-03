@@ -49,10 +49,15 @@ test('moveFieldOps reorders in one op and ignores a move that goes nowhere', () 
 })
 
 test('toFormFields adapts fields for the real sender form', () => {
-  const [a, b] = toFormFields([{ id: 'a', name: 'A', type: 'string', required: true }, { id: 'b', name: 'B', type: 'enum', values: [{ id: 'gt1', name: 'X' }] } as CanvasField])
+  const [a, b, c] = toFormFields([
+    { id: 'a', name: 'A', type: 'string', required: true },
+    { id: 'b', name: 'B', type: 'enum', values: [{ id: 'gt1', name: 'X' }] } as CanvasField,
+    { id: 'attachment', name: 'Báo giá', type: 'file', required: true, hint: 'Kèm báo giá NCC' },
+  ])
   assert.deepEqual(a, { id: 'a', name: 'A', type: 'string', required: true, writable: true, enumValues: [] })
   assert.deepEqual(b.enumValues, [{ id: 'gt1', name: 'X' }])
   assert.equal(b.required, false)
+  assert.equal(c.hint, 'Kèm báo giá NCC')
 })
 
 test('the four device kinds are offered with Vietnamese names and hints, and added with readable default names', async () => {

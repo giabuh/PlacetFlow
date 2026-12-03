@@ -39,6 +39,18 @@ test('a file is served only by the key POST /api/files hands out', async (t) => 
   assert.equal(state.reads.length, 1)
 })
 
+test('POST /api/files stores nothing when the scanner reports malware', async (t) => {
+  const { app, state } = await fixture(t)
+  const { createServer } = await import('node:net')
+  const s = createServer((sock) => sock.on('data', (d) => { if (d.subarray(-4).equals(Buffer.alloc(4))) sock.end('stream: Fake.Sig FOUND\0') }))
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
+  process.env.SCAN_URL = `tcp://127.0.0.1:${(s.address() as { port: number }).port}`
+  t.after(() => { s.close(); delete process.env.SCAN_URL })
+  const res = await app.inject({ method: 'POST', url: '/api/files', payload: Buffer.from('x'), headers: { authorization: 'Bearer x', 'content-type': 'application/pdf' } })
+  assert.equal(res.statusCode, 422)
+  assert.deepEqual(state.stored, [])
+})
+
 test('an upload named only with dots still gets a key that can be downloaded', async (t) => {
   const { app, state } = await fixture(t)
   for (const name of ['..', '', '%2E%2E']) {

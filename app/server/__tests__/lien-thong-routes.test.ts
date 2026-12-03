@@ -324,6 +324,24 @@ test('file routes: a person with no unit to answer for previews nothing; a bad n
   assert.deepEqual([p.json().soDong, p.json().problems, p.json().parsed], [1, [], undefined])
 })
 
+async function fakeClamd(t: TestContext, reply: string) {
+  const { createServer } = await import('node:net')
+  const s = createServer((sock) => sock.on('data', (d) => { if (d.subarray(-4).equals(Buffer.alloc(4))) sock.end(reply + '\0') }))
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r))
+  process.env.SCAN_URL = `tcp://127.0.0.1:${(s.address() as { port: number }).port}`
+  t.after(() => { s.close(); delete process.env.SCAN_URL })
+}
+
+test('POST /api/lien-thong/tep: a CSV the scanner flags is refused before anything is read or saved', async (t) => {
+  const { state, call } = await fixture(t)
+  await fakeClamd(t, 'stream: Fake.Sig FOUND')
+  const before = state.paths.length
+  const res = await call('/api/lien-thong/tep', { ten: 'Quà', don_vi: 'kho', csv: 'Mã,Tên\nQ1,Bình\n' })
+  assert.equal(res.statusCode, 422)
+  assert.match(res.json().message ?? res.body, /mã độc/)
+  assert.equal(state.paths.length, before)
+})
+
 test('tickets are for whoever sees the map, scoped by the viewer; "áp ngay" goes to the service with the caller; the address is the administrator\'s', async (t) => {
   const { state, call } = await fixture(t, { user: { username: 'tp.kho', roles: ['tp-kho'], token: 'user' } })
   const list = await call('/api/lien-thong/phieu', undefined, 'GET')

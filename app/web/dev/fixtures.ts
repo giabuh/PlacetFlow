@@ -1813,3 +1813,31 @@ export const pluginMstCheck = (): MockPluginItem => ({
   runs: [{ id: 2, plugin_id: 'mst-check', version: '1.0.0', job_id: 'j2', outcome: 'done', port: 'valid', message: null, at: new Date(Date.now() - 3_600_000).toISOString() }],
 })
 export const pluginSecret = (): string => `mock-${'x7Kq2'.repeat(6)}`
+
+// GET /api/thiet-bi (server/ot): a server room breaching its temperature with a request open, and a warehouse within
+// its thresholds. The history ends now, one reading every 5 s; ?empty=1 is the install with no simulator.
+export function thietBi(empty = false) {
+  if (empty) return { coSoLieu: false, thietBi: [
+    { id: 'phong-may-chu', ten: 'Phòng máy chủ', viTri: 'Tầng 3, trụ sở chính', donVi: 'Phòng Kế toán', chiSo: [] },
+    { id: 'kho-hang', ten: 'Kho hàng trung tâm', viTri: 'Khu B, kho Bình Dương', donVi: 'Kho vận', chiSo: [] }] }
+  const now = Date.now()
+  const at = (i: number, n: number) => new Date(now - (n - 1 - i) * 5000).toISOString()
+  const series = (n: number, f: (i: number) => number) => Array.from({ length: n }, (_, i) => ({ luc: at(i, n), giaTri: Math.round(f(i) * 10) / 10 }))
+  const metric = (chiSo: string, ten: string, donVi: string, toiThieu: number | null, toiDa: number | null, lichSu: { luc: string; giaTri: number }[], suCo: unknown = null) => {
+    const last = lichSu.at(-1)!
+    return { chiSo, ten, donVi, toiThieu, toiDa, giaTri: last.giaTri, luc: last.luc, lichSu, suCo,
+      vuot: (toiDa != null && last.giaTri > toiDa) || (toiThieu != null && last.giaTri < toiThieu) }
+  }
+  return { coSoLieu: true, thietBi: [
+    { id: 'kho-hang', ten: 'Kho hàng trung tâm', viTri: 'Khu B, kho Bình Dương', donVi: 'Kho vận', chiSo: [
+      metric('do-am', 'Độ ẩm', '%', null, 80, series(60, (i) => 68 + 5 * Math.sin(i / 9)), { mo: false, pid: requests()[1].process_instance_id, tieuDe: 'Mua máy hút ẩm cho Kho hàng trung tâm: độ ẩm 84,2 % vượt ngưỡng ≤ 80 %', taoLuc: new Date(now - 26 * 3600_000).toISOString(), loi: null }),
+      metric('nhiet-do', 'Nhiệt độ', '°C', null, 35, series(60, (i) => 30 + 2 * Math.sin(i / 14))),
+    ] },
+    { id: 'phong-may-chu', ten: 'Phòng máy chủ', viTri: 'Tầng 3, trụ sở chính', donVi: 'Phòng Kế toán', chiSo: [
+      metric('cong-suat', 'Công suất điện', 'kW', null, 6, series(60, (i) => 4 + 0.4 * Math.sin(i / 7))),
+      metric('do-am', 'Độ ẩm', '%', 30, 70, series(60, (i) => 50 + 5 * Math.sin(i / 11))),
+      metric('nhiet-do', 'Nhiệt độ', '°C', 18, 27, series(60, (i) => (i < 48 ? 23.5 + Math.sin(i / 6) : 27.4 + (i - 48) * 0.2)),
+        { mo: true, pid: requests()[0].process_instance_id, tieuDe: 'Sửa điều hòa Phòng máy chủ: nhiệt độ 29,6 °C vượt ngưỡng 18–27 °C', taoLuc: new Date(now - 40_000).toISOString(), loi: null }),
+    ] },
+  ] }
+}

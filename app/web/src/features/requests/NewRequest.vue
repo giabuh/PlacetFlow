@@ -150,7 +150,9 @@ const draft = () => run('Trợ lý AI đang điền…', async () => {
 })
 
 const upload = (event: Event, id: string) => run('Đang tải tệp…', async () => {
-  const file = (event.target as HTMLInputElement).files![0]
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  target.value = ''
   if (!file) return
   const { key } = await api<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
   values.value = { ...values.value, [id]: key }

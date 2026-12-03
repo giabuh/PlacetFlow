@@ -27,6 +27,8 @@ export COMPOSE_PATH_SEPARATOR=:
 # of a profile turned off may still be listed.
 # Built first: a failed build used to leave no new container, so the check below found nothing wrong and printed "ready".
 docker compose build || { echo "Build image lỗi, hệ thống chưa chạy (xem lỗi ở trên)." >&2; exit 1; }
+# The gateway reads its mounted routes (apisix.yaml) only at start: restart a running one so pulled route changes apply.
+[ -z "$(docker compose ps -q gateway 2>/dev/null)" ] || docker compose restart gateway >/dev/null
 if ! docker compose up -d --wait; then
   bad=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Health}}' $(docker compose config --services) | awk '($2 == "exited" && $3 != 0) || $4 == "unhealthy" || $2 == "restarting" || $2 == "created"')
   if [ -n "$bad" ]; then echo "Dịch vụ chưa chạy được:" >&2; echo "$bad" >&2; exit 1; fi

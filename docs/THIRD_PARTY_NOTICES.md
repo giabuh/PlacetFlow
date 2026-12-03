@@ -12,26 +12,37 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | `alpine:3.22` | `app/Dockerfile` | MIT |
 | `apache/apisix:3.11.0-debian` | `docker-compose.yml` | Apache-2.0 |
 | `chrislusf/seaweedfs:3.80` | `docker-compose.yml` | Apache-2.0 |
+| `clamav/clamav:1.4` | `app/compose.yml` | GPL-2.0 (dịch vụ riêng, dùng nguyên bản) |
 | `curlimages/curl:8.11.1` | `docker-compose.yml` | curl |
+| `debian:12-slim` | `platform/lake/Dockerfile` | nhiều giấy phép nguồn mở (image chính thức Debian) |
 | `flowable/flowable-rest:7.1.0` | `docker-compose.yml` | Apache-2.0 |
-| `mattermost/mattermost-team-edition:12.0.2` | `docker-compose.yml` | MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0) |
+| `mattermost/mattermost-team-edition:12.0.2` | `app/compose.yml` | MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0) |
 | `node:22-alpine` | `app/Dockerfile` | MIT |
-| `nodered/node-red:4.1` | `docker-compose.yml` | Apache-2.0 |
+| `nodered/node-red:4.1` | `app/compose.yml` | Apache-2.0 |
 | `ollama/ollama:0.12.6` | `app/compose.yml` | MIT |
 | `pgvector/pgvector:pg17` | `docker-compose.yml` | PostgreSQL |
 | `postgrest/postgrest:v12.2.3` | `docker-compose.yml` | MIT |
 | `quay.io/keycloak/keycloak:26.0` | `docker-compose.yml` | Apache-2.0 |
 
-## Thư viện npm theo giấy phép (641 gói)
+## Thành phần khác (không phải image hay gói npm)
+
+| Thành phần | Phiên bản | Giấy phép | Nguồn |
+|---|---|---|---|
+| DuckDB (CLI) | 2.0.1 | MIT | https://github.com/duckdb/duckdb/releases/tag/v2.0.1 (platform/lake/Dockerfile, SHA-256 pinned) |
+| DuckDB extension postgres | 2.0.1 | MIT | https://extensions.duckdb.org (platform/lake/Dockerfile) |
+| DuckDB extension httpfs | 2.0.1 | MIT | https://extensions.duckdb.org (platform/lake/Dockerfile) |
+| bge-m3 (mô hình nhúng) | ollama latest | MIT | https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed) |
+
+## Thư viện npm theo giấy phép (648 gói)
 
 | Giấy phép | Số gói |
 |---|---|
-| MIT | 517 |
+| MIT | 523 |
 | Apache-2.0 | 29 |
 | ISC | 24 |
 | MPL-2.0 | 24 |
+| BSD-3-Clause | 10 |
 | LGPL-3.0-or-later | 10 |
-| BSD-3-Clause | 9 |
 | BlueOak-1.0.0 | 6 |
 | MIT OR Apache-2.0 | 5 |
 | 0BSD | 3 |
@@ -475,6 +486,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @tailwindcss/oxide | 4.3.5 | MIT |
 | @tailwindcss/vite | 4.3.3 | MIT |
 | @tailwindcss/vite | 4.3.5 | MIT |
+| @tweenjs/tween.js | 23.1.3 | MIT |
 | @tybys/wasm-util | 0.10.3 | MIT |
 | @types/estree | 1.0.9 | MIT |
 | @types/hast | 3.0.5 | MIT |
@@ -486,9 +498,12 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @types/node | 18.19.130 | MIT |
 | @types/node | 22.20.7 | MIT |
 | @types/qrcode | 1.5.6 | MIT |
+| @types/stats.js | 0.17.4 | MIT |
+| @types/three | 0.170.0 | MIT |
 | @types/unist | 3.0.3 | MIT |
 | @types/web-bluetooth | 0.0.20 | MIT |
 | @types/web-bluetooth | 0.0.21 | MIT |
+| @types/webxr | 0.5.24 | MIT |
 | @types/yargs-parser | 21.0.3 | MIT |
 | @types/yargs | 17.0.24 | MIT |
 | @ungap/structured-clone | 1.4.0 | ISC |
@@ -523,6 +538,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | @vueuse/metadata | 12.8.2 | MIT |
 | @vueuse/shared | 10.11.1 | MIT |
 | @vueuse/shared | 12.8.2 | MIT |
+| @webgpu/types | 0.1.74 | BSD-3-Clause |
 | abort-controller | 3.0.0 | MIT |
 | agentkeepalive | 4.6.0 | MIT |
 | algoliasearch | 5.65.0 | MIT |
@@ -617,6 +633,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | mark.js | 8.11.1 | MIT |
 | math-intrinsics | 1.1.0 | MIT |
 | mdast-util-to-hast | 13.2.2 | MIT |
+| meshoptimizer | 0.18.1 | MIT |
 | micromark-util-character | 2.1.1 | MIT |
 | micromark-util-encode | 2.0.1 | MIT |
 | micromark-util-sanitize-uri | 2.0.1 | MIT |
@@ -660,6 +677,7 @@ Kho mã không chứa mã nguồn của các thành phần này: thư viện cà
 | tailwindcss | 4.3.5 | MIT |
 | tapable | 2.3.3 | MIT |
 | tapable | 2.3.4 | MIT |
+| three | 0.170.0 | MIT |
 | tinyglobby | 0.2.17 | MIT |
 | tr46 | 0.0.3 | MIT |
 | trim-lines | 3.0.1 | MIT |

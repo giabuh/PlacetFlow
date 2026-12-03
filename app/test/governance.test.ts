@@ -49,7 +49,7 @@ const REQUIRED_FILES = [
   'docs/DEMO_SCRIPT.md',
   'docs/design/so-do-kien-truc.png',
   'docs/design/so-do-kien-truc-chi-tiet.png',
-  'docs/THIRD_PARTY_LICENSES.md',
+  'docs/THIRD_PARTY_NOTICES.md',
   'scripts/third-party.mts',
   '.env.example',
   'docs/API_REFERENCE.md',
@@ -149,7 +149,7 @@ test('REUSE.toml covers NOTICE and every new governance YAML/script/doc carries 
     'docs/CODE_STYLE_GUIDE.md',
     'docs/DEVELOPMENT_SETUP.md',
     'docs/DEMO_SCRIPT.md',
-    'docs/THIRD_PARTY_LICENSES.md',
+    'docs/THIRD_PARTY_NOTICES.md',
     'scripts/third-party.mts',
     '.env.example',
     'docs/API_REFERENCE.md',
@@ -233,6 +233,22 @@ test('service-only admits only the service account of the listed client, never a
   assert.ok(block, 'plugin config service-only exists')
   // A token from token exchange (scripts/setup-chat.sh) has azp = placetflow-bff but a person's preferred_username.
   assert.match(block, /claims\.preferred_username\s*~=\s*"service-account-"\s*\.\.\s*rule\[1\]/)
+})
+
+test('storage is reached only by the BFF service account, without the token, and the data rate limit is per caller', { skip }, () => {
+  const yaml = read('platform/apisix/apisix.yaml')
+  const routes = (yaml.split(/^routes:\s*$/m)[1] ?? '').split(/^\s*-\s+id:\s*/m).slice(1)
+  const route = routes.find((b) => /^storage\s/.test(b))!
+  assert.ok(route, 'route storage exists')
+  assert.match(route, /plugin_config_id: service-only/)
+  assert.match(route, /remove: \["Authorization", "X-Access-Token"\]/)
+  assert.match(route, /"storage:8333": 1/)
+  const service = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('service-only'))!
+  assert.match(service, /\["storage"\] = \{ "placetflow-bff", /)
+  const auth = yaml.split(/^\s*-\s+id:\s*/m).find((b) => b.startsWith('auth\n'))!
+  assert.match(auth, /key: pf_caller\n\s+rejected_code: 429/)
+  assert.doesNotMatch(auth, /key: remote_addr/)
+  assert.match(routes.find((b) => /^data\s/.test(b))!, /ctx\.var\.pf_caller = "user:" \.\. who/)
 })
 
 test('identity writes carry only the keys the BFF sends: no composites on a new role, no attributes or credentials on users', { skip }, () => {

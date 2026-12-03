@@ -10,6 +10,7 @@ import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.ts'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
+import { screenUpload } from '../infra/scan.ts'
 import { verdictFrom } from './screening.ts'
 import { linkedData, ruleOf, staffData } from '../sources/linked.ts'
 import { runLookups, loadSources } from '../sources/lookup.ts'
@@ -166,15 +167,14 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   return { missing: draft.missing, rule, ai, ...verdict, nextSteps }
 })
 
-app.post('/api/requests', async (req): Promise<CreateRequestResponse> => {
-  const { processId, values } = req.body as { processId?: unknown; values?: unknown } ?? {}
-  const svc = await bffToken()
-  await requireLatest(svc, await startableDefinition(svc, req.user, processId))
-  const props = await startForm(svc, String(processId))
+// Starts a request as `username`; the caller has already checked that this person may start this definition.
+// Shared with the device page's breach rules (server/ot/su-co.ts), which start one for the device's requester.
+async function startRequest(svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger): Promise<CreateRequestResponse> {
+  const props = await startForm(svc, processId)
   const draft = validateDraft(props, values, false)
   checkAttachment(draft.values)
-  await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, req.user.username)), props, draft.values)
-  const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: req.user.username }]
+  await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, username)), props, draft.values)
+  const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: username }]
   const pi = await gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
   let row: RequestRow
@@ -182,18 +182,26 @@ app.post('/api/requests', async (req): Promise<CreateRequestResponse> => {
     // Through the service token: only the BFF may write these rows (app/sql/001_app.sql), and the split check reads them.
     ;[row] = await gw<RequestRow[]>(svc, '/data/requests', {
       method: 'POST',
-      body: { owner: req.user.username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? keyOf(processId), title },
+      body: { owner: username, process_instance_id: pi.id, process_key: pi.processDefinitionKey ?? keyOf(processId), title },
     })
   } catch (e) {
     // Without its row nobody could see the process, so undo it.
-    await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => req.log.error(err))
+    await gw(svc, `/workflow/runtime/process-instances/${enc(pi.id)}`, { method: 'DELETE' }).catch((err) => log.error(err))
     throw e
   }
   // After the request is safely created: nothing here may undo it.
   const quyTrinh = row?.process_key ?? keyOf(processId)
-  try { ekgSync?.touch() } catch (err) { req.log.error(err) }
-  try { if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh }) } catch (err) { req.log.error(err) }
+  try { ekgSync?.touch() } catch (err) { log.error(err) }
+  try { if (quyTrinh && !isSystemProcess(quyTrinh)) live?.publish({ loai: 'gui', quyTrinh }) } catch (err) { log.error(err) }
   return row
+}
+app.startRequest = startRequest
+
+app.post('/api/requests', async (req): Promise<CreateRequestResponse> => {
+  const { processId, values } = req.body as { processId?: unknown; values?: unknown } ?? {}
+  const svc = await bffToken()
+  await requireLatest(svc, await startableDefinition(svc, req.user, processId))
+  return startRequest(svc, req.user.username, String(processId), values, req.log)
 })
 
 app.get('/api/requests', async (req): Promise<RequestsResponse> => {
@@ -578,6 +586,7 @@ app.post('/api/files', async (req): Promise<UploadFileResponse> => {
   // An empty or dots-only name would give a key that KEY (and so the download route) refuses.
   if (!/[^.]/.test(name)) name = 'tep'
   const key = `${randomUUID()}/${name}`
+  await screenUpload(req.body, { name, user: req.user.username, log: req.log })
   await putFile(key, req.body as Buffer<ArrayBuffer>, req.headers['content-type']!, req.user.username)
   return { key }
 })

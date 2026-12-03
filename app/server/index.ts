@@ -91,6 +91,7 @@ import { createHopDenOutbox } from './ekg/hop-den-outbox.ts'
 import { thayDoiRoutes } from './ekg/thay-doi-routes.ts'
 import { baiHocRoutes } from './ekg/bai-hoc-routes.ts'
 import { banTinRoutes } from './ekg/ban-tin-routes.ts'
+import { otRoutes, startDonDep } from './ot/routes.ts'
 import { BULLETIN_SYSTEM } from './ekg/ban-tin.ts'
 
 export type AppDeps = {
@@ -233,6 +234,7 @@ declare module 'fastify' {
     chat: ReturnType<typeof startChatNotifier> | null
     pluginCatalog: { start: () => void; [key: string]: unknown }
     processCatalog: (user: AuthUser, log: FastifyBaseLogger) => Promise<unknown[]>
+    startRequest: (svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger) => Promise<{ process_instance_id: string; title?: string | null }>
   }
 }
 
@@ -385,6 +387,7 @@ thayDoiRoutes(app, ctx)
 baiHocRoutes(app, ctx)
 banSaoRoutes(app, ctx)
 banTinRoutes(app, ctx)
+otRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 app.decorate('phieu', phieu)
@@ -456,6 +459,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       .catch((err: unknown) => app.log.warn({ err }, 'tro ly chat did not start'))
   }
   startWebhook({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
+  startDonDep({ gw: platform.gw, bffToken: platform.bffToken, log: app.log })
   // Mức 3: agreed tickets go to their source's receive address; a link source is read again at once, a database view at the next sync.
   startPhieuGui({ gw: platform.gw, bffToken: platform.bffToken, log: app.log,
     reread: (view: string) => (view.startsWith('ngoai_') ? app.nguonNgoai.refresh(view.slice('ngoai_'.length)).catch(() => app.ekgSync.touch()) : app.ekgSync.touch()) })

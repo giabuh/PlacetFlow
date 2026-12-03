@@ -102,6 +102,26 @@ test('platform checks: gateway answering 200 without a token is reported as ok:f
   assert.equal(wfRow.note, 'Flowable 7.1.0 (default)')
 })
 
+test('platform checks: storage is checked through the gateway /storage route with the service token; 401/403 is a fault', async () => {
+  const seen: { url: string; auth?: string }[] = []
+  const storageFetch = (code: number): StatusFetch => async (url, init) => {
+    if (String(url).includes('/storage')) {
+      seen.push({ url: String(url), auth: (init?.headers as Record<string, string> | undefined)?.Authorization })
+      return { status: code }
+    }
+    return { status: String(url).endsWith('/data/') ? 401 : 200 }
+  }
+  const storageRow = async (code: number) => (await runChecks(createChecks({ fetch: storageFetch(code), gw: async () => ({}), bffToken: async () => 'svc',
+    env: { GATEWAY_URL: 'http://gw:9080', LLM_PROVIDER: 'anthropic' } }))).find((r) => r.id === 'storage')!
+  assert.equal((await storageRow(200)).ok, true)
+  assert.deepEqual(seen[0], { url: 'http://gw:9080/storage/', auth: 'Bearer svc' })
+  for (const code of [401, 403]) {
+    const { ok, note } = await storageRow(code)
+    assert.deepEqual([ok, note], [false, 'Cổng trả mã trạng thái bất thường'])
+  }
+  assert.equal((await storageRow(500)).note, 'Lưu trữ tệp báo lỗi máy chủ')
+})
+
 test('platform checks: ollama model loading vs ready, and anthropic key check without calling paid API', async () => {
   let fetchCount = 0
   const missingModelFetch: StatusFetch = async (url) => {

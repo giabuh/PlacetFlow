@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Semantic search of requests (spec 9, D2): turns the text of each open request into a vector with an embedding model on the
 // organization's own Ollama, so the text never leaves the server, and stores it next to the text in the graph database. The
-// prefix strings below are the ones documented for EmbeddingGemma; other models get the text as it is. With no EMBED_MODEL
+// prefix strings below are the ones documented for EmbeddingGemma (opt-in; bge-m3, the default, needs none); other models get the text as it is. With no EMBED_MODEL
 // the texts are still stored (for keyword search) and only the vectors are left out.
 import { foldName } from './concepts.ts'
 import type { EmbedKind, Embedder, EmbedderOptions, GwClient, IndexRequestsResult, LogFnLike, LogLike } from './types.ts'

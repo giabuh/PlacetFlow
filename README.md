@@ -7,38 +7,77 @@
   🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
 </p>
 
+<p align="center"><b>Mỗi chữ ký duyệt chi đều có căn cứ.</b></p>
+
 <p align="center">
-  PlacetFlow cho người duyệt xem trước tác động ngân sách và tiền lệ của một đề nghị, rồi lưu lại căn cứ tại thời điểm họ quyết định.
+  Lớp duyệt chi nguồn mở cho doanh nghiệp nhỏ: người duyệt xem trước tác động ngân sách và tiền lệ của một đề nghị,<br/>rồi căn cứ tại thời điểm quyết định được niêm phong để kiểm lại về sau.
 </p>
 
 <p align="center">
-  <a href="https://placetflow.hutech.online:8443">Dùng thử trực tuyến</a> ·
-  <a href="#chạy-nhanh">Chạy nhanh</a> ·
-  <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
-  <a href="./docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a> ·
-  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a>
-</p>
-
-<p align="center">
+  <a href="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml"><img src="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml/badge.svg" alt="Trạng thái CI"/></a>
+  <a href="https://github.com/giabuh/PlacetFlow/releases"><img src="https://img.shields.io/github/v/release/giabuh/PlacetFlow?label=b%E1%BA%A3n%20ph%C3%A1t%20h%C3%A0nh" alt="Bản phát hành mới nhất"/></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"/></a>
   <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE 3.3"/></a>
-  <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d" alt="Keycloak 26"/>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Docker%20Compose-v2.20%2B-2496ED?logo=docker&logoColor=white" alt="Docker Compose v2.20+"/>
+  <img src="https://img.shields.io/badge/Node.js-22.18%2B-5FA04E?logo=nodedotjs&logoColor=white" alt="Node.js 22.18+"/>
+  <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17 + pgvector"/>
+  <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d?logo=keycloak" alt="Keycloak 26"/>
   <img src="https://img.shields.io/badge/Flowable-7.1-4d4d4d" alt="Flowable 7.1"/>
-  <img src="https://img.shields.io/badge/Vue-3-42b883" alt="Vue 3"/>
+  <img src="https://img.shields.io/badge/Ollama-qwen3%3A4b-000000?logo=ollama" alt="Ollama qwen3:4b"/>
+</p>
+
+<p align="center">
+  <a href="https://placetflow.hutech.online:8443"><b>Dùng thử trực tuyến</b></a> ·
+  <a href="#dành-cho-giám-khảo">Dành cho giám khảo</a> ·
+  <a href="#chạy-nhanh">Chạy nhanh</a> ·
+  <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
+  <a href="#giới-hạn-đã-biết">Giới hạn đã biết</a>
+</p>
+
+<p align="center">
+  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: mỗi chữ ký duyệt chi đều có căn cứ. Trước khi ký, trợ lý chỉ ra giá cao bất thường và ngân sách sắp cạn; sau khi ký, hộp đen kiểm được bằng mã băm SHA-256"/></a>
 </p>
 
 Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (DX-OS Open-Core)*.
 
-- **Dùng thử trực tuyến:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Trang tài liệu:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(hoặc tự cài bằng 1 lệnh Docker ở mục [Chạy nhanh](#chạy-nhanh))*.
+Doanh nghiệp nhỏ duyệt chi qua chat, email và chữ ký tay; mỗi phòng giữ dữ liệu ở một phần mềm riêng, nên người ký thường không thấy đủ căn cứ. PlacetFlow đặt một lớp duyệt chi lên trên các phần mềm đang có, không bắt bỏ chúng.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>01 · Thấy trước khi ký</b><br/><br/>Trợ lý soi giá so với các lần mua trước, ngân sách còn lại và quan hệ nhà cung cấp giữa các phòng. Mọi con số do cơ sở dữ liệu tính, bấm vào là thấy nguồn.</td>
+    <td width="33%" valign="top"><b>02 · Khóa căn cứ sau khi ký</b><br/><br/>Mỗi quyết định được ghi vào hộp đen nối chuỗi SHA-256. Văn bản cấp ra có mã QR: ai cũng quét để kiểm, sửa 1 byte là bị phát hiện.</td>
+    <td width="33%" valign="top"><b>03 · Nối dữ liệu các phòng</b><br/><br/>Dữ liệu từ Excel hay phần mềm riêng của từng phòng được quy về một đồ thị tổ chức, có nguồn gốc. Hai phòng ghi lệch thì lập phiếu cho chủ dữ liệu xác nhận, không tự ghi đè.</td>
+  </tr>
+</table>
+
+AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, không tự duyệt và không tự sửa quy trình.
+
+## Dành cho giám khảo
+
+1. **Mở bản chạy sẵn:** <https://placetflow.hutech.online:8443>. Tài khoản thử và mật khẩu được gửi kèm thư dự thi.
+2. **Đi một vòng 5 phút:** nhân viên gửi đề nghị mua sắm → trưởng phòng xem gợi ý và *Tác động nếu duyệt* rồi quyết → giám đốc mở *Hộp đen quyết định*, quét mã QR trên văn bản đã cấp. Từng bước ở [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md).
+3. **Tự cài bằng Docker:** mục [Chạy nhanh](#chạy-nhanh).
+4. **Đối chiếu với bảng điểm của BTC:** [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) · số đo AI ở [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · việc chưa làm ở [Giới hạn đã biết](#giới-hạn-đã-biết).
+
+## Ảnh màn hình
+
+**Tài khoản dùng thử trên bản trực tuyến** (chỉ ba tài khoản công khai, không có quyền quản trị: người gửi, trưởng phòng duyệt, Ban Giám đốc; dữ liệu có thể được đặt lại bất kỳ lúc nào):
+
+| Tài khoản | Vai trò | Mật khẩu |
+|---|---|---|
+| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | `placet@123` |
+| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | `placet@123` |
+| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
 
 <p align="center">
-  <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm bảng tác động ngân sách và tiền lệ"/>
+  <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm gợi ý của trợ lý và bảng tác động ngân sách"/>
   <br/>
-  <sub>Luồng mua sắm: xem trước tác động ngân sách, tiền lệ chi tiêu và dữ liệu phòng ban trước khi ký duyệt</sub>
+  <sub>Trưởng phòng mở một đề nghị: gợi ý của trợ lý ở trên, tác động ngân sách ở bên phải</sub>
 </p>
-
-<details>
-<summary><b>Xem thêm 4 màn hình chính</b></summary>
 
 <table>
   <tr>
@@ -51,17 +90,20 @@ Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều h
   </tr>
 </table>
 
-</details>
-
 <details>
 <summary><b>Mục lục</b></summary>
 
+- [Dành cho giám khảo](#dành-cho-giám-khảo)
+- [Ảnh màn hình](#ảnh-màn-hình)
 - [Bản đồ DX-OS & Plugin cắm/rút](#bản-đồ-dx-os--plugin-cắmrút)
 - [Chạy nhanh](#chạy-nhanh)
 - [Kiến trúc & Công nghệ](#kiến-trúc--công-nghệ)
 - [Cấu trúc thư mục & Lệnh thường dùng](#cấu-trúc-thư-mục--lệnh-thường-dùng)
 - [Mô hình AI](#mô-hình-ai)
-- [Tài liệu, Đóng góp & Giấy phép](#tài-liệu-đóng-góp--giấy-phép)
+- [Giới hạn đã biết](#giới-hạn-đã-biết)
+- [Tài liệu](#tài-liệu)
+- [Đóng góp](#đóng-góp)
+- [Giấy phép](#giấy-phép)
 
 </details>
 
@@ -78,17 +120,19 @@ PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **T�
 
 **Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Quản trị › Plugin** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, khung vẽ tự ẩn khối và chặn triển khai.
 
-Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0014](docs/adr/).
+Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0015](docs/adr/) · [4 nguyên lý thiết kế (i)–(iv) và cách bật từng profile](docs/ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv).
 
 ## Chạy nhanh
 
-**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22.18+. Kiểm máy trước bằng `./scripts/doctor.sh`.
+**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22.18+. Kiểm máy trước bằng `./scripts/doctor.sh`. Lần chạy đầu mất khoảng 10 phút (kéo image, dựng và nạp dữ liệu mẫu).
 
 ```bash
 git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
-./scripts/up.sh       # sinh .env, dựng từ mã nguồn Tầng 1 + Tầng 2, nạp doanh nghiệp mẫu
+./scripts/up.sh       # sinh .env, dựng từ mã nguồn Tầng 1 + Tầng 2, nạp doanh nghiệp mẫu (hỏi chọn 1/2/3: bấm Enter để lấy 1)
 ./scripts/smoke.sh    # kiểm dịch vụ lõi và quy tắc chặn zero-trust
 ```
+
+`up.sh` hỏi một câu chọn bản cài: **1** Demo doanh nghiệp (mặc định), **2** Demo trường học, **3** Bản sạch (chỉ tài khoản `quan.tri`). Cảnh báo "install scripts blocked" của `npm ci` khi dựng là bình thường, không ảnh hưởng kết quả.
 
 Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`).
 
@@ -122,7 +166,8 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 |---|---|---|
 | **Tầng 1 — Định danh & Cổng** | Keycloak 26, Apache APISIX 3.11 | SSO, passkey, kiểm JWT zero-trust, tách danh tính người / dịch vụ / plugin ([0001](docs/adr/0001-keycloak.md), [0002](docs/adr/0002-apisix.md)) |
 | **Tầng 1 — Dữ liệu & Tệp** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, RLS tận dòng, sổ cái SHA-256, S3 ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
-| **Tầng 1 — Quy trình & Chat** | Flowable 7.1, Mattermost 12.0.2 (`chat`) | BPMN 2.0 / DMN 1.3, external-worker cho plugin, nhắc việc ([0005](docs/adr/0005-flowable.md)) |
+| **Tầng 1 — Quy trình** | Flowable 7.1 | BPMN 2.0 / DMN 1.3, external-worker cho plugin ([0005](docs/adr/0005-flowable.md)) |
+| **Tầng 2 — Add-on tùy chọn** (`app/compose.yml`, mỗi cái một profile) | Mattermost 12.0.2 (`chat`), Node-RED 4.1 (`noi`), ClamAV 1.4 (`scan`), DuckDB 2.0.1 (`lake`), plugin ngoài lõi (`plugin-mst`) | Chat nhắc việc, nguồn cảm biến mô phỏng, quét mã độc tệp tải lên, kho Parquet cho lịch sử; mặc định không chạy cái nào |
 | **Tầng 2 — Ứng dụng & AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web, khung vẽ, BFF chạy `.ts`/`.mts` trực tiếp trên Node 22.18+, Hộp đen, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
 
 ## Cấu trúc thư mục & Lệnh thường dùng
@@ -135,7 +180,7 @@ PlacetFlow/
 ├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
 ├── website/           # Trang tài liệu VitePress (GitHub Pages)
 ├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mts, third-party.mts
-├── docs/              # Tài liệu, ADR (0001–0014), JSON Schema & OpenAPI (schema/)
+├── docs/              # Tài liệu, ADR (0001–0015), JSON Schema & OpenAPI (schema/)
 └── docker-compose.yml # Dựng Tầng 1 (app/compose.yml thêm Tầng 2)
 ```
 
@@ -152,11 +197,11 @@ docker compose down             # dừng hệ thống
 
 ## Mô hình AI
 
-Mặc định chạy **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2,5 GB lần đầu): không cần khóa API và không gửi dữ liệu ra ngoài. Chưa bật profile `ollama` thì tính năng AI báo "không khả dụng", luật DMN vẫn chạy bình thường. Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
+Mô hình **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2,5 GB lần đầu) là lựa chọn mặc định về cấu hình nhưng **container Ollama là tùy chọn, không bật sẵn**: bật bằng `COMPOSE_PROFILES=ollama`; khi đó không cần khóa API và không gửi dữ liệu ra ngoài. Chưa bật profile `ollama` thì tính năng AI báo "không khả dụng", luật DMN vẫn chạy bình thường. Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
 
 | Chế độ | Biến trong `.env` | Phạm vi |
 |---|---|---|
-| **Tại chỗ (mặc định)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Mọi tác vụ chạy trên máy chủ; thêm `COMPOSE_PROFILES=embed` + `EMBED_MODEL` cho `pgvector` nội bộ |
+| **Tại chỗ (tùy chọn, bật profile)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Mọi tác vụ chạy trên máy chủ; thêm `COMPOSE_PROFILES=embed` + `EMBED_MODEL=bge-m3` (MIT, ~1,2 GB) cho `pgvector` nội bộ |
 | **Haiku riêng cho Trợ lý web** | Giữ `LLM_PROVIDER=ollama`, thêm `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` (tùy chọn `WEB_ASSISTANT_ANTHROPIC_EFFORT`) | Chỉ Trợ lý web (hỏi đáp, soạn/sửa nháp, phân loại việc, soạn yêu cầu bổ sung) dùng Haiku; sàng lọc, AI vẽ, bản tin và Mattermost vẫn chạy Ollama. Bỏ trống `WEB_ASSISTANT_LLM_*` để kế thừa hệ thống |
 | **Dự phòng / toàn bộ Claude** | `LLM_FALLBACK=anthropic` (chỉ gọi khi Ollama lỗi, gắn nhãn **Dùng AI ngoài**) hoặc `LLM_PROVIDER=anthropic` | Gửi ngữ cảnh tới Anthropic ở các lượt dùng Claude |
 | **Chuẩn OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | OpenAI, Gemini, OpenRouter, Groq… (chưa có bộ số đo riêng) |
@@ -165,17 +210,59 @@ Số đo tóm tắt — đánh giá hồ sơ: Ollama 20/22, Haiku 54/54; hỏi �
 
 **Làm việc qua Claude hoặc ChatGPT (tùy chọn):** bật `MCP_ENABLED=1`, người dùng nối trợ lý AI của mình vào PlacetFlow, đăng nhập bằng tài khoản của mình và xem việc, gửi, duyệt bằng lời dưới đúng quyền của họ; việc ghi chạy hai bước, việc tác động cao chỉ có đường dẫn sang web. [Cách nối →](docs/guides/CONFIGURATION.md#cửa-mcp-claude-chatgpt)
 
-## Tài liệu, Đóng góp & Giấy phép
+## Giới hạn đã biết
 
-Mục lục đầy đủ: [docs/README.md](docs/README.md).
+Những việc PlacetFlow chưa làm được hoặc chưa kiểm, nêu thẳng để người dùng tự cân nhắc:
 
-| Tài liệu | Nội dung |
+- **Một bản cài cho một tổ chức.** Chưa tách nhiều tổ chức trên cùng một bản cài (multi-tenancy). Cài gói ngành chỉ thêm hoặc cập nhật, không xóa dữ liệu đang có, nên đổi ngành nghĩa là dựng một bản cài sạch.
+- **Hộp đen chặn sửa, nhưng người quản trị cơ sở dữ liệu vẫn vượt được.** Bảng hộp đen và sổ văn bản có trigger chỉ thêm: mọi lệnh sửa hay xóa đều bị từ chối, kể cả SQL gõ thẳng vào cơ sở dữ liệu. Chỉ người có quyền quản trị cơ sở dữ liệu mới tắt được trigger để sửa bảng; khi đó chuỗi SHA-256 và mốc đầu sổ in trên mã QR làm lộ ngay. Văn bản PDF chưa mang chữ ký số PAdES.
+- **Mức 3 của liên thông đang ở bản thử.** Gửi kết quả đã duyệt sang phần mềm của phòng (qua Node-RED, có ký số) đã chạy với phần mềm mẫu, chưa có plugin cho phần mềm kế toán thật.
+- **AI đo trên bộ câu của đội.** Các con số ở [Mô hình AI](#mô-hình-ai) đo trên bộ câu trong `app/eval/`, chưa trên dữ liệu của doanh nghiệp thật. AI tại chỗ trên máy yếu chậm hơn: soạn một đề nghị mất khoảng 10 giây, vẽ một quy trình khoảng 20 giây.
+- **Dữ liệu mẫu là một công ty giả định.** PlacetFlow chưa chạy ở doanh nghiệp thật.
+- **Chưa có ứng dụng di động gốc.** Trên Windows, chạy qua Git Bash hoặc WSL2.
+
+Hướng đi tiếp: [ROADMAP.md](ROADMAP.md).
+
+## Tài liệu
+
+Trang tài liệu có ô tìm kiếm: **<https://giabuh.github.io/PlacetFlow/>**, dựng từ `docs/` bằng VitePress. Mục lục đầy đủ theo người đọc: [docs/README.md](docs/README.md).
+
+| Bắt đầu từ | Nội dung |
 |---|---|
-| [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Bảng điểm BTC, chạy nhanh, kiểm thử |
+| [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Đối chiếu bảng điểm BTC, chạy nhanh, lệnh kiểm thử |
 | [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md) | Đi trọn một luồng mua sắm từ gửi đến đối chiếu QR |
-| [Kiến trúc](docs/ARCHITECTURE.md) & [ADR](docs/adr/) | Luồng token, Hộp đen, EKG, plugin ngoài lõi |
-| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) & [Viết plugin](docs/guides/VIET_PLUGIN.md) | Vai trò người dùng và phát triển plugin |
-| [Tài liệu API](docs/API_REFERENCE.md) & [Triển khai sạch](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Route BFF, cài `--sach` và HTTPS |
+| [Kiến trúc](docs/ARCHITECTURE.md) | Luồng token, Hộp đen, đồ thị EKG, plugin ngoài lõi, bốn nguyên lý của đề |
+| [Quyết định kiến trúc (ADR)](docs/adr/) | Vì sao chọn Keycloak, APISIX, Flowable, Ollama, JSON-LD và các lựa chọn khác |
+| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) | Từng vai: nhân viên, trưởng phòng, giám đốc, quản trị |
+| [Viết plugin](docs/guides/VIET_PLUGIN.md) | Hợp đồng plugin ngoài lõi, ký số Ed25519 |
+| [Tài liệu API](docs/API_REFERENCE.md) | Các route của BFF |
+| [Triển khai cho tổ chức](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Cài sạch `--sach`, tên miền và HTTPS |
+| [Mô hình AI và kết quả đo](docs/AI_EVALUATION.md) | Chọn model, dữ liệu nào rời máy chủ, các lần đo |
+| [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | Hướng đi tiếp và lịch sử thay đổi |
 
-- **Đóng góp, Lộ trình & Bảo mật:** [Issues](https://github.com/giabuh/PlacetFlow/issues) · [ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md).
-- **Giấy phép:** **[Apache License 2.0](LICENSE)**, tuân thủ **[REUSE 3.3](REUSE.toml)** ([LICENSES/](LICENSES/)). Phần chép ngoài: `CC-BY-4.0` (`CODE_OF_CONDUCT.md`), `OFL-1.1` (font Inter / Be Vietnam Pro), `ISC` (icon Lucide). Thư viện & image Docker: [NOTICE](NOTICE) · [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+## Đóng góp
+
+- Báo lỗi và đề xuất tính năng ở [Issues](https://github.com/giabuh/PlacetFlow/issues/new/choose), có sẵn mẫu.
+- Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi pull request, và theo [Quy tắc ứng xử](CODE_OF_CONDUCT.md).
+- Báo lỗ hổng bảo mật theo [SECURITY.md](SECURITY.md), không đăng chi tiết khai thác trong Issues thường.
+
+## Giấy phép
+
+<details>
+<summary><b>Mã nguồn theo Apache License 2.0. Bấm để xem giấy phép của thành phần, mô hình AI, font và icon.</b></summary>
+
+- **Mã nguồn của đội:** [Apache License 2.0](LICENSE), tuân thủ [REUSE 3.3](REUSE.toml); văn bản từng giấy phép ở [LICENSES/](LICENSES/).
+- **Thành phần Tầng 1** (dùng qua image Docker chính thức, không sửa mã thượng nguồn): Keycloak, Apache APISIX, Flowable, SeaweedFS (Apache-2.0); PostgREST (MIT); PostgreSQL (PostgreSQL License).
+- **Add-on tùy chọn của Tầng 2** (mỗi cái một profile, image chính thức, không sửa): Node-RED (Apache-2.0), Mattermost Team Edition (bản dựng MIT), ClamAV (GPL-2.0, chạy như dịch vụ riêng), DuckDB (MIT).
+- **Mô hình AI:** Ollama (MIT) chạy `qwen3:4b-instruct` (Apache-2.0). Mô hình nhúng tùy chọn `bge-m3` (MIT).
+- **Phần chép ngoài:** `CC-BY-4.0` ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)), `OFL-1.1` (font Inter, Be Vietnam Pro), `ISC` (icon Lucide).
+- **Thư viện npm và image Docker**, kèm phiên bản và giấy phép: [NOTICE](NOTICE) · [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) (sinh tự động, CI kiểm).
+
+</details>
+
+<div align="center">
+  <br/>
+  <img src="docs/brand/logo.svg" alt="" width="32"/>
+  <p><b>Mỗi chữ ký duyệt chi đều có căn cứ.</b></p>
+  <p><a href="https://github.com/giabuh/PlacetFlow/issues/new/choose">Báo lỗi</a> · <a href="CONTRIBUTING.md">Đóng góp</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Lên đầu trang</a></p>
+</div>

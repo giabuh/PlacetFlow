@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Writes docs/THIRD_PARTY_LICENSES.md from app/, hub/ and website/ package-lock.json and the images the compose files and app/Dockerfile name.
+// Writes docs/THIRD_PARTY_NOTICES.md from app/, hub/ and website/ package-lock.json and the images the compose files and app/Dockerfile name.
 //   node scripts/third-party.mts           rewrite the file
 //   node scripts/third-party.mts --check   exit 1 when the file is not what this script writes (run by CI)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ type LockPkg = { version: string; license?: string; dev?: boolean }
 type PkgInfo = { name: string; version: string; license: string; dev: boolean }
 
 const at = (rel: string): URL => new URL(`../${rel}`, import.meta.url)
-const OUT = 'docs/THIRD_PARTY_LICENSES.md'
+const OUT = 'docs/THIRD_PARTY_NOTICES.md'
 const UNDECLARED = 'không khai báo'
 // Image licences, from each project's own repository. An image missing here is written as UNDECLARED and named on stderr.
 const IMAGE_LICENSES: Record<string, string> = {
@@ -23,6 +23,8 @@ const IMAGE_LICENSES: Record<string, string> = {
   'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0)',
   'nodered/node-red': 'Apache-2.0',
   'ollama/ollama': 'MIT',
+  'clamav/clamav': 'GPL-2.0 (dịch vụ riêng, dùng nguyên bản)',
+  debian: 'nhiều giấy phép nguồn mở (image chính thức Debian)',
   node: 'MIT',
   alpine: 'MIT',
 }
@@ -40,7 +42,16 @@ const images = new Map<string, string>()
 for (const file of ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.yml']) {
   for (const [, ref] of read(file).matchAll(/^\s*image:\s*(\S+)/gm)) images.set(ref, images.get(ref) ?? file)
 }
-for (const [, ref] of read('app/Dockerfile').matchAll(/^FROM\s+(\S+)/gm)) images.set(ref, images.get(ref) ?? 'app/Dockerfile')
+for (const dockerfile of ['app/Dockerfile', 'platform/lake/Dockerfile']) {
+  for (const [, ref] of read(dockerfile).matchAll(/^FROM\s+(\S+)/gm)) images.set(ref, images.get(ref) ?? dockerfile)
+}
+// Components that are neither npm packages nor compose images: fetched by a Dockerfile or pulled by a model puller.
+const OTHER: [string, string, string, string][] = [
+  ['DuckDB (CLI)', '2.0.1', 'MIT', 'https://github.com/duckdb/duckdb/releases/tag/v2.0.1 (platform/lake/Dockerfile, SHA-256 pinned)'],
+  ['DuckDB extension postgres', '2.0.1', 'MIT', 'https://extensions.duckdb.org (platform/lake/Dockerfile)'],
+  ['DuckDB extension httpfs', '2.0.1', 'MIT', 'https://extensions.duckdb.org (platform/lake/Dockerfile)'],
+  ['bge-m3 (mô hình nhúng)', 'ollama latest', 'MIT', 'https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed)'],
+]
 const imageLicense = (ref: string): string => IMAGE_LICENSES[ref.replace(/:[^/:]+$/, '')] ?? UNDECLARED
 
 const all = [...packages.values()]
@@ -61,6 +72,12 @@ const text = [
   '| Image | Khai báo ở | Giấy phép |',
   '|---|---|---|',
   ...[...images].sort(by(([ref]) => ref)).map(([ref, file]) => `| \`${ref}\` | \`${file}\` | ${imageLicense(ref)} |`),
+  '',
+  '## Thành phần khác (không phải image hay gói npm)',
+  '',
+  '| Thành phần | Phiên bản | Giấy phép | Nguồn |',
+  '|---|---|---|---|',
+  ...OTHER.map(([n, v, l, o]) => `| ${n} | ${v} | ${l} | ${o} |`),
   '',
   `## Thư viện npm theo giấy phép (${all.length} gói)`,
   '',
