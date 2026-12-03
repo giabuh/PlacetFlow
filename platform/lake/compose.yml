@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Splice the lake service into app/compose.yml (a valid overlay on it, so `docker compose -f docker-compose.yml -f app/compose.yml
+# -f platform/lake/compose.yml config -q` checks it). The lakehouse job, only with the lake profile (COMPOSE_PROFILES=lake):
+# cold storage of closed history as Parquet on SeaweedFS (docs: platform/lake/). Core-internal, so it talks to storage and
+# postgres on the compose network directly.
+services:
+  lake:
+    profiles: ["lake"]
+    build: ./platform/lake
+    restart: on-failure:5
+    mem_limit: 768m
+    environment:
+      LAKE_EVERY: ${LAKE_EVERY:-1h}
+      LAKE_AFTER_DAYS: ${LAKE_AFTER_DAYS:-0}
+      LAKE_DB_PASSWORD: ${LAKE_DB_PASSWORD:-}
+    depends_on:
+      app-migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
