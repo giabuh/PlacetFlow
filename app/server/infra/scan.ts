@@ -17,7 +17,9 @@ export function scanBuffer(body: Buffer, url: string, timeoutMs = TIMEOUT_MS): P
     const sock = connect({ host: u.hostname, port: Number(u.port) })
     const parts: Buffer[] = []
     const done = (fn: () => void) => { sock.destroy(); fn() }
-    sock.setTimeout(timeoutMs, () => done(() => reject(new Error('scanner timeout'))))
+    // One deadline for the whole scan, so a scanner that trickles bytes cannot hold the request open.
+    const deadline = setTimeout(() => done(() => reject(new Error('scanner timeout'))), timeoutMs)
+    sock.on('close', () => clearTimeout(deadline))
     sock.on('error', (e) => done(() => reject(e)))
     sock.on('data', (d) => parts.push(d))
     sock.on('end', () => {

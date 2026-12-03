@@ -70,6 +70,16 @@ test('SCAN_FAIL=open stores the file and logs a warning', async () => {
   const l = log()
   await screenUpload(Buffer.from('x'), opts(l))
   assert.equal(l.calls.length, 1)
+  assert.deepEqual([(l.calls[0] as { file: string }).file, (l.calls[0] as { user: string }).user], ['a.pdf', 'sv1'])
+})
+
+test('the timeout is a deadline for the whole scan: a scanner trickling bytes is still cut off', async () => {
+  const server = createServer((sock) => { const i = setInterval(() => sock.write('.'), 20); sock.on('close', () => clearInterval(i)); sock.on('error', () => {}) })
+  servers.push(server)
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const t0 = Date.now()
+  await assert.rejects(scanBuffer(Buffer.from('x'), `tcp://127.0.0.1:${(server.address() as AddressInfo).port}`, 300), /timeout/)
+  assert.ok(Date.now() - t0 < 1500)
 })
 
 test('a malformed SCAN_URL is a scanner failure, not a crash', async () => {
