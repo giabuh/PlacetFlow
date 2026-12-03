@@ -1,10 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The end of one animated run, top-left of the board (spec 2026-11-11 §4.4): where it ended, how many steps, whether it matched. -->
-<script setup>
+<script setup lang="ts">
+import type { PropType } from 'vue'
+
 defineProps({
   text: { type: String, required: true }, // "Kết thúc: …" or the stop message
   steps: { type: Number, required: true },
-  ok: { type: Boolean, default: null }, // null: nothing was predicted to compare with
+  ok: { type: Boolean as PropType<boolean | null>, default: null }, // null: nothing was predicted to compare with
 })
 defineEmits(['path', 'all'])
 </script>

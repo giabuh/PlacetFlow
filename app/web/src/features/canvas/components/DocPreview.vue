@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The issued document as a white page, laid out like the PDF (server/documents/documents.js renderRecord); «» marks a value no request has yet. -->
-<script setup>
-import { computed } from 'vue'
-import { config, t } from '../../../core/terms.js'
+<!-- The issued document as a white page, laid out like the PDF (server/documents/documents.ts renderRecord); «» marks a value no request has yet. -->
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import { config, t } from '../../../core/terms.ts'
+import type { DocPreviewData } from './types.ts'
 
-const props = defineProps({ preview: { type: Object, required: true } })
+const props = defineProps({ preview: { type: Object as PropType<DocPreviewData>, required: true } })
 const org = computed(() => config.value.orgName || `«Tên ${t('donVi')}»`)
 const rows = computed(() => [
   { id: 'dp-content', heading: `Nội dung ${t('hoSo')}`, list: props.preview.fields },

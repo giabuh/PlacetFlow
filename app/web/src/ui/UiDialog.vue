@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Modal confirmation. Focus moves in on open and back to the opener on close; Esc closes this layer only. -->
-<script setup>
+<script setup lang="ts">
 import { ref, useId, inject } from 'vue'
 import UiButton from './UiButton.vue'
-import { useModal } from './modal.js'
+import { useModal } from './modal.ts'
 
 const props = defineProps({
   open: Boolean,
@@ -32,7 +32,7 @@ const emit = defineEmits(['close', 'confirm', 'extra'])
 // While the action runs, nothing closes the dialog: its answer, a refusal included, shows here, and closing would not stop it anyway.
 const close = () => { if (!props.busy && !props.persistent) emit('close') }
 const finish = () => (props.persistent ? emit('close') : close())
-const box = ref(null)
+const box = ref<HTMLElement | null>(null)
 const id = useId()
 const legacy = inject('legacyTheme', false)
 

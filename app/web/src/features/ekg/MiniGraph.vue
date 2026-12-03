@@ -1,27 +1,30 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The small graph of the impact panel: the request in the middle, what it touches around it, the department records and
      precedents behind those. Plain SVG; every node is a button that says where it comes from. -->
-<script setup>
-import { computed, ref, watch } from 'vue'
-import { ringLayout } from './impact.js'
-import { t, T } from '../../core/terms.js'
+<script setup lang="ts">
+import { computed, ref, watch, type PropType } from 'vue'
+import type { ImpactGraph, ImpactGraphNode } from '../../../../server/ekg/types.ts'
+import { ringLayout } from './impact.ts'
+import { t, T } from '../../core/terms.ts'
 
-const props = defineProps({ graph: { type: Object, required: true }, lit: { type: Array, default: () => [] } })
-const KIND = computed(() => ({ Request: T('hoSo'), Budget: 'Ngân sách', Unit: T('donVi'), Person: 'Người', Vendor: 'Nhà cung cấp', Category: 'Loại chi', Record: `${T('hoSo')} ${t('phongBan')}` }))
+type LayoutNode = ImpactGraphNode & { x: number; y: number }
+
+const props = defineProps({ graph: { type: Object as PropType<ImpactGraph>, required: true }, lit: { type: Array as PropType<string[]>, default: () => [] } })
+const KIND = computed<Record<string, string>>(() => ({ Request: T('hoSo'), Budget: 'Ngân sách', Unit: T('donVi'), Person: 'Người', Vendor: 'Nhà cung cấp', Category: 'Loại chi', Record: `${T('hoSo')} ${t('phongBan')}` }))
 const layout = computed(() => ringLayout(props.graph, { width: 440, height: 300 }))
 const on = computed(() => new Set(props.lit))
-const picked = ref(null)
+const picked = ref<string | null>(null)
 watch(() => props.graph, () => { picked.value = null })
 const pickedNode = computed(() => layout.value.nodes.find((n) => n.id === picked.value) ?? null)
 const FONT = 13
-const short = (s) => (s.length > 11 ? `${s.slice(0, 10)}…` : s)
+const short = (s: string) => (s.length > 11 ? `${s.slice(0, 10)}…` : s)
 // A full slice has ~17 nodes whose labels would pile up: only the centre, ring 1 and the lit path are written out; the rest are read from the caption.
-const named = (n) => n.ring < 2 || on.value.has(n.id)
+const named = (n: LayoutNode) => n.ring < 2 || on.value.has(n.id)
 // The viewBox hugs the nodes and their labels (about 0.55 em per character); the svg is never drawn wider than it, so labels stay at 13 px or below.
 const boxWidth = computed(() => box.value.split(' ')[2])
 const box = computed(() => {
   const ns = layout.value.nodes
-  const half = (n) => (!named(n) ? 0 : short(n.label).length * FONT * 0.55) / 2
+  const half = (n: LayoutNode) => (!named(n) ? 0 : short(n.label).length * FONT * 0.55) / 2
   const x0 = Math.min(...ns.map((n) => n.x - Math.max(half(n), 14)))
   const x1 = Math.max(...ns.map((n) => n.x + Math.max(half(n), 14)))
   const y0 = Math.min(...ns.map((n) => n.y - 16))

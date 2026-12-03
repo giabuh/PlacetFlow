@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Spec 4, internal regulations as a graph (docs/superpowers/specs/2026-11-06-ekg-quy-che-design.md, C1). A regulation is split
+-- Internal regulations as a graph (docs/ARCHITECTURE.md). A regulation is split
 -- into clauses ("Điều 4", "Điều 4.2"); a person links each clause to a rule row or an approval step. Service tables only: the
 -- BFF reads them with the service token and writes through the SECURITY DEFINER functions below; roles are checked in the BFF.
 -- The graph gains Policy and Clause nodes and hasClause and enforcedBy edges.

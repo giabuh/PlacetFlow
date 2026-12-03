@@ -1,21 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The branch block's Tổng quan: a read-only sentence per branch, and the editor (BranchForm) dialog, opened by openSetup. -->
-<script setup>
+<script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { branchWord, valueNamer } from '../model/labels.js'
-import { labelsFor, labelCtx } from '../model/label-ctx.js'
-import { sentenceOf } from '../model/sentences.js'
-import { formProps } from './form-props.js'
+import { branchWord, valueNamer } from '../model/labels.ts'
+import { labelsFor, labelCtx } from '../model/label-ctx.ts'
+import { sentenceOf } from '../model/sentences.ts'
+import type { BranchNode, CanvasBranchRow } from '../model/types.ts'
+import { formProps, type FocusTarget, type FormProps } from './form-props.ts'
 import BranchForm from './BranchForm.vue'
 
-const props = defineProps(formProps)
+const props = defineProps(formProps as FormProps<BranchNode>)
 const emit = defineEmits(['ops'])
 // Opens only through openSetup, never on selecting the block.
 const open = ref(false)
-const target = shallowRef(null)
+const target = shallowRef<FocusTarget | null>(null)
 let seq = 0
-function openSetup(focus = null) {
+function openSetup(focus: FocusTarget | null = null) {
   target.value = focus ? { ...focus, _seq: ++seq } : null
   open.value = true
 }
@@ -23,7 +24,7 @@ defineExpose({ openSetup })
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const valueOf = computed(() => valueNamer(props.graph, labelCtx(props.catalog)))
 const rows = computed(() => props.node.props.rows)
-const sentence = (r) => r.when.map((c) => sentenceOf(c, labelOf.value, valueOf.value)).join(' và ')
+const sentence = (r: CanvasBranchRow) => r.when.map((c) => sentenceOf(c, labelOf.value, valueOf.value)).join(' và ')
 </script>
 
 <template>

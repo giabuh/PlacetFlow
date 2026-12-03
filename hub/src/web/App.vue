@@ -1,14 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { api } from './lib/api.js'
+import { api } from './lib/api.ts'
+import type { MeResponse, MeUser } from '../worker/types.ts'
 
-const user = ref(null)
+const user = ref<MeUser | null>(null)
 const loaded = ref(false)
 const repo = 'https://github.com/giabuh/PlacetFlow'
 
 onMounted(async () => {
-  try { user.value = (await api.get('/api/me')).user } catch { user.value = null }
+  try { user.value = (await api.get<MeResponse>('/api/me')).user } catch { user.value = null }
   loaded.value = true
 })
 async function logout() {

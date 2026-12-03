@@ -1,33 +1,35 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Tier 3 app portal (#/): full-screen landing page after sign-in, rendered outside AppShell (Giao diện V3 Cobalt Slate). -->
-<script setup>
-import { ref, computed, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD } from '../../core/run.js'
-import { config, t, T } from '../../core/terms.js'
-import { portalApps, portalDomainTools } from './portal.js'
+<script setup lang="ts">
+import { ref, computed, inject, watch, onMounted, type PropType } from 'vue'
+import type { AppsResponse, PortalApp } from '../../../../server/integrations/types.ts'
+import type { NavContext, ShellUser } from '../../layout/nav.ts'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD } from '../../core/run.ts'
+import { config, t, T } from '../../core/terms.ts'
+import { portalApps, portalDomainTools } from './portal.ts'
 import AppIcon from '../../ui/AppIcon.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiToastStack from '../../ui/UiToastStack.vue'
-import { card } from '../../ui/classes.js'
+import { card } from '../../ui/classes.ts'
 
 const props = defineProps({
-  navContext: { type: Object, required: true },
-  user: { type: Object, required: true },
+  navContext: { type: Object as PropType<NavContext>, required: true },
+  user: { type: Object as PropType<ShellUser>, required: true },
   taskCount: { type: Number, default: 0 },
   busy: String,
 })
 const emit = defineEmits(['logout'])
-const run = inject(RUN)
+const run = inject(RUN)!
 const org = computed(() => config.value.orgName)
 
-const apps = ref([])
+const apps = ref<PortalApp[]>([])
 const loaded = ref(false)
 const loadError = ref('')
 
-const ICON_TONE = {
+const ICON_TONE: Record<string, string> = {
   workspace: 'border-blue bg-blue-tint text-blue-deep',
   chat: 'border-smoke bg-paper text-blue-deep',
   account: 'border-smoke bg-paper text-violet',
@@ -36,7 +38,7 @@ const ICON_TONE = {
   ledger: 'border-smoke bg-amber-tint text-amber',
   app: 'border-smoke bg-paper text-slate',
 }
-const iconTone = (icon) => ICON_TONE[icon] ?? ICON_TONE.app
+const iconTone = (icon: string) => ICON_TONE[icon] ?? ICON_TONE.app
 
 const visibleApps = computed(() => portalApps(apps.value, props.navContext))
 const domainTools = computed(() => portalDomainTools(props.navContext))
@@ -44,16 +46,16 @@ const domainTools = computed(() => portalDomainTools(props.navContext))
 const load = () => run('Đang tải…', async () => {
   loadError.value = ''
   try {
-    const res = await api('/apps')
+    const res = await api<AppsResponse>('/apps')
     apps.value = res?.apps ?? []
     loaded.value = true
   } catch (e) {
-    loadError.value = e?.message || 'Không tải được danh sách ứng dụng'
+    loadError.value = (e as Error)?.message || 'Không tải được danh sách ứng dụng'
   }
 })
 
 onMounted(load)
-watch(inject(RELOAD), load)
+watch(inject(RELOAD)!, load)
 </script>
 
 <template>

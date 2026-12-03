@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+// Spec 3 (C4): who reads a sealed decision, its check, the seals on the tracking page, and time travel; fake gateway.
+import { test } from 'node:test'
+import type { TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser, GwOptions } from '../../infra/platform.ts'
+import { HttpError } from '../../errors.ts'
+import { canCuUrl } from '../hop-den-routes.ts'
+import { vnToday } from '../dates.ts'
+
+type MockUser = { username: string; roles: string[]; token: string }
+
+const bpmn = (managers: string) => `<?xml version="1.0" encoding="UTF-8"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="x" isExecutable="true">${managers ? `<dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string"><extensionElements><flowable:value>${managers}</flowable:value></extensionElements></dataObject>` : ''}<startEvent id="s"/></process></definitions>`
+const ROWS = [
+  { seq: 5, at: 'a', process_instance_id: 'p5', quy_trinh: 'mua-sam', quyet_dinh: 'duyet', nguoi: 'tp.mkt', title: 'Mua', level: 'high', name: 'Trưởng phòng' },
+  { seq: 4, at: 'b', process_instance_id: 'p4', quy_trinh: 'cong-tac', quyet_dinh: 'tu-choi', nguoi: 'tp.kho', title: null, level: null, name: null },
+]
+const GOOD = { seq: 5, at: 'a', bam_khop: true, so_khop: true, chuoi_khop: true, dau_so: { seq: 9, hash: 'h' } }
+
+type HarnessState = {
+  user: MockUser
+  paths: Array<{ token: string; path: string; body: unknown }>
+  rows: typeof ROWS
+  kiem: unknown
+  xml: Record<string, string>
+  seals?: unknown[]
+  detail?: unknown[] | undefined
+  gwError?: boolean
+  sqlError?: boolean
+}
+
+async function harness(t: TestContext, user: MockUser) {
+  const state: HarnessState = { user, paths: [], rows: ROWS, kiem: GOOD, xml: { 'mua-sam:1:1': bpmn('qt-mua'), 'cong-tac:1:1': bpmn('qt-ct') } }
+  const gw = async (token: string, path: string, opts: GwOptions = {}) => {
+    state.paths.push({ token, path, body: opts.body })
+    if (opts.raw) return state.xml[decodeURIComponent(path.split('/process-definitions/')[1].split('/')[0])]
+    if (path.startsWith('/workflow/repository/process-definitions?')) return { total: 2, data: [{ id: 'mua-sam:1:1', key: 'mua-sam', name: 'Mua sắm' }, { id: 'cong-tac:1:1', key: 'cong-tac', name: 'Công tác' }] }
+    if (path.startsWith('/data/hop_den?select=seq,at,quyet_dinh')) return state.seals ?? []
+    if (path.startsWith('/data/hop_den?select=quyet_dinh,muc:')) return [{ quyet_dinh: 'duyet', muc: 'ok' }, { quyet_dinh: 'duyet', muc: 'chan' },
+      { quyet_dinh: 'bo-sung', muc: 'chan' }, { quyet_dinh: 'duyet', muc: null }]
+    if (path.startsWith('/data/hop_den?select=seq,')) return state.rows
+    if (path.startsWith('/data/hop_den?select=*')) return state.detail === undefined ? [{ ...ROWS[0], noi_dung: { request: { title: 'Mua' }, decider: { name: 'Trưởng phòng' }, step: 'Duyệt' } }] : state.detail
+    if (path === '/data/rpc/kiem_hop_den') return typeof state.kiem === 'function' ? (state.kiem as (p: unknown) => unknown)((opts.body as { p: unknown }).p) : state.kiem
+    if (path === '/data/rpc/ekg_tai_ngay') { if (state.gwError) throw Object.assign(new HttpError(403, 'Nền tảng từ chối yêu cầu'), { detail: 'POST /data/rpc/ekg_tai_ngay -> 403 {}' }); if (state.sqlError) throw Object.assign(new HttpError(502, 'x'), { detail: 'POST -> 400 {"code":"22023"}' }); return { ngay: (opts.body as { p: { ngay: string } }).p.ngay } }
+    if (path.startsWith('/data/cau_hinh?')) return []
+    throw new Error(`Unexpected gateway request: ${path}`)
+  }
+  const app = await buildApp({ logger: false, gw, bffToken: async () => 'service', ekgSync: { run: async () => ({}), touch() {}, start() {} },
+    verifyUser: async () => state.user as AuthUser } as AppDeps)
+  t.after(() => app.close())
+  const call = (url: string) => app.inject({ method: 'GET', url, headers: { authorization: 'Bearer test' } })
+  return { state, call }
+}
+const U = (username: string, roles: string[]): MockUser => ({ username, roles, token: 'user' })
+const listPath = (state: HarnessState) => state.paths.find((p) => p.path.startsWith('/data/hop_den?select=seq,'))!.path
+
+test('a leader reads every record; the list is newest first with the body fields as arrow selects', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  const res = await call('/api/hop-den')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().items[0], { seq: 5, at: 'a', processInstanceId: 'p5', process: 'Mua sắm', title: 'Mua', decision: 'duyet', by: { username: 'tp.mkt', name: 'Trưởng phòng' }, level: 'high' })
+  assert.deepEqual(res.json().items[1].by, { username: 'tp.kho', name: 'tp.kho' })
+  assert.equal(res.json().next, null)
+  const path = listPath(state)
+  assert.ok(path.includes('title:noi_dung->request->>title,level:noi_dung->impact->>level,name:noi_dung->decider->>name'))
+  assert.ok(!path.includes('or=') && path.includes('order=seq.desc&limit=31'))
+})
+
+test('a decider reads only their own; an admin reads the processes they manage; a requester reads none', async (t) => {
+  const d = await harness(t, U('tp.mkt', ['tp-mkt']))
+  await d.call('/api/hop-den')
+  assert.ok(listPath(d.state).endsWith('&or=(nguoi.eq.%22tp.mkt%22)'))
+  const a = await harness(t, U('qt', ['quan-tri-quy-trinh', 'qt-mua']))
+  const ar = await a.call('/api/hop-den?cursor=7'); assert.equal(ar.statusCode, 200, ar.body)
+  assert.ok(listPath(a.state).endsWith('&seq=lt.7&or=(nguoi.eq.%22qt%22,quy_trinh.in.(%22mua-sam%22))'))
+  const r = await harness(t, U('nv', ['nhan-vien']))
+  r.state.rows = []
+  assert.deepEqual((await r.call('/api/hop-den')).json(), { items: [], next: null })
+  assert.ok(listPath(r.state).endsWith('&or=(nguoi.eq.%22nv%22)'))
+})
+
+test('a page holds 30 records and names the cursor of the next', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.rows = Array.from({ length: 31 }, (_, i) => ({ ...ROWS[0], seq: 100 - i }))
+  const res = (await call('/api/hop-den')).json()
+  assert.equal(res.items.length, 30)
+  assert.equal(res.next, 71)
+  assert.equal((await call('/api/hop-den?cursor=abc')).statusCode, 400)
+})
+
+test('the record comes with its check; one the viewer may not read, an unknown or a non-numeric seq is 404', async (t) => {
+  const { state, call } = await harness(t, U('tp.mkt', ['tp-mkt']))
+  const res = await call('/api/hop-den/5')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json().check, { bamKhop: true, soKhop: true, chuoiKhop: true, dauSo: { seq: 9, hash: 'h' } })
+  assert.equal(res.json().step, 'Duyệt')
+  assert.equal(res.json().title, 'Mua')
+  assert.match(res.json().qr, /^data:image\/png;base64,/)
+  assert.equal(canCuUrl(7, 'http://h:9080/'), 'http://h:9080/#/hop-den/7')
+  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*'))!.path.endsWith('&or=(nguoi.eq.%22tp.mkt%22)'))
+  state.detail = []
+  for (const seq of ['5', '1x']) {
+    const no = await call(`/api/hop-den/${seq}`)
+    assert.equal(no.statusCode, 404)
+    assert.equal(no.json().message, 'Không tìm thấy hồ sơ quyết định này')
+  }
+  state.detail = undefined
+  state.kiem = null
+  assert.equal((await call('/api/hop-den/5')).statusCode, 404)
+})
+
+test('a username cannot widen the filter: every value is quoted and URL-encoded', async (t) => {
+  const { state, call } = await harness(t, U('a",b)%+', ['x']))
+  await call('/api/hop-den')
+  assert.ok(listPath(state).endsWith('&or=(nguoi.eq.%22a%5C%22%2Cb%29%25%2B%22)'), listPath(state))
+})
+
+test('a process admin reads the record of a process they manage, not of another', async (t) => {
+  const { state, call } = await harness(t, U('qt', ['quan-tri-quy-trinh', 'qt-mua']))
+  state.detail = [{ ...ROWS[0], noi_dung: {} }]
+  assert.equal((await call('/api/hop-den/5')).statusCode, 200)
+  // The filter keeps mua-sam only: the other process's record is not returned by the data layer.
+  assert.ok(state.paths.find((p) => p.path.startsWith('/data/hop_den?select=*'))!.path.includes('quy_trinh.in.(%22mua-sam%22)'))
+  state.detail = []
+  assert.equal((await call('/api/hop-den/4')).statusCode, 404)
+})
+
+test('the tracking page lists the seals with ok = all three checks, and no body', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.seals = [{ seq: 5, at: 'a', quyet_dinh: 'duyet' }, { seq: 6, at: 'b', quyet_dinh: 'tu-choi' }]
+  state.kiem = ({ seq }: { seq: number }) => ({ ...GOOD, seq, chuoi_khop: seq === 5 })
+  const { sealsOf } = await import('../hop-den-routes.ts')
+  const gw = async (token: string, path: string, opts?: GwOptions) => (path.startsWith('/data/hop_den') ? state.seals : (state.kiem as (p: unknown) => unknown)((opts!.body as { p: unknown }).p))
+  assert.deepEqual(await sealsOf(gw, 's', 'p1'), [{ seq: 5, at: 'a', decision: 'duyet', ok: true }, { seq: 6, at: 'b', decision: 'tu-choi', ok: false }])
+})
+
+test('time travel is for leaders and process admins only', async (t) => {
+  for (const roles of [['nhan-vien'], ['quan-tri-he-thong']]) {
+    const { state, call } = await harness(t, U('u', roles))
+    const res = await call('/api/theo-ngay?ngay=2026-06-01')
+    assert.equal(res.statusCode, 403)
+    assert.equal(state.paths.length, 0)
+  }
+  const { call } = await harness(t, U('qt', ['quan-tri-quy-trinh']))
+  assert.equal((await call('/api/theo-ngay?ngay=2026-06-01')).statusCode, 200)
+})
+
+test('time travel asks twice with the user token; a bad, future or rejected date is 400', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  const res = await call('/api/theo-ngay?ngay=2026-06-01')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { ngay: { ngay: '2026-06-01' }, homNay: { ngay: vnToday() } })
+  assert.deepEqual(state.paths.map((p) => p.token), ['user', 'user'])
+  state.paths.length = 0
+  for (const q of ['', '?ngay=2026-6-1', '?ngay=2026-02-30', '?ngay=2026-13-01', '?ngay=2026-01-32', '?ngay=2026-00-10', '?ngay=1999-12-31', '?ngay=2999-01-01']) {
+    const bad = await call(`/api/theo-ngay${q}`)
+    assert.equal(bad.statusCode, 400, q)
+    assert.equal(bad.json().message, 'Ngày không hợp lệ')
+  }
+  assert.deepEqual(state.paths, [])
+  state.sqlError = true
+  assert.equal((await call('/api/theo-ngay?ngay=2026-06-01')).statusCode, 400)
+})
+
+test('time travel: a platform failure other than bad input is the house 502, not the raw 403', async (t) => {
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.gwError = true
+  const res = await call('/api/theo-ngay?ngay=2026-06-01')
+  assert.equal(res.statusCode, 502)
+  assert.equal(res.json().message, 'Chưa đọc được tổ chức theo ngày, hãy thử lại sau')
+})
+
+test('how often reviewers followed the suggestion, over the records the viewer may read', async (t) => {
+  const { state, call } = await harness(t, U('tp.kho', ['tp-kho']))
+  const res = await call('/api/hop-den/theo-goi-y')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual(res.json(), { coGoiY: 3, theo: 2 })
+  const path = state.paths.find((p) => p.path.startsWith('/data/hop_den?select=quyet_dinh,muc:'))!.path
+  assert.ok(path.includes('muc:noi_dung->impact->goiY->>muc') && path.includes('or=(nguoi.eq.'))
+})
+
+test('a minimal body (no impact, no graph) still reads, and the detail exposes xacThuc and thietBi', async (t) => {
+  const xacThuc = { acr: 'passkey', authTime: 1, sid: 's' }
+  const thietBi = { anh: { kind: 'photo', sha256: ['ab'] } }
+  const { state, call } = await harness(t, U('gd', ['ban-giam-doc']))
+  state.detail = [{ ...ROWS[0], noi_dung: { v: 1, request: { pid: 'p5', key: 'k', title: 'Mua' }, decider: { username: 'tp.mkt', name: 'Trưởng phòng' }, step: 'Duyệt', xacThuc, thietBi } }]
+  const res = await call('/api/hop-den/5')
+  assert.equal(res.statusCode, 200, res.body)
+  assert.deepEqual([res.json().xacThuc, res.json().thietBi, res.json().title, res.json().step], [xacThuc, thietBi, 'Mua', 'Duyệt'])
+}) 

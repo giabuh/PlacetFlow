@@ -1,12 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed } from 'vue'
-import { BASE_KEY, validBase, pluginLink, packLink } from '../lib/deeplink.js'
+import { BASE_KEY, validBase, pluginLink, packLink } from '../lib/deeplink.ts'
 
 const props = defineProps({ kind: { type: String, required: true }, id: { type: String, default: '' } })
 
 const read = () => { try { return validBase(localStorage.getItem(BASE_KEY)) } catch { return null } }
-const base = ref(read())
+const base = ref<string | undefined>(read() as string | undefined)
 const editing = ref(!base.value)
 const draft = ref('')
 const error = ref('')

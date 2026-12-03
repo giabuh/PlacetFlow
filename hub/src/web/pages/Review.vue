@@ -1,91 +1,95 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
-import { api } from '../lib/api.js'
-import { statusLabel } from '../lib/files.js'
+import { api } from '../lib/api.ts'
+import { statusLabel } from '../lib/files.ts'
 import SignIn from '../components/SignIn.vue'
+import type { MeResponse, MyEntry, PackFile, ReviewAction, ReviewDetailResponse, ReviewQueueResponse } from '../../worker/types.ts'
+
+type ReviewDetail = ReviewDetailResponse & { author: string | null }
+type ReviewDialog = { resign: true; action?: undefined } | { resign?: false; action: ReviewAction }
 
 const state = ref('loading') // loading | signedout | forbidden | ok | error
 const error = ref('')
-const queue = ref({ pending: [], decided: [] })
+const queue = ref<ReviewQueueResponse>({ pending: [], decided: [] })
 const tab = ref('pending')
-const detail = ref(null)
+const detail = ref<ReviewDetail | null>(null)
 const detailError = ref('')
 const notice = ref('') // result of the last action, shown above the list
-const dlg = ref(null) // { action } | { resign: true }
+const dlg = ref<ReviewDialog | null>(null) // { action } | { resign: true }
 const reason = ref('')
 const busy = ref(false)
 const dlgError = ref('')
-const dlgEl = ref(null)
-let opener = null // the button that opened the dialog, focused again on close
+const dlgEl = ref<HTMLElement | null>(null)
+let opener: Element | null = null // the button that opened the dialog, focused again on close
 watch(dlg, async (now) => {
   if (now) {
     opener = document.activeElement
     await nextTick()
-    dlgEl.value?.querySelector('textarea, button:last-child')?.focus()
-  } else if (opener?.isConnected) { opener.focus(); opener = null }
+    dlgEl.value?.querySelector<HTMLElement>('textarea, button:last-child')?.focus()
+  } else if (opener?.isConnected) { (opener as HTMLElement).focus(); opener = null }
 })
 
 async function loadQueue() {
-  queue.value = await api.get('/api/review')
+  queue.value = await api.get<ReviewQueueResponse>('/api/review')
 }
 async function load() {
   state.value = 'loading'
   try {
-    const me = (await api.get('/api/me')).user
+    const me = (await api.get<MeResponse>('/api/me')).user
     if (!me) { state.value = 'signedout'; return }
     if (!me.maintainer) { state.value = 'forbidden'; return }
     await loadQueue(); state.value = 'ok'
-  } catch (e) { error.value = e.message; state.value = 'error' }
+  } catch (e) { error.value = (e as Error).message; state.value = 'error' }
 }
 onMounted(load)
 
-async function select(row) {
+async function select(row: MyEntry) {
   detailError.value = ''; detail.value = null
   // /api/review/:id has no author (no user join), so keep the one from the list row.
-  try { detail.value = { ...(await api.get('/api/review/' + encodeURIComponent(row.id))), author: row.author } } catch (e) { detailError.value = e.message }
+  try { detail.value = { ...(await api.get<ReviewDetailResponse>('/api/review/' + encodeURIComponent(row.id))), author: row.author } } catch (e) { detailError.value = (e as Error).message }
 }
-const files = computed(() => {
+const files = computed<PackFile[]>(() => {
   const d = detail.value
   if (!d?.content) return []
   if (d.kind === 'plugin') return [{ name: 'plugin.json', content: d.content }]
   try { return JSON.parse(d.content) } catch { return [] }
 })
-const name = (d) => `${d.title || d.slug} ${d.version}`
-const date = (s) => new Date(s).toLocaleDateString('vi-VN')
+const name = (d: ReviewDetail | null) => `${d!.title || d!.slug} ${d!.version}`
+const date = (s: string | null) => new Date(s!).toLocaleDateString('vi-VN')
 
-const ACTIONS = {
+const ACTIONS: Record<ReviewAction, { label: string; ask: string; tone: string; needReason: boolean }> = {
   approve: { label: 'Duyệt và ký', ask: 'Duyệt', tone: 'bg-green text-canvas', needReason: false },
   reject: { label: 'Từ chối…', ask: 'Từ chối', tone: 'bg-red text-canvas', needReason: true },
   revoke: { label: 'Thu hồi…', ask: 'Thu hồi', tone: 'bg-red text-canvas', needReason: true },
 }
-function ask(action) { dlg.value = { action }; reason.value = ''; dlgError.value = '' }
+function ask(action: ReviewAction) { dlg.value = { action }; reason.value = ''; dlgError.value = '' }
 function askResign() { dlg.value = { resign: true }; dlgError.value = '' }
 const reasonOk = computed(() => { const n = reason.value.trim().length; return n >= 5 && n <= 500 })
 const needReason = computed(() => !!dlg.value?.action && ACTIONS[dlg.value.action].needReason)
 
 async function confirm() {
   busy.value = true; dlgError.value = ''
-  const d = detail.value, resign = dlg.value.resign, action = dlg.value.action
+  const d = detail.value, resign = dlg.value!.resign, action = dlg.value!.action
   try {
     if (resign) await api.post('/api/review/resign')
-    else await api.post(`/api/review/${encodeURIComponent(d.id)}/${action}`, needReason.value ? { reason: reason.value.trim() } : {})
+    else await api.post(`/api/review/${encodeURIComponent(d!.id)}/${action}`, needReason.value ? { reason: reason.value.trim() } : {})
     notice.value = resign ? 'Đã ký lại danh mục.' : `Đã xử lý: ${name(d)}.`
     dlg.value = null
     if (!resign) detail.value = null
     await loadQueue()
   } catch (e) {
     // Already decided by someone else, or saved but not re-signed: the queue changed, so reload it and close the dialog.
-    if (e.message === 'Mục đã được xử lý' || e.message.startsWith('Đã lưu quyết định')) {
-      notice.value = e.message + (e.message.startsWith('Đã lưu') ? ' Hãy bấm "Ký lại danh mục".' : ''); dlg.value = null; detail.value = null
+    if ((e as Error).message === 'Mục đã được xử lý' || (e as Error).message.startsWith('Đã lưu quyết định')) {
+      notice.value = (e as Error).message + ((e as Error).message.startsWith('Đã lưu') ? ' Hãy bấm "Ký lại danh mục".' : ''); dlg.value = null; detail.value = null
       try { await loadQueue() } catch { /* the notice stays; the list refreshes on retry */ }
-    } else dlgError.value = e.message
+    } else dlgError.value = (e as Error).message
   }
   busy.value = false
 }
 
 const btn = 'cursor-pointer rounded-button border px-3 py-1.5 font-semibold disabled:cursor-not-allowed disabled:opacity-50'
-const list = computed(() => queue.value[tab.value])
+const list = computed(() => queue.value[tab.value as 'pending' | 'decided'])
 </script>
 
 <template>

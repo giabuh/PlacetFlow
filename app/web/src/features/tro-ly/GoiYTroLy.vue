@@ -1,16 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Shared "Gợi ý của trợ lý" block (spec AI làm giúp, K1+): the small label, the verdict coloured by goiY.muc, the row of
      rounded chips (each opens a popover with its evidence path), and slots for visuals ("hinh") and action buttons ("nut"). -->
-<script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { card } from '../../ui/classes.js'
-import { pathText } from '../ekg/impact.js'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue'
+import type { GoiYChip, GoiYResult, ImpactPathNode } from '../../../../server/tro-ly/types.ts'
+import { card } from '../../ui/classes.ts'
+import { pathText } from '../ekg/impact.ts'
 
-const props = defineProps({ goiY: Object, loading: Boolean })
+type GoiYChipInput = string | (Partial<Omit<GoiYChip, 'canCu'>> & { canCu?: unknown[] })
+type GoiYInput = Partial<Omit<GoiYResult, 'chips'>> & { chips?: GoiYChipInput[] }
 
-const STRIPE = { ok: 'border-l-green', 'luu-y': 'border-l-amber', chan: 'border-l-red', 'chua-kiem-tra': 'border-l-smoke' }
-const VERDICT_COLOR = { ok: 'text-green', 'luu-y': 'text-amber', chan: 'text-red-deep', 'chua-kiem-tra': 'text-steel' }
-const CHIP_TONE = {
+const props = defineProps({ goiY: Object as PropType<GoiYInput | null>, loading: Boolean })
+
+const STRIPE: Record<string, string> = { ok: 'border-l-green', 'luu-y': 'border-l-amber', chan: 'border-l-red', 'chua-kiem-tra': 'border-l-smoke' }
+const VERDICT_COLOR: Record<string, string> = { ok: 'text-green', 'luu-y': 'text-amber', chan: 'text-red-deep', 'chua-kiem-tra': 'text-steel' }
+const CHIP_TONE: Record<string, string> = {
   ok: 'border-green-tint bg-green-tint text-green',
   'luu-y': 'border-amber-tint bg-amber-tint text-amber',
   chan: 'border-red-tint bg-red-tint text-red-deep',
@@ -19,22 +23,22 @@ const CHIP_TONE = {
 
 const muc = computed(() => (props.loading ? 'chua-kiem-tra' : props.goiY?.muc ?? 'chua-kiem-tra'))
 const chips = computed(() => (props.goiY?.chips ?? []).map((c, i) => (typeof c === 'string'
-  ? { key: String(i), muc: muc.value, nhan: c, canCu: [] }
+  ? { key: String(i), muc: muc.value, nhan: c, canCu: [] as unknown[] }
   : { key: c.ma ?? String(i), muc: c.muc ?? 'chua-kiem-tra', nhan: c.nhan ?? '', canCu: c.canCu ?? [] })))
 
-const activeKey = ref(null)
+const activeKey = ref<string | null>(null)
 const activeChip = computed(() => chips.value.find((c) => c.key === activeKey.value) ?? null)
-const toggle = (key) => { activeKey.value = activeKey.value === key ? null : key }
+const toggle = (key: string) => { activeKey.value = activeKey.value === key ? null : key }
 
-function evidenceOf(canCu) {
+function evidenceOf(canCu: unknown[]) {
   if (!Array.isArray(canCu) || !canCu.length) return 'Chưa có căn cứ chi tiết'
   if (typeof canCu[0] === 'string') return canCu.join(' › ')
-  if (Array.isArray(canCu[0])) return canCu.map(pathText).filter(Boolean).join(' · ')
-  return pathText(canCu)
+  if (Array.isArray(canCu[0])) return (canCu as ImpactPathNode[][]).map(pathText).filter(Boolean).join(' · ')
+  return pathText(canCu as ImpactPathNode[])
 }
 
 const shown = ref(chips.value.length)
-let timer = null
+let timer: ReturnType<typeof setInterval> | null = null
 const clear = () => { if (timer) { clearInterval(timer); timer = null } }
 const reducedMotion = () => typeof window === 'undefined' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
 

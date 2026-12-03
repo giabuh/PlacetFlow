@@ -131,16 +131,16 @@ Chú thích nhãn: **`[LUẬT]`** = trả lời hoàn toàn bằng luật (`0` l
 ### 5.1. Câu bị bắt sai bởi luật TRƯỚC KHI tới model (cần ghi rõ vị trí mã)
 
 1. **`W02` Lượt 2 — `"Giữ nguyên 4 hộp mực và số tiền, chỉ đổi lý do thành phục vụ in phiếu kiểm kê cuối năm"` (0/3, `0` lượt gọi model, `33–56 ms`)**
-   - **Vị trí chính xác:** [app/server/tro-ly/de-nghi.js](../../../app/server/tro-ly/de-nghi.js#L146-L179), đặc biệt **dòng 156** (`const hits = exactHits.length ? exactHits : synHits`) và **dòng 113–118** (`parseFieldValue`).
+   - **Vị trí chính xác:** [app/server/tro-ly/de-nghi.js](../../../app/server/tro-ly/de-nghi.ts#L146-L179), đặc biệt **dòng 156** (`const hits = exactHits.length ? exactHits : synHits`) và **dòng 113–118** (`parseFieldValue`).
    - **Cơ chế bắt sai:**
-     - `nhanSuaNhap` ([de-nghi.js:74](../../../app/server/tro-ly/de-nghi.js#L74)) thấy từ khóa `ly do`/`so tien` đi cùng `thanh` nên định tuyến đúng vào `deNghi.sua()`.
-     - Trong `phanTichSua` ([de-nghi.js:147-156](../../../app/server/tro-ly/de-nghi.js#L147-L156)), biểu mẫu `mua-sam` có mục `"Số tiền (đồng)"` (khớp **exact** `"so tien"` → vào `exactHits`) và mục `"Thuyết minh"` (chỉ khớp **đồng nghĩa** `"ly do"` → vào `synHits`).
+     - `nhanSuaNhap` ([de-nghi.js:74](../../../app/server/tro-ly/de-nghi.ts#L74)) thấy từ khóa `ly do`/`so tien` đi cùng `thanh` nên định tuyến đúng vào `deNghi.sua()`.
+     - Trong `phanTichSua` ([de-nghi.js:147-156](../../../app/server/tro-ly/de-nghi.ts#L147-L156)), biểu mẫu `mua-sam` có mục `"Số tiền (đồng)"` (khớp **exact** `"so tien"` → vào `exactHits`) và mục `"Thuyết minh"` (chỉ khớp **đồng nghĩa** `"ly do"` → vào `synHits`).
      - Dòng 156 lấy `exactHits.length ? exactHits : synHits`, **vứt bỏ hoàn toàn `synHits` (`Thuyết minh`)** dù người dùng nói *"Giữ nguyên ... số tiền, chỉ đổi lý do ..."*.
      - Do `hits.length === 1` (`soTien`), dòng 169 cắt chuỗi sau `"số tiền"` (`", chỉ đổi lý do thành phục vụ in phiếu kiểm kê cuối năm"`) đưa vào `parseFieldValue(soTien, ...)` → trả lỗi **`Mục "Số tiền (đồng)" cần là số hợp lệ.`** tại dòng 118 và **chưa từng gọi tới LLM `de-nghi-sua` ở dòng 366**.
    - **Hệ quả khi đối chiếu Haiku:** Đổi sang Claude Haiku **sẽ không tự làm `W02` Lượt 2 qua** nếu giữ nguyên mã nguồn hiện tại — ca này bắt buộc phải sửa luật ở chặng sau (chặng này chỉ đo, không sửa).
 
 2. **Ghi nhận phụ về định tuyến thừa trên trang đang mở (không làm sai trực tiếp, nhưng tốn thêm 1–2 lượt gọi model và 1 slot hàng đợi):**
-   - **Vị trí:** [app/server/tro-ly/dan-duong.js](../../../app/server/tro-ly/dan-duong.js#L87-L98) (dòng 87–88 và 98).
+   - **Vị trí:** [app/server/tro-ly/dan-duong.js](../../../app/server/tro-ly/dan-duong.ts#L87-L98) (dòng 87–88 và 98).
    - **Cơ chế:** Trên trang `tong-quan` / `ho-so`, câu phân tích dài không kết thúc bằng dấu `?` (`W09`: *"So sánh chi tiêu... sát hạn mức hơn"*, `W12`: *"Tóm tắt các rủi ro chính... trước khi quyết định"*) không khớp `question` ở dòng 87 và không chứa từ `ASK` ở dòng 98, nên trả về `khong-ro` → `lam-giup.js` gọi `phan-loai.js` LLM trước (tốn thêm 1–2 lượt LLM và 1 slot `hang-doi.js`) rồi mới trả `hoi-dap` để sang `hoi-dap.js`.
 
 ### 5.2. Những câu Claude Haiku có cơ hội cải thiện rõ rệt nhất
@@ -207,18 +207,18 @@ Chú thích nhãn: **`[LUẬT]`** = trả lời hoàn toàn bằng luật (`0` l
 - **Cùng SHA mã ứng dụng:** `3e3c5418` (giữ nguyên toàn bộ prompt, quyền duyệt, cấu hình demo và bộ holdout cũ).
 - **Cùng bộ 12 câu hỏi & tiêu chí chấm:** `cfae1caa` ([app/eval/tro-ly-web-demo-12.json](../tro-ly-web-demo-12.json)).
 - **Cùng dữ liệu demo đã đóng băng:** giữ nguyên các volume PostgreSQL / Flowable / SeaweedFS của stack cô lập `placetflow-eval` (`:39080` — `76` đề nghị, `1.798` nút EKG, đúng 2 task UUID mở của `W03`/`W11` và `W12`); chỉ đổi biến môi trường container `placetflow-eval-app-1` sang `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY=...`, `ANTHROPIC_MODEL=...`, `ANTHROPIC_EFFORT=low` và giữ nguyên `EMBED_MODEL=embeddinggemma` chạy cục bộ trên Ollama (`0` chi phí embedding).
-- **Cơ chế chạy:** dùng đúng runner [app/eval/tro-ly-web-demo.js](../tro-ly-web-demo.js) với `--base http://localhost:39080 --runs 3 --no-cold-start --out app/eval/results/tro-ly-web-demo-12-haiku-2026-11-23.json` *(lưu ý: khi chuyển sang Anthropic sẽ đếm số lần gọi API từ log/hook phía runner mà không sửa mã ứng dụng)*.
+- **Cơ chế chạy:** dùng đúng runner [app/eval/tro-ly-web-demo.js](../tro-ly-web-demo.ts) với `--base http://localhost:39080 --runs 3 --no-cold-start --out app/eval/results/tro-ly-web-demo-12-haiku-2026-11-23.json` *(lưu ý: khi chuyển sang Anthropic sẽ đếm số lần gọi API từ log/hook phía runner mà không sửa mã ứng dụng)*.
 
 ### 7.2. Model ID dự kiến
 
-- **Mặc định trong mã nguồn** ([app/server/ai/llm.js:40](../../../app/server/ai/llm.js#L40), [app/compose.yml:66](../../../app/compose.yml#L66), [docs/AI_EVALUATION.md:18](../../../docs/AI_EVALUATION.md)):
+- **Mặc định trong mã nguồn** ([app/server/ai/llm.js:40](../../../app/server/ai/llm.ts#L40), [app/compose.yml:66](../../../app/compose.yml#L66), [docs/AI_EVALUATION.md:18](../../../docs/AI_EVALUATION.md)):
   - **`ANTHROPIC_MODEL=claude-haiku-5-5`**
   - **`ANTHROPIC_EFFORT=low`** (`max_tokens: 16000`)
 - **Lưu ý xác nhận trước khi chạy:** Nếu khóa API Anthropic hiện hành sử dụng tên model công khai dòng Haiku 4.5, có thể ghi đè qua biến môi trường `ANTHROPIC_MODEL=claude-haiku-4-5-20251001` (không cần sửa mã nguồn).
 
 ### 7.3. Ước tính số lần gọi API cho 36 lượt (12 ca × 3 lần)
 
-Lưu ý kiến trúc quan trọng: tại [app/server/ekg/hoi-dap.js:168](../../../app/server/ekg/hoi-dap.js#L168), `duongTat = providerOf() === 'ollama'`, nên trên Anthropic đường tắt `duong-tat.js` tắt (`false`). Với bộ 12 ca này, `W01`/`W05` đi qua `kha-nang.js` (`0` call), `W02` T2 vẫn bị luật `de-nghi.js:156` chặn (`0` call), `W08`/`W11` đi qua `lam-giup.js` (`1` call), còn các ca hỏi đáp (`W03`, `W04`, `W06`, `W07`, `W09`, `W10`, `W12`) vốn đã đi qua model — bù lại Claude Haiku gọi `tool_use` chuẩn nên gần như không phát sinh lượt `tool-retry` như Ollama 4B (`97` call).
+Lưu ý kiến trúc quan trọng: tại [app/server/ekg/hoi-dap.js:168](../../../app/server/ekg/hoi-dap.ts#L168), `duongTat = providerOf() === 'ollama'`, nên trên Anthropic đường tắt `duong-tat.js` tắt (`false`). Với bộ 12 ca này, `W01`/`W05` đi qua `kha-nang.js` (`0` call), `W02` T2 vẫn bị luật `de-nghi.js:156` chặn (`0` call), `W08`/`W11` đi qua `lam-giup.js` (`1` call), còn các ca hỏi đáp (`W03`, `W04`, `W06`, `W07`, `W09`, `W10`, `W12`) vốn đã đi qua model — bù lại Claude Haiku gọi `tool_use` chuẩn nên gần như không phát sinh lượt `tool-retry` như Ollama 4B (`97` call).
 
 | Mã ca | Các lượt gọi Claude API / 1 lần lặp | Dự kiến / lần | Trần / lần | Tổng 3 lần |
 |---|---|---:|---:|---:|

@@ -1,26 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Quick search palette (Ctrl+K): searches only what the BFF already answered for the signed-in viewer. -->
-<script setup>
-import { ref, computed, watch, nextTick, Teleport } from 'vue'
-import { quickItems, quickSearch } from '../ui/quick-search.js'
-import { useModal } from '../ui/modal.js'
-import { input } from '../ui/classes.js'
-import { t, T } from '../core/terms.js'
+<script setup lang="ts">
+import { ref, computed, watch, nextTick, Teleport, type PropType } from 'vue'
+import { quickItems, quickSearch, type QuickDocumentInput, type QuickHandledInput, type QuickItem, type QuickPageInput, type QuickProcessInput, type QuickRequestInput, type QuickRouteTarget, type QuickTaskInput } from '../ui/quick-search.ts'
+import { useModal } from '../ui/modal.ts'
+import { input } from '../ui/classes.ts'
+import { t, T } from '../core/terms.ts'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps({
   open: Boolean,
   inline: Boolean,
-  pages: Array,
-  processes: Array,
-  requests: Array,
-  tasks: Array,
-  handled: Array,
-  documents: Array,
+  pages: Array as PropType<QuickPageInput[] | null>,
+  processes: Array as PropType<QuickProcessInput[] | null>,
+  requests: Array as PropType<QuickRequestInput[] | null>,
+  tasks: Array as PropType<QuickTaskInput[] | null>,
+  handled: Array as PropType<QuickHandledInput[] | null>,
+  documents: Array as PropType<QuickDocumentInput[] | null>,
   documentsError: Boolean,
 })
 const emit = defineEmits(['close', 'navigate'])
-const box = ref(null)
+const box = ref<HTMLElement | null>(null)
 const query = ref('')
 const active = ref(0)
 
@@ -67,22 +67,22 @@ watch(active, async () => {
   if (id) box.value?.querySelector?.(`[id="${id}"]`)?.scrollIntoView?.({ block: 'nearest' })
 })
 
-function onInput(event) {
-  query.value = event.target.value
+function onInput(event: Event) {
+  query.value = (event.target as HTMLInputElement).value
   active.value = 0
 }
 
-function go(to) {
+function go(to: QuickRouteTarget | null | undefined) {
   if (!to) return
   emit('navigate', to)
   close()
 }
 
-function choose(item) {
+function choose(item: QuickItem | null | undefined) {
   if (item?.to) go(item.to)
 }
 
-function onKeydown(event) {
+function onKeydown(event: KeyboardEvent) {
   if (event.key === 'ArrowDown') {
     event.preventDefault?.()
     if (flat.value.length) active.value = (active.value + 1) % flat.value.length

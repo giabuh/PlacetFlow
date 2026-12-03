@@ -1,32 +1,33 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The source a Hỏi đáp answer cites, opened in a dialog: its facts and the nodes it links to, which open on top
      ("Quay lại" pops one). Shared by the Hỏi đáp page and the floating assistant: call open(key) through a ref. -->
-<script setup>
+<script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { api } from '../../core/api.js'
+import type { HoiDapNodeResponse } from '../../../../server/ekg/types.ts'
+import { api } from '../../core/api.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
-import { errorText } from './hoi-dap.js'
+import { errorText } from './hoi-dap.ts'
 
 const props = defineProps({ initialError: String })
 const WRAP = 'max-w-full cursor-pointer rounded-full border-2 border-ash bg-canvas px-3 py-1.5 text-left text-small font-semibold text-charcoal shadow-press-neutral transition hover:bg-paper active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:active:translate-y-0'
-const stack = ref([])
+const stack = ref<HoiDapNodeResponse[]>([])
 const error = ref(props.initialError ?? '')
 const node = computed(() => stack.value.at(-1))
 // The dialog opens only in a browser (its modal helper needs `document`; the render tests run without one).
 const mounted = ref(false)
 onMounted(() => { mounted.value = true })
 const busy = ref(false)
-const top = ref(null)
+const top = ref<HTMLElement | null>(null)
 
-async function open(key) {
+async function open(key: string) {
   if (busy.value) return
   busy.value = true
   error.value = ''
   const first = !stack.value.length
   try {
-    const card = await api(`/hoi-dap/nut/${encodeURIComponent(key)}`)
+    const card = await api<HoiDapNodeResponse>(`/hoi-dap/nut/${encodeURIComponent(key)}`)
     stack.value = [...stack.value, card]
     if (!first) { await nextTick(); top.value?.focus() }
   } catch (e) {

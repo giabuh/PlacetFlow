@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Read-only view of a captured value: photos, signature, location or scanned code. -->
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 import FileImage from './FileImage.vue'
-import { mapLink, parseLocation, photoKeys } from './capture.js'
+import { mapLink, parseLocation, photoKeys } from './capture.ts'
 
 const props = defineProps({ kind: { type: String, required: true }, value: { type: String, default: '' }, task: { type: String, default: '' } })
 const keys = computed(() => photoKeys(props.value))
 const loc = computed(() => parseLocation(props.value))
 const at = computed(() => {
-  const d = new Date(loc.value?.at)
+  const d = new Date(loc.value?.at!)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN')
 })
 </script>
@@ -22,7 +22,7 @@ const at = computed(() => {
   <FileImage v-else-if="kind === 'signature' && value" :file-key="value" :task="task" alt="Bằng chứng xác nhận (nét ký tay)" />
   <p v-else-if="kind === 'location' && loc">
     {{ loc.lat.toFixed(6) }}, {{ loc.lng.toFixed(6) }}
-    <span v-if="Number.isFinite(loc.acc)" class="text-fog">(sai số khoảng {{ Math.round(loc.acc) }} m)</span>
+    <span v-if="Number.isFinite(loc.acc)" class="text-fog">(sai số khoảng {{ Math.round(loc.acc as number) }} m)</span>
     <span v-if="at" class="text-fog"> lúc {{ at }}</span>
     · <a class="text-blue underline" :href="mapLink(loc.lat, loc.lng)" target="_blank" rel="noopener">Xem trên bản đồ</a>
   </p>

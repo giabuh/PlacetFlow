@@ -1,36 +1,53 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Hộp đen quyết định (spec 3, C5): the list of sealed decisions (`seq` empty) and one record (`seq` = its ledger line).
      The record shows what the decider saw (level, budget, factors, graph version) and the check against the ledger. -->
-<script setup>
+<script setup lang="ts">
 import { ref, inject, watch, onBeforeUnmount } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD, NAVIGATE } from '../../core/run.js'
-import { routeOf } from '../../core/router.js'
-import { IMPACT_LABEL, toneOf } from '../../ui/status.js'
-import { dateTime, money } from '../../core/format.js'
-import { T, t } from '../../core/terms.js'
+import type { HopDenDetailResponse, HopDenListItem, HopDenListResponse, HopDenTheoGoiYResponse, ImpactBudget, ImpactFactor } from '../../../../server/ekg/types.ts'
+import type { GoiYResult } from '../../../../server/tro-ly/types.ts'
+import { api } from '../../core/api.ts'
+import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { routeOf } from '../../core/router.ts'
+import { IMPACT_LABEL, toneOf } from '../../ui/status.ts'
+import { dateTime, money } from '../../core/format.ts'
+import { T, t } from '../../core/terms.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { groupFactors, budgetBar } from './impact.js'
+import { groupFactors, budgetBar } from './impact.ts'
 import CanCu from './CanCu.vue'
-import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote } from './hop-den.js'
-import { theoGoiY } from '../tro-ly/theo-goi-y.js'
+import { decisionLabel, checkLines, checkOk, anchor, deciderNote, passkeyAt, deviceLines, troLyNote } from './hop-den.ts'
+import { theoGoiY } from '../tro-ly/theo-goi-y.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 
-const props = defineProps({ seq: String, busy: String, username: String })
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
+type HopDenBody = Record<string, unknown> & {
+  impact?: {
+    level?: string | null
+    budget?: ImpactBudget | null
+    factors?: ImpactFactor[]
+    goiY?: GoiYResult | null
+  } | null
+  loi?: string | null
+  xacThuc?: unknown
+  thietBi?: unknown
+  troLy?: { kenh?: string } | null
+  graph?: { version: number; syncedAt?: string | null; syncError?: boolean } | null
+}
+type HopDenRecord = Omit<HopDenDetailResponse, 'body'> & { body: HopDenBody }
 
-const items = ref([])
-const next = ref(null)
+const props = defineProps({ seq: String, busy: String, username: String })
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
+
+const items = ref<HopDenListItem[]>([])
+const next = ref<number | null>(null)
 const listed = ref(false)
-const record = ref(null)
+const record = ref<HopDenRecord | null>(null)
 const listError = ref('')
 // How often the reviewers followed the assistant, over the records this person may read; nothing shown when it fails.
-const followed = ref(null)
+const followed = ref<HopDenTheoGoiYResponse | null>(null)
 let alive = true
 onBeforeUnmount(() => { alive = false })
 
@@ -42,9 +59,9 @@ const columns = [
   { key: 'at', label: 'Lúc' },
   { key: 'level', label: 'Tác động' },
 ]
-const search = (r) => [r.title, r.process, decisionLabel(r.decision), r.by?.name, r.by?.username].filter(Boolean).join(' ')
-const levelTone = (level) => (level ? toneOf('impact', level) : 'neutral')
-const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
+const search: (row: HopDenListItem) => unknown[] = (r) => [r.title, r.process, decisionLabel(r.decision), r.by?.name, r.by?.username].filter(Boolean).join(' ') as unknown as unknown[]
+const levelTone = (level: string | null | undefined) => (level ? toneOf('impact', level) : 'neutral')
+const levelText = (level: string | null | undefined) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
 
 // A failure for a page the route has already left is dropped, so its error never shows on another page.
 function load(more = false) {
@@ -54,12 +71,12 @@ function load(more = false) {
   run('Đang tải…', async () => {
     try {
       if (seq) {
-        const found = await api(`/hop-den/${encodeURIComponent(seq)}`)
+        const found = await api<HopDenRecord>(`/hop-den/${encodeURIComponent(seq)}`)
         if (props.seq === seq) record.value = found
       } else {
-        const page = await api(`/hop-den${more && next.value ? `?cursor=${encodeURIComponent(next.value)}` : ''}`)
+        const page = await api<HopDenListResponse>(`/hop-den${more && next.value ? `?cursor=${encodeURIComponent(next.value)}` : ''}`)
         if (props.seq) return
-        if (!more) api('/hop-den/theo-goi-y').then((r) => { followed.value = r }, () => { followed.value = null })
+        if (!more) api<HopDenTheoGoiYResponse>('/hop-den/theo-goi-y').then((r) => { followed.value = r }, () => { followed.value = null })
         items.value = more ? [...items.value, ...page.items] : page.items
         next.value = page.next
         listed.value = true
@@ -68,18 +85,18 @@ function load(more = false) {
       if (!alive || props.seq !== seq) return
       // The list shows its failure inline, once; a record's failure goes to the shared banner.
       if (seq) throw e
-      listError.value = e.message || 'Chưa tải được danh sách.'
+      listError.value = (e as Error).message || 'Chưa tải được danh sách.'
     }
   })
 }
-const recordDesc = (r) => {
+const recordDesc = (r: HopDenRecord) => {
   const decided = r.decidedAt || r.at
   const base = `${r.process} · ${decisionLabel(r.decision)} bởi ${r.by?.name || r.by?.username} lúc ${dateTime(decided)}`
   const lag = r.decidedAt && r.at ? Math.abs(Date.parse(r.at) - Date.parse(r.decidedAt)) : 0
   return lag >= 60_000 ? `${base} · niêm phong lúc ${dateTime(r.at)}` : base
 }
 watch(() => props.seq, () => load(), { immediate: true })
-watch(inject(RELOAD), () => load())
+watch(inject(RELOAD)!, () => load())
 </script>
 
 <template>

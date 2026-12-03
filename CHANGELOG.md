@@ -1,9 +1,49 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Changelog
 
-Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [Semantic Versioning](https://semver.org/).
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), đánh số theo [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [2.0.3] - 2026-12-03
+
+### Added
+
+- **Kho dữ liệu lịch sử Parquet (profile `lake`, tùy chọn).** DuckDB 2.0.1 cứ `LAKE_EVERY` xuất sổ chi, văn bản đã cấp và sự kiện sổ ghi ra Parquet trên SeaweedFS (bucket `lake`, chia `year=`/`month=`), qua vai trò chỉ-đọc `lake_reader` (`app/sql/032_lake.sql`); `./scripts/lake-query.sh` xem chi theo phòng theo tháng. `init-env.sh` thêm `LAKE_DB_PASSWORD` vào `.env` cũ.
+- **Quét mã độc tệp tải lên (profile `scan`, tùy chọn).** ClamAV 1.4 chạy như dịch vụ riêng; tải tệp, CSV liên thông và gói plugin bị từ chối (422) khi nhiễm, `SCAN_FAIL=closed` từ chối khi không quét được. Một số đầu vào không được quét, xem [LIMITATIONS.md](docs/LIMITATIONS.md).
+- **Số liệu cảm biến và bản sao số thiết bị (`OT_INGEST_SECRET`, profile `noi`).** `POST /ot/chi-so` nhận số liệu ký HMAC-SHA256, lưu chuỗi thời gian, mở một đề nghị kèm tệp bằng chứng khi vượt ngưỡng; trang **Đồ thị tổ chức › Thiết bị · Bản sao số** (`GET /api/thiet-bi`, `GET /api/thiet-bi/truc-tiep`) cập nhật trực tiếp (`app/sql/033_*.sql`).
+- **Mục "Nguyên lý thiết kế DX-OS (i)-(iv)" trong [ARCHITECTURE.md](docs/ARCHITECTURE.md)**, ba tài khoản dùng thử công khai trên bản trực tuyến (không có quyền quản trị), khai báo giấy phép đủ thành phần mới (ClamAV, DuckDB, bge-m3) trong [NOTICE](NOTICE) và [THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
+- **Cổng tài liệu (VitePress):** trang chủ mới, căn lại tỷ lệ cột bảng, chữ PlacetFlow ở chân trang sắc nét hơn, bỏ số đếm kiểm thử và mục chấm thi khỏi cổng tài liệu sản phẩm.
+
+### Changed
+
+- **Tầng 1 (`docker-compose.yml`) chỉ còn lõi không giao diện:** Mattermost, Node-RED và plugin mẫu chuyển sang `app/compose.yml` (cùng profile, cùng volume). Dịch vụ lõi có `restart: unless-stopped`.
+- **Tệp đính kèm đi qua cổng APISIX:** route `/storage` chỉ nhận token dịch vụ `placetflow-bff`; giới hạn 600 yêu cầu/phút tính theo từng người gọi (trước là mỗi IP) và trả 429 khi vượt. **Nâng cấp:** chạy lại `./scripts/up.sh` (tự khởi động lại cổng); dựng tay thì thêm `docker compose restart gateway` ([UPGRADING.md](docs/guides/UPGRADING.md)).
+- **Mô hình nhúng mặc định đổi từ `embeddinggemma` (Gemma Terms) sang `bge-m3` (MIT, ~1,2 GB):** lần đồng bộ sau nhúng lại các đề nghị đang mở; trong lúc đó tìm theo nghĩa lùi về từ khóa.
+- **Màn hình đồng ý của Keycloak dùng mẫu gốc cộng một script nhỏ** (`oauth-switch.js`) thay cho bản sao có sửa của `login-oauth-grant.ftl`.
+- **Sửa mô tả sai lệch với mã:** Hộp đen quyết định có outbox bền; chỉ đề nghị chi và bước passkey được niêm phong; `deploy.yml` tự triển khai khi push vào `prod`; "20 plugin" là số trên PlacetFlow Hub (danh mục `catalog/` trong kho có 2); số ADR là 15; liên kết Keep a Changelog; thông tin liên hệ chuyển sang báo cáo lỗ hổng riêng tư và GitHub Discussions của kho.
+- `docs/THIRD_PARTY_LICENSES.md` đổi tên thành `docs/THIRD_PARTY_NOTICES.md`: GitHub không còn hiện hai thẻ "License" trên trang kho.
+- README: banner, mục "Dành cho giám khảo", "Ảnh màn hình" mở sẵn, "Giới hạn đã biết", phần cuối tách thành Tài liệu, Đóng góp, Giấy phép.
+
+### Fixed
+
+- **Định dạng tệp xuất bản sao số JSON-LD / NGSI-LD (`ban-sao-routes.ts`, `api.mock.ts`).** Xuất JSON có xuống dòng và thụt lề 2 khoảng trắng (`JSON.stringify(doc, null, 2)`) thay vì dồn 1 dòng duy nhất, giúp đọc trực tiếp dễ dàng trong trình soạn thảo.
+- **Hiển thị gợi ý mục biểu mẫu và mở thẳng mục AI đề xuất trên khung vẽ (`Fields.vue`, `FormBuilder.vue`, `Inspector.vue`, `BaiHoc.vue`, `Canvas.vue`).** Truyền `hint` ra biểu mẫu gửi/xem trước, bổ sung ô chỉnh sửa **Gợi ý** trong `FormBuilder.vue` và hiển thị dưới từng mục ở bảng chi tiết khối khởi tạo; khi bấm **Mở trên khung vẽ** từ đề xuất AI ở trang Vướng mắc/Bài học, khung vẽ tự khôi phục bản nháp và mở thẳng `FormBuilder` tại đúng mục vừa sửa hoặc thêm mới.
+- **Tệp đính kèm trên biểu mẫu (`Fields.vue`, `NewRequest.vue`, `TaskDetail.vue`).** Thêm nút **Xóa tệp** và **Đổi tệp** bên cạnh tệp đã tải lên (xóa giá trị biểu mẫu và đặt lại ô chọn tệp để chọn lại ngay cả cùng một tệp), đồng thời nối lại sự kiện `@upload` cho bước bổ sung hồ sơ trong `TaskDetail.vue`.
+
+## [2.0.2] - 2026-12-02
+
+### Changed
+
+- Số phiên bản trong `app/package.json` và `hub/package.json` khớp với bản phát hành (2.0.2); `/api/version` và cửa MCP báo đúng số này.
+- `docs/THIRD_PARTY_LICENSES.md` liệt kê thêm thư viện của trang tài liệu (`website/package-lock.json`).
+- Bản phát hành đính kèm mã nguồn dạng `.tar.gz` kèm tệp `.sha256`.
+
+### Fixed
+
+- Bỏ hai chỗ trỏ tới tài liệu nội bộ không có trong kho (`scripts/thu-thang/README.md`, chú thích `app/sql/015_quy_che.sql`).
+
+## [2.0.1] - 2026-11-30
 
 ### Added
 
@@ -200,6 +240,7 @@
 
 ### Changed
 
+- **Chuyển toàn bộ mã nguồn sang TypeScript chế độ nghiêm ngặt (`strict: true`) trên `app/`, `hub/`, `plugins/`, `scripts/` và `website/`.** Máy chủ BFF, các kịch bản `scripts/` và mẫu plugin Node chạy thẳng `.ts`/`.mts` trên **Node.js 22.18+** bằng cơ chế gỡ kiểu gốc (`erasableSyntaxOnly`, `verbatimModuleSyntax`, không cần bước biên dịch); giao diện Vue 3 dùng `<script setup lang="ts">`, giữ nguyên hành vi runtime và giao thức plugin HTTP độc lập ngôn ngữ. Bổ sung `npm run typecheck` trên CI (`app/`, `hub/`, `website/`) cùng bài kiểm gác cổng `app/test/typescript.test.ts` (chặn `@ts-nocheck`, `@ts-ignore`, `any` không lý do và tệp `.js`/`.mjs` ngoài ngoại lệ).
 - **Luồng đăng nhập Keycloak đổi sang `placetflow-buoc-them`** (bản sao luồng `browser` thêm hai nhánh theo mức xác thực; mức 2 hỏi lại passkey). Đăng nhập thường (mật khẩu hoặc Google) không đổi. `scripts/up.sh` chạy `scripts/setup-passkey.sh` sau `setup-plugin.sh`; hoàn tác bằng `./scripts/setup-passkey.sh --undo` (gắn lại luồng `browser`, luồng tùy biến vẫn còn).
 - `scripts/setup-plugin.sh` nhận `KEYCLOAK_ADMIN_URL` / `KEYCLOAK_ADMIN_PORT` thay cho cổng 8081 cố định và in địa chỉ nó dùng.
 
@@ -402,7 +443,10 @@
 
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
 
-[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.3...HEAD
+[2.0.3]: https://github.com/giabuh/PlacetFlow/compare/v2.0.2...v2.0.3
+[2.0.2]: https://github.com/giabuh/PlacetFlow/compare/v2.0.1...v2.0.2
+[2.0.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...v2.0.1
 [1.1.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/giabuh/PlacetFlow/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/giabuh/PlacetFlow/releases/tag/v1.0.0

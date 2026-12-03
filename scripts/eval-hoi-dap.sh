@@ -18,7 +18,7 @@ compose() { docker compose --project-directory "$stack" "$@"; }
 pw=$(grep '^DEMO_USER_PASSWORD=' "$stack/.env" | cut -d= -f2-) || refuse "DEMO_USER_PASSWORD is not in $stack/.env"
 [[ -n $pw ]] || refuse "DEMO_USER_PASSWORD is empty in .env"
 if [[ ${1:-} == --freeze ]]; then
-  compose exec -T app node eval/hoi-dap.js hoi-dap-cases.json --freeze >app/eval/hoi-dap-freeze.json
+  compose exec -T app node eval/hoi-dap.ts hoi-dap-cases.json --freeze >app/eval/hoi-dap-freeze.json
   echo "Freeze written to app/eval/hoi-dap-freeze.json: commit it, then rebuild the image before the holdout." >&2
   exit 0
 fi
@@ -44,7 +44,7 @@ if [[ -n ${LLM_PROVIDER:-} ]]; then
   [[ $cases == hoi-dap-cases.json ]] || refuse "LLM_PROVIDER is for the dev set only: unset it for the holdout."
   provider=(-e "LLM_PROVIDER=$LLM_PROVIDER")
 fi
-run=(compose exec -T -e "DEMO_USER_PASSWORD=$pw" ${holdout[@]+"${holdout[@]}"} ${provider[@]+"${provider[@]}"} app node eval/hoi-dap.js "$cases")
+run=(compose exec -T -e "DEMO_USER_PASSWORD=$pw" ${holdout[@]+"${holdout[@]}"} ${provider[@]+"${provider[@]}"} app node eval/hoi-dap.ts "$cases")
 "${run[@]}" --check >/dev/null || refuse "the runner refused (see above), or the app container is not up. Nothing was claimed."
 mkdir -p "$results"
 base="$results/$(basename "${cases/-cases/}" .json)${LLM_PROVIDER:+-$LLM_PROVIDER}-$(date +%F)"

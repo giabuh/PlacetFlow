@@ -1,27 +1,28 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The AI screening block's Tổng quan: what the AI checks and reads as label/value rows, and the editor (ScreeningForm) dialog, opened by openSetup. -->
-<script setup>
-import { computed, ref, shallowRef } from 'vue'
+<script setup lang="ts">
+import { computed, ref, shallowRef, type PropType } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
-import { labelsFor } from '../model/label-ctx.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { formProps } from './form-props.js'
+import { labelsFor } from '../model/label-ctx.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import type { StartNode } from '../model/types.ts'
+import { formProps, type FocusTarget } from './form-props.ts'
 import ScreeningForm from './ScreeningForm.vue'
 
-const props = defineProps({ ...formProps, aiCriteria: { type: Array, default: () => [] } })
+const props = defineProps({ ...formProps, aiCriteria: { type: Array as PropType<string[]>, default: () => [] } })
 const emit = defineEmits(['ops'])
 // Opens only through openSetup, never on selecting the block.
 const open = ref(false)
-const target = shallowRef(null)
+const target = shallowRef<FocusTarget | null>(null)
 let seq = 0
-function openSetup(focus = null) {
+function openSetup(focus: FocusTarget | null = null) {
   target.value = focus ? { ...focus, _seq: ++seq } : null
   open.value = true
 }
 defineExpose({ openSetup })
 const sc = computed(() => props.graph.screening ?? { criteria: [], normal: [], fields: [], context: [], attachment: false })
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
-const fieldNames = computed(() => (props.graph.nodes.find((n) => n.kind === 'start')?.props.fields ?? []).filter((f) => sc.value.fields.includes(f.id)).map((f) => (f.name?.trim() ? f.name : UNNAMED_FIELD)))
+const fieldNames = computed(() => (props.graph.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? []).filter((f) => sc.value.fields.includes(f.id)).map((f) => (f.name?.trim() ? f.name : UNNAMED_FIELD)))
 const SECTIONS = computed(() => [
   { id: 'criteria', title: 'Tiêu chí', list: sc.value.criteria, none: 'Chưa có tiêu chí' },
   { id: 'normal', title: 'Trường hợp bình thường', list: sc.value.normal },

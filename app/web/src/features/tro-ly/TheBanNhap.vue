@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Compact draft summary card inside TroLyNoi.vue (fits 384px chat panel): shows filled fields, updated highlight, missing fields, and "Mở bản nháp". -->
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import type { DeNghiDraft } from '../../../../server/tro-ly/types.ts'
+import type { ChatDraft } from './hoi-thoai.ts'
 import UiButton from '../../ui/UiButton.vue'
 
 const props = defineProps({
-  d: { type: Object, required: true },
+  d: { type: Object as PropType<ChatDraft | DeNghiDraft>, required: true },
   disabled: Boolean,
 })
 const emit = defineEmits(['mo'])

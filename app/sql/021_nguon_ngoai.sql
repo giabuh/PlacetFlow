@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- Sources read from a CSV link (app/server/ekg/nguon-ngoai.js): a department without its own database still feeds the
+-- Sources read from a CSV link (app/server/ekg/nguon-ngoai.ts): a department without its own database still feeds the
 -- graph. api.nguon_ngoai holds the link and the optional token; only the BFF (app_service) reads it and the token never
 -- leaves the BFF. api.nguon_ngoai_nap loads one read: the table nguon_ngoai.<slug> (text columns named as the header,
 -- normalised by the BFF), all rows replaced in one transaction, the view api.ngoai_<slug> over it and its row in the

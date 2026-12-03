@@ -1,25 +1,35 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Approval, approvalTask and staff blocks in the sidebar: what the facts rows do not say (the staff fields, who each result value goes to) and the dialog ApprovalForm, opened by openSetup. -->
-<script setup>
+<script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import FormBuilder from '../components/FormBuilder.vue'
-import { titleOf } from '../model/blocks.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { KINDS } from '../model/form-fields.js'
-import { formProps } from './form-props.js'
+import { titleOf } from '../model/blocks.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import { KINDS } from '../model/form-fields.ts'
+import type { ApprovalNode, ApprovalTaskNode, CanvasField, StaffNode } from '../model/types.ts'
+import { formProps, type FocusTarget, type FormProps } from './form-props.ts'
 import ApprovalForm from './ApprovalForm.vue'
 import ApprovalValues from './ApprovalValues.vue'
-import { resultOutput } from './approval-result.js'
+import { resultOutput } from './approval-result.ts'
 
-const props = defineProps(formProps)
+type ApprovalValue =
+  | { from: 'custom'; code: string | number; label?: string; var?: never }
+  | { from: 'group'; code: string; label?: string; var?: never }
+  | { from: 'choice'; code: string; field: string; label?: string; var?: never }
+  | { from: 'data'; var: string; label?: string; code?: undefined }
+
+type ApprovalOutput = { values?: ApprovalValue[] }
+type ApprovalPanelNode = (ApprovalNode | ApprovalTaskNode | StaffNode) & { props: { fields: CanvasField[] } }
+
+const props = defineProps(formProps as FormProps<ApprovalPanelNode>)
 const emit = defineEmits(['ops'])
 const open = ref(false)
-const focusTarget = shallowRef(null)
+const focusTarget = shallowRef<FocusTarget | null>(null)
 const staffBuilder = ref(false)
-const staffFieldTarget = shallowRef(null)
+const staffFieldTarget = shallowRef<FocusTarget | null>(null)
 let seq = 0
-function openSetup(target = null) {
+function openSetup(target: FocusTarget | null = null) {
   if (target?.kind === 'field' && props.node.kind === 'staff') {
     staffFieldTarget.value = { ...target, _seq: ++seq }
     staffBuilder.value = true
@@ -34,7 +44,7 @@ function close() {
 }
 defineExpose({ openSetup })
 const staff = computed(() => props.node.kind === 'staff')
-const resultOut = computed(() => resultOutput(props.graph, props.node.props.groupFrom))
+const resultOut = computed(() => resultOutput(props.graph, props.node.props.groupFrom) as ApprovalOutput | undefined)
 </script>
 
 <template>

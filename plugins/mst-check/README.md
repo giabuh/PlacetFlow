@@ -18,7 +18,7 @@ Token được lấy qua `http://keycloak:8080/auth/...` trong mạng nội bộ
 
 ## Quy trình ví dụ
 
-`example/kiem-tra-nha-cung-cap.bpmn20.xml`: nhập tên nhà cung cấp và mã số thuế, plugin kiểm tra, hợp lệ thì chuyển duyệt, không hợp lệ thì từ chối. Nạp bằng "Nạp / Xuất" ở trang quy trình (cần đã cài và bật plugin, và có nhóm duyệt `phong-a`; nếu chưa có, tạo nhóm này ở trang quản lý vai trò). Tệp này được `app/server/plugins/__tests__/example-bpmn.test.js` kiểm tra nên không bị lỗi thời.
+`example/kiem-tra-nha-cung-cap.bpmn20.xml`: nhập tên nhà cung cấp và mã số thuế, plugin kiểm tra, hợp lệ thì chuyển duyệt, không hợp lệ thì từ chối. Nạp bằng "Nạp / Xuất" ở trang quy trình (cần đã cài và bật plugin, và có nhóm duyệt `phong-a`; nếu chưa có, tạo nhóm này ở trang quản lý vai trò). Tệp này được `app/server/plugins/__tests__/example-bpmn.test.ts` kiểm tra nên không bị lỗi thời.
 
 ## Chạy thử
 

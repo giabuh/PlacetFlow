@@ -4,7 +4,7 @@
 # served over http by a throwaway container, then mst-check is installed from it, updated, revoked (the plugin switches itself off), taken
 # over from an offline bundle (refused until replaceSource), and uninstalled. Needs ./.env copied as STACK-THU.md says.
 # Catalog settings go to the app through the environment of this script only (no tracked file and no .env change); on exit the app is
-# recreated without them. Optional: SHOTS=<dir> also takes screenshots of the catalog tab (needs PLAYWRIGHT_DIR, see e2e-danh-muc-anh.mjs).
+# recreated without them. Optional: SHOTS=<dir> also takes screenshots of the catalog tab (needs PLAYWRIGHT_DIR, see e2e-danh-muc-anh.mts).
 # Never run it against the main stack: it refuses any project but placetflow-thu.
 set -euo pipefail
 jq() { command jq "$@" | tr -d '\r'; }
@@ -48,9 +48,9 @@ call() { req "$3" "$4" "$5" "${6:-}"; check "$1: HTTP" "$2" "$CODE"; }
 field() { check "$1" "$3" "$(jq -r "$2" <<<"$BODY")"; }
 # state VERSION CATALOG-PREFIX: the catalog state of mst-check@VERSION in the last catalog answer.
 state() { jq -r --arg v "$1" --arg c "$2" '[.entries[] | select(.id=="mst-check" and .version==$v and (.catalog.url | startswith($c)))][0].state // "-"' <<<"$BODY"; }
-publish() { node scripts/plugin-ky.mjs build "$1" >/dev/null && node scripts/plugin-ky.mjs sign "$1" "$KEYFILE" >/dev/null || die "không dựng hoặc ký được danh mục $1."; sleep 1; }
+publish() { node scripts/plugin-ky.mts build "$1" >/dev/null && node scripts/plugin-ky.mts sign "$1" "$KEYFILE" >/dev/null || die "không dựng hoặc ký được danh mục $1."; sleep 1; }
 addversion() { mkdir -p "$1/plugins/$PLUGIN/$2"; jq --arg v "$2" '.version=$v' "$CAT/plugins/$PLUGIN/1.0.0/plugin.json" > "$1/plugins/$PLUGIN/$2/plugin.json"; }
-shots() { [ -n "${SHOTS:-}" ] || return 0; node scripts/e2e-danh-muc-anh.mjs "$SHOTS" "$@" || die "chụp màn hình lỗi ($1)."; }
+shots() { [ -n "${SHOTS:-}" ] || return 0; node scripts/e2e-danh-muc-anh.mts "$SHOTS" "$@" || die "chụp màn hình lỗi ($1)."; }
 kc_clients() {
   local t
   t=$(curl -sf "$KC/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli -d username=admin \
@@ -88,7 +88,7 @@ uninstall_if_present || die "không gỡ được plugin $PLUGIN đang có sẵn
 
 # --- 1. Throwaway key and signed catalog (1.0.0), served by a throwaway container on the stack network, then the app reads it.
 KEYS=$TMP/keys
-trusted=$(node scripts/plugin-ky.mjs keygen "$KEYS") || die "không tạo được khoá thử."
+trusted=$(node scripts/plugin-ky.mts keygen "$KEYS") || die "không tạo được khoá thử."
 trusted=${trusted#PLUGIN_TRUSTED_KEYS=}
 KEYFILE=$(ls "$KEYS"/*.key)
 mkdir -p "$CAT/plugins/$PLUGIN/1.0.0"
@@ -171,7 +171,7 @@ shots bi-thu-hoi "Bị thu hồi: lỗi kiểm tra" installed
 cp -r "$CAT" "$CAT2"
 addversion "$CAT2" 1.0.2
 publish "$CAT2"
-node scripts/plugin-ky.mjs bundle "$CAT2" "$TMP/bundle.json" >/dev/null || die "không dựng được gói ngoại tuyến."
+node scripts/plugin-ky.mts bundle "$CAT2" "$TMP/bundle.json" >/dev/null || die "không dựng được gói ngoại tuyến."
 call "nhập gói ngoại tuyến" 200 "$SYS" POST /admin/plugins/catalog/import "@$TMP/bundle.json"
 BUNDLE=$(jq -r .catalog.url <<<"$BODY")
 field "địa chỉ gói bắt đầu bằng bundle:" '.catalog.url | startswith("bundle:")' true

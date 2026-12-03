@@ -1,12 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Plugins for quan-tri-he-thong: install from plugin.json after a preview of what it may read and write, turn on or off, new secret. -->
-<script setup>
+<script setup lang="ts">
 import { ref, computed, inject, watch, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN, RELOAD, ROUTE } from '../../core/run.js'
-import { shortDateTime } from '../../core/format.js'
-import { toast } from '../../ui/toast.js'
-import { textarea } from '../../ui/classes.js'
+import type { PluginInstallResponse, PluginListItem, PluginManifest, PluginPreviewResponse, PluginSecretResponse, PluginsListResponse, PluginUsedProcess } from '../../../../server/plugins/types.ts'
+import { api } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
+import { RUN, RELOAD, ROUTE } from '../../core/run.ts'
+import { shortDateTime } from '../../core/format.ts'
+import type { Tone } from '../../ui/status.ts'
+import { toast } from '../../ui/toast.ts'
+import { textarea } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
@@ -14,26 +17,31 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiField from '../../ui/UiField.vue'
-import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.js'
-import { sourceLabel, sourceChanged, replaceContainerNote, revokedRunsInfo } from './plugin-catalog.js'
+import { permissionLines, installState, installOutcome, deepLinkOf } from './plugin-admin.ts'
+import { sourceLabel, sourceChanged, replaceContainerNote, revokedRunsInfo, type RevokedRunsInfo } from './plugin-catalog.ts'
 import PluginCatalog from './PluginCatalog.vue'
-import { t, T } from '../../core/terms.js'
+import { t, T } from '../../core/terms.ts'
+
+type FailureView = { message: string; code?: string; list: string[] }
+type SecretView = { id: string; clientId: string; secret?: string | null; message?: string }
+type ConfirmAction = { kind: 'disable' | 'secret'; plugin: PluginListItem }
+type ValidPreview = PluginPreviewResponse & { manifest: PluginManifest; upgrade: NonNullable<PluginPreviewResponse['upgrade']> }
 
 defineProps({ busy: String })
-const run = inject(RUN)
+const run = inject(RUN)!
 
-const plugins = ref([])
+const plugins = ref<PluginListItem[]>([])
 const loaded = ref(false)
-const OUTCOME = { done: ['good', 'Xong'], failed: ['bad', 'Lỗi'], rejected: ['wait', 'Bị từ chối'] }
+const OUTCOME: Record<string, [Tone, string]> = { done: ['good', 'Xong'], failed: ['bad', 'Lỗi'], rejected: ['wait', 'Bị từ chối'] }
 
 const pageError = ref('')
 const load = () => run('Đang tải…', async () => {
   try {
-    plugins.value = await api('/admin/plugins')
+    plugins.value = await api<PluginsListResponse>('/admin/plugins')
     loaded.value = true
     pageError.value = ''
   } catch (e) {
-    pageError.value = e.message
+    pageError.value = (e as Error).message
   }
 })
 
@@ -47,18 +55,18 @@ const columns = [
 ]
 
 // What the BFF refused with, as the admin reads it: the message, and under it the problems (400) or the processes (409).
-const failure = (e) => ({ message: e.message, code: e.body?.code, list: e.body?.problems ?? (e.body?.usedBy ?? []).map((p) => p.name || p.key) })
+const failure = (e: ApiError): FailureView => ({ message: e.message, code: e.body?.code, list: (e.body?.problems as string[] | undefined) ?? ((e.body?.usedBy as PluginUsedProcess[] | undefined) ?? []).map((p) => p.name || p.key) })
 
 // --- install ---
 const installing = ref(false)
 const text = ref('')
-const preview = ref(null)
-const installError = ref(null)
+const preview = ref<PluginPreviewResponse | null>(null)
+const installError = ref<FailureView | null>(null)
 const replaceNotice = ref('') // after a fixed version replaced a revoked one: the container must be replaced by hand, then Bật
 const replaceSource = ref(false)
 const needsReplace = computed(() => sourceChanged(preview.value, installError.value))
 const state = computed(() => (preview.value ? installState(preview.value) : null))
-const lines = computed(() => (state.value && state.value !== 'invalid' ? permissionLines(preview.value.manifest) : []))
+const lines = computed(() => (state.value && state.value !== 'invalid' ? permissionLines(preview.value!.manifest!) : []))
 
 function openInstall() {
   text.value = ''
@@ -68,8 +76,8 @@ function openInstall() {
 }
 const edited = () => { preview.value = null; installError.value = null; replaceSource.value = false }
 
-async function readFile(e) {
-  const file = e.target.files?.[0]
+async function readFile(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
   if (!file) return
   text.value = await file.text()
   edited()
@@ -88,10 +96,10 @@ const confirmInstall = () => run('Đang xử lý…', async () => {
   installError.value = null
   try {
     if (!preview.value) {
-      preview.value = await api('/admin/plugins/preview', { method: 'POST', body: { manifest } })
+      preview.value = await api<PluginPreviewResponse>('/admin/plugins/preview', { method: 'POST', body: { manifest } })
       return
     }
-    const done = await api('/admin/plugins', { method: 'POST', body: { manifest, ...(replaceSource.value ? { replaceSource: true } : {}) } })
+    const done = await api<PluginInstallResponse>('/admin/plugins', { method: 'POST', body: { manifest, ...(replaceSource.value ? { replaceSource: true } : {}) } })
     installing.value = false
     replaceNotice.value = done.replaceContainer ? `${done.plugin.id}: ${replaceContainerNote(false)}` : ''
     // An upgrade keeps the live secret: say so, never offer a new one here.
@@ -99,27 +107,27 @@ const confirmInstall = () => run('Đang xử lý…', async () => {
     else secretView.value = { id: done.plugin.id, clientId: done.clientId, secret: done.secret, message: done.message }
     await load()
   } catch (e) {
-    installError.value = failure(e)
+    installError.value = failure(e as ApiError)
   }
 })
 
 // --- secret, shown once ---
-const secretView = ref(null)
+const secretView = ref<SecretView | null>(null)
 const secretError = ref('')
 
-const makeSecret = (id) => run('Đang tạo secret…', async () => {
+const makeSecret = (id: string) => run('Đang tạo secret…', async () => {
   secretError.value = ''
   try {
-    const done = await api(`/admin/plugins/${encodeURIComponent(id)}/secret`, { method: 'POST' })
+    const done = await api<PluginSecretResponse>(`/admin/plugins/${encodeURIComponent(id)}/secret`, { method: 'POST' })
     secretView.value = { id, clientId: done.clientId, secret: done.secret }
   } catch (e) {
-    secretError.value = e.message
+    secretError.value = (e as Error).message
   }
 })
 
 async function copySecret() {
   try {
-    await navigator.clipboard.writeText(secretView.value.secret)
+    await navigator.clipboard.writeText(secretView.value!.secret!)
     toast({ title: 'Đã sao chép secret' })
   } catch {
     toast({ title: 'Không sao chép được', message: 'Hãy chọn secret và sao chép bằng tay.', tone: 'bad' })
@@ -128,11 +136,11 @@ async function copySecret() {
 const closeSecret = () => { secretView.value = null; secretError.value = '' }
 
 // --- enable, disable, new secret ---
-const confirming = ref(null) // { kind: 'disable' | 'secret', plugin }
+const confirming = ref<ConfirmAction | null>(null) // { kind: 'disable' | 'secret', plugin }
 const toggleError = ref('')
 
 // A failure shows in the open confirm dialog, or (enable has none) as the page's error line.
-const setEnabled = (p, on) => run('Đang lưu…', async () => {
+const setEnabled = (p: PluginListItem, on: boolean) => run('Đang lưu…', async () => {
   toggleError.value = ''
   pageError.value = ''
   try {
@@ -141,39 +149,39 @@ const setEnabled = (p, on) => run('Đang lưu…', async () => {
     toast({ title: on ? 'Đã bật plugin' : 'Đã tắt plugin' })
     await load()
   } catch (e) {
-    if (confirming.value) toggleError.value = e.message
-    else pageError.value = `Không bật được ${p.id}: ${e.message}`
+    if (confirming.value) toggleError.value = (e as Error).message
+    else pageError.value = `Không bật được ${p.id}: ${(e as Error).message}`
   }
 })
 
 // The confirm stays open until the new secret exists, so a failure is seen where the admin clicked.
-const rotate = (p) => run('Đang tạo secret…', async () => {
+const rotate = (p: PluginListItem) => run('Đang tạo secret…', async () => {
   toggleError.value = ''
   try {
-    const done = await api(`/admin/plugins/${encodeURIComponent(p.id)}/secret`, { method: 'POST' })
+    const done = await api<PluginSecretResponse>(`/admin/plugins/${encodeURIComponent(p.id)}/secret`, { method: 'POST' })
     confirming.value = null
     secretView.value = { id: p.id, clientId: done.clientId, secret: done.secret }
   } catch (e) {
-    toggleError.value = e.message
+    toggleError.value = (e as Error).message
   }
 })
 
-const confirmAction = () => (confirming.value.kind === 'disable' ? setEnabled(confirming.value.plugin, false) : rotate(confirming.value.plugin))
-const ask = (kind, plugin) => { toggleError.value = ''; confirming.value = { kind, plugin } }
+const confirmAction = () => (confirming.value!.kind === 'disable' ? setEnabled(confirming.value!.plugin, false) : rotate(confirming.value!.plugin))
+const ask = (kind: 'disable' | 'secret', plugin: PluginListItem) => { toggleError.value = ''; confirming.value = { kind, plugin } }
 
 // --- uninstall: the server refuses while enabled or in use (409 with the processes) and when Keycloak fails (502) ---
-const removing = ref(null)
-const removeError = ref(null)
-const askRemove = (plugin) => { removeError.value = null; removing.value = plugin }
+const removing = ref<PluginListItem | null>(null)
+const removeError = ref<FailureView | null>(null)
+const askRemove = (plugin: PluginListItem) => { removeError.value = null; removing.value = plugin }
 const doRemove = () => run('Đang gỡ plugin…', async () => {
   removeError.value = null
   try {
-    await api(`/admin/plugins/${encodeURIComponent(removing.value.id)}`, { method: 'DELETE' })
+    await api(`/admin/plugins/${encodeURIComponent(removing.value!.id)}`, { method: 'DELETE' })
     toast({ title: 'Đã gỡ plugin', message: 'Lịch sử chạy vẫn được giữ.' })
     removing.value = null
     await load()
   } catch (e) {
-    removeError.value = failure(e)
+    removeError.value = failure(e as ApiError)
   }
 })
 
@@ -182,7 +190,7 @@ const tab = ref(link.tab ?? 'installed')
 const TABS = [{ id: 'installed', name: 'Đã cài' }, { id: 'catalog', name: 'Danh mục' }]
 
 onMounted(load)
-watch(inject(RELOAD), load)
+watch(inject(RELOAD)!, load)
 </script>
 
 <template>
@@ -226,8 +234,8 @@ watch(inject(RELOAD), load)
           <span v-else class="text-fog">Chưa chạy lần nào</span>
           <!-- The table cell does not wrap: the alert sets its own width so the request ids wrap instead of being cut off. -->
           <UiAlert v-if="revokedRunsInfo(row)" tone="error" class="mt-1.5 max-w-md whitespace-normal wrap-anywhere">
-            <p class="font-medium">{{ revokedRunsInfo(row).text }}</p>
-            <p v-if="revokedRunsInfo(row).ids" class="text-small">Mã {{ t('hoSo') }}: <span class="font-mono">{{ revokedRunsInfo(row).ids }}</span></p>
+            <p class="font-medium">{{ (revokedRunsInfo(row) as RevokedRunsInfo).text }}</p>
+            <p v-if="(revokedRunsInfo(row) as RevokedRunsInfo).ids" class="text-small">Mã {{ t('hoSo') }}: <span class="font-mono">{{ (revokedRunsInfo(row) as RevokedRunsInfo).ids }}</span></p>
           </UiAlert>
         </template>
         <template #cell-actions="{ row }">
@@ -265,17 +273,17 @@ watch(inject(RELOAD), load)
       <UiAlert v-if="state === 'invalid'" tone="error">
         <p class="font-medium">Tệp chưa hợp lệ, cần sửa những điểm sau:</p>
         <ul class="mt-1.5 list-disc pl-5">
-          <li v-for="p in preview.problems" :key="p">{{ p }}</li>
+          <li v-for="p in (preview as PluginPreviewResponse).problems" :key="p">{{ p }}</li>
         </ul>
       </UiAlert>
       <template v-else-if="state">
         <div class="rounded-card border border-ash px-3.5 py-3">
           <p class="flex flex-wrap items-center gap-2 font-medium">
-            {{ preview.manifest.title }}
-            <span class="font-mono text-small text-fog">{{ preview.manifest.id }}@{{ preview.manifest.version }}</span>
-            <UiBadge :tone="state === 'new' ? 'good' : 'wait'">{{ state === 'new' ? 'Cài mới' : `Cập nhật từ ${preview.upgrade.from}` }}</UiBadge>
+            {{ (preview as ValidPreview).manifest.title }}
+            <span class="font-mono text-small text-fog">{{ (preview as ValidPreview).manifest.id }}@{{ (preview as ValidPreview).manifest.version }}</span>
+            <UiBadge :tone="state === 'new' ? 'good' : 'wait'">{{ state === 'new' ? 'Cài mới' : `Cập nhật từ ${(preview as ValidPreview).upgrade.from}` }}</UiBadge>
           </p>
-          <p v-if="preview.manifest.description" class="mt-1 text-small text-fog">{{ preview.manifest.description }}</p>
+          <p v-if="(preview as ValidPreview).manifest.description" class="mt-1 text-small text-fog">{{ (preview as ValidPreview).manifest.description }}</p>
           <p class="mt-2.5 text-small font-semibold">Plugin này được phép:</p>
           <ul class="mt-1 list-disc pl-5 text-body">
             <li v-for="l in lines" :key="l">{{ l }}</li>
@@ -284,7 +292,7 @@ watch(inject(RELOAD), load)
         <UiAlert v-if="state === 'major-blocked'" tone="wait">
           Đây là phiên bản lớn mới. Nếu còn {{ t('quyTrinh') }} đang dùng phiên bản lớn cũ, việc cập nhật sẽ bị từ chối cho tới khi chúng được chuyển sang phiên bản mới.
         </UiAlert>
-        <UiAlert v-for="w in preview.warnings ?? []" :key="w" tone="wait">{{ w }}</UiAlert>
+        <UiAlert v-for="w in (preview as PluginPreviewResponse).warnings ?? []" :key="w" tone="wait">{{ w }}</UiAlert>
       </template>
     </div>
   </UiDialog>

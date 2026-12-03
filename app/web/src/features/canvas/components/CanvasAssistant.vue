@@ -1,33 +1,57 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The assistant that draws the process (spec §8.2): three parts run by the browser so that progress is real. The description
      stays in this component and is never written to localStorage. The parent swaps the graph on `handoff`. -->
-<script setup>
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { t } from '../../../core/terms.js'
-import { area } from '../../../ui/classes.js'
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, shallowRef, watch, type PropType } from 'vue'
+import { t } from '../../../core/terms.ts'
+import { area } from '../../../ui/classes.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiPanel from '../../../ui/UiPanel.vue'
 import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
-import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.js'
+import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.ts'
+import type { ProcessSpec, ProposalNote, ProposalPart, ProposedWrite, SuggestResponse } from '../model/types.ts'
+
+type PartState = 'todo' | 'doing' | 'done' | 'failed'
+type RunStatus = 'idle' | 'running' | 'busy' | 'finished' | 'stopped' | 'part1-failed' | 'unavailable' | 'limited' | 'busy-timeout' | 'failed-other'
+type AssistantRunState = {
+  status: RunStatus
+  parts: PartState[]
+  partsAiNgoai: boolean[]
+  aiNgoai: boolean
+  spec: ProcessSpec | null
+  notes: Partial<Record<number, ProposalNote[]>>
+  aiCriteria: string[]
+  ghi: ProposedWrite[]
+  failedAt: number | null
+  message: string
+}
+type AssistantRun = {
+  state: AssistantRunState
+  start: () => Promise<void>
+  retry: () => Promise<void>
+  stop: () => void
+  allNotes: () => ProposalNote[]
+}
+type SendSuggest = (body: { description: string; part: ProposalPart; partial?: ProcessSpec }) => Promise<SuggestResponse>
 
 // `start`: a description typed on the start card (already cleaned there); the run starts with it at once, with no confirm.
 // `handing`: the parent is placing the handed-off draft on the board; the card keeps its parts and glows until it closes.
-const props = defineProps({ send: { type: Function, required: true }, hasContent: Boolean, start: { type: String, default: '' }, handing: Boolean })
+const props = defineProps({ send: { type: Function as PropType<SendSuggest>, required: true }, hasContent: Boolean, start: { type: String, default: '' }, handing: Boolean })
 // `phase`: 'idle' (the description form), 'working' (a part is running) or 'result' (finished, failed or stopped).
 const emit = defineEmits(['handoff', 'close', 'phase'])
 const MAX = 4000
 const description = ref('')
 const confirming = ref(false)
-const view = shallowRef(null)
+const view = shallowRef<AssistantRunState>(null as unknown as AssistantRunState)
 const waited = ref(0)
-let run = null
-let timer = null
+let run: AssistantRun | null = null
+let timer: ReturnType<typeof setInterval> | null = null
 // Each go() and each stop takes a new number, so the tail of a superseded go() does nothing.
 let goId = 0
-const clearTimer = () => { clearInterval(timer); timer = null }
+const clearTimer = () => { clearInterval(timer!); timer = null }
 onBeforeUnmount(() => { goId++; run?.stop(); clearTimer() })
 
 const status = computed(() => view.value?.status ?? 'idle')
@@ -48,7 +72,7 @@ const message = computed(() => ({
   'failed-other': view.value?.message || 'Chưa gợi ý được. Hãy thử lại.',
   stopped: 'Đã dừng. Phần đang chạy không được dùng.',
   finished: hasFailed.value ? 'Trợ lý chưa gợi ý được một số phần. Bạn có thể thử lại hoặc mở phần đã có.' : '',
-}[status.value] ?? ''))
+}[status.value as 'part1-failed' | 'unavailable' | 'limited' | 'busy-timeout' | 'failed-other' | 'stopped' | 'finished'] ?? ''))
 
 function handOff() {
   if (!run) return
@@ -56,7 +80,7 @@ function handOff() {
   // The parts stay on the card while the parent places the draft; if that fails, "Mở phần đã có" hands off again.
   emit('handoff', { spec: run.state.spec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria, ghi: run.state.ghi, ...(run.state.aiNgoai && { aiNgoai: true }) })
 }
-async function go(step) {
+async function go(step: () => Promise<void>) {
   const mine = ++goId
   const started = Date.now()
   waited.value = 0
@@ -65,11 +89,11 @@ async function go(step) {
   await step()
   if (mine !== goId) return
   clearTimer()
-  if (run.state.status === 'finished' && !run.state.parts.includes('failed')) handOff()
+  if (run!.state.status === 'finished' && !run!.state.parts.includes('failed')) handOff()
 }
 function start() {
   confirming.value = false
-  run = createRun({ description: description.value, send: props.send, onChange: (s) => { view.value = { ...s, parts: [...s.parts], partsAiNgoai: [...s.partsAiNgoai] } } })
+  run = createRun({ description: description.value, send: props.send, onChange: (s: AssistantRunState) => { view.value = { ...s, parts: [...s.parts], partsAiNgoai: [...s.partsAiNgoai] } } }) as AssistantRun
   go(run.start)
 }
 const ask = () => { if (props.hasContent) confirming.value = true; else start() }
@@ -91,7 +115,7 @@ if (props.start) {
     :description="status === 'idle' ? 'Mô tả bạn muốn vẽ gì, trợ lý vẽ sẵn bản nháp để bạn xem lại, sửa và chạy thử. Trợ lý không triển khai được.' : said">
     <div v-if="status === 'idle'" class="flex flex-col gap-3">
       <UiField id="c-assistant-text" label="Mô tả" hint="Mô tả được gửi tới mô hình AI mà tổ chức đã cấu hình. Đừng đưa họ tên hay thông tin cá nhân vào.">
-        <textarea id="c-assistant-text" :value="description" :class="area" rows="5" :maxlength="MAX" @input="description = $event.target.value" />
+        <textarea id="c-assistant-text" :value="description" :class="area" rows="5" :maxlength="MAX" @input="description = ($event.target as HTMLTextAreaElement).value" />
       </UiField>
       <p class="-mt-2 text-micro text-fog">{{ description.length }}/{{ MAX }} ký tự</p>
       <p v-if="description && outside" id="c-assistant-range" class="text-small text-red">Hãy mô tả trong khoảng 20 đến 4000 ký tự</p>
@@ -104,7 +128,7 @@ if (props.start) {
       <ul aria-live="polite" class="flex flex-col gap-1 text-body">
         <li v-for="(label, i) in PART_LABELS()" :key="label" class="flex flex-wrap items-center gap-1.5">
           <span aria-hidden="true" class="inline-flex size-4 shrink-0 items-center justify-center rounded-full text-micro"
-            :class="{ done: 'bg-violet text-canvas', doing: 'bg-violet animate-pulse', failed: 'bg-red text-canvas', todo: 'border border-ash' }[view.parts[i]]">{{ { done: '✓', failed: '!' }[view.parts[i]] ?? '' }}</span>
+            :class="{ done: 'bg-violet text-canvas', doing: 'bg-violet animate-pulse', failed: 'bg-red text-canvas', todo: 'border border-ash' }[view.parts[i]]">{{ { done: '✓', failed: '!' }[view.parts[i] as 'done' | 'failed'] ?? '' }}</span>
           <span>{{ label }}: <strong>{{ STATE_LABEL[view.parts[i]] }}</strong></span>
           <NhanAiNgoai v-if="view.partsAiNgoai?.[i]" />
         </li>

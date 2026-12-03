@@ -1,12 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- "Mỗi giá trị giao cho": what each value of the rule result hands the task to (a group or the data's own approvers). -->
-<script setup>
-import { computed } from 'vue'
-import { valueLabel } from '../model/output-values.js'
-import { labelsFor } from '../model/label-ctx.js'
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import { valueLabel } from '../model/output-values.ts'
+import { labelsFor } from '../model/label-ctx.ts'
+import type { CanvasGraph } from '../model/types.ts'
+import type { UiCatalog } from './form-props.ts'
 import ValueIcon from './ValueIcon.vue'
 
-const props = defineProps({ output: { type: Object, required: true }, graph: { type: Object, required: true }, catalog: { type: Object, required: true } })
+type ApprovalValue =
+  | { from: 'custom'; code: string | number; label?: string; var?: never }
+  | { from: 'group'; code: string; label?: string; var?: never }
+  | { from: 'choice'; code: string; field: string; label?: string; var?: never }
+  | { from: 'data'; var: string; label?: string; code?: undefined }
+
+type ApprovalOutput = { values?: ApprovalValue[] }
+
+const props = defineProps({ output: { type: Object as PropType<ApprovalOutput>, required: true }, graph: { type: Object as PropType<CanvasGraph>, required: true }, catalog: { type: Object as PropType<UiCatalog>, required: true } })
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 </script>
 

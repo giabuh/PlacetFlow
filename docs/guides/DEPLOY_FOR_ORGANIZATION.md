@@ -215,5 +215,5 @@ Một profile compose `https` chưa có: xem [Giới hạn thiết bị và pass
 - **AI chỉ chạy khi quy trình khai báo tiêu chí.** Quy trình mẫu không có `screeningCriteria`, nên hệ thống không gọi AI. Muốn bật, thêm các `dataObject` `screening*` theo [hướng dẫn](ADD_A_PROCESS.md#cách-viết-tiêu-chí-cho-ai). Không cần sửa mã.
 - **Hạn giá trị của giấy cố định theo mẫu** trong `api.document_expiry` (`app/sql/003_ledger.sql`): hồ sơ chung và phiếu phê duyệt có giá trị đến hết 31/12 của năm cấp. Đổi hạn nghĩa là sửa hàm SQL này.
 - **Vượt định mức cần nhóm tên đúng là `ban-giam-doc`** (`app/sql/003_ledger.sql`): phiếu có số tiền vượt định mức còn lại chỉ được ghi sổ khi do nhóm này duyệt, phiếu do nhóm khác duyệt bị sổ từ chối. Quy trình dùng định mức (như `duyet-to-trinh`) vì thế chuyển cấp lên đúng nhóm này.
-- **Tiêu đề giấy cố định theo mẫu.** "PHIẾU XÁC NHẬN KẾT QUẢ XỬ LÝ" của `phieu-xac-nhan-chung` nằm trong `TITLES` của `app/server/documents/documents.js`, BPMN không đổi được; tiêu đề hay bố cục mới cần sửa mã.
+- **Tiêu đề giấy cố định theo mẫu.** "PHIẾU XÁC NHẬN KẾT QUẢ XỬ LÝ" của `phieu-xac-nhan-chung` nằm trong `TITLES` của `app/server/documents/documents.ts`, BPMN không đổi được; tiêu đề hay bố cục mới cần sửa mã.
 - **Vết duyệt in tên đăng nhập và mã nhóm**, ví dụ `Duyệt · tp.hung (tp-hanh-chinh)`, không phải họ tên hay nhãn vai trò.

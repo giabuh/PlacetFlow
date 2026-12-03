@@ -53,7 +53,7 @@ new_env=""
 [ -n "$(get DEMO_USER_PASSWORD)" ] || new_env=1
 for name in POSTGRES_PASSWORD AUTHENTICATOR_PASSWORD KEYCLOAK_DB_PASSWORD KEYCLOAK_ADMIN_PASSWORD \
   GATEWAY_CLIENT_SECRET BFF_CLIENT_SECRET USERS_CLIENT_SECRET DEMO_USER_PASSWORD \
-  FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD MATTERMOST_DB_PASSWORD CHAT_CLIENT_SECRET; do
+  FLOWABLE_DB_PASSWORD FLOWABLE_ADMIN_PASSWORD MATTERMOST_DB_PASSWORD CHAT_CLIENT_SECRET LAKE_DB_PASSWORD; do
   add "$name" "$(rand)"
 done
 [ -z "$new_env" ] || add QUAN_TRI_PASSWORD "$(rand)"
@@ -107,7 +107,7 @@ if [ -n "$pack" ]; then
   else
     set_mode DEMO_DATA false
     set_mode KEYCLOAK_REALM_FILE ./platform/keycloak/realm-sach.json
-    # A clean deployment refuses to start without a name; goi.test.js keeps it free of " $ ` \ and |.
+    # A clean deployment refuses to start without a name; goi.test.ts keeps it free of " $ ` \ and |.
     org=$(jq -r '.orgName // empty' "app/goi/$pack/goi.json" | tr -d '\r')
     [ -n "$org" ] || { echo "error: app/goi/$pack/goi.json has no orgName" >&2; exit 1; }
     set_mode ORG_NAME "\"$org\""

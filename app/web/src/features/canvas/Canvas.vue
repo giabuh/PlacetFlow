@@ -1,32 +1,34 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The canvas designer screen: one graph in model/graph-state.js, edited by the board, the inspector and the process dialog
+<!-- The canvas designer screen: one graph in model/graph-state.ts, edited by the board, the inspector and the process dialog
      through ops. Drafts, the server check, deploy and the 409 paths are handled here; the check's prepared graph comes from
      POST …/canvas/check, since web code does not import from app/server at run time. -->
-<script setup>
-import { computed, inject, nextTick, provide, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { api } from '../../core/api.js'
-import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.js'
-import { t, T } from '../../core/terms.js'
-import { toast } from '../../ui/toast.js'
+<script setup lang="ts">
+import { computed, inject, nextTick, provide, onBeforeUnmount, onMounted, ref, shallowRef, watch, type PropType, type Ref } from 'vue'
+import type { CanvasAssistantNote, CanvasCheckResponse, CanvasFromSpecResponse, CanvasOpenResponse, CanvasProcessResponse, CanvasReadinessResponse, CanvasTemplateItem, CanvasTemplatesResponse, CanvasTryBatchResponse, CanvasTryResponse, NhapDetailResponse } from '../../../../server/canvas/types.ts'
+import type { ThayDoiImpactResponse } from '../../../../server/ekg/types.ts'
+import { api } from '../../core/api.ts'
+import { NAVIGATE, REFRESH, RELOAD, RUN } from '../../core/run.ts'
+import { t, T } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import UiPanel from '../../ui/UiPanel.vue'
 import FlowDiagram from '../../ui/FlowDiagram.vue'
-import { defaultManager } from './model/managers.js'
-import { CHECK_AFTER_MS, debounce } from '../../core/debounce.js'
-import { createPreview } from './model/preview-state.js'
-import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer } from './model/session.js'
-import { sameDraft } from './model/graph-equal.js'
+import { defaultManager } from './model/managers.ts'
+import { CHECK_AFTER_MS, debounce } from '../../core/debounce.ts'
+import { createPreview } from './model/preview-state.ts'
+import { conflictFrom, conflictKind, createAutosave, draftFits, draftKey, dropDraft as dropStored, readDraft, restoreOffer, type DeployConflict, type DraftRecord, type RestoreOffer } from './model/session.ts'
+import { sameDraft } from './model/graph-equal.ts'
 import DeployDialog from './components/DeployDialog.vue'
-import { createGraphState } from './model/graph-state.js'
-import { livePlugins, newGraph, titleOf } from './model/blocks.js'
-import { applyOps, moveOps } from './model/ops.js'
-import { autoLayout } from './model/layout.js'
-import { historyShortcut } from './model/board-events.js'
-import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps } from './model/groups.js'
-import { loadLayout, withLayout } from './model/group-actions.js'
-import { sizeOps } from './model/summary.js'
+import { createGraphState } from './model/graph-state.ts'
+import { livePlugins, newGraph, titleOf } from './model/blocks.ts'
+import { applyOps, moveOps } from './model/ops.ts'
+import { autoLayout } from './model/layout.ts'
+import { historyShortcut } from './model/board-events.ts'
+import { foldSteps, groupNodeId, groupsOf, renameGroupOps, toggleGroupOps, ungroupOps, type FoldedStep } from './model/groups.ts'
+import { loadLayout, withLayout } from './model/group-actions.ts'
+import { sizeOps } from './model/summary.ts'
 import CanvasBoard from './components/CanvasBoard.vue'
 import Palette from './components/Palette.vue'
 import Inspector from './components/Inspector.vue'
@@ -43,32 +45,41 @@ import AssistantNotes from './components/AssistantNotes.vue'
 import TryPanel from './components/TryPanel.vue'
 import DataPanel from './components/DataPanel.vue'
 import ImportDialog from './components/ImportDialog.vue'
-import { clearGoiY, readGoiY, saveGoiY } from './model/assistant.js'
-import { convertOldDraft } from './model/old-draft.js'
-import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.js'
-import { revealOrder } from './model/flow-view.js'
-import { ackKey } from './model/fixes.js'
-import { resolveFindingTarget } from './model/finding-guide.js'
-import { cleanText } from './model/text.js'
-import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.js'
-import { cleanWhy, pathUpTo } from './model/try-state.js'
-import { readPicked } from './model/zip-read.js'
+import { clearGoiY, readGoiY, saveGoiY } from './model/assistant.ts'
+import { convertOldDraft } from './model/old-draft.ts'
+import { NOTE_SIZE, PREFIX, nextId, partId, usedIds } from './model/contract.ts'
+import { revealOrder } from './model/flow-view.ts'
+import { ackKey } from './model/fixes.ts'
+import { resolveFindingTarget } from './model/finding-guide.ts'
+import { cleanText } from './model/text.ts'
+import { routeOf, DESCRIBE_KEY, DRAW_CHANNEL } from '../../core/router.ts'
+import { cleanWhy, pathUpTo } from './model/try-state.ts'
+import { readPicked } from './model/zip-read.ts'
+import type { BoardOverlay, CanvasCatalog, CanvasCatalogRole, CanvasDiagram, CanvasFinding, CanvasGraph, CanvasProcessMeta, GraphOp, PathView, PathViewStep, StartNode, StorageLike, SuggestResponse } from './model/types.ts'
+import type { CanvasBoardExpose, HandoffPayload, ImportAnswer, RunLine, RunState, TryCoverageEvent, TryPlayEvent } from './components/types.ts'
+import type { FocusTarget } from './forms/form-props.ts'
 
-const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, userRoles: { type: Array, required: true }, username: { type: String, required: true }, busy: String })
-const run = inject(RUN)
-const navigate = inject(NAVIGATE)
-const refresh = inject(REFRESH)
+type LiveCatalog = CanvasCatalog & { roles: CanvasCatalogRole[] }
+type CanvasOffer = RestoreOffer & { draft: DraftRecord & { graph: CanvasGraph } }
+type CanvasGoiY = { notes: CanvasAssistantNote[]; aiCriteria: string[]; aiNgoai?: boolean }
+type ActiveTryRun = Omit<TryPlayEvent, 'view'> & { view: Omit<PathView, 'steps'> & { steps: FoldedStep<PathViewStep>[] }; total: number }
+type ApiErrorLike = { message?: string; status?: number; body?: { findings?: CanvasFinding[] } }
+
+const props = defineProps({ processKey: String, describe: String, draft: String, serverDraft: String, focusField: String, userRoles: { type: Array as PropType<string[]>, required: true }, username: { type: String, required: true }, busy: String })
+const run = inject(RUN)!
+const navigate = inject(NAVIGATE)!
+const refresh = inject(REFRESH)!
 provide('legacyTheme', true)
 
 // Read once: a window widened later must not turn a phone's read-only page into a board that skipped the draft offer.
 const wide = typeof matchMedia === 'function' ? matchMedia('(min-width: 760px)').matches : true
 
-const catalog = shallowRef(null)
+const catalog = shallowRef<LiveCatalog | null>(null)
 watch(catalog, (c) => { livePlugins.value = c?.plugins ?? [] }) // the palette and drops read the installed plugins
 const store = createGraphState({ graph: newGraph({ managers: [] }) })
 const state = shallowRef(store.get())
 // Undo and redo from the keyboard work wherever focus is on this page, not only inside the board.
-function onHistoryKey(e) {
+function onHistoryKey(e: KeyboardEvent) {
   const r = editable.value && historyShortcut(e)
   if (!r) return
   e.preventDefault()
@@ -77,42 +88,42 @@ function onHistoryKey(e) {
 onMounted(() => document.addEventListener('keydown', onHistoryKey))
 onBeforeUnmount(() => document.removeEventListener('keydown', onHistoryKey))
 const held = ref(false)
-const baseVersion = ref(null)
+const baseVersion = ref<number | null>(null)
 const bundled = ref(false)
 const originalName = ref('')
 const running = ref(0)
 const loadError = ref('')
 const keyStatus = ref('new')
-const replaces = shallowRef(null)
-const renamed = shallowRef(null)
+const replaces = shallowRef<{ version: number; running: number } | null>(null)
+const renamed = shallowRef<{ from: string; to: string } | null>(null)
 const answeredOnce = ref(false)
 const checkFailed = ref(false)
-const offer = shallowRef(null)
+const offer = shallowRef<CanvasOffer | null>(null)
 // A draft an AI assistant built on the server (?ban-nhap=): while it is fetched or the person is asked, the browser-draft offer stays hidden.
 const serverWait = ref(wide && !props.processKey && !!props.serverDraft)
-const serverAsk = shallowRef(null)
+const serverAsk = shallowRef<NhapDetailResponse | null>(null)
 const serverError = ref('')
-const conflict = shallowRef(null)
+const conflict = shallowRef<DeployConflict | null>(null)
 const openNewerError = ref('')
-const overwrites = ref(null)
+const overwrites = ref<number | null>(null)
 const confirming = ref(false)
 const deployError = ref('')
 // What the draft changes for a process already deployed (POST /api/thay-doi/:key/nhap), shown in the deploy confirm. A failure
 // is said there and does not block the deploy.
-const impact = shallowRef(null)
+const impact = shallowRef<ThayDoiImpactResponse | null>(null)
 const impactError = ref('')
 const listOpen = ref(false)
 const listNotice = ref('')
 const infoOpen = ref(false)
-const infoTarget = shallowRef(null)
+const infoTarget = shallowRef<FocusTarget | null>(null)
 const saved = ref(false)
 const saveFailed = ref(false)
-const board = ref(null)
+const board = ref<CanvasBoardExpose>(null!)
 // P5: the start card, the assistant, the modes (try, data, path: at most one), the reveal, fixes, notes and import.
 const started = ref(false)
 const startError = ref('')
-const readiness = shallowRef(undefined) // undefined until answered; null when the read failed
-const side = ref(null) // the right-hand card: 'assistant' or 'try'
+const readiness = shallowRef<CanvasReadinessResponse | null | undefined>(undefined) // undefined until answered; null when the read failed
+const side = ref<'assistant' | 'try' | null>(null) // the right-hand card: 'assistant' or 'try'
 const assistantText = ref('')
 const assistantRun = ref(0)
 const assistantError = ref('')
@@ -122,35 +133,35 @@ const assistantPhase = ref('idle') // from CanvasAssistant: 'idle' | 'working' |
 const handingOff = ref(false)
 const fading = ref(false)
 const FADE_MS = 500
-const goiY = shallowRef(null)
+const goiY = shallowRef<CanvasGoiY | null>(null)
 const dataOpen = ref(false)
-const dataVariable = ref(null)
-const tryRun = shallowRef(null) // the run on the board: { name, answer, view, ok } from the try panel
-const runState = ref(null) // the player's { index, phase, paused, stepMode, done, speed }, from the board
-const coverage = shallowRef(null) // { uncovered: edge ids, note } after "Chạy hết"
+const dataVariable = ref<string | null>(null)
+const tryRun = shallowRef<ActiveTryRun | null>(null) // the run on the board: { name, answer, view, ok } from the try panel
+const runState = ref<RunState | null>(null) // the player's { index, phase, paused, stepMode, done, speed }, from the board
+const coverage = shallowRef<TryCoverageEvent | null>(null) // { uncovered: edge ids, note } after "Chạy hết"
 const wantStep = ref(false) // "Từng bước" stays on from one run to the next
-const pathMark = shallowRef(null) // { path, selection }: cleared when the selection moves from where it was set, or on an edit
-const revealShown = shallowRef(null)
+const pathMark = shallowRef<{ path: string[]; selection: string | null } | null>(null) // { path, selection }: cleared when the selection moves from where it was set, or on an edit
+const revealShown = shallowRef<Set<string> | null>(null)
 const revealCount = ref(0)
-const acknowledged = ref(new Set()) // this session only: never saved, reset on every open
+const acknowledged = ref(new Set<string>()) // this session only: never saved, reset on every open
 const fixStale = ref(false)
 const importOpen = ref(false)
 const importEntry = ref('')
-const importAnswer = shallowRef(null)
+const importAnswer = shallowRef<ImportAnswer | null>(null)
 // The graph the last check answer was adopted as: a fix is ops against that graph only (Decision 2).
-let answered = null
+let answered: CanvasGraph | null = null
 // focusNode already centres the block it selects; a reveal pan then would cut its zoom short.
 let focusing = false
 // A pointer click may be the first half of a double-click: its reveal pan waits so the second click still lands on the block.
-let clickPanTimer = null
+let clickPanTimer: ReturnType<typeof setTimeout> | null = null
 let byPointer = false
-const pickBlock = (id) => { byPointer = true; store.select(id); byPointer = false }
+const pickBlock = (id: string | null) => { byPointer = true; store.select(id); byPointer = false }
 
 // Positions count here: a draft whose only change is a moved block still holds work. The check loop compares whole wires.
-const DRAFT = { payloadKey: 'graph', same: sameDraft }
+const DRAFT = { payloadKey: 'graph', same: sameDraft as (a: unknown, b: unknown) => boolean }
 const draftStoreKey = draftKey(props.username, props.processKey, 'canvas')
 // Merely reading localStorage throws where the browser blocks it. Every use below is guarded, so a blocked one acts as a full one.
-const storage = (() => { try { return localStorage } catch { return null } })()
+const storage = (() => { try { return localStorage } catch { return null } })() as StorageLike
 const makeAutosave = () => createAutosave({ storage, key: draftStoreKey, onFail: () => { saveFailed.value = true }, onSaved: () => { saveFailed.value = false; saved.value = true } })
 let autosave = makeAutosave()
 // The pack's AI suggestion this page was opened to draw, read once. A leftover draft must not hide it.
@@ -160,12 +171,12 @@ const describedRaw = (() => {
   try { return storage?.getItem(describedKey) ?? '' } catch { return '' }
 })()
 // What the pack page's small canvas already drew (the assistant's answer): drawn the same again, with no new AI call.
-const handed = (() => {
+const handed: HandoffPayload | null = (() => {
   try { const v = JSON.parse(describedRaw); return v && typeof v === 'object' && v.spec && typeof v.spec === 'object' ? v : null } catch { return null }
 })()
 const described = handed ? '' : cleanText(describedRaw).trim()
-const forgetGoiY = () => { clearGoiY(storage, draftStoreKey); goiY.value = null }
-const dropDraft = () => { dropStored(storage, draftStoreKey); goiY.value = null }
+const forgetGoiY = () => { clearGoiY(storage!, draftStoreKey); goiY.value = null }
+const dropDraft = () => { dropStored(storage!, draftStoreKey); goiY.value = null }
 let mounted = true
 onBeforeUnmount(() => { mounted = false; stopReveal() })
 
@@ -175,10 +186,10 @@ const editable = computed(() => held.value && wide && viewOnly.value === null)
 const creating = computed(() => baseVersion.value === null)
 const errors = computed(() => state.value.findings.filter((f) => f.severity === 'error'))
 const warnings = computed(() => state.value.findings.filter((f) => f.severity === 'warning').map((f) => f.message))
-const inspector = ref(null)
+const inspector = ref<{ openSetup: (target?: FocusTarget | null) => void } | null>(null)
 // A double-click on a block: select it, then open its setup dialog once the panel is there.
-async function openSetup(id) {
-  clearTimeout(clickPanTimer)
+async function openSetup(id: string) {
+  clearTimeout(clickPanTimer!)
   store.select(id)
   await nextTick()
   inspector.value?.openSetup()
@@ -191,14 +202,14 @@ const selected = computed(() => graph.value.nodes.find((n) => n.id === single.va
 const selectedGroup = computed(() => groupsOf(graph.value).find((g) => g.collapsed && groupNodeId(g.id) === single.value) ?? null)
 const panelOpen = computed(() => !!(selected.value || selectedGroup.value))
 // Group edits lay the graph out again in the same undo step; "open the group and pick a member" ends with the member selected.
-const groupEdit = (ops) => dispatch(withLayout(graph.value, ops))
+const groupEdit = (ops: GraphOp[]) => dispatch(withLayout(graph.value, ops))
 // The members are board nodes, which take no focus, so after the panel goes the board does.
 async function openGroup() {
-  groupEdit(toggleGroupOps(graph.value, selectedGroup.value.id))
+  groupEdit(toggleGroupOps(graph.value, selectedGroup.value!.id))
   await nextTick()
   board.value?.focus?.()
 }
-async function pickMember(id) {
+async function pickMember(id: string) {
   const gid = selectedGroup.value?.id
   if (gid) groupEdit(toggleGroupOps(graph.value, gid))
   store.select(id)
@@ -215,14 +226,14 @@ const isNew = computed(() => baseVersion.value === null && !props.processKey)
 const showStart = computed(() => isNew.value && !started.value)
 const visibleFindings = computed(() => state.value.findings.filter((f) => !acknowledged.value.has(ackKey(f))))
 const blockNotes = computed(() => {
-  const out = {}
+  const out: Record<string, number> = {}
   for (const n of goiY.value?.notes ?? []) if (n.node != null) out[n.node] = (out[n.node] ?? 0) + 1
   return out
 })
 const looseNotes = computed(() => (goiY.value?.notes ?? []).filter((n) => n.node == null))
 const blockTotal = computed(() => graph.value.nodes.length)
 // The board takes one overlay; the reveal wins while it runs.
-const overlay = computed(() => {
+const overlay = computed((): BoardOverlay | null => {
   if (revealShown.value) return { mode: 'reveal', shown: revealShown.value }
   if (side.value === 'try' && tryRun.value) {
     const { index = 0, phase = 'pulse', done = false } = runState.value ?? {}
@@ -238,9 +249,9 @@ const overlay = computed(() => {
   return null
 })
 const draftStatus = computed(() => (saveFailed.value ? 'Chưa lưu được bản nháp' : saved.value ? 'Bản nháp · đã lưu' : ''))
-const conflictBox = ref(null)
-const checkFailedBox = ref(null)
-async function reveal(box) {
+const conflictBox = ref<HTMLElement | null>(null)
+const checkFailedBox = ref<HTMLElement | null>(null)
+async function reveal(box: Ref<HTMLElement | null>) {
   await nextTick()
   box.value?.scrollIntoView({ block: 'start' })
   box.value?.focus({ preventScroll: true })
@@ -254,7 +265,7 @@ store.onChange((snap, { committed }) => {
   state.value = snap
   if (pathMark.value && (committed || after !== pathMark.value.selection)) pathMark.value = null
   // Spec §4: the board pans so a block just selected stays in view beside the inspector (a no-op for an edge or a note).
-  if (moved) clearTimeout(clickPanTimer)
+  if (moved) clearTimeout(clickPanTimer!)
   if (moved && after && !focusing) {
     if (byPointer) clickPanTimer = setTimeout(() => board.value?.revealNode?.(after), 300)
     else board.value?.revealNode?.(after)
@@ -269,12 +280,12 @@ store.onChange((snap, { committed }) => {
   check.schedule()
 })
 // Card sizes follow the summary, so the same undo step carries the size changes of the blocks it touched.
-const withSizes = (ops) => { try { return catalog.value ? [...ops, ...sizeOps(applyOps(graph.value, ops), catalog.value)] : ops } catch (err) { console.warn('canvas: card sizes not synced', err.message); return ops } }
-const dispatch = (ops) => { if (ops?.length) store.dispatch(withSizes(ops)) }
+const withSizes = (ops: GraphOp[]): GraphOp[] => { try { return catalog.value ? [...ops, ...sizeOps(applyOps(graph.value, ops), catalog.value)] : ops } catch (err) { console.warn('canvas: card sizes not synced', (err as Error).message); return ops } }
+const dispatch = (ops: GraphOp[] | null | undefined) => { if (ops?.length) store.dispatch(withSizes(ops)) }
 
-const readProcess = (key) => api(`/admin/canvas/process/${encodeURIComponent(key)}`)
-const viewOnlyReasonOf = (answer) => answer.graph.viewOnly.reasons.join(' ')
-function holdProcess(answer) {
+const readProcess = (key: string) => api<CanvasProcessResponse>(`/admin/canvas/process/${encodeURIComponent(key)}`)
+const viewOnlyReasonOf = (answer: CanvasProcessResponse) => answer.graph.viewOnly!.reasons.join(' ')
+function holdProcess(answer: CanvasProcessResponse) {
   baseVersion.value = answer.version
   bundled.value = answer.bundled === true
   running.value = answer.running
@@ -284,48 +295,48 @@ function holdProcess(answer) {
   layoutOnce(answer.graph)
 }
 // Groups too: a collapsed one sits at its first member's stored place, which leaves a gap in a bundled process's row.
-function layoutOnce(g) {
+function layoutOnce(g: CanvasGraph) {
   const laid = loadLayout(g)
   if (laid) store.adopt(laid)
 }
 async function load() {
-  catalog.value = await api('/admin/builder/catalog')
+  catalog.value = await api<LiveCatalog>('/admin/builder/catalog')
   if (!props.processKey) {
     const manager = defaultManager(props.userRoles, catalog.value.roles)
     store.replace({ graph: newGraph({ managers: manager ? [manager] : [] }) })
-    if (readiness.value === undefined) api('/admin/canvas-readiness').then((d) => { readiness.value = d }, () => { readiness.value = null })
+    if (readiness.value === undefined) api<CanvasReadinessResponse>('/admin/canvas-readiness').then((d) => { readiness.value = d }, () => { readiness.value = null })
     return
   }
   holdProcess(await readProcess(props.processKey))
 }
 // Only on opening. A draft that is not a canvas graph is dropped, not offered.
-const usableDraft = () => readDraft(storage, draftStoreKey, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
+const usableDraft = () => readDraft(storage!, draftStoreKey, { payloadKey: 'graph', fits: (d) => draftFits(d, { payloadKey: 'graph' }) })
 function offerDraft() {
   if (viewOnly.value !== null) return
-  offer.value = restoreOffer(usableDraft(), props.processKey ? { graph: graph.value, version: baseVersion.value } : null, DRAFT)
+  offer.value = restoreOffer(usableDraft(), props.processKey ? { graph: graph.value, version: baseVersion.value! } : null, DRAFT) as CanvasOffer | null
   if (!offer.value && props.processKey) dropDraft()
 }
 // The retired form's draft becomes a canvas draft before the offer. Only an editable board on a computer: nothing is read or dropped elsewhere.
 const convertError = ref('')
 async function convertOld() {
   if (!wide || viewOnly.value !== null) return
-  const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: draftStoreKey, ask: (body) => api('/admin/canvas/from-spec', { method: 'POST', body }) })
-  convertError.value = done?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${done.failed}` : ''
+  const done = await convertOldDraft({ storage, username: props.username, key: props.processKey, canvasKey: draftStoreKey, ask: (body) => api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body }) })
+  convertError.value = (done as { failed?: string })?.failed ? `Chưa chuyển được bản nháp cũ sang khung vẽ: ${(done as { failed?: string }).failed}` : ''
 }
-const reloadCatalog = () => api('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
+const reloadCatalog = () => api<LiveCatalog>('/admin/builder/catalog').then((c) => { catalog.value = c }, () => {})
 // One load at a time: a second answer arriving after the person began drawing would overwrite what was drawn.
-let loading = null
+let loading: Promise<void> | null = null
 const open = () => {
   loading ??= run('Đang mở…', async () => {
     loadError.value = ''
     try {
       await load()
     } catch (e) {
-      loadError.value = e?.message || 'Lỗi không rõ'
+      loadError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
       // The process is gone, and the draft may be all that is left of it. Any other failure may pass, so the draft just waits.
-      if (e?.status === 404 && catalog.value && wide) {
+      if ((e as ApiErrorLike)?.status === 404 && catalog.value && wide) {
         await convertOld()
-        offer.value = restoreOffer(usableDraft(), null, DRAFT)
+        offer.value = restoreOffer(usableDraft(), null, DRAFT) as CanvasOffer | null
       }
       return
     }
@@ -336,26 +347,26 @@ const open = () => {
       offerDraft()
     }
     // Read before the board is held, so nothing can be edited in the meantime and then replaced by the hand-over.
-    let fetched = null
+    let fetched: NhapDetailResponse | null = null
     if (serverWait.value) {
-      try { fetched = await api(`/admin/canvas/nhap/${encodeURIComponent(props.serverDraft)}`) } catch (e) { serverError.value = e?.message || 'Lỗi không rõ'; serverWait.value = false }
+      try { fetched = await api<NhapDetailResponse>(`/admin/canvas/nhap/${encodeURIComponent(props.serverDraft!)}`) } catch (e) { serverError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'; serverWait.value = false }
     }
     if (!mounted) return
     held.value = true
     // The management page already asked: "Vẽ tiếp bản nháp" arrives as ?nhap=tiep, so the offer is not shown twice.
     if (fetched) { if (offer.value) serverAsk.value = fetched; else answerServer(fetched) }
     else if (props.draft === 'tiep' && offer.value) restore()
-    else if (!offer.value) { preview(); startDescribed() }
+    else if (!offer.value) { preview(); startDescribed(); openFocusedField() }
   }).finally(() => { loading = null })
   return loading
 }
 
-// The race is in model/preview-state.js: an answer applies only to the graph it was asked about, else the current one is asked.
+// The race is in model/preview-state.ts: an answer applies only to the graph it was asked about, else the current one is asked.
 let listAfterDraw = false
 let drawnFromPack = false
-const preview = createPreview({
+const preview = createPreview<{ graph: CanvasGraph; baseVersion: number | null }, CanvasCheckResponse>({
   wireOf: () => (editable.value ? { graph: graph.value, baseVersion: baseVersion.value } : null),
-  ask: (wire) => api('/admin/canvas/check', { method: 'POST', body: wire }),
+  ask: (wire) => api<CanvasCheckResponse>('/admin/canvas/check', { method: 'POST', body: wire }),
   onAnswer(answer) {
     checkFailed.value = false
     answeredOnce.value = true
@@ -390,7 +401,7 @@ onBeforeUnmount(() => {
 // A phone cannot draw: creating there has nothing to show.
 if (wide || props.processKey) open()
 // "Làm mới" must not throw away what is drawn: with a graph open only the catalog is read again.
-watch(inject(RELOAD), () => (held.value ? reloadCatalog() : open()))
+watch(inject(RELOAD)!, () => (held.value ? reloadCatalog() : open()))
 // The graph was replaced wholesale: what the server said belongs to the old one.
 function startOver() {
   check.cancel()
@@ -413,18 +424,40 @@ function startOver() {
 }
 function restore() {
   started.value = true
-  goiY.value = readGoiY(storage, draftStoreKey)
-  store.replace({ graph: offer.value.draft.graph })
+  goiY.value = readGoiY(storage!, draftStoreKey) as CanvasGoiY | null
+  store.replace({ graph: offer.value!.draft.graph })
   held.value = true
-  baseVersion.value = offer.value.draft.baseVersion
-  overwrites.value = offer.value.overwrites
+  baseVersion.value = offer.value!.draft.baseVersion
+  overwrites.value = offer.value!.overwrites
   offer.value = null
   loadError.value = ''
   startOver()
   startDescribed()
+  openFocusedField()
+}
+// Opened from a lesson proposal (?nhap=tiep&muc=<id>): select the start block and open its form builder right on the changed field.
+let focusFieldDone = false
+async function openFocusedField() {
+  if (!props.focusField || focusFieldDone || !editable.value) return
+  focusFieldDone = true
+  if (props.processKey) history.replaceState(null, '', routeOf('canvasOpen', { key: props.processKey }))
+  const start = graph.value.nodes.find((n): n is StartNode => n.kind === 'start')
+  const field = start?.props.fields.find((f) => f.id === props.focusField)
+  if (!start || !field) return
+  store.select(start.id)
+  await nextTick()
+  if (!mounted) return
+  inspector.value?.openSetup({
+    kind: 'field',
+    nodeId: start.id,
+    fieldId: field.id,
+    focusPart: field.hint ? 'hint' : 'required',
+    title: 'Đề xuất từ AI đã áp dụng vào bản nháp',
+    detail: 'Kiểm tra lại mục này rồi bấm Triển khai bản mới để áp dụng.',
+  })
 }
 // Once answered, a reload must not hand the draft over again: the address loses ban-nhap (a replace, not a new entry).
-function answerServer(draft) {
+function answerServer(draft: NhapDetailResponse | null) {
   serverAsk.value = null
   serverWait.value = false
   history.replaceState(null, '', routeOf('canvas'))
@@ -445,7 +478,7 @@ let describedDone = false
 // Opened from the pack's suggestions: back and a deploy lead there, to draw the next one.
 const back = described || handed ? { to: 'settings', name: 'Cài đặt', label: 'Về Cài đặt' } : { to: 'admin', name: `Quản lý ${t('quyTrinh')}`, label: `Về danh sách ${t('quyTrinh')}` }
 // Only what this page drew from that description is told back; the pack screen may be closed, so a failure is nothing.
-function tellPack(state, process, todo) {
+function tellPack(state: string, process: CanvasProcessMeta, todo?: string[]) {
   if (!describedDone) return
   try {
     const c = new BroadcastChannel(DRAW_CHANNEL)
@@ -464,7 +497,7 @@ function startDescribed() {
 }
 
 // The modes that colour the board: opening one closes the others.
-function setMode(mode) {
+function setMode(mode: 'try' | 'data' | 'path' | null) {
   if (mode !== 'try' && side.value === 'try') side.value = null
   if (mode !== 'try') clearRun()
   if (mode !== 'data') { dataOpen.value = false; dataVariable.value = null }
@@ -477,15 +510,15 @@ function toggleTry() {
   side.value = 'try'
   store.select(null) // the inspector covers the right-hand card
 }
-const askTry = (body) => api('/admin/canvas/try', { method: 'POST', body })
-const askBatch = (body) => api('/admin/canvas/try-batch', { method: 'POST', body })
+const askTry = (body: unknown) => api<CanvasTryResponse>('/admin/canvas/try', { method: 'POST', body })
+const askBatch = (body: unknown) => api<CanvasTryBatchResponse>('/admin/canvas/try-batch', { method: 'POST', body })
 function clearRun() {
   board.value?.run?.stop()
   tryRun.value = null
   runState.value = null
   coverage.value = null
 }
-async function onPlay(info) {
+async function onPlay(info: TryPlayEvent | null) {
   clearRun()
   if (!info) return
   // The dot and the log see a collapsed group as one block: its consecutive steps are folded into one.
@@ -494,41 +527,41 @@ async function onPlay(info) {
   await nextTick()
   board.value?.startRun?.(view.steps, { step: wantStep.value })
 }
-const onCoverage = (c) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c) board.value?.fit?.() }
-const nameOfBlock = (id) => { const n = graph.value.nodes.find((x) => x.id === id); return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : '' }
-const lineOf = (s) => {
+const onCoverage = (c: TryCoverageEvent | null) => { board.value?.run?.stop(); tryRun.value = null; runState.value = null; coverage.value = c; if (c) board.value?.fit?.() }
+const nameOfBlock = (id: string | undefined) => { const n = graph.value.nodes.find((x) => x.id === id); return n ? (n.name?.trim() ? n.name : titleOf(n.kind)) : '' }
+const lineOf = (s: PathViewStep): RunLine => {
   const why = cleanWhy(s.why)
-  return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port }
+  return { name: s.name?.trim() ? s.name : nameOfBlock(s.node), why: why || s.portLabel, portLabel: why ? s.portLabel : '', port: s.port! }
 }
 // A folded group is one line, "↻ Kiểm tra lại", with its member steps indented under it.
-const runLines = computed(() => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
+const runLines = computed((): RunLine[] => (tryRun.value?.view.steps ?? []).slice(0, (runState.value?.index ?? 0) + 1).map((s) => {
   if (!s.members) return lineOf(s)
   const auto = groupsOf(graph.value).find((g) => g.id === s.group)?.auto
-  return { name: `${auto ? '↻' : '▣'} ${s.name}`, why: '', portLabel: '', port: s.port, children: s.members.map(lineOf) }
+  return { name: `${auto ? '↻' : '▣'} ${s.name}`, why: '', portLabel: '', port: s.port!, children: s.members.map(lineOf) }
 }))
 const cardText = computed(() => {
   const a = tryRun.value?.answer
   if (!a) return ''
-  return a.outcome === 'stopped' ? `Dừng ở ${nameOfBlock(a.stoppedAt?.node)}: ${a.stoppedAt?.message ?? ''}` : `Kết thúc: ${nameOfBlock(tryRun.value.view.steps.at(-1)?.node)}`
+  return a.outcome === 'stopped' ? `Dừng ở ${nameOfBlock(a.stoppedAt?.node)}: ${a.stoppedAt?.message ?? ''}` : `Kết thúc: ${nameOfBlock(tryRun.value!.view.steps.at(-1)?.node)}`
 })
-function setStepMode(on) { wantStep.value = on; board.value?.run?.setStep(on) }
+function setStepMode(on: boolean) { wantStep.value = on; board.value?.run?.setStep(on) }
 function toggleData() {
   if (dataOpen.value) { setMode(null); return }
   setMode('data')
   dataOpen.value = true
 }
-function openData(name) {
+function openData(name: string) {
   setMode('data')
   dataOpen.value = true
   dataVariable.value = name
 }
-function selectPath(path) {
+function selectPath(path: string[]) {
   setMode('path')
   pathMark.value = { path, selection: single.value }
 }
 
 // Decision 2: a fix is ops against the graph its check answered. Anything drawn since makes it stale.
-function fix(ops) {
+function fix(ops: GraphOp[] | null | undefined) {
   fixStale.value = false
   if (!ops?.length) return
   if (graph.value !== answered || !store.dispatch(ops)) {
@@ -536,7 +569,7 @@ function fix(ops) {
     listOpen.value = true
   }
 }
-const ack = (key) => { acknowledged.value.add(key) }
+const ack = (key: string) => { acknowledged.value.add(key) }
 const closeList = () => { listOpen.value = false; fixStale.value = false; listNotice.value = '' }
 
 // Decision 6: a note at the middle of the view, linked by setProps (the server fills linkId).
@@ -546,9 +579,9 @@ function addNote() {
     size: { ...NOTE_SIZE }, attachedTo: null, linkId: null }
   dispatch([{ op: 'setProcess', path: 'notes', value: [...graph.value.notes, note] }])
 }
-const noteText = ({ id, text }) => dispatch([{ op: 'setProps', id, path: 'text', value: cleanText(text) }])
+const noteText = ({ id, text }: { id: string; text: string }) => dispatch([{ op: 'setProps', id, path: 'text', value: cleanText(text) }])
 // A linked note needs its link's id now: the shape check refuses an attached note without one (the server's fillIds names it the same way).
-function noteLink({ id, target }) {
+function noteLink({ id, target }: { id: string; target: string | null }) {
   const note = graph.value.notes.find((n) => n.id === id)
   if (!note) return
   const linkId = target === null ? null : (note.linkId ?? partId(id, 'Link', usedIds(graph.value)))
@@ -556,11 +589,11 @@ function noteLink({ id, target }) {
 }
 
 // The assistant (Decisions 7–9). Content is anything beyond the Start and the default End blocks, a lookup, a table, a name or a description.
-function graphHasContent(g) {
+function graphHasContent(g: CanvasGraph) {
   return g.nodes.some((n) => n.kind !== 'start' && n.kind !== 'end') || g.lookups.length > 0 || g.tables.length > 0 || !!g.process.name?.trim() || !!g.process.description?.trim()
 }
 const hasContent = computed(() => graphHasContent(graph.value))
-const sendSuggest = (body) => api('/admin/builder/suggest', { method: 'POST', body })
+const sendSuggest = (body: unknown) => api<SuggestResponse>('/admin/builder/suggest', { method: 'POST', body })
 const aiCentred = computed(() => side.value === 'assistant' && isNew.value && (assistantPhase.value !== 'idle' || handingOff.value || fading.value))
 function openAssistant(text = '') {
   started.value = true
@@ -572,14 +605,14 @@ function openAssistant(text = '') {
   side.value = 'assistant'
   store.select(null)
 }
-async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
+async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }: HandoffPayload) {
   assistantError.value = ''
   handingOff.value = true
-  let answer
+  let answer: CanvasFromSpecResponse
   try {
-    answer = await api('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria, ghi } })
+    answer = await api<CanvasFromSpecResponse>('/admin/canvas/from-spec', { method: 'POST', body: { spec, notes, aiCriteria, ghi } })
   } catch (e) {
-    assistantError.value = e?.message || 'Lỗi không rõ'
+    assistantError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
     return
   } finally {
     handingOff.value = false
@@ -591,7 +624,7 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
   // The swap is a committed edit: it writes the draft and schedules the check.
   if (!store.swap(next)) return
   goiY.value = { notes: answer.notes ?? [], aiCriteria: answer.aiCriteria ?? [], ...(aiNgoai && { aiNgoai: true }) }
-  saveGoiY(storage, draftStoreKey, goiY.value)
+  saveGoiY(storage!, draftStoreKey, goiY.value)
   // The card fades while the blocks come in (closed at once with reduced motion); a run opened meanwhile is not closed by this one.
   if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) side.value = null
   else {
@@ -608,15 +641,15 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }) {
   tellPack('drawn', next.process)
 }
 function readNotes() {
-  const { aiNgoai: _, ...rest } = goiY.value
-  goiY.value = { ...rest, notes: goiY.value.notes.filter((n) => n.node != null) }
-  saveGoiY(storage, draftStoreKey, goiY.value)
+  const { aiNgoai: _, ...rest } = goiY.value!
+  goiY.value = { ...rest, notes: goiY.value!.notes.filter((n) => n.node != null) }
+  saveGoiY(storage!, draftStoreKey, goiY.value)
 }
 // Decision 8: display only, one block every 150 ms breadth-first from Start, notes at the end; reduced motion shows all at once.
 const REVEAL_MS = 150
-let revealTimer = null
+let revealTimer: ReturnType<typeof setInterval> | null = null
 function stopReveal() {
-  clearInterval(revealTimer)
+  clearInterval(revealTimer!)
   revealTimer = null
   revealShown.value = null
 }
@@ -627,30 +660,30 @@ function endReveal() {
   stopReveal()
   fitBoard()
 }
-function runReveal(g) {
+function runReveal(g: CanvasGraph) {
   stopReveal()
   const order = revealOrder(g)
   if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches || order.length < 2) return fitBoard()
-  const show = (k) => { revealCount.value = k; revealShown.value = new Set(order.slice(0, k)) }
+  const show = (k: number) => { revealCount.value = k; revealShown.value = new Set(order.slice(0, k)) }
   show(1)
   revealTimer = setInterval(() => (revealCount.value >= order.length ? endReveal() : show(revealCount.value + 1)), REVEAL_MS)
 }
 
 // Decision 11: an import opens a new canvas state; the draft is written only by the next edit.
-const askPost = (path, body) => api(path, { method: 'POST', body })
-function openImport(entry = '', answer = null) {
+const askPost = (path: string, body: unknown) => api(path, { method: 'POST', body })
+function openImport(entry = '', answer: ImportAnswer | null = null) {
   importEntry.value = entry
   importAnswer.value = answer
   importOpen.value = true
 }
 const closeImport = () => { importOpen.value = false; importAnswer.value = null }
-function onImportOpen({ graph: next, diagram }) {
+function onImportOpen({ graph: next, diagram }: ImportAnswer) {
   const entry = importEntry.value
   closeImport()
   if (entry) store.swap(next)
   else openGraph(next, diagram)
 }
-function openGraph(next, diagram) {
+function openGraph(next: CanvasGraph, diagram: CanvasDiagram | null) {
   started.value = true
   baseVersion.value = null
   bundled.value = false
@@ -665,29 +698,29 @@ function openGraph(next, diagram) {
   fitBoard()
 }
 // The bundled templates for the start card; a failed read only hides the tile.
-const templates = ref([])
+const templates = ref<CanvasTemplateItem[]>([])
 watch(showStart, (start) => {
-  if (start && wide && !templates.value.length) api('/admin/canvas/templates').then((list) => { templates.value = list }, () => {})
+  if (start && wide && !templates.value.length) api<CanvasTemplatesResponse>('/admin/canvas/templates').then((list) => { templates.value = list }, () => {})
 }, { immediate: true })
-const startTemplate = (id) => run('Đang mở mẫu…', async () => {
+const startTemplate = (id: string) => run('Đang mở mẫu…', async () => {
   startError.value = ''
   try {
-    const { graph: next, diagram } = await api(`/admin/canvas/templates/${encodeURIComponent(id)}`)
+    const { graph: next, diagram } = await api<CanvasOpenResponse>(`/admin/canvas/templates/${encodeURIComponent(id)}`)
     openGraph(next, diagram ?? null)
   } catch (e) {
-    startError.value = e?.message || 'Lỗi không rõ'
+    startError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
   }
 })
-const startFiles = (files) => run('Đang nạp…', async () => {
+const startFiles = (files: FileList | File[]) => run('Đang nạp…', async () => {
   startError.value = ''
-  let out
+  let out: CanvasOpenResponse
   try {
-    out = await api('/admin/canvas/import', { method: 'POST', body: { files: await readPicked(Array.from(files)) } })
+    out = await api<CanvasOpenResponse>('/admin/canvas/import', { method: 'POST', body: { files: await readPicked(Array.from(files)) } })
   } catch (e) {
-    startError.value = e?.message || 'Lỗi không rõ'
+    startError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
     return
   }
-  const answer = { graph: out.graph, diagram: out.diagram ?? null }
+  const answer: ImportAnswer = { graph: out.graph, diagram: out.diagram ?? null }
   if ((out.graph.imports?.unresolved ?? []).some((u) => u.mappedTo === null)) openImport('', answer)
   else openGraph(answer.graph, answer.diagram)
 })
@@ -709,9 +742,9 @@ async function askDeploy() {
   if (baseVersion.value !== null) {
     const key = props.processKey ?? graph.value.process.key
     try {
-      impact.value = await api(`/thay-doi/${encodeURIComponent(key)}/nhap`, { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
+      impact.value = await api<ThayDoiImpactResponse>(`/thay-doi/${encodeURIComponent(key)}/nhap`, { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
     } catch (e) {
-      impactError.value = e?.message || 'Lỗi không rõ'
+      impactError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
     }
   }
   confirming.value = true
@@ -721,7 +754,7 @@ function closeDeploy() {
   deployError.value = ''
 }
 let infoSeq = 0
-async function pick(finding) {
+async function pick(finding: CanvasFinding) {
   listNotice.value = ''
   const target = resolveFindingTarget(finding, graph.value, catalog.value)
   if (target.kind === 'missing' || target.kind === 'info') {
@@ -748,7 +781,7 @@ async function pick(finding) {
     focusing = true
     try { await board.value.focusNode(target.nodeId) } finally { focusing = false }
     if (finding.path) selectPath(finding.path)
-    if (target.edgeId) board.value.run?.focusEdge?.(target.edgeId)
+    if ((target as { edgeId?: string }).edgeId) board.value.run?.focusEdge?.((target as { edgeId?: string }).edgeId!)
     if (['lookup', 'approval', 'rule', 'branch', 'field', 'revise', 'screening', 'issue', 'write', 'plugin', 'name', 'timer'].includes(target.kind)) {
       await nextTick()
       inspector.value?.openSetup(target)
@@ -763,11 +796,11 @@ async function recheckList() {
 }
 const deploy = () => run('Đang triển khai…', async () => {
   deployError.value = ''
-  let answer
+  let answer: { version?: number }
   try {
-    answer = await api('/admin/canvas/deploy', { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
+    answer = await api<{ version?: number }>('/admin/canvas/deploy', { method: 'POST', body: { graph: graph.value, baseVersion: baseVersion.value } })
   } catch (e) {
-    const found = conflictFrom(e)
+    const found = conflictFrom(e as Parameters<typeof conflictFrom>[0])
     if (found) {
       conflict.value = found
       openNewerError.value = ''
@@ -775,13 +808,13 @@ const deploy = () => run('Đang triển khai…', async () => {
       return
     }
     // Refused for what the board holds: the findings show as a check's would, and the list opens on them.
-    if (e.body?.findings?.length) {
-      store.setAnswer({ findings: e.body.findings, dataMap: state.value.dataMap })
+    if ((e as ApiErrorLike).body?.findings?.length) {
+      store.setAnswer({ findings: (e as ApiErrorLike).body!.findings!, dataMap: state.value.dataMap })
       closeDeploy()
       listOpen.value = true
       return
     }
-    deployError.value = e.message
+    deployError.value = (e as Error).message
     return
   }
   autosave.clear()
@@ -796,7 +829,7 @@ const deploy = () => run('Đang triển khai…', async () => {
 // §9.3: "Giữ bản của tôi" takes the newer version as the base and asks again, naming what it overwrites. With no version the process
 // is gone: the base becomes null, so this is a new process again. A failed read of the newer figures only leaves the older ones.
 const keepMine = () => run('Đang mở…', async () => {
-  const { version } = conflict.value
+  const { version } = conflict.value!
   baseVersion.value = version
   overwrites.value = version
   conflict.value = null
@@ -818,11 +851,11 @@ const keepMine = () => run('Đang mở…', async () => {
 const openNewer = () => run('Đang mở…', async () => {
   const existing = props.processKey ?? graph.value.process.key
   openNewerError.value = ''
-  let answer
+  let answer: CanvasProcessResponse
   try {
     answer = await readProcess(existing)
   } catch (e) {
-    openNewerError.value = e?.message || 'Lỗi không rõ'
+    openNewerError.value = (e as ApiErrorLike)?.message || 'Lỗi không rõ'
     return
   }
   if (answer.graph.viewOnly !== null) {
@@ -954,7 +987,7 @@ const openNewer = () => run('Đang mở…', async () => {
         <RunLog v-if="side === 'try'" :name="tryRun?.name ?? ''" :note="coverage?.note ?? ''" :lines="runLines" :current="runState?.index ?? 0" :has-run="!!tryRun" :paused="runState?.paused ?? false"
           :step-mode="wantStep" :done="runState?.done ?? false" :speed="runState?.speed ?? 1"
           @pause="board.run.pause()" @resume="board.run.resume()" @step-mode="setStepMode" @next="board.run.next()" @speed="board.run.setSpeed($event)"
-          @restart="board.run.restart()" @pick="board.run.focusNode(tryRun.view.steps[$event].node)" />
+          @restart="board.run.restart()" @pick="board.run.focusNode(tryRun!.view.steps[$event].node)" />
         </div>
         <!-- The dry-run docks as a column beside the board (the board narrows); v-show keeps its run under the inspector. -->
         <aside v-if="side === 'try'" v-show="!panelOpen" aria-label="Chạy thử" class="flex w-inspector shrink-0 flex-col border-l border-ash bg-canvas">

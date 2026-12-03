@@ -1,50 +1,59 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Approval, single-gate approval and staff blocks: who acts, then the decisions (approval) or the fields to fill (staff). -->
-<script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { T, t } from '../../../core/terms.js'
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
+import { T, t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { availableVars } from '../model/sentences.js'
-import { roleChoices } from '../model/managers.js'
-import { DECISION_ORDER } from '../model/contract.js'
+import { availableVars } from '../model/sentences.ts'
+import { roleChoices } from '../model/managers.ts'
+import { DECISION_ORDER } from '../model/contract.ts'
 import FormBuilder from '../components/FormBuilder.vue'
-import { KINDS } from '../model/form-fields.js'
-import { titleOf } from '../model/blocks.js'
-import { approvalSentence } from '../model/summary.js'
-import { UNNAMED_FIELD } from '../model/labels.js'
+import { KINDS } from '../model/form-fields.ts'
+import { titleOf } from '../model/blocks.ts'
+import { approvalSentence } from '../model/summary.ts'
+import { UNNAMED_FIELD } from '../model/labels.ts'
 import ApprovalValues from './ApprovalValues.vue'
-import { labelsFor } from '../model/label-ctx.js'
-import { eligibleOutputs, resultOutput } from './approval-result.js'
+import { labelsFor } from '../model/label-ctx.ts'
+import { eligibleOutputs, resultOutput } from './approval-result.ts'
 import GroupPicker from './GroupPicker.vue'
 import VariablePicker from './VariablePicker.vue'
-import { formProps } from './form-props.js'
+import type { ApprovalNode, ApprovalTaskNode, CanvasDecision, StaffNode } from '../model/types.ts'
+import { formProps, type FocusableEl, type FocusTarget, type FormProps } from './form-props.ts'
 
-const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
+type ApprovalValue =
+  | { from: 'custom'; code: string | number; label?: string; var?: never }
+  | { from: 'group'; code: string; label?: string; var?: never }
+  | { from: 'choice'; code: string; field: string; label?: string; var?: never }
+  | { from: 'data'; var: string; label?: string; code?: undefined }
+
+type ApprovalOutput = { values?: ApprovalValue[] }
+
+const props = defineProps({ ...formProps as FormProps<ApprovalNode | ApprovalTaskNode | StaffNode>, focusTarget: { type: Object as PropType<FocusTarget | null>, default: null } })
 const emit = defineEmits(['ops'])
 const builder = ref(false)
-const whoBox = ref(null)
-const whoFixed = ref(null)
-const groupPicker = ref(null)
-const resultSelect = ref(null)
-const sentence = computed(() => approvalSentence(props.node, props.graph, props.catalog))
+const whoBox = ref<HTMLElement | null>(null)
+const whoFixed = ref<HTMLInputElement | null>(null)
+const groupPicker = ref<{ focusFirst?: () => void } | null>(null)
+const resultSelect = ref<FocusableEl | null>(null)
+const sentence = computed(() => approvalSentence(props.node as ApprovalNode | ApprovalTaskNode, props.graph, props.catalog))
 const id = computed(() => props.node.id)
 const eligible = computed(() => eligibleOutputs(props.graph, props.catalog, props.dataMap, props.node.id))
 // groupFrom naming an output of a value table means "by rule result"; any other name is a lookup column.
-const resultOut = computed(() => resultOutput(props.graph, props.node.props.groupFrom))
+const resultOut = computed(() => resultOutput(props.graph, props.node.props.groupFrom) as ApprovalOutput)
 const usable = computed(() => eligible.value.some((e) => e.name === props.node.props.groupFrom))
 // A stored result that is no longer eligible stays listed under its own label.
-const resultOptions = computed(() => (usable.value ? eligible.value : [...eligible.value, { name: props.node.props.groupFrom, label: labelsFor(props.graph, props.catalog)(props.node.props.groupFrom) }]).map((e) => ({ value: e.name, label: e.label })))
+const resultOptions = computed(() => (usable.value ? eligible.value : [...eligible.value, { name: props.node.props.groupFrom!, label: labelsFor(props.graph, props.catalog)(props.node.props.groupFrom!) }]).map((e) => ({ value: e.name, label: e.label })))
 const byResult = computed(() => !!resultOut.value)
 const fromColumn = computed(() => props.node.props.groupFrom !== null && !byResult.value)
-const set = (path, value) => ({ op: 'setProps', id: id.value, path: `props.${path}`, value })
+const set = (path: string, value: unknown) => ({ op: 'setProps', id: id.value, path: `props.${path}`, value })
 // Columns a lookup can name approvers from (<lookup>_<column>, listed in the source's cot_nhom_duyet) that every path to this block has filled.
-const names = computed(() => new Set(props.graph.lookups.flatMap((l) => (props.catalog.sources.find((s) => s.view === l.view)?.cot_nhom_duyet ?? []).map((c) => `${l.name}_${c}`))))
+const names = computed(() => new Set(props.graph.lookups.flatMap((l) => (props.catalog.sources!.find((s) => s.view === l.view)?.cot_nhom_duyet ?? []).map((c) => `${l.name}_${c}`))))
 const columns = computed(() => availableVars(props.graph, props.catalog, props.dataMap, id.value).filter((v) => names.value.has(v.id)))
-const decisionOn = (d) => props.node.props.decisions.includes(d)
-function decide(d, on) {
-  const decisions = DECISION_ORDER.filter((x) => x === 'duyet' || (x === d ? on : decisionOn(x)))
+const decisionOn = (d: CanvasDecision) => (props.node as ApprovalNode | ApprovalTaskNode).props.decisions.includes(d)
+function decide(d: CanvasDecision, on: boolean) {
+  const decisions = DECISION_ORDER.filter((x) => x === 'duyet' || (x === d ? on : decisionOn(x as CanvasDecision)))
   const edges = on ? [] : props.graph.edges.filter((e) => e.source === id.value && e.port === d).map((e) => ({ op: 'removeEdge', id: e.id }))
   emit('ops', [...edges, set('decisions', decisions)])
 }
@@ -90,7 +99,7 @@ watch(() => props.focusTarget, applyFocus)
       </label>
       <template v-if="byResult">
         <UiField id="i-who-result-out" label="Kết quả Quy tắc tính">
-          <UiSelect ref="resultSelect" id="i-who-result-out" compact :autofocus="focusTarget?.section === 'result'" aria-label="Kết quả Quy tắc tính" :options="resultOptions" :model-value="node.props.groupFrom" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
+          <UiSelect ref="resultSelect" id="i-who-result-out" compact :autofocus="focusTarget?.section === 'result'" aria-label="Kết quả Quy tắc tính" :options="resultOptions" :model-value="node.props.groupFrom as string" @update:model-value="emit('ops', [set('groupFrom', $event)])" />
         </UiField>
         <p v-if="!usable" id="i-who-result-bad" class="text-small text-red-deep">{{ `Kết quả này không còn dùng được để chọn ${t('nguoiDuyet')}.` }}</p>
         <ApprovalValues :output="resultOut" :graph="graph" :catalog="catalog" />
@@ -103,23 +112,23 @@ watch(() => props.focusTarget, applyFocus)
     </fieldset>
     <template v-if="node.kind === 'approval'">
       <label class="flex items-center gap-2 text-body">
-        <input id="i-dec-tu-choi" type="checkbox" :checked="decisionOn('tu-choi')" @change="decide('tu-choi', $event.target.checked)" />
+        <input id="i-dec-tu-choi" type="checkbox" :checked="decisionOn('tu-choi')" @change="decide('tu-choi', ($event.target as HTMLInputElement).checked)" />
         Cho phép từ chối
       </label>
       <label class="flex items-center gap-2 text-body">
-        <input id="i-dec-bo-sung" type="checkbox" :checked="decisionOn('bo-sung')" @change="decide('bo-sung', $event.target.checked)" />
+        <input id="i-dec-bo-sung" type="checkbox" :checked="decisionOn('bo-sung')" @change="decide('bo-sung', ($event.target as HTMLInputElement).checked)" />
         Cho phép yêu cầu bổ sung
       </label>
     </template>
     <div v-if="node.kind !== 'staff'" class="flex flex-col gap-1">
       <label class="flex items-center gap-2 text-body">
-        <input id="i-confirm" type="checkbox" :checked="node.props.confirm === 'passkey'" @change="emit('ops', [set('confirm', $event.target.checked ? 'passkey' : null)])" />
+        <input id="i-confirm" type="checkbox" :checked="node.props.confirm === 'passkey'" @change="emit('ops', [set('confirm', ($event.target as HTMLInputElement).checked ? 'passkey' : null)])" />
         Yêu cầu xác nhận bằng vân tay / Face ID (passkey)
       </label>
       <small class="text-micro text-fog">{{ T('nguoiDuyet') }} cần đăng ký passkey trên thiết bị của mình.</small>
     </div>
     <label v-if="node.kind !== 'staff'" class="flex items-center gap-2 text-body">
-      <input id="i-exc" type="checkbox" :checked="node.props.exceptionNote" @change="emit('ops', [set('exceptionNote', $event.target.checked)])" />
+      <input id="i-exc" type="checkbox" :checked="node.props.exceptionNote" @change="emit('ops', [set('exceptionNote', ($event.target as HTMLInputElement).checked)])" />
       Ghi lý do khi duyệt ngoại lệ
     </label>
     <div v-if="node.kind === 'staff'" class="flex flex-col gap-2">

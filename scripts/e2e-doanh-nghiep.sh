@@ -302,10 +302,10 @@ proposal=$(echo "$planted" | jq -c '.proposal // empty')
 if [ -n "$proposal" ]; then
   check "bai-hoc: the proposal is for equipment from 21 000 000 đ" "thiet-bi 21000000" "$(echo "$proposal" | jq -r '"\(.category.id) \(.amount.min)"')"
   canvas=$(call qt.quytrinh GET /admin/canvas/process/mua-sam)
-  # rule.js is the lessons page's own pure function: the same row the dialog adds.
+  # rule.ts is the lessons page's own pure function: the same row the dialog adds.
   patched=$(jq -nc --argjson c "$canvas" --argjson p "$proposal" '{graph:$c.graph, p:$p}' | node --input-type=module -e '
     import { readFileSync } from "node:fs"
-    import { addReasonRow, fieldNames } from "./app/web/src/features/bai-hoc/rule.js"
+    import { addReasonRow, fieldNames } from "./app/web/src/features/bai-hoc/rule.ts"
     const { graph, p } = JSON.parse(readFileSync(0, "utf8"))
     const r = addReasonRow(graph, { categoryField: p.category.field, category: p.category.id, amountField: p.amount.field, min: p.amount.min, text: p.text, labels: fieldNames(graph) })
     process.stdout.write(JSON.stringify(r))')

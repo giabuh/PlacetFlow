@@ -6,26 +6,29 @@
      empty submit), placeholder, disabled, id (on the button, so <label for> names it), ariaLabel (on the button).
      Attrs: inheritAttrs stays on, so `class` (w-auto, sm:w-40, ...) lands on the ROOT div; aria-label is a prop because it
      must name the button, not the div. The list is teleported to body: a dialog's translate would otherwise become its fixed containing block. The root is block-level: add `inline-block` in class for a shrink-to-fit select. -->
-<script setup>
-import { ref, computed, watch, nextTick, onBeforeUnmount, useId } from 'vue'
-import { input, control } from './classes.js'
+<script setup lang="ts">
+import { ref, computed, watch, nextTick, onBeforeUnmount, useId, type CSSProperties, type PropType } from 'vue'
+import { input, control } from './classes.ts'
 
-const props = defineProps({ modelValue: { default: '' }, options: { type: Array, default: () => [] }, disabled: Boolean, id: String, placeholder: String, compact: Boolean, required: Boolean, ariaLabel: String, autofocus: Boolean })
+type SelectValue = string | number
+type SelectOption = { value: SelectValue; label: string; disabled?: boolean }
+
+const props = defineProps({ modelValue: { default: '' as SelectValue }, options: { type: Array as PropType<SelectOption[]>, default: () => [] }, disabled: Boolean, id: String, placeholder: String, compact: Boolean, required: Boolean, ariaLabel: String, autofocus: Boolean })
 const emit = defineEmits(['update:modelValue'])
 const uid = useId()
-const root = ref(null)
-const trigger = ref(null)
-const list = ref(null)
+const root = ref<HTMLElement | null>(null)
+const trigger = ref<HTMLElement | null>(null)
+const list = ref<HTMLElement | null>(null)
 const open = ref(false)
 const active = ref(-1)
-const pos = ref({})
+const pos = ref<CSSProperties>({})
 const index = computed(() => props.options.findIndex((o) => o.value === props.modelValue))
 const label = computed(() => props.options[index.value]?.label ?? props.placeholder ?? '')
-const optionId = (i) => `${uid}-o${i}`
+const optionId = (i: number) => `${uid}-o${i}`
 
-const off = (i) => !props.options[i] || !!props.options[i].disabled
+const off = (i: number) => !props.options[i] || !!props.options[i].disabled
 // Next enabled option from i going by step, or -1.
-const seek = (i, step) => { for (; i >= 0 && i < props.options.length; i += step) if (!off(i)) return i; return -1 }
+const seek = (i: number, step: number) => { for (; i >= 0 && i < props.options.length; i += step) if (!off(i)) return i; return -1 }
 function place() {
   const r = root.value?.getBoundingClientRect?.()
   if (!r) return
@@ -38,18 +41,18 @@ function show() {
   open.value = true
   active.value = off(index.value) ? seek(0, 1) : index.value
 }
-function pick(i) {
+function pick(i: number) {
   if (off(i)) return
   const option = props.options[i]
   if (option) emit('update:modelValue', option.value)
   open.value = false
 }
-function move(i, step = i > active.value ? 1 : -1) {
+function move(i: number, step = i > active.value ? 1 : -1) {
   const n = seek(Math.min(Math.max(i, 0), props.options.length - 1), step)
   if (n >= 0) active.value = n
   nextTick(() => document.getElementById?.(optionId(active.value))?.scrollIntoView?.({ block: 'nearest' }))
 }
-function onKey(e) {
+function onKey(e: KeyboardEvent) {
   const k = e.key
   if (k === 'Tab') { open.value = false; return }
   if (k === 'Escape') { if (open.value) { e.preventDefault(); e.stopPropagation(); open.value = false } return }
@@ -65,10 +68,10 @@ function onKey(e) {
   else return
   e.preventDefault()
 }
-const outside = (e) => { if (!root.value?.contains(e.target) && !list.value?.contains?.(e.target)) open.value = false }
-const scrolled = (e) => { if (!list.value?.contains?.(e.target)) open.value = false }
+const outside = (e: Event) => { if (!root.value?.contains(e.target as Node | null) && !list.value?.contains?.(e.target as Node | null)) open.value = false }
+const scrolled = (e: Event) => { if (!list.value?.contains?.(e.target as Node | null)) open.value = false }
 const close = () => { open.value = false }
-function listen(on) {
+function listen(on: boolean) {
   const m = on ? 'addEventListener' : 'removeEventListener'
   document[m]('mousedown', outside)
   globalThis[m]?.('scroll', scrolled, true)
@@ -79,7 +82,7 @@ watch(() => props.disabled, (d) => { if (d) open.value = false })
 onBeforeUnmount(() => listen(false))
 defineExpose({
   focus: () => trigger.value?.focus?.(),
-  scrollIntoView: (opts) => trigger.value?.scrollIntoView?.(opts),
+  scrollIntoView: (opts?: boolean | ScrollIntoViewOptions) => trigger.value?.scrollIntoView?.(opts),
 })
 </script>
 

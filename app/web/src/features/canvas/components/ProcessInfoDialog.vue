@@ -1,30 +1,34 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The process's own settings: name, description, department, who manages it and who may start it. `inline` is for a test, as in DeployDialog. -->
-<script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, ref, watch, type PropType } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
-import { control, area } from '../../../ui/classes.js'
-import { T, t } from '../../../core/terms.js'
-import { cleanOps } from '../model/text.js'
-import { roleChoices } from '../model/managers.js'
+import { control, area } from '../../../ui/classes.ts'
+import { T, t } from '../../../core/terms.ts'
+import { cleanOps } from '../model/text.ts'
+import { roleChoices } from '../model/managers.ts'
+import type { CanvasCatalog, CanvasCatalogRole, CanvasGraph } from '../model/types.ts'
+import type { FocusTarget } from '../forms/form-props.ts'
 import GroupPicker from '../forms/GroupPicker.vue'
+
+type GroupPickerRef = { focusFirst?: () => void }
 
 const props = defineProps({
   open: Boolean,
-  graph: { type: Object, required: true },
-  catalog: { type: Object, default: () => ({ roles: [] }) },
+  graph: { type: Object as PropType<CanvasGraph>, required: true },
+  catalog: { type: Object as PropType<CanvasCatalog & { roles: CanvasCatalogRole[] }>, default: () => ({ roles: [] }) },
   serverName: { type: String, default: '' },
   inline: Boolean,
-  focusTarget: { type: Object, default: null },
+  focusTarget: { type: Object as PropType<FocusTarget | null>, default: null },
 })
 const emit = defineEmits(['ops', 'close'])
-const nameInput = ref(null)
-const mgrPicker = ref(null)
-const stPicker = ref(null)
-const startersBox = ref(null)
-const startersSome = ref(null)
-const set = (path, value) => emit('ops', cleanOps([{ op: 'setProcess', path: `process.${path}`, value }]))
+const nameInput = ref<HTMLInputElement | null>(null)
+const mgrPicker = ref<GroupPickerRef | null>(null)
+const stPicker = ref<GroupPickerRef | null>(null)
+const startersBox = ref<HTMLElement | null>(null)
+const startersSome = ref<HTMLInputElement | null>(null)
+const set = (path: string, value: unknown) => emit('ops', cleanOps([{ op: 'setProcess', path: `process.${path}`, value }]))
 const everyone = () => props.graph.process.starters === null
 const focusSection = computed(() => props.focusTarget?.section ?? '')
 const deptHint = `Dùng để gom nhóm ${t('quyTrinh')} ở trang Tạo ${t('deNghi')} và Tìm nhanh; không ảnh hưởng ai được duyệt hay gửi.`
@@ -55,13 +59,13 @@ watch(() => [props.open, props.focusTarget], ([isOpen]) => { if (isOpen) applyFo
      <div class="flex flex-col gap-3">
       <p v-if="serverName && serverName !== graph.process.name" class="text-small text-fog">Tên trên máy chủ: {{ serverName }}</p>
       <UiField id="p-name" label="Tên">
-        <input ref="nameInput" id="p-name" :data-autofocus="focusSection === 'name' ? '' : undefined" :class="control" maxlength="200" :value="graph.process.name" @change="set('name', $event.target.value)" />
+        <input ref="nameInput" id="p-name" :data-autofocus="focusSection === 'name' ? '' : undefined" :class="control" maxlength="200" :value="graph.process.name" @change="set('name', ($event.target as HTMLInputElement).value)" />
       </UiField>
       <UiField id="p-desc" label="Mô tả">
-        <textarea id="p-desc" :class="area" rows="3" maxlength="300" :value="graph.process.description" @change="set('description', $event.target.value)"></textarea>
+        <textarea id="p-desc" :class="area" rows="3" maxlength="300" :value="graph.process.description" @change="set('description', ($event.target as HTMLTextAreaElement).value)"></textarea>
       </UiField>
       <UiField id="p-dept" :label="T('phongBan')" :hint="deptHint">
-        <input id="p-dept" :class="control" maxlength="80" :value="graph.process.department" @change="set('department', $event.target.value)" />
+        <input id="p-dept" :class="control" maxlength="80" :value="graph.process.department" @change="set('department', ($event.target as HTMLInputElement).value)" />
       </UiField>
      </div>
      <div class="flex flex-col gap-3">
@@ -80,7 +84,7 @@ watch(() => [props.open, props.focusTarget], ([isOpen]) => { if (isOpen) applyFo
           <input ref="startersSome" id="p-starters-some" :data-autofocus="focusSection === 'starters' && everyone() ? '' : undefined" type="radio" name="p-starters" :checked="!everyone()" @change="set('starters', [])" />
           Các nhóm sau
         </label>
-        <GroupPicker v-if="!everyone()" ref="stPicker" grid id-prefix="p-st" legend="Nhóm được gửi" :autofocus-first="focusSection === 'starters'" :choices="roleChoices(catalog.roles)" :model-value="graph.process.starters" @change="set('starters', $event)" />
+        <GroupPicker v-if="!everyone()" ref="stPicker" grid id-prefix="p-st" legend="Nhóm được gửi" :autofocus-first="focusSection === 'starters'" :choices="roleChoices(catalog.roles)" :model-value="graph.process.starters as string[]" @change="set('starters', $event)" />
       </fieldset>
      </div>
     </div>

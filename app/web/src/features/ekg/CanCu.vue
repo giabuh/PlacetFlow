@@ -1,18 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Tờ căn cứ: the regulation clauses sealed with a decision record, and the printed header (heading, QR) of the one-page sheet.
      The clauses are the ones the process enforces, never "the DMN row that fired" (the app keeps no match history). -->
-<script setup>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import type { HopDenDetailResponse } from '../../../../server/ekg/types.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiButton from '../../ui/UiButton.vue'
-import { T, t } from '../../core/terms.js'
-import { canCuView } from './hop-den.js'
+import { T, t } from '../../core/terms.ts'
+import { canCuView } from './hop-den.ts'
 
-const props = defineProps({ record: { type: Object, required: true } })
+type CanCuRecord = { body?: HopDenDetailResponse['body'] | null; qr?: string | null }
+
+const props = defineProps({ record: { type: Object as PropType<CanCuRecord>, required: true } })
 const view = computed(() => canCuView(props.record.body))
 const print = () => window.print()
-const EMPTY = {
+const EMPTY: Record<string, string> = {
   trong: `Lúc quyết định, ${t('quyTrinh')} này chưa có Điều khoản quy chế nào được xác nhận liên kết.`,
   cu: `${T('hoSo')} này được niêm phong trước khi có mục căn cứ quy chế.`,
   loi: 'Không đọc được quy chế lúc quyết định.',

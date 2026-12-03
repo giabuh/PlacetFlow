@@ -2,12 +2,12 @@
 <!-- The three ways a department's data comes in, with how many sources use each: a file it uploads (mức 1), its own
      software read by a link or connector IT sets up once (mức 2), and software that also takes writes (mức 3, through
      the department's own software: PlacetFlow never writes into it by itself). -->
-<script setup>
-import { computed } from 'vue'
-import { t, T } from '../../core/terms.js'
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import { t, T } from '../../core/terms.ts'
 
 // ghi: null while the tickets are not loaded (a viewer without the map), so the card says nothing rather than none.
-const props = defineProps({ tep: Number, tuDoc: Number, ghi: { type: Number, default: null } })
+const props = defineProps({ tep: Number, tuDoc: Number, ghi: { type: Number as PropType<number | null>, default: null } })
 const levels = computed(() => [
   { key: 'tep', name: 'Tải tệp', who: `${T('phongBan')} làm trên Excel`, how: 'Trưởng phòng hoặc người được giao tải tệp CSV; mỗi lần tải là một bản, có so sánh với bản trước.', count: props.tep,
     icon: 'M12 15V4m0 0-4 4m4-4 4 4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4' },

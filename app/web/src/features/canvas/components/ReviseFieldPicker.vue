@@ -1,35 +1,37 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The sender form as a preview where each field is a toggle: the ones the sender may change get a ring and a chip. Inputs are inert. -->
-<script setup>
-import { nextTick, ref, watch } from 'vue'
+<script setup lang="ts">
+import { nextTick, ref, watch, type PropType } from 'vue'
 import UiDialog from '../../../ui/UiDialog.vue'
 import Fields from '../../requests/Fields.vue'
-import { UNNAMED_FIELD } from '../model/labels.js'
-import { toFormFields } from '../model/form-fields.js'
+import { UNNAMED_FIELD } from '../model/labels.ts'
+import { toFormFields } from '../model/form-fields.ts'
+import type { CanvasField } from '../model/types.ts'
+import type { FocusTarget } from '../forms/form-props.ts'
 
 const props = defineProps({
   open: Boolean,
-  fields: { type: Array, required: true },
-  chosen: { type: Array, required: true },
+  fields: { type: Array as PropType<CanvasField[]>, required: true },
+  chosen: { type: Array as PropType<string[]>, required: true },
   title: { type: String, default: '' },
-  focusTarget: { type: Object, default: null },
+  focusTarget: { type: Object as PropType<FocusTarget | null>, default: null },
 })
 const emit = defineEmits(['toggle', 'close'])
-const values = ref({})
-const itemRefs = new Map()
-const bindRef = (id, el) => { if (el) itemRefs.set(id, el); else itemRefs.delete(id) }
+const values = ref<Record<string, string>>({})
+const itemRefs = new Map<string, HTMLElement>()
+const bindRef = (id: string, el: unknown) => { if (el) itemRefs.set(id, el as HTMLElement); else itemRefs.delete(id) }
 // The dialog focuses its first input, which is inert here: land on the targeted or first field wrapper instead, once the dialog's own focus has run.
 watch(() => [props.open, props.focusTarget], async ([o]) => {
   if (!o) return
   await nextTick()
-  const targetId = props.focusTarget?.fieldId && props.fields.some((f) => f.id === props.focusTarget.fieldId)
+  const targetId = props.focusTarget?.fieldId && props.fields.some((f) => f.id === props.focusTarget!.fieldId)
     ? props.focusTarget.fieldId
     : props.fields[0]?.id
-  const el = document.getElementById?.(`rp-${targetId}`) || (targetId && itemRefs.get(targetId))
+  const el = document.getElementById?.(`rp-${targetId}`) || (targetId && itemRefs.get(targetId)) as HTMLElement | undefined
   el?.scrollIntoView?.({ block: 'center' })
   el?.focus?.()
 }, { flush: 'post' })
-const on = (id) => props.chosen.includes(id)
+const on = (id: string) => props.chosen.includes(id)
 </script>
 
 <template>

@@ -1,38 +1,45 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Branch block: rows of conditions, each leading to its own exit, and the optional exit for everything else. -->
-<script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch, type PropType } from 'vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { control } from '../../../ui/classes.js'
-import { nextId } from '../model/contract.js'
-import { branchWord } from '../model/labels.js'
-import { labelsFor } from '../model/label-ctx.js'
-import { availableVars, comparable } from '../model/sentences.js'
+import { control } from '../../../ui/classes.ts'
+import { nextId } from '../model/contract.ts'
+import { branchWord } from '../model/labels.ts'
+import { labelsFor } from '../model/label-ctx.ts'
+import { availableVars, comparable } from '../model/sentences.ts'
+import type { BranchNode, CanvasBranchRow, CanvasCondition } from '../model/types.ts'
 import CondEditor from './CondEditor.vue'
 import FreeTextTip from './FreeTextTip.vue'
-import { formProps } from './form-props.js'
+import { formProps, type FocusableEl, type FocusTarget, type FormProps } from './form-props.ts'
 
-const props = defineProps({ ...formProps, focusTarget: { type: Object, default: null } })
+type CondEditorRef = { focus?: (part?: string) => void }
+type ResolvedBranchTarget =
+  | { kind: 'otherwise'; rowId?: undefined }
+  | { kind: 'reason'; rowId: string }
+  | { kind: 'cond'; rowId: string; condIdx: number; condPart: string }
+
+const props = defineProps({ ...formProps as FormProps<BranchNode>, focusTarget: { type: Object as PropType<FocusTarget | null>, default: null } })
 const emit = defineEmits(['ops'])
 const vars = computed(() => availableVars(props.graph, props.catalog, props.dataMap, props.node.id))
 const pick = computed(() => vars.value.filter(comparable))
 const labelOf = computed(() => labelsFor(props.graph, props.catalog))
 const rows = computed(() => props.node.props.rows)
-const BLANK = { string: '', number: 0, boolean: true }
-const rowsOp = (list) => ({ op: 'setProps', id: props.node.id, path: 'props.rows', value: list })
-const edit = (r, fn) => emit('ops', [rowsOp(rows.value.map((x, k) => (k === r ? fn(x) : x)))])
-const cond = (r, c, next) => edit(r, (x) => ({ ...x, when: x.when.map((y, k) => (k === c ? next : y)) }))
-const fresh = () => ({ var: pick.value[0].id, op: '==', value: BLANK[pick.value[0].kind] })
+const BLANK: Record<string, string | number | boolean> = { string: '', number: 0, boolean: true }
+const rowsOp = (list: CanvasBranchRow[]) => ({ op: 'setProps', id: props.node.id, path: 'props.rows', value: list })
+const edit = (r: number, fn: (x: CanvasBranchRow) => CanvasBranchRow) => emit('ops', [rowsOp(rows.value.map((x, k) => (k === r ? fn(x) : x)))])
+const cond = (r: number, c: number, next: CanvasCondition) => edit(r, (x) => ({ ...x, when: x.when.map((y, k) => (k === c ? next : y)) }))
+const fresh = (): CanvasCondition => ({ var: pick.value[0].id, op: '==', value: BLANK[pick.value[0].kind] })
 
 // Data-identity ref maps keyed strictly by row.id (never array index).
-const rowRefs = new Map()
-const condRefs = new Map()
-const reasonRefs = new Map()
-const addOtherwiseBtn = ref(null)
-const bindRef = (map, key, el) => { if (el) map.set(key, el); else map.delete(key) }
-const focusEl = (el) => { el?.focus?.() ?? el?.$el?.focus?.() }
+const rowRefs = new Map<string, HTMLElement>()
+const condRefs = new Map<string, CondEditorRef>()
+const reasonRefs = new Map<string, FocusableEl>()
+const addOtherwiseBtn = ref<FocusableEl | null>(null)
+const bindRef = <T>(map: Map<string, T>, key: string, el: unknown) => { if (el) map.set(key, el as T); else map.delete(key) }
+const focusEl = (el: FocusableEl | null | undefined) => { el?.focus?.() ?? el?.$el?.focus?.() }
 
-const resolvedTarget = computed(() => {
+const resolvedTarget = computed((): ResolvedBranchTarget | null => {
   const target = props.focusTarget
   if (!target) return null
   if (target.focusPart === 'otherwise') return { kind: 'otherwise' }
@@ -57,9 +64,9 @@ const resolvedTarget = computed(() => {
   return { kind: 'cond', rowId: row.id, condIdx, condPart }
 })
 
-const isTargetRow = (id) => Boolean(resolvedTarget.value?.rowId && resolvedTarget.value.rowId === id)
-const condAutofocus = (rowId, k) => (resolvedTarget.value?.kind === 'cond' && resolvedTarget.value.rowId === rowId && resolvedTarget.value.condIdx === k ? resolvedTarget.value.condPart : '')
-const reasonAutofocus = (rowId) => resolvedTarget.value?.kind === 'reason' && resolvedTarget.value.rowId === rowId
+const isTargetRow = (id: string) => Boolean(resolvedTarget.value?.rowId && resolvedTarget.value.rowId === id)
+const condAutofocus = (rowId: string, k: number) => (resolvedTarget.value?.kind === 'cond' && resolvedTarget.value.rowId === rowId && resolvedTarget.value.condIdx === k ? resolvedTarget.value.condPart : '')
+const reasonAutofocus = (rowId: string) => resolvedTarget.value?.kind === 'reason' && resolvedTarget.value.rowId === rowId
 const otherwiseAutofocus = computed(() => resolvedTarget.value?.kind === 'otherwise')
 
 async function applyFocus() {
@@ -87,7 +94,7 @@ function addRow() {
   const id = nextId(new Set(rows.value.map((r) => r.id)), 'r')
   emit('ops', [rowsOp([...rows.value, { id, when: [fresh()], reason: '' }])])
 }
-function dropRow(i) {
+function dropRow(i: number) {
   const edges = props.graph.edges.filter((e) => e.source === props.node.id && e.port === rows.value[i].id).map((e) => ({ op: 'removeEdge', id: e.id }))
   emit('ops', [...edges, rowsOp(rows.value.filter((_, k) => k !== i))])
 }
@@ -117,7 +124,7 @@ const addOtherwise = () => emit('ops', [{ op: 'setProps', id: props.node.id, pat
       </div>
       <label class="flex min-w-0 flex-col gap-1.5 text-small font-semibold" :for="`i-b${r}-reason`">
         Lý do chuyển cấp
-        <input :ref="(el) => bindRef(reasonRefs, row.id, el)" :id="`i-b${r}-reason`" :data-autofocus="reasonAutofocus(row.id) ? '' : undefined" maxlength="2000" :class="control" :value="row.reason" @change="edit(r, (x) => ({ ...x, reason: $event.target.value }))" />
+        <input :ref="(el) => bindRef(reasonRefs, row.id, el)" :id="`i-b${r}-reason`" :data-autofocus="reasonAutofocus(row.id) ? '' : undefined" maxlength="2000" :class="control" :value="row.reason" @change="edit(r, (x) => ({ ...x, reason: ($event.target as HTMLInputElement).value }))" />
       </label>
       <div><UiButton :id="`i-b${r}-del`" variant="link-danger" :aria-label="`Bỏ nhánh ${r + 1}`" @click="dropRow(r)">Bỏ nhánh</UiButton></div>
     </div>

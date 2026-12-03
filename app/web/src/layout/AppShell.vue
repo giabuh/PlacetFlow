@@ -1,30 +1,31 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Page frame: sidebar, top bar, the page heading row, the shared error, then the screen. -->
-<script setup>
-import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
+<script setup lang="ts">
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, type ComponentPublicInstance, type PropType } from 'vue'
+import type { NavGroup, ShellUser } from './nav.ts'
 import Sidebar from './Sidebar.vue'
 import Topbar from './Topbar.vue'
 import UiAlert from '../ui/UiAlert.vue'
 import UiToastStack from '../ui/UiToastStack.vue'
-import { vVaoTrang } from '../ui/reveal.js'
+import { vVaoTrang } from '../ui/reveal.ts'
 
 const SIDEBAR_KEY = 'placetflow-sidebar-collapsed'
 const readCollapsed = () => {
   try { return typeof localStorage !== 'undefined' && localStorage.getItem(SIDEBAR_KEY) === '1' } catch { return false }
 }
-const writeCollapsed = (value) => {
+const writeCollapsed = (value: boolean) => {
   try { if (typeof localStorage !== 'undefined') localStorage.setItem(SIDEBAR_KEY, value ? '1' : '0') } catch {}
 }
 
 defineProps({
-  groups: { type: Array, required: true },
+  groups: { type: Array as PropType<NavGroup[]>, required: true },
   current: String,
   title: String,
   heading: String,
   desc: String,
   crumb: String,
   busy: String,
-  user: { type: Object, required: true },
+  user: { type: Object as PropType<ShellUser>, required: true },
   unit: String,
   canStart: Boolean,
   error: String,
@@ -41,12 +42,12 @@ const drawer = ref(false)
 const desktop = ref(true)
 const collapsed = ref(readCollapsed())
 const rail = computed(() => desktop.value && collapsed.value)
-const sidebar = ref(null)
-let opener = null
-let wide = null
+const sidebar = ref<ComponentPublicInstance | null>(null)
+let opener: HTMLElement | null = null
+let wide: MediaQueryList | null = null
 
-function openDrawer(event) {
-  opener = event?.currentTarget ?? null
+function openDrawer(event?: Event) {
+  opener = event?.currentTarget as HTMLElement | null ?? null
   drawer.value = true
   nextTick(() => sidebar.value?.$el.querySelector('nav button')?.focus())
 }
@@ -59,21 +60,21 @@ function toggleSidebar() {
   collapsed.value = !collapsed.value
   writeCollapsed(collapsed.value)
 }
-function navigate(id) {
+function navigate(id: string) {
   closeDrawer()
   emit('navigate', id)
 }
-const onKeydown = (event) => {
+const onKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') { closeDrawer(); return }
   if (!desktop.value || event.altKey || event.shiftKey) return
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'b') return
-  const target = event.target
+  const target = event.target as HTMLElement | null
   if (target?.closest?.('input, textarea, select, [contenteditable]')) return
   if (document.querySelector('[role="dialog"], dialog[open]')) return
   event.preventDefault()
   toggleSidebar()
 }
-const resize = (event) => {
+const resize = (event: MediaQueryListEvent) => {
   desktop.value = event.matches
   if (event.matches) drawer.value = false
 }
@@ -109,7 +110,7 @@ onBeforeUnmount(() => {
           <div class="flex flex-wrap items-center gap-2"><slot name="page-actions" /></div>
         </header>
         <UiAlert v-if="error" tone="error" :class="bleed ? 'm-4' : 'mb-5'">{{ error }}</UiAlert>
-        <!-- Every page's blocks arrive in turn (ui/reveal.js); the full-screen canvas keeps still. -->
+        <!-- Every page's blocks arrive in turn (ui/reveal.ts); the full-screen canvas keeps still. -->
         <div v-if="!bleed" v-vao-trang class="vao-trang"><slot /></div>
         <slot v-else />
       </main>

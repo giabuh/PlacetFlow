@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Product & domain identity icons for the Tier 3 portal (Giao diện V3 Cobalt Slate). -->
-<script setup>
+<script setup lang="ts">
 defineProps({ name: { type: String, default: 'app' } })
 </script>
 

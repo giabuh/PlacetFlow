@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: Apache-2.0
+// "issue-document" step: the BPMN has just re-run its lookups and DMN rule. Renders the template the BPMN names,
+// stores the PDF and writes the ledger. Returns `issued=false` ONLY for business refusals (rule block without exception
+// note, quota, or budget exhaustion); technical/infrastructure errors are re-thrown so the worker retries via Flowable.
+import { randomUUID } from 'node:crypto'
+import { gw, bffToken, putFile, getFile } from '../infra/platform.ts'
+import { docTypeNames } from '../requests/screening.ts'
+import { reasonsOf } from '../workflow/rules.ts'
+import { describe, processName, toVariables } from '../workflow/forms.ts'
+import { HttpError } from '../errors.ts'
+import { parseXml, deviceFieldsOf } from '../workflow/bpmn.ts'
+import { renderDocument, sha256Hex } from './documents.ts'
+import { EMPTY_ANCHOR } from './anchors.ts'
+import { readConfig, loadConfig } from '../org/config.ts'
+import { DEFAULT_TERMS, t, T } from '../org/terms.ts'
+import type { Terms } from '../org/types.ts'
+import type { FlowableProcessDefinition, FormProperty, TypedFlowableVariable, UnitRow, WorkflowLog } from '../workflow/types.ts'
+import type { DocumentTrailRow, IssueRuleCheck, LedgerAnchor, ReissueField, RenderDocumentFn, RenderedPaper, StudentRecord } from './types.ts'
+
+const systemError = (terms: Partial<Terms>): string => `Lỗi hệ thống khi cấp ${t(terms, 'vanBan')}, vui lòng duyệt lại`
+const QUOTA_ERROR = 'Sinh viên đã có một giấy loại này còn hiệu lực trong học kỳ (tối đa 1 giấy mỗi học kỳ). ' +
+  'Hãy từ chối, hoặc ghi lý do duyệt ngoại lệ rồi duyệt lại.'
+const budgetError = (terms: Partial<Terms>): string => `Định mức còn lại của ${t(terms, 'donVi')} không còn đủ (vừa có ${t(terms, 'deNghi')} khác được duyệt). ` +
+  `${T(terms, 'hoSo')} tự động chuyển lên cấp duyệt cao hơn để phê duyệt vượt khung.`
+const enc = encodeURIComponent
+
+// Device values (photo, signature, location, scan) never go onto an issued document (device spec 5.1). A definition that
+// cannot be read throws: the issue then fails to people instead of printing what it could not check.
+const deviceIdsOf = async (svc: string, definitionId: string): Promise<Set<string>> =>
+  new Set(Object.keys(deviceFieldsOf(parseXml(await gw(svc, `/workflow/repository/process-definitions/${enc(definitionId)}/resourcedata`, { raw: true })))))
+
+// Approving an ineligible request needs a written exception.
+export function ruleBlock(rule: IssueRuleCheck, exceptionNote: string): string | null {
+  if (rule.ok || exceptionNote) return null
+  return `Không còn đủ điều kiện: ${rule.reasons.join('; ')}. Muốn cấp vẫn phải ghi lý do duyệt ngoại lệ.`
+}
+
+// issue_document raises 'quota: …' or 'dinh-muc: …'; gw keeps the PostgREST body in err.detail.
+export function isBusinessError(err: unknown): boolean {
+  const detail = String((err as { detail?: unknown } | null | undefined)?.detail ?? '')
+  return detail.includes('"message":"quota:') || detail.includes('"message":"dinh-muc:')
+}
+
+export function errorMessage(err: unknown, terms: Partial<Terms> = DEFAULT_TERMS): string {
+  const detail = String((err as { detail?: unknown } | null | undefined)?.detail ?? '')
+  if (detail.includes('"message":"quota:')) return QUOTA_ERROR
+  if (detail.includes('"message":"dinh-muc:')) return budgetError(terms)
+  return systemError(terms)
+}
+
+const issued = (id: string): TypedFlowableVariable[] => [{ name: 'issued', type: 'boolean', value: true }, { name: 'documentId', type: 'string', value: id }]
+const notIssued = (message: string): TypedFlowableVariable[] => [
+  { name: 'issued', type: 'boolean', value: false },
+  { name: 'issueError', type: 'string', value: message },
+]
+const trailOf = (vars: Record<string, unknown>): DocumentTrailRow[] => { try { return JSON.parse(vars.approvalTrail as string || '[]') as DocumentTrailRow[] } catch { return [] } }
+const quote = (v: string): string => `"${v.replace(/[\\"]/g, '\\$&')}"` // PostgREST in.(…) quoting
+
+type StaffRow = { ma_cb: string; ho_ten: string; don_vi?: string | null }
+
+// Staff names and their units' names: a paper may leave the company, where an account id means nothing. A student or an
+// unknown account has no row and keeps its id; a failed read only costs the names, never the paper.
+async function staffNames(svc: string, ids: readonly unknown[]): Promise<Map<string, { name: string; unit: string }>> {
+  const want = [...new Set(ids.filter(Boolean).map(String))]
+  if (!want.length) return new Map()
+  try {
+    const [people, units] = await Promise.all([
+      gw<StaffRow[]>(svc, `/data/can_bo?select=ma_cb,ho_ten,don_vi&ma_cb=in.(${enc(want.map(quote).join(','))})`),
+      gw<UnitRow[]>(svc, '/data/ns_don_vi?select=ma_dv,ten'),
+    ])
+    const unitName = new Map(units.map((u) => [u.ma_dv, u.ten]))
+    return new Map(people.map((p) => [p.ma_cb, { name: p.ho_ten, unit: unitName.get(p.don_vi!) ?? p.don_vi ?? '' }]))
+  } catch {
+    return new Map()
+  }
+}
+
+export type IssueJob = { id?: string; processInstanceId: string; processDefinitionId?: string }
+
+export async function issue(job: IssueJob, vars: Record<string, unknown>, { render = renderDocument }: { render?: RenderDocumentFn } = {}): Promise<TypedFlowableVariable[]> {
+  const reasons = reasonsOf(vars[vars.screeningRule as string])
+  const exceptionNote = String(vars.exceptionNote ?? '').trim()
+  const blocked = ruleBlock({ ok: !reasons.length, reasons }, exceptionNote)
+  if (blocked) return notIssued(blocked)
+
+  const svc = await bffToken()
+  const paper = await renderPaper(svc, job as { processDefinitionId: string }, vars, render)
+  const id = await gw<string>(svc, '/data/rpc/issue_document', {
+    method: 'POST',
+    body: {
+      p: {
+        ...paper, process_instance_id: job.processInstanceId, holder_id: String(vars.initiator ?? ''),
+        approved_by: String(vars.lastApprover ?? ''), issuer_group: vars.lastApproverGroup || null,
+        is_exception: reasons.length > 0, exception_note: reasons.length ? exceptionNote : null,
+      },
+    },
+  })
+  return issued(id)
+}
+
+// The form fields an issuing officer may correct when re-issuing: what the requester typed, but not the file, the unit
+// the budget is charged to, nor a field the process computed. The amount may only go down (checked again in the ledger).
+export const editable = (props: readonly FormProperty[], vars: Record<string, unknown>): FormProperty[] => props.filter((p) => p.writable && p.id !== 'attachment' && p.id !== vars.ledgerUnit
+  && ['string', 'long', 'enum'].includes(p.type))
+
+// A revoked document issued again from its request's data, with the officer's corrections (spec cấp lại). doc: the row
+// of api.document_list; edits: { field id: value }; note: why. Returns the new id; a ledger refusal is a 409.
+export async function reissue(doc: { id: string }, edits: Record<string, unknown> | null | undefined, { actor, note }: { actor: string; note: string }, { render = renderDocument }: { render?: RenderDocumentFn } = {}): Promise<string> {
+  const svc = await bffToken()
+  const { hist, vars, printed, fields, device } = await requestOf(svc, doc.id)
+  if (Object.keys(edits ?? {}).some((k) => device.has(k))) throw new HttpError(400, 'Không sửa được mục thiết bị khi cấp lại văn bản')
+  const typed = Object.fromEntries(toVariables(fields, { ...Object.fromEntries(fields.map((p) => [p.id, printed[p.id]])), ...pick(edits, fields) })
+    .map((v) => [v.name, v.value]))
+  if (vars.ledgerAmount && Number(typed[vars.ledgerAmount as string]) > Number(vars[vars.ledgerAmount as string])) {
+    throw new HttpError(400, 'Số tiền khi cấp lại không được lớn hơn số đã duyệt')
+  }
+  const changed = fields.filter((p) => String(typed[p.id] ?? '') !== String(printed[p.id] ?? '')).map((p) => p.name)
+  const paper = await renderPaper(svc, { processDefinitionId: hist.processDefinitionId }, { ...vars, ...typed }, render)
+  paper.metadata = { ...paper.metadata, values: typed }
+  try {
+    return await gw<string>(svc, '/data/rpc/reissue_document', {
+      method: 'POST',
+      body: { p: { ...paper, replaces: doc.id, actor, note: changed.length ? `${note} · Sửa: ${changed.join(', ')}` : note } },
+    })
+  } catch (e) {
+    const m = String((e as { detail?: unknown }).detail ?? '').match(/"message":"(?:cap-lai|dinh-muc|quota): ([^"]*)"/)
+    if (m) throw new HttpError(409, /dinh-muc/.test((e as { detail: string }).detail) ? 'Định mức còn lại không đủ để cấp lại' : `Không cấp lại được: ${m[1]}`)
+    throw e
+  }
+}
+const pick = (edits: Record<string, unknown> | null | undefined, fields: readonly FormProperty[]): Record<string, unknown> => Object.fromEntries(fields.filter((p) => Object.hasOwn(edits ?? {}, p.id)).map((p) => [p.id, edits![p.id]]))
+
+// The request behind a document: its history, its original variables, what was printed on this document, and the fields an officer may correct.
+async function requestOf(svc: string, id: string): Promise<{ hist: { processDefinitionId: string }; vars: Record<string, unknown>; printed: Record<string, unknown>; fields: FormProperty[]; device: Set<string> }> {
+  const [row] = await gw<Array<{ process_instance_id: string; metadata?: Record<string, unknown> | null }>>(svc, `/data/documents?id=eq.${enc(id)}&select=process_instance_id,metadata`)
+  const pid = enc(row.process_instance_id)
+  const [hist, list] = await Promise.all([
+    gw<{ processDefinitionId: string }>(svc, `/workflow/history/historic-process-instances/${pid}`),
+    gw<{ data: Array<{ variable: { name: string; value: unknown } }> }>(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
+  ])
+  const vars = Object.fromEntries(list.data.map((x) => [x.variable.name, x.variable.value]))
+  const form = await gw<{ formProperties: FormProperty[] }>(svc, `/workflow/form/form-data?processDefinitionId=${enc(hist.processDefinitionId)}`)
+  const device = await deviceIdsOf(svc, hist.processDefinitionId)
+  const fields = editable(form.formProperties.filter((p) => !device.has(p.id)), vars)
+  const meta = row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
+  const saved = meta.values && typeof meta.values === 'object' ? pick(meta.values as Record<string, unknown>, fields)
+    : vars.ledgerAmount && meta.so_tien != null ? pick({ [vars.ledgerAmount as string]: Number(meta.so_tien) }, fields) : {}
+  return { hist, vars, printed: { ...vars, ...saved }, fields, device }
+}
+
+// The re-issue form: each correctable field with its value as printed on the document being replaced.
+export async function reissueFields(id: string): Promise<ReissueField[]> {
+  const { printed, fields } = await requestOf(await bffToken(), id)
+  return fields.map(({ id: f, name, type, required, enumValues }) => ({ id: f, name, type, required, enumValues, value: printed[f] ?? null }))
+}
+
+// Renders the template the process names and stores the PDF: the ledger fields of the paper, before its row is written.
+async function renderPaper(svc: string, job: { processDefinitionId: string }, vars: Record<string, unknown>, render: RenderDocumentFn): Promise<RenderedPaper> {
+  const template = (vars.documentTemplate as string) || 'phieu-xac-nhan-chung'
+  const issuedAt = new Date()
+  // The ledger head is read just before rendering so the paper prints the newest line it can.
+  const [def, form, expiry, [head], config] = await Promise.all([
+    gw<FlowableProcessDefinition>(svc, `/workflow/repository/process-definitions/${enc(job.processDefinitionId)}`),
+    gw<{ formProperties: FormProperty[] }>(svc, `/workflow/form/form-data?processDefinitionId=${enc(job.processDefinitionId)}`),
+    gw<string>(svc, '/data/rpc/document_expiry', { method: 'POST', body: { issued: issuedAt.toISOString(), template } }),
+    gw<LedgerAnchor[]>(svc, '/data/document_events?select=seq,hash&order=seq.desc&limit=1'),
+    readConfig(gw, svc),
+  ])
+  const device = await deviceIdsOf(svc, job.processDefinitionId)
+  const fields = describe(form.formProperties.filter((p) => !device.has(p.id)), Object.entries(vars).map(([name, value]) => ({ name, value })))
+  const sourceSha256 = vars.attachment ? sha256Hex(Buffer.from(await (await getFile(vars.attachment as string)).arrayBuffer())) : null
+  let student: StudentRecord | null = null
+  let docType = def.key
+  let docLabel = processName(def) as string
+  if (template === 'giay-xac-nhan') {
+    const [rows, names] = await Promise.all([
+      gw<StudentRecord[]>(svc, `/data/students?student_id=eq.${enc(String(vars.initiator ?? ''))}`),
+      docTypeNames(svc, job.processDefinitionId) as Promise<Record<string, string>>,
+    ])
+    student = rows[0]
+    if (!student) throw new Error(`student ${vars.initiator} not found`)
+    docType = vars.docType as string
+    docLabel = names[vars.docType as string] ?? vars.docType as string
+  }
+  const trail = trailOf(vars)
+  const staff = template === 'giay-xac-nhan' ? new Map<string, { name: string; unit: string }>() : await staffNames(svc, [vars.initiator, ...trail.map((x) => x.by)])
+  const asker = staff.get(String(vars.initiator ?? ''))
+  // Sealed by the event hash: the paper and its verification page must name the same organization for good.
+  const metadata: Record<string, unknown> = { ...(vars.ledgerAmount as boolean && { don_vi: String(vars[vars.ledgerUnit as string] ?? ''), so_tien: Number(vars[vars.ledgerAmount as string]) }), org_name: config.orgName }
+  const generated = randomUUID()
+  const pdf = await render(template, {
+    id: generated, orgName: config.orgName, terms: config.terms, printNationalHeader: config.printNationalHeader, issuedAt, expiresAt: new Date(expiry), processName: processName(def) as string, docLabel, fields,
+    trail: trail.map((x) => ({ ...x, byName: staff.get(x.by)?.name })),
+    requester: asker && { id: String(vars.initiator), name: asker.name, unit: asker.unit },
+    anchor: head ? { seq: head.seq, hash: head.hash } : EMPTY_ANCHOR,
+    sourceSha256, student, purpose: String(vars.title ?? ''), approvedBy: String(vars.lastApprover ?? ''), vars: Object.fromEntries(Object.entries(vars).filter(([k]) => !device.has(k))),
+  })
+  // Stored before the ledger row so a listed document always has its file. On a retry the ledger returns the
+  // first id and that PDF stays; this one is left unused under its own key.
+  await putFile(`documents/${generated}.pdf`, pdf as BodyInit, 'application/pdf')
+  return { id: generated, doc_type: docType, pdf_sha256: sha256Hex(pdf), process_key: def.key, template, metadata, source_sha256: sourceSha256 }
+}
+
+// A retry after a committed issue must not re-run anything: the request's own document would count against it.
+async function findIssued(job: { processInstanceId: string }): Promise<string | null> {
+  const [doc] = await gw<Array<{ id: string }>>(await bffToken(), `/data/documents?process_instance_id=eq.${enc(job.processInstanceId)}&select=id`)
+  return doc?.id ?? null
+}
+
+// The words current when the worker runs; the message is stored as written. Cached, and it must not add a failure here.
+async function currentTerms(): Promise<Terms> {
+  try { return (await loadConfig(gw, await bffToken())).terms } catch { return DEFAULT_TERMS }
+}
+
+export type IssueSteps = {
+  findIssued: (job: IssueJob) => Promise<string | null>
+  issue: (job: IssueJob, vars: Record<string, unknown>) => Promise<TypedFlowableVariable[]>
+  terms?: () => Promise<Partial<Terms>>
+}
+
+export function issueHandler(log: WorkflowLog, steps: IssueSteps = { findIssued, issue, terms: currentTerms }): (job: IssueJob, vars: Record<string, unknown>) => Promise<TypedFlowableVariable[]> {
+  return async (job, vars) => {
+    try {
+      const existing = await steps.findIssued(job)
+      const result = existing ? issued(existing) : await steps.issue(job, vars)
+      log.info({ job: job.id, issued: result[0].value }, 'issue done')
+      return result
+    } catch (e) {
+      if (isBusinessError(e)) {
+        const msg = errorMessage(e, steps.terms ? await steps.terms() : DEFAULT_TERMS)
+        log.warn?.({ err: e, detail: (e as { detail?: unknown }).detail, job: job.id }, 'issue refused by business rule')
+        return notIssued(msg)
+      }
+      log.error({ err: e, detail: (e as { detail?: unknown }).detail, job: job.id }, 'issue failed')
+      throw e
+    }
+  }
+}

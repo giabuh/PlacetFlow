@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The position comes only from the device: there is deliberately no way to type it. -->
-<script setup>
+<script setup lang="ts">
 import { ref } from 'vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
 import DeviceValue from './DeviceValue.vue'
-import { locationError } from './capture.js'
+import { locationError } from './capture.ts'
 
 const props = defineProps({ id: String })
 const value = defineModel({ type: String, default: '' })

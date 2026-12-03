@@ -105,7 +105,8 @@ check "gateway blocks POST /auth/realms/master;x/protocol/openid-connect/token" 
   "$(code --path-as-is -d 'grant_type=password&client_id=admin-cli&username=admin&password=sai' "$GW/auth/realms/master;x/protocol/openid-connect/token")"
 
 check "ports: Keycloak 8080 is not exposed" 000 "$(code --connect-timeout 2 http://localhost:8080/ || true)"
-check "ports: app 8000 is not exposed" 000 "$(code --connect-timeout 2 http://localhost:8000/ || true)"
+# Asked of compose, not of localhost:8000: another program on this machine may hold that port.
+check "ports: app 8000 is not exposed" "" "$(docker compose port app 8000 2>/dev/null | grep -E ':[1-9][0-9]*$' || true)"
 if docker compose ps --status running app 2>/dev/null | grep -q app; then
   check "gateway: / serves the web app" 200 "$(code "$GW/")"
 fi

@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The confirm screen of a deploy (§9.3). `inline` is for a test: it renders the body without UiDialog, because a teleport leaves
      no text in a server render. -->
-<script setup>
-import { t } from '../../../core/terms.js'
-import { summary } from '../../thay-doi/thay-doi.js'
+<script setup lang="ts">
+import type { PropType } from 'vue'
+import type { ThayDoiImpactResponse } from '../../../../../server/ekg/types.ts'
+import { t } from '../../../core/terms.ts'
+import { summary } from '../../thay-doi/thay-doi.ts'
 import TacDong from '../../thay-doi/TacDong.vue'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiDialog from '../../../ui/UiDialog.vue'
@@ -12,11 +14,11 @@ const props = defineProps({
   open: Boolean,
   running: { type: Number, default: 0 },
   renamed: Boolean,
-  overwrites: { type: Number, default: null },
+  overwrites: { type: Number as PropType<number | null>, default: null },
   error: { type: String, default: '' },
-  warnings: { type: Array, default: () => [] },
+  warnings: { type: Array as PropType<string[]>, default: () => [] },
   // What the draft changes against the running version (a process already deployed), or why it could not be worked out.
-  impact: { type: Object, default: null },
+  impact: { type: Object as PropType<ThayDoiImpactResponse | null>, default: null },
   impactError: { type: String, default: '' },
   busy: Boolean,
   inline: Boolean,

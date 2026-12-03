@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- One blockFacts row in the side panel: a flow row (word → target) or a small grey label over chips or text. -->
-<script setup>
-import { TONE } from '../model/tile-tones.js'
+<script setup lang="ts">
+import type { PropType } from 'vue'
+import { TONE } from '../model/tile-tones.ts'
+import type { BlockFactsRow } from './types.ts'
 
-defineProps({ row: { type: Object, required: true } })
+defineProps({ row: { type: Object as PropType<BlockFactsRow>, required: true } })
 </script>
 
 <template>

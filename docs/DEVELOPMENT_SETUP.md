@@ -9,7 +9,7 @@ Tài liệu này hướng dẫn chi tiết cách dựng môi trường phát tri
 |---|---|---|
 | **Docker Engine / Desktop** | `>= 24.0` | `docker version` |
 | **Docker Compose** | `>= v2.20` | `docker compose version` |
-| **Node.js & npm** | `>= 22.0` | `node -v && npm -v` |
+| **Node.js & npm** | `>= 22.18` | `node -v && npm -v` |
 | **RAM khả dụng** | `>= 4 GB` (khuyến nghị `8 GB` khi bật Ollama) | `./scripts/doctor.sh` |
 | **Ổ đĩa trống** | `>= 5 GB` | `./scripts/doctor.sh` |
 | **Công cụ dòng lệnh** | `git`, `curl`, `jq`, `bash` (Git Bash trên Windows) | `jq --version` |
@@ -100,8 +100,8 @@ Demo trường học (`./scripts/init-env.sh --truong` trên bản cài mới, `
 Sinh lại dữ liệu mẫu và quy trình của doanh nghiệp:
 
 ```bash
-node app/data/doanh-nghiep/seed.mjs
-node scripts/build-bundled.mjs app/processes/doanh-nghiep/
+node app/data/doanh-nghiep/seed.mts
+node scripts/build-bundled.mts app/processes/doanh-nghiep/
 ```
 
 ## 5. Phát triển Nhanh Giao diện với Chế độ Mock (`dev:mock`)
@@ -119,8 +119,10 @@ Mở trình duyệt tại địa chỉ Vite in ra (thường là `http://localho
 ## 6. Chạy Bộ Kiểm thử 5 Tầng Trước Khi Mở Pull Request
 
 ```bash
-# Tầng 1: Chạy >1.300 bài test (Unit, Parity, Prompt Freeze, Design Tokens, Governance) + Build
-cd app && npm test && npm run build
+# Tầng 1: Kiểm tra kiểu TypeScript (app/, scripts/, plugins/, hub/, website/), chạy bộ test (Unit, Parity, Prompt Freeze, Design Tokens, TypeScript Guard, Governance) + Build
+(cd app && npm test && npm run typecheck && npm run build)
+(cd hub && npm run typecheck)
+(cd website && npm run typecheck)
 
 # Tầng 2: Kiểm tra SQL Migration chạy lặp 2 lần & 6 bộ test SQL RLS
 docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
@@ -134,7 +136,7 @@ docker compose -f docker-compose.yml -f app/compose.yml run --rm app-migrate
 
 # Tầng 4: Kiểm thử đầu-cuối (E2E API + Giao diện Playwright + Chế độ sạch --sach)
 ./scripts/e2e.sh                # demo trường học (DEMO_ORG=truong)
-node ./scripts/e2e-ui.mjs
+node ./scripts/e2e-ui.mts
 ./scripts/e2e-sach.sh
 ./scripts/e2e-doanh-nghiep.sh   # doanh nghiệp mẫu (mặc định)
 ./scripts/e2e-tro-ly-chat.sh    # trợ lý trong Chat (cần COMPOSE_PROFILES=chat; chạy cách nhau ít nhất 1 phút)

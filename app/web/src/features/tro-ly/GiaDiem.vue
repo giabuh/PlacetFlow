@@ -2,16 +2,17 @@
 <!-- Horizontal price strip for the reviewer's suggestion: past approved amounts as grey dots, this request's amount as a
      larger coloured dot by diff (≥0.3 red, ≥0.1 amber, else green), with short money at both ends, a grey median label
      and a coloured current-amount label (pushed apart vertically when too close), plus a spoken aria-label. -->
-<script setup>
-import { computed } from 'vue'
-import { gon } from './gon.js'
+<script setup lang="ts">
+import { computed, type CSSProperties, type PropType } from 'vue'
+import type { GoiYGia } from '../../../../server/tro-ly/types.ts'
+import { gon } from './gon.ts'
 
-const props = defineProps({ gia: { type: Object, required: true } })
+const props = defineProps({ gia: { type: Object as PropType<GoiYGia>, required: true } })
 
 const all = computed(() => [...(props.gia?.diem ?? []), props.gia?.khoanNay ?? 0])
 const low = computed(() => Math.min(...all.value))
 const high = computed(() => Math.max(...all.value))
-const at = (v) => {
+const at = (v: number): number => {
   const span = high.value - low.value
   return span > 0 ? Math.round(((v - low.value) / span) * 1000) / 10 : 50
 }
@@ -19,7 +20,7 @@ const medianAt = computed(() => at(props.gia.trungVi))
 const currentAt = computed(() => at(props.gia.khoanNay))
 const medianAbove = computed(() => Math.abs(currentAt.value - medianAt.value) < 30)
 
-function labelStyle(pct) {
+function labelStyle(pct: number): CSSProperties {
   if (pct <= 15) return { left: `${pct}%` }
   if (pct >= 85) return { right: `${100 - pct}%` }
   return { left: `${pct}%`, transform: 'translateX(-50%)' }

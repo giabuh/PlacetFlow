@@ -2,31 +2,33 @@
 <!-- The assistant's reading as a process line (spec AI làm giúp, K3+K4): one circle per step, joined by a track the colour
      line runs along to the step being worked on; a running circle pulses, a finished one fills with the colour of what it
      reads, the answer is the last circle. A circle opens what that step found, under the line. -->
-<script setup>
-import { computed, ref, watch } from 'vue'
-import { LOAI, nutCua, tienDo } from './suy-luan.js'
+<script setup lang="ts">
+import { computed, ref, watch, type PropType } from 'vue'
+import { LOAI, nutCua, tienDo, type SuyLuanLoaiTone, type SuyLuanStep } from './suy-luan.ts'
 
-const props = defineProps({ buoc: { type: Array, required: true }, xong: Boolean })
-const td = computed(() => tienDo(props.buoc, props.xong))
+type RenderedStep = SuyLuanStep & { loai: string; trangThai: string }
+
+const props = defineProps({ buoc: { type: Array as PropType<SuyLuanStep[]>, required: true }, xong: Boolean })
+const td = computed(() => tienDo(props.buoc, props.xong) as { steps: RenderedStep[]; reached: number; fill: number })
 const n = computed(() => td.value.steps.length)
 // Theme tokens per colour of LOAI.
-const TONE = {
+const TONE: Record<SuyLuanLoaiTone, { fill: string; ring: string; halo: string; chip: string }> = {
   violet: { fill: 'bg-violet border-violet text-canvas', ring: 'border-violet text-violet', halo: 'bg-violet', chip: 'border-violet text-violet' },
   green: { fill: 'bg-green border-green text-canvas', ring: 'border-green text-green', halo: 'bg-green', chip: 'border-green text-green' },
   blue: { fill: 'bg-blue border-blue text-canvas', ring: 'border-blue text-blue', halo: 'bg-blue', chip: 'border-blue text-blue-deep' },
   amber: { fill: 'bg-amber border-amber text-canvas', ring: 'border-amber text-amber', halo: 'bg-amber', chip: 'border-amber text-amber' },
   gold: { fill: 'bg-accent-500 border-accent-500 text-charcoal', ring: 'border-accent-500 text-charcoal', halo: 'bg-accent-500', chip: 'border-accent-500 text-charcoal' },
 }
-const ICON = { trang: '◧', viec_cho: '☰', hieu: '✦', ngan_sach: '₫', tim_ho_so: '▤', xem: '▤', tong_hop: 'Σ', ly_do: '↺', viet: '✎', 'de-nghi': '✉', 'ket-qua': '★', khac: '•' }
-const loai = (s) => LOAI[s.loai] ?? LOAI.khac
-const tone = (s) => TONE[loai(s).mau]
-const circle = (s) => (s.trangThai === 'loi' ? 'bg-red border-red text-canvas'
+const ICON: Record<string, string> = { trang: '◧', viec_cho: '☰', hieu: '✦', ngan_sach: '₫', tim_ho_so: '▤', xem: '▤', tong_hop: 'Σ', ly_do: '↺', viet: '✎', 'de-nghi': '✉', 'ket-qua': '★', khac: '•' }
+const loai = (s: SuyLuanStep) => LOAI[s.loai!] ?? LOAI.khac
+const tone = (s: SuyLuanStep) => TONE[loai(s).mau]
+const circle = (s: SuyLuanStep) => (s.trangThai === 'loi' ? 'bg-red border-red text-canvas'
   : s.trangThai === 'xong' ? tone(s).fill
     : s.trangThai === 'dang' ? `bg-canvas ${tone(s).ring}` : 'bg-canvas border-ash text-silver')
-const TRANG_THAI = { xong: 'xong', dang: 'đang làm', loi: 'chưa làm được', cho: 'chưa tới' }
+const TRANG_THAI: Record<string, string> = { xong: 'xong', dang: 'đang làm', loi: 'chưa làm được', cho: 'chưa tới' }
 
 // The step shown under the line: the one the person picked, else the latest that moved.
-const chon = ref(null)
+const chon = ref<string | null>(null)
 const latest = computed(() => [...props.buoc].reverse().find((s) => s.trangThai !== 'cho')?.ma ?? null)
 watch(() => props.buoc.length, (len) => { if (!len) chon.value = null })
 const shown = computed(() => td.value.steps.find((s) => s.ma === (chon.value ?? latest.value)) ?? null)

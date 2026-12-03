@@ -21,20 +21,20 @@ Mọi thành viên và người đóng góp đều tuân thủ [CODE_OF_CONDUCT.
 
 ## Bắt đầu nhanh
 
-Cần Docker 24+, Docker Compose v2.20+, Git, Node.js 22+, `curl` và `jq`. Chi tiết cài đặt cho Linux và Windows xem tại [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md).
+Cần Docker 24+, Docker Compose v2.20+, Git, Node.js 22.18+, `curl` và `jq`. Chi tiết cài đặt cho Linux và Windows xem tại [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md).
 
 ```bash
 ./scripts/doctor.sh                               # kiểm tra điều kiện môi trường máy chủ
 ./scripts/init-env.sh && docker compose up -d     # dựng toàn bộ Tầng 1 + Tầng 2
-./scripts/smoke.sh                                # kiểm tra 12 điểm khói Tầng 1 Zero-Trust
-cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test và build giao diện
+./scripts/smoke.sh                                # kiểm tra các điểm khói Tầng 1 Zero-Trust
+cd app && npm ci && npm test && npm run typecheck && npm run build  # chạy unit test, typecheck và build
 ```
 
 Đọc [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) trước để nắm rõ ranh giới giữa **Tầng 1 Headless Core** (`docker-compose.yml`, `platform/`) và **Tầng 2 Ứng dụng Đa quy trình** (`app/`). Muốn thêm quy trình mới, xem [docs/guides/ADD_A_PROCESS.md](docs/guides/ADD_A_PROCESS.md) hoặc vẽ trực tiếp trên **khung vẽ quy trình** của giao diện Web.
 
 ## Quy trình làm việc nhóm
 
-1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/PlacetFlow/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn (`enhancement`, `bug`, `documentation`, `security`...) và Milestone.
+1. **Mở hoặc nhận một Issue** trên GitHub ([Issues](https://github.com/giabuh/PlacetFlow/issues)), ghi rõ tiêu chí hoàn thành, gắn nhãn phù hợp. Mẫu Issue tự gắn `bug` hoặc `enhancement`; kho chưa dùng Milestone và nhãn `security` (lỗ hổng không đi qua Issue công khai).
 2. **Tạo nhánh từ `dev` mới nhất** (đặt `git config core.autocrlf false` trên Windows). `main` chỉ nhận bản phát hành.
    ```bash
    git switch dev && git pull origin dev
@@ -66,9 +66,9 @@ cd app && npm ci && npm test && npm run build     # chạy toàn bộ unit test 
 
 Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các nguyên tắc bắt buộc:
 - **Định danh** (biến, hàm, bảng, cột, id BPMN) viết bằng tiếng Anh hoặc không dấu theo quy ước của module; **nội dung hiển thị** cho người dùng và tài liệu viết bằng tiếng Việt trang trọng, ngắn gọn.
-- **Từ điển thuật ngữ tổ chức (`useTerms()`):** Trên các màn hình `.vue`, không viết cứng các từ trong từ điển (`hồ sơ`, `đề nghị`, `văn bản`, `quy trình`, `người gửi`, `người duyệt`, `người nhận`, `đơn vị`, `phòng ban`, `hộp việc`); phải gọi qua helper từ điển để mọi tổ chức đổi nhãn được (`app/web/src/__tests__/design.test.js` kiểm tra tự động).
+- **Từ điển thuật ngữ tổ chức (`useTerms()`):** Trên các màn hình `.vue`, không viết cứng các từ trong từ điển (`hồ sơ`, `đề nghị`, `văn bản`, `quy trình`, `người gửi`, `người duyệt`, `người nhận`, `đơn vị`, `phòng ban`, `hộp việc`); phải gọi qua helper từ điển để mọi tổ chức đổi nhãn được (`app/web/src/__tests__/design.test.ts` kiểm tra tự động).
 - **Hệ thống giao diện (`theme.css`):** Mọi màn hình và component dùng token của Tailwind v4 trong `app/web/src/theme.css`; không dùng mã màu `#hex`, `rgb()` hay class tùy ý `[...]` trong template.
-- **Giấy phép REUSE/SPDX:** Mỗi tệp mới phải có dòng <!-- REUSE-IgnoreStart -->`SPDX-License-Identifier: Apache-2.0` ở đầu tệp<!-- REUSE-IgnoreEnd --> (`<!-- -->` trong `.md`/`.vue`, `#` trong `.yml`/`.sh`, `--` trong `.sql`, `//` trong `.js`) và dùng ký tự xuống dòng **LF (`\n`)**.
+- **Giấy phép REUSE/SPDX:** Mỗi tệp mới phải có dòng <!-- REUSE-IgnoreStart -->`SPDX-License-Identifier: Apache-2.0` ở đầu tệp<!-- REUSE-IgnoreEnd --> (`<!-- -->` trong `.md`/`.vue`, `#` trong `.yml`/`.sh`, `--` trong `.sql`, `//` trong `.ts`/`.mts`) và dùng ký tự xuống dòng **LF (`\n`)**.
 - **SQL Migration:** Các tệp trong `app/sql/NNN_*.sql` phải chạy lại được nhiều lần (idempotent) và kết thúc bằng `NOTIFY pgrst, 'reload schema';`.
 - **Ràng buộc an toàn:** AI chỉ nâng mức cảnh báo, tuyệt đối không tự duyệt hay từ chối; trang kiểm chứng công khai (`/v/:id`) chỉ hiển thị tên viết tắt và 4 ký tự cuối của mã định danh.
 
@@ -83,13 +83,13 @@ Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các 
 | `nhan-vien.csv` | `ma,ho_ten,don_vi,chuc_vu,vai_tro` (vai trò cách nhau bằng dấu cách) |
 | `dinh-muc.csv` | `don_vi,han_muc,nguong_truong_phong` (hạn mức của năm hiện tại; không bắt buộc) |
 | `mo-ta.txt` | tổ chức bằng lời của bạn, để AI gợi ý quy trình nên vẽ trước (không bắt buộc) |
-| `processes/` | quy trình dạng `<khóa>.bpmn20.xml` và các `<khóa>.*.dmn`; `processes/specs/` giữ bản đặc tả để `scripts/build-bundled.mjs` dựng lại (không bắt buộc) |
+| `processes/` | quy trình dạng `<khóa>.bpmn20.xml` và các `<khóa>.*.dmn`; `processes/specs/` giữ bản đặc tả để `scripts/build-bundled.mts` dựng lại (không bắt buộc) |
 
-Các cột và quy tắc chi tiết nằm ở đầu `scripts/cai-goi.sh` và `app/server/goi/parse.js`. Không đưa mật khẩu hay khóa vào gói; test bắt chữ của trường học lẫn vào gói.
+Các cột và quy tắc chi tiết nằm ở đầu `scripts/cai-goi.sh` và `app/server/goi/parse.ts`. Không đưa mật khẩu hay khóa vào gói; test bắt chữ của trường học lẫn vào gói.
 
 Kiểm gói trước khi gửi PR:
 
-1. `cd app && npm test`: `app/test/goi.test.js` chạy cho mọi thư mục trong `app/goi/` (tiêu đề cột đúng, quy trình qua bộ kiểm duyệt, BPMN khớp bản đặc tả, không lẫn chữ của trường học).
+1. `cd app && npm test`: `app/test/goi.test.ts` chạy cho mọi thư mục trong `app/goi/` (tiêu đề cột đúng, quy trình qua bộ kiểm duyệt, BPMN khớp bản đặc tả, không lẫn chữ của trường học).
 2. Cài thử trên bản sạch: `./scripts/reset-demo.sh --goi <tên>` dựng bản cài sạch (xóa hồ sơ và tài khoản thêm sau khi cài) rồi cài gói bằng `scripts/cai-goi.sh app/goi/<tên>` (cần Docker đang chạy; `cai-goi.sh` chạy lại an toàn).
 3. `./scripts/e2e-goi.sh` kiểm gói doanh nghiệp từ đầu đến cuối; kịch bản này đang trỏ cố định tới `app/goi/doanh-nghiep`, nên gói mới được kiểm bằng hai bước trên.
 
@@ -100,11 +100,12 @@ Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, 
 | Lệnh kiểm thử | Khi nào cần chạy |
 |---|---|
 | `./scripts/doctor.sh` | Khi kiểm tra môi trường máy chủ lần đầu hoặc khi gặp lỗi cổng/Docker |
-| `cd app && npm test && npm run build` | **Luôn luôn** (unit tests, parity tests, design guards, governance tests và Vite build) |
+| `cd app && npm test && npm run typecheck && npm run build` | **Luôn luôn** (unit tests, parity tests, design guards, TypeScript guards, kiểm tra kiểu cho `app/` + `scripts/` + `plugins/`, governance tests và Vite build) |
+| `cd hub && npm run typecheck` & `cd website && npm run typecheck` | **Luôn luôn** (kiểm tra kiểu TypeScript cho `hub/` và `website/`; chạy thêm `npm test && npm run build` trong `hub/` khi sửa kho cộng đồng) |
 | `pipx run reuse lint` (hoặc job `reuse` trên CI) | **Luôn luôn** khi thêm tệp mới |
 | `./scripts/test-sql.sh` | Khi thay đổi `app/sql/` (cần container `postgres` đang chạy) |
 | `./scripts/smoke.sh` | Khi thay đổi Tầng 1 (`docker-compose.yml`, `platform/`) |
-| `./scripts/e2e.sh` & `node ./scripts/e2e-ui.mjs` | Khi thay đổi BFF, BPMN/DMN, luồng cấp văn bản hoặc giao diện Web |
+| `./scripts/e2e.sh` & `node ./scripts/e2e-ui.mts` | Khi thay đổi BFF, BPMN/DMN, luồng cấp văn bản hoặc giao diện Web |
 
 ## Phát hành (Release)
 
@@ -118,5 +119,5 @@ Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, 
 
 ## Báo lỗi và bảo mật
 
-- Báo lỗi hoặc đề xuất tính năng qua [GitHub Issues](https://github.com/giabuh/PlacetFlow/issues).
+- Báo lỗi hoặc đề xuất tính năng qua [GitHub Issues](https://github.com/giabuh/PlacetFlow/issues); hỏi đáp và thảo luận ở [GitHub Discussions](https://github.com/giabuh/PlacetFlow/discussions).
 - Lỗ hổng bảo mật: tuyệt đối không đăng công khai, hãy báo riêng tư theo hướng dẫn tại [SECURITY.md](SECURITY.md).

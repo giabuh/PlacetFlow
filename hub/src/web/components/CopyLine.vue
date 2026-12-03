@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
 import { ref, onBeforeUnmount } from 'vue'
 const props = defineProps({ text: { type: String, required: true }, label: { type: String, default: 'Chép dòng này' } })
 const done = ref(false)
 const failed = ref(false)
-let timer
+let timer: ReturnType<typeof setTimeout> | undefined
 async function copy() {
   try { await navigator.clipboard.writeText(props.text); done.value = true; failed.value = false } catch { failed.value = true; done.value = false }
   clearTimeout(timer)

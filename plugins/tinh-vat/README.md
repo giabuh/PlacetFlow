@@ -16,7 +16,7 @@ Tính thuế giá trị gia tăng. Với số tiền chưa gồm thuế thì c�
 Chạy thử tại chỗ (cổng riêng của bạn):
 
 ```
-node scripts/plugin-thu.mjs plugins/tinh-vat/plugin.json --port 18801 --input '{"soTien":1100000}' --config cachTinh=daGomThue --config thueSuat=10
+node scripts/plugin-thu.mts plugins/tinh-vat/plugin.json --port 18801 --input '{"soTien":1100000}' --config cachTinh=daGomThue --config thueSuat=10
 ```
 
 Plugin chạy hoàn toàn ngoại tuyến, không gọi mạng (`egress` rỗng). Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

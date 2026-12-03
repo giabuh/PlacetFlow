@@ -16,7 +16,7 @@ Kiểm định dạng số căn cước công dân 12 số theo cấu trúc: mã
 Chạy thử tại chỗ (cổng riêng của bạn):
 
 ```
-node scripts/plugin-thu.mjs plugins/cccd-kiem-tra/plugin.json --port 18801 --input '{"soCccd":"079203012345"}'
+node scripts/plugin-thu.mts plugins/cccd-kiem-tra/plugin.json --port 18801 --input '{"soCccd":"079203012345"}'
 ```
 
 Plugin chạy hoàn toàn ngoại tuyến, không gọi mạng (`egress` rỗng). Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

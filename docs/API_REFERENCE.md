@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tài liệu API
 
-API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route này; dữ liệu và quy trình ở Tầng 1 (`/data`, `/workflow`, `/storage`) chỉ BFF gọi bằng token dịch vụ. Danh sách dưới đây khớp với các route server đăng ký: test `docs/API_REFERENCE.md lists exactly the routes the server registers` trong `app/test/governance.test.js` báo lỗi khi thêm hay bỏ một route mà không sửa tài liệu.
+API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route này; dữ liệu và quy trình ở Tầng 1 (`/data`, `/workflow`, `/storage`) chỉ BFF gọi bằng token dịch vụ. Danh sách dưới đây khớp với các route server đăng ký: test `docs/API_REFERENCE.md lists exactly the routes the server registers` trong `app/test/governance.test.ts` báo lỗi khi thêm hay bỏ một route mà không sửa tài liệu.
 
 ## Quy ước chung
 
@@ -9,7 +9,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 - **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `placetflow` cấp (client `placetflow-web`). Thiếu hoặc sai token: `401`. Token của cửa MCP (`azp` = `placetflow-mcp`) bị từ chối với `403 Token của cửa MCP không dùng được ở đây`, cả khi cửa MCP tắt. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
 - **Lỗi:** JSON `{ "message": "..." }` bằng tiếng Việt, viết cho người dùng đọc. Lỗi `5xx` không lộ chi tiết bên trong (`Lỗi hệ thống, vui lòng thử lại`). Khung vẽ trả thêm `findings` khi sơ đồ có lỗi. Bước duyệt đòi passkey mà token chưa đủ trả `401 { code: "CAN_XAC_THUC_PASSKEY", message: "Bước này cần xác nhận bằng vân tay / Face ID." }` (trường `code` chỉ có ở lỗi này và ở `400` mã `NGUON_KHAC` khi cài plugin); giao diện xác thực lại rồi gửi lại.
 - **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Cài đặt**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
-- **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.js`); `/public/verify/:id` và `/public/to-chuc` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.js`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
+- **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.ts`); `/public/verify/:id` và `/public/to-chuc` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.ts`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
 - **Vai trò** ghi theo mã trong Keycloak: `quan-tri-quy-trinh` (người vận hành quy trình), `quan-tri-he-thong` (quản trị hệ thống), `ban-giam-doc` (lãnh đạo). "Nhóm duyệt" là vai trò được giao một bước duyệt trong BPMN (`candidateGroups`).
 
 ## Đề nghị và việc
@@ -226,6 +226,9 @@ Mọi lần đọc đồ thị ở đây chạy bằng token của người hỏ
 | `GET /api/ban-sao/nut` | Như trên | `?key=` (1-300 ký tự), `ngay` | `{ node: { key, kind, label, props, nguon: { kind, ref }, tu }, links: [{ canh, huong, key, kind, label }], total, limited }`: tối đa 60 liên kết. `400`, `404 Không tìm thấy mục này trong bản sao số` (cả khi không được xem), `502` |
 | `GET /api/ban-sao/xuat` | Như trên; giới hạn 6 lần mỗi phút cho mỗi người dùng | `?dang=jsonld\|ngsi`, `ngay` | Tệp `application/ld+json` tải về (`ban-sao-<ngày>.jsonld`, NGSI-LD: `.ngsi.jsonld`): tối đa 5000 nút, 20000 cạnh, dữ liệu cá nhân được ẩn danh. `400 Thiếu hoặc sai thông tin`, `429`, `502 Chưa đọc được bản sao số, hãy thử lại sau` |
 | `GET /api/ban-sao/truc-tiep` | Như trên | | Luồng `text/event-stream`: `chao { version, syncedAt }`, rồi `gui`, `quyet-dinh`, `dong-bo`; `: ping` mỗi 15 giây; đóng sau 15 phút hoặc khi token hết hạn. `403`, `503 Màn hình trực tiếp đang có quá nhiều người xem, hãy thử lại sau` |
+| `GET /api/thiet-bi` | Chỉ `ban-giam-doc` và `quan-tri-quy-trinh` (`403` như `/api/ban-sao`); đọc bằng token dịch vụ | | `{ coSoLieu, thietBi: [{ id, ten, viTri, donVi, chiSo: [{ chiSo, ten, giaTri, donVi, luc, toiThieu, toiDa, vuot, lichSu: [{ luc, giaTri }], suCo: { mo, pid, tieuDe, taoLuc, loi } \| null }] }] }`: `lichSu` tối đa 60 điểm. `502` khi nền tảng lỗi |
+| `GET /api/thiet-bi/truc-tiep` | Như trên | | Luồng `text/event-stream`: `chao {}`, rồi `ot { loai, at }` sau mỗi lô ghi được số liệu; `: ping` mỗi 15 giây; đóng sau 15 phút hoặc khi token hết hạn. `403`, `503 Màn hình trực tiếp đang có quá nhiều người xem, hãy thử lại sau` |
+| `POST /ot/chi-so` | Thiết bị hoặc bộ mô phỏng Node-RED, không qua `/api`: header `X-PlacetFlow-Signature: sha256=<hex HMAC-SHA256 của thân với OT_INGEST_SECRET>`; tối đa 120 lần mỗi phút cho mỗi địa chỉ | `{ "chiSo": [{ thietBi, chiSo, giaTri, donVi?, luc }] }` (1-200 số liệu, 64 KB, `luc` trong 24 giờ trước đến 5 phút sau) | `202 { nhan, boQua }` (`boQua`: thiết bị lạ hoặc trùng). `400 Gói số liệu không hợp lệ`, `401 Sai chữ ký`, `404` khi `OT_INGEST_SECRET` trống, `429` |
 
 ## Bài học
 

@@ -14,7 +14,7 @@ Chuẩn hoá họ và tên người Việt: đưa về dạng NFC, gộp khoản
 Chạy thử tại chỗ (cổng riêng của bạn):
 
 ```
-node scripts/plugin-thu.mjs plugins/chuan-hoa-ho-ten/plugin.json --port 18801 --input '{"hoTen":"nguyễn  VĂN a"}'
+node scripts/plugin-thu.mts plugins/chuan-hoa-ho-ten/plugin.json --port 18801 --input '{"hoTen":"nguyễn  VĂN a"}'
 ```
 
 Plugin chạy hoàn toàn ngoại tuyến, không gọi mạng (`egress` rỗng). Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

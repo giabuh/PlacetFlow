@@ -1,17 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The system administrator's data dictionary on the integration map (spec D2): per shared concept the sources that carry it,
      its master and the processes that read it, then the spent-budget check between the ledger and the graph. -->
-<script setup>
-import { computed } from 'vue'
-import { shortDateTime, number } from '../../core/format.js'
-import { t, T } from '../../core/terms.js'
-import { sourceState } from './ban-do.js'
-import { tuDienView } from './tu-dien.js'
+<script setup lang="ts">
+import { computed, type PropType } from 'vue'
+import type { AdminLienThongNguonResponse } from '../../../../server/ekg/types.ts'
+import { shortDateTime, number } from '../../core/format.ts'
+import { t, T } from '../../core/terms.ts'
+import { sourceState } from './ban-do.ts'
+import { tuDienView } from './tu-dien.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiTable from '../../ui/UiTable.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 
-const props = defineProps({ tuDien: { type: Object, default: null } })
+type TuDienData = NonNullable<AdminLienThongNguonResponse['tuDien']>
+
+const props = defineProps({ tuDien: { type: Object as PropType<AdminLienThongNguonResponse['tuDien']>, default: null } })
 const view = computed(() => tuDienView(props.tuDien))
 const ns = computed(() => view.value.nganSach)
 
@@ -28,8 +31,8 @@ const budgetColumns = computed(() => [
   { key: 'doThi', label: 'Đồ thị' },
   { key: 'badge', label: 'So sánh' },
 ])
-const figure = (n) => (n == null ? '—' : number(n, 0))
-const state = (n) => sourceState({ trang_thai: n.trangThai })
+const figure = (n: number | null | undefined) => (n == null ? '—' : number(n, 0))
+const state = (n: { trangThai?: string }) => sourceState({ trang_thai: n.trangThai })
 </script>
 
 <template>
@@ -74,7 +77,7 @@ const state = (n) => sourceState({ trang_thai: n.trangThai })
         </UiTable>
         <template v-if="ns.coLech">
           <p class="mt-2 text-body text-steel">Lệch khi đồ thị chưa đồng bộ sau quyết định gần nhất, hoặc khi một {{ t('quyTrinh') }} duyệt khoản chi mà không cấp phiếu phê duyệt.</p>
-          <p class="text-body text-steel">Đồ thị đồng bộ lúc {{ shortDateTime(tuDien.dongBoLuc) }}</p>
+          <p class="text-body text-steel">Đồ thị đồng bộ lúc {{ shortDateTime((tuDien as TuDienData).dongBoLuc) }}</p>
         </template>
       </div>
     </template>

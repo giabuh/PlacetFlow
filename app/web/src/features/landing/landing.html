@@ -60,8 +60,9 @@
         <img class="brand__mark" src="/logo.svg" alt="" width="30" height="30" />
         <span class="brand__name">Placet<b>Flow</b></span>
       </a>
-      <nav class="links" aria-label="Các phần của trang">
-        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau" data-demo>Bắt đầu</a>
+      <nav class="links" aria-label="Các phần của trang" data-nav-links>
+        <span class="links__pill" data-nav-pill aria-hidden="true"></span>
+        <a href="#quy-trinh" data-nav="quy-trinh">Quy trình</a><a href="#san-pham" data-nav="san-pham">Sản phẩm</a><a href="#bao-chung" data-nav="bao-chung">Bảo chứng</a><a href="#hoi-dap" data-nav="hoi-dap">Hỏi đáp</a><a href="#to-chuc" data-nav="to-chuc">Đa ngành</a><a href="#kien-truc" data-nav="kien-truc">Kiến trúc</a><a href="#bat-dau" data-nav="bat-dau" data-demo>Bắt đầu</a>
       </nav>
       <div class="sector" role="tablist" aria-label="Chọn ngành" data-mau="tabs"></div>
       <a class="btn btn--primary btn--sm top__login" href="#dang-nhap" data-login><svg class="i"><use href="#i-log-in"/></svg>Đăng nhập</a>
@@ -69,16 +70,17 @@
     </div>
     <div class="drawer" data-drawer hidden>
       <nav class="wrap drawer__in" aria-label="Menu">
-        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau" data-demo>Bắt đầu</a>
+        <a href="#quy-trinh">Quy trình</a><a href="#san-pham">Sản phẩm</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#to-chuc">Đa ngành</a><a href="#kien-truc">Kiến trúc</a><a href="#bat-dau" data-demo>Bắt đầu</a>
       </nav>
     </div>
+    <div class="top__progress" aria-hidden="true"><span class="top__progress-bar" data-scroll-bar></span></div>
   </header>
 
   <main id="noi-dung">
     <!-- HERO -->
-    <section class="hero">
+    <section class="hero" data-chapter="top" data-acc="blue">
       <div class="wrap hero__in">
-        <div class="hero__copy reveal">
+        <div class="hero__copy hero-enter">
           <div class="hero__badges">
             <span class="badge badge--brand"><svg class="i"><use href="#i-shield-check"/></svg><span data-s="dn">Duyệt chi có căn cứ</span><span data-s="truong" data-mau="m1"></span></span>
             <span class="badge" data-bind="org"></span>
@@ -87,7 +89,7 @@
             <span data-s="dn">Mỗi chữ ký<br />đều có <em>căn cứ</em>.</span>
             <span data-s="truong" data-mau="m2"></span>
           </h1>
-          <p class="hero__sub" data-s="dn"><b>Cho doanh nghiệp đang duyệt chi qua chat, email và chữ ký tay</b>, rồi vài tháng sau không ai nhớ đã dựa vào đâu. Gõ một đề nghị bằng lời thường: PlacetFlow chọn đúng người duyệt theo quy chế, cho họ thấy số liệu, rồi niêm phong quyết định thành một tờ có mã QR.</p>
+          <p class="hero__sub" data-s="dn"><b>Thay duyệt chi qua chat, email và chữ ký tay:</b> PlacetFlow hiện số liệu trước khi ký và niêm phong thành tờ có mã QR.</p>
           <p class="hero__sub" data-s="truong" data-mau="m3"></p>
           <form class="ask" data-ask>
             <label class="sr-only" for="ask-input">Gõ một đề nghị để chạy thử</label>
@@ -104,7 +106,7 @@
           <p class="callout" data-other data-demo><svg class="i"><use href="#i-alert"/></svg><span>Máy này đang chạy <b data-bind="runningLabel"></b>. Muốn thử <span data-bind="sectorLabel"></span>: chạy <code>./scripts/reset-demo.sh</code> rồi chọn lại bộ mẫu (xóa dữ liệu demo hiện có).</span></p>
         </div>
 
-        <div class="stage reveal" aria-live="polite">
+        <div class="stage hero-enter hero-enter--stage" aria-live="polite" data-hero-stage>
           <div class="ghost ghost--1" aria-hidden="true"></div><div class="ghost ghost--2" aria-hidden="true"></div>
           <div class="insight insight--a" data-insight></div><div class="insight insight--b" data-insight></div><div class="insight insight--c" data-insight></div>
           <div class="paper" data-paper>
@@ -130,9 +132,13 @@
       </div>
 
       <div class="wrap">
-        <ul class="stats reveal" data-stats></ul>
+        <div class="scroll-cue" data-scroll-cue aria-hidden="true">
+          <span>Cuộn xuống để theo chân một đề nghị</span>
+          <span class="scroll-cue__line"><i></i></span>
+        </div>
+        <ul class="stats reveal stagger-kids" data-stats></ul>
         <p class="stats__note">Số liệu của bộ mẫu đi kèm mã nguồn.</p>
-        <div class="problem reveal" data-s="dn">
+        <div class="problem reveal" id="bai-toan" data-chapter="bai-toan" data-acc="blue" data-s="dn" data-problem-scrub>
           <div class="problem__scene" aria-hidden="true">
             <div class="scene__mess">
               <span class="scrap scrap--chat"><svg class="i"><use href="#i-message-circle"/></svg>“Anh duyệt giúp em nhé”</span>
@@ -173,7 +179,7 @@
     </section>
 
     <!-- WORKFLOW + LINKS -->
-    <section class="sec" id="quy-trinh" data-acc="blue">
+    <section class="sec" id="quy-trinh" data-chapter="quy-trinh" data-acc="blue">
       <div class="wrap">
         <header class="sec__head reveal">
           <span class="kicker">Quy trình</span>
@@ -217,37 +223,86 @@
     </section>
 
     <!-- PRODUCT TOUR -->
-    <section class="sec sec--tint" id="san-pham" data-acc="sky">
+    <section class="sec sec--tint" id="san-pham" data-chapter="san-pham" data-acc="sky">
       <div class="wrap">
         <header class="sec__head reveal">
           <span class="kicker">Xem sản phẩm</span>
           <h2>Đúng màn hình bạn sẽ dùng <em>sau khi đăng nhập</em></h2>
           <p class="lead">Ảnh chụp từ bản cài doanh nghiệp mẫu.</p>
         </header>
-        <div class="tour reveal">
-          <div class="tour__tabs" role="tablist" aria-label="Màn hình" data-tour-tabs>
-            <button role="tab" aria-selected="true" data-tour="0"><svg class="i"><use href="#i-layout-dashboard"/></svg><span><b>Tổng quan của lãnh đạo</b><small>Số liệu 30 ngày và việc cần biết hôm nay: hồ sơ kẹt, ngân sách sắp cạn, liên hệ trùng.</small></span></button>
-            <button role="tab" aria-selected="false" data-tour="1"><svg class="i"><use href="#i-user-check"/></svg><span><b>Duyệt có số liệu</b><small>Gợi ý của trợ lý, mức chi thường lệ, tác động ngân sách nếu duyệt.</small></span></button>
-            <button role="tab" aria-selected="false" data-tour="2"><svg class="i"><use href="#i-workflow"/></svg><span><b>Khung vẽ quy trình</b><small>Mô tả bằng lời, AI dựng bản nháp, chạy thử ngay trên sơ đồ, triển khai có kiểm tra.</small></span></button>
-            <button role="tab" aria-selected="false" data-tour="3"><svg class="i"><use href="#i-message-circle"/></svg><span><b>Trợ lý trên màn hình</b><small>Hỏi bằng lời, đối chiếu số liệu, chỉ thẳng vào mục trên màn hình.</small></span></button>
+        <div class="story-tour" data-story-tour>
+          <div class="tour__tabs tour__tabs--mobile" role="tablist" aria-label="Màn hình" data-tour-tabs>
+            <button role="tab" aria-selected="true" data-tour="0"><svg class="i"><use href="#i-layout-dashboard"/></svg><span><b>Tổng quan</b></span></button>
+            <button role="tab" aria-selected="false" data-tour="1"><svg class="i"><use href="#i-user-check"/></svg><span><b>Duyệt có số liệu</b></span></button>
+            <button role="tab" aria-selected="false" data-tour="2"><svg class="i"><use href="#i-workflow"/></svg><span><b>Khung vẽ</b></span></button>
+            <button role="tab" aria-selected="false" data-tour="3"><svg class="i"><use href="#i-message-circle"/></svg><span><b>Trợ lý</b></span></button>
           </div>
-          <figure class="browser">
-            <div class="browser__bar"><i></i><i></i><i></i><span data-tour-url>localhost:9080/#/tong-quan</span></div>
-            <img data-tour-img src="/landing/anh-tong-quan.png" width="1440" height="894" alt="Tổng quan của lãnh đạo" />
-          </figure>
+          <div class="story-tour__chapters" data-story-chapters>
+            <article class="schapter is-active" data-schapter="0" tabindex="0" role="button" aria-label="Tổng quan của lãnh đạo">
+              <div class="schapter__track" aria-hidden="true"><span class="schapter__fill"></span></div>
+              <div class="schapter__head"><span class="schapter__ic"><svg class="i"><use href="#i-layout-dashboard"/></svg></span><div><span class="schapter__tag">Lãnh đạo</span><h3>Tổng quan của lãnh đạo</h3></div></div>
+              <p>Số liệu 30 ngày và việc cần biết hôm nay: hồ sơ kẹt, ngân sách sắp cạn, liên hệ trùng. Bấm vào bất kỳ con số nào để mở thẳng hồ sơ gốc.</p>
+              <div class="schapter__foot"><svg class="i"><use href="#i-eye"/></svg><span>Bấm số liệu → xem nguồn gốc tức thì</span></div>
+            </article>
+            <article class="schapter" data-schapter="1" tabindex="0" role="button" aria-label="Duyệt có số liệu">
+              <div class="schapter__track" aria-hidden="true"><span class="schapter__fill"></span></div>
+              <div class="schapter__head"><span class="schapter__ic"><svg class="i"><use href="#i-user-check"/></svg></span><div><span class="schapter__tag">Người duyệt</span><h3>Duyệt có số liệu</h3></div></div>
+              <p>Gợi ý của trợ lý đặt ngay trên đầu hộp việc, cạnh mức chi thường lệ, nguy cơ chia nhỏ đơn và thanh tác động ngân sách nếu ký duyệt.</p>
+              <div class="schapter__foot"><svg class="i"><use href="#i-sparkles"/></svg><span>Cảnh báo giá bất thường &amp; ngân sách trước khi ký</span></div>
+            </article>
+            <article class="schapter" data-schapter="2" tabindex="0" role="button" aria-label="Khung vẽ quy trình">
+              <div class="schapter__track" aria-hidden="true"><span class="schapter__fill"></span></div>
+              <div class="schapter__head"><span class="schapter__ic"><svg class="i"><use href="#i-workflow"/></svg></span><div><span class="schapter__tag">Không viết mã</span><h3>Khung vẽ quy trình</h3></div></div>
+              <p>Mô tả bằng lời thường, AI dựng bản nháp BPMN &amp; bảng luật DMN, chạy thử từng nhánh ngay trên sơ đồ rồi triển khai có kiểm tra điều kiện.</p>
+              <div class="schapter__foot"><svg class="i"><use href="#i-play"/></svg><span>Chạy thử tại chỗ trước khi phát hành</span></div>
+            </article>
+            <article class="schapter" data-schapter="3" tabindex="0" role="button" aria-label="Trợ lý trên màn hình">
+              <div class="schapter__track" aria-hidden="true"><span class="schapter__fill"></span></div>
+              <div class="schapter__head"><span class="schapter__ic"><svg class="i"><use href="#i-message-circle"/></svg></span><div><span class="schapter__tag">Trí tuệ số</span><h3>Trợ lý trên màn hình</h3></div></div>
+              <p>Hỏi bằng lời tự nhiên ngay trên trang đang mở: trợ lý đối chiếu đúng dữ liệu bạn có quyền xem, dẫn nguồn và chỉ thẳng vào mục tương ứng.</p>
+              <div class="schapter__foot"><svg class="i"><use href="#i-shield-check"/></svg><span>Phân quyền tận dòng · luôn trích nguồn</span></div>
+            </article>
+          </div>
+          <div class="story-tour__stage">
+            <figure class="browser browser--story">
+              <div class="browser__bar">
+                <i></i><i></i><i></i>
+                <span class="browser__url" data-tour-url>localhost:9080/#/tong-quan</span>
+              </div>
+              <div class="browser__viewport" data-tour-viewport>
+                <div class="browser__slide is-on" data-shot="0"><img class="browser__img browser__img--0" src="/landing/anh-tong-quan.png" width="1440" height="894" alt="Tổng quan của lãnh đạo" /></div>
+                <div class="browser__slide" data-shot="1"><img class="browser__img browser__img--1" src="/landing/anh-duyet-ho-so.png" width="1440" height="900" alt="Màn duyệt đề nghị với gợi ý của trợ lý" /></div>
+                <div class="browser__slide" data-shot="2"><img class="browser__img browser__img--2" src="/landing/anh-khung-ve.png" width="1168" height="840" alt="Khung vẽ quy trình" /></div>
+                <div class="browser__slide" data-shot="3"><img class="browser__img browser__img--3" src="/landing/anh-tro-ly.png" width="1440" height="894" alt="Trợ lý trên màn hình Tổng quan" /></div>
+              </div>
+              <div class="browser__foot">
+                <div class="browser__caption" data-tour-caption>Tổng quan của lãnh đạo · Số liệu 30 ngày &amp; việc cần xử lý</div>
+                <div class="browser__controls">
+                  <button type="button" class="browser__arrow" data-tour-step="-1" aria-label="Màn hình trước"><svg class="i"><use href="#i-chevron-left"/></svg></button>
+                  <div class="browser__dots" data-tour-dots>
+                    <button type="button" class="is-on" data-tour="0" aria-label="Tổng quan của lãnh đạo"></button>
+                    <button type="button" data-tour="1" aria-label="Duyệt có số liệu"></button>
+                    <button type="button" data-tour="2" aria-label="Khung vẽ quy trình"></button>
+                    <button type="button" data-tour="3" aria-label="Trợ lý trên màn hình"></button>
+                  </div>
+                  <button type="button" class="browser__arrow" data-tour-step="1" aria-label="Màn hình tiếp theo"><svg class="i"><use href="#i-chevron-right"/></svg></button>
+                </div>
+              </div>
+            </figure>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- TRUST -->
-    <section class="sec" id="bao-chung" data-acc="green">
+    <section class="sec" id="bao-chung" data-chapter="bao-chung" data-acc="green">
       <div class="wrap">
         <header class="sec__head reveal">
           <span class="kicker">Bảo chứng</span>
           <h2>Có căn cứ, <em>không sửa lén được</em>, kiểm được</h2>
           <p class="lead">Bốn cơ chế đứng sau lời hứa "mỗi chữ ký đều có căn cứ".</p>
         </header>
-        <div class="bento reveal">
+        <div class="bento reveal stagger-kids">
           <article class="tile">
             <div class="tile__head"><span class="tile__icon"><svg class="i"><use href="#i-history"/></svg></span><div><h3>Không sửa lén được</h3><p>Mỗi quyết định là một mắt xích, băm cùng mắt xích trước. Thử sửa một khối xem chuyện gì xảy ra.</p></div></div>
             <div class="chain" data-chain></div>
@@ -279,14 +334,14 @@
     </section>
 
     <!-- CHAT -->
-    <section class="sec sec--tint" id="hoi-dap" data-acc="violet">
+    <section class="sec sec--tint" id="hoi-dap" data-chapter="hoi-dap" data-acc="violet">
       <div class="wrap">
         <header class="sec__head reveal">
           <span class="kicker">Hỏi đáp</span>
           <h2>Hỏi thử <em>trợ lý</em></h2>
           <p class="lead">Hỏi bằng lời thường. Câu trả lời dẫn về Điều khoản, dòng luật hoặc bước của quy trình; câu cần số liệu nội bộ thì trợ lý mời bạn đăng nhập đúng vai.</p>
         </header>
-        <div class="chat reveal">
+        <div class="chat reveal split-reveal">
           <div class="chat__side">
             <p class="chat__label">Câu hỏi gợi ý</p>
             <div class="chat__sug" data-chat-sug></div>
@@ -305,14 +360,14 @@
     </section>
 
     <!-- ONE CORE -->
-    <section class="sec" id="to-chuc" data-acc="gold">
+    <section class="sec" id="to-chuc" data-chapter="to-chuc" data-acc="gold">
       <div class="wrap">
         <header class="sec__head reveal">
           <span class="kicker">Một lõi cho mọi tổ chức</span>
           <h2>Đổi ngành là <em>đổi dữ liệu</em>, không đổi mã</h2>
           <p class="lead">Tên tổ chức, từ ngữ trên màn hình, phòng ban, nhân sự, định mức và quy trình gói trong một thư mục. Chính trang này đổi theo khi bạn bấm tab ngành.</p>
         </header>
-        <div class="core reveal">
+        <div class="core reveal split-reveal">
           <div class="card core__demo">
             <div class="core__switch">
               <span>Từ ngữ trên màn hình</span>
@@ -364,19 +419,20 @@
     </section>
 
     <!-- ARCHITECTURE -->
-    <section class="sec sec--tint sec--compact" id="kien-truc" data-acc="sky">
+    <section class="sec sec--tint sec--compact" id="kien-truc" data-chapter="kien-truc" data-acc="sky">
       <div class="wrap">
         <header class="sec__head reveal">
           <span class="kicker">Kiến trúc nguồn mở</span>
           <h2>Lõi nguồn mở, <em>một lệnh</em> là chạy</h2>
           <p class="lead">Dựng trên các dự án nguồn mở quen thuộc; mọi truy cập đi qua một cổng.</p>
         </header>
-        <div class="arch reveal">
+        <div class="arch reveal split-reveal">
           <div class="card stackc">
-            <div class="stackc__row"><span class="stackc__lbl">Ứng dụng</span><ul class="chips chips--lg"><li>Vue 3</li><li>Fastify</li><li>Ollama <em>tùy chọn, cần 8 GB RAM</em></li><li>Mattermost <em>tùy chọn</em></li></ul></div>
-            <div class="gate"><svg class="i"><use href="#i-shield-check"/></svg><span>Một cổng vào APISIX <code>:9080</code>, kiểm token Keycloak trước khi tới dữ liệu</span></div>
+            <div class="stackc__row"><span class="stackc__lbl">Ứng dụng</span><ul class="chips chips--lg"><li>Vue 3</li><li>Fastify</li><li>Ollama <em>tùy chọn, cần 8 GB RAM</em></li><li>bge-m3 <em>tùy chọn, nhúng tìm kiếm</em></li><li>Mattermost <em>tùy chọn</em></li></ul></div>
+            <div class="stackc__row"><span class="stackc__lbl">Mở rộng</span><ul class="chips chips--lg"><li>ClamAV <em>tùy chọn, quét tệp trước khi lưu</em></li><li>DuckDB <em>tùy chọn, kho dữ liệu lạnh phân tích</em></li><li>Node-RED <em>tùy chọn, nối phần mềm phòng &amp; IT/OT</em></li></ul></div>
+            <div class="gate gate--pulse"><span class="gate__beam" aria-hidden="true"></span><svg class="i"><use href="#i-shield-check"/></svg><span>Một cổng vào APISIX <code>:9080</code>, kiểm token Keycloak trước khi tới dữ liệu</span></div>
             <div class="stackc__row"><span class="stackc__lbl">Lõi</span><ul class="chips chips--lg"><li>Keycloak</li><li>PostgreSQL <em>phân quyền tận dòng</em></li><li>PostgREST</li><li>Flowable <em>BPMN, DMN</em></li><li>SeaweedFS</li></ul></div>
-            <p class="stackc__note">AI chưa bật thì luật vẫn quyết định cấp duyệt, các tính năng AI báo "không khả dụng". Claude chỉ là lựa chọn bật thêm, lượt nào đi ra ngoài đều có nhãn.</p>
+            <p class="stackc__note">AI chưa bật thì luật vẫn quyết định cấp duyệt, các tính năng AI báo "không khả dụng". Mô hình đám mây chỉ là lựa chọn bật thêm, lượt nào đi ra ngoài đều có nhãn.</p>
           </div>
           <div class="term card">
             <div class="term__bar"><svg class="i"><use href="#i-terminal"/></svg>Một lệnh là chạy<button class="btn btn--ghost btn--sm term__copy" type="button" data-copy="./scripts/up.sh"><svg class="i"><use href="#i-copy"/></svg>Sao chép</button></div>
@@ -391,14 +447,15 @@
     </section>
 
     <!-- START -->
-    <section class="sec" id="bat-dau" data-acc="blue">
+    <section class="sec" id="bat-dau" data-chapter="bat-dau" data-acc="blue">
       <div class="wrap">
         <header class="sec__head reveal" data-demo>
           <span class="kicker">Bắt đầu</span>
           <h2>Mỗi người <em>một việc</em></h2>
           <p class="lead" data-mau="bat-dau-lead"></p>
+          <p class="roles__note" data-demo>Đang xem bản thi trực tuyến? Dùng tài khoản gửi kèm thư dự thi.</p>
         </header>
-        <div class="roles reveal" data-roles data-demo></div>
+        <div class="roles reveal stagger-kids" data-roles data-demo></div>
         <p class="callout" data-other data-demo><svg class="i"><use href="#i-alert"/></svg><span>Các tài khoản này thuộc <span data-bind="sectorLabel"></span>, máy này đang chạy <b data-bind="runningLabel"></b>. Chạy <code>./scripts/reset-demo.sh</code> để đổi bộ mẫu.</span></p>
         <div class="cta reveal">
           <div>
@@ -424,7 +481,7 @@
       </div>
       <nav><b>Sản phẩm</b><a href="#quy-trinh">Quy trình</a><a href="#bao-chung">Bảo chứng</a><a href="#hoi-dap">Hỏi đáp</a><a href="#kiem-tra" data-verify>Kiểm tra văn bản</a></nav>
       <nav><b>Tài liệu</b><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/guides/JUDGING_GUIDE.md">Hướng dẫn chấm thi</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/USER_GUIDE.md">Hướng dẫn sử dụng</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/ARCHITECTURE.md">Kiến trúc và ADR</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/API_REFERENCE.md">Tài liệu API</a></nav>
-      <nav><b>Mã nguồn</b><a href="https://github.com/giabuh/PlacetFlow"><svg class="i"><use href="#i-code"/></svg>GitHub</a><a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/THIRD_PARTY_LICENSES.md">Giấy phép bên thứ ba</a></nav>
+      <nav><b>Mã nguồn</b><a href="https://github.com/giabuh/PlacetFlow"><svg class="i"><use href="#i-code"/></svg>GitHub</a><a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Báo lỗi</a><a href="https://github.com/giabuh/PlacetFlow/blob/main/docs/THIRD_PARTY_NOTICES.md">Giấy phép bên thứ ba</a></nav>
     </div>
   </footer>
 

@@ -1,46 +1,47 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The write block's Thiết lập tab (Liên thông, luồng ghi): the source, add or change a row, the key column with the form field
      holding its value, and each column from a field or a fixed value. The step makes a ticket for the owner; it writes nothing. -->
-<script setup>
+<script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
-import { t } from '../../../core/terms.js'
+import { t } from '../../../core/terms.ts'
 import UiButton from '../../../ui/UiButton.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiSelect from '../../../ui/UiSelect.vue'
-import { control } from '../../../ui/classes.js'
-import { formProps } from './form-props.js'
-import { columnChoices, fieldChoices, writableSources } from './write-options.js'
+import { control } from '../../../ui/classes.ts'
+import type { CanvasWriteField, WriteNode } from '../model/types.ts'
+import { formProps, type FocusableEl, type FocusTarget, type FormProps } from './form-props.ts'
+import { columnChoices, fieldChoices, writableSources } from './write-options.ts'
 
-const props = defineProps(formProps)
+const props = defineProps(formProps as FormProps<WriteNode>)
 const emit = defineEmits(['ops'])
-// bpmn.js WRITE_FIELDS_MAX
+// bpmn.ts WRITE_FIELDS_MAX
 const MAX = 20
 const OPS = [{ value: 'them', label: 'Thêm dòng' }, { value: 'sua', label: 'Sửa dòng' }]
 const MODES = [{ value: 'from', label: 'Lấy từ ô' }, { value: 'value', label: 'Giá trị cố định' }]
 const p = computed(() => props.node.props)
-const set = (path, value) => emit('ops', [{ op: 'setProps', id: props.node.id, path, value }])
+const set = (path: string, value: unknown) => emit('ops', [{ op: 'setProps', id: props.node.id, path, value }])
 const columns = computed(() => columnChoices(props.catalog, p.value.view))
 const fields = computed(() => fieldChoices(props.graph))
 // A column is written once: not the key, not one another row already writes.
-const freeFor = (i) => columns.value.filter((c) => c.value !== p.value.key.column && !p.value.fields.some((f, j) => j !== i && f.column === c.value))
+const freeFor = (i: number) => columns.value.filter((c) => c.value !== p.value.key.column && !p.value.fields.some((f, j) => j !== i && f.column === c.value))
 // Another source's columns mean nothing here: the key and columns start over.
-const setView = (view) => set('props', { ...p.value, view, key: { column: '', from: '' }, fields: [] })
-const setKey = (patch) => set('props.key', { ...p.value.key, ...patch })
-const putFields = (list) => set('props.fields', list)
-const change = (i, patch) => putFields(p.value.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)))
-const modeOf = (f) => (f.value !== null ? 'value' : 'from')
-const setMode = (i, mode) => change(i, mode === 'value' ? { from: null, value: '' } : { from: null, value: null })
+const setView = (view: string) => set('props', { ...p.value, view, key: { column: '', from: '' }, fields: [] })
+const setKey = (patch: Partial<{ column: string; from: string }>) => set('props.key', { ...p.value.key, ...patch })
+const putFields = (list: CanvasWriteField[]) => set('props.fields', list)
+const change = (i: number, patch: Partial<CanvasWriteField>) => putFields(p.value.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)))
+const modeOf = (f: CanvasWriteField) => (f.value !== null ? 'value' : 'from')
+const setMode = (i: number, mode: string) => change(i, mode === 'value' ? { from: null, value: '' } : { from: null, value: null })
 
-const viewSel = ref(null)
-const keyColSel = ref(null)
-const keyFromSel = ref(null)
-const addBtn = ref(null)
-const fieldColRefs = new Map()
-const fieldFromRefs = new Map()
-const bindRef = (map, key, el) => { if (el) map.set(key, el); else map.delete(key) }
-const focusEl = (el) => { el?.focus?.() ?? el?.$el?.focus?.() }
+const viewSel = ref<FocusableEl | null>(null)
+const keyColSel = ref<FocusableEl | null>(null)
+const keyFromSel = ref<FocusableEl | null>(null)
+const addBtn = ref<FocusableEl | null>(null)
+const fieldColRefs = new Map<number, FocusableEl>()
+const fieldFromRefs = new Map<number, FocusableEl>()
+const bindRef = (map: Map<number, FocusableEl>, key: number, el: unknown) => { if (el) map.set(key, el as FocusableEl); else map.delete(key) }
+const focusEl = (el: FocusableEl | null | undefined) => { el?.focus?.() ?? el?.$el?.focus?.() }
 
-async function openSetup(target = null) {
+async function openSetup(target: FocusTarget | null = null) {
   await nextTick()
   const pr = p.value
   const knownView = Boolean(pr.view && columns.value.length)
@@ -93,7 +94,7 @@ defineExpose({ openSetup })
           <UiSelect :ref="(el) => bindRef(fieldFromRefs, i, el)" :id="`i-wr${i}-from`" compact :model-value="f.from ?? ''" placeholder="Chọn ô…" :options="fields" @update:model-value="change(i, { from: $event })" />
         </UiField>
         <UiField v-else :id="`i-wr${i}-value`" label="Giá trị cố định">
-          <input :id="`i-wr${i}-value`" :class="control" maxlength="200" :value="f.value" @change="change(i, { value: $event.target.value })" />
+          <input :id="`i-wr${i}-value`" :class="control" maxlength="200" :value="f.value" @change="change(i, { value: ($event.target as HTMLInputElement).value })" />
         </UiField>
         <div><UiButton :id="`i-wr${i}-del`" size="sm" :aria-label="`Bỏ cột ghi ${i + 1}`" @click="putFields(p.fields.filter((_, j) => j !== i))">Bỏ cột</UiButton></div>
       </section>

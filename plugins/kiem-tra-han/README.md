@@ -18,8 +18,8 @@ So ngày hạn chót với hôm nay (giờ Việt Nam, UTC+7) và đi theo một
 ## Chạy thử
 
 ```
-node --test plugins/kiem-tra-han/logic.test.mjs
-node scripts/plugin-thu.mjs plugins/kiem-tra-han/plugin.json --port 18802 --input '{"hanChot":"2026-12-01"}' --config soNgayCanhBao=3
+node --test plugins/kiem-tra-han/logic.test.mts
+node scripts/plugin-thu.mts plugins/kiem-tra-han/plugin.json --port 18802 --input '{"hanChot":"2026-12-01"}' --config soNgayCanhBao=3
 ```
 
 Cách chạy thật: xem [Viết một plugin](../../docs/guides/VIET_PLUGIN.md).

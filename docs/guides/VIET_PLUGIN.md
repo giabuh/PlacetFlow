@@ -1,16 +1,33 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Viết một plugin
 
-Plugin là một khối mới trên khung vẽ quy trình, do cộng đồng viết và chạy ở ngoài lõi: một bản kê khai `plugin.json` cộng một dịch vụ tự chạy (ngôn ngữ nào cũng được, container riêng hoặc máy văn phòng). Lõi đọc bản kê khai để hiện khối; khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, làm, rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node 20, chỉ dùng thư viện chuẩn).
+Plugin là một khối mới trên khung vẽ quy trình, do cộng đồng viết và chạy ở ngoài lõi: một bản kê khai `plugin.json` cộng một dịch vụ tự chạy (ngôn ngữ nào cũng được, container riêng hoặc máy văn phòng). Lõi đọc bản kê khai để hiện khối; khi quy trình chạy tới khối, dịch vụ của bạn lấy việc từ BFF, làm, rồi trả kết quả. Lý do thiết kế ở [ADR 0012](../adr/0012-plugin-ngoai-loi.md). Ví dụ đầy đủ: [`plugins/mst-check`](../../plugins/mst-check/README.md) (Python, chỉ dùng thư viện chuẩn). Mẫu để bắt đầu: [`plugins/mau-node`](../../plugins/mau-node/README.md) (Node.js 22.18+, TypeScript chạy trực tiếp, chỉ dùng thư viện chuẩn).
 
 ## Các bước làm một plugin
 
-1. **Mẫu.** Chép `plugins/mau-node` thành `plugins/<tên-của-bạn>`, đổi `id`, `title` và các mục `reads`, `writes`, `ports` trong `plugin.json`, rồi sửa `logic.mjs` (phần thuần, không mạng) và `logic.test.mjs`. Chạy `node --test plugins/<tên>/logic.test.mjs`.
-2. **Kiểm bản kê khai** (không cần mạng, không cần hệ thống): `node scripts/plugin-kiem.mjs plugins/<tên>/plugin.json`. Lệnh chạy đúng bộ kiểm mà BFF chạy lúc cài, in từng lỗi bằng tiếng Việt và thoát mã 1 nếu có lỗi.
-3. **Chạy thử tại chỗ**: `node scripts/plugin-thu.mjs plugins/<tên>/plugin.json --input '{"soDienThoai":"0912 345 678"}'` (thêm `--config tênMục=giáTrị` cho mỗi mục `config` muốn đặt, lặp lại được; `--timeout <ms>`, mặc định 30000; `--port <cổng>` hoặc biến `PLUGIN_THU_PORT`, mặc định 18765). Lệnh dựng một máy chủ giả tại `http://127.0.0.1:18765` (cổng mặc định) thay cho Keycloak và `/api/plugin/jobs/*`, chạy `main.mjs` của bạn, đưa cho nó một việc với dữ liệu vào đã cho, rồi kiểm kết quả đúng như BFF (cổng, khóa `writes`, kiểu, độ dài; dùng chung mã với `broker.js`). Kết quả được chấp nhận thì thoát mã 0; cổng hay khóa ghi không khai báo, hoặc dịch vụ không hoàn thành trong thời hạn, thì in lý do và thoát mã 1. Mẫu bằng ngôn ngữ khác vẫn chạy thử được nếu có `main.mjs`; nếu không, tự chạy dịch vụ với `PLACETFLOW_URL=http://127.0.0.1:18765` và `KEYCLOAK_TOKEN_URL=http://127.0.0.1:18765/token`; nhớ đặt cả `PLUGIN_CLIENT_ID` và `PLUGIN_CLIENT_SECRET` bất kỳ.
+1. **Mẫu.** Chép `plugins/mau-node` thành `plugins/<tên-của-bạn>`, đổi `id`, `title` và các mục `reads`, `writes`, `ports` trong `plugin.json`, rồi sửa `logic.mts` (phần thuần, không mạng) và `logic.test.mts`. Chạy `node --test plugins/<tên>/logic.test.mts`.
+2. **Kiểm bản kê khai** (không cần mạng, không cần hệ thống): `node scripts/plugin-kiem.mts plugins/<tên>/plugin.json`. Lệnh chạy đúng bộ kiểm mà BFF chạy lúc cài, in từng lỗi bằng tiếng Việt và thoát mã 1 nếu có lỗi.
+3. **Chạy thử tại chỗ**: `node scripts/plugin-thu.mts plugins/<tên>/plugin.json --input '{"soDienThoai":"0912 345 678"}'` (thêm `--config tênMục=giáTrị` cho mỗi mục `config` muốn đặt, lặp lại được; `--timeout <ms>`, mặc định 30000; `--port <cổng>` hoặc biến `PLUGIN_THU_PORT`, mặc định 18765). Lệnh dựng một máy chủ giả tại `http://127.0.0.1:18765` (cổng mặc định) thay cho Keycloak và `/api/plugin/jobs/*`, chạy `main.mts` (hoặc `main.mjs`) của bạn, đưa cho nó một việc với dữ liệu vào đã cho, rồi kiểm kết quả đúng như BFF (cổng, khóa `writes`, kiểu, độ dài; dùng chung mã với `broker.ts`). Kết quả được chấp nhận thì thoát mã 0; cổng hay khóa ghi không khai báo, hoặc dịch vụ không hoàn thành trong thời hạn, thì in lý do và thoát mã 1. Mẫu bằng ngôn ngữ khác vẫn chạy thử được nếu có `main.mts` hoặc `main.mjs`; nếu không, tự chạy dịch vụ với `PLACETFLOW_URL=http://127.0.0.1:18765` và `KEYCLOAK_TOKEN_URL=http://127.0.0.1:18765/token`; nhớ đặt cả `PLUGIN_CLIENT_ID` và `PLUGIN_CLIENT_SECRET` bất kỳ.
 4. **Đóng ảnh container** và ghi lại digest: `docker buildx build --push -t <kho>/<tên>:1.0.0 plugins/<tên> --metadata-file meta.json` (digest nằm ở `containerimage.digest` trong `meta.json`), hoặc sau khi đẩy ảnh lên thì `docker inspect --format '{{index .RepoDigests 0}}' <kho>/<tên>:1.0.0`. Rồi thêm vào `plugin.json` (mẫu `mau-node` không có sẵn mục này vì chưa có ảnh nào để ghim): `"runtime": { "image": "<kho>/<tên>@sha256:<64 chữ số hex>" }`, cùng `"author": { "name": "Tên bạn" }`, `homepage`, `repository` nếu muốn. `runtime.image` chỉ nhận dạng có digest (`^[a-z0-9./_:-]+@sha256:[0-9a-f]{64}$`, tối đa 300 ký tự); không có thẻ `:latest`. Chạy lại `plugin-kiem`.
 5. **Xuất bản**: gửi pull request vào danh mục chính thức, thêm đúng một tệp `catalog/plugins/<id>/<phiên bản>/plugin.json` (cùng cấu trúc `plugins/<id>/<phiên bản>/plugin.json` với mọi danh mục); không sửa `index.json` hay `index.json.sig`, người duy trì dựng và ký lại. Các mục người duyệt kiểm có trong [`catalog/README.md`](../../catalog/README.md). Hoặc tự dựng một danh mục có ký (mục 6).
 6. **Quản trị viên cài từ danh mục** ở trang Plugin (mục 5). Ảnh container do quản trị viên tự chạy: lõi không bao giờ chạy container, và đoạn lệnh chạy hiện ra không chứa bí mật.
+
+### Viết plugin Node bằng TypeScript (và giữ độc lập ngôn ngữ)
+
+Mẫu [`plugins/mau-node`](../../plugins/mau-node/README.md) dùng TypeScript chạy trực tiếp trên **Node.js 22.18+** (không cần bước biên dịch): `main.mts` giữ vòng nhận việc, `logic.mts` chứa phần xử lý thuần, `logic.test.mts` kiểm thử bằng `node --test`, và `Dockerfile` dùng ảnh `node:22-alpine`.
+
+Khi viết plugin trong kho mã, nhập hợp đồng kiểu `PluginJob` và `PluginCompletion` (hoặc `PluginAcquireResponse` trong `main.mts`) từ `app/server/plugins/types.ts` bằng `import type`. Ở thời điểm chạy, Node 22.18+ tự xóa toàn bộ dòng `import type`, nên ảnh Docker chỉ cần chép `main.mts` và `logic.mts` mà không phụ thuộc vào thư mục `app/`:
+
+```ts
+import type { PluginJob, PluginCompletion } from '../../app/server/plugins/types.ts'
+
+export function handle(job: PluginJob): PluginCompletion {
+  const so = String(job.inputs.soDienThoai ?? '')
+  return { port: so ? 'hopLe' : 'khongHopLe', writes: { soChuan: so } }
+}
+```
+
+**Giao thức HTTP độc lập ngôn ngữ:** Hợp đồng giữa lõi và plugin chỉ đi qua API HTTP JSON (`/api/plugin/jobs/*`). Plugin cộng đồng viết bằng JavaScript thuần (`main.mjs` — `scripts/plugin-thu.mts` nhận cả `main.mts` lẫn `main.mjs`) hay bất kỳ ngôn ngữ nào khác (như Python trong [`plugins/mst-check`](../../plugins/mst-check/README.md)) tiếp tục hoạt động bình thường, không bắt buộc dùng TypeScript.
 
 ## 1. Bản kê khai `plugin.json`
 
@@ -90,7 +107,7 @@ và việc bị báo lỗi (thử lại sau 1 phút), BFF ghi một lần chạy
 
 **Báo lỗi** `POST /api/plugin/jobs/{jobId}/fail` với `{ "message": "Máy chủ thuế không trả lời" }` (1 đến 500 ký tự): việc được trả lại, thử lại sau 1 phút, mỗi lần bớt một lượt thử; hết lượt thì Flowable đặt việc vào hàng việc chết (dead letter). Đừng đưa dữ liệu nhạy cảm vào `message`.
 
-Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` (Python) và `mau-node/main.mjs` (Node) là vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
+Khi dịch vụ ngoại tuyến, việc nằm chờ ở Flowable và hồ sơ hiện đang chờ ở bước đó. Nhật ký chạy của plugin (xem trang quản trị) ghi mỗi lần hoàn thành (`done`), bị từ chối (`rejected`) và báo lỗi (`failed`, kể cả khi BFF không chuẩn bị được dữ liệu); lần nhận việc thành công không ghi dòng nào. Mã `mst-check/main.py` (Python) và `mau-node/main.mts` (Node) là vòng lặp mẫu: nhận việc, kiểm, hoàn thành; gặp lỗi mạng thì chờ 6, 12, 24 rồi 30 giây.
 
 ## 3. Thử trên khung vẽ
 
@@ -132,7 +149,7 @@ Chạy dịch vụ mẫu: xem [README của mst-check](../../plugins/mst-check/R
 - **Ký số.** `index.json.sig` có một dòng `<keyId> <chữ ký Ed25519 base64>`. Hệ thống chỉ tin khóa khai trong `PLUGIN_TRUSTED_KEYS`: `<keyId>:<khóa công khai thô 32 byte, base64>`, nhiều khóa cách nhau bằng dấu phẩy. Chữ ký sai, `keyId` lạ hoặc không có khóa nào cấu hình thì danh mục bị từ chối và không cài được gì từ đó.
 - **Mức tin.** Mỗi mục có `trust` là `chinh-thuc`, `da-kiem` hoặc `cong-dong`. Giá trị do người phát hành danh mục tự đặt trong `catalog.json` và chỉ hiện cho quản trị viên như một nhãn, không phải bảo đảm; điều thật sự được kiểm là chữ ký và mã băm sha256 của bản kê khai.
 - **Thu hồi.** Thêm `{ "id": "<id>", "versions": ["1.0.0"], "reason": "<lý do>", "at": "2026-11-24T00:00:00Z" }` vào `revoked.json` (tệp là một danh sách JSON `[ ... ]`; `at` là thời điểm UTC dạng ISO 8601, bắt buộc), xóa thư mục `plugins/<id>/<phiên bản bị thu hồi>` (một bản không được vừa liệt kê vừa bị thu hồi, `build` sẽ từ chối), dựng và ký lại. Sau khi làm mới và kiểm được chữ ký, bản bị thu hồi không còn trong danh sách bản của danh mục, nhưng nếu nó đang cài từ chính danh mục này thì mục của nó ở tab Danh mục vẫn hiện trạng thái `bi-thu-hoi` kèm lý do (thu hồi của danh mục khác không tính). Nếu nó đang bật thì bị tắt với lý do `Bị thu hồi: <reason>` (ghi cả vào nhật ký chạy, hiện ở thẻ Đã cài) và không bật lại được. Thẻ Đã cài cũng ghi "n lần chạy bằng bản bị thu hồi" kèm mã các hồ sơ đã đi qua bản đó, lấy từ nhật ký chạy, để người duyệt tìm lại. Quản trị viên cập nhật lên bản sửa từ cùng danh mục: plugin vẫn tắt, câu trả lời của lệnh cài có `replaceContainer: true` và trang nhắc phải thay container cũ (có thể vẫn đang chạy) bằng lệnh chạy hiện ra, rồi bấm Bật. Hệ thống không tự bật lại vì lõi không chạy được container.
-- **Công cụ `scripts/plugin-ky.mjs`** (chỉ dùng thư viện chuẩn):
+- **Công cụ `scripts/plugin-ky.mts`** (chỉ dùng thư viện chuẩn):
   - `keygen <thư mục>`: tạo cặp khóa Ed25519, ghi khóa riêng `<keyId>.key` (PKCS8 PEM, quyền 600) vào thư mục và in một dòng cho `.env`, ví dụ `PLUGIN_TRUSTED_KEYS=338724b62ee33b61:BDbgmpuswtIytOczFyIBGAW2mZNrLzY7diprrDb25c4=` (`keyId` là 16 chữ số hex). Thư mục phải nằm ngoài kho git, lệnh từ chối nếu không; đừng đưa khóa riêng vào git.
   - `build <thư mục danh mục>`: duyệt `plugins/<id>/<phiên bản>/plugin.json`, kiểm từng bản kê khai (`id` và `version` phải khớp tên thư mục), giữ `revoked.json`, ghi `index.json` với `sha256`; `generatedAt` là bây giờ, `expires` sau 365 ngày.
   - `sign <thư mục danh mục> <tệp khóa>`: ghi `index.json.sig`; chỉ ký khi `index.json` hợp lệ; tệp khóa phải ở quyền 600 (`keygen` đã đặt sẵn).

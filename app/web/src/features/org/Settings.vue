@@ -1,27 +1,28 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The organization's name, its words and the national header. Only ban-giam-doc reaches this (App.vue, and the BFF again). -->
-<script setup>
-import { reactive, ref, computed, inject, onMounted } from 'vue'
-import { api } from '../../core/api.js'
-import { RUN } from '../../core/run.js'
-import { DEFAULT_TERMS, config, applyConfig, capitalize, t } from '../../core/terms.js'
-import { toast } from '../../ui/toast.js'
-import { input } from '../../ui/classes.js'
+<script setup lang="ts">
+import { reactive, ref, computed, inject, onMounted, type PropType } from 'vue'
+import type { ConfigResponse } from '../../../../server/org/types.ts'
+import { api } from '../../core/api.ts'
+import { RUN } from '../../core/run.ts'
+import { DEFAULT_TERMS, config, applyConfig, capitalize, t, type PartialOrgConfig, type TermKey } from '../../core/terms.ts'
+import { toast } from '../../ui/toast.ts'
+import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import PackInstall from './PackInstall.vue'
-import { kept } from './pack.js'
-const props = defineProps({ busy: String, roles: { type: Array, default: () => [] } })
+import { kept } from './pack.ts'
+const props = defineProps({ busy: String, roles: { type: Array as PropType<string[]>, default: () => [] } })
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
 const TABS = [{ id: 'org', name: 'Tổ chức và từ ngữ' }, { id: 'pack', name: 'Cài gói ngành' }]
 const { tab } = kept
-const run = inject(RUN)
-const keys = Object.keys(DEFAULT_TERMS)
-const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])), header: true })
+const run = inject(RUN)!
+const keys = Object.keys(DEFAULT_TERMS) as TermKey[]
+const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])) as Record<TermKey, string>, header: true })
 const restoring = ref(false)
 // A word equal to the default shows as empty, with the default as placeholder: it has not been changed.
 function fill() {
@@ -30,23 +31,23 @@ function fill() {
   form.header = config.value.printNationalHeader
 }
 
-function saved(answer, title) {
+function saved(answer: PartialOrgConfig, title: string) {
   applyConfig(answer)
   fill()
   toast({ title })
 }
 
 const save = () => run('Đang lưu…', async () => {
-  saved(await api('/admin/config', { method: 'PUT', body: { orgName: form.name, terms: form.words, printNationalHeader: form.header } }), 'Đã lưu cài đặt')
+  saved(await api<ConfigResponse>('/admin/config', { method: 'PUT', body: { orgName: form.name, terms: form.words, printNationalHeader: form.header } }), 'Đã lưu cài đặt')
 })
 
 const restore = () => run('Đang khôi phục…', async () => {
-  saved(await api('/admin/config', { method: 'PUT', body: { orgName: null, terms: {}, printNationalHeader: true } }), 'Đã khôi phục mặc định')
+  saved(await api<ConfigResponse>('/admin/config', { method: 'PUT', body: { orgName: null, terms: {}, printNationalHeader: true } }), 'Đã khôi phục mặc định')
   restoring.value = false
 })
 // Read again: another administrator may have saved since this tab started.
 const reread = async () => {
-  applyConfig(await api('/config'))
+  applyConfig(await api<ConfigResponse>('/config'))
   fill()
 }
 onMounted(() => run('Đang tải…', reread))

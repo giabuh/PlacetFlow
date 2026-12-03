@@ -1,58 +1,59 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import type { UploadFileResponse } from '../../../../../server/requests/types.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import UiButton from '../../../ui/UiButton.vue'
-import { api } from '../../../core/api.js'
+import { api } from '../../../core/api.ts'
 import FileImage from './FileImage.vue'
 
 const props = defineProps({ id: String, task: { type: String, default: '' } })
 const value = defineModel({ type: String, default: '' })
-const canvas = ref(null)
+const canvas = ref<HTMLCanvasElement | null>(null)
 const drawn = ref(false)
 const busy = ref(false)
 const error = ref('')
-let ctx = null
-let last = null
-let timer = null
+let ctx: CanvasRenderingContext2D | null = null
+let last: [number, number] | null = null
+let timer: ReturnType<typeof setTimeout> | null = null
 let strokes = 0
 
 // The stored PNG is evidence: paper and ink stay the same whatever theme the signer uses.
 const PAPER = 'white'
 const INK = 'black'
 function reset() {
-  ctx.fillStyle = PAPER
-  ctx.fillRect(0, 0, canvas.value.width, canvas.value.height)
-  ctx.strokeStyle = INK
-  ctx.lineWidth = 3
-  ctx.lineCap = ctx.lineJoin = 'round'
+  ctx!.fillStyle = PAPER
+  ctx!.fillRect(0, 0, canvas.value!.width, canvas.value!.height)
+  ctx!.strokeStyle = INK
+  ctx!.lineWidth = 3
+  ctx!.lineCap = ctx!.lineJoin = 'round'
   drawn.value = false
 }
-onBeforeUnmount(() => clearTimeout(timer))
+onBeforeUnmount(() => clearTimeout(timer!))
 onMounted(() => {
-  ctx = canvas.value.getContext('2d')
+  ctx = canvas.value!.getContext('2d')
   reset()
 })
-const at = (e) => {
-  const r = canvas.value.getBoundingClientRect()
-  return [((e.clientX - r.left) * canvas.value.width) / r.width, ((e.clientY - r.top) * canvas.value.height) / r.height]
+const at = (e: PointerEvent): [number, number] => {
+  const r = canvas.value!.getBoundingClientRect()
+  return [((e.clientX - r.left) * canvas.value!.width) / r.width, ((e.clientY - r.top) * canvas.value!.height) / r.height]
 }
-function down(e) {
-  canvas.value.setPointerCapture(e.pointerId)
+function down(e: PointerEvent) {
+  canvas.value!.setPointerCapture(e.pointerId)
   last = at(e)
-  ctx.beginPath()
-  ctx.fillStyle = INK
-  ctx.arc(...last, 1.5, 0, 7)
-  ctx.fill()
+  ctx!.beginPath()
+  ctx!.fillStyle = INK
+  ctx!.arc(...last, 1.5, 0, 7)
+  ctx!.fill()
   drawn.value = true
 }
-function move(e) {
+function move(e: PointerEvent) {
   if (!last) return
   const p = at(e)
-  ctx.beginPath()
-  ctx.moveTo(...last)
-  ctx.lineTo(...p)
-  ctx.stroke()
+  ctx!.beginPath()
+  ctx!.moveTo(...last)
+  ctx!.lineTo(...p)
+  ctx!.stroke()
   last = p
   drawn.value = true
 }
@@ -60,7 +61,7 @@ const up = () => {
   if (!last) return
   last = null
   strokes++
-  clearTimeout(timer)
+  clearTimeout(timer!)
   timer = setTimeout(save, 600) // upload when the stroke settles, so the value is always current
 }
 
@@ -70,11 +71,11 @@ async function save() {
   busy.value = true
   const seen = strokes
   try {
-    const blob = await new Promise((ok) => canvas.value.toBlob(ok, 'image/png'))
-    const { key } = await api('/files', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/png', 'X-File-Name': 'ky-tay.png' } })
+    const blob = await new Promise<Blob | null>((ok) => canvas.value!.toBlob(ok, 'image/png'))
+    const { key } = await api<UploadFileResponse>('/files', { method: 'POST', body: blob, headers: { 'Content-Type': 'image/png', 'X-File-Name': 'ky-tay.png' } })
     value.value = key
   } catch (e) {
-    error.value = e.message
+    error.value = (e as Error).message
   } finally {
     busy.value = false
   }
@@ -82,7 +83,7 @@ async function save() {
 }
 function clear() {
   strokes++
-  clearTimeout(timer)
+  clearTimeout(timer!)
   reset()
   value.value = ''
   error.value = ''

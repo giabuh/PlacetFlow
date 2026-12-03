@@ -1,18 +1,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Capability list and quick-approval condition card inside TroLyNoi.vue (fits both 384px compact and expanded chat panel). -->
-<script setup>
-import { computed, ref } from 'vue'
+<script setup lang="ts">
+import { computed, ref, type PropType } from 'vue'
+import type { KhaNangPayload } from '../../../../server/tro-ly/types.ts'
 import UiButton from '../../ui/UiButton.vue'
 
 const props = defineProps({
-  k: { type: Object, required: true },
+  k: { type: Object as PropType<KhaNangPayload>, required: true },
   disabled: Boolean,
 })
 const emit = defineEmits(['hanh-dong'])
 
 const expanded = ref(false)
 const ordered = computed(() => (Array.isArray(props.k.danhSach) && props.k.danhSach.length ? props.k.danhSach : null))
-const limit = computed(() => (Number.isInteger(props.k.macDinh) && props.k.macDinh > 0 ? props.k.macDinh : (props.k.muc?.length ?? 0)))
+const limit = computed(() => (Number.isInteger(props.k.macDinh) && props.k.macDinh! > 0 ? props.k.macDinh! : (props.k.muc?.length ?? 0)))
 const shown = computed(() => (expanded.value ? (props.k.muc ?? []) : (props.k.muc ?? []).slice(0, limit.value)))
 const extra = computed(() => Math.max(0, (props.k.muc?.length ?? 0) - limit.value))
 </script>

@@ -2,31 +2,37 @@
 <!-- One open task: a review step (decision field), a staff step (a group member fills in data, no decision) or the
      initiator's supplement step. For a review step, the assistant's suggestion ("Gợi ý của trợ lý") sits at the top,
       then the case with the decision under it and the department data beside them, always open. -->
-<script setup>
-import { ref, computed, watch, inject, h, onMounted, onBeforeUnmount } from 'vue'
-import { api, kc } from '../../core/api.js'
-import { savePending, takePending, tokenFresh } from './step-up.js'
+<script setup lang="ts">
+import { ref, computed, watch, inject, h, onMounted, onBeforeUnmount, type PropType } from 'vue'
+import type { DeviceKind } from '../../../../server/canvas/types.ts'
+import type { HoiDapSimilarResponse, TaskImpactResponse, TaskLienThongResponse } from '../../../../server/ekg/types.ts'
+import type { PasskeyStatusResponse, TaskDetailResponse, UploadFileResponse } from '../../../../server/requests/types.ts'
+import type { GoiYGia } from '../../../../server/tro-ly/types.ts'
+import { api, kc, type ApiOptions } from '../../core/api.ts'
+import type { ApiError } from '../../core/api-error.ts'
+import { savePending, takePending, tokenFresh } from './step-up.ts'
 import DeviceValue from './device/DeviceValue.vue'
-import { fileUrl } from './device/capture.js'
+import { fileUrl } from './device/capture.ts'
 import UiDialog from '../../ui/UiDialog.vue'
-import { toast } from '../../ui/toast.js'
-import { DEFAULT_TERMS, capitalize, t, T } from '../../core/terms.js'
-import { RUN, REFRESH } from '../../core/run.js'
-import { VERDICT_LABEL, IMPACT_LABEL, toneOf, ruleVerdict } from '../../ui/status.js'
-import { date, dateTime, money } from '../../core/format.js'
+import { toast } from '../../ui/toast.ts'
+import { DEFAULT_TERMS, capitalize, t, T } from '../../core/terms.ts'
+import { RUN, REFRESH } from '../../core/run.ts'
+import { VERDICT_LABEL, IMPACT_LABEL, toneOf, ruleVerdict, type Tone } from '../../ui/status.ts'
+import { date, dateTime, money } from '../../core/format.ts'
 import Fields from './Fields.vue'
+import type { FormFieldView } from './Fields.vue'
 import ImpactPanel from '../ekg/ImpactPanel.vue'
-import { chuoiHeQua, chipNgoaiChuoi, fetchImpact, fetchSimilar, groupFactors, lit, stale, yeuToKhac } from '../ekg/impact.js'
+import { chuoiHeQua, chipNgoaiChuoi, fetchImpact, fetchSimilar, groupFactors, lit, stale, yeuToKhac, type ChuoiMat } from '../ekg/impact.ts'
 import MiniGraph from '../ekg/MiniGraph.vue'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
-import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.js'
+import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
-import { gon } from '../tro-ly/gon.js'
-import { datTrang, roiTrang } from '../tro-ly/ngu-canh.js'
-import { openAssistant } from '../tro-ly/ask.js'
-import { dien } from '../tro-ly/lam-giup.js'
-import { openBlob } from '../documents/pdf.js'
+import { gon } from '../tro-ly/gon.ts'
+import { datTrang, roiTrang, type PageContextRef } from '../tro-ly/ngu-canh.ts'
+import { openAssistant } from '../tro-ly/ask.ts'
+import { dien, type ActionCardLike } from '../tro-ly/lam-giup.ts'
+import { openBlob } from '../documents/pdf.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
@@ -36,15 +42,35 @@ import ChuoiHeQua from '../../ui/ChuoiHeQua.vue'
 import UiInfo from '../../ui/UiInfo.vue'
 import DauAi from '../../ui/DauAi.vue'
 
-const props = defineProps({ task: { type: Object, required: true }, busy: String, initialImpact: Object, impact: Object, callApi: { type: Function, default: api } })
+type CallApi = <T = unknown>(path: string, opts?: ApiOptions) => Promise<T>
+type TaskAiOpinion = { verdict: string; review: string; aiNgoai?: boolean }
+type TaskStaffView = { step: string | null; fields: Array<{ id: string; name: string | null; value: unknown; device?: DeviceKind }> }
+type TaskDetailView = Omit<TaskDetailResponse, 'form' | 'ai' | 'process' | 'initiator' | 'staffData'> & {
+  form: FormFieldView[]
+  ai: TaskAiOpinion | null
+  process?: string
+  initiator?: string
+  title?: string
+  impact?: TaskImpactResponse | null
+  staffData?: TaskStaffView[]
+}
+type SimilarItemView = Omit<HoiDapSimilarResponse['items'][number], 'status' | 'amount'> & { status: string; amount: number }
+
+const props = defineProps({
+  task: { type: Object as PropType<TaskDetailView>, required: true },
+  busy: String,
+  initialImpact: Object as PropType<TaskImpactResponse | null>,
+  impact: Object as PropType<TaskImpactResponse | null>,
+  callApi: { type: Function as PropType<CallApi>, default: api }
+})
 const emit = defineEmits(['back', 'done'])
 const run = inject(RUN, null)
 const refresh = inject(REFRESH, null)
-const runTask = (label, fn) => (run ? run(label, fn) : fn())
+const runTask = (label: string, fn: () => Promise<unknown> | unknown) => (run ? run(label, fn) : fn())
 
-const taskValues = ref({})
+const taskValues = ref<Record<string, string>>({})
 watch(() => props.task, (t) => {
-  taskValues.value = Object.fromEntries(t.form.filter((f) => f.writable).map((f) => [f.id, f.value ?? '']))
+  taskValues.value = Object.fromEntries(t.form.filter((f) => f.writable).map((f) => [f.id, f.value as string ?? '']))
 }, { immediate: true })
 
 // A review step is any task whose form has a writable `decision` field (the BPMN convention the BFF uses).
@@ -60,7 +86,7 @@ const isSupplement = computed(() => !isReview.value && !isStaff.value)
 const lienThong = computed(() => isLienThong(props.task))
 const hasSummary = computed(() => !isSupplement.value && !lienThong.value)
 
-const proposal = ref(null)
+const proposal = ref<TaskLienThongResponse | null>(null)
 const proposalError = ref('')
 const proposalLoading = ref(lienThong.value)
 async function loadProposal() {
@@ -71,7 +97,7 @@ async function loadProposal() {
   if (!proposalLoading.value) return
   const found = await fetchProposal(props.callApi, { id })
   if (props.task.id !== id) return
-  proposal.value = found.proposal
+  proposal.value = found.proposal as TaskLienThongResponse | null
   proposalError.value = found.error
   proposalLoading.value = false
 }
@@ -80,11 +106,11 @@ watch(() => props.task.id, loadProposal)
 
 // The impact of approving, first beside the case of a review or staff step. Loaded after the task itself; an answer for a
 // task the reviewer has left meanwhile is dropped.
-const seededImpact = () => props.impact ?? props.initialImpact ?? props.task.impact ?? null
-const impact = ref(seededImpact())
+const seededImpact = (): TaskImpactResponse | null => props.impact ?? props.initialImpact ?? props.task.impact ?? null
+const impact = ref<TaskImpactResponse | null>(seededImpact())
 const impactError = ref('')
 const impactLoading = ref(false)
-const similar = ref(null)
+const similar = ref<HoiDapSimilarResponse | null>(null)
 async function loadImpact() {
   const id = props.task.id
   const seeded = seededImpact()
@@ -102,12 +128,12 @@ async function loadImpact() {
   if (!impactLoading.value) return
   const found = await fetchImpact(props.callApi, { id, mode: mode.value })
   if (props.task.id !== id) return
-  impact.value = found.impact
+  impact.value = found.impact as TaskImpactResponse | null
   impactError.value = found.error
   impactLoading.value = false
   if (!found.impact) return
   const near = await fetchSimilar(props.callApi, id)
-  if (props.task.id === id) similar.value = near
+  if (props.task.id === id) similar.value = near as HoiDapSimilarResponse | null
 }
 onMounted(loadImpact)
 watch(() => [props.task.id, props.impact, props.initialImpact], loadImpact)
@@ -116,17 +142,17 @@ const showImpact = computed(() => impactLoading.value || !!impact.value || !!imp
 const hasAside = computed(() => (isReview.value || isStaff.value) && !!(lienThong.value || verdict.value || linked.value.length || props.task.ai
   || (showImpact.value && !impact.value?.goiY)))
 // The assistant answers about this case while it is open (spec trợ lý theo trang): review and staff steps only.
-const pageCtx = computed(() => ((isReview.value || isStaff.value) && !lienThong.value
-  ? { loai: 'ho-so', id: props.task.id, ten: props.task.details?.find((d) => d.id === 'title')?.value ?? props.task.name } : null))
+const pageCtx = computed<PageContextRef | null>(() => ((isReview.value || isStaff.value) && !lienThong.value
+  ? { loai: 'ho-so', id: props.task.id, ten: props.task.details?.find((d) => d.id === 'title')?.value as string | undefined ?? props.task.name } : null))
 watch(pageCtx, (now, before) => { if (before) roiTrang(before); if (now) datTrang(now) }, { immediate: true })
 onBeforeUnmount(() => { if (pageCtx.value) roiTrang(pageCtx.value) })
 
 // A list of outcomes or recent titles is unreadable in half a card at 390 px.
-const isLong = (field) => String(field.value).length > 60
+const isLong = (field: { value: unknown }) => String(field.value).length > 60
 
 // The AI opinion: a card like the others beside the case for a reviewer. Inside the case card (`inset`, the requester's
 // supplement step) it is a tinted block with the same heading and badge, so there is no card in a card.
-const AiOpinion = (p) => {
+const AiOpinion = (p: { ai: TaskAiOpinion; inset?: boolean }) => {
   const title = 'Trợ lý AI thẩm định'
   const badges = () => [
     h(UiBadge, { tone: toneOf('verdict', p.ai.verdict) }, () => VERDICT_LABEL[p.ai.verdict] ?? p.ai.verdict),
@@ -142,10 +168,10 @@ const AiOpinion = (p) => {
     ...body(),
   ])
 }
-AiOpinion.props = { ai: { type: Object, required: true }, inset: Boolean }
+AiOpinion.props = { ai: { type: Object as PropType<TaskAiOpinion>, required: true }, inset: Boolean }
 // V2: each card beside the case carries a left stripe in the colour of its result.
-const STRIPE = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', current: 'border-l-blue', system: 'border-l-smoke', neutral: 'border-l-smoke' }
-const stripe = (tone) => `border-l-3 ${STRIPE[tone] ?? STRIPE.neutral}`
+const STRIPE: Record<string, string> = { good: 'border-l-green', wait: 'border-l-amber', bad: 'border-l-red', current: 'border-l-blue', system: 'border-l-smoke', neutral: 'border-l-smoke' }
+const stripe = (tone: Tone) => `border-l-3 ${STRIPE[tone] ?? STRIPE.neutral}`
 const decisionField = computed(() => props.task.form.find((f) => f.id === 'decision' && f.writable))
 const canAskBack = computed(() => isReview.value && Boolean(decisionField.value?.enumValues?.some((v) => v.id === 'bo-sung')))
 const approveChoice = computed(() => {
@@ -155,14 +181,14 @@ const approveChoice = computed(() => {
   return ''
 })
 
-const detailOf = (id) => {
+const detailOf = (id: string) => {
   const val = props.task.details?.find((d) => d.id === id)?.value
   return val != null && String(val).trim() && val !== '—' ? String(val).trim() : ''
 }
 const caseTitle = computed(() => detailOf('title') || props.task.title || props.task.name)
 const mat = computed(() => chuoiHeQua(impact.value, caseTitle.value))
 const goiYGon = computed(() => chipNgoaiChuoi(impact.value?.goiY, mat.value))
-const chonMat = ref(null)
+const chonMat = ref<ChuoiMat | null>(null)
 const moAi = ref(false)
 const moDoThi = ref(false)
 const moGanGiong = ref(false)
@@ -172,27 +198,27 @@ watch(() => props.task.id, () => { chonMat.value = null; moAi.value = false; moD
 const khac = computed(() => yeuToKhac(impact.value, mat.value, goiYGon.value?.chips ?? []))
 const nhomKhac = computed(() => groupFactors(khac.value))
 const soKhac = computed(() => khac.value.length + (impact.value?.goiY?.gia ? 1 : 0))
-const levelTone = (level) => (level ? toneOf('impact', level) : 'neutral')
-const levelText = (level) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
-const SIMILAR_TONE = { approved: 'good', rejected: 'bad', pending: 'wait', returned: 'wait', other: 'neutral' }
+const levelTone = (level: string | null | undefined) => (level ? toneOf('impact', level) : 'neutral')
+const levelText = (level: string | null | undefined) => (level ? IMPACT_LABEL[level] : 'Chưa đủ dữ liệu')
+const SIMILAR_TONE: Record<string, Tone> = { approved: 'good', rejected: 'bad', pending: 'wait', returned: 'wait', other: 'neutral' }
 // Only a search by meaning is shown, as the impact panel did and the assistant's page facts expect.
-const ganGiong = computed(() => (similar.value?.search === 'semantic' ? similar.value.items ?? [] : []))
+const ganGiong = computed<SimilarItemView[]>(() => (similar.value?.search === 'semantic' ? similar.value.items as SimilarItemView[] ?? [] : []))
 const doThiCu = computed(() => !!impact.value && (stale(impact.value.syncedAt) || impact.value.syncError))
 const ghiChu = computed(() => [
   impact.value?.summary?.by === 'ai' ? 'AI viết từ các yếu tố của đồ thị; mọi con số đã được đối chiếu.' : 'Gợi ý theo luật, từ các yếu tố của đồ thị.',
   'Mức tác động chỉ để tham khảo, quyết định thuộc về bạn.',
   impact.value?.syncedAt ? `Đồ thị tri thức cập nhật lúc ${dateTime(impact.value.syncedAt)}.` : 'Đồ thị tri thức chưa đồng bộ lần nào.',
 ])
-const linkedOf = (labels, preferName = '') => {
+const linkedOf = (labels: string[], preferName = '') => {
   const cards = props.task.linked ?? []
   const ordered = preferName ? [...cards.filter((c) => c.name === preferName), ...cards.filter((c) => c.name !== preferName)] : cards
   for (const card of ordered) {
-    const f = card.fields?.find((x) => labels.includes(x.label))
+    const f = card.fields?.find((x) => labels.includes(x.label!))
     if (f?.value != null && String(f.value).trim() && f.value !== '—') return String(f.value).trim()
   }
   return ''
 }
-function parseMoney(raw) {
+function parseMoney(raw: unknown) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
   if (typeof raw !== 'string') return null
   const clean = raw.replace(/\./g, '').replace(',', '.').trim()
@@ -209,7 +235,7 @@ const caseSummary = computed(() => {
   return [title, amount, sender, unit].filter(Boolean).join(' · ')
 })
 
-const decisionBox = ref(null)
+const decisionBox = ref<HTMLElement | null>(null)
 const scrollToDecision = () => {
   decisionBox.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
   globalThis.document?.getElementById?.('f-decision')?.focus?.()
@@ -217,7 +243,7 @@ const scrollToDecision = () => {
 
 // The assistant's card filled this task's decision (TheLamGiup.vue): the fields take it, framed so the reviewer sees what was
 // filled; it is sent only by their own Xác nhận, with the assistant's mark kept only while the decision is still the one filled.
-const troLyDien = ref(null)
+const troLyDien = ref<{ decision: string; troLy?: ActionCardLike['troLy'] } | null>(null)
 watch(() => props.task.id, () => { troLyDien.value = null })
 watch([() => props.task.id, dien], ([id, d]) => {
   if (!d || d.taskId !== id || !isReview.value) return
@@ -231,7 +257,7 @@ const daTroLyDien = computed(() => Boolean(troLyDien.value && taskValues.value.d
 const clarify = () => runTask('Đang soạn câu hỏi…', async () => {
   const id = props.task.id
   const snapshot = JSON.stringify(taskValues.value)
-  const { comment } = await props.callApi(`/tasks/${id}/clarification`, { method: 'POST', body: {} })
+  const { comment } = await props.callApi<{ comment: string }>(`/tasks/${id}/clarification`, { method: 'POST', body: {} })
   if (props.task.id !== id) return
   if (JSON.stringify(taskValues.value) !== snapshot) throw new Error('Bạn vừa sửa biểu mẫu. Hãy bấm soạn lại nếu vẫn cần câu hỏi gợi ý.')
   taskValues.value = { ...taskValues.value, decision: 'bo-sung', comment }
@@ -282,13 +308,13 @@ const goStepUp = () => {
 }
 const registerPasskey = () => kc.login({ action: 'webauthn-register-passwordless', redirectUri: globalThis.location.href })
 const post = () => props.callApi(`/tasks/${props.task.id}`, { method: 'POST', body: { values: decisionValues(sentValues(), lienThong.value),
-  ...(daTroLyDien.value && { troLy: troLyDien.value.troLy }) } })
+  ...(daTroLyDien.value && { troLy: troLyDien.value!.troLy }) } })
 
 // Returns false when the page left for Keycloak or a dialog opened: the decision is sent after the way back.
-async function send(afterStepUp) {
+async function send(afterStepUp: boolean) {
   if (props.task.needsPasskey && !afterStepUp) {
-    let registered
-    try { registered = (await props.callApi('/me/passkey')).registered } catch { throw new Error('Chưa kiểm tra được passkey, thử lại sau.') }
+    let registered: boolean
+    try { registered = (await props.callApi<PasskeyStatusResponse>('/me/passkey')).registered } catch { throw new Error('Chưa kiểm tra được passkey, thử lại sau.') }
     if (!registered) { passkeyDialog.value = true; return false }
     if (!tokenFresh(kc.tokenParsed)) { await goStepUp(); return false }
   }
@@ -296,7 +322,7 @@ async function send(afterStepUp) {
     await post()
   } catch (e) {
     // A token aged out: one step-up; a second refusal after it shows the server's message.
-    if (e.status === 401 && e.body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
+    if ((e as ApiError).status === 401 && (e as ApiError).body?.code === 'CAN_XAC_THUC_PASSKEY' && !afterStepUp) { await goStepUp(); return false }
     throw e
   }
   if (props.task.needsPasskey) toast({ title: 'Đã xác nhận bằng passkey' })
@@ -314,14 +340,23 @@ onMounted(() => {
   if (!pending || !tokenFresh(kc.tokenParsed)) return
   // Only this task's writable fields, as short strings; the decision and comment are the ones the person clicked.
   const writable = new Set(props.task.form.filter((f) => f.writable).map((f) => f.id))
-  const kept = Object.fromEntries(Object.entries(pending.values ?? {}).filter(([k, v]) => writable.has(k) && typeof v === 'string' && v.length <= 2000))
-  for (const k of ['decision', 'comment']) if (writable.has(k) && typeof pending[k] === 'string') kept[k] = pending[k]
+  const kept = Object.fromEntries(Object.entries(pending.values ?? {}).filter(([k, v]) => writable.has(k) && typeof v === 'string' && v.length <= 2000)) as Record<string, string>
+  for (const k of ['decision', 'comment'] as const) if (writable.has(k) && typeof pending[k] === 'string') kept[k] = pending[k] as string
   taskValues.value = { ...taskValues.value, ...kept }
   runTask('Đang lưu…', () => send(true))
 })
 
-const download = (key) => runTask('Đang tải…', async () => {
-  openBlob(await props.callApi(fileUrl(key, props.task.id)))
+const upload = (event: Event, id: string) => runTask('Đang tải tệp…', async () => {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  target.value = ''
+  if (!file) return
+  const { key } = await props.callApi<UploadFileResponse>('/files', { method: 'POST', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURI(file.name) } })
+  taskValues.value = { ...taskValues.value, [id]: key }
+})
+
+const download = (key: string) => runTask('Đang tải…', async () => {
+  openBlob(await props.callApi<Blob>(fileUrl(key, props.task.id)))
 })
 </script>
 
@@ -344,7 +379,7 @@ const download = (key) => runTask('Đang tải…', async () => {
         </div>
         <div v-if="moDoThi && impact?.graph" id="goi-y-do-thi"><MiniGraph :graph="impact.graph" :lit="[...lit(chonMat ? { path: chonMat.canCu, related: chonMat.related } : null)]" /></div>
         <div v-if="moKhac && soKhac" id="goi-y-yeu-to-khac" class="flex flex-col gap-3">
-          <GiaDiem v-if="impact.goiY?.gia" :gia="impact.goiY.gia" />
+          <GiaDiem v-if="(impact as TaskImpactResponse).goiY?.gia" :gia="(impact as TaskImpactResponse).goiY!.gia as GoiYGia" />
           <div v-for="g in nhomKhac" :key="g.dimension" class="flex flex-col gap-1.5">
             <h4 v-if="nhomKhac.length > 1" class="text-small font-medium">{{ g.title }}</h4>
             <ul class="flex flex-col gap-1.5">
@@ -364,7 +399,7 @@ const download = (key) => runTask('Đang tải…', async () => {
             <span class="text-fog">giống {{ Math.round(s.similarity * 100) }}%</span>
           </li>
         </ul>
-        <p v-if="doThiCu" class="text-micro text-amber">Đồ thị tri thức có thể chưa mới{{ impact.syncError ? ' (lần đồng bộ gần nhất bị lỗi)' : '' }}.</p>
+        <p v-if="doThiCu" class="text-micro text-amber">Đồ thị tri thức có thể chưa mới{{ (impact as TaskImpactResponse).syncError ? ' (lần đồng bộ gần nhất bị lỗi)' : '' }}.</p>
       </template>
       <template v-if="impact" #nut>
         <template v-if="isReview && !task.ownRequest"><UiButton v-for="b in goiYButtons" :key="b.key" :variant="b.variant" :disabled="!!busy" @click="b.act">{{ b.label }}</UiButton></template>
@@ -389,7 +424,7 @@ const download = (key) => runTask('Đang tải…', async () => {
             <div v-for="d in task.details" :key="d.id" class="flex min-w-0 items-baseline gap-1.5" :class="isLong(d) && 'basis-full'">
               <dt class="shrink-0 text-small text-fog">{{ d.name }}</dt>
               <dd class="font-medium wrap-anywhere">
-                <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value)">{{ d.value.split('/').pop() }}</UiButton>
+                <UiButton v-if="d.id === 'attachment'" variant="link" @click="download(d.value as string)">{{ (d.value as string).split('/').pop() }}</UiButton>
                 <DeviceValue v-else-if="d.device" :kind="d.device" :value="String(d.value ?? '')" :task="task.id" />
                 <template v-else>{{ d.value }}</template>
               </dd>
@@ -439,7 +474,7 @@ const download = (key) => runTask('Đang tải…', async () => {
           </div>
           <UiAlert v-if="task.ownRequest" id="tu-duyet-bi-chan" tone="wait">Bạn là {{ t('nguoiGui') }} {{ t('hoSo') }} này nên không tự duyệt được. Người khác trong nhóm sẽ duyệt.</UiAlert>
           <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">✦ Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
-          <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" :disabled="task.ownRequest || undefined" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" :task="task.id" /></fieldset>
+          <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" :disabled="task.ownRequest || undefined" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" :task="task.id" @upload="upload" /></fieldset>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>

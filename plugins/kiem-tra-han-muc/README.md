@@ -18,5 +18,5 @@ So số tiền đề nghị chi với hạn mức còn lại mà quy trình đư
 ## Chạy thử
 
 ```
-node scripts/plugin-thu.mjs plugins/kiem-tra-han-muc/plugin.json --input '{"soTienDeNghi":3000000,"hanMucConLai":10000000}'
+node scripts/plugin-thu.mts plugins/kiem-tra-han-muc/plugin.json --input '{"soTienDeNghi":3000000,"hanMucConLai":10000000}'
 ```
