@@ -21,6 +21,16 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Docker%20Compose-v2.20%2B-2496ED?logo=docker&logoColor=white" alt="Docker Compose v2.20+"/>
+  <img src="https://img.shields.io/badge/Node.js-22.18%2B-5FA04E?logo=nodedotjs&logoColor=white" alt="Node.js 22.18+"/>
+  <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17 + pgvector"/>
+  <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d?logo=keycloak" alt="Keycloak 26"/>
+  <img src="https://img.shields.io/badge/Flowable-7.1-4d4d4d" alt="Flowable 7.1"/>
+  <img src="https://img.shields.io/badge/Ollama-qwen3%3A4b-000000?logo=ollama" alt="Ollama qwen3:4b"/>
+</p>
+
+<p align="center">
   <a href="https://placetflow.hutech.online:8443"><b>Live Demo</b></a> ·
   <a href="#for-the-judges">For the Judges</a> ·
   <a href="#quick-start">Quick Start</a> ·
@@ -53,14 +63,13 @@ The AI prepares, people decide: the assistant never submits, approves or changes
 3. **Self-host with Docker:** see [Quick Start](#quick-start).
 4. **Check against the official rubric:** [Judging Guide](docs/guides/JUDGING_GUIDE.md) · AI measurements in [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · what is not done yet in [Known Limitations](#known-limitations).
 
+## Screenshots
+
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Department head reviewing a procurement request with the assistant's suggestions and the budget impact panel"/>
   <br/>
   <sub>A department head opens a request: the assistant's suggestions on top, budget impact on the right</sub>
 </p>
-
-<details>
-<summary><b>More screenshots (4 key workspaces)</b></summary>
 
 <table>
   <tr>
@@ -73,19 +82,20 @@ The AI prepares, people decide: the assistant never submits, approves or changes
   </tr>
 </table>
 
-</details>
-
 <details>
 <summary><b>Table of Contents</b></summary>
 
 - [For the Judges](#for-the-judges)
+- [Screenshots](#screenshots)
 - [DX-OS Map & Plug/Unplug Extension](#dx-os-map--plugunplug-extension)
 - [Quick Start](#quick-start)
 - [Architecture & Tech Stack](#architecture--tech-stack)
 - [Repository Layout & Common Commands](#repository-layout--common-commands)
 - [AI Models](#ai-models)
 - [Known Limitations](#known-limitations)
-- [Documentation, Roadmap & License](#documentation-roadmap--license)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
 
 </details>
 
@@ -201,17 +211,45 @@ What PlacetFlow does not do yet, or has not tested, stated plainly:
 
 Next steps: [ROADMAP.md](ROADMAP.md).
 
-## Documentation, Roadmap & License
+## Documentation
 
-Full index: [docs/README.md](docs/README.md) · Web portal: [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/).
+Searchable docs portal: **<https://giabuh.github.io/PlacetFlow/>**, built from `docs/` with VitePress (Vietnamese first). Full index by reader: [docs/README.md](docs/README.md).
 
-| Document | Contents |
+| Start from | Contents |
 |---|---|
-| [Judging Guide](docs/guides/JUDGING_GUIDE.md) | OLP 2026 rubric mapping, quick start, test commands |
-| [Quick Walkthrough](docs/DEMO_SCRIPT.md) | End-to-end procurement flow and fallback paths |
-| [Architecture](docs/ARCHITECTURE.md) & [ADRs](docs/adr/) | Token flows, Black Box, EKG, out-of-process plugins |
-| [User Guide](docs/USER_GUIDE.md) & [Plugin Guide](docs/guides/VIET_PLUGIN.md) | Role guides and plugin development contract |
-| [API Reference](docs/API_REFERENCE.md) & [Clean Deploy](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | BFF routes, `--sach` install, and HTTPS |
+| [Judging Guide](docs/guides/JUDGING_GUIDE.md) | Mapping to the official rubric, quick start, test commands |
+| [Quick Walkthrough](docs/DEMO_SCRIPT.md) | One procurement flow from submission to QR verification |
+| [Architecture](docs/ARCHITECTURE.md) | Token flows, decision log, EKG graph, out-of-process plugins, the brief's four principles |
+| [Architecture decisions (ADR)](docs/adr/) | Why Keycloak, APISIX, Flowable, Ollama, JSON-LD and the other choices |
+| [User Guide](docs/USER_GUIDE.md) | Per role: employee, department head, director, administrator |
+| [Plugin Guide](docs/guides/VIET_PLUGIN.md) | Out-of-process plugin contract, Ed25519 signing |
+| [API Reference](docs/API_REFERENCE.md) | BFF routes |
+| [Deploy for an organization](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Clean `--sach` install, domain and HTTPS |
+| [AI models and measurements](docs/AI_EVALUATION.md) | Model choice, what leaves the server, evaluation runs |
+| [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | Next steps and change history |
 
-- **Community, Roadmap & Security:** [Issues](https://github.com/giabuh/PlacetFlow/issues) · [ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md).
-- **License:** **[Apache License 2.0](LICENSE)**, compliant with **[REUSE 3.3](REUSE.toml)** ([LICENSES/](LICENSES/)). Third-party notices: `CC-BY-4.0` (`CODE_OF_CONDUCT.md`), `OFL-1.1` (Inter / Be Vietnam Pro fonts), `ISC` (Lucide icons). Dependencies & container images: [NOTICE](NOTICE) · [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+## Contributing
+
+- Report bugs and request features in [Issues](https://github.com/giabuh/PlacetFlow/issues/new/choose), with templates.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- Report security issues as described in [SECURITY.md](SECURITY.md), not in public Issues.
+
+## License
+
+<details>
+<summary><b>Source code under the Apache License 2.0. Click for the licenses of components, AI models, fonts and icons.</b></summary>
+
+- **The team's code:** [Apache License 2.0](LICENSE), compliant with [REUSE 3.3](REUSE.toml); each license text is in [LICENSES/](LICENSES/).
+- **Tier 1 components** (official Docker images, upstream code unmodified): Keycloak, Apache APISIX, Flowable, SeaweedFS, Node-RED (Apache-2.0); PostgREST (MIT); PostgreSQL (PostgreSQL License).
+- **AI models:** Ollama (MIT) runs `qwen3:4b-instruct` (Apache-2.0). The optional embedding model `embeddinggemma` is under the Gemma terms, see [Known Limitations](#known-limitations).
+- **Third-party content:** `CC-BY-4.0` ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)), `OFL-1.1` (Inter, Be Vietnam Pro fonts), `ISC` (Lucide icons).
+- **npm packages and Docker images**, with versions and licenses: [NOTICE](NOTICE) · [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) (generated, checked in CI).
+
+</details>
+
+<div align="center">
+  <br/>
+  <img src="docs/brand/logo.svg" alt="" width="32"/>
+  <p><b>Every spending approval has its evidence.</b></p>
+  <p><a href="https://github.com/giabuh/PlacetFlow/issues/new/choose">Report a bug</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Back to top</a></p>
+</div>

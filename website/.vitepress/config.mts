@@ -99,7 +99,7 @@ export default defineConfig({
           { text: 'Tài liệu API (BFF)', link: '/API_REFERENCE' },
           { text: 'Hệ thống giao diện', link: '/design/DESIGN_SYSTEM' },
           { text: 'Quy ước mã nguồn', link: '/CODE_STYLE_GUIDE' },
-          { text: 'Giấy phép bên thứ ba', link: '/THIRD_PARTY_LICENSES' },
+          { text: 'Giấy phép bên thứ ba', link: '/THIRD_PARTY_NOTICES' },
         ],
       },
       {

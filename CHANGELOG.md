@@ -5,6 +5,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/THIRD_PARTY_LICENSES.md` đổi tên thành `docs/THIRD_PARTY_NOTICES.md`: GitHub không còn hiện hai thẻ "License" trên trang kho.
+- README: banner, mục "Dành cho giám khảo", "Ảnh màn hình" mở sẵn, "Giới hạn đã biết", phần cuối tách thành Tài liệu, Đóng góp, Giấy phép.
+
 ### Fixed
 
 - **Định dạng tệp xuất bản sao số JSON-LD / NGSI-LD (`ban-sao-routes.ts`, `api.mock.ts`).** Xuất JSON có xuống dòng và thụt lề 2 khoảng trắng (`JSON.stringify(doc, null, 2)`) thay vì dồn 1 dòng duy nhất, giúp đọc trực tiếp dễ dàng trong trình soạn thảo.

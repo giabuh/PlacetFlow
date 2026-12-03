@@ -21,6 +21,16 @@
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Docker%20Compose-v2.20%2B-2496ED?logo=docker&logoColor=white" alt="Docker Compose v2.20+"/>
+  <img src="https://img.shields.io/badge/Node.js-22.18%2B-5FA04E?logo=nodedotjs&logoColor=white" alt="Node.js 22.18+"/>
+  <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17 + pgvector"/>
+  <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d?logo=keycloak" alt="Keycloak 26"/>
+  <img src="https://img.shields.io/badge/Flowable-7.1-4d4d4d" alt="Flowable 7.1"/>
+  <img src="https://img.shields.io/badge/Ollama-qwen3%3A4b-000000?logo=ollama" alt="Ollama qwen3:4b"/>
+</p>
+
+<p align="center">
   <a href="https://placetflow.hutech.online:8443"><b>Dùng thử trực tuyến</b></a> ·
   <a href="#dành-cho-giám-khảo">Dành cho giám khảo</a> ·
   <a href="#chạy-nhanh">Chạy nhanh</a> ·
@@ -53,14 +63,13 @@ AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, kh
 3. **Tự cài bằng Docker:** mục [Chạy nhanh](#chạy-nhanh).
 4. **Đối chiếu với bảng điểm của BTC:** [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) · số đo AI ở [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · việc chưa làm ở [Giới hạn đã biết](#giới-hạn-đã-biết).
 
+## Ảnh màn hình
+
 <p align="center">
   <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm gợi ý của trợ lý và bảng tác động ngân sách"/>
   <br/>
   <sub>Trưởng phòng mở một đề nghị: gợi ý của trợ lý ở trên, tác động ngân sách ở bên phải</sub>
 </p>
-
-<details>
-<summary><b>Xem thêm 4 màn hình chính</b></summary>
 
 <table>
   <tr>
@@ -73,19 +82,20 @@ AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, kh
   </tr>
 </table>
 
-</details>
-
 <details>
 <summary><b>Mục lục</b></summary>
 
 - [Dành cho giám khảo](#dành-cho-giám-khảo)
+- [Ảnh màn hình](#ảnh-màn-hình)
 - [Bản đồ DX-OS & Plugin cắm/rút](#bản-đồ-dx-os--plugin-cắmrút)
 - [Chạy nhanh](#chạy-nhanh)
 - [Kiến trúc & Công nghệ](#kiến-trúc--công-nghệ)
 - [Cấu trúc thư mục & Lệnh thường dùng](#cấu-trúc-thư-mục--lệnh-thường-dùng)
 - [Mô hình AI](#mô-hình-ai)
 - [Giới hạn đã biết](#giới-hạn-đã-biết)
-- [Tài liệu, Đóng góp & Giấy phép](#tài-liệu-đóng-góp--giấy-phép)
+- [Tài liệu](#tài-liệu)
+- [Đóng góp](#đóng-góp)
+- [Giấy phép](#giấy-phép)
 
 </details>
 
@@ -203,17 +213,45 @@ Những việc PlacetFlow chưa làm được hoặc chưa kiểm, nêu thẳng 
 
 Hướng đi tiếp: [ROADMAP.md](ROADMAP.md).
 
-## Tài liệu, Đóng góp & Giấy phép
+## Tài liệu
 
-Mục lục đầy đủ: [docs/README.md](docs/README.md).
+Trang tài liệu có ô tìm kiếm: **<https://giabuh.github.io/PlacetFlow/>**, dựng từ `docs/` bằng VitePress. Mục lục đầy đủ theo người đọc: [docs/README.md](docs/README.md).
 
-| Tài liệu | Nội dung |
+| Bắt đầu từ | Nội dung |
 |---|---|
-| [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Bảng điểm BTC, chạy nhanh, kiểm thử |
+| [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Đối chiếu bảng điểm BTC, chạy nhanh, lệnh kiểm thử |
 | [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md) | Đi trọn một luồng mua sắm từ gửi đến đối chiếu QR |
-| [Kiến trúc](docs/ARCHITECTURE.md) & [ADR](docs/adr/) | Luồng token, Hộp đen, EKG, plugin ngoài lõi |
-| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) & [Viết plugin](docs/guides/VIET_PLUGIN.md) | Vai trò người dùng và phát triển plugin |
-| [Tài liệu API](docs/API_REFERENCE.md) & [Triển khai sạch](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Route BFF, cài `--sach` và HTTPS |
+| [Kiến trúc](docs/ARCHITECTURE.md) | Luồng token, Hộp đen, đồ thị EKG, plugin ngoài lõi, bốn nguyên lý của đề |
+| [Quyết định kiến trúc (ADR)](docs/adr/) | Vì sao chọn Keycloak, APISIX, Flowable, Ollama, JSON-LD và các lựa chọn khác |
+| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) | Từng vai: nhân viên, trưởng phòng, giám đốc, quản trị |
+| [Viết plugin](docs/guides/VIET_PLUGIN.md) | Hợp đồng plugin ngoài lõi, ký số Ed25519 |
+| [Tài liệu API](docs/API_REFERENCE.md) | Các route của BFF |
+| [Triển khai cho tổ chức](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Cài sạch `--sach`, tên miền và HTTPS |
+| [Mô hình AI và kết quả đo](docs/AI_EVALUATION.md) | Chọn model, dữ liệu nào rời máy chủ, các lần đo |
+| [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | Hướng đi tiếp và lịch sử thay đổi |
 
-- **Đóng góp, Lộ trình & Bảo mật:** [Issues](https://github.com/giabuh/PlacetFlow/issues) · [ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md).
-- **Giấy phép:** **[Apache License 2.0](LICENSE)**, tuân thủ **[REUSE 3.3](REUSE.toml)** ([LICENSES/](LICENSES/)). Phần chép ngoài: `CC-BY-4.0` (`CODE_OF_CONDUCT.md`), `OFL-1.1` (font Inter / Be Vietnam Pro), `ISC` (icon Lucide). Thư viện & image Docker: [NOTICE](NOTICE) · [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+## Đóng góp
+
+- Báo lỗi và đề xuất tính năng ở [Issues](https://github.com/giabuh/PlacetFlow/issues/new/choose), có sẵn mẫu.
+- Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi pull request, và theo [Quy tắc ứng xử](CODE_OF_CONDUCT.md).
+- Báo lỗ hổng bảo mật theo [SECURITY.md](SECURITY.md), không đăng chi tiết khai thác trong Issues thường.
+
+## Giấy phép
+
+<details>
+<summary><b>Mã nguồn theo Apache License 2.0. Bấm để xem giấy phép của thành phần, mô hình AI, font và icon.</b></summary>
+
+- **Mã nguồn của đội:** [Apache License 2.0](LICENSE), tuân thủ [REUSE 3.3](REUSE.toml); văn bản từng giấy phép ở [LICENSES/](LICENSES/).
+- **Thành phần Tầng 1** (dùng qua image Docker chính thức, không sửa mã thượng nguồn): Keycloak, Apache APISIX, Flowable, SeaweedFS, Node-RED (Apache-2.0); PostgREST (MIT); PostgreSQL (PostgreSQL License).
+- **Mô hình AI:** Ollama (MIT) chạy `qwen3:4b-instruct` (Apache-2.0). Mô hình nhúng tùy chọn `embeddinggemma` theo điều khoản Gemma, xem [Giới hạn đã biết](#giới-hạn-đã-biết).
+- **Phần chép ngoài:** `CC-BY-4.0` ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)), `OFL-1.1` (font Inter, Be Vietnam Pro), `ISC` (icon Lucide).
+- **Thư viện npm và image Docker**, kèm phiên bản và giấy phép: [NOTICE](NOTICE) · [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) (sinh tự động, CI kiểm).
+
+</details>
+
+<div align="center">
+  <br/>
+  <img src="docs/brand/logo.svg" alt="" width="32"/>
+  <p><b>Mỗi chữ ký duyệt chi đều có căn cứ.</b></p>
+  <p><a href="https://github.com/giabuh/PlacetFlow/issues/new/choose">Báo lỗi</a> · <a href="CONTRIBUTING.md">Đóng góp</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Lên đầu trang</a></p>
+</div>
