@@ -1,10 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<p align="center">
-  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: mỗi chữ ký duyệt chi đều có căn cứ. Trước khi ký, trợ lý chỉ ra giá cao bất thường và ngân sách sắp cạn; sau khi ký, hộp đen kiểm được bằng mã băm SHA-256"/></a>
-</p>
+<p align="center"><img src="docs/brand/logo.svg" width="96" alt="Logo PlacetFlow"/></p>
+
+<h1 align="center">PlacetFlow</h1>
 
 <p align="center">
   🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
+</p>
+
+<p align="center"><b>Mỗi chữ ký duyệt chi đều có căn cứ.</b></p>
+
+<p align="center">
+  Lớp duyệt chi nguồn mở cho doanh nghiệp nhỏ: người duyệt xem trước tác động ngân sách và tiền lệ của một đề nghị,<br/>rồi căn cứ tại thời điểm quyết định được niêm phong để kiểm lại về sau.
 </p>
 
 <p align="center">
@@ -20,6 +26,10 @@
   <a href="#chạy-nhanh">Chạy nhanh</a> ·
   <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
   <a href="#giới-hạn-đã-biết">Giới hạn đã biết</a>
+</p>
+
+<p align="center">
+  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: mỗi chữ ký duyệt chi đều có căn cứ. Trước khi ký, trợ lý chỉ ra giá cao bất thường và ngân sách sắp cạn; sau khi ký, hộp đen kiểm được bằng mã băm SHA-256"/></a>
 </p>
 
 Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (DX-OS Open-Core)*.

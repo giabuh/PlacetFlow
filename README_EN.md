@@ -1,10 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<p align="center">
-  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: every spending approval has its evidence. Before signing, the assistant flags an unusual price and a nearly spent budget; after signing, the decision log is checkable by SHA-256 hash"/></a>
-</p>
+<p align="center"><img src="docs/brand/logo.svg" width="96" alt="PlacetFlow Logo"/></p>
+
+<h1 align="center">PlacetFlow</h1>
 
 <p align="center">
   🇻🇳 <a href="./README.md">Tiếng Việt</a> · 🇬🇧 <b>English</b>
+</p>
+
+<p align="center"><b>Every spending approval has its evidence.</b></p>
+
+<p align="center">
+  An open-source approval layer for small companies: approvers preview the budget impact and precedents of a request,<br/>and the evidence at the moment of decision is sealed so it can be checked later.
 </p>
 
 <p align="center">
@@ -20,6 +26,10 @@
   <a href="#quick-start">Quick Start</a> ·
   <a href="https://giabuh.github.io/PlacetFlow/">Docs Portal</a> ·
   <a href="#known-limitations">Known Limitations</a>
+</p>
+
+<p align="center">
+  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: every spending approval has its evidence. Before signing, the assistant flags an unusual price and a nearly spent budget; after signing, the decision log is checkable by SHA-256 hash"/></a>
 </p>
 
 Entry for the **Vietnam Open Source Software Olympiad (OLP PMNM) 2026** — *Building a Digital Transformation Operating System with Open-Core Technologies (DX-OS Open-Core)*.
