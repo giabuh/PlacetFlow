@@ -7,10 +7,10 @@
   🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
 </p>
 
-<p align="center"><b>Mỗi chữ ký duyệt chi đều có căn cứ.</b></p>
+<p align="center"><b>Nền tảng chuyển đổi số lõi nguồn mở.</b></p>
 
 <p align="center">
-  Lớp duyệt chi nguồn mở cho doanh nghiệp nhỏ: người duyệt xem trước tác động ngân sách và tiền lệ của một đề nghị,<br/>rồi căn cứ tại thời điểm quyết định được niêm phong để kiểm lại về sau.
+  Kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ, dữ liệu liên thông qua đồ thị tri thức doanh nghiệp (EKG),<br/>quyết định có căn cứ và lưu giữ bằng chứng kiểm chứng được.
 </p>
 
 <p align="center">
@@ -39,12 +39,17 @@
 </p>
 
 <p align="center">
-  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: mỗi chữ ký duyệt chi đều có căn cứ. Trước khi ký, trợ lý chỉ ra giá cao bất thường và ngân sách sắp cạn; sau khi ký, hộp đen kiểm được bằng mã băm SHA-256"/></a>
+  <a href="https://placetflow.hutech.online:8443">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png"/>
+      <img src="docs/brand/banner.png" alt="PlacetFlow, nền tảng chuyển đổi số lõi nguồn mở: từ vận hành thủ công đến vận hành số, có căn cứ từng bước. Một dòng quy trình đi qua đồ thị tri thức doanh nghiệp (quy chế, ngân sách, phòng ban, nhà cung cấp, thiết bị IT/OT) và kết thúc ở dấu niêm phong PLACET kiểm chứng được bằng SHA-256"/>
+    </picture>
+  </a>
 </p>
 
 Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (DX-OS Open-Core)*.
 
-Doanh nghiệp nhỏ duyệt chi qua chat, email và chữ ký tay; mỗi phòng giữ dữ liệu ở một phần mềm riêng, nên người ký thường không thấy đủ căn cứ. PlacetFlow đặt một lớp duyệt chi lên trên các phần mềm đang có, không bắt bỏ chúng.
+Doanh nghiệp nhỏ duyệt chi qua chat, email và chữ ký tay; mỗi phòng giữ dữ liệu ở một phần mềm riêng, nên người ký thường không thấy đủ căn cứ. PlacetFlow là một lõi DX-OS đặt lên trên các phần mềm đang có, không bắt bỏ chúng: quy trình, dữ liệu liên thông và bằng chứng nằm chung một nền. Bộ mẫu đi kèm là duyệt chi cho doanh nghiệp nhỏ; đổi sang ngành khác là đổi gói dữ liệu, không đổi mã.
 
 <table>
   <tr>
@@ -263,6 +268,6 @@ Trang tài liệu có ô tìm kiếm: **<https://giabuh.github.io/PlacetFlow/>**
 <div align="center">
   <br/>
   <img src="docs/brand/logo.svg" alt="" width="32"/>
-  <p><b>Mỗi chữ ký duyệt chi đều có căn cứ.</b></p>
+  <p><b>Nền tảng chuyển đổi số lõi nguồn mở.</b></p>
   <p><a href="https://github.com/giabuh/PlacetFlow/issues/new/choose">Báo lỗi</a> · <a href="CONTRIBUTING.md">Đóng góp</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Lên đầu trang</a></p>
 </div>

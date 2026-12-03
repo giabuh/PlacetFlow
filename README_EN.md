@@ -7,10 +7,10 @@
   🇻🇳 <a href="./README.md">Tiếng Việt</a> · 🇬🇧 <b>English</b>
 </p>
 
-<p align="center"><b>Every spending approval has its evidence.</b></p>
+<p align="center"><b>Open-source core platform for digital transformation.</b></p>
 
 <p align="center">
-  An open-source approval layer for small companies: approvers preview the budget impact and precedents of a request,<br/>and the evidence at the moment of decision is sealed so it can be checked later.
+  Build and digitise processes around how your organization works, link data through an enterprise knowledge graph (EKG),<br/>and make decisions that are grounded, with evidence anyone can verify.
 </p>
 
 <p align="center">
@@ -39,12 +39,17 @@
 </p>
 
 <p align="center">
-  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: every spending approval has its evidence. Before signing, the assistant flags an unusual price and a nearly spent budget; after signing, the decision log is checkable by SHA-256 hash"/></a>
+  <a href="https://placetflow.hutech.online:8443">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png"/>
+      <img src="docs/brand/banner.png" alt="PlacetFlow, an open-source core platform for digital transformation: from manual work to digital operations, grounded at every step. A process flow runs through the enterprise knowledge graph (policies, budgets, departments, vendors, IT/OT devices) and ends in a PLACET seal verifiable by SHA-256"/>
+    </picture>
+  </a>
 </p>
 
 Entry for the **Vietnam Open Source Software Olympiad (OLP PMNM) 2026** — *Building a Digital Transformation Operating System with Open-Core Technologies (DX-OS Open-Core)*.
 
-Small companies approve spending over chat, email and hand signatures; each department keeps its data in its own software, so the person signing rarely sees the full picture. PlacetFlow adds an approval layer on top of the software a company already runs, without replacing it.
+Small companies approve spending over chat, email and hand signatures; each department keeps its data in its own software, so the person signing rarely sees the full picture. PlacetFlow is a DX-OS core that sits on top of the software a company already runs, without replacing it: processes, linked data and evidence share one base. The bundled sample pack is spending approval for small companies; moving to another sector means swapping the data pack, not the code.
 
 <table>
   <tr>
@@ -262,6 +267,6 @@ Searchable docs portal: **<https://giabuh.github.io/PlacetFlow/>**, built from `
 <div align="center">
   <br/>
   <img src="docs/brand/logo.svg" alt="" width="32"/>
-  <p><b>Every spending approval has its evidence.</b></p>
+  <p><b>Open-source core platform for digital transformation.</b></p>
   <p><a href="https://github.com/giabuh/PlacetFlow/issues/new/choose">Report a bug</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Back to top</a></p>
 </div>
