@@ -33,13 +33,13 @@ services:
     restart: on-failure
     depends_on: [ollama]
 
-  # The embedding model for semantic search (~620 MB), with --profile ollama or embed (COMPOSE_PROFILES=embed keeps chat on Claude).
+  # The embedding model for semantic search (bge-m3, MIT, ~1.2 GB), with --profile ollama or embed (COMPOSE_PROFILES=embed keeps chat on Claude).
   ollama-pull-embed:
     profiles: ["ollama", "embed"]
     image: ollama/ollama:0.12.6
     environment:
       OLLAMA_HOST: ollama:11434
-    command: ["pull", "${EMBED_MODEL:-embeddinggemma}"]
+    command: ["pull", "${EMBED_MODEL:-bge-m3}"]
     restart: on-failure
     depends_on: [ollama]
 
