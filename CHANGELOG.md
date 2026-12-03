@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [2.0.4] - 2026-12-03
+
+### Changed
+
+- **Trang giới thiệu (landing):** cuộn liền mạch theo từng mục (thanh tiến độ, mục đang xem trên thanh điều hướng, khung **Xem sản phẩm** ghim khi cuộn và cắt phóng đúng vùng đang nói); hàng số liệu đầu trang chỉ còn số thật; mục Kiến trúc khớp 2.0.3 (câu hỏi "Chọn bản cài" của `scripts/up.sh`, phần bật thêm `bge-m3`, ClamAV, DuckDB, Node-RED). Tôn trọng `prefers-reduced-motion`. (#231)
+- **README:** banner nền tảng mới, có bản sáng và bản tối đổi theo giao diện GitHub của người xem; câu giới thiệu viết lại theo phần About của kho; logo PlacetFlow trong con dấu của banner. (#232, #235)
+- **Khung vẽ, hộp thoại Biểu mẫu người gửi:** bố cục 3 cột, biểu tượng SVG thay cho emoji, nút gạt Bắt buộc, tờ xem trước có chỉ mục và khung mô phỏng cho ô thiết bị (`FormBuilder.vue`, `FieldPreview.vue`, `FieldKindIcon.vue`). (#233)
+
+### Fixed
+
+- **`docs/PROBLEM.md`:** số liệu khảo sát chuyển đổi số dẫn đúng theo bài gốc (tên rào cản, năm báo cáo, đơn vị và cỡ mẫu khảo sát). (#234)
+
 ## [2.0.3] - 2026-12-03
 
 ### Added
@@ -443,7 +455,8 @@
 
 - `/workflow` và `/workflow-jobs` chỉ nhận token của dịch vụ nền tảng `dxos-bff`; người dùng không gọi thẳng Flowable được.
 
-[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.3...HEAD
+[Unreleased]: https://github.com/giabuh/PlacetFlow/compare/v2.0.4...HEAD
+[2.0.4]: https://github.com/giabuh/PlacetFlow/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/giabuh/PlacetFlow/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/giabuh/PlacetFlow/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/giabuh/PlacetFlow/compare/v1.1.1...v2.0.1
