@@ -7,38 +7,69 @@
   🇻🇳 <a href="./README.md">Tiếng Việt</a> · 🇬🇧 <b>English</b>
 </p>
 
+<p align="center"><b>Every spending approval has its evidence.</b></p>
+
 <p align="center">
-  PlacetFlow shows approvers the budget impact and precedents of a request before they sign, then seals the exact evidence at the moment they decide.
+  An open-source approval layer for small companies: approvers preview the budget impact and precedents of a request,<br/>and the evidence at the moment of decision is sealed so it can be checked later.
 </p>
 
 <p align="center">
-  <a href="https://placetflow.hutech.online:8443">Live Demo</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="https://giabuh.github.io/PlacetFlow/">Docs Portal</a> ·
-  <a href="./docs/guides/JUDGING_GUIDE.md">Judging Guide</a> ·
-  <a href="https://github.com/giabuh/PlacetFlow/issues/new?template=bug_report.yml">Report Bug</a>
-</p>
-
-<p align="center">
+  <a href="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml"><img src="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml/badge.svg" alt="CI status"/></a>
+  <a href="https://github.com/giabuh/PlacetFlow/releases"><img src="https://img.shields.io/github/v/release/giabuh/PlacetFlow" alt="Latest release"/></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"/></a>
   <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE 3.3"/></a>
-  <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d" alt="Keycloak 26"/>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Docker%20Compose-v2.20%2B-2496ED?logo=docker&logoColor=white" alt="Docker Compose v2.20+"/>
+  <img src="https://img.shields.io/badge/Node.js-22.18%2B-5FA04E?logo=nodedotjs&logoColor=white" alt="Node.js 22.18+"/>
+  <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3"/>
+  <img src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17 + pgvector"/>
+  <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d?logo=keycloak" alt="Keycloak 26"/>
   <img src="https://img.shields.io/badge/Flowable-7.1-4d4d4d" alt="Flowable 7.1"/>
-  <img src="https://img.shields.io/badge/Vue-3-42b883" alt="Vue 3"/>
+  <img src="https://img.shields.io/badge/Ollama-qwen3%3A4b-000000?logo=ollama" alt="Ollama qwen3:4b"/>
+</p>
+
+<p align="center">
+  <a href="https://placetflow.hutech.online:8443"><b>Live Demo</b></a> ·
+  <a href="#for-the-judges">For the Judges</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="https://giabuh.github.io/PlacetFlow/">Docs Portal</a> ·
+  <a href="#known-limitations">Known Limitations</a>
+</p>
+
+<p align="center">
+  <a href="https://placetflow.hutech.online:8443"><img src="docs/brand/banner.png" alt="PlacetFlow: every spending approval has its evidence. Before signing, the assistant flags an unusual price and a nearly spent budget; after signing, the decision log is checkable by SHA-256 hash"/></a>
 </p>
 
 Entry for the **Vietnam Open Source Software Olympiad (OLP PMNM) 2026** — *Building a Digital Transformation Operating System with Open-Core Technologies (DX-OS Open-Core)*.
 
-- **Live sandbox:** [https://placetflow.hutech.online:8443](https://placetflow.hutech.online:8443) · **Documentation site:** [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/) *(Vietnamese primary docs, self-host locally with 1 Docker command below)*.
+Small companies approve spending over chat, email and hand signatures; each department keeps its data in its own software, so the person signing rarely sees the full picture. PlacetFlow adds an approval layer on top of the software a company already runs, without replacing it.
+
+<table>
+  <tr>
+    <td width="33%" valign="top"><b>01 · See before you sign</b><br/><br/>The assistant checks the price against past purchases, the budget left and vendor links across departments. Every figure is computed by the database; click it to see the source.</td>
+    <td width="33%" valign="top"><b>02 · Lock the evidence after signing</b><br/><br/>Each decision goes into a SHA-256 hash-chained decision log. Issued documents carry a QR code anyone can scan to verify; changing one byte is detected.</td>
+    <td width="33%" valign="top"><b>03 · Connect department data</b><br/><br/>Data from each department's spreadsheets or software is mapped into one organization graph with its provenance. When two departments disagree, a change ticket goes to the data owner instead of overwriting.</td>
+  </tr>
+</table>
+
+The AI prepares, people decide: the assistant never submits, approves or changes a process on its own.
+
+## For the Judges
+
+1. **Open the live instance:** <https://placetflow.hutech.online:8443>. Test accounts and the password are sent with the contest submission email.
+2. **Take the 5-minute tour:** an employee submits a procurement request → the department head reads the assistant's suggestions and *Impact if approved*, then decides → the director opens the *Decision Log* and scans the QR code on an issued document. Step by step in the [quick tour](docs/DEMO_SCRIPT.md) (Vietnamese).
+3. **Self-host with Docker:** see [Quick Start](#quick-start).
+4. **Check against the official rubric:** [Judging Guide](docs/guides/JUDGING_GUIDE.md) · AI measurements in [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · what is not done yet in [Known Limitations](#known-limitations).
+
+## Screenshots
 
 <p align="center">
-  <img src="docs/design/anh-duyet-ho-so.png" alt="Department manager reviewing a procurement request with budget impact and precedents"/>
+  <img src="docs/design/anh-duyet-ho-so.png" alt="Department head reviewing a procurement request with the assistant's suggestions and the budget impact panel"/>
   <br/>
-  <sub>Procurement flow: preview budget impact, spending precedents, and cross-department vendor records before signing</sub>
+  <sub>A department head opens a request: the assistant's suggestions on top, budget impact on the right</sub>
 </p>
-
-<details>
-<summary><b>More screenshots (4 key workspaces)</b></summary>
 
 <table>
   <tr>
@@ -51,17 +82,20 @@ Entry for the **Vietnam Open Source Software Olympiad (OLP PMNM) 2026** — *Bui
   </tr>
 </table>
 
-</details>
-
 <details>
 <summary><b>Table of Contents</b></summary>
 
+- [For the Judges](#for-the-judges)
+- [Screenshots](#screenshots)
 - [DX-OS Map & Plug/Unplug Extension](#dx-os-map--plugunplug-extension)
 - [Quick Start](#quick-start)
 - [Architecture & Tech Stack](#architecture--tech-stack)
 - [Repository Layout & Common Commands](#repository-layout--common-commands)
 - [AI Models](#ai-models)
-- [Documentation, Roadmap & License](#documentation-roadmap--license)
+- [Known Limitations](#known-limitations)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [License](#license)
 
 </details>
 
@@ -163,17 +197,59 @@ Local on-premise execution via **Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-inst
 
 Holdout evaluation summary — screening: Ollama 20/22, Haiku 54/54; Q&A: Ollama dev 32/32, Haiku holdout 10/12 (plus 12-case Web Assistant benchmark); AI process drafting: Ollama 9/10, Haiku 12/12. Full methodology and raw JSON results: [Configuration](docs/guides/CONFIGURATION.md) · [AI Evaluation](docs/AI_EVALUATION.md).
 
-## Documentation, Roadmap & License
+## Known Limitations
 
-Full index: [docs/README.md](docs/README.md) · Web portal: [https://giabuh.github.io/PlacetFlow/](https://giabuh.github.io/PlacetFlow/).
+What PlacetFlow does not do yet, or has not tested, stated plainly:
 
-| Document | Contents |
+- **One installation per organization.** There is no multi-tenancy yet. Installing a domain pack only adds or updates and never deletes existing data, so switching industries means a clean install.
+- **The decision log blocks edits, but a database administrator can still get around it.** The decision log and document ledger tables have append-only triggers: every update or delete is refused, including SQL typed directly into the database. Only a database administrator can disable the triggers to edit a table; the SHA-256 chain and the ledger anchor printed in the QR code then expose it at once. PDFs do not carry a PAdES digital signature yet.
+- **Level 3 of data exchange is a pilot.** Sending approved results back to a department's software (through Node-RED, signed) runs against sample software; there is no plugin for a real accounting package yet.
+- **AI is measured on the team's own question sets.** The figures under [AI Models](#ai-models) come from the sets in `app/eval/`, not from a real company's data. Local AI is slower on modest hardware: drafting a request takes about 10 seconds, drawing a process about 20 seconds.
+- **The sample data is a fictional company.** PlacetFlow has not run at a real company yet.
+- **The optional embedding model is not under an OSI license.** The `embed` profile pulls `embeddinggemma` by default (Gemma terms); change it with `EMBED_MODEL`. The answering model `qwen3:4b-instruct` is Apache-2.0.
+- **No native mobile app yet.** On Windows, run it through Git Bash or WSL2.
+
+Next steps: [ROADMAP.md](ROADMAP.md).
+
+## Documentation
+
+Searchable docs portal: **<https://giabuh.github.io/PlacetFlow/>**, built from `docs/` with VitePress (Vietnamese first). Full index by reader: [docs/README.md](docs/README.md).
+
+| Start from | Contents |
 |---|---|
-| [Judging Guide](docs/guides/JUDGING_GUIDE.md) | OLP 2026 rubric mapping, quick start, test commands |
-| [Quick Walkthrough](docs/DEMO_SCRIPT.md) | End-to-end procurement flow and fallback paths |
-| [Architecture](docs/ARCHITECTURE.md) & [ADRs](docs/adr/) | Token flows, Black Box, EKG, out-of-process plugins |
-| [User Guide](docs/USER_GUIDE.md) & [Plugin Guide](docs/guides/VIET_PLUGIN.md) | Role guides and plugin development contract |
-| [API Reference](docs/API_REFERENCE.md) & [Clean Deploy](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | BFF routes, `--sach` install, and HTTPS |
+| [Judging Guide](docs/guides/JUDGING_GUIDE.md) | Mapping to the official rubric, quick start, test commands |
+| [Quick Walkthrough](docs/DEMO_SCRIPT.md) | One procurement flow from submission to QR verification |
+| [Architecture](docs/ARCHITECTURE.md) | Token flows, decision log, EKG graph, out-of-process plugins, the brief's four principles |
+| [Architecture decisions (ADR)](docs/adr/) | Why Keycloak, APISIX, Flowable, Ollama, JSON-LD and the other choices |
+| [User Guide](docs/USER_GUIDE.md) | Per role: employee, department head, director, administrator |
+| [Plugin Guide](docs/guides/VIET_PLUGIN.md) | Out-of-process plugin contract, Ed25519 signing |
+| [API Reference](docs/API_REFERENCE.md) | BFF routes |
+| [Deploy for an organization](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Clean `--sach` install, domain and HTTPS |
+| [AI models and measurements](docs/AI_EVALUATION.md) | Model choice, what leaves the server, evaluation runs |
+| [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | Next steps and change history |
 
-- **Community, Roadmap & Security:** [Issues](https://github.com/giabuh/PlacetFlow/issues) · [ROADMAP.md](ROADMAP.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md).
-- **License:** **[Apache License 2.0](LICENSE)**, compliant with **[REUSE 3.3](REUSE.toml)** ([LICENSES/](LICENSES/)). Third-party notices: `CC-BY-4.0` (`CODE_OF_CONDUCT.md`), `OFL-1.1` (Inter / Be Vietnam Pro fonts), `ISC` (Lucide icons). Dependencies & container images: [NOTICE](NOTICE) · [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+## Contributing
+
+- Report bugs and request features in [Issues](https://github.com/giabuh/PlacetFlow/issues/new/choose), with templates.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- Report security issues as described in [SECURITY.md](SECURITY.md), not in public Issues.
+
+## License
+
+<details>
+<summary><b>Source code under the Apache License 2.0. Click for the licenses of components, AI models, fonts and icons.</b></summary>
+
+- **The team's code:** [Apache License 2.0](LICENSE), compliant with [REUSE 3.3](REUSE.toml); each license text is in [LICENSES/](LICENSES/).
+- **Tier 1 components** (official Docker images, upstream code unmodified): Keycloak, Apache APISIX, Flowable, SeaweedFS, Node-RED (Apache-2.0); PostgREST (MIT); PostgreSQL (PostgreSQL License).
+- **AI models:** Ollama (MIT) runs `qwen3:4b-instruct` (Apache-2.0). The optional embedding model `embeddinggemma` is under the Gemma terms, see [Known Limitations](#known-limitations).
+- **Third-party content:** `CC-BY-4.0` ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)), `OFL-1.1` (Inter, Be Vietnam Pro fonts), `ISC` (Lucide icons).
+- **npm packages and Docker images**, with versions and licenses: [NOTICE](NOTICE) · [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) (generated, checked in CI).
+
+</details>
+
+<div align="center">
+  <br/>
+  <img src="docs/brand/logo.svg" alt="" width="32"/>
+  <p><b>Every spending approval has its evidence.</b></p>
+  <p><a href="https://github.com/giabuh/PlacetFlow/issues/new/choose">Report a bug</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Back to top</a></p>
+</div>
