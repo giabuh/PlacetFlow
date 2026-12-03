@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Opt-in malware scan of uploads (profile "scan"). Official ClamAV image (GPL-2.0), unmodified, a separate service the app
+# talks to over TCP only. The controller splices this service into app/compose.yml; the app gets SCAN_URL=tcp://clamav:3310.
+services:
+  clamav:
+    profiles: ["scan"]
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    mem_limit: 2g
+    volumes:
+      - clamav:/var/lib/clamav
+    healthcheck:
+      # The image's own check: clamd answers PING. start_period covers the first signature download.
+      test: ["CMD", "/usr/local/bin/clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+volumes:
+  clamav:
