@@ -103,7 +103,7 @@ git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
 
 Open **[http://localhost:9080](http://localhost:9080)** (demo account password is `DEMO_USER_PASSWORD` in `.env`).
 
-**2-minute procurement walkthrough:** `nv.mkt` submits a **Procurement Request** → `tp.mkt` inspects **Approval Impact** and signs → `giamdoc` opens the **Decision Black Box** and verifies the **QR-stamped PDF** on `/xac-minh`.
+**2-minute procurement walkthrough:** `nv.mkt` submits a **Procurement Request** → `tp.mkt` inspects **Approval Impact** and signs → `giamdoc` opens the **Decision Black Box** and verifies the **QR-stamped PDF** on its public page `/v/<id>`.
 
 | Account | Role | Quick Try |
 |---|---|---|

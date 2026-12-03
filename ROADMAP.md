@@ -8,7 +8,7 @@ Tài liệu này tổng hợp những gì PlacetFlow đã hoàn thành ở bản
 - **Tầng 1 — Lõi nguồn mở chuẩn OSI:** Keycloak 26 (SSO, RBAC, Passkey), Apache APISIX 3.11 (một cổng Zero-Trust duy nhất), PostgreSQL 17 + pgvector & PostgREST 12 (RLS tận dòng, đồ thị EKG, sổ cái SHA-256), Flowable 7.1 (BPMN 2.0, DMN 1.3, `external-worker`), SeaweedFS 3.80 (S3), Ollama `qwen3:4b-instruct` tại chỗ (tùy chọn, profile `ollama`) và Mattermost 12 tùy chọn.
 - **Tầng 2 — 4 không gian H–P–D–I:**
   - **Đồ thị tổ chức (EKG) & Liên thông 3 mức:** nối dữ liệu liên phòng không bắt bỏ phần mềm cũ (CSV → tự đọc → đọc/ghi có phiếu xác nhận), xuất chuẩn **W3C JSON-LD 1.1** (`0` blank node) và **ETSI NGSI-LD** kèm màn hình **Xem tệp** (`#/xem-tep`).
-  - **Tác động nếu duyệt & Hộp đen quyết định:** tính tác động liên phòng bằng SQL + RLS, niêm phong ảnh chụp căn cứ vào chuỗi băm **SHA-256** (có outbox phục hồi `hop-den-outbox`), cấp PDF kèm mã **QR** xác minh công khai tại `/xac-minh`.
+  - **Tác động nếu duyệt & Hộp đen quyết định:** tính tác động liên phòng bằng SQL + RLS, niêm phong ảnh chụp căn cứ vào chuỗi băm **SHA-256** (có outbox phục hồi `hop-den-outbox`), cấp PDF kèm mã **QR** xác minh công khai tại `/v/<mã>`.
   - **Quy chế nối luật, Khung vẽ BPMN/DMN & Vướng mắc:** biên dịch trực tiếp ra BPMN 2.0 / DMN 1.3 không khóa chân, **Chạy thử** tại chỗ, gom lý do bị trả lại thành đề xuất sửa luật (người quản trị duyệt triển khai).
   - **Trợ lý AI *Human-in-the-loop*:** lớp kiểm chéo số liệu chống bịa, soạn/sửa bản nháp nhiều lượt, duyệt nhanh 3 trạng thái, tùy chọn tách riêng Claude Haiku cho Trợ lý web, và nhắc người duyệt quá hạn qua Mattermost.
 - **Tầng 3 — Mở rộng cắm–rút:** Gói ngành (`app/goi/` cho Doanh nghiệp mẫu, Trường đại học, và bản sạch `--sach`) cùng **Plugin ngoài lõi** (`mst-check`, `pluginBroker`, danh mục ký số **Ed25519**).
@@ -20,7 +20,7 @@ Tài liệu này tổng hợp những gì PlacetFlow đã hoàn thành ở bản
 - **Mở rộng danh mục plugin Tầng 3:**
   - Plugin **tra cứu mã số thuế trực tuyến** từ nguồn mở/cơ quan thuế (bổ sung cho `mst-check` hiện kiểm cấu trúc).
   - Mở rộng vùng quét ClamAV (profile `scan` đã quét tệp tải lên, CSV liên thông và gói plugin) sang CSV xem trước, CSV theo link, thân BPMN/XML và PDF do hệ thống tạo.
-- **Chuỗi văn bản thay thế:** liên kết văn bản bị thu hồi sang mã văn bản thay thế trên trang `/xac-minh`.
+- **Chuỗi văn bản thay thế:** liên kết văn bản bị thu hồi sang mã văn bản thay thế trên trang `/v/<mã>`.
 - **Tự động phát hành SBOM:** sinh và đính kèm **CycloneDX SBOM** cùng mã kiểm tra `SHA-256` trong quy trình Release.
 
 ## Trung và dài hạn
