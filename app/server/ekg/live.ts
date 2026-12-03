@@ -5,7 +5,8 @@ import type { EkgSyncResult, LiveEvent, LiveEventInput, LiveEventKind, LiveHub }
 const KINDS: LiveEventKind[] = ['gui', 'quyet-dinh', 'dong-bo']
 const FIELDS = ['quyTrinh', 'buoc', 'ketQua', 'version'] as const
 
-export function createLive({ max = 50, perUser = 3 }: { max?: number; perUser?: number } = {}): LiveHub {
+// kinds: the device page (server/ot) runs its own hub of 'ot' events, so the twin's screen never hears them.
+export function createLive({ max = 50, perUser = 3, kinds = KINDS }: { max?: number; perUser?: number; kinds?: string[] } = {}): LiveHub {
   const subs = new Set<{ username: string; fn: (event: LiveEvent) => void }>()
   return {
     subscribe(username: string, fn: (event: LiveEvent) => void) {
@@ -18,7 +19,7 @@ export function createLive({ max = 50, perUser = 3 }: { max?: number; perUser?: 
       return () => subs.delete(s)
     },
     publish(event: LiveEventInput | null | undefined) {
-      if (!KINDS.includes(event?.loai as LiveEventKind)) return
+      if (!kinds.includes(event?.loai as string)) return
       const out: LiveEvent = { loai: event!.loai as LiveEventKind, at: new Date().toISOString() }
       for (const f of FIELDS) {
         const v = event![f]

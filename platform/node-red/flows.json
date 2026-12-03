@@ -281,5 +281,117 @@
     "x": 580,
     "y": 240,
     "wires": []
+  },
+  {
+    "id": "ot-tab",
+    "type": "tab",
+    "label": "Cảm biến mô phỏng (IT/OT)",
+    "disabled": false,
+    "info": "Mỗi 5 giây gửi số liệu nhiệt độ, độ ẩm, công suất của Phòng máy chủ và Kho hàng trung tâm tới PlacetFlow (POST /ot/chi-so qua cổng), ký bằng OT_INGEST_SECRET. Thỉnh thoảng vượt ngưỡng để PlacetFlow mở đề nghị mua sắm. Tắt khi chưa đặt OT_INGEST_SECRET."
+  },
+  {
+    "id": "ot-tick",
+    "type": "inject",
+    "z": "ot-tab",
+    "name": "Mỗi 5 giây",
+    "props": [],
+    "repeat": "5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "5",
+    "topic": "",
+    "x": 120,
+    "y": 100,
+    "wires": [
+      [
+        "ot-sim"
+      ]
+    ]
+  },
+  {
+    "id": "ot-sim",
+    "type": "function",
+    "z": "ot-tab",
+    "name": "Đo và ký",
+    "func": "// Số liệu cảm biến mô phỏng của Phòng máy chủ và Kho hàng trung tâm, ký HMAC-SHA256 bằng OT_INGEST_SECRET như PlacetFlow ký webhook.\n// Thỉnh thoảng vượt ngưỡng (theo chu kỳ cố định) để PlacetFlow mở đề nghị. Tắt khi chưa đặt OT_INGEST_SECRET.\nconst secret = env.get('OT_INGEST_SECRET') || ''\nif (!secret) {\n  node.status({ fill: 'grey', shape: 'ring', text: 'Tắt: chưa đặt OT_INGEST_SECRET' })\n  return null\n}\nconst now = Date.now()\nconst s = now / 1000\nconst luc = new Date(now).toISOString()\nconst tron = (x) => Math.round(x * 10) / 10\nconst dao = (base, bien, chuKy) => base + bien * Math.sin(2 * Math.PI * s / chuKy) + (Math.random() - 0.5) * bien * 0.4\n// Trong `dai` giây đầu của mỗi `chuKy` giây: một lần vượt ngưỡng.\nconst vuot = (chuKy, dai) => (s % chuKy) < dai\nconst doc = (thietBi, chiSo, giaTri, donVi) => ({ thietBi, chiSo, giaTri: tron(giaTri), donVi, luc })\nconst chiSo = [\n  doc('phong-may-chu', 'nhiet-do', vuot(240, 40) ? dao(29.5, 0.8, 37) : dao(23.5, 1, 300), '°C'),\n  doc('phong-may-chu', 'do-am', dao(50, 5, 420), '%'),\n  doc('phong-may-chu', 'cong-suat', vuot(660, 25) ? dao(6.5, 0.2, 29) : dao(4, 0.4, 180), 'kW'),\n  doc('kho-hang', 'nhiet-do', dao(30, 2, 900), '°C'),\n  doc('kho-hang', 'do-am', vuot(420, 35) ? dao(84, 1.5, 31) : dao(68, 5, 600), '%'),\n]\nconst body = JSON.stringify({ chiSo })\nmsg.payload = body\nmsg.url = 'http://gateway:9080/ot/chi-so'\nmsg.headers = { 'content-type': 'application/json', 'x-placetflow-signature': 'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex') }\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "crypto",
+        "module": "crypto"
+      }
+    ],
+    "x": 290,
+    "y": 100,
+    "wires": [
+      [
+        "ot-post"
+      ]
+    ]
+  },
+  {
+    "id": "ot-post",
+    "type": "http request",
+    "z": "ot-tab",
+    "name": "POST /ot/chi-so",
+    "method": "POST",
+    "ret": "txt",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 470,
+    "y": 100,
+    "wires": [
+      [
+        "ot-status"
+      ]
+    ]
+  },
+  {
+    "id": "ot-status",
+    "type": "function",
+    "z": "ot-tab",
+    "name": "Kết quả",
+    "func": "// PlacetFlow trả 202 khi đã ghi; mã khác: sai chữ ký (401), app chưa bật bí mật (404) hoặc app chưa chạy (502).\nconst ok = msg.statusCode === 202\nnode.status({ fill: ok ? 'green' : 'red', shape: 'dot', text: (ok ? 'Đã gửi ' : 'Lỗi ' + msg.statusCode + ' ') + new Date().toLocaleTimeString('vi-VN') })\nreturn ok ? null : msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 650,
+    "y": 100,
+    "wires": [
+      [
+        "ot-log"
+      ]
+    ]
+  },
+  {
+    "id": "ot-log",
+    "type": "debug",
+    "z": "ot-tab",
+    "name": "Gửi lỗi",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 810,
+    "y": 100,
+    "wires": []
   }
 ]
