@@ -10,6 +10,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       DEMO_DATA: ${DEMO_DATA:-true}
       DEMO_ORG: ${DEMO_ORG:-doanh-nghiep}
+      LAKE_DB_PASSWORD: ${LAKE_DB_PASSWORD:-}
     volumes:
       - ./app/sql:/sql:ro
     entrypoint: ["sh", "/sql/migrate.sh"]
@@ -65,6 +66,9 @@ services:
       # Semantic search of requests on the local Ollama; empty = keyword search only.
       EMBED_MODEL: ${EMBED_MODEL:-}
       EMBED_URL: ${EMBED_URL:-http://ollama:11434}
+      # Malware scan of uploads with the scan profile (SCAN_URL=tcp://clamav:3310); empty = off. No depends_on: clamav is opt-in.
+      SCAN_URL: ${SCAN_URL:-}
+      SCAN_FAIL: ${SCAN_FAIL:-closed}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-haiku-5-5}
       ANTHROPIC_EFFORT: ${ANTHROPIC_EFFORT:-low}
@@ -204,7 +208,39 @@ services:
       PLUGIN_CLIENT_SECRET: ${PLUGIN_MST_SECRET:-}
     restart: unless-stopped
 
+  # Lakehouse job, only with the lake profile: closed history as Parquet on SeaweedFS (platform/lake/). Core-internal.
+  lake:
+    profiles: ["lake"]
+    build: ./platform/lake
+    restart: on-failure:5
+    mem_limit: 768m
+    environment:
+      LAKE_EVERY: ${LAKE_EVERY:-1h}
+      LAKE_AFTER_DAYS: ${LAKE_AFTER_DAYS:-0}
+      LAKE_DB_PASSWORD: ${LAKE_DB_PASSWORD:-}
+    depends_on:
+      app-migrate: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      storage: { condition: service_healthy }
+
+  # Opt-in malware scan of uploads (profile scan): official ClamAV image (GPL-2.0), unmodified, reached over TCP only.
+  clamav:
+    profiles: ["scan"]
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    mem_limit: 2g
+    volumes:
+      - clamav:/var/lib/clamav
+    healthcheck:
+      # The image's own check: clamd answers PING. start_period covers the first signature download.
+      test: ["CMD", "/usr/local/bin/clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
 volumes:
+  clamav:
   ollama:
   appstate:
   mmdata:

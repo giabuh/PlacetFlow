@@ -42,5 +42,5 @@ test('the lake image pins DuckDB by version and sha256, and the service is opt-i
   assert.match(dockerfile, /DUCKDB_VERSION=\d+\.\d+\.\d+/)
   assert.equal(dockerfile.match(/DUCKDB_SHA256_\w+=[0-9a-f]{64}/g)?.length, 2)
   assert.match(dockerfile, /sha256sum -c/)
-  assert.match(read('platform/lake/compose.yml'), /profiles: \["lake"\]/)
+  assert.match(read('app/compose.yml'), /profiles: \["lake"\]/)
 })
