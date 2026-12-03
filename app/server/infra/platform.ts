@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Calls into Tier 1. Everything goes through the API gateway, except S3 (see putFile).
+// Calls into Tier 1. Everything goes through the API gateway.
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { JWTPayload } from 'jose'
 import { HttpError } from '../errors.ts'
@@ -69,7 +69,7 @@ type VerifyKeys = Parameters<typeof jwtVerify>[1]
 
 const GATEWAY = process.env.GATEWAY_URL ?? 'http://gateway:9080'
 const REALM = `${process.env.KEYCLOAK_URL ?? 'http://keycloak:8080/auth'}/realms/placetflow`
-const S3 = process.env.S3_URL ?? 'http://storage:8333'
+const S3 = process.env.S3_URL ?? `${GATEWAY}/storage`
 const BUCKET = 'attachments'
 
 export const jwks = createRemoteJWKSet(new URL(`${REALM}/protocol/openid-connect/certs`))
@@ -164,7 +164,7 @@ export async function gw(token: string, path: string, { method = 'GET', body, fo
   })
   const text = await res.text()
   if (!res.ok) {
-    const err = new HttpError(res.status === 404 || res.status === 403 ? res.status : 502, 'Nền tảng từ chối yêu cầu')
+    const err = refused(res.status)
     // The path can carry a user-typed key: keep the log line bounded.
     const shown = path.length > 200 ? `${path.slice(0, 200)}…` : path
     err.detail = `${method} ${shown} -> ${res.status} ${text.slice(0, 300)}`
@@ -174,17 +174,37 @@ export async function gw(token: string, path: string, { method = 'GET', body, fo
   return text ? JSON.parse(text) : null
 }
 
-// shortcut: S3 is reached inside the Docker network without signing (Tier 1 storage has no auth yet);
-// switch to signed S3 requests when storage gets an identity config.
+const BUSY = 'Hệ thống đang nhận quá nhiều yêu cầu, vui lòng đợi một lát rồi thử lại'
+const DOWN = 'Nền tảng tạm thời không sẵn sàng, vui lòng thử lại sau ít phút'
+// The gateway's rate limit (429) and an unavailable service (503) get their own words. A 503 stays a 502: callers read a
+// 503 as "this definition cannot be read" and skip it (requests/routes.ts), which an outage must not look like.
+const refused = (status: number): HttpError =>
+  status === 429 ? new HttpError(429, BUSY) : status === 503 ? new HttpError(502, DOWN)
+    : new HttpError(status === 404 || status === 403 ? status : 502, 'Nền tảng từ chối yêu cầu')
+
+// S3 through the gateway (/storage admits only the BFF's service account). The key stays inside the bucket: fetch and nginx
+// both resolve dot segments (also %2e, %2F and \ forms), which would turn a file call into a service-token call elsewhere.
+async function s3(key: string, init: RequestInit = {}): Promise<Response> {
+  let plain: string
+  try { plain = decodeURIComponent(key) } catch { plain = '..' }
+  if (/[?#]/.test(plain) || plain.split(/[\\/]/).some((s) => s === '.' || s === '..')) throw new HttpError(404, 'Không tìm thấy tệp')
+  const res = await fetch(`${S3}/${BUCKET}${key ? `/${key}` : ''}`, { ...init, headers: { ...init.headers as Record<string, string>, Authorization: `Bearer ${await bffToken()}` } })
+  if (res.status === 429 || res.status === 503) {
+    await res.body?.cancel()
+    throw Object.assign(refused(res.status), { detail: `${init.method ?? 'GET'} storage ${key.slice(0, 200)} -> ${res.status}` })
+  }
+  return res
+}
+
 export async function ensureBucket(): Promise<void> {
-  const res = await fetch(`${S3}/${BUCKET}`, { method: 'PUT' })
+  const res = await s3('', { method: 'PUT' })
   if (!res.ok && res.status !== 409) throw new Error(`create bucket: HTTP ${res.status}`)
 }
 
 // owner: the uploader's username, kept as object metadata (URI-encoded: fetch refuses header values outside Latin-1).
 export async function putFile(key: string, body: BodyInit, type: string, owner?: string): Promise<void> {
   const headers: Record<string, string> = { 'Content-Type': type, ...(owner && { [OWNER]: encodeURIComponent(owner) }) }
-  const res = await fetch(`${S3}/${BUCKET}/${key}`, { method: 'PUT', body, headers })
+  const res = await s3(key, { method: 'PUT', body, headers })
   if (!res.ok) throw new Error(`S3 put: HTTP ${res.status}`)
 }
 
@@ -200,7 +220,7 @@ export const ownFile = (getFile: (key: string) => Promise<Response>, username: s
 }
 
 export async function getFile(key: string): Promise<Response> {
-  const res = await fetch(`${S3}/${BUCKET}/${key}`)
+  const res = await s3(key)
   if (res.status === 404) throw new HttpError(404, 'Không tìm thấy tệp')
   if (!res.ok) throw new Error(`S3 get: HTTP ${res.status}`)
   return res

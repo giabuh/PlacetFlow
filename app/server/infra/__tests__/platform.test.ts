@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: Apache-2.0
+// S3 goes through the gateway's /storage route with the service token, keys never leave the bucket, and the gateway's 429/503
+// reach the user in words of their own. fetch is stubbed: the token endpoint answers a service token, the rest is recorded.
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { getFile, putFile, ensureBucket, gw } from '../platform.ts'
+import type { HttpError } from '../../errors.ts'
+
+const STORAGE = `${process.env.S3_URL ?? `${process.env.GATEWAY_URL ?? 'http://gateway:9080'}/storage`}/attachments`
+let calls: { url: string; init: RequestInit }[] = []
+let answer: () => Response = () => new Response('ok')
+beforeEach(() => { calls = []; answer = () => new Response('ok') })
+globalThis.fetch = (async (url: string | URL, init: RequestInit = {}) => {
+  if (String(url).endsWith('/protocol/openid-connect/token')) return Response.json({ access_token: 'svc', expires_in: 300 })
+  calls.push({ url: String(url), init })
+  return answer()
+}) as typeof fetch
+const auth = (i: number) => (calls[i].init.headers as Record<string, string>).Authorization
+
+test('getFile, putFile and ensureBucket call /storage on the gateway with the service token', async () => {
+  await getFile('u-1/a.pdf')
+  await putFile('u-1/b.pdf', 'x', 'application/pdf', 'nguyễn')
+  await ensureBucket()
+  assert.deepEqual(calls.map((c) => [c.init.method ?? 'GET', c.url]), [['GET', `${STORAGE}/u-1/a.pdf`], ['PUT', `${STORAGE}/u-1/b.pdf`], ['PUT', STORAGE]])
+  assert.deepEqual([auth(0), auth(1), auth(2)], ['Bearer svc', 'Bearer svc', 'Bearer svc'])
+  const h = calls[1].init.headers as Record<string, string>
+  assert.deepEqual([h['Content-Type'], h['x-amz-meta-owner']], ['application/pdf', encodeURIComponent('nguyễn')])
+})
+
+test('a key with a dot segment, in any spelling, never leaves the bucket and reads as missing', async () => {
+  for (const key of ['../data/x', 'a/..', '%2e%2e/data', 'a/%2E%2e%2Fdata', 'a\\..\\data', './a', 'a?b', 'a%23b', '%zz']) {
+    await assert.rejects(getFile(key), (e: HttpError) => e.status === 404, key)
+    await assert.rejects(putFile(key, 'x', 'text/plain'), (e: HttpError) => e.status === 404, key)
+  }
+  assert.equal(calls.length, 0)
+  await getFile('u-1/t%E1%BB%87p..pdf') // dots inside a name are fine
+  assert.equal(calls.length, 1)
+})
+
+test('storage: a missing file is a 404, the gateway rate limit a 429 with its own words, an outage a clear 502', async () => {
+  answer = () => new Response('', { status: 404 })
+  await assert.rejects(getFile('u/a'), (e: HttpError) => e.status === 404 && e.message === 'Không tìm thấy tệp')
+  answer = () => new Response('', { status: 429 })
+  await assert.rejects(getFile('u/a'), (e: HttpError) => e.status === 429 && /quá nhiều yêu cầu/.test(e.message) && e.detail === 'GET storage u/a -> 429')
+  answer = () => new Response('', { status: 503 })
+  await assert.rejects(putFile('u/a', 'x', 'text/plain'), (e: HttpError) => e.status === 502 && /tạm thời không sẵn sàng/.test(e.message))
+})
+
+test('gw: 429 is a 429 the user can act on, 503 a 502 that says the platform is down, the rest unchanged', async () => {
+  const status = async (code: number) => {
+    answer = () => new Response('{}', { status: code })
+    return gw('t', '/data/x').then(() => null, (e: HttpError) => [e.status, e.message, e.detail])
+  }
+  assert.deepEqual(await status(429), [429, 'Hệ thống đang nhận quá nhiều yêu cầu, vui lòng đợi một lát rồi thử lại', 'GET /data/x -> 429 {}'])
+  assert.deepEqual(await status(503), [502, 'Nền tảng tạm thời không sẵn sàng, vui lòng thử lại sau ít phút', 'GET /data/x -> 503 {}'])
+  assert.deepEqual(await status(500), [502, 'Nền tảng từ chối yêu cầu', 'GET /data/x -> 500 {}'])
+  assert.deepEqual(await status(404), [404, 'Nền tảng từ chối yêu cầu', 'GET /data/x -> 404 {}'])
+  assert.equal(auth(0), 'Bearer t')
+})
