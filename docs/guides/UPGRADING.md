@@ -3,6 +3,10 @@
 
 Các bước cho máy đã cài bản trước. Bản cài mới không cần đọc trang này. Quy trình chung (sao lưu, kéo mã, dựng lại bằng `--force-recreate`, kiểm) nằm ở [Vận hành](VAN_HANH.md); trang này chỉ ghi bước riêng của từng thay đổi.
 
+## Cổng lưu trữ tệp, giới hạn theo người dùng, kho Parquet và quét mã độc (12/2026)
+
+Sau `git pull`, chạy lại `./scripts/up.sh`: script này dựng lại ứng dụng và khởi động lại cổng đang chạy (cổng đọc `platform/apisix/apisix.yaml` chỉ lúc khởi động). Nếu tự dựng bằng `docker compose up -d --build --force-recreate app` thì phải chạy thêm `docker compose restart gateway`, nếu không route `/storage` rơi vào ứng dụng và `app` thoát sau khoảng 5 phút chờ nền tảng. `./scripts/up.sh` tự thêm `LAKE_DB_PASSWORD` vào `.env` cũ (không đổi giá trị nào khác). Bốn thay đổi này đều không bắt buộc bật gì thêm: `lake`, `scan` và số liệu cảm biến là profile tùy chọn ([ARCHITECTURE.md](../ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv)). Mô hình nhúng mặc định đổi sang `bge-m3`; nếu đã đặt `EMBED_MODEL=embeddinggemma` thì giữ nguyên. Chat, Node-RED và plugin mẫu nay khai trong `app/compose.yml`, nên `.env` cần `COMPOSE_FILE=docker-compose.yml:app/compose.yml` (bản cài do `init-env.sh` sinh đã có).
+
 ## Đổi tên DX-OS thành PlacetFlow (12/11/2026)
 
 Bản này đổi mọi tên kỹ thuật và không đọc tên cũ. Bản cài cũ cần dựng lại:

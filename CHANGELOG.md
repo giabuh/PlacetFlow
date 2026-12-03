@@ -1,9 +1,25 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Changelog
 
-Định dạng theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/), đánh số theo [Semantic Versioning](https://semver.org/).
+Định dạng theo [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), đánh số theo [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Added
+
+- **Kho dữ liệu lịch sử Parquet (profile `lake`, tùy chọn).** DuckDB 2.0.1 cứ `LAKE_EVERY` xuất sổ chi, văn bản đã cấp và sự kiện sổ ghi ra Parquet trên SeaweedFS (bucket `lake`, chia `year=`/`month=`), qua vai trò chỉ-đọc `lake_reader` (`app/sql/032_lake.sql`); `./scripts/lake-query.sh` xem chi theo phòng theo tháng. `init-env.sh` thêm `LAKE_DB_PASSWORD` vào `.env` cũ.
+- **Quét mã độc tệp tải lên (profile `scan`, tùy chọn).** ClamAV 1.4 chạy như dịch vụ riêng; tải tệp, CSV liên thông và gói plugin bị từ chối (422) khi nhiễm, `SCAN_FAIL=closed` từ chối khi không quét được. Một số đầu vào không được quét, xem [LIMITATIONS.md](docs/LIMITATIONS.md).
+- **Số liệu cảm biến và bản sao số thiết bị (`OT_INGEST_SECRET`, profile `noi`).** `POST /ot/chi-so` nhận số liệu ký HMAC-SHA256, lưu chuỗi thời gian, mở một đề nghị kèm tệp bằng chứng khi vượt ngưỡng; trang **Đồ thị tổ chức › Thiết bị · Bản sao số** (`GET /api/thiet-bi`, `GET /api/thiet-bi/truc-tiep`) cập nhật trực tiếp (`app/sql/033_*.sql`).
+- **Mục "Nguyên lý thiết kế DX-OS (i)-(iv)" trong [ARCHITECTURE.md](docs/ARCHITECTURE.md)**, hai tài khoản dùng thử công khai trên bản trực tuyến, khai báo giấy phép đủ thành phần mới (ClamAV, DuckDB, bge-m3) trong [NOTICE](NOTICE) và [THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+- **Cổng tài liệu (VitePress):** trang chủ mới, căn lại tỷ lệ cột bảng, chữ PlacetFlow ở chân trang sắc nét hơn, bỏ số đếm kiểm thử và mục chấm thi khỏi cổng tài liệu sản phẩm.
+
+### Changed
+
+- **Tầng 1 (`docker-compose.yml`) chỉ còn lõi không giao diện:** Mattermost, Node-RED và plugin mẫu chuyển sang `app/compose.yml` (cùng profile, cùng volume). Dịch vụ lõi có `restart: unless-stopped`.
+- **Tệp đính kèm đi qua cổng APISIX:** route `/storage` chỉ nhận token dịch vụ `placetflow-bff`; giới hạn 600 yêu cầu/phút tính theo từng người gọi (trước là mỗi IP) và trả 429 khi vượt. **Nâng cấp:** chạy lại `./scripts/up.sh` (tự khởi động lại cổng); dựng tay thì thêm `docker compose restart gateway` ([UPGRADING.md](docs/guides/UPGRADING.md)).
+- **Mô hình nhúng mặc định đổi từ `embeddinggemma` (Gemma Terms) sang `bge-m3` (MIT, ~1,2 GB):** lần đồng bộ sau nhúng lại các đề nghị đang mở; trong lúc đó tìm theo nghĩa lùi về từ khóa.
+- **Màn hình đồng ý của Keycloak dùng mẫu gốc cộng một script nhỏ** (`oauth-switch.js`) thay cho bản sao có sửa của `login-oauth-grant.ftl`.
+- **Sửa mô tả sai lệch với mã:** Hộp đen quyết định có outbox bền; chỉ đề nghị chi và bước passkey được niêm phong; `deploy.yml` tự triển khai khi push vào `prod`; "20 plugin" là số trên PlacetFlow Hub (danh mục `catalog/` trong kho có 2); số ADR là 15; liên kết Keep a Changelog; thông tin liên hệ chuyển sang báo cáo lỗ hổng riêng tư và GitHub Discussions của kho.
 
 ### Fixed
 
