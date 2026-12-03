@@ -54,9 +54,9 @@ export const PF: LandingContent = {
       chips: ['Mua 5 laptop, khoảng 80 triệu', 'Tạm ứng 3 triệu đi công tác', 'Thanh toán hóa đơn 12 triệu'],
       stats: [
         ['3', 'quy trình chi: tạm ứng, mua sắm, thanh toán', 'workflow'],
-        ['4/6', 'Điều quy chế đã nối với luật hoặc bước duyệt', 'link'],
+        ['9', 'bước của một đề nghị mua sắm, bước nào cũng có căn cứ', 'route'],
         ['7', 'phòng ban, mỗi phòng một định mức riêng', 'building'],
-        ['Chống sửa', 'sửa một dòng trong sổ là bị phát hiện ngay', 'shield-check'],
+        ['1', 'lệnh để cài trên máy của bạn: ./scripts/up.sh', 'terminal'],
       ],
       processes: ['mua-sam', 'tam-ung', 'thanh-toan'],
       chat: [
