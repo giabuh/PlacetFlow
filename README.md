@@ -10,7 +10,7 @@
 <p align="center"><b>Nền tảng chuyển đổi số lõi nguồn mở.</b></p>
 
 <p align="center">
-  Kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ, dữ liệu liên thông qua đồ thị tri thức doanh nghiệp (EKG),<br/>quyết định có căn cứ và lưu giữ bằng chứng kiểm chứng được.
+  PlacetFlow – Nền tảng chuyển đổi số lõi nguồn mở, cho phép tổ chức linh hoạt kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ và nhu cầu thực tế, chuyển từ vận hành thủ công sang hệ sinh thái vận hành số với dữ liệu liên thông, khả năng mở rộng không ngừng, tích hợp đồ thị tri thức doanh nghiệp (EKG) giúp kết nối tri thức, phân tích tác động, hỗ trợ ra quyết định có căn cứ và lưu giữ bằng chứng minh bạch, có thể truy xuất và kiểm chứng.
 </p>
 
 <p align="center">
