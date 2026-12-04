@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Writes docs/THIRD_PARTY_NOTICES.md from app/, hub/ and website/ package-lock.json and the images the compose files and app/Dockerfile name.
+// Writes docs/THIRD_PARTY_NOTICES.md from app/, hub/ and website/ package-lock.json and the images the compose files and Dockerfiles (app, lake, plugins) name.
 //   node scripts/third-party.mts           rewrite the file
 //   node scripts/third-party.mts --check   exit 1 when the file is not what this script writes (run by CI)
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 type LockPkg = { version: string; license?: string; dev?: boolean }
 type PkgInfo = { name: string; version: string; license: string; dev: boolean }
@@ -23,10 +23,11 @@ const IMAGE_LICENSES: Record<string, string> = {
   'mattermost/mattermost-team-edition': 'MIT (bản Team Edition biên dịch sẵn, dùng nguyên bản; mã nguồn Mattermost theo AGPL-3.0)',
   'nodered/node-red': 'Apache-2.0',
   'ollama/ollama': 'MIT',
-  'clamav/clamav': 'GPL-2.0 (dịch vụ riêng, dùng nguyên bản)',
+  'clamav/clamav': 'GPL-2.0-only (dịch vụ riêng, dùng nguyên bản)',
   debian: 'nhiều giấy phép nguồn mở (image chính thức Debian)',
-  node: 'MIT',
-  alpine: 'MIT',
+  node: 'MIT (Node.js; nền Alpine gồm nhiều giấy phép nguồn mở)',
+  alpine: 'nhiều giấy phép nguồn mở (image chính thức Alpine: musl MIT, BusyBox GPL-2.0…)',
+  python: 'Python-2.0 (Python; nền Debian gồm nhiều giấy phép nguồn mở)',
 }
 // Plain code-unit order: localeCompare differs between machines, and CI compares the file byte for byte.
 const by = <T,>(key: (x: T) => string) => (a: T, b: T): number => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0)
@@ -38,24 +39,46 @@ for (const [path, p] of ['app', 'hub', 'website'].flatMap((dir) => Object.entrie
   const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length)
   packages.set(`${name}@${p.version}`, { name, version: p.version, license: p.license ?? UNDECLARED, dev: p.dev === true })
 }
-const images = new Map<string, string>()
-for (const file of ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.yml']) {
-  for (const [, ref] of read(file).matchAll(/^\s*image:\s*(\S+)/gm)) images.set(ref, images.get(ref) ?? file)
+// image -> the files that name it; the plugin Dockerfiles are listed as one glob, not 20 paths.
+const images = new Map<string, Set<string>>()
+const addImage = (ref: string, file: string): void => {
+  images.set(ref, (images.get(ref) ?? new Set()).add(file.startsWith('plugins/') ? 'plugins/*/Dockerfile' : file))
 }
-for (const dockerfile of ['app/Dockerfile', 'platform/lake/Dockerfile']) {
-  for (const [, ref] of read(dockerfile).matchAll(/^FROM\s+(\S+)/gm)) images.set(ref, images.get(ref) ?? dockerfile)
+for (const file of ['docker-compose.yml', 'app/compose.yml', 'app/compose.gpu.yml']) {
+  for (const [, ref] of read(file).matchAll(/^\s*image:\s*(\S+)/gm)) addImage(ref, file)
+}
+const pluginDockerfiles = readdirSync(at('plugins')).map((d) => `plugins/${d}/Dockerfile`).filter((f) => existsSync(at(f))).sort()
+for (const dockerfile of ['app/Dockerfile', 'platform/lake/Dockerfile', ...pluginDockerfiles]) {
+  for (const [, ref] of read(dockerfile).matchAll(/^FROM\s+(\S+)/gm)) addImage(ref, dockerfile)
 }
 // Components that are neither npm packages nor compose images: fetched by a Dockerfile or pulled by a model puller.
 const OTHER: [string, string, string, string][] = [
   ['DuckDB (CLI)', '2.0.1', 'MIT', 'https://github.com/duckdb/duckdb/releases/tag/v2.0.1 (platform/lake/Dockerfile, SHA-256 pinned)'],
   ['DuckDB extension postgres', '2.0.1', 'MIT', 'https://extensions.duckdb.org (platform/lake/Dockerfile)'],
   ['DuckDB extension httpfs', '2.0.1', 'MIT', 'https://extensions.duckdb.org (platform/lake/Dockerfile)'],
-  ['bge-m3 (mô hình nhúng)', 'ollama latest', 'MIT', 'https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed)'],
+  ['Qwen3 4B Instruct (mô hình ngôn ngữ)', 'thẻ Ollama `qwen3:4b-instruct`', 'Apache-2.0', 'https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507 (qua https://ollama.com/library/qwen3, app/compose.yml ollama-pull)'],
+  ['bge-m3 (mô hình nhúng)', 'thẻ Ollama `bge-m3` (latest)', 'MIT', 'https://huggingface.co/BAAI/bge-m3 (qua https://ollama.com/library/bge-m3, app/compose.yml ollama-pull-embed)'],
 ]
 const imageLicense = (ref: string): string => IMAGE_LICENSES[ref.replace(/:[^/:]+$/, '')] ?? UNDECLARED
 
 const all = [...packages.values()]
-const table = (list: PkgInfo[]): string[] => list.toSorted(by((p) => `${p.name}@${p.version}`)).map((p) => `| ${p.name} | ${p.version} | ${p.license} |`)
+// Prebuilt binaries of one tool, one package per OS/CPU (npm installs only the one matching the machine): one row per tool, version and licence.
+const PLATFORM = /^(.+?)[-/](?:aix|android|darwin|freebsd|linux|linuxmusl|netbsd|openbsd|openharmony|sunos|win32|wasm32|webcontainers)(?:-.*)?$/
+const table = (list: PkgInfo[]): string[] => {
+  const rows = new Map<string, { name: string; first: string; version: string; license: string; n: number }>()
+  for (const p of list) {
+    const base = PLATFORM.exec(p.name)?.[1]
+    const name = base ? `${base}${p.name.charAt(base.length)}*` : p.name
+    const key = `${name}@${p.version}@${p.license}`
+    const row = rows.get(key)
+    if (row) row.n++
+    else rows.set(key, { name, first: p.name, version: p.version, license: p.license, n: 1 })
+  }
+  return [...rows.values()]
+    .map((r) => (r.n > 1 ? { ...r, name: `\`${r.name}\` (${r.n} bản theo hệ điều hành/CPU)` } : { ...r, name: r.first }))
+    .toSorted(by((r) => `${r.name.replace(/`/g, '')}@${r.version}`))
+    .map((r) => `| ${r.name} | ${r.version} | ${r.license} |`)
+}
 const counts: [string, number][] = Object.entries(Object.groupBy(all, (p) => p.license)).map(([license, list]) => [license, list!.length])
 const text = [
   // REUSE-IgnoreStart
@@ -63,7 +86,9 @@ const text = [
   // REUSE-IgnoreEnd
   '# Giấy phép của thành phần bên thứ ba',
   '',
-  'Tệp do `node scripts/third-party.mts` sinh từ `app/package-lock.json`, `hub/package-lock.json`, `website/package-lock.json`, các tệp compose và `app/Dockerfile`; đừng sửa tay. CI chạy `node scripts/third-party.mts --check` để tệp luôn khớp với các gói đang dùng.',
+  '_English: third-party components PlacetFlow uses, with versions and licences (SPDX identifiers), generated by `node scripts/third-party.mts`._',
+  '',
+  'Tệp do `node scripts/third-party.mts` sinh từ `app/package-lock.json`, `hub/package-lock.json`, `website/package-lock.json`, các tệp compose và Dockerfile (`app/`, `platform/lake/`, `plugins/*/`); đừng sửa tay. CI chạy `node scripts/third-party.mts --check` để tệp luôn khớp với các gói đang dùng.',
   '',
   'Kho mã không chứa mã nguồn của các thành phần này: thư viện cài qua npm khi build, dịch vụ chạy từ image Docker chính thức. Font và icon: [NOTICE](../NOTICE).',
   '',
@@ -71,7 +96,7 @@ const text = [
   '',
   '| Image | Khai báo ở | Giấy phép |',
   '|---|---|---|',
-  ...[...images].sort(by(([ref]) => ref)).map(([ref, file]) => `| \`${ref}\` | \`${file}\` | ${imageLicense(ref)} |`),
+  ...[...images].sort(by(([ref]) => ref)).map(([ref, files]) => `| \`${ref}\` | ${[...files].map((f) => `\`${f}\``).join(', ')} | ${imageLicense(ref)} |`),
   '',
   '## Thành phần khác (không phải image hay gói npm)',
   '',
@@ -96,6 +121,8 @@ const text = [
   '## Thư viện chỉ dùng khi build',
   '',
   '`devDependencies`: thư viện giao diện được Vite đóng vào bản build (Vue, Vue Flow, keycloak-js, font Inter…) và công cụ build.',
+  '',
+  'Gói LGPL-3.0-or-later (libvips trong `@img/sharp-*`, do `wrangler` dùng khi chạy thử hub) và MPL-2.0 (`lightningcss`, do Vite và Tailwind dùng để xử lý CSS) chỉ là công cụ chạy lúc build, dùng nguyên bản: mã của chúng không được đóng vào bản build hay phân phối kèm PlacetFlow, nên không ảnh hưởng giấy phép Apache-2.0 của dự án. Mỗi công cụ có bản biên dịch sẵn cho từng hệ điều hành/CPU được gộp thành một dòng; npm chỉ cài bản hợp với máy.',
   '',
   '| Gói | Phiên bản | Giấy phép |',
   '|---|---|---|',
