@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             targetNamespace="https://placetflow.local/processes">
+  <process id="kham-benh" name="Khám bệnh" isExecutable="true" flowable:candidateStarterGroups="may-lay-so,tiep-don">
+    <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Bệnh nhân lấy phiếu khám, được tiếp đón, khám, xét nghiệm khi cần và khám lại.</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>Phòng khám</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>ban-giam-doc</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="congKhai" name="congKhai" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>{&quot;ma&quot;:&quot;kham-benh&quot;,&quot;tienTo&quot;:&quot;K&quot;,&quot;gioMo&quot;:&quot;06:30&quot;,&quot;gioDong&quot;:&quot;16:30&quot;,&quot;tranTuXa&quot;:200,&quot;xenKe&quot;:2}</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="hangCho" name="hangCho" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>{&quot;kham&quot;:{&quot;from&quot;:&quot;phong&quot;,&quot;among&quot;:[&quot;phong-kham-ngoai&quot;,&quot;phong-kham-noi&quot;]},&quot;khamLai&quot;:{&quot;from&quot;:&quot;phong&quot;,&quot;among&quot;:[&quot;phong-kham-ngoai&quot;,&quot;phong-kham-noi&quot;]},&quot;tiepDon&quot;:{&quot;groups&quot;:[&quot;tiep-don&quot;]},&quot;xetNghiemBuoc&quot;:{&quot;groups&quot;:[&quot;xet-nghiem&quot;]}}</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="caNhan" name="caNhan" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>{&quot;cccd&quot;:{&quot;mode&quot;:&quot;hash&quot;,&quot;kind&quot;:&quot;cccd&quot;,&quot;identity&quot;:true},&quot;hoTen&quot;:{&quot;mode&quot;:&quot;mask&quot;}}</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="luuTru" name="luuTru" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>30</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="goiYMuc" name="goiYMuc" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>
+cccd = 12 số trên thẻ căn cước
+hoTen = Viết như trên thẻ căn cước
+      </flowable:value></extensionElements>
+    </dataObject>
+
+    <startEvent id="start" name="Lấy phiếu khám">
+      <extensionElements>
+        <flowable:formProperty id="cccd" name="Số căn cước công dân" type="string" required="true"/>
+        <flowable:formProperty id="hoTen" name="Họ và tên" type="string" required="true"/>
+      </extensionElements>
+    </startEvent>
+    <endEvent id="end-approved" name="Xong"/>
+    <serviceTask id="gw1Dmn" name="Có xét nghiệm?" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>khamBenh_nhanh1</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <exclusiveGateway id="gw1" name="Có xét nghiệm?" default="f7"/>
+    <userTask id="kham" name="Khám" flowable:candidateGroups="${phong}" flowable:priority="${uuTien}" flowable:category="hang-cho">
+      <extensionElements>
+        <flowable:formProperty id="xetNghiem" name="Chỉ định xét nghiệm" type="enum" required="true">
+          <flowable:value id="khong" name="Không"/>
+          <flowable:value id="co" name="Có"/>
+        </flowable:formProperty>
+      </extensionElements>
+    </userTask>
+    <userTask id="khamLai" name="Khám lại" flowable:candidateGroups="${phong}" flowable:priority="${uuTien}" flowable:category="hang-cho"/>
+    <serviceTask id="rule1" name="Xét ưu tiên" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>khamBenh_uuTien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <serviceTask id="rule2" name="Chọn phòng khám" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>khamBenh_phong</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <serviceTask id="rule3" name="Ưu tiên sau xét nghiệm" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>khamBenh_sauXetNghiem</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <userTask id="tiepDon" name="Tiếp đón" flowable:candidateGroups="tiep-don" flowable:priority="${uuTien}" flowable:category="hang-cho">
+      <extensionElements>
+        <flowable:formProperty id="loaiKham" name="Loại khám" type="enum" required="true">
+          <flowable:value id="noi" name="Nội"/>
+          <flowable:value id="ngoai" name="Ngoại"/>
+        </flowable:formProperty>
+      </extensionElements>
+    </userTask>
+    <userTask id="xetNghiemBuoc" name="Xét nghiệm" flowable:candidateGroups="xet-nghiem" flowable:priority="${uuTien}" flowable:category="hang-cho"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="rule1"/>
+    <sequenceFlow id="gw1DmnDone" sourceRef="gw1Dmn" targetRef="gw1"/>
+    <sequenceFlow id="f6" sourceRef="gw1" targetRef="xetNghiemBuoc"><conditionExpression xsi:type="tFormalExpression">${nhanh1 == 'r1'}</conditionExpression></sequenceFlow>
+    <sequenceFlow id="f7" sourceRef="gw1" targetRef="end-approved"/>
+    <sequenceFlow id="f5" sourceRef="kham" targetRef="gw1Dmn"/>
+    <sequenceFlow id="f10" sourceRef="khamLai" targetRef="end-approved"/>
+    <sequenceFlow id="f2" sourceRef="rule1" targetRef="tiepDon"/>
+    <sequenceFlow id="f4" sourceRef="rule2" targetRef="kham"/>
+    <sequenceFlow id="f9" sourceRef="rule3" targetRef="khamLai"/>
+    <sequenceFlow id="f3" sourceRef="tiepDon" targetRef="rule2"/>
+    <sequenceFlow id="f8" sourceRef="xetNghiemBuoc" targetRef="rule3"/>
+  </process>
+  <bpmndi:BPMNDiagram id="kham-benh_di">
+    <bpmndi:BPMNPlane id="kham-benh_plane" bpmnElement="kham-benh">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start"><dc:Bounds x="0" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end-approved_di" bpmnElement="end-approved"><dc:Bounds x="2520" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw1_di" bpmnElement="gw1"><dc:Bounds x="1400" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw1Dmn_di" bpmnElement="gw1Dmn"><dc:Bounds x="1600" y="28" width="40" height="40"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="kham_di" bpmnElement="kham"><dc:Bounds x="1120" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="khamLai_di" bpmnElement="khamLai"><dc:Bounds x="2240" y="160" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rule1_di" bpmnElement="rule1"><dc:Bounds x="280" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rule2_di" bpmnElement="rule2"><dc:Bounds x="840" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="rule3_di" bpmnElement="rule3"><dc:Bounds x="1960" y="160" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="tiepDon_di" bpmnElement="tiepDon"><dc:Bounds x="560" y="0" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="xetNghiemBuoc_di" bpmnElement="xetNghiemBuoc"><dc:Bounds x="1680" y="160" width="240" height="96"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="f1_di" bpmnElement="f1"><di:waypoint x="240" y="48"/><di:waypoint x="280" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="gw1DmnDone_di" bpmnElement="gw1DmnDone"><di:waypoint x="1640" y="48"/><di:waypoint x="1400" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f6_di" bpmnElement="f6"><di:waypoint x="1640" y="48"/><di:waypoint x="1680" y="208"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f7_di" bpmnElement="f7"><di:waypoint x="1640" y="48"/><di:waypoint x="2520" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f5_di" bpmnElement="f5"><di:waypoint x="1360" y="48"/><di:waypoint x="1400" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f10_di" bpmnElement="f10"><di:waypoint x="2480" y="208"/><di:waypoint x="2520" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f2_di" bpmnElement="f2"><di:waypoint x="520" y="48"/><di:waypoint x="560" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f4_di" bpmnElement="f4"><di:waypoint x="1080" y="48"/><di:waypoint x="1120" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f9_di" bpmnElement="f9"><di:waypoint x="2200" y="208"/><di:waypoint x="2240" y="208"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f3_di" bpmnElement="f3"><di:waypoint x="800" y="48"/><di:waypoint x="840" y="48"/></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="f8_di" bpmnElement="f8"><di:waypoint x="1920" y="208"/><di:waypoint x="1960" y="208"/></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

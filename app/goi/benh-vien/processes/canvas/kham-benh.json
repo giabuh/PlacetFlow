@@ -1,0 +1,535 @@
+{
+  "format": "placetflow-canvas/1",
+  "layout": "di",
+  "viewOnly": null,
+  "lookups": [],
+  "screening": null,
+  "document": null,
+  "notes": [],
+  "imports": null,
+  "dropped": [],
+  "process": {
+    "key": "kham-benh",
+    "keySource": "imported",
+    "name": "Khám bệnh",
+    "description": "Bệnh nhân lấy phiếu khám, được tiếp đón, khám, xét nghiệm khi cần và khám lại.",
+    "department": "Phòng khám",
+    "managers": [
+      "ban-giam-doc"
+    ],
+    "starters": [
+      "may-lay-so",
+      "tiep-don"
+    ],
+    "licence": null,
+    "doc": "",
+    "congKhai": {
+      "ma": "kham-benh",
+      "tienTo": "K",
+      "gioMo": "06:30",
+      "gioDong": "16:30",
+      "tranTuXa": 200,
+      "xenKe": 2
+    },
+    "luuTru": 30
+  },
+  "tables": [
+    {
+      "key": "khamBenh_uuTien",
+      "file": "uu-tien",
+      "fileId": "khamBenhUuTien",
+      "fileName": "Khám bệnh: ưu tiên",
+      "name": "Khám bệnh: ưu tiên",
+      "hit": "FIRST",
+      "role": "value",
+      "inputs": [
+        {
+          "var": "cccd_tuoi",
+          "type": "number",
+          "label": "Tuổi"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "uuTien",
+          "type": "number",
+          "label": "Mức ưu tiên"
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "cells": [
+            ">= 75"
+          ],
+          "out": [
+            "80"
+          ],
+          "note": "Người từ 75 tuổi được gọi trước"
+        },
+        {
+          "id": "r2",
+          "cells": [
+            "-"
+          ],
+          "out": [
+            "50"
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "key": "khamBenh_phong",
+      "file": "phong",
+      "fileId": "khamBenhPhong",
+      "fileName": "Khám bệnh: phòng khám",
+      "name": "Khám bệnh: phòng khám",
+      "hit": "FIRST",
+      "role": "value",
+      "inputs": [
+        {
+          "var": "loaiKham",
+          "type": "string",
+          "label": "Loại khám"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "phong",
+          "type": "string",
+          "label": "Phòng khám",
+          "values": [
+            {
+              "from": "group",
+              "code": "phong-kham-noi",
+              "label": "Phòng khám Nội"
+            },
+            {
+              "from": "group",
+              "code": "phong-kham-ngoai",
+              "label": "Phòng khám Ngoại"
+            }
+          ]
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "cells": [
+            "== \"ngoai\""
+          ],
+          "out": [
+            "\"phong-kham-ngoai\""
+          ],
+          "note": ""
+        },
+        {
+          "id": "r2",
+          "cells": [
+            "-"
+          ],
+          "out": [
+            "\"phong-kham-noi\""
+          ],
+          "note": ""
+        }
+      ]
+    },
+    {
+      "key": "khamBenh_sauXetNghiem",
+      "file": "sau-xet-nghiem",
+      "fileId": "khamBenhSauXn",
+      "fileName": "Khám bệnh: sau xét nghiệm",
+      "name": "Khám bệnh: sau xét nghiệm",
+      "hit": "FIRST",
+      "role": "value",
+      "inputs": [
+        {
+          "var": "uuTien",
+          "type": "number",
+          "label": "Mức ưu tiên"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "uuTien",
+          "type": "number",
+          "label": "Mức ưu tiên"
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "cells": [
+            ">= 80"
+          ],
+          "out": [
+            "80"
+          ],
+          "note": ""
+        },
+        {
+          "id": "r2",
+          "cells": [
+            "-"
+          ],
+          "out": [
+            "70"
+          ],
+          "note": "Người đã có kết quả xét nghiệm được gọi trước người mới đến"
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "name": "Lấy phiếu khám",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "fields": [
+          {
+            "id": "cccd",
+            "name": "Số căn cước công dân",
+            "type": "string",
+            "required": true,
+            "hint": "12 số trên thẻ căn cước",
+            "personal": {
+              "mode": "hash",
+              "kind": "cccd",
+              "identity": true
+            }
+          },
+          {
+            "id": "hoTen",
+            "name": "Họ và tên",
+            "type": "string",
+            "required": true,
+            "hint": "Viết như trên thẻ căn cước",
+            "personal": {
+              "mode": "mask"
+            }
+          }
+        ]
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "rule1",
+      "kind": "rule",
+      "name": "Xét ưu tiên",
+      "position": {
+        "x": 280,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "table": "khamBenh_uuTien"
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "tiepDon",
+      "kind": "staff",
+      "name": "Tiếp đón",
+      "position": {
+        "x": 560,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "groups": [
+          "tiep-don"
+        ],
+        "groupFrom": null,
+        "dispatch": true,
+        "fields": [
+          {
+            "id": "loaiKham",
+            "name": "Loại khám",
+            "type": "enum",
+            "required": true,
+            "values": [
+              {
+                "id": "noi",
+                "name": "Nội"
+              },
+              {
+                "id": "ngoai",
+                "name": "Ngoại"
+              }
+            ]
+          }
+        ]
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "rule2",
+      "kind": "rule",
+      "name": "Chọn phòng khám",
+      "position": {
+        "x": 840,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "table": "khamBenh_phong"
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "kham",
+      "kind": "staff",
+      "name": "Khám",
+      "position": {
+        "x": 1120,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "groups": null,
+        "groupFrom": "phong",
+        "dispatch": true,
+        "fields": [
+          {
+            "id": "xetNghiem",
+            "name": "Chỉ định xét nghiệm",
+            "type": "enum",
+            "required": true,
+            "values": [
+              {
+                "id": "khong",
+                "name": "Không"
+              },
+              {
+                "id": "co",
+                "name": "Có"
+              }
+            ]
+          }
+        ]
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "gw1",
+      "kind": "branch",
+      "name": "Có xét nghiệm?",
+      "position": {
+        "x": 1400,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "rows": [
+          {
+            "id": "r1",
+            "when": [
+              {
+                "var": "xetNghiem",
+                "op": "==",
+                "value": "co"
+              }
+            ],
+            "reason": "Bác sĩ chỉ định xét nghiệm"
+          }
+        ],
+        "otherwise": true
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "xetNghiemBuoc",
+      "kind": "staff",
+      "name": "Xét nghiệm",
+      "position": {
+        "x": 1680,
+        "y": 160
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "groups": [
+          "xet-nghiem"
+        ],
+        "groupFrom": null,
+        "dispatch": true,
+        "fields": []
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "rule3",
+      "kind": "rule",
+      "name": "Ưu tiên sau xét nghiệm",
+      "position": {
+        "x": 1960,
+        "y": 160
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "table": "khamBenh_sauXetNghiem"
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "khamLai",
+      "kind": "staff",
+      "name": "Khám lại",
+      "position": {
+        "x": 2240,
+        "y": 160
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "groups": null,
+        "groupFrom": "phong",
+        "dispatch": true,
+        "fields": []
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "end-ok",
+      "kind": "end",
+      "name": "Xong",
+      "position": {
+        "x": 2520,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "outcome": "approved"
+      },
+      "parts": {},
+      "timer": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "f1",
+      "source": "start",
+      "port": "out",
+      "target": "rule1",
+      "label": ""
+    },
+    {
+      "id": "f2",
+      "source": "rule1",
+      "port": "out",
+      "target": "tiepDon",
+      "label": ""
+    },
+    {
+      "id": "f3",
+      "source": "tiepDon",
+      "port": "out",
+      "target": "rule2",
+      "label": ""
+    },
+    {
+      "id": "f4",
+      "source": "rule2",
+      "port": "out",
+      "target": "kham",
+      "label": ""
+    },
+    {
+      "id": "f5",
+      "source": "kham",
+      "port": "out",
+      "target": "gw1",
+      "label": ""
+    },
+    {
+      "id": "f6",
+      "source": "gw1",
+      "port": "r1",
+      "target": "xetNghiemBuoc",
+      "label": ""
+    },
+    {
+      "id": "f7",
+      "source": "gw1",
+      "port": "otherwise",
+      "target": "end-ok",
+      "label": ""
+    },
+    {
+      "id": "f8",
+      "source": "xetNghiemBuoc",
+      "port": "out",
+      "target": "rule3",
+      "label": ""
+    },
+    {
+      "id": "f9",
+      "source": "rule3",
+      "port": "out",
+      "target": "khamLai",
+      "label": ""
+    },
+    {
+      "id": "f10",
+      "source": "khamLai",
+      "port": "out",
+      "target": "end-ok",
+      "label": ""
+    }
+  ]
+}
