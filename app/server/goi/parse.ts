@@ -3,6 +3,7 @@
 //   goi.json       {"orgName", "terms", "printNationalHeader"}          optional
 //   don-vi.csv     ma_dv,ten,truong
 //   nhan-vien.csv  ma,ho_ten,don_vi,chuc_vu[,vai_tro][,email]           vai_tro: roles separated by spaces
+//   goi.json "vaiTro": [{ ma, ten }]   the pack's own groups (counters, rooms, a kiosk account)   optional
 //   dinh-muc.csv   don_vi,han_muc,nguong_truong_phong                   optional, for the current year
 //   mo-ta.txt      the organization in its own words, for the AI        optional
 //   nguon-*.csv    a department's data (Liên thông mức 1), each declared in goi.json "nguon": [{ tep, ten, don_vi }]   optional
@@ -10,6 +11,7 @@
 // shortcut: CSV only, because reading .xlsx needs a dependency; add one if customers cannot export CSV.
 import { parseCsv } from '../ekg/nguon-ngoai.ts'
 import { PLUGIN_ID, SEMVER } from '../plugins/manifest.ts'
+import { isProtected, slug } from '../org/model.ts'
 import type { TermKey } from '../org/types.ts'
 import type {
   CsvRow,
@@ -18,6 +20,7 @@ import type {
   PackOrg,
   PackPerson,
   PackPlugin,
+  PackRole,
   PackSource,
   PackUnit,
   ParsedPack,
@@ -34,6 +37,7 @@ const MAX_UNITS = 100
 const DESCRIPTION_MAX = 4000
 const MAX_SOURCES = 20
 const MAX_PLUGINS = 20
+const MAX_ROLES = 50
 
 // Excel writes ';' on Vietnamese systems and quotes a field holding the separator.
 export function splitLine(line: string, sep: string): string[] {
@@ -103,6 +107,29 @@ function readPlugins(byName: Map<string, string>, problems: string[]): PackPlugi
     plugins.push({ id: d.id, minVersion: d.minVersion })
   })
   return plugins
+}
+
+// goi.json "vaiTro": [{ ma, ten }], the groups the pack's processes send work to (counters, rooms, the kiosk account).
+// The code is the name without accents: that is the code the role screen (POST /api/role-admin) gives a role of that name,
+// and the processes of the pack name the code.
+function readRoles(byName: Map<string, string>, problems: string[]): PackRole[] {
+  let declared: unknown
+  try { declared = JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).vaiTro } catch { return [] }
+  if (declared === undefined) return []
+  if (!Array.isArray(declared) || declared.length > MAX_ROLES) { problems.push(`goi.json: vaiTro phải là danh sách tối đa ${MAX_ROLES} vai trò`); return [] }
+  const roles: PackRole[] = []
+  declared.forEach((d: Record<string, unknown> | null | undefined, i) => {
+    const at = `goi.json vai trò ${i + 1}`
+    const ok = d && typeof d === 'object' && !Array.isArray(d) && Object.keys(d).every((k) => k === 'ma' || k === 'ten')
+    if (!ok) return problems.push(`${at}: chỉ gồm ma và ten`)
+    if (!(typeof d.ten === 'string' && d.ten.trim() && d.ten.length <= 100 && !/[\x00-\x1f\x7f]/.test(d.ten))) return problems.push(`${at}: ten phải có, tối đa 100 ký tự`)
+    const code = slug(d.ten.trim(), 'vai-tro')
+    if (isProtected(code)) return problems.push(`${at}: "${code}" là vai trò của hệ thống, hãy đặt tên khác`)
+    if (d.ma !== code) return problems.push(`${at}: ma phải là "${code}" (tên viết không dấu, nối bằng dấu gạch ngang)`)
+    roles.push({ ma: code, ten: d.ten.trim() })
+  })
+  for (const m of repeated(roles.map((r) => r.ma))) problems.push(`goi.json: vai trò "${m}" xuất hiện nhiều lần`)
+  return roles
 }
 
 // The department files goi.json declares, each read as the upload will read it, so a broken file shows in the preview.
@@ -195,7 +222,9 @@ export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: 
   const org = byName.has('goi.json') ? readSettings(byName.get('goi.json')!, problems) : null
   const units = byName.has('don-vi.csv') ? readUnits(byName.get('don-vi.csv')!, problems) : []
   const unitCodes = new Set([...units.map((u) => u.ma), ...unitsNow])
-  const people = byName.has('nhan-vien.csv') ? readPeople(byName.get('nhan-vien.csv')!, unitCodes, new Set(roles), problems) : []
+  const packRoles = readRoles(byName, problems)
+  const people = byName.has('nhan-vien.csv') ? readPeople(byName.get('nhan-vien.csv')!, unitCodes, new Set([...roles, ...packRoles.map((r) => r.ma)]), problems) : []
+  for (const r of packRoles) if (!people.some((p) => p.roles.includes(r.ma))) warnings.push(`Vai trò ${r.ten}: chưa có ai giữ, việc gửi tới nhóm này sẽ không ai nhận`)
   const budgets = byName.has('dinh-muc.csv') ? readBudgets(byName.get('dinh-muc.csv')!, unitCodes, problems) : []
   const sources = readSources(byName, unitCodes, problems)
   const plugins = readPlugins(byName, problems)
@@ -221,5 +250,5 @@ export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: 
   })
   for (const n of processNames) if (!packages.some((p) => p.files.some((f) => f.name.toLowerCase() === n))) problems.push(`Tệp "${n}" không thuộc quy trình nào trong gói`)
 
-  return { org, units, people, budgets, sources, plugins, description, packages, problems, warnings }
+  return { org, units, people, budgets, sources, plugins, roles: packRoles, description, packages, problems, warnings }
 }

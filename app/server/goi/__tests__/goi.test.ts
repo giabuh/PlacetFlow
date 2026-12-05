@@ -73,7 +73,7 @@ test('the sample company of the repo reads without a problem and carries no proc
 })
 
 // A fake of the admin routes: what exists answers 409, as the real ones do.
-function fakeRoutes({ users = [], units = [], fail }: { users?: Array<{ username: string; id: string; roles: string[] }>; units?: string[]; fail?: string } = {}) {
+function fakeRoutes({ users = [], units = [], fail, roleCode }: { users?: Array<{ username: string; id: string; roles: string[] }>; units?: string[]; fail?: string; roleCode?: (ten: string) => string } = {}) {
   const calls: Array<{ method: string; url: string; body: Record<string, unknown> | undefined }> = []
   const call: RouteCall = async (method, url, body) => {
     calls.push({ method, url, body } as { method: string; url: string; body: Record<string, unknown> | undefined })
@@ -81,6 +81,8 @@ function fakeRoutes({ users = [], units = [], fail }: { users?: Array<{ username
     if (method === 'POST' && url === '/api/units') return units.includes((body as Record<string, unknown>).ma as string) ? { status: 409, body: {} } : { status: 200, body: {} }
     if (method === 'POST' && url === '/api/users') return users.some((u) => u.username === (body as Record<string, unknown>).username) ? { status: 409, body: {} } : { status: 200, body: { id: `id-${(body as Record<string, unknown>).username}` } }
     if (method === 'GET' && url.startsWith('/api/users?')) return { status: 200, body: { rows: users } }
+    if (method === 'GET' && url === '/api/role-admin') return { status: 200, body: { rows: [{ ma: 'nhan-vien' }, { ma: 'quay-ho-tich' }], unlabeled: ['may-lay-so'] } }
+    if (method === 'POST' && url === '/api/role-admin') return { status: 200, body: { ma: roleCode ? roleCode((body as { ten: string }).ten) : 'quay-chung-thuc' } }
     return { status: 200, body: {} }
   }
   return { call, calls }
@@ -290,4 +292,35 @@ test('a pack whose plugins are all present previews clean; a failing plugin list
   const res = await down.post('/api/admin/goi/cai', withPlugins([need('ky-so', '1.0.0')]))
   assert.ok(res.statusCode >= 500)
   assert.deepEqual(down.state.writes, [])
+})
+
+test('goi.json vaiTro: the groups of a pack are read, checked against their names, and known to nhan-vien.csv', () => {
+  const goi = (vaiTro: unknown) => file('goi.json', JSON.stringify({ orgName: 'UBND phường A', vaiTro }))
+  const people = file('nhan-vien.csv', PEOPLE + 'cb.hotich,Lê Văn Cường,kho,Công chức hộ tịch,quay-ho-tich\n')
+  const pack = parse([file('don-vi.csv', UNITS), people, goi([{ ma: 'quay-ho-tich', ten: 'Quầy Hộ tịch' }, { ma: 'may-lay-so', ten: 'Máy lấy số' }])])
+  assert.deepEqual(pack.problems, [])
+  assert.deepEqual(pack.roles, [{ ma: 'quay-ho-tich', ten: 'Quầy Hộ tịch' }, { ma: 'may-lay-so', ten: 'Máy lấy số' }])
+  assert.ok(pack.warnings.includes('Vai trò Máy lấy số: chưa có ai giữ, việc gửi tới nhóm này sẽ không ai nhận'))
+  assert.deepEqual(parse(good()).roles, [])
+  const bad = (vaiTro: unknown) => parse([...good(), goi(vaiTro)]).problems
+  assert.deepEqual(bad('x'), ['goi.json: vaiTro phải là danh sách tối đa 50 vai trò'])
+  assert.deepEqual(bad([{ ma: 'quay-1', ten: 'Quầy Hộ tịch' }]), ['goi.json vai trò 1: ma phải là "quay-ho-tich" (tên viết không dấu, nối bằng dấu gạch ngang)'])
+  assert.deepEqual(bad([{ ma: 'ban-giam-doc', ten: 'Ban Giám đốc' }]), ['goi.json vai trò 1: "ban-giam-doc" là vai trò của hệ thống, hãy đặt tên khác'])
+  assert.deepEqual(bad([{ ma: 'quay', ten: 'Quầy', quyen: 'admin' }]), ['goi.json vai trò 1: chỉ gồm ma và ten'])
+  assert.deepEqual(bad([{ ma: 'quay', ten: 'Quầy' }, { ma: 'quay', ten: 'Quầy' }]), ['goi.json: vai trò "quay" xuất hiện nhiều lần'])
+  assert.deepEqual(parse([file('don-vi.csv', UNITS), people]).problems, ['nhan-vien.csv dòng 4: vai trò "quay-ho-tich" chưa có trong hệ thống'])
+})
+
+test('install makes the missing groups of the pack before the people and stops when the system names one differently', async () => {
+  const pack = parse([...good(), file('goi.json', JSON.stringify({ orgName: 'UBND phường A', vaiTro: [{ ma: 'quay-ho-tich', ten: 'Quầy Hộ tịch' }, { ma: 'may-lay-so', ten: 'Máy lấy số' }, { ma: 'quay-chung-thuc', ten: 'Quầy Chứng thực' }] }))])
+  const { call, calls } = fakeRoutes()
+  const r = await installPack(pack, { call, writeBudgets: async () => {}, password: () => 'x' })
+  assert.equal(r.ok, true)
+  const made = calls.filter((c) => c.method === 'POST' && c.url === '/api/role-admin')
+  assert.deepEqual(made.map((c) => c.body), [{ ten: 'Quầy Chứng thực', phong_ban: '' }], 'a role with or without a label is left alone')
+  assert.ok(calls.indexOf(made[0]) < calls.findIndex((c) => c.url === '/api/users'))
+  assert.ok(r.done.includes('Vai trò: 3, trong đó 1 vai trò mới'))
+  const other = await installPack(pack, { call: fakeRoutes({ roleCode: () => 'quay-chung-thuc-2' }).call, writeBudgets: async () => {}, password: () => 'x' })
+  assert.equal(other.ok, false)
+  assert.equal((other as { message: string }).message, 'Tạo vai trò quay-chung-thuc: hệ thống đặt mã "quay-chung-thuc-2", hãy xóa vai trò đó rồi cài lại')
 })
