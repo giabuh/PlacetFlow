@@ -38,6 +38,7 @@ export const ROUTES = {
   passkey: 'passkey',
   ketNoiAI: 'ket-noi-ai',
   xacNhan: 'xac-nhan/:id',
+  laySo: 'lay-so/:ma',
 } as const
 
 export type RouteName = keyof typeof ROUTES

@@ -47,6 +47,7 @@ import Apps from './features/integrations/Apps.vue'
 import KetNoiAI from './features/integrations/KetNoiAI.vue'
 import XacNhan from './features/mcp/XacNhan.vue'
 import TrinhDien from './features/ban-sao/TrinhDien.vue'
+import Kiosk from './features/dich-vu/Kiosk.vue'
 import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
 import type { DeviceKind } from '../../server/canvas/types.ts'
@@ -283,6 +284,7 @@ onBeforeUnmount(() => {
 
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
+  <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"

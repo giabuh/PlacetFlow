@@ -41,6 +41,8 @@ const refresh = inject(REFRESH)!
 const navigate = inject(NAVIGATE)!
 
 const selected = ref<ProcessOption | null>(null)
+// A public service has one way in, its number page: an old link or the quick search lands there, not on a form the server refuses.
+watch(selected, (p) => { if (p?.congKhai) navigate('laySo', { ma: p.congKhai }) }, { immediate: true })
 const values = ref<Record<string, string>>({})
 const prompt = ref('')
 const preflight = ref<PreflightResponse | null>(null)

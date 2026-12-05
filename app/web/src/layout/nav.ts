@@ -161,11 +161,11 @@ export function searchItems(ctx: NavContext): NavItem[] {
 }
 
 // The page (key of pages()) a route shows: a task is a page of the inbox, a started process a new request.
-export const pageOf = (route: { name: string }): PageKey => (({ task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao' }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
+export const pageOf = (route: { name: string }): PageKey => (({ task: 'tasks', start: 'new', canvasOpen: 'canvas', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', laySo: 'catalog' }) as Record<string, PageKey>)[route.name] ?? route.name as PageKey
 
 // The sidebar item a route lights up.
 export function itemOf(route: { name: string }): string {
-  return (({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin' }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
+  return (({ start: 'catalog', new: 'catalog', task: 'tasks', track: 'mine', canvas: 'admin', canvasOpen: 'admin', hopDenChiTiet: 'hopDen', trinhDien: 'banSao', baiHoc: 'operations', theoNgay: 'banSao', hoiDap: 'overview', thayDoi: 'admin', laySo: 'catalog' }) as Record<string, string>)[route.name] ?? hubOfRoute(route.name) ?? route.name
 }
 
 // The route a sidebar item opens: { name, params } for routeOf.
