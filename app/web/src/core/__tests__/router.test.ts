@@ -95,3 +95,8 @@ test('the operations board lives at #/van-hanh', () => {
   assert.equal(routeOf('operations', {}, { 'quy-trinh': 'xac-nhan-sinh-vien' }), '#/van-hanh?quy-trinh=xac-nhan-sinh-vien')
 })
 
+test('the kiosk and the counter have their own addresses', () => {
+  assert.equal(routeOf('laySo', { ma: 'ho-tich' }), '#/lay-so/ho-tich')
+  assert.deepEqual(parseRoute('#/lay-so/ho-tich'), { name: 'laySo', params: { ma: 'ho-tich' }, query: {} })
+  assert.equal(routeOf('hangCho'), '#/hang-cho')
+})

@@ -93,7 +93,7 @@ test('the status page tells the place in line and nothing about the person', asy
   const waiting = await xem(maXem)
   assert.equal(waiting.json().trangThai, 'cho')
   assert.equal(waiting.json().truoc, 2)
-  assert.deepEqual(Object.keys(waiting.json()).sort(), ['capNhat', 'dichVu', 'so', 'trangThai', 'truoc', 'uuTien'])
+  assert.deepEqual(Object.keys(waiting.json()).sort(), ['capNhat', 'dichVu', 'ma', 'so', 'trangThai', 'truoc', 'uuTien'])
   assert.ok(!waiting.body.includes(row.dinh_danh_bam as string) && !waiting.body.includes(pid) && !waiting.body.includes('*********234') && !waiting.body.includes('maXem'))
   h.setPicture([viec('t-me', { pid, so: 'A-001', nguoi: 'can-bo-1', quay: 'Quầy 3' })])
   const called = (await xem(maXem)).json()
@@ -256,4 +256,13 @@ test('the hall screen shows number and counter of the latest calls of the asked 
     assert.equal((await get('/public/man-hinh')).statusCode, 400)
     assert.equal((await get('/public/man-hinh?dv=khong-co')).json().goi.length, 0)
   } finally { await h3.app.close() }
+})
+
+test('the pages have real paths, sent by the BFF like /v/:id', () => {
+  for (const url of ['/dich-vu', '/dich-vu/:ma', '/phieu/:maXem', '/man-hinh']) assert.ok(h.app.hasRoute({ method: 'GET', url }), url)
+})
+
+test('the status answer names its service code, for the way back to the service page', async () => {
+  const { maXem } = (await lay()).json()
+  assert.equal((await xem(maXem)).json().ma, 'ho-tich')
 })

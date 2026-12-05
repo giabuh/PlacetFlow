@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { execSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { verify, DAU_SO, USERS, tasks as tasksOf, requests, startable, type MockTask } from './fixtures.ts'
+import { dichVuChiTiet, verify, DAU_SO, USERS, tasks as tasksOf, requests, startable, type MockTask } from './fixtures.ts'
 import { routeOf, type RouteParamValues, type RouteQueryValues } from '../src/core/router.ts'
 
 type RouteTarget = [string, RouteParamValues?, RouteQueryValues?]
@@ -803,11 +803,157 @@ async function canvasChecks(browser: PwBrowser): Promise<void> {
   await page.close()
 }
 
+// Spec 2026-12-05 dich-vu-cong-khai, section 18.2, on one screen for citizens: body text at least 18px, no visible
+// text under 16px, every control at least 56px tall, every field with a visible label.
+async function coChu(page: PwPage, label: string): Promise<void> {
+  const loi = await page.evaluate(() => {
+    const hien = (el: Element): boolean => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('.sr-only, dialog:not([open])') }
+    const ten = (el: Element): string => `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''} "${(el.textContent ?? '').trim().slice(0, 30)}"`
+    const loi: string[] = []
+    const than = parseFloat(getComputedStyle(document.querySelector('main')!).fontSize)
+    if (than < 18) loi.push(`chữ thân ${than}px`)
+    for (const el of document.querySelectorAll('main *, header *')) {
+      if (!hien(el) || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())) continue
+      const co = parseFloat(getComputedStyle(el).fontSize)
+      if (co < 16) loi.push(`chữ ${co}px: ${ten(el)}`)
+    }
+    for (const el of document.querySelectorAll('main button, main a[href], main input:not([type=radio]), main select, main label:has(input[type=radio]), header button')) {
+      const cao = el.getBoundingClientRect().height
+      if (hien(el) && cao < 56) loi.push(`thấp ${Math.round(cao)}px: ${ten(el)}`)
+    }
+    for (const el of document.querySelectorAll('main input:not([type=radio]), main select')) {
+      const nhan = el.id ? document.querySelector(`label[for="${el.id}"]`) : null
+      if (hien(el) && (!nhan || !hien(nhan))) loi.push(`không có nhãn: ${ten(el)}`)
+    }
+    return loi
+  })
+  report(loi.length === 0, `${label}: cỡ chữ, cỡ nút, nhãn${loi.length ? ' → ' + loi.slice(0, 5).join('; ') : ''}`)
+}
+
+// The public-service screens. The citizen pages and the hall screen are signed-out entries fed by page.route; the kiosk
+// and the counter are routes of the mock app opened with ?dv=.
+async function dichVu(browser: PwBrowser): Promise<void> {
+  const DV = dichVuChiTiet()
+  const { truong: _truong, tu: _tu, ...TOM_TAT } = DV
+  const MA_XEM = 'k3JzQ0aP1xW8mN5vT2yB7c'
+  const CCCD = '079075001234'
+  let trangThai: Record<string, unknown> = { trangThai: 'cho', truoc: 6, uocTinhPhut: 20 }
+  const traLoi = (path: string): unknown => {
+    if (path === '/public/to-chuc') return { orgName: 'Ủy ban nhân dân phường Mẫu', terms: {}, mau: null }
+    if (path === '/public/dich-vu') return { dichVu: [TOM_TAT, { ...TOM_TAT, ma: 'chung-thuc', ten: 'Chứng thực', moCua: false, conTuXa: 0 }] }
+    if (path === `/public/dich-vu/${DV.ma}`) return { ...DV, thu: { challenge: 'shots', bits: 4 } }
+    if (path === `/public/dich-vu/${DV.ma}/phieu`) return { so: 'A-014', maXem: MA_XEM, uuTien: false }
+    if (path === `/public/phieu/${MA_XEM}`) return { so: 'A-014', ma: DV.ma, dichVu: DV.ten, uuTien: false, capNhat: '2026-11-05T02:41:00.000Z', ...trangThai }
+    if (path === '/public/man-hinh') return { capNhat: '2026-11-05T02:41:00.000Z', goi: [['A-014', 'Quầy 3'], ['A-013', 'Quầy 1'], ['A-012', 'Quầy 2'], ['A-011', 'Quầy 3'], ['A-010', 'Quầy 1']].map(([so, quay], i) => ({ so, quay, luc: `2026-11-05T02:${41 - i}:00.000Z` })) }
+    return {}
+  }
+  const mo = async (page: PwPage, duong: string): Promise<void> => { await page.goto(`${BASE}${duong}`); await settle(page) }
+  const duong = (page: PwPage): Promise<string> => page.evaluate(() => location.pathname)
+  const kho = (page: PwPage): Promise<string> => page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))
+
+  for (const [w, h] of [[390, 844], [320, 568]]) {
+    let page = await newPage(browser, { viewport: { width: w, height: h } })
+    await page.route('**/public/**', (route) => route.fulfill({ json: traLoi(new URL(route.request().url()).pathname) }))
+    for (const [ten, d] of [['danh-sach', '/dich-vu'], ['lay-so', `/dich-vu/${DV.ma}`]]) {
+      await mo(page, d)
+      await shoot(page, `cong-dan-${ten}-${w}`, `cong-dan/${ten}/${w}`)
+      await coChu(page, `cong-dan/${ten}/${w}`)
+    }
+    // An empty form: the button still works, says what is missing under each field, and moves to the first one.
+    await page.getByRole('button', { name: 'Lấy số thứ tự' }).click()
+    report((await page.locator('[role=alert]').count()) >= 3 && (await page.evaluate(() => document.activeElement?.id)) === 'cd-cccd', `cong-dan/lay-so/${w}: bấm khi còn trống thì báo dưới từng ô và đưa con trỏ về ô đầu`)
+    await shoot(page, `cong-dan-lay-so-loi-${w}`, `cong-dan/lay-so-loi/${w}`)
+    await page.locator('#cd-cccd').fill('079 075 001 234')
+    await page.locator('#cd-hoTen').fill('Nguyễn Văn An')
+    await page.locator('label:has(input[value="khai-sinh"])').click()
+    await page.getByRole('button', { name: 'Lấy số thứ tự' }).click()
+    await page.locator('[data-so]').waitFor()
+    await settle(page)
+    report((await duong(page)) === `/phieu/${MA_XEM}`, `cong-dan/lay-so/${w}: lấy số xong thì sang trang xem số`)
+    report((await kho(page)).includes(MA_XEM) && !(await kho(page)).includes(CCCD) && !(await kho(page)).includes('Nguyễn'), `cong-dan/phieu/${w}: máy chỉ nhớ đường xem số, không nhớ điều đã nhập`)
+    await shoot(page, `cong-dan-phieu-${w}`, `cong-dan/phieu/${w}`)
+    await coChu(page, `cong-dan/phieu/${w}`)
+    await mo(page, `/dich-vu/${DV.ma}`)
+    report((await duong(page)) === `/phieu/${MA_XEM}`, `cong-dan/lay-so/${w}: đã có số hôm nay thì mở lại là thấy số, không thấy biểu mẫu trống`)
+    trangThai = { trangThai: 'duoc-goi', quay: 'Quầy 3' }
+    await mo(page, `/phieu/${MA_XEM}`)
+    report((await page.locator('[data-trang-thai="duoc-goi"]').count()) === 1 && (await page.locator('main').innerText()).includes('Mời bạn đến Quầy 3') && (await page.getByRole('button', { name: 'Hủy số này' }).count()) === 0, `cong-dan/phieu/${w}: được gọi thì nói đến quầy nào và không còn nút hủy`)
+    await shoot(page, `cong-dan-phieu-goi-${w}`, `cong-dan/phieu-goi/${w}`)
+    await coChu(page, `cong-dan/phieu-goi/${w}`)
+    trangThai = { trangThai: 'vang' }
+    await mo(page, `/phieu/${MA_XEM}`)
+    report((await page.locator(`a[href="/dich-vu/${DV.ma}"]`).count()) === 1 && !(await kho(page)).includes(MA_XEM), `cong-dan/phieu/${w}: số đã đóng thì có một đường lấy số mới và máy quên số cũ`)
+    await shoot(page, `cong-dan-phieu-het-${w}`, `cong-dan/phieu-het/${w}`)
+    trangThai = { trangThai: 'cho', truoc: 6, uocTinhPhut: 20 }
+
+    await page.close()
+
+    // The kiosk: the same form inside the signed-in app, on a device that has never seen the citizen pages. It keeps
+    // nothing and empties itself for the next person.
+    page = await newPage(browser, { viewport: { width: w, height: h } })
+    if (await go(page, '?as=ctsv&dv=cho', ['laySo', { ma: DV.ma }])) {
+      await shoot(page, `kiosk-${w}`, `kiosk/${w}`)
+      await coChu(page, `kiosk/${w}`)
+      await page.locator('#cd-cccd').fill(CCCD)
+      await page.locator('#cd-hoTen').fill('Trần Thị Bình')
+      await page.locator('label:has(input[value="ket-hon"])').click()
+      await page.getByRole('button', { name: 'Lấy số thứ tự' }).click()
+      await page.locator('[data-so]').waitFor()
+      report((await page.locator('[data-so]').innerText()).trim() === 'A-018', `kiosk/${w}: cấp số xong thì số hiện cả màn hình`)
+      report(!(await kho(page)).includes(CCCD) && !(await kho(page)).includes('Trần Thị') && !(await kho(page)).includes('pf-phieu'), `kiosk/${w}: máy dùng chung không lưu gì của người vừa lấy số`)
+      await shoot(page, `kiosk-so-${w}`, `kiosk/so/${w}`)
+      await coChu(page, `kiosk/so/${w}`)
+      await page.getByRole('button', { name: 'Xong, mời người tiếp theo' }).click()
+      report((await page.locator('#cd-cccd').inputValue()) === '' && (await page.locator('#cd-hoTen').inputValue()) === '', `kiosk/${w}: người tiếp theo thấy biểu mẫu trống`)
+    } else report(false, `kiosk/${w}: không mở được trang cấp số`)
+    await page.close()
+  }
+
+  // The hall screen on a television: everything on one screen, the number readable from across the room.
+  for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+    const page = await newPage(browser, { viewport: { width: w, height: h } })
+    await page.route('**/public/**', (route) => route.fulfill({ json: traLoi(new URL(route.request().url()).pathname) }))
+    await mo(page, `/man-hinh?dv=${DV.ma}`)
+    await shoot(page, `man-hinh-${w}`, `man-hinh/${w}`)
+    const m = await page.evaluate(() => ({ cao: document.documentElement.scrollHeight - innerHeight, rong: document.documentElement.scrollWidth - innerWidth, so: parseFloat(getComputedStyle(document.querySelector('[data-so]')!).fontSize), nho: document.querySelectorAll('li').length }))
+    report(m.cao <= 0 && m.rong <= 0, `man-hinh/${w}: vừa một màn hình, không cuộn`)
+    report(m.so >= h * 0.2 && m.nho === 4, `man-hinh/${w}: số đang gọi cao ít nhất 1/5 màn hình, bốn số trước đó nhỏ hơn`)
+    report(await page.getByRole('button', { name: 'Bật âm thanh' }).isVisible(), `man-hinh/${w}: có nút bật âm thanh`)
+    const chong = await page.evaluate(() => {
+      const nut = document.querySelector('button')!.getBoundingClientRect()
+      return [...document.querySelectorAll('[data-so], li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < nut.right && r.right > nut.left && r.top < nut.bottom && r.bottom > nut.top }).length
+    })
+    report(chong === 0, `man-hinh/${w}: nút bật âm thanh không đè lên số nào`)
+    await page.close()
+  }
+
+  // The counter: two states, one main button each.
+  for (const [w, h] of WIDTHS) {
+    const page = await newPage(browser, { viewport: { width: w, height: h } })
+    if (!(await go(page, '?as=ctsv&dv=cho', ['hangCho']))) { report(false, `hang-cho/${w}: không mở được trang gọi số`); await page.close(); continue }
+    await shoot(page, `hang-cho-quay-${w}`, `hang-cho/hoi-quay/${w}`)
+    await page.locator('#hc-quay').fill('Quầy 3')
+    await page.getByRole('button', { name: 'Lưu' }).click()
+    await settle(page)
+    await shoot(page, `hang-cho-cho-${w}`, `hang-cho/cho/${w}`)
+    await page.getByRole('button', { name: 'Gọi số tiếp theo' }).click()
+    await page.locator('[data-so]').waitFor()
+    await settle(page)
+    report((await page.locator('[data-so]').innerText()).trim() === 'A-014' && (await page.getByRole('button', { name: 'Gọi số tiếp theo' }).count()) === 0, `hang-cho/${w}: gọi xong thì thấy số đang phục vụ và không gọi tiếp được khi chưa xong`)
+    await shoot(page, `hang-cho-goi-${w}`, `hang-cho/goi/${w}`)
+    await page.getByRole('button', { name: 'Xong', exact: true }).click()
+    await page.getByRole('button', { name: 'Gọi số tiếp theo' }).waitFor()
+    report(true, `hang-cho/${w}: bấm Xong thì quay lại nút gọi số`)
+    await page.close()
+  }
+}
+
 mkdirSync(OUT, { recursive: true })
 const browser = await chromium.launch()
 try {
   if (wanted.includes('long')) { await longWords(browser); console.log(failures ? 'long: lỗi' : 'long: đạt'); await browser.close(); process.exit(failures ? 1 : 0) }
   if (want('behaviour')) await behaviour(browser)
+  if (want('dich-vu')) await dichVu(browser)
   if (want('canvas')) await canvasChecks(browser)
   for (const [w, h] of WIDTHS) {
     for (const as of ACCOUNTS) {

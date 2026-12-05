@@ -96,3 +96,15 @@ test('the member who called a number completes its task, though the case has no 
   assert.equal(res.statusCode, 200, res.body)
   assert.ok(state.paths.some((p) => p.method === 'POST' && p.path === '/workflow/runtime/tasks/t-goi' && (p.body as { action?: string }).action === 'complete'))
 })
+
+test('the person who called a number opens its task as a staff step and completes it; a colleague of the same group cannot', async () => {
+  state.user = { username: 'can-bo-1', roles: ['quay'] }
+  state.route = (path) => (path === '/workflow/runtime/tasks/t-goi' ? { id: 't-goi', name: 'Tiếp nhận', taskDefinitionKey: 'quay1', category: 'hang-cho', assignee: 'can-bo-1', processInstanceId: 'pi-1', processDefinitionId: DEF_ID } : path.endsWith('/identitylinks') ? [{ type: 'candidate', group: 'quay' }] : path === '/workflow/runtime/process-instances/pi-1/variables' ? [] : path === '/workflow/runtime/process-instances/pi-1' ? { id: 'pi-1', processDefinitionId: DEF_ID } : path.startsWith('/workflow/form/form-data?') ? { formProperties: [] } : undefined)
+  const seen = await get('/api/tasks/t-goi')
+  assert.equal(seen.statusCode, 200)
+  assert.equal(seen.json().mode, 'staff')
+  assert.equal((await post('/api/tasks/t-goi', { values: {} })).statusCode, 200)
+  assert.ok(state.paths.some((p) => p.path === '/workflow/runtime/tasks/t-goi' && (p.body as { action?: string } | undefined)?.action === 'complete'))
+  state.user = { username: 'can-bo-2', roles: ['quay'] }
+  assert.equal((await post('/api/tasks/t-goi', { values: {} })).statusCode, 403)
+})

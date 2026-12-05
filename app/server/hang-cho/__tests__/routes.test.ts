@@ -269,3 +269,26 @@ test('task-local variables are created, and updated one by one when they already
     ['POST', '/workflow/runtime/tasks/t1/variables', ['goiLai']],
   ])
 })
+
+test('a counter sees its line before the first number of the day', async () => {
+  h.setPicture([])
+  const body = (await h.app.inject({ method: 'GET', url: '/api/hang-cho', headers: { authorization: 'Bearer test' } })).json()
+  assert.deepEqual(body.nhom, [{ ma: 'quay-ho-tich', cho: 0, uuTien: 0 }])
+  assert.equal(body.dangGoi, null)
+  h.state.user = { username: 'nguoi-ngoai', roles: ['sinh-vien'] }
+  assert.deepEqual((await h.app.inject({ method: 'GET', url: '/api/hang-cho', headers: { authorization: 'Bearer test' } })).json().nhom, [])
+})
+
+test('a called number lists where it may be transferred, and only those are accepted', async () => {
+  const haiQuay = { ...DV, config: { ...DV.config, hangCho: '{"quay1":{"groups":["quay-ho-tich"]},"quay2":{"groups":["quay-tu-phap"]},"phong":{"from":"phongKham"}}' } }
+  const h2 = await dungDichVu({ user: { username: 'can-bo-1', roles: ['quay-ho-tich'] }, dichVu: [haiQuay] })
+  try {
+    h2.setPicture([viec('t1', { nguoi: 'can-bo-1', quay: 'Quầy 3', so: 'A-001' })])
+    const line = (await h2.app.inject({ method: 'GET', url: '/api/hang-cho', headers: { authorization: 'Bearer test' } })).json()
+    assert.deepEqual(line.dangGoi.chuyenToi, ['quay-tu-phap'])
+    const chuyen = (nhom: string) => h2.app.inject({ method: 'POST', url: '/api/hang-cho/t1/chuyen', headers: { authorization: 'Bearer test' }, payload: { nhom } })
+    assert.equal((await chuyen('quay-ho-tich')).statusCode, 400, 'its own group is not a target')
+    assert.equal((await chuyen('nhom-la')).statusCode, 400)
+    assert.equal((await chuyen('quay-tu-phap')).statusCode, 200)
+  } finally { await h2.app.close() }
+})

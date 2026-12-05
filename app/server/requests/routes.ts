@@ -8,7 +8,7 @@ import type { AuthUser, IdpResponse } from '../infra/platform.ts'
 import { isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
 import { intakeOrThrow } from '../workflow/intake.ts'
-import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG } from '../workflow/cong-khai.ts'
+import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG, HANG_CHO } from '../workflow/cong-khai.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.ts'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
@@ -367,7 +367,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   // Department data is for reviewers and staff steps: the requester's supplement step gets none.
   const review = isReview(form)
   // A staff step: candidate groups, no decision, no assignee (spec §7 #3). Its people need the department data too.
-  const staff = !review && !task.assignee
+  const staff = !review && (!task.assignee || task.category === HANG_CHO)
   let linked: LinkedBlock[] = [], rule: RuleResult | null = null, staffValues: TaskStaffStep[] = [], ghi: TaskWriteSummary[] = []
   let docP: Promise<Document> | null = null, sourcesP: Promise<SourceRegistry> | null = null
   const docOf = (): Promise<Document> => (docP ??= definitionXml(svc, pi.processDefinitionId))

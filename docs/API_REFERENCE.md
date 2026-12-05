@@ -6,7 +6,7 @@ API của BFF (Tầng 2, `app/server/`). Giao diện web chỉ gọi các route 
 ## Quy ước chung
 
 - **Địa chỉ:** mọi lời gọi đi qua cổng APISIX `http://<máy chủ>:9080`. Cổng của ứng dụng không mở ra ngoài.
-- **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `placetflow` cấp (client `placetflow-web`). Thiếu hoặc sai token: `401`. Token của cửa MCP (`azp` = `placetflow-mcp`) bị từ chối với `403 Token của cửa MCP không dùng được ở đây`, cả khi cửa MCP tắt. `/public/*`, `/v/:id` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
+- **Xác thực:** route `/api/*` cần `Authorization: Bearer <access token>` do Keycloak realm `placetflow` cấp (client `placetflow-web`). Thiếu hoặc sai token: `401`. Token của cửa MCP (`azp` = `placetflow-mcp`) bị từ chối với `403 Token của cửa MCP không dùng được ở đây`, cả khi cửa MCP tắt. `/public/*`, `/v/:id`, `/dich-vu`, `/dich-vu/:ma`, `/phieu/:maXem`, `/man-hinh` và `/healthz` không cần đăng nhập; `/noi-bo/chat/lenh` chỉ Mattermost gọi, kiểm bằng token của lệnh.
 - **Lỗi:** JSON `{ "message": "..." }` bằng tiếng Việt, viết cho người dùng đọc. Lỗi `5xx` không lộ chi tiết bên trong (`Lỗi hệ thống, vui lòng thử lại`). Khung vẽ trả thêm `findings` khi sơ đồ có lỗi. Bước duyệt đòi passkey mà token chưa đủ trả `401 { code: "CAN_XAC_THUC_PASSKEY", message: "Bước này cần xác nhận bằng vân tay / Face ID." }` (trường `code` chỉ có ở lỗi này và ở `400` mã `NGUON_KHAC` khi cài plugin); giao diện xác thực lại rồi gửi lại.
 - **Từ ngữ:** thông điệp dùng từ ngữ của tổ chức (đặt ở **Cài đặt**), nên "hồ sơ", "quy trình", "văn bản" có thể đổi tên.
 - **Giới hạn tần suất:** các route gọi AI 10 lần/phút (`aiLimit` trong `index.ts`); `/public/verify/:id` và `/public/to-chuc` 30 lần/phút theo địa chỉ IP; khung vẽ và gợi ý quy trình có giới hạn riêng theo tài khoản (`limitOf` trong `canvas/routes.ts`, `TRY_LIMIT`, `SUGGEST_LIMIT`). Vượt giới hạn: `429`.
@@ -58,6 +58,10 @@ Tải tệp lên là `POST /api/files` (byte đầu của JPEG và PNG được 
 | `POST /api/documents/:id/cap-lai` | Người thuộc nhóm đã cấp văn bản | `{ values, ghiChu }`: mục đã sửa; lý do cấp lại tối đa 300 ký tự | `{ id }` văn bản mới, thay văn bản đã thu hồi; không chạy lại các bước duyệt. Số tiền không được tăng, định mức được kiểm lại. `400`, `403`, `409` (đã cấp lại, định mức không đủ) |
 | `GET /public/verify/:id` | Bất kỳ ai | Tham số tùy chọn `moc` (mốc sổ ghi in trong QR), `nho` (mốc trình duyệt nhớ từ lần quét trước) | `status`: `hop-le`, `het-han`, `da-thu-hoi`, `khong-ton-tai`, `khong-xac-minh`; tên viết tắt và 4 ký tự cuối của mã người nhận, ngày cấp, hạn dùng, tên tổ chức. Trả `Cache-Control: no-store` |
 | `GET /v/:id` | Bất kỳ ai | | Trang kiểm chứng (HTML) mà mã QR trỏ tới; trang gọi `/public/verify/:id` và cho thả PDF để đối chiếu mã băm |
+| `GET /dich-vu` | Bất kỳ ai | | Trang công dân (HTML, dựng từ `web/dich-vu.html`): danh sách dịch vụ công khai đang mở |
+| `GET /dich-vu/:ma` | Bất kỳ ai | | Trang công dân (HTML, dựng từ `web/dich-vu.html`): biểu mẫu lấy số của dịch vụ `:ma` |
+| `GET /phieu/:maXem` | Bất kỳ ai | | Trang công dân (HTML, dựng từ `web/dich-vu.html`): trạng thái số thứ tự theo mã xem `:maXem` |
+| `GET /man-hinh` | Bất kỳ ai | Tham số `dv=<mã>[,<mã>]`: các dịch vụ hiện trên màn hình | Màn hình sảnh (HTML): số đang được gọi tại các quầy |
 | `GET /public/to-chuc` | Bất kỳ ai | | `{ orgName, terms, mau }` cho trang giới thiệu trước khi đăng nhập: tên tổ chức, từ ngữ trên màn hình, bộ mẫu đang chạy (`doanh-nghiep`, `truong`, hoặc `null` trên bản cài sạch). 30 lần/phút theo địa chỉ IP |
 
 ## Dịch vụ công khai và hàng chờ

@@ -313,7 +313,7 @@ test('a graph keyed like a system process is refused with a finding, on check an
 test('a service code held by another process is an error finding that blocks the publish; the process itself may keep it', async (t) => {
   const graph = graphOf('xac-nhan-sinh-vien')
   graph.process.congKhai = { ma: 'ho-tich', tienTo: 'A', gioMo: '07:30', gioDong: '17:00', tranTuXa: 100, xenKe: 2 }
-  const holder = (key: string) => ({ byMa: async (ma: string) => ({ ma, key, ten: 'Hộ tịch', definitionId: `${key}:1:a`, cfg: graph.process.congKhai, config: {} }), reset: () => {} })
+  const holder = (key: string) => ({ list: async () => [], byMa: async (ma: string) => ({ ma, key, ten: 'Hộ tịch', definitionId: `${key}:1:a`, cfg: graph.process.congKhai, config: {} }), reset: () => {} })
   const taken = await harness(t, { dichVu: holder('ho-tich-cu') })
   const checked = (await taken.call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
   assert.ok(errors(checked.findings).some((f) => f.code === 'cong-khai-ma-trung' && f.message === 'Mã dịch vụ "ho-tich" đang được quy trình "Hộ tịch" dùng'), JSON.stringify(checked.findings))
@@ -321,6 +321,19 @@ test('a service code held by another process is an error finding that blocks the
   const own = await harness(t, { dichVu: holder(graph.process.key) })
   const again = (await own.call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
   assert.equal(again.findings.some((f) => f.code === 'cong-khai-ma-trung'), false, JSON.stringify(again.findings))
+})
+
+test('a prefix another public service uses is a warning that does not block; the process itself may keep its own', async (t) => {
+  const graph = graphOf('xac-nhan-sinh-vien')
+  graph.process.congKhai = { ma: 'tu-phap', tienTo: 'A', gioMo: '07:30', gioDong: '17:00', tranTuXa: 100, xenKe: 2 }
+  const khac = { ma: 'ho-tich', key: 'ho-tich', ten: 'Hộ tịch', definitionId: 'ho-tich:1:a', cfg: { ...graph.process.congKhai, ma: 'ho-tich' }, config: {} }
+  const so = (list: unknown[]) => ({ byMa: async () => null, list: async () => list, reset: () => {} })
+  const taken = await harness(t, { dichVu: so([khac]) })
+  const f = (await taken.call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>().findings.find((x) => x.code === 'cong-khai-tien-to-trung')
+  assert.equal(f?.severity, 'warning')
+  assert.ok(f?.message.includes('Hộ tịch'))
+  const own = await harness(t, { dichVu: so([{ ...khac, key: graph.process.key }]) })
+  assert.equal((await own.call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>().findings.some((x) => x.code === 'cong-khai-tien-to-trung'), false)
 })
 
 test('check: a bad shape or base version is a 400', async (t) => {

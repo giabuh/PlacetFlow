@@ -52,9 +52,10 @@ export const meaningsOf = (f: Pick<CanvasField, 'type'>): (typeof MEANINGS)[numb
 // `values` exists exactly on a choice (shape check), so leaving the kind drops it and a choice starts with one value (named
 // `first`); a meaning the new kind cannot hold is dropped too.
 export function retypeField(f: CanvasField, type: CanvasFieldType, first = ''): CanvasField {
-  const { values, meaning, ...rest } = f
+  const { values, meaning, personal, ...rest } = f
   const kept = meaning && fits(meaning, type) ? { meaning } : {}
-  return type === 'enum' ? { ...rest, type, values: values ?? [{ id: newEnumId({}), name: first }], ...kept } : { ...rest, type, ...kept }
+  const keep = { ...kept, ...(type === 'string' && personal && { personal }) }
+  return type === 'enum' ? { ...rest, type, values: values ?? [{ id: newEnumId({}), name: first }], ...keep } : { ...rest, type, ...keep }
 }
 
 export const toFormFields = (fields: CanvasField[]): FormPreviewField[] => fields.map((f) => ({ id: f.id, name: f.name, type: f.type, required: !!f.required, writable: true, enumValues: f.values ?? [], ...(f.hint && { hint: f.hint }) }))

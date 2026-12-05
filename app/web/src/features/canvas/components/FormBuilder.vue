@@ -11,6 +11,7 @@ import { newEnumId } from '../model/blocks.ts'
 import { MEANING_LABEL } from '../model/contract.ts'
 import { DEVICE_KINDS, KINDS, KIND_MIME, isDeviceKind, addFieldOps, meaningsOf, moveFieldOps, patchFieldOps, removeFieldOps, retypeField, fieldFindings, type FormFieldNode } from '../model/form-fields.ts'
 import { cleanText } from '../model/text.ts'
+import { datCaNhan, datDinhDang, datDinhDanh, kieuCaNhanOf, gioiHan, type KieuCaNhan } from '../model/cong-khai.ts'
 import type { CanvasEnumValue, CanvasField, CanvasFieldType, CanvasFinding, CanvasGraph, GraphOp } from '../model/types.ts'
 import type { FocusableEl, FocusTarget } from '../forms/form-props.ts'
 import FieldKindIcon from './FieldKindIcon.vue'
@@ -106,6 +107,22 @@ const retype = (type: CanvasFieldType) => set(fields.value.map((f, k) => (k === 
 const mean = (meaning: string) => {
   const { meaning: _old, ...rest } = field.value
   set(fields.value.map((f, k) => (k === at.value ? (meaning ? { ...rest, meaning } : rest) : f)))
+}
+const thay = (f: CanvasField) => set(fields.value.map((x, k) => (k === at.value ? f : x)))
+const CA_NHAN: { value: KieuCaNhan; label: string }[] = [{ value: '', label: 'Không' }, { value: 'cccd', label: 'Căn cước công dân' }, { value: 'bam', label: 'Chỉ lưu dạng băm' }, { value: 'che', label: 'Chỉ lưu dạng che bớt' }]
+const CA_NHAN_Y: Record<KieuCaNhan, string> = {
+  '': 'Lưu và hiện như mọi mục khác.',
+  cccd: 'Kiểm tra đủ 12 số, chỉ lưu dạng băm, và mỗi người chỉ lấy một số mỗi ngày.',
+  bam: 'So khớp được nhưng không đọc lại được.',
+  che: 'Chỉ giữ dạng đã che bớt, ví dụ: N. V. An.',
+}
+const dinhDang = (doi: { chars?: string; min?: string; max?: string }) => {
+  const cu = field.value.personal?.format ?? { chars: 'digits' as const, min: 1, max: 20 }
+  const chars = (doi.chars ?? cu.chars) as 'digits' | 'alnum' | ''
+  if (!chars) return thay(datDinhDang(field.value, null))
+  const min = doi.min === undefined ? cu.min : gioiHan(doi.min, 1, 64)
+  const max = Math.max(min, doi.max === undefined ? cu.max : gioiHan(doi.max, 1, 64))
+  thay(datDinhDang(field.value, { chars, min, max }))
 }
 function setHint(event: Event) {
   const el = event.target as HTMLInputElement
@@ -234,6 +251,28 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
             <UiField v-if="!noMeaning && field.type !== 'file' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
               <UiSelect ref="meaningRef" id="fb-meaning" compact :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
             </UiField>
+            <template v-if="node.kind === 'start' && !isTitle && (field.type === 'string' || field.personal)">
+              <UiField id="fb-ca-nhan" label="Dữ liệu cá nhân" :hint="CA_NHAN_Y[kieuCaNhanOf(field)]">
+                <UiSelect id="fb-ca-nhan" compact :model-value="kieuCaNhanOf(field)" :options="CA_NHAN" @update:model-value="thay(datCaNhan(field, $event))" />
+              </UiField>
+              <details v-if="field.personal && field.personal.kind !== 'cccd'">
+                <summary class="cursor-pointer text-small font-medium">Nâng cao</summary>
+                <div class="mt-3 flex flex-col gap-3">
+                  <label v-if="field.personal.mode === 'hash'" class="flex items-center gap-2 text-body">
+                    <input id="fb-dinh-danh" type="checkbox" :checked="!!field.personal.identity" @change="thay(datDinhDanh(field, ($event.target as HTMLInputElement).checked))" />
+                    Dùng để nhận ra một người (mỗi người một số mỗi ngày)
+                  </label>
+                  <UiField id="fb-dd-kieu" label="Kiểm tra khi nhập">
+                    <UiSelect id="fb-dd-kieu" compact :model-value="field.personal.format?.chars ?? ''" :options="[{ value: '', label: 'Không kiểm tra' }, { value: 'digits', label: 'Chỉ chữ số' }, { value: 'alnum', label: 'Chữ và số' }]" @update:model-value="dinhDang({ chars: $event })" />
+                  </UiField>
+                  <div v-if="field.personal.format" class="grid grid-cols-2 gap-3">
+                    <UiField id="fb-dd-min" label="Ít nhất (ký tự)"><input id="fb-dd-min" type="number" min="1" max="64" :class="input" :value="field.personal.format.min" @change="dinhDang({ min: ($event.target as HTMLInputElement).value })" /></UiField>
+                    <UiField id="fb-dd-max" label="Nhiều nhất (ký tự)"><input id="fb-dd-max" type="number" min="1" max="64" :class="input" :value="field.personal.format.max" @change="dinhDang({ max: ($event.target as HTMLInputElement).value })" /></UiField>
+                  </div>
+                  <p v-if="field.personal.extract?.length" class="text-small text-fog">Mục này có {{ field.personal.extract.length }} phần được tách ra thành dữ liệu riêng; phần đó khai trong tệp gói {{ t('quyTrinh') }}.</p>
+                </div>
+              </details>
+            </template>
             <div v-if="field.type === 'enum'" class="flex flex-col gap-2">
               <div class="flex items-center justify-between">
                 <span class="text-small font-semibold text-charcoal">Danh sách lựa chọn</span>

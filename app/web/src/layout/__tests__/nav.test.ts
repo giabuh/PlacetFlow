@@ -324,3 +324,11 @@ test('Vai trò is a tab of Người dùng', () => {
   assert.equal(tabsOf('users', sys)!.title, 'Người dùng')
   assert.equal(itemOf(route('roles')), 'users')
 })
+
+test('"Gọi số" shows for whoever has a line, with the number of people waiting', () => {
+  const work = (hangCho?: number) => navGroups({ roles: ['quay-ho-tich'], reviewer: false, taskCount: 0, hasInsights: false, hangCho })[0].items
+  assert.equal(work().some((i) => i.id === 'hangCho'), false)
+  assert.deepEqual(work(4).find((i) => i.id === 'hangCho'), { id: 'hangCho', title: 'Gọi số', icon: 'megaphone', count: 4 })
+  assert.equal(work(0).find((i) => i.id === 'hangCho')!.count, undefined, 'an empty line keeps the item, without a count')
+  assert.deepEqual(work(4).map((i) => i.id).slice(0, 2), ['tasks', 'hangCho'])
+})

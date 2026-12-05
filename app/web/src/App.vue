@@ -20,6 +20,9 @@ import NewRequest from './features/requests/NewRequest.vue'
 import MyRequests from './features/requests/MyRequests.vue'
 import RequestTrack from './features/requests/RequestTrack.vue'
 import Tasks from './features/requests/Tasks.vue'
+import HangCho from './features/hang-cho/HangCho.vue'
+import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
+import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
 import TaskDetail from './features/requests/TaskDetail.vue'
 import Documents from './features/documents/Documents.vue'
 import Operations from './features/insights/Operations.vue'
@@ -44,6 +47,7 @@ import Apps from './features/integrations/Apps.vue'
 import KetNoiAI from './features/integrations/KetNoiAI.vue'
 import XacNhan from './features/mcp/XacNhan.vue'
 import TrinhDien from './features/ban-sao/TrinhDien.vue'
+import Kiosk from './features/dich-vu/Kiosk.vue'
 import TroLyNoi from './features/tro-ly/TroLyNoi.vue'
 
 import type { DeviceKind } from '../../server/canvas/types.ts'
@@ -82,6 +86,7 @@ const tasks = ref<AppTaskRow[]>([])
 const handled = ref<AppHandledRow[]>([])
 const insightProcesses = ref<Record<string, unknown>[]>([])
 const lienThong = ref<LienThongQuyen>({ xem: false, quanTri: false })
+const hangCho = ref<HangChoData>({ nhom: [], dangGoi: null, cho: [] })
 const hoiDap = ref<HoiDapQuyen>({ xem: false })
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
@@ -98,14 +103,16 @@ provide(RUN, run)
 provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', async () => {
-  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value] = await Promise.all([
+  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value, hangCho.value] = await Promise.all([
     api<AppProcess[]>('/processes'), api<RequestsResponse>('/requests'), api<AppTaskRow[]>('/tasks'), api<AppHandledRow[]>('/handled'), api<Record<string, unknown>[]>('/insights/processes'),
     // The map's sidebar item: a failed call keeps the last answer, so a brief error does not throw the user off the map; the
     // first load starts from { xem: false, quanTri: false }, so a BFF without the route (the dev mock server) shows no item.
     api<LienThongQuyen>('/lien-thong/quyen').catch(() => lienThong.value),
     // Same for the Q&A item.
     api<HoiDapQuyen>('/hoi-dap/quyen').catch(() => hoiDap.value),
-    api<IssuingQuyen>('/documents/quyen').catch(() => issuing.value)])
+    api<IssuingQuyen>('/documents/quyen').catch(() => issuing.value),
+    // The counter item: same rule as the map's, a failed call keeps the last answer.
+    api<HangChoData>('/hang-cho').catch(() => hangCho.value)])
   loaded.value = true
 })
 provide(REFRESH, refresh)
@@ -205,7 +212,7 @@ watch(taskId, (id) => {
 const openTask = (id: string | null | undefined) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
-const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
 // Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -216,6 +223,8 @@ const allowed = computed(() => {
   if (route.value.name === 'operations') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'insights') return roles.includes('quan-tri-quy-trinh') || !loaded.value || insightProcesses.value.length > 0
   if (route.value.name === 'lienThong') return !loaded.value || lienThong.value.xem
+  // shortcut: an internal called step shows the page only while a task waits; list declared groups for internal processes too when one needs an always-on counter.
+  if (route.value.name === 'hangCho') return !loaded.value || coHang(hangCho.value)
   if (['banSao', 'xemTep', 'trinhDien', 'quyChe'].includes(route.value.name)) return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
   // The device page reads with the service token behind the twin's guard (server/ot/routes.ts).
   if (route.value.name === 'thietBi') return roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')
@@ -275,6 +284,7 @@ onBeforeUnmount(() => {
 
 <template>
   <TrinhDien v-if="route.name === 'trinhDien' && allowed" />
+  <Kiosk v-else-if="route.name === 'laySo'" :key="route.params.ma" :ma="route.params.ma" />
   <Apps v-else-if="route.name === 'home'" :user="user" :nav-context="navCtx" :task-count="tasks.length" :busy="busy" @logout="kc.logout()" />
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
@@ -290,6 +300,7 @@ onBeforeUnmount(() => {
     </KeepAlive>
     <MyRequests v-if="route.name === 'mine'" :requests="requests" :busy="busy" />
     <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
+    <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
     <UiPanel v-if="route.name === 'task' && taskError">

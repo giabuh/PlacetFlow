@@ -213,6 +213,8 @@ export function canvasRoutes(
     if (graph.process.congKhai) {
       const other = await app.dichVu.byMa(graph.process.congKhai.ma)
       if (other && other.key !== key) findings.push({ severity: 'error', code: 'cong-khai-ma-trung', message: `Mã dịch vụ "${other.ma}" đang được quy trình "${other.ten}" dùng` })
+    const cungChu = (await app.dichVu.list()).find((d) => d.key !== key && d.cfg.tienTo === graph.process.congKhai!.tienTo)
+    if (cungChu) findings.push({ severity: 'warning', code: 'cong-khai-tien-to-trung', message: `Chữ đầu số "${cungChu.cfg.tienTo}" đang được dịch vụ "${cungChu.ten}" dùng: hai dịch vụ sẽ gọi số giống nhau trên màn hình sảnh` })
     }
     const keyEntry = graph.imports?.unresolved.some((u) => u.kind === 'key' && u.mappedTo === null)
     if (baseVersion === null && !keyEntry && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) {

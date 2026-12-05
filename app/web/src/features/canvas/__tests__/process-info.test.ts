@@ -7,6 +7,7 @@ import { newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
 import type { CanvasGraph, GraphOp } from '../model/types.ts'
+import { batCongKhai, datCongKhai, datLuuTru } from '../model/cong-khai.ts'
 
 const mount = (graph: CanvasGraph, extra: Record<string, unknown> = {}) => { const lists: GraphOp[][] = []; return mountSfc('features/canvas/components/ProcessInfoDialog.vue', { spec: null, inline: true, open: true, graph, catalog: CATALOG, onOps: (o: GraphOp[]) => { assert.deepEqual(checkGraphShape(applyOps(graph, o)).findings, []); lists.push(o) }, ...extra }).then((page) => ({ page, lists })) }
 const set = (path: string, value: unknown) => [{ op: 'setProcess', path: `process.${path}`, value }]
@@ -41,4 +42,37 @@ test('the name on the server is shown only when it differs', async () => {
   const g = newGraph({ managers: [] })
   assert.match((await mount(g, { serverName: 'Tên cũ' })).page.text, /Tên trên máy chủ: Tên cũ/)
   assert.doesNotMatch((await mount(g, { serverName: '' })).page.text, /Tên trên máy chủ/)
+})
+
+test('"Công khai": off by default; on, it shows the code, the two addresses and the settings with defaults', async () => {
+  const g = newGraph({ managers: [] })
+  g.process.name = 'Đăng ký hộ tịch'
+  const off = await mount(g)
+  assert.ok(!off.page.el('p-ck-ma'))
+  await off.page.check('p-cong-khai')
+  assert.deepEqual(off.lists, [batCongKhai(g)])
+  const on = applyOps(g, batCongKhai(g))
+  const { page, lists } = await mount(on)
+  assert.equal(page.need('p-ck-ma').props.value, 'dang-ky-ho-tich')
+  assert.match(page.text, /\/dich-vu\/dang-ky-ho-tich/)
+  assert.match(page.text, /\/man-hinh\?dv=dang-ky-ho-tich/)
+  assert.equal(page.need('p-starters-all').props.disabled, true, 'a public service names its on-site groups')
+  await page.change('p-ck-ma', 'Hộ tịch')
+  await page.change('p-ck-tien-to', 'b')
+  await page.change('p-ck-tran', '50')
+  await page.change('p-ck-xen-ke', '99')
+  await page.change('p-ck-gio-mo', '08:00')
+  assert.deepEqual(lists, [datCongKhai(on, { ma: 'ho-tich' }), datCongKhai(on, { tienTo: 'B' }), datCongKhai(on, { tranTuXa: 50 }), datCongKhai(on, { xenKe: 10 }), datCongKhai(on, { gioMo: '08:00' })])
+})
+
+test('retention: a tick, then the number of days', async () => {
+  const g = newGraph({ managers: [] })
+  const a = await mount(g)
+  assert.ok(!a.page.el('p-luu-tru-ngay'))
+  await a.page.check('p-luu-tru')
+  assert.deepEqual(a.lists, [datLuuTru(g, 30)])
+  const co = applyOps(g, datLuuTru(g, 30))
+  const b = await mount(co)
+  await b.page.change('p-luu-tru-ngay', '90')
+  assert.deepEqual(b.lists, [datLuuTru(co, 90)])
 })

@@ -10,6 +10,7 @@ import { pick, labels } from './pick.ts'
 import { CONTROL as SERVER_CONTROL } from '../../../../../server/builder/spec.ts'
 import { GUIDE_URL } from '../model/guide.ts'
 import { CONTROL, cleanOps, cleanText } from '../model/text.ts'
+import { datGoiSo } from '../model/cong-khai.ts'
 import type { CanvasField, CanvasGraph, CanvasNode, CanvasNodeTimer, GraphOp, NodeKind, RuleNode, StartNode } from '../model/types.ts'
 
 const base = () => { const g = newGraph({ managers: [] }); g.nodes.pop(); (g.nodes[0] as StartNode).props.fields = []; return g }
@@ -418,4 +419,12 @@ test('CondEditor: inline keeps one line and leaves the default layout alone', as
   assert.match(plain.need('c-value').parent!.props.class as string, /flex-wrap/)
   assert.match(inline.need('c-value').parent!.props.class as string, /flex-nowrap/)
   assert.equal((plain.need('c-value').props.class as string).includes('flex-1'), false)
+})
+
+test('a staff block has the tick "Gọi theo số thứ tự"; a review block does not', async () => {
+  const s = withBlock('staff')
+  assert.deepEqual(await emitted('features/canvas/forms/ApprovalForm.vue', s, (p) => p.check('i-goi-so')), [datGoiSo(s.node, true)])
+  const a = withBlock('approval')
+  const page = await mountSfc('features/canvas/forms/ApprovalForm.vue', { spec: null, graph: a.g, node: a.node, catalog: CATALOG })
+  assert.ok(!page.el('i-goi-so'))
 })

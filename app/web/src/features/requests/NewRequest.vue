@@ -8,6 +8,7 @@ import type { PreflightResponse, ProcessCatalogItem, UploadFileResponse } from '
 import { api, type ApiOptions } from '../../core/api.ts'
 import type { ApiError } from '../../core/api-error.ts'
 import { t, T } from '../../core/terms.ts'
+import { diVaoSo } from './cong-khai.ts'
 import { mergeDraft, keepValues } from './assistance.ts'
 import { layNhap, nhapMoi, type KeptDraft } from '../tro-ly/nhap.ts'
 import { RUN, REFRESH, NAVIGATE } from '../../core/run.ts'
@@ -41,6 +42,11 @@ const refresh = inject(REFRESH)!
 const navigate = inject(NAVIGATE)!
 
 const selected = ref<ProcessOption | null>(null)
+// A public service has one way in, its number page: an old link or the quick search lands there, not on a form the server refuses.
+// KeepAlive: Back to a cached instance changes no prop, so the check also runs on activation.
+const diVao = (): boolean => diVaoSo(selected.value, (h) => location.replace(h))
+watch(selected, diVao, { immediate: true })
+onActivated(diVao)
 const values = ref<Record<string, string>>({})
 const prompt = ref('')
 const preflight = ref<PreflightResponse | null>(null)

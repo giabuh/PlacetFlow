@@ -40,7 +40,7 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
   const laUuTien = (v: Viec): boolean => v.uuTien >= UU_TIEN_UU_TIEN
   const dangGoiOf = async (v: Viec, over: Partial<DangGoi> = {}): Promise<DangGoi> => ({
     taskId: v.taskId, so: v.so, tieuDe: v.tieuDe, buoc: v.buoc, quay: v.quay ?? '', goiLuc: v.goiLuc ?? '', goiLai: v.goiLai, uuTien: laUuTien(v),
-    coPhieu: Boolean(await soThuTu.theoPid(v.pid)), doiChieu: v.doiChieu, ...over,
+    coPhieu: Boolean(await soThuTu.theoPid(v.pid)), doiChieu: v.doiChieu, chuyenToi: await dichChuyen(v), ...over,
   })
   // The caller's own called task, read fresh: every action below changes it. No such task is 404, someone else's is 403.
   const cuaToi = async (req: FastifyRequest): Promise<Viec> => {
@@ -59,11 +59,17 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
     void tail.then(() => { if (queue.get(user) === tail) queue.delete(user) })
     return run
   }
+  // Groups a called step declares by name. A step whose group comes from a variable has no fixed line to send to.
+  const nhomKhaiBao = (config: Record<string, string>): string[] => Object.values(hangChoOf(config)).flatMap((s) => ('groups' in s ? s.groups : []))
+  const dichChuyen = async (v: Viec): Promise<string[]> => [...new Set(nhomKhaiBao(await dichVu.configOf(v.definitionId).catch(() => ({}))))].filter((g) => !v.nhom.includes(g)).sort()
   const groupsOf = (viec: Viec[], user: AuthUser): string[] => [...new Set(viec.flatMap((v) => v.nhom))].filter((g) => user.roles.includes(g)).sort()
 
   app.get('/api/hang-cho', async (req): Promise<HangCho> => {
     const anh = await hangCho.lay()
-    const mine = groupsOf(anh.viec, req.user)
+    // Declared groups of the public services too: the counter sees an empty line, not a missing page, at the start of the day.
+    // shortcut: an internal process that uses dispatch is known only while it has a task waiting; read every deployed definition when that matters.
+    const khaiBao = (await dichVu.list().catch(() => [])).flatMap((d) => nhomKhaiBao(d.config))
+    const mine = [...new Set([...khaiBao, ...anh.viec.flatMap((v) => v.nhom)])].filter((g) => req.user.roles.includes(g)).sort()
     const order = [...new Map(mine.flatMap((g) => thuTu(anh.cho(g), dem.cua(g))).map((v) => [v.taskId, v])).values()]
     const dang = anh.viec.find((v) => v.nguoi === req.user.username)
     return {
@@ -136,8 +142,7 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
     const v = await cuaToi(req)
     const nhom = (req.body as { nhom?: unknown } | null)?.nhom
     // Only to a group some called step of this process declares: a transfer must land in a line somebody calls from.
-    const declared = Object.values(hangChoOf(await dichVu.configOf(v.definitionId))).flatMap((s) => ('groups' in s ? s.groups : []))
-    if (typeof nhom !== 'string' || !declared.includes(nhom) || v.nhom.includes(nhom)) throw new HttpError(400, 'Không chuyển được tới nhóm này')
+    if (typeof nhom !== 'string' || !(await dichChuyen(v)).includes(nhom)) throw new HttpError(400, 'Không chuyển được tới nhóm này')
     const svc = await bffToken()
     await claim(svc, v.taskId, null)
     // Add the new group before dropping the old ones: a failed add must never leave the task in no line.

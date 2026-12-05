@@ -6,7 +6,8 @@ import { newGraph } from '../model/blocks.ts'
 import { applyOps } from '../model/ops.ts'
 import { addFieldOps } from '../model/form-fields.ts'
 import { checkGraphShape } from '../../../../../server/canvas/check.ts'
-import { labels } from './pick.ts'
+import { labels, pick } from './pick.ts'
+import { datCaNhan } from '../model/cong-khai.ts'
 import type { CanvasField, CanvasFieldType, CanvasGraph, GraphOp, StartNode } from '../model/types.ts'
 
 const graphWith = (...types: CanvasFieldType[]) => {
@@ -138,4 +139,17 @@ test('field hint shows in the preview, inspector overview and editor; clearing r
   await page.change('fb-hint', '   ')
   assert.equal('hint' in (lists[1][0] as { value: CanvasField[] }).value[1], false)
   assert.deepEqual(checkGraphShape(applyOps(g, lists[1])).findings, [])
+})
+
+test('a text field of the start form can be marked as personal data; the title and a staff form cannot', async () => {
+  const g = graphWith('string')
+  const muc = (g.nodes[0] as StartNode).props.fields[1]
+  const { page, lists } = await mount(g, { focusTarget: { fieldId: muc.id } })
+  await pick(page, 'fb-ca-nhan', 'Căn cước công dân')
+  const sent = (lists.at(-1)![0] as { path: string; value: CanvasField[] })
+  assert.equal(sent.path, 'props.fields')
+  assert.deepEqual(sent.value[1], datCaNhan(muc, 'cccd'))
+  assert.equal('personal' in sent.value[0], false)
+  assert.ok(!(await mount(g)).page.el('fb-ca-nhan'), 'the title is never personal data')
+  assert.ok(!(await mount(g, { node: { ...g.nodes[0], kind: 'staff' }, focusTarget: { fieldId: muc.id } })).page.el('fb-ca-nhan'), 'only the start form takes personal data')
 })

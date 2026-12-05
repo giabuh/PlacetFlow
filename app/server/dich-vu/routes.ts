@@ -138,7 +138,7 @@ export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
   }
   async function trangThai(row: PhieuSo): Promise<PhieuTrangThai> {
     const dv = await dichVu.byMa(row.ma)
-    const base = { so: soHienThi(row), dichVu: dv?.ten ?? row.ma, uuTien: false, capNhat: new Date().toISOString() }
+    const base = { so: soHienThi(row), dichVu: dv?.ten ?? row.ma, ma: row.ma, uuTien: false, capNhat: new Date().toISOString() }
     if (row.ket_qua) return { ...base, trangThai: row.ket_qua }
     if (!row.process_instance_id) return { ...base, trangThai: 'cho' }
     const anh = await hangCho.lay()
@@ -232,4 +232,9 @@ export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
     reply.code(phieu.daCo ? 200 : 201)
     return phieu
   })
+  // The pages themselves: signed-out HTML entries built by Vite (web/dich-vu.html, web/man-hinh.html), sent like /v/:id.
+  app.get('/dich-vu', (_req, reply) => reply.sendFile('dich-vu.html'))
+  app.get('/dich-vu/:ma', (_req, reply) => reply.sendFile('dich-vu.html'))
+  app.get('/phieu/:maXem', (_req, reply) => reply.sendFile('dich-vu.html'))
+  app.get('/man-hinh', (_req, reply) => reply.sendFile('man-hinh.html'))
 }

@@ -61,7 +61,9 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
               <h4 class="font-display text-title font-bold">{{ processTitle(p) }}</h4>
               <p v-if="p.description" class="text-small text-fog">{{ p.description }}</p>
             </div>
-            <UiButton variant="primary" size="sm" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
+            <UiButton v-if="p.congKhai" variant="primary" size="sm" :aria-label="`Cấp ${t('phieu')}: ${processTitle(p)}`"
+              @click="navigate('laySo', { ma: p.congKhai })">Cấp {{ t('phieu') }}</UiButton>
+            <UiButton v-else variant="primary" size="sm" :aria-label="`Gửi ${t('deNghi')}: ${processTitle(p)}`"
               @click="navigate('start', { key: p.key })">Gửi {{ t('deNghi') }}</UiButton>
           </div>
           <ol v-if="p.steps?.length" class="flex flex-wrap items-center gap-1.5 rounded-card border border-ash bg-paper-soft p-2.5 text-small"

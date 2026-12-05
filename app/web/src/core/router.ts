@@ -10,6 +10,7 @@ export const ROUTES = {
   track: 'de-nghi/:id',
   tasks: 'viec',
   task: 'viec/:id',
+  hangCho: 'hang-cho',
   docs: 'van-ban',
   operations: 'van-hanh',
   insights: 'vuong-mac',
@@ -37,6 +38,7 @@ export const ROUTES = {
   passkey: 'passkey',
   ketNoiAI: 'ket-noi-ai',
   xacNhan: 'xac-nhan/:id',
+  laySo: 'lay-so/:ma',
 } as const
 
 export type RouteName = keyof typeof ROUTES
