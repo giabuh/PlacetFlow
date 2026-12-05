@@ -2,14 +2,14 @@
 // The citizen's own phone remembers the status link of today's number, by service, so opening the service page again
 // shows the number and not an empty form (spec section 6, step 6). Only that link is kept: nothing the person typed.
 // The kiosk never calls this.
-const KHOA = 'pf-phieu'
+const TEN_O = 'pf-phieu'
 type Nho = Record<string, { maXem: string; ngay: string }>
 
 const homNay = (now: number): string => new Date(now + 7 * 3_600_000).toISOString().slice(0, 10) // the Vietnam date
 const doc = (kho: Storage): Nho => {
-  try { const v: unknown = JSON.parse(kho.getItem(KHOA) ?? '{}'); return v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Nho : {} } catch { return {} }
+  try { const v: unknown = JSON.parse(kho.getItem(TEN_O) ?? '{}'); return v !== null && typeof v === 'object' && !Array.isArray(v) ? v as Nho : {} } catch { return {} }
 }
-const ghi = (kho: Storage, nho: Nho): void => { try { kho.setItem(KHOA, JSON.stringify(nho)) } catch { /* private mode: the page works without memory */ } }
+const ghi = (kho: Storage, nho: Nho): void => { try { kho.setItem(TEN_O, JSON.stringify(nho)) } catch { /* private mode: the page works without memory */ } }
 
 export const khoCuaTrang = (): Storage | null => { try { return globalThis.localStorage ?? null } catch { return null } }
 

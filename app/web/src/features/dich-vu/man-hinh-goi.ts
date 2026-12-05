@@ -3,14 +3,14 @@
 import type { ManHinh } from '../../../../server/dich-vu/types.ts'
 
 type Goi = ManHinh['goi'][number]
-const khoa = (g: Goi): string => `${g.so}|${g.luc}`
+const dauVet = (g: Goi): string => `${g.so}|${g.luc}`
 
 // Calls in `sau` that `truoc` did not have, oldest first. A repeat call renews its time, so it is announced again.
 // The first answer announces nothing: a screen switched on at noon must not read out the morning.
 export function goiMoi(truoc: Goi[] | null, sau: Goi[]): Goi[] {
   if (!truoc) return []
-  const cu = new Set(truoc.map(khoa))
-  return sau.filter((g) => !cu.has(khoa(g))).reverse()
+  const cu = new Set(truoc.map(dauVet))
+  return sau.filter((g) => !cu.has(dauVet(g))).reverse()
 }
 
 // ?dv=a,b: the service codes this screen shows.

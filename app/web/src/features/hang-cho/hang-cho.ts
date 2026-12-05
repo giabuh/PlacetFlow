@@ -3,11 +3,11 @@
 import type { DangGoi, HangCho } from '../../../../server/dich-vu/types.ts'
 
 // The counter's name is a fact about the desk, not the account: it stays on this machine and is asked once.
-const KHOA = 'pf-quay'
-export const docQuay = (kho: Storage | null): string => { try { return (kho?.getItem(KHOA) ?? '').trim().slice(0, 40) } catch { return '' } }
+const TEN_O = 'pf-quay'
+export const docQuay = (kho: Storage | null): string => { try { return (kho?.getItem(TEN_O) ?? '').trim().slice(0, 40) } catch { return '' } }
 export const ghiQuay = (kho: Storage | null, ten: string): string => {
   const v = ten.trim().slice(0, 40)
-  try { kho?.setItem(KHOA, v) } catch { /* private mode: asked again next time */ }
+  try { kho?.setItem(TEN_O, v) } catch { /* private mode: asked again next time */ }
   return v
 }
 
