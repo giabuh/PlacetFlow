@@ -156,7 +156,7 @@ Open **[http://localhost:9080](http://localhost:9080)** (demo account password i
 <summary><b>More accounts, university domain pack, and clean organization install</b></summary>
 
 - Additional enterprise accounts: `nv.kho`, `tp.kho`, `nv.mh`, `tp.mh` (confirms vendor change tickets), `ketoan`, `admin`.
-- Switch domain pack or clean install: `./scripts/reset-demo.sh --goi doanh-nghiep`, `./scripts/reset-demo.sh --goi truong` (`2280600001`, `canbo.ctsv`, `bgd.hieutruong`), or `./scripts/init-env.sh --sach "<Org Name>"`.
+- Switch domain pack or clean install: `./scripts/reset-demo.sh --goi doanh-nghiep`, `./scripts/reset-demo.sh --goi truong` (`2280600001`, `canbo.ctsv`, `bgd.hieutruong`), `./scripts/reset-demo.sh --goi mot-cua-phuong` (ward one-stop office: `cc.hotich1`, `may.layso`), `./scripts/reset-demo.sh --goi benh-vien` (clinic: `dd.tiepdon`, `bs.noi`), or `./scripts/init-env.sh --sach "<Org Name>"`.
 - Enable internal Mattermost chat (~1 GB RAM): add `COMPOSE_PROFILES=chat` to `.env` and re-run `./scripts/up.sh`.
 - Guides: [Development Setup](docs/DEVELOPMENT_SETUP.md) · [Upgrading](docs/guides/UPGRADING.md).
 

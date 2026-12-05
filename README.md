@@ -155,7 +155,7 @@ Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài kho�
 <summary><b>Tài khoản khác, bộ mẫu trường đại học và cài sạch</b></summary>
 
 - Tài khoản doanh nghiệp khác: `nv.kho`, `tp.kho`, `nv.mh`, `tp.mh` (xác nhận phiếu thay đổi nhà cung cấp), `ketoan`, `admin`.
-- Đổi bộ mẫu hoặc cài sạch: `./scripts/reset-demo.sh --goi doanh-nghiep`, `./scripts/reset-demo.sh --goi truong` (`2280600001`, `canbo.ctsv`, `bgd.hieutruong`), hoặc `./scripts/init-env.sh --sach "<Tên đơn vị>"`.
+- Đổi bộ mẫu hoặc cài sạch: `./scripts/reset-demo.sh --goi doanh-nghiep`, `./scripts/reset-demo.sh --goi truong` (`2280600001`, `canbo.ctsv`, `bgd.hieutruong`), `./scripts/reset-demo.sh --goi mot-cua-phuong` (một cửa phường: `cc.hotich1`, `may.layso`), `./scripts/reset-demo.sh --goi benh-vien` (phòng khám: `dd.tiepdon`, `bs.noi`), hoặc `./scripts/init-env.sh --sach "<Tên đơn vị>"`.
 - Bật Chat nội bộ Mattermost (~1 GB RAM): thêm `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`.
 - Chi tiết: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md) · [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md).
 
