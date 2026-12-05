@@ -85,3 +85,11 @@ test('an approval block asks for no passkey by default, and the checkbox is one 
   g = applyOps(g, [{ op: 'setProps', id: made.id, path: 'props.confirm', value: 'passkey' }])
   assert.equal(node().props.confirm, 'passkey')
 })
+
+test('retypeField drops personal data unless the new kind is text', async () => {
+  const { retypeField } = await import('../model/form-fields.ts')
+  const f = { id: 'a', name: 'x', type: 'string' as const, required: false, personal: { mode: 'hash' as const } }
+  assert.equal('personal' in retypeField(f, 'long'), false)
+  assert.equal('personal' in retypeField(f, 'enum', 'v'), false)
+  assert.deepEqual(retypeField(f, 'string').personal, { mode: 'hash' })
+})

@@ -251,7 +251,7 @@ const TILE = 'group flex w-full cursor-pointer items-center gap-2.5 rounded-md b
             <UiField v-if="!noMeaning && field.type !== 'file' && !isDeviceKind(field.type)" id="fb-meaning" label="Ý nghĩa của mục">
               <UiSelect ref="meaningRef" id="fb-meaning" compact :autofocus="focusPart === 'meaning'" :model-value="field.meaning || ''" :options="meaningOptions" @update:model-value="mean" />
             </UiField>
-            <template v-if="node.kind === 'start' && field.type === 'string' && !isTitle">
+            <template v-if="node.kind === 'start' && !isTitle && (field.type === 'string' || field.personal)">
               <UiField id="fb-ca-nhan" label="Dữ liệu cá nhân" :hint="CA_NHAN_Y[kieuCaNhanOf(field)]">
                 <UiSelect id="fb-ca-nhan" compact :model-value="kieuCaNhanOf(field)" :options="CA_NHAN" @update:model-value="thay(datCaNhan(field, $event))" />
               </UiField>
