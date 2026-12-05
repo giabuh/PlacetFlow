@@ -5,6 +5,7 @@ import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, pluginDecl, DECISION
 import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '../builder/build.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
 import { HANG_CHO, UU_TIEN_EXPR, canonCongKhai, canonPersonal } from '../workflow/cong-khai.ts'
+import { groupsNamedBy } from './output-values.ts'
 import { formatMeanings, meaningIndex, meaningObjectXml } from '../workflow/meanings.ts'
 import type {
   ApprovalNode,
@@ -203,7 +204,11 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
   const startFields = g.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? []
   const caNhan = Object.fromEntries(startFields.filter((f) => f.personal).map((f) => [f.id, canonPersonal(f.personal!)]))
   const hangCho = Object.fromEntries(g.nodes.filter((n): n is StaffNode => n.kind === 'staff' && n.props.dispatch === true)
-    .map((n) => [n.id, n.props.groupFrom ? { from: n.props.groupFrom } : { groups: n.props.groups ?? [] }]))
+    .map((n) => {
+      // A step that takes its group from a variable also names the lines that variable can lead to, when a rule table lists them.
+      const among = n.props.groupFrom ? groupsNamedBy(g.tables, n.props.groupFrom) : []
+      return [n.id, n.props.groupFrom ? { from: n.props.groupFrom, ...(among.length && { among }) } : { groups: n.props.groups ?? [] }]
+    }))
   for (const [id, text] of [
     ['congKhai', g.process.congKhai && JSON.stringify(canonCongKhai(g.process.congKhai))],
     ['hangCho', Object.keys(hangCho).length && JSON.stringify(hangCho)],

@@ -99,3 +99,11 @@ test('bienSinhRa lists what the intake derives and the BFF sets', () => {
   assert.deepEqual(bienSinhRa(m as never, true).map((v) => v.name), ['cccd_bam', 'cccd_namSinh', 'cccd_tuoi', 'cccd_gioiTinh', 'bhyt_bam', 'nhomBhyt', 'uuTien'])
   assert.deepEqual(bienSinhRa({ hoTen: { mode: 'mask' } }, false), [])
 })
+
+test('hangChoOf reads the lines a group variable can lead to, and drops a declaration whose list is not a list of groups', () => {
+  const m = { kham: { from: 'phong', among: ['phong-kham-ngoai', 'phong-kham-noi'] }, quay: { groups: ['quay-ho-tich'] } }
+  assert.deepEqual(hangChoOf({ hangCho: JSON.stringify(m) }), m)
+  for (const bad of [{ from: 'phong', among: [] }, { from: 'phong', among: ['Phòng 1'] }, { from: 'phong', among: 'phong-kham-noi' }, { groups: ['quay'], among: ['quay-2'] }]) {
+    assert.deepEqual(hangChoOf({ hangCho: JSON.stringify({ kham: bad }) }), {}, JSON.stringify(bad))
+  }
+})

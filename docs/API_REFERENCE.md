@@ -78,12 +78,12 @@ Quy trình bật công khai (khai báo `congKhai`) cấp số thứ tự cho ng�
 | `GET /public/man-hinh` | Bất kỳ ai | `?dv=a,b` (mã dịch vụ, tối đa 20) | Màn hình sảnh: `{ goi, capNhat }`, tối đa 5 số mới gọi, chỉ số và quầy. `400` thiếu `dv` |
 | `GET /api/dich-vu/:ma` | Người thuộc nhóm được gửi quy trình đó | | Như `GET /public/dich-vu/:ma` nhưng không có `thu`. `403` không được cấp số |
 | `POST /api/dich-vu/:ma/phieu` | Như trên (máy tại quầy hoặc ki-ốt) | `{ values }` | `201` `{ so, maXem, uuTien }`; `200` `{ so, uuTien, daCo: true }` khi định danh đó đã giữ số. `403`, lỗi mục như trên |
-| `GET /api/hang-cho` | Người đăng nhập | | Hàng của các nhóm mình thuộc: `nhom`, `dangGoi` (số mình đang gọi), `cho` (tối đa 20 số đầu, theo thứ tự gọi) |
+| `GET /api/hang-cho` | Người đăng nhập | | Hàng của các nhóm mình thuộc (kể cả hàng chưa có ai chờ): `nhom`, `dangGoi` (số mình đang gọi), `cho` (tối đa 20 số đầu, theo thứ tự gọi) |
 | `POST /api/hang-cho/goi` | Người thuộc nhóm của hàng | `{ quay }` (tối đa 40 ký tự) | `{ task }`: số vừa gọi, hoặc `null` khi hàng trống. Mỗi người một lần gọi tại một thời điểm. `409` `dang-goi` khi còn giữ một số, `409` `thu-lai` khi nhiều quầy gọi cùng lúc |
 | `POST /api/hang-cho/:taskId/goi-lai` | Người đã gọi số đó | | `{ task }` với `goiLai` tăng 1 và giờ gọi mới. `403`, `404` |
 | `POST /api/hang-cho/:taskId/vang` | Người đã gọi số đó | | `{ ok: true }`, kết thúc hồ sơ với kết quả `vang`. `409` `chua-goi-lai` khi chưa gọi lại lần nào, `409` `khong-co-so` với hồ sơ nội bộ |
 | `POST /api/hang-cho/:taskId/tra-ve` | Người đã gọi số đó | | `{ ok: true }`: số trở lại hàng |
-| `POST /api/hang-cho/:taskId/chuyen` | Người đã gọi số đó | `{ nhom }` | `{ ok: true }`: chuyển sang nhóm khác của quy trình. `400` nhóm không được khai báo |
+| `POST /api/hang-cho/:taskId/chuyen` | Người đã gọi số đó | `{ nhom }` | `{ ok: true }`: chuyển sang hàng khác của cùng bước (ví dụ phòng khám khác); bước lấy nhóm theo biến thì biến đó đổi theo. `400` khi nhóm không phải một hàng khác của bước này |
 | `POST /api/hang-cho/:taskId/uu-tien` | Người đã gọi số đó | `{ lyDo }`: `nguoi-cao-tuoi`, `khuyet-tat`, `mang-thai`, `tre-nho` hoặc `khac` | `{ ok: true }`; ghi sổ rồi nâng ưu tiên. `400` lý do ngoài danh sách |
 | `POST /api/hang-cho/:taskId/doi-chieu` | Người đã gọi số đó | `{ so }`: số căn cước quét được | `{ khop }`; chỉ lưu kết quả, không lưu số. `409` `khong-co-so` khi hồ sơ không có định danh |
 

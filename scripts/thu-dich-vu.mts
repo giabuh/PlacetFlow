@@ -267,16 +267,19 @@ try {
     await state(so1, 'cho', 'requeued')
     const next = await goi(USERS.quay1, 'Quầy 1')
     check('7 calling again returns the marked ticket first, with a fresh repeat count and no identity verdict', next.body.task?.taskId === t1.taskId && next.body.task.goiLai === 0 && next.body.task.doiChieu === null, next.body)
+    // A transfer only goes to another line of the same step: the line of the next step is refused. The pack run (e2e-goi-cong-khai.mts) moves a number between rooms.
     const to = await act(USERS.quay1, t1.taskId, 'chuyen', { nhom: 'zz-phong' })
-    check('7 transfer to zz-phong', to.status === 200, to)
-    await state(so1, 'cho', 'transferred')
+    check('7 transfer to the line of another step is 400', to.status === 400, to)
+    // Served here instead: the counter is free for the stages below, and the ticket waits at the next step as it did after the transfer.
+    const served = await finish(USERS.quay1, t1.taskId)
+    check('7 served at the counter after the refused transfer', served.status === 200, served)
     const early = await act(USERS.quay2, t2.taskId, 'vang')
     check('7 no-show before a repeat call is 409 chua-goi-lai', early.status === 409 && early.body.code === 'chua-goi-lai', early)
     await act(USERS.quay2, t2.taskId, 'goi-lai')
     const gone = await act(USERS.quay2, t2.taskId, 'vang')
     check('7 no-show after one repeat call', gone.status === 200, gone)
     await state(so2, 'vang', 'no-show')
-    notes.transferred = so1; notes.noShow = so2
+    notes.noShow = so2
   })
 
   await stage('8 priority carried to the next step', async () => {

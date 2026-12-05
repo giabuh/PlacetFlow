@@ -150,7 +150,7 @@ test('back to the line only unclaims, and the next call starts fresh', async () 
   assert.equal(v.quay, 'Quầy 5')
 })
 
-test('a transfer goes only to a group some called step declares', async () => {
+test('a transfer goes only to another line of the same step', async () => {
   dv.config = { ...DV.config, hangCho: '{"quay1":{"groups":["quay-ho-tich","quay-khac"]}}' }
   h.setPicture([viec('t1', { nguoi: 'can-bo-1', so: 'A-001' })])
   for (const nhom of ['quay-la', 'quay-ho-tich', 3, undefined]) assert.equal((await goi('/api/hang-cho/t1/chuyen', { nhom })).statusCode, 400, String(nhom))
@@ -280,7 +280,7 @@ test('a counter sees its line before the first number of the day', async () => {
 })
 
 test('a called number lists where it may be transferred, and only those are accepted', async () => {
-  const haiQuay = { ...DV, config: { ...DV.config, hangCho: '{"quay1":{"groups":["quay-ho-tich"]},"quay2":{"groups":["quay-tu-phap"]},"phong":{"from":"phongKham"}}' } }
+  const haiQuay = { ...DV, config: { ...DV.config, hangCho: '{"quay1":{"groups":["quay-ho-tich","quay-tu-phap"]},"phong":{"from":"phongKham"}}' } }
   const h2 = await dungDichVu({ user: { username: 'can-bo-1', roles: ['quay-ho-tich'] }, dichVu: [haiQuay] })
   try {
     h2.setPicture([viec('t1', { nguoi: 'can-bo-1', quay: 'Quầy 3', so: 'A-001' })])
@@ -291,4 +291,30 @@ test('a called number lists where it may be transferred, and only those are acce
     assert.equal((await chuyen('nhom-la')).statusCode, 400)
     assert.equal((await chuyen('quay-tu-phap')).statusCode, 200)
   } finally { await h2.app.close() }
+})
+
+test('a step that takes its group from a variable shows its rooms from the start of the day, transfers between them and takes the variable along', async () => {
+  dv.config = { ...DV.config, hangCho: '{"quay1":{"groups":["quay-ho-tich"]},"kham":{"from":"phong","among":["phong-kham-ngoai","phong-kham-noi"]},"khamLai":{"from":"phong","among":["phong-kham-ngoai","phong-kham-noi"]}}' }
+  const xem = async () => (await h.app.inject({ method: 'GET', url: '/api/hang-cho', headers: { authorization: 'Bearer test' } })).json()
+  h.state.user = { username: 'bs-noi', roles: ['phong-kham-noi'] }
+  assert.deepEqual((await xem()).nhom, [{ ma: 'phong-kham-noi', cho: 0, uuTien: 0 }], 'an empty room is still a line')
+  h.setPicture([viec('t1', { buocId: 'kham', nhom: ['phong-kham-noi'], nguoi: 'bs-noi', so: 'K-001' }), viec('t2', { buocId: 'quay1', nguoi: 'can-bo-1', so: 'K-002' })])
+  assert.deepEqual((await xem()).dangGoi.chuyenToi, ['phong-kham-ngoai'])
+  for (const nhom of ['quay-ho-tich', 'phong-kham-noi', 'phong-la']) assert.equal((await goi('/api/hang-cho/t1/chuyen', { nhom })).statusCode, 400, nhom)
+  assert.equal((await goi('/api/hang-cho/t1/chuyen', { nhom: 'phong-kham-ngoai' })).statusCode, 200)
+  const w = writes(), put = w.findIndex((x) => x.method === 'PUT')
+  assert.deepEqual([w[put].path, w[put].body], ['/workflow/runtime/process-instances/pi-t1/variables', [{ name: 'phong', type: 'string', value: 'phong-kham-ngoai' }]])
+  assert.ok(put < w.findIndex((x) => x.path.endsWith('/identitylinks')), 'the variable is written before the task moves')
+  h.state.user = { username: 'can-bo-1', roles: ['quay-ho-tich'] }
+  assert.deepEqual((await xem()).dangGoi.chuyenToi, [], 'a fixed-group step has no other line')
+  assert.equal((await goi('/api/hang-cho/t2/chuyen', { nhom: 'phong-kham-noi' })).statusCode, 400, 'never to the line of another step')
+})
+
+test('a transfer whose variable cannot be written moves nothing', async () => {
+  dv.config = { ...DV.config, hangCho: '{"kham":{"from":"phong","among":["phong-kham-ngoai","phong-kham-noi"]}}' }
+  h.state.user = { username: 'bs-noi', roles: ['phong-kham-noi'] }
+  h.setPicture([viec('t1', { buocId: 'kham', nhom: ['phong-kham-noi'], nguoi: 'bs-noi', so: 'K-001' })])
+  h.state.route = (path, o) => { if (path.endsWith('/variables') && o.method === 'PUT') throw new Error('flowable down') }
+  assert.ok((await goi('/api/hang-cho/t1/chuyen', { nhom: 'phong-kham-ngoai' })).statusCode >= 500)
+  assert.deepEqual(writes().filter((x) => x.method !== 'PUT'), [], 'still called by the same person, in the same line')
 })

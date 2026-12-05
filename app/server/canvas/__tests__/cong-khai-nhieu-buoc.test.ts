@@ -12,6 +12,9 @@ import { validatePackage } from '../../workflow/validate.ts'
 import { packageFiles } from '../../builder/build.ts'
 import { availableTemplates } from '../../workflow/templates.ts'
 import { BASE_SOURCES } from '../../../test/support/test-sources.ts'
+import { dataObjects, parseXml } from '../../workflow/bpmn.ts'
+import { hangChoOf } from '../../workflow/cong-khai.ts'
+import { groupsNamedBy } from '../output-values.ts'
 import type { CanvasGraph, StaffNode } from '../types.ts'
 
 const templates = availableTemplates(false)
@@ -29,7 +32,7 @@ test('the package validator takes the same flow and it reads back as the same gr
   const pkg = graphToPackage(graph(), { sources: BASE_SOURCES })
   const dmns = packageFiles(pkg.key, pkg).filter((f) => f.name.endsWith('.dmn'))
   assert.equal(validatePackage({ bpmn: pkg.bpmn, dmns: dmns.map((f) => f.xml) }, BASE_SOURCES, templates).key, 'kham-thu')
-  const back = packageToGraph({ bpmn: pkg.bpmn, dmns }, { sources: BASE_SOURCES, templates, roles: null, callerGroups: [], isNewKey: false }).graph
+  const back = packageToGraph({ bpmn: pkg.bpmn, dmns }, { sources: BASE_SOURCES, templates }).graph
   assert.equal(back.viewOnly, null)
   assert.deepEqual(graphToPackage(back, { sources: BASE_SOURCES }), pkg)
 })
@@ -53,4 +56,11 @@ test('two tables may both set uuTien; any other result set twice is still an err
   const g = graph()
   g.tables.find((t) => t.key === 'khamThu_sauXetNghiem')!.outputs[0] = { name: 'phong', type: 'number', label: 'Phòng' }
   assert.ok(errors(g).includes('output-twice'), JSON.stringify(errors(g)))
+})
+
+test('a step that takes its group from a rule table names its rooms in the declaration; a looked-up column names none', () => {
+  const steps = hangChoOf(dataObjects(parseXml(graphToPackage(graph(), { sources: BASE_SOURCES }).bpmn)))
+  const rooms = { from: 'phong', among: ['phong-kham-ngoai', 'phong-kham-noi'] }
+  assert.deepEqual(steps, { kham: rooms, khamLai: rooms, tiepDon: { groups: ['tiep-don'] }, xetNghiemBuoc: { groups: ['xet-nghiem'] } })
+  assert.deepEqual(groupsNamedBy(graph().tables, 'cb_nhom_truong_don_vi'), [])
 })

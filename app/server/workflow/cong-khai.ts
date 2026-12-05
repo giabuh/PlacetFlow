@@ -9,7 +9,8 @@ export const UU_TIEN_THUONG = 50
 export const UU_TIEN_UU_TIEN = 60 // a task at or above this is in the priority class
 export type CongKhai = { ma: string; tienTo: string; gioMo: string; gioDong: string; tranTuXa: number; xenKe: number }
 export const CONG_KHAI_DEFAULTS = { gioMo: '07:30', gioDong: '17:00', tranTuXa: 100, xenKe: 2 } as const
-export type NhomBuoc = { groups: string[] } | { from: string }
+// among: the lines a variable-group step can land in, when they are known (the group values of the rule table that sets the variable).
+export type NhomBuoc = { groups: string[] } | { from: string; among?: string[] }
 export type HangChoMap = Record<string, NhomBuoc>
 export type Extract = { id: string; from: number; to: number; type: 'string' | 'long' }
 export type Personal = { mode: 'hash' | 'mask'; kind?: 'cccd'; format?: { chars: 'digits' | 'alnum'; min: number; max: number }; extract?: Extract[]; identity?: true }
@@ -34,7 +35,8 @@ export const isCongKhai = (o: unknown): o is CongKhai => isObj(o) && only(o, ['m
 
 const isNhom = (v: unknown): v is NhomBuoc => isObj(v) && (
   (only(v, ['groups']) && Array.isArray(v.groups) && v.groups.length > 0 && v.groups.every((g) => typeof g === 'string' && GROUP.test(g)))
-  || (only(v, ['from']) && typeof v.from === 'string' && NAME.test(v.from)))
+  || (only(v, ['from', 'among']) && typeof v.from === 'string' && NAME.test(v.from)
+    && (v.among === undefined || (Array.isArray(v.among) && v.among.length > 0 && v.among.every((g) => typeof g === 'string' && GROUP.test(g))))))
 export const isHangCho = (o: unknown): o is HangChoMap => isObj(o) && Object.values(o).every(isNhom)
 
 const isExtract = (e: unknown): e is Extract => isObj(e) && only(e, ['id', 'from', 'to', 'type']) && typeof e.id === 'string' && NAME.test(e.id)
