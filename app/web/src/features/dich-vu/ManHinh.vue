@@ -47,7 +47,10 @@ function batAm(): void {
   <div class="flex min-h-screen flex-col bg-canvas font-sans text-ink">
     <header class="flex items-center justify-between gap-[2vw] px-[3vw] py-[2vh] text-[3vh] font-semibold">
       <p class="min-w-0 truncate">{{ toChuc }}</p>
-      <p class="tabular-nums">{{ gio }}</p>
+      <div class="flex shrink-0 items-center gap-[2vw]">
+        <button v-if="dv.length && !coAm" type="button" class="min-h-14 cursor-pointer rounded-card border-2 border-blue bg-blue px-6 text-[1.125rem] font-semibold text-canvas" @click="batAm">Bật âm thanh</button>
+        <p class="tabular-nums">{{ gio }}</p>
+      </div>
     </header>
     <main v-if="!dv.length" class="p-[4vw] text-[3vh]">Thêm mã dịch vụ vào địa chỉ của trang, ví dụ: /man-hinh?dv=ho-tich</main>
     <main v-else class="flex flex-1 flex-col gap-[3vh] px-[3vw] pb-[3vh]">
@@ -65,6 +68,5 @@ function batAm(): void {
       </ul>
       <p v-if="matMang" role="status" class="text-center text-[2.5vh] font-semibold text-red-deep">Mất mạng, đang thử lại</p>
     </main>
-    <button v-if="dv.length && !coAm" type="button" class="fixed right-[2vw] bottom-[2vh] min-h-14 cursor-pointer rounded-card border-2 border-blue bg-blue px-6 text-[1.125rem] font-semibold text-canvas" @click="batAm">Bật âm thanh</button>
   </div>
 </template>

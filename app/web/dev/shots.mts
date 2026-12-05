@@ -919,6 +919,11 @@ async function dichVu(browser: PwBrowser): Promise<void> {
     report(m.cao <= 0 && m.rong <= 0, `man-hinh/${w}: vừa một màn hình, không cuộn`)
     report(m.so >= h * 0.2 && m.nho === 4, `man-hinh/${w}: số đang gọi cao ít nhất 1/5 màn hình, bốn số trước đó nhỏ hơn`)
     report(await page.getByRole('button', { name: 'Bật âm thanh' }).isVisible(), `man-hinh/${w}: có nút bật âm thanh`)
+    const chong = await page.evaluate(() => {
+      const nut = document.querySelector('button')!.getBoundingClientRect()
+      return [...document.querySelectorAll('[data-so], li')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < nut.right && r.right > nut.left && r.top < nut.bottom && r.bottom > nut.top }).length
+    })
+    report(chong === 0, `man-hinh/${w}: nút bật âm thanh không đè lên số nào`)
     await page.close()
   }
 
