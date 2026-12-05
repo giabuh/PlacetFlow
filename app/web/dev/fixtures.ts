@@ -6,6 +6,7 @@ import { requestGuidance, validateDraft } from '../../server/requests/assistance
 import { describe, shownValue } from '../../server/workflow/forms.ts'
 import { progressOf as progressOfSteps } from '../../server/workflow/progress.ts'
 import { linkedData, ruleOf, codeLabel } from '../../server/sources/linked.ts'
+import type { DangGoi, DichVuChiTiet, HangCho, PhieuMoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
 import { chooseView, decisionVerb, trailLine } from '../../server/insights/overview.ts'
 import { DEFAULT_TERMS } from '../../server/org/terms.ts'
@@ -211,6 +212,32 @@ export const processes = [
 const NAME: Record<string, string> = Object.fromEntries(processes.map((p) => [p.key, p.name]))
 // /api/processes for one mock user: the BFF lists only what server/requests/catalog.ts canStart allows over the starter groups.
 export const startable = (who: string) => processes.filter((p) => canStart(p.starters.map((group) => ({ type: 'candidate', group })), USERS[who].realm_access.roles))
+
+// A public service and its line (spec 2026-12-05 dich-vu-cong-khai). The mock shows them only when opened with ?dv=cho
+// or ?dv=goi, so every other screen and its pictures stay as they were. Typed with the BFF's own shapes: the type check
+// is the parity of these answers.
+export const DICH_VU_MA = 'ho-tich'
+export const dichVuRow = { id: 'ho-tich:1:9', key: 'ho-tich', name: 'Hộ tịch', fields: [] as (typeof processes)[number]['fields'],
+  description: 'Đăng ký khai sinh, kết hôn, khai tử. Người dân lấy số thứ tự rồi chờ gọi tại quầy.', department: 'Bộ phận một cửa', starters: [] as string[],
+  steps: planned(['quay1', 'Tiếp nhận tại quầy', 'next']), document: null, congKhai: DICH_VU_MA }
+export const dichVuChiTiet = (): DichVuChiTiet => ({ ma: DICH_VU_MA, ten: 'Hộ tịch', moCua: true, gioMo: '07:30', gioDong: '17:00', conTuXa: 88,
+  truong: [
+    { id: 'cccd', ten: 'Số căn cước công dân', kieu: 'string', batBuoc: true, goiY: '12 số trên thẻ căn cước', caNhan: { kind: 'cccd', chars: 'digits', min: 12, max: 12 } },
+    { id: 'hoTen', ten: 'Họ và tên', kieu: 'string', batBuoc: true, goiY: 'Viết như trên thẻ căn cước', caNhan: {} },
+    { id: 'viec', ten: 'Việc cần làm', kieu: 'enum', batBuoc: true, giaTri: [{ id: 'khai-sinh', ten: 'Đăng ký khai sinh' }, { id: 'ket-hon', ten: 'Đăng ký kết hôn' }, { id: 'khai-tu', ten: 'Đăng ký khai tử' }] },
+  ],
+  tu: { phieu: 'số thứ tự', quay: 'quầy', nguoiGui: 'người dân' } })
+const DANG_GOI: DangGoi = { taskId: 't-goi', so: 'A-014', tieuDe: 'A-014', buoc: 'Tiếp nhận tại quầy', quay: 'Quầy 3', goiLuc: '2026-11-05T02:41:00.000Z', goiLai: 0, uuTien: false, coPhieu: true, doiChieu: null, chuyenToi: ['tp-hcth'] }
+// canh: null (the user has no line), 'cho' (nobody called) or 'goi' (a number at the counter, with what the mock changed on it).
+export const hangCho = (canh: string | null, doi: Partial<DangGoi> = {}): HangCho => (canh === null ? { nhom: [], dangGoi: null, cho: [] } : {
+  nhom: [{ ma: 'ctsv', cho: 3, uuTien: 1 }],
+  dangGoi: canh === 'goi' ? { ...DANG_GOI, ...doi } : null,
+  cho: [{ so: 'A-015', tieuDe: 'A-015', uuTien: true, taoLuc: '2026-11-05T02:30:00.000Z' }, { so: 'A-016', tieuDe: 'A-016', uuTien: false, taoLuc: '2026-11-05T02:33:00.000Z' }, { so: 'A-017', tieuDe: 'A-017', uuTien: false, taoLuc: '2026-11-05T02:38:00.000Z' }],
+})
+// GET /api/tasks/t-goi as the counter reads it: what was submitted (masked) and the one field this step fills in.
+export const viecGoi = () => ({ id: 't-goi', details: [{ id: 'hoTen', name: 'Họ và tên', value: 'N. V. An' }, { id: 'viec', name: 'Việc cần làm', value: 'Đăng ký khai sinh' }],
+  form: [{ id: 'ketQua', name: 'Kết quả tiếp nhận', type: 'string', writable: true, required: false }] })
+export const phieuMoi = (): PhieuMoi => ({ so: 'A-018', uuTien: false })
 
 const LONG = 'Xin giấy xác nhận đang học để bổ sung hồ sơ vay vốn tại Ngân hàng Chính sách xã hội chi nhánh huyện Củ Chi, hạn nộp hồ sơ là thứ Sáu tuần này nên em rất mong được Phòng Công tác sinh viên xem xét sớm giúp em'
 const ago = (h: number): string => new Date(Date.now() - h * 3600e3).toISOString()

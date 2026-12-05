@@ -21,6 +21,7 @@ import { remapGraph } from '../../server/canvas/import.ts'
 import { normalizeSpec } from '../../server/builder/spec-normalize.ts'
 import { portsOf } from '../src/features/canvas/model/contract.ts'
 import { availableTemplates } from '../../server/workflow/templates.ts'
+import type { DangGoi } from '../../server/dich-vu/types.ts'
 import { SOURCES } from '../../test/support/test-sources.ts'
 import type { CanvasGraph, CanvasNode } from '../../server/canvas/types.ts'
 import type { PluginManifest } from '../../server/plugins/types.ts'
@@ -31,6 +32,9 @@ const params = new URLSearchParams(location.search)
 const who: string = F.USERS[params.get('as')!] ? params.get('as')! : 'ctsv'
 const empty = params.has('empty')
 const user = F.USERS[who]
+// ?dv=cho | ?dv=goi: the public service and the counter's line (fixtures.ts hangCho). Without it they do not exist.
+let dv = params.get('dv')
+let dangGoi: Partial<DangGoi> = {}
 const list = <T>(rows: T[]): T[] => (empty ? [] : rows)
 
 export const kc = {
@@ -117,7 +121,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   const get = method === 'GET'
   // As the BFF: only the processes one of the user's roles may start (a process with no starter group is open to all).
   if (get && route === '/processes') {
-    const rows = list(F.startable(who))
+    const rows = list([...F.startable(who), ...(dv ? [F.dichVuRow] : [])])
     return state.staleForm ? rows.map((p) => ({ ...p, id: `${p.id}-moi`, fields: p.fields.slice(0, -1) })) : rows
   }
   if (get && route === '/roles') return F.roles()
@@ -208,6 +212,27 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
   }
   if (route === '/quy-che' || route.startsWith('/quy-che/')) return quyCheRoute(route, method, body as Record<string, unknown>, query)
   if (get && route === '/requests') return state.requests
+  if (get && route === '/hang-cho') return F.hangCho(dv, dangGoi)
+  if (dv && route === '/hang-cho/goi') { dv = 'goi'; dangGoi = {}; return { task: F.hangCho(dv).dangGoi } }
+  if (dv && route.startsWith('/hang-cho/')) {
+    const viec = route.split('/')[3]
+    if (viec === 'goi-lai') { dangGoi = { ...dangGoi, goiLai: (dangGoi.goiLai ?? 0) + 1 }; return { task: F.hangCho(dv, dangGoi).dangGoi } }
+    if (viec === 'uu-tien') { dangGoi = { ...dangGoi, uuTien: true }; return { ok: true } }
+    if (viec === 'doi-chieu') {
+      const khop = (body as { so?: string } | undefined)?.so === '079075001234'
+      dangGoi = { ...dangGoi, doiChieu: khop ? 'khop' : 'khong-khop' }
+      return { khop }
+    }
+    dv = 'cho' // vang, tra-ve, chuyen: the number leaves this counter
+    return { ok: true }
+  }
+  if (dv && route === '/tasks/t-goi') {
+    if (get) return F.viecGoi()
+    dv = 'cho'
+    return { ok: true }
+  }
+  if (dv && get && route === `/dich-vu/${F.DICH_VU_MA}`) return F.dichVuChiTiet()
+  if (dv && method === 'POST' && route === `/dich-vu/${F.DICH_VU_MA}/phieu`) return F.phieuMoi()
   if (get && route === '/tasks') return state.tasks
   if (get && route === '/handled') return list(who === 'sv' ? [] : F.handled())
   if (get && route === '/insights/processes') return list(F.insightProcesses(who))
