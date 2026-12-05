@@ -1,13 +1,70 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The hall screen (spec 2026-12-05 dich-vu-cong-khai, section 18): numbers and counters, read-only. -->
+<!-- The hall screen (spec section 18.3): number and counter only. The latest call large, the four before it small.
+     A chime, then the number read aloud where the device has a Vietnamese voice. Signed out and read-only. -->
 <script setup lang="ts">
-import { NEN, TRANG, TIEU_DE } from './lop.ts'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { cuaCongKhai } from './cua.ts'
+import { dvTuDiaChi, goiMoi } from './man-hinh-goi.ts'
+import { gioPhut, theoDoi } from './trang-thai.ts'
+import { cauGoi, taoTieng } from './tieng.ts'
+import type { ManHinh } from '../../../../server/dich-vu/types.ts'
+
+const dv = dvTuDiaChi(location.search)
+const cua = cuaCongKhai()
+const tieng = taoTieng()
+const goi = ref<ManHinh['goi']>([])
+const toChuc = ref('')
+const gio = ref(gioPhut(new Date().toISOString()))
+const coAm = ref(false)
+const matMang = ref(false)
+let truoc: ManHinh['goi'] | null = null
+let theo: { dung(): void } | null = null
+let dongHo: ReturnType<typeof setInterval> | null = null
+
+onMounted(() => {
+  dongHo = setInterval(() => { gio.value = gioPhut(new Date().toISOString()) }, 10_000)
+  if (!dv.length) return
+  cua.toChuc().then((o) => { toChuc.value = o.orgName }, () => {})
+  // One screen asks every 3 s (20 a minute); a failure slows it to at most every 15 s and keeps the last calls on screen.
+  theo = theoDoi(() => cua.manHinh(dv), (kq) => {
+    if ('loi' in kq) { matMang.value = true; return }
+    matMang.value = false
+    for (const g of goiMoi(truoc, kq.duLieu.goi)) { tieng.chuong(); tieng.doc(cauGoi(g.so, g.quay)) }
+    truoc = kq.duLieu.goi
+    goi.value = kq.duLieu.goi
+  }, { ms: 3_000, toiDa: 15_000 })
+})
+onBeforeUnmount(() => { theo?.dung(); if (dongHo) clearInterval(dongHo) })
+
+// Browsers keep sound off until someone touches the page: one tap when the screen is set up.
+function batAm(): void {
+  coAm.value = tieng.bat()
+  if (coAm.value) { tieng.chuong(); tieng.doc('Đã bật âm thanh') }
+}
 </script>
 
 <template>
-  <div :class="NEN">
-    <main :class="TRANG">
-      <h1 :class="TIEU_DE">Màn hình gọi số</h1>
+  <div class="flex min-h-screen flex-col bg-canvas font-sans text-ink">
+    <header class="flex items-center justify-between gap-[2vw] px-[3vw] py-[2vh] text-[3vh] font-semibold">
+      <p class="min-w-0 truncate">{{ toChuc }}</p>
+      <p class="tabular-nums">{{ gio }}</p>
+    </header>
+    <main v-if="!dv.length" class="p-[4vw] text-[3vh]">Thêm mã dịch vụ vào địa chỉ của trang, ví dụ: /man-hinh?dv=ho-tich</main>
+    <main v-else class="flex flex-1 flex-col gap-[3vh] px-[3vw] pb-[3vh]">
+      <section v-if="goi[0]" class="flex flex-1 flex-col items-center justify-center gap-[1vh] rounded-card border-2 border-card-border bg-blue-tint">
+        <p class="text-[4vh] font-semibold">Mời số</p>
+        <p class="font-display text-[min(22vw,36vh)] leading-none font-extrabold tabular-nums whitespace-nowrap" data-so>{{ goi[0].so }}</p>
+        <p class="text-[7vh] font-bold">đến {{ goi[0].quay }}</p>
+      </section>
+      <section v-else class="flex flex-1 items-center justify-center text-[5vh] text-fog">Chưa gọi số nào</section>
+      <ul v-if="goi.length > 1" class="grid grid-cols-4 gap-[1.5vw]">
+        <li v-for="g in goi.slice(1, 5)" :key="g.so + g.luc" class="rounded-card border-2 border-card-border p-[1.5vh] text-center">
+          <p class="font-display text-[6vh] leading-tight font-bold tabular-nums whitespace-nowrap">{{ g.so }}</p>
+          <p class="truncate text-[3vh]">{{ g.quay }}</p>
+        </li>
+      </ul>
+      <p v-if="matMang" role="status" class="text-center text-[2.5vh] font-semibold text-red-deep">Mất mạng, đang thử lại</p>
     </main>
+    <button v-if="dv.length && !coAm" type="button" class="fixed right-[2vw] bottom-[2vh] min-h-14 cursor-pointer rounded-card border-2 border-blue bg-blue px-6 text-[1.125rem] font-semibold text-canvas" @click="batAm">Bật âm thanh</button>
   </div>
 </template>
