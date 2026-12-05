@@ -78,22 +78,22 @@ Chi tiết xem tại [docs/CODE_STYLE_GUIDE.md](docs/CODE_STYLE_GUIDE.md). Các 
 
 | Tệp | Nội dung |
 |---|---|
-| `goi.json` | `orgName`, `terms` (từ ngữ của tổ chức), `printNationalHeader` |
+| `goi.json` | `orgName`, `terms` (từ ngữ của tổ chức), `printNationalHeader`, `vaiTro` (nhóm riêng của gói, ví dụ quầy, phòng, máy lấy số: `[{ "ma": "quay-ho-tich", "ten": "Quầy Hộ tịch" }]`; `ma` là `ten` viết không dấu, nối bằng dấu gạch ngang) |
 | `don-vi.csv` | `ma_dv,ten,truong` (đơn vị và tên đăng nhập của người đứng đầu, có thể để trống) |
 | `nhan-vien.csv` | `ma,ho_ten,don_vi,chuc_vu,vai_tro` (vai trò cách nhau bằng dấu cách) |
 | `dinh-muc.csv` | `don_vi,han_muc,nguong_truong_phong` (hạn mức của năm hiện tại; không bắt buộc) |
 | `mo-ta.txt` | tổ chức bằng lời của bạn, để AI gợi ý quy trình nên vẽ trước (không bắt buộc) |
-| `processes/` | quy trình dạng `<khóa>.bpmn20.xml` và các `<khóa>.*.dmn`; `processes/specs/` giữ bản đặc tả để `scripts/build-bundled.mts` dựng lại (không bắt buộc) |
+| `processes/` | quy trình dạng `<khóa>.bpmn20.xml` và các `<khóa>.*.dmn`. Bản nguồn để `scripts/build-bundled.mts` dựng lại nằm ở `processes/specs/` (bản đặc tả) hoặc `processes/canvas/` (sơ đồ khung vẽ; quy trình công khai, gọi theo số thứ tự dùng dạng này) |
 
 Các cột và quy tắc chi tiết nằm ở đầu `scripts/cai-goi.sh` và `app/server/goi/parse.ts`. Không đưa mật khẩu hay khóa vào gói; test bắt chữ của trường học lẫn vào gói.
 
 Kiểm gói trước khi gửi PR:
 
-1. `cd app && npm test`: `app/test/goi.test.ts` chạy cho mọi thư mục trong `app/goi/` (tiêu đề cột đúng, quy trình qua bộ kiểm duyệt, BPMN khớp bản đặc tả, không lẫn chữ của trường học).
+1. `cd app && npm test`: `app/test/goi.test.ts` chạy cho mọi thư mục trong `app/goi/` (tiêu đề cột đúng, quy trình qua bộ kiểm duyệt, BPMN khớp bản đặc tả hoặc sơ đồ khung vẽ, mỗi nhóm nhận việc có người giữ, không lẫn chữ của trường học).
 2. Cài thử trên bản sạch: `./scripts/reset-demo.sh --goi <tên>` dựng bản cài sạch (xóa hồ sơ và tài khoản thêm sau khi cài) rồi cài gói bằng `scripts/cai-goi.sh app/goi/<tên>` (cần Docker đang chạy; `cai-goi.sh` chạy lại an toàn).
-3. `./scripts/e2e-goi.sh` kiểm gói doanh nghiệp từ đầu đến cuối; kịch bản này đang trỏ cố định tới `app/goi/doanh-nghiep`, nên gói mới được kiểm bằng hai bước trên.
+3. Gói có dịch vụ công khai: `node scripts/e2e-goi-cong-khai.mts app/goi/<tên>` lấy số, gọi số và làm hết từng bước của mọi dịch vụ, bằng chính tài khoản của gói (chạy trong giờ mở cửa khai trong quy trình). `./scripts/e2e-goi.sh` kiểm gói doanh nghiệp từ đầu đến cuối và trỏ cố định tới `app/goi/doanh-nghiep`.
 
-Gói chỉ đổi dữ liệu và quy trình, nên việc gói cần thêm mã, vai trò hay bảng dữ liệu mới là dấu hiệu cần mở Issue thay vì sửa trong gói.
+Gói chỉ đổi dữ liệu và quy trình. Nhóm riêng của gói khai trong `goi.json` (`vaiTro`); việc gói cần thêm mã hay bảng dữ liệu mới là dấu hiệu cần mở Issue thay vì sửa trong gói. Gói `app/goi/benh-vien/` là ví dụ một ngành khác được thêm chỉ bằng tệp.
 
 ## Kiểm thử trước khi gửi PR
 

@@ -8,7 +8,7 @@ import type { Ctx } from '../index.ts'
 import type { AuthUser } from '../infra/platform.ts'
 import { upstreamStatusOf } from '../requests/access.ts'
 import { coded } from '../dich-vu/routes.ts'
-import { hangChoOf, UU_TIEN_UU_TIEN } from '../workflow/cong-khai.ts'
+import { hangChoOf, UU_TIEN_UU_TIEN, type NhomBuoc } from '../workflow/cong-khai.ts'
 import { identityHash } from '../workflow/intake.ts'
 import { keyOf } from '../workflow/system.ts'
 import { chon, thuTu } from './pick.ts'
@@ -59,9 +59,12 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
     void tail.then(() => { if (queue.get(user) === tail) queue.delete(user) })
     return run
   }
-  // Groups a called step declares by name. A step whose group comes from a variable has no fixed line to send to.
-  const nhomKhaiBao = (config: Record<string, string>): string[] => Object.values(hangChoOf(config)).flatMap((s) => ('groups' in s ? s.groups : []))
-  const dichChuyen = async (v: Viec): Promise<string[]> => [...new Set(nhomKhaiBao(await dichVu.configOf(v.definitionId).catch(() => ({}))))].filter((g) => !v.nhom.includes(g)).sort()
+  // The lines a called step sends people to: its groups by name, or the lines its variable can lead to when the declaration lists them (among).
+  const cacHang = (s: NhomBuoc): string[] => ('groups' in s ? s.groups : s.among ?? [])
+  const nhomKhaiBao = (config: Record<string, string>): string[] => Object.values(hangChoOf(config)).flatMap(cacHang)
+  const buocOf = async (v: Viec): Promise<NhomBuoc | undefined> => hangChoOf(await dichVu.configOf(v.definitionId).catch(() => ({})))[v.buocId]
+  // A transfer moves a person to another line of the same step: another step's line would hand its staff a form that is not theirs.
+  const dichChuyen = async (v: Viec): Promise<string[]> => { const s = await buocOf(v); return s ? [...new Set(cacHang(s))].filter((g) => !v.nhom.includes(g)).sort() : [] }
   const groupsOf = (viec: Viec[], user: AuthUser): string[] => [...new Set(viec.flatMap((v) => v.nhom))].filter((g) => user.roles.includes(g)).sort()
 
   app.get('/api/hang-cho', async (req): Promise<HangCho> => {
@@ -141,9 +144,12 @@ export function hangChoRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.post('/api/hang-cho/:taskId/chuyen', async (req) => {
     const v = await cuaToi(req)
     const nhom = (req.body as { nhom?: unknown } | null)?.nhom
-    // Only to a group some called step of this process declares: a transfer must land in a line somebody calls from.
+    // Only to another line of this step: a transfer must land in a line somebody calls from.
     if (typeof nhom !== 'string' || !(await dichChuyen(v)).includes(nhom)) throw new HttpError(400, 'Không chuyển được tới nhóm này')
     const svc = await bffToken()
+    // The variable first: if it cannot be written nothing has moved yet, and later steps that read it (a second visit to the room) follow the person.
+    const buoc = await buocOf(v)
+    if (buoc && 'from' in buoc) await gw(svc, `/workflow/runtime/process-instances/${enc(v.pid)}/variables`, { method: 'PUT', body: [{ name: buoc.from, type: 'string', value: nhom }] })
     await claim(svc, v.taskId, null)
     // Add the new group before dropping the old ones: a failed add must never leave the task in no line.
     await gw(svc, `${taskUrl(v.taskId)}/identitylinks`, { method: 'POST', body: { group: nhom, type: 'candidate' } })

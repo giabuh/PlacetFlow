@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Gói Một cửa phường và gói Phòng khám (`app/goi/mot-cua-phuong/`, `app/goi/benh-vien/`).** Hai gói ngành có dịch vụ công khai gọi theo số thứ tự: hộ tịch và chứng thực (một bước tại quầy), khám bệnh (tiếp đón, phòng khám theo loại khám, xét nghiệm khi được chỉ định, khám lại được ưu tiên, gọi xen kẽ với người mới đến). Gói Phòng khám chỉ gồm tệp của gói.
+- **Gói khai nhóm riêng (`goi.json` `vaiTro`) và quy trình vẽ trên khung vẽ (`processes/canvas/`).** Cài gói tạo các nhóm còn thiếu trước khi tạo người dùng; `scripts/e2e-goi-cong-khai.mts` đi hết mọi dịch vụ công khai của một gói đã cài.
+- **Bảng luật và rẽ nhánh đọc được mục nhân viên nhập ở bước trước** (mục bắt buộc); mức ưu tiên (`uuTien`) được tính lại giữa quy trình.
+
+### Changed
+
+- **Chuyển số sang nơi khác** chỉ trong cùng một bước (ví dụ sang phòng khám khác); bước lấy nhóm theo bảng luật có hàng chờ ngay từ đầu ngày.
+
 ## [2.0.4] - 2026-12-03
 
 ### Changed

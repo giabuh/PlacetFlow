@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="khamBenhPhong" name="Khám bệnh: phòng khám" namespace="https://placetflow.local/dmn" xmlns:placetflow="https://placetflow.local/values">
+  <decision id="khamBenh_phong" name="Khám bệnh: phòng khám">
+    <decisionTable id="khamBenh_phong_bang" hitPolicy="FIRST">
+      <input id="i1" label="Loại khám"><inputExpression id="e1" typeRef="string"><text>loaiKham</text></inputExpression></input>
+      <output id="o1" label="Phòng khám" name="phong" typeRef="string">
+        <extensionElements><placetflow:values><placetflow:value from="group" code="phong-kham-noi" label="Phòng khám Nội"/><placetflow:value from="group" code="phong-kham-ngoai" label="Phòng khám Ngoại"/></placetflow:values></extensionElements>
+        <outputValues><text>&quot;phong-kham-noi&quot;,&quot;phong-kham-ngoai&quot;</text></outputValues>
+      </output>
+      <rule id="r1"><inputEntry id="r1i1"><text>== &quot;ngoai&quot;</text></inputEntry><outputEntry id="r1o1"><text>&quot;phong-kham-ngoai&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;phong-kham-noi&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

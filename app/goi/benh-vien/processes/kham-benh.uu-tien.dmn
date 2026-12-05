@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="khamBenhUuTien" name="Khám bệnh: ưu tiên" namespace="https://placetflow.local/dmn">
+  <decision id="khamBenh_uuTien" name="Khám bệnh: ưu tiên">
+    <decisionTable id="khamBenh_uuTien_bang" hitPolicy="FIRST">
+      <input id="i1" label="Tuổi"><inputExpression id="e1" typeRef="number"><text>cccd_tuoi</text></inputExpression></input>
+      <output id="o1" label="Mức ưu tiên" name="uuTien" typeRef="number"/>
+      <rule id="r1"><description>Người từ 75 tuổi được gọi trước</description><inputEntry id="r1i1"><text>&gt;= 75</text></inputEntry><outputEntry id="r1o1"><text>80</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><outputEntry id="r2o1"><text>50</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

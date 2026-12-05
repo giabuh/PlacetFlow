@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="khamBenhSauXn" name="Khám bệnh: sau xét nghiệm" namespace="https://placetflow.local/dmn">
+  <decision id="khamBenh_sauXetNghiem" name="Khám bệnh: sau xét nghiệm">
+    <decisionTable id="khamBenh_sauXetNghiem_bang" hitPolicy="FIRST">
+      <input id="i1" label="Mức ưu tiên"><inputExpression id="e1" typeRef="number"><text>uuTien</text></inputExpression></input>
+      <output id="o1" label="Mức ưu tiên" name="uuTien" typeRef="number"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>&gt;= 80</text></inputEntry><outputEntry id="r1o1"><text>80</text></outputEntry></rule>
+      <rule id="r2"><description>Người đã có kết quả xét nghiệm được gọi trước người mới đến</description><inputEntry id="r2i1"><text>-</text></inputEntry><outputEntry id="r2o1"><text>70</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

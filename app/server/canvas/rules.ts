@@ -196,6 +196,8 @@ export function ruleFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): CanvasFin
   rule(() => {
     const seen = new Map<string, CanvasTable>()
     for (const t of tables.filter((x) => x.role === 'value' && nodes.some((n) => n.kind === 'rule' && n.props.table === x.key))) for (const o of t.outputs) {
+      // uuTien is meant to be set again along the way (someone back from a test is called before a newcomer).
+      if (o.name === 'uuTien') continue
       if (seen.has(o.name) && seen.get(o.name) !== t) add('output-twice', `Hai bảng cùng tính ra "${outName(o)}": khi chạy, bảng sau ghi đè bảng trước.`, { ...tableAt(t), var: o.name })
       else seen.set(o.name, t)
     }

@@ -435,6 +435,11 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
   // A blank optional personal field is skipped by the intake, so only required ones always have their derived variables.
   const requiredPersonal = Object.fromEntries(Object.entries(personalOf(objects)).filter(([id]) => form.some((f) => f.id === id && f.required)))
   for (const v of bienSinhRa(requiredPersonal, Object.keys(hangChoOf(objects)).length > 0)) { known.add(v.name); inputs.add(v.name) }
+  // A required field of a staff step exists once the step is done, so a later rule table or branch may read it.
+  // shortcut: the order (step before table) is checked on the canvas only (flow.ts); check paths here when packs are written by hand.
+  for (const t of tasksEl.filter((x) => !isReviewTask(x) && !x.hasAttributeNS(NS.flowable, 'assignee'))) {
+    for (const p of propsOf(t)) if (p.getAttribute('required') === 'true') { known.add(p.getAttribute('id') as string); inputs.add(p.getAttribute('id') as string) }
+  }
   // Columns a source marks cot_nhom_duyet: the only ones that may name approvers (canvas rules.ts, builder spec.ts).
   const columns = new Set<string>()
   const allCols = new Map<string, [string, string]>() // every lookup column -> [column, view], for messages

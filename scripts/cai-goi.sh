@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Installs a domain pack (gói ngành) on a clean deployment (DEMO_DATA=false), through the same routes an administrator
 # uses: settings, units, people, budgets, then the pack's processes. Nothing here knows the domain; it reads the pack:
-#   goi.json        {"orgName", "terms", "printNationalHeader"}
+#   goi.json        {"orgName", "terms", "printNationalHeader", "vaiTro"}   (vaiTro: the pack's own groups, [{ma, ten}])
 #   don-vi.csv      ma_dv,ten,truong            (truong: the username of the unit's head, may be empty)
 #   nhan-vien.csv   ma,ho_ten,don_vi,chuc_vu,vai_tro   (vai_tro: roles separated by spaces)
 #   dinh-muc.csv    don_vi,han_muc,nguong_truong_phong (for the current year)
@@ -59,6 +59,19 @@ done
 # 1. Name, words and national header printed on papers.
 ok "$(status PUT /admin/config "$(jq -c '{orgName, terms: (.terms // {}), printNationalHeader: (.printNationalHeader != false)}' "$pack/goi.json")")" "lưu cài đặt"
 echo "Cài đặt: $(jq -r .orgName "$pack/goi.json")"
+
+# 1b. The pack's own groups (counters, rooms, a kiosk account), before the people who are given them. The role screen
+# names the code from the name; a role that is already there is left as it is.
+n_roles=$(jq '(.vaiTro // []) | length' "$pack/goi.json")
+if [ "$n_roles" != 0 ]; then
+  have=$(api GET /role-admin | jq -r '(.rows[]?.ma), (.unlabeled[]?)')
+  while IFS=$'\t' read -r ma ten; do
+    if grep -qxF "$ma" <<<"$have"; then continue; fi
+    made=$(api POST /role-admin "$(jq -nc --arg t "$ten" '{ten:$t, phong_ban:""}')" | jq -r '.ma // empty')
+    [ "$made" = "$ma" ] || { echo "Không tạo được vai trò $ma (hệ thống trả mã \"$made\")" >&2; exit 1; }
+  done < <(jq -r '.vaiTro[] | [.ma, .ten] | @tsv' "$pack/goi.json")
+  echo "Vai trò: $n_roles"
+fi
 
 # 2. Units, without heads yet: a head must exist as a person first.
 while IFS=, read -r ma ten _; do

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="khamBenhT1" name="Có xét nghiệm?" namespace="https://placetflow.local/dmn">
+  <decision id="khamBenh_nhanh1" name="Có xét nghiệm?">
+    <decisionTable id="khamBenh_nhanh1_bang" hitPolicy="FIRST">
+      <input id="i1" label="xetNghiem"><inputExpression id="e1" typeRef="string"><text>xetNghiem</text></inputExpression></input>
+      <output id="o1" name="nhanh1" typeRef="string"/>
+      <output id="o2" name="lyDoChuyenCap" typeRef="string"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>== &quot;co&quot;</text></inputEntry><outputEntry id="r1o1"><text>&quot;r1&quot;</text></outputEntry><outputEntry id="r1o2"><text>&quot;Bác sĩ chỉ định xét nghiệm&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;khac&quot;</text></outputEntry><outputEntry id="r2o2"><text>&quot;&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

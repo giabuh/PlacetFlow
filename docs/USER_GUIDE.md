@@ -147,6 +147,29 @@ Vai trò `ban-giam-doc`.
 5. **Vận hành › Hồ sơ đang chạy:** mỗi quy trình, hồ sơ đang nằm ở bước nào, hồ sơ nào chờ quá lâu. Nút **Đường đi thực tế** so lối thiết kế của phiên bản đang chạy với lối các hồ sơ đã đi: cạnh ngoài thiết kế, cạnh chưa ai đi, bước lặp lại và giờ trung bình mỗi bước.
 6. **Quản trị › Cài đặt:** tên tổ chức in trên văn bản, từ ngữ dùng trên giao diện (ví dụ "đề nghị" thành "phiếu yêu cầu"), có in quốc hiệu hay không.
 
+## Dịch vụ công khai và gọi số
+
+Dành cho nơi tiếp dân: bộ phận một cửa, phòng khám. Người dân không cần tài khoản.
+
+**Người dân lấy số.** Mở `/dich-vu` trên điện thoại, chọn dịch vụ, nhập số căn cước và họ tên rồi bấm **Lấy số thứ tự**. Trang hiện số của mình, còn bao nhiêu người phía trước và tự cập nhật; khi được gọi, trang báo quầy cần đến. Một căn cước giữ một số cho mỗi dịch vụ trong ngày. Số căn cước không được lưu lại: hệ thống chỉ giữ một mã băm để chống trùng và năm sinh để xét ưu tiên; họ tên chỉ lưu dạng viết tắt.
+
+**Lấy số tại chỗ.** Máy lấy số ở sảnh đăng nhập bằng tài khoản máy lấy số, mở dịch vụ từ **Danh mục**. Người dân nhập như trên, nhận số và có thể bấm **In số**. Nhân viên quầy cũng cấp số hộ được theo cách này.
+
+**Màn hình sảnh.** Mở `/man-hinh?dv=<mã dịch vụ>` (nhiều dịch vụ cách nhau bằng dấu phẩy) trên màn hình lớn. Màn hình chỉ hiện số và quầy, không hiện tên.
+
+**Nhân viên quầy.** Vào **Gọi số**, bấm **Gọi số tiếp theo**. Người ưu tiên (từ 75 tuổi, hoặc được đánh dấu) được gọi xen trước. Với số đang gọi:
+
+- **Xong**: ghi kết quả và kết thúc lượt; quy trình nhiều bước thì số tự sang hàng của bước sau và giữ nguyên số.
+- **Gọi lại**, rồi **Không đến** nếu người đó vắng.
+- **Trả về hàng**: số quay lại hàng chờ.
+- **Chuyển sang nơi khác**: chỉ hiện khi bước này có nhiều hàng (ví dụ nhiều phòng khám); người đó sang hàng kia và các bước sau cũng theo phòng mới.
+- **Đánh dấu ưu tiên**: chọn lý do; lý do được ghi lại cùng tên người đánh dấu.
+- **Đối chiếu căn cước**: nhập số trên thẻ để so với số đã khai khi lấy số.
+
+**Người vẽ quy trình.** Trên khung vẽ, bật **Công khai** ở phần thông tin quy trình (mã dịch vụ, giờ mở cửa, số ngày lưu), đánh dấu mục số căn cước là **Căn cước công dân**, và tích **Gọi theo số thứ tự** ở mỗi bước làm tại quầy. Điều nhân viên nhập ở một bước (mục bắt buộc) dùng được cho bảng luật và rẽ nhánh phía sau: ví dụ tiếp đón chọn loại khám, bảng luật chọn phòng.
+
+**Gói mẫu.** `./scripts/reset-demo.sh --goi mot-cua-phuong` (hộ tịch, chứng thực) và `--goi benh-vien` (khám bệnh nhiều bước) dựng bản cài sạch kèm tài khoản mẫu; lệnh này xóa dữ liệu đang có.
+
 ## Quản trị
 
 Vai trò `quan-tri-he-thong`.

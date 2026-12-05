@@ -1,0 +1,35 @@
+{
+  "ten": "Phòng khám",
+  "orgName": "PHÒNG KHÁM PLACETFLOW (DỮ LIỆU MẪU)",
+  "printNationalHeader": false,
+  "terms": {
+    "phieu": "phiếu khám",
+    "quay": "phòng",
+    "nguoiGui": "bệnh nhân",
+    "donVi": "phòng",
+    "phongBan": "phòng",
+    "hopViec": "việc cần xử lý"
+  },
+  "vaiTro": [
+    {
+      "ma": "tiep-don",
+      "ten": "Tiếp đón"
+    },
+    {
+      "ma": "phong-kham-noi",
+      "ten": "Phòng khám Nội"
+    },
+    {
+      "ma": "phong-kham-ngoai",
+      "ten": "Phòng khám Ngoại"
+    },
+    {
+      "ma": "xet-nghiem",
+      "ten": "Xét nghiệm"
+    },
+    {
+      "ma": "may-lay-so",
+      "ten": "Máy lấy số"
+    }
+  ]
+}

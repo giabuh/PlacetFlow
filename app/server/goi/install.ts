@@ -39,6 +39,20 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
     }
     done.push(`Đơn vị: ${pack.units.length}`)
 
+    if (pack.roles?.length) {
+      // Before the people, who are given these roles. A role that is already there is left as it is.
+      const now = (await must('Đọc danh sách vai trò', 'GET', '/api/role-admin')).body as { rows?: Array<{ ma: string }>; unlabeled?: string[] }
+      const have = new Set([...(now.rows ?? []).map((r) => r.ma), ...(now.unlabeled ?? [])])
+      let made = 0
+      for (const r of pack.roles.filter((x) => !have.has(x.ma))) {
+        const res = await must(`Tạo vai trò ${r.ma}`, 'POST', '/api/role-admin', { ten: r.ten, phong_ban: '' })
+        // The role screen names the code itself; another code would leave the pack's processes sending work to nobody.
+        if (res.body!.ma !== r.ma) throw new Stop(`Tạo vai trò ${r.ma}: hệ thống đặt mã "${res.body!.ma}", hãy xóa vai trò đó rồi cài lại`)
+        made++
+      }
+      done.push(`Vai trò: ${pack.roles.length}, trong đó ${made} vai trò mới`)
+    }
+
     const ids = new Map<string, string>()
     for (const p of pack.people) {
       const body = { firstName: p.firstName, lastName: p.lastName, email: p.email, roles: p.roles, unit: p.donVi, title: p.chucVu }

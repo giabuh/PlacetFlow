@@ -37,6 +37,9 @@ export function slugCode(label: string, taken: Iterable<string>): string {
 }
 
 export const isChoiceOutput = <T extends OutputLike>(o: T): o is T & { type: 'string'; values: OutputValue[] } => o.type === 'string' && Array.isArray(o.values)
+// The groups a variable can name, when a value table sets it from a list of groups: the lines of a called step that takes its group from that variable.
+export const groupsNamedBy = (tables: { role: string; outputs: OutputLike[] }[], name: string): string[] =>
+  [...new Set(tables.filter((t) => t.role === 'value').flatMap((t) => t.outputs).filter((o) => o.name === name && isChoiceOutput(o)).flatMap((o) => o.values!).filter((v) => v.from === 'group').map((v) => String(v.code)))].sort()
 export const valueKey = (v: OutputValue): string => (v.from === 'data' ? `data:${v.var}` : String(v.code))
 export const cellOf = (v: OutputValue): string => (v.from === 'data' ? v.var : typeof v.code === 'string' ? JSON.stringify(v.code) : String(v.code))
 export const valueOfCell = (o: { values?: OutputValue[] }, cell: string): OutputValue | null => (Array.isArray(o.values) ? o.values.find((v) => cellOf(v) === cell) ?? null : null)

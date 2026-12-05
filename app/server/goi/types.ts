@@ -53,6 +53,11 @@ export type PackPlugin = {
   minVersion: string
 }
 
+export type PackRole = {
+  ma: string
+  ten: string
+}
+
 export type PackProcess = {
   key: string
   files: PackFile[]
@@ -65,6 +70,7 @@ export type ParsedPack = {
   budgets: PackBudget[]
   sources: PackSource[]
   plugins: PackPlugin[]
+  roles: PackRole[]
   description: string
   packages: PackProcess[]
   problems: string[]

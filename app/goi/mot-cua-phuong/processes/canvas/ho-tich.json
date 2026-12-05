@@ -1,0 +1,241 @@
+{
+  "format": "placetflow-canvas/1",
+  "layout": "di",
+  "viewOnly": null,
+  "lookups": [],
+  "screening": null,
+  "document": null,
+  "notes": [],
+  "imports": null,
+  "dropped": [],
+  "process": {
+    "key": "ho-tich",
+    "keySource": "imported",
+    "name": "Hộ tịch",
+    "description": "Đăng ký khai sinh, kết hôn, khai tử và cấp bản sao trích lục hộ tịch.",
+    "department": "Bộ phận Một cửa",
+    "managers": [
+      "ban-giam-doc"
+    ],
+    "starters": [
+      "may-lay-so",
+      "quay-ho-tich"
+    ],
+    "licence": null,
+    "doc": "",
+    "congKhai": {
+      "ma": "ho-tich",
+      "tienTo": "A",
+      "gioMo": "07:30",
+      "gioDong": "17:00",
+      "tranTuXa": 100,
+      "xenKe": 2
+    },
+    "luuTru": 30
+  },
+  "tables": [
+    {
+      "key": "hoTich_uuTien",
+      "file": "uu-tien",
+      "fileId": "hoTichUuTien",
+      "fileName": "Hộ tịch: ưu tiên",
+      "name": "Hộ tịch: ưu tiên",
+      "hit": "FIRST",
+      "role": "value",
+      "inputs": [
+        {
+          "var": "cccd_tuoi",
+          "type": "number",
+          "label": "Tuổi"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "uuTien",
+          "type": "number",
+          "label": "Mức ưu tiên"
+        }
+      ],
+      "rows": [
+        {
+          "id": "r1",
+          "cells": [
+            ">= 75"
+          ],
+          "out": [
+            "80"
+          ],
+          "note": "Người từ 75 tuổi được gọi trước"
+        },
+        {
+          "id": "r2",
+          "cells": [
+            "-"
+          ],
+          "out": [
+            "50"
+          ],
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "kind": "start",
+      "name": "Lấy số",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "fields": [
+          {
+            "id": "cccd",
+            "name": "Số căn cước công dân",
+            "type": "string",
+            "required": true,
+            "hint": "12 số trên thẻ căn cước",
+            "personal": {
+              "mode": "hash",
+              "kind": "cccd",
+              "identity": true
+            }
+          },
+          {
+            "id": "hoTen",
+            "name": "Họ và tên",
+            "type": "string",
+            "required": true,
+            "hint": "Viết như trên thẻ căn cước",
+            "personal": {
+              "mode": "mask"
+            }
+          }
+        ]
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "rule1",
+      "kind": "rule",
+      "name": "Xét ưu tiên",
+      "position": {
+        "x": 280,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "table": "hoTich_uuTien"
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "quay",
+      "kind": "staff",
+      "name": "Phục vụ tại quầy",
+      "position": {
+        "x": 560,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "groups": [
+          "quay-ho-tich"
+        ],
+        "groupFrom": null,
+        "dispatch": true,
+        "fields": [
+          {
+            "id": "loaiViec",
+            "name": "Việc đã giải quyết",
+            "type": "enum",
+            "required": true,
+            "values": [
+              {
+                "id": "khai-sinh",
+                "name": "Đăng ký khai sinh"
+              },
+              {
+                "id": "ket-hon",
+                "name": "Đăng ký kết hôn"
+              },
+              {
+                "id": "khai-tu",
+                "name": "Đăng ký khai tử"
+              },
+              {
+                "id": "trich-luc",
+                "name": "Cấp bản sao trích lục"
+              },
+              {
+                "id": "khac",
+                "name": "Việc khác"
+              }
+            ]
+          }
+        ]
+      },
+      "parts": {},
+      "timer": null
+    },
+    {
+      "id": "end-ok",
+      "kind": "end",
+      "name": "Xong",
+      "position": {
+        "x": 840,
+        "y": 0
+      },
+      "size": {
+        "w": 240,
+        "h": 96
+      },
+      "doc": "",
+      "props": {
+        "outcome": "approved"
+      },
+      "parts": {},
+      "timer": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "f1",
+      "source": "start",
+      "port": "out",
+      "target": "rule1",
+      "label": ""
+    },
+    {
+      "id": "f2",
+      "source": "rule1",
+      "port": "out",
+      "target": "quay",
+      "label": ""
+    },
+    {
+      "id": "f3",
+      "source": "quay",
+      "port": "out",
+      "target": "end-ok",
+      "label": ""
+    }
+  ]
+}
