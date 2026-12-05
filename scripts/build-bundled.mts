@@ -23,7 +23,8 @@ import { ENTERPRISE_SOURCES as SOURCES } from '../app/test/support/test-sources.
 const dirs = process.argv.length > 2 ? process.argv.slice(2).map((d) => pathToFileURL(resolve(d) + '/')) : [new URL('../app/processes/', import.meta.url)]
 for (const dir of dirs) {
   // <key>.meanings.json beside a spec is its sidecar, not a spec.
-  for (const file of readdirSync(new URL('specs/', dir)).filter((f) => /^[a-z0-9-]+\.json$/.test(f))) {
+  // A pack may hold only processes drawn on the canvas: then it has no specs/ folder.
+  for (const file of (existsSync(new URL('specs/', dir)) ? readdirSync(new URL('specs/', dir)) : []).filter((f) => /^[a-z0-9-]+\.json$/.test(f))) {
     const spec = normalizeSpec(JSON.parse(readFileSync(new URL(`specs/${file}`, dir), 'utf8')))
     // A spec the designer would refuse must not reach a committed BPMN either.
     const errors = validateSpec(spec, { sources: SOURCES, templates: availableTemplates(true) })

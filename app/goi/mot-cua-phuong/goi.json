@@ -1,0 +1,25 @@
+{
+  "ten": "Một cửa phường",
+  "orgName": "UBND PHƯỜNG PLACETFLOW (DỮ LIỆU MẪU)",
+  "printNationalHeader": true,
+  "terms": {
+    "nguoiGui": "người dân",
+    "donVi": "bộ phận",
+    "phongBan": "bộ phận",
+    "hopViec": "việc cần xử lý"
+  },
+  "vaiTro": [
+    {
+      "ma": "quay-ho-tich",
+      "ten": "Quầy Hộ tịch"
+    },
+    {
+      "ma": "quay-chung-thuc",
+      "ten": "Quầy Chứng thực"
+    },
+    {
+      "ma": "may-lay-so",
+      "ten": "Máy lấy số"
+    }
+  ]
+}
