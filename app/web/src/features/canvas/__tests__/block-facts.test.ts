@@ -104,3 +104,9 @@ test('staff: the who row reads NGƯỜI XỬ LÝ, and says so when no one is cho
   assert.equal(row(staff({ groups: [] }), 'NGƯỜI XỬ LÝ').text, 'Chưa chọn ai xử lý')
   assert.equal(row(facts('ap'), 'AI DUYỆT').text, 'Hành chính')
 })
+
+test('staff: a block called by number says so', () => {
+  const staff = (props: Record<string, unknown>) => blockFacts(node('st', 'staff', { fields: [], groups: ['hanh-chinh'], ...props }), G, { catalog: CATALOG, dataMap, findings: [] })
+  assert.equal(row(staff({ dispatch: true }), 'GỌI SỐ').text, 'Theo số thứ tự')
+  assert.ok(!JSON.stringify(staff({})).includes('GỌI SỐ'))
+})

@@ -118,6 +118,7 @@ export function blockFacts(node: CanvasNode, graph: CanvasGraph, { catalog, data
     case 'approval': case 'approvalTask': case 'staff': {
       if (node.kind === 'staff') text('NGƯỜI XỬ LÝ', whoOf(node, graph, catalog) || 'Chưa chọn ai xử lý')
       else text('AI DUYỆT', whoOf(node, graph, catalog))
+      if (node.kind === 'staff' && node.props.dispatch) text('GỌI SỐ', 'Theo số thứ tự')
       text('HẠN', timer)
       ports()
       const decisions = portsOf(node).filter((p) => ICON[p]).length
