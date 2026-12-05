@@ -138,7 +138,7 @@ watch(() => props.focusTarget, applyFocus)
           <input id="i-goi-so" type="checkbox" :checked="!!node.props.dispatch" @change="emit('ops', datGoiSo(node, ($event.target as HTMLInputElement).checked))" />
           Gọi theo số thứ tự
         </label>
-        <small class="text-micro text-fog">Việc của bước này vào hàng chờ; nhân viên bấm “Gọi số tiếp theo” ở trang Gọi số thay vì mở Hộp việc.</small>
+        <small class="text-micro text-fog">{{ `Việc của bước này vào hàng chờ; nhân viên bấm “Gọi số tiếp theo” ở trang Gọi số thay vì mở ${T('hopViec')}.` }}</small>
       </div>
       <h3 class="text-small font-semibold">{{ `Biểu mẫu ${node.name?.trim() ? node.name : titleOf(node.kind)}` }}</h3>
       <ul class="flex flex-col gap-1 text-body">

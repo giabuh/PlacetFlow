@@ -68,7 +68,7 @@ const gui = (viec: () => void): void => { hop.value = ''; viec() }
           <UiBadge v-if="goi.doiChieu" :tone="goi.doiChieu === 'khop' ? 'good' : 'bad'">{{ goi.doiChieu === 'khop' ? 'Căn cước khớp' : 'Căn cước không khớp' }}</UiBadge>
         </div>
         <p class="text-small text-fog">{{ goi.buoc }} · gọi lúc {{ gioPhut(goi.goiLuc) }}{{ goi.goiLai ? ` · đã gọi lại ${goi.goiLai} lần` : '' }}</p>
-        <dl v-if="viec?.details.length" class="grid gap-x-4 gap-y-1 text-body sm:grid-cols-[auto_1fr]">
+        <dl v-if="viec?.details.length" class="grid gap-x-4 gap-y-1 text-body sm:grid-cols-label-value">
           <template v-for="d in viec.details" :key="d.id"><dt class="text-fog">{{ d.name }}</dt><dd>{{ d.value }}</dd></template>
         </dl>
         <div v-if="viec && oNhap.length" class="grid gap-4 md:grid-cols-2"><Fields v-model="giaTri" :fields="oNhap" :task="viec.id" /></div>

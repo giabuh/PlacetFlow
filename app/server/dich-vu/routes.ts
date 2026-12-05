@@ -233,6 +233,8 @@ export function dichVuRoutes(app: FastifyInstance, ctx: Ctx): void {
     return phieu
   })
   // The pages themselves: signed-out HTML entries built by Vite (web/dich-vu.html, web/man-hinh.html), sent like /v/:id.
-  for (const url of ['/dich-vu', '/dich-vu/:ma', '/phieu/:maXem']) app.get(url, (_req, reply) => reply.sendFile('dich-vu.html'))
+  app.get('/dich-vu', (_req, reply) => reply.sendFile('dich-vu.html'))
+  app.get('/dich-vu/:ma', (_req, reply) => reply.sendFile('dich-vu.html'))
+  app.get('/phieu/:maXem', (_req, reply) => reply.sendFile('dich-vu.html'))
   app.get('/man-hinh', (_req, reply) => reply.sendFile('man-hinh.html'))
 }

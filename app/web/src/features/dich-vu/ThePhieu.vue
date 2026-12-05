@@ -29,15 +29,15 @@ const dongY = (): void => { hop.value?.close(); emit('huy') }
   <section class="flex flex-col gap-5 rounded-card p-4" :class="NEN_CANH[canh.nen]" :data-trang-thai="phieu.trangThai">
     <h1 class="sr-only">Số thứ tự của bạn</h1>
     <SoLon :so="phieu.so" :nhan="phieu.dichVu" :uu-tien="phieu.uuTien" />
-    <p class="text-center text-[1rem] font-semibold">{{ DAU[canh.nen] }}</p>
-    <p class="text-center text-[1.5rem] leading-snug font-bold" role="status" aria-live="polite">{{ canh.cau }}</p>
+    <p class="text-center text-cd-small font-semibold">{{ DAU[canh.nen] }}</p>
+    <p class="text-center text-cd-title leading-snug font-bold" role="status" aria-live="polite">{{ canh.cau }}</p>
     <p v-for="d in canh.phu" :key="d" class="text-center">{{ d }}</p>
     <p :class="PHU" class="text-center">{{ matMang ? 'Mất mạng, đang thử lại' : `Cập nhật lúc ${capNhatLuc}` }}</p>
     <a v-if="!canh.conHieuLuc" :href="duongLaySo(phieu.ma)" :class="NUT">Lấy số mới</a>
     <template v-if="canh.huyDuoc">
       <button type="button" :class="LIEN_KET" @click="hop?.showModal()">{{ dangHuy ? 'Đang hủy…' : 'Hủy số này' }}</button>
-      <dialog ref="hop" class="m-auto w-[min(92vw,26rem)] rounded-card border-2 border-card-border bg-canvas p-5 text-ink backdrop:bg-ink/50" aria-labelledby="cd-huy-tieu-de">
-        <h2 id="cd-huy-tieu-de" class="text-[1.25rem] font-bold">Hủy số {{ phieu.so }}?</h2>
+      <dialog ref="hop" class="m-auto w-cd-dialog rounded-card border-2 border-card-border bg-canvas p-5 text-ink backdrop:bg-ink/50" aria-labelledby="cd-huy-tieu-de">
+        <h2 id="cd-huy-tieu-de" class="text-cd-lead font-bold">Hủy số {{ phieu.so }}?</h2>
         <p class="mt-2">Nếu hủy, bạn phải lấy số mới và chờ lại từ đầu.</p>
         <div class="mt-5 flex flex-col gap-3">
           <button type="button" :class="NUT_NGUY" @click="dongY">Hủy số này</button>

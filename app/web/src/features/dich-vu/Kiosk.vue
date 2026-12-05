@@ -78,8 +78,8 @@ const inSo = (): void => { cham(); window.print() }
 <template>
   <div :class="NEN" @pointerdown="cham" @keydown="cham">
     <header class="flex items-center justify-between gap-3 border-b-2 border-ash px-4 print:hidden">
-      <p class="min-w-0 truncate text-[1rem] font-semibold">{{ chiTiet?.ten ?? '' }}</p>
-      <button type="button" class="min-h-14 shrink-0 cursor-pointer border-0 bg-transparent px-3 text-[1rem] text-fog underline" @click="navigate('catalog')">Thoát</button>
+      <p class="min-w-0 truncate text-cd-small font-semibold">{{ chiTiet?.ten ?? '' }}</p>
+      <button type="button" class="min-h-14 shrink-0 cursor-pointer border-0 bg-transparent px-3 text-cd-small text-fog underline" @click="navigate('catalog')">Thoát</button>
     </header>
     <main :class="TRANG">
       <template v-if="loi">

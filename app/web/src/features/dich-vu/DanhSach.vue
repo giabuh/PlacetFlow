@@ -16,7 +16,7 @@ const con = (d: DichVuTomTat): string => (d.conTuXa > 0 ? `Còn ${d.conTuXa} s�
   <ul v-else class="flex flex-col gap-3">
     <li v-for="d in dichVu" :key="d.ma">
       <a :href="duongLaySo(d.ma)" :class="THE" class="min-h-14 text-ink no-underline hover:border-blue">
-        <span class="text-[1.25rem] font-semibold">{{ d.ten }}</span>
+        <span class="text-cd-lead font-semibold">{{ d.ten }}</span>
         <span :class="PHU">{{ gio(d) }} · {{ con(d) }}</span>
       </a>
     </li>

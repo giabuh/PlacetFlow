@@ -10,6 +10,6 @@ defineProps({ so: { type: String, required: true }, nhan: { type: String, requir
   <div class="flex flex-col items-center gap-2">
     <p :class="PHU">{{ nhan }}</p>
     <p :class="SO" data-so>{{ so }}</p>
-    <p v-if="uuTien" class="rounded-pill border-2 border-amber bg-amber-tint px-4 py-1 text-[1rem] font-semibold text-accent-text">Ưu tiên</p>
+    <p v-if="uuTien" class="rounded-pill border-2 border-amber bg-amber-tint px-4 py-1 text-cd-small font-semibold text-accent-text">Ưu tiên</p>
   </div>
 </template>

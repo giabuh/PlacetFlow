@@ -72,6 +72,20 @@
   --text-label--line-height: 16px;
   --text-stat: 30px;
   --text-stat--line-height: 1.1;
+  /* Public screens (citizens, kiosk): sizes in rem so the phone's own text size applies. */
+  --text-cd-small: 1rem;
+  --text-cd-body: 1.125rem;
+  --text-cd-lead: 1.25rem;
+  --text-cd-title: 1.5rem;
+  --text-cd-number: clamp(4.5rem, 26vw, 9rem);
+  /* Hall screen: sizes follow the screen's height and width, read from across a room. */
+  --text-hall-note: 2.5vh;
+  --text-hall-text: 3vh;
+  --text-hall-label: 4vh;
+  --text-hall-empty: 5vh;
+  --text-hall-turn: 6vh;
+  --text-hall-dest: 7vh;
+  --text-hall-number: min(22vw, 36vh);
 
   --tracking-stat: -0.01em;
   --tracking-page: -0.02em;
@@ -116,8 +130,12 @@
   --container-toast: 320px;
   --container-chat: 384px;
   --container-chat-wide: 760px;
+  --container-cd-page: 30rem;     /* the column of the public screens */
+  --container-cd-dialog: min(92vw, 26rem);
 
   --spacing-inspector: 360px; /* the canvas side panel */
+  --spacing-vw2: 2vw; --spacing-vw3: 3vw; --spacing-vw4: 4vw; --spacing-vw15: 1.5vw; /* hall screen gaps */
+  --spacing-vh1: 1vh; --spacing-vh2: 2vh; --spacing-vh3: 3vh; --spacing-vh15: 1.5vh;
   --spacing-mini-board: 520px; /* the small canvas on the pack screen: room for a whole process at a readable zoom */
 }
 
@@ -271,6 +289,11 @@ main > [data-theme-legacy] {
   transition-property: margin-left;
   transition-duration: 200ms;
   transition-timing-function: var(--default-transition-timing-function);
+}
+
+/* Two columns, a label then its value (a list of details). */
+@utility grid-cols-label-value {
+  grid-template-columns: auto 1fr;
 }
 
 /* A dialog never outgrows the screen; its body scrolls inside it. */

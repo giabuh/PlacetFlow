@@ -47,28 +47,28 @@ function batAm(): void {
 
 <template>
   <div class="flex min-h-screen flex-col bg-canvas font-sans text-ink">
-    <header class="flex items-center justify-between gap-[2vw] px-[3vw] py-[2vh] text-[3vh] font-semibold">
+    <header class="flex items-center justify-between gap-vw2 px-vw3 py-vh2 text-hall-text font-semibold">
       <p class="min-w-0 truncate">{{ toChuc }}</p>
-      <div class="flex shrink-0 items-center gap-[2vw]">
-        <button v-if="dv.length && !coAm" type="button" class="min-h-14 cursor-pointer rounded-card border-2 border-blue bg-blue px-6 text-[1.125rem] font-semibold text-canvas" @click="batAm">Bật âm thanh</button>
+      <div class="flex shrink-0 items-center gap-vw2">
+        <button v-if="dv.length && !coAm" type="button" class="min-h-14 cursor-pointer rounded-card border-2 border-blue bg-blue px-6 text-cd-body font-semibold text-canvas" @click="batAm">Bật âm thanh</button>
         <p class="tabular-nums">{{ gio }}</p>
       </div>
     </header>
-    <main v-if="!dv.length" class="p-[4vw] text-[3vh]">Thêm mã dịch vụ vào địa chỉ của trang, ví dụ: /man-hinh?dv=ho-tich</main>
-    <main v-else class="flex flex-1 flex-col gap-[3vh] px-[3vw] pb-[3vh]">
-      <section v-if="goi[0]" class="flex flex-1 flex-col items-center justify-center gap-[1vh] rounded-card border-2 border-card-border bg-blue-tint">
-        <p class="text-[4vh] font-semibold">Mời số</p>
-        <p class="font-display text-[min(22vw,36vh)] leading-none font-extrabold tabular-nums whitespace-nowrap" data-so>{{ goi[0].so }}</p>
-        <p class="text-[7vh] font-bold">đến {{ goi[0].quay }}</p>
+    <main v-if="!dv.length" class="p-vw4 text-hall-text">Thêm mã dịch vụ vào địa chỉ của trang, ví dụ: /man-hinh?dv=ho-tich</main>
+    <main v-else class="flex flex-1 flex-col gap-vh3 px-vw3 pb-vh3">
+      <section v-if="goi[0]" class="flex flex-1 flex-col items-center justify-center gap-vh1 rounded-card border-2 border-card-border bg-blue-tint">
+        <p class="text-hall-label font-semibold">Mời số</p>
+        <p class="font-display text-hall-number leading-none font-extrabold tabular-nums whitespace-nowrap" data-so>{{ goi[0].so }}</p>
+        <p class="text-hall-dest font-bold">đến {{ goi[0].quay }}</p>
       </section>
-      <section v-else class="flex flex-1 items-center justify-center text-[5vh] text-fog">Chưa gọi số nào</section>
-      <ul v-if="goi.length > 1" class="grid grid-cols-4 gap-[1.5vw]">
-        <li v-for="g in goi.slice(1, 5)" :key="g.so + g.luc" class="rounded-card border-2 border-card-border p-[1.5vh] text-center">
-          <p class="font-display text-[6vh] leading-tight font-bold tabular-nums whitespace-nowrap">{{ g.so }}</p>
-          <p class="truncate text-[3vh]">{{ g.quay }}</p>
+      <section v-else class="flex flex-1 items-center justify-center text-hall-empty text-fog">Chưa gọi số nào</section>
+      <ul v-if="goi.length > 1" class="grid grid-cols-4 gap-vw15">
+        <li v-for="g in goi.slice(1, 5)" :key="g.so + g.luc" class="rounded-card border-2 border-card-border p-vh15 text-center">
+          <p class="font-display text-hall-turn leading-tight font-bold tabular-nums whitespace-nowrap">{{ g.so }}</p>
+          <p class="truncate text-hall-text">{{ g.quay }}</p>
         </li>
       </ul>
-      <p v-if="matMang" role="status" class="text-center text-[2.5vh] font-semibold text-red-deep">Mất mạng, đang thử lại</p>
+      <p v-if="matMang" role="status" class="text-center text-hall-note font-semibold text-red-deep">Mất mạng, đang thử lại</p>
     </main>
   </div>
 </template>

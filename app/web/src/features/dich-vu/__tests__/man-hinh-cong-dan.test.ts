@@ -44,7 +44,7 @@ test('an error of the server sits under its own field', async () => {
   const html = await form({ loiMayChu: { cccd: 'Số căn cước công dân cần đủ 12 số.' } })
   assert.ok(tagWith(html, 'id="cd-cccd"').includes('aria-invalid="true"'))
   assert.ok(tagWith(html, 'id="cd-cccd-loi"').includes('role="alert"'))
-  assert.ok(!tagWith(html, 'id="cd-hoTen"').includes('aria-invalid'))
+  assert.ok(!tagWith(html, 'id="cd-hoTen"').includes('aria-invalid="'))
 })
 
 test('a short choice is a list of large rows, a long one a native picker; an optional field says so', async () => {

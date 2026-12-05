@@ -116,7 +116,7 @@ async function huy(): Promise<void> {
 <template>
   <div :class="NEN">
     <header class="border-b-2 border-ash px-4 py-3">
-      <p class="mx-auto max-w-[30rem] text-[1rem] font-semibold">{{ toChuc || `Lấy ${tu.phieu}` }}</p>
+      <p class="mx-auto max-w-cd-page text-cd-small font-semibold">{{ toChuc || `Lấy ${tu.phieu}` }}</p>
     </header>
     <main :class="TRANG">
       <p v-if="dangTai" role="status">Đang tải…</p>
