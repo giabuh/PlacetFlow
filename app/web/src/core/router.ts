@@ -10,6 +10,7 @@ export const ROUTES = {
   track: 'de-nghi/:id',
   tasks: 'viec',
   task: 'viec/:id',
+  hangCho: 'hang-cho',
   docs: 'van-ban',
   operations: 'van-hanh',
   insights: 'vuong-mac',
