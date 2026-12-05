@@ -11,7 +11,7 @@ import { DUONG_DANH_SACH, duongLaySo, duongPhieu, trangOf } from './duong.ts'
 import { cuaCongKhai } from './cua.ts'
 import { coThu } from './thu.ts'
 import { chanLaySo, tuChoi, type Tu } from './bieu-mau.ts'
-import { khoCuaTrang, nhoPhieu, phieuDaNho, quenPhieu } from './phieu-nho.ts'
+import { khoCuaTrang, nhoPhieu, phieuDaNho, quenMaXem, quenPhieu } from './phieu-nho.ts'
 import { canhCua, gioPhut, theoDoi } from './trang-thai.ts'
 import { taoTieng } from './tieng.ts'
 import type { ApiError } from '../../core/api-error.ts'
@@ -42,7 +42,7 @@ function batDauTheoDoi(maXem: string): void {
   theo = theoDoi(() => cua.phieu(maXem), (kq) => {
     if ('loi' in kq) {
       // A number nobody has seen yet and the server does not know: say so. Otherwise keep the last answer on screen.
-      if ((kq.loi as ApiError).status === 404 && !phieu.value) { khongThay.value = true; return false }
+      if ((kq.loi as ApiError).status === 404 && !phieu.value) { khongThay.value = true; quenMaXem(kho, maXem); return false }
       matMang.value = true
       return
     }
@@ -141,7 +141,7 @@ async function huy(): Promise<void> {
         <a :href="DUONG_DANH_SACH" :class="NUT">Lấy số mới</a>
       </template>
       <ThePhieu v-else-if="phieu" :phieu="phieu" :cap-nhat-luc="gioPhut(phieu.capNhat)" :mat-mang="matMang" :dang-huy="dangHuy" @huy="huy" />
-      <p v-else role="status">Đang tải…</p>
+      <p v-else role="status">{{ matMang ? 'Mất mạng, đang thử lại' : 'Đang tải…' }}</p>
     </main>
   </div>
 </template>

@@ -22,6 +22,11 @@ export function phieuDaNho(kho: Storage | null, ma: string, now = Date.now()): s
   return n && n.ngay === homNay(now) && typeof n.maXem === 'string' ? n.maXem : null
 }
 
+// A number the server no longer knows (a data reset): forget it under every service, so the service page offers a new one.
+export function quenMaXem(kho: Storage | null, maXem: string): void {
+  if (kho) ghi(kho, Object.fromEntries(Object.entries(doc(kho)).filter(([, n]) => n.maXem !== maXem)))
+}
+
 export function quenPhieu(kho: Storage | null, ma: string): void {
   if (!kho) return
   const { [ma]: _bo, ...con } = doc(kho)

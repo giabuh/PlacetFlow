@@ -29,9 +29,11 @@ onMounted(() => {
   theo = theoDoi(() => cua.manHinh(dv), (kq) => {
     if ('loi' in kq) { matMang.value = true; return }
     matMang.value = false
-    for (const g of goiMoi(truoc, kq.duLieu.goi)) { tieng.chuong(); tieng.doc(cauGoi(g.so, g.quay)) }
+    const moi = goiMoi(truoc, kq.duLieu.goi)
     truoc = kq.duLieu.goi
     goi.value = kq.duLieu.goi
+    // A voice that fails must not read as a lost network, nor repeat these calls on the next answer.
+    try { for (const g of moi) { tieng.chuong(); tieng.doc(cauGoi(g.so, g.quay)) } } catch { /* the screen still shows the call */ }
   }, { ms: 3_000, toiDa: 15_000 })
 })
 onBeforeUnmount(() => { theo?.dung(); if (dongHo) clearInterval(dongHo) })

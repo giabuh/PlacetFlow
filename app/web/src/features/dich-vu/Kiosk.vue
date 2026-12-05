@@ -32,6 +32,9 @@ const tu = computed(() => ({ phieu: chiTiet.value?.tu.phieu ?? t('phieu'), quay:
 const chan = computed(() => (chiTiet.value ? chanLaySo(chiTiet.value, tu.value, { tuXa: false }) : null))
 const ngay = (): string => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
 let roi: { cham(): void; dung(): void } | null = null
+let xong = false
+// Re-arms the reset timer; never after unmount, when an answer that was in flight lands late.
+const hen = (ms: number): void => { roi?.dung(); roi = xong ? null : nhanRoi(ms, lamMoi) }
 
 // Back to an empty form: after a number was shown, and when a half-filled form was left alone.
 function lamMoi(): void {
@@ -39,20 +42,19 @@ function lamMoi(): void {
   cauTuChoi.value = ''
   loiMayChu.value = {}
   bieuMau.value?.xoa()
-  roi?.dung()
-  roi = nhanRoi(ROI_BIEU_MAU, lamMoi)
+  hen(ROI_BIEU_MAU)
 }
 
 onMounted(async () => {
   try {
     chiTiet.value = await cua.chiTiet(props.ma)
-    roi = nhanRoi(ROI_BIEU_MAU, lamMoi)
+    hen(ROI_BIEU_MAU)
   } catch (e) {
     const s = (e as ApiError).status
     loi.value = s === 403 ? `Tài khoản này không được cấp ${t('phieu')} cho dịch vụ này.` : s === 404 ? 'Không tìm thấy dịch vụ này.' : 'Chưa tải được dịch vụ. Mời bạn thử lại.'
   }
 })
-onBeforeUnmount(() => roi?.dung())
+onBeforeUnmount(() => { xong = true; roi?.dung() })
 
 async function gui(values: Record<string, string>): Promise<void> {
   if (!chiTiet.value || dangGui.value) return
@@ -62,8 +64,7 @@ async function gui(values: Record<string, string>): Promise<void> {
   try {
     so.value = await cua.laySo(props.ma, values)
     bieuMau.value?.xoa()
-    roi?.dung()
-    roi = nhanRoi(ROI_SO, lamMoi)
+    hen(ROI_SO)
   } catch (e) {
     const r = tuChoi(e, chiTiet.value, tu.value)
     if (r.truong && chiTiet.value.truong.some((f) => f.id === r.truong)) loiMayChu.value = { [r.truong]: r.cau }
