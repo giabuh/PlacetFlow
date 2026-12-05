@@ -262,6 +262,8 @@ export function hiddenRows(table: CanvasTable, lookups: CanvasLookup[]): CanvasB
 export function isDmnReadable(graph: CanvasGraph, name: string): boolean {
   if (name === 'initiator') return true
   if (startFieldsOf(graph).some((f) => f.id === name && f.required)) return true
+  // A required field of a staff step: there once the step is done (flow.ts checks the step comes first).
+  if (graph.nodes.some((n) => n.kind === 'staff' && n.props.fields.some((f) => f.id === name && f.required))) return true
   return graph.lookups.some((l) => name === `${l.name}_found` || name.startsWith(`${l.name}_`))
 }
 
