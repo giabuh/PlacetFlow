@@ -12,6 +12,8 @@ export type TermKey =
   | 'donVi'
   | 'phongBan'
   | 'hopViec'
+  | 'phieu'
+  | 'quay'
 
 export type Terms = Record<TermKey, string>
 

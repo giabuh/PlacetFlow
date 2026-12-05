@@ -117,7 +117,7 @@ export async function readBulletin({ gw, svc, viewer, units, today, now = Date.n
   const [data, tasks, defs, checked, files, registered, ticketRows] = await Promise.all([
     gw(svc, '/data/rpc/ekg_ban_tin', { method: 'POST', body: { p: assetWindow(today) } }) as Promise<BulletinData>,
     // An administrator who heads no unit has no reviews to wait on: no group, no query (an empty filter would read them all).
-    groups?.length === 0 ? { data: [] as OverdueTaskRow[] } : gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdBefore: new Date(now - OVERDUE_HOURS * 3_600_000).toISOString(),
+    groups?.length === 0 ? { data: [] as OverdueTaskRow[] } : gw(svc, '/workflow/query/tasks', { method: 'POST', body: { createdBefore: new Date(now - OVERDUE_HOURS * 3_600_000).toISOString(), withoutCategory: true,
       size: QUERY_LIMIT, ...(groups && { candidateGroupIn: groups }) } }) as Promise<{ data: OverdueTaskRow[] }>,
     gw(svc, '/workflow/repository/process-definitions?latest=true&size=100') as Promise<{ data: ProcessDefinitionSummary[] }>,
     // Leaders-only items a leader marked as checked (POST /api/ban-tin/da-kiem-tra) leave the bulletin.
@@ -195,7 +195,7 @@ async function waitingOf({ svc, units, viewer, item }: { svc: string; units: Uni
   const f = item.facts as { processKey: string; stepKey: string; process: string; step: string }
   const groups = viewer.leader ? null : units.filter((u) => viewer.heads.includes(u.ma_dv)).map((u) => u.nhom_truong)
   const body = { ...(UUID.test(f.processKey) ? { processDefinitionId: f.processKey } : { processDefinitionKey: f.processKey }), taskDefinitionKey: f.stepKey,
-    createdBefore: new Date(Date.now() - OVERDUE_HOURS * HOUR).toISOString(), includeProcessVariables: true, ...(groups && { candidateGroupIn: groups }) }
+    createdBefore: new Date(Date.now() - OVERDUE_HOURS * HOUR).toISOString(), withoutCategory: true, includeProcessVariables: true, ...(groups && { candidateGroupIn: groups }) }
   // Every page, like the inbox: the bulletin counts all overdue reviews, so the list behind it must not stop at 100.
   // shortcut: stops at 2000 tasks, as the inbox does.
   const data: Array<OverdueTaskRow & { id: string; processInstanceId: string }> = []

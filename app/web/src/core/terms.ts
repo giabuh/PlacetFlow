@@ -7,6 +7,7 @@ import { shallowRef } from 'vue'
 export const DEFAULT_TERMS = Object.freeze({
   hoSo: 'hồ sơ', deNghi: 'đề nghị', vanBan: 'văn bản', quyTrinh: 'quy trình', nguoiGui: 'người gửi',
   nguoiDuyet: 'người duyệt', nguoiNhan: 'người nhận', donVi: 'đơn vị', phongBan: 'phòng ban', hopViec: 'hộp việc',
+  phieu: 'số thứ tự', quay: 'quầy',
 })
 
 export type TermKey = keyof typeof DEFAULT_TERMS

@@ -7,6 +7,8 @@ import type { Ctx } from '../index.ts'
 import type { AuthUser, IdpResponse } from '../infra/platform.ts'
 import { isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
+import { intakeOrThrow } from '../workflow/intake.ts'
+import { hangChoOf, congKhaiOf, personalOf, UU_TIEN_THUONG } from '../workflow/cong-khai.ts'
 import { definitionConfig, screeningConfig, parseXml, byTag, NS, dataObjects, processMeta, fieldHints, parseWrites, deviceFieldsOf } from '../workflow/bpmn.ts'
 import { flowGraph, planSteps, progressOf, outcomeOf } from '../workflow/progress.ts'
 import { readAttachment, KEY } from '../infra/pdftext.ts'
@@ -103,7 +105,7 @@ async function processCatalog(user: AuthUser, log: FastifyBaseLogger): Promise<P
       const { description, department } = processMeta(objects)
       const starters = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!)
       const steps = planSteps(flowGraph(doc)).filter((s) => s.state !== 'current').map(({ id, name, state }) => ({ id, name, state }))
-      return { id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate) }
+      return { id: d.id, key: d.key, name: processName(d), fields: withHints(fields, fieldHints(objects)), description, department, starters, steps, document: templateLabel(objects.documentTemplate), congKhai: congKhaiOf(objects)?.ma ?? null }
     } catch (err) {
       // One definition whose BPMN cannot be read must not empty the whole catalog.
       log.warn({ err, definition: d.id }, 'process skipped in the catalog')
@@ -120,6 +122,7 @@ app.post('/api/agent/draft', aiLimit, async (req) => {
   if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new HttpError(400, 'Hãy mô tả yêu cầu (tối đa 2000 ký tự)')
   const svc = await bffToken()
   const def = await startableDefinition(svc, req.user, processId)
+  if (Object.keys(personalOf(await definitionConfig(gw, svc, def.id))).length) throw new HttpError(409, 'Quy trình này có dữ liệu cá nhân: hãy tự điền biểu mẫu')
   return draftForm(processName(def)!, await startForm(svc, def.id) as Parameters<typeof draftForm>[1], text, { log: req.log })
 })
 
@@ -130,15 +133,17 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
   await requireLatest(svc, def)
   const props = await startForm(svc, def.id)
   const draft = validateDraft(props, values)
-  const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name!.toLowerCase()}.`)
   const config = await definitionConfig(gw, svc, def.id)
+  // Personal values are replaced here, before the rule table or the AI sees anything: from now on only taken.values exists.
+  const taken = intakeOrThrow(config, def.key, draft.values)
+  const nextSteps = draft.missing.map((p) => `Hãy bổ sung ${p.name!.toLowerCase()}.`)
   const screening = screeningConfig(config)
   // The DMN may read any required field: run it only on a complete draft (a missing variable breaks the table).
   if ((!config.screeningRule && !screening) || draft.missing.length) {
     const review = config.screeningRule || screening ? 'Điền đủ các mục bắt buộc để kiểm tra điều kiện.' : `Chưa có bước kiểm tra trước cho ${await w('quyTrinh')} này.`
     return { missing: draft.missing, rule: null, ai: null, verdict: 'khong-kha-dung', review, nextSteps }
   }
-  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), draft.values),
+  const formVars = [...toVariables(props.filter((p) => p.writable).map((p) => ({ ...p, required: false })), taken.values), ...taken.extra,
     { name: 'initiator', type: 'string' as const, value: req.user.username }]
   const vars = { ...config, ...Object.fromEntries(formVars.map((v) => [v.name, v.value])) }
   const sources = await loadSources(gw, svc)
@@ -170,11 +175,19 @@ app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse
 // Starts a request as `username`; the caller has already checked that this person may start this definition.
 // Shared with the device page's breach rules (server/ot/su-co.ts), which start one for the device's requester.
 async function startRequest(svc: string, username: string, processId: string, values: unknown, log: FastifyBaseLogger): Promise<CreateRequestResponse> {
+  // A public process is started through the ticket handler only (dich-vu/routes.ts): every case of it has a number.
+  // Here, not in the POST route, because this function is shared (ot/su-co.ts starts requests through it).
+  const config = await definitionConfig(gw, svc, processId)
+  if (config.congKhai !== undefined) throw new HttpError(409, 'Quy trình này cấp số thứ tự: hãy mở trang dịch vụ để lấy số', { code: 'cong-khai' })
   const props = await startForm(svc, processId)
   const draft = validateDraft(props, values, false)
   checkAttachment(draft.values)
   await checkDeviceFiles(headFrom(getFile, (res) => ownedBy(res, username)), props, draft.values)
-  const variables = [...toVariables(props, draft.values), { name: 'initiator', type: 'string', value: username }]
+  // Personal values are replaced before anything is written (workflow/intake.ts); from here on only taken.values exists.
+  const taken = intakeOrThrow(config, keyOf(processId) ?? processId, draft.values)
+  const variables = [...toVariables(props, taken.values), ...taken.extra,
+    ...(Object.keys(hangChoOf(config)).length ? [{ name: 'uuTien', type: 'long', value: UU_TIEN_THUONG }] : []),
+    { name: 'initiator', type: 'string', value: username }]
   const pi = await gw<FlowableProcessInstance>(svc, '/workflow/runtime/process-instances', { method: 'POST', body: { processDefinitionId: processId, variables } })
   const title = variables.find((v) => v.name === 'title')?.value ?? pi.processDefinitionName ?? pi.processDefinitionId
   let row: RequestRow
@@ -303,7 +316,7 @@ app.get('/api/tasks', async (req): Promise<TasksResponse> => {
   const query = async (body: Record<string, unknown>): Promise<{ data: FlowableTask[] }> => {
     const data: FlowableTask[] = []
     for (let start = 0; start < 2000; start += 100) {
-      const page = await gw<{ data: FlowableTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, includeProcessVariables: true, start, size: 100, sort: 'createTime', order: 'desc' } })
+      const page = await gw<{ data: FlowableTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: { ...body, withoutCategory: true, includeProcessVariables: true, start, size: 100, sort: 'createTime', order: 'desc' } })
       data.push(...page.data)
       if (page.data.length < 100) break
     }

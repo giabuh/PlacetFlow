@@ -246,6 +246,23 @@ test('canvasVariables flattens the nested lookups, own properties and registered
   assert.deepEqual(bad.errors.map((e) => e.field), ['values.soTien', 'looked.cb_found', 'looked.dm_found'])
 })
 
+test('the try-run sees what production sees: replaced personal values, derived variables and uuTien', () => {
+  const personal = { mode: 'hash', kind: 'cccd', identity: true }
+  const g = G([N('start', 'start', { fields: [{ id: 'cccd', name: 'Số căn cước công dân', type: 'string', required: true, personal }] }), N('quay', 'staff', { groups: ['quay'], dispatch: true }), END],
+    [E('start', 'out', 'quay'), E('quay', 'out', 'end')])
+  const r = canvasVariables(g, SOURCES, { values: { cccd: '079 075 001 234' }, username: 'u1' })
+  assert.deepEqual(r.errors, [])
+  const v = Object.fromEntries(r.variables.map((x) => [x.name, x.value]))
+  assert.equal(v.cccd, '*********234')
+  assert.equal(v.cccd_namSinh, 1975)
+  assert.ok(typeof v.cccd_tuoi === 'number' && typeof v.cccd_bam === 'string')
+  assert.equal(v.uuTien, 50)
+  const bad = canvasVariables(g, SOURCES, { values: { cccd: '123' }, username: 'u1' })
+  assert.deepEqual(bad.errors.map((e) => e.field), ['values.cccd'])
+  const sampled = canvasVariables(g, SOURCES, { username: 'u1' })
+  assert.deepEqual(sampled.errors, [], 'a sample value for a personal field is always well-formed')
+})
+
 // Lazy drafts, against the real package of a bundled process.
 const ctx = { sources: SOURCES, templates: availableTemplates() }
 const specs = new URL('../../../processes/specs/', import.meta.url)

@@ -3,6 +3,7 @@
 import { portsOf, sortCanonical, HUMAN, AUTOMATIC, ISSUE, TIMER_KINDS, isDmnReadable, varKind, hiddenPlan } from './model.ts'
 import { DURATION, RESERVED } from '../workflow/validate.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
+import { switchProblems } from '../workflow/cong-khai.ts'
 import { NOT_FIELD_IDS } from '../builder/spec.ts'
 import { wordsFrom } from '../org/terms.ts'
 import { isChoiceOutput, hasCatchAll, valueOfCell } from './output-values.ts'
@@ -79,6 +80,7 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
   const fieldName = (f: CanvasField): string => (f.name?.trim() ? f.name : UNNAMED_FIELD)
   const add = (severity: 'error' | 'warning', code: string, message: string, keys: Partial<CanvasFinding> = {}): number => out.push({ severity, code, message, ...keys })
   const err = (code: string, message: string, keys?: Partial<CanvasFinding>): number => add('error', code, message, keys)
+  const warn = (code: string, message: string, keys?: Partial<CanvasFinding>): number => add('warning', code, message, keys)
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const order = new Map(nodes.map((n, i) => [n.id, i]))
   const of = <K extends NodeKind>(kind: K): Extract<CanvasNode, { kind: K }>[] => nodes.filter((n): n is Extract<CanvasNode, { kind: K }> => n.kind === kind)
@@ -261,6 +263,22 @@ export function structureFindings(graph: CanvasGraph, ctx: CanvasCheckCtx): Canv
     const bad = RESERVED.test(f.id) || NOT_FIELD_IDS.has(f.id) || lookupNames.some((l) => f.id.startsWith(`${l}_`)) || (n.kind !== 'start' && staffRevise.has(f.id))
     if (bad) err('reserved-field', `Mục "${fieldName(f)}" của bước "${nameOf(n)}" dùng tên dành riêng của hệ thống`, { node: n.id, field: f.id })
   }
+
+  // The four switches (spec 2026-12-05 dich-vu-cong-khai, section 11): one rule set shared with the package validator.
+  const personal = Object.fromEntries(startFields.filter((f) => f.personal).map((f) => [f.id, f.personal]))
+  const staffNodes = nodes.filter((x): x is StaffNode => x.kind === 'staff')
+  const dispatched = staffNodes.filter((x) => x.props.dispatch === true)
+  for (const p of switchProblems({
+    congKhai: g.process.congKhai, luuTru: g.process.luuTru,
+    caNhan: Object.keys(personal).length ? personal : undefined,
+    hangCho: dispatched.length ? Object.fromEntries(dispatched.map((x) => [x.id, x.props.groupFrom ? { from: x.props.groupFrom } : { groups: x.props.groups ?? ['x'] }])) : undefined,
+    starters: g.process.starters,
+    startFields: startFields.map((f) => ({ id: f.id, type: f.type, hint: f.hint })),
+    dispatched: dispatched.map((x) => x.id),
+    blocks: [...new Set(nodes.flatMap((x) => (x.kind === 'approval' || x.kind === 'approvalTask' ? ['approval', ...(x.props.confirm === 'passkey' ? ['passkey'] : [])]
+      : x.kind === 'issue' || x.kind === 'issueTask' ? ['issue'] : ['revise', 'write', 'screening'].includes(x.kind) ? [x.kind] : [])))],
+    otherFieldIds: nodes.filter((x): x is StaffNode | ReviseNode => x.kind === 'staff' || x.kind === 'revise').flatMap((x) => x.props.fields.map((f) => f.id)),
+  })) (p.severity === 'error' ? err : warn)(p.code, p.message, { ...(p.field && { field: p.field }), ...(p.field && { node: nodes.find((x) => x.kind === 'start')?.id }) })
 
   if (g.tables.filter((t) => t.role !== 'branch').length + Object.keys(plan.branches).length > 9) err('table-count', 'Tối đa 9 bảng luật, kể cả bảng luật tự tạo cho các bước rẽ nhánh nhiều điều kiện')
 

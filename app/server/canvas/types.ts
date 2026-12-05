@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { OrgWords, Terms } from '../org/types.ts'
+import type { CongKhai, Personal } from '../workflow/cong-khai.ts'
 import type { PluginManifest } from '../plugins/types.ts'
 import type { ProcessSpec } from '../builder/types.ts'
 import type { SourceColumn, SourceDef, SourceRegistry } from '../sources/types.ts'
@@ -49,6 +50,8 @@ export type CanvasProcessMeta = {
   starters: string[] | null
   licence: CanvasLicence | null
   doc: string
+  congKhai?: CongKhai
+  luuTru?: number
 }
 
 export type CanvasViewOnly = {
@@ -130,6 +133,7 @@ export type CanvasField = {
   values?: CanvasEnumValue[]
   hint?: string
   meaning?: string
+  personal?: Personal
 }
 
 export type CanvasCondition = {
@@ -177,6 +181,7 @@ export type CanvasStaffProps = {
   groups: string[] | null
   groupFrom: string | null
   fields: CanvasField[]
+  dispatch?: true
 }
 
 export type CanvasNodeTimer = {

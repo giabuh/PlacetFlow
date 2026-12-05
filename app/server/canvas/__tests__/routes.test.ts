@@ -72,7 +72,7 @@ const zipNames = (buf: Buffer) => {
 }
 
 // Flowable, PostgREST and Keycloak in small: `deployed` maps a key to { version, name, xml, dmns: [{ name, xml }] }.
-async function harness(t: TestContext, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, pluginRows = [], bundledKeys, executeOk = Infinity }: {
+async function harness(t: TestContext, { user = ADMIN, deployed = {}, missingDmn = [], failDmn = null, orgDown = false, rows = {}, pluginRows = [], bundledKeys, executeOk = Infinity, dichVu }: {
   user?: AuthUser
   deployed?: Record<string, DeployedEntry>
   missingDmn?: string[]
@@ -82,6 +82,7 @@ async function harness(t: TestContext, { user = ADMIN, deployed = {}, missingDmn
   pluginRows?: Record<string, unknown>[]
   bundledKeys?: Set<string>
   executeOk?: number
+  dichVu?: unknown
 } = {}) {
   let executed = 0
   const calls: { path: string; method: string }[] = []
@@ -142,7 +143,7 @@ async function harness(t: TestContext, { user = ADMIN, deployed = {}, missingDmn
     return { status: 200, body: [{ id: 'kc-1111', username: 'alice' }] }
   }
   const logger = { level: 'info', stream: { write: (l: string) => lines.push(JSON.parse(l)) } }
-  const app = await buildApp({ logger, gw, idp, bffToken: async () => 'service', verifyUser: async () => user, ...(bundledKeys && { bundledKeys }) } as unknown as AppDeps)
+  const app = await buildApp({ logger, gw, idp, bffToken: async () => 'service', verifyUser: async () => user, ...(bundledKeys && { bundledKeys }), ...(dichVu !== undefined && { dichVu }) } as unknown as AppDeps)
   t.after(() => app.close())
   const call = (url: string, payload?: unknown, method: 'GET' | 'POST' = 'POST') => app.inject({ method, url, headers: { authorization: 'Bearer t' }, ...(payload === undefined ? {} : { payload } as { payload: Record<string, unknown> }) })
   return { call, calls, lines, deployed, deps }
@@ -307,6 +308,19 @@ test('a graph keyed like a system process is refused with a finding, on check an
   const res = await call('/api/admin/canvas/deploy', { graph, baseVersion: null })
   assert.equal(res.statusCode, 400, res.body)
   assert.match(res.body, /dành cho quy trình của hệ thống/)
+})
+
+test('a service code held by another process is an error finding that blocks the publish; the process itself may keep it', async (t) => {
+  const graph = graphOf('xac-nhan-sinh-vien')
+  graph.process.congKhai = { ma: 'ho-tich', tienTo: 'A', gioMo: '07:30', gioDong: '17:00', tranTuXa: 100, xenKe: 2 }
+  const holder = (key: string) => ({ byMa: async (ma: string) => ({ ma, key, ten: 'Hộ tịch', definitionId: `${key}:1:a`, cfg: graph.process.congKhai, config: {} }), reset: () => {} })
+  const taken = await harness(t, { dichVu: holder('ho-tich-cu') })
+  const checked = (await taken.call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
+  assert.ok(errors(checked.findings).some((f) => f.code === 'cong-khai-ma-trung' && f.message === 'Mã dịch vụ "ho-tich" đang được quy trình "Hộ tịch" dùng'), JSON.stringify(checked.findings))
+  assert.equal((await taken.call('/api/admin/canvas/deploy', { graph, baseVersion: null })).statusCode, 400)
+  const own = await harness(t, { dichVu: holder(graph.process.key) })
+  const again = (await own.call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
+  assert.equal(again.findings.some((f) => f.code === 'cong-khai-ma-trung'), false, JSON.stringify(again.findings))
 })
 
 test('check: a bad shape or base version is a 400', async (t) => {

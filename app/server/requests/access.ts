@@ -7,6 +7,7 @@ import type { DeviceKind } from '../canvas/types.ts'
 import { checkDeviceFiles, headFrom, instanceFiles, BAD_FILE, MAX_FILE_BYTES } from './device.ts'
 import { checkStepUp } from './step-up.ts'
 import { isSystemProcess, keyOf } from '../workflow/system.ts'
+import { HANG_CHO } from '../workflow/cong-khai.ts'
 import { toVariables } from '../workflow/forms.ts'
 import { canStart } from './catalog.ts'
 import { validateDraft, revisionVariables, parseRevisions } from './assistance.ts'
@@ -25,7 +26,7 @@ export const TASK_FORM_CHECK_FAILED_MSG = 'Không xác nhận được trạng t
 const taskClosedError = (status = 404): HttpError => Object.assign(new HttpError(status, TASK_CLOSED_MSG), { code: 'TASK_CLOSED' })
 const taskUnconfirmedError = (): HttpError => Object.assign(new HttpError(502, TASK_UNCONFIRMED_MSG), { code: 'TASK_UNCONFIRMED' })
 const taskRefreshError = (): HttpError => Object.assign(new HttpError(502, TASK_FORM_CHECK_FAILED_MSG), { code: 'TASK_REFRESH_NEEDED' })
-const upstreamStatusOf = (e: unknown): number => {
+export const upstreamStatusOf = (e: unknown): number => {
   const m = / -> (\d{3})\b/.exec(String((e as { detail?: unknown } | null)?.detail ?? ''))
   if (m) return Number(m[1])
   return e instanceof HttpError ? e.status : 0
@@ -106,6 +107,11 @@ async function allowedTask(svc: string, user: AuthUser, taskId: string): Promise
   task.groups = links.filter((l) => l.type === 'candidate' && l.group).map((l) => l.group!)
   // A person a leader handed the task to for a while (bản tin "Giao tạm", api.giao_tam).
   task.users = links.filter((l) => l.type === 'candidate' && l.user).map((l) => l.user!)
+  // A called-in-line task belongs to the person who called it: being in the group is not enough (spec section 7).
+  if (task.category === HANG_CHO) {
+    if (task.assignee === user.username) return task
+    throw new HttpError(403, 'Số này chưa được bạn gọi')
+  }
   if (task.assignee === user.username || task.groups.some((g) => user.roles.includes(g)) || task.users.includes(user.username)) return task
   throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
 }
@@ -174,11 +180,12 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   let variables: FlowableTaskVariable[] = toVariables(props, draft.values, { previous })
   const decidedAt = hopDenOutbox?.nowIso ? hopDenOutbox.nowIso() : new Date().toISOString()
   if (!isReview(props)) {
-    if (task.assignee) {
+    // A called-in-line step has no sender (a public case has no initiator): allowedTask already limited it to the person who called it.
+    if (task.category !== HANG_CHO && task.assignee) {
       // The requester's own supplement step: only they complete it.
       if (previous.initiator !== user.username || task.assignee !== user.username) throw new HttpError(403, `Chỉ ${await w('nguoiGui')} được bổ sung ${await w('hoSo')}`)
       variables = revisionVariables(props, previous, draft.values, user.username, await words())
-    } else if (!(task.groups ?? []).some((g) => user.roles.includes(g)) && !(task.users ?? []).includes(user.username)) {
+    } else if (task.category !== HANG_CHO && !(task.groups ?? []).some((g) => user.roles.includes(g)) && !(task.users ?? []).includes(user.username)) {
       // A staff step belongs to its candidate groups (allowedTask checked it too; this keeps the rule next to the write).
       throw new HttpError(403, 'Bạn không có quyền xử lý việc này')
     }

@@ -11,6 +11,9 @@ import { DEFAULT_LABELS, withGuards } from '../builder/build.ts'
 import { isSimpleRow } from './model.ts'
 import { portText } from './structure.ts'
 import { HttpError } from '../errors.ts'
+import { intake } from '../workflow/intake.ts'
+import { UU_TIEN_THUONG } from '../workflow/cong-khai.ts'
+import type { Personal } from '../workflow/cong-khai.ts'
 import { labelsOf, valueNamer, sourceLabel, UNNAMED_FIELD } from './labels.ts'
 import { wordsFrom } from '../org/terms.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
@@ -80,15 +83,28 @@ export function canvasVariables(
     if (!cols || typeof cols !== 'object') continue
     for (const col of Object.keys(sources[l.view].cot!)) if (Object.hasOwn(cols, col)) flat[`${l.name}_${col}`] = (cols as Record<string, unknown>)[col]
   }
-  const sampled = withSamples(startOf(graph)?.props.fields ?? [], values as Record<string, unknown> | undefined)
+  const startFields = startOf(graph)?.props.fields ?? []
+  const sampled = withSamples(startFields, values as Record<string, unknown> | undefined)
+  // Production runs the intake before the flow reads anything (workflow/intake.ts); the try-run does the same so a rule
+  // table sees the variables it will see. The key is fixed: a try-run stores nothing and its hash is compared with nothing.
+  const personal = Object.fromEntries(startFields.filter((f) => f.personal).map((f) => [f.id, f.personal!]))
+  const given = (values ?? {}) as Record<string, unknown>
+  // '1' fits both digit and alphanumeric formats and a numeric extract.
+  const sampleOf = (p: Personal): string => (p.kind === 'cccd' ? '079075001234' : p.format ? '1'.repeat(p.format.min) : 'Nguyễn Văn An')
+  const filled = { ...sampled.values, ...Object.fromEntries(Object.entries(personal).filter(([id]) => given[id] == null || given[id] === '').map(([id, p]) => [id, sampleOf(p)])) }
+  const taken = intake(personal, filled, { processKey: graph.process?.key ?? '', secret: 'thu-quy-trinh' })
   const spec = { fields: sampled.fields, lookups: graph.lookups }
-  const r: { variables: CanvasTypedVar[]; defaults: string[]; errors: { field: string; message: string }[] } = tryVariables(spec, sources as BuilderSourceRegistry, { values: sampled.values, looked: flat, username, rows } as Parameters<typeof tryVariables>[2])
+  const r: { variables: CanvasTypedVar[]; defaults: string[]; errors: { field: string; message: string }[] } = tryVariables(spec, sources as BuilderSourceRegistry, { values: taken.values, looked: flat, username, rows } as Parameters<typeof tryVariables>[2])
   // Lookup names are [a-z]+, so "<name>_" prefixes one lookup only.
   const defaults = r.defaults.map((d) => {
     const l = graph.lookups.find((x) => d.startsWith(`${x.name}_`))!
     return { lookup: l.name, column: d.slice(l.name.length + 1) }
   })
-  return { variables: r.variables, defaults, errors: r.errors }
+  // A refused field is reported once, by the intake: tryVariables would also call it missing.
+  const refused = new Set(taken.errors.map((e) => `values.${e.field}`))
+  const variables: CanvasTypedVar[] = [...r.variables, ...taken.extra]
+  if (graph.nodes.some((n) => n.kind === 'staff' && n.props.dispatch === true)) variables.push({ name: 'uuTien', type: 'long', value: UU_TIEN_THUONG })
+  return { variables, defaults, errors: [...r.errors.filter((e) => !refused.has(e.field)), ...taken.errors.map((e) => ({ field: `values.${e.field}`, message: e.message }))] }
 }
 
 const fmt = (v: unknown): string => (typeof v === 'number' ? v.toLocaleString('vi-VN') : typeof v === 'string' ? `"${v}"` : v ? 'đúng' : 'sai')

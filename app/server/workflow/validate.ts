@@ -3,9 +3,10 @@
 // arbitrary process could run code on the engine; only the elements and expressions PlacetFlow uses get through.
 import { HttpError } from '../errors.ts'
 import { availableTemplates } from './templates.ts'
-import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
+import { DEVICE_KINDS, NS, DI_NS, parseXml, all, byTag, walk, dataObjects, startForm, deviceFieldsOf, passkeyStepsOf, fieldHints, parseLookups, parseWrite, screeningConfig, parsePlugin, hintLines, HINT_MAX } from './bpmn.ts'
 import { flowGraph, outcomeOf } from './progress.ts'
 import { isSystemProcess } from './system.ts'
+import { HANG_CHO, UU_TIEN_EXPR, switchProblems, bienSinhRa, personalOf, hangChoOf } from './cong-khai.ts'
 import { ENUM_ID, GROUP, CONTROL, ID } from '../builder/spec.ts'
 import { CODE } from '../canvas/output-values.ts'
 import type { PluginManifest } from '../plugins/types.ts'
@@ -37,11 +38,11 @@ const DX_FROM = new Set(['group', 'choice', 'custom', 'data'])
 const DX_ATTRS = new Set(['from', 'code', 'label', 'field', 'var'])
 const PLAIN_ATTRS = new Set(['id', 'name', 'sourceRef', 'targetRef', 'attachedToRef', 'cancelActivity', 'isExecutable',
   'default', 'itemSubjectRef', 'targetNamespace', 'type', 'required', 'readable', 'writable', 'exporter', 'exporterVersion'])
-const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateStarterGroups', 'assignee'])
+const FLOWABLE_ATTRS = new Set(['type', 'topic', 'candidateGroups', 'candidateStarterGroups', 'assignee', 'priority', 'category'])
 // The note elements take only these plain attributes, whatever PLAIN_ATTRS lets other elements carry.
 const NOTE_ATTRS: Record<string, Set<string>> = { association: new Set(['id', 'sourceRef', 'targetRef']), textAnnotation: new Set(['id']), text: new Set() }
 const DMN_ATTRS = new Set(['id', 'name', 'label', 'hitPolicy', 'typeRef', 'namespace'])
-export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|deviceFields|passkeySteps)$/
+export const DATA_OBJECT = /^(lookup_\d+_[a-z]+|ghi_[A-Za-z_][A-Za-z0-9_-]{0,63}|plugin_[A-Za-z_][A-Za-z0-9_]{0,40}|screeningRule|screeningCriteria|screeningNormal|screeningFields|screeningContext|screeningAttachment|documentTemplate|ledgerAmount|ledgerUnit|fieldMeanings|moTa|phongBan|quanLyNhom|goiYMuc|deviceFields|passkeySteps|congKhai|hangCho|caNhan|luuTru)$/
 // Variables the platform writes itself: a form field with one of these names could overwrite them.
 // screening*: a form field of that name would let a submitter rewrite what the AI is asked to look for.
 // fieldMeanings: a form field of that name would let a submitter say which field is the amount.
@@ -188,6 +189,7 @@ function checkExpressions(doc: Document, problems: string[]): void {
         // Which variable a ${…} group may name is checked in validateBpmn, once the lookups are known.
         : a.localName === 'candidateGroups' ? VARIABLE.test(value)
         : a.localName === 'assignee' ? value === '${initiator}'
+        : a.localName === 'priority' ? value === UU_TIEN_EXPR
         : false)
       if (!ok) problems.push(`Biểu thức không được phép: "${value.trim().slice(0, 80)}" trong ${where(el)}`)
     }
@@ -338,6 +340,52 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     })
   }
 
+  // The four switches. The two attributes are accepted by exact value only: an open expression here would be code in a pack file.
+  const tasksEl = byTag(doc, NS.bpmn, 'userTask') as Element[]
+  const fl = (el: Element, name: string): string => el.getAttributeNS(NS.flowable, name) ?? ''
+  const propsOf = (el: Element) => byTag(el, NS.flowable, 'formProperty') as Element[]
+  const isReviewTask = (t: Element) => propsOf(t).some((p) => p.getAttribute('id') === 'decision')
+  const dispatched: string[] = []
+  for (const t of tasksEl) {
+    const pr = fl(t, 'priority'), cat = fl(t, 'category'), id = t.getAttribute('id') as string
+    if (!pr && !cat) continue
+    if (pr && pr !== UU_TIEN_EXPR) problems.push(`Thuộc tính priority của bước "${id}" chỉ nhận ${UU_TIEN_EXPR}`)
+    if (cat && cat !== HANG_CHO) problems.push(`Thuộc tính category của bước "${id}" chỉ nhận ${HANG_CHO}`)
+    if (!pr || !cat || !fl(t, 'candidateGroups') || fl(t, 'assignee') || isReviewTask(t)) problems.push(`Bước "${id}" có dấu gọi số không đầy đủ: cần cả priority, category và nhóm xử lý`)
+    else dispatched.push(id)
+  }
+  const parsed = (id: string): unknown => { if (!Object.hasOwn(objects, id)) return undefined; try { return JSON.parse(objects[id]) } catch { return null } }
+  const deviceKinds = deviceFieldsOf(doc)
+  const hintsOf = fieldHints(objects) as Map<string, string>
+  const proc = (byTag(doc, NS.bpmn, 'process') as Element[])[0]
+  const starterGroups = fl(proc, 'candidateStarterGroups').split(',').map((s) => s.trim()).filter(Boolean)
+  for (const p of switchProblems({
+    congKhai: parsed('congKhai'), hangCho: parsed('hangCho'), caNhan: parsed('caNhan'),
+    luuTru: Object.hasOwn(objects, 'luuTru') ? (/^\d{1,4}$/.test(objects.luuTru) ? Number(objects.luuTru) : NaN) : undefined,
+    starters: starterGroups.length ? starterGroups : null,
+    startFields: startForm(doc).map(({ id, type }) => ({ id, type: id === 'attachment' ? 'file' : deviceKinds[id] ?? type, hint: hintsOf.get(id) })),
+    dispatched,
+    blocks: [
+      ...(tasksEl.some(isReviewTask) ? ['approval'] : []),
+      ...(tasksEl.some((t) => fl(t, 'assignee')) ? ['revise'] : []),
+      ...(Object.hasOwn(objects, 'documentTemplate') ? ['issue'] : []),
+      ...(Object.keys(objects).some((k) => k.startsWith('ghi_')) ? ['write'] : []),
+      ...(Object.keys(objects).some((k) => k.startsWith('screening')) ? ['screening'] : []),
+      ...(passkeyStepsOf(doc).length ? ['passkey'] : []),
+    ],
+    otherFieldIds: tasksEl.flatMap((t) => propsOf(t).map((p) => p.getAttribute('id') as string)).filter((id) => !['decision', 'comment', 'exceptionNote'].includes(id)),
+  })) if (p.severity === 'error') problems.push(p.message)
+  // The declaration must name the same groups as the step it marks: the counter reads the declaration, Flowable the attribute.
+  const sameGroups = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
+  const declared = parsed('hangCho')
+  if (declared && typeof declared === 'object' && !Array.isArray(declared)) {
+    for (const t of tasksEl.filter((x) => dispatched.includes(x.getAttribute('id') as string))) {
+      const id = t.getAttribute('id') as string, d = (declared as Record<string, { groups?: string[]; from?: string }>)[id]
+      const attr = fl(t, 'candidateGroups').split(',').map((s) => s.trim())
+      if (d && !sameGroups(d.groups ?? [`\${${d.from}}`], attr)) problems.push(`hangCho của bước "${id}" không khớp với nhóm xử lý của bước`)
+    }
+  }
+
   // Each plugin task has one plugin_<task id> declaration of the same plugin and major; an enabled plugin's manifest bounds it.
   const staffFields = new Set([...byTag(doc, NS.bpmn, 'startEvent'), ...byTag(doc, NS.bpmn, 'userTask').filter((t) => t.hasAttributeNS(NS.flowable, 'assignee'))]
     .flatMap((o) => byTag(o, NS.flowable, 'formProperty').map((p) => p.getAttribute('id'))))
@@ -383,6 +431,10 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
   const form = startForm(doc)
   const known = new Set<string>(['initiator', ...form.map((f) => f.id)])
   const inputs = new Set<string>(['initiator', ...form.filter((f) => f.required).map((f) => f.id)])
+  // What the intake derives and the BFF sets besides the form fields (cong-khai.ts bienSinhRa).
+  // A blank optional personal field is skipped by the intake, so only required ones always have their derived variables.
+  const requiredPersonal = Object.fromEntries(Object.entries(personalOf(objects)).filter(([id]) => form.some((f) => f.id === id && f.required)))
+  for (const v of bienSinhRa(requiredPersonal, Object.keys(hangChoOf(objects)).length > 0)) { known.add(v.name); inputs.add(v.name) }
   // Columns a source marks cot_nhom_duyet: the only ones that may name approvers (canvas rules.ts, builder spec.ts).
   const columns = new Set<string>()
   const allCols = new Map<string, [string, string]>() // every lookup column -> [column, view], for messages
@@ -470,7 +522,8 @@ function readBpmn(xml: unknown, sources: SourceRegistry, templates: readonly str
     }
   }
   // taken: every variable the process already has (data objects included), which a DMN output must not overwrite.
-  const context: BpmnValidationContext = { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds, ...Object.keys(objects)]), refOf }
+  // uuTien is the one derived name a rule table may write: that is how a pack ranks its queue.
+  const context: BpmnValidationContext = { key, decisions: [...new Set(decisions)], inputs, lookupNames, taken: new Set([...known, ...fieldIds, ...Object.keys(objects)].filter((v) => v !== 'uuTien')), refOf }
   return { problems, refs, context }
 }
 

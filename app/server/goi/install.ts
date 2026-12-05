@@ -4,6 +4,9 @@
 // by installing again; nothing is deleted and nobody loses a role.
 import { randomBytes } from 'node:crypto'
 import { slugOf } from '../ekg/nguon-ngoai.ts'
+import { dataObjects, parseXml } from '../workflow/bpmn.ts'
+import { congKhaiOf } from '../workflow/cong-khai.ts'
+import type { Registry } from '../dich-vu/registry.ts'
 import type { GoiInstallResponse, InstalledAccount, PackBudget, ParsedPack, RouteCall, RouteCallResult } from './types.ts'
 
 class Stop extends Error {}
@@ -12,10 +15,11 @@ const newPassword = (): string => randomBytes(12).toString('base64url')
 
 // `call(method, url, body)` answers { status, body }. Only people created here get a password: it is returned once and
 // the person must change it at first sign-in. A failed run still returns the accounts it made, or they would be lost.
-export async function installPack(pack: ParsedPack, { call, writeBudgets, password = newPassword, log }: {
+export async function installPack(pack: ParsedPack, { call, writeBudgets, password = newPassword, dichVu, log }: {
   call: RouteCall
   writeBudgets: (rows: PackBudget[]) => Promise<unknown>
   password?: () => string
+  dichVu?: Pick<Registry, 'byMa' | 'reset'>
   log?: { error: (obj: Record<string, unknown>, msg?: string) => void }
 }): Promise<GoiInstallResponse> {
   const done: string[] = [], accounts: InstalledAccount[] = []
@@ -67,7 +71,12 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
       done.push(`Nguồn dữ liệu ${s.ten}: ${s.soDong} dòng, chờ trưởng phòng đăng ký`)
     }
     for (const p of pack.packages) {
+      const bpmn = p.files.find((f) => f.name.toLowerCase().endsWith('.bpmn20.xml'))
+      const cfg = dichVu && bpmn ? congKhaiOf(dataObjects(parseXml(bpmn.content))) : null
+      const other = cfg && await dichVu!.byMa(cfg.ma)
+      if (other && other.key !== p.key) throw new Stop(`Triển khai quy trình ${p.key}: Mã dịch vụ "${other.ma}" đang được quy trình "${other.ten}" dùng`)
       const r = await must(`Triển khai quy trình ${p.key}`, 'POST', '/api/admin/processes', { files: p.files })
+      dichVu?.reset()
       done.push(r.body!.unchanged ? `Quy trình ${p.key}: không đổi` : `Quy trình ${p.key}: đã triển khai`)
     }
     return { ok: true, done, accounts }

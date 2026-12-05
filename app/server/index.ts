@@ -67,6 +67,15 @@ import { createEmbedder, indexRequests } from './ekg/embed.ts'
 import { ekgRoutes } from './ekg/routes.ts'
 import { createLienThong } from './ekg/lien-thong.ts'
 import { createPhieu } from './ekg/phieu.ts'
+import { createRegistry } from './dich-vu/registry.ts'
+import { createPow } from './dich-vu/pow.ts'
+import { createSoThuTu } from './dich-vu/so-thu-tu.ts'
+import { dichVuRoutes } from './dich-vu/routes.ts'
+import { startDonDep as startDonDepDichVu } from './dich-vu/don-dep.ts'
+import { hangChoRoutes } from './hang-cho/routes.ts'
+import { createDem } from './hang-cho/pick.ts'
+import { createSnapshot } from './hang-cho/snapshot.ts'
+import { createLichSu } from './hang-cho/uoc-tinh.ts'
 import { startPhieuGui } from './ekg/phieu-gui.ts'
 import { createNguonNgoai } from './ekg/nguon-ngoai.ts'
 import { createMapper } from './ekg/mapping.ts'
@@ -119,6 +128,12 @@ export type AppDeps = {
   logger?: boolean | Record<string, unknown>
   templatesDir?: string
   phieu?: ReturnType<typeof createPhieu>
+  dichVu?: ReturnType<typeof createRegistry>
+  thu?: ReturnType<typeof createPow>
+  soThuTu?: ReturnType<typeof createSoThuTu>
+  dem?: ReturnType<typeof createDem>
+  hangCho?: ReturnType<typeof createSnapshot>
+  lichSu?: ReturnType<typeof createLichSu>
   lienThong?: ReturnType<typeof createLienThong>
   nguonNgoai?: ReturnType<typeof createNguonNgoai>
   embedder?: ReturnType<typeof createEmbedder>
@@ -225,6 +240,12 @@ declare module 'fastify' {
     ekgSync: ReturnType<typeof createSync>
     lienThong: ReturnType<typeof createLienThong>
     phieu: ReturnType<typeof createPhieu>
+    dichVu: ReturnType<typeof createRegistry>
+    thu: ReturnType<typeof createPow>
+    soThuTu: ReturnType<typeof createSoThuTu>
+    dem: ReturnType<typeof createDem>
+    hangCho: ReturnType<typeof createSnapshot>
+    lichSu: ReturnType<typeof createLichSu>
     nguonNgoai: ReturnType<typeof createNguonNgoai>
     ekg: ReturnType<typeof createImpactService>
     hopDenOutbox: ReturnType<typeof createHopDenOutbox>
@@ -310,6 +331,12 @@ app.get('/healthz', async () => ({ ok: true }))
 // Spec 2: confirmations of the graph. The sync reconciles them after each write; their worker wakes the sync after a decision.
 // Liên thông, luồng ghi: data change tickets, made by decisions and write blocks, checked after every sync.
 const phieu = deps.phieu ?? createPhieu({ gw, bffToken, log: app.log })
+const dichVu = deps.dichVu ?? createRegistry({ gw, bffToken })
+const thu = deps.thu ?? createPow()
+const soThuTu = deps.soThuTu ?? createSoThuTu({ gw, bffToken })
+const dem = deps.dem ?? createDem()
+const hangCho = deps.hangCho ?? createSnapshot({ gw, bffToken, registry: dichVu, dem })
+const lichSu = deps.lichSu ?? createLichSu({ gw, bffToken })
 const lienThong = deps.lienThong ?? createLienThong({ gw, bffToken, log: app.log, touch: () => ekgSync.touch(), phieu })
 const nguonNgoai = deps.nguonNgoai ?? createNguonNgoai({ gw, bffToken, log: app.log, touch: () => ekgSync.touch() })
 const embedder = deps.embedder ?? createEmbedder({ log: app.log })
@@ -391,6 +418,15 @@ otRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 app.decorate('phieu', phieu)
+app.decorate('dichVu', dichVu)
+app.decorate('thu', thu)
+app.decorate('dem', dem)
+app.decorate('hangCho', hangCho)
+app.decorate('lichSu', lichSu)
+app.decorate('soThuTu', soThuTu)
+// After the decorations: the routes read them when they register.
+dichVuRoutes(app, ctx)
+hangChoRoutes(app, ctx)
 app.decorate('nguonNgoai', nguonNgoai)
 app.decorate('ekg', ekg)
 app.decorate('hopDenOutbox', hopDenOutbox)
@@ -453,6 +489,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('ekg-lien-thong', (job: unknown, vars: unknown) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   // A write block (Liên thông, luồng ghi): idempotent by the ticket's fingerprint, so its job may be retried until it succeeds.
   startWorker('ghi-du-lieu', (job: unknown, vars: unknown) => app.phieu.fromRequest(job, vars), app.log, { retry: true, untilDone: true })
+  startDonDepDichVu({ gw: platform.gw, bffToken: platform.bffToken, soThuTu: app.soThuTu, registry: app.dichVu, log: app.log })
   app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
   if (process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL) {
     app.troLyChat.start({ wsUrl: `${process.env.MATTERMOST_URL.replace(/^http/, 'ws')}/api/v4/websocket`, token: process.env.MATTERMOST_BOT_TOKEN })

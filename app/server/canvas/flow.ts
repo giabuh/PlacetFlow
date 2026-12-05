@@ -4,6 +4,7 @@
 import { portsOf, HUMAN, ISSUE, effectiveExceptionNote, hiddenPlan, sortCanonical } from './model.ts'
 import { labelCtx, tableLabel } from './structure.ts'
 import { hasCatchAll } from './output-values.ts'
+import { bienSinhRa } from '../workflow/cong-khai.ts'
 import { labelsOf, nodeLabel, kindTitle, sourceLabel } from './labels.ts'
 import type {
   ApprovalNode,
@@ -52,6 +53,9 @@ export function genOf(graph: CanvasGraph, node: CanvasNode, port: string, ctx?: 
   switch (node.kind) {
     case 'start': {
       add('initiator', ...(props as StartNode['props']).fields.filter((f) => f.required).map((f) => f.id), 'quanLyNhom')
+      const fields = (props as StartNode['props']).fields
+      // A blank optional personal field is skipped by the intake, so only required ones always have their derived variables.
+      add(...bienSinhRa(Object.fromEntries(fields.filter((f) => f.personal && f.required).map((f) => [f.id, f.personal!])), graph.nodes.some((n) => n.kind === 'staff' && n.props.dispatch === true)).map((v) => v.name))
       if (graph.process.description) add('moTa')
       if (graph.process.department) add('phongBan')
       for (const l of graph.lookups) add(`lookup_${l.order}_${l.name}`)

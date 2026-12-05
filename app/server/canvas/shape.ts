@@ -4,6 +4,7 @@ import { KINDS, DECISION_ORDER, IMPORTED_ID, ROW_ID, FILE_PART, LICENCE_ID, FORM
 import { NAME, DECISION_KEY } from '../workflow/validate.ts'
 import { HINT_MAX, WRITE_FIELDS_MAX, DEVICE_KINDS } from '../workflow/bpmn.ts'
 import { MEANINGS } from '../workflow/meanings.ts'
+import { isCongKhai, isPersonal, int } from '../workflow/cong-khai.ts'
 import { ID, ENUM_ID, LOOKUP_NAME, VIEW_OR_COLUMN, GROUP, KEY, CONTROL } from '../builder/spec.ts'
 import { LIMITS } from '../builder/spec-normalize.ts'
 import { CODE as CODE_RE } from './output-values.ts'
@@ -173,7 +174,9 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
 
   // process
   const p = g.process
-  if (object(p, 'process', KEYS.process)) {
+  if (object(p, 'process', [...KEYS.process, ...(isObj(p) ? ['congKhai', 'luuTru'].filter((k) => has(p, k)) : [])])) {
+    if (has(p, 'congKhai') && !isCongKhai(p.congKhai)) bad('process.congKhai', 'sai kiểu dữ liệu')
+    if (has(p, 'luuTru') && !int(p.luuTru, 1, 3650)) bad('process.luuTru', 'sai kiểu dữ liệu')
     oneOf(p.keySource, 'process.keySource', ['name', 'imported', 'deployed'])
     if (!(p.key === '' && p.keySource === 'name')) code(p.key, 'process.key', KEY)
     name(p.name, 'process.name')
@@ -269,7 +272,7 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
   const field = (f: unknown, fp: string, types: string[], seen: Set<string>, start: boolean): void => {
     const isEnum = isObj(f) && f.type === 'enum'
     const keys = ['id', 'name', 'type', 'required', ...(isEnum || (isObj(f) && has(f, 'values')) ? ['values'] : []), ...(isObj(f) && has(f, 'hint') ? ['hint'] : [])]
-    if (!object(f, fp, start && has(f as object, 'meaning') ? [...keys, 'meaning'] : keys)) return
+    if (!object(f, fp, start ? [...keys, ...['meaning', 'personal'].filter((k) => has(f as object, k))] : keys)) return
     // The BPMN keeps a hint trimmed, one line: any other value would not read back the same.
     if (has(f, 'hint') && name(f.hint, `${fp}.hint`, HINT_MAX) && (!f.hint.trim() || f.hint !== f.hint.trim())) bad(`${fp}.hint`, 'không được để trống hay có khoảng trắng ở đầu, cuối')
     if (code(f.id, `${fp}.id`, ID)) dupCheck(seen, f.id, `${fp}.id`)
@@ -277,6 +280,7 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
     oneOf(f.type, `${fp}.type`, types)
     bool(f.required, `${fp}.required`)
     if (start && has(f, 'meaning')) oneOf(f.meaning, `${fp}.meaning`, MEANINGS)
+    if (start && has(f, 'personal') && !isPersonal(f.personal)) bad(`${fp}.personal`, 'sai kiểu dữ liệu')
     if (has(f, 'values') && !isEnum) bad(`${fp}.values`, 'thuộc tính không được hỗ trợ')
     else if (isEnum) {
       const ids = new Set<string>()
@@ -303,7 +307,9 @@ function walk(g: unknown, findings: CanvasFinding[]): void {
     const v = n.props
     // `confirm` is optional so a draft saved before it existed still opens; prepareGraph writes it back as null.
     const keys = KEYS.props[n.kind as string]
-    if (!object(v, pp, (n.kind === 'approval' || n.kind === 'approvalTask') && isObj(v) && has(v, 'confirm') ? [...keys, 'confirm'] : keys)) return
+    const optional = (n.kind === 'approval' || n.kind === 'approvalTask') ? 'confirm' : n.kind === 'staff' ? 'dispatch' : ''
+    if (!object(v, pp, optional && isObj(v) && has(v, optional) ? [...keys, optional] : keys)) return
+    if (n.kind === 'staff' && has(v, 'dispatch') && v.dispatch !== true) bad(`${pp}.dispatch`, 'sai kiểu dữ liệu')
     const groups = (): void => {
       nullable(v.groups, () => groupCodes(v.groups, `${pp}.groups`, 1))
       nullable(v.groupFrom, () => code(v.groupFrom, `${pp}.groupFrom`, NAME))

@@ -103,6 +103,21 @@ test('install follows the order a head needs, makes passwords only for new peopl
   assert.equal(budgets!.length, 1)
 })
 
+test('a pack whose process takes a service code another process holds is refused, and the registry is reset after a deploy', async () => {
+  const bpmn = (ma: string) => `<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="ho-tich-moi"><dataObject id="congKhai" name="congKhai"><extensionElements><flowable:value>${JSON.stringify({ ma, tienTo: 'A', gioMo: '07:30', gioDong: '17:00', tranTuXa: 100, xenKe: 2 }).replaceAll('"', '&quot;')}</flowable:value></extensionElements></dataObject></process></definitions>`
+  const withBpmn = (ma: string) => { const p = parse(good()); p.packages = [{ key: 'ho-tich-moi', files: [{ name: 'ho-tich-moi.bpmn20.xml', content: bpmn(ma) }] }]; return p }
+  let resets = 0
+  const dichVu = { byMa: async (ma: string) => (ma === 'ho-tich' ? { ma, key: 'ho-tich-cu', ten: 'Hộ tịch' } as never : null), reset: () => { resets++ } }
+  const { call, calls } = fakeRoutes()
+  const refused = await installPack(withBpmn('ho-tich'), { call, writeBudgets: async () => {}, password: () => 'x', dichVu })
+  assert.equal(refused.ok, false)
+  assert.equal((refused as { message: string }).message, 'Triển khai quy trình ho-tich-moi: Mã dịch vụ "ho-tich" đang được quy trình "Hộ tịch" dùng')
+  assert.equal(calls.some((c) => c.url === '/api/admin/processes'), false)
+  const free = await installPack(withBpmn('khai-sinh'), { call, writeBudgets: async () => {}, password: () => 'x', dichVu })
+  assert.equal(free.ok, true)
+  assert.equal(resets, 1)
+})
+
 test('a failed install stops, says where, and still returns the accounts it made', async () => {
   const pack = parse(good())
   const { call } = fakeRoutes({ fail: '/api/users/id-tp.kho/password-x' })

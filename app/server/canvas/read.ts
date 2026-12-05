@@ -3,6 +3,7 @@
 // blocks; whatever the graph cannot represent makes it view-only, because a loose match would change what a deployed process does.
 import { HttpError } from '../errors.ts'
 import { parseMeanings } from '../workflow/meanings.ts'
+import { HANG_CHO, UU_TIEN_EXPR, congKhaiOf, hangChoOf, personalOf, luuTruOf } from '../workflow/cong-khai.ts'
 import { NS, DEVICE_KINDS, parseXml, serializeXml, all, byTag, walk, dataObjects, deviceFieldsOf, passkeyStepsOf, processMeta, parseLookups, parseWrites, parsePlugins, fieldHints } from '../workflow/bpmn.ts'
 import { checkLanguage, checkReferences, COMPARE } from '../workflow/validate.ts'
 import { flowGraph, graphJson, outcomeOf } from '../workflow/progress.ts'
@@ -21,6 +22,7 @@ import type {
   CanvasEdge,
   CanvasField,
   CanvasFieldType,
+  StartNode,
   CanvasGraph,
   CanvasImports,
   CanvasLicence,
@@ -300,6 +302,11 @@ function readFlow(
     else if (is(el, 'endEvent')) add(el, 'end', { outcome: outcomeOf(id) === 'approved' ? 'approved' : 'rejected' })
     else if (is(el, 'userTask')) {
       const fields = fieldsOf(el)
+      // Dispatch (spec 2026-12-05 dich-vu-cong-khai, section 3.2): both attributes, on a staff step only; anything else is half-marked.
+      const priority = fattr(el, 'priority'), category = fattr(el, 'category')
+      const dispatched = priority === UU_TIEN_EXPR && category === HANG_CHO
+        && !fattr(el, 'assignee') && Boolean(fattr(el, 'candidateGroups')) && !fields.some((f) => f.id === 'decision')
+      if ((priority || category) && !dispatched) reasons.add(`${cap(stepRef(el))} có dấu gọi số không đầy đủ`)
       // The writer gives a requester's step no candidate groups.
       if (fattr(el, 'assignee') && fattr(el, 'candidateGroups')) reasons.add(`${cap(stepRef(el))} chưa có loại khối tương ứng`)
       else if (fattr(el, 'assignee')) {
@@ -326,7 +333,7 @@ function readFlow(
       } else {
         const staff = canvasFields(fields, kinds)
         if (staff.some((f) => f.type === 'file')) reasons.add(`${cap(stepRef(el))} có biểu mẫu khung vẽ chưa biểu diễn được`)
-        else add(el, 'staff', { ...groupsOf(el), fields: staff })
+        else add(el, 'staff', { ...groupsOf(el), fields: staff, ...(dispatched && { dispatch: true as const }) })
       }
     } else if (is(el, 'serviceTask')) {
       const topic = fattr(el, 'topic')
@@ -506,6 +513,20 @@ export function packageToGraph(
   for (const t of tables) if (t.role !== 'value') for (const o of t.outputs) delete o.values
   const hints = fieldHints(objects) as Map<string, string>
   for (const n of flow.nodes) for (const f of (n.props as { fields?: CanvasField[] }).fields ?? []) if (hints.has(f.id)) f.hint = hints.get(f.id)
+  // The public-service declarations: one that is present but unreadable, or that points at nothing, keeps the process view-only.
+  const note = (r: string): void => { if (!flow.reasons.includes(r)) flow.reasons.push(r) }
+  const startNode = flow.nodes.find((n): n is StartNode => n.kind === 'start')
+  for (const [id, read] of [['congKhai', congKhaiOf], ['hangCho', hangChoOf], ['caNhan', personalOf], ['luuTru', luuTruOf]] as const) {
+    const v = read(objects)
+    if (id in objects && (v === null || (typeof v === 'object' && !Object.keys(v).length))) note(`Khai báo ${id} không đọc được`)
+  }
+  for (const [id, p] of Object.entries(personalOf(objects))) {
+    const f = startNode?.props.fields.find((x) => x.id === id)
+    if (f) f.personal = p
+    else note('Khai báo caNhan trỏ tới mục không có')
+  }
+  const dispatchIds = flow.nodes.filter((n) => n.kind === 'staff' && (n.props as { dispatch?: true }).dispatch).map((n) => n.id).sort()
+  if ('hangCho' in objects && JSON.stringify(Object.keys(hangChoOf(objects)).sort()) !== JSON.stringify(dispatchIds)) note('Khai báo hangCho không khớp với các bước gọi số')
   const imports = language.length ? null : unresolvedOf(checkReferences(pkg, sources, templates), lookups, flow.owner)
 
   const usable = (b: Element | undefined) => b && ['x', 'y', 'width', 'height'].every((a) => attr(b, a).trim() !== '' && Number.isFinite(Number(attr(b, a))))
@@ -514,6 +535,7 @@ export function packageToGraph(
   const g = sortCanonical({
     format: FORMAT,
     process: { key, keySource: 'imported', name: attr(proc, 'name'), ...processMeta(objects),
+      ...(congKhaiOf(objects) && { congKhai: congKhaiOf(objects)! }), ...(luuTruOf(objects) !== null && { luuTru: luuTruOf(objects)! }),
       starters: starters ? starters.split(',').map((s) => s.trim()).filter(Boolean) : null, licence, doc: docOf(proc) },
     layout,
     viewOnly: flow.reasons.length ? { reasons: flow.reasons } : null,

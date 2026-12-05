@@ -110,6 +110,7 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
     const nam = Number(new Intl.DateTimeFormat('en', { timeZone: TZ, year: 'numeric' }).format())
     const result = await installPack(pack, {
       call: asCaller(req),
+      dichVu: app.dichVu,
       writeBudgets: (rows) => gw(svc, '/data/tc_dinh_muc', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal',
         body: rows.map((b) => ({ don_vi: b.donVi, nam, han_muc: b.hanMuc, nguong_truong_phong: b.nguong })) }),
       log: req.log,

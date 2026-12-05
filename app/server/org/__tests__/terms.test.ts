@@ -9,7 +9,7 @@ const body = (o: Record<string, unknown>) => ({ orgName: null, terms: {}, printN
 const refused = (o: Record<string, unknown>) => assert.throws(() => validateConfig(body(o), ENV), (e: unknown) => (e as HttpError).status === 400, JSON.stringify(o))
 
 test('T capitalizes with the Vietnamese locale; t gives the word for mid-sentence', () => {
-  assert.deepEqual(Object.keys(DEFAULT_TERMS), ['hoSo', 'deNghi', 'vanBan', 'quyTrinh', 'nguoiGui', 'nguoiDuyet', 'nguoiNhan', 'donVi', 'phongBan', 'hopViec'])
+  assert.deepEqual(Object.keys(DEFAULT_TERMS), ['hoSo', 'deNghi', 'vanBan', 'quyTrinh', 'nguoiGui', 'nguoiDuyet', 'nguoiNhan', 'donVi', 'phongBan', 'hopViec', 'phieu', 'quay'])
   assert.equal(T(DEFAULT_TERMS, 'donVi'), 'Đơn vị')
   assert.equal(t(DEFAULT_TERMS, 'hoSo'), 'hồ sơ')
   assert.equal(t({ hoSo: 'Phiếu yêu cầu' }, 'hoSo'), 'phiếu yêu cầu', 'typed with a capital')

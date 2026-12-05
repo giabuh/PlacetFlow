@@ -85,7 +85,7 @@ export const retryDelay = (attempts: number): number => RETRY_SEC[Math.min(Math.
 // "end:<id>"). The chat bot and the webhook (webhook.ts) both read Flowable through it.
 export async function recentWork(gw: IntegrationGw, svc: string, since: string, seen: Set<string> = new Set()): Promise<{ tasks: WorkTask[]; ended: ChatEndedInstance[] }> {
   const fresh = <T extends { id: string }>(res: { data?: T[] } | null | undefined, kind: string): T[] => (res?.data ?? []).filter((x) => !seen.has(`${kind}:${x.id}`))
-  const tasks = fresh(await gw<{ data?: WorkTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, includeProcessVariables: true, size: 200 } }), 'task')
+  const tasks = fresh(await gw<{ data?: WorkTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: { createdAfter: since, withoutCategory: true, includeProcessVariables: true, size: 200 } }), 'task')
   const ended = fresh(await gw<{ data?: ChatEndedInstance[] }>(svc, '/workflow/query/historic-process-instances',
     { method: 'POST', body: { finished: true, finishedAfter: since, includeProcessVariables: true, size: 200 } }), 'end')
   return { tasks, ended }
@@ -352,7 +352,7 @@ export function createNotifier({ mm, gw, bffToken, idp, url, levelsFor, log = co
     const { tasks, ended } = await recentWork(gw, svc, since, seen)
     // Tasks that crossed the overdue mark inside the window (the same window, moved back by OVERDUE_HOURS).
     const late = fresh(await gw<{ data?: WorkTask[] }>(svc, '/workflow/query/tasks', { method: 'POST', body: {
-      createdAfter: iso(Math.max(now() - WINDOW_MS, cutoff) - LATE_MS), createdBefore: iso(now() - LATE_MS), includeProcessVariables: true, size: 200 } }), 'late')
+      createdAfter: iso(Math.max(now() - WINDOW_MS, cutoff) - LATE_MS), createdBefore: iso(now() - LATE_MS), withoutCategory: true, includeProcessVariables: true, size: 200 } }), 'late')
     // A task finished meanwhile answers 404: nothing to announce any more.
     const withGroups = async (list: WorkTask[]): Promise<(WorkTask & { groups: string[] })[]> => (await Promise.all(list.map(async (task) => {
       const links = await gw<IdentityLink[]>(svc, `/workflow/runtime/tasks/${enc(task.id)}/identitylinks`).catch((e: unknown) => ((e as HttpError).status === 404 ? null : Promise.reject(e)))

@@ -4,6 +4,7 @@
 import { prepareGraph, portsOf, entryOf, exitOf, writeDecl, pluginDecl, DECISION_ORDER } from './model.ts'
 import { esc, litFlow, formXml, dataObjectXml, dmnFile, DEFAULT_LABELS } from '../builder/build.ts'
 import { DEVICE_KINDS } from '../workflow/bpmn.ts'
+import { HANG_CHO, UU_TIEN_EXPR, canonCongKhai, canonPersonal } from '../workflow/cong-khai.ts'
 import { formatMeanings, meaningIndex, meaningObjectXml } from '../workflow/meanings.ts'
 import type {
   ApprovalNode,
@@ -84,7 +85,7 @@ function nodeXml(n: CanvasNode, tables: Map<string, CanvasTable>, edgeOn: (n: Ca
     }
     case 'approval': out.push(approvalXml(n), gateway(n.parts.gateway!)); break
     case 'approvalTask': out.push(approvalXml(n)); break
-    case 'staff': out.push(element('userTask', `${head(n)} flowable:candidateGroups="${groupsOf(n)}"`, n.doc, fields(n.props.fields))); break
+    case 'staff': out.push(element('userTask', `${head(n)} flowable:candidateGroups="${groupsOf(n)}"${n.props.dispatch ? ` flowable:priority="${UU_TIEN_EXPR}" flowable:category="${HANG_CHO}"` : ''}`, n.doc, fields(n.props.fields))); break
     case 'revise': out.push(element('userTask', `${head(n)} flowable:assignee="\${initiator}"`, n.doc, fields(n.props.fields))); break
     case 'end': out.push(element('endEvent', head(n), n.doc)); break
     default: codec(`unknown kind ${(n as CanvasNode).kind}`)
@@ -197,6 +198,19 @@ export function graphToPackage(graph: CanvasGraph, { sources }: { sources: Canva
   const passkeys = g.nodes.filter((n) => (n.kind === 'approval' || n.kind === 'approvalTask') && n.props.confirm === 'passkey').map((n) => n.id)
   for (const [id, value] of [['deviceFields', Object.keys(kinds).length && kinds], ['passkeySteps', passkeys.length && passkeys]] as [string, unknown][]) {
     if (value) objects.push(`    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(JSON.stringify(value))}</flowable:value></extensionElements>\n    </dataObject>`)
+  }
+  // The four public-service switches (spec 2026-12-05 dich-vu-cong-khai, section 3): each object only when it has content.
+  const startFields = g.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? []
+  const caNhan = Object.fromEntries(startFields.filter((f) => f.personal).map((f) => [f.id, canonPersonal(f.personal!)]))
+  const hangCho = Object.fromEntries(g.nodes.filter((n): n is StaffNode => n.kind === 'staff' && n.props.dispatch === true)
+    .map((n) => [n.id, n.props.groupFrom ? { from: n.props.groupFrom } : { groups: n.props.groups ?? [] }]))
+  for (const [id, text] of [
+    ['congKhai', g.process.congKhai && JSON.stringify(canonCongKhai(g.process.congKhai))],
+    ['hangCho', Object.keys(hangCho).length && JSON.stringify(hangCho)],
+    ['caNhan', Object.keys(caNhan).length && JSON.stringify(caNhan)],
+    ['luuTru', g.process.luuTru !== undefined && String(g.process.luuTru)],
+  ] as [string, string | false | 0 | undefined][]) {
+    if (text) objects.push(`    <dataObject id="${id}" name="${id}" itemSubjectRef="xsd:string">\n      <extensionElements><flowable:value>${esc(text)}</flowable:value></extensionElements>\n    </dataObject>`)
   }
   // Set by hand on the canvas (spec B9); after the lookups, where scripts/build-bundled.mts puts it too.
   const meanings = formatMeanings(g.nodes.find((n): n is StartNode => n.kind === 'start')?.props.fields ?? [])

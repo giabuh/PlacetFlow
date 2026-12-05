@@ -25,6 +25,7 @@ export type FlowableTask = {
   processInstanceId: string
   processDefinitionId: string
   assignee: string | null
+  category?: string | null
   createTime?: string
   variables?: FlowableVariable[]
   groups?: string[]
@@ -179,6 +180,7 @@ export type ProcessCatalogItem = {
   starters: string[]
   steps: ProcessCatalogStep[]
   document: string | null
+  congKhai: string | null
 }
 
 export type ProcessCatalogResponse = ProcessCatalogItem[]

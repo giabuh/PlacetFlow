@@ -210,6 +210,10 @@ export function canvasRoutes(
     if (isSystemProcess(key)) findings.push({ severity: 'error', code: 'system-key', message: `Tên này dành cho ${wordsFrom(terms).t('quyTrinh')} của hệ thống: hãy đặt tên khác` })
     // A key not derived from the name (imported, or an existing process) can exceed what Flowable keeps in a definition id.
     if (key.length > MAX_PROCESS_KEY) findings.push({ severity: 'error', code: 'key-too-long', message: `Khóa quy trình "${key.slice(0, 20)}…" dài quá ${MAX_PROCESS_KEY} ký tự (dài hơn thì Flowable mất khóa trong mã định nghĩa). Hãy lưu thành quy trình mới với khóa ngắn hơn` })
+    if (graph.process.congKhai) {
+      const other = await app.dichVu.byMa(graph.process.congKhai.ma)
+      if (other && other.key !== key) findings.push({ severity: 'error', code: 'cong-khai-ma-trung', message: `Mã dịch vụ "${other.ma}" đang được quy trình "${other.ten}" dùng` })
+    }
     const keyEntry = graph.imports?.unresolved.some((u) => u.kind === 'key' && u.mappedTo === null)
     if (baseVersion === null && !keyEntry && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) {
       findings.push({ severity: 'error', code: 'key-taken', message: KEY_TAKEN(wordsFrom(terms)) })
@@ -295,6 +299,7 @@ export function canvasRoutes(
     const baseVersion = (req.body as { baseVersion?: unknown } | undefined)?.baseVersion
     const { svc, sources, plugins, key, current, files } = await checked(req, baseVersion)
     const result = await deployChecked({ gw, svc, user: req.user, key, files, sources, plugins, current, baseVersion, ownershipRefusal, log: req.log, from: 'canvas' } as Parameters<typeof deployChecked>[0])
+    app.dichVu.reset()
     if ((result as { conflict?: { message: string; version: number | null } }).conflict) return reply.code(409).send({ message: (result as { conflict: { message: string; version: number | null } }).conflict.message, version: (result as { conflict: { message: string; version: number | null } }).conflict.version })
     return result
   }))

@@ -60,6 +60,29 @@ Tải tệp lên là `POST /api/files` (byte đầu của JPEG và PNG được 
 | `GET /v/:id` | Bất kỳ ai | | Trang kiểm chứng (HTML) mà mã QR trỏ tới; trang gọi `/public/verify/:id` và cho thả PDF để đối chiếu mã băm |
 | `GET /public/to-chuc` | Bất kỳ ai | | `{ orgName, terms, mau }` cho trang giới thiệu trước khi đăng nhập: tên tổ chức, từ ngữ trên màn hình, bộ mẫu đang chạy (`doanh-nghiep`, `truong`, hoặc `null` trên bản cài sạch). 30 lần/phút theo địa chỉ IP |
 
+## Dịch vụ công khai và hàng chờ
+
+Quy trình bật công khai (khai báo `congKhai`) cấp số thứ tự cho người dân không cần đăng nhập; cán bộ gọi số ở quầy. Lỗi có thêm `code`: `ngoai-gio`, `het-so`, `trung`, `tu-choi`, `thu-lai` (cần lấy thử thách mới rồi gửi lại; ở quầy: bấm gọi lại), `da-goi`, `dang-goi`, `chua-goi-lai`, `khong-co-so`, `truong:<mã mục>` (mục nhập sai). Giá trị cá nhân không bao giờ có trong câu trả lời hay nhật ký.
+
+| Route | Ai được gọi | Vào | Ra, lỗi chính |
+|---|---|---|---|
+| `GET /public/dich-vu` | Bất kỳ ai | | `{ dichVu }`: mỗi dịch vụ có `ma`, `ten`, `moCua`, `gioMo`, `gioDong`, `conTuXa` |
+| `GET /public/dich-vu/:ma` | Bất kỳ ai | | Chi tiết dịch vụ: các mục phải nhập (`truong`), từ ngữ (`tu`) và thử thách chống lạm dụng (`thu`). `404` không có dịch vụ |
+| `POST /public/dich-vu/:ma/phieu` | Bất kỳ ai; 30 lần/phút theo địa chỉ IP | `{ values, thu: { challenge, nonce } }` | `201` `{ so, maXem, uuTien }`; `maXem` chỉ trao một lần. `400` mục sai (`truong:<mã>`) hoặc `thu-lai`, `409` với mã `trung`, `het-so`, `ngoai-gio` (ngoài giờ mở cửa) hoặc `tu-choi` |
+| `GET /public/phieu/:maXem` | Người giữ mã xem | | Trạng thái số: `so`, `trangThai`, `uuTien`, `truoc` (số người trước), `uocTinhPhut`, `quay` khi được gọi, `buoc` khi quy trình nhiều bước. `404` |
+| `POST /public/phieu/:maXem/huy` | Người giữ mã xem; 30 lần/phút theo địa chỉ IP | | `{ ok: true }`; `409` `da-goi` khi số đã được gọi hoặc đã đóng |
+| `GET /public/man-hinh` | Bất kỳ ai | `?dv=a,b` (mã dịch vụ, tối đa 20) | Màn hình sảnh: `{ goi, capNhat }`, tối đa 5 số mới gọi, chỉ số và quầy. `400` thiếu `dv` |
+| `GET /api/dich-vu/:ma` | Người thuộc nhóm được gửi quy trình đó | | Như `GET /public/dich-vu/:ma` nhưng không có `thu`. `403` không được cấp số |
+| `POST /api/dich-vu/:ma/phieu` | Như trên (máy tại quầy hoặc ki-ốt) | `{ values }` | `201` `{ so, maXem, uuTien }`; `200` `{ so, uuTien, daCo: true }` khi định danh đó đã giữ số. `403`, lỗi mục như trên |
+| `GET /api/hang-cho` | Người đăng nhập | | Hàng của các nhóm mình thuộc: `nhom`, `dangGoi` (số mình đang gọi), `cho` (tối đa 20 số đầu, theo thứ tự gọi) |
+| `POST /api/hang-cho/goi` | Người thuộc nhóm của hàng | `{ quay }` (tối đa 40 ký tự) | `{ task }`: số vừa gọi, hoặc `null` khi hàng trống. Mỗi người một lần gọi tại một thời điểm. `409` `dang-goi` khi còn giữ một số, `409` `thu-lai` khi nhiều quầy gọi cùng lúc |
+| `POST /api/hang-cho/:taskId/goi-lai` | Người đã gọi số đó | | `{ task }` với `goiLai` tăng 1 và giờ gọi mới. `403`, `404` |
+| `POST /api/hang-cho/:taskId/vang` | Người đã gọi số đó | | `{ ok: true }`, kết thúc hồ sơ với kết quả `vang`. `409` `chua-goi-lai` khi chưa gọi lại lần nào, `409` `khong-co-so` với hồ sơ nội bộ |
+| `POST /api/hang-cho/:taskId/tra-ve` | Người đã gọi số đó | | `{ ok: true }`: số trở lại hàng |
+| `POST /api/hang-cho/:taskId/chuyen` | Người đã gọi số đó | `{ nhom }` | `{ ok: true }`: chuyển sang nhóm khác của quy trình. `400` nhóm không được khai báo |
+| `POST /api/hang-cho/:taskId/uu-tien` | Người đã gọi số đó | `{ lyDo }`: `nguoi-cao-tuoi`, `khuyet-tat`, `mang-thai`, `tre-nho` hoặc `khac` | `{ ok: true }`; ghi sổ rồi nâng ưu tiên. `400` lý do ngoài danh sách |
+| `POST /api/hang-cho/:taskId/doi-chieu` | Người đã gọi số đó | `{ so }`: số căn cước quét được | `{ khop }`; chỉ lưu kết quả, không lưu số. `409` `khong-co-so` khi hồ sơ không có định danh |
+
 ## Quản lý quy trình
 
 | Route | Ai được gọi | Vào | Ra, lỗi chính |

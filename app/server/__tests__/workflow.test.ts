@@ -1460,7 +1460,7 @@ test('the catalog derives a new process from its BPMN alone: description, office
     department: 'Phòng Quản trị - Vật tư', starters: ['sinh-vien', 'giang-vien'],
     steps: [{ id: 'qtvtReview', name: 'Phòng Quản trị - Vật tư duyệt', state: 'next' }, { id: 'bgdReview', name: 'Ban Giám đốc duyệt', state: 'maybe' },
       { id: 'issue', name: 'Cấp phiếu mượn phòng', state: 'next' }],
-    document: 'Phiếu xác nhận kết quả xử lý',
+    document: 'Phiếu xác nhận kết quả xử lý', congKhai: null,
   })
   assert.equal('managers' in p, false)
   assert.deepEqual([nameless.key, nameless.name], ['muon-phong-khac', 'muon-phong-khac'])
