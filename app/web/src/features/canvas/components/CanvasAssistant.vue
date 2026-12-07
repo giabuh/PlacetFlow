@@ -11,7 +11,7 @@ import UiDialog from '../../../ui/UiDialog.vue'
 import UiField from '../../../ui/UiField.vue'
 import UiPanel from '../../../ui/UiPanel.vue'
 import NhanAiNgoai from '../../../ui/NhanAiNgoai.vue'
-import { createRun, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.ts'
+import { createRun, handoffOf, PART_LABELS, STATE_LABEL, waitedSeconds, waitingText } from '../model/assistant.ts'
 import type { ProcessSpec, ProposalNote, ProposalPart, ProposedWrite, SuggestResponse } from '../model/types.ts'
 
 type PartState = 'todo' | 'doing' | 'done' | 'failed'
@@ -78,7 +78,7 @@ function handOff() {
   if (!run) return
   clearTimer()
   // The parts stay on the card while the parent places the draft; if that fails, "Mở phần đã có" hands off again.
-  emit('handoff', { spec: run.state.spec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria, ghi: run.state.ghi, ...(run.state.aiNgoai && { aiNgoai: true }) })
+  emit('handoff', handoffOf(run))
 }
 async function go(step: () => Promise<void>) {
   const mine = ++goId

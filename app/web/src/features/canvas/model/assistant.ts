@@ -2,6 +2,7 @@
 // The assistant's flow in the browser, with no Vue (spec §4, §8). The browser drives the three parts so that progress is real,
 // a token refreshes per call, and a failure keeps what came before. `send` is one POST; a test passes a stub.
 import { T, t } from '../../../core/terms.ts'
+import type { HandoffPayload } from '../components/types.ts'
 import type { ProcessSpec, ProposalNote, ProposalPart, ProposedWrite, StorageLike, SuggestResponse } from './types.ts'
 
 export type PartState = 'todo' | 'doing' | 'done' | 'failed'
@@ -55,6 +56,9 @@ export type GoiYRecord = {
   aiCriteria: string[]
   [key: string]: unknown
 }
+
+// What the run hands the canvas: the spec, its notes and what the AI wrote beside it.
+export const handoffOf = (run: Pick<AssistantRun, 'state' | 'allNotes'>): HandoffPayload => ({ spec: run.state.spec as ProcessSpec, notes: run.allNotes(), aiCriteria: run.state.aiCriteria, ghi: run.state.ghi, ...(run.state.aiNgoai && { aiNgoai: true }) })
 
 export const BUSY_RESEND_MS = 10_000
 export const BUSY_LIMIT_MS = 120_000

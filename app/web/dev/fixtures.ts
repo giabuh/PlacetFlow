@@ -40,6 +40,7 @@ export const USERS: Record<string, MockUser> = {
   qtdt: { name: 'Quản trị Đào tạo', preferred_username: 'qt.daotao', realm_access: { roles: ['quan-tri-quy-trinh', 'phong-dao-tao'] } },
   lead: { name: 'Nguyễn Hiệu Trưởng', preferred_username: 'bgd.hieutruong', realm_access: { roles: ['ban-giam-doc'] } },
   tp: { name: 'Phạm Trưởng Phòng', preferred_username: 'tp.hcth', realm_access: { roles: ['nhan-vien', 'tp-hcth'] } },
+  goi: { name: 'Quản trị gói ngành', preferred_username: 'qt.goi', realm_access: { roles: ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh'] } }, // installs a pack
   ht: { sub: 'u-ht', name: 'Vũ Quản Trị', preferred_username: 'qt.hethong', realm_access: { roles: ['quan-tri-he-thong'] } },
 }
 
