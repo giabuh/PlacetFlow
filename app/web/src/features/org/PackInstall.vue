@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Installs a domain pack from files, one step per screen: choose, check, the AI proposes processes and draws each on a small
-     board (cards, nothing written yet), then one install of the organisation and the ticked processes. A failure shows in the
+     board (cards, nothing written yet), then one install of the organisation and the processes left in the list. A failure shows in the
      step it belongs to. The work waits in pack.ts, the first-time passwords in this tab's memory. -->
 <script setup lang="ts">
 import { ref, computed, inject, nextTick, onMounted, onBeforeUnmount } from 'vue'
@@ -19,10 +19,9 @@ import UiButton from '../../ui/UiButton.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import UiTable from '../../ui/UiTable.vue'
 import PackProcessCard from './PackProcessCard.vue'
-import { applyOps } from '../canvas/model/ops.ts'
 import type { CanvasCatalog, CanvasCatalogRole, GraphOp } from '../canvas/model/types.ts'
-import { mergeFiles, hasFile, missingFiles, isInstalled, stepStates, reach, REQUIRED_FILES, kept, keepInBrowser, type PackStepState } from './pack.ts'
-import { cardsOf, runQueue, checkCard, canTick, installAll, type DraftDeps, type PackCard } from './drafts.ts'
+import { mergeFiles, hasFile, missingFiles, stepStates, reach, REQUIRED_FILES, kept, keepInBrowser, type PackStepState } from './pack.ts'
+import { cardsOf, runQueue, editCard, removeCard, restoreCard, blockerOf, installAll, type DraftDeps, type PackCard, type RemovedCard } from './drafts.ts'
 
 defineProps({ busy: String })
 const emit = defineEmits(['installed'])
@@ -43,7 +42,7 @@ const on = computed(() => Math.min(at.value, furthest.value))
 const steps = computed(() => {
   const states = stepStates({ at: on.value, files: files.value, preview: preview.value, result: result.value, suggestion: suggestion.value })
   const done = cards.value.filter((c) => c.status === 'installed').length
-  return stepNames.value.map((name, i) => ({ name, state: states[i], said: i === 3 && done ? `Đã cài ${done}/${ticked.value.length}` : null }))
+  return stepNames.value.map((name, i) => ({ name, state: states[i], said: i === 3 && done ? `Đã cài ${done}/${cards.value.length}` : null }))
 })
 const STEP_CARD: Record<PackStepState, string> = { done: 'border-green-tint bg-green-tint/40', current: 'border-blue bg-blue-tint', bad: 'border-red bg-red-tint', next: 'border-dashed border-smoke bg-canvas' }
 const STEP_MARK: Record<PackStepState, string> = { done: 'bg-green text-canvas', current: 'bg-blue text-canvas', bad: 'bg-red text-canvas', next: 'border border-dashed border-smoke text-fog' }
@@ -58,7 +57,7 @@ const fileRows = computed(() => [
 ].map((r) => ({ ...r, required: REQUIRED_FILES.includes(r.name), chosen: hasFile(files.value, r.name) })))
 const extraFiles = computed(() => files.value.map((f) => f.name).filter((n) => !fileRows.value.some((r) => r.name === n.toLowerCase())))
 const missing = computed(() => missingFiles(files.value))
-const installed = computed(() => isInstalled(preview.value, result.value))
+const already = computed(() => Boolean(preview.value?.units.length && preview.value.units.every((u) => u.status === 'update')))
 
 const unitColumns = computed(() => [
   { key: 'ten', label: capitalize(t('donVi')), primary: true },
@@ -106,19 +105,37 @@ const summary = computed(() => {
   const p = preview.value
   return p ? `${p.units.length} ${t('donVi')}, ${p.people.length} người, ${p.budgets.length} định mức, ${p.processes.length} ${t('quyTrinh')}` : ''
 })
-const ticked = computed(() => cards.value.filter((c) => c.ticked))
-const installedCount = computed(() => ticked.value.filter((c) => c.status === 'installed').length)
+const installedCount = computed(() => cards.value.filter((c) => c.status === 'installed').length)
 // The AI's catalog plus the groups the pack will create, so a card names them and Sửa offers them to start a process.
 const cardCatalog = computed((): CanvasCatalog & { roles: CanvasCatalogRole[] } => {
   const have = catalog.value?.roles ?? []
   return { ...(catalog.value as CanvasCatalog | null), roles: [...have, ...(preview.value?.roles ?? []).filter((r) => !have.some((x) => x.ma === r.ma))] }
 })
 const TONE: Record<string, Tone> = { installed: 'good', 'install-failed': 'bad' }
+// Step 3's review list: which card the detail pane shows (not kept), and how each state reads as a badge.
+const selected = ref(0)
+const current = computed(() => cards.value[Math.min(selected.value, cards.value.length - 1)])
+const currentAt = computed(() => cards.value.indexOf(current.value))
+const blocker = computed(() => blockerOf(cards.value))
+const BLOCK_SAID: Record<string, string> = {
+  errors: 'có lỗi: bấm Sửa hoặc xóa', exists: `trùng với ${t('quyTrinh')} đã có: sửa hoặc xóa`,
+  failed: 'vẽ không được: bấm Vẽ lại hoặc xóa', drawing: 'đang vẽ',
+}
+const blockSaid = computed(() => (blocker.value ? `Còn ${blocker.value.count} ${t('quyTrinh')} ${BLOCK_SAID[blocker.value.kind]}` : ''))
+const removed = ref<RemovedCard | null>(null) // the last removal, for Hoàn tác; not kept
+const nameOf = (c: PackCard) => c.graph?.process.name || c.proposal.ten
+const drawingCount = computed(() => cards.value.filter((c) => ['queued', 'drawing', 'waiting'].includes(c.status)).length)
+const LIST_BADGE: Record<string, { tone: Tone; text: string }> = {
+  queued: { tone: 'wait', text: 'Chờ lượt' }, drawing: { tone: 'wait', text: 'Đang vẽ' }, waiting: { tone: 'wait', text: 'AI nghỉ' },
+  ready: { tone: 'good', text: 'Sẵn sàng' }, errors: { tone: 'bad', text: 'Có lỗi' }, failed: { tone: 'bad', text: 'Vẽ không được' },
+  exists: { tone: 'neutral', text: 'Đã có' }, installed: { tone: 'good', text: 'Đã cài' }, 'install-failed': { tone: 'bad', text: 'Chưa cài được' },
+}
 
 // Each step is its own screen, so moving brings the step bar back into view.
 async function go(i: number) {
   if (i < 0 || i > furthest.value) return
   at.value = i
+  removed.value = null
   if (i === 2) enter()
   await nextTick()
   top.value?.scrollIntoView?.({ block: 'nearest' })
@@ -190,6 +207,7 @@ const askAi = async () => {
     asking.value = true
     suggestion.value = null
     cards.value = []
+    removed.value = null
     try {
       suggestion.value = await api<GoiDeXuatResponse>('/admin/goi/de-xuat', { method: 'POST', body: { files: files.value } })
       cards.value = cardsOf(suggestion.value)
@@ -199,19 +217,27 @@ const askAi = async () => {
   })
   startQueue()
 }
-const onTick = (c: PackCard, on: boolean) => { c.ticked = on && canTick(c) }
+function onRemove(c: PackCard) {
+  const gone = removeCard(cards, c)
+  if (!gone) return
+  removed.value = gone
+  selected.value = Math.min(selected.value, Math.max(cards.value.length - 1, 0))
+}
+function onUndo() {
+  if (!removed.value) return
+  const mid = restoreCard(cards, removed.value)
+  removed.value = null
+  if (mid) startQueue()
+}
 async function onEdit(c: PackCard, ops: GraphOp[]) {
   try {
-    c.graph = applyOps(c.graph!, ops)
+    await editCard(c, ops, deps())
   } catch (e) {
     toast({ title: (e as Error).message })
-    return
   }
-  c.edited = true
-  await checkCard(c, deps())
 }
 function onRedraw(c: PackCard, moTaVe: string) {
-  Object.assign(c, { proposal: { ...c.proposal, moTaVe }, status: 'queued', ticked: false, edited: false, input: undefined, graph: undefined, findings: undefined, message: undefined })
+  Object.assign(c, { proposal: { ...c.proposal, moTaVe }, status: 'queued', edited: false, input: undefined, graph: undefined, findings: undefined, message: undefined })
   startQueue()
 }
 // A card that did not install: the canvas draws it again from the AI's description, now that the groups exist. Edits do not go along.
@@ -345,17 +371,37 @@ function saveAccounts() {
 
     <!-- Step 3: the AI suggests and draws; cards only, nothing is written yet. -->
     <UiPanel v-if="on === 2" id="pack-step-3" :title="`Bước 3. AI đề xuất và vẽ ${t('quyTrinh')}`"
-      :description="`Chọn ${t('quyTrinh')} muốn cài. AI không nhận họ tên, email; chưa ghi gì vào hệ thống.`">
+      :description="`Các ${t('quyTrinh')} trong danh sách sẽ được cài. Không cần cái nào thì xóa. AI không nhận họ tên, email; chưa ghi gì vào hệ thống.`">
       <template #actions>
         <UiButton id="pack-ai" :variant="suggestion ? 'secondary' : 'primary'" :disabled="!!busy || asking || !(preview as GoiPreviewResponse).ok" @click="askAi">{{ asking ? 'AI đang đọc, khoảng 15 giây…' : suggestion ? '✦ Đề xuất lại' : `✦ AI đề xuất ${t('quyTrinh')}` }}</UiButton>
       </template>
       <div class="flex flex-col gap-4">
         <UiAlert v-if="failure?.step === 3" tone="error">{{ failure.message }}</UiAlert>
         <p v-if="!suggestion && !hasFile(files, 'mo-ta.txt')" class="text-small text-amber">Chưa có mo-ta.txt nên AI chỉ dựa vào {{ t('phongBan') }} và chức vụ.</p>
-        <p v-if="suggestion && !cards.length" class="text-steel">AI chưa đề xuất {{ t('quyTrinh') }} nào.</p>
-        <div v-if="cards.length" class="grid gap-3 md:grid-cols-2">
-          <PackProcessCard v-for="c in cards" :key="c.proposal.ten" :card="c" :catalog="cardCatalog" :user-roles="userRoles" :busy="busy"
-            @tick="onTick(c, $event)" @edit="onEdit(c, $event)" @redraw="onRedraw(c, $event)" />
+        <p v-if="suggestion && !suggestion.processes.length" class="text-steel">AI chưa đề xuất {{ t('quyTrinh') }} nào.</p>
+        <p v-else-if="suggestion && !cards.length" class="text-steel">Đã xóa hết {{ t('quyTrinh') }} trong danh sách: bước 4 chỉ cài tổ chức.</p>
+        <p v-if="removed" class="flex flex-wrap items-center gap-x-2 text-small text-steel" role="status">
+          <span class="wrap-anywhere">Đã xóa “{{ nameOf(removed.card) }}”</span>
+          <UiButton variant="link" :disabled="!!busy" :aria-label="`Hoàn tác xóa ${nameOf(removed.card)}`" @click="onUndo">Hoàn tác</UiButton>
+        </p>
+        <div v-if="cards.length" class="grid gap-4 lg:grid-cols-list-detail">
+          <div class="flex min-w-0 flex-col gap-2 lg:sticky lg:top-20 lg:self-start">
+            <p class="text-small font-medium text-steel" role="status">{{ cards.length }} {{ t('quyTrinh') }} sẽ được cài<template v-if="drawingCount"> · {{ drawingCount }} đang vẽ</template></p>
+            <ul class="flex flex-col gap-1.5">
+              <li v-for="(c, i) in cards" :key="c.proposal.ten" class="flex items-start gap-2 rounded-card border p-2.5"
+                :class="i === currentAt ? 'border-blue bg-blue-tint' : 'border-ash bg-canvas'">
+                <button type="button" class="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-1 text-left" :aria-current="i === currentAt ? 'true' : undefined" @click="selected = i">
+                  <span class="font-medium wrap-anywhere">{{ c.graph?.process.name || c.proposal.ten }}</span>
+                  <UiBadge :tone="LIST_BADGE[c.status].tone">{{ LIST_BADGE[c.status].text }}</UiBadge>
+                  <span v-if="c.status === 'errors' || c.status === 'exists'" class="text-small text-amber">Bấm Sửa hoặc xóa</span>
+                </button>
+                <button v-if="c.status !== 'installed'" type="button" class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-button text-heading leading-none text-steel enabled:hover:bg-paper enabled:hover:text-red disabled:cursor-not-allowed disabled:opacity-50"
+                  :disabled="!!busy" :aria-label="`Xóa ${nameOf(c)} khỏi danh sách`" @click="onRemove(c)"><span aria-hidden="true">×</span></button>
+              </li>
+            </ul>
+          </div>
+          <PackProcessCard v-if="current" :key="current.proposal.ten" :card="current" :index="currentAt" :catalog="cardCatalog" :user-roles="userRoles" :busy="busy"
+            @edit="onEdit(current, $event)" @redraw="onRedraw(current, $event)" />
         </div>
         <details v-if="suggestion?.notes.length" class="text-small">
           <summary class="cursor-pointer text-steel">Nhận xét của AI</summary>
@@ -364,11 +410,12 @@ function saveAccounts() {
       </div>
       <template #footer>
         <UiButton id="pack-back-3" :disabled="!!busy" @click="go(1)">← Quay lại</UiButton>
-        <UiButton id="pack-next-3" variant="primary" :disabled="!!busy" @click="go(3)">Tiếp theo: xem lại và cài →</UiButton>
+        <span v-if="blocker" id="pack-block-3" class="min-w-0 text-small text-amber wrap-anywhere" role="status">{{ blockSaid }}</span>
+        <UiButton id="pack-next-3" variant="primary" :disabled="!!busy || !!blocker" @click="go(3)">Tiếp theo: xem lại và cài →</UiButton>
       </template>
     </UiPanel>
 
-    <!-- Step 4: a summary of what changes, then one install: the organisation, then each ticked process. -->
+    <!-- Step 4: a summary of what changes, then one install: the organisation, then every process in the list. -->
     <template v-if="on === 3">
       <UiPanel id="pack-step-4" title="Bước 4. Xem lại và cài" :description="result?.ok ? 'Đã ghi vào hệ thống. Cài lại nhiều lần vẫn an toàn.' : 'Đây là những gì sẽ thay đổi. Người đã có được cập nhật và giữ vai trò cũ; không xóa gì. Cài lại nhiều lần vẫn an toàn.'">
         <div class="flex flex-col gap-4">
@@ -381,12 +428,13 @@ function saveAccounts() {
             <UiStatCard label="Nhân sự" :value="(preview as GoiPreviewResponse).people.length" :note="noteOf((preview as GoiPreviewResponse).people)" />
             <UiStatCard label="Định mức" :value="(preview as GoiPreviewResponse).budgets.length" note="cho năm nay" />
             <UiStatCard :label="capitalize(t('quyTrinh'))" :value="(preview as GoiPreviewResponse).processes.length" :note="(preview as GoiPreviewResponse).processes.length ? noteOf((preview as GoiPreviewResponse).processes) : 'AI đề xuất ở bước 3'" />
-            <UiStatCard :label="`${capitalize(t('quyTrinh'))} đã chọn`" :value="ticked.length" :note="ticked.map((c) => c.graph?.process.name || c.proposal.ten).join(', ') || 'Không chọn cũng được'" />
+            <UiStatCard :label="`${capitalize(t('quyTrinh'))} sẽ cài`" :value="cards.length" :note="cards.map(nameOf).join(', ') || `Không có ${t('quyTrinh')} nào: chỉ cài tổ chức`" />
           </div>
+          <p v-if="already && !result" class="text-small text-steel">Tổ chức này đã có trong hệ thống. Bấm Cài vào hệ thống để cập nhật theo tệp; không tạo trùng, không xóa gì.</p>
           <p v-if="(preview as GoiPreviewResponse).warnings.length" class="text-small text-amber">Còn {{ (preview as GoiPreviewResponse).warnings.length }} điều nên xem lại ở bước 2, không chặn việc cài.</p>
           <UiAlert v-if="failure?.step === 4" tone="error">{{ failure.message }}</UiAlert>
-          <ul v-if="ticked.length" class="flex flex-col gap-2">
-            <li v-for="c in ticked" :key="c.proposal.ten" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <ul v-if="cards.length" class="flex flex-col gap-2">
+            <li v-for="c in cards" :key="c.proposal.ten" class="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span class="min-w-0 font-medium wrap-anywhere">{{ c.graph?.process.name || c.proposal.ten }}</span>
               <UiBadge :tone="TONE[c.status] ?? 'neutral'">{{ c.status === 'installed' ? 'Đã cài' : c.status === 'install-failed' ? 'Chưa cài được' : 'Chờ cài' }}</UiBadge>
               <UiButton v-if="c.status === 'installed'" variant="link" :aria-label="`Mở ${c.proposal.ten} trên khung vẽ`" @click="navigate('canvasOpen', { key: c.key })">Mở trên khung vẽ</UiButton>
@@ -400,12 +448,12 @@ function saveAccounts() {
             <ul class="flex flex-col gap-1.5">
               <li v-for="d in result.done" :key="d" class="flex items-start gap-2"><span class="text-green" aria-hidden="true">✓</span><span class="min-w-0 wrap-anywhere">{{ d }}</span></li>
             </ul>
-            <p v-if="result.ok" class="font-medium" role="status">Đã cài tổ chức và {{ installedCount }}/{{ ticked.length }} {{ t('quyTrinh') }}.<span v-if="stopped" class="font-normal text-amber"> Hệ thống giới hạn số lần cài; bấm Cài lại sau một phút.</span></p>
+            <p v-if="result.ok" class="font-medium" role="status">Đã cài tổ chức và {{ installedCount }}/{{ cards.length }} {{ t('quyTrinh') }}.<span v-if="stopped" class="font-normal text-amber"> Hệ thống giới hạn số lần cài; bấm Cài lại sau một phút.</span></p>
           </template>
         </div>
         <template #footer>
           <UiButton id="pack-back-4" :disabled="!!busy" @click="go(2)">← Quay lại</UiButton>
-          <UiButton id="pack-install" :variant="installed ? 'secondary' : 'primary'" :disabled="!!busy || !(preview as GoiPreviewResponse).ok" @click="install">{{ result || installed ? 'Cài lại' : 'Cài vào hệ thống' }}</UiButton>
+          <UiButton id="pack-install" :variant="result?.ok ? 'secondary' : 'primary'" :disabled="!!busy || !(preview as GoiPreviewResponse).ok" @click="install">{{ result ? 'Cài lại' : 'Cài vào hệ thống' }}</UiButton>
         </template>
       </UiPanel>
 

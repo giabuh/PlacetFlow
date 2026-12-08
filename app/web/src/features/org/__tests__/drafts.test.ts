@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { ref } from 'vue'
 import type { GoiInstallResponse } from '../../../../../server/goi/types.ts'
 import type { RoleRow } from '../../../../../server/org/types.ts'
-import { cardsOf, drawCard, runQueue, checkCard, canTick, installAll, type DraftDeps, type PackCard } from '../drafts.ts'
+import { cardsOf, drawCard, runQueue, checkCard, editCard, removeCard, restoreCard, blockerOf, installAll, type DraftDeps, type PackCard } from '../drafts.ts'
 import { newGraph } from '../../canvas/model/blocks.ts'
 
 type Body = Record<string, any> // any: a request body is whatever the route was sent; each test reads its own fields
@@ -29,11 +29,11 @@ const happy = (check: (b: Body) => unknown = () => ({ findings: [], replaces: nu
   '/admin/canvas/check': check,
 })
 const deps = (api: DraftDeps['api'], more: Partial<DraftDeps> = {}): DraftDeps => ({ api, pendingRoles: PENDING, userRoles: ['hanh-chinh'], catalogRoles: [{ ma: 'hanh-chinh', ten: 'Hành chính', phong_ban: 'hc' }], wait: async () => {}, ...more })
-const card = (ten = 'A', status: PackCard['status'] = 'queued'): PackCard => ({ proposal: { ten, lyDo: '', nguoiDuyet: '', moTaVe: `mô tả ${ten} đủ dài` }, status, ticked: false, edited: false })
+const card = (ten = 'A', status: PackCard['status'] = 'queued'): PackCard => ({ proposal: { ten, lyDo: '', nguoiDuyet: '', moTaVe: `mô tả ${ten} đủ dài` }, status, edited: false })
 
-test('cardsOf queues every suggestion, unticked', () => {
+test('cardsOf queues every suggestion', () => {
   const cards = cardsOf({ processes: [card().proposal], notes: [] })
-  assert.deepEqual(cards.map((c) => [c.status, c.ticked]), [['queued', false]])
+  assert.deepEqual(cards.map((c) => c.status), ['queued'])
 })
 
 test('drawCard sends pendingRoles to suggest and check, fills the manager, and a clean check is ready', async () => {
@@ -41,7 +41,6 @@ test('drawCard sends pendingRoles to suggest and check, fills the manager, and a
   const c = card()
   await drawCard(c, deps(api))
   assert.equal(c.status, 'ready')
-  assert.ok(canTick(c))
   for (const x of calls.filter((x) => x.path === '/admin/builder/suggest')) assert.deepEqual(x.body.pendingRoles, PENDING)
   assert.deepEqual(calls.map((x) => x.path).slice(-2), ['/admin/canvas/from-spec', '/admin/canvas/check'])
   const check = calls.at(-1)!.body
@@ -50,10 +49,20 @@ test('drawCard sends pendingRoles to suggest and check, fills the manager, and a
   assert.equal(calls.find((x) => x.path === '/admin/canvas/from-spec')!.body.spec.name, 'A')
 })
 
+test('drawCard: the AI never chooses who may send, so an empty choice becomes everyone; a choice already there stays', async () => {
+  const withStarters = (starters: string[] | null) => ({ ...happy(), '/admin/canvas/from-spec': () => { const g = graphOf(); return { graph: { ...g, process: { ...g.process, starters } } } } })
+  const open = card()
+  await drawCard(open, deps(fake(withStarters([])).api))
+  assert.equal(open.graph!.process.starters, null)
+  const some = card()
+  await drawCard(some, deps(fake(withStarters(['kinh-doanh'])).api))
+  assert.deepEqual(some.graph!.process.starters, ['kinh-doanh'])
+})
+
 test('drawCard: error findings, an existing process and a thrown error each have their status', async () => {
   const err = { severity: 'error', code: 'x', message: 'Thiếu nhóm' }
   const a = card(); await drawCard(a, deps(fake(happy(() => ({ findings: [err], replaces: null }))).api))
-  assert.equal(a.status, 'errors'); assert.equal(a.findings!.length, 1); assert.equal(canTick(a), false)
+  assert.equal(a.status, 'errors'); assert.equal(a.findings!.length, 1)
   const b = card(); await drawCard(b, deps(fake(happy(() => ({ findings: [], replaces: { version: 1, running: 0 } }))).api))
   assert.equal(b.status, 'exists')
   const c = card(); await drawCard(c, deps(fake(happy(() => ({ findings: [{ ...err, code: 'key-taken' }], replaces: null }))).api))
@@ -88,13 +97,20 @@ test('runQueue draws in order, skips drawn cards, and stops when not alive', asy
   assert.deepEqual(more.value.map((c) => c.status), ['ready', 'queued'])
 })
 
-test('checkCard re-checks after an edit and unticks a card that is no longer ready', async () => {
-  const c = { ...card(), status: 'ready' as const, ticked: true, graph: graphOf(), edited: true }
+test('checkCard re-checks after an edit and a card that is no longer clean has errors', async () => {
+  const c = { ...card(), status: 'ready' as const, graph: graphOf(), edited: true }
   await checkCard(c, deps(fake({ '/admin/canvas/check': () => ({ findings: [{ severity: 'error', code: 'x', message: 'm' }], replaces: null }) }).api))
-  assert.deepEqual([c.status, c.ticked], ['errors', false])
+  assert.equal(c.status, 'errors')
 })
 
-const ticked = (ten: string) => ({ ...card(ten, 'ready'), ticked: true, graph: graphOf() })
+test('editCard applies the edit to a card held by Vue, marks it edited and checks it again', async () => {
+  const c = ref([{ ...card(), status: 'errors' as const, graph: graphOf() }]).value[0] // reactive, as the page holds it
+  const id = c.graph!.nodes[0].id
+  await editCard(c, [{ op: 'setProps', id, path: 'props.groups', value: ['hanh-chinh'] }], deps(fake({ '/admin/canvas/check': () => ({ findings: [], replaces: null }) }).api))
+  assert.deepEqual([(c.graph!.nodes[0].props as { groups?: string[] }).groups, c.edited, c.status], [['hanh-chinh'], true, 'ready'])
+})
+
+const ready = (ten: string) => ({ ...card(ten, 'ready'), graph: graphOf() })
 const files = [{ name: 'don-vi.csv', content: '' }]
 const installHandlers = (extra: Record<string, (b: Body, n: number) => unknown> = {}) => ({
   '/admin/goi/cai': () => ({ ok: true, done: [], accounts: [] }),
@@ -103,32 +119,32 @@ const installHandlers = (extra: Record<string, (b: Body, n: number) => unknown> 
   ...extra,
 })
 
-test('installAll installs the org first, then deploys only the ticked cards', async () => {
+test('installAll installs the org first, then deploys every card left in the list', async () => {
   const { api, calls } = fake(installHandlers())
-  const cards = ref([ticked('A'), card('B', 'ready'), ticked('C')])
+  const cards = ref([ready('A'), ready('B'), ready('C')])
   const result = ref<GoiInstallResponse | null>(null)
-  assert.deepEqual(await installAll({ api, files }, { result, cards }), { installed: 2, total: 2, stopped: false })
+  assert.deepEqual(await installAll({ api, files }, { result, cards }), { installed: 3, total: 3, stopped: false })
   assert.equal(calls[0].path, '/admin/goi/cai')
   assert.deepEqual(calls[0].body, { files })
-  assert.deepEqual(cards.value.map((c) => c.status), ['installed', 'ready', 'installed'])
+  assert.deepEqual(cards.value.map((c) => c.status), ['installed', 'installed', 'installed'])
   assert.equal(cards.value[0].key, 'k')
-  assert.equal(calls.filter((c) => c.path === '/admin/canvas/deploy').length, 2)
+  assert.equal(calls.filter((c) => c.path === '/admin/canvas/deploy').length, 3)
   for (const c of calls.filter((c) => c.path === '/admin/canvas/check')) assert.equal('pendingRoles' in c.body, false)
   assert.equal(calls.filter((c) => c.path === '/admin/canvas/deploy')[0].body.baseVersion, null)
 })
 
 test('installAll: a failed org install deploys nothing, an installed org is not installed again', async () => {
   const bad = fake(installHandlers({ '/admin/goi/cai': () => ({ ok: false, done: [], accounts: [] }) }))
-  const a = ref([ticked('A')])
+  const a = ref([ready('A')])
   assert.equal((await installAll({ api: bad.api, files }, { result: ref<GoiInstallResponse | null>(null), cards: a })).installed, 0)
   assert.deepEqual(bad.calls.map((c) => c.path), ['/admin/goi/cai'])
   const good = fake(installHandlers())
-  await installAll({ api: good.api, files }, { result: ref<GoiInstallResponse | null>({ ok: true, done: [], accounts: [] }), cards: ref([ticked('A')]) })
+  await installAll({ api: good.api, files }, { result: ref<GoiInstallResponse | null>({ ok: true, done: [], accounts: [] }), cards: ref([ready('A')]) })
   assert.equal(good.calls.some((c) => c.path === '/admin/goi/cai'), false)
 })
 
 test('installAll: check errors, a 409 and a 429 are told per card; a 429 stops the rest', async () => {
-  const c1 = ticked('A'); const c2 = ticked('B'); const c3 = ticked('C'); const c4 = ticked('D')
+  const c1 = ready('A'); const c2 = ready('B'); const c3 = ready('C'); const c4 = ready('D')
   const { api } = fake(installHandlers({
     '/admin/canvas/check': (b: Body, n: number) => ({ findings: n === 1 ? [{ severity: 'error', message: 'Thiếu nhóm' }] : [] }),
     '/admin/canvas/deploy': (_b: Body, n: number) => { throw n === 1 ? http(409, 'trùng') : http(429, 'bận') },
@@ -142,8 +158,59 @@ test('installAll: check errors, a 409 and a 429 are told per card; a 429 stops t
 
 test('an installed card is left as it is by checkCard and drawCard', async () => {
   const { api, calls } = fake(happy())
-  const c = card('A', 'installed'); c.ticked = true; c.key = 'a'
+  const c = card('A', 'installed'); c.key = 'a'
   await checkCard(c, deps(api))
   await drawCard(c, deps(api))
-  assert.deepEqual([c.status, c.ticked, c.key, calls.length], ['installed', true, 'a', 0])
+  assert.deepEqual([c.status, c.key, calls.length], ['installed', 'a', 0])
+})
+
+test('removeCard drops the card from the list and from the install; restoreCard puts it back at its place with its state', async () => {
+  const [a, b, c] = [ready('A'), ready('B'), ready('C')]; b.edited = true
+  const cards = ref([a, b, c])
+  const gone = removeCard(cards, cards.value[1])!
+  assert.deepEqual([gone.index, cards.value.map((x) => x.proposal.ten)], [1, ['A', 'C']])
+  const { api, calls } = fake(installHandlers())
+  await installAll({ api, files }, { result: ref<GoiInstallResponse | null>(null), cards })
+  assert.equal(calls.filter((x) => x.path === '/admin/canvas/deploy').length, 2)
+  assert.equal(b.status, 'ready')
+  assert.equal(restoreCard(cards, gone), false)
+  assert.deepEqual(cards.value.map((x) => x.proposal.ten), ['A', 'B', 'C'])
+  assert.deepEqual([cards.value[1].edited, cards.value[1].status], [true, 'ready'])
+  assert.equal(removeCard(cards, cards.value[0]) && removeCard(cards, card('Z', 'installed')), null)
+})
+
+test('an installed card cannot be removed', () => {
+  const cards = ref([card('A', 'installed')])
+  assert.equal(removeCard(cards, cards.value[0]), null)
+  assert.equal(cards.value.length, 1)
+})
+
+test('blockerOf: Next waits for every remaining card to be installable, naming the first problem', () => {
+  const list = (...s: PackCard['status'][]) => s.map((x, i) => card(String(i), x))
+  assert.equal(blockerOf(list('ready', 'installed', 'install-failed')), null)
+  assert.equal(blockerOf([]), null)
+  assert.deepEqual(blockerOf(list('ready', 'errors', 'errors')), { kind: 'errors', count: 2 })
+  assert.deepEqual(blockerOf(list('exists', 'drawing')), { kind: 'exists', count: 1 })
+  assert.deepEqual(blockerOf(list('queued', 'waiting', 'ready')), { kind: 'drawing', count: 2 })
+  assert.deepEqual(blockerOf(list('failed')), { kind: 'failed', count: 1 })
+})
+
+test('removing a card while it is drawn does not break the queue; undo of a mid-draw card re-queues it', async () => {
+  const cards = ref([card('A'), card('B'), card('C')])
+  let gone: ReturnType<typeof removeCard> = null
+  const { api } = fake(happy(() => ({ findings: [], replaces: null })))
+  const slow: DraftDeps['api'] = async (path, opts) => {
+    if (path === '/admin/builder/suggest' && !gone) gone = removeCard(cards, cards.value[0]) // B is removed while A is in flight
+    return api(path, opts)
+  }
+  await runQueue(cards, deps(slow), () => true)
+  assert.deepEqual(cards.value.map((c) => [c.proposal.ten, c.status]), [['B', 'ready'], ['C', 'ready']])
+  assert.equal(gone!.card.proposal.ten, 'A')
+  assert.equal(gone!.card.status, 'ready') // its result landed on the removed card only
+  const mid = removeCard(cards, Object.assign(card('D', 'drawing'), {}))
+  assert.equal(mid, null)
+  cards.value.push(card('E', 'drawing'))
+  const e = removeCard(cards, cards.value[2])!
+  assert.equal(restoreCard(cards, e), true)
+  assert.equal(cards.value[2].status, 'queued')
 })

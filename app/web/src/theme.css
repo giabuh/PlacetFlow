@@ -296,6 +296,11 @@ main > [data-theme-legacy] {
   grid-template-columns: auto 1fr;
 }
 
+/* A review list beside the detail of the chosen row (step 3 of the pack screen). */
+@utility grid-cols-list-detail {
+  grid-template-columns: 18rem minmax(0, 1fr);
+}
+
 /* A dialog never outgrows the screen; its body scrolls inside it. */
 @utility max-h-dialog {
   max-height: calc(100dvh - 2rem);

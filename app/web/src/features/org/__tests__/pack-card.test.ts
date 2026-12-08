@@ -8,45 +8,46 @@ import type { PackCard } from '../drafts.ts'
 const catalog = { roles: [{ ma: 'hanh-chinh', ten: 'Hành chính' }], sources: [] }
 const card = (status: PackCard['status'], more: Partial<PackCard> = {}): PackCard => ({
   proposal: { ten: 'Đề nghị mua sắm', lyDo: 'Vì ai cũng cần mua đồ', nguoiDuyet: 'Trưởng phòng', moTaVe: 'mô tả dài đủ dùng' },
-  status, ticked: false, edited: false, ...(status === 'ready' || status === 'errors' ? { graph: newGraph({ managers: ['hanh-chinh'] }) } : {}), ...more,
+  status, edited: false, ...(status === 'ready' || status === 'errors' || status === 'installed' ? { graph: newGraph({ managers: ['hanh-chinh'] }) } : {}), ...more,
 })
 const render = (c: PackCard) => renderSfc('features/org/PackProcessCard.vue', { card: c, catalog, userRoles: ['hanh-chinh'], busy: '' })
-const checkbox = (html: string) => html.match(/<input[^>]*type="checkbox"[^>]*>/)?.[0] ?? ''
+const button = (html: string, name: string) => html.match(new RegExp('<button[^>]*aria-label="' + name + ' [^>]*>'))?.[0] ?? ''
+const off = (tag: string) => /\sdisabled[="\s>]/.test(tag)
 
-test('a ready card shows a checkbox, the name, its status and two actions; the reason waits behind Chi tiết', async () => {
+test('the detail pane shows the name, the reason and the approver plainly, with Sửa and Vẽ lại and no checkbox', async () => {
   const html = await render(card('ready'))
-  assert.ok(checkbox(html) && !/disabled/.test(checkbox(html)))
   assert.match(html, /Đề nghị mua sắm/)
-  assert.match(html, /✓ Sẵn sàng/)
-  assert.match(html, />Sửa</)
-  assert.match(html, />Vẽ lại</)
-  assert.match(html, /Chi tiết/)
-  assert.doesNotMatch(html, /Vì ai cũng cần mua đồ|Trưởng phòng/)
+  assert.match(html, /Vì ai cũng cần mua đồ/)
+  assert.match(html, /Trưởng phòng/)
+  assert.match(html, /✓ Sẵn sàng để cài/)
+  assert.doesNotMatch(html, /type="checkbox"|Chi tiết/)
+  for (const name of ['Sửa', 'Vẽ lại']) assert.ok(button(html, name) && !off(button(html, name)), name)
+  assert.match(button(html, 'Sửa'), /aria-expanded="false"/)
 })
 
-test('an errors card has the checkbox disabled and counts its errors', async () => {
+test('an errors card lists each error, tells the person to press Sửa, and keeps warnings apart', async () => {
   const html = await render(card('errors', { findings: [{ severity: 'error', code: 'x', message: 'Thiếu nhóm' }, { severity: 'warning', code: 'y', message: 'Nên xem' }] as PackCard['findings'] }))
-  assert.match(checkbox(html), /disabled/)
-  assert.match(html, /⚠ 1 lỗi/)
+  assert.match(html, /1 lỗi cần sửa/)
+  assert.match(html, /Thiếu nhóm/)
+  assert.match(html, /Bấm Sửa/)
+  assert.match(html, /Nên xem/)
 })
 
-test('a drawing card says so and cannot be ticked; an existing process is explained', async () => {
+test('a drawing card shows a placeholder and cannot be edited or redrawn; an existing process is explained', async () => {
   const drawing = await render(card('drawing'))
   assert.match(drawing, /Đang vẽ…/)
-  assert.match(checkbox(drawing), /disabled/)
-  const exists = await render(card('exists'))
-  assert.match(exists, /Đã có quy trình này/)
-  assert.match(checkbox(exists), /disabled/)
+  for (const name of ['Sửa', 'Vẽ lại']) assert.ok(off(button(drawing, name)), name)
+  assert.match(await render(card('exists')), /Đã có quy trình này trong hệ thống/)
 })
 
-test('an installed card cannot be edited, redrawn or ticked again', async () => {
-  const html = await render(card('installed', { ticked: true, graph: newGraph({ managers: ['hanh-chinh'] }) }))
+test('a failed card shows its message and points to Vẽ lại', async () => {
+  const html = await render(card('failed', { message: 'AI chưa vẽ xong' }))
+  assert.match(html, /AI chưa vẽ xong/)
+  assert.match(html, /Bấm Vẽ lại/)
+})
+
+test('an installed card cannot be edited or redrawn', async () => {
+  const html = await render(card('installed'))
   assert.match(html, /✓ Đã cài/)
-  assert.match(checkbox(html), /disabled/)
-  for (const name of ['Sửa', 'Vẽ lại']) assert.match(html.match(new RegExp(`<button[^>]*>\\s*${name}\\s*<`))?.[0] ?? '', /disabled/, name)
-})
-
-test('a ticked card that did not install can still be unticked; an unticked one cannot be ticked', async () => {
-  assert.doesNotMatch(checkbox(await render(card('install-failed', { ticked: true }))), /disabled/)
-  assert.match(checkbox(await render(card('install-failed'))), /disabled/)
+  for (const name of ['Sửa', 'Vẽ lại']) assert.ok(off(button(html, name)), name)
 })

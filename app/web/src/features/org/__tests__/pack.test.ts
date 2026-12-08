@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mergeFiles, missingFiles, isInstalled, stepStates, reach } from '../pack.ts'
+import { mergeFiles, missingFiles, stepStates, reach } from '../pack.ts'
 
 const f = (name: string, content = '') => ({ name, content })
 const both = [f('don-vi.csv'), f('nhan-vien.csv')]
@@ -14,12 +14,11 @@ test('picking again adds files, and the same name replaces the old one whatever 
   assert.deepEqual(missingFiles([f('mo-ta.txt')]), ['don-vi.csv', 'nhan-vien.csv'])
 })
 
-test('a process can be drawn once the units exist, also when the files are picked again after an install', () => {
-  assert.equal(isInstalled(null, null), false)
-  assert.equal(isInstalled({ units: [{ status: 'new' }, { status: 'update' }] }, null), false)
-  assert.equal(isInstalled({ units: [{ status: 'update' }] }, null), true)
-  assert.equal(isInstalled({ units: [{ status: 'new' }] }, { ok: true }), true)
-  assert.equal(isInstalled({ units: [{ status: 'new' }] }, { ok: false }), false)
+test('step 4 is not done before this install ran, even when the organisation is already in the system', () => {
+  const both = [{ name: 'don-vi.csv', content: '' }, { name: 'nhan-vien.csv', content: '' }]
+  const again = { files: both, preview: { ok: true, units: [{ status: 'update' }] }, suggestion: {} }
+  assert.deepEqual(stepStates({ at: 2, ...again }).slice(3), ['next'])
+  assert.deepEqual(stepStates({ at: 2, ...again, result: { ok: true } }).slice(3), ['done'])
 })
 
 test('the steps say how far the person has come and where the errors are; step 3 opens on a clean check', () => {
@@ -39,7 +38,7 @@ test('the steps say how far the person has come and where the errors are; step 3
 const screenText = () => readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
 const bodyOf = (src: string, from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)))
 
-test('the steps run: files, check, AI drafts, then one install of the organisation and the ticked processes', () => {
+test('the steps run: files, check, AI drafts, then one install of the organisation and the processes left in the list', () => {
   const screen = screenText()
   assert.ok(screen.includes("['Chọn tệp', 'Kiểm tra dữ liệu', `AI đề xuất và vẽ ${t('quyTrinh')}`, 'Xem lại và cài']"))
   const step4 = screen.slice(screen.indexOf('v-if="on === 3"'))
@@ -52,7 +51,13 @@ test('the steps run: files, check, AI drafts, then one install of the organisati
 
 test('step 3 shows cards only; the one hand-off to the canvas is for a card that failed to install', () => {
   const screen = screenText()
-  assert.match(screen, /<PackProcessCard v-for="c in cards"/)
+  assert.match(screen, /<PackProcessCard v-if="current" :key="current\.proposal\.ten"/)
+  assert.match(screen, /lg:grid-cols-list-detail/)
+  assert.doesNotMatch(screen, /ticked|type="checkbox"|canTick|tickLocked/)
+  assert.match(screen, /:aria-label="`Xóa \$\{nameOf\(c\)\} khỏi danh sách`"[^>]*@click="onRemove\(c\)"/)
+  assert.match(screen, /v-if="c\.status !== 'installed'"[\s\S]{0,260}:disabled="!!busy"/)
+  assert.match(screen, /role="status">\s*<span[^>]*>Đã xóa/)
+  assert.match(screen, /<UiButton id="pack-next-3"[^>]*:disabled="!!busy \|\| !!blocker"/)
   assert.equal(screen.split('localStorage.setItem(`${DESCRIBE_KEY}').length - 1, 1)
   assert.match(screen, /v-if="c\.status === 'install-failed'"[^>]*@click="draw\(c\)"/)
   assert.ok(screen.includes("navigate('canvasOpen', { key: c.key })"))
@@ -83,11 +88,11 @@ test('the work is kept in the browser per user and shared by its tabs, never wit
 
 test('the cards of step 3 are kept with the work and emptied by a new pick', async () => {
   const { kept, snapshot, restore } = await import('../pack.ts')
-  kept.cards.value = [{ proposal: { ten: 'A', lyDo: '', nguoiDuyet: '', moTaVe: '' }, status: 'ready', ticked: true, edited: false }]
+  kept.cards.value = [{ proposal: { ten: 'A', lyDo: '', nguoiDuyet: '', moTaVe: '' }, status: 'ready', edited: false }]
   const text = snapshot()
   kept.cards.value = []
   assert.equal(restore(text), true)
-  assert.deepEqual(kept.cards.value.map((c) => [c.proposal.ten, c.status, c.ticked]), [['A', 'ready', true]])
+  assert.deepEqual(kept.cards.value.map((c) => [c.proposal.ten, c.status]), [['A', 'ready']])
   kept.cards.value = []
   assert.equal(JSON.parse(snapshot()).cards.length, 0)
 })

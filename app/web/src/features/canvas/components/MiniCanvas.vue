@@ -4,7 +4,7 @@
      Emits `drawn` with the assistant's answer as sent to from-spec (`input`, so the canvas can draw the same again) and the
      laid-out graph; `close` when the person closes the assistant before it finished. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, shallowRef, watch, type PropType } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type PropType } from 'vue'
 import type { CatalogResponse } from '../../../../../server/builder/types.ts'
 import type { CanvasFromSpecResponse } from '../../../../../server/canvas/types.ts'
 import type { RoleRow } from '../../../../../server/org/types.ts'
@@ -39,6 +39,8 @@ const board = ref<CanvasBoardExpose | null>(null)
 let alive = true
 let timer: ReturnType<typeof setInterval> | null = null
 onBeforeUnmount(() => { alive = false; clearInterval(timer!) })
+// An already drawn process opens at its start at a readable zoom, as after a live drawing.
+onMounted(() => { if (props.drawn) requestAnimationFrame(() => board.value?.start?.()) })
 api<CatalogResponse>('/admin/builder/catalog').then((c) => { if (alive) fetched.value = c }, () => {})
 const send = (body: unknown) => api<SuggestResponse>('/admin/builder/suggest', { method: 'POST', body })
 const overlay = computed((): BoardOverlay | null => (shown.value ? { mode: 'reveal', shown: shown.value } : null))
@@ -90,3 +92,7 @@ async function draw(input: HandoffPayload) {
     </template>
   </div>
 </template>
+<style scoped>
+/* The small board is too small for a minimap. */
+:deep(.vue-flow__minimap) { display: none; }
+</style>

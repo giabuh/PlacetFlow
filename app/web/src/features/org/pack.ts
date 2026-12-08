@@ -70,16 +70,14 @@ export function mergeFiles(have: PackFile[], picked: PackFile[]): PackFile[] {
 export const hasFile = (files: PackFile[], name: string): boolean => files.some((f) => f.name.toLowerCase() === name)
 export const missingFiles = (files: PackFile[]): string[] => REQUIRED_FILES.filter((n) => !hasFile(files, n))
 
-// True when what the files describe is already in the system, so a process can be drawn on it: the head roles exist.
-export const isInstalled = (preview: PreviewLike, result: ResultLike): boolean => Boolean(result?.ok) || Boolean(preview?.units?.length && preview.units.every((u) => u.status === 'update'))
-
 // The furthest step the person may open: the check needs both required files, and the AI draws on the groups the pack
 // will create, so step 3 opens on a clean check and nothing is installed before step 4.
 export const reach = ({ files, preview, result }: { files: PackFile[]; preview?: PreviewLike; result?: ResultLike }): number => (missingFiles(files).length ? 0 : !preview?.ok ? 1 : 3)
 
 // done / current / bad (errors to fix) / next, for the four steps; `at` is the step on screen.
 export function stepStates({ at = 0, files, preview, result, suggestion }: { at?: number; files: PackFile[]; preview?: PreviewLike; result?: ResultLike; suggestion?: unknown }): PackStepState[] {
-  const done = [!missingFiles(files).length, Boolean(preview?.ok), Boolean(suggestion), isInstalled(preview, result)]
+  // Step 4 is done only by this install: an organisation already in the system is still reviewed before anything is written.
+  const done = [!missingFiles(files).length, Boolean(preview?.ok), Boolean(suggestion), Boolean(result?.ok)]
   return done.map((d, i) => {
     if (i === at) return (i === 1 && preview && !preview.ok) || (i === 3 && result && !result.ok) ? 'bad' : 'current'
     return d && i <= reach({ files, preview, result }) ? 'done' : 'next'

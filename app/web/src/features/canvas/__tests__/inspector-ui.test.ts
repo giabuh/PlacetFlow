@@ -111,7 +111,9 @@ test('ApprovalForm: fixed groups, a data column, decisions and the exception not
   const node = g.nodes.find((n) => n.id === made.node.id)!
   const id = node.id
   const lists = await emitted(`${F}ApprovalForm.vue`, { g, node }, async (p) => {
-    await p.check('i-grp-hanh-chinh')
+    ;(p.need('i-grp-q').props.onFocus as () => void)()
+    await p.settle()
+    await p.click('i-grp-o-hanh-chinh')
     await p.check('i-who-from')
     await p.check('i-exc')
     await p.check('i-dec-bo-sung')
