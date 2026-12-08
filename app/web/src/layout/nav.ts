@@ -100,7 +100,7 @@ const withCount = (id: PageKey, n: number | undefined, reviewer?: boolean): NavI
 export const hubs = (): Record<HubId, HubConfig> => ({
   admin: { title: pages().admin.title, tabs: [['admin', T('quyTrinh')], ['quyChe', 'Quy chế']] },
   operations: { title: pages().operations.title, tabs: [['operations', `${T('hoSo')} đang chạy`], ['insights', 'Vướng mắc']] },
-  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['thietBi', 'Thiết bị · Bản sao số'], ['lienThong', 'Liên thông dữ liệu'], ['xemTep', 'Xem tệp']] },
+  banSao: { title: 'Đồ thị tổ chức', tabs: [['banSao', 'Toàn cảnh'], ['lienThong', 'Liên thông dữ liệu'], ['xemTep', 'Xem tệp']] },
   users: { title: pages().users.title, crumb: 'Quản trị', tabs: [['users', 'Người dùng'], ['roles', 'Vai trò']] },
 })
 const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).find(([, h]) => h.tabs.some(([id]) => id === name))?.[0] as HubId | undefined
@@ -122,7 +122,8 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
     case 'docs': return board || capPhat === true
     // The black box answers leaders and process admins only (hop-den-routes.ts).
     case 'hopDen': return leaders
-    case 'banSao': case 'thietBi': case 'xemTep': case 'quyChe': return leaders
+    case 'banSao': case 'xemTep': case 'quyChe': return leaders
+    case 'thietBi': return false
     case 'lienThong': return !!lienThong
     case 'settings': return board
     case 'users': case 'units': case 'roles': case 'system': case 'plugins': return roles.includes('quan-tri-he-thong')

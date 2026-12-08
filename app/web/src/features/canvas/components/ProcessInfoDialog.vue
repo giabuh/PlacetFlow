@@ -61,49 +61,30 @@ watch(() => [props.open, props.focusTarget], ([isOpen]) => { if (isOpen) applyFo
 
 <template>
   <component :is="inline ? 'div' : UiDialog" v-bind="inline ? {} : dialog()">
-    <div class="grid gap-6 md:grid-cols-2">
-     <div class="flex flex-col gap-3">
+    <div class="grid items-start gap-5 md:grid-cols-2">
+     <div class="flex flex-col gap-3.5">
       <p v-if="serverName && serverName !== graph.process.name" class="text-small text-fog">Tên trên máy chủ: {{ serverName }}</p>
       <UiField id="p-name" label="Tên">
         <input ref="nameInput" id="p-name" :data-autofocus="focusSection === 'name' ? '' : undefined" :class="control" maxlength="200" :value="graph.process.name" @change="set('name', ($event.target as HTMLInputElement).value)" />
       </UiField>
       <UiField id="p-desc" label="Mô tả">
-        <textarea id="p-desc" :class="area" rows="3" maxlength="300" :value="graph.process.description" @change="set('description', ($event.target as HTMLTextAreaElement).value)"></textarea>
+        <textarea id="p-desc" :class="area" rows="2" maxlength="300" :value="graph.process.description" @change="set('description', ($event.target as HTMLTextAreaElement).value)"></textarea>
       </UiField>
       <UiField id="p-dept" :label="T('phongBan')" :hint="deptHint">
         <input id="p-dept" :class="control" maxlength="80" :value="graph.process.department" @change="set('department', ($event.target as HTMLInputElement).value)" />
       </UiField>
-     </div>
-     <div class="flex flex-col gap-3">
-      <div class="flex flex-col gap-2">
-        <p v-if="focusSection === 'managers' && focusTarget?.title" class="rounded-button border border-blue/30 bg-blue-tint px-2.5 py-1.5 text-small font-medium text-blue-deep">{{ focusTarget.title }}</p>
-        <GroupPicker ref="mgrPicker" grid id-prefix="p-mgr" legend="Nhóm quản lý" :highlight="focusSection === 'managers'" :autofocus-first="focusSection === 'managers'" :choices="roleChoices(managerChoices ?? catalog.roles)" :model-value="graph.process.managers" @change="set('managers', $event)" />
-      </div>
-      <fieldset ref="startersBox" class="flex flex-col gap-1.5" :class="focusSection === 'starters' && 'rounded-card border border-blue bg-blue-tint/50 p-3'">
-        <legend class="text-small font-medium">Ai được gửi</legend>
-        <p v-if="focusSection === 'starters' && focusTarget?.title" class="rounded-button bg-blue-tint px-2.5 py-1.5 text-small font-medium text-blue-deep">{{ focusTarget.title }}</p>
-        <label class="flex items-center gap-2 text-body">
-          <input id="p-starters-all" type="radio" name="p-starters" :disabled="!!ck" :checked="everyone()" @change="set('starters', null)" />
-          Mọi người
-        </label>
-        <label class="flex items-center gap-2 text-body">
-          <input ref="startersSome" id="p-starters-some" :data-autofocus="focusSection === 'starters' && everyone() ? '' : undefined" type="radio" name="p-starters" :checked="!everyone()" @change="set('starters', [])" />
-          Các nhóm sau
-        </label>
-        <GroupPicker v-if="!everyone()" ref="stPicker" grid id-prefix="p-st" legend="Nhóm được gửi" :autofocus-first="focusSection === 'starters'" :choices="roleChoices(catalog.roles)" :model-value="graph.process.starters as string[]" @change="set('starters', $event)" />
-      </fieldset>
-      <div class="flex flex-col gap-3 border-t border-ash pt-3">
-        <label class="flex items-center gap-2 text-body">
-          <input id="p-cong-khai" type="checkbox" :checked="!!ck" @change="emit('ops', cleanOps(on($event) ? batCongKhai(graph) : tatCongKhai(graph)))" />
-          Công khai: người dân lấy {{ t('phieu') }} mà không cần tài khoản
+      <div class="flex flex-col gap-3 rounded-card border p-3.5 transition-colors" :class="ck ? 'border-blue/35 bg-blue-tint/40' : 'border-ash bg-paper/50'">
+        <label class="flex cursor-pointer items-start gap-2.5 text-body font-medium text-charcoal">
+          <input id="p-cong-khai" type="checkbox" class="mt-0.5 shrink-0" :checked="!!ck" @change="emit('ops', cleanOps(on($event) ? batCongKhai(graph) : tatCongKhai(graph)))" />
+          <span>Công khai: người dân lấy {{ t('phieu') }} mà không cần tài khoản</span>
         </label>
         <template v-if="ck">
           <UiField id="p-ck-ma" label="Mã dịch vụ" :hint="`Người dân mở /dich-vu/${ck.ma}. Màn hình sảnh mở /man-hinh?dv=${ck.ma}.`">
             <input id="p-ck-ma" :class="control" maxlength="40" :value="ck.ma" @change="datCk({ ma: maTuTen(val($event)) })" />
           </UiField>
-          <p class="text-small text-fog">Mục “Ai được gửi” ở trên là các nhóm được cấp {{ t('phieu') }} tại chỗ (kiosk, nhân viên {{ t('quay') }}).</p>
-          <details>
-            <summary class="cursor-pointer text-small font-medium">Nâng cao</summary>
+          <p class="text-small text-fog">Mục “Ai được gửi” bên phải là các nhóm được cấp {{ t('phieu') }} tại chỗ (kiosk, nhân viên {{ t('quay') }}).</p>
+          <details class="rounded-button border border-ash/80 bg-canvas px-3 py-2">
+            <summary class="cursor-pointer text-small font-medium text-charcoal">Cài đặt nâng cao (chữ đầu, giới hạn, khung giờ)</summary>
             <div class="mt-3 grid grid-cols-2 gap-3">
               <UiField id="p-ck-tien-to" label="Chữ đầu của số" hint="1 đến 2 chữ cái, ví dụ A">
                 <input id="p-ck-tien-to" :class="control" maxlength="2" :value="ck.tienTo" @change="datCk({ tienTo: chuanTienTo(val($event)) })" />
@@ -123,14 +104,41 @@ watch(() => [props.open, props.focusTarget], ([isOpen]) => { if (isOpen) applyFo
             </div>
           </details>
         </template>
-        <label class="flex items-center gap-2 text-body">
-          <input id="p-luu-tru" type="checkbox" :checked="graph.process.luuTru !== undefined" @change="emit('ops', datLuuTru(graph, on($event) ? 30 : null))" />
-          Tự xóa {{ t('hoSo') }} sau khi kết thúc
-        </label>
-        <UiField v-if="graph.process.luuTru !== undefined" id="p-luu-tru-ngay" label="Giữ bao nhiêu ngày" hint="Từ 1 đến 3650 ngày">
-          <input id="p-luu-tru-ngay" type="number" min="1" max="3650" :class="control" :value="graph.process.luuTru" @change="emit('ops', datLuuTru(graph, gioiHan(val($event), 1, 3650)))" />
-        </UiField>
+        <div class="flex flex-col gap-2.5 border-t border-ash/70 pt-3">
+          <label class="flex cursor-pointer items-center gap-2.5 text-body text-charcoal">
+            <input id="p-luu-tru" type="checkbox" class="shrink-0" :checked="graph.process.luuTru !== undefined" @change="emit('ops', datLuuTru(graph, on($event) ? 30 : null))" />
+            <span>Tự xóa {{ t('hoSo') }} sau khi kết thúc</span>
+          </label>
+          <UiField v-if="graph.process.luuTru !== undefined" id="p-luu-tru-ngay" label="Giữ bao nhiêu ngày" hint="Từ 1 đến 3650 ngày">
+            <input id="p-luu-tru-ngay" type="number" min="1" max="3650" :class="control" :value="graph.process.luuTru" @change="emit('ops', datLuuTru(graph, gioiHan(val($event), 1, 3650)))" />
+          </UiField>
+        </div>
       </div>
+     </div>
+     <div class="flex flex-col gap-3.5">
+      <div class="flex flex-col gap-2 rounded-card border border-ash bg-paper/40 p-3.5">
+        <p v-if="focusSection === 'managers' && focusTarget?.title" class="rounded-button border border-blue/30 bg-blue-tint px-2.5 py-1.5 text-small font-medium text-blue-deep">{{ focusTarget.title }}</p>
+        <div class="max-h-44 overflow-y-auto pr-1">
+          <GroupPicker ref="mgrPicker" grid id-prefix="p-mgr" legend="Nhóm quản lý" :highlight="focusSection === 'managers'" :autofocus-first="focusSection === 'managers'" :choices="roleChoices(managerChoices ?? catalog.roles)" :model-value="graph.process.managers" @change="set('managers', $event)" />
+        </div>
+      </div>
+      <fieldset ref="startersBox" class="flex flex-col gap-2.5 rounded-card border p-3.5" :class="focusSection === 'starters' ? 'border-blue bg-blue-tint/50' : 'border-ash bg-paper/40'">
+        <legend class="px-1 text-small font-semibold text-charcoal">Ai được gửi</legend>
+        <p v-if="focusSection === 'starters' && focusTarget?.title" class="rounded-button bg-blue-tint px-2.5 py-1.5 text-small font-medium text-blue-deep">{{ focusTarget.title }}</p>
+        <div class="flex flex-wrap gap-x-5 gap-y-1.5">
+          <label class="flex items-center gap-2 text-body">
+            <input id="p-starters-all" type="radio" name="p-starters" :disabled="!!ck" :checked="everyone()" @change="set('starters', null)" />
+            Mọi người
+          </label>
+          <label class="flex items-center gap-2 text-body">
+            <input ref="startersSome" id="p-starters-some" :data-autofocus="focusSection === 'starters' && everyone() ? '' : undefined" type="radio" name="p-starters" :checked="!everyone()" @change="set('starters', [])" />
+            Các nhóm sau
+          </label>
+        </div>
+        <div v-if="!everyone()" class="max-h-52 overflow-y-auto border-t border-ash/70 pt-2.5 pr-1">
+          <GroupPicker ref="stPicker" grid id-prefix="p-st" legend="Nhóm được gửi" :autofocus-first="focusSection === 'starters'" :choices="roleChoices(catalog.roles)" :model-value="graph.process.starters as string[]" @change="set('starters', $event)" />
+        </div>
+      </fieldset>
      </div>
     </div>
   </component>
