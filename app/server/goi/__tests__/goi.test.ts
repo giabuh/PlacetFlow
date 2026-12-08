@@ -163,6 +163,7 @@ function fixture(t: TestContext, { user, chat, plugins = [], pluginsFail }: { us
       if (opts.method && opts.method !== 'GET') state.writes.push(path)
       if (path === '/data/vai_tro?select=ma') return ROLES.map((ma) => ({ ma }))
       if (path === '/data/ns_don_vi?select=ma_dv') return [{ ma_dv: 'kho' }]
+      if (path === '/data/ns_don_vi?select=ma_dv,nhom_truong') return [{ ma_dv: 'kho', nhom_truong: null }]
       if (path === '/data/ns_can_bo?select=ma_cb') return [{ ma_cb: 'gd.an' }]
       if (path.startsWith('/data/cau_hinh')) return []
       if (path.startsWith('/data/plugin?')) { if (pluginsFail) throw new Error('gateway down'); return plugins }
@@ -186,6 +187,7 @@ test('preview says what is new and what is updated and writes nothing', async (t
   assert.deepEqual(body.units.map((u: { ma: string; status: string }) => [u.ma, u.status]), [['kho', 'update'], ['ban-gd', 'new']])
   assert.deepEqual(body.people.map((p: { ma: string; status: string }) => [p.ma, p.status]), [['tp.kho', 'new'], ['gd.an', 'update']])
   assert.equal(body.hasDescription, true)
+  assert.deepEqual(body.roles, [{ ma: 'truong-kho', ten: 'Trưởng Kho hàng', phong_ban: 'Kho hàng' }])
   assert.deepEqual(state.writes, [])
 })
 
@@ -323,4 +325,19 @@ test('install makes the missing groups of the pack before the people and stops w
   const other = await installPack(pack, { call: fakeRoutes({ roleCode: () => 'quay-chung-thuc-2' }).call, writeBudgets: async () => {}, password: () => 'x' })
   assert.equal(other.ok, false)
   assert.equal((other as { message: string }).message, 'Tạo vai trò quay-chung-thuc: hệ thống đặt mã "quay-chung-thuc-2", hãy xóa vai trò đó rồi cài lại')
+})
+
+test('preview lists the groups the pack will create; the AI prompt knows the processes the pack carries', async (t) => {
+  let prompt = ''
+  const chat: ChatFn = async (messages) => {
+    prompt = JSON.stringify(messages)
+    return { tool_calls: [{ function: { name: TOOL.function.name, arguments: JSON.stringify({ quy_trinh: [], nhan_xet: [] }) } }] }
+  }
+  const { post } = await fixture(t, { chat })
+  const files = [...good(), file('goi.json', '{"orgName":"Công ty A","vaiTro":[{"ma":"quay-1","ten":"Quầy 1"}]}'), file('mua-hang.bpmn20.xml', '<definitions/>')]
+  const body = (await post('/api/admin/goi/xem-truoc', files)).json()
+  assert.deepEqual(body.roles.map((r: { ma: string }) => r.ma), ['quay-1', 'truong-kho'])
+  const dx = await post('/api/admin/goi/de-xuat', files)
+  assert.equal(dx.statusCode, 422, dx.body)
+  assert.ok(prompt.includes('mua-hang'), prompt)
 })

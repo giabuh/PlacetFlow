@@ -6,6 +6,7 @@ import { HttpError } from '../errors.ts'
 import { ADMIN_ROLE, NOT_ADMIN } from '../workflow/ownership.ts'
 import { providerOf } from '../ai/llm.ts'
 import { loadCatalog } from './catalog.ts'
+import { readPendingRoles } from './pending-roles.ts'
 import { proposePart } from './proposal.ts'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
@@ -29,15 +30,17 @@ export function suggestRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat
   // 12 is exactly four suggestions a minute. A resend while busy spends it too.
   app.post('/api/admin/builder/suggest', { bodyLimit: BODY_LIMIT, config: { rateLimit: SUGGEST_LIMIT } }, async (req, reply): Promise<SuggestResponse | void> => {
     if (!req.user.roles.includes(ADMIN_ROLE)) throw new HttpError(403, NOT_ADMIN)
-    const { description: raw, part, partial } = req.body as { description?: unknown; part?: unknown; partial?: unknown } ?? {}
+    const { description: raw, part, partial, pendingRoles } = req.body as { description?: unknown; part?: unknown; partial?: unknown; pendingRoles?: unknown } ?? {}
     if (![1, 2, 3].includes(part as number)) throw new HttpError(400, 'Phần gợi ý không hợp lệ')
     const description = readDescription(raw)
+    const pending = readPendingRoles(pendingRoles)
     const gated = (provider || providerOf)() === 'ollama'
     if (gated && inFlight) return reply.code(429).send({ code: 'busy', message: BUSY_MESSAGE })
     if (gated) inFlight = true
     const t0 = Date.now()
     try {
       const catalog = await loadCatalog(gw, await bffToken())
+      catalog.roles.push(...pending.filter((p) => !catalog.roles.some((r) => r.ma === p.ma))) // catalog entries win on equal ma
       const { triedNeverSet, ...answer } = await proposePart({ description, part, partial, catalog } as Parameters<typeof proposePart>[0], { ...(chat && { chat }), log: req.log })
       // Never the description, tool arguments, spec, notes or unmatched: they may hold personal data.
       req.log.info({ by: req.user.username, part, status: answer.status, ms: Date.now() - t0, descriptionLength: CHARS(description),

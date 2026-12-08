@@ -39,6 +39,17 @@ test('an administrator gets the part, with no key the answer shape does not name
   assert.deepEqual(answer.spec.managers, [])
   assert.ok(calls.every((c) => c.method === 'GET'), 'only reads')
 })
+test('pendingRoles join the catalog the model is shown, once; a bad list is a 400', async (t) => {
+  const prompts: string[] = []
+  const chat: ChatFn = async (...a) => { prompts.push(JSON.stringify(a)); return answering(P1)(...a) }
+  const { post } = await harness(t, { chat })
+  const pendingRoles = [{ ma: 'truong-kho', ten: 'Trưởng Kho', phong_ban: 'Kho' }, { ma: 'ban-giam-doc', ten: 'Tên lạ', phong_ban: '' }]
+  assert.equal((await post(body({ part: 3, pendingRoles }))).statusCode, 200)
+  assert.match(prompts[0], /truong-kho: Trưởng Kho/)
+  assert.equal(prompts[0].split('ban-giam-doc:').length, 2, 'a catalog role is not duplicated')
+  assert.doesNotMatch(prompts[0], /Tên lạ/)
+  assert.equal((await post(body({ pendingRoles: [{ ma: 'admin', ten: 'A' }] }))).statusCode, 400)
+})
 test('403 without the role; 400 on short, long or a wrong part; the length is read after trim and NFC', async (t) => {
   const staff = await harness(t, { user: { username: 'nv', roles: ['nhan-vien'], token: 'u' } })
   assert.equal((await staff.post(body())).statusCode, 403)

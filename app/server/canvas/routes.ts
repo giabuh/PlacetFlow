@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { HttpError } from '../errors.ts'
 import type { AuthUser, GwOptions, IdpOptions, gw as platformGw, idp as platformIdp } from '../infra/platform.ts'
-import type { OrgWords, Terms } from '../org/types.ts'
+import type { OrgWords, RoleRow, Terms } from '../org/types.ts'
+import { readPendingRoles } from '../builder/pending-roles.ts'
 import type { PluginManifest } from '../plugins/types.ts'
 import { isSystemProcess } from '../workflow/system.ts'
 import { serializeXml, byTag, NS, parseWrite } from '../workflow/bpmn.ts'
@@ -179,7 +180,7 @@ export function canvasRoutes(
     }
   }
   // What every graph route reads from the platform. The organization may be down: checks then skip its findings.
-  async function platform(req: FastifyRequest) {
+  async function platform(req: FastifyRequest, extraRoles: RoleRow[] = []) {
     const svc = await bffToken()
     const sources: CanvasSources = await loadSources(gw, svc)
     const templates: string[] = availableTemplates()
@@ -192,16 +193,18 @@ export function canvasRoutes(
     // The org's words (cached; on failure the last known or the defaults). `roles` stays the code list the checks use;
     // `roleList` carries the { ma, ten } objects the messages read.
     const { terms }: { terms: Terms } = await loadConfig(gw as typeof platformGw, svc, req.log)
-    return { svc, sources, templates, org, terms, roles: org ? org.roles.map((r) => r.ma) : null, roleList: org ? org.roles : null, plugins: await loadPlugins(req) }
+    // extraRoles: groups a pack will create, only from the check route; with the organization down the checks skip groups anyway.
+    const all = org ? [...org.roles, ...extraRoles.filter((x) => !org!.roles.some((r) => r.ma === x.ma))] : null
+    return { svc, sources, templates, org, terms, roles: all ? all.map((r) => r.ma) : null, roleList: all, plugins: await loadPlugins(req) }
   }
   const running = async (svc: string, key: string): Promise<number> => ((await gw(svc, `/workflow/runtime/process-instances?processDefinitionKey=${enc(key)}&size=1`)) as { total: number }).total
 
   // Shared by check, deploy, export and try. Throws the 400s; findings are answered, not thrown.
-  async function prepare(req: FastifyRequest, input: unknown, baseVersion: unknown) {
+  async function prepare(req: FastifyRequest, input: unknown, baseVersion: unknown, extraRoles: RoleRow[] = []) {
     const shape = checkGraphShape(input)
     if (!shape.ok) throw refusal(400, SHAPE, shape.findings)
     if (baseVersion !== null && !Number.isSafeInteger(baseVersion)) throw new HttpError(400, 'Thiếu phiên bản gốc của bản thiết kế')
-    const { svc, sources, templates, org, terms, roles, roleList, plugins } = await platform(req)
+    const { svc, sources, templates, org, terms, roles, roleList, plugins } = await platform(req, extraRoles)
     const graph = prepareGraph(baseVersion === null ? input as CanvasGraph : { ...(input as CanvasGraph), process: { ...(input as CanvasGraph).process, keySource: 'deployed' } }, { sources })
     const key = graph.process.key
     const { status, current } = await keyStatus({ gw, definitionXml, managersOf } as unknown as Parameters<typeof keyStatus>[0], svc, req.user.roles, key)
@@ -287,7 +290,7 @@ export function canvasRoutes(
 
   app.post('/api/admin/canvas/check', { bodyLimit: BODY_LIMIT, config: { rateLimit: limitOf(120) } }, guarded(async (req): Promise<CanvasCheckResponse> => {
     requireAdmin(req.user)
-    const { svc, status, current, graph, findings, dataMap } = await prepare(req, (req.body as { graph?: unknown } | undefined)?.graph, (req.body as { baseVersion?: unknown } | undefined)?.baseVersion)
+    const { svc, status, current, graph, findings, dataMap } = await prepare(req, (req.body as { graph?: unknown } | undefined)?.graph, (req.body as { baseVersion?: unknown } | undefined)?.baseVersion, readPendingRoles((req.body as { pendingRoles?: unknown } | undefined)?.pendingRoles))
     const yours = status === 'yours'
     return {
       graph, findings, dataMap, keyStatus: status,

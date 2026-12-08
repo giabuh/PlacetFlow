@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { mergeFiles, missingFiles, isInstalled, stepStates, reach, type DrawingEntry } from '../pack.ts'
+import { mergeFiles, missingFiles, isInstalled, stepStates, reach } from '../pack.ts'
 
 const f = (name: string, content = '') => ({ name, content })
 const both = [f('don-vi.csv'), f('nhan-vien.csv')]
@@ -22,29 +22,40 @@ test('a process can be drawn once the units exist, also when the files are picke
   assert.equal(isInstalled({ units: [{ status: 'new' }] }, { ok: false }), false)
 })
 
-test('the steps say how far the person has come and where the errors are; the AI draws only once installed', () => {
+test('the steps say how far the person has come and where the errors are; step 3 opens on a clean check', () => {
   const clean = { files: both, preview: { ok: true, units: [{ status: 'new' }] } }
   assert.deepEqual(stepStates({ files: [] }), ['current', 'next', 'next', 'next'])
   assert.deepEqual(stepStates({ at: 1, files: both, preview: { ok: false } }), ['done', 'bad', 'next', 'next'])
   assert.deepEqual(stepStates({ at: 2, ...clean }), ['done', 'done', 'current', 'next'])
-  assert.deepEqual(stepStates({ at: 2, ...clean, result: { ok: false } }), ['done', 'done', 'bad', 'next'])
-  assert.deepEqual(stepStates({ at: 3, ...clean, result: { ok: true } }), ['done', 'done', 'done', 'current'])
+  assert.deepEqual(stepStates({ at: 3, ...clean, suggestion: {} }), ['done', 'done', 'done', 'current'])
+  assert.deepEqual(stepStates({ at: 3, ...clean, suggestion: {}, result: { ok: false } }), ['done', 'done', 'done', 'bad'])
+  assert.deepEqual(stepStates({ at: 3, ...clean, suggestion: {}, result: { ok: true } }), ['done', 'done', 'done', 'current'], 'step 4 is current until the person leaves it')
   assert.deepEqual(stepStates({ at: 1, ...clean, result: { ok: true }, suggestion: {} }), ['done', 'current', 'done', 'done'], 'going back keeps later steps done')
-  assert.deepEqual([reach({ files: [] }), reach({ files: both }), reach({ files: both, preview: { ok: false } }), reach(clean), reach({ ...clean, result: { ok: true } })], [0, 1, 1, 2, 3])
+  assert.deepEqual(stepStates({ at: 2, ...clean, suggestion: {} }).slice(3), ['next'], 'step 4 is done only once installed')
+  assert.deepEqual([reach({ files: [] }), reach({ files: both }), reach({ files: both, preview: { ok: false } }), reach(clean), reach({ ...clean, result: { ok: true } })], [0, 1, 1, 3, 3])
   assert.equal(reach({ files: both, preview: { ok: true, units: [{ status: 'update' }] } }), 3, 'files picked again after an install')
 })
 
-test('the summary step installs with no second question, and the AI step opens only after the install', () => {
-  const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
-  assert.match(screen, /<UiButton id="pack-install"[^>]*@click="install"/)
-  assert.match(screen, /<UiButton id="pack-next-3"[^>]*:disabled="!!busy \|\| !installed"/)
+const screenText = () => readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
+const bodyOf = (src: string, from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)))
+
+test('the steps run: files, check, AI drafts, then one install of the organisation and the ticked processes', () => {
+  const screen = screenText()
+  assert.ok(screen.includes("['Chọn tệp', 'Kiểm tra dữ liệu', `AI đề xuất và vẽ ${t('quyTrinh')}`, 'Xem lại và cài']"))
+  const step4 = screen.slice(screen.indexOf('v-if="on === 3"'))
+  assert.match(step4, /<UiButton id="pack-install"[^>]*@click="install"/)
+  assert.doesNotMatch(screen.slice(0, screen.indexOf('v-if="on === 3"')), /id="pack-install"/)
+  assert.match(screen, /<UiButton id="pack-next-2"[^>]*@click="go\(2\)"/)
+  assert.match(screen, /<UiButton id="pack-next-3"[^>]*@click="go\(3\)"/)
   assert.doesNotMatch(screen, /UiDialog/)
 })
 
-test('a suggestion is drawn on the small canvas, then the same drawing is opened on the canvas', () => {
-  const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
-  assert.match(screen, /<MiniCanvas [^>]*:description="proposal\.moTaVe" :drawn="drawn\[proposal\.ten\] \?\? null"/)
-  assert.ok(screen.includes('drawn.value[p.ten] ? JSON.stringify(drawn.value[p.ten].input) : p.moTaVe'))
+test('step 3 shows cards only; the one hand-off to the canvas is for a card that failed to install', () => {
+  const screen = screenText()
+  assert.match(screen, /<PackProcessCard v-for="c in cards"/)
+  assert.equal(screen.split('localStorage.setItem(`${DESCRIBE_KEY}').length - 1, 1)
+  assert.match(screen, /v-if="c\.status === 'install-failed'"[^>]*@click="draw\(c\)"/)
+  assert.ok(screen.includes("navigate('canvasOpen', { key: c.key })"))
   const canvas = readFileSync(new URL('../../canvas/Canvas.vue', import.meta.url), 'utf8')
   assert.match(canvas, /if \(!handed\) return openAssistant\(described\)/)
 })
@@ -52,7 +63,7 @@ test('a suggestion is drawn on the small canvas, then the same drawing is opened
 test('the work is kept in the browser per user and shared by its tabs, never with the first-time passwords', async () => {
   const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
   const settings = readFileSync(new URL('../Settings.vue', import.meta.url), 'utf8')
-  assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, drawing, at, drawn \} = kept/)
+  assert.match(screen, /const \{ files, preview, result, suggestion, failure, asking, table, at, cards \} = kept/)
   assert.doesNotMatch(screen, /const (files|preview|result|suggestion|failure|table) = ref\(/)
   assert.match(settings, /const \{ tab \} = kept/)
   const { kept, keepInBrowser, restore } = await import('../pack.ts')
@@ -70,21 +81,18 @@ test('the work is kept in the browser per user and shared by its tabs, never wit
   assert.equal(restore('không phải JSON'), false)
 })
 
-test('a suggestion card follows its canvas tab forward only: opened, drawn, deployed', async () => {
-  const { noteDrawing } = await import('../pack.ts')
-  const drawing: Record<string, DrawingEntry> = { 'Tạm ứng': { id: 'a', state: 'opened' }, 'Mua sắm': { id: 'b', state: 'opened' } }
-  assert.equal(noteDrawing(drawing, { id: 'zz', state: 'drawn' }), false, 'a tab of another page')
-  assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn', name: 'Tạm ứng chuyến xe' }), true)
-  assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn', todo: ['Hãy chọn nhóm được gửi'] }), true, 'the same state updates what is left')
-  assert.deepEqual(drawing['Tạm ứng'].todo, ['Hãy chọn nhóm được gửi'])
-  assert.equal(noteDrawing(drawing, { id: 'a', state: 'deployed', name: 'Tạm ứng chuyến xe', key: 'tam-ung-chuyen-xe' }), true)
-  assert.equal(noteDrawing(drawing, { id: 'a', state: 'drawn' }), false, 'a late message cannot undo a deploy')
-  assert.equal(noteDrawing(drawing, { id: 'a', state: 'nonsense' }), false)
-  assert.deepEqual(drawing['Tạm ứng'], { id: 'a', state: 'deployed', name: 'Tạm ứng chuyến xe', key: 'tam-ung-chuyen-xe' })
-  assert.equal(drawing['Mua sắm'].state, 'opened')
+test('the cards of step 3 are kept with the work and emptied by a new pick', async () => {
+  const { kept, snapshot, restore } = await import('../pack.ts')
+  kept.cards.value = [{ proposal: { ten: 'A', lyDo: '', nguoiDuyet: '', moTaVe: '' }, status: 'ready', ticked: true, edited: false }]
+  const text = snapshot()
+  kept.cards.value = []
+  assert.equal(restore(text), true)
+  assert.deepEqual(kept.cards.value.map((c) => [c.proposal.ten, c.status, c.ticked]), [['A', 'ready', true]])
+  kept.cards.value = []
+  assert.equal(JSON.parse(snapshot()).cards.length, 0)
 })
 
-test('opening a drawing that is not deployed opens the new-process draft, a deployed one opens by its key', () => {
-  const screen = readFileSync(new URL('../PackInstall.vue', import.meta.url), 'utf8')
-  assert.ok(screen.includes("const openDrawn = (d) => (d.state === 'deployed' && d.key ? navigate('canvasOpen', { key: d.key }) : navigate('canvas'))"))
+test('picking files again and asking the AI again empty the cards with every edit and install outcome on them', () => {
+  const screen = screenText()
+  for (const [from, to] of [['async function take(', 'const pick ='], ['const clear =', 'const install ='], ['const askAi =', 'function draw(']]) assert.match(bodyOf(screen, from, to), /cards\.value = \[\]/, from)
 })

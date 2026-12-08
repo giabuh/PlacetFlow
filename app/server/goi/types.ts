@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { TermKey } from '../org/types.ts'
+import type { RoleRow, TermKey } from '../org/types.ts'
 
 export type PackFile = {
   name: string
@@ -110,6 +110,7 @@ export type GoiPreviewResponse = {
   sources: Array<{ ten: string; donVi: string; soDong: number }>
   processes: Array<{ key: string; name: string; status: 'new' | 'update' }>
   hasDescription: boolean
+  roles: RoleRow[] // groups the pack will create that do not exist yet
 }
 
 export type RouteCallResult = {

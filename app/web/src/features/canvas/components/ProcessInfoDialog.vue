@@ -20,6 +20,7 @@ const props = defineProps({
   graph: { type: Object as PropType<CanvasGraph>, required: true },
   catalog: { type: Object as PropType<CanvasCatalog & { roles: CanvasCatalogRole[] }>, default: () => ({ roles: [] }) },
   serverName: { type: String, default: '' },
+  managerChoices: { type: Array as PropType<CanvasCatalogRole[] | null>, default: null }, // fewer than the catalog: the pack screen offers only the admin's own groups
   inline: Boolean,
   focusTarget: { type: Object as PropType<FocusTarget | null>, default: null },
 })
@@ -76,7 +77,7 @@ watch(() => [props.open, props.focusTarget], ([isOpen]) => { if (isOpen) applyFo
      <div class="flex flex-col gap-3">
       <div class="flex flex-col gap-2">
         <p v-if="focusSection === 'managers' && focusTarget?.title" class="rounded-button border border-blue/30 bg-blue-tint px-2.5 py-1.5 text-small font-medium text-blue-deep">{{ focusTarget.title }}</p>
-        <GroupPicker ref="mgrPicker" grid id-prefix="p-mgr" legend="Nhóm quản lý" :highlight="focusSection === 'managers'" :autofocus-first="focusSection === 'managers'" :choices="roleChoices(catalog.roles)" :model-value="graph.process.managers" @change="set('managers', $event)" />
+        <GroupPicker ref="mgrPicker" grid id-prefix="p-mgr" legend="Nhóm quản lý" :highlight="focusSection === 'managers'" :autofocus-first="focusSection === 'managers'" :choices="roleChoices(managerChoices ?? catalog.roles)" :model-value="graph.process.managers" @change="set('managers', $event)" />
       </div>
       <fieldset ref="startersBox" class="flex flex-col gap-1.5" :class="focusSection === 'starters' && 'rounded-card border border-blue bg-blue-tint/50 p-3'">
         <legend class="text-small font-medium">Ai được gửi</legend>

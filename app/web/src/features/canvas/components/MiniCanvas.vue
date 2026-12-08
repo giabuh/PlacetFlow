@@ -4,9 +4,10 @@
      Emits `drawn` with the assistant's answer as sent to from-spec (`input`, so the canvas can draw the same again) and the
      laid-out graph; `close` when the person closes the assistant before it finished. -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, shallowRef, type PropType } from 'vue'
+import { computed, onBeforeUnmount, provide, ref, shallowRef, watch, type PropType } from 'vue'
 import type { CatalogResponse } from '../../../../../server/builder/types.ts'
 import type { CanvasFromSpecResponse } from '../../../../../server/canvas/types.ts'
+import type { RoleRow } from '../../../../../server/org/types.ts'
 import { api } from '../../../core/api.ts'
 import UiAlert from '../../../ui/UiAlert.vue'
 import DauAi from '../../../ui/DauAi.vue'
@@ -21,12 +22,16 @@ import type { CanvasBoardExpose, HandoffPayload } from './types.ts'
 
 type MiniDrawn = { input?: HandoffPayload; graph: CanvasGraph }
 
-const props = defineProps({ description: { type: String, required: true }, drawn: { type: Object as PropType<MiniDrawn | null>, default: null } })
+// `extraRoles`: groups that do not exist yet (a pack's), so the board names them instead of showing them missing.
+const props = defineProps({ description: { type: String, required: true }, drawn: { type: Object as PropType<MiniDrawn | null>, default: null }, extraRoles: { type: Array as PropType<RoleRow[]>, default: () => [] } })
 const emit = defineEmits(['drawn', 'close'])
 provide('legacyTheme', true) // the look of the canvas page
 const graph = shallowRef<CanvasGraph | null>(props.drawn?.graph ?? null)
 const aiNgoai = ref(Boolean(props.drawn?.input?.aiNgoai))
-const catalog = shallowRef<CatalogResponse | null>(null)
+const fetched = shallowRef<CatalogResponse | null>(null)
+const catalog = computed(() => (fetched.value ? { ...fetched.value, roles: [...fetched.value.roles, ...props.extraRoles.filter((r) => !fetched.value!.roles.some((x) => x.ma === r.ma))] } : null))
+// A card's drawing changes under it (an edit, a redraw): the board follows.
+watch(() => props.drawn?.graph, (g) => { if (g) graph.value = g })
 const error = ref('')
 const shown = shallowRef<Set<string> | null>(null)
 const count = ref(0)
@@ -34,7 +39,7 @@ const board = ref<CanvasBoardExpose | null>(null)
 let alive = true
 let timer: ReturnType<typeof setInterval> | null = null
 onBeforeUnmount(() => { alive = false; clearInterval(timer!) })
-api<CatalogResponse>('/admin/builder/catalog').then((c) => { if (alive) catalog.value = c }, () => {})
+api<CatalogResponse>('/admin/builder/catalog').then((c) => { if (alive) fetched.value = c }, () => {})
 const send = (body: unknown) => api<SuggestResponse>('/admin/builder/suggest', { method: 'POST', body })
 const overlay = computed((): BoardOverlay | null => (shown.value ? { mode: 'reveal', shown: shown.value } : null))
 

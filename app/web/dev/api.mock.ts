@@ -109,7 +109,8 @@ function pluginRoute(route: string, method: string, body: Record<string, unknown
 
 // Like a real response, every call returns a fresh copy, never the in-memory state itself.
 export async function api<T = unknown>(path: string, options?: ApiOptions): Promise<T> {
-  const result = await respond(path, options)
+  // A request is JSON on the wire: a body of reactive state must not reach the handlers (nor, through them, the clone below) as proxies.
+  const result = await respond(path, options?.body === undefined ? options : { ...options, body: JSON.parse(JSON.stringify(options.body)) })
   return result instanceof Blob ? result as T : structuredClone(result) as T
 }
 
@@ -332,6 +333,7 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     if (params.has('aiCham')) await new Promise((r) => setTimeout(r, Number(params.get('aiCham')) || 3000))
     return B.suggestAnswer((body as { part: number }).part)
   }
+  if (route.startsWith('/admin/goi/')) return goiRoute(route)
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body as Record<string, unknown>)
   if (route === '/role-admin' || route.startsWith('/role-admin/')) return roleAdminRoute(route, method, body as Record<string, unknown>)
   if (route === '/users' || route.startsWith('/users/')) return usersRoute(route, method, body as Record<string, unknown>, query)
@@ -437,6 +439,22 @@ function baiHocRoute(route: string, method: string, query: string, body: Record<
     mine[body!.ma as string] = { ...mine[body!.ma as string], rule: { text: body!.text as string, category: body!.category as string | null, min: body!.min as number | null, version: body!.version as number, by: user.preferred_username, at: new Date().toISOString() } }
   } else throw new Error(`Chưa có dữ liệu giả cho ${method} ${route}`)
   return { item: view(body!.quyTrinh as string).items.find((l) => l.ma === body!.ma) }
+}
+
+// The pack screen: a small pack, three suggestions, an install that answers at once. Nothing here is kept.
+function goiRoute(route: string): unknown {
+  if (route === '/admin/goi/xem-truoc') return {
+    ok: true, problems: [], warnings: [], org: { orgName: 'Công ty Mẫu', current: 'PlacetFlow' },
+    units: [{ ma: 'hc', ten: 'Hành chính', truong: 'an', status: 'new' }], people: [{ ma: 'an', hoTen: 'An', donVi: 'hc', chucVu: 'Trưởng phòng', roles: [], status: 'new' }],
+    budgets: [{ donVi: 'hc', hanMuc: 100000000, nguong: 5000000 }], sources: [], processes: [], hasDescription: true,
+    roles: [{ ma: 'truong-hc', ten: 'Trưởng Hành chính', phong_ban: 'Hành chính' }],
+  }
+  if (route === '/admin/goi/de-xuat') return {
+    processes: ['Đề nghị mua sắm', 'Xin nghỉ phép', 'Tạm ứng công tác'].map((ten) => ({ ten, lyDo: `${ten} xảy ra hằng tuần`, nguoiDuyet: 'Trưởng Hành chính', moTaVe: `${ten}: người gửi điền, trưởng phòng duyệt` })),
+    notes: ['Nên có thêm một người duyệt cấp trên cho khoản trên 5 triệu'],
+  }
+  if (route === '/admin/goi/cai') return { ok: true, done: ['Đơn vị: 1', 'Nhân sự: 1'], accounts: [{ ma: 'an', hoTen: 'An', matKhau: 'bi-mat-1' }] }
+  throw new Error(`Chưa có dữ liệu giả cho ${route}`)
 }
 
 // As server/canvas/routes.ts, on the designer's sample specs written by the builder. The view-only sample stays view-only.

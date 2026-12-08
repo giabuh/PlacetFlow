@@ -246,6 +246,28 @@ test('check: a clean bundled graph has no error and keyStatus new; nothing is wr
   assert.equal(calls.some((c) => c.method !== 'GET'), false)
 })
 
+// A graph whose approval step names a group a pack has not created yet.
+const pendingGraph = () => {
+  const g = graphOf('xac-nhan-sinh-vien');
+  (g.nodes.find((n) => n.kind === 'approval') as ApprovalNode).props.groups = ['truong-kho']
+  return g
+}
+const PENDING = [{ ma: 'truong-kho', ten: 'Trưởng Kho' }]
+test('check: pendingRoles clear group-unknown; deploy and export ignore them', async (t) => {
+  const { call } = await harness(t)
+  const graph = pendingGraph()
+  const without = (await call('/api/admin/canvas/check', { graph, baseVersion: null })).json<CanvasCheckResponse>()
+  assert.ok(without.findings.some((f) => f.code === 'group-unknown'))
+  const withIt = (await call('/api/admin/canvas/check', { graph, baseVersion: null, pendingRoles: PENDING })).json<CanvasCheckResponse>()
+  assert.ok(!withIt.findings.some((f) => f.code === 'group-unknown'), JSON.stringify(withIt.findings))
+  assert.equal((await call('/api/admin/canvas/check', { graph, baseVersion: null, pendingRoles: [{ ma: 'admin', ten: 'A' }] })).statusCode, 400)
+  for (const url of ['/api/admin/canvas/deploy', '/api/admin/canvas/export']) {
+    const res = await call(url, { graph, baseVersion: null, pendingRoles: PENDING })
+    assert.equal(res.statusCode, 400, url)
+    assert.ok(res.json<FindingsBody>().findings.some((f) => f.code === 'group-unknown'), url)
+  }
+})
+
 test('check: yours gives replaces and renamed; a fixed key keeps it', async (t) => {
   const { call } = await harness(t, { deployed: { 'xac-nhan-sinh-vien': deployedOf('xac-nhan-sinh-vien', 4, { name: 'Tên cũ' }) } })
   const graph = graphOf('xac-nhan-sinh-vien')

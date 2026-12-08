@@ -10,6 +10,7 @@ import { BUSY_MESSAGE } from '../builder/suggest.ts'
 import { parsePack } from './parse.ts'
 import { listPlugins } from '../plugins/registry.ts'
 import { installPack } from './install.ts'
+import { futureRoles } from './future-roles.ts'
 import { suggestProcesses, promptData } from './de-xuat.ts'
 import type { FastifyInstance, FastifyRequest, InjectOptions } from 'fastify'
 import type { AppDeps } from '../index.ts'
@@ -71,13 +72,8 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
     return { status: res.statusCode, body: json }
   }
 
-  // Reads and reports; writes nothing.
-  app.post('/api/admin/goi/xem-truoc', BODY, async (req): Promise<GoiPreviewResponse> => {
-    const pack = await readPack(readBody(req))
-    await checkPlugins(pack)
-    const svc = await bffToken()
-    const [{ orgName }, unitsNow, staffNow] = await Promise.all([loadConfig(gw, svc, req.log as unknown as Parameters<typeof loadConfig>[2]), gw<Array<{ ma_dv: string }>>(svc, '/data/ns_don_vi?select=ma_dv'), gw<Array<{ ma_cb: string }>>(svc, '/data/ns_can_bo?select=ma_cb')])
-    const units = new Set(unitsNow.map((u) => u.ma_dv)), staff = new Set(staffNow.map((s) => s.ma_cb))
+  // The processes the pack carries, named as the process screen would; a failing one is a problem of the pack.
+  const previewPackages = async (req: FastifyRequest, pack: ParsedPack): Promise<GoiPreviewResponse['processes']> => {
     const call = asCaller(req)
     const processes: GoiPreviewResponse['processes'] = []
     for (const p of pack.packages) {
@@ -92,13 +88,24 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
         processes.push({ key: p.key, name: p.key, status: 'new' })
       }
     }
+    return processes
+  }
+
+  // Reads and reports; writes nothing.
+  app.post('/api/admin/goi/xem-truoc', BODY, async (req): Promise<GoiPreviewResponse> => {
+    const pack = await readPack(readBody(req))
+    await checkPlugins(pack)
+    const svc = await bffToken()
+    const [{ orgName }, unitsNow, staffNow, rolesNow] = await Promise.all([loadConfig(gw, svc, req.log as unknown as Parameters<typeof loadConfig>[2]), gw<Array<{ ma_dv: string; nhom_truong: string | null }>>(svc, '/data/ns_don_vi?select=ma_dv,nhom_truong'), gw<Array<{ ma_cb: string }>>(svc, '/data/ns_can_bo?select=ma_cb'), gw<Array<{ ma: string }>>(svc, '/data/vai_tro?select=ma')])
+    const units = new Set(unitsNow.map((u) => u.ma_dv)), staff = new Set(staffNow.map((s) => s.ma_cb))
+    const processes = await previewPackages(req, pack)
     return { ok: pack.problems.length === 0, problems: pack.problems, warnings: pack.warnings,
       org: pack.org && { orgName: pack.org.orgName, current: orgName },
       units: pack.units.map((u) => ({ ma: u.ma, ten: u.ten, truong: u.truong, status: units.has(u.ma) ? 'update' : 'new' })),
       people: pack.people.map((p) => ({ ma: p.ma, hoTen: p.hoTen, donVi: p.donVi, chucVu: p.chucVu, roles: p.roles, status: staff.has(p.ma) ? 'update' : 'new' })),
       budgets: pack.budgets.map((b) => ({ donVi: b.donVi, hanMuc: b.hanMuc, nguong: b.nguong })),
       sources: pack.sources.map((s) => ({ ten: s.ten, donVi: s.donVi, soDong: s.soDong })),
-      processes, hasDescription: !!pack.description }
+      processes, hasDescription: !!pack.description, roles: futureRoles(pack, { roles: rolesNow.map((r) => r.ma), units: unitsNow }) }
   })
 
   // The files are read again here: what the browser previewed earlier proves nothing.
@@ -128,7 +135,8 @@ export function goiRoutes(app: FastifyInstance, { gw, bffToken, deps: { chat = r
     const pack = await readPack(readBody(req))
     if (pack.problems.length) throw new HttpError(400, `Gói còn ${pack.problems.length} lỗi, hãy xem trước để sửa: ${pack.problems[0]}`)
     const defs = await gw<{ data: Array<{ name?: string }> }>(await bffToken(), '/workflow/repository/process-definitions?latest=true&size=100&sort=name')
-    const names = defs.data.map((d) => d.name).filter(Boolean as unknown as (n: string | undefined) => n is string)
+    const deployed = defs.data.map((d) => d.name).filter(Boolean as unknown as (n: string | undefined) => n is string)
+    const names = [...new Set([...deployed, ...(await previewPackages(req, pack)).map((p) => p.name)])]
     const hash = createHash('sha256').update(promptData(pack, names)).digest('hex')
     if (cache.has(hash)) return cache.get(hash)
     // One model on Ollama, shared with the screening worker.
