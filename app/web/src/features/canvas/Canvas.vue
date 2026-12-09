@@ -618,8 +618,9 @@ async function handoff({ spec, notes, aiCriteria, ghi, aiNgoai }: HandoffPayload
     handingOff.value = false
   }
   if (!mounted) return
-  // The assistant never sets managers: the ones on the board stay. An 'auto' layout is part of the same undo entry.
-  let next = { ...answer.graph, process: { ...answer.graph.process, managers: graph.value.process.managers } }
+  // The assistant never sets managers or who may send (server/builder/proposal-repair.ts): the board's stay, so a new board
+  // keeps everyone. An 'auto' layout is part of the same undo entry.
+  let next = { ...answer.graph, process: { ...answer.graph.process, managers: graph.value.process.managers, starters: graph.value.process.starters } }
   if (next.layout === 'auto') next = applyOps(next, moveOps(autoLayout(next)))
   // The swap is a committed edit: it writes the draft and schedules the check.
   if (!store.swap(next)) return

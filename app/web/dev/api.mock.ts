@@ -331,7 +331,14 @@ async function respond(path: string, { method = 'GET', body, raw = false }: ApiO
     if (params.has('llmDown')) throw apiError(503, { message: 'Trợ lý AI đang không khả dụng' })
     // ?aiCham=<ms>: each part takes that long, as a real model does, to see the card while the AI works.
     if (params.has('aiCham')) await new Promise((r) => setTimeout(r, Number(params.get('aiCham')) || 3000))
-    return B.suggestAnswer((body as { part: number }).part)
+    const answer = B.suggestAnswer((body as { part: number }).part)
+    // The pack screen sends the groups it will create: as the real model, draw the proposal's own name and put its approval
+    // step on the first of them (the head of the unit), so a card arrives as it would for real.
+    const pending = (body as { pendingRoles?: { ma: string }[] }).pendingRoles ?? []
+    if (!pending.length) return answer
+    const name = String((body as { description?: string }).description ?? '').split(':')[0].trim() || answer.spec.name
+    const spec = { ...answer.spec, name, description: name, approvals: answer.spec.approvals.map((a) => ({ ...a, group: [pending[0].ma] })) }
+    return { ...answer, spec, openErrors: 0 }
   }
   if (route.startsWith('/admin/goi/')) return goiRoute(route)
   if (route === '/units' || route.startsWith('/units/')) return unitsRoute(route, method, body as Record<string, unknown>)
@@ -442,10 +449,12 @@ function baiHocRoute(route: string, method: string, query: string, body: Record<
 }
 
 // The pack screen: a small pack, three suggestions, an install that answers at once. Nothing here is kept.
+// ?daCo=1: the organisation is already in the system, so every unit and person is an update.
 function goiRoute(route: string): unknown {
+  const status = params.has('daCo') ? 'update' : 'new'
   if (route === '/admin/goi/xem-truoc') return {
     ok: true, problems: [], warnings: [], org: { orgName: 'Công ty Mẫu', current: 'PlacetFlow' },
-    units: [{ ma: 'hc', ten: 'Hành chính', truong: 'an', status: 'new' }], people: [{ ma: 'an', hoTen: 'An', donVi: 'hc', chucVu: 'Trưởng phòng', roles: [], status: 'new' }],
+    units: [{ ma: 'hc', ten: 'Hành chính', truong: 'an', status }], people: [{ ma: 'an', hoTen: 'An', donVi: 'hc', chucVu: 'Trưởng phòng', roles: [], status }],
     budgets: [{ donVi: 'hc', hanMuc: 100000000, nguong: 5000000 }], sources: [], processes: [], hasDescription: true,
     roles: [{ ma: 'truong-hc', ten: 'Trưởng Hành chính', phong_ban: 'Hành chính' }],
   }
@@ -491,7 +500,7 @@ function canvasRoute(route: string, method: string, body?: Record<string, unknow
   }
   if (route === '/admin/canvas/import') return importRoute(body!.files as { name: string; content: string }[])
   if (route === '/admin/canvas/remap') return { graph: remapGraph(body!.graph as CanvasGraph, body!.mapping as Record<string, string | null>) }
-  const p = prepareCanvas(body!.graph as CanvasGraph, body!.baseVersion as number | null ?? null)
+  const p = prepareCanvas(body!.graph as CanvasGraph, body!.baseVersion as number | null ?? null, (body!.pendingRoles as { ma: string }[] | undefined) ?? [])
   if (route === '/admin/canvas/try') {
     if (p.findings.some((f) => f.severity === 'error')) throw apiError(400, { message: 'Bản thiết kế còn lỗi, hãy sửa rồi thử lại', findings: p.findings })
     return tryWalk(p.graph)
@@ -613,14 +622,15 @@ function importRoute(files: { name: string; content: string }[]) {
   }
   return { graph, diagram }
 }
-function prepareCanvas(input: CanvasGraph, baseVersion: number | null) {
+// pendingRoles: groups a pack will create, accepted as the server does (server/canvas/routes.ts).
+function prepareCanvas(input: CanvasGraph, baseVersion: number | null, pendingRoles: { ma: string }[] = []) {
   const shape = checkGraphShape(input)
   if (!shape.ok) throw apiError(400, { message: 'Bản thiết kế không đúng định dạng khung vẽ', findings: shape.findings })
   const graph = prepareGraph(baseVersion === null ? input : { ...input, process: { ...input.process, keySource: 'deployed' } }, { sources: SOURCES })
   const key = graph.process.key
   const refusal = key ? B.specRefusal(key, who) : apiError(404, {})
   const status = !refusal ? 'yours' : refusal.status === 404 ? 'new' : 'other'
-  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.catalog().plugins.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p as PluginManifest])), roles: B.catalog().roles.map((r) => r.ma), callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
+  const { findings, dataMap } = checkGraph(graph, { sources: SOURCES, templates: availableTemplates(), plugins: new Map(B.catalog().plugins.map((p) => [`plugin.${p.id}.v${Number(p.version.split('.')[0])}`, p as PluginManifest])), roles: [...B.catalog().roles.map((r) => r.ma), ...pendingRoles.map((r) => r.ma)], callerGroups: user.realm_access.roles, isNewKey: status === 'new' })
   if (baseVersion === null && (status === 'other' || (status === 'yours' && graph.process.keySource === 'name'))) findings.push({ severity: 'error', code: 'key-taken', message: 'Tên này trùng một quy trình đã có' })
   return { graph, key, status, findings, dataMap }
 }

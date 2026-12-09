@@ -855,6 +855,7 @@ test('a hand-off from the start card swaps the graph as one undo entry, keeps ma
   const { graph } = screen.board.props
   assert.equal(graph.process.name, 'Từ trợ lý')
   assert.deepEqual(graph.process.managers, ['hanh-chinh'], 'the managers on the board stay')
+  assert.equal(graph.process.starters, null, 'the AI never chooses who may send: a new board keeps everyone')
   const placed = autoLayout(graph)
   for (const n of graph.nodes) if (placed[n.id]) assert.deepEqual(n.position, placed[n.id]) // a split end is not placed
   assert.equal(screen.board.props.overlay, null, 'reduced motion shows everything at once')
@@ -1315,25 +1316,25 @@ test('a canvas opened from a pack suggestion tells the pack screen when the AI h
   }
 })
 
-test('after an AI drawing its errors open at once, the pack card hears them, and who may send is one click', async () => {
+test('after an AI drawing its errors open at once and the pack card hears them; who may send stays everyone', async () => {
   const heard: { todo?: string[] }[] = []
   const ear = new BroadcastChannel('placetflow-goi-ve')
   ear.onmessage = (e) => heard.push(e.data)
+  const MISSING = { severity: 'error', code: 'approval-group-missing', node: 'tbmReview', message: 'Bước "Trưởng bộ môn" chưa chọn nhóm' }
   const STARTERS = { severity: 'error', code: 'starters-empty', message: 'Hãy chọn nhóm được gửi, hoặc để mọi người cùng gửi' }
-  const check = (b: RouteBody) => ({ ...echo(b), findings: b.graph.process.starters?.length === 0 ? [STARTERS] : [] })
+  const check = (b: RouteBody) => ({ ...echo(b), findings: [MISSING, ...(b.graph.process.starters?.length === 0 ? [STARTERS] : [])] })
   const empty = () => { const g = fromSpec()(); g.graph.process.starters = []; return g }
   try {
     const screen = await open({ processKey: null, routes: { ...AI_ROUTES, '/admin/canvas/from-spec': empty, [CHECK]: check }, reduced: true, storage: memoryStorage({ [WAITING]: LONG }), describe: 'k1' })
     for (let i = 0; i < 150 && !heard.some((m) => m.todo?.length); i++) { await new Promise((r) => setTimeout(r, 20)); await settle() }
-    assert.match(screen.text(), /Chọn ai được phép gửi|Hãy chọn nhóm được gửi/)
-    assert.ok(screen.button('Để mọi người cùng gửi'), 'the list is open with the real action name')
-    assert.deepEqual(heard.find((m) => m.todo?.length)!.todo, [STARTERS.message])
-    await screen.click('Để mọi người cùng gửi')
+    assert.match(screen.text(), /chưa chọn nhóm/)
+    assert.deepEqual(heard.find((m) => m.todo?.length)!.todo, [MISSING.message], 'only the real gap: the AI left who may send to the board')
     assert.equal(screen.board.props.graph.process.starters, null)
   } finally {
     ear.close()
   }
 })
+
 
 test('arriving from the management page with "Vẽ tiếp bản nháp" opens the new-process draft with no second prompt; a direct opening still asks', async () => {
   const NEW = 'placetflow.canvas.an.+moi'

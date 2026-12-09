@@ -576,7 +576,7 @@ export function describeFinding(finding: CanvasFinding, graph: CanvasGraph | nul
       title: `Chọn ai được phép gửi ${t('deNghi')}`,
       shortTitle: `Chọn ai được phép gửi ${t('deNghi')}`,
       summary: finding.code === 'starters-empty'
-        ? `Đang chọn “Các nhóm sau” nhưng chưa đánh dấu nhóm nào nên chưa ai tạo được ${t('deNghi')} này.`
+        ? `Đang chọn “Chọn nhóm” nhưng chưa chọn nhóm nào nên chưa ai tạo được ${t('deNghi')} này.`
         : finding.message,
       actionLabel: 'Chọn nhóm được gửi',
     }, technical)
