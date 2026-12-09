@@ -10,7 +10,7 @@ import { HttpError } from '../errors.ts'
 import { screenUpload } from '../infra/scan.ts'
 import { isSystemAdmin } from '../system/status.ts'
 import { ADMIN_ROLE } from '../workflow/ownership.ts'
-import { isSystemProcess } from '../workflow/system.ts'
+import { isSystemProcess, LIEN_THONG } from '../workflow/system.ts'
 import { CONCEPTS, CONCEPT_LABEL, CONTACT, KIND_LABEL, parseConcept } from './concepts.ts'
 import { columnsOf, shapesOf } from './mapping.ts'
 import type { createMapper } from './mapping.ts'
@@ -156,12 +156,37 @@ app.get('/api/lien-thong/quyen', async (req): Promise<LienThongQuyenResponse> =>
   return { xem: banDo || phuTrach, banDo, quanTri: isSystemAdmin(req.user.roles) }
 })
 
+// The steps of the liên thông process that open from a map item, as the task page's allowedTask rule sees them.
+const MAP_TASKS = new Set(['confirmSource', 'confirmMatch', 'resolveConflict'])
+
+// The open task of each process instance the user may act on (group member, assignee or stand-in), by instance id.
+// Three queries per request, never one per item; a failure leaves the map without links, never without the map.
+async function actionableTasks(svc: string, user: AuthUser, pids: Set<string>, log: { warn: (o: object, m: string) => void }): Promise<Map<string, string>> {
+  const found = new Map<string, string>()
+  if (!pids.size) return found
+  try {
+    const query = async (who: Record<string, unknown>) => {
+      for (let start = 0; start < 2000; start += 100) {
+        const page = await gw<{ data: Array<{ id: string; processInstanceId?: string; taskDefinitionKey?: string }> }>(svc, '/workflow/query/tasks',
+          { method: 'POST', body: { processDefinitionKey: LIEN_THONG, ...who, withoutCategory: true, start, size: 100 } })
+        for (const t of page.data) if (t.processInstanceId && pids.has(t.processInstanceId) && t.taskDefinitionKey && MAP_TASKS.has(t.taskDefinitionKey) && !found.has(t.processInstanceId)) found.set(t.processInstanceId, t.id)
+        if (page.data.length < 100) break
+      }
+    }
+    await Promise.all([...user.roles.length ? [query({ candidateGroupIn: user.roles })] : [], query({ assignee: user.username }), query({ candidateUser: user.username })])
+  } catch (err) {
+    log.warn({ err }, 'the tasks behind the map could not be read')
+    return new Map()
+  }
+  return found
+}
+
 app.get('/api/lien-thong/ban-do', async (req): Promise<LienThongBanDoResponse> => {
   const svc = await bffToken()
   const units = await unitsOf(svc)
   if (!canViewMap(req.user.roles, units)) throw new HttpError(403, 'Bạn không có quyền xem bản đồ liên thông')
   const [map, files, tickets] = await Promise.all([
-    gw<{ sources?: Array<Record<string, unknown> & { view: string }>; open?: Array<Record<string, unknown> & { id: number; loai: string; unit: string; title: string }>; [key: string]: unknown }>(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }),
+    gw<{ sources?: Array<Record<string, unknown> & { view: string }>; open?: Array<Record<string, unknown> & { id: number; loai: string; state: string; unit: string; title: string; pid?: string | null }>; [key: string]: unknown }>(svc, '/data/rpc/ekg_ban_do', { method: 'POST', body: {} }),
     gw<Array<{ slug: string }>>(svc, '/data/nguon_ngoai?kieu=eq.tep&select=slug'),
     gw<Array<{ id: number; de_xuat_id: number; trang_thai: string; tao_luc: string }>>(svc, '/data/phieu_du_lieu?de_xuat_id=not.is.null&select=id,de_xuat_id,trang_thai,tao_luc&order=id.desc')])
   const name = new Map(units.map((u) => [u.ma_dv, u.ten]))
@@ -170,10 +195,18 @@ app.get('/api/lien-thong/ban-do', async (req): Promise<LienThongBanDoResponse> =
   // A conflict's newest ticket: each round of handling it makes a new one.
   const ticketOf = new Map<number, { id: number; ma: string; trangThai: string; quaHan: boolean }>()
   for (const p of tickets) if (!ticketOf.has(p.de_xuat_id)) ticketOf.set(p.de_xuat_id, { id: p.id, ma: maPhieu(p.id), trangThai: p.trang_thai, quaHan: quaHan(p) })
+  const open = map.open ?? []
+  const tasks = await actionableTasks(svc, req.user, new Set(open.filter((o) => o.state === 'mo' && o.pid).map((o) => o.pid as string)), req.log)
   return { ...map, sources: (map.sources ?? []).map((s) => ({ ...s, tep: tep.has(s.view) })),
     // A conflict no master settles waits for the administrator; on the map it stays without a unit.
-    open: (map.open ?? []).map((o) => ({ ...o, unit: o.unit === ADMIN_UNIT ? '' : o.unit, title: MAP_TITLE[o.loai] ?? o.title,
-      unitName: name.get(o.unit) ?? null, phieu: ticketOf.get(o.id) ?? null })) }
+    // pid (the process instance) stays here: only the task id of one the viewer may open goes out.
+    open: open.map(({ pid, ...o }) => {
+      const viecId = o.unit === '' ? undefined : tasks.get(pid as string)
+      const unitName = name.get(o.unit) ?? null
+      const nguoiXuLy = o.unit === ADMIN_UNIT ? 'Quản trị hệ thống' : o.unit === '' ? 'Chưa giao' : `Trưởng ${unitName ?? o.unit}`
+      return { ...o, unit: o.unit === ADMIN_UNIT ? '' : o.unit, title: MAP_TITLE[o.loai] ?? o.title, taoLuc: o.taoLuc as string,
+        unitName, nguoiXuLy, phieu: ticketOf.get(o.id) ?? null, ...(viecId ? { viecId } : {}) }
+    }) }
 })
 
 const viewParam = (view: unknown): string => { if (!VIEW.test(String(view ?? ''))) throw new HttpError(400, 'Tên nguồn không hợp lệ'); return view as string }

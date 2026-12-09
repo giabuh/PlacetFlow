@@ -930,8 +930,8 @@ async function lienThongFlow(): Promise<void> {
     await api('tp.kho', `/tasks/${encodeURIComponent(source.id)}`, { values: { decision: 'duyet' } })
     const match = await waitTask('tp.kho', 'Xác nhận nhà cung cấp: “An Phat” (Kho vận)')
     check('lien-thong: a vendor match reaches the head of Kho', Boolean(match))
-    // The drawing hides below md (BanDoMap.vue); the sources table holds the same blocks at every width.
-    const visits: [string, string, string, RegExp][] = [['qt.hethong', '#/lien-thong', 'Nguồn trong đồ thị', /Kho vận/]]
+    // The drawing hides below md (BanDoMap.vue); the map table holds the same blocks at every width (at 1440 it sits behind "Bảng").
+    const visits: [string, string, string, RegExp][] = [['qt.hethong', '#/lien-thong', 'Bản đồ liên thông', /Kho vận/]]
     if (match) visits.push(['tp.kho', `#/viec/${encodeURIComponent(match.id)}`, 'Nhà cung cấp có thể là', /An Phát/])
     for (const width of [1440, 390]) {
       for (const [user, hash, region, expected] of visits) {
@@ -947,12 +947,26 @@ async function lienThongFlow(): Promise<void> {
           const panel = page.getByRole('region', { name: region })
           await panel.waitFor({ timeout: 30_000 })
           await page.waitForFunction(() => !document.body.innerText.includes('Đang tải nội dung cần xác nhận…'), null, { timeout: 30_000 })
-          const text = await panel.innerText()
-          check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
           if (user === 'qt.hethong') {
+            // Tab "Tình hình": the drawing is the default on a wide screen; SVG text is not reliable in innerText, so read the table.
             check(`${name}: the drawing shows on a wide screen and hides on a phone`,
               (await page.getByRole('img', { name: /^Bản đồ liên thông/ }).isVisible()) === (width === 1440))
-            check(`${name}: Kho's source is active`, /Đang hoạt động/.test(await page.getByRole('region', { name: 'Nguồn đã đăng ký' }).innerText()))
+            if (width === 1440) await panel.getByRole('button', { name: 'Bảng', exact: true }).click()
+            const text = await panel.innerText()
+            check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
+            check(`${name} tình hình: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
+            await checkAxe(page, `${name} tình hình`)
+            if (SHOTS) await page.screenshot({ path: `${SHOTS}/lien-thong-${user}-${width}-tinh-hinh.png`, fullPage: true })
+            // Tab "Cấu hình nguồn" (administrator only): the flat list names Kho's source.
+            await page.getByRole('tab', { name: 'Cấu hình nguồn' }).click()
+            const nguon = page.getByRole('region', { name: 'Nguồn dữ liệu' })
+            await nguon.waitFor({ timeout: 30_000 })
+            // The panel fades in when its tab opens: let that finish so axe measures the settled colours.
+            await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)))
+            check(`${name}: Kho's source is listed`, /Kho vận/.test(await nguon.innerText()))
+          } else {
+            const text = await panel.innerText()
+            check(`${name}: the content shows`, expected.test(text), text.slice(0, 120))
           }
           check(`${name}: no sideways scroll`, !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)))
           await checkAxe(page, name)

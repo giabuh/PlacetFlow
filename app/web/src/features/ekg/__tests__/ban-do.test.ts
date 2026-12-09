@@ -3,7 +3,7 @@
 // open items by owner, a layout whose blocks never overlap, and the form rules the BFF would otherwise refuse.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CARD, NO_OWNER, sourceState, linkedShare, openCounts, openTotal, openText, openRows, departmentLayout, isCsv, formOf, setKind, setMeaning, formGap } from '../ban-do.ts'
+import { CARD, LABEL, NO_OWNER, sourceRows, sourceState, linkedShare, openCounts, openTotal, openText, openRows, departmentLayout, isCsv, formOf, setKind, setMeaning, formGap } from '../ban-do.ts'
 
 const SOURCES = [
   { key: 'DataSource:kho_tai_san', view: 'kho_tai_san', label: 'Tài sản', department: 'Kho vận', unit: 'kho', records: 3, linked: 1 },
@@ -103,7 +103,40 @@ test('the map by department: an S between columns from edge to edge, a loop on t
   assert.ok(m.lines[0].d.endsWith(` ${mh.x} ${mh.y + mh.h / 2}`), 'to the left edge of the right card')
   const kho = card('DataSource:kho_tai_san')
   assert.ok(m.lines[1].d.startsWith(`M${kho.x + kho.w} ${kho.y + kho.h / 2} C`), 'Kho and Nhân sự share a column: a loop from the right edge')
-  assert.equal(m.lines[1].mx, kho.x + kho.w + 45)
+  assert.equal(m.lines[1].mx, kho.x + kho.w + 51)
+})
+
+const labelRect = (l: { mx: number; my: number }) => ({ x: l.mx - LABEL.width / 2, y: l.my - LABEL.height / 2, w: LABEL.width, h: LABEL.height })
+
+test('the map by department: a label never lands on a card, a frame, another label or outside the drawing; a column 1 to 3 line runs above the frames', () => {
+  const depts = ['A', 'B', 'C', 'D', 'E', 'F', 'G']
+  const many = depts.flatMap((dep, i) => [0, 1, 2].slice(0, 1 + (i % 3)).map((n) => ({ key: `DataSource:${dep}${n}`, view: `${dep}${n}`,
+    label: `Nguồn ${dep}${n}`, department: `Phòng ${dep}`, records: 1, linked: 0 })))
+  const keys = many.map((s) => s.key)
+  const links = keys.flatMap((a, i) => keys.slice(i + 1).filter((_, j) => (i + j) % 3 === 0).map((b) => ({ a, b, shared: 1 + i })))
+  for (const [sources, ls] of [[many, links], [LIVE, [{ a: 'DataSource:kho_tai_san', b: 'DataSource:mh_ncc', shared: 2 }, { a: 'DataSource:kho_tai_san', b: 'DataSource:ns_lien_he', shared: 1 },
+    { a: 'DataSource:kt_doi_tuong', b: 'DataSource:kt_loai_chi', shared: 4 }, { a: 'DataSource:kt_doi_tuong', b: 'DataSource:mh_ncc', shared: 5 }]]] as const) {
+    const m = departmentLayout([...sources], [...ls])
+    assert.ok(m.lines.length >= 4)
+    const rects = m.lines.map(labelRect)
+    rects.forEach((r, i) => {
+      assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= m.width && r.y + r.h <= m.height, 'inside the drawing')
+      for (const o of [...m.cards, ...m.frames]) assert.ok(!overlap(r, o), `label ${i} clear of blocks`)
+      rects.forEach((q, j) => { if (i !== j) assert.ok(!overlap(r, q), `labels ${i} and ${j} apart`) })
+    })
+  }
+  const three = departmentLayout(LIVE.slice(0, 4), [{ a: 'DataSource:kho_tai_san', b: 'DataSource:mh_ncc', shared: 2 }])
+  const top = Math.min(...three.frames.map((f) => f.y))
+  assert.ok(three.lines[0].my + LABEL.height / 2 <= top, 'the label of a line over the middle column sits above all frames')
+  assert.ok(Number(three.lines[0].d.match(/L[\d.]+ ([\d.]+) L[\d.]+ \1 /)?.[1]) < top, 'and so does its run')
+})
+
+test('the merged table rows: by department then name, the share linked, what waits, and the sources it shares with (most first)', () => {
+  const rows = sourceRows({ sources: SOURCES, links: [{ a: SOURCES[0].key, b: SOURCES[2].key, shared: 1 }, { a: SOURCES[1].key, b: SOURCES[2].key, shared: 3 }], open: OPEN })
+  assert.deepEqual(rows.map((r) => r.label), ['Tài sản', 'Đối tượng', 'Nhà cung cấp'])
+  assert.deepEqual(rows.map((r) => [r.share, r.pending, r.open]), [[33, 2, '2 ghép nhà cung cấp'], [100, 1, '1 dữ liệu lệch'], [100, 0, 'Không có']])
+  assert.deepEqual(rows[2].sharedWith, [{ key: SOURCES[1].key, label: 'Đối tượng', shared: 3 }, { key: SOURCES[0].key, label: 'Tài sản', shared: 1 }])
+  assert.deepEqual(rows[0].sharedWith, [{ key: SOURCES[2].key, label: 'Nhà cung cấp', shared: 1 }])
 })
 
 test('the form: from a proposal or a registered source; one meaning per column; the entity change drops the other kind', () => {

@@ -599,6 +599,7 @@ export const lienThongBanDo = () => ({
     { key: 'DataSource:ngoai_van_phong_pham', view: 'ngoai_van_phong_pham', label: 'Văn phòng phẩm', department: 'Phòng Hành chính - Tổng hợp', unit: 'hcth', records: 40, linked: 31, tep: true }],
   links: [{ a: 'DataSource:ngoai_nha_cung_cap', b: 'DataSource:ngoai_van_phong_pham', shared: 6 }],
   open: [{ id: 1, loai: 'xung-dot', state: 'mo', unit: 'hcth', unitName: 'Phòng Hành chính - Tổng hợp', title: 'Dữ liệu lệch giữa các bên', view: 'ngoai_van_phong_pham',
+    taoLuc: ago(72), nguoiXuLy: 'Trưởng Phòng Hành chính - Tổng hợp', viecId: 'lt-1',
     phieu: { id: 44, ma: maPhieu(44), trangThai: 'cho-xac-nhan' } }],
   state: { version: 7, syncedAt: ago(0.05), error: null, errorAt: null },
 })

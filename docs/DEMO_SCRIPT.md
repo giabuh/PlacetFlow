@@ -180,7 +180,7 @@ Dùng cùng bản cài doanh nghiệp mới; muốn tìm theo nghĩa thì bật 
 
 Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ liệu các phòng lệch nhau thì ai sửa". Dùng cùng bản cài doanh nghiệp mới như kịch bản trên. Muốn bảng tác động có yếu tố tài sản thì làm kịch bản này trước. Tài sản TS-003 hết hạn 24 ngày sau ngày cài dữ liệu mẫu; trên bản cài cũ hơn thế, yếu tố "đang giữ tài sản" không còn hiện (đặt lại bằng `./scripts/reset-demo.sh`).
 
-1. **Đăng ký nguồn.** `qt.hethong` mở **Đồ thị tổ chức › Liên thông dữ liệu** và bấm **Đăng ký nguồn**. Chọn "Tài sản · Kho vận", bấm **Đề xuất bằng AI**.
+1. **Đăng ký nguồn.** `qt.hethong` mở **Đồ thị tổ chức › Liên thông dữ liệu**, thẻ **Cấu hình nguồn**, và bấm **Đăng ký nguồn**. Chọn "Tài sản · Kho vận", bấm **Đề xuất bằng AI**.
    - Đề xuất: loại Tài sản, khóa `ma_ts`, `ten` → Tên, `ncc_ghi_tay` → Tên nhà cung cấp (ghi tay), `ngay_mua` → Ngày mua, `het_bao_hanh` → Ngày hết hạn. Đơn vị Kho vận chỉ do AI đề xuất; nếu đề xuất để trống đơn vị thì quản trị viên chọn "Kho vận".
    - Cột "Dạng dữ liệu" cho thấy AI chỉ thấy dạng, không thấy giá trị.
    - Bấm **Gửi xác nhận**.
@@ -195,7 +195,7 @@ Khi được hỏi "tên nhà cung cấp Kho gõ tay thì sao" hoặc "dữ li�
 6. **Bản đồ.** Quay lại **Liên thông dữ liệu**:
    - khối Kho vận có số bản ghi và phần trăm đã liên kết;
    - đường nối hai nguồn ghi số nhà cung cấp chung;
-   - bảng việc đang chờ xếp theo đơn vị.
+   - phần **Việc đang chờ xác nhận** lọc theo loại việc, mỗi việc ghi người xử lý và số ngày chờ; người được giao việc thấy **Mở việc**.
 
 ## Kịch bản phụ: quy chế thành đồ thị
 

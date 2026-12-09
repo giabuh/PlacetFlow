@@ -122,15 +122,19 @@ export const KEY = ['kh', 'oa'].join('') as KeyField
 // is as tall as its tallest frame, so nothing overlaps however many sources CSV links add. A line between two cards that
 // share entities: an S from the right edge of the left card to the left edge of the right one, or, within one column, a
 // loop on the right from one right edge to the other.
-// shortcut: a line between columns 1 and 3 passes over the middle column's frames; route around them if a demo needs it.
+// A line between columns 1 and 3 would cross the middle column, so it runs in a lane above all frames. Each line's label
+// (a pill) sits on the line in the gap between two columns or in a lane, never over a card or frame; one that would land on
+// another label slides along the gap.
 export const CARD = { width: 256, height: 72 }
 const FRAME = { width: 280, head: 40, gap: 10, pad: 12 }
-const GAP = { col: 64, row: 40 }
+const GAP = { col: 96, row: 40 }
+export const LABEL = { width: 68, height: 24 }
+const LANE = 28
 const MARGIN = 8
 const COLUMNS = 3
-const LOOP = 60
-// Room right of the last column for a loop's bulge (3/4 of LOOP past the card, the card 12 inside its frame).
-const LOOP_ROOM = 40
+const LOOP = 68
+// Room right of the last column for a loop's label (3/4 of LOOP past the card, plus half a label, the card 12 inside its frame).
+const LOOP_ROOM = 80
 export const isCsv = (view: string | null | undefined): boolean => String(view ?? '').startsWith('ngoai_')
 const frameHeight = (n: number): number => FRAME.head + n * CARD.height + (n - 1) * FRAME.gap + FRAME.pad
 const byName = (a: unknown, b: unknown): number => String(a).localeCompare(String(b), 'vi')
@@ -141,9 +145,12 @@ export function departmentLayout<S extends MapSource>(sources: S[], links: MapLi
   const names = [...by.keys()].sort(byName)
   if (!names.length) return { width: 0, height: 0, frames: [], cards: [], lines: [] }
   const cols = Math.min(COLUMNS, names.length)
+  const colOf = new Map(sources.map((s) => [s.key, names.indexOf(s.department) % cols]))
+  const isLong = (l: MapLink): boolean => Math.abs((colOf.get(l.a) ?? 0) - (colOf.get(l.b) ?? 0)) === 2 && colOf.has(l.a) && colOf.has(l.b)
+  const lanes = links.filter(isLong).length
   const frames: LayoutFrame[] = []
   const cards: LayoutCard<S>[] = []
-  let y = MARGIN
+  let y = MARGIN + (lanes ? lanes * LANE + 8 : 0)
   for (let start = 0; start < names.length; start += cols) {
     const row = names.slice(start, start + cols)
     row.forEach((department, col) => {
@@ -158,21 +165,70 @@ export function departmentLayout<S extends MapSource>(sources: S[], links: MapLi
   const width = MARGIN * 2 + cols * FRAME.width + (cols - 1) * GAP.col + LOOP_ROOM
   const height = y - GAP.row + MARGIN
   const at = new Map(cards.map((c) => [c.key, c]))
-  const lines: LayoutLine[] = links.filter((l) => at.has(l.a) && at.has(l.b)).map((l) => {
+  const gapX = (col: number): number => MARGIN + (col + 1) * FRAME.width + col * GAP.col + GAP.col / 2
+  const valid = links.filter((l) => at.has(l.a) && at.has(l.b))
+  const out: Array<LayoutLine | null> = valid.map(() => null)
+  const taken: Array<{ x: number; y: number }> = []
+  let lane = 0
+  valid.forEach((l, i) => {
+    if (!isLong(l)) return
+    const [left, right] = at.get(l.a)!.x < at.get(l.b)!.x ? [at.get(l.a)!, at.get(l.b)!] : [at.get(l.b)!, at.get(l.a)!]
+    const p = { x: left.x + left.w, y: left.y + left.h / 2 }
+    const q = { x: right.x, y: right.y + right.h / 2 }
+    const g1 = gapX(left.col)
+    const g2 = gapX(right.col - 1)
+    const ly = MARGIN + LABEL.height / 2 + lane++ * LANE
+    taken.push({ x: (g1 + g2) / 2, y: ly })
+    out[i] = { key: `${l.a}|${l.b}`, a: l.a, b: l.b, shared: l.shared, d: `M${p.x} ${p.y} L${g1} ${p.y} L${g1} ${ly} L${g2} ${ly} L${g2} ${q.y} L${q.x} ${q.y}`, mx: (g1 + g2) / 2, my: ly }
+  })
+  // The label's middle slides up and down the gap (alternating, nearest first) until it clears the labels already placed.
+  const place = (mx: number, my: number): number => {
+    for (let k = 0; k < 12; k++) {
+      const cand = my + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * LANE
+      if (cand - LABEL.height / 2 < 0 || cand + LABEL.height / 2 > height) continue
+      if (!taken.some((t) => Math.abs(t.x - mx) < LABEL.width + 4 && Math.abs(t.y - cand) < LABEL.height + 4)) return cand
+    }
+    return my
+  }
+  valid.forEach((l, i) => {
+    if (out[i]) return
     const a = at.get(l.a)!
     const b = at.get(l.b)!
     const line = { key: `${l.a}|${l.b}`, a: l.a, b: l.b, shared: l.shared }
+    let made: LayoutLine
     if (a.col === b.col) {
       const p = { x: a.x + a.w, y: a.y + a.h / 2 }
       const q = { x: b.x + b.w, y: b.y + b.h / 2 }
-      return { ...line, d: sideCurve(p, q, LOOP), mx: p.x + (LOOP * 3) / 4, my: (p.y + q.y) / 2 }
+      const mx = p.x + (LOOP * 3) / 4
+      made = { ...line, d: sideCurve(p, q, LOOP), mx, my: place(mx, (p.y + q.y) / 2) }
+    } else {
+      const [left, right] = a.x < b.x ? [a, b] : [b, a]
+      const p = { x: left.x + left.w, y: left.y + left.h / 2 }
+      const q = { x: right.x, y: right.y + right.h / 2 }
+      const mx = (p.x + q.x) / 2
+      made = { ...line, d: sCurve(p, q), mx, my: place(mx, (p.y + q.y) / 2) }
     }
-    const [left, right] = a.x < b.x ? [a, b] : [b, a]
-    const p = { x: left.x + left.w, y: left.y + left.h / 2 }
-    const q = { x: right.x, y: right.y + right.h / 2 }
-    return { ...line, d: sCurve(p, q), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 }
+    taken.push({ x: made.mx, y: made.my })
+    out[i] = made
   })
+  const lines = out as LayoutLine[]
   return { width, height, frames, cards, lines }
+}
+
+// One row of the merged table: a source with its share linked, what waits on it and the sources it shares entities with.
+export function sourceRows<S extends MapSource>(map: { sources: S[]; links: MapLink[]; open: Array<{ view?: string | null; loai: string }> }) {
+  const counts = openCounts(map.open)
+  const by = new Map(map.sources.map((s) => [s.key, s]))
+  return [...map.sources].sort((a, b) => byName(a.department, b.department) || byName(a.label, b.label)).map((s) => ({
+    ...s,
+    share: linkedShare(s),
+    open: openText(counts.get(s.view)),
+    pending: openTotal(counts.get(s.view)),
+    sharedWith: map.links.flatMap((l) => {
+      const other = l.a === s.key ? by.get(l.b) : l.b === s.key ? by.get(l.a) : undefined
+      return other ? [{ key: other.key, label: other.label, shared: l.shared }] : []
+    }).sort((x, y) => y.shared - x.shared || byName(x.label, y.label)),
+  }))
 }
 
 // The form is the body of POST /api/admin/lien-thong/nguon. `from` is a proposal of POST .../goi-y or a registered source

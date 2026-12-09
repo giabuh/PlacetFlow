@@ -24,7 +24,7 @@ Quy tắc lấy từ `app/web/src/layout/nav.ts` và `app/web/src/App.vue`; serv
 | Quản trị › Cài đặt | `#/cai-dat` | `ban-giam-doc` |
 | Quản trị › Người dùng, Đơn vị, Vai trò, Trạng thái hệ thống | `#/nguoi-dung`, `#/don-vi`, `#/vai-tro`, `#/he-thong` | `quan-tri-he-thong` |
 | Quản lý quy trình › Quy chế | `#/quy-che` | `ban-giam-doc`, `quan-tri-quy-trinh` |
-| Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị); người được giao tải tệp của đơn vị chỉ thấy phần **Dữ liệu của phòng tôi** |
+| Đồ thị tổ chức › Liên thông dữ liệu | `#/lien-thong` | Người mà máy chủ cho xem bản đồ liên thông (kể cả trưởng đơn vị); người được giao tải tệp của đơn vị chỉ thấy phần **Dữ liệu của phòng tôi**. Trang có thẻ **Tình hình** cho mọi người; quản trị hệ thống có thêm thẻ **Cấu hình nguồn** |
 | Trang kiểm chứng | `/v/<mã văn bản>` | Bất kỳ ai, không cần đăng nhập |
 
 Mở thẳng địa chỉ của màn hình mình không được dùng thì trình duyệt quay về trang **Ứng dụng**.
@@ -179,7 +179,7 @@ Vai trò `quan-tri-he-thong`.
 3. **Vai trò:** tên hiển thị và đơn vị của vai trò; vai trò có đơn vị là một nhóm duyệt.
 4. **Trạng thái hệ thống:** các dịch vụ lõi còn hoạt động không và thời gian phản hồi, đo lúc mở trang.
 5. **Quản trị › Cài đặt**, thẻ **Cài gói ngành** (cần đủ `quan-tri-he-thong`, `ban-giam-doc`, `quan-tri-quy-trinh`): dựng phòng ban, nhân sự, định mức từ tệp CSV theo bốn bước, mỗi bước một màn: chọn tệp, kiểm tra dữ liệu, xem lại bản tóm tắt rồi cài, và cuối cùng AI đề xuất quy trình rồi vẽ từng quy trình trên một khung vẽ thu nhỏ ngay tại chỗ (mở trên khung vẽ là đúng bản đó, để chọn ai được gửi rồi triển khai); tải cùng tệp lại chỉ thêm hoặc cập nhật. Mẫu: `app/examples/cong-ty-moi/`. CSV lưu dạng UTF-8; số tiền viết liền, không dấu chấm. Tiến độ được giữ trong trình duyệt của từng người, nên sang trang khác, mở thẻ khác hay tải lại trang vẫn ở đúng bước; riêng mật khẩu lần đầu không được lưu, chỉ hiện ở thẻ vừa cài, hãy tải danh sách ngay. Mỗi đề xuất của AI hiện trạng thái theo khung vẽ: đang vẽ, đã vẽ và còn việc gì, đã triển khai.
-6. **Từ điển dữ liệu:** ở `#/lien-thong`, dưới phần Đăng ký nguồn. Mỗi khái niệm dùng chung cho biết nguồn nào mang nó (cột nào, trạng thái, lần đọc gần nhất), nguồn nào là gốc và quy trình nào đọc nó; khái niệm chưa có nguồn gốc hay có nhiều nguồn gốc được gắn nhãn. Khối **Ngân sách đã dùng** đặt số của sổ ghi cạnh số của đồ thị theo từng đơn vị (**Khớp** hay **Lệch**); lệch khi đồ thị chưa đồng bộ sau quyết định gần nhất, hoặc khi một quy trình duyệt khoản chi mà không cấp phiếu phê duyệt.
+6. **Từ điển dữ liệu:** ở `#/lien-thong`, thẻ **Cấu hình nguồn**, dưới danh sách nguồn. Khái niệm xếp theo loại (Người, Nhà cung cấp, …), mỗi loại một nhóm gập lại, kèm số khái niệm **chưa có gốc**; mở nhóm để xem nguồn nào mang từng khái niệm, nguồn nào là gốc và quy trình nào đọc nó. **Đối soát ngân sách** nằm ở dải tóm tắt đầu thẻ **Tình hình**: số đơn vị có số của sổ ghi khớp số của đồ thị; **Xem từng đơn vị** mở bảng theo đơn vị (**Khớp** hay **Lệch**, đơn vị lệch xếp trước). Lệch khi đồ thị chưa đồng bộ sau quyết định gần nhất, hoặc khi một quy trình duyệt khoản chi mà không cấp phiếu phê duyệt.
 7. **Đồ thị tri thức:** sau khi nhập CSV vào view của một phòng, gọi `POST /api/admin/ekg/sync` để cập nhật đồ thị ngay, không chờ lần đồng bộ 5 phút ([API_REFERENCE.md](API_REFERENCE.md)).
 
 ## Bên nhận văn bản
@@ -242,10 +242,10 @@ Danh sách tài khoản của bản demo và cách lấy mật khẩu: [DEVELOPM
 Ở **Đồ thị tổ chức › Liên thông dữ liệu**, phần **Dữ liệu của phòng tôi**:
 
 1. Bấm **Tải tệp lên**, thả tệp CSV (trong Excel: Tệp › Lưu thành › CSV UTF-8). Màn hình hiện 5 dòng đầu và số dòng; tệp Excel `.xlsx` được nhắc lưu lại thành CSV. Đặt tên nguồn rồi bấm **Thêm nguồn**.
-2. Bấm **Đăng ký** trên thẻ của nguồn. AI gợi ý mỗi cột nghĩa là gì; kiểm tra rồi **Gửi xác nhận**. Việc xác nhận vào **Hộp việc** của trưởng đơn vị; xác nhận xong, người duyệt dùng được dữ liệu này làm căn cứ.
-3. Chọn **Người tải bản mới** là một nhân viên của đơn vị. Người đó mở cùng trang, bấm **Tải bản mới** và thấy trước số dòng thêm, bớt, sửa so với bản trước; dòng lỗi (khóa trống, trùng, mã số thuế sai) hiện từng dòng và chặn nút **Cập nhật dữ liệu**. **Tải tệp mẫu** cho tệp chỉ có dòng tiêu đề đúng các cột.
+2. Bấm **Đăng ký** trên dòng của nguồn. AI gợi ý mỗi cột nghĩa là gì; kiểm tra rồi **Gửi xác nhận**. Việc xác nhận vào **Hộp việc** của trưởng đơn vị; xác nhận xong, người duyệt dùng được dữ liệu này làm căn cứ.
+3. Bấm **Chi tiết** trên dòng của nguồn và chọn **Người tải bản mới** là một nhân viên của đơn vị. Người đó mở cùng trang, bấm **Tải bản mới** và thấy trước số dòng thêm, bớt, sửa so với bản trước; dòng lỗi (khóa trống, trùng, mã số thuế sai) hiện từng dòng và chặn nút **Cập nhật dữ liệu**. **Tải tệp mẫu** cho tệp chỉ có dòng tiêu đề đúng các cột.
 
-Mỗi thẻ ghi **Tính đến ngày** của bản đang dùng và năm lần tải gần nhất. Quá 30 ngày chưa có bản mới thì ngày chuyển màu đỏ và bản tin trên **Tổng quan** nhắc trưởng đơn vị.
+Mỗi dòng ghi **Tính đến ngày** của bản đang dùng; **Chi tiết** có năm lần tải gần nhất. Quá 30 ngày chưa có bản mới thì ngày chuyển màu đỏ và bản tin trên **Tổng quan** nhắc trưởng đơn vị.
 
 ## Phiếu thay đổi dữ liệu (trưởng đơn vị)
 
@@ -263,5 +263,5 @@ Một thay đổi vào dữ liệu của phòng bạn đến dưới dạng **ph
 
 1. **Xác nhận trong Hộp việc.** Việc **Xác nhận thay đổi dữ liệu** cho thấy dòng nào, cột nào, giá trị cũ và mới, lý do và liên kết tới hồ sơ gốc. Chọn **Đồng ý thay đổi**, hoặc **Không đồng ý** kèm lý do. Với dữ liệu lệch, việc **Xử lý dữ liệu lệch** có **Sửa theo giá trị đúng** (tạo phiếu cho chính phòng bạn) hoặc **Phòng tôi đúng** kèm lý do (phiếu bị từ chối, bản tin của trưởng phòng gốc nhắc kiểm tra lại). Dữ liệu lệch chưa rõ phòng gốc thì quản trị hệ thống chọn giá trị đúng, và mỗi phòng ghi khác nhận một phiếu chờ xác nhận.
 2. **Làm theo mức kết nối của nguồn.** Mức 1 (tải tệp): việc **Sửa trong tệp rồi tải bản mới** vào hộp việc của người tải bản mới và của trưởng đơn vị; sửa tệp rồi bấm **Tải bản mới**. Mức 2 (tự đọc): việc **Sửa trong phần mềm của phòng**; sửa xong, PlacetFlow thấy giá trị mới ở lần đọc sau. Mức 3: phiếu tự gửi tới phần mềm của phòng, không có việc nào. Việc áp dụng tự biến mất khi phiếu khớp; chọn **Đã tải bản mới, chờ PlacetFlow kiểm lại** hoặc **Đã sửa, chờ PlacetFlow đọc lại** chỉ đóng việc, phiếu vẫn chờ PlacetFlow đọc lại mới thành **Đã khớp**.
-3. **Áp ngay.** Ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu**, công tắc **Phiếu từ hồ sơ đã duyệt được áp ngay** (mặc định tắt) bỏ bước xác nhận cho phiếu đến từ hồ sơ đã duyệt; phiếu từ dữ liệu lệch luôn chờ xác nhận.
-4. **Theo dõi.** Cùng phần đó liệt kê phiếu theo từng nguồn, kèm nhật ký từng mốc (ai, lúc nào); dòng **Dữ liệu lệch** trên bản đồ hiện mã và trạng thái phiếu của nó. Trang theo dõi hồ sơ gốc có mốc "Đã cập nhật vào dữ liệu …" khi phiếu khớp. Bản tin trên **Tổng quan** nhắc phiếu quá hạn, phiếu bị phòng khác từ chối và (với quản trị hệ thống) phiếu gửi lỗi.
+3. **Bỏ qua xác nhận.** Ở **Liên thông dữ liệu › Phiếu thay đổi dữ liệu**, mở **Cài đặt**: công tắc **Bỏ qua xác nhận** của nguồn (mặc định tắt) bỏ bước xác nhận cho phiếu đến từ hồ sơ đã duyệt; phiếu từ dữ liệu lệch luôn chờ xác nhận.
+4. **Theo dõi.** Cùng phần đó liệt kê mọi phiếu trong một danh sách (lọc **Đang mở** / **Đã đóng**). Mỗi phiếu có thanh bốn bước (có phiếu, trưởng phòng xác nhận, phòng sửa dữ liệu, tự đóng) cho biết phiếu đang ở đâu và ai làm tiếp; bấm vào phiếu để xem nhật ký từng mốc (ai, lúc nào); dòng **Dữ liệu lệch** trên bản đồ hiện mã và trạng thái phiếu của nó. Trang theo dõi hồ sơ gốc có mốc "Đã cập nhật vào dữ liệu …" khi phiếu khớp. Bản tin trên **Tổng quan** nhắc phiếu quá hạn, phiếu bị phòng khác từ chối và (với quản trị hệ thống) phiếu gửi lỗi.

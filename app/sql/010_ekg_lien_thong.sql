@@ -263,7 +263,8 @@ BEGIN
 END $$;
 
 -- The map (spec 2, C9): per source with records, how many are linked to an entity; per pair of sources, the entities they
--- share; the open proposals. Counts, names and titles only, never a value.
+-- share; the open proposals. Counts, names and titles only, never a value. 'pid' is the task's process instance: the BFF
+-- uses it to find the task and never sends it on.
 -- shortcut: lists every open proposal, no LIMIT; page it once open proposals pass a few thousand.
 CREATE OR REPLACE FUNCTION api.ekg_ban_do() RETURNS jsonb
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -287,7 +288,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $$
       FROM (SELECT e1.source AS a, e2.source AS b, count(DISTINCT e1.entity) AS n
             FROM ent e1 JOIN ent e2 ON e1.entity = e2.entity AND e1.source < e2.source GROUP BY 1, 2) x), '[]'::jsonb),
     'open', coalesce((SELECT jsonb_agg(jsonb_build_object('id', d.id, 'loai', d.loai, 'state', d.trang_thai, 'unit', d.don_vi,
-        'title', d.noi_dung ->> 'title',
+        'title', d.noi_dung ->> 'title', 'taoLuc', d.tao_luc, 'pid', d.process_instance_id,
         'view', coalesce(d.noi_dung -> 'subject' ->> 'view', d.noi_dung -> 'deviating' ->> 'view',
                          CASE WHEN d.loai = 'nguon' THEN substr(d.khoa_van_tay, length('nguon:') + 1) END)) ORDER BY d.id)
       FROM ekg.de_xuat d WHERE d.trang_thai IN ('mo', 'cho-kiem-tra')), '[]'::jsonb),

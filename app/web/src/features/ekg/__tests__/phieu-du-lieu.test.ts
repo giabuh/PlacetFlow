@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// "Phiếu thay đổi dữ liệu" on Liên thông: each source the viewer answers for with its level and tickets; the owner's head
-// switches "áp ngay"; the system administrator sets the receive address and a secret that is never shown back; ?phieu= opens one.
+// "Phiếu thay đổi dữ liệu" on Liên thông: one flat ticket list with step indicator and next actor; in the settings disclosure the
+// owner's head switches "áp ngay" and the system administrator sets the receive address and a secret that is never shown back; ?phieu= opens one.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ref } from 'vue'
@@ -35,24 +35,40 @@ function server() {
 }
 const mount = (props: Record<string, unknown>, provide: Record<PropertyKey, unknown> = {}) => mountSfc('features/ekg/PhieuDuLieu.vue', { busy: '', quanTri: false, ...props, provide })
 
-test('each source with its level and tickets: code, row, state in words, a late one as late', async () => {
+test('one flat list: row, changes, code · source · phòng ban · reason, state, next actor; late stays late; filters', async () => {
   const { callApi } = server()
   const loaded: unknown[][] = []
   const page = await mount({ callApi, onLoaded: (n: unknown[]) => loaded.push(n) })
   assert.equal(loaded[0].length, 2)
   assert.match(page.text, /Phiếu thay đổi dữ liệu/)
-  assert.match(page.text, /Mức 3 · Tự đọc và ghi/)
-  assert.match(page.text, /Mức 1 · Tải tệp/)
-  assert.match(page.text, /PT-000007/)
+  assert.match(page.text, /Yêu cầu sửa dữ liệu, gửi cho phòng ban chủ nguồn\./)
+  assert.match(page.text, /④ Tự đóng phiếu/)
+  assert.doesNotMatch(page.text, /Mức 3 · Tự đọc và ghi/, 'no level badge per source')
   assert.match(page.text, /Thêm dòng Mã số thuế = 0312000999/)
+  assert.match(page.text, /Tên nhà cung cấp: An Phát/)
+  assert.match(page.text, /PT-000007 · Nhà cung cấp · Phòng Mua hàng · Đăng ký An Phát/)
   assert.match(page.text, /Sửa dòng ma_dt = DT-004/)
-  assert.match(page.text, /Đã gửi/)
+  assert.match(page.text, /Số tài khoản: 1903 → 1904/)
+  assert.match(page.text, /Phần mềm của phòng đã nhận, chờ đọc lại/, 'đã gửi to a mức 3 source')
+  assert.match(page.text, /Chờ trưởng Phòng Mua hàng/)
   assert.match(page.text, /Quá hạn/)
   assert.equal(page.el('phieu-chi-tiet-7'), null, 'details open on demand')
   await page.click('phieu-mo-9')
   assert.ok(page.el('phieu-chi-tiet-9'))
-  assert.match(page.text, /Số tài khoản: 1903 → 1904/)
   assert.match(page.text, /Dữ liệu lệch: Số tài khoản · phòng gốc Phòng Mua hàng/)
+  await page.press('Đã đóng')
+  assert.equal(page.el('phieu-7'), null)
+  assert.match(page.text, /Chưa có phiếu nào\./)
+  await page.press('Đang mở')
+  assert.ok(page.el('phieu-7') && page.el('phieu-9'))
+  assert.ok(page.find((p) => String(p['aria-label']).includes('Trưởng phòng xác nhận: đang ở bước này')), 'the step indicator reads in words')
+})
+
+test('newest state change comes first', async () => {
+  const older = ticket({ id: 1, ma: 'PT-000001', doiLuc: '2026-11-01T00:00:00.000Z' })
+  const newer = ticket({ id: 2, ma: 'PT-000002', doiLuc: null, taoLuc: '2026-11-05T00:00:00.000Z' })
+  const page = await mount({ callApi: async () => ({ nguon: [{ ...NGUON[0], phieu: [older, newer] }] }) })
+  assert.ok(page.text.indexOf('PT-000002') < page.text.indexOf('PT-000001'))
 })
 
 test('?phieu= opens that ticket with its history', async () => {
@@ -76,33 +92,43 @@ test('?phieu= opens that ticket with its history', async () => {
   assert.match(matchedFile.text, /Đã thấy trong dữ liệu của Phòng Mua hàng \(bản 3\) lúc /)
 })
 
-test('only the owner head has the "áp ngay" switch, and it sends one PUT', async () => {
+const openSettings = async (page: Awaited<ReturnType<typeof mount>>) => page.click('phieu-cai-dat')
+
+test('settings are closed by default; only the owner head has the "áp ngay" switch, others read Có/Không, and it sends one PUT', async () => {
   const { calls, callApi } = server()
   const page = await mount({ callApi })
+  assert.equal(page.el('ap-ngay-ngoai_nha_cung_cap'), null, 'closed by default')
+  await openSettings(page)
+  assert.match(page.text, /Cài đặt · 2 nguồn/)
   assert.ok(page.el('ap-ngay-ngoai_nha_cung_cap'))
   assert.equal(page.el('ap-ngay-ngoai_qua'), null)
+  assert.match(page.text, /Bỏ qua xác nhận/)
   await page.check('ap-ngay-ngoai_nha_cung_cap', true)
   assert.deepEqual(calls.find((c) => c.method === 'PUT'), { path: '/lien-thong/nguon/ngoai_nha_cung_cap/ap-ngay', method: 'PUT', body: { apNgay: true } })
 })
 
-test('the administrator sets the receive address: never on a file source, the secret is a password field never filled in', async () => {
+test('the administrator sets the receive address: never on a file source, the secret is a password field never filled in, Lưu is secondary', async () => {
   const { calls, callApi } = server()
   const head = await mount({ callApi })
+  await openSettings(head)
   assert.equal(head.el('dich-ngoai_nha_cung_cap'), null, 'not for a head')
   const page = await mount({ callApi, quanTri: true })
+  await openSettings(page)
   assert.equal(page.el('dich-ngoai_qua'), null, 'a file source takes changes as a new file')
-  assert.match(page.text, /Địa chỉ nhận thay đổi: Đã đặt/)
+  assert.ok(page.el('tat-dich-ngoai_nha_cung_cap'), 'set: it can be turned off')
   await page.click('dich-ngoai_nha_cung_cap')
-  assert.match(page.text, /Địa chỉ nhận của phần mềm phòng ban/)
   assert.equal(page.need('dia-chi-ngoai_nha_cung_cap').props.placeholder, 'https://muahang.congty.vn/api/thay-doi')
   const secret = page.need('bi-mat-ngoai_nha_cung_cap')
   assert.equal(secret.props.type, 'password')
   assert.equal(secret.props.autocomplete, 'new-password')
   assert.ok(!secret.props.value)
+  assert.equal(page.find((p) => p.type === 'submit')?.props.variant ?? 'secondary', 'secondary')
   await page.input('dia-chi-ngoai_nha_cung_cap', 'https://mh.example/nhan')
   await page.input('bi-mat-ngoai_nha_cung_cap', 'mot-khoa-bi-mat-du-dai')
   await page.press('Lưu')
   assert.deepEqual(calls.find((c) => c.method === 'PUT'), { path: '/admin/lien-thong/nguon/ngoai_nha_cung_cap/dich', method: 'PUT',
     body: { diaChi: 'https://mh.example/nhan', khoaBiMat: 'mot-khoa-bi-mat-du-dai' } })
   assert.equal(page.el('bi-mat-ngoai_nha_cung_cap'), null, 'the form closes')
+  await page.click('tat-dich-ngoai_nha_cung_cap')
+  assert.deepEqual(calls.filter((c) => c.method === 'PUT')[1].body, { diaChi: '', khoaBiMat: '' })
 })
