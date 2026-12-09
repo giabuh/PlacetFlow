@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- The system administrator's part of the integration map (spec 2, C3 and C9): the registered sources with their state,
-     "Sửa và gửi lại" for one waiting or returned, the master values of an active one, "Bỏ đăng ký", and "Đăng ký nguồn":
+<!-- The system administrator's part of the integration map (spec 2, C3 and C9): the registered sources as a flat list, each
+     opening to its column meanings and actions ("Sửa và gửi lại" for one waiting or returned, the master values of an active
+     one, "Bỏ đăng ký"), the CSV links below it when there are any, and "Đăng ký nguồn":
      pick a catalog view, ask the AI, check each column's meaning, the key and the master values, pick the owner, and send it
      for the owner's head to confirm. Nothing reaches the graph before that confirmation. Above it, "Thêm nguồn từ link CSV"
      turns a CSV link into a catalog view (read now, then every 30 minutes), which is then registered like any other. -->
@@ -30,27 +31,24 @@ type CsvLinkDraft = { ten: string; phong_ban: string; url: string; token: string
 type MasterDraft = { source: RegistrySource; goc: string[] }
 
 // `onlyForm`: the form alone, for a unit's head registering their own file (DuLieuPhong.vue).
-const props = defineProps({ registry: { type: Object as PropType<RegistryProp>, required: true }, busy: String, start: [Object, Boolean] as PropType<SourceFormInput | boolean | null>, onlyForm: Boolean })
+const props = defineProps({ records: Object as PropType<Record<string, number>>, registry: { type: Object as PropType<RegistryProp>, required: true }, busy: String, start: [Object, Boolean] as PropType<SourceFormInput | boolean | null>, onlyForm: Boolean })
 const emit = defineEmits(['changed', 'huy'])
 const run = inject(RUN)!
 
 const unitName = (code: string | null | undefined) => props.registry.units.find((u) => u.code === code)?.name ?? code
 const conceptLabel = (value: string) => props.registry.concepts[String(value).split('.')[0]]?.concepts.find((c) => c.value === value)?.label ?? value
 
-const sourceColumns = computed(() => [
-  { key: 'nhan', label: 'Nguồn', primary: true },
-  { key: 'owner', label: `${T('donVi')} sở hữu` },
-  { key: 'state', label: 'Trạng thái' },
-  { key: 'goc', label: 'Là nguồn gốc của' },
-  { key: 'actions', label: 'Thao tác', actions: true },
-])
+const opened = ref<string | null>(null)
+const toggleRow = (view: string) => { opened.value = opened.value === view ? null : view }
+// The meaning of each column on one line, the key first: "Mã tài sản (khóa) · Tên · Ngày mua".
+function columnsText(s: RegistrySource): string {
+  const keyLabel = props.registry.candidates.find((c) => c.view === s.view)?.columns.find((c) => c.name === s[KEY])?.label
+    ?? (s.khai_niem?.[s[KEY]] ? conceptLabel(s.khai_niem[s[KEY]]) : '')
+  const others = Object.entries(s.khai_niem ?? {}).filter(([col]) => col !== s[KEY]).map(([, v]) => conceptLabel(v))
+  return [...(keyLabel ? [`${keyLabel} (khóa)`] : []), ...others].join(' · ')
+}
 
 // --- CSV links: added here, then registered like any catalog view ---
-const linkColumns = [
-  { key: 'ten', label: 'Nguồn từ link', primary: true },
-  { key: 'state', label: 'Lần đọc' },
-  { key: 'actions', label: 'Thao tác', actions: true },
-]
 const adding = ref<CsvLinkDraft | null>(null) // { ten, phong_ban, url, token }
 const addError = ref('')
 const openAdd = () => { adding.value = { ten: '', phong_ban: '', url: '', token: '' }; addError.value = '' }
@@ -168,53 +166,50 @@ const remove = () => run('Đang bỏ đăng ký…', async () => {
 
 <template>
   <template v-if="!onlyForm">
-  <UiPanel flush title="Nguồn đã đăng ký" :description="`Chỉ nguồn được trưởng ${t('donVi')} sở hữu xác nhận mới vào đồ thị tri thức.`">
-    <template v-if="!form" #actions>
-      <UiButton variant="primary" :disabled="!!busy || !registry.candidates.length" @click="openForm()">Đăng ký nguồn</UiButton>
-    </template>
-    <UiTable :columns="sourceColumns" :rows="registry.sources" row-key="view" :page-size="20" empty="Chưa đăng ký nguồn nào.">
-      <template #cell-nhan="{ row }">
-        <span class="font-medium">{{ row.nhan }}</span> · {{ row.phong_ban }} <span class="font-mono text-micro text-fog">{{ row.view }}</span>
-      </template>
-      <template #cell-owner="{ row }">{{ unitName(row.don_vi) }}</template>
-      <template #cell-state="{ row }">
-        <UiBadge :tone="sourceState(row).tone">{{ sourceState(row).label }}</UiBadge>
-        <small v-if="row.returned" class="mt-1 block whitespace-normal text-micro text-steel">{{ row.returned.by }}: {{ row.returned.note }}</small>
-      </template>
-      <template #cell-goc="{ row }">
-        <span v-if="row.goc?.length" class="whitespace-normal">{{ row.goc.map(conceptLabel).join(', ') }}</span>
-        <span v-else class="text-fog">Không</span>
-      </template>
-      <template #cell-actions="{ row }">
-        <UiButton v-if="row.trang_thai !== 'hoat-dong'" variant="link" :disabled="!!busy || !!form" :aria-label="`Sửa và gửi lại ${row.nhan}`" @click="openForm(row)">Sửa và gửi lại</UiButton>
-        <UiButton v-else variant="link" :disabled="!!busy" :aria-label="`Đổi nguồn gốc của ${row.nhan}`" @click="openMaster(row)">Đổi nguồn gốc</UiButton>
-        <UiButton variant="link" :disabled="!!busy || !!form" :aria-label="`Bỏ đăng ký ${row.nhan}`" @click="removing = row">Bỏ đăng ký</UiButton>
-      </template>
-    </UiTable>
-  </UiPanel>
-
-  <UiPanel flush title="Nguồn từ link CSV"
-    :description="`Dữ liệu của ${t('phongBan')} để ở Google Sheets, Excel hay hệ thống khác: dán link CSV, PlacetFlow đọc ngay rồi đọc lại mỗi 30 phút. Sau đó đăng ký như mọi nguồn khác.`">
+  <UiPanel flush :title="`Nguồn dữ liệu · ${registry.sources.length}`">
     <template #actions>
+      <UiButton v-if="!form" variant="primary" :disabled="!!busy || !registry.candidates.length" @click="openForm()">Đăng ký nguồn</UiButton>
       <UiButton :disabled="!!busy" @click="openAdd">Thêm nguồn từ link CSV</UiButton>
     </template>
-    <UiTable :columns="linkColumns" :rows="registry.links ?? []" row-key="slug" :page-size="20" empty="Chưa có nguồn nào từ link CSV.">
-      <template #cell-ten="{ row }">
-        <span class="font-medium">{{ row.ten }}</span> · {{ row.phong_ban }} <span class="font-mono text-micro text-fog">{{ row.view }}</span>
-        <small class="block truncate text-micro text-steel" :title="row.url as string | undefined">{{ row.url }}{{ row.coToken ? ' · có token' : '' }}</small>
-      </template>
-      <template #cell-state="{ row }">
-        <UiBadge v-if="row.loi" tone="bad">Lỗi {{ shortDateTime(row.loiLuc) }}</UiBadge>
-        <UiBadge v-else tone="good">{{ number(row.soDong ?? 0, 0) }} dòng</UiBadge>
-        <small v-if="row.loi" class="mt-1 block whitespace-normal text-micro text-steel">{{ row.loi }}. Đang dùng dữ liệu đọc lúc {{ shortDateTime(row.docLuc) }}.</small>
-        <small v-else class="mt-1 block text-micro text-steel">Đọc lúc {{ shortDateTime(row.docLuc) }}</small>
-      </template>
-      <template #cell-actions="{ row }">
-        <UiButton variant="link" :disabled="!!busy" :aria-label="`Đọc lại ${row.ten}`" @click="refresh(row)">Làm mới</UiButton>
-      </template>
-    </UiTable>
+    <p v-if="!registry.sources.length" class="px-4.5 py-4 text-small text-fog">Chưa đăng ký nguồn nào.</p>
+    <ul v-else class="divide-y divide-ash">
+      <li v-for="row in registry.sources" :key="row.view">
+        <button type="button" class="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4.5 py-3 text-left hover:bg-paper-soft"
+          :aria-expanded="opened === row.view" :aria-controls="`dk-nguon-${row.view}`" @click="toggleRow(row.view)">
+          <span class="min-w-0 font-medium">{{ row.nhan }}</span>
+          <span class="min-w-0 text-small text-fog">{{ row.phong_ban }}</span>
+          <UiBadge v-if="row.trang_thai !== 'hoat-dong'" :tone="sourceState(row).tone">{{ sourceState(row).label }}</UiBadge>
+          <small v-if="row.returned" class="min-w-0 whitespace-normal text-micro text-steel">{{ row.returned.by }}: {{ row.returned.note }}</small>
+          <UiBadge v-if="row.goc?.length" tone="current" :title="row.goc.map(conceptLabel).join(', ')">Gốc</UiBadge>
+          <span class="ml-auto flex items-center gap-2 text-small text-steel">
+            <span v-if="records?.[row.view] != null">{{ number(records[row.view], 0) }} bản ghi</span>
+            <span aria-hidden="true" class="inline-block transition-transform" :class="opened === row.view && 'rotate-90'">›</span>
+          </span>
+        </button>
+        <div v-show="opened === row.view" :id="`dk-nguon-${row.view}`" class="flex flex-col gap-3 px-4.5 pb-3.5">
+          <p class="text-small text-steel">{{ columnsText(row) }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton v-if="row.trang_thai !== 'hoat-dong'" variant="link" :disabled="!!busy || !!form" :aria-label="`Sửa và gửi lại ${row.nhan}`" @click="openForm(row)">Sửa và gửi lại</UiButton>
+            <UiButton v-else variant="link" :disabled="!!busy" :aria-label="`Đổi nguồn gốc của ${row.nhan}`" @click="openMaster(row)">Đổi nguồn gốc</UiButton>
+            <UiButton variant="link-danger" :disabled="!!busy || !!form" :aria-label="`Bỏ đăng ký ${row.nhan}`" @click="removing = row">Bỏ đăng ký</UiButton>
+          </div>
+        </div>
+      </li>
+    </ul>
+    <div v-if="registry.links?.length" class="border-t border-ash">
+      <ul class="divide-y divide-ash">
+        <li v-for="row in registry.links" :key="row.slug" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4.5 py-3">
+          <span class="min-w-0 font-medium">{{ row.ten }}</span>
+          <UiBadge v-if="row.loi" tone="bad">Lỗi {{ shortDateTime(row.loiLuc) }}</UiBadge>
+          <UiBadge v-else tone="good">{{ number(row.soDong ?? 0, 0) }} dòng</UiBadge>
+          <small v-if="row.loi" class="min-w-0 whitespace-normal text-micro text-steel">{{ row.loi }}. Đang dùng dữ liệu đọc lúc {{ shortDateTime(row.docLuc) }}.</small>
+          <small v-else class="text-micro text-steel">Đọc lúc {{ shortDateTime(row.docLuc) }}</small>
+          <small class="min-w-0 truncate text-micro text-steel" :title="row.url as string | undefined">{{ row.url }}{{ row.coToken ? ' · có token' : '' }}</small>
+          <UiButton class="ml-auto" variant="link" :disabled="!!busy" :aria-label="`Đọc lại ${row.ten}`" @click="refresh(row)">Làm mới</UiButton>
+        </li>
+      </ul>
+    </div>
   </UiPanel>
-
   </template>
 
   <UiPanel v-if="form" :title="resend ? `Sửa và gửi lại: ${candidate?.nhan ?? form.view}` : 'Đăng ký nguồn'"

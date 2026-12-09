@@ -903,7 +903,10 @@ export type LienThongBanDoResponse = {
     loai: string
     unit: string
     title: string
+    taoLuc: string
     unitName: string | null
+    nguoiXuLy: string
+    viecId?: string
     phieu: { id: number; ma: string; trangThai: string; quaHan: boolean } | null
   }>
   [key: string]: unknown

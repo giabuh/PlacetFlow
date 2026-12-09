@@ -13,6 +13,7 @@
 
 ### Changed
 
+- **Trang Liên thông dữ liệu gọn lại (`app/web/src/features/ekg/`).** Hai thẻ **Tình hình** và **Cấu hình nguồn** (chỉ quản trị hệ thống); dải tóm tắt (việc chờ, ba mức kết nối, bản ghi đã liên kết, đối soát ngân sách); việc đang chờ có lọc theo loại, người xử lý, số ngày chờ và **Mở việc** cho người được giao; bản đồ có dạng **Sơ đồ** / **Bảng**, nhãn đường nối không còn đè lên khối; phiếu thay đổi dữ liệu là một danh sách với thanh bốn bước, phần **Cài đặt** gộp **Bỏ qua xác nhận** và **Gửi tự động**; nguồn dữ liệu và từ điển dữ liệu thành danh sách gập lại.
 - **Chuyển số sang nơi khác** chỉ trong cùng một bước (ví dụ sang phòng khám khác); bước lấy nhóm theo bảng luật có hàng chờ ngay từ đầu ngày.
 
 ## [2.0.4] - 2026-12-03

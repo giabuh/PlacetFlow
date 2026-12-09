@@ -369,6 +369,59 @@ test('an open conflict on the map carries its ticket\'s code, state and whether 
   assert.equal(open.find((o) => o.id === 1)!.phieu, null)
 })
 
+test('an open item on the map carries its age, who handles it, and a task id only for a viewer who can act on it; the process id never leaves', async (t) => {
+  const OPEN = { sources: [], links: [], state: {}, open: [
+    { id: 1, loai: 'gop', state: 'mo', unit: 'kho', title: 'x', view: 'kho_tai_san', taoLuc: '2026-11-01T00:00:00Z', pid: 'pi-1' },
+    { id: 2, loai: 'xung-dot', state: 'mo', unit: 'quan-tri-he-thong', title: 'x', view: 'kt_dt', taoLuc: '2026-11-02T00:00:00Z', pid: 'pi-2' },
+    { id: 3, loai: 'nguon', state: 'cho-kiem-tra', unit: 'kho', title: 'x', view: 'kho_tai_san', taoLuc: '2026-11-03T00:00:00Z', pid: 'pi-3' },
+    { id: 4, loai: 'gop', state: 'mo', unit: '', title: 'x', view: 'kho_tai_san', taoLuc: '2026-11-04T00:00:00Z', pid: null }] }
+  const TASKS = [{ id: 'tk-1', processInstanceId: 'pi-1', taskDefinitionKey: 'confirmMatch', candidate: 'tp-kho' },
+    { id: 'tk-2', processInstanceId: 'pi-2', taskDefinitionKey: 'resolveConflict', candidate: 'quan-tri-he-thong' },
+    { id: 'tk-3', processInstanceId: 'pi-3', taskDefinitionKey: 'confirmSource', candidate: 'tp-kho' },
+    { id: 'tk-9', processInstanceId: 'pi-1', taskDefinitionKey: 'confirmTicket', candidate: 'tp-kho' }]
+  const queries: Record<string, unknown>[] = []
+  const extra = (path: string, opts?: GwOptions) => {
+    if (path === '/data/rpc/ekg_ban_do') return OPEN
+    if (path === '/workflow/query/tasks') {
+      const b = opts!.body as { candidateGroupIn?: string[]; assignee?: string; candidateUser?: string }
+      queries.push(b)
+      return { data: TASKS.filter((k) => b.candidateGroupIn?.includes(k.candidate)) }
+    }
+  }
+  const { state, call } = await fixture(t, { extra })
+  const open = async () => (await call('/api/lien-thong/ban-do', undefined, 'GET')).json().open as Array<Record<string, unknown>>
+  state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
+  let rows = await open()
+  assert.deepEqual(rows.map((o) => [o.id, o.nguoiXuLy, o.viecId]), [[1, 'Trưởng Kho vận', 'tk-1'], [2, 'Quản trị hệ thống', undefined], [3, 'Trưởng Kho vận', undefined], [4, 'Chưa giao', undefined]],
+    'a candidate gets the id; the admin item, a waiting check and a later step (confirmTicket) do not')
+  assert.ok(rows.every((o) => !('pid' in o) && typeof o.taoLuc === 'string'), 'the process id never reaches the client')
+  assert.ok(!JSON.stringify(rows).includes('pi-'), 'no process id anywhere')
+  assert.deepEqual(rows.map((o) => o.unit), ['kho', '', 'kho', ''])
+  assert.ok(queries.every((q) => q.processDefinitionKey === 'xac-nhan-lien-thong' && q.withoutCategory === true) && queries.length === 3, 'three queries, restricted to the liên thông process')
+  // Someone who sees the map but is no candidate of these tasks (the board) gets no task id.
+  state.user = { username: 'bgd', roles: ['ban-giam-doc'] }
+  rows = await open()
+  assert.ok(rows.every((o) => o.viecId === undefined), 'no task id for a viewer outside the candidate groups')
+  // The system administrator gets the admin item.
+  state.user = ADMIN
+  rows = await open()
+  assert.deepEqual(rows.map((o) => o.viecId), [undefined, 'tk-2', undefined, undefined])
+})
+
+test('when the task lookup fails the map still answers, without task ids', async (t) => {
+  const { state, call } = await fixture(t, { extra: (path: string) => {
+    if (path === '/data/rpc/ekg_ban_do') return { sources: [], links: [], state: {}, open: [{ id: 1, loai: 'gop', state: 'mo', unit: 'kho', title: 'x', view: 'kho_tai_san', taoLuc: '2026-11-01T00:00:00Z', pid: 'pi-1' }] }
+    if (path === '/workflow/query/tasks') throw new Error('flowable down')
+  } })
+  state.user = { username: 'tp.kho', roles: ['nhan-vien', 'tp-kho'] }
+  const res = await call('/api/lien-thong/ban-do', undefined, 'GET')
+  assert.equal(res.statusCode, 200, res.body)
+  const [o] = res.json().open
+  assert.equal(o.viecId, undefined)
+  assert.equal(o.nguoiXuLy, 'Trưởng Kho vận')
+  assert.equal(o.pid, undefined)
+})
+
 test('the source list carries the data dictionary, or null when the process list cannot be read', async (t) => {
   const BPMN = '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"><process id="p"/></definitions>'
   const ok = (state: FixtureState) => (path: string) => {
