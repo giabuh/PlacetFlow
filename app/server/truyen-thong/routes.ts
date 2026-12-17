@@ -37,7 +37,13 @@ type SessionRecord = {
 }
 
 const canManageConfig = (roles: readonly string[]): boolean =>
-  roles.some((r) => r === 'quan-tri-he-thong' || r === 'quan-tri-quy-trinh' || r === 'ban-giam-doc' || r.startsWith('tp-'))
+  roles.some((r) =>
+    r === 'quan-tri-he-thong'
+    || r === 'quan-tri-quy-trinh'
+    || r === 'ban-giam-doc'
+    || r.startsWith('tp-')
+    || r.startsWith('truong-'),
+  )
 
 function assertUuid(id: unknown, label = 'Mã bài viết'): string {
   const s = String(id ?? '').trim()
