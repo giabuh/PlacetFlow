@@ -83,6 +83,18 @@ services:
       WEB_ASSISTANT_LLM_PROVIDER: ${WEB_ASSISTANT_LLM_PROVIDER:-}
       WEB_ASSISTANT_LLM_MODEL: ${WEB_ASSISTANT_LLM_MODEL:-}
       WEB_ASSISTANT_ANTHROPIC_EFFORT: ${WEB_ASSISTANT_ANTHROPIC_EFFORT:-}
+      # AI Marketing, Image/Vision AI, Facebook Graph API v21.0, and VietQR (optional; falls back cleanly to Sandbox / SVG->PNG).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-}
+      GEMINI_VISION_MODEL: ${GEMINI_VISION_MODEL:-}
+      OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-}
+      OPENAI_VISION_MODEL: ${OPENAI_VISION_MODEL:-}
+      FB_PAGE_ID: ${FB_PAGE_ID:-}
+      FB_PAGE_NAME: ${FB_PAGE_NAME:-}
+      FB_PAGE_ACCESS_TOKEN: ${FB_PAGE_ACCESS_TOKEN:-}
+      FB_APP_SECRET: ${FB_APP_SECRET:-}
+      FB_VERIFY_TOKEN: ${FB_VERIFY_TOKEN:-}
+      VIETQR_DEFAULT_BIN: ${VIETQR_DEFAULT_BIN:-970407}
       # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:9080}
       DEMO_DATA: ${DEMO_DATA:-true}

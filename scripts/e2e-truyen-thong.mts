@@ -288,7 +288,7 @@ async function runLiveE2e(selected: readonly PackScenario[], env: Record<string,
     // Fallback when PostgREST restricts verify_ledger to service/postgres role (mirrors scripts/e2e-sach.sh)
     const raw = execFileSync(
       'docker',
-      ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'placetflow', '-Atc', 'SELECT api.verify_ledger()'],
+      ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'postgres', '-Atc', 'SELECT api.verify_ledger()'],
       { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     ).trim()
     const parsed = JSON.parse(raw) as { ok?: boolean }
