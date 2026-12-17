@@ -371,6 +371,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const sanPhamTen = bai.san_pham_snapshot.map((s) => s.ten).join(', ') || bai.nguon_slug || 'Truyền thông'
     const noiDung = chon === 'B' ? bai.ban_b : bai.ban_a
     const title = `Duyệt bài truyền thông: ${bai.brief.slice(0, 80)}`
+    const soLoiQuyChe = bai.kiem_soat?.[chon]?.loi?.length ?? 0
+    const coPoster = bai.poster_key ? 'co' : 'khong'
 
     const created = await app.startRequest(
       svc,
@@ -381,6 +383,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         baiId: bai.id,
         sanPham: sanPhamTen.slice(0, 200),
         tomTat: noiDung.slice(0, 400),
+        soLoiQuyChe,
+        coPoster,
       },
       req.log,
     )
@@ -532,6 +536,18 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         cap_nhat_luc: new Date().toISOString(),
       },
     })
+    if (bai.process_instance_id && bai.trang_thai === 'cho-duyet') {
+      const chon = bai.phuong_an_chon === 'B' ? 'B' : 'A'
+      const noiDungMoi = chon === 'B' ? draft.banB : draft.banA
+      await gw(svc, `/workflow/runtime/process-instances/${enc(bai.process_instance_id)}/variables`, {
+        method: 'PUT',
+        body: [
+          { name: 'tomTat', type: 'string', value: noiDungMoi.slice(0, 400) },
+          { name: 'soLoiQuyChe', type: 'long', value: kiemSoat[chon].loi.length },
+          { name: 'coPoster', type: 'string', value: posterKey ? 'co' : 'khong' },
+        ],
+      }).catch(() => {})
+    }
     return { bai: updated ?? { ...bai, ban_a: draft.banA, ban_b: draft.banB, poster_key: posterKey, poster_nguon: posterNguon, poster_sha256: posterSha256, kiem_soat: kiemSoat } }
   })
 

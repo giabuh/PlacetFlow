@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="duyetTruyenThongDk" name="Duyệt bài truyền thông: điều kiện" namespace="https://placetflow.local/dmn">
+  <decision id="duyetTruyenThong_dieuKien" name="Duyệt bài truyền thông: điều kiện">
+    <decisionTable id="duyetTruyenThong_dieuKien_bang" hitPolicy="COLLECT">
+      <input id="i1" label="Tìm thấy nhân sự"><inputExpression id="e1" typeRef="boolean"><text>cb_found</text></inputExpression></input>
+      <input id="i2" label="Số lỗi quy chế EKG"><inputExpression id="e2" typeRef="number"><text>soLoiQuyChe</text></inputExpression></input>
+      <input id="i3" label="Ảnh poster đính kèm"><inputExpression id="e3" typeRef="string"><text>coPoster</text></inputExpression></input>
+      <output id="o1" name="reason" typeRef="string"/>
+      <rule id="r1"><inputEntry id="r1i1"><text>== false</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><inputEntry id="r1i3"><text>-</text></inputEntry><outputEntry id="r1o1"><text>&quot;Người gửi chưa có trong danh sách nhân sự&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>&gt; 0</text></inputEntry><inputEntry id="r2i3"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;Phương án đề xuất còn lỗi quy chế hoặc sai số liệu EKG&quot;</text></outputEntry></rule>
+      <rule id="r3"><inputEntry id="r3i1"><text>-</text></inputEntry><inputEntry id="r3i2"><text>-</text></inputEntry><inputEntry id="r3i3"><text>== &quot;khong&quot;</text></inputEntry><outputEntry id="r3o1"><text>&quot;Bài truyền thông chưa có ảnh poster đính kèm&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

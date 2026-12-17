@@ -10,12 +10,16 @@ import type { AppDeps } from '../../index.ts'
 import type { AuthUser } from '../../infra/platform.ts'
 
 const BPMN_URL = new URL('../../../processes/doanh-nghiep/duyet-truyen-thong.bpmn20.xml', import.meta.url)
+const DMN_URL = new URL('../../../processes/doanh-nghiep/duyet-truyen-thong.dieu-kien.dmn', import.meta.url)
 
-test('duyet-truyen-thong.bpmn20.xml passes Flowable allow-list validator with facebook-publish -> issue-document', () => {
+test('duyet-truyen-thong.bpmn20.xml + DMN passes Flowable allow-list validator with Marketing approver & facebook-publish -> issue-document', () => {
   const xml = readFileSync(BPMN_URL, 'utf8')
-  const res = validatePackage({ bpmn: xml, dmns: [] }, BASE_SOURCES)
+  const dmn = readFileSync(DMN_URL, 'utf8')
+  const res = validatePackage({ bpmn: xml, dmns: [dmn] }, BASE_SOURCES)
   assert.equal(res.key, 'duyet-truyen-thong')
   assert.ok(res.key.length <= 22)
+  assert.match(xml, /flowable:candidateGroups="tp-mkt"/)
+  assert.match(xml, /duyetTruyenThong_dieuKien/)
   assert.match(xml, /flowable:topic="facebook-publish"/)
   assert.match(xml, /flowable:topic="issue-document"/)
 })
@@ -201,4 +205,70 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
   const noiDung = delivered[0].noi_dung as { truyenThong?: { phuongAnChon?: string; posterSha256?: string } }
   assert.equal(noiDung.truyenThong?.phuongAnChon, 'B')
   assert.equal(noiDung.truyenThong?.posterSha256, 'b'.repeat(64))
+})
+
+test('POST /api/tasks/:id blocks approving duyet-truyen-thong when selected variant still has compliance violations', async (t) => {
+  const xml = readFileSync(BPMN_URL, 'utf8')
+  const mktHead: AuthUser = {
+    id: 'u-tp-mkt',
+    token: 'tok-mkt',
+    username: 'tp.marketing',
+    name: 'Trưởng Phòng Marketing',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien', 'truong-marketing'],
+    email: 'tp.marketing@example.com',
+    firstName: 'Tuấn',
+    lastName: 'Phạm Minh',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  const fakeGw = (async (_tok: string, path: string) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path === '/workflow/runtime/tasks/task-tt-bad') {
+      return {
+        id: 'task-tt-bad',
+        name: 'Trưởng phòng Marketing duyệt bài',
+        taskDefinitionKey: 'tpReview',
+        processInstanceId: 'pi-tt-bad',
+        processDefinitionId: 'duyet-truyen-thong:1:def1',
+        assignee: null,
+      }
+    }
+    if (path === '/workflow/runtime/tasks/task-tt-bad/identitylinks') {
+      return [{ type: 'candidate', group: 'truong-marketing' }]
+    }
+    if (path.startsWith('/data/bai_truyen_thong?process_instance_id=eq.pi-tt-bad')) {
+      return [{
+        id: 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff',
+        phuong_an_chon: 'A',
+        poster_key: 'truyen-thong/p.png',
+        kiem_soat: {
+          A: { trangThai: 'chan', loi: [{ loai: 'tu-cam', giaTri: 'cam kết 100%', lyDo: 'Chứa từ cấm' }] },
+          B: { trangThai: 'hop-le', loi: [] },
+        },
+      }]
+    }
+    if (path.endsWith('/resourcedata')) return xml
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => mktHead,
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-tt-bad',
+    headers: { authorization: 'Bearer tok-mkt' },
+    payload: { values: { decision: 'duyet', phuongAnChon: 'A' } },
+  })
+  assert.equal(res.statusCode, 400, res.body)
+  assert.match(res.body, /lỗi quy chế/i)
 })

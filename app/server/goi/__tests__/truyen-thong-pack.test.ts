@@ -47,11 +47,18 @@ test('Gói 1 (doanh-nghiep): parses cleanly with nguon-san-pham.csv, truyenThong
   assert.ok(pack.quyCheTruyenThong, 'doanh-nghiep pack must include quy-che-truyen-thong.txt')
   assert.ok(splitClauses(pack.quyCheTruyenThong).length >= 3, 'regulation must have at least 3 Điều clauses')
 
+  assert.ok(pack.units.some((u) => u.ma === 'marketing' && u.truong === 'tp.marketing'), 'doanh-nghiep pack must include Phòng Marketing')
+  assert.ok(pack.people.some((p) => p.ma === 'nv.marketing' && p.donVi === 'marketing'), 'doanh-nghiep pack must include nv.marketing')
+
   for (const key of ['duyet-truyen-thong', 'tu-van-khach-hang']) {
     const pkg = pack.packages.find((p) => p.key === key)
     assert.ok(pkg, `missing BPMN package ${key}`)
     const bpmn = pkg.files.find((f) => f.name.endsWith('.bpmn20.xml'))!.content
     const dmns = pkg.files.filter((f) => f.name.endsWith('.dmn')).map((f) => f.content)
+    if (key === 'duyet-truyen-thong') {
+      assert.ok(dmns.length >= 1, 'duyet-truyen-thong must bundle its DMN pre-check table')
+      assert.match(bpmn, /flowable:candidateGroups="truong-marketing"/)
+    }
     assert.equal(validatePackage({ bpmn, dmns }, ENTERPRISE_SOURCES).key, key)
   }
 })

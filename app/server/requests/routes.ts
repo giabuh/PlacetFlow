@@ -560,9 +560,45 @@ app.post('/api/tasks/:id', async (req): Promise<TaskCompleteResponse> => {
   const troLy = troLyOf(req.body)
   const svc = await bffToken()
   const task = await allowedTask(svc, req.user, (req.params as { id: string }).id)
+  const rawValues = (req.body as { values?: Record<string, unknown> } | null)?.values
+  let submitValues: unknown = rawValues
   // A confirmation of the knowledge graph is checked against its proposal first (spec 2, C6).
-  if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, (req.body as { values?: Record<string, unknown> } | null)?.values ?? {})
-  await completeTask(svc, req.user, task, (req.body as { values?: unknown } | null)?.values, { troLy })
+  if (isSystemProcess(task.processDefinitionId)) await lienThong.check(svc, task, rawValues ?? {})
+  const procKey = keyOf(task.processDefinitionId)
+  if (procKey === 'duyet-truyen-thong' && rawValues && typeof rawValues === 'object') {
+    const rows = await gw<Array<{
+      id: string
+      phuong_an_chon: 'A' | 'B'
+      poster_key: string | null
+      kiem_soat?: { A?: { loi?: unknown[] }; B?: { loi?: unknown[] } }
+    }>>(svc, `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}&limit=1`).catch(() => [])
+    const bai = rows?.[0]
+    if (bai && rawValues.decision === 'duyet') {
+      const chon = rawValues.phuongAnChon === 'B' ? 'B' : (rawValues.phuongAnChon === 'A' ? 'A' : bai.phuong_an_chon)
+      const loiCount = bai.kiem_soat?.[chon]?.loi?.length ?? 0
+      if (loiCount > 0) {
+        throw new HttpError(
+          400,
+          `Phương án ${chon} còn ${loiCount} lỗi quy chế/EKG — hãy dùng AI sửa nhanh, đổi phương án hoặc trả về chỉnh sửa trước khi duyệt đăng`,
+        )
+      }
+    }
+    if (bai && task.taskDefinitionKey === 'supplement') {
+      const chon = bai.phuong_an_chon === 'B' ? 'B' : 'A'
+      submitValues = {
+        ...rawValues,
+        soLoiQuyChe: bai.kiem_soat?.[chon]?.loi?.length ?? 0,
+        coPoster: bai.poster_key ? 'co' : 'khong',
+      }
+    }
+  }
+  await completeTask(svc, req.user, task, submitValues, { troLy })
+  if (procKey === 'duyet-truyen-thong' && rawValues?.decision === 'tu-choi') {
+    await gw(svc, `/data/bai_truyen_thong?process_instance_id=eq.${enc(task.processInstanceId)}`, {
+      method: 'PATCH',
+      body: { trang_thai: 'tu-choi', cap_nhat_luc: new Date().toISOString() },
+    }).catch(() => {})
+  }
   return { ok: true }
 })
 

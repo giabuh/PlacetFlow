@@ -86,6 +86,8 @@ const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
 const lienThong = computed(() => isLienThong(props.task))
 const isTruyenThong = computed(() => props.task.processKey === 'duyet-truyen-thong')
+const ttCompliance = ref<{ blocked: boolean; count: number; variant: string }>({ blocked: false, count: 0, variant: 'A' })
+const ttApproveBlocked = computed(() => isTruyenThong.value && isReview.value && taskValues.value.decision === 'duyet' && ttCompliance.value.blocked)
 const hasSummary = computed(() => !isSupplement.value && !lienThong.value)
 
 const proposal = ref<TaskLienThongResponse | null>(null)
@@ -420,7 +422,8 @@ const download = (key: string) => runTask('Đang tải…', async () => {
     <div class="flex flex-col gap-4" :class="hasAside && 'lg:grid lg:grid-cols-3 lg:items-start'">
     <div class="contents" :class="hasAside && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
     <FacebookPreviewCard v-if="isTruyenThong && task.processInstanceId" v-model:variant="taskValues.phuongAnChon"
-      :task-id="task.id" :process-instance-id="task.processInstanceId" :busy="busy" :call-api="props.callApi" />
+      :task-id="task.id" :process-instance-id="task.processInstanceId" :mode="isSupplement ? 'supplement' : 'review'"
+      :busy="busy" :call-api="props.callApi" @compliance="ttCompliance = $event" />
     <div id="case-details" class="flex flex-col gap-4">
       <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`">
         <div class="flex flex-col gap-4">
@@ -480,6 +483,9 @@ const download = (key: string) => runTask('Đang tải…', async () => {
           <p v-if="daTroLyDien" id="tro-ly-da-dien" class="text-small text-violet">✦ Trợ lý đã điền theo lời anh/chị. Xem lại, sửa nếu cần, rồi tự bấm Xác nhận.</p>
           <fieldset class="m-0 grid min-w-0 gap-4 border-0 p-0 md:grid-cols-2" :disabled="task.ownRequest || undefined" :class="{ 'rounded-input border-2 border-violet bg-paper-soft p-3': daTroLyDien }"><Fields v-model="taskValues" :fields="formShown" :task="task.id" @upload="upload" /></fieldset>
           <p v-if="isReview && taskValues.decision === 'bo-sung'" class="text-steel">Nêu rõ thông tin {{ t('nguoiGui') }} cần bổ sung trong ô Ý kiến. {{ T('hoSo') }} sẽ được trả về để {{ t('nguoiGui') }} cập nhật.</p>
+          <UiAlert v-if="ttApproveBlocked" id="tt-duyet-bi-chan" tone="error">
+            Phương án {{ ttCompliance.variant }} còn {{ ttCompliance.count }} lỗi quy chế/EKG — hãy dùng AI sửa nhanh, đổi phương án hoặc trả về chỉnh sửa trước khi duyệt đăng.
+          </UiAlert>
           <UiAlert v-if="isReview && !lienThong && task.ghi?.length" tone="info">
             <p v-for="(w, i) in task.ghi" :key="i">Duyệt xong, {{ t('hoSo') }} sẽ {{ w.thaoTac === 'sua' ? 'sửa một dòng trong' : 'thêm một dòng vào' }} dữ liệu {{ w.nguon }}{{ w.phongBan ? ` của ${w.phongBan}` : '' }}.</p>
           </UiAlert>
@@ -488,7 +494,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
         <!-- Below 760px the decision bar stays at the bottom of the screen while the case scrolls (the form keeps room for it). -->
         <template #footer>
           <UiButton variant="link" @click="emit('back')">Quay lại</UiButton>
-          <UiButton type="submit" variant="primary" :disabled="!!busy || task.ownRequest">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
+          <UiButton type="submit" variant="primary" :disabled="!!busy || task.ownRequest || ttApproveBlocked">{{ isReview ? 'Xác nhận' : isStaff ? 'Hoàn thành' : 'Gửi bổ sung' }}</UiButton>
         </template>
       </UiPanel>
     </div>

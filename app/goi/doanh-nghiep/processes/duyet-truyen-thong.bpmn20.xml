@@ -7,16 +7,19 @@
              targetNamespace="https://placetflow.local/processes">
   <process id="duyet-truyen-thong" name="Duyệt bài truyền thông" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
     <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>Nhân viên gửi bài truyền thông AI kèm poster để Trưởng phòng kiểm tra quy chế, duyệt đăng Facebook và cấp chứng từ xác thực.</flowable:value></extensionElements>
+      <extensionElements><flowable:value>Chuyên viên Marketing gửi bài truyền thông AI kèm poster qua tiền kiểm DMN để Trưởng phòng Marketing thẩm định, duyệt đăng Facebook và cấp chứng từ xác thực Hộp đen.</flowable:value></extensionElements>
     </dataObject>
     <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>Phòng Kinh doanh</flowable:value></extensionElements>
+      <extensionElements><flowable:value>Phòng Marketing</flowable:value></extensionElements>
     </dataObject>
     <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>ban-giam-doc,qt-tai-chinh</flowable:value></extensionElements>
+      <extensionElements><flowable:value>ban-giam-doc</flowable:value></extensionElements>
     </dataObject>
     <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
+    </dataObject>
+    <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
+      <extensionElements><flowable:value>duyetTruyenThong_dieuKien</flowable:value></extensionElements>
     </dataObject>
     <dataObject id="documentTemplate" name="documentTemplate" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>phieu-phe-duyet</flowable:value></extensionElements>
@@ -28,24 +31,39 @@
         <flowable:formProperty id="baiId" name="Mã bài truyền thông" type="string" required="true"/>
         <flowable:formProperty id="sanPham" name="Sản phẩm / Dịch vụ" type="string" required="true"/>
         <flowable:formProperty id="tomTat" name="Tóm tắt nội dung" type="string"/>
+        <flowable:formProperty id="soLoiQuyChe" name="Số lỗi quy chế EKG" type="long" required="true"/>
+        <flowable:formProperty id="coPoster" name="Ảnh poster đính kèm" type="enum" required="true">
+          <flowable:value id="co" name="Có ảnh poster"/>
+          <flowable:value id="khong" name="Chưa có ảnh poster"/>
+        </flowable:formProperty>
       </extensionElements>
     </startEvent>
     <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
     <serviceTask id="lookup" name="Tra dữ liệu người gửi" flowable:type="external-worker" flowable:topic="lookup"/>
-    <sequenceFlow id="toTp" sourceRef="lookup" targetRef="tpReview"/>
+    <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
+    <serviceTask id="rule" name="Tiền kiểm điều kiện DMN" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>duyetTruyenThong_dieuKien</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toScreen" sourceRef="rule" targetRef="screen"/>
+    <serviceTask id="screen" name="Tổng hợp tiền kiểm" flowable:type="external-worker" flowable:topic="ai-screen"/>
+    <boundaryEvent id="screenTimeout" attachedToRef="screen" cancelActivity="true">
+      <timerEventDefinition><timeDuration>PT2M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="screenDone" sourceRef="screen" targetRef="tpReview"/>
+    <sequenceFlow id="screenLate" sourceRef="screenTimeout" targetRef="tpReview"/>
 
-    <userTask id="tpReview" name="Trưởng phòng duyệt bài truyền thông" flowable:candidateGroups="${cb_nhom_truong_don_vi}">
+    <userTask id="tpReview" name="Trưởng phòng Marketing duyệt bài" flowable:candidateGroups="truong-marketing">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
           <flowable:value id="duyet" name="Duyệt và đăng Facebook"/>
           <flowable:value id="tu-choi" name="Từ chối"/>
-          <flowable:value id="bo-sung" name="Yêu cầu chỉnh sửa"/>
+          <flowable:value id="bo-sung" name="Trả về chỉnh sửa"/>
         </flowable:formProperty>
         <flowable:formProperty id="phuongAnChon" name="Phương án đăng" type="enum" required="true">
           <flowable:value id="A" name="Phương án A"/>
           <flowable:value id="B" name="Phương án B"/>
         </flowable:formProperty>
-        <flowable:formProperty id="comment" name="Ý kiến duyệt" type="string"/>
+        <flowable:formProperty id="comment" name="Ý kiến Trưởng phòng Marketing" type="string"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="doneTp" sourceRef="tpReview" targetRef="gwDecision"/>
@@ -67,6 +85,11 @@
         <flowable:formProperty id="baiId" name="Mã bài truyền thông" type="string" required="true"/>
         <flowable:formProperty id="sanPham" name="Sản phẩm / Dịch vụ" type="string" required="true"/>
         <flowable:formProperty id="tomTat" name="Tóm tắt nội dung" type="string"/>
+        <flowable:formProperty id="soLoiQuyChe" name="Số lỗi quy chế EKG" type="long" required="true"/>
+        <flowable:formProperty id="coPoster" name="Ảnh poster đính kèm" type="enum" required="true">
+          <flowable:value id="co" name="Có ảnh poster"/>
+          <flowable:value id="khong" name="Chưa có ảnh poster"/>
+        </flowable:formProperty>
       </extensionElements>
     </userTask>
     <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="lookup"/>
