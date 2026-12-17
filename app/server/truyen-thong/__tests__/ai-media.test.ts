@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderSvgFallbackPng, vePosterHoacFallback, sinhHaiBanAb } from '../ai-media.ts'
+import type { ChatFn } from '../../ai/types.ts'
+import type { SanPhamTriThuc } from '../types.ts'
+
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+const SP: SanPhamTriThuc[] = [{
+  id: 'SP-01',
+  ten: 'Gói Quản lý Kho Pro',
+  gia: 4_500_000,
+  giaHienThi: '4.500.000đ',
+  uuDai: 'Giảm 15%',
+  chiNhanh: 'TP.HCM',
+  hotline: '0908123456',
+  moTa: 'Quản lý kho thông minh',
+  raw: {},
+}]
+
+test('renderSvgFallbackPng produces valid PNG with Vietnamese diacritics in < 1500ms', async () => {
+  const start = Date.now()
+  const buf = await renderSvgFallbackPng({
+    tieuDe: 'Gói Quản lý Kho Pro',
+    phuDe: 'Ưu đãi 15% · Hỗ trợ triển khai toàn quốc',
+    giaHienThi: '4.500.000đ',
+    uuDai: 'Giảm 15% trong tháng 12',
+    orgName: 'PlacetFlow Enterprise',
+  })
+  const elapsed = Date.now() - start
+  assert.ok(Buffer.isBuffer(buf))
+  assert.ok(buf.length > 500, `PNG unexpectedly small: ${buf.length}`)
+  assert.deepEqual(buf.subarray(0, 8), PNG_MAGIC)
+  assert.ok(elapsed < 1500, `Expected < 1500ms, got ${elapsed}ms`)
+})
+
+test('vePosterHoacFallback falls back cleanly to svg PNG with 64-hex sha256 when Image AI returns HTTP 500', async () => {
+  let warned = false
+  const failingFetch = (async () => new Response('upstream error', { status: 500 })) as unknown as typeof fetch
+  const res = await vePosterHoacFallback(
+    {
+      moTaAnh: 'Modern warehouse poster',
+      tieuDe: 'Gói Quản lý Kho Pro',
+      phuDe: 'Ưu đãi 15%',
+      giaHienThi: '4.500.000đ',
+      uuDai: 'Giảm 15%',
+      orgName: 'PlacetFlow',
+    },
+    {
+      env: { GEMINI_API_KEY: 'fake-key' },
+      fetch: failingFetch,
+      log: { warn: () => { warned = true } },
+    },
+  )
+  assert.equal(res.nguon, 'svg')
+  assert.equal(warned, true)
+  assert.deepEqual(res.buffer.subarray(0, 8), PNG_MAGIC)
+  assert.match(res.sha256, /^[0-9a-f]{64}$/)
+})
+
+test('vePosterHoacFallback uses Gemini Imagen when API returns base64 image', async () => {
+  const fakePng = await renderSvgFallbackPng({
+    tieuDe: 'AI Image',
+    phuDe: 'Stub',
+    giaHienThi: '1.000.000đ',
+    uuDai: '',
+    orgName: 'Test',
+  })
+  const okFetch = (async () => new Response(JSON.stringify({
+    predictions: [{ bytesBase64Encoded: fakePng.toString('base64') }],
+  }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
+
+  const res = await vePosterHoacFallback(
+    {
+      moTaAnh: 'Banner',
+      tieuDe: 'Test',
+      phuDe: 'Test',
+      giaHienThi: '1.000.000đ',
+      uuDai: '',
+      orgName: 'Test',
+    },
+    { env: { GEMINI_API_KEY: 'fake-key' }, fetch: okFetch },
+  )
+  assert.equal(res.nguon, 'ai')
+  assert.deepEqual(res.buffer, fakePng)
+})
+
+test('sinhHaiBanAb parses tool call output into banA, banB, moTaAnh, tieuDeNgan', async () => {
+  const fakeChat: ChatFn = async () => ({
+    role: 'assistant',
+    tool_calls: [{
+      function: {
+        name: 'soan_bai_truyen_thong',
+        arguments: JSON.stringify({
+          ban_a: 'Phương án A: Gói Quản lý Kho Pro 4.500.000đ, giảm 15%. Hotline 0908123456.',
+          ban_b: 'Phương án B: Nâng cấp vận hành kho với 4.500.000đ, ưu đãi 15%. Liên hệ 0908123456.',
+          mo_ta_anh: 'Clean teal corporate poster showing smart warehouse dashboard',
+          tieu_de_ngan: 'Quản lý Kho Pro - Ưu đãi 15%',
+        }),
+      },
+    }],
+  })
+
+  const out = await sinhHaiBanAb(
+    {
+      brief: 'Viết bài giới thiệu gói kho tháng 12',
+      sanPham: SP,
+      quyChe: [{ ref: 'Điều 1', tieuDe: 'Trung thực', noiDung: 'Đúng giá EKG.' }],
+      giongVan: 'Chuyên nghiệp',
+      tuCam: ['cam kết 100%'],
+    },
+    { chat: fakeChat },
+  )
+
+  assert.match(out.banA, /4\.500\.000đ/)
+  assert.match(out.banB, /4\.500\.000đ/)
+  assert.equal(out.tieuDeNgan, 'Quản lý Kho Pro - Ưu đãi 15%')
+  assert.match(out.moTaAnh, /warehouse/)
+})
