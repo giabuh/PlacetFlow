@@ -8,9 +8,18 @@ import { taoChuoiVietQr } from '../vietqr.ts'
 import { handle as pluginVietQrHandle } from '../../../../plugins/vietqr-tao-ma/logic.mts'
 
 const STAFF: AuthUser = {
+  id: 'u-nv-kd',
   username: 'nv.kinhdoanh',
   name: 'Nhân viên Kinh doanh',
+  exp: Math.floor(Date.now() / 1000) + 3600,
+  azp: 'placetflow-web',
   roles: ['nhan-vien'],
+  email: 'nv.kinhdoanh@example.com',
+  firstName: 'Kinh doanh',
+  lastName: 'Nhân viên',
+  acr: null,
+  authTime: null,
+  sid: null,
   token: 'tok-nv',
 }
 

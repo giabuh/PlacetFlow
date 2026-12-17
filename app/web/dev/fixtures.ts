@@ -723,7 +723,7 @@ export function taskDetail(id: string) {
   const v = instanceVars(row)
   const review = row.taskDefinitionKey !== 'supplement'
   return {
-    id, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false,
+    id, processInstanceId: `pi-${base}`, taskDefinitionKey: row.taskDefinitionKey, name: row.name, process: row.process, processKey: row.processKey, initiator: v.initiator as string, ownRequest: false,
     form: filled(review ? TASK_FORM[row.taskDefinitionKey] : START_FORM[row.processKey], v, review),
     details: details(row.processKey, v),
     ai: review && v.aiVerdict ? { verdict: v.aiVerdict as string, review: v.aiReview as string } : null,

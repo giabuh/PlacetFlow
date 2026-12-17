@@ -87,8 +87,8 @@ export type ParsedPack = {
   plugins: PackPlugin[]
   roles: PackRole[]
   description: string
-  truyenThong: PackTruyenThong | null
-  quyCheTruyenThong: string
+  truyenThong?: PackTruyenThong | null
+  quyCheTruyenThong?: string
   packages: PackProcess[]
   problems: string[]
   warnings: string[]
