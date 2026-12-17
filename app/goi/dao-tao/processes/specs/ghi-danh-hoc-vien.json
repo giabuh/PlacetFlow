@@ -1,0 +1,79 @@
+{
+  "specVersion": 1,
+  "key": "ghi-danh-hoc-vien",
+  "name": "Tiếp nhận ghi danh học viên",
+  "department": "Ban Tuyển sinh",
+  "description": "Hồ sơ học viên quan tâm chương trình đào tạo tự động tạo từ kênh Facebook/Messenger AI, chuyển Ban Tuyển sinh tư vấn xếp lớp và cấp phiếu xác nhận ghi danh.",
+  "nextFieldNo": 1,
+  "nextStepNo": 1,
+  "managers": [
+    "ban-giam-doc"
+  ],
+  "starterGroups": [
+    "nhan-vien"
+  ],
+  "fields": [
+    {
+      "id": "title",
+      "name": "Tiêu đề ghi danh",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "hoTenKhach",
+      "name": "Họ tên học viên",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "sdt",
+      "name": "Số điện thoại",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "sanPham",
+      "name": "Chương trình quan tâm",
+      "type": "string",
+      "required": true
+    },
+    {
+      "id": "nhuCau",
+      "name": "Nhu cầu và chi nhánh",
+      "type": "string",
+      "required": false
+    },
+    {
+      "id": "nguonKenh",
+      "name": "Nguồn kênh",
+      "type": "string",
+      "required": false
+    },
+    {
+      "id": "baiId",
+      "name": "Mã bài truyền thông",
+      "type": "string",
+      "required": false
+    }
+  ],
+  "lookups": [],
+  "rules": [],
+  "approvals": [
+    {
+      "id": "tuVanReview",
+      "name": "Tư vấn xếp lớp và xác nhận ghi danh",
+      "group": [
+        "tu-van-tuyen-sinh"
+      ],
+      "decisions": [
+        "duyet",
+        "tu-choi",
+        "bo-sung"
+      ]
+    }
+  ],
+  "document": {
+    "template": "phieu-xac-nhan-chung",
+    "stepName": "Cấp phiếu xác nhận ghi danh"
+  }
+}

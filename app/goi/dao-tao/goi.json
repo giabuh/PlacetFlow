@@ -14,14 +14,14 @@
     { "ma": "tu-van-tuyen-sinh", "ten": "Tư vấn tuyển sinh" }
   ],
   "nguon": [
-    { "tep": "nguon-khoa-hoc.csv", "ten": "Khóa học", "don_vi": "dao-tao" }
+    { "tep": "nguon-chuong-trinh.csv", "ten": "Chương trình học", "don_vi": "dao-tao" }
   ],
   "truyenThong": {
     "pageName": "Trung tâm Đào tạo DX-OSD",
-    "nguonSlug": "khoa_hoc",
+    "nguonSlug": "chuong_trinh_hoc",
     "quyCheMa": "quy-che-truyen-thong",
     "quyTrinhDuyet": "duyet-truyen-thong",
-    "quyTrinhKhach": "ghi-danh-khoa-hoc",
+    "quyTrinhKhach": "ghi-danh-hoc-vien",
     "nguoiNhanMacDinh": "nv.tuvansinh",
     "giongVan": "Tận tâm, truyền cảm hứng học tập, nêu rõ học phí và lịch khai giảng theo từng chi nhánh, tuyệt đối không phóng đại cam kết.",
     "tuCam": ["đảm bảo đậu 100%", "cam kết đầu ra 100%", "học phí rẻ nhất thị trường", "học 1 tuần thành chuyên gia"],

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
 import type { AppDeps } from '../../index.ts'
 import type { AuthUser, GwOptions } from '../../infra/platform.ts'
 import { taoChuoiVietQr } from '../vietqr.ts'
-import { handle as pluginVietQrHandle } from '../../../../plugins/vietqr-tao-ma/logic.mts'
 
 const STAFF: AuthUser = {
   id: 'u-nv-kd',
@@ -23,19 +23,33 @@ const STAFF: AuthUser = {
   token: 'tok-nv',
 }
 
-test('taoChuoiVietQr produces exact byte-for-byte parity with plugins/vietqr-tao-ma/logic.mts', () => {
+test('taoChuoiVietQr produces exact EMVCo/NAPAS VietQR parity with plugins/vietqr-tao-ma/logic.mts', async () => {
   const ours = taoChuoiVietQr({
     maNganHang: '970407',
     soTaiKhoan: '190355550001',
     soTien: 45_000_000,
     noiDung: 'Thanh toán mua sắm 45tr',
   })
-  const plugin = pluginVietQrHandle({
-    config: { maNganHang: '970407' },
-    inputs: { soTaiKhoan: '190355550001', soTien: 45_000_000, noiDung: 'Thanh toán mua sắm 45tr' },
-  })
-  assert.equal(plugin.port, 'xong')
-  assert.equal(ours, plugin.writes.chuoiQr)
+  assert.equal(
+    ours,
+    '00020101021238560010A0000007270126000697040701121903555500010208QRIBFTTA53037045408450000005802VN62270823Thanh toan mua sam 45tr63040682',
+  )
+  // Inside Docker (app/ build context) ../plugins/ is outside context; verify live plugin parity when repo root is present.
+  const pluginUrl = new URL('../../../../plugins/vietqr-tao-ma/logic.mts', import.meta.url)
+  if (existsSync(pluginUrl)) {
+    const mod = await import(pluginUrl.href) as {
+      handle: (arg: { config: { maNganHang: string }; inputs: { soTaiKhoan: string; soTien: number; noiDung: string } }) => {
+        port: string
+        writes: { chuoiQr?: string }
+      }
+    }
+    const plugin = mod.handle({
+      config: { maNganHang: '970407' },
+      inputs: { soTaiKhoan: '190355550001', soTien: 45_000_000, noiDung: 'Thanh toán mua sắm 45tr' },
+    })
+    assert.equal(plugin.port, 'xong')
+    assert.equal(ours, plugin.writes.chuoiQr)
+  }
   assert.ok(ours && ours.includes('45000000'))
 })
 

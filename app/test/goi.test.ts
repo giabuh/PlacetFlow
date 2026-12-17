@@ -71,7 +71,10 @@ test('people belong to units of the pack, heads are people of the pack, budgets 
 
 test('each pack reads without a problem on a clean install, as the install screen would read it', { skip }, () => {
   for (const p of packs) {
-    const top = ['goi.json', 'don-vi.csv', 'nhan-vien.csv', 'dinh-muc.csv', 'mo-ta.txt'].filter((n) => existsSync(new URL(`${p}/${n}`, root)))
+    const goiJson = JSON.parse(text(p, 'goi.json')) as { nguon?: Array<{ tep?: string }> }
+    const declaredSources = (goiJson.nguon ?? []).map((s) => s.tep).filter((n): n is string => Boolean(n))
+    const top = ['goi.json', 'don-vi.csv', 'nhan-vien.csv', 'dinh-muc.csv', 'mo-ta.txt', 'quy-che-truyen-thong.txt', ...declaredSources]
+      .filter((n, i, arr) => arr.indexOf(n) === i && existsSync(new URL(`${p}/${n}`, root)))
     const processes = readdirSync(new URL(`${p}/processes/`, root)).filter((n) => n.endsWith('.bpmn20.xml') || n.endsWith('.dmn'))
     const pack = parsePack([...top.map((n) => ({ name: n, content: text(p, n) })), ...processes.map((n) => ({ name: n, content: text(p, `processes/${n}`) }))], { roles: CLEAN_ROLES })
     assert.deepEqual(pack.problems, [], p)

@@ -56,22 +56,22 @@ test('Gói 1 (doanh-nghiep): parses cleanly with nguon-san-pham.csv, truyenThong
   }
 })
 
-test('Gói 2 (dao-tao): parses cleanly with nguon-khoa-hoc.csv, truyenThong, quy-che-truyen-thong.txt and valid BPMNs', () => {
+test('Gói 2 (dao-tao): parses cleanly with nguon-chuong-trinh.csv, truyenThong, quy-che-truyen-thong.txt and valid BPMNs', () => {
   const files = readPackDir(join(GOI_ROOT, 'dao-tao'))
   const pack = parsePack(files, { roles: BASE_ROLES })
 
   assert.deepEqual(pack.problems, [])
   assert.ok(pack.truyenThong, 'dao-tao pack must define truyenThong')
-  assert.equal(pack.truyenThong.nguonSlug, 'khoa_hoc')
+  assert.equal(pack.truyenThong.nguonSlug, 'chuong_trinh_hoc')
   assert.equal(pack.truyenThong.quyTrinhDuyet, 'duyet-truyen-thong')
-  assert.equal(pack.truyenThong.quyTrinhKhach, 'ghi-danh-khoa-hoc')
+  assert.equal(pack.truyenThong.quyTrinhKhach, 'ghi-danh-hoc-vien')
   assert.equal(pack.truyenThong.briefMau?.length, 3)
-  assert.ok(pack.sources.some((s) => s.tep === 'nguon-khoa-hoc.csv' && s.soDong >= 3))
+  assert.ok(pack.sources.some((s) => s.tep === 'nguon-chuong-trinh.csv' && s.soDong >= 3))
 
   assert.ok(pack.quyCheTruyenThong, 'dao-tao pack must include quy-che-truyen-thong.txt')
   assert.ok(splitClauses(pack.quyCheTruyenThong).length >= 3, 'regulation must have at least 3 Điều clauses')
 
-  for (const key of ['duyet-truyen-thong', 'ghi-danh-khoa-hoc']) {
+  for (const key of ['duyet-truyen-thong', 'ghi-danh-hoc-vien']) {
     const pkg = pack.packages.find((p) => p.key === key)
     assert.ok(pkg, `missing BPMN package ${key}`)
     const bpmn = pkg.files.find((f) => f.name.endsWith('.bpmn20.xml'))!.content
@@ -110,7 +110,7 @@ test('installPack installs quy-che-truyen-thong and truyenThong config via /api/
 
   const ttCall = calls.find((c) => c.method === 'PUT' && c.url === '/api/truyen-thong/cau-hinh')
   assert.ok(ttCall, 'installPack must PUT /api/truyen-thong/cau-hinh for goi.json truyenThong')
-  assert.equal(ttCall.body?.nguon_slug, 'khoa_hoc')
-  assert.equal(ttCall.body?.quy_trinh_khach, 'ghi-danh-khoa-hoc')
+  assert.equal(ttCall.body?.nguon_slug, 'chuong_trinh_hoc')
+  assert.equal(ttCall.body?.quy_trinh_khach, 'ghi-danh-hoc-vien')
   assert.equal(ttCall.body?.quy_trinh_duyet, 'duyet-truyen-thong')
 })

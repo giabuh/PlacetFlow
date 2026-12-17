@@ -95,7 +95,7 @@ export function chuanHoaSanPham(row: Record<string, unknown>, index: number): Sa
     if (v != null && String(v).trim() !== '') raw[k] = String(v).trim()
   }
   const id = pickField(row, ['ma_sp', 'ma_kh', 'ma_dv', 'ma', 'id']) || `row_${index + 1}`
-  const ten = pickField(row, ['ten_sp', 'ten_khoa_hoc', 'ten_dich_vu', 'ten', 'san_pham', 'khoa_hoc']) || id
+  const ten = pickField(row, ['ten_sp', 'ten_chuong_trinh', 'ten_khoa_hoc', 'ten_dich_vu', 'ten', 'san_pham', 'khoa_hoc']) || id
   const giaRaw = pickField(row, ['gia_ban', 'hoc_phi', 'gia', 'don_gia', 'muc_gia'])
   const gia = parseGiaVnd(giaRaw)
   const giaHienThi = gia ? fmtVnd(gia) : giaRaw
