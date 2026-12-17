@@ -7,6 +7,7 @@
 import { ref, reactive, computed, inject, watch, onMounted, onBeforeUnmount, nextTick, type PropType } from 'vue'
 import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgressItem, OverviewResponse, OverviewTableRow, OverviewView } from '../../../../server/insights/types.ts'
 import type { BanTinResponse, BulletinLink } from '../../../../server/ekg/types.ts'
+import type { TruyenThongKpi } from '../../../../server/truyen-thong/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
@@ -87,13 +88,27 @@ onBeforeUnmount(() => roiTrang(pageCtx.value))
 const askFromCard = (cau: string) => askAssistant(cau)
 
 const data = ref<OverviewResponse | null>(props.initialData)
+const kpiTruyenThong = ref<TruyenThongKpi | null>(null)
 const showAllActivity = ref(false)
 const showZeroProcesses = ref(false)
+
+const isTruyenThongKpi = (v: unknown): v is TruyenThongKpi =>
+  Boolean(
+    v
+    && typeof v === 'object'
+    && typeof (v as TruyenThongKpi).baiDaDang === 'number'
+    && typeof (v as TruyenThongKpi).khachTuFacebook === 'number'
+    && typeof (v as TruyenThongKpi).loiQuyCheDaChan === 'number',
+  )
 
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
 // it, and a failure hides the block without interrupting the overview figures.
 const loadBanTin = () => {
   props.callApi<BanTinResponse>('/ban-tin').then((b) => { banTin.value = b }, () => { banTin.value = null })
+}
+const loadTruyenThongKpi = () => {
+  props.callApi<TruyenThongKpi>(`/truyen-thong/kpi?days=${days.value}`)
+    .then((k) => { kpiTruyenThong.value = isTruyenThongKpi(k) ? k : null }, () => { kpiTruyenThong.value = null })
 }
 // Only the answer of the latest load is shown, so overlapping loads cannot finish out of order. When loading another
 // period fails, the period buttons go back to the figures on screen, so they never name figures that are not shown.
@@ -129,14 +144,18 @@ watch(quotaCode, openLinkedQuota)
 watch(days, (n) => {
   keepDays(n)
   if (reverting) reverting = false
-  else load()
+  else {
+    load()
+    loadTruyenThongKpi()
+  }
 })
 onMounted(() => {
   if (!props.initialData) load()
   if (!props.initialBanTin) loadBanTin()
+  loadTruyenThongKpi()
 })
 const reload = inject(RELOAD, null)
-if (reload) watch(reload, load)
+if (reload) watch(reload, () => { load(); loadTruyenThongKpi() })
 
 const hour = vietnamHour()
 const greeting = computed(() => `Chào buổi ${hour < 12 ? 'sáng' : hour < 18 ? 'chiều' : 'tối'}, ${personName(me.value) || 'bạn'}`)
@@ -388,6 +407,42 @@ function onBulletinOpen(l: BulletinLink) {
       </div>
 
       <UiStatStrip v-else class="rise-in" :style="delay(120)" :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
+
+      <!-- Compact AI Marketing & Facebook channel KPI strip (hides silently when unavailable) -->
+      <section v-if="kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Truyền thông AI và Facebook"
+        class="rise-in flex flex-col gap-2.5 px-4 py-3.5 sm:px-4.5" :class="card" :style="delay(160)">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-baseline gap-2">
+            <h3 class="text-small font-semibold text-charcoal">AI Agent &amp; Kênh Facebook</h3>
+            <span class="text-micro text-fog">
+              {{ number(kpiTruyenThong.tongBinhLuan) }} bình luận · {{ number(kpiTruyenThong.tongTinNhan) }} tin nhắn
+            </span>
+          </div>
+          <UiButton id="mo-truyen-thong" size="sm" variant="link" @click="navigate('truyenThong')">
+            Mở Truyền thông AI
+          </UiButton>
+        </div>
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-2.5">
+            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-blue">
+              {{ number(kpiTruyenThong.baiDaDang) }}
+            </p>
+            <p class="text-small text-fog">Bài đã duyệt đăng</p>
+          </div>
+          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-2.5">
+            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-green">
+              {{ number(kpiTruyenThong.khachTuFacebook) }}
+            </p>
+            <p class="text-small text-fog">Khách từ Facebook</p>
+          </div>
+          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-2.5">
+            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-red">
+              {{ number(kpiTruyenThong.loiQuyCheDaChan) }}
+            </p>
+            <p class="text-small text-fog">Lỗi quy chế AI đã chặn</p>
+          </div>
+        </div>
+      </section>
 
       <!-- Desktop order uses lg:order-* to pair (flow | quotas) then (processes | activity) for leaders, or
            (flow | activity) then (processes) without quotas; DOM order matches the phone screen (19c). -->

@@ -228,3 +228,41 @@ test('requester view uses compact header, stat strip, grouped activity, and keep
   assert.match(html, />Đề nghị đang chạy</)
   assert.match(html, /Bạn gửi · /)
 })
+
+test('AI marketing KPI strip hides cleanly when /truyen-thong/kpi rejects and renders counts when available', async () => {
+  const base = overview('lead', 30)
+  const navigated: string[] = []
+
+  const hidden = await mountSfc('features/insights/Overview.vue', {
+    user: { name: 'Bùi Đức Thắng' },
+    callApi: async (path: string) => {
+      if (path === '/ban-tin') return EMPTY_BULLETIN
+      if (path.startsWith('/truyen-thong/kpi')) throw new Error('404')
+      return base
+    },
+    provide: provideEnv(),
+  })
+  assert.doesNotMatch(hidden.text, /Bài đã duyệt đăng/)
+  hidden.unmount()
+
+  const shown = await mountSfc('features/insights/Overview.vue', {
+    user: { name: 'Bùi Đức Thắng' },
+    callApi: async (path: string) => {
+      if (path === '/ban-tin') return EMPTY_BULLETIN
+      if (path.startsWith('/truyen-thong/kpi')) {
+        return { baiDaDang: 3, khachTuFacebook: 12, loiQuyCheDaChan: 5, tongBinhLuan: 24, tongTinNhan: 18 }
+      }
+      return base
+    },
+    provide: provideEnv({ onNavigate: (r) => navigated.push(r) }),
+  })
+  assert.match(shown.text, /Bài đã duyệt đăng/)
+  assert.match(shown.text, /Khách từ Facebook/)
+  assert.match(shown.text, /Lỗi quy chế AI đã chặn/)
+  assert.match(shown.text, /\b3\b/)
+  assert.match(shown.text, /\b12\b/)
+  assert.match(shown.text, /\b5\b/)
+  await shown.click('mo-truyen-thong')
+  assert.deepEqual(navigated, ['truyenThong'])
+  shown.unmount()
+})
