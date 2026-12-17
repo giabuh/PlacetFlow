@@ -48,6 +48,8 @@ export type SinhBaiOutput = {
   tieuDeNgan: string
 }
 
+const GEMINI_TEXT_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite'] as const
+
 export async function callGeminiText(
   system: string,
   user: string,
@@ -63,29 +65,43 @@ export async function callGeminiText(
   const apiKey = env.GEMINI_API_KEY?.trim()
   if (!apiKey) return null
   const fetchFn = opts.fetch ?? fetch
-  const model = (env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash').trim()
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+  const configured = (env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite').trim()
+  const candidates = [configured, ...GEMINI_TEXT_FALLBACKS.filter((m) => m !== configured)]
   const generationConfig: Record<string, unknown> = {
     temperature: opts.temperature ?? 0.65,
   }
   if (opts.json) generationConfig.responseMimeType = 'application/json'
-  const res = await fetchFn(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig,
-    }),
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
-  })
-  if (!res.ok) throw new Error(`Gemini Text HTTP ${res.status}`)
-  const data = await res.json() as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+
+  let lastErr: Error | null = null
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+    const res = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig,
+      }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
+    })
+    if (!res.ok) {
+      lastErr = new Error(`Gemini Text (${model}) HTTP ${res.status}`)
+      // Retry next candidate only when model is deprecated (404) or temporarily overloaded (503).
+      if (res.status === 404 || res.status === 503) continue
+      throw lastErr
+    }
+    const data = await res.json() as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+    }
+    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? ''
+    if (!text) {
+      lastErr = new Error(`Gemini Text (${model}) returned empty output`)
+      continue
+    }
+    return text
   }
-  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? ''
-  if (!text) throw new Error('Gemini Text returned empty output')
-  return text
+  throw lastErr ?? new Error('Gemini Text unavailable')
 }
 
 export function taoBanAbDuPhong(input: SinhBaiInput): SinhBaiOutput {
@@ -285,12 +301,102 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
   return lines.slice(0, maxLines)
 }
 
+export type PosterCreativeSpec = {
+  bgStart?: string
+  bgMid?: string
+  bgEnd?: string
+  accent?: string
+  kicker?: string
+  headline?: string
+  subline?: string
+  highlights?: string[]
+  cta?: string
+  motif?: 'education' | 'tech' | 'commerce' | 'analytics' | 'language'
+}
+
 export type SvgPosterInput = {
   tieuDe: string
   phuDe: string
   giaHienThi: string
   uuDai: string
   orgName: string
+  creative?: PosterCreativeSpec
+}
+
+function safeHex(val: string | undefined, fallback: string, requireDark = false): string {
+  const s = String(val ?? '').trim()
+  if (!/^#[0-9a-fA-F]{6}$/.test(s)) return fallback
+  if (requireDark) {
+    const r = parseInt(s.slice(1, 3), 16)
+    const g = parseInt(s.slice(3, 5), 16)
+    const b = parseInt(s.slice(5, 7), 16)
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+    if (lum > 0.48) return fallback
+  }
+  return s.toUpperCase()
+}
+
+function motifArtwork(motif: PosterCreativeSpec['motif'], accent: string): string {
+  switch (motif) {
+    case 'tech':
+      return `
+  <g transform="translate(650 180)" opacity="0.92">
+    <rect x="0" y="0" width="336" height="248" rx="22" fill="#0B1220" fill-opacity="0.72" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
+    <circle cx="28" cy="26" r="6" fill="#F87171"/>
+    <circle cx="48" cy="26" r="6" fill="#FBBF24"/>
+    <circle cx="68" cy="26" r="6" fill="#34D399"/>
+    <rect x="24" y="58" width="160" height="12" rx="6" fill="${accent}" fill-opacity="0.9"/>
+    <rect x="24" y="86" width="252" height="10" rx="5" fill="#93C5FD" fill-opacity="0.72"/>
+    <rect x="44" y="112" width="210" height="10" rx="5" fill="#E2E8F0" fill-opacity="0.55"/>
+    <rect x="44" y="138" width="176" height="10" rx="5" fill="#60A5FA" fill-opacity="0.65"/>
+    <rect x="24" y="170" width="286" height="52" rx="12" fill="#FFFFFF" fill-opacity="0.1"/>
+    <rect x="42" y="190" width="142" height="12" rx="6" fill="#34D399" fill-opacity="0.88"/>
+    <circle cx="282" cy="196" r="14" fill="${accent}" fill-opacity="0.9"/>
+  </g>`
+    case 'analytics':
+      return `
+  <g transform="translate(664 176)" opacity="0.94">
+    <rect x="0" y="0" width="322" height="252" rx="22" fill="#0B1220" fill-opacity="0.62" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+    <rect x="34" y="148" width="36" height="72" rx="8" fill="#60A5FA" fill-opacity="0.8"/>
+    <rect x="88" y="112" width="36" height="108" rx="8" fill="#38BDF8" fill-opacity="0.85"/>
+    <rect x="142" y="84" width="36" height="136" rx="8" fill="#818CF8" fill-opacity="0.9"/>
+    <rect x="196" y="54" width="36" height="166" rx="8" fill="${accent}"/>
+    <rect x="250" y="34" width="36" height="186" rx="8" fill="#34D399"/>
+    <polyline points="52,132 106,96 160,70 214,42 268,24" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="268" cy="24" r="7" fill="${accent}" stroke="#FFFFFF" stroke-width="3"/>
+  </g>`
+    case 'commerce':
+      return `
+  <g transform="translate(668 176)" opacity="0.94">
+    <rect x="0" y="0" width="318" height="252" rx="22" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
+    <polygon points="159,36 254,84 159,132 64,84" fill="${accent}" fill-opacity="0.92"/>
+    <polygon points="64,84 159,132 159,218 64,170" fill="#60A5FA" fill-opacity="0.82"/>
+    <polygon points="254,84 159,132 159,218 254,170" fill="#1D4ED8" fill-opacity="0.9"/>
+    <line x1="159" y1="36" x2="159" y2="218" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+  </g>`
+    case 'language':
+      return `
+  <g transform="translate(672 178)" opacity="0.94">
+    <circle cx="156" cy="126" r="108" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2.5"/>
+    <ellipse cx="156" cy="126" rx="54" ry="108" fill="none" stroke="#93C5FD" stroke-opacity="0.65" stroke-width="2"/>
+    <line x1="48" y1="126" x2="264" y2="126" stroke="#93C5FD" stroke-opacity="0.65" stroke-width="2"/>
+    <line x1="66" y1="78" x2="246" y2="78" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.8"/>
+    <line x1="66" y1="174" x2="246" y2="174" stroke="#93C5FD" stroke-opacity="0.45" stroke-width="1.8"/>
+    <rect x="164" y="16" width="144" height="62" rx="16" fill="${accent}"/>
+    <rect x="184" y="36" width="104" height="10" rx="5" fill="#0F172A" fill-opacity="0.85"/>
+    <rect x="184" y="54" width="70" height="8" rx="4" fill="#0F172A" fill-opacity="0.55"/>
+  </g>`
+    case 'education':
+    default:
+      return `
+  <g transform="translate(668 176)" opacity="0.94">
+    <rect x="0" y="0" width="318" height="252" rx="22" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="2"/>
+    <polygon points="159,46 266,94 159,142 52,94" fill="${accent}"/>
+    <path d="M92,114 L92,174 C124,198 194,198 226,174 L226,114 L159,146 Z" fill="#FFFFFF" fill-opacity="0.88"/>
+    <line x1="252" y1="100" x2="252" y2="168" stroke="#FDE68A" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="252" cy="176" r="10" fill="${accent}"/>
+  </g>`
+  }
 }
 
 export async function renderSvgFallbackPng(
@@ -300,54 +406,85 @@ export async function renderSvgFallbackPng(
   await ensureWasm()
   const { buffers, family } = loadFallbackFonts(env)
 
-  const org = escapeXml((input.orgName || 'PLACETFLOW').slice(0, 44).toUpperCase())
-  const titleLines = wrapText(input.tieuDe || 'Thông báo mới', 24, 3).map(escapeXml)
-  const subLines = wrapText(input.phuDe || '', 44, 2).map(escapeXml)
+  const c = input.creative
+  const bgStart = safeHex(c?.bgStart, '#0F172A', true)
+  const bgMid = safeHex(c?.bgMid, '#1E3A8A', true)
+  const bgEnd = safeHex(c?.bgEnd, '#1D4ED8', true)
+  const accent = safeHex(c?.accent, '#F59E0B', false)
+
+  const org = escapeXml((input.orgName || 'PLACETFLOW').slice(0, 38).toUpperCase())
+  const kicker = escapeXml((c?.kicker || 'THÔNG TIN CHÍNH THỨC').slice(0, 32).toUpperCase())
+  const titleLines = wrapText(c?.headline || input.tieuDe || 'Thông báo mới', 19, 3).map(escapeXml)
+  const subLines = wrapText(c?.subline || input.phuDe || '', 36, 2).map(escapeXml)
   const price = escapeXml((input.giaHienThi || '').slice(0, 32))
-  const promo = escapeXml((input.uuDai || 'Nhắn tin Messenger để nhận tư vấn chi tiết').slice(0, 56))
+  const promo = escapeXml((input.uuDai || c?.cta || 'Nhắn tin Messenger để nhận tư vấn chi tiết').slice(0, 62))
+  const cta = escapeXml((c?.cta || 'Xác thực số liệu EKG · Nhắn tin Messenger tư vấn ngay').slice(0, 68))
+  const highlights = (c?.highlights ?? []).map((h) => String(h).trim()).filter(Boolean).slice(0, 3)
   const fontAttr = escapeXml(family)
 
   const titleSvg = titleLines
-    .map((line, i) => `<text x="84" y="${310 + i * 74}" fill="#FFFFFF" font-family="${fontAttr}" font-size="58" font-weight="700">${line}</text>`)
+    .map((line, i) => `<text x="84" y="${262 + i * 68}" fill="#FFFFFF" font-family="${fontAttr}" font-size="52" font-weight="700">${line}</text>`)
     .join('\n  ')
 
-  const subStartY = 310 + Math.max(1, titleLines.length) * 74 + 28
+  const subStartY = 262 + Math.max(1, titleLines.length) * 68 + 18
   const subSvg = subLines
-    .map((line, i) => `<text x="84" y="${subStartY + i * 42}" fill="#D6ECEA" font-family="${fontAttr}" font-size="30">${line}</text>`)
+    .map((line, i) => `<text x="84" y="${subStartY + i * 38}" fill="#E2E8F0" font-family="${fontAttr}" font-size="26">${line}</text>`)
     .join('\n  ')
 
-  const priceBlock = price
-    ? `<rect x="84" y="690" width="460" height="104" rx="18" fill="#F4F1EA"/>
-  <text x="116" y="730" fill="#52606D" font-family="${fontAttr}" font-size="22" font-weight="700">MỨC GIÁ CHÍNH THỨC</text>
-  <text x="116" y="774" fill="#0F4C5C" font-family="${fontAttr}" font-size="42" font-weight="700">${price}</text>`
+  const highlightsStartY = Math.max(subStartY + subLines.length * 38 + 26, 488)
+  const highlightsSvg = highlights.length
+    ? highlights.map((item, idx) => {
+        const y = highlightsStartY + idx * 54
+        const clipped = escapeXml(item.slice(0, 56))
+        return `<rect x="84" y="${y - 30}" width="912" height="44" rx="12" fill="#FFFFFF" fill-opacity="0.1"/>
+  <circle cx="110" cy="${y - 8}" r="7" fill="${accent}"/>
+  <text x="132" y="${y}" fill="#F8FAFC" font-family="${fontAttr}" font-size="23" font-weight="600">${clipped}</text>`
+      }).join('\n  ')
     : ''
+
+  const priceY = highlights.length ? 684 : 670
+  const priceBlock = price
+    ? `<rect x="84" y="${priceY}" width="440" height="106" rx="18" fill="#F8FAFC"/>
+  <text x="114" y="${priceY + 38}" fill="#475569" font-family="${fontAttr}" font-size="19" font-weight="700">MỨC GIÁ NIÊM YẾT EKG</text>
+  <text x="114" y="${priceY + 84}" fill="${bgStart}" font-family="${fontAttr}" font-size="40" font-weight="700">${price}</text>
+  <rect x="548" y="${priceY}" width="448" height="106" rx="18" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-opacity="0.65" stroke-width="2"/>
+  <text x="578" y="${priceY + 38}" fill="#FDE68A" font-family="${fontAttr}" font-size="19" font-weight="700">ƯU ĐÃI &amp; ĐIỂM NỔI BẬT</text>
+  <text x="578" y="${priceY + 80}" fill="#FFFFFF" font-family="${fontAttr}" font-size="25" font-weight="700">${escapeXml((input.uuDai || 'Tư vấn lộ trình 1-1 miễn phí').slice(0, 30))}</text>`
+    : ''
+
+  const artwork = c ? motifArtwork(c.motif, accent) : ''
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0F172A"/>
-      <stop offset="55%" stop-color="#1E3A8A"/>
-      <stop offset="100%" stop-color="#1D4ED8"/>
+      <stop offset="0%" stop-color="${bgStart}"/>
+      <stop offset="55%" stop-color="${bgMid}"/>
+      <stop offset="100%" stop-color="${bgEnd}"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#F59E0B"/>
-      <stop offset="100%" stop-color="#FBBF24"/>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="${accent}"/>
+      <stop offset="100%" stop-color="#FDE68A"/>
     </linearGradient>
   </defs>
   <rect width="1080" height="1080" fill="url(#bg)"/>
-  <circle cx="960" cy="140" r="260" fill="#60A5FA" fill-opacity="0.14"/>
-  <circle cx="920" cy="940" r="300" fill="#FBBF24" fill-opacity="0.12"/>
-  <rect x="64" y="64" width="952" height="952" rx="32" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
-  <rect x="84" y="108" width="520" height="52" rx="26" fill="#FFFFFF" fill-opacity="0.14"/>
-  <text x="112" y="142" fill="#F8FAFC" font-family="${fontAttr}" font-size="22" font-weight="700">${org}</text>
-  <rect x="84" y="212" width="120" height="8" rx="4" fill="url(#accent)"/>
+  <circle cx="960" cy="140" r="280" fill="#60A5FA" fill-opacity="0.14"/>
+  <circle cx="140" cy="960" r="240" fill="${accent}" fill-opacity="0.12"/>
+  <circle cx="920" cy="940" r="300" fill="${accent}" fill-opacity="0.11"/>
+  <rect x="52" y="52" width="976" height="976" rx="34" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="2"/>
+  <rect x="84" y="92" width="440" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.15"/>
+  <text x="110" y="123" fill="#F8FAFC" font-family="${fontAttr}" font-size="20" font-weight="700">${org}</text>
+  <rect x="540" y="92" width="456" height="48" rx="24" fill="${accent}" fill-opacity="0.22"/>
+  <text x="568" y="123" fill="#FEF3C7" font-family="${fontAttr}" font-size="19" font-weight="700">${kicker}</text>
+  <rect x="84" y="176" width="110" height="8" rx="4" fill="url(#accentGrad)"/>
+  ${artwork}
   ${titleSvg}
   ${subSvg}
+  ${highlightsSvg}
   ${priceBlock}
-  <rect x="84" y="838" width="912" height="88" rx="16" fill="#FFFFFF" fill-opacity="0.13"/>
-  <text x="116" y="892" fill="#FEF3C7" font-family="${fontAttr}" font-size="28" font-weight="700">${promo}</text>
-  <text x="84" y="976" fill="#CBD5E1" font-family="${fontAttr}" font-size="22">Xác thực số liệu theo dữ liệu chính thức · Nhắn tin để được tư vấn ngay</text>
+  <rect x="84" y="836" width="912" height="84" rx="16" fill="#FFFFFF" fill-opacity="0.14"/>
+  <text x="116" y="888" fill="#FEF3C7" font-family="${fontAttr}" font-size="26" font-weight="700">${promo}</text>
+  <text x="84" y="974" fill="#CBD5E1" font-family="${fontAttr}" font-size="21">${cta}</text>
 </svg>`
 
   const resvg = new Resvg(svg, {
@@ -407,7 +544,7 @@ async function callGeminiImagen(
 ): Promise<Buffer | null> {
   const apiKey = env.GEMINI_API_KEY?.trim()
   if (!apiKey) return null
-  const model = (env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image').trim()
+  const model = (env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image').trim()
 
   if (!model.startsWith('imagen-')) {
     try {
@@ -457,6 +594,50 @@ async function callOpenAiImage(
   return Buffer.from(b64, 'base64')
 }
 
+async function thietKePosterBangGemini(
+  input: SvgPosterInput & { moTaAnh: string },
+  env: NodeJS.ProcessEnv,
+  fetchFn: typeof fetch,
+): Promise<PosterCreativeSpec | null> {
+  if (!env.GEMINI_API_KEY?.trim()) return null
+  const system = [
+    'Bạn là Giám đốc Mỹ thuật (Art Director) thiết kế poster quảng cáo Facebook 1080x1080 chuyên nghiệp tại Việt Nam.',
+    'Trả về DUY NHẤT JSON hợp lệ gồm các khóa:',
+    '{"bgStart":"#0F172A","bgMid":"#1E3A8A","bgEnd":"#0284C7","accent":"#F59E0B","kicker":"nhãn chiến dịch ngắn tối đa 28 ký tự","headline":"tiêu đề nổi bật tiếng Việt tối đa 42 ký tự","subline":"dòng phụ súc tích tối đa 64 ký tự","highlights":["điểm nổi bật 1 tối đa 48 ký tự","điểm nổi bật 2","điểm nổi bật 3"],"cta":"lời kêu gọi ngắn tối đa 56 ký tự","motif":"education|tech|commerce|analytics|language"}',
+    'QUY TẮC: bgStart/bgMid/bgEnd phải là màu tối sang trọng tương phản tốt với chữ trắng; TUYỆT ĐỐI KHÔNG tự bịa giá tiền, phần trăm giảm giá hay số điện thoại vào highlights/headline.',
+  ].join('\n')
+  const user = [
+    `Thương hiệu: ${input.orgName || 'PlacetFlow'}`,
+    `Tiêu đề: ${input.tieuDe}`,
+    `Phụ đề: ${input.phuDe}`,
+    `Giá EKG tham chiếu (đã hiển thị riêng, không lặp sai): ${input.giaHienThi || 'Liên hệ'}`,
+    `Ưu đãi EKG: ${input.uuDai || 'Không'}`,
+    `Định hướng hình ảnh: ${input.moTaAnh}`,
+  ].join('\n')
+
+  const raw = await callGeminiText(system, user, { env, fetch: fetchFn, json: true, temperature: 0.7, timeoutMs: 15_000 })
+  if (!raw) return null
+  const m = /\{[\s\S]*\}/.exec(raw)
+  if (!m) return null
+  const parsed = JSON.parse(m[0]) as Record<string, unknown>
+  const motifRaw = String(parsed.motif ?? '').trim()
+  const motif = (['education', 'tech', 'commerce', 'analytics', 'language'] as const).includes(motifRaw as 'education')
+    ? (motifRaw as PosterCreativeSpec['motif'])
+    : 'education'
+  return {
+    bgStart: typeof parsed.bgStart === 'string' ? parsed.bgStart : undefined,
+    bgMid: typeof parsed.bgMid === 'string' ? parsed.bgMid : undefined,
+    bgEnd: typeof parsed.bgEnd === 'string' ? parsed.bgEnd : undefined,
+    accent: typeof parsed.accent === 'string' ? parsed.accent : undefined,
+    kicker: typeof parsed.kicker === 'string' ? parsed.kicker.trim() : undefined,
+    headline: typeof parsed.headline === 'string' ? parsed.headline.trim() : undefined,
+    subline: typeof parsed.subline === 'string' ? parsed.subline.trim() : undefined,
+    highlights: Array.isArray(parsed.highlights) ? parsed.highlights.map((x) => String(x).trim()).filter(Boolean).slice(0, 3) : [],
+    cta: typeof parsed.cta === 'string' ? parsed.cta.trim() : undefined,
+    motif,
+  }
+}
+
 export async function vePosterHoacFallback(
   input: SvgPosterInput & { moTaAnh: string },
   deps: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; log?: AiLogger } = {},
@@ -471,7 +652,20 @@ export async function vePosterHoacFallback(
       return { buffer: aiBuf, nguon: 'ai', sha256: sha256Hex(aiBuf) }
     }
   } catch (err) {
-    deps.log?.warn?.({ err: (err as Error).message }, 'truyen-thong: Image AI failed, falling back to SVG->PNG')
+    deps.log?.warn?.({ err: (err as Error).message }, 'truyen-thong: Image AI unavailable, trying Gemini AI poster designer')
+  }
+
+  // Tier 2: Gemini AI Art Director designs a bespoke vector campaign poster (works on free GEMINI_API_KEY).
+  if (env.GEMINI_API_KEY?.trim()) {
+    try {
+      const creative = await thietKePosterBangGemini(input, env, fetchFn)
+      if (creative && (creative.headline || creative.highlights?.length)) {
+        const designed = await renderSvgFallbackPng({ ...input, creative }, env)
+        return { buffer: designed, nguon: 'ai', sha256: sha256Hex(designed) }
+      }
+    } catch (err) {
+      deps.log?.warn?.({ err: (err as Error).message }, 'truyen-thong: Gemini poster designer failed, falling back to deterministic SVG')
+    }
   }
 
   const fallback = await renderSvgFallbackPng(input, env)
@@ -554,7 +748,7 @@ export async function docBaoGiaBangVision(
     const geminiKey = env.GEMINI_API_KEY?.trim()
     if (geminiKey) {
       try {
-        const model = (env.GEMINI_VISION_MODEL || 'gemini-2.0-flash').trim()
+        const model = (env.GEMINI_VISION_MODEL || 'gemini-3.5-flash-lite').trim()
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
         const res = await fetchFn(url, {
           method: 'POST',

@@ -154,7 +154,7 @@ test('sinhHaiBanAb prefers native Gemini generateContent JSON when GEMINI_API_KE
     },
   )
 
-  assert.match(calledUrl, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-2\.5-flash:generateContent/)
+  assert.match(calledUrl, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent/)
   assert.match(out.banA, /Bản A Gemini/)
   assert.match(out.banB, /Bản B Gemini/)
   assert.equal(out.tieuDeNgan, 'Quản Lý Kho Pro · Ưu Đãi 15%')
@@ -195,7 +195,52 @@ test('vePosterHoacFallback reads inlineData PNG from gemini-2.5-flash-image gene
     { env: { GEMINI_API_KEY: 'test-gemini-key' }, fetch: geminiImageFetch },
   )
 
-  assert.match(calledUrl, /gemini-2\.5-flash-image:generateContent/)
+  assert.match(calledUrl, /gemini-3\.1-flash-image:generateContent/)
   assert.equal(res.nguon, 'ai')
   assert.deepEqual(res.buffer, fakePng)
+})
+
+test('vePosterHoacFallback uses Gemini Art Director bespoke SVG->PNG when Image AI returns 429 Free Tier', async () => {
+  const mixedFetch = (async (url: string | URL) => {
+    const u = String(url)
+    if (u.includes('image') || u.includes('imagen')) {
+      return new Response('quota exceeded limit: 0', { status: 429 })
+    }
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              bgStart: '#0B132B',
+              bgMid: '#1C2541',
+              bgEnd: '#3A506B',
+              accent: '#F59E0B',
+              kicker: 'KHAI GIẢNG THÁNG MỚI',
+              headline: 'Lập Trình Web Fullstack AI',
+              subline: 'Thực chiến dự án thật cùng mentor doanh nghiệp',
+              highlights: ['Xây dựng sản phẩm hoàn chỉnh từ A-Z', 'Tích hợp AI Agent thực tế', 'Hỗ trợ review CV & phỏng vấn'],
+              cta: 'Nhắn tin Messenger nhận lịch khai giảng',
+              motif: 'tech',
+            }),
+          }],
+        },
+      }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as unknown as typeof fetch
+
+  const res = await vePosterHoacFallback(
+    {
+      moTaAnh: 'Modern coding bootcamp campaign poster',
+      tieuDe: 'Lập Trình Web Fullstack AI',
+      phuDe: 'Ưu đãi học phí sớm',
+      giaHienThi: '9.800.000đ',
+      uuDai: 'Giảm 10%',
+      orgName: 'EduFlow Academy',
+    },
+    { env: { GEMINI_API_KEY: 'free-tier-key' }, fetch: mixedFetch },
+  )
+
+  assert.equal(res.nguon, 'ai')
+  assert.deepEqual(res.buffer.subarray(0, 8), PNG_MAGIC)
+  assert.ok(res.buffer.length > 5000)
 })

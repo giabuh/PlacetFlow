@@ -85,9 +85,9 @@ services:
       WEB_ASSISTANT_ANTHROPIC_EFFORT: ${WEB_ASSISTANT_ANTHROPIC_EFFORT:-}
       # AI Marketing, Image/Vision AI, Facebook Graph API v21.0, and VietQR (optional; falls back cleanly to Sandbox / SVG->PNG).
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-2.5-flash}
-      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-2.5-flash-image}
-      GEMINI_VISION_MODEL: ${GEMINI_VISION_MODEL:-gemini-2.5-flash}
+      GEMINI_TEXT_MODEL: ${GEMINI_TEXT_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_IMAGE_MODEL: ${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}
+      GEMINI_VISION_MODEL: ${GEMINI_VISION_MODEL:-gemini-3.5-flash-lite}
       OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-}
       OPENAI_VISION_MODEL: ${OPENAI_VISION_MODEL:-}
       FB_PAGE_ID: ${FB_PAGE_ID:-}
