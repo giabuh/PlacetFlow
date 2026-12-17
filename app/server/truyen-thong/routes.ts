@@ -6,20 +6,32 @@ import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
 import { chat as defaultChat } from '../ai/agent.ts'
 import { loadConfig } from '../org/config.ts'
-import { kiemSoatNoiDung } from './kiem-soat.ts'
-import { docCauHinh, docQuyCheTruyenThong, docSanPhamTuEkg } from './nguon-tri-thuc.ts'
-import { sinhHaiBanAb, vePosterHoacFallback } from './ai-media.ts'
-import { guiTinMessenger, layBinhLuanMoi, layHoiThoaiMessenger, verifyMetaSignature } from './facebook.ts'
-import { xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
+import { kiemSoatNoiDung, xayMauAnToan } from './kiem-soat.ts'
+import { docCauHinh, docDanhSachSkill, docQuyCheTruyenThong, docSanPhamTuEkg } from './nguon-tri-thuc.ts'
+import { callGeminiText, sinhHaiBanAb, vePosterHoacFallback } from './ai-media.ts'
+import {
+  guiAnhMessenger,
+  guiTinMessenger,
+  guiTrangThaiDangGo,
+  layBinhLuanMoi,
+  layHoiThoaiMessenger,
+  verifyMetaSignature,
+} from './facebook.ts'
+import { chonSanPhamPhuHop, xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
 import type {
   BaiKiemSoatBundle,
   BaiTruyenThongRow,
+  CheDoChiaLead,
+  GiaiDoanKhach,
   KhachTuKenhRow,
+  NenTangSkill,
+  NhanVienTuVanCfg,
   PhuongAnKey,
   SanPhamTriThuc,
   SseBuocEvent,
   TruyenThongCauHinh,
   TruyenThongKpi,
+  TruyenThongSkillRow,
   TuongTacFbRow,
 } from './types.ts'
 
@@ -98,14 +110,16 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.get('/api/truyen-thong/cau-hinh', async (req: FastifyRequest) => {
     const svc = await bffToken()
     const cauHinh = await docCauHinh(gw, svc, env)
-    const [nguon, quyChe] = await Promise.all([
+    const [nguon, quyChe, skills] = await Promise.all([
       docSanPhamTuEkg(gw, svc, cauHinh.nguon_slug),
       docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
+      docDanhSachSkill(gw, svc),
     ])
     return {
       cauHinh,
       nguon,
       quyChe,
+      skills,
       coTokenFacebook: Boolean(env.FB_PAGE_ACCESS_TOKEN?.trim()),
       coGeminiKey: Boolean(env.GEMINI_API_KEY?.trim()),
       coQuyenCauHinh: canManageConfig(req.user.roles),
@@ -120,6 +134,28 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const svc = await bffToken()
     const cur = await docCauHinh(gw, svc, env)
     const cheDo = body.che_do === 'facebook' ? 'facebook' : (body.che_do === 'sandbox' ? 'sandbox' : cur.che_do)
+    const chiaLead: CheDoChiaLead = body.che_do_chia_lead === 'mac-dinh' || body.che_do_chia_lead === 'xoay-vong' || body.che_do_chia_lead === 'can-bang'
+      ? body.che_do_chia_lead
+      : (cur.che_do_chia_lead ?? 'can-bang')
+    const soTinNho = typeof body.so_tin_nho === 'number' && Number.isFinite(body.so_tin_nho)
+      ? Math.max(0, Math.min(20, Math.round(body.so_tin_nho)))
+      : (cur.so_tin_nho ?? 8)
+    const danhSachTuVan: NhanVienTuVanCfg[] = Array.isArray(body.danh_sach_tu_van)
+      ? (body.danh_sach_tu_van as unknown[])
+          .map((item: unknown) => {
+            if (typeof item === 'string' && item.trim()) return { username: item.trim().slice(0, 80) }
+            if (item && typeof item === 'object') {
+              const u = String((item as NhanVienTuVanCfg).username ?? '').trim().slice(0, 80)
+              if (!u) return null
+              const ten = String((item as NhanVienTuVanCfg).ten ?? '').trim().slice(0, 80)
+              const chiNhanh = String((item as NhanVienTuVanCfg).chiNhanh ?? '').trim().slice(0, 80)
+              return { username: u, ...(ten ? { ten } : {}), ...(chiNhanh ? { chiNhanh } : {}) }
+            }
+            return null
+          })
+          .filter((x): x is NhanVienTuVanCfg => Boolean(x))
+          .slice(0, 30)
+      : (cur.danh_sach_tu_van ?? [])
     const next = {
       id: true,
       che_do: cheDo,
@@ -135,6 +171,12 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       mau_tra_loi_cong_khai: typeof body.mau_tra_loi_cong_khai === 'string' ? body.mau_tra_loi_cong_khai.trim().slice(0, 500) : cur.mau_tra_loi_cong_khai,
       mau_du_phong: typeof body.mau_du_phong === 'string' ? body.mau_du_phong.trim().slice(0, 500) : cur.mau_du_phong,
       brief_mau: Array.isArray(body.brief_mau) ? body.brief_mau.map((x) => String(x).trim()).filter(Boolean).slice(0, 6) : cur.brief_mau,
+      bat_typing: typeof body.bat_typing === 'boolean' ? body.bat_typing : (cur.bat_typing !== false),
+      bat_gui_anh_bot: typeof body.bat_gui_anh_bot === 'boolean' ? body.bat_gui_anh_bot : (cur.bat_gui_anh_bot !== false),
+      bat_quick_replies: typeof body.bat_quick_replies === 'boolean' ? body.bat_quick_replies : (cur.bat_quick_replies !== false),
+      so_tin_nho: soTinNho,
+      che_do_chia_lead: chiaLead,
+      danh_sach_tu_van: danhSachTuVan,
       cap_nhat_luc: new Date().toISOString(),
       cap_nhat_boi: req.user.username,
     }
@@ -147,12 +189,13 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   })
 
   app.post('/api/truyen-thong/tao', aiLimit, async (req: FastifyRequest) => {
-    const body = (req.body ?? {}) as { brief?: unknown; sanPhamIds?: unknown; nguonSlug?: unknown }
+    const body = (req.body ?? {}) as { brief?: unknown; sanPhamIds?: unknown; nguonSlug?: unknown; skillMa?: unknown }
     const brief = typeof body.brief === 'string' ? body.brief.trim() : ''
     if (!brief || brief.length > 600) throw new HttpError(400, 'Vui lòng nhập yêu cầu ngắn gọn (1–600 ký tự)')
     const sanPhamIds = Array.isArray(body.sanPhamIds)
       ? body.sanPhamIds.map((x) => String(x).trim()).filter(Boolean).slice(0, 20)
       : []
+    const skillMa = typeof body.skillMa === 'string' ? body.skillMa.trim().slice(0, 60) : ''
 
     pruneSessions()
     const phienId = randomUUID()
@@ -203,11 +246,30 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           tomTat: `Áp dụng ${quyChe.length} điều quy chế và ${cauHinh.tu_cam.length} cụm từ cấm`,
         })
 
-        // Step 3: Viết 2 bản A/B
-        emitStep({ ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'dang-chay', tomTat: 'AI đang biên tập 2 bản đăng Facebook bám sát số liệu EKG...' })
+        // Step 3: Viết 2 bản A/B (theo Skill nền tảng nếu được chọn)
+        const skills = await docDanhSachSkill(gw, svc)
+        const activeSkill = (skillMa ? skills.find((s) => s.ma === skillMa) : null)
+          ?? skills.find((s) => s.mac_dinh)
+          ?? null
+        emitStep({
+          ma: 'viet-bai',
+          nhan: 'Viết 2 phương án A/B',
+          trangThai: 'dang-chay',
+          tomTat: activeSkill
+            ? `AI đang áp dụng Skill "${activeSkill.ten}" bám sát số liệu EKG...`
+            : 'AI đang biên tập 2 bản đăng bám sát số liệu EKG...',
+        })
         const brandName = cauHinh.page_name || orgCfg.orgName || 'PlacetFlow'
         const draft = await sinhHaiBanAb(
-          { brief, sanPham: snapshot, quyChe, giongVan: cauHinh.giong_van, tuCam: cauHinh.tu_cam, tenThuongHieu: brandName },
+          {
+            brief,
+            sanPham: snapshot,
+            quyChe,
+            giongVan: cauHinh.giong_van,
+            tuCam: cauHinh.tu_cam,
+            tenThuongHieu: brandName,
+            skill: activeSkill,
+          },
           { chat: chatFn, env, fetch: fetchFn, log: req.log, fallbackOnError: true },
         )
         emitStep({ ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'xong', tomTat: `Hoàn tất bản A và bản B (${draft.tieuDeNgan})` })
@@ -420,9 +482,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         svc,
         '/data/tuong_tac_fb?chieu=eq.vao&select=bai_id,loai,chieu&limit=1000',
       ).catch(() => []),
-      gw<Array<{ bai_id: string | null }>>(
+      gw<Array<{ bai_id: string | null; sdt?: string; process_instance_id?: string | null }>>(
         svc,
-        '/data/khach_tu_kenh?select=bai_id&limit=1000',
+        '/data/khach_tu_kenh?select=bai_id,sdt,process_instance_id&limit=1000',
       ).catch(() => []),
     ])
 
@@ -440,6 +502,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     }
     for (const row of leads) {
       if (!row.bai_id) continue
+      if (!row.sdt && !row.process_instance_id) continue
       ensure(row.bai_id).soKhach++
     }
 
@@ -615,9 +678,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         svc,
         `/data/tuong_tac_fb?tao_luc=gte.${enc(since)}&select=loai,chieu,kiem_soat_ok&limit=2000`,
       ).catch(() => []),
-      gw<Array<{ id: string }>>(
+      gw<Array<{ id: string; sdt?: string; process_instance_id?: string | null }>>(
         svc,
-        `/data/khach_tu_kenh?tao_luc=gte.${enc(since)}&select=id&limit=1000`,
+        `/data/khach_tu_kenh?tao_luc=gte.${enc(since)}&select=id,sdt,process_instance_id&limit=1000`,
       ).catch(() => []),
     ])
 
@@ -636,13 +699,251 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       }
       if (!row.kiem_soat_ok) loiQuyCheDaChan++
     }
+    const qualifiedLeads = leads.filter((l) => Boolean(l.sdt || l.process_instance_id))
     return {
       baiDaDang,
-      khachTuFacebook: leads.length,
+      khachTuFacebook: qualifiedLeads.length,
       loiQuyCheDaChan,
       tongBinhLuan,
       tongTinNhan,
     }
+  })
+
+  // --- Platform AI Skill Library ---
+  const SKILL_CODE_RE = /^[a-z0-9-]{2,60}$/
+  const VALID_PLATFORMS = new Set<NenTangSkill>(['facebook', 'tiktok', 'zalo', 'instagram', 'linkedin'])
+
+  app.get('/api/truyen-thong/skills', async () => {
+    const svc = await bffToken()
+    return { items: await docDanhSachSkill(gw, svc) }
+  })
+
+  app.post('/api/truyen-thong/skills', async (req: FastifyRequest) => {
+    if (!canManageConfig(req.user.roles)) {
+      throw new HttpError(403, 'Chỉ Trưởng phòng, Ban Giám đốc hoặc Quản trị mới được quản lý Kho Skill AI')
+    }
+    const body = (req.body ?? {}) as Partial<TruyenThongSkillRow>
+    const ma = String(body.ma ?? '').trim().toLowerCase()
+    const ten = String(body.ten ?? '').trim().slice(0, 120)
+    const nenTang = String(body.nen_tang ?? 'facebook').trim().toLowerCase() as NenTangSkill
+    const huongDanAi = String(body.huong_dan_ai ?? '').trim().slice(0, 2000)
+    if (!SKILL_CODE_RE.test(ma)) throw new HttpError(400, 'Mã skill chỉ gồm chữ thường a-z, số 0-9 và dấu gạch ngang (2–60 ký tự)')
+    if (!ten || !huongDanAi) throw new HttpError(400, 'Vui lòng nhập tên skill và hướng dẫn AI')
+    if (!VALID_PLATFORMS.has(nenTang)) throw new HttpError(400, 'Nền tảng không hợp lệ')
+    const doDai = typeof body.do_dai_toi_da === 'number' && Number.isFinite(body.do_dai_toi_da)
+      ? Math.max(100, Math.min(5000, Math.round(body.do_dai_toi_da)))
+      : 1200
+
+    const svc = await bffToken()
+    const row = {
+      ma,
+      ten,
+      nen_tang: nenTang,
+      mo_ta: String(body.mo_ta ?? '').trim().slice(0, 300),
+      huong_dan_ai: huongDanAi,
+      cau_truc: String(body.cau_truc ?? '').trim().slice(0, 500),
+      cta_mac_dinh: String(body.cta_mac_dinh ?? '').trim().slice(0, 300),
+      do_dai_toi_da: doDai,
+      mac_dinh: Boolean(body.mac_dinh),
+      hoat_dong: true,
+      cap_nhat_luc: new Date().toISOString(),
+    }
+    if (row.mac_dinh) {
+      await gw(svc, '/data/truyen_thong_skill?mac_dinh=eq.true', { method: 'PATCH', body: { mac_dinh: false } }).catch(() => {})
+    }
+    const [saved] = await gw<TruyenThongSkillRow[]>(svc, '/data/truyen_thong_skill', {
+      method: 'POST',
+      prefer: 'resolution=merge-duplicates,return=representation',
+      body: row,
+    })
+    return { skill: saved ?? row, items: await docDanhSachSkill(gw, svc) }
+  })
+
+  app.delete('/api/truyen-thong/skills/:ma', async (req: FastifyRequest) => {
+    if (!canManageConfig(req.user.roles)) {
+      throw new HttpError(403, 'Chỉ Trưởng phòng, Ban Giám đốc hoặc Quản trị mới được xóa Skill AI')
+    }
+    const ma = String((req.params as { ma?: string }).ma ?? '').trim().toLowerCase()
+    if (!SKILL_CODE_RE.test(ma)) throw new HttpError(400, 'Mã skill không hợp lệ')
+    const svc = await bffToken()
+    await gw(svc, `/data/truyen_thong_skill?ma=eq.${enc(ma)}`, {
+      method: 'PATCH',
+      body: { hoat_dong: false, mac_dinh: false, cap_nhat_luc: new Date().toISOString() },
+    })
+    return { ok: true, items: await docDanhSachSkill(gw, svc) }
+  })
+
+  // --- Lead Funnel, Consultant Distribution, Follow-up & Remarketing Insights ---
+  const VALID_STAGES = new Set<GiaiDoanKhach>(['moi-hoi', 'da-bao-gia', 'cho-sdt', 'da-mo-ho-so', 'da-chot', 'ngung'])
+
+  app.get('/api/truyen-thong/khach', async () => {
+    const svc = await bffToken()
+    const rows = await gw<KhachTuKenhRow[]>(
+      svc,
+      '/data/khach_tu_kenh?order=lan_tuong_tac_cuoi.desc,tao_luc.desc&limit=100',
+    ).catch(() => [])
+
+    const thongKeGiaiDoan: Record<GiaiDoanKhach, number> = {
+      'moi-hoi': 0,
+      'da-bao-gia': 0,
+      'cho-sdt': 0,
+      'da-mo-ho-so': 0,
+      'da-chot': 0,
+      'ngung': 0,
+    }
+    const loadMap = new Map<string, { username: string; dangMo: number; daChot: number; tong: number }>()
+    const interestMap = new Map<string, { sanPham: string; soQuanTam: number; soCoSdt: number; soDaChot: number }>()
+
+    for (const r of rows) {
+      const stage: GiaiDoanKhach = VALID_STAGES.has((r.giai_doan ?? '') as GiaiDoanKhach)
+        ? (r.giai_doan as GiaiDoanKhach)
+        : (r.sdt || r.process_instance_id ? 'da-mo-ho-so' : 'da-bao-gia')
+      thongKeGiaiDoan[stage]++
+
+      const owner = (r.nguoi_phu_trach || '').trim()
+      if (owner) {
+        const cur = loadMap.get(owner) ?? { username: owner, dangMo: 0, daChot: 0, tong: 0 }
+        cur.tong++
+        if (stage === 'da-chot') cur.daChot++
+        else if (stage !== 'ngung') cur.dangMo++
+        loadMap.set(owner, cur)
+      }
+
+      const sp = (r.san_pham || '').trim()
+      if (sp) {
+        const cur = interestMap.get(sp) ?? { sanPham: sp, soQuanTam: 0, soCoSdt: 0, soDaChot: 0 }
+        cur.soQuanTam++
+        if (r.sdt || r.process_instance_id) cur.soCoSdt++
+        if (stage === 'da-chot') cur.soDaChot++
+        interestMap.set(sp, cur)
+      }
+    }
+
+    return {
+      items: rows,
+      thongKeGiaiDoan,
+      taiNhanVien: [...loadMap.values()].sort((a, b) => b.dangMo - a.dangMo),
+      nhomQuanTam: [...interestMap.values()].sort((a, b) => b.soQuanTam - a.soQuanTam).slice(0, 6),
+    }
+  })
+
+  app.patch('/api/truyen-thong/khach/:id', async (req: FastifyRequest) => {
+    const id = assertUuid((req.params as { id?: string }).id)
+    const body = (req.body ?? {}) as { giaiDoan?: unknown; nguoiPhuTrach?: unknown; ghiChuNho?: unknown }
+    const patch: Record<string, unknown> = { lan_tuong_tac_cuoi: new Date().toISOString() }
+    if (typeof body.giaiDoan === 'string' && VALID_STAGES.has(body.giaiDoan as GiaiDoanKhach)) {
+      patch.giai_doan = body.giaiDoan
+    }
+    if (typeof body.nguoiPhuTrach === 'string') {
+      patch.nguoi_phu_trach = body.nguoiPhuTrach.trim().slice(0, 80)
+    }
+    if (typeof body.ghiChuNho === 'string') {
+      patch.ghi_chu_nho = body.ghiChuNho.trim().slice(0, 400)
+    }
+    const svc = await bffToken()
+    const [updated] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}`, {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: patch,
+    })
+    if (!updated) throw new HttpError(404, 'Không tìm thấy khách hàng trong phễu')
+    return { khach: updated }
+  })
+
+  app.post('/api/truyen-thong/khach/:id/bam-duoi', aiLimit, async (req: FastifyRequest) => {
+    const id = assertUuid((req.params as { id?: string }).id)
+    const body = (req.body ?? {}) as { noiDungTuyChinh?: unknown }
+    const svc = await bffToken()
+    const [khach] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}&limit=1`)
+    if (!khach) throw new HttpError(404, 'Không tìm thấy khách hàng để bám đuôi')
+
+    const cauHinh = await docCauHinh(gw, svc, env)
+    const [nguon, quyChe] = await Promise.all([
+      docSanPhamTuEkg(gw, svc, cauHinh.nguon_slug),
+      docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
+    ])
+    const matched = chonSanPhamPhuHop(khach.san_pham || khach.nhu_cau || '', nguon.items)
+    const quyCheTexts = quyChe.map((q) => `${q.ref} ${q.tieuDe}: ${q.noiDung}`)
+
+    let draftMsg = typeof body.noiDungTuyChinh === 'string' ? body.noiDungTuyChinh.trim() : ''
+    if (!draftMsg) {
+      const sp = matched[0]
+      const fallbackMsg = sp
+        ? `Chào ${khach.ho_ten || 'bạn'}, ${cauHinh.page_name || 'trung tâm'} gửi nhắc nhẹ ưu đãi ${sp.uuDai || 'mới nhất'} cho ${sp.ten} (${sp.giaHienThi || 'liên hệ'}). Bạn nhắn lại SĐT hoặc bấm nút bên dưới để chuyên viên giữ suất cho bạn nhé!`
+        : xayMauAnToan(matched, cauHinh)
+      if (env.GEMINI_API_KEY?.trim()) {
+        try {
+          const sys = [
+            `Bạn là chuyên viên chăm sóc khách hàng của ${cauHinh.page_name || 'thương hiệu'}.`,
+            'Viết 1 tin nhắn bám đuôi (follow-up) ngắn 2–3 câu lịch sự, thân thiện, KHÔNG thúc ép, KHÔNG bịa giá/ưu đãi ngoài dữ liệu chính thức, KHÔNG dùng từ cấm, mời khách để lại SĐT hoặc xác nhận lịch học.',
+            `Từ cấm: ${cauHinh.tu_cam.join(', ') || 'Không'}`,
+            sp ? `Mục quan tâm: ${sp.ten} | Giá: ${sp.giaHienThi} | Ưu đãi: ${sp.uuDai} | Chi nhánh: ${sp.chiNhanh} | Hotline: ${sp.hotline}` : '',
+          ].filter(Boolean).join('\n')
+          const usr = `Khách: ${khach.ho_ten || 'Khách hàng'} · Giai đoạn: ${khach.giai_doan || 'da-bao-gia'} · Ghi chú nhớ: ${khach.ghi_chu_nho || khach.nhu_cau || khach.san_pham}`
+          const gem = await callGeminiText(sys, usr, { env, fetch: fetchFn, temperature: 0.55, timeoutMs: 18_000 })
+          draftMsg = gem || fallbackMsg
+        } catch {
+          draftMsg = fallbackMsg
+        }
+      } else {
+        draftMsg = fallbackMsg
+      }
+    }
+
+    const check = kiemSoatNoiDung(draftMsg, { sanPham: nguon.items, tuCam: cauHinh.tu_cam, quyCheTexts })
+    const finalMsg = check.trangThai === 'hop-le' ? draftMsg : xayMauAnToan(matched, cauHinh)
+
+    const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
+    const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''
+    let daGuiMessenger = false
+    let ghiChuGui = 'Đã lưu tin bám đuôi (chế độ Sandbox).'
+
+    if (cauHinh.che_do === 'facebook' && token && pageId && khach.sender_id && !khach.sender_id.startsWith('sandbox_')) {
+      try {
+        await guiTinMessenger(pageId, khach.sender_id, finalMsg, token, fetchFn, {
+          quickReplies: cauHinh.bat_quick_replies !== false
+            ? [
+                { title: 'Đăng ký giữ chỗ', payload: 'QR_DANG_KY' },
+                { title: 'Xem lại ưu đãi', payload: 'QR_UU_DAI' },
+              ]
+            : undefined,
+        })
+        daGuiMessenger = true
+        ghiChuGui = 'Đã gửi tin bám đuôi trực tiếp tới Messenger khách hàng.'
+      } catch (err) {
+        ghiChuGui = `Chưa gửi được Messenger (có thể ngoài cửa sổ 24h của Meta): ${(err as Error).message.slice(0, 120)}`
+      }
+    }
+
+    const nowIso = new Date().toISOString()
+    const [updated] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}`, {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        so_lan_bam_duoi: Number(khach.so_lan_bam_duoi ?? 0) + 1,
+        lan_tuong_tac_cuoi: nowIso,
+      },
+    }).catch(() => [])
+
+    await gw(svc, '/data/tuong_tac_fb', {
+      method: 'POST',
+      body: {
+        bai_id: khach.bai_id ?? null,
+        external_id: `followup_${id}_${Date.now()}`,
+        loai: 'messenger',
+        chieu: 'ra',
+        che_do: cauHinh.che_do,
+        sender_id: khach.sender_id,
+        sender_name: khach.ho_ten || 'Khách hàng',
+        noi_dung: finalMsg,
+        phan_hoi: null,
+        kiem_soat_ok: check.trangThai === 'hop-le',
+        canh_bao: check.loi,
+        da_xu_ly: true,
+      },
+    }).catch(() => null)
+
+    return { khach: updated ?? khach, tinNhan: finalMsg, daGuiMessenger, thongBao: ghiChuGui }
   })
 
   app.get('/api/truyen-thong/bai/:id/tuong-tac', async (req: FastifyRequest) => {
@@ -841,9 +1142,13 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         },
         { gw, svc, chat: chatFn, env, fetchFn, startRequest: app.startRequest, log: req.log },
       )
-      await guiTinMessenger(pageId, m.senderId, res.traLoi, token, fetchFn).catch((err) => {
-        req.log.warn({ err, senderId: m.senderId }, 'truyen-thong: send messenger reply failed')
-      })
+      if (!res.daXuLyTruocDo) {
+        await guiTinMessenger(pageId, m.senderId, res.traLoi, token, fetchFn, {
+          quickReplies: cauHinh.bat_quick_replies !== false ? res.quickReplies : undefined,
+        }).catch((err) => {
+          req.log.warn({ err, senderId: m.senderId }, 'truyen-thong: send messenger reply failed')
+        })
+      }
       tinNhanMoi++
       if (res.daTaoMoiLead) khachMoi++
     }
@@ -873,9 +1178,31 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       }>
       messaging?: Array<{
         sender?: { id?: string }
-        message?: { mid?: string; text?: string; is_echo?: boolean }
+        message?: { mid?: string; text?: string; is_echo?: boolean; quick_reply?: { payload?: string } }
+        postback?: { mid?: string; title?: string; payload?: string }
       }>
     }>
+  }
+
+  async function guiPosterNeuBat(
+    bai: BaiTruyenThongRow | null,
+    cauHinh: TruyenThongCauHinh,
+    pageId: string,
+    senderId: string,
+    token: string,
+    log: FastifyRequest['log'],
+  ): Promise<void> {
+    if (cauHinh.bat_gui_anh_bot === false || !bai?.poster_key) return
+    try {
+      const resp = await getFile(bai.poster_key)
+      if (!resp.ok) return
+      const buf = Buffer.from(await resp.arrayBuffer())
+      if (buf.length > 100) {
+        await guiAnhMessenger(pageId, senderId, buf, token, fetchFn)
+      }
+    } catch (err) {
+      log.warn({ err, senderId, posterKey: bai.poster_key }, 'truyen-thong: messenger poster attachment failed')
+    }
   }
 
   async function processWebhookPayload(payload: WebhookPayload, log: FastifyRequest['log']): Promise<void> {
@@ -929,32 +1256,50 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
 
       for (const ev of entry.messaging ?? []) {
         const senderId = String(ev.sender?.id ?? '').trim()
-        const text = String(ev.message?.text ?? '').trim()
-        if (!senderId || !text || ev.message?.is_echo || (pageId && senderId === pageId)) continue
-        const latestPosts = await gw<BaiTruyenThongRow[]>(
-          svc,
-          '/data/bai_truyen_thong?trang_thai=eq.da-dang&order=dang_luc.desc&limit=1',
-        ).catch(() => [])
-        const bai = latestPosts[0] ?? null
-        const res = await xuLyTinNhanKhach(
-          {
-            bai,
-            cauHinh,
-            sanPham: gopSanPham(bai, nguon.items),
-            quyChe,
-            messageId: ev.message?.mid,
-            senderId,
-            senderName: 'Khách Messenger',
-            message: text,
-            nguonKenh: 'messenger',
-            cheDo: cauHinh.che_do,
-          },
-          { gw, svc, chat: chatFn, env, fetchFn, startRequest: app.startRequest, log },
-        )
-        if (!res.daXuLyTruocDo && cauHinh.che_do === 'facebook' && token && pageId) {
-          await guiTinMessenger(pageId, senderId, res.traLoi, token, fetchFn).catch((err) => {
-            log.warn({ err, senderId }, 'truyen-thong: webhook messenger reply failed')
-          })
+        const rawText = String(ev.message?.text ?? ev.postback?.title ?? ev.postback?.payload ?? '').trim()
+        const msgId = ev.message?.mid ?? ev.postback?.mid ?? (ev.postback?.payload ? `pb_${senderId}_${Date.now()}` : undefined)
+        if (!senderId || !rawText || ev.message?.is_echo || (pageId && senderId === pageId)) continue
+
+        const liveFb = cauHinh.che_do === 'facebook' && Boolean(token && pageId)
+        if (liveFb && cauHinh.bat_typing !== false) {
+          void guiTrangThaiDangGo(pageId, senderId, 'mark_seen', token, fetchFn)
+          void guiTrangThaiDangGo(pageId, senderId, 'typing_on', token, fetchFn)
+        }
+        try {
+          const latestPosts = await gw<BaiTruyenThongRow[]>(
+            svc,
+            '/data/bai_truyen_thong?trang_thai=eq.da-dang&order=dang_luc.desc&limit=1',
+          ).catch(() => [])
+          const bai = latestPosts[0] ?? null
+          const res = await xuLyTinNhanKhach(
+            {
+              bai,
+              cauHinh,
+              sanPham: gopSanPham(bai, nguon.items),
+              quyChe,
+              messageId: msgId,
+              senderId,
+              senderName: 'Khách Messenger',
+              message: rawText,
+              nguonKenh: 'messenger',
+              cheDo: cauHinh.che_do,
+            },
+            { gw, svc, chat: chatFn, env, fetchFn, startRequest: app.startRequest, log },
+          )
+          if (!res.daXuLyTruocDo && liveFb) {
+            await guiTinMessenger(pageId, senderId, res.traLoi, token, fetchFn, {
+              quickReplies: cauHinh.bat_quick_replies !== false ? res.quickReplies : undefined,
+            }).catch((err) => {
+              log.warn({ err, senderId }, 'truyen-thong: webhook messenger reply failed')
+            })
+            if (res.anhBaiId && bai) {
+              await guiPosterNeuBat(bai, cauHinh, pageId, senderId, token, log)
+            }
+          }
+        } finally {
+          if (liveFb && cauHinh.bat_typing !== false) {
+            void guiTrangThaiDangGo(pageId, senderId, 'typing_off', token, fetchFn)
+          }
         }
       }
     }

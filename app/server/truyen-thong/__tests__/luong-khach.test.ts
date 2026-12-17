@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tachSoTienVnd } from '../kiem-soat.ts'
-import { trichThongTinKhach, xuLyBinhLuan, xuLyTinNhanKhach } from '../luong-khach.ts'
+import { chonNhanVienTuVan, trichThongTinKhach, xayQuickReplies, xuLyBinhLuan, xuLyTinNhanKhach } from '../luong-khach.ts'
 import type { BaiTruyenThongRow, SanPhamTriThuc, TruyenThongCauHinh } from '../types.ts'
 
 const CAU_HINH: TruyenThongCauHinh = {
@@ -208,4 +208,42 @@ test('xuLyTinNhanKhach creates Flowable lead when phone provided and deduplicate
   assert.equal(second.daTaoMoiLead, false, 'same sender+phone within 24h must be deduplicated')
   assert.equal(startedRequests.length, 1, 'startRequest must not be called twice')
   assert.equal(second.lead?.process_instance_id, 'pi-lead-1')
+})
+
+test('trichThongTinKhach parses quick-fill pattern "Name - Phone - Branch" and xayQuickReplies builds guided bubbles', () => {
+  const parsed = trichThongTinKhach('Nguyễn Minh Anh - 0912345678 - Bình Thạnh')
+  assert.equal(parsed.hoTen, 'Nguyễn Minh Anh')
+  assert.equal(parsed.sdt, '0912345678')
+  assert.equal(parsed.chiNhanh, 'Bình Thạnh')
+
+  const bubbles = xayQuickReplies({
+    matched: SAN_PHAM,
+    allSanPham: SAN_PHAM,
+    hasPhone: false,
+    isRegisterIntent: true,
+  })
+  assert.ok(bubbles.some((b) => b.payload === 'QR_FILL_FORM'))
+  assert.ok(bubbles.every((b) => b.title.length <= 20))
+})
+
+test('chonNhanVienTuVan matches branch first and balances active workload across consultants', async () => {
+  const cfg: TruyenThongCauHinh = {
+    ...CAU_HINH,
+    che_do_chia_lead: 'can-bang',
+    danh_sach_tu_van: [
+      { username: 'nv.q1', chiNhanh: 'Quận 1' },
+      { username: 'nv.bt1', chiNhanh: 'Bình Thạnh' },
+      { username: 'nv.bt2', chiNhanh: 'Bình Thạnh' },
+    ],
+  }
+  const fakeGw = async () => [
+    { nguoi_phu_trach: 'nv.bt1', giai_doan: 'da-mo-ho-so' },
+    { nguoi_phu_trach: 'nv.bt1', giai_doan: 'cho-sdt' },
+    { nguoi_phu_trach: 'nv.bt2', giai_doan: 'da-chot' },
+  ]
+  const pickedBt = await chonNhanVienTuVan(fakeGw, 'svc', cfg, 'Bình Thạnh TP.HCM')
+  assert.equal(pickedBt, 'nv.bt2', 'must pick least active consultant in matched branch')
+
+  const pickedQ1 = await chonNhanVienTuVan(fakeGw, 'svc', cfg, 'Quận 1')
+  assert.equal(pickedQ1, 'nv.q1')
 })

@@ -3,6 +3,36 @@ export type CheDoKenh = 'sandbox' | 'facebook'
 export type PhuongAnKey = 'A' | 'B'
 export type TrangThaiBai = 'nhap' | 'cho-duyet' | 'da-dang' | 'tu-choi' | 'loi-dang'
 
+export type CheDoChiaLead = 'mac-dinh' | 'can-bang' | 'xoay-vong'
+export type GiaiDoanKhach = 'moi-hoi' | 'da-bao-gia' | 'cho-sdt' | 'da-mo-ho-so' | 'da-chot' | 'ngung'
+export type NenTangSkill = 'facebook' | 'tiktok' | 'zalo' | 'instagram' | 'linkedin'
+
+export type NhanVienTuVanCfg = {
+  username: string
+  ten?: string
+  chiNhanh?: string
+}
+
+export type QuickReplyOption = {
+  title: string
+  payload: string
+  prompt?: string
+}
+
+export type TruyenThongSkillRow = {
+  ma: string
+  ten: string
+  nen_tang: NenTangSkill
+  mo_ta: string
+  huong_dan_ai: string
+  cau_truc: string
+  cta_mac_dinh: string
+  do_dai_toi_da: number
+  mac_dinh: boolean
+  hoat_dong: boolean
+  cap_nhat_luc?: string
+}
+
 export type TruyenThongCauHinh = {
   che_do: CheDoKenh
   page_id: string
@@ -17,6 +47,12 @@ export type TruyenThongCauHinh = {
   mau_tra_loi_cong_khai: string
   mau_du_phong: string
   brief_mau: string[]
+  bat_typing?: boolean
+  bat_gui_anh_bot?: boolean
+  bat_quick_replies?: boolean
+  so_tin_nho?: number
+  che_do_chia_lead?: CheDoChiaLead
+  danh_sach_tu_van?: NhanVienTuVanCfg[]
   cap_nhat_luc?: string
   cap_nhat_boi?: string | null
 }
@@ -116,6 +152,12 @@ export type KhachTuKenhRow = {
   che_do: CheDoKenh
   quy_trinh: string
   process_instance_id: string | null
+  giai_doan?: GiaiDoanKhach
+  nguoi_phu_trach?: string
+  chi_nhanh?: string
+  so_lan_bam_duoi?: number
+  lan_tuong_tac_cuoi?: string
+  ghi_chu_nho?: string
   tao_luc: string
 }
 

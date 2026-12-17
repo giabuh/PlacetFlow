@@ -6,7 +6,9 @@ import { tachSoTienVnd } from '../kiem-soat.ts'
 import {
   anToanTraLoiCongKhai,
   dangBaiLenFacebook,
+  guiAnhMessenger,
   guiTinMessenger,
+  guiTrangThaiDangGo,
   layBinhLuanMoi,
   layHoiThoaiMessenger,
   nhanTinRiengTuComment,
@@ -169,4 +171,30 @@ test('GET and POST /webhook/facebook bypass Keycloak JWT and enforce verify_toke
     payload,
   })
   assert.equal(okPost.statusCode, 200, okPost.body)
+})
+
+test('guiTrangThaiDangGo, guiTinMessenger quick_replies and guiAnhMessenger send valid Graph API payloads', async () => {
+  const seen: Array<{ url: string; body: unknown }> = []
+  const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push({ url: String(url), body: init?.body })
+    return new Response(JSON.stringify({ message_id: 'mid_ok_1' }), { status: 200 })
+  }) as unknown as typeof fetch
+
+  const typingOk = await guiTrangThaiDangGo('PAGE_1', 'PSID_1', 'typing_on', 'tok', mockFetch)
+  assert.equal(typingOk, true)
+  const typingBody = JSON.parse(String(seen[0].body)) as { sender_action: string }
+  assert.equal(typingBody.sender_action, 'typing_on')
+
+  const mid = await guiTinMessenger('PAGE_1', 'PSID_1', 'Chào bạn!', 'tok', mockFetch, {
+    quickReplies: [{ title: 'Đăng ký giữ chỗ ngay hôm nay', payload: 'QR_DANG_KY' }],
+  })
+  assert.equal(mid, 'mid_ok_1')
+  const msgBody = JSON.parse(String(seen[1].body)) as { message: { quick_replies: Array<{ title: string; payload: string }> } }
+  assert.equal(msgBody.message.quick_replies.length, 1)
+  assert.ok(msgBody.message.quick_replies[0].title.length <= 20)
+  assert.equal(msgBody.message.quick_replies[0].payload, 'QR_DANG_KY')
+
+  const imgMid = await guiAnhMessenger('PAGE_1', 'PSID_1', Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'tok', mockFetch)
+  assert.equal(imgMid, 'mid_ok_1')
+  assert.ok(seen[2].body instanceof FormData)
 })

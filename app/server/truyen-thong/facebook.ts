@@ -3,7 +3,7 @@
 // Messenger conversations polling/send, and HMAC-SHA256 webhook signature verification.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { tachSoTienVnd } from './kiem-soat.ts'
-import type { BaiTruyenThongRow, TruyenThongCauHinh } from './types.ts'
+import type { BaiTruyenThongRow, QuickReplyOption, TruyenThongCauHinh } from './types.ts'
 
 export const GRAPH_VERSION = 'v21.0'
 export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`
@@ -236,20 +236,57 @@ export async function layHoiThoaiMessenger(
   return out
 }
 
+export async function guiTrangThaiDangGo(
+  pageId: string,
+  psid: string,
+  action: 'mark_seen' | 'typing_on' | 'typing_off',
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<boolean> {
+  if (!pageId || !psid || !token) return false
+  try {
+    const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        recipient: { id: psid },
+        sender_action: action,
+      }),
+      signal: AbortSignal.timeout(5_000),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}
+
 export async function guiTinMessenger(
   pageId: string,
   psid: string,
   message: string,
   token: string,
   fetchFn: typeof fetch = fetch,
+  opts?: { quickReplies?: readonly QuickReplyOption[] },
 ): Promise<string> {
+  const quickReplies = (opts?.quickReplies ?? [])
+    .map((q) => ({
+      content_type: 'text' as const,
+      title: String(q.title ?? '').trim().slice(0, 20),
+      payload: String(q.payload ?? q.title ?? '').trim().slice(0, 200),
+    }))
+    .filter((q) => q.title && q.payload)
+    .slice(0, 4)
+
+  const msgBody: Record<string, unknown> = { text: message }
+  if (quickReplies.length) msgBody.quick_replies = quickReplies
+
   const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       messaging_type: 'RESPONSE',
       recipient: { id: psid },
-      message: { text: message },
+      message: msgBody,
     }),
     signal: AbortSignal.timeout(15_000),
   })
@@ -257,4 +294,30 @@ export async function guiTinMessenger(
   if (!res.ok) throw new Error(`Facebook Messenger send HTTP ${res.status}: ${text.slice(0, 200)}`)
   const data = JSON.parse(text) as { message_id?: string; id?: string }
   return String(data.message_id ?? data.id ?? '')
+}
+
+export async function guiAnhMessenger(
+  pageId: string,
+  psid: string,
+  imageBuffer: Buffer,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  const form = new FormData()
+  form.append('recipient', JSON.stringify({ id: psid }))
+  form.append('messaging_type', 'RESPONSE')
+  form.append('message', JSON.stringify({
+    attachment: { type: 'image', payload: { is_reusable: true } },
+  }))
+  form.append('filedata', new Blob([new Uint8Array(imageBuffer)], { type: 'image/png' }), 'poster.png')
+
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(20_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook Messenger image HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const data = JSON.parse(text) as { message_id?: string; attachment_id?: string; id?: string }
+  return String(data.message_id ?? data.attachment_id ?? data.id ?? '')
 }

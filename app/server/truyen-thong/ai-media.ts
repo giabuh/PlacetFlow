@@ -8,7 +8,7 @@ import { toolArgs } from '../ai/agent.ts'
 import type { AiLogger, ChatFn, ChatTool } from '../ai/types.ts'
 import { tachSoTienVnd } from './kiem-soat.ts'
 import type { QuyCheDieu } from './nguon-tri-thuc.ts'
-import type { SanPhamTriThuc } from './types.ts'
+import type { SanPhamTriThuc, TruyenThongSkillRow } from './types.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -37,6 +37,7 @@ export type SinhBaiInput = {
   giongVan: string
   tuCam: readonly string[]
   tenThuongHieu?: string
+  skill?: TruyenThongSkillRow | null
   gopY?: string
   banACu?: string
   banBCu?: string
@@ -163,10 +164,22 @@ export async function sinhHaiBanAb(
   ).join('\n')
   const qcLines = input.quyChe.map((q) => `- ${q.ref}${q.tieuDe ? ` (${q.tieuDe})` : ''}: ${q.noiDung}`).join('\n')
 
+  const skill = input.skill
+  const skillLines = skill
+    ? [
+        `SKILL NỀN TẢNG ĐANG ÁP DỤNG: ${skill.ten} (${skill.nen_tang.toUpperCase()})`,
+        `- Hướng dẫn riêng: ${skill.huong_dan_ai}`,
+        skill.cau_truc ? `- Cấu trúc đề xuất: ${skill.cau_truc}` : '',
+        skill.cta_mac_dinh ? `- CTA chuẩn kênh: ${skill.cta_mac_dinh}` : '',
+        `- Độ dài tối đa mỗi bản: khoảng ${skill.do_dai_toi_da} ký tự.`,
+      ].filter(Boolean)
+    : []
+
   const system = [
-    'Bạn là chuyên gia sáng tạo nội dung Facebook Marketing chuyên nghiệp tại Việt Nam. Hãy soạn ĐÚNG 2 phương án bài đăng Facebook (A và B) tiếng Việt tự nhiên, sắc sảo, trình bày thoáng đẹp (có tiêu đề nổi bật, gạch đầu dòng rõ ràng, CTA hấp dẫn, 3–4 hashtag phù hợp).',
-    '- Phương án A: trực diện, nhấn mạnh giá trị cốt lõi, mức giá/ưu đãi chính thức từ EKG và CTA chuyển đổi ngay.',
-    '- Phương án B: mở đầu bằng insight/vấn đề thực tế của khách hàng, dẫn dắt giải pháp tự nhiên, gần gũi và mời nhắn tin Messenger.',
+    'Bạn là chuyên gia sáng tạo nội dung Marketing chuyên nghiệp tại Việt Nam. Hãy soạn ĐÚNG 2 phương án bài đăng (A và B) tiếng Việt tự nhiên, sắc sảo, trình bày thoáng đẹp.',
+    '- Phương án A: trực diện, nhấn mạnh giá trị cốt lõi, mức giá/ưu đãi chính thức từ dữ liệu đối chiếu và CTA chuyển đổi ngay.',
+    '- Phương án B: mở đầu bằng insight/vấn đề thực tế của khách hàng, dẫn dắt giải pháp tự nhiên, gần gũi và mời nhắn tin tư vấn.',
+    ...skillLines,
     'NGUYÊN TẮC BẮT BUỘC:',
     '1. TUYỆT ĐỐI chỉ dùng đúng con số giá tiền, %, số điện thoại hotline và đường dẫn có trong DỮ LIỆU ĐỐI CHIẾU bên dưới. Không bao giờ tự bịa số liệu hay thêm ưu đãi/SĐT lạ.',
     '2. TUYỆT ĐỐI không dùng bất kỳ cụm từ nào trong danh sách TỪ CẤM.',

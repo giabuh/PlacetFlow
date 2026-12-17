@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Loads communication config, EKG/external CSV catalog rows, and internal regulation clauses via PostgREST.
 import type { GwOptions } from '../infra/platform.ts'
-import type { QuyCheDieu, SanPhamTriThuc, TruyenThongCauHinh } from './types.ts'
+import type {
+  CheDoChiaLead,
+  NhanVienTuVanCfg,
+  QuyCheDieu,
+  SanPhamTriThuc,
+  TruyenThongCauHinh,
+  TruyenThongSkillRow,
+} from './types.ts'
 
 export type { QuyCheDieu }
 
@@ -28,12 +35,73 @@ export const DEFAULT_CAU_HINH: TruyenThongCauHinh = {
     'Viết bài so sánh lợi ích giữa các gói giải pháp hiện có cho khách hàng mới',
     'Viết bài thông báo chương trình ưu đãi ngắn hạn và mời khách để lại tin nhắn tư vấn',
   ],
+  bat_typing: true,
+  bat_gui_anh_bot: true,
+  bat_quick_replies: true,
+  so_tin_nho: 8,
+  che_do_chia_lead: 'can-bang',
+  danh_sach_tu_van: [],
 }
+
+export const DEFAULT_SKILLS: TruyenThongSkillRow[] = [
+  {
+    ma: 'facebook-chuyen-doi',
+    ten: 'Facebook · Bài chuyển đổi & tương tác',
+    nen_tang: 'facebook',
+    mo_ta: 'Tối ưu tỷ lệ bình luận hỏi giá và nhắn tin Messenger cho Fanpage Facebook.',
+    huong_dan_ai: 'Viết bài Facebook tự nhiên, mở đầu bằng 1 câu hook đánh trúng nhu cầu thực tế, chia đoạn thoáng có gạch đầu dòng lợi ích rõ ràng, bám 100% số liệu EKG và kết bằng CTA mời bình luận hoặc nhắn tin Messenger nhận ưu đãi.',
+    cau_truc: 'Hook 1 dòng → 3 lợi ích cốt lõi → Thông tin giá & ưu đãi EKG → CTA bình luận/nhắn Messenger + 3 hashtag.',
+    cta_mac_dinh: 'Bình luận hoặc nhắn tin Messenger ngay để nhận lộ trình chi tiết và giữ suất ưu đãi!',
+    do_dai_toi_da: 1400,
+    mac_dinh: true,
+    hoat_dong: true,
+  },
+  {
+    ma: 'tiktok-ngan-gon',
+    ten: 'TikTok · Caption ngắn & Hook 3 giây',
+    nen_tang: 'tiktok',
+    mo_ta: 'Ngắn gọn, nhịp nhanh, có câu hook 3 giây đầu và caption chuẩn TikTok/Reels.',
+    huong_dan_ai: 'Viết caption cực gọn, năng lượng trẻ trung, mở đầu bằng câu hook gây tò mò trong 3 giây đầu, nêu đúng 1–2 điểm đắt giá nhất từ EKG và kết thúc bằng CTA nhắn tin tư vấn. Tối đa 4–6 dòng.',
+    cau_truc: 'Hook 3 giây → 2 điểm nổi bật ngắn → CTA inbox + 4 hashtag xu hướng.',
+    cta_mac_dinh: 'Nhắn ngay cho kênh để nhận lịch khai giảng & suất ưu đãi tháng này!',
+    do_dai_toi_da: 450,
+    mac_dinh: false,
+    hoat_dong: true,
+  },
+  {
+    ma: 'zalo-oa-cham-soc',
+    ten: 'Zalo OA · Tin chăm sóc & ưu đãi khách quen',
+    nen_tang: 'zalo',
+    mo_ta: 'Lịch sự, súc tích, thân thiện theo chuẩn tin nhắn Zalo Official Account.',
+    huong_dan_ai: 'Viết nội dung tin nhắn Zalo OA trang trọng, rõ ràng, cá nhân hóa cách xưng hô (Anh/Chị), trình bày ngắn gọn giá/ưu đãi/chi nhánh từ EKG và hướng dẫn phản hồi trực tiếp SĐT hoặc bấm nút đăng ký.',
+    cau_truc: 'Lời chào Anh/Chị → Tóm tắt ưu đãi chính thức → Lịch/Chi nhánh → Hướng dẫn phản hồi đăng ký.',
+    cta_mac_dinh: 'Anh/Chị phản hồi trực tiếp tin nhắn này kèm SĐT để chuyên viên giữ suất ưu đãi ạ.',
+    do_dai_toi_da: 700,
+    mac_dinh: false,
+    hoat_dong: true,
+  },
+]
 
 const str = (v: unknown): string => (v == null ? '' : String(v).trim())
 
 const strArray = (v: unknown, fallback: string[]): string[] =>
   Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean) : fallback
+
+const parseConsultants = (v: unknown): NhanVienTuVanCfg[] => {
+  if (!Array.isArray(v)) return []
+  const out: NhanVienTuVanCfg[] = []
+  for (const item of v) {
+    if (typeof item === 'string' && item.trim()) {
+      out.push({ username: item.trim() })
+    } else if (item && typeof item === 'object') {
+      const rec = item as Record<string, unknown>
+      const u = str(rec.username)
+      if (!u) continue
+      out.push({ username: u, ten: str(rec.ten) || undefined, chiNhanh: str(rec.chiNhanh) || undefined })
+    }
+  }
+  return out
+}
 
 export async function docCauHinh(
   gw: GwFn,
@@ -43,6 +111,12 @@ export async function docCauHinh(
   const rows = await gw(svc, '/data/truyen_thong_cau_hinh?id=eq.true&limit=1').catch(() => []) as Array<Partial<TruyenThongCauHinh>>
   const row = rows?.[0]
   const cheDo = row?.che_do === 'facebook' ? 'facebook' : 'sandbox'
+  const chiaLead: CheDoChiaLead = row?.che_do_chia_lead === 'mac-dinh' || row?.che_do_chia_lead === 'xoay-vong'
+    ? row.che_do_chia_lead
+    : 'can-bang'
+  const soTinNho = typeof row?.so_tin_nho === 'number' && Number.isFinite(row.so_tin_nho)
+    ? Math.max(0, Math.min(20, Math.round(row.so_tin_nho)))
+    : 8
   return {
     che_do: cheDo,
     page_id: str(row?.page_id) || str(env.FB_PAGE_ID),
@@ -57,9 +131,23 @@ export async function docCauHinh(
     mau_tra_loi_cong_khai: str(row?.mau_tra_loi_cong_khai) || DEFAULT_CAU_HINH.mau_tra_loi_cong_khai,
     mau_du_phong: str(row?.mau_du_phong) || DEFAULT_CAU_HINH.mau_du_phong,
     brief_mau: strArray(row?.brief_mau, DEFAULT_CAU_HINH.brief_mau),
+    bat_typing: row?.bat_typing !== false,
+    bat_gui_anh_bot: row?.bat_gui_anh_bot !== false,
+    bat_quick_replies: row?.bat_quick_replies !== false,
+    so_tin_nho: soTinNho,
+    che_do_chia_lead: chiaLead,
+    danh_sach_tu_van: parseConsultants(row?.danh_sach_tu_van),
     cap_nhat_luc: row?.cap_nhat_luc,
     cap_nhat_boi: row?.cap_nhat_boi ?? null,
   }
+}
+
+export async function docDanhSachSkill(gw: GwFn, svc: string): Promise<TruyenThongSkillRow[]> {
+  const rows = await gw(
+    svc,
+    '/data/truyen_thong_skill?hoat_dong=eq.true&order=mac_dinh.desc,nen_tang.asc,ma.asc',
+  ).catch(() => []) as TruyenThongSkillRow[]
+  return Array.isArray(rows) && rows.length ? rows : DEFAULT_SKILLS
 }
 
 export function parseGiaVnd(raw: unknown): number | null {

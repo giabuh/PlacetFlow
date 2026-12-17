@@ -16,19 +16,24 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
+import LeadFunnelPanel from './LeadFunnelPanel.vue'
+import AgentSkillHub from './AgentSkillHub.vue'
 import {
   buildTimelineSteps,
   kiemSoatLabel,
   kiemSoatTone,
+  nenTangLabel,
   postStatusBadge,
   readAgentStream,
   type BaiTruyenThongItem,
   type BaiTruyenThongRow,
   type BuocAgentMa,
   type CauHinhResponse,
+  type KhachFunnelResponse,
   type KhachTuKenhRow,
   type KiemSoatResult,
   type PhuongAnKey,
+  type QuickReplyOption,
   type SseBuocEvent,
 } from './truyen-thong.ts'
 
@@ -41,14 +46,16 @@ const run = inject(RUN)!
 const reload = inject(RELOAD, null)
 const navigate = inject(NAVIGATE)!
 
-type StudioTab = 'studio' | 'posts' | 'bot'
+type StudioTab = 'studio' | 'posts' | 'bot' | 'hub'
 type StatusFilter = 'all' | 'da-dang' | 'cho-duyet' | 'nhap'
 const activeTab = ref<StudioTab>('studio')
 const statusFilter = ref<StatusFilter>('all')
 
 const cfgData = ref<CauHinhResponse | null>(null)
+const funnelData = ref<KhachFunnelResponse | null>(null)
 const posts = ref<BaiTruyenThongItem[]>([])
 const brief = ref('')
+const selectedSkillMa = ref('')
 const selectedIds = ref<string[]>([])
 const running = ref(false)
 const streamEvents = ref<SseBuocEvent[]>([])
@@ -69,12 +76,15 @@ type ChatTurn = {
   role: 'khach' | 'bot'
   text: string
   kiemSoat?: KiemSoatResult
+  quickReplies?: QuickReplyOption[]
+  imageUrl?: string
 }
 const chatPostId = ref('')
 const chatInput = ref('')
 const chatSending = ref(false)
 const chatError = ref('')
 const chatHistory = ref<ChatTurn[]>([])
+const chatMemory = ref<{ sanPham: string; chiNhanh: string; hoTen: string; sdt: string; soLuot: number } | null>(null)
 const latestLead = ref<{ lead: KhachTuKenhRow; daTaoMoiLead: boolean } | null>(null)
 let streamCtrl: AbortController | null = null
 
@@ -168,12 +178,17 @@ async function loadListThumbs(list: BaiTruyenThongItem[]) {
 }
 
 async function loadAll() {
-  const [cfg, list] = await Promise.all([
+  const [cfg, list, funnel] = await Promise.all([
     api<CauHinhResponse>('/truyen-thong/cau-hinh'),
     api<BaiTruyenThongItem[]>('/truyen-thong/bai'),
+    api<KhachFunnelResponse>('/truyen-thong/khach').catch(() => null),
   ])
   cfgData.value = cfg
   posts.value = list
+  if (funnel) funnelData.value = funnel
+  if (!selectedSkillMa.value && cfg.skills?.length) {
+    selectedSkillMa.value = (cfg.skills.find((s) => s.mac_dinh) ?? cfg.skills[0]).ma
+  }
   if (!selectedIds.value.length && cfg.nguon.items.length) {
     selectedIds.value = [cfg.nguon.items[0].id]
   }
@@ -241,6 +256,7 @@ async function generatePost() {
         brief: brief.value.trim(),
         sanPhamIds: selectedIds.value,
         nguonSlug: cfgData.value?.nguon.slug || cfgData.value?.cauHinh.nguon_slug,
+        skillMa: selectedSkillMa.value || undefined,
       },
     })
     const body = await stream(`/truyen-thong/phien/${encodeURIComponent(phienId)}/stream`, { signal: streamCtrl.signal })
@@ -373,6 +389,24 @@ async function simulateComment(post: BaiTruyenThongItem) {
   }
 }
 
+function launchRemarketingCampaign(sanPhamTen: string) {
+  const match = (cfgData.value?.nguon.items ?? []).find((it) => it.ten.toLowerCase().includes(sanPhamTen.toLowerCase()))
+  if (match) selectedIds.value = [match.id]
+  const promo = match?.uuDai ? ` kèm ưu đãi ${match.uuDai}` : ''
+  brief.value = `Chiến dịch tái tiếp thị cho nhóm khách đang quan tâm ${sanPhamTen}${promo}, mời đăng ký giữ chỗ trong tuần này`
+  activeTab.value = 'studio'
+  toast({ title: `Đã điền sẵn brief chiến dịch cho ${sanPhamTen}` })
+}
+
+async function handleQuickReply(qr: QuickReplyOption) {
+  if (qr.payload === 'QR_FILL_FORM') {
+    chatInput.value = qr.prompt || 'Nguyễn Minh Anh - 0912345678 - Quận 1'
+    globalThis.document?.getElementById?.('tt-chat-input')?.focus?.()
+    return
+  }
+  await sendTestChat(qr.prompt || qr.title)
+}
+
 async function sendTestChat(preset?: string) {
   const text = (preset ?? chatInput.value).trim()
   if (!text || chatSending.value) return
@@ -386,11 +420,28 @@ async function sendTestChat(preset?: string) {
       kiemSoat: KiemSoatResult
       lead: KhachTuKenhRow | null
       daTaoMoiLead: boolean
+      quickReplies?: QuickReplyOption[]
+      boNho?: { sanPham: string; chiNhanh: string; hoTen: string; sdt: string; soLuot: number }
+      anhBaiId?: string | null
     }>('/truyen-thong/chat-thu', {
       method: 'POST',
       body: { baiId: chatPostId.value || undefined, message: text },
     })
-    chatHistory.value = [...chatHistory.value, { role: 'bot', text: res.traLoi, kiemSoat: res.kiemSoat }]
+    let imageUrl: string | undefined
+    if (res.anhBaiId && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try {
+        const blob = await api<Blob>(`/truyen-thong/bai/${encodeURIComponent(res.anhBaiId)}/anh`, { raw: true })
+        if (blob) imageUrl = URL.createObjectURL(blob)
+      } catch { /* poster preview optional */ }
+    }
+    chatHistory.value = [...chatHistory.value, {
+      role: 'bot',
+      text: res.traLoi,
+      kiemSoat: res.kiemSoat,
+      quickReplies: res.quickReplies ?? [],
+      imageUrl,
+    }]
+    if (res.boNho) chatMemory.value = res.boNho
     if (res.lead) {
       latestLead.value = { lead: res.lead, daTaoMoiLead: res.daTaoMoiLead }
       if (res.daTaoMoiLead) {
@@ -443,6 +494,13 @@ onBeforeUnmount(() => {
           <span>Thử chat Bot</span>
           <span v-if="latestLead?.daTaoMoiLead" class="size-2 rounded-pill bg-green" aria-hidden="true" />
         </button>
+        <button id="tt-tab-hub" type="button" role="tab" :aria-selected="activeTab === 'hub'"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
+          :class="activeTab === 'hub' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
+          @click="activeTab = 'hub'">
+          <TruyenThongIcon name="shield-check" size="sm" />
+          <span>Quản trị AI &amp; Skill</span>
+        </button>
       </div>
 
       <div v-if="cfgData" class="flex flex-wrap items-center gap-2">
@@ -481,6 +539,19 @@ onBeforeUnmount(() => {
               <h2 class="text-title font-semibold text-charcoal">Yêu cầu bài viết</h2>
               <p class="text-micro text-fog">Chọn mục EKG bên dưới để AI bám đúng giá &amp; ưu đãi</p>
             </div>
+          </div>
+
+          <!-- Platform AI Skill selector -->
+          <div v-if="cfgData?.skills?.length" class="flex flex-wrap items-center gap-1.5">
+            <span class="text-micro font-medium text-fog">Skill:</span>
+            <button v-for="sk in cfgData.skills" :key="sk.ma" type="button" :disabled="running || !!busy"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-pill border px-2.5 py-0.5 text-micro font-semibold transition"
+              :class="selectedSkillMa === sk.ma ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+              :title="sk.mo_ta || sk.huong_dan_ai"
+              @click="selectedSkillMa = sk.ma">
+              <span>{{ nenTangLabel(sk.nen_tang) }}</span>
+              <span class="font-normal opacity-80">· {{ sk.ten.split('·').pop()?.trim() || sk.ma }}</span>
+            </button>
           </div>
 
           <div class="flex gap-2">
@@ -885,6 +956,9 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </section>
+
+      <LeadFunnelPanel :funnel="funnelData" :consultants="cfgData?.cauHinh.danh_sach_tu_van ?? []" :busy="busy"
+        @refresh="loadAll" @launch-campaign="launchRemarketingCampaign" @track="(pid) => navigate('track', { id: pid })" />
     </div>
 
     <!-- TAB 3: 2-Column Messenger Bot Sandbox -->
@@ -924,6 +998,20 @@ onBeforeUnmount(() => {
               <TruyenThongIcon name="arrow-right" size="xs" class="text-fog" />
             </button>
           </div>
+        </section>
+
+        <!-- Conversation Memory Indicator -->
+        <section v-if="chatMemory" class="flex flex-col gap-1.5 rounded-card border border-ash bg-paper-soft p-3.5 text-small">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 font-semibold text-charcoal">
+              <TruyenThongIcon name="database" size="xs" class="text-blue" />
+              <span>Bộ nhớ hội thoại ({{ chatMemory.soLuot }} lượt)</span>
+            </span>
+            <UiBadge tone="good">Đang nhớ</UiBadge>
+          </div>
+          <p v-if="chatMemory.sanPham" class="text-micro text-steel">Quan tâm: <strong>{{ chatMemory.sanPham }}</strong></p>
+          <p v-if="chatMemory.chiNhanh" class="text-micro text-steel">Chi nhánh: <strong>{{ chatMemory.chiNhanh }}</strong></p>
+          <p v-if="chatMemory.sdt" class="text-micro text-blue-deep">SĐT đã lưu: <strong class="tabular-nums">{{ chatMemory.sdt }}</strong></p>
         </section>
 
         <!-- Auto-created Lead Card -->
@@ -968,17 +1056,35 @@ onBeforeUnmount(() => {
             <TruyenThongIcon name="messages-square" size="lg" class="text-silver" />
             <p class="text-small">Bấm 1 kịch bản bên trái hoặc gõ câu hỏi để kiểm thử Bot tư vấn.</p>
           </div>
-          <div v-for="(turn, idx) in chatHistory" :key="idx" class="flex flex-col gap-1"
+          <div v-for="(turn, idx) in chatHistory" :key="idx" class="flex flex-col gap-1.5"
             :class="turn.role === 'khach' ? 'items-end' : 'items-start'">
             <div class="max-w-lg rounded-card px-3.5 py-2.5 text-small"
               :class="turn.role === 'khach' ? 'bg-blue text-canvas' : 'border border-ash bg-canvas text-charcoal'">
               <p class="whitespace-pre-line wrap-anywhere">{{ turn.text }}</p>
+              <img v-if="turn.imageUrl" :src="turn.imageUrl" alt="Poster tư vấn đính kèm"
+                class="mt-2 max-h-56 w-full rounded-button border border-ash object-contain bg-paper-soft" />
             </div>
             <span v-if="turn.role === 'bot' && turn.kiemSoat" class="inline-flex items-center gap-1 text-micro"
               :class="turn.kiemSoat.trangThai === 'hop-le' ? 'text-green' : 'text-amber'">
               <TruyenThongIcon :name="turn.kiemSoat.trangThai === 'hop-le' ? 'shield-check' : 'shield-alert'" size="xs" />
               <span>{{ turn.kiemSoat.trangThai === 'hop-le' ? 'Khớp số liệu EKG' : 'Dùng mẫu an toàn EKG' }}</span>
             </span>
+            <!-- Contextual Quick Reply Bubbles on latest bot turn -->
+            <div v-if="turn.role === 'bot' && idx === chatHistory.length - 1 && turn.quickReplies?.length"
+              class="flex flex-wrap gap-1.5 pt-0.5">
+              <button v-for="qr in turn.quickReplies" :key="qr.payload" type="button" :disabled="chatSending || !!busy"
+                class="cursor-pointer rounded-pill border border-blue bg-canvas px-3 py-1 text-micro font-semibold text-blue-deep transition hover:bg-blue-tint disabled:opacity-50"
+                @click="handleQuickReply(qr)">
+                {{ qr.title }}
+              </button>
+            </div>
+          </div>
+          <!-- Live typing indicator -->
+          <div v-if="chatSending" class="flex items-start">
+            <div class="inline-flex items-center gap-2 rounded-card border border-ash bg-canvas px-3.5 py-2 text-micro text-fog">
+              <TruyenThongIcon name="loader" size="xs" class="animate-spin text-blue" />
+              <span>{{ pageName }} đang nhập…</span>
+            </div>
           </div>
         </div>
 
@@ -998,6 +1104,11 @@ onBeforeUnmount(() => {
           <UiAlert tone="error">{{ chatError }}</UiAlert>
         </div>
       </section>
+    </div>
+
+    <!-- TAB 4: AI Agent, Messenger Bot Controls & Platform Skill Library -->
+    <div v-show="activeTab === 'hub'">
+      <AgentSkillHub :cfg-data="cfgData" :busy="busy" @refresh="loadAll" />
     </div>
   </div>
 </template>

@@ -4,15 +4,21 @@ import type {
   BaiKiemSoatBundle,
   BaiTruyenThongRow,
   BuocAgentMa,
+  CheDoChiaLead,
+  GiaiDoanKhach,
   KhachTuKenhRow,
   KiemSoatResult,
   KiemSoatTrangThai,
+  NenTangSkill,
+  NhanVienTuVanCfg,
   PhuongAnKey,
+  QuickReplyOption,
   QuyCheDieu,
   SanPhamTriThuc,
   SseBuocEvent,
   TrangThaiBai,
   TruyenThongCauHinh,
+  TruyenThongSkillRow,
   TuongTacFbRow,
 } from '../../../../server/truyen-thong/types.ts'
 import { parseSse, type SseEvent, type SseStreamLike } from '../ban-sao/stream.ts'
@@ -22,15 +28,21 @@ export type {
   BaiKiemSoatBundle,
   BaiTruyenThongRow,
   BuocAgentMa,
+  CheDoChiaLead,
+  GiaiDoanKhach,
   KhachTuKenhRow,
   KiemSoatResult,
   KiemSoatTrangThai,
+  NenTangSkill,
+  NhanVienTuVanCfg,
   PhuongAnKey,
+  QuickReplyOption,
   QuyCheDieu,
   SanPhamTriThuc,
   SseBuocEvent,
   TrangThaiBai,
   TruyenThongCauHinh,
+  TruyenThongSkillRow,
   TuongTacFbRow,
 }
 
@@ -44,9 +56,17 @@ export type CauHinhResponse = {
   cauHinh: TruyenThongCauHinh
   nguon: { slug: string; daXacNhanEkg: boolean; items: SanPhamTriThuc[] }
   quyChe: QuyCheDieu[]
+  skills?: TruyenThongSkillRow[]
   coTokenFacebook: boolean
   coGeminiKey?: boolean
   coQuyenCauHinh: boolean
+}
+
+export type KhachFunnelResponse = {
+  items: KhachTuKenhRow[]
+  thongKeGiaiDoan: Record<GiaiDoanKhach, number>
+  taiNhanVien: Array<{ username: string; dangMo: number; daChot: number; tong: number }>
+  nhomQuanTam: Array<{ sanPham: string; soQuanTam: number; soCoSdt: number; soDaChot: number }>
 }
 
 export type TimelineStepView = {
@@ -86,6 +106,27 @@ export function postStatusBadge(trangThai: TrangThaiBai | string): { label: stri
     case 'tu-choi': return { label: 'Từ chối', tone: 'bad' }
     case 'loi-dang': return { label: 'Lỗi đăng', tone: 'bad' }
     default: return { label: 'Bản thảo', tone: 'neutral' }
+  }
+}
+
+export function giaiDoanBadge(stage: GiaiDoanKhach | string | undefined): { label: string; tone: Tone } {
+  switch (stage) {
+    case 'da-chot': return { label: 'Đã chốt', tone: 'good' }
+    case 'da-mo-ho-so': return { label: 'Đã giao tư vấn', tone: 'current' }
+    case 'cho-sdt': return { label: 'Đang xin SĐT', tone: 'wait' }
+    case 'da-bao-gia': return { label: 'Đã báo giá', tone: 'wait' }
+    case 'ngung': return { label: 'Tạm dừng', tone: 'neutral' }
+    default: return { label: 'Mới quan tâm', tone: 'neutral' }
+  }
+}
+
+export function nenTangLabel(platform: NenTangSkill | string): string {
+  switch (platform) {
+    case 'tiktok': return 'TikTok'
+    case 'zalo': return 'Zalo OA'
+    case 'instagram': return 'Instagram'
+    case 'linkedin': return 'LinkedIn'
+    default: return 'Facebook'
   }
 }
 
