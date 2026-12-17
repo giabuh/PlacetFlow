@@ -808,7 +808,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             token,
             pageId,
           },
-          { gw, svc, chat: chatFn, fetchFn, log: req.log },
+          { gw, svc, chat: chatFn, env, fetchFn, log: req.log },
         )
         binhLuanMoi++
       }
@@ -820,8 +820,11 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     })
     const latestPost = posts[0] ?? null
     const allSanPham = gopSanPham(latestPost, nguon.items)
+    const nowMs = Date.now()
     for (const m of messages) {
       if (seen.has(m.id)) continue
+      const ts = Date.parse(m.createdTime)
+      if (Number.isFinite(ts) && nowMs - ts > 23 * 3600_000) continue
       seen.add(m.id)
       const res = await xuLyTinNhanKhach(
         {
@@ -896,9 +899,15 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         const fromId = String(val.from?.id ?? '').trim()
         if (!commentId || !message || (pageId && fromId === pageId)) continue
         const postId = String(val.post_id ?? '').trim()
-        const posts = postId
+        let posts = postId
           ? await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?fb_post_id=eq.${enc(postId)}&limit=1`).catch(() => [])
           : []
+        if (!posts.length) {
+          posts = await gw<BaiTruyenThongRow[]>(
+            svc,
+            '/data/bai_truyen_thong?trang_thai=eq.da-dang&order=dang_luc.desc&limit=1',
+          ).catch(() => [])
+        }
         const bai = posts[0] ?? null
         await xuLyBinhLuan(
           {
@@ -914,7 +923,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             token,
             pageId,
           },
-          { gw, svc, chat: chatFn, fetchFn, log },
+          { gw, svc, chat: chatFn, env, fetchFn, log },
         )
       }
 
@@ -940,9 +949,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             nguonKenh: 'messenger',
             cheDo: cauHinh.che_do,
           },
-          { gw, svc, chat: chatFn, startRequest: app.startRequest, log },
+          { gw, svc, chat: chatFn, env, fetchFn, startRequest: app.startRequest, log },
         )
-        if (cauHinh.che_do === 'facebook' && token && pageId) {
+        if (!res.daXuLyTruocDo && cauHinh.che_do === 'facebook' && token && pageId) {
           await guiTinMessenger(pageId, senderId, res.traLoi, token, fetchFn).catch((err) => {
             log.warn({ err, senderId }, 'truyen-thong: webhook messenger reply failed')
           })

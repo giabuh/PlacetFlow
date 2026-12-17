@@ -156,8 +156,8 @@ export async function xuLyBinhLuan(
 
   let draftPrivate = xayMauAnToan(matched, input.cauHinh)
   const privSystem = [
-    'Bạn là chuyên viên tư vấn khách hàng qua tin nhắn riêng Messenger.',
-    'CHỈ sử dụng đúng giá tiền, ưu đãi, chi nhánh, hotline từ DỮ LIỆU CHÍNH THỨC TỪ EKG. Tuyệt đối không bịa số, không dùng từ cấm.',
+    `Bạn là chuyên viên tư vấn khách hàng của ${input.cauHinh.page_name || 'thương hiệu'} qua tin nhắn riêng Messenger.`,
+    'CHỈ sử dụng đúng giá tiền, ưu đãi, chi nhánh, hotline từ DỮ LIỆU CHÍNH THỨC bên dưới. Tuyệt đối không bịa số, không dùng từ cấm, KHÔNG gọi tên thương hiệu là "EKG".',
     `Giọng văn: ${input.cauHinh.giong_van}`,
     `Từ cấm: ${input.cauHinh.tu_cam.join(', ') || 'Không'}`,
     buildCatalogContext(matched, input.quyChe),
@@ -266,6 +266,7 @@ export type XuLyTinNhanResult = {
   kiemSoat: KiemSoatResult
   lead: KhachTuKenhRow | null
   daTaoMoiLead: boolean
+  daXuLyTruocDo?: boolean
 }
 
 const NOOP_LOG = {
@@ -287,14 +288,31 @@ export async function xuLyTinNhanKhach(
   const cheDo: CheDoKenh = input.cheDo ?? (input.nguonKenh === 'sandbox-chat' ? 'sandbox' : input.cauHinh.che_do)
   const quyCheTexts = input.quyChe.map((q) => `${q.ref} ${q.tieuDe}: ${q.noiDung}`)
   const matched = chonSanPhamPhuHop(input.message, input.sanPham)
+
+  if (input.messageId && !input.messageId.startsWith('sbx_')) {
+    const existing = await deps.gw(
+      deps.svc,
+      `/data/tuong_tac_fb?external_id=eq.${enc(input.messageId)}&limit=1`,
+    ).catch(() => []) as TuongTacFbRow[]
+    if (existing?.[0]) {
+      return {
+        traLoi: existing[0].phan_hoi || xayMauAnToan(matched, input.cauHinh),
+        kiemSoat: { trangThai: existing[0].kiem_soat_ok ? 'hop-le' : 'chan', loi: existing[0].canh_bao ?? [] },
+        lead: null,
+        daTaoMoiLead: false,
+        daXuLyTruocDo: true,
+      }
+    }
+  }
+
   const info = trichThongTinKhach(input.message)
 
   let draftReply = xayMauAnToan(matched, input.cauHinh)
   const chatSystem = [
-    'Bạn là trợ lý tư vấn khách hàng trực tuyến trên Messenger.',
+    `Bạn là trợ lý tư vấn khách hàng trực tuyến của ${input.cauHinh.page_name || 'thương hiệu'} trên Messenger.`,
     'QUY TẮC BẮT BUỘC:',
-    '1. CHỈ được nêu đúng giá tiền, tỷ lệ ưu đãi, chi nhánh, hotline và đường dẫn có trong DỮ LIỆU CHÍNH THỨC TỪ EKG bên dưới. Không bao giờ tự bịa số liệu.',
-    '2. KHÔNG lặp lại số điện thoại cá nhân của khách trong câu trả lời và KHÔNG dùng bất kỳ từ cấm nào.',
+    '1. CHỈ được nêu đúng giá tiền, tỷ lệ ưu đãi, chi nhánh, hotline và đường dẫn có trong DỮ LIỆU CHÍNH THỨC bên dưới. Không bao giờ tự bịa số liệu.',
+    '2. KHÔNG lặp lại số điện thoại cá nhân của khách trong câu trả lời, KHÔNG gọi thương hiệu là "EKG" và KHÔNG dùng bất kỳ từ cấm nào.',
     '3. Trả lời ngắn gọn (2–4 câu), lịch sự, đúng trọng tâm câu hỏi.',
     `Giọng văn: ${input.cauHinh.giong_van}`,
     `Từ cấm: ${input.cauHinh.tu_cam.join(', ') || 'Không'}`,
