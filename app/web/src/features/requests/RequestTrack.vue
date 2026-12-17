@@ -27,6 +27,15 @@ type TimelineView = Omit<RequestTimelineResponse, 'title' | 'process' | 'steps'>
   process?: string
   steps: TrackStep[]
 }
+type VietQrInfo = {
+  chuoiQr: string
+  qrDataUrl: string
+  tenNcc: string
+  stk: string
+  maNganHang: string
+  soTien: number
+  noiDung: string
+}
 
 // leader: the black box answers leaders and process admins only, so only they get the link to a seal.
 const props = defineProps({ id: { type: String, required: true }, busy: String, leader: Boolean, callApi: { type: Function as PropType<CallApi>, default: api } })
@@ -42,6 +51,8 @@ const downloadPaper = () => run('Đang tải PDF…', async () => {
 })
 
 const timeline = ref<TimelineView | null>(null)
+const vietQr = ref<VietQrInfo | null>(null)
+const fmtVnd = (n: number) => `${new Intl.NumberFormat('vi-VN').format(Math.round(n))}đ`
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
 
@@ -49,11 +60,23 @@ onBeforeUnmount(() => { mounted = false })
 // for an id the route has already left (or after the page closed) is dropped, so its error never shows on another page.
 function load(fresh: boolean) {
   const id = props.id
-  if (fresh) timeline.value = null
+  if (fresh) {
+    timeline.value = null
+    vietQr.value = null
+  }
   run('Đang tải…', async () => {
     try {
       const found = await props.callApi<RequestTimelineResponse>(`/requests/${encodeURIComponent(id)}/timeline`) as TimelineView
-      if (props.id === id) timeline.value = found
+      if (props.id === id) {
+        timeline.value = found
+        if (found.done && found.documentId && found.status === 'Đã duyệt') {
+          props.callApi<VietQrInfo>(`/requests/${encodeURIComponent(id)}/vietqr`)
+            .then((qr) => { if (mounted && props.id === id && qr?.qrDataUrl) vietQr.value = qr })
+            .catch(() => { if (mounted && props.id === id) vietQr.value = null })
+        } else {
+          vietQr.value = null
+        }
+      }
     } catch (e) {
       if (mounted && props.id === id) throw e
     }
@@ -105,6 +128,32 @@ const hasStepSupplement = (found: TimelineView) => Boolean(found.taskId && found
             </template>
           </div>
         </template>
+      </UiPanel>
+
+      <UiPanel v-if="vietQr" id="track-vietqr" title="Mã VietQR thanh toán"
+        description="Khoản chi đã được phê duyệt hợp lệ. Quét mã VietQR để chuyển khoản đúng số tài khoản nhà cung cấp và số tiền đã duyệt.">
+        <div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+          <img :src="vietQr.qrDataUrl" :alt="`Mã VietQR thanh toán cho ${vietQr.tenNcc}`"
+            class="size-48 shrink-0 rounded-card border border-ash bg-canvas p-2 object-contain" />
+          <dl class="grid flex-1 gap-1.5 text-small">
+            <div class="flex flex-wrap gap-2">
+              <dt class="text-fog">Nhà cung cấp:</dt>
+              <dd class="font-semibold text-charcoal wrap-anywhere">{{ vietQr.tenNcc }}</dd>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <dt class="text-fog">Số tài khoản:</dt>
+              <dd class="font-mono font-semibold text-charcoal">{{ vietQr.stk }} (BIN {{ vietQr.maNganHang }})</dd>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <dt class="text-fog">Số tiền thanh toán:</dt>
+              <dd class="font-semibold text-blue-deep tabular-nums">{{ fmtVnd(vietQr.soTien) }}</dd>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <dt class="text-fog">Nội dung chuyển khoản:</dt>
+              <dd class="text-charcoal wrap-anywhere">{{ vietQr.noiDung }}</dd>
+            </div>
+          </dl>
+        </div>
       </UiPanel>
 
       <UiPanel title="Lịch sử xử lý">

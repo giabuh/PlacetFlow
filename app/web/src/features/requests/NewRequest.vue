@@ -54,6 +54,8 @@ const notice = ref('')
 // The notice is the assistant's (a draft it filled), not a version change: it carries the AI mark.
 const tuTroLy = ref(false)
 const tuTroLyNgoai = ref(false)
+const quoteInput = ref<HTMLInputElement | null>(null)
+const hasAttachment = computed(() => Boolean(selected.value?.fields.some((f) => f.id === 'attachment')))
 
 watch(values, () => { preflight.value = null }, { deep: true, flush: 'sync' })
 
@@ -164,6 +166,41 @@ const upload = (event: Event, id: string) => run('Đang tải tệp…', async (
   values.value = { ...values.value, [id]: key }
 })
 
+const triggerQuotePick = () => quoteInput.value?.click()
+
+const readQuote = (event: Event) => run('AI đang đọc ảnh/PDF báo giá…', async () => {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  target.value = ''
+  if (!file || !selected.value) return
+  const processId = selected.value.id
+  const { key } = await api<UploadFileResponse>('/files', {
+    method: 'POST',
+    body: file,
+    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURI(file.name) },
+  })
+  const extracted = await api<{ title?: string; soTien?: number; mstNcc?: string; nhaCungCap?: string; note?: string }>(
+    '/agent/doc-bao-gia',
+    { method: 'POST', body: { fileKey: key } },
+  )
+  if (selected.value?.id !== processId) return
+  const fieldIds = new Set(selected.value.fields.map((f) => f.id))
+  const patch: Record<string, string> = {}
+  if (fieldIds.has('attachment')) patch.attachment = key
+  if (extracted.title && fieldIds.has('title')) patch.title = extracted.title
+  if (extracted.soTien && fieldIds.has('soTien')) patch.soTien = String(extracted.soTien)
+  if (extracted.mstNcc && fieldIds.has('mstNcc')) patch.mstNcc = extracted.mstNcc
+  if (fieldIds.has('note')) {
+    const noteText = [extracted.nhaCungCap && `Nhà cung cấp: ${extracted.nhaCungCap}`, extracted.note].filter(Boolean).join(' · ')
+    if (noteText) patch.note = noteText
+  }
+  values.value = { ...values.value, ...patch }
+  tuTroLy.value = true
+  notice.value = 'AI đã đọc tệp báo giá và điền sẵn các trường khớp mẫu. Hãy kiểm tra lại từng ô trước khi gửi.'
+  toast({ title: 'Đã trích xuất dữ liệu báo giá bằng AI' })
+  await checkDraft()
+})
+
 const submit = () => run('Đang gửi…', async () => {
   const processId = selected.value!.id
   try {
@@ -197,7 +234,15 @@ const submit = () => run('Đang gửi…', async () => {
           <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
             <textarea id="assist" v-model="prompt" rows="2" maxlength="2000" :class="textarea" class="flex-1"
               placeholder="Mô tả ngắn gọn việc cần xử lý và thời hạn cần có kết quả"></textarea>
-            <UiButton :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</UiButton>
+            <div class="flex flex-wrap gap-2">
+              <UiButton :disabled="!prompt.trim() || !!busy" @click="draft">Điền giúp</UiButton>
+              <template v-if="hasAttachment">
+                <input ref="quoteInput" type="file" accept="image/png,image/jpeg,application/pdf" class="sr-only" @change="readQuote" />
+                <UiButton id="btn-doc-bao-gia-ai" :disabled="!!busy" @click="triggerQuotePick">
+                  Đọc ảnh/PDF báo giá bằng AI
+                </UiButton>
+              </template>
+            </div>
           </div>
           <small class="text-micro text-fog">Trợ lý chỉ điền các mục còn trống. Bạn có thể sửa trực tiếp trên biểu mẫu.</small>
         </div>

@@ -2,8 +2,12 @@
 // Requests and tasks: the catalog, AI drafting and the pre-send check, sending, tracking, the inbox, deciding, attachments.
 import { randomUUID } from 'node:crypto'
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify'
+import QRCode from 'qrcode'
 import { HttpError } from '../errors.ts'
 import type { Ctx } from '../index.ts'
+import { chat as defaultChat } from '../ai/agent.ts'
+import { docBaoGiaBangVision } from '../truyen-thong/ai-media.ts'
+import { taoChuoiVietQr } from '../truyen-thong/vietqr.ts'
 import type { AuthUser, IdpResponse } from '../infra/platform.ts'
 import { isSystemProcess, keyOf } from '../workflow/system.ts'
 import { toVariables, describe, processName } from '../workflow/forms.ts'
@@ -124,6 +128,29 @@ app.post('/api/agent/draft', aiLimit, async (req) => {
   const def = await startableDefinition(svc, req.user, processId)
   if (Object.keys(personalOf(await definitionConfig(gw, svc, def.id))).length) throw new HttpError(409, 'Quy trình này có dữ liệu cá nhân: hãy tự điền biểu mẫu')
   return draftForm(processName(def)!, await startForm(svc, def.id) as Parameters<typeof draftForm>[1], text, { log: req.log })
+})
+
+app.post('/api/agent/doc-bao-gia', aiLimit, async (req) => {
+  const { fileKey } = (req.body as { fileKey?: unknown } | null | undefined) ?? {}
+  const key = typeof fileKey === 'string' ? fileKey.trim() : ''
+  if (!KEY.test(key)) throw new HttpError(400, 'Mã tệp báo giá không hợp lệ')
+  const ownedGet = ownFile(getFile, req.user.username)
+  const fileRes = await ownedGet(key)
+  const mimeType = (fileRes.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+  const buffer = Buffer.from(await fileRes.arrayBuffer())
+  if (!buffer.length) throw new HttpError(400, 'Tệp báo giá rỗng')
+
+  let textHint = ''
+  if (mimeType === 'application/pdf' || mimeType === 'text/plain' || key.toLowerCase().endsWith('.pdf')) {
+    const read = await readAttachment(key, { getFile: ownedGet }).catch(() => ({ text: '' }))
+    textHint = String(read.text ?? '')
+  }
+
+  const extracted = await docBaoGiaBangVision(
+    { buffer, mimeType: mimeType || 'application/octet-stream', textHint },
+    { env: ctx.deps?.env ?? process.env, fetch: (ctx.deps?.fetch as typeof fetch | undefined) ?? fetch, chat: ctx.deps?.chat ?? defaultChat, log: req.log },
+  )
+  return extracted
 })
 
 app.post('/api/agent/preflight', aiLimit, async (req): Promise<PreflightResponse> => {
@@ -297,6 +324,68 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
   const overdue = waitingSince !== null && Date.now() - since >= OVERDUE_HOURS * 3600_000
   return { processInstanceId: (req.params as { pid: string }).pid, process: instanceProcess(hist), title: v.title ?? null, status, done, running: !done && !task, waitingSince, overdue,
     taskId: task && task.assignee === req.user.username ? task.id : null, documentId, steps, progress: progressOf(steps, graph), events, seals }
+})
+
+app.get('/api/requests/:pid/vietqr', async (req) => {
+  const svc = await bffToken()
+  const rawPid = String((req.params as { pid: string }).pid ?? '').trim()
+  const pid = enc(rawPid)
+  const [hist, vars] = await Promise.all([
+    gw<FlowableHistoricInstance>(svc, `/workflow/history/historic-process-instances/${pid}`).catch((e: { status?: number }) => {
+      throw e.status === 404 ? new HttpError(404, 'Không tìm thấy hồ sơ') : e
+    }),
+    gw<{ data: FlowableHistoricVarItem[] }>(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
+  ])
+  const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
+  const canView = v.initiator === req.user.username
+    || req.user.roles.includes('ban-giam-doc')
+    || req.user.roles.includes('quan-tri-he-thong')
+  if (!canView) throw new HttpError(403, 'Bạn không có quyền xem mã thanh toán này')
+
+  const approved = Boolean(hist.endTime) && outcomeOf(hist.endActivityId) === 'approved'
+  const soTien = Number(v.soTien ?? 0)
+  if (!approved || !Number.isFinite(soTien) || soTien <= 0) {
+    throw new HttpError(404, 'Hồ sơ chưa được duyệt chi hoặc không có khoản thanh toán')
+  }
+
+  const mstNcc = String(v.mstNcc ?? '').trim()
+  let tenNcc = String(v.ncc_ten ?? v.ncc_ten_nha_cung_cap ?? '').trim()
+  let rawStk = String(v.ncc_stk ?? v.ncc_so_tai_khoan ?? '').trim()
+
+  if (mstNcc && !rawStk) {
+    const mh = await gw<Array<{ ten?: string; stk?: string }>>(svc, `/data/mh_ncc?mst=eq.${enc(mstNcc)}&limit=1`).catch(() => [])
+    if (mh?.[0]?.stk) {
+      rawStk = String(mh[0].stk)
+      tenNcc = tenNcc || String(mh[0].ten ?? '')
+    } else {
+      const ext = await gw<Array<{ ten_nha_cung_cap?: string; so_tai_khoan?: string }>>(
+        svc,
+        `/data/ngoai_nha_cung_cap?ma_so_thue=eq.${enc(mstNcc)}&limit=1`,
+      ).catch(() => [])
+      if (ext?.[0]?.so_tai_khoan) {
+        rawStk = String(ext[0].so_tai_khoan)
+        tenNcc = tenNcc || String(ext[0].ten_nha_cung_cap ?? '')
+      }
+    }
+  }
+
+  const stk = rawStk.replace(/\D/g, '')
+  const env = ctx.deps?.env ?? process.env
+  const maNganHang = (env.VIETQR_DEFAULT_BIN || '970407').trim()
+  const noiDung = `TT ${String(v.title ?? rawPid).slice(0, 42)}`
+  const chuoiQr = taoChuoiVietQr({ maNganHang, soTaiKhoan: stk, soTien: Math.round(soTien), noiDung })
+  if (!chuoiQr) throw new HttpError(404, 'Nhà cung cấp chưa có số tài khoản hợp lệ để tạo mã VietQR')
+
+  const qrDataUrl = await QRCode.toDataURL(chuoiQr, { width: 280, margin: 1 })
+  return {
+    chuoiQr,
+    qrDataUrl,
+    tenNcc: tenNcc || (mstNcc ? `MST ${mstNcc}` : 'Nhà cung cấp'),
+    stk,
+    maNganHang,
+    soTien: Math.round(soTien),
+    noiDung,
+  }
 })
 
 function taskFormFromXml(doc: Document | null | undefined, taskDefinitionKey: string | undefined): Array<{ id: string | null; writable: boolean }> | null {

@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { initWasm, Resvg } from '@resvg/resvg-wasm'
 import { toolArgs } from '../ai/agent.ts'
 import type { AiLogger, ChatFn, ChatTool } from '../ai/types.ts'
+import { tachSoTienVnd } from './kiem-soat.ts'
 import type { QuyCheDieu } from './nguon-tri-thuc.ts'
 import type { SanPhamTriThuc } from './types.ts'
 
@@ -359,4 +360,162 @@ export async function vePosterHoacFallback(
 
   const fallback = await renderSvgFallbackPng(input, env)
   return { buffer: fallback, nguon: 'svg', sha256: sha256Hex(fallback) }
+}
+
+export type BaoGiaTrichXuat = {
+  title?: string
+  soTien?: number
+  mstNcc?: string
+  nhaCungCap?: string
+  note?: string
+}
+
+const QUOTE_PROMPT = [
+  'Hãy đọc báo giá / hóa đơn sau và trả về DUY NHẤT một đối tượng JSON hợp lệ (không thêm markdown) với các khóa:',
+  '{"title": "tên nội dung mua sắm ngắn gọn", "soTien": 45000000, "mstNcc": "mã số thuế chỉ gồm chữ số", "nhaCungCap": "tên nhà cung cấp", "note": "tóm tắt hạng mục chính"}',
+  'Nếu trường nào không rõ thì bỏ qua hoặc để chuỗi rỗng. soTien phải là số nguyên VNĐ.',
+].join('\n')
+
+function parseQuoteJson(raw: string): BaoGiaTrichXuat {
+  const m = /\{[\s\S]*\}/.exec(raw)
+  if (!m) return {}
+  try {
+    const obj = JSON.parse(m[0]) as Record<string, unknown>
+    const out: BaoGiaTrichXuat = {}
+    if (typeof obj.title === 'string' && obj.title.trim()) out.title = obj.title.trim().slice(0, 200)
+    if (typeof obj.nhaCungCap === 'string' && obj.nhaCungCap.trim()) out.nhaCungCap = obj.nhaCungCap.trim().slice(0, 200)
+    if (typeof obj.note === 'string' && obj.note.trim()) out.note = obj.note.trim().slice(0, 500)
+    if (typeof obj.mstNcc === 'string' || typeof obj.mstNcc === 'number') {
+      const mst = String(obj.mstNcc).replace(/[^\d-]/g, '').trim()
+      if (mst.length >= 10 && mst.length <= 14) out.mstNcc = mst
+    }
+    const rawAmt = obj.soTien
+    if (typeof rawAmt === 'number' && Number.isFinite(rawAmt) && rawAmt > 0) {
+      out.soTien = Math.round(rawAmt)
+    } else if (typeof rawAmt === 'string') {
+      const digits = rawAmt.replace(/[^\d]/g, '')
+      if (digits) {
+        const n = Number(digits)
+        if (Number.isSafeInteger(n) && n > 0) out.soTien = n
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function fallbackQuoteFromText(text: string): BaoGiaTrichXuat {
+  const out: BaoGiaTrichXuat = {}
+  const mstMatch = /(?:mst|mã\s*số\s*thuế)\s*[:#\-]?\s*(\d{10}(?:-\d{3})?)/iu.exec(text)
+    ?? /(?<!\d)(9\d{9}|0\d{9})(?!\d)/.exec(text)
+  if (mstMatch?.[1]) out.mstNcc = mstMatch[1]
+
+  const amounts = tachSoTienVnd(text)
+  if (amounts.length) {
+    out.soTien = Math.max(...amounts.map((a) => a.value))
+  }
+
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 4)
+  const supplier = lines.find((l) => /công ty|cty|tnhh|cổ phần/iu.test(l))
+  if (supplier) out.nhaCungCap = supplier.slice(0, 160)
+  const titleLine = lines.find((l) => /báo giá|mua|cung cấp|dịch vụ|thiết bị|phần mềm/iu.test(l)) ?? lines[0]
+  if (titleLine) out.title = titleLine.slice(0, 160)
+  if (lines.length) out.note = lines.slice(0, 4).join(' · ').slice(0, 400)
+  return out
+}
+
+export async function docBaoGiaBangVision(
+  input: { buffer?: Buffer; mimeType: string; textHint?: string },
+  deps: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; chat?: ChatFn; log?: AiLogger } = {},
+): Promise<BaoGiaTrichXuat> {
+  const env = deps.env ?? process.env
+  const fetchFn = deps.fetch ?? fetch
+  const isImage = /^image\/(png|jpeg|jpg|webp)$/i.test(input.mimeType)
+
+  if (isImage && input.buffer?.length) {
+    const b64 = input.buffer.toString('base64')
+    const geminiKey = env.GEMINI_API_KEY?.trim()
+    if (geminiKey) {
+      try {
+        const model = (env.GEMINI_VISION_MODEL || 'gemini-2.0-flash').trim()
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+        const res = await fetchFn(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: QUOTE_PROMPT },
+                { inline_data: { mime_type: input.mimeType, data: b64 } },
+              ],
+            }],
+          }),
+          signal: AbortSignal.timeout(25_000),
+        })
+        if (res.ok) {
+          const body = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+          const text = body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('\n') ?? ''
+          const parsed = parseQuoteJson(text)
+          if (Object.keys(parsed).length) return parsed
+        }
+      } catch (err) {
+        deps.log?.warn?.({ err: (err as Error).message }, 'vision quote: Gemini Vision failed')
+      }
+    }
+
+    const openaiKey = env.OPENAI_API_KEY?.trim()
+    if (openaiKey) {
+      try {
+        const model = (env.OPENAI_VISION_MODEL || env.OPENAI_MODEL || 'gpt-4o-mini').trim()
+        const baseUrl = (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '')
+        const res = await fetchFn(`${baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+          body: JSON.stringify({
+            model,
+            messages: [{
+              role: 'user',
+              content: [
+                { type: 'text', text: QUOTE_PROMPT },
+                { type: 'image_url', image_url: { url: `data:${input.mimeType};base64,${b64}` } },
+              ],
+            }],
+          }),
+          signal: AbortSignal.timeout(25_000),
+        })
+        if (res.ok) {
+          const body = await res.json() as { choices?: Array<{ message?: { content?: string } }> }
+          const text = body.choices?.[0]?.message?.content ?? ''
+          const parsed = parseQuoteJson(text)
+          if (Object.keys(parsed).length) return parsed
+        }
+      } catch (err) {
+        deps.log?.warn?.({ err: (err as Error).message }, 'vision quote: OpenAI Vision failed')
+      }
+    }
+  }
+
+  const textHint = (input.textHint ?? '').trim()
+  if (textHint) {
+    if (deps.chat) {
+      try {
+        const reply = await deps.chat(
+          [
+            { role: 'system', content: QUOTE_PROMPT },
+            { role: 'user', content: textHint.slice(0, 6000) },
+          ],
+          undefined,
+          { feature: 'doc-bao-gia', log: deps.log, timeoutMs: 20_000 },
+        )
+        const parsed = parseQuoteJson(String(reply?.content ?? ''))
+        if (Object.keys(parsed).length) return parsed
+      } catch (err) {
+        deps.log?.warn?.({ err: (err as Error).message }, 'vision quote: text LLM extraction failed')
+      }
+    }
+    return fallbackQuoteFromText(textHint)
+  }
+
+  return {}
 }
