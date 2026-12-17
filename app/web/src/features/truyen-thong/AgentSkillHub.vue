@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Centralized AI Agent, Messenger Bot Controls, Consultant Routing & Platform Skill Library -->
+<!-- Clean AI Agent, Messenger Bot Controls, Structured Consultant Chips & 3-column Platform Skill Library with Dialog Editor -->
 <script setup lang="ts">
 import { ref, watch, type PropType } from 'vue'
 import { api } from '../../core/api.ts'
@@ -8,6 +8,7 @@ import { card, input, textarea } from '../../ui/classes.ts'
 import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
+import UiDialog from '../../ui/UiDialog.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
 import {
   nenTangLabel,
@@ -28,15 +29,18 @@ const savingCfg = ref(false)
 const savingSkill = ref(false)
 const hubError = ref('')
 
-// Bot & Lead Routing form state
+// Bot & Lead Routing state
 const batTyping = ref(true)
 const batGuiAnh = ref(true)
 const batQuickReplies = ref(true)
 const soTinNho = ref(8)
 const cheDoChiaLead = ref<CheDoChiaLead>('can-bang')
-const consultantsText = ref('')
+const consultants = ref<NhanVienTuVanCfg[]>([])
+const newUsername = ref('')
+const newBranch = ref('')
 
-// Skill Editor state
+// Skill Modal Editor state
+const skillDialogOpen = ref(false)
 const editingMa = ref('')
 const skillMa = ref('')
 const skillTen = ref('')
@@ -56,22 +60,33 @@ function syncFromConfig(cfg: CauHinhResponse | null) {
   batQuickReplies.value = c.bat_quick_replies !== false
   soTinNho.value = c.so_tin_nho ?? 8
   cheDoChiaLead.value = c.che_do_chia_lead ?? 'can-bang'
-  consultantsText.value = (c.danh_sach_tu_van ?? [])
-    .map((x) => (x.chiNhanh ? `${x.username} | ${x.chiNhanh}` : x.username))
-    .join('\n')
+  consultants.value = (c.danh_sach_tu_van ?? []).map((x) => ({ ...x }))
 }
 watch(() => props.cfgData, syncFromConfig, { immediate: true })
 
-function parseConsultantsText(): NhanVienTuVanCfg[] {
-  return consultantsText.value
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [u, branch] = line.split('|').map((s) => s.trim())
-      return { username: u, ...(branch ? { chiNhanh: branch } : {}) }
-    })
-    .filter((x) => x.username)
+function shortSkillTitle(sk: TruyenThongSkillRow): string {
+  const parts = sk.ten.split('·')
+  return parts.length > 1 ? parts.slice(1).join('·').trim() : sk.ten
+}
+
+function addConsultant() {
+  const u = newUsername.value.trim()
+  if (!u) return
+  const branch = newBranch.value.trim()
+  const exists = consultants.value.some((c) => c.username.toLowerCase() === u.toLowerCase())
+  if (exists) {
+    consultants.value = consultants.value.map((c) =>
+      c.username.toLowerCase() === u.toLowerCase() ? { username: u, ...(branch ? { chiNhanh: branch } : {}) } : c,
+    )
+  } else {
+    consultants.value = [...consultants.value, { username: u, ...(branch ? { chiNhanh: branch } : {}) }]
+  }
+  newUsername.value = ''
+  newBranch.value = ''
+}
+
+function removeConsultant(username: string) {
+  consultants.value = consultants.value.filter((c) => c.username !== username)
 }
 
 async function saveBotControls() {
@@ -85,12 +100,12 @@ async function saveBotControls() {
         bat_typing: batTyping.value,
         bat_gui_anh_bot: batGuiAnh.value,
         bat_quick_replies: batQuickReplies.value,
-        so_tin_nho: Number(soTinNho.value) || 8,
+        so_tin_nho: Number(soTinNho.value) || 0,
         che_do_chia_lead: cheDoChiaLead.value,
-        danh_sach_tu_van: parseConsultantsText(),
+        danh_sach_tu_van: consultants.value,
       },
     })
-    toast({ title: 'Đã lưu cấu hình Agent, Bot & phân phối tư vấn viên' })
+    toast({ title: 'Đã lưu cấu hình Bot & chia tải tư vấn' })
     emit('refresh')
   } catch (e) {
     hubError.value = (e as Error)?.message || 'Không lưu được cấu hình điều khiển Bot.'
@@ -99,20 +114,7 @@ async function saveBotControls() {
   }
 }
 
-function editSkill(sk: TruyenThongSkillRow) {
-  editingMa.value = sk.ma
-  skillMa.value = sk.ma
-  skillTen.value = sk.ten
-  skillNenTang.value = sk.nen_tang
-  skillMoTa.value = sk.mo_ta
-  skillHuongDan.value = sk.huong_dan_ai
-  skillCauTruc.value = sk.cau_truc
-  skillCta.value = sk.cta_mac_dinh
-  skillDoDai.value = sk.do_dai_toi_da
-  skillMacDinh.value = sk.mac_dinh
-}
-
-function resetSkillForm() {
+function openCreateSkill() {
   editingMa.value = ''
   skillMa.value = ''
   skillTen.value = ''
@@ -123,6 +125,21 @@ function resetSkillForm() {
   skillCta.value = ''
   skillDoDai.value = 1200
   skillMacDinh.value = false
+  skillDialogOpen.value = true
+}
+
+function openEditSkill(sk: TruyenThongSkillRow) {
+  editingMa.value = sk.ma
+  skillMa.value = sk.ma
+  skillTen.value = sk.ten
+  skillNenTang.value = sk.nen_tang
+  skillMoTa.value = sk.mo_ta
+  skillHuongDan.value = sk.huong_dan_ai
+  skillCauTruc.value = sk.cau_truc
+  skillCta.value = sk.cta_mac_dinh
+  skillDoDai.value = sk.do_dai_toi_da
+  skillMacDinh.value = sk.mac_dinh
+  skillDialogOpen.value = true
 }
 
 async function saveSkill() {
@@ -145,7 +162,7 @@ async function saveSkill() {
       },
     })
     toast({ title: `Đã lưu Skill "${skillTen.value.trim()}"` })
-    resetSkillForm()
+    skillDialogOpen.value = false
     emit('refresh')
   } catch (e) {
     hubError.value = (e as Error)?.message || 'Không lưu được Skill AI.'
@@ -160,8 +177,7 @@ async function removeSkill(ma: string) {
   hubError.value = ''
   try {
     await api(`/truyen-thong/skills/${encodeURIComponent(ma)}`, { method: 'DELETE' })
-    toast({ title: 'Đã gỡ Skill khỏi danh sách hoạt động' })
-    if (editingMa.value === ma) resetSkillForm()
+    toast({ title: 'Đã gỡ Skill' })
     emit('refresh')
   } catch (e) {
     hubError.value = (e as Error)?.message || 'Không gỡ được Skill.'
@@ -172,142 +188,242 @@ async function removeSkill(ma: string) {
 </script>
 
 <template>
-  <div id="tt-agent-hub" class="grid items-start gap-4 lg:grid-cols-12">
-    <div v-if="hubError" class="lg:col-span-12">
-      <UiAlert tone="error">{{ hubError }}</UiAlert>
-    </div>
+  <div id="tt-agent-hub" class="flex flex-col gap-4">
+    <UiAlert v-if="hubError" tone="error">{{ hubError }}</UiAlert>
 
-    <!-- Left: Messenger Bot & Smart Lead Routing Controls -->
-    <section class="flex flex-col gap-3.5 p-4 lg:col-span-5" :class="card">
-      <div class="flex items-center gap-2">
-        <span class="flex size-8 items-center justify-center rounded-button bg-blue-tint text-blue">
-          <TruyenThongIcon name="bot" size="sm" />
-        </span>
-        <div>
-          <h2 class="text-title font-semibold text-charcoal">Điều khiển Bot &amp; Chia khách thông minh</h2>
-          <p class="text-micro text-fog">Kiểm soát trải nghiệm Messenger, bộ nhớ hội thoại và cách phân bổ tư vấn</p>
+    <!-- Section 1: Messenger Bot Experience & Smart Consultant Routing -->
+    <section class="flex flex-col gap-4 p-5" :class="card">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="flex size-9 items-center justify-center rounded-button bg-blue-tint text-blue">
+            <TruyenThongIcon name="bot" size="sm" />
+          </span>
+          <div>
+            <h2 class="text-title font-semibold text-charcoal">Hành vi Bot &amp; Phân phối khách hàng</h2>
+            <p class="text-micro text-fog">Bật/tắt trải nghiệm Messenger và cách chia khách cho tư vấn viên</p>
+          </div>
         </div>
+        <UiButton v-if="cfgData?.coQuyenCauHinh" id="tt-save-bot-controls" variant="primary" size="sm"
+          :disabled="savingCfg || !!busy" @click="saveBotControls">
+          {{ savingCfg ? 'Đang lưu…' : 'Lưu cấu hình' }}
+        </UiButton>
       </div>
 
-      <div class="flex flex-col gap-2 rounded-button border border-ash bg-paper-soft p-3 text-small">
-        <label class="flex cursor-pointer items-center justify-between gap-2">
-          <span>Hiện hiệu ứng đang gõ (typing_on) ngay khi nhận tin</span>
-          <input v-model="batTyping" type="checkbox" :disabled="!cfgData?.coQuyenCauHinh" />
-        </label>
-        <label class="flex cursor-pointer items-center justify-between gap-2">
-          <span>Gửi kèm ảnh poster khi Bot tư vấn qua Messenger</span>
-          <input v-model="batGuiAnh" type="checkbox" :disabled="!cfgData?.coQuyenCauHinh" />
-        </label>
-        <label class="flex cursor-pointer items-center justify-between gap-2">
-          <span>Gửi bong bóng chọn nhanh (Quick Replies)</span>
-          <input v-model="batQuickReplies" type="checkbox" :disabled="!cfgData?.coQuyenCauHinh" />
-        </label>
+      <!-- 3 Clean Visual Toggle Cards -->
+      <div class="grid gap-3 md:grid-cols-3">
+        <button type="button" role="switch" :aria-checked="batTyping" :disabled="!cfgData?.coQuyenCauHinh"
+          class="flex cursor-pointer items-center justify-between gap-3 rounded-card border p-3.5 text-left transition disabled:cursor-default disabled:opacity-60"
+          :class="batTyping ? 'border-blue bg-blue-tint' : 'border-ash bg-paper-soft hover:bg-canvas'"
+          @click="batTyping = !batTyping">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="flex size-8 shrink-0 items-center justify-center rounded-button bg-canvas text-blue">
+              <TruyenThongIcon name="message-circle" size="sm" />
+            </span>
+            <div class="min-w-0">
+              <p class="truncate text-small font-semibold text-charcoal">Hiệu ứng đang gõ</p>
+              <p class="truncate text-micro text-fog">Hiện 3 chấm trên Messenger</p>
+            </div>
+          </div>
+          <span class="flex h-5 w-9 shrink-0 items-center rounded-pill p-0.5 transition"
+            :class="batTyping ? 'bg-blue justify-end' : 'bg-smoke justify-start'">
+            <span class="size-4 rounded-pill bg-canvas shadow-subtle" />
+          </span>
+        </button>
+
+        <button type="button" role="switch" :aria-checked="batGuiAnh" :disabled="!cfgData?.coQuyenCauHinh"
+          class="flex cursor-pointer items-center justify-between gap-3 rounded-card border p-3.5 text-left transition disabled:cursor-default disabled:opacity-60"
+          :class="batGuiAnh ? 'border-blue bg-blue-tint' : 'border-ash bg-paper-soft hover:bg-canvas'"
+          @click="batGuiAnh = !batGuiAnh">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="flex size-8 shrink-0 items-center justify-center rounded-button bg-canvas text-blue">
+              <TruyenThongIcon name="image" size="sm" />
+            </span>
+            <div class="min-w-0">
+              <p class="truncate text-small font-semibold text-charcoal">Gửi kèm poster</p>
+              <p class="truncate text-micro text-fog">Đính ảnh khi báo giá</p>
+            </div>
+          </div>
+          <span class="flex h-5 w-9 shrink-0 items-center rounded-pill p-0.5 transition"
+            :class="batGuiAnh ? 'bg-blue justify-end' : 'bg-smoke justify-start'">
+            <span class="size-4 rounded-pill bg-canvas shadow-subtle" />
+          </span>
+        </button>
+
+        <button type="button" role="switch" :aria-checked="batQuickReplies" :disabled="!cfgData?.coQuyenCauHinh"
+          class="flex cursor-pointer items-center justify-between gap-3 rounded-card border p-3.5 text-left transition disabled:cursor-default disabled:opacity-60"
+          :class="batQuickReplies ? 'border-blue bg-blue-tint' : 'border-ash bg-paper-soft hover:bg-canvas'"
+          @click="batQuickReplies = !batQuickReplies">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="flex size-8 shrink-0 items-center justify-center rounded-button bg-canvas text-blue">
+              <TruyenThongIcon name="sparkles" size="sm" />
+            </span>
+            <div class="min-w-0">
+              <p class="truncate text-small font-semibold text-charcoal">Bong bóng gợi ý</p>
+              <p class="truncate text-micro text-fog">Nút chọn nhanh 1 chạm</p>
+            </div>
+          </div>
+          <span class="flex h-5 w-9 shrink-0 items-center rounded-pill p-0.5 transition"
+            :class="batQuickReplies ? 'bg-blue justify-end' : 'bg-smoke justify-start'">
+            <span class="size-4 rounded-pill bg-canvas shadow-subtle" />
+          </span>
+        </button>
       </div>
 
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label class="flex flex-col gap-1 text-small">
-          <span class="text-micro font-medium text-fog">Số lượt tin ghi nhớ / khách</span>
-          <input v-model.number="soTinNho" type="number" min="0" max="20" :class="input" :disabled="!cfgData?.coQuyenCauHinh" />
-        </label>
-        <label class="flex flex-col gap-1 text-small">
-          <span class="text-micro font-medium text-fog">Chiến lược chia khách hàng</span>
-          <select v-model="cheDoChiaLead" :class="input" :disabled="!cfgData?.coQuyenCauHinh">
-            <option value="can-bang">Cân bằng tải + khớp chi nhánh</option>
-            <option value="xoay-vong">Xoay vòng đều (Round-robin)</option>
-            <option value="mac-dinh">Giao về tài khoản mặc định</option>
+      <!-- Memory & Lead Distribution Row -->
+      <div class="grid gap-4 border-t border-ash pt-4 md:grid-cols-2">
+        <div class="flex flex-col gap-2">
+          <span class="text-micro font-semibold text-steel">Bộ nhớ hội thoại mỗi khách</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="n in [0, 4, 8, 12]" :key="n" type="button" :disabled="!cfgData?.coQuyenCauHinh"
+              class="cursor-pointer rounded-pill border px-3 py-1 text-micro font-semibold transition disabled:opacity-50"
+              :class="soTinNho === n ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+              @click="soTinNho = n">
+              {{ n === 0 ? 'Tắt' : `${n} lượt gần nhất` }}
+            </button>
+          </div>
+        </div>
+
+        <label class="flex flex-col gap-1.5">
+          <span class="text-micro font-semibold text-steel">Cách chia khách cho tư vấn viên</span>
+          <select v-model="cheDoChiaLead" :class="input" class="w-full" :disabled="!cfgData?.coQuyenCauHinh">
+            <option value="can-bang">Cân bằng tải &amp; ưu tiên đúng chi nhánh</option>
+            <option value="xoay-vong">Xoay vòng đều giữa các tư vấn viên</option>
+            <option value="mac-dinh">Giao về tài khoản mặc định ({{ cfgData?.cauHinh.nguoi_nhan_mac_dinh || '—' }})</option>
           </select>
         </label>
       </div>
 
-      <label class="flex flex-col gap-1 text-small">
-        <span class="text-micro font-medium text-fog">Danh sách tư vấn viên &amp; chi nhánh (mỗi dòng: username | Chi nhánh)</span>
-        <textarea v-model="consultantsText" rows="4" :class="textarea" :disabled="!cfgData?.coQuyenCauHinh"
-          placeholder="nv.tuvansinh | Quận 1&#10;nv.tuyensinh2 | Bình Thạnh" />
-      </label>
+      <!-- Visual Consultant Roster Chips -->
+      <div class="flex flex-col gap-2 border-t border-ash pt-4">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-micro font-semibold text-steel">Đội ngũ tư vấn nhận khách ({{ consultants.length }})</span>
+          <span class="text-micro text-fog">Mặc định: {{ cfgData?.cauHinh.nguoi_nhan_mac_dinh || '—' }}</span>
+        </div>
 
-      <div class="flex items-center justify-between gap-2 pt-1">
-        <span class="text-micro text-fog">Mặc định hiện tại: {{ cfgData?.cauHinh.nguoi_nhan_mac_dinh || '—' }}</span>
-        <UiButton v-if="cfgData?.coQuyenCauHinh" id="tt-save-bot-controls" variant="primary" size="sm"
-          :disabled="savingCfg || !!busy" @click="saveBotControls">
-          {{ savingCfg ? 'Đang lưu…' : 'Lưu điều khiển Bot' }}
-        </UiButton>
+        <div v-if="consultants.length" class="flex flex-wrap gap-2">
+          <span v-for="c in consultants" :key="c.username"
+            class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-paper-soft px-3 py-1 text-small text-charcoal">
+            <strong class="font-semibold">{{ c.username }}</strong>
+            <span v-if="c.chiNhanh" class="text-micro text-fog">· {{ c.chiNhanh }}</span>
+            <button v-if="cfgData?.coQuyenCauHinh" type="button" class="ml-1 cursor-pointer text-fog hover:text-red"
+              :aria-label="`Gỡ ${c.username}`" @click="removeConsultant(c.username)">
+              ×
+            </button>
+          </span>
+        </div>
+        <p v-else class="text-micro text-fog">Chưa thêm danh sách riêng — hệ thống đang giao về tài khoản mặc định.</p>
+
+        <div v-if="cfgData?.coQuyenCauHinh" class="flex flex-wrap items-center gap-2 pt-1">
+          <input v-model="newUsername" :class="input" class="min-w-0 flex-1" placeholder="Tài khoản (vd: nv.tuvansinh)"
+            @keyup.enter="addConsultant" />
+          <input v-model="newBranch" :class="input" class="min-w-0 flex-1" placeholder="Chi nhánh phụ trách (tùy chọn)"
+            @keyup.enter="addConsultant" />
+          <UiButton size="sm" :disabled="!newUsername.trim()" @click="addConsultant">+ Thêm</UiButton>
+        </div>
       </div>
     </section>
 
-    <!-- Right: Platform AI Skill Library -->
-    <section class="flex flex-col gap-3.5 p-4 lg:col-span-7" :class="card">
+    <!-- Section 2: Balanced 3-column Platform AI Skill Library -->
+    <section class="flex flex-col gap-3.5 p-5" :class="card">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="flex size-8 items-center justify-center rounded-button bg-blue-tint text-blue">
+        <div class="flex items-center gap-2.5">
+          <span class="flex size-9 items-center justify-center rounded-button bg-blue-tint text-blue">
             <TruyenThongIcon name="layers" size="sm" />
           </span>
           <div>
             <h2 class="text-title font-semibold text-charcoal">Kho Skill AI theo nền tảng</h2>
-            <p class="text-micro text-fog">Mỗi nền tảng giữ riêng phong cách, cấu trúc và độ dài; chọn nhanh khi soạn bài</p>
+            <p class="text-micro text-fog">Chọn nhanh ở màn Soạn bài để AI viết đúng phong cách từng kênh</p>
           </div>
         </div>
-        <UiButton v-if="editingMa" size="sm" @click="resetSkillForm">Tạo Skill mới</UiButton>
+        <UiButton v-if="cfgData?.coQuyenCauHinh" id="tt-add-skill" size="sm" variant="primary" @click="openCreateSkill">
+          + Thêm Skill
+        </UiButton>
       </div>
 
-      <!-- Existing Skills -->
-      <div class="grid gap-2.5 sm:grid-cols-2">
+      <div class="grid gap-3 md:grid-cols-3">
         <article v-for="sk in cfgData?.skills ?? []" :key="sk.ma"
-          class="flex flex-col justify-between gap-2 rounded-card border border-ash bg-paper-soft p-3">
-          <div class="flex flex-col gap-1">
-            <div class="flex flex-wrap items-center justify-between gap-1.5">
-              <span class="text-small font-semibold text-charcoal">{{ sk.ten }}</span>
-              <UiBadge :tone="sk.mac_dinh ? 'good' : 'neutral'">{{ nenTangLabel(sk.nen_tang) }}</UiBadge>
+          class="flex flex-col justify-between gap-3 rounded-card border border-ash bg-paper-soft p-4 transition hover:border-blue">
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <UiBadge :tone="sk.mac_dinh ? 'good' : 'current'">{{ nenTangLabel(sk.nen_tang) }}</UiBadge>
+              <span class="text-micro tabular-nums text-fog">≤ {{ sk.do_dai_toi_da }} ký tự</span>
             </div>
-            <p v-if="sk.mo_ta" class="text-micro text-steel">{{ sk.mo_ta }}</p>
-            <p v-if="sk.cau_truc" class="text-micro text-fog">Cấu trúc: {{ sk.cau_truc }}</p>
+            <h3 class="text-body font-semibold text-charcoal">{{ shortSkillTitle(sk) }}</h3>
+            <p class="line-clamp-2 text-small text-steel">{{ sk.mo_ta || sk.huong_dan_ai }}</p>
           </div>
-          <div v-if="cfgData?.coQuyenCauHinh" class="flex items-center justify-end gap-2 pt-1">
-            <UiButton size="sm" @click="editSkill(sk)">Chỉnh sửa</UiButton>
-            <UiButton v-if="!sk.mac_dinh" size="sm" variant="link" @click="removeSkill(sk.ma)">Gỡ</UiButton>
+
+          <div class="flex items-center justify-between gap-2 border-t border-ash pt-2.5">
+            <span class="text-micro text-fog">{{ sk.mac_dinh ? 'Mặc định' : sk.ma }}</span>
+            <div v-if="cfgData?.coQuyenCauHinh" class="flex items-center gap-1.5">
+              <UiButton size="sm" @click="openEditSkill(sk)">Chỉnh sửa</UiButton>
+              <UiButton v-if="!sk.mac_dinh" size="sm" variant="link" @click="removeSkill(sk.ma)">Gỡ</UiButton>
+            </div>
           </div>
         </article>
       </div>
+    </section>
 
-      <!-- Skill Editor Form -->
-      <div v-if="cfgData?.coQuyenCauHinh" class="flex flex-col gap-2.5 rounded-card border border-ash bg-canvas p-3.5">
-        <p class="text-small font-semibold text-charcoal">
-          {{ editingMa ? `Chỉnh sửa Skill: ${editingMa}` : 'Thêm Skill mới cho nền tảng' }}
-        </p>
-        <div class="grid gap-2.5 sm:grid-cols-3">
-          <input v-model="skillMa" :class="input" :disabled="Boolean(editingMa)" placeholder="Mã (vd: facebook-tuyen-sinh)" />
-          <input v-model="skillTen" :class="input" placeholder="Tên hiển thị Skill" />
-          <select v-model="skillNenTang" :class="input">
-            <option value="facebook">Facebook</option>
-            <option value="tiktok">TikTok</option>
-            <option value="zalo">Zalo OA</option>
-            <option value="instagram">Instagram</option>
-            <option value="linkedin">LinkedIn</option>
-          </select>
+    <!-- Clean Modal Dialog for Creating / Editing a Platform Skill -->
+    <UiDialog :open="skillDialogOpen" wide :title="editingMa ? `Chỉnh sửa Skill: ${editingMa}` : 'Thêm Skill nền tảng mới'"
+      description="Thiết lập phong cách, cấu trúc và giới hạn độ dài cho AI khi viết bài trên nền tảng này."
+      confirm-label="Lưu Skill" :busy="savingSkill"
+      :confirm-disabled="!skillMa.trim() || !skillTen.trim() || !skillHuongDan.trim()"
+      @close="skillDialogOpen = false" @confirm="saveSkill">
+      <div class="flex flex-col gap-3">
+        <div class="grid gap-3 sm:grid-cols-3">
+          <label class="flex flex-col gap-1">
+            <span class="text-micro font-medium text-steel">Mã Skill</span>
+            <input v-model="skillMa" :class="input" :disabled="Boolean(editingMa)" placeholder="vd: facebook-tuyen-sinh" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-micro font-medium text-steel">Tên hiển thị</span>
+            <input v-model="skillTen" :class="input" placeholder="vd: Facebook · Tuyển sinh" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-micro font-medium text-steel">Nền tảng</span>
+            <select v-model="skillNenTang" :class="input">
+              <option value="facebook">Facebook</option>
+              <option value="tiktok">TikTok</option>
+              <option value="zalo">Zalo OA</option>
+              <option value="instagram">Instagram</option>
+              <option value="linkedin">LinkedIn</option>
+            </select>
+          </label>
         </div>
-        <textarea v-model="skillHuongDan" rows="3" :class="textarea"
-          placeholder="Hướng dẫn chi tiết cho AI (phong cách, cách mở đầu, đối tượng mục tiêu, quy tắc bám số liệu EKG)…" />
-        <div class="grid gap-2.5 sm:grid-cols-2">
-          <input v-model="skillCauTruc" :class="input" placeholder="Cấu trúc (vd: Hook → 3 lợi ích → CTA)" />
-          <input v-model="skillCta" :class="input" placeholder="CTA mặc định cuối bài" />
+
+        <label class="flex flex-col gap-1">
+          <span class="text-micro font-medium text-steel">Mô tả ngắn (hiển thị trên thẻ)</span>
+          <input v-model="skillMoTa" :class="input" placeholder="1 câu ngắn tóm tắt mục đích của Skill này" />
+        </label>
+
+        <label class="flex flex-col gap-1">
+          <span class="text-micro font-medium text-steel">Hướng dẫn viết bài cho AI</span>
+          <textarea v-model="skillHuongDan" rows="4" :class="textarea"
+            placeholder="Giọng văn, cách mở đầu, nhịp câu, quy tắc bám số liệu EKG…" />
+        </label>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="flex flex-col gap-1">
+            <span class="text-micro font-medium text-steel">Cấu trúc bài viết</span>
+            <input v-model="skillCauTruc" :class="input" placeholder="Hook → 3 lợi ích → CTA" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-micro font-medium text-steel">CTA mặc định cuối bài</span>
+            <input v-model="skillCta" :class="input" placeholder="Lời kêu gọi nhắn tin / đăng ký" />
+          </label>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-3 text-micro text-steel">
-            <label class="inline-flex items-center gap-1.5">
-              <span>Tối đa ký tự:</span>
-              <input v-model.number="skillDoDai" type="number" min="150" max="4000" :class="input" class="w-24" />
-            </label>
-            <label class="inline-flex cursor-pointer items-center gap-1.5">
-              <input v-model="skillMacDinh" type="checkbox" />
-              <span>Đặt làm mặc định</span>
-            </label>
-          </div>
-          <UiButton id="tt-save-skill" size="sm" variant="primary"
-            :disabled="savingSkill || !skillMa.trim() || !skillTen.trim() || !skillHuongDan.trim() || !!busy"
-            @click="saveSkill">
-            {{ savingSkill ? 'Đang lưu…' : 'Lưu Skill' }}
-          </UiButton>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <label class="inline-flex items-center gap-2 text-small text-steel">
+            <span>Độ dài tối đa (ký tự):</span>
+            <input v-model.number="skillDoDai" type="number" min="150" max="4000" :class="input" class="w-28" />
+          </label>
+          <label class="inline-flex cursor-pointer items-center gap-2 text-small text-charcoal">
+            <input v-model="skillMacDinh" type="checkbox" />
+            <span>Đặt làm Skill mặc định</span>
+          </label>
         </div>
       </div>
-    </section>
+    </UiDialog>
   </div>
 </template>

@@ -18,6 +18,7 @@ import UiStatCard from '../../ui/UiStatCard.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
 import LeadFunnelPanel from './LeadFunnelPanel.vue'
 import AgentSkillHub from './AgentSkillHub.vue'
+import PostDetailDialog from './PostDetailDialog.vue'
 import {
   buildTimelineSteps,
   kiemSoatLabel,
@@ -61,6 +62,7 @@ const running = ref(false)
 const streamEvents = ref<SseBuocEvent[]>([])
 const streamError = ref('')
 const draftPost = ref<BaiTruyenThongRow | null>(null)
+const viewingPost = ref<BaiTruyenThongItem | null>(null)
 const selectedVariant = ref<PhuongAnKey>('A')
 const draftPosterUrl = ref('')
 const thumbUrls = ref<Record<string, string>>({})
@@ -348,6 +350,11 @@ async function openDraft(post: BaiTruyenThongItem) {
   activeTab.value = 'studio'
   if (post.poster_key) await loadDraftPoster(post.id, post.poster_key)
   else revokePoster()
+  globalThis.window?.scrollTo?.({ top: 0, behavior: 'smooth' })
+}
+
+function openPostDetail(post: BaiTruyenThongItem) {
+  viewingPost.value = post
 }
 
 async function syncNow() {
@@ -898,13 +905,18 @@ onBeforeUnmount(() => {
           <li v-for="post in filteredPosts" :key="post.id"
             class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
             <div class="flex min-w-0 flex-1 items-center gap-3">
-              <img v-if="thumbUrls[post.id]" :src="thumbUrls[post.id]" :alt="post.brief"
-                class="size-11 shrink-0 rounded-button border border-ash object-cover" />
-              <span v-else class="flex size-11 shrink-0 items-center justify-center rounded-button border border-ash bg-paper-soft text-fog">
-                <TruyenThongIcon :name="post.poster_key ? 'image' : 'file-check'" size="sm" />
-              </span>
+              <button type="button" class="shrink-0 cursor-pointer" :title="`Xem chi tiết: ${post.brief}`" @click="openPostDetail(post)">
+                <img v-if="thumbUrls[post.id]" :src="thumbUrls[post.id]" :alt="post.brief"
+                  class="size-11 rounded-button border border-ash object-cover" />
+                <span v-else class="flex size-11 items-center justify-center rounded-button border border-ash bg-paper-soft text-fog">
+                  <TruyenThongIcon :name="post.poster_key ? 'image' : 'file-check'" size="sm" />
+                </span>
+              </button>
               <div class="min-w-0 flex-1">
-                <p class="truncate text-body font-medium text-charcoal" :title="post.brief">{{ post.brief }}</p>
+                <button type="button" class="block max-w-full cursor-pointer truncate text-left text-body font-medium text-charcoal hover:text-blue hover:underline"
+                  :title="post.brief" @click="openPostDetail(post)">
+                  {{ post.brief }}
+                </button>
                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-micro text-fog">
                   <UiBadge :tone="postStatusBadge(post.trang_thai).tone">{{ postStatusBadge(post.trang_thai).label }}</UiBadge>
                   <span>Bản {{ post.phuong_an_chon }}</span>
@@ -932,7 +944,7 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="flex items-center gap-1.5">
-                <UiButton size="sm" @click="openDraft(post)">
+                <UiButton size="sm" @click="openPostDetail(post)">
                   <span class="inline-flex items-center gap-1"><TruyenThongIcon name="eye" size="xs" />Xem</span>
                 </UiButton>
                 <UiButton v-if="post.trang_thai === 'nhap'" size="sm" variant="primary" :disabled="submitting || !!busy"
@@ -1110,5 +1122,9 @@ onBeforeUnmount(() => {
     <div v-show="activeTab === 'hub'">
       <AgentSkillHub :cfg-data="cfgData" :busy="busy" @refresh="loadAll" />
     </div>
+
+    <!-- Rich Post Detail Modal -->
+    <PostDetailDialog :post="viewingPost" :page-name="pageName" @close="viewingPost = null"
+      @edit-in-studio="openDraft" @track="(pid) => navigate('track', { id: pid })" />
   </div>
 </template>
