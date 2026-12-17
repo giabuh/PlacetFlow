@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: Apache-2.0
+export type CheDoKenh = 'sandbox' | 'facebook'
+export type PhuongAnKey = 'A' | 'B'
+export type TrangThaiBai = 'nhap' | 'cho-duyet' | 'da-dang' | 'tu-choi' | 'loi-dang'
+
+export type TruyenThongCauHinh = {
+  che_do: CheDoKenh
+  page_id: string
+  page_name: string
+  nguon_slug: string
+  quy_che_ma: string
+  quy_trinh_duyet: string
+  quy_trinh_khach: string
+  nguoi_nhan_mac_dinh: string
+  giong_van: string
+  tu_cam: string[]
+  mau_tra_loi_cong_khai: string
+  mau_du_phong: string
+  brief_mau: string[]
+  cap_nhat_luc?: string
+  cap_nhat_boi?: string | null
+}
+
+export type SanPhamTriThuc = {
+  id: string
+  ten: string
+  gia: number | null
+  giaHienThi: string
+  uuDai: string
+  chiNhanh: string
+  hotline: string
+  moTa: string
+  raw: Record<string, string>
+}
+
+export type KiemSoatLoaiLoi = 'gia-sai' | 'phan-tram-sai' | 'sdt-la' | 'link-la' | 'tu-cam'
+
+export type KiemSoatLoi = {
+  loai: KiemSoatLoaiLoi
+  giaTri: string
+  lyDo: string
+  nguon?: string
+}
+
+export type KiemSoatResult = {
+  trangThai: 'hop-le' | 'canh-bao' | 'chan'
+  loi: KiemSoatLoi[]
+}
+
+export type BaiKiemSoatBundle = {
+  A: KiemSoatResult
+  B: KiemSoatResult
+  soLoiDaChan: number
+}
+
+export type BaiTruyenThongRow = {
+  id: string
+  brief: string
+  nguon_slug: string
+  san_pham_ids: string[]
+  san_pham_snapshot: SanPhamTriThuc[]
+  ban_a: string
+  ban_b: string
+  phuong_an_chon: PhuongAnKey
+  poster_key: string | null
+  poster_nguon: 'ai' | 'svg'
+  poster_sha256: string | null
+  kiem_soat: BaiKiemSoatBundle
+  trang_thai: TrangThaiBai
+  che_do: CheDoKenh
+  process_instance_id: string | null
+  hop_den_seq: number | null
+  fb_post_id: string | null
+  fb_permalink: string | null
+  loi_dang: string | null
+  tao_boi: string
+  tao_luc: string
+  dang_luc: string | null
+  cap_nhat_luc: string
+}
+
+export type TuongTacFbRow = {
+  id: string
+  bai_id: string | null
+  external_id: string | null
+  loai: 'binh-luan' | 'messenger'
+  chieu: 'vao' | 'ra'
+  che_do: CheDoKenh
+  sender_id: string
+  sender_name: string
+  noi_dung: string
+  phan_hoi: string | null
+  kiem_soat_ok: boolean
+  canh_bao: KiemSoatLoi[]
+  da_xu_ly: boolean
+  tao_luc: string
+}
+
+export type KhachTuKenhRow = {
+  id: string
+  bai_id: string | null
+  tuong_tac_id: string | null
+  sender_id: string
+  ho_ten: string
+  sdt: string
+  san_pham: string
+  nhu_cau: string
+  che_do: CheDoKenh
+  quy_trinh: string
+  process_instance_id: string | null
+  tao_luc: string
+}
+
+export type SseBuocMa = 'ekg' | 'quy-che' | 'viet-bai' | 've-anh' | 'kiem-soat' | 'trinh-duyet'
+
+export type SseBuocEvent = {
+  ma: SseBuocMa
+  nhan: string
+  trangThai: 'dang-chay' | 'xong' | 'loi'
+  tomTat: string
+  chiTiet?: Record<string, unknown>
+}
+
+export type TruyenThongKpi = {
+  baiDaDang: number
+  khachTuFacebook: number
+  loiQuyCheDaChan: number
+  tongBinhLuan: number
+  tongTinNhan: number
+}
