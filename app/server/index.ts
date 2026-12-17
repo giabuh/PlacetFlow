@@ -101,6 +101,8 @@ import { thayDoiRoutes } from './ekg/thay-doi-routes.ts'
 import { baiHocRoutes } from './ekg/bai-hoc-routes.ts'
 import { banTinRoutes } from './ekg/ban-tin-routes.ts'
 import { otRoutes, startDonDep } from './ot/routes.ts'
+import { truyenThongRoutes } from './truyen-thong/routes.ts'
+import { publishHandler } from './truyen-thong/worker.ts'
 import { BULLETIN_SYSTEM } from './ekg/ban-tin.ts'
 
 export type AppDeps = {
@@ -415,6 +417,7 @@ baiHocRoutes(app, ctx)
 banSaoRoutes(app, ctx)
 banTinRoutes(app, ctx)
 otRoutes(app, ctx)
+truyenThongRoutes(app, ctx)
 app.decorate('ekgSync', ekgSync)
 app.decorate('lienThong', lienThong)
 app.decorate('phieu', phieu)
@@ -489,6 +492,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   startWorker('ekg-lien-thong', (job: unknown, vars: unknown) => app.lienThong.decide(job, vars), app.log, { retry: true, untilDone: true })
   // A write block (Liên thông, luồng ghi): idempotent by the ticket's fingerprint, so its job may be retried until it succeeds.
   startWorker('ghi-du-lieu', (job: unknown, vars: unknown) => app.phieu.fromRequest(job, vars), app.log, { retry: true, untilDone: true })
+  startWorker('facebook-publish', publishHandler(app.log), app.log, { retry: true })
   startDonDepDichVu({ gw: platform.gw, bffToken: platform.bffToken, soThuTu: app.soThuTu, registry: app.dichVu, log: app.log })
   app.chat = startChatNotifier({ gw: platform.gw, bffToken: platform.bffToken, idp: platform.idp, levelsFor: app.ekg.levelsFor, log: app.log })
   if (process.env.MATTERMOST_BOT_TOKEN && process.env.MATTERMOST_URL) {

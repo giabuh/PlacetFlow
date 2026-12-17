@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { validatePackage } from '../../workflow/validate.ts'
+import { BASE_SOURCES } from '../../../test/support/test-sources.ts'
+import { publishHandler } from '../worker.ts'
+import { buildApp } from '../../index.ts'
+import type { AppDeps } from '../../index.ts'
+import type { AuthUser } from '../../infra/platform.ts'
+
+const BPMN_URL = new URL('../../../processes/doanh-nghiep/duyet-truyen-thong.bpmn20.xml', import.meta.url)
+
+test('duyet-truyen-thong.bpmn20.xml passes Flowable allow-list validator with facebook-publish -> issue-document', () => {
+  const xml = readFileSync(BPMN_URL, 'utf8')
+  const res = validatePackage({ bpmn: xml, dmns: [] }, BASE_SOURCES)
+  assert.equal(res.key, 'duyet-truyen-thong')
+  assert.ok(res.key.length <= 22)
+  assert.match(xml, /flowable:topic="facebook-publish"/)
+  assert.match(xml, /flowable:topic="issue-document"/)
+})
+
+test('publishHandler in sandbox mode marks bai da-dang with sbx_post_ id and returns Flowable variables', async () => {
+  const patches: Array<{ path: string; body: Record<string, unknown> }> = []
+  const fakeGw = (async (_svc: string, path: string, opts?: { method?: string; body?: unknown }) => {
+    if (path.startsWith('/data/bai_truyen_thong?id=eq.') && (!opts?.method || opts.method === 'GET')) {
+      return [{
+        id: '11111111-2222-3333-4444-555555555555',
+        brief: 'Ra mắt gói dịch vụ',
+        nguon_slug: 'san_pham',
+        san_pham_ids: ['SP-01'],
+        san_pham_snapshot: [],
+        ban_a: 'Nội dung bản A',
+        ban_b: 'Nội dung bản B',
+        phuong_an_chon: 'A',
+        poster_key: 'truyen-thong/p1.png',
+        poster_nguon: 'svg',
+        poster_sha256: 'a'.repeat(64),
+        kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+        trang_thai: 'cho-duyet',
+        che_do: 'sandbox',
+        process_instance_id: 'pi-tt-1',
+        hop_den_seq: null,
+        fb_post_id: null,
+        fb_permalink: null,
+        loi_dang: null,
+        tao_boi: 'nv.kinhdoanh',
+        tao_luc: '2026-12-17T00:00:00Z',
+        dang_luc: null,
+        cap_nhat_luc: '2026-12-17T00:00:00Z',
+      }]
+    }
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) return [{ che_do: 'sandbox', page_id: '', page_name: 'Demo Page' }]
+    if (path.startsWith('/data/hop_den?')) return [{ seq: 42 }]
+    if (opts?.method === 'PATCH' && path.startsWith('/data/bai_truyen_thong')) {
+      patches.push({ path, body: opts.body as Record<string, unknown> })
+      return []
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const handler = publishHandler(
+    { info: () => {}, warn: () => {}, error: () => {} },
+    { gw: fakeGw, bffToken: async () => 'svc', getFile: async () => new Response(Buffer.from('png')) },
+  )
+
+  const vars = await handler(
+    { id: 'job-1', processInstanceId: 'pi-tt-1', processDefinitionId: 'duyet-truyen-thong:1:def1' },
+    { baiId: '11111111-2222-3333-4444-555555555555', phuongAnChon: 'B' },
+  )
+
+  const fbPostId = vars.find((v) => v.name === 'fbPostId')?.value
+  const fbPublished = vars.find((v) => v.name === 'fbPublished')?.value
+  assert.equal(typeof fbPostId, 'string')
+  assert.match(String(fbPostId), /^sbx_post_/)
+  assert.equal(fbPublished, true)
+  assert.equal(patches.length, 1)
+  assert.equal(patches[0].body.trang_thai, 'da-dang')
+  assert.equal(patches[0].body.phuong_an_chon, 'B')
+  assert.equal(patches[0].body.hop_den_seq, 42)
+})
+
+test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into api.hop_den via hopDenOutbox', async (t) => {
+  const xml = readFileSync(BPMN_URL, 'utf8')
+  const delivered: Array<Record<string, unknown>> = []
+  const fakeOutbox = {
+    stage: async () => 'stage-tt-1',
+    confirm: async () => {},
+    discard: async () => {},
+    markReconciling: async () => {},
+    deliverNow: async (_svc: string, payload: Record<string, unknown>) => { delivered.push(payload) },
+    start: () => {},
+    stop: () => {},
+  }
+
+  const leader: AuthUser = {
+    token: 'tok-tp',
+    id: 'u-tp',
+    username: 'tp.kinhdoanh',
+    name: 'Trưởng Phòng KD',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien', 'tp-kd'],
+    email: 'tp@example.com',
+    firstName: 'KD',
+    lastName: 'Trưởng Phòng',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string }) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path === '/workflow/runtime/tasks/task-tt-1') {
+      if (opts?.method === 'POST') return null
+      return {
+        id: 'task-tt-1',
+        name: 'Trưởng phòng duyệt bài truyền thông',
+        taskDefinitionKey: 'tpReview',
+        processInstanceId: 'pi-tt-9',
+        processDefinitionId: 'duyet-truyen-thong:1:def1',
+        assignee: null,
+      }
+    }
+    if (path === '/workflow/runtime/tasks/task-tt-1/identitylinks') {
+      return [{ type: 'candidate', group: 'tp-kd' }]
+    }
+    if (path.startsWith('/workflow/form/form-data?taskId=task-tt-1')) {
+      return {
+        formProperties: [
+          {
+            id: 'decision',
+            name: 'Quyết định',
+            type: 'enum',
+            writable: true,
+            required: true,
+            enumValues: [
+              { id: 'duyet', name: 'Duyệt & Đăng' },
+              { id: 'tu-choi', name: 'Từ chối' },
+              { id: 'bo-sung', name: 'Yêu cầu bổ sung' },
+            ],
+          },
+          {
+            id: 'phuongAnChon',
+            name: 'Phương án chọn',
+            type: 'enum',
+            writable: true,
+            required: true,
+            enumValues: [
+              { id: 'A', name: 'Phương án A' },
+              { id: 'B', name: 'Phương án B' },
+            ],
+          },
+          { id: 'comment', name: 'Ý kiến', type: 'string', writable: true, required: false },
+        ],
+      }
+    }
+    if (path === '/workflow/runtime/process-instances/pi-tt-9/variables') {
+      return [
+        { name: 'initiator', value: 'nv.kinhdoanh' },
+        { name: 'title', value: 'Bài truyền thông Gói Kho Pro' },
+        { name: 'baiId', value: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' },
+      ]
+    }
+    if (path.endsWith('/resourcedata')) {
+      return xml
+    }
+    if (path.startsWith('/data/bai_truyen_thong?id=eq.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')) {
+      return [{
+        id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        phuong_an_chon: 'A',
+        ban_a: 'Bản A gốc',
+        ban_b: 'Bản B được chọn duyệt',
+        poster_sha256: 'b'.repeat(64),
+        kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+        che_do: 'sandbox',
+      }]
+    }
+    if (opts?.method === 'PATCH' && path.startsWith('/data/bai_truyen_thong')) return []
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => leader,
+    hopDenOutbox: fakeOutbox as unknown as AppDeps['hopDenOutbox'],
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/tasks/task-tt-1',
+    headers: { authorization: 'Bearer tok-tp' },
+    payload: { values: { decision: 'duyet', phuongAnChon: 'B', comment: 'Nội dung tốt, duyệt đăng!' } },
+  })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(delivered.length, 1)
+  assert.equal(delivered[0].quy_trinh, 'duyet-truyen-thong')
+  const noiDung = delivered[0].noi_dung as { truyenThong?: { phuongAnChon?: string; posterSha256?: string } }
+  assert.equal(noiDung.truyenThong?.phuongAnChon, 'B')
+  assert.equal(noiDung.truyenThong?.posterSha256, 'b'.repeat(64))
+})

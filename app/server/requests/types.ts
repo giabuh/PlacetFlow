@@ -266,6 +266,7 @@ export type TaskStaffStep = {
 
 export type TaskDetailResponse = {
   id: string
+  processInstanceId: string
   taskDefinitionKey: string
   name: string
   process: string | null

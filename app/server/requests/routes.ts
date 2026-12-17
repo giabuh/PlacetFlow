@@ -406,6 +406,7 @@ app.get('/api/tasks/:id', async (req): Promise<TaskDetailResponse> => {
   }
   return {
     id: task.id,
+    processInstanceId: task.processInstanceId,
     taskDefinitionKey: task.taskDefinitionKey,
     name: task.name,
     process: instanceProcess(pi),

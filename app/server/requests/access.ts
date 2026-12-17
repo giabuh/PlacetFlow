@@ -222,6 +222,29 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   // The impact as the reviewer saw it, read before the decision syncs into the graph.
   const xacThuc = passkey ? { xacThuc: { acr: user.acr, authTime: user.authTime, sid: user.sid } } : {}
   let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc).catch(() => null) as Record<string, unknown> | null : null
+  if (!seal && isReview(props) && keyOf(task.processDefinitionId) === 'duyet-truyen-thong') {
+    const baiId = String(previous.baiId ?? '').trim()
+    const [bai] = baiId
+      ? await gw<Array<Record<string, unknown>>>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&select=id,phuong_an_chon,ban_a,ban_b,poster_sha256,kiem_soat,che_do`).catch(() => [])
+      : []
+    const chon = draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : (bai?.phuong_an_chon === 'B' ? 'B' : 'A'))
+    const noiDungChon = String(chon === 'B' ? bai?.ban_b ?? '' : bai?.ban_a ?? '')
+    seal = {
+      v: 1,
+      request: { pid: task.processInstanceId, key: 'duyet-truyen-thong', title: previous.title ?? '' },
+      decider: { username: user.username, name: user.name ?? user.username },
+      step: task.name,
+      truyenThong: {
+        baiId,
+        phuongAnChon: chon,
+        noiDungSha256: createHash('sha256').update(noiDungChon, 'utf8').digest('hex'),
+        posterSha256: bai?.poster_sha256 ?? null,
+        kiemSoat: bai?.kiem_soat ?? null,
+        cheDo: bai?.che_do ?? 'sandbox',
+      },
+      ...xacThuc,
+    }
+  }
   // A passkey step of a process the graph does not rate still leaves its proof in the black box. (validate.ts does not
   // confine passkeySteps to approval steps: a step with no decision is sealed as 'duyet', the nearest value ghi_hop_den takes.)
   if (!seal && passkey) seal = { v: 1, request: { pid: task.processInstanceId, key: keyOf(task.processDefinitionId), title: previous.title }, decider: { username: user.username, name: user.name ?? user.username }, step: task.name, ...xacThuc }
@@ -314,6 +337,22 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   // The graph learns of the decision a few seconds later; never fails the decision.
   try { ekgSync?.touch() } catch (err) { log.error(err) }
   const quyTrinh = keyOf(task.processDefinitionId)
+  if (quyTrinh === 'duyet-truyen-thong') {
+    const baiId = String(previous.baiId ?? '').trim()
+    if (baiId) {
+      if (draft.values.decision === 'tu-choi') {
+        await gw(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
+          method: 'PATCH',
+          body: { trang_thai: 'tu-choi', cap_nhat_luc: decidedAt },
+        }).catch((err: unknown) => log.warn({ err, baiId }, 'failed to mark rejected truyen-thong post'))
+      } else if (draft.values.decision === 'duyet' && (draft.values.phuongAnChon === 'A' || draft.values.phuongAnChon === 'B')) {
+        await gw(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
+          method: 'PATCH',
+          body: { phuong_an_chon: draft.values.phuongAnChon, cap_nhat_luc: decidedAt },
+        }).catch((err: unknown) => log.warn({ err, baiId }, 'failed to persist chosen variant'))
+      }
+    }
+  }
   if (quyTrinh && !isSystemProcess(quyTrinh)) {
     const ketQua = ['duyet', 'tu-choi', 'bo-sung'].includes(draft.values.decision as string) ? draft.values.decision as string : undefined
     try { live?.publish({ loai: 'quyet-dinh', quyTrinh, buoc: task.taskDefinitionKey, ketQua }) } catch { /* a live screen never undoes a decision */ }

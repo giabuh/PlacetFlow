@@ -17,7 +17,7 @@ type IndexedRef = UnresolvedRef & { index: number }
 type UnresolvedFn = (entry: RefInput, message: string) => void
 type DmnContext = Pick<BpmnValidationContext, 'inputs' | 'lookupNames' | 'taken'> & { refOf?: BpmnValidationContext['refOf'] }
 
-export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document', 'ghi-du-lieu'])
+export const TOPICS = new Set(['lookup', 'ai-screen', 'issue-document', 'ghi-du-lieu', 'facebook-publish'])
 // A plugin block's worker topic (plugins/manifest.ts topicOf).
 export const PLUGIN_TOPIC = /^plugin\.(?![^.]{30})[a-z0-9]+(-[a-z0-9]+)*\.v[1-9]\d*$/
 export const MAX_FILE = 256 * 1024
