@@ -117,6 +117,7 @@ export type BaiTruyenThongRow = {
   fb_post_id: string | null
   fb_permalink: string | null
   loi_dang: string | null
+  bot_hoat_dong?: boolean
   tao_boi: string
   tao_luc: string
   dang_luc: string | null
@@ -158,6 +159,7 @@ export type KhachTuKenhRow = {
   so_lan_bam_duoi?: number
   lan_tuong_tac_cuoi?: string
   ghi_chu_nho?: string
+  bot_tam_dung?: boolean
   tao_luc: string
 }
 

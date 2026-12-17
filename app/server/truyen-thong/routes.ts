@@ -15,6 +15,8 @@ import {
   guiTrangThaiDangGo,
   layBinhLuanMoi,
   layHoiThoaiMessenger,
+  layThongKeBaiDang,
+  traLoiCongKhai,
   verifyMetaSignature,
 } from './facebook.ts'
 import { chonSanPhamPhuHop, xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
@@ -829,7 +831,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   app.patch('/api/truyen-thong/khach/:id', async (req: FastifyRequest) => {
     const id = assertUuid((req.params as { id?: string }).id)
-    const body = (req.body ?? {}) as { giaiDoan?: unknown; nguoiPhuTrach?: unknown; ghiChuNho?: unknown }
+    const body = (req.body ?? {}) as { giaiDoan?: unknown; nguoiPhuTrach?: unknown; ghiChuNho?: unknown; botTamDung?: unknown }
     const patch: Record<string, unknown> = { lan_tuong_tac_cuoi: new Date().toISOString() }
     if (typeof body.giaiDoan === 'string' && VALID_STAGES.has(body.giaiDoan as GiaiDoanKhach)) {
       patch.giai_doan = body.giaiDoan
@@ -839,6 +841,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     }
     if (typeof body.ghiChuNho === 'string') {
       patch.ghi_chu_nho = body.ghiChuNho.trim().slice(0, 400)
+    }
+    if (typeof body.botTamDung === 'boolean') {
+      patch.bot_tam_dung = body.botTamDung
     }
     const svc = await bffToken()
     const [updated] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}`, {
@@ -949,11 +954,181 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.get('/api/truyen-thong/bai/:id/tuong-tac', async (req: FastifyRequest) => {
     const baiId = assertUuid((req.params as { id?: string }).id)
     const svc = await bffToken()
-    const [tuongTac, khach] = await Promise.all([
+    const [[bai], tuongTac, khach] = await Promise.all([
+      gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`).catch(() => []),
       gw<TuongTacFbRow[]>(svc, `/data/tuong_tac_fb?bai_id=eq.${enc(baiId)}&order=tao_luc.asc&limit=200`).catch(() => []),
       gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?bai_id=eq.${enc(baiId)}&order=tao_luc.desc&limit=100`).catch(() => []),
     ])
-    return { tuongTac, khach }
+    const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
+    const fbStats = bai?.fb_post_id && !bai.fb_post_id.startsWith('sbx_') && token
+      ? await layThongKeBaiDang(bai.fb_post_id, token, fetchFn)
+      : null
+    const cmtCountDb = tuongTac.filter((t) => t.loai === 'binh-luan' && t.chieu === 'vao').length
+    const thongKeFb = fbStats ?? {
+      luotThich: 0,
+      luotBinhLuan: cmtCountDb,
+      luotChiaSe: 0,
+      nguon: 'sandbox' as const,
+    }
+    // Also fetch per-sender bot pause state for anyone who interacted on this post
+    const senderIds = Array.from(new Set(tuongTac.map((t) => t.sender_id).filter(Boolean)))
+    const pausedSenders: string[] = []
+    if (senderIds.length) {
+      const kBySender = await gw<Array<{ sender_id: string; bot_tam_dung?: boolean }>>(
+        svc,
+        `/data/khach_tu_kenh?bot_tam_dung=eq.true&select=sender_id,bot_tam_dung&limit=200`,
+      ).catch(() => [])
+      for (const row of kBySender) {
+        if (row.bot_tam_dung && senderIds.includes(row.sender_id)) pausedSenders.push(row.sender_id)
+      }
+    }
+    return { bai: bai ?? null, thongKeFb, tuongTac, khach, pausedSenders }
+  })
+
+  // Toggle AI Bot auto-reply ON/OFF for a specific published post
+  app.patch('/api/truyen-thong/bai/:id/bot', async (req: FastifyRequest) => {
+    const baiId = assertUuid((req.params as { id?: string }).id)
+    const body = (req.body ?? {}) as { botHoatDong?: unknown }
+    if (typeof body.botHoatDong !== 'boolean') throw new HttpError(400, 'Thiếu trạng thái botHoatDong')
+    const svc = await bffToken()
+    const [updated] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: { bot_hoat_dong: body.botHoatDong, cap_nhat_luc: new Date().toISOString() },
+    })
+    if (!updated) throw new HttpError(404, 'Không tìm thấy bài đăng')
+    return { bai: updated }
+  })
+
+  // Toggle per-customer Human Takeover (pause/resume AI Bot for a specific Messenger sender)
+  app.patch('/api/truyen-thong/khach/theo-sender/:senderId/bot', async (req: FastifyRequest) => {
+    const senderId = String((req.params as { senderId?: string }).senderId ?? '').trim()
+    if (!senderId || senderId.length > 120) throw new HttpError(400, 'senderId không hợp lệ')
+    const body = (req.body ?? {}) as { botTamDung?: unknown; baiId?: unknown; senderName?: unknown }
+    if (typeof body.botTamDung !== 'boolean') throw new HttpError(400, 'Thiếu trạng thái botTamDung')
+    const svc = await bffToken()
+    const existing = await gw<KhachTuKenhRow[]>(
+      svc,
+      `/data/khach_tu_kenh?sender_id=eq.${enc(senderId)}&order=lan_tuong_tac_cuoi.desc&limit=1`,
+    ).catch(() => [])
+    if (existing?.[0]) {
+      await gw(svc, `/data/khach_tu_kenh?sender_id=eq.${enc(senderId)}`, {
+        method: 'PATCH',
+        body: { bot_tam_dung: body.botTamDung, lan_tuong_tac_cuoi: new Date().toISOString() },
+      })
+    } else {
+      const baiId = typeof body.baiId === 'string' && UUID_RE.test(body.baiId) ? body.baiId : null
+      await gw(svc, '/data/khach_tu_kenh', {
+        method: 'POST',
+        body: {
+          bai_id: baiId,
+          sender_id: senderId,
+          ho_ten: typeof body.senderName === 'string' && body.senderName.trim() ? body.senderName.trim().slice(0, 80) : 'Khách Messenger',
+          sdt: '',
+          san_pham: '',
+          nhu_cau: '',
+          che_do: 'facebook',
+          quy_trinh: '',
+          giai_doan: 'da-bao-gia',
+          nguoi_phu_trach: req.user.username,
+          bot_tam_dung: body.botTamDung,
+          lan_tuong_tac_cuoi: new Date().toISOString(),
+        },
+      })
+    }
+    return { senderId, botTamDung: body.botTamDung }
+  })
+
+  // Manual human takeover reply to a Facebook comment or Messenger customer right from Post Detail
+  app.post('/api/truyen-thong/bai/:id/phan-hoi-thu-cong', async (req: FastifyRequest) => {
+    const baiId = assertUuid((req.params as { id?: string }).id)
+    const body = (req.body ?? {}) as {
+      loai?: unknown
+      commentId?: unknown
+      senderId?: unknown
+      senderName?: unknown
+      noiDung?: unknown
+      tamDungBot?: unknown
+    }
+    const loai = body.loai === 'binh-luan' ? 'binh-luan' : 'messenger'
+    const noiDung = typeof body.noiDung === 'string' ? body.noiDung.trim() : ''
+    if (!noiDung || noiDung.length > 1000) throw new HttpError(400, 'Vui lòng nhập nội dung phản hồi (1–1000 ký tự)')
+    const senderId = typeof body.senderId === 'string' ? body.senderId.trim() : ''
+    const senderName = typeof body.senderName === 'string' && body.senderName.trim() ? body.senderName.trim().slice(0, 80) : 'Khách hàng'
+    const commentId = typeof body.commentId === 'string' ? body.commentId.trim() : ''
+
+    const svc = await bffToken()
+    const [cauHinh, [bai]] = await Promise.all([
+      docCauHinh(gw, svc, env),
+      gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`),
+    ])
+    if (!bai) throw new HttpError(404, 'Không tìm thấy bài đăng')
+
+    const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
+    const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''
+    let daGuiFb = false
+    let thongBao = 'Đã ghi nhận phản hồi thủ công (Sandbox).'
+
+    if (bai.che_do === 'facebook' && token && pageId) {
+      if (loai === 'binh-luan' && commentId && !commentId.startsWith('sbx_')) {
+        await traLoiCongKhai(commentId, noiDung, token, fetchFn)
+        daGuiFb = true
+        thongBao = 'Đã gửi trả lời thủ công lên bình luận Facebook.'
+      } else if (loai === 'messenger' && senderId && !senderId.startsWith('sandbox_')) {
+        await guiTinMessenger(pageId, senderId, noiDung, token, fetchFn)
+        daGuiFb = true
+        thongBao = 'Đã gửi tin nhắn trực tiếp tới Messenger khách hàng.'
+      }
+    }
+
+    await gw(svc, '/data/tuong_tac_fb', {
+      method: 'POST',
+      body: {
+        bai_id: baiId,
+        external_id: `manual_${req.user.username}_${Date.now()}`,
+        loai,
+        chieu: 'ra',
+        che_do: bai.che_do,
+        sender_id: senderId || `manual_${baiId}`,
+        sender_name: `${req.user.name || req.user.username} (Nhân viên)`,
+        noi_dung: noiDung,
+        phan_hoi: null,
+        kiem_soat_ok: true,
+        canh_bao: [],
+        da_xu_ly: true,
+      },
+    }).catch(() => null)
+
+    // Optionally pause AI bot for this customer when human takes over
+    if (body.tamDungBot === true && senderId) {
+      const ex = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?sender_id=eq.${enc(senderId)}&limit=1`).catch(() => [])
+      if (ex?.[0]) {
+        await gw(svc, `/data/khach_tu_kenh?sender_id=eq.${enc(senderId)}`, {
+          method: 'PATCH',
+          body: { bot_tam_dung: true, nguoi_phu_trach: req.user.username, lan_tuong_tac_cuoi: new Date().toISOString() },
+        }).catch(() => null)
+      } else {
+        await gw(svc, '/data/khach_tu_kenh', {
+          method: 'POST',
+          body: {
+            bai_id: baiId,
+            sender_id: senderId,
+            ho_ten: senderName,
+            sdt: '',
+            san_pham: bai.san_pham_snapshot?.[0]?.ten || '',
+            nhu_cau: '',
+            che_do: bai.che_do,
+            quy_trinh: '',
+            giai_doan: 'da-bao-gia',
+            nguoi_phu_trach: req.user.username,
+            bot_tam_dung: true,
+            lan_tuong_tac_cuoi: new Date().toISOString(),
+          },
+        }).catch(() => null)
+      }
+    }
+
+    return { ok: true, daGuiFb, thongBao }
   })
 
   function gopSanPham(bai: BaiTruyenThongRow | null | undefined, catalog: readonly SanPhamTriThuc[]): SanPhamTriThuc[] {
@@ -1095,6 +1270,27 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       for (const c of comments) {
         if (seen.has(c.id)) continue
         seen.add(c.id)
+        if (bai.bot_hoat_dong === false) {
+          await gw(svc, '/data/tuong_tac_fb', {
+            method: 'POST',
+            body: {
+              bai_id: bai.id,
+              external_id: c.id,
+              loai: 'binh-luan',
+              chieu: 'vao',
+              che_do: 'facebook',
+              sender_id: c.fromId,
+              sender_name: c.fromName,
+              noi_dung: c.message,
+              phan_hoi: null,
+              kiem_soat_ok: true,
+              canh_bao: [],
+              da_xu_ly: false,
+            },
+          }).catch(() => null)
+          binhLuanMoi++
+          continue
+        }
         await xuLyBinhLuan(
           {
             bai,
@@ -1119,6 +1315,11 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       req.log.warn({ err }, 'truyen-thong: sync messenger conversations failed')
       return []
     })
+    const pausedSyncRows = await gw<Array<{ sender_id: string }>>(
+      svc,
+      '/data/khach_tu_kenh?bot_tam_dung=eq.true&select=sender_id&limit=500',
+    ).catch(() => [])
+    const pausedSyncSet = new Set(pausedSyncRows.map((r) => r.sender_id).filter(Boolean))
     const latestPost = posts[0] ?? null
     const allSanPham = gopSanPham(latestPost, nguon.items)
     const nowMs = Date.now()
@@ -1127,6 +1328,27 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       const ts = Date.parse(m.createdTime)
       if (Number.isFinite(ts) && nowMs - ts > 23 * 3600_000) continue
       seen.add(m.id)
+      if (pausedSyncSet.has(m.senderId)) {
+        await gw(svc, '/data/tuong_tac_fb', {
+          method: 'POST',
+          body: {
+            bai_id: latestPost?.id ?? null,
+            external_id: m.id,
+            loai: 'messenger',
+            chieu: 'vao',
+            che_do: 'facebook',
+            sender_id: m.senderId,
+            sender_name: m.senderName,
+            noi_dung: m.message,
+            phan_hoi: null,
+            kiem_soat_ok: true,
+            canh_bao: [],
+            da_xu_ly: false,
+          },
+        }).catch(() => null)
+        tinNhanMoi++
+        continue
+      }
       const res = await xuLyTinNhanKhach(
         {
           bai: latestPost,
@@ -1236,6 +1458,27 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           ).catch(() => [])
         }
         const bai = posts[0] ?? null
+        if (bai && bai.bot_hoat_dong === false) {
+          // Per-post Bot Kill Switch is active: record incoming comment for human review without auto-replying
+          await gw(svc, '/data/tuong_tac_fb', {
+            method: 'POST',
+            body: {
+              bai_id: bai.id,
+              external_id: commentId,
+              loai: 'binh-luan',
+              chieu: 'vao',
+              che_do: cauHinh.che_do,
+              sender_id: fromId || `fb_${commentId}`,
+              sender_name: String(val.from?.name ?? 'Khách Facebook'),
+              noi_dung: message,
+              phan_hoi: null,
+              kiem_soat_ok: true,
+              canh_bao: [],
+              da_xu_ly: false,
+            },
+          }).catch(() => null)
+          continue
+        }
         await xuLyBinhLuan(
           {
             bai,
@@ -1259,6 +1502,36 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         const rawText = String(ev.message?.text ?? ev.postback?.title ?? ev.postback?.payload ?? '').trim()
         const msgId = ev.message?.mid ?? ev.postback?.mid ?? (ev.postback?.payload ? `pb_${senderId}_${Date.now()}` : undefined)
         if (!senderId || !rawText || ev.message?.is_echo || (pageId && senderId === pageId)) continue
+
+        // Per-customer Human Takeover check: if staff paused bot for this sender, log message and stay silent
+        const pausedRows = await gw<Array<{ bot_tam_dung?: boolean }>>(
+          svc,
+          `/data/khach_tu_kenh?sender_id=eq.${enc(senderId)}&bot_tam_dung=eq.true&select=bot_tam_dung&limit=1`,
+        ).catch(() => [])
+        if (pausedRows?.[0]?.bot_tam_dung) {
+          const latestPosts = await gw<BaiTruyenThongRow[]>(
+            svc,
+            '/data/bai_truyen_thong?trang_thai=eq.da-dang&order=dang_luc.desc&limit=1',
+          ).catch(() => [])
+          await gw(svc, '/data/tuong_tac_fb', {
+            method: 'POST',
+            body: {
+              bai_id: latestPosts[0]?.id ?? null,
+              external_id: msgId || null,
+              loai: 'messenger',
+              chieu: 'vao',
+              che_do: cauHinh.che_do,
+              sender_id: senderId,
+              sender_name: 'Khách Messenger',
+              noi_dung: rawText,
+              phan_hoi: null,
+              kiem_soat_ok: true,
+              canh_bao: [],
+              da_xu_ly: false,
+            },
+          }).catch(() => null)
+          continue
+        }
 
         const liveFb = cauHinh.che_do === 'facebook' && Boolean(token && pageId)
         if (liveFb && cauHinh.bat_typing !== false) {

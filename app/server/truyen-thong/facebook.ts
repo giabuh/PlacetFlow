@@ -321,3 +321,41 @@ export async function guiAnhMessenger(
   const data = JSON.parse(text) as { message_id?: string; attachment_id?: string; id?: string }
   return String(data.message_id ?? data.attachment_id ?? data.id ?? '')
 }
+
+export type FbPostStats = {
+  luotThich: number
+  luotBinhLuan: number
+  luotChiaSe: number
+  nguon: 'facebook' | 'sandbox'
+}
+
+export async function layThongKeBaiDang(
+  fbPostId: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<FbPostStats | null> {
+  if (!fbPostId || fbPostId.startsWith('sbx_') || !token) return null
+  try {
+    const qs = new URLSearchParams({
+      fields: 'reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares',
+      access_token: token,
+    })
+    const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(fbPostId)}?${qs.toString()}`, {
+      signal: AbortSignal.timeout(8_000),
+    })
+    if (!res.ok) return null
+    const data = await res.json() as {
+      reactions?: { summary?: { total_count?: number } }
+      comments?: { summary?: { total_count?: number } }
+      shares?: { count?: number }
+    }
+    return {
+      luotThich: Number(data.reactions?.summary?.total_count ?? 0),
+      luotBinhLuan: Number(data.comments?.summary?.total_count ?? 0),
+      luotChiaSe: Number(data.shares?.count ?? 0),
+      nguon: 'facebook',
+    }
+  } catch {
+    return null
+  }
+}

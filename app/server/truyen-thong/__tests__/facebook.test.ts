@@ -11,6 +11,7 @@ import {
   guiTrangThaiDangGo,
   layBinhLuanMoi,
   layHoiThoaiMessenger,
+  layThongKeBaiDang,
   nhanTinRiengTuComment,
   traLoiCongKhai,
   verifyMetaSignature,
@@ -197,4 +198,26 @@ test('guiTrangThaiDangGo, guiTinMessenger quick_replies and guiAnhMessenger send
   const imgMid = await guiAnhMessenger('PAGE_1', 'PSID_1', Buffer.from([0x89, 0x50, 0x4e, 0x47]), 'tok', mockFetch)
   assert.equal(imgMid, 'mid_ok_1')
   assert.ok(seen[2].body instanceof FormData)
+})
+
+test('layThongKeBaiDang fetches live likes, comments and shares summary from Facebook Graph API', async () => {
+  let capturedUrl = ''
+  const mockFetch = (async (url: string | URL | Request) => {
+    capturedUrl = String(url)
+    return new Response(JSON.stringify({
+      reactions: { summary: { total_count: 14 } },
+      comments: { summary: { total_count: 5 } },
+      shares: { count: 3 },
+    }), { status: 200 })
+  }) as unknown as typeof fetch
+
+  const stats = await layThongKeBaiDang('12345_999', 'tok', mockFetch)
+  assert.ok(stats)
+  assert.match(capturedUrl, /\/v21\.0\/12345_999\?fields=reactions/)
+  assert.equal(stats.luotThich, 14)
+  assert.equal(stats.luotBinhLuan, 5)
+  assert.equal(stats.luotChiaSe, 3)
+  assert.equal(stats.nguon, 'facebook')
+
+  assert.equal(await layThongKeBaiDang('sbx_post_1', 'tok', mockFetch), null)
 })

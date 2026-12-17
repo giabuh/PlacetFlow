@@ -489,3 +489,90 @@ test('POST /api/truyen-thong/bai/:id/sua-ai supports 1-click poster-only, captio
   })
   assert.equal(blocked.statusCode, 400)
 })
+
+test('PATCH /api/truyen-thong/bai/:id/bot and POST /api/truyen-thong/bai/:id/phan-hoi-thu-cong control per-post bot and human takeover', async (t) => {
+  const staff: AuthUser = {
+    id: 'u-staff',
+    token: 'tok-staff',
+    username: 'nv.marketing',
+    name: 'Nhân viên Marketing',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien'],
+    email: 'nv@example.com',
+    firstName: 'An',
+    lastName: 'Nguyễn',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  let botActive = true
+  const insertedTuongTac: Array<Record<string, unknown>> = []
+  const insertedKhach: Array<Record<string, unknown>> = []
+
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) return [{ che_do: 'sandbox', page_id: '', page_name: 'EduFlow' }]
+    if (path.startsWith('/data/bai_truyen_thong?id=eq.22222222-3333-4444-5555-666666666666')) {
+      if (opts?.method === 'PATCH') {
+        botActive = Boolean(opts.body?.bot_hoat_dong)
+      }
+      return [{
+        id: '22222222-3333-4444-5555-666666666666',
+        che_do: 'sandbox',
+        trang_thai: 'da-dang',
+        bot_hoat_dong: botActive,
+        san_pham_snapshot: [{ id: 'KH-01', ten: 'IELTS 6.5+' }],
+      }]
+    }
+    if (path === '/data/tuong_tac_fb' && opts?.method === 'POST') {
+      insertedTuongTac.push(opts.body ?? {})
+      return []
+    }
+    if (path.startsWith('/data/khach_tu_kenh') && opts?.method === 'POST') {
+      insertedKhach.push(opts.body ?? {})
+      return []
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => staff,
+  })
+  t.after(() => app.close())
+
+  // 1) Toggle per-post Bot OFF
+  const toggleRes = await app.inject({
+    method: 'PATCH',
+    url: '/api/truyen-thong/bai/22222222-3333-4444-5555-666666666666/bot',
+    headers: { authorization: 'Bearer tok-staff' },
+    payload: { botHoatDong: false },
+  })
+  assert.equal(toggleRes.statusCode, 200, toggleRes.body)
+  assert.equal(JSON.parse(toggleRes.body).bai.bot_hoat_dong, false)
+
+  // 2) Send manual Messenger reply with Human Takeover auto-pause enabled
+  const manualRes = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/bai/22222222-3333-4444-5555-666666666666/phan-hoi-thu-cong',
+    headers: { authorization: 'Bearer tok-staff' },
+    payload: {
+      loai: 'messenger',
+      senderId: 'psid_customer_1',
+      senderName: 'Trần Minh',
+      noiDung: 'Chào anh Minh, em là tư vấn viên trực tiếp hỗ trợ lịch học ạ!',
+      tamDungBot: true,
+    },
+  })
+  assert.equal(manualRes.statusCode, 200, manualRes.body)
+  assert.equal(insertedTuongTac.length, 1)
+  assert.equal(insertedTuongTac[0].chieu, 'ra')
+  assert.equal(insertedTuongTac[0].loai, 'messenger')
+  assert.equal(insertedKhach.length, 1)
+  assert.equal(insertedKhach[0].sender_id, 'psid_customer_1')
+  assert.equal(insertedKhach[0].bot_tam_dung, true)
+})

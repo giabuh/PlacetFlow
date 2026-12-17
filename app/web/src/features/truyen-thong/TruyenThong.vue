@@ -1125,6 +1125,6 @@ onBeforeUnmount(() => {
 
     <!-- Rich Post Detail Modal -->
     <PostDetailDialog :post="viewingPost" :page-name="pageName" @close="viewingPost = null"
-      @edit-in-studio="openDraft" @track="(pid) => navigate('track', { id: pid })" />
+      @edit-in-studio="openDraft" @track="(pid) => navigate('track', { id: pid })" @updated="loadAll" />
   </div>
 </template>
