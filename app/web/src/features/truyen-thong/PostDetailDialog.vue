@@ -526,7 +526,7 @@ onBeforeUnmount(revokePoster)
                       <p class="whitespace-pre-line wrap-anywhere">{{ m.noi_dung }}</p>
                     </div>
                     <span class="text-micro text-fog">
-                      {{ m.chieu === 'vao' ? selectedThread.name : (m.sender_name || 'Bot AI') }} · {{ dateTime(m.tao_luc) }}
+                      {{ m.chieu === 'vao' ? selectedThread.name : (m.sender_name?.includes('(Nhân viên)') ? m.sender_name : 'Bot AI') }} · {{ dateTime(m.tao_luc) }}
                       <template v-if="m.chieu === 'ra'"> · {{ m.kiem_soat_ok ? 'Khớp EKG' : 'Mẫu an toàn' }}</template>
                     </span>
                   </div>
