@@ -26,6 +26,7 @@ import { chuoiHeQua, chipNgoaiChuoi, fetchImpact, fetchSimilar, groupFactors, li
 import MiniGraph from '../ekg/MiniGraph.vue'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
 import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.ts'
+import FacebookPreviewCard from '../truyen-thong/FacebookPreviewCard.vue'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
 import { gon } from '../tro-ly/gon.ts'
@@ -84,6 +85,7 @@ const isStaff = computed(() => mode.value === 'staff')
 const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
 const lienThong = computed(() => isLienThong(props.task))
+const isTruyenThong = computed(() => props.task.processKey === 'duyet-truyen-thong')
 const hasSummary = computed(() => !isSupplement.value && !lienThong.value)
 
 const proposal = ref<TaskLienThongResponse | null>(null)
@@ -417,6 +419,8 @@ const download = (key: string) => runTask('Đang tải…', async () => {
          a long right column never leaves a hole under the case. On a phone: case, department data, then the decision. -->
     <div class="flex flex-col gap-4" :class="hasAside && 'lg:grid lg:grid-cols-3 lg:items-start'">
     <div class="contents" :class="hasAside && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
+    <FacebookPreviewCard v-if="isTruyenThong && task.processInstanceId" v-model:variant="taskValues.phuongAnChon"
+      :task-id="task.id" :process-instance-id="task.processInstanceId" :busy="busy" :call-api="props.callApi" />
     <div id="case-details" class="flex flex-col gap-4">
       <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`">
         <div class="flex flex-col gap-4">

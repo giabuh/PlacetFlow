@@ -16,6 +16,7 @@ export type NavContext = {
   hangCho?: number // people waiting in the user's lines; left out when the user has none (GET /api/hang-cho)
   capPhat?: boolean
   hoiDap?: boolean
+  truyenThong?: boolean
 }
 export type NavItem = { id: string; title: string; icon: string; count?: number; sub?: string }
 export type NavGroup = { label: string; items: NavItem[] }
@@ -31,6 +32,7 @@ export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
   track: { title: `Theo dõi ${t('hoSo')}`, desc: 'Các bước đã qua, bước hiện tại và bước còn lại.' },
   tasks: { title: tasksTitle(reviewer), desc: reviewer ? `${T('hoSo')} đang chờ bạn duyệt hoặc bổ sung.` : `Các ${t('hoSo')} của bạn đang chờ bạn bổ sung thông tin.` },
   hangCho: { title: 'Gọi số', desc: `Gọi người tiếp theo trong hàng chờ đến ${t('quay')} của bạn.` },
+  truyenThong: { title: 'Truyền thông AI', desc: 'Soạn bài đăng mạng xã hội từ dữ liệu nội bộ, đối chiếu quy chế và theo dõi khách hàng tự động.' },
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
   operations: { title: 'Vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
   lienThong: { title: 'Bản đồ liên thông', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.` },
@@ -60,7 +62,7 @@ export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
 })
 
 export type PageKey =
-  | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'hangCho' | 'docs'
+  | 'overview' | 'catalog' | 'new' | 'mine' | 'track' | 'tasks' | 'hangCho' | 'truyenThong' | 'docs'
   | 'operations' | 'lienThong' | 'hoiDap' | 'baiHoc' | 'hopDen' | 'theoNgay'
   | 'banSao' | 'thietBi' | 'xemTep' | 'quyChe' | 'thayDoi' | 'insights' | 'xacNhan'
   | 'ketNoiAI' | 'settings' | 'admin' | 'users' | 'units' | 'passkey'
@@ -91,7 +93,7 @@ export function canReview(roles: string[], catalog: RoleCatalogItem[] | null | u
 export const tasksTitle = (reviewer = true): string => (reviewer ? T('hopViec') : SUPPLEMENT_TITLE)
 
 // Lucide icon name of each sidebar item (drawn by NavIcon.vue).
-const ICON: Partial<Record<PageKey, string>> = { overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
+const ICON: Partial<Record<PageKey, string>> = { overview: 'layout-dashboard', tasks: 'inbox', hangCho: 'megaphone', truyenThong: 'sparkles', catalog: 'library-big', mine: 'file-text', docs: 'file-check-2', admin: 'workflow', operations: 'activity', insights: 'chart-column', settings: 'settings-2', users: 'user-cog', units: 'building-2', roles: 'key-round', system: 'heart-pulse', plugins: 'puzzle', lienThong: 'network', hopDen: 'shield-check', theoNgay: 'history', banSao: 'waypoints', quyChe: 'scroll-text', hoiDap: 'message-circle-question', baiHoc: 'lightbulb', thayDoi: 'git-compare' }
 const item = (id: PageKey, extra: Partial<NavItem> = {}, reviewer?: boolean): NavItem => ({ id, title: pages(reviewer)[id].title, icon: ICON[id]!, ...extra })
 const withCount = (id: PageKey, n: number | undefined, reviewer?: boolean): NavItem => item(id, (n as number) > 0 ? { count: n } : {}, reviewer)
 
@@ -109,7 +111,7 @@ const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).f
 // route guard asks the same). The overview is for whoever needs the whole picture; a requester's own requests are
 // "Đề nghị của tôi". The documents page is for the groups that issue papers (capPhat, GET /api/documents/quyen):
 // a holder takes a paper from its tracking page. reviewer is unknown (undefined) until the role list loads.
-export function shown(id: string, { roles, reviewer, hasInsights, lienThong = false, capPhat = false }: NavContext): boolean {
+export function shown(id: string, { roles, reviewer, hasInsights, lienThong = false, capPhat = false, truyenThong = false }: NavContext): boolean {
   const admin = roles.includes('quan-tri-quy-trinh')
   const board = roles.includes('ban-giam-doc')
   const leaders = board || admin
@@ -119,6 +121,7 @@ export function shown(id: string, { roles, reviewer, hasInsights, lienThong = fa
     // Vướng mắc reads the lessons of a process: its admins act on them, its reviewers read them. #/bai-hoc is the old address.
     case 'insights': case 'baiHoc': return admin || !!hasInsights
     case 'overview': return leaders || reviewer !== false
+    case 'truyenThong': return !!truyenThong
     case 'docs': return board || capPhat === true
     // The black box answers leaders and process admins only (hop-den-routes.ts).
     case 'hopDen': return leaders
@@ -144,7 +147,7 @@ export function tabsOf(routeName: string, ctx: NavContext): HubTabs | null {
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx: NavContext): NavGroup[] {
   const { reviewer, taskCount, hangCho, processes = [] } = ctx
-  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), processes.length && withCount('catalog', processes.length), item('mine'), shown('docs', ctx) && item('docs')]
+  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), processes.length && withCount('catalog', processes.length), item('mine'), shown('truyenThong', ctx) && item('truyenThong'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub: HubId): NavItem | false => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub]! }
   const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
   const system = [hubItem('users'), ...(['units', 'system', 'plugins', 'settings'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))]

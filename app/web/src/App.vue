@@ -21,6 +21,7 @@ import MyRequests from './features/requests/MyRequests.vue'
 import RequestTrack from './features/requests/RequestTrack.vue'
 import Tasks from './features/requests/Tasks.vue'
 import HangCho from './features/hang-cho/HangCho.vue'
+import TruyenThong from './features/truyen-thong/TruyenThong.vue'
 import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
 import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
 import TaskDetail from './features/requests/TaskDetail.vue'
@@ -88,6 +89,7 @@ const insightProcesses = ref<Record<string, unknown>[]>([])
 const lienThong = ref<LienThongQuyen>({ xem: false, quanTri: false })
 const hangCho = ref<HangChoData>({ nhom: [], dangGoi: null, cho: [] })
 const hoiDap = ref<HoiDapQuyen>({ xem: false })
+const truyenThongReady = ref(false)
 const roleCatalog = ref<RoleCatalogItem[] | null>(null)
 const searchOpen = ref(false)
 const searchDocs = ref<QuickDocumentInput[] | null>(null)
@@ -103,7 +105,8 @@ provide(RUN, run)
 provide(RELOAD, reloads)
 
 const refresh = () => run('Đang tải…', async () => {
-  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value, hangCho.value] = await Promise.all([
+  let ttOk = truyenThongReady.value
+  ;[processes.value, requests.value, tasks.value, handled.value, insightProcesses.value, lienThong.value, hoiDap.value, issuing.value, hangCho.value, ttOk] = await Promise.all([
     api<AppProcess[]>('/processes'), api<RequestsResponse>('/requests'), api<AppTaskRow[]>('/tasks'), api<AppHandledRow[]>('/handled'), api<Record<string, unknown>[]>('/insights/processes'),
     // The map's sidebar item: a failed call keeps the last answer, so a brief error does not throw the user off the map; the
     // first load starts from { xem: false, quanTri: false }, so a BFF without the route (the dev mock server) shows no item.
@@ -112,7 +115,9 @@ const refresh = () => run('Đang tải…', async () => {
     api<HoiDapQuyen>('/hoi-dap/quyen').catch(() => hoiDap.value),
     api<IssuingQuyen>('/documents/quyen').catch(() => issuing.value),
     // The counter item: same rule as the map's, a failed call keeps the last answer.
-    api<HangChoData>('/hang-cho').catch(() => hangCho.value)])
+    api<HangChoData>('/hang-cho').catch(() => hangCho.value),
+    api('/truyen-thong/cau-hinh').then(() => true, () => truyenThongReady.value)])
+  truyenThongReady.value = ttOk
   loaded.value = true
 })
 provide(REFRESH, refresh)
@@ -212,7 +217,7 @@ watch(taskId, (id) => {
 const openTask = (id: string | null | undefined) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
-const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat }))
+const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, truyenThong: truyenThongReady.value }))
 // Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -301,6 +306,7 @@ onBeforeUnmount(() => {
     <MyRequests v-if="route.name === 'mine'" :requests="requests" :busy="busy" />
     <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
+    <TruyenThong v-if="route.name === 'truyenThong'" :busy="busy" :roles="roles" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
     <UiPanel v-if="route.name === 'task' && taskError">

@@ -3,6 +3,7 @@
 <script setup lang="ts">
 import { reactive, ref, computed, inject, onMounted, type PropType } from 'vue'
 import type { ConfigResponse } from '../../../../server/org/types.ts'
+import type { CauHinhResponse } from '../truyen-thong/truyen-thong.ts'
 import { api } from '../../core/api.ts'
 import { RUN } from '../../core/run.ts'
 import { DEFAULT_TERMS, config, applyConfig, capitalize, t, type PartialOrgConfig, type TermKey } from '../../core/terms.ts'
@@ -11,6 +12,7 @@ import { input } from '../../ui/classes.ts'
 import UiPanel from '../../ui/UiPanel.vue'
 import UiField from '../../ui/UiField.vue'
 import UiButton from '../../ui/UiButton.vue'
+import UiBadge from '../../ui/UiBadge.vue'
 import UiDialog from '../../ui/UiDialog.vue'
 import PackInstall from './PackInstall.vue'
 import { kept } from './pack.ts'
@@ -24,6 +26,21 @@ const run = inject(RUN)!
 const keys = Object.keys(DEFAULT_TERMS) as TermKey[]
 const form = reactive({ name: '', words: Object.fromEntries(keys.map((k) => [k, ''])) as Record<TermKey, string>, header: true })
 const restoring = ref(false)
+const ttForm = reactive({ loaded: false, che_do: 'sandbox' as 'sandbox' | 'facebook', page_id: '', page_name: '', coToken: false })
+async function loadTruyenThong() {
+  try {
+    const res = await api<CauHinhResponse>('/truyen-thong/cau-hinh')
+    ttForm.che_do = res.cauHinh.che_do
+    ttForm.page_id = res.cauHinh.page_id
+    ttForm.page_name = res.cauHinh.page_name
+    ttForm.coToken = res.coTokenFacebook
+    ttForm.loaded = true
+  } catch { ttForm.loaded = false }
+}
+const saveTruyenThong = () => run('Đang lưu chế độ truyền thông…', async () => {
+  await api('/truyen-thong/cau-hinh', { method: 'PUT', body: { che_do: ttForm.che_do, page_id: ttForm.page_id, page_name: ttForm.page_name } })
+  toast({ title: `Đã chuyển kênh truyền thông sang ${ttForm.che_do === 'facebook' ? 'Facebook thật' : 'Mô phỏng (Sandbox)'}` })
+})
 // A word equal to the default shows as empty, with the default as placeholder: it has not been changed.
 function fill() {
   form.name = config.value.orgName
@@ -49,6 +66,7 @@ const restore = () => run('Đang khôi phục…', async () => {
 const reread = async () => {
   applyConfig(await api<ConfigResponse>('/config'))
   fill()
+  await loadTruyenThong()
 }
 onMounted(() => run('Đang tải…', reread))
 fill()
@@ -82,6 +100,39 @@ fill()
       <template #footer>
         <UiButton :disabled="!!busy" @click="restoring = true">Khôi phục mặc định</UiButton>
         <UiButton type="submit" variant="primary" :disabled="!!busy">Lưu cài đặt</UiButton>
+      </template>
+    </UiPanel>
+    <UiPanel v-if="ttForm.loaded" title="Kênh Truyền thông AI & Facebook"
+      description="Chuyển nhanh giữa đăng bài thật lên Fanpage (Graph API v21.0) và chế độ Mô phỏng (Sandbox) khi mạng hội trường không ổn định.">
+      <template #actions>
+        <UiBadge :tone="ttForm.che_do === 'facebook' ? 'good' : 'wait'">
+          {{ ttForm.che_do === 'facebook' ? 'Facebook thật' : 'Mô phỏng (Sandbox)' }}
+        </UiBadge>
+      </template>
+      <div class="flex flex-col gap-4">
+        <div role="radiogroup" aria-label="Chế độ kênh truyền thông" class="flex flex-wrap gap-2">
+          <UiButton :variant="ttForm.che_do === 'sandbox' ? 'primary' : 'secondary'" :disabled="!!busy" @click="ttForm.che_do = 'sandbox'">
+            Mô phỏng (Sandbox)
+          </UiButton>
+          <UiButton :variant="ttForm.che_do === 'facebook' ? 'primary' : 'secondary'" :disabled="!!busy" @click="ttForm.che_do = 'facebook'">
+            Facebook thật (Graph API)
+          </UiButton>
+        </div>
+        <p v-if="ttForm.che_do === 'facebook' && !ttForm.coToken" class="text-small text-amber">
+          Chưa phát hiện biến môi trường FB_PAGE_ACCESS_TOKEN trên máy chủ; khi đăng bài hệ thống sẽ tự dự phòng sang Sandbox.
+        </p>
+        <div class="grid gap-4 md:grid-cols-2">
+          <UiField id="tt-page-name" label="Tên Fanpage hiển thị">
+            <input id="tt-page-name" v-model="ttForm.page_name" :class="input" maxlength="120" placeholder="Ví dụ: PlacetFlow Official" />
+          </UiField>
+          <UiField id="tt-page-id" label="Facebook Page ID">
+            <input id="tt-page-id" v-model="ttForm.page_id" :class="input" maxlength="80" placeholder="Để trống nếu chạy Sandbox" />
+          </UiField>
+        </div>
+      </div>
+      <template #footer>
+        <span class="text-micro text-fog">Thay đổi áp dụng ngay cho lượt đăng bài và đồng bộ kế tiếp.</span>
+        <UiButton variant="primary" :disabled="!!busy" @click="saveTruyenThong">Lưu cấu hình kênh</UiButton>
       </template>
     </UiPanel>
   </form>

@@ -333,3 +333,11 @@ test('"Gọi số" shows for whoever has a line, with the number of people waiti
   assert.equal(work(0).find((i) => i.id === 'hangCho')!.count, undefined, 'an empty line keeps the item, without a count')
   assert.deepEqual(work(4).map((i) => i.id).slice(0, 2), ['tasks', 'hangCho'])
 })
+
+test('"Truyền thông AI" shows in Công việc with sparkles icon when enabled', () => {
+  const work = (truyenThong?: boolean) => navGroups({ roles: ['nhan-vien'], reviewer: false, taskCount: 0, hasInsights: false, truyenThong })[0].items
+  assert.equal(work().some((i) => i.id === 'truyenThong'), false)
+  assert.deepEqual(work(true).find((i) => i.id === 'truyenThong'), { id: 'truyenThong', title: 'Truyền thông AI', icon: 'sparkles' })
+  assert.equal(itemOf(route('truyenThong')), 'truyenThong')
+  assert.equal(crumbOf(route('truyenThong')), 'Công việc / Truyền thông AI')
+})

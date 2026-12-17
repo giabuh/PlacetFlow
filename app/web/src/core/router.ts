@@ -11,6 +11,7 @@ export const ROUTES = {
   tasks: 'viec',
   task: 'viec/:id',
   hangCho: 'hang-cho',
+  truyenThong: 'truyen-thong',
   docs: 'van-ban',
   operations: 'van-hanh',
   insights: 'vuong-mac',

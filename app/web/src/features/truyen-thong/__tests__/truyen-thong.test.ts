@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { parseRoute, routeOf } from '../../../core/router.ts'
+import {
+  AGENT_STEPS,
+  buildTimelineSteps,
+  kiemSoatLabel,
+  kiemSoatTone,
+  postStatusBadge,
+  readAgentStream,
+  stepTone,
+} from '../truyen-thong.ts'
+
+test('route #/truyen-thong parses and round-trips cleanly', () => {
+  assert.deepEqual(parseRoute('#/truyen-thong'), { name: 'truyenThong', params: {}, query: {} })
+  assert.equal(routeOf('truyenThong'), '#/truyen-thong')
+})
+
+test('kiemSoatTone and kiemSoatLabel map compliance statuses consistently', () => {
+  assert.equal(kiemSoatTone('hop-le'), 'good')
+  assert.equal(kiemSoatTone('canh-bao'), 'wait')
+  assert.equal(kiemSoatTone('chan'), 'bad')
+  assert.equal(kiemSoatTone(undefined), 'neutral')
+  assert.match(kiemSoatLabel('hop-le'), /Đạt chuẩn/)
+  assert.match(kiemSoatLabel('chan'), /lỗi quy chế/i)
+})
+
+test('postStatusBadge and stepTone map lifecycle states', () => {
+  assert.equal(postStatusBadge('da-dang').tone, 'good')
+  assert.equal(postStatusBadge('cho-duyet').tone, 'current')
+  assert.equal(postStatusBadge('tu-choi').tone, 'bad')
+  assert.equal(postStatusBadge('nhap').tone, 'neutral')
+  assert.equal(stepTone('xong'), 'good')
+  assert.equal(stepTone('dang-chay'), 'current')
+  assert.equal(stepTone('loi'), 'bad')
+  assert.equal(stepTone('cho'), 'neutral')
+})
+
+test('buildTimelineSteps preserves canonical 6-step order and merges SSE updates', () => {
+  const steps = buildTimelineSteps([
+    { ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'dang-chay', tomTat: 'Đang viết...' },
+    { ma: 'ekg', nhan: 'Đọc dữ liệu EKG', trangThai: 'xong', tomTat: 'Đã đọc 3 mục' },
+    { ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'xong', tomTat: 'Hoàn tất A/B' },
+  ])
+  assert.equal(steps.length, AGENT_STEPS.length)
+  assert.deepEqual(steps.map((s) => s.ma), ['ekg', 'quy-che', 'viet-bai', 've-anh', 'kiem-soat', 'trinh-duyet'])
+  assert.equal(steps[0].trangThai, 'xong')
+  assert.equal(steps[0].tomTat, 'Đã đọc 3 mục')
+  assert.equal(steps[1].trangThai, 'cho')
+  assert.equal(steps[2].trangThai, 'xong')
+  assert.equal(steps[2].tomTat, 'Hoàn tất A/B')
+})
+
+test('readAgentStream decodes SSE buoc and hoan-tat events across chunk boundaries', async () => {
+  const enc = new TextEncoder()
+  const chunks = [
+    enc.encode('event: buoc\ndata: {"ma":"ekg","nhan":"Đọc EKG","trangThai":"xong","tomTat":"OK"}\n\n'),
+    enc.encode('event: hoan-tat\ndata: {"bai":{"id":"b-1"}}\n\n'),
+  ]
+  let idx = 0
+  const body = {
+    getReader: () => ({
+      read: async () => (idx < chunks.length ? { done: false, value: chunks[idx++] } : { done: true, value: undefined }),
+      cancel: async () => {},
+    }),
+  }
+  const received: Array<{ event: string; data: unknown }> = []
+  await readAgentStream(body, (ev) => received.push(ev))
+  assert.equal(received.length, 2)
+  assert.equal(received[0].event, 'buoc')
+  assert.equal(received[1].event, 'hoan-tat')
+})
