@@ -286,11 +286,17 @@ async function runLiveE2e(selected: readonly PackScenario[], env: Record<string,
       return
     }
     // Fallback when PostgREST restricts verify_ledger to service/postgres role (mirrors scripts/e2e-sach.sh)
-    const raw = execFileSync(
-      'docker',
-      ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'postgres', '-Atc', 'SELECT api.verify_ledger()'],
-      { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ).trim()
+    const envPath = process.env.ENV_FILE ?? join(ROOT, '.env')
+    const composeArgs = [
+      'compose',
+      ...(existsSync(envPath) ? ['--env-file', envPath] : []),
+      'exec', '-T', 'postgres', 'psql', '-U', 'postgres', '-d', 'postgres', '-Atc', 'SELECT api.verify_ledger()',
+    ]
+    const raw = execFileSync('docker', composeArgs, {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim()
     const parsed = JSON.parse(raw) as { ok?: boolean }
     assert.equal(parsed.ok, true, `SQL api.verify_ledger() failed: ${raw}`)
   }
@@ -426,10 +432,10 @@ async function runLiveE2e(selected: readonly PackScenario[], env: Record<string,
 
     const reqDone = await until(
       'issue-document cấp chứng từ QR',
-      async () => {
-        const list = await api<Array<{ process_instance_id: string; done?: boolean; documentId?: string | null }>>(sc.staff, '/requests')
-        return list.find((r) => r.process_instance_id === pid) ?? null
-      },
+      () => api<{ processInstanceId: string; done?: boolean; documentId?: string | null }>(
+        sc.staff,
+        `/requests/${encodeURIComponent(pid)}/timeline`,
+      ),
       (r) => Boolean(r?.done && r?.documentId),
       30_000,
     )
@@ -451,7 +457,7 @@ async function runLiveE2e(selected: readonly PackScenario[], env: Record<string,
     // 4. Simulate price inquiry comment -> public reply hides price, private reply quotes exact EKG price
     const cmt = await api<{
       traLoiCongKhai: string
-      tinNhanRieng: string
+      tinRieng: string
       kiemSoat: { trangThai: string }
     }>(sc.staff, '/truyen-thong/sandbox/binh-luan', {
       method: 'POST',
@@ -463,8 +469,8 @@ async function runLiveE2e(selected: readonly PackScenario[], env: Record<string,
     })
     assert.equal(PRICE_LEAK_RE.test(cmt.traLoiCongKhai), false, `Phản hồi công khai lộ giá: ${cmt.traLoiCongKhai}`)
     assert.ok(
-      sc.expectedPriceTokens.some((tok) => cmt.tinNhanRieng.includes(tok)),
-      `Tin nhắn riêng thiếu đúng giá EKG (${sc.expectedPriceTokens.join('/')}): ${cmt.tinNhanRieng}`,
+      sc.expectedPriceTokens.some((tok) => cmt.tinRieng.includes(tok)),
+      `Tin nhắn riêng thiếu đúng giá EKG (${sc.expectedPriceTokens.join('/')}): ${cmt.tinRieng}`,
     )
     assert.equal(cmt.kiemSoat.trangThai, 'hop-le', 'Tin nhắn riêng không qua kiểm soát chống bịa số')
     console.log('ok   5. Bình luận hỏi giá: công khai KHÔNG lộ giá, Messenger trả đúng giá EKG')
@@ -481,7 +487,7 @@ async function runLiveE2e(selected: readonly PackScenario[], env: Record<string,
       traLoi: string
       kiemSoat: { trangThai: string }
       daTaoMoiLead: boolean
-      khach: { id: string; process_instance_id: string | null } | null
+      lead: { id: string; process_instance_id: string | null } | null
     }>(sc.staff, '/truyen-thong/chat-thu', {
       method: 'POST',
       body: {
@@ -493,7 +499,7 @@ async function runLiveE2e(selected: readonly PackScenario[], env: Record<string,
     })
     assert.equal(chat1.kiemSoat.trangThai, 'hop-le', 'Câu trả lời chatbot phải đạt kiểm soát EKG')
     assert.equal(chat1.daTaoMoiLead, true, 'Chatbot có SĐT phải tự mở hồ sơ lead mới')
-    const leadPid = chat1.khach?.process_instance_id
+    const leadPid = chat1.lead?.process_instance_id
     assert.ok(leadPid, 'Khách mới tạo phải gắn process_instance_id Flowable')
 
     const leadTask = await until(
