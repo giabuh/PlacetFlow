@@ -156,7 +156,7 @@ onBeforeUnmount(revokePoster)
       <UiAlert v-if="activeCheck && activeCheck.loi.length" tone="error">
         <p class="font-semibold">Cổng kiểm soát phát hiện {{ activeCheck.loi.length }} lỗi trên Phương án {{ activeVariant }}:</p>
         <ul class="mt-1 list-disc pl-5 text-small">
-          <li v-for="(err, idx) in activeCheck.loi" :key="idx">{{ err.moTa }}</li>
+          <li v-for="(err, idx) in activeCheck.loi" :key="idx">{{ err.lyDo }}</li>
         </ul>
       </UiAlert>
       <UiAlert v-else-if="activeCheck" tone="info">

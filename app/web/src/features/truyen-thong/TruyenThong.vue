@@ -26,6 +26,8 @@ import {
   type BaiTruyenThongItem,
   type BaiTruyenThongRow,
   type CauHinhResponse,
+  type KhachTuKenhRow,
+  type KiemSoatResult,
   type PhuongAnKey,
   type SseBuocEvent,
 } from './truyen-thong.ts'
@@ -50,11 +52,31 @@ const draftPost = ref<BaiTruyenThongRow | null>(null)
 const selectedVariant = ref<PhuongAnKey>('A')
 const draftPosterUrl = ref('')
 const submitting = ref(false)
+const syncing = ref(false)
+const simBusyId = ref('')
+const simResult = ref<{ baiBrief: string; message: string; traLoiCongKhai: string; tinRieng: string; kiemSoatOk: boolean } | null>(null)
+
+type ChatTurn = {
+  role: 'khach' | 'bot'
+  text: string
+  kiemSoat?: KiemSoatResult
+}
+const chatPostId = ref('')
+const chatInput = ref('')
+const chatSending = ref(false)
+const chatError = ref('')
+const chatHistory = ref<ChatTurn[]>([])
+const latestLead = ref<{ lead: KhachTuKenhRow; daTaoMoiLead: boolean } | null>(null)
 let streamCtrl: AbortController | null = null
 
 const timeline = computed(() => buildTimelineSteps(streamEvents.value))
 const activeCheck = computed(() => (selectedVariant.value === 'B' ? draftPost.value?.kiem_soat?.B : draftPost.value?.kiem_soat?.A))
 const activeText = computed(() => (selectedVariant.value === 'B' ? draftPost.value?.ban_b ?? '' : draftPost.value?.ban_a ?? ''))
+const chatSampleTen = computed(() => cfgData.value?.nguon.items[0]?.ten || 'gói dịch vụ nổi bật')
+const chatQuickPrompts = computed(() => [
+  `Cho mình hỏi giá ${chatSampleTen.value} và ưu đãi hiện tại?`,
+  `Mình là Minh Anh, SĐT 0912 345 678, muốn đăng ký ${chatSampleTen.value}`,
+])
 
 function revokePoster() {
   if (draftPosterUrl.value && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
@@ -84,6 +106,10 @@ async function loadAll() {
   posts.value = list
   if (!selectedIds.value.length && cfg.nguon.items.length) {
     selectedIds.value = [cfg.nguon.items[0].id]
+  }
+  if (!chatPostId.value && list.length) {
+    const published = list.find((p) => p.trang_thai === 'da-dang')
+    chatPostId.value = published?.id ?? list[0].id
   }
 }
 
@@ -170,6 +196,77 @@ async function openDraft(post: BaiTruyenThongItem) {
   selectedVariant.value = post.phuong_an_chon === 'B' ? 'B' : 'A'
   if (post.poster_key) await loadDraftPoster(post.id)
   else revokePoster()
+}
+
+async function syncNow() {
+  if (syncing.value) return
+  syncing.value = true
+  try {
+    const res = await api<{ thongBao: string }>('/truyen-thong/dong-bo', { method: 'POST', body: {} })
+    toast({ title: res.thongBao || 'Đã đồng bộ tương tác mới nhất' })
+    await loadAll()
+  } catch (e) {
+    streamError.value = (e as Error)?.message || 'Không thể đồng bộ bình luận lúc này.'
+  } finally {
+    syncing.value = false
+  }
+}
+
+async function simulateComment(post: BaiTruyenThongItem) {
+  if (simBusyId.value) return
+  simBusyId.value = post.id
+  const sampleMsg = `Cho mình hỏi chi tiết giá ${post.san_pham_snapshot?.[0]?.ten || 'dịch vụ này'} với shop?`
+  try {
+    const res = await api<{ traLoiCongKhai: string; tinRieng: string; kiemSoatOk: boolean }>(
+      '/truyen-thong/sandbox/binh-luan',
+      { method: 'POST', body: { baiId: post.id, message: sampleMsg, senderName: 'Khách bình luận' } },
+    )
+    simResult.value = {
+      baiBrief: post.brief,
+      message: sampleMsg,
+      traLoiCongKhai: res.traLoiCongKhai,
+      tinRieng: res.tinRieng,
+      kiemSoatOk: res.kiemSoatOk,
+    }
+    toast({ title: 'Đã trả lời công khai (ẩn giá) và nhắn riêng Messenger đúng giá EKG' })
+    await loadAll()
+  } catch (e) {
+    streamError.value = (e as Error)?.message || 'Không giả lập được bình luận.'
+  } finally {
+    simBusyId.value = ''
+  }
+}
+
+async function sendTestChat(preset?: string) {
+  const text = (preset ?? chatInput.value).trim()
+  if (!text || chatSending.value) return
+  chatSending.value = true
+  chatError.value = ''
+  if (!preset) chatInput.value = ''
+  chatHistory.value = [...chatHistory.value, { role: 'khach', text }]
+  try {
+    const res = await api<{
+      traLoi: string
+      kiemSoat: KiemSoatResult
+      lead: KhachTuKenhRow | null
+      daTaoMoiLead: boolean
+    }>('/truyen-thong/chat-thu', {
+      method: 'POST',
+      body: { baiId: chatPostId.value || undefined, message: text },
+    })
+    chatHistory.value = [...chatHistory.value, { role: 'bot', text: res.traLoi, kiemSoat: res.kiemSoat }]
+    if (res.lead) {
+      latestLead.value = { lead: res.lead, daTaoMoiLead: res.daTaoMoiLead }
+      if (res.daTaoMoiLead) {
+        toast({ title: `Bot đã tự mở ${t('hoSo')} khách mới cho SĐT ${res.lead.sdt}` })
+      }
+    }
+    await loadAll()
+  } catch (e) {
+    chatError.value = (e as Error)?.message || 'Không gửi được tin nhắn thử.'
+  } finally {
+    chatSending.value = false
+  }
 }
 
 onMounted(refreshData)
@@ -272,7 +369,7 @@ onBeforeUnmount(() => {
           <UiAlert v-if="activeCheck && activeCheck.loi.length" tone="error">
             <p class="font-semibold">Phát hiện {{ activeCheck.loi.length }} lỗi quy chế trên Phương án {{ selectedVariant }}:</p>
             <ul class="mt-1 list-disc pl-5 text-small">
-              <li v-for="(err, idx) in activeCheck.loi" :key="idx">{{ err.moTa }}</li>
+              <li v-for="(err, idx) in activeCheck.loi" :key="idx">{{ err.lyDo }}</li>
             </ul>
           </UiAlert>
         </div>
@@ -304,8 +401,23 @@ onBeforeUnmount(() => {
     <UiPanel title="Danh sách bài truyền thông & Khách hàng từ kênh"
       :description="`Theo dõi trạng thái duyệt, chứng từ Hộp đen và lượng tương tác tạo ${t('hoSo')} mới.`">
       <template #actions>
+        <UiButton id="tt-sync-now" size="sm" variant="primary" :disabled="syncing || !!busy" @click="syncNow">
+          {{ syncing ? 'Đang đồng bộ…' : 'Đồng bộ bình luận ngay' }}
+        </UiButton>
         <UiButton size="sm" :disabled="!!busy" @click="refreshData">Làm mới</UiButton>
       </template>
+
+      <div v-if="simResult" class="mb-4 flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-small font-semibold text-charcoal">Kết quả phản hồi bình luận: {{ simResult.baiBrief }}</span>
+          <UiBadge :tone="simResult.kiemSoatOk ? 'good' : 'wait'">
+            {{ simResult.kiemSoatOk ? 'Đạt chuẩn EKG' : 'Dùng mẫu an toàn EKG' }}
+          </UiBadge>
+        </div>
+        <p class="text-small text-fog"><strong>Khách bình luận:</strong> {{ simResult.message }}</p>
+        <p class="text-small text-charcoal"><strong>Trả lời công khai (không lộ giá):</strong> {{ simResult.traLoiCongKhai }}</p>
+        <p class="whitespace-pre-line text-small text-charcoal"><strong>Tin nhắn riêng Messenger (đúng giá EKG):</strong> {{ simResult.tinRieng }}</p>
+      </div>
 
       <p v-if="!posts.length" class="py-6 text-center text-body text-fog">
         Chưa có bài truyền thông nào. Hãy nhập yêu cầu ở khung trên và bấm Chạy AI Agent.
@@ -346,6 +458,10 @@ onBeforeUnmount(() => {
                   <UiButton size="sm" variant="link" @click="openDraft(post)">Xem</UiButton>
                   <UiButton v-if="post.trang_thai === 'nhap'" size="sm" :disabled="submitting || !!busy"
                     @click="submitForApproval(post.id, post.phuong_an_chon)">Gửi duyệt</UiButton>
+                  <UiButton v-if="post.trang_thai === 'da-dang'" size="sm" :disabled="simBusyId === post.id || !!busy"
+                    @click="simulateComment(post)">
+                    {{ simBusyId === post.id ? 'Đang chạy…' : 'Giả lập bình luận' }}
+                  </UiButton>
                   <UiButton v-if="post.process_instance_id" size="sm" variant="link"
                     @click="navigate('track', { id: post.process_instance_id })">{{ T('hoSo') }}</UiButton>
                 </div>
@@ -353,6 +469,75 @@ onBeforeUnmount(() => {
             </tr>
           </tbody>
         </table>
+      </div>
+    </UiPanel>
+
+    <!-- 5. Interactive Messenger Chatbot Sandbox Tester -->
+    <UiPanel id="tt-bot-sandbox" title="Thử chat với bot tư vấn EKG"
+      :description="`Gõ câu hỏi về giá hoặc để lại SĐT ngay tại đây để kiểm thử bot báo đúng số liệu EKG và tự mở ${t('hoSo')} mới.`">
+      <template #actions>
+        <DauAi nhan="Bot bám sát EKG" />
+      </template>
+
+      <div class="flex flex-col gap-3">
+        <div v-if="posts.length" class="flex flex-wrap items-center gap-2">
+          <label for="tt-chat-post" class="text-small font-medium text-fog">Ngữ cảnh bài viết:</label>
+          <select id="tt-chat-post" v-model="chatPostId" :class="input" class="max-w-md flex-1">
+            <option value="">Toàn bộ danh mục EKG hiện tại</option>
+            <option v-for="p in posts" :key="p.id" :value="p.id">{{ p.brief }}</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-micro font-medium text-fog">Câu hỏi thử nhanh:</span>
+          <UiButton v-for="(q, idx) in chatQuickPrompts" :key="idx" size="sm" wrap :disabled="chatSending || !!busy"
+            @click="sendTestChat(q)">
+            {{ q }}
+          </UiButton>
+        </div>
+
+        <div v-if="chatHistory.length" class="flex max-h-80 flex-col gap-2.5 overflow-y-auto rounded-card border border-ash bg-paper-soft p-3.5">
+          <div v-for="(turn, idx) in chatHistory" :key="idx"
+            class="flex flex-col gap-1 rounded-card border p-3"
+            :class="turn.role === 'khach' ? 'border-ash bg-canvas self-end max-w-xl' : 'border-blue bg-blue-tint self-start max-w-xl'">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-micro font-semibold text-fog">{{ turn.role === 'khach' ? 'Khách hàng' : 'Bot tư vấn AI' }}</span>
+              <UiBadge v-if="turn.kiemSoat" :tone="kiemSoatTone(turn.kiemSoat.trangThai)">
+                {{ turn.kiemSoat.trangThai === 'hop-le' ? 'Đạt chuẩn EKG' : 'Đã chặn & dùng mẫu an toàn' }}
+              </UiBadge>
+            </div>
+            <p class="whitespace-pre-line text-small text-charcoal wrap-anywhere">{{ turn.text }}</p>
+          </div>
+        </div>
+
+        <div v-if="latestLead" id="tt-lead-created" class="flex flex-wrap items-center justify-between gap-3 rounded-card border border-blue bg-blue-tint p-3.5">
+          <div class="flex flex-col gap-0.5">
+            <p class="text-small font-semibold text-blue-deep">
+              {{ latestLead.daTaoMoiLead ? `Bot đã tự mở ${t('hoSo')} khách hàng mới!` : `Khách đã có ${t('hoSo')} trong 24 giờ qua (chống trùng lặp)` }}
+            </p>
+            <p class="text-micro text-charcoal">
+              {{ latestLead.lead.ho_ten }} · SĐT {{ latestLead.lead.sdt }} · {{ latestLead.lead.san_pham }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton size="sm" variant="primary" @click="navigate('tasks')">Mở {{ T('hopViec') }}</UiButton>
+            <UiButton v-if="latestLead.lead.process_instance_id" size="sm"
+              @click="navigate('track', { id: latestLead.lead.process_instance_id })">
+              Xem {{ t('hoSo') }}
+            </UiButton>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2 sm:flex-row">
+          <input id="tt-chat-input" v-model="chatInput" :class="input" class="flex-1" maxlength="800" :disabled="chatSending || !!busy"
+            placeholder="Nhập câu hỏi về giá hoặc để lại tên + SĐT để thử tạo khách hàng mới…"
+            @keyup.enter="sendTestChat()" />
+          <UiButton id="tt-chat-send" variant="primary" :disabled="!chatInput.trim() || chatSending || !!busy" @click="sendTestChat()">
+            {{ chatSending ? 'Bot đang trả lời…' : 'Gửi tin' }}
+          </UiButton>
+        </div>
+
+        <UiAlert v-if="chatError" tone="error">{{ chatError }}</UiAlert>
       </div>
     </UiPanel>
   </div>

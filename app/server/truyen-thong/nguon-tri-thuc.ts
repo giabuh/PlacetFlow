@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Loads communication config, EKG/external CSV catalog rows, and internal regulation clauses via PostgREST.
 import type { GwOptions } from '../infra/platform.ts'
-import type { SanPhamTriThuc, TruyenThongCauHinh } from './types.ts'
+import type { QuyCheDieu, SanPhamTriThuc, TruyenThongCauHinh } from './types.ts'
+
+export type { QuyCheDieu }
 
 export type GwFn = (token: string, path: string, opts?: GwOptions) => Promise<unknown>
 
@@ -137,12 +139,6 @@ export async function docSanPhamTuEkg(
     daXacNhanEkg,
     items: (rows ?? []).map((row, idx) => chuanHoaSanPham(row, idx)),
   }
-}
-
-export type QuyCheDieu = {
-  ref: string
-  tieuDe: string
-  noiDung: string
 }
 
 export async function docQuyCheTruyenThong(

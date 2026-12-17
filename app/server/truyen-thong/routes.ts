@@ -9,7 +9,8 @@ import { loadConfig } from '../org/config.ts'
 import { kiemSoatNoiDung } from './kiem-soat.ts'
 import { docCauHinh, docQuyCheTruyenThong, docSanPhamTuEkg } from './nguon-tri-thuc.ts'
 import { sinhHaiBanAb, vePosterHoacFallback } from './ai-media.ts'
-import { verifyMetaSignature } from './facebook.ts'
+import { guiTinMessenger, layBinhLuanMoi, layHoiThoaiMessenger, verifyMetaSignature } from './facebook.ts'
+import { xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
 import type {
   BaiKiemSoatBundle,
   BaiTruyenThongRow,
@@ -583,6 +584,302 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     return { tuongTac, khach }
   })
 
+  function gopSanPham(bai: BaiTruyenThongRow | null | undefined, catalog: readonly SanPhamTriThuc[]): SanPhamTriThuc[] {
+    const out: SanPhamTriThuc[] = []
+    const seen = new Set<string>()
+    for (const sp of [...(bai?.san_pham_snapshot ?? []), ...catalog]) {
+      const key = sp.id || sp.ten
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(sp)
+    }
+    return out
+  }
+
+  app.post('/api/truyen-thong/sandbox/binh-luan', async (req: FastifyRequest) => {
+    const body = (req.body ?? {}) as { baiId?: unknown; message?: unknown; senderName?: unknown; senderId?: unknown }
+    const message = typeof body.message === 'string' ? body.message.trim() : ''
+    if (!message || message.length > 500) throw new HttpError(400, 'Vui lòng nhập nội dung bình luận (1–500 ký tự)')
+
+    const svc = await bffToken()
+    const cauHinh = await docCauHinh(gw, svc, env)
+    let bai: BaiTruyenThongRow | null = null
+    if (typeof body.baiId === 'string' && body.baiId.trim()) {
+      const id = assertUuid(body.baiId)
+      const rows = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(id)}&limit=1`)
+      bai = rows?.[0] ?? null
+      if (!bai) throw new HttpError(404, 'Không tìm thấy bài truyền thông')
+    } else {
+      const rows = await gw<BaiTruyenThongRow[]>(svc, '/data/bai_truyen_thong?order=dang_luc.desc.nullslast,tao_luc.desc&limit=1').catch(() => [])
+      bai = rows?.[0] ?? null
+    }
+
+    const [nguon, quyChe] = await Promise.all([
+      docSanPhamTuEkg(gw, svc, bai?.nguon_slug || cauHinh.nguon_slug),
+      docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
+    ])
+    const sanPham = gopSanPham(bai, nguon.items)
+    const commentId = `sbx_cmt_${randomUUID().replace(/-/g, '').slice(0, 12)}`
+    const senderName = typeof body.senderName === 'string' && body.senderName.trim()
+      ? body.senderName.trim().slice(0, 80)
+      : 'Khách quan tâm'
+    const senderId = typeof body.senderId === 'string' && body.senderId.trim()
+      ? body.senderId.trim().slice(0, 80)
+      : `sbx_user_${req.user.username}`
+
+    const res = await xuLyBinhLuan(
+      {
+        bai,
+        cauHinh,
+        sanPham,
+        quyChe,
+        commentId,
+        senderId,
+        senderName,
+        message,
+        cheDo: 'sandbox',
+      },
+      { gw, svc, log: req.log },
+    )
+    return { baiId: bai?.id ?? null, commentId, ...res }
+  })
+
+  app.post('/api/truyen-thong/chat-thu', aiLimit, async (req: FastifyRequest) => {
+    const body = (req.body ?? {}) as { baiId?: unknown; message?: unknown; senderId?: unknown; senderName?: unknown }
+    const message = typeof body.message === 'string' ? body.message.trim() : ''
+    if (!message || message.length > 800) throw new HttpError(400, 'Vui lòng nhập tin nhắn cần thử (1–800 ký tự)')
+
+    const svc = await bffToken()
+    const cauHinh = await docCauHinh(gw, svc, env)
+    let bai: BaiTruyenThongRow | null = null
+    if (typeof body.baiId === 'string' && body.baiId.trim()) {
+      const id = assertUuid(body.baiId)
+      const rows = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(id)}&limit=1`)
+      bai = rows?.[0] ?? null
+    }
+    const [nguon, quyChe] = await Promise.all([
+      docSanPhamTuEkg(gw, svc, bai?.nguon_slug || cauHinh.nguon_slug),
+      docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
+    ])
+    const sanPham = gopSanPham(bai, nguon.items)
+    const senderId = typeof body.senderId === 'string' && body.senderId.trim()
+      ? body.senderId.trim().slice(0, 80)
+      : `sandbox_${req.user.username}`
+    const senderName = typeof body.senderName === 'string' && body.senderName.trim()
+      ? body.senderName.trim().slice(0, 80)
+      : 'Khách thử chat'
+
+    return xuLyTinNhanKhach(
+      {
+        bai,
+        cauHinh,
+        sanPham,
+        quyChe,
+        messageId: `sbx_msg_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        senderId,
+        senderName,
+        message,
+        nguonKenh: 'sandbox-chat',
+        cheDo: 'sandbox',
+      },
+      { gw, svc, chat: chatFn, startRequest: app.startRequest, log: req.log },
+    )
+  })
+
+  app.post('/api/truyen-thong/dong-bo', async (req: FastifyRequest) => {
+    const svc = await bffToken()
+    const cauHinh = await docCauHinh(gw, svc, env)
+    const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
+    const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''
+
+    if (cauHinh.che_do !== 'facebook' || !token || !pageId) {
+      return {
+        cheDo: 'sandbox' as const,
+        binhLuanMoi: 0,
+        tinNhanMoi: 0,
+        khachMoi: 0,
+        thongBao: 'Đang chạy ở chế độ Mô phỏng (Sandbox). Dùng nút Giả lập bình luận hoặc Thử chat với bot để kiểm thử tức thì.',
+      }
+    }
+
+    const [nguon, quyChe, posts, seenRows] = await Promise.all([
+      docSanPhamTuEkg(gw, svc, cauHinh.nguon_slug),
+      docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
+      gw<BaiTruyenThongRow[]>(svc, '/data/bai_truyen_thong?trang_thai=eq.da-dang&order=dang_luc.desc&limit=20').catch(() => []),
+      gw<Array<{ external_id: string | null }>>(svc, '/data/tuong_tac_fb?select=external_id&limit=2000').catch(() => []),
+    ])
+    const seen = new Set(seenRows.map((r) => r.external_id).filter(Boolean) as string[])
+    let binhLuanMoi = 0
+    let tinNhanMoi = 0
+    let khachMoi = 0
+
+    for (const bai of posts) {
+      if (!bai.fb_post_id || bai.fb_post_id.startsWith('sbx_')) continue
+      const comments = await layBinhLuanMoi(bai.fb_post_id, pageId, token, fetchFn).catch((err) => {
+        req.log.warn({ err, fbPostId: bai.fb_post_id }, 'truyen-thong: sync comments failed')
+        return []
+      })
+      const sanPham = gopSanPham(bai, nguon.items)
+      for (const c of comments) {
+        if (seen.has(c.id)) continue
+        seen.add(c.id)
+        await xuLyBinhLuan(
+          {
+            bai,
+            cauHinh,
+            sanPham,
+            quyChe,
+            commentId: c.id,
+            senderId: c.fromId,
+            senderName: c.fromName,
+            message: c.message,
+            cheDo: 'facebook',
+            token,
+            pageId,
+          },
+          { gw, svc, chat: chatFn, fetchFn, log: req.log },
+        )
+        binhLuanMoi++
+      }
+    }
+
+    const messages = await layHoiThoaiMessenger(pageId, token, fetchFn).catch((err) => {
+      req.log.warn({ err }, 'truyen-thong: sync messenger conversations failed')
+      return []
+    })
+    const latestPost = posts[0] ?? null
+    const allSanPham = gopSanPham(latestPost, nguon.items)
+    for (const m of messages) {
+      if (seen.has(m.id)) continue
+      seen.add(m.id)
+      const res = await xuLyTinNhanKhach(
+        {
+          bai: latestPost,
+          cauHinh,
+          sanPham: allSanPham,
+          quyChe,
+          messageId: m.id,
+          senderId: m.senderId,
+          senderName: m.senderName,
+          message: m.message,
+          nguonKenh: 'messenger',
+          cheDo: 'facebook',
+        },
+        { gw, svc, chat: chatFn, startRequest: app.startRequest, log: req.log },
+      )
+      await guiTinMessenger(pageId, m.senderId, res.traLoi, token, fetchFn).catch((err) => {
+        req.log.warn({ err, senderId: m.senderId }, 'truyen-thong: send messenger reply failed')
+      })
+      tinNhanMoi++
+      if (res.daTaoMoiLead) khachMoi++
+    }
+
+    return {
+      cheDo: 'facebook' as const,
+      binhLuanMoi,
+      tinNhanMoi,
+      khachMoi,
+      thongBao: `Đã đồng bộ ${binhLuanMoi} bình luận mới, ${tinNhanMoi} tin nhắn mới và mở ${khachMoi} hồ sơ khách hàng.`,
+    }
+  })
+
+  type WebhookPayload = {
+    entry?: Array<{
+      id?: string
+      changes?: Array<{
+        field?: string
+        value?: {
+          item?: string
+          verb?: string
+          post_id?: string
+          comment_id?: string
+          message?: string
+          from?: { id?: string; name?: string }
+        }
+      }>
+      messaging?: Array<{
+        sender?: { id?: string }
+        message?: { mid?: string; text?: string; is_echo?: boolean }
+      }>
+    }>
+  }
+
+  async function processWebhookPayload(payload: WebhookPayload, log: FastifyRequest['log']): Promise<void> {
+    const entries = Array.isArray(payload.entry) ? payload.entry : []
+    if (!entries.length) return
+    const svc = await bffToken()
+    const cauHinh = await docCauHinh(gw, svc, env)
+    const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
+    const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''
+    const [nguon, quyChe] = await Promise.all([
+      docSanPhamTuEkg(gw, svc, cauHinh.nguon_slug),
+      docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
+    ])
+
+    for (const entry of entries) {
+      for (const ch of entry.changes ?? []) {
+        const val = ch.value
+        if (ch.field !== 'feed' || val?.item !== 'comment' || val?.verb !== 'add') continue
+        const commentId = String(val.comment_id ?? '').trim()
+        const message = String(val.message ?? '').trim()
+        const fromId = String(val.from?.id ?? '').trim()
+        if (!commentId || !message || (pageId && fromId === pageId)) continue
+        const postId = String(val.post_id ?? '').trim()
+        const posts = postId
+          ? await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?fb_post_id=eq.${enc(postId)}&limit=1`).catch(() => [])
+          : []
+        const bai = posts[0] ?? null
+        await xuLyBinhLuan(
+          {
+            bai,
+            cauHinh,
+            sanPham: gopSanPham(bai, nguon.items),
+            quyChe,
+            commentId,
+            senderId: fromId || `fb_${commentId}`,
+            senderName: String(val.from?.name ?? 'Khách Facebook'),
+            message,
+            cheDo: cauHinh.che_do,
+            token,
+            pageId,
+          },
+          { gw, svc, chat: chatFn, fetchFn, log },
+        )
+      }
+
+      for (const ev of entry.messaging ?? []) {
+        const senderId = String(ev.sender?.id ?? '').trim()
+        const text = String(ev.message?.text ?? '').trim()
+        if (!senderId || !text || ev.message?.is_echo || (pageId && senderId === pageId)) continue
+        const latestPosts = await gw<BaiTruyenThongRow[]>(
+          svc,
+          '/data/bai_truyen_thong?trang_thai=eq.da-dang&order=dang_luc.desc&limit=1',
+        ).catch(() => [])
+        const bai = latestPosts[0] ?? null
+        const res = await xuLyTinNhanKhach(
+          {
+            bai,
+            cauHinh,
+            sanPham: gopSanPham(bai, nguon.items),
+            quyChe,
+            messageId: ev.message?.mid,
+            senderId,
+            senderName: 'Khách Messenger',
+            message: text,
+            nguonKenh: 'messenger',
+            cheDo: cauHinh.che_do,
+          },
+          { gw, svc, chat: chatFn, startRequest: app.startRequest, log },
+        )
+        if (cauHinh.che_do === 'facebook' && token && pageId) {
+          await guiTinMessenger(pageId, senderId, res.traLoi, token, fetchFn).catch((err) => {
+            log.warn({ err, senderId }, 'truyen-thong: webhook messenger reply failed')
+          })
+        }
+      }
+    }
+  }
+
   // Meta Webhook (outside /api/* so Keycloak JWT is not required; authenticated via verify_token + HMAC sha256).
   app.register(async function facebookWebhookScope(scope) {
     scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (req, body, done) => {
@@ -617,9 +914,14 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       if (!verifyMetaSignature(rawBody, sig, secret)) {
         throw new HttpError(401, 'Chữ ký X-Hub-Signature-256 không hợp lệ')
       }
-      const payload = (req.body ?? {}) as { entry?: Array<{ id?: string; changes?: unknown[]; messaging?: unknown[] }> }
+      const payload = (req.body ?? {}) as WebhookPayload
       const entryCount = Array.isArray(payload.entry) ? payload.entry.length : 0
       req.log.info({ entryCount }, 'facebook webhook verified')
+      if (entryCount > 0) {
+        void processWebhookPayload(payload, req.log).catch((err) => {
+          req.log.error({ err }, 'facebook webhook processing failed')
+        })
+      }
       return { ok: true, received: entryCount }
     })
   })

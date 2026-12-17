@@ -42,9 +42,17 @@ export type KiemSoatLoi = {
   nguon?: string
 }
 
+export type KiemSoatTrangThai = 'hop-le' | 'canh-bao' | 'chan'
+
 export type KiemSoatResult = {
-  trangThai: 'hop-le' | 'canh-bao' | 'chan'
+  trangThai: KiemSoatTrangThai
   loi: KiemSoatLoi[]
+}
+
+export type QuyCheDieu = {
+  ref: string
+  tieuDe: string
+  noiDung: string
 }
 
 export type BaiKiemSoatBundle = {
@@ -112,6 +120,7 @@ export type KhachTuKenhRow = {
 }
 
 export type SseBuocMa = 'ekg' | 'quy-che' | 'viet-bai' | 've-anh' | 'kiem-soat' | 'trinh-duyet'
+export type BuocAgentMa = SseBuocMa
 
 export type SseBuocEvent = {
   ma: SseBuocMa
