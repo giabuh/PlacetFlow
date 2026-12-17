@@ -151,6 +151,16 @@ watch(inject(RELOAD)!, () => load())
           </section>
         </div>
         <p v-if="passkeyAt(record.body?.xacThuc)" class="mt-4 text-body font-medium text-green">Đã xác nhận bằng passkey lúc {{ dateTime(passkeyAt(record.body.xacThuc)) }}</p>
+        <div v-if="record.body?.truyenThong" class="mt-3 grid gap-2 rounded-button border border-ash bg-paper-soft p-3 text-small sm:grid-cols-2">
+          <p><span class="text-fog">Phương án duyệt:</span> <strong class="text-charcoal">Phương án {{ (record.body.truyenThong as Record<string, unknown>).phuongAnChon || 'A' }}</strong></p>
+          <p><span class="text-fog">Chế độ đăng:</span> <strong class="text-charcoal">{{ (record.body.truyenThong as Record<string, unknown>).cheDo === 'facebook' ? 'Facebook thật' : 'Sandbox' }}</strong></p>
+          <p v-if="(record.body.truyenThong as Record<string, unknown>).noiDungSha256" class="sm:col-span-2">
+            <span class="text-fog">SHA-256 nội dung:</span> <span class="font-mono text-micro break-all text-charcoal">{{ (record.body.truyenThong as Record<string, unknown>).noiDungSha256 }}</span>
+          </p>
+          <p v-if="(record.body.truyenThong as Record<string, unknown>).posterSha256" class="sm:col-span-2">
+            <span class="text-fog">SHA-256 poster:</span> <span class="font-mono text-micro break-all text-charcoal">{{ (record.body.truyenThong as Record<string, unknown>).posterSha256 }}</span>
+          </p>
+        </div>
         <ul v-if="deviceLines(record.body?.thietBi).length" class="mt-3 flex flex-col gap-1.5 text-body">
           <li v-for="l in deviceLines(record.body.thietBi)" :key="l.id"><span class="font-mono text-small text-fog">{{ l.id }}</span> · {{ l.text }}</li>
         </ul>

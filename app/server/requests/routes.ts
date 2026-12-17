@@ -294,7 +294,9 @@ app.get('/api/requests/:pid/timeline', async (req): Promise<RequestTimelineRespo
     gw<{ data: FlowableHistoricVarItem[] }>(svc, `/workflow/history/historic-variable-instances?processInstanceId=${pid}&size=1000`),
   ])
   const v = Object.fromEntries(vars.data.map((x) => [x.variable.name, x.variable.value]))
-  if (v.initiator !== req.user.username) throw new HttpError(403, `Bạn không có quyền xem ${t(terms, 'hoSo')} này`)
+  const canViewMarketingTimeline = keyOf(hist.processDefinitionId) === 'duyet-truyen-thong'
+    && req.user.roles.some((r) => r === 'ban-giam-doc' || r === 'quan-tri-he-thong' || r === 'quan-tri-quy-trinh' || r.startsWith('tp-') || r.startsWith('truong-'))
+  if (v.initiator !== req.user.username && !canViewMarketingTimeline) throw new HttpError(403, `Bạn không có quyền xem ${t(terms, 'hoSo')} này`)
   const done = Boolean(hist.endTime)
   const [task, doc, tickets] = await Promise.all([
     done ? null : gw<{ data: FlowableTask[] }>(svc, `/workflow/runtime/tasks?processInstanceId=${pid}`).then((r) => r.data[0] ?? null),

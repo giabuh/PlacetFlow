@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- AI Marketing Studio: 3 focused tabs (Soạn bài AI 2-col studio, Bài đăng & Khách, Thử chat Bot EKG)
-     matching PlacetFlow's Cobalt Slate visual language with Lucide SVG icons and concise copy. -->
+     matching PlacetFlow's Cobalt Slate visual language with Lucide SVG icons, clear EKG grounding, and zero horizontal overflow. -->
 <script setup lang="ts">
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, stream } from '../../core/api.ts'
@@ -42,7 +42,9 @@ const reload = inject(RELOAD, null)
 const navigate = inject(NAVIGATE)!
 
 type StudioTab = 'studio' | 'posts' | 'bot'
+type StatusFilter = 'all' | 'da-dang' | 'cho-duyet' | 'nhap'
 const activeTab = ref<StudioTab>('studio')
+const statusFilter = ref<StatusFilter>('all')
 
 const cfgData = ref<CauHinhResponse | null>(null)
 const posts = ref<BaiTruyenThongItem[]>([])
@@ -54,6 +56,7 @@ const streamError = ref('')
 const draftPost = ref<BaiTruyenThongRow | null>(null)
 const selectedVariant = ref<PhuongAnKey>('A')
 const draftPosterUrl = ref('')
+const thumbUrls = ref<Record<string, string>>({})
 const submitting = ref(false)
 const syncing = ref(false)
 const simBusyId = ref('')
@@ -85,7 +88,13 @@ const timeline = computed(() => buildTimelineSteps(streamEvents.value))
 const activeCheck = computed(() => (selectedVariant.value === 'B' ? draftPost.value?.kiem_soat?.B : draftPost.value?.kiem_soat?.A))
 const activeText = computed(() => (selectedVariant.value === 'B' ? draftPost.value?.ban_b ?? '' : draftPost.value?.ban_a ?? ''))
 const pageName = computed(() => cfgData.value?.cauHinh.page_name || 'Fanpage chính thức')
-const chatSampleTen = computed(() => cfgData.value?.nguon.items[0]?.ten || 'dịch vụ nổi bật')
+const isLiveFb = computed(() => cfgData.value?.cauHinh.che_do === 'facebook')
+const selectedItems = computed(() => (cfgData.value?.nguon.items ?? []).filter((it) => selectedIds.value.includes(it.id)))
+const chatSampleTen = computed(() => selectedItems.value[0]?.ten || cfgData.value?.nguon.items[0]?.ten || 'dịch vụ nổi bật')
+
+const filteredPosts = computed(() => (
+  statusFilter.value === 'all' ? posts.value : posts.value.filter((p) => p.trang_thai === statusFilter.value)
+))
 
 const shortPresetLabel = (text: string, idx: number): string => {
   const clean = text.replace(/^Viết bài\s+/i, '').trim()
@@ -123,6 +132,13 @@ function revokePoster() {
   draftPosterUrl.value = ''
 }
 
+function revokeThumbs() {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    for (const url of Object.values(thumbUrls.value)) URL.revokeObjectURL(url)
+  }
+  thumbUrls.value = {}
+}
+
 async function loadDraftPoster(baiId: string) {
   revokePoster()
   try {
@@ -133,6 +149,17 @@ async function loadDraftPoster(baiId: string) {
   } catch {
     draftPosterUrl.value = ''
   }
+}
+
+async function loadListThumbs(list: BaiTruyenThongItem[]) {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return
+  const targets = list.filter((p) => p.poster_key && !thumbUrls.value[p.id]).slice(0, 8)
+  await Promise.all(targets.map(async (p) => {
+    try {
+      const blob = await api<Blob>(`/truyen-thong/bai/${encodeURIComponent(p.id)}/anh`, { raw: true })
+      if (blob) thumbUrls.value = { ...thumbUrls.value, [p.id]: URL.createObjectURL(blob) }
+    } catch { /* keep icon fallback */ }
+  }))
 }
 
 async function loadAll() {
@@ -154,9 +181,14 @@ async function loadAll() {
     selectedVariant.value = list[0].phuong_an_chon === 'B' ? 'B' : 'A'
     if (list[0].poster_key) void loadDraftPoster(list[0].id)
   }
+  if (activeTab.value === 'posts') void loadListThumbs(list)
 }
 
 const refreshData = () => run('Đang tải dữ liệu truyền thông…', loadAll)
+
+watch(activeTab, (tab) => {
+  if (tab === 'posts' && posts.value.length) void loadListThumbs(posts.value)
+})
 
 function toggleItem(id: string) {
   if (selectedIds.value.includes(id)) {
@@ -166,6 +198,15 @@ function toggleItem(id: string) {
   }
 }
 
+function fillBriefFromSelection() {
+  const picked = selectedItems.value
+  if (!picked.length) return
+  const names = picked.map((i) => i.ten).join(' và ')
+  const promo = picked[0].uuDai ? ` kèm ưu đãi ${picked[0].uuDai}` : ''
+  const loc = picked[0].chiNhanh ? ` tại ${picked[0].chiNhanh}` : ''
+  brief.value = `Viết bài giới thiệu ${names}${promo}${loc}, mời khách bình luận hoặc nhắn tin tư vấn`
+}
+
 function usePreset(text: string) {
   brief.value = text
 }
@@ -173,7 +214,8 @@ function usePreset(text: string) {
 async function quickStartDemo() {
   const first = cfgData.value?.cauHinh.brief_mau?.[0]
   if (first) brief.value = first
-  else if (!brief.value.trim()) brief.value = `Giới thiệu ${chatSampleTen.value} kèm ưu đãi tháng này`
+  else fillBriefFromSelection()
+  if (!brief.value.trim()) brief.value = `Giới thiệu ${chatSampleTen.value} kèm ưu đãi tháng này`
   await generatePost()
 }
 
@@ -325,12 +367,13 @@ if (reload) watch(reload, refreshData)
 onBeforeUnmount(() => {
   streamCtrl?.abort()
   revokePoster()
+  revokeThumbs()
 })
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- Top Studio Bar: Segmented Tabs + Channel Status -->
+    <!-- Top Studio Bar: Segmented Tabs + Real AI/Channel Status -->
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div role="tablist" aria-label="Không gian Truyền thông AI"
         class="inline-flex flex-wrap items-center gap-1 rounded-card border border-ash bg-paper p-1">
@@ -360,15 +403,23 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-if="cfgData" class="flex flex-wrap items-center gap-2">
-        <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-2.5 py-1 text-micro font-medium text-steel">
-          <TruyenThongIcon name="database" size="xs" class="text-blue" />
-          <span class="tabular-nums">{{ cfgData.nguon.items.length }} mục EKG</span>
+        <span class="inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-micro font-medium"
+          :class="cfgData.coGeminiKey ? 'border-green-tint bg-green-tint text-green' : 'border-ash bg-canvas text-fog'"
+          :title="cfgData.coGeminiKey ? 'Đang dùng Gemini AI soạn bài & vẽ ảnh poster' : 'Thêm GEMINI_API_KEY vào .env để AI viết bài & vẽ poster thật'">
+          <TruyenThongIcon name="sparkles" size="xs" />
+          <span>{{ cfgData.coGeminiKey ? 'Gemini AI' : 'Mẫu dự phòng' }}</span>
         </span>
-        <span class="inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-micro font-semibold"
-          :class="cfgData.cauHinh.che_do === 'facebook' ? 'border-green-tint bg-green-tint text-green' : 'border-amber-tint bg-amber-tint text-amber'">
-          <TruyenThongIcon :name="cfgData.cauHinh.che_do === 'facebook' ? 'globe' : 'flask'" size="xs" />
-          <span>{{ cfgData.cauHinh.che_do === 'facebook' ? 'Facebook thật' : 'Sandbox' }}</span>
-        </span>
+        <component :is="cfgData.coQuyenCauHinh ? 'button' : 'span'" :type="cfgData.coQuyenCauHinh ? 'button' : undefined"
+          class="inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-micro font-semibold transition"
+          :class="[
+            isLiveFb ? 'border-green-tint bg-green-tint text-green' : 'border-amber-tint bg-amber-tint text-amber',
+            cfgData.coQuyenCauHinh && 'cursor-pointer hover:opacity-85',
+          ]"
+          :title="cfgData.coQuyenCauHinh ? 'Mở Cài đặt để chuyển chế độ Facebook / Sandbox' : undefined"
+          @click="cfgData.coQuyenCauHinh && navigate('settings')">
+          <TruyenThongIcon :name="isLiveFb ? 'globe' : 'flask'" size="xs" />
+          <span>{{ isLiveFb ? 'Facebook thật' : 'Sandbox' }}</span>
+        </component>
       </div>
     </div>
 
@@ -376,17 +427,17 @@ onBeforeUnmount(() => {
 
     <!-- TAB 1: 2-Column AI Studio Workbench -->
     <div v-show="activeTab === 'studio'" class="grid items-start gap-4 lg:grid-cols-12">
-      <!-- Left column: Brief composer + EKG picker + Compact 6-step Agent Stepper -->
+      <!-- Left column: Brief composer + Interactive EKG Grounding + Compact 6-step Agent Stepper -->
       <div class="flex flex-col gap-4 lg:col-span-5">
         <section class="flex flex-col gap-3.5 p-4" :class="card">
-          <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="flex size-8 items-center justify-center rounded-button bg-blue-tint text-blue">
-                <TruyenThongIcon name="wand" size="sm" />
-              </span>
+          <div class="flex items-center gap-2">
+            <span class="flex size-8 items-center justify-center rounded-button bg-blue-tint text-blue">
+              <TruyenThongIcon name="wand" size="sm" />
+            </span>
+            <div>
               <h2 class="text-title font-semibold text-charcoal">Yêu cầu bài viết</h2>
+              <p class="text-micro text-fog">Chọn mục EKG bên dưới để AI bám đúng giá &amp; ưu đãi</p>
             </div>
-            <span class="text-micro text-fog">EKG + Quy chế</span>
           </div>
 
           <div class="flex gap-2">
@@ -410,23 +461,57 @@ onBeforeUnmount(() => {
             </button>
           </div>
 
+          <!-- Interactive EKG catalog selector with visible details & 1-click brief fill -->
           <div v-if="cfgData?.nguon.items.length" class="flex flex-col gap-2 border-t border-ash pt-3">
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex items-center gap-1.5 text-micro font-semibold text-steel">
                 <TruyenThongIcon name="database" size="xs" class="text-blue" />
-                <span>Đối chiếu giá từ EKG</span>
+                <span>Dữ liệu EKG bám sát ({{ selectedIds.length }}/{{ cfgData.nguon.items.length }})</span>
               </span>
-              <span class="text-micro text-fog tabular-nums">Đã chọn {{ selectedIds.length }}</span>
-            </div>
-            <div class="grid gap-1.5 sm:grid-cols-2">
-              <button v-for="item in cfgData.nguon.items" :key="item.id" type="button" :disabled="running || !!busy"
-                class="flex cursor-pointer items-center justify-between gap-2 rounded-button border px-2.5 py-2 text-left transition"
-                :class="selectedIds.includes(item.id) ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-charcoal hover:bg-paper-soft'"
-                @click="toggleItem(item.id)">
-                <span class="truncate text-small font-medium">{{ item.ten }}</span>
-                <span v-if="item.giaHienThi" class="shrink-0 text-micro font-semibold tabular-nums"
-                  :class="selectedIds.includes(item.id) ? 'text-blue-deep' : 'text-fog'">{{ item.giaHienThi }}</span>
+              <button v-if="selectedItems.length" type="button" :disabled="running || !!busy"
+                class="cursor-pointer text-micro font-semibold text-blue hover:underline disabled:opacity-50"
+                @click="fillBriefFromSelection">
+                Điền brief theo mục chọn
               </button>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <button v-for="item in cfgData.nguon.items" :key="item.id" type="button" :disabled="running || !!busy"
+                class="flex cursor-pointer items-start gap-2.5 rounded-button border px-3 py-2 text-left transition"
+                :class="selectedIds.includes(item.id) ? 'border-blue bg-blue-tint' : 'border-ash bg-canvas hover:bg-paper-soft'"
+                @click="toggleItem(item.id)">
+                <span class="mt-0.5 flex size-4.5 shrink-0 items-center justify-center rounded-input border transition"
+                  :class="selectedIds.includes(item.id) ? 'border-blue bg-blue text-canvas' : 'border-smoke bg-canvas text-transparent'">
+                  <TruyenThongIcon name="check" size="xs" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <span class="text-small font-semibold" :class="selectedIds.includes(item.id) ? 'text-blue-deep' : 'text-charcoal'">
+                      {{ item.ten }}
+                    </span>
+                    <span v-if="item.giaHienThi" class="shrink-0 text-small font-bold tabular-nums"
+                      :class="selectedIds.includes(item.id) ? 'text-blue-deep' : 'text-steel'">
+                      {{ item.giaHienThi }}
+                    </span>
+                  </div>
+                  <p v-if="item.uuDai || item.chiNhanh" class="mt-0.5 text-micro text-fog">
+                    {{ [item.uuDai, item.chiNhanh].filter(Boolean).join(' · ') }}
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            <!-- Selected EKG truth summary so user sees immediately what AI will lock onto -->
+            <div v-if="selectedItems.length" class="rounded-button border border-ash bg-paper-soft px-3 py-2 text-micro text-steel">
+              <p class="font-semibold text-charcoal">Số liệu đã khóa đối chiếu:</p>
+              <ul class="mt-1 flex flex-col gap-0.5">
+                <li v-for="it in selectedItems" :key="it.id">
+                  <strong>{{ it.ten }}</strong>
+                  <template v-if="it.giaHienThi"> · {{ it.giaHienThi }}</template>
+                  <template v-if="it.hotline"> · Hotline {{ it.hotline }}</template>
+                  <template v-if="it.moTa"> · {{ it.moTa }}</template>
+                </li>
+              </ul>
             </div>
           </div>
         </section>
@@ -522,7 +607,7 @@ onBeforeUnmount(() => {
               <figcaption class="flex items-center justify-between border-t border-ash px-4 py-1.5 text-micro text-fog">
                 <span class="inline-flex items-center gap-1.5">
                   <TruyenThongIcon name="image" size="xs" />
-                  <span>{{ draftPost.poster_nguon === 'ai' ? 'Image AI' : 'Banner thương hiệu (SVG → PNG)' }}</span>
+                  <span>{{ draftPost.poster_nguon === 'ai' ? 'Ảnh vẽ bởi Gemini Image AI' : 'Banner dự phòng (SVG → PNG)' }}</span>
                 </span>
                 <span v-if="draftPost.poster_sha256" class="font-mono">SHA {{ draftPost.poster_sha256.slice(0, 8) }}</span>
               </figcaption>
@@ -546,7 +631,7 @@ onBeforeUnmount(() => {
               <UiButton v-if="draftPost.process_instance_id" size="sm" variant="link"
                 @click="navigate('track', { id: draftPost.process_instance_id })">
                 <span class="inline-flex items-center gap-1">
-                  <span>Theo dõi {{ t('hoSo') }}</span>
+                  <span>Xem tiến độ</span>
                   <TruyenThongIcon name="arrow-right" size="xs" />
                 </span>
               </UiButton>
@@ -568,10 +653,10 @@ onBeforeUnmount(() => {
           </span>
           <div class="flex flex-col gap-1">
             <p class="text-title font-semibold text-charcoal">Bản xem trước Facebook trực tiếp</p>
-            <p class="text-small text-fog">Nhập 1 dòng yêu cầu bên trái để AI viết 2 phương án A/B và vẽ poster.</p>
+            <p class="text-small text-fog">Chọn mục EKG và nhập 1 dòng yêu cầu bên trái để AI soạn bài và vẽ poster.</p>
           </div>
-          <UiButton v-if="cfgData?.cauHinh.brief_mau?.length" size="sm" variant="primary" :disabled="running || !!busy"
-            @click="quickStartDemo">
+          <UiButton v-if="cfgData?.cauHinh.brief_mau?.length || selectedItems.length" size="sm" variant="primary"
+            :disabled="running || !!busy" @click="quickStartDemo">
             <span class="inline-flex items-center gap-1.5">
               <TruyenThongIcon name="wand" size="sm" />
               <span>Chạy thử mẫu nhanh</span>
@@ -581,7 +666,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <!-- TAB 2: Published Posts, Interactions & Lead Tracking -->
+    <!-- TAB 2: Published Posts, Interactions & Lead Tracking (Zero horizontal overflow) -->
     <div v-show="activeTab === 'posts'" class="flex flex-col gap-4">
       <div class="grid gap-3 sm:grid-cols-3">
         <UiStatCard label="Bài đã duyệt đăng" :value="publishedCount" tone="green" icon="check" />
@@ -590,16 +675,34 @@ onBeforeUnmount(() => {
       </div>
 
       <section class="flex flex-col gap-3.5 p-4" :class="card">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-title font-semibold text-charcoal">Danh sách bài &amp; Tương tác</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button v-for="f in ([
+              { id: 'all', label: 'Tất cả' },
+              { id: 'da-dang', label: 'Đã đăng' },
+              { id: 'cho-duyet', label: 'Chờ duyệt' },
+              { id: 'nhap', label: 'Bản thảo' },
+            ] as const)" :key="f.id" type="button"
+              class="cursor-pointer rounded-pill border px-2.5 py-1 text-micro font-semibold transition"
+              :class="statusFilter === f.id ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
+              @click="statusFilter = f.id">
+              {{ f.label }}
+            </button>
+          </div>
+
           <div class="flex flex-wrap items-center gap-2">
-            <UiButton id="tt-sync-now" size="sm" variant="primary" :disabled="syncing || !!busy" @click="syncNow">
+            <UiButton v-if="isLiveFb" id="tt-sync-now" size="sm" variant="primary" :disabled="syncing || !!busy" @click="syncNow">
               <span class="inline-flex items-center gap-1.5">
                 <TruyenThongIcon name="refresh-cw" size="sm" :class="syncing ? 'animate-spin' : ''" />
-                <span>{{ syncing ? 'Đang đồng bộ…' : 'Đồng bộ ngay' }}</span>
+                <span>{{ syncing ? 'Đang đồng bộ…' : 'Đồng bộ Facebook' }}</span>
               </span>
             </UiButton>
-            <UiButton size="sm" :disabled="!!busy" @click="refreshData">Làm mới</UiButton>
+            <UiButton v-else-if="cfgData?.coQuyenCauHinh" size="sm" @click="navigate('settings')">
+              <span class="inline-flex items-center gap-1.5">
+                <TruyenThongIcon name="globe" size="xs" />
+                <span>Kết nối Facebook thật</span>
+              </span>
+            </UiButton>
           </div>
         </div>
 
@@ -630,83 +733,72 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <p v-if="!posts.length" class="py-8 text-center text-small text-fog">
-          Chưa có bài truyền thông nào. Chuyển sang tab Soạn bài AI để tạo bài đầu tiên.
+        <p v-if="!filteredPosts.length" class="py-8 text-center text-small text-fog">
+          Chưa có bài viết nào trong mục này.
         </p>
-        <div v-else class="overflow-x-auto">
-          <table class="w-full border-collapse text-small">
-            <thead>
-              <tr class="border-b border-ash text-left text-micro font-semibold text-fog">
-                <th scope="col" class="pb-2 pr-3">Bài đăng</th>
-                <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Trạng thái</th>
-                <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Tương tác</th>
-                <th scope="col" class="px-2.5 pb-2 whitespace-nowrap">Thời điểm</th>
-                <th scope="col" class="pb-2 pl-2.5 text-right whitespace-nowrap">Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="post in posts" :key="post.id" class="border-b border-ash transition hover:bg-row-hover last:border-b-0">
-                <td class="py-2.5 pr-3">
-                  <div class="flex items-center gap-2.5">
-                    <span class="flex size-9 shrink-0 items-center justify-center rounded-button bg-paper text-fog">
-                      <TruyenThongIcon :name="post.poster_key ? 'image' : 'file-check'" size="sm" />
-                    </span>
-                    <div class="min-w-0">
-                      <p class="max-w-md truncate font-medium text-charcoal" :title="post.brief">{{ post.brief }}</p>
-                      <div class="mt-0.5 flex flex-wrap items-center gap-2 text-micro text-fog">
-                        <span>Bản {{ post.phuong_an_chon }}</span>
-                        <a v-if="post.hop_den_seq" :href="routeOf('hopDenChiTiet', { seq: post.hop_den_seq })"
-                          class="inline-flex items-center gap-1 font-medium text-blue hover:underline">
-                          <TruyenThongIcon name="shield-check" size="xs" />
-                          <span>Hộp đen #{{ post.hop_den_seq }}</span>
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td class="px-2.5 py-2.5 whitespace-nowrap">
+
+        <!-- Responsive zero-overflow post rows with real poster thumbnails -->
+        <ul v-else class="flex flex-col divide-y divide-ash">
+          <li v-for="post in filteredPosts" :key="post.id"
+            class="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1">
+            <div class="flex min-w-0 flex-1 items-center gap-3">
+              <img v-if="thumbUrls[post.id]" :src="thumbUrls[post.id]" :alt="post.brief"
+                class="size-11 shrink-0 rounded-button border border-ash object-cover" />
+              <span v-else class="flex size-11 shrink-0 items-center justify-center rounded-button border border-ash bg-paper-soft text-fog">
+                <TruyenThongIcon :name="post.poster_key ? 'image' : 'file-check'" size="sm" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-body font-medium text-charcoal" :title="post.brief">{{ post.brief }}</p>
+                <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-micro text-fog">
                   <UiBadge :tone="postStatusBadge(post.trang_thai).tone">{{ postStatusBadge(post.trang_thai).label }}</UiBadge>
-                </td>
-                <td class="px-2.5 py-2.5 whitespace-nowrap tabular-nums">
-                  <div class="inline-flex items-center gap-3 text-small text-steel">
-                    <span class="inline-flex items-center gap-1" title="Bình luận">
-                      <TruyenThongIcon name="message-circle" size="xs" class="text-fog" />{{ post.soBinhLuan }}
-                    </span>
-                    <span class="inline-flex items-center gap-1" title="Tin nhắn">
-                      <TruyenThongIcon name="messages-square" size="xs" class="text-fog" />{{ post.soTinNhan }}
-                    </span>
-                    <span class="inline-flex items-center gap-1 font-semibold text-blue-deep" title="Khách tạo mới">
-                      <TruyenThongIcon name="user-plus" size="xs" />{{ post.soKhach }}
-                    </span>
-                  </div>
-                </td>
-                <td class="px-2.5 py-2.5 whitespace-nowrap text-micro text-fog tabular-nums">
-                  {{ dateTime(post.dang_luc || post.tao_luc) }}
-                </td>
-                <td class="py-2.5 pl-2.5 whitespace-nowrap">
-                  <div class="flex items-center justify-end gap-1.5">
-                    <UiButton size="sm" variant="link" @click="openDraft(post)">
-                      <span class="inline-flex items-center gap-1"><TruyenThongIcon name="eye" size="xs" />Xem</span>
-                    </UiButton>
-                    <UiButton v-if="post.trang_thai === 'nhap'" size="sm" :disabled="submitting || !!busy"
-                      @click="submitForApproval(post.id, post.phuong_an_chon)">
-                      <span class="inline-flex items-center gap-1"><TruyenThongIcon name="send" size="xs" />Gửi duyệt</span>
-                    </UiButton>
-                    <UiButton v-if="post.trang_thai === 'da-dang'" size="sm" :disabled="simBusyId === post.id || !!busy"
-                      @click="simulateComment(post)">
-                      <span class="inline-flex items-center gap-1">
-                        <TruyenThongIcon name="message-circle" size="xs" />
-                        <span>{{ simBusyId === post.id ? 'Đang chạy…' : 'Giả lập bình luận' }}</span>
-                      </span>
-                    </UiButton>
-                    <UiButton v-if="post.process_instance_id" size="sm" variant="link"
-                      @click="navigate('track', { id: post.process_instance_id })">{{ T('hoSo') }}</UiButton>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                  <span>Bản {{ post.phuong_an_chon }}</span>
+                  <span class="tabular-nums">{{ dateTime(post.dang_luc || post.tao_luc) }}</span>
+                  <a v-if="post.hop_den_seq" :href="routeOf('hopDenChiTiet', { seq: post.hop_den_seq })"
+                    class="inline-flex items-center gap-1 font-semibold text-blue hover:underline">
+                    <TruyenThongIcon name="shield-check" size="xs" />
+                    <span>Hộp đen #{{ post.hop_den_seq }}</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap items-center gap-3">
+              <div class="inline-flex items-center gap-2.5 text-small tabular-nums text-steel">
+                <span class="inline-flex items-center gap-1" title="Bình luận">
+                  <TruyenThongIcon name="message-circle" size="xs" class="text-fog" />{{ post.soBinhLuan }}
+                </span>
+                <span class="inline-flex items-center gap-1" title="Tin nhắn Messenger">
+                  <TruyenThongIcon name="messages-square" size="xs" class="text-fog" />{{ post.soTinNhan }}
+                </span>
+                <span class="inline-flex items-center gap-1 font-semibold text-blue-deep" title="Khách tạo mới">
+                  <TruyenThongIcon name="user-plus" size="xs" />{{ post.soKhach }}
+                </span>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <UiButton size="sm" @click="openDraft(post)">
+                  <span class="inline-flex items-center gap-1"><TruyenThongIcon name="eye" size="xs" />Xem</span>
+                </UiButton>
+                <UiButton v-if="post.trang_thai === 'nhap'" size="sm" variant="primary" :disabled="submitting || !!busy"
+                  @click="submitForApproval(post.id, post.phuong_an_chon)">
+                  <span class="inline-flex items-center gap-1"><TruyenThongIcon name="send" size="xs" />Gửi duyệt</span>
+                </UiButton>
+                <UiButton v-if="post.trang_thai === 'da-dang' && !isLiveFb" size="sm" :disabled="simBusyId === post.id || !!busy"
+                  title="Thử kịch bản khách bình luận hỏi giá (ẩn giá công khai + nhắn riêng EKG)"
+                  @click="simulateComment(post)">
+                  <span class="inline-flex items-center gap-1">
+                    <TruyenThongIcon name="message-circle" size="xs" />
+                    <span>{{ simBusyId === post.id ? 'Đang thử…' : 'Thử bình luận' }}</span>
+                  </span>
+                </UiButton>
+                <UiButton v-if="post.process_instance_id" size="sm" variant="link"
+                  @click="navigate('track', { id: post.process_instance_id })">
+                  Tiến độ
+                </UiButton>
+              </div>
+            </div>
+          </li>
+        </ul>
       </section>
     </div>
 
@@ -719,7 +811,10 @@ onBeforeUnmount(() => {
             <span class="flex size-8 items-center justify-center rounded-button bg-blue-tint text-blue">
               <TruyenThongIcon name="bot" size="sm" />
             </span>
-            <h2 class="text-title font-semibold text-charcoal">Kịch bản thử Bot</h2>
+            <div>
+              <h2 class="text-title font-semibold text-charcoal">Giả lập khách nhắn tin</h2>
+              <p class="text-micro text-fog">Thử hỏi giá hoặc gửi SĐT để xem bot tự mở {{ t('hoSo') }}</p>
+            </div>
           </div>
 
           <div v-if="posts.length" class="flex flex-col gap-1">
@@ -762,7 +857,7 @@ onBeforeUnmount(() => {
             <UiButton size="sm" variant="primary" @click="navigate('tasks')">Mở {{ T('hopViec') }}</UiButton>
             <UiButton v-if="latestLead.lead.process_instance_id" size="sm"
               @click="navigate('track', { id: latestLead.lead.process_instance_id })">
-              Xem {{ t('hoSo') }}
+              Xem tiến độ
             </UiButton>
           </div>
         </section>

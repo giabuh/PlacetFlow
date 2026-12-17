@@ -45,6 +45,7 @@ export type CauHinhResponse = {
   nguon: { slug: string; daXacNhanEkg: boolean; items: SanPhamTriThuc[] }
   quyChe: QuyCheDieu[]
   coTokenFacebook: boolean
+  coGeminiKey?: boolean
   coQuyenCauHinh: boolean
 }
 

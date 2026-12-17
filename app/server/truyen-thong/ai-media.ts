@@ -48,45 +48,98 @@ export type SinhBaiOutput = {
   tieuDeNgan: string
 }
 
+export async function callGeminiText(
+  system: string,
+  user: string,
+  opts: {
+    env?: NodeJS.ProcessEnv
+    fetch?: typeof fetch
+    json?: boolean
+    temperature?: number
+    timeoutMs?: number
+  } = {},
+): Promise<string | null> {
+  const env = opts.env ?? process.env
+  const apiKey = env.GEMINI_API_KEY?.trim()
+  if (!apiKey) return null
+  const fetchFn = opts.fetch ?? fetch
+  const model = (env.GEMINI_TEXT_MODEL || 'gemini-2.5-flash').trim()
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+  const generationConfig: Record<string, unknown> = {
+    temperature: opts.temperature ?? 0.65,
+  }
+  if (opts.json) generationConfig.responseMimeType = 'application/json'
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: user }] }],
+      generationConfig,
+    }),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
+  })
+  if (!res.ok) throw new Error(`Gemini Text HTTP ${res.status}`)
+  const data = await res.json() as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+  }
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? ''
+  if (!text) throw new Error('Gemini Text returned empty output')
+  return text
+}
+
 export function taoBanAbDuPhong(input: SinhBaiInput): SinhBaiOutput {
   const main = input.sanPham[0]
   const ten = main?.ten || input.brief.slice(0, 60)
-  const gia = main?.giaHienThi ? `Mức giá niêm yết: ${main.giaHienThi}.` : ''
-  const uuDai = main?.uuDai ? `Ưu đãi hiện hành: ${main.uuDai}.` : ''
-  const chiNhanh = main?.chiNhanh ? `Địa điểm áp dụng: ${main.chiNhanh}.` : ''
-  const hotline = main?.hotline ? `Hotline hỗ trợ: ${main.hotline}.` : ''
+  const gia = main?.giaHienThi ? `• Mức giá niêm yết chính thức: ${main.giaHienThi}` : ''
+  const uuDai = main?.uuDai ? `• Ưu đãi hiện hành: ${main.uuDai}` : ''
+  const chiNhanh = main?.chiNhanh ? `• Khu vực áp dụng: ${main.chiNhanh}` : ''
+  const hotline = main?.hotline ? `• Hotline hỗ trợ: ${main.hotline}` : ''
   const moTa = main?.moTa ? `${main.moTa}.` : ''
-  const gopYLine = input.gopY ? `(${input.gopY.trim()})` : ''
+  const gopYLine = input.gopY ? `Ghi chú chỉnh sửa: ${input.gopY.trim()}` : ''
 
   const banA = [
-    `[${ten}] — Thông tin chính thức mới nhất!`,
+    `${ten} — Thông tin ưu đãi chính thức mới nhất`,
+    '',
     input.brief,
-    [gia, uuDai, chiNhanh].filter(Boolean).join(' '),
     moTa,
-    hotline,
-    'Nhắn tin trực tiếp cho trang để chuyên viên gửi thông tin chi tiết và hỗ trợ ngay hôm nay.',
+    [gia, uuDai, chiNhanh, hotline].filter(Boolean).join('\n'),
+    '',
+    'Bình luận hoặc nhắn tin Messenger ngay hôm nay để chuyên viên tư vấn lộ trình phù hợp nhất.',
     gopYLine,
-  ].filter(Boolean).join('\n')
+  ].filter((x, i, arr) => x !== '' || (i > 0 && arr[i - 1] !== '')).join('\n')
 
   const banB = [
-    `Đang tìm giải pháp phù hợp? Khám phá ngay ${ten}!`,
-    [moTa, gia, uuDai].filter(Boolean).join(' '),
-    chiNhanh,
+    `Bạn đang tìm giải pháp bài bản và minh bạch chi phí? Khám phá ngay ${ten}.`,
+    '',
+    moTa || input.brief,
+    [gia, uuDai, chiNhanh].filter(Boolean).join('\n'),
     hotline,
-    'Để lại bình luận hoặc nhắn tin Messenger để nhận tư vấn rõ ràng, minh bạch từ đội ngũ chuyên viên.',
-  ].filter(Boolean).join('\n')
+    '',
+    'Để lại bình luận hoặc nhắn tin trực tiếp cho trang — đội ngũ tư vấn sẽ phản hồi chi tiết ngay qua Messenger.',
+  ].filter((x, i, arr) => x !== '' || (i > 0 && arr[i - 1] !== '')).join('\n')
 
   return {
     banA,
     banB,
-    moTaAnh: `Clean modern corporate promotional poster for ${ten}, warm teal and cream editorial layout, high contrast, minimal geometric shapes, no text`,
+    moTaAnh: `High-end commercial social media poster visual for ${ten}, clean modern Cobalt Slate blue and warm gold editorial aesthetic, studio lighting, minimalist 3D geometric accents, crisp composition, no text or watermarks`,
     tieuDeNgan: ten.slice(0, 60),
+  }
+}
+
+function parseAbJson(raw: string): Partial<{ ban_a: string; ban_b: string; mo_ta_anh: string; tieu_de_ngan: string }> | null {
+  const m = /\{[\s\S]*\}/.exec(raw)
+  if (!m) return null
+  try {
+    return JSON.parse(m[0]) as Partial<{ ban_a: string; ban_b: string; mo_ta_anh: string; tieu_de_ngan: string }>
+  } catch {
+    return null
   }
 }
 
 export async function sinhHaiBanAb(
   input: SinhBaiInput,
-  deps: { chat: ChatFn; log?: AiLogger; fallbackOnError?: boolean },
+  deps: { chat: ChatFn; env?: NodeJS.ProcessEnv; fetch?: typeof fetch; log?: AiLogger; fallbackOnError?: boolean },
 ): Promise<SinhBaiOutput> {
   const spLines = input.sanPham.map((sp) =>
     `- [${sp.id}] ${sp.ten} | Giá: ${sp.giaHienThi || 'Liên hệ'} | Ưu đãi: ${sp.uuDai || 'Không'} | Chi nhánh: ${sp.chiNhanh || '-'} | Hotline: ${sp.hotline || '-'} | Mô tả: ${sp.moTa || '-'}`,
@@ -94,12 +147,14 @@ export async function sinhHaiBanAb(
   const qcLines = input.quyChe.map((q) => `- ${q.ref}${q.tieuDe ? ` (${q.tieuDe})` : ''}: ${q.noiDung}`).join('\n')
 
   const system = [
-    'Bạn là chuyên viên truyền thông doanh nghiệp. Soạn ĐÚNG 2 phương án bài đăng Facebook (A và B) bằng tiếng Việt có dấu.',
+    'Bạn là chuyên gia sáng tạo nội dung Facebook Marketing chuyên nghiệp tại Việt Nam. Hãy soạn ĐÚNG 2 phương án bài đăng Facebook (A và B) tiếng Việt tự nhiên, sắc sảo, trình bày thoáng đẹp (có tiêu đề nổi bật, gạch đầu dòng rõ ràng, CTA hấp dẫn, 3–4 hashtag phù hợp).',
+    '- Phương án A: trực diện, nhấn mạnh giá trị cốt lõi, mức giá/ưu đãi chính thức từ EKG và CTA chuyển đổi ngay.',
+    '- Phương án B: mở đầu bằng insight/vấn đề thực tế của khách hàng, dẫn dắt giải pháp tự nhiên, gần gũi và mời nhắn tin Messenger.',
     'NGUYÊN TẮC BẮT BUỘC:',
-    '1. TUYỆT ĐỐI chỉ sử dụng đúng con số giá tiền, mức %, số điện thoại hotline và đường dẫn có trong DỮ LIỆU EKG / QUY CHẾ bên dưới. Không bao giờ tự bịa số liệu, khuyến mãi hay số điện thoại khác.',
+    '1. TUYỆT ĐỐI chỉ dùng đúng con số giá tiền, %, số điện thoại hotline và đường dẫn có trong DỮ LIỆU EKG / QUY CHẾ bên dưới. Không bao giờ tự bịa số liệu hay thêm ưu đãi/SĐT lạ.',
     '2. TUYỆT ĐỐI không dùng bất kỳ cụm từ nào trong danh sách TỪ CẤM.',
-    '3. Giữ đúng giọng văn thương hiệu được chỉ định và kêu gọi khách bình luận hoặc nhắn tin Messenger.',
-    '4. Gọi công cụ soan_bai_truyen_thong đúng một lần.',
+    '3. Giữ đúng giọng văn thương hiệu được chỉ định.',
+    '4. Tạo mo_ta_anh bằng tiếng Anh chi tiết cho poster quảng cáo cao cấp, hiện đại, KHÔNG chứa chữ trên ảnh (no text, no typography, no watermark).',
   ].join('\n')
 
   const userParts = [
@@ -108,14 +163,36 @@ export async function sinhHaiBanAb(
     `Từ cấm tuyệt đối: ${input.tuCam.length ? input.tuCam.join('; ') : 'Không có'}`,
     `Dữ liệu EKG chính thức:\n${spLines || '(Chưa có dòng sản phẩm cụ thể — tuyệt đối không bịa giá/SĐT/%)'}`,
     qcLines ? `Quy chế truyền thông nội bộ:\n${qcLines}` : '',
-    input.gopY ? `Góp ý chỉnh sửa từ cấp duyệt: ${input.gopY}` : '',
+    input.gopY ? `Góp ý chỉnh sửa từ Trưởng phòng: ${input.gopY}` : '',
     input.banACu ? `Bản A hiện tại:\n${input.banACu}` : '',
     input.banBCu ? `Bản B hiện tại:\n${input.banBCu}` : '',
   ].filter(Boolean).join('\n\n')
 
+  // 1) Prefer native Gemini (gemini-2.5-flash) whenever GEMINI_API_KEY is configured.
+  const env = deps.env
+  if (env?.GEMINI_API_KEY?.trim()) {
+    try {
+      const geminiUser = `${userParts}\n\nTrả về DUY NHẤT JSON hợp lệ gồm 4 khóa: {"ban_a": "...", "ban_b": "...", "mo_ta_anh": "...", "tieu_de_ngan": "..."}`
+      const raw = await callGeminiText(system, geminiUser, { env, fetch: deps.fetch, json: true, temperature: 0.75 })
+      const parsed = raw ? parseAbJson(raw) : null
+      const banA = String(parsed?.ban_a ?? '').trim()
+      const banB = String(parsed?.ban_b ?? '').trim()
+      if (banA && banB) {
+        return {
+          banA,
+          banB,
+          moTaAnh: String(parsed?.mo_ta_anh ?? '').trim() || `Modern editorial marketing poster for ${input.sanPham[0]?.ten || input.brief}, no text`,
+          tieuDeNgan: String(parsed?.tieu_de_ngan ?? input.sanPham[0]?.ten ?? input.brief).trim().slice(0, 64),
+        }
+      }
+    } catch (err) {
+      deps.log?.warn?.({ err: (err as Error).message }, 'truyen-thong: Gemini text draft failed, trying default chat')
+    }
+  }
+
   try {
     const reply = await deps.chat(
-      [{ role: 'system', content: system }, { role: 'user', content: userParts }],
+      [{ role: 'system', content: `${system}\nGọi công cụ soan_bai_truyen_thong đúng một lần.` }, { role: 'user', content: userParts }],
       [TOOL_BAI_VIET],
       { feature: 'truyen-thong', log: deps.log },
     )
@@ -249,28 +326,28 @@ export async function renderSvgFallbackPng(
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B3B49"/>
-      <stop offset="55%" stop-color="#125B6B"/>
-      <stop offset="100%" stop-color="#1E7B7F"/>
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
     </linearGradient>
     <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#E6A13C"/>
-      <stop offset="100%" stop-color="#F2C14E"/>
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
     </linearGradient>
   </defs>
   <rect width="1080" height="1080" fill="url(#bg)"/>
-  <circle cx="960" cy="140" r="240" fill="#FFFFFF" fill-opacity="0.06"/>
-  <circle cx="920" cy="940" r="290" fill="#F2C14E" fill-opacity="0.10"/>
+  <circle cx="960" cy="140" r="260" fill="#60A5FA" fill-opacity="0.14"/>
+  <circle cx="920" cy="940" r="300" fill="#FBBF24" fill-opacity="0.12"/>
   <rect x="64" y="64" width="952" height="952" rx="32" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
-  <rect x="84" y="108" width="420" height="52" rx="26" fill="#FFFFFF" fill-opacity="0.15"/>
-  <text x="112" y="142" fill="#F4F1EA" font-family="${fontAttr}" font-size="22" font-weight="700">${org}</text>
-  <rect x="84" y="212" width="112" height="8" rx="4" fill="url(#accent)"/>
+  <rect x="84" y="108" width="520" height="52" rx="26" fill="#FFFFFF" fill-opacity="0.14"/>
+  <text x="112" y="142" fill="#F8FAFC" font-family="${fontAttr}" font-size="22" font-weight="700">${org}</text>
+  <rect x="84" y="212" width="120" height="8" rx="4" fill="url(#accent)"/>
   ${titleSvg}
   ${subSvg}
   ${priceBlock}
-  <rect x="84" y="838" width="912" height="88" rx="16" fill="#FFFFFF" fill-opacity="0.12"/>
-  <text x="116" y="892" fill="#FFF8E7" font-family="${fontAttr}" font-size="28" font-weight="700">${promo}</text>
-  <text x="84" y="976" fill="#B8DCE0" font-family="${fontAttr}" font-size="22">Xác thực số liệu theo dữ liệu chính thức · Nhắn tin để được tư vấn ngay</text>
+  <rect x="84" y="838" width="912" height="88" rx="16" fill="#FFFFFF" fill-opacity="0.13"/>
+  <text x="116" y="892" fill="#FEF3C7" font-family="${fontAttr}" font-size="28" font-weight="700">${promo}</text>
+  <text x="84" y="976" fill="#CBD5E1" font-family="${fontAttr}" font-size="22">Xác thực số liệu theo dữ liệu chính thức · Nhắn tin để được tư vấn ngay</text>
 </svg>`
 
   const resvg = new Resvg(svg, {
@@ -294,6 +371,35 @@ export type PosterResult = {
 
 const sha256Hex = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex')
 
+async function callGeminiNativeImage(
+  prompt: string,
+  model: string,
+  apiKey: string,
+  fetchFn: typeof fetch,
+): Promise<Buffer> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+    }),
+    signal: AbortSignal.timeout(35_000),
+  })
+  if (!res.ok) throw new Error(`Gemini Image HTTP ${res.status}`)
+  const data = await res.json() as {
+    predictions?: Array<{ bytesBase64Encoded?: string }>
+    candidates?: Array<{ content?: { parts?: Array<{ inlineData?: { data?: string }; inline_data?: { data?: string } }> } }>
+  }
+  const inlineB64 = data.candidates?.[0]?.content?.parts
+    ?.map((p) => p.inlineData?.data || p.inline_data?.data)
+    .find(Boolean)
+  const b64 = inlineB64 || data.predictions?.[0]?.bytesBase64Encoded
+  if (!b64) throw new Error('Gemini Image returned empty image')
+  return Buffer.from(b64, 'base64')
+}
+
 async function callGeminiImagen(
   prompt: string,
   env: NodeJS.ProcessEnv,
@@ -301,8 +407,18 @@ async function callGeminiImagen(
 ): Promise<Buffer | null> {
   const apiKey = env.GEMINI_API_KEY?.trim()
   if (!apiKey) return null
-  const model = (env.GEMINI_IMAGE_MODEL || 'imagen-3.0-generate-002').trim()
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:predict`
+  const model = (env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image').trim()
+
+  if (!model.startsWith('imagen-')) {
+    try {
+      return await callGeminiNativeImage(prompt, model, apiKey, fetchFn)
+    } catch {
+      // Fall through to Imagen 3 predict endpoint if native image model is unavailable for this key/region.
+    }
+  }
+
+  const imagenModel = model.startsWith('imagen-') ? model : 'imagen-3.0-generate-002'
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(imagenModel)}:predict`
   const res = await fetchFn(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -310,7 +426,7 @@ async function callGeminiImagen(
       instances: [{ prompt }],
       parameters: { sampleCount: 1, aspectRatio: '1:1' },
     }),
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(30_000),
   })
   if (!res.ok) throw new Error(`Gemini Imagen HTTP ${res.status}`)
   const data = await res.json() as { predictions?: Array<{ bytesBase64Encoded?: string }> }

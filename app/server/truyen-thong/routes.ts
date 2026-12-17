@@ -107,6 +107,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       nguon,
       quyChe,
       coTokenFacebook: Boolean(env.FB_PAGE_ACCESS_TOKEN?.trim()),
+      coGeminiKey: Boolean(env.GEMINI_API_KEY?.trim()),
       coQuyenCauHinh: canManageConfig(req.user.roles),
     }
   })
@@ -206,7 +207,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         emitStep({ ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'dang-chay', tomTat: 'AI đang biên tập 2 bản đăng Facebook bám sát số liệu EKG...' })
         const draft = await sinhHaiBanAb(
           { brief, sanPham: snapshot, quyChe, giongVan: cauHinh.giong_van, tuCam: cauHinh.tu_cam },
-          { chat: chatFn, log: req.log, fallbackOnError: true },
+          { chat: chatFn, env, fetch: fetchFn, log: req.log, fallbackOnError: true },
         )
         emitStep({ ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'xong', tomTat: `Hoàn tất bản A và bản B (${draft.tieuDeNgan})` })
 
@@ -497,7 +498,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         banACu: bai.ban_a,
         banBCu: bai.ban_b,
       },
-      { chat: chatFn, log: req.log, fallbackOnError: true },
+      { chat: chatFn, env, fetch: fetchFn, log: req.log, fallbackOnError: true },
     )
 
     let posterKey = bai.poster_key
@@ -661,7 +662,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         message,
         cheDo: 'sandbox',
       },
-      { gw, svc, log: req.log },
+      { gw, svc, chat: chatFn, env, fetchFn, log: req.log },
     )
     return { baiId: bai?.id ?? null, commentId, ...res }
   })
@@ -704,7 +705,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         nguonKenh: 'sandbox-chat',
         cheDo: 'sandbox',
       },
-      { gw, svc, chat: chatFn, startRequest: app.startRequest, log: req.log },
+      { gw, svc, chat: chatFn, env, fetchFn, startRequest: app.startRequest, log: req.log },
     )
   })
 
@@ -787,7 +788,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           nguonKenh: 'messenger',
           cheDo: 'facebook',
         },
-        { gw, svc, chat: chatFn, startRequest: app.startRequest, log: req.log },
+        { gw, svc, chat: chatFn, env, fetchFn, startRequest: app.startRequest, log: req.log },
       )
       await guiTinMessenger(pageId, m.senderId, res.traLoi, token, fetchFn).catch((err) => {
         req.log.warn({ err, senderId: m.senderId }, 'truyen-thong: send messenger reply failed')

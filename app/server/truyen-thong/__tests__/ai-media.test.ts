@@ -118,3 +118,84 @@ test('sinhHaiBanAb parses tool call output into banA, banB, moTaAnh, tieuDeNgan'
   assert.equal(out.tieuDeNgan, 'Quản lý Kho Pro - Ưu đãi 15%')
   assert.match(out.moTaAnh, /warehouse/)
 })
+
+test('sinhHaiBanAb prefers native Gemini generateContent JSON when GEMINI_API_KEY is configured', async () => {
+  let calledUrl = ''
+  const geminiFetch = (async (url: string | URL) => {
+    calledUrl = String(url)
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              ban_a: 'Bản A Gemini: Gói Quản lý Kho Pro giá 4.500.000đ, ưu đãi Giảm 15%. Liên hệ 0908123456.',
+              ban_b: 'Bản B Gemini: Quản lý kho thông minh chỉ 4.500.000đ, giảm 15%. Gọi ngay 0908123456.',
+              mo_ta_anh: 'Editorial poster of smart logistics dashboard in cobalt slate and warm gold accents',
+              tieu_de_ngan: 'Quản Lý Kho Pro · Ưu Đãi 15%',
+            }),
+          }],
+        },
+      }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as unknown as typeof fetch
+
+  const out = await sinhHaiBanAb(
+    {
+      brief: 'Ra mắt Gói Quản lý Kho Pro ưu đãi tháng 12',
+      sanPham: SP,
+      quyChe: [{ ref: 'Điều 1', tieuDe: 'Trung thực', noiDung: 'Đúng giá EKG.' }],
+      giongVan: 'Chuyên nghiệp',
+      tuCam: ['cam kết 100%'],
+    },
+    {
+      chat: async () => { throw new Error('should not call fallback chat when Gemini succeeds') },
+      env: { GEMINI_API_KEY: 'test-gemini-key' },
+      fetch: geminiFetch,
+    },
+  )
+
+  assert.match(calledUrl, /generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-2\.5-flash:generateContent/)
+  assert.match(out.banA, /Bản A Gemini/)
+  assert.match(out.banB, /Bản B Gemini/)
+  assert.equal(out.tieuDeNgan, 'Quản Lý Kho Pro · Ưu Đãi 15%')
+})
+
+test('vePosterHoacFallback reads inlineData PNG from gemini-2.5-flash-image generateContent', async () => {
+  const fakePng = await renderSvgFallbackPng({
+    tieuDe: 'Gemini Flash Image',
+    phuDe: 'Inline Data',
+    giaHienThi: '4.500.000đ',
+    uuDai: 'Giảm 15%',
+    orgName: 'PlacetFlow',
+  })
+  let calledUrl = ''
+  const geminiImageFetch = (async (url: string | URL) => {
+    calledUrl = String(url)
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: {
+          parts: [
+            { text: 'Generated poster' },
+            { inlineData: { mimeType: 'image/png', data: fakePng.toString('base64') } },
+          ],
+        },
+      }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as unknown as typeof fetch
+
+  const res = await vePosterHoacFallback(
+    {
+      moTaAnh: 'Editorial cobalt slate campaign poster',
+      tieuDe: 'Gói Quản lý Kho Pro',
+      phuDe: 'Ưu đãi 15%',
+      giaHienThi: '4.500.000đ',
+      uuDai: 'Giảm 15%',
+      orgName: 'PlacetFlow',
+    },
+    { env: { GEMINI_API_KEY: 'test-gemini-key' }, fetch: geminiImageFetch },
+  )
+
+  assert.match(calledUrl, /gemini-2\.5-flash-image:generateContent/)
+  assert.equal(res.nguon, 'ai')
+  assert.deepEqual(res.buffer, fakePng)
+})

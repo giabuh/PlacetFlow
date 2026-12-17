@@ -4,6 +4,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { AiLogger, ChatFn } from '../ai/types.ts'
 import type { GwFn } from './nguon-tri-thuc.ts'
 import { kiemSoatNoiDung, tachSoDienThoai, xayMauAnToan } from './kiem-soat.ts'
+import { callGeminiText } from './ai-media.ts'
 import { anToanTraLoiCongKhai, nhanTinRiengTuComment, traLoiCongKhai } from './facebook.ts'
 import type {
   BaiTruyenThongRow,
@@ -115,6 +116,7 @@ export type XuLyBinhLuanDeps = {
   gw: GwFn
   svc: string
   chat?: ChatFn
+  env?: NodeJS.ProcessEnv
   fetchFn?: typeof fetch
   log?: AiLogger
 }
@@ -153,22 +155,23 @@ export async function xuLyBinhLuan(
   }
 
   let draftPrivate = xayMauAnToan(matched, input.cauHinh)
-  if (deps.chat) {
+  const privSystem = [
+    'Bạn là chuyên viên tư vấn khách hàng qua tin nhắn riêng Messenger.',
+    'CHỈ sử dụng đúng giá tiền, ưu đãi, chi nhánh, hotline từ DỮ LIỆU CHÍNH THỨC TỪ EKG. Tuyệt đối không bịa số, không dùng từ cấm.',
+    `Giọng văn: ${input.cauHinh.giong_van}`,
+    `Từ cấm: ${input.cauHinh.tu_cam.join(', ') || 'Không'}`,
+    buildCatalogContext(matched, input.quyChe),
+  ].join('\n')
+  const privUser = `Khách bình luận trên bài viết: "${input.message}". Hãy nhắn tin riêng ngắn gọn (2–4 câu) trả lời đúng thông tin và mời khách để lại SĐT nếu muốn đăng ký.`
+  if (deps.env?.GEMINI_API_KEY?.trim()) {
+    try {
+      const gem = await callGeminiText(privSystem, privUser, { env: deps.env, fetch: deps.fetchFn, temperature: 0.4, timeoutMs: 20_000 })
+      if (gem) draftPrivate = gem
+    } catch { /* fall back to default chat or safe template */ }
+  } else if (deps.chat) {
     try {
       const reply = await deps.chat(
-        [
-          {
-            role: 'system',
-            content: [
-              'Bạn là chuyên viên tư vấn khách hàng qua tin nhắn riêng Messenger.',
-              'CHỈ sử dụng đúng giá tiền, ưu đãi, chi nhánh, hotline từ DỮ LIỆU CHÍNH THỨC TỪ EKG. Tuyệt đối không bịa số, không dùng từ cấm.',
-              `Giọng văn: ${input.cauHinh.giong_van}`,
-              `Từ cấm: ${input.cauHinh.tu_cam.join(', ') || 'Không'}`,
-              buildCatalogContext(matched, input.quyChe),
-            ].join('\n'),
-          },
-          { role: 'user', content: `Khách bình luận trên bài viết: "${input.message}". Hãy nhắn tin riêng ngắn gọn (2–4 câu) trả lời đúng thông tin và mời khách để lại SĐT nếu muốn đăng ký.` },
-        ],
+        [{ role: 'system', content: privSystem }, { role: 'user', content: privUser }],
         undefined,
         { feature: 'truyen-thong-comment-reply', log: deps.log, timeoutMs: 20_000 },
       )
@@ -252,6 +255,8 @@ export type XuLyTinNhanDeps = {
   gw: GwFn
   svc: string
   chat?: ChatFn
+  env?: NodeJS.ProcessEnv
+  fetchFn?: typeof fetch
   startRequest: StartRequestFn
   log?: FastifyBaseLogger | AiLogger
 }
@@ -285,25 +290,25 @@ export async function xuLyTinNhanKhach(
   const info = trichThongTinKhach(input.message)
 
   let draftReply = xayMauAnToan(matched, input.cauHinh)
-  if (deps.chat) {
+  const chatSystem = [
+    'Bạn là trợ lý tư vấn khách hàng trực tuyến trên Messenger.',
+    'QUY TẮC BẮT BUỘC:',
+    '1. CHỈ được nêu đúng giá tiền, tỷ lệ ưu đãi, chi nhánh, hotline và đường dẫn có trong DỮ LIỆU CHÍNH THỨC TỪ EKG bên dưới. Không bao giờ tự bịa số liệu.',
+    '2. KHÔNG lặp lại số điện thoại cá nhân của khách trong câu trả lời và KHÔNG dùng bất kỳ từ cấm nào.',
+    '3. Trả lời ngắn gọn (2–4 câu), lịch sự, đúng trọng tâm câu hỏi.',
+    `Giọng văn: ${input.cauHinh.giong_van}`,
+    `Từ cấm: ${input.cauHinh.tu_cam.join(', ') || 'Không'}`,
+    buildCatalogContext(matched, input.quyChe),
+  ].join('\n')
+  if (deps.env?.GEMINI_API_KEY?.trim()) {
+    try {
+      const gem = await callGeminiText(chatSystem, input.message, { env: deps.env, fetch: deps.fetchFn, temperature: 0.45, timeoutMs: 20_000 })
+      if (gem) draftReply = gem
+    } catch { /* fall back to default chat or safe template */ }
+  } else if (deps.chat) {
     try {
       const reply = await deps.chat(
-        [
-          {
-            role: 'system',
-            content: [
-              'Bạn là trợ lý tư vấn khách hàng trực tuyến trên Messenger.',
-              'QUY TẮC BẮT BUỘC:',
-              '1. CHỈ được nêu đúng giá tiền, tỷ lệ ưu đãi, chi nhánh, hotline và đường dẫn có trong DỮ LIỆU CHÍNH THỨC TỪ EKG bên dưới. Không bao giờ tự bịa số liệu.',
-              '2. KHÔNG lặp lại số điện thoại cá nhân của khách trong câu trả lời và KHÔNG dùng bất kỳ từ cấm nào.',
-              '3. Trả lời ngắn gọn (2–4 câu), lịch sự, đúng trọng tâm câu hỏi.',
-              `Giọng văn: ${input.cauHinh.giong_van}`,
-              `Từ cấm: ${input.cauHinh.tu_cam.join(', ') || 'Không'}`,
-              buildCatalogContext(matched, input.quyChe),
-            ].join('\n'),
-          },
-          { role: 'user', content: input.message },
-        ],
+        [{ role: 'system', content: chatSystem }, { role: 'user', content: input.message }],
         undefined,
         { feature: 'truyen-thong-chatbot', log: deps.log, timeoutMs: 20_000 },
       )

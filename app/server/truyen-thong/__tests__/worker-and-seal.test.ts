@@ -180,6 +180,17 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
         che_do: 'sandbox',
       }]
     }
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ quy_che_ma: 'quy-che-truyen-thong' }]
+    }
+    if (path.startsWith('/data/quy_che?ma=eq.quy-che-truyen-thong')) {
+      return [{ ma: 'quy-che-truyen-thong', ten: 'Quy chế truyền thông', phien_ban: 2 }]
+    }
+    if (path.startsWith('/data/quy_che_dieu?ma=eq.quy-che-truyen-thong')) {
+      return [
+        { ref: 'Điều 1', tieu_de: 'Đúng giá EKG', noi_dung: 'Giá đăng tải phải khớp dữ liệu EKG.', bam: 'abc123' },
+      ]
+    }
     if (opts?.method === 'PATCH' && path.startsWith('/data/bai_truyen_thong')) return []
     return []
   }) as unknown as typeof import('../../infra/platform.ts').gw
@@ -202,9 +213,16 @@ test('completing tpReview on duyet-truyen-thong seals truyenThong metadata into 
   assert.equal(res.statusCode, 200, res.body)
   assert.equal(delivered.length, 1)
   assert.equal(delivered[0].quy_trinh, 'duyet-truyen-thong')
-  const noiDung = delivered[0].noi_dung as { truyenThong?: { phuongAnChon?: string; posterSha256?: string } }
+  const noiDung = delivered[0].noi_dung as {
+    truyenThong?: { phuongAnChon?: string; posterSha256?: string }
+    quyChe?: Array<{ ma?: string; ref?: string; phienBan?: number }>
+  }
   assert.equal(noiDung.truyenThong?.phuongAnChon, 'B')
   assert.equal(noiDung.truyenThong?.posterSha256, 'b'.repeat(64))
+  assert.equal(noiDung.quyChe?.length, 1)
+  assert.equal(noiDung.quyChe?.[0]?.ma, 'quy-che-truyen-thong')
+  assert.equal(noiDung.quyChe?.[0]?.ref, 'Điều 1')
+  assert.equal(noiDung.quyChe?.[0]?.phienBan, 2)
 })
 
 test('POST /api/tasks/:id blocks approving duyet-truyen-thong when selected variant still has compliance violations', async (t) => {
@@ -271,4 +289,67 @@ test('POST /api/tasks/:id blocks approving duyet-truyen-thong when selected vari
   })
   assert.equal(res.statusCode, 400, res.body)
   assert.match(res.body, /lỗi quy chế/i)
+})
+
+test('GET /api/requests/:pid/timeline allows admin/manager to view duyet-truyen-thong initiated by another user', async (t) => {
+  const xml = readFileSync(BPMN_URL, 'utf8')
+  const admin: AuthUser = {
+    id: 'u-admin',
+    token: 'tok-admin',
+    username: 'quan.tri',
+    name: 'Quản trị Hệ thống',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien', 'quan-tri-he-thong', 'ban-giam-doc'],
+    email: 'admin@example.com',
+    firstName: 'Hệ thống',
+    lastName: 'Quản trị',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  const fakeGw = (async (_tok: string, path: string) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path === '/workflow/history/historic-process-instances/pi-tt-open') {
+      return {
+        id: 'pi-tt-open',
+        processDefinitionId: 'duyet-truyen-thong:1:def1',
+        processDefinitionName: 'Duyệt bài truyền thông',
+        startTime: '2026-12-17T08:00:00Z',
+        endTime: '2026-12-17T08:15:00Z',
+        endActivityId: 'end-approved',
+      }
+    }
+    if (path.startsWith('/workflow/history/historic-variable-instances?processInstanceId=pi-tt-open')) {
+      return {
+        data: [
+          { variable: { name: 'initiator', value: 'nv.marketing' } },
+          { variable: { name: 'title', value: 'Duyệt bài tuyển sinh IELTS' } },
+        ],
+      }
+    }
+    if (path.endsWith('/resourcedata')) return xml
+    if (path.startsWith('/data/phieu_du_lieu')) return []
+    if (path.startsWith('/data/hop_den')) return []
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => admin,
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/requests/pi-tt-open/timeline',
+    headers: { authorization: 'Bearer tok-admin' },
+  })
+  assert.equal(res.statusCode, 200, res.body)
+  const body = JSON.parse(res.body) as { processInstanceId: string; status: string }
+  assert.equal(body.processInstanceId, 'pi-tt-open')
+  assert.equal(body.status, 'Đã duyệt')
 })

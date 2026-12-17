@@ -224,9 +224,37 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
   let seal: Record<string, unknown> | null = isReview(props) ? await ekg?.sealFor?.(user, task, previous, xacThuc).catch(() => null) as Record<string, unknown> | null : null
   if (!seal && isReview(props) && keyOf(task.processDefinitionId) === 'duyet-truyen-thong') {
     const baiId = String(previous.baiId ?? '').trim()
-    const [bai] = baiId
-      ? await gw<Array<Record<string, unknown>>>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&select=id,phuong_an_chon,ban_a,ban_b,poster_sha256,kiem_soat,che_do`).catch(() => [])
-      : []
+    const [[bai], cfgRows] = await Promise.all([
+      baiId
+        ? gw<Array<Record<string, unknown>>>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&select=id,phuong_an_chon,ban_a,ban_b,poster_sha256,kiem_soat,che_do`).catch(() => [])
+        : Promise.resolve([]),
+      gw<Array<{ quy_che_ma?: string }>>(svc, '/data/truyen_thong_cau_hinh?id=eq.true&select=quy_che_ma&limit=1').catch(() => []),
+    ])
+    const quyCheMa = String(cfgRows?.[0]?.quy_che_ma || 'quy-che-truyen-thong').trim()
+    let quyChe: Array<Record<string, unknown>> = []
+    if (quyCheMa) {
+      const policies = await gw<Array<{ ma: string; ten: string; phien_ban: number }>>(
+        svc,
+        `/data/quy_che?ma=eq.${enc(quyCheMa)}&select=ma,ten,phien_ban&order=phien_ban.desc&limit=1`,
+      ).catch(() => [])
+      const latest = policies?.[0]
+      if (latest) {
+        const clauses = await gw<Array<{ ref: string; tieu_de: string | null; noi_dung: string; bam: string | null }>>(
+          svc,
+          `/data/quy_che_dieu?ma=eq.${enc(latest.ma)}&phien_ban=eq.${latest.phien_ban}&select=ref,tieu_de,noi_dung,bam&order=thu_tu.asc`,
+        ).catch(() => [])
+        quyChe = (clauses ?? []).map((c) => ({
+          ma: latest.ma,
+          ten: latest.ten,
+          phienBan: latest.phien_ban,
+          ref: c.ref,
+          tieuDe: c.tieu_de ?? '',
+          noiDung: String(c.noi_dung ?? '').slice(0, 2000),
+          bam: c.bam ?? '',
+          mucTieu: [{ loai: 'buoc', dich: task.taskDefinitionKey, nhan: task.name, buocNay: true, tinhTrang: null }],
+        }))
+      }
+    }
     const chon = draft.values.phuongAnChon === 'B' ? 'B' : (draft.values.phuongAnChon === 'A' ? 'A' : (bai?.phuong_an_chon === 'B' ? 'B' : 'A'))
     const noiDungChon = String(chon === 'B' ? bai?.ban_b ?? '' : bai?.ban_a ?? '')
     seal = {
@@ -234,6 +262,7 @@ async function completeTask(svc: string, user: AuthUser, task: FlowableTask, val
       request: { pid: task.processInstanceId, key: 'duyet-truyen-thong', title: previous.title ?? '' },
       decider: { username: user.username, name: user.name ?? user.username },
       step: task.name,
+      quyChe,
       truyenThong: {
         baiId,
         phuongAnChon: chon,
