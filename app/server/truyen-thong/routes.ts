@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // REST & SSE routes for AI Marketing & Facebook workflow (app/server/truyen-thong).
-import { randomUUID } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
@@ -9,14 +9,17 @@ import { loadConfig } from '../org/config.ts'
 import { kiemSoatNoiDung } from './kiem-soat.ts'
 import { docCauHinh, docQuyCheTruyenThong, docSanPhamTuEkg } from './nguon-tri-thuc.ts'
 import { sinhHaiBanAb, vePosterHoacFallback } from './ai-media.ts'
+import { verifyMetaSignature } from './facebook.ts'
 import type {
   BaiKiemSoatBundle,
   BaiTruyenThongRow,
+  KhachTuKenhRow,
   PhuongAnKey,
   SanPhamTriThuc,
   SseBuocEvent,
   TruyenThongCauHinh,
   TruyenThongKpi,
+  TuongTacFbRow,
 } from './types.ts'
 
 const enc = encodeURIComponent
@@ -568,5 +571,56 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       tongBinhLuan,
       tongTinNhan,
     }
+  })
+
+  app.get('/api/truyen-thong/bai/:id/tuong-tac', async (req: FastifyRequest) => {
+    const baiId = assertUuid((req.params as { id?: string }).id)
+    const svc = await bffToken()
+    const [tuongTac, khach] = await Promise.all([
+      gw<TuongTacFbRow[]>(svc, `/data/tuong_tac_fb?bai_id=eq.${enc(baiId)}&order=tao_luc.asc&limit=200`).catch(() => []),
+      gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?bai_id=eq.${enc(baiId)}&order=tao_luc.desc&limit=100`).catch(() => []),
+    ])
+    return { tuongTac, khach }
+  })
+
+  // Meta Webhook (outside /api/* so Keycloak JWT is not required; authenticated via verify_token + HMAC sha256).
+  app.register(async function facebookWebhookScope(scope) {
+    scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (req, body, done) => {
+      const raw = Buffer.isBuffer(body) ? body : Buffer.from(body)
+      ;(req as FastifyRequest & { rawBody?: Buffer }).rawBody = raw
+      try {
+        done(null, raw.length ? JSON.parse(raw.toString('utf8')) : {})
+      } catch {
+        done(new HttpError(400, 'JSON webhook không hợp lệ'))
+      }
+    })
+
+    scope.get('/webhook/facebook', async (req: FastifyRequest, reply: FastifyReply) => {
+      const q = (req.query ?? {}) as Record<string, string | undefined>
+      const expected = env.FB_VERIFY_TOKEN?.trim() || ''
+      const mode = q['hub.mode']
+      const token = q['hub.verify_token'] ?? ''
+      const challenge = q['hub.challenge'] ?? ''
+      const match = expected.length > 0
+        && token.length === expected.length
+        && timingSafeEqual(Buffer.from(token, 'utf8'), Buffer.from(expected, 'utf8'))
+      if (mode === 'subscribe' && match) {
+        return reply.type('text/plain').send(challenge)
+      }
+      throw new HttpError(403, 'Xác minh webhook Facebook không hợp lệ')
+    })
+
+    scope.post('/webhook/facebook', async (req: FastifyRequest) => {
+      const rawBody = (req as FastifyRequest & { rawBody?: Buffer }).rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}), 'utf8')
+      const sig = typeof req.headers['x-hub-signature-256'] === 'string' ? req.headers['x-hub-signature-256'] : undefined
+      const secret = env.FB_APP_SECRET?.trim() || ''
+      if (!verifyMetaSignature(rawBody, sig, secret)) {
+        throw new HttpError(401, 'Chữ ký X-Hub-Signature-256 không hợp lệ')
+      }
+      const payload = (req.body ?? {}) as { entry?: Array<{ id?: string; changes?: unknown[]; messaging?: unknown[] }> }
+      const entryCount = Array.isArray(payload.entry) ? payload.entry.length : 0
+      req.log.info({ entryCount }, 'facebook webhook verified')
+      return { ok: true, received: entryCount }
+    })
   })
 }

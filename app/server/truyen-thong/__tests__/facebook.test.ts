@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import { tachSoTienVnd } from '../kiem-soat.ts'
+import {
+  anToanTraLoiCongKhai,
+  dangBaiLenFacebook,
+  guiTinMessenger,
+  layBinhLuanMoi,
+  layHoiThoaiMessenger,
+  nhanTinRiengTuComment,
+  traLoiCongKhai,
+  verifyMetaSignature,
+} from '../facebook.ts'
+import { buildApp } from '../../index.ts'
+
+test('verifyMetaSignature accepts valid sha256 HMAC and rejects missing, malformed, or wrong signatures', () => {
+  const secret = 'fb-app-secret-test'
+  const raw = Buffer.from('{"object":"page","entry":[]}', 'utf8')
+  const valid = `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`
+
+  assert.equal(verifyMetaSignature(raw, valid, secret), true)
+  assert.equal(verifyMetaSignature(raw, `${valid.slice(0, -1)}0`, secret), false)
+  assert.equal(verifyMetaSignature(raw, undefined, secret), false)
+  assert.equal(verifyMetaSignature(raw, 'md5=1234', secret), false)
+  assert.equal(verifyMetaSignature(raw, valid, ''), false)
+})
+
+test('dangBaiLenFacebook in facebook mode uploads PNG multipart/form-data to /{pageId}/photos and parses post_id', async () => {
+  let capturedUrl = ''
+  let capturedBody: unknown = null
+  const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(url)
+    capturedBody = init?.body
+    return new Response(JSON.stringify({ id: '999888', post_id: '12345_999888' }), { status: 200 })
+  }) as unknown as typeof fetch
+
+  const res = await dangBaiLenFacebook({
+    bai: {
+      id: '11111111-2222-3333-4444-555555555555',
+      ban_a: 'Nội dung bản A',
+      ban_b: 'Nội dung bản B',
+      phuong_an_chon: 'A',
+      poster_key: 'truyen-thong/p1.png',
+    },
+    cauHinh: { che_do: 'facebook', page_id: '12345', page_name: 'Shop ABC' },
+    env: { FB_PAGE_ACCESS_TOKEN: 'page-tok-xyz' },
+    getFile: async () => new Response(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
+    fetchFn: fakeFetch,
+  })
+
+  assert.equal(capturedUrl, 'https://graph.facebook.com/v21.0/12345/photos')
+  assert.ok(capturedBody instanceof FormData)
+  assert.equal(res.fbPostId, '12345_999888')
+  assert.equal(res.fbPermalink, 'https://www.facebook.com/12345/posts/999888')
+  assert.equal(res.cheDoThucTe, 'facebook')
+})
+
+test('traLoiCongKhai strips any VND price before posting, while nhanTinRiengTuComment sends EKG price via recipient.comment_id', async () => {
+  const calls: Array<{ url: string; body: unknown }> = []
+  const fakeFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), body: init?.body })
+    return new Response(JSON.stringify({ id: 'fb_reply_1', message_id: 'm_1' }), { status: 200 })
+  }) as unknown as typeof fetch
+
+  const pub = await traLoiCongKhai(
+    'cmt_101',
+    'Giá sản phẩm là 4.500.000đ, bạn inbox nhé!',
+    'page-tok',
+    fakeFetch,
+  )
+  assert.equal(tachSoTienVnd(pub.message).length, 0, 'public comment reply must never expose VND price')
+  assert.equal(tachSoTienVnd(anToanTraLoiCongKhai('Ưu đãi 3,8 triệu hôm nay')).length, 0)
+
+  const privId = await nhanTinRiengTuComment(
+    '12345',
+    'cmt_101',
+    'Chào bạn, Gói Kho Pro có giá niêm yết 4.500.000đ ạ!',
+    'page-tok',
+    fakeFetch,
+  )
+  assert.equal(privId, 'm_1')
+  assert.equal(calls.length, 2)
+  assert.match(calls[1].url, /\/v21\.0\/12345\/messages/)
+  const privPayload = JSON.parse(String(calls[1].body)) as { recipient: { comment_id: string }; message: { text: string } }
+  assert.equal(privPayload.recipient.comment_id, 'cmt_101')
+  assert.match(privPayload.message.text, /4\.500\.000đ/)
+})
+
+test('layBinhLuanMoi and layHoiThoaiMessenger ignore comments and messages authored by pageId itself', async () => {
+  const fakeFetch = (async (url: string | URL | Request) => {
+    const u = String(url)
+    if (u.includes('/comments')) {
+      return new Response(JSON.stringify({
+        data: [
+          { id: 'c1', message: 'Giá bao nhiêu shop?', from: { id: 'user_1', name: 'Khách A' }, created_time: '2026-12-17T10:00:00Z' },
+          { id: 'c2', message: 'Mình đã inbox bạn!', from: { id: 'PAGE_99', name: 'Fanpage' }, created_time: '2026-12-17T10:01:00Z' },
+        ],
+      }), { status: 200 })
+    }
+    if (u.includes('/conversations')) {
+      return new Response(JSON.stringify({
+        data: [{
+          id: 't_1',
+          messages: {
+            data: [
+              { id: 'm1', message: 'Chào shop, mình muốn đăng ký', from: { id: 'psid_7', name: 'Khách B' }, created_time: '2026-12-17T10:02:00Z' },
+              { id: 'm2', message: 'Chào bạn, gửi bạn bảng giá', from: { id: 'PAGE_99', name: 'Fanpage' }, created_time: '2026-12-17T10:03:00Z' },
+            ],
+          },
+        }],
+      }), { status: 200 })
+    }
+    return new Response(JSON.stringify({ message_id: 'sent_99' }), { status: 200 })
+  }) as unknown as typeof fetch
+
+  const comments = await layBinhLuanMoi('post_1', 'PAGE_99', 'tok', fakeFetch)
+  assert.deepEqual(comments.map((c) => c.id), ['c1'])
+  assert.equal(comments[0].fromId, 'user_1')
+
+  const msgs = await layHoiThoaiMessenger('PAGE_99', 'tok', fakeFetch)
+  assert.deepEqual(msgs.map((m) => m.id), ['m1'])
+  assert.equal(msgs[0].senderId, 'psid_7')
+
+  const sentId = await guiTinMessenger('PAGE_99', 'psid_7', 'Cảm ơn bạn!', 'tok', fakeFetch)
+  assert.equal(sentId, 'sent_99')
+})
+
+test('GET and POST /webhook/facebook bypass Keycloak JWT and enforce verify_token + sha256 HMAC', async (t) => {
+  const secret = 'meta-webhook-secret'
+  const verifyToken = 'my-verify-token'
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, FB_APP_SECRET: secret, FB_VERIFY_TOKEN: verifyToken },
+    gw: (async () => []) as unknown as typeof import('../../infra/platform.ts').gw,
+    bffToken: async () => 'svc',
+  })
+  t.after(() => app.close())
+
+  const okVerify = await app.inject({
+    method: 'GET',
+    url: `/webhook/facebook?hub.mode=subscribe&hub.verify_token=${verifyToken}&hub.challenge=CHALLENGE_123`,
+  })
+  assert.equal(okVerify.statusCode, 200)
+  assert.equal(okVerify.body, 'CHALLENGE_123')
+
+  const badVerify = await app.inject({
+    method: 'GET',
+    url: '/webhook/facebook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=123',
+  })
+  assert.equal(badVerify.statusCode, 403)
+
+  const payload = JSON.stringify({ object: 'page', entry: [{ id: '12345', messaging: [] }] })
+  const sig = `sha256=${createHmac('sha256', secret).update(payload, 'utf8').digest('hex')}`
+
+  const badSig = await app.inject({
+    method: 'POST',
+    url: '/webhook/facebook',
+    headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=deadbeef' },
+    payload,
+  })
+  assert.equal(badSig.statusCode, 401)
+
+  const okPost = await app.inject({
+    method: 'POST',
+    url: '/webhook/facebook',
+    headers: { 'content-type': 'application/json', 'x-hub-signature-256': sig },
+    payload,
+  })
+  assert.equal(okPost.statusCode, 200, okPost.body)
+})

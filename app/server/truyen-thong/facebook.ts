@@ -1,14 +1,59 @@
 // SPDX-License-Identifier: Apache-2.0
-// Facebook Graph API v21.0 publisher (and deterministic Sandbox fallback for offline/stage safety).
+// Facebook Graph API v21.0 transport: publish, public comment reply (no price), private reply,
+// Messenger conversations polling/send, and HMAC-SHA256 webhook signature verification.
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { tachSoTienVnd } from './kiem-soat.ts'
 import type { BaiTruyenThongRow, TruyenThongCauHinh } from './types.ts'
 
 export const GRAPH_VERSION = 'v21.0'
 export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`
+export const DEFAULT_PUBLIC_REPLY =
+  'Cảm ơn bạn đã quan tâm! Mình đã gửi thông tin chi tiết và báo giá qua tin nhắn riêng, bạn kiểm tra hộp thư nhé!'
 
 export type PublishResult = {
   fbPostId: string
   fbPermalink: string
   cheDoThucTe: 'sandbox' | 'facebook'
+}
+
+export type FbCommentItem = {
+  id: string
+  message: string
+  fromId: string
+  fromName: string
+  createdTime: string
+}
+
+export type FbMessageItem = {
+  id: string
+  message: string
+  senderId: string
+  senderName: string
+  createdTime: string
+}
+
+export function verifyMetaSignature(
+  rawBody: Buffer | string,
+  sigHeader: string | undefined,
+  appSecret: string,
+): boolean {
+  const secret = appSecret.trim()
+  if (!secret || !sigHeader || !sigHeader.startsWith('sha256=')) return false
+  const receivedHex = sigHeader.slice(7).trim().toLowerCase()
+  if (!/^[0-9a-f]{64}$/.test(receivedHex)) return false
+  const expectedHex = createHmac('sha256', secret)
+    .update(Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody, 'utf8'))
+    .digest('hex')
+  const a = Buffer.from(receivedHex, 'hex')
+  const b = Buffer.from(expectedHex, 'hex')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+export function anToanTraLoiCongKhai(message: string, fallback = DEFAULT_PUBLIC_REPLY): string {
+  const cleaned = message.trim()
+  if (!cleaned) return fallback
+  if (tachSoTienVnd(cleaned).length > 0) return fallback
+  return cleaned
 }
 
 export async function dangBaiLenFacebook(input: {
@@ -69,4 +114,147 @@ export async function dangBaiLenFacebook(input: {
     fbPermalink: `https://www.facebook.com/${encodeURIComponent(pageId)}/posts/${encodeURIComponent(permalinkId)}`,
     cheDoThucTe: 'facebook',
   }
+}
+
+export async function layBinhLuanMoi(
+  fbPostId: string,
+  pageId: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<FbCommentItem[]> {
+  const qs = new URLSearchParams({
+    fields: 'id,message,from,created_time',
+    filter: 'stream',
+    limit: '50',
+    access_token: token,
+  })
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(fbPostId)}/comments?${qs.toString()}`, {
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook comments HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const body = JSON.parse(text) as { data?: Array<{ id?: string; message?: string; from?: { id?: string; name?: string }; created_time?: string }> }
+  const out: FbCommentItem[] = []
+  for (const row of body.data ?? []) {
+    const id = String(row.id ?? '').trim()
+    const message = String(row.message ?? '').trim()
+    const fromId = String(row.from?.id ?? '').trim()
+    if (!id || !message) continue
+    if (pageId && fromId === pageId) continue
+    out.push({
+      id,
+      message,
+      fromId: fromId || `fb_user_${id}`,
+      fromName: String(row.from?.name ?? 'Khách Facebook').trim() || 'Khách Facebook',
+      createdTime: String(row.created_time ?? new Date().toISOString()),
+    })
+  }
+  return out
+}
+
+export async function traLoiCongKhai(
+  commentId: string,
+  message: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ id: string; message: string }> {
+  const safeMessage = anToanTraLoiCongKhai(message)
+  const params = new URLSearchParams({ message: safeMessage, access_token: token })
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(commentId)}/comments`, {
+    method: 'POST',
+    body: params,
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook reply HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const data = JSON.parse(text) as { id?: string }
+  return { id: String(data.id ?? ''), message: safeMessage }
+}
+
+export async function nhanTinRiengTuComment(
+  pageId: string,
+  commentId: string,
+  message: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      recipient: { comment_id: commentId },
+      message: { text: message },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook private reply HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const data = JSON.parse(text) as { message_id?: string; id?: string }
+  return String(data.message_id ?? data.id ?? '')
+}
+
+export async function layHoiThoaiMessenger(
+  pageId: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<FbMessageItem[]> {
+  const qs = new URLSearchParams({
+    platform: 'messenger',
+    fields: 'messages.limit(5){id,message,from,created_time}',
+    limit: '20',
+    access_token: token,
+  })
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/conversations?${qs.toString()}`, {
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook conversations HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const body = JSON.parse(text) as {
+    data?: Array<{
+      messages?: {
+        data?: Array<{ id?: string; message?: string; from?: { id?: string; name?: string }; created_time?: string }>
+      }
+    }>
+  }
+  const out: FbMessageItem[] = []
+  for (const conv of body.data ?? []) {
+    for (const msg of conv.messages?.data ?? []) {
+      const id = String(msg.id ?? '').trim()
+      const message = String(msg.message ?? '').trim()
+      const senderId = String(msg.from?.id ?? '').trim()
+      if (!id || !message) continue
+      if (pageId && senderId === pageId) continue
+      out.push({
+        id,
+        message,
+        senderId: senderId || `psid_${id}`,
+        senderName: String(msg.from?.name ?? 'Khách Messenger').trim() || 'Khách Messenger',
+        createdTime: String(msg.created_time ?? new Date().toISOString()),
+      })
+    }
+  }
+  return out
+}
+
+export async function guiTinMessenger(
+  pageId: string,
+  psid: string,
+  message: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messaging_type: 'RESPONSE',
+      recipient: { id: psid },
+      message: { text: message },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook Messenger send HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const data = JSON.parse(text) as { message_id?: string; id?: string }
+  return String(data.message_id ?? data.id ?? '')
 }
