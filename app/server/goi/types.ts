@@ -63,6 +63,21 @@ export type PackProcess = {
   files: PackFile[]
 }
 
+export type PackTruyenThong = {
+  cheDo?: 'sandbox' | 'facebook'
+  pageName?: string
+  nguonSlug?: string
+  quyCheMa?: string
+  quyTrinhDuyet?: string
+  quyTrinhKhach?: string
+  nguoiNhanMacDinh?: string
+  giongVan?: string
+  tuCam?: string[]
+  mauTraLoiCongKhai?: string
+  mauDuPhong?: string
+  briefMau?: string[]
+}
+
 export type ParsedPack = {
   org: PackOrg | null
   units: PackUnit[]
@@ -72,6 +87,8 @@ export type ParsedPack = {
   plugins: PackPlugin[]
   roles: PackRole[]
   description: string
+  truyenThong: PackTruyenThong | null
+  quyCheTruyenThong: string
   packages: PackProcess[]
   problems: string[]
   warnings: string[]

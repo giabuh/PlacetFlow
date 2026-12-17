@@ -10,6 +10,7 @@
 //   <key>.bpmn20.xml, <key>.*.dmn                                       optional
 // shortcut: CSV only, because reading .xlsx needs a dependency; add one if customers cannot export CSV.
 import { parseCsv } from '../ekg/nguon-ngoai.ts'
+import { splitClauses } from '../ekg/quy-che.ts'
 import { PLUGIN_ID, SEMVER } from '../plugins/manifest.ts'
 import { isProtected, slug } from '../org/model.ts'
 import type { TermKey } from '../org/types.ts'
@@ -22,6 +23,7 @@ import type {
   PackPlugin,
   PackRole,
   PackSource,
+  PackTruyenThong,
   PackUnit,
   ParsedPack,
 } from './types.ts'
@@ -209,12 +211,72 @@ function readBudgets(text: string, unitCodes: Set<string>, problems: string[]): 
   return budgets
 }
 
+function readTruyenThong(byName: Map<string, string>, problems: string[]): PackTruyenThong | null {
+  let raw: unknown
+  try { raw = JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).truyenThong } catch { return null }
+  if (raw === undefined || raw === null) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    problems.push('goi.json: truyenThong phải là một đối tượng cấu hình')
+    return null
+  }
+  const obj = raw as Record<string, unknown>
+  const pickStr = (camel: string, snake: string, maxLen: number): string | undefined => {
+    const v = obj[camel] !== undefined ? obj[camel] : obj[snake]
+    if (v === undefined) return undefined
+    if (typeof v !== 'string' || v.trim().length > maxLen) {
+      problems.push(`goi.json truyenThong.${camel}: phải là chuỗi tối đa ${maxLen} ký tự`)
+      return undefined
+    }
+    return v.trim()
+  }
+  const pickArr = (camel: string, snake: string, maxItems: number): string[] | undefined => {
+    const v = obj[camel] !== undefined ? obj[camel] : obj[snake]
+    if (v === undefined) return undefined
+    if (!Array.isArray(v) || v.length > maxItems || !v.every((x) => typeof x === 'string' && x.trim())) {
+      problems.push(`goi.json truyenThong.${camel}: phải là danh sách chuỗi tối đa ${maxItems} mục`)
+      return undefined
+    }
+    return v.map((x) => x.trim())
+  }
+  const cheDoRaw = pickStr('cheDo', 'che_do', 20)
+  let cheDo: 'sandbox' | 'facebook' | undefined
+  if (cheDoRaw !== undefined) {
+    if (cheDoRaw === 'sandbox' || cheDoRaw === 'facebook') cheDo = cheDoRaw
+    else problems.push('goi.json truyenThong.cheDo: chỉ nhận "sandbox" hoặc "facebook"')
+  }
+  const pageName = pickStr('pageName', 'page_name', 120)
+  const nguonSlug = pickStr('nguonSlug', 'nguon_slug', 40)
+  const quyCheMa = pickStr('quyCheMa', 'quy_che_ma', 60)
+  const quyTrinhDuyet = pickStr('quyTrinhDuyet', 'quy_trinh_duyet', 40)
+  const quyTrinhKhach = pickStr('quyTrinhKhach', 'quy_trinh_khach', 40)
+  const nguoiNhanMacDinh = pickStr('nguoiNhanMacDinh', 'nguoi_nhan_mac_dinh', 80)
+  const giongVan = pickStr('giongVan', 'giong_van', 500)
+  const tuCam = pickArr('tuCam', 'tu_cam', 50)
+  const mauTraLoiCongKhai = pickStr('mauTraLoiCongKhai', 'mau_tra_loi_cong_khai', 500)
+  const mauDuPhong = pickStr('mauDuPhong', 'mau_du_phong', 500)
+  const briefMau = pickArr('briefMau', 'brief_mau', 6)
+  return {
+    ...(cheDo !== undefined ? { cheDo } : {}),
+    ...(pageName !== undefined ? { pageName } : {}),
+    ...(nguonSlug !== undefined ? { nguonSlug } : {}),
+    ...(quyCheMa !== undefined ? { quyCheMa } : {}),
+    ...(quyTrinhDuyet !== undefined ? { quyTrinhDuyet } : {}),
+    ...(quyTrinhKhach !== undefined ? { quyTrinhKhach } : {}),
+    ...(nguoiNhanMacDinh !== undefined ? { nguoiNhanMacDinh } : {}),
+    ...(giongVan !== undefined ? { giongVan } : {}),
+    ...(tuCam !== undefined ? { tuCam } : {}),
+    ...(mauTraLoiCongKhai !== undefined ? { mauTraLoiCongKhai } : {}),
+    ...(mauDuPhong !== undefined ? { mauDuPhong } : {}),
+    ...(briefMau !== undefined ? { briefMau } : {}),
+  }
+}
+
 // `roles`, `unitsNow`: the role codes and unit codes the deployment already has.
 export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: string[]; unitsNow?: string[] }): ParsedPack {
   const problems: string[] = [], warnings: string[] = []
   const byName = new Map(files.map((f) => [f.name.toLowerCase(), f.content]))
   const isProcessFile = (n: string) => n.endsWith('.bpmn20.xml') || n.endsWith('.dmn')
-  const KNOWN = new Set(['goi.json', 'don-vi.csv', 'nhan-vien.csv', 'dinh-muc.csv', 'mo-ta.txt'])
+  const KNOWN = new Set(['goi.json', 'don-vi.csv', 'nhan-vien.csv', 'dinh-muc.csv', 'mo-ta.txt', 'quy-che-truyen-thong.txt'])
   const declaredFiles = (() => { try { return new Set<string>((JSON.parse((byName.get('goi.json') ?? '{}').replace(/^\uFEFF/, '')).nguon ?? []).map((d: Record<string, unknown> | null | undefined) => String(d?.tep ?? '').toLowerCase())) } catch { return new Set<string>() } })()
   for (const n of byName.keys()) if (!KNOWN.has(n) && !isProcessFile(n) && !declaredFiles.has(n)) problems.push(`Không dùng được tệp "${n}"`)
   for (const n of ['don-vi.csv', 'nhan-vien.csv']) if (!byName.has(n)) problems.push(`Thiếu tệp ${n}`)
@@ -242,6 +304,15 @@ export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: 
   if ([...description].length > DESCRIPTION_MAX) problems.push(`mo-ta.txt: tối đa ${DESCRIPTION_MAX} ký tự`)
 
   // A package is one BPMN and the DMN files named after it.
+  const truyenThong = readTruyenThong(byName, problems)
+  const quyCheTruyenThong = (byName.get('quy-che-truyen-thong.txt') ?? '').replace(/^\uFEFF/, '').trim()
+  if (byName.has('quy-che-truyen-thong.txt')) {
+    if (quyCheTruyenThong.includes('\uFFFD')) problems.push('quy-che-truyen-thong.txt: tệp không phải UTF-8')
+    else if (!quyCheTruyenThong || splitClauses(quyCheTruyenThong).length === 0) {
+      problems.push('quy-che-truyen-thong.txt: cần ít nhất 1 điều khoản bắt đầu bằng "Điều 1."')
+    }
+  }
+
   const processNames = [...byName.keys()].filter(isProcessFile)
   const packages = processNames.filter((n) => n.endsWith('.bpmn20.xml')).map((bpmn) => {
     const key = bpmn.slice(0, -'.bpmn20.xml'.length)
@@ -250,5 +321,5 @@ export function parsePack(files: PackFile[], { roles, unitsNow = [] }: { roles: 
   })
   for (const n of processNames) if (!packages.some((p) => p.files.some((f) => f.name.toLowerCase() === n))) problems.push(`Tệp "${n}" không thuộc quy trình nào trong gói`)
 
-  return { org, units, people, budgets, sources, plugins, roles: packRoles, description, packages, problems, warnings }
+  return { org, units, people, budgets, sources, plugins, roles: packRoles, description, truyenThong, quyCheTruyenThong, packages, problems, warnings }
 }

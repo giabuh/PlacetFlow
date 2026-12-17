@@ -93,6 +93,29 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
       dichVu?.reset()
       done.push(r.body!.unchanged ? `Quy trình ${p.key}: không đổi` : `Quy trình ${p.key}: đã triển khai`)
     }
+    if (pack.quyCheTruyenThong) {
+      const ma = pack.truyenThong?.quyCheMa || 'quy-che-truyen-thong'
+      await must('Nạp quy chế truyền thông', 'POST', '/api/quy-che', { ma, ten: 'Quy chế truyền thông', text: pack.quyCheTruyenThong })
+      done.push(`Quy chế truyền thông: ${ma}`)
+    }
+    if (pack.truyenThong) {
+      const tt = pack.truyenThong
+      const body: Record<string, unknown> = {}
+      if (tt.cheDo) body.che_do = tt.cheDo
+      if (tt.pageName !== undefined) body.page_name = tt.pageName
+      if (tt.nguonSlug !== undefined) body.nguon_slug = tt.nguonSlug
+      if (tt.quyCheMa !== undefined) body.quy_che_ma = tt.quyCheMa
+      if (tt.quyTrinhDuyet !== undefined) body.quy_trinh_duyet = tt.quyTrinhDuyet
+      if (tt.quyTrinhKhach !== undefined) body.quy_trinh_khach = tt.quyTrinhKhach
+      if (tt.nguoiNhanMacDinh !== undefined) body.nguoi_nhan_mac_dinh = tt.nguoiNhanMacDinh
+      if (tt.giongVan !== undefined) body.giong_van = tt.giongVan
+      if (tt.tuCam !== undefined) body.tu_cam = tt.tuCam
+      if (tt.mauTraLoiCongKhai !== undefined) body.mau_tra_loi_cong_khai = tt.mauTraLoiCongKhai
+      if (tt.mauDuPhong !== undefined) body.mau_du_phong = tt.mauDuPhong
+      if (tt.briefMau !== undefined) body.brief_mau = tt.briefMau
+      await must('Cấu hình truyền thông AI', 'PUT', '/api/truyen-thong/cau-hinh', body)
+      done.push(`Cấu hình truyền thông AI: nguồn ${tt.nguonSlug || 'mặc định'}`)
+    }
     return { ok: true, done, accounts }
   } catch (e) {
     if (!(e instanceof Stop)) log?.error({ err: e, detail: (e as { detail?: unknown }).detail }, 'pack install failed')

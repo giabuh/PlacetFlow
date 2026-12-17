@@ -1,0 +1,36 @@
+{
+  "ten": "Trung tâm Đào tạo",
+  "orgName": "TRUNG TÂM ĐÀO TẠO KỸ NĂNG SỐ DX-OSD (DỮ LIỆU MẪU)",
+  "printNationalHeader": false,
+  "terms": {
+    "deNghi": "yêu cầu",
+    "hoSo": "hồ sơ ghi danh",
+    "vanBan": "phiếu xác nhận",
+    "donVi": "bộ phận",
+    "phongBan": "bộ phận",
+    "hopViec": "việc cần xử lý"
+  },
+  "vaiTro": [
+    { "ma": "tu-van-tuyen-sinh", "ten": "Tư vấn tuyển sinh" }
+  ],
+  "nguon": [
+    { "tep": "nguon-khoa-hoc.csv", "ten": "Khóa học", "don_vi": "dao-tao" }
+  ],
+  "truyenThong": {
+    "pageName": "Trung tâm Đào tạo DX-OSD",
+    "nguonSlug": "khoa_hoc",
+    "quyCheMa": "quy-che-truyen-thong",
+    "quyTrinhDuyet": "duyet-truyen-thong",
+    "quyTrinhKhach": "ghi-danh-khoa-hoc",
+    "nguoiNhanMacDinh": "nv.tuvansinh",
+    "giongVan": "Tận tâm, truyền cảm hứng học tập, nêu rõ học phí và lịch khai giảng theo từng chi nhánh, tuyệt đối không phóng đại cam kết.",
+    "tuCam": ["đảm bảo đậu 100%", "cam kết đầu ra 100%", "học phí rẻ nhất thị trường", "học 1 tuần thành chuyên gia"],
+    "mauTraLoiCongKhai": "Cảm ơn bạn đã quan tâm khóa học! Trung tâm đã gửi chi tiết lộ trình, lịch khai giảng và học phí ưu đãi qua tin nhắn Messenger cho bạn nhé!",
+    "mauDuPhong": "Cảm ơn bạn đã nhắn tin cho Trung tâm Đào tạo DX-OSD! Vui lòng để lại SĐT và chi nhánh mong muốn để tư vấn viên gửi lịch học và học phí chính xác nhất.",
+    "briefMau": [
+      "Viết bài tuyển sinh khóa IELTS Thực Chiến 6.5+ khai giảng tháng sau tại chi nhánh Quận 1",
+      "Viết bài giới thiệu khóa Lập Trình Web Fullstack AI kèm ưu đãi ghi danh sớm",
+      "Viết bài thông báo lịch khai giảng khóa Phân Tích Dữ Liệu Doanh Nghiệp buổi tối"
+    ]
+  }
+}
