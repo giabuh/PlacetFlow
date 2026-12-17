@@ -36,6 +36,7 @@ export type SinhBaiInput = {
   quyChe: readonly QuyCheDieu[]
   giongVan: string
   tuCam: readonly string[]
+  tenThuongHieu?: string
   gopY?: string
   banACu?: string
   banBCu?: string
@@ -167,17 +168,19 @@ export async function sinhHaiBanAb(
     '- Phương án A: trực diện, nhấn mạnh giá trị cốt lõi, mức giá/ưu đãi chính thức từ EKG và CTA chuyển đổi ngay.',
     '- Phương án B: mở đầu bằng insight/vấn đề thực tế của khách hàng, dẫn dắt giải pháp tự nhiên, gần gũi và mời nhắn tin Messenger.',
     'NGUYÊN TẮC BẮT BUỘC:',
-    '1. TUYỆT ĐỐI chỉ dùng đúng con số giá tiền, %, số điện thoại hotline và đường dẫn có trong DỮ LIỆU EKG / QUY CHẾ bên dưới. Không bao giờ tự bịa số liệu hay thêm ưu đãi/SĐT lạ.',
+    '1. TUYỆT ĐỐI chỉ dùng đúng con số giá tiền, %, số điện thoại hotline và đường dẫn có trong DỮ LIỆU ĐỐI CHIẾU bên dưới. Không bao giờ tự bịa số liệu hay thêm ưu đãi/SĐT lạ.',
     '2. TUYỆT ĐỐI không dùng bất kỳ cụm từ nào trong danh sách TỪ CẤM.',
-    '3. Giữ đúng giọng văn thương hiệu được chỉ định.',
-    '4. Tạo mo_ta_anh bằng tiếng Anh chi tiết cho poster quảng cáo cao cấp, hiện đại, KHÔNG chứa chữ trên ảnh (no text, no typography, no watermark).',
+    '3. Xưng danh đúng TÊN THƯƠNG HIỆU / FANPAGE được cung cấp; KHÔNG bao giờ gọi thương hiệu là "EKG" hay gắn hashtag #EKG.',
+    '4. Giữ đúng giọng văn thương hiệu được chỉ định.',
+    '5. Tạo mo_ta_anh bằng tiếng Anh chi tiết cho poster quảng cáo cao cấp, hiện đại, KHÔNG chứa chữ trên ảnh (no text, no typography, no watermark).',
   ].join('\n')
 
   const userParts = [
+    `Tên thương hiệu / Fanpage: ${input.tenThuongHieu || 'Thương hiệu của bạn'}`,
     `Yêu cầu (Brief): ${input.brief}`,
     `Giọng văn thương hiệu: ${input.giongVan}`,
     `Từ cấm tuyệt đối: ${input.tuCam.length ? input.tuCam.join('; ') : 'Không có'}`,
-    `Dữ liệu EKG chính thức:\n${spLines || '(Chưa có dòng sản phẩm cụ thể — tuyệt đối không bịa giá/SĐT/%)'}`,
+    `Dữ liệu đối chiếu chính thức (chỉ dùng số liệu từ đây):\n${spLines || '(Chưa có dòng sản phẩm cụ thể — tuyệt đối không bịa giá/SĐT/%)'}`,
     qcLines ? `Quy chế truyền thông nội bộ:\n${qcLines}` : '',
     input.gopY ? `Góp ý chỉnh sửa từ Trưởng phòng: ${input.gopY}` : '',
     input.banACu ? `Bản A hiện tại:\n${input.banACu}` : '',
@@ -320,6 +323,8 @@ export type SvgPosterInput = {
   giaHienThi: string
   uuDai: string
   orgName: string
+  chiNhanh?: string
+  hotline?: string
   creative?: PosterCreativeSpec
 }
 
@@ -412,13 +417,13 @@ export async function renderSvgFallbackPng(
   const bgEnd = safeHex(c?.bgEnd, '#1D4ED8', true)
   const accent = safeHex(c?.accent, '#F59E0B', false)
 
-  const org = escapeXml((input.orgName || 'PLACETFLOW').slice(0, 38).toUpperCase())
-  const kicker = escapeXml((c?.kicker || 'THÔNG TIN CHÍNH THỨC').slice(0, 32).toUpperCase())
-  const titleLines = wrapText(c?.headline || input.tieuDe || 'Thông báo mới', 19, 3).map(escapeXml)
-  const subLines = wrapText(c?.subline || input.phuDe || '', 36, 2).map(escapeXml)
-  const price = escapeXml((input.giaHienThi || '').slice(0, 32))
-  const promo = escapeXml((input.uuDai || c?.cta || 'Nhắn tin Messenger để nhận tư vấn chi tiết').slice(0, 62))
-  const cta = escapeXml((c?.cta || 'Xác thực số liệu EKG · Nhắn tin Messenger tư vấn ngay').slice(0, 68))
+  const org = escapeXml((input.orgName || 'PLACETFLOW').slice(0, 26).toUpperCase())
+  const kicker = escapeXml((c?.kicker || 'THÔNG TIN CHÍNH THỨC').slice(0, 26).toUpperCase())
+  const titleLines = wrapText(c?.headline || input.tieuDe || 'Thông báo mới', 18, 3).map(escapeXml)
+  const subLines = wrapText(c?.subline || input.phuDe || '', 34, 2).map(escapeXml)
+  const price = escapeXml((input.giaHienThi || '').slice(0, 28))
+  const promoLines = wrapText(input.uuDai || c?.cta || 'Nhắn tin Messenger để nhận tư vấn chi tiết', 48, 2).map(escapeXml)
+  const cta = escapeXml((c?.cta || 'Xác thực số liệu chính thức · Nhắn tin Messenger tư vấn ngay').slice(0, 68))
   const highlights = (c?.highlights ?? []).map((h) => String(h).trim()).filter(Boolean).slice(0, 3)
   const fontAttr = escapeXml(family)
 
@@ -428,7 +433,7 @@ export async function renderSvgFallbackPng(
 
   const subStartY = 262 + Math.max(1, titleLines.length) * 68 + 18
   const subSvg = subLines
-    .map((line, i) => `<text x="84" y="${subStartY + i * 38}" fill="#E2E8F0" font-family="${fontAttr}" font-size="26">${line}</text>`)
+    .map((line, i) => `<text x="84" y="${subStartY + i * 38}" fill="#E2E8F0" font-family="${fontAttr}" font-size="25">${line}</text>`)
     .join('\n  ')
 
   const highlightsStartY = Math.max(subStartY + subLines.length * 38 + 26, 488)
@@ -443,14 +448,23 @@ export async function renderSvgFallbackPng(
     : ''
 
   const priceY = highlights.length ? 684 : 670
+  const rightLabel = input.chiNhanh || input.hotline ? 'ĐỊA ĐIỂM &amp; HOTLINE' : 'TƯ VẤN TRỰC TIẾP'
+  const rightLine1 = escapeXml((input.chiNhanh || 'Tư vấn lộ trình 1-1 miễn phí').slice(0, 30))
+  const rightLine2 = escapeXml((input.hotline ? `Hotline: ${input.hotline}` : 'Nhắn tin Messenger ngay').slice(0, 30))
   const priceBlock = price
-    ? `<rect x="84" y="${priceY}" width="440" height="106" rx="18" fill="#F8FAFC"/>
-  <text x="114" y="${priceY + 38}" fill="#475569" font-family="${fontAttr}" font-size="19" font-weight="700">MỨC GIÁ NIÊM YẾT EKG</text>
-  <text x="114" y="${priceY + 84}" fill="${bgStart}" font-family="${fontAttr}" font-size="40" font-weight="700">${price}</text>
-  <rect x="548" y="${priceY}" width="448" height="106" rx="18" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-opacity="0.65" stroke-width="2"/>
-  <text x="578" y="${priceY + 38}" fill="#FDE68A" font-family="${fontAttr}" font-size="19" font-weight="700">ƯU ĐÃI &amp; ĐIỂM NỔI BẬT</text>
-  <text x="578" y="${priceY + 80}" fill="#FFFFFF" font-family="${fontAttr}" font-size="25" font-weight="700">${escapeXml((input.uuDai || 'Tư vấn lộ trình 1-1 miễn phí').slice(0, 30))}</text>`
+    ? `<rect x="84" y="${priceY}" width="440" height="114" rx="18" fill="#F8FAFC"/>
+  <text x="114" y="${priceY + 38}" fill="#475569" font-family="${fontAttr}" font-size="18" font-weight="700">MỨC GIÁ CHÍNH THỨC</text>
+  <text x="114" y="${priceY + 88}" fill="${bgStart}" font-family="${fontAttr}" font-size="40" font-weight="700">${price}</text>
+  <rect x="548" y="${priceY}" width="448" height="114" rx="18" fill="${accent}" fill-opacity="0.18" stroke="${accent}" stroke-opacity="0.65" stroke-width="2"/>
+  <text x="578" y="${priceY + 36}" fill="#FDE68A" font-family="${fontAttr}" font-size="18" font-weight="700">${rightLabel}</text>
+  <text x="578" y="${priceY + 70}" fill="#FFFFFF" font-family="${fontAttr}" font-size="23" font-weight="700">${rightLine1}</text>
+  <text x="578" y="${priceY + 98}" fill="#E2E8F0" font-family="${fontAttr}" font-size="20">${rightLine2}</text>`
     : ''
+
+  const promoSvg = promoLines.length === 1
+    ? `<text x="116" y="886" fill="#FEF3C7" font-family="${fontAttr}" font-size="25" font-weight="700">${promoLines[0]}</text>`
+    : `<text x="116" y="872" fill="#FEF3C7" font-family="${fontAttr}" font-size="23" font-weight="700">${promoLines[0]}</text>
+  <text x="116" y="902" fill="#FEF3C7" font-family="${fontAttr}" font-size="23" font-weight="700">${promoLines[1]}</text>`
 
   const artwork = c ? motifArtwork(c.motif, accent) : ''
 
@@ -466,16 +480,22 @@ export async function renderSvgFallbackPng(
       <stop offset="0%" stop-color="${accent}"/>
       <stop offset="100%" stop-color="#FDE68A"/>
     </linearGradient>
+    <clipPath id="orgClip"><rect x="84" y="92" width="430" height="48" rx="24"/></clipPath>
+    <clipPath id="kickerClip"><rect x="536" y="92" width="460" height="48" rx="24"/></clipPath>
   </defs>
   <rect width="1080" height="1080" fill="url(#bg)"/>
   <circle cx="960" cy="140" r="280" fill="#60A5FA" fill-opacity="0.14"/>
   <circle cx="140" cy="960" r="240" fill="${accent}" fill-opacity="0.12"/>
   <circle cx="920" cy="940" r="300" fill="${accent}" fill-opacity="0.11"/>
   <rect x="52" y="52" width="976" height="976" rx="34" fill="none" stroke="#FFFFFF" stroke-opacity="0.2" stroke-width="2"/>
-  <rect x="84" y="92" width="440" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.15"/>
-  <text x="110" y="123" fill="#F8FAFC" font-family="${fontAttr}" font-size="20" font-weight="700">${org}</text>
-  <rect x="540" y="92" width="456" height="48" rx="24" fill="${accent}" fill-opacity="0.22"/>
-  <text x="568" y="123" fill="#FEF3C7" font-family="${fontAttr}" font-size="19" font-weight="700">${kicker}</text>
+  <g clip-path="url(#orgClip)">
+    <rect x="84" y="92" width="430" height="48" rx="24" fill="#FFFFFF" fill-opacity="0.15"/>
+    <text x="110" y="123" fill="#F8FAFC" font-family="${fontAttr}" font-size="19" font-weight="700">${org}</text>
+  </g>
+  <g clip-path="url(#kickerClip)">
+    <rect x="536" y="92" width="460" height="48" rx="24" fill="${accent}" fill-opacity="0.22"/>
+    <text x="564" y="123" fill="#FEF3C7" font-family="${fontAttr}" font-size="18" font-weight="700">${kicker}</text>
+  </g>
   <rect x="84" y="176" width="110" height="8" rx="4" fill="url(#accentGrad)"/>
   ${artwork}
   ${titleSvg}
@@ -483,7 +503,7 @@ export async function renderSvgFallbackPng(
   ${highlightsSvg}
   ${priceBlock}
   <rect x="84" y="836" width="912" height="84" rx="16" fill="#FFFFFF" fill-opacity="0.14"/>
-  <text x="116" y="888" fill="#FEF3C7" font-family="${fontAttr}" font-size="26" font-weight="700">${promo}</text>
+  ${promoSvg}
   <text x="84" y="974" fill="#CBD5E1" font-family="${fontAttr}" font-size="21">${cta}</text>
 </svg>`
 

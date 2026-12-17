@@ -205,8 +205,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
 
         // Step 3: Viết 2 bản A/B
         emitStep({ ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'dang-chay', tomTat: 'AI đang biên tập 2 bản đăng Facebook bám sát số liệu EKG...' })
+        const brandName = cauHinh.page_name || orgCfg.orgName || 'PlacetFlow'
         const draft = await sinhHaiBanAb(
-          { brief, sanPham: snapshot, quyChe, giongVan: cauHinh.giong_van, tuCam: cauHinh.tu_cam },
+          { brief, sanPham: snapshot, quyChe, giongVan: cauHinh.giong_van, tuCam: cauHinh.tu_cam, tenThuongHieu: brandName },
           { chat: chatFn, env, fetch: fetchFn, log: req.log, fallbackOnError: true },
         )
         emitStep({ ma: 'viet-bai', nhan: 'Viết 2 phương án A/B', trangThai: 'xong', tomTat: `Hoàn tất bản A và bản B (${draft.tieuDeNgan})` })
@@ -221,7 +222,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             phuDe: mainSp?.chiNhanh ? `${mainSp.ten} · ${mainSp.chiNhanh}` : brief.slice(0, 80),
             giaHienThi: mainSp?.giaHienThi || '',
             uuDai: mainSp?.uuDai || '',
-            orgName: orgCfg.orgName || cauHinh.page_name || 'PlacetFlow',
+            orgName: brandName,
+            chiNhanh: mainSp?.chiNhanh || '',
+            hotline: mainSp?.hotline || '',
           },
           { env, fetch: fetchFn, log: req.log },
         )
@@ -487,6 +490,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const quyChe = await docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma)
     const quyCheTexts = quyChe.map((q) => `${q.ref} ${q.tieuDe}: ${q.noiDung}`)
 
+    const brandName = cauHinh.page_name || orgCfg.orgName || 'PlacetFlow'
     const draft = await sinhHaiBanAb(
       {
         brief: bai.brief,
@@ -494,6 +498,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         quyChe,
         giongVan: cauHinh.giong_van,
         tuCam: cauHinh.tu_cam,
+        tenThuongHieu: brandName,
         gopY,
         banACu: bai.ban_a,
         banBCu: bai.ban_b,
@@ -513,7 +518,9 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           phuDe: mainSp?.chiNhanh ? `${mainSp.ten} · ${mainSp.chiNhanh}` : bai.brief.slice(0, 80),
           giaHienThi: mainSp?.giaHienThi || '',
           uuDai: mainSp?.uuDai || '',
-          orgName: orgCfg.orgName || cauHinh.page_name || 'PlacetFlow',
+          orgName: brandName,
+          chiNhanh: mainSp?.chiNhanh || '',
+          hotline: mainSp?.hotline || '',
         },
         { env, fetch: fetchFn, log: req.log },
       )
