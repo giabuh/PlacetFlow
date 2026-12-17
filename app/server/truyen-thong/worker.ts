@@ -40,6 +40,13 @@ export function publishHandler(log: PublishWorkerLog, deps: PublishWorkerDeps = 
       `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`,
     )
     if (!bai) throw new Error(`Post ${baiId} not found`)
+    if (bai.trang_thai === 'da-dang' && bai.fb_post_id) {
+      return [
+        { name: 'fbPostId', type: 'string', value: bai.fb_post_id },
+        { name: 'fbPermalink', type: 'string', value: bai.fb_permalink ?? '' },
+        { name: 'fbPublished', type: 'boolean', value: true },
+      ]
+    }
 
     const cauHinh = await docCauHinh(gw, svc, env)
     const phuongAnChon = vars.phuongAnChon === 'B' ? 'B' : (vars.phuongAnChon === 'A' ? 'A' : bai.phuong_an_chon)

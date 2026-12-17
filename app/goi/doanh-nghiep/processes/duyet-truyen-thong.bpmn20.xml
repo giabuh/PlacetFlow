@@ -15,9 +15,6 @@
     <dataObject id="quanLyNhom" name="quanLyNhom" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>ban-giam-doc</flowable:value></extensionElements>
     </dataObject>
-    <dataObject id="lookup_1_cb" name="lookup_1_cb" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>can_bo:ma_cb=initiator</flowable:value></extensionElements>
-    </dataObject>
     <dataObject id="screeningRule" name="screeningRule" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>duyetTruyenThong_dieuKien</flowable:value></extensionElements>
     </dataObject>
@@ -38,9 +35,7 @@
         </flowable:formProperty>
       </extensionElements>
     </startEvent>
-    <sequenceFlow id="toLookup" sourceRef="start" targetRef="lookup"/>
-    <serviceTask id="lookup" name="Tra dữ liệu người gửi" flowable:type="external-worker" flowable:topic="lookup"/>
-    <sequenceFlow id="toRule" sourceRef="lookup" targetRef="rule"/>
+    <sequenceFlow id="toRule" sourceRef="start" targetRef="rule"/>
     <serviceTask id="rule" name="Tiền kiểm điều kiện DMN" flowable:type="dmn">
       <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>duyetTruyenThong_dieuKien</flowable:string></flowable:field></extensionElements>
     </serviceTask>
@@ -92,7 +87,7 @@
         </flowable:formProperty>
       </extensionElements>
     </userTask>
-    <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="lookup"/>
+    <sequenceFlow id="resubmit" sourceRef="supplement" targetRef="rule"/>
 
     <serviceTask id="publishFb" name="Đăng bài lên Facebook" flowable:type="external-worker" flowable:topic="facebook-publish"/>
     <sequenceFlow id="toIssue" sourceRef="publishFb" targetRef="issue"/>

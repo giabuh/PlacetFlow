@@ -374,7 +374,14 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const chon: PhuongAnKey = body.phuongAnChon === 'B' ? 'B' : (body.phuongAnChon === 'A' ? 'A' : bai.phuong_an_chon)
     const sanPhamTen = bai.san_pham_snapshot.map((s) => s.ten).join(', ') || bai.nguon_slug || 'Truyền thông'
     const noiDung = chon === 'B' ? bai.ban_b : bai.ban_a
-    const title = `Duyệt bài truyền thông: ${bai.brief.slice(0, 80)}`
+    const clipWord = (s: string, max: number) => {
+      const clean = s.replace(/\s+/g, ' ').trim()
+      if (clean.length <= max) return clean
+      const cut = clean.slice(0, max)
+      const sp = cut.lastIndexOf(' ')
+      return `${(sp > max * 0.6 ? cut.slice(0, sp) : cut).trim()}…`
+    }
+    const title = `Duyệt bài truyền thông: ${clipWord(sanPhamTen || bai.brief, 96)}`
     const soLoiQuyChe = bai.kiem_soat?.[chon]?.loi?.length ?? 0
     const coPoster = bai.poster_key ? 'co' : 'khong'
 
@@ -386,7 +393,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         title,
         baiId: bai.id,
         sanPham: sanPhamTen.slice(0, 200),
-        tomTat: noiDung.slice(0, 400),
+        tomTat: clipWord(noiDung, 380),
         soLoiQuyChe,
         coPoster,
       },
@@ -472,13 +479,23 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
 
   app.post('/api/truyen-thong/bai/:id/sua-ai', aiLimit, async (req: FastifyRequest) => {
     const baiId = assertUuid((req.params as { id?: string }).id)
-    const body = (req.body ?? {}) as { gopY?: unknown; veLaiAnh?: unknown }
+    const body = (req.body ?? {}) as { gopY?: unknown; veLaiAnh?: unknown; mucTieu?: unknown }
+    const mucTieu = body.mucTieu === 'caption' || body.mucTieu === 'anh' || body.mucTieu === 'ca-hai'
+      ? body.mucTieu
+      : null
     const gopY = typeof body.gopY === 'string' ? body.gopY.trim() : ''
-    if (!gopY || gopY.length > 500) throw new HttpError(400, 'Vui lòng nhập góp ý sửa bài (1–500 ký tự)')
+    if (gopY.length > 500) throw new HttpError(400, 'Ghi chú sửa bài tối đa 500 ký tự')
+    if (!mucTieu && !gopY) throw new HttpError(400, 'Vui lòng nhập góp ý sửa bài (1–500 ký tự)')
+
+    const suaNoiDung = mucTieu ? mucTieu !== 'anh' : true
+    const veLaiAnh = mucTieu ? mucTieu !== 'caption' : body.veLaiAnh === true
 
     const svc = await bffToken()
     const [bai] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`)
     if (!bai) throw new HttpError(404, 'Không tìm thấy bài truyền thông')
+    if (bai.trang_thai === 'da-dang') {
+      throw new HttpError(400, 'Bài đã đăng Facebook, không thể tạo lại nội dung hoặc ảnh.')
+    }
     if (bai.tao_boi !== req.user.username && !canManageConfig(req.user.roles)) {
       throw new HttpError(403, 'Chỉ người tạo hoặc cấp duyệt mới được dùng AI sửa bài này')
     }
@@ -489,32 +506,57 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     ])
     const quyChe = await docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma)
     const quyCheTexts = quyChe.map((q) => `${q.ref} ${q.tieuDe}: ${q.noiDung}`)
-
     const brandName = cauHinh.page_name || orgCfg.orgName || 'PlacetFlow'
-    const draft = await sinhHaiBanAb(
-      {
-        brief: bai.brief,
-        sanPham: bai.san_pham_snapshot,
-        quyChe,
-        giongVan: cauHinh.giong_van,
-        tuCam: cauHinh.tu_cam,
-        tenThuongHieu: brandName,
-        gopY,
-        banACu: bai.ban_a,
-        banBCu: bai.ban_b,
-      },
-      { chat: chatFn, env, fetch: fetchFn, log: req.log, fallbackOnError: true },
-    )
+
+    let banA = bai.ban_a
+    let banB = bai.ban_b
+    let kiemSoat = bai.kiem_soat
+    let moTaAnh = `Fresh editorial campaign poster for ${bai.san_pham_snapshot[0]?.ten || bai.brief}`
+    let tieuDeNgan = bai.san_pham_snapshot[0]?.ten || bai.brief.slice(0, 50)
+
+    if (suaNoiDung) {
+      const effectiveGopY = gopY || 'Viết lại 2 phương án caption A/B mới mẻ, cuốn hút và khác góc mở đầu so với bản cũ; giữ nguyên chính xác giá tiền, ưu đãi, chi nhánh và hotline từ dữ liệu đối chiếu.'
+      const draft = await sinhHaiBanAb(
+        {
+          brief: bai.brief,
+          sanPham: bai.san_pham_snapshot,
+          quyChe,
+          giongVan: cauHinh.giong_van,
+          tuCam: cauHinh.tu_cam,
+          tenThuongHieu: brandName,
+          gopY: effectiveGopY,
+          banACu: bai.ban_a,
+          banBCu: bai.ban_b,
+        },
+        { chat: chatFn, env, fetch: fetchFn, log: req.log, fallbackOnError: true },
+      )
+      banA = draft.banA
+      banB = draft.banB
+      moTaAnh = draft.moTaAnh
+      tieuDeNgan = draft.tieuDeNgan || tieuDeNgan
+      kiemSoat = buildKiemSoatBundle(banA, banB, bai.san_pham_snapshot, cauHinh.tu_cam, quyCheTexts)
+    }
 
     let posterKey = bai.poster_key
     let posterNguon = bai.poster_nguon
     let posterSha256 = bai.poster_sha256
-    if (body.veLaiAnh === true) {
+    if (veLaiAnh) {
       const mainSp = bai.san_pham_snapshot[0]
+      const paletteHints = [
+        'Deep Emerald Teal (#042F2E -> #115E59 -> #0F766E) with warm gold accent (#FBBF24)',
+        'Royal Midnight Indigo (#0F172A -> #312E81 -> #4338CA) with bright cyan accent (#38BDF8)',
+        'Rich Slate Burgundy (#1C1917 -> #4C0519 -> #881337) with champagne gold accent (#FCD34D)',
+        'Deep Ocean Navy (#082F49 -> #0C4A6E -> #0369A1) with vibrant amber accent (#F59E0B)',
+        'Dark Violet Cosmos (#1E1B4B -> #4C1D95 -> #6D28D9) with mint emerald accent (#34D399)',
+      ]
+      const chosenStyle = paletteHints[Math.floor(Math.random() * paletteHints.length)]
+      const visualNote = gopY
+        ? `User visual request: ${gopY}`
+        : `Generate a distinctly different visual direction using ${chosenStyle}, fresh headline angle and new 3 highlight points.`
       const poster = await vePosterHoacFallback(
         {
-          moTaAnh: `${draft.moTaAnh}. Adjustment: ${gopY}`,
-          tieuDe: draft.tieuDeNgan || mainSp?.ten || bai.brief.slice(0, 50),
+          moTaAnh: `${moTaAnh}. ${visualNote}`,
+          tieuDe: tieuDeNgan || mainSp?.ten || bai.brief.slice(0, 50),
           phuDe: mainSp?.chiNhanh ? `${mainSp.ten} · ${mainSp.chiNhanh}` : bai.brief.slice(0, 80),
           giaHienThi: mainSp?.giaHienThi || '',
           uuDai: mainSp?.uuDai || '',
@@ -530,13 +572,12 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       posterSha256 = poster.sha256
     }
 
-    const kiemSoat = buildKiemSoatBundle(draft.banA, draft.banB, bai.san_pham_snapshot, cauHinh.tu_cam, quyCheTexts)
     const [updated] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
       method: 'PATCH',
       prefer: 'return=representation',
       body: {
-        ban_a: draft.banA,
-        ban_b: draft.banB,
+        ban_a: banA,
+        ban_b: banB,
         poster_key: posterKey,
         poster_nguon: posterNguon,
         poster_sha256: posterSha256,
@@ -546,7 +587,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     })
     if (bai.process_instance_id && bai.trang_thai === 'cho-duyet') {
       const chon = bai.phuong_an_chon === 'B' ? 'B' : 'A'
-      const noiDungMoi = chon === 'B' ? draft.banB : draft.banA
+      const noiDungMoi = chon === 'B' ? banB : banA
       await gw(svc, `/workflow/runtime/process-instances/${enc(bai.process_instance_id)}/variables`, {
         method: 'PUT',
         body: [
@@ -556,7 +597,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         ],
       }).catch(() => {})
     }
-    return { bai: updated ?? { ...bai, ban_a: draft.banA, ban_b: draft.banB, poster_key: posterKey, poster_nguon: posterNguon, poster_sha256: posterSha256, kiem_soat: kiemSoat } }
+    return { bai: updated ?? { ...bai, ban_a: banA, ban_b: banB, poster_key: posterKey, poster_nguon: posterNguon, poster_sha256: posterSha256, kiem_soat: kiemSoat } }
   })
 
   app.get('/api/truyen-thong/kpi', async (req: FastifyRequest): Promise<TruyenThongKpi> => {

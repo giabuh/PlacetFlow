@@ -58,6 +58,9 @@ const selectedVariant = ref<PhuongAnKey>('A')
 const draftPosterUrl = ref('')
 const thumbUrls = ref<Record<string, string>>({})
 const submitting = ref(false)
+const regenMode = ref<'' | 'caption' | 'anh' | 'ca-hai'>('')
+const regenNote = ref('')
+const regenError = ref('')
 const syncing = ref(false)
 const simBusyId = ref('')
 const simResult = ref<{ baiBrief: string; message: string; traLoiCongKhai: string; tinRieng: string; kiemSoatOk: boolean } | null>(null)
@@ -87,6 +90,7 @@ const STEP_ICON: Record<BuocAgentMa, string> = {
 const timeline = computed(() => buildTimelineSteps(streamEvents.value))
 const activeCheck = computed(() => (selectedVariant.value === 'B' ? draftPost.value?.kiem_soat?.B : draftPost.value?.kiem_soat?.A))
 const activeText = computed(() => (selectedVariant.value === 'B' ? draftPost.value?.ban_b ?? '' : draftPost.value?.ban_a ?? ''))
+const canRegenerate = computed(() => Boolean(draftPost.value && draftPost.value.trang_thai !== 'da-dang'))
 const pageName = computed(() => cfgData.value?.cauHinh.page_name || 'Fanpage chính thức')
 const isLiveFb = computed(() => cfgData.value?.cauHinh.che_do === 'facebook')
 const selectedItems = computed(() => (cfgData.value?.nguon.items ?? []).filter((it) => selectedIds.value.includes(it.id)))
@@ -139,10 +143,11 @@ function revokeThumbs() {
   thumbUrls.value = {}
 }
 
-async function loadDraftPoster(baiId: string) {
+async function loadDraftPoster(baiId: string, version?: string | null) {
   revokePoster()
   try {
-    const blob = await api<Blob>(`/truyen-thong/bai/${encodeURIComponent(baiId)}/anh`, { raw: true })
+    const q = version ? `?v=${encodeURIComponent(version)}` : `?v=${Date.now()}`
+    const blob = await api<Blob>(`/truyen-thong/bai/${encodeURIComponent(baiId)}/anh${q}`, { raw: true })
     if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       draftPosterUrl.value = URL.createObjectURL(blob)
     }
@@ -283,11 +288,49 @@ async function submitForApproval(baiId: string, variant: PhuongAnKey) {
   }
 }
 
+async function regenerateDraft(mode: 'caption' | 'anh' | 'ca-hai') {
+  if (!draftPost.value || regenMode.value || running.value) return
+  regenMode.value = mode
+  regenError.value = ''
+  const targetId = draftPost.value.id
+  try {
+    const res = await api<{ bai: BaiTruyenThongRow }>(
+      `/truyen-thong/bai/${encodeURIComponent(targetId)}/sua-ai`,
+      { method: 'POST', body: { mucTieu: mode, gopY: regenNote.value.trim() || undefined } },
+    )
+    draftPost.value = res.bai
+    if (mode !== 'caption' && res.bai.poster_key) {
+      await loadDraftPoster(res.bai.id, res.bai.poster_key)
+      if (thumbUrls.value[targetId]) {
+        if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+          URL.revokeObjectURL(thumbUrls.value[targetId])
+        }
+        const nextThumbs = { ...thumbUrls.value }
+        delete nextThumbs[targetId]
+        thumbUrls.value = nextThumbs
+      }
+    }
+    regenNote.value = ''
+    const label = mode === 'caption'
+      ? 'AI đã tạo lại caption A/B mới'
+      : mode === 'anh'
+        ? 'AI đã tạo lại poster mới'
+        : 'AI đã tạo lại cả caption và poster mới'
+    toast({ title: label })
+    await loadAll()
+  } catch (e) {
+    regenError.value = (e as Error)?.message || 'Chưa tạo lại được lúc này, vui lòng thử lại.'
+  } finally {
+    regenMode.value = ''
+  }
+}
+
 async function openDraft(post: BaiTruyenThongItem) {
   draftPost.value = post
   selectedVariant.value = post.phuong_an_chon === 'B' ? 'B' : 'A'
+  regenError.value = ''
   activeTab.value = 'studio'
-  if (post.poster_key) await loadDraftPoster(post.id)
+  if (post.poster_key) await loadDraftPoster(post.id, post.poster_key)
   else revokePoster()
 }
 
@@ -619,6 +662,48 @@ onBeforeUnmount(() => {
               <span class="inline-flex items-center justify-center gap-1.5 py-1"><TruyenThongIcon name="share-2" size="sm" />Chia sẻ</span>
             </footer>
           </article>
+
+          <!-- Inline AI Regenerate Bar (caption / poster / both) -->
+          <section v-if="canRegenerate" id="tt-regen-bar"
+            class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-3"
+            aria-label="Tạo lại caption hoặc ảnh bằng AI">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-small font-semibold text-charcoal">
+                <TruyenThongIcon name="wand" size="sm" class="text-blue" />
+                <span>Chưa ưng ý? Tạo lại ngay</span>
+              </span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <UiButton id="tt-regen-caption" size="sm" :disabled="!!regenMode || running || !!busy"
+                  @click="regenerateDraft('caption')">
+                  <span class="inline-flex items-center gap-1.5">
+                    <TruyenThongIcon :name="regenMode === 'caption' ? 'loader' : 'pen-line'" size="xs"
+                      :class="regenMode === 'caption' ? 'animate-spin' : ''" />
+                    <span>{{ regenMode === 'caption' ? 'Đang viết…' : 'Tạo lại caption' }}</span>
+                  </span>
+                </UiButton>
+                <UiButton id="tt-regen-poster" size="sm" :disabled="!!regenMode || running || !!busy"
+                  @click="regenerateDraft('anh')">
+                  <span class="inline-flex items-center gap-1.5">
+                    <TruyenThongIcon :name="regenMode === 'anh' ? 'loader' : 'image'" size="xs"
+                      :class="regenMode === 'anh' ? 'animate-spin' : ''" />
+                    <span>{{ regenMode === 'anh' ? 'Đang vẽ…' : 'Tạo lại ảnh' }}</span>
+                  </span>
+                </UiButton>
+                <UiButton id="tt-regen-both" size="sm" :disabled="!!regenMode || running || !!busy"
+                  @click="regenerateDraft('ca-hai')">
+                  <span class="inline-flex items-center gap-1.5">
+                    <TruyenThongIcon :name="regenMode === 'ca-hai' ? 'loader' : 'refresh-cw'" size="xs"
+                      :class="regenMode === 'ca-hai' ? 'animate-spin' : ''" />
+                    <span>{{ regenMode === 'ca-hai' ? 'Đang làm mới…' : 'Tạo lại cả 2' }}</span>
+                  </span>
+                </UiButton>
+              </div>
+            </div>
+            <input id="tt-regen-note" v-model="regenNote" type="text" maxlength="500" :class="input"
+              :disabled="!!regenMode || running || !!busy"
+              placeholder="Ghi chú tùy chọn (vd: ngắn gọn hơn, giọng trẻ trung, đổi tông xanh ngọc…) — bỏ trống để AI tự đổi mới" />
+            <UiAlert v-if="regenError" tone="error">{{ regenError }}</UiAlert>
+          </section>
 
           <!-- Studio Footer Actions -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">

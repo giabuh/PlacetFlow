@@ -33,6 +33,7 @@ const props = defineProps({
 const emit = defineEmits<{
   'update:variant': [value: PhuongAnKey]
   'compliance': [value: { blocked: boolean; count: number; variant: PhuongAnKey }]
+  'loaded': [value: { bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null]
 }>()
 
 const loading = ref(true)
@@ -41,8 +42,8 @@ const bai = ref<BaiTruyenThongRow | null>(null)
 const cauHinh = ref<TruyenThongCauHinh | null>(null)
 const posterUrl = ref('')
 const gopY = ref('')
-const veLaiAnh = ref(false)
-const revising = ref(false)
+const revisingMode = ref<'' | 'caption' | 'anh' | 'ca-hai'>('')
+const revising = computed(() => Boolean(revisingMode.value))
 const reviseError = ref('')
 
 const activeVariant = computed<PhuongAnKey>(() => {
@@ -82,10 +83,11 @@ function revokePoster() {
   posterUrl.value = ''
 }
 
-async function loadPoster(baiId: string) {
+async function loadPoster(baiId: string, version?: string | null) {
   revokePoster()
   try {
-    const blob = await props.callApi<Blob>(`/truyen-thong/bai/${encodeURIComponent(baiId)}/anh`, { raw: true })
+    const q = version ? `?v=${encodeURIComponent(version)}` : `?v=${Date.now()}`
+    const blob = await props.callApi<Blob>(`/truyen-thong/bai/${encodeURIComponent(baiId)}/anh${q}`, { raw: true })
     if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       posterUrl.value = URL.createObjectURL(blob)
     }
@@ -107,10 +109,11 @@ async function loadPost() {
     if (props.processInstanceId !== pid) return
     bai.value = res.bai
     cauHinh.value = res.cauHinh
+    emit('loaded', res)
     if (props.variant !== 'A' && props.variant !== 'B') {
       emit('update:variant', res.bai.phuong_an_chon === 'B' ? 'B' : 'A')
     }
-    if (res.bai.poster_key) await loadPoster(res.bai.id)
+    if (res.bai.poster_key) await loadPoster(res.bai.id, res.bai.poster_key)
   } catch (e) {
     if (props.processInstanceId === pid) loadError.value = (e as Error)?.message || 'Không tải được bản xem trước bài đăng.'
   } finally {
@@ -122,24 +125,29 @@ function pickVariant(v: PhuongAnKey) {
   emit('update:variant', v)
 }
 
-async function suaTheoGopY() {
-  if (!bai.value || !gopY.value.trim() || revising.value) return
-  revising.value = true
+async function suaTheoGopY(mode: 'caption' | 'anh' | 'ca-hai') {
+  if (!bai.value || revising.value) return
+  revisingMode.value = mode
   reviseError.value = ''
   try {
     const res = await props.callApi<{ bai: BaiTruyenThongRow }>(
       `/truyen-thong/bai/${encodeURIComponent(bai.value.id)}/sua-ai`,
-      { method: 'POST', body: { gopY: gopY.value.trim(), veLaiAnh: veLaiAnh.value } },
+      { method: 'POST', body: { mucTieu: mode, gopY: gopY.value.trim() || undefined } },
     )
     bai.value = res.bai
-    if (veLaiAnh.value && res.bai.poster_key) await loadPoster(res.bai.id)
+    if (cauHinh.value) emit('loaded', { bai: res.bai, cauHinh: cauHinh.value })
+    if (mode !== 'caption' && res.bai.poster_key) await loadPoster(res.bai.id, res.bai.poster_key)
     gopY.value = ''
-    veLaiAnh.value = false
-    toast({ title: 'AI đã sửa phương án A/B và đối chiếu lại quy chế EKG' })
+    const title = mode === 'caption'
+      ? 'AI đã tạo lại caption A/B và đối chiếu quy chế EKG'
+      : mode === 'anh'
+        ? 'AI đã tạo lại poster mới'
+        : 'AI đã tạo lại cả caption A/B và poster mới'
+    toast({ title })
   } catch (e) {
-    reviseError.value = (e as Error)?.message || 'Chưa sửa được bài bằng AI, vui lòng thử lại.'
+    reviseError.value = (e as Error)?.message || 'Chưa tạo lại được bằng AI, vui lòng thử lại.'
   } finally {
-    revising.value = false
+    revisingMode.value = ''
   }
 }
 
@@ -257,26 +265,41 @@ onBeforeUnmount(revokePoster)
         </footer>
       </article>
 
-      <!-- Compact Inline AI Revision Bar -->
-      <section class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-3" aria-label="Góp ý để AI sửa nhanh">
-        <div class="flex items-center gap-1.5 text-small font-semibold text-charcoal">
-          <TruyenThongIcon name="wand" size="sm" class="text-blue" />
-          <label :for="`fb-gopy-${taskId}`">AI sửa nhanh theo góp ý</label>
+      <!-- Compact Inline AI Revision / Regenerate Bar -->
+      <section v-if="bai.trang_thai !== 'da-dang'"
+        class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-3"
+        aria-label="Tạo lại caption hoặc ảnh theo góp ý">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 text-small font-semibold text-charcoal">
+            <TruyenThongIcon name="wand" size="sm" class="text-blue" />
+            <label :for="`fb-gopy-${taskId}`">AI tạo lại nhanh / sửa theo góp ý</label>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <UiButton id="fb-sua-ai" size="sm" :disabled="revising || !!busy" @click="suaTheoGopY('caption')">
+              <span class="inline-flex items-center gap-1.5">
+                <TruyenThongIcon :name="revisingMode === 'caption' ? 'loader' : 'pen-line'" size="xs"
+                  :class="revisingMode === 'caption' ? 'animate-spin' : ''" />
+                <span>{{ revisingMode === 'caption' ? 'Đang viết…' : 'Tạo lại caption' }}</span>
+              </span>
+            </UiButton>
+            <UiButton id="fb-ve-lai-anh" size="sm" :disabled="revising || !!busy" @click="suaTheoGopY('anh')">
+              <span class="inline-flex items-center gap-1.5">
+                <TruyenThongIcon :name="revisingMode === 'anh' ? 'loader' : 'image'" size="xs"
+                  :class="revisingMode === 'anh' ? 'animate-spin' : ''" />
+                <span>{{ revisingMode === 'anh' ? 'Đang vẽ…' : 'Tạo lại ảnh' }}</span>
+              </span>
+            </UiButton>
+            <UiButton id="fb-tao-lai-ca-hai" size="sm" :disabled="revising || !!busy" @click="suaTheoGopY('ca-hai')">
+              <span class="inline-flex items-center gap-1.5">
+                <TruyenThongIcon :name="revisingMode === 'ca-hai' ? 'loader' : 'refresh-cw'" size="xs"
+                  :class="revisingMode === 'ca-hai' ? 'animate-spin' : ''" />
+                <span>{{ revisingMode === 'ca-hai' ? 'Đang làm mới…' : 'Tạo lại cả 2' }}</span>
+              </span>
+            </UiButton>
+          </div>
         </div>
         <textarea :id="`fb-gopy-${taskId}`" v-model="gopY" rows="2" maxlength="500" :class="textarea" :disabled="revising || !!busy"
-          placeholder="Nhập góp ý sửa giọng văn, rút gọn hoặc chỉnh lại theo quy chế…" />
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <label class="inline-flex cursor-pointer items-center gap-2 text-small text-steel">
-            <input v-model="veLaiAnh" type="checkbox" :disabled="revising || !!busy" />
-            <span>Vẽ lại poster mới</span>
-          </label>
-          <UiButton id="fb-sua-ai" size="sm" :disabled="!gopY.trim() || revising || !!busy" @click="suaTheoGopY">
-            <span class="inline-flex items-center gap-1.5">
-              <TruyenThongIcon :name="revising ? 'loader' : 'sparkles'" size="xs" :class="revising ? 'animate-spin' : ''" />
-              <span>{{ revising ? 'AI đang sửa…' : 'AI sửa ngay' }}</span>
-            </span>
-          </UiButton>
-        </div>
+          placeholder="Ghi chú tùy chọn (sửa giọng văn, rút gọn, đổi tông màu poster…) — bỏ trống để AI tự tạo bản mới" />
         <UiAlert v-if="reviseError" tone="error">{{ reviseError }}</UiAlert>
       </section>
     </template>

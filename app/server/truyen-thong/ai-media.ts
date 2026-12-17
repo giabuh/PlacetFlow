@@ -635,7 +635,7 @@ async function thietKePosterBangGemini(
     `Định hướng hình ảnh: ${input.moTaAnh}`,
   ].join('\n')
 
-  const raw = await callGeminiText(system, user, { env, fetch: fetchFn, json: true, temperature: 0.7, timeoutMs: 15_000 })
+  const raw = await callGeminiText(system, user, { env, fetch: fetchFn, json: true, temperature: 0.85, timeoutMs: 15_000 })
   if (!raw) return null
   const m = /\{[\s\S]*\}/.exec(raw)
   if (!m) return null

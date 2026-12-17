@@ -27,6 +27,7 @@ import MiniGraph from '../ekg/MiniGraph.vue'
 import LienThongPanel from '../ekg/LienThongPanel.vue'
 import { isLienThong, fetchProposal, decisionValues } from '../ekg/lien-thong.ts'
 import FacebookPreviewCard from '../truyen-thong/FacebookPreviewCard.vue'
+import type { BaiTruyenThongRow, TruyenThongCauHinh } from '../truyen-thong/truyen-thong.ts'
 import GoiYTroLy from '../tro-ly/GoiYTroLy.vue'
 import GiaDiem from '../tro-ly/GiaDiem.vue'
 import { gon } from '../tro-ly/gon.ts'
@@ -86,9 +87,34 @@ const isSupplement = computed(() => !isReview.value && !isStaff.value)
 // A confirmation of the knowledge graph (spec 2): its proposal replaces the impact of approving.
 const lienThong = computed(() => isLienThong(props.task))
 const isTruyenThong = computed(() => props.task.processKey === 'duyet-truyen-thong')
+const ttData = ref<{ bai: BaiTruyenThongRow; cauHinh: TruyenThongCauHinh } | null>(null)
 const ttCompliance = ref<{ blocked: boolean; count: number; variant: string }>({ blocked: false, count: 0, variant: 'A' })
 const ttApproveBlocked = computed(() => isTruyenThong.value && isReview.value && taskValues.value.decision === 'duyet' && ttCompliance.value.blocked)
-const hasSummary = computed(() => !isSupplement.value && !lienThong.value)
+const hasSummary = computed(() => !isSupplement.value && !lienThong.value && !isTruyenThong.value)
+const linkedShown = computed(() => (isTruyenThong.value ? linked.value.filter((c) => c.name !== 'cb') : linked.value))
+const verdictShown = computed(() => {
+  const v = verdict.value
+  if (!v || !isTruyenThong.value) return v
+  const cleanReasons = v.reasons.filter((r) => !/danh sách nhân sự/i.test(r))
+  if (cleanReasons.length === v.reasons.length) return v
+  return {
+    ...v,
+    tone: (cleanReasons.length ? 'bad' : 'good') as Tone,
+    label: cleanReasons.length ? 'Không đạt' : 'Đạt',
+    reasons: cleanReasons,
+  }
+})
+const aiShown = computed(() => {
+  const a = props.task.ai
+  if (!a) return null
+  if (isTruyenThong.value && /danh sách nhân sự/i.test(a.review || '')) return null
+  return a
+})
+const showRawCasePanel = computed(() => !isTruyenThong.value || Boolean(
+  props.task.issueError || props.task.escalation || (!isSupplement.value && props.task.lastComment)
+  || (isReview.value && props.task.changes?.length) || props.task.revisions?.length,
+))
+watch(() => props.task.id, () => { ttData.value = null })
 
 const proposal = ref<TaskLienThongResponse | null>(null)
 const proposalError = ref('')
@@ -143,7 +169,7 @@ onMounted(loadImpact)
 watch(() => [props.task.id, props.impact, props.initialImpact], loadImpact)
 const showImpact = computed(() => impactLoading.value || !!impact.value || !!impactError.value)
 // With a suggestion its card carries the impact; the panel is only for a step without one.
-const hasAside = computed(() => (isReview.value || isStaff.value) && !!(lienThong.value || verdict.value || linked.value.length || props.task.ai
+const hasAside = computed(() => (isReview.value || isStaff.value) && !!(isTruyenThong.value || lienThong.value || verdictShown.value || linkedShown.value.length || aiShown.value
   || (showImpact.value && !impact.value?.goiY)))
 // The assistant answers about this case while it is open (spec trợ lý theo trang): review and staff steps only.
 const pageCtx = computed<PageContextRef | null>(() => ((isReview.value || isStaff.value) && !lienThong.value
@@ -423,11 +449,11 @@ const download = (key: string) => runTask('Đang tải…', async () => {
     <div class="contents" :class="hasAside && 'lg:col-span-2 lg:flex lg:min-w-0 lg:flex-col lg:gap-4'">
     <FacebookPreviewCard v-if="isTruyenThong && task.processInstanceId" v-model:variant="taskValues.phuongAnChon"
       :task-id="task.id" :process-instance-id="task.processInstanceId" :mode="isSupplement ? 'supplement' : 'review'"
-      :busy="busy" :call-api="props.callApi" @compliance="ttCompliance = $event" />
-    <div id="case-details" class="flex flex-col gap-4">
+      :busy="busy" :call-api="props.callApi" @compliance="ttCompliance = $event" @loaded="ttData = $event" />
+    <div v-if="showRawCasePanel" id="case-details" class="flex flex-col gap-4">
       <UiPanel :title="task.name" :description="lienThong ? task.process : `${task.process} · ${t('nguoiGui')}: ${task.initiator}`">
         <div class="flex flex-col gap-4">
-          <dl v-if="isReview || isStaff" class="flex flex-wrap gap-x-5 gap-y-1.5">
+          <dl v-if="!isTruyenThong && (isReview || isStaff)" class="flex flex-wrap gap-x-5 gap-y-1.5">
             <div v-for="d in task.details" :key="d.id" class="flex min-w-0 items-baseline gap-1.5" :class="isLong(d) && 'basis-full'">
               <dt class="shrink-0 text-small text-fog">{{ d.name }}</dt>
               <dd class="font-medium wrap-anywhere">
@@ -445,7 +471,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
             </dl>
           </section>
 
-          <AiOpinion v-if="!isSupplement && task.ai && !hasAside" id="ai-tham-dinh" :ai="task.ai" inset />
+          <AiOpinion v-if="!isSupplement && aiShown && !hasAside" id="ai-tham-dinh" :ai="aiShown" inset />
           <UiAlert v-if="task.issueError" tone="error">Chưa cấp được {{ t('vanBan') }}: {{ task.issueError }}</UiAlert>
           <p v-if="task.escalation" class="text-amber">Tự động chuyển cấp: {{ task.escalation }}</p>
           <p v-if="task.ruleReasons && !verdict" class="text-steel">Luật kiểm tra điều kiện: {{ task.ruleReasons }}</p>
@@ -501,17 +527,51 @@ const download = (key: string) => runTask('Đang tải…', async () => {
     </div>
 
       <aside v-if="hasAside" id="case-aside" class="flex min-w-0 flex-col gap-4" aria-label="Dữ liệu liên thông">
+        <UiPanel v-if="isTruyenThong && ttData" id="doi-chieu-ekg-tt" title="Đối chiếu dữ liệu EKG"
+          :description="`${ttData.cauHinh.page_name || 'Fanpage'} · ${t('nguoiGui')}: ${task.initiator || ttData.bai.tao_boi}`"
+          :class="stripe(ttCompliance.blocked ? 'bad' : 'good')">
+          <template #actions>
+            <UiBadge :tone="ttCompliance.blocked ? 'bad' : 'good'">
+              {{ ttCompliance.blocked ? `${ttCompliance.count} lỗi quy chế` : 'Khớp EKG' }}
+            </UiBadge>
+          </template>
+          <div v-if="ttData.bai.san_pham_snapshot?.length" class="flex flex-col gap-2.5">
+            <div v-for="sp in ttData.bai.san_pham_snapshot" :key="sp.id"
+              class="rounded-button border border-ash bg-paper-soft p-2.5 text-small">
+              <p class="font-semibold text-charcoal">{{ sp.ten }}</p>
+              <dl class="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-micro">
+                <div v-if="sp.giaHienThi">
+                  <dt class="text-fog">Giá chính thức</dt>
+                  <dd class="font-semibold text-blue-deep">{{ sp.giaHienThi }}</dd>
+                </div>
+                <div v-if="sp.hotline">
+                  <dt class="text-fog">Hotline</dt>
+                  <dd class="font-medium text-charcoal">{{ sp.hotline }}</dd>
+                </div>
+                <div v-if="sp.uuDai" class="col-span-2">
+                  <dt class="text-fog">Ưu đãi EKG</dt>
+                  <dd class="font-medium text-charcoal">{{ sp.uuDai }}</dd>
+                </div>
+                <div v-if="sp.chiNhanh" class="col-span-2">
+                  <dt class="text-fog">Chi nhánh / Khu vực</dt>
+                  <dd class="font-medium text-charcoal">{{ sp.chiNhanh }}</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+          <p v-else class="text-small text-fog">Chưa gắn mục cụ thể từ EKG; AI đối chiếu theo quy chế chung.</p>
+        </UiPanel>
         <LienThongPanel v-if="lienThong" v-model:choice="taskValues.ungVien" v-model:pick="taskValues.giaTriDung" :proposal="proposal" :error="proposalError" :loading="proposalLoading" :call-api="props.callApi" />
         <ImpactPanel v-if="showImpact && !lienThong && !impact?.goiY" :impact="impact" :error="impactError" :loading="impactLoading" :similar="similar" />
-        <UiPanel v-if="verdict" id="kiem-tra-luat" title="Kiểm tra theo luật" :class="stripe(verdict.tone)">
-          <template #actions><UiBadge :tone="verdict.tone">{{ verdict.label }}</UiBadge></template>
-          <ul v-if="verdict.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
-            <li v-for="(reason, index) in verdict.reasons" :key="index">{{ reason }}</li>
+        <UiPanel v-if="verdictShown" id="kiem-tra-luat" :title="isTruyenThong ? 'Tiền kiểm điều kiện (DMN)' : 'Kiểm tra theo luật'" :class="stripe(verdictShown.tone)">
+          <template #actions><UiBadge :tone="verdictShown.tone">{{ verdictShown.label }}</UiBadge></template>
+          <ul v-if="verdictShown.reasons.length" class="flex list-disc flex-col gap-1 pl-5">
+            <li v-for="(reason, index) in verdictShown.reasons" :key="index">{{ reason }}</li>
           </ul>
-          <p v-else-if="verdict.tone === 'good'" class="text-steel">{{ T('hoSo') }} thỏa các điều kiện của {{ t('quyTrinh') }}.</p>
+          <p v-else-if="verdictShown.tone === 'good'" class="text-steel">{{ isTruyenThong ? 'Nội dung, số liệu EKG và ảnh poster đạt đầy đủ điều kiện đăng tải.' : `${T('hoSo')} thỏa các điều kiện của ${t('quyTrinh')}.` }}</p>
           <p v-else class="text-steel">Bước kiểm tra chưa trả về kết quả.</p>
         </UiPanel>
-        <UiPanel v-for="card in linked" :id="`doi-chieu-${card.name}`" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
+        <UiPanel v-for="card in linkedShown" :id="`doi-chieu-${card.name}`" :key="card.name" :title="`${card.department} · ${card.source}`" :class="stripe(toneOf('lookup', card.found))">
           <template #actions><UiBadge :tone="toneOf('lookup', card.found)">{{ card.found ? 'Đã đối chiếu' : 'Không tìm thấy' }}</UiBadge></template>
           <p v-if="!card.found" class="text-steel">Không tìm thấy dữ liệu</p>
           <p v-else-if="!card.fields?.length" class="text-steel">Có dữ liệu nhưng nguồn chưa khai báo cột nào để hiển thị.</p>
@@ -522,7 +582,7 @@ const download = (key: string) => runTask('Đang tải…', async () => {
             </template>
           </dl>
         </UiPanel>
-        <AiOpinion v-if="task.ai" id="ai-tham-dinh" :ai="task.ai" />
+        <AiOpinion v-if="aiShown" id="ai-tham-dinh" :ai="aiShown" />
       </aside>
     </div>
 

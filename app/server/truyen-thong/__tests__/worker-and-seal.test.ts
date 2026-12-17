@@ -353,3 +353,139 @@ test('GET /api/requests/:pid/timeline allows admin/manager to view duyet-truyen-
   assert.equal(body.processInstanceId, 'pi-tt-open')
   assert.equal(body.status, 'Đã duyệt')
 })
+
+test('POST /api/truyen-thong/bai/:id/sua-ai supports 1-click poster-only, caption-only, and blocks published posts', async (t) => {
+  const author: AuthUser = {
+    id: 'u-nv',
+    token: 'tok-nv',
+    username: 'nv.marketing',
+    name: 'Nhân viên Marketing',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien'],
+    email: 'nv@example.com',
+    firstName: 'An',
+    lastName: 'Nguyễn',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  let baiState = {
+    id: '11111111-2222-3333-4444-555555555555',
+    brief: 'Giới thiệu khóa IELTS Thực Chiến 6.5+',
+    nguon_slug: 'chuong_trinh_hoc',
+    san_pham_ids: ['KH-01'],
+    san_pham_snapshot: [{
+      id: 'KH-01',
+      ten: 'IELTS Thực Chiến 6.5+',
+      gia: 7_500_000,
+      giaHienThi: '7.500.000đ',
+      uuDai: 'Giảm 10%',
+      chiNhanh: 'Quận 1 TP.HCM',
+      hotline: '18008866',
+      moTa: 'Lộ trình 12 tuần',
+      raw: {},
+    }],
+    ban_a: 'Caption A gốc 7.500.000đ',
+    ban_b: 'Caption B gốc 7.500.000đ',
+    phuong_an_chon: 'A',
+    poster_key: 'truyen-thong/orig.png',
+    poster_nguon: 'svg',
+    poster_sha256: 'c'.repeat(64),
+    kiem_soat: { A: { trangThai: 'hop-le', loi: [] }, B: { trangThai: 'hop-le', loi: [] }, soLoiDaChan: 0 },
+    trang_thai: 'nhap',
+    che_do: 'sandbox',
+    process_instance_id: null,
+    hop_den_seq: null,
+    fb_post_id: null,
+    fb_permalink: null,
+    loi_dang: null,
+    tao_boi: 'nv.marketing',
+    tao_luc: '2026-12-17T00:00:00Z',
+    dang_luc: null,
+    cap_nhat_luc: '2026-12-17T00:00:00Z',
+  }
+
+  let uploadedKeys: string[] = []
+  let chatCalls = 0
+
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) return [{ page_name: 'EduFlow Academy', quy_che_ma: 'quy-che-truyen-thong' }]
+    if (path.startsWith('/data/quy_che')) return []
+    if (path.startsWith('/data/bai_truyen_thong?id=eq.11111111-2222-3333-4444-555555555555')) {
+      if (opts?.method === 'PATCH') {
+        baiState = { ...baiState, ...(opts.body as Partial<typeof baiState>) }
+        return [baiState]
+      }
+      return [baiState]
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => author,
+    putFile: async (key: string) => { uploadedKeys.push(key) },
+    chat: async () => {
+      chatCalls += 1
+      return {
+        role: 'assistant',
+        tool_calls: [{
+          function: {
+            name: 'soan_bai_truyen_thong',
+            arguments: JSON.stringify({
+              ban_a: 'Caption A mới 7.500.000đ, giảm 10%.',
+              ban_b: 'Caption B mới 7.500.000đ, hotline 18008866.',
+              mo_ta_anh: 'Fresh modern poster',
+              tieu_de_ngan: 'IELTS Thực Chiến 6.5+',
+            }),
+          },
+        }],
+      }
+    },
+  })
+  t.after(() => app.close())
+
+  // 1) Poster-only regeneration without gopY preserves caption A/B and skips chat LLM
+  const imgOnly = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/bai/11111111-2222-3333-4444-555555555555/sua-ai',
+    headers: { authorization: 'Bearer tok-nv' },
+    payload: { mucTieu: 'anh' },
+  })
+  assert.equal(imgOnly.statusCode, 200, imgOnly.body)
+  assert.equal(chatCalls, 0)
+  assert.equal(uploadedKeys.length, 1)
+  const afterImg = JSON.parse(imgOnly.body) as { bai: typeof baiState }
+  assert.equal(afterImg.bai.ban_a, 'Caption A gốc 7.500.000đ')
+  assert.notEqual(afterImg.bai.poster_key, 'truyen-thong/orig.png')
+  const updatedPosterKey = afterImg.bai.poster_key
+
+  // 2) Caption-only regeneration without gopY preserves poster_key and updates A/B
+  const capOnly = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/bai/11111111-2222-3333-4444-555555555555/sua-ai',
+    headers: { authorization: 'Bearer tok-nv' },
+    payload: { mucTieu: 'caption' },
+  })
+  assert.equal(capOnly.statusCode, 200, capOnly.body)
+  assert.equal(chatCalls, 1)
+  assert.equal(uploadedKeys.length, 1)
+  const afterCap = JSON.parse(capOnly.body) as { bai: typeof baiState }
+  assert.match(afterCap.bai.ban_a, /Caption A mới/)
+  assert.equal(afterCap.bai.poster_key, updatedPosterKey)
+
+  // 3) Published post refuses regeneration with 400
+  baiState = { ...baiState, trang_thai: 'da-dang' }
+  const blocked = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/bai/11111111-2222-3333-4444-555555555555/sua-ai',
+    headers: { authorization: 'Bearer tok-nv' },
+    payload: { mucTieu: 'anh' },
+  })
+  assert.equal(blocked.statusCode, 400)
+})
