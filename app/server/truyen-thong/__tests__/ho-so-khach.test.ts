@@ -3,7 +3,23 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { damBaoTroLy, dienMauChung, TRO_LY } from '../ho-so-khach.ts'
+import {
+  boNhan,
+  CACHE_GIU_TTL_MS,
+  damBaoHoSo,
+  damBaoTroLy,
+  dienMauChung,
+  giaoLai,
+  nguoiGiu,
+  nhanViec,
+  timHoSoMo,
+  TRO_LY,
+  xoaCacheGiu,
+  xoaToanBoCacheGiu,
+  type HoSoDeps,
+} from '../ho-so-khach.ts'
+import { HttpError } from '../../errors.ts'
+import { DEFAULT_CAU_HINH, type GwFn } from '../nguon-tri-thuc.ts'
 import { kiemHopDong } from '../hop-dong-quy-trinh.ts'
 import { validatePackage } from '../../workflow/validate.ts'
 import { packageToGraph } from '../../canvas/read.ts'
@@ -146,8 +162,7 @@ test('PUT /api/truyen-thong/cau-hinh bật mô-đun: chặn 422 khi quy trình s
 })
 
 test('PUT /api/truyen-thong/cau-hinh bật mô-đun khi chưa có quy trình riêng: kiểm vai trò, triển khai mẫu chung và tạo trợ lý từ đơn vị dự phòng', async (t) => {
-  let deployedBpmn: string | null = null
-  let deployedDmn: string | null = null
+  const deployed: { bpmn: string | null; dmn: string | null } = { bpmn: null, dmn: null }
   let configRow: Record<string, unknown> = {
     bat_kenh_khach: false,
     quy_trinh_khach: 'tu-van-khach-hang',
@@ -177,23 +192,23 @@ test('PUT /api/truyen-thong/cau-hinh bật mô-đun khi chưa có quy trình ri�
       return { data: [] }
     }
     if (path === '/workflow/repository/process-definitions?key=tiep-nhan-khach&latest=true') {
-      return deployedBpmn ? { data: [{ id: 'tiep-nhan-khach:1:def-ok', key: 'tiep-nhan-khach', deploymentId: 'dep-1' }] } : { data: [] }
+      return deployed.bpmn ? { data: [{ id: 'tiep-nhan-khach:1:def-ok', key: 'tiep-nhan-khach', deploymentId: 'dep-1' }] } : { data: [] }
     }
     if (path.startsWith('/workflow-dmn/dmn-repository/decisions?key=')) return { total: 0 }
     if (path === '/workflow-dmn/dmn-repository/deployments' && opts?.method === 'POST') {
       const form = opts.form as FormData
       const file = form.get('file') as Blob
-      deployedDmn = await file.text()
+      deployed.dmn = await file.text()
       return { id: 'dmn-dep-1' }
     }
     if (path.startsWith('/workflow/repository/deployments?deploymentName=tiep-nhan-khach%40') && opts?.method === 'POST') {
       const form = opts.form as FormData
       const file = form.get('file') as Blob
-      deployedBpmn = await file.text()
+      deployed.bpmn = await file.text()
       return { id: 'dep-1' }
     }
     if (path === '/workflow/repository/process-definitions/tiep-nhan-khach%3A1%3Adef-ok/resourcedata') {
-      return deployedBpmn
+      return deployed.bpmn
     }
     return []
   }) as unknown as typeof import('../../infra/platform.ts').gw
@@ -246,8 +261,8 @@ test('PUT /api/truyen-thong/cau-hinh bật mô-đun khi chưa có quy trình ri�
   assert.equal(body.cauHinh.bat_kenh_khach, true)
   assert.equal(body.cauHinh.nhom_tiep_khach, 'le-tan')
   assert.equal(body.cauHinh.quy_trinh_khach, 'tiep-nhan-khach')
-  assert.ok(deployedBpmn && deployedBpmn.includes('candidateGroups="le-tan"'))
-  assert.ok(deployedDmn && deployedDmn.includes('"le-tan"'))
+  assert.ok(deployed.bpmn && deployed.bpmn.includes('candidateGroups="le-tan"'))
+  assert.ok(deployed.dmn && deployed.dmn.includes('"le-tan"'))
   assert.equal(troLyCalls.length, 1)
   assert.deepEqual(troLyCalls[0], {
     ma_cb: TRO_LY,
@@ -343,4 +358,600 @@ test('PUT /api/truyen-thong/cau-hinh bật mô-đun với quy trình gói hợp 
   assert.equal(hookRes.statusCode, 200, hookRes.body)
   assert.deepEqual(hookRes.json(), { ok: true, ignored: 'kenh-khach-tat' })
   assert.equal(interactionWrites, 0)
+})
+
+// ---------------- Task 5: Flowable-backed customer case, holder cache, claim/reassign ----------------
+
+type FakeRoute =
+  | ((path: string, opts?: GwOptions) => unknown | Promise<unknown>)
+  | Record<string, unknown>
+  | unknown[]
+  | string
+  | number
+  | boolean
+  | null
+
+function fakeGw(
+  routes: Record<string, FakeRoute>,
+  calls: Array<{ method: string; path: string; body?: unknown }> = [],
+): GwFn {
+  return async (_svc: string, path: string, opts?: GwOptions) => {
+    calls.push({ method: opts?.method ?? 'GET', path, body: opts?.body })
+    for (const [prefix, handler] of Object.entries(routes)) {
+      if (path.startsWith(prefix)) {
+        return typeof handler === 'function'
+          ? (handler as (p: string, o?: GwOptions) => unknown)(path, opts)
+          : handler
+      }
+    }
+    return []
+  }
+}
+
+const NOOP_LOG = {
+  info() {},
+  warn() {},
+  error() {},
+}
+
+function makeDeps(overrides: Partial<HoSoDeps> = {}): HoSoDeps {
+  return {
+    gw: fakeGw({}),
+    svc: 'svc',
+    cauHinh: { ...DEFAULT_CAU_HINH, quy_trinh_khach: 'ghi-danh-hoc-vien', che_do: 'sandbox' },
+    startRequest: async () => ({ process_instance_id: 'pi-default' }),
+    log: NOOP_LOG,
+    ...overrides,
+  }
+}
+
+test('timHoSoMo: trả null khi chưa có hồ sơ hoặc process instance đã đóng (404)', async () => {
+  const gwEmpty = fakeGw({ '/data/khach_tu_kenh': [] })
+  assert.equal(await timHoSoMo(gwEmpty, 'svc', 's-empty'), null)
+
+  const gwClosed = fakeGw({
+    '/data/khach_tu_kenh': [{ id: 'k-old', sender_id: 's-closed', process_instance_id: 'p-closed' }],
+    '/workflow/runtime/process-instances/p-closed': () => {
+      throw new HttpError(404, 'Not found')
+    },
+  })
+  assert.equal(await timHoSoMo(gwClosed, 'svc', 's-closed'), null)
+})
+
+test('timHoSoMo: trả hồ sơ mở kèm người giữ, nhóm candidate và cho phép taskId null khi đang chạy sàng lọc', async () => {
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const gwOpen = fakeGw(
+    {
+      '/data/khach_tu_kenh': [{ id: 'k1', sender_id: 's1', process_instance_id: 'p1' }],
+      '/workflow/runtime/process-instances/p1': { id: 'p1' },
+      '/workflow/query/tasks': { data: [{ id: 't1', assignee: 'nv.lan' }] },
+      '/workflow/runtime/tasks/t1/identitylinks': [
+        { type: 'candidate', group: 'tu-van-quan-1', user: null },
+        { type: 'participant', group: null, user: 'tro-ly-tiep-nhan' },
+        { type: 'candidate', group: 'tu-van-tuyen-sinh', user: null },
+        { type: 'candidate', group: 'tu-van-quan-1', user: null },
+      ],
+    },
+    calls,
+  )
+
+  const hoSo = await timHoSoMo(gwOpen, 'svc', 's1')
+  assert.deepEqual(hoSo, {
+    processInstanceId: 'p1',
+    taskId: 't1',
+    nguoiGiu: 'nv.lan',
+    nhom: ['tu-van-quan-1', 'tu-van-tuyen-sinh'],
+    khachId: 'k1',
+  })
+  assert.ok(calls.some((c) => c.path.includes('process_instance_id=not.is.null')))
+  assert.deepEqual(
+    calls.find((c) => c.path === '/workflow/query/tasks')?.body,
+    { processInstanceId: 'p1', includeProcessVariables: false },
+  )
+
+  // Process is alive, but still before userTask -> taskId is null
+  const gwScreening = fakeGw({
+    '/data/khach_tu_kenh': [{ id: 'k2', sender_id: 's2', process_instance_id: 'p2' }],
+    '/workflow/runtime/process-instances/p2': { id: 'p2' },
+    '/workflow/query/tasks': { data: [] },
+  })
+  assert.deepEqual(await timHoSoMo(gwScreening, 'svc', 's2'), {
+    processInstanceId: 'p2',
+    taskId: null,
+    nguoiGiu: '',
+    nhom: [],
+    khachId: 'k2',
+  })
+})
+
+test('timHoSoMo: lỗi 5xx/mạng trên Flowable không bị coi là hồ sơ đã đóng mà ném lỗi ra ngoài', async () => {
+  const gwErr = fakeGw({
+    '/data/khach_tu_kenh': [{ id: 'k1', sender_id: 's1', process_instance_id: 'p1' }],
+    '/workflow/runtime/process-instances/p1': () => {
+      throw new HttpError(502, 'Gateway down')
+    },
+  })
+  await assert.rejects(() => timHoSoMo(gwErr, 'svc', 's1'), /Gateway down/)
+})
+
+test('damBaoHoSo: đã có hồ sơ mở thì không startRequest, chỉ PATCH khach_tu_kenh và trả moi=false', async () => {
+  xoaToanBoCacheGiu()
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': (path, opts) => {
+        if (opts?.method === 'PATCH') return [{ id: 'k1', process_instance_id: 'p1' }]
+        return [{ id: 'k1', sender_id: 's-open', process_instance_id: 'p1', sdt: '', ghi_chu_nho: 'Khách xin gặp người tư vấn' }]
+      },
+      '/workflow/runtime/process-instances/p1': { id: 'p1' },
+      '/workflow/query/tasks': { data: [{ id: 't1', assignee: null }] },
+      '/workflow/runtime/tasks/t1/identitylinks': [{ type: 'candidate', group: 'tu-van-quan-1' }],
+    },
+    calls,
+  )
+
+  const deps = makeDeps({
+    gw,
+    startRequest: async () => {
+      throw new Error('startRequest must not be called when an open case exists')
+    },
+  })
+
+  const res = await damBaoHoSo(deps, {
+    senderId: 's-open',
+    hoTen: 'Nguyễn An',
+    sdt: '0901234567',
+    sanPham: 'IELTS 6.5',
+    chiNhanh: 'Quận 1',
+    nhuCau: 'Muốn đăng ký lớp tối',
+    nguonKenh: 'messenger',
+    baiId: null,
+    lyDo: { lyDo: 'de-sdt', moTa: 'Khách để lại số điện thoại' },
+  })
+
+  assert.equal(res.moi, false)
+  assert.deepEqual(res.hoSo, {
+    processInstanceId: 'p1',
+    taskId: 't1',
+    nguoiGiu: '',
+    nhom: ['tu-van-quan-1'],
+    khachId: 'k1',
+  })
+
+  const patchCall = calls.find((c) => c.method === 'PATCH' && c.path === '/data/khach_tu_kenh?id=eq.k1')
+  assert.ok(patchCall, 'must PATCH existing khach_tu_kenh row')
+  const patchBody = patchCall.body as Record<string, unknown>
+  assert.equal(patchBody.sdt, '0901234567')
+  assert.match(String(patchBody.ghi_chu_nho), /Khách xin gặp người tư vấn/)
+  assert.match(String(patchBody.ghi_chu_nho), /Khách để lại số điện thoại/)
+
+  // Calling again with empty sdt must NOT erase existing sdt
+  calls.length = 0
+  await damBaoHoSo(deps, {
+    senderId: 's-open',
+    hoTen: 'Nguyễn An',
+    sdt: '   ',
+    sanPham: 'IELTS 6.5',
+    chiNhanh: 'Quận 1',
+    nhuCau: 'Hỏi thêm',
+    nguonKenh: 'messenger',
+    baiId: null,
+    lyDo: { lyDo: 'bi-chan', moTa: 'Trả lời tự động bị Quy chế giữ lại: giảm giá 40%' },
+  })
+  const patch2 = calls.find((c) => c.method === 'PATCH' && c.path === '/data/khach_tu_kenh?id=eq.k1')
+  assert.ok(patch2)
+  assert.equal('sdt' in (patch2.body as Record<string, unknown>), false)
+})
+
+test('damBaoHoSo: không có hồ sơ mở thì startRequest với initiator tro-ly-tiep-nhan, sdt rỗng được, mặc định trường bắt buộc', async () => {
+  xoaToanBoCacheGiu()
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const capturedStarts: Array<{ svc: string; username: string; defId: string; values: Record<string, unknown> }> = []
+
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': (_path, opts) => {
+        if (opts?.method === 'POST') return [{ id: 'k-new', process_instance_id: 'pi-new' }]
+        return []
+      },
+      '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+        data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+      },
+      '/workflow/query/tasks': { data: [{ id: 't-new', assignee: null }] },
+      '/workflow/runtime/tasks/t-new/identitylinks': [{ type: 'candidate', group: 'tu-van-tuyen-sinh' }],
+    },
+    calls,
+  )
+
+  const deps = makeDeps({
+    gw,
+    startRequest: async (svc, username, defId, values) => {
+      capturedStarts.push({ svc, username, defId, values: values as Record<string, unknown> })
+      return { process_instance_id: 'pi-new' }
+    },
+  })
+
+  const res = await damBaoHoSo(deps, {
+    senderId: 'sandbox_101',
+    hoTen: '  ',
+    sdt: '  ',
+    sanPham: '',
+    chiNhanh: '',
+    nhuCau: 'Tôi muốn gặp người tư vấn',
+    nguonKenh: 'sandbox-chat',
+    baiId: null,
+    lyDo: { lyDo: 'can-nguoi', moTa: 'Khách xin gặp người tư vấn' },
+  })
+
+  assert.equal(res.moi, true)
+  assert.deepEqual(res.hoSo, {
+    processInstanceId: 'pi-new',
+    taskId: 't-new',
+    nguoiGiu: '',
+    nhom: ['tu-van-tuyen-sinh'],
+    khachId: 'k-new',
+  })
+
+  assert.equal(capturedStarts.length, 1)
+  const capturedStart = capturedStarts[0]
+  assert.equal(capturedStart.username, TRO_LY)
+  assert.equal(capturedStart.defId, 'ghi-danh-hoc-vien:3:def-3')
+  assert.equal(capturedStart.values.hoTenKhach, 'Khách từ Facebook')
+  assert.equal(capturedStart.values.sanPham, 'Chưa rõ')
+  assert.equal(capturedStart.values.chiNhanh, 'Chưa rõ')
+  assert.equal(capturedStart.values.sdt, '')
+  assert.equal(capturedStart.values.title, 'Khách Khách từ Facebook - Chưa rõ')
+  assert.equal(capturedStart.values.senderId, 'sandbox_101')
+  assert.equal(capturedStart.values.lyDoCanNguoi, 'Khách xin gặp người tư vấn')
+  assert.equal(capturedStart.values.baiId, '')
+
+  const postCall = calls.find((c) => c.method === 'POST' && c.path === '/data/khach_tu_kenh')
+  assert.ok(postCall, 'must POST new khach_tu_kenh row')
+  const postBody = postCall.body as Record<string, unknown>
+  assert.equal(postBody.process_instance_id, 'pi-new')
+  assert.equal(postBody.giai_doan, 'da-mo-ho-so')
+  assert.equal(postBody.nguoi_phu_trach, '')
+  assert.equal(postBody.quy_trinh, 'ghi-danh-hoc-vien')
+  assert.equal(postBody.che_do, 'sandbox')
+})
+
+test('damBaoHoSo: có dòng khách tiềm năng chưa có process_instance_id thì PATCH gắn hồ sơ mới, không tạo trùng', async () => {
+  xoaToanBoCacheGiu()
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const startValuesList: Array<Record<string, unknown>> = []
+
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': (path, opts) => {
+        if (opts?.method === 'PATCH') return [{ id: 'k-prospect', process_instance_id: 'pi-2' }]
+        if (path.includes('process_instance_id=is.null')) {
+          return [{ id: 'k-prospect', sender_id: '26184736251234', process_instance_id: null, ghi_chu_nho: 'Hỏi học phí' }]
+        }
+        return []
+      },
+      '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+        data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+      },
+      '/workflow/query/tasks': { data: [{ id: 't-2', assignee: null }] },
+      '/workflow/runtime/tasks/t-2/identitylinks': [{ type: 'candidate', group: 'tu-van-quan-1' }],
+    },
+    calls,
+  )
+
+  const deps = makeDeps({
+    gw,
+    cauHinh: { ...DEFAULT_CAU_HINH, quy_trinh_khach: 'ghi-danh-hoc-vien', che_do: 'facebook' },
+    startRequest: async (_s, _u, _d, values) => {
+      startValuesList.push(values as Record<string, unknown>)
+      return { process_instance_id: 'pi-2' }
+    },
+  })
+
+  const res = await damBaoHoSo(deps, {
+    senderId: '26184736251234',
+    hoTen: 'Trần Minh',
+    sdt: '0912345678',
+    sanPham: 'IELTS Intensive',
+    chiNhanh: 'Quận 1',
+    nhuCau: 'Đăng ký học tối',
+    nguonKenh: 'messenger',
+    baiId: '11111111-1111-1111-1111-111111111111',
+    lyDo: { lyDo: 'de-sdt', moTa: 'Khách để lại số điện thoại' },
+  })
+
+  assert.equal(res.moi, true)
+  assert.equal(res.hoSo.khachId, 'k-prospect')
+  assert.equal(startValuesList[0]?.title, 'Khách Trần Minh (0912345678) - IELTS Intensive')
+  assert.equal(calls.some((c) => c.method === 'POST' && c.path === '/data/khach_tu_kenh'), false)
+  const patch = calls.find((c) => c.method === 'PATCH' && c.path === '/data/khach_tu_kenh?id=eq.k-prospect')
+  assert.ok(patch)
+  const body = patch.body as Record<string, unknown>
+  assert.equal(body.process_instance_id, 'pi-2')
+  assert.equal(body.giai_doan, 'da-mo-ho-so')
+  assert.equal(body.nguoi_phu_trach, '')
+  assert.equal(body.sdt, '0912345678')
+  assert.match(String(body.ghi_chu_nho), /Hỏi học phí/)
+  assert.match(String(body.ghi_chu_nho), /Khách để lại số điện thoại/)
+})
+
+test('damBaoHoSo: quy trình chưa triển khai → ném HttpError 422 và không ghi khach_tu_kenh', async () => {
+  xoaToanBoCacheGiu()
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': [],
+      '/workflow/repository/process-definitions': { data: [] },
+    },
+    calls,
+  )
+
+  const deps = makeDeps({
+    gw,
+    startRequest: async () => {
+      throw new Error('must not start when definition missing')
+    },
+  })
+
+  await assert.rejects(
+    () =>
+      damBaoHoSo(deps, {
+        senderId: 's-nodef',
+        hoTen: 'Khách A',
+        sdt: '',
+        sanPham: 'Khóa A',
+        chiNhanh: 'Quận 1',
+        nhuCau: 'Hỏi tư vấn',
+        nguonKenh: 'messenger',
+        baiId: null,
+        lyDo: { lyDo: 'can-nguoi', moTa: 'Khách xin gặp người tư vấn' },
+      }),
+    (err: unknown) => err instanceof HttpError && err.status === 422,
+  )
+  assert.equal(calls.some((c) => c.method === 'POST' || c.method === 'PATCH'), false)
+})
+
+test('nhanViec: đã có người khác giữ → da-co-nguoi, không gọi claim', async () => {
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const gw = fakeGw(
+    {
+      '/workflow/runtime/tasks/t1': { id: 't1', assignee: 'nv.b' },
+    },
+    calls,
+  )
+
+  const result = await nhanViec(gw, 'svc', 't1', 'nv.a', 's-1')
+  assert.equal(result, 'da-co-nguoi')
+  assert.equal(calls.filter((c) => c.method === 'POST').length, 0)
+})
+
+test('nhanViec: người đang giữ là chính mình → ok không gọi claim; chưa ai giữ → claim và bắt 409', async () => {
+  const sameCalls: Array<{ method: string; path: string; body?: unknown }> = []
+  const gwSame = fakeGw({ '/workflow/runtime/tasks/t1': { id: 't1', assignee: 'nv.a' } }, sameCalls)
+  assert.equal(await nhanViec(gwSame, 'svc', 't1', 'nv.a'), 'ok')
+  assert.equal(sameCalls.filter((c) => c.method === 'POST').length, 0)
+
+  // Unassigned -> claim succeeds
+  const claimCalls: Array<{ method: string; path: string; body?: unknown }> = []
+  const gwFree = fakeGw(
+    {
+      '/workflow/runtime/tasks/t2': (_p, opts) => (opts?.method === 'POST' ? null : { id: 't2', assignee: null }),
+    },
+    claimCalls,
+  )
+  assert.equal(await nhanViec(gwFree, 'svc', 't2', 'nv.a', 's-2'), 'ok')
+  const postClaim = claimCalls.find((c) => c.method === 'POST')
+  assert.deepEqual(postClaim?.body, { action: 'claim', assignee: 'nv.a' })
+
+  // Direct 409 HttpError -> da-co-nguoi
+  const gw409Direct = fakeGw({
+    '/workflow/runtime/tasks/t3': (_p, opts) => {
+      if (opts?.method === 'POST') throw new HttpError(409, 'Already claimed')
+      return { id: 't3', assignee: null }
+    },
+  })
+  assert.equal(await nhanViec(gw409Direct, 'svc', 't3', 'nv.a'), 'da-co-nguoi')
+
+  // Real gw() style 409 wrapped as HttpError(502) with detail '-> 409' -> da-co-nguoi
+  const gw409Upstream = fakeGw({
+    '/workflow/runtime/tasks/t4': (_p, opts) => {
+      if (opts?.method === 'POST') {
+        const err = new HttpError(502, 'Nền tảng từ chối yêu cầu')
+        err.detail = 'POST /workflow/runtime/tasks/t4 -> 409 {"message":"Task already claimed"}'
+        throw err
+      }
+      return { id: 't4', assignee: null }
+    },
+  })
+  assert.equal(await nhanViec(gw409Upstream, 'svc', 't4', 'nv.a'), 'da-co-nguoi')
+})
+
+test('boNhan và giaoLai gọi đúng claim null / claim toUser và xóa cache người giữ', async () => {
+  xoaToanBoCacheGiu()
+  let currentAssignee: string | null = 'nv.a'
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': [{ id: 'k1', sender_id: 's-giao', process_instance_id: 'p1' }],
+      '/workflow/runtime/process-instances/p1': { id: 'p1' },
+      '/workflow/query/tasks': () => ({ data: [{ id: 't1', assignee: currentAssignee }] }),
+      '/workflow/runtime/tasks/t1/identitylinks': [{ type: 'candidate', group: 'tu-van' }],
+      '/workflow/runtime/tasks/t1': (_p, opts) => {
+        if (opts?.method === 'POST') {
+          currentAssignee = (opts.body as { assignee: string | null }).assignee
+          return null
+        }
+        return { id: 't1', assignee: currentAssignee }
+      },
+    },
+    calls,
+  )
+
+  // Warm cache
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-giao', { now: 1_000 }), { coHoSoMo: true, nguoiGiu: 'nv.a' })
+
+  // boNhan clears cache and sends assignee: null
+  calls.length = 0
+  await boNhan(gw, 'svc', 't1', 's-giao')
+  assert.deepEqual(calls, [{ method: 'POST', path: '/workflow/runtime/tasks/t1', body: { action: 'claim', assignee: null } }])
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-giao', { now: 2_000 }), { coHoSoMo: true, nguoiGiu: '' })
+
+  // giaoLai unclaims then claims toUser and clears cache
+  calls.length = 0
+  await giaoLai(gw, 'svc', 't1', 'nv.c', 's-giao')
+  assert.deepEqual(calls, [
+    { method: 'POST', path: '/workflow/runtime/tasks/t1', body: { action: 'claim', assignee: null } },
+    { method: 'POST', path: '/workflow/runtime/tasks/t1', body: { action: 'claim', assignee: 'nv.c' } },
+  ])
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-giao', { now: 3_000 }), { coHoSoMo: true, nguoiGiu: 'nv.c' })
+})
+
+test('nguoiGiu: lỗi gw → coi như có người giữ (?) và không lưu cache lỗi', async () => {
+  xoaToanBoCacheGiu()
+  let shouldFail = true
+  let warnCalls = 0
+  const gw: GwFn = async (_svc, path) => {
+    if (shouldFail) throw new Error('ECONNREFUSED')
+    if (path.startsWith('/data/khach_tu_kenh')) return []
+    return []
+  }
+
+  const first = await nguoiGiu(gw, 'svc', 's-err', {
+    now: 10_000,
+    log: { info() {}, error() {}, warn() { warnCalls++ } },
+  })
+  assert.deepEqual(first, { coHoSoMo: true, nguoiGiu: '?' })
+  assert.equal(warnCalls, 1)
+
+  // Once Flowable recovers, immediately succeeds (error was NOT cached)
+  shouldFail = false
+  const second = await nguoiGiu(gw, 'svc', 's-err', { now: 11_000 })
+  assert.deepEqual(second, { coHoSoMo: false, nguoiGiu: '' })
+})
+
+test('nguoiGiu dùng cache 30s, hết hạn sau 30s và xoaCacheGiu làm mới ngay', async () => {
+  xoaToanBoCacheGiu()
+  let queryCount = 0
+  let assignee: string | null = null
+  const gw = fakeGw({
+    '/data/khach_tu_kenh': () => {
+      queryCount++
+      return [{ id: 'k1', sender_id: 's-cache', process_instance_id: 'p1' }]
+    },
+    '/workflow/runtime/process-instances/p1': { id: 'p1' },
+    '/workflow/query/tasks': () => ({ data: [{ id: 't1', assignee }] }),
+    '/workflow/runtime/tasks/t1/identitylinks': [],
+  })
+
+  const t0 = 100_000
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-cache', { now: t0 }), { coHoSoMo: true, nguoiGiu: '' })
+  assert.equal(queryCount, 1)
+
+  // Within 30s TTL -> served from cache without calling gw
+  assignee = 'nv.a'
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-cache', { now: t0 + CACHE_GIU_TTL_MS - 1 }), { coHoSoMo: true, nguoiGiu: '' })
+  assert.equal(queryCount, 1)
+
+  // Explicit cache invalidation -> refreshes immediately even within 30s
+  xoaCacheGiu('s-cache')
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-cache', { now: t0 + CACHE_GIU_TTL_MS - 1 }), { coHoSoMo: true, nguoiGiu: 'nv.a' })
+  assert.equal(queryCount, 2)
+
+  // After 30s TTL expires -> refreshes automatically
+  assignee = 'nv.b'
+  assert.deepEqual(
+    await nguoiGiu(gw, 'svc', 's-cache', { now: t0 + CACHE_GIU_TTL_MS - 1 + CACHE_GIU_TTL_MS }),
+    { coHoSoMo: true, nguoiGiu: 'nv.b' },
+  )
+  assert.equal(queryCount, 3)
+})
+
+test('damBaoHoSo: hồ sơ cũ đã đóng (404) thì lập hồ sơ mới, giữ nguyên dòng cũ và làm mới cache nguoiGiu', async () => {
+  xoaToanBoCacheGiu()
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  let activePid: string | null = null
+
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': (path, opts) => {
+        if (opts?.method === 'POST') {
+          activePid = (opts.body as { process_instance_id: string }).process_instance_id
+          return [{ id: 'k-new-2', process_instance_id: activePid }]
+        }
+        if (path.includes('process_instance_id=is.null')) return []
+        if (activePid) return [{ id: 'k-new-2', sender_id: 's-reopen', process_instance_id: activePid }]
+        return [{ id: 'k-old-closed', sender_id: 's-reopen', process_instance_id: 'p-old' }]
+      },
+      '/workflow/runtime/process-instances/p-old': () => {
+        throw new HttpError(404, 'Process ended')
+      },
+      '/workflow/runtime/process-instances/p-new-2': { id: 'p-new-2' },
+      '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+        data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+      },
+      '/workflow/query/tasks': { data: [{ id: 't-new-2', assignee: null }] },
+      '/workflow/runtime/tasks/t-new-2/identitylinks': [{ type: 'candidate', group: 'tu-van-tuyen-sinh' }],
+    },
+    calls,
+  )
+
+  // Warm cache: closed case -> coHoSoMo=false (NOT fail-closed!)
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-reopen', { now: 50_000 }), { coHoSoMo: false, nguoiGiu: '' })
+
+  const res = await damBaoHoSo(
+    makeDeps({
+      gw,
+      startRequest: async () => ({ process_instance_id: 'p-new-2' }),
+    }),
+    {
+      senderId: 's-reopen',
+      hoTen: 'Lê Hoa',
+      sdt: '',
+      sanPham: 'Giao tiếp',
+      chiNhanh: 'Bình Thạnh',
+      nhuCau: 'Học tiếp khóa mới',
+      nguonKenh: 'messenger',
+      baiId: '   ',
+      lyDo: { lyDo: 'cham-soc', moTa: 'Khách đang chăm sóc nhắn lại' },
+    },
+  )
+
+  assert.equal(res.moi, true)
+  assert.equal(res.hoSo.processInstanceId, 'p-new-2')
+  assert.equal(res.hoSo.khachId, 'k-new-2')
+  // Preserved closed row (no PATCH on k-old-closed), inserted new row with bai_id=null
+  assert.equal(calls.some((c) => c.method === 'PATCH'), false)
+  const post = calls.find((c) => c.method === 'POST' && c.path === '/data/khach_tu_kenh')
+  assert.ok(post)
+  assert.equal((post.body as Record<string, unknown>).bai_id, null)
+
+  // Cache was cleared by damBaoHoSo -> nguoiGiu immediately sees new open case even within 30s
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-reopen', { now: 51_000 }), { coHoSoMo: true, nguoiGiu: '' })
+})
+
+test('nhanViec: ném lại lỗi không phải 409 và xóa cache người giữ khi claim thành công', async () => {
+  xoaToanBoCacheGiu()
+  let assignee: string | null = null
+  const gw = fakeGw({
+    '/data/khach_tu_kenh': [{ id: 'k1', sender_id: 's-claim', process_instance_id: 'p1' }],
+    '/workflow/runtime/process-instances/p1': { id: 'p1' },
+    '/workflow/query/tasks': () => ({ data: [{ id: 't-claim', assignee }] }),
+    '/workflow/runtime/tasks/t-claim/identitylinks': [],
+    '/workflow/runtime/tasks/t-claim': (_p, opts) => {
+      if (opts?.method === 'POST') {
+        assignee = (opts.body as { assignee: string | null }).assignee
+        return null
+      }
+      return { id: 't-claim', assignee }
+    },
+    '/workflow/runtime/tasks/t-500': (_p, opts) => {
+      if (opts?.method === 'POST') throw new HttpError(500, 'Flowable internal error')
+      return { id: 't-500', assignee: null }
+    },
+  })
+
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-claim', { now: 20_000 }), { coHoSoMo: true, nguoiGiu: '' })
+  assert.equal(await nhanViec(gw, 'svc', 't-claim', 'nv.minh', 's-claim'), 'ok')
+  assert.deepEqual(await nguoiGiu(gw, 'svc', 's-claim', { now: 21_000 }), { coHoSoMo: true, nguoiGiu: 'nv.minh' })
+
+  await assert.rejects(() => nhanViec(gw, 'svc', 't-500', 'nv.minh'), /Flowable internal error/)
 })
