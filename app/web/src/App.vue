@@ -257,7 +257,7 @@ const extra = computed(() => (route.value.name === 'task' ? task.value?.name : s
 const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
 const heading = computed(() => hubTabs.value?.title ?? page.value.title)
 const title = computed(() => extra.value ?? heading.value)
-watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetGrowth'}` })
+watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetFlow'}` })
 
 const groups = computed(() => navGroups(navCtx.value))
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
@@ -299,7 +299,7 @@ onBeforeUnmount(() => {
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" :focus-growth="focusGrowth" />
-    <!-- Legacy ERP budget Q&A assistant: hidden in focused PlacetGrowth mode, restorable in Settings. -->
+    <!-- Legacy ERP budget Q&A assistant: hidden in focused workspace mode, restorable in Settings. -->
     <TroLyNoi v-if="fullErpMode && hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
     <Catalog v-if="route.name === 'catalog'" :processes="visibleProcesses" :hidden-count="processes.length - visibleProcesses.length" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->

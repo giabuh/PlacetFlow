@@ -342,7 +342,7 @@ test('"Truyền thông AI" shows in Công việc with sparkles icon when enabled
   assert.equal(crumbOf(route('truyenThong')), 'Công việc / Truyền thông AI')
 })
 
-test('PlacetGrowth focus mode promotes Truyền thông AI to #2 and hides legacy ERP items while keeping pure IT admins functional', () => {
+test('focused workspace mode promotes Truyền thông AI to #2 and hides secondary ERP items while keeping pure IT admins functional', () => {
   const adminCtx: NavContext = {
     roles: ['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'],
     reviewer: true,

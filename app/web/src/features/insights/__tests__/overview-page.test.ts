@@ -267,11 +267,15 @@ test('AI marketing KPI strip hides cleanly when /truyen-thong/kpi rejects and re
   shown.unmount()
 })
 
-test('focusGrowth mode hides ERP annual quotas and risk bulletin while promoting PlacetGrowth KPI strip', async () => {
+test('focusGrowth mode hides ERP annual quotas, secondary HR/finance rows, and risk bulletin while promoting AI KPI strip', async () => {
   const base = overview('lead', 30)
   const data = {
     ...base,
     quotas: [{ code: 'hcth', unit: 'Hành chính', used: 1_000_000, limit: 10_000_000, left: 9_000_000 }],
+    table: [
+      { key: 'duyet-truyen-thong', name: 'Duyệt bài truyền thông', running: 1, approved: 2, rejected: 0, avgHours: 1, aiWarnRate: 0 },
+      { key: 'nghi-phep', name: 'Đơn xin nghỉ phép', running: 0, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null },
+    ],
   }
   const html = await renderSfc(
     'features/insights/Overview.vue',
@@ -282,4 +286,6 @@ test('focusGrowth mode hides ERP annual quotas and risk bulletin while promoting
   assert.doesNotMatch(html, />Định mức năm</)
   assert.doesNotMatch(html, /Hôm nay anh\/chị cần biết/)
   assert.doesNotMatch(html, /id="ban-tin-trong"/)
+  assert.match(html, /Duyệt bài truyền thông/)
+  assert.doesNotMatch(html, /Đơn xin nghỉ phép/)
 })

@@ -45,7 +45,7 @@ export function portalApps<T extends Pick<PortalApp, 'id' | 'url'>>(apps: T[] | 
     if (a.id === 'placetflow') {
       focused.push({
         ...a,
-        name: 'Không gian điều hành PlacetGrowth',
+        name: 'Không gian điều hành PlacetFlow',
         description: `Tổng quan tăng trưởng, duyệt bài đăng & theo dõi tiến độ ${t('hoSo')} trên một màn hình.`,
         url: homeUrl,
       })

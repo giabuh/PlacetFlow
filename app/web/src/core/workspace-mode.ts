@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// PlacetGrowth workspace focus toggle: hides legacy ERP admin modules by default while keeping a 1-click restore switch in Settings.
+// Workspace focus mode toggle: hides secondary ERP admin modules by default while keeping a 1-click restore switch in Settings.
 import { ref } from 'vue'
 
-export const FULL_ERP_STORAGE_KEY = 'placetgrowth-full-erp'
+export const FULL_ERP_STORAGE_KEY = 'placetflow-full-erp'
 
-// Legacy HR/finance processes hidden from the default catalog in PlacetGrowth focus mode;
+// Legacy HR/finance processes hidden from the default catalog in focused mode;
 // Đề nghị mua sắm (mua-sam) stays visible for Vision AI quote OCR + VietQR demos.
 export const HIDDEN_ERP_PROCESS_KEYS: ReadonlySet<string> = new Set(['nghi-phep', 'tam-ung'])
 

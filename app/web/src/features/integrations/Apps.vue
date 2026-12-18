@@ -66,7 +66,7 @@ watch(inject(RELOAD)!, load)
       <div class="flex min-w-0 items-center gap-2.5">
         <img src="/logo.svg" alt="" class="size-9 shrink-0" />
         <div class="min-w-0">
-          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetGrowth · Cổng điều hành</p>
+          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetFlow · Cổng điều hành</p>
           <p v-if="org" class="truncate text-micro text-fog">{{ org }}</p>
         </div>
       </div>
@@ -86,7 +86,7 @@ watch(inject(RELOAD)!, load)
       <div class="flex flex-col items-center gap-2.5 text-center">
         <span class="inline-flex items-center gap-2 rounded-pill border border-blue bg-blue-tint px-3 py-1 text-micro font-bold text-blue-deep">
           <span class="size-1.5 rounded-full bg-blue" aria-hidden="true"></span>
-          <span>HỆ ĐIỀU HÀNH TĂNG TRƯỞNG AI CÓ KIỂM CHỨNG<template v-if="org"> · {{ org }}</template></span>
+          <span>NỀN TẢNG VẬN HÀNH SỐ &amp; TĂNG TRƯỞNG AI CÓ KIỂM CHỨNG<template v-if="org"> · {{ org }}</template></span>
         </span>
         <h1 class="font-display text-page font-extrabold tracking-page text-charcoal wrap-anywhere">Chào {{ user.name }}</h1>
         <p class="max-w-xl text-body text-fog wrap-anywhere">Sáng tạo nội dung bám sát EKG, phê duyệt niêm phong SHA-256 và vận hành Bot chăm sóc khách hàng 24/7 trên một nền tảng.</p>
@@ -223,7 +223,7 @@ watch(inject(RELOAD)!, load)
     </main>
 
     <footer class="mx-auto w-full max-w-portal px-4 pb-8 text-center text-small text-fog md:px-6 wrap-anywhere">
-      PlacetGrowth · Hệ điều hành Tăng trưởng AI có Kiểm chứng (kế thừa lõi vận hành – dữ liệu nguồn mở PlacetFlow).
+      PlacetFlow · Nền tảng chuyển đổi số lõi nguồn mở &amp; Truyền thông AI có kiểm chứng.
     </footer>
     <UiToastStack />
   </div>

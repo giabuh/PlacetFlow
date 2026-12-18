@@ -82,7 +82,7 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
     </section>
 
     <p v-if="ready && hiddenCount > 0" class="rounded-card border border-dashed border-ash bg-paper-soft px-4 py-2.5 text-small text-fog">
-      Đang tạm ẩn {{ hiddenCount }} {{ t('quyTrinh') }} hành chính ERP để giao diện tập trung cho PlacetGrowth (có thể bật lại trong Cài đặt).
+      Đang tạm ẩn {{ hiddenCount }} {{ t('quyTrinh') }} hành chính phụ để giao diện tập trung vào luồng chính (có thể bật lại trong Cài đặt).
     </p>
   </div>
 </template>

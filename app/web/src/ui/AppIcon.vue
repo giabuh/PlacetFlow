@@ -54,7 +54,7 @@ defineProps({ name: { type: String, default: 'app' } })
       <path d="M10 14L12.8 16.8L18.5 11" stroke-width="2.2" />
     </template>
     <template v-else-if="name === 'growth'">
-      <!-- PlacetGrowth AI Sparkles & Growth Signal Mark -->
+      <!-- PlacetFlow AI Sparkles & Growth Signal Mark -->
       <path d="M14 4L16.2 10.8L23 13L16.2 15.2L14 22L11.8 15.2L5 13L11.8 10.8L14 4Z" fill="currentColor" class="opacity-15" />
       <path d="M14 4L16.2 10.8L23 13L16.2 15.2L14 22L11.8 15.2L5 13L11.8 10.8L14 4Z" />
       <path d="M21 5.5V8.5M19.5 7H22.5" />

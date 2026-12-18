@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- AI Marketing Studio: 4 cashflow-aligned tabs (Studio Sáng tạo AI, Bài đăng & Giám sát Bot, Phễu Khách & Bám đuôi, Trung tâm Bot & Skill)
-     matching PlacetGrowth's Cobalt Slate visual language with Lucide SVG icons, clear EKG grounding, and zero horizontal overflow. -->
+     matching PlacetFlow's Cobalt Slate visual language with Lucide SVG icons, clear EKG grounding, and zero horizontal overflow. -->
 <script setup lang="ts">
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, stream } from '../../core/api.ts'

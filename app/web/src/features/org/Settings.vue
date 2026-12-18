@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- PlacetGrowth Settings: Facebook/Sandbox channel & workspace focus toggle on top, pack installer 1-click shortcut, org name, and advanced national header/12-term editor collapsed by default. -->
+<!-- PlacetFlow Settings: Facebook/Sandbox channel & workspace focus toggle on top, pack installer 1-click shortcut, org name, and advanced national header/12-term editor collapsed by default. -->
 <script setup lang="ts">
 import { reactive, ref, computed, inject, onMounted, type PropType } from 'vue'
 import type { ConfigResponse } from '../../../../server/org/types.ts'
@@ -22,7 +22,7 @@ const props = defineProps({ busy: String, roles: { type: Array as PropType<strin
 // A pack writes what each of these roles guards; the BFF checks again.
 const PACK_ROLES = ['quan-tri-he-thong', 'ban-giam-doc', 'quan-tri-quy-trinh']
 const canInstall = computed(() => PACK_ROLES.every((r) => props.roles.includes(r)))
-const TABS = [{ id: 'org', name: 'Kênh & Cấu hình PlacetGrowth' }, { id: 'pack', name: 'Cài gói ngành (1-click)' }]
+const TABS = [{ id: 'org', name: 'Kênh & Cấu hình chung' }, { id: 'pack', name: 'Cài gói ngành (1-click)' }]
 const { tab } = kept
 const run = inject(RUN)!
 const keys = Object.keys(DEFAULT_TERMS) as TermKey[]
@@ -36,7 +36,7 @@ function toggleFullErp() {
   toast({
     title: next
       ? 'Đã khôi phục đầy đủ mô-đun ERP & Quản trị lõi'
-      : 'Đã chuyển về giao diện PlacetGrowth tinh gọn',
+      : 'Đã chuyển về giao diện tập trung (Truyền thông AI & Vận hành chính)',
   })
 }
 
@@ -133,12 +133,12 @@ fill()
       </template>
     </UiPanel>
 
-    <!-- 2. Workspace Focus Toggle (PlacetGrowth vs Full ERP) + 1-click Industry Pack shortcut -->
-    <UiPanel title="Chế độ giao diện PlacetGrowth & Gói ngành"
-      description="Tạm ẩn các mô-đun ERP hành chính cũ để giao diện tập trung cho luồng tăng trưởng AI, luôn bật lại được bất kỳ lúc nào.">
+    <!-- 2. Workspace Focus Toggle (Focused AI vs Full Core ERP) + 1-click Industry Pack shortcut -->
+    <UiPanel title="Chế độ giao diện tập trung & Gói ngành"
+      description="Tạm ẩn các mô-đun quản trị phụ để giao diện tập trung cho luồng tăng trưởng AI, luôn bật lại được bất kỳ lúc nào.">
       <template #actions>
         <UiBadge :tone="fullErpMode ? 'wait' : 'good'">
-          {{ fullErpMode ? 'Đầy đủ ERP lõi' : 'PlacetGrowth tinh gọn' }}
+          {{ fullErpMode ? 'Đầy đủ quản trị lõi' : 'Giao diện tập trung' }}
         </UiBadge>
       </template>
       <div class="flex flex-col gap-3">

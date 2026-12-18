@@ -9,6 +9,7 @@ import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgr
 import type { BanTinResponse, BulletinLink } from '../../../../server/ekg/types.ts'
 import type { TruyenThongKpi } from '../../../../server/truyen-thong/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
+import { filterWorkspaceProcesses } from '../../core/workspace-mode.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
@@ -320,8 +321,9 @@ const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 const rateOf = (r: OverviewTableRow) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
 const percent = (n: number | null | undefined) => (Number.isFinite(n) ? `${number(n as number)}%` : '—')
 const isZeroProcess = (r: OverviewTableRow) => r.running === 0 && r.approved === 0 && r.rejected === 0
-const activeProcesses = computed(() => (data.value?.table ?? []).filter((r) => !isZeroProcess(r)))
-const zeroProcesses = computed(() => (data.value?.table ?? []).filter(isZeroProcess))
+const visibleTable = computed(() => filterWorkspaceProcesses(data.value?.table ?? [], !props.focusGrowth))
+const activeProcesses = computed(() => visibleTable.value.filter((r) => !isZeroProcess(r)))
+const zeroProcesses = computed(() => visibleTable.value.filter(isZeroProcess))
 
 // "Nguồn": where one figure comes from. Loaded apart from the page (own loading and error), and only the latest request's answer is shown.
 const source = ref<SourceState | null>(null)
@@ -371,7 +373,7 @@ function onBulletinOpen(l: BulletinLink) {
     </div>
 
     <template v-if="data">
-      <!-- Primary PlacetGrowth AI Agent & Facebook Channel KPI strip -->
+      <!-- Primary AI Agent & Facebook Channel KPI strip -->
       <section v-if="kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Truyền thông AI và Facebook"
         class="rise-in flex flex-col gap-3 px-4 py-4 sm:px-5"
         :class="[card, focusGrowth ? 'border-blue bg-canvas' : '']" :style="delay(90)">
@@ -379,7 +381,7 @@ function onBulletinOpen(l: BulletinLink) {
           <div class="flex flex-wrap items-center gap-2">
             <span v-if="focusGrowth" class="inline-flex items-center gap-1.5 rounded-pill border border-blue bg-blue-tint px-2.5 py-0.5 text-micro font-bold text-blue-deep">
               <span class="size-1.5 rounded-full bg-blue" aria-hidden="true"></span>
-              <span>PlacetGrowth</span>
+              <span>Trọng tâm AI</span>
             </span>
             <h3 class="text-body font-bold text-charcoal">AI Agent &amp; Kênh Facebook</h3>
             <span class="text-micro text-fog">
