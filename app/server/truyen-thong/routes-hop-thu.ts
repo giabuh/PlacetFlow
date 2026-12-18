@@ -58,8 +58,8 @@ export type HopThuDeps = {
   log: Log
 }
 
-const laSenderThat = (senderId: string): boolean =>
-  !senderId.startsWith('sandbox_') && !senderId.startsWith('sbx_') && !senderId.startsWith('manual_')
+// A real Messenger PSID is numeric; sandbox/thử chat ids (sandbox_, sbx_, manual_, thu-…) never reach Graph API.
+const laSenderThat = (senderId: string): boolean => /^\d{5,32}$/.test(senderId)
 
 function assertSender(raw: unknown): string {
   const s = String(raw ?? '').trim()
