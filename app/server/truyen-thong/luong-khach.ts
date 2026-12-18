@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// EKG-grounded Facebook comment & Messenger chatbot + automatic Flowable lead creation with 24h dedupe.
+// EKG-grounded Facebook comment & Messenger chatbot + customer prospect persistence (Flowable case opening is handled by sauBot).
 import type { FastifyBaseLogger } from 'fastify'
 import type { AiLogger, ChatFn } from '../ai/types.ts'
 import type { GwFn } from './nguon-tri-thuc.ts'
@@ -183,46 +183,6 @@ export function xayQuickReplies(opts: {
     payload: `QR_SP_${s.id}`,
     prompt: `Cho mình hỏi chi tiết và giá của ${s.ten}`,
   }))
-}
-
-export async function chonNhanVienTuVan(
-  gw: GwFn,
-  svc: string,
-  cauHinh: TruyenThongCauHinh,
-  chiNhanhKhach?: string | null,
-): Promise<string> {
-  const fallback = cauHinh.nguoi_nhan_mac_dinh || 'nv.kinhdoanh'
-  const roster = (cauHinh.danh_sach_tu_van ?? []).filter((x) => x.username?.trim())
-  if (!roster.length || cauHinh.che_do_chia_lead === 'mac-dinh') return fallback
-  if (roster.length === 1) return roster[0].username
-
-  const foldedBranch = chiNhanhKhach ? fold(chiNhanhKhach) : ''
-  const branchMatched = foldedBranch
-    ? roster.filter((c) => c.chiNhanh && (fold(c.chiNhanh).includes(foldedBranch) || foldedBranch.includes(fold(c.chiNhanh))))
-    : []
-  const pool = branchMatched.length ? branchMatched : roster
-  if (pool.length === 1) return pool[0].username
-
-  const recentLeads = await gw(
-    svc,
-    '/data/khach_tu_kenh?nguoi_phu_trach=neq.&order=tao_luc.desc&limit=100',
-  ).catch(() => []) as KhachTuKenhRow[]
-
-  if (cauHinh.che_do_chia_lead === 'xoay-vong') {
-    const lastOwner = recentLeads?.[0]?.nguoi_phu_trach
-    const idx = pool.findIndex((c) => c.username === lastOwner)
-    return pool[(idx + 1) % pool.length].username
-  }
-
-  // Default: 'can-bang' (least active open leads first)
-  const counts = new Map<string, number>()
-  for (const c of pool) counts.set(c.username, 0)
-  for (const row of recentLeads ?? []) {
-    if (!row.nguoi_phu_trach || !counts.has(row.nguoi_phu_trach)) continue
-    if (row.giai_doan === 'da-chot' || row.giai_doan === 'ngung') continue
-    counts.set(row.nguoi_phu_trach, (counts.get(row.nguoi_phu_trach) ?? 0) + 1)
-  }
-  return [...pool].sort((a, b) => (counts.get(a.username) ?? 0) - (counts.get(b.username) ?? 0))[0].username
 }
 
 export function chonSanPhamPhuHop(text: string, sanPham: readonly SanPhamTriThuc[]): SanPhamTriThuc[] {
@@ -418,7 +378,7 @@ export type XuLyTinNhanDeps = {
   chat?: ChatFn
   env?: NodeJS.ProcessEnv
   fetchFn?: typeof fetch
-  startRequest: StartRequestFn
+  startRequest?: StartRequestFn
   log?: FastifyBaseLogger | AiLogger
 }
 
@@ -427,23 +387,15 @@ export type XuLyTinNhanResult = {
   kiemSoat: KiemSoatResult
   lead: KhachTuKenhRow | null
   daTaoMoiLead: boolean
+  sdt: string
+  sanPham: string
+  chiNhanh: string
+  hoTen: string
   daXuLyTruocDo?: boolean
   quickReplies?: QuickReplyOption[]
   boNho?: { sanPham: string; chiNhanh: string; hoTen: string; sdt: string; soLuot: number }
   anhBaiId?: string | null
 }
-
-const NOOP_LOG = {
-  info() {},
-  warn() {},
-  error() {},
-  debug() {},
-  fatal() {},
-  trace() {},
-  silent() {},
-  child() { return this },
-  level: 'info',
-} as unknown as FastifyBaseLogger
 
 export async function xuLyTinNhanKhach(
   input: XuLyTinNhanInput,
@@ -466,6 +418,10 @@ export async function xuLyTinNhanKhach(
         kiemSoat: { trangThai: existing[0].kiem_soat_ok ? 'hop-le' : 'chan', loi: existing[0].canh_bao ?? [] },
         lead: null,
         daTaoMoiLead: false,
+        sdt: '',
+        sanPham: boNho.sanPhamNho,
+        chiNhanh: boNho.chiNhanhNho,
+        hoTen: boNho.hoTenNho || input.senderName || '',
         daXuLyTruocDo: true,
       }
     }
@@ -543,56 +499,43 @@ export async function xuLyTinNhanKhach(
   }).catch(() => []) as TuongTacFbRow[]
   const incomingRowId = insertedIn?.[0]?.id ?? null
 
+  const hoTenKhach = effectiveName || input.senderName || 'Khách từ Facebook'
   let lead: KhachTuKenhRow | null = null
   let daTaoMoiLead = false
 
   if (info.sdt) {
-    const cutoff = new Date(Date.now() - 24 * 3_600_000).toISOString()
-    const baiFilter = input.bai?.id ? `&bai_id=eq.${enc(input.bai.id)}` : ''
-    const existing = await deps.gw(
+    const nowIso = new Date().toISOString()
+    const nhuCau = [input.message.trim(), effectiveBranch ? `Chi nhánh: ${effectiveBranch}` : ''].filter(Boolean).join(' · ').slice(0, 500)
+    const ghiChuNho = `Quan tâm: ${effectiveProduct}${effectiveBranch ? ` (${effectiveBranch})` : ''}. Tin gần nhất: ${input.message.trim().slice(0, 140)}`
+    const latestRows = await deps.gw(
       deps.svc,
-      `/data/khach_tu_kenh?sender_id=eq.${enc(input.senderId)}&sdt=eq.${enc(info.sdt)}${baiFilter}&tao_luc=gte.${enc(cutoff)}&order=tao_luc.desc&limit=1`,
+      `/data/khach_tu_kenh?sender_id=eq.${enc(input.senderId)}&order=tao_luc.desc&limit=1`,
     ).catch(() => []) as KhachTuKenhRow[]
+    const latest = Array.isArray(latestRows) ? latestRows[0] ?? null : null
 
-    if (existing?.[0]) {
-      lead = existing[0]
-      daTaoMoiLead = false
+    if (latest && !latest.process_instance_id?.trim()) {
+      const [patched] = await deps.gw(deps.svc, `/data/khach_tu_kenh?id=eq.${enc(latest.id)}`, {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: {
+          ho_ten: hoTenKhach,
+          sdt: info.sdt,
+          san_pham: effectiveProduct,
+          chi_nhanh: effectiveBranch,
+          nhu_cau: nhuCau,
+          lan_tuong_tac_cuoi: nowIso,
+          ghi_chu_nho: ghiChuNho,
+          ...(input.bai?.id ? { bai_id: input.bai.id } : {}),
+        },
+      }).catch(() => []) as KhachTuKenhRow[]
+      lead = patched ?? { ...latest, ho_ten: hoTenKhach, sdt: info.sdt, san_pham: effectiveProduct, chi_nhanh: effectiveBranch, nhu_cau: nhuCau }
+      daTaoMoiLead = latest.sdt !== info.sdt
+    } else if (latest && latest.process_instance_id?.trim()) {
+      // Do not insert an orphan prospect row behind an existing case row; sauBot -> damBaoHoSo will
+      // either PATCH the open case or INSERT a fresh case row if the previous one is already closed.
+      lead = { ...latest, sdt: info.sdt, ho_ten: hoTenKhach, san_pham: effectiveProduct, chi_nhanh: effectiveBranch }
+      daTaoMoiLead = latest.sdt !== info.sdt
     } else {
-      const defs = await deps.gw(
-        deps.svc,
-        `/workflow/repository/process-definitions?key=${enc(input.cauHinh.quy_trinh_khach)}&latest=true`,
-      ).catch(() => ({ data: [] })) as { data?: Array<{ id: string; key: string }> }
-      const def = defs?.data?.[0]
-
-      const hoTenKhach = effectiveName || input.senderName || 'Khách từ Facebook'
-      const sanPhamTen = effectiveProduct
-      const nhuCau = [input.message.trim(), effectiveBranch ? `Chi nhánh: ${effectiveBranch}` : ''].filter(Boolean).join(' · ').slice(0, 500)
-      const title = `Khách ${hoTenKhach} (${info.sdt}) - ${sanPhamTen}`.slice(0, 120)
-      const nguoiPhuTrach = await chonNhanVienTuVan(deps.gw, deps.svc, input.cauHinh, effectiveBranch)
-
-      let processInstanceId: string | null = null
-      if (def) {
-        const started = await deps.startRequest(
-          deps.svc,
-          nguoiPhuTrach,
-          def.id,
-          {
-            title,
-            hoTenKhach,
-            sdt: info.sdt,
-            sanPham: sanPhamTen,
-            nhuCau,
-            nguonKenh: input.nguonKenh,
-            baiId: input.bai?.id ?? '',
-            nguoiPhuTrach,
-          },
-          (deps.log as FastifyBaseLogger) ?? NOOP_LOG,
-        )
-        processInstanceId = started.process_instance_id
-      }
-
-      const nowIso = new Date().toISOString()
-      const ghiChuNho = `Quan tâm: ${sanPhamTen}${effectiveBranch ? ` (${effectiveBranch})` : ''}. Tin gần nhất: ${input.message.trim().slice(0, 140)}`
       const [createdLead] = await deps.gw(deps.svc, '/data/khach_tu_kenh', {
         method: 'POST',
         prefer: 'return=representation',
@@ -602,19 +545,18 @@ export async function xuLyTinNhanKhach(
           sender_id: input.senderId,
           ho_ten: hoTenKhach,
           sdt: info.sdt,
-          san_pham: sanPhamTen,
+          san_pham: effectiveProduct,
           nhu_cau: nhuCau,
           che_do: cheDo,
-          quy_trinh: input.cauHinh.quy_trinh_khach,
-          process_instance_id: processInstanceId,
-          giai_doan: 'da-mo-ho-so',
-          nguoi_phu_trach: nguoiPhuTrach,
+          quy_trinh: '',
+          process_instance_id: null,
+          giai_doan: 'cho-sdt',
+          nguoi_phu_trach: '',
           chi_nhanh: effectiveBranch,
           lan_tuong_tac_cuoi: nowIso,
           ghi_chu_nho: ghiChuNho,
         },
       }).catch(() => []) as KhachTuKenhRow[]
-
       lead = createdLead ?? {
         id: '',
         bai_id: input.bai?.id ?? null,
@@ -622,38 +564,36 @@ export async function xuLyTinNhanKhach(
         sender_id: input.senderId,
         ho_ten: hoTenKhach,
         sdt: info.sdt,
-        san_pham: sanPhamTen,
+        san_pham: effectiveProduct,
         nhu_cau: nhuCau,
         che_do: cheDo,
-        quy_trinh: input.cauHinh.quy_trinh_khach,
-        process_instance_id: processInstanceId,
-        giai_doan: 'da-mo-ho-so',
-        nguoi_phu_trach: nguoiPhuTrach,
+        quy_trinh: '',
+        process_instance_id: null,
+        giai_doan: 'cho-sdt',
+        nguoi_phu_trach: '',
         chi_nhanh: effectiveBranch,
         lan_tuong_tac_cuoi: nowIso,
         ghi_chu_nho: ghiChuNho,
         tao_luc: nowIso,
       }
       daTaoMoiLead = true
-      if (!/ghi nhận|tiếp nhận/i.test(traLoi)) {
-        traLoi = `${traLoi}\nHệ thống đã tiếp nhận thông tin của bạn và chuyển chuyên viên ${nguoiPhuTrach} liên hệ hỗ trợ ngay!`
-      }
     }
   } else if (input.senderId) {
-    // Track pre-phone prospect in lead funnel so sales team can follow up without losing interested leads
+    // Track pre-phone prospect so damBaoHoSo can enrich the same row when a case opens later.
     const nowIso = new Date().toISOString()
     const nextStage: GiaiDoanKhach = isRegisterIntent ? 'cho-sdt' : 'da-bao-gia'
     const existingProspect = await deps.gw(
       deps.svc,
-      `/data/khach_tu_kenh?sender_id=eq.${enc(input.senderId)}&order=lan_tuong_tac_cuoi.desc,tao_luc.desc&limit=1`,
+      `/data/khach_tu_kenh?sender_id=eq.${enc(input.senderId)}&order=tao_luc.desc&limit=1`,
     ).catch(() => []) as KhachTuKenhRow[]
     const ghiChuNho = `Quan tâm: ${effectiveProduct}${effectiveBranch ? ` (${effectiveBranch})` : ''}. Hỏi: ${input.message.trim().slice(0, 140)}`
-    if (existingProspect?.[0]) {
-      const prev = existingProspect[0]
+    const prev = Array.isArray(existingProspect) ? existingProspect[0] ?? null : null
+    if (prev && !prev.process_instance_id?.trim()) {
       const keepStage = prev.giai_doan === 'da-mo-ho-so' || prev.giai_doan === 'da-chot'
       await deps.gw(deps.svc, `/data/khach_tu_kenh?id=eq.${enc(prev.id)}`, {
         method: 'PATCH',
         body: {
+          ...(effectiveName ? { ho_ten: effectiveName } : {}),
           san_pham: effectiveProduct || prev.san_pham,
           chi_nhanh: effectiveBranch || prev.chi_nhanh || '',
           giai_doan: keepStage ? prev.giai_doan : nextStage,
@@ -661,8 +601,16 @@ export async function xuLyTinNhanKhach(
           ghi_chu_nho: ghiChuNho,
         },
       }).catch(() => null)
+    } else if (prev && prev.process_instance_id?.trim()) {
+      await deps.gw(deps.svc, `/data/khach_tu_kenh?id=eq.${enc(prev.id)}`, {
+        method: 'PATCH',
+        body: {
+          ...(!prev.san_pham && effectiveProduct ? { san_pham: effectiveProduct } : {}),
+          ...(!prev.chi_nhanh && effectiveBranch ? { chi_nhanh: effectiveBranch } : {}),
+          lan_tuong_tac_cuoi: nowIso,
+        },
+      }).catch(() => null)
     } else {
-      const assigned = await chonNhanVienTuVan(deps.gw, deps.svc, input.cauHinh, effectiveBranch)
       await deps.gw(deps.svc, '/data/khach_tu_kenh', {
         method: 'POST',
         body: {
@@ -677,7 +625,7 @@ export async function xuLyTinNhanKhach(
           quy_trinh: '',
           process_instance_id: null,
           giai_doan: nextStage,
-          nguoi_phu_trach: assigned,
+          nguoi_phu_trach: '',
           chi_nhanh: effectiveBranch,
           lan_tuong_tac_cuoi: nowIso,
           ghi_chu_nho: ghiChuNho,
@@ -695,7 +643,7 @@ export async function xuLyTinNhanKhach(
       chieu: 'ra',
       che_do: cheDo,
       sender_id: input.senderId,
-      sender_name: input.senderName,
+      sender_name: 'Trả lời tự động',
       noi_dung: traLoi,
       phan_hoi: null,
       kiem_soat_ok: kiemSoatOk,
@@ -719,6 +667,10 @@ export async function xuLyTinNhanKhach(
     kiemSoat,
     lead,
     daTaoMoiLead,
+    sdt: info.sdt ?? '',
+    sanPham: effectiveProduct,
+    chiNhanh: effectiveBranch,
+    hoTen: effectiveName || input.senderName || '',
     quickReplies,
     boNho: {
       sanPham: effectiveProduct,

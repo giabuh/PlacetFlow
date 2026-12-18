@@ -97,3 +97,38 @@ export function laSenderThat(senderId: string): boolean {
   }
   return /^\d{5,32}$/.test(senderId)
 }
+
+const fold = (s: string): string =>
+  s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
+
+// Phrases meaning "I want a real person" or a problem the auto-reply must not handle alone.
+const CAN_NGUOI_RULES: Array<{ re: RegExp; lyDo: string }> = [
+  { re: /\b(gap|noi chuyen|chat|lien he)\b.{0,20}\b(nguoi|nhan vien|tu van vien|chuyen vien|ban tu van|admin)\b/, lyDo: 'Khách xin gặp người tư vấn' },
+  { re: /\b(nguoi that|tu van vien|nhan vien tu van|chuyen vien tu van)\b/, lyDo: 'Khách xin gặp người tư vấn' },
+  { re: /\b(goi lai|goi dien|call)\b.{0,15}\b(cho|minh|em|toi|anh|chi)\b/, lyDo: 'Khách muốn được gọi lại' },
+  { re: /\b(khieu nai|phan nan|buc minh|khong hai long|lua dao|hoan tien|tra lai tien)\b/, lyDo: 'Khách phàn nàn / cần xử lý riêng' },
+  { re: /\b(chuyen khoan|da ck|da chuyen)\b.{0,30}\b(chua|khong)\b.{0,20}\b(thay|nhan|xac nhan)\b/, lyDo: 'Khách hỏi xác nhận chuyển khoản' },
+]
+
+export function canGapNguoi(text: string): string | null {
+  const f = fold(text)
+  if (!f) return null
+  for (const r of CAN_NGUOI_RULES) if (r.re.test(f)) return r.lyDo
+  return null
+}
+
+const STOP_RE = /^(dung|stop|huy|khong nhan nua|dung gui|ngung gui|thoi khong nhan)\b/
+export function laTuChoiChamSoc(text: string, payload?: string): boolean {
+  if (payload === 'QR_DUNG_CHAM_SOC') return true
+  return STOP_RE.test(fold(text))
+}
+
+export function laDongYUuDai(text: string, payload?: string): boolean {
+  if (payload === 'QR_NHAN_UU_DAI') return true
+  return /^nhan uu dai( qua messenger)?$/.test(fold(text))
+}
+
+export function laQuanLy(roles: readonly string[]): boolean {
+  return roles.some((r) =>
+    r === 'quan-tri-he-thong' || r === 'quan-tri-quy-trinh' || r === 'ban-giam-doc' || r.startsWith('tp-') || r.startsWith('truong-'))
+}

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tachSoTienVnd } from '../kiem-soat.ts'
-import { chonNhanVienTuVan, trichThongTinKhach, xayQuickReplies, xuLyBinhLuan, xuLyTinNhanKhach } from '../luong-khach.ts'
+import { trichThongTinKhach, xayQuickReplies, xuLyBinhLuan, xuLyTinNhanKhach } from '../luong-khach.ts'
 import type { BaiTruyenThongRow, SanPhamTriThuc, TruyenThongCauHinh } from '../types.ts'
 
 const CAU_HINH: TruyenThongCauHinh = {
@@ -140,28 +140,30 @@ test('xuLyTinNhanKhach intercepts hallucinated LLM price and falls back to deter
   assert.equal(res.lead, null)
 })
 
-test('xuLyTinNhanKhach creates Flowable lead when phone provided and deduplicates repeat message within 24h', async () => {
+test('xuLyTinNhanKhach records phone on khach_tu_kenh without auto-starting Flowable and returns details for sauBot', async () => {
   const leadsStore: Array<Record<string, unknown>> = []
-  const startedRequests: Array<{ username: string; processId: string; values: Record<string, unknown> }> = []
+  let startCalls = 0
 
   const fakeGw = async (_svc: string, path: string, opts?: { method?: string; body?: unknown }) => {
     if (path.startsWith('/data/khach_tu_kenh') && (!opts?.method || opts.method === 'GET')) {
-      return leadsStore.filter((l) => path.includes(String(l.sdt)))
-    }
-    if (path.startsWith('/workflow/repository/process-definitions?key=tu-van-khach-hang')) {
-      return { data: [{ id: 'tu-van-khach-hang:1:def-tv', key: 'tu-van-khach-hang' }] }
+      return leadsStore
     }
     if (opts?.method === 'POST' && path.startsWith('/data/khach_tu_kenh')) {
       const row = { id: `lead-${leadsStore.length + 1}`, ...(opts.body as Record<string, unknown>), tao_luc: new Date().toISOString() }
-      leadsStore.push(row)
+      leadsStore.unshift(row)
       return [row]
+    }
+    if (opts?.method === 'PATCH' && path.startsWith('/data/khach_tu_kenh')) {
+      const target = leadsStore[0]
+      if (target) Object.assign(target, opts.body)
+      return target ? [target] : []
     }
     return []
   }
 
-  const startRequest = async (_svc: string, username: string, processId: string, values: unknown) => {
-    startedRequests.push({ username, processId, values: values as Record<string, unknown> })
-    return { process_instance_id: `pi-lead-${startedRequests.length}` }
+  const startRequest = async () => {
+    startCalls++
+    return { process_instance_id: 'pi-never' }
   }
 
   const cleanChat = async () => ({
@@ -182,14 +184,16 @@ test('xuLyTinNhanKhach creates Flowable lead when phone provided and deduplicate
     { gw: fakeGw, svc: 'svc', chat: cleanChat as never, startRequest },
   )
 
+  assert.equal(startCalls, 0, 'xuLyTinNhanKhach must not start Flowable directly; sauBot owns damBaoHoSo')
   assert.equal(first.daTaoMoiLead, true)
+  assert.equal(first.sdt, '0912345678')
+  assert.equal(first.sanPham, 'Gói Kho Pro')
+  assert.equal(first.hoTen, 'Minh')
   assert.ok(first.lead)
   assert.equal(first.lead!.sdt, '0912345678')
-  assert.equal(first.lead!.process_instance_id, 'pi-lead-1')
-  assert.equal(startedRequests.length, 1)
-  assert.equal(startedRequests[0].username, 'nv.kinhdoanh')
-  assert.equal(startedRequests[0].processId, 'tu-van-khach-hang:1:def-tv')
-  assert.equal(startedRequests[0].values.sdt, '0912345678')
+  assert.equal(first.lead!.process_instance_id, null)
+  assert.equal(first.lead!.nguoi_phu_trach, '')
+  assert.equal(leadsStore.length, 1)
 
   const second = await xuLyTinNhanKhach(
     {
@@ -205,9 +209,9 @@ test('xuLyTinNhanKhach creates Flowable lead when phone provided and deduplicate
     { gw: fakeGw, svc: 'svc', chat: cleanChat as never, startRequest },
   )
 
-  assert.equal(second.daTaoMoiLead, false, 'same sender+phone within 24h must be deduplicated')
-  assert.equal(startedRequests.length, 1, 'startRequest must not be called twice')
-  assert.equal(second.lead?.process_instance_id, 'pi-lead-1')
+  assert.equal(startCalls, 0)
+  assert.equal(second.daTaoMoiLead, false, 'same sender+phone updates existing prospect row instead of creating duplicate')
+  assert.equal(leadsStore.length, 1)
 })
 
 test('trichThongTinKhach parses quick-fill pattern "Name - Phone - Branch" and xayQuickReplies builds guided bubbles', () => {
@@ -224,26 +228,4 @@ test('trichThongTinKhach parses quick-fill pattern "Name - Phone - Branch" and x
   })
   assert.ok(bubbles.some((b) => b.payload === 'QR_FILL_FORM'))
   assert.ok(bubbles.every((b) => b.title.length <= 20))
-})
-
-test('chonNhanVienTuVan matches branch first and balances active workload across consultants', async () => {
-  const cfg: TruyenThongCauHinh = {
-    ...CAU_HINH,
-    che_do_chia_lead: 'can-bang',
-    danh_sach_tu_van: [
-      { username: 'nv.q1', chiNhanh: 'Quận 1' },
-      { username: 'nv.bt1', chiNhanh: 'Bình Thạnh' },
-      { username: 'nv.bt2', chiNhanh: 'Bình Thạnh' },
-    ],
-  }
-  const fakeGw = async () => [
-    { nguoi_phu_trach: 'nv.bt1', giai_doan: 'da-mo-ho-so' },
-    { nguoi_phu_trach: 'nv.bt1', giai_doan: 'cho-sdt' },
-    { nguoi_phu_trach: 'nv.bt2', giai_doan: 'da-chot' },
-  ]
-  const pickedBt = await chonNhanVienTuVan(fakeGw, 'svc', cfg, 'Bình Thạnh TP.HCM')
-  assert.equal(pickedBt, 'nv.bt2', 'must pick least active consultant in matched branch')
-
-  const pickedQ1 = await chonNhanVienTuVan(fakeGw, 'svc', cfg, 'Quận 1')
-  assert.equal(pickedQ1, 'nv.q1')
 })
