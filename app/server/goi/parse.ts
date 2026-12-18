@@ -249,6 +249,16 @@ function readTruyenThong(byName: Map<string, string>, problems: string[]): PackT
   const quyCheMa = pickStr('quyCheMa', 'quy_che_ma', 60)
   const quyTrinhDuyet = pickStr('quyTrinhDuyet', 'quy_trinh_duyet', 40)
   const quyTrinhKhach = pickStr('quyTrinhKhach', 'quy_trinh_khach', 40)
+  const nhomTiepKhach = pickStr('nhomTiepKhach', 'nhom_tiep_khach', 40)
+  if (nhomTiepKhach !== undefined && nhomTiepKhach !== '' && !/^[a-z0-9-]{1,40}$/.test(nhomTiepKhach)) {
+    problems.push('goi.json truyenThong.nhomTiepKhach: chỉ gồm chữ thường, số và dấu gạch ngang (tối đa 40 ký tự)')
+  }
+  const batRaw = obj.batKenhKhach !== undefined ? obj.batKenhKhach : obj.bat_kenh_khach
+  let batKenhKhach: boolean | undefined
+  if (batRaw !== undefined) {
+    if (typeof batRaw === 'boolean') batKenhKhach = batRaw
+    else problems.push('goi.json truyenThong.batKenhKhach: phải là true hoặc false')
+  }
   const nguoiNhanMacDinh = pickStr('nguoiNhanMacDinh', 'nguoi_nhan_mac_dinh', 80)
   const giongVan = pickStr('giongVan', 'giong_van', 500)
   const tuCam = pickArr('tuCam', 'tu_cam', 50)
@@ -262,6 +272,8 @@ function readTruyenThong(byName: Map<string, string>, problems: string[]): PackT
     ...(quyCheMa !== undefined ? { quyCheMa } : {}),
     ...(quyTrinhDuyet !== undefined ? { quyTrinhDuyet } : {}),
     ...(quyTrinhKhach !== undefined ? { quyTrinhKhach } : {}),
+    ...(nhomTiepKhach !== undefined ? { nhomTiepKhach } : {}),
+    ...(batKenhKhach !== undefined ? { batKenhKhach } : {}),
     ...(nguoiNhanMacDinh !== undefined ? { nguoiNhanMacDinh } : {}),
     ...(giongVan !== undefined ? { giongVan } : {}),
     ...(tuCam !== undefined ? { tuCam } : {}),

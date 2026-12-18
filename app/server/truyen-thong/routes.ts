@@ -21,6 +21,15 @@ import {
   verifyMetaSignature,
 } from './facebook.ts'
 import { chonSanPhamPhuHop, xuLyBinhLuan, xuLyTinNhanKhach } from './luong-khach.ts'
+import {
+  MAU_CHUNG_KEY,
+  NHOM_TIEP_KHACH_RE,
+  damBaoTroLy,
+  kiemTraHopDongDaTrienKhai,
+  timDinhNghiaMoiNhat,
+  timDonViTroLy,
+  trienKhaiMauChung,
+} from './ho-so-khach.ts'
 import { hopThuRoutes, xuLyNhanVienTuAppFb, xuLySauBot, xuLyTruocBot, type HopThuDeps } from './routes-hop-thu.ts'
 import { capNhatHoiThoai, damBaoHoiThoai, docHoiThoai, nhanKhach, traVeTuDong } from './tiep-quan.ts'
 import type { GwFn } from './nguon-tri-thuc.ts'
@@ -190,6 +199,18 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       throw new HttpError(403, 'Chỉ Trưởng phòng, Ban Giám đốc hoặc Quản trị mới được đổi cấu hình kênh truyền thông')
     }
     const body = (req.body ?? {}) as Partial<TruyenThongCauHinh>
+    if (body.bat_kenh_khach !== undefined && typeof body.bat_kenh_khach !== 'boolean') {
+      throw new HttpError(400, 'Trạng thái bật Kênh khách hàng AI phải là true hoặc false')
+    }
+    if (body.nhom_tiep_khach !== undefined) {
+      if (typeof body.nhom_tiep_khach !== 'string') {
+        throw new HttpError(400, 'Mã nhóm tiếp khách không hợp lệ')
+      }
+      const trimmedGroup = body.nhom_tiep_khach.trim()
+      if (trimmedGroup !== '' && !NHOM_TIEP_KHACH_RE.test(trimmedGroup)) {
+        throw new HttpError(400, 'Mã nhóm tiếp khách chỉ gồm chữ thường, số và dấu gạch ngang (1–40 ký tự)')
+      }
+    }
     const svc = await bffToken()
     const cur = await docCauHinh(gw, svc, env)
     const cheDo = body.che_do === 'facebook' ? 'facebook' : (body.che_do === 'sandbox' ? 'sandbox' : cur.che_do)
@@ -215,6 +236,33 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           .filter((x): x is NhanVienTuVanCfg => Boolean(x))
           .slice(0, 30)
       : (cur.danh_sach_tu_van ?? [])
+    const batKenhKhach = typeof body.bat_kenh_khach === 'boolean' ? body.bat_kenh_khach : (cur.bat_kenh_khach !== false)
+    const nhomTiepKhach = typeof body.nhom_tiep_khach === 'string' ? body.nhom_tiep_khach.trim() : (cur.nhom_tiep_khach ?? '')
+    let quyTrinhKhach = typeof body.quy_trinh_khach === 'string' ? body.quy_trinh_khach.trim().slice(0, 40) : cur.quy_trinh_khach
+    const nguoiNhanMacDinh = typeof body.nguoi_nhan_mac_dinh === 'string' ? body.nguoi_nhan_mac_dinh.trim().slice(0, 80) : cur.nguoi_nhan_mac_dinh
+
+    const isEnabling = body.bat_kenh_khach === true
+    const changedIntakeWhileOn = batKenhKhach && typeof body.quy_trinh_khach === 'string' && quyTrinhKhach !== cur.quy_trinh_khach
+    if (isEnabling || changedIntakeWhileOn) {
+      let def = await timDinhNghiaMoiNhat(gw, svc, quyTrinhKhach)
+      if (!def) {
+        if (!isEnabling) {
+          throw new HttpError(422, `Chưa triển khai quy trình tiếp nhận khách "${quyTrinhKhach}"`)
+        }
+        await trienKhaiMauChung(gw, svc, nhomTiepKhach)
+        quyTrinhKhach = MAU_CHUNG_KEY
+        def = await timDinhNghiaMoiNhat(gw, svc, quyTrinhKhach)
+        if (!def) {
+          throw new HttpError(422, `Không tìm thấy định nghĩa quy trình "${quyTrinhKhach}" sau khi triển khai`)
+        }
+      }
+      await kiemTraHopDongDaTrienKhai(gw, svc, def, ctx.rawXml)
+      if (isEnabling) {
+        const donVi = await timDonViTroLy(gw, svc, nguoiNhanMacDinh)
+        await damBaoTroLy(gw, svc, donVi)
+      }
+    }
+
     const next = {
       id: true,
       che_do: cheDo,
@@ -223,8 +271,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       nguon_slug: typeof body.nguon_slug === 'string' ? body.nguon_slug.trim().slice(0, 40) : cur.nguon_slug,
       quy_che_ma: typeof body.quy_che_ma === 'string' ? body.quy_che_ma.trim().slice(0, 60) : cur.quy_che_ma,
       quy_trinh_duyet: typeof body.quy_trinh_duyet === 'string' ? body.quy_trinh_duyet.trim().slice(0, 40) : cur.quy_trinh_duyet,
-      quy_trinh_khach: typeof body.quy_trinh_khach === 'string' ? body.quy_trinh_khach.trim().slice(0, 40) : cur.quy_trinh_khach,
-      nguoi_nhan_mac_dinh: typeof body.nguoi_nhan_mac_dinh === 'string' ? body.nguoi_nhan_mac_dinh.trim().slice(0, 80) : cur.nguoi_nhan_mac_dinh,
+      quy_trinh_khach: quyTrinhKhach,
+      nguoi_nhan_mac_dinh: nguoiNhanMacDinh,
       giong_van: typeof body.giong_van === 'string' ? body.giong_van.trim().slice(0, 500) : cur.giong_van,
       tu_cam: Array.isArray(body.tu_cam) ? body.tu_cam.map((x) => String(x).trim()).filter(Boolean).slice(0, 50) : cur.tu_cam,
       mau_tra_loi_cong_khai: typeof body.mau_tra_loi_cong_khai === 'string' ? body.mau_tra_loi_cong_khai.trim().slice(0, 500) : cur.mau_tra_loi_cong_khai,
@@ -239,6 +287,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       gioi_han_khach: clampInt(body.gioi_han_khach, 1, 50, cur.gioi_han_khach ?? 5),
       phut_tu_tra_ve: clampInt(body.phut_tu_tra_ve, 5, 720, cur.phut_tu_tra_ve ?? 30),
       bat_cham_soc: typeof body.bat_cham_soc === 'boolean' ? body.bat_cham_soc : (cur.bat_cham_soc !== false),
+      bat_kenh_khach: batKenhKhach,
+      nhom_tiep_khach: nhomTiepKhach,
       cap_nhat_luc: new Date().toISOString(),
       cap_nhat_boi: req.user.username,
     }
@@ -1861,6 +1911,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     if (!entries.length) return
     const svc = await bffToken()
     const cauHinh = await docCauHinh(gw, svc, env)
+    if (cauHinh.bat_kenh_khach === false) return
     const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
     const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''
     const [nguon, quyChe] = await Promise.all([
@@ -2065,6 +2116,12 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       const secret = env.FB_APP_SECRET?.trim() || ''
       if (!verifyMetaSignature(rawBody, sig, secret)) {
         throw new HttpError(401, 'Chữ ký X-Hub-Signature-256 không hợp lệ')
+      }
+      const svc = await bffToken()
+      const cauHinh = await docCauHinh(gw, svc, env)
+      if (cauHinh.bat_kenh_khach === false) {
+        req.log.info({ ignored: 'kenh-khach-tat' }, 'facebook webhook ignored while module is disabled')
+        return { ok: true, ignored: 'kenh-khach-tat' }
       }
       const payload = (req.body ?? {}) as WebhookPayload
       const entryCount = Array.isArray(payload.entry) ? payload.entry.length : 0

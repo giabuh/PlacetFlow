@@ -44,6 +44,8 @@ export const DEFAULT_CAU_HINH: TruyenThongCauHinh = {
   gioi_han_khach: 5,
   phut_tu_tra_ve: 30,
   bat_cham_soc: true,
+  bat_kenh_khach: true,
+  nhom_tiep_khach: '',
 }
 
 export const DEFAULT_SKILLS: TruyenThongSkillRow[] = [
@@ -146,6 +148,8 @@ export async function docCauHinh(
     gioi_han_khach: clampInt(row?.gioi_han_khach, 1, 50, 5),
     phut_tu_tra_ve: clampInt(row?.phut_tu_tra_ve, 5, 720, 30),
     bat_cham_soc: row?.bat_cham_soc !== false,
+    bat_kenh_khach: row?.bat_kenh_khach !== false,
+    nhom_tiep_khach: str(row?.nhom_tiep_khach),
     cap_nhat_luc: row?.cap_nhat_luc,
     cap_nhat_boi: row?.cap_nhat_boi ?? null,
   }

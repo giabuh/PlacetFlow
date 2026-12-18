@@ -70,6 +70,8 @@ export type PackTruyenThong = {
   quyCheMa?: string
   quyTrinhDuyet?: string
   quyTrinhKhach?: string
+  nhomTiepKhach?: string
+  batKenhKhach?: boolean
   nguoiNhanMacDinh?: string
   giongVan?: string
   tuCam?: string[]

@@ -41,6 +41,7 @@ test('Gói 1 (doanh-nghiep): parses cleanly with nguon-san-pham.csv, truyenThong
   assert.equal(pack.truyenThong.nguonSlug, 'san_pham')
   assert.equal(pack.truyenThong.quyTrinhDuyet, 'duyet-truyen-thong')
   assert.equal(pack.truyenThong.quyTrinhKhach, 'tu-van-khach-hang')
+  assert.equal(pack.truyenThong.nhomTiepKhach, 'kinh-doanh')
   assert.equal(pack.truyenThong.briefMau?.length, 3)
   assert.ok(pack.sources.some((s) => s.tep === 'nguon-san-pham.csv' && s.soDong >= 3))
 
@@ -72,6 +73,7 @@ test('Gói 2 (dao-tao): parses cleanly with nguon-chuong-trinh.csv, truyenThong,
   assert.equal(pack.truyenThong.nguonSlug, 'chuong_trinh_hoc')
   assert.equal(pack.truyenThong.quyTrinhDuyet, 'duyet-truyen-thong')
   assert.equal(pack.truyenThong.quyTrinhKhach, 'ghi-danh-hoc-vien')
+  assert.equal(pack.truyenThong.nhomTiepKhach, 'tu-van-tuyen-sinh')
   assert.equal(pack.truyenThong.briefMau?.length, 3)
   assert.ok(pack.sources.some((s) => s.tep === 'nguon-chuong-trinh.csv' && s.soDong >= 3))
 
@@ -119,5 +121,17 @@ test('installPack installs quy-che-truyen-thong and truyenThong config via /api/
   assert.ok(ttCall, 'installPack must PUT /api/truyen-thong/cau-hinh for goi.json truyenThong')
   assert.equal(ttCall.body?.nguon_slug, 'chuong_trinh_hoc')
   assert.equal(ttCall.body?.quy_trinh_khach, 'ghi-danh-hoc-vien')
+  assert.equal(ttCall.body?.nhom_tiep_khach, 'tu-van-tuyen-sinh')
+  assert.equal(ttCall.body?.bat_kenh_khach, true)
   assert.equal(ttCall.body?.quy_trinh_duyet, 'duyet-truyen-thong')
+})
+
+test('parsePack rejects invalid truyenThong.nhomTiepKhach format', () => {
+  const files = readPackDir(join(GOI_ROOT, 'dao-tao')).map((f) =>
+    f.name === 'goi.json'
+      ? { ...f, content: f.content.replace('"nhomTiepKhach": "tu-van-tuyen-sinh"', '"nhomTiepKhach": "Nhom Khong Hop Le!"') }
+      : f,
+  )
+  const pack = parsePack(files, { roles: BASE_ROLES })
+  assert.ok(pack.problems.some((p) => p.includes('nhomTiepKhach')), pack.problems.join('\n'))
 })

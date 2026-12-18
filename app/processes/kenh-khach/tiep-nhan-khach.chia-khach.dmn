@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="tiepNhanKhachCk" name="Tiếp nhận khách: chia khách" namespace="https://placetflow.local/dmn" xmlns:placetflow="https://placetflow.local/values">
+  <decision id="tiepNhanKhach_chiaKhach" name="Tiếp nhận khách: chia khách">
+    <decisionTable id="tiepNhanKhach_chiaKhach_bang" hitPolicy="FIRST">
+      <input id="i1" label="Chi nhánh"><inputExpression id="e1" typeRef="string"><text>chiNhanh</text></inputExpression></input>
+      <input id="i2" label="Sản phẩm"><inputExpression id="e2" typeRef="string"><text>sanPham</text></inputExpression></input>
+      <output id="o1" name="nhomTuVan" typeRef="string">
+        <extensionElements><placetflow:values><placetflow:value from="group" code="{{NHOM}}" label=""/></placetflow:values></extensionElements>
+        <outputValues><text>&quot;{{NHOM}}&quot;</text></outputValues>
+      </output>
+      <rule id="r1"><inputEntry id="r1i1"><text>-</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><outputEntry id="r1o1"><text>&quot;{{NHOM}}&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

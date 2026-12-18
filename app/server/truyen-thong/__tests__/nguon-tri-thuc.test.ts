@@ -21,6 +21,8 @@ test('docCauHinh returns DB config merged with env defaults when table has row',
         mau_tra_loi_cong_khai: 'Đã inbox anh/chị!',
         mau_du_phong: 'Vui lòng để lại SĐT.',
         brief_mau: ['Giới thiệu sản phẩm mới'],
+        bat_kenh_khach: false,
+        nhom_tiep_khach: 'kinh-doanh',
       }]
     }
     return []
@@ -30,6 +32,8 @@ test('docCauHinh returns DB config merged with env defaults when table has row',
   assert.equal(cfg.page_id, '123456')
   assert.equal(cfg.nguon_slug, 'san_pham')
   assert.deepEqual(cfg.tu_cam, ['cam kết 100%'])
+  assert.equal(cfg.bat_kenh_khach, false)
+  assert.equal(cfg.nhom_tiep_khach, 'kinh-doanh')
 })
 
 test('docCauHinh falls back safely to defaults and env vars when DB row is absent', async () => {
@@ -39,6 +43,8 @@ test('docCauHinh falls back safely to defaults and env vars when DB row is absen
   assert.equal(cfg.page_id, '999')
   assert.equal(cfg.page_name, 'PlacetFlow Demo')
   assert.equal(cfg.quy_trinh_duyet, 'duyet-truyen-thong')
+  assert.equal(cfg.bat_kenh_khach, true)
+  assert.equal(cfg.nhom_tiep_khach, '')
 })
 
 test('docSanPhamTuEkg reads api.ngoai_<slug> even when chua-dang-ky and normalizes commerce columns', async () => {

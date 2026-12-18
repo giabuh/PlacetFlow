@@ -107,6 +107,8 @@ export async function installPack(pack: ParsedPack, { call, writeBudgets, passwo
       if (tt.quyCheMa !== undefined) body.quy_che_ma = tt.quyCheMa
       if (tt.quyTrinhDuyet !== undefined) body.quy_trinh_duyet = tt.quyTrinhDuyet
       if (tt.quyTrinhKhach !== undefined) body.quy_trinh_khach = tt.quyTrinhKhach
+      if (tt.nhomTiepKhach !== undefined) body.nhom_tiep_khach = tt.nhomTiepKhach
+      body.bat_kenh_khach = tt.batKenhKhach ?? true
       if (tt.nguoiNhanMacDinh !== undefined) body.nguoi_nhan_mac_dinh = tt.nguoiNhanMacDinh
       if (tt.giongVan !== undefined) body.giong_van = tt.giongVan
       if (tt.tuCam !== undefined) body.tu_cam = tt.tuCam

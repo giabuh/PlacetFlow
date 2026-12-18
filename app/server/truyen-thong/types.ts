@@ -56,6 +56,8 @@ export type TruyenThongCauHinh = {
   gioi_han_khach?: number
   phut_tu_tra_ve?: number
   bat_cham_soc?: boolean
+  bat_kenh_khach?: boolean
+  nhom_tiep_khach?: string
   cap_nhat_luc?: string
   cap_nhat_boi?: string | null
 }
