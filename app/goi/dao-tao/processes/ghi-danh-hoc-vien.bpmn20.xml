@@ -4,11 +4,8 @@
              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:xsd="http://www.w3.org/2001/XMLSchema"
              xmlns:flowable="http://flowable.org/bpmn"
-             xmlns:placetflow="https://placetflow.local/spec"
              targetNamespace="https://placetflow.local/processes">
   <process id="ghi-danh-hoc-vien" name="Tiếp nhận ghi danh học viên" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
-    <extensionElements><placetflow:spec>{&quot;approvals&quot;:[{&quot;decisions&quot;:[&quot;duyet&quot;,&quot;tu-choi&quot;],&quot;group&quot;:[&quot;tu-van-quan-1&quot;],&quot;id&quot;:&quot;tuVanQ1Review&quot;,&quot;name&quot;:&quot;Tư vấn tuyển sinh Quận 1&quot;,&quot;onlyIf&quot;:{&quot;value&quot;:&quot;tu-van-quan-1&quot;,&quot;var&quot;:&quot;capDuyet&quot;}},{&quot;decisions&quot;:[&quot;duyet&quot;,&quot;tu-choi&quot;],&quot;group&quot;:[&quot;tu-van-tuyen-sinh&quot;],&quot;id&quot;:&quot;tuVanReview&quot;,&quot;name&quot;:&quot;Tư vấn xếp lớp và xác nhận ghi danh&quot;}],&quot;department&quot;:&quot;Ban Tuyển sinh&quot;,&quot;description&quot;:&quot;Hồ sơ học viên quan tâm chương trình đào tạo tự động tạo từ kênh Facebook/Messenger AI, chia nhóm tư vấn theo chi nhánh, chuyển Ban Tuyển sinh tư vấn xếp lớp và cấp phiếu xác nhận ghi danh.&quot;,&quot;document&quot;:{&quot;stepName&quot;:&quot;Cấp phiếu xác nhận ghi danh&quot;,&quot;template&quot;:&quot;phieu-xac-nhan-chung&quot;},&quot;fields&quot;:[{&quot;id&quot;:&quot;title&quot;,&quot;name&quot;:&quot;Tiêu đề ghi danh&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;hoTenKhach&quot;,&quot;name&quot;:&quot;Họ tên học viên&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;sdt&quot;,&quot;name&quot;:&quot;Số điện thoại&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;sanPham&quot;,&quot;name&quot;:&quot;Chương trình quan tâm&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;chiNhanh&quot;,&quot;name&quot;:&quot;Chi nhánh&quot;,&quot;required&quot;:true,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;nhuCau&quot;,&quot;name&quot;:&quot;Nhu cầu học tập&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;nguonKenh&quot;,&quot;name&quot;:&quot;Nguồn kênh&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;senderId&quot;,&quot;name&quot;:&quot;Mã khách trên kênh&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;lyDoCanNguoi&quot;,&quot;name&quot;:&quot;Lý do cần tư vấn viên&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;},{&quot;id&quot;:&quot;baiId&quot;,&quot;name&quot;:&quot;Mã bài truyền thông&quot;,&quot;required&quot;:false,&quot;type&quot;:&quot;string&quot;}],&quot;key&quot;:&quot;ghi-danh-hoc-vien&quot;,&quot;lookups&quot;:[],&quot;managers&quot;:[&quot;ban-giam-doc&quot;],&quot;name&quot;:&quot;Tiếp nhận ghi danh học viên&quot;,&quot;nextFieldNo&quot;:1,&quot;nextStepNo&quot;:1,&quot;routing&quot;:{&quot;cases&quot;:[{&quot;reason&quot;:&quot;Chi nhánh Quận 1 TP.HCM&quot;,&quot;value&quot;:&quot;tu-van-quan-1&quot;,&quot;when&quot;:[{&quot;op&quot;:&quot;==&quot;,&quot;value&quot;:&quot;Quận 1 TP.HCM&quot;,&quot;var&quot;:&quot;chiNhanh&quot;}]}],&quot;default&quot;:&quot;tu-van-tuyen-sinh&quot;},&quot;rules&quot;:[],&quot;specVersion&quot;:1,&quot;starterGroups&quot;:[&quot;nhan-vien&quot;]}</placetflow:spec></extensionElements>
-
     <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>Hồ sơ học viên quan tâm chương trình đào tạo tự động tạo từ kênh Facebook/Messenger AI, chia nhóm tư vấn theo chi nhánh, chuyển Ban Tuyển sinh tư vấn xếp lớp và cấp phiếu xác nhận ghi danh.</flowable:value></extensionElements>
     </dataObject>
@@ -56,44 +53,36 @@
     <userTask id="tuVanQ1" name="Tư vấn tuyển sinh Quận 1" flowable:candidateGroups="tu-van-quan-1">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
-          <flowable:value id="duyet" name="Chốt"/>
-          <flowable:value id="tu-choi" name="Chưa chốt"/>
-        </flowable:formProperty>
-        <flowable:formProperty id="chamSoc" name="Chăm sóc lại" type="enum">
-          <flowable:value id="co" name="Hẹn chăm sóc lại"/>
-          <flowable:value id="khong" name="Không tiếp tục"/>
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
         </flowable:formProperty>
         <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="doneTuVanQ1" sourceRef="tuVanQ1" targetRef="gwDecisionQ1"/>
     <exclusiveGateway id="gwDecisionQ1"/>
-    <sequenceFlow id="approvedQ1" name="Chốt" sourceRef="gwDecisionQ1" targetRef="issue">
+    <sequenceFlow id="approvedQ1" name="Duyệt" sourceRef="gwDecisionQ1" targetRef="issue">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow id="rejectedQ1" name="Chưa chốt" sourceRef="gwDecisionQ1" targetRef="end-rejected">
+    <sequenceFlow id="rejectedQ1" name="Từ chối" sourceRef="gwDecisionQ1" targetRef="end-rejected">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression>
     </sequenceFlow>
 
     <userTask id="tuVanReview" name="Tư vấn xếp lớp và xác nhận ghi danh" flowable:candidateGroups="tu-van-tuyen-sinh">
       <extensionElements>
         <flowable:formProperty id="decision" name="Quyết định" type="enum" required="true">
-          <flowable:value id="duyet" name="Chốt"/>
-          <flowable:value id="tu-choi" name="Chưa chốt"/>
-        </flowable:formProperty>
-        <flowable:formProperty id="chamSoc" name="Chăm sóc lại" type="enum">
-          <flowable:value id="co" name="Hẹn chăm sóc lại"/>
-          <flowable:value id="khong" name="Không tiếp tục"/>
+          <flowable:value id="duyet" name="Duyệt"/>
+          <flowable:value id="tu-choi" name="Từ chối"/>
         </flowable:formProperty>
         <flowable:formProperty id="comment" name="Ý kiến" type="string"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="doneTuVan" sourceRef="tuVanReview" targetRef="gwDecisionTuVan"/>
     <exclusiveGateway id="gwDecisionTuVan"/>
-    <sequenceFlow id="approvedTuVan" name="Chốt" sourceRef="gwDecisionTuVan" targetRef="issue">
+    <sequenceFlow id="approvedTuVan" name="Duyệt" sourceRef="gwDecisionTuVan" targetRef="issue">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow id="rejectedTuVan" name="Chưa chốt" sourceRef="gwDecisionTuVan" targetRef="end-rejected">
+    <sequenceFlow id="rejectedTuVan" name="Từ chối" sourceRef="gwDecisionTuVan" targetRef="end-rejected">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression>
     </sequenceFlow>
 
@@ -103,8 +92,8 @@
     <sequenceFlow id="issuedOk" name="Đã cấp" sourceRef="gwIssued" targetRef="end-approved">
       <conditionExpression xsi:type="tFormalExpression">${issued == true}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow id="notIssued" name="Cấp lỗi" sourceRef="gwIssued" targetRef="tuVanReview"/>
+    <sequenceFlow id="notIssued" name="Cấp lỗi" sourceRef="gwIssued" targetRef="gwNhom"/>
     <endEvent id="end-approved" name="Đã cấp văn bản"/>
-    <endEvent id="end-rejected" name="Chưa chốt"/>
+    <endEvent id="end-rejected" name="Từ chối"/>
   </process>
 </definitions>
