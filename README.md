@@ -81,8 +81,8 @@ PlacetGrowth chạy trọn vẹn ở **2 chế độ**:
 - **Chế độ Facebook thật:** Điền cấu hình `FB_*` trong `.env` và trỏ Webhook HTTPS của Meta App về `/webhook/facebook`.
 
 ```bash
-git clone https://github.com/thanhheo7749-ui/placet-growth.git
-cd placet-growth
+git clone -b feat/truyen-thong-ai https://github.com/giabuh/PlacetFlow.git
+cd PlacetFlow
 ./scripts/up.sh       # sinh .env, dựng Docker stack và nạp dữ liệu mẫu
 ./scripts/smoke.sh    # kiểm tra dịch vụ lõi và cổng zero-trust
 ```
@@ -118,7 +118,7 @@ docker compose down             # dừng toàn bộ hệ thống
 | **Ứng dụng & AI** | Node.js 22.18+, TypeScript (`strict`), Fastify 5, Vue 3, Tailwind CSS 4 | Studio Sáng tạo AI, Cổng kiểm soát EKG, Facebook Graph API & Messenger Bot, Phễu khách hàng |
 
 ```text
-placet-growth/
+PlacetFlow/
 ├── app/
 │   ├── server/truyen-thong/        # Backend: EKG/Quy chế, AI Media, Kiểm soát chống bịa số, FB/Bot, Phễu, VietQR
 │   ├── web/src/features/truyen-thong/ # Frontend: Studio AI, Bài đăng & Giám sát Bot, Phễu khách, Kho Skill
@@ -163,5 +163,5 @@ PlacetGrowth kế thừa nền tảng lõi quy trình – dữ liệu nguồn m�
   <br/>
   <img src="docs/brand/logo.svg" alt="" width="28"/>
   <p><b>PlacetGrowth · Hệ điều hành Tăng trưởng & Truyền thông AI có Kiểm chứng</b></p>
-  <p><a href="https://github.com/thanhheo7749-ui/placet-growth/issues">Báo lỗi</a> · <a href="CONTRIBUTING.md">Đóng góp</a> · <a href="SECURITY.md">Bảo mật</a> · <a href="https://github.com/thanhheo7749-ui/placet-growth#readme">Lên đầu trang</a></p>
+  <p><a href="https://github.com/giabuh/PlacetFlow/issues">Báo lỗi</a> · <a href="CONTRIBUTING.md">Đóng góp</a> · <a href="SECURITY.md">Bảo mật</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Lên đầu trang</a></p>
 </div>
