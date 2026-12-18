@@ -94,6 +94,7 @@ services:
       FB_PAGE_NAME: ${FB_PAGE_NAME:-}
       FB_PAGE_ACCESS_TOKEN: ${FB_PAGE_ACCESS_TOKEN:-}
       FB_APP_SECRET: ${FB_APP_SECRET:-}
+      FB_APP_ID: ${FB_APP_ID:-}
       FB_VERIFY_TOKEN: ${FB_VERIFY_TOKEN:-}
       VIETQR_DEFAULT_BIN: ${VIETQR_DEFAULT_BIN:-970407}
       # Public entry point for sign-in and the certificate's QR code; set to the laptop's LAN address so phones can sign in and scan it.

@@ -41,6 +41,9 @@ export const DEFAULT_CAU_HINH: TruyenThongCauHinh = {
   so_tin_nho: 8,
   che_do_chia_lead: 'can-bang',
   danh_sach_tu_van: [],
+  gioi_han_khach: 5,
+  phut_tu_tra_ve: 30,
+  bat_cham_soc: true,
 }
 
 export const DEFAULT_SKILLS: TruyenThongSkillRow[] = [
@@ -83,6 +86,9 @@ export const DEFAULT_SKILLS: TruyenThongSkillRow[] = [
 ]
 
 const str = (v: unknown): string => (v == null ? '' : String(v).trim())
+
+export const clampInt = (v: unknown, min: number, max: number, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.round(v))) : fallback
 
 const strArray = (v: unknown, fallback: string[]): string[] =>
   Array.isArray(v) ? v.map((x) => String(x ?? '').trim()).filter(Boolean) : fallback
@@ -137,6 +143,9 @@ export async function docCauHinh(
     so_tin_nho: soTinNho,
     che_do_chia_lead: chiaLead,
     danh_sach_tu_van: parseConsultants(row?.danh_sach_tu_van),
+    gioi_han_khach: clampInt(row?.gioi_han_khach, 1, 50, 5),
+    phut_tu_tra_ve: clampInt(row?.phut_tu_tra_ve, 5, 720, 30),
+    bat_cham_soc: row?.bat_cham_soc !== false,
     cap_nhat_luc: row?.cap_nhat_luc,
     cap_nhat_boi: row?.cap_nhat_boi ?? null,
   }

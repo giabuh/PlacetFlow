@@ -24,6 +24,7 @@ import type {
   VideoAiMeta,
   VideoZoomCue,
 } from '../../../../server/truyen-thong/types.ts'
+import type { ChamSocBuocRow, HoiThoaiRow, TrangThaiHoiThoai } from '../../../../server/truyen-thong/types.ts'
 import { parseSse, type SseEvent, type SseStreamLike } from '../ban-sao/stream.ts'
 import type { Tone } from '../../ui/status.ts'
 
@@ -56,6 +57,103 @@ export type BaiTruyenThongItem = BaiTruyenThongRow & {
   soBinhLuan: number
   soTinNhan: number
   soKhach: number
+}
+
+export type { ChamSocBuocRow, HoiThoaiRow, TrangThaiHoiThoai }
+
+export type HopThuItem = {
+  senderId: string
+  hoTen: string
+  trangThai: TrangThaiHoiThoai
+  nguoiGiu: string
+  lyDoCho: string
+  giaoLuc: string | null
+  choQuaLau: boolean
+  nhanTuAppFb: boolean
+  xinNhanBoi: string
+  sanPham: string
+  chiNhanh: string
+  tinCuoi: string
+  tinCuoiLuc: string | null
+  chieuCuoi: 'vao' | 'ra' | null
+  lichTiepTheo: { tieuDe: string; guiLuc: string } | null
+  viecCanLam: number
+  coLichChamSoc: boolean
+}
+
+export type HopThuResponse = {
+  toi: string
+  laQuanLy: boolean
+  sanSang: boolean
+  gioiHan: number
+  phutTuTraVe: number
+  dangGiuCuaToi: number
+  items: HopThuItem[]
+}
+
+export type HopThuChiTiet = {
+  hoiThoai: HoiThoaiRow
+  messages: TuongTacFbRow[]
+  khach: KhachTuKenhRow | null
+  lich: ChamSocBuocRow[]
+  quyen: { duocGui: boolean; lyDo: string }
+  laQuanLy: boolean
+}
+
+export type DieuPhoiLane = {
+  username: string
+  ten: string
+  chiNhanh: string
+  sanSang: boolean
+  dangGiu: number
+  cards: { cho: HopThuItem[]; giu: HopThuItem[]; 'cham-soc': HopThuItem[]; chot: HopThuItem[] }
+}
+
+export type DieuPhoiResponse = {
+  laQuanLy: boolean
+  toi: string
+  gioiHan: number
+  kpi: { dangChat: number; tuDong: number; choChuaNhan: number; dangChamSoc: number; daChotHomNay: number }
+  lanes: DieuPhoiLane[]
+}
+
+export type ThongBaoTiepQuan = {
+  id: string
+  loai: 'duoc-giao' | 'xin-nhan' | 'cho-lau' | 'chua-giao'
+  senderId: string
+  hoTen: string
+  moTa: string
+  luc: string | null
+}
+
+export function trangThaiHoiThoaiBadge(
+  item: Pick<HopThuItem, 'trangThai' | 'nguoiGiu'>,
+  toi: string,
+): { label: string; tone: Tone; icon: string } {
+  switch (item.trangThai) {
+    case 'cho-nguoi':
+      return item.nguoiGiu
+        ? { label: item.nguoiGiu === toi ? 'Mới giao cho tôi' : `Chờ ${item.nguoiGiu}`, tone: 'bad', icon: 'clock' }
+        : { label: 'Đang chờ người', tone: 'bad', icon: 'clock' }
+    case 'nhan-vien':
+      return item.nguoiGiu === toi
+        ? { label: 'Tôi đang giữ', tone: 'wait', icon: 'user' }
+        : { label: `${item.nguoiGiu || 'Nhân viên'} đang giữ`, tone: 'neutral', icon: 'lock' }
+    case 'da-chot':
+      return { label: 'Đã chốt', tone: 'good', icon: 'check' }
+    default:
+      return { label: 'Trả lời tự động', tone: 'current', icon: 'auto' }
+  }
+}
+
+export function phutTruoc(iso: string | null | undefined, now = Date.now()): string {
+  const t = Date.parse(iso ?? '')
+  if (!Number.isFinite(t)) return ''
+  const m = Math.max(0, Math.round((now - t) / 60_000))
+  if (m < 1) return 'vừa xong'
+  if (m < 60) return `${m}′`
+  const h = Math.round(m / 60)
+  return h < 24 ? `${h} giờ` : `${Math.round(h / 24)} ngày`
 }
 
 export type CauHinhResponse = {

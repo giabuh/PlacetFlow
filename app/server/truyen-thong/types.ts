@@ -53,6 +53,9 @@ export type TruyenThongCauHinh = {
   so_tin_nho?: number
   che_do_chia_lead?: CheDoChiaLead
   danh_sach_tu_van?: NhanVienTuVanCfg[]
+  gioi_han_khach?: number
+  phut_tu_tra_ve?: number
+  bat_cham_soc?: boolean
   cap_nhat_luc?: string
   cap_nhat_boi?: string | null
 }
@@ -212,4 +215,52 @@ export type TruyenThongKpi = {
   loiQuyCheDaChan: number
   tongBinhLuan: number
   tongTinNhan: number
+}
+
+export type TrangThaiHoiThoai = 'tu-dong' | 'cho-nguoi' | 'nhan-vien' | 'da-chot'
+
+export type HoiThoaiRow = {
+  sender_id: string
+  ho_ten: string
+  bai_id: string | null
+  san_pham: string
+  chi_nhanh: string
+  che_do: CheDoKenh
+  trang_thai: TrangThaiHoiThoai
+  nguoi_giu: string
+  ly_do_cho: string
+  giao_luc: string | null
+  khach_nhan_cuoi: string | null
+  nv_tra_loi_cuoi: string | null
+  nhan_tu_app_fb: boolean
+  xin_nhan_boi: string
+  dong_y_uu_dai: boolean
+  uu_dai_token: string
+  tu_choi_cham_soc: boolean
+  tao_luc: string
+  cap_nhat_luc: string
+}
+
+export type TuVanVienRow = {
+  username: string
+  san_sang: boolean
+  cap_nhat_luc?: string
+}
+
+export type LoaiChamSoc = 'messenger' | 'uu-dai' | 'goi-dien'
+export type TrangThaiChamSoc = 'cho' | 'da-gui' | 'viec' | 'bo-qua' | 'loi' | 'tam-dung'
+
+export type ChamSocBuocRow = {
+  id: string
+  sender_id: string
+  buoc: number
+  loai: LoaiChamSoc
+  tieu_de: string
+  noi_dung: string
+  gui_luc: string
+  trang_thai: TrangThaiChamSoc
+  ket_qua: string
+  nguoi_phu_trach: string
+  tao_luc?: string
+  xu_ly_luc?: string | null
 }

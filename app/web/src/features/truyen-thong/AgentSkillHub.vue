@@ -36,6 +36,9 @@ const batGuiAnh = ref(true)
 const batQuickReplies = ref(true)
 const soTinNho = ref(8)
 const cheDoChiaLead = ref<CheDoChiaLead>('can-bang')
+const gioiHanKhach = ref(5)
+const phutTuTraVe = ref(30)
+const batChamSoc = ref(true)
 const consultants = ref<NhanVienTuVanCfg[]>([])
 const newUsername = ref('')
 const newBranch = ref('')
@@ -61,6 +64,9 @@ function syncFromConfig(cfg: CauHinhResponse | null) {
   batQuickReplies.value = c.bat_quick_replies !== false
   soTinNho.value = c.so_tin_nho ?? 8
   cheDoChiaLead.value = c.che_do_chia_lead ?? 'can-bang'
+  gioiHanKhach.value = c.gioi_han_khach ?? 5
+  phutTuTraVe.value = c.phut_tu_tra_ve ?? 30
+  batChamSoc.value = c.bat_cham_soc !== false
   consultants.value = (c.danh_sach_tu_van ?? []).map((x) => ({ ...x }))
 }
 watch(() => props.cfgData, syncFromConfig, { immediate: true })
@@ -103,6 +109,9 @@ async function saveBotControls() {
         bat_quick_replies: batQuickReplies.value,
         so_tin_nho: Number(soTinNho.value) || 0,
         che_do_chia_lead: cheDoChiaLead.value,
+        gioi_han_khach: Number(gioiHanKhach.value) || 5,
+        phut_tu_tra_ve: Number(phutTuTraVe.value) || 30,
+        bat_cham_soc: batChamSoc.value,
         danh_sach_tu_van: consultants.value,
       },
     })
@@ -292,6 +301,31 @@ async function removeSkill(ma: string) {
             <option value="mac-dinh">Giao về tài khoản mặc định ({{ cfgData?.cauHinh.nguoi_nhan_mac_dinh || '—' }})</option>
           </select>
         </label>
+      </div>
+
+      <!-- Visual Consultant Roster Chips -->
+      <div class="grid gap-4 border-t border-ash pt-4 md:grid-cols-3">
+        <label class="flex flex-col gap-1.5">
+          <span class="text-micro font-semibold text-steel">Số khách tối đa mỗi người giữ cùng lúc</span>
+          <input id="tt-gioi-han-khach" v-model.number="gioiHanKhach" type="number" min="1" max="50" :class="input" :disabled="!cfgData?.coQuyenCauHinh" />
+        </label>
+        <label class="flex flex-col gap-1.5">
+          <span class="text-micro font-semibold text-steel">Tự trả về trả lời tự động sau (phút im lặng)</span>
+          <input id="tt-phut-tu-tra-ve" v-model.number="phutTuTraVe" type="number" min="5" max="720" :class="input" :disabled="!cfgData?.coQuyenCauHinh" />
+        </label>
+        <button type="button" role="switch" :aria-checked="batChamSoc" :disabled="!cfgData?.coQuyenCauHinh"
+          class="flex cursor-pointer items-center justify-between gap-3 self-end rounded-card border p-3 text-left transition disabled:cursor-default disabled:opacity-60"
+          :class="batChamSoc ? 'border-blue bg-blue-tint' : 'border-ash bg-paper-soft hover:bg-canvas'"
+          @click="batChamSoc = !batChamSoc">
+          <span class="min-w-0">
+            <span class="block truncate text-small font-semibold text-charcoal">Lịch chăm sóc khách</span>
+            <span class="block truncate text-micro text-fog">Tự theo đuổi khách chưa chốt</span>
+          </span>
+          <span class="flex h-5 w-9 shrink-0 items-center rounded-pill p-0.5 transition"
+            :class="batChamSoc ? 'bg-blue justify-end' : 'bg-smoke justify-start'">
+            <span class="size-4 rounded-pill bg-canvas shadow-subtle" />
+          </span>
+        </button>
       </div>
 
       <!-- Visual Consultant Roster Chips -->

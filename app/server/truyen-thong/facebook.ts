@@ -10,6 +10,39 @@ export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`
 export const DEFAULT_PUBLIC_REPLY =
   'Cảm ơn bạn đã quan tâm! Mình đã gửi thông tin chi tiết và báo giá qua tin nhắn riêng, bạn kiểm tra hộp thư nhé!'
 
+// Message ids sent by this server, so an echo of our own send is never mistaken for a staff reply from the Facebook app.
+const BOT_MIDS = new Map<string, number>()
+const BOT_MID_TTL_MS = 6 * 3_600_000
+
+export function ghiNhanMidBot(mid: string | null | undefined): void {
+  const id = String(mid ?? '').trim()
+  if (!id) return
+  const now = Date.now()
+  BOT_MIDS.set(id, now)
+  if (BOT_MIDS.size > 2000) {
+    for (const [k, t] of BOT_MIDS) {
+      if (now - t > BOT_MID_TTL_MS || BOT_MIDS.size > 1500) BOT_MIDS.delete(k)
+      else break
+    }
+  }
+}
+
+export function laMidBot(mid: string | null | undefined): boolean {
+  const id = String(mid ?? '').trim()
+  return Boolean(id) && BOT_MIDS.has(id)
+}
+
+// An echo is a staff reply typed in the Facebook app / Business Suite when it was not sent by this server.
+export function laTinNhanVienTuAppFb(
+  echo: { mid?: string; app_id?: number | string | null },
+  appId: string | undefined,
+): boolean {
+  if (laMidBot(echo.mid)) return false
+  const ourApp = String(appId ?? '').trim()
+  if (ourApp && echo.app_id != null && String(echo.app_id) === ourApp) return false
+  return true
+}
+
 export type PublishResult = {
   fbPostId: string
   fbPermalink: string
@@ -275,7 +308,9 @@ export async function nhanTinRiengTuComment(
   const text = await res.text()
   if (!res.ok) throw new Error(`Facebook private reply HTTP ${res.status}: ${text.slice(0, 200)}`)
   const data = JSON.parse(text) as { message_id?: string; id?: string }
-  return String(data.message_id ?? data.id ?? '')
+  const privMid = String(data.message_id ?? data.id ?? '')
+  ghiNhanMidBot(privMid)
+  return privMid
 }
 
 export async function layHoiThoaiMessenger(
@@ -378,7 +413,70 @@ export async function guiTinMessenger(
   const text = await res.text()
   if (!res.ok) throw new Error(`Facebook Messenger send HTTP ${res.status}: ${text.slice(0, 200)}`)
   const data = JSON.parse(text) as { message_id?: string; id?: string }
-  return String(data.message_id ?? data.id ?? '')
+  const sentMid = String(data.message_id ?? data.id ?? '')
+  ghiNhanMidBot(sentMid)
+  return sentMid
+}
+
+// Ask the customer to opt in to promotional follow-ups (Meta "notification_messages" opt-in template).
+export async function guiYeuCauNhanUuDai(
+  pageId: string,
+  psid: string,
+  title: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      recipient: { id: psid },
+      message: {
+        attachment: {
+          type: 'template',
+          payload: {
+            template_type: 'notification_messages',
+            title: title.slice(0, 65),
+            payload: 'UU_DAI_OPTIN',
+            notification_messages_frequency: 'WEEKLY',
+            notification_messages_reoptin: 'ENABLED',
+          },
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook opt-in template HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const data = JSON.parse(text) as { message_id?: string }
+  const optMid = String(data.message_id ?? '')
+  ghiNhanMidBot(optMid)
+  return optMid
+}
+
+// Send a promotional follow-up outside the 24h window to a customer who opted in (notification_messages_token).
+export async function guiTinUuDaiDaDongY(
+  pageId: string,
+  notificationToken: string,
+  message: string,
+  token: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<string> {
+  const res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      recipient: { notification_messages_token: notificationToken },
+      message: { text: message },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  })
+  const text = await res.text()
+  if (!res.ok) throw new Error(`Facebook marketing message HTTP ${res.status}: ${text.slice(0, 200)}`)
+  const data = JSON.parse(text) as { message_id?: string }
+  const mkMid = String(data.message_id ?? '')
+  ghiNhanMidBot(mkMid)
+  return mkMid
 }
 
 export async function guiAnhMessenger(
@@ -404,6 +502,7 @@ export async function guiAnhMessenger(
   const text = await res.text()
   if (!res.ok) throw new Error(`Facebook Messenger image HTTP ${res.status}: ${text.slice(0, 200)}`)
   const data = JSON.parse(text) as { message_id?: string; attachment_id?: string; id?: string }
+  ghiNhanMidBot(data.message_id)
   return String(data.message_id ?? data.attachment_id ?? data.id ?? '')
 }
 

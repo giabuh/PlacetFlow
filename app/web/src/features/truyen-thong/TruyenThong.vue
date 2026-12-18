@@ -4,7 +4,7 @@
 <script setup lang="ts">
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, stream } from '../../core/api.ts'
-import { RUN, RELOAD, NAVIGATE } from '../../core/run.ts'
+import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t, T } from '../../core/terms.ts'
 import { dateTime } from '../../core/format.ts'
 import { routeOf } from '../../core/router.ts'
@@ -19,6 +19,8 @@ import TruyenThongIcon from './TruyenThongIcon.vue'
 import LeadFunnelPanel from './LeadFunnelPanel.vue'
 import AgentSkillHub from './AgentSkillHub.vue'
 import PostDetailDialog from './PostDetailDialog.vue'
+import HopThuKhach from './HopThuKhach.vue'
+import BangDieuPhoi from './BangDieuPhoi.vue'
 import VideoAutoZoomPlayer from './VideoAutoZoomPlayer.vue'
 import MediaAlbumGrid from './MediaAlbumGrid.vue'
 import {
@@ -51,9 +53,21 @@ const run = inject(RUN)!
 const reload = inject(RELOAD, null)
 const navigate = inject(NAVIGATE)!
 
-type StudioTab = 'studio' | 'posts' | 'funnel' | 'hub'
+type StudioTab = 'studio' | 'posts' | 'hop-thu' | 'funnel' | 'hub'
 type StatusFilter = 'all' | 'da-dang' | 'cho-duyet' | 'nhap'
 const activeTab = ref<StudioTab>('studio')
+const focusSender = ref('')
+const route = inject(ROUTE, null)
+watch(() => route?.value.query, (q) => {
+  const tab = q?.tab
+  if (tab === 'hop-thu' || tab === 'funnel' || tab === 'posts' || tab === 'hub' || tab === 'studio') activeTab.value = tab
+  if (q?.khach) focusSender.value = String(q.khach)
+}, { immediate: true })
+function openInbox(senderId: string) {
+  focusSender.value = ''
+  activeTab.value = 'hop-thu'
+  queueMicrotask(() => { focusSender.value = senderId })
+}
 const statusFilter = ref<StatusFilter>('all')
 
 const cfgData = ref<CauHinhResponse | null>(null)
@@ -615,6 +629,8 @@ async function sendTestChat(preset?: string) {
       quickReplies?: QuickReplyOption[]
       boNho?: { sanPham: string; chiNhanh: string; hoTen: string; sdt: string; soLuot: number }
       anhBaiId?: string | null
+      imLang?: boolean
+      lyDoImLang?: string
     }>('/truyen-thong/chat-thu', {
       method: 'POST',
       body: { baiId: chatPostId.value || undefined, message: text },
@@ -628,7 +644,7 @@ async function sendTestChat(preset?: string) {
     }
     chatHistory.value = [...chatHistory.value, {
       role: 'bot',
-      text: res.traLoi,
+      text: res.imLang ? `(Trả lời tự động đang dừng: ${res.lyDoImLang || 'nhân viên đang giữ cuộc trò chuyện'}. Tin của bạn đã vào Hộp thư khách.)` : res.traLoi,
       kiemSoat: res.kiemSoat,
       quickReplies: res.quickReplies ?? [],
       imageUrl,
@@ -678,12 +694,19 @@ onBeforeUnmount(() => {
           <span>Bài đăng &amp; Giám sát Bot</span>
           <span v-if="posts.length" class="rounded-pill bg-paper px-1.5 py-0.5 text-micro tabular-nums text-fog">{{ posts.length }}</span>
         </button>
+        <button id="tt-tab-hop-thu" type="button" role="tab" :aria-selected="activeTab === 'hop-thu'"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
+          :class="activeTab === 'hop-thu' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
+          @click="activeTab = 'hop-thu'">
+          <TruyenThongIcon name="inbox" size="sm" />
+          <span>Hộp thư khách</span>
+        </button>
         <button id="tt-tab-funnel" type="button" role="tab" :aria-selected="activeTab === 'funnel'"
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
           :class="activeTab === 'funnel' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
           @click="activeTab = 'funnel'">
-          <TruyenThongIcon name="user-plus" size="sm" />
-          <span>Phễu Khách &amp; Bám đuôi</span>
+          <TruyenThongIcon name="kanban" size="sm" />
+          <span>Điều phối &amp; Phễu khách</span>
           <span v-if="funnelLeadCount" class="rounded-pill bg-blue-tint px-1.5 py-0.5 text-micro font-bold tabular-nums text-blue-deep">{{ funnelLeadCount }}</span>
         </button>
         <button id="tt-tab-hub" type="button" role="tab" :aria-selected="activeTab === 'hub'"
@@ -1241,8 +1264,14 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <!-- TAB 3: Dedicated Lead Funnel, Consultant Workload & AI Follow-up -->
+    <!-- TAB: Staff inbox (one holder per customer) -->
+    <div v-if="activeTab === 'hop-thu'" id="tt-hop-thu-panel">
+      <HopThuKhach :consultants="cfgData?.cauHinh.danh_sach_tu_van ?? []" :focus-sender="focusSender" :busy="busy" @changed="loadAll" />
+    </div>
+
+    <!-- TAB 3: Dispatch board, Lead Funnel, Consultant Workload & AI Follow-up -->
     <div v-show="activeTab === 'funnel'" id="tt-funnel-panel" class="flex flex-col gap-4">
+      <BangDieuPhoi v-if="activeTab === 'funnel'" @open="openInbox" />
       <LeadFunnelPanel :funnel="funnelData" :consultants="cfgData?.cauHinh.danh_sach_tu_van ?? []" :busy="busy"
         @refresh="loadAll" @launch-campaign="launchRemarketingCampaign" @track="(pid) => navigate('track', { id: pid })" />
     </div>

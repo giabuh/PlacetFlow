@@ -23,6 +23,7 @@ import RequestTrack from './features/requests/RequestTrack.vue'
 import Tasks from './features/requests/Tasks.vue'
 import HangCho from './features/hang-cho/HangCho.vue'
 import TruyenThong from './features/truyen-thong/TruyenThong.vue'
+import ThongBaoTiepQuan from './features/truyen-thong/ThongBaoTiepQuan.vue'
 import { coHang, tongCho } from './features/hang-cho/hang-cho.ts'
 import type { HangCho as HangChoData } from '../../server/dich-vu/types.ts'
 import TaskDetail from './features/requests/TaskDetail.vue'
@@ -310,6 +311,7 @@ onBeforeUnmount(() => {
     <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
     <TruyenThong v-if="route.name === 'truyenThong'" :busy="busy" :roles="roles" />
+    <ThongBaoTiepQuan v-if="truyenThongReady" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :busy="busy" @back="toInbox" @done="toInbox" />
     <UiPanel v-if="route.name === 'task' && taskError">
