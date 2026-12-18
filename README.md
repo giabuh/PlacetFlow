@@ -1,273 +1,167 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<p align="center"><img src="docs/brand/logo.svg" width="96" alt="Logo PlacetFlow"/></p>
+<p align="center"><img src="docs/brand/logo.svg" width="84" alt="Logo PlacetGrowth"/></p>
 
-<h1 align="center">PlacetFlow</h1>
+<h1 align="center">PlacetGrowth</h1>
 
-<p align="center">
-  🇻🇳 <b>Tiếng Việt</b> · 🇬🇧 <a href="./README_EN.md">English</a>
-</p>
-
-<p align="center"><b>Nền tảng chuyển đổi số lõi nguồn mở.</b></p>
+<p align="center"><b>Hệ điều hành Tăng trưởng & Truyền thông AI có Kiểm chứng</b></p>
 
 <p align="center">
-  PlacetFlow – Nền tảng chuyển đổi số lõi nguồn mở, cho phép tổ chức linh hoạt kiến tạo và số hóa quy trình theo đặc thù nghiệp vụ và nhu cầu thực tế, chuyển từ vận hành thủ công sang hệ sinh thái vận hành số với dữ liệu liên thông, khả năng mở rộng không ngừng, tích hợp đồ thị tri thức doanh nghiệp (EKG) giúp kết nối tri thức, phân tích tác động, hỗ trợ ra quyết định có căn cứ và lưu giữ bằng chứng minh bạch, có thể truy xuất và kiểm chứng.
+  Biến dữ liệu khóa học/sản phẩm và quy chế nội bộ thành bài đăng mạng xã hội, phê duyệt niêm phong SHA-256,<br/>
+  đăng thật lên Facebook Fanpage và vận hành Bot Messenger 24/7 — không bịa giá, không sót khách, luôn có người kiểm soát.
 </p>
 
 <p align="center">
-  <a href="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml"><img src="https://github.com/giabuh/PlacetFlow/actions/workflows/ci.yml/badge.svg" alt="Trạng thái CI"/></a>
-  <a href="https://github.com/giabuh/PlacetFlow/releases"><img src="https://img.shields.io/github/v/release/giabuh/PlacetFlow?label=b%E1%BA%A3n%20ph%C3%A1t%20h%C3%A0nh" alt="Bản phát hành mới nhất"/></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0"/></a>
   <a href="./REUSE.toml"><img src="https://img.shields.io/badge/REUSE-3.3-green.svg" alt="REUSE 3.3"/></a>
-</p>
-
-<p align="center">
   <img src="https://img.shields.io/badge/Docker%20Compose-v2.20%2B-2496ED?logo=docker&logoColor=white" alt="Docker Compose v2.20+"/>
   <img src="https://img.shields.io/badge/Node.js-22.18%2B-5FA04E?logo=nodedotjs&logoColor=white" alt="Node.js 22.18+"/>
   <img src="https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white" alt="Vue 3"/>
   <img src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL 17 + pgvector"/>
-  <img src="https://img.shields.io/badge/Keycloak-26-4d4d4d?logo=keycloak" alt="Keycloak 26"/>
   <img src="https://img.shields.io/badge/Flowable-7.1-4d4d4d" alt="Flowable 7.1"/>
-  <img src="https://img.shields.io/badge/Ollama-qwen3%3A4b-000000?logo=ollama" alt="Ollama qwen3:4b"/>
+  <img src="https://img.shields.io/badge/Gemini-AI-8E75B2?logo=googlegemini&logoColor=white" alt="Gemini AI"/>
+  <img src="https://img.shields.io/badge/Facebook-Graph%20API%20v21.0-1877F2?logo=facebook&logoColor=white" alt="Facebook Graph API v21.0"/>
 </p>
 
 <p align="center">
-  <a href="https://placetflow.hutech.online:8443"><b>Dùng thử trực tuyến</b></a> ·
-  <a href="#dành-cho-giám-khảo">Dành cho giám khảo</a> ·
+  <a href="#tính-năng-cốt-lõi"><b>Tính năng cốt lõi</b></a> ·
+  <a href="#luồng-hoạt-động">Luồng hoạt động</a> ·
   <a href="#chạy-nhanh">Chạy nhanh</a> ·
-  <a href="https://giabuh.github.io/PlacetFlow/">Trang tài liệu</a> ·
-  <a href="#giới-hạn-đã-biết">Giới hạn đã biết</a>
+  <a href="#kiến-trúc--công-nghệ">Kiến trúc</a> ·
+  <a href="#mô-hình-ai">Mô hình AI</a> ·
+  <a href="#lộ-trình--giới-hạn">Lộ trình & Giới hạn</a>
 </p>
 
-<p align="center">
-  <a href="https://placetflow.hutech.online:8443">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png"/>
-      <img src="docs/brand/banner.png" alt="PlacetFlow, nền tảng chuyển đổi số lõi nguồn mở: từ vận hành thủ công đến vận hành số, có căn cứ từng bước. Một dòng quy trình đi qua đồ thị tri thức doanh nghiệp (quy chế, ngân sách, phòng ban, nhà cung cấp, thiết bị IT/OT) và kết thúc ở dấu niêm phong PLACET kiểm chứng được bằng SHA-256"/>
-    </picture>
-  </a>
-</p>
+---
 
-Bài dự thi OLP Phần mềm Nguồn mở 2026 — *Xây dựng Hệ điều hành Chuyển đổi số bằng Công nghệ Lõi nguồn mở (DX-OS Open-Core)*.
+Sản phẩm dự thi **HUTECH IT Got Talent** (triển khai thực chiến trên Fanpage thật **EduFlow Academy**), xây dựng và mở rộng trên kiến trúc lõi quy trình – dữ liệu nguồn mở **PlacetFlow** (Apache-2.0).
 
-Doanh nghiệp nhỏ duyệt chi qua chat, email và chữ ký tay; mỗi phòng giữ dữ liệu ở một phần mềm riêng, nên người ký thường không thấy đủ căn cứ. PlacetFlow là một lõi DX-OS đặt lên trên các phần mềm đang có, không bắt bỏ chúng: quy trình, dữ liệu liên thông và bằng chứng nằm chung một nền. Bộ mẫu đi kèm là duyệt chi cho doanh nghiệp nhỏ; đổi sang ngành khác là đổi gói dữ liệu, không đổi mã.
+Doanh nghiệp nhỏ và trung tâm đào tạo khi ứng dụng AI vào marketing thường gặp 4 điểm nghẽn: AI viết bài dễ **bịa giá hoặc sai ưu đãi**, bài đăng thiếu khâu kiểm duyệt tập trung, bình luận hỏi giá và tin nhắn Facebook bị sót ngoài giờ làm việc, còn khách tiềm năng rơi rụng vì không có phễu bám đuôi. **PlacetGrowth** khép kín toàn bộ vòng đời tăng trưởng trên một nền tảng duy nhất — mọi con số AI sinh ra đều bám sát Đồ thị tri thức tổ chức (EKG) và được kiểm chứng trước khi ra công chúng.
+
+## Tính năng cốt lõi
 
 <table>
   <tr>
-    <td width="33%" valign="top"><b>01 · Thấy trước khi ký</b><br/><br/>Trợ lý soi giá so với các lần mua trước, ngân sách còn lại và quan hệ nhà cung cấp giữa các phòng. Mọi con số do cơ sở dữ liệu tính, bấm vào là thấy nguồn.</td>
-    <td width="33%" valign="top"><b>02 · Khóa căn cứ sau khi ký</b><br/><br/>Mỗi quyết định được ghi vào hộp đen nối chuỗi SHA-256. Văn bản cấp ra có mã QR: ai cũng quét để kiểm, sửa 1 byte là bị phát hiện.</td>
-    <td width="33%" valign="top"><b>03 · Nối dữ liệu các phòng</b><br/><br/>Dữ liệu từ Excel hay phần mềm riêng của từng phòng được quy về một đồ thị tổ chức, có nguồn gốc. Hai phòng ghi lệch thì lập phiếu cho chủ dữ liệu xác nhận, không tự ghi đè.</td>
+    <td width="50%" valign="top">
+      <b>01 · Sáng tạo AI bám sát EKG & Kho Skill đa nền tảng</b><br/><br/>
+      Đọc trực tiếp danh mục khóa học/sản phẩm từ Đồ thị tri thức tổ chức (EKG) và điều khoản Quy chế nội bộ. Sinh 2 phiên bản A/B theo Kho Skill (Facebook chuyển đổi, TikTok ngắn gọn, Zalo OA chăm sóc), tự vẽ poster đồ họa (Gemini Image → Gemini Art Director SVG→PNG → mẫu dự phòng) và hỗ trợ tạo lại 1 chạm.
+    </td>
+    <td width="50%" valign="top">
+      <b>02 · Cổng kiểm soát chống bịa số & Hộp đen SHA-256</b><br/><br/>
+      Tự động phát hiện sai giá VND, sai phần trăm ưu đãi, SĐT lạ, đường dẫn lạ và từ cấm (kể cả tiếng Việt không dấu) so với EKG & Quy chế. Trưởng phòng phê duyệt BPMN/DMN ngay trên Facebook Preview (khóa nút duyệt nếu còn lỗi); mỗi quyết định kèm siêu dữ liệu và băm ảnh SHA-256 được niêm phong trong Hộp đen.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <b>03 · Đăng thật Facebook & Bot 24/7 có Tiếp quản thủ công</b><br/><br/>
+      Xuất bản bài thật lên Fanpage qua Facebook Graph API v21.0 và nhận Webhook HMAC SHA-256. Bình luận hỏi giá được trả lời công khai (tuyệt đối ẩn giá tiền) đồng thời inbox Messenger đúng giá EKG kèm ảnh, Quick Replies, bộ nhớ hội thoại theo từng khách và nhận diện mẫu <code>Tên - SĐT - Chi nhánh</code>. Theo dõi chỉ số thật (Thích · Bình luận · Chia sẻ) và tắt/bật Bot 2 tầng (theo bài hoặc từng khách) để nhân viên tiếp quản 1-1.
+    </td>
+    <td width="50%" valign="top">
+      <b>04 · Phễu khách hàng, Bám đuôi AI & Vision/VietQR</b><br/><br/>
+      Tự mở hồ sơ tư vấn vào Flowable, phân bổ đều tư vấn viên theo chi nhánh, quản lý khách theo giai đoạn phễu và thống kê chủ đề được hỏi nhiều để tạo chiến dịch Remarketing 1 chạm. Tích hợp soạn tin bám đuôi AI, đọc ảnh/PDF báo giá bằng Vision AI và tạo mã thanh toán VietQR.
+    </td>
   </tr>
 </table>
 
-AI chỉ chuẩn bị, người quyết định: trợ lý không tự gửi, không tự duyệt và không tự sửa quy trình.
+> **Nguyên tắc vận hành:** AI chỉ chuẩn bị và hỗ trợ phản hồi trong khung tri thức được duyệt; con người giữ quyền phê duyệt cuối cùng, kiểm soát Bot theo từng bài/khách và có đầy đủ bằng chứng đối chiếu bằng SHA-256.
 
-## Dành cho giám khảo
+## Luồng hoạt động
 
-1. **Mở bản chạy sẵn:** <https://placetflow.hutech.online:8443>. Tài khoản thử và mật khẩu được gửi kèm thư dự thi.
-2. **Đi một vòng 5 phút:** nhân viên gửi đề nghị mua sắm → trưởng phòng xem gợi ý và *Tác động nếu duyệt* rồi quyết → giám đốc mở *Hộp đen quyết định*, quét mã QR trên văn bản đã cấp. Từng bước ở [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md).
-3. **Tự cài bằng Docker:** mục [Chạy nhanh](#chạy-nhanh).
-4. **Đối chiếu với bảng điểm của BTC:** [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) · số đo AI ở [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md) · việc chưa làm ở [Giới hạn đã biết](#giới-hạn-đã-biết).
-
-## Ảnh màn hình
-
-**Tài khoản dùng thử trên bản trực tuyến** (chỉ ba tài khoản công khai, không có quyền quản trị: người gửi, trưởng phòng duyệt, Ban Giám đốc; dữ liệu có thể được đặt lại bất kỳ lúc nào):
-
-| Tài khoản | Vai trò | Mật khẩu |
-|---|---|---|
-| `nv.mkt` | Nhân viên Marketing (người gửi đề nghị) | `placet@123` |
-| `tp.mkt` | Trưởng phòng Marketing (người duyệt, xem Tác động nếu duyệt) | `placet@123` |
-| `giamdoc` | Ban Giám đốc (mở Hộp đen quyết định, in Tờ căn cứ) | `placet@123` |
-
-<p align="center">
-  <img src="docs/design/anh-duyet-ho-so.png" alt="Trưởng phòng duyệt đề nghị mua sắm kèm gợi ý của trợ lý và bảng tác động ngân sách"/>
-  <br/>
-  <sub>Trưởng phòng mở một đề nghị: gợi ý của trợ lý ở trên, tác động ngân sách ở bên phải</sub>
-</p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/design/anh-tong-quan.png" alt="Tổng quan lãnh đạo"/><br/><sub>Tổng quan lãnh đạo: số liệu 30 ngày và việc cần xử lý</sub></td>
-    <td width="50%"><img src="docs/design/anh-khung-ve.png" alt="Khung vẽ quy trình"/><br/><sub>Khung vẽ không viết mã: mô tả thành BPMN/DMN chạy thử được</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/design/anh-phieu-mua-hang.png" alt="Liên thông hai chiều"/><br/><sub>Liên thông hai chiều: phiếu thay đổi dữ liệu giữa các phòng</sub></td>
-    <td width="50%"><img src="docs/design/anh-tro-ly.png" alt="Trợ lý hỏi đáp"/><br/><sub>Trợ lý hỏi đáp theo quyền xem, kèm trích dẫn tới từng hồ sơ</sub></td>
-  </tr>
-</table>
-
-<details>
-<summary><b>Mục lục</b></summary>
-
-- [Dành cho giám khảo](#dành-cho-giám-khảo)
-- [Ảnh màn hình](#ảnh-màn-hình)
-- [Bản đồ DX-OS & Plugin cắm/rút](#bản-đồ-dx-os--plugin-cắmrút)
-- [Chạy nhanh](#chạy-nhanh)
-- [Kiến trúc & Công nghệ](#kiến-trúc--công-nghệ)
-- [Cấu trúc thư mục & Lệnh thường dùng](#cấu-trúc-thư-mục--lệnh-thường-dùng)
-- [Mô hình AI](#mô-hình-ai)
-- [Giới hạn đã biết](#giới-hạn-đã-biết)
-- [Tài liệu](#tài-liệu)
-- [Đóng góp](#đóng-góp)
-- [Giấy phép](#giấy-phép)
-
-</details>
-
-## Bản đồ DX-OS & Plugin cắm/rút
-
-PlacetFlow tách **Tầng 1** (dịch vụ lõi không giao diện) khỏi **Tầng 2** (4 không gian **H–P–D–I**) và mở rộng nghiệp vụ ở **Tầng 3** bằng gói ngành (`app/goi/`) cùng plugin ngoài lõi (`plugins/`).
-
-| Không gian | PlacetFlow thể hiện |
-|---|---|
-| **[H] Con người số** | SSO Keycloak, xác nhận passkey, cổng ứng dụng và Chat Mattermost tùy chọn (nhắc quá hạn theo quyền xử lý, trợ lý chat). |
-| **[P] Quy trình số** | Khung vẽ BPMN 2.0 / DMN 1.3 không viết mã, chạy thử tại chỗ, chặn tự duyệt, và **Quy chế nối luật** (đổi Điều → báo *Cần xem lại* + mô phỏng). |
-| **[D] Dữ liệu số** | Đồ thị EKG phân quyền tận dòng (RLS), xuất **W3C JSON-LD 1.1** và **ETSI NGSI-LD**; **Hộp đen quyết định** (có outbox phục hồi) niêm phong **SHA-256** và cấp PDF có mã **QR**. |
-| **[I] Trí tuệ số** | Trợ lý AI *Human-in-the-loop*: suy luận trên dữ liệu được xem, soạn/sửa nháp nhiều lượt, duyệt nhanh 3 trạng thái, đề xuất sửa biểu mẫu — không tự duyệt hay triển khai. |
-
-**Ví dụ plugin cắm/rút (`mst-check`):** [Kiểm tra mã số thuế](plugins/mst-check/README.md) chạy ngoài lõi (Python), kéo việc `external-worker` qua môi giới `pluginBroker` (`/api/plugin/jobs/*`) bằng client `plugin-mst-check`, chỉ đọc `mstNcc` của luồng mua sắm. Quản trị bật/tắt ngay tại **Quản trị › Plugin** (danh mục ký số Ed25519 ở `catalog/`) không sửa mã lõi; khi tắt, khung vẽ tự ẩn khối và chặn triển khai.
-
-Chi tiết: [Kiến trúc & 4 nguyên lý kỹ thuật](docs/ARCHITECTURE.md#bốn-nguyên-lý-kỹ-thuật-của-đề) · [Bài toán](docs/PROBLEM.md) · [ADR 0001–0015](docs/adr/) · [4 nguyên lý thiết kế (i)–(iv) và cách bật từng profile](docs/ARCHITECTURE.md#nguyên-lý-thiết-kế-dx-os-i-iv).
+1. **Nạp tri thức & Quy chế:** Sản phẩm/khóa học và điều khoản truyền thông được lưu trong Đồ thị tri thức (EKG) và Quy chế nội bộ.
+2. **Soạn bài & Kiểm soát tự động:** Nhân viên nhập tóm tắt chiến dịch → AI tạo 2 bản A/B + Poster theo Skill nền tảng → Cổng kiểm soát quét giá, SĐT, liên kết và từ cấm.
+3. **Phê duyệt & Niêm phong:** Trưởng phòng Marketing duyệt trên Facebook Preview (hoặc nhờ AI sửa nhanh theo góp ý) → Hệ thống niêm phong quyết định + SHA-256 ảnh vào `api.hop_den` và tự động đăng lên Facebook Fanpage.
+4. **Chăm sóc 24/7 & Kiểm soát Bot:** Webhook ghi nhận bình luận và tin nhắn Messenger theo thời gian thực → Bot tư vấn đúng giá EKG hoặc tạm dừng để nhân viên trả lời trực tiếp ngay trong bảng chi tiết bài đăng.
+5. **Chuyển đổi & Bám đuôi:** Khách để lại thông tin được đưa vào Phễu khách hàng và quy trình Flowable để tư vấn viên chăm sóc, bám đuôi AI và chốt đơn.
 
 ## Chạy nhanh
 
-**Yêu cầu:** Docker 24+, Compose v2.20+, 4 GB RAM (8 GB nếu bật Ollama), 5 GB đĩa, `curl`, `jq`, Node.js 22.18+. Kiểm máy trước bằng `./scripts/doctor.sh`. Lần chạy đầu mất khoảng 10 phút (kéo image, dựng và nạp dữ liệu mẫu).
+**Yêu cầu:** Docker 24+, Compose v2.20+, Node.js 22.18+, 4 GB RAM, 5 GB đĩa trống.
+
+PlacetGrowth chạy trọn vẹn ở **2 chế độ**:
+- **Chế độ Sandbox (mặc định):** Không cần khóa Facebook vẫn dùng đủ quy trình tạo bài AI → kiểm soát quy chế → duyệt BPMN → niêm phong SHA-256 → thử chat Bot ngay trên giao diện.
+- **Chế độ Facebook thật:** Điền cấu hình `FB_*` trong `.env` và trỏ Webhook HTTPS của Meta App về `/webhook/facebook`.
 
 ```bash
-git clone https://github.com/giabuh/PlacetFlow.git && cd PlacetFlow
-./scripts/up.sh       # sinh .env, dựng từ mã nguồn Tầng 1 + Tầng 2, nạp doanh nghiệp mẫu (hỏi chọn 1/2/3: bấm Enter để lấy 1)
-./scripts/smoke.sh    # kiểm dịch vụ lõi và quy tắc chặn zero-trust
+git clone https://github.com/thanhheo7749-ui/placet-growth.git
+cd placet-growth
+./scripts/up.sh       # sinh .env, dựng Docker stack và nạp dữ liệu mẫu
+./scripts/smoke.sh    # kiểm tra dịch vụ lõi và cổng zero-trust
 ```
 
-`up.sh` hỏi một câu chọn bản cài: **1** Demo doanh nghiệp (mặc định), **2** Demo trường học, **3** Bản sạch (chỉ tài khoản `quan.tri`). Cảnh báo "install scripts blocked" của `npm ci` khi dựng là bình thường, không ảnh hưởng kết quả.
+Truy cập **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`).
 
-Mở **[http://localhost:9080](http://localhost:9080)** (mật khẩu tài khoản thử là `DEMO_USER_PASSWORD` trong `.env`).
+### Biến môi trường chính
 
-**Thử luồng mua sắm (2 phút):** `nv.mkt` gửi **Đề nghị mua sắm** → `tp.mkt` xem **Tác động nếu duyệt** và duyệt → `giamdoc` mở **Hộp đen quyết định** và bấm **In tờ căn cứ**.
+Sao chép hoặc điều chỉnh từ [`.env.example`](.env.example) (tuyệt đối không commit tệp `.env`):
 
-| Tài khoản | Vai trò | Thử nhanh |
+| Nhóm | Biến môi trường | Ghi chú |
 |---|---|---|
-| `nv.mkt` | Nhân viên Marketing | Gửi đề nghị mua sắm, nhờ trợ lý soạn nháp |
-| `tp.mkt` | Trưởng phòng Marketing | Xem tác động ngân sách, duyệt hoặc duyệt nhanh |
-| `giamdoc` | Ban Giám đốc | Duyệt vượt cấp, mở Hộp đen, đồ thị EKG, JSON-LD |
-| `qt.quytrinh` | Quản trị quy trình | Quy chế nối luật, Khung vẽ, **▶ Chạy thử** |
-| `qt.hethong` | Quản trị hệ thống | Người dùng, đơn vị, vai trò, **Plugin**, trạng thái lõi |
+| **Tổ chức** | `ORG_NAME`, `PUBLIC_URL` | Tên đơn vị hiển thị (ví dụ `EduFlow Academy`) và URL cổng truy cập |
+| **Gemini AI** | `GEMINI_API_KEY`, `GEMINI_TEXT_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_VISION_MODEL` | Mặc định dùng `gemini-3.5-flash-lite` cho văn bản/Vision và chuỗi vẽ ảnh đa tầng |
+| **Facebook Graph API** | `FB_PAGE_ID`, `FB_PAGE_NAME`, `FB_PAGE_ACCESS_TOKEN`, `FB_APP_SECRET`, `FB_VERIFY_TOKEN` | Bỏ trống để chạy Sandbox; điền đủ để đăng Fanpage thật và nhận Webhook HMAC |
 
-<details>
-<summary><b>Tài khoản khác, bộ mẫu trường đại học và cài sạch</b></summary>
+### Lệnh phát triển & kiểm thử
 
-- Tài khoản doanh nghiệp khác: `nv.kho`, `tp.kho`, `nv.mh`, `tp.mh` (xác nhận phiếu thay đổi nhà cung cấp), `ketoan`, `admin`.
-- Đổi bộ mẫu hoặc cài sạch: `./scripts/reset-demo.sh --goi doanh-nghiep`, `./scripts/reset-demo.sh --goi truong` (`2280600001`, `canbo.ctsv`, `bgd.hieutruong`), hoặc `./scripts/init-env.sh --sach "<Tên đơn vị>"`.
-- Bật Chat nội bộ Mattermost (~1 GB RAM): thêm `COMPOSE_PROFILES=chat` vào `.env` rồi chạy lại `./scripts/up.sh`.
-- Chi tiết: [docs/DEVELOPMENT_SETUP.md](docs/DEVELOPMENT_SETUP.md) · [docs/guides/UPGRADING.md](docs/guides/UPGRADING.md).
-
-</details>
+```bash
+cd app && npm ci                # cài phụ thuộc kiểm thử cục bộ (chỉ 1 lần)
+cd app && npm test              # chạy bộ kiểm thử unit, parity, design và governance
+cd app && npm run typecheck     # kiểm tra kiểu TypeScript toàn dự án
+docker compose down             # dừng toàn bộ hệ thống
+```
 
 ## Kiến trúc & Công nghệ
 
-![Sơ đồ kiến trúc PlacetFlow](docs/design/so-do-kien-truc.svg)
-
-*Mọi truy cập qua cổng APISIX `:9080`; dữ liệu và AI mặc định ở lại trên máy chủ. [Kiến trúc chi tiết →](docs/ARCHITECTURE.md) · [ADR →](docs/adr/)*
-
-| Tầng | Thành phần nguồn mở | Vai trò |
+| Tầng | Thành phần | Vai trò trong PlacetGrowth |
 |---|---|---|
-| **Tầng 1 — Định danh & Cổng** | Keycloak 26, Apache APISIX 3.11 | SSO, passkey, kiểm JWT zero-trust, tách danh tính người / dịch vụ / plugin ([0001](docs/adr/0001-keycloak.md), [0002](docs/adr/0002-apisix.md)) |
-| **Tầng 1 — Dữ liệu & Tệp** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | OLTP, RLS tận dòng, sổ cái SHA-256, S3 ([0003](docs/adr/0003-postgrest.md), [0004](docs/adr/0004-seaweedfs.md), [0007](docs/adr/0007-so-ghi-postgresql.md), [0008](docs/adr/0008-moc-so-ghi.md)) |
-| **Tầng 1 — Quy trình** | Flowable 7.1 | BPMN 2.0 / DMN 1.3, external-worker cho plugin ([0005](docs/adr/0005-flowable.md)) |
-| **Tầng 2 — Add-on tùy chọn** (`app/compose.yml`, mỗi cái một profile) | Mattermost 12.0.2 (`chat`), Node-RED 4.1 (`noi`), ClamAV 1.4 (`scan`), DuckDB 2.0.1 (`lake`), plugin ngoài lõi (`plugin-mst`) | Chat nhắc việc, nguồn cảm biến mô phỏng, quét mã độc tệp tải lên, kho Parquet cho lịch sử; mặc định không chạy cái nào |
-| **Tầng 2 — Ứng dụng & AI** | TypeScript (`strict`), Vue 3 (`<script setup lang="ts">`), Tailwind CSS 4, Node.js 22.18+, Fastify 5, Ollama `qwen3:4b-instruct` | Web, khung vẽ, BFF chạy `.ts`/`.mts` trực tiếp trên Node 22.18+, Hộp đen, EKG, PDF/QR, AI tại chỗ ([0006](docs/adr/0006-ollama-qwen3.md), [0009](docs/adr/0009-hop-den-quyet-dinh.md), [0010](docs/adr/0010-ban-sao-so.md)) |
-
-## Cấu trúc thư mục & Lệnh thường dùng
+| **Cổng & Định danh** | Apache APISIX 3.11, Keycloak 26 | SSO/OIDC, kiểm JWT zero-trust, giới hạn lưu lượng, nhận Webhook công khai |
+| **Dữ liệu & Tệp** | PostgreSQL 17 + pgvector, PostgREST 12, SeaweedFS 3.80 | Phân quyền tận dòng (RLS), Đồ thị EKG, sổ cái Hộp đen SHA-256, lưu poster & media S3 |
+| **Quy trình** | Flowable 7.1 | Phê duyệt truyền thông (BPMN 2.0 / DMN 1.3) và quy trình ghi danh/tư vấn khách hàng |
+| **Ứng dụng & AI** | Node.js 22.18+, TypeScript (`strict`), Fastify 5, Vue 3, Tailwind CSS 4 | Studio Sáng tạo AI, Cổng kiểm soát EKG, Facebook Graph API & Messenger Bot, Phễu khách hàng |
 
 ```text
-PlacetFlow/
-├── app/               # Tầng 2: BFF (server/), Vue 3 (web/), gói ngành (goi/), BPMN/DMN (processes/), SQL (sql/), bộ đo AI (eval/)
-├── platform/          # Tầng 1: Keycloak, APISIX, PostgreSQL
-├── plugins/           # Plugin ngoài lõi: mst-check (Python), mau-node (Node.js / TypeScript)
-├── catalog/           # Danh mục plugin chính thức có chữ ký Ed25519
-├── website/           # Trang tài liệu VitePress (GitHub Pages)
-├── scripts/           # up.sh, doctor.sh, smoke.sh, reset-demo.sh, e2e-*.sh, plugin-*.mts, third-party.mts
-├── docs/              # Tài liệu, ADR (0001–0015), JSON Schema & OpenAPI (schema/)
-└── docker-compose.yml # Dựng Tầng 1 (app/compose.yml thêm Tầng 2)
-```
-
-```bash
-./scripts/up.sh                 # dựng hệ thống từ mã nguồn
-./scripts/smoke.sh              # kiểm dịch vụ lõi và cổng zero-trust
-./scripts/e2e-doanh-nghiep.sh   # e2e doanh nghiệp mẫu
-./scripts/e2e-plugin.sh         # e2e vòng đời và môi giới plugin
-./scripts/reset-demo.sh         # đặt lại dữ liệu demo (giữ model AI)
-cd app && npm test              # unit, parity, design và governance test
-cd app && npm run typecheck     # kiểm tra kiểu TypeScript (app, scripts, plugins)
-docker compose down             # dừng hệ thống
+placet-growth/
+├── app/
+│   ├── server/truyen-thong/        # Backend: EKG/Quy chế, AI Media, Kiểm soát chống bịa số, FB/Bot, Phễu, VietQR
+│   ├── web/src/features/truyen-thong/ # Frontend: Studio AI, Bài đăng & Giám sát Bot, Phễu khách, Kho Skill
+│   ├── processes/                  # Quy trình BPMN 2.0 / DMN 1.3 (phê duyệt truyền thông, tư vấn, ghi danh)
+│   ├── sql/                        # Migration CSDL (035–037: truyền thông, kho skill, phễu, kiểm soát bot 2 tầng)
+│   └── goi/                        # Gói dữ liệu mẫu theo ngành (dao-tao, doanh-nghiep, ...)
+├── platform/                       # Hạ tầng lõi: APISIX, Keycloak, PostgreSQL
+├── scripts/                        # up.sh, doctor.sh, smoke.sh, reset-demo.sh
+└── docker-compose.yml              # Stack lõi (app/compose.yml bổ sung ứng dụng PlacetGrowth)
 ```
 
 ## Mô hình AI
 
-Mô hình **tại chỗ qua Ollama** (`LLM_PROVIDER=ollama`, `qwen3:4b-instruct`, ~2,5 GB lần đầu) là lựa chọn mặc định về cấu hình nhưng **container Ollama là tùy chọn, không bật sẵn**: bật bằng `COMPOSE_PROFILES=ollama`; khi đó không cần khóa API và không gửi dữ liệu ra ngoài. Chưa bật profile `ollama` thì tính năng AI báo "không khả dụng", luật DMN vẫn chạy bình thường. Chọn chế độ ở mục 3 của [`.env.example`](.env.example), áp dụng bằng `docker compose up -d --wait app`:
+PlacetGrowth hỗ trợ linh hoạt AI đám mây và mô hình tự chủ trên máy chủ:
 
-| Chế độ | Biến trong `.env` | Phạm vi |
+| Vai trò | Cấu hình mặc định | Cơ chế an toàn & dự phòng |
 |---|---|---|
-| **Tại chỗ (tùy chọn, bật profile)** | `COMPOSE_PROFILES=ollama`, `LLM_PROVIDER=ollama` | Mọi tác vụ chạy trên máy chủ; thêm `COMPOSE_PROFILES=embed` + `EMBED_MODEL=bge-m3` (MIT, ~1,2 GB) cho `pgvector` nội bộ |
-| **Haiku riêng cho Trợ lý web** | Giữ `LLM_PROVIDER=ollama`, thêm `WEB_ASSISTANT_LLM_PROVIDER=anthropic`, `WEB_ASSISTANT_LLM_MODEL=claude-haiku-5-5`, `ANTHROPIC_API_KEY` (tùy chọn `WEB_ASSISTANT_ANTHROPIC_EFFORT`) | Chỉ Trợ lý web (hỏi đáp, soạn/sửa nháp, phân loại việc, soạn yêu cầu bổ sung) dùng Haiku; sàng lọc, AI vẽ, bản tin và Mattermost vẫn chạy Ollama. Bỏ trống `WEB_ASSISTANT_LLM_*` để kế thừa hệ thống |
-| **Dự phòng / toàn bộ Claude** | `LLM_FALLBACK=anthropic` (chỉ gọi khi Ollama lỗi, gắn nhãn **Dùng AI ngoài**) hoặc `LLM_PROVIDER=anthropic` | Gửi ngữ cảnh tới Anthropic ở các lượt dùng Claude |
-| **Chuẩn OpenAI** | `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL` | OpenAI, Gemini, OpenRouter, Groq… (chưa có bộ số đo riêng) |
+| **Văn bản & Bot hội thoại** | Gemini (`gemini-3.5-flash-lite`) | Chuỗi fallback tự động; mọi câu trả lời và caption đều qua Cổng kiểm soát EKG |
+| **Poster đồ họa** | Gemini Image → Gemini Art Director SVG→PNG | Tự chuyển tầng SVG→PNG khi hết hạn mức ảnh bitmap, luôn bảo đảm có poster hiển thị |
+| **Vision AI** | Gemini Vision (`gemini-3.5-flash-lite`) | Trích xuất thông tin từ ảnh/PDF báo giá để tạo biểu mẫu và mã VietQR |
+| **Tùy chọn mở rộng từ lõi** | Ollama (`qwen3:4b-instruct`, `bge-m3`), Claude, chuẩn OpenAI | Bật qua biến môi trường trong [`.env.example`](.env.example) khi cần chạy hoàn toàn nội bộ |
 
-Số đo tóm tắt — đánh giá hồ sơ: Ollama 20/22, Haiku 54/54; hỏi đáp: Ollama tập chỉnh 32/32, Haiku 10/12 (kèm bộ đối chiếu 12 tình huống Trợ lý web); AI vẽ quy trình: Ollama 9/10, Haiku 12/12. Chi tiết: [docs/guides/CONFIGURATION.md](docs/guides/CONFIGURATION.md) · [docs/AI_EVALUATION.md](docs/AI_EVALUATION.md).
+## Lộ trình & Giới hạn
 
-**Làm việc qua Claude hoặc ChatGPT (tùy chọn):** bật `MCP_ENABLED=1`, người dùng nối trợ lý AI của mình vào PlacetFlow, đăng nhập bằng tài khoản của mình và xem việc, gửi, duyệt bằng lời dưới đúng quyền của họ; việc ghi chạy hai bước, việc tác động cao chỉ có đường dẫn sang web. [Cách nối →](docs/guides/CONFIGURATION.md#cửa-mcp-claude-chatgpt)
+**Đang phát triển tiếp:**
+- Tinh gọn giao diện tập trung cho luồng vận hành PlacetGrowth (tạm ẩn có công tắc khôi phục các mô-đun ERP cũ).
+- Tải nhiều ảnh thật và đăng **Album nhiều ảnh** trực tiếp lên Facebook Fanpage.
+- **Video AI Director:** phân tích video ngắn bằng Gemini Multimodal, tự viết caption A/B theo diễn biến và xem trước với hiệu ứng **Auto-Zoom Highlight** theo mốc giây quan trọng.
 
-## Giới hạn đã biết
-
-Những việc PlacetFlow chưa làm được hoặc chưa kiểm, nêu thẳng để người dùng tự cân nhắc:
-
-- **Một bản cài cho một tổ chức.** Chưa tách nhiều tổ chức trên cùng một bản cài (multi-tenancy). Cài gói ngành chỉ thêm hoặc cập nhật, không xóa dữ liệu đang có, nên đổi ngành nghĩa là dựng một bản cài sạch.
-- **Hộp đen chặn sửa, nhưng người quản trị cơ sở dữ liệu vẫn vượt được.** Bảng hộp đen và sổ văn bản có trigger chỉ thêm: mọi lệnh sửa hay xóa đều bị từ chối, kể cả SQL gõ thẳng vào cơ sở dữ liệu. Chỉ người có quyền quản trị cơ sở dữ liệu mới tắt được trigger để sửa bảng; khi đó chuỗi SHA-256 và mốc đầu sổ in trên mã QR làm lộ ngay. Văn bản PDF chưa mang chữ ký số PAdES.
-- **Mức 3 của liên thông đang ở bản thử.** Gửi kết quả đã duyệt sang phần mềm của phòng (qua Node-RED, có ký số) đã chạy với phần mềm mẫu, chưa có plugin cho phần mềm kế toán thật.
-- **AI đo trên bộ câu của đội.** Các con số ở [Mô hình AI](#mô-hình-ai) đo trên bộ câu trong `app/eval/`, chưa trên dữ liệu của doanh nghiệp thật. AI tại chỗ trên máy yếu chậm hơn: soạn một đề nghị mất khoảng 10 giây, vẽ một quy trình khoảng 20 giây.
-- **Dữ liệu mẫu là một công ty giả định.** PlacetFlow chưa chạy ở doanh nghiệp thật.
-- **Chưa có ứng dụng di động gốc.** Trên Windows, chạy qua Git Bash hoặc WSL2.
-
-Hướng đi tiếp: [ROADMAP.md](ROADMAP.md).
-
-## Tài liệu
-
-Trang tài liệu có ô tìm kiếm: **<https://giabuh.github.io/PlacetFlow/>**, dựng từ `docs/` bằng VitePress. Mục lục đầy đủ theo người đọc: [docs/README.md](docs/README.md).
-
-| Bắt đầu từ | Nội dung |
-|---|---|
-| [Hướng dẫn chấm thi](docs/guides/JUDGING_GUIDE.md) | Đối chiếu bảng điểm BTC, chạy nhanh, lệnh kiểm thử |
-| [Lộ trình trải nghiệm nhanh](docs/DEMO_SCRIPT.md) | Đi trọn một luồng mua sắm từ gửi đến đối chiếu QR |
-| [Kiến trúc](docs/ARCHITECTURE.md) | Luồng token, Hộp đen, đồ thị EKG, plugin ngoài lõi, bốn nguyên lý của đề |
-| [Quyết định kiến trúc (ADR)](docs/adr/) | Vì sao chọn Keycloak, APISIX, Flowable, Ollama, JSON-LD và các lựa chọn khác |
-| [Hướng dẫn sử dụng](docs/USER_GUIDE.md) | Từng vai: nhân viên, trưởng phòng, giám đốc, quản trị |
-| [Viết plugin](docs/guides/VIET_PLUGIN.md) | Hợp đồng plugin ngoài lõi, ký số Ed25519 |
-| [Tài liệu API](docs/API_REFERENCE.md) | Các route của BFF |
-| [Triển khai cho tổ chức](docs/guides/DEPLOY_FOR_ORGANIZATION.md) | Cài sạch `--sach`, tên miền và HTTPS |
-| [Mô hình AI và kết quả đo](docs/AI_EVALUATION.md) | Chọn model, dữ liệu nào rời máy chủ, các lần đo |
-| [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md) | Hướng đi tiếp và lịch sử thay đổi |
-
-## Đóng góp
-
-- Báo lỗi và đề xuất tính năng ở [Issues](https://github.com/giabuh/PlacetFlow/issues/new/choose), có sẵn mẫu.
-- Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi gửi pull request, và theo [Quy tắc ứng xử](CODE_OF_CONDUCT.md).
-- Báo lỗ hổng bảo mật theo [SECURITY.md](SECURITY.md), không đăng chi tiết khai thác trong Issues thường.
+**Giới hạn hiện tại:**
+- Một bản cài phục vụ một tổ chức (chưa hỗ trợ đa tổ chức trên cùng một cơ sở dữ liệu).
+- Chế độ Facebook thật yêu cầu Fanpage quản trị và đường hầm/tên miền HTTPS công khai cho Webhook.
+- Chưa có ứng dụng di động gốc (trên Windows khuyến nghị chạy Docker Desktop kết hợp PowerShell hoặc WSL2).
 
 ## Giấy phép
 
-<details>
-<summary><b>Mã nguồn theo Apache License 2.0. Bấm để xem giấy phép của thành phần, mô hình AI, font và icon.</b></summary>
+Mã nguồn phát hành theo **[Apache License 2.0](LICENSE)**, tuân thủ [REUSE 3.3](REUSE.toml).
 
-- **Mã nguồn của đội:** [Apache License 2.0](LICENSE), tuân thủ [REUSE 3.3](REUSE.toml); văn bản từng giấy phép ở [LICENSES/](LICENSES/).
-- **Thành phần Tầng 1** (dùng qua image Docker chính thức, không sửa mã thượng nguồn): Keycloak, Apache APISIX, Flowable, SeaweedFS (Apache-2.0); PostgREST (MIT); PostgreSQL (PostgreSQL License).
-- **Add-on tùy chọn của Tầng 2** (mỗi cái một profile, image chính thức, không sửa): Node-RED (Apache-2.0), Mattermost Team Edition (bản dựng MIT), ClamAV (GPL-2.0, chạy như dịch vụ riêng), DuckDB (MIT).
-- **Mô hình AI:** Ollama (MIT) chạy `qwen3:4b-instruct` (Apache-2.0). Mô hình nhúng tùy chọn `bge-m3` (MIT).
-- **Phần chép ngoài:** `CC-BY-4.0` ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)), `OFL-1.1` (font Inter, Be Vietnam Pro), `ISC` (icon Lucide).
-- **Thư viện npm và image Docker**, kèm phiên bản và giấy phép: [NOTICE](NOTICE) · [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md) (sinh tự động, CI kiểm).
-
-</details>
+PlacetGrowth kế thừa nền tảng lõi quy trình – dữ liệu nguồn mở từ **PlacetFlow**; chi tiết bản quyền và thư viện bên thứ ba được ghi nhận tại [NOTICE](NOTICE) và [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).
 
 <div align="center">
   <br/>
-  <img src="docs/brand/logo.svg" alt="" width="32"/>
-  <p><b>Nền tảng chuyển đổi số lõi nguồn mở.</b></p>
-  <p><a href="https://github.com/giabuh/PlacetFlow/issues/new/choose">Báo lỗi</a> · <a href="CONTRIBUTING.md">Đóng góp</a> · <a href="https://github.com/giabuh/PlacetFlow#readme">Lên đầu trang</a></p>
+  <img src="docs/brand/logo.svg" alt="" width="28"/>
+  <p><b>PlacetGrowth · Hệ điều hành Tăng trưởng & Truyền thông AI có Kiểm chứng</b></p>
+  <p><a href="https://github.com/thanhheo7749-ui/placet-growth/issues">Báo lỗi</a> · <a href="CONTRIBUTING.md">Đóng góp</a> · <a href="SECURITY.md">Bảo mật</a> · <a href="https://github.com/thanhheo7749-ui/placet-growth#readme">Lên đầu trang</a></p>
 </div>
