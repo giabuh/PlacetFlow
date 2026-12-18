@@ -24,7 +24,36 @@ export function workspaceUrl(ctx: NavContext): string {
 
 export function portalApps<T extends Pick<PortalApp, 'id' | 'url'>>(apps: T[] | null | undefined, ctx: NavContext): T[] {
   const homeUrl = workspaceUrl(ctx)
-  return (apps ?? []).map((a) => (a.id === 'placetflow' ? { ...a, url: homeUrl } : a))
+  const list = (apps ?? []).map((a) => (a.id === 'placetflow' ? { ...a, url: homeUrl } : a))
+  if (!ctx.focusGrowth) return list
+
+  const focused: T[] = []
+  const main = list.find((a) => a.id === 'placetflow')
+  if (ctx.truyenThong) {
+    focused.push({
+      ...(main ?? ({} as T)),
+      id: 'truyen-thong',
+      name: 'Studio Truyền thông AI',
+      description: 'Soạn bài A/B bám sát EKG, chống bịa giá, đăng thật Facebook và vận hành Bot Messenger 24/7.',
+      url: routeOf('truyenThong'),
+      icon: 'growth',
+      external: false,
+    } as unknown as T)
+  }
+  for (const a of list) {
+    if (a.id === 'mcp' || a.id === 'tai-khoan' || a.id === 'chat') continue
+    if (a.id === 'placetflow') {
+      focused.push({
+        ...a,
+        name: 'Không gian điều hành PlacetGrowth',
+        description: `Tổng quan tăng trưởng, duyệt bài đăng & theo dõi tiến độ ${t('hoSo')} trên một màn hình.`,
+        url: homeUrl,
+      })
+    } else {
+      focused.push(a)
+    }
+  }
+  return focused
 }
 
 // Zone 2 cards filtered strictly to what the user can open without being redirected away.

@@ -30,6 +30,7 @@ const loaded = ref(false)
 const loadError = ref('')
 
 const ICON_TONE: Record<string, string> = {
+  growth: 'border-blue bg-blue-tint text-blue-deep',
   workspace: 'border-blue bg-blue-tint text-blue-deep',
   chat: 'border-smoke bg-paper text-blue-deep',
   account: 'border-smoke bg-paper text-violet',
@@ -39,6 +40,7 @@ const ICON_TONE: Record<string, string> = {
   app: 'border-smoke bg-paper text-slate',
 }
 const iconTone = (icon: string) => ICON_TONE[icon] ?? ICON_TONE.app
+const isPrimaryApp = (icon: string) => icon === 'growth' || icon === 'workspace'
 
 const visibleApps = computed(() => portalApps(apps.value, props.navContext))
 const domainTools = computed(() => portalDomainTools(props.navContext))
@@ -64,7 +66,7 @@ watch(inject(RELOAD)!, load)
       <div class="flex min-w-0 items-center gap-2.5">
         <img src="/logo.svg" alt="" class="size-9 shrink-0" />
         <div class="min-w-0">
-          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetFlow · Cổng ứng dụng</p>
+          <p class="truncate font-display text-title font-extrabold text-charcoal">PlacetGrowth · Cổng điều hành</p>
           <p v-if="org" class="truncate text-micro text-fog">{{ org }}</p>
         </div>
       </div>
@@ -84,30 +86,30 @@ watch(inject(RELOAD)!, load)
       <div class="flex flex-col items-center gap-2.5 text-center">
         <span class="inline-flex items-center gap-2 rounded-pill border border-blue bg-blue-tint px-3 py-1 text-micro font-bold text-blue-deep">
           <span class="size-1.5 rounded-full bg-blue" aria-hidden="true"></span>
-          <span>CỔNG ĐIỀU HÀNH DOANH NGHIỆP SỐ<template v-if="org"> · {{ org }}</template></span>
+          <span>HỆ ĐIỀU HÀNH TĂNG TRƯỞNG AI CÓ KIỂM CHỨNG<template v-if="org"> · {{ org }}</template></span>
         </span>
         <h1 class="font-display text-page font-extrabold tracking-page text-charcoal wrap-anywhere">Chào {{ user.name }}</h1>
-        <p class="max-w-xl text-body text-fog wrap-anywhere">Chọn phân hệ bên dưới để bắt đầu. Bạn đã đăng nhập một lần (SSO) cho toàn bộ hệ thống.</p>
+        <p class="max-w-xl text-body text-fog wrap-anywhere">Sáng tạo nội dung bám sát EKG, phê duyệt niêm phong SHA-256 và vận hành Bot chăm sóc khách hàng 24/7 trên một nền tảng.</p>
 
-        <div class="mt-1 flex flex-wrap items-center justify-center gap-2" aria-label="Luồng vận hành 4 bước">
+        <div class="mt-1 flex flex-wrap items-center justify-center gap-2" aria-label="Luồng tăng trưởng 4 bước">
           <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
             <span class="grid size-4 place-items-center rounded-full bg-blue text-label font-extrabold text-canvas" aria-hidden="true">1</span>
-            <span>Gửi {{ t('deNghi') }}</span>
+            <span>Sáng tạo AI &amp; Soi EKG</span>
           </span>
           <span class="text-silver max-sm:hidden" aria-hidden="true">→</span>
           <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
             <span class="grid size-4 place-items-center rounded-full bg-amber text-label font-extrabold text-canvas" aria-hidden="true">2</span>
-            <span>Sàng lọc &amp; Duyệt {{ t('hoSo') }}</span>
+            <span>Duyệt &amp; Niêm phong SHA-256</span>
           </span>
           <span class="text-silver max-sm:hidden" aria-hidden="true">→</span>
           <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
             <span class="grid size-4 place-items-center rounded-full bg-violet text-label font-extrabold text-canvas" aria-hidden="true">3</span>
-            <span>Đồ thị &amp; Sổ cái</span>
+            <span>Đăng thật &amp; Bot 24/7</span>
           </span>
           <span class="text-silver max-sm:hidden" aria-hidden="true">→</span>
           <span class="inline-flex items-center gap-1.5 rounded-pill border border-ash bg-canvas px-3 py-1 text-micro font-semibold text-slate shadow-subtle">
             <span class="grid size-4 place-items-center rounded-full bg-green text-label font-extrabold text-canvas" aria-hidden="true">4</span>
-            <span>Cấp {{ t('vanBan') }} QR</span>
+            <span>Phễu bám đuôi &amp; Chốt đơn</span>
           </span>
         </div>
       </div>
@@ -141,18 +143,19 @@ watch(inject(RELOAD)!, load)
             <span class="text-micro font-medium text-fog">Chọn ứng dụng cần dùng (Đã đăng nhập SSO)</span>
           </div>
 
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" :class="visibleApps.length > 2 ? 'lg:grid-cols-3' : ''">
             <a v-for="a in visibleApps" :key="a.id" :href="a.url"
               :target="a.external ? '_blank' : undefined" :rel="a.external ? 'noopener' : undefined"
               class="group flex min-h-48 min-w-0 flex-col justify-between overflow-hidden transition hover:-translate-y-0.5 hover:border-blue wrap-anywhere"
-              :class="[card, a.icon === 'workspace' ? 'border-blue' : '']">
+              :class="[card, isPrimaryApp(a.icon) ? 'border-blue' : '']">
               <div class="flex flex-1 flex-col justify-between gap-3.5 p-5">
                 <div class="flex items-start justify-between gap-3">
                   <span class="grid size-13 shrink-0 place-items-center rounded-md border shadow-subtle transition-transform group-hover:scale-105" :class="iconTone(a.icon)" aria-hidden="true">
                     <AppIcon :name="a.icon" />
                   </span>
-                  <UiBadge v-if="a.icon === 'workspace' && taskCount > 0" tone="current">{{ taskCount }} việc cần xử lý</UiBadge>
-                  <UiBadge v-else-if="a.icon === 'workspace'" tone="current">Trọng tâm</UiBadge>
+                  <UiBadge v-if="a.icon === 'growth'" tone="good">AI Agent · Trọng tâm</UiBadge>
+                  <UiBadge v-else-if="a.icon === 'workspace' && taskCount > 0" tone="current">{{ taskCount }} việc cần xử lý</UiBadge>
+                  <UiBadge v-else-if="a.icon === 'workspace'" tone="current">Điều hành</UiBadge>
                   <span v-else class="rounded-pill border border-ash bg-paper-soft px-2.5 py-0.5 text-micro font-semibold text-slate">SSO</span>
                 </div>
                 <div class="flex flex-col gap-1">
@@ -167,11 +170,11 @@ watch(inject(RELOAD)!, load)
               <div class="flex items-center justify-between gap-2 border-t border-ash bg-paper/75 px-5 py-2.75">
                 <span class="min-w-0 truncate font-mono text-micro text-fog">{{ a.url }}</span>
                 <span class="inline-flex shrink-0 items-center gap-1 rounded-input border px-2.5 py-1 text-micro font-bold transition"
-                  :class="a.icon === 'workspace'
+                  :class="isPrimaryApp(a.icon)
                     ? 'border-blue-deep bg-blue text-canvas shadow-press group-hover:bg-blue-deep'
                     : 'border-smoke bg-canvas text-charcoal shadow-press-neutral group-hover:border-blue-deep group-hover:bg-blue group-hover:text-canvas'"
                   aria-hidden="true">
-                  <span>{{ a.icon === 'workspace' ? 'Mở ứng dụng' : 'Mở' }}</span>
+                  <span>{{ a.icon === 'growth' ? 'Mở Studio AI' : a.icon === 'workspace' ? 'Mở không gian' : 'Mở' }}</span>
                   <span>{{ a.external ? '↗' : '→' }}</span>
                 </span>
               </div>
@@ -220,7 +223,7 @@ watch(inject(RELOAD)!, load)
     </main>
 
     <footer class="mx-auto w-full max-w-portal px-4 pb-8 text-center text-small text-fog md:px-6 wrap-anywhere">
-      Đăng xuất khỏi PlacetFlow không tự đóng Chat đang mở; dùng máy chung thì đóng thẻ Chat sau khi dùng.
+      PlacetGrowth · Hệ điều hành Tăng trưởng AI có Kiểm chứng (kế thừa lõi vận hành – dữ liệu nguồn mở PlacetFlow).
     </footer>
     <UiToastStack />
   </div>

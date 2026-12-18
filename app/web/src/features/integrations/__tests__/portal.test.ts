@@ -56,3 +56,13 @@ test('quan-tri-he-thong lands on #/nguoi-dung and sees only system admin + permi
     ['system', '#/nguoi-dung'],
   ])
 })
+
+test('focusGrowth mode hides MCP/Account cards, surfaces Studio Truyền thông AI, and keeps 3 governance pillars in Zone 2', () => {
+  const ctx = { roles: ['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'], reviewer: true, hasInsights: true, lienThong: true, truyenThong: true, focusGrowth: true }
+  const apps = portalApps(BASE_APPS, ctx)
+  assert.deepEqual(apps.map((a) => [a.id, a.url]), [
+    ['truyen-thong', '#/truyen-thong'],
+    ['placetflow', '#/tong-quan'],
+  ])
+  assert.deepEqual(portalDomainTools(ctx).map((d) => d.id), ['ekg', 'workflow', 'ledger'])
+})

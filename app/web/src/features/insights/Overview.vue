@@ -47,6 +47,7 @@ type SourceState =
 const props = defineProps({
   busy: String,
   hoiDap: Boolean,
+  focusGrowth: { type: Boolean, default: false },
   callApi: { type: Function as PropType<ApiCall>, default: api },
   user: { type: Object as PropType<PersonClaims>, default: null },
   initialData: { type: Object as PropType<OverviewResponse | null>, default: null },
@@ -151,7 +152,7 @@ watch(days, (n) => {
 })
 onMounted(() => {
   if (!props.initialData) load()
-  if (!props.initialBanTin) loadBanTin()
+  if (!props.initialBanTin && !props.focusGrowth) loadBanTin()
   loadTruyenThongKpi()
 })
 const reload = inject(RELOAD, null)
@@ -244,7 +245,7 @@ const lineLabel = computed(() => {
   return `${T('hoSo')} đến và đã xử lý mỗi ngày trong ${data.value!.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
 })
 
-const hasQuotas = computed(() => Array.isArray(data.value?.quotas))
+const hasQuotas = computed(() => !props.focusGrowth && Array.isArray(data.value?.quotas))
 
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
@@ -351,7 +352,7 @@ function onBulletinOpen(l: BulletinLink) {
         <p class="text-small text-fog"><span class="max-sm:hidden" aria-hidden="true">· </span>{{ shortToday }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
-        <span v-if="banTinEmpty" id="ban-tin-trong" :title="`Bản tin cập nhật lúc ${banTinClock}`"
+        <span v-if="!focusGrowth && banTinEmpty" id="ban-tin-trong" :title="`Bản tin cập nhật lúc ${banTinClock}`"
           class="inline-flex items-center gap-1 rounded-pill bg-green-tint px-2.5 py-1 text-micro font-semibold text-green max-sm:order-2">
           <span aria-hidden="true">✓</span> Hôm nay không có gì cần chú ý<span class="sr-only"> (Bản tin cập nhật lúc {{ banTinClock }})</span>
         </span>
@@ -365,13 +366,54 @@ function onBulletinOpen(l: BulletinLink) {
       </div>
     </div>
 
-    <div v-if="showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
+    <div v-if="!focusGrowth && showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
       <BanTinPanel :ban-tin="(banTin as BanTinResponse)" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
     </div>
 
     <template v-if="data">
+      <!-- Primary PlacetGrowth AI Agent & Facebook Channel KPI strip -->
+      <section v-if="kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Truyền thông AI và Facebook"
+        class="rise-in flex flex-col gap-3 px-4 py-4 sm:px-5"
+        :class="[card, focusGrowth ? 'border-blue bg-canvas' : '']" :style="delay(90)">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span v-if="focusGrowth" class="inline-flex items-center gap-1.5 rounded-pill border border-blue bg-blue-tint px-2.5 py-0.5 text-micro font-bold text-blue-deep">
+              <span class="size-1.5 rounded-full bg-blue" aria-hidden="true"></span>
+              <span>PlacetGrowth</span>
+            </span>
+            <h3 class="text-body font-bold text-charcoal">AI Agent &amp; Kênh Facebook</h3>
+            <span class="text-micro text-fog">
+              {{ number(kpiTruyenThong.tongBinhLuan) }} bình luận · {{ number(kpiTruyenThong.tongTinNhan) }} tin nhắn
+            </span>
+          </div>
+          <UiButton id="mo-truyen-thong" size="sm" :variant="focusGrowth ? 'primary' : 'link'" @click="navigate('truyenThong')">
+            Mở Truyền thông AI
+          </UiButton>
+        </div>
+        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-3">
+            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-blue">
+              {{ number(kpiTruyenThong.baiDaDang) }}
+            </p>
+            <p class="text-small text-fog">Bài đã duyệt đăng</p>
+          </div>
+          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-3">
+            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-green">
+              {{ number(kpiTruyenThong.khachTuFacebook) }}
+            </p>
+            <p class="text-small text-fog">Khách từ Facebook</p>
+          </div>
+          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-3">
+            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-red">
+              {{ number(kpiTruyenThong.loiQuyCheDaChan) }}
+            </p>
+            <p class="text-small text-fog">Lỗi quy chế AI đã chặn</p>
+          </div>
+        </div>
+      </section>
+
       <!-- Reviewer: merge waiting + quick into one action card; other two cards keep compact labels. -->
-      <div v-if="data.view === 'reviewer' && waitingCard" class="rise-in grid grid-cols-2 gap-3 lg:grid-cols-4" :style="delay(120)">
+      <div v-if="data.view === 'reviewer' && waitingCard" class="rise-in grid grid-cols-2 gap-3 lg:grid-cols-4" :style="delay(140)">
         <div id="so-lieu-waiting" class="col-span-2 flex flex-wrap items-center justify-between gap-3 border-brand-500/40 bg-blue-tint/65 px-4.5 py-3.5" :class="card">
           <div class="flex min-w-0 flex-1 items-center gap-3.5">
             <button id="so-lieu-nut-waiting" type="button" title="Bấm để xem nguồn" :aria-label="cardSourceAria(waitingCard)"
@@ -406,43 +448,7 @@ function onBulletinOpen(l: BulletinLink) {
         </div>
       </div>
 
-      <UiStatStrip v-else class="rise-in" :style="delay(120)" :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
-
-      <!-- Compact AI Marketing & Facebook channel KPI strip (hides silently when unavailable) -->
-      <section v-if="kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Truyền thông AI và Facebook"
-        class="rise-in flex flex-col gap-2.5 px-4 py-3.5 sm:px-4.5" :class="card" :style="delay(160)">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-baseline gap-2">
-            <h3 class="text-small font-semibold text-charcoal">AI Agent &amp; Kênh Facebook</h3>
-            <span class="text-micro text-fog">
-              {{ number(kpiTruyenThong.tongBinhLuan) }} bình luận · {{ number(kpiTruyenThong.tongTinNhan) }} tin nhắn
-            </span>
-          </div>
-          <UiButton id="mo-truyen-thong" size="sm" variant="link" @click="navigate('truyenThong')">
-            Mở Truyền thông AI
-          </UiButton>
-        </div>
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-2.5">
-            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-blue">
-              {{ number(kpiTruyenThong.baiDaDang) }}
-            </p>
-            <p class="text-small text-fog">Bài đã duyệt đăng</p>
-          </div>
-          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-2.5">
-            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-green">
-              {{ number(kpiTruyenThong.khachTuFacebook) }}
-            </p>
-            <p class="text-small text-fog">Khách từ Facebook</p>
-          </div>
-          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-2.5">
-            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-red">
-              {{ number(kpiTruyenThong.loiQuyCheDaChan) }}
-            </p>
-            <p class="text-small text-fog">Lỗi quy chế AI đã chặn</p>
-          </div>
-        </div>
-      </section>
+      <UiStatStrip v-else class="rise-in" :style="delay(140)" :items="stripItems" :on-source="(c) => openSource({ so: c.id }, c.label)" />
 
       <!-- Desktop order uses lg:order-* to pair (flow | quotas) then (processes | activity) for leaders, or
            (flow | activity) then (processes) without quotas; DOM order matches the phone screen (19c). -->

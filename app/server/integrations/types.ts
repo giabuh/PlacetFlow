@@ -3,7 +3,7 @@ import type { GwOptions, IdpOptions, gw as platformGw } from '../infra/platform.
 import type { FlowableVariable } from '../workflow/types.ts'
 import type { ImpactLevel } from '../ekg/types.ts'
 
-export type AppIcon = 'workspace' | 'chat' | 'account' | 'app'
+export type AppIcon = 'workspace' | 'chat' | 'account' | 'app' | 'growth'
 export type AppNeed = 'chat' | 'mcp'
 
 export type AppEntry = {

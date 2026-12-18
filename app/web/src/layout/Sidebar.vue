@@ -31,14 +31,14 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
     <div v-if="collapsed" class="mx-2 mt-3 mb-1 shrink-0 rounded-md border border-sidebar-border bg-canvas p-1.5 shadow-subtle">
       <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" :title="org ? `${org} — Về cổng ứng dụng` : 'Về cổng ứng dụng'"
         class="relative mx-auto flex size-10 items-center justify-center rounded-button" @click.prevent="emit('navigate', 'home')">
-        <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue p-1 font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">{{ orgInitial || 'PF' }}</span>
+        <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue p-1 font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">{{ orgInitial || 'PG' }}</span>
         <span class="absolute right-0 bottom-0 size-2.5 rounded-full border-2 border-canvas bg-green" title="SSO · Đã xác thực" aria-hidden="true"></span>
       </a>
     </div>
     <div v-else class="m-3 mb-1 shrink-0 rounded-md border border-sidebar-border bg-canvas p-2.5 shadow-subtle">
       <div class="flex items-center justify-between gap-2">
         <a :href="routeOf('home')" aria-label="Về cổng ứng dụng" class="flex min-w-0 items-center gap-2.5 rounded-button" @click.prevent="emit('navigate', 'home')">
-          <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue p-1 font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">{{ orgInitial || 'PF' }}</span>
+          <span class="grid size-9 shrink-0 place-items-center rounded-input border border-blue-deep bg-blue p-1 font-display text-small font-extrabold text-canvas shadow-press" aria-hidden="true">{{ orgInitial || 'PG' }}</span>
           <span class="flex min-w-0 flex-col">
             <span class="truncate text-small font-extrabold text-charcoal" :title="org">{{ org }}<template v-if="!org">&nbsp;</template></span>
             <!-- A blank line until the role list arrives, so the block does not change height. -->
@@ -58,7 +58,7 @@ onBeforeUnmount(() => { document.removeEventListener('click', outside); document
           <span class="size-1.5 rounded-full bg-green" aria-hidden="true"></span>
           <span>SSO · Đã xác thực</span>
         </span>
-        <span class="inline-flex items-center gap-1 font-mono font-semibold text-sidebar-muted"><img src="/logo.svg" alt="" class="size-4" />PlacetFlow</span>
+        <span class="inline-flex items-center gap-1 font-mono font-semibold text-sidebar-muted"><img src="/logo.svg" alt="" class="size-4" />PlacetGrowth</span>
       </div>
     </div>
 

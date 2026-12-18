@@ -22,6 +22,7 @@ import {
 const props = defineProps({
   cfgData: { type: Object as PropType<CauHinhResponse | null>, default: null },
   busy: String,
+  compact: { type: Boolean, default: false },
 })
 const emit = defineEmits<{ refresh: [] }>()
 
@@ -210,7 +211,7 @@ async function removeSkill(ma: string) {
       </div>
 
       <!-- 3 Clean Visual Toggle Cards -->
-      <div class="grid gap-3 md:grid-cols-3">
+      <div class="grid gap-3" :class="compact ? 'sm:grid-cols-2' : 'md:grid-cols-3'">
         <button type="button" role="switch" :aria-checked="batTyping" :disabled="!cfgData?.coQuyenCauHinh"
           class="flex cursor-pointer items-center justify-between gap-3 rounded-card border p-3.5 text-left transition disabled:cursor-default disabled:opacity-60"
           :class="batTyping ? 'border-blue bg-blue-tint' : 'border-ash bg-paper-soft hover:bg-canvas'"
@@ -340,7 +341,7 @@ async function removeSkill(ma: string) {
         </UiButton>
       </div>
 
-      <div class="grid gap-3 md:grid-cols-3">
+      <div class="grid gap-3" :class="compact ? 'sm:grid-cols-2' : 'md:grid-cols-3'">
         <article v-for="sk in cfgData?.skills ?? []" :key="sk.ma"
           class="flex flex-col justify-between gap-3 rounded-card border border-ash bg-paper-soft p-4 transition hover:border-blue">
           <div class="flex flex-col gap-1.5">

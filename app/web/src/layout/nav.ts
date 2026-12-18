@@ -17,6 +17,7 @@ export type NavContext = {
   capPhat?: boolean
   hoiDap?: boolean
   truyenThong?: boolean
+  focusGrowth?: boolean
 }
 export type NavItem = { id: string; title: string; icon: string; count?: number; sub?: string }
 export type NavGroup = { label: string; items: NavItem[] }
@@ -111,10 +112,14 @@ const hubOfRoute = (name: string): HubId | undefined => Object.entries(hubs()).f
 // route guard asks the same). The overview is for whoever needs the whole picture; a requester's own requests are
 // "Đề nghị của tôi". The documents page is for the groups that issue papers (capPhat, GET /api/documents/quyen):
 // a holder takes a paper from its tracking page. reviewer is unknown (undefined) until the role list loads.
-export function shown(id: string, { roles, reviewer, hasInsights, lienThong = false, capPhat = false, truyenThong = false }: NavContext): boolean {
+export function shown(id: string, { roles, reviewer, hasInsights, lienThong = false, capPhat = false, truyenThong = false, focusGrowth = false }: NavContext): boolean {
   const admin = roles.includes('quan-tri-quy-trinh')
   const board = roles.includes('ban-giam-doc')
   const leaders = board || admin
+  if (focusGrowth) {
+    if (id === 'operations' || id === 'insights' || id === 'baiHoc' || id === 'docs' || id === 'xemTep') return false
+    if (['users', 'units', 'roles', 'system', 'plugins'].includes(id) && (leaders || !!truyenThong)) return false
+  }
   switch (id) {
     case 'admin': return admin
     case 'operations': return leaders || !!hasInsights
@@ -146,10 +151,14 @@ export function tabsOf(routeName: string, ctx: NavContext): HubTabs | null {
 // shows only when there is at least one, with their number. A group with no item the user may open is left out.
 // The integration map shows for whoever the BFF lets see it (a unit head too), so App.vue passes its answer as lienThong.
 export function navGroups(ctx: NavContext): NavGroup[] {
-  const { reviewer, taskCount, hangCho, processes = [] } = ctx
-  const work = [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), processes.length && withCount('catalog', processes.length), item('mine'), shown('truyenThong', ctx) && item('truyenThong'), shown('docs', ctx) && item('docs')]
+  const { reviewer, taskCount, hangCho, processes = [], focusGrowth = false } = ctx
+  const work = focusGrowth
+    ? [shown('overview', ctx) && item('overview'), shown('truyenThong', ctx) && item('truyenThong'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), processes.length && withCount('catalog', processes.length), item('mine'), shown('docs', ctx) && item('docs')]
+    : [shown('overview', ctx) && item('overview'), withCount('tasks', taskCount, reviewer), hangCho !== undefined && withCount('hangCho', hangCho), processes.length && withCount('catalog', processes.length), item('mine'), shown('truyenThong', ctx) && item('truyenThong'), shown('docs', ctx) && item('docs')]
   const hubItem = (hub: HubId): NavItem | false => shownTabs(hub, ctx).length > 0 && { id: hub, title: hubs()[hub].title, icon: ICON[hub]! }
-  const design = [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
+  const design = focusGrowth
+    ? [hubItem('banSao'), hubItem('admin'), shown('hopDen', ctx) && item('hopDen')]
+    : [hubItem('admin'), hubItem('operations'), hubItem('banSao'), shown('hopDen', ctx) && item('hopDen')]
   const system = [hubItem('users'), ...(['units', 'system', 'plugins', 'settings'] as PageKey[]).filter((id) => shown(id, ctx)).map((id) => item(id))]
   return ([[WORK, work], [DESIGN, design], [SYSTEM, system]] as [string, (NavItem | false | 0)[]][])
     .map(([label, items]) => ({ label, items: items.filter(Boolean) as NavItem[] }))

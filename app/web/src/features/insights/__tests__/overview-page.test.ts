@@ -266,3 +266,20 @@ test('AI marketing KPI strip hides cleanly when /truyen-thong/kpi rejects and re
   assert.deepEqual(navigated, ['truyenThong'])
   shown.unmount()
 })
+
+test('focusGrowth mode hides ERP annual quotas and risk bulletin while promoting PlacetGrowth KPI strip', async () => {
+  const base = overview('lead', 30)
+  const data = {
+    ...base,
+    quotas: [{ code: 'hcth', unit: 'Hành chính', used: 1_000_000, limit: 10_000_000, left: 9_000_000 }],
+  }
+  const html = await renderSfc(
+    'features/insights/Overview.vue',
+    { initialData: data, initialBanTin: { ...banTin('lead'), syncedAt: SYNCED }, user: { name: 'Quản trị' }, focusGrowth: true },
+    {},
+    provideEnv(),
+  )
+  assert.doesNotMatch(html, />Định mức năm</)
+  assert.doesNotMatch(html, /Hôm nay anh\/chị cần biết/)
+  assert.doesNotMatch(html, /id="ban-tin-trong"/)
+})

@@ -7,7 +7,7 @@ import type { AppEntry, AppIcon, AppsResponse, PortalApp, RunningServices } from
 
 export const APPS: AppEntry[] = JSON.parse(readFileSync(new URL('./apps.json', import.meta.url), 'utf8'))
 // The icons the web app draws (app/web/src/ui/AppIcon.vue); any other name falls back to a plain tile.
-export const ICONS: readonly AppIcon[] = ['workspace', 'chat', 'account', 'app']
+export const ICONS: readonly AppIcon[] = ['workspace', 'chat', 'account', 'app', 'growth']
 const PING_TTL = 30_000
 
 export function appsFor(apps: readonly AppEntry[], roles: readonly string[], running: RunningServices): PortalApp[] {

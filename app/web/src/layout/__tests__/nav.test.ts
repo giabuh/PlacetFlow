@@ -341,3 +341,25 @@ test('"Truyền thông AI" shows in Công việc with sparkles icon when enabled
   assert.equal(itemOf(route('truyenThong')), 'truyenThong')
   assert.equal(crumbOf(route('truyenThong')), 'Công việc / Truyền thông AI')
 })
+
+test('PlacetGrowth focus mode promotes Truyền thông AI to #2 and hides legacy ERP items while keeping pure IT admins functional', () => {
+  const adminCtx: NavContext = {
+    roles: ['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'],
+    reviewer: true,
+    taskCount: 2,
+    hasInsights: true,
+    processes: PROCESSES,
+    lienThong: true,
+    capPhat: true,
+    truyenThong: true,
+    focusGrowth: true,
+  }
+  const groups = navGroups(adminCtx)
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'truyenThong', 'tasks', 'catalog', 'mine'])
+  assert.deepEqual(groups[1].items.map((i) => i.id), ['banSao', 'admin', 'hopDen'])
+  assert.deepEqual(groups[2].items.map((i) => i.id), ['settings'])
+  assert.deepEqual(tabsOf('banSao', adminCtx)!.tabs.map((x) => x.id), ['banSao', 'lienThong'])
+  // Pure system admin (without board/process/growth roles) still keeps IT management items.
+  const pureSys = navGroups({ roles: ['quan-tri-he-thong'], reviewer: false, taskCount: 0, hasInsights: false, focusGrowth: true })
+  assert.deepEqual(pureSys.find((g) => g.label === 'Quản trị')!.items.map((i) => i.id), ['users', 'units', 'system', 'plugins'])
+})

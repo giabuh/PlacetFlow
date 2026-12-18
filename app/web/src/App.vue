@@ -8,6 +8,7 @@ import { knownRoute, parseRoute, routeOf, type ParsedRoute, type RouteName, type
 import { pages, navGroups, crumbOf, canReview, shown, pageOf, itemOf, processTitle, routeOfItem, roleLabel, tabsOf, searchItems, type HubTabs, type RoleCatalogItem } from './layout/nav.ts'
 import type { QuickDocumentInput } from './ui/quick-search.ts'
 import { config, t, T } from './core/terms.ts'
+import { fullErpMode, filterWorkspaceProcesses } from './core/workspace-mode.ts'
 import AppShell from './layout/AppShell.vue'
 import PageTabs from './layout/PageTabs.vue'
 import QuickSearch from './layout/QuickSearch.vue'
@@ -217,7 +218,9 @@ watch(taskId, (id) => {
 const openTask = (id: string | null | undefined) => { if (id) navigate('task', { id }) }
 
 const reviewer = computed(() => canReview(roles, roleCatalog.value))
-const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: processes.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, truyenThong: truyenThongReady.value }))
+const focusGrowth = computed(() => !fullErpMode.value)
+const visibleProcesses = computed(() => filterWorkspaceProcesses(processes.value, fullErpMode.value))
+const navCtx = computed(() => ({ roles, reviewer: reviewer.value, taskCount: tasks.value.length, hasInsights: insightProcesses.value.length > 0, processes: visibleProcesses.value, lienThong: lienThong.value.xem, hangCho: coHang(hangCho.value) ? tongCho(hangCho.value) : undefined, capPhat: issuing.value.capPhat, truyenThong: truyenThongReady.value, focusGrowth: focusGrowth.value }))
 // Pages the user may not open go to the app portal (an overview the user may not see goes to their own requests);
 // replace() leaves no history entry to come Back to. The same rules as the sidebar (nav.ts shown).
 const allowed = computed(() => {
@@ -254,7 +257,7 @@ const extra = computed(() => (route.value.name === 'task' ? task.value?.name : s
 const hubTabs = computed(() => tabsOf(route.value.name, navCtx.value))
 const heading = computed(() => hubTabs.value?.title ?? page.value.title)
 const title = computed(() => extra.value ?? heading.value)
-watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetFlow'}` })
+watchEffect(() => { document.title = `${title.value} · ${config.value.orgName || 'PlacetGrowth'}` })
 
 const groups = computed(() => navGroups(navCtx.value))
 // shortcut: chỉ tìm trên dữ liệu BFF đã trả cho chính người đang xem (các trang trên thanh bên, quy trình được gửi,
@@ -262,7 +265,7 @@ const groups = computed(() => navGroups(navCtx.value))
 const searchPages = computed(() => searchItems(navCtx.value))
 const current = computed(() => itemOf(route.value))
 // The top bar's "Tạo đề nghị" opens the catalog: on the catalog it would do nothing, on a form it would lead away from it.
-const canStart = computed(() => processes.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
+const canStart = computed(() => visibleProcesses.value.length > 0 && !['catalog', 'start'].includes(route.value.name))
 const user = { name: personName(me), username: me.preferred_username }
 const unit = computed(() => roleLabel(roles, roleCatalog.value))
 
@@ -295,10 +298,10 @@ onBeforeUnmount(() => {
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
-    <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
-    <!-- The assistant on every page; the canvas needs the whole screen. -->
-    <TroLyNoi v-if="hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
-    <Catalog v-if="route.name === 'catalog'" :processes="processes" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
+    <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" :focus-growth="focusGrowth" />
+    <!-- Legacy ERP budget Q&A assistant: hidden in focused PlacetGrowth mode, restorable in Settings. -->
+    <TroLyNoi v-if="fullErpMode && hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
+    <Catalog v-if="route.name === 'catalog'" :processes="visibleProcesses" :hidden-count="processes.length - visibleProcesses.length" :loaded="loaded" :roles="roleCatalog" :busy="busy" />
     <!-- Kept alive so a half-filled form survives a visit to another page. -->
     <KeepAlive>
       <NewRequest v-if="route.name === 'start'" :process-key="route.params.key" :processes="processes" :loaded="loaded" :busy="busy" />
@@ -334,7 +337,7 @@ onBeforeUnmount(() => {
     <PluginAdmin v-if="route.name === 'plugins' && allowed" :busy="busy" />
     <Settings v-if="route.name === 'settings' && allowed" :busy="busy" :roles="roles" />
   </AppShell>
-  <QuickSearch :open="searchOpen" :pages="searchPages" :processes="processes" :requests="requests" :tasks="tasks"
+  <QuickSearch :open="searchOpen" :pages="searchPages" :processes="visibleProcesses" :requests="requests" :tasks="tasks"
     :handled="handled" :documents="canSeeDocs ? searchDocs : []" :documents-error="searchDocsError"
     @close="searchOpen = false" @navigate="(to) => navigate(to.name, to.params, to.query)" />
 </template>
