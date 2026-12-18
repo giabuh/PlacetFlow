@@ -171,7 +171,7 @@ fill()
     <!-- 3. Organization Display Name -->
     <UiPanel title="Thông tin tổ chức" :description="`Thay đổi chỉ áp dụng cho ${t('vanBan')} cấp từ nay; ${t('vanBan')} đã cấp giữ nguyên.`">
       <div class="flex flex-col gap-3">
-        <UiField id="settings-name" label="Tên tổ chức" required hint="Tối đa 100 ký tự; hiển thị trên thanh bên, giấy xác nhận và trang kiểm tra công khai.">
+        <UiField id="settings-name" label="Tên tổ chức" required hint="Tối đa 100 ký tự; hiển thị trên thanh bên, giấy in và trang kiểm tra công khai.">
           <input id="settings-name" v-model="form.name" :class="input" maxlength="100" required />
         </UiField>
       </div>
