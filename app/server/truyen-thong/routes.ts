@@ -35,9 +35,10 @@ import {
   trienKhaiMauChung,
   xoaCacheGiu,
 } from './ho-so-khach.ts'
-import { laSenderThat } from './kenh-khach.ts'
+import { laQuanLy, laSenderThat } from './kenh-khach.ts'
 import {
   capNhatHoiThoai,
+  coQuyenHoSoMo,
   damBaoHoiThoai,
   kenhKhachRoutes,
   nhanTuAppFb,
@@ -185,6 +186,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     fetchFn,
     log: app.log,
     rawXml: ctx.rawXml,
+    pollDelayMs: typeof deps.kenhKhachPollDelayMs === 'number' ? deps.kenhKhachPollDelayMs : undefined,
   }
   kenhKhachRoutes(app, kenhKhachDeps)
 
@@ -1457,9 +1459,15 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const svc = await bffToken()
     const g = gw as unknown as GwFn
     const cauHinh = await docCauHinh(g, svc, env)
-    const hoSo = await timHoSoMo(g, svc, senderId).catch(() => null)
-    if (hoSo?.nguoiGiu && hoSo.nguoiGiu !== req.user.username && !canManageConfig(req.user.roles)) {
-      throw new HttpError(409, `${hoSo.nguoiGiu} đang tư vấn khách này.`)
+    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    const hoSo = await timHoSoMo(g, svc, senderId)
+    if (hoSo) {
+      if (hoSo.nguoiGiu && hoSo.nguoiGiu !== req.user.username && !laQuanLy(req.user.roles)) {
+        throw new HttpError(409, `${hoSo.nguoiGiu} đang tư vấn khách này.`)
+      }
+      if (!(await coQuyenHoSoMo(g, svc, req.user, hoSo))) {
+        throw new HttpError(403, 'Bạn không thuộc nhóm tư vấn của khách này')
+      }
     }
     if (body.botTamDung) {
       await damBaoHoiThoai(g, svc, { senderId, hoTen: typeof body.senderName === 'string' ? body.senderName : '' })
@@ -1551,14 +1559,23 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       docCauHinh(gw, svc, env),
       gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`),
     ])
+    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
     if (!bai) throw new HttpError(404, 'Không tìm thấy bài đăng')
 
-    // Messenger replies respect the Flowable single-holder rule so two staff never answer the same customer.
+    // Messenger replies respect the Flowable single-holder & Spec 4.8 rules so two staff never answer the same customer.
     if (loai === 'messenger' && senderId) {
       const g = gw as unknown as GwFn
-      const hoSo = await timHoSoMo(g, svc, senderId).catch(() => null)
-      if (hoSo?.nguoiGiu && hoSo.nguoiGiu !== req.user.username) {
-        throw new HttpError(409, `${hoSo.nguoiGiu} đang tư vấn khách này.`)
+      const hoSo = await timHoSoMo(g, svc, senderId)
+      if (hoSo) {
+        if (hoSo.nguoiGiu && hoSo.nguoiGiu !== req.user.username) {
+          throw new HttpError(409, `${hoSo.nguoiGiu} đang tư vấn khách này.`)
+        }
+        if (!(await coQuyenHoSoMo(g, svc, req.user, hoSo))) {
+          throw new HttpError(403, 'Bạn không thuộc nhóm tư vấn của khách này')
+        }
+        if (body.tamDungBot !== true && hoSo.nguoiGiu !== req.user.username) {
+          throw new HttpError(403, 'Vui lòng nhận việc trước khi nhắn cho khách đang có hồ sơ mở')
+        }
       }
       if (body.tamDungBot === true) {
         await damBaoHoiThoai(g, svc, { senderId, hoTen: senderName, baiId, cheDo: bai.che_do })
@@ -1820,6 +1837,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.post('/api/truyen-thong/dong-bo', async (req: FastifyRequest) => {
     const svc = await bffToken()
     const cauHinh = await docCauHinh(gw, svc, env)
+    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
     const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
     const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''
 
@@ -2151,8 +2169,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
           svc,
           cauHinh,
         }).catch((err) => {
-          log.warn({ err }, 'truyen-thong: before-bot hook failed')
-          return { xuLy: 'bot' as const, cheDo: 'binh-thuong' as const, traLoi: undefined }
+          log.warn({ err, senderId }, 'truyen-thong: before-bot hook failed, failing closed')
+          return { xuLy: 'im-lang' as const, cheDo: 'im-lang' as const, traLoi: undefined }
         })
         if (truoc.xuLy === 'im-lang') {
           if (truoc.traLoi && liveFb && laSenderThat(senderId)) {

@@ -19,6 +19,7 @@ import {
   timHoSoMo,
   xoaCacheGiu,
   type HoSoDeps,
+  type HoSoMo,
   type Log,
   type StartRequestFn,
 } from './ho-so-khach.ts'
@@ -66,6 +67,8 @@ export type KenhKhachDeps = {
   log: Log
   rawXml?: (svc: string, definitionId: string) => Promise<string>
   now?: () => number
+  pollDelayMs?: number
+  pollAttempts?: number
 }
 
 export type HoiThoaiListRow = {
@@ -264,6 +267,7 @@ export async function docNhomTuVan(
   addGroupIfValid(groups, cauHinh.nhom_tiep_khach)
 
   try {
+    let allDmnOk = true
     const def = await timDinhNghiaMoiNhat(d.gw, svc, cauHinh.quy_trinh_khach)
     if (def) {
       const bpmnXml = String(
@@ -282,24 +286,28 @@ export async function docNhomTuVan(
         )]
         for (const dk of dmnKeys) {
           const found = await d.gw(svc, `/workflow-dmn/dmn-repository/decisions?key=${enc(dk)}&latest=true`)
-            .catch(() => null) as { data?: Array<{ deploymentId: string; resourceName: string }> } | null
+            .catch(() => { allDmnOk = false; return null }) as { data?: Array<{ deploymentId: string; resourceName: string }> } | null
           const item = found?.data?.[0]
           if (!item?.deploymentId || !item?.resourceName) continue
           const dmn = await d.gw(
             svc,
             `/workflow-dmn/dmn-repository/deployments/${enc(item.deploymentId)}/resourcedata/${enc(item.resourceName)}`,
             { raw: true },
-          ).catch(() => '') as string
+          ).catch(() => { allDmnOk = false; return '' }) as string
           if (dmn) dmnXmls.push(String(dmn))
         }
-      } catch { /* ignore dmn lookup errors; BPMN candidateGroups still apply */ }
+      } catch {
+        allDmnOk = false
+      }
       for (const g of trichNhomTuVanTuXml(bpmnXml, dmnXmls)) groups.add(g)
+    }
+    if (allDmnOk) {
+      nhomCache.set(key, { groups: new Set(groups), expiresAt: now + NHOM_CACHE_TTL_MS })
     }
   } catch (err) {
     d.log.warn({ err, processKey: cauHinh.quy_trinh_khach }, 'kenh-khach: failed to load consultant groups from workflow')
   }
 
-  nhomCache.set(key, { groups: new Set(groups), expiresAt: now + NHOM_CACHE_TTL_MS })
   return groups
 }
 
@@ -532,16 +540,16 @@ async function ghiChoThuLaiHoSo(
         lan_tuong_tac_cuoi: nowIso,
       },
     }).catch(() => null)
-  } else if (!latest) {
+  } else {
     await gw(svc, '/data/khach_tu_kenh', {
       method: 'POST',
       body: {
-        bai_id: x.baiId,
+        bai_id: x.baiId ?? latest?.bai_id ?? null,
         sender_id: x.senderId,
-        ho_ten: x.hoTen.trim() || 'Khách từ Facebook',
-        sdt: x.sdt.trim(),
-        san_pham: x.sanPham.trim(),
-        chi_nhanh: x.chiNhanh.trim(),
+        ho_ten: x.hoTen.trim() || latest?.ho_ten?.trim() || 'Khách từ Facebook',
+        sdt: x.sdt.trim() || latest?.sdt?.trim() || '',
+        san_pham: x.sanPham.trim() || latest?.san_pham?.trim() || '',
+        chi_nhanh: x.chiNhanh.trim() || latest?.chi_nhanh?.trim() || '',
         nhu_cau: x.tinNhan.trim().slice(0, 400),
         che_do: cheDo,
         quy_trinh: '',
@@ -611,6 +619,21 @@ async function docIdentityLinks(gw: GwFn, svc: string, taskId: string): Promise<
   const groups = [...new Set(list.filter((l) => l?.type === 'candidate' && l.group).map((l) => String(l.group)))]
   const users = [...new Set(list.filter((l) => l?.type === 'candidate' && l.user).map((l) => String(l.user)))]
   return { groups, users }
+}
+
+export async function coQuyenHoSoMo(
+  gw: GwFn,
+  svc: string,
+  user: { username: string; roles: readonly string[] },
+  hoSo: HoSoMo,
+): Promise<boolean> {
+  if (laQuanLy(user.roles)) return true
+  if (hoSo.nguoiGiu === user.username || hoSo.nhom.some((g) => user.roles.includes(g))) return true
+  if (hoSo.taskId) {
+    const links = await docIdentityLinks(gw, svc, hoSo.taskId)
+    if (links.users.includes(user.username) || links.groups.some((g) => user.roles.includes(g))) return true
+  }
+  return false
 }
 
 async function queryTasks(gw: GwFn, svc: string, body: Record<string, unknown>, max = 300): Promise<FlowableTaskBrief[]> {
@@ -698,28 +721,33 @@ export async function chayWorkerKenhKhach(
   for (const task of openTasks) {
     const holder = (task.assignee ?? '').trim()
     if (!holder) continue
-    const vm = varsMap(task.variables)
-    let senderId = (vm.senderId ?? '').trim()
-    if (!senderId) {
-      const info = await docSenderTuProcess(d.gw, svc, task.processInstanceId)
-      senderId = info.senderId
+    try {
+      const vm = varsMap(task.variables)
+      let senderId = (vm.senderId ?? '').trim()
+      if (!senderId) {
+        const info = await docSenderTuProcess(d.gw, svc, task.processInstanceId)
+        senderId = info.senderId
+      }
+      if (!senderId) continue
+      const ht = await docHoiThoai(d.gw, svc, senderId)
+      if (!hetHanGiu({ khachNhanCuoi: ht?.khach_nhan_cuoi, nvTraLoiCuoi: ht?.nv_tra_loi_cuoi, phut, now })) continue
+      const { groups } = await docIdentityLinks(d.gw, svc, task.id)
+      await boNhan(d.gw, svc, task.id, senderId)
+      traVeAlerts.unshift({
+        taskId: task.id,
+        senderId,
+        hoTen: ht?.ho_ten || vm.hoTenKhach || 'Khách Messenger',
+        nguoiCu: holder,
+        nhom: groups,
+        phut,
+        luc: nowIso,
+      })
+      if (traVeAlerts.length > MAX_TRA_VE_ALERTS) traVeAlerts.length = MAX_TRA_VE_ALERTS
+      d.log.info({ taskId: task.id, senderId, holder, phut }, 'kenh-khach: unclaimed silent holder')
+    } catch (err) {
+      d.log.warn({ err, taskId: task.id, holder }, 'kenh-khach: failed to unclaim silent holder')
+      continue
     }
-    if (!senderId) continue
-    const ht = await docHoiThoai(d.gw, svc, senderId)
-    if (!hetHanGiu({ khachNhanCuoi: ht?.khach_nhan_cuoi, nvTraLoiCuoi: ht?.nv_tra_loi_cuoi, phut, now })) continue
-    const { groups } = await docIdentityLinks(d.gw, svc, task.id)
-    await boNhan(d.gw, svc, task.id, senderId)
-    traVeAlerts.unshift({
-      taskId: task.id,
-      senderId,
-      hoTen: ht?.ho_ten || vm.hoTenKhach || 'Khách Messenger',
-      nguoiCu: holder,
-      nhom: groups,
-      phut,
-      luc: nowIso,
-    })
-    if (traVeAlerts.length > MAX_TRA_VE_ALERTS) traVeAlerts.length = MAX_TRA_VE_ALERTS
-    d.log.info({ taskId: task.id, senderId, holder, phut }, 'kenh-khach: unclaimed silent holder')
   }
 
   // 2) Retry failed case creations (Spec 4.11)
@@ -745,10 +773,17 @@ export async function chayWorkerKenhKhach(
           lyDo: { lyDo: 'can-nguoi', moTa },
         },
       )
-      if (created.hoSo.khachId) {
+      const cleanNote = moTa.slice(0, 500)
+      if (row.id) {
+        await d.gw(svc, `/data/khach_tu_kenh?id=eq.${enc(row.id)}`, {
+          method: 'PATCH',
+          body: { ghi_chu_nho: cleanNote },
+        }).catch(() => null)
+      }
+      if (created.hoSo.khachId && created.hoSo.khachId !== row.id) {
         await d.gw(svc, `/data/khach_tu_kenh?id=eq.${enc(created.hoSo.khachId)}`, {
           method: 'PATCH',
-          body: { ghi_chu_nho: moTa.slice(0, 500) },
+          body: { ghi_chu_nho: cleanNote },
         }).catch(() => null)
       }
     } catch (err) {
@@ -898,6 +933,21 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     log: d.log,
   })
 
+  // Briefly poll Flowable after starting a case so async ai-screen external-worker finishes before claim/reassign.
+  const choTaskSanSang = async (svc: string, senderId: string, initial: HoSoMo): Promise<HoSoMo> => {
+    if (initial.taskId) return initial
+    const maxRetries = d.pollAttempts ?? 8
+    const delayMs = d.pollDelayMs ?? 300
+    let current = initial
+    for (let i = 0; i < maxRetries; i++) {
+      if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs))
+      const polled = await timHoSoMo(gw, svc, senderId)
+      if (polled?.taskId) return polled
+      if (polled) current = polled
+    }
+    return current
+  }
+
   // 1) GET /api/truyen-thong/hoi-thoai
   app.get('/api/truyen-thong/hoi-thoai', async (req: FastifyRequest) => {
     const svc = await bffToken()
@@ -1022,20 +1072,15 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     const me = req.user.username
 
     const [hoSo, ht, rawMsgs, khachList, lich] = await Promise.all([
-      timHoSoMo(gw, svc, senderId).catch(() => null),
+      timHoSoMo(gw, svc, senderId),
       docHoiThoai(gw, svc, senderId),
       gw(svc, `/data/tuong_tac_fb?sender_id=eq.${enc(senderId)}&loai=eq.messenger&order=tao_luc.desc&limit=100`).catch(() => []) as Promise<TuongTacFbRow[]>,
       gw(svc, `/data/khach_tu_kenh?sender_id=eq.${enc(senderId)}&order=tao_luc.desc&limit=1`).catch(() => []) as Promise<KhachTuKenhRow[]>,
       gw(svc, `/data/cham_soc_buoc?sender_id=eq.${enc(senderId)}&order=buoc.asc,tao_luc.desc&limit=30`).catch(() => []) as Promise<ChamSocBuocRow[]>,
     ])
 
-    if (hoSo && !isManager) {
-      let allowed = hoSo.nguoiGiu === me || hoSo.nhom.some((g) => req.user.roles.includes(g))
-      if (!allowed && hoSo.taskId) {
-        const links = await docIdentityLinks(gw, svc, hoSo.taskId)
-        allowed = links.users.includes(me) || links.groups.some((g) => req.user.roles.includes(g))
-      }
-      if (!allowed) throw new HttpError(403, 'Hội thoại này thuộc nhóm tư vấn khác')
+    if (hoSo && !(await coQuyenHoSoMo(gw, svc, req.user, hoSo))) {
+      throw new HttpError(403, 'Hội thoại này thuộc nhóm tư vấn khác')
     }
 
     const messages = [...(Array.isArray(rawMsgs) ? rawMsgs : [])].reverse()
@@ -1100,7 +1145,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       if (existing.nguoiGiu && existing.nguoiGiu !== me) {
         throw new HttpError(409, `${existing.nguoiGiu} vừa nhận khách này`)
       }
-      if (!isManager && existing.nhom.length > 0 && !existing.nhom.some((g) => req.user.roles.includes(g)) && existing.nguoiGiu !== me) {
+      if (existing.taskId && !(await coQuyenHoSoMo(gw, svc, req.user, existing))) {
         throw new HttpError(403, 'Khách này thuộc nhóm tư vấn khác')
       }
     }
@@ -1122,19 +1167,23 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       lyDo: { lyDo: 'nhan-vien-nhan', moTa: `${tenNguoi(req)} chủ động nhận khách` },
     })
 
-    if (!ensured.hoSo.taskId) {
+    const resolved = await choTaskSanSang(svc, senderId, ensured.hoSo)
+    if (!resolved.taskId) {
       throw new HttpError(409, 'Hồ sơ vừa được lập, vui lòng thử lại sau vài giây')
     }
-    const claimed = await nhanViec(gw, svc, ensured.hoSo.taskId, me, senderId)
+    if (!ensured.moi && !isManager && !(await coQuyenHoSoMo(gw, svc, req.user, resolved))) {
+      throw new HttpError(403, 'Khách này thuộc nhóm tư vấn khác')
+    }
+    const claimed = await nhanViec(gw, svc, resolved.taskId, me, senderId)
     if (claimed === 'da-co-nguoi') {
-      const latest = await gw(svc, `/workflow/runtime/tasks/${enc(ensured.hoSo.taskId)}`).catch(() => null) as { assignee?: string | null } | null
+      const latest = await gw(svc, `/workflow/runtime/tasks/${enc(resolved.taskId)}`).catch(() => null) as { assignee?: string | null } | null
       throw new HttpError(409, latest?.assignee ? `${latest.assignee} vừa nhận khách này` : 'Khách này đã có người nhận')
     }
     await dungLichChamSoc(gw, svc, senderId, 'Tư vấn viên đã nhận khách')
     return {
       ok: true,
-      taskId: ensured.hoSo.taskId,
-      processInstanceId: ensured.hoSo.processInstanceId,
+      taskId: resolved.taskId,
+      processInstanceId: resolved.processInstanceId,
       nguoiGiu: me,
     }
   })
@@ -1170,6 +1219,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       })
       hoSo = ensured.hoSo
     }
+    hoSo = await choTaskSanSang(svc, senderId, hoSo)
     if (!hoSo.taskId) {
       throw new HttpError(409, 'Hồ sơ chưa tới bước tiếp khách để giao lại')
     }
@@ -1192,8 +1242,8 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     const me = req.user.username
 
     if (!isManager) {
-      const hoSo = await timHoSoMo(gw, svc, senderId).catch(() => null)
-      if (hoSo && hoSo.nguoiGiu !== me && !hoSo.nhom.some((g) => req.user.roles.includes(g))) {
+      const hoSo = await timHoSoMo(gw, svc, senderId)
+      if (hoSo && !(await coQuyenHoSoMo(gw, svc, req.user, hoSo))) {
         throw new HttpError(403, 'Hội thoại này thuộc nhóm tư vấn khác')
       }
     }
@@ -1391,94 +1441,88 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
   // 10) POST /api/truyen-thong/viec/:taskId/da-quyet (post-decision hook called after POST /api/tasks/:id)
   app.post('/api/truyen-thong/viec/:taskId/da-quyet', async (req: FastifyRequest) => {
     const taskId = assertTaskId((req.params as { taskId?: string }).taskId)
-    const body = (req.body ?? {}) as {
-      chamSoc?: unknown
-      decision?: unknown
-      senderId?: unknown
-      processInstanceId?: unknown
-    }
+    const body = (req.body ?? {}) as { chamSoc?: unknown }
     const chamSoc: 'co' | 'khong' = body.chamSoc === 'co' ? 'co' : 'khong'
 
     const svc = await bffToken()
     const { cauHinh } = await loadEnabled(svc)
     const me = req.user.username
     const isManager = laQuanLy(req.user.roles)
-    const nhomTuVan = await docNhomTuVan(d, svc, cauHinh)
-    const isConsultant = req.user.roles.some((r) => nhomTuVan.has(r))
 
-    const histTask = await gw(svc, `/workflow/history/historic-task-instances/${enc(taskId)}`)
-      .catch(() => null) as { id?: string; processInstanceId?: string; processDefinitionId?: string; assignee?: string | null } | null
-    if (histTask?.processDefinitionId) {
+    const histTask = await gw(svc, `/workflow/history/historic-task-instances/${enc(taskId)}`).catch((err) => {
+      if (upstreamStatusOf(err) === 404) throw new HttpError(404, 'Không tìm thấy việc đã hoàn thành này')
+      throw err
+    }) as { id?: string; processInstanceId?: string; processDefinitionId?: string; assignee?: string | null; endTime?: string | null } | null
+    if (!histTask?.id) {
+      throw new HttpError(404, 'Không tìm thấy việc đã hoàn thành này')
+    }
+    if (histTask.processDefinitionId) {
       const procKey = keyOf(histTask.processDefinitionId)
       if (procKey && cauHinh.quy_trinh_khach && procKey !== cauHinh.quy_trinh_khach) {
         throw new HttpError(400, 'Việc này không thuộc quy trình tiếp nhận khách hàng')
       }
     }
-    if (!isManager && !isConsultant && histTask?.assignee !== me) {
-      throw new HttpError(403, 'Bạn không có quyền cập nhật trạng thái khách của việc này')
+    if (!isManager && histTask.assignee !== me) {
+      throw new HttpError(403, 'Chỉ người đã xử lý việc này hoặc quản lý mới cập nhật được trạng thái khách')
+    }
+    if (histTask.endTime == null) {
+      throw new HttpError(409, 'Việc này chưa hoàn thành quyết định')
     }
 
-    const processInstanceId = (histTask?.processInstanceId || String(body.processInstanceId ?? '')).trim()
-    let senderId = typeof body.senderId === 'string' && SENDER_RE.test(body.senderId.trim()) ? body.senderId.trim() : ''
+    const processInstanceId = (histTask.processInstanceId ?? '').trim()
+    if (!processInstanceId) {
+      throw new HttpError(502, 'Không xác định được hồ sơ gắn với việc này')
+    }
+
+    let senderId = ''
     let histDecision = ''
     let hoTen = ''
     let sanPham = ''
 
-    if (processInstanceId) {
-      const histVars = await gw(
+    const histVars = await gw(
+      svc,
+      `/workflow/history/historic-variable-instances?processInstanceId=${enc(processInstanceId)}&size=100`,
+    ) as { data?: Array<{ variable?: { name?: string; value?: unknown }; name?: string; value?: unknown }> } | null
+    for (const item of Array.isArray(histVars?.data) ? histVars.data : []) {
+      const name = item?.variable?.name ?? item?.name ?? ''
+      const val = item?.variable?.value ?? item?.value
+      const str = val == null ? '' : String(val).trim()
+      if (name === 'senderId' && !senderId) senderId = str
+      if (name === 'decision' && str) histDecision = str
+      if (name === 'hoTenKhach' && str) hoTen = str
+      if (name === 'sanPham' && str) sanPham = str
+    }
+    if (!senderId) {
+      const rows = await gw(
         svc,
-        `/workflow/history/historic-variable-instances?processInstanceId=${enc(processInstanceId)}&size=100`,
-      ).catch(() => ({ data: [] })) as { data?: Array<{ variable?: { name?: string; value?: unknown }; name?: string; value?: unknown }> } | null
-      for (const item of Array.isArray(histVars?.data) ? histVars.data : []) {
-        const name = item?.variable?.name ?? item?.name ?? ''
-        const val = item?.variable?.value ?? item?.value
-        const str = val == null ? '' : String(val).trim()
-        if (name === 'senderId' && !senderId) senderId = str
-        if (name === 'decision' && str) histDecision = str
-        if (name === 'hoTenKhach' && str) hoTen = str
-        if (name === 'sanPham' && str) sanPham = str
-      }
-      if (!senderId) {
-        const rows = await gw(
-          svc,
-          `/data/khach_tu_kenh?process_instance_id=eq.${enc(processInstanceId)}&limit=1`,
-        ).catch(() => []) as KhachTuKenhRow[] | null
-        const row = Array.isArray(rows) ? rows[0] ?? null : null
-        if (row) {
-          senderId = (row.sender_id ?? '').trim()
-          hoTen = hoTen || (row.ho_ten ?? '').trim()
-          sanPham = sanPham || (row.san_pham ?? '').trim()
-        }
+        `/data/khach_tu_kenh?process_instance_id=eq.${enc(processInstanceId)}&limit=1`,
+      ).catch(() => []) as KhachTuKenhRow[] | null
+      const row = Array.isArray(rows) ? rows[0] ?? null : null
+      if (row) {
+        senderId = (row.sender_id ?? '').trim()
+        hoTen = hoTen || (row.ho_ten ?? '').trim()
+        sanPham = sanPham || (row.san_pham ?? '').trim()
       }
     }
 
     if (senderId) xoaCacheGiu(senderId)
 
-    const effectiveDecision = body.decision === 'duyet' || body.decision === 'tu-choi'
-      ? body.decision
-      : (histDecision === 'duyet' || histDecision === 'tu-choi' ? histDecision : '')
+    const effectiveDecision = histDecision === 'duyet' || histDecision === 'tu-choi' ? histDecision : ''
 
-    // Map decision + chamSoc onto api.khach_tu_kenh.giai_doan CHECK values (036_truyen_thong_nang_cao.sql):
+    // Map authoritative Flowable decision + chamSoc onto api.khach_tu_kenh.giai_doan CHECK values (036_truyen_thong_nang_cao.sql):
     // 'da-chot' (Chốt), 'da-bao-gia' (Hẹn chăm sóc lại), 'ngung' (Không tiếp tục).
     const giaiDoan: GiaiDoanKhach = effectiveDecision === 'duyet'
       ? 'da-chot'
       : (chamSoc === 'co' ? 'da-bao-gia' : 'ngung')
 
     const nowIso = new Date(d.now?.() ?? Date.now()).toISOString()
-    if (processInstanceId) {
-      await gw(svc, `/data/khach_tu_kenh?process_instance_id=eq.${enc(processInstanceId)}`, {
-        method: 'PATCH',
-        body: { giai_doan: giaiDoan, lan_tuong_tac_cuoi: nowIso },
-      }).catch(() => null)
-    } else if (senderId) {
-      await gw(svc, `/data/khach_tu_kenh?sender_id=eq.${enc(senderId)}`, {
-        method: 'PATCH',
-        body: { giai_doan: giaiDoan, lan_tuong_tac_cuoi: nowIso },
-      }).catch(() => null)
-    }
+    await gw(svc, `/data/khach_tu_kenh?process_instance_id=eq.${enc(processInstanceId)}`, {
+      method: 'PATCH',
+      body: { giai_doan: giaiDoan, lan_tuong_tac_cuoi: nowIso },
+    }).catch(() => null)
 
     if (senderId) {
-      if (chamSoc === 'co' && cauHinh.bat_cham_soc !== false) {
+      if (effectiveDecision !== 'duyet' && chamSoc === 'co' && cauHinh.bat_cham_soc !== false) {
         const ht = await docHoiThoai(gw, svc, senderId)
         if (!ht?.tu_choi_cham_soc) {
           await dungLichChamSoc(gw, svc, senderId, 'Khởi tạo lịch chăm sóc sau hẹn lại')

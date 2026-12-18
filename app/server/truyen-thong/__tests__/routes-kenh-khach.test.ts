@@ -4,10 +4,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { buildApp } from '../../index.ts'
 import type { AuthUser, GwOptions } from '../../infra/platform.ts'
+import { HttpError } from '../../errors.ts'
 import { DEFAULT_CAU_HINH, type GwFn } from '../nguon-tri-thuc.ts'
 import { TRO_LY, xoaToanBoCacheGiu } from '../ho-so-khach.ts'
 import {
   chayWorkerKenhKhach,
+  docNhomTuVan,
   nhanTuAppFb,
   sauBot,
   trichNhomTuVanTuXml,
@@ -572,11 +574,13 @@ test('Quyền xem 4.8 trên /hoi-thoai: ngoài nhóm → 403; tư vấn viên th
   assert.deepEqual(mgrData.nhom.tuDong.map((r) => r.senderId), ['s-auto'])
 })
 
-test('POST /viec/:taskId/nhan (403/200/409), /bo-nhan và /da-quyet (xoaCacheGiu + giai_doan + cham-soc)', async (t) => {
+test('POST /viec/:taskId/nhan (403/200/409), /bo-nhan và /da-quyet (404/409/403, chống giả mạo body, xoaCacheGiu + giai_doan + cham-soc)', async (t) => {
   xoaToanBoCacheGiu()
   xoaCacheNhomTuVan()
   let assignee: string | null = null
-  const khachPatches: Array<Record<string, unknown>> = []
+  let histEndTime: string | null = '2026-12-18T10:30:00Z'
+  let histDecision = 'tu-choi'
+  const khachPatches: Array<{ path: string; body: Record<string, unknown> }> = []
   let nurtureCreated = 0
   let nurtureStopped = 0
 
@@ -599,14 +603,28 @@ test('POST /viec/:taskId/nhan (403/200/409), /bo-nhan và /da-quyet (xoaCacheGiu
     if (path === '/workflow/runtime/process-instances/pi-1/variables') {
       return [{ name: 'senderId', value: 'sandbox_claim_1' }]
     }
+    if (path === '/workflow/history/historic-task-instances/t-missing') {
+      throw new HttpError(404, 'Not found')
+    }
     if (path === '/workflow/history/historic-task-instances/t-1') {
-      return { id: 't-1', processInstanceId: 'pi-1', assignee: 'nv.lan', processDefinitionId: 'ghi-danh-hoc-vien:2:def2' }
+      return {
+        id: 't-1',
+        processInstanceId: 'pi-1',
+        assignee: 'nv.lan',
+        processDefinitionId: 'ghi-danh-hoc-vien:2:def2',
+        endTime: histEndTime,
+      }
     }
     if (path.startsWith('/workflow/history/historic-variable-instances?processInstanceId=pi-1')) {
-      return { data: [{ variable: { name: 'senderId', value: 'sandbox_claim_1' } }, { variable: { name: 'decision', value: 'tu-choi' } }] }
+      return {
+        data: [
+          { variable: { name: 'senderId', value: 'sandbox_claim_1' } },
+          { variable: { name: 'decision', value: histDecision } },
+        ],
+      }
     }
     if (path.startsWith('/data/khach_tu_kenh') && opts?.method === 'PATCH') {
-      khachPatches.push(opts.body as Record<string, unknown>)
+      khachPatches.push({ path, body: opts.body as Record<string, unknown> })
       return []
     }
     if (path.startsWith('/data/hoi_thoai')) {
@@ -652,33 +670,67 @@ test('POST /viec/:taskId/nhan (403/200/409), /bo-nhan và /da-quyet (xoaCacheGiu
   const badUnclaim = await app.inject({ method: 'POST', url: '/api/truyen-thong/viec/t-1/bo-nhan', headers: { authorization: 'Bearer x' } })
   assert.equal(badUnclaim.statusCode, 403)
 
+  // Different consultant (same group) cannot call da-quyet on nv.lan's task -> 403
+  const otherDq = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/viec/t-1/da-quyet',
+    headers: { authorization: 'Bearer x' },
+    payload: { chamSoc: 'khong' },
+  })
+  assert.equal(otherDq.statusCode, 403, otherDq.body)
+
   // Assignee can unclaim -> 200
   current = user('nv.lan', ['nhan-vien', 'tu-van-quan-1'])
   const okUnclaim = await app.inject({ method: 'POST', url: '/api/truyen-thong/viec/t-1/bo-nhan', headers: { authorization: 'Bearer x' } })
   assert.equal(okUnclaim.statusCode, 200)
   assert.equal(assignee, null)
 
-  // Post-decision hook with chamSoc='co' -> creates nurture schedule & updates giai_doan
-  const dqHen = await app.inject({
+  // Unknown taskId on da-quyet -> 404
+  const missingDq = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/viec/t-missing/da-quyet',
+    headers: { authorization: 'Bearer x' },
+    payload: { chamSoc: 'co' },
+  })
+  assert.equal(missingDq.statusCode, 404, missingDq.body)
+
+  // Task not completed yet (endTime === null) -> 409
+  histEndTime = null
+  const openDq = await app.inject({
     method: 'POST',
     url: '/api/truyen-thong/viec/t-1/da-quyet',
     headers: { authorization: 'Bearer x' },
     payload: { chamSoc: 'co' },
   })
-  assert.equal(dqHen.statusCode, 200, dqHen.body)
-  assert.ok(nurtureCreated >= 1)
-  assert.equal(khachPatches[0]?.giai_doan, 'da-bao-gia')
+  assert.equal(openDq.statusCode, 409, openDq.body)
+  histEndTime = '2026-12-18T10:30:00Z'
 
-  // Post-decision hook with decision='duyet', chamSoc='khong' -> stops nurture & marks da-chot
+  // Completed with Flowable historic decision='tu-choi', chamSoc='co' (spoofed body decision/senderId ignored!)
+  histDecision = 'tu-choi'
+  const dqHen = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/viec/t-1/da-quyet',
+    headers: { authorization: 'Bearer x' },
+    payload: { chamSoc: 'co', decision: 'duyet', senderId: 'spoofed_victim', processInstanceId: 'pi-spoof' },
+  })
+  assert.equal(dqHen.statusCode, 200, dqHen.body)
+  assert.equal(dqHen.json().senderId, 'sandbox_claim_1')
+  assert.ok(nurtureCreated >= 1)
+  assert.equal(khachPatches[0]?.path, '/data/khach_tu_kenh?process_instance_id=eq.pi-1')
+  assert.equal(khachPatches[0]?.body.giai_doan, 'da-bao-gia')
+
+  // Completed with Flowable historic decision='duyet', chamSoc='khong' -> stops nurture & marks da-chot
+  histDecision = 'duyet'
   const dqChot = await app.inject({
     method: 'POST',
     url: '/api/truyen-thong/viec/t-1/da-quyet',
     headers: { authorization: 'Bearer x' },
-    payload: { decision: 'duyet', chamSoc: 'khong' },
+    payload: { chamSoc: 'khong' },
   })
   assert.equal(dqChot.statusCode, 200, dqChot.body)
   assert.ok(nurtureStopped >= 1)
-  assert.equal(khachPatches[1]?.giai_doan, 'da-chot')
+  assert.equal(khachPatches[1]?.path, '/data/khach_tu_kenh?process_instance_id=eq.pi-1')
+  assert.equal(khachPatches[1]?.body.giai_doan, 'da-chot')
 })
 
 test('Worker 60s: bỏ nhận người giữ im lặng quá hạn và báo qua GET /thong-bao; khi tắt mô-đun /thong-bao trả rỗng', async (t) => {
@@ -1140,4 +1192,375 @@ test('POST /viec/:id/gui: PSID số ở chế độ facebook gọi Graph API và
   })
   assert.equal(errRes.statusCode, 502, errRes.body)
   assert.doesNotMatch(errRes.body, /secret-tok/)
+})
+
+// ---------------- Review Fix Round 1 Tests (Findings 2–7) ----------------
+
+test('Finding 2: GET /hoi-thoai/:sid và POST /goi-y không fail-open khi Flowable lỗi 502; candidateUser được phép truy cập', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+  let flowableDown = true
+
+  const fakeGw = (async (_tok: string, path: string) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: 'tu-van-quan-1' }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh?sender_id=eq.s-other')) {
+      return [{ id: 'k-other', sender_id: 's-other', process_instance_id: 'pi-other' }]
+    }
+    if (path === '/workflow/runtime/process-instances/pi-other') {
+      if (flowableDown) throw new HttpError(502, 'Flowable unavailable')
+      return { id: 'pi-other' }
+    }
+    if (path === '/workflow/query/tasks') return { data: [{ id: 't-other', assignee: null }] }
+    if (path === '/workflow/runtime/tasks/t-other/identitylinks') {
+      return [{ type: 'candidate', group: 'tu-van-tuyen-sinh' }, { type: 'candidate', user: 'nv.lan' }]
+    }
+    if (path.startsWith('/data/hoi_thoai')) return [{ sender_id: 's-other', ho_ten: 'Khách Nhóm Khác', san_pham: 'IELTS' }]
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const consultant = user('nv.lan', ['nhan-vien', 'tu-van-quan-1'])
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => consultant,
+  })
+  t.after(() => app.close())
+
+  const detailFail = await app.inject({ method: 'GET', url: '/api/truyen-thong/hoi-thoai/s-other', headers: { authorization: 'Bearer x' } })
+  assert.equal(detailFail.statusCode, 502, detailFail.body)
+
+  const goiYFail = await app.inject({ method: 'POST', url: '/api/truyen-thong/hoi-thoai/s-other/goi-y', headers: { authorization: 'Bearer x' } })
+  assert.equal(goiYFail.statusCode, 502, goiYFail.body)
+
+  // Once Flowable recovers, candidateUser='nv.lan' is allowed on /goi-y
+  flowableDown = false
+  const goiYOk = await app.inject({ method: 'POST', url: '/api/truyen-thong/hoi-thoai/s-other/goi-y', headers: { authorization: 'Bearer x' } })
+  assert.equal(goiYOk.statusCode, 200, goiYOk.body)
+})
+
+test('Finding 3: Worker 60s bắt lỗi boNhan 404 ở việc đầu và vẫn bỏ nhận việc thứ hai + chạy bước kế tiếp', async () => {
+  xoaToanBoCacheGiu()
+  const now = Date.parse('2026-12-18T11:00:00Z')
+  const unclaimed: string[] = []
+  let nurtureProcessed = false
+
+  const gw: GwFn = async (_svc, path, opts) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien', phut_tu_tra_ve: 30 }]
+    }
+    if (path === '/workflow/query/tasks') {
+      return {
+        data: [
+          { id: 't-gone', processInstanceId: 'pi-1', processDefinitionId: 'ghi-danh-hoc-vien:2:d', assignee: 'nv.a', variables: [{ name: 'senderId', value: 's-1' }] },
+          { id: 't-ok', processInstanceId: 'pi-2', processDefinitionId: 'ghi-danh-hoc-vien:2:d', assignee: 'nv.b', variables: [{ name: 'senderId', value: 's-2' }] },
+        ],
+      }
+    }
+    if (path === '/workflow/runtime/tasks/t-gone' && opts?.method === 'POST') {
+      throw new HttpError(404, 'Task already completed')
+    }
+    if (path === '/workflow/runtime/tasks/t-ok' && opts?.method === 'POST') {
+      unclaimed.push('t-ok')
+      return null
+    }
+    if (path.includes('/identitylinks')) return [{ type: 'candidate', group: 'tu-van-quan-1' }]
+    if (path.startsWith('/data/hoi_thoai?sender_id=eq.s-1') || path.startsWith('/data/hoi_thoai?sender_id=eq.s-2')) {
+      return [{ sender_id: 's', khach_nhan_cuoi: '2026-12-18T10:15:00Z', nv_tra_loi_cuoi: '2026-12-18T10:00:00Z' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?trang_thai=eq.cho')) {
+      return [{ id: 'cs-1', sender_id: 's-nurture', buoc: 1, loai: 'messenger', noi_dung: 'Nhắc', gui_luc: '2026-12-18T10:55:00Z', trang_thai: 'cho' }]
+    }
+    if (path.startsWith('/data/cham_soc_buoc?id=eq.cs-1') && opts?.method === 'PATCH') {
+      nurtureProcessed = true
+      return []
+    }
+    return []
+  }
+
+  const alerts: Array<{ taskId: string; senderId: string; hoTen: string; nguoiCu: string; nhom: string[]; phut: number; luc: string }> = []
+  await chayWorkerKenhKhach(makeDeps({ gw, now: () => now }), alerts)
+  assert.deepEqual(unclaimed, ['t-ok'])
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0].taskId, 't-ok')
+  assert.equal(nurtureProcessed, true)
+})
+
+test('Finding 4: khách quay lại sau hồ sơ cũ đã đóng vẫn được ghi hàng chờ thử lại và xóa cờ [CHO_LAP_HO_SO] sau khi xử lý', async () => {
+  xoaToanBoCacheGiu()
+  const khachRows: KhachTuKenhRow[] = [
+    {
+      id: 'k-closed-old',
+      bai_id: null,
+      tuong_tac_id: null,
+      sender_id: 'sandbox_returning',
+      ho_ten: 'Khách Cũ',
+      sdt: '0901112222',
+      san_pham: 'IELTS',
+      nhu_cau: 'Học kỳ trước',
+      che_do: 'sandbox',
+      quy_trinh: 'ghi-danh-hoc-vien',
+      process_instance_id: 'pi-closed-old',
+      giai_doan: 'ngung',
+      nguoi_phu_trach: '',
+      chi_nhanh: 'Quận 1',
+      ghi_chu_nho: 'Hồ sơ cũ đã đóng',
+      tao_luc: '2026-12-10T00:00:00Z',
+    },
+  ]
+  let failStart = true
+  let startCount = 0
+
+  const gw: GwFn = async (_svc, path, opts) => {
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien' }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (opts?.method === 'POST') {
+        const rec = { id: `k-new-${khachRows.length + 1}`, tao_luc: '2026-12-18T10:00:00Z', ...(opts.body as Record<string, unknown>) } as unknown as KhachTuKenhRow
+        khachRows.unshift(rec)
+        return [rec]
+      }
+      if (opts?.method === 'PATCH') {
+        const idMatch = /id=eq\.([^&]+)/.exec(path)
+        const target = idMatch ? khachRows.find((r) => r.id === idMatch[1]) : khachRows[0]
+        if (target) Object.assign(target, opts.body)
+        return target ? [target] : []
+      }
+      if (path.includes('process_instance_id=not.is.null')) {
+        return khachRows.filter((r) => Boolean(r.process_instance_id))
+      }
+      if (path.includes('process_instance_id=is.null')) {
+        return khachRows.filter((r) => !r.process_instance_id && String(r.ghi_chu_nho ?? '').includes('[CHO_LAP_HO_SO]'))
+      }
+      return khachRows
+    }
+    if (path === '/workflow/runtime/process-instances/pi-closed-old') {
+      throw new HttpError(404, 'Ended')
+    }
+    if (path === '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true') {
+      return { data: [{ id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien' }] }
+    }
+    if (path === '/workflow/query/tasks') return { data: [] }
+    return []
+  }
+
+  const deps = makeDeps({
+    gw,
+    startRequest: async () => {
+      startCount++
+      if (failStart) throw new Error('Flowable down')
+      return { process_instance_id: 'pi-retried-returning' }
+    },
+  })
+
+  const r1 = await sauBot(deps, {
+    senderId: 'sandbox_returning',
+    hoTen: 'Khách Cũ',
+    tinNhan: 'Cho em gặp người tư vấn khóa mới',
+    sdt: '',
+    sanPham: 'TOEIC',
+    chiNhanh: 'Quận 1',
+    baiId: null,
+    biChan: false,
+    lyDoChan: '',
+    nguonKenh: 'sandbox-chat',
+  })
+  assert.deepEqual(r1, { hoSoMoi: false })
+  assert.equal(khachRows.length, 2, 'must insert a pending retry row even when previous closed case row exists')
+  assert.equal(khachRows[0].process_instance_id, null)
+  assert.match(String(khachRows[0].ghi_chu_nho), /\[CHO_LAP_HO_SO\]/)
+
+  // Worker succeeds and clears [CHO_LAP_HO_SO]
+  failStart = false
+  await chayWorkerKenhKhach(deps)
+  assert.equal(startCount, 2)
+  assert.equal(khachRows[0].process_instance_id, 'pi-retried-returning')
+  assert.doesNotMatch(String(khachRows[0].ghi_chu_nho), /\[CHO_LAP_HO_SO\]/)
+
+  // Second worker tick does NOT re-trigger
+  await chayWorkerKenhKhach(deps)
+  assert.equal(startCount, 2)
+})
+
+test('Finding 5: docNhomTuVan không cache kết quả lỗi tạm thời của Flowable', async () => {
+  xoaCacheNhomTuVan()
+  const bpmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'utf8')
+  const dmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.chia-khach.dmn', 'utf8')
+  let failOnce = true
+
+  const gw: GwFn = async (_svc, path) => {
+    if (path === '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true') {
+      if (failOnce) {
+        failOnce = false
+        throw new HttpError(502, 'Temporary Flowable outage')
+      }
+      return { data: [{ id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien' }] }
+    }
+    if (path.endsWith('/resourcedata')) return bpmn
+    if (path.startsWith('/workflow-dmn/dmn-repository/decisions')) {
+      return { data: [{ deploymentId: 'd1', resourceName: 'ghi-danh-hoc-vien.chia-khach.dmn' }] }
+    }
+    if (path.startsWith('/workflow-dmn/dmn-repository/deployments/d1/resourcedata/')) return dmn
+    return []
+  }
+
+  const cfg = { ...DEFAULT_CAU_HINH, quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: '' }
+  const first = await docNhomTuVan({ gw, log: NOOP_LOG, now: () => 1_000 }, 'svc', cfg)
+  assert.equal(first.size, 0)
+
+  const second = await docNhomTuVan({ gw, log: NOOP_LOG, now: () => 2_000 }, 'svc', cfg)
+  assert.deepEqual([...second].sort(), ['tu-van-quan-1', 'tu-van-tuyen-sinh'])
+})
+
+test('Finding 6: POST /dong-bo, PATCH /theo-sender/:sid/bot, POST /phan-hoi-thu-cong tuân thủ bat_kenh_khach và quyền 4.8', async (t) => {
+  xoaToanBoCacheGiu()
+  let batKenh = false
+  let hasOpenCase = true
+  let openAssignee: string | null = null
+
+  const fakeGw = (async (_tok: string, path: string) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: batKenh, quy_trinh_khach: 'ghi-danh-hoc-vien' }]
+    }
+    if (path.startsWith('/data/bai_truyen_thong?id=eq.22222222-3333-4444-5555-666666666666')) {
+      return [{ id: '22222222-3333-4444-5555-666666666666', che_do: 'sandbox', san_pham_snapshot: [] }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh?sender_id=eq.s-open')) {
+      return hasOpenCase ? [{ id: 'k-open', sender_id: 's-open', process_instance_id: 'pi-open' }] : []
+    }
+    if (path === '/workflow/runtime/process-instances/pi-open') return { id: 'pi-open' }
+    if (path === '/workflow/query/tasks') return { data: [{ id: 't-open', assignee: openAssignee }] }
+    if (path === '/workflow/runtime/tasks/t-open/identitylinks') return [{ type: 'candidate', group: 'tu-van-tuyen-sinh' }]
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  let current = user('nv.q1', ['nhan-vien', 'tu-van-quan-1'])
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => current,
+  })
+  t.after(() => app.close())
+
+  // Module OFF -> 403 on all 3 routes
+  assert.equal((await app.inject({ method: 'POST', url: '/api/truyen-thong/dong-bo', headers: { authorization: 'Bearer x' } })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'PATCH', url: '/api/truyen-thong/khach/theo-sender/s-open/bot', headers: { authorization: 'Bearer x' }, payload: { botTamDung: true },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/bai/22222222-3333-4444-5555-666666666666/phan-hoi-thu-cong',
+    headers: { authorization: 'Bearer x' }, payload: { loai: 'messenger', senderId: 's-open', noiDung: 'Chào', tamDungBot: true },
+  })).statusCode, 403)
+
+  // Module ON: other group blocked (403) on open case
+  batKenh = true
+  assert.equal((await app.inject({
+    method: 'PATCH', url: '/api/truyen-thong/khach/theo-sender/s-open/bot', headers: { authorization: 'Bearer x' }, payload: { botTamDung: true },
+  })).statusCode, 403)
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/bai/22222222-3333-4444-5555-666666666666/phan-hoi-thu-cong',
+    headers: { authorization: 'Bearer x' }, payload: { loai: 'messenger', senderId: 's-open', noiDung: 'Chào', tamDungBot: true },
+  })).statusCode, 403)
+
+  // Same group calling phan-hoi-thu-cong with tamDungBot: false on unassigned open case -> 403 (must claim first)
+  current = user('nv.ts', ['nhan-vien', 'tu-van-tuyen-sinh'])
+  assert.equal((await app.inject({
+    method: 'POST', url: '/api/truyen-thong/bai/22222222-3333-4444-5555-666666666666/phan-hoi-thu-cong',
+    headers: { authorization: 'Bearer x' }, payload: { loai: 'messenger', senderId: 's-open', noiDung: 'Chào', tamDungBot: false },
+  })).statusCode, 403)
+})
+
+test('Finding 7: POST /hoi-thoai/:sid/nhan và /giao chờ poll khi ai-screen chưa tạo task ngay lập tức', async (t) => {
+  xoaToanBoCacheGiu()
+  xoaCacheNhomTuVan()
+  const bpmn = readFileSync('goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'utf8')
+  const khachRows: KhachTuKenhRow[] = []
+  let queryCount = 0
+  let claimedTo: string | null = null
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: true, quy_trinh_khach: 'ghi-danh-hoc-vien', nhom_tiep_khach: 'tu-van-quan-1' }]
+    }
+    if (path.startsWith('/data/hoi_thoai')) return [{ sender_id: 'sandbox_async_1', ho_ten: 'Khách Async' }]
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      if (opts?.method === 'POST') {
+        const rec = { id: 'k-async-1', tao_luc: '2026-12-18T10:00:00Z', ...(opts.body as Record<string, unknown>) } as unknown as KhachTuKenhRow
+        khachRows.unshift(rec)
+        return [rec]
+      }
+      if (path.includes('process_instance_id=not.is.null')) return khachRows.filter((r) => Boolean(r.process_instance_id))
+      return khachRows
+    }
+    if (path === '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true') {
+      return { data: [{ id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien' }] }
+    }
+    if (path === '/workflow/repository/process-definitions/ghi-danh-hoc-vien%3A2%3Adef2/resourcedata') return bpmn
+    if (path === '/workflow/repository/process-definitions/ghi-danh-hoc-vien%3A2%3Adef2') {
+      return { id: 'ghi-danh-hoc-vien:2:def2', key: 'ghi-danh-hoc-vien', name: 'Ghi danh' }
+    }
+    if (path.startsWith('/workflow/form/form-data?processDefinitionId=')) {
+      return {
+        formProperties: [
+          { id: 'title', name: 'Tiêu đề', type: 'string', writable: true, required: true },
+          { id: 'hoTenKhach', name: 'Họ tên', type: 'string', writable: true, required: true },
+          { id: 'sdt', name: 'SĐT', type: 'string', writable: true, required: false },
+          { id: 'sanPham', name: 'Sản phẩm', type: 'string', writable: true, required: true },
+          { id: 'chiNhanh', name: 'Chi nhánh', type: 'string', writable: true, required: true },
+          { id: 'nhuCau', name: 'Nhu cầu', type: 'string', writable: true, required: false },
+          { id: 'nguonKenh', name: 'Nguồn', type: 'string', writable: true, required: false },
+          { id: 'senderId', name: 'Mã khách', type: 'string', writable: true, required: false },
+          { id: 'lyDoCanNguoi', name: 'Lý do', type: 'string', writable: true, required: false },
+          { id: 'baiId', name: 'Bài', type: 'string', writable: true, required: false },
+        ],
+      }
+    }
+    if (path === '/workflow/runtime/process-instances' && opts?.method === 'POST') return { id: 'pi-async-1' }
+    if (path === '/data/requests' && opts?.method === 'POST') return [opts.body]
+    if (path === '/workflow/runtime/process-instances/pi-async-1') return { id: 'pi-async-1' }
+    if (path === '/workflow/query/tasks') {
+      queryCount++
+      // Initial docTaskMo (1) + poll #1 (2) return empty; poll #2 (3) returns the task after ai-screen finishes!
+      if (queryCount < 3) return { data: [] }
+      return { data: [{ id: 't-async-1', assignee: claimedTo }] }
+    }
+    if (path === '/workflow/runtime/tasks/t-async-1/identitylinks') return [{ type: 'candidate', group: 'tu-van-quan-1' }]
+    if (path === '/workflow/runtime/tasks/t-async-1') {
+      if (opts?.method === 'POST') {
+        claimedTo = (opts.body as { assignee: string | null }).assignee
+        return null
+      }
+      return { id: 't-async-1', assignee: claimedTo }
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('nv.lan', ['nhan-vien', 'tu-van-quan-1'], 'Lan'),
+    kenhKhachPollDelayMs: 0,
+  })
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/hoi-thoai/sandbox_async_1/nhan',
+    headers: { authorization: 'Bearer x' },
+  })
+  assert.equal(res.statusCode, 200, res.body)
+  assert.equal(res.json().taskId, 't-async-1')
+  assert.equal(claimedTo, 'nv.lan')
+  assert.ok(queryCount >= 3)
 })
