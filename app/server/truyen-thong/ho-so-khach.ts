@@ -173,6 +173,19 @@ type CacheGiuEntry = {
 }
 
 const cacheGiu = new Map<string, CacheGiuEntry>()
+let cacheEpoch = 0
+const damBaoQueue = new Map<string, Promise<unknown>>()
+
+function serialSender<T>(senderId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = damBaoQueue.get(senderId) ?? Promise.resolve()
+  const run = prev.then(fn)
+  const tail = run.catch(() => undefined)
+  damBaoQueue.set(senderId, tail)
+  void tail.then(() => {
+    if (damBaoQueue.get(senderId) === tail) damBaoQueue.delete(senderId)
+  })
+  return run
+}
 
 function statusOf(err: unknown): number {
   const up = upstreamStatusOf(err)
@@ -270,139 +283,152 @@ export async function damBaoHoSo(
   const sid = input.senderId.trim()
   if (!sid) throw new HttpError(400, 'Thiếu mã khách hàng (senderId)')
 
-  const existing = await timHoSoMoChiTiet(deps.gw, deps.svc, sid)
-  if (existing) {
-    const sdtMoi = input.sdt.trim()
-    const ghiChuMoi = gopGhiChu(existing.row.ghi_chu_nho, input.lyDo.moTa)
-    const patch: Record<string, unknown> = {
-      lan_tuong_tac_cuoi: new Date().toISOString(),
+  return serialSender(sid, async () => {
+    const lyDoCanNguoi = input.lyDo.moTa.trim().slice(0, 500)
+
+    const existing = await timHoSoMoChiTiet(deps.gw, deps.svc, sid)
+    if (existing) {
+      const sdtMoi = input.sdt.trim()
+      const ghiChuMoi = gopGhiChu(existing.row.ghi_chu_nho, lyDoCanNguoi)
+      const patch: Record<string, unknown> = {
+        lan_tuong_tac_cuoi: new Date().toISOString(),
+      }
+      if (sdtMoi) patch.sdt = sdtMoi
+      if (ghiChuMoi) patch.ghi_chu_nho = ghiChuMoi
+      if (existing.hoSo.khachId) {
+        await deps.gw(deps.svc, `/data/khach_tu_kenh?id=eq.${enc(existing.hoSo.khachId)}`, {
+          method: 'PATCH',
+          prefer: 'return=representation',
+          body: patch,
+        })
+      }
+      xoaCacheGiu(sid)
+      return { hoSo: existing.hoSo, moi: false }
     }
-    if (sdtMoi) patch.sdt = sdtMoi
-    if (ghiChuMoi) patch.ghi_chu_nho = ghiChuMoi
-    if (existing.hoSo.khachId) {
-      await deps.gw(deps.svc, `/data/khach_tu_kenh?id=eq.${enc(existing.hoSo.khachId)}`, {
+
+    const def = await timDinhNghiaMoiNhat(deps.gw, deps.svc, deps.cauHinh.quy_trinh_khach)
+    if (!def) {
+      throw new HttpError(422, `Chưa triển khai quy trình nhận khách "${deps.cauHinh.quy_trinh_khach}"`)
+    }
+
+    // Look up the single latest row by tao_luc DESC BEFORE startRequest so we:
+    // 1. Preserve stored customer details when input is sparse (e.g., manual claim / "cho gặp người").
+    // 2. Only reuse a prospect row (process_instance_id == null) if it IS the latest row,
+    //    never patching an older prospect behind a newer closed case (which would hide the new open case).
+    const latestRows = await deps.gw(
+      deps.svc,
+      `/data/khach_tu_kenh?sender_id=eq.${enc(sid)}&order=tao_luc.desc&limit=1`,
+    ) as KhachTuKenhRow[] | null
+    const latestRow = Array.isArray(latestRows) ? latestRows[0] ?? null : null
+    const prospect = latestRow && !latestRow.process_instance_id?.trim() ? latestRow : null
+
+    const hoTenKhach = input.hoTen.trim() || latestRow?.ho_ten?.trim() || 'Khách từ Facebook'
+    const sanPham = input.sanPham.trim() || latestRow?.san_pham?.trim() || 'Chưa rõ'
+    const chiNhanh = input.chiNhanh.trim() || latestRow?.chi_nhanh?.trim() || 'Chưa rõ'
+    const sdt = input.sdt.trim() || latestRow?.sdt?.trim() || ''
+    const nhuCau = input.nhuCau.trim() || latestRow?.nhu_cau?.trim() || ''
+    const nguonKenh = input.nguonKenh.trim() || 'messenger'
+    const baiIdClean = input.baiId?.trim() || latestRow?.bai_id?.trim() || null
+    const title = `Khách ${hoTenKhach}${sdt ? ` (${sdt})` : ''} - ${sanPham}`.slice(0, 120)
+
+    const started = await deps.startRequest(
+      deps.svc,
+      TRO_LY,
+      def.id,
+      {
+        title,
+        hoTenKhach,
+        sdt,
+        sanPham,
+        chiNhanh,
+        nhuCau,
+        nguonKenh,
+        senderId: sid,
+        lyDoCanNguoi,
+        baiId: baiIdClean ?? '',
+      },
+      deps.log as FastifyBaseLogger,
+    )
+    const processInstanceId = started.process_instance_id
+
+    const nowIso = new Date().toISOString()
+    const quyTrinh = def.key || deps.cauHinh.quy_trinh_khach
+
+    let khachId = ''
+    if (prospect?.id) {
+      const patched = await deps.gw(deps.svc, `/data/khach_tu_kenh?id=eq.${enc(prospect.id)}`, {
         method: 'PATCH',
         prefer: 'return=representation',
-        body: patch,
-      })
+        body: {
+          ho_ten: hoTenKhach,
+          ...(sdt ? { sdt } : {}),
+          ...(baiIdClean ? { bai_id: baiIdClean } : {}),
+          san_pham: sanPham,
+          chi_nhanh: chiNhanh,
+          nhu_cau: nhuCau,
+          quy_trinh: quyTrinh,
+          process_instance_id: processInstanceId,
+          giai_doan: 'da-mo-ho-so',
+          nguoi_phu_trach: '',
+          ghi_chu_nho: gopGhiChu(prospect.ghi_chu_nho, lyDoCanNguoi),
+          lan_tuong_tac_cuoi: nowIso,
+          tao_luc: nowIso,
+        },
+      }) as KhachTuKenhRow[] | null
+      khachId = Array.isArray(patched) ? (patched[0]?.id ?? prospect.id) : prospect.id
+    } else {
+      const cheDo: CheDoKenh = laSenderThat(sid) && deps.cauHinh.che_do === 'facebook' ? 'facebook' : 'sandbox'
+      const created = await deps.gw(deps.svc, '/data/khach_tu_kenh', {
+        method: 'POST',
+        prefer: 'return=representation',
+        body: {
+          bai_id: baiIdClean,
+          sender_id: sid,
+          ho_ten: hoTenKhach,
+          sdt,
+          san_pham: sanPham,
+          chi_nhanh: chiNhanh,
+          nhu_cau: nhuCau,
+          che_do: cheDo,
+          quy_trinh: quyTrinh,
+          process_instance_id: processInstanceId,
+          giai_doan: 'da-mo-ho-so',
+          nguoi_phu_trach: '',
+          ghi_chu_nho: lyDoCanNguoi,
+          lan_tuong_tac_cuoi: nowIso,
+        },
+      }) as KhachTuKenhRow[] | null
+      khachId = Array.isArray(created) ? (created[0]?.id ?? '') : ''
     }
+
     xoaCacheGiu(sid)
-    return { hoSo: existing.hoSo, moi: false }
-  }
 
-  const def = await timDinhNghiaMoiNhat(deps.gw, deps.svc, deps.cauHinh.quy_trinh_khach)
-  if (!def) {
-    throw new HttpError(422, `Chưa triển khai quy trình nhận khách "${deps.cauHinh.quy_trinh_khach}"`)
-  }
+    const taskInfo = await docTaskMo(deps.gw, deps.svc, processInstanceId).catch((err) => {
+      deps.log.warn({ err, processInstanceId, senderId: sid }, 'ho-so-khach: failed to read initial task after case creation')
+      return { taskId: null, nguoiGiu: '', nhom: [] as string[] }
+    })
 
-  const hoTenKhach = input.hoTen.trim() || 'Khách từ Facebook'
-  const sanPham = input.sanPham.trim() || 'Chưa rõ'
-  const chiNhanh = input.chiNhanh.trim() || 'Chưa rõ'
-  const sdt = input.sdt.trim()
-  const nhuCau = input.nhuCau.trim()
-  const nguonKenh = input.nguonKenh.trim() || 'messenger'
-  const baiIdClean = input.baiId?.trim() || null
-  const title = `Khách ${hoTenKhach}${sdt ? ` (${sdt})` : ''} - ${sanPham}`.slice(0, 120)
-
-  const started = await deps.startRequest(
-    deps.svc,
-    TRO_LY,
-    def.id,
-    {
-      title,
-      hoTenKhach,
-      sdt,
-      sanPham,
-      chiNhanh,
-      nhuCau,
-      nguonKenh,
-      senderId: sid,
-      lyDoCanNguoi: input.lyDo.moTa,
-      baiId: baiIdClean ?? '',
-    },
-    deps.log as FastifyBaseLogger,
-  )
-  const processInstanceId = started.process_instance_id
-
-  const nowIso = new Date().toISOString()
-  const quyTrinh = def.key || deps.cauHinh.quy_trinh_khach
-  const prospects = await deps.gw(
-    deps.svc,
-    `/data/khach_tu_kenh?sender_id=eq.${enc(sid)}&process_instance_id=is.null&order=tao_luc.desc&limit=1`,
-  ) as KhachTuKenhRow[] | null
-  const prospect = Array.isArray(prospects) ? prospects[0] ?? null : null
-
-  let khachId = ''
-  if (prospect?.id) {
-    const patched = await deps.gw(deps.svc, `/data/khach_tu_kenh?id=eq.${enc(prospect.id)}`, {
-      method: 'PATCH',
-      prefer: 'return=representation',
-      body: {
-        ho_ten: hoTenKhach,
-        ...(sdt ? { sdt } : {}),
-        ...(baiIdClean ? { bai_id: baiIdClean } : {}),
-        san_pham: sanPham,
-        chi_nhanh: chiNhanh,
-        nhu_cau: nhuCau,
-        quy_trinh: quyTrinh,
-        process_instance_id: processInstanceId,
-        giai_doan: 'da-mo-ho-so',
-        nguoi_phu_trach: '',
-        ghi_chu_nho: gopGhiChu(prospect.ghi_chu_nho, input.lyDo.moTa),
-        lan_tuong_tac_cuoi: nowIso,
+    return {
+      moi: true,
+      hoSo: {
+        processInstanceId,
+        taskId: taskInfo.taskId,
+        nguoiGiu: taskInfo.nguoiGiu,
+        nhom: taskInfo.nhom,
+        khachId,
       },
-    }) as KhachTuKenhRow[] | null
-    khachId = Array.isArray(patched) ? (patched[0]?.id ?? prospect.id) : prospect.id
-  } else {
-    const cheDo: CheDoKenh = laSenderThat(sid) && deps.cauHinh.che_do === 'facebook' ? 'facebook' : 'sandbox'
-    const created = await deps.gw(deps.svc, '/data/khach_tu_kenh', {
-      method: 'POST',
-      prefer: 'return=representation',
-      body: {
-        bai_id: baiIdClean,
-        sender_id: sid,
-        ho_ten: hoTenKhach,
-        sdt,
-        san_pham: sanPham,
-        chi_nhanh: chiNhanh,
-        nhu_cau: nhuCau,
-        che_do: cheDo,
-        quy_trinh: quyTrinh,
-        process_instance_id: processInstanceId,
-        giai_doan: 'da-mo-ho-so',
-        nguoi_phu_trach: '',
-        ghi_chu_nho: input.lyDo.moTa.trim().slice(0, 500),
-        lan_tuong_tac_cuoi: nowIso,
-      },
-    }) as KhachTuKenhRow[] | null
-    khachId = Array.isArray(created) ? (created[0]?.id ?? '') : ''
-  }
-
-  xoaCacheGiu(sid)
-
-  const taskInfo = await docTaskMo(deps.gw, deps.svc, processInstanceId).catch((err) => {
-    deps.log.warn({ err, processInstanceId, senderId: sid }, 'ho-so-khach: failed to read initial task after case creation')
-    return { taskId: null, nguoiGiu: '', nhom: [] as string[] }
+    }
   })
-
-  return {
-    moi: true,
-    hoSo: {
-      processInstanceId,
-      taskId: taskInfo.taskId,
-      nguoiGiu: taskInfo.nguoiGiu,
-      nhom: taskInfo.nhom,
-      khachId,
-    },
-  }
 }
 
 export function xoaCacheGiu(senderId: string): void {
+  cacheEpoch++
   const key = senderId.trim()
   if (key) cacheGiu.delete(key)
 }
 
 export function xoaToanBoCacheGiu(): void {
+  cacheEpoch++
   cacheGiu.clear()
 }
 
@@ -421,21 +447,24 @@ export async function nguoiGiu(
     return { ...hit.value }
   }
 
+  const epoch = cacheEpoch
   try {
     const hoSo = await timHoSoMo(gw, svc, key)
     const value = hoSo
       ? { coHoSoMo: true, nguoiGiu: hoSo.nguoiGiu }
       : { coHoSoMo: false, nguoiGiu: '' }
-    if (cacheGiu.size >= MAX_CACHE_GIU && !cacheGiu.has(key)) {
-      for (const [k, entry] of cacheGiu) {
-        if (entry.expiresAt <= now) cacheGiu.delete(k)
+    if (cacheEpoch === epoch) {
+      if (cacheGiu.size >= MAX_CACHE_GIU && !cacheGiu.has(key)) {
+        for (const [k, entry] of cacheGiu) {
+          if (entry.expiresAt <= now) cacheGiu.delete(k)
+        }
+        if (cacheGiu.size >= MAX_CACHE_GIU) {
+          const oldest = cacheGiu.keys().next().value
+          if (oldest !== undefined) cacheGiu.delete(oldest)
+        }
       }
-      if (cacheGiu.size >= MAX_CACHE_GIU) {
-        const oldest = cacheGiu.keys().next().value
-        if (oldest !== undefined) cacheGiu.delete(oldest)
-      }
+      cacheGiu.set(key, { value, expiresAt: now + CACHE_GIU_TTL_MS })
     }
-    cacheGiu.set(key, { value, expiresAt: now + CACHE_GIU_TTL_MS })
     return { ...value }
   } catch (err) {
     opts?.log?.warn({ err, senderId: key }, 'ho-so-khach: failed to look up holder, failing closed')

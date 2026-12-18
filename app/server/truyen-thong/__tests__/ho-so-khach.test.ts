@@ -624,7 +624,7 @@ test('damBaoHoSo: có dòng khách tiềm năng chưa có process_instance_id th
     {
       '/data/khach_tu_kenh': (path, opts) => {
         if (opts?.method === 'PATCH') return [{ id: 'k-prospect', process_instance_id: 'pi-2' }]
-        if (path.includes('process_instance_id=is.null')) {
+        if (!path.includes('process_instance_id=not.is.null')) {
           return [{ id: 'k-prospect', sender_id: '26184736251234', process_instance_id: null, ghi_chu_nho: 'Hỏi học phí' }]
         }
         return []
@@ -954,4 +954,321 @@ test('nhanViec: ném lại lỗi không phải 409 và xóa cache người giữ
   assert.deepEqual(await nguoiGiu(gw, 'svc', 's-claim', { now: 21_000 }), { coHoSoMo: true, nguoiGiu: 'nv.minh' })
 
   await assert.rejects(() => nhanViec(gw, 'svc', 't-500', 'nv.minh'), /Flowable internal error/)
+})
+
+test('damBaoHoSo: không tái sử dụng dòng prospect cũ hơn hồ sơ đã đóng để timHoSoMo luôn thấy hồ sơ mới', async () => {
+  xoaToanBoCacheGiu()
+  type Row = {
+    id: string
+    sender_id: string
+    ho_ten: string
+    sdt: string
+    san_pham: string
+    chi_nhanh: string
+    nhu_cau: string
+    process_instance_id: string | null
+    ghi_chu_nho: string
+    tao_luc: string
+  }
+  const rows: Row[] = [
+    {
+      id: 'k-old-prospect',
+      sender_id: 's-order',
+      ho_ten: 'Khách Cũ',
+      sdt: '',
+      san_pham: 'IELTS 5.0',
+      chi_nhanh: 'Quận 1',
+      nhu_cau: 'Hỏi giá',
+      process_instance_id: null,
+      ghi_chu_nho: 'Hỏi lần đầu',
+      tao_luc: '2026-12-18T08:00:00.000Z',
+    },
+    {
+      id: 'k-closed-newer',
+      sender_id: 's-order',
+      ho_ten: 'Khách Cũ',
+      sdt: '0909111222',
+      san_pham: 'IELTS 6.5',
+      chi_nhanh: 'Quận 1',
+      nhu_cau: 'Đăng ký',
+      process_instance_id: 'p-old',
+      ghi_chu_nho: 'Đã xong',
+      tao_luc: '2026-12-18T09:00:00.000Z',
+    },
+  ]
+  const livePids = new Set<string>()
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': (path, opts) => {
+        if (opts?.method === 'POST') {
+          const b = opts.body as Record<string, unknown>
+          const created: Row = {
+            id: `k-new-${rows.length + 1}`,
+            sender_id: String(b.sender_id ?? ''),
+            ho_ten: String(b.ho_ten ?? ''),
+            sdt: String(b.sdt ?? ''),
+            san_pham: String(b.san_pham ?? ''),
+            chi_nhanh: String(b.chi_nhanh ?? ''),
+            nhu_cau: String(b.nhu_cau ?? ''),
+            process_instance_id: (b.process_instance_id as string | null) ?? null,
+            ghi_chu_nho: String(b.ghi_chu_nho ?? ''),
+            tao_luc: '2026-12-18T10:00:00.000Z',
+          }
+          rows.push(created)
+          return [created]
+        }
+        if (opts?.method === 'PATCH') {
+          const idMatch = /id=eq\.([^&]+)/.exec(path)
+          const id = idMatch ? decodeURIComponent(idMatch[1]) : ''
+          const target = rows.find((r) => r.id === id)
+          if (target) Object.assign(target, opts.body as Record<string, unknown>)
+          return target ? [target] : []
+        }
+        let filtered = rows.filter((r) => r.sender_id === 's-order')
+        if (path.includes('process_instance_id=not.is.null')) {
+          filtered = filtered.filter((r) => r.process_instance_id !== null)
+        } else if (path.includes('process_instance_id=is.null')) {
+          filtered = filtered.filter((r) => r.process_instance_id === null)
+        }
+        filtered.sort((a, b) => b.tao_luc.localeCompare(a.tao_luc))
+        return filtered.slice(0, 1)
+      },
+      '/workflow/runtime/process-instances/': (path) => {
+        const pid = path.split('/').pop() ?? ''
+        if (!livePids.has(pid)) throw new HttpError(404, 'Process ended')
+        return { id: pid }
+      },
+      '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+        data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+      },
+      '/workflow/query/tasks': (_p, opts) => {
+        const pid = (opts?.body as { processInstanceId?: string })?.processInstanceId
+        return { data: pid && livePids.has(pid) ? [{ id: `t-${pid}`, assignee: null }] : [] }
+      },
+      '/workflow/runtime/tasks/': [{ type: 'candidate', group: 'tu-van-quan-1' }],
+    },
+    calls,
+  )
+
+  const res = await damBaoHoSo(
+    makeDeps({
+      gw,
+      startRequest: async () => {
+        livePids.add('p-new')
+        return { process_instance_id: 'p-new' }
+      },
+    }),
+    {
+      senderId: 's-order',
+      hoTen: '',
+      sdt: '',
+      sanPham: '',
+      chiNhanh: '',
+      nhuCau: 'Hỏi khóa nâng cao',
+      nguonKenh: 'messenger',
+      baiId: null,
+      lyDo: { lyDo: 'can-nguoi', moTa: 'Khách xin gặp người tư vấn' },
+    },
+  )
+
+  assert.equal(res.moi, true)
+  assert.equal(res.hoSo.processInstanceId, 'p-new')
+  // Must NOT have patched the older T1 prospect row (leaving T1 < T2)
+  assert.equal(rows.find((r) => r.id === 'k-old-prospect')?.process_instance_id, null)
+  // timHoSoMo MUST see the newly opened case
+  const open = await timHoSoMo(gw, 'svc', 's-order')
+  assert.ok(open, 'timHoSoMo must find the newly opened case')
+  assert.equal(open.processInstanceId, 'p-new')
+  assert.equal(open.taskId, 't-p-new')
+})
+
+test('damBaoHoSo: đầu vào thưa giữ nguyên thông tin thật từ dòng prospect gần nhất và cắt gọn lyDoCanNguoi', async () => {
+  xoaToanBoCacheGiu()
+  const startValuesList: Array<Record<string, unknown>> = []
+  const calls: Array<{ method: string; path: string; body?: unknown }> = []
+  const prospect = {
+    id: 'k-real',
+    sender_id: 's-sparse',
+    ho_ten: 'Nguyễn Thu Hà',
+    sdt: '0988777666',
+    san_pham: 'IELTS 7.0',
+    chi_nhanh: 'Quận 1',
+    nhu_cau: 'Cần lớp cuối tuần',
+    bai_id: '22222222-2222-2222-2222-222222222222',
+    process_instance_id: null as string | null,
+    ghi_chu_nho: 'Quan tâm IELTS 7.0',
+    tao_luc: '2026-12-18T09:30:00.000Z',
+  }
+
+  const gw = fakeGw(
+    {
+      '/data/khach_tu_kenh': (path, opts) => {
+        if (opts?.method === 'PATCH') {
+          Object.assign(prospect, opts.body as Record<string, unknown>)
+          return [prospect]
+        }
+        if (path.includes('process_instance_id=not.is.null')) {
+          return prospect.process_instance_id ? [prospect] : []
+        }
+        return [prospect]
+      },
+      '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+        data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+      },
+      '/workflow/query/tasks': { data: [{ id: 't-sparse', assignee: null }] },
+      '/workflow/runtime/tasks/t-sparse/identitylinks': [{ type: 'candidate', group: 'tu-van-quan-1' }],
+    },
+    calls,
+  )
+
+  const longReason = `   ${'Lý do dài '.repeat(70)}   `
+  const res = await damBaoHoSo(
+    makeDeps({
+      gw,
+      startRequest: async (_s, _u, _d, values) => {
+        startValuesList.push(values as Record<string, unknown>)
+        return { process_instance_id: 'pi-sparse' }
+      },
+    }),
+    {
+      senderId: 's-sparse',
+      hoTen: '  ',
+      sdt: '',
+      sanPham: '',
+      chiNhanh: ' ',
+      nhuCau: '',
+      nguonKenh: 'messenger',
+      baiId: null,
+      lyDo: { lyDo: 'nhan-vien-nhan', moTa: longReason },
+    },
+  )
+
+  assert.equal(res.moi, true)
+  assert.equal(res.hoSo.khachId, 'k-real')
+  assert.equal(startValuesList.length, 1)
+  const vals = startValuesList[0]
+  assert.equal(vals.hoTenKhach, 'Nguyễn Thu Hà')
+  assert.equal(vals.sdt, '0988777666')
+  assert.equal(vals.sanPham, 'IELTS 7.0')
+  assert.equal(vals.chiNhanh, 'Quận 1')
+  assert.equal(vals.nhuCau, 'Cần lớp cuối tuần')
+  assert.equal(vals.baiId, '22222222-2222-2222-2222-222222222222')
+  assert.equal(vals.title, 'Khách Nguyễn Thu Hà (0988777666) - IELTS 7.0')
+  assert.equal(String(vals.lyDoCanNguoi), longReason.trim().slice(0, 500))
+
+  // Stored prospect row preserved real data (no placeholder overwrite)
+  assert.equal(prospect.ho_ten, 'Nguyễn Thu Hà')
+  assert.equal(prospect.sdt, '0988777666')
+  assert.equal(prospect.san_pham, 'IELTS 7.0')
+  assert.equal(prospect.chi_nhanh, 'Quận 1')
+  assert.equal(prospect.nhu_cau, 'Cần lớp cuối tuần')
+  assert.equal(prospect.process_instance_id, 'pi-sparse')
+})
+
+test('nguoiGiu: xoaCacheGiu xảy ra khi truy vấn đang bay không ghi đè giá trị cũ vào cache', async () => {
+  xoaToanBoCacheGiu()
+  let assignee: string | null = null
+  let queryCount = 0
+  let releaseFirst!: () => void
+  const firstInFlight = new Promise<void>((resolve) => {
+    releaseFirst = resolve
+  })
+  let markEntered!: () => void
+  const entered = new Promise<void>((resolve) => {
+    markEntered = resolve
+  })
+
+  const gw = fakeGw({
+    '/data/khach_tu_kenh': async () => {
+      queryCount++
+      if (queryCount === 1) {
+        markEntered()
+        await firstInFlight
+      }
+      return [{ id: 'k1', sender_id: 's-race', process_instance_id: 'p1' }]
+    },
+    '/workflow/runtime/process-instances/p1': { id: 'p1' },
+    '/workflow/query/tasks': () => ({ data: [{ id: 't1', assignee: queryCount === 1 ? null : assignee }] }),
+    '/workflow/runtime/tasks/t1/identitylinks': [],
+  })
+
+  const p1 = nguoiGiu(gw, 'svc', 's-race', { now: 1_000 })
+  await entered
+  // State changes and cache is invalidated while p1 is still in-flight
+  assignee = 'nv.moi'
+  xoaCacheGiu('s-race')
+  releaseFirst()
+
+  const r1 = await p1
+  assert.deepEqual(r1, { coHoSoMo: true, nguoiGiu: '' })
+  // Next call within 30s must NOT see stale cached '' — it must re-query and return 'nv.moi'
+  const r2 = await nguoiGiu(gw, 'svc', 's-race', { now: 2_000 })
+  assert.deepEqual(r2, { coHoSoMo: true, nguoiGiu: 'nv.moi' })
+  assert.equal(queryCount, 2)
+})
+
+test('damBaoHoSo: hai yêu cầu đồng thời cùng senderId chỉ startRequest đúng một lần', async () => {
+  xoaToanBoCacheGiu()
+  const rows: Array<Record<string, unknown>> = []
+  let startCount = 0
+
+  const gw = fakeGw({
+    '/data/khach_tu_kenh': (path, opts) => {
+      if (opts?.method === 'POST') {
+        const row = { id: `k-${rows.length + 1}`, ...(opts.body as Record<string, unknown>), tao_luc: new Date().toISOString() }
+        rows.push(row)
+        return [row]
+      }
+      if (opts?.method === 'PATCH') {
+        const idMatch = /id=eq\.([^&]+)/.exec(path)
+        const id = idMatch ? decodeURIComponent(idMatch[1]) : ''
+        const found = rows.find((r) => r.id === id)
+        if (found) Object.assign(found, opts.body as Record<string, unknown>)
+        return found ? [found] : []
+      }
+      if (path.includes('process_instance_id=not.is.null')) {
+        return rows.filter((r) => r.process_instance_id != null).slice(-1)
+      }
+      return rows.slice(-1)
+    },
+    '/workflow/runtime/process-instances/': { id: 'pi-once' },
+    '/workflow/repository/process-definitions?key=ghi-danh-hoc-vien&latest=true': {
+      data: [{ id: 'ghi-danh-hoc-vien:3:def-3', key: 'ghi-danh-hoc-vien' }],
+    },
+    '/workflow/query/tasks': { data: [{ id: 't-once', assignee: null }] },
+    '/workflow/runtime/tasks/t-once/identitylinks': [{ type: 'candidate', group: 'tu-van-quan-1' }],
+  })
+
+  const deps = makeDeps({
+    gw,
+    startRequest: async () => {
+      startCount++
+      await new Promise((r) => setTimeout(r, 20))
+      return { process_instance_id: 'pi-once' }
+    },
+  })
+
+  const inputBase = {
+    senderId: 's-concurrent',
+    hoTen: 'Phạm Hùng',
+    sdt: '0901234567',
+    sanPham: 'IELTS 6.5',
+    chiNhanh: 'Quận 1',
+    nhuCau: 'Đăng ký',
+    nguonKenh: 'messenger',
+    baiId: null,
+  }
+
+  const [r1, r2] = await Promise.all([
+    damBaoHoSo(deps, { ...inputBase, lyDo: { lyDo: 'can-nguoi', moTa: 'Khách xin gặp người tư vấn' } }),
+    damBaoHoSo(deps, { ...inputBase, lyDo: { lyDo: 'de-sdt', moTa: 'Khách để lại số điện thoại' } }),
+  ])
+
+  assert.equal(startCount, 1)
+  assert.equal(r1.moi, true)
+  assert.equal(r2.moi, false)
+  assert.equal(r1.hoSo.processInstanceId, 'pi-once')
+  assert.equal(r2.hoSo.processInstanceId, 'pi-once')
 })
