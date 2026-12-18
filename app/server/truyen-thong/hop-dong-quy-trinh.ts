@@ -1,5 +1,4 @@
-import { parseXml, all, byTag } from '../workflow/bpmn.ts'
-import { NS } from '../workflow/bpmn.ts'
+import { parseXml, byTag, NS } from '../workflow/bpmn.ts'
 
 const BIEN_VAO = [
   'title',
@@ -25,24 +24,20 @@ export function kiemHopDong(bpmnXml: string): { ok: boolean; loi: string[]; buoc
 
   // Check startEvent formProperty
   const startEvents = byTag(doc, NS.bpmn, 'startEvent')
-  if (startEvents.length !== 1) {
-    loi.push('Quy trình phải có đúng một startEvent')
-  } else {
-    const startFormProps = byTag(startEvents[0], NS.flowable, 'formProperty')
-    const formPropMap = new Map<string, Element>()
-    for (const p of startFormProps) {
-      const id = p.getAttribute('id')
-      if (id) formPropMap.set(id, p)
-    }
+  const startFormProps = startEvents.flatMap((se) => byTag(se, NS.flowable, 'formProperty'))
+  const formPropMap = new Map<string, Element>()
+  for (const p of startFormProps) {
+    const id = p.getAttribute('id')
+    if (id) formPropMap.set(id, p)
+  }
 
-    for (const b of BIEN_VAO) {
-      const prop = formPropMap.get(b)
-      if (!prop) {
-        loi.push(`Thiếu biến vào "${b}"`)
-      } else if (b === 'sdt') {
-        if (prop.getAttribute('required') === 'true') {
-          loi.push('"sdt" không được bắt buộc')
-        }
+  for (const b of BIEN_VAO) {
+    const prop = formPropMap.get(b)
+    if (!prop) {
+      loi.push(`Thiếu biến vào "${b}"`)
+    } else if (b === 'sdt') {
+      if (prop.getAttribute('required') === 'true') {
+        loi.push('"sdt" không được bắt buộc')
       }
     }
   }
@@ -58,26 +53,40 @@ export function kiemHopDong(bpmnXml: string): { ok: boolean; loi: string[]; buoc
 
     if (decisionProp) {
       buocTiepKhach.push(taskId)
-      // Check decision values
+      // Check decision values: exactly {duyet, tu-choi}
       const values = byTag(decisionProp, NS.flowable, 'value')
-      const valueIds = values.map((v) => v.getAttribute('id'))
+      const valueIds = new Set(values.map((v) => v.getAttribute('id')).filter(Boolean))
+      
       for (const vId of valueIds) {
         if (vId !== 'duyet' && vId !== 'tu-choi') {
           loi.push(`Bước ${taskId}: decision chỉ nhận duyet, tu-choi (gặp ${vId})`)
         }
       }
+      if (!valueIds.has('duyet')) {
+        loi.push(`Bước ${taskId}: decision thiếu giá trị duyet`)
+      }
+      if (!valueIds.has('tu-choi')) {
+        loi.push(`Bước ${taskId}: decision thiếu giá trị tu-choi`)
+      }
 
-      // Check chamSoc
+      // Check chamSoc: exactly {co, khong}
       const chamSocProp = props.find((p) => p.getAttribute('id') === 'chamSoc')
       if (!chamSocProp) {
         loi.push(`Bước ${taskId}: thiếu trường chamSoc`)
       } else {
         const csValues = byTag(chamSocProp, NS.flowable, 'value')
-        const csValueIds = csValues.map((v) => v.getAttribute('id'))
+        const csValueIds = new Set(csValues.map((v) => v.getAttribute('id')).filter(Boolean))
+        
         for (const vId of csValueIds) {
           if (vId !== 'co' && vId !== 'khong') {
             loi.push(`Bước ${taskId}: chamSoc chỉ nhận co, khong (gặp ${vId})`)
           }
+        }
+        if (!csValueIds.has('co')) {
+          loi.push(`Bước ${taskId}: chamSoc thiếu giá trị co`)
+        }
+        if (!csValueIds.has('khong')) {
+          loi.push(`Bước ${taskId}: chamSoc thiếu giá trị khong`)
         }
       }
     }

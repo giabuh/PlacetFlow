@@ -29,6 +29,23 @@ test('bước tiếp khách có giá trị bo-sung hoặc thiếu chamSoc là l�
   assert.match(kiemHopDong(ok.replace('<flowable:value id="tu-choi"/>', '<flowable:value id="tu-choi"/><flowable:value id="bo-sung"/>')).loi.join(' '), /bo-sung/)
   assert.match(kiemHopDong(ok.replace(/<flowable:formProperty id="chamSoc"[\s\S]*?<\/flowable:formProperty>/, '')).loi.join(' '), /chamSoc/)
 })
+test('decision và chamSoc thiếu giá trị hoặc không có giá trị là lỗi', () => {
+  // decision with only duyet (missing tu-choi)
+  const r1 = kiemHopDong(ok.replace('<flowable:value id="tu-choi"/>', ''))
+  assert.match(r1.loi.join(' '), /tu-choi/)
+
+  // decision with no values
+  const r2 = kiemHopDong(ok.replace(/<flowable:value id="duyet"\/>[\s\S]*?<flowable:value id="tu-choi"\/>/, ''))
+  assert.match(r2.loi.join(' '), /duyet/)
+
+  // chamSoc with only co (missing khong)
+  const r3 = kiemHopDong(ok.replace('<flowable:value id="khong"/>', ''))
+  assert.match(r3.loi.join(' '), /khong/)
+
+  // chamSoc with no values
+  const r4 = kiemHopDong(ok.replace(/<flowable:value id="co"\/>[\s\S]*?<flowable:value id="khong"\/>/, ''))
+  assert.match(r4.loi.join(' '), /co/)
+})
 test('không có bước tiếp khách là lỗi', () => {
   const r = kiemHopDong(ok.replace(/<userTask[\s\S]*<\/userTask>/, ''))
   assert.equal(r.ok, false); assert.deepEqual(r.buocTiepKhach, [])
