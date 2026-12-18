@@ -12,6 +12,8 @@ import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
+import VideoAutoZoomPlayer from './VideoAutoZoomPlayer.vue'
+import MediaAlbumGrid from './MediaAlbumGrid.vue'
 import {
   kiemSoatLabel,
   kiemSoatTone,
@@ -247,16 +249,15 @@ onBeforeUnmount(revokePoster)
 
         <p class="px-4 py-3 whitespace-pre-line text-body text-charcoal wrap-anywhere">{{ activeText }}</p>
 
-        <figure v-if="posterUrl" class="border-y border-ash bg-paper-soft">
-          <img :src="posterUrl" :alt="`Poster cho ${bai.brief}`" class="mx-auto max-h-80 w-full object-contain" />
-          <figcaption class="flex items-center justify-between border-t border-ash px-4 py-1.5 text-micro text-fog">
-            <span class="inline-flex items-center gap-1.5">
-              <TruyenThongIcon name="image" size="xs" />
-              <span>{{ bai.poster_nguon === 'ai' ? 'Image AI' : 'Banner thương hiệu (SVG → PNG)' }}</span>
-            </span>
-            <span v-if="bai.poster_sha256" class="font-mono">SHA {{ bai.poster_sha256.slice(0, 8) }}</span>
-          </figcaption>
-        </figure>
+        <VideoAutoZoomPlayer v-if="bai.video_meta?.mediaKey"
+          :video-meta="bai.video_meta"
+          :call-api="props.callApi" />
+        <MediaAlbumGrid v-else
+          :items="bai.media_items ?? []"
+          :fallback-poster-url="posterUrl"
+          :poster-caption="bai.poster_nguon === 'ai' ? 'Image AI' : 'Banner thương hiệu (SVG → PNG)'"
+          :poster-sha="bai.poster_sha256 || ''"
+          :call-api="props.callApi" />
 
         <footer class="grid grid-cols-3 border-t border-ash px-2 py-2 text-small font-medium text-fog">
           <span class="inline-flex items-center justify-center gap-1.5 py-1"><TruyenThongIcon name="thumbs-up" size="sm" />Thích</span>

@@ -16,6 +16,8 @@ import UiButton from '../../ui/UiButton.vue'
 import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
+import VideoAutoZoomPlayer from './VideoAutoZoomPlayer.vue'
+import MediaAlbumGrid from './MediaAlbumGrid.vue'
 import {
   giaiDoanBadge,
   kiemSoatLabel,
@@ -386,9 +388,11 @@ onBeforeUnmount(revokePoster)
               </div>
             </header>
             <p class="max-h-56 overflow-y-auto whitespace-pre-line px-3.5 py-2.5 text-small text-charcoal wrap-anywhere">{{ activeText }}</p>
-            <figure v-if="posterUrl" class="border-t border-ash bg-paper-soft">
-              <img :src="posterUrl" :alt="currentPost.brief" class="mx-auto max-h-64 w-full object-contain" />
-            </figure>
+            <VideoAutoZoomPlayer v-if="currentPost.video_meta?.mediaKey" :video-meta="currentPost.video_meta" />
+            <MediaAlbumGrid v-else
+              :items="currentPost.media_items ?? []"
+              :fallback-poster-url="posterUrl"
+              :poster-sha="currentPost.poster_sha256 || ''" />
           </article>
 
           <section v-if="currentPost.san_pham_snapshot?.length" class="flex flex-col gap-1.5 rounded-card border border-ash bg-paper-soft p-3">
@@ -592,9 +596,11 @@ onBeforeUnmount(revokePoster)
             </div>
           </header>
           <p class="whitespace-pre-line px-4 py-3 text-small text-charcoal wrap-anywhere">{{ activeText }}</p>
-          <figure v-if="posterUrl" class="border-t border-ash bg-paper-soft">
-            <img :src="posterUrl" :alt="currentPost.brief" class="mx-auto max-h-72 w-full object-contain" />
-          </figure>
+          <VideoAutoZoomPlayer v-if="currentPost.video_meta?.mediaKey" :video-meta="currentPost.video_meta" />
+          <MediaAlbumGrid v-else
+            :items="currentPost.media_items ?? []"
+            :fallback-poster-url="posterUrl"
+            :poster-sha="currentPost.poster_sha256 || ''" />
         </article>
 
         <section class="flex flex-col gap-2 rounded-card border border-ash bg-paper-soft p-3.5 lg:col-span-5">

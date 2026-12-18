@@ -221,3 +221,73 @@ test('layThongKeBaiDang fetches live likes, comments and shares summary from Fac
 
   assert.equal(await layThongKeBaiDang('sbx_post_1', 'tok', mockFetch), null)
 })
+
+test('dangBaiLenFacebook publishes multi-photo Albums via unpublished photos + attached_media and videos via /{pageId}/videos', async () => {
+  const albumCalls: Array<{ url: string; body: unknown }> = []
+  let photoIdx = 0
+  const albumFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const u = String(url)
+    albumCalls.push({ url: u, body: init?.body })
+    if (u.endsWith('/photos')) {
+      photoIdx++
+      return new Response(JSON.stringify({ id: `media_fb_${photoIdx}` }), { status: 200 })
+    }
+    return new Response(JSON.stringify({ id: '12345_album_888' }), { status: 200 })
+  }) as unknown as typeof fetch
+
+  const albumRes = await dangBaiLenFacebook({
+    bai: {
+      id: '11111111-2222-3333-4444-555555555555',
+      ban_a: 'Album thực tế 2 ảnh',
+      ban_b: 'Bản B',
+      phuong_an_chon: 'A',
+      poster_key: 'truyen-thong/p1.png',
+      media_items: [
+        { key: 'truyen-thong/media/real1.jpg', loai: 'anh', mime: 'image/jpeg', ten: 'real1.jpg', nguon: 'upload', sha256: 'a', kichThuoc: 10 },
+        { key: 'truyen-thong/p1.png', loai: 'anh', mime: 'image/png', ten: 'p1.png', nguon: 'ai', sha256: 'b', kichThuoc: 10 },
+      ],
+    },
+    cauHinh: { che_do: 'facebook', page_id: '12345', page_name: 'EduFlow' },
+    env: { FB_PAGE_ACCESS_TOKEN: 'tok' },
+    getFile: async () => new Response(Buffer.from([0x89, 0x50, 0x4e, 0x47])),
+    fetchFn: albumFetch,
+  })
+  assert.equal(albumCalls.length, 3)
+  assert.match(albumCalls[0].url, /\/12345\/photos$/)
+  assert.match(albumCalls[1].url, /\/12345\/photos$/)
+  assert.match(albumCalls[2].url, /\/12345\/feed$/)
+  assert.match(String(albumCalls[2].body), /attached_media%5B0%5D=.*media_fb_1/)
+  assert.match(String(albumCalls[2].body), /attached_media%5B1%5D=.*media_fb_2/)
+  assert.equal(albumRes.fbPostId, '12345_album_888')
+
+  let vidUrl = ''
+  const videoFetch = (async (url: string | URL | Request) => {
+    vidUrl = String(url)
+    return new Response(JSON.stringify({ id: 'vid_999' }), { status: 200 })
+  }) as unknown as typeof fetch
+
+  const vidRes = await dangBaiLenFacebook({
+    bai: {
+      id: '22222222-2222-3333-4444-555555555555',
+      brief: 'Video giới thiệu',
+      ban_a: 'Caption video AI',
+      ban_b: 'Bản B',
+      phuong_an_chon: 'A',
+      poster_key: null,
+      video_meta: {
+        mediaKey: 'truyen-thong/media/clip.mp4',
+        mime: 'video/mp4',
+        tomTatNoiDung: 'Clip thực tế',
+        cues: [],
+        batAutoZoom: true,
+        nguonPhanTich: 'gemini',
+      },
+    },
+    cauHinh: { che_do: 'facebook', page_id: '12345', page_name: 'EduFlow' },
+    env: { FB_PAGE_ACCESS_TOKEN: 'tok' },
+    getFile: async () => new Response(Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70])),
+    fetchFn: videoFetch,
+  })
+  assert.match(vidUrl, /\/12345\/videos$/)
+  assert.equal(vidRes.fbPermalink, 'https://www.facebook.com/12345/videos/vid_999')
+})

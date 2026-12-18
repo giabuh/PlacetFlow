@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderSvgFallbackPng, vePosterHoacFallback, sinhHaiBanAb } from '../ai-media.ts'
+import {
+  chuanHoaZoomCues,
+  phanTichVideoVaSinhCaption,
+  renderSvgFallbackPng,
+  sinhHaiBanAb,
+  vePosterHoacFallback,
+} from '../ai-media.ts'
 import type { ChatFn } from '../../ai/types.ts'
 import type { SanPhamTriThuc } from '../types.ts'
 
@@ -243,4 +249,85 @@ test('vePosterHoacFallback uses Gemini Art Director bespoke SVG->PNG when Image 
   assert.equal(res.nguon, 'ai')
   assert.deepEqual(res.buffer.subarray(0, 8), PNG_MAGIC)
   assert.ok(res.buffer.length > 5000)
+})
+
+test('chuanHoaZoomCues clamps coordinates/zoom and sorts timestamps ascending', () => {
+  const cues = chuanHoaZoomCues([
+    { start_sec: 8, end_sec: 12, focus_x: 99, focus_y: 5, zoom: 3.5, nhan: 'CTA cuối clip' },
+    { start_sec: 1.5, end_sec: 4, focus_x: 48, focus_y: 42, zoom: 1.4, nhan: 'Hook mở đầu' },
+  ])
+  assert.equal(cues.length, 2)
+  assert.equal(cues[0].nhan, 'Hook mở đầu')
+  assert.equal(cues[0].startSec, 1.5)
+  assert.equal(cues[1].focusX, 85)
+  assert.equal(cues[1].focusY, 15)
+  assert.equal(cues[1].zoom, 1.85)
+})
+
+test('phanTichVideoVaSinhCaption sends inline video to Gemini Multimodal and parses captions + Auto-Zoom cues', async () => {
+  let sawInlineVideo = false
+  const mockFetch = (async (_url: string | URL, init?: RequestInit) => {
+    const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+      contents?: Array<{ parts?: Array<{ inlineData?: { mimeType?: string } }> }>
+    }
+    sawInlineVideo = parsed.contents?.[0]?.parts?.some((p) => p.inlineData?.mimeType === 'video/mp4') ?? false
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: {
+          parts: [{
+            text: JSON.stringify({
+              tom_tat_video: 'Video quay trực tiếp kho thông minh xử lý đơn hàng và kiểm kê bằng mã vạch.',
+              ban_a: 'Xem ngay thực tế Gói Quản lý Kho Pro 4.500.000đ, ưu đãi Giảm 15%. Hotline 0908123456.',
+              ban_b: 'Không còn lệch tồn kho — trải nghiệm Gói Quản lý Kho Pro chỉ 4.500.000đ, giảm 15%.',
+              zoom_cues: [
+                { start_sec: 1.2, end_sec: 4.5, focus_x: 52, focus_y: 40, zoom: 1.42, nhan: 'Cận cảnh quét mã kho' },
+                { start_sec: 6.0, end_sec: 9.5, focus_x: 60, focus_y: 50, zoom: 1.5, nhan: 'Màn hình tồn kho real-time' },
+              ],
+            }),
+          }],
+        },
+      }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as unknown as typeof fetch
+
+  const fakeMp4 = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32, 0x00, 0x00])
+  const out = await phanTichVideoVaSinhCaption(
+    {
+      brief: 'Giới thiệu video thực tế gói kho',
+      sanPham: SP,
+      quyChe: [],
+      giongVan: 'Chuyên nghiệp',
+      tuCam: [],
+      tenThuongHieu: 'PlacetFlow',
+      videoBuffer: fakeMp4,
+      mimeType: 'video/mp4',
+      fileName: 'demo-kho.mp4',
+      thoiLuongGiay: 12,
+    },
+    { env: { GEMINI_API_KEY: 'test-key' }, fetch: mockFetch },
+  )
+
+  assert.equal(sawInlineVideo, true)
+  assert.equal(out.nguonPhanTich, 'gemini')
+  assert.match(out.tomTatNoiDung, /kho thông minh/i)
+  assert.match(out.banA, /4\.500\.000đ/)
+  assert.equal(out.cues.length, 2)
+  assert.equal(out.cues[0].zoom, 1.42)
+
+  // Fallback without API key produces deterministic cues
+  const fb = await phanTichVideoVaSinhCaption(
+    {
+      brief: 'Giới thiệu video',
+      sanPham: SP,
+      quyChe: [],
+      giongVan: 'Chuyên nghiệp',
+      tuCam: [],
+      videoBuffer: fakeMp4,
+      mimeType: 'video/mp4',
+      thoiLuongGiay: 18,
+    },
+    { env: {} },
+  )
+  assert.equal(fb.nguonPhanTich, 'fallback')
+  assert.equal(fb.cues.length, 3)
 })

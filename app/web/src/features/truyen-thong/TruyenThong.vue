@@ -19,6 +19,8 @@ import TruyenThongIcon from './TruyenThongIcon.vue'
 import LeadFunnelPanel from './LeadFunnelPanel.vue'
 import AgentSkillHub from './AgentSkillHub.vue'
 import PostDetailDialog from './PostDetailDialog.vue'
+import VideoAutoZoomPlayer from './VideoAutoZoomPlayer.vue'
+import MediaAlbumGrid from './MediaAlbumGrid.vue'
 import {
   buildTimelineSteps,
   kiemSoatLabel,
@@ -33,9 +35,11 @@ import {
   type KhachFunnelResponse,
   type KhachTuKenhRow,
   type KiemSoatResult,
+  type MediaAttachmentItem,
   type PhuongAnKey,
   type QuickReplyOption,
   type SseBuocEvent,
+  type VideoAiMeta,
 } from './truyen-thong.ts'
 
 defineProps({
@@ -70,6 +74,15 @@ const submitting = ref(false)
 const regenMode = ref<'' | 'caption' | 'anh' | 'ca-hai'>('')
 const regenNote = ref('')
 const regenError = ref('')
+const photoInputRef = ref<HTMLInputElement | null>(null)
+const videoInputRef = ref<HTMLInputElement | null>(null)
+const pendingPhotos = ref<MediaAttachmentItem[]>([])
+const kemPosterAi = ref(true)
+const pendingVideo = ref<MediaAttachmentItem | null>(null)
+const pendingVideoDuration = ref<number | undefined>(undefined)
+const uploadingMedia = ref(false)
+const analyzingVideo = ref(false)
+const mediaError = ref('')
 const syncing = ref(false)
 const simBusyId = ref('')
 const simResult = ref<{ baiBrief: string; message: string; traLoiCongKhai: string; tinRieng: string; kiemSoatOk: boolean } | null>(null)
@@ -242,7 +255,175 @@ async function quickStartDemo() {
   await generatePost()
 }
 
+function readVideoDuration(file: File): Promise<number | undefined> {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return resolve(undefined)
+    }
+    const objUrl = URL.createObjectURL(file)
+    const v = document.createElement('video')
+    v.preload = 'metadata'
+    const done = (val?: number) => {
+      URL.revokeObjectURL(objUrl)
+      resolve(val && Number.isFinite(val) && val > 0 ? Math.round(val * 10) / 10 : undefined)
+    }
+    v.onloadedmetadata = () => done(v.duration)
+    v.onerror = () => done(undefined)
+    v.src = objUrl
+  })
+}
+
+async function handlePhotoFiles(ev: Event) {
+  const inputEl = ev.target as HTMLInputElement
+  const files = Array.from(inputEl.files ?? [])
+  inputEl.value = ''
+  if (!files.length || uploadingMedia.value) return
+  uploadingMedia.value = true
+  mediaError.value = ''
+  const attachDraftId = draftPost.value && draftPost.value.trang_thai !== 'da-dang' && !draftPost.value.video_meta
+    ? draftPost.value.id
+    : ''
+  try {
+    let added = 0
+    for (const file of files.slice(0, 8)) {
+      const qs = attachDraftId ? `?baiId=${encodeURIComponent(attachDraftId)}` : ''
+      const res = await api<{ item: MediaAttachmentItem; bai?: BaiTruyenThongRow }>(`/truyen-thong/media/upload${qs}`, {
+        method: 'POST',
+        body: file,
+        headers: {
+          'Content-Type': file.type || 'image/jpeg',
+          'X-File-Name': encodeURIComponent(file.name),
+        },
+      })
+      if (res.bai) {
+        draftPost.value = res.bai
+      } else {
+        pendingPhotos.value = [...pendingPhotos.value, res.item].slice(0, 8)
+      }
+      added++
+    }
+    if (added) {
+      pendingVideo.value = null
+      toast({ title: attachDraftId ? `Đã thêm ${added} ảnh thật vào Album bài viết` : `Đã tải lên ${added} ảnh thật cho Album` })
+      if (attachDraftId) await loadAll()
+    }
+  } catch (e) {
+    mediaError.value = (e as Error)?.message || 'Chưa tải lên được ảnh (chỉ nhận PNG/JPEG/WebP ≤ 10 MB).'
+  } finally {
+    uploadingMedia.value = false
+  }
+}
+
+async function handleVideoFile(ev: Event) {
+  const inputEl = ev.target as HTMLInputElement
+  const file = inputEl.files?.[0]
+  inputEl.value = ''
+  if (!file || uploadingMedia.value) return
+  uploadingMedia.value = true
+  mediaError.value = ''
+  try {
+    const dur = await readVideoDuration(file)
+    const res = await api<{ item: MediaAttachmentItem }>('/truyen-thong/media/upload', {
+      method: 'POST',
+      body: file,
+      headers: {
+        'Content-Type': file.type || 'video/mp4',
+        'X-File-Name': encodeURIComponent(file.name),
+      },
+    })
+    pendingVideo.value = res.item
+    pendingVideoDuration.value = dur
+    pendingPhotos.value = []
+    toast({ title: `Đã tải lên video "${res.item.ten}" — bấm Phân tích Video AI để tạo caption & Auto-Zoom` })
+  } catch (e) {
+    mediaError.value = (e as Error)?.message || 'Chưa tải lên được video (chỉ nhận MP4/WebM/MOV ≤ 25 MB).'
+  } finally {
+    uploadingMedia.value = false
+  }
+}
+
+async function analyzeVideoAndCreatePost() {
+  if (!pendingVideo.value || analyzingVideo.value || running.value) return
+  analyzingVideo.value = true
+  mediaError.value = ''
+  streamError.value = ''
+  try {
+    const res = await api<{ bai: BaiTruyenThongRow; videoMeta: VideoAiMeta }>('/truyen-thong/bai/tu-video', {
+      method: 'POST',
+      body: {
+        videoItem: pendingVideo.value,
+        brief: brief.value.trim() || undefined,
+        sanPhamIds: selectedIds.value,
+        skillMa: selectedSkillMa.value || undefined,
+        thoiLuongGiay: pendingVideoDuration.value,
+      },
+    })
+    draftPost.value = res.bai
+    selectedVariant.value = res.bai.phuong_an_chon === 'B' ? 'B' : 'A'
+    pendingVideo.value = null
+    toast({
+      title: res.videoMeta.nguonPhanTich === 'gemini'
+        ? `Gemini đã xem video, viết 2 bản caption EKG & tạo ${res.videoMeta.cues.length} mốc Auto-Zoom!`
+        : `Đã tạo 2 bản caption EKG & ${res.videoMeta.cues.length} mốc Auto-Zoom gợi ý`,
+    })
+    await loadAll()
+  } catch (e) {
+    mediaError.value = (e as Error)?.message || 'Chưa phân tích được video lúc này, vui lòng thử lại.'
+  } finally {
+    analyzingVideo.value = false
+  }
+}
+
+async function removeDraftPhoto(key: string) {
+  if (!draftPost.value || draftPost.value.trang_thai === 'da-dang') return
+  const next = (draftPost.value.media_items ?? []).filter((m) => m.key !== key)
+  try {
+    const res = await api<{ bai: BaiTruyenThongRow }>(`/truyen-thong/bai/${encodeURIComponent(draftPost.value.id)}/media`, {
+      method: 'PATCH',
+      body: { mediaItems: next },
+    })
+    draftPost.value = res.bai
+    toast({ title: 'Đã gỡ ảnh khỏi Album' })
+    await loadAll()
+  } catch (e) {
+    mediaError.value = (e as Error)?.message || 'Không cập nhật được Album.'
+  }
+}
+
+async function promoteDraftPhoto(key: string) {
+  if (!draftPost.value || draftPost.value.trang_thai === 'da-dang') return
+  const cur = draftPost.value.media_items ?? []
+  const hit = cur.find((m) => m.key === key)
+  if (!hit) return
+  const next = [hit, ...cur.filter((m) => m.key !== key)]
+  try {
+    const res = await api<{ bai: BaiTruyenThongRow }>(`/truyen-thong/bai/${encodeURIComponent(draftPost.value.id)}/media`, {
+      method: 'PATCH',
+      body: { mediaItems: next },
+    })
+    draftPost.value = res.bai
+    toast({ title: 'Đã đặt làm ảnh đầu tiên của Album' })
+  } catch (e) {
+    mediaError.value = (e as Error)?.message || 'Không đổi được thứ tự ảnh.'
+  }
+}
+
+async function toggleDraftAutoZoom(enabled: boolean) {
+  if (!draftPost.value?.video_meta || draftPost.value.trang_thai === 'da-dang') return
+  try {
+    const res = await api<{ bai: BaiTruyenThongRow }>(`/truyen-thong/bai/${encodeURIComponent(draftPost.value.id)}/media`, {
+      method: 'PATCH',
+      body: { videoMeta: { ...draftPost.value.video_meta, batAutoZoom: enabled } },
+    })
+    draftPost.value = res.bai
+  } catch { /* keep local toggle */ }
+}
+
 async function generatePost() {
+  if (pendingVideo.value) {
+    await analyzeVideoAndCreatePost()
+    return
+  }
   if (!brief.value.trim() || running.value) return
   streamCtrl?.abort()
   streamCtrl = new AbortController()
@@ -260,8 +441,11 @@ async function generatePost() {
         sanPhamIds: selectedIds.value,
         nguonSlug: cfgData.value?.nguon.slug || cfgData.value?.cauHinh.nguon_slug,
         skillMa: selectedSkillMa.value || undefined,
+        mediaItems: pendingPhotos.value.length ? pendingPhotos.value : undefined,
+        kemPosterAi: kemPosterAi.value,
       },
     })
+    pendingPhotos.value = []
     const body = await stream(`/truyen-thong/phien/${encodeURIComponent(phienId)}/stream`, { signal: streamCtrl.signal })
     await readAgentStream(body, (ev) => {
       if (ev.event === 'buoc' && ev.data && typeof ev.data === 'object') {
@@ -564,14 +748,82 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="flex gap-2">
-            <input id="tt-brief" v-model="brief" :class="input" class="min-w-0 flex-1" maxlength="600" :disabled="running || !!busy"
+            <input id="tt-brief" v-model="brief" :class="input" class="min-w-0 flex-1" maxlength="600" :disabled="running || analyzingVideo || !!busy"
               placeholder="Nhập 1 dòng ý tưởng bài đăng…" @keyup.enter="generatePost" />
-            <UiButton id="tt-run-agent" variant="primary" :disabled="!brief.trim() || running || !!busy" @click="generatePost">
+            <UiButton id="tt-run-agent" variant="primary" :disabled="(!brief.trim() && !pendingVideo) || running || analyzingVideo || !!busy" @click="generatePost">
               <span class="inline-flex items-center gap-1.5">
-                <TruyenThongIcon :name="running ? 'loader' : 'sparkles'" size="sm" :class="running ? 'animate-spin' : ''" />
-                <span>{{ running ? 'Đang chạy' : 'Chạy AI' }}</span>
+                <TruyenThongIcon :name="running || analyzingVideo ? 'loader' : 'sparkles'" size="sm" :class="running || analyzingVideo ? 'animate-spin' : ''" />
+                <span>{{ analyzingVideo ? 'Đang xem video…' : running ? 'Đang chạy' : (pendingVideo ? 'Phân tích Video' : 'Chạy AI') }}</span>
               </span>
             </UiButton>
+          </div>
+
+          <!-- Real Album Photos & Video AI Director Upload Bar -->
+          <div class="flex flex-col gap-2 rounded-button border border-dashed border-smoke bg-paper-soft p-2.5">
+            <input ref="photoInputRef" type="file" accept="image/png,image/jpeg,image/webp" multiple class="hidden" @change="handlePhotoFiles" />
+            <input ref="videoInputRef" type="file" accept="video/mp4,video/webm,video/quicktime" class="hidden" @change="handleVideoFile" />
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 text-micro font-semibold text-steel">
+                <TruyenThongIcon name="upload" size="xs" class="text-blue" />
+                <span>Đa phương tiện thực tế (Album / Video AI)</span>
+              </span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <UiButton id="tt-upload-photos" size="sm" :disabled="uploadingMedia || running || analyzingVideo || !!busy"
+                  @click="photoInputRef?.click()">
+                  <span class="inline-flex items-center gap-1">
+                    <TruyenThongIcon :name="uploadingMedia ? 'loader' : 'image'" size="xs" :class="uploadingMedia ? 'animate-spin' : ''" />
+                    <span>+ Ảnh thật (Album)</span>
+                  </span>
+                </UiButton>
+                <UiButton id="tt-upload-video" size="sm" :disabled="uploadingMedia || running || analyzingVideo || !!busy"
+                  @click="videoInputRef?.click()">
+                  <span class="inline-flex items-center gap-1">
+                    <TruyenThongIcon name="video" size="xs" />
+                    <span>+ Video AI (Auto-Zoom)</span>
+                  </span>
+                </UiButton>
+              </div>
+            </div>
+
+            <!-- Staged real photos before running AI -->
+            <div v-if="pendingPhotos.length" class="flex flex-col gap-1.5 border-t border-ash pt-2">
+              <div class="flex flex-wrap gap-1.5">
+                <span v-for="ph in pendingPhotos" :key="ph.key"
+                  class="inline-flex items-center gap-1 rounded-pill border border-blue bg-blue-tint px-2.5 py-0.5 text-micro text-blue-deep">
+                  <TruyenThongIcon name="image" size="xs" />
+                  <span class="max-w-32 truncate">{{ ph.ten }}</span>
+                  <button type="button" class="cursor-pointer font-bold hover:text-red" @click="pendingPhotos = pendingPhotos.filter((x) => x.key !== ph.key)">×</button>
+                </span>
+              </div>
+              <label class="inline-flex cursor-pointer items-center gap-1.5 text-micro text-steel">
+                <input v-model="kemPosterAi" type="checkbox" />
+                <span>Kèm thêm 1 Poster AI cùng {{ pendingPhotos.length }} ảnh thật trong Album Facebook</span>
+              </label>
+            </div>
+
+            <!-- Staged video ready for Gemini Multimodal Video Director -->
+            <div v-if="pendingVideo" class="flex flex-wrap items-center justify-between gap-2 rounded-button border border-blue bg-blue-tint px-3 py-2">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-small font-semibold text-blue-deep">{{ pendingVideo.ten }}</p>
+                <p class="text-micro text-steel">
+                  {{ (pendingVideo.kichThuoc / (1024 * 1024)).toFixed(1) }} MB
+                  <template v-if="pendingVideoDuration"> · {{ pendingVideoDuration }}s</template>
+                  · Gemini sẽ xem video, viết caption EKG &amp; gắn Auto-Zoom
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <UiButton id="tt-analyze-video" size="sm" variant="primary" :disabled="analyzingVideo || running || !!busy"
+                  @click="analyzeVideoAndCreatePost">
+                  <span class="inline-flex items-center gap-1">
+                    <TruyenThongIcon :name="analyzingVideo ? 'loader' : 'zoom-in'" size="xs" :class="analyzingVideo ? 'animate-spin' : ''" />
+                    <span>{{ analyzingVideo ? 'AI đang xem…' : 'Phân tích & Viết caption' }}</span>
+                  </span>
+                </UiButton>
+                <button type="button" class="cursor-pointer px-1 text-small font-bold text-steel hover:text-red" @click="pendingVideo = null">×</button>
+              </div>
+            </div>
+
+            <UiAlert v-if="mediaError" tone="error">{{ mediaError }}</UiAlert>
           </div>
 
           <div v-if="cfgData?.cauHinh.brief_mau?.length" class="flex flex-wrap gap-1.5">
@@ -725,16 +977,18 @@ onBeforeUnmount(() => {
 
             <p class="px-4 py-3 whitespace-pre-line text-body text-charcoal wrap-anywhere">{{ activeText }}</p>
 
-            <figure v-if="draftPosterUrl" class="border-y border-ash bg-paper-soft">
-              <img :src="draftPosterUrl" :alt="`Poster ${draftPost.brief}`" class="mx-auto max-h-80 w-full object-contain" />
-              <figcaption class="flex items-center justify-between border-t border-ash px-4 py-1.5 text-micro text-fog">
-                <span class="inline-flex items-center gap-1.5">
-                  <TruyenThongIcon name="image" size="xs" />
-                  <span>{{ draftPost.poster_nguon === 'ai' ? 'Ảnh vẽ bởi Gemini Image AI' : 'Banner dự phòng (SVG → PNG)' }}</span>
-                </span>
-                <span v-if="draftPost.poster_sha256" class="font-mono">SHA {{ draftPost.poster_sha256.slice(0, 8) }}</span>
-              </figcaption>
-            </figure>
+            <VideoAutoZoomPlayer v-if="draftPost.video_meta?.mediaKey"
+              :video-meta="draftPost.video_meta"
+              :editable="canRegenerate"
+              @toggle-zoom="toggleDraftAutoZoom" />
+            <MediaAlbumGrid v-else
+              :items="draftPost.media_items ?? []"
+              :fallback-poster-url="draftPosterUrl"
+              :poster-caption="draftPost.poster_nguon === 'ai' ? 'Ảnh vẽ bởi Gemini Image AI' : 'Banner thương hiệu (SVG → PNG)'"
+              :poster-sha="draftPost.poster_sha256 || ''"
+              :editable="canRegenerate"
+              @remove="removeDraftPhoto"
+              @promote="promoteDraftPhoto" />
 
             <footer class="grid grid-cols-3 border-t border-ash px-2 py-2 text-small font-medium text-fog">
               <span class="inline-flex items-center justify-center gap-1.5 py-1"><TruyenThongIcon name="thumbs-up" size="sm" />Thích</span>
@@ -761,7 +1015,7 @@ onBeforeUnmount(() => {
                     <span>{{ regenMode === 'caption' ? 'Đang viết…' : 'Tạo lại caption' }}</span>
                   </span>
                 </UiButton>
-                <UiButton id="tt-regen-poster" size="sm" :disabled="!!regenMode || running || !!busy"
+                <UiButton v-if="!draftPost.video_meta?.mediaKey" id="tt-regen-poster" size="sm" :disabled="!!regenMode || running || !!busy"
                   @click="regenerateDraft('anh')">
                   <span class="inline-flex items-center gap-1.5">
                     <TruyenThongIcon :name="regenMode === 'anh' ? 'loader' : 'image'" size="xs"
@@ -769,12 +1023,19 @@ onBeforeUnmount(() => {
                     <span>{{ regenMode === 'anh' ? 'Đang vẽ…' : 'Tạo lại ảnh' }}</span>
                   </span>
                 </UiButton>
-                <UiButton id="tt-regen-both" size="sm" :disabled="!!regenMode || running || !!busy"
+                <UiButton v-if="!draftPost.video_meta?.mediaKey" id="tt-regen-both" size="sm" :disabled="!!regenMode || running || !!busy"
                   @click="regenerateDraft('ca-hai')">
                   <span class="inline-flex items-center gap-1.5">
                     <TruyenThongIcon :name="regenMode === 'ca-hai' ? 'loader' : 'refresh-cw'" size="xs"
                       :class="regenMode === 'ca-hai' ? 'animate-spin' : ''" />
                     <span>{{ regenMode === 'ca-hai' ? 'Đang làm mới…' : 'Tạo lại cả 2' }}</span>
+                  </span>
+                </UiButton>
+                <UiButton v-if="!draftPost.video_meta?.mediaKey" size="sm" :disabled="uploadingMedia || running || !!busy"
+                  @click="photoInputRef?.click()">
+                  <span class="inline-flex items-center gap-1">
+                    <TruyenThongIcon name="plus" size="xs" />
+                    <span>Thêm ảnh thật</span>
                   </span>
                 </UiButton>
               </div>
@@ -922,6 +1183,14 @@ onBeforeUnmount(() => {
                 <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-micro text-fog">
                   <UiBadge :tone="postStatusBadge(post.trang_thai).tone">{{ postStatusBadge(post.trang_thai).label }}</UiBadge>
                   <span>Bản {{ post.phuong_an_chon }}</span>
+                  <span v-if="post.video_meta?.mediaKey" class="inline-flex items-center gap-1 font-semibold text-blue-deep">
+                    <TruyenThongIcon name="video" size="xs" />
+                    <span>Video AI · {{ post.video_meta.cues?.length || 0 }} Auto-Zoom</span>
+                  </span>
+                  <span v-else-if="(post.media_items?.filter((m) => m.loai === 'anh').length ?? 0) >= 2" class="inline-flex items-center gap-1 font-semibold text-blue-deep">
+                    <TruyenThongIcon name="image" size="xs" />
+                    <span>Album {{ post.media_items?.filter((m) => m.loai === 'anh').length }} ảnh</span>
+                  </span>
                   <span class="tabular-nums">{{ dateTime(post.dang_luc || post.tao_luc) }}</span>
                   <a v-if="post.hop_den_seq" :href="routeOf('hopDenChiTiet', { seq: post.hop_den_seq })"
                     class="inline-flex items-center gap-1 font-semibold text-blue hover:underline">

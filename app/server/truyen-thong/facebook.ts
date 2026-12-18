@@ -57,7 +57,11 @@ export function anToanTraLoiCongKhai(message: string, fallback = DEFAULT_PUBLIC_
 }
 
 export async function dangBaiLenFacebook(input: {
-  bai: Pick<BaiTruyenThongRow, 'id' | 'ban_a' | 'ban_b' | 'phuong_an_chon' | 'poster_key'>
+  bai: Pick<BaiTruyenThongRow, 'id' | 'ban_a' | 'ban_b' | 'phuong_an_chon' | 'poster_key'> & {
+    brief?: string
+    media_items?: BaiTruyenThongRow['media_items']
+    video_meta?: BaiTruyenThongRow['video_meta']
+  }
   cauHinh: Pick<TruyenThongCauHinh, 'che_do' | 'page_id' | 'page_name'>
   env?: NodeJS.ProcessEnv
   getFile: (key: string) => Promise<Response>
@@ -78,12 +82,92 @@ export async function dangBaiLenFacebook(input: {
     }
   }
 
-  let res: Response
-  if (input.bai.poster_key) {
-    const fileRes = await input.getFile(input.bai.poster_key)
+  const mediaList = Array.isArray(input.bai.media_items) ? input.bai.media_items : []
+  const videoItem = input.bai.video_meta?.mediaKey
+    ? { key: input.bai.video_meta.mediaKey, mime: input.bai.video_meta.mime || 'video/mp4', ten: 'video.mp4' }
+    : mediaList.find((m) => m.loai === 'video')
+
+  // 1) Video post -> POST /{pageId}/videos
+  if (videoItem?.key) {
+    const fileRes = await input.getFile(videoItem.key)
     const buf = Buffer.from(await fileRes.arrayBuffer())
     const form = new FormData()
-    form.append('source', new Blob([buf], { type: 'image/png' }), `${input.bai.id}.png`)
+    form.append('source', new Blob([buf], { type: videoItem.mime || 'video/mp4' }), videoItem.ten || `${input.bai.id}.mp4`)
+    form.append('description', caption)
+    if (input.bai.brief) form.append('title', input.bai.brief.slice(0, 120))
+    form.append('access_token', token)
+    const vRes = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/videos`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    })
+    const vText = await vRes.text()
+    if (!vRes.ok) {
+      throw new Error(`Facebook Graph API video publish HTTP ${vRes.status}: ${vText.slice(0, 200)}`)
+    }
+    const vData = JSON.parse(vText) as { id?: string; post_id?: string }
+    const vidId = vData.id || vData.post_id
+    if (!vidId) throw new Error('Facebook Graph API returned no video id')
+    const fbPostId = vData.post_id || `${pageId}_${vidId}`
+    return {
+      fbPostId,
+      fbPermalink: `https://www.facebook.com/${encodeURIComponent(pageId)}/videos/${encodeURIComponent(vidId)}`,
+      cheDoThucTe: 'facebook',
+    }
+  }
+
+  // Collect ordered photo list: explicit media_items photos, plus poster_key if not already included
+  const photoItems: Array<{ key: string; mime: string; ten: string }> = []
+  const seenKeys = new Set<string>()
+  for (const m of mediaList) {
+    if (m.loai !== 'anh' || !m.key || seenKeys.has(m.key)) continue
+    seenKeys.add(m.key)
+    photoItems.push({ key: m.key, mime: m.mime || 'image/jpeg', ten: m.ten || 'photo.jpg' })
+  }
+  if (!photoItems.length && input.bai.poster_key) {
+    photoItems.push({ key: input.bai.poster_key, mime: 'image/png', ten: `${input.bai.id}.png` })
+  }
+
+  // 2) Multi-photo Album (>= 2 photos) -> upload unpublished photos then publish /{pageId}/feed with attached_media[]
+  let res: Response
+  if (photoItems.length >= 2) {
+    const mediaFbids: string[] = []
+    for (const p of photoItems.slice(0, 10)) {
+      const fileRes = await input.getFile(p.key)
+      const buf = Buffer.from(await fileRes.arrayBuffer())
+      const form = new FormData()
+      form.append('source', new Blob([buf], { type: p.mime }), p.ten)
+      form.append('published', 'false')
+      form.append('access_token', token)
+      const upRes = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/photos`, {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(25_000),
+      })
+      const upText = await upRes.text()
+      if (!upRes.ok) {
+        throw new Error(`Facebook Album photo upload HTTP ${upRes.status}: ${upText.slice(0, 200)}`)
+      }
+      const upJson = JSON.parse(upText) as { id?: string }
+      if (upJson.id) mediaFbids.push(upJson.id)
+    }
+    if (!mediaFbids.length) throw new Error('Không tải được ảnh nào lên Facebook Album')
+    const params = new URLSearchParams({ message: caption, access_token: token })
+    mediaFbids.forEach((id, idx) => {
+      params.append(`attached_media[${idx}]`, JSON.stringify({ media_fbid: id }))
+    })
+    res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/feed`, {
+      method: 'POST',
+      body: params,
+      signal: AbortSignal.timeout(25_000),
+    })
+  } else if (photoItems.length === 1) {
+    // 3) Single photo post
+    const single = photoItems[0]
+    const fileRes = await input.getFile(single.key)
+    const buf = Buffer.from(await fileRes.arrayBuffer())
+    const form = new FormData()
+    form.append('source', new Blob([buf], { type: single.mime }), single.ten)
     form.append('caption', caption)
     form.append('published', 'true')
     form.append('access_token', token)
@@ -93,6 +177,7 @@ export async function dangBaiLenFacebook(input: {
       signal: AbortSignal.timeout(25_000),
     })
   } else {
+    // 4) Text-only post
     const params = new URLSearchParams({ message: caption, access_token: token })
     res = await fetchFn(`${GRAPH_BASE}/${encodeURIComponent(pageId)}/feed`, {
       method: 'POST',

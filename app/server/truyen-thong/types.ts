@@ -97,6 +97,36 @@ export type BaiKiemSoatBundle = {
   soLoiDaChan: number
 }
 
+export type MediaAttachmentItem = {
+  key: string
+  loai: 'anh' | 'video'
+  mime: string
+  ten: string
+  nguon: 'upload' | 'ai'
+  sha256: string
+  kichThuoc: number
+}
+
+export type VideoZoomCue = {
+  startSec: number
+  endSec: number
+  focusX: number
+  focusY: number
+  zoom: number
+  nhan: string
+  lyDo?: string
+}
+
+export type VideoAiMeta = {
+  mediaKey: string
+  mime: string
+  tomTatNoiDung: string
+  thoiLuongUocTinh?: number
+  cues: VideoZoomCue[]
+  batAutoZoom: boolean
+  nguonPhanTich: 'gemini' | 'fallback'
+}
+
 export type BaiTruyenThongRow = {
   id: string
   brief: string
@@ -109,6 +139,8 @@ export type BaiTruyenThongRow = {
   poster_key: string | null
   poster_nguon: 'ai' | 'svg'
   poster_sha256: string | null
+  media_items?: MediaAttachmentItem[]
+  video_meta?: VideoAiMeta | null
   kiem_soat: BaiKiemSoatBundle
   trang_thai: TrangThaiBai
   che_do: CheDoKenh

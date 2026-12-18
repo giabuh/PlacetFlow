@@ -8,7 +8,7 @@ import { toolArgs } from '../ai/agent.ts'
 import type { AiLogger, ChatFn, ChatTool } from '../ai/types.ts'
 import { tachSoTienVnd } from './kiem-soat.ts'
 import type { QuyCheDieu } from './nguon-tri-thuc.ts'
-import type { SanPhamTriThuc, TruyenThongSkillRow } from './types.ts'
+import type { SanPhamTriThuc, TruyenThongSkillRow, VideoZoomCue } from './types.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -861,4 +861,219 @@ export async function docBaoGiaBangVision(
   }
 
   return {}
+}
+
+export type PhanTichVideoInput = SinhBaiInput & {
+  videoBuffer: Buffer
+  mimeType: string
+  fileName?: string
+  thoiLuongGiay?: number
+}
+
+export type PhanTichVideoOutput = {
+  banA: string
+  banB: string
+  tomTatNoiDung: string
+  cues: VideoZoomCue[]
+  nguonPhanTich: 'gemini' | 'fallback'
+}
+
+export function chuanHoaZoomCues(raw: unknown): VideoZoomCue[] {
+  if (!Array.isArray(raw)) return []
+  const out: VideoZoomCue[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const o = item as Record<string, unknown>
+    const startRaw = Number(o.startSec ?? o.start_sec ?? o.start ?? NaN)
+    const endRaw = Number(o.endSec ?? o.end_sec ?? o.end ?? NaN)
+    if (!Number.isFinite(startRaw) || startRaw < 0) continue
+    const startSec = Math.round(startRaw * 10) / 10
+    const endSec = Math.round(Math.max(startSec + 1.5, Number.isFinite(endRaw) ? endRaw : startSec + 3.5) * 10) / 10
+    const fxRaw = Number(o.focusX ?? o.focus_x ?? 50)
+    const fyRaw = Number(o.focusY ?? o.focus_y ?? 45)
+    const zoomRaw = Number(o.zoom ?? 1.38)
+    const focusX = Math.round(Math.min(85, Math.max(15, Number.isFinite(fxRaw) ? fxRaw : 50)))
+    const focusY = Math.round(Math.min(85, Math.max(15, Number.isFinite(fyRaw) ? fyRaw : 45)))
+    const zoom = Math.round(Math.min(1.85, Math.max(1.15, Number.isFinite(zoomRaw) ? zoomRaw : 1.38)) * 100) / 100
+    const nhan = String(o.nhan ?? o.label ?? o.title ?? 'Điểm nhấn quan trọng').trim().slice(0, 70) || 'Điểm nhấn quan trọng'
+    const lyDo = String(o.lyDo ?? o.ly_do ?? o.reason ?? '').trim().slice(0, 160)
+    out.push({ startSec, endSec, focusX, focusY, zoom, nhan, ...(lyDo ? { lyDo } : {}) })
+  }
+  return out.sort((a, b) => a.startSec - b.startSec).slice(0, 6)
+}
+
+export function taoZoomCuesDuPhong(durationSec?: number): VideoZoomCue[] {
+  const dur = Number.isFinite(durationSec) && (durationSec ?? 0) >= 6 ? Number(durationSec) : 15
+  const s1 = Math.round(dur * 0.1 * 10) / 10
+  const e1 = Math.round(Math.min(dur - 0.5, s1 + Math.max(2.5, dur * 0.2)) * 10) / 10
+  const s2 = Math.round(dur * 0.42 * 10) / 10
+  const e2 = Math.round(Math.min(dur - 0.5, s2 + Math.max(2.8, dur * 0.22)) * 10) / 10
+  const s3 = Math.round(dur * 0.75 * 10) / 10
+  const e3 = Math.round(Math.min(dur, s3 + Math.max(2.5, dur * 0.2)) * 10) / 10
+  return [
+    { startSec: s1, endSec: e1, focusX: 50, focusY: 42, zoom: 1.32, nhan: 'Hook mở đầu nổi bật', lyDo: 'Thu hút ánh nhìn 3 giây đầu tiên' },
+    { startSec: s2, endSec: e2, focusX: 55, focusY: 48, zoom: 1.45, nhan: 'Cận cảnh điểm nhấn chính', lyDo: 'Nhấn mạnh chi tiết cốt lõi trong khung hình' },
+    { startSec: s3, endSec: e3, focusX: 50, focusY: 55, zoom: 1.28, nhan: 'Kêu gọi hành động & Ưu đãi', lyDo: 'Tập trung vào thông điệp kết thúc video' },
+  ]
+}
+
+async function uploadGeminiVideoFile(
+  buffer: Buffer,
+  mimeType: string,
+  displayName: string,
+  apiKey: string,
+  fetchFn: typeof fetch,
+): Promise<string | null> {
+  const boundary = `pf_video_${Date.now()}`
+  const metaPart = Buffer.from(
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ file: { display_name: displayName } })}\r\n--${boundary}\r\nContent-Type: ${mimeType}\r\n\r\n`,
+    'utf8',
+  )
+  const tailPart = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8')
+  const payload = Buffer.concat([metaPart, buffer, tailPart])
+
+  const upRes = await fetchFn('https://generativelanguage.googleapis.com/upload/v1beta/files?uploadType=multipart', {
+    method: 'POST',
+    headers: {
+      'x-goog-api-key': apiKey,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    },
+    body: new Uint8Array(payload),
+    signal: AbortSignal.timeout(45_000),
+  })
+  if (!upRes.ok) return null
+  const upData = await upRes.json() as { file?: { name?: string; uri?: string; state?: string } }
+  const uri = upData.file?.uri
+  const name = upData.file?.name
+  if (!uri || !name) return null
+  if (upData.file?.state === 'ACTIVE') return uri
+
+  for (let i = 0; i < 8; i++) {
+    await new Promise((r) => setTimeout(r, 2000))
+    const stRes = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/${name}`, {
+      headers: { 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!stRes.ok) break
+    const stData = await stRes.json() as { state?: string; uri?: string }
+    if (stData.state === 'ACTIVE') return stData.uri ?? uri
+    if (stData.state === 'FAILED') return null
+  }
+  return uri
+}
+
+export async function phanTichVideoVaSinhCaption(
+  input: PhanTichVideoInput,
+  deps: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; log?: AiLogger } = {},
+): Promise<PhanTichVideoOutput> {
+  const env = deps.env ?? process.env
+  const fetchFn = deps.fetch ?? fetch
+  const apiKey = env.GEMINI_API_KEY?.trim() || ''
+
+  const fallbackDraft = taoBanAbDuPhong(input)
+  const fallbackResult: PhanTichVideoOutput = {
+    banA: fallbackDraft.banA,
+    banB: fallbackDraft.banB,
+    tomTatNoiDung: `Video giới thiệu ${input.sanPham[0]?.ten || input.brief} (${input.fileName || 'video'}) — đã tạo 3 mốc Auto-Zoom nổi bật tự động.`,
+    cues: taoZoomCuesDuPhong(input.thoiLuongGiay),
+    nguonPhanTich: 'fallback',
+  }
+  if (!apiKey || !input.videoBuffer.length) return fallbackResult
+
+  const spLines = input.sanPham.map((sp) =>
+    `- [${sp.id}] ${sp.ten} | Giá: ${sp.giaHienThi || 'Liên hệ'} | Ưu đãi: ${sp.uuDai || 'Không'} | Chi nhánh: ${sp.chiNhanh || '-'} | Hotline: ${sp.hotline || '-'}`,
+  ).join('\n')
+  const qcLines = input.quyChe.map((q) => `- ${q.ref}${q.tieuDe ? ` (${q.tieuDe})` : ''}: ${q.noiDung}`).join('\n')
+  const skill = input.skill
+  const skillHint = skill
+    ? `SKILL NỀN TẢNG: ${skill.ten} (${skill.nen_tang.toUpperCase()}) · ${skill.huong_dan_ai}${skill.cau_truc ? ` · Cấu trúc: ${skill.cau_truc}` : ''}`
+    : ''
+
+  const prompt = [
+    'Bạn là Đạo diễn Video Marketing & Chuyên gia Content AI. Hãy XEM KỸ toàn bộ video đính kèm (hình ảnh, chữ trên màn hình, hành động và lời nói nếu có).',
+    'Nhiệm vụ 1: Tóm tắt ngắn gọn 1–2 câu nội dung thật sự diễn ra trong video (tiếng Việt).',
+    'Nhiệm vụ 2: Viết 2 phương án caption bài đăng (ban_a trực diện chuyển đổi, ban_b kể chuyện gần gũi) BÁM SÁT diễn biến video và tuân thủ TUYỆT ĐỐI số liệu đối chiếu EKG (giá VND, %, hotline, chi nhánh). KHÔNG bịa số, KHÔNG dùng từ cấm, KHÔNG xưng thương hiệu là "EKG".',
+    'Nhiệm vụ 3: Đề xuất 3 đến 5 mốc giây quan trọng trong video để hệ thống bật hiệu ứng Auto-Zoom (phóng to cận cảnh mượt vào chủ thể/chi tiết đắt giá). Mỗi mốc gồm start_sec, end_sec, focus_x (15-85%), focus_y (15-85%), zoom (1.2-1.75), nhan (tiêu đề ngắn tối đa 50 ký tự), ly_do.',
+    `Tên thương hiệu / Fanpage: ${input.tenThuongHieu || 'Thương hiệu'}`,
+    `Brief: ${input.brief}`,
+    `Giọng văn: ${input.giongVan}`,
+    skillHint,
+    `Từ cấm tuyệt đối: ${input.tuCam.join('; ') || 'Không'}`,
+    `Dữ liệu EKG đối chiếu:\n${spLines || '(Không bịa giá/SĐT/%)'}`,
+    qcLines ? `Quy chế:\n${qcLines}` : '',
+    input.thoiLuongGiay ? `Thời lượng video thực tế: khoảng ${Math.round(input.thoiLuongGiay)} giây (các mốc start_sec/end_sec phải nằm gọn trong thời lượng này).` : '',
+    'Trả về DUY NHẤT JSON hợp lệ:',
+    '{"tom_tat_video":"...","ban_a":"...","ban_b":"...","zoom_cues":[{"start_sec":1.5,"end_sec":4.5,"focus_x":50,"focus_y":42,"zoom":1.4,"nhan":"...","ly_do":"..."}]}',
+  ].filter(Boolean).join('\n')
+
+  try {
+    let mediaPart: Record<string, unknown>
+    if (input.videoBuffer.length <= 12 * 1024 * 1024) {
+      mediaPart = {
+        inlineData: {
+          mimeType: input.mimeType,
+          data: input.videoBuffer.toString('base64'),
+        },
+      }
+    } else {
+      const fileUri = await uploadGeminiVideoFile(
+        input.videoBuffer,
+        input.mimeType,
+        input.fileName || 'marketing-video.mp4',
+        apiKey,
+        fetchFn,
+      )
+      if (!fileUri) return fallbackResult
+      mediaPart = { fileData: { mimeType: input.mimeType, fileUri } }
+    }
+
+    const configured = (env.GEMINI_VISION_MODEL || env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite').trim()
+    const candidates = [configured, ...GEMINI_TEXT_FALLBACKS.filter((m) => m !== configured)]
+
+    for (const model of candidates) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+      const res = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [mediaPart, { text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.6 },
+        }),
+        signal: AbortSignal.timeout(55_000),
+      })
+      if (!res.ok) {
+        if (res.status === 404 || res.status === 503) continue
+        deps.log?.warn?.({ status: res.status, model }, 'video AI: Gemini returned non-OK')
+        break
+      }
+      const data = await res.json() as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+      }
+      const rawText = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim() ?? ''
+      const m = /\{[\s\S]*\}/.exec(rawText)
+      if (!m) continue
+      const parsed = JSON.parse(m[0]) as {
+        tom_tat_video?: string
+        ban_a?: string
+        ban_b?: string
+        zoom_cues?: unknown
+      }
+      const banA = String(parsed.ban_a ?? '').trim()
+      const banB = String(parsed.ban_b ?? '').trim()
+      const cues = chuanHoaZoomCues(parsed.zoom_cues)
+      if (banA && banB) {
+        return {
+          banA,
+          banB,
+          tomTatNoiDung: String(parsed.tom_tat_video ?? '').trim() || fallbackResult.tomTatNoiDung,
+          cues: cues.length ? cues : taoZoomCuesDuPhong(input.thoiLuongGiay),
+          nguonPhanTich: 'gemini',
+        }
+      }
+    }
+  } catch (err) {
+    deps.log?.warn?.({ err: (err as Error).message }, 'video AI: Gemini analysis failed, using fallback cues')
+  }
+
+  return fallbackResult
 }

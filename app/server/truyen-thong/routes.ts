@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // REST & SSE routes for AI Marketing & Facebook workflow (app/server/truyen-thong).
-import { randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { Ctx } from '../index.ts'
 import { HttpError } from '../errors.ts'
@@ -8,7 +8,7 @@ import { chat as defaultChat } from '../ai/agent.ts'
 import { loadConfig } from '../org/config.ts'
 import { kiemSoatNoiDung, xayMauAnToan } from './kiem-soat.ts'
 import { docCauHinh, docDanhSachSkill, docQuyCheTruyenThong, docSanPhamTuEkg } from './nguon-tri-thuc.ts'
-import { callGeminiText, sinhHaiBanAb, vePosterHoacFallback } from './ai-media.ts'
+import { callGeminiText, chuanHoaZoomCues, phanTichVideoVaSinhCaption, sinhHaiBanAb, vePosterHoacFallback } from './ai-media.ts'
 import {
   guiAnhMessenger,
   guiTinMessenger,
@@ -26,6 +26,7 @@ import type {
   CheDoChiaLead,
   GiaiDoanKhach,
   KhachTuKenhRow,
+  MediaAttachmentItem,
   NenTangSkill,
   NhanVienTuVanCfg,
   PhuongAnKey,
@@ -35,12 +36,61 @@ import type {
   TruyenThongKpi,
   TruyenThongSkillRow,
   TuongTacFbRow,
+  VideoAiMeta,
 } from './types.ts'
 
 const enc = encodeURIComponent
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MEDIA_KEY_RE = /^truyen-thong\/(media\/)?[a-zA-Z0-9._-]+$/
+const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp'])
+const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime'])
+const MAX_MEDIA_IMAGE = 10 * 1024 * 1024
+const MAX_MEDIA_VIDEO = 25 * 1024 * 1024
 const MAX_SESSIONS = 50
 const SESSION_TTL_MS = 15 * 60_000
+
+function isValidMediaMagic(mime: string, buf: Buffer): boolean {
+  if (buf.length < 12) return false
+  if (mime === 'image/png') return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+  if (mime === 'image/jpeg') return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+  if (mime === 'image/webp') return buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  if (mime === 'video/webm') return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3
+  if (mime === 'video/mp4' || mime === 'video/quicktime') return buf.subarray(4, 8).toString('ascii') === 'ftyp'
+  return false
+}
+
+function extFromMime(mime: string): string {
+  switch (mime) {
+    case 'image/png': return 'png'
+    case 'image/jpeg': return 'jpg'
+    case 'image/webp': return 'webp'
+    case 'video/webm': return 'webm'
+    case 'video/quicktime': return 'mov'
+    default: return 'mp4'
+  }
+}
+
+function sanitizeMediaItems(raw: unknown): MediaAttachmentItem[] {
+  if (!Array.isArray(raw)) return []
+  const out: MediaAttachmentItem[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const o = item as Record<string, unknown>
+    const key = String(o.key ?? '').trim()
+    if (!MEDIA_KEY_RE.test(key) || seen.has(key)) continue
+    seen.add(key)
+    const loai = o.loai === 'video' ? 'video' : 'anh'
+    const mime = String(o.mime ?? (loai === 'video' ? 'video/mp4' : 'image/jpeg')).trim().toLowerCase()
+    const ten = String(o.ten ?? key.split('/').pop() ?? 'media').trim().slice(0, 100)
+    const nguon = o.nguon === 'ai' ? 'ai' : 'upload'
+    const sha256 = String(o.sha256 ?? '').trim().slice(0, 64)
+    const kichThuoc = Math.max(0, Number(o.kichThuoc ?? 0) || 0)
+    out.push({ key, loai, mime, ten, nguon, sha256, kichThuoc })
+    if (out.length >= 10) break
+  }
+  return out
+}
 
 type SessionRecord = {
   owner: string
@@ -191,13 +241,22 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   })
 
   app.post('/api/truyen-thong/tao', aiLimit, async (req: FastifyRequest) => {
-    const body = (req.body ?? {}) as { brief?: unknown; sanPhamIds?: unknown; nguonSlug?: unknown; skillMa?: unknown }
+    const body = (req.body ?? {}) as {
+      brief?: unknown
+      sanPhamIds?: unknown
+      nguonSlug?: unknown
+      skillMa?: unknown
+      mediaItems?: unknown
+      kemPosterAi?: unknown
+    }
     const brief = typeof body.brief === 'string' ? body.brief.trim() : ''
     if (!brief || brief.length > 600) throw new HttpError(400, 'Vui lòng nhập yêu cầu ngắn gọn (1–600 ký tự)')
     const sanPhamIds = Array.isArray(body.sanPhamIds)
       ? body.sanPhamIds.map((x) => String(x).trim()).filter(Boolean).slice(0, 20)
       : []
     const skillMa = typeof body.skillMa === 'string' ? body.skillMa.trim().slice(0, 60) : ''
+    const uploadedPhotos = sanitizeMediaItems(body.mediaItems).filter((m) => m.loai === 'anh')
+    const kemPosterAi = body.kemPosterAi !== false
 
     pruneSessions()
     const phienId = randomUUID()
@@ -317,6 +376,18 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
 
         // Step 6: Lưu bài nháp sẵn sàng trình duyệt
         emitStep({ ma: 'trinh-duyet', nhan: 'Lưu bản thảo & sẵn sàng trình duyệt', trangThai: 'dang-chay', tomTat: 'Đang lưu bài truyền thông...' })
+        const posterMediaItem: MediaAttachmentItem = {
+          key: posterKey,
+          loai: 'anh',
+          mime: 'image/png',
+          ten: `${baiId}.png`,
+          nguon: 'ai',
+          sha256: poster.sha256,
+          kichThuoc: poster.buffer.length,
+        }
+        const mergedMediaItems: MediaAttachmentItem[] = uploadedPhotos.length
+          ? (kemPosterAi ? [...uploadedPhotos, posterMediaItem].slice(0, 10) : uploadedPhotos.slice(0, 10))
+          : [posterMediaItem]
         const [saved] = await gw<BaiTruyenThongRow[]>(svc, '/data/bai_truyen_thong', {
           method: 'POST',
           body: {
@@ -331,6 +402,8 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
             poster_key: posterKey,
             poster_nguon: poster.nguon,
             poster_sha256: poster.sha256,
+            media_items: mergedMediaItems,
+            video_meta: null,
             kiem_soat: kiemSoat,
             trang_thai: 'nhap',
             che_do: cauHinh.che_do,
@@ -447,7 +520,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     }
     const title = `Duyệt bài truyền thông: ${clipWord(sanPhamTen || bai.brief, 96)}`
     const soLoiQuyChe = bai.kiem_soat?.[chon]?.loi?.length ?? 0
-    const coPoster = bai.poster_key ? 'co' : 'khong'
+    const coPoster = (bai.poster_key || bai.media_items?.length || bai.video_meta?.mediaKey) ? 'co' : 'khong'
 
     const created = await app.startRequest(
       svc,
@@ -527,6 +600,275 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     reply.header('Content-Type', 'image/png')
     reply.header('Cache-Control', 'private, max-age=60')
     return reply.send(buf)
+  })
+
+  // Unified media stream endpoint (real album photos + AI posters + HTML5 Range-enabled video playback)
+  app.get('/api/truyen-thong/media', async (req: FastifyRequest, reply: FastifyReply) => {
+    const key = String((req.query as { key?: unknown })?.key ?? '').trim()
+    if (!MEDIA_KEY_RE.test(key)) throw new HttpError(400, 'Khóa tệp phương tiện không hợp lệ')
+    const fileRes = await getFile(key)
+    if (!fileRes.ok) throw new HttpError(404, 'Không tìm thấy tệp phương tiện')
+    const buf = Buffer.from(await fileRes.arrayBuffer())
+    const ct = fileRes.headers.get('content-type')
+      || (key.endsWith('.mp4') ? 'video/mp4' : key.endsWith('.webm') ? 'video/webm' : key.endsWith('.mov') ? 'video/quicktime' : key.endsWith('.webp') ? 'image/webp' : key.endsWith('.jpg') ? 'image/jpeg' : 'image/png')
+
+    reply.header('Content-Type', ct)
+    reply.header('Accept-Ranges', 'bytes')
+    reply.header('Cache-Control', 'private, max-age=3600')
+
+    const range = req.headers.range
+    if (range && range.startsWith('bytes=')) {
+      const [sStr, eStr] = range.slice(6).split('-')
+      const start = Math.max(0, Number.parseInt(sStr || '0', 10) || 0)
+      const end = eStr ? Math.min(buf.length - 1, Number.parseInt(eStr, 10) || (buf.length - 1)) : buf.length - 1
+      if (start <= end && start < buf.length) {
+        const chunk = buf.subarray(start, end + 1)
+        reply.code(206)
+        reply.header('Content-Range', `bytes ${start}-${end}/${buf.length}`)
+        reply.header('Content-Length', String(chunk.length))
+        return reply.send(chunk)
+      }
+    }
+    reply.header('Content-Length', String(buf.length))
+    return reply.send(buf)
+  })
+
+  // Scoped raw binary media uploader for real photos (up to 10 MB) and marketing videos (up to 25 MB)
+  app.register(async function truyenThongMediaScope(scope) {
+    for (const mime of IMAGE_MIMES) {
+      if (!scope.hasContentTypeParser(mime)) {
+        scope.addContentTypeParser(mime, { parseAs: 'buffer', bodyLimit: MAX_MEDIA_IMAGE }, (_req, body: Buffer, done) => {
+          done(null, body)
+        })
+      }
+    }
+    for (const mime of VIDEO_MIMES) {
+      if (!scope.hasContentTypeParser(mime)) {
+        scope.addContentTypeParser(mime, { parseAs: 'buffer', bodyLimit: MAX_MEDIA_VIDEO }, (_req, body: Buffer, done) => {
+          done(null, body)
+        })
+      }
+    }
+
+    scope.post('/api/truyen-thong/media/upload', async (req: FastifyRequest) => {
+      const mime = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+      const isImg = IMAGE_MIMES.has(mime)
+      const isVid = VIDEO_MIMES.has(mime)
+      if (!isImg && !isVid) {
+        throw new HttpError(400, 'Chỉ hỗ trợ ảnh PNG/JPEG/WebP (≤10 MB) hoặc video MP4/WebM/MOV (≤25 MB)')
+      }
+      if (!Buffer.isBuffer(req.body) || !req.body.length) {
+        throw new HttpError(400, 'Tệp tải lên rỗng')
+      }
+      if (!isValidMediaMagic(mime, req.body)) {
+        throw new HttpError(400, 'Định dạng tệp thực tế không khớp phần mở rộng ảnh/video')
+      }
+
+      let rawName = String(req.headers['x-file-name'] ?? `media.${extFromMime(mime)}`)
+      try { rawName = decodeURIComponent(rawName) } catch { /* keep raw */ }
+      const cleanName = rawName.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 90) || `media.${extFromMime(mime)}`
+      const ext = extFromMime(mime)
+      const key = `truyen-thong/media/${randomUUID()}.${ext}`
+      const sha256 = createHash('sha256').update(req.body).digest('hex')
+
+      await putFile(key, new Uint8Array(req.body), mime, req.user.username)
+      const item: MediaAttachmentItem = {
+        key,
+        loai: isVid ? 'video' : 'anh',
+        mime,
+        ten: cleanName,
+        nguon: 'upload',
+        sha256,
+        kichThuoc: req.body.length,
+      }
+
+      const baiIdRaw = String((req.query as { baiId?: unknown })?.baiId ?? '').trim()
+      if (baiIdRaw && UUID_RE.test(baiIdRaw)) {
+        const svc = await bffToken()
+        const [bai] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiIdRaw)}&limit=1`)
+        if (bai && bai.trang_thai !== 'da-dang') {
+          const existing = sanitizeMediaItems(bai.media_items)
+          const basePhotos = existing.length
+            ? existing.filter((m) => m.loai === 'anh')
+            : (bai.poster_key
+                ? [{ key: bai.poster_key, loai: 'anh' as const, mime: 'image/png', ten: 'poster-ai.png', nguon: 'ai' as const, sha256: bai.poster_sha256 || '', kichThuoc: 0 }]
+                : [])
+          const nextMedia = isVid ? [item] : [...basePhotos, item].slice(0, 10)
+          const [updated] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiIdRaw)}`, {
+            method: 'PATCH',
+            prefer: 'return=representation',
+            body: {
+              media_items: nextMedia,
+              ...(isVid ? {} : { video_meta: null }),
+              cap_nhat_luc: new Date().toISOString(),
+            },
+          })
+          return { item, bai: updated ?? { ...bai, media_items: nextMedia } }
+        }
+      }
+      return { item }
+    })
+  })
+
+  // Update album photo order/items or toggle Auto-Zoom cues on an unpublished draft
+  app.patch('/api/truyen-thong/bai/:id/media', async (req: FastifyRequest) => {
+    const baiId = assertUuid((req.params as { id?: string }).id)
+    const body = (req.body ?? {}) as { mediaItems?: unknown; videoMeta?: unknown }
+    const svc = await bffToken()
+    const [bai] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`)
+    if (!bai) throw new HttpError(404, 'Không tìm thấy bài truyền thông')
+    if (bai.trang_thai === 'da-dang') throw new HttpError(400, 'Không thể sửa tệp phương tiện sau khi bài đã đăng')
+
+    const patch: Record<string, unknown> = { cap_nhat_luc: new Date().toISOString() }
+    if (body.mediaItems !== undefined) {
+      patch.media_items = sanitizeMediaItems(body.mediaItems)
+    }
+    if (body.videoMeta === null) {
+      patch.video_meta = null
+    } else if (body.videoMeta && typeof body.videoMeta === 'object') {
+      const vm = body.videoMeta as Record<string, unknown>
+      const mediaKey = String(vm.mediaKey ?? bai.video_meta?.mediaKey ?? '').trim()
+      if (MEDIA_KEY_RE.test(mediaKey)) {
+        const sanitizedCues = vm.cues !== undefined ? chuanHoaZoomCues(vm.cues) : (bai.video_meta?.cues ?? [])
+        patch.video_meta = {
+          mediaKey,
+          mime: String(vm.mime ?? bai.video_meta?.mime ?? 'video/mp4'),
+          tomTatNoiDung: String(vm.tomTatNoiDung ?? bai.video_meta?.tomTatNoiDung ?? '').slice(0, 600),
+          thoiLuongUocTinh: Number(vm.thoiLuongUocTinh ?? bai.video_meta?.thoiLuongUocTinh ?? 0) || undefined,
+          cues: sanitizedCues,
+          batAutoZoom: vm.batAutoZoom !== false,
+          nguonPhanTich: vm.nguonPhanTich === 'gemini' ? 'gemini' : (bai.video_meta?.nguonPhanTich ?? 'fallback'),
+        } satisfies VideoAiMeta
+      }
+    }
+
+    const [updated] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: patch,
+    })
+    return { bai: updated ?? { ...bai, ...patch } }
+  })
+
+  // Video AI Director: watch uploaded video with Gemini Multimodal -> write EKG-grounded A/B captions + Auto-Zoom cues
+  app.post('/api/truyen-thong/bai/tu-video', aiLimit, async (req: FastifyRequest) => {
+    const body = (req.body ?? {}) as {
+      videoItem?: unknown
+      brief?: unknown
+      sanPhamIds?: unknown
+      skillMa?: unknown
+      thoiLuongGiay?: unknown
+      baiId?: unknown
+    }
+    const items = sanitizeMediaItems([body.videoItem]).filter((m) => m.loai === 'video')
+    const videoItem = items[0]
+    if (!videoItem) throw new HttpError(400, 'Vui lòng tải lên tệp video hợp lệ trước khi phân tích AI')
+
+    const briefRaw = typeof body.brief === 'string' ? body.brief.trim() : ''
+    const sanPhamIds = Array.isArray(body.sanPhamIds) ? body.sanPhamIds.map(String).filter(Boolean).slice(0, 20) : []
+    const skillMa = typeof body.skillMa === 'string' ? body.skillMa.trim().slice(0, 60) : ''
+    const thoiLuongGiay = Number(body.thoiLuongGiay) > 0 ? Number(body.thoiLuongGiay) : undefined
+
+    const svc = await bffToken()
+    const [cauHinh, orgCfg, skills, fileRes] = await Promise.all([
+      docCauHinh(gw, svc, env),
+      loadConfig(gw, svc, req.log).catch(() => ({ orgName: 'PlacetFlow' })),
+      docDanhSachSkill(gw, svc),
+      getFile(videoItem.key),
+    ])
+    if (!fileRes.ok) throw new HttpError(404, 'Không đọc được tệp video từ kho lưu trữ')
+    const videoBuffer = Buffer.from(await fileRes.arrayBuffer())
+
+    const [nguon, quyChe] = await Promise.all([
+      docSanPhamTuEkg(gw, svc, cauHinh.nguon_slug),
+      docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
+    ])
+    const selected = sanPhamIds.length
+      ? nguon.items.filter((i) => sanPhamIds.includes(i.id))
+      : nguon.items.slice(0, 3)
+    const snapshot = selected.length ? selected : nguon.items.slice(0, 3)
+    const quyCheTexts = quyChe.map((q) => `${q.ref} ${q.tieuDe}: ${q.noiDung}`)
+    const activeSkill = (skillMa ? skills.find((s) => s.ma === skillMa) : null)
+      ?? skills.find((s) => s.mac_dinh)
+      ?? null
+    const brandName = cauHinh.page_name || orgCfg.orgName || 'PlacetFlow'
+    const brief = briefRaw || `Video giới thiệu ${snapshot[0]?.ten || videoItem.ten}`
+
+    const analysis = await phanTichVideoVaSinhCaption(
+      {
+        brief,
+        sanPham: snapshot,
+        quyChe,
+        giongVan: cauHinh.giong_van,
+        tuCam: cauHinh.tu_cam,
+        tenThuongHieu: brandName,
+        skill: activeSkill,
+        videoBuffer,
+        mimeType: videoItem.mime,
+        fileName: videoItem.ten,
+        thoiLuongGiay,
+      },
+      { env, fetch: fetchFn, log: req.log },
+    )
+
+    const kiemSoat = buildKiemSoatBundle(analysis.banA, analysis.banB, snapshot, cauHinh.tu_cam, quyCheTexts)
+    const videoMeta: VideoAiMeta = {
+      mediaKey: videoItem.key,
+      mime: videoItem.mime,
+      tomTatNoiDung: analysis.tomTatNoiDung,
+      thoiLuongUocTinh: thoiLuongGiay,
+      cues: analysis.cues,
+      batAutoZoom: true,
+      nguonPhanTich: analysis.nguonPhanTich,
+    }
+    const chon: PhuongAnKey = kiemSoat.A.trangThai === 'hop-le' || kiemSoat.B.trangThai !== 'hop-le' ? 'A' : 'B'
+
+    const existingBaiId = typeof body.baiId === 'string' && UUID_RE.test(body.baiId) ? body.baiId : ''
+    if (existingBaiId) {
+      const [updated] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(existingBaiId)}`, {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: {
+          brief,
+          san_pham_ids: snapshot.map((s) => s.id),
+          san_pham_snapshot: snapshot,
+          ban_a: analysis.banA,
+          ban_b: analysis.banB,
+          phuong_an_chon: chon,
+          media_items: [videoItem],
+          video_meta: videoMeta,
+          kiem_soat: kiemSoat,
+          cap_nhat_luc: new Date().toISOString(),
+        },
+      })
+      if (updated) return { bai: updated, videoMeta }
+    }
+
+    const baiId = randomUUID()
+    const [saved] = await gw<BaiTruyenThongRow[]>(svc, '/data/bai_truyen_thong', {
+      method: 'POST',
+      prefer: 'return=representation',
+      body: {
+        id: baiId,
+        brief,
+        nguon_slug: nguon.slug,
+        san_pham_ids: snapshot.map((s) => s.id),
+        san_pham_snapshot: snapshot,
+        ban_a: analysis.banA,
+        ban_b: analysis.banB,
+        phuong_an_chon: chon,
+        poster_key: null,
+        poster_nguon: 'ai',
+        poster_sha256: videoItem.sha256,
+        media_items: [videoItem],
+        video_meta: videoMeta,
+        kiem_soat: kiemSoat,
+        trang_thai: 'nhap',
+        che_do: cauHinh.che_do,
+        tao_boi: req.user.username,
+      },
+    })
+    return { bai: saved, videoMeta }
   })
 
   app.get('/api/truyen-thong/theo-ho-so/:pid', async (req: FastifyRequest) => {
@@ -637,6 +979,28 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       posterSha256 = poster.sha256
     }
 
+    let nextMediaItems = bai.media_items
+    if (veLaiAnh && posterKey) {
+      const newAiItem: MediaAttachmentItem = {
+        key: posterKey,
+        loai: 'anh',
+        mime: 'image/png',
+        ten: `${baiId}.png`,
+        nguon: 'ai',
+        sha256: posterSha256 || '',
+        kichThuoc: 0,
+      }
+      const existingList = sanitizeMediaItems(bai.media_items)
+      if (existingList.length && existingList.every((m) => m.loai === 'anh')) {
+        const hasAi = existingList.some((m) => m.nguon === 'ai')
+        nextMediaItems = hasAi
+          ? existingList.map((m) => (m.nguon === 'ai' ? newAiItem : m))
+          : [...existingList, newAiItem].slice(0, 10)
+      } else if (!bai.video_meta) {
+        nextMediaItems = [newAiItem]
+      }
+    }
+
     const [updated] = await gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}`, {
       method: 'PATCH',
       prefer: 'return=representation',
@@ -646,6 +1010,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         poster_key: posterKey,
         poster_nguon: posterNguon,
         poster_sha256: posterSha256,
+        ...(nextMediaItems ? { media_items: nextMediaItems } : {}),
         kiem_soat: kiemSoat,
         cap_nhat_luc: new Date().toISOString(),
       },

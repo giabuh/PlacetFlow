@@ -576,3 +576,92 @@ test('PATCH /api/truyen-thong/bai/:id/bot and POST /api/truyen-thong/bai/:id/pha
   assert.equal(insertedKhach[0].sender_id, 'psid_customer_1')
   assert.equal(insertedKhach[0].bot_tam_dung, true)
 })
+
+test('media upload validates magic bytes, streams HTTP 206 Range and POST /bai/tu-video creates Video AI draft with Auto-Zoom cues', async (t) => {
+  const staff: AuthUser = {
+    id: 'u-media',
+    token: 'tok-media',
+    username: 'nv.marketing',
+    name: 'Nhân viên Marketing',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    azp: 'placetflow-web',
+    roles: ['nhan-vien'],
+    email: 'nv@example.com',
+    firstName: 'An',
+    lastName: 'Nguyễn',
+    acr: null,
+    authTime: null,
+    sid: null,
+  }
+
+  const store = new Map<string, { buf: Buffer; mime: string }>()
+  const fakeGw = (async (_tok: string, path: string, opts?: { method?: string; body?: Record<string, unknown> }) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) return [{ che_do: 'sandbox', page_name: 'EduFlow Academy', quy_che_ma: 'quy-che-truyen-thong', tu_cam: [] }]
+    if (path.startsWith('/data/truyen_thong_skill')) return []
+    if (path.startsWith('/data/quy_che')) return []
+    if (path === '/data/bai_truyen_thong' && opts?.method === 'POST') return [opts.body]
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => staff,
+    putFile: async (key: string, body: BodyInit, type: string) => {
+      const bytes = body instanceof Uint8Array ? Buffer.from(body) : Buffer.from(String(body))
+      store.set(key, { buf: bytes, mime: type })
+    },
+    getFile: async (key: string) => {
+      const hit = store.get(key)
+      if (!hit) return new Response('not found', { status: 404 })
+      return new Response(new Uint8Array(hit.buf), { status: 200, headers: { 'content-type': hit.mime } })
+    },
+  })
+  t.after(() => app.close())
+
+  // 1) Reject spoofed bytes claiming image/png
+  const badPng = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/media/upload',
+    headers: { authorization: 'Bearer tok-media', 'content-type': 'image/png', 'x-file-name': 'fake.png' },
+    payload: Buffer.from('not a real png file at all'),
+  })
+  assert.equal(badPng.statusCode, 400)
+
+  // 2) Accept real MP4 header bytes
+  const mp4Bytes = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x01])
+  const upVid = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/media/upload',
+    headers: { authorization: 'Bearer tok-media', 'content-type': 'video/mp4', 'x-file-name': 'gioi-thieu.mp4' },
+    payload: mp4Bytes,
+  })
+  assert.equal(upVid.statusCode, 200, upVid.body)
+  const { item } = JSON.parse(upVid.body) as { item: { key: string; loai: string; mime: string } }
+  assert.equal(item.loai, 'video')
+  assert.match(item.key, /^truyen-thong\/media\/.+\.mp4$/)
+
+  // 3) Range stream returns 206 Partial Content
+  const rangeRes = await app.inject({
+    method: 'GET',
+    url: `/api/truyen-thong/media?key=${encodeURIComponent(item.key)}`,
+    headers: { authorization: 'Bearer tok-media', range: 'bytes=0-7' },
+  })
+  assert.equal(rangeRes.statusCode, 206)
+  assert.equal(rangeRes.headers['content-range'], `bytes 0-7/${mp4Bytes.length}`)
+  assert.equal(rangeRes.rawPayload.length, 8)
+
+  // 4) POST /api/truyen-thong/bai/tu-video creates draft with video_meta and 3 fallback cues
+  const vidPost = await app.inject({
+    method: 'POST',
+    url: '/api/truyen-thong/bai/tu-video',
+    headers: { authorization: 'Bearer tok-media' },
+    payload: { videoItem: item, brief: 'Clip giới thiệu khóa học mới', thoiLuongGiay: 15 },
+  })
+  assert.equal(vidPost.statusCode, 200, vidPost.body)
+  const parsed = JSON.parse(vidPost.body) as { bai: { video_meta: { cues: unknown[]; batAutoZoom: boolean } } }
+  assert.equal(parsed.bai.video_meta.batAutoZoom, true)
+  assert.equal(parsed.bai.video_meta.cues.length, 3)
+})

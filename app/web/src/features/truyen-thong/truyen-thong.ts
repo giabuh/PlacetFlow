@@ -9,6 +9,7 @@ import type {
   KhachTuKenhRow,
   KiemSoatResult,
   KiemSoatTrangThai,
+  MediaAttachmentItem,
   NenTangSkill,
   NhanVienTuVanCfg,
   PhuongAnKey,
@@ -20,6 +21,8 @@ import type {
   TruyenThongCauHinh,
   TruyenThongSkillRow,
   TuongTacFbRow,
+  VideoAiMeta,
+  VideoZoomCue,
 } from '../../../../server/truyen-thong/types.ts'
 import { parseSse, type SseEvent, type SseStreamLike } from '../ban-sao/stream.ts'
 import type { Tone } from '../../ui/status.ts'
@@ -33,6 +36,7 @@ export type {
   KhachTuKenhRow,
   KiemSoatResult,
   KiemSoatTrangThai,
+  MediaAttachmentItem,
   NenTangSkill,
   NhanVienTuVanCfg,
   PhuongAnKey,
@@ -44,6 +48,8 @@ export type {
   TruyenThongCauHinh,
   TruyenThongSkillRow,
   TuongTacFbRow,
+  VideoAiMeta,
+  VideoZoomCue,
 }
 
 export type BaiTruyenThongItem = BaiTruyenThongRow & {
