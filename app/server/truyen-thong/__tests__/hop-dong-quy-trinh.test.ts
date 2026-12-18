@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { kiemHopDong } from '../hop-dong-quy-trinh.ts'
+import { validatePackage } from '../../workflow/validate.ts'
+import { ENTERPRISE_SOURCES } from '../../../test/support/test-sources.ts'
 
 const ok = `<?xml version="1.0"?><definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:flowable="http://flowable.org/bpmn"><process id="p">
 <startEvent id="start"><extensionElements>
@@ -50,8 +52,31 @@ test('không có bước tiếp khách là lỗi', () => {
   const r = kiemHopDong(ok.replace(/<userTask[\s\S]*<\/userTask>/, ''))
   assert.equal(r.ok, false); assert.deepEqual(r.buocTiepKhach, [])
 })
-test('hai quy trình của gói đạt hợp đồng', { todo: 'Task 2' }, () => {
+test('hai quy trình của gói đạt hợp đồng', () => {
   for (const f of ['goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml', 'goi/doanh-nghiep/processes/tu-van-khach-hang.bpmn20.xml']) {
     assert.deepEqual(kiemHopDong(readFileSync(f, 'utf8')).loi, [], f)
+  }
+})
+test('hai quy trình của gói kèm DMN chia khách qua validatePackage', () => {
+  const packs = [
+    {
+      key: 'ghi-danh-hoc-vien',
+      decision: 'ghiDanhHocVien_chiaKhach',
+      bpmn: 'goi/dao-tao/processes/ghi-danh-hoc-vien.bpmn20.xml',
+      dmn: 'goi/dao-tao/processes/ghi-danh-hoc-vien.chia-khach.dmn',
+    },
+    {
+      key: 'tu-van-khach-hang',
+      decision: 'tuVanKhachHang_chiaKhach',
+      bpmn: 'goi/doanh-nghiep/processes/tu-van-khach-hang.bpmn20.xml',
+      dmn: 'goi/doanh-nghiep/processes/tu-van-khach-hang.chia-khach.dmn',
+    },
+  ]
+  for (const p of packs) {
+    const res = validatePackage(
+      { bpmn: readFileSync(p.bpmn, 'utf8'), dmns: [readFileSync(p.dmn, 'utf8')] },
+      ENTERPRISE_SOURCES,
+    )
+    assert.deepEqual(res, { key: p.key, decisions: [p.decision] }, p.key)
   }
 })

@@ -7,7 +7,7 @@
              targetNamespace="https://placetflow.local/processes">
   <process id="tu-van-khach-hang" name="Tiếp nhận &amp; tư vấn khách hàng" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
     <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>Hồ sơ khách hàng mới tự động tạo từ kênh Facebook/Messenger AI, chuyển Phòng Kinh doanh liên hệ tư vấn và báo giá.</flowable:value></extensionElements>
+      <extensionElements><flowable:value>Hồ sơ khách hàng mới tự động tạo từ kênh Facebook/Messenger AI, chia nhóm kinh doanh theo khu vực để liên hệ tư vấn và báo giá.</flowable:value></extensionElements>
     </dataObject>
     <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>Phòng Kinh doanh</flowable:value></extensionElements>
@@ -20,35 +20,72 @@
       <extensionElements>
         <flowable:formProperty id="title" name="Tiêu đề nhu cầu" type="string" required="true"/>
         <flowable:formProperty id="hoTenKhach" name="Họ tên khách hàng" type="string" required="true"/>
-        <flowable:formProperty id="sdt" name="Số điện thoại" type="string" required="true"/>
+        <flowable:formProperty id="sdt" name="Số điện thoại" type="string"/>
         <flowable:formProperty id="sanPham" name="Sản phẩm / Gói quan tâm" type="string" required="true"/>
+        <flowable:formProperty id="chiNhanh" name="Khu vực / Chi nhánh" type="string" required="true"/>
         <flowable:formProperty id="nhuCau" name="Nội dung nhu cầu" type="string"/>
         <flowable:formProperty id="nguonKenh" name="Nguồn kênh" type="string"/>
+        <flowable:formProperty id="senderId" name="Mã khách trên kênh" type="string"/>
+        <flowable:formProperty id="lyDoCanNguoi" name="Lý do cần tư vấn viên" type="string"/>
         <flowable:formProperty id="baiId" name="Mã bài truyền thông" type="string"/>
       </extensionElements>
     </startEvent>
-    <sequenceFlow id="toTuVan" sourceRef="start" targetRef="tuVan"/>
+    <sequenceFlow id="toChia" sourceRef="start" targetRef="chia"/>
+    <serviceTask id="chia" name="Chia khách" flowable:type="dmn">
+      <extensionElements><flowable:field name="decisionTableReferenceKey"><flowable:string>tuVanKhachHang_chiaKhach</flowable:string></flowable:field></extensionElements>
+    </serviceTask>
+    <sequenceFlow id="toGwNhom" sourceRef="chia" targetRef="gwNhom"/>
+    <exclusiveGateway id="gwNhom" name="Chọn nhóm kinh doanh" default="toMacDinh"/>
+    <sequenceFlow id="toHcm" name="TP.HCM" sourceRef="gwNhom" targetRef="tuVanHcm">
+      <conditionExpression xsi:type="tFormalExpression">${nhomTuVan == 'kinh-doanh-hcm'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="toMacDinh" name="Mặc định" sourceRef="gwNhom" targetRef="tuVan"/>
 
-    <userTask id="tuVan" name="Liên hệ tư vấn &amp; chốt báo giá" flowable:candidateGroups="nhan-vien">
+    <userTask id="tuVanHcm" name="Kinh doanh HCM tư vấn &amp; báo giá" flowable:candidateGroups="kinh-doanh-hcm">
       <extensionElements>
         <flowable:formProperty id="decision" name="Kết quả tư vấn" type="enum" required="true">
-          <flowable:value id="duyet" name="Đã liên hệ &amp; gửi báo giá"/>
-          <flowable:value id="tu-choi" name="Khách chưa có nhu cầu"/>
+          <flowable:value id="duyet" name="Chốt"/>
+          <flowable:value id="tu-choi" name="Chưa chốt"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="chamSoc" name="Chăm sóc lại" type="enum">
+          <flowable:value id="co" name="Hẹn chăm sóc lại"/>
+          <flowable:value id="khong" name="Không tiếp tục"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="comment" name="Ghi chú tư vấn" type="string"/>
+      </extensionElements>
+    </userTask>
+    <sequenceFlow id="doneTuVanHcm" sourceRef="tuVanHcm" targetRef="gwKetQuaHcm"/>
+    <exclusiveGateway id="gwKetQuaHcm"/>
+    <sequenceFlow id="chotHcmOk" name="Chốt" sourceRef="gwKetQuaHcm" targetRef="end-approved">
+      <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="khongChotHcm" name="Chưa chốt" sourceRef="gwKetQuaHcm" targetRef="end-rejected">
+      <conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression>
+    </sequenceFlow>
+
+    <userTask id="tuVan" name="Liên hệ tư vấn &amp; chốt báo giá" flowable:candidateGroups="kinh-doanh">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Kết quả tư vấn" type="enum" required="true">
+          <flowable:value id="duyet" name="Chốt"/>
+          <flowable:value id="tu-choi" name="Chưa chốt"/>
+        </flowable:formProperty>
+        <flowable:formProperty id="chamSoc" name="Chăm sóc lại" type="enum">
+          <flowable:value id="co" name="Hẹn chăm sóc lại"/>
+          <flowable:value id="khong" name="Không tiếp tục"/>
         </flowable:formProperty>
         <flowable:formProperty id="comment" name="Ghi chú tư vấn" type="string"/>
       </extensionElements>
     </userTask>
     <sequenceFlow id="doneTuVan" sourceRef="tuVan" targetRef="gwKetQua"/>
-
     <exclusiveGateway id="gwKetQua"/>
-    <sequenceFlow id="chotOk" name="Thành công" sourceRef="gwKetQua" targetRef="end-approved">
+    <sequenceFlow id="chotOk" name="Chốt" sourceRef="gwKetQua" targetRef="end-approved">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'duyet'}</conditionExpression>
     </sequenceFlow>
-    <sequenceFlow id="khongChot" name="Đóng" sourceRef="gwKetQua" targetRef="end-rejected">
+    <sequenceFlow id="khongChot" name="Chưa chốt" sourceRef="gwKetQua" targetRef="end-rejected">
       <conditionExpression xsi:type="tFormalExpression">${decision == 'tu-choi'}</conditionExpression>
     </sequenceFlow>
 
     <endEvent id="end-approved" name="Đã tư vấn thành công"/>
-    <endEvent id="end-rejected" name="Đóng nhu cầu"/>
+    <endEvent id="end-rejected" name="Chưa chốt"/>
   </process>
 </definitions>

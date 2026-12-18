@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="ghiDanhHocVienCk" name="Ghi danh: chia khách" namespace="https://placetflow.local/dmn" xmlns:placetflow="https://placetflow.local/values">
+  <decision id="ghiDanhHocVien_chiaKhach" name="Ghi danh: chia khách">
+    <decisionTable id="ghiDanhHocVien_chiaKhach_bang" hitPolicy="FIRST">
+      <input id="i1" label="Chi nhánh"><inputExpression id="e1" typeRef="string"><text>chiNhanh</text></inputExpression></input>
+      <input id="i2" label="Chương trình"><inputExpression id="e2" typeRef="string"><text>sanPham</text></inputExpression></input>
+      <output id="o1" name="nhomTuVan" typeRef="string">
+        <extensionElements><placetflow:values><placetflow:value from="group" code="tu-van-quan-1" label=""/><placetflow:value from="group" code="tu-van-tuyen-sinh" label=""/></placetflow:values></extensionElements>
+        <outputValues><text>&quot;tu-van-quan-1&quot;,&quot;tu-van-tuyen-sinh&quot;</text></outputValues>
+      </output>
+      <rule id="r1"><inputEntry id="r1i1"><text>== &quot;Quận 1 TP.HCM&quot;</text></inputEntry><inputEntry id="r1i2"><text>-</text></inputEntry><outputEntry id="r1o1"><text>&quot;tu-van-quan-1&quot;</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="r2i1"><text>-</text></inputEntry><inputEntry id="r2i2"><text>-</text></inputEntry><outputEntry id="r2o1"><text>&quot;tu-van-tuyen-sinh&quot;</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

@@ -3,7 +3,7 @@
   "key": "ghi-danh-hoc-vien",
   "name": "Tiếp nhận ghi danh học viên",
   "department": "Ban Tuyển sinh",
-  "description": "Hồ sơ học viên quan tâm chương trình đào tạo tự động tạo từ kênh Facebook/Messenger AI, chuyển Ban Tuyển sinh tư vấn xếp lớp và cấp phiếu xác nhận ghi danh.",
+  "description": "Hồ sơ học viên quan tâm chương trình đào tạo tự động tạo từ kênh Facebook/Messenger AI, chia nhóm tư vấn theo chi nhánh, chuyển Ban Tuyển sinh tư vấn xếp lớp và cấp phiếu xác nhận ghi danh.",
   "nextFieldNo": 1,
   "nextStepNo": 1,
   "managers": [
@@ -29,7 +29,7 @@
       "id": "sdt",
       "name": "Số điện thoại",
       "type": "string",
-      "required": true
+      "required": false
     },
     {
       "id": "sanPham",
@@ -38,14 +38,32 @@
       "required": true
     },
     {
+      "id": "chiNhanh",
+      "name": "Chi nhánh",
+      "type": "string",
+      "required": true
+    },
+    {
       "id": "nhuCau",
-      "name": "Nhu cầu và chi nhánh",
+      "name": "Nhu cầu học tập",
       "type": "string",
       "required": false
     },
     {
       "id": "nguonKenh",
       "name": "Nguồn kênh",
+      "type": "string",
+      "required": false
+    },
+    {
+      "id": "senderId",
+      "name": "Mã khách trên kênh",
+      "type": "string",
+      "required": false
+    },
+    {
+      "id": "lyDoCanNguoi",
+      "name": "Lý do cần tư vấn viên",
       "type": "string",
       "required": false
     },
@@ -58,7 +76,38 @@
   ],
   "lookups": [],
   "rules": [],
+  "routing": {
+    "cases": [
+      {
+        "when": [
+          {
+            "var": "chiNhanh",
+            "op": "==",
+            "value": "Quận 1 TP.HCM"
+          }
+        ],
+        "value": "tu-van-quan-1",
+        "reason": "Chi nhánh Quận 1 TP.HCM"
+      }
+    ],
+    "default": "tu-van-tuyen-sinh"
+  },
   "approvals": [
+    {
+      "id": "tuVanQ1Review",
+      "name": "Tư vấn tuyển sinh Quận 1",
+      "group": [
+        "tu-van-quan-1"
+      ],
+      "decisions": [
+        "duyet",
+        "tu-choi"
+      ],
+      "onlyIf": {
+        "var": "capDuyet",
+        "value": "tu-van-quan-1"
+      }
+    },
     {
       "id": "tuVanReview",
       "name": "Tư vấn xếp lớp và xác nhận ghi danh",
@@ -67,8 +116,7 @@
       ],
       "decisions": [
         "duyet",
-        "tu-choi",
-        "bo-sung"
+        "tu-choi"
       ]
     }
   ],

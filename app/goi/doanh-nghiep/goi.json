@@ -3,6 +3,10 @@
   "orgName": "CÔNG TY TNHH THƯƠNG MẠI PLACETFLOW (DỮ LIỆU MẪU)",
   "printNationalHeader": false,
   "terms": { "deNghi": "đề nghị", "hoSo": "hồ sơ", "vanBan": "chứng từ", "donVi": "phòng", "phongBan": "phòng ban", "hopViec": "việc cần duyệt" },
+  "vaiTro": [
+    { "ma": "kinh-doanh", "ten": "Kinh doanh" },
+    { "ma": "kinh-doanh-hcm", "ten": "Kinh doanh HCM" }
+  ],
   "nguon": [
     { "tep": "nguon-san-pham.csv", "ten": "Sản phẩm", "don_vi": "kinh-doanh" }
   ],
@@ -12,6 +16,7 @@
     "quyCheMa": "quy-che-truyen-thong",
     "quyTrinhDuyet": "duyet-truyen-thong",
     "quyTrinhKhach": "tu-van-khach-hang",
+    "nhomTiepKhach": "kinh-doanh",
     "nguoiNhanMacDinh": "nv.kinhdoanh",
     "giongVan": "Chuyên nghiệp, minh bạch giá bán và ưu đãi theo bảng niêm yết, kêu gọi khách bình luận hoặc nhắn tin nhận tư vấn.",
     "tuCam": ["cam kết 100%", "rẻ nhất thị trường", "hoàn tiền 100% không điều kiện"],

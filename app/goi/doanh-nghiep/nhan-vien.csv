@@ -1,7 +1,7 @@
 ma,ho_ten,don_vi,chuc_vu,vai_tro
 gd.an,Nguyễn Văn An,ban-giam-doc,Giám đốc,nhan-vien ban-giam-doc
-tp.kinhdoanh,Trần Thị Bình,kinh-doanh,Trưởng phòng Kinh doanh,nhan-vien
-nv.kinhdoanh,Lê Văn Cường,kinh-doanh,Nhân viên kinh doanh,nhan-vien
+tp.kinhdoanh,Trần Thị Bình,kinh-doanh,Trưởng phòng Kinh doanh,nhan-vien kinh-doanh
+nv.kinhdoanh,Lê Văn Cường,kinh-doanh,Nhân viên kinh doanh,nhan-vien kinh-doanh kinh-doanh-hcm
 tp.marketing,Phạm Minh Tuấn,marketing,Trưởng phòng Marketing,nhan-vien
 nv.marketing,Nguyễn Thảo Vy,marketing,Chuyên viên Marketing,nhan-vien
 ketoan.truong,Phạm Thị Dung,ke-toan,Kế toán trưởng,nhan-vien
