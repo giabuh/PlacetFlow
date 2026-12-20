@@ -1119,10 +1119,14 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.get('/api/truyen-thong/kpi', async (req: FastifyRequest): Promise<TruyenThongKpi> => {
     const rawDays = Number((req.query as { days?: unknown })?.days)
     const days = Number.isFinite(rawDays) && rawDays >= 1 ? Math.min(365, Math.floor(rawDays)) : 30
-    const since = new Date(Date.now() - days * 86_400_000).toISOString()
+    const now = Date.now()
+    const since = new Date(now - days * 86_400_000).toISOString()
+    const since7d = new Date(now - 7 * 86_400_000).toISOString()
     const svc = await bffToken()
+    const cauHinh = await docCauHinh(gw, svc, env)
+    const batKenhKhach = cauHinh.bat_kenh_khach !== false
 
-    const [posts, interactions, leads] = await Promise.all([
+    const [posts, interactions, leads, leads7d, blockedRows7d, choNguoi] = await Promise.all([
       gw<Array<{ trang_thai: string; kiem_soat?: { soLoiDaChan?: number } }>>(
         svc,
         `/data/bai_truyen_thong?tao_luc=gte.${enc(since)}&select=trang_thai,kiem_soat&limit=1000`,
@@ -1135,6 +1139,27 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
         svc,
         `/data/khach_tu_kenh?tao_luc=gte.${enc(since)}&select=id,sdt,process_instance_id&limit=1000`,
       ).catch(() => []),
+      gw<Array<{ id: string }>>(
+        svc,
+        `/data/khach_tu_kenh?tao_luc=gte.${enc(since7d)}&select=id&limit=1000`,
+      ).catch(() => []),
+      gw<Array<{ canh_bao?: unknown }>>(
+        svc,
+        `/data/tuong_tac_fb?tao_luc=gte.${enc(since7d)}&select=canh_bao&limit=2000`,
+      ).catch(() => []),
+      batKenhKhach && cauHinh.quy_trinh_khach
+        ? gw<{ total?: number; data?: unknown[] }>(svc, '/workflow/query/tasks', {
+            method: 'POST',
+            body: {
+              processDefinitionKey: cauHinh.quy_trinh_khach,
+              unassigned: true,
+              withoutCategory: true,
+              size: 100,
+            },
+          })
+            .then((res) => (typeof res?.total === 'number' ? res.total : Array.isArray(res?.data) ? res.data.length : 0))
+            .catch(() => 0)
+        : Promise.resolve(0),
     ])
 
     let baiDaDang = 0
@@ -1153,12 +1178,20 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       if (!row.kiem_soat_ok) loiQuyCheDaChan++
     }
     const qualifiedLeads = leads.filter((l) => Boolean(l.sdt || l.process_instance_id))
+    const khachMoi7Ngay = Array.isArray(leads7d) ? leads7d.length : 0
+    const biChan7Ngay = Array.isArray(blockedRows7d)
+      ? blockedRows7d.filter((r) => Array.isArray(r?.canh_bao) && r.canh_bao.length > 0).length
+      : 0
     return {
       baiDaDang,
       khachTuFacebook: qualifiedLeads.length,
       loiQuyCheDaChan,
       tongBinhLuan,
       tongTinNhan,
+      batKenhKhach,
+      khachMoi7Ngay,
+      choNguoi,
+      biChan7Ngay,
     }
   })
 

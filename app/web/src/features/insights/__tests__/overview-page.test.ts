@@ -229,11 +229,11 @@ test('requester view uses compact header, stat strip, grouped activity, and keep
   assert.match(html, /Bạn gửi · /)
 })
 
-test('AI marketing KPI strip hides cleanly when /truyen-thong/kpi rejects and renders counts when available', async () => {
+test('Kênh khách hàng AI 3-stat strip hides on error or batKenhKhach=false and renders the 3 figures when enabled', async () => {
   const base = overview('lead', 30)
   const navigated: string[] = []
 
-  const hidden = await mountSfc('features/insights/Overview.vue', {
+  const hiddenErr = await mountSfc('features/insights/Overview.vue', {
     user: { name: 'Bùi Đức Thắng' },
     callApi: async (path: string) => {
       if (path === '/ban-tin') return EMPTY_BULLETIN
@@ -242,50 +242,67 @@ test('AI marketing KPI strip hides cleanly when /truyen-thong/kpi rejects and re
     },
     provide: provideEnv(),
   })
-  assert.doesNotMatch(hidden.text, /Bài đã duyệt đăng/)
-  hidden.unmount()
+  assert.doesNotMatch(hiddenErr.text, /Khách mới từ kênh/)
+  hiddenErr.unmount()
+
+  const hiddenOff = await mountSfc('features/insights/Overview.vue', {
+    user: { name: 'Bùi Đức Thắng' },
+    callApi: async (path: string) => {
+      if (path === '/ban-tin') return EMPTY_BULLETIN
+      if (path.startsWith('/truyen-thong/kpi')) {
+        return {
+          baiDaDang: 3, khachTuFacebook: 12, loiQuyCheDaChan: 5, tongBinhLuan: 24, tongTinNhan: 18,
+          batKenhKhach: false, khachMoi7Ngay: 9, choNguoi: 4, biChan7Ngay: 2,
+        }
+      }
+      return base
+    },
+    provide: provideEnv(),
+  })
+  assert.doesNotMatch(hiddenOff.text, /Khách mới từ kênh/)
+  hiddenOff.unmount()
 
   const shown = await mountSfc('features/insights/Overview.vue', {
     user: { name: 'Bùi Đức Thắng' },
     callApi: async (path: string) => {
       if (path === '/ban-tin') return EMPTY_BULLETIN
       if (path.startsWith('/truyen-thong/kpi')) {
-        return { baiDaDang: 3, khachTuFacebook: 12, loiQuyCheDaChan: 5, tongBinhLuan: 24, tongTinNhan: 18 }
+        return {
+          baiDaDang: 3, khachTuFacebook: 12, loiQuyCheDaChan: 5, tongBinhLuan: 24, tongTinNhan: 18,
+          batKenhKhach: true, khachMoi7Ngay: 9, choNguoi: 4, biChan7Ngay: 2,
+        }
       }
       return base
     },
     provide: provideEnv({ onNavigate: (r) => navigated.push(r) }),
   })
-  assert.match(shown.text, /Bài đã duyệt đăng/)
-  assert.match(shown.text, /Khách từ Facebook/)
-  assert.match(shown.text, /Lỗi quy chế AI đã chặn/)
-  assert.match(shown.text, /\b3\b/)
-  assert.match(shown.text, /\b12\b/)
-  assert.match(shown.text, /\b5\b/)
+  assert.match(shown.text, /Kênh khách hàng AI/)
+  assert.match(shown.text, /9\s*Khách mới từ kênh \(7 ngày\)/)
+  assert.match(shown.text, /4\s*Việc đang chờ người/)
+  assert.match(shown.text, /2\s*Câu bị Quy chế chặn \(7 ngày\)/)
   await shown.click('mo-truyen-thong')
   assert.deepEqual(navigated, ['truyenThong'])
   shown.unmount()
 })
 
-test('focusGrowth mode hides ERP annual quotas, secondary HR/finance rows, and risk bulletin while promoting AI KPI strip', async () => {
+test('core overview keeps ERP annual quotas, full process table (including HR/finance), and risk bulletin visible', async () => {
   const base = overview('lead', 30)
   const data = {
     ...base,
     quotas: [{ code: 'hcth', unit: 'Hành chính', used: 1_000_000, limit: 10_000_000, left: 9_000_000 }],
     table: [
       { key: 'duyet-truyen-thong', name: 'Duyệt bài truyền thông', running: 1, approved: 2, rejected: 0, avgHours: 1, aiWarnRate: 0 },
-      { key: 'nghi-phep', name: 'Đơn xin nghỉ phép', running: 0, approved: 0, rejected: 0, avgHours: null, aiWarnRate: null },
+      { key: 'nghi-phep', name: 'Đơn xin nghỉ phép', running: 2, approved: 1, rejected: 0, avgHours: 2, aiWarnRate: 0 },
     ],
   }
   const html = await renderSfc(
     'features/insights/Overview.vue',
-    { initialData: data, initialBanTin: { ...banTin('lead'), syncedAt: SYNCED }, user: { name: 'Quản trị' }, focusGrowth: true },
+    { initialData: data, initialBanTin: { ...banTin('lead'), syncedAt: SYNCED }, user: { name: 'Quản trị' } },
     {},
     provideEnv(),
   )
-  assert.doesNotMatch(html, />Định mức năm</)
-  assert.doesNotMatch(html, /Hôm nay anh\/chị cần biết/)
-  assert.doesNotMatch(html, /id="ban-tin-trong"/)
+  assert.match(html, />Định mức năm</)
+  assert.match(html, /Hôm nay anh\/chị cần biết/)
   assert.match(html, /Duyệt bài truyền thông/)
-  assert.doesNotMatch(html, /Đơn xin nghỉ phép/)
+  assert.match(html, /Đơn xin nghỉ phép/)
 })

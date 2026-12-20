@@ -15,7 +15,7 @@ type CatalogRow = Omit<ProcessCatalogItem, 'name'> & { name?: string }
 
 // `loaded`: the process list has arrived, so an empty list means there is nothing to start (not "still loading").
 // `roles`: /api/roles as App.vue loaded it, null until it arrives ([] when it failed: role codes are shown then).
-const props = defineProps({ processes: { type: Array as PropType<CatalogRow[]>, required: true }, hiddenCount: { type: Number, default: 0 }, loaded: Boolean, roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
+const props = defineProps({ processes: { type: Array as PropType<CatalogRow[]>, required: true }, loaded: Boolean, roles: Array as PropType<RoleCatalogItem[] | null>, busy: String })
 const navigate = inject(NAVIGATE)!
 
 const OTHER = 'Khác'
@@ -80,9 +80,5 @@ const chips = (p: CatalogRow) => (p.steps ?? []).map((s, i) => ({
         </article>
       </div>
     </section>
-
-    <p v-if="ready && hiddenCount > 0" class="rounded-card border border-dashed border-ash bg-paper-soft px-4 py-2.5 text-small text-fog">
-      Đang tạm ẩn {{ hiddenCount }} {{ t('quyTrinh') }} hành chính phụ để giao diện tập trung vào luồng chính (có thể bật lại trong Cài đặt).
-    </p>
   </div>
 </template>

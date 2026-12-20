@@ -1,6 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- AI Marketing Studio: 4 cashflow-aligned tabs (Studio Sáng tạo AI, Bài đăng & Giám sát Bot, Phễu Khách & Bám đuôi, Trung tâm Bot & Skill)
-     matching PlacetFlow's Cobalt Slate visual language with Lucide SVG icons, clear EKG grounding, and zero horizontal overflow. -->
+<!-- Kênh khách hàng AI: Studio soạn bài, Bài đăng, Hộp thư khách, Điều phối và Thử chat Sandbox. -->
 <script setup lang="ts">
 import { ref, computed, inject, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { api, stream } from '../../core/api.ts'
@@ -16,8 +15,6 @@ import UiBadge from '../../ui/UiBadge.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiStatCard from '../../ui/UiStatCard.vue'
 import TruyenThongIcon from './TruyenThongIcon.vue'
-import LeadFunnelPanel from './LeadFunnelPanel.vue'
-import AgentSkillHub from './AgentSkillHub.vue'
 import PostDetailDialog from './PostDetailDialog.vue'
 import HopThuKhach from './HopThuKhach.vue'
 import BangDieuPhoi from './BangDieuPhoi.vue'
@@ -34,7 +31,6 @@ import {
   type BaiTruyenThongRow,
   type BuocAgentMa,
   type CauHinhResponse,
-  type KhachFunnelResponse,
   type KhachTuKenhRow,
   type KiemSoatResult,
   type MediaAttachmentItem,
@@ -53,14 +49,16 @@ const run = inject(RUN)!
 const reload = inject(RELOAD, null)
 const navigate = inject(NAVIGATE)!
 
-type StudioTab = 'studio' | 'posts' | 'hop-thu' | 'funnel' | 'hub'
+type StudioTab = 'studio' | 'posts' | 'hop-thu' | 'funnel'
 type StatusFilter = 'all' | 'da-dang' | 'cho-duyet' | 'nhap'
 const activeTab = ref<StudioTab>('studio')
+const sandboxOpen = ref(false)
 const focusSender = ref('')
 const route = inject(ROUTE, null)
 watch(() => route?.value.query, (q) => {
   const tab = q?.tab
-  if (tab === 'hop-thu' || tab === 'funnel' || tab === 'posts' || tab === 'hub' || tab === 'studio') activeTab.value = tab
+  if (tab === 'hub') sandboxOpen.value = true
+  else if (tab === 'hop-thu' || tab === 'funnel' || tab === 'posts' || tab === 'studio') activeTab.value = tab
   if (q?.khach) focusSender.value = String(q.khach)
 }, { immediate: true })
 function openInbox(senderId: string) {
@@ -71,7 +69,6 @@ function openInbox(senderId: string) {
 const statusFilter = ref<StatusFilter>('all')
 
 const cfgData = ref<CauHinhResponse | null>(null)
-const funnelData = ref<KhachFunnelResponse | null>(null)
 const posts = ref<BaiTruyenThongItem[]>([])
 const brief = ref('')
 const selectedSkillMa = ref('')
@@ -133,6 +130,7 @@ const canRegenerate = computed(() => Boolean(draftPost.value && draftPost.value.
 const pageName = computed(() => cfgData.value?.cauHinh.page_name || 'Fanpage chính thức')
 const isLiveFb = computed(() => cfgData.value?.cauHinh.che_do === 'facebook')
 const selectedItems = computed(() => (cfgData.value?.nguon.items ?? []).filter((it) => selectedIds.value.includes(it.id)))
+const facebookSkills = computed(() => (cfgData.value?.skills ?? []).filter((sk) => sk.nen_tang === 'facebook'))
 const chatSampleTen = computed(() => selectedItems.value[0]?.ten || cfgData.value?.nguon.items[0]?.ten || 'dịch vụ nổi bật')
 
 const filteredPosts = computed(() => (
@@ -162,7 +160,6 @@ const chatScenarios = computed(() => [
 const publishedCount = computed(() => posts.value.filter((p) => p.trang_thai === 'da-dang').length)
 const totalInteractions = computed(() => posts.value.reduce((s, p) => s + p.soBinhLuan + p.soTinNhan, 0))
 const totalLeads = computed(() => posts.value.reduce((s, p) => s + p.soKhach, 0))
-const funnelLeadCount = computed(() => funnelData.value?.items?.length ?? totalLeads.value)
 
 const variantOk = (v: PhuongAnKey): boolean => {
   const check = v === 'B' ? draftPost.value?.kiem_soat?.B : draftPost.value?.kiem_soat?.A
@@ -208,16 +205,15 @@ async function loadListThumbs(list: BaiTruyenThongItem[]) {
 }
 
 async function loadAll() {
-  const [cfg, list, funnel] = await Promise.all([
+  const [cfg, list] = await Promise.all([
     api<CauHinhResponse>('/truyen-thong/cau-hinh'),
     api<BaiTruyenThongItem[]>('/truyen-thong/bai'),
-    api<KhachFunnelResponse>('/truyen-thong/khach').catch(() => null),
   ])
   cfgData.value = cfg
   posts.value = list
-  if (funnel) funnelData.value = funnel
-  if (!selectedSkillMa.value && cfg.skills?.length) {
-    selectedSkillMa.value = (cfg.skills.find((s) => s.mac_dinh) ?? cfg.skills[0]).ma
+  const fbSkills = (cfg.skills ?? []).filter((s) => s.nen_tang === 'facebook')
+  if (!selectedSkillMa.value && fbSkills.length) {
+    selectedSkillMa.value = (fbSkills.find((s) => s.mac_dinh) ?? fbSkills[0]).ma
   }
   if (!selectedIds.value.length && cfg.nguon.items.length) {
     selectedIds.value = [cfg.nguon.items[0].id]
@@ -595,15 +591,6 @@ async function simulateComment(post: BaiTruyenThongItem) {
   }
 }
 
-function launchRemarketingCampaign(sanPhamTen: string) {
-  const match = (cfgData.value?.nguon.items ?? []).find((it) => it.ten.toLowerCase().includes(sanPhamTen.toLowerCase()))
-  if (match) selectedIds.value = [match.id]
-  const promo = match?.uuDai ? ` kèm ưu đãi ${match.uuDai}` : ''
-  brief.value = `Chiến dịch tái tiếp thị cho nhóm khách đang quan tâm ${sanPhamTen}${promo}, mời đăng ký giữ chỗ trong tuần này`
-  activeTab.value = 'studio'
-  toast({ title: `Đã điền sẵn brief chiến dịch cho ${sanPhamTen}` })
-}
-
 async function handleQuickReply(qr: QuickReplyOption) {
   if (qr.payload === 'QR_FILL_FORM') {
     chatInput.value = qr.prompt || 'Nguyễn Minh Anh - 0912345678 - Quận 1'
@@ -675,23 +662,23 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <!-- Top Studio Bar: Segmented Tabs + Real AI/Channel Status -->
+    <!-- Top Studio Bar: Segmented Tabs + Sandbox Test & Channel Status -->
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div role="tablist" aria-label="Không gian Truyền thông AI"
+      <div role="tablist" aria-label="Không gian Kênh khách hàng AI"
         class="inline-flex flex-wrap items-center gap-1 rounded-card border border-ash bg-paper p-1">
         <button id="tt-tab-studio" type="button" role="tab" :aria-selected="activeTab === 'studio'"
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
           :class="activeTab === 'studio' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
           @click="activeTab = 'studio'">
-          <TruyenThongIcon name="sparkles" size="sm" />
-          <span>Studio Sáng tạo AI</span>
+          <TruyenThongIcon name="pen-line" size="sm" />
+          <span>Soạn bài</span>
         </button>
         <button id="tt-tab-posts" type="button" role="tab" :aria-selected="activeTab === 'posts'"
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
           :class="activeTab === 'posts' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
           @click="activeTab = 'posts'">
           <TruyenThongIcon name="layers" size="sm" />
-          <span>Bài đăng &amp; Giám sát Bot</span>
+          <span>Bài đăng</span>
           <span v-if="posts.length" class="rounded-pill bg-paper px-1.5 py-0.5 text-micro tabular-nums text-fog">{{ posts.length }}</span>
         </button>
         <button id="tt-tab-hop-thu" type="button" role="tab" :aria-selected="activeTab === 'hop-thu'"
@@ -706,37 +693,37 @@ onBeforeUnmount(() => {
           :class="activeTab === 'funnel' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
           @click="activeTab = 'funnel'">
           <TruyenThongIcon name="kanban" size="sm" />
-          <span>Điều phối &amp; Phễu khách</span>
-          <span v-if="funnelLeadCount" class="rounded-pill bg-blue-tint px-1.5 py-0.5 text-micro font-bold tabular-nums text-blue-deep">{{ funnelLeadCount }}</span>
-        </button>
-        <button id="tt-tab-hub" type="button" role="tab" :aria-selected="activeTab === 'hub'"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-button px-3 py-1.5 text-small font-semibold transition"
-          :class="activeTab === 'hub' ? 'bg-canvas text-blue-deep shadow-subtle' : 'text-steel hover:text-charcoal'"
-          @click="activeTab = 'hub'">
-          <TruyenThongIcon name="bot" size="sm" />
-          <span>Trung tâm Bot &amp; Skill</span>
-          <span v-if="latestLead?.daTaoMoiLead" class="size-2 rounded-pill bg-green" aria-hidden="true" />
+          <span>Điều phối</span>
         </button>
       </div>
 
-      <div v-if="cfgData" class="flex flex-wrap items-center gap-2">
-        <span class="inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-micro font-medium"
-          :class="cfgData.coGeminiKey ? 'border-green-tint bg-green-tint text-green' : 'border-ash bg-canvas text-fog'"
-          :title="cfgData.coGeminiKey ? 'Đang dùng Gemini AI soạn bài & vẽ ảnh poster' : 'Thêm GEMINI_API_KEY vào .env để AI viết bài & vẽ poster thật'">
-          <TruyenThongIcon name="sparkles" size="xs" />
-          <span>{{ cfgData.coGeminiKey ? 'Gemini AI' : 'Mẫu dự phòng' }}</span>
-        </span>
-        <component :is="cfgData.coQuyenCauHinh ? 'button' : 'span'" :type="cfgData.coQuyenCauHinh ? 'button' : undefined"
-          class="inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-micro font-semibold transition"
-          :class="[
-            isLiveFb ? 'border-green-tint bg-green-tint text-green' : 'border-amber-tint bg-amber-tint text-amber',
-            cfgData.coQuyenCauHinh && 'cursor-pointer hover:opacity-85',
-          ]"
-          :title="cfgData.coQuyenCauHinh ? 'Mở Cài đặt để chuyển chế độ Facebook / Sandbox' : undefined"
-          @click="cfgData.coQuyenCauHinh && navigate('settings')">
-          <TruyenThongIcon :name="isLiveFb ? 'globe' : 'flask'" size="xs" />
-          <span>{{ isLiveFb ? 'Facebook thật' : 'Sandbox' }}</span>
-        </component>
+      <div class="flex flex-wrap items-center gap-2">
+        <UiButton id="tt-open-sandbox" size="sm" :variant="sandboxOpen ? 'primary' : 'secondary'" :aria-expanded="sandboxOpen"
+          @click="sandboxOpen = !sandboxOpen">
+          <span class="inline-flex items-center gap-1.5">
+            <TruyenThongIcon name="messages-square" size="xs" />
+            <span>{{ sandboxOpen ? 'Đóng Thử chat' : 'Thử chat' }}</span>
+          </span>
+        </UiButton>
+        <template v-if="cfgData">
+          <span class="inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-micro font-medium"
+            :class="cfgData.coGeminiKey ? 'border-green-tint bg-green-tint text-green' : 'border-ash bg-canvas text-fog'"
+            :title="cfgData.coGeminiKey ? 'Đang dùng Gemini AI soạn bài & vẽ ảnh poster' : 'Thêm GEMINI_API_KEY vào .env để AI viết bài & vẽ poster thật'">
+            <TruyenThongIcon name="check-circle" size="xs" />
+            <span>{{ cfgData.coGeminiKey ? 'Gemini AI' : 'Mẫu dự phòng' }}</span>
+          </span>
+          <component :is="cfgData.coQuyenCauHinh ? 'button' : 'span'" :type="cfgData.coQuyenCauHinh ? 'button' : undefined"
+            class="inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-micro font-semibold transition"
+            :class="[
+              isLiveFb ? 'border-green-tint bg-green-tint text-green' : 'border-amber-tint bg-amber-tint text-amber',
+              cfgData.coQuyenCauHinh && 'cursor-pointer hover:opacity-85',
+            ]"
+            :title="cfgData.coQuyenCauHinh ? 'Mở Cài đặt để chuyển chế độ Facebook / Sandbox' : undefined"
+            @click="cfgData.coQuyenCauHinh && navigate('settings')">
+            <TruyenThongIcon :name="isLiveFb ? 'globe' : 'flask'" size="xs" />
+            <span>{{ isLiveFb ? 'Facebook thật' : 'Sandbox' }}</span>
+          </component>
+        </template>
       </div>
     </div>
 
@@ -757,10 +744,10 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <!-- Platform AI Skill selector -->
-          <div v-if="cfgData?.skills?.length" class="flex flex-wrap items-center gap-1.5">
+          <!-- Facebook Skill selector (non-Facebook skills hidden) -->
+          <div v-if="facebookSkills.length" class="flex flex-wrap items-center gap-1.5">
             <span class="text-micro font-medium text-fog">Skill:</span>
-            <button v-for="sk in cfgData.skills" :key="sk.ma" type="button" :disabled="running || !!busy"
+            <button v-for="sk in facebookSkills" :key="sk.ma" type="button" :disabled="running || !!busy"
               class="inline-flex cursor-pointer items-center gap-1 rounded-pill border px-2.5 py-0.5 text-micro font-semibold transition"
               :class="selectedSkillMa === sk.ma ? 'border-blue bg-blue-tint text-blue-deep' : 'border-ash bg-canvas text-steel hover:bg-paper-soft'"
               :title="sk.mo_ta || sk.huong_dan_ai"
@@ -1269,149 +1256,142 @@ onBeforeUnmount(() => {
       <HopThuKhach :consultants="cfgData?.cauHinh.danh_sach_tu_van ?? []" :focus-sender="focusSender" :busy="busy" @changed="loadAll" />
     </div>
 
-    <!-- TAB 3: Dispatch board, Lead Funnel, Consultant Workload & AI Follow-up -->
+    <!-- TAB 3: Dispatch board (LeadFunnelPanel hidden; file kept untouched on disk) -->
     <div v-show="activeTab === 'funnel'" id="tt-funnel-panel" class="flex flex-col gap-4">
       <BangDieuPhoi v-if="activeTab === 'funnel'" @open="openInbox" />
-      <LeadFunnelPanel :funnel="funnelData" :consultants="cfgData?.cauHinh.danh_sach_tu_van ?? []" :busy="busy"
-        @refresh="loadAll" @launch-campaign="launchRemarketingCampaign" @track="(pid) => navigate('track', { id: pid })" />
     </div>
 
-    <!-- TAB 4: Unified Bot Control, Skill Library & Live Side-by-Side Bot Simulator -->
-    <div v-show="activeTab === 'hub'" id="tt-hub-workspace" class="grid items-start gap-4 xl:grid-cols-12">
-      <!-- Left: Bot Behavior Controls, Consultant Roster & Platform Skill Library -->
-      <div class="min-w-0 xl:col-span-7">
-        <AgentSkillHub :cfg-data="cfgData" :busy="busy" compact @refresh="loadAll" />
-      </div>
-
-      <!-- Right: Live Messenger Bot Test Drawer (instant test right next to Bot settings) -->
-      <div id="tt-bot-sandbox" class="flex min-w-0 flex-col gap-3.5 xl:sticky xl:top-20 xl:col-span-5">
-        <section class="flex flex-col overflow-hidden" :class="card">
-          <header class="flex items-center justify-between gap-2 border-b border-ash px-4 py-3">
-            <div class="flex min-w-0 items-center gap-2.5">
-              <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue text-canvas">
-                <TruyenThongIcon name="bot" size="sm" />
-              </span>
-              <div class="min-w-0">
-                <p class="truncate text-body font-semibold text-charcoal">Thử chat Bot · {{ pageName }}</p>
-                <p class="truncate text-micro text-fog">Kiểm thử tức thì sau khi đổi công tắc Bot &amp; Skill</p>
-              </div>
+    <!-- Live Messenger Sandbox Drawer (toggled from top bar; bot settings moved to Settings) -->
+    <div v-if="sandboxOpen" id="tt-bot-sandbox" class="flex min-w-0 flex-col gap-3.5">
+      <section class="flex flex-col overflow-hidden" :class="card">
+        <header class="flex items-center justify-between gap-2 border-b border-ash px-4 py-3">
+          <div class="flex min-w-0 items-center gap-2.5">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-pill bg-blue text-canvas">
+              <TruyenThongIcon name="messages-square" size="sm" />
+            </span>
+            <div class="min-w-0">
+              <p class="truncate text-body font-semibold text-charcoal">Thử chat · {{ pageName }}</p>
+              <p class="truncate text-micro text-fog">Kiểm thử trả lời tự động bám sát EKG và Quy chế</p>
             </div>
+          </div>
+          <div class="flex items-center gap-2">
             <UiBadge tone="good">EKG Verified</UiBadge>
-          </header>
+            <UiButton size="sm" variant="link" @click="sandboxOpen = false">Đóng</UiButton>
+          </div>
+        </header>
 
-          <!-- Compact context selector + 1-click scenarios -->
-          <div class="flex flex-col gap-2.5 border-b border-ash bg-canvas px-4 py-3">
-            <div v-if="posts.length" class="flex flex-col gap-1">
-              <label for="tt-chat-post" class="text-micro font-medium text-fog">Ngữ cảnh bài đăng</label>
-              <select id="tt-chat-post" v-model="chatPostId" :class="input" class="w-full">
-                <option value="">Toàn bộ danh mục EKG</option>
-                <option v-for="p in posts" :key="p.id" :value="p.id">{{ p.brief }}</option>
-              </select>
+        <!-- Compact context selector + 1-click scenarios -->
+        <div class="flex flex-col gap-2.5 border-b border-ash bg-canvas px-4 py-3">
+          <div v-if="posts.length" class="flex flex-col gap-1">
+            <label for="tt-chat-post" class="text-micro font-medium text-fog">Ngữ cảnh bài đăng</label>
+            <select id="tt-chat-post" v-model="chatPostId" :class="input" class="w-full">
+              <option value="">Toàn bộ danh mục EKG</option>
+              <option v-for="p in posts" :key="p.id" :value="p.id">{{ p.brief }}</option>
+            </select>
+          </div>
+
+          <div class="grid gap-2 sm:grid-cols-2">
+            <button v-for="(sc, idx) in chatScenarios" :key="idx" type="button" :disabled="chatSending || !!busy"
+              class="flex cursor-pointer items-center gap-2 rounded-button border border-ash bg-paper-soft px-2.5 py-2 text-left transition hover:border-blue hover:bg-blue-tint disabled:opacity-50"
+              @click="sendTestChat(sc.prompt)">
+              <span class="flex size-7 shrink-0 items-center justify-center rounded-button bg-canvas text-blue">
+                <TruyenThongIcon :name="sc.icon" size="xs" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-small font-semibold text-charcoal">{{ sc.title }}</span>
+                <span class="block truncate text-micro text-fog">{{ sc.sub }}</span>
+              </span>
+            </button>
+          </div>
+
+          <!-- Compact inline conversation memory pill -->
+          <div v-if="chatMemory" class="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-button border border-ash bg-paper-soft px-2.5 py-1.5 text-micro text-steel">
+            <span class="inline-flex items-center gap-1 font-semibold text-charcoal">
+              <TruyenThongIcon name="database" size="xs" class="text-blue" />
+              <span>Bộ nhớ ({{ chatMemory.soLuot }} lượt):</span>
+            </span>
+            <span v-if="chatMemory.sanPham"><strong>{{ chatMemory.sanPham }}</strong></span>
+            <span v-if="chatMemory.chiNhanh">· {{ chatMemory.chiNhanh }}</span>
+            <span v-if="chatMemory.sdt" class="font-semibold tabular-nums text-blue-deep">· {{ chatMemory.sdt }}</span>
+          </div>
+        </div>
+
+        <!-- Live Messenger Conversation -->
+        <div class="flex min-h-64 max-h-80 flex-col gap-3 overflow-y-auto bg-paper-soft p-4">
+          <div v-if="!chatHistory.length" class="my-auto flex flex-col items-center gap-2 py-8 text-center text-fog">
+            <TruyenThongIcon name="messages-square" size="lg" class="text-silver" />
+            <p class="text-small">Bấm 1 kịch bản ở trên hoặc gõ câu hỏi giá/SĐT để thử trả lời tự động ngay tại đây.</p>
+          </div>
+          <div v-for="(turn, idx) in chatHistory" :key="idx" class="flex flex-col gap-1.5"
+            :class="turn.role === 'khach' ? 'items-end' : 'items-start'">
+            <div class="max-w-sm rounded-card px-3.5 py-2.5 text-small"
+              :class="turn.role === 'khach' ? 'bg-blue text-canvas' : 'border border-ash bg-canvas text-charcoal'">
+              <p class="whitespace-pre-line wrap-anywhere">{{ turn.text }}</p>
+              <img v-if="turn.imageUrl" :src="turn.imageUrl" alt="Poster tư vấn đính kèm"
+                class="mt-2 max-h-52 w-full rounded-button border border-ash bg-paper-soft object-contain" />
             </div>
-
-            <div class="grid gap-2 sm:grid-cols-2">
-              <button v-for="(sc, idx) in chatScenarios" :key="idx" type="button" :disabled="chatSending || !!busy"
-                class="flex cursor-pointer items-center gap-2 rounded-button border border-ash bg-paper-soft px-2.5 py-2 text-left transition hover:border-blue hover:bg-blue-tint disabled:opacity-50"
-                @click="sendTestChat(sc.prompt)">
-                <span class="flex size-7 shrink-0 items-center justify-center rounded-button bg-canvas text-blue">
-                  <TruyenThongIcon :name="sc.icon" size="xs" />
-                </span>
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-small font-semibold text-charcoal">{{ sc.title }}</span>
-                  <span class="block truncate text-micro text-fog">{{ sc.sub }}</span>
-                </span>
+            <span v-if="turn.role === 'bot' && turn.kiemSoat" class="inline-flex items-center gap-1 text-micro"
+              :class="turn.kiemSoat.trangThai === 'hop-le' ? 'text-green' : 'text-amber'">
+              <TruyenThongIcon :name="turn.kiemSoat.trangThai === 'hop-le' ? 'shield-check' : 'shield-alert'" size="xs" />
+              <span>{{ turn.kiemSoat.trangThai === 'hop-le' ? 'Khớp số liệu EKG' : 'Dùng mẫu an toàn EKG' }}</span>
+            </span>
+            <!-- Contextual Quick Reply Bubbles on latest bot turn -->
+            <div v-if="turn.role === 'bot' && idx === chatHistory.length - 1 && turn.quickReplies?.length"
+              class="flex flex-wrap gap-1.5 pt-0.5">
+              <button v-for="qr in turn.quickReplies" :key="qr.payload" type="button" :disabled="chatSending || !!busy"
+                class="cursor-pointer rounded-pill border border-blue bg-canvas px-3 py-1 text-micro font-semibold text-blue-deep transition hover:bg-blue-tint disabled:opacity-50"
+                @click="handleQuickReply(qr)">
+                {{ qr.title }}
               </button>
             </div>
-
-            <!-- Compact inline conversation memory pill -->
-            <div v-if="chatMemory" class="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-button border border-ash bg-paper-soft px-2.5 py-1.5 text-micro text-steel">
-              <span class="inline-flex items-center gap-1 font-semibold text-charcoal">
-                <TruyenThongIcon name="database" size="xs" class="text-blue" />
-                <span>Bộ nhớ ({{ chatMemory.soLuot }} lượt):</span>
-              </span>
-              <span v-if="chatMemory.sanPham"><strong>{{ chatMemory.sanPham }}</strong></span>
-              <span v-if="chatMemory.chiNhanh">· {{ chatMemory.chiNhanh }}</span>
-              <span v-if="chatMemory.sdt" class="font-semibold tabular-nums text-blue-deep">· {{ chatMemory.sdt }}</span>
+          </div>
+          <!-- Live typing indicator -->
+          <div v-if="chatSending" class="flex items-start">
+            <div class="inline-flex items-center gap-2 rounded-card border border-ash bg-canvas px-3.5 py-2 text-micro text-fog">
+              <TruyenThongIcon name="loader" size="xs" class="animate-spin text-blue" />
+              <span>{{ pageName }} đang nhập…</span>
             </div>
           </div>
+        </div>
 
-          <!-- Live Messenger Conversation -->
-          <div class="flex min-h-64 max-h-80 flex-col gap-3 overflow-y-auto bg-paper-soft p-4">
-            <div v-if="!chatHistory.length" class="my-auto flex flex-col items-center gap-2 py-8 text-center text-fog">
-              <TruyenThongIcon name="messages-square" size="lg" class="text-silver" />
-              <p class="text-small">Bấm 1 kịch bản ở trên hoặc gõ câu hỏi giá/SĐT để test Bot ngay tại đây.</p>
-            </div>
-            <div v-for="(turn, idx) in chatHistory" :key="idx" class="flex flex-col gap-1.5"
-              :class="turn.role === 'khach' ? 'items-end' : 'items-start'">
-              <div class="max-w-sm rounded-card px-3.5 py-2.5 text-small"
-                :class="turn.role === 'khach' ? 'bg-blue text-canvas' : 'border border-ash bg-canvas text-charcoal'">
-                <p class="whitespace-pre-line wrap-anywhere">{{ turn.text }}</p>
-                <img v-if="turn.imageUrl" :src="turn.imageUrl" alt="Poster tư vấn đính kèm"
-                  class="mt-2 max-h-52 w-full rounded-button border border-ash bg-paper-soft object-contain" />
-              </div>
-              <span v-if="turn.role === 'bot' && turn.kiemSoat" class="inline-flex items-center gap-1 text-micro"
-                :class="turn.kiemSoat.trangThai === 'hop-le' ? 'text-green' : 'text-amber'">
-                <TruyenThongIcon :name="turn.kiemSoat.trangThai === 'hop-le' ? 'shield-check' : 'shield-alert'" size="xs" />
-                <span>{{ turn.kiemSoat.trangThai === 'hop-le' ? 'Khớp số liệu EKG' : 'Dùng mẫu an toàn EKG' }}</span>
-              </span>
-              <!-- Contextual Quick Reply Bubbles on latest bot turn -->
-              <div v-if="turn.role === 'bot' && idx === chatHistory.length - 1 && turn.quickReplies?.length"
-                class="flex flex-wrap gap-1.5 pt-0.5">
-                <button v-for="qr in turn.quickReplies" :key="qr.payload" type="button" :disabled="chatSending || !!busy"
-                  class="cursor-pointer rounded-pill border border-blue bg-canvas px-3 py-1 text-micro font-semibold text-blue-deep transition hover:bg-blue-tint disabled:opacity-50"
-                  @click="handleQuickReply(qr)">
-                  {{ qr.title }}
-                </button>
-              </div>
-            </div>
-            <!-- Live typing indicator -->
-            <div v-if="chatSending" class="flex items-start">
-              <div class="inline-flex items-center gap-2 rounded-card border border-ash bg-canvas px-3.5 py-2 text-micro text-fog">
-                <TruyenThongIcon name="loader" size="xs" class="animate-spin text-blue" />
-                <span>{{ pageName }} đang nhập…</span>
-              </div>
-            </div>
-          </div>
+        <div class="flex gap-2 border-t border-ash bg-canvas p-3">
+          <input id="tt-chat-input" v-model="chatInput" :class="input" class="min-w-0 flex-1" maxlength="800"
+            :disabled="chatSending || !!busy" placeholder="Nhập câu hỏi giá hoặc SĐT khách hàng…"
+            @keyup.enter="sendTestChat()" />
+          <UiButton id="tt-chat-send" variant="primary" :disabled="!chatInput.trim() || chatSending || !!busy"
+            @click="sendTestChat()">
+            <span class="inline-flex items-center gap-1.5">
+              <TruyenThongIcon :name="chatSending ? 'loader' : 'send'" size="sm" :class="chatSending ? 'animate-spin' : ''" />
+              <span>Gửi</span>
+            </span>
+          </UiButton>
+        </div>
+        <div v-if="chatError" class="px-3 pb-3">
+          <UiAlert tone="error">{{ chatError }}</UiAlert>
+        </div>
+      </section>
 
-          <div class="flex gap-2 border-t border-ash bg-canvas p-3">
-            <input id="tt-chat-input" v-model="chatInput" :class="input" class="min-w-0 flex-1" maxlength="800"
-              :disabled="chatSending || !!busy" placeholder="Nhập câu hỏi giá hoặc SĐT khách hàng…"
-              @keyup.enter="sendTestChat()" />
-            <UiButton id="tt-chat-send" variant="primary" :disabled="!chatInput.trim() || chatSending || !!busy"
-              @click="sendTestChat()">
-              <span class="inline-flex items-center gap-1.5">
-                <TruyenThongIcon :name="chatSending ? 'loader' : 'send'" size="sm" :class="chatSending ? 'animate-spin' : ''" />
-                <span>Gửi</span>
-              </span>
-            </UiButton>
-          </div>
-          <div v-if="chatError" class="px-3 pb-3">
-            <UiAlert tone="error">{{ chatError }}</UiAlert>
-          </div>
-        </section>
-
-        <!-- Auto-created Lead Card -->
-        <section v-if="latestLead" id="tt-lead-created" class="flex flex-col gap-2.5 rounded-card border border-blue bg-blue-tint p-4">
-          <div class="flex items-center gap-2 text-blue-deep">
-            <TruyenThongIcon name="check-circle" size="sm" class="text-green" />
-            <p class="text-small font-semibold">
-              {{ latestLead.daTaoMoiLead ? `Đã mở ${t('hoSo')} khách mới` : `Đã ghi nhận trong 24h (chống trùng)` }}
-            </p>
-          </div>
-          <p class="text-small text-charcoal">
-            <strong>{{ latestLead.lead.ho_ten }}</strong> · <span class="tabular-nums">{{ latestLead.lead.sdt }}</span>
+      <!-- Auto-created Lead Card -->
+      <section v-if="latestLead" id="tt-lead-created" class="flex flex-col gap-2.5 rounded-card border border-blue bg-blue-tint p-4">
+        <div class="flex items-center gap-2 text-blue-deep">
+          <TruyenThongIcon name="check-circle" size="sm" class="text-green" />
+          <p class="text-small font-semibold">
+            {{ latestLead.daTaoMoiLead ? `Đã mở ${t('hoSo')} khách mới` : `Đã ghi nhận trong 24h (chống trùng)` }}
           </p>
-          <p class="text-micro text-steel">{{ latestLead.lead.san_pham }}</p>
-          <div class="flex flex-wrap gap-2 pt-1">
-            <UiButton size="sm" variant="primary" @click="activeTab = 'funnel'">Xem trong Phễu</UiButton>
-            <UiButton size="sm" @click="navigate('tasks')">Mở {{ T('hopViec') }}</UiButton>
-            <UiButton v-if="latestLead.lead.process_instance_id" size="sm" variant="link"
-              @click="navigate('track', { id: latestLead.lead.process_instance_id })">
-              Tiến độ
-            </UiButton>
-          </div>
-        </section>
-      </div>
+        </div>
+        <p class="text-small text-charcoal">
+          <strong>{{ latestLead.lead.ho_ten }}</strong> · <span class="tabular-nums">{{ latestLead.lead.sdt }}</span>
+        </p>
+        <p class="text-micro text-steel">{{ latestLead.lead.san_pham }}</p>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <UiButton size="sm" variant="primary" @click="activeTab = 'hop-thu'; sandboxOpen = false">Xem Hộp thư khách</UiButton>
+          <UiButton size="sm" @click="navigate('tasks')">Mở {{ T('hopViec') }}</UiButton>
+          <UiButton v-if="latestLead.lead.process_instance_id" size="sm" variant="link"
+            @click="navigate('track', { id: latestLead.lead.process_instance_id })">
+            Tiến độ
+          </UiButton>
+        </div>
+      </section>
     </div>
 
     <!-- Rich Post Detail Modal -->

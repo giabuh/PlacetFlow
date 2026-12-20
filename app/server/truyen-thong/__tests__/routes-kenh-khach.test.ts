@@ -2306,3 +2306,89 @@ test('Task 7 minor: POST /viec/:taskId/da-quyet thiếu decision trong Flowable 
   assert.equal(created, 0, 'missing Flowable decision must NOT start day-du nurture')
   assert.equal(stopped, 1, 'missing Flowable decision must fail-safe to stopping nurture')
 })
+
+test('GET /api/truyen-thong/kpi trả thêm batKenhKhach, khachMoi7Ngay, choNguoi, biChan7Ngay (và giữ trường cũ)', async (t) => {
+  let batKenh = true
+  let failFlowable = false
+  const taskQueries: Array<Record<string, unknown>> = []
+
+  const fakeGw = (async (_tok: string, path: string, opts?: GwOptions) => {
+    if (path.startsWith('/data/cau_hinh')) return []
+    if (path.startsWith('/data/truyen_thong_cau_hinh')) {
+      return [{ ...DEFAULT_CAU_HINH, bat_kenh_khach: batKenh, quy_trinh_khach: 'ghi-danh-hoc-vien' }]
+    }
+    if (path.startsWith('/data/bai_truyen_thong')) {
+      return [{ trang_thai: 'da-dang', kiem_soat: { soLoiDaChan: 1 } }]
+    }
+    if (path.startsWith('/data/tuong_tac_fb') && path.includes('select=canh_bao')) {
+      return [
+        { canh_bao: [{ loai: 'gia-sai', giaTri: '50%', lyDo: 'Ngoài bảng giá' }] },
+        { canh_bao: [] },
+        { canh_bao: null },
+        { canh_bao: [{ loai: 'tu-cam', giaTri: 'cam kết 100%', lyDo: 'Từ cấm' }] },
+      ]
+    }
+    if (path.startsWith('/data/tuong_tac_fb')) {
+      return [
+        { loai: 'binh-luan', chieu: 'vao', kiem_soat_ok: true },
+        { loai: 'messenger', chieu: 'ra', kiem_soat_ok: false },
+      ]
+    }
+    if (path.startsWith('/data/khach_tu_kenh') && path.includes('select=id&')) {
+      return [{ id: 'k1' }, { id: 'k2' }, { id: 'k3' }]
+    }
+    if (path.startsWith('/data/khach_tu_kenh')) {
+      return [
+        { id: 'k1', sdt: '0901234567', process_instance_id: 'pi-1' },
+        { id: 'k2', sdt: '', process_instance_id: null },
+      ]
+    }
+    if (path === '/workflow/query/tasks' && opts?.method === 'POST') {
+      taskQueries.push(opts.body as Record<string, unknown>)
+      if (failFlowable) throw new Error('Flowable down')
+      return { total: 4, data: [{ id: 't1' }, { id: 't2' }] }
+    }
+    return []
+  }) as unknown as typeof import('../../infra/platform.ts').gw
+
+  const app = await buildApp({
+    logger: false,
+    env: { ...process.env, TRUYEN_THONG_WORKER: 'off', GEMINI_API_KEY: '' },
+    gw: fakeGw,
+    bffToken: async () => 'svc',
+    verifyUser: async () => user('gd', ['ban-giam-doc']),
+  })
+  t.after(() => app.close())
+
+  // 1) Enabled + Flowable healthy
+  const res1 = await app.inject({ method: 'GET', url: '/api/truyen-thong/kpi?days=30', headers: { authorization: 'Bearer x' } })
+  assert.equal(res1.statusCode, 200, res1.body)
+  const body1 = res1.json()
+  assert.equal(body1.batKenhKhach, true)
+  assert.equal(body1.khachMoi7Ngay, 3)
+  assert.equal(body1.choNguoi, 4)
+  assert.equal(body1.biChan7Ngay, 2)
+  assert.equal(body1.baiDaDang, 1)
+  assert.equal(body1.khachTuFacebook, 1)
+  assert.equal(body1.loiQuyCheDaChan, 2)
+  assert.deepEqual(taskQueries[0], {
+    processDefinitionKey: 'ghi-danh-hoc-vien',
+    unassigned: true,
+    withoutCategory: true,
+    size: 100,
+  })
+
+  // 2) Flowable fails -> choNguoi falls back to 0 cleanly
+  failFlowable = true
+  const res2 = await app.inject({ method: 'GET', url: '/api/truyen-thong/kpi?days=30', headers: { authorization: 'Bearer x' } })
+  assert.equal(res2.statusCode, 200, res2.body)
+  assert.equal(res2.json().choNguoi, 0)
+
+  // 3) Module disabled -> batKenhKhach=false, choNguoi=0
+  failFlowable = false
+  batKenh = false
+  const res3 = await app.inject({ method: 'GET', url: '/api/truyen-thong/kpi?days=30', headers: { authorization: 'Bearer x' } })
+  assert.equal(res3.statusCode, 200, res3.body)
+  assert.equal(res3.json().batKenhKhach, false)
+  assert.equal(res3.json().choNguoi, 0)
+})

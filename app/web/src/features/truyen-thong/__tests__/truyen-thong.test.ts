@@ -71,3 +71,50 @@ test('readAgentStream decodes SSE buoc and hoan-tat events across chunk boundari
   assert.equal(received[0].event, 'buoc')
   assert.equal(received[1].event, 'hoan-tat')
 })
+
+test('AgentSkillHub hides non-Facebook skills and legacy routing fields, keeping core auto-reply controls and canvas link', async () => {
+  const { renderSfc } = await import('../../../../dev/render-sfc.mts')
+  const { NAVIGATE } = await import('../../../core/run.ts')
+  const cfgData = {
+    cauHinh: {
+      che_do: 'sandbox',
+      page_id: '',
+      page_name: 'Demo Page',
+      nguon_slug: '',
+      quy_che_ma: 'quy-che-truyen-thong',
+      quy_trinh_duyet: 'duyet-truyen-thong',
+      quy_trinh_khach: 'ghi-danh-hoc-vien',
+      nguoi_nhan_mac_dinh: 'nv.tuvansinh',
+      giong_van: 'Lịch sự, rõ ràng',
+      tu_cam: [],
+      mau_tra_loi_cong_khai: '',
+      mau_du_phong: '',
+      brief_mau: [],
+      bat_typing: true,
+      bat_gui_anh_bot: true,
+      bat_quick_replies: true,
+      so_tin_nho: 8,
+      phut_tu_tra_ve: 30,
+      bat_cham_soc: true,
+      bat_kenh_khach: true,
+    },
+    nguon: { slug: '', daXacNhanEkg: true, items: [] },
+    quyChe: [],
+    skills: [
+      { ma: 'fb-main', ten: 'Facebook · Bài tuyển sinh', nen_tang: 'facebook', mo_ta: 'Chốt inbox', huong_dan_ai: 'Viết rõ', cau_truc: '', cta_mac_dinh: '', do_dai_toi_da: 1200, mac_dinh: true, hoat_dong: true },
+      { ma: 'tt-short', ten: 'TikTok · Hook 3s', nen_tang: 'tiktok', mo_ta: 'Ngắn', huong_dan_ai: 'Ngắn', cau_truc: '', cta_mac_dinh: '', do_dai_toi_da: 400, mac_dinh: false, hoat_dong: true },
+      { ma: 'zalo-oa', ten: 'Zalo OA · Tin chăm sóc', nen_tang: 'zalo', mo_ta: 'Zalo', huong_dan_ai: 'Zalo', cau_truc: '', cta_mac_dinh: '', do_dai_toi_da: 600, mac_dinh: false, hoat_dong: true },
+    ],
+    coTokenFacebook: false,
+    coQuyenCauHinh: true,
+  }
+  const html = await renderSfc('features/truyen-thong/AgentSkillHub.vue', { cfgData }, {}, { [NAVIGATE]: () => {} })
+  assert.match(html, /Bài tuyển sinh/)
+  assert.doesNotMatch(html, /TikTok|Hook 3s|Zalo OA/)
+  assert.doesNotMatch(html, /tt-gioi-han-khach|Số khách tối đa|Đội ngũ tư vấn nhận khách|Cách chia khách cho tư vấn viên/)
+  assert.match(html, /Chia khách theo bảng luật trên khung vẽ/)
+  assert.match(html, /id="tt-open-canvas"/)
+  assert.match(html, /id="tt-phut-tu-tra-ve"/)
+  assert.match(html, /id="tt-giong-van"/)
+  assert.match(html, /Chăm sóc tự động/)
+})

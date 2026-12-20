@@ -334,15 +334,22 @@ test('"Gọi số" shows for whoever has a line, with the number of people waiti
   assert.deepEqual(work(4).map((i) => i.id).slice(0, 2), ['tasks', 'hangCho'])
 })
 
-test('"Truyền thông AI" shows in Công việc with sparkles icon when enabled', () => {
-  const work = (truyenThong?: boolean) => navGroups({ roles: ['nhan-vien'], reviewer: false, taskCount: 0, hasInsights: false, truyenThong })[0].items
+test('"Kênh khách hàng AI" shows in Công việc with a plain line icon only when truyenThong && batKenhKhach', () => {
+  const work = (extra: Partial<NavContext> = {}) =>
+    navGroups({ roles: ['nhan-vien'], reviewer: false, taskCount: 0, hasInsights: false, ...extra })[0].items
   assert.equal(work().some((i) => i.id === 'truyenThong'), false)
-  assert.deepEqual(work(true).find((i) => i.id === 'truyenThong'), { id: 'truyenThong', title: 'Truyền thông AI', icon: 'sparkles' })
+  assert.equal(work({ truyenThong: true }).some((i) => i.id === 'truyenThong'), false)
+  assert.equal(work({ truyenThong: true, batKenhKhach: false }).some((i) => i.id === 'truyenThong'), false)
+  assert.equal(work({ truyenThong: false, batKenhKhach: true }).some((i) => i.id === 'truyenThong'), false)
+  assert.deepEqual(
+    work({ truyenThong: true, batKenhKhach: true }).find((i) => i.id === 'truyenThong'),
+    { id: 'truyenThong', title: 'Kênh khách hàng AI', icon: 'messages-square' },
+  )
   assert.equal(itemOf(route('truyenThong')), 'truyenThong')
-  assert.equal(crumbOf(route('truyenThong')), 'Công việc / Truyền thông AI')
+  assert.equal(crumbOf(route('truyenThong')), 'Công việc / Kênh khách hàng AI')
 })
 
-test('focused workspace mode promotes Truyền thông AI to #2 and hides secondary ERP items while keeping pure IT admins functional', () => {
+test('all core ERP items stay visible by role without any focus mode hiding', () => {
   const adminCtx: NavContext = {
     roles: ['ban-giam-doc', 'quan-tri-quy-trinh', 'quan-tri-he-thong'],
     reviewer: true,
@@ -352,14 +359,11 @@ test('focused workspace mode promotes Truyền thông AI to #2 and hides seconda
     lienThong: true,
     capPhat: true,
     truyenThong: true,
-    focusGrowth: true,
+    batKenhKhach: true,
   }
   const groups = navGroups(adminCtx)
-  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'truyenThong', 'tasks', 'catalog', 'mine'])
-  assert.deepEqual(groups[1].items.map((i) => i.id), ['banSao', 'admin', 'hopDen'])
-  assert.deepEqual(groups[2].items.map((i) => i.id), ['settings'])
-  assert.deepEqual(tabsOf('banSao', adminCtx)!.tabs.map((x) => x.id), ['banSao', 'lienThong'])
-  // Pure system admin (without board/process/growth roles) still keeps IT management items.
-  const pureSys = navGroups({ roles: ['quan-tri-he-thong'], reviewer: false, taskCount: 0, hasInsights: false, focusGrowth: true })
-  assert.deepEqual(pureSys.find((g) => g.label === 'Quản trị')!.items.map((i) => i.id), ['users', 'units', 'system', 'plugins'])
+  assert.deepEqual(groups[0].items.map((i) => i.id), ['overview', 'tasks', 'catalog', 'mine', 'truyenThong', 'docs'])
+  assert.deepEqual(groups[1].items.map((i) => i.id), ['admin', 'operations', 'banSao', 'hopDen'])
+  assert.deepEqual(groups[2].items.map((i) => i.id), ['users', 'units', 'system', 'plugins', 'settings'])
+  assert.deepEqual(tabsOf('banSao', adminCtx)!.tabs.map((x) => x.id), ['banSao', 'lienThong', 'xemTep'])
 })

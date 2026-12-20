@@ -217,6 +217,10 @@ export type TruyenThongKpi = {
   loiQuyCheDaChan: number
   tongBinhLuan: number
   tongTinNhan: number
+  batKenhKhach: boolean
+  khachMoi7Ngay: number
+  choNguoi: number
+  biChan7Ngay: number
 }
 
 export type TrangThaiHoiThoai = 'tu-dong' | 'cho-nguoi' | 'nhan-vien' | 'da-chot'

@@ -9,7 +9,6 @@ import type { LineageResponse, OverviewActivityItem, OverviewCard, OverviewProgr
 import type { BanTinResponse, BulletinLink } from '../../../../server/ekg/types.ts'
 import type { TruyenThongKpi } from '../../../../server/truyen-thong/types.ts'
 import { revealTarget, showTarget } from '../../core/target.ts'
-import { filterWorkspaceProcesses } from '../../core/workspace-mode.ts'
 import { kc, api } from '../../core/api.ts'
 import { t, T } from '../../core/terms.ts'
 import { RUN, RELOAD, NAVIGATE, ROUTE } from '../../core/run.ts'
@@ -30,6 +29,7 @@ import UiTable from '../../ui/UiTable.vue'
 import UiButton from '../../ui/UiButton.vue'
 import UiAlert from '../../ui/UiAlert.vue'
 import UiDialog from '../../ui/UiDialog.vue'
+import TruyenThongIcon from '../truyen-thong/TruyenThongIcon.vue'
 
 type ApiCall = <T = unknown>(path: string) => Promise<T>
 type StripCard = Omit<OverviewCard, 'note'> & { note?: string; shortLabel?: string; mobileLabel?: string }
@@ -48,7 +48,6 @@ type SourceState =
 const props = defineProps({
   busy: String,
   hoiDap: Boolean,
-  focusGrowth: { type: Boolean, default: false },
   callApi: { type: Function as PropType<ApiCall>, default: api },
   user: { type: Object as PropType<PersonClaims>, default: null },
   initialData: { type: Object as PropType<OverviewResponse | null>, default: null },
@@ -98,10 +97,11 @@ const isTruyenThongKpi = (v: unknown): v is TruyenThongKpi =>
   Boolean(
     v
     && typeof v === 'object'
-    && typeof (v as TruyenThongKpi).baiDaDang === 'number'
-    && typeof (v as TruyenThongKpi).khachTuFacebook === 'number'
-    && typeof (v as TruyenThongKpi).loiQuyCheDaChan === 'number',
+    && typeof (v as TruyenThongKpi).khachMoi7Ngay === 'number'
+    && typeof (v as TruyenThongKpi).choNguoi === 'number'
+    && typeof (v as TruyenThongKpi).biChan7Ngay === 'number',
   )
+const showKenhKhachKpi = computed(() => Boolean(kpiTruyenThong.value && kpiTruyenThong.value.batKenhKhach !== false))
 
 // The daily risk bulletin is fetched once when the screen opens, apart from /overview: changing the period does not reload
 // it, and a failure hides the block without interrupting the overview figures.
@@ -153,7 +153,7 @@ watch(days, (n) => {
 })
 onMounted(() => {
   if (!props.initialData) load()
-  if (!props.initialBanTin && !props.focusGrowth) loadBanTin()
+  if (!props.initialBanTin) loadBanTin()
   loadTruyenThongKpi()
 })
 const reload = inject(RELOAD, null)
@@ -246,7 +246,7 @@ const lineLabel = computed(() => {
   return `${T('hoSo')} đến và đã xử lý mỗi ngày trong ${data.value!.days} ngày: ${series.map((s) => `${s.label} ${sum(s.values)}`).join(', ')}`
 })
 
-const hasQuotas = computed(() => !props.focusGrowth && Array.isArray(data.value?.quotas))
+const hasQuotas = computed(() => Array.isArray(data.value?.quotas))
 
 // Recent activity: max 5 rows initially, consecutive rows with the same ago() string grouped under one micro heading.
 const ACTIVITY_PAGE = 5
@@ -321,7 +321,7 @@ const openTrack = (id: string) => { if (id) navigate('track', { id }) }
 const rateOf = (r: OverviewTableRow) => (r.approved + r.rejected > 0 ? Math.round((100 * r.approved) / (r.approved + r.rejected)) : null)
 const percent = (n: number | null | undefined) => (Number.isFinite(n) ? `${number(n as number)}%` : '—')
 const isZeroProcess = (r: OverviewTableRow) => r.running === 0 && r.approved === 0 && r.rejected === 0
-const visibleTable = computed(() => filterWorkspaceProcesses(data.value?.table ?? [], !props.focusGrowth))
+const visibleTable = computed(() => data.value?.table ?? [])
 const activeProcesses = computed(() => visibleTable.value.filter((r) => !isZeroProcess(r)))
 const zeroProcesses = computed(() => visibleTable.value.filter(isZeroProcess))
 
@@ -354,7 +354,7 @@ function onBulletinOpen(l: BulletinLink) {
         <p class="text-small text-fog"><span class="max-sm:hidden" aria-hidden="true">· </span>{{ shortToday }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2.5">
-        <span v-if="!focusGrowth && banTinEmpty" id="ban-tin-trong" :title="`Bản tin cập nhật lúc ${banTinClock}`"
+        <span v-if="banTinEmpty" id="ban-tin-trong" :title="`Bản tin cập nhật lúc ${banTinClock}`"
           class="inline-flex items-center gap-1 rounded-pill bg-green-tint px-2.5 py-1 text-micro font-semibold text-green max-sm:order-2">
           <span aria-hidden="true">✓</span> Hôm nay không có gì cần chú ý<span class="sr-only"> (Bản tin cập nhật lúc {{ banTinClock }})</span>
         </span>
@@ -368,48 +368,52 @@ function onBulletinOpen(l: BulletinLink) {
       </div>
     </div>
 
-    <div v-if="!focusGrowth && showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
+    <div v-if="showBanTinRow" v-reveal class="rise-in" :style="delay(80)">
       <BanTinPanel :ban-tin="(banTin as BanTinResponse)" :call-api="callApi" :can-ask="hoiDap" hide-empty @empty="(v) => { allChecked = v }" @hoi="askFromCard" @open="onBulletinOpen" />
     </div>
 
     <template v-if="data">
-      <!-- Primary AI Agent & Facebook Channel KPI strip -->
-      <section v-if="kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Truyền thông AI và Facebook"
+      <!-- Kênh khách hàng AI 3-stat strip (shown only when module is enabled) -->
+      <section v-if="showKenhKhachKpi && kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Kênh khách hàng AI"
         class="rise-in flex flex-col gap-3 px-4 py-4 sm:px-5"
-        :class="[card, focusGrowth ? 'border-blue bg-canvas' : '']" :style="delay(90)">
+        :class="card" :style="delay(90)">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex flex-wrap items-center gap-2">
-            <span v-if="focusGrowth" class="inline-flex items-center gap-1.5 rounded-pill border border-blue bg-blue-tint px-2.5 py-0.5 text-micro font-bold text-blue-deep">
-              <span class="size-1.5 rounded-full bg-blue" aria-hidden="true"></span>
-              <span>Trọng tâm AI</span>
-            </span>
-            <h3 class="text-body font-bold text-charcoal">AI Agent &amp; Kênh Facebook</h3>
-            <span class="text-micro text-fog">
-              {{ number(kpiTruyenThong.tongBinhLuan) }} bình luận · {{ number(kpiTruyenThong.tongTinNhan) }} tin nhắn
-            </span>
+          <div class="flex items-center gap-2">
+            <TruyenThongIcon name="messages-square" size="sm" class="text-blue" />
+            <h3 class="text-body font-bold text-charcoal">Kênh khách hàng AI</h3>
           </div>
-          <UiButton id="mo-truyen-thong" size="sm" :variant="focusGrowth ? 'primary' : 'link'" @click="navigate('truyenThong')">
-            Mở Truyền thông AI
+          <UiButton id="mo-truyen-thong" size="sm" variant="link" @click="navigate('truyenThong')">
+            Mở Kênh khách hàng AI
           </UiButton>
         </div>
         <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-3">
-            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-blue">
-              {{ number(kpiTruyenThong.baiDaDang) }}
-            </p>
-            <p class="text-small text-fog">Bài đã duyệt đăng</p>
+          <div class="flex flex-col gap-1 rounded-card border border-ash bg-paper-soft px-3.5 py-3">
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-blue">
+                {{ number(kpiTruyenThong.khachMoi7Ngay) }}
+              </p>
+              <TruyenThongIcon name="user-plus" size="sm" class="text-fog" />
+            </div>
+            <p class="text-small text-fog">Khách mới từ kênh (7 ngày)</p>
           </div>
-          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-3">
-            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-green">
-              {{ number(kpiTruyenThong.khachTuFacebook) }}
-            </p>
-            <p class="text-small text-fog">Khách từ Facebook</p>
+          <div class="flex flex-col gap-1 rounded-card border border-ash bg-paper-soft px-3.5 py-3">
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-display text-stat font-extrabold tabular-nums tracking-stat"
+                :class="kpiTruyenThong.choNguoi > 0 ? 'text-amber' : 'text-green'">
+                {{ number(kpiTruyenThong.choNguoi) }}
+              </p>
+              <TruyenThongIcon name="clock" size="sm" class="text-fog" />
+            </div>
+            <p class="text-small text-fog">Việc đang chờ người</p>
           </div>
-          <div class="rounded-card border border-ash bg-paper-soft px-3.5 py-3">
-            <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-red">
-              {{ number(kpiTruyenThong.loiQuyCheDaChan) }}
-            </p>
-            <p class="text-small text-fog">Lỗi quy chế AI đã chặn</p>
+          <div class="flex flex-col gap-1 rounded-card border border-ash bg-paper-soft px-3.5 py-3">
+            <div class="flex items-center justify-between gap-2">
+              <p class="font-display text-stat font-extrabold tabular-nums tracking-stat text-red">
+                {{ number(kpiTruyenThong.biChan7Ngay) }}
+              </p>
+              <TruyenThongIcon name="shield-alert" size="sm" class="text-fog" />
+            </div>
+            <p class="text-small text-fog">Câu bị Quy chế chặn (7 ngày)</p>
           </div>
         </div>
       </section>
