@@ -229,7 +229,7 @@ test('requester view uses compact header, stat strip, grouped activity, and keep
   assert.match(html, /Bạn gửi · /)
 })
 
-test('Kênh khách hàng AI 3-stat strip hides on error or batKenhKhach=false and renders the 3 figures when enabled', async () => {
+test('Kênh khách hàng 3-stat strip hides on error or batKenhKhach=false and renders the 3 figures when enabled', async () => {
   const base = overview('lead', 30)
   const navigated: string[] = []
 
@@ -276,7 +276,8 @@ test('Kênh khách hàng AI 3-stat strip hides on error or batKenhKhach=false an
     },
     provide: provideEnv({ onNavigate: (r) => navigated.push(r) }),
   })
-  assert.match(shown.text, /Kênh khách hàng AI/)
+  assert.match(shown.text, /Kênh khách hàng/)
+  assert.doesNotMatch(shown.text, /Kênh khách hàng AI/)
   assert.match(shown.text, /9\s*Khách mới từ kênh \(7 ngày\)/)
   assert.match(shown.text, /4\s*Việc đang chờ người/)
   assert.match(shown.text, /2\s*Câu bị Quy chế chặn \(7 ngày\)/)

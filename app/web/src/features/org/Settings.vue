@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- PlacetFlow Settings: Kênh khách hàng AI module switch & auto-reply settings, org name, pack installer, and advanced header/12-term editor. -->
+<!-- PlacetFlow Settings: Kênh khách hàng module switch & auto-reply settings, org name, pack installer, and advanced header/12-term editor. -->
 <script setup lang="ts">
 import { reactive, ref, computed, inject, onMounted, type PropType } from 'vue'
 import type { ConfigResponse } from '../../../../server/org/types.ts'
@@ -102,9 +102,9 @@ async function toggleKenhKhach() {
     } else {
       await loadTruyenThong()
     }
-    toast({ title: next ? 'Đã bật mô-đun Kênh khách hàng AI' : 'Đã tắt mô-đun Kênh khách hàng AI' })
+    toast({ title: next ? 'Đã bật mô-đun Kênh khách hàng' : 'Đã tắt mô-đun Kênh khách hàng' })
   } catch (e) {
-    ttError.value = (e as Error)?.message || 'Không đổi được trạng thái Kênh khách hàng AI.'
+    ttError.value = (e as Error)?.message || 'Không đổi được trạng thái Kênh khách hàng.'
   } finally {
     togglingKenh.value = false
   }
@@ -176,8 +176,8 @@ fill()
   </div>
 
   <div id="settings-panel-org" :role="canInstall ? 'tabpanel' : undefined" :hidden="tab !== 'org'" class="flex flex-col gap-4">
-    <!-- 1. Kênh khách hàng AI: module toggle, default group, Fanpage/Sandbox, and auto-reply settings -->
-    <UiPanel v-if="ttForm.loaded" id="settings-kenh-khach" title="Kênh khách hàng AI"
+    <!-- 1. Kênh khách hàng: module toggle, default group, Fanpage/Sandbox, and auto-reply settings -->
+    <UiPanel v-if="ttForm.loaded" id="settings-kenh-khach" title="Kênh khách hàng"
       description="Bật để tiếp nhận tin nhắn Facebook hoặc Sandbox, trả lời tự động theo EKG, soi Quy chế và chuyển việc cho tư vấn viên khi cần.">
       <template #actions>
         <UiBadge :tone="ttForm.bat_kenh_khach ? 'good' : 'neutral'">
@@ -194,9 +194,9 @@ fill()
           :class="ttForm.bat_kenh_khach ? 'border-blue bg-blue-tint' : 'border-ash bg-paper-soft hover:bg-canvas'"
           @click="toggleKenhKhach">
           <div class="min-w-0 flex-1">
-            <p class="text-body font-semibold text-charcoal">Bật mô-đun Kênh khách hàng AI</p>
+            <p class="text-body font-semibold text-charcoal">Bật mô-đun Kênh khách hàng</p>
             <p class="mt-0.5 text-small text-fog">
-              Khi tắt, mục Kênh khách hàng AI được ẩn khỏi thanh bên và webhook bỏ qua tin nhắn mới.
+              Khi tắt, mục Kênh khách hàng được ẩn khỏi thanh bên và webhook bỏ qua tin nhắn mới.
             </p>
           </div>
           <span class="flex h-6 w-11 shrink-0 items-center rounded-pill p-0.5 transition"

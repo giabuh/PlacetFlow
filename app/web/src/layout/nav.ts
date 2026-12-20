@@ -33,7 +33,7 @@ export const pages = (reviewer = true): Record<PageKey, PageMeta> => ({
   track: { title: `Theo dõi ${t('hoSo')}`, desc: 'Các bước đã qua, bước hiện tại và bước còn lại.' },
   tasks: { title: tasksTitle(reviewer), desc: reviewer ? `${T('hoSo')} đang chờ bạn duyệt hoặc bổ sung.` : `Các ${t('hoSo')} của bạn đang chờ bạn bổ sung thông tin.` },
   hangCho: { title: 'Gọi số', desc: `Gọi người tiếp theo trong hàng chờ đến ${t('quay')} của bạn.` },
-  truyenThong: { title: 'Kênh khách hàng AI', desc: 'Theo dõi hội thoại, bài đăng và khách từ Facebook có kiểm soát Quy chế và EKG.' },
+  truyenThong: { title: 'Kênh khách hàng', desc: 'Theo dõi hội thoại, bài đăng và khách từ Facebook có kiểm soát Quy chế và EKG.' },
   docs: { title: T('vanBan'), desc: `${T('vanBan')} đã cấp: tải bản PDF, thu hồi khi cần.` },
   operations: { title: 'Vận hành', desc: `${T('hoSo')} đang ở bước nào, ${t('hoSo')} nào chờ quá lâu.` },
   lienThong: { title: 'Bản đồ liên thông', desc: `Dữ liệu của các ${t('phongBan')} nối với nhau ở đâu, và việc xác nhận nào đang chờ.` },

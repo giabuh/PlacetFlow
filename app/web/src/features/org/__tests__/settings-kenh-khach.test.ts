@@ -57,7 +57,7 @@ test('Settings removes focus ERP switch, guards nhom_tiep_khach while enabled/di
         putPayloads.push(opts.body ?? {})
         if (failNextEnable) {
           failNextEnable = false
-          throw new Error('Vui lòng chọn nhóm tiếp khách hợp lệ trước khi bật Kênh khách hàng AI')
+          throw new Error('Vui lòng chọn nhóm tiếp khách hợp lệ trước khi bật Kênh khách hàng')
         }
         currentCfg = { ...currentCfg, ...(opts.body as Partial<typeof currentCfg>) }
         return { cauHinh: currentCfg }
@@ -70,7 +70,7 @@ test('Settings removes focus ERP switch, guards nhom_tiep_khach while enabled/di
     },
   })
 
-  // Focus ERP toggle is gone; Kênh khách hàng AI toggle and nhom_tiep_khach input are present while off.
+  // Focus ERP toggle is gone; Kênh khách hàng toggle and nhom_tiep_khach input are present while off.
   assert.equal(page.el('settings-toggle-erp'), null)
   assert.ok(page.el('settings-toggle-kenh-khach'))
   assert.ok(page.el('tt-nhom-tiep-khach'))

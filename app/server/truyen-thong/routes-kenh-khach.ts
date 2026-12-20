@@ -966,7 +966,7 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
   const loadEnabled = async (svc: string) => {
     const cauHinh = await docCauHinh(gw, svc, env)
     if (cauHinh.bat_kenh_khach === false) {
-      throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+      throw new HttpError(403, 'Kênh khách hàng đang tắt')
     }
     const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
     const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''

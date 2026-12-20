@@ -319,6 +319,9 @@ onBeforeUnmount(() => {
   <AppShell v-else :bleed="['canvas', 'canvasOpen'].includes(route.name)" :no-header="route.name === 'overview' || route.name === 'truyenThong'" :groups="groups" :current="current" :title="title" :heading="heading" :desc="pageDesc"
     :crumb="crumbOf(route, extra, reviewer)" :busy="busy" :user="user" :unit="unit" :can-start="canStart" :error="error"
     @navigate="openItem" @search="openSearch" @refresh="reloadAll" @create="navigate('catalog')" @logout="kc.logout()">
+    <template #topbar-actions>
+      <ThongBaoKenhKhach v-if="truyenThongReady && batKenhKhach" />
+    </template>
     <PageTabs v-if="(hubTabs?.tabs.length as number) > 1" :tabs="(hubTabs as HubTabs).tabs" :current="route.name" />
     <Overview v-if="route.name === 'overview'" :busy="busy" :hoi-dap="hoiDap.xem" />
     <TroLyNoi v-if="hoiDap.xem && !['canvas', 'canvasOpen'].includes(route.name)" :busy="busy" />
@@ -331,7 +334,6 @@ onBeforeUnmount(() => {
     <RequestTrack v-if="route.name === 'track'" :id="route.params.id" :busy="busy" :leader="roles.includes('ban-giam-doc') || roles.includes('quan-tri-quy-trinh')" />
     <HangCho v-if="route.name === 'hangCho' && allowed" :roles="roleCatalog" :busy="busy" />
     <TruyenThong v-if="route.name === 'truyenThong' && allowed" :busy="busy" :roles="roles" />
-    <ThongBaoKenhKhach v-if="truyenThongReady && batKenhKhach" />
     <Tasks v-if="route.name === 'tasks'" :tasks="tasks" :handled="handled" :busy="busy" @open-task="openTask" />
     <TaskDetail v-if="route.name === 'task' && task" :task="task" :current-user="user.username" :kenh-khach-quy-trinh="batKenhKhach ? quyTrinhKhach : ''" :busy="busy" @back="toInbox" @done="toInbox" />
     <UiPanel v-if="route.name === 'task' && taskError">

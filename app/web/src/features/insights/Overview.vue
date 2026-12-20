@@ -373,17 +373,17 @@ function onBulletinOpen(l: BulletinLink) {
     </div>
 
     <template v-if="data">
-      <!-- Kênh khách hàng AI 3-stat strip (shown only when module is enabled) -->
-      <section v-if="showKenhKhachKpi && kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Kênh khách hàng AI"
+      <!-- Kênh khách hàng 3-stat strip (shown only when module is enabled) -->
+      <section v-if="showKenhKhachKpi && kpiTruyenThong" id="kpi-truyen-thong" aria-label="Chỉ số Kênh khách hàng"
         class="rise-in flex flex-col gap-3 px-4 py-4 sm:px-5"
         :class="card" :style="delay(90)">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <TruyenThongIcon name="messages-square" size="sm" class="text-blue" />
-            <h3 class="text-body font-bold text-charcoal">Kênh khách hàng AI</h3>
+            <h3 class="text-body font-bold text-charcoal">Kênh khách hàng</h3>
           </div>
           <UiButton id="mo-truyen-thong" size="sm" variant="link" @click="navigate('truyenThong')">
-            Mở Kênh khách hàng AI
+            Mở Kênh khách hàng
           </UiButton>
         </div>
         <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">

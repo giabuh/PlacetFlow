@@ -98,7 +98,9 @@ onBeforeUnmount(() => {
     <div class="shell-slide min-w-0 motion-reduce:transition-none md:min-h-screen print:ml-0"
       :class="rail ? 'md:ml-18' : 'md:ml-68'">
       <Topbar :crumb="crumb" :busy="busy" :can-start="canStart" :menu-open="drawer" :sidebar-collapsed="rail"
-        @menu="openDrawer" @toggle-sidebar="toggleSidebar" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')" />
+        @menu="openDrawer" @toggle-sidebar="toggleSidebar" @apps="navigate('home')" @search="emit('search')" @refresh="emit('refresh')" @create="emit('create')">
+        <template #actions><slot name="topbar-actions" /></template>
+      </Topbar>
       <!-- The page name is the one h1, here; the top bar keeps the breadcrumb and the buttons. -->
       <main :class="bleed ? 'flex min-h-0 flex-col' : 'mx-auto max-w-wide px-4 py-5 sm:px-6 lg:px-8 lg:py-6'">
         <h1 v-if="bleed || noHeader" class="sr-only">{{ heading || title }}</h1>

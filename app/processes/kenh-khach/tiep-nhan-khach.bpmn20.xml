@@ -7,7 +7,7 @@
              targetNamespace="https://placetflow.local/processes">
   <process id="tiep-nhan-khach" name="Tiếp nhận &amp; tư vấn khách hàng" isExecutable="true" flowable:candidateStarterGroups="nhan-vien">
     <dataObject id="moTa" name="moTa" itemSubjectRef="xsd:string">
-      <extensionElements><flowable:value>Hồ sơ khách hàng mới tự động tạo từ kênh khách hàng AI, chia nhóm tiếp khách theo quy tắc và cấp phiếu xác nhận khi chốt.</flowable:value></extensionElements>
+      <extensionElements><flowable:value>Hồ sơ khách hàng mới tự động tạo từ kênh khách hàng, chia nhóm tiếp khách theo quy tắc và cấp phiếu xác nhận khi chốt.</flowable:value></extensionElements>
     </dataObject>
     <dataObject id="phongBan" name="phongBan" itemSubjectRef="xsd:string">
       <extensionElements><flowable:value>Bộ phận tiếp khách</flowable:value></extensionElements>

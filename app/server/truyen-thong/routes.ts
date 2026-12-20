@@ -228,7 +228,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     }
     const body = (req.body ?? {}) as Partial<TruyenThongCauHinh>
     if (body.bat_kenh_khach !== undefined && typeof body.bat_kenh_khach !== 'boolean') {
-      throw new HttpError(400, 'Trạng thái bật Kênh khách hàng AI phải là true hoặc false')
+      throw new HttpError(400, 'Trạng thái bật Kênh khách hàng phải là true hoặc false')
     }
     if (body.nhom_tiep_khach !== undefined) {
       if (typeof body.nhom_tiep_khach !== 'string') {
@@ -1287,7 +1287,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const g = gw as unknown as GwFn
     const cauHinh = await docCauHinh(g, svc, env)
     if (cauHinh.bat_kenh_khach === false) {
-      throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+      throw new HttpError(403, 'Kênh khách hàng đang tắt')
     }
     await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để xem danh sách khách hàng')
     const rows = await gw<KhachTuKenhRow[]>(
@@ -1346,7 +1346,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const g = gw as unknown as GwFn
     const cauHinh = await docCauHinh(g, svc, env)
     if (cauHinh.bat_kenh_khach === false) {
-      throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+      throw new HttpError(403, 'Kênh khách hàng đang tắt')
     }
     const [lead] = await gw<KhachTuKenhRow[]>(svc, `/data/khach_tu_kenh?id=eq.${enc(id)}&limit=1`)
     if (!lead) throw new HttpError(404, 'Không tìm thấy khách hàng trong phễu')
@@ -1416,7 +1416,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const g = gw as unknown as GwFn
     const cauHinh = await docCauHinh(g, svc, env)
     if (cauHinh.bat_kenh_khach === false) {
-      throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+      throw new HttpError(403, 'Kênh khách hàng đang tắt')
     }
     await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để gửi tin bám đuôi')
 
@@ -1581,7 +1581,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     const svc = await bffToken()
     const g = gw as unknown as GwFn
     const cauHinh = await docCauHinh(g, svc, env)
-    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng đang tắt')
     await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để điều khiển trả lời tự động')
     const hoSo = await timHoSoMo(g, svc, senderId)
     if (hoSo) {
@@ -1683,7 +1683,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
       docCauHinh(g, svc, env),
       gw<BaiTruyenThongRow[]>(svc, `/data/bai_truyen_thong?id=eq.${enc(baiId)}&limit=1`),
     ])
-    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng đang tắt')
     await assertTuVanHoacQuanLy(req, svc, cauHinh, 'Bạn không thuộc nhóm tư vấn hoặc quản lý để phản hồi khách hàng')
     if (!bai) throw new HttpError(404, 'Không tìm thấy bài đăng')
 
@@ -1868,7 +1868,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
 
     const svc = await bffToken()
     const cauHinh = await docCauHinh(gw, svc, env)
-    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng đang tắt')
     let bai: BaiTruyenThongRow | null = null
     if (typeof body.baiId === 'string' && body.baiId.trim()) {
       const id = assertUuid(body.baiId)
@@ -1963,7 +1963,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
   app.post('/api/truyen-thong/dong-bo', async (req: FastifyRequest) => {
     const svc = await bffToken()
     const cauHinh = await docCauHinh(gw, svc, env)
-    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng AI đang tắt')
+    if (cauHinh.bat_kenh_khach === false) throw new HttpError(403, 'Kênh khách hàng đang tắt')
     const token = env.FB_PAGE_ACCESS_TOKEN?.trim() || ''
     const pageId = cauHinh.page_id.trim() || env.FB_PAGE_ID?.trim() || ''
 

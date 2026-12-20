@@ -415,7 +415,7 @@ onBeforeUnmount(() => {
     <!-- Top Header Bar -->
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="font-display text-heading font-bold text-charcoal">Kênh khách hàng AI</h2>
+        <h2 class="font-display text-heading font-bold text-charcoal">Kênh khách hàng</h2>
         <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-small text-steel">
           <span>{{ pageName }}</span>
           <span aria-hidden="true">·</span>
@@ -451,7 +451,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 2 Tabs: Hội thoại (default) & Bài đăng -->
-    <div role="tablist" aria-label="Mục Kênh khách hàng AI" class="flex items-center gap-5 border-b border-ash">
+    <div role="tablist" aria-label="Mục Kênh khách hàng" class="flex items-center gap-5 border-b border-ash">
       <button id="kkh-tab-hoi-thoai" type="button" role="tab"
         :aria-selected="currentTab === 'hoi-thoai'"
         aria-controls="kkh-wrap-hoi-thoai"

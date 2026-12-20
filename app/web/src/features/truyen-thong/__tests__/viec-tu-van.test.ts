@@ -515,7 +515,7 @@ test('TaskDetail activates ViecTuVan only when kenhKhachQuyTrinh matches process
   mismatchPage.unmount()
 })
 
-test('ThongBaoKenhKhach polls /truyen-thong/thong-bao and navigates directly to task or conversation', async () => {
+test('ThongBaoKenhKhach renders topbar bell badge, opens light dropdown panel (no bg-ink), and navigates directly to task or conversation', async () => {
   const navLog: Array<[string, Record<string, unknown>, Record<string, unknown>]> = []
   const callApi = async (path: string) => {
     if (path === '/truyen-thong/thong-bao') {
@@ -554,13 +554,40 @@ test('ThongBaoKenhKhach polls /truyen-thong/thong-bao and navigates directly to 
   })
   await flush(page)
 
+  // Dropdown starts closed; bell shows compact badge count without floating cards over the page
+  const bell = page.need('tb-kenh-khach-btn')
+  assert.equal(bell.props['aria-expanded'], false)
+  assert.equal(page.el('tb-kenh-khach-panel'), null)
+  assert.equal(page.need('tb-kenh-khach-badge').text.trim(), '2')
+  assert.match(page.need('tb-kenh-khach').text, /2 thông báo kênh khách hàng/)
+
+  // Clicking bell opens the light surface dropdown panel (zero bg-ink)
+  await page.click('tb-kenh-khach-btn')
+  await flush(page)
+  const panel = page.need('tb-kenh-khach-panel')
+  assert.equal(bell.props['aria-expanded'], true)
+  const panelClass = String(panel.props.class ?? '')
+  assert.match(panelClass, /\bbg-canvas\b/)
+  assert.doesNotMatch(panelClass, /\bbg-ink\b/)
+  assert.equal(page.find((p) => typeof p.class === 'string' && /\bbg-ink\b/.test(p.class)), null)
   assert.match(page.text, /Minh Khoa/)
   assert.match(page.text, /Khách chờ quá 3 phút/)
-  await page.click('tb-open-cho-lau_t9')
-  assert.deepEqual(navLog[0], ['task', { id: 't9' }, {}])
 
+  // Clicking "Mở việc" navigates to task, dismisses item, and closes dropdown
+  await page.click('tb-open-cho-lau_t9')
+  await flush(page)
+  assert.deepEqual(navLog[0], ['task', { id: 't9' }, {}])
+  assert.equal(page.el('tb-kenh-khach-panel'), null)
+  assert.equal(page.need('tb-kenh-khach-badge').text.trim(), '1')
+
+  // Re-open dropdown and click "Xem hội thoại" on the second alert
+  await page.click('tb-kenh-khach-btn')
+  await flush(page)
   await page.click('tb-open-tra-ve_s8')
+  await flush(page)
   assert.deepEqual(navLog[1], ['truyenThong', {}, { tab: 'hoi-thoai', khach: 'sb_8' }])
+  assert.equal(page.el('tb-kenh-khach-panel'), null)
+  assert.equal(page.el('tb-kenh-khach-badge'), null)
   page.unmount()
 })
 
@@ -766,18 +793,34 @@ test('TroLyHoTro ignores stale in-flight "Câu khác" response from Customer A a
   page.unmount()
 })
 
-test('ThongBaoKenhKhach keeps aria-live container mounted when empty and docks below topbar instead of bottom-right', async () => {
+test('ThongBaoKenhKhach keeps sr-only aria-live region mounted when empty and shows empty state inside dropdown', async () => {
+  const navLog: Array<[string, Record<string, unknown>, Record<string, unknown>]> = []
   const page = await mountSfc('features/truyen-thong/ThongBaoKenhKhach.vue', {
     callApi: async () => ({ items: [] }),
-    provide: { [NAVIGATE]: () => {} },
+    provide: {
+      [NAVIGATE]: (name: string, params: Record<string, unknown> = {}, query: Record<string, unknown> = {}) => {
+        navLog.push([name, params, query])
+      },
+    },
   })
   await flush(page)
 
   const liveRegion = page.need('tb-kenh-khach')
   assert.equal(liveRegion.props['aria-live'], 'polite')
-  assert.equal(liveRegion.props['aria-atomic'], 'false')
-  assert.match(String(liveRegion.props.class ?? ''), /\btop-18\b/)
-  assert.doesNotMatch(String(liveRegion.props.class ?? ''), /\bbottom-4\b/)
+  assert.equal(liveRegion.props['aria-atomic'], 'true')
+  assert.match(String(liveRegion.props.class ?? ''), /\bsr-only\b/)
+  assert.equal(page.el('tb-kenh-khach-badge'), null)
+  assert.equal(page.el('tb-kenh-khach-panel'), null)
+
+  await page.click('tb-kenh-khach-btn')
+  await flush(page)
+  assert.ok(page.el('tb-kenh-khach-panel'))
+  assert.match(page.text, /Không có thông báo mới\./)
+
+  await page.click('tb-kenh-khach-all')
+  await flush(page)
+  assert.equal(page.el('tb-kenh-khach-panel'), null)
+  assert.deepEqual(navLog[0], ['truyenThong', {}, { tab: 'hoi-thoai' }])
   page.unmount()
 })
 

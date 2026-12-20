@@ -114,7 +114,7 @@ export async function trienKhaiMauChung(
 ): Promise<{ key: string; deploymentId: string; unchanged?: boolean }> {
   const clean = nhom.trim()
   if (!NHOM_TIEP_KHACH_RE.test(clean)) {
-    throw new HttpError(422, 'Vui lòng chọn nhóm tiếp khách hợp lệ trước khi bật Kênh khách hàng AI')
+    throw new HttpError(422, 'Vui lòng chọn nhóm tiếp khách hợp lệ trước khi bật Kênh khách hàng')
   }
   const roles = await gw(svc, '/data/vai_tro?select=ma') as Array<{ ma?: string }>
   if (!Array.isArray(roles) || !roles.some((r) => r?.ma === clean)) {

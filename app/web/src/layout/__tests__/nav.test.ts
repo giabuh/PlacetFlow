@@ -334,7 +334,7 @@ test('"Gọi số" shows for whoever has a line, with the number of people waiti
   assert.deepEqual(work(4).map((i) => i.id).slice(0, 2), ['tasks', 'hangCho'])
 })
 
-test('"Kênh khách hàng AI" shows in Công việc with a plain line icon only when truyenThong && batKenhKhach', () => {
+test('"Kênh khách hàng" shows in Công việc with a plain line icon only when truyenThong && batKenhKhach', () => {
   const work = (extra: Partial<NavContext> = {}) =>
     navGroups({ roles: ['nhan-vien'], reviewer: false, taskCount: 0, hasInsights: false, ...extra })[0].items
   assert.equal(work().some((i) => i.id === 'truyenThong'), false)
@@ -343,10 +343,10 @@ test('"Kênh khách hàng AI" shows in Công việc with a plain line icon only 
   assert.equal(work({ truyenThong: false, batKenhKhach: true }).some((i) => i.id === 'truyenThong'), false)
   assert.deepEqual(
     work({ truyenThong: true, batKenhKhach: true }).find((i) => i.id === 'truyenThong'),
-    { id: 'truyenThong', title: 'Kênh khách hàng AI', icon: 'messages-square' },
+    { id: 'truyenThong', title: 'Kênh khách hàng', icon: 'messages-square' },
   )
   assert.equal(itemOf(route('truyenThong')), 'truyenThong')
-  assert.equal(crumbOf(route('truyenThong')), 'Công việc / Kênh khách hàng AI')
+  assert.equal(crumbOf(route('truyenThong')), 'Công việc / Kênh khách hàng')
 })
 
 test('all core ERP items stay visible by role without any focus mode hiding', () => {

@@ -35,7 +35,7 @@ test('panel-left-close and panel-left-open draw the Lucide sidebar toggle icons'
   assert.ok(open.includes('M9 3v18') && open.includes('m14 9 3 3-3 3'))
 })
 
-test('messages-square draws the plain line icon for Kênh khách hàng AI', async () => {
+test('messages-square draws the plain line icon for Kênh khách hàng', async () => {
   const html = await renderSfc('layout/NavIcon.vue', { name: 'messages-square' })
   assert.ok(html.includes('<path') && !html.includes('width="18"'))
 })

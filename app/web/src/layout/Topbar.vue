@@ -39,6 +39,7 @@ const trail = computed(() => String(props.crumb ?? '').split(' / ').filter(Boole
         <span>Tìm nhanh</span>
         <kbd class="rounded-input border border-ash bg-canvas px-1.5 font-mono text-micro font-semibold text-slate max-md:hidden" aria-hidden="true">Ctrl K</kbd>
       </button>
+      <slot name="actions" />
       <UiButton :disabled="!!busy" class="max-sm:px-2.5" @click="emit('refresh')">Làm mới</UiButton>
       <UiButton v-if="canStart" variant="primary" class="max-sm:hidden" @click="emit('create')">+ Tạo {{ t('deNghi') }}</UiButton>
     </div>
