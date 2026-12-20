@@ -109,7 +109,7 @@ const CAN_NGUOI_RULES: Array<{ re: RegExp; lyDo: string }> = [
   { re: /\b(goi lai|goi dien|call)\b.{0,15}\b(cho|minh|em|toi|anh|chi)\b/, lyDo: 'Khách muốn được gọi lại' },
   { re: /\b(khieu nai|phan nan|buc minh|khong hai long|lua dao|hoan tien|tra lai tien)\b/, lyDo: 'Khách phàn nàn / cần xử lý riêng' },
   { re: /\b(chuyen khoan|da ck|da chuyen)\b.{0,30}\b(chua|khong)\b.{0,20}\b(thay|nhan|xac nhan)\b/, lyDo: 'Khách hỏi xác nhận chuyển khoản' },
-  { re: /\b(xin giam|giam them|giam rieng|bot gia|bot them|chiet khau them)\b|\b(giam|bot)\b.{0,20}\b(cho|giup)\b.{0,12}\b(em|minh|toi|anh|chi)\b|\b(giam|chiet khau)\b.{0,20}\b\d+\s*%.{0,20}\b(nhe|di|duoc khong|dc k|nha|cho)\b/, lyDo: 'Khách đề nghị giảm giá ngoài bảng giá chuẩn' },
+  { re: /\b(xin giam|giam them|giam rieng|bot gia|bot them|chiet khau them)\b|\bgiam\b.{0,20}\b(cho|giup)\b.{0,12}\b(em|minh|toi|anh|chi)\b|\bbot\b(?:\s+(?:gia|them|chut|ti|hoc phi|\d+\s*[k%]))?\s+(?:cho|giup)\b.{0,12}\b(em|minh|toi|anh|chi)\b|\b(giam|chiet khau)\b.{0,20}\b\d+\s*%.{0,20}\b(nhe|di|duoc khong|dc k|nha)\b/, lyDo: 'Khách đề nghị giảm giá ngoài bảng giá chuẩn' },
 ]
 
 export function canGapNguoi(text: string): string | null {

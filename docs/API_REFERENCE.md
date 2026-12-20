@@ -361,7 +361,7 @@ Các route này kết nối phân hệ **Kênh khách hàng AI** (soạn bài b�
 | `PUT /api/truyen-thong/cau-hinh` | Nhóm quản lý | Các trường cấu hình kênh (`che_do`, `bat_kenh_khach`, `quy_trinh_khach`, `nhom_tiep_khach`, `nguon_slug`, `quy_che_ma`, `tu_cam`, `che_do_chia_lead`, …) | `{ cauHinh }`; khi bật `bat_kenh_khach` tự kiểm hợp đồng BPMN và triển khai mẫu chung nếu chưa có. `400`, `403`, `422` |
 | `GET /api/truyen-thong/kpi` | Người đăng nhập | | Chỉ số tổng hợp kênh: số bài đã đăng/chờ duyệt, lỗi Quy chế đã chặn, hội thoại, số khách và hồ sơ tiếp nhận |
 | `GET /api/truyen-thong/skills` | Người đăng nhập | | Danh sách kỹ năng (Skill) soạn bài AI đang hoạt động |
-| `POST /api/truyen-thong/skills` | Nhóm quản lý | `{ ma, ten, nen_tang, mo_ta, prompt_he_thong, mac_dinh? }` | `{ skill, items }`: tạo hoặc cập nhật Skill AI. `400`, `403` |
+| `POST /api/truyen-thong/skills` | Nhóm quản lý | `{ ma, ten, nen_tang, mo_ta, huong_dan_ai, cau_truc?, cta_mac_dinh?, do_dai_toi_da?, mac_dinh? }` | `{ skill, items }`: tạo hoặc cập nhật Skill AI. `400`, `403` |
 | `DELETE /api/truyen-thong/skills/:ma` | Nhóm quản lý | | `{ ok: true, items }`: ẩn Skill AI theo mã. `400`, `403` |
 | `POST /api/truyen-thong/tao` | Người đăng nhập; giới hạn `aiLimit` | `{ sanPhamIds, skillMa?, cheDo?, huongDan?, gopBai? }` | `{ phienId }` (mở luồng SSE theo dõi sinh bản thảo A/B, poster và kiểm soát Quy chế). `400` |
 | `GET /api/truyen-thong/phien/:phienId/stream` | Người tạo phiên `phienId` | | Luồng `text/event-stream` tiến trình tạo bài (`buoc`, `hoan-tat`, `loi-phien`). `403`, `404` |
