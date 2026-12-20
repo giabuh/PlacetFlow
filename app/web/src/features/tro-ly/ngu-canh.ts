@@ -4,9 +4,9 @@
 import { ref } from 'vue'
 
 export type PageContextRef =
-  | { loai: 'hop-viec'; id?: undefined; ky?: undefined; ten?: undefined }
-  | { loai: 'ho-so'; id: string; ten?: string; ky?: undefined }
-  | { loai: 'tong-quan'; ky: number; id?: undefined; ten?: undefined }
+  | { loai: 'hop-viec'; id?: undefined; ky?: undefined; ten?: undefined; kenhKhach?: undefined }
+  | { loai: 'ho-so'; id: string; ten?: string; ky?: undefined; kenhKhach?: boolean }
+  | { loai: 'tong-quan'; ky: number; id?: undefined; ten?: undefined; kenhKhach?: undefined }
 
 export const trang = ref<PageContextRef | null>(null) // { loai: 'ho-so', id, ten } | { loai: 'tong-quan', ky }
 export const datTrang = (t: PageContextRef): void => { trang.value = t }

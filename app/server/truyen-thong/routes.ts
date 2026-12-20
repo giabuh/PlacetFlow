@@ -189,6 +189,7 @@ export function truyenThongRoutes(app: FastifyInstance, ctx: Ctx): void {
     fetchFn,
     log: app.log,
     rawXml: ctx.rawXml,
+    chat: deps.chat ?? (deps.env && !deps.env.LLM_URL && !deps.env.LLM_PROVIDER ? undefined : chatFn),
     pollDelayMs: typeof deps.kenhKhachPollDelayMs === 'number' ? deps.kenhKhachPollDelayMs : undefined,
   }
   kenhKhachRoutes(app, kenhKhachDeps)

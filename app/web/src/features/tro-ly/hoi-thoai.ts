@@ -56,8 +56,40 @@ export const clampSpot = ({ right, bottom }: { right: number; bottom: number }, 
   bottom: Math.round(Math.min(Math.max(gap, bottom), h - size - gap)),
 })
 
-// The suggestion bubbles: examples not asked yet in this talk.
-export const suggestionsFor = (examples: string[], tin: Array<{ ai: boolean; text?: string }>, n = 3): string[] => examples.filter((e) => !tin.some((m) => !m.ai && m.text === e)).slice(0, n)
+export const GOI_Y_TRUYEN_THONG: string[] = [
+  'Khách nào đang chờ tư vấn lâu nhất?',
+  'Quy chế truyền thông quy định gì về ưu đãi?',
+  'Các bước xử lý khi trả lời tự động bị chặn?',
+]
+
+const isChannelRoute = (route: string | null | undefined): boolean => {
+  const r = String(route ?? '').trim().toLowerCase()
+  return r === 'truyen-thong' || r === 'truyenthong' || r === 'viec-tu-van'
+}
+
+// The suggestion bubbles: route-aware on customer channel pages, skipping examples already asked in this talk.
+export function suggestionsFor(
+  examples: string[],
+  tin: Array<{ ai: boolean; text?: string }>,
+  n?: number,
+  route?: string | null,
+): string[]
+export function suggestionsFor(
+  examples: string[],
+  tin: Array<{ ai: boolean; text?: string }>,
+  route: string | null | undefined,
+): string[]
+export function suggestionsFor(
+  examples: string[],
+  tin: Array<{ ai: boolean; text?: string }>,
+  nOrRoute: number | string | null = 3,
+  route?: string | null,
+): string[] {
+  const n = typeof nOrRoute === 'number' ? nOrRoute : 3
+  const activeRoute = typeof nOrRoute === 'string' ? nOrRoute : route
+  const source = isChannelRoute(activeRoute) ? GOI_Y_TRUYEN_THONG : examples
+  return source.filter((e) => !tin.some((m) => !m.ai && m.text === e)).slice(0, n)
+}
 
 // The previous turn for the server: the last answer in the talk (the whole question it answered, its text cut short, the question it asked back).
 export function truocTu(tin: TalkMessage[]): string {

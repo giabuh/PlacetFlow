@@ -202,7 +202,41 @@ const UNSUPPORTED = [
     lyDo: 'Trợ lý không tra cứu thông tin cá nhân hay thu nhập của một người cụ thể.',
     aliases: ['thong tin ca nhan', 'luong nhan vien', 'so dien thoai nhan vien', 'email nhan vien'],
   },
+  {
+    id: 'tu-nhan-khach',
+    ten: 'Tự nhắn khách thay tư vấn viên',
+    lyDo: 'Chỉ gợi ý câu trả lời, tư vấn viên xem và bấm gửi.',
+    aliases: [
+      'tu nhan khach thay tu van vien',
+      'tu nhan khach',
+      'nhan khach thay',
+      'tu gui tin cho khach',
+      'gui tin nhan thay tu van vien',
+      'tra loi khach thay',
+      'tu tra loi khach',
+      'nhan tin cho khach thay',
+    ],
+  },
+  {
+    id: 'xem-hoi-thoai-ngoai-nhom',
+    ten: 'Xem hội thoại của khách ngoài nhóm được giao',
+    lyDo: 'Mỗi tư vấn viên chỉ xem khách thuộc nhóm của mình hoặc khách chưa có người phụ trách.',
+    aliases: [
+      'xem hoi thoai cua khach ngoai nhom duoc giao',
+      'xem hoi thoai cua khach ngoai nhom',
+      'xem hoi thoai ngoai nhom',
+      'xem hoi thoai nhom khac',
+      'xem tin nhan khach nhom khac',
+      'doc hoi thoai nhom khac',
+      'xem khach cua nhom khac',
+    ],
+  },
 ]
+
+// Global channel limits surfaced in the general capability card (Spec 4.7).
+export const GIOI_HAN_KENH_KHACH: KhaNangGioiHan[] = UNSUPPORTED
+  .filter((u) => u.id === 'tu-nhan-khach' || u.id === 'xem-hoi-thoai-ngoai-nhom')
+  .map(({ id, ten, lyDo }) => ({ id, ten, lyDo }))
 
 // Page-aware ordering for "Bạn làm được gì?" (top 3 shown first, rest behind "Xem thêm N chức năng").
 const RANK: Record<string, string[]> = {
@@ -424,7 +458,7 @@ export function traLoiKhaNang(phanTich: PhanTichKhaNang, { quyen = {}, trang = n
         loai: 'tong-quat',
         macDinh: 3,
         muc: allowed,
-        gioiHan: [],
+        gioiHan: [...GIOI_HAN_KENH_KHACH],
       },
     }
   }

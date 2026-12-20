@@ -7,7 +7,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties, type PropType } from 'vue'
 import type { GoiYChiResult, GoiYGia, GoiYNganSach, KhaNangNut } from '../../../../server/tro-ly/types.ts'
 import { kc, stream } from '../../core/api.ts'
-import { NAVIGATE } from '../../core/run.ts'
+import { NAVIGATE, ROUTE } from '../../core/run.ts'
 import { t } from '../../core/terms.ts'
 import { asked } from './ask.ts'
 import { apBuoc, docSuyLuan, type SuyLuanStep } from './suy-luan.ts'
@@ -53,6 +53,7 @@ const nut = ref<NutDoThiHandle | null>(null)
 const list = ref<HTMLElement | null>(null)
 const box = ref<HTMLTextAreaElement | null>(null)
 const navigate = inject(NAVIGATE, null)
+const route = inject(ROUTE, null)
 
 // A question a page handed over (see ask.ts) opens the window with it typed in; the person still sends it.
 // No text ("Hỏi thêm về hồ sơ này") only opens it.
@@ -106,12 +107,19 @@ function onEnter(e: KeyboardEvent) {
   send()
 }
 const fresh = () => { abort?.abort(); tin.value = []; buoc.value = []; question.value = '' }
+const activeRoute = computed<string | null>(() => {
+  if (route?.value?.name === 'truyenThong') return 'truyen-thong'
+  if (trang.value?.loai === 'ho-so' && trang.value.kenhKhach) return 'viec-tu-van'
+  return route?.value?.name ?? null
+})
 // Quick replies: the choices of a question asked back, else the questions offered by a fixed answer, else those of the page.
 const suggestions = computed(() => {
   if (loading.value) return []
   const last = (tin.value.at(-1) as AiAnswerMessage | undefined)?.answer
   if (last?.luaChon?.length) return last.luaChon
-  const list = last?.goiY?.length ? last.goiY : suggestionsFor(trang.value ? GOI_Y_TRANG[trang.value.loai] : EXAMPLES, tin.value)
+  const list = last?.goiY?.length
+    ? last.goiY
+    : suggestionsFor(trang.value ? GOI_Y_TRANG[trang.value.loai] : EXAMPLES, tin.value, 3, activeRoute.value)
   return list.map((s) => ({ nhan: s, cau: s }))
 })
 // ↗: the window gets out of the way and the page lands on the item; an item no longer there is said so in the talk.

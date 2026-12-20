@@ -190,7 +190,7 @@ const hasAside = computed(() => (isReview.value || isStaff.value) && !!(isTruyen
   || (showImpact.value && !impact.value?.goiY)))
 // The assistant answers about this case while it is open (spec trợ lý theo trang): review and staff steps only.
 const pageCtx = computed<PageContextRef | null>(() => ((isReview.value || isStaff.value) && !lienThong.value
-  ? { loai: 'ho-so', id: props.task.id, ten: props.task.details?.find((d) => d.id === 'title')?.value as string | undefined ?? props.task.name } : null))
+  ? { loai: 'ho-so', id: props.task.id, ten: props.task.details?.find((d) => d.id === 'title')?.value as string | undefined ?? props.task.name, ...(isViecTuVan.value && { kenhKhach: true }) } : null))
 watch(pageCtx, (now, before) => { if (before) roiTrang(before); if (now) datTrang(now) }, { immediate: true })
 onBeforeUnmount(() => { if (pageCtx.value) roiTrang(pageCtx.value) })
 

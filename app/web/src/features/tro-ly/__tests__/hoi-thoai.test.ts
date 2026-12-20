@@ -26,6 +26,26 @@ test('suggestions skip what was already asked', () => {
   assert.deepEqual(suggestionsFor(['a', 'b', 'c', 'd'], [{ ai: false, text: 'b' }, { ai: true, text: 'c' }]), ['a', 'c', 'd'])
 })
 
+test('suggestionsFor switches to 3 customer-channel suggestions on truyen-thong or consult task route', () => {
+  const generic = ['Ngân sách còn bao nhiêu?', 'Đơn vị mình chi bao nhiêu?', 'Mua sắm gì?']
+  const ch1 = suggestionsFor(generic, [], 3, 'truyen-thong')
+  assert.equal(ch1.length, 3)
+  assert.ok(ch1.every((s) => !generic.includes(s)))
+  assert.ok(ch1.some((s) => /khách|tư vấn|quy chế|trả lời tự động/i.test(s)))
+
+  // Also works with router name ('truyenThong'), consult task route ('viec-tu-van'), and 3-arg shorthand
+  assert.deepEqual(suggestionsFor(generic, [], 3, 'truyenThong'), ch1)
+  assert.deepEqual(suggestionsFor(generic, [], 3, 'viec-tu-van'), ch1)
+  assert.deepEqual(suggestionsFor(generic, [], 'truyen-thong'), ch1)
+
+  // Already-asked channel suggestion is skipped
+  const afterAsked = suggestionsFor(generic, [{ ai: false, text: ch1[0] }], 3, 'truyen-thong')
+  assert.deepEqual(afterAsked, ch1.slice(1))
+
+  // Non-channel routes keep the passed examples
+  assert.deepEqual(suggestionsFor(generic, [], 3, 'overview'), generic)
+})
+
 test('the previous turn sent with a question is the last answer of the talk, short, with the question it asked back', async () => {
   const { truocTu } = await import('../hoi-thoai.ts')
   const parse = (s: string) => JSON.parse(decodeURIComponent(s.slice('&truoc='.length)))

@@ -182,3 +182,20 @@ test('real data queries, specific-task questions, drafting requests and approval
     assert.equal(nhanKhaNang(q, trang), null, `must not hijack: ${q}`)
   }
 })
+
+test('Spec 4.7 limits: general card and targeted queries include the 2 customer-channel limits', () => {
+  const head = traLoiKhaNang(nhanKhaNang('Bạn làm được gì?', H)!, { quyen: FULL_HEAD, trang: H })
+  const limits = head.khaNang!.gioiHan ?? []
+  assert.ok(limits.some((g) => g.ten === 'Tự nhắn khách thay tư vấn viên' && /gợi ý|bấm gửi/i.test(g.lyDo)))
+  assert.ok(limits.some((g) => g.ten === 'Xem hội thoại của khách ngoài nhóm được giao' && /nhóm/i.test(g.lyDo)))
+
+  const askMsg = nhanKhaNang('Bạn có thể tự nhắn khách thay tư vấn viên được không?', H)
+  assert.equal(askMsg?.loai, 'chi-dinh')
+  const msgOut = traLoiKhaNang(askMsg!, { quyen: FULL_HEAD, trang: H })
+  assert.ok(msgOut.khaNang!.gioiHan!.some((g) => g.ten === 'Tự nhắn khách thay tư vấn viên'))
+
+  const askView = nhanKhaNang('Bạn có thể xem hội thoại của khách ngoài nhóm được giao không?', H)
+  assert.equal(askView?.loai, 'chi-dinh')
+  const viewOut = traLoiKhaNang(askView!, { quyen: FULL_HEAD, trang: H })
+  assert.ok(viewOut.khaNang!.gioiHan!.some((g) => g.ten === 'Xem hội thoại của khách ngoài nhóm được giao'))
+})

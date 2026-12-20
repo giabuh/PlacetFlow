@@ -65,12 +65,16 @@ function makeMockApi(opts: {
   toi?: string
   claimConflict?: string
   suggestedReply?: string
+  altSuggestedReply?: string
+  hoTroNotFound?: boolean
+  hoTroPayload?: Record<string, unknown>
   lich?: Array<Record<string, unknown>>
 } = {}) {
   const calls: ApiCall[] = []
   let currentAssignee = opts.assignee ?? ''
   const toi = opts.toi ?? 'nv.linh'
   const suggestion = opts.suggestedReply ?? 'Chào bạn, khóa Fullstack AI có học phí 9.800.000đ, giảm 15% khi đi nhóm 2 ạ.'
+  const altSuggestion = opts.altSuggestedReply ?? 'Dạ hiện học một mình chưa áp dụng mức 30%, nhưng bạn có thể rủ thêm 1 bạn để nhận ưu đãi 15% ạ.'
 
   const makeRow = (taskId: string, senderId: string, hoTen: string, nguoiGiu: string) => ({
     senderId,
@@ -191,8 +195,30 @@ function makeMockApi(opts: {
       }
     }
 
+    if (method === 'GET' && path === '/truyen-thong/hoi-thoai/sb_thanh_01/ho-tro') {
+      if (opts.hoTroNotFound) {
+        const err = new Error('Not found') as Error & { status?: number }
+        err.status = 404
+        throw err
+      }
+      return opts.hoTroPayload ?? {
+        viSao: 'Khách xin giảm 30% khi học một mình. EKG chỉ có giảm 15% cho nhóm 2.',
+        tomTat: 'Đã được báo đúng giá 9.800.000đ. Học một mình, muốn giảm sâu. Chưa có SĐT.',
+        cachXuLy: {
+          buoc: [
+            'Không hứa mức giảm không có trong EKG.',
+            'Gợi ý ưu đãi đang có: rủ thêm 1 bạn để được giảm 15%.',
+            'Mời học thử buổi đầu, xin SĐT để gửi lịch.',
+          ],
+          nguon: 'Quy chế truyền thông · Ưu đãi và giảm giá',
+        },
+        goiY: suggestion,
+        tinhHuong: 'xin-giam-gia',
+      }
+    }
+
     if (method === 'POST' && path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y') {
-      return { goiY: suggestion }
+      return { goiY: opts.hoTroNotFound ? suggestion : altSuggestion }
     }
 
     if (method === 'POST' && path === '/truyen-thong/viec/task-tv-1/nhan') {
@@ -367,9 +393,10 @@ test('(d) clicking "Chốt" sends decision:duyet + chamSoc:khong and "Không ti�
   page2.unmount()
 })
 
-test('(e) TroLyHoTro fetches /goi-y and clicking "Đưa vào ô trả lời" fills the composer', async () => {
+test('(e) TroLyHoTro fetches /ho-tro (4 blocks + Quy chế source), "Đưa vào ô trả lời" fills composer, and "Câu khác" calls /goi-y', async () => {
   const reply = 'Chào bạn, khóa Fullstack AI có học phí 9.800.000đ, giảm 15% cho nhóm 2 ạ.'
-  const { callApi, calls } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh', suggestedReply: reply })
+  const alt = 'Bạn có thể rủ thêm 1 bạn để hưởng ưu đãi 15% theo bảng giá EKG ạ.'
+  const { callApi, calls } = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh', suggestedReply: reply, altSuggestedReply: alt })
   const page = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
     task: makeConsultTask(),
     currentUser: 'nv.linh',
@@ -379,16 +406,43 @@ test('(e) TroLyHoTro fetches /goi-y and clicking "Đưa vào ô trả lời" fil
   await flush(page)
 
   assert.ok(
-    calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y'),
-    'TroLyHoTro must fetch /goi-y',
+    calls.some((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/ho-tro'),
+    'TroLyHoTro must fetch GET /ho-tro on mount',
   )
+  assert.match(page.text, /Vì sao có việc này/)
+  assert.match(page.text, /Đã được báo đúng giá 9\.800\.000đ/)
+  assert.match(page.text, /Cách xử lý theo Quy chế/)
+  assert.match(page.text, /Không hứa mức giảm không có trong EKG/)
+  assert.match(page.text, /Nguồn: Quy chế truyền thông · Ưu đãi và giảm giá/)
   assert.match(page.text, /9\.800\.000đ/)
 
   await page.click('tt-dung-goi-y')
   await flush(page)
-
   assert.equal(page.need('vtv-composer').value, reply)
+
+  // Clicking "Câu khác" calls POST /goi-y and updates suggestion while preserving Quy chế guide
+  await page.click('tt-goi-y-khac')
+  await flush(page)
+  assert.ok(
+    calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y'),
+    '"Câu khác" must call POST /goi-y',
+  )
+  assert.match(page.text, /rủ thêm 1 bạn để hưởng ưu đãi 15%/)
+  assert.match(page.text, /Nguồn: Quy chế truyền thông · Ưu đãi và giảm giá/)
   page.unmount()
+
+  // Graceful fallback when /ho-tro returns 404 -> falls back to POST /goi-y
+  const fb = makeMockApi({ assignee: 'nv.linh', toi: 'nv.linh', suggestedReply: reply, hoTroNotFound: true })
+  const fbPage = await mountSfc('features/truyen-thong/ViecTuVan.vue', {
+    task: makeConsultTask(),
+    currentUser: 'nv.linh',
+    callApi: fb.callApi,
+    provide: { [NAVIGATE]: () => {}, [REFRESH]: async () => {} },
+  })
+  await flush(fbPage)
+  assert.ok(fb.calls.some((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y'))
+  assert.match(fbPage.text, /9\.800\.000đ/)
+  fbPage.unmount()
 })
 
 test('TaskDetail activates ViecTuVan only when kenhKhachQuyTrinh matches processKey; preserves TroLyHoTro across tab switches', async () => {
@@ -411,10 +465,10 @@ test('TaskDetail activates ViecTuVan only when kenhKhachQuyTrinh matches process
   assert.match(page.text, /Việc tư vấn của tôi/)
   assert.match(page.text, /Hoàng Thành/)
 
-  const goiYBefore = calls.filter((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y').length
-  assert.equal(goiYBefore, 1)
+  const hoTroBefore = calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/ho-tro').length
+  assert.equal(hoTroBefore, 1)
 
-  // Switch to Thông tin khách, then Chăm sóc, then back to Hỗ trợ: read-only nurture steps, NO duplicate /goi-y fetch
+  // Switch to Thông tin khách, then Chăm sóc, then back to Hỗ trợ: read-only nurture steps, NO duplicate /ho-tro fetch
   await page.click('vtv-tab-khach')
   await flush(page)
   await page.click('vtv-tab-cham-soc')
@@ -424,8 +478,8 @@ test('TaskDetail activates ViecTuVan only when kenhKhachQuyTrinh matches process
   await page.click('vtv-tab-ho-tro')
   await flush(page)
 
-  const goiYAfter = calls.filter((c) => c.method === 'POST' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/goi-y').length
-  assert.equal(goiYAfter, 1, 'switching right tabs must preserve TroLyHoTro and not re-fetch /goi-y')
+  const hoTroAfter = calls.filter((c) => c.method === 'GET' && c.path === '/truyen-thong/hoi-thoai/sb_thanh_01/ho-tro').length
+  assert.equal(hoTroAfter, 1, 'switching right tabs must preserve TroLyHoTro and not re-fetch /ho-tro')
 
   // Clicking another task row in left column navigates directly to that task
   await page.click('vtv-row-task-tv-2')

@@ -2,11 +2,13 @@
 // Capability card UI (TheKhaNang.vue) and "Soạn đề nghị" prompt flow (Chặng 1).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { ref } from 'vue'
 import { mountSfc } from '../../../../dev/mount-sfc.mts'
 import type { KhaNangNut } from '../../../../../server/tro-ly/types.ts'
-import { NAVIGATE } from '../../../core/run.ts'
+import { NAVIGATE, ROUTE } from '../../../core/run.ts'
 import { asked } from '../ask.ts'
-import { keyOf } from '../hoi-thoai.ts'
+import { keyOf, GOI_Y_TRUYEN_THONG } from '../hoi-thoai.ts'
+import { datTrang, roiTrang } from '../ngu-canh.ts'
 
 type FakeNode = {
   value?: unknown
@@ -356,5 +358,54 @@ test('TroLyNoi adapts panel height cleanly on mobile when visualViewport shrinks
   const kbHeight = parseInt(page.need('tro-ly-noi').props.style.height, 10)
   assert.equal(kbHeight, 424, 'panel shrinks to fit above virtual keyboard (440 - 16)')
   assert.match(String(page.find((p) => p['aria-controls'] === 'tro-ly-noi')?.props.class), /\bhidden\b/, 'floating launcher hides while mobile keyboard is open')
+  page.unmount()
+})
+
+test('TroLyNoi shows 3 customer-channel suggestions on truyenThong route and consult tasks instead of budget suggestions', async (t) => {
+  const prevStorage = globalThis.localStorage
+  const prevAdd = globalThis.addEventListener
+  const prevRemove = globalThis.removeEventListener
+  const prevW = globalThis.innerWidth
+  const prevH = globalThis.innerHeight
+
+  globalThis.localStorage = { getItem: () => null, setItem() {} } as unknown as Storage
+  globalThis.addEventListener = () => {}
+  globalThis.removeEventListener = () => {}
+  globalThis.innerWidth = 1440
+  globalThis.innerHeight = 900
+  const consultCtx = { loai: 'ho-so' as const, id: 'task-tv-1', ten: 'Hoàng Thành', kenhKhach: true }
+  t.after(() => {
+    asked.value = null
+    roiTrang(consultCtx)
+    globalThis.localStorage = prevStorage
+    globalThis.addEventListener = prevAdd
+    globalThis.removeEventListener = prevRemove
+    globalThis.innerWidth = prevW
+    globalThis.innerHeight = prevH
+  })
+
+  // 1) On #/truyen-thong route
+  const routeRef = ref({ name: 'truyenThong', params: {}, query: {} })
+  asked.value = {}
+  const page = await mountSfc('features/tro-ly/TroLyNoi.vue', {
+    provide: { [NAVIGATE]: () => {}, [ROUTE]: routeRef },
+  } as Parameters<typeof mountSfc>[1]) as unknown as MountedPage
+  for (const s of GOI_Y_TRUYEN_THONG) assert.ok(page.text.includes(s), `expected channel suggestion: ${s}`)
+  assert.doesNotMatch(page.text, /Ngân sách năm nay của đơn vị mình còn bao nhiêu/)
+
+  // 2) Switching to a customer consult task keeps channel suggestions (not budget suggestions)
+  routeRef.value = { name: 'task', params: { id: 'task-tv-1' }, query: {} }
+  datTrang(consultCtx)
+  await page.settle()
+  for (const s of GOI_Y_TRUYEN_THONG) assert.ok(page.text.includes(s), `expected channel suggestion on consult task: ${s}`)
+  assert.doesNotMatch(page.text, /Hồ sơ này có vượt ngân sách không/)
+
+  // 3) Switching to a normal non-channel case restores case budget suggestions
+  roiTrang(consultCtx)
+  const normalCtx = { loai: 'ho-so' as const, id: 'task-buy-1', ten: 'Mua máy in' }
+  datTrang(normalCtx)
+  await page.settle()
+  assert.match(page.text, /Hồ sơ này có vượt ngân sách không/)
+  roiTrang(normalCtx)
   page.unmount()
 })

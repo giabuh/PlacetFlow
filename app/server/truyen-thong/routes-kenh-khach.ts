@@ -5,7 +5,7 @@ import { HttpError } from '../errors.ts'
 import { upstreamStatusOf } from '../requests/access.ts'
 import { byTag, NS, parseXml } from '../workflow/bpmn.ts'
 import { keyOf } from '../workflow/system.ts'
-import { callGeminiText } from './ai-media.ts'
+import type { ChatFn } from '../ai/types.ts'
 import {
   dangTrongLichDayDu,
   dungLichChamSoc,
@@ -41,9 +41,10 @@ import {
   lyDoLapHoSo,
   type CheDoTraLoi,
 } from './kenh-khach.ts'
-import { kiemSoatNoiDung, tachPhanTram, tachSoTienVnd, xayMauAnToan } from './kiem-soat.ts'
+import { tachPhanTram, tachSoTienVnd } from './kiem-soat.ts'
 import { chonSanPhamPhuHop } from './luong-khach.ts'
 import { docCauHinh, docQuyCheTruyenThong, docSanPhamTuEkg, type GwFn } from './nguon-tri-thuc.ts'
+import { hoTro, soanGoiYTraLoi } from './tro-ly-tu-van.ts'
 import type {
   ChamSocBuocRow,
   CheDoKenh,
@@ -73,6 +74,7 @@ export type KenhKhachDeps = {
   fetchFn: typeof fetch
   log: Log
   rawXml?: (svc: string, definitionId: string) => Promise<string>
+  chat?: ChatFn
   now?: () => number
   pollDelayMs?: number
   pollAttempts?: number
@@ -1308,7 +1310,6 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
     const svc = await bffToken()
     const { cauHinh } = await loadEnabled(svc)
     const { isManager } = await assertHoiThoaiAccess(req, svc, cauHinh)
-    const me = req.user.username
 
     if (!isManager) {
       const hoSo = await timHoSoMo(gw, svc, senderId)
@@ -1324,30 +1325,31 @@ export function kenhKhachRoutes(app: FastifyInstance, d: KenhKhachDeps): void {
       docQuyCheTruyenThong(gw, svc, cauHinh.quy_che_ma),
     ])
     const history = [...(Array.isArray(turns) ? turns : [])].reverse()
-    const lastIn = [...history].reverse().find((t) => t.chieu === 'vao')?.noi_dung ?? ''
-    const matched = chonSanPhamPhuHop(`${lastIn} ${ht?.san_pham ?? ''}`, nguon.items)
-    let goiY = xayMauAnToan(matched, cauHinh)
-    if (env.GEMINI_API_KEY?.trim()) {
-      const sys = [
-        `Bạn soạn NHÁP câu trả lời Messenger cho nhân viên tư vấn của ${cauHinh.page_name || 'trung tâm'}. Nhân viên sẽ đọc lại rồi mới gửi.`,
-        'Chỉ dùng đúng giá, ưu đãi, chi nhánh, hotline trong dữ liệu dưới đây; không bịa số; 1–3 câu, lịch sự, xưng "em", gọi khách "anh/chị".',
-        `Từ cấm: ${cauHinh.tu_cam.join(', ') || 'Không'}`,
-        ...matched.map((sp) => `- ${sp.ten} | Giá: ${sp.giaHienThi || 'Liên hệ'} | Ưu đãi: ${sp.uuDai || 'Không'} | Chi nhánh: ${sp.chiNhanh || '-'} | Hotline: ${sp.hotline || '-'}`),
-      ].join('\n')
-      const usr = `Đoạn chat gần đây:\n${history.map((t) => `${t.chieu === 'vao' ? 'Khách' : 'Trang'}: ${t.noi_dung.slice(0, 240)}`).join('\n')}\n\nViết câu trả lời tiếp theo cho khách.`
-      try {
-        const text = await callGeminiText(sys, usr, { env, fetch: fetchFn, temperature: 0.4, timeoutMs: 15_000 })
-        if (text) {
-          const check = kiemSoatNoiDung(text, {
-            sanPham: nguon.items,
-            tuCam: cauHinh.tu_cam,
-            quyCheTexts: quyChe.map((q) => `${q.ref} ${q.tieuDe}: ${q.noiDung}`),
-          })
-          if (check.trangThai === 'hop-le') goiY = text.trim()
-        }
-      } catch { /* keep safe template */ }
-    }
+    const goiY = await soanGoiYTraLoi({
+      cauHinh,
+      ht,
+      history,
+      sanPham: nguon.items,
+      quyChe,
+      env,
+      fetchFn,
+    })
     return { goiY }
+  })
+
+  // 5b) GET /api/truyen-thong/hoi-thoai/:senderId/ho-tro (Spec 4.7 consultant support panel; Spec 4.8 fail-closed)
+  app.get('/api/truyen-thong/hoi-thoai/:senderId/ho-tro', async (req: FastifyRequest) => {
+    const senderId = assertSender((req.params as { senderId?: string }).senderId)
+    const svc = await bffToken()
+    const { cauHinh } = await loadEnabled(svc)
+    const { isManager } = await assertHoiThoaiAccess(req, svc, cauHinh)
+
+    const hoSo = await timHoSoMo(gw, svc, senderId)
+    if (!isManager && hoSo && !(await coQuyenHoSoMo(gw, svc, req.user, hoSo))) {
+      throw new HttpError(403, 'Hội thoại này thuộc nhóm tư vấn khác')
+    }
+
+    return hoTro(d, senderId, { svc, cauHinh, hoSo })
   })
 
   // 6) GET /api/truyen-thong/viec-tu-van
